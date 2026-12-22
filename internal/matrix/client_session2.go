@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"context"
+	"crychic/internal/custody"
 	"crychic/internal/state"
 	"errors"
 	"os"
@@ -65,7 +66,7 @@ func (s *Service) Logout(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	keys, err := systemKeys(s.dirs.Data, s.secrets, mode)
+	keys, err := custody.SystemKeys(s.dirs.Data, s.secrets, mode)
 	if err != nil {
 		return err
 	}
@@ -173,7 +174,7 @@ func (s *Service) LogoutAndClose(ctx context.Context) error {
 	s.stopped.Store(true)
 	s.unsubscribePrefs()
 	s.shutdownAndRevoke(ctx)
-	if err := deletePickleKey(s.dirs.Data, s.secrets); err != nil {
+	if err := custody.DeletePickleKey(s.dirs.Data, s.secrets); err != nil {
 		s.log.Warn().Err(err).Msg("Failed to remove account pickle key")
 	}
 	s.clearSessionState()

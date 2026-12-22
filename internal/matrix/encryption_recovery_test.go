@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
+	"crychic/internal/custody"
 	"crychic/internal/instance"
 	"crychic/internal/keywrap"
 	"crychic/internal/secretstore/secretstoretest"
@@ -89,9 +90,9 @@ func TestPassphraseVaultFinishesInterruptedMigration(t *testing.T) {
 		if err := os.WriteFile(cachePath, unconverted, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		pending := DatabaseDisablePending
+		pending := custody.DatabaseDisablePending
 		if enabled {
-			pending = DatabaseEnablePending
+			pending = custody.DatabaseEnablePending
 		}
 		if err := m.globalPrefs.DB().SetDatabaseMode(ctx, "a", string(pending)); err != nil {
 			t.Fatal(err)
@@ -416,7 +417,7 @@ func TestPassphraseVaultUnlockIsolatesBrokenAccount(t *testing.T) {
 		want       error
 	}{
 		{"corrupt", "UPDATE account_key_wrap SET wrapped_key = zeroblob(60) WHERE scope = 'a'", keywrap.ErrUnwrapFailed},
-		{"missing", "DELETE FROM account_key_wrap WHERE scope = 'a'", ErrPassphraseKeyMissing},
+		{"missing", "DELETE FROM account_key_wrap WHERE scope = 'a'", custody.ErrPassphraseKeyMissing},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

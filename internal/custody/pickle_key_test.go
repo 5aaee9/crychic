@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package custody
 
 import (
 	"bytes"
@@ -34,7 +34,7 @@ func TestPickleKeyExisting(t *testing.T) {
 			if err := os.WriteFile(path, tc.raw, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			got, _, err := loadOrCreatePickleKey(path, nil, zerolog.Nop())
+			got, _, err := LoadOrCreatePickleKey(path, nil, zerolog.Nop())
 			if tc.valid {
 				if err != nil || !bytes.Equal(got, key) {
 					t.Fatalf("load existing key: %v", err)
@@ -53,7 +53,7 @@ func TestPickleKeyExisting(t *testing.T) {
 func TestPickleKeyReadFailure(t *testing.T) {
 	t.Parallel()
 	path := t.TempDir()
-	if _, _, err := loadOrCreatePickleKey(path, nil, zerolog.Nop()); err == nil {
+	if _, _, err := LoadOrCreatePickleKey(path, nil, zerolog.Nop()); err == nil {
 		t.Fatal("accepted a directory as a key")
 	}
 }
@@ -66,7 +66,7 @@ func TestPickleKeyConcurrentCreation(t *testing.T) {
 	errs := make([]error, count)
 	var wg sync.WaitGroup
 	for i := range count {
-		wg.Go(func() { keys[i], _, errs[i] = loadOrCreatePickleKey(path, nil, zerolog.Nop()) })
+		wg.Go(func() { keys[i], _, errs[i] = LoadOrCreatePickleKey(path, nil, zerolog.Nop()) })
 	}
 	wg.Wait()
 	stored, err := readPickleKey(path)

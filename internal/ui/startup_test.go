@@ -15,18 +15,18 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/custody"
 	"crychic/internal/dbguard"
-	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
 func TestStartupMigrationCopy(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
-	a.SetStartupMigration(matrix.DatabaseEnablePending)
+	a.SetStartupMigration(custody.DatabaseEnablePending)
 	a.SetStartupLoading()
 	drv := nsgotest.Start(t, a.Root, nsgotest.Size(360, 720))
 	requireTexts(t, drv, "Encrypting stored data…")
-	drv.Post(func() { a.SetStartupMigration(matrix.DatabaseDisablePending) })
+	drv.Post(func() { a.SetStartupMigration(custody.DatabaseDisablePending) })
 	drv.Settle()
 	requireTexts(t, drv, "Decrypting stored data…")
 }

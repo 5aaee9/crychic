@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package custody
 
 import (
 	"bytes"
@@ -18,7 +18,6 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/dbguard"
 	"crychic/internal/keywrap"
-	"crychic/internal/secretstore"
 )
 
 var (
@@ -28,7 +27,7 @@ var (
 	ErrPassphraseKeyMissing    = errors.New("wrapped account key is missing")
 )
 
-func (c *custodian) newVault(passphrase string) (keywrap.Vault, []byte, error) {
+func (c *Custodian) newVault(passphrase string) (keywrap.Vault, []byte, error) {
 	p, err := c.KDFParams()
 	if err != nil {
 		return keywrap.Vault{}, nil, err
@@ -36,7 +35,7 @@ func (c *custodian) newVault(passphrase string) (keywrap.Vault, []byte, error) {
 	return keywrap.NewVaultWithParams(passphrase, p)
 }
 
-func (c *custodian) wrapVault(passphrase string, vaultKey []byte) (keywrap.Vault, error) {
+func (c *Custodian) wrapVault(passphrase string, vaultKey []byte) (keywrap.Vault, error) {
 	p, err := c.KDFParams()
 	if err != nil {
 		return keywrap.Vault{}, err
@@ -45,7 +44,7 @@ func (c *custodian) wrapVault(passphrase string, vaultKey []byte) (keywrap.Vault
 }
 
 // openVault reads the stored vault and unwraps its key.
-func (c *custodian) openVault(ctx context.Context, passphrase string) (keywrap.Vault, []byte, error) {
+func (c *Custodian) openVault(ctx context.Context, passphrase string) (keywrap.Vault, []byte, error) {
 	vault, ok, err := c.db.PassphraseVault(ctx)
 	if err != nil {
 		return keywrap.Vault{}, nil, err
@@ -57,78 +56,29 @@ func (c *custodian) openVault(ctx context.Context, passphrase string) (keywrap.V
 	return vault, vaultKey, err
 }
 
-func (c *custodian) createVaultKeys(ctx context.Context, accountID string, deriveDB bool) (databaseKeys, error) {
+func (c *Custodian) createVaultKeys(ctx context.Context, accountID string, deriveDB bool) (Keys, error) {
 	vaultKey, err := c.copyVaultKey()
 	if err != nil {
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
 	defer clear(vaultKey)
 	root := make([]byte, keywrap.KeySize)
 	if _, err := rand.Read(root); err != nil {
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
 	wrapped, err := keywrap.WrapAccountKey(vaultKey, root, accountID)
 	if err != nil {
 		clear(root)
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
 	if err := c.db.SetAccountKeyWrap(ctx, accountID, wrapped); err != nil {
 		clear(root)
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
 	if deriveDB {
 		return deriveDatabaseKeys(root, LocalCredentialProtectionPassphrase)
 	}
-	return databaseKeys{Root: root, Protection: LocalCredentialProtectionPassphrase}, nil
-}
-
-// readExistingPickleKey reads an account's 32-byte root key without writing to
-// secure storage or disk.
-func readExistingPickleKey(dataDir string, store secretstore.Store) ([]byte, error) {
-	legacyPath := filepath.Join(dataDir, "pickle.key")
-	legacyKey, legacyErr := readPickleKey(legacyPath)
-	if legacyErr != nil && !errors.Is(legacyErr, os.ErrNotExist) {
-		return nil, legacyErr
-	}
-	defer func() {
-		if legacyKey != nil {
-			clear(legacyKey)
-		}
-	}()
-
-	var secureKey []byte
-	if store != nil {
-		if _, err := os.Stat(filepath.Join(dataDir, "secrets.id")); err == nil {
-			ps, err := secretsForProfile(dataDir, store)
-			if err != nil {
-				return nil, err
-			}
-			value, ok, err := ps.Get(pickleKeySecret)
-			switch {
-			case errors.Is(err, core.ErrSecretsUnavailable):
-			case err != nil:
-				return nil, fmt.Errorf("read pickle key from secure storage: %w", err)
-			case ok:
-				secureKey, err = decodeSecurePickleKey(value)
-				if err != nil {
-					return nil, err
-				}
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			return nil, err
-		}
-	}
-	if secureKey != nil {
-		if legacyKey != nil && !bytes.Equal(legacyKey, secureKey) {
-			clear(secureKey)
-			return nil, errors.New("legacy and secure pickle keys differ")
-		}
-		return secureKey, nil
-	}
-	if legacyKey != nil {
-		return append([]byte(nil), legacyKey...), nil
-	}
-	return nil, errors.New("pickle key is missing")
+	return Keys{Root: root, Protection: LocalCredentialProtectionPassphrase}, nil
 }
 
 func verifyPersistedPassphraseVault(ctx context.Context, db *config.SettingsDB, passphrase string, roots map[string][]byte) error {
@@ -165,16 +115,16 @@ func verifyPersistedPassphraseVault(ctx context.Context, db *config.SettingsDB, 
 	return nil
 }
 
-// vaultEnable is a stored and verified vault that is not in use yet.
-type vaultEnable struct {
-	c        *custodian
+// VaultEnable is a stored and verified vault that is not in use yet.
+type VaultEnable struct {
+	c        *Custodian
 	key      []byte
-	accounts []closedAccount
+	accounts []Account
 }
 
 // PrepareEnable stores a new vault with every account's root key and verifies
 // the stored copy. The old copies stay until Commit.
-func (c *custodian) PrepareEnable(ctx context.Context, passphrase string, accounts []closedAccount) (_ *vaultEnable, err error) {
+func (c *Custodian) PrepareEnable(ctx context.Context, passphrase string, accounts []Account) (_ *VaultEnable, err error) {
 	hasVault, err := c.db.HasPassphraseVault(ctx)
 	if err != nil {
 		return nil, err
@@ -214,11 +164,11 @@ func (c *custodian) PrepareEnable(ctx context.Context, passphrase string, accoun
 		c.warn(c.db.ClearPassphraseVault(context.Background()))
 		return nil, err
 	}
-	return &vaultEnable{c: c, key: vaultKey, accounts: accounts}, nil
+	return &VaultEnable{c: c, key: vaultKey, accounts: accounts}, nil
 }
 
 // systemRoot reads an account's root key from outside the vault.
-func (c *custodian) systemRoot(ctx context.Context, a closedAccount) ([]byte, error) {
+func (c *Custodian) systemRoot(ctx context.Context, a Account) ([]byte, error) {
 	mode, err := c.db.DatabaseMode(ctx, a.ID)
 	if err != nil {
 		return nil, err
@@ -240,17 +190,17 @@ func clearRoots(roots map[string][]byte) {
 	}
 }
 
-func (e *vaultEnable) Rollback() {
+func (e *VaultEnable) Rollback() {
 	e.c.warn(e.c.db.ClearPassphraseVault(context.Background()))
 	clear(e.key)
 }
 
 // Commit deletes the copies outside the vault and puts the vault in use. Call
 // it with every session closed.
-func (e *vaultEnable) Commit() {
+func (e *VaultEnable) Commit() {
 	c := e.c
 	for _, a := range e.accounts {
-		if err := deletePickleKey(a.Dirs.Data, c.secrets); err != nil {
+		if err := DeletePickleKey(a.Dirs.Data, c.secrets); err != nil {
 			c.warn(err)
 		} else if err := os.Remove(filepath.Join(a.Dirs.Data, "secrets.id")); err != nil && !errors.Is(err, os.ErrNotExist) {
 			c.warn(err)
@@ -262,16 +212,16 @@ func (e *vaultEnable) Commit() {
 	c.installVaultKey(e.key)
 }
 
-// vaultDisable is a set of root keys copied to secure storage while the vault
+// VaultDisable is a set of root keys copied to secure storage while the vault
 // is still in use.
-type vaultDisable struct {
-	c       *custodian
-	written []closedAccount
+type VaultDisable struct {
+	c       *Custodian
+	written []Account
 }
 
 // PrepareDisable copies every account's root key from the vault to secure
 // storage and verifies the copies.
-func (c *custodian) PrepareDisable(ctx context.Context, passphrase string, accounts []closedAccount) (*vaultDisable, error) {
+func (c *Custodian) PrepareDisable(ctx context.Context, passphrase string, accounts []Account) (*VaultDisable, error) {
 	_, vaultKey, err := c.openVault(ctx, passphrase)
 	if err != nil {
 		return nil, err
@@ -286,7 +236,7 @@ func (c *custodian) PrepareDisable(ctx context.Context, passphrase string, accou
 		}
 		roots[a.ID] = keys.Root
 	}
-	d := &vaultDisable{c: c}
+	d := &VaultDisable{c: c}
 	for _, a := range accounts {
 		if err := d.writeRoot(a, roots[a.ID]); err != nil {
 			d.Rollback()
@@ -296,7 +246,7 @@ func (c *custodian) PrepareDisable(ctx context.Context, passphrase string, accou
 	return d, nil
 }
 
-func (d *vaultDisable) writeRoot(a closedAccount, root []byte) error {
+func (d *VaultDisable) writeRoot(a Account, root []byte) error {
 	ps, err := secretsForProfile(a.Dirs.Data, d.c.secrets)
 	if err != nil {
 		return err
@@ -327,15 +277,15 @@ func (d *vaultDisable) writeRoot(a closedAccount, root []byte) error {
 }
 
 // Rollback deletes the copies and leaves the vault in use.
-func (d *vaultDisable) Rollback() {
+func (d *VaultDisable) Rollback() {
 	for _, a := range d.written {
-		d.c.warn(deletePickleKey(a.Dirs.Data, d.c.secrets))
+		d.c.warn(DeletePickleKey(a.Dirs.Data, d.c.secrets))
 	}
 }
 
 // Commit deletes the vault, or rolls back when it cannot. Call it with every
 // session closed.
-func (d *vaultDisable) Commit() error {
+func (d *VaultDisable) Commit() error {
 	if err := d.c.db.ClearPassphraseVault(context.Background()); err != nil {
 		d.Rollback()
 		return err
@@ -344,22 +294,22 @@ func (d *vaultDisable) Commit() error {
 	return nil
 }
 
-// vaultUnlock is a verified vault key that is not in use yet.
-type vaultUnlock struct {
-	c   *custodian
+// VaultUnlock is a verified vault key that is not in use yet.
+type VaultUnlock struct {
+	c   *Custodian
 	key []byte
 }
 
 // PrepareUnlock verifies passphrase and runs the downgrade preflight on every
 // locked account. Any other preflight error is left for the account's own
 // unlock, so one broken account does not block the rest.
-func (c *custodian) PrepareUnlock(ctx context.Context, passphrase string, locked []closedAccount) (*vaultUnlock, error) {
+func (c *Custodian) PrepareUnlock(ctx context.Context, passphrase string, locked []Account) (*VaultUnlock, error) {
 	_, vaultKey, err := c.openVault(ctx, passphrase)
 	if err != nil {
 		return nil, err
 	}
 	for _, a := range locked {
-		err := c.checkDatabases(ctx, a, func(mode DatabaseMode) (databaseKeys, error) {
+		err := c.checkDatabases(ctx, a, func(mode DatabaseMode) (Keys, error) {
 			return c.vaultKeys(ctx, a.ID, mode, vaultKey)
 		})
 		if err != nil && (errors.Is(err, dbguard.ErrDatabaseDowngrade) || ctx.Err() != nil) {
@@ -367,16 +317,16 @@ func (c *custodian) PrepareUnlock(ctx context.Context, passphrase string, locked
 			return nil, err
 		}
 	}
-	return &vaultUnlock{c: c, key: vaultKey}, nil
+	return &VaultUnlock{c: c, key: vaultKey}, nil
 }
 
-func (u *vaultUnlock) Rollback() { clear(u.key) }
+func (u *VaultUnlock) Rollback() { clear(u.key) }
 
-func (u *vaultUnlock) Commit() { u.c.installVaultKey(u.key) }
+func (u *VaultUnlock) Commit() { u.c.installVaultKey(u.key) }
 
 // ChangePassphrase wraps the vault key again under next with a fresh salt.
 // Account key wraps stay as they are.
-func (c *custodian) ChangePassphrase(ctx context.Context, current, next string) error {
+func (c *Custodian) ChangePassphrase(ctx context.Context, current, next string) error {
 	vault, vaultKey, err := c.openVault(ctx, current)
 	if err != nil {
 		return err
@@ -407,7 +357,7 @@ func (c *custodian) ChangePassphrase(ctx context.Context, current, next string) 
 
 // DropVaultWith clears the vault in the same transaction as save, so a crash
 // cannot leave a vault without accounts.
-func (c *custodian) DropVaultWith(save func(context.Context) error) error {
+func (c *Custodian) DropVaultWith(save func(context.Context) error) error {
 	if err := c.db.ClearPassphraseVaultInTxn(context.Background(), save); err != nil {
 		return err
 	}

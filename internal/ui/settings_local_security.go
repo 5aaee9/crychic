@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
+	"crychic/internal/custody"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/secretstore"
@@ -383,7 +384,7 @@ func (a *App) keyCustodyGroup(cx *core.Scope, d *matrix.LocalSecurityDetails) co
 			}
 		}
 		switch {
-		case d.PassphraseEnabled || acc.CredentialProtection == matrix.LocalCredentialProtectionPassphrase:
+		case d.PassphraseEnabled || acc.CredentialProtection == custody.LocalCredentialProtectionPassphrase:
 			rows = append(rows, a.adwActionRowFunc(cx, rowTitle,
 				func() string { return locales.SettingsSecurityKeyPassphrase(cx) },
 				nil, nil))

@@ -18,6 +18,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
+	"crychic/internal/custody"
 	"crychic/internal/dbguard"
 	"crychic/internal/hicli/database"
 	"crychic/internal/keywrap"
@@ -91,7 +92,7 @@ func TestPassphraseVaultEnableReloadUnlockChangeDisable(t *testing.T) {
 	if !m.PassphraseEnabled() || !m.PassphraseUnlocked() {
 		t.Fatalf("expected enabled & unlocked, got enabled=%v unlocked=%v", m.PassphraseEnabled(), m.PassphraseUnlocked())
 	}
-	if got := m.LocalCredentialProtection(); got != LocalCredentialProtectionPassphrase {
+	if got := m.LocalCredentialProtection(); got != custody.LocalCredentialProtectionPassphrase {
 		t.Fatalf("LocalCredentialProtection = %v, want Passphrase", got)
 	}
 	if len(keys.Values) != 0 {
@@ -100,7 +101,7 @@ func TestPassphraseVaultEnableReloadUnlockChangeDisable(t *testing.T) {
 	for _, id := range []string{"a", "b"} {
 		checkOpenAccount(t, m, id)
 		s := m.Session(id)
-		if got := s.Service.LocalCredentialProtection(); got != LocalCredentialProtectionPassphrase {
+		if got := s.Service.LocalCredentialProtection(); got != custody.LocalCredentialProtectionPassphrase {
 			t.Fatalf("account %s protection = %v, want Passphrase", id, got)
 		}
 		if _, err := os.Stat(filepath.Join(s.Dirs.Data, "pickle.key")); !errors.Is(err, os.ErrNotExist) {
@@ -111,7 +112,7 @@ func TestPassphraseVaultEnableReloadUnlockChangeDisable(t *testing.T) {
 		}
 	}
 	details := m.LocalSecurityDetails(ctx)
-	if !details.PassphraseEnabled || !details.PassphraseUnlocked || details.CredentialProtection != LocalCredentialProtectionPassphrase {
+	if !details.PassphraseEnabled || !details.PassphraseUnlocked || details.CredentialProtection != custody.LocalCredentialProtectionPassphrase {
 		t.Fatalf("unexpected LocalSecurityDetails: %+v", details)
 	}
 
@@ -125,15 +126,15 @@ func TestPassphraseVaultEnableReloadUnlockChangeDisable(t *testing.T) {
 		t.Fatalf("unexpected locked LocalSecurityDetails: %+v", lockedDetails)
 	}
 	for _, acc := range lockedDetails.Accounts {
-		if !acc.Locked || acc.CredentialProtection != LocalCredentialProtectionPassphrase {
+		if !acc.Locked || acc.CredentialProtection != custody.LocalCredentialProtectionPassphrase {
 			t.Fatalf("unexpected locked account details: %+v", acc)
 		}
 	}
 	if !m.HasLockedAccounts() || len(m.Sessions()) != 0 || m.AccountCount() != 2 {
 		t.Fatalf("expected 2 locked accounts, got sessions=%d count=%d locked=%v", len(m.Sessions()), m.AccountCount(), m.HasLockedAccounts())
 	}
-	if err := m.RetryUnlock(ctx, "a"); !errors.Is(err, ErrPassphraseVaultLocked) {
-		t.Fatalf("RetryUnlock while locked = %v, want ErrPassphraseVaultLocked", err)
+	if err := m.RetryUnlock(ctx, "a"); !errors.Is(err, custody.ErrPassphraseVaultLocked) {
+		t.Fatalf("RetryUnlock while locked = %v, want custody.ErrPassphraseVaultLocked", err)
 	}
 	if err := m.UnlockPassphrase(ctx, "wrong-pass"); !errors.Is(err, keywrap.ErrWrongPassphrase) {
 		t.Fatalf("UnlockPassphrase wrong = %v, want ErrWrongPassphrase", err)
@@ -180,7 +181,7 @@ func TestPassphraseVaultEnableReloadUnlockChangeDisable(t *testing.T) {
 	if m.PassphraseEnabled() || m.PassphraseUnlocked() {
 		t.Fatalf("vault still active after disable: enabled=%v unlocked=%v", m.PassphraseEnabled(), m.PassphraseUnlocked())
 	}
-	if got := m.LocalCredentialProtection(); got != LocalCredentialProtectionSystemStorage {
+	if got := m.LocalCredentialProtection(); got != custody.LocalCredentialProtectionSystemStorage {
 		t.Fatalf("protection after disable = %v, want SystemStorage", got)
 	}
 	if len(keys.Values) != 2 {
@@ -278,7 +279,7 @@ func TestPassphraseVaultNewAccountAndCleanup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := pending.Service.LocalCredentialProtection(); got != LocalCredentialProtectionPassphrase {
+	if got := pending.Service.LocalCredentialProtection(); got != custody.LocalCredentialProtectionPassphrase {
 		t.Fatalf("pending account protection = %v, want Passphrase", got)
 	}
 	if _, ok, err := m.globalPrefs.DB().AccountKeyWrap(ctx, pending.ID); err != nil || !ok {
@@ -343,8 +344,8 @@ func TestPassphraseVaultDisableFailurePreservesVault(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys.WriteErr = core.ErrSecretsUnavailable
-	if err := m.DisablePassphrase(ctx, "vault-pass"); !errors.Is(err, ErrDatabaseEncryptionUnavailable) {
-		t.Fatalf("DisablePassphrase without secure store = %v, want ErrDatabaseEncryptionUnavailable", err)
+	if err := m.DisablePassphrase(ctx, "vault-pass"); !errors.Is(err, custody.ErrDatabaseEncryptionUnavailable) {
+		t.Fatalf("DisablePassphrase without secure store = %v, want custody.ErrDatabaseEncryptionUnavailable", err)
 	}
 	if !m.PassphraseEnabled() || !m.PassphraseUnlocked() || len(keys.Values) != 0 {
 		t.Fatalf("failed disable mutated vault or keychain: enabled=%v unlocked=%v keys=%d", m.PassphraseEnabled(), m.PassphraseUnlocked(), len(keys.Values))
@@ -410,7 +411,7 @@ func TestPassphraseVaultEnableFromLegacyPickleFile(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(accDirs.Data, "pickle.key")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("expected legacy pickle.key removed, got %v", err)
 	}
-	if got := m.LocalCredentialProtection(); got != LocalCredentialProtectionPassphrase {
+	if got := m.LocalCredentialProtection(); got != custody.LocalCredentialProtectionPassphrase {
 		t.Fatalf("protection = %v, want Passphrase", got)
 	}
 	m = reloadAccountsWithKDF(t, m, nil)

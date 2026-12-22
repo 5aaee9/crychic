@@ -1,7 +1,9 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+// Package custody keeps the keys of local account data: the root keys in secure
+// storage or a passphrase vault, and the encryption state of the databases.
+package custody
 
 import (
 	"context"
@@ -18,15 +20,15 @@ import (
 	"crychic/internal/secretstore"
 )
 
-// closedAccount names an account whose databases no session has open.
-type closedAccount struct {
+// Account names an account whose databases no session has open.
+type Account struct {
 	ID   string
 	Dirs config.Dirs
 }
 
-// custodian holds the device vault key and gives each account the keys of its
+// Custodian holds the device vault key and gives each account the keys of its
 // databases, from the vault when one is active and from secure storage otherwise.
-type custodian struct {
+type Custodian struct {
 	KDFParams func() (keywrap.Params, error)
 
 	db      *config.SettingsDB
@@ -39,13 +41,13 @@ type custodian struct {
 	active bool
 }
 
-func newCustodian(db *config.SettingsDB, secrets secretstore.Store, warn func(error)) *custodian {
-	return &custodian{KDFParams: keywrap.DefaultParams, db: db, secrets: secrets, warn: warn}
+func New(db *config.SettingsDB, secrets secretstore.Store, warn func(error)) *Custodian {
+	return &Custodian{KDFParams: keywrap.DefaultParams, db: db, secrets: secrets, warn: warn}
 }
 
 // LoadVaultState reads whether a vault is configured for the registered
 // accounts and reports whether its key is still missing.
-func (c *custodian) LoadVaultState(ctx context.Context, accounts int) (locked bool, err error) {
+func (c *Custodian) LoadVaultState(ctx context.Context, accounts int) (locked bool, err error) {
 	hasVault, err := c.db.HasPassphraseVault(ctx)
 	if err != nil {
 		return false, err
@@ -70,19 +72,19 @@ func (c *custodian) LoadVaultState(ctx context.Context, accounts int) (locked bo
 }
 
 // VaultConfigured reports whether settings.db holds a passphrase vault.
-func (c *custodian) VaultConfigured(ctx context.Context) (bool, error) {
+func (c *Custodian) VaultConfigured(ctx context.Context) (bool, error) {
 	return c.db.HasPassphraseVault(ctx)
 }
 
 // VaultActive reports whether account keys come from the vault.
-func (c *custodian) VaultActive() bool {
+func (c *Custodian) VaultActive() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return c.active
 }
 
 // VaultUnlocked reports whether the vault key is in memory.
-func (c *custodian) VaultUnlocked() bool {
+func (c *Custodian) VaultUnlocked() bool {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	return len(c.key) == keywrap.KeySize
@@ -90,7 +92,7 @@ func (c *custodian) VaultUnlocked() bool {
 
 // DropVaultKey clears the vault key and leaves the vault active, so accounts
 // stay locked until the next unlock.
-func (c *custodian) DropVaultKey() {
+func (c *Custodian) DropVaultKey() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	clear(c.key)
@@ -98,12 +100,12 @@ func (c *custodian) DropVaultKey() {
 }
 
 // CanEncrypt reports whether there is a place to keep database keys.
-func (c *custodian) CanEncrypt() bool {
+func (c *Custodian) CanEncrypt() bool {
 	return c.VaultActive() || c.secrets != nil
 }
 
 // installVaultKey takes ownership of key.
-func (c *custodian) installVaultKey(key []byte) {
+func (c *Custodian) installVaultKey(key []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	clear(c.key)
@@ -111,7 +113,7 @@ func (c *custodian) installVaultKey(key []byte) {
 	c.active = true
 }
 
-func (c *custodian) forgetVault() {
+func (c *Custodian) forgetVault() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	clear(c.key)
@@ -119,7 +121,7 @@ func (c *custodian) forgetVault() {
 	c.active = false
 }
 
-func (c *custodian) copyVaultKey() ([]byte, error) {
+func (c *Custodian) copyVaultKey() ([]byte, error) {
 	c.mu.RLock()
 	defer c.mu.RUnlock()
 	if len(c.key) != keywrap.KeySize {
@@ -130,47 +132,47 @@ func (c *custodian) copyVaultKey() ([]byte, error) {
 
 // vaultKeys unwraps the root key of an account with vaultKey and derives its
 // database keys unless mode is plain.
-func (c *custodian) vaultKeys(ctx context.Context, accountID string, mode DatabaseMode, vaultKey []byte) (databaseKeys, error) {
+func (c *Custodian) vaultKeys(ctx context.Context, accountID string, mode DatabaseMode, vaultKey []byte) (Keys, error) {
 	wrapped, found, err := c.db.AccountKeyWrap(ctx, accountID)
 	if err != nil {
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
 	if !found {
-		return databaseKeys{}, ErrPassphraseKeyMissing
+		return Keys{}, ErrPassphraseKeyMissing
 	}
 	root, err := keywrap.UnwrapAccountKey(vaultKey, wrapped, accountID)
 	if err != nil {
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
 	if mode == DatabasePlain {
-		return databaseKeys{Root: root, Protection: LocalCredentialProtectionPassphrase}, nil
+		return Keys{Root: root, Protection: LocalCredentialProtectionPassphrase}, nil
 	}
 	return deriveDatabaseKeys(root, LocalCredentialProtectionPassphrase)
 }
 
-func (c *custodian) keysForMode(ctx context.Context, a closedAccount, mode DatabaseMode) (databaseKeys, error) {
+func (c *Custodian) keysForMode(ctx context.Context, a Account, mode DatabaseMode) (Keys, error) {
 	if !c.VaultActive() {
-		return systemKeys(a.Dirs.Data, c.secrets, mode)
+		return SystemKeys(a.Dirs.Data, c.secrets, mode)
 	}
 	vaultKey, err := c.copyVaultKey()
 	if err != nil {
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
 	defer clear(vaultKey)
 	return c.vaultKeys(ctx, a.ID, mode, vaultKey)
 }
 
-// derivedKeys loads the database keys whatever the mode is. systemKeys returns
+// derivedKeys loads the database keys whatever the mode is. SystemKeys returns
 // none for a pending enable, and a nil key would pass a plaintext file off as
 // converted.
-func (c *custodian) derivedKeys(ctx context.Context, a closedAccount) (databaseKeys, error) {
+func (c *Custodian) derivedKeys(ctx context.Context, a Account) (Keys, error) {
 	return c.keysForMode(ctx, a, DatabaseEncrypted)
 }
 
 // CheckDatabases refuses databases newer than this build supports. It opens
 // them read-only.
-func (c *custodian) CheckDatabases(ctx context.Context, a closedAccount) error {
-	return c.checkDatabases(ctx, a, func(mode DatabaseMode) (databaseKeys, error) {
+func (c *Custodian) CheckDatabases(ctx context.Context, a Account) error {
+	return c.checkDatabases(ctx, a, func(mode DatabaseMode) (Keys, error) {
 		if mode.pending() {
 			return c.derivedKeys(ctx, a)
 		}
@@ -178,7 +180,7 @@ func (c *custodian) CheckDatabases(ctx context.Context, a closedAccount) error {
 	})
 }
 
-func (c *custodian) checkDatabases(ctx context.Context, a closedAccount, load func(DatabaseMode) (databaseKeys, error)) error {
+func (c *Custodian) checkDatabases(ctx context.Context, a Account, load func(DatabaseMode) (Keys, error)) error {
 	raw, err := c.db.DatabaseMode(ctx, a.ID)
 	if err != nil {
 		return err
@@ -200,10 +202,10 @@ func (c *custodian) checkDatabases(ctx context.Context, a closedAccount, load fu
 
 // PrepareDatabases finishes a pending migration and returns the keys to open
 // the databases with.
-func (c *custodian) PrepareDatabases(ctx context.Context, a closedAccount) (databaseKeys, error) {
+func (c *Custodian) PrepareDatabases(ctx context.Context, a Account) (Keys, error) {
 	raw, err := c.db.DatabaseMode(ctx, a.ID)
 	if err != nil {
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
 	mode := DatabaseMode(raw)
 	path := filepath.Join(a.Dirs.Data, "matrix.db")
@@ -212,35 +214,35 @@ func (c *custodian) PrepareDatabases(ctx context.Context, a closedAccount) (data
 		return c.keysForMode(ctx, a, mode)
 	}
 	if err != nil {
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
 	// A lost journal must not create a plaintext cache or fallback pickle key.
 	if mode == DatabasePlain && info.Size() > 0 {
-		encrypted, err := encryptedHeader(path)
+		encrypted, err := EncryptedHeader(path)
 		if err != nil {
-			return databaseKeys{}, err
+			return Keys{}, err
 		}
 		if encrypted {
-			return databaseKeys{}, errors.New("expected a plaintext Matrix database")
+			return Keys{}, errors.New("expected a plaintext Matrix database")
 		}
 	}
 	if mode.pending() {
 		enabled := mode == DatabaseEnablePending
 		if err := c.migrateDatabases(ctx, a, enabled); err != nil {
-			return databaseKeys{}, err
+			return Keys{}, err
 		}
 		mode = DatabasePlain
 		if enabled {
 			mode = DatabaseEncrypted
 		}
 		if err := c.db.SetDatabaseMode(ctx, a.ID, string(mode)); err != nil {
-			return databaseKeys{}, err
+			return Keys{}, err
 		}
 	}
 	return c.keysForMode(ctx, a, mode)
 }
 
-func (c *custodian) migrateDatabases(ctx context.Context, a closedAccount, enabled bool) error {
+func (c *Custodian) migrateDatabases(ctx context.Context, a Account, enabled bool) error {
 	keys, err := c.derivedKeys(ctx, a)
 	if err != nil {
 		return err
@@ -252,12 +254,12 @@ func (c *custodian) migrateDatabases(ctx context.Context, a closedAccount, enabl
 // CreateKeys creates the keys of a new account in the device's default mode.
 // It returns none when the account will keep plaintext databases outside a
 // vault.
-func (c *custodian) CreateKeys(ctx context.Context, a closedAccount) (databaseKeys, error) {
+func (c *Custodian) CreateKeys(ctx context.Context, a Account) (Keys, error) {
 	enabled, err := c.db.DatabaseEncryptionEnabled(ctx)
 	if err != nil {
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
-	var keys databaseKeys
+	var keys Keys
 	switch {
 	case c.VaultActive():
 		keys, err = c.createVaultKeys(ctx, a.ID, enabled)
@@ -269,7 +271,7 @@ func (c *custodian) CreateKeys(ctx context.Context, a closedAccount) (databaseKe
 	}
 	if err := c.db.SetDatabaseMode(ctx, a.ID, string(DatabaseEncrypted)); err != nil {
 		keys.Clear()
-		return databaseKeys{}, err
+		return Keys{}, err
 	}
 	return keys, nil
 }

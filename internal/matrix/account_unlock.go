@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"crychic/internal/config"
+	"crychic/internal/custody"
 	"crychic/internal/dbguard"
 )
 
@@ -162,7 +163,7 @@ func (m *AccountManager) RemoveLockedAccount(ctx context.Context, accountID stri
 		return err
 	}
 	if dirs, err := config.AccountDirs(m.baseDirs, accountID); err == nil {
-		m.warn(deletePickleKey(dirs.Data, m.secrets))
+		m.warn(custody.DeletePickleKey(dirs.Data, m.secrets))
 	}
 	err = m.cleanupAccount(accountID)
 	m.changed(accountID)

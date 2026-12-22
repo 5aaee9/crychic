@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/custody"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/calls"
@@ -61,8 +62,8 @@ type App struct {
 
 	startupState        *core.Signal[string]
 	startupMode         string
-	startupMigration    matrix.DatabaseMode
-	startupMigrationSig *core.Signal[matrix.DatabaseMode]
+	startupMigration    custody.DatabaseMode
+	startupMigrationSig *core.Signal[custody.DatabaseMode]
 	startupRetry        func()
 	startupDowngrade    DowngradeInfo
 	// loggingOut is true while a logout runs.
@@ -494,7 +495,7 @@ func (a *App) SetStartupRetry(fn func()) {
 	a.startupRetry = fn
 }
 
-func (a *App) SetStartupMigration(mode matrix.DatabaseMode) {
+func (a *App) SetStartupMigration(mode custody.DatabaseMode) {
 	a.startupMigration = mode
 	if a.startupMigrationSig != nil {
 		a.startupMigrationSig.Set(mode)

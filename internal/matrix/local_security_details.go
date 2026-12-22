@@ -6,7 +6,6 @@ package matrix
 import (
 	"context"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -15,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/custody"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
 )
@@ -47,10 +47,10 @@ type AccountLocalSecurity struct {
 	UserID               id.UserID
 	DisplayName          string
 	Locked               bool
-	CredentialProtection LocalCredentialProtection
+	CredentialProtection custody.LocalCredentialProtection
 	HasLegacyKeyFile     bool
 	SecretProfileID      string
-	DatabaseMode         DatabaseMode
+	DatabaseMode         custody.DatabaseMode
 	Databases            []DatabaseFileStatus
 }
 
@@ -58,7 +58,7 @@ type AccountLocalSecurity struct {
 // detail pages.
 type LocalSecurityDetails struct {
 	Backend                   secretstore.BackendInfo
-	CredentialProtection      LocalCredentialProtection
+	CredentialProtection      custody.LocalCredentialProtection
 	PassphraseEnabled         bool
 	PassphraseUnlocked        bool
 	DatabaseEncryptionEnabled bool
@@ -139,19 +139,19 @@ func (m *AccountManager) LocalSecurityDetails(ctx context.Context) LocalSecurity
 			}
 			if sess.Prefs != nil {
 				if mode, err := sess.Prefs.DatabaseMode(ctx); err == nil {
-					acc.DatabaseMode = DatabaseMode(mode)
+					acc.DatabaseMode = custody.DatabaseMode(mode)
 				}
 			}
 		} else {
 			if details.PassphraseEnabled {
-				acc.CredentialProtection = LocalCredentialProtectionPassphrase
+				acc.CredentialProtection = custody.LocalCredentialProtectionPassphrase
 			}
 			if d, err := config.AccountDirs(m.baseDirs, entry.ID); err == nil {
 				dirs = d
 			}
 			if m.globalPrefs != nil && m.globalPrefs.DB() != nil {
 				if mode, err := m.globalPrefs.DB().DatabaseMode(ctx, entry.ID); err == nil {
-					acc.DatabaseMode = DatabaseMode(mode)
+					acc.DatabaseMode = custody.DatabaseMode(mode)
 				}
 			}
 		}
@@ -181,7 +181,7 @@ func (s *Service) LocalSecurityDetails(ctx context.Context) LocalSecurityDetails
 	details := LocalSecurityDetails{
 		Backend:                   secretstore.Describe(s.secrets),
 		CredentialProtection:      acc.CredentialProtection,
-		DatabaseEncryptionEnabled: mode == DatabaseEncrypted,
+		DatabaseEncryptionEnabled: mode == custody.DatabaseEncrypted,
 	}
 	populateAccountDiskSecurity(ctx, s.dirs, s.sqlDB, &acc, &details.Cipher)
 	details.Accounts = []AccountLocalSecurity{acc}
@@ -190,8 +190,8 @@ func (s *Service) LocalSecurityDetails(ctx context.Context) LocalSecurityDetails
 
 func populateAccountDiskSecurity(ctx context.Context, dirs config.Dirs, db *sql.DB, acc *AccountLocalSecurity, cipher *CipherParams) {
 	if dirs.Data != "" {
-		acc.SecretProfileID = readSecretProfilePrefix(dirs.Data)
-		acc.HasLegacyKeyFile = hasLegacyKeyFile(dirs.Data)
+		acc.SecretProfileID = custody.SecretProfileID(dirs.Data)
+		acc.HasLegacyKeyFile = custody.HasLegacyKeyFile(dirs.Data)
 		matrixFile := inspectDatabaseFile(filepath.Join(dirs.Data, "matrix.db"))
 		acc.Databases = append(acc.Databases, matrixFile)
 		if !cipher.Active && db != nil && matrixFile.Encrypted {
@@ -203,27 +203,6 @@ func populateAccountDiskSecurity(ctx context.Context, dirs config.Dirs, db *sql.
 	if dirs.Cache != "" {
 		acc.Databases = append(acc.Databases, inspectDatabaseFile(filepath.Join(dirs.Cache, "cache.db")))
 	}
-}
-
-// hasLegacyKeyFile reports whether the root key is stored beside the database.
-func hasLegacyKeyFile(dataDir string) bool {
-	_, err := os.Lstat(filepath.Join(dataDir, "pickle.key"))
-	return err == nil
-}
-
-// readSecretProfilePrefix returns the start of the ID that names an account's
-// secrets, or nothing when it has none.
-func readSecretProfilePrefix(dataDir string) string {
-	raw, err := os.ReadFile(filepath.Join(dataDir, "secrets.id"))
-	if err != nil {
-		return ""
-	}
-	value := strings.TrimSpace(string(raw))
-	decoded, err := hex.DecodeString(value)
-	if err != nil || len(decoded) != 32 {
-		return ""
-	}
-	return value[:8]
 }
 
 func inspectDatabaseFile(path string) DatabaseFileStatus {
@@ -240,7 +219,7 @@ func inspectDatabaseFile(path string) DatabaseFileStatus {
 		}
 	}
 	if info.Size() >= 16 {
-		if enc, err := encryptedHeader(path); err == nil {
+		if enc, err := custody.EncryptedHeader(path); err == nil {
 			status.Encrypted = enc
 		}
 	}

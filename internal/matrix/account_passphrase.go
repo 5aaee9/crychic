@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 
+	"crychic/internal/custody"
 	"crychic/internal/keywrap"
 )
 
@@ -70,7 +71,7 @@ func (m *AccountManager) UnlockPassphrase(ctx context.Context, passphrase string
 
 // installUnlock puts the vault key in use unless the manager has stopped,
 // which already dropped the key for good.
-func (m *AccountManager) installUnlock(unlock *vaultUnlock) bool {
+func (m *AccountManager) installUnlock(unlock *custody.VaultUnlock) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.stopped {
@@ -105,10 +106,10 @@ func (m *AccountManager) passphraseAvailable() error {
 	return nil
 }
 
-func (m *AccountManager) lockedAccounts() []closedAccount {
+func (m *AccountManager) lockedAccounts() []custody.Account {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	var locked []closedAccount
+	var locked []custody.Account
 	for _, e := range m.registry.Accounts {
 		if m.sessionLocked(e.ID) != nil {
 			continue
@@ -127,7 +128,7 @@ func (m *AccountManager) DisablePassphrase(ctx context.Context, passphrase strin
 		return keywrap.ErrEmptyPassphrase
 	}
 	if m.secrets == nil {
-		return ErrDatabaseEncryptionUnavailable
+		return custody.ErrDatabaseEncryptionUnavailable
 	}
 	sessions, err := m.beginEncryptionChange(ctx)
 	if err != nil {

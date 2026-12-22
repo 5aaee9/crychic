@@ -1,15 +1,11 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package custody
 
 import (
 	"context"
-	"crypto/hkdf"
-	"crypto/rand"
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -20,7 +16,6 @@ import (
 	"strings"
 
 	"github.com/liustack/sqlite"
-	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
@@ -28,108 +23,17 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/instance"
-	"crychic/internal/secretstore"
 )
 
 var (
 	ErrDatabaseEncryptionUnavailable = errors.New("db encryption requires secure storage")
 	ErrDatabaseEncryptionSpace       = errors.New("insufficient space for db copy")
-	ErrLockedAccountsPresent         = errors.New("cannot change local encryption while accounts locked")
-	ErrEncryptionBusy                = errors.New("local encryption change already in progress")
 )
-
-type databaseKeys struct {
-	Root, Matrix, Cache []byte
-	Protection          LocalCredentialProtection
-}
-
-func (k databaseKeys) Clear() { clear(k.Root); clear(k.Matrix); clear(k.Cache) }
-
-// systemKeys loads the keys an account in mode opens its databases with. It
-// returns none unless the databases are encrypted.
-func systemKeys(dir string, store secretstore.Store, mode DatabaseMode) (databaseKeys, error) {
-	if mode == DatabaseEncrypted || mode == DatabaseDisablePending {
-		return loadDatabaseKeys(dir, store)
-	}
-	return databaseKeys{}, nil
-}
-
-// Migration must never create a replacement key or use a key stored beside the database.
-func loadDatabaseKeys(dir string, store secretstore.Store) (databaseKeys, error) {
-	if store == nil {
-		return databaseKeys{}, ErrDatabaseEncryptionUnavailable
-	}
-	if _, err := os.Stat(filepath.Join(dir, "secrets.id")); err != nil {
-		return databaseKeys{}, err
-	}
-	if _, err := os.Lstat(filepath.Join(dir, "pickle.key")); !errors.Is(err, os.ErrNotExist) {
-		if err != nil {
-			return databaseKeys{}, err
-		}
-		return databaseKeys{}, errors.New("local key still exists on disk")
-	}
-	profile, err := secretsForProfile(dir, store)
-	if err != nil {
-		return databaseKeys{}, err
-	}
-	value, ok, err := profile.Get(pickleKeySecret)
-	if errors.Is(err, core.ErrSecretsUnavailable) {
-		return databaseKeys{}, fmt.Errorf("%w: %w", ErrDatabaseEncryptionUnavailable, err)
-	}
-	if err != nil {
-		return databaseKeys{}, err
-	}
-	if !ok {
-		return databaseKeys{}, errors.New("secure pickle key is missing")
-	}
-	root, err := decodeSecurePickleKey(value)
-	if err != nil {
-		return databaseKeys{}, err
-	}
-	return deriveDatabaseKeys(root, LocalCredentialProtectionSystemStorage)
-}
-
-func createSecureDatabaseKeys(dir string, store secretstore.Store) (databaseKeys, error) {
-	if store == nil {
-		return databaseKeys{}, ErrDatabaseEncryptionUnavailable
-	}
-	profile, err := secretsForProfile(dir, store)
-	if err != nil {
-		return databaseKeys{}, err
-	}
-	root := make([]byte, 32)
-	if _, err := rand.Read(root); err != nil {
-		return databaseKeys{}, err
-	}
-	if err = profile.Set(pickleKeySecret, hex.EncodeToString(root)); err != nil {
-		clear(root)
-		if errors.Is(err, core.ErrSecretsUnavailable) {
-			err = fmt.Errorf("%w: %w", ErrDatabaseEncryptionUnavailable, err)
-		}
-		return databaseKeys{}, err
-	}
-	return deriveDatabaseKeys(root, LocalCredentialProtectionSystemStorage)
-}
-
-func deriveDatabaseKeys(root []byte, protection LocalCredentialProtection) (databaseKeys, error) {
-	matrix, err := hkdf.Key(sha256.New, root, nil, "crychic/v1/matrix.db", 32)
-	if err != nil {
-		clear(root)
-		return databaseKeys{}, err
-	}
-	cache, err := hkdf.Key(sha256.New, root, nil, "crychic/v1/cache.db", 32)
-	if err != nil {
-		clear(root)
-		clear(matrix)
-		return databaseKeys{}, err
-	}
-	return databaseKeys{Root: root, Matrix: matrix, Cache: cache, Protection: protection}, nil
-}
 
 // migrateDatabaseEncryption runs offline, with both pools closed. The caller
 // must retain the requested mode until both independent file swaps finish.
 // Repeating a request verifies already converted databases instead of rekeying them.
-func migrateDatabaseEncryption(ctx context.Context, dirs config.Dirs, keys databaseKeys, enabled bool) (err error) {
+func migrateDatabaseEncryption(ctx context.Context, dirs config.Dirs, keys Keys, enabled bool) (err error) {
 	if !filepath.IsAbs(dirs.Data) || !filepath.IsAbs(dirs.Cache) {
 		return errors.New("expected absolute account directories")
 	}
@@ -181,7 +85,7 @@ func removeStaging(path string) error {
 	return nil
 }
 
-func checkMigrationFiles(ctx context.Context, dirs config.Dirs, keys databaseKeys) error {
+func checkMigrationFiles(ctx context.Context, dirs config.Dirs, keys Keys) error {
 	unlock, err := beginDatabaseMigration(dirs)
 	if err != nil {
 		return err
@@ -191,14 +95,14 @@ func checkMigrationFiles(ctx context.Context, dirs config.Dirs, keys databaseKey
 }
 
 // The two atomic swaps can leave a mix of plaintext and encrypted files.
-func checkMigrationVersions(ctx context.Context, dirs config.Dirs, keys databaseKeys) error {
+func checkMigrationVersions(ctx context.Context, dirs config.Dirs, keys Keys) error {
 	matrixPath := filepath.Join(dirs.Data, "matrix.db")
 	cachePath := filepath.Join(dirs.Cache, "cache.db")
 	for _, file := range []struct {
 		path string
 		key  []byte
 	}{{matrixPath, keys.Matrix}, {cachePath, keys.Cache}} {
-		encrypted, err := encryptedHeader(file.path)
+		encrypted, err := EncryptedHeader(file.path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue
 		}
@@ -220,7 +124,7 @@ func checkMigrationVersions(ctx context.Context, dirs config.Dirs, keys database
 	return nil
 }
 
-func encryptedHeader(path string) (bool, error) {
+func EncryptedHeader(path string) (bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return false, err
@@ -245,7 +149,7 @@ func prepareDatabase(ctx context.Context, path, tmp string, key []byte, enabled 
 	if !info.Mode().IsRegular() {
 		return false, errors.New("expected a regular database file")
 	}
-	encrypted, err := encryptedHeader(path)
+	encrypted, err := EncryptedHeader(path)
 	if err != nil {
 		return false, err
 	}

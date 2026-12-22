@@ -20,6 +20,7 @@ import (
 	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/connstate"
+	"crychic/internal/custody"
 	"crychic/internal/dbguard"
 	"crychic/internal/hicli"
 	"crychic/internal/netproxy"
@@ -30,6 +31,11 @@ import (
 const (
 	backgroundMediaMemoryMaxBytes int64 = 16 << 20
 	backgroundMediaMemoryMaxItems       = 256
+)
+
+var (
+	ErrLockedAccountsPresent = errors.New("cannot change local encryption while accounts locked")
+	ErrEncryptionBusy        = errors.New("local encryption change already in progress")
 )
 
 type AccountNotificationHandler interface {
@@ -92,7 +98,7 @@ type AccountManager struct {
 	globalPrefs *config.PrefsStore
 	log         zerolog.Logger
 	secrets     secretstore.Store
-	custody     *custodian
+	custody     *custody.Custodian
 
 	// Lock order: pendingMu, mu, then the custodian's own lock.
 	mu                   sync.RWMutex
@@ -118,7 +124,7 @@ type AccountManager struct {
 
 func NewAccountManager(baseDirs config.Dirs, globalPrefs *config.PrefsStore, log zerolog.Logger, secrets secretstore.Store) *AccountManager {
 	m := &AccountManager{baseDirs: baseDirs, globalPrefs: globalPrefs, log: log, secrets: secrets}
-	m.custody = newCustodian(globalPrefs.DB(), secrets, m.warn)
+	m.custody = custody.New(globalPrefs.DB(), secrets, m.warn)
 	return m
 }
 
@@ -179,9 +185,9 @@ func (m *AccountManager) warn(err error) {
 	}
 }
 
-func (m *AccountManager) closedAccount(accountID string) (closedAccount, error) {
+func (m *AccountManager) closedAccount(accountID string) (custody.Account, error) {
 	dirs, err := config.AccountDirs(m.baseDirs, accountID)
-	return closedAccount{ID: accountID, Dirs: dirs}, err
+	return custody.Account{ID: accountID, Dirs: dirs}, err
 }
 
 func (m *AccountManager) checkAccountDatabases(ctx context.Context, accountID string) error {
@@ -344,7 +350,7 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 	if pending {
 		defer func() {
 			if err != nil {
-				m.warn(deletePickleKey(dirs.Data, m.secrets))
+				m.warn(custody.DeletePickleKey(dirs.Data, m.secrets))
 			}
 		}()
 	}
@@ -364,8 +370,8 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 		config.RemoveLegacyPreferences(dirs.Config, m.warn)
 	}
 	p := prefs.Get()
-	account := closedAccount{ID: accountID, Dirs: dirs}
-	var keys databaseKeys
+	account := custody.Account{ID: accountID, Dirs: dirs}
+	var keys custody.Keys
 	if pending {
 		keys, err = m.custody.CreateKeys(ctx, account)
 	} else {
@@ -996,7 +1002,7 @@ func (m *AccountManager) FlushAndStop() {
 	m.pendingMu.Unlock()
 	if pending != nil {
 		m.stop(pending)
-		m.warn(deletePickleKey(pending.Dirs.Data, m.secrets))
+		m.warn(custody.DeletePickleKey(pending.Dirs.Data, m.secrets))
 		m.warn(m.cleanupAccount(pending.ID))
 	}
 	for _, s := range sessions {
@@ -1029,25 +1035,25 @@ func (m *AccountManager) HasLockedAccounts() bool {
 	return !m.migrating && len(m.sessions) < len(m.registry.Accounts)
 }
 
-func (m *AccountManager) LocalCredentialProtection() LocalCredentialProtection {
+func (m *AccountManager) LocalCredentialProtection() custody.LocalCredentialProtection {
 	if m.custody.VaultActive() {
-		return LocalCredentialProtectionPassphrase
+		return custody.LocalCredentialProtectionPassphrase
 	}
 	if m.secrets == nil {
-		return LocalCredentialProtectionDisabled
+		return custody.LocalCredentialProtectionDisabled
 	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	if len(m.sessions) == 0 {
-		return LocalCredentialProtectionSystemStorage
+		return custody.LocalCredentialProtectionSystemStorage
 	}
-	result := LocalCredentialProtectionDisabled
+	result := custody.LocalCredentialProtectionDisabled
 	for _, s := range m.sessions {
 		switch s.Service.LocalCredentialProtection() {
-		case LocalCredentialProtectionSystemStorage:
-			return LocalCredentialProtectionSystemStorage
-		case LocalCredentialProtectionUnknown:
-			result = LocalCredentialProtectionUnknown
+		case custody.LocalCredentialProtectionSystemStorage:
+			return custody.LocalCredentialProtectionSystemStorage
+		case custody.LocalCredentialProtectionUnknown:
+			result = custody.LocalCredentialProtectionUnknown
 		}
 	}
 	return result
@@ -1087,10 +1093,10 @@ func (m *AccountManager) endEncryptionChange() {
 
 // closedAccounts names the accounts of sessions for a change that touches
 // their databases only after detachSessions.
-func closedAccounts(sessions []*AccountSession) []closedAccount {
-	accounts := make([]closedAccount, 0, len(sessions))
+func closedAccounts(sessions []*AccountSession) []custody.Account {
+	accounts := make([]custody.Account, 0, len(sessions))
 	for _, s := range sessions {
-		accounts = append(accounts, closedAccount{ID: s.ID, Dirs: s.Dirs})
+		accounts = append(accounts, custody.Account{ID: s.ID, Dirs: s.Dirs})
 	}
 	return accounts
 }
@@ -1122,7 +1128,7 @@ func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool
 	}
 	defer m.endEncryptionChange()
 	if enabled && !m.custody.CanEncrypt() {
-		return ErrDatabaseEncryptionUnavailable
+		return custody.ErrDatabaseEncryptionUnavailable
 	}
 	if len(sessions) == 0 {
 		err = m.custody.SetEncryptionDefault(ctx, enabled)

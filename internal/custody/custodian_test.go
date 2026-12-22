@@ -1,10 +1,11 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package custody
 
 import (
 	"bytes"
+	"crypto/rand"
 	"maps"
 	"path/filepath"
 	"testing"
@@ -15,18 +16,32 @@ import (
 	"crychic/internal/secretstore/secretstoretest"
 )
 
-func custodianFixture(t *testing.T) (*custodian, *secretstoretest.Faulty, []closedAccount) {
+func fastKDFParams() (keywrap.Params, error) {
+	salt := make([]byte, keywrap.SaltSize)
+	if _, err := rand.Read(salt); err != nil {
+		return keywrap.Params{}, err
+	}
+	return keywrap.Params{
+		Algorithm: keywrap.AlgorithmArgon2idV1,
+		Salt:      salt,
+		Time:      1,
+		MemoryKiB: 8 * 1024,
+		Threads:   1,
+	}, nil
+}
+
+func custodianFixture(t *testing.T) (*Custodian, *secretstoretest.Faulty, []Account) {
 	t.Helper()
 	store := &secretstoretest.Faulty{}
-	c := newCustodian(configtest.DB(t, t.TempDir()), store, func(err error) {
+	c := New(configtest.DB(t, t.TempDir()), store, func(err error) {
 		if err != nil {
 			t.Error(err)
 		}
 	})
 	c.KDFParams = fastKDFParams
-	var accounts []closedAccount
+	var accounts []Account
 	for _, id := range []string{"a", "b"} {
-		a := closedAccount{ID: id, Dirs: config.Dirs{Data: t.TempDir(), Cache: t.TempDir()}}
+		a := Account{ID: id, Dirs: config.Dirs{Data: t.TempDir(), Cache: t.TempDir()}}
 		if _, secure, err := loadKey(t, filepath.Join(a.Dirs.Data, "pickle.key"), store); err != nil || !secure {
 			t.Fatalf("create key: secure=%v err=%v", secure, err)
 		}
@@ -35,7 +50,7 @@ func custodianFixture(t *testing.T) (*custodian, *secretstoretest.Faulty, []clos
 	return c, store, accounts
 }
 
-func enableVault(t *testing.T, c *custodian, accounts []closedAccount) {
+func enableVault(t *testing.T, c *Custodian, accounts []Account) {
 	t.Helper()
 	enable, err := c.PrepareEnable(t.Context(), "vault-pass", accounts)
 	if err != nil {
@@ -154,7 +169,7 @@ func TestVaultKeyCleared(t *testing.T) {
 		t.Fatalf("after drop: unlocked=%v active=%v", c.VaultUnlocked(), c.VaultActive())
 	}
 
-	prepareUnlock := func() *vaultUnlock {
+	prepareUnlock := func() *VaultUnlock {
 		t.Helper()
 		unlock, err := c.PrepareUnlock(t.Context(), "vault-pass", accounts)
 		if err != nil {

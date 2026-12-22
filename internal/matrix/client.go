@@ -23,6 +23,7 @@ import (
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
+	"crychic/internal/custody"
 	"crychic/internal/dbguard"
 	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/delayed"
@@ -211,10 +212,10 @@ func NewService(dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheS
 	if len(secrets) > 0 {
 		vault = secrets[0]
 	}
-	return newService(databaseKeys{}, dirs, log, store, cacheStore, onChange, vault)
+	return newService(custody.Keys{}, dirs, log, store, cacheStore, onChange, vault)
 }
 
-func newService(keys databaseKeys, dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheStore *cache.Store, onChange func(), secrets secretstore.Store) (*Service, error) {
+func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheStore *cache.Store, onChange func(), secrets secretstore.Store) (*Service, error) {
 	svc := &Service{
 		dirs:                   dirs,
 		log:                    log,
@@ -313,13 +314,13 @@ func (h callHost) IncomingCall(in state.IncomingCall) {
 
 func (h callHost) IncomingCallEnded(roomID id.RoomID) { h.s.notifications.dismiss(roomID) }
 
-func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
-	s.localCredentialProtection.Store(uint32(LocalCredentialProtectionUnknown))
+func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
+	s.localCredentialProtection.Store(uint32(custody.LocalCredentialProtectionUnknown))
 	s.homeserverTLS.Store(nil)
 	pickleKey, secure := keys.Root, keys.Root != nil
 	var err error
 	if !secure {
-		pickleKey, secure, err = loadOrCreatePickleKey(filepath.Join(s.dirs.Data, "pickle.key"), s.secrets, s.log)
+		pickleKey, secure, err = custody.LoadOrCreatePickleKey(filepath.Join(s.dirs.Data, "pickle.key"), s.secrets, s.log)
 	} else {
 		pickleKey = append([]byte(nil), pickleKey...)
 	}
@@ -331,7 +332,7 @@ func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
 		return err
 	}
 	dsn := dbguard.FileURI(dbPath, "_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(67108864)")
-	sqlDB, err := OpenMatrixDB(dsn, keys.Matrix)
+	sqlDB, err := custody.OpenMatrixDB(dsn, keys.Matrix)
 	if err != nil {
 		return fmt.Errorf("open matrix sqlite db: %w", err)
 	}
@@ -397,7 +398,7 @@ func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
 		s.sqlDB = nil
 		return err
 	}
-	protection := LocalCredentialProtectionDisabled
+	protection := custody.LocalCredentialProtectionDisabled
 	if secure {
 		if err := s.client.EncryptAccountTokens(ctx, pickleKey); err != nil {
 			_ = sqlDB.Close()
@@ -405,8 +406,8 @@ func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
 			return fmt.Errorf("protect account tokens: %w", err)
 		}
 		protection = keys.Protection
-		if protection == LocalCredentialProtectionUnknown {
-			protection = LocalCredentialProtectionSystemStorage
+		if protection == custody.LocalCredentialProtectionUnknown {
+			protection = custody.LocalCredentialProtectionSystemStorage
 		}
 	}
 	s.localCredentialProtection.Store(uint32(protection))

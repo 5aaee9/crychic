@@ -1,28 +1,28 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package custody
 
 import "context"
 
-// encryptionChange is a recorded intent to convert the databases of accounts.
-type encryptionChange struct {
-	c        *custodian
-	accounts []closedAccount
+// EncryptionChange is a recorded intent to convert the databases of accounts.
+type EncryptionChange struct {
+	c        *Custodian
+	accounts []Account
 	previous map[string]DatabaseMode
 	enabled  bool
 }
 
 // SetEncryptionDefault sets the mode new accounts start in.
-func (c *custodian) SetEncryptionDefault(ctx context.Context, enabled bool) error {
+func (c *Custodian) SetEncryptionDefault(ctx context.Context, enabled bool) error {
 	return c.db.SetDatabaseEncryptionEnabled(ctx, enabled)
 }
 
 // PrepareEncryption proves that every key the change needs loads, then marks
 // the accounts to convert as pending. A pending account is finished by
 // PrepareDatabases if the change never commits.
-func (c *custodian) PrepareEncryption(ctx context.Context, accounts []closedAccount, enabled bool) (*encryptionChange, error) {
-	e := &encryptionChange{c: c, accounts: accounts, previous: make(map[string]DatabaseMode, len(accounts)), enabled: enabled}
+func (c *Custodian) PrepareEncryption(ctx context.Context, accounts []Account, enabled bool) (*EncryptionChange, error) {
+	e := &EncryptionChange{c: c, accounts: accounts, previous: make(map[string]DatabaseMode, len(accounts)), enabled: enabled}
 	for _, a := range accounts {
 		raw, err := c.db.DatabaseMode(ctx, a.ID)
 		if err != nil {
@@ -56,21 +56,21 @@ func (c *custodian) PrepareEncryption(ctx context.Context, accounts []closedAcco
 	return e, nil
 }
 
-func (e *encryptionChange) target() DatabaseMode {
+func (e *EncryptionChange) target() DatabaseMode {
 	if e.enabled {
 		return DatabaseEncrypted
 	}
 	return DatabasePlain
 }
 
-func (e *encryptionChange) restore(a closedAccount) {
+func (e *EncryptionChange) restore(a Account) {
 	if previous := e.previous[a.ID]; previous != e.target() {
 		e.c.warn(e.c.db.SetDatabaseMode(context.Background(), a.ID, string(previous)))
 	}
 }
 
 // Rollback gives every account its previous mode back.
-func (e *encryptionChange) Rollback() {
+func (e *EncryptionChange) Rollback() {
 	for _, a := range e.accounts {
 		e.restore(a)
 	}
@@ -79,7 +79,7 @@ func (e *encryptionChange) Rollback() {
 // Commit converts the databases, then sets the default for new accounts. After
 // a failure the remaining accounts keep their previous mode. Call it with every
 // session closed.
-func (e *encryptionChange) Commit(ctx context.Context) error {
+func (e *EncryptionChange) Commit(ctx context.Context) error {
 	c, bg := e.c, context.Background()
 	var firstErr error
 	for _, a := range e.accounts {

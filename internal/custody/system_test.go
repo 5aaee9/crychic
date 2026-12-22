@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package custody
 
 import (
 	"bytes"
@@ -19,14 +19,14 @@ import (
 
 func loadKey(t *testing.T, path string, store secretstore.Store) ([]byte, bool, error) {
 	t.Helper()
-	return loadOrCreatePickleKey(path, store, zerolog.Nop())
+	return LoadOrCreatePickleKey(path, store, zerolog.Nop())
 }
 
 func TestDeletePickleKeyRemovesKeyWithoutCreatingSecretsID(t *testing.T) {
 	t.Parallel()
 	d := t.TempDir()
 	s := &secretstoretest.Faulty{}
-	if err := deletePickleKey(d, s); err != nil {
+	if err := DeletePickleKey(d, s); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(d, "secrets.id")); !errors.Is(err, os.ErrNotExist) {
@@ -36,7 +36,7 @@ func TestDeletePickleKeyRemovesKeyWithoutCreatingSecretsID(t *testing.T) {
 	if len(s.Values) != 1 {
 		t.Fatal("missing key")
 	}
-	if err := deletePickleKey(d, s); err != nil || len(s.Values) != 0 {
+	if err := DeletePickleKey(d, s); err != nil || len(s.Values) != 0 {
 		t.Fatalf("key not removed: %v", err)
 	}
 }

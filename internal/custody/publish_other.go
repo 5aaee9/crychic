@@ -3,7 +3,7 @@
 
 //go:build !android
 
-package matrix
+package custody
 
 import (
 	"errors"

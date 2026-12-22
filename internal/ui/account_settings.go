@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/custody"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
@@ -874,7 +875,7 @@ func (s *settingsState) installEffects() {
 		active     bool
 		hasManager bool
 		hasService bool
-		protection matrix.LocalCredentialProtection
+		protection custody.LocalCredentialProtection
 		accountRev uint64
 		migrating  bool
 	}

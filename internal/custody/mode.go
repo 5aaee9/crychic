@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package custody
 
 import (
 	"context"
@@ -23,14 +23,6 @@ const (
 	DatabaseDisablePending DatabaseMode = "disable"
 )
 
-func (s *Service) DatabaseMode() (DatabaseMode, error) {
-	if s.prefs == nil {
-		return DatabasePlain, nil
-	}
-	mode, err := s.prefs.DatabaseMode(context.Background())
-	return DatabaseMode(mode), err
-}
-
 func (mode DatabaseMode) pending() bool {
 	return mode == DatabaseEnablePending || mode == DatabaseDisablePending
 }
@@ -41,11 +33,11 @@ func PendingStartupMigration(ctx context.Context, db *config.SettingsDB) Databas
 }
 
 func detectDiskDatabaseMode(dirs config.Dirs) (DatabaseMode, bool, error) {
-	matrix, err := encryptedHeader(filepath.Join(dirs.Data, "matrix.db"))
+	matrix, err := EncryptedHeader(filepath.Join(dirs.Data, "matrix.db"))
 	if err != nil {
 		return "", false, err
 	}
-	cache, err := encryptedHeader(filepath.Join(dirs.Cache, "cache.db"))
+	cache, err := EncryptedHeader(filepath.Join(dirs.Cache, "cache.db"))
 	if errors.Is(err, os.ErrNotExist) {
 		cache = matrix
 	} else if err != nil || matrix != cache {

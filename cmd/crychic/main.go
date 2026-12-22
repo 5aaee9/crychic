@@ -28,6 +28,7 @@ import (
 	"crychic"
 	"crychic/internal/applog"
 	"crychic/internal/config"
+	"crychic/internal/custody"
 	"crychic/internal/dbguard"
 	"crychic/internal/matrix"
 	"crychic/internal/netfault"
@@ -283,7 +284,7 @@ func main() {
 					return
 				}
 				initializing = true
-				app.SetStartupMigration(matrix.PendingStartupMigration(context.Background(), settingsDB))
+				app.SetStartupMigration(custody.PendingStartupMigration(context.Background(), settingsDB))
 				startupWG.Go(func() {
 					mgr := matrix.NewAccountManager(dirs, prefsStore, log, secrets)
 					mgr.SetOverrides(overrides)
@@ -330,7 +331,7 @@ func main() {
 					})
 				})
 			}
-			app.SetStartupMigration(matrix.PendingStartupMigration(context.Background(), settingsDB))
+			app.SetStartupMigration(custody.PendingStartupMigration(context.Background(), settingsDB))
 			app.SetStartupPending()
 			app.SetStartupRetry(func() {
 				app.SetStartupLoading()

@@ -14,6 +14,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"crychic/internal/config"
+	"crychic/internal/custody"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
@@ -124,7 +125,7 @@ func TestStorageHistoryClearConfirmAndPerChat(t *testing.T) {
 	t.Cleanup(svc.Stop)
 	a.matrix = svc
 
-	db, err := matrix.OpenMatrixDB("file:"+filepath.Join(dataDir, "matrix.db"), nil)
+	db, err := custody.OpenMatrixDB("file:"+filepath.Join(dataDir, "matrix.db"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

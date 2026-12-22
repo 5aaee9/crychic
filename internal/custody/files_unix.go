@@ -3,13 +3,14 @@
 
 //go:build linux || darwin
 
-package matrix
+package custody
 
 import (
 	"errors"
-	"golang.org/x/sys/unix"
 	"os"
 	"path/filepath"
+
+	"golang.org/x/sys/unix"
 )
 
 func availableDatabaseSpace(dir string) (uint64, error) {
