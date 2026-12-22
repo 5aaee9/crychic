@@ -400,7 +400,7 @@ func (a *App) rerequestSession(ctx context.Context, svc *matrix.Service, roomID 
 	if svc == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	return svc.RerequestSession(ctx, roomID, sessionID, sender)
+	return svc.Trust().RerequestSession(ctx, roomID, sessionID, sender)
 }
 
 // NewApp constructs the UI controller. prefsStore is the single owner of

@@ -41,14 +41,14 @@ func (s *Service) Login(ctx context.Context, homeserver, username, password stri
 
 // Verify completes SSSS recovery key verification and starts sync.
 func (s *Service) Verify(ctx context.Context, recoveryKey string) error {
-	s.DismissVerification()
-	s.stopToDevicePoll()
-	if err := s.discardUnverifiedSyncToken(ctx); err != nil {
-		s.syncToDevicePollState()
+	s.trust.DismissVerification()
+	s.trust.StopPoll()
+	if err := s.trust.DiscardUnverifiedSyncToken(ctx); err != nil {
+		s.trust.SyncPollState()
 		return err
 	}
 	if err := s.client.Verify(ctx, strings.TrimSpace(recoveryKey)); err != nil {
-		s.syncToDevicePollState()
+		s.trust.SyncPollState()
 		return err
 	}
 	go s.reloadSession(context.Background())
@@ -103,7 +103,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.discardPendingReadPositions()
 	s.flushRecentEmojiOnExit()
 	s.discardPendingRecentEmoji()
-	s.stopVerification()
+	s.trust.Stop()
 	s.stopScheduledCheck()
 	s.stopPresenceLoop()
 	s.stopPresenceRetry(false)
@@ -166,7 +166,6 @@ func (s *Service) clearMemoryCaches() {
 	clear(s.presenceFetched)
 	clear(s.sentReceipts)
 	clear(s.presenceInflight)
-	clear(s.senderInsecure)
 	if s.userProfiles != nil {
 		s.userProfiles.Clear()
 	}
@@ -175,6 +174,7 @@ func (s *Service) clearMemoryCaches() {
 	}
 	s.mu.Unlock()
 	s.roomState.Clear()
+	s.trust.ClearSenders()
 	s.imagePacks.clear()
 }
 

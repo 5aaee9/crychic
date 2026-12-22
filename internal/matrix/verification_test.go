@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"net/http"
@@ -25,6 +26,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
+	"crychic/internal/hicli/database"
 	"crychic/internal/state"
 )
 
@@ -46,7 +48,7 @@ func TestParseToDeviceVerificationRequest(t *testing.T) {
 
 func TestVerificationCallbacksOnlyTouchShownTransaction(t *testing.T) {
 	t.Parallel()
-	s, _ := newVerificationTestService(t, nil)
+	s, _ := newVerificationTest(t, nil)
 	cb := s.verifier
 	ctx := context.Background()
 	const shown, other = id.VerificationTransactionID("shown"), id.VerificationTransactionID("other")
@@ -71,9 +73,9 @@ func TestVerificationCallbacksOnlyTouchShownTransaction(t *testing.T) {
 
 func TestVerificationAcceptedElsewhereClearsState(t *testing.T) {
 	t.Parallel()
-	s := &Service{store: state.NewStore()}
+	s := newTestTrust(nil)
 	s.setVerification(state.Verification{TxnID: "t", Phase: state.VerificationIncoming, Incoming: true})
-	(&verifier{service: s}).VerificationCancelled(context.Background(), "t", event.VerificationCancelCodeAccepted, "")
+	(&verifier{trust: s}).VerificationCancelled(context.Background(), "t", event.VerificationCancelCodeAccepted, "")
 	if v := s.currentVerification(); v.Phase != state.VerificationIdle {
 		t.Fatalf("request accepted on another device should disappear, got %+v", v)
 	}
@@ -109,9 +111,9 @@ func TestCrossSigningSecretAcceptsUnpaddedBase64(t *testing.T) {
 
 func TestQRCodeScannedAsksForConfirmation(t *testing.T) {
 	t.Parallel()
-	s := &Service{store: state.NewStore()}
+	s := newTestTrust(nil)
 	s.setVerification(state.Verification{TxnID: "t", Phase: state.VerificationShowQR, QRCode: []byte("MATRIX")})
-	(&verifier{service: s}).QRCodeScanned(context.Background(), "t")
+	(&verifier{trust: s}).QRCodeScanned(context.Background(), "t")
 	if v := s.currentVerification(); v.Phase != state.VerificationConfirmScan {
 		t.Fatalf("after scan: %+v", v)
 	}
@@ -132,7 +134,25 @@ func (noopCryptoHelper) WaitForSession(context.Context, id.RoomID, id.SenderKey,
 func (noopCryptoHelper) RequestSession(context.Context, id.RoomID, id.SenderKey, id.SessionID, id.UserID, id.DeviceID) {
 }
 
-func newVerificationTestService(t *testing.T, handler http.HandlerFunc) (*Service, *crypto.MemoryStore) {
+type testTrustHost struct{ notify func() }
+
+func (h *testTrustHost) Notify() {
+	if h.notify != nil {
+		h.notify()
+	}
+}
+func (*testTrustHost) StoreLocalAccount(*database.Account) {}
+func (*testTrustHost) LoggingOut() bool                    { return false }
+func (*testTrustHost) Reload(context.Context)              {}
+func (*testTrustHost) UpdateAccountData(context.Context, string, func(jsontext.Value) (any, bool, error)) error {
+	return nil
+}
+
+func newTestTrust(client *hicli.HiClient) *Trust {
+	return NewTrust(&testTrustHost{}, func() *hicli.HiClient { return client }, state.NewStore(), zerolog.Nop())
+}
+
+func newVerificationTest(t *testing.T, handler http.HandlerFunc) (*Trust, *crypto.MemoryStore) {
 	t.Helper()
 	if handler == nil {
 		handler = func(w http.ResponseWriter, _ *http.Request) {
@@ -166,21 +186,14 @@ func newVerificationTestService(t *testing.T, handler http.HandlerFunc) (*Servic
 		t.Fatal(err)
 	}
 
-	s := &Service{
-		store: state.NewStore(),
-		log:   log,
-		client: &hicli.HiClient{
-			Client: cli,
-			Crypto: mach,
-		},
-	}
-	if err := s.initVerification(context.Background()); err != nil {
+	s := newTestTrust(&hicli.HiClient{Client: cli, Crypto: mach})
+	if err := s.Init(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	return s, cstore
 }
 
-func seedReadyQRTransaction(t *testing.T, s *Service, txnID id.VerificationTransactionID, stateVal verificationhelper.VerificationState) {
+func seedReadyQRTransaction(t *testing.T, s *Trust, txnID id.VerificationTransactionID, stateVal verificationhelper.VerificationState) {
 	t.Helper()
 	err := s.verifier.store.SaveVerificationTransaction(context.Background(), verificationhelper.VerificationTransaction{
 		ExpirationTime:    jsontime.UnixMilli{Time: time.Now().Add(10 * time.Minute)},
@@ -208,12 +221,12 @@ func seedReadyQRTransaction(t *testing.T, s *Service, txnID id.VerificationTrans
 
 func TestPeerSASStartLeavesQRCodeScreen(t *testing.T) {
 	t.Parallel()
-	s, _ := newVerificationTestService(t, nil)
+	s, _ := newVerificationTest(t, nil)
 	const txnID = id.VerificationTransactionID("txn-peer-sas")
 	seedReadyQRTransaction(t, s, txnID, verificationhelper.VerificationStateReady)
 
 	raw := []byte(`{"transaction_id":"txn-peer-sas","from_device":"PEER","method":"m.sas.v1","key_agreement_protocols":["curve25519-hkdf-sha256"],"hashes":["sha256"],"message_authentication_codes":["hkdf-hmac-sha256.v2"],"short_authentication_string":["emoji","decimal"]}`)
-	s.routeToDevice(context.Background(), "@me:example.org", event.ToDeviceVerificationStart, raw)
+	s.RouteToDevice(context.Background(), "@me:example.org", event.ToDeviceVerificationStart, raw)
 
 	txn, err := s.verifier.store.GetVerificationTransaction(context.Background(), txnID)
 	if err != nil {
@@ -229,7 +242,7 @@ func TestPeerSASStartLeavesQRCodeScreen(t *testing.T) {
 
 func TestStartEmojiVerificationToleratesPeerAlreadyStartedSAS(t *testing.T) {
 	t.Parallel()
-	s, _ := newVerificationTestService(t, nil)
+	s, _ := newVerificationTest(t, nil)
 	const txnID = id.VerificationTransactionID("txn-race")
 	seedReadyQRTransaction(t, s, txnID, verificationhelper.VerificationStateSASAccepted)
 
@@ -243,12 +256,12 @@ func TestStartEmojiVerificationToleratesPeerAlreadyStartedSAS(t *testing.T) {
 
 func TestInvalidPeerSASStartDoesNotOverrideCancelled(t *testing.T) {
 	t.Parallel()
-	s, _ := newVerificationTestService(t, nil)
+	s, _ := newVerificationTest(t, nil)
 	const txnID = id.VerificationTransactionID("txn-bad-device")
 	seedReadyQRTransaction(t, s, txnID, verificationhelper.VerificationStateReady)
 
 	raw := []byte(`{"transaction_id":"txn-bad-device","from_device":"OTHER_DEVICE","method":"m.sas.v1","key_agreement_protocols":["curve25519-hkdf-sha256"],"hashes":["sha256"],"message_authentication_codes":["hkdf-hmac-sha256.v2"],"short_authentication_string":["emoji"]}`)
-	s.routeToDevice(context.Background(), "@me:example.org", event.ToDeviceVerificationStart, raw)
+	s.RouteToDevice(context.Background(), "@me:example.org", event.ToDeviceVerificationStart, raw)
 
 	if v := s.currentVerification(); v.Phase != state.VerificationCancelled {
 		t.Fatalf("phase = %v, want VerificationCancelled", v.Phase)
@@ -277,9 +290,9 @@ func newTestOutboundSession(t *testing.T, sender, recipient *crypto.OlmAccount) 
 	return sess
 }
 
-func encryptOlmToDeviceForTest(t *testing.T, target *Service, peerAcc *crypto.OlmAccount, evtType event.Type, content any) *event.Event {
+func encryptOlmToDeviceForTest(t *testing.T, target *Trust, peerAcc *crypto.OlmAccount, evtType event.Type, content any) *event.Event {
 	t.Helper()
-	mach := target.client.Crypto
+	mach := target.client().Crypto
 	sess := newTestOutboundSession(t, peerAcc, mach.GetAccount())
 	payload, err := json.Marshal(map[string]any{
 		"type":           evtType.Type,
@@ -349,9 +362,9 @@ func TestRequestSecretRetriesAfterTimeout(t *testing.T) {
 		t.Fatal(err)
 	}
 	var attempts atomic.Int32
-	var svc *Service
+	var svc *Trust
 	var peerAcc *crypto.OlmAccount
-	svc, cstore := newVerificationTestService(t, func(w http.ResponseWriter, r *http.Request) {
+	svc, cstore := newVerificationTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/sendToDevice/m.secret.request/") {
 			if req := parseSecretRequestBody(t, r); req != nil && req.Action == event.SecretRequestRequest {
 				if attempts.Add(1) == 2 {
@@ -361,7 +374,7 @@ func TestRequestSecretRetriesAfterTimeout(t *testing.T) {
 							RequestID: reqID,
 							Secret:    base64.RawStdEncoding.EncodeToString(ssk.Seed()),
 						})
-						svc.client.Crypto.HandleEncryptedEvent(context.Background(), evt)
+						svc.client().Crypto.HandleEncryptedEvent(context.Background(), evt)
 					}()
 				}
 			}
@@ -395,7 +408,7 @@ func TestRequestSecretTimesOutAfterTotalBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 	var attempts atomic.Int32
-	svc, _ := newVerificationTestService(t, func(w http.ResponseWriter, r *http.Request) {
+	svc, _ := newVerificationTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/sendToDevice/m.secret.request/") {
 			if req := parseSecretRequestBody(t, r); req != nil && req.Action == event.SecretRequestRequest {
 				attempts.Add(1)
@@ -427,7 +440,7 @@ func TestRequestSecretAcceptsPushedSecretImmediately(t *testing.T) {
 		t.Fatal(err)
 	}
 	requested := make(chan struct{}, 1)
-	svc, cstore := newVerificationTestService(t, func(w http.ResponseWriter, r *http.Request) {
+	svc, cstore := newVerificationTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/sendToDevice/m.secret.request/") {
 			if req := parseSecretRequestBody(t, r); req != nil && req.Action == event.SecretRequestRequest {
 				select {
@@ -458,7 +471,7 @@ func TestRequestSecretAcceptsPushedSecretImmediately(t *testing.T) {
 			Name:   id.SecretXSSelfSigning,
 			Secret: base64.RawStdEncoding.EncodeToString(ssk.Seed()),
 		})
-		svc.client.Crypto.HandleEncryptedEvent(context.Background(), evt)
+		svc.client().Crypto.HandleEncryptedEvent(context.Background(), evt)
 	}()
 
 	start := time.Now()
@@ -484,7 +497,7 @@ func TestHandleSecretPushRejectsMismatchedKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc, cstore := newVerificationTestService(t, nil)
+	svc, cstore := newVerificationTest(t, nil)
 	peerAcc := setupTrustedPeerAccount(t, cstore)
 	if err := cstore.PutCrossSigningKey(context.Background(), "@me:example.org", id.XSUsageMaster, wantKey.PublicKey()); err != nil {
 		t.Fatal(err)
@@ -497,7 +510,7 @@ func TestHandleSecretPushRejectsMismatchedKey(t *testing.T) {
 		Name:   id.SecretXSSelfSigning,
 		Secret: base64.StdEncoding.EncodeToString(wrongKey.Seed()),
 	})
-	svc.client.Crypto.HandleEncryptedEvent(context.Background(), evt)
+	svc.client().Crypto.HandleEncryptedEvent(context.Background(), evt)
 
 	if stored, err := cstore.GetSecret(context.Background(), id.SecretXSSelfSigning); err != nil || stored != "" {
 		t.Fatalf("mismatched pushed secret was stored: %q (err=%v)", stored, err)

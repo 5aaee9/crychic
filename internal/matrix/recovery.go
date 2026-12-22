@@ -84,16 +84,16 @@ func storeRecoverySecrets(ctx context.Context, mach *ssss.Machine, key *Recovery
 // the account's recovery key. The device must hold all the secrets, which a
 // device verified by a client that keeps the master key to itself does not;
 // it gets ErrRecoverySecretsMissing and can reset encryption instead.
-func (s *Service) ChangeRecoveryKey(ctx context.Context, key *RecoveryKey) error {
-	if s.client == nil || s.client.SSSSMachine() == nil {
+func (s *Trust) ChangeRecoveryKey(ctx context.Context, key *RecoveryKey) error {
+	if s.client() == nil || s.client().SSSSMachine() == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	keys, backupKey := s.client.LocalRecoverySecrets()
+	keys, backupKey := s.client().LocalRecoverySecrets()
 	secrets, err := localRecoverySecrets(keys, backupKey)
 	if err != nil {
 		return err
 	}
-	if err = storeRecoverySecrets(ctx, s.client.SSSSMachine(), key, secrets); err != nil {
+	if err = storeRecoverySecrets(ctx, s.client().SSSSMachine(), key, secrets); err != nil {
 		return err
 	}
 	s.recordRecoveryKeySet()
@@ -102,11 +102,11 @@ func (s *Service) ChangeRecoveryKey(ctx context.Context, key *RecoveryKey) error
 
 // CanChangeRecoveryKey reports whether ChangeRecoveryKey can work: this
 // device holds every secret the recovery key stores.
-func (s *Service) CanChangeRecoveryKey() bool {
-	if s.client == nil {
+func (s *Trust) CanChangeRecoveryKey() bool {
+	if s.client() == nil {
 		return false
 	}
-	keys, backupKey := s.client.LocalRecoverySecrets()
+	keys, backupKey := s.client().LocalRecoverySecrets()
 	_, err := localRecoverySecrets(keys, backupKey)
 	return err == nil
 }
@@ -120,10 +120,10 @@ func localRecoverySecrets(keys *crypto.CrossSigningKeysCache, backupKey *backup.
 }
 
 // recordRecoveryKeySet tells the UI that the account now has a recovery key.
-func (s *Service) recordRecoveryKeySet() {
-	s.client.MarkHasRecoveryKey()
+func (s *Trust) recordRecoveryKeySet() {
+	s.client().MarkHasRecoveryKey()
 	s.store.WithLock(func(st *state.Store) {
 		st.Account.HasSSSS = true
 	})
-	s.notify()
+	s.host.Notify()
 }

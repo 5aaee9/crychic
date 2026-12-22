@@ -88,10 +88,10 @@ func (s *Service) LoadLocal(ctx context.Context) error {
 		// even though h.Account and h.Crypto are already loaded. Preload the
 		// three stored secrets so Frame 1 opens straight into the workspace.
 		// compat(element-x)
-		if s.client.Account == nil || !s.hasLocalVerificationSecrets(ctx) {
+		if s.client.Account == nil || !s.client.HasLocalVerificationSecrets(ctx) {
 			return fmt.Errorf("load account: %w", err)
 		}
-		s.preloadStoredCrossSigningSecrets(ctx)
+		s.client.PreloadStoredCrossSigningSecrets(ctx)
 		if !s.client.HasLoadedPrivateKeys() {
 			return fmt.Errorf("load account: %w", err)
 		}
@@ -103,11 +103,11 @@ func (s *Service) LoadLocal(ctx context.Context) error {
 	// Populate account state immediately from local DB so frame 1 renders the workspace.
 	if acc := s.client.Account; acc != nil {
 		s.storeLocalAccount(acc)
-		chain := s.ownTrustChain(ctx, s.client, acc.UserID)
+		chain := s.trust.OwnTrustChain(ctx, acc.UserID)
 		s.store.WithLock(func(st *state.Store) {
 			st.Account.TrustChain = chain
 			// If we already have a sync token or local verification secrets, open straight into the workspace.
-			st.Account.Verified = s.client.VerificationState.IsVerified || acc.NextBatch != "" || s.hasLocalVerificationSecrets(ctx)
+			st.Account.Verified = s.client.VerificationState.IsVerified || acc.NextBatch != "" || s.client.HasLocalVerificationSecrets(ctx)
 		})
 		s.loadInitialFromDB(ctx)
 		s.prewarmVisibleAvatars(ctx)
@@ -165,16 +165,16 @@ func (s *Service) Start(ctx context.Context) error {
 	}
 	if !s.IsGuest() {
 		s.seedInitialPresence()
-		s.preloadStoredCrossSigningSecrets(ctx)
+		s.client.PreloadStoredCrossSigningSecrets(ctx)
 	}
 	if err := s.conn.Start(ctx); err != nil {
 		if errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
 			s.log.Warn().Err(err).Msg("Stored session token is no longer valid")
 			return s.handleSessionExpired(ctx)
 		}
-		if s.client.Account != nil && s.awaitingSecrets(ctx) {
+		if s.client.Account != nil && s.client.IsAwaitingVerificationSecrets(ctx) {
 			s.log.Info().Msg("Device is verified but its keys are missing, requesting them")
-			go s.recoverMissingSecrets(context.WithoutCancel(ctx))
+			go s.trust.RecoverMissingSecrets(context.WithoutCancel(ctx))
 			return nil
 		}
 	}
@@ -219,12 +219,12 @@ func (s *Service) SetAccountPrefsStore(ps *config.AccountPrefsStore) {
 			s.clearActiveTyping()
 		}
 		prev := s.lastNeverSendUnverified.Swap(p.NeverSendToUnverifiedDevices)
-		s.applySendKeysTrust(p.NeverSendToUnverifiedDevices)
+		s.trust.ApplySendKeysTrust(p.NeverSendToUnverifiedDevices)
 		if prev != p.NeverSendToUnverifiedDevices {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				defer cancel()
-				s.rotateOutboundSessionsForTrustChange(ctx)
+				s.trust.RotateOutboundSessions(ctx)
 			}()
 		}
 	})
@@ -353,7 +353,7 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 		s.identity.Load(ctx)
 		s.loadRecentEmoji(ctx)
 		s.loadMediaPreviewConfig(ctx)
-		s.loadKeyBackupPref(ctx)
+		s.trust.LoadKeyBackup(ctx)
 	}
 	s.loadRevealedMedia(ctx)
 	go s.caps.Fetch(ctx)
@@ -380,7 +380,7 @@ func (s *Service) Stop() {
 	s.FlushReadPositions()
 	s.stopScheduledCheck()
 	s.flushRecentEmojiOnExit()
-	s.stopVerification()
+	s.trust.Stop()
 	s.stopPresenceLoop()
 	s.stopPresenceRetry(true)
 	// hicli's Stop closes the database the searches use.

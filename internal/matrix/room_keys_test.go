@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/crypto/olm"
 	"maunium.net/go/mautrix/event"
@@ -44,7 +45,7 @@ func TestRerequestSession(t *testing.T) {
 		{testKeyRoom, "invalid", sender},
 		{testKeyRoom, sessionID, ""},
 	} {
-		if err := svc.RerequestSession(ctx, tc.room, tc.session, tc.sender); err == nil {
+		if err := svc.trust.RerequestSession(ctx, tc.room, tc.session, tc.sender); err == nil {
 			t.Fatalf("accepted incomplete session request: %+v", tc)
 		}
 	}
@@ -63,7 +64,7 @@ func TestRerequestSession(t *testing.T) {
 		t.Fatalf("undecryptable event lost session metadata: %+v", msg)
 	}
 	queue := svc.client.DB.SessionRequest
-	if err := svc.RerequestSession(ctx, msg.RoomID, msg.MegolmSessionID, msg.Sender); err != nil {
+	if err := svc.trust.RerequestSession(ctx, msg.RoomID, msg.MegolmSessionID, msg.Sender); err != nil {
 		t.Fatal(err)
 	}
 	pending, err := queue.Next(ctx, 2, time.Now())
@@ -76,7 +77,7 @@ func TestRerequestSession(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.RerequestSession(ctx, msg.RoomID, msg.MegolmSessionID, msg.Sender); err != nil {
+	if err := svc.trust.RerequestSession(ctx, msg.RoomID, msg.MegolmSessionID, msg.Sender); err != nil {
 		t.Fatal(err)
 	}
 	pending, err = queue.Next(ctx, 2, time.Now())

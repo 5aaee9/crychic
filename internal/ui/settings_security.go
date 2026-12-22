@@ -501,7 +501,7 @@ func (a *App) roomKeysDialog(cx *core.Scope) core.Node {
 	}
 
 	exportKeys := func(seq uint64, passphrase string) {
-		data, err := a.matrix.ExportRoomKeys(context.Background(), passphrase)
+		data, err := a.matrix.Trust().ExportRoomKeys(context.Background(), passphrase)
 		cx.Post(func() {
 			if seq != reqSeq {
 				return
@@ -530,7 +530,7 @@ func (a *App) roomKeysDialog(cx *core.Scope) core.Node {
 		var imported, total int
 		data, err := os.ReadFile(file.Path)
 		if err == nil {
-			imported, total, err = a.matrix.ImportRoomKeys(context.Background(), passphrase, data)
+			imported, total, err = a.matrix.Trust().ImportRoomKeys(context.Background(), passphrase, data)
 		}
 		cx.Post(func() {
 			if seq != reqSeq {

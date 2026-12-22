@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"crychic/internal/hicli/database"
+
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -29,23 +30,24 @@ func sendKeysMinTrustFor(neverUnverified bool) id.TrustState {
 	return sendKeysMinTrust
 }
 
-func (s *Service) applySendKeysTrust(neverUnverified bool) {
-	if s.client == nil {
+// ApplySendKeysTrust sets which devices get room keys.
+func (s *Trust) ApplySendKeysTrust(neverUnverified bool) {
+	if s.client() == nil {
 		return
 	}
-	s.client.SetSendKeysTrust(sendKeysMinTrustFor(neverUnverified))
+	s.client().SetSendKeysTrust(sendKeysMinTrustFor(neverUnverified))
 }
 
-// rotateOutboundSessionsForTrustChange drops stored outbound Megolm
+// RotateOutboundSessions drops stored outbound Megolm
 // sessions so the next send in each encrypted room creates a fresh session
 // and shares it under the new threshold. Sessions already shared under the
 // old threshold would otherwise keep withholding keys indefinitely, since
 // ShareGroupSession short-circuits on shared, unexpired sessions.
-func (s *Service) rotateOutboundSessionsForTrustChange(ctx context.Context) {
-	if s.client == nil {
+func (s *Trust) RotateOutboundSessions(ctx context.Context) {
+	if s.client() == nil {
 		return
 	}
-	rotated, err := s.client.RotateSharedOutboundGroupSessions(ctx)
+	rotated, err := s.client().RotateSharedOutboundGroupSessions(ctx)
 	if err != nil {
 		s.log.Warn().Err(err).Msg("Failed to list rooms for outbound session rotation")
 		return
@@ -55,9 +57,10 @@ func (s *Service) rotateOutboundSessionsForTrustChange(ctx context.Context) {
 	}
 }
 
-type sessionTrust struct {
-	warning  state.TrustWarning
-	sharedBy id.UserID
+// SessionTrust is how far the device behind a message's session is trusted.
+type SessionTrust struct {
+	Warning  state.TrustWarning
+	SharedBy id.UserID
 }
 
 type roomSession struct {
@@ -65,30 +68,31 @@ type roomSession struct {
 	session id.SessionID
 }
 
-func (s *Service) messageTrust(ev *database.Event) sessionTrust {
-	if ev.Type != event.EventEncrypted.Type || ev.MegolmSessionID == "" || len(ev.Decrypted) == 0 || s.client == nil || s.client.Crypto == nil {
-		return sessionTrust{}
+// MessageTrust judges the session ev was encrypted with.
+func (s *Trust) MessageTrust(ev *database.Event) SessionTrust {
+	if ev.Type != event.EventEncrypted.Type || ev.MegolmSessionID == "" || len(ev.Decrypted) == 0 || s.client() == nil || s.client().Crypto == nil {
+		return SessionTrust{}
 	}
 	key := roomSession{ev.RoomID, ev.MegolmSessionID}
-	s.mu.Lock()
+	s.senderMu.Lock()
 	info, ok := s.senderInsecure.get(ev.Sender, key)
-	s.mu.Unlock()
+	s.senderMu.Unlock()
 	if ok {
 		return info
 	}
 	ctx := context.Background()
-	mach := s.client.Crypto
+	mach := s.client().Crypto
 	sess, err := mach.CryptoStore.GetGroupSession(ctx, ev.RoomID, ev.MegolmSessionID)
 	if err != nil || sess == nil {
-		return sessionTrust{}
+		return SessionTrust{}
 	}
-	info.sharedBy = bundleSender(sess)
+	info.SharedBy = bundleSender(sess)
 	trust, ok := resolveSessionTrust(ctx, mach, sess, ev.Sender)
 	if ok {
-		info.warning = senderTrustWarning(trust)
-		s.mu.Lock()
+		info.Warning = senderTrustWarning(trust)
+		s.senderMu.Lock()
 		s.senderInsecure.put(ev.Sender, key, info)
-		s.mu.Unlock()
+		s.senderMu.Unlock()
 	}
 	return info
 }
@@ -100,16 +104,16 @@ func bundleSender(sess *crypto.InboundGroupSession) id.UserID {
 	return ""
 }
 
-type senderTrustCache map[id.UserID]map[roomSession]sessionTrust
+type senderTrustCache map[id.UserID]map[roomSession]SessionTrust
 
-func (c senderTrustCache) get(sender id.UserID, key roomSession) (sessionTrust, bool) {
+func (c senderTrustCache) get(sender id.UserID, key roomSession) (SessionTrust, bool) {
 	info, ok := c[sender][key]
 	return info, ok
 }
 
-func (c senderTrustCache) put(sender id.UserID, key roomSession, info sessionTrust) {
+func (c senderTrustCache) put(sender id.UserID, key roomSession, info SessionTrust) {
 	if c[sender] == nil {
-		c[sender] = make(map[roomSession]sessionTrust)
+		c[sender] = make(map[roomSession]SessionTrust)
 	}
 	c[sender][key] = info
 }
@@ -120,12 +124,12 @@ func (c senderTrustCache) invalidate(users []id.UserID) {
 	}
 }
 
-// refreshSenderTrust re-evaluates loaded messages from users whose device
+// RefreshSenders re-evaluates loaded messages from users whose device
 // lists changed. hicli only marks those users outdated during sync and fetches
 // their keys later, so the keys are fetched first; otherwise the stale trust
 // would be cached again.
-func (s *Service) refreshSenderTrust(ctx context.Context, users []id.UserID) {
-	client := s.client
+func (s *Trust) RefreshSenders(ctx context.Context, users []id.UserID) {
+	client := s.client()
 	if client == nil || client.DB == nil {
 		return
 	}
@@ -135,9 +139,9 @@ func (s *Service) refreshSenderTrust(ctx context.Context, users []id.UserID) {
 	if ownUser := s.selfUserID(); ownUser != "" && slices.Contains(users, ownUser) {
 		s.refreshOwnTrustChain(ctx, client, ownUser)
 	}
-	s.mu.Lock()
+	s.senderMu.Lock()
 	s.senderInsecure.invalidate(users)
-	s.mu.Unlock()
+	s.senderMu.Unlock()
 
 	affected := make(map[id.UserID]bool, len(users))
 	for _, u := range users {
@@ -166,14 +170,14 @@ func (s *Service) refreshSenderTrust(ctx context.Context, users []id.UserID) {
 	if len(rowIDs) == 0 {
 		return
 	}
-	evts, err := s.client.DB.Event.GetByRowIDs(ctx, rowIDs...)
+	evts, err := s.client().DB.Event.GetByRowIDs(ctx, rowIDs...)
 	if err != nil {
 		s.log.Warn().Err(err).Msg("Failed to load events for sender trust refresh")
 		return
 	}
-	next := make(map[database.EventRowID]sessionTrust, len(evts))
+	next := make(map[database.EventRowID]SessionTrust, len(evts))
 	for _, ev := range evts {
-		next[ev.RowID] = s.messageTrust(ev)
+		next[ev.RowID] = s.MessageTrust(ev)
 	}
 	changed := false
 	s.store.WithLock(func(st *state.Store) {
@@ -186,16 +190,16 @@ func (s *Service) refreshSenderTrust(ctx context.Context, users []id.UserID) {
 		}
 	})
 	if changed {
-		s.notify()
+		s.host.Notify()
 	}
 }
 
-func applySessionTrust(msgs []*state.Message, next map[database.EventRowID]sessionTrust) bool {
+func applySessionTrust(msgs []*state.Message, next map[database.EventRowID]SessionTrust) bool {
 	changed := false
 	for _, m := range msgs {
-		if v, ok := next[database.EventRowID(m.RowID)]; ok && (m.SenderTrustWarning != v.warning || m.KeySharedBy != v.sharedBy) {
-			m.SenderTrustWarning = v.warning
-			m.KeySharedBy = v.sharedBy
+		if v, ok := next[database.EventRowID(m.RowID)]; ok && (m.SenderTrustWarning != v.Warning || m.KeySharedBy != v.SharedBy) {
+			m.SenderTrustWarning = v.Warning
+			m.KeySharedBy = v.SharedBy
 			changed = true
 		}
 	}

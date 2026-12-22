@@ -47,7 +47,7 @@ func defaultSecretRequestPolicy() secretRequestPolicy {
 	}
 }
 
-func (s *Service) effectiveSecretRequestPolicy() secretRequestPolicy {
+func (s *Trust) effectiveSecretRequestPolicy() secretRequestPolicy {
 	if s.verifier != nil && s.verifier.secretPolicy.totalTimeout > 0 {
 		return s.verifier.secretPolicy
 	}
@@ -56,7 +56,7 @@ func (s *Service) effectiveSecretRequestPolicy() secretRequestPolicy {
 
 // finishSelfVerificationInto runs finishSelfVerification and reports the
 // result on the verification txnID.
-func (s *Service) finishSelfVerificationInto(txnID id.VerificationTransactionID) {
+func (s *Trust) finishSelfVerificationInto(txnID id.VerificationTransactionID) {
 	err := s.finishSelfVerification(s.log.WithContext(context.Background()))
 	s.updateVerification(txnID, func(v *state.Verification) {
 		if err != nil {
@@ -69,23 +69,16 @@ func (s *Service) finishSelfVerificationInto(txnID id.VerificationTransactionID)
 	})
 }
 
-// awaitingSecrets reports whether another device has verified this one but
-// its keys never arrived. hicli cannot start in that state: it trusts the
-// device and then fails to load the missing keys.
-func (s *Service) awaitingSecrets(ctx context.Context) bool {
-	return s.client != nil && s.client.IsAwaitingVerificationSecrets(ctx)
-}
-
-// recoverMissingSecrets fetches the keys of a device that was verified before
+// RecoverMissingSecrets fetches the keys of a device that was verified before
 // its keys arrived. The user's other devices already trust it, so no new
 // verification is needed. On failure the login page offers to verify again.
-func (s *Service) recoverMissingSecrets(ctx context.Context) {
+func (s *Trust) RecoverMissingSecrets(ctx context.Context) {
 	if s.currentVerification().Active() {
 		return
 	}
-	hasSSSS := s.client.MarkAwaitingSecrets(ctx)
-	s.storeLocalAccount(s.client.Account)
-	chain := s.ownTrustChain(ctx, s.client, s.client.Account.UserID)
+	hasSSSS := s.client().MarkAwaitingSecrets(ctx)
+	s.host.StoreLocalAccount(s.client().Account)
+	chain := s.OwnTrustChain(ctx, s.client().Account.UserID)
 	s.store.WithLock(func(st *state.Store) {
 		st.Account.Verified = false
 		st.Account.TrustChain = chain
@@ -95,14 +88,14 @@ func (s *Service) recoverMissingSecrets(ctx context.Context) {
 	})
 	s.setVerification(state.Verification{Phase: state.VerificationFinishing})
 	// Other devices answer key requests over to-device messages.
-	s.syncToDevicePollState()
+	s.SyncPollState()
 	s.finishSelfVerificationInto("")
 }
 
 // finishSelfVerification fetches this device's keys from the user's other
 // devices, then starts syncing.
-func (s *Service) finishSelfVerification(ctx context.Context) error {
-	pubkeys, err := s.client.OwnCrossSigningPublicKeys(ctx)
+func (s *Trust) finishSelfVerification(ctx context.Context) error {
+	pubkeys, err := s.client().OwnCrossSigningPublicKeys(ctx)
 	if err != nil {
 		return fmt.Errorf("get own cross-signing public keys: %w", err)
 	} else if pubkeys == nil {
@@ -113,32 +106,16 @@ func (s *Service) finishSelfVerification(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if err = s.client.ImportVerificationSecrets(pubkeys, seeds, backupKeyBytes); err != nil {
+	if err = s.client().ImportVerificationSecrets(pubkeys, seeds, backupKeyBytes); err != nil {
 		return fmt.Errorf("import cross-signing keys: %w", err)
 	}
 	// Signing locally means hicli's verification check below does not depend
 	// on when the other device's signature for us reaches this device.
-	if err = s.client.SignOwnDevice(ctx); err != nil {
+	if err = s.client().SignOwnDevice(ctx); err != nil {
 		return fmt.Errorf("sign own device: %w", err)
 	}
-	s.refreshOwnTrustChain(ctx, s.client, s.selfUserID())
+	s.refreshOwnTrustChain(ctx, s.client(), s.selfUserID())
 	return s.startVerifiedSession(ctx)
-}
-
-// hasLocalVerificationSecrets reports whether the three essential secrets
-// needed for a verified session are already present in the local crypto store.
-func (s *Service) hasLocalVerificationSecrets(ctx context.Context) bool {
-	return s.client != nil && s.client.HasLocalVerificationSecrets(ctx)
-}
-
-// preloadStoredCrossSigningSecrets loads self-signing, user-signing, and megolm
-// backup secrets into hicli when the device was verified by a client that does
-// not share m.cross_signing.master (so hicli.Start does not fail looking for it).
-func (s *Service) preloadStoredCrossSigningSecrets(ctx context.Context) {
-	if s.client == nil {
-		return
-	}
-	s.client.PreloadStoredCrossSigningSecrets(ctx)
 }
 
 // wantedSecret is one secret to fetch from the user's other devices.
@@ -152,7 +129,7 @@ type wantedSecret struct {
 // crypto store. m.cross_signing.master is requested opportunistically with a
 // short grace period after the essential secrets arrive, because many modern
 // Matrix clients never share the master private key.
-func (s *Service) requestSecrets(ctx context.Context, pubkeys *crypto.CrossSigningPublicKeysCache) (crypto.CrossSigningSeeds, []byte, error) {
+func (s *Trust) requestSecrets(ctx context.Context, pubkeys *crypto.CrossSigningPublicKeysCache) (crypto.CrossSigningSeeds, []byte, error) {
 	master := &wantedSecret{name: id.SecretXSMaster, valid: matchesSigningKey(pubkeys.MasterKey)}
 	selfSigning := &wantedSecret{name: id.SecretXSSelfSigning, valid: matchesSigningKey(pubkeys.SelfSigningKey)}
 	userSigning := &wantedSecret{name: id.SecretXSUserSigning, valid: matchesSigningKey(pubkeys.UserSigningKey)}
@@ -199,7 +176,7 @@ func (s *Service) requestSecrets(ctx context.Context, pubkeys *crypto.CrossSigni
 	}, megolmBackup.value, nil
 }
 
-func (s *Service) secretPushSignal(name id.Secret) <-chan struct{} {
+func (s *Trust) secretPushSignal(name id.Secret) <-chan struct{} {
 	if s.verifier == nil {
 		return nil
 	}
@@ -216,7 +193,7 @@ func (s *Service) secretPushSignal(name id.Secret) <-chan struct{} {
 	return ch
 }
 
-func (s *Service) notifySecretPushed(name id.Secret) {
+func (s *Trust) notifySecretPushed(name id.Secret) {
 	if s.verifier == nil {
 		return
 	}
@@ -229,8 +206,8 @@ func (s *Service) notifySecretPushed(name id.Secret) {
 	}
 }
 
-func (s *Service) handleSecretPush(ctx context.Context, _ *crypto.DecryptedOlmEvent, content *event.SecretPushEventContent) {
-	if s.client == nil || s.client.Crypto == nil || content == nil {
+func (s *Trust) handleSecretPush(ctx context.Context, _ *crypto.DecryptedOlmEvent, content *event.SecretPushEventContent) {
+	if s.client() == nil || s.client().Crypto == nil || content == nil {
 		return
 	}
 	log := s.log.With().Stringer("secret", content.Name).Logger()
@@ -248,7 +225,7 @@ func (s *Service) handleSecretPush(ctx context.Context, _ *crypto.DecryptedOlmEv
 		log.Warn().Msg("Ignoring pushed secret that does not match the account's keys")
 		return
 	}
-	if err = s.client.PutStoredSecret(ctx, content.Name, base64.StdEncoding.EncodeToString(data)); err != nil {
+	if err = s.client().PutStoredSecret(ctx, content.Name, base64.StdEncoding.EncodeToString(data)); err != nil {
 		log.Warn().Err(err).Msg("Failed to store pushed secret")
 		return
 	}
@@ -256,12 +233,12 @@ func (s *Service) handleSecretPush(ctx context.Context, _ *crypto.DecryptedOlmEv
 	s.notifySecretPushed(content.Name)
 }
 
-func (s *Service) secretValidator(ctx context.Context, name id.Secret) (func([]byte) bool, error) {
+func (s *Trust) secretValidator(ctx context.Context, name id.Secret) (func([]byte) bool, error) {
 	switch name {
 	case id.SecretMegolmBackupV1:
 		return isMegolmBackupKey, nil
 	case id.SecretXSMaster, id.SecretXSSelfSigning, id.SecretXSUserSigning:
-		pubkeys, err := s.client.OwnCrossSigningPublicKeys(ctx)
+		pubkeys, err := s.client().OwnCrossSigningPublicKeys(ctx)
 		if err != nil || pubkeys == nil {
 			return nil, err
 		}
@@ -277,8 +254,8 @@ func (s *Service) secretValidator(ctx context.Context, name id.Secret) (func([]b
 	return nil, nil
 }
 
-func (s *Service) loadStoredSecret(ctx context.Context, ws *wantedSecret) (bool, error) {
-	secret, err := s.client.GetStoredSecret(ctx, ws.name)
+func (s *Trust) loadStoredSecret(ctx context.Context, ws *wantedSecret) (bool, error) {
+	secret, err := s.client().GetStoredSecret(ctx, ws.name)
 	if err != nil {
 		return false, fmt.Errorf("read stored secret %s: %w", ws.name, err)
 	}
@@ -292,14 +269,14 @@ func (s *Service) loadStoredSecret(ctx context.Context, ws *wantedSecret) (bool,
 	ws.value = data
 	// Normalize padding in case the stored secret came from an unpadded sender.
 	if padded := base64.StdEncoding.EncodeToString(data); secret != padded {
-		if err = s.client.PutStoredSecret(ctx, ws.name, padded); err != nil {
+		if err = s.client().PutStoredSecret(ctx, ws.name, padded); err != nil {
 			return false, fmt.Errorf("store secret %s: %w", ws.name, err)
 		}
 	}
 	return true, nil
 }
 
-func (s *Service) requestSecret(ctx context.Context, ws *wantedSecret) error {
+func (s *Trust) requestSecret(ctx context.Context, ws *wantedSecret) error {
 	log := s.log.With().Stringer("secret", ws.name).Logger()
 	policy := s.effectiveSecretRequestPolicy()
 	totalCtx, cancelTotal := context.WithTimeout(ctx, policy.totalTimeout)
@@ -357,7 +334,7 @@ func (s *Service) requestSecret(ctx context.Context, ws *wantedSecret) error {
 			}
 		}()
 
-		err := s.client.RequestSecret(attemptCtx, ws.name, func(secret string) (bool, error) {
+		err := s.client().RequestSecret(attemptCtx, ws.name, func(secret string) (bool, error) {
 			data, err := decodeSecret(secret)
 			if err != nil || !ws.valid(data) {
 				log.Warn().Msg("Ignoring secret that does not match the account's keys")
@@ -372,7 +349,7 @@ func (s *Service) requestSecret(ctx context.Context, ws *wantedSecret) error {
 
 		if err == nil {
 			// Other clients may send the secret unpadded; hicli reads it as padded base64.
-			if err = s.client.PutStoredSecret(totalCtx, ws.name, base64.StdEncoding.EncodeToString(ws.value)); err != nil {
+			if err = s.client().PutStoredSecret(totalCtx, ws.name, base64.StdEncoding.EncodeToString(ws.value)); err != nil {
 				return fmt.Errorf("store secret %s: %w", ws.name, err)
 			}
 			log.Info().Int("attempt", attempt+1).Msg("Received secret")
@@ -427,30 +404,28 @@ func isMegolmBackupKey(data []byte) bool {
 
 // startVerifiedSession re-runs hicli's startup, which loads the keys and
 // starts syncing.
-func (s *Service) startVerifiedSession(ctx context.Context) error {
-	s.stopToDevicePoll()
-	if err := s.discardUnverifiedSyncToken(ctx); err != nil {
-		s.syncToDevicePollState()
+func (s *Trust) startVerifiedSession(ctx context.Context) error {
+	s.StopPoll()
+	if err := s.DiscardUnverifiedSyncToken(ctx); err != nil {
+		s.SyncPollState()
 		return err
 	}
-	if err := s.client.Start(ctx); err != nil {
-		s.syncToDevicePollState()
+	if err := s.client().Start(ctx); err != nil {
+		s.SyncPollState()
 		return fmt.Errorf("restart session: %w", err)
 	}
-	if !s.client.VerificationState.IsVerified {
-		s.syncToDevicePollState()
+	if !s.client().VerificationState.IsVerified {
+		s.SyncPollState()
 		return errors.New("device still unverified after loading secrets")
 	}
-	if s.onSessionReload != nil {
-		go s.onSessionReload(context.Background())
-	}
+	go s.host.Reload(context.Background())
 	return nil
 }
 
-// discardUnverifiedSyncToken forces the next sync to be a full one. A token
+// DiscardUnverifiedSyncToken forces the next sync to be a full one. A token
 // saved while unverified comes from a sync without rooms.
-func (s *Service) discardUnverifiedSyncToken(ctx context.Context) error {
-	cleared, err := s.client.ClearUnverifiedNextBatch(ctx)
+func (s *Trust) DiscardUnverifiedSyncToken(ctx context.Context) error {
+	cleared, err := s.client().ClearUnverifiedNextBatch(ctx)
 	if err != nil {
 		return fmt.Errorf("clear sync token: %w", err)
 	}

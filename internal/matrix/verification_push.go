@@ -24,7 +24,7 @@ func (v *verifier) startSecretPush(mach *crypto.OlmMachine, peer id.DeviceID) {
 		ctx, cancel := context.WithTimeout(v.pushCtx, secretPushTimeout)
 		defer cancel()
 		if err := pushVerificationSecrets(ctx, mach, peer); err != nil && v.pushCtx.Err() == nil {
-			v.service.log.Warn().Err(err).Stringer("device_id", peer).Msg("Failed to push verification secrets")
+			v.trust.log.Warn().Err(err).Stringer("device_id", peer).Msg("Failed to push verification secrets")
 		}
 	})
 }

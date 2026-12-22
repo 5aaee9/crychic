@@ -69,8 +69,8 @@ func (r *EncryptionReset) secrets() recoverySecrets {
 // old key backup holds can no longer be decrypted. Without auth, or when
 // auth is not enough, it returns a *uia.RequiredError. An unverified device
 // is verified and starts syncing.
-func (s *Service) ResetEncryption(ctx context.Context, r *EncryptionReset, auth *uia.Auth) error {
-	cli := s.client
+func (s *Trust) ResetEncryption(ctx context.Context, r *EncryptionReset, auth *uia.Auth) error {
+	cli := s.client()
 	if cli == nil || cli.Account == nil || cli.Crypto == nil || cli.CryptoStore == nil {
 		return mxerr.ErrClientUnavailable
 	}

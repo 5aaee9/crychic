@@ -17,6 +17,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 
@@ -142,13 +143,14 @@ func TestSetKeyBackupPrefWritesBothEvents(t *testing.T) {
 		client:   &hicli.HiClient{Client: cli},
 		onChange: func() { notified++ },
 	}
+	svc.initFeatures()
 	ctx := context.Background()
 	pref := func() (p state.KeyBackupPreference) {
 		svc.store.WithRLock(func(st *state.Store) { p = st.Account.KeyBackup })
 		return
 	}
 
-	if err := svc.SetKeyBackupPref(ctx, true); err != nil {
+	if err := svc.trust.SetKeyBackupPref(ctx, true); err != nil {
 		t.Fatalf("enable: %v", err)
 	}
 	if stored[accountDataKeyBackup.Type] != `{"enabled":true}` {
@@ -172,7 +174,7 @@ func TestSetKeyBackupPrefWritesBothEvents(t *testing.T) {
 		t.Fatalf("pref = %v notified = %d", pref(), notified)
 	}
 
-	if err := svc.SetKeyBackupPref(ctx, false); err != nil {
+	if err := svc.trust.SetKeyBackupPref(ctx, false); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
 	if stored[accountDataKeyBackup.Type] != `{"enabled":false}` {
@@ -187,7 +189,7 @@ func TestSetKeyBackupPrefWritesBothEvents(t *testing.T) {
 	mu.Lock()
 	failPut = accountDataKeyBackup.Type
 	mu.Unlock()
-	if err := svc.SetKeyBackupPref(ctx, true); err == nil {
+	if err := svc.trust.SetKeyBackupPref(ctx, true); err == nil {
 		t.Fatal("expected error when the stable write fails")
 	}
 	if pref() != state.KeyBackupOff {
@@ -214,7 +216,7 @@ func TestKeyBackupPrefSyncAndLocalDBLoad(t *testing.T) {
 	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, accountDataKeyBackupDisabled, jsontext.Value(`{"disabled":true}`)); err != nil {
 		t.Fatal(err)
 	}
-	svc.loadKeyBackupPref(ctx)
+	svc.trust.LoadKeyBackup(ctx)
 	if pref() != state.KeyBackupOff {
 		t.Fatalf("unstable only from DB = %v, want off", pref())
 	}

@@ -28,13 +28,13 @@ import (
 func (s *Service) handleEvent(raw any) {
 	switch evt := raw.(type) {
 	case *jsoncmd.ClientState:
-		chain := s.ownTrustChain(context.Background(), s.client, evt.UserID)
+		chain := s.trust.OwnTrustChain(context.Background(), evt.UserID)
 		s.store.WithLock(func(st *state.Store) {
 			st.Account.Initialized = evt.Initialized
 			st.Account.LoggedIn = evt.IsLoggedIn
 			verified := evt.IsVerified
 			if !verified && !evt.VerificationState.StateChecked && evt.IsLoggedIn && s.client.Account != nil &&
-				(s.client.Account.NextBatch != "" || s.hasLocalVerificationSecrets(context.Background())) {
+				(s.client.Account.NextBatch != "" || s.client.HasLocalVerificationSecrets(context.Background())) {
 				// Already-synced or locally-verified session: keep workspace mounted while startup verification check runs.
 				verified = true
 			}
@@ -65,7 +65,7 @@ func (s *Service) handleEvent(raw any) {
 			s.storeProfile(evt.UserID, upd)
 		}
 		s.notify()
-		s.syncToDevicePollState()
+		s.trust.SyncPollState()
 
 	case *jsoncmd.SyncStatus:
 		s.store.WithLock(func(st *state.Store) {
@@ -92,7 +92,7 @@ func (s *Service) handleEvent(raw any) {
 				s.calls.HandleMesh(ctx, td, kind)
 				continue
 			}
-			s.routeToDevice(ctx, td.Sender, td.Type, td.Content)
+			s.trust.RouteToDevice(ctx, td.Sender, td.Type, td.Content)
 		}
 
 	case *jsoncmd.EventsDecrypted:
@@ -253,8 +253,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			s.identity.Clear()
 			s.setRecentEmojiSyncedLocked(st, nil)
 			st.Account.MediaPreview = state.MediaPreviewConfig{}
-			s.keyBackupPrefs = keyBackupPrefs{}
-			st.Account.KeyBackup = state.KeyBackupUnset
+			s.trust.ResetKeyBackupLocked(st)
 			s.spaceOrders = nil
 		})
 		s.loadReadPositions(context.Background())
@@ -611,7 +610,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		if hasGlobalPreview {
 			st.Account.MediaPreview = globalPreview
 		}
-		s.applyKeyBackupPrefLocked(st, syncEvt.AccountData)
+		s.trust.ApplyKeyBackupLocked(st, syncEvt.AccountData)
 		addedInvites, removedInvites = applyInvitesLocked(st, syncEvt)
 		st.RebuildSpacesLocked()
 	})

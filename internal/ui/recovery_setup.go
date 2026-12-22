@@ -54,7 +54,7 @@ func (a *App) resetEncryptionFor(ctx context.Context, svc *matrix.Service, r *ma
 	if svc == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	return svc.ResetEncryption(ctx, r, auth)
+	return svc.Trust().ResetEncryption(ctx, r, auth)
 }
 
 func (a *App) changeRecoveryKeyPlan() (*recoveryPlan, error) {
@@ -78,7 +78,7 @@ func (a *App) changeRecoveryKey(ctx context.Context, key *matrix.RecoveryKey) er
 	if a.matrix == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	return a.matrix.ChangeRecoveryKey(ctx, key)
+	return a.matrix.Trust().ChangeRecoveryKey(ctx, key)
 }
 
 // canChangeRecoveryKey reports whether this device holds every secret a new
@@ -87,7 +87,7 @@ func (a *App) canChangeRecoveryKey() bool {
 	if a.canChangeRecoveryKeyFn != nil {
 		return a.canChangeRecoveryKeyFn()
 	}
-	return a.matrix != nil && a.matrix.CanChangeRecoveryKey()
+	return a.matrix != nil && a.matrix.Trust().CanChangeRecoveryKey()
 }
 
 // recoveryIntro is the first step of the setup panel, which says what the

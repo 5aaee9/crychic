@@ -13,14 +13,15 @@ import (
 
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
+
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/id"
 )
 
 // RerequestSession queues a fresh backup lookup and key request. Success
 // means queued, not decrypted; EventsDecrypted delivers recovered messages.
-func (s *Service) RerequestSession(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error {
-	if s.client == nil || s.client.API == nil || s.client.DB == nil {
+func (s *Trust) RerequestSession(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error {
+	if s.client() == nil || s.client().API == nil || s.client().DB == nil {
 		return mxerr.ErrClientUnavailable
 	}
 	if roomID == "" {
@@ -29,7 +30,7 @@ func (s *Service) RerequestSession(ctx context.Context, roomID id.RoomID, sessio
 	if sessionID == "" || sender == "" {
 		return errors.New("missing session ID or sender")
 	}
-	return s.client.API.RerequestSession(ctx, &jsoncmd.RerequestSessionParams{
+	return s.client().API.RerequestSession(ctx, &jsoncmd.RerequestSessionParams{
 		RoomID: roomID, SessionID: sessionID, Sender: sender,
 	})
 }
@@ -58,11 +59,11 @@ var (
 
 // ExportRoomKeys returns every stored Megolm session as a passphrase
 // encrypted key file.
-func (s *Service) ExportRoomKeys(ctx context.Context, passphrase string) ([]byte, error) {
-	if s.client == nil || s.client.CryptoStore == nil {
+func (s *Trust) ExportRoomKeys(ctx context.Context, passphrase string) ([]byte, error) {
+	if s.client() == nil || s.client().CryptoStore == nil {
 		return nil, ErrCryptoStoreUnavailable
 	}
-	return exportRoomKeys(ctx, s.client.CryptoStore, passphrase)
+	return exportRoomKeys(ctx, s.client().CryptoStore, passphrase)
 }
 
 func exportRoomKeys(ctx context.Context, store crypto.Store, passphrase string) ([]byte, error) {
@@ -77,11 +78,11 @@ func exportRoomKeys(ctx context.Context, store crypto.Store, passphrase string) 
 // better ones, and events that failed to decrypt are retried. imported
 // counts the entries accepted without error, including ones that were not
 // better than the stored session; total counts all entries in the file.
-func (s *Service) ImportRoomKeys(ctx context.Context, passphrase string, data []byte) (imported, total int, err error) {
-	if s.client == nil || s.client.Crypto == nil {
+func (s *Trust) ImportRoomKeys(ctx context.Context, passphrase string, data []byte) (imported, total int, err error) {
+	if s.client() == nil || s.client().Crypto == nil {
 		return 0, 0, ErrCryptoStoreUnavailable
 	}
-	return importRoomKeys(ctx, s.client.Crypto, passphrase, data)
+	return importRoomKeys(ctx, s.client().Crypto, passphrase, data)
 }
 
 func importRoomKeys(ctx context.Context, mach *crypto.OlmMachine, passphrase string, data []byte) (int, int, error) {

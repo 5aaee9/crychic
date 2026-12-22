@@ -64,12 +64,14 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 	}
 	cancel := func(mismatch bool) func() {
 		return func() {
-			run(func(ctx context.Context, svc *matrix.Service) error { return svc.CancelVerification(ctx, mismatch) })
+			run(func(ctx context.Context, svc *matrix.Service) error {
+				return svc.Trust().CancelVerification(ctx, mismatch)
+			})
 		}
 	}
 	dismiss := func() {
 		if svc := svcFn(); svc != nil {
-			svc.DismissVerification()
+			svc.Trust().DismissVerification()
 		}
 	}
 	otherDevice := func() string {
@@ -93,7 +95,7 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				},
 				nil,
 				a.adwPillButton(cx, func() string { return locales.VerifyAccept(cx) }, adwButtonSuggested, func() {
-					run(func(ctx context.Context, svc *matrix.Service) error { return svc.AcceptVerification(ctx) })
+					run(func(ctx context.Context, svc *matrix.Service) error { return svc.Trust().AcceptVerification(ctx) })
 				}),
 				a.adwCompactButton(cx, func() string { return locales.VerifyDecline(cx) }, adwButtonFlat, cancel(false)),
 			)
@@ -113,7 +115,7 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 			actions := []core.Node{}
 			if verification.GetUntracked().EmojiAvailable {
 				actions = append(actions, a.adwCompactButton(cx, func() string { return locales.VerifyCompareEmojiInstead(cx) }, adwButtonRegular, func() {
-					run(func(ctx context.Context, svc *matrix.Service) error { return svc.StartEmojiVerification(ctx) })
+					run(func(ctx context.Context, svc *matrix.Service) error { return svc.Trust().StartEmojiVerification(ctx) })
 				}))
 			}
 			actions = append(actions, a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)))
@@ -127,7 +129,7 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				func() string { return locales.VerifyConfirmScanDesc(cx, otherDevice()) },
 				nil,
 				a.adwPillButton(cx, func() string { return locales.CommonYes(cx) }, adwButtonSuggested, func() {
-					run(func(ctx context.Context, svc *matrix.Service) error { return svc.ConfirmQRScan(ctx) })
+					run(func(ctx context.Context, svc *matrix.Service) error { return svc.Trust().ConfirmQRScan(ctx) })
 				}),
 				a.adwCompactButton(cx, func() string { return locales.CommonNo(cx) }, adwButtonFlat, cancel(true)),
 			)
@@ -141,7 +143,7 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				},
 				a.sasView(cx, verification),
 				a.adwPillButton(cx, func() string { return locales.VerifyTheyMatch(cx) }, adwButtonSuggested, func() {
-					run(func(ctx context.Context, svc *matrix.Service) error { return svc.ConfirmVerification(ctx) })
+					run(func(ctx context.Context, svc *matrix.Service) error { return svc.Trust().ConfirmVerification(ctx) })
 				}),
 				a.adwCompactButton(cx, func() string { return locales.VerifyTheyDontMatch(cx) }, adwButtonFlat, cancel(true)),
 			)
@@ -301,7 +303,7 @@ func (a *App) verifyDeviceStep(
 		busy.Set(true)
 		errMsg.Set("")
 		go func() {
-			err := svc.StartSelfVerification(context.Background())
+			err := svc.Trust().StartSelfVerification(context.Background())
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
@@ -445,10 +447,10 @@ func (a *App) verificationDialog(cx *core.Scope) core.Node {
 			}
 			errMsg.Set("")
 			if verification.GetUntracked().Active() {
-				go a.matrix.CancelVerification(context.Background(), false)
+				go a.matrix.Trust().CancelVerification(context.Background(), false)
 				return
 			}
-			a.matrix.DismissVerification()
+			a.matrix.Trust().DismissVerification()
 		},
 		TitleFunc: func() string { return locales.VerifyDialogTitle(cx) },
 		Width:     uiPt(420),

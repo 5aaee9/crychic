@@ -9,14 +9,16 @@ import (
 	"fmt"
 
 	"crychic/internal/hicli"
+
 	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
 )
 
-func (s *Service) ownTrustChain(ctx context.Context, client *hicli.HiClient, userID id.UserID) state.MatrixTrustChain {
-	chain, err := readOwnTrustChain(ctx, client, userID)
+// OwnTrustChain reads how this device's key is signed.
+func (s *Trust) OwnTrustChain(ctx context.Context, userID id.UserID) state.MatrixTrustChain {
+	chain, err := readOwnTrustChain(ctx, s.client(), userID)
 	if err != nil {
 		s.log.Warn().Err(err).Msg("Failed to read Matrix trust chain")
 	}
@@ -80,7 +82,7 @@ func publicSigningKey(key id.Ed25519) id.Ed25519 {
 	return ""
 }
 
-func (s *Service) refreshOwnTrustChain(ctx context.Context, client *hicli.HiClient, userID id.UserID) {
+func (s *Trust) refreshOwnTrustChain(ctx context.Context, client *hicli.HiClient, userID id.UserID) {
 	chain, err := readOwnTrustChain(ctx, client, userID)
 	if err != nil {
 		s.log.Warn().Err(err).Msg("Failed to refresh Matrix trust chain")
@@ -88,13 +90,13 @@ func (s *Service) refreshOwnTrustChain(ctx context.Context, client *hicli.HiClie
 	}
 	changed := false
 	s.store.WithLock(func(st *state.Store) {
-		if !s.loggingOut.Load() && st.Account.UserID == userID &&
+		if !s.host.LoggingOut() && st.Account.UserID == userID &&
 			st.Account.TrustChain.DeviceKey == chain.DeviceKey && st.Account.TrustChain != chain {
 			st.Account.TrustChain = chain
 			changed = true
 		}
 	})
 	if changed {
-		s.notify()
+		s.host.Notify()
 	}
 }

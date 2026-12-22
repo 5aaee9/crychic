@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"crychic/internal/hicli/database"
+
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/id"
 
@@ -73,9 +74,9 @@ func TestSenderTrustWarning(t *testing.T) {
 func TestSenderTrustCacheInvalidatesOnlyChangedUsers(t *testing.T) {
 	t.Parallel()
 	c := make(senderTrustCache)
-	c.put("@alice:example.org", roomSession{session: "s1"}, sessionTrust{warning: state.UnconfirmedAuthenticity})
-	c.put("@alice:example.org", roomSession{session: "s2"}, sessionTrust{})
-	c.put("@bob:example.org", roomSession{session: "s3"}, sessionTrust{warning: state.UnconfirmedAuthenticity})
+	c.put("@alice:example.org", roomSession{session: "s1"}, SessionTrust{Warning: state.UnconfirmedAuthenticity})
+	c.put("@alice:example.org", roomSession{session: "s2"}, SessionTrust{})
+	c.put("@bob:example.org", roomSession{session: "s3"}, SessionTrust{Warning: state.UnconfirmedAuthenticity})
 
 	c.invalidate([]id.UserID{"@alice:example.org"})
 
@@ -84,7 +85,7 @@ func TestSenderTrustCacheInvalidatesOnlyChangedUsers(t *testing.T) {
 			t.Errorf("alice %s still cached", sid)
 		}
 	}
-	if v, ok := c.get("@bob:example.org", roomSession{session: "s3"}); !ok || v.warning != state.UnconfirmedAuthenticity {
+	if v, ok := c.get("@bob:example.org", roomSession{session: "s3"}); !ok || v.Warning != state.UnconfirmedAuthenticity {
 		t.Errorf("bob s3 = (%v, %v), want cached authenticity warning", v, ok)
 	}
 }
@@ -96,7 +97,7 @@ func TestApplySessionTrustUpdatesOnlyChangedRows(t *testing.T) {
 		{RowID: 2, SenderTrustWarning: state.UnverifiedSenderDevice},
 		{RowID: 3},
 	}
-	next := map[database.EventRowID]sessionTrust{1: {sharedBy: "@bob:example.org"}, 2: {warning: state.UnconfirmedAuthenticity}}
+	next := map[database.EventRowID]SessionTrust{1: {SharedBy: "@bob:example.org"}, 2: {Warning: state.UnconfirmedAuthenticity}}
 	if !applySessionTrust(msgs, next) {
 		t.Fatal("expected a change")
 	}

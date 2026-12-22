@@ -184,7 +184,7 @@ func (a *App) startDeviceVerification(ctx context.Context, svc *matrix.Service) 
 	if svc == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	return svc.StartSelfVerification(ctx)
+	return svc.Trust().StartSelfVerification(ctx)
 }
 
 // canVerifyOwnDevice reports whether this device can verify dev. Devices

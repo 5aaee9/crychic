@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/conn"
 	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
@@ -68,8 +69,7 @@ type Service struct {
 	// lifecycle of whoever owns it. Guarded by mu.
 	onRestart func()
 
-	media    *media.Manager
-	verifier *verifier
+	media *media.Manager
 
 	historySearch       historySearch
 	historyPrune        historyPruner
@@ -89,10 +89,6 @@ type Service struct {
 	mediaPreviewMu      sync.Mutex
 	imagePackWatchMu    sync.Mutex
 	personalImagePackMu sync.Mutex
-	// keyBackupPrefMu serializes key backup choice writes; keyBackupPrefs is
-	// guarded by the store lock.
-	keyBackupPrefMu sync.Mutex
-	keyBackupPrefs  keyBackupPrefs
 	// spaceOrderMu serializes rail reorders; spaceOrders holds each space's
 	// MSC3230 orders by event type and is guarded by the store lock.
 	spaceOrderMu sync.Mutex
@@ -148,6 +144,7 @@ type Service struct {
 	calls     *calls.Calls
 	roomState *roomstate.Cache
 	view      viewState
+	trust     *Trust
 
 	mu                sync.Mutex
 	initialLoaded     bool
@@ -169,7 +166,6 @@ type Service struct {
 	spaceHierarchyFetched  map[id.RoomID]time.Time
 	spaceHierarchyInflight map[id.RoomID]bool
 	caps                   capabilities
-	senderInsecure         senderTrustCache
 	userProfiles           *lru.Cache[id.UserID, userProfile]
 	// knownBanners keeps each user's last fetched banner past the profile
 	// TTL, so a profile shows it at once while it is fetched again.
@@ -215,7 +211,6 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 		spaceHierarchyFetched:  make(map[id.RoomID]time.Time),
 		spaceHierarchyInflight: make(map[id.RoomID]bool),
 		caps:                   capabilities{value: defaultServerCapabilities()},
-		senderInsecure:         make(senderTrustCache),
 		userProfiles:           lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
 		linkPreviews:           lru.NewTTL[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL),
 	}
@@ -255,6 +250,7 @@ func (s *Service) initFeatures() {
 	}
 	s.roomState = roomstate.New(client)
 	s.conn = conn.New(connHost{s}, client, s.store, s.log)
+	s.trust = NewTrust(trustHost{s}, client, s.store, s.log)
 	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.ignored.has)
 	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky, s.roomState)
@@ -275,8 +271,28 @@ func (h connHost) Started(ctx context.Context) {
 	go h.startPresence(ctx)
 	go h.caps.Fetch(ctx)
 }
-func (h connHost) SessionExpired(ctx context.Context)       { _ = h.handleSessionExpired(ctx) }
-func (h connHost) AwaitingSecrets(ctx context.Context) bool { return h.awaitingSecrets(ctx) }
+func (h connHost) SessionExpired(ctx context.Context) { _ = h.handleSessionExpired(ctx) }
+func (h connHost) AwaitingSecrets(ctx context.Context) bool {
+	return h.client != nil && h.client.IsAwaitingVerificationSecrets(ctx)
+}
+
+// Trust returns the account's verification and encryption identity.
+func (s *Service) Trust() *Trust { return s.trust }
+
+type trustHost struct{ s *Service }
+
+func (h trustHost) Notify()                                 { h.s.notify() }
+func (h trustHost) StoreLocalAccount(acc *database.Account) { h.s.storeLocalAccount(acc) }
+func (h trustHost) LoggingOut() bool                        { return h.s.loggingOut.Load() }
+func (h trustHost) Reload(ctx context.Context) {
+	if h.s.onSessionReload != nil {
+		h.s.onSessionReload(ctx)
+	}
+}
+
+func (h trustHost) UpdateAccountData(ctx context.Context, typ string, build func(jsontext.Value) (any, bool, error)) error {
+	return h.s.updateAccountData(ctx, typ, build)
+}
 
 func (s *Service) Identity() *identity.Client { return s.identity }
 
@@ -362,7 +378,7 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 	)
 	netproxy.BindClientProxy(s.client.Client.Client, netproxy.Default().Proxy)
 	s.client.InitialDeviceDisplayName = "Crychic Desktop"
-	s.applySendKeysTrust(s.prefs.Get().NeverSendToUnverifiedDevices)
+	s.trust.ApplySendKeysTrust(s.prefs.Get().NeverSendToUnverifiedDevices)
 	s.client.LogoutFunc = s.handleSessionExpired
 	s.client.Client.UserAgent = media.UserAgent()
 	s.conn.ObserveHomeserverTLS(s.client.Client)
@@ -377,18 +393,18 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 		BeginBatch:        s.conn.BeginBatch,
 		EndBatch:          s.conn.EndBatch,
 		Failed:            s.conn.SyncFailed,
-		Committed:         resumeKeyBackupUploads(s.client),
+		Committed:         ResumeKeyBackupUploads(s.client),
 		Presence:          s.ingestPresence,
 		PresencePublished: func(p event.Presence) { s.lastPresence.Store(p) },
 		DevicesChanged: func(users []id.UserID) {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				defer cancel()
-				s.refreshSenderTrust(ctx, users)
+				s.trust.RefreshSenders(ctx, users)
 			}()
 		},
 	}
-	if err := s.initVerification(ctx); err != nil {
+	if err := s.trust.Init(ctx); err != nil {
 		_ = sqlDB.Close()
 		s.sqlDB = nil
 		return err

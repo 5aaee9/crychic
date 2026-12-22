@@ -23,7 +23,7 @@ import (
 	"crychic/internal/state"
 )
 
-func newVerificationPushTest(t *testing.T) (*Service, *crypto.OlmAccount, <-chan event.EncryptedEventContent) {
+func newVerificationPushTest(t *testing.T) (*Trust, *crypto.OlmAccount, <-chan event.EncryptedEventContent) {
 	t.Helper()
 	ctx := t.Context()
 	reset, err := NewEncryptionReset()
@@ -31,7 +31,7 @@ func newVerificationPushTest(t *testing.T) (*Service, *crypto.OlmAccount, <-chan
 		t.Fatal(err)
 	}
 	sent := make(chan event.EncryptedEventContent, 4)
-	svc, store := newVerificationTestService(t, func(w http.ResponseWriter, r *http.Request) {
+	svc, store := newVerificationTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/keys/device_signing/upload"):
@@ -66,7 +66,7 @@ func newVerificationPushTest(t *testing.T) (*Service, *crypto.OlmAccount, <-chan
 		}
 		_, _ = w.Write([]byte("{}"))
 	})
-	mach := svc.client.Crypto
+	mach := svc.client().Crypto
 	if err := publishIdentity(ctx, mach, reset.identity, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -82,14 +82,14 @@ func newVerificationPushTest(t *testing.T) (*Service, *crypto.OlmAccount, <-chan
 	if err := store.AddSession(ctx, peer.IdentityKey(), &crypto.OlmSession{Internal: session}); err != nil {
 		t.Fatal(err)
 	}
-	svc.client.VerificationState.IsVerified = true
+	svc.client().VerificationState.IsVerified = true
 	return svc, peer, sent
 }
 
 func TestPushVerificationSecrets(t *testing.T) {
 	t.Parallel()
 	svc, peer, sent := newVerificationPushTest(t)
-	mach := svc.client.Crypto
+	mach := svc.client().Crypto
 	ctx := t.Context()
 	if err := pushVerificationSecrets(ctx, mach, "PEER"); err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func checkSecretPushes(t *testing.T, mach *crypto.OlmMachine, peer *crypto.OlmAc
 func TestPushVerificationSecretsSkipsStaleKeys(t *testing.T) {
 	t.Parallel()
 	svc, peer, sent := newVerificationPushTest(t)
-	mach := svc.client.Crypto
+	mach := svc.client().Crypto
 	ctx := t.Context()
 	stale, err := NewEncryptionReset()
 	if err != nil {
@@ -175,7 +175,7 @@ func TestVerificationDonePushesOnce(t *testing.T) {
 			svc, peer, sent := newVerificationPushTest(t)
 			ctx := t.Context()
 			txn := verificationhelper.VerificationTransaction{
-				TransactionID: "txn", TheirUserID: svc.client.Client.UserID, TheirDeviceID: "PEER",
+				TransactionID: "txn", TheirUserID: svc.client().Client.UserID, TheirDeviceID: "PEER",
 				VerificationState: tc.phase, SentOurDone: true,
 				StartEventContent: &event.VerificationStartEventContent{Method: tc.method},
 			}
@@ -189,13 +189,13 @@ func TestVerificationDonePushesOnce(t *testing.T) {
 			} else {
 				svc.setVerification(state.Verification{TxnID: txn.TransactionID, DeviceID: txn.TheirDeviceID, Phase: state.VerificationConfirmed})
 			}
-			svc.routeToDevice(ctx, txn.TheirUserID, event.ToDeviceVerificationDone, jsontext.Value(`{"transaction_id":"txn"}`))
+			svc.RouteToDevice(ctx, txn.TheirUserID, event.ToDeviceVerificationDone, jsontext.Value(`{"transaction_id":"txn"}`))
 			if v := svc.currentVerification(); v.Phase != state.VerificationIdle {
 				t.Fatalf("verification still active after done: %v", v.Phase)
 			}
 			svc.verifier.VerificationDone(ctx, txn.TransactionID, tc.method)
 			svc.verifier.pushes.Wait()
-			checkSecretPushes(t, svc.client.Crypto, peer, sent, id.SecretXSSelfSigning, id.SecretXSUserSigning, id.SecretMegolmBackupV1)
+			checkSecretPushes(t, svc.client().Crypto, peer, sent, id.SecretXSSelfSigning, id.SecretXSUserSigning, id.SecretMegolmBackupV1)
 		})
 	}
 }
@@ -219,7 +219,7 @@ func TestVerificationDoneIgnoresUnrelatedAndCancelled(t *testing.T) {
 
 func TestVerificationDoneOnUnverifiedDeviceFetchesKeys(t *testing.T) {
 	t.Parallel()
-	svc, _ := newVerificationTestService(t, func(w http.ResponseWriter, r *http.Request) {
+	svc, _ := newVerificationTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/keys/query") {
 			t.Errorf("unexpected request from unverified device: %s", r.URL.Path)
 		}
@@ -228,7 +228,7 @@ func TestVerificationDoneOnUnverifiedDeviceFetchesKeys(t *testing.T) {
 	})
 	svc.setVerification(state.Verification{TxnID: "txn", DeviceID: "PEER", Phase: state.VerificationConfirmed})
 	changes := make(chan state.Verification, 2)
-	svc.onChange = func() { changes <- svc.currentVerification() }
+	svc.host.(*testTrustHost).notify = func() { changes <- svc.currentVerification() }
 	svc.verifier.VerificationDone(t.Context(), "txn", event.VerificationMethodSAS)
 	for _, want := range []state.VerificationPhase{state.VerificationFinishing, state.VerificationCancelled} {
 		select {
@@ -258,7 +258,7 @@ func TestVerificationPushStopsWithSession(t *testing.T) {
 	t.Parallel()
 	svc, _, _ := newVerificationPushTest(t)
 	started := make(blockedSecretPush, 1)
-	svc.client.Client.Client = &http.Client{Transport: started}
+	svc.client().Client.Client = &http.Client{Transport: started}
 	verification := state.Verification{TxnID: "shown", DeviceID: "PEER", Phase: state.VerificationConfirmed}
 	svc.setVerification(verification)
 	batch, cancel := context.WithCancel(t.Context())
@@ -270,7 +270,7 @@ func TestVerificationPushStopsWithSession(t *testing.T) {
 		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > secretPushTimeout || ctx.Err() != nil {
 			t.Fatalf("push should have a session deadline independent of the sync batch: %v", ctx.Err())
 		}
-		svc.stopVerification()
+		svc.Stop()
 		if ctx.Err() == nil || svc.currentVerification().Phase != state.VerificationIdle {
 			t.Fatal("session stop must cancel the push without reverting verification")
 		}

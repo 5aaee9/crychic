@@ -69,10 +69,10 @@ func (s *lockedVerificationStore) GetAllVerificationTransactions(ctx context.Con
 // The helper can hold its transaction lock during callbacks, so callbacks must
 // never call back into the helper synchronously.
 type verifier struct {
-	service *Service
-	helper  *verificationhelper.VerificationHelper
-	store   *lockedVerificationStore
-	router  mautrix.DispatchableSyncer
+	trust  *Trust
+	helper *verificationhelper.VerificationHelper
+	store  *lockedVerificationStore
+	router mautrix.DispatchableSyncer
 
 	secretPolicy secretRequestPolicy
 	secretPushMu sync.Mutex
@@ -86,29 +86,30 @@ type verifier struct {
 	pollDone   chan struct{}
 }
 
-func (s *Service) initVerification(ctx context.Context) error {
-	router, ok := s.client.Client.Syncer.(mautrix.DispatchableSyncer)
+// Init prepares verification for the current client.
+func (s *Trust) Init(ctx context.Context) error {
+	router, ok := s.client().Client.Syncer.(mautrix.DispatchableSyncer)
 	if !ok {
-		return fmt.Errorf("init verification helper: syncer %T is not dispatchable", s.client.Client.Syncer)
+		return fmt.Errorf("init verification helper: syncer %T is not dispatchable", s.client().Client.Syncer)
 	}
 	store := newLockedVerificationStore()
 	v := &verifier{
-		service:      s,
+		trust:        s,
 		router:       router,
 		store:        store,
 		secretPushCh: make(map[id.Secret]chan struct{}),
 	}
-	v.helper = verificationhelper.NewVerificationHelper(s.client.Client, s.client.Crypto, store, v, true, false, true)
+	v.helper = verificationhelper.NewVerificationHelper(s.client().Client, s.client().Crypto, store, v, true, false, true)
 
 	if err := v.helper.Init(ctx); err != nil {
 		return fmt.Errorf("init verification helper: %w", err)
 	}
 
 	// Make hicli include unhandled to-device events in SyncComplete.
-	s.client.ToDeviceInSync.Store(true)
+	s.client().ToDeviceInSync.Store(true)
 	v.pushCtx, v.cancelPushes = context.WithCancel(s.log.WithContext(context.Background()))
 	s.verifier = v
-	s.client.SetSecretPushReceiver(s.handleSecretPush)
+	s.client().SetSecretPushReceiver(s.handleSecretPush)
 	return nil
 }
 
@@ -128,7 +129,7 @@ func isSASInProgress(st verificationhelper.VerificationState) bool {
 	}
 }
 
-func (s *Service) hasSASStarted(ctx context.Context, txnID id.VerificationTransactionID) bool {
+func (s *Trust) hasSASStarted(ctx context.Context, txnID id.VerificationTransactionID) bool {
 	if s.verifier == nil || s.verifier.store == nil {
 		return false
 	}
@@ -136,7 +137,7 @@ func (s *Service) hasSASStarted(ctx context.Context, txnID id.VerificationTransa
 	return err == nil && isSASInProgress(txn.VerificationState)
 }
 
-func (s *Service) dispatchVerificationEvent(ctx context.Context, evt *event.Event) {
+func (s *Trust) dispatchVerificationEvent(ctx context.Context, evt *event.Event) {
 	s.verifier.router.Dispatch(ctx, evt)
 	if evt.Type != event.ToDeviceVerificationStart {
 		return
@@ -157,8 +158,8 @@ func (s *Service) dispatchVerificationEvent(ctx context.Context, evt *event.Even
 	})
 }
 
-// routeToDevice passes one to-device verification event to the helper.
-func (s *Service) routeToDevice(ctx context.Context, sender id.UserID, evtType event.Type, raw jsontext.Value) {
+// RouteToDevice passes one to-device verification event to the helper.
+func (s *Trust) RouteToDevice(ctx context.Context, sender id.UserID, evtType event.Type, raw jsontext.Value) {
 	if !isVerificationEventType(evtType) {
 		return
 	}
@@ -183,19 +184,19 @@ func parseToDeviceEvent(sender id.UserID, evtType event.Type, raw jsontext.Value
 	return evt, nil
 }
 
-// syncToDevicePollState starts the to-device poll while this device is logged
+// SyncPollState starts the to-device poll while this device is logged
 // in but unverified, and stops it otherwise. hicli does not sync before the
 // device is verified, so without the poll no verification event would arrive.
-func (s *Service) syncToDevicePollState() {
-	vs := s.client.VerificationState
-	if s.client.IsLoggedIn() && vs.StateChecked && !vs.IsVerified && !s.client.IsSyncing() {
+func (s *Trust) SyncPollState() {
+	vs := s.client().VerificationState
+	if s.client().IsLoggedIn() && vs.StateChecked && !vs.IsVerified && !s.client().IsSyncing() {
 		s.startToDevicePoll()
 	} else {
-		s.stopToDevicePoll()
+		s.StopPoll()
 	}
 }
 
-func (s *Service) startToDevicePoll() {
+func (s *Trust) startToDevicePoll() {
 	v := s.verifier
 	v.pollMu.Lock()
 	defer v.pollMu.Unlock()
@@ -220,19 +221,19 @@ func (s *Service) startToDevicePoll() {
 	}()
 }
 
-// Stop polling and pushing before hicli closes the crypto store.
-func (s *Service) stopVerification() {
+// Stop ends polling and pushing. Call it before hicli closes the crypto store.
+func (s *Trust) Stop() {
 	v := s.verifier
 	v.secretPushMu.Lock()
 	v.cancelPushes()
 	v.secretPushMu.Unlock()
-	s.stopToDevicePoll()
+	s.StopPoll()
 	v.pushes.Wait()
 }
 
-// stopToDevicePoll stops the poll and waits for it to exit, so the caller can
+// StopPoll stops the poll and waits for it to exit, so the caller can
 // start hicli's sync without two consumers of the to-device stream.
-func (s *Service) stopToDevicePoll() {
+func (s *Trust) StopPoll() {
 	v := s.verifier
 	v.pollMu.Lock()
 	cancel, done := v.pollCancel, v.pollDone
@@ -250,24 +251,24 @@ func (s *Service) stopToDevicePoll() {
 }
 
 // runToDevicePoll long-polls /sync for to-device events only via hicli.
-func (s *Service) runToDevicePoll(ctx context.Context) {
-	s.client.PollToDeviceEvents(ctx, hicli.ToDevicePollHandlers{
+func (s *Trust) runToDevicePoll(ctx context.Context) {
+	s.client().PollToDeviceEvents(ctx, hicli.ToDevicePollHandlers{
 		OnDecrypted: func(ctx context.Context, decrypted *crypto.DecryptedOlmEvent) {
-			s.routeToDevice(ctx, decrypted.Sender, decrypted.Type, decrypted.Content.VeryRaw)
+			s.RouteToDevice(ctx, decrypted.Sender, decrypted.Type, decrypted.Content.VeryRaw)
 		},
 		OnVerification: s.dispatchVerificationEvent,
 	})
 }
 
 // StartSelfVerification asks the user's other devices to verify this device.
-func (s *Service) StartSelfVerification(ctx context.Context) error {
-	if s.client.Account == nil {
+func (s *Trust) StartSelfVerification(ctx context.Context) error {
+	if s.client().Account == nil {
 		return mxerr.ErrNotLoggedIn
 	}
 	if s.currentVerification().Active() {
 		return ErrVerifyInProgress
 	}
-	txnID, err := s.verifier.helper.StartVerification(ctx, s.client.Account.UserID)
+	txnID, err := s.verifier.helper.StartVerification(ctx, s.client().Account.UserID)
 	if err != nil {
 		return err
 	}
@@ -276,7 +277,7 @@ func (s *Service) StartSelfVerification(ctx context.Context) error {
 }
 
 // AcceptVerification accepts the incoming verification request.
-func (s *Service) AcceptVerification(ctx context.Context) error {
+func (s *Trust) AcceptVerification(ctx context.Context) error {
 	v := s.currentVerification()
 	if v.Phase != state.VerificationIncoming {
 		return ErrVerifyNoRequest
@@ -290,7 +291,7 @@ func (s *Service) AcceptVerification(ctx context.Context) error {
 }
 
 // ConfirmVerification tells the other device that the emoji match.
-func (s *Service) ConfirmVerification(ctx context.Context) error {
+func (s *Trust) ConfirmVerification(ctx context.Context) error {
 	v := s.currentVerification()
 	if v.Phase != state.VerificationCompare {
 		return ErrVerifyNothingConfirm
@@ -308,7 +309,7 @@ func (s *Service) ConfirmVerification(ctx context.Context) error {
 }
 
 // StartEmojiVerification switches from the QR code to comparing emoji.
-func (s *Service) StartEmojiVerification(ctx context.Context) error {
+func (s *Trust) StartEmojiVerification(ctx context.Context) error {
 	v := s.currentVerification()
 	if v.Phase != state.VerificationShowQR || !v.EmojiAvailable {
 		return ErrVerifyEmojiUnavailable
@@ -325,7 +326,7 @@ func (s *Service) StartEmojiVerification(ctx context.Context) error {
 }
 
 // ConfirmQRScan tells the other device that it reported a successful scan.
-func (s *Service) ConfirmQRScan(ctx context.Context) error {
+func (s *Trust) ConfirmQRScan(ctx context.Context) error {
 	v := s.currentVerification()
 	if v.Phase != state.VerificationConfirmScan {
 		return ErrVerifyNothingConfirm
@@ -343,7 +344,7 @@ func (s *Service) ConfirmQRScan(ctx context.Context) error {
 
 // CancelVerification cancels the current verification. mismatch tells the
 // other device that the emoji or the scan did not match.
-func (s *Service) CancelVerification(ctx context.Context, mismatch bool) error {
+func (s *Trust) CancelVerification(ctx context.Context, mismatch bool) error {
 	v := s.currentVerification()
 	if !v.Active() {
 		return nil
@@ -364,26 +365,26 @@ func (s *Service) CancelVerification(ctx context.Context, mismatch bool) error {
 }
 
 // DismissVerification hides a cancelled verification.
-func (s *Service) DismissVerification() {
+func (s *Trust) DismissVerification() {
 	if s.currentVerification().Active() {
 		return
 	}
 	s.setVerification(state.Verification{})
 }
 
-func (s *Service) currentVerification() state.Verification {
+func (s *Trust) currentVerification() state.Verification {
 	var v state.Verification
 	s.store.WithRLock(func(st *state.Store) { v = st.Verification })
 	return v
 }
 
-func (s *Service) setVerification(v state.Verification) {
+func (s *Trust) setVerification(v state.Verification) {
 	s.store.WithLock(func(st *state.Store) { st.Verification = v })
-	s.notify()
+	s.host.Notify()
 }
 
 // updateVerification applies fn only if txnID is still the shown verification.
-func (s *Service) updateVerification(txnID id.VerificationTransactionID, fn func(v *state.Verification)) {
+func (s *Trust) updateVerification(txnID id.VerificationTransactionID, fn func(v *state.Verification)) {
 	matched := false
 	s.store.WithLock(func(st *state.Store) {
 		if st.Verification.TxnID == txnID {
@@ -392,13 +393,13 @@ func (s *Service) updateVerification(txnID id.VerificationTransactionID, fn func
 		}
 	})
 	if matched {
-		s.notify()
+		s.host.Notify()
 	}
 }
 
 func (c *verifier) VerificationRequested(ctx context.Context, txnID id.VerificationTransactionID, from id.UserID, fromDevice id.DeviceID) {
-	s := c.service
-	if from != s.client.Account.UserID || s.currentVerification().Active() {
+	s := c.trust
+	if from != s.client().Account.UserID || s.currentVerification().Active() {
 		// Only self-verification is supported, and only one at a time.
 		go func() { _ = c.helper.DismissVerification(context.WithoutCancel(ctx), txnID) }()
 		return
@@ -413,8 +414,8 @@ func (c *verifier) VerificationRequested(ctx context.Context, txnID id.Verificat
 }
 
 func (c *verifier) VerificationReady(ctx context.Context, txnID id.VerificationTransactionID, otherDeviceID id.DeviceID, supportsSAS, _ bool, qrCode *verificationhelper.QRCode) {
-	s := c.service
-	go s.resolveVerificationDeviceName(context.WithoutCancel(ctx), txnID, s.client.Account.UserID, otherDeviceID)
+	s := c.trust
+	go s.resolveVerificationDeviceName(context.WithoutCancel(ctx), txnID, s.client().Account.UserID, otherDeviceID)
 	if qrCode != nil {
 		// Let the user scan, or switch to emoji with StartEmojiVerification.
 		s.updateVerification(txnID, func(v *state.Verification) {
@@ -451,7 +452,7 @@ func (c *verifier) VerificationReady(ctx context.Context, txnID id.VerificationT
 }
 
 func (c *verifier) QRCodeScanned(_ context.Context, txnID id.VerificationTransactionID) {
-	c.service.updateVerification(txnID, func(v *state.Verification) { v.Phase = state.VerificationConfirmScan })
+	c.trust.updateVerification(txnID, func(v *state.Verification) { v.Phase = state.VerificationConfirmScan })
 }
 
 func (c *verifier) ShowSAS(ctx context.Context, txnID id.VerificationTransactionID, emojis []rune, emojiDescriptions []string, decimals []int) {
@@ -462,12 +463,12 @@ func (c *verifier) ShowSAS(ctx context.Context, txnID id.VerificationTransaction
 			sas[i].Description = emojiDescriptions[i]
 		}
 	}
-	c.service.updateVerification(txnID, func(v *state.Verification) {
+	c.trust.updateVerification(txnID, func(v *state.Verification) {
 		// An early ready event can miss the UI state. Recover the peer before
 		// the helper deletes the transaction at completion.
 		if v.DeviceID == "" {
 			txn, err := c.store.GetVerificationTransaction(ctx, txnID)
-			if err == nil && txn.TheirUserID == c.service.client.Client.UserID {
+			if err == nil && txn.TheirUserID == c.trust.client().Client.UserID {
 				v.DeviceID = txn.TheirDeviceID
 			}
 		}
@@ -478,7 +479,7 @@ func (c *verifier) ShowSAS(ctx context.Context, txnID id.VerificationTransaction
 }
 
 func (c *verifier) VerificationCancelled(_ context.Context, txnID id.VerificationTransactionID, code event.VerificationCancelCode, _ string) {
-	s := c.service
+	s := c.trust
 	if code == event.VerificationCancelCodeAccepted {
 		// Another of the user's devices took over this request.
 		s.updateVerification(txnID, func(v *state.Verification) { *v = state.Verification{} })
@@ -494,7 +495,7 @@ func (c *verifier) VerificationDone(_ context.Context, txnID id.VerificationTran
 	if txnID == "" {
 		return
 	}
-	s := c.service
+	s := c.trust
 	var finishLocal bool
 	s.updateVerification(txnID, func(v *state.Verification) {
 		if !v.Active() || v.Phase == state.VerificationFinishing {
@@ -507,7 +508,7 @@ func (c *verifier) VerificationDone(_ context.Context, txnID id.VerificationTran
 		if c.pushCtx.Err() != nil {
 			return
 		}
-		if !s.client.VerificationState.IsVerified {
+		if !s.client().VerificationState.IsVerified {
 			v.Phase = state.VerificationFinishing
 			finishLocal = true
 			return
@@ -515,7 +516,7 @@ func (c *verifier) VerificationDone(_ context.Context, txnID id.VerificationTran
 		peer := v.DeviceID
 		*v = state.Verification{}
 		if peer != "" {
-			c.startSecretPush(s.client.Crypto, peer)
+			c.startSecretPush(s.client().Crypto, peer)
 		}
 	})
 	if finishLocal {
@@ -523,11 +524,11 @@ func (c *verifier) VerificationDone(_ context.Context, txnID id.VerificationTran
 	}
 }
 
-func (s *Service) resolveVerificationDeviceName(ctx context.Context, txnID id.VerificationTransactionID, userID id.UserID, deviceID id.DeviceID) {
+func (s *Trust) resolveVerificationDeviceName(ctx context.Context, txnID id.VerificationTransactionID, userID id.UserID, deviceID id.DeviceID) {
 	if deviceID == "" {
 		return
 	}
-	device, err := s.client.Crypto.GetOrFetchDevice(ctx, userID, deviceID)
+	device, err := s.client().Crypto.GetOrFetchDevice(ctx, userID, deviceID)
 	if err != nil || device == nil || device.Name == "" {
 		return
 	}

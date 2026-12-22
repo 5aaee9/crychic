@@ -15,6 +15,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
+
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/msc"
@@ -104,14 +105,14 @@ func (p keyBackupPrefs) with(typ event.Type, raw []byte) keyBackupPrefs {
 }
 
 // The caller holds the store lock, which guards s.keyBackupPrefs.
-func (s *Service) setKeyBackupPrefLocked(st *state.Store, typ event.Type, raw []byte) {
+func (s *Trust) setKeyBackupPrefLocked(st *state.Store, typ event.Type, raw []byte) {
 	s.keyBackupPrefs = s.keyBackupPrefs.with(typ, raw)
 	st.Account.KeyBackup = s.keyBackupPrefs.resolve()
 }
 
-// applyKeyBackupPrefLocked takes key backup choices from a sync batch. The
+// ApplyKeyBackupLocked takes key backup choices from a sync batch. The
 // choice is only recorded here; it never changes what this device does.
-func (s *Service) applyKeyBackupPrefLocked(st *state.Store, accountData map[event.Type]*database.AccountData) {
+func (s *Trust) ApplyKeyBackupLocked(st *state.Store, accountData map[event.Type]*database.AccountData) {
 	for _, form := range msc.KeyBackup.Reads() {
 		typ := keyBackupType(form)
 		ad, ok := accountData[typ]
@@ -141,11 +142,18 @@ func readKeyBackupPrefs(ctx context.Context, client *hicli.HiClient) (keyBackupP
 	return prefs, nil
 }
 
-func (s *Service) loadKeyBackupPref(ctx context.Context) {
-	if s.client == nil || s.client.DB == nil || s.client.Account == nil || s.client.Account.UserID == "" {
+// ResetKeyBackupLocked forgets the choice. The caller holds the store lock.
+func (s *Trust) ResetKeyBackupLocked(st *state.Store) {
+	s.keyBackupPrefs = keyBackupPrefs{}
+	st.Account.KeyBackup = state.KeyBackupUnset
+}
+
+// LoadKeyBackup reads the choice from the local database.
+func (s *Trust) LoadKeyBackup(ctx context.Context) {
+	if s.client() == nil || s.client().DB == nil || s.client().Account == nil || s.client().Account.UserID == "" {
 		return
 	}
-	prefs, err := readKeyBackupPrefs(ctx, s.client)
+	prefs, err := readKeyBackupPrefs(ctx, s.client())
 	if err != nil {
 		s.log.Debug().Err(err).Msg("Failed to load key backup choice")
 		return
@@ -156,9 +164,10 @@ func (s *Service) loadKeyBackupPref(ctx context.Context) {
 	})
 }
 
+// ResumeKeyBackupUploads returns a hook for each committed sync.
 // The request queue starts before the first sync. Keep uploads paused until
 // that sync has refreshed the account data, including any changes made offline.
-func resumeKeyBackupUploads(client *hicli.HiClient) func(context.Context) {
+func ResumeKeyBackupUploads(client *hicli.HiClient) func(context.Context) {
 	ready := false
 	return func(ctx context.Context) {
 		if ready {
@@ -179,8 +188,8 @@ func resumeKeyBackupUploads(client *hicli.HiClient) func(context.Context) {
 // Element clients still read. It changes nothing about what this device
 // backs up.
 // compat(element)
-func (s *Service) SetKeyBackupPref(ctx context.Context, enabled bool) error {
-	if s.client == nil || s.client.Client == nil {
+func (s *Trust) SetKeyBackupPref(ctx context.Context, enabled bool) error {
+	if s.client() == nil || s.client().Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
 	s.keyBackupPrefMu.Lock()
@@ -191,7 +200,7 @@ func (s *Service) SetKeyBackupPref(ctx context.Context, enabled bool) error {
 	errs := make([]error, len(forms))
 	for i, form := range forms {
 		key, invert := keyBackupFlag(form)
-		errs[i] = s.updateAccountData(ctx, form, func(existing jsontext.Value) (any, bool, error) {
+		errs[i] = s.host.UpdateAccountData(ctx, form, func(existing jsontext.Value) (any, bool, error) {
 			written[i] = buildKeyBackupFlag(existing, key, enabled != invert)
 			return written[i], true, nil
 		})
@@ -206,6 +215,6 @@ func (s *Service) SetKeyBackupPref(ctx context.Context, enabled bool) error {
 			}
 		})
 	}
-	s.notify()
+	s.host.Notify()
 	return errors.Join(errs...)
 }

@@ -252,6 +252,7 @@ func TestSetTypingRespectsPrivacyPreference(t *testing.T) {
 			Account: &database.Account{UserID: "@me:example.org"},
 		},
 	}
+	svcDisabled.initFeatures()
 	svcDisabled.SetAccountPrefsStore(psDisabled)
 	svcDisabled.SetTyping(ctx, roomID, true)
 	svcDisabled.SetTyping(ctx, roomID, false)
@@ -270,6 +271,7 @@ func TestSetTypingRespectsPrivacyPreference(t *testing.T) {
 			Account: &database.Account{UserID: "@me:example.org"},
 		},
 	}
+	svc.initFeatures()
 	svc.SetAccountPrefsStore(ps)
 
 	svc.SetTyping(ctx, roomID, true)
