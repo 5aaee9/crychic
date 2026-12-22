@@ -32,6 +32,11 @@ type connService interface {
 	SessionEnded() bool
 }
 
+type activeConnection struct {
+	*matrix.Service
+	*matrix.Connection
+}
+
 func (a *App) conn() connService {
 	if a.connOverride != nil {
 		return a.connOverride
@@ -40,7 +45,7 @@ func (a *App) conn() connService {
 		// A nil *matrix.Service in the interface would compare non-nil.
 		return nil
 	}
-	return a.matrix
+	return activeConnection{a.matrix, a.matrix.Conn()}
 }
 
 // connIcon is the symbol for a connection state.

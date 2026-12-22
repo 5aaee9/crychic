@@ -619,7 +619,7 @@ func (m *AccountManager) Summaries() []AccountSummary {
 				v.UnreadMessages += r.UnreadMessages
 			}
 		})
-		v.ConnState, _ = s.Service.ConnState()
+		v.ConnState, _ = s.Service.Conn().ConnState()
 		out = append(out, v)
 	}
 	return out
@@ -869,7 +869,7 @@ func (m *AccountManager) SetNetworkOnline(online bool) {
 	}
 	for _, s := range sessions {
 		if s != nil && s.Service != nil {
-			go s.Service.setNetworkOnline(online, changed)
+			go s.Service.Conn().NetworkChanged(online, changed)
 		}
 	}
 }

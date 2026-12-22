@@ -93,7 +93,7 @@ func (s *Service) pollSlidingPresence(ctx context.Context) {
 	if !s.usesSlidingSync() || s.isPresenceUnsupported() || !s.client.IsLoggedIn() || s.sessionEnded.Load() {
 		return
 	}
-	if s.net != nil && s.net.systemOffline.Load() {
+	if s.conn.Offline() {
 		return
 	}
 	var users []id.UserID

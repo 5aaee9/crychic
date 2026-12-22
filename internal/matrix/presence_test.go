@@ -17,6 +17,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -333,7 +334,9 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 
 	s := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, true)
 	s.presencePollInterval = 20 * time.Millisecond
-	s.net = &netMeter{}
+	s.initFeatures()
+	s.conn.StartMeter()
+	t.Cleanup(s.conn.Stop)
 	s.store.WithLock(func(st *state.Store) {
 		st.Rooms["!dm:example.org"] = &state.Room{ID: "!dm:example.org", DMUserID: dmPeer}
 	})
@@ -342,12 +345,12 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 	s.mu.Unlock()
 
 	// While system network is offline, pollSlidingPresence does no I/O.
-	s.net.systemOffline.Store(true)
+	s.conn.NetworkChanged(false, false)
 	s.pollSlidingPresence(t.Context())
 	if selfPuts.Load() != 0 || peerGets.Load() != 0 {
 		t.Fatalf("polled while offline: puts=%d peerGets=%d", selfPuts.Load(), peerGets.Load())
 	}
-	s.net.systemOffline.Store(false)
+	s.conn.NetworkChanged(true, false)
 
 	// startPresence fetches the active DM and keeps ticking until stopped,
 	// skipping GET self so it cannot race with hicli's keepalive PUT.

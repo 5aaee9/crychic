@@ -149,9 +149,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.caps.Reset()
 	s.clearMemoryCaches()
 
-	if s.net != nil {
-		s.net.stop()
-	}
+	s.conn.Stop()
 	if s.media != nil {
 		s.media.Clear()
 	}

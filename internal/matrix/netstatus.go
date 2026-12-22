@@ -15,16 +15,57 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rs/zerolog"
 	"go.mau.fi/util/exsync"
 	"maunium.net/go/mautrix"
 
 	"crychic/internal/backoff"
 	"crychic/internal/connfail"
 	"crychic/internal/connstate"
+	"crychic/internal/hicli"
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
+
+type connectionHost interface {
+	Notify()
+	Recovered()
+	Started(context.Context)
+	SessionExpired(context.Context)
+	AwaitingSecrets(context.Context) bool
+	SessionEnded() bool
+	RoomListProgress() (int, int, bool)
+	ApplyNetworkProxy()
+}
+
+type Connection struct {
+	host          connectionHost
+	client        func() *hicli.HiClient
+	store         *state.Store
+	log           zerolog.Logger
+	homeserverTLS atomic.Pointer[homeserverTLSObserver]
+	// net meters the client's traffic and sync attempts for the status pane;
+	// netWatchers counts the open panes that want live figures.
+	net         *netMeter
+	netWatchers atomic.Int32
+}
+
+func newConnection(host connectionHost, client func() *hicli.HiClient, store *state.Store, log zerolog.Logger) *Connection {
+	return &Connection{host: host, client: client, store: store, log: log}
+}
+
+func (s *Connection) Active() bool  { return s != nil && s.net != nil }
+func (s *Connection) Offline() bool { return s.Active() && s.net.systemOffline.Load() }
+
+func (s *Connection) Stop() {
+	if s.Active() {
+		s.net.stop()
+	}
+}
+
+func (s *Connection) MeterClient(c *http.Client) { s.net.meterClient(c) }
+func (s *Connection) ResetTLS()                  { s.homeserverTLS.Store(nil) }
 
 const (
 	// netSampleEvery is how often throughput and latency are sampled into
@@ -270,7 +311,7 @@ type NetStatus struct {
 }
 
 // NetStatus reports the connection and its traffic.
-func (s *Service) NetStatus() NetStatus {
+func (s *Connection) NetStatus() NetStatus {
 	var out NetStatus
 	if s == nil || s.store == nil {
 		return out
@@ -304,7 +345,7 @@ func (s *Service) NetStatus() NetStatus {
 
 // ConnState reports the connection's state and cause without the figures,
 // cheap enough for the always visible indicator.
-func (s *Service) ConnState() (connstate.State, connstate.Problem) {
+func (s *Connection) ConnState() (connstate.State, connstate.Problem) {
 	if s == nil || s.store == nil {
 		return connstate.Initializing, connstate.ProblemNone
 	}
@@ -313,13 +354,13 @@ func (s *Service) ConnState() (connstate.State, connstate.Problem) {
 	return s.connState(acc)
 }
 
-func (s *Service) connState(acc state.AccountState) (connstate.State, connstate.Problem) {
+func (s *Connection) connState(acc state.AccountState) (connstate.State, connstate.Problem) {
 	var start connstate.Failure
 	if s.net != nil {
 		start = s.net.startFailure()
 	}
 	switch {
-	case s.sessionEnded.Load():
+	case s.host.SessionEnded():
 		return connstate.AccountError, connstate.ProblemSessionEnded
 	case s.net != nil && s.net.systemOffline.Load():
 		return connstate.Offline, connstate.ProblemNone
@@ -338,11 +379,11 @@ func (s *Service) connState(acc state.AccountState) (connstate.State, connstate.
 	case acc.SyncStatus == state.SyncOK:
 		// Sliding sync answers in batches; the account is not caught up
 		// until the whole room list has arrived.
-		if _, _, loading := s.RoomListProgress(); loading {
+		if _, _, loading := s.host.RoomListProgress(); loading {
 			return connstate.CatchingUp, connstate.ProblemNone
 		}
 		return connstate.Online, connstate.ProblemNone
-	case s.client != nil && s.client.Account != nil && s.client.Account.NextBatch == "" && acc.Verified:
+	case s.client() != nil && s.client().Account != nil && s.client().Account.NextBatch == "" && acc.Verified:
 		// The first sync downloads the whole account before it answers.
 		return connstate.CatchingUp, connstate.ProblemNone
 	default:
@@ -352,8 +393,12 @@ func (s *Service) connState(acc state.AccountState) (connstate.State, connstate.
 
 // RetryNow tries again at once, drops connections that may have gone stale
 // and starts the backoff over.
-func (s *Service) RetryNow() {
-	if s == nil || s.client == nil {
+func (s *Connection) RetryNow() {
+	if s == nil {
+		return
+	}
+	client := s.client()
+	if client == nil {
 		return
 	}
 	if s.net != nil {
@@ -362,13 +407,13 @@ func (s *Service) RetryNow() {
 	var status state.SyncStatus
 	s.store.WithRLock(func(st *state.Store) { status = st.Account.SyncStatus })
 	if status == state.SyncFailed {
-		if s.client.IsLoggedIn() && !s.client.IsSyncing() {
-			go s.client.Sync()
+		if client.IsLoggedIn() && !client.IsSyncing() {
+			go client.Sync()
 		}
 		return
 	}
-	if s.client.Client.RequestRetryTrigger != nil {
-		s.client.ResetNetworkConnections()
+	if client.Client.RequestRetryTrigger != nil {
+		client.ResetNetworkConnections()
 	}
 	if s.net != nil {
 		select {
@@ -380,18 +425,18 @@ func (s *Service) RetryNow() {
 
 // probeLatency measures a round trip to the homeserver with a small,
 // unauthenticated request.
-func (s *Service) probeLatency(ctx context.Context) {
-	if s == nil || s.client == nil || s.client.Client == nil || s.client.Client.HomeserverURL == nil || s.net == nil {
+func (s *Connection) probeLatency(ctx context.Context) {
+	if s == nil || s.client() == nil || s.client().Client == nil || s.client().Client.HomeserverURL == nil || s.net == nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.client.Client.BuildClientURL("versions"), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.client().Client.BuildClientURL("versions"), nil)
 	if err != nil {
 		return
 	}
 	start := time.Now()
-	resp, err := s.client.Client.Client.Do(req)
+	resp, err := s.client().Client.Client.Do(req)
 	if err != nil || resp == nil {
 		return
 	}
@@ -403,7 +448,7 @@ func (s *Service) probeLatency(ctx context.Context) {
 
 // runNetSampler samples the meter every second until the meter stops,
 // notifying while the status pane is open so its graphs advance.
-func (s *Service) runNetSampler(m *netMeter) {
+func (s *Connection) runNetSampler(m *netMeter) {
 	t := time.NewTicker(netSampleEvery)
 	defer t.Stop()
 	for {
@@ -413,7 +458,7 @@ func (s *Service) runNetSampler(m *netMeter) {
 		case now := <-t.C:
 			m.sample(now)
 			if s.netWatchers.Load() > 0 {
-				s.notify()
+				s.host.Notify()
 			}
 		}
 	}
@@ -421,7 +466,7 @@ func (s *Service) runNetSampler(m *netMeter) {
 
 // WatchNet keeps the status pane's figures live: the history advances every
 // second and latency is probed every few. The returned func stops watching.
-func (s *Service) WatchNet() func() {
+func (s *Connection) WatchNet() func() {
 	if s == nil || s.net == nil {
 		return func() {}
 	}
@@ -451,7 +496,7 @@ func (s *Service) WatchNet() func() {
 // observeRequest feeds the timings of ordinary requests into the latency
 // estimate. Long polls, transfers and failures say nothing about the round
 // trip and are skipped.
-func (s *Service) observeRequest(req *http.Request, resp *http.Response, err error, d time.Duration) {
+func (s *Connection) observeRequest(req *http.Request, resp *http.Response, err error, d time.Duration) {
 	if s.net == nil || err != nil || resp == nil || req == nil || resp.StatusCode >= 500 {
 		return
 	}
@@ -464,40 +509,40 @@ func (s *Service) observeRequest(req *http.Request, resp *http.Response, err err
 	s.net.observeLatency(d)
 }
 
-func (s *Service) beginSyncBatch(rooms int, initial bool) {
+func (s *Connection) BeginBatch(rooms int, initial bool) {
 	s.net.beginBatch(rooms, initial)
 	if s.net.catchingUp.Load() {
-		s.notify()
+		s.host.Notify()
 	}
 }
 
-func (s *Service) endSyncBatch() {
+func (s *Connection) EndBatch() {
 	if s.net.noteSyncOK() {
-		s.media.ClearTransientFailures()
+		s.host.Recovered()
 	}
-	s.notify()
+	s.host.Notify()
 }
 
-func (s *Service) syncFailed(fatal bool) {
+func (s *Connection) SyncFailed(fatal bool) {
 	if fatal {
 		s.net.catchingUp.Store(false)
 		return
 	}
 	delay := s.net.failed()
-	s.notify()
+	s.host.Notify()
 	// Wait here instead of in the sync loop, so Retry now can end it.
-	s.net.waitRetry(delay, s.client.IsSyncing)
+	s.net.waitRetry(delay, s.client().IsSyncing)
 }
 
-// startNetMeter meters the new client's connections and times its requests.
+// StartMeter meters the new client's connections and times its requests.
 // A client opened again after logging out gets a fresh meter.
-func (s *Service) startNetMeter() {
+func (s *Connection) StartMeter() {
 	if s.net != nil {
 		s.net.stop()
 	}
 	m := newNetMeter()
 	s.net = m
-	cli := s.client.Client
+	cli := s.client().Client
 	m.meterClient(cli.Client)
 	if tp := netfault.BaseTransport(cli.Client); tp != nil {
 		// Ping idle HTTP/2 connections so a dead one fails in seconds, not
@@ -512,7 +557,7 @@ func (s *Service) startNetMeter() {
 		if prevReq != nil {
 			prevReq(req)
 		}
-		m.syncStarted(req, s.notify)
+		m.syncStarted(req, s.host.Notify)
 	}
 	prev := cli.ResponseHook
 	cli.ResponseHook = func(req *http.Request, resp *http.Response, err error, d time.Duration) {
@@ -574,17 +619,17 @@ func (m *netMeter) startFailure() connstate.Failure {
 	return m.startErr
 }
 
-// startClient starts the client, retrying until it starts or the meter
+// Start starts the client, retrying until it starts or the meter
 // stops with the client. Starting is the first contact with the server, so it is held to
 // a deadline as a long poll is, and a failure shows as the sync's would.
-func (s *Service) startClient(ctx context.Context) error {
+func (s *Connection) Start(ctx context.Context) error {
 	m := s.net
-	m.expect(startGrace, s.notify)
+	m.expect(startGrace, s.host.Notify)
 	// The loop below retries on a schedule it can show; mautrix's own
 	// retries would hide it for minutes.
 	ctx = mautrix.WithMaxRetries(ctx, 0)
-	err := s.client.Start(ctx)
-	if err == nil || errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) || s.client.Account != nil && s.awaitingSecrets(ctx) {
+	err := s.client().Start(ctx)
+	if err == nil || errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) || s.client().Account != nil && s.host.AwaitingSecrets(ctx) {
 		m.syncDue.Store(0)
 		return err
 	}
@@ -597,7 +642,7 @@ func (s *Service) startClient(ctx context.Context) error {
 			m.mu.Unlock()
 			delay := m.failed()
 			m.syncDue.Store(0)
-			s.notify()
+			s.host.Notify()
 			// A new client or stopping closes done.
 			m.waitRetry(delay, nil)
 			select {
@@ -605,19 +650,18 @@ func (s *Service) startClient(ctx context.Context) error {
 				return
 			default:
 			}
-			m.expect(startGrace, s.notify)
-			if err = s.client.Start(ctx); err == nil {
+			m.expect(startGrace, s.host.Notify)
+			if err = s.client().Start(ctx); err == nil {
 				m.syncDue.Store(0)
 				m.mu.Lock()
 				m.startErr, m.nextRetry, m.retryWait = connstate.Failure{}, time.Time{}, 0
 				m.mu.Unlock()
-				s.notify()
-				go s.startPresence(ctx)
-				go s.caps.Fetch(ctx)
+				s.host.Notify()
+				s.host.Started(ctx)
 				return
 			}
 			if errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
-				_ = s.handleSessionExpired(ctx)
+				s.host.SessionExpired(ctx)
 				return
 			}
 		}
@@ -634,15 +678,15 @@ func retryDelay(n int) time.Duration {
 // SetNetworkOnline takes the system's word on whether a network route
 // exists: without one the account is offline at once, and with one again it
 // retries at once instead of waiting out the backoff.
-func (s *Service) SetNetworkOnline(online bool) {
+func (s *Connection) SetNetworkOnline(online bool) {
 	if s == nil || s.net == nil {
 		return
 	}
 	changed := online && netproxy.Default().RefreshSystem(context.Background())
-	s.setNetworkOnline(online, changed)
+	s.NetworkChanged(online, changed)
 }
 
-func (s *Service) setNetworkOnline(online, proxyChanged bool) {
+func (s *Connection) NetworkChanged(online, proxyChanged bool) {
 	if s == nil || s.net == nil {
 		return
 	}
@@ -650,10 +694,10 @@ func (s *Service) setNetworkOnline(online, proxyChanged bool) {
 		return
 	}
 	if proxyChanged {
-		s.ApplyNetworkProxy()
+		s.host.ApplyNetworkProxy()
 		return
 	}
-	s.notify()
+	s.host.Notify()
 	if online {
 		s.RetryNow()
 	}
@@ -663,27 +707,12 @@ func (s *Service) setNetworkOnline(online, proxyChanged bool) {
 // suspect when the app comes back, such as after the computer slept.
 const resumeStaleAfter = time.Minute
 
-// Resumed checks the connection as the app becomes active: if the system proxy
-// changed or the server has not answered a sync for a minute, it resets stale
-// connections and retries at once.
-func (s *Service) Resumed() {
-	if s == nil || s.net == nil {
-		return
-	}
-	changed := netproxy.Default().RefreshSystem(context.Background())
-	s.resumed(changed)
-}
-
-func (s *Service) resumed(proxyChanged bool) {
-	if s == nil {
-		return
-	}
-	s.maybePruneHistoryOnResume()
-	if s.net == nil {
+func (s *Connection) Resume(proxyChanged bool) {
+	if !s.Active() {
 		return
 	}
 	if proxyChanged {
-		s.ApplyNetworkProxy()
+		s.host.ApplyNetworkProxy()
 		return
 	}
 	last := s.net.lastAnswer.Load()

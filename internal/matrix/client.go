@@ -55,11 +55,7 @@ type Service struct {
 	policyDiscovery *policyServerDiscovery
 
 	localCredentialProtection atomic.Uint32
-	homeserverTLS             atomic.Pointer[homeserverTLSObserver]
-	// net meters the client's traffic and sync attempts for the status pane;
-	// netWatchers counts the open panes that want live figures.
-	net         *netMeter
-	netWatchers atomic.Int32
+	conn                      *Connection
 	// sessionEnded is set when the server stops accepting this account's
 	// token; the account keeps its data until the user signs in again.
 	sessionEnded atomic.Bool
@@ -278,10 +274,29 @@ func (s *Service) initFeatures() {
 			s.notify()
 		}
 	}
+	s.conn = newConnection(connHost{s}, client, s.store, s.log)
 	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.isIgnoredSender)
 	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky)
 }
+
+func (s *Service) Conn() *Connection {
+	if s == nil {
+		return nil
+	}
+	return s.conn
+}
+
+type connHost struct{ *Service }
+
+func (h connHost) Notify()    { h.notify() }
+func (h connHost) Recovered() { h.media.ClearTransientFailures() }
+func (h connHost) Started(ctx context.Context) {
+	go h.startPresence(ctx)
+	go h.caps.Fetch(ctx)
+}
+func (h connHost) SessionExpired(ctx context.Context)       { _ = h.handleSessionExpired(ctx) }
+func (h connHost) AwaitingSecrets(ctx context.Context) bool { return h.awaitingSecrets(ctx) }
 
 func (s *Service) Identity() *identity.Client { return s.identity }
 
@@ -334,7 +349,7 @@ func (h callHost) IncomingCallEnded(roomID id.RoomID) { h.s.notifications.dismis
 
 func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 	s.localCredentialProtection.Store(uint32(custody.LocalCredentialProtectionUnknown))
-	s.homeserverTLS.Store(nil)
+	s.conn.ResetTLS()
 	pickleKey, secure := keys.Root, keys.Root != nil
 	var err error
 	if !secure {
@@ -379,8 +394,8 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 	s.applySendKeysTrust(s.prefs.Get().NeverSendToUnverifiedDevices)
 	s.client.LogoutFunc = s.handleSessionExpired
 	s.client.Client.UserAgent = media.UserAgent()
-	s.observeHomeserverTLS(s.client.Client)
-	s.startNetMeter()
+	s.conn.ObserveHomeserverTLS(s.client.Client)
+	s.conn.StartMeter()
 	// Wrap after the meter, so the fault dial stays outermost and survives
 	// the transport clone that ResetNetworkConnections makes.
 	netfault.WrapClient(s.client.Client.Client)
@@ -388,9 +403,9 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 	s.client.SetKeyBackupUploadEnabled(false)
 	s.client.SyncHooks = hicli.SyncHooks{
 		DesiredPresence:   s.desiredPresence,
-		BeginBatch:        s.beginSyncBatch,
-		EndBatch:          s.endSyncBatch,
-		Failed:            s.syncFailed,
+		BeginBatch:        s.conn.BeginBatch,
+		EndBatch:          s.conn.EndBatch,
+		Failed:            s.conn.SyncFailed,
 		Committed:         resumeKeyBackupUploads(s.client),
 		Presence:          s.ingestPresence,
 		PresencePublished: func(p event.Presence) { s.lastPresence.Store(p) },
@@ -409,7 +424,7 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 	}
 	s.media = media.NewWithRouter(&hicliSession{svc: s}, s.cache, netproxy.Default())
 	for _, c := range s.media.Clients() {
-		s.net.meterClient(c)
+		s.conn.MeterClient(c)
 	}
 	if err := s.client.UpgradeDatabases(ctx); err != nil {
 		_ = sqlDB.Close()

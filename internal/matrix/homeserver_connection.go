@@ -53,7 +53,7 @@ type homeserverTLSObserver struct {
 	last atomic.Pointer[homeserverTLSObservation]
 }
 
-func (s *Service) observeHomeserverTLS(client *mautrix.Client) {
+func (s *Connection) ObserveHomeserverTLS(client *mautrix.Client) {
 	observer := new(homeserverTLSObserver)
 	s.homeserverTLS.Store(observer)
 	client.ResponseHook = func(request *http.Request, response *http.Response, err error, _ time.Duration) {
@@ -92,7 +92,7 @@ func (s *Service) observeHomeserverTLS(client *mautrix.Client) {
 			}
 			if observer.last.CompareAndSwap(previous, &observation) {
 				if s.homeserverTLS.Load() == observer {
-					s.notify()
+					s.host.Notify()
 				}
 				return
 			}
@@ -116,7 +116,7 @@ func verifiedTLSResponse(response *http.Response, origin httpOrigin) bool {
 }
 
 // HomeserverConnectionStatus reports the observed connection security for the supplied Matrix homeserver URL.
-func (s *Service) HomeserverConnectionStatus(rawURL string) HomeserverTLSStatus {
+func (s *Connection) HomeserverConnectionStatus(rawURL string) HomeserverTLSStatus {
 	address, err := url.Parse(rawURL)
 	if err != nil || address.Hostname() == "" {
 		return HomeserverTLSUnknown

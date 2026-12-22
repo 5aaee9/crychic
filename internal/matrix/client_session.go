@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"crychic/internal/matrix/media"
+	"crychic/internal/netproxy"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -165,7 +166,7 @@ func (s *Service) Start(ctx context.Context) error {
 		s.seedInitialPresence()
 		s.preloadStoredCrossSigningSecrets(ctx)
 	}
-	if err := s.startClient(ctx); err != nil {
+	if err := s.conn.Start(ctx); err != nil {
 		if errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
 			s.log.Warn().Err(err).Msg("Stored session token is no longer valid")
 			return s.handleSessionExpired(ctx)
@@ -403,12 +404,29 @@ func (s *Service) Stop() {
 		}
 		s.client.Stop()
 	}
-	if s.net != nil {
-		s.net.stop()
-	}
+	s.conn.Stop()
 	s.resetHistorySearch()
 	s.resetHistoryPrune()
 	if s.sqlDB != nil {
 		_ = s.sqlDB.Close()
 	}
+}
+
+// Resumed checks the connection as the app becomes active: if the system proxy
+// changed or the server has not answered a sync for a minute, it resets stale
+// connections and retries at once.
+func (s *Service) Resumed() {
+	if s == nil || !s.conn.Active() {
+		return
+	}
+	changed := netproxy.Default().RefreshSystem(context.Background())
+	s.resumed(changed)
+}
+
+func (s *Service) resumed(proxyChanged bool) {
+	if s == nil {
+		return
+	}
+	s.maybePruneHistoryOnResume()
+	s.conn.Resume(proxyChanged)
 }

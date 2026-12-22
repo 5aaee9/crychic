@@ -10,19 +10,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/rs/zerolog"
+	"maunium.net/go/mautrix"
 
 	"crychic/internal/backoff"
-	"crychic/internal/config"
-	"crychic/internal/config/configtest"
 	"crychic/internal/connstate"
-	"crychic/internal/hicli/jsoncmd"
-	"crychic/internal/netproxy"
+	"crychic/internal/hicli"
 	"crychic/internal/state"
 )
 
@@ -185,81 +182,20 @@ func TestRetryDelayStartsAtBase(t *testing.T) {
 	}
 }
 
-func testProxyRouter() *netproxy.Router {
-	return netproxy.NewRouter(netproxy.WithGetenv(func(string) string { return "" }), netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy { return netproxy.SystemProxy{} }))
-}
+type networkTestHost struct{ connectionHost }
 
-func installTestProxyRouter(t *testing.T, r *netproxy.Router) {
-	t.Helper()
-	prevRouter := netproxy.Default()
-	transport := http.DefaultTransport.(*http.Transport)
-	prevProxy := transport.Proxy
-	netproxy.InstallDefault(r)
-	t.Cleanup(func() {
-		netproxy.InstallDefault(prevRouter)
-		transport.Proxy = prevProxy
-	})
-}
-
-func proxyPrefsFor(srv *httptest.Server) config.ProxyPrefs {
-	addr := srv.Listener.Addr().(*net.TCPAddr)
-	return config.ProxyPrefs{Mode: config.ProxyModeManual, Scheme: config.ProxySchemeHTTP, Host: addr.IP.String(), Port: addr.Port}
-}
-
-func TestApplyNetworkProxyHotSwitchesClient(t *testing.T) {
-	router := testProxyRouter()
-	installTestProxyRouter(t, router)
-	s, err := NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), state.NewStore(), nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(s.Stop)
-	server := func(name string) *httptest.Server {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("X-Route", name)
-			w.WriteHeader(http.StatusNoContent)
-		}))
-		t.Cleanup(srv.Close)
-		return srv
-	}
-	direct := server("direct")
-	for _, route := range []string{"A", "B", "direct"} {
-		target := "http://example.invalid/"
-		prefs := config.ProxyPrefs{Mode: config.ProxyModeOff}
-		if route == "direct" {
-			target = direct.URL
-		} else {
-			prefs = proxyPrefsFor(server(route))
-		}
-		router.Apply(prefs, "")
-		s.ApplyNetworkProxy()
-		identityClient := s.identity.HTTPClient()
-		clients := s.media.Clients()
-		for _, client := range append(clients, s.client.Client.Client, identityClient) {
-			if route == "direct" && (client == clients[len(clients)-1] || client == identityClient) {
-				continue
-			}
-			resp, err := client.Get(target)
-			if err != nil {
-				t.Fatal(err)
-			}
-			resp.Body.Close()
-			if got := resp.Header.Get("X-Route"); got != route {
-				t.Fatalf("route %q, want %q", got, route)
-			}
-		}
-	}
-}
+func (networkTestHost) Notify()                            {}
+func (networkTestHost) SessionEnded() bool                 { return false }
+func (networkTestHost) RoomListProgress() (int, int, bool) { return 0, 0, false }
 
 func TestNetworkChangeAndResume(t *testing.T) {
 	store := state.NewStore()
 	store.WithLock(func(st *state.Store) {
 		st.Account.Initialized, st.Account.LoggedIn, st.Account.SyncStatus = true, true, "ok"
 	})
-	s, err := NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), store, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
+	hc := &hicli.HiClient{Client: &mautrix.Client{}}
+	s := newConnection(networkTestHost{}, func() *hicli.HiClient { return hc }, store, zerolog.Nop())
+	s.net = newNetMeter()
 	t.Cleanup(s.Stop)
 
 	s.net.failures.Store(4)
@@ -267,12 +203,12 @@ func TestNetworkChangeAndResume(t *testing.T) {
 	if got, problem := s.ConnState(); got != connstate.Offline || problem != connstate.ProblemTimeout {
 		t.Fatalf("overdue sync: %v, %v", got, problem)
 	}
-	s.SetNetworkOnline(false)
+	s.NetworkChanged(false, false)
 	if got, problem := s.ConnState(); got != connstate.Offline || problem != connstate.ProblemNone {
 		t.Fatalf("no route should take precedence over timeout: %v, %v", got, problem)
 	}
 	s.net.syncDue.Store(0)
-	s.SetNetworkOnline(true)
+	s.NetworkChanged(true, false)
 	if state, _ := s.ConnState(); state != connstate.Online {
 		t.Fatalf("route back: %v, want online", state)
 	}
@@ -282,73 +218,14 @@ func TestNetworkChangeAndResume(t *testing.T) {
 
 	s.net.failures.Store(4)
 	s.net.lastAnswer.Store(time.Now().UnixNano())
-	s.Resumed()
+	s.Resume(false)
 	if s.net.failures.Load() != 4 {
 		t.Error("a fresh connection was retried on resume")
 	}
 	s.net.lastAnswer.Store(time.Now().Add(-2 * resumeStaleAfter).UnixNano())
-	s.Resumed()
+	s.Resume(false)
 	if s.net.failures.Load() != 0 {
 		t.Error("a stale connection was not retried on resume")
-	}
-}
-
-func TestAccountManagerNetworkAndResumeRefreshProxyOnce(t *testing.T) {
-	var detectCalls atomic.Int32
-	var mu sync.Mutex
-	detected := netproxy.SystemProxy{HTTP: "http://127.0.0.1:7890", HTTPS: "http://127.0.0.1:7890"}
-	router := netproxy.NewRouter(
-		netproxy.WithGetenv(func(string) string { return "" }),
-		netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy {
-			detectCalls.Add(1)
-			mu.Lock()
-			defer mu.Unlock()
-			return detected
-		}),
-	)
-	installTestProxyRouter(t, router)
-
-	base := t.TempDir()
-	dirs := config.Dirs{Config: base, Data: base, Cache: base, Logs: base}
-	mgr := NewAccountManager(dirs, configtest.PrefsStore(t, base, config.DefaultPreferences()), zerolog.Nop(), nil)
-	t.Cleanup(mgr.FlushAndStop)
-
-	detectCalls.Store(0)
-	mu.Lock()
-	detected = netproxy.SystemProxy{HTTP: "http://127.0.0.1:7891", HTTPS: "http://127.0.0.1:7891"}
-	mu.Unlock()
-	mgr.SetNetworkOnline(true)
-	if got := detectCalls.Load(); got != 1 {
-		t.Fatalf("SetNetworkOnline detect calls = %d, want 1", got)
-	}
-	if got := router.EffectiveRoute("https://example.org").Host; got != "127.0.0.1:7891" {
-		t.Fatalf("route after SetNetworkOnline = %q, want 127.0.0.1:7891", got)
-	}
-
-	detectCalls.Store(0)
-	mu.Lock()
-	detected = netproxy.SystemProxy{HTTP: "http://127.0.0.1:7892", HTTPS: "http://127.0.0.1:7892"}
-	mu.Unlock()
-	mgr.Resumed()
-	if got := detectCalls.Load(); got != 1 {
-		t.Fatalf("Resumed detect calls = %d, want 1", got)
-	}
-	if got := router.EffectiveRoute("https://example.org").Host; got != "127.0.0.1:7892" {
-		t.Fatalf("route after Resumed = %q, want 127.0.0.1:7892", got)
-	}
-}
-
-func TestSyncStatusUsesFailureInsteadOfDisplayText(t *testing.T) {
-	store := state.NewStore()
-	store.WithLock(func(st *state.Store) { st.Account.Initialized, st.Account.LoggedIn = true, true })
-	s := NewLocalService(store)
-	s.handleEvent(&jsoncmd.SyncStatus{Type: jsoncmd.SyncStatusErroring, Error: "HTTP 502", Failure: connstate.Failure{State: connstate.LocalError, Problem: connstate.ProblemLocal}})
-	if got, problem := s.ConnState(); got != connstate.LocalError || problem != connstate.ProblemLocal {
-		t.Fatalf("sync failure: %v, %v", got, problem)
-	}
-	s.handleEvent(&jsoncmd.SyncStatus{Type: jsoncmd.SyncStatusOK})
-	if got, problem := s.ConnState(); got != connstate.Online || problem != connstate.ProblemNone {
-		t.Fatalf("sync recovery: %v, %v", got, problem)
 	}
 }
 

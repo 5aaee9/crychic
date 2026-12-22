@@ -23,7 +23,7 @@ func (s *Service) ApplyNetworkProxy() {
 			c.CloseIdleConnections()
 		}
 	}
-	s.RetryNow()
+	s.conn.RetryNow()
 	s.notify()
 }
 
