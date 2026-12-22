@@ -180,7 +180,7 @@ func TestSlidingSyncCoversConsumedStateEvents(t *testing.T) {
 				source = map[string]string{
 					"internal/matrix/calls/membership.go:openCallSlot:types.Slot": "msc.RTCSlot",
 					"internal/matrix/calls/session.go:roomCallSlot:typ":           "msc.RTCSlot",
-					"internal/matrix/banner.go:roomBannerType:typ":                "msc.RoomBanner",
+					"internal/matrix/room_banner.go:roomBannerType:typ":           "msc.RoomBanner",
 					"internal/matrix/policy_server.go:RoomPolicyServer:typ":       "msc.RoomPolicy",
 				}[id]
 			}
