@@ -23,7 +23,6 @@ import (
 
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/dbutil"
-	"golang.org/x/sync/singleflight"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
@@ -34,7 +33,6 @@ import (
 	"crychic/internal/dbguard"
 	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/delayed"
-	"crychic/internal/matrix/lru"
 	"crychic/internal/matrix/sticky"
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
@@ -142,14 +140,9 @@ type Service struct {
 	spaceHierarchyFetched  map[id.RoomID]time.Time
 	spaceHierarchyInflight map[id.RoomID]bool
 	caps                   capabilities
-	userProfiles           *lru.Cache[id.UserID, userProfile]
-	// knownBanners keeps each user's last fetched banner past the profile
-	// TTL, so a profile shows it at once while it is fetched again.
-	knownBanners     *lru.Cache[id.UserID, id.ContentURIString]
-	userProfileGroup singleflight.Group
-	ownProfileMu     sync.Mutex
-	linkPreviews     linkPreviews
-	imagePacks       imagePackCache
+	profiles               profileCache
+	linkPreviews           linkPreviews
+	imagePacks             imagePackCache
 }
 
 // NewService opens the local database and initializes the Matrix client.
@@ -181,7 +174,6 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 		spaceHierarchyFetched:  make(map[id.RoomID]time.Time),
 		spaceHierarchyInflight: make(map[id.RoomID]bool),
 		caps:                   capabilities{value: defaultServerCapabilities()},
-		userProfiles:           lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
 	}
 	svc.initFeatures()
 	svc.readSaveDebouncer = newDebouncer(&svc.readSaveMu)

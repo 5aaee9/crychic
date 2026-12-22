@@ -198,10 +198,5 @@ func (s *Service) KnownUserBanner(userID id.UserID) (id.ContentURIString, bool) 
 	if s == nil || userID == "" {
 		return "", false
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.knownBanners == nil {
-		return "", false
-	}
-	return s.knownBanners.Get(userID)
+	return s.profiles.banner(userID)
 }

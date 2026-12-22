@@ -6,11 +6,14 @@ package matrix
 import (
 	"context"
 	"slices"
+	"sync"
 	"time"
 
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/lru"
 	"crychic/internal/matrix/mxerr"
+
+	"golang.org/x/sync/singleflight"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/msc"
@@ -31,28 +34,92 @@ type userProfile struct {
 	banner      *id.ContentURIString
 }
 
+// profileCache holds the profiles of users seen lately.
+type profileCache struct {
+	// ownMu serializes changes to the own profile with fetches of it.
+	ownMu    sync.Mutex
+	group    singleflight.Group
+	mu       sync.Mutex
+	profiles *lru.Cache[id.UserID, userProfile]
+	// banners keeps each user's last fetched banner past the profile TTL, so
+	// a profile shows it at once while it is fetched again.
+	banners *lru.Cache[id.UserID, id.ContentURIString]
+}
+
+func (c *profileCache) get(userID id.UserID) userProfile {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.profiles == nil {
+		return userProfile{}
+	}
+	profile, _ := c.profiles.Get(userID)
+	return profile
+}
+
+func (c *profileCache) banner(userID id.UserID) (id.ContentURIString, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.banners == nil {
+		return "", false
+	}
+	return c.banners.Get(userID)
+}
+
+// merge stores the known fields of update.
+func (c *profileCache) merge(userID id.UserID, update userProfile) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.profiles == nil {
+		c.profiles = lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL)
+	}
+	profile, _ := c.profiles.Get(userID)
+	if update.displayName != nil {
+		profile.displayName = update.displayName
+	}
+	if update.avatarMXC != nil {
+		profile.avatarMXC = update.avatarMXC
+	}
+	if update.timeZone != nil {
+		profile.timeZone = update.timeZone
+	}
+	if update.bio != nil {
+		profile.bio = update.bio
+	}
+	if update.banner != nil {
+		profile.banner = update.banner
+		if c.banners == nil {
+			c.banners = lru.New[id.UserID, id.ContentURIString](userProfileCacheMax)
+		}
+		c.banners.Put(userID, *update.banner, 0)
+	}
+	c.profiles.Put(userID, profile, 0)
+}
+
+// clear drops the profiles but keeps the banners.
+func (c *profileCache) clear() {
+	c.mu.Lock()
+	if c.profiles != nil {
+		c.profiles.Clear()
+	}
+	c.mu.Unlock()
+}
+
 func (s *Service) cachedProfile(userID id.UserID) userProfile {
 	if s == nil || userID == "" {
 		return userProfile{}
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.userProfiles == nil {
-		return userProfile{}
-	}
-	profile, _ := s.userProfiles.Get(userID)
-	return profile
+	return s.profiles.get(userID)
 }
 
 func (s *Service) fetchProfile(ctx context.Context, userID id.UserID) (userProfile, error) {
 	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil || userID == "" {
 		return userProfile{}, mxerr.ErrClientUnavailable
 	}
-	value, err, _ := s.userProfileGroup.Do(string(userID), func() (any, error) {
+	value, err, _ := s.profiles.group.Do(string(userID), func() (any, error) {
 		// A slow profile refresh must not overwrite a later local edit.
 		if userID == s.ownUserID() {
-			s.ownProfileMu.Lock()
-			defer s.ownProfileMu.Unlock()
+			s.profiles.ownMu.Lock()
+			defer s.profiles.ownMu.Unlock()
 		}
 		resp, err := s.client.API.GetProfile(ctx, &jsoncmd.GetProfileParams{UserID: userID})
 		if err != nil {
@@ -106,8 +173,8 @@ func (s *Service) GetUserProperties(ctx context.Context, userID id.UserID) (stri
 }
 
 func (s *Service) setOwnProfileField(ctx context.Context, params *jsoncmd.SetProfileFieldParams, update userProfile) error {
-	s.ownProfileMu.Lock()
-	defer s.ownProfileMu.Unlock()
+	s.profiles.ownMu.Lock()
+	defer s.profiles.ownMu.Unlock()
 	if err := s.client.API.SetProfileField(ctx, params); err != nil {
 		return err
 	}
@@ -133,32 +200,7 @@ func (s *Service) clearUnwrittenProfileForms(ctx context.Context, name msc.Name)
 }
 
 func (s *Service) storeProfile(userID id.UserID, update userProfile) {
-	s.mu.Lock()
-	if s.userProfiles == nil {
-		s.userProfiles = lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL)
-	}
-	profile, _ := s.userProfiles.Get(userID)
-	if update.displayName != nil {
-		profile.displayName = update.displayName
-	}
-	if update.avatarMXC != nil {
-		profile.avatarMXC = update.avatarMXC
-	}
-	if update.timeZone != nil {
-		profile.timeZone = update.timeZone
-	}
-	if update.bio != nil {
-		profile.bio = update.bio
-	}
-	if update.banner != nil {
-		profile.banner = update.banner
-		if s.knownBanners == nil {
-			s.knownBanners = lru.New[id.UserID, id.ContentURIString](userProfileCacheMax)
-		}
-		s.knownBanners.Put(userID, *update.banner, 0)
-	}
-	s.userProfiles.Put(userID, profile, 0)
-	s.mu.Unlock()
+	s.profiles.merge(userID, update)
 	if s.store == nil || userID != s.ownUserID() {
 		return
 	}

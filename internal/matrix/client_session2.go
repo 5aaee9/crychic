@@ -116,15 +116,13 @@ func (s *Service) clearMemoryCaches() {
 	clear(s.replyFetching)
 	clear(s.replyMisses)
 	clear(s.sentReceipts)
-	if s.userProfiles != nil {
-		s.userProfiles.Clear()
-	}
 	s.mu.Unlock()
 	s.roomState.Clear()
 	s.trust.ClearSenders()
 	s.presence.Clear()
 	s.mediaPreviews.clear()
 	s.linkPreviews.clear()
+	s.profiles.clear()
 	s.imagePacks.clear()
 }
 

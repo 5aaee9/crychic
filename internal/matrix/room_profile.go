@@ -171,8 +171,8 @@ func (s *Service) RefreshOwnAccountProfile(ctx context.Context) (OwnRoomProfile,
 
 	var accName string
 	var accAvatar id.ContentURIString
-	s.ownProfileMu.Lock()
-	defer s.ownProfileMu.Unlock()
+	s.profiles.ownMu.Lock()
+	defer s.profiles.ownMu.Unlock()
 	resp, err := s.client.Client.GetProfile(ctx, self)
 	if err != nil {
 		if !errors.Is(err, mautrix.MNotFound) {

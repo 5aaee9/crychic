@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -59,8 +60,8 @@ func (s *Service) SetOwnDisplayName(ctx context.Context, name string) error {
 		return mxerr.ErrClientUnavailable
 	}
 	trimmed := strings.TrimSpace(name)
-	s.ownProfileMu.Lock()
-	defer s.ownProfileMu.Unlock()
+	s.profiles.ownMu.Lock()
+	defer s.profiles.ownMu.Unlock()
 	if err := s.client.Client.SetDisplayName(ctx, trimmed); err != nil {
 		return err
 	}
@@ -89,8 +90,8 @@ func (s *Service) SetOwnAvatar(ctx context.Context, filePath, filename, mimeHint
 	if err != nil {
 		return fmt.Errorf("parse uploaded avatar URI: %w", err)
 	}
-	s.ownProfileMu.Lock()
-	defer s.ownProfileMu.Unlock()
+	s.profiles.ownMu.Lock()
+	defer s.profiles.ownMu.Unlock()
 	if err := s.client.Client.SetAvatarURL(ctx, parsed); err != nil {
 		return err
 	}
@@ -108,8 +109,8 @@ func (s *Service) ClearOwnAvatar(ctx context.Context) error {
 	if s.client == nil || s.client.Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	s.ownProfileMu.Lock()
-	defer s.ownProfileMu.Unlock()
+	s.profiles.ownMu.Lock()
+	defer s.profiles.ownMu.Unlock()
 	if err := s.client.Client.SetAvatarURL(ctx, id.ContentURI{}); err != nil {
 		return err
 	}
