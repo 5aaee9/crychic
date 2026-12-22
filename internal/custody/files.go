@@ -299,6 +299,11 @@ func exportDatabase(ctx context.Context, path, tmp string, key []byte, enabled b
 	if _, err = conn.ExecContext(ctx, "ATTACH DATABASE ? AS plain KEY ''", plain); err != nil {
 		return err
 	}
+	// The export commits once per table. An interrupted copy is discarded and
+	// prepareDatabase syncs the finished one, so its commits need no sync.
+	if _, err = conn.ExecContext(ctx, "PRAGMA "+dst+".synchronous=OFF"); err != nil {
+		return err
+	}
 	if _, err = conn.ExecContext(ctx, "SELECT sqlcipher_export(?, ?)", dst, src); err != nil {
 		return err
 	}
