@@ -25,7 +25,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/connstate"
+	"crychic/internal/connfail"
 	"crychic/internal/hicli/jsoncmd"
 )
 
@@ -512,7 +512,7 @@ func (sad *ssssAccountDatas) DecryptKeys(key *ssss.Key) (*crypto.CrossSigningSee
 func parseBackupKey(data []byte) (*backup.MegolmBackupKey, error) {
 	key, err := backup.MegolmBackupKeyFromBytes(data)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", connstate.ErrParseBackupKey, err)
+		return nil, fmt.Errorf("%w: %w", connfail.ErrParseBackupKey, err)
 	}
 	return key, nil
 }

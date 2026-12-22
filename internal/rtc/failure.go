@@ -13,6 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo/audio/voice"
 	"maunium.net/go/mautrix"
 
+	"crychic/internal/connfail"
 	"crychic/internal/connstate"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
@@ -113,7 +114,7 @@ func causeOf(err error) state.CallCause {
 	case strings.Contains(text, "unavailable: "):
 		return state.CallCauseServerError
 	}
-	switch connstate.Classify(err).Problem {
+	switch connfail.Classify(err).Problem {
 	case connstate.ProblemNoNetwork:
 		return state.CallCauseUnreachable
 	case connstate.ProblemTimeout:

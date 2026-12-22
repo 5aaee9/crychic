@@ -20,7 +20,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/backoff"
-	"crychic/internal/connstate"
+	"crychic/internal/connfail"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 )
@@ -131,7 +131,7 @@ func (c *HiClient) applyResponse(ctx context.Context, resp *mautrix.RespSync, si
 		if err == nil {
 			break
 		}
-		failure := &connstate.ApplyError{Err: err}
+		failure := &connfail.ApplyError{Err: err}
 		if i >= 24 || !isDatabaseBusyError(err) {
 			return failure
 		}

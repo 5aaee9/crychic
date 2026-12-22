@@ -17,6 +17,7 @@ import (
 	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix"
 
+	"crychic/internal/connfail"
 	"crychic/internal/connstate"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
@@ -114,15 +115,15 @@ func TestSyncTokenPersistenceFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := client.saveOAuthTokens(t.Context(), "refresh", "access", time.Time{})
-	var apply *connstate.ApplyError
-	if !errors.As(err, &apply) || !errors.Is(err, dbutil.ErrTxnBegin) || connstate.Classify(err).Problem != connstate.ProblemLocal {
+	var apply *connfail.ApplyError
+	if !errors.As(err, &apply) || !errors.Is(err, dbutil.ErrTxnBegin) || connfail.Classify(err).Problem != connstate.ProblemLocal {
 		t.Fatalf("token persistence error: %v", err)
 	}
 }
 
 func TestBackupKeyParseFailureStatus(t *testing.T) {
 	_, err := parseBackupKey(nil)
-	if got := connstate.Classify(err); got.Problem != connstate.ProblemServerDown {
+	if got := connfail.Classify(err); got.Problem != connstate.ProblemServerDown {
 		t.Fatalf("Classify(%v) = %+v", err, got)
 	}
 }
@@ -141,8 +142,8 @@ func TestSlidingSyncCursorResetFailure(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	err := client.runSlidingSync(ctx)
-	var apply *connstate.ApplyError
-	if !errors.As(err, &apply) || connstate.Classify(err).Problem != connstate.ProblemLocal {
+	var apply *connfail.ApplyError
+	if !errors.As(err, &apply) || connfail.Classify(err).Problem != connstate.ProblemLocal {
 		t.Fatalf("cursor reset error: %v", err)
 	}
 }

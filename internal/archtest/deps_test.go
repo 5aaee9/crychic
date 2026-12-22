@@ -23,8 +23,8 @@ var forbidden = map[string][]string{
 	"supervise":        {"connstate", "state", "hicli", "matrix", "ui"},
 	"netfault":         {"hicli", "matrix", "ui"},
 	"netproxy":         {"hicli", "matrix", "ui"},
-	"connstate":        {"state", "hicli", "matrix", "ui"},
-	"state":            {"hicli", "matrix", "ui"},
+	"connfail":         {"state", "hicli", "matrix", "ui"},
+	"state":            {"config", "netproxy", "hicli", "matrix", "ui"},
 	"hicli":            {"matrix", "ui"},
 	"matrix":           {"translation", "ui"},
 	"mediacodec":       {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
@@ -75,6 +75,23 @@ func buildTags() string {
 		}
 	}
 	return ""
+}
+
+func TestConnectionValuesStayIndependent(t *testing.T) {
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go tool not found")
+	}
+	const pkg = mod + "connstate"
+	out, err := exec.Command(goBin, "list", "-tags", buildTags(), "-deps", "-f", "{{if not .Standard}}{{.ImportPath}}{{end}}", pkg).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, dep := range strings.Fields(string(out)) {
+		if dep != pkg {
+			t.Errorf("%s depends on %s", pkg, dep)
+		}
+	}
 }
 
 func TestDependenciesPointDown(t *testing.T) {

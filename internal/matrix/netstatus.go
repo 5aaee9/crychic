@@ -19,6 +19,7 @@ import (
 	"maunium.net/go/mautrix"
 
 	"crychic/internal/backoff"
+	"crychic/internal/connfail"
 	"crychic/internal/connstate"
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
@@ -592,7 +593,7 @@ func (s *Service) startClient(ctx context.Context) error {
 		for attempt := 1; ; attempt++ {
 			s.log.Warn().Err(err).Int("attempt", attempt).Msg("Client failed to start, retrying")
 			m.mu.Lock()
-			m.startErr = connstate.Classify(err)
+			m.startErr = connfail.Classify(err)
 			m.mu.Unlock()
 			delay := m.failed()
 			m.syncDue.Store(0)
