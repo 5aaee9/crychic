@@ -103,7 +103,10 @@ type AccountManager struct {
 	custody     *custody.Custodian
 
 	// Lock order: pendingMu, mu, then the custodian's own lock.
-	mu                   sync.RWMutex
+	mu sync.RWMutex
+	// pendingMu is held by whatever starts or ends a pending account, changes
+	// the passphrase vault or begins an encryption change, which then runs on
+	// under migrating.
 	pendingMu            sync.Mutex
 	sessions             []*AccountSession
 	registry             config.AccountRegistry

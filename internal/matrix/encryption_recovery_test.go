@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/rs/zerolog"
@@ -847,5 +848,99 @@ func TestUnlockKeepsSystemKeyItCannotReplace(t *testing.T) {
 				t.Fatalf("system keys after unlock = %d", len(keys.Values))
 			}
 		})
+	}
+}
+
+func TestChangePassphraseDoesNotRestoreRemovedVault(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		accounts int
+		end      func(*AccountManager, context.Context) error
+	}{
+		{"disable", 2, func(m *AccountManager, ctx context.Context) error {
+			return m.DisablePassphrase(ctx, "vault-pass")
+		}},
+		{"logout", 1, func(m *AccountManager, ctx context.Context) error {
+			_, err := m.LogoutAccount(ctx, "a")
+			return err
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := t.Context()
+			m, keys := vaultAccounts(t)
+			if tc.accounts == 1 {
+				if _, err := m.LogoutAccount(ctx, "b"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ended := make(chan struct{})
+			// The change asks for these between reading the vault and writing it.
+			m.custody.KDFParams = func() (keywrap.Params, error) {
+				go func() {
+					defer close(ended)
+					_ = tc.end(m, ctx)
+				}()
+				select {
+				case <-ended:
+				case <-time.After(500 * time.Millisecond):
+				}
+				return fastKDFParams()
+			}
+			_ = m.ChangePassphrase(ctx, "vault-pass", "next-pass")
+			<-ended
+			m.custody.KDFParams = fastKDFParams
+			wraps, err := m.globalPrefs.DB().AccountKeyWraps(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := m.AccountCount(); m.PassphraseEnabled() && (want == 0 || len(wraps) != want) || !m.PassphraseEnabled() && len(wraps) != 0 {
+				t.Fatalf("enabled=%v with %d wraps for %d accounts", m.PassphraseEnabled(), len(wraps), want)
+			}
+			m = reloadAccountsWithKDF(t, m, keys)
+			if m.PassphraseEnabled() {
+				if err := m.UnlockPassphrase(ctx, "next-pass"); err != nil {
+					t.Fatal(err)
+				}
+				quietAccountPresence(m)
+			}
+			if m.HasLockedAccounts() {
+				t.Fatal("accounts stay locked")
+			}
+		})
+	}
+}
+
+func TestUnlockDoesNotInstallKeyOfRemovedVault(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, keys := loadedAccounts(t)
+	// Verifying this passphrase takes long enough to remove the account meanwhile.
+	m.custody.KDFParams = func() (keywrap.Params, error) {
+		p, err := fastKDFParams()
+		p.Time, p.MemoryKiB = 10, 64*1024
+		return p, err
+	}
+	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
+		t.Fatal(err)
+	}
+	m = reloadAccountsWithKDF(t, m, keys)
+	if err := m.RemoveLockedAccount(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	unlocked := make(chan struct{})
+	go func() {
+		defer close(unlocked)
+		_ = m.UnlockPassphrase(ctx, "vault-pass")
+	}()
+	time.Sleep(50 * time.Millisecond)
+	_ = m.RemoveLockedAccount(ctx, "a")
+	<-unlocked
+	quietAccountPresence(m)
+	if m.AccountCount() == 0 {
+		checkNoVault(t, m)
+	} else {
+		checkOpenAccount(t, m, "a")
 	}
 }

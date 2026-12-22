@@ -56,6 +56,17 @@ func (m *AccountManager) UnlockPassphrase(ctx context.Context, passphrase string
 	if passphrase == "" {
 		return keywrap.ErrEmptyPassphrase
 	}
+	if err := m.unlockVault(ctx, passphrase); err != nil {
+		return err
+	}
+	return m.RetryUnlockAll(ctx)
+}
+
+// unlockVault holds pendingMu so that the vault it verified is still the one
+// in use when its key is installed.
+func (m *AccountManager) unlockVault(ctx context.Context, passphrase string) error {
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
 	if err := m.passphraseAvailable(); err != nil {
 		return err
 	}
@@ -66,7 +77,7 @@ func (m *AccountManager) UnlockPassphrase(ctx context.Context, passphrase string
 	if !m.installUnlock(unlock) {
 		return context.Canceled
 	}
-	return m.RetryUnlockAll(ctx)
+	return nil
 }
 
 // installUnlock puts the vault key in use unless the manager has stopped,
@@ -88,12 +99,18 @@ func (m *AccountManager) ChangePassphrase(ctx context.Context, currentPassphrase
 	if currentPassphrase == "" || newPassphrase == "" {
 		return keywrap.ErrEmptyPassphrase
 	}
+	// Disabling or removing the last account in between would delete the vault
+	// that this writes back.
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
 	if err := m.passphraseAvailable(); err != nil {
 		return err
 	}
 	return m.custody.ChangePassphrase(ctx, currentPassphrase, newPassphrase)
 }
 
+// passphraseAvailable reports whether the vault may be used or changed. It stays
+// so while the caller holds pendingMu.
 func (m *AccountManager) passphraseAvailable() error {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
