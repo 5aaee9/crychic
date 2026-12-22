@@ -1052,7 +1052,7 @@ func (m *AccountManager) FlushAndStop() {
 		return
 	}
 	m.stopped = true
-	m.custody.DropVaultKey()
+	m.custody.Close()
 	m.overrides.Store(nil)
 	if m.unsubscribeOverrides != nil {
 		m.unsubscribeOverrides()

@@ -39,6 +39,7 @@ type Custodian struct {
 	mu     sync.RWMutex
 	key    []byte
 	active bool
+	closed bool
 }
 
 func New(db *config.SettingsDB, secrets secretstore.Store, warn func(error)) *Custodian {
@@ -90,13 +91,14 @@ func (c *Custodian) VaultUnlocked() bool {
 	return len(c.key) == keywrap.KeySize
 }
 
-// DropVaultKey clears the vault key and leaves the vault active, so accounts
-// stay locked until the next unlock.
-func (c *Custodian) DropVaultKey() {
+// Close clears the vault key for good: a change that is still running can no
+// longer install one. The vault stays active.
+func (c *Custodian) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	clear(c.key)
 	c.key = nil
+	c.closed = true
 }
 
 // CanEncrypt reports whether there is a place to keep database keys.
@@ -108,9 +110,13 @@ func (c *Custodian) CanEncrypt() bool {
 func (c *Custodian) installVaultKey(key []byte) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.active = true
+	if c.closed {
+		clear(key)
+		return
+	}
 	clear(c.key)
 	c.key = key
-	c.active = true
 }
 
 func (c *Custodian) forgetVault() {

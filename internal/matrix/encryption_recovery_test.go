@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -705,7 +706,7 @@ func TestLogoutFailsBeforeDeletingWithoutVaultKey(t *testing.T) {
 			}
 			s := m.Session("a")
 			s.Service.client.Client.HomeserverURL = u
-			m.custody.DropVaultKey()
+			m.custody.Close()
 			if err := tc.logout(s.Service, t.Context()); !errors.Is(err, custody.ErrPassphraseVaultLocked) {
 				t.Fatalf("logout without the vault key = %v, want ErrPassphraseVaultLocked", err)
 			}
@@ -943,4 +944,32 @@ func TestUnlockDoesNotInstallKeyOfRemovedVault(t *testing.T) {
 	} else {
 		checkOpenAccount(t, m, "a")
 	}
+}
+
+func TestEnablePassphraseInstallsNoKeyAfterStop(t *testing.T) {
+	t.Parallel()
+	m, keys := loadedAccounts(t)
+	hooked := &hookedSecrets{Faulty: keys}
+	m = reloadAccountsWithKDF(t, m, hooked)
+	stopped := make(chan struct{})
+	var once sync.Once
+	hooked.beforeDelete = func() {
+		once.Do(func() {
+			go func() {
+				defer close(stopped)
+				m.FlushAndStop()
+			}()
+			for m.passphraseAvailable() != context.Canceled {
+				time.Sleep(time.Millisecond)
+			}
+		})
+	}
+	if err := m.EnablePassphrase(t.Context(), "vault-pass"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("EnablePassphrase = %v, want context.Canceled", err)
+	}
+	<-stopped
+	if m.PassphraseUnlocked() {
+		t.Fatal("vault key installed after the manager stopped")
+	}
+	unlockAccounts(t, reloadAccountsWithKDF(t, m, hooked), "vault-pass")
 }

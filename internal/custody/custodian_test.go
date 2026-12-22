@@ -163,12 +163,25 @@ func TestVaultKeyCleared(t *testing.T) {
 
 	enableVault(t, c, accounts)
 	installed := c.key
-	c.DropVaultKey()
-	checkCleared("drop", installed)
+	c.Close()
+	checkCleared("close", installed)
 	if c.VaultUnlocked() || !c.VaultActive() {
-		t.Fatalf("after drop: unlocked=%v active=%v", c.VaultUnlocked(), c.VaultActive())
+		t.Fatalf("after close: unlocked=%v active=%v", c.VaultUnlocked(), c.VaultActive())
+	}
+	late, err := c.PrepareUnlock(t.Context(), "vault-pass", accounts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	late.Commit()
+	checkCleared("unlock after close", late.key)
+	if c.VaultUnlocked() {
+		t.Fatal("a key was installed after close")
 	}
 
+	c = New(c.db, c.secrets, c.warn)
+	if locked, err := c.LoadVaultState(t.Context(), len(accounts)); err != nil || !locked {
+		t.Fatalf("next launch: locked=%v err=%v", locked, err)
+	}
 	prepareUnlock := func() *VaultUnlock {
 		t.Helper()
 		unlock, err := c.PrepareUnlock(t.Context(), "vault-pass", accounts)
