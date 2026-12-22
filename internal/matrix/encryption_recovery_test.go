@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"os"
@@ -267,6 +268,58 @@ func TestDisablePassphraseRollsBackWrittenKeys(t *testing.T) {
 		}
 		check(t, m, keys)
 	})
+}
+
+func TestDisablePassphraseCanceledBeforeSessionsStop(t *testing.T) {
+	t.Parallel()
+	m, faulty := loadedAccounts(t)
+	keys := &hookedSecrets{Faulty: faulty}
+	m = reloadAccountsWithKDF(t, m, keys)
+	if err := m.EnablePassphrase(t.Context(), "vault-pass"); err != nil {
+		t.Fatal(err)
+	}
+	quietAccountPresence(m)
+	a, b := m.Session("a"), m.Session("b")
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	writes := 0
+	keys.beforeSet = func() error {
+		if writes++; writes == 2 {
+			cancel()
+		}
+		return nil
+	}
+	if err := m.DisablePassphrase(ctx, "vault-pass"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("DisablePassphrase = %v, want context.Canceled", err)
+	}
+	if writes != 2 || len(keys.Values) != 0 {
+		t.Fatalf("writes = %d, keys left = %d", writes, len(keys.Values))
+	}
+	if m.Session("a") != a || m.Session("b") != b || a.Service.stopped.Load() || b.Service.stopped.Load() || m.IsMigrating() {
+		t.Fatal("canceled disable touched the sessions")
+	}
+	if !m.PassphraseEnabled() || !m.PassphraseUnlocked() {
+		t.Fatal("canceled disable dropped the vault")
+	}
+}
+
+func TestVaultKeyNotInstalledAfterStop(t *testing.T) {
+	t.Parallel()
+	m, keys := loadedAccounts(t)
+	m.custody.KDFParams = fastKDFParams
+	if err := m.EnablePassphrase(t.Context(), "vault-pass"); err != nil {
+		t.Fatal(err)
+	}
+	quietAccountPresence(m)
+	m = reloadAccountsWithKDF(t, m, keys)
+	unlock, err := m.custody.PrepareUnlock(t.Context(), "vault-pass", m.lockedAccounts())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.FlushAndStop()
+	if m.installUnlock(unlock) || m.PassphraseUnlocked() {
+		t.Fatal("vault key installed after the manager stopped")
+	}
 }
 
 func TestSetDatabaseEncryptionPartialFailure(t *testing.T) {

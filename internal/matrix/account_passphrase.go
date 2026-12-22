@@ -4,16 +4,8 @@
 package matrix
 
 import (
-	"bytes"
 	"context"
-	"encoding/hex"
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"slices"
-
-	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/keywrap"
 )
@@ -44,104 +36,16 @@ func (m *AccountManager) EnablePassphrase(ctx context.Context, passphrase string
 	if err != nil {
 		return err
 	}
-	defer m.wg.Done()
-	defer func() { m.mu.Lock(); m.migrating = false; m.mu.Unlock() }()
-
-	db := m.globalPrefs.DB()
-	hasVault, err := db.HasPassphraseVault(ctx)
+	defer m.endEncryptionChange()
+	change, err := m.custody.PrepareEnable(ctx, passphrase, closedAccounts(sessions))
 	if err != nil {
 		return err
 	}
-	if hasVault {
-		return ErrPassphraseVaultActive
-	}
-
-	roots := make(map[string][]byte, len(sessions))
-	defer func() {
-		for _, root := range roots {
-			clear(root)
-		}
-	}()
-	for _, s := range sessions {
-		rawMode, err := s.Prefs.DatabaseMode(ctx)
-		if err != nil {
-			return err
-		}
-		mode := DatabaseMode(rawMode)
-		var root []byte
-		if mode == DatabaseEncrypted || mode == DatabaseDisablePending || mode == DatabaseEnablePending {
-			keys, err := loadDatabaseKeys(s.Dirs.Data, m.secrets)
-			if err != nil {
-				return err
-			}
-			root = append([]byte(nil), keys.Root...)
-			keys.Clear()
-		} else {
-			root, err = readExistingPickleKey(s.Dirs.Data, m.secrets)
-			if err != nil {
-				return err
-			}
-		}
-		roots[s.ID] = root
-	}
-
-	vault, vaultKey, err := m.custody.newVault(passphrase)
-	if err != nil {
-		return err
-	}
-	keepVaultKey := false
-	defer func() {
-		if !keepVaultKey {
-			clear(vaultKey)
-		}
-	}()
-
-	wraps := make(map[string][]byte, len(sessions))
-	for _, s := range sessions {
-		w, err := keywrap.WrapAccountKey(vaultKey, roots[s.ID], s.ID)
-		if err != nil {
-			return err
-		}
-		wraps[s.ID] = w
-	}
-
-	if err := db.EnablePassphraseVault(ctx, vault, wraps); err != nil {
-		return err
-	}
-	if err := verifyPersistedPassphraseVault(ctx, db, passphrase, roots); err != nil {
-		m.warn(db.ClearPassphraseVault(context.Background()))
-		return err
-	}
-
-	m.mu.Lock()
-	if m.stopped || ctx.Err() != nil {
-		m.mu.Unlock()
-		m.warn(db.ClearPassphraseVault(context.Background()))
+	if !m.detachSessions(ctx, sessions) {
+		change.Rollback()
 		return context.Canceled
 	}
-	m.sessions = nil
-	m.mu.Unlock()
-
-	for _, s := range sessions {
-		if s.cancelStart != nil {
-			s.cancelStart()
-		}
-		m.stop(s)
-	}
-	for _, s := range sessions {
-		if err := deletePickleKey(s.Dirs.Data, m.secrets); err != nil {
-			m.warn(err)
-		} else if err := os.Remove(filepath.Join(s.Dirs.Data, "secrets.id")); err != nil && !errors.Is(err, os.ErrNotExist) {
-			m.warn(err)
-		}
-		if err := os.Remove(filepath.Join(s.Dirs.Data, "pickle.key")); err != nil && !errors.Is(err, os.ErrNotExist) {
-			m.warn(err)
-		}
-	}
-
-	m.custody.installVaultKey(vaultKey)
-	keepVaultKey = true
-
+	change.Commit()
 	return m.reopenSessions(sessions)
 }
 
@@ -229,108 +133,17 @@ func (m *AccountManager) DisablePassphrase(ctx context.Context, passphrase strin
 	if err != nil {
 		return err
 	}
-	defer m.wg.Done()
-	defer func() { m.mu.Lock(); m.migrating = false; m.mu.Unlock() }()
-
-	db := m.globalPrefs.DB()
-	vault, ok, err := db.PassphraseVault(ctx)
+	defer m.endEncryptionChange()
+	change, err := m.custody.PrepareDisable(ctx, passphrase, closedAccounts(sessions))
 	if err != nil {
 		return err
 	}
-	if !ok {
-		return ErrPassphraseVaultInactive
-	}
-	vaultKey, err := keywrap.UnwrapVaultKey(passphrase, vault)
-	if err != nil {
-		return err
-	}
-	defer clear(vaultKey)
-
-	roots := make(map[string][]byte, len(sessions))
-	defer func() {
-		for _, root := range roots {
-			clear(root)
-		}
-	}()
-	for _, s := range sessions {
-		wrapped, found, err := db.AccountKeyWrap(ctx, s.ID)
-		if err != nil {
-			return err
-		}
-		if !found {
-			return ErrPassphraseKeyMissing
-		}
-		root, err := keywrap.UnwrapAccountKey(vaultKey, wrapped, s.ID)
-		if err != nil {
-			return err
-		}
-		roots[s.ID] = root
-	}
-
-	var written []string
-	rollback := func() {
-		for _, id := range written {
-			if idx := slices.IndexFunc(sessions, func(s *AccountSession) bool { return s.ID == id }); idx >= 0 {
-				m.warn(deletePickleKey(sessions[idx].Dirs.Data, m.secrets))
-			}
-		}
-	}
-	for _, s := range sessions {
-		ps, err := secretsForProfile(s.Dirs.Data, m.secrets)
-		if err != nil {
-			rollback()
-			return err
-		}
-		encoded := hex.EncodeToString(roots[s.ID])
-		if err := ps.Set(pickleKeySecret, encoded); err != nil {
-			rollback()
-			if errors.Is(err, core.ErrSecretsUnavailable) {
-				return fmt.Errorf("%w: %w", ErrDatabaseEncryptionUnavailable, err)
-			}
-			return err
-		}
-		written = append(written, s.ID)
-		gotValue, found, err := ps.Get(pickleKeySecret)
-		if err != nil || !found {
-			rollback()
-			if err == nil {
-				err = errors.New("secure storage did not retain pickle key")
-			}
-			return err
-		}
-		got, err := decodeSecurePickleKey(gotValue)
-		if err != nil || !bytes.Equal(got, roots[s.ID]) {
-			clear(got)
-			rollback()
-			if err == nil {
-				err = errors.New("secure storage pickle key verification failed")
-			}
-			return err
-		}
-		clear(got)
-	}
-
-	m.mu.Lock()
-	if m.stopped || ctx.Err() != nil {
-		m.mu.Unlock()
-		rollback()
+	if !m.detachSessions(ctx, sessions) {
+		change.Rollback()
 		return context.Canceled
 	}
-	m.sessions = nil
-	m.mu.Unlock()
-
-	for _, s := range sessions {
-		if s.cancelStart != nil {
-			s.cancelStart()
-		}
-		m.stop(s)
-	}
-	if err := db.ClearPassphraseVault(context.Background()); err != nil {
-		rollback()
+	if err := change.Commit(); err != nil {
 		return errors.Join(err, m.reopenSessions(sessions))
 	}
-
-	m.custody.forgetVault()
-
 	return m.reopenSessions(sessions)
 }

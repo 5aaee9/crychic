@@ -1078,6 +1078,43 @@ func (m *AccountManager) beginEncryptionChange(ctx context.Context) ([]*AccountS
 	return slices.Clone(m.sessions), nil
 }
 
+func (m *AccountManager) endEncryptionChange() {
+	m.mu.Lock()
+	m.migrating = false
+	m.mu.Unlock()
+	m.wg.Done()
+}
+
+// closedAccounts names the accounts of sessions for a change that touches
+// their databases only after detachSessions.
+func closedAccounts(sessions []*AccountSession) []closedAccount {
+	accounts := make([]closedAccount, 0, len(sessions))
+	for _, s := range sessions {
+		accounts = append(accounts, closedAccount{ID: s.ID, Dirs: s.Dirs})
+	}
+	return accounts
+}
+
+// detachSessions stops sessions and reports false, leaving them open, when the
+// manager has stopped or ctx is done.
+func (m *AccountManager) detachSessions(ctx context.Context, sessions []*AccountSession) bool {
+	// Transfer ownership before closing so FlushAndStop cannot stop the same sessions.
+	m.mu.Lock()
+	if m.stopped || ctx.Err() != nil {
+		m.mu.Unlock()
+		return false
+	}
+	m.sessions = nil
+	m.mu.Unlock()
+	for _, s := range sessions {
+		if s.cancelStart != nil {
+			s.cancelStart()
+		}
+		m.stop(s)
+	}
+	return true
+}
+
 func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool) error {
 	sessions, err := m.beginEncryptionChange(ctx)
 	if err != nil {
