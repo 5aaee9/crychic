@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/delayed"
+
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
@@ -27,7 +28,7 @@ func TestLeaveCancelsScheduled(t *testing.T) {
 		_, _ = w.Write([]byte("{}"))
 	}))
 	const rid = id.RoomID("!r:x")
-	svc.serverCaps.DelayedEvents.API = delayed.Stable
+	svc.caps.value.DelayedEvents.API = delayed.Stable
 	if err := svc.client.DB.Room.CreateRow(t.Context(), rid); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +96,7 @@ func TestLeaveAndForget(t *testing.T) {
 		}))
 		ctx := t.Context()
 		const rid = id.RoomID("!room:x")
-		svc.serverCaps.ForgetForcedUponLeave = forced
+		svc.caps.value.ForgetForcedUponLeave = forced
 		svc.QueueReadPosition(rid, state.ReadPosition{EventID: "$queued"}, false)
 		if err := svc.client.DB.Room.CreateRow(ctx, rid); err != nil {
 			t.Fatal(err)

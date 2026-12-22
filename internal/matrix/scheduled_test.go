@@ -71,10 +71,10 @@ func newScheduledTestService(t *testing.T, support delayed.Support, respond func
 	caps.DelayedEvents = support
 	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	svc := &Service{
-		store:      state.NewStore(),
-		client:     &hicli.HiClient{Client: cli},
-		sqlDB:      db,
-		serverCaps: caps,
+		store:  state.NewStore(),
+		client: &hicli.HiClient{Client: cli},
+		sqlDB:  db,
+		caps:   capabilities{value: caps},
 	}
 	t.Cleanup(svc.stopScheduledCheck)
 	return svc, reqs

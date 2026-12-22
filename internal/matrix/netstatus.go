@@ -613,7 +613,7 @@ func (s *Service) startClient(ctx context.Context) error {
 				m.mu.Unlock()
 				s.notify()
 				go s.startPresence(ctx)
-				go s.fetchServerCapabilities(ctx)
+				go s.caps.Fetch(ctx)
 				return
 			}
 			if errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) {

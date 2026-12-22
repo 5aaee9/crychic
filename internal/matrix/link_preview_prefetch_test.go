@@ -46,7 +46,7 @@ func TestSyncPrefetchesLinkPreviewsCardsWouldShow(t *testing.T) {
 		s.Rooms[enc] = &state.Room{ID: enc, IsEncrypted: true}
 	})
 	svc := &Service{store: st, client: &hicli.HiClient{Client: cli}, eventCache: newEventLRU(8)}
-	svc.serverCaps.PreviewURLEnabled = true
+	svc.caps.value.PreviewURLEnabled = true
 	svc.linkPreviewPrefetch.open()
 	defer svc.resetLinkPreviewPrefetch()
 

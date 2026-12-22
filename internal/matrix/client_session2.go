@@ -146,7 +146,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.activeSpace = ""
 	s.activeRoom = ""
 	s.mu.Unlock()
-	s.resetServerCapabilities()
+	s.caps.Reset()
 	s.clearMemoryCaches()
 
 	if s.net != nil {

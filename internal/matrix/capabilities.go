@@ -8,11 +8,14 @@ import (
 	"encoding/json/v2"
 	"slices"
 	"strconv"
+	"sync"
 	"time"
 
+	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/hicli"
 	"crychic/internal/matrix/delayed"
 	"crychic/internal/msc"
 )
@@ -167,58 +170,71 @@ func parseProfileFields(raw any) (capProfileFields, bool) {
 
 // ServerCapabilities returns the homeserver capabilities for the current
 // account, or permissive defaults before they have been fetched.
-func (s *Service) ServerCapabilities() ServerCapabilities {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.serverCaps
+func (s *Service) ServerCapabilities() ServerCapabilities { return s.caps.Get() }
+
+type capabilities struct {
+	mu             sync.Mutex
+	value          ServerCapabilities
+	client         func() *hicli.HiClient
+	log            zerolog.Logger
+	onForcedForget func(context.Context)
+	onChanged      func(ServerCapabilities)
 }
 
-func (s *Service) fetchServerCapabilities(ctx context.Context) {
-	if !s.client.IsLoggedIn() || s.ServerCapabilities().Loaded {
+func (s *capabilities) Get() ServerCapabilities {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.value
+}
+
+func (s *capabilities) Fetch(ctx context.Context) {
+	client := s.client()
+	if !client.IsLoggedIn() || s.Get().Loaded {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), serverCapabilitiesTimeout)
 	defer cancel()
-	caps, err := s.client.Client.Capabilities(ctx)
+	caps, err := client.Client.Capabilities(ctx)
 	if err != nil {
 		s.log.Warn().Err(err).Msg("Failed to fetch server capabilities")
 		return
 	}
 	// Apply the retention policy before waiting for unrelated media and version requests.
 	forced := parseServerCapabilities(caps, nil, nil).ForgetForcedUponLeave
-	s.client.ForgetForcedUponLeave.Store(forced)
+	client.ForgetForcedUponLeave.Store(forced)
 	if forced {
 		s.mu.Lock()
-		s.serverCaps.ForgetForcedUponLeave = true
+		s.value.ForgetForcedUponLeave = true
 		s.mu.Unlock()
-		s.purgeArchivedRooms(ctx)
+		s.onForcedForget(ctx)
 	}
-	if s.client.Client.SpecVersions == nil {
-		if err := s.client.CheckServerVersions(ctx); err != nil {
+	if client.Client.SpecVersions == nil {
+		if err := client.CheckServerVersions(ctx); err != nil {
 			s.log.Warn().Err(err).Msg("Failed to fetch server versions")
 		}
 	}
 	var media *mautrix.RespMediaConfig
-	if !s.IsGuest() {
-		media, err = s.client.Client.GetMediaConfig(ctx)
+	if !client.IsGuest() {
+		media, err = client.Client.GetMediaConfig(ctx)
 		if err != nil {
 			s.log.Warn().Err(err).Msg("Failed to fetch media config, upload limit unknown")
 		}
 	}
-	sc := parseServerCapabilities(caps, media, s.client.Client.SpecVersions)
+	sc := parseServerCapabilities(caps, media, client.Client.SpecVersions)
 	s.mu.Lock()
-	s.serverCaps = sc
+	s.value = sc
 	s.mu.Unlock()
-	s.media.SetUploadSizeLimit(sc.UploadSizeLimit)
-	s.notify()
+	s.onChanged(sc)
 }
 
-func (s *Service) resetServerCapabilities() {
+func (s *capabilities) Reset() {
+	client := s.client()
 	s.mu.Lock()
-	s.serverCaps = defaultServerCapabilities()
-	if s.client != nil {
-		s.client.ForgetForcedUponLeave.Store(false)
+	defaults := defaultServerCapabilities()
+	s.value = defaults
+	if client != nil {
+		client.ForgetForcedUponLeave.Store(false)
 	}
 	s.mu.Unlock()
-	s.media.SetUploadSizeLimit(0)
+	s.onChanged(defaults)
 }

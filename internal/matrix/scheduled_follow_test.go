@@ -104,7 +104,7 @@ func TestCheckScheduledWaitsForCapabilities(t *testing.T) {
 	}
 
 	// Before the capabilities arrive, the check comes back later.
-	svc.serverCaps.Loaded = false
+	svc.caps.value.Loaded = false
 	svc.checkScheduled()
 	svc.scheduledMu.Lock()
 	armed := svc.scheduledTimer != nil

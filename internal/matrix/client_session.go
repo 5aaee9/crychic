@@ -188,7 +188,7 @@ func (s *Service) Start(ctx context.Context) error {
 				s.startPresence(ctx)
 			}
 		}()
-		go s.fetchServerCapabilities(ctx)
+		go s.caps.Fetch(ctx)
 	}
 	return nil
 }
@@ -354,7 +354,7 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 		s.loadKeyBackupPref(ctx)
 	}
 	s.loadRevealedMedia(ctx)
-	go s.fetchServerCapabilities(ctx)
+	go s.caps.Fetch(ctx)
 	s.mu.Lock()
 	s.initialLoaded = true
 	prefSpace := s.preferredSpace

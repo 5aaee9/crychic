@@ -152,7 +152,7 @@ func TestParseBundledLinkPreviewEncryptedImage(t *testing.T) {
 func TestURLPreviewRequiresKnownEncryptionState(t *testing.T) {
 	t.Parallel()
 	st := state.NewStore()
-	svc := &Service{store: st, serverCaps: defaultServerCapabilities()}
+	svc := &Service{store: st, caps: capabilities{value: defaultServerCapabilities()}}
 	st.Rooms["!joined:test"] = &state.Room{}
 	st.LeftRooms["!left:test"] = &state.LeftRoom{Room: state.Room{IsEncrypted: true}}
 	if svc.URLPreviewsAllowed("!preview:test") || svc.URLPreviewsAllowed("!left:test") {

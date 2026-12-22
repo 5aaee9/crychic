@@ -187,7 +187,7 @@ type Service struct {
 	presenceInflight       map[id.UserID]bool
 	spaceHierarchyFetched  map[id.RoomID]time.Time
 	spaceHierarchyInflight map[id.RoomID]bool
-	serverCaps             ServerCapabilities
+	caps                   capabilities
 	senderInsecure         senderTrustCache
 	userProfiles           *lru.Cache[id.UserID, userProfile]
 	// knownBanners keeps each user's last fetched banner past the profile
@@ -239,7 +239,7 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 		presenceInflight:       make(map[id.UserID]bool),
 		spaceHierarchyFetched:  make(map[id.RoomID]time.Time),
 		spaceHierarchyInflight: make(map[id.RoomID]bool),
-		serverCaps:             defaultServerCapabilities(),
+		caps:                   capabilities{value: defaultServerCapabilities()},
 		senderInsecure:         make(senderTrustCache),
 		userProfiles:           lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
 		linkPreviews:           lru.NewTTL[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL),
@@ -269,6 +269,15 @@ func NewLocalService(store *state.Store) *Service {
 // up on each use, because Logout replaces it.
 func (s *Service) initFeatures() {
 	client := func() *hicli.HiClient { return s.client }
+	s.caps.client = client
+	s.caps.log = s.log
+	s.caps.onForcedForget = s.purgeArchivedRooms
+	s.caps.onChanged = func(c ServerCapabilities) {
+		s.media.SetUploadSizeLimit(c.UploadSizeLimit)
+		if c.Loaded {
+			s.notify()
+		}
+	}
 	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.isIgnoredSender)
 	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky)
