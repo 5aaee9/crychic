@@ -52,7 +52,7 @@ func TestRTCEventsHiddenFromTimeline(t *testing.T) {
 
 func TestSlotStatusEvents(t *testing.T) {
 	t.Parallel()
-	s := &Service{}
+	s := &Service{roomState: testRoomState(nil)}
 	key := rtcwire.ElementSlot
 	for raw, want := range map[string]state.StatusKind{
 		`{"status":"open","application":{"type":"m.call"}}`:   state.StatusCallsEnabled,
@@ -71,7 +71,7 @@ func TestSlotStatusEvents(t *testing.T) {
 
 func TestCallInviteStatusLine(t *testing.T) {
 	t.Parallel()
-	s := &Service{store: state.NewStore()}
+	s := &Service{roomState: testRoomState(nil), store: state.NewStore()}
 	raw, _ := json.Marshal(rtcwire.Invite{SlotID: rtcwire.ElementSlot, SenderTS: 1, Lifetime: 90_000, Mentions: &event.Mentions{Room: true}, StickyKey: rtcwire.ElementSlot})
 	m := s.convertEvent(&database.Event{ID: "$i", Type: rtcwire.InviteType, Content: raw, Sender: "@a:x"})
 	if m == nil || !m.IsStatus || m.StatusKind != state.StatusCallStarted {

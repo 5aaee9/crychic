@@ -16,6 +16,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -35,15 +36,12 @@ func TestRoomV12CreatorHasFullSettingsAndModerationCaps(t *testing.T) {
 		s.Account.UserID = creator
 	})
 	svc := &Service{
-		store:        st,
-		memberNames:  make(map[id.RoomID]map[id.UserID]memberMeta),
-		powerLevels:  make(map[id.RoomID]*event.PowerLevelsEventContent),
-		createEvents: make(map[id.RoomID]*event.Event),
+		store:     st,
+		roomState: testRoomState(nil),
 	}
 
 	// Room v12: creator is NOT in m.room.power_levels.users; only in m.room.create.
-	svc.mu.Lock()
-	svc.cacheStateEventLocked(rid, &database.Event{
+	svc.roomState.Put(rid, &database.Event{
 		ID:       "$pl",
 		RoomID:   rid,
 		Sender:   creator,
@@ -51,7 +49,7 @@ func TestRoomV12CreatorHasFullSettingsAndModerationCaps(t *testing.T) {
 		StateKey: ptr.Ptr(""),
 		Content:  []byte(`{"state_default":50,"users":{},"users_default":0,"events":{"m.room.tombstone":100}}`),
 	})
-	svc.cacheStateEventLocked(rid, &database.Event{
+	svc.roomState.Put(rid, &database.Event{
 		ID:       "$create",
 		RoomID:   rid,
 		Sender:   creator,
@@ -59,7 +57,6 @@ func TestRoomV12CreatorHasFullSettingsAndModerationCaps(t *testing.T) {
 		StateKey: ptr.Ptr(""),
 		Content:  []byte(`{"room_version":"12"}`),
 	})
-	svc.mu.Unlock()
 
 	caps := svc.GetRoomSettingsCaps(context.Background(), rid)
 	if !caps.CanEditName || !caps.CanEditTopic || !caps.CanEditAvatar || !caps.CanEditJoinRule || !caps.CanEditAliases || !caps.CanUpgrade {
@@ -97,12 +94,11 @@ func TestModerationCapsCanNotifyRoom(t *testing.T) {
 		{"custom below", 10, ptr.Ptr(20), false},
 		{"custom reached", 0, ptr.Ptr(0), true},
 	} {
-		svc := &Service{store: st, powerLevels: map[id.RoomID]*event.PowerLevelsEventContent{
-			rid: {
-				Users:         map[id.UserID]int{self: tc.level},
-				Notifications: &event.NotificationPowerLevels{RoomPtr: tc.room},
-			},
-		}}
+		svc := &Service{store: st, roomState: testRoomState(nil)}
+		svc.roomState.SetPowerLevels(rid, &event.PowerLevelsEventContent{
+			Users:         map[id.UserID]int{self: tc.level},
+			Notifications: &event.NotificationPowerLevels{RoomPtr: tc.room},
+		}, false)
 		if got := svc.GetRoomModerationCaps(context.Background(), rid).CanNotifyRoom; got != tc.want {
 			t.Errorf("%s: CanNotifyRoom = %v, want %v", tc.name, got, tc.want)
 		}
@@ -125,17 +121,15 @@ func TestGetUserDetailsInRoomAndHasRoomRole(t *testing.T) {
 	})
 	svc := &Service{
 		store: st,
-		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 			rid: {
 				joined: {DisplayName: "Bob", Membership: string(event.MembershipJoin)},
 				left:   {DisplayName: "Carol", Membership: string(event.MembershipLeave)},
 				banned: {DisplayName: "Dave", Membership: string(event.MembershipBan)},
 			},
-		},
-		powerLevels: map[id.RoomID]*event.PowerLevelsEventContent{
-			rid: {Users: map[id.UserID]int{"@me:example.org": 100, joined: 50}},
-		},
+		}),
 	}
+	svc.roomState.SetPowerLevels(rid, &event.PowerLevelsEventContent{Users: map[id.UserID]int{"@me:example.org": 100, joined: 50}}, false)
 
 	if got := svc.RoomMembership(rid, joined); got != event.MembershipJoin {
 		t.Fatalf("joined membership = %q, want join", got)
@@ -182,14 +176,12 @@ func TestSyncMemberJoinUpdatesMemberListCache(t *testing.T) {
 	})
 	svc := &Service{
 		store: st,
-		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 			rid: {"@alice:example.org": {DisplayName: "Alice", Membership: "join"}},
-		},
-		powerLevels:  make(map[id.RoomID]*event.PowerLevelsEventContent),
-		createEvents: make(map[id.RoomID]*event.Event),
-		eventCache:   newEventLRU(64),
-		loadedRooms:  make(map[id.RoomID]bool),
-		roomLRU:      newRoomLRU(16),
+		}),
+		eventCache:  newEventLRU(64),
+		loadedRooms: make(map[id.RoomID]bool),
+		roomLRU:     newRoomLRU(16),
 	}
 
 	svc.applySyncComplete(&jsoncmd.SyncComplete{
@@ -288,22 +280,20 @@ func newPowerLevelTestHarness(t *testing.T, initialJSON string, encrypted bool, 
 	})
 
 	svc := &Service{
-		store:        st,
-		client:       &hicli.HiClient{Client: mc},
-		memberNames:  make(map[id.RoomID]map[id.UserID]memberMeta),
-		powerLevels:  make(map[id.RoomID]*event.PowerLevelsEventContent),
-		createEvents: make(map[id.RoomID]*event.Event),
-		onChange:     func() { notified = true },
+		store:     st,
+		client:    &hicli.HiClient{Client: mc},
+		roomState: testRoomState(nil),
+		onChange:  func() { notified = true },
 	}
 
 	if createEvt != nil {
-		svc.createEvents[rid] = createEvt
+		svc.roomState.createEvents[rid] = createEvt
 	}
 	if initialJSON != "" && initialJSON != "FAIL_500" && initialJSON != "NOT_FOUND" && initialJSON != "FAIL_PUT_403" {
 		var pl event.PowerLevelsEventContent
 		if err := json.Unmarshal([]byte(initialJSON), &pl); err == nil {
 			pl.CreateEvent = createEvt
-			svc.powerLevels[rid] = &pl
+			svc.roomState.SetPowerLevels(rid, &pl, false)
 		}
 	}
 
@@ -329,12 +319,10 @@ func TestPowerLevelsPreservesUnknownKeysAndUpdatesMembers(t *testing.T) {
 	}`
 
 	svc, rid, rawJSON, putCount, notified := newPowerLevelTestHarness(t, initial, false, nil, admin)
-	svc.memberNames[rid] = map[id.UserID]memberMeta{
-		admin: {DisplayName: "Admin", Membership: "join"},
-		bob:   {DisplayName: "Bob", Membership: "join"},
-	}
+	svc.roomState.SetMember(rid, admin, memberMeta{DisplayName: "Admin", Membership: "join"}, false)
+	svc.roomState.SetMember(rid, bob, memberMeta{DisplayName: "Bob", Membership: "join"}, false)
 	svc.store.WithLock(func(s *state.Store) {
-		s.Members[rid] = svc.buildMembersLocked(rid)
+		s.Members[rid] = svc.roomState.Members(rid, false)
 		s.MembersRev[rid] = 1
 	})
 
@@ -489,12 +477,11 @@ func TestPowerLevelsFailedPutLeavesCacheUnchanged(t *testing.T) {
 		s.MembersRev[rid] = 1
 	})
 	svc := &Service{
-		store:  st,
-		client: &hicli.HiClient{Client: mc},
-		powerLevels: map[id.RoomID]*event.PowerLevelsEventContent{
-			rid: {Users: map[id.UserID]int{admin: 100}},
-		},
+		store:     st,
+		client:    &hicli.HiClient{Client: mc},
+		roomState: testRoomState(nil),
 	}
+	svc.roomState.SetPowerLevels(rid, &event.PowerLevelsEventContent{Users: map[id.UserID]int{admin: 100}}, false)
 
 	if err := svc.SetMemberPowerLevel(context.Background(), rid, bob, 50); err == nil {
 		t.Fatal("expected PUT 403 error")

@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"crychic/internal/hicli/database"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -52,10 +53,10 @@ func TestGetRoomDetailsPendingJoinRuleAndAliasOverrides(t *testing.T) {
 		s.Rooms[room] = &state.Room{ID: room, Name: "General"}
 	})
 	svc := &Service{
-		store:            st,
-		joinRules:        map[id.RoomID]event.JoinRule{room: event.JoinRulePublic},
-		canonicalAliases: map[id.RoomID]event.CanonicalAliasEventContent{},
+		store:     st,
+		roomState: testRoomState(nil),
 	}
+	svc.roomState.SetJoinRule(room, event.JoinRulePublic)
 	svc.recordCanonicalAlias(room, event.CanonicalAliasEventContent{
 		Alias:      "#primary:example.org",
 		AltAliases: []id.RoomAlias{"#alt:example.org"},
@@ -73,14 +74,13 @@ func TestGetRoomDetailsPendingJoinRuleAndAliasOverrides(t *testing.T) {
 	}
 
 	emptyStateKey := ""
-	svc.mu.Lock()
-	svc.cacheStateEventLocked(room, &database.Event{Type: event.StateJoinRules.Type, StateKey: &emptyStateKey})
-	svc.cacheStateEventLocked(room, &database.Event{Type: event.StateCanonicalAlias.Type, StateKey: &emptyStateKey})
-	svc.mu.Unlock()
-	if _, ok := svc.joinRules[room]; ok {
+	svc.roomState.Put(room, &database.Event{Type: event.StateJoinRules.Type, StateKey: &emptyStateKey})
+	svc.roomState.Put(room, &database.Event{Type: event.StateCanonicalAlias.Type, StateKey: &emptyStateKey})
+	rule, _, hasAliases := svc.roomState.Pending(room)
+	if rule != "" {
 		t.Fatal("expected joinRules override cleared on synced join_rules state event")
 	}
-	if _, ok := svc.canonicalAliases[room]; ok {
+	if hasAliases {
 		t.Fatal("expected canonicalAliases override cleared on synced canonical_alias state event")
 	}
 }
@@ -116,7 +116,7 @@ func TestRoomGuestAccess(t *testing.T) {
 	}
 	svc.store.WithLock(func(st *state.Store) { st.Account.UserID = inviteSelf })
 	pl := &event.PowerLevelsEventContent{Events: map[string]int{"m.room.guest_access": 0}}
-	svc.powerLevels = map[id.RoomID]*event.PowerLevelsEventContent{room: pl}
+	svc.roomState.SetPowerLevels(room, pl, false)
 	if caps := svc.GetRoomSettingsCaps(ctx, room); !caps.CanEditGuestAccess || !caps.CanEditAny() {
 		t.Fatal(caps)
 	}

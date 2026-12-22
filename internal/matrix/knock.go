@@ -91,17 +91,7 @@ func (s *Service) GetKnockRequests(ctx context.Context, roomID id.RoomID) []Knoc
 
 // KnockRequestCount counts the pending requests to join roomID among the
 // members loaded in memory, without reading the database.
-func (s *Service) KnockRequestCount(roomID id.RoomID) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	n := 0
-	for _, meta := range s.memberNames[roomID] {
-		if meta.Membership == string(event.MembershipKnock) {
-			n++
-		}
-	}
-	return n
-}
+func (s *Service) KnockRequestCount(roomID id.RoomID) int { return s.roomState.KnockCount(roomID) }
 
 func knockRequestsFromMembers(evts []*database.Event) []KnockRequest {
 	var out []KnockRequest

@@ -152,7 +152,7 @@ func (s *Service) powerLevelChange(roomID id.RoomID, content, prev []byte) *stat
 	for _, uid := range users {
 		o, n := old.GetUserLevel(uid), cur.GetUserLevel(uid)
 		if o != n {
-			c.Users = append(c.Users, state.PowerLevelUserChange{UserID: uid, Name: s.resolveMemberName(roomID, uid), Old: o, New: n})
+			c.Users = append(c.Users, state.PowerLevelUserChange{UserID: uid, Name: s.roomState.MemberName(roomID, uid), Old: o, New: n})
 		}
 	}
 

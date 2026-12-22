@@ -5,19 +5,10 @@ package matrix
 
 import (
 	"crychic/internal/hicli/database"
-	"encoding/json/v2"
-	"github.com/tidwall/gjson"
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
 )
-
-type memberMeta struct {
-	DisplayName string
-	AvatarMXC   id.ContentURIString
-	Membership  string
-}
 
 // storeLocalAccount shows the stored account as logged in.
 func (s *Service) storeLocalAccount(acc *database.Account) {
@@ -118,18 +109,8 @@ func (s *Service) clearMemoryCaches() {
 	clear(s.loadedRooms)
 	clear(s.paginating)
 	s.roomLRU.Clear()
-	s.clearMemberNamesLocked()
-	clear(s.thirdPartyInvites)
-	clear(s.exchangedThirdPartyTokens)
-	clear(s.powerLevels)
-	clear(s.createEvents)
-	clear(s.botCommands)
-	clear(s.joinRules)
-	clear(s.roomJoinRules)
-	clear(s.historyVisibility)
 	clear(s.roomMediaPreview)
 	clear(s.revealedMedia)
-	clear(s.canonicalAliases)
 	s.eventCache.Clear()
 	clear(s.replyFetching)
 	clear(s.replyMisses)
@@ -144,6 +125,7 @@ func (s *Service) clearMemoryCaches() {
 		s.linkPreviews.Clear()
 	}
 	s.mu.Unlock()
+	s.roomState.Clear()
 	s.imagePacks.clear()
 }
 
@@ -175,94 +157,4 @@ func (s *Service) selfUserID() id.UserID {
 		uid = st.Account.UserID
 	})
 	return uid
-}
-
-func (s *Service) cacheStateEventLocked(roomID id.RoomID, ev *database.Event) {
-	if ev == nil || ev.StateKey == nil {
-		return
-	}
-	switch ev.Type {
-	case event.StateThirdPartyInvite.Type:
-		s.cacheThirdPartyInviteLocked(roomID, ev)
-	case event.StateMember.Type:
-		if tok := exchangedThirdPartyToken(ev); tok != "" {
-			if s.exchangedThirdPartyTokens == nil {
-				s.exchangedThirdPartyTokens = make(map[id.RoomID]map[string]struct{})
-			}
-			if s.exchangedThirdPartyTokens[roomID] == nil {
-				s.exchangedThirdPartyTokens[roomID] = make(map[string]struct{})
-			}
-			s.exchangedThirdPartyTokens[roomID][tok] = struct{}{}
-			delete(s.thirdPartyInvites[roomID], tok)
-		}
-		uid := id.UserID(*ev.StateKey)
-		membership := gjson.GetBytes(ev.Content, "membership").Str
-		prev := s.memberNames[roomID][uid]
-		meta := memberMeta{
-			DisplayName: gjson.GetBytes(ev.Content, "displayname").Str,
-			AvatarMXC:   id.ContentURIString(gjson.GetBytes(ev.Content, "avatar_url").Str),
-			Membership:  membership,
-		}
-		// Preserve previous display name and avatar unless an active join event
-		// explicitly replaces the member's profile (so clearing a display name
-		// or avatar takes effect while leave/ban/invite keep historical info).
-		if membership != string(event.MembershipJoin) {
-			if meta.DisplayName == "" {
-				meta.DisplayName = prev.DisplayName
-			}
-			if meta.AvatarMXC == "" {
-				meta.AvatarMXC = prev.AvatarMXC
-			}
-		}
-		s.setMemberMetaLocked(roomID, uid, meta)
-	case event.StateCreate.Type:
-		if createEvt := parseCreateEvent(roomID, ev); createEvt != nil {
-			if s.createEvents == nil {
-				s.createEvents = make(map[id.RoomID]*event.Event)
-			}
-			s.createEvents[roomID] = createEvt
-			if pl := s.powerLevels[roomID]; pl != nil {
-				pl.CreateEvent = createEvt
-			}
-		}
-	case event.StateMSC4391BotCommand.Type:
-		s.botCommands.apply(roomID, ev)
-	case event.StatePowerLevels.Type:
-		var pl event.PowerLevelsEventContent
-		if err := json.Unmarshal(ev.Content, &pl); err == nil {
-			pl.CreateEvent = s.createEvents[roomID]
-			if s.powerLevels == nil {
-				s.powerLevels = make(map[id.RoomID]*event.PowerLevelsEventContent)
-			}
-			s.powerLevels[roomID] = &pl
-		}
-	case event.StateJoinRules.Type:
-		delete(s.joinRules, roomID)
-		if s.roomJoinRules == nil {
-			s.roomJoinRules = make(map[id.RoomID]event.JoinRule)
-		}
-		s.roomJoinRules[roomID] = event.JoinRule(gjson.GetBytes(ev.Content, "join_rule").Str)
-	case event.StateHistoryVisibility.Type:
-		s.cacheHistoryVisibilityLocked(roomID, parseHistoryVisibility(ev))
-	case event.StateCanonicalAlias.Type:
-		delete(s.canonicalAliases, roomID)
-	}
-}
-
-func (s *Service) resolveMemberName(roomID id.RoomID, uid id.UserID) string {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if meta, ok := s.memberNames[roomID][uid]; ok {
-		return s.memberLabelLocked(roomID, uid, meta)
-	}
-	return string(uid)
-}
-
-func (s *Service) resolveMemberAvatar(roomID id.RoomID, uid id.UserID) id.ContentURIString {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if m, ok := s.memberNames[roomID]; ok {
-		return m[uid].AvatarMXC
-	}
-	return ""
 }

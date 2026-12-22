@@ -73,12 +73,7 @@ func (s *Service) BotCommands(roomID id.RoomID) []BotCommand {
 	if s == nil {
 		return nil
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	members := s.memberNames[roomID]
-	return s.botCommands.forRoom(roomID, func(bot id.UserID) bool {
-		return members[bot].Membership == string(event.MembershipJoin)
-	})
+	return s.roomState.BotCommands(roomID)
 }
 
 // BotCommandErrorKind identifies why a slash command typed for a bot was not

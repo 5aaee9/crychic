@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"crychic/internal/hicli/database"
+
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -71,10 +72,10 @@ func newSpaceTestService(t *testing.T, hs *spaceTestServer, level int) *Service 
 		st.Rooms[testChild] = &state.Room{ID: testChild}
 	})
 	svc.mu.Lock()
-	svc.powerLevels[testSpace] = &event.PowerLevelsEventContent{
+	svc.roomState.SetPowerLevels(testSpace, &event.PowerLevelsEventContent{
 		Users:  map[id.UserID]int{inviteSelf: level},
 		Events: map[string]int{event.StateSpaceChild.Type: 50},
-	}
+	}, false)
 	svc.mu.Unlock()
 	return svc
 }
@@ -262,7 +263,7 @@ func TestAddSpaceChildAdmitsMembers(t *testing.T) {
 				setRoomState(t, svc, testChild, event.StateJoinRules, "", test.joinRules)
 			}
 			svc.mu.Lock()
-			svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: test.level}}
+			svc.roomState.SetPowerLevels(testChild, &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: test.level}}, false)
 			svc.mu.Unlock()
 
 			err := svc.AddSpaceChild(context.Background(), testSpace, testChild, true)
@@ -290,7 +291,7 @@ func TestAddSpaceChildSetsParent(t *testing.T) {
 	hs := &spaceTestServer{}
 	svc := newSpaceTestService(t, hs, 50)
 	svc.mu.Lock()
-	svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}
+	svc.roomState.SetPowerLevels(testChild, &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}, false)
 	svc.mu.Unlock()
 	if err := svc.AddSpaceChild(ctx, testSpace, testChild, false); err != nil {
 		t.Fatal(err)
@@ -325,7 +326,7 @@ func TestRemoveSpaceChild(t *testing.T) {
 	svc := newSpaceTestService(t, hs, 50)
 	setChildParent(t, svc, testSpace)
 	svc.mu.Lock()
-	svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}
+	svc.roomState.SetPowerLevels(testChild, &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}, false)
 	svc.mu.Unlock()
 
 	if err := svc.RemoveSpaceChild(ctx, testSpace, testChild, false); err != nil {
@@ -341,7 +342,7 @@ func TestRemoveSpaceChild(t *testing.T) {
 
 	// Without the power level in the room, only the space's listing goes.
 	svc.mu.Lock()
-	svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 0}}
+	svc.roomState.SetPowerLevels(testChild, &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 0}}, false)
 	svc.mu.Unlock()
 	hs.stateEvents, hs.stateBodies = nil, nil
 	if err := svc.RemoveSpaceChild(ctx, testSpace, testChild, false); err != nil || len(hs.stateEvents) != 1 {
@@ -429,7 +430,7 @@ func TestRemoveSpaceChildRevokesMembers(t *testing.T) {
 			svc := newSpaceTestService(t, hs, 50)
 			setRoomState(t, svc, testChild, event.StateJoinRules, "", test.joinRules)
 			svc.mu.Lock()
-			svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: test.level}}
+			svc.roomState.SetPowerLevels(testChild, &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: test.level}}, false)
 			svc.mu.Unlock()
 			if got := svc.CanRevokeSpaceMembers(ctx, testChild, testSpace); got != test.canRevoke {
 				t.Fatalf("CanRevokeSpaceMembers = %v", got)

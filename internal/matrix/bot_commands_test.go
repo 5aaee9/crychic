@@ -13,14 +13,15 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"io"
-	"maunium.net/go/mautrix"
-	"maunium.net/go/mautrix/event"
-	"maunium.net/go/mautrix/event/cmdschema"
-	"maunium.net/go/mautrix/id"
 	"net/http"
 	"strings"
 	"testing"
 	"time"
+
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/event/cmdschema"
+	"maunium.net/go/mautrix/id"
 )
 
 const testBotRoom = id.RoomID("!room:example.org")
@@ -86,15 +87,12 @@ func TestParseBotCommandDescription(t *testing.T) {
 
 func newBotCommandTestService() *Service {
 	return &Service{
-		memberNames: make(map[id.RoomID]map[id.UserID]memberMeta),
-		botCommands: make(botCommandCache),
+		roomState: testRoomState(nil),
 	}
 }
 
 func applyTestState(s *Service, evtType event.Type, sender id.UserID, stateKey string, content jsontext.Value) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.cacheStateEventLocked(testBotRoom, &database.Event{
+	s.roomState.Put(testBotRoom, &database.Event{
 		RoomID:   testBotRoom,
 		Type:     evtType.Type,
 		Sender:   sender,
@@ -180,13 +178,13 @@ func TestBotCommandRedactionTargetsCurrentEvent(t *testing.T) {
 	s := newBotCommandTestService()
 	cmd := &cmdschema.EventContent{Command: "gif"}
 	key := cmd.StateKey(bot)
-	s.botCommands.apply(testBotRoom, &database.Event{ID: "$new", Sender: bot, StateKey: &key, Content: botCommandContent(t, cmd)})
+	s.roomState.botCommands.apply(testBotRoom, &database.Event{ID: "$new", Sender: bot, StateKey: &key, Content: botCommandContent(t, cmd)})
 	setTestMembership(s, bot, event.MembershipJoin)
-	s.botCommands.redact(testBotRoom, "$old")
+	s.roomState.botCommands.redact(testBotRoom, "$old")
 	if len(s.BotCommands(testBotRoom)) != 1 {
 		t.Fatal("old redaction removed current command")
 	}
-	s.botCommands.redact(testBotRoom, "$new")
+	s.roomState.botCommands.redact(testBotRoom, "$new")
 	if len(s.BotCommands(testBotRoom)) != 0 {
 		t.Fatal("redacted command remains")
 	}
@@ -368,9 +366,9 @@ func TestBotCommandSyncUsesStateIndex(t *testing.T) {
 	if len(s.BotCommands(testBotRoom)) != 0 {
 		t.Fatal("current redaction left command visible")
 	}
-	s.botCommands.apply(testBotRoom, current)
+	s.roomState.botCommands.apply(testBotRoom, current)
 	s.clearMemoryCaches()
-	if len(s.botCommands) != 0 {
+	if len(s.roomState.botCommands) != 0 {
 		t.Fatal("command cache survived reset")
 	}
 }

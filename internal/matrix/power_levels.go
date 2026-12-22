@@ -171,7 +171,7 @@ func (s *Service) SendMessagePowerLevel(ctx context.Context, roomID id.RoomID) i
 	if roomID == "" {
 		return 0
 	}
-	return sendMessagePowerLevel(s.roomPowerLevels(ctx, roomID), s.isRoomEncrypted(ctx, roomID))
+	return sendMessagePowerLevel(s.roomState.PowerLevels(ctx, roomID), s.isRoomEncrypted(ctx, roomID))
 }
 
 // IsMemberMuted reports whether userID is currently below the send-message threshold in roomID.
@@ -179,7 +179,7 @@ func (s *Service) IsMemberMuted(ctx context.Context, roomID id.RoomID, userID id
 	if roomID == "" || userID == "" {
 		return false
 	}
-	return isPowerLevelMuted(s.roomPowerLevels(ctx, roomID), s.isRoomEncrypted(ctx, roomID), userID)
+	return isPowerLevelMuted(s.roomState.PowerLevels(ctx, roomID), s.isRoomEncrypted(ctx, roomID), userID)
 }
 
 // IsRoomCreator reports whether userID is a room v12+ privileged creator in roomID.
@@ -187,7 +187,7 @@ func (s *Service) IsRoomCreator(ctx context.Context, roomID id.RoomID, userID id
 	if roomID == "" || userID == "" {
 		return false
 	}
-	return isRoomCreator(s.roomPowerLevels(ctx, roomID), userID)
+	return isRoomCreator(s.roomState.PowerLevels(ctx, roomID), userID)
 }
 
 // GetRoomPowerLevels returns a snapshot of the room's current power levels and permissions.
@@ -207,7 +207,7 @@ func (s *Service) GetRoomPowerLevels(ctx context.Context, roomID id.RoomID) Room
 	}
 	snap.IsEncrypted = s.isRoomEncrypted(ctx, roomID)
 	snap.OwnUserID = s.selfUserID()
-	pl := s.roomPowerLevels(ctx, roomID)
+	pl := s.roomState.PowerLevels(ctx, roomID)
 	if pl == nil {
 		return snap
 	}
@@ -270,7 +270,7 @@ func (s *Service) mutatePowerLevels(
 	if err := json.Unmarshal(rawBytes, &cur); err != nil {
 		return err
 	}
-	createEvt := s.roomCreateEvent(ctx, roomID)
+	createEvt := s.roomState.CreateEvent(ctx, roomID)
 	cur.CreateEvent = createEvt
 
 	changed, err := mutate(&cur, raw)
@@ -297,16 +297,7 @@ func (s *Service) mutatePowerLevels(
 
 func (s *Service) applyPowerLevelsOptimistic(ctx context.Context, roomID id.RoomID, updated *event.PowerLevelsEventContent) {
 	encrypted := s.isRoomEncrypted(ctx, roomID)
-	plCopy := updated.Clone()
-
-	s.mu.Lock()
-	if s.powerLevels == nil {
-		s.powerLevels = make(map[id.RoomID]*event.PowerLevelsEventContent)
-	}
-	s.powerLevels[roomID] = plCopy
-	rebuilt := s.buildMembersWithEncryptionLocked(roomID, encrypted)
-	hasMeta := len(s.memberNames[roomID]) > 0
-	s.mu.Unlock()
+	rebuilt, hasMeta := s.roomState.SetPowerLevels(roomID, updated.Clone(), encrypted)
 
 	if s.store != nil {
 		s.store.WithLock(func(st *state.Store) {

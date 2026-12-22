@@ -4,11 +4,8 @@
 package matrix
 
 import (
-	"cmp"
 	"context"
-	"maps"
 	"net/http"
-	"slices"
 	"strings"
 	"time"
 
@@ -86,75 +83,12 @@ func pendingThirdPartyInvite(ev *database.Event, name string) PendingThirdPartyI
 	return PendingThirdPartyInvite{Token: *ev.StateKey, DisplayName: name, Sender: ev.Sender, Timestamp: ev.Timestamp.Time}
 }
 
-func (s *Service) cacheThirdPartyInviteLocked(roomID id.RoomID, ev *database.Event) {
-	token := *ev.StateKey
-	name, active := isActiveThirdPartyInvite(ev)
-	if _, exchanged := s.exchangedThirdPartyTokens[roomID][token]; exchanged || !active {
-		delete(s.thirdPartyInvites[roomID], token)
-		return
-	}
-	if s.thirdPartyInvites == nil {
-		s.thirdPartyInvites = make(map[id.RoomID]map[string]PendingThirdPartyInvite)
-	}
-	if s.thirdPartyInvites[roomID] == nil {
-		s.thirdPartyInvites[roomID] = make(map[string]PendingThirdPartyInvite)
-	}
-	s.thirdPartyInvites[roomID][token] = pendingThirdPartyInvite(ev, name)
-}
-
 func (s *Service) PendingThirdPartyInviteCount(roomID id.RoomID) int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return len(s.thirdPartyInvites[roomID])
+	return s.roomState.ThirdPartyInviteCount(roomID)
 }
 
 func (s *Service) GetPendingThirdPartyInvites(ctx context.Context, roomID id.RoomID) []PendingThirdPartyInvite {
-	if roomID == "" {
-		return nil
-	}
-	var items []PendingThirdPartyInvite
-	if s.client != nil && s.client.DB != nil {
-		current := s.client.DB.CurrentState
-		events, err := current.GetAllExceptMembers(ctx, roomID)
-		if err != nil {
-			return nil
-		}
-		members, err := current.GetMembers(ctx, roomID)
-		if err != nil {
-			return nil
-		}
-		exchanged := make(map[string]struct{})
-		for _, member := range members {
-			if token := exchangedThirdPartyToken(member); token != "" {
-				exchanged[token] = struct{}{}
-			}
-		}
-		for _, ev := range events {
-			if ev.Type != event.StateThirdPartyInvite.Type {
-				continue
-			}
-			name, active := isActiveThirdPartyInvite(ev)
-			if !active {
-				continue
-			}
-			if _, ok := exchanged[*ev.StateKey]; !ok {
-				items = append(items, pendingThirdPartyInvite(ev, name))
-			}
-		}
-	} else {
-		s.mu.Lock()
-		items = slices.Collect(maps.Values(s.thirdPartyInvites[roomID]))
-		s.mu.Unlock()
-	}
-	for i := range items {
-		if items[i].SenderName == "" {
-			items[i].SenderName = s.resolveMemberName(roomID, items[i].Sender)
-		}
-	}
-	slices.SortFunc(items, func(a, b PendingThirdPartyInvite) int {
-		return cmp.Or(a.Timestamp.Compare(b.Timestamp), cmp.Compare(a.Token, b.Token))
-	})
-	return items
+	return s.roomState.ThirdPartyInvites(ctx, roomID)
 }
 
 func (s *Service) RevokeThirdPartyInvite(ctx context.Context, roomID id.RoomID, token string) error {
@@ -165,9 +99,7 @@ func (s *Service) RevokeThirdPartyInvite(ctx context.Context, roomID id.RoomID, 
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	delete(s.thirdPartyInvites[roomID], token)
-	s.mu.Unlock()
+	s.roomState.DropThirdPartyInvite(roomID, token)
 	s.notify()
 	return nil
 }

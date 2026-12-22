@@ -53,7 +53,7 @@ func (s *Service) GetRoomSettingsCaps(ctx context.Context, roomID id.RoomID) Roo
 	if selfID == "" {
 		return RoomSettingsCaps{}
 	}
-	pl := s.roomPowerLevels(ctx, roomID)
+	pl := s.roomState.PowerLevels(ctx, roomID)
 	if pl == nil {
 		return RoomSettingsCaps{}
 	}
@@ -85,12 +85,9 @@ func (s *Service) GetRoomJoinRuleRaw(ctx context.Context, roomID id.RoomID) even
 	if roomID == "" {
 		return event.JoinRuleInvite
 	}
-	s.mu.Lock()
-	if rule, ok := s.joinRules[roomID]; ok && rule != "" {
-		s.mu.Unlock()
+	if rule, _, _ := s.roomState.Pending(roomID); rule != "" {
 		return rule
 	}
-	s.mu.Unlock()
 	if s.client == nil || s.client.DB == nil {
 		return event.JoinRuleInvite
 	}
@@ -205,12 +202,7 @@ func (s *Service) SetRoomJoinRule(ctx context.Context, roomID id.RoomID, rule ev
 	if _, err := s.client.Client.SendStateEvent(ctx, roomID, event.StateJoinRules, "", &content); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	if s.joinRules == nil {
-		s.joinRules = make(map[id.RoomID]event.JoinRule)
-	}
-	s.joinRules[roomID] = rule
-	s.mu.Unlock()
+	s.roomState.SetJoinRule(roomID, rule)
 	s.notify()
 	return nil
 }
@@ -326,12 +318,7 @@ func (s *Service) recordCanonicalAlias(roomID id.RoomID, cur event.CanonicalAlia
 		Alias:      cur.Alias,
 		AltAliases: slices.Clone(cur.AltAliases),
 	}
-	s.mu.Lock()
-	if s.canonicalAliases == nil {
-		s.canonicalAliases = make(map[id.RoomID]event.CanonicalAliasEventContent)
-	}
-	s.canonicalAliases[roomID] = saved
-	s.mu.Unlock()
+	s.roomState.SetCanonicalAlias(roomID, saved)
 	if s.store != nil {
 		s.store.WithLock(func(st *state.Store) {
 			if r := st.Rooms[roomID]; r != nil {

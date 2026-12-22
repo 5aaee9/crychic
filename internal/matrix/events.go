@@ -6,13 +6,11 @@ package matrix
 import (
 	"crychic/internal/matrix/rtcwire"
 
-	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/tidwall/gjson"
@@ -121,7 +119,7 @@ func (s *Service) handleEvent(raw any) {
 			if uid == selfID {
 				continue
 			}
-			names = append(names, s.resolveMemberName(evt.RoomID, uid))
+			names = append(names, s.roomState.MemberName(evt.RoomID, uid))
 		}
 		s.store.WithLock(func(st *state.Store) {
 			st.Typing[evt.RoomID] = names
@@ -343,19 +341,10 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			for _, rid := range syncEvt.LeftRooms {
 				delete(s.loadedRooms, rid)
 				s.roomLRU.Remove(rid)
-				s.dropMemberNamesLocked(rid)
-				delete(s.thirdPartyInvites, rid)
-				delete(s.exchangedThirdPartyTokens, rid)
-				delete(s.powerLevels, rid)
-				delete(s.createEvents, rid)
-				delete(s.botCommands, rid)
-				delete(s.joinRules, rid)
-				delete(s.roomJoinRules, rid)
-				delete(s.historyVisibility, rid)
 				delete(s.roomMediaPreview, rid)
-				delete(s.canonicalAliases, rid)
 			}
 			s.mu.Unlock()
+			s.roomState.Drop(syncEvt.LeftRooms)
 			for _, rid := range syncEvt.LeftRooms {
 				delete(st.Rooms, rid)
 				delete(st.SpaceEdges, rid)
@@ -391,32 +380,16 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				st.Rooms[roomID] = s.convertRoom(sr.Meta, st.Rooms[roomID])
 			}
 			decoder := decoders[roomID]
-			memberStateChanged := false
+			enc := st.Rooms[roomID] != nil && st.Rooms[roomID].IsEncrypted
+			members, membersChanged := s.roomState.ApplySync(roomID, sr, enc)
 			s.mu.Lock()
 			for _, ev := range sr.Events {
 				if ev == nil {
 					continue
 				}
 				s.eventCache.Put(ev.RowID, ev)
-				currentState := false
-				if ev.StateKey != nil {
-					rowID, ok := sr.State[ev.GetType()][*ev.StateKey]
-					currentState = ok && rowID == ev.RowID
-				}
-				if currentState {
-					s.cacheStateEventLocked(roomID, ev)
-				}
-				if ev.Type == event.StateMSC4391BotCommand.Type && ev.RedactedBy != "" {
-					s.botCommands.redact(roomID, ev.ID)
-				}
 				addTarget(threadRoots, roomID, threadRootOf(ev))
 				addPollTarget(pollTargets, roomID, ev)
-				if currentState {
-					switch ev.Type {
-					case event.StateMember.Type, event.StatePowerLevels.Type, event.StateCreate.Type, event.StateEncryption.Type:
-						memberStateChanged = true
-					}
-				}
 				switch ev.GetType() {
 				case event.EventReaction:
 					if target := ev.RelatesTo; target != "" {
@@ -467,18 +440,13 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				delete(s.loadedRooms, roomID)
 			}
 			isLoaded := s.loadedRooms[roomID]
-			var updatedMembers []state.Member
-			if memberStateChanged {
-				enc := st.Rooms[roomID] != nil && st.Rooms[roomID].IsEncrypted
-				updatedMembers = s.buildMembersWithEncryptionLocked(roomID, enc)
-			}
 			s.mu.Unlock()
 
-			if memberStateChanged {
-				st.Members[roomID] = updatedMembers
+			if membersChanged {
+				st.Members[roomID] = members
 				st.MembersRev[roomID]++
-				if r, ok := st.Rooms[roomID]; ok && len(updatedMembers) > 0 {
-					r.MemberCount = len(updatedMembers)
+				if r, ok := st.Rooms[roomID]; ok && len(members) > 0 {
+					r.MemberCount = len(members)
 				}
 				s.backfillTimelineProfilesLocked(st, roomID)
 			}
@@ -842,7 +810,7 @@ func (s *Service) applySyncReactionAndRedactionUpdates(
 						if info, ok := ids[msg.EventID]; ok && !msg.IsIgnored && !msg.IsRedacted {
 							redactorName := ""
 							if info.sender != "" {
-								redactorName = s.resolveMemberName(roomID, info.sender)
+								redactorName = s.roomState.MemberName(roomID, info.sender)
 							}
 							msg.MarkRedacted(info.sender, redactorName, info.reason)
 							changed = true
@@ -976,48 +944,6 @@ func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationRespo
 	return changed
 }
 
-func sortMembers(members []state.Member) {
-	slices.SortFunc(members, func(a, b state.Member) int {
-		if a.PowerLevel != b.PowerLevel {
-			return cmp.Compare(b.PowerLevel, a.PowerLevel)
-		}
-		return cmp.Compare(strings.ToLower(a.DisplayName), strings.ToLower(b.DisplayName))
-	})
-}
-
-func (s *Service) buildMembersLocked(roomID id.RoomID) []state.Member {
-	return s.buildMembersWithEncryptionLocked(roomID, false)
-}
-
-func (s *Service) buildMembersWithEncryptionLocked(roomID id.RoomID, encrypted bool) []state.Member {
-	pl := s.powerLevels[roomID]
-	metaMap := s.memberNames[roomID]
-	members := make([]state.Member, 0, len(metaMap))
-	for uid, meta := range metaMap {
-		// A knocking user asks to join and is not a member yet.
-		if meta.Membership == "leave" || meta.Membership == "ban" || meta.Membership == "knock" {
-			continue
-		}
-		name := s.memberLabelLocked(roomID, uid, meta)
-		level := 0
-		if pl != nil {
-			level = pl.GetUserLevel(uid)
-		}
-		members = append(members, state.Member{
-			UserID:      uid,
-			DisplayName: name,
-			Abbr:        state.AbbrFor(name),
-			AvatarMXC:   meta.AvatarMXC,
-			PowerLevel:  level,
-			IsCreator:   isRoomCreator(pl, uid),
-			IsMuted:     isPowerLevelMuted(pl, encrypted, uid),
-			ColorIndex:  state.ColorIndexFor(string(uid)),
-		})
-	}
-	sortMembers(members)
-	return members
-}
-
 func (s *Service) ingestRoomState(roomID id.RoomID, evts []*database.Event) {
 	s.store.WithLock(s.prepareRoomState(roomID, evts))
 }
@@ -1031,15 +957,7 @@ func (s *Service) prepareRoomState(roomID id.RoomID, evts []*database.Event) fun
 			}
 		})
 	}
-	s.mu.Lock()
-	for _, ev := range evts {
-		if ev == nil {
-			continue
-		}
-		s.cacheStateEventLocked(roomID, ev)
-	}
-	members := s.buildMembersWithEncryptionLocked(roomID, storeEncrypted)
-	s.mu.Unlock()
+	members := s.roomState.Apply(roomID, evts, storeEncrypted)
 
 	return func(st *state.Store) {
 		st.Members[roomID] = members
@@ -1052,29 +970,34 @@ func (s *Service) prepareRoomState(roomID id.RoomID, evts []*database.Event) fun
 	}
 }
 
-func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.RoomID) {
-	s.mu.Lock()
-	metaMap := s.memberNames[roomID]
-	if len(metaMap) == 0 {
-		s.mu.Unlock()
+// SetNameDisambiguation sets whether a display name that another member of
+// the room shares shows the user ID beside it, and relabels the loaded rooms
+// where a name is shared. It walks every member of those rooms, so callers on
+// the UI thread run it in the background.
+func (s *Service) SetNameDisambiguation(on bool) {
+	if s == nil {
 		return
 	}
-	// Snapshot to avoid holding s.mu while mutating timeline. A name is the
-	// member's label, so a clash that another member's join, leave or rename
-	// starts or ends shows on every message they sent.
-	type profile struct {
-		name   string
-		avatar id.ContentURIString
+	rooms := s.roomState.SetNameDisambiguation(on)
+	if len(rooms) == 0 {
+		return
 	}
-	snap := make(map[id.UserID]profile, len(metaMap))
-	for uid, meta := range metaMap {
-		p := profile{avatar: meta.AvatarMXC}
-		if meta.DisplayName != "" {
-			p.name = s.memberLabelLocked(roomID, uid, meta)
+	s.store.WithLock(func(st *state.Store) {
+		for _, roomID := range rooms {
+			r := st.Rooms[roomID]
+			st.Members[roomID] = s.roomState.Members(roomID, r != nil && r.IsEncrypted)
+			st.MembersRev[roomID]++
+			s.backfillTimelineProfilesLocked(st, roomID)
 		}
-		snap[uid] = p
+	})
+	s.notify()
+}
+
+func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.RoomID) {
+	snap := s.roomState.Profiles(roomID)
+	if len(snap) == 0 {
+		return
 	}
-	s.mu.Unlock()
 
 	timelineChanged := st.ForEachRoomTimelineLocked(roomID, func(timeline []*state.Message) bool {
 		changed := false
@@ -1083,7 +1006,7 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 				continue
 			}
 			if p, ok := snap[msg.Sender]; ok {
-				name := p.name
+				name := p.Name
 				if name == "" {
 					name = string(msg.Sender)
 				}
@@ -1092,14 +1015,14 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 					msg.SenderAbbr = state.AbbrFor(name)
 					changed = true
 				}
-				if msg.SenderAvatarMXC != p.avatar {
-					msg.SenderAvatarMXC = p.avatar
+				if msg.SenderAvatarMXC != p.AvatarMXC {
+					msg.SenderAvatarMXC = p.AvatarMXC
 					changed = true
 				}
 			}
 			if msg.ReplyTo != nil && !msg.ReplyTo.IsIgnored && msg.ReplyTo.Sender != "" {
 				if p, ok := snap[msg.ReplyTo.Sender]; ok {
-					name := p.name
+					name := p.Name
 					if name == "" {
 						name = string(msg.ReplyTo.Sender)
 					}
@@ -1108,21 +1031,21 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 						msg.ReplyTo.SenderAbbr = state.AbbrFor(name)
 						changed = true
 					}
-					if msg.ReplyTo.SenderAvatarMXC != p.avatar {
-						msg.ReplyTo.SenderAvatarMXC = p.avatar
+					if msg.ReplyTo.SenderAvatarMXC != p.AvatarMXC {
+						msg.ReplyTo.SenderAvatarMXC = p.AvatarMXC
 						changed = true
 					}
 				}
 			}
 			if msg.IsStatus && msg.StatusTarget != "" && msg.StatusTargetName != "" {
-				if p, ok := snap[msg.StatusTarget]; ok && p.name != "" && msg.StatusTargetName != p.name {
-					msg.StatusTargetName = p.name
+				if p, ok := snap[msg.StatusTarget]; ok && p.Name != "" && msg.StatusTargetName != p.Name {
+					msg.StatusTargetName = p.Name
 					changed = true
 				}
 			}
 			if msg.RedactedBySender != "" && msg.RedactedByName != "" {
-				if p, ok := snap[msg.RedactedBySender]; ok && p.name != "" && msg.RedactedByName != p.name {
-					msg.RedactedByName = p.name
+				if p, ok := snap[msg.RedactedBySender]; ok && p.Name != "" && msg.RedactedByName != p.Name {
+					msg.RedactedByName = p.Name
 					changed = true
 				}
 			}
@@ -1134,8 +1057,8 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 	}
 	pins := st.PinnedMessages[roomID]
 	for i := range pins {
-		if p, ok := snap[pins[i].Sender]; ok && p.name != "" && pins[i].SenderName != "" && pins[i].SenderName != p.name {
-			pins[i].SenderName = p.name
+		if p, ok := snap[pins[i].Sender]; ok && p.Name != "" && pins[i].SenderName != "" && pins[i].SenderName != p.Name {
+			pins[i].SenderName = p.Name
 		}
 	}
 	receiptChanged := false
@@ -1145,7 +1068,7 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 			continue
 		}
 		updated := false
-		name := p.name
+		name := p.Name
 		if name == "" {
 			name = string(uid)
 		}
@@ -1154,8 +1077,8 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 			rc.Abbr = state.AbbrFor(name)
 			updated = true
 		}
-		if rc.AvatarMXC != p.avatar {
-			rc.AvatarMXC = p.avatar
+		if rc.AvatarMXC != p.AvatarMXC {
+			rc.AvatarMXC = p.AvatarMXC
 			updated = true
 		}
 		if updated {
@@ -1277,14 +1200,14 @@ func (s *Service) applyReceiptsLocked(st *state.Store, roomID id.RoomID, receipt
 			if targetEvtID == "" {
 				continue
 			}
-			name := s.resolveMemberName(roomID, rc.UserID)
+			name := s.roomState.MemberName(roomID, rc.UserID)
 			incoming = append(incoming, state.Receipt{
 				UserID:     rc.UserID,
 				EventID:    targetEvtID,
 				Timestamp:  rc.Timestamp.Time,
 				Display:    name,
 				Abbr:       state.AbbrFor(name),
-				AvatarMXC:  s.resolveMemberAvatar(roomID, rc.UserID),
+				AvatarMXC:  s.roomState.MemberAvatar(roomID, rc.UserID),
 				ColorIndex: state.ColorIndexFor(string(rc.UserID)),
 			})
 		}

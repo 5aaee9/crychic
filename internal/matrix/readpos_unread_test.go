@@ -66,7 +66,7 @@ func TestSyncFullyReadMarkerAdvancesReadPosition(t *testing.T) {
 		}
 		s.ReadPositions[rid] = state.ReadPosition{EventID: "$a", Timestamp: t0}
 	})
-	svc := &Service{store: st}
+	svc := &Service{roomState: testRoomState(nil), store: st}
 	syncMarker := func(evID id.EventID) state.ReadPosition {
 		svc.applySyncComplete(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
 			rid: {AccountData: map[event.Type]*database.AccountData{

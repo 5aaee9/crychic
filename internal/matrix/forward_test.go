@@ -10,6 +10,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -122,8 +123,8 @@ func TestValidForwardContent(t *testing.T) {
 
 func newForwardTestService(rid id.RoomID) *Service {
 	return &Service{
-		eventCache:  newEventLRU(8),
-		memberNames: map[id.RoomID]map[id.UserID]memberMeta{rid: {"@alice:x.org": {DisplayName: "Alice"}}},
+		eventCache: newEventLRU(8),
+		roomState:  testRoomState(map[id.RoomID]map[id.UserID]memberMeta{rid: {"@alice:x.org": {DisplayName: "Alice"}}}),
 	}
 }
 
@@ -316,13 +317,11 @@ func TestForwardIgnoresLiveEdits(t *testing.T) {
 	rid := id.RoomID("!fwd-sync:x.org")
 	st := state.NewStore()
 	svc := &Service{
-		store:        st,
-		memberNames:  make(map[id.RoomID]map[id.UserID]memberMeta),
-		powerLevels:  make(map[id.RoomID]*event.PowerLevelsEventContent),
-		createEvents: make(map[id.RoomID]*event.Event),
-		eventCache:   newEventLRU(64),
-		loadedRooms:  make(map[id.RoomID]bool),
-		roomLRU:      newRoomLRU(16),
+		store:       st,
+		roomState:   testRoomState(nil),
+		eventCache:  newEventLRU(64),
+		loadedRooms: make(map[id.RoomID]bool),
+		roomLRU:     newRoomLRU(16),
 	}
 	fwd := svc.convertEvent(forwardEvent(rid))
 	st.WithLock(func(s *state.Store) {

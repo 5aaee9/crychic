@@ -51,7 +51,7 @@ func TestImagePackDelete(t *testing.T) {
 	}))
 	allowImagePackImport(t, svc)
 	svc.store.WithLock(func(st *state.Store) { st.Rooms[source] = &state.Room{ID: source} })
-	svc.powerLevels[source] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}
+	svc.roomState.SetPowerLevels(source, &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}, false)
 	ctx := t.Context()
 	if err := svc.DeleteRoomImagePack(ctx, source, ""); err != nil {
 		t.Fatal(err)

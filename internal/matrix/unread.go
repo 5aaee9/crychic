@@ -287,10 +287,10 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 				s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to list unread mentions")
 			} else {
 				for i := range mentions {
-					name := s.resolveMemberName(roomID, mentions[i].Sender)
+					name := s.roomState.MemberName(roomID, mentions[i].Sender)
 					mentions[i].SenderName = name
 					mentions[i].SenderAbbr = state.AbbrFor(name)
-					mentions[i].SenderAvatarMXC = s.resolveMemberAvatar(roomID, mentions[i].Sender)
+					mentions[i].SenderAvatarMXC = s.roomState.MemberAvatar(roomID, mentions[i].Sender)
 					mentions[i].SenderColorIdx = state.ColorIndexFor(string(mentions[i].Sender))
 				}
 				res.mentions = mentions

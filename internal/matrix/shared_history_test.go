@@ -37,9 +37,10 @@ func TestRoomHistorySharing(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := &Service{
-				store:             state.NewStore(),
-				historyVisibility: map[id.RoomID]historyVisibility{room: tt.hv},
+				store:     state.NewStore(),
+				roomState: testRoomState(nil),
 			}
+			svc.roomState.historyVisibility[room] = tt.hv
 			svc.store.WithLock(func(st *state.Store) {
 				st.Rooms[room] = &state.Room{ID: room, IsEncrypted: tt.encrypted}
 			})
@@ -99,9 +100,7 @@ func TestRoomHistorySharingFollowsDBAndSync(t *testing.T) {
 	}
 
 	svc.applySyncComplete(&jsoncmd.SyncComplete{LeftRooms: []id.RoomID{room}})
-	svc.mu.Lock()
-	_, cached := svc.historyVisibility[room]
-	svc.mu.Unlock()
+	_, cached := svc.roomState.historyVisibility[room]
 	if cached {
 		t.Fatal("leaving the room should drop its cached history visibility")
 	}

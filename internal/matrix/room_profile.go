@@ -84,10 +84,7 @@ func (s *Service) GetOwnRoomProfile(ctx context.Context, roomID id.RoomID) OwnRo
 		return p
 	}
 
-	s.mu.Lock()
-	meta, hasCached := s.memberNames[roomID][self]
-	s.mu.Unlock()
-	if hasCached {
+	if meta, ok := s.roomState.Member(roomID, self); ok {
 		p.DisplayName = meta.DisplayName
 		p.AvatarMXC = meta.AvatarMXC
 		return p
@@ -258,10 +255,7 @@ func (s *Service) updateOwnRoomProfile(ctx context.Context, roomID id.RoomID, di
 
 	// Prefer the in-memory cache for displayname and avatar_url when present so
 	// rapid sequential edits do not clobber each other before sync echoes back.
-	s.mu.Lock()
-	cached, hasCached := s.memberNames[roomID][self]
-	s.mu.Unlock()
-	if hasCached {
+	if cached, ok := s.roomState.Member(roomID, self); ok {
 		content["displayname"] = nullableString(cached.DisplayName)
 		content["avatar_url"] = nullableString(string(cached.AvatarMXC))
 	}
@@ -300,18 +294,11 @@ func (s *Service) applyOwnRoomProfileLocal(roomID id.RoomID, self id.UserID, dis
 		})
 	}
 
-	s.mu.Lock()
-	hadMembers := len(s.memberNames[roomID]) > 0
-	s.setMemberMetaLocked(roomID, self, memberMeta{
+	rebuilt, hadMembers := s.roomState.SetMember(roomID, self, memberMeta{
 		DisplayName: displayName,
 		AvatarMXC:   avatarMXC,
 		Membership:  string(event.MembershipJoin),
-	})
-	var rebuilt []state.Member
-	if hadMembers {
-		rebuilt = s.buildMembersWithEncryptionLocked(roomID, storeEncrypted)
-	}
-	s.mu.Unlock()
+	}, storeEncrypted)
 
 	if s.store != nil {
 		s.store.WithLock(func(st *state.Store) {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -20,9 +21,9 @@ func TestConvertEventUnsupportedAndFallbackText(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!unsup:example.org")
 	s := &Service{
-		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 			rid: {"@alice:example.org": {DisplayName: "Alice", Membership: "join"}},
-		},
+		}),
 	}
 
 	t.Run("unsupported non-state event without fallback", func(t *testing.T) {
@@ -184,9 +185,9 @@ func TestReplyAndFocusUnsupportedEvent(t *testing.T) {
 	rid := paginateRoom
 	s := &Service{
 		eventCache: newEventLRU(16),
-		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 			rid: {"@alice:example.org": {DisplayName: "Alice", Membership: "join"}},
-		},
+		}),
 	}
 	s.eventCache.Put(1, &database.Event{
 		RowID: 1, ID: "$poll", RoomID: rid, Sender: "@alice:example.org",

@@ -6,7 +6,6 @@ package matrix
 import (
 	"testing"
 
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
@@ -76,11 +75,9 @@ func TestEvictInactiveRoomsRespectsExplicitActiveRoom(t *testing.T) {
 		s.Members[inactive] = []state.Member{{UserID: "@b:example.org"}}
 	})
 	svc := &Service{
-		store:        st,
-		loadedRooms:  map[id.RoomID]bool{active: true, inactive: true},
-		memberNames:  make(map[id.RoomID]map[id.UserID]memberMeta),
-		powerLevels:  make(map[id.RoomID]*event.PowerLevelsEventContent),
-		createEvents: make(map[id.RoomID]*event.Event),
+		store:       st,
+		loadedRooms: map[id.RoomID]bool{active: true, inactive: true},
+		roomState:   testRoomState(nil),
 	}
 	svc.SetActiveRoom(active)
 	svc.evictInactiveRooms([]id.RoomID{active, inactive})

@@ -96,15 +96,14 @@ type RoomDetails struct {
 }
 
 func (s *Service) applyPendingRoomDetails(roomID id.RoomID, d *RoomDetails) {
-	s.mu.Lock()
-	if rule, ok := s.joinRules[roomID]; ok && rule != "" {
+	rule, aliases, hasAliases := s.roomState.Pending(roomID)
+	if rule != "" {
 		d.JoinRule = rule
 	}
-	if alias, ok := s.canonicalAliases[roomID]; ok {
-		d.CanonicalAlias = alias.Alias
-		d.AltAliases = slices.Clone(alias.AltAliases)
+	if hasAliases {
+		d.CanonicalAlias = aliases.Alias
+		d.AltAliases = slices.Clone(aliases.AltAliases)
 	}
-	s.mu.Unlock()
 }
 
 // GetRoomDetails aggregates room or space details from hicli's local database
@@ -331,7 +330,7 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 	}
 
 	if ownUser != "" {
-		if pl := s.roomPowerLevels(ctx, roomID); pl != nil {
+		if pl := s.roomState.PowerLevels(ctx, roomID); pl != nil {
 			d.YourPowerLevel = pl.GetUserLevel(ownUser)
 			d.HasYourRole = true
 		}
@@ -491,16 +490,8 @@ func (s *Service) RoomMembership(roomID id.RoomID, userID id.UserID) event.Membe
 	if s == nil || roomID == "" || userID == "" {
 		return ""
 	}
-	s.mu.Lock()
-	metaMap := s.memberNames[roomID]
-	if meta, ok := metaMap[userID]; ok {
-		s.mu.Unlock()
-		return event.Membership(meta.Membership)
-	}
-	hasMap := len(metaMap) > 0
-	s.mu.Unlock()
-	if hasMap {
-		return ""
+	if membership, known := s.roomState.Membership(roomID, userID); known {
+		return membership
 	}
 	if s.store != nil {
 		var joined bool
@@ -607,18 +598,14 @@ func (s *Service) GetUserDetails(ctx context.Context, userID id.UserID, roomID i
 
 	// Fallback to service member cache if needed.
 	if d.DisplayName == "" || d.AvatarMXC == "" {
-		s.mu.Lock()
-		if roomID != "" {
-			if meta, ok := s.memberNames[roomID][userID]; ok {
-				if d.DisplayName == "" && meta.DisplayName != "" {
-					d.DisplayName = meta.DisplayName
-				}
-				if d.AvatarMXC == "" && meta.AvatarMXC != "" {
-					d.AvatarMXC = meta.AvatarMXC
-				}
+		if meta, ok := s.roomState.Member(roomID, userID); ok {
+			if d.DisplayName == "" && meta.DisplayName != "" {
+				d.DisplayName = meta.DisplayName
+			}
+			if d.AvatarMXC == "" && meta.AvatarMXC != "" {
+				d.AvatarMXC = meta.AvatarMXC
 			}
 		}
-		s.mu.Unlock()
 	}
 
 	if (d.DisplayName == "" || d.AvatarMXC == "") && roomID != "" && s.client != nil && s.client.DB != nil {
@@ -642,7 +629,7 @@ func (s *Service) GetUserDetails(ctx context.Context, userID id.UserID, roomID i
 		}
 		d.IsBanned = membership == event.MembershipBan
 		if d.InRoom {
-			if pl := s.roomPowerLevels(ctx, roomID); pl != nil {
+			if pl := s.roomState.PowerLevels(ctx, roomID); pl != nil {
 				d.PowerLevel = pl.GetUserLevel(userID)
 				d.IsCreator = isRoomCreator(pl, userID)
 				d.IsMuted = isPowerLevelMuted(pl, s.isRoomEncrypted(ctx, roomID), userID)
@@ -782,7 +769,7 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 		EventID:      ev.ID,
 		RoomID:       ev.RoomID,
 		Sender:       ev.Sender,
-		SenderName:   s.resolveMemberName(ev.RoomID, ev.Sender),
+		SenderName:   s.roomState.MemberName(ev.RoomID, ev.Sender),
 		EventType:    evType,
 		Timestamp:    ev.Timestamp.Time,
 		Encrypted:    ev.Type == event.EventEncrypted.Type,
@@ -803,7 +790,7 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 		if !redacted {
 			src.PrevSender = id.UserID(gjson.GetBytes(ev.Unsigned, "prev_sender").Str)
 			if src.PrevSender != "" {
-				src.PrevSenderName = s.resolveMemberName(ev.RoomID, src.PrevSender)
+				src.PrevSenderName = s.roomState.MemberName(ev.RoomID, src.PrevSender)
 			}
 		}
 	}

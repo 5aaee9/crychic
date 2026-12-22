@@ -216,7 +216,7 @@ func (s *Service) forwardSenderName(roomID id.RoomID, fw *state.Forward) string 
 		if rid == "" {
 			continue
 		}
-		if name := s.resolveMemberName(rid, fw.Sender); name != string(fw.Sender) {
+		if name := s.roomState.MemberName(rid, fw.Sender); name != string(fw.Sender) {
 			return name
 		}
 	}

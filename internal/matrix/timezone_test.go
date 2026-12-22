@@ -184,6 +184,7 @@ func tzTestService(t *testing.T, handler http.HandlerFunc, versions *mautrix.Res
 		s.Account.LoggedIn = true
 	})
 	svc := &Service{
+		roomState:    testRoomState(nil),
 		client:       profileTestClient(cli),
 		store:        st,
 		userProfiles: lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),

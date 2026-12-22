@@ -31,7 +31,7 @@ func newHistoryPreviewService(t *testing.T, handler http.HandlerFunc) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &Service{client: &hicli.HiClient{Client: cli, Account: &database.Account{UserID: "@me:example.org"}}}
+	return &Service{roomState: testRoomState(nil), client: &hicli.HiClient{Client: cli, Account: &database.Account{UserID: "@me:example.org"}}}
 }
 
 const historyPreviewPage = `{
@@ -134,9 +134,7 @@ func TestPreviewRoomHistoryUnknownSenderFallsBackToID(t *testing.T) {
 		]}`)
 	})
 	// A name the Service knows for another room must not leak in.
-	svc.memberNames = map[id.RoomID]map[id.UserID]memberMeta{
-		"!room:example.org": {"@carol:example.org": {DisplayName: "Not from the page"}},
-	}
+	svc.roomState.SetMember("!room:example.org", "@carol:example.org", memberMeta{DisplayName: "Not from the page"}, false)
 	page, err := svc.PreviewRoomHistory(context.Background(), "!room:example.org", "")
 	if err != nil {
 		t.Fatal(err)

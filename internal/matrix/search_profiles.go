@@ -182,8 +182,6 @@ func (s *Service) memberFromDB(ctx context.Context, roomID id.RoomID, uid id.Use
 	if name == "" && avatar == "" {
 		return DirectoryUser{}, false
 	}
-	s.mu.Lock()
-	s.cacheStateEventLocked(roomID, ev)
-	s.mu.Unlock()
+	s.roomState.Put(roomID, ev)
 	return DirectoryUser{UserID: uid, DisplayName: name, AvatarMXC: avatar}, true
 }

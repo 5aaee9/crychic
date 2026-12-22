@@ -36,7 +36,7 @@ func thirdPartyEvent(token, content string, ts int64) *database.Event {
 
 func TestThirdPartyInviteStatus(t *testing.T) {
 	t.Parallel()
-	s := &Service{}
+	s := &Service{roomState: testRoomState(nil)}
 	for _, tc := range []struct {
 		content, unsigned string
 		kind              state.StatusKind
@@ -67,11 +67,9 @@ func TestThirdPartyInviteStatus(t *testing.T) {
 
 func TestPendingThirdPartyInvites(t *testing.T) {
 	t.Parallel()
-	s := &Service{memberNames: make(map[id.RoomID]map[id.UserID]memberMeta)}
+	s := &Service{roomState: testRoomState(nil)}
 	cache := func(ev *database.Event) {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		s.cacheStateEventLocked(thirdPartyRoom, ev)
+		s.roomState.Put(thirdPartyRoom, ev)
 	}
 	check := func(tokens ...string) {
 		t.Helper()
@@ -105,14 +103,10 @@ func TestThirdPartyInviteClearState(t *testing.T) {
 	t.Parallel()
 	s := newHicliTestService(t, http.NotFoundHandler())
 	key := "@bob:example.org"
-	s.mu.Lock()
-	s.cacheStateEventLocked(thirdPartyRoom, thirdPartyEvent("pending", `{"public_key":"key"}`, 1))
-	s.cacheStateEventLocked(thirdPartyRoom, &database.Event{Type: event.StateMember.Type, StateKey: &key, Content: []byte(`{"third_party_invite":{"signed":{"token":"claimed"}}}`)})
-	s.mu.Unlock()
+	s.roomState.Put(thirdPartyRoom, thirdPartyEvent("pending", `{"public_key":"key"}`, 1))
+	s.roomState.Put(thirdPartyRoom, &database.Event{Type: event.StateMember.Type, StateKey: &key, Content: []byte(`{"third_party_invite":{"signed":{"token":"claimed"}}}`)})
 	s.applySyncComplete(&jsoncmd.SyncComplete{ClearState: true})
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if len(s.thirdPartyInvites) != 0 || len(s.exchangedThirdPartyTokens) != 0 {
+	if len(s.roomState.thirdPartyInvites) != 0 || len(s.roomState.exchangedThirdPartyTokens) != 0 {
 		t.Fatal("invite caches survived ClearState")
 	}
 }
@@ -126,9 +120,7 @@ func TestRevokeThirdPartyInvite(t *testing.T) {
 		}
 		io.WriteString(w, `{"event_id":"$revoked"}`)
 	}))
-	s.mu.Lock()
-	s.cacheStateEventLocked(thirdPartyRoom, thirdPartyEvent("token", `{"display_name":"Bob"}`, 1))
-	s.mu.Unlock()
+	s.roomState.Put(thirdPartyRoom, thirdPartyEvent("token", `{"display_name":"Bob"}`, 1))
 	if s.PendingThirdPartyInviteCount(thirdPartyRoom) != 1 {
 		t.Fatal("missing invite")
 	}

@@ -49,7 +49,7 @@ func TestPinnedFromMessageKeepsServerNotice(t *testing.T) {
 func TestServerNoticeTagFollowsSync(t *testing.T) {
 	t.Parallel()
 	const roomID = id.RoomID("!notices:example.org")
-	s := &Service{store: state.NewStore()}
+	s := &Service{roomState: testRoomState(nil), store: state.NewStore()}
 	sync := func(tags string) {
 		s.applySyncComplete(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
 			roomID: {

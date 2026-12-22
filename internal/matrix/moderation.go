@@ -59,84 +59,6 @@ type BannedMember struct {
 	Reason      string
 }
 
-func (s *Service) roomCreateEvent(ctx context.Context, roomID id.RoomID) *event.Event {
-	if roomID == "" {
-		return nil
-	}
-	s.mu.Lock()
-	cached := s.createEvents[roomID]
-	s.mu.Unlock()
-	if cached != nil {
-		return cached
-	}
-	if s.client == nil || s.client.DB == nil {
-		return nil
-	}
-	evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StateCreate, "")
-	if err != nil || evt == nil {
-		return nil
-	}
-	createEvt := parseCreateEvent(roomID, evt)
-	if createEvt == nil {
-		return nil
-	}
-	s.mu.Lock()
-	if s.createEvents == nil {
-		s.createEvents = make(map[id.RoomID]*event.Event)
-	}
-	s.createEvents[roomID] = createEvt
-	s.mu.Unlock()
-	return createEvt
-}
-
-func (s *Service) roomPowerLevels(ctx context.Context, roomID id.RoomID) *event.PowerLevelsEventContent {
-	if roomID == "" {
-		return nil
-	}
-	s.mu.Lock()
-	cached := s.powerLevels[roomID]
-	s.mu.Unlock()
-	if cached != nil {
-		if cached.CreateEvent == nil {
-			if createEvt := s.roomCreateEvent(ctx, roomID); createEvt != nil {
-				s.mu.Lock()
-				cached.CreateEvent = createEvt
-				s.mu.Unlock()
-			}
-		}
-		return cached
-	}
-	createEvt := s.roomCreateEvent(ctx, roomID)
-	if s.client == nil || s.client.DB == nil {
-		if createEvt != nil {
-			return &event.PowerLevelsEventContent{CreateEvent: createEvt}
-		}
-		return nil
-	}
-	evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StatePowerLevels, "")
-	if err != nil || evt == nil || len(evt.Content) == 0 {
-		if createEvt != nil {
-			return &event.PowerLevelsEventContent{CreateEvent: createEvt}
-		}
-		return nil
-	}
-	var pl event.PowerLevelsEventContent
-	if err := json.Unmarshal(evt.Content, &pl); err != nil {
-		if createEvt != nil {
-			return &event.PowerLevelsEventContent{CreateEvent: createEvt}
-		}
-		return nil
-	}
-	pl.CreateEvent = createEvt
-	s.mu.Lock()
-	if s.powerLevels == nil {
-		s.powerLevels = make(map[id.RoomID]*event.PowerLevelsEventContent)
-	}
-	s.powerLevels[roomID] = &pl
-	s.mu.Unlock()
-	return &pl
-}
-
 // GetRoomModerationCaps returns the current user's moderation capabilities in roomID.
 func (s *Service) GetRoomModerationCaps(ctx context.Context, roomID id.RoomID) RoomModerationCaps {
 	if roomID == "" {
@@ -146,7 +68,7 @@ func (s *Service) GetRoomModerationCaps(ctx context.Context, roomID id.RoomID) R
 	if selfID == "" {
 		return RoomModerationCaps{}
 	}
-	pl := s.roomPowerLevels(ctx, roomID)
+	pl := s.roomState.PowerLevels(ctx, roomID)
 	if pl == nil {
 		// No power levels event cached yet: default Matrix spec values.
 		return RoomModerationCaps{
@@ -183,7 +105,7 @@ func (s *Service) GetMemberPowerLevel(ctx context.Context, roomID id.RoomID, use
 	if roomID == "" || userID == "" {
 		return 0
 	}
-	pl := s.roomPowerLevels(ctx, roomID)
+	pl := s.roomState.PowerLevels(ctx, roomID)
 	if pl == nil {
 		return 0
 	}

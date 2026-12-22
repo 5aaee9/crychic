@@ -53,7 +53,7 @@ func (s *Service) CanEditSpaceChildren(ctx context.Context, spaceID id.RoomID) b
 
 func (s *Service) canSendState(ctx context.Context, roomID id.RoomID, typ event.Type) bool {
 	self := s.selfUserID()
-	pl := s.roomPowerLevels(ctx, roomID)
+	pl := s.roomState.PowerLevels(ctx, roomID)
 	return self != "" && pl != nil && pl.GetUserLevel(self) >= pl.GetEventLevel(typ)
 }
 
@@ -114,7 +114,7 @@ func (s *Service) admitSpaceMembers(ctx context.Context, roomID, spaceID id.Room
 		return err
 	}
 	version := id.RoomVersion("1")
-	if createEvt := s.roomCreateEvent(ctx, roomID); createEvt != nil && createEvt.Content.AsCreate().RoomVersion != "" {
+	if createEvt := s.roomState.CreateEvent(ctx, roomID); createEvt != nil && createEvt.Content.AsCreate().RoomVersion != "" {
 		version = createEvt.Content.AsCreate().RoomVersion
 	}
 	switch content.JoinRule {
@@ -240,12 +240,7 @@ func (s *Service) sendJoinRules(ctx context.Context, roomID id.RoomID, content e
 	if _, err := s.client.Client.SendStateEvent(ctx, roomID, event.StateJoinRules, "", &content); err != nil {
 		return err
 	}
-	s.mu.Lock()
-	if s.joinRules == nil {
-		s.joinRules = make(map[id.RoomID]event.JoinRule)
-	}
-	s.joinRules[roomID] = content.JoinRule
-	s.mu.Unlock()
+	s.roomState.SetJoinRule(roomID, content.JoinRule)
 	s.notify()
 	return nil
 }

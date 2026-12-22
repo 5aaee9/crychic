@@ -419,7 +419,7 @@ func (s *Service) RedactMessage(ctx context.Context, roomID id.RoomID, eventID i
 	self := s.selfUserID()
 	selfName := ""
 	if self != "" {
-		selfName = s.resolveMemberName(roomID, self)
+		selfName = s.roomState.MemberName(roomID, self)
 	}
 	s.store.WithLock(func(st *state.Store) {
 		st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {

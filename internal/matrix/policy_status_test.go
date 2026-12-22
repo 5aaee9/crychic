@@ -67,7 +67,7 @@ func TestRoomPolicyStatusFromBothForms(t *testing.T) {
 	for _, typ := range msc.RoomPolicy.Reads() {
 		key := ""
 		ev := &database.Event{Type: typ, StateKey: &key, Content: json.RawMessage(`{"via":"policy.example.org"}`), Sender: "@a:x"}
-		if m := (&Service{}).convertStateEvent(ev); m == nil || m.StatusKind != state.StatusPolicyServerSet || m.StatusValue != "policy.example.org" {
+		if m := (&Service{roomState: testRoomState(nil)}).convertStateEvent(ev); m == nil || m.StatusKind != state.StatusPolicyServerSet || m.StatusValue != "policy.example.org" {
 			t.Errorf("%s: status = %+v", typ, m)
 		}
 	}
@@ -83,12 +83,12 @@ func TestPolicyRuleStatusEvent(t *testing.T) {
 		Unsigned: json.RawMessage(`{"prev_content":{"entity":"@spam:example.org","recommendation":"m.ban"}}`),
 		Sender:   "@a:x",
 	}
-	m := (&Service{}).convertStateEvent(ev)
+	m := (&Service{roomState: testRoomState(nil)}).convertStateEvent(ev)
 	if m == nil || m.StatusKind != state.StatusPolicyRuleRemoved || m.PolicyRule == nil || m.PolicyRule.Entity != "@spam:example.org" {
 		t.Fatalf("status = %+v", m)
 	}
 	ev.Unsigned = nil
-	if m := (&Service{}).convertStateEvent(ev); m == nil || m.StatusKind != state.StatusGenericUpdated || m.PolicyRule != nil {
+	if m := (&Service{roomState: testRoomState(nil)}).convertStateEvent(ev); m == nil || m.StatusKind != state.StatusGenericUpdated || m.PolicyRule != nil {
 		t.Fatalf("no prev: status = %+v", m)
 	}
 }

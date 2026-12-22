@@ -10,6 +10,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -18,7 +19,7 @@ import (
 
 func TestDecryptedGallery(t *testing.T) {
 	t.Parallel()
-	msg := (&Service{}).convertEvent(&database.Event{
+	msg := (&Service{roomState: testRoomState(nil)}).convertEvent(&database.Event{
 		ID: "$gallery", RoomID: "!r:example.org", Sender: "@alice:example.org",
 		Type: event.EventEncrypted.Type, DecryptedType: event.EventMessage.Type,
 		Decrypted: []byte(`{"msgtype":"dm.filament.gallery","body":"trip","format":"org.matrix.custom.html","formatted_body":"<b>trip</b>",
@@ -57,7 +58,7 @@ func TestGallerySkipsInvalidItemsButDoesNotForwardThem(t *testing.T) {
 		{"itemtype":"m.file","body":"missing","file":{}},
 		{"itemtype":"m.image","body":"second","url":"mxc://ex/a"}
 	]}`
-	msg := (&Service{}).convertEvent(&database.Event{Type: event.EventMessage.Type, Content: []byte(content)})
+	msg := (&Service{roomState: testRoomState(nil)}).convertEvent(&database.Event{Type: event.EventMessage.Type, Content: []byte(content)})
 	if len(msg.Gallery) != 2 || msg.Gallery[0].Body != "first" || msg.Gallery[1].Body != "second" {
 		t.Fatalf("gallery = %+v, want both occurrences in order", msg.Gallery)
 	}
@@ -68,7 +69,7 @@ func TestGallerySkipsInvalidItemsButDoesNotForwardThem(t *testing.T) {
 
 func TestForwardedGallery(t *testing.T) {
 	t.Parallel()
-	msg := (&Service{}).convertEvent(&database.Event{Type: event.EventMessage.Type,
+	msg := (&Service{roomState: testRoomState(nil)}).convertEvent(&database.Event{Type: event.EventMessage.Type,
 		Content: []byte(`{"msgtype":"m.text","body":"fallback","m.forwarded":{"content":{
 			"msgtype":"m.gallery","body":"","itemtypes":[{"itemtype":"m.image","body":"photo","url":"mxc://ex/photo"}]
 		}}}`),
@@ -83,9 +84,8 @@ func TestGallerySyncEditAndRedaction(t *testing.T) {
 	const room id.RoomID = "!r:example.org"
 	svc := &Service{
 		store: state.NewStore(), eventCache: newEventLRU(8), roomLRU: newRoomLRU(8),
-		memberNames:  make(map[id.RoomID]map[id.UserID]memberMeta),
-		powerLevels:  make(map[id.RoomID]*event.PowerLevelsEventContent),
-		createEvents: make(map[id.RoomID]*event.Event), loadedRooms: make(map[id.RoomID]bool),
+		roomState:   testRoomState(nil),
+		loadedRooms: make(map[id.RoomID]bool),
 	}
 	original := &database.Event{RowID: 1, ID: "$original", RoomID: room, Sender: "@a:example.org", Type: event.EventMessage.Type,
 		Content: []byte(`{"msgtype":"dm.filament.gallery","body":"before","itemtypes":[{"itemtype":"m.file","body":"a","url":"mxc://ex/a"}]}`)}
@@ -116,7 +116,7 @@ func TestGallerySyncEditAndRedaction(t *testing.T) {
 
 func TestEncryptedFileWinsOverStrayURL(t *testing.T) {
 	t.Parallel()
-	msg := (&Service{}).convertEvent(&database.Event{
+	msg := (&Service{roomState: testRoomState(nil)}).convertEvent(&database.Event{
 		ID: "$img", RoomID: "!r:example.org", Sender: "@alice:example.org",
 		Type: event.EventEncrypted.Type, DecryptedType: event.EventMessage.Type,
 		Decrypted: []byte(`{"msgtype":"m.image","body":"a.jpg",

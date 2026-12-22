@@ -140,8 +140,9 @@ func TestSetRoomNotifyLevelReloadsPushRulesSurvivesSync(t *testing.T) {
 	})
 	notified := 0
 	svc := &Service{
-		store:  st,
-		client: hi,
+		roomState: testRoomState(nil),
+		store:     st,
+		client:    hi,
 		onChange: func() {
 			notified++
 		},

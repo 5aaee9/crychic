@@ -100,9 +100,6 @@ type Service struct {
 	// lastNeverSendUnverified tracks the applied key-sharing preference so
 	// outbound session rotation runs only on change, not on every Save.
 	lastNeverSendUnverified atomic.Bool
-	// noNameDisambiguation drops the user ID that a shared display name
-	// would otherwise get.
-	noNameDisambiguation atomic.Bool
 
 	readSaveMu        sync.Mutex
 	pendingReadPos    map[id.RoomID]state.ReadPosition
@@ -146,8 +143,9 @@ type Service struct {
 	typingUntil time.Time
 
 	// sticky holds the rooms' MSC4354 sticky events.
-	sticky *sticky.Tracker
-	calls  *calls.Calls
+	sticky    *sticky.Tracker
+	calls     *calls.Calls
+	roomState *roomStateCache
 
 	mu                sync.Mutex
 	initialLoaded     bool
@@ -159,26 +157,13 @@ type Service struct {
 	paginating        map[id.RoomID]bool
 	focusedPaginating map[focusedPaginateKey]bool
 	roomLRU           *roomLRU
-	memberNames       map[id.RoomID]map[id.UserID]memberMeta
-	// memberNameKeys counts joined and invited members by folded display
-	// name, for the clash check in member_names.go.
-	memberNameKeys            map[id.RoomID]map[string]int
-	thirdPartyInvites         map[id.RoomID]map[string]PendingThirdPartyInvite
-	exchangedThirdPartyTokens map[id.RoomID]map[string]struct{}
-	powerLevels               map[id.RoomID]*event.PowerLevelsEventContent
-	createEvents              map[id.RoomID]*event.Event
-	plMutMu                   sync.Mutex
-	botCommands               botCommandCache
-	joinRules                 map[id.RoomID]event.JoinRule
-	roomJoinRules             map[id.RoomID]event.JoinRule
-	historyVisibility         map[id.RoomID]historyVisibility
-	roomMediaPreview          map[id.RoomID]state.MediaPreviewConfig
-	revealedMedia             map[id.EventID]struct{}
-	canonicalAliases          map[id.RoomID]event.CanonicalAliasEventContent
-	eventCache                *eventLRU
-	replyFetching             map[id.EventID]bool
-	replyMisses               map[id.EventID]bool
-	presenceFetched           map[id.UserID]time.Time
+	plMutMu           sync.Mutex
+	roomMediaPreview  map[id.RoomID]state.MediaPreviewConfig
+	revealedMedia     map[id.EventID]struct{}
+	eventCache        *eventLRU
+	replyFetching     map[id.EventID]bool
+	replyMisses       map[id.EventID]bool
+	presenceFetched   map[id.UserID]time.Time
 	// sentReceipts holds the last receipt sent per room, thread and type.
 	sentReceipts           map[receiptKey]id.EventID
 	presenceInflight       map[id.UserID]bool
@@ -222,12 +207,6 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 		paginating:             make(map[id.RoomID]bool),
 		focusedPaginating:      make(map[focusedPaginateKey]bool),
 		roomLRU:                newRoomLRU(maxLoadedRoomsInMemory),
-		memberNames:            make(map[id.RoomID]map[id.UserID]memberMeta),
-		powerLevels:            make(map[id.RoomID]*event.PowerLevelsEventContent),
-		createEvents:           make(map[id.RoomID]*event.Event),
-		botCommands:            make(botCommandCache),
-		joinRules:              make(map[id.RoomID]event.JoinRule),
-		canonicalAliases:       make(map[id.RoomID]event.CanonicalAliasEventContent),
 		eventCache:             newEventLRU(maxCachedEvents),
 		replyFetching:          make(map[id.EventID]bool),
 		replyMisses:            make(map[id.EventID]bool),
@@ -275,6 +254,7 @@ func (s *Service) initFeatures() {
 			s.notify()
 		}
 	}
+	s.roomState = newRoomStateCache(client)
 	s.conn = conn.New(connHost{s}, client, s.store, s.log)
 	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.isIgnoredSender)
@@ -317,15 +297,15 @@ func (s *Service) Calls() *calls.Calls { return s.calls }
 type callHost struct{ s *Service }
 
 func (h callHost) MemberName(roomID id.RoomID, userID id.UserID) string {
-	return h.s.resolveMemberName(roomID, userID)
+	return h.s.roomState.MemberName(roomID, userID)
 }
 
 func (h callHost) MemberAvatar(roomID id.RoomID, userID id.UserID) id.ContentURIString {
-	return h.s.resolveMemberAvatar(roomID, userID)
+	return h.s.roomState.MemberAvatar(roomID, userID)
 }
 
 func (h callHost) PowerLevels(ctx context.Context, roomID id.RoomID) *event.PowerLevelsEventContent {
-	return h.s.roomPowerLevels(ctx, roomID)
+	return h.s.roomState.PowerLevels(ctx, roomID)
 }
 
 func (h callHost) IsIgnored(userID id.UserID) bool { return h.s.isIgnoredSender(userID) }

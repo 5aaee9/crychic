@@ -227,7 +227,7 @@ func TestEditMediaCaptionRequiresOriginal(t *testing.T) {
 func TestConvertEventEditedMediaCaptionKeepsMedia(t *testing.T) {
 	t.Parallel()
 	const roomID id.RoomID = "!receivedcaption:example.org"
-	svc := &Service{eventCache: newEventLRU(4)}
+	svc := &Service{roomState: testRoomState(nil), eventCache: newEventLRU(4)}
 	original := &database.Event{
 		RowID: 1, ID: "$img", RoomID: roomID, Sender: "@a:example.org", Type: event.EventMessage.Type,
 		Content: []byte(`{"msgtype":"m.image","body":"old","filename":"photo.png","url":"mxc://example.org/img","info":{"mimetype":"image/png","w":10,"h":20}}`),

@@ -17,7 +17,7 @@ import (
 )
 
 func replacesStateService(old ...*database.Event) *Service {
-	s := &Service{eventCache: newEventLRU(16)}
+	s := &Service{roomState: testRoomState(nil), eventCache: newEventLRU(16)}
 	for i, ev := range old {
 		s.eventCache.Put(database.EventRowID(i+1), ev)
 	}

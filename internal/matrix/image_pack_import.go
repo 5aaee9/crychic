@@ -91,7 +91,7 @@ func (s *Service) CanImportImagePack(ctx context.Context, roomID id.RoomID) bool
 		return false
 	}
 	self := s.selfUserID()
-	pl := s.roomPowerLevels(ctx, roomID)
+	pl := s.roomState.PowerLevels(ctx, roomID)
 	return self != "" && pl != nil && pl.GetUserLevel(self) >= pl.GetEventLevel(stateImagePack)
 }
 

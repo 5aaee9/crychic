@@ -79,14 +79,9 @@ func (s *Service) evictInactiveRooms(roomIDs []id.RoomID) {
 	s.mu.Lock()
 	for _, rid := range roomIDs {
 		delete(s.loadedRooms, rid)
-		s.dropMemberNamesLocked(rid)
-		delete(s.thirdPartyInvites, rid)
-		delete(s.exchangedThirdPartyTokens, rid)
-		delete(s.powerLevels, rid)
-		delete(s.createEvents, rid)
-		delete(s.botCommands, rid)
 	}
 	s.mu.Unlock()
+	s.roomState.Evict(roomIDs)
 
 	active := s.ActiveRoom()
 	s.store.WithLock(func(st *state.Store) {

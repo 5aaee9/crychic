@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -201,7 +202,7 @@ func TestApplyReceiptsLockedHandlesPrivateReceipts(t *testing.T) {
 	st.Account.UserID = ownUser
 	st.Timelines[roomID] = []*state.Message{{EventID: evtID, Sender: otherUser, Body: "hi"}}
 
-	svc := &Service{memberNames: make(map[id.RoomID]map[id.UserID]memberMeta)}
+	svc := &Service{roomState: testRoomState(nil)}
 	svc.applyReceiptsLocked(st, roomID, map[id.EventID][]*database.Receipt{
 		evtID: {
 			{UserID: ownUser, EventID: evtID, ReceiptType: event.ReceiptTypeReadPrivate, Timestamp: jsontime.UnixMilliNow()},

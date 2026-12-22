@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -71,9 +72,10 @@ func TestShouldShowMediaPreviewResolution(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := &Service{
 				store:            state.NewStore(),
-				roomJoinRules:    map[id.RoomID]event.JoinRule{room: tt.rule},
+				roomState:        testRoomState(nil),
 				roomMediaPreview: map[id.RoomID]state.MediaPreviewConfig{room: {MediaPreviews: tt.room}},
 			}
+			svc.roomState.SetJoinRule(room, tt.rule)
 			svc.store.WithLock(func(st *state.Store) { st.Account.MediaPreview.MediaPreviews = tt.global })
 			if got := svc.ShouldShowMediaPreview(room); got != tt.want {
 				t.Fatalf("ShouldShowMediaPreview = %v, want %v", got, tt.want)
@@ -87,10 +89,12 @@ func TestShouldShowMediaPreviewPrefersPendingJoinRule(t *testing.T) {
 	const room = id.RoomID("!r:example.org")
 	svc := &Service{
 		store:            state.NewStore(),
-		joinRules:        map[id.RoomID]event.JoinRule{room: event.JoinRuleInvite},
-		roomJoinRules:    map[id.RoomID]event.JoinRule{room: event.JoinRulePublic},
+		roomState:        testRoomState(nil),
 		roomMediaPreview: map[id.RoomID]state.MediaPreviewConfig{room: {}},
 	}
+	key := ""
+	svc.roomState.Put(room, &database.Event{Type: event.StateJoinRules.Type, StateKey: &key, Content: []byte(`{"join_rule":"public"}`)})
+	svc.roomState.SetJoinRule(room, event.JoinRuleInvite)
 	svc.store.WithLock(func(st *state.Store) { st.Account.MediaPreview.MediaPreviews = state.MediaPreviewPrivate })
 	if !svc.ShouldShowMediaPreview(room) {
 		t.Fatal("pending invite join rule should make the room private")

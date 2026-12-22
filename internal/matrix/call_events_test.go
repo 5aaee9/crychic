@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -19,12 +20,12 @@ func TestConvertCallEvents(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!call:example.org")
 	s := &Service{
-		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 			rid: {
 				"@alice:example.org": {DisplayName: "Alice", Membership: "join"},
 				"@bob:example.org":   {DisplayName: "Bob", Membership: "join"},
 			},
-		},
+		}),
 	}
 
 	cases := []struct {
@@ -211,11 +212,11 @@ func TestRedactedCallEventAndDecryptedSignalingCleanup(t *testing.T) {
 	st := state.NewStore()
 	s := &Service{
 		store: st,
-		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 			rid: {
 				"@alice:example.org": {DisplayName: "Alice", Membership: "join"},
 			},
-		},
+		}),
 	}
 
 	// Redacted call invite renders as a redacted message, not a call status event.

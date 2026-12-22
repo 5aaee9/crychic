@@ -15,7 +15,7 @@ import (
 func TestConvertEventSendState(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!send:example.org")
-	s := &Service{}
+	s := &Service{roomState: testRoomState(nil)}
 	conv := func(evID id.EventID, sendErr string) (pending bool, errText string) {
 		t.Helper()
 		msg := s.convertEvent(&database.Event{
@@ -48,7 +48,7 @@ func TestConvertEventSendState(t *testing.T) {
 
 func TestConvertEventReadsVideoThumbnailAndDuration(t *testing.T) {
 	t.Parallel()
-	s := &Service{}
+	s := &Service{roomState: testRoomState(nil)}
 	conv := func(content string) (thumb id.ContentURIString, encrypted bool, mime string, dur time.Duration) {
 		t.Helper()
 		msg := s.convertEvent(&database.Event{
@@ -71,7 +71,7 @@ func TestConvertEventReadsVideoThumbnailAndDuration(t *testing.T) {
 
 func TestConvertEventIsAnimated(t *testing.T) {
 	t.Parallel()
-	s := &Service{}
+	s := &Service{roomState: testRoomState(nil)}
 	conv := func(info string) *bool {
 		t.Helper()
 		msg := s.convertEvent(&database.Event{

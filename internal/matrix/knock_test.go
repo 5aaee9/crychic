@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -161,16 +162,16 @@ func TestKnockRequestsFromMembers(t *testing.T) {
 func TestBuildMembersSkipsKnocks(t *testing.T) {
 	t.Parallel()
 	const roomID = id.RoomID("!r:example.org")
-	s := &Service{memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+	s := &Service{roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 		roomID: {
 			"@member:example.org":  {DisplayName: "Member", Membership: "join"},
 			"@invited:example.org": {DisplayName: "Invited", Membership: "invite"},
 			"@knock:example.org":   {DisplayName: "Knock", Membership: "knock"},
 			"@left:example.org":    {DisplayName: "Left", Membership: "leave"},
 		},
-	}}
+	})}
 	var got []id.UserID
-	for _, m := range s.buildMembersLocked(roomID) {
+	for _, m := range s.roomState.Members(roomID, false) {
 		got = append(got, m.UserID)
 	}
 	slices.Sort(got)

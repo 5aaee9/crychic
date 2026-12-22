@@ -44,8 +44,9 @@ func newMutualRoomsTestService(t *testing.T, handler http.HandlerFunc, spec *mau
 		}
 	})
 	return &Service{
-		store:  st,
-		client: profileTestClient(cli),
+		roomState: testRoomState(nil),
+		store:     st,
+		client:    profileTestClient(cli),
 	}
 }
 

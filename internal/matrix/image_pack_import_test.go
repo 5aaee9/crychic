@@ -70,9 +70,7 @@ func allowImagePackImport(t *testing.T, svc *Service) {
 		st.Account.UserID = inviteSelf
 		st.Rooms[packImportRoom] = &state.Room{ID: packImportRoom, IsSpace: true}
 	})
-	svc.mu.Lock()
-	defer svc.mu.Unlock()
-	svc.powerLevels[packImportRoom] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 60}, Events: map[string]int{stateImagePack.Type: 60}}
+	svc.roomState.SetPowerLevels(packImportRoom, &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 60}, Events: map[string]int{stateImagePack.Type: 60}}, false)
 }
 
 func TestImagePackImportPublishesAfterUpload(t *testing.T) {
@@ -247,7 +245,7 @@ func TestImagePackImportChecksStateEventPermission(t *testing.T) {
 	t.Parallel()
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Errorf("unexpected %s %s", r.Method, r.URL.Path) }))
 	allowImagePackImport(t, svc)
-	svc.powerLevels[packImportRoom].SetUserLevel(inviteSelf, 59)
+	svc.roomState.PowerLevels(t.Context(), packImportRoom).SetUserLevel(inviteSelf, 59)
 	if _, err := svc.PrepareImagePackImport(t.Context(), "unused.zip", ImagePackImportTarget{RoomID: packImportRoom}); !errors.Is(err, mautrix.MForbidden) {
 		t.Fatalf("expected state permission denial, got %v", err)
 	}

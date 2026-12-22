@@ -64,7 +64,7 @@ func newMemberNamesService(t *testing.T) (*Service, id.RoomID) {
 	st.WithLock(func(s *state.Store) {
 		s.Account.UserID = "@me:example.org"
 	})
-	return &Service{store: st, memberNames: make(map[id.RoomID]map[id.UserID]memberMeta)}, "!room:example.org"
+	return &Service{store: st, roomState: testRoomState(nil)}, "!room:example.org"
 }
 
 func ingestMembers(svc *Service, roomID id.RoomID, evts ...*database.Event) {
@@ -113,7 +113,7 @@ func TestMemberNamesClashAmongJoinedAndInvited(t *testing.T) {
 		if got[uid] != name {
 			t.Errorf("member %s = %q, want %q", uid, got[uid], name)
 		}
-		if r := svc.resolveMemberName(rid, uid); r != name {
+		if r := svc.roomState.MemberName(rid, uid); r != name {
 			t.Errorf("resolveMemberName(%s) = %q, want %q", uid, r, name)
 		}
 	}
@@ -121,7 +121,7 @@ func TestMemberNamesClashAmongJoinedAndInvited(t *testing.T) {
 		"@gone:example.org":  "Bob (@gone:example.org)",
 		"@knock:example.org": "Bob (@knock:example.org)",
 	} {
-		if r := svc.resolveMemberName(rid, uid); r != name {
+		if r := svc.roomState.MemberName(rid, uid); r != name {
 			t.Errorf("resolveMemberName(%s) = %q, want %q", uid, r, name)
 		}
 	}
@@ -194,7 +194,7 @@ func TestMemberNamesFollowJoinsLeavesAndRenames(t *testing.T) {
 	ingestMembers(svc, rid, memberEvent(mallory, 3, `{"membership":"join","displayname":"ALİCE"}`))
 	// The dotted capital I folds to i plus a combining dot, which is dropped.
 	check("same name joins", "Alice (@alice:example.org)")
-	if got := svc.resolveMemberName(rid, mallory); got != "ALİCE (@mallory:evil.example)" {
+	if got := svc.roomState.MemberName(rid, mallory); got != "ALİCE (@mallory:evil.example)" {
 		t.Errorf("newcomer = %q", got)
 	}
 
@@ -238,7 +238,7 @@ func TestMemberNamesLeaveKeepsName(t *testing.T) {
 		memberEvent("@a1:example.org", 1, `{"membership":"join","displayname":"Alice"}`),
 		memberEvent("@a1:example.org", 2, `{"membership":"leave"}`),
 	)
-	if got := svc.resolveMemberName(rid, "@a1:example.org"); got != "Alice" {
+	if got := svc.roomState.MemberName(rid, "@a1:example.org"); got != "Alice" {
 		t.Fatalf("left member = %q, want Alice", got)
 	}
 }
@@ -251,11 +251,9 @@ func TestMemberNamesDropRoom(t *testing.T) {
 		memberEvent("@a1:example.org", 1, `{"membership":"join","displayname":"Alice"}`),
 		memberEvent("@a2:example.org", 2, `{"membership":"join","displayname":"Alice"}`),
 	)
-	svc.mu.Lock()
-	svc.dropMemberNamesLocked(rid)
-	svc.mu.Unlock()
+	svc.roomState.Evict([]id.RoomID{rid})
 	ingestMembers(svc, rid, memberEvent("@a1:example.org", 3, `{"membership":"join","displayname":"Alice"}`))
-	if got := svc.resolveMemberName(rid, "@a1:example.org"); got != "Alice" {
+	if got := svc.roomState.MemberName(rid, "@a1:example.org"); got != "Alice" {
 		t.Fatalf("after reload = %q, want Alice", got)
 	}
 }

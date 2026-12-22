@@ -168,7 +168,7 @@ func (s *Service) resolveMissingPinnedEvents(roomID id.RoomID, ids []id.EventID)
 		if sender, ok := mxerr.IgnoredSender(err); ok {
 			var senderName string
 			if sender != "" {
-				senderName = s.resolveMemberName(roomID, sender)
+				senderName = s.roomState.MemberName(roomID, sender)
 			}
 			m = &state.Message{EventID: eid, Sender: sender, SenderName: senderName, IsIgnored: true}
 		} else if err == nil {

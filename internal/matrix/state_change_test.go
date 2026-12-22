@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"crychic/internal/hicli/database"
+
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -25,7 +26,7 @@ func stateChangeEvent(typ, content, unsigned string) *database.Event {
 
 func TestServerACLChange(t *testing.T) {
 	t.Parallel()
-	s := &Service{}
+	s := &Service{roomState: testRoomState(nil)}
 	m := s.convertEvent(stateChangeEvent(event.StateServerACL.Type,
 		`{"allow":["*"],"deny":["evil.org","*.spam.net"],"allow_ip_literals":false}`,
 		`{"prev_content":{"allow":["*"],"deny":["evil.org","old.org"]}}`))
@@ -49,9 +50,9 @@ func TestServerACLChange(t *testing.T) {
 func TestPowerLevelChange(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!r:example.org")
-	s := &Service{memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+	s := &Service{roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 		rid: {"@bob:example.org": {DisplayName: "Bob", Membership: "join"}},
-	}}
+	})}
 	prev := `{"prev_content":{"users":{"@alice:example.org":100,"@bob:example.org":0}}}`
 
 	single := s.convertEvent(stateChangeEvent(event.StatePowerLevels.Type,

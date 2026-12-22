@@ -36,7 +36,7 @@ func galleryUploads() []*media.UploadedMedia {
 func TestGallerySendRoundTrip(t *testing.T) {
 	t.Parallel()
 	const roomID id.RoomID = "!r:example.org"
-	svc := &Service{store: state.NewStore(), eventCache: newEventLRU(8)}
+	svc := &Service{roomState: testRoomState(nil), store: state.NewStore(), eventCache: newEventLRU(8)}
 	gallery := Gallery{Items: galleryUploads(), Caption: "**trip**", Formatted: true,
 		Relation: Relation{Thread: "$root", ReplyTo: &state.ReplyRef{EventID: "$reply", Sender: "@alice:x"}},
 		Previews: []*event.BeeperLinkPreview{{MatchedURL: "https://example.org"}},

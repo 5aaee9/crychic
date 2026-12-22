@@ -10,6 +10,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/state"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
@@ -17,9 +18,9 @@ import (
 func TestConvertEventPerMessageProfile(t *testing.T) {
 	rid := id.RoomID("!pmp:example.org")
 	sender := id.UserID("@alice:example.org")
-	s := &Service{memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+	s := &Service{roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 		rid: {sender: {DisplayName: "Alice", AvatarMXC: "mxc://example.org/account", Membership: "join"}},
-	}}
+	})}
 	content, err := json.Marshal(map[string]any{
 		"msgtype":        "m.text",
 		"body":           "Persona: hello",
@@ -65,9 +66,9 @@ func TestConvertEventPerMessageProfile(t *testing.T) {
 func TestPerMessageProfileStableAndFallbacks(t *testing.T) {
 	rid := id.RoomID("!pmp-fallback:example.org")
 	sender := id.UserID("@alice:example.org")
-	s := &Service{memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+	s := &Service{roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 		rid: {sender: {DisplayName: "Alice", AvatarMXC: "mxc://example.org/alice", Membership: "join"}},
-	}}
+	})}
 	convert := func(content string) *state.Message {
 		t.Helper()
 		msg := s.convertEvent(&database.Event{
@@ -125,9 +126,9 @@ func TestPerMessageProfileEdit(t *testing.T) {
 	rid := id.RoomID("!pmp-edit:example.org")
 	sender := id.UserID("@alice:example.org")
 	s := &Service{
-		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 			rid: {sender: {DisplayName: "Alice", AvatarMXC: "mxc://example.org/alice", Membership: "join"}},
-		},
+		}),
 		eventCache: newEventLRU(8),
 	}
 	s.eventCache.Put(2, &database.Event{

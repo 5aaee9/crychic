@@ -178,23 +178,6 @@ func applyLocalReactionDeltaLocked(st *state.Store, roomID id.RoomID, eventID id
 	})
 }
 
-func parseCreateEvent(roomID id.RoomID, ev *database.Event) *event.Event {
-	if ev == nil || len(ev.Content) == 0 {
-		return nil
-	}
-	var cc event.CreateEventContent
-	if err := json.Unmarshal(ev.Content, &cc); err != nil {
-		return nil
-	}
-	return &event.Event{
-		Type:    event.StateCreate,
-		ID:      ev.ID,
-		RoomID:  roomID,
-		Sender:  ev.Sender,
-		Content: event.Content{Parsed: &cc},
-	}
-}
-
 func isPolicyRoom(t string) bool { return slices.Contains(msc.PolicyRoomType.Reads(), t) }
 
 func (s *Service) convertRoom(r *database.Room, prev *state.Room) *state.Room {
@@ -883,14 +866,14 @@ func (s eventDecoder) resolveMemberName(roomID id.RoomID, uid id.UserID) string 
 	if s.members != nil {
 		return string(uid)
 	}
-	return s.Service.resolveMemberName(roomID, uid)
+	return s.roomState.MemberName(roomID, uid)
 }
 
 func (s eventDecoder) resolveMemberAvatar(roomID id.RoomID, uid id.UserID) id.ContentURIString {
 	if s.members != nil {
 		return s.members[uid].AvatarMXC
 	}
-	return s.Service.resolveMemberAvatar(roomID, uid)
+	return s.roomState.MemberAvatar(roomID, uid)
 }
 
 func (s *Service) convertEvent(ev *database.Event) *state.Message {
@@ -1167,13 +1150,13 @@ func (s *Service) replyRefWithEdit(ev, edit *database.Event) *state.ReplyRef {
 		evtType = ev.DecryptedType
 		raw = ev.Decrypted
 	}
-	senderName := s.resolveMemberName(ev.RoomID, ev.Sender)
+	senderName := s.roomState.MemberName(ev.RoomID, ev.Sender)
 	ref := &state.ReplyRef{
 		EventID:         ev.ID,
 		Sender:          ev.Sender,
 		SenderName:      senderName,
 		SenderAbbr:      state.AbbrFor(senderName),
-		SenderAvatarMXC: s.resolveMemberAvatar(ev.RoomID, ev.Sender),
+		SenderAvatarMXC: s.roomState.MemberAvatar(ev.RoomID, ev.Sender),
 		IsSticker:       evtType == event.EventSticker.Type,
 		IsRedacted:      ev.RedactedBy != "",
 		ColorIndex:      state.ColorIndexFor(string(ev.Sender)),

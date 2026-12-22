@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"crychic/internal/hicli/database"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -54,9 +55,9 @@ func TestConvertEventUnrenderable(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!unrender:example.org")
 	s := &Service{
-		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 			rid: {"@alice:example.org": {DisplayName: "Alice", Membership: "join"}},
-		},
+		}),
 	}
 	ev := &database.Event{
 		ID:      "$img",

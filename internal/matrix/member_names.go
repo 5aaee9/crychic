@@ -4,7 +4,6 @@ import (
 	"strings"
 	"unicode"
 
-	"crychic/internal/state"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 	"maunium.net/go/mautrix/event"
@@ -15,7 +14,7 @@ import (
 // not unique among the room's joined and invited members, so that no one can
 // pass for another member (Matrix spec, "Calculating the display name for a
 // user"). Names are compared after folding away case, accents, invisible
-// characters and width variants, so look-alikes clash too. s.memberNameKeys
+// characters and width variants, so look-alikes clash too. memberNameKeys
 // counts the joined and invited members of each room by folded name.
 
 // countsTowardNameClash reports whether a member with this membership takes
@@ -123,25 +122,22 @@ func memberLabel(uid id.UserID, name string, others int) string {
 	return shown
 }
 
-// setMemberMetaLocked records uid's member state in roomID and keeps the
-// clash counts in step. s.mu must be held.
-func (s *Service) setMemberMetaLocked(roomID id.RoomID, uid id.UserID, meta memberMeta) {
-	if s.memberNames == nil {
-		s.memberNames = make(map[id.RoomID]map[id.UserID]memberMeta)
-	}
-	members := s.memberNames[roomID]
+// setMemberLocked records uid's member state in roomID and keeps the
+// clash counts in step. c.mu must be held.
+func (c *roomStateCache) setMemberLocked(roomID id.RoomID, uid id.UserID, meta memberMeta) {
+	members := c.memberNames[roomID]
 	if members == nil {
 		members = make(map[id.UserID]memberMeta)
-		s.memberNames[roomID] = members
+		c.memberNames[roomID] = members
 	}
 	if prev, ok := members[uid]; ok {
-		s.countMemberNameLocked(roomID, prev, -1)
+		c.countMemberNameLocked(roomID, prev, -1)
 	}
 	members[uid] = meta
-	s.countMemberNameLocked(roomID, meta, 1)
+	c.countMemberNameLocked(roomID, meta, 1)
 }
 
-func (s *Service) countMemberNameLocked(roomID id.RoomID, meta memberMeta, delta int) {
+func (c *roomStateCache) countMemberNameLocked(roomID id.RoomID, meta memberMeta, delta int) {
 	if !countsTowardNameClash(meta.Membership) {
 		return
 	}
@@ -149,16 +145,13 @@ func (s *Service) countMemberNameLocked(roomID id.RoomID, meta memberMeta, delta
 	if key == "" {
 		return
 	}
-	if s.memberNameKeys == nil {
-		s.memberNameKeys = make(map[id.RoomID]map[string]int)
-	}
-	counts := s.memberNameKeys[roomID]
+	counts := c.memberNameKeys[roomID]
 	if counts == nil {
 		if delta < 0 {
 			return
 		}
 		counts = make(map[string]int)
-		s.memberNameKeys[roomID] = counts
+		c.memberNameKeys[roomID] = counts
 	}
 	if n := counts[key] + delta; n > 0 {
 		counts[key] = n
@@ -167,25 +160,12 @@ func (s *Service) countMemberNameLocked(roomID id.RoomID, meta memberMeta, delta
 	}
 }
 
-// dropMemberNamesLocked forgets roomID's member state. s.mu must be held.
-func (s *Service) dropMemberNamesLocked(roomID id.RoomID) {
-	delete(s.memberNames, roomID)
-	delete(s.memberNameKeys, roomID)
-}
-
-// clearMemberNamesLocked forgets the member state of every room. s.mu must be
-// held.
-func (s *Service) clearMemberNamesLocked() {
-	clear(s.memberNames)
-	clear(s.memberNameKeys)
-}
-
 // memberLabelLocked is memberLabel for a member whose state roomID holds.
-// s.mu must be held.
-func (s *Service) memberLabelLocked(roomID id.RoomID, uid id.UserID, meta memberMeta) string {
+// c.mu must be held.
+func (c *roomStateCache) memberLabelLocked(roomID id.RoomID, uid id.UserID, meta memberMeta) string {
 	others := 0
-	if key := memberNameKey(meta.DisplayName); key != "" && !s.noNameDisambiguation.Load() {
-		others = s.memberNameKeys[roomID][key]
+	if key := memberNameKey(meta.DisplayName); key != "" && !c.noNameDisambiguation {
+		others = c.memberNameKeys[roomID][key]
 		if countsTowardNameClash(meta.Membership) {
 			others--
 		}
@@ -204,38 +184,21 @@ func hasNameClash(counts map[string]int) bool {
 	return false
 }
 
-// SetNameDisambiguation sets whether a display name that another member of
-// the room shares shows the user ID beside it, and relabels the loaded rooms
-// where a name is shared. It walks every member of those rooms, so callers on
-// the UI thread run it in the background.
-func (s *Service) SetNameDisambiguation(on bool) {
-	if s == nil || s.noNameDisambiguation.Swap(!on) == !on || s.store == nil {
-		return
+// SetNameDisambiguation sets whether a display name that another member of the
+// room shares shows the user ID beside it. It returns the rooms whose labels
+// this changes.
+func (c *roomStateCache) SetNameDisambiguation(on bool) []id.RoomID {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.noNameDisambiguation == !on {
+		return nil
 	}
-	s.mu.Lock()
+	c.noNameDisambiguation = !on
 	var rooms []id.RoomID
-	for roomID, counts := range s.memberNameKeys {
+	for roomID, counts := range c.memberNameKeys {
 		if hasNameClash(counts) {
 			rooms = append(rooms, roomID)
 		}
 	}
-	s.mu.Unlock()
-	if len(rooms) == 0 {
-		return
-	}
-	s.store.WithLock(func(st *state.Store) {
-		for _, roomID := range rooms {
-			encrypted := false
-			if r := st.Rooms[roomID]; r != nil {
-				encrypted = r.IsEncrypted
-			}
-			s.mu.Lock()
-			members := s.buildMembersWithEncryptionLocked(roomID, encrypted)
-			s.mu.Unlock()
-			st.Members[roomID] = members
-			st.MembersRev[roomID]++
-			s.backfillTimelineProfilesLocked(st, roomID)
-		}
-	})
-	s.notify()
+	return rooms
 }

@@ -18,6 +18,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/state"
+
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -94,9 +95,9 @@ func newRoomProfileTestService(t *testing.T, self id.UserID, rid id.RoomID, acco
 	})
 
 	svc := &Service{
-		store:       st,
-		client:      &hicli.HiClient{Client: cli},
-		memberNames: make(map[id.RoomID]map[id.UserID]memberMeta),
+		store:     st,
+		client:    &hicli.HiClient{Client: cli},
+		roomState: testRoomState(nil),
 	}
 	return svc, &sent, &mu
 }
@@ -109,8 +110,7 @@ func TestOwnRoomProfileUpdateClearAndReset(t *testing.T) {
 	)
 	svc, sent, mu := newRoomProfileTestService(t, self, rid, "Alice Account", "mxc://example.org/account")
 
-	svc.mu.Lock()
-	svc.cacheStateEventLocked(rid, &database.Event{
+	svc.roomState.Put(rid, &database.Event{
 		ID:       "$join",
 		RoomID:   rid,
 		Sender:   self,
@@ -118,7 +118,6 @@ func TestOwnRoomProfileUpdateClearAndReset(t *testing.T) {
 		StateKey: ptr.Ptr(string(self)),
 		Content:  []byte(`{"membership":"join","displayname":"OldNick","avatar_url":"mxc://example.org/old","join_authorised_via_users_server":"@mod:example.org"}`),
 	})
-	svc.mu.Unlock()
 
 	// 1. Update display name preserves avatar and drops join_authorised_via_users_server.
 	if err := svc.SetOwnRoomDisplayName(context.Background(), rid, "Room Alice"); err != nil {
@@ -214,31 +213,29 @@ func TestCacheStateEventJoinedClearsEmptyProfileWhileLeavePreserves(t *testing.T
 		bob   = id.UserID("@bob:example.org")
 		rid   = id.RoomID("!cache:example.org")
 	)
-	svc := &Service{memberNames: make(map[id.RoomID]map[id.UserID]memberMeta)}
-	svc.mu.Lock()
-	defer svc.mu.Unlock()
+	svc := &Service{roomState: testRoomState(nil)}
 
-	svc.cacheStateEventLocked(rid, &database.Event{
+	svc.roomState.Put(rid, &database.Event{
 		Type: event.StateMember.Type, StateKey: ptr.Ptr(string(alice)),
 		Content: []byte(`{"membership":"join","displayname":"Alice","avatar_url":"mxc://example.org/a"}`),
 	})
-	svc.cacheStateEventLocked(rid, &database.Event{
+	svc.roomState.Put(rid, &database.Event{
 		Type: event.StateMember.Type, StateKey: ptr.Ptr(string(alice)),
 		Content: []byte(`{"membership":"join","displayname":"Alice"}`),
 	})
-	if got := svc.memberNames[rid][alice]; got.AvatarMXC != "" || got.DisplayName != "Alice" {
+	if got, _ := svc.roomState.Member(rid, alice); got.AvatarMXC != "" || got.DisplayName != "Alice" {
 		t.Fatalf("joined member did not clear removed avatar: %+v", got)
 	}
 
-	svc.cacheStateEventLocked(rid, &database.Event{
+	svc.roomState.Put(rid, &database.Event{
 		Type: event.StateMember.Type, StateKey: ptr.Ptr(string(bob)),
 		Content: []byte(`{"membership":"join","displayname":"Bob","avatar_url":"mxc://example.org/b"}`),
 	})
-	svc.cacheStateEventLocked(rid, &database.Event{
+	svc.roomState.Put(rid, &database.Event{
 		Type: event.StateMember.Type, StateKey: ptr.Ptr(string(bob)),
 		Content: []byte(`{"membership":"leave"}`),
 	})
-	if got := svc.memberNames[rid][bob]; got.DisplayName != "Bob" || got.AvatarMXC != "mxc://example.org/b" || got.Membership != "leave" {
+	if got, _ := svc.roomState.Member(rid, bob); got.DisplayName != "Bob" || got.AvatarMXC != "mxc://example.org/b" || got.Membership != "leave" {
 		t.Fatalf("left member did not preserve historical profile: %+v", got)
 	}
 }

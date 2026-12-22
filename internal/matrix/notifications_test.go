@@ -277,9 +277,9 @@ func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 		notifications: q,
 		roomLRU:       newRoomLRU(4),
 		eventCache:    newEventLRU(4),
-		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
 			"!mentions:example.org": {"@alice:example.org": {AvatarMXC: "mxc://example.org/alice"}},
-		},
+		}),
 	}
 	msgEvt := &database.Event{
 		ID:      "$e1",
@@ -322,7 +322,7 @@ func TestNotificationPictureFollowsEncryptionAndMediaPreviews(t *testing.T) {
 		s.Rooms[plain] = &state.Room{ID: plain}
 		s.Rooms[secret] = &state.Room{ID: secret, IsEncrypted: true}
 	})
-	svc := &Service{store: st, roomLRU: newRoomLRU(4), eventCache: newEventLRU(4)}
+	svc := &Service{roomState: testRoomState(nil), store: st, roomLRU: newRoomLRU(4), eventCache: newEventLRU(4)}
 	photo := func(roomID id.RoomID) *database.Event {
 		return &database.Event{
 			ID: "$p", RoomID: roomID, Type: "m.room.message", Sender: "@alice:example.org",
@@ -365,6 +365,7 @@ func TestDispatchNotificationsNotifiesFollowedThreadsOnly(t *testing.T) {
 			map[id.EventID]bool{"$mine": true})
 	})
 	svc := &Service{
+		roomState:     testRoomState(nil),
 		prefs:         config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences()),
 		store:         st,
 		notifications: q,

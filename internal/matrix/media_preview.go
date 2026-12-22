@@ -188,54 +188,31 @@ func (s *Service) setRoomMediaPreviewLocked(roomID id.RoomID, cfg state.MediaPre
 // joined room, reading the local database once for rooms sync has not
 // reported yet.
 func (s *Service) roomPreviewInputs(roomID id.RoomID) (state.MediaPreviewConfig, event.JoinRule) {
+	return s.roomMediaPreviewConfig(roomID), s.roomState.JoinRule(roomID)
+}
+
+func (s *Service) roomMediaPreviewConfig(roomID id.RoomID) state.MediaPreviewConfig {
 	s.mu.Lock()
-	cfg, haveCfg := s.roomMediaPreview[roomID]
-	rule, haveRule := s.joinRules[roomID]
-	if !haveRule {
-		rule, haveRule = s.roomJoinRules[roomID]
-	}
+	cfg, ok := s.roomMediaPreview[roomID]
 	s.mu.Unlock()
-	if haveCfg && haveRule {
-		return cfg, rule
-	}
-	if s.client == nil || s.client.DB == nil || s.client.Account == nil {
-		return cfg, rule
+	if ok || s.client == nil || s.client.DB == nil || s.client.Account == nil {
+		return cfg
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if !haveCfg {
-		ad, err := s.storedMediaPreview(ctx, roomID, msc.MediaPreviewConfig.Reads())
-		if err == nil {
-			if ad != nil {
-				cfg = parseMediaPreviewConfig(ad.Content)
-			}
-			s.mu.Lock()
-			if _, ok := s.roomMediaPreview[roomID]; !ok {
-				s.setRoomMediaPreviewLocked(roomID, cfg)
-			}
-			s.mu.Unlock()
-		}
+	ad, err := s.storedMediaPreview(ctx, roomID, msc.MediaPreviewConfig.Reads())
+	if err != nil {
+		return cfg
 	}
-	if !haveRule {
-		evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StateJoinRules, "")
-		if err == nil {
-			if evt != nil {
-				var c event.JoinRulesEventContent
-				if json.Unmarshal(evt.Content, &c) == nil {
-					rule = c.JoinRule
-				}
-			}
-			s.mu.Lock()
-			if _, ok := s.roomJoinRules[roomID]; !ok {
-				if s.roomJoinRules == nil {
-					s.roomJoinRules = make(map[id.RoomID]event.JoinRule)
-				}
-				s.roomJoinRules[roomID] = rule
-			}
-			s.mu.Unlock()
-		}
+	if ad != nil {
+		cfg = parseMediaPreviewConfig(ad.Content)
 	}
-	return cfg, rule
+	s.mu.Lock()
+	if _, ok := s.roomMediaPreview[roomID]; !ok {
+		s.setRoomMediaPreviewLocked(roomID, cfg)
+	}
+	s.mu.Unlock()
+	return cfg
 }
 
 func (s *Service) globalMediaPreview() state.MediaPreviewConfig {

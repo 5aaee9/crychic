@@ -8,6 +8,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -17,7 +18,7 @@ import (
 func TestReplyToEditedTargetShowsNewContent(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!reply:example.org")
-	s := &Service{eventCache: newEventLRU(8)}
+	s := &Service{roomState: testRoomState(nil), eventCache: newEventLRU(8)}
 	s.eventCache.Put(1, &database.Event{
 		RowID: 1, ID: "$a", RoomID: rid, Sender: "@a:example.org", Type: event.EventMessage.Type,
 		Content:       []byte(`{"msgtype":"m.text","body":"before"}`),
@@ -53,13 +54,11 @@ func TestSyncRefreshesRepliesToUnloadedTarget(t *testing.T) {
 		})
 	})
 	svc := &Service{
-		store:        st,
-		memberNames:  make(map[id.RoomID]map[id.UserID]memberMeta),
-		powerLevels:  make(map[id.RoomID]*event.PowerLevelsEventContent),
-		createEvents: make(map[id.RoomID]*event.Event),
-		eventCache:   newEventLRU(1), // The target evicts its edit before previews refresh.
-		loadedRooms:  make(map[id.RoomID]bool),
-		roomLRU:      newRoomLRU(16),
+		store:       st,
+		roomState:   testRoomState(nil),
+		eventCache:  newEventLRU(1), // The target evicts its edit before previews refresh.
+		loadedRooms: make(map[id.RoomID]bool),
+		roomLRU:     newRoomLRU(16),
 	}
 	target := func() *database.Event {
 		return &database.Event{
