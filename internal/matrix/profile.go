@@ -242,3 +242,10 @@ func (s *Service) lookupCachedUser(ctx context.Context, userID id.UserID) (Direc
 	}
 	return DirectoryUser{UserID: userID, DisplayName: *p.displayName, AvatarMXC: *p.avatarMXC}, nil
 }
+
+// DirectoryUser is one user found in the homeserver's user directory.
+type DirectoryUser struct {
+	UserID      id.UserID
+	DisplayName string
+	AvatarMXC   id.ContentURIString
+}

@@ -176,13 +176,6 @@ func (s *Service) directoryServer(server string) string {
 	return server
 }
 
-// DirectoryUser is one user found in the homeserver's user directory.
-type DirectoryUser struct {
-	UserID      id.UserID
-	DisplayName string
-	AvatarMXC   id.ContentURIString
-}
-
 // UserDirectoryResult holds a user directory search. Limited reports that the
 // homeserver had more matches than it returned.
 type UserDirectoryResult struct {
