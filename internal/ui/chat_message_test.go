@@ -751,8 +751,8 @@ func TestCopyMessageLinkAndPropertiesDialog(t *testing.T) {
 	// Enable Inspect Source via Development settings.
 	a.openSettingsTab("development")
 	app.Advance(0)
-	app.Find("text:Show Inspect Source in right-click menu")
-	app.Press("role:switch Show Inspect Source in right-click menu")
+	app.Find("text:Show Inspect Source")
+	app.Press("role:switch Show Inspect Source")
 	app.Advance(0)
 	a.settingsOpen.Set(false)
 	app.Advance(0)

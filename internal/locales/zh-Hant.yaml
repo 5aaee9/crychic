@@ -866,8 +866,8 @@ settingsAboutAckUser: "感謝我們的使用者 {user} 的支援，希望你能�
 settingsAboutAckThanks: "感謝各位的支援與貢獻！"
 settingsDevGroupTools: 開發者工具
 settingsDevReset: 重置開發者設定
-settingsDevShowProperties: 在右鍵選單中顯示審查原始碼
-settingsDevShowPropertiesDesc: 用於使用者與訊息的右鍵選單
+settingsDevShowProperties: 顯示審查原始碼
+settingsDevShowPropertiesDesc: 查看帳戶、房間狀態等的原始資料
 settingsDevAccountData: 帳戶資料
 settingsDevAccountDataDesc: 查看此帳戶儲存的資料。
 settingsDevAccountDataNone: 沒有帳戶資料

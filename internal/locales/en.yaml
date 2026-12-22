@@ -1034,8 +1034,8 @@ settingsAboutAckUser: "We thank our user {user} for their support. We hope you f
 settingsAboutAckThanks: "Thank you all!"
 settingsDevGroupTools: Developer Tools
 settingsDevReset: Reset development settings
-settingsDevShowProperties: Show Inspect Source in right-click menu
-settingsDevShowPropertiesDesc: For user and message right-click menu
+settingsDevShowProperties: Show Inspect Source
+settingsDevShowPropertiesDesc: View raw data for accounts, room state, and more
 settingsDevAccountData: Account Data
 settingsDevAccountDataDesc: Inspect the data stored on this account.
 settingsDevAccountDataNone: No Account Data

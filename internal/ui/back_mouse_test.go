@@ -101,7 +101,7 @@ func TestMouseBackButtonClosesDialogBeforeRoom(t *testing.T) {
 
 	a.openSettingsTab("development")
 	app.Advance(0)
-	row := "text:Show Inspect Source in right-click menu"
+	row := "text:Show Inspect Source"
 	if !mouseListenerInDialog(t, app, row) {
 		t.Fatal("the dialog should hear the mouse's buttons itself")
 	}
