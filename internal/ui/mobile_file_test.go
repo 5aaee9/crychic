@@ -57,7 +57,7 @@ func TestMobileDownloadsStayInAppCacheAndShare(t *testing.T) {
 		})
 	})
 	waitUntil(t, app, "mobile download", func() bool {
-		list := a.listDownloads()
+		list := a.downloads.Items()
 		return len(list) == 1 && list[0].Status == downloadDone
 	})
 	if gotDir != wantDir {
@@ -91,7 +91,7 @@ func TestMobileDownloadsStayInAppCacheAndShare(t *testing.T) {
 		return savedPath
 	}
 	app.Post(func() {
-		list := a.listDownloads()
+		list := a.downloads.Items()
 		a.saveDownloadAs(a.rootCx, list[0])
 	})
 	app.Settle()
@@ -208,7 +208,7 @@ func TestMobileAttachmentMenuOffersShareAndOpen(t *testing.T) {
 	}
 	msg := &state.Message{MediaMXC: "mxc://example.org/note", MediaFilename: "note.txt", MediaMime: "text/plain"}
 	app.Post(func() {
-		a.upsertDownload(downloadItem{
+		a.downloads.Set(downloadItem{
 			MXC:      msg.MediaMXC,
 			Filename: "note.txt",
 			MIME:     "text/plain",
@@ -233,7 +233,7 @@ func TestMobileAttachmentMenuOffersShareAndOpen(t *testing.T) {
 			t.Errorf("saved download label = %q, want Open in Another App", got)
 		}
 
-		a.upsertDownload(downloadItem{
+		a.downloads.Set(downloadItem{
 			MXC:      msg.MediaMXC,
 			Filename: "note.txt",
 			MIME:     "text/plain",

@@ -6,6 +6,7 @@ package ui
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -15,10 +16,11 @@ import (
 func TestThreadUploadsStayInTheirThread(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	rid := id.RoomID("!r:example.org")
-	a.uploads = []*pendingUpload{
+	nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	a.uploads.Replace([]pendingUpload{
 		{ID: 1, RoomID: rid, Status: uploadDone},
 		{ID: 2, RoomID: rid, Thread: "$root", Status: uploadActive},
-	}
+	})
 	if total, active, _ := a.roomUploadReadiness(composerTarget{Room: rid}); total != 1 || active != 0 {
 		t.Fatalf("main uploads = %d total, %d active; want 1, 0", total, active)
 	}

@@ -63,12 +63,11 @@ func (r *composerRecorder) next(t *testing.T) composerSendCall {
 	}
 }
 
-func addReadyFile(a *App, target composerTarget, name string) *pendingUpload {
+func addReadyFile(a *App, target composerTarget, name string) pendingUpload {
 	a.ulNextID++
 	media := &media.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgFile, Body: name, URL: id.ContentURIString("mxc://ex/" + name)}}
-	upload := &pendingUpload{ID: a.ulNextID, RoomID: target.Room, Thread: target.Thread, Filename: name, Status: uploadDone, Uploaded: media}
-	a.uploads = append(a.uploads, upload)
-	a.ulRev.Update(func(rev uint64) uint64 { return rev + 1 })
+	upload := pendingUpload{ID: a.ulNextID, RoomID: target.Room, Thread: target.Thread, Filename: name, Status: uploadDone, Uploaded: media}
+	a.uploads.Set(upload)
 	return upload
 }
 
@@ -84,6 +83,7 @@ func TestComposerGalleryRetry(t *testing.T) {
 	a, app, rec, target := newGalleryComposer(t)
 	first := addReadyFile(a, target, "one")
 	first.Path, first.Temporary = filepath.Join(t.TempDir(), "one"), true
+	a.uploads.Set(first)
 	if err := os.WriteFile(first.Path, []byte("file"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestComposerGalleryOptInAndReset(t *testing.T) {
 	second := addReadyFile(a, target, "second")
 	app.Settle()
 	app.Press("label:Send as gallery")
-	a.removeUpload(a.rootCx, second.ID)
+	a.removeUpload(second.ID)
 	last := addReadyFile(a, target, "last")
 	reply := &state.ReplyRef{EventID: "$reply"}
 	a.composer.replyTo.Set(reply)

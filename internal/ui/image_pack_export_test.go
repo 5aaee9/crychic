@@ -30,8 +30,8 @@ func TestImagePackDownloadRunsAfterDialogCloses(t *testing.T) {
 	driver.Post(func() { a.downloadsOpen.Set(false) })
 	driver.Settle()
 	close(release)
-	waitUntil(t, driver, "archive completed", func() bool { list := a.listDownloads(); return len(list) == 1 && list[0].Status == downloadDone })
-	if got := a.listDownloads()[0].Path; got != destination {
+	waitUntil(t, driver, "archive completed", func() bool { list := a.downloads.Items(); return len(list) == 1 && list[0].Status == downloadDone })
+	if got := a.downloads.Items()[0].Path; got != destination {
 		t.Fatalf("saved path %q", got)
 	}
 	// The export saves into the Downloads folder the system names, the test's own.

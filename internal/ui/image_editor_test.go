@@ -125,13 +125,10 @@ func TestLocalUploadPreviewAndEditor(t *testing.T) {
 	app.Advance(0)
 
 	// Verify the pending upload's updated file has rotated 20x40 dimensions.
-	a.ulMu.RLock()
-	if len(a.uploads) != 1 {
-		a.ulMu.RUnlock()
-		t.Fatalf("expected 1 upload, got %d", len(a.uploads))
+	if a.uploads.Len() != 1 {
+		t.Fatalf("expected 1 upload, got %d", a.uploads.Len())
 	}
-	editedPath := a.uploads[0].Path
-	a.ulMu.RUnlock()
+	editedPath := a.uploads.Items()[0].Path
 	defer os.Remove(editedPath)
 
 	mi, err := media.DecodeLocalMedia(editedPath, 0)
@@ -220,13 +217,10 @@ func TestLightboxEditDoneRefreshesAndSendStagesToComposer(t *testing.T) {
 	if a.lightbox.Get() != nil {
 		t.Fatal("expected lightbox closed after clicking Send")
 	}
-	a.ulMu.RLock()
-	if len(a.uploads) != 1 {
-		a.ulMu.RUnlock()
-		t.Fatalf("expected 1 staged upload after Send, got %d", len(a.uploads))
+	if a.uploads.Len() != 1 {
+		t.Fatalf("expected 1 staged upload after Send, got %d", a.uploads.Len())
 	}
-	stagedPath := a.uploads[0].Path
-	a.ulMu.RUnlock()
+	stagedPath := a.uploads.Items()[0].Path
 	defer os.Remove(stagedPath)
 
 	mi, err := media.DecodeLocalMedia(stagedPath, 0)

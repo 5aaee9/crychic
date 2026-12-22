@@ -1709,18 +1709,17 @@ func TestComposerPasteAndFileDropEnqueueUploads(t *testing.T) {
 	})
 	app.Advance(0)
 
-	a.ulMu.RLock()
-	defer a.ulMu.RUnlock()
-	if len(a.uploads) != 2 {
-		t.Fatalf("expected 2 enqueued uploads (dropped + pasted), got %d", len(a.uploads))
+	uploads := a.uploads.Items()
+	if len(uploads) != 2 {
+		t.Fatalf("expected 2 enqueued uploads (dropped + pasted), got %d", len(uploads))
 	}
-	if a.uploads[0].Filename != "photo.png" || !a.uploads[0].IsImage {
-		t.Fatalf("unexpected dropped upload: %+v", a.uploads[0])
+	if uploads[0].Filename != "photo.png" || !uploads[0].IsImage {
+		t.Fatalf("unexpected dropped upload: %+v", uploads[0])
 	}
-	if a.uploads[1].Filename != "pasted-image.png" || !a.uploads[1].IsImage || !a.uploads[1].Temporary {
-		t.Fatalf("unexpected pasted upload: %+v", a.uploads[1])
+	if uploads[1].Filename != "pasted-image.png" || !uploads[1].IsImage || !uploads[1].Temporary {
+		t.Fatalf("unexpected pasted upload: %+v", uploads[1])
 	}
-	_ = os.Remove(a.uploads[1].Path)
+	_ = os.Remove(uploads[1].Path)
 }
 
 // A bare user ID in a plain body, as in a caption from a client that sends

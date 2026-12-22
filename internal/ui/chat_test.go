@@ -60,17 +60,14 @@ func TestComposerLayout(t *testing.T) {
 	}
 	app.Type("text:line1\nline2", "\nline3")
 
-	a.ulMu.Lock()
 	a.ulNextID++
-	a.uploads = append(a.uploads, &pendingUpload{
+	a.uploads.Set(pendingUpload{
 		ID:       a.ulNextID,
 		RoomID:   rid,
 		Filename: "photo.png",
 		Size:     12345,
 		Status:   uploadDone,
 	})
-	a.ulMu.Unlock()
-	a.bumpUploadRev(nil)
 	app.Advance(0)
 
 	uploadBtn := app.Find("id:composer-add")

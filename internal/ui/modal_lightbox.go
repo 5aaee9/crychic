@@ -226,7 +226,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 				return p.img, 3
 			}
 			if t.UploadID > 0 {
-				if u, ok := a.getUploadSnapshot(t.UploadID); ok && u.Thumb != nil && u.Thumb.RGBA != nil {
+				if u, ok := a.uploads.Get(t.UploadID); ok && u.Thumb != nil && u.Thumb.RGBA != nil {
 					return u.Thumb.RGBA, 1
 				}
 			}
@@ -467,7 +467,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return
 		}
 		if t.UploadID > 0 {
-			newPath, err := a.replaceUploadWithEditedImage(cx, t.UploadID, editImg)
+			newPath, err := a.replaceUploadWithEditedImage(t.UploadID, editImg)
 			if err != nil {
 				a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
@@ -597,7 +597,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			resetEditor()
 			applyTransform(1.0, 0, 0, false)
 			a.lightbox.Set(nil)
-			a.enqueuePastedFiles(cx, composerTarget{Room: rid}, []core.PastedFile{{
+			a.enqueuePastedFiles(composerTarget{Room: rid}, []core.PastedFile{{
 				Name: fileName,
 				MIME: fileMIME,
 				Data: data,

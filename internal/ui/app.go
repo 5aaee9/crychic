@@ -1099,8 +1099,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	if initialDiagnostic == diagnosticOn && !a.developerMode.GetUntracked() {
 		a.setDeveloperMode(true)
 	}
-	a.dlRev = core.NewSignal(cx, uint64(0))
-	a.ulRev = core.NewSignal(cx, uint64(0))
+	a.transferState = newTransferState(cx)
 
 	a.loginProxyOpen = core.NewSignal(cx, false)
 	a.loginProxyTarget = core.NewSignal(cx, "")

@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
-	"sync"
 
 	"crychic/internal/matrix/media"
 
@@ -83,12 +83,6 @@ func (d downloadItem) progressPct() float32 {
 	return pct
 }
 
-func (a *App) bumpDownloads() {
-	if a.dlRev != nil {
-		a.dlRev.Update(func(n uint64) uint64 { return n + 1 })
-	}
-}
-
 func uploadTransferKey(uploadID int) string {
 	return "upload:" + strconv.Itoa(uploadID)
 }
@@ -97,28 +91,14 @@ func (a *App) downloadForMXC(mxc id.ContentURIString) (downloadItem, bool) {
 	if mxc == "" {
 		return downloadItem{}, false
 	}
-	if a.dlRev != nil {
-		_ = a.dlRev.Get()
-	}
-	a.dlMu.RLock()
-	defer a.dlMu.RUnlock()
-	for _, it := range a.downloads {
-		if it.UploadID == 0 && it.MXC == mxc {
-			return it, true
-		}
-	}
-	return downloadItem{}, false
+	it, ok := a.downloads.Get(string(mxc))
+	return it, ok && it.MXC == mxc
 }
 
 func (a *App) activeDownloadSummary() (active int, pct float32, indeterminate bool) {
-	if a.dlRev != nil {
-		_ = a.dlRev.Get()
-	}
-	a.dlMu.RLock()
-	defer a.dlMu.RUnlock()
 	var sumDown, sumTotal int64
 	allKnown := true
-	for _, it := range a.downloads {
+	for _, it := range a.downloads.Items() {
 		if it.Status == downloadActive {
 			active++
 			sumDown += it.Downloaded
@@ -142,58 +122,15 @@ func (a *App) activeDownloadSummary() (active int, pct float32, indeterminate bo
 	return active, p, false
 }
 
-func (a *App) listDownloads() []downloadItem {
-	if a.dlRev != nil {
-		_ = a.dlRev.Get()
-	}
-	a.dlMu.RLock()
-	out := make([]downloadItem, len(a.downloads))
-	copy(out, a.downloads)
-	a.dlMu.RUnlock()
-	return out
-}
-
-func (a *App) upsertDownload(it downloadItem) {
-	a.dlMu.Lock()
-	found := false
-	for i := range a.downloads {
-		if a.downloads[i].key() == it.key() {
-			a.downloads[i] = it
-			found = true
-			break
-		}
-	}
-	if !found {
-		// Prepend newest download to top of list.
-		a.downloads = append([]downloadItem{it}, a.downloads...)
-	}
-	a.dlMu.Unlock()
-	a.bumpDownloads()
-}
-
-func (a *App) removeDownload(key string) {
-	a.dlMu.Lock()
-	for i := range a.downloads {
-		if a.downloads[i].key() == key {
-			a.downloads = append(a.downloads[:i], a.downloads[i+1:]...)
-			break
-		}
-	}
-	a.dlMu.Unlock()
-	a.bumpDownloads()
+// transferKeys returns the keys of the transfers list, newest first.
+func (a *App) transferKeys() []string {
+	keys := slices.Clone(a.downloads.Keys())
+	slices.Reverse(keys)
+	return keys
 }
 
 func (a *App) clearFinishedDownloads() {
-	a.dlMu.Lock()
-	kept := a.downloads[:0]
-	for _, it := range a.downloads {
-		if it.Status == downloadActive {
-			kept = append(kept, it)
-		}
-	}
-	a.downloads = kept
-	a.dlMu.Unlock()
-	a.bumpDownloads()
+	a.downloads.Replace(slices.DeleteFunc(a.downloads.Items(), func(it downloadItem) bool { return it.Status != downloadActive }))
 }
 
 // Leave the type to the system rather than trust the sender's MIME type.
@@ -386,7 +323,7 @@ func (a *App) downloadAttachment(cx *core.Scope, m *state.Message, onExisting, o
 				}
 				return
 			}
-			a.removeDownload(string(mxc))
+			a.downloads.Delete(string(mxc))
 		}
 	}
 	name := attachmentTitle(locales.For(cx), m)
@@ -553,19 +490,17 @@ func (a *App) runDownload(item downloadItem, save func(dir string, progress func
 // goroutine after the file is downloaded. With onDone set, the caller
 // decides how to report the finished download.
 func (a *App) runDownloadThen(item downloadItem, save func(dir string, progress func(int64, int64)) (string, error), onDone func(*core.Scope, downloadItem)) {
-	for _, current := range a.listDownloads() {
-		if current.key() == item.key() && current.Status == downloadActive {
-			return
-		}
+	if current, ok := a.downloads.Get(item.key()); ok && current.Status == downloadActive {
+		return
 	}
-	a.upsertDownload(item)
+	a.downloads.Set(item)
 	dir := a.downloadsDir()
 	go func() {
 		saved, err := save(dir, func(done, total int64) {
 			a.postToRoot(func(*core.Scope) {
 				cur := item
 				cur.Downloaded, cur.Total = done, total
-				a.upsertDownload(cur)
+				a.downloads.Set(cur)
 			})
 		})
 		openable := err == nil && safeToOpen(saved)
@@ -574,7 +509,7 @@ func (a *App) runDownloadThen(item downloadItem, save func(dir string, progress 
 			if err != nil {
 				cur.Status = downloadFailed
 				cur.Error = err.Error()
-				a.upsertDownload(cur)
+				a.downloads.Set(cur)
 				a.showErrorToast(err, locales.DlFailedDetail(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
@@ -585,7 +520,7 @@ func (a *App) runDownloadThen(item downloadItem, save func(dir string, progress 
 			if info, err := os.Stat(saved); err == nil {
 				cur.Downloaded, cur.Total = info.Size(), info.Size()
 			}
-			a.upsertDownload(cur)
+			a.downloads.Set(cur)
 			if onDone != nil {
 				onDone(cx, cur)
 				return
@@ -597,12 +532,7 @@ func (a *App) runDownloadThen(item downloadItem, save func(dir string, progress 
 
 func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 	hasFinished := func() bool {
-		for _, it := range a.listDownloads() {
-			if it.Status != downloadActive {
-				return true
-			}
-		}
-		return false
+		return slices.ContainsFunc(a.downloads.Items(), func(it downloadItem) bool { return it.Status != downloadActive })
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -627,7 +557,7 @@ func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 		Body: []core.Node{
 			// Scrollable download list or empty state
 			core.Show{
-				When: func() bool { return len(a.listDownloads()) > 0 || a.updateListed(cx) },
+				When: func() bool { return a.downloads.Len() > 0 || a.updateListed(cx) },
 				Then: func(cx *core.Scope) core.Node {
 					return core.Scroll{
 						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -636,8 +566,11 @@ func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 								Style: core.Style{Padding: core.All(uiPt(12)), Gap: uiPt(8)},
 								Children: []core.Node{
 									core.Show{When: func() bool { return a.updateListed(cx) }, Then: a.updateRow},
-									core.Each(a.listDownloads, func(it downloadItem) string { return it.key() }, func(cx *core.Scope, item func() downloadItem, _ func() int) core.Node {
-										return a.downloadRow(cx, item)
+									core.Each(a.transferKeys, func(key string) string { return key }, func(cx *core.Scope, key func() string, _ func() int) core.Node {
+										return a.downloadRow(cx, func() downloadItem {
+											it, _ := a.downloads.Get(key())
+											return it
+										})
 									}),
 								},
 							},
@@ -912,25 +845,27 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 			When: func() bool { return item().Status != downloadActive },
 			Then: func(cx *core.Scope) core.Node {
 				return a.adwContextMenuItemFunc(lucide.X, func() string { return locales.DlRemoveFromList(cx) }, func() {
-					a.removeDownload(item().key())
+					a.downloads.Delete(item().key())
 				})
 			},
 		},
 	)
 }
 
-// transferState holds the download and upload queues. downloads is the
-// transfers list; composer uploads are mirrored into it.
+// transferState holds the download and upload queues, oldest first. downloads
+// is the transfers list, by downloadItem.key; composer uploads are mirrored
+// into it.
 type transferState struct {
-	dlMu      sync.RWMutex
-	downloads []downloadItem
-	dlRev     *core.Signal[uint64]
-	ulMu      sync.RWMutex
-	uploads   []*pendingUpload
+	downloads *core.Collection[string, downloadItem]
+	uploads   *core.Collection[int, pendingUpload]
 	ulNextID  int
-	ulRev     *core.Signal[uint64]
-	// ulListed is the state of each upload last written to the transfers list.
-	ulListed map[int]uploadListing
+}
+
+func newTransferState(cx *core.Scope) transferState {
+	return transferState{
+		downloads: core.NewCollectionFunc(cx, downloadItem.key, nil, nil),
+		uploads:   core.NewCollectionFunc(cx, func(u pendingUpload) int { return u.ID }, nil, nil),
+	}
 }
 
 // downloadsDir is the user's Downloads folder as the system names it, or ""

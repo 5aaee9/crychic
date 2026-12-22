@@ -8,11 +8,23 @@ import (
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
+
+// newMenuTestApp returns an App holding only what the message menu reads.
+func newMenuTestApp(t *testing.T, st *state.Store) *App {
+	t.Helper()
+	a := &App{store: st}
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.transferState = newTransferState(cx)
+		return core.View{}
+	})
+	return a
+}
 
 func menuLayout(sections []messageMenuSection) string {
 	var groups []string
@@ -89,7 +101,7 @@ func TestMessageMenuVisibilityAndSeparators(t *testing.T) {
 }
 
 func TestMessageMenuEventBranches(t *testing.T) {
-	a := &App{store: loggedInStoreForI18nTest()}
+	a := newMenuTestApp(t, loggedInStoreForI18nTest())
 	msg := &state.Message{RoomID: "!room:example.org", EventID: "$event", Sender: "@alice:example.org", Body: "hello"}
 	link := ""
 	target := messageMenuTarget{Message: func() *state.Message { return msg }, HoveredLink: func() string { return link }}
@@ -135,7 +147,7 @@ func TestMessageMenuEventBranches(t *testing.T) {
 }
 
 func TestMessageMenuContentAndAutoKind(t *testing.T) {
-	a := &App{}
+	a := newMenuTestApp(t, nil)
 	msg := &state.Message{RoomID: "!room:example.org", EventID: "$event", Sender: "@bob:example.org", Body: "photo.png", MsgType: string(event.MsgImage), MediaMXC: "mxc://example.org/media"}
 	target := messageMenuTarget{Message: func() *state.Message { return msg }, Kind: messageMenuAuto}
 	check := func(content string, hasTranslate bool) {
@@ -181,7 +193,7 @@ func TestMessageMenuContentAndAutoKind(t *testing.T) {
 }
 
 func TestMessageMenuStickerPackAndGalleryProjection(t *testing.T) {
-	a := &App{store: loggedInStoreForI18nTest()}
+	a := newMenuTestApp(t, loggedInStoreForI18nTest())
 	msg := &state.Message{IsSticker: true, MediaMXC: "mxc://example.org/sticker", Body: "sticker"}
 	details := matrix.ReactionDetails{InPersonal: true}
 	sections := a.buildMessageMenuSections(messageMenuTarget{
