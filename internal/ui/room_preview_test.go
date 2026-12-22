@@ -64,7 +64,7 @@ func TestRoomPreviewTimeline(t *testing.T) {
 	}
 	a.chatView.markRoomReadUpTo(previewID, last, true)
 	a.chatView.setScrollAnchor(previewID, first.EventID, 5, true)
-	a.setSelectedMessages(map[id.EventID]bool{first.EventID: true, last.EventID: true})
+	a.selection.set(map[id.EventID]bool{first.EventID: true, last.EventID: true})
 	if got := a.selectedMessagesChronological(previewID); len(got) != 2 || got[0].EventID != first.EventID || got[1].EventID != last.EventID {
 		t.Fatalf("selection not chronological or contains duplicates: %v", got)
 	}

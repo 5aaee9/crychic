@@ -89,7 +89,7 @@ func (a *App) openForward(m *state.Message) {
 // selectedForwardRequest is the forward of the selected messages, or nil
 // unless every one of them can be forwarded.
 func (a *App) selectedForwardRequest() *forwardRequest {
-	if a.selectedMsgs == nil || a.store == nil || len(a.selectedMsgs.Get()) == 0 {
+	if a.store == nil || a.selectedMessageCount() == 0 {
 		return nil
 	}
 	return newForwardRequest(a.selectedMessagesChronological(a.selectedRoom.Get()))

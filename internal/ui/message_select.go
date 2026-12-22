@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"maps"
 	"strings"
 	"time"
 
@@ -21,7 +20,7 @@ import (
 )
 
 func (a *App) hasSelectedMessages() bool {
-	return a.selectionActive != nil && a.selectionActive.Get()
+	return a.selection.active()
 }
 
 // messageContentPointerEvents keeps a message row's content (reply preview,
@@ -35,28 +34,9 @@ func (a *App) messageContentPointerEvents() core.PointerEvents {
 	return core.PointerEventsAuto
 }
 
-func (a *App) setSelectedMessages(next map[id.EventID]bool) {
-	if a.selectedMsgs != nil {
-		a.selectedMsgs.Set(next)
-	}
-	if a.selectionActive != nil {
-		a.selectionActive.Set(len(next) > 0)
-	}
-}
+func (a *App) isMessageSelected(evID id.EventID) bool { return a.selection.contains(evID) }
 
-func (a *App) isMessageSelected(evID id.EventID) bool {
-	if evID == "" || a.selectedMsgs == nil {
-		return false
-	}
-	return a.selectedMsgs.Get()[evID]
-}
-
-func (a *App) selectedMessageCount() int {
-	if a.selectedMsgs == nil {
-		return 0
-	}
-	return len(a.selectedMsgs.Get())
-}
+func (a *App) selectedMessageCount() int { return a.selection.count() }
 
 // holdSelectionStart keeps the row a selection starts on at the screen
 // position it has, as turning selection on adds a checkbox to every row
@@ -68,63 +48,34 @@ func (a *App) holdSelectionStart(evID id.EventID) {
 	a.chatView.HoldRowOnScreen(evID)
 }
 
-func (a *App) hasSelectedMessagesUntracked() bool {
-	return a.selectionActive != nil && a.selectionActive.GetUntracked()
-}
+func (a *App) hasSelectedMessagesUntracked() bool { return a.selection.activeUntracked() }
 
 func (a *App) clearMessageSelection() {
 	wasActive := a.hasSelectedMessagesUntracked()
-	a.selectAnchor = ""
-	a.selectDownAnchor = ""
-	a.selectPendingAnchor = ""
-	a.selectDragActive = false
-	a.selectDragValue = false
-	a.selectDragBase = nil
-	a.stopSelectionAutoScroll()
-	if a.selectedMsgs != nil && len(a.selectedMsgs.GetUntracked()) > 0 {
-		a.setSelectedMessages(nil)
-	} else if a.selectionActive != nil && a.selectionActive.GetUntracked() {
-		a.selectionActive.Set(false)
-	}
+	a.selection.clear()
 	if wasActive && a.chatView != nil {
 		a.chatView.ReleaseHeldRow()
 	}
 }
 
 func (a *App) toggleMessageSelection(evID id.EventID) {
-	if evID == "" || a.selectedMsgs == nil {
+	if evID == "" || !a.selection.started() {
 		return
 	}
-	a.selectDragActive = false
-	a.selectDragBase = nil
-	cur := a.selectedMsgs.GetUntracked()
-	next := make(map[id.EventID]bool, len(cur)+1)
-	maps.Copy(next, cur)
-	if next[evID] {
-		delete(next, evID)
-	} else {
-		next[evID] = true
-		a.selectAnchor = evID
-	}
-	if len(next) == 0 {
+	if !a.selection.toggle(evID) {
 		a.clearMessageSelection()
-		return
 	}
-	a.setSelectedMessages(next)
 }
 
 func (a *App) startMessageSelection(cx *core.Scope, evID id.EventID) {
-	if evID == "" || a.selectedMsgs == nil {
+	if evID == "" || !a.selection.started() {
 		return
 	}
 	if cx != nil {
 		cx.ClearTextSelection()
 	}
 	a.holdSelectionStart(evID)
-	a.selectAnchor = evID
-	a.selectDragActive = false
-	a.selectDragBase = nil
-	a.setSelectedMessages(map[id.EventID]bool{evID: true})
+	a.selection.start(evID)
 }
 
 func (a *App) isProgrammaticTimelineScroll() bool {
@@ -135,44 +86,26 @@ func (a *App) isProgrammaticTimelineScroll() bool {
 // mode. Toggling an unselected message paints selection ON across dragged rows;
 // toggling an already-selected message paints selection OFF.
 func (a *App) beginSelectionDrag(roomID id.RoomID, evID id.EventID) {
-	if evID == "" || a.selectedMsgs == nil || a.isProgrammaticTimelineScroll() {
+	if evID == "" || !a.selection.started() || a.isProgrammaticTimelineScroll() {
 		return
 	}
-	cur := a.selectedMsgs.GetUntracked()
-	base := make(map[id.EventID]bool, len(cur))
-	maps.Copy(base, cur)
-
-	a.selectAnchor = evID
-	a.selectDragActive = true
-	a.selectDragValue = !base[evID]
-	a.selectDragBase = base
+	a.selection.beginDrag(evID)
 	a.applySelectionDragRange(roomID, evID)
 }
 
 func (a *App) endSelectionDrag() {
-	a.selectDownAnchor = ""
-	a.selectPendingAnchor = ""
-	a.selectDragActive = false
-	a.selectDragBase = nil
-	a.stopSelectionAutoScroll()
-	if a.selectedMsgs != nil && len(a.selectedMsgs.GetUntracked()) == 0 {
+	a.selection.endDrag()
+	if len(a.selection.messagesUntracked()) == 0 {
 		a.clearMessageSelection()
 	}
-}
-
-func (a *App) stopSelectionAutoScroll() {
-	a.selectScrollSpeed = 0
-	a.selectScrollGen++
 }
 
 // updateSelectionEdgeScroll starts, adjusts, or stops smooth edge
 // auto-scrolling when the user holds left-click near the top or bottom margin
 // of the timeline during multi-message drag selection.
 func (a *App) updateSelectionEdgeScroll(cx *core.Scope, localY, viewportH core.Points, pressed core.MouseButton) {
-	if !a.selectDragActive {
-		if a.selectScrollSpeed != 0 {
-			a.stopSelectionAutoScroll()
-		}
+	if !a.selection.dragging() {
+		a.selection.stopScroll()
 		return
 	}
 	if pressed != core.MouseButtonLeft {
@@ -195,35 +128,28 @@ func (a *App) updateSelectionEdgeScroll(cx *core.Scope, localY, viewportH core.P
 		}
 	}
 	if speed == 0 {
-		if a.selectScrollSpeed != 0 {
-			a.stopSelectionAutoScroll()
-		}
+		a.selection.stopScroll()
 		return
 	}
-	wasRunning := a.selectScrollSpeed != 0
-	a.selectScrollSpeed = speed
-	if wasRunning || cx == nil {
+	gen, started := a.selection.scrollAt(speed)
+	if !started || cx == nil {
 		return
 	}
-	a.selectScrollGen++
-	gen := a.selectScrollGen
 	var tick func()
 	tick = func() {
-		if a.selectScrollGen != gen || !a.selectDragActive || a.selectScrollSpeed == 0 {
+		step, ok := a.selection.scrollStep(gen)
+		if !ok {
 			return
 		}
 		if a.chatView != nil {
-			a.chatView.NudgeScroll(a.selectScrollSpeed)
+			a.chatView.NudgeScroll(step)
 		}
 		cx.AfterFunc(16*time.Millisecond, tick)
 	}
 	cx.AfterFunc(16*time.Millisecond, tick)
 }
 
-func (a *App) clearMessageSelectionPress() {
-	a.selectDownAnchor = ""
-	a.selectPendingAnchor = ""
-}
+func (a *App) clearMessageSelectionPress() { a.selection.clearPress() }
 
 // handleMessageRowMouseDown records the message row where a left click-down
 // originated. Drag-to-select only arms when the pointer leaves that same row,
@@ -231,18 +157,17 @@ func (a *App) clearMessageSelectionPress() {
 // or empty space) never trigger message selection.
 func (a *App) handleMessageRowMouseDown(roomID id.RoomID, evID id.EventID, e core.MouseButtonEvent) {
 	a.noteInput()
-	if e.Button != core.MouseButtonLeft || evID == "" || a.selectedMsgs == nil {
+	if e.Button != core.MouseButtonLeft || evID == "" || !a.selection.started() {
 		return
 	}
 	if a.isProgrammaticTimelineScroll() {
 		a.clearMessageSelectionPress()
 		return
 	}
-	if a.selectionActive != nil && a.selectionActive.GetUntracked() {
+	if a.selection.activeUntracked() {
 		return
 	}
-	a.selectDownAnchor = evID
-	a.selectPendingAnchor = ""
+	a.selection.press(evID)
 }
 
 func (a *App) handleMessageRowMouseUp(e core.MouseButtonEvent) {
@@ -250,7 +175,7 @@ func (a *App) handleMessageRowMouseUp(e core.MouseButtonEvent) {
 		return
 	}
 	a.clearMessageSelectionPress()
-	if a.selectDragActive {
+	if a.selection.dragging() {
 		a.endSelectionDrag()
 	}
 }
@@ -268,22 +193,16 @@ func (a *App) handleMessageRowMouseLeave(roomID id.RoomID, evID id.EventID, e co
 		a.clearMessageSelectionPress()
 		return
 	}
-	if evID == "" || a.selectedMsgs == nil || a.selectDragActive {
+	if evID == "" || a.selection.dragging() || a.selection.activeUntracked() {
 		return
 	}
-	if a.selectionActive != nil && a.selectionActive.GetUntracked() {
-		return
-	}
-	if a.selectDownAnchor != evID {
-		return
-	}
-	a.selectPendingAnchor = evID
+	a.selection.leavePressed(evID)
 }
 
 func (a *App) handleMessageRowMouseEnter(cx *core.Scope, roomID id.RoomID, evID id.EventID, e core.MouseEvent) {
 	if e.PressedButton != core.MouseButtonLeft {
 		a.clearMessageSelectionPress()
-		if a.selectDragActive {
+		if a.selection.dragging() {
 			a.endSelectionDrag()
 		}
 		return
@@ -295,24 +214,19 @@ func (a *App) handleMessageRowMouseEnter(cx *core.Scope, roomID id.RoomID, evID 
 	if evID == "" {
 		return
 	}
-	if !a.selectDragActive && a.selectPendingAnchor != "" && a.selectDownAnchor == a.selectPendingAnchor && evID != a.selectPendingAnchor {
-		if a.selectionActive == nil || !a.selectionActive.GetUntracked() {
+	if anchor := a.selection.armedAnchor(evID); anchor != "" {
+		if !a.selection.activeUntracked() {
 			if cx != nil {
 				cx.ClearTextSelection()
 			}
-			a.holdSelectionStart(a.selectPendingAnchor)
-			a.selectAnchor = a.selectPendingAnchor
-			a.selectDownAnchor = ""
-			a.selectPendingAnchor = ""
-			a.selectDragActive = true
-			a.selectDragValue = true
-			a.selectDragBase = nil
+			a.holdSelectionStart(anchor)
+			a.selection.startArmedDrag()
 			a.applySelectionDragRange(roomID, evID)
 			return
 		}
 		a.clearMessageSelectionPress()
 	}
-	if a.selectDragActive && a.selectAnchor != "" {
+	if a.selection.dragging() {
 		a.applySelectionDragRange(roomID, evID)
 	}
 }
@@ -332,8 +246,8 @@ func (a *App) withSelectionTimeline(roomID id.RoomID, read func([]*state.Message
 }
 
 func (a *App) applySelectionDragRange(roomID id.RoomID, toID id.EventID) {
-	fromID := a.selectAnchor
-	if roomID == "" || fromID == "" || toID == "" || a.selectedMsgs == nil || a.store == nil {
+	fromID := a.selection.dragAnchor()
+	if roomID == "" || fromID == "" || toID == "" || a.store == nil {
 		return
 	}
 	var rangeIDs []id.EventID
@@ -368,33 +282,14 @@ func (a *App) applySelectionDragRange(roomID id.RoomID, toID id.EventID) {
 			rangeIDs = append(rangeIDs, m.EventID)
 		}
 	})
-	next := make(map[id.EventID]bool, len(a.selectDragBase)+len(rangeIDs))
-	maps.Copy(next, a.selectDragBase)
-	for _, eid := range rangeIDs {
-		if a.selectDragValue {
-			next[eid] = true
-		} else {
-			delete(next, eid)
-		}
-	}
-	if maps.Equal(a.selectedMsgs.GetUntracked(), next) {
-		return
-	}
-	if len(next) == 0 && !a.selectDragActive {
-		a.clearMessageSelection()
-		return
-	}
-	a.selectedMsgs.Set(next)
-	if a.selectionActive != nil && len(next) > 0 {
-		a.selectionActive.Set(true)
-	}
+	a.selection.dragOver(rangeIDs)
 }
 
 func (a *App) selectedMessagesChronological(roomID id.RoomID) []*state.Message {
-	if a.selectedMsgs == nil || a.store == nil || roomID == "" {
+	if a.store == nil || roomID == "" {
 		return nil
 	}
-	sel := a.selectedMsgs.GetUntracked()
+	sel := a.selection.messagesUntracked()
 	if len(sel) == 0 {
 		return nil
 	}
@@ -411,7 +306,7 @@ func (a *App) selectedMessagesChronological(roomID id.RoomID) []*state.Message {
 }
 
 func (a *App) canDeleteSelectedMessages() bool {
-	if a.selectedMsgs == nil || a.store == nil || len(a.selectedMsgs.Get()) == 0 {
+	if a.store == nil || a.selectedMessageCount() == 0 {
 		return false
 	}
 	msgs := a.selectedMessagesChronological(a.selectedRoom.Get())

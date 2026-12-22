@@ -307,8 +307,8 @@ func TestProgrammaticScrollSuppressesLongClickSelection(t *testing.T) {
 	a.handleMessageRowMouseDown(rid, "$m0", core.MouseButtonEvent{Button: core.MouseButtonLeft})
 	a.handleMessageRowMouseLeave(rid, "$m0", core.MouseEvent{PressedButton: core.MouseButtonLeft})
 	a.handleMessageRowMouseEnter(nil, rid, "$m1", core.MouseEvent{PressedButton: core.MouseButtonLeft})
-	if !a.selectDragActive || a.selectedMessageCount() != 2 {
-		t.Fatalf("expected drag selection active with 2 messages, active=%v count=%d", a.selectDragActive, a.selectedMessageCount())
+	if !a.selection.dragging() || a.selectedMessageCount() != 2 {
+		t.Fatalf("expected drag selection active with 2 messages, active=%v count=%d", a.selection.dragging(), a.selectedMessageCount())
 	}
 	beforeY := a.chatView.scrollY
 	if !a.chatView.NudgeScroll(80) {

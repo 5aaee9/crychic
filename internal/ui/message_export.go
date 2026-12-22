@@ -206,10 +206,10 @@ func (a *App) startExportSelectedMessagesImage(cx *core.Scope) {
 		return
 	}
 	rid := a.selectedRoom.GetUntracked()
-	if rid == "" || a.selectedMsgs == nil {
+	if rid == "" {
 		return
 	}
-	sel := a.selectedMsgs.GetUntracked()
+	sel := a.selection.messagesUntracked()
 	if len(sel) == 0 {
 		return
 	}

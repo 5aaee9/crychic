@@ -590,7 +590,7 @@ func (a *App) chatTimeline(
 			if e.PressedButton != core.MouseButtonLeft {
 				a.clearMessageSelectionPress()
 			}
-			if a.selectDragActive {
+			if a.selection.dragging() {
 				a.updateSelectionEdgeScroll(cx, e.Position.Y, timelineH, e.PressedButton)
 			}
 		},
@@ -601,7 +601,7 @@ func (a *App) chatTimeline(
 			if e.PressedButton != core.MouseButtonLeft {
 				a.clearMessageSelectionPress()
 			}
-			if a.selectDragActive {
+			if a.selection.dragging() {
 				a.updateSelectionEdgeScroll(cx, e.Position.Y, timelineH, e.PressedButton)
 			}
 		},

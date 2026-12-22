@@ -151,27 +151,18 @@ type App struct {
 	rightSidebarWidth                *core.Signal[core.Points]
 	inviteCollapsed                  *core.Signal[bool]
 	// headerActions mirrors prefs.RoomHeaderActions.
-	headerActions   *core.Signal[[]headerAction]
-	memberQuery     *core.Signal[string]
-	composer        *composerState
-	threadComposer  *composerState
-	composerFocus   *core.Signal[uint64]     // bumps to focus the main composer input
-	threadRoot      *core.Signal[id.EventID] // open thread of the selected room
-	notifications   notificationTracker
-	selectedMsgs    *core.Signal[map[id.EventID]bool]
-	selectionActive *core.Signal[bool]
+	headerActions  *core.Signal[[]headerAction]
+	memberQuery    *core.Signal[string]
+	composer       *composerState
+	threadComposer *composerState
+	composerFocus  *core.Signal[uint64]     // bumps to focus the main composer input
+	threadRoot     *core.Signal[id.EventID] // open thread of the selected room
+	notifications  notificationTracker
+	selection      messageSelection
 	// batchDelete counts the redactions of a running multi-message delete.
-	batchDelete         *core.Signal[batchDeleteProgress]
-	selectAnchor        id.EventID
-	selectDownAnchor    id.EventID
-	selectPendingAnchor id.EventID
-	selectDragActive    bool
-	selectDragValue     bool
-	selectDragBase      map[id.EventID]bool
-	selectScrollSpeed   core.Points
-	selectScrollGen     uint64
-	exportJob           *core.Signal[*messageExportJob]
-	fileDragOver        *core.Signal[bool]
+	batchDelete  *core.Signal[batchDeleteProgress]
+	exportJob    *core.Signal[*messageExportJob]
+	fileDragOver *core.Signal[bool]
 
 	dismissedPinMu  sync.Mutex
 	dismissedPinRev *core.Signal[uint64]
@@ -1093,8 +1084,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.threadComposer.thread = a.threadRoot.Get
 	a.notifications = newNotificationTracker()
 	a.highlightedEvent = core.NewSignal[id.EventID](cx, "")
-	a.selectedMsgs = core.NewSignalFunc(cx, map[id.EventID]bool(nil), nil)
-	a.selectionActive = core.NewSignal(cx, false)
+	a.selection = newMessageSelection(cx)
 	a.batchDelete = core.NewSignal(cx, batchDeleteProgress{})
 	cx.Effect(func() {
 		_ = a.selectedRoom.Get()
