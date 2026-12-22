@@ -433,6 +433,9 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 		m.stop(s)
 		return nil, err
 	}
+	if s.account().LoggedIn {
+		m.warn(m.custody.DeleteSpareKeys(account, keys))
+	}
 	return s, nil
 }
 

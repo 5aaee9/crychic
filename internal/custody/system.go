@@ -56,6 +56,26 @@ func DeletePickleKey(dataDir string, secrets secretstore.Store) error {
 	return err
 }
 
+// deleteSystemKey deletes an account's key from secure storage, then the ID
+// that names it. A failure keeps the ID, without which the key could never be
+// found again.
+func deleteSystemKey(dataDir string, secrets secretstore.Store) error {
+	path := filepath.Join(dataDir, "secrets.id")
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	ps, err := secretsForProfile(dataDir, secrets)
+	if err != nil {
+		return err
+	}
+	if err := ps.Delete(pickleKeySecret); err != nil {
+		return err
+	}
+	return os.Remove(path)
+}
+
 func secretsForProfile(dataDir string, store secretstore.Store) (secretstore.Store, error) {
 	path := filepath.Join(dataDir, "secrets.id")
 	raw, err := os.ReadFile(path)

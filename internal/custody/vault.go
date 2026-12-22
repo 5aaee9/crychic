@@ -200,16 +200,47 @@ func (e *VaultEnable) Rollback() {
 func (e *VaultEnable) Commit() {
 	c := e.c
 	for _, a := range e.accounts {
-		if err := DeletePickleKey(a.Dirs.Data, c.secrets); err != nil {
-			c.warn(err)
-		} else if err := os.Remove(filepath.Join(a.Dirs.Data, "secrets.id")); err != nil && !errors.Is(err, os.ErrNotExist) {
-			c.warn(err)
+		if c.secrets != nil {
+			c.warn(deleteSystemKey(a.Dirs.Data, c.secrets))
 		}
 		if err := os.Remove(filepath.Join(a.Dirs.Data, "pickle.key")); err != nil && !errors.Is(err, os.ErrNotExist) {
 			c.warn(err)
 		}
 	}
 	c.installVaultKey(e.key)
+}
+
+// DeleteSpareKeys deletes the copy of an account's root key that an
+// interrupted enable or disable left in secure storage. Call it only once keys
+// have opened the account's databases.
+func (c *Custodian) DeleteSpareKeys(a Account, keys Keys) error {
+	if keys.Protection != LocalCredentialProtectionPassphrase || c.secrets == nil {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(a.Dirs.Data, "secrets.id")); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	ps, err := secretsForProfile(a.Dirs.Data, c.secrets)
+	if err != nil {
+		return err
+	}
+	value, found, err := ps.Get(pickleKeySecret)
+	if err != nil {
+		return err
+	}
+	if found {
+		spare, err := decodeSecurePickleKey(value)
+		if err != nil {
+			return err
+		}
+		defer clear(spare)
+		if !bytes.Equal(spare, keys.Root) {
+			return errors.New("secure storage holds a key that the vault does not")
+		}
+	}
+	return deleteSystemKey(a.Dirs.Data, c.secrets)
 }
 
 // VaultDisable is a set of root keys copied to secure storage while the vault

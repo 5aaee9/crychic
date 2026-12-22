@@ -13,9 +13,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
@@ -35,6 +37,7 @@ type hookedSecrets struct {
 	*secretstoretest.Faulty
 	beforeSet    func() error
 	beforeDelete func()
+	deleteErr    error
 }
 
 func (s *hookedSecrets) Set(name, value string) error {
@@ -49,6 +52,9 @@ func (s *hookedSecrets) Set(name, value string) error {
 func (s *hookedSecrets) Delete(name string) error {
 	if s.beforeDelete != nil {
 		s.beforeDelete()
+	}
+	if s.deleteErr != nil {
+		return s.deleteErr
 	}
 	return s.Faulty.Delete(name)
 }
@@ -706,6 +712,140 @@ func TestLogoutFailsBeforeDeletingWithoutVaultKey(t *testing.T) {
 				t.Fatalf("requests = %d, system keys = %d", n, len(keys.Values))
 			}
 			checkOpenAccount(t, m, "a")
+		})
+	}
+}
+
+func hasSecretsID(t *testing.T, m *AccountManager, account string) bool {
+	t.Helper()
+	dirs, err := config.AccountDirs(m.baseDirs, account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return custody.SecretProfileID(dirs.Data) != ""
+}
+
+func checkNoSystemKeys(t *testing.T, m *AccountManager, keys *secretstoretest.Faulty) {
+	t.Helper()
+	if len(keys.Values) != 0 || hasSecretsID(t, m, "a") || hasSecretsID(t, m, "b") {
+		t.Fatalf("system copies left: keys=%d a=%v b=%v", len(keys.Values), hasSecretsID(t, m, "a"), hasSecretsID(t, m, "b"))
+	}
+}
+
+func TestUnlockDeletesKeysLeftByInterruptedEnable(t *testing.T) {
+	t.Parallel()
+	m, keys := loadedAccounts(t)
+	hooked := &hookedSecrets{Faulty: keys}
+	m = reloadAccountsWithKDF(t, m, hooked)
+	var images []crashImage
+	hooked.beforeDelete = func() { images = append(images, takeCrashImage(t, m, keys)) }
+	if err := m.EnablePassphrase(t.Context(), "vault-pass"); err != nil {
+		t.Fatal(err)
+	}
+	quietAccountPresence(m)
+	if len(images) != 2 {
+		t.Fatalf("images = %d, want 2", len(images))
+	}
+	for i, img := range images {
+		next := img.launch(t)
+		if len(img.keys.Values) != 2-i {
+			t.Fatalf("image %d has %d system keys", i, len(img.keys.Values))
+		}
+		unlockAccounts(t, next, "vault-pass")
+		checkNoSystemKeys(t, next, img.keys)
+	}
+}
+
+func TestUnlockDeletesKeysLeftByInterruptedDisable(t *testing.T) {
+	t.Parallel()
+	m, keys := vaultAccounts(t)
+	hooked := &hookedSecrets{Faulty: keys}
+	m = reloadAccountsWithKDF(t, m, hooked)
+	unlockAccounts(t, m, "vault-pass")
+	var images []crashImage
+	hooked.beforeSet = func() error { images = append(images, takeCrashImage(t, m, keys)); return nil }
+	change, err := m.custody.PrepareDisable(t.Context(), "vault-pass", closedAccounts(m.Sessions()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	images = append(images, takeCrashImage(t, m, keys))
+	change.Rollback()
+	if len(images) != 3 {
+		t.Fatalf("images = %d, want 3", len(images))
+	}
+	for i, img := range images {
+		if len(img.keys.Values) != i {
+			t.Fatalf("image %d has %d system keys", i, len(img.keys.Values))
+		}
+		next := img.launch(t)
+		unlockAccounts(t, next, "vault-pass")
+		checkNoSystemKeys(t, next, img.keys)
+	}
+}
+
+func TestUnlockRetriesFailedKeyDeletion(t *testing.T) {
+	t.Parallel()
+	for _, deleteErr := range []error{errors.New("refused"), core.ErrSecretsUnavailable} {
+		t.Run(deleteErr.Error(), func(t *testing.T) {
+			t.Parallel()
+			m, keys := loadedAccounts(t)
+			hooked := &hookedSecrets{Faulty: keys}
+			m = reloadAccountsWithKDF(t, m, hooked)
+			hooked.deleteErr = deleteErr
+			if err := m.EnablePassphrase(t.Context(), "vault-pass"); err != nil {
+				t.Fatal(err)
+			}
+			quietAccountPresence(m)
+			m = reloadAccountsWithKDF(t, m, hooked)
+			unlockAccounts(t, m, "vault-pass")
+			if len(keys.Values) != 2 || !hasSecretsID(t, m, "a") || !hasSecretsID(t, m, "b") {
+				t.Fatal("a failed deletion lost track of the key")
+			}
+			hooked.deleteErr = nil
+			m = reloadAccountsWithKDF(t, m, hooked)
+			unlockAccounts(t, m, "vault-pass")
+			checkNoSystemKeys(t, m, keys)
+		})
+	}
+}
+
+func TestUnlockKeepsSystemKeyItCannotReplace(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		spoil func(*testing.T, *AccountManager, map[string]string, string)
+	}{
+		{"broken-wrap", func(t *testing.T, m *AccountManager, _ map[string]string, _ string) {
+			editSettingsDB(t, m, "UPDATE account_key_wrap SET wrapped_key = zeroblob(60) WHERE scope = 'a'")
+		}},
+		{"other-key", func(_ *testing.T, _ *AccountManager, values map[string]string, name string) {
+			values[name] = strings.Repeat("ab", 32)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m, keys := loadedAccounts(t)
+			hooked := &hookedSecrets{Faulty: keys}
+			m = reloadAccountsWithKDF(t, m, hooked)
+			name := accountPickleSecret(t, keys, m.Session("a"))
+			hooked.deleteErr = errors.New("refused")
+			if err := m.EnablePassphrase(t.Context(), "vault-pass"); err != nil {
+				t.Fatal(err)
+			}
+			quietAccountPresence(m)
+			hooked.deleteErr = nil
+			m.FlushAndStop()
+			tc.spoil(t, m, keys.Values, name)
+			want := keys.Values[name]
+			m = reloadAccountsWithKDF(t, m, hooked)
+			if err := m.UnlockPassphrase(t.Context(), "vault-pass"); (err != nil) != (tc.name == "broken-wrap") {
+				t.Fatalf("UnlockPassphrase = %v", err)
+			}
+			quietAccountPresence(m)
+			checkOpenAccount(t, m, "b")
+			if len(keys.Values) != 1 || keys.Values[name] != want || !hasSecretsID(t, m, "a") || hasSecretsID(t, m, "b") {
+				t.Fatalf("system keys after unlock = %d", len(keys.Values))
+			}
 		})
 	}
 }
