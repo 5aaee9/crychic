@@ -1121,10 +1121,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.modalState = newModalState(cx)
 	a.dismissedPinRev = core.NewSignal[uint64](cx, 0)
 
-	cx.Effect(func() {
-		syncInputMenuTheme(a.roles())
-	})
-
 	windowTitle := core.NewMemo(cx, a.windowTitle)
 	cx.Effect(func() {
 		desktop.SetTitle(cx, windowTitle.Get())
