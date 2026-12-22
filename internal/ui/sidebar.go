@@ -974,6 +974,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 				Gap:          uiPt(9),
 				Padding:      edgesXY(uiPt(10), uiPt(5)),
 				CornerRadius: uiPt(8),
+				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: a.roles().Hover},
 			}
 		},
@@ -1080,6 +1081,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 				Padding:      edgesXY(uiPt(10), uiPt(8)),
 				CornerRadius: uiPt(9),
 				Background:   bg,
+				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: p.Hover},
 			}
 		},

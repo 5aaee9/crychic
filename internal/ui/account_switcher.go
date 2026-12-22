@@ -129,6 +129,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 			Gap:        uiPt(10),
 			FlexGrow:   1,
 			MinWidth:   core.Pt(0),
+			Cursor:     core.CursorPointer,
 		},
 		Children: []core.Node{
 			core.View{

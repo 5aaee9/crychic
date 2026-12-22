@@ -127,6 +127,7 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 				Padding:      edgesXY(uiPt(10), uiPt(8)),
 				CornerRadius: uiPt(9),
 				Background:   bg,
+				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: p.Hover},
 			}
 		},

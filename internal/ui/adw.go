@@ -216,6 +216,7 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 					CornerRadius:   uiPt(7),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
+					Cursor:         core.CursorPointer,
 					Hover:          &core.Style{Background: a.roles().Active},
 				}
 			},
@@ -323,6 +324,7 @@ func (a *App) adwActionRowWithPrefixFunc(cx *core.Scope, prefix core.Node, title
 				Gap:            uiPt(12),
 			}
 			if onPress != nil {
+				st.Cursor = core.CursorPointer
 				st.Hover = &core.Style{Background: a.roles().Hover}
 			}
 			return st
@@ -354,6 +356,7 @@ func (a *App) adwMonoActionRowFunc(cx *core.Scope, title func() string, subtitle
 				Gap:            uiPt(12),
 			}
 			if onPress != nil {
+				st.Cursor = core.CursorPointer
 				st.Hover = &core.Style{Background: a.roles().Hover}
 			}
 			return st
@@ -415,7 +418,7 @@ func (a *App) adwPillButtonBusy(cx *core.Scope, label func() string, kind adwBut
 		Variant:   kind.variant(),
 		Size:      nsui.SizeLarge,
 		Busy:      busy,
-		Style:     core.Style{Height: core.Pt(uiPt(38)), MinWidth: core.Pt(uiPt(140)), CornerRadius: uiPt(999)},
+		Style:     core.Style{Height: core.Pt(uiPt(38)), MinWidth: core.Pt(uiPt(140)), CornerRadius: uiPt(999), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
 		OnPress:   onPress,
 	}
 }
@@ -438,7 +441,7 @@ func (a *App) adwCompactButtonBusy(cx *core.Scope, label func() string, kind adw
 		Variant:   kind.variant(),
 		Disabled:  disabled,
 		Busy:      busy,
-		Style:     core.Style{Height: core.Pt(uiPt(34)), CornerRadius: uiPt(8)},
+		Style:     core.Style{Height: core.Pt(uiPt(34)), CornerRadius: uiPt(8), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
 		OnPress:   onPress,
 	}
 }
@@ -505,6 +508,7 @@ func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
 				FlexShrink:     core.NoShrink,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
 				Transition: core.Transition{
 					Duration:   120 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -751,6 +755,9 @@ func (a *App) adwMenuPopupStyle() core.Style {
 
 // adwDropdownMenu renders a Libadwaita-styled press-triggered popover menu.
 func (a *App) adwDropdownMenu(style core.Style, align core.Align, labelFunc func() string, testID string, trigger core.Node, items ...core.Node) base.Menu {
+	if style.Cursor == core.CursorAuto {
+		style.Cursor = core.CursorPointer
+	}
 	return base.Menu{
 		Style:          style,
 		Align:          align,
@@ -933,6 +940,7 @@ func (a *App) adwContextMenuCheckedItemFunc(role core.Role, icon func() *core.SV
 				Padding:      edgesXY(uiPt(10), uiPt(4)),
 				Gap:          uiPt(9),
 				CornerRadius: uiPt(7),
+				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: p.Hover},
 				Active:       &core.Style{Background: p.Active},
 			}
@@ -960,9 +968,10 @@ func (a *App) adwContextMenuItemStyle() core.Style {
 		Padding:      edgesXY(uiPt(10), uiPt(4)),
 		Gap:          uiPt(9),
 		CornerRadius: uiPt(7),
+		Cursor:       core.CursorPointer,
 		Hover:        &core.Style{Background: p.Hover},
 		Active:       &core.Style{Background: p.Active},
-		Disabled:     &core.Style{Opacity: core.Alpha(0.5)},
+		Disabled:     &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault},
 	}
 }
 
@@ -1132,6 +1141,7 @@ func (a *App) adwContextMenuSplitRow(
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
+				Cursor:         core.CursorPointer,
 				Hover:          &core.Style{Background: p.Hover},
 				Active:         &core.Style{Background: p.Active},
 			}
@@ -1406,6 +1416,7 @@ func (a *App) adwSwitch(cx *core.Scope, label func() string, checked, disabled f
 			if disabled != nil && disabled() {
 				st.Opacity = core.Alpha(0.5)
 			} else {
+				st.Cursor = core.CursorPointer
 				st.Hover = &core.Style{Opacity: core.Alpha(0.92)}
 				st.Active = &core.Style{Opacity: core.Alpha(0.85)}
 			}
@@ -1585,6 +1596,7 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 					JustifyContent: core.JustifyCenter,
 					CornerRadius:   uiPt(nsui.RadiusControl - 2),
 					FlexShrink:     core.NoShrink,
+					Cursor:         core.CursorPointer,
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{

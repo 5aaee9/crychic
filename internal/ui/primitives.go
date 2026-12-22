@@ -308,8 +308,9 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 				Background:     bg,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
 				Hover:          &core.Style{Background: p.Hover},
-				Disabled:       &core.Style{Opacity: core.Alpha(0.5)},
+				Disabled:       &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault},
 			}
 		},
 		Children: []core.Node{

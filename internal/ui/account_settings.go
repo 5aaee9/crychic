@@ -915,6 +915,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 					Padding:      edgesXY(uiPt(10), 0),
 					CornerRadius: uiPt(8),
 					Background:   bg,
+					Cursor:       core.CursorPointer,
 					Hover:        hover,
 				}
 			},
@@ -1023,6 +1024,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 						Gap:          uiPt(10),
 						Padding:      core.Edges{Left: uiPt(8), Top: uiPt(6), Right: padRight, Bottom: uiPt(6)},
 						CornerRadius: uiPt(10),
+						Cursor:       core.CursorPointer,
 					}
 					if !compact && s.activeSection() == "profile" {
 						st.Background = p.Active
