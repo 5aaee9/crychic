@@ -325,3 +325,33 @@ func linkPreviewFromEvent(p *event.LinkPreview, matchedURL string) *state.LinkPr
 		ImageHeight: int(p.ImageHeight),
 	}
 }
+
+const rehostedPreviewImagesMax = 64
+
+type rehostKey struct {
+	mxc     id.ContentURIString
+	encrypt bool
+}
+
+type rehostedImage struct {
+	mxc  id.ContentURIString
+	file *event.EncryptedFileInfo
+	mime string
+	w, h int
+}
+
+// LinkPreviewState converts a bundled preview for display.
+func LinkPreviewState(b *event.BeeperLinkPreview) *state.LinkPreview {
+	if b == nil {
+		return nil
+	}
+	p := linkPreviewFromEvent(&b.LinkPreview, b.MatchedURL)
+	if p == nil {
+		return nil
+	}
+	if enc := b.ImageEncryption; enc != nil && enc.URL != "" {
+		p.ImageFile = enc
+		p.ImageMXC = enc.URL
+	}
+	return p
+}

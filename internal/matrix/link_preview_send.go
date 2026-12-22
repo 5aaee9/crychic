@@ -12,22 +12,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/mediacodec"
-	"crychic/internal/state"
 )
-
-const rehostedPreviewImagesMax = 64
-
-type rehostKey struct {
-	mxc     id.ContentURIString
-	encrypt bool
-}
-
-type rehostedImage struct {
-	mxc  id.ContentURIString
-	file *event.EncryptedFileInfo
-	mime string
-	w, h int
-}
 
 // LinkPreviewCandidate returns the link in a draft that a sent message would
 // carry a preview for.
@@ -98,20 +83,4 @@ func (s *Service) rehostPreviewImage(ctx context.Context, src id.ContentURIStrin
 	}
 	s.linkPreviews.putRehosted(key, img)
 	return img, nil
-}
-
-// LinkPreviewState converts a bundled preview for display.
-func LinkPreviewState(b *event.BeeperLinkPreview) *state.LinkPreview {
-	if b == nil {
-		return nil
-	}
-	p := linkPreviewFromEvent(&b.LinkPreview, b.MatchedURL)
-	if p == nil {
-		return nil
-	}
-	if enc := b.ImageEncryption; enc != nil && enc.URL != "" {
-		p.ImageFile = enc
-		p.ImageMXC = enc.URL
-	}
-	return p
 }
