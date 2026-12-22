@@ -3,13 +3,18 @@
 
 package custody
 
-import "context"
+import (
+	"context"
+
+	"crychic/internal/config"
+)
 
 // EncryptionChange is a recorded intent to convert the databases of accounts.
 type EncryptionChange struct {
 	c        *Custodian
 	accounts []Account
-	previous map[string]DatabaseMode
+	// previous holds the modes to go back to, by settings scope.
+	previous map[string]string
 	enabled  bool
 }
 
@@ -18,18 +23,28 @@ func (c *Custodian) SetEncryptionDefault(ctx context.Context, enabled bool) erro
 	return c.db.SetDatabaseEncryptionEnabled(ctx, enabled)
 }
 
-// PrepareEncryption proves that every key the change needs loads, then marks
-// the accounts to convert as pending. A pending account is finished by
-// PrepareDatabases if the change never commits.
+// PrepareEncryption proves that every key the change needs loads, then sets the
+// default for new accounts and marks the accounts to convert as pending, all at
+// once. A pending account is finished by PrepareDatabases if the change never
+// commits, so the default has to match by then.
 func (c *Custodian) PrepareEncryption(ctx context.Context, accounts []Account, enabled bool) (*EncryptionChange, error) {
-	e := &EncryptionChange{c: c, accounts: accounts, previous: make(map[string]DatabaseMode, len(accounts)), enabled: enabled}
+	e := &EncryptionChange{c: c, accounts: accounts, previous: make(map[string]string, len(accounts)+1), enabled: enabled}
+	pending := DatabaseDisablePending
+	if enabled {
+		pending = DatabaseEnablePending
+	}
+	fallback, err := c.db.DatabaseMode(ctx, config.GlobalScope)
+	if err != nil {
+		return nil, err
+	}
+	e.previous[config.GlobalScope] = fallback
+	next := map[string]string{config.GlobalScope: string(e.target())}
 	for _, a := range accounts {
 		raw, err := c.db.DatabaseMode(ctx, a.ID)
 		if err != nil {
 			return nil, err
 		}
 		mode := DatabaseMode(raw)
-		e.previous[a.ID] = mode
 		if enabled || mode == DatabaseEncrypted || mode == DatabaseDisablePending {
 			keys, err := c.derivedKeys(ctx, a)
 			if err != nil {
@@ -37,21 +52,13 @@ func (c *Custodian) PrepareEncryption(ctx context.Context, accounts []Account, e
 			}
 			keys.Clear()
 		}
-	}
-	pending := DatabaseDisablePending
-	if enabled {
-		pending = DatabaseEnablePending
-	}
-	for i, a := range accounts {
-		if e.previous[a.ID] == e.target() {
-			continue
+		if mode != e.target() {
+			e.previous[a.ID] = raw
+			next[a.ID] = string(pending)
 		}
-		if err := c.db.SetDatabaseMode(ctx, a.ID, string(pending)); err != nil {
-			for _, old := range accounts[:i] {
-				e.restore(old)
-			}
-			return nil, err
-		}
+	}
+	if err := c.db.SetDatabaseModes(ctx, next); err != nil {
+		return nil, err
 	}
 	return e, nil
 }
@@ -63,43 +70,32 @@ func (e *EncryptionChange) target() DatabaseMode {
 	return DatabasePlain
 }
 
-func (e *EncryptionChange) restore(a Account) {
-	if previous := e.previous[a.ID]; previous != e.target() {
-		e.c.warn(e.c.db.SetDatabaseMode(context.Background(), a.ID, string(previous)))
-	}
-}
-
-// Rollback gives every account its previous mode back.
+// Rollback gives every account and the default their previous mode back.
 func (e *EncryptionChange) Rollback() {
-	for _, a := range e.accounts {
-		e.restore(a)
-	}
+	e.c.warn(e.c.db.SetDatabaseModes(context.Background(), e.previous))
 }
 
-// Commit converts the databases, then sets the default for new accounts. After
-// a failure the remaining accounts keep their previous mode. Call it with every
-// session closed.
+// Commit converts the databases. After a failure the remaining accounts and the
+// default get their previous mode back. Call it with every session closed.
 func (e *EncryptionChange) Commit(ctx context.Context) error {
 	c, bg := e.c, context.Background()
-	var firstErr error
 	for _, a := range e.accounts {
-		if e.previous[a.ID] == e.target() {
+		if _, converts := e.previous[a.ID]; !converts {
 			continue
 		}
-		if firstErr != nil {
-			e.restore(a)
-			continue
-		}
-		if firstErr = c.migrateDatabases(ctx, a, e.enabled); firstErr != nil {
+		if err := c.migrateDatabases(ctx, a, e.enabled); err != nil {
+			delete(e.previous, a.ID)
 			if mode, ok, _ := detectDiskDatabaseMode(a.Dirs); ok {
-				c.warn(c.db.SetDatabaseMode(bg, a.ID, string(mode)))
+				e.previous[a.ID] = string(mode)
 			}
-			continue
+			e.Rollback()
+			return err
 		}
-		firstErr = c.db.SetDatabaseMode(bg, a.ID, string(e.target()))
+		delete(e.previous, a.ID)
+		if err := c.db.SetDatabaseMode(bg, a.ID, string(e.target())); err != nil {
+			e.Rollback()
+			return err
+		}
 	}
-	if firstErr != nil {
-		return firstErr
-	}
-	return c.SetEncryptionDefault(bg, e.enabled)
+	return nil
 }

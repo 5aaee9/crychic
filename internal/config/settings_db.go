@@ -115,6 +115,21 @@ func (d *SettingsDB) SetDatabaseMode(ctx context.Context, scope, mode string) er
 	return err
 }
 
+// SetDatabaseModes sets the mode of every given scope, or of none.
+func (d *SettingsDB) SetDatabaseModes(ctx context.Context, modes map[string]string) error {
+	if d == nil {
+		return errors.New("missing settings db")
+	}
+	return d.db.DoTxn(ctx, nil, func(ctx context.Context) error {
+		for scope, mode := range modes {
+			if err := d.SetDatabaseMode(ctx, scope, mode); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func upgradeSettingsV4(ctx context.Context, db *dbutil.Database) error {
 	_, err := db.Exec(ctx, `
 		CREATE TABLE app_state (

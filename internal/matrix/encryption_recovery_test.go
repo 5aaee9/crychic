@@ -973,3 +973,59 @@ func TestEnablePassphraseInstallsNoKeyAfterStop(t *testing.T) {
 	}
 	unlockAccounts(t, reloadAccountsWithKDF(t, m, hooked), "vault-pass")
 }
+
+func TestEncryptionDefaultAfterInterruptedChange(t *testing.T) {
+	t.Parallel()
+	for _, enabled := range []bool{true, false} {
+		// converted is how many accounts were finished when the crash came.
+		for converted := range 3 {
+			t.Run(fmt.Sprintf("enabled=%v/converted=%d", enabled, converted), func(t *testing.T) {
+				t.Parallel()
+				ctx := t.Context()
+				m, keys := loadedAccounts(t)
+				if !enabled {
+					if err := m.SetDatabaseEncryption(ctx, true); err != nil {
+						t.Fatal(err)
+					}
+					quietAccountPresence(m)
+				}
+				change, err := m.custody.PrepareEncryption(ctx, closedAccounts(m.Sessions()), enabled)
+				if err != nil {
+					t.Fatal(err)
+				}
+				img := takeCrashImage(t, m, keys)
+				change.Rollback()
+				if m.DatabaseEncryptionEnabled() == enabled {
+					t.Fatal("rollback kept the new default")
+				}
+
+				crashed := NewAccountManager(img.dirs, configtest.OpenPrefsStore(t, img.dirs), zerolog.Nop(), img.keys)
+				for _, id := range []string{"a", "b"}[:converted] {
+					a, err := crashed.closedAccount(id)
+					if err != nil {
+						t.Fatal(err)
+					}
+					dbKeys, err := crashed.custody.PrepareDatabases(ctx, a)
+					if err != nil {
+						t.Fatal(err)
+					}
+					dbKeys.Clear()
+				}
+
+				next := img.launch(t)
+				if got := next.DatabaseEncryptionEnabled(); got != enabled {
+					t.Fatalf("default after the crash = %v, want %v", got, enabled)
+				}
+				for _, id := range []string{"a", "b"} {
+					checkOpenAccount(t, next, id)
+					checkAccountEncryption(t, next.Session(id), enabled)
+				}
+				added, err := next.BeginAddAccount(ctx)
+				if err != nil {
+					t.Fatal(err)
+				}
+				checkAccountEncryption(t, added, enabled)
+			})
+		}
+	}
+}
