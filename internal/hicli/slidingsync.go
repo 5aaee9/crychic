@@ -10,6 +10,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/connstate"
 	"crychic/internal/hicli/slidingsync"
 	"crychic/internal/msc"
 )
@@ -155,7 +156,7 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 		} else if slidingsync.IsUnknownPos(err) {
 			log.Warn().Msg("Sliding sync connection expired, starting a new one")
 			if err := h.DB.Account.PutSlidingCursors(ctx, h.Account.UserID, "", cursors.ToDeviceSince); err != nil {
-				return err
+				return &connstate.ApplyError{Err: err}
 			}
 			h.Account.SlidingPos = ""
 			cursors.Pos = ""

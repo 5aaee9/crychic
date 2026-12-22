@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gorilla/websocket"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	"github.com/nsgo-dev/nsgo/audio/voice"
 	"maunium.net/go/mautrix"
@@ -41,6 +42,7 @@ func TestFailureOfNamesStepCauseAndHost(t *testing.T) {
 		{"homeserver refuses token", &matrix.CallTokenError{Issuer: "example.org", Err: httpError(http.StatusForbidden, "M_FORBIDDEN")}, state.CallFailureToken, state.CallCauseRefused, "example.org"},
 		{"homeserver token rate limited", &matrix.CallTokenError{Issuer: "example.org", Err: httpError(http.StatusTooManyRequests, "M_LIMIT_EXCEEDED")}, state.CallFailureToken, state.CallCauseRateLimited, "example.org"},
 		{"call server unknown host", sfuFailAt("wss://sfu.example.org/", &net.DNSError{Err: "no such host", Name: "sfu.example.org", IsNotFound: true}), state.CallFailureCallServer, state.CallCauseUnreachable, "sfu.example.org"},
+		{"signal closed", sfuFailAt("wss://sfu.example.org", &websocket.CloseError{Code: websocket.CloseAbnormalClosure, Text: "unexpected EOF"}), state.CallFailureCallServer, state.CallCauseUnreachable, "sfu.example.org"},
 		{"call server silent", sfuFailAt("wss://sfu.example.org", context.DeadlineExceeded), state.CallFailureCallServer, state.CallCauseTimeout, "sfu.example.org"},
 		{"no media path", sfuFailAt("wss://sfu.example.org", lksdk.ErrConnectionTimeout), state.CallFailureMedia, state.CallCauseUnknown, "sfu.example.org"},
 		{"track never published", sfuFailAt("wss://10.0.0.2:7880", lksdk.ErrTrackPublishTimeout), state.CallFailureMedia, state.CallCauseUnknown, "10.0.0.2"},
@@ -77,14 +79,19 @@ func TestSetFailureClearsStaleDetails(t *testing.T) {
 func TestConnectSFUReportsCallServerRejection(t *testing.T) {
 	for _, tc := range []struct {
 		status int
+		body   string
 		cause  state.CallCause
 	}{
-		{http.StatusUnauthorized, state.CallCauseRefused},
-		{http.StatusServiceUnavailable, state.CallCauseServerError},
+		{http.StatusUnauthorized, "no", state.CallCauseRefused},
+		{http.StatusServiceUnavailable, "no", state.CallCauseServerError},
+		{http.StatusBadGateway, "dial tcp: connection refused", state.CallCauseUnreachable},
+		{http.StatusBadGateway, "upstream: i/o timeout", state.CallCauseTimeout},
+		{http.StatusBadGateway, "tls: bad certificate", state.CallCauseCertificate},
+		{http.StatusBadGateway, "upstream HTTP 500", state.CallCauseServerError},
 	} {
-		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+		t.Run(http.StatusText(tc.status)+"/"+tc.body, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-				http.Error(w, "no", tc.status)
+				http.Error(w, tc.body, tc.status)
 			}))
 			defer srv.Close()
 			endpoint := "ws" + strings.TrimPrefix(srv.URL, "http")

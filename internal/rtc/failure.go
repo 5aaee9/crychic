@@ -128,6 +128,35 @@ func causeOf(err error) state.CallCause {
 		return state.CallCauseServerError
 	case connstate.ProblemSessionEnded, connstate.ProblemAccountLocked, connstate.ProblemAccountSuspended:
 		return state.CallCauseRefused
+	case connstate.ProblemUnknown:
+		var step *stepError
+		if errors.As(err, &step) && step.failure == state.CallFailureCallServer {
+			return signalCause(step.err.Error())
+		}
+	}
+	return state.CallCauseUnknown
+}
+
+// LiveKit returns the validation response body as a plain error. A WebSocket
+// close frame can likewise carry only the text of the underlying failure.
+func signalCause(text string) state.CallCause {
+	has := func(parts ...string) bool {
+		for _, part := range parts {
+			if strings.Contains(text, part) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("x509:", "tls: failed to verify", "certificate"):
+		return state.CallCauseCertificate
+	case has("Client.Timeout", "timeout awaiting", "i/o timeout", "deadline exceeded", "TLS handshake timeout"):
+		return state.CallCauseTimeout
+	case has("no such host", "connection refused", "network is unreachable", "no route to host", "connection reset", "dial tcp", "dial udp", "EOF", "server misbehaving", "broken pipe"):
+		return state.CallCauseUnreachable
+	case has("HTTP 5", "M_UNKNOWN", "invalid character", "failed to parse", "unexpected end of JSON"):
+		return state.CallCauseServerError
 	default:
 		return state.CallCauseUnknown
 	}

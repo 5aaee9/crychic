@@ -34,6 +34,7 @@ import (
 	"maunium.net/go/mautrix/pushrules"
 
 	"crychic/internal/backoff"
+	"crychic/internal/connstate"
 	"crychic/internal/netfault"
 	"crychic/internal/supervise"
 
@@ -278,7 +279,7 @@ func (h *HiClient) saveOAuthTokens(ctx context.Context, refreshToken, accessToke
 			return nil
 		}
 		if !isDatabaseBusyError(err) {
-			return err
+			return &connstate.ApplyError{Err: err}
 		}
 		zerolog.Ctx(ctx).Warn().Err(err).Msg("Failed to save refresh token, retrying")
 		select {

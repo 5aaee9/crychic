@@ -25,6 +25,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/connstate"
 	"crychic/internal/hicli/jsoncmd"
 )
 
@@ -185,9 +186,9 @@ func (h *HiClient) loadPrivateKeys(ctx context.Context, ssk id.Ed25519) (bool, e
 	if err != nil {
 		return false, fmt.Errorf("failed to get megolm backup key: %w", err)
 	}
-	h.KeyBackupKey, err = backup.MegolmBackupKeyFromBytes(keyBackupKey)
+	h.KeyBackupKey, err = parseBackupKey(keyBackupKey)
 	if err != nil {
-		return false, fmt.Errorf("failed to parse megolm backup key: %w", err)
+		return false, err
 	}
 	return true, nil
 }
@@ -497,13 +498,21 @@ func (sad *ssssAccountDatas) DecryptKeys(key *ssss.Key) (*crypto.CrossSigningSee
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to decrypt megolm backup key: %w", err)
 	}
-	backupKey, err := backup.MegolmBackupKeyFromBytes(data)
+	backupKey, err := parseBackupKey(data)
 	if err != nil {
-		return nil, nil, fmt.Errorf("failed to parse megolm backup key: %w", err)
+		return nil, nil, err
 	}
 	return &crypto.CrossSigningSeeds{
 		MasterKey:      masterKey,
 		SelfSigningKey: selfSigningKey,
 		UserSigningKey: userSigningKey,
 	}, backupKey, nil
+}
+
+func parseBackupKey(data []byte) (*backup.MegolmBackupKey, error) {
+	key, err := backup.MegolmBackupKeyFromBytes(data)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", connstate.ErrParseBackupKey, err)
+	}
+	return key, nil
 }

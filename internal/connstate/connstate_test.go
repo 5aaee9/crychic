@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"database/sql"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/liustack/sqlite"
 	"maunium.net/go/mautrix"
 )
 
@@ -27,7 +29,16 @@ func TestClassify(t *testing.T) {
 		return mautrix.HTTPError{Response: &http.Response{StatusCode: status}, RespError: resp}
 	}
 	refresh := func(err error) error { return fmt.Errorf("failed to refresh access token: %w", err) }
-	badJSON := json.Unmarshal([]byte("{"), new(any))
+	badJSON := json.Unmarshal([]byte("!"), new(any))
+	db, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scanErr := db.QueryRowContext(t.Context(), "SELECT 'alice'").Scan(new(int))
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	closedErr := db.PingContext(t.Context())
 	cases := []struct {
 		err     error
 		state   State
@@ -37,6 +48,9 @@ func TestClassify(t *testing.T) {
 		{get(&net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}), Offline, ProblemNoNetwork},
 		{get(context.DeadlineExceeded), Offline, ProblemTimeout},
 		{get(&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}), ServerError, ProblemCertificate},
+		{get(&net.OpError{Op: "remote error", Err: tls.AlertError(42)}), ServerError, ProblemCertificate},
+		{get(&net.OpError{Op: "remote error", Err: tls.AlertError(40)}), ServerError, ProblemUnknown},
+		{get(&net.OpError{Op: "read", Net: "tcp", Err: syscall.ECONNRESET}), Offline, ProblemNoNetwork},
 		{response(407, nil), Offline, ProblemProxy},
 		{&net.OpError{Op: "proxyconnect", Net: "tcp", Err: context.DeadlineExceeded}, Offline, ProblemProxy},
 		{&net.OpError{Op: "socks connect", Net: "tcp", Err: syscall.ECONNREFUSED}, Offline, ProblemProxy},
@@ -53,6 +67,12 @@ func TestClassify(t *testing.T) {
 		{&ApplyError{Err: errors.New("failed to save next_batch: sqlite: database is locked")}, LocalError, ProblemLocal},
 		{fmt.Errorf("failed to save room data: %w", syscall.ENOSPC), LocalError, ProblemLocal},
 		{&ApplyError{Err: errors.New("renamed operation")}, LocalError, ProblemLocal},
+		{sql.ErrNoRows, LocalError, ProblemLocal},
+		{sql.ErrTxDone, LocalError, ProblemLocal},
+		{sql.ErrConnDone, LocalError, ProblemLocal},
+		{closedErr, LocalError, ProblemLocal},
+		{scanErr, LocalError, ProblemLocal},
+		{json.Unmarshal([]byte("{"), new(any)), Offline, ProblemNoNetwork},
 		{badJSON, ServerError, ProblemServerDown},
 		{errors.New("something nobody has seen before"), ServerError, ProblemUnknown},
 		{errors.New("failed to process joined room: M_UNKNOWN_TOKEN"), ServerError, ProblemUnknown},

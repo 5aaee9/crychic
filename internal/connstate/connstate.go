@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"database/sql"
 	legacyjson "encoding/json"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -17,6 +18,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"syscall"
 
 	"github.com/liustack/sqlite"
@@ -68,11 +70,35 @@ type Failure struct {
 	Problem Problem
 }
 
-// ApplyError marks errors from applying a sync batch to the local database.
+// ApplyError marks errors from persisting sync or account data.
 type ApplyError struct{ Err error }
 
 func (e *ApplyError) Error() string { return e.Err.Error() }
 func (e *ApplyError) Unwrap() error { return e.Err }
+
+// crypto/tls wraps its private alert type in a net.OpError.
+func certificateAlert(op *net.OpError) bool {
+	if op == nil || (op.Op != "remote error" && op.Op != "local error") {
+		return false
+	}
+	msg := op.Err.Error()
+	return strings.HasPrefix(msg, "tls: ") && strings.Contains(msg, "certificate")
+}
+
+func sqlError(err error) bool {
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, sql.ErrTxDone) || errors.Is(err, sql.ErrConnDone) {
+		return true
+	}
+	// database/sql exports no sentinel for a closed database or Scan and argument conversion failures.
+	for ; err != nil; err = errors.Unwrap(err) {
+		if strings.HasPrefix(err.Error(), "sql: ") {
+			return true
+		}
+	}
+	return false
+}
+
+var ErrParseBackupKey = errors.New("failed to parse megolm backup key")
 
 func Classify(err error) Failure {
 	var httpErr mautrix.HTTPError
@@ -81,7 +107,7 @@ func Classify(err error) Failure {
 	var authority x509.UnknownAuthorityError
 	var invalid x509.CertificateInvalidError
 	var hostname x509.HostnameError
-	var op *net.OpError
+	op, _ := errors.AsType[*net.OpError](err)
 	var dns *net.DNSError
 	var network net.Error
 	var apply *ApplyError
@@ -105,21 +131,20 @@ func Classify(err error) Failure {
 		return Failure{ServerError, ProblemRateLimited}
 	case status == http.StatusProxyAuthRequired, !hasResponse && netproxy.IsProxyError(err):
 		return Failure{Offline, ProblemProxy}
-	case errors.As(err, &cert), errors.As(err, &authority), errors.As(err, &invalid), errors.As(err, &hostname):
+	case certificateAlert(op), errors.As(err, &cert), errors.As(err, &authority), errors.As(err, &invalid), errors.As(err, &hostname):
 		return Failure{ServerError, ProblemCertificate}
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &network) && network.Timeout():
 		return Failure{Offline, ProblemTimeout}
-	case errors.As(err, &dns), errors.As(err, &op),
+	case errors.As(err, &dns), op != nil && op.Op == "dial" && (strings.HasPrefix(op.Net, "tcp") || strings.HasPrefix(op.Net, "udp")),
+		errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF),
 		errors.Is(err, syscall.ECONNREFUSED), errors.Is(err, syscall.ENETUNREACH), errors.Is(err, syscall.EHOSTUNREACH),
 		errors.Is(err, syscall.ECONNRESET), errors.Is(err, syscall.EPIPE):
 		return Failure{Offline, ProblemNoNetwork}
-	case errors.As(err, &apply), errors.As(err, &db), errors.Is(err, syscall.ENOSPC):
+	case errors.As(err, &apply), errors.As(err, &db), errors.Is(err, syscall.ENOSPC), sqlError(err):
 		return Failure{LocalError, ProblemLocal}
-	case status >= 500 && status < 600, resp.ErrCode == mautrix.MUnknown.ErrCode,
+	case errors.Is(err, ErrParseBackupKey), status >= 500 && status < 600, resp.ErrCode == mautrix.MUnknown.ErrCode,
 		errors.As(err, &syntax), errors.As(err, &semantic), errors.As(err, &legacySyntax):
 		return Failure{ServerError, ProblemServerDown}
-	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-		return Failure{Offline, ProblemNoNetwork}
 	default:
 		return Failure{ServerError, ProblemUnknown}
 	}

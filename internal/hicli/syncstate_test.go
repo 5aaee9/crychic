@@ -4,10 +4,13 @@
 package hicli
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/liustack/sqlite"
 	"github.com/rs/zerolog"
@@ -101,5 +104,45 @@ func TestSyncTransactionFailureStatus(t *testing.T) {
 	status := client.SyncStatus.Load()
 	if status.Error != err.Error() || status.Failure != (connstate.Failure{State: connstate.LocalError, Problem: connstate.ProblemLocal}) {
 		t.Fatalf("transaction failure: %+v", status)
+	}
+}
+
+func TestSyncTokenPersistenceFailure(t *testing.T) {
+	client := newSyncTestClient(t, http.NotFound)
+	client.Account = &database.Account{UserID: "@alice:example.org"}
+	if err := client.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err := client.saveOAuthTokens(t.Context(), "refresh", "access", time.Time{})
+	var apply *connstate.ApplyError
+	if !errors.As(err, &apply) || !errors.Is(err, dbutil.ErrTxnBegin) || connstate.Classify(err).Problem != connstate.ProblemLocal {
+		t.Fatalf("token persistence error: %v", err)
+	}
+}
+
+func TestBackupKeyParseFailureStatus(t *testing.T) {
+	_, err := parseBackupKey(nil)
+	if got := connstate.Classify(err); got.Problem != connstate.ProblemServerDown {
+		t.Fatalf("Classify(%v) = %+v", err, got)
+	}
+}
+
+func TestSlidingSyncCursorResetFailure(t *testing.T) {
+	client := newSyncTestClient(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN_POS","error":"expired"}`))
+	})
+	client.Account = &database.Account{UserID: "@alice:example.org", SlidingPos: "expired"}
+	client.Client.SpecVersions = &mautrix.RespVersions{}
+	if err := client.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	err := client.runSlidingSync(ctx)
+	var apply *connstate.ApplyError
+	if !errors.As(err, &apply) || connstate.Classify(err).Problem != connstate.ProblemLocal {
+		t.Fatalf("cursor reset error: %v", err)
 	}
 }
