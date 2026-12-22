@@ -145,7 +145,7 @@ func TestCallBarRunningAndNoticesPopover(t *testing.T) {
 	}
 }
 
-func TestCallScopePrefersRoot(t *testing.T) {
+func TestCallScope(t *testing.T) {
 	a, _ := newCallTestApp(t, nil)
 	if a.rootCx == nil {
 		t.Fatal("rootCx not set")
@@ -156,6 +156,9 @@ func TestCallScopePrefersRoot(t *testing.T) {
 	}
 	if got := a.callScope(nil); got != a.rootCx {
 		t.Fatal("callScope(nil) did not return rootCx")
+	}
+	if got := (&App{}).callScope(transient); got != transient {
+		t.Fatal("callScope without a root did not return the fallback")
 	}
 }
 
