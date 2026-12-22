@@ -90,7 +90,8 @@ func mapPresence(p event.Presence) (state.PresenceState, bool) {
 }
 
 // slidingKeepaliveOwnsSelfPresence reports whether hicli's sliding-sync
-// keepalive loop owns publishing and updating the user's own presence.
+// keepalive loop reports the user's own presence. A fetch can run before its
+// first report, so only the status message is taken from the homeserver then.
 func (s *Presence) slidingKeepaliveOwnsSelfPresence() bool {
 	return s.usesSlidingSync() && s.Desired() != event.PresenceOffline
 }
@@ -101,9 +102,8 @@ func (s *Presence) fetchInitial(ctx context.Context) {
 	}
 	var users []id.UserID
 	selected := s.host.ActiveRoom()
-	skipSelf := s.slidingKeepaliveOwnsSelfPresence()
 	s.store.WithRLock(func(st *state.Store) {
-		if st.Account.UserID != "" && !skipSelf {
+		if st.Account.UserID != "" {
 			users = append(users, st.Account.UserID)
 		}
 		dmCount := 0
@@ -127,12 +127,10 @@ func (s *Presence) FetchRoom(ctx context.Context, roomID id.RoomID) {
 	}
 	const maxPerRoom = 24
 	var dmUser id.UserID
-	var selfID id.UserID
-	skipSelf := s.slidingKeepaliveOwnsSelfPresence()
 	seen := make(map[id.UserID]struct{}, maxPerRoom)
 	users := make([]id.UserID, 0, maxPerRoom)
 	add := func(uid id.UserID) {
-		if uid == "" || uid == selfID || len(users) >= maxPerRoom {
+		if uid == "" || len(users) >= maxPerRoom {
 			return
 		}
 		if _, ok := seen[uid]; ok {
@@ -142,9 +140,6 @@ func (s *Presence) FetchRoom(ctx context.Context, roomID id.RoomID) {
 		users = append(users, uid)
 	}
 	s.store.WithRLock(func(st *state.Store) {
-		if skipSelf {
-			selfID = st.Account.UserID
-		}
 		if r, ok := st.Rooms[roomID]; ok && r.DMUserID != "" {
 			dmUser = r.DMUserID
 			add(dmUser)
@@ -269,9 +264,14 @@ func (s *Presence) fetchUsersWithTTL(ctx context.Context, users []id.UserID, ttl
 		return
 	}
 	changed := false
+	ownSelf, desired := s.slidingKeepaliveOwnsSelfPresence(), s.Desired()
 	s.store.WithLock(func(st *state.Store) {
 		for u, p := range updates {
-			if applyLocked(st, u, p.Presence, p.StatusMsg) {
+			presence := p.Presence
+			if ownSelf && u == st.Account.UserID {
+				presence = desired
+			}
+			if applyLocked(st, u, presence, p.StatusMsg) {
 				changed = true
 			}
 		}

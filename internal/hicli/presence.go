@@ -19,8 +19,12 @@ import (
 )
 
 const (
-	slidingPresenceInterval   = 25 * time.Second
-	slidingPresenceTimeout    = 10 * time.Second
+	slidingPresenceInterval = 25 * time.Second
+	slidingPresenceTimeout  = 10 * time.Second
+	// presenceReportGap keeps reports apart, because Synapse takes one
+	// set_presence per user every 10s and silently ignores the rest.
+	// compat(synapse)
+	presenceReportGap         = 11 * time.Second
 	presenceRateLimitFallback = 10 * time.Second
 	presenceRateLimitMaxDelay = 5 * time.Minute
 )
@@ -118,6 +122,10 @@ func (h *HiClient) recordPresenceError(err error) {
 		h.MarkPresenceUnsupported()
 		return
 	}
+	h.recordPresenceRateLimit(err)
+}
+
+func (h *HiClient) recordPresenceRateLimit(err error) {
 	if delay, ok := PresenceRateLimitDelay(err); ok {
 		until := time.Now().Add(delay)
 		h.presenceStateMu.Lock()
@@ -130,12 +138,12 @@ func (h *HiClient) recordPresenceError(err error) {
 
 func (h *HiClient) slidingKeepaliveWait(interval time.Duration) time.Duration {
 	h.presenceStateMu.Lock()
-	lastPut, retryAfter := h.presenceLastPut, h.presenceRetryAfter
+	lastSent, retryAfter := h.presenceLastSent, h.presenceRetryAfter
 	h.presenceStateMu.Unlock()
 
 	var due time.Time
-	if !lastPut.IsZero() {
-		due = lastPut.Add(interval)
+	if !lastSent.IsZero() {
+		due = lastSent.Add(interval)
 	}
 	if retryAfter.After(due) {
 		due = retryAfter
@@ -194,13 +202,7 @@ func (h *HiClient) PublishPresence(ctx context.Context, presence event.Presence,
 		h.recordPresenceError(err)
 		return "", "", err
 	}
-	h.presenceStateMu.Lock()
-	h.presenceLastPut = time.Now()
-	h.presenceRetryAfter = time.Time{}
-	h.presenceStateMu.Unlock()
-	if h.SyncHooks.PresencePublished != nil {
-		h.SyncHooks.PresencePublished(req.Presence)
-	}
+	h.presenceSent(req.Presence)
 	if h.SyncHooks.Presence != nil {
 		h.SyncHooks.Presence([]*event.Event{{
 			Sender: cli.UserID,
@@ -214,6 +216,25 @@ func (h *HiClient) PublishPresence(ctx context.Context, presence event.Presence,
 		}})
 	}
 	return req.Presence, req.StatusMsg, nil
+}
+
+func (h *HiClient) presenceSent(presence event.Presence) {
+	h.presenceStateMu.Lock()
+	h.presenceLastSent = time.Now()
+	h.presenceRetryAfter = time.Time{}
+	h.presenceStateMu.Unlock()
+	if h.SyncHooks.PresencePublished != nil {
+		h.SyncHooks.PresencePublished(presence)
+	}
+}
+
+// PresenceChanged makes the sliding sync keepalive report the desired presence
+// soon instead of at its next tick. /v3/sync carries it on its own.
+func (h *HiClient) PresenceChanged() {
+	select {
+	case h.presenceWake <- struct{}{}:
+	default:
+	}
 }
 
 // startSlidingPresenceKeepalive keeps the user's presence alive while sliding
@@ -235,13 +256,19 @@ func (h *HiClient) startSlidingPresenceKeepalive(ctx context.Context) func() {
 		var (
 			lastFailed      bool
 			rateLimitStreak int
+			changed         bool
 		)
 		runOnce := func() time.Duration {
-			if wait := h.slidingKeepaliveWait(interval); wait > 0 {
+			gap := interval
+			if changed {
+				gap = min(interval, presenceReportGap)
+			}
+			if wait := h.slidingKeepaliveWait(gap); wait > 0 {
 				return wait
 			}
 			desired, err := h.keepalivePresenceOnce(keepCtx)
 			if err == nil {
+				changed = false
 				lastFailed = false
 				rateLimitStreak = 0
 				if wait := h.slidingKeepaliveWait(interval); wait > 0 {
@@ -263,7 +290,7 @@ func (h *HiClient) startSlidingPresenceKeepalive(ctx context.Context) func() {
 			}
 			rateLimitStreak = 0
 			ev := zerolog.Ctx(keepCtx).Debug()
-			if !lastFailed && !IsPresenceUnsupportedError(err) {
+			if !lastFailed {
 				ev = zerolog.Ctx(keepCtx).Warn()
 			}
 			lastFailed = true
@@ -277,6 +304,8 @@ func (h *HiClient) startSlidingPresenceKeepalive(ctx context.Context) func() {
 			select {
 			case <-keepCtx.Done():
 				return
+			case <-h.presenceWake:
+				changed = true
 			case <-timer.C:
 			}
 			wait := runOnce()
@@ -292,7 +321,13 @@ func (h *HiClient) startSlidingPresenceKeepalive(ctx context.Context) func() {
 	}
 }
 
+// keepalivePresenceOnce reports the desired presence through /v3/sync, which
+// leaves the status message alone. It sends no since token, because the
+// homeserver deletes the to-device events before one, and it drops the
+// response: sliding sync still has to deliver those events.
 func (h *HiClient) keepalivePresenceOnce(ctx context.Context) (event.Presence, error) {
+	h.presenceWriteMu.Lock()
+	defer h.presenceWriteMu.Unlock()
 	if ctx.Err() != nil || h.PresenceUnsupported() || h.slidingFailing.Load() || !h.IsLoggedIn() {
 		return "", nil
 	}
@@ -303,8 +338,15 @@ func (h *HiClient) keepalivePresenceOnce(ctx context.Context) (event.Presence, e
 	if desired == "" || desired == event.PresenceOffline {
 		return desired, nil
 	}
-	pubCtx, cancel := context.WithTimeout(mautrix.WithMaxRetries(ctx, 0), slidingPresenceTimeout)
+	reqCtx, cancel := context.WithTimeout(ctx, slidingPresenceTimeout)
 	defer cancel()
-	_, _, err := h.PublishPresence(pubCtx, desired, nil)
-	return desired, err
+	if _, err := h.Client.FullSyncRequest(reqCtx, mautrix.ReqSync{
+		FilterID:    toDevicePollFilter,
+		SetPresence: desired,
+	}); err != nil {
+		h.recordPresenceRateLimit(err)
+		return desired, err
+	}
+	h.presenceSent(desired)
+	return desired, nil
 }

@@ -90,9 +90,10 @@ type HiClient struct {
 	SlidingPresenceInterval time.Duration
 	presenceWriteMu         sync.Mutex
 	presenceStateMu         sync.Mutex
-	presenceLastPut         time.Time
+	presenceLastSent        time.Time
 	presenceRetryAfter      time.Time
 	presenceUnsupported     atomic.Bool
+	presenceWake            chan struct{}
 
 	firstSyncReceived     bool
 	leftSnapshotChecked   bool
@@ -195,8 +196,9 @@ func New(rawDB, cryptoDB *dbutil.Database, log zerolog.Logger, pickleKey []byte,
 	}
 	db := database.New(rawDB)
 	c := &HiClient{
-		DB:  db,
-		Log: log,
+		presenceWake: make(chan struct{}, 1),
+		DB:           db,
+		Log:          log,
 
 		InitialDeviceDisplayName: DefaultInitialDeviceDisplayName,
 

@@ -8,6 +8,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"testing/synctest"
@@ -38,91 +40,117 @@ func TestPresenceStatusRequestAlwaysSendsStatusMsg(t *testing.T) {
 	}
 }
 
-func TestSlidingPresenceKeepalive(t *testing.T) {
-	const self = id.UserID("@me:example.org")
-	var (
-		puts  atomic.Int32
-		unrec atomic.Bool
-	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if unrec.Load() {
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"errcode":"M_UNRECOGNIZED","error":"Unrecognized"}`))
-			return
-		}
-		if r.URL.Path == "/_matrix/client/v3/presence/"+string(self)+"/status" {
-			if r.Method == http.MethodGet {
-				_, _ = w.Write([]byte(`{"presence":"online","status_msg":"lunch"}`))
-				return
-			}
-			puts.Add(1)
-			_, _ = w.Write([]byte(`{}`))
-			return
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	defer srv.Close()
+// keepaliveServer answers /v3/sync and fails the test on any other request, so
+// a keepalive can neither write nor clear the status message.
+type keepaliveServer struct {
+	mu        sync.Mutex
+	reports   []event.Presence
+	limitNext bool
+}
 
-	cli, err := mautrix.NewClient(srv.URL, self, "tok")
+func (s *keepaliveServer) handler(t *testing.T) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		q := r.URL.Query()
+		if r.Method != http.MethodGet || r.URL.Path != "/_matrix/client/v3/sync" {
+			t.Errorf("keepalive sent %s %s", r.Method, r.URL.Path)
+		}
+		// A since token would make the homeserver delete undelivered to-device events.
+		if q.Has("since") {
+			t.Errorf("keepalive sent since=%q", q.Get("since"))
+		}
+		if q.Get("timeout") != "0" || q.Get("filter") != toDevicePollFilter {
+			t.Errorf("keepalive query = %v", q)
+		}
+		s.mu.Lock()
+		s.reports = append(s.reports, event.Presence(q.Get("set_presence")))
+		limited := s.limitNext
+		s.limitNext = false
+		s.mu.Unlock()
+		if limited {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"errcode":"M_LIMIT_EXCEEDED","error":"Too many requests","retry_after_ms":4000}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"next_batch":"s1","to_device":{"events":[{"type":"m.room_key_request","sender":"@alice:example.org","content":{}}]}}`))
+	}
+}
+
+func (s *keepaliveServer) seen() []event.Presence {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Clone(s.reports)
+}
+
+func newKeepaliveClient(t *testing.T, s *keepaliveServer, desired func() event.Presence) *HiClient {
+	t.Helper()
+	const self = id.UserID("@me:example.org")
+	srv := httptest.NewTestServer(t, s.handler(t))
+	cli, err := mautrix.NewClient("http://matrix.example.org", self, "tok")
 	if err != nil {
 		t.Fatal(err)
 	}
-	cli.DefaultHTTPRetries = 0
-	var desired atomic.Value
-	desired.Store(event.PresenceOnline)
-	var seenPresence atomic.Int32
-	hc := &HiClient{
-		Client:                  cli,
-		Account:                 &database.Account{UserID: self, DeviceID: "DEV", HomeserverURL: srv.URL},
-		SlidingPresenceInterval: 15 * time.Millisecond,
-		SyncHooks: SyncHooks{
-			DesiredPresence: func() event.Presence { return desired.Load().(event.Presence) },
-			Presence:        func(evts []*event.Event) { seenPresence.Add(int32(len(evts))) },
-		},
+	cli.Client = srv.Client()
+	return &HiClient{
+		Client:       cli,
+		Account:      &database.Account{UserID: self, DeviceID: "DEV", HomeserverURL: "http://matrix.example.org", NextBatch: "s0"},
+		presenceWake: make(chan struct{}, 1),
+		SyncHooks:    SyncHooks{DesiredPresence: desired},
 	}
+}
 
-	// Failing sync skips keepalive.
-	hc.slidingFailing.Store(true)
-	if _, err := hc.keepalivePresenceOnce(t.Context()); err != nil {
-		t.Fatalf("keepalive while failing returned error: %v", err)
-	}
-	if puts.Load() != 0 {
-		t.Fatalf("keepalive ran while failing: puts=%d", puts.Load())
-	}
-	hc.slidingFailing.Store(false)
+func TestSlidingPresenceKeepalive(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var srv keepaliveServer
+		var desired atomic.Value
+		desired.Store(event.PresenceOnline)
+		hc := newKeepaliveClient(t, &srv, func() event.Presence { return desired.Load().(event.Presence) })
+		expect := func(when string, want ...event.Presence) {
+			t.Helper()
+			synctest.Wait()
+			if got := srv.seen(); !slices.Equal(got, want) {
+				t.Fatalf("%s: reports = %v, want %v", when, got, want)
+			}
+		}
 
-	// Offline desired presence skips keepalive.
-	desired.Store(event.PresenceOffline)
-	if _, err := hc.keepalivePresenceOnce(t.Context()); err != nil {
-		t.Fatalf("keepalive while offline returned error: %v", err)
-	}
-	if puts.Load() != 0 {
-		t.Fatalf("keepalive ran while offline: puts=%d", puts.Load())
-	}
-	desired.Store(event.PresenceOnline)
+		hc.slidingFailing.Store(true)
+		if _, err := hc.keepalivePresenceOnce(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		expect("while sync fails")
+		hc.slidingFailing.Store(false)
 
-	// Loop ticks and emits presence updates until stopped.
-	stop := hc.startSlidingPresenceKeepalive(t.Context())
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) && puts.Load() < 2 {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if puts.Load() < 2 || seenPresence.Load() < 2 {
-		stop()
-		t.Fatalf("keepalive did not tick: puts=%d seen=%d", puts.Load(), seenPresence.Load())
-	}
+		desired.Store(event.PresenceOffline)
+		if _, err := hc.keepalivePresenceOnce(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		expect("while offline")
+		desired.Store(event.PresenceOnline)
 
-	// M_UNRECOGNIZED marks presence unsupported and stops further keepalives.
-	unrec.Store(true)
-	deadline = time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) && !hc.PresenceUnsupported() {
-		time.Sleep(10 * time.Millisecond)
-	}
-	stop()
-	if !hc.PresenceUnsupported() {
-		t.Fatal("M_UNRECOGNIZED did not mark presence unsupported")
-	}
+		stop := hc.startSlidingPresenceKeepalive(t.Context())
+		defer stop()
+		expect("at start", event.PresenceOnline)
+
+		// A change waits out the gap, and does not wait for the next tick.
+		time.Sleep(time.Second)
+		desired.Store(event.PresenceUnavailable)
+		hc.PresenceChanged()
+		time.Sleep(presenceReportGap - 2*time.Second)
+		expect("within the gap", event.PresenceOnline)
+		time.Sleep(time.Second)
+		expect("after the gap", event.PresenceOnline, event.PresenceUnavailable)
+
+		// An idle device keeps reporting, or the homeserver shows it offline.
+		time.Sleep(slidingPresenceInterval)
+		expect("while idle", event.PresenceOnline, event.PresenceUnavailable, event.PresenceUnavailable)
+
+		hc.MarkPresenceUnsupported()
+		time.Sleep(2 * slidingPresenceInterval)
+		expect("once unsupported", event.PresenceOnline, event.PresenceUnavailable, event.PresenceUnavailable)
+		if hc.Account.NextBatch != "s0" {
+			t.Fatalf("keepalive moved NextBatch to %q", hc.Account.NextBatch)
+		}
+	})
 }
 
 func TestPresenceRateLimitDelay(t *testing.T) {
@@ -173,64 +201,30 @@ func TestPresenceRateLimitDelay(t *testing.T) {
 
 func TestSlidingPresenceKeepaliveDeferAndRateLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		const self = id.UserID("@me:example.org")
-		var (
-			puts      atomic.Int32
-			limitNext atomic.Bool
-		)
-		srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			if r.Method == http.MethodGet {
-				_, _ = w.Write([]byte(`{"presence":"online","status_msg":""}`))
-				return
-			}
-			puts.Add(1)
-			if limitNext.Swap(false) {
-				w.WriteHeader(http.StatusTooManyRequests)
-				_, _ = w.Write([]byte(`{"errcode":"M_LIMIT_EXCEEDED","error":"Too many requests","retry_after_ms":40}`))
-				return
-			}
-			_, _ = w.Write([]byte(`{}`))
-		}))
+		var srv keepaliveServer
+		hc := newKeepaliveClient(t, &srv, func() event.Presence { return event.PresenceOnline })
 
-		cli, err := mautrix.NewClient("http://matrix.example.org", self, "tok")
-		if err != nil {
-			t.Fatal(err)
-		}
-		cli.Client = srv.Client()
-		cli.DefaultHTTPRetries = 0
-		hc := &HiClient{
-			Client:                  cli,
-			Account:                 &database.Account{UserID: self, DeviceID: "DEV", HomeserverURL: "http://matrix.example.org"},
-			SlidingPresenceInterval: 120 * time.Millisecond,
-			SyncHooks: SyncHooks{
-				DesiredPresence: func() event.Presence { return event.PresenceOnline },
-			},
-		}
-
-		// A recent manual publish defers the initial keepalive PUT instead of doubling up.
-		if _, _, err := hc.PublishPresence(t.Context(), event.PresenceOnline, nil); err != nil {
-			t.Fatalf("initial PublishPresence: %v", err)
-		}
-		limitNext.Store(true)
+		// A presence sent just before defers the first report.
+		hc.presenceSent(event.PresenceOnline)
+		srv.limitNext = true
 		stop := hc.startSlidingPresenceKeepalive(t.Context())
 		defer stop()
-
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(slidingPresenceInterval - time.Second)
 		synctest.Wait()
-		if got := puts.Load(); got != 1 {
-			t.Fatalf("keepalive did not defer after recent publish: puts=%d, want 1", got)
+		if got := len(srv.seen()); got != 0 {
+			t.Fatalf("keepalive did not defer after a recent publish: reports=%d", got)
 		}
 
-		// After the interval elapses, keepalive hits 429 (puts=2), waits retry_after_ms,
-		// and recovers on the next attempt (puts=3) clearing the cooldown.
-		time.Sleep(100 * time.Millisecond)
+		// The next report hits 429, waits retry_after_ms, and clears the cooldown.
+		time.Sleep(time.Second)
 		synctest.Wait()
-		if got := puts.Load(); got != 3 {
-			t.Fatalf("keepalive did not recover after 429: puts=%d, want 3", got)
+		if got := len(srv.seen()); got != 1 || hc.PresenceRetryAfter() != 4*time.Second {
+			t.Fatalf("reports=%d cooldown=%v, want 1 and 4s", got, hc.PresenceRetryAfter())
 		}
-		if rem := hc.PresenceRetryAfter(); rem != 0 {
-			t.Fatalf("PresenceRetryAfter after recovery = %v, want 0", rem)
+		time.Sleep(4 * time.Second)
+		synctest.Wait()
+		if got := len(srv.seen()); got != 2 || hc.PresenceRetryAfter() != 0 {
+			t.Fatalf("reports=%d cooldown=%v, want 2 and 0", got, hc.PresenceRetryAfter())
 		}
 	})
 }

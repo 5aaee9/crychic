@@ -113,6 +113,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"PauseSync":                         {used, "client_session.go and client_session2.go"},
 		"PollToDeviceEvents":                {used, "verification.go"},
 		"PreloadStoredCrossSigningSecrets":  {used, "verification_finish.go"},
+		"PresenceChanged":                   {used, "presence/presence.go"},
 		"PresenceRetryAfter":                {used, "presence.go"},
 		"PresenceUnsupported":               {used, "presence/fetch.go"},
 		"ProcessCommand":                    {skipped, "commands.go routes local commands via HiClient.SendMessage"},

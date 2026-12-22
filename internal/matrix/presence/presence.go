@@ -54,6 +54,8 @@ type Presence struct {
 	stopped    bool
 	// last holds the event.Presence last published for the idle and preference state.
 	last atomic.Value
+	// mode holds the config.PresenceMode the homeserver was last told about.
+	mode atomic.Value
 
 	fetchMu  sync.Mutex
 	fetched  map[id.UserID]time.Time
@@ -124,6 +126,7 @@ func (s *Presence) Desired() event.Presence {
 func (s *Presence) Seed() {
 	initial := s.Desired()
 	s.last.Store(initial)
+	s.mode.Store(s.prefs().Get().PresenceMode)
 	if s.client() != nil && s.client().Client != nil {
 		s.client().Client.SyncPresence = initial
 	}
@@ -149,7 +152,8 @@ func (s *Presence) interval() time.Duration {
 
 // Start fetches initial presence and, under sliding sync, polls the
 // active DM peer's presence because Synapse's sliding sync endpoint does not
-// deliver m.presence events (own online keepalive is handled by hicli).
+// deliver m.presence events. It polls the user's own too, for a status message
+// set on another device.
 // compat(synapse)
 func (s *Presence) Start(ctx context.Context) {
 	if s.client() == nil || s.client().Client == nil || !s.client().IsLoggedIn() || s.host.SessionEnded() {
@@ -172,13 +176,11 @@ func (s *Presence) pollSliding(ctx context.Context) {
 		return
 	}
 	var users []id.UserID
-	if s.Desired() == event.PresenceOffline {
-		s.store.WithRLock(func(st *state.Store) {
-			if st.Account.UserID != "" {
-				users = append(users, st.Account.UserID)
-			}
-		})
-	}
+	s.store.WithRLock(func(st *state.Store) {
+		if st.Account.UserID != "" {
+			users = append(users, st.Account.UserID)
+		}
+	})
 	if roomID := s.host.ActiveRoom(); roomID != "" {
 		s.store.WithRLock(func(st *state.Store) {
 			if r := st.Rooms[roomID]; r != nil && r.DMUserID != "" {
@@ -278,16 +280,23 @@ func (s *Presence) scheduleRetry(delay time.Duration) {
 	})
 }
 
-// Refresh publishes the desired presence when it changed. The next
-// sync request carries it too, but the explicit update shows it right away
-// instead of after the current long poll ends.
+// Refresh publishes the desired presence when it changed. A mode the user
+// picked is sent right away. Going idle or coming back is left to sync, which
+// speaks for this device only and cannot overwrite the status message.
 func (s *Presence) Refresh() {
 	if s.client() == nil || s.client().Client == nil || !s.client().IsLoggedIn() || s.unsupported() || s.host.SessionEnded() {
 		return
 	}
-	next := s.Desired()
+	mode, next := s.prefs().Get().PresenceMode, s.Desired()
 	if cur, _ := s.last.Load().(event.Presence); cur == next {
+		s.mode.Store(mode)
 		s.stopRetry(false)
+		return
+	}
+	if told, ok := s.mode.Load().(config.PresenceMode); ok && told == mode {
+		s.last.Store(next)
+		s.showOwn(next)
+		s.client().PresenceChanged()
 		return
 	}
 	if wait := s.client().PresenceRetryAfter(); wait > 0 {
@@ -313,8 +322,23 @@ func (s *Presence) Refresh() {
 			} else {
 				s.log.Warn().Err(err).Str("presence", string(next)).Msg("Failed to publish presence")
 			}
+			return
 		}
+		s.mode.Store(mode)
 	}()
+}
+
+// showOwn shows this device's presence before the homeserver echoes it.
+func (s *Presence) showOwn(p event.Presence) {
+	changed := false
+	s.store.WithLock(func(st *state.Store) {
+		if self := st.Account.UserID; self != "" {
+			changed = applyLocked(st, self, p, st.StatusMessages[self])
+		}
+	})
+	if changed {
+		s.host.Notify()
+	}
 }
 
 // PublishOffline tells the homeserver this device went offline, before the

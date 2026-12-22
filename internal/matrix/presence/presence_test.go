@@ -239,7 +239,7 @@ func TestPublishPresenceFallbackAndRollback(t *testing.T) {
 	mu.Unlock()
 
 	// Failed Refresh rolls back last so a later retry publishes.
-	s.SetIdle(true)
+	s.pickMode(config.PresenceAway)
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		if got, _ := s.last.Load().(event.Presence); got == event.PresenceOnline {
@@ -309,19 +309,19 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 	}
 	s.host.(*testHost).offline = nil
 
-	// Start fetches the active DM and keeps ticking until stopped,
-	// skipping GET self so it cannot race with hicli's keepalive PUT.
+	// Start fetches the active DM and the user's own status message, and keeps
+	// ticking until stopped.
 	s.Start(t.Context())
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) && peerGets.Load() < 2 {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if peerGets.Load() < 2 || selfPuts.Load() != 0 || selfGets.Load() != 0 {
+	if peerGets.Load() < 2 || selfPuts.Load() != 0 || selfGets.Load() == 0 {
 		t.Fatalf("unexpected loop activity: puts=%d selfGets=%d peerGets=%d", selfPuts.Load(), selfGets.Load(), peerGets.Load())
 	}
 	s.stopLoop()
 
-	// Offline mode polls self via GET instead of sending keepalive PUTs.
+	// Offline mode still polls self and sends nothing.
 	putsBefore := selfPuts.Load()
 	getsBefore := selfGets.Load()
 	s.prefs().Save(func(p *config.AccountPreferences) { p.PresenceMode = config.PresenceOffline })
@@ -331,6 +331,65 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 	s.pollSliding(t.Context())
 	if selfPuts.Load() != putsBefore || selfGets.Load() != getsBefore+1 {
 		t.Fatalf("offline mode: puts %d->%d, selfGets %d->%d", putsBefore, selfPuts.Load(), getsBefore, selfGets.Load())
+	}
+}
+
+// pickMode does what the settings page does: save the mode, then refresh.
+func (s *Presence) pickMode(mode config.PresenceMode) {
+	s.prefs().Save(func(p *config.AccountPreferences) { p.PresenceMode = mode })
+	s.Refresh()
+}
+
+// Only a mode the user picked is written with PUT. Going idle is left to sync,
+// so it cannot overwrite a status message set on another device.
+func TestOnlyPickedModeIsPut(t *testing.T) {
+	t.Parallel()
+	const self = id.UserID("@me:example.org")
+	for _, sliding := range []bool{false, true} {
+		synctest.Test(t, func(t *testing.T) {
+			var puts atomic.Int32
+			srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodPut {
+					puts.Add(1)
+					_, _ = w.Write([]byte(`{}`))
+					return
+				}
+				// The homeserver has not seen a report from this device yet.
+				_, _ = w.Write([]byte(`{"presence":"offline","status_msg":"lunch"}`))
+			}))
+			s := newTestPresence(t, "http://matrix.example.org", self, config.PresenceAutomatic, sliding)
+			s.client().Client.Client = srv.Client()
+			expect := func(when string, wantPuts int32, want state.PresenceState) {
+				t.Helper()
+				synctest.Wait()
+				if got := puts.Load(); got != wantPuts {
+					t.Fatalf("sliding=%v %s: puts = %d, want %d", sliding, when, got, wantPuts)
+				}
+				s.store.WithRLock(func(st *state.Store) {
+					if st.Presence[self] != want || st.StatusMessages[self] != "lunch" {
+						t.Fatalf("sliding=%v %s: shows %v %q, want %v lunch", sliding, when, st.Presence[self], st.StatusMessages[self], want)
+					}
+				})
+			}
+
+			s.fetchUsers(t.Context(), []id.UserID{self})
+			fetched := state.PresenceOffline
+			if sliding {
+				fetched = state.PresenceOnline
+			}
+			expect("after a fetch", 0, fetched)
+			s.SetIdle(true)
+			expect("idle", 0, state.PresenceUnavailable)
+			s.SetIdle(false)
+			expect("back", 0, state.PresenceOnline)
+			s.pickMode(config.PresenceAway)
+			expect("picked away", 1, state.PresenceUnavailable)
+			s.pickMode(config.PresenceAutomatic)
+			expect("picked automatic", 2, state.PresenceOnline)
+			s.SetIdle(true)
+			expect("idle again", 2, state.PresenceUnavailable)
+		})
 	}
 }
 
@@ -403,7 +462,7 @@ func TestRefreshPresenceRateLimitConverges(t *testing.T) {
 	s.client().Client.DefaultHTTPRetries = 4
 	s.client().Client.DefaultHTTPBackoff = 500 * time.Millisecond
 
-	s.SetIdle(true)
+	s.pickMode(config.PresenceAway)
 
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
