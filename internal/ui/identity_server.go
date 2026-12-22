@@ -14,12 +14,12 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/identity"
 	"crychic/internal/state"
 )
 
 // identityServerBackend is the Matrix side of Identity Server settings and terms.
-// *matrix.IdentityClient implements it; tests replace it.
+// *identity.Client implements it; tests replace it.
 type identityServerBackend interface {
 	IdentityServerState() state.IdentityServerState
 	ConnectIdentityServer(ctx context.Context, rawURL, locale string) (string, error)
@@ -38,15 +38,15 @@ func (a *App) identityServerBackend() identityServerBackend {
 }
 
 // identityDiscoveryBackend is the Matrix side of 3PID lookup, bind and unbind.
-// *matrix.IdentityClient implements it; tests replace it.
+// *identity.Client implements it; tests replace it.
 type identityDiscoveryBackend interface {
-	LookupThreePIDs(ctx context.Context, items []matrix.ThreePID, locale string) (map[matrix.ThreePID]id.UserID, error)
-	LookupThreePID(ctx context.Context, medium matrix.ThreePIDMedium, address, locale string) (id.UserID, error)
-	RequestIdentityEmailValidation(ctx context.Context, email, locale string) (*matrix.ThreePIDValidation, error)
-	RequestIdentityPhoneValidation(ctx context.Context, phone, locale string) (*matrix.ThreePIDValidation, error)
-	SubmitIdentityPhoneCode(ctx context.Context, v *matrix.ThreePIDValidation, code, locale string) error
-	BindThreePID(ctx context.Context, v *matrix.ThreePIDValidation, locale string) error
-	UnbindThreePID(ctx context.Context, p matrix.ThreePID) error
+	LookupThreePIDs(ctx context.Context, items []identity.ThreePID, locale string) (map[identity.ThreePID]id.UserID, error)
+	LookupThreePID(ctx context.Context, medium identity.ThreePIDMedium, address, locale string) (id.UserID, error)
+	RequestIdentityEmailValidation(ctx context.Context, email, locale string) (*identity.ThreePIDValidation, error)
+	RequestIdentityPhoneValidation(ctx context.Context, phone, locale string) (*identity.ThreePIDValidation, error)
+	SubmitIdentityPhoneCode(ctx context.Context, v *identity.ThreePIDValidation, code, locale string) error
+	BindThreePID(ctx context.Context, v *identity.ThreePIDValidation, locale string) error
+	UnbindThreePID(ctx context.Context, p identity.ThreePID) error
 }
 
 func (a *App) identityDiscoveryBackend() identityDiscoveryBackend {
@@ -61,7 +61,7 @@ func (a *App) identityDiscoveryBackend() identityDiscoveryBackend {
 
 type identityTermsPrompt struct {
 	ServerURL  string
-	Policies   []matrix.IdentityPolicy
+	Policies   []identity.IdentityPolicy
 	onAccepted func()
 }
 
@@ -107,7 +107,7 @@ func (a *App) identityServerConfig() state.IdentityServerState {
 	return cfg
 }
 
-func (a *App) openIdentityTerms(termsErr *matrix.IdentityTermsRequiredError, onAccepted func()) {
+func (a *App) openIdentityTerms(termsErr *identity.IdentityTermsRequiredError, onAccepted func()) {
 	if termsErr == nil || a.identityServer.termsPrompt == nil {
 		return
 	}
@@ -137,7 +137,7 @@ func (a *App) connectIdentityServer(cx *core.Scope, rawURL string) {
 		cx.Post(func() {
 			st.busy.Set(false)
 			if err != nil {
-				var termsErr *matrix.IdentityTermsRequiredError
+				var termsErr *identity.IdentityTermsRequiredError
 				if errors.As(err, &termsErr) {
 					a.openIdentityTerms(termsErr, func() {
 						a.connectIdentityServer(cx, termsErr.ServerURL)

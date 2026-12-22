@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/dbutil"
@@ -49,7 +50,7 @@ type Service struct {
 	client           *hicli.HiClient
 	secrets          secretstore.Store
 
-	identity *IdentityClient
+	identity *identity.Client
 	// policyDiscovery replaces the policy server key lookup in tests.
 	policyDiscovery *policyServerDiscovery
 
@@ -268,12 +269,12 @@ func NewLocalService(store *state.Store) *Service {
 // up on each use, because Logout replaces it.
 func (s *Service) initFeatures() {
 	client := func() *hicli.HiClient { return s.client }
-	s.identity = newIdentityClient(identityHost{s}, client, s.store, s.log)
+	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.isIgnoredSender)
 	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky)
 }
 
-func (s *Service) Identity() *IdentityClient { return s.identity }
+func (s *Service) Identity() *identity.Client { return s.identity }
 
 type identityHost struct{ s *Service }
 

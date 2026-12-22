@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/identity"
 )
 
 type fakeEmailNotify struct {
@@ -40,9 +40,9 @@ func (f *fakeEmailNotify) SetEmailNotifications(_ context.Context, address strin
 func TestEmailNotifications(t *testing.T) {
 	fake := &fakeEmailNotify{enabled: []string{"work@example.org"}}
 	a, app := newAccountTestApp(t, withThreePIDs(newFakeThreePIDs(
-		matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: "home@example.org"},
-		matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: "work@example.org"},
-		matrix.ThreePID{Medium: matrix.ThreePIDPhone, Address: "15550100"},
+		identity.ThreePID{Medium: identity.ThreePIDEmail, Address: "home@example.org"},
+		identity.ThreePID{Medium: identity.ThreePIDEmail, Address: "work@example.org"},
+		identity.ThreePID{Medium: identity.ThreePIDPhone, Address: "15550100"},
 	)), func(a *App) { a.emailNotifyAPI = fake })
 	a.openSettingsTab("notifications")
 	waitUntil(t, app, "email group shown", func() bool { return app.Exists("id:settings-email-notifications") })
@@ -74,7 +74,7 @@ func TestEmailNotifications(t *testing.T) {
 
 func TestEmailNotificationsHiddenWithoutEmail(t *testing.T) {
 	a, app := newAccountTestApp(t, withThreePIDs(newFakeThreePIDs(
-		matrix.ThreePID{Medium: matrix.ThreePIDPhone, Address: "15550100"},
+		identity.ThreePID{Medium: identity.ThreePIDPhone, Address: "15550100"},
 	)), func(a *App) { a.emailNotifyAPI = &fakeEmailNotify{} })
 	a.openSettingsTab("notifications")
 	app.Settle()

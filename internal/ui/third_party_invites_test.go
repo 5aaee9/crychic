@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/identity"
 	"crychic/internal/state"
 )
 
@@ -242,9 +243,9 @@ func TestInviteDialogMatrixIDAndEmailRouting(t *testing.T) {
 	}
 
 	// 3. Terms error opens terms dialog and retries invite upon agreement.
-	nextErr = &matrix.IdentityTermsRequiredError{
+	nextErr = &identity.IdentityTermsRequiredError{
 		ServerURL: "https://vector.im",
-		Policies:  []matrix.IdentityPolicy{{ID: "privacy", Version: "1", Name: "Privacy Policy", URL: "https://vector.im/privacy"}},
+		Policies:  []identity.IdentityPolicy{{ID: "privacy", Version: "1", Name: "Privacy Policy", URL: "https://vector.im/privacy"}},
 	}
 	app.Press("id:invite-submit")
 	waitUntil(t, app, "terms prompt opens", func() bool {
@@ -304,10 +305,10 @@ func TestFormatInviteErrorsAndSlashUsage(t *testing.T) {
 	en := locales.In("en")
 	zh := locales.In("zh-Hans")
 
-	if got := formatMatrixError(en, matrix.ErrInvalidEmail); got != en.ErrInvalidEmail() {
+	if got := formatMatrixError(en, identity.ErrInvalidEmail); got != en.ErrInvalidEmail() {
 		t.Fatalf("en ErrInvalidEmail = %q", got)
 	}
-	if got := formatMatrixError(zh, matrix.ErrInvalidEmail); got != zh.ErrInvalidEmail() {
+	if got := formatMatrixError(zh, identity.ErrInvalidEmail); got != zh.ErrInvalidEmail() {
 		t.Fatalf("zh ErrInvalidEmail = %q", got)
 	}
 	enUsage, enDesc := formatSlashCommandMeta(en, "invite")

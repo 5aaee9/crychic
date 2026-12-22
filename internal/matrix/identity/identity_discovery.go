@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package identity
 
 import (
 	"context"
@@ -48,10 +48,10 @@ func HashThreePID(medium ThreePIDMedium, canonicalAddr, pepper string) string {
 
 type identityHashDetailsCache struct{ baseURL, pepper string }
 
-func (s *IdentityClient) identityHashPepper(ctx context.Context, baseURL, locale string) (string, error) {
-	s.identityMu.Lock()
-	cached := s.identityHash
-	s.identityMu.Unlock()
+func (s *Client) identityHashPepper(ctx context.Context, baseURL, locale string) (string, error) {
+	s.mu.Lock()
+	cached := s.hash
+	s.mu.Unlock()
 	if cached != nil && cached.baseURL == baseURL {
 		return cached.pepper, nil
 	}
@@ -68,18 +68,18 @@ func (s *IdentityClient) identityHashPepper(ctx context.Context, baseURL, locale
 	if resp.LookupPepper == "" || !slices.Contains(resp.Algorithms, "sha256") {
 		return "", ErrIdentityServerUnavailable
 	}
-	s.identityMu.Lock()
-	s.identityHash = &identityHashDetailsCache{baseURL: baseURL, pepper: resp.LookupPepper}
-	s.identityMu.Unlock()
+	s.mu.Lock()
+	s.hash = &identityHashDetailsCache{baseURL: baseURL, pepper: resp.LookupPepper}
+	s.mu.Unlock()
 	return resp.LookupPepper, nil
 }
 
-func (s *IdentityClient) LookupThreePIDs(ctx context.Context, items []ThreePID, locale string) (map[ThreePID]id.UserID, error) {
+func (s *Client) LookupThreePIDs(ctx context.Context, items []ThreePID, locale string) (map[ThreePID]id.UserID, error) {
 	out := make(map[ThreePID]id.UserID)
 	if len(items) == 0 {
 		return out, nil
 	}
-	baseURL, _, _, err := s.ensureReadyIdentityServer(ctx, locale)
+	baseURL, _, _, err := s.Ready(ctx, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -113,9 +113,9 @@ func (s *IdentityClient) LookupThreePIDs(ctx context.Context, items []ThreePID, 
 		})
 		var failure *identityHTTPError
 		if attempt == 0 && errors.As(err, &failure) && failure.StatusCode == http.StatusBadRequest && failure.ErrCode == "M_INVALID_PEPPER" {
-			s.identityMu.Lock()
-			s.identityHash = nil
-			s.identityMu.Unlock()
+			s.mu.Lock()
+			s.hash = nil
+			s.mu.Unlock()
 			continue
 		}
 		if err != nil {
@@ -134,13 +134,13 @@ func (s *IdentityClient) LookupThreePIDs(ctx context.Context, items []ThreePID, 
 	return out, nil
 }
 
-func (s *IdentityClient) LookupThreePID(ctx context.Context, medium ThreePIDMedium, address, locale string) (id.UserID, error) {
+func (s *Client) LookupThreePID(ctx context.Context, medium ThreePIDMedium, address, locale string) (id.UserID, error) {
 	p := ThreePID{Medium: medium, Address: address}
 	result, err := s.LookupThreePIDs(ctx, []ThreePID{p}, locale)
 	return result[p], err
 }
 
-func (s *IdentityClient) RequestIdentityEmailValidation(ctx context.Context, email, locale string) (*ThreePIDValidation, error) {
+func (s *Client) RequestIdentityEmailValidation(ctx context.Context, email, locale string) (*ThreePIDValidation, error) {
 	addr, ok := NormalizeEmailAddress(email)
 	if !ok {
 		return nil, ErrInvalidEmail
@@ -148,7 +148,7 @@ func (s *IdentityClient) RequestIdentityEmailValidation(ctx context.Context, ema
 	return s.requestIdentityValidation(ctx, ThreePIDEmail, map[string]any{"email": addr}, locale)
 }
 
-func (s *IdentityClient) RequestIdentityPhoneValidation(ctx context.Context, phone, locale string) (*ThreePIDValidation, error) {
+func (s *Client) RequestIdentityPhoneValidation(ctx context.Context, phone, locale string) (*ThreePIDValidation, error) {
 	phone = strings.TrimSpace(phone)
 	if !strings.HasPrefix(phone, "+") {
 		return nil, ErrThreePIDPhoneFormat
@@ -156,8 +156,8 @@ func (s *IdentityClient) RequestIdentityPhoneValidation(ctx context.Context, pho
 	return s.requestIdentityValidation(ctx, ThreePIDPhone, map[string]any{"country": unknownRegionForInternational, "phone_number": phone}, locale)
 }
 
-func (s *IdentityClient) requestIdentityValidation(ctx context.Context, medium ThreePIDMedium, body map[string]any, locale string) (*ThreePIDValidation, error) {
-	baseURL, _, _, err := s.ensureReadyIdentityServer(ctx, locale)
+func (s *Client) requestIdentityValidation(ctx context.Context, medium ThreePIDMedium, body map[string]any, locale string) (*ThreePIDValidation, error) {
+	baseURL, _, _, err := s.Ready(ctx, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -185,11 +185,11 @@ func (s *IdentityClient) requestIdentityValidation(ctx context.Context, medium T
 	return &ThreePIDValidation{ClientSecret: secret, SID: resp.SID}, nil
 }
 
-func (s *IdentityClient) SubmitIdentityPhoneCode(ctx context.Context, v *ThreePIDValidation, code, locale string) error {
+func (s *Client) SubmitIdentityPhoneCode(ctx context.Context, v *ThreePIDValidation, code, locale string) error {
 	if v == nil || v.SID == "" || v.ClientSecret == "" {
 		return ErrThreePIDNotValidated
 	}
-	baseURL, _, _, err := s.ensureReadyIdentityServer(ctx, locale)
+	baseURL, _, _, err := s.Ready(ctx, locale)
 	if err != nil {
 		return err
 	}
@@ -215,24 +215,24 @@ func (s *IdentityClient) SubmitIdentityPhoneCode(ctx context.Context, v *ThreePI
 	return err
 }
 
-func (s *IdentityClient) BindThreePID(ctx context.Context, v *ThreePIDValidation, locale string) error {
+func (s *Client) BindThreePID(ctx context.Context, v *ThreePIDValidation, locale string) error {
 	if s.client() == nil || s.client().Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
 	if v == nil || v.SID == "" || v.ClientSecret == "" {
 		return ErrThreePIDNotValidated
 	}
-	_, host, token, err := s.ensureReadyIdentityServer(ctx, locale)
+	_, host, token, err := s.Ready(ctx, locale)
 	if err != nil {
 		return err
 	}
 	cli := s.client().Client
 	body := map[string]string{"client_secret": v.ClientSecret, "id_server": host, "id_access_token": token, "sid": v.SID}
 	_, err = cli.MakeRequest(ctx, http.MethodPost, cli.BuildClientURL("v3", "account", "3pid", "bind"), body, nil)
-	return threePIDError(err)
+	return ThreePIDError(err)
 }
 
-func (s *IdentityClient) UnbindThreePID(ctx context.Context, p ThreePID) error {
+func (s *Client) UnbindThreePID(ctx context.Context, p ThreePID) error {
 	if s.client() == nil || s.client().Client == nil {
 		return mxerr.ErrClientUnavailable
 	}

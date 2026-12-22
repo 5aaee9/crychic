@@ -19,6 +19,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/mxerr"
 )
 
@@ -232,12 +233,12 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					var termsErr *matrix.IdentityTermsRequiredError
+					var termsErr *identity.IdentityTermsRequiredError
 					if errors.As(err, &termsErr) {
 						a.openIdentityTerms(termsErr, submit)
 						return
 					}
-					if errors.Is(err, matrix.ErrIdentityServerNotConfigured) {
+					if errors.Is(err, identity.ErrIdentityServerNotConfigured) {
 						errMsg.Set(locales.ModInviteNeedsIdentityServer(cx))
 						return
 					}
@@ -253,7 +254,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 	var doLookup func()
 	doLookup = func() {
 		backend := a.identityDiscoveryBackend()
-		addr, ok := matrix.NormalizeEmailAddress(userInput.GetUntracked())
+		addr, ok := identity.NormalizeEmailAddress(userInput.GetUntracked())
 		serverURL := a.identityServerConfig().BaseURL
 		if !ok || !a.hasIdentityServerConfigured() || backend == nil || lookupBusy.GetUntracked() {
 			return
@@ -265,14 +266,14 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 		lookupPreview.Set(nil)
 		errMsg.Set("")
 		go func() {
-			uid, err := backend.LookupThreePID(context.Background(), matrix.ThreePIDEmail, addr, locale)
+			uid, err := backend.LookupThreePID(context.Background(), identity.ThreePIDEmail, addr, locale)
 			cx.Post(func() {
 				if seq != lookupSeq {
 					return
 				}
 				lookupBusy.Set(false)
 				if err != nil {
-					var termsErr *matrix.IdentityTermsRequiredError
+					var termsErr *identity.IdentityTermsRequiredError
 					if errors.As(err, &termsErr) {
 						a.openIdentityTerms(termsErr, doLookup)
 						return
@@ -286,10 +287,10 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 	}
 
 	needsIdentityServer := func() bool {
-		return matrix.LooksLikeEmail(userInput.Get()) && !a.hasIdentityServerConfigured()
+		return identity.LooksLikeEmail(userInput.Get()) && !a.hasIdentityServerConfigured()
 	}
 	canLookupEmail := func() bool {
-		return matrix.LooksLikeEmail(userInput.Get()) && a.hasIdentityServerConfigured() && a.identityDiscoveryBackend() != nil
+		return identity.LooksLikeEmail(userInput.Get()) && a.hasIdentityServerConfigured() && a.identityDiscoveryBackend() != nil
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{

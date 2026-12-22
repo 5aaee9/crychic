@@ -4,6 +4,8 @@
 package matrix
 
 import (
+	"crychic/internal/hicli"
+	"crychic/internal/matrix/identity"
 	"encoding/json/v2"
 	"errors"
 	"io"
@@ -15,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -154,8 +157,8 @@ func TestNormalizeEmailAddress(t *testing.T) {
 		"bob@example.org":       "bob@example.org",
 		" Bob+tag@Example.COM ": "Bob+tag@example.com",
 	} {
-		got, ok := NormalizeEmailAddress(raw)
-		if got != want || ok != (want != "") || LooksLikeEmail(raw) != ok {
+		got, ok := identity.NormalizeEmailAddress(raw)
+		if got != want || ok != (want != "") || identity.LooksLikeEmail(raw) != ok {
 			t.Errorf("%q: got %q, %v; want %q", raw, got, ok, want)
 		}
 	}
@@ -168,18 +171,20 @@ func TestInviteByEmailPrerequisites(t *testing.T) {
 		http.NotFound(w, r)
 	}))
 	invite := func(addr string) error { return s.InviteByEmail(t.Context(), thirdPartyRoom, addr, "en") }
-	if err := invite("bad"); !errors.Is(err, ErrInvalidEmail) {
+	if err := invite("bad"); !errors.Is(err, identity.ErrInvalidEmail) {
 		t.Fatal(err)
 	}
-	if err := invite("bob@example.org"); !errors.Is(err, ErrIdentityServerNotConfigured) {
+	if err := invite("bob@example.org"); !errors.Is(err, identity.ErrIdentityServerNotConfigured) {
 		t.Fatal(err)
 	}
 	s.store.IdentityServer.Mode = state.IdentityServerDisabled
-	if err := invite("bob@example.org"); !errors.Is(err, ErrIdentityServerNotConfigured) {
+	if err := invite("bob@example.org"); !errors.Is(err, identity.ErrIdentityServerNotConfigured) {
 		t.Fatal(err)
 	}
 	is := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
+		case "/_matrix/identity/v2/account/register":
+			io.WriteString(w, `{"token":"identity"}`)
 		case "/_matrix/identity/v2/account":
 			w.WriteHeader(http.StatusForbidden)
 			io.WriteString(w, `{"errcode":"M_TERMS_NOT_SIGNED"}`)
@@ -190,10 +195,9 @@ func TestInviteByEmailPrerequisites(t *testing.T) {
 		}
 	}))
 	defer is.Close()
-	s.identity.identityHTTP = is.Client()
-	s.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: is.URL}
-	s.identity.identityToken = &identityTokenCache{baseURL: is.URL, userID: s.selfUserID(), token: "identity"}
-	var terms *IdentityTermsRequiredError
+
+	configureTestIdentity(t, s, is.URL)
+	var terms *identity.IdentityTermsRequiredError
 	if err := invite("bob@example.org"); !errors.As(err, &terms) {
 		t.Fatalf("unsigned terms: %v", err)
 	}
@@ -225,8 +229,11 @@ func membershipTestService(t *testing.T, action string, want map[string]string, 
 	})
 	s.client.Client.AccessToken = "homeserver"
 	const base = "https://id.example.org"
-	s.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: base}
-	s.identity.identityToken = &identityTokenCache{baseURL: base, userID: s.selfUserID(), token: "identity", verified: true}
+	configureTestIdentity(t, s, base)
+	s.identity.HTTPClient().Transport = inviteIdentityTransport{}
+	if _, _, _, err := s.identity.Ready(t.Context(), "en"); err != nil {
+		t.Fatal(err)
+	}
 	return s
 }
 
@@ -239,7 +246,7 @@ func TestInviteByEmail(t *testing.T) {
 	}{
 		{200, "{}", nil},
 		{403, `{"errcode":"M_INVITE_BLOCKED"}`, ErrInviteBlocked},
-		{400, `{"errcode":"M_THREEPID_MEDIUM_NOT_SUPPORTED"}`, ErrThreePIDUnsupported},
+		{400, `{"errcode":"M_THREEPID_MEDIUM_NOT_SUPPORTED"}`, identity.ErrThreePIDUnsupported},
 	} {
 		t.Run(http.StatusText(tc.status), func(t *testing.T) {
 			s := membershipTestService(t, "invite", emailInviteBody(), tc.status, tc.response)
@@ -260,4 +267,29 @@ func TestInviteTarget(t *testing.T) {
 			}
 		})
 	}
+}
+
+type inviteIdentityTransport struct{}
+
+func (inviteIdentityTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"token":"identity"}`))}, nil
+}
+
+func configureTestIdentity(t *testing.T, s *Service, base string) {
+	t.Helper()
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/openid/request_token") {
+			t.Errorf("unexpected request: %s", r.URL)
+		}
+		io.WriteString(w, `{"access_token":"openid"}`)
+	}))
+	t.Cleanup(hs.Close)
+	cli, err := mautrix.NewClient(hs.URL, "@alice:example.org", "homeserver")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: base}
+	hc := &hicli.HiClient{Client: cli}
+	s.identity = identity.New(identityHost{s}, func() *hicli.HiClient { return hc }, s.store, s.log)
+	s.identity.HTTPClient().Transport = http.DefaultTransport
 }

@@ -252,7 +252,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			maps.Copy(st.Presence, savedPresence)
 			maps.Copy(st.StatusMessages, savedStatuses)
 			st.Account.BlockInvites = false
-			s.identity.clearIdentitySession()
+			s.identity.Clear()
 			s.setRecentEmojiSyncedLocked(st, nil)
 			st.Account.MediaPreview = state.MediaPreviewConfig{}
 			s.keyBackupPrefs = keyBackupPrefs{}

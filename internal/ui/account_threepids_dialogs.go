@@ -13,7 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo/i18n"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/identity"
 )
 
 // addThreePIDDialog adds an email address or phone number in two steps:
@@ -27,7 +27,7 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 	address := core.NewSignal(cx, "")
 	code := core.NewSignal(cx, "")
 	// validation is the confirmation the server started; nil on the first step.
-	validation := core.NewSignal[*matrix.ThreePIDValidation](cx, nil)
+	validation := core.NewSignal[*identity.ThreePIDValidation](cx, nil)
 	// sentTo is the address the link or code went to.
 	sentTo := core.NewSignal(cx, "")
 	// codeAccepted keeps a phone code from being sent twice when adding the
@@ -35,7 +35,7 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 	codeAccepted := core.NewSignal(cx, false)
 	uia := newUIAPrompt(cx)
 
-	phone := func() bool { return st.adding.Get() == matrix.ThreePIDPhone }
+	phone := func() bool { return st.adding.Get() == identity.ThreePIDPhone }
 
 	reset := func() {
 		errText.Set("")
@@ -71,7 +71,7 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 			return
 		}
 		isPhone := phone()
-		var v *matrix.ThreePIDValidation
+		var v *identity.ThreePIDValidation
 		run(func() (err error) {
 			if isPhone {
 				v, err = backend.RequestPhoneValidation(context.Background(), addr)
@@ -89,7 +89,7 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 		})
 	}
 
-	add := func(backend threePIDBackend, v *matrix.ThreePIDValidation) {
+	add := func(backend threePIDBackend, v *identity.ThreePIDValidation) {
 		auth, ok := uia.auth()
 		if !ok {
 			return
@@ -276,7 +276,7 @@ func (a *App) removeThreePIDDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string {
-			if p := st.removing.Get(); p != nil && p.Medium == matrix.ThreePIDPhone {
+			if p := st.removing.Get(); p != nil && p.Medium == identity.ThreePIDPhone {
 				return locales.AccountRemovePhone(cx)
 			}
 			return locales.AccountRemoveEmail(cx)
@@ -310,12 +310,12 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
 	code := core.NewSignal(cx, "")
-	validation := core.NewSignal[*matrix.ThreePIDValidation](cx, nil)
+	validation := core.NewSignal[*identity.ThreePIDValidation](cx, nil)
 	codeAccepted := core.NewSignal(cx, false)
 
 	phone := func() bool {
 		p := st.binding.Get()
-		return p != nil && p.Medium == matrix.ThreePIDPhone
+		return p != nil && p.Medium == identity.ThreePIDPhone
 	}
 	display := func() string {
 		if p := st.binding.Get(); p != nil {
@@ -349,9 +349,9 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 		busy.Set(true)
 		errText.Set("")
 		go func() {
-			var v *matrix.ThreePIDValidation
+			var v *identity.ThreePIDValidation
 			var err error
-			if target.Medium == matrix.ThreePIDPhone {
+			if target.Medium == identity.ThreePIDPhone {
 				v, err = backend.RequestIdentityPhoneValidation(context.Background(), threePIDDisplay(target), locale)
 			} else {
 				v, err = backend.RequestIdentityEmailValidation(context.Background(), target.Address, locale)
@@ -359,7 +359,7 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					var termsErr *matrix.IdentityTermsRequiredError
+					var termsErr *identity.IdentityTermsRequiredError
 					if errors.As(err, &termsErr) {
 						a.openIdentityTerms(termsErr, send)
 						return
@@ -381,7 +381,7 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 			return
 		}
 		target := *p
-		isPhone := target.Medium == matrix.ThreePIDPhone
+		isPhone := target.Medium == identity.ThreePIDPhone
 		needCode := isPhone && !codeAccepted.Get()
 		otp := strings.TrimSpace(code.Get())
 		if needCode && otp == "" {
@@ -404,7 +404,7 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					var termsErr *matrix.IdentityTermsRequiredError
+					var termsErr *identity.IdentityTermsRequiredError
 					if errors.As(err, &termsErr) {
 						a.openIdentityTerms(termsErr, bind)
 						return

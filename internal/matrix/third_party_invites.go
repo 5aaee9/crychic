@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/mxerr"
 )
 
@@ -24,31 +25,31 @@ func (s *Service) InviteByEmail(ctx context.Context, roomID id.RoomID, email, lo
 	if s.client == nil || s.client.Client == nil || roomID == "" {
 		return mxerr.ErrClientUnavailable
 	}
-	addr, ok := NormalizeEmailAddress(email)
+	addr, ok := identity.NormalizeEmailAddress(email)
 	if !ok {
-		return ErrInvalidEmail
+		return identity.ErrInvalidEmail
 	}
-	_, host, token, err := s.identity.ensureReadyIdentityServer(ctx, locale)
+	_, host, token, err := s.identity.Ready(ctx, locale)
 	if err != nil {
 		return err
 	}
 	body := map[string]string{
 		"id_server":       host,
 		"id_access_token": token,
-		"medium":          string(ThreePIDEmail),
+		"medium":          string(identity.ThreePIDEmail),
 		"address":         addr,
 	}
 	_, err = s.client.Client.MakeRequest(ctx, http.MethodPost, s.client.Client.BuildClientURL("v3", "rooms", roomID, "invite"), body, nil)
 	if err != nil {
 		err = classifyInviteError(err)
-		return threePIDError(err)
+		return identity.ThreePIDError(err)
 	}
 	return nil
 }
 
 func (s *Service) InviteTarget(ctx context.Context, roomID id.RoomID, target, locale string) (InviteHistoryNotice, error) {
 	target = strings.TrimSpace(target)
-	if LooksLikeEmail(target) {
+	if identity.LooksLikeEmail(target) {
 		return "", s.InviteByEmail(ctx, roomID, target, locale)
 	}
 	return s.InviteUser(ctx, roomID, id.UserID(target))

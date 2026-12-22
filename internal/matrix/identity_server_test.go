@@ -6,7 +6,6 @@ package matrix
 import (
 	"context"
 	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -26,52 +25,10 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/uia"
 	"crychic/internal/state"
 )
-
-func TestIdentityServerURL(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct{ raw, base, host string }{
-		{" Example.ORG ", "https://example.org", "example.org"},
-		{"HTTPS://EXAMPLE.org:8448/Id///", "https://example.org:8448/Id", "example.org:8448"},
-		{"http://example.org/", "http://example.org", "example.org"},
-	} {
-		if base, err := NormalizeIdentityServerURL(tc.raw); err != nil || base != tc.base {
-			t.Errorf("normalize %q: %q %v", tc.raw, base, err)
-		}
-		if host, err := IdentityServerHost(tc.raw); err != nil || host != tc.host {
-			t.Errorf("host %q: %q %v", tc.raw, host, err)
-		}
-	}
-	for _, raw := range []string{" ", "https://", "ftp://example.org", "bad host", "https://:8000", "user@example.org", "example.org/?q=1", "example.org#frag"} {
-		if _, err := NormalizeIdentityServerURL(raw); !errors.Is(err, ErrIdentityServerInvalidURL) {
-			t.Errorf("accepted %q", raw)
-		}
-	}
-}
-
-func TestIdentityServerAccountData(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		raw  string
-		mode state.IdentityServerMode
-		base string
-	}{
-		{"", state.IdentityServerUnset, ""}, {"{}", state.IdentityServerUnset, ""},
-		{`{"base_url":null}`, state.IdentityServerDisabled, ""},
-		{`{"base_url":"bad url"}`, state.IdentityServerUnset, ""},
-		{`{"base_url":"ID.example/"}`, state.IdentityServerConfigured, "https://id.example"},
-	} {
-		if mode, base := parseIdentityServerAccountData([]byte(tc.raw)); mode != tc.mode || base != tc.base {
-			t.Errorf("%q: %d %q", tc.raw, mode, base)
-		}
-	}
-	data, err := json.Marshal(buildIdentityServerAccountData([]byte(`{"future":true}`), nil), json.Deterministic(true))
-	if err != nil || string(data) != `{"base_url":null,"future":true}` {
-		t.Fatalf("disabled: %s %v", data, err)
-	}
-}
 
 func TestIdentityServerFlow(t *testing.T) {
 	t.Parallel()
@@ -79,7 +36,7 @@ func TestIdentityServerFlow(t *testing.T) {
 		t.Run(flow, func(t *testing.T) {
 			var openID, register, ping, accounts, logout atomic.Int32
 			var signed atomic.Bool
-			var identity, terms atomic.Pointer[string]
+			var settings, terms atomic.Pointer[string]
 			hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Header.Get("Authorization") != "Bearer homeserver" {
 					t.Error("missing homeserver auth")
@@ -105,7 +62,7 @@ func TestIdentityServerFlow(t *testing.T) {
 				body, _ := io.ReadAll(r.Body)
 				raw := string(body)
 				if typ == "m.identity_server" {
-					identity.Store(&raw)
+					settings.Store(&raw)
 				} else {
 					terms.Store(&raw)
 				}
@@ -171,13 +128,13 @@ func TestIdentityServerFlow(t *testing.T) {
 			}
 			svc := &Service{store: state.NewStore(), client: &hicli.HiClient{Client: cli}, onChange: func() {}}
 			svc.initFeatures()
-			svc.identity.identityHTTP = is.Client()
+			svc.identity.HTTPClient().Transport = is.Client().Transport
 			svc.store.Account.UserID = cli.UserID
 			ctx := t.Context()
 			base, err := svc.identity.ConnectIdentityServer(ctx, is.URL, "zh-Hans")
 			if flow == "terms" {
-				var required *IdentityTermsRequiredError
-				if !errors.As(err, &required) || required.ServerURL != is.URL || !slices.Equal(required.Policies, []IdentityPolicy{{ID: "privacy", Version: "1", Name: "Privacy", URL: "https://id/en"}}) || identity.Load() != nil {
+				var required *identity.IdentityTermsRequiredError
+				if !errors.As(err, &required) || required.ServerURL != is.URL || !slices.Equal(required.Policies, []identity.IdentityPolicy{{ID: "privacy", Version: "1", Name: "Privacy", URL: "https://id/en"}}) || settings.Load() != nil {
 					t.Fatalf("terms challenge: %+v %v", required, err)
 				}
 				if err := svc.identity.AcceptIdentityTerms(ctx, is.URL, []string{required.Policies[0].URL}); err != nil {
@@ -195,10 +152,10 @@ func TestIdentityServerFlow(t *testing.T) {
 			if err != nil || base != is.URL || svc.identity.IdentityServerState().BaseURL != base {
 				t.Fatalf("connect: %s %v", base, err)
 			}
-			if raw := identity.Load(); raw == nil || gjson.Get(*raw, "base_url").Str != base {
+			if raw := settings.Load(); raw == nil || gjson.Get(*raw, "base_url").Str != base {
 				t.Fatal("missing identity account data")
 			}
-			if _, _, token, err := svc.identity.ensureReadyIdentityServer(ctx, "en"); err != nil || token == "" {
+			if _, _, token, err := svc.identity.Ready(ctx, "en"); err != nil || token == "" {
 				t.Fatalf("ready: %v", err)
 			}
 			var attempts, pings, checks int32 = 1, 1, 1
@@ -216,24 +173,10 @@ func TestIdentityServerFlow(t *testing.T) {
 			if err := svc.identity.DisconnectIdentityServer(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if logout.Load() != 1 || svc.identity.identityToken != nil || svc.identity.IdentityServerState().Mode != state.IdentityServerDisabled || gjson.Get(*identity.Load(), "base_url").Raw != "null" {
+			if logout.Load() != 1 || svc.identity.Clear() != nil || svc.identity.IdentityServerState().Mode != state.IdentityServerDisabled || gjson.Get(*settings.Load(), "base_url").Raw != "null" {
 				t.Fatal("disconnect failed")
 			}
 		})
-	}
-}
-
-func TestIdentityServerSync(t *testing.T) {
-	t.Parallel()
-	svc := &Service{store: state.NewStore()}
-	svc.initFeatures()
-	svc.identity.identityToken = &identityTokenCache{baseURL: "https://old"}
-	svc.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: "https://old", SuggestedURL: "https://suggested"}
-	svc.store.WithLock(func(st *state.Store) {
-		svc.identity.ApplyLocked(st, map[event.Type]*database.AccountData{accountDataIdentityServer: {Content: jsontext.Value(`{"base_url":"https://new"}`)}})
-	})
-	if got := svc.identity.IdentityServerState(); got.BaseURL != "https://new" || got.SuggestedURL != "https://suggested" || svc.identity.identityToken != nil {
-		t.Fatalf("sync: %+v", got)
 	}
 }
 
@@ -241,6 +184,10 @@ func TestIdentityServerLogout(t *testing.T) {
 	t.Parallel()
 	var called atomic.Bool
 	is := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/_matrix/identity/v2/account/register" {
+			io.WriteString(w, `{"token":"identity"}`)
+			return
+		}
 		if r.Method == "POST" && r.URL.Path == "/_matrix/identity/v2/account/logout" && r.Header.Get("Authorization") == "Bearer identity" {
 			called.Store(true)
 		}
@@ -261,13 +208,17 @@ func TestIdentityServerLogout(t *testing.T) {
 	if err := svc.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	svc.identity.identityHTTP = is.Client()
-	svc.identity.identityToken = &identityTokenCache{baseURL: is.URL, token: "identity"}
-	svc.identity.acceptedTerms = map[string]struct{}{"prior": {}}
+	configureTestIdentity(t, svc, is.URL)
+	if _, _, _, err := svc.identity.Ready(t.Context(), "en"); err != nil {
+		t.Fatal(err)
+	}
+	svc.store.WithLock(func(st *state.Store) {
+		svc.identity.ApplyLocked(st, map[event.Type]*database.AccountData{{Type: "m.accepted_terms"}: {Content: jsontext.Value(`{"accepted":["prior"]}`)}})
+	})
 	if err := svc.Logout(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !called.Load() || svc.identity.identityToken != nil || svc.identity.acceptedTerms != nil {
+	if !called.Load() || svc.identity.Clear() != nil {
 		t.Fatal("identity session not cleared")
 	}
 }
@@ -279,7 +230,7 @@ func TestAddThreePIDUIA(t *testing.T) {
 	svc := NewLocalService(state.NewStore())
 	svc.client = &hicli.HiClient{Client: cli, Account: &database.Account{UserID: "@alice:example.org"}}
 	ctx := context.Background()
-	v := &ThreePIDValidation{ClientSecret: "C", SID: "S1"}
+	v := &identity.ThreePIDValidation{ClientSecret: "C", SID: "S1"}
 
 	var uiaErr *uia.RequiredError
 	if err := svc.Identity().AddThreePID(ctx, v, nil); !errors.As(err, &uiaErr) || !uiaErr.PasswordFlow {

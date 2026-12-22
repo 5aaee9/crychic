@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 
+	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -202,7 +203,7 @@ func (a *App) runPreparedCommand(cx *core.Scope, rid id.RoomID, cmd *matrix.Prep
 	if err != nil {
 		errCopy := err
 		cx.Post(func() {
-			var termsErr *matrix.IdentityTermsRequiredError
+			var termsErr *identity.IdentityTermsRequiredError
 			if errors.As(errCopy, &termsErr) {
 				a.openIdentityTerms(termsErr, func() {
 					go a.runPreparedCommand(cx, rid, cmd)

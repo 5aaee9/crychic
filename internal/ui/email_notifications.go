@@ -10,7 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/identity"
 )
 
 // emailNotifyBackend reads and sets which addresses the homeserver mails
@@ -54,7 +54,7 @@ func (a *App) emailNotifyGroup(cx *core.Scope) core.Node {
 	emails := func() []string {
 		var out []string
 		for _, p := range a.threePIDs() {
-			if p.Medium == matrix.ThreePIDEmail {
+			if p.Medium == identity.ThreePIDEmail {
 				out = append(out, p.Address)
 			}
 		}

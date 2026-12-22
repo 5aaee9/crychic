@@ -8,6 +8,7 @@ import (
 	"maps"
 	"strings"
 
+	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/uia"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -17,18 +18,17 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
 )
 
 // threePIDBackend is the server side of the email and phone groups.
-// *matrix.IdentityClient implements it; tests replace it.
+// *identity.Client implements it; tests replace it.
 type threePIDBackend interface {
-	ThreePIDs(ctx context.Context) ([]matrix.ThreePID, error)
-	RequestEmailValidation(ctx context.Context, email string) (*matrix.ThreePIDValidation, error)
-	RequestPhoneValidation(ctx context.Context, phone string) (*matrix.ThreePIDValidation, error)
-	SubmitPhoneCode(ctx context.Context, v *matrix.ThreePIDValidation, code string) error
-	AddThreePID(ctx context.Context, v *matrix.ThreePIDValidation, auth *uia.Auth) error
-	DeleteThreePID(ctx context.Context, p matrix.ThreePID) error
+	ThreePIDs(ctx context.Context) ([]identity.ThreePID, error)
+	RequestEmailValidation(ctx context.Context, email string) (*identity.ThreePIDValidation, error)
+	RequestPhoneValidation(ctx context.Context, phone string) (*identity.ThreePIDValidation, error)
+	SubmitPhoneCode(ctx context.Context, v *identity.ThreePIDValidation, code string) error
+	AddThreePID(ctx context.Context, v *identity.ThreePIDValidation, auth *uia.Auth) error
+	DeleteThreePID(ctx context.Context, p identity.ThreePID) error
 }
 
 func (a *App) threePIDBackend() threePIDBackend {
@@ -50,28 +50,28 @@ type threePIDState struct {
 	loading *core.Signal[bool]
 	err     *core.Signal[string]
 	// adding is the kind of address the add dialog is for, or "" when closed.
-	adding *core.Signal[matrix.ThreePIDMedium]
+	adding *core.Signal[identity.ThreePIDMedium]
 	// removing is the address the remove dialog confirms, or nil.
-	removing *core.Signal[*matrix.ThreePID]
+	removing *core.Signal[*identity.ThreePID]
 	// binding is the address whose identity-server share dialog is open, or nil.
-	binding *core.Signal[*matrix.ThreePID]
+	binding *core.Signal[*identity.ThreePID]
 	// discovery holds the last confirmed lookup state for (userID, serverURL).
 	discovery        *core.Signal[*threePIDDiscovery]
 	discoveryLoading *core.Signal[bool]
 	discoveryErr     *core.Signal[string]
 	discoveryTried   *core.Signal[string]
-	discoveryBusy    *core.Signal[matrix.ThreePID]
+	discoveryBusy    *core.Signal[identity.ThreePID]
 }
 
 type threePIDDiscovery struct {
 	userID    id.UserID
 	serverURL string
-	bound     map[matrix.ThreePID]bool
+	bound     map[identity.ThreePID]bool
 }
 
 type threePIDList struct {
 	userID id.UserID
-	items  []matrix.ThreePID
+	items  []identity.ThreePID
 }
 
 func newThreePIDState(cx *core.Scope) threePIDState {
@@ -79,19 +79,19 @@ func newThreePIDState(cx *core.Scope) threePIDState {
 		list:             core.NewSignal[*threePIDList](cx, nil),
 		loading:          core.NewSignal(cx, false),
 		err:              core.NewSignal(cx, ""),
-		adding:           core.NewSignal[matrix.ThreePIDMedium](cx, ""),
-		removing:         core.NewSignal[*matrix.ThreePID](cx, nil),
-		binding:          core.NewSignal[*matrix.ThreePID](cx, nil),
+		adding:           core.NewSignal[identity.ThreePIDMedium](cx, ""),
+		removing:         core.NewSignal[*identity.ThreePID](cx, nil),
+		binding:          core.NewSignal[*identity.ThreePID](cx, nil),
 		discovery:        core.NewSignal[*threePIDDiscovery](cx, nil),
 		discoveryLoading: core.NewSignal(cx, false),
 		discoveryErr:     core.NewSignal(cx, ""),
 		discoveryTried:   core.NewSignal(cx, ""),
-		discoveryBusy:    core.NewSignal(cx, matrix.ThreePID{}),
+		discoveryBusy:    core.NewSignal(cx, identity.ThreePID{}),
 	}
 }
 
 // threePIDs returns the signed-in account's addresses, or nil until loaded.
-func (a *App) threePIDs() []matrix.ThreePID {
+func (a *App) threePIDs() []identity.ThreePID {
 	_ = a.rev.Get()
 	l := a.threePID.list.Get()
 	if l == nil || l.userID != a.ownUserID() {
@@ -147,14 +147,14 @@ func (a *App) resetThreePIDDiscovery() {
 	a.threePID.discoveryTried.Set("")
 }
 
-func (a *App) setThreePIDDiscoveryBound(p matrix.ThreePID, bound bool) {
+func (a *App) setThreePIDDiscoveryBound(p identity.ThreePID, bound bool) {
 	uid := a.ownUserID()
 	serverURL := a.identityServerConfig().BaseURL
 	if uid == "" || serverURL == "" {
 		return
 	}
 	cur := a.threePID.discovery.GetUntracked()
-	next := make(map[matrix.ThreePID]bool)
+	next := make(map[identity.ThreePID]bool)
 	if cur != nil && cur.userID == uid && cur.serverURL == serverURL {
 		maps.Copy(next, cur.bound)
 	}
@@ -191,7 +191,7 @@ func (a *App) refreshThreePIDDiscovery(cx *core.Scope) {
 				st.discoveryErr.Set(a.inlineMatrixError(locales.For(cx), err))
 				return
 			}
-			bound := make(map[matrix.ThreePID]bool, len(items))
+			bound := make(map[identity.ThreePID]bool, len(items))
 			for _, p := range items {
 				bound[p] = mappings[p] == uid
 			}
@@ -200,17 +200,17 @@ func (a *App) refreshThreePIDDiscovery(cx *core.Scope) {
 	}()
 }
 
-func (a *App) unbindThreePID(cx *core.Scope, p matrix.ThreePID) {
+func (a *App) unbindThreePID(cx *core.Scope, p identity.ThreePID) {
 	st := a.threePID
 	backend := a.identityDiscoveryBackend()
-	if backend == nil || st.discoveryBusy.GetUntracked() != (matrix.ThreePID{}) {
+	if backend == nil || st.discoveryBusy.GetUntracked() != (identity.ThreePID{}) {
 		return
 	}
 	st.discoveryBusy.Set(p)
 	go func() {
 		err := backend.UnbindThreePID(context.Background(), p)
 		cx.Post(func() {
-			st.discoveryBusy.Set(matrix.ThreePID{})
+			st.discoveryBusy.Set(identity.ThreePID{})
 			if err != nil {
 				a.showErrorToast(err, locales.AccountDiscoveryUnbindFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
@@ -229,8 +229,8 @@ func (a *App) canChangeThreePIDs() bool {
 }
 
 // threePIDDisplay is an address as the user would write it.
-func threePIDDisplay(p matrix.ThreePID) string {
-	if p.Medium == matrix.ThreePIDPhone && !strings.HasPrefix(p.Address, "+") {
+func threePIDDisplay(p identity.ThreePID) string {
+	if p.Medium == identity.ThreePIDPhone && !strings.HasPrefix(p.Address, "+") {
 		return "+" + p.Address
 	}
 	return p.Address
@@ -260,8 +260,8 @@ func (a *App) threePIDGroups(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{Gap: uiPt(18)},
 		Children: []core.Node{
-			a.threePIDGroup(cx, matrix.ThreePIDEmail),
-			a.threePIDGroup(cx, matrix.ThreePIDPhone),
+			a.threePIDGroup(cx, identity.ThreePIDEmail),
+			a.threePIDGroup(cx, identity.ThreePIDPhone),
 			core.Show{
 				When: func() bool { return a.accountVia().clientServer() && a.threePID.err.Get() != "" },
 				Then: func(cx *core.Scope) core.Node { return a.inlineError(a.threePID.err) },
@@ -270,13 +270,13 @@ func (a *App) threePIDGroups(cx *core.Scope) core.Node {
 	}
 }
 
-func (a *App) threePIDGroup(cx *core.Scope, medium matrix.ThreePIDMedium) core.Node {
+func (a *App) threePIDGroup(cx *core.Scope, medium identity.ThreePIDMedium) core.Node {
 	title, addLabel, testID := locales.AccountGroupEmail, locales.AccountAddEmail, "account-add-email"
-	if medium == matrix.ThreePIDPhone {
+	if medium == identity.ThreePIDPhone {
 		title, addLabel, testID = locales.AccountGroupPhone, locales.AccountAddPhone, "account-add-phone"
 	}
-	items := func() []matrix.ThreePID {
-		var out []matrix.ThreePID
+	items := func() []identity.ThreePID {
+		var out []identity.ThreePID
 		for _, p := range a.threePIDs() {
 			if p.Medium == medium {
 				out = append(out, p)
@@ -306,11 +306,11 @@ func (a *App) threePIDGroup(cx *core.Scope, medium matrix.ThreePIDMedium) core.N
 	}
 }
 
-func (a *App) threePIDRow(cx *core.Scope, p matrix.ThreePID, canRemove bool) core.Node {
+func (a *App) threePIDRow(cx *core.Scope, p identity.ThreePID, canRemove bool) core.Node {
 	var remove core.Node
 	if canRemove {
 		label := locales.AccountRemoveEmail
-		if p.Medium == matrix.ThreePIDPhone {
+		if p.Medium == identity.ThreePIDPhone {
 			label = locales.AccountRemovePhone
 		}
 		remove = withTestID(a.adwIconButtonFunc(cx, lucide.Trash, func() string { return label(cx) }, nil, func() {
@@ -340,7 +340,7 @@ func (a *App) threePIDRow(cx *core.Scope, p matrix.ThreePID, canRemove bool) cor
 		return false
 	}
 	disabled := func() bool {
-		return a.threePIDDiscovery() == nil || st.discoveryBusy.Get() != (matrix.ThreePID{})
+		return a.threePIDDiscovery() == nil || st.discoveryBusy.Get() != (identity.ThreePID{})
 	}
 	suffixChildren := []core.Node{
 		core.View{

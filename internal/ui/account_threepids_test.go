@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/uia"
 
 	"crychic/internal/matrix"
@@ -18,53 +19,53 @@ import (
 // whose secret it handed out. Phone codes are "123456"; the password is "pw".
 type fakeThreePIDs struct {
 	mu        sync.Mutex
-	items     []matrix.ThreePID
-	pending   map[string]matrix.ThreePID
+	items     []identity.ThreePID
+	pending   map[string]identity.ThreePID
 	validated map[string]bool
 	calls     []string
 	addAuth   []*uia.Auth
 }
 
-func newFakeThreePIDs(items ...matrix.ThreePID) *fakeThreePIDs {
-	return &fakeThreePIDs{items: items, pending: map[string]matrix.ThreePID{}, validated: map[string]bool{}}
+func newFakeThreePIDs(items ...identity.ThreePID) *fakeThreePIDs {
+	return &fakeThreePIDs{items: items, pending: map[string]identity.ThreePID{}, validated: map[string]bool{}}
 }
 
 func (f *fakeThreePIDs) record(call string) {
 	f.calls = append(f.calls, call)
 }
 
-func (f *fakeThreePIDs) ThreePIDs(context.Context) ([]matrix.ThreePID, error) {
+func (f *fakeThreePIDs) ThreePIDs(context.Context) ([]identity.ThreePID, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("list")
 	return slices.Clone(f.items), nil
 }
 
-func (f *fakeThreePIDs) RequestEmailValidation(_ context.Context, email string) (*matrix.ThreePIDValidation, error) {
+func (f *fakeThreePIDs) RequestEmailValidation(_ context.Context, email string) (*identity.ThreePIDValidation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("email:" + email)
 	if email == "taken@example.org" {
-		return nil, matrix.ErrThreePIDInUse
+		return nil, identity.ErrThreePIDInUse
 	}
-	f.pending["E"] = matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: email}
-	return &matrix.ThreePIDValidation{ClientSecret: "E", SID: "1"}, nil
+	f.pending["E"] = identity.ThreePID{Medium: identity.ThreePIDEmail, Address: email}
+	return &identity.ThreePIDValidation{ClientSecret: "E", SID: "1"}, nil
 }
 
-func (f *fakeThreePIDs) RequestPhoneValidation(_ context.Context, phone string) (*matrix.ThreePIDValidation, error) {
+func (f *fakeThreePIDs) RequestPhoneValidation(_ context.Context, phone string) (*identity.ThreePIDValidation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("phone:" + phone)
-	f.pending["P"] = matrix.ThreePID{Medium: matrix.ThreePIDPhone, Address: "447700900000"}
-	return &matrix.ThreePIDValidation{ClientSecret: "P", SID: "2", SubmitURL: "https://id.example.org/submit"}, nil
+	f.pending["P"] = identity.ThreePID{Medium: identity.ThreePIDPhone, Address: "447700900000"}
+	return &identity.ThreePIDValidation{ClientSecret: "P", SID: "2", SubmitURL: "https://id.example.org/submit"}, nil
 }
 
-func (f *fakeThreePIDs) SubmitPhoneCode(_ context.Context, v *matrix.ThreePIDValidation, code string) error {
+func (f *fakeThreePIDs) SubmitPhoneCode(_ context.Context, v *identity.ThreePIDValidation, code string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("code:" + code)
 	if code != "123456" {
-		return matrix.ErrThreePIDCodeInvalid
+		return identity.ErrThreePIDCodeInvalid
 	}
 	f.validated[v.ClientSecret] = true
 	return nil
@@ -76,7 +77,7 @@ func (f *fakeThreePIDs) confirmEmail() {
 	f.validated["E"] = true
 }
 
-func (f *fakeThreePIDs) AddThreePID(_ context.Context, v *matrix.ThreePIDValidation, auth *uia.Auth) error {
+func (f *fakeThreePIDs) AddThreePID(_ context.Context, v *identity.ThreePIDValidation, auth *uia.Auth) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("add")
@@ -87,17 +88,17 @@ func (f *fakeThreePIDs) AddThreePID(_ context.Context, v *matrix.ThreePIDValidat
 	case auth.Password != "pw":
 		return &uia.RequiredError{Session: "S", PasswordFlow: true, Rejected: true}
 	case !f.validated[v.ClientSecret]:
-		return matrix.ErrThreePIDNotValidated
+		return identity.ErrThreePIDNotValidated
 	}
 	f.items = append(f.items, f.pending[v.ClientSecret])
 	return nil
 }
 
-func (f *fakeThreePIDs) DeleteThreePID(_ context.Context, p matrix.ThreePID) error {
+func (f *fakeThreePIDs) DeleteThreePID(_ context.Context, p identity.ThreePID) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("delete:" + p.Address)
-	f.items = slices.DeleteFunc(f.items, func(q matrix.ThreePID) bool { return q == p })
+	f.items = slices.DeleteFunc(f.items, func(q identity.ThreePID) bool { return q == p })
 	return nil
 }
 
@@ -109,8 +110,8 @@ const addThreePIDConfirm = "id:account-add-threepid-confirm"
 
 func TestAccountThreePIDsListed(t *testing.T) {
 	f := newFakeThreePIDs(
-		matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: "alice@example.org"},
-		matrix.ThreePID{Medium: matrix.ThreePIDPhone, Address: "447700900000"},
+		identity.ThreePID{Medium: identity.ThreePIDEmail, Address: "alice@example.org"},
+		identity.ThreePID{Medium: identity.ThreePIDPhone, Address: "447700900000"},
 	)
 	a, app := newAccountTestApp(t, withThreePIDs(f))
 	waitUntil(t, app, "addresses loaded", a.threePIDsLoaded)
@@ -186,7 +187,7 @@ func TestAccountAddPhone(t *testing.T) {
 }
 
 func TestAccountRemoveThreePID(t *testing.T) {
-	f := newFakeThreePIDs(matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: "alice@example.org"})
+	f := newFakeThreePIDs(identity.ThreePID{Medium: identity.ThreePIDEmail, Address: "alice@example.org"})
 	a, app := newAccountTestApp(t, withThreePIDs(f))
 	waitUntil(t, app, "addresses loaded", a.threePIDsLoaded)
 
@@ -199,7 +200,7 @@ func TestAccountRemoveThreePID(t *testing.T) {
 }
 
 func TestAccountThreePIDsReadOnly(t *testing.T) {
-	f := newFakeThreePIDs(matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: "alice@example.org"})
+	f := newFakeThreePIDs(identity.ThreePID{Medium: identity.ThreePIDEmail, Address: "alice@example.org"})
 	a, app := newAccountTestApp(t, withThreePIDs(f), func(a *App) {
 		a.serverCapsFn = func() matrix.ServerCapabilities { return matrix.ServerCapabilities{Loaded: true} }
 	})

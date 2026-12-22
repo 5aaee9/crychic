@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/identity"
 )
 
 func managedAt(mgmt *matrix.AccountManagement) func(*App) {
@@ -38,7 +39,7 @@ func TestAccountPageOpensManagement(t *testing.T) {
 }
 
 func TestAccountControlsHiddenForAccountPage(t *testing.T) {
-	f := newFakeThreePIDs(matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: "alice@example.org"})
+	f := newFakeThreePIDs(identity.ThreePID{Medium: identity.ThreePIDEmail, Address: "alice@example.org"})
 	a, app := newAccountTestApp(t, withThreePIDs(f), managedAt(&matrix.AccountManagement{URI: "https://auth.example.org/account"}))
 	waitUntil(t, app, "account checked", func() bool { return a.accountVia() != nil })
 	app.Settle()

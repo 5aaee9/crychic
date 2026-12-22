@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package identity
 
 import (
 	"encoding/json/v2"
@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -43,7 +44,7 @@ func TestThreePIDHash(t *testing.T) {
 	}
 }
 
-func discoveryService(t *testing.T, handler http.HandlerFunc) *IdentityClient {
+func discoveryService(t *testing.T, handler http.HandlerFunc) *Client {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		want := "Bearer identity"
@@ -63,12 +64,11 @@ func discoveryService(t *testing.T, handler http.HandlerFunc) *IdentityClient {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Service{store: state.NewStore(), client: &hicli.HiClient{Client: cli}}
-	s.initFeatures()
-	s.identity.identityHTTP = server.Client()
+	s := &Client{store: state.NewStore(), client: func() *hicli.HiClient { return &hicli.HiClient{Client: cli} }, host: discoveryHost{}}
+	s.httpClient = server.Client()
 	s.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: server.URL}
-	s.identity.identityToken = &identityTokenCache{userID: s.selfUserID(), baseURL: server.URL, token: "identity", verified: true}
-	return s.identity
+	s.token = &identityTokenCache{userID: s.host.SelfUserID(), baseURL: server.URL, token: "identity", verified: true}
+	return s
 }
 
 func TestLookupThreePIDs(t *testing.T) {
@@ -166,7 +166,7 @@ func TestLookupThreePIDs(t *testing.T) {
 			}
 		})
 	}
-	s := NewLocalService(state.NewStore()).Identity()
+	s := &Client{store: state.NewStore()}
 	if _, err := s.LookupThreePID(t.Context(), ThreePIDPhone, "123", "en"); !errors.Is(err, ErrIdentityServerNotConfigured) {
 		t.Fatal(err)
 	}
@@ -293,12 +293,28 @@ func TestIdentityBindUnbind(t *testing.T) {
 
 func TestIdentityHTTPClientWithoutBoundRouter(t *testing.T) {
 	t.Parallel()
-	s := &IdentityClient{}
+	s := &Client{}
 	req, err := http.NewRequest(http.MethodGet, "https://example.invalid/.well-known/matrix/client", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.identityHTTPClient().Transport.(*http.Transport).Proxy(req); err != nil {
+	if _, err := s.HTTPClient().Transport.(*http.Transport).Proxy(req); err != nil {
 		t.Fatal(err)
+	}
+}
+
+type discoveryHost struct{ Host }
+
+func (discoveryHost) SelfUserID() id.UserID { return "@alice:example.org" }
+func (discoveryHost) IsWebURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u.Scheme == "https" && u.Host != ""
+}
+
+func TestLogoutClearsIdentitySession(t *testing.T) {
+	s := &Client{token: &identityTokenCache{baseURL: "invalid"}, acceptedTerms: map[string]struct{}{"prior": {}}}
+	s.Logout(t.Context())
+	if s.token != nil || s.acceptedTerms != nil {
+		t.Fatal("identity session not cleared")
 	}
 }

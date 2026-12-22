@@ -15,7 +15,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/identity"
 	"crychic/internal/state"
 )
 
@@ -23,7 +23,7 @@ type fakeIdentityServerAPI struct {
 	mu              sync.Mutex
 	cfg             state.IdentityServerState
 	requireTerms    bool
-	policies        []matrix.IdentityPolicy
+	policies        []identity.IdentityPolicy
 	connectErr      error
 	acceptErr       error
 	disconnectErr   error
@@ -45,12 +45,12 @@ func (f *fakeIdentityServerAPI) ConnectIdentityServer(_ context.Context, rawURL,
 	if f.connectErr != nil {
 		return "", f.connectErr
 	}
-	base, err := matrix.NormalizeIdentityServerURL(rawURL)
+	base, err := identity.NormalizeIdentityServerURL(rawURL)
 	if err != nil {
 		return "", err
 	}
 	if f.requireTerms {
-		return "", &matrix.IdentityTermsRequiredError{
+		return "", &identity.IdentityTermsRequiredError{
 			ServerURL: base,
 			Policies:  slices.Clone(f.policies),
 		}
@@ -112,7 +112,7 @@ func TestIdentityServerSettingsConnectTermsAndDisconnect(t *testing.T) {
 			SuggestedURL: "https://vector.im",
 		},
 		requireTerms: true,
-		policies: []matrix.IdentityPolicy{
+		policies: []identity.IdentityPolicy{
 			{ID: "privacy_policy", Version: "1.0", Name: "Privacy Policy", URL: "https://vector.im/privacy"},
 		},
 	}
@@ -170,7 +170,7 @@ func TestIdentityServerSettingsConnectTermsAndDisconnect(t *testing.T) {
 
 func TestIdentityServerSettingsPreservesInputOnLocaleSwitchAndError(t *testing.T) {
 	api := &fakeIdentityServerAPI{
-		connectErr: matrix.ErrIdentityServerUnavailable,
+		connectErr: identity.ErrIdentityServerUnavailable,
 	}
 	_, app := newIdentitySettingsTestApp(t, api)
 
@@ -192,7 +192,7 @@ func TestIdentityServerSettingsPreservesInputOnLocaleSwitchAndError(t *testing.T
 
 	// Verify English error formatting as well.
 	en := locales.In("en")
-	if got := formatMatrixError(en, matrix.ErrIdentityServerNotConfigured); got != "No identity server is configured" {
+	if got := formatMatrixError(en, identity.ErrIdentityServerNotConfigured); got != "No identity server is configured" {
 		t.Fatalf("ErrIdentityServerNotConfigured = %q", got)
 	}
 	if got := formatMatrixError(en, errors.New("boom")); got != "boom" {

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
 
 	"crychic/internal/matrix/uia"
@@ -1270,29 +1271,29 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrKeyFileInvalid()
 	case errors.Is(err, matrix.ErrKeyFilePassphrase):
 		return msgs.ErrKeyFilePassphrase()
-	case errors.Is(err, matrix.ErrThreePIDInUse):
+	case errors.Is(err, identity.ErrThreePIDInUse):
 		return msgs.ErrThreePIDInUse()
-	case errors.Is(err, matrix.ErrThreePIDDenied):
+	case errors.Is(err, identity.ErrThreePIDDenied):
 		return msgs.ErrThreePIDDenied()
-	case errors.Is(err, matrix.ErrThreePIDUnsupported):
+	case errors.Is(err, identity.ErrThreePIDUnsupported):
 		return msgs.ErrThreePIDUnsupported()
-	case errors.Is(err, matrix.ErrThreePIDNotValidated):
+	case errors.Is(err, identity.ErrThreePIDNotValidated):
 		return msgs.ErrThreePIDNotValidated()
-	case errors.Is(err, matrix.ErrThreePIDCodeInvalid):
+	case errors.Is(err, identity.ErrThreePIDCodeInvalid):
 		return msgs.ErrThreePIDCodeInvalid()
-	case errors.Is(err, matrix.ErrThreePIDPhoneFormat):
+	case errors.Is(err, identity.ErrThreePIDPhoneFormat):
 		return msgs.ErrThreePIDPhoneFormat()
-	case errors.Is(err, matrix.ErrIdentityServerNotConfigured):
+	case errors.Is(err, identity.ErrIdentityServerNotConfigured):
 		return msgs.ErrIdentityServerNotConfigured()
-	case errors.Is(err, matrix.ErrIdentityServerInvalidURL):
+	case errors.Is(err, identity.ErrIdentityServerInvalidURL):
 		return msgs.ErrIdentityServerInvalidURL()
-	case errors.Is(err, matrix.ErrIdentityServerUnavailable):
+	case errors.Is(err, identity.ErrIdentityServerUnavailable):
 		return msgs.ErrIdentityServerUnavailable()
-	case errors.Is(err, matrix.ErrInvalidEmail):
+	case errors.Is(err, identity.ErrInvalidEmail):
 		return msgs.ErrInvalidEmail()
-	case errors.Is(err, matrix.ErrThreePIDUnbindUnsupported):
+	case errors.Is(err, identity.ErrThreePIDUnbindUnsupported):
 		return msgs.ErrThreePIDUnbindUnsupported()
-	case func() bool { var te *matrix.IdentityTermsRequiredError; return errors.As(err, &te) }():
+	case func() bool { var te *identity.IdentityTermsRequiredError; return errors.As(err, &te) }():
 		return msgs.ErrIdentityTermsRequired()
 	case errors.Is(err, matrix.ErrPollNotFound):
 		return msgs.ErrPollNotFound()
