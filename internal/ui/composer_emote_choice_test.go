@@ -10,6 +10,7 @@ import (
 	"testing/synctest"
 
 	"crychic/internal/matrix"
+	"crychic/internal/state"
 )
 
 func TestComposerAsksWhichImageAnAmbiguousShortcodeMeans(t *testing.T) {
@@ -30,7 +31,7 @@ func TestComposerAsksWhichImageAnAmbiguousShortcodeMeans(t *testing.T) {
 		for _, n := range app.Query("id:composer-emote-choice-option") {
 			labels = append(labels, n.Props.Label)
 		}
-		want := []string{"Cats · Cat Club", "Cats · Cat Corner", "Dogs"}
+		want := []string{"Cats · Cat Club", "Cats · Cat Corner", "Dogs", "Emoji"}
 		if !slices.Equal(labels, want) {
 			t.Fatalf("options = %v, want %v", labels, want)
 		}
@@ -137,6 +138,48 @@ func TestComposerEmoteChoiceSendAsPlainTextAction(t *testing.T) {
 		}
 		if a.composer.text.Get() != "" {
 			t.Fatalf("composer not cleared after context menu plain send: %q", a.composer.text.Get())
+		}
+	})
+}
+
+func TestComposerEmoteChoiceUnicodeEmojiCollision(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		packs := []state.CustomEmojiPack{
+			{ID: "a", Name: "Cats", RoomID: "!cats:example.org", RoomName: "Cat Club", Emojis: []state.CustomEmoji{{Shortcode: "wave", URL: "mxc://example.org/cat"}}},
+		}
+		a, app, spy := emoteChoiceTestApp(t, packs)
+
+		// Even a single pack colliding with a standard Unicode emoji prompts.
+		app.Type("text:Message Emotes", "hi :wave:")
+		app.Key("enter")
+		spy.assertNone(t, app)
+		app.Find("id:composer-emote-choice")
+		var labels []string
+		for _, n := range app.Query("id:composer-emote-choice-option") {
+			labels = append(labels, n.Props.Label)
+		}
+		if want := []string{"Cats", "Emoji"}; !slices.Equal(labels, want) {
+			t.Fatalf("options = %v, want %v", labels, want)
+		}
+
+		// Choosing Emoji replaces :wave: with the Unicode glyph and sends.
+		app.Press("label:Emoji")
+		got := spy.next(t)
+		if got.text != "hi 👋" || !got.formatted {
+			t.Fatalf("emoji choice send = %+v, want formatted %q", got, "hi 👋")
+		}
+		if a.composer.text.Get() != "" || a.composer.emoteChoice.Get() != nil {
+			t.Fatalf("composer not cleared: %q, %+v", a.composer.text.Get(), a.composer.emoteChoice.Get())
+		}
+
+		// Choosing the custom pack qualifies the token and sends.
+		app.Type("text:Message Emotes", "hi :wave:")
+		app.Key("enter")
+		spy.assertNone(t, app)
+		app.Press("label:Cats")
+		got = spy.next(t)
+		if got.text != "hi :wave/cats:" || !got.formatted {
+			t.Fatalf("pack choice send = %+v, want formatted %q", got, "hi :wave/cats:")
 		}
 	})
 }

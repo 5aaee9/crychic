@@ -280,7 +280,7 @@ func (a *App) chooseEmote(cx *core.Scope, cs *composerState, cand matrix.EmoteCa
 	rid := a.composerTargetOf(cs).Room
 	index := matrix.NewEmoteIndex(a.customEmojiPacks(rid))
 	cs.emoteChoice.Set(nil)
-	cs.text.Set(index.ReplaceEmoteToken(cs.text.Get(), pending.choice.Token, cand.Token))
+	cs.text.Set(index.ReplaceEmoteCandidate(cs.text.Get(), pending.choice.Token, cand))
 	a.sendComposer(cx, cs, pending.formatted, pending.onSent)
 }
 

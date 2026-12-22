@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/nsgo-dev/nsgo/base"
+
 	"crychic/internal/state"
 )
 
@@ -16,10 +18,12 @@ import (
 // share a slugified name.
 const emoteHashMin = 4
 
-// EmoteCandidate is one image that a :shortcode: token in the composer can
-// mean, with the token that names only that image.
+// EmoteCandidate is one image or standard Unicode emoji that a :shortcode:
+// token in the composer can mean, with the token (or Unicode glyph) that names
+// only it.
 type EmoteCandidate struct {
 	Emoji    state.CustomEmoji
+	Unicode  string
 	PackID   string
 	PackName string
 	RoomName string
@@ -208,12 +212,31 @@ func (x *EmoteIndex) Resolve(token string) (state.CustomEmoji, bool) {
 	return x.entries[list[0]].emoji, true
 }
 
-// Candidates lists the images token answers to, each with its unique token.
+// unicodeEmojiForShortcode returns the standard Unicode emoji glyph for an
+// unqualified :shortcode: token, if one exists.
+func unicodeEmojiForShortcode(token string) (string, bool) {
+	if token == "" || strings.Contains(token, "/") {
+		return "", false
+	}
+	em, ok := base.EmojiByShortcode(token)
+	if !ok || em.Emoji == "" {
+		return "", false
+	}
+	return em.Emoji, true
+}
+
+// Candidates lists the images (and matching standard Unicode emoji, if any)
+// that token answers to, each with its unique token or glyph.
 func (x *EmoteIndex) Candidates(token string) []EmoteCandidate {
 	list := x.lookup(token)
-	out := make([]EmoteCandidate, 0, len(list))
+	out := make([]EmoteCandidate, 0, len(list)+1)
 	for _, i := range list {
 		out = append(out, x.candidate(i))
+	}
+	if len(list) > 0 {
+		if glyph, ok := unicodeEmojiForShortcode(token); ok {
+			out = append(out, EmoteCandidate{Unicode: glyph})
+		}
 	}
 	return out
 }
@@ -233,7 +256,7 @@ func (x *EmoteIndex) candidate(i int) EmoteCandidate {
 func (x *EmoteIndex) tokenOf(i int) string {
 	e := x.entries[i]
 	same := x.byCode[e.code]
-	if len(same) <= 1 {
+	if _, hasUnicode := unicodeEmojiForShortcode(e.code); len(same) <= 1 && !hasUnicode {
 		return e.code
 	}
 	var named []int
@@ -379,6 +402,22 @@ func (x *EmoteIndex) AmbiguousTokens(text string) []EmoteChoice {
 // ReplaceEmoteToken swaps every :token: in text, outside code, for
 // :replacement:.
 func (x *EmoteIndex) ReplaceEmoteToken(text, token, replacement string) string {
+	if replacement == "" {
+		return text
+	}
+	return x.replaceEmoteTokenRaw(text, token, ":"+replacement+":")
+}
+
+// ReplaceEmoteCandidate swaps every :token: in text, outside code, for cand:
+// its Unicode glyph when cand is a standard emoji, or :cand.Token: otherwise.
+func (x *EmoteIndex) ReplaceEmoteCandidate(text, token string, cand EmoteCandidate) string {
+	if cand.Unicode != "" {
+		return x.replaceEmoteTokenRaw(text, token, cand.Unicode)
+	}
+	return x.ReplaceEmoteToken(text, token, cand.Token)
+}
+
+func (x *EmoteIndex) replaceEmoteTokenRaw(text, token, replacement string) string {
 	if x == nil || token == "" || replacement == "" {
 		return text
 	}
@@ -389,7 +428,7 @@ func (x *EmoteIndex) ReplaceEmoteToken(text, token, replacement string) string {
 			continue
 		}
 		b.WriteString(text[last:span[0]])
-		b.WriteString(":" + replacement + ":")
+		b.WriteString(replacement)
 		last = span[1]
 	}
 	if last == 0 {

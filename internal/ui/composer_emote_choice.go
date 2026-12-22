@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
@@ -18,10 +19,15 @@ import (
 func emoteCandidateLabels(cands []matrix.EmoteCandidate) []string {
 	names := make(map[string]int, len(cands))
 	for _, c := range cands {
-		names[c.PackName]++
+		if c.Unicode == "" {
+			names[c.PackName]++
+		}
 	}
 	labels := make([]string, len(cands))
 	for i, c := range cands {
+		if c.Unicode != "" {
+			continue
+		}
 		labels[i] = c.PackName
 		if names[c.PackName] > 1 && c.RoomName != "" && c.RoomName != c.PackName {
 			labels[i] += " · " + c.RoomName
@@ -47,9 +53,14 @@ func (a *App) composerEmoteChoiceBar(cx *core.Scope, cs *composerState) core.Nod
 					return nil
 				}
 				labels := emoteCandidateLabels(pending.choice.Candidates)
+				emojiLabel := locales.PickerTabEmoji(cx)
 				out := make([]emoteChoiceItem, len(labels))
 				for i, c := range pending.choice.Candidates {
-					out[i] = emoteChoiceItem{cand: c, label: labels[i]}
+					label := labels[i]
+					if c.Unicode != "" {
+						label = emojiLabel
+					}
+					out[i] = emoteChoiceItem{cand: c, label: label}
 				}
 				return out
 			}, nil)
@@ -162,7 +173,12 @@ func (a *App) composerEmoteChoiceBar(cx *core.Scope, cs *composerState) core.Nod
 							return core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: uiPt(4)}
 						},
 						Children: []core.Node{
-							core.Each(items.Get, func(it emoteChoiceItem) string { return it.cand.Token }, func(cx *core.Scope, itemAt func() emoteChoiceItem, _ func() int) core.Node {
+							core.Each(items.Get, func(it emoteChoiceItem) string {
+								if it.cand.Unicode != "" {
+									return "unicode:" + it.cand.Unicode
+								}
+								return it.cand.Token
+							}, func(cx *core.Scope, itemAt func() emoteChoiceItem, _ func() int) core.Node {
 								return a.emoteChoiceButton(cx, cs, itemAt)
 							}),
 						},
@@ -175,13 +191,26 @@ func (a *App) composerEmoteChoiceBar(cx *core.Scope, cs *composerState) core.Nod
 
 func (a *App) emoteChoiceButton(cx *core.Scope, cs *composerState, itemAt func() emoteChoiceItem) core.Node {
 	image := a.trackMedia(cx, func() media.Ref {
-		em := itemAt().cand.Emoji
+		c := itemAt().cand
+		if c.Unicode != "" {
+			return media.Ref{}
+		}
+		em := c.Emoji
 		return media.Ref{MXC: em.URL, MIME: em.MIME, Use: media.Emoji, Size: customEmojiThumbMaxEdge}
 	}, nil)
-	token := func() string { return ":" + itemAt().cand.Token + ":" }
+	tooltip := func() string {
+		c := itemAt().cand
+		if c.Unicode != "" {
+			if em, ok := base.EmojiByString(c.Unicode, cx.Env().Locale()); ok && em.Name != "" {
+				return em.Name
+			}
+			return c.Unicode
+		}
+		return ":" + c.Token + ":"
+	}
 	return core.View{
 		LabelFunc: func() string { return itemAt().label },
-		Tooltip:   a.tooltipFunc(token),
+		Tooltip:   a.tooltipFunc(tooltip),
 		Role:      core.RoleButton,
 		TestID:    "composer-emote-choice-option",
 		OnPress:   func(core.PressEvent) { a.chooseEmote(cx, cs, itemAt().cand) },
@@ -199,19 +228,43 @@ func (a *App) emoteChoiceButton(cx *core.Scope, cs *composerState, itemAt func()
 			}
 		},
 		Children: []core.Node{
-			image.View(mediaViewSpec{
-				Fit:    core.Contain,
-				Style:  core.Style{Width: core.Pt(uiPt(24)), Height: core.Pt(uiPt(24)), FlexShrink: core.NoShrink},
-				Failed: a.mediaFailedIcon(uiPt(14)),
-				Placeholder: func(*core.Scope) core.Node {
-					return core.Icon{
-						SVG: lucide.Image(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted}
+			core.Show{
+				When: func() bool { return itemAt().cand.Unicode != "" },
+				Then: func(*core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{
+							Width:          core.Pt(uiPt(24)),
+							Height:         core.Pt(uiPt(24)),
+							FlexShrink:     core.NoShrink,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+						},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: func() string { return itemAt().cand.Unicode },
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: uiPt(18), LineHeight: uiPt(22)}
+								},
+							},
 						},
 					}
 				},
-			}),
+				Else: func(*core.Scope) core.Node {
+					return image.View(mediaViewSpec{
+						Fit:    core.Contain,
+						Style:  core.Style{Width: core.Pt(uiPt(24)), Height: core.Pt(uiPt(24)), FlexShrink: core.NoShrink},
+						Failed: a.mediaFailedIcon(uiPt(14)),
+						Placeholder: func(*core.Scope) core.Node {
+							return core.Icon{
+								SVG: lucide.Image(),
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted}
+								},
+							}
+						},
+					})
+				},
+			},
 			core.Text{
 				ContentFunc: func() string { return itemAt().label },
 				MaxLines:    1,

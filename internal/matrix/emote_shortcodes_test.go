@@ -64,14 +64,17 @@ func TestEmoteIndexSameShortcodeInSeveralPacks(t *testing.T) {
 		t.Fatal("ambiguous :wave: is not claimed")
 	}
 	cands := x.Candidates("wave")
-	want := []string{"wave/cats", "wave/personal", "wave/dog_pack"}
+	want := []string{"wave/cats", "wave/personal", "wave/dog_pack", ""}
 	if got := candidateTokens(cands); !slices.Equal(got, want) {
 		t.Fatalf("candidate tokens = %v, want %v", got, want)
+	}
+	if cands[3].Unicode != "👋" {
+		t.Fatalf("unicode candidate = %+v, want 👋", cands[3])
 	}
 	if cands[2].PackName != "Dog Pack!" || cands[2].RoomName != "!dogs:example.org" {
 		t.Fatalf("candidate pack = %+v", cands[2])
 	}
-	for i, token := range want {
+	for i, token := range want[:3] {
 		em, ok := x.Resolve(token)
 		if !ok || em.URL != packs[i].Emojis[0].URL {
 			t.Fatalf("Resolve(%q) = %+v, %v", token, em, ok)
@@ -117,10 +120,10 @@ func TestEmoteIndexSameShortcodeAndPackName(t *testing.T) {
 		t.Fatal("pack name shared by two packs resolved to one image")
 	}
 	cands := x.Candidates("wave")
-	if len(cands) != 3 {
-		t.Fatalf("wave candidates = %d, want 3", len(cands))
+	if len(cands) != 4 || cands[3].Unicode != "👋" {
+		t.Fatalf("wave candidates = %+v, want 3 packs + 👋", cands)
 	}
-	tokens := candidateTokens(cands)
+	tokens := candidateTokens(cands[:3])
 	if tokens[2] != "wave/dogs" {
 		t.Fatalf("dog token = %q, want wave/dogs", tokens[2])
 	}
@@ -167,9 +170,13 @@ func TestEmoteIndexLegacyPackPrefix(t *testing.T) {
 	if em, ok := x.Resolve("Dogs_bark"); !ok || em.URL != "mxc://example.org/bark" {
 		t.Fatalf("Resolve(Dogs_bark) = %+v, %v", em, ok)
 	}
-	// The old form never makes a token longer.
-	if got := x.TokenFor(packs[0], packs[0].Emojis[0]); got != "wave" {
-		t.Fatalf("TokenFor(cat) = %q, want wave", got)
+	// The old form never makes a token longer; a shortcode that collides with
+	// a standard Unicode emoji qualifies with its pack.
+	if got := x.TokenFor(packs[2], packs[2].Emojis[0]); got != "bark" {
+		t.Fatalf("TokenFor(dog bark) = %q, want bark", got)
+	}
+	if got := x.TokenFor(packs[0], packs[0].Emojis[0]); got != "wave/cats" {
+		t.Fatalf("TokenFor(cat wave) = %q, want wave/cats", got)
 	}
 }
 
@@ -200,7 +207,7 @@ func TestEmoteIndexAmbiguousTokensAndReplace(t *testing.T) {
 	x := NewEmoteIndex(packs)
 	text := "`:bark:` :bark: :blob: :wave::wave: :wave/cats: :nope:\n```\n:wave:\n```"
 	got := x.AmbiguousTokens(text)
-	if len(got) != 2 || got[0].Token != "bark" || got[1].Token != "wave" || len(got[1].Candidates) != 2 {
+	if len(got) != 2 || got[0].Token != "bark" || got[1].Token != "wave" || len(got[1].Candidates) != 3 || got[1].Candidates[2].Unicode != "👋" {
 		t.Fatalf("AmbiguousTokens = %+v", got)
 	}
 	replaced := x.ReplaceEmoteToken(text, "wave", "wave/dogs")
@@ -232,5 +239,32 @@ func TestBuildTextContentLeavesAmbiguousEmoteAsText(t *testing.T) {
 	c = BuildTextContentFull("hi :"+token+":", true, packs, nil)
 	if c.Body != "hi :wave:" || !strings.Contains(c.FormattedBody, `src="mxc://example.org/cat2"`) || !strings.Contains(c.FormattedBody, `title="wave"`) {
 		t.Fatalf("hashed token content = %+v", c)
+	}
+}
+
+func TestEmoteIndexUnicodeEmojiCollision(t *testing.T) {
+	t.Parallel()
+	packs := []state.CustomEmojiPack{
+		emotePack("a", "Cats", "!cats:example.org", "", emote("wave", "mxc://example.org/cat"), emote("blobcat", "mxc://example.org/blob")),
+	}
+	x := NewEmoteIndex(packs)
+	if got := x.TokenFor(packs[0], packs[0].Emojis[0]); got != "wave/cats" {
+		t.Fatalf("TokenFor(colliding wave) = %q, want wave/cats", got)
+	}
+	if got := x.TokenFor(packs[0], packs[0].Emojis[1]); got != "blobcat" {
+		t.Fatalf("TokenFor(unique blobcat) = %q, want blobcat", got)
+	}
+	choices := x.AmbiguousTokens("`:wave:` :wave: :blobcat:")
+	if len(choices) != 1 || choices[0].Token != "wave" || len(choices[0].Candidates) != 2 {
+		t.Fatalf("AmbiguousTokens = %+v", choices)
+	}
+	if choices[0].Candidates[0].Token != "wave/cats" || choices[0].Candidates[1].Unicode != "👋" {
+		t.Fatalf("Candidates = %+v", choices[0].Candidates)
+	}
+	if got := x.ReplaceEmoteCandidate("`:wave:` :wave:", "wave", choices[0].Candidates[1]); got != "`:wave:` 👋" {
+		t.Fatalf("ReplaceEmoteCandidate(unicode) = %q", got)
+	}
+	if got := x.ReplaceEmoteCandidate("`:wave:` :wave:", "wave", choices[0].Candidates[0]); got != "`:wave:` :wave/cats:" {
+		t.Fatalf("ReplaceEmoteCandidate(pack) = %q", got)
 	}
 }
