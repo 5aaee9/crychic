@@ -6,6 +6,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -293,6 +294,34 @@ func validSearchServerName(raw string) (string, bool) {
 	return strings.ToLower(s), true
 }
 
+// searchServerFromInput reads what the user typed into the search server
+// field. Besides a bare server name it takes a pasted homeserver address such
+// as https://matrix.org/, keeping only its host and a non-default port.
+func searchServerFromInput(raw string) (string, bool) {
+	s := strings.TrimSpace(raw)
+	if strings.Contains(s, "://") {
+		u, err := url.Parse(s)
+		if err != nil || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {
+			return "", false
+		}
+		if u.Path != "" && u.Path != "/" {
+			return "", false
+		}
+		scheme := strings.ToLower(u.Scheme)
+		if scheme != "https" && scheme != "http" {
+			return "", false
+		}
+		host := u.Host
+		if port := u.Port(); (scheme == "https" && port == "443") || (scheme == "http" && port == "80") {
+			host = strings.TrimSuffix(host, ":"+port)
+		}
+		s = host
+	} else {
+		s = strings.TrimSuffix(s, "/")
+	}
+	return validSearchServerName(s)
+}
+
 func (s *settingsState) searchServersGroup(cx *core.Scope) core.Node {
 	a := s.app
 	draft := core.NewSignal(cx, "")
@@ -308,7 +337,7 @@ func (s *settingsState) searchServersGroup(cx *core.Scope) core.Node {
 		if strings.TrimSpace(raw) == "" {
 			return
 		}
-		srv, ok := validSearchServerName(raw)
+		srv, ok := searchServerFromInput(raw)
 		if !ok {
 			errMsg.Set(locales.SettingsSearchServersInvalid(cx))
 			return
