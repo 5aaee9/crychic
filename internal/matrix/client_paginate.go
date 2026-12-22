@@ -118,7 +118,7 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 	left := s.store.IsLeftRoom(roomID)
 	if already {
 		if !left {
-			go s.fetchRoomPresence(context.Background(), roomID)
+			go s.presence.FetchRoom(context.Background(), roomID)
 		}
 		return
 	}
@@ -202,7 +202,7 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 	}
 
 	wg.Wait()
-	go s.fetchRoomPresence(context.Background(), roomID)
+	go s.presence.FetchRoom(context.Background(), roomID)
 }
 
 // earliestTimelineRowID returns the smallest non-zero TimelineRowID in msgs.

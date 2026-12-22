@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package presence
 
 import (
 	"context"
@@ -18,25 +18,26 @@ import (
 )
 
 const (
-	presenceTTL          = 5 * time.Minute
-	presencePollInterval = 25 * time.Second
+	presenceTTL  = 5 * time.Minute
+	pollInterval = 25 * time.Second
 )
 
-func isPresenceUnsupportedError(err error) bool {
+func isUnsupportedError(err error) bool {
 	return hicli.IsPresenceUnsupportedError(err)
 }
 
-func (s *Service) isPresenceUnsupported() bool {
-	return s.client != nil && s.client.PresenceUnsupported()
+func (s *Presence) unsupported() bool {
+	return s.client() != nil && s.client().PresenceUnsupported()
 }
 
-func (s *Service) markPresenceUnsupported() {
-	if s.client != nil {
-		s.client.MarkPresenceUnsupported()
+func (s *Presence) markUnsupported() {
+	if s.client() != nil {
+		s.client().MarkPresenceUnsupported()
 	}
 }
 
-func (s *Service) ingestPresence(evts []*event.Event) {
+// Ingest takes presence events from sync.
+func (s *Presence) Ingest(evts []*event.Event) {
 	if len(evts) == 0 {
 		return
 	}
@@ -54,30 +55,28 @@ func (s *Service) ingestPresence(evts []*event.Event) {
 			if pc == nil {
 				continue
 			}
-			if _, ok := mapMatrixPresence(pc.Presence); ok {
+			if _, ok := mapPresence(pc.Presence); ok {
 				stamped = append(stamped, evt.Sender)
 			}
-			if applyPresenceLocked(st, evt.Sender, pc.Presence, pc.StatusMessage) {
+			if applyLocked(st, evt.Sender, pc.Presence, pc.StatusMessage) {
 				changed = true
 			}
 		}
 	})
 	if len(stamped) > 0 {
 		now := time.Now()
-		s.mu.Lock()
-		if s.presenceFetched != nil {
-			for _, uid := range stamped {
-				s.presenceFetched[uid] = now
-			}
+		s.fetchMu.Lock()
+		for _, uid := range stamped {
+			s.fetched[uid] = now
 		}
-		s.mu.Unlock()
+		s.fetchMu.Unlock()
 	}
 	if changed {
-		s.notify()
+		s.host.Notify()
 	}
 }
 
-func mapMatrixPresence(p event.Presence) (state.PresenceState, bool) {
+func mapPresence(p event.Presence) (state.PresenceState, bool) {
 	switch p {
 	case event.PresenceOnline:
 		return state.PresenceOnline, true
@@ -92,16 +91,16 @@ func mapMatrixPresence(p event.Presence) (state.PresenceState, bool) {
 
 // slidingKeepaliveOwnsSelfPresence reports whether hicli's sliding-sync
 // keepalive loop owns publishing and updating the user's own presence.
-func (s *Service) slidingKeepaliveOwnsSelfPresence() bool {
-	return s.usesSlidingSync() && s.desiredPresence() != event.PresenceOffline
+func (s *Presence) slidingKeepaliveOwnsSelfPresence() bool {
+	return s.usesSlidingSync() && s.Desired() != event.PresenceOffline
 }
 
-func (s *Service) fetchInitialPresence(ctx context.Context) {
-	if !s.client.IsLoggedIn() {
+func (s *Presence) fetchInitial(ctx context.Context) {
+	if !s.client().IsLoggedIn() {
 		return
 	}
 	var users []id.UserID
-	selected := s.ActiveRoom()
+	selected := s.host.ActiveRoom()
 	skipSelf := s.slidingKeepaliveOwnsSelfPresence()
 	s.store.WithRLock(func(st *state.Store) {
 		if st.Account.UserID != "" && !skipSelf {
@@ -115,14 +114,15 @@ func (s *Service) fetchInitialPresence(ctx context.Context) {
 			}
 		}
 	})
-	s.fetchPresenceForUsers(ctx, users)
+	s.fetchUsers(ctx, users)
 	if selected != "" {
-		s.fetchRoomPresence(ctx, selected)
+		s.FetchRoom(ctx, selected)
 	}
 }
 
-func (s *Service) fetchRoomPresence(ctx context.Context, roomID id.RoomID) {
-	if roomID == "" || !s.client.IsLoggedIn() {
+// FetchRoom refreshes the presence of the people active in roomID.
+func (s *Presence) FetchRoom(ctx context.Context, roomID id.RoomID) {
+	if roomID == "" || !s.client().IsLoggedIn() {
 		return
 	}
 	const maxPerRoom = 24
@@ -161,47 +161,47 @@ func (s *Service) fetchRoomPresence(ctx context.Context, roomID id.RoomID) {
 		}
 	})
 	if dmUser != "" && s.usesSlidingSync() {
-		s.fetchPresenceForUsersWithTTL(ctx, []id.UserID{dmUser}, s.presenceInterval())
+		s.fetchUsersWithTTL(ctx, []id.UserID{dmUser}, s.interval())
 	}
-	s.fetchPresenceForUsers(ctx, users)
+	s.fetchUsers(ctx, users)
 }
 
-// FetchUserPresence refreshes presence for a single user, such as when opening
+// FetchUser refreshes presence for a single user, such as when opening
 // their profile details.
-func (s *Service) FetchUserPresence(ctx context.Context, userID id.UserID) {
+func (s *Presence) FetchUser(ctx context.Context, userID id.UserID) {
 	if userID == "" {
 		return
 	}
-	s.fetchPresenceForUsersWithTTL(ctx, []id.UserID{userID}, s.presenceInterval())
+	s.fetchUsersWithTTL(ctx, []id.UserID{userID}, s.interval())
 }
 
-func (s *Service) fetchPresenceForUsers(ctx context.Context, users []id.UserID) {
-	s.fetchPresenceForUsersWithTTL(ctx, users, presenceTTL)
+func (s *Presence) fetchUsers(ctx context.Context, users []id.UserID) {
+	s.fetchUsersWithTTL(ctx, users, presenceTTL)
 }
 
-func (s *Service) fetchPresenceForUsersWithTTL(ctx context.Context, users []id.UserID, ttl time.Duration) {
-	if len(users) == 0 || s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
+func (s *Presence) fetchUsersWithTTL(ctx context.Context, users []id.UserID, ttl time.Duration) {
+	if len(users) == 0 || s.client() == nil || s.client().Client == nil || !s.client().IsLoggedIn() {
 		return
 	}
 	now := time.Now()
 	var todo []id.UserID
 
-	s.mu.Lock()
-	if s.isPresenceUnsupported() {
-		s.mu.Unlock()
+	s.fetchMu.Lock()
+	if s.unsupported() {
+		s.fetchMu.Unlock()
 		return
 	}
 	for _, uid := range users {
-		if uid == "" || s.presenceInflight[uid] {
+		if uid == "" || s.inflight[uid] {
 			continue
 		}
-		if ts, ok := s.presenceFetched[uid]; ok && now.Sub(ts) < ttl {
+		if ts, ok := s.fetched[uid]; ok && now.Sub(ts) < ttl {
 			continue
 		}
-		s.presenceInflight[uid] = true
+		s.inflight[uid] = true
 		todo = append(todo, uid)
 	}
-	s.mu.Unlock()
+	s.fetchMu.Unlock()
 
 	if len(todo) == 0 {
 		return
@@ -218,12 +218,12 @@ func (s *Service) fetchPresenceForUsersWithTTL(ctx context.Context, users []id.U
 			defer wg.Done()
 			stamp := false
 			defer func() {
-				s.mu.Lock()
-				delete(s.presenceInflight, u)
+				s.fetchMu.Lock()
+				delete(s.inflight, u)
 				if stamp {
-					s.presenceFetched[u] = time.Now()
+					s.fetched[u] = time.Now()
 				}
-				s.mu.Unlock()
+				s.fetchMu.Unlock()
 			}()
 
 			select {
@@ -233,11 +233,11 @@ func (s *Service) fetchPresenceForUsersWithTTL(ctx context.Context, users []id.U
 				return
 			}
 
-			if s.isPresenceUnsupported() {
+			if s.unsupported() {
 				return
 			}
 
-			cli := s.client
+			cli := s.client()
 			if cli == nil || !cli.IsLoggedIn() || cli.Client == nil || cli.Client.HomeserverURL == nil {
 				return
 			}
@@ -247,8 +247,8 @@ func (s *Service) fetchPresenceForUsersWithTTL(ctx context.Context, users []id.U
 			cancel()
 			if err != nil {
 				switch {
-				case isPresenceUnsupportedError(err):
-					s.markPresenceUnsupported()
+				case isUnsupportedError(err):
+					s.markUnsupported()
 				case errors.Is(err, mautrix.MNotFound), errors.Is(err, mautrix.MForbidden):
 					stamp = true
 				}
@@ -271,12 +271,12 @@ func (s *Service) fetchPresenceForUsersWithTTL(ctx context.Context, users []id.U
 	changed := false
 	s.store.WithLock(func(st *state.Store) {
 		for u, p := range updates {
-			if applyPresenceLocked(st, u, p.Presence, p.StatusMsg) {
+			if applyLocked(st, u, p.Presence, p.StatusMsg) {
 				changed = true
 			}
 		}
 	})
 	if changed {
-		s.notify()
+		s.host.Notify()
 	}
 }

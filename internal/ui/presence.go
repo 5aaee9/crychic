@@ -97,7 +97,7 @@ func (a *App) trackIdle(cx *core.Scope) {
 			if e.svc == nil {
 				continue
 			}
-			e.svc.SetIdle(false)
+			e.svc.Presence().SetIdle(false)
 			if e.threshold > 0 {
 				targets = append(targets, e)
 			}
@@ -108,7 +108,7 @@ func (a *App) trackIdle(cx *core.Scope) {
 		if desktop.CanReadIdleTime(cx) {
 			var stops []func()
 			for _, t := range targets {
-				stops = append(stops, desktop.WatchIdle(cx, t.threshold, t.svc.SetIdle))
+				stops = append(stops, desktop.WatchIdle(cx, t.threshold, t.svc.Presence().SetIdle))
 			}
 			cx.Cleanup(func() {
 				for _, stop := range stops {
@@ -133,7 +133,7 @@ func (a *App) trackIdle(cx *core.Scope) {
 			anyIdle := false
 			for _, t := range targets {
 				if since >= t.threshold {
-					t.svc.SetIdle(true)
+					t.svc.Presence().SetIdle(true)
 					anyIdle = true
 				} else if rem := t.threshold - since; nextWait == 0 || rem < nextWait {
 					nextWait = rem
@@ -147,7 +147,7 @@ func (a *App) trackIdle(cx *core.Scope) {
 		a.activity.wake = func() {
 			a.activity.idle = false
 			for _, t := range targets {
-				t.svc.SetIdle(false)
+				t.svc.Presence().SetIdle(false)
 			}
 			stop = cx.AfterFunc(minThreshold, check)
 		}

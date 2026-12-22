@@ -20,9 +20,9 @@ var conformance = map[*Section]Review{
 
 	InstantMessaging:      implemented("internal/matrix/client_send.go, internal/matrix/codec.go"),
 	VoIP:                  wontImplement("calls run only over MatrixRTC (LiveKit and MSC4575 full mesh) in internal/rtc; legacy 1:1 m.call.* VoIP signalling is intentionally not implemented (internal/matrix/codec.go only renders m.call.* events in the timeline)"),
-	TypingNotifications:   implemented("internal/matrix/client_typing_search.go"),
+	TypingNotifications:   implemented("internal/matrix/presence/typing.go"),
 	Receipts:              implemented("internal/matrix/readpos.go"),
-	Presence:              implemented("internal/matrix/client_presence.go"),
+	Presence:              implemented("internal/matrix/presence/fetch.go"),
 	ContentRepository:     implemented("internal/matrix/client_send.go, internal/matrix/media/media_download.go"),
 	RoomHistoryVisibility: implemented("internal/matrix/shared_history.go"),
 	DirectMessaging:       implemented("internal/hicli/direct.go"),

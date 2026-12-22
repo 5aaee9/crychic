@@ -680,7 +680,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												}
 												cs.text.Set(s)
 												if a.matrix != nil && a.selectedRoom.Get() != "" {
-													a.matrix.SetTyping(context.Background(), a.selectedRoom.Get(), len(s) > 0)
+													a.matrix.Presence().SetTyping(context.Background(), a.selectedRoom.Get(), len(s) > 0)
 												}
 											},
 											OnContentSizeChange: func(sz core.Size) {

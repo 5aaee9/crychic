@@ -164,7 +164,7 @@ func (s *Service) Start(ctx context.Context) error {
 		return ErrServiceStopped
 	}
 	if !s.IsGuest() {
-		s.seedInitialPresence()
+		s.presence.Seed()
 		s.client.PreloadStoredCrossSigningSecrets(ctx)
 	}
 	if err := s.conn.Start(ctx); err != nil {
@@ -187,7 +187,7 @@ func (s *Service) Start(ctx context.Context) error {
 				s.loadInitialFromDB(ctx)
 			}
 			if !s.IsGuest() {
-				s.startPresence(ctx)
+				s.presence.Start(ctx)
 			}
 		}()
 		go s.caps.Fetch(ctx)
@@ -208,15 +208,15 @@ func (s *Service) SetAccountPrefsStore(ps *config.AccountPrefsStore) {
 	s.unsubscribePrefs()
 	s.prefs = ps
 	s.lastNeverSendUnverified.Store(ps.Get().NeverSendToUnverifiedDevices)
-	s.seedInitialPresence()
+	s.presence.Seed()
 	if s.store != nil {
 		s.store.SetHomeHidesSpaceRooms(ps.Get().HomeHideSpaceRooms)
 	}
 	s.prefsUnsub = ps.Subscribe(func(p config.AccountPreferences) {
 		s.applyHomeHidesSpaceRooms(p.HomeHideSpaceRooms)
-		s.refreshPresence()
+		s.presence.Refresh()
 		if p.DisableTypingNotifications {
-			s.clearActiveTyping()
+			s.presence.ClearTyping()
 		}
 		prev := s.lastNeverSendUnverified.Swap(p.NeverSendToUnverifiedDevices)
 		s.trust.ApplySendKeysTrust(p.NeverSendToUnverifiedDevices)
@@ -326,7 +326,7 @@ func (s *Service) ClearMediaCache(ctx context.Context) error {
 func (s *Service) reloadSession(ctx context.Context) {
 	s.loadInitialFromDB(ctx)
 	if !s.IsGuest() {
-		s.startPresence(ctx)
+		s.presence.Start(ctx)
 	}
 }
 
@@ -381,8 +381,7 @@ func (s *Service) Stop() {
 	s.stopScheduledCheck()
 	s.flushRecentEmojiOnExit()
 	s.trust.Stop()
-	s.stopPresenceLoop()
-	s.stopPresenceRetry(true)
+	s.presence.Stop(true)
 	// hicli's Stop closes the database the searches use.
 	s.resetHistorySearch()
 	s.resetHistoryPrune()
@@ -392,7 +391,7 @@ func (s *Service) Stop() {
 	if s.client != nil {
 		s.client.PauseSync()
 		if !s.IsGuest() {
-			s.publishOffline(context.Background())
+			s.presence.PublishOffline(context.Background())
 		}
 		s.client.Stop()
 	}

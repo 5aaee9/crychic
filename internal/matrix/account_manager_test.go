@@ -119,7 +119,7 @@ func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
 	if !s.Prefs.Get().DisableTypingNotifications {
 		t.Fatal("restored account missing its user override")
 	}
-	s.Service.markPresenceUnsupported()
+	s.Service.client.MarkPresenceUnsupported()
 	if _, err := os.Stat(filepath.Join(d.Data, "accounts", s.ID, "matrix.db")); err != nil {
 		t.Fatal(err)
 	}
@@ -593,7 +593,7 @@ func TestLockedAccountIsolation(t *testing.T) {
 
 func quietAccountPresence(m *AccountManager) {
 	for _, s := range m.Sessions() {
-		s.Service.markPresenceUnsupported()
+		s.Service.client.MarkPresenceUnsupported()
 	}
 }
 

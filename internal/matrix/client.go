@@ -17,13 +17,13 @@ import (
 	"crychic/internal/matrix/conn"
 	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
+	"crychic/internal/matrix/presence"
 	"crychic/internal/matrix/roomstate"
 	"crychic/internal/matrix/trust"
 
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/dbutil"
 	"golang.org/x/sync/singleflight"
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
@@ -121,24 +121,10 @@ type Service struct {
 	recentEmojiDebouncer *debouncer
 	recentEmojiDebounce  time.Duration
 
-	idle                 atomic.Bool
-	presencePollMu       sync.Mutex
-	presencePollCancel   context.CancelFunc
-	presencePollDone     chan struct{}
-	presencePollInterval time.Duration
-	presenceRetryMu      sync.Mutex
-	presenceRetryTimer   *time.Timer
-	presenceStopped      bool
 	// loggingOut makes Logout single-flight. A second caller returns at once
 	// instead of waiting, because hicli calls Logout via LogoutFunc from inside
 	// the sync that the running Logout is stopping.
 	loggingOut atomic.Bool
-	// lastPresence holds the event.Presence last published for the idle and preference state.
-	lastPresence atomic.Value
-
-	typingMu    sync.Mutex
-	typingRoom  id.RoomID
-	typingUntil time.Time
 
 	// sticky holds the rooms' MSC4354 sticky events.
 	sticky    *sticky.Tracker
@@ -146,6 +132,7 @@ type Service struct {
 	roomState *roomstate.Cache
 	view      viewState
 	trust     *trust.Trust
+	presence  *presence.Presence
 
 	mu                sync.Mutex
 	initialLoaded     bool
@@ -160,10 +147,8 @@ type Service struct {
 	eventCache        *eventLRU
 	replyFetching     map[id.EventID]bool
 	replyMisses       map[id.EventID]bool
-	presenceFetched   map[id.UserID]time.Time
 	// sentReceipts holds the last receipt sent per room, thread and type.
 	sentReceipts           map[receiptKey]id.EventID
-	presenceInflight       map[id.UserID]bool
 	spaceHierarchyFetched  map[id.RoomID]time.Time
 	spaceHierarchyInflight map[id.RoomID]bool
 	caps                   capabilities
@@ -206,9 +191,7 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 		eventCache:             newEventLRU(maxCachedEvents),
 		replyFetching:          make(map[id.EventID]bool),
 		replyMisses:            make(map[id.EventID]bool),
-		presenceFetched:        make(map[id.UserID]time.Time),
 		sentReceipts:           make(map[receiptKey]id.EventID),
-		presenceInflight:       make(map[id.UserID]bool),
 		spaceHierarchyFetched:  make(map[id.RoomID]time.Time),
 		spaceHierarchyInflight: make(map[id.RoomID]bool),
 		caps:                   capabilities{value: defaultServerCapabilities()},
@@ -240,6 +223,7 @@ func NewLocalService(store *state.Store) *Service {
 // up on each use, because Logout replaces it.
 func (s *Service) initFeatures() {
 	client := func() *hicli.HiClient { return s.client }
+	prefs := func() *config.AccountPrefsStore { return s.prefs }
 	s.caps.client = client
 	s.caps.log = s.log
 	s.caps.onForcedForget = s.purgeArchivedRooms
@@ -252,9 +236,10 @@ func (s *Service) initFeatures() {
 	s.roomState = roomstate.New(client)
 	s.conn = conn.New(connHost{s}, client, s.store, s.log)
 	s.trust = trust.New(trustHost{s}, client, s.store, s.log)
+	s.presence = presence.New(presenceHost{s}, client, s.store, prefs, s.log)
 	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.ignored.has)
-	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky, s.roomState)
+	s.calls = calls.New(callHost{s}, client, s.store, prefs, s.log, s.sticky, s.roomState)
 }
 
 func (s *Service) Conn() *conn.Connection {
@@ -269,7 +254,7 @@ type connHost struct{ *Service }
 func (h connHost) Notify()    { h.notify() }
 func (h connHost) Recovered() { h.media.ClearTransientFailures() }
 func (h connHost) Started(ctx context.Context) {
-	go h.startPresence(ctx)
+	go h.presence.Start(ctx)
 	go h.caps.Fetch(ctx)
 }
 func (h connHost) SessionExpired(ctx context.Context) { _ = h.handleSessionExpired(ctx) }
@@ -279,6 +264,21 @@ func (h connHost) AwaitingSecrets(ctx context.Context) bool {
 
 // Trust returns the account's verification and encryption identity.
 func (s *Service) Trust() *trust.Trust { return s.trust }
+
+// Presence returns the account's presence and typing.
+func (s *Service) Presence() *presence.Presence {
+	if s == nil {
+		return nil
+	}
+	return s.presence
+}
+
+type presenceHost struct{ s *Service }
+
+func (h presenceHost) Notify()               { h.s.notify() }
+func (h presenceHost) Offline() bool         { return h.s.conn.Offline() }
+func (h presenceHost) SessionEnded() bool    { return h.s.sessionEnded.Load() }
+func (h presenceHost) ActiveRoom() id.RoomID { return h.s.ActiveRoom() }
 
 type trustHost struct{ s *Service }
 
@@ -387,16 +387,16 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 	// Wrap after the meter, so the fault dial stays outermost and survives
 	// the transport clone that ResetNetworkConnections makes.
 	netfault.WrapClient(s.client.Client.Client)
-	s.seedInitialPresence()
+	s.presence.Seed()
 	s.client.SetKeyBackupUploadEnabled(false)
 	s.client.SyncHooks = hicli.SyncHooks{
-		DesiredPresence:   s.desiredPresence,
+		DesiredPresence:   s.presence.Desired,
 		BeginBatch:        s.conn.BeginBatch,
 		EndBatch:          s.conn.EndBatch,
 		Failed:            s.conn.SyncFailed,
 		Committed:         trust.ResumeKeyBackupUploads(s.client),
-		Presence:          s.ingestPresence,
-		PresencePublished: func(p event.Presence) { s.lastPresence.Store(p) },
+		Presence:          s.presence.Ingest,
+		PresencePublished: s.presence.Published,
 		DevicesChanged: func(users []id.UserID) {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -471,7 +471,7 @@ func (s *Service) handleSessionExpired(ctx context.Context) error {
 		return nil
 	}
 	s.log.Warn().Msg("Server ended the session, keeping local data until the user signs in again")
-	s.pausePresence()
+	s.presence.Pause()
 	s.notify()
 	return fn(ctx, userID)
 }

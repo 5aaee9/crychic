@@ -105,8 +105,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.discardPendingRecentEmoji()
 	s.trust.Stop()
 	s.stopScheduledCheck()
-	s.stopPresenceLoop()
-	s.stopPresenceRetry(false)
+	s.presence.Stop(false)
 	// hicli's Stop closes the database the searches use.
 	s.resetHistorySearch()
 	s.resetHistoryPrune()
@@ -114,7 +113,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	if cli := s.client; cli != nil {
 		cli.PauseSync()
 		if !cli.IsGuest() {
-			s.publishOffline(ctx)
+			s.presence.PublishOffline(ctx)
 		}
 		cli.Stop()
 		if !cli.IsGuest() {
@@ -135,10 +134,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 		_ = s.sqlDB.Close()
 		s.sqlDB = nil
 	}
-	s.typingMu.Lock()
-	s.typingRoom = ""
-	s.typingUntil = time.Time{}
-	s.typingMu.Unlock()
+	s.presence.ResetTyping()
 
 	s.mu.Lock()
 	s.initialLoaded = false
@@ -163,9 +159,7 @@ func (s *Service) clearMemoryCaches() {
 	s.eventCache.Clear()
 	clear(s.replyFetching)
 	clear(s.replyMisses)
-	clear(s.presenceFetched)
 	clear(s.sentReceipts)
-	clear(s.presenceInflight)
 	if s.userProfiles != nil {
 		s.userProfiles.Clear()
 	}
@@ -175,6 +169,7 @@ func (s *Service) clearMemoryCaches() {
 	s.mu.Unlock()
 	s.roomState.Clear()
 	s.trust.ClearSenders()
+	s.presence.Clear()
 	s.imagePacks.clear()
 }
 

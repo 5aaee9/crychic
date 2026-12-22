@@ -521,7 +521,7 @@ func (s *settingsState) saveStatus(next string) {
 	s.savingStatus.Set(true)
 	svc := s.app.matrix
 	go func() {
-		err := svc.SetOwnStatusMessage(context.Background(), next)
+		err := svc.Presence().SetStatusMessage(context.Background(), next)
 		s.cx.Post(func() {
 			s.savingStatus.Set(false)
 			if err != nil {

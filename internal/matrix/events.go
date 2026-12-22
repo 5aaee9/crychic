@@ -616,12 +616,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 	})
 
 	if len(syncEvt.LeftRooms) > 0 {
-		s.typingMu.Lock()
-		if slices.Contains(syncEvt.LeftRooms, s.typingRoom) {
-			s.typingRoom = ""
-			s.typingUntil = time.Time{}
-		}
-		s.typingMu.Unlock()
+		s.presence.LeaveRooms(syncEvt.LeftRooms)
 	}
 	for _, rid := range forgotten {
 		s.forgetRoomData(rid)
