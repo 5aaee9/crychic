@@ -32,36 +32,6 @@ func (s *Service) DatabaseMode() (DatabaseMode, error) {
 	return DatabaseMode(mode), err
 }
 
-// ScheduleDatabaseEncryption only records intent. A live session cannot
-// exist between the two swaps, so cancelling here never rolls back a swap.
-func (s *Service) ScheduleDatabaseEncryption(enable bool) error {
-	mode, err := s.DatabaseMode()
-	if err != nil {
-		return err
-	}
-	switch {
-	case enable && mode == DatabasePlain:
-		keys, err := loadDatabaseKeys(s.dirs.Data, s.secrets)
-		if err != nil {
-			return err
-		}
-		keys.clear()
-		mode = DatabaseEnablePending
-	case !enable && mode == DatabaseEncrypted:
-		mode = DatabaseDisablePending
-	case enable && mode == DatabaseDisablePending:
-		mode = DatabaseEncrypted
-	case !enable && mode == DatabaseEnablePending:
-		mode = DatabasePlain
-	default:
-		return nil
-	}
-	if s.prefs == nil {
-		return errors.New("missing account settings")
-	}
-	return s.prefs.SetDatabaseMode(context.Background(), string(mode))
-}
-
 func prepareAccountDatabases(ctx context.Context, dirs config.Dirs, store secretstore.Store, prefs *config.AccountPrefsStore) (databaseKeys, error) {
 	raw, err := prefs.DatabaseMode(ctx)
 	mode := DatabaseMode(raw)

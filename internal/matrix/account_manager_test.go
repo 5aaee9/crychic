@@ -514,11 +514,11 @@ func TestLockedAccountIsolation(t *testing.T) {
 			ctx := t.Context()
 			old, keys := loadedAccounts(t)
 			a := old.Session("a")
-			if err := a.Service.ScheduleDatabaseEncryption(true); err != nil {
+			if err := a.Prefs.SetDatabaseMode(ctx, string(DatabaseEnablePending)); err != nil {
 				t.Fatal(err)
 			}
 			if all {
-				if err := old.Session("b").Service.ScheduleDatabaseEncryption(true); err != nil {
+				if err := old.Session("b").Prefs.SetDatabaseMode(ctx, string(DatabaseEnablePending)); err != nil {
 					t.Fatal(err)
 				}
 			}

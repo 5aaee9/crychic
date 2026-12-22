@@ -248,9 +248,9 @@ func TestAccountDatabaseEncryptionRestart(t *testing.T) {
 			t.Fatalf("mode %q, want %q: %v", got, want, err)
 		}
 	}
-	schedule := func(on bool) {
+	setMode := func(mode DatabaseMode) {
 		t.Helper()
-		if err := a.Service.ScheduleDatabaseEncryption(on); err != nil {
+		if err := a.Prefs.SetDatabaseMode(ctx, string(mode)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -275,11 +275,7 @@ func TestAccountDatabaseEncryptionRestart(t *testing.T) {
 	if err := a.Cache.PutMedia(ctx, "marker", "image/png", []byte("preserved")); err != nil {
 		t.Fatal(err)
 	}
-	schedule(true)
-	checkMode(DatabaseEnablePending)
-	schedule(false)
-	checkMode(DatabasePlain)
-	schedule(true)
+	setMode(DatabaseEnablePending)
 	restart()
 	checkMode(DatabaseEncrypted)
 	for _, session := range m.Sessions() {
@@ -293,12 +289,9 @@ func TestAccountDatabaseEncryptionRestart(t *testing.T) {
 			}
 		}
 	}
-	schedule(false)
-	checkMode(DatabaseDisablePending)
-	schedule(true)
 	restart()
 	checkMode(DatabaseEncrypted)
-	schedule(false)
+	setMode(DatabaseDisablePending)
 	restart()
 	checkMode(DatabasePlain)
 	restart()
@@ -309,12 +302,7 @@ func TestDatabaseModeRecovery(t *testing.T) {
 	db := configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()).DB()
 	prefs := config.NewAccountPrefsStore(db, "a", config.AccountPreferences{})
 	s := &Service{dirs: dirs, secrets: vault, prefs: prefs}
-	vault.ReadErr = core.ErrSecretsUnavailable
-	if err := s.ScheduleDatabaseEncryption(true); !errors.Is(err, core.ErrSecretsUnavailable) {
-		t.Fatal(err)
-	}
-	vault.ReadErr = nil
-	if err := s.ScheduleDatabaseEncryption(true); err != nil {
+	if err := prefs.SetDatabaseMode(t.Context(), string(DatabaseEnablePending)); err != nil {
 		t.Fatal(err)
 	}
 	// A crash after both swaps leaves the intent but not the final mode.
@@ -359,7 +347,7 @@ func TestPendingEncryptionPreflightBlocksDowngrade(t *testing.T) {
 	m, vault := loadedAccounts(t)
 	a, b := m.Session("a"), m.Session("b")
 	for _, s := range []*AccountSession{a, b} {
-		if err := s.Service.ScheduleDatabaseEncryption(true); err != nil {
+		if err := s.Prefs.SetDatabaseMode(t.Context(), string(DatabaseEnablePending)); err != nil {
 			t.Fatal(err)
 		}
 	}
