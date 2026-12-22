@@ -1037,7 +1037,7 @@ settingsAboutAckThanks: "Thank you all!"
 settingsDevGroupTools: Developer Tools
 settingsDevReset: Reset development settings
 settingsDevShowProperties: Show Inspect Source
-settingsDevShowPropertiesDesc: View raw data for accounts, room state, and more
+settingsDevShowPropertiesDesc: View raw data for messages and users
 settingsDevAccountData: Account Data
 settingsDevAccountDataDesc: Inspect the data stored on this account.
 settingsDevAccountDataNone: No Account Data
