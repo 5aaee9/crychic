@@ -14,7 +14,8 @@ let
   semver = match "((0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*))(-beta[.]([1-9][0-9]*))?" version;
   isCanary = version == "canary";
   # A dirty tree or a source without Git metadata cannot name the commit it was built from.
-  official = lastModifiedDate != null && shortRev != null;
+  # flake-compat dates a source without a commit time to the epoch.
+  official = shortRev != null && lastModifiedDate != null && lastModifiedDate != "19700101000000";
   date = match "([0-9]{4})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})([0-9]{2})" lastModifiedDate;
   d = elemAt date;
   number = digits: fromJSON (elemAt (match "0*([0-9]+)" digits) 0);

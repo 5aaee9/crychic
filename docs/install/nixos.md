@@ -20,13 +20,17 @@ To install it, add the flake input and use `inputs.crychic.packages.${system}.cr
 
 `default.nix` builds the package, so it works in channel-based configurations and with `nix-build`. It fetches the repository from Git with `builtins.fetchGit`, which needs a flake-enabled Nix.
 
-In your configuration:
+In your configuration, pass the fetched source as `src` so the build knows its commit and version:
 
 ```nix
-crychic = import (builtins.fetchGit {
-  url = "https://github.com/crychic-dev/crychic";
-  ref = "stable";
-}) { };
+crychic =
+  let
+    src = builtins.fetchGit {
+      url = "https://github.com/crychic-dev/crychic";
+      ref = "stable";
+    };
+  in
+  import src { inherit src; };
 ```
 
 Then use `crychic.packages.${system}.crychic` or `crychic.overlays.default`. Replace `stable` with `beta` or `main` for other channels.

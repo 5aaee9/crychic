@@ -20,13 +20,17 @@ inputs.crychic.url = "github:crychic-dev/crychic/stable";
 
 `default.nix` 可建置套件，適用於 channel 模式和 `nix-build`。它透過 `builtins.fetchGit` 從 Git 取得儲存庫，需要啟用 flake 的 Nix。
 
-在設定中：
+在設定中，把取得的原始碼作為 `src` 傳入，建置才能得知 commit 和版本：
 
 ```nix
-crychic = import (builtins.fetchGit {
-  url = "https://github.com/crychic-dev/crychic";
-  ref = "stable";
-}) { };
+crychic =
+  let
+    src = builtins.fetchGit {
+      url = "https://github.com/crychic-dev/crychic";
+      ref = "stable";
+    };
+  in
+  import src { inherit src; };
 ```
 
 然後使用 `crychic.packages.${system}.crychic` 或 `crychic.overlays.default`。`stable` 可換成 `beta` 或 `main`。

@@ -1,3 +1,7 @@
+{
+  # The result of builtins.fetchGit also carries the commit the build is versioned by.
+  src ? ./.,
+}:
 (import (
   let
     lock = builtins.fromJSON (builtins.readFile ./nix/dev/flake.lock);
@@ -9,4 +13,4 @@
         or "https://github.com/NixOS/flake-compat/archive/${lock.nodes.${nodeName}.locked.rev}.tar.gz";
     sha256 = lock.nodes.${nodeName}.locked.narHash;
   }
-) { src = ./.; }).defaultNix
+) { inherit src; }).defaultNix

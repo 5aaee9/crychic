@@ -57,6 +57,7 @@ assert
   && dirty.buildNumber == "0"
   && dirty.releaseDate == "1970-01-01"
   && !(lib.last ordered).development;
+assert (parse "canary" "19700101000000").version == "canary-dev";
 runCommand "crychic-version-check" { nativeBuildInputs = [ dpkg ]; } (
   lib.concatMapStrings (v: "dpkg --validate-version ${v.debianVersion}\n") (ordered ++ [ dirty ])
   + lib.concatStrings (lib.zipListsWith compare ordered (builtins.tail ordered))
