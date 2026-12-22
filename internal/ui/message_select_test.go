@@ -326,3 +326,73 @@ func TestProgrammaticScrollSuppressesLongClickSelection(t *testing.T) {
 		t.Fatalf("expected 11 selected messages after edge-scroll drag, got %d", a.selectedMessageCount())
 	}
 }
+
+// A press on a message in selection mode toggles it once: by the drag it
+// starts as it goes down, or, while the timeline scrolls itself (a jump or a
+// page key still moving it) and no drag can start, as it completes.
+func TestMessageSelectionPressTogglesWhileTimelineScrollsItself(t *testing.T) {
+	t0 := time.Date(2026, 12, 9, 14, 30, 0, 0, time.UTC)
+	rid := id.RoomID("!selscroll:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "ScrollSelectRoom"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID: "$m1", RoomID: rid, Sender: "@alice:example.org", SenderName: "Alice",
+			MsgType: "m.text", Body: "First message", Timestamp: t0,
+		})
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID: "$m2", RoomID: rid, Sender: "@bob:example.org", SenderName: "Bob",
+			MsgType: "m.text", Body: "Second message", Timestamp: t0.Add(time.Minute),
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640))
+	app.Advance(0)
+
+	a.startMessageSelection(nil, "$m1")
+	app.Advance(0)
+
+	// press runs a press on the row's selection overlay: down, up, then the
+	// completed press.
+	press := func(evID id.EventID) {
+		dragged := a.beginSelectionDrag(rid, evID)
+		a.endSelectionDrag()
+		if !dragged {
+			a.toggleMessageSelection(evID)
+		}
+		app.Advance(0)
+	}
+	setScrolling := func(on bool) {
+		a.chatView.mu.Lock()
+		a.chatView.programScrollExpected = on
+		a.chatView.mu.Unlock()
+	}
+
+	press("$m2")
+	if a.selectedMessageCount() != 2 || !a.isMessageSelected("$m2") {
+		t.Fatalf("after press: selected=%d, $m2=%v; want 2, true", a.selectedMessageCount(), a.isMessageSelected("$m2"))
+	}
+
+	setScrolling(true)
+	defer setScrolling(false)
+	if !a.isProgrammaticTimelineScroll() {
+		t.Fatal("expected the timeline to report a programmatic scroll")
+	}
+	if a.beginSelectionDrag(rid, "$m2") {
+		t.Fatal("expected no drag to start while the timeline scrolls itself")
+	}
+	a.endSelectionDrag()
+	press("$m2")
+	if a.selectedMessageCount() != 1 || a.isMessageSelected("$m2") {
+		t.Fatalf("press while scrolling did not deselect $m2: selected=%d", a.selectedMessageCount())
+	}
+	press("$m2")
+	if a.selectedMessageCount() != 2 || !a.isMessageSelected("$m2") {
+		t.Fatalf("press while scrolling did not select $m2: selected=%d", a.selectedMessageCount())
+	}
+}

@@ -2566,27 +2566,29 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			core.Show{
 				When: a.hasSelectedMessages,
 				Then: func(ovCx *core.Scope) core.Node {
-					downed := false
+					// dragged is whether this press started a drag, which toggled
+					// the message as it went down; a press that did not (the
+					// timeline was scrolling itself) toggles it as it completes.
+					dragged := false
 					return core.View{
 						OnPressDown: func(core.PressEvent) {
+							dragged = false
 							if m := msgAt(); m != nil && m.EventID != "" {
-								downed = true
-								a.beginSelectionDrag(m.RoomID, m.EventID)
+								dragged = a.beginSelectionDrag(m.RoomID, m.EventID)
 							}
 						},
 						OnPressUp: func(core.PressEvent) {
 							a.endSelectionDrag()
 						},
 						OnPress: func(core.PressEvent) {
-							if !downed {
+							if !dragged {
 								if m := msgAt(); m != nil && m.EventID != "" {
 									a.toggleMessageSelection(m.EventID)
 								}
 							}
-							downed = false
+							dragged = false
 						},
 						OnMouseEnter: rowMouseEnter,
-						OnMouseLeave: func(core.MouseEvent) { downed = false },
 						Style: core.Style{
 							Position: core.Absolute,
 							Top:      core.Pt(0),

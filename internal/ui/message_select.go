@@ -84,13 +84,16 @@ func (a *App) isProgrammaticTimelineScroll() bool {
 
 // beginSelectionDrag starts a press-and-drag selection gesture in selection
 // mode. Toggling an unselected message paints selection ON across dragged rows;
-// toggling an already-selected message paints selection OFF.
-func (a *App) beginSelectionDrag(roomID id.RoomID, evID id.EventID) {
+// toggling an already-selected message paints selection OFF. It reports whether
+// the gesture started, which already toggled evID; when it did not, the press
+// is left to toggle the message on its own.
+func (a *App) beginSelectionDrag(roomID id.RoomID, evID id.EventID) bool {
 	if evID == "" || !a.selection.started() || a.isProgrammaticTimelineScroll() {
-		return
+		return false
 	}
 	a.selection.beginDrag(evID)
 	a.applySelectionDragRange(roomID, evID)
+	return true
 }
 
 func (a *App) endSelectionDrag() {
