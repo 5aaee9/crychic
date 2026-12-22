@@ -420,6 +420,7 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 		return nil, err
 	}
 	s.Service = svc
+	svc.databaseKeys = func(ctx context.Context) (custody.Keys, error) { return m.custody.DatabaseKeys(ctx, account) }
 	svc.SetAccountPrefsStore(s.Prefs)
 	svc.SetKeepSentMedia(global.KeepSentMedia)
 	svc.SetNameDisambiguation(!global.NoNameDisambiguation)

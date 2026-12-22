@@ -6,19 +6,28 @@ package matrix
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"github.com/rs/zerolog"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
 	"crychic/internal/custody"
+	"crychic/internal/hicli/database"
 	"crychic/internal/instance"
 	"crychic/internal/keywrap"
+	"crychic/internal/matrix/uia"
 	"crychic/internal/secretstore/secretstoretest"
+	"crychic/internal/state"
 )
 
 // hookedSecrets runs a hook before each write or delete reaches the store.
@@ -593,6 +602,110 @@ func TestLoadLocalClearsVaultLeftByLastLogout(t *testing.T) {
 			} else if !next.PassphraseEnabled() {
 				t.Fatal("vault cleared while a database is left")
 			}
+		})
+	}
+}
+
+func TestLogoutKeepsKeyInVault(t *testing.T) {
+	t.Parallel()
+	for _, encrypted := range []bool{false, true} {
+		for _, pending := range []bool{false, true} {
+			t.Run(fmt.Sprintf("encrypted=%v/pending=%v", encrypted, pending), func(t *testing.T) {
+				t.Parallel()
+				ctx := t.Context()
+				m, keys := vaultAccounts(t)
+				if encrypted {
+					if err := m.SetDatabaseEncryption(ctx, true); err != nil {
+						t.Fatal(err)
+					}
+					quietAccountPresence(m)
+				}
+				s := m.Session("a")
+				user := id.UserID("@a:example.org")
+				if pending {
+					var err error
+					if s, err = m.BeginAddAccount(ctx); err != nil {
+						t.Fatal(err)
+					}
+					user = "@new:example.org"
+				}
+				if err := s.Service.Logout(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if len(keys.Values) != 0 {
+					t.Fatalf("logout wrote %d keys to the system store", len(keys.Values))
+				}
+				if _, err := os.Stat(filepath.Join(s.Dirs.Data, "pickle.key")); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("logout wrote a key file: %v", err)
+				}
+				if got := s.Service.LocalCredentialProtection(); got != custody.LocalCredentialProtectionPassphrase {
+					t.Fatalf("protection after logout = %v, want passphrase", got)
+				}
+				checkAccountEncryption(t, s, encrypted)
+
+				// Sign in again on the new database: the vault must open it later.
+				if err := s.Service.client.CryptoStore.PutCrossSigningKey(ctx, user, id.XSUsageMaster, "test-master"); err != nil {
+					t.Fatal(err)
+				}
+				if err := s.Service.client.DB.Account.Put(ctx, &database.Account{UserID: user, DeviceID: "DEV", AccessToken: "token", HomeserverURL: "http://127.0.0.1:1", NextBatch: "s1"}); err != nil {
+					t.Fatal(err)
+				}
+				s.Store.WithLock(func(st *state.Store) {
+					st.Account = state.AccountState{LoggedIn: true, Verified: true, UserID: user}
+				})
+				if pending {
+					if _, err := m.CommitPendingAccount(); err != nil {
+						t.Fatal(err)
+					}
+				}
+				m = reloadAccountsWithKDF(t, m, keys)
+				if err := m.UnlockPassphrase(ctx, "vault-pass"); err != nil {
+					t.Fatal(err)
+				}
+				quietAccountPresence(m)
+				if got := m.Session(s.ID); got == nil || got.account().UserID != user {
+					t.Fatal("the vault does not open the new database")
+				}
+			})
+		}
+	}
+}
+
+func TestLogoutFailsBeforeDeletingWithoutVaultKey(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		logout func(*Service, context.Context) error
+	}{
+		{"logout", (*Service).Logout},
+		{"logout-all", (*Service).LogoutAll},
+		{"deactivate", func(s *Service, ctx context.Context) error {
+			return s.DeactivateAccount(ctx, false, &uia.Auth{Session: "S", Password: "right"})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m, keys := vaultAccounts(t)
+			var requests atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				requests.Add(1)
+				_, _ = w.Write([]byte("{}"))
+			}))
+			t.Cleanup(srv.Close)
+			u, err := url.Parse(srv.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			s := m.Session("a")
+			s.Service.client.Client.HomeserverURL = u
+			m.custody.DropVaultKey()
+			if err := tc.logout(s.Service, t.Context()); !errors.Is(err, custody.ErrPassphraseVaultLocked) {
+				t.Fatalf("logout without the vault key = %v, want ErrPassphraseVaultLocked", err)
+			}
+			if n := requests.Load(); n != 0 || len(keys.Values) != 0 {
+				t.Fatalf("requests = %d, system keys = %d", n, len(keys.Values))
+			}
+			checkOpenAccount(t, m, "a")
 		})
 	}
 }

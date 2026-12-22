@@ -28,6 +28,9 @@ func (s *Service) DeactivateAccount(ctx context.Context, erase bool, auth *uia.A
 	if s.client == nil || s.client.Client == nil || s.client.Account == nil {
 		return mxerr.ErrClientUnavailable
 	}
+	if err := s.checkDatabaseKeys(ctx); err != nil {
+		return err
+	}
 	if err := deactivateAccount(ctx, s.client.Client, s.client.Account.UserID, erase, auth); err != nil {
 		return err
 	}

@@ -52,6 +52,9 @@ type Service struct {
 	sqlDB            *sql.DB
 	client           *hicli.HiClient
 	secrets          secretstore.Store
+	// databaseKeys loads the keys for the database that replaces the current
+	// one on logout. It returns none when openClient finds the key itself.
+	databaseKeys func(context.Context) (custody.Keys, error)
 
 	identity *identity.Client
 	// policyDiscovery replaces the policy server key lookup in tests.
@@ -152,6 +155,7 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 	svc.onSessionReload = svc.reloadSession
 	svc.onSessionStart = svc.Start
 	svc.secrets = secrets
+	svc.databaseKeys = svc.systemKeys
 	if err := svc.openClient(context.Background(), keys); err != nil {
 		return nil, err
 	}

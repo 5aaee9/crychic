@@ -162,6 +162,16 @@ func (c *Custodian) keysForMode(ctx context.Context, a Account, mode DatabaseMod
 	return c.vaultKeys(ctx, a.ID, mode, vaultKey)
 }
 
+// DatabaseKeys loads the keys account a opens its databases with. It returns
+// none for plaintext databases outside a vault.
+func (c *Custodian) DatabaseKeys(ctx context.Context, a Account) (Keys, error) {
+	mode, err := c.db.DatabaseMode(ctx, a.ID)
+	if err != nil {
+		return Keys{}, err
+	}
+	return c.keysForMode(ctx, a, DatabaseMode(mode))
+}
+
 // derivedKeys loads the database keys whatever the mode is. SystemKeys returns
 // none for a pending enable, and a nil key would pass a plaintext file off as
 // converted.

@@ -18,6 +18,9 @@ func (s *Service) LogoutAll(ctx context.Context) error {
 	if s.client == nil || s.client.Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
+	if err := s.checkDatabaseKeys(ctx); err != nil {
+		return err
+	}
 	if err := logoutAll(ctx, s.client.Client); err != nil {
 		return err
 	}

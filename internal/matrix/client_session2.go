@@ -20,11 +20,7 @@ func (s *Service) Logout(ctx context.Context) error {
 		return nil
 	}
 	defer s.loggingOut.Store(false)
-	mode, err := s.DatabaseMode()
-	if err != nil {
-		return err
-	}
-	keys, err := custody.SystemKeys(s.dirs.Data, s.secrets, mode)
+	keys, err := s.databaseKeys(ctx)
 	if err != nil {
 		return err
 	}
@@ -55,6 +51,22 @@ func (s *Service) Logout(ctx context.Context) error {
 	s.clearSessionState()
 	s.notify()
 	return nil
+}
+
+func (s *Service) systemKeys(context.Context) (custody.Keys, error) {
+	mode, err := s.DatabaseMode()
+	if err != nil {
+		return custody.Keys{}, err
+	}
+	return custody.SystemKeys(s.dirs.Data, s.secrets, mode)
+}
+
+// checkDatabaseKeys proves that Logout can replace the database, for callers
+// that first send a request the server cannot take back.
+func (s *Service) checkDatabaseKeys(ctx context.Context) error {
+	keys, err := s.databaseKeys(ctx)
+	keys.Clear()
+	return err
 }
 
 func (s *Service) shutdownAndRevoke(ctx context.Context) {
