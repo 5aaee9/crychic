@@ -306,6 +306,18 @@ func TestRevealMediaPersists(t *testing.T) {
 	}
 }
 
+func TestNoMediaSaveStartsAfterStop(t *testing.T) {
+	t.Parallel()
+	var p mediaPreviews
+	saved := false
+	p.finishSaves()
+	p.save(func() { saved = true })
+	p.saving.Wait()
+	if saved {
+		t.Fatal("a save started after the service stopped waiting for them")
+	}
+}
+
 func TestStopSavesRevealedMedia(t *testing.T) {
 	t.Parallel()
 	const count = 50

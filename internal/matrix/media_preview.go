@@ -186,8 +186,27 @@ type mediaPreviews struct {
 	mu       sync.Mutex
 	rooms    map[id.RoomID]state.MediaPreviewConfig
 	revealed map[id.EventID]struct{}
-	// saving counts the writes of revealed to the database.
+	// saving counts the writes of revealed to the database. None starts once
+	// closed is set.
 	saving sync.WaitGroup
+	closed bool
+}
+
+// save runs write in the background unless the service is stopping.
+func (p *mediaPreviews) save(write func()) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.closed {
+		p.saving.Go(write)
+	}
+}
+
+// finishSaves waits for the running writes and starts no more.
+func (p *mediaPreviews) finishSaves() {
+	p.mu.Lock()
+	p.closed = true
+	p.mu.Unlock()
+	p.saving.Wait()
 }
 
 func (p *mediaPreviews) room(roomID id.RoomID) (state.MediaPreviewConfig, bool) {
@@ -337,7 +356,7 @@ func (s *Service) RevealMedia(roomID id.RoomID, eventID id.EventID) {
 	if db == nil {
 		return
 	}
-	s.mediaPreviews.saving.Go(func() {
+	s.mediaPreviews.save(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := saveRevealedMediaDB(ctx, db, roomID, eventID); err != nil {
