@@ -5,6 +5,7 @@ package calls
 
 import (
 	"crychic/internal/config"
+	"crychic/internal/hicli"
 	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/rtcwire"
 
@@ -73,6 +74,9 @@ type callSignaler interface {
 type CallSession struct {
 	SlotClosed chan struct{}
 	closedOnce sync.Once
+	// LoggedOut is closed when the account logs out, which ends the call.
+	LoggedOut  chan struct{}
+	logoutOnce sync.Once
 	slot       callSlotState
 	RoomID     id.RoomID
 	MemberID   string
@@ -177,6 +181,11 @@ func (c *CallSession) armLeave(ctx context.Context) error {
 func (c *CallSession) Announce(ctx context.Context) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	select {
+	case <-c.LoggedOut:
+		return context.Canceled
+	default:
+	}
 	if err := c.announceLocked(ctx); err != nil {
 		return err
 	}
@@ -258,6 +267,7 @@ func (c *CallSession) Leave(ctx context.Context, code string) error {
 	if !c.announced {
 		return nil
 	}
+	c.announced = false
 	err := c.sig.sendMember(ctx, c.RoomID, c.leaveContent(code))
 	if c.delayID != "" {
 		if err != nil {
@@ -423,6 +433,7 @@ func (s *Calls) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, route 
 
 	c := &CallSession{
 		SlotClosed:        make(chan struct{}),
+		LoggedOut:         make(chan struct{}),
 		slot:              slot,
 		RoomID:            roomID,
 		MemberID:          memberID,
@@ -440,7 +451,7 @@ func (s *Calls) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, route 
 	if borrowedToken != "" {
 		c.pendingToken.Store(&borrowedToken)
 	}
-	c.sig = serviceSignaler{s: s, delayed: sup.Delayed.API}
+	c.sig = serviceSignaler{s: s, client: s.client(), delayed: sup.Delayed.API}
 	s.callMu.Lock()
 	defer s.callMu.Unlock()
 	if s.call != nil {
@@ -482,6 +493,26 @@ func (s *Calls) LeaveOnExit() {
 	defer cancel()
 	if err := s.EndCall(ctx, LeaveReasonLeave); err != nil {
 		s.log.Warn().Err(err).Msg("Failed to leave the call on exit")
+	}
+}
+
+// LeaveOnLogout ends the call before the account's token goes. Unlike
+// LeaveOnExit it also tells whoever runs the call's media, and it returns in
+// time even when an earlier request of the call is stalled.
+func (s *Calls) LeaveOnLogout() {
+	c := s.ActiveCall()
+	if c == nil {
+		return
+	}
+	c.logoutOnce.Do(func() { close(c.LoggedOut) })
+	left := make(chan struct{})
+	go func() {
+		defer close(left)
+		s.LeaveOnExit()
+	}()
+	select {
+	case <-left:
+	case <-time.After(callLeaveOnExitTimeout):
 	}
 }
 
@@ -645,7 +676,10 @@ func (s *Calls) CallToken(ctx context.Context, c *CallSession, sfu CallSFU) (str
 }
 
 type serviceSignaler struct {
-	s       *Calls
+	s *Calls
+	// client is the one the call began with. Logout replaces the current one
+	// with a client that has no homeserver to send to.
+	client  *hicli.HiClient
 	delayed delayed.API
 }
 
@@ -655,20 +689,21 @@ func (g serviceSignaler) sendMember(ctx context.Context, roomID id.RoomID, conte
 }
 
 func (g serviceSignaler) scheduleLeave(ctx context.Context, roomID id.RoomID, content rtcwire.Membership, delay time.Duration) (id.DelayID, error) {
-	evtType, payload, err := g.s.client().EncryptForRoom(ctx, roomID, event.Type{Type: rtcwire.Stable.Member, Class: event.MessageEventType}, &content)
+	evtType, payload, err := g.client.EncryptForRoom(ctx, roomID, event.Type{Type: rtcwire.Stable.Member, Class: event.MessageEventType}, &content)
 	if err != nil {
 		return "", err
 	}
-	txnID := "crychic-rtc-" + g.s.client().Client.TxnID()
-	return delayed.Schedule(ctx, g.s.client().Client, g.delayed, roomID, evtType, payload, delay, callMemberSticky, txnID)
+	txnID := "crychic-rtc-" + g.client.Client.TxnID()
+	return delayed.Schedule(ctx, g.client.Client, g.delayed, roomID, evtType, payload, delay, callMemberSticky, txnID)
 }
 
 func (g serviceSignaler) updateLeave(ctx context.Context, delayID id.DelayID, action event.DelayAction) error {
-	return delayed.Update(ctx, g.s.client().Client, g.delayed, delayID, action)
+	return delayed.Update(ctx, g.client.Client, g.delayed, delayID, action)
 }
 
 func (g serviceSignaler) delegateLeave(ctx context.Context, req *mautrix.ReqRTCLivekitDelegateDelayedLeave) error {
-	return g.s.delegateDelayedLeave(ctx, req)
+	_, err := g.client.API.RTCLivekitDelegateDelayedLeave(ctx, req)
+	return err
 }
 
 // ownDeviceMembers lists the member IDs this device already holds in members.

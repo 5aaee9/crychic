@@ -142,12 +142,3 @@ func (s *Calls) LiveKitToken(ctx context.Context, req *mautrix.ReqRTCLivekitGetT
 	}
 	return resp.JWT, nil
 }
-
-// delegateDelayedLeave hands a scheduled leave to the homeserver for the SFU at req.URL.
-func (s *Calls) delegateDelayedLeave(ctx context.Context, req *mautrix.ReqRTCLivekitDelegateDelayedLeave) error {
-	if s.client() == nil || s.client().API == nil {
-		return mxerr.ErrClientUnavailable
-	}
-	_, err := s.client().API.RTCLivekitDelegateDelayedLeave(ctx, req)
-	return err
-}

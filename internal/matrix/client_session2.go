@@ -70,6 +70,8 @@ func (s *Service) checkDatabaseKeys(ctx context.Context) error {
 }
 
 func (s *Service) shutdownAndRevoke(ctx context.Context) {
+	s.calls.LeaveOnLogout()
+	s.calls.Clear()
 	s.timeline.saves.discard()
 	s.flushRecentEmojiOnExit()
 	s.recentEmoji.discard()

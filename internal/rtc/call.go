@@ -206,7 +206,13 @@ func (c *Controller) Join(cx *core.Scope, svc *calls.Calls, accountKey string, r
 		}
 		c.mu.Unlock()
 		if stillCurrent {
-			c.update(func(st *state.ActiveCall) { setFailure(st, err) })
+			c.update(func(st *state.ActiveCall) {
+				if k.loggedOut() {
+					*st = state.ActiveCall{}
+				} else {
+					setFailure(st, err)
+				}
+			})
 		}
 		return err
 	}
@@ -1324,6 +1330,9 @@ func (k *call) statusLoop() {
 		case <-k.session.SlotClosed:
 			k.end(calls.LeaveReasonSlotClosed)
 			return
+		case <-k.session.LoggedOut:
+			k.end(calls.LeaveReasonLeave)
+			return
 		case now := <-t.C:
 			eng := k.engine()
 			if eng == nil {
@@ -1363,6 +1372,18 @@ func (k *call) statusLoop() {
 	}
 }
 
+func (k *call) loggedOut() bool {
+	if k.session == nil {
+		return false
+	}
+	select {
+	case <-k.session.LoggedOut:
+		return true
+	default:
+		return false
+	}
+}
+
 // teardown stops the media and leaves the call with reason code.
 func (k *call) teardown(code string) {
 	defer k.ctl.trackLeave()()
@@ -1395,7 +1416,8 @@ func (k *call) teardown(code string) {
 	for _, c := range conns {
 		c.close()
 	}
-	if k.session == nil {
+	// On logout the account leaves the call itself.
+	if k.session == nil || k.loggedOut() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), leaveTimeout)

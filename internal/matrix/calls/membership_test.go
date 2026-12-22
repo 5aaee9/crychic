@@ -239,3 +239,35 @@ func TestFirstUsableSFUStopsWhenCanceled(t *testing.T) {
 		t.Fatalf("got %v after %d calls", err, calls)
 	}
 }
+
+type stalledSignaler struct {
+	fakeSignaler
+	release chan struct{}
+}
+
+func (f *stalledSignaler) sendMember(context.Context, id.RoomID, rtcwire.Membership) error {
+	<-f.release
+	return errors.New("stalled")
+}
+
+func TestLeaveOnLogoutIsBounded(t *testing.T) {
+	t.Parallel()
+	s, _ := newTestCalls(t)
+	now := stickyNow
+	sig := &stalledSignaler{release: make(chan struct{})}
+	c := newTestCall(&sig.fakeSignaler, CallSFU{}, &now)
+	c.sig, c.announced, c.LoggedOut = sig, true, make(chan struct{})
+	s.call = c
+	began := time.Now()
+	s.LeaveOnLogout()
+	close(sig.release)
+	if took := time.Since(began); took > callLeaveOnExitTimeout+2*time.Second {
+		t.Fatalf("logout waited %v for a stalled leave", took)
+	}
+	if s.ActiveCall() != nil {
+		t.Fatal("call kept after logout")
+	}
+	if err := c.Announce(t.Context()); !errors.Is(err, context.Canceled) {
+		t.Fatalf("Announce after logout = %v, want context.Canceled", err)
+	}
+}

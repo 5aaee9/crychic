@@ -31,6 +31,11 @@ func (s *Service) DeactivateAccount(ctx context.Context, erase bool, auth *uia.A
 	if err := s.checkDatabaseKeys(ctx); err != nil {
 		return err
 	}
+	if auth != nil {
+		// The request ends the token that leaving the call needs. Without auth
+		// it only asks the server how to authenticate.
+		s.calls.LeaveOnLogout()
+	}
 	if err := deactivateAccount(ctx, s.client.Client, s.client.Account.UserID, erase, auth); err != nil {
 		return err
 	}

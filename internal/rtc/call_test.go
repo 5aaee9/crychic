@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix/calls"
+	"crychic/internal/state"
 )
 
 func TestOpenVoiceDoesNotDeadlock(t *testing.T) {
@@ -255,5 +256,26 @@ func TestLeavingPushToTalkKeepsMicrophoneMuted(t *testing.T) {
 	c.SetMuted(false)
 	if c.State().Muted || c.call.muted {
 		t.Fatal("manual unmute failed")
+	}
+}
+
+func TestLogoutEndsCall(t *testing.T) {
+	c := NewController(zerolog.Nop())
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	svc := calls.New(nil, nil, state.NewStore(), nil, zerolog.Nop(), nil, nil)
+	k := &call{ctl: c, svc: svc, ctx: ctx, cancel: cancel, session: &calls.CallSession{LoggedOut: make(chan struct{})}}
+	c.call = k
+	c.st = state.ActiveCall{RoomID: "!r:x", Phase: state.CallConnected}
+	done := make(chan struct{})
+	go func() { defer close(done); k.statusLoop() }()
+	close(k.session.LoggedOut)
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the call went on after the logout")
+	}
+	if c.State().Active() || c.current() != nil || ctx.Err() == nil {
+		t.Fatalf("state after logout = %+v", c.State())
 	}
 }

@@ -21,6 +21,8 @@ func (s *Service) LogoutAll(ctx context.Context) error {
 	if err := s.checkDatabaseKeys(ctx); err != nil {
 		return err
 	}
+	// The request ends the token that leaving the call needs.
+	s.calls.LeaveOnLogout()
 	if err := logoutAll(ctx, s.client.Client); err != nil {
 		return err
 	}
