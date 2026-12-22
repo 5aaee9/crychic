@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"database/sql"
+	"sync"
 	"time"
 
 	"maunium.net/go/mautrix/event"
@@ -102,87 +103,65 @@ func (s *Service) loadReadPositions(ctx context.Context) {
 
 const defaultReadPosSaveDebounce = 400 * time.Millisecond
 
-// QueueReadPosition schedules a coalesced SQLite write for roomID's read
-// position and viewport anchor. When immediate is true, all queued positions
-// are flushed asynchronously right away.
-func (s *Service) QueueReadPosition(roomID id.RoomID, pos state.ReadPosition, immediate bool) {
-	if s == nil || s.sqlDB == nil || roomID == "" || (pos.EventID == "" && pos.ScrollAnchorID == "") {
-		return
+// readSaves holds the read positions waiting to be written.
+type readSaves struct {
+	mu        sync.Mutex
+	pending   map[id.RoomID]state.ReadPosition
+	debouncer *debouncer
+	// done closes when the last batch taken is written.
+	done <-chan struct{}
+	// delay replaces defaultReadPosSaveDebounce when set.
+	delay time.Duration
+}
+
+func (r *readSaves) lock() {
+	r.mu.Lock()
+	if r.debouncer == nil {
+		r.debouncer = newDebouncer(&r.mu)
+		r.pending = make(map[id.RoomID]state.ReadPosition)
 	}
-	s.readSaveMu.Lock()
-	if s.readSaveDebouncer == nil {
-		s.readSaveDebouncer = newDebouncer(&s.readSaveMu)
-	}
-	if s.pendingReadPos == nil {
-		s.pendingReadPos = make(map[id.RoomID]state.ReadPosition)
-	}
-	s.pendingReadPos[roomID] = pos
+}
+
+// queue adds pos to the next batch, which write gets after the debounce
+// delay, or in the background right away when immediate is set.
+func (r *readSaves) queue(roomID id.RoomID, pos state.ReadPosition, immediate bool, write func(map[id.RoomID]state.ReadPosition)) {
+	r.lock()
+	defer r.mu.Unlock()
+	r.pending[roomID] = pos
 	if immediate {
-		flush := s.drainReadPositionsLocked()
-		s.readSaveMu.Unlock()
-		go flush()
+		go r.takeLocked(write)()
 		return
 	}
-	s.readSaveDebouncer.schedule(s.readPosDelayLocked(), func() any {
-		return s.drainReadPositionsLocked()
+	delay := r.delay
+	if delay <= 0 {
+		delay = defaultReadPosSaveDebounce
+	}
+	r.debouncer.schedule(delay, func() any {
+		return r.takeLocked(write)
 	}, func(batch any) {
 		if fn, ok := batch.(func()); ok {
 			fn()
 		}
 	})
-	s.readSaveMu.Unlock()
 }
 
-// FlushReadPositionsAsync persists all queued read positions asynchronously.
-func (s *Service) FlushReadPositionsAsync() {
-	if s == nil {
-		return
-	}
-	s.readSaveMu.Lock()
-	flush := s.drainReadPositionsLocked()
-	s.readSaveMu.Unlock()
-	go flush()
-}
-
-// FlushReadPositions synchronously persists all queued read positions to SQLite.
-func (s *Service) FlushReadPositions() {
-	if s == nil {
-		return
-	}
-	s.readSaveMu.Lock()
-	flush := s.drainReadPositionsLocked()
-	s.readSaveMu.Unlock()
-	flush()
-}
-
-func (s *Service) discardPendingReadPositions() {
-	if s == nil {
-		return
-	}
-	s.readSaveMu.Lock()
-	s.pendingReadPos = nil
-	flush := s.drainReadPositionsLocked()
-	s.readSaveMu.Unlock()
-	flush()
-}
-
-// readPosDelayLocked resolves the debounce delay. readSaveMu must be held.
-func (s *Service) readPosDelayLocked() time.Duration {
-	if s.readSaveDebounce <= 0 {
-		return defaultReadPosSaveDebounce
-	}
-	return s.readSaveDebounce
+// take returns a function that writes the queued positions after every batch
+// taken before.
+func (r *readSaves) take(write func(map[id.RoomID]state.ReadPosition)) func() {
+	r.lock()
+	defer r.mu.Unlock()
+	return r.takeLocked(write)
 }
 
 // Reserve the batch's place before unlocking, even if its writer starts late.
-func (s *Service) drainReadPositionsLocked() func() {
-	s.readSaveDebouncer.cancel()
-	batch, prev := s.pendingReadPos, s.readSaveDone
-	s.pendingReadPos = nil
+func (r *readSaves) takeLocked(write func(map[id.RoomID]state.ReadPosition)) func() {
+	r.debouncer.cancel()
+	batch, prev := r.pending, r.done
+	r.pending = make(map[id.RoomID]state.ReadPosition)
 	var done chan struct{}
 	if len(batch) > 0 {
 		done = make(chan struct{})
-		s.readSaveDone = done
+		r.done = done
 	}
 	return func() {
 		if prev != nil {
@@ -190,9 +169,50 @@ func (s *Service) drainReadPositionsLocked() func() {
 		}
 		if done != nil {
 			defer close(done)
-			s.writeReadPositionBatch(batch)
+			write(batch)
 		}
 	}
+}
+
+// discard drops the queued positions and waits for the batches taken before.
+func (r *readSaves) discard() {
+	r.lock()
+	clear(r.pending)
+	wait := r.takeLocked(nil)
+	r.mu.Unlock()
+	wait()
+}
+
+func (r *readSaves) drop(roomID id.RoomID) {
+	r.lock()
+	defer r.mu.Unlock()
+	delete(r.pending, roomID)
+}
+
+// QueueReadPosition schedules a coalesced SQLite write for roomID's read
+// position and viewport anchor. When immediate is true, all queued positions
+// are flushed asynchronously right away.
+func (s *Service) QueueReadPosition(roomID id.RoomID, pos state.ReadPosition, immediate bool) {
+	if s == nil || s.sqlDB == nil || roomID == "" || (pos.EventID == "" && pos.ScrollAnchorID == "") {
+		return
+	}
+	s.timeline.saves.queue(roomID, pos, immediate, s.writeReadPositionBatch)
+}
+
+// FlushReadPositionsAsync persists all queued read positions asynchronously.
+func (s *Service) FlushReadPositionsAsync() {
+	if s == nil {
+		return
+	}
+	go s.timeline.saves.take(s.writeReadPositionBatch)()
+}
+
+// FlushReadPositions synchronously persists all queued read positions to SQLite.
+func (s *Service) FlushReadPositions() {
+	if s == nil {
+		return
+	}
+	s.timeline.saves.take(s.writeReadPositionBatch)()
 }
 
 func (s *Service) writeReadPositionBatch(batch map[id.RoomID]state.ReadPosition) {

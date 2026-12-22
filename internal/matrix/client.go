@@ -94,12 +94,6 @@ type Service struct {
 	// outbound session rotation runs only on change, not on every Save.
 	lastNeverSendUnverified atomic.Bool
 
-	readSaveMu        sync.Mutex
-	pendingReadPos    map[id.RoomID]state.ReadPosition
-	readSaveDebouncer *debouncer
-	readSaveDone      <-chan struct{}
-	readSaveDebounce  time.Duration
-
 	// scheduledTimer wakes checkScheduled when the next scheduled message
 	// is due; scheduledMu guards it.
 	scheduledMu       sync.Mutex
@@ -155,7 +149,6 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 		caps:                   capabilities{value: defaultServerCapabilities()},
 	}
 	svc.initFeatures()
-	svc.readSaveDebouncer = newDebouncer(&svc.readSaveMu)
 	svc.recentEmoji.debouncer = newDebouncer(&svc.recentEmoji.mu)
 	svc.onSessionState = svc.handleEvent
 	svc.onSessionReload = svc.reloadSession

@@ -94,7 +94,8 @@ func TestServiceQueueAndFlushReadPositions(t *testing.T) {
 	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	ctx := context.Background()
 
-	svc := &Service{sqlDB: db, readSaveDebounce: time.Hour}
+	svc := &Service{sqlDB: db}
+	svc.timeline.saves.delay = time.Hour
 	r1 := id.RoomID("!r1:example.org")
 	r2 := id.RoomID("!r2:example.org")
 	ts := time.UnixMilli(1700000009000)

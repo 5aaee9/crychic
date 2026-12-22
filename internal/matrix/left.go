@@ -52,9 +52,7 @@ func (s *Service) purgeArchivedRooms(ctx context.Context) {
 
 func (s *Service) forgetRoomData(rid id.RoomID) {
 	s.timeline.forget(rid)
-	s.readSaveMu.Lock()
-	delete(s.pendingReadPos, rid)
-	s.readSaveMu.Unlock()
+	s.timeline.saves.drop(rid)
 	if s.cache != nil {
 		if err := s.cache.DeleteRoomTranslations(string(rid)); err != nil {
 			s.log.Error().Err(err).Msg("Failed to delete room translations")
