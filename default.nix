@@ -1,6 +1,13 @@
 {
   # The result of builtins.fetchGit also carries the commit the build is versioned by.
-  src ? ./.,
+  # A forge's tarball carries it in .git_archival.json.
+  src ?
+    let
+      archive = import ./nix/lib/archive-info.nix (
+        builtins.fromJSON (builtins.readFile ./.git_archival.json)
+      );
+    in
+    if archive == null then ./. else archive // { outPath = ./.; },
 }:
 (import (
   let

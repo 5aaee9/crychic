@@ -10,15 +10,23 @@ nix run github:crychic-dev/crychic/stable
 
 兩個範例中的 `stable` 都可換成 `beta`（測試版）或 `main`（Canary）。
 
+## 使用 flakes
+
+新增 flake input：
+
 ```nix
 inputs.crychic.url = "github:crychic-dev/crychic/stable";
 ```
 
-安裝時新增 flake input 並使用 `inputs.crychic.packages.${system}.crychic`，或啟用 overlay `inputs.crychic.overlays.default`。預編譯的二進位檔位於 `crychic.cachix.org`，首次使用該 flake 時 Nix 會提示是否啟用。
+然後使用 `inputs.crychic.packages.${system}.crychic`，或啟用 overlay `inputs.crychic.overlays.default`。預編譯的二進位檔位於 `crychic.cachix.org`，首次使用該 flake 時 Nix 會提示是否啟用。
 
 ## 不使用 flakes
 
-`default.nix` 可建置套件，適用於 channel 模式和 `nix-build`。它透過 `builtins.fetchGit` 從 Git 取得儲存庫，需要啟用 flake 的 Nix。
+`default.nix` 可建置套件，適用於 channel 模式和 `nix-build`。它需要啟用 flake 的 Nix。
+
+用下面任一方式取得原始碼，然後使用 `crychic.packages.${system}.crychic` 或 `crychic.overlays.default`。`stable` 可換成 `beta` 或 `main`。
+
+### fetchGit
 
 在設定中，把取得的原始碼作為 `src` 傳入，建置才能得知 commit 和版本：
 
@@ -33,7 +41,23 @@ crychic =
   import src { inherit src; };
 ```
 
-然後使用 `crychic.packages.${system}.crychic` 或 `crychic.overlays.default`。`stable` 可換成 `beta` 或 `main`。
+### npins
+
+用 [npins](https://github.com/andir/npins) 新增 GitHub pin：
+
+```sh
+npins add github crychic-dev crychic --branch stable
+```
+
+GitHub 的 tarball 已包含 commit 資訊，無需傳入 `src`：
+
+```nix
+crychic = import (import ./npins).crychic { };
+```
+
+一般 Git pin 和啟用 submodules 的 pin 不使用這種 tarball。請用 `builtins.fetchGit` 取得其 `revision`，並按上例作為 `src` 傳入，否則得到的是沒有版本資訊的開發建置。
+
+### 二進位快取
 
 flake 的 `nixConfig` 在 flake 之外不生效，需要自行新增快取。在 NixOS 設定中：
 
@@ -55,7 +79,13 @@ nix.settings.extra-trusted-public-keys = [
 nix flake update crychic
 ```
 
-重新建置設定以使用 `flake.lock` 中鎖定的新版本。
+或更新 npins pin：
+
+```sh
+npins update crychic
+```
+
+然後重新建置設定以使用新版本。
 
 ## 解除安裝
 

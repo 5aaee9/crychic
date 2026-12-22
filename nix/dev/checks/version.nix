@@ -42,6 +42,13 @@ let
   canary = lib.elemAt ordered 1;
   beta = lib.elemAt ordered 2;
   dirty = import ../../lib/version.nix { version = "0.3.0"; };
+  archiveInfo = import ../../lib/archive-info.nix;
+  archiveDate =
+    lastModified:
+    (archiveInfo {
+      rev = "3fb3e75000000000000000000000000000000000";
+      inherit lastModified;
+    }).lastModifiedDate;
 in
 assert lib.all (v: !(builtins.tryEval (parse v "20270101000000")).success) invalid;
 assert canary.version == "canary-20270101.000000-3fb3e75" && canary.buildNumber == "2027.101.0";
@@ -58,6 +65,13 @@ assert
   && dirty.releaseDate == "1970-01-01"
   && !(lib.last ordered).development;
 assert (parse "canary" "19700101000000").version == "canary-dev";
+assert archiveDate "1709251199" == "20240229235959";
+assert archiveDate "1798761600" == "20270101000000";
+assert
+  archiveInfo {
+    rev = "$Format:%H$";
+    lastModified = "$Format:%ct$";
+  } == null;
 runCommand "crychic-version-check" { nativeBuildInputs = [ dpkg ]; } (
   lib.concatMapStrings (v: "dpkg --validate-version ${v.debianVersion}\n") (ordered ++ [ dirty ])
   + lib.concatStrings (lib.zipListsWith compare ordered (builtins.tail ordered))

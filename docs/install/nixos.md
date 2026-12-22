@@ -10,15 +10,23 @@ nix run github:crychic-dev/crychic/stable
 
 For Beta or Canary, replace `stable` with `beta` or `main` respectively in either example.
 
+## With flakes
+
+Add the flake input:
+
 ```nix
 inputs.crychic.url = "github:crychic-dev/crychic/stable";
 ```
 
-To install it, add the flake input and use `inputs.crychic.packages.${system}.crychic`, or apply `inputs.crychic.overlays.default`. Prebuilt binaries are on `crychic.cachix.org`; Nix asks whether to use this cache the first time the flake is used.
+Then use `inputs.crychic.packages.${system}.crychic`, or apply `inputs.crychic.overlays.default`. Prebuilt binaries are on `crychic.cachix.org`; Nix asks whether to use this cache the first time the flake is used.
 
 ## Without flakes
 
-`default.nix` builds the package, so it works in channel-based configurations and with `nix-build`. It fetches the repository from Git with `builtins.fetchGit`, which needs a flake-enabled Nix.
+`default.nix` builds the package, so it works in channel-based configurations and with `nix-build`. It needs a flake-enabled Nix.
+
+Fetch it in one of the ways below, then use `crychic.packages.${system}.crychic` or `crychic.overlays.default`. Replace `stable` with `beta` or `main` for other channels.
+
+### fetchGit
 
 In your configuration, pass the fetched source as `src` so the build knows its commit and version:
 
@@ -33,7 +41,23 @@ crychic =
   import src { inherit src; };
 ```
 
-Then use `crychic.packages.${system}.crychic` or `crychic.overlays.default`. Replace `stable` with `beta` or `main` for other channels.
+### npins
+
+Add a GitHub pin with [npins](https://github.com/andir/npins):
+
+```sh
+npins add github crychic-dev crychic --branch stable
+```
+
+GitHub's tarball already carries the commit, so `src` is not needed:
+
+```nix
+crychic = import (import ./npins).crychic { };
+```
+
+Plain Git pins and pins with submodules have no such tarball. Fetch their `revision` with `builtins.fetchGit` and pass it as `src`, as above; otherwise the build is an unversioned development build.
+
+### Binary cache
 
 The flake's `nixConfig` does not apply outside flakes, so add the cache yourself. In a NixOS configuration:
 
@@ -55,7 +79,13 @@ Update the flake input:
 nix flake update crychic
 ```
 
-Rebuild your configuration to use the new revision in `flake.lock`.
+Or the npins pin:
+
+```sh
+npins update crychic
+```
+
+Then rebuild your configuration to use the new revision.
 
 ## Uninstall
 
