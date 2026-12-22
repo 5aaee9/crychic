@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
 )
@@ -64,4 +65,31 @@ func policyRuleStatus(evtType string, raw, prev []byte) (state.StatusKind, *stat
 		return 0, nil, false
 	}
 	return state.StatusPolicyRuleRemoved, &state.PolicyRule{Kind: kind, Entity: old.Entity}, true
+}
+
+// RoomPolicyServer is the policy server a room names in its MSC4284
+// m.room.policy state, which checks every event sent to the room.
+type RoomPolicyServer struct {
+	// Server is the policy server's server name.
+	Server string
+	// Key is the policy server's ed25519 signing key.
+	Key id.Ed25519
+}
+
+// parseRoomPolicy reads m.room.policy content. It reports false for content
+// that names no server, which turns the room's policy server off.
+func parseRoomPolicy(raw []byte) (RoomPolicyServer, bool) {
+	var c event.RoomPolicyEventContent
+	if len(raw) == 0 || json.Unmarshal(raw, &c) != nil {
+		return RoomPolicyServer{}, false
+	}
+	server := strings.TrimSpace(c.Via)
+	if server == "" {
+		return RoomPolicyServer{}, false
+	}
+	key := c.PublicKey
+	if c.PublicKeys != nil && c.PublicKeys.Ed25519 != "" {
+		key = c.PublicKeys.Ed25519
+	}
+	return RoomPolicyServer{Server: server, Key: key}, true
 }
