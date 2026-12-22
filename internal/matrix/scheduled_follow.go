@@ -6,6 +6,8 @@ package matrix
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"crychic/internal/matrix/delayed"
@@ -23,6 +25,35 @@ const (
 	scheduledLookupTimeout = 20 * time.Second
 )
 
+// scheduledCheck wakes checkScheduled when the next scheduled message is due.
+type scheduledCheck struct {
+	mu    sync.Mutex
+	timer *time.Timer
+	// running keeps checks from overlapping.
+	running atomic.Bool
+}
+
+// arm runs check after wait, in place of the check armed before.
+func (c *scheduledCheck) arm(wait time.Duration, check func()) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stopLocked()
+	c.timer = time.AfterFunc(wait, check)
+}
+
+func (c *scheduledCheck) stop() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.stopLocked()
+}
+
+func (c *scheduledCheck) stopLocked() {
+	if c.timer != nil {
+		c.timer.Stop()
+		c.timer = nil
+	}
+}
+
 // armScheduledCheck sets the timer that looks up scheduled messages for when
 // the next one is due, waiting at least minWait.
 func (s *Service) armScheduledCheck(minWait time.Duration) {
@@ -36,27 +67,11 @@ func (s *Service) armScheduledCheck(minWait time.Duration) {
 			}
 		}
 	})
-	s.scheduledMu.Lock()
-	defer s.scheduledMu.Unlock()
-	if s.scheduledTimer != nil {
-		s.scheduledTimer.Stop()
-		s.scheduledTimer = nil
-	}
 	if next.IsZero() {
+		s.scheduled.stop()
 		return
 	}
-	wait := max(time.Until(next)+scheduledCheckGrace, minWait)
-	s.scheduledTimer = time.AfterFunc(wait, s.checkScheduled)
-}
-
-// stopScheduledCheck stops the timer armScheduledCheck set.
-func (s *Service) stopScheduledCheck() {
-	s.scheduledMu.Lock()
-	defer s.scheduledMu.Unlock()
-	if s.scheduledTimer != nil {
-		s.scheduledTimer.Stop()
-		s.scheduledTimer = nil
-	}
+	s.scheduled.arm(max(time.Until(next)+scheduledCheckGrace, minWait), s.checkScheduled)
 }
 
 // checkScheduled looks up every scheduled message that is due and updates
@@ -64,10 +79,10 @@ func (s *Service) stopScheduledCheck() {
 // forgotten, one it could not send is marked failed, and one it delayed
 // further moves to its new time.
 func (s *Service) checkScheduled() {
-	if !s.scheduledChecking.CompareAndSwap(false, true) {
+	if !s.scheduled.running.CompareAndSwap(false, true) {
 		return
 	}
-	defer s.scheduledChecking.Store(false)
+	defer s.scheduled.running.Store(false)
 	caps := s.ServerCapabilities()
 	if !caps.Loaded {
 		s.armScheduledCheck(scheduledRetryWait)

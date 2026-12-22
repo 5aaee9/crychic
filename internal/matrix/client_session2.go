@@ -62,7 +62,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.flushRecentEmojiOnExit()
 	s.recentEmoji.discard()
 	s.trust.Stop()
-	s.stopScheduledCheck()
+	s.scheduled.stop()
 	s.presence.Stop(false)
 	// hicli's Stop closes the database the searches use.
 	s.resetHistorySearch()

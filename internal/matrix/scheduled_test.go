@@ -76,7 +76,7 @@ func newScheduledTestService(t *testing.T, support delayed.Support, respond func
 		sqlDB:  db,
 		caps:   capabilities{value: caps},
 	}
-	t.Cleanup(svc.stopScheduledCheck)
+	t.Cleanup(svc.scheduled.stop)
 	return svc, reqs
 }
 

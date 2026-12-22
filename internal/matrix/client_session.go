@@ -378,7 +378,7 @@ func (s *Service) Stop() {
 	s.stopped.Store(true)
 	s.unsubscribePrefs()
 	s.FlushReadPositions()
-	s.stopScheduledCheck()
+	s.scheduled.stop()
 	s.flushRecentEmojiOnExit()
 	s.trust.Stop()
 	s.presence.Stop(true)

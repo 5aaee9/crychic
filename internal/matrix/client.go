@@ -94,11 +94,7 @@ type Service struct {
 	// outbound session rotation runs only on change, not on every Save.
 	lastNeverSendUnverified atomic.Bool
 
-	// scheduledTimer wakes checkScheduled when the next scheduled message
-	// is due; scheduledMu guards it.
-	scheduledMu       sync.Mutex
-	scheduledTimer    *time.Timer
-	scheduledChecking atomic.Bool
+	scheduled scheduledCheck
 
 	recentEmoji recentEmoji
 

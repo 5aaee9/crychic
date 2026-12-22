@@ -106,9 +106,9 @@ func TestCheckScheduledWaitsForCapabilities(t *testing.T) {
 	// Before the capabilities arrive, the check comes back later.
 	svc.caps.value.Loaded = false
 	svc.checkScheduled()
-	svc.scheduledMu.Lock()
-	armed := svc.scheduledTimer != nil
-	svc.scheduledMu.Unlock()
+	svc.scheduled.mu.Lock()
+	armed := svc.scheduled.timer != nil
+	svc.scheduled.mu.Unlock()
 	if !armed {
 		t.Error("no check armed while waiting for capabilities")
 	}
@@ -118,9 +118,9 @@ func TestArmScheduledCheck(t *testing.T) {
 	t.Parallel()
 	svc, _ := newScheduledTestService(t, delayed.Support{}, func(w http.ResponseWriter, _ delayedRequest) {})
 	armed := func() bool {
-		svc.scheduledMu.Lock()
-		defer svc.scheduledMu.Unlock()
-		return svc.scheduledTimer != nil
+		svc.scheduled.mu.Lock()
+		defer svc.scheduled.mu.Unlock()
+		return svc.scheduled.timer != nil
 	}
 	svc.armScheduledCheck(0)
 	if armed() {
@@ -136,7 +136,7 @@ func TestArmScheduledCheck(t *testing.T) {
 	if !armed() {
 		t.Error("not armed for a scheduled message")
 	}
-	svc.stopScheduledCheck()
+	svc.scheduled.stop()
 	if armed() {
 		t.Error("still armed after stopping")
 	}
