@@ -79,12 +79,7 @@ type App struct {
 
 	initialRoom id.RoomID
 
-	// pendingRoom is the room picked from the list while it loads
-	// (room_open.go); roomOpenSeq invalidates its timeout.
-	pendingRoom *core.Signal[id.RoomID]
-	roomOpenSeq uint64
-	// loadRoomFn replaces Service.EnsureRoomLoaded in tests.
-	loadRoomFn func(context.Context, id.RoomID)
+	roomOpen roomOpenRequest
 
 	// Navigation hooks wired by App shell so lower UI modules never depend on shell methods.
 	onSelectSpace  func(id.RoomID)
@@ -773,7 +768,7 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 	if a.selectedSpace != nil && a.selectedSpace.GetUntracked() == rid {
 		a.selectSpace(state.SpaceIDHome)
 	}
-	if a.pendingRoom != nil && a.pendingRoom.GetUntracked() == rid {
+	if a.roomOpen.targetUntracked() == rid {
 		a.cancelOpenRoom()
 	}
 	if a.selectedRoom != nil && a.selectedRoom.GetUntracked() == rid {
@@ -832,7 +827,7 @@ func (a *App) syncUIOnStateChange() {
 			})
 			switch {
 			case preview != nil:
-				if (joined || left) && a.selectedInvite.GetUntracked() == "" && a.pendingRoom.GetUntracked() == "" {
+				if (joined || left) && a.selectedInvite.GetUntracked() == "" && a.roomOpen.targetUntracked() == "" {
 					a.selectRoom(rid)
 				}
 			case !joined && !left:
@@ -1067,7 +1062,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.selectedSpace = core.NewSignal(cx, initialSpace)
 	a.selectedRoom = core.NewSignal(cx, initialRoom)
 	a.previewRoom = core.NewSignal[*roomPreview](cx, nil)
-	a.pendingRoom = core.NewSignal[id.RoomID](cx, "")
+	a.roomOpen.init(cx)
 	a.selectedInvite = core.NewSignal[id.RoomID](cx, "")
 	a.rightPane = core.NewSignal(cx, initialRightPane)
 	a.rightPopup = core.NewSignal(cx, "")

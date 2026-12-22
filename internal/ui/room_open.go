@@ -19,6 +19,50 @@ import (
 // input after a pick never lands on the room being left.
 const roomOpenHoldMax = 100 * time.Millisecond
 
+// roomOpenRequest is the room picked from the list while its timeline loads.
+// UI thread only.
+type roomOpenRequest struct {
+	room *core.Signal[id.RoomID]
+	// seq invalidates the timeout of a request that ended.
+	seq uint64
+	// loadFn replaces Service.EnsureRoomLoaded in tests.
+	loadFn func(context.Context, id.RoomID)
+}
+
+func (r *roomOpenRequest) init(cx *core.Scope) { r.room = core.NewSignal[id.RoomID](cx, "") }
+
+// target returns the room being opened, or "".
+func (r *roomOpenRequest) target() id.RoomID {
+	if r.room == nil {
+		return ""
+	}
+	return r.room.Get()
+}
+
+func (r *roomOpenRequest) targetUntracked() id.RoomID {
+	if r.room == nil {
+		return ""
+	}
+	return r.room.GetUntracked()
+}
+
+// begin replaces any earlier request and returns the tag to pass to current.
+func (r *roomOpenRequest) begin(roomID id.RoomID) uint64 {
+	r.seq++
+	r.room.Set(roomID)
+	return r.seq
+}
+
+// current reports whether the request tagged seq is still the latest one.
+func (r *roomOpenRequest) current(seq uint64) bool { return r.seq == seq }
+
+func (r *roomOpenRequest) cancel() {
+	r.seq++
+	if r.targetUntracked() != "" {
+		r.room.Set("")
+	}
+}
+
 // listSelectedRoom is the room the room list highlights: the room being
 // opened, else the open room. An invite page owns the highlight while open,
 // even though the room stays selected underneath to return to.
@@ -26,10 +70,8 @@ func (a *App) listSelectedRoom() id.RoomID {
 	if a.selectedInvite != nil && a.selectedInvite.Get() != "" {
 		return ""
 	}
-	if a.pendingRoom != nil {
-		if rid := a.pendingRoom.Get(); rid != "" {
-			return rid
-		}
+	if rid := a.roomOpen.target(); rid != "" {
+		return rid
 	}
 	rid := a.selectedRoom.Get()
 	if p := a.previewFor(rid); p != nil && p.details.Get().ID != "" {
@@ -44,12 +86,12 @@ func (a *App) listSelectedRoom() id.RoomID {
 // pane never shows an empty timeline that the loaded one replaces a frame
 // later.
 func (a *App) openRoom(roomID id.RoomID) {
-	if a.pendingRoom != nil && a.pendingRoom.GetUntracked() == roomID {
+	if a.roomOpen.targetUntracked() == roomID {
 		return
 	}
 	load := a.roomLoader()
 	cx := a.chatRootScope()
-	if load == nil || cx == nil || a.pendingRoom == nil ||
+	if load == nil || cx == nil ||
 		a.selectedInvite.GetUntracked() != "" || a.selectedRoom.GetUntracked() == roomID ||
 		a.roomTimelineReady(roomID) {
 		a.selectRoom(roomID)
@@ -57,12 +99,10 @@ func (a *App) openRoom(roomID id.RoomID) {
 		return
 	}
 	a.prof.Record(uiprof.ActorUI, "room.open_hold", string(roomID), nil)
-	a.roomOpenSeq++
-	seq := a.roomOpenSeq
-	a.pendingRoom.Set(roomID)
+	seq := a.roomOpen.begin(roomID)
 	go load(context.Background(), roomID)
 	cx.AfterFunc(roomOpenHoldMax, func() {
-		if a.roomOpenSeq == seq {
+		if a.roomOpen.current(seq) {
 			a.finishOpenRoom("timeout")
 		}
 	})
@@ -83,7 +123,7 @@ func (a *App) openUpgradeRoom(cx *core.Scope, rep id.RoomID, via []string) {
 // bindRoomOpen opens the room being opened once its timeline is in memory.
 func (a *App) bindRoomOpen(cx *core.Scope) {
 	cx.Effect(func() {
-		rid := a.pendingRoom.Get()
+		rid := a.roomOpen.target()
 		_ = a.rev.Get()
 		if rid != "" && a.roomTimelineReady(rid) {
 			cx.Untrack(func() { a.finishOpenRoom("loaded") })
@@ -92,7 +132,7 @@ func (a *App) bindRoomOpen(cx *core.Scope) {
 }
 
 func (a *App) finishOpenRoom(reason string) {
-	rid := a.pendingRoom.GetUntracked()
+	rid := a.roomOpen.targetUntracked()
 	if rid == "" {
 		return
 	}
@@ -117,16 +157,11 @@ func (a *App) requestComposerFocus() {
 
 // cancelOpenRoom drops the room being opened, as another navigation
 // replaces it.
-func (a *App) cancelOpenRoom() {
-	a.roomOpenSeq++
-	if a.pendingRoom != nil && a.pendingRoom.GetUntracked() != "" {
-		a.pendingRoom.Set("")
-	}
-}
+func (a *App) cancelOpenRoom() { a.roomOpen.cancel() }
 
 func (a *App) roomLoader() func(context.Context, id.RoomID) {
-	if a.loadRoomFn != nil {
-		return a.loadRoomFn
+	if a.roomOpen.loadFn != nil {
+		return a.roomOpen.loadFn
 	}
 	if a.matrix != nil {
 		return a.matrix.EnsureRoomLoaded

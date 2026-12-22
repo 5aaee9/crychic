@@ -59,7 +59,7 @@ func newRoomOpenTestAppWith(t *testing.T, opts ...nsgotest.Option) (*App, *state
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(openTestOpen)
 	loads := make(chan id.RoomID, 8)
-	a.loadRoomFn = func(_ context.Context, rid id.RoomID) { loads <- rid }
+	a.roomOpen.loadFn = func(_ context.Context, rid id.RoomID) { loads <- rid }
 	app := nsgotest.Start(t, a.Root, append([]nsgotest.Option{nsgotest.Size(1200, 720)}, opts...)...)
 	return a, st, app, loads
 }
@@ -138,8 +138,8 @@ func TestOpenLoadedRoomSwitchesAtOnce(t *testing.T) {
 	if got := a.selectedRoom.Get(); got != openTestReady {
 		t.Fatalf("selectedRoom = %q, want %q", got, openTestReady)
 	}
-	if got := a.pendingRoom.Get(); got != "" {
-		t.Fatalf("pendingRoom = %q, want none", got)
+	if got := a.roomOpen.target(); got != "" {
+		t.Fatalf("room being opened = %q, want none", got)
 	}
 	requireComposerFocused(t, app, "Ready")
 	select {
@@ -169,8 +169,8 @@ func TestOpenColdRoomHoldsUntilLoaded(t *testing.T) {
 	if got := a.selectedRoom.Get(); got != openTestCold {
 		t.Fatalf("selectedRoom = %q after load, want %q", got, openTestCold)
 	}
-	if got := a.pendingRoom.Get(); got != "" {
-		t.Fatalf("pendingRoom = %q after load, want none", got)
+	if got := a.roomOpen.target(); got != "" {
+		t.Fatalf("room being opened = %q after load, want none", got)
 	}
 	requireComposerFocused(t, app, "Cold")
 }
@@ -203,5 +203,46 @@ func TestOpenRoomLaterPickWins(t *testing.T) {
 	app.Advance(roomOpenHoldMax)
 	if got := a.selectedRoom.Get(); got != openTestReady {
 		t.Fatalf("selectedRoom = %q after the replaced load, want %q", got, openTestReady)
+	}
+}
+
+func TestOpenColdRoomOfLeftAccountNeverOpens(t *testing.T) {
+	const alpha, beta = id.RoomID("!alpha:example.org"), id.RoomID("!beta:example.org")
+	a, _, alice, bob, drv := newMultiAccountTestApp(t)
+	a.roomOpen.loadFn = func(context.Context, id.RoomID) {}
+	// Opened from the root, as a notification does, so the timeout outlives
+	// Alice's room list.
+	drv.Post(func() { a.openRoom(alpha) })
+	drv.Advance(roomOpenHoldMax / 2)
+	if got := a.roomOpen.target(); got != alpha {
+		t.Fatalf("room being opened = %q, want %q", got, alpha)
+	}
+
+	// Bob is in the room too, with its timeline in memory.
+	bob.Store.WithLock(func(s *state.Store) {
+		s.Rooms[alpha] = &state.Room{ID: alpha, Name: "Alpha Room"}
+		s.Timelines[alpha] = openTestMessages(alpha, chatMinHydrationMsgCount)
+	})
+	if !a.switchAccount(bob.ID) {
+		t.Fatal("switch to Bob failed")
+	}
+	alice.Store.WithLock(func(s *state.Store) {
+		s.Timelines[alpha] = openTestMessages(alpha, chatMinHydrationMsgCount)
+	})
+	a.NotifyStateChanged()
+	drv.Advance(0)
+	if got := a.selectedRoom.Get(); got != "" {
+		t.Fatalf("selectedRoom = %q after Alice's room loaded, want none for Bob", got)
+	}
+
+	// Alice's timeout passes while Bob's own pick is still held.
+	drv.Press("text:Beta Room")
+	drv.Advance(roomOpenHoldMax - time.Millisecond)
+	if got, opening := a.selectedRoom.Get(), a.roomOpen.target(); got != "" || opening != beta {
+		t.Fatalf("selectedRoom = %q, room being opened = %q, want %q still held", got, opening, beta)
+	}
+	drv.Advance(time.Millisecond)
+	if got := a.selectedRoom.Get(); got != beta {
+		t.Fatalf("selectedRoom = %q at the limit, want %q", got, beta)
 	}
 }

@@ -220,7 +220,7 @@ func (a *App) resolvePreview(p *roomPreview, prev id.RoomID) {
 				if len(ch.Via) == 0 {
 					ch.Via = slices.Clone(d.JoinVia)
 				}
-				canNavigate := a.selectedInvite.GetUntracked() == "" && a.pendingRoom.GetUntracked() == ""
+				canNavigate := a.selectedInvite.GetUntracked() == "" && a.roomOpen.targetUntracked() == ""
 				if ch.IsSpace {
 					if !canNavigate {
 						if !hasMessages {
