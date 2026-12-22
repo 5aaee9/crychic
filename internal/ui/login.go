@@ -380,7 +380,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			a.setupBackdrop(),
+			setupBackdrop(a.roles),
 
 			// Flat AdwHeaderBar: Back button on step 2, theme toggle on the right
 			core.View{

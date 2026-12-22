@@ -109,6 +109,23 @@ func TestBackdropSVGsCache(t *testing.T) {
 	}
 }
 
+func TestSetupBackdropFollowsRoles(t *testing.T) {
+	var dark *core.Signal[bool]
+	shown := map[bool]bool{}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		dark = core.NewSignal(cx, true)
+		return setupBackdrop(func() theme.Roles {
+			shown[dark.Get()] = true
+			return schemeRoles("Catppuccin", dark.Get(), config.AccentDefault)
+		})
+	}, nsgotest.Size(400, 400))
+	app.Post(func() { dark.Set(false) })
+	app.Settle()
+	if !shown[true] || !shown[false] {
+		t.Fatalf("backdrop read the roles for %v, want both appearances", shown)
+	}
+}
+
 func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.Appearance = config.AppearanceSystem

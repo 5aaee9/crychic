@@ -28,31 +28,8 @@ func uiScale() float32 {
 // uiPt scales a size the interface writes down by the interface scale.
 func uiPt(v core.Points) core.Points { return v * core.Points(uiScale()) }
 
+func scalePt(base core.Points, factor float32) core.Points { return base * core.Points(factor) }
+
 func setUIScale(pct int) {
 	interfaceScaleBits.Store(math.Float32bits(float32(config.NormalizeInterfaceScale(pct)) / 100))
-}
-
-func (a *App) interfaceScalePct() int {
-	if a.interfaceScale == nil {
-		return config.DefaultInterfaceScale
-	}
-	return a.interfaceScale.Get()
-}
-
-// setInterfaceScale saves pct and builds the interface again at that scale.
-func (a *App) setInterfaceScale(pct int) {
-	pct = config.NormalizeInterfaceScale(pct)
-	if a.interfaceScale.GetUntracked() == pct {
-		return
-	}
-	setUIScale(pct)
-	gap := uiPt(core.Points(config.NormalizeChatMessageGroupGap(a.chatMessageGroupGap.GetUntracked())))
-	a.chatView.reflow(func(l *chatLayout) bool {
-		if !l.SetMessageGroupGap(gap) {
-			l.InvalidateUnmountedHeights()
-		}
-		return true
-	})
-	a.interfaceScale.Set(pct)
-	a.prefsStore.Save(func(p *config.Preferences) { p.InterfaceScale = pct })
 }

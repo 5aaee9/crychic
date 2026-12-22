@@ -587,8 +587,32 @@ type feedbackState struct {
 	highlightTimer   *time.Timer
 }
 
-func scalePt(base core.Points, factor float32) core.Points { return base * core.Points(factor) }
-func (a *App) chatTextPt(base core.Points) core.Points     { return scalePt(base, a.chatTextScaleFactor()) }
+func (a *App) interfaceScalePct() int {
+	if a.interfaceScale == nil {
+		return config.DefaultInterfaceScale
+	}
+	return a.interfaceScale.Get()
+}
+
+// setInterfaceScale saves pct and builds the interface again at that scale.
+func (a *App) setInterfaceScale(pct int) {
+	pct = config.NormalizeInterfaceScale(pct)
+	if a.interfaceScale.GetUntracked() == pct {
+		return
+	}
+	setUIScale(pct)
+	gap := uiPt(core.Points(config.NormalizeChatMessageGroupGap(a.chatMessageGroupGap.GetUntracked())))
+	a.chatView.reflow(func(l *chatLayout) bool {
+		if !l.SetMessageGroupGap(gap) {
+			l.InvalidateUnmountedHeights()
+		}
+		return true
+	})
+	a.interfaceScale.Set(pct)
+	a.prefsStore.Save(func(p *config.Preferences) { p.InterfaceScale = pct })
+}
+
+func (a *App) chatTextPt(base core.Points) core.Points { return scalePt(base, a.chatTextScaleFactor()) }
 
 func (a *App) chatTextScalePct() int {
 	if a.chatTextScale == nil {
