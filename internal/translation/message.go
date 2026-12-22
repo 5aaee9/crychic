@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package translation
 
 import (
 	"fmt"
@@ -12,30 +12,30 @@ import (
 
 	"mvdan.cc/xurls/v2"
 
+	"crychic/internal/matrix/mxlink"
 	"crychic/internal/state"
-	"crychic/internal/translation"
 )
 
-// BuildTranslationRequest snapshots the displayed content, after reply and edit
+// RequestForMessage snapshots the displayed content, after reply and edit
 // processing. Only Matrix HTML populates FormattedBody during decoding.
-func BuildTranslationRequest(message *state.Message, languages translation.LanguagePair) (translation.MessageRef, translation.Request, bool) {
+func RequestForMessage(message *state.Message, languages LanguagePair) (MessageRef, Request, bool) {
 	if message == nil || message.IsIgnored || message.IsRedacted || message.IsPending || message.DecryptionError != "" ||
 		message.RoomID == "" || message.EventID == "" || message.IsSticker ||
 		(message.MediaMXC != "" && message.MediaFilename != "" && message.Body == message.MediaFilename &&
 			strings.TrimSpace(message.FormattedBody) == "") {
-		return translation.MessageRef{}, translation.Request{}, false
+		return MessageRef{}, Request{}, false
 	}
-	body, format := message.Body, translation.TextPlain
+	body, format := message.Body, TextPlain
 	if strings.TrimSpace(message.FormattedBody) != "" {
-		body, format = message.FormattedBody, translation.TextHTML
+		body, format = message.FormattedBody, TextHTML
 	} else if strings.TrimSpace(body) == "" {
-		return translation.MessageRef{}, translation.Request{}, false
+		return MessageRef{}, Request{}, false
 	}
-	ref := translation.MessageRef{RoomID: string(message.RoomID), EventID: string(message.EventID)}
-	return ref, translation.Request{
+	ref := MessageRef{RoomID: string(message.RoomID), EventID: string(message.EventID)}
+	return ref, Request{
 		Languages: languages,
 		Format:    format,
-		Segments:  []translation.Segment{{Text: body}},
+		Segments:  []Segment{{Text: body}},
 	}, true
 }
 
@@ -69,10 +69,10 @@ func (d ProtectedDraft) Restore(translated string) string {
 	})
 }
 
-// ProtectDraftForTranslation masks Markdown code blocks/spans, Matrix mentions
+// ProtectDraft masks Markdown code blocks/spans, Matrix mentions
 // and URIs, URLs, and :shortcode: custom emojis in text before sending it to a
 // translation provider.
-func ProtectDraftForTranslation(text string) ProtectedDraft {
+func ProtectDraft(text string) ProtectedDraft {
 	if text == "" {
 		return ProtectedDraft{}
 	}
@@ -101,20 +101,17 @@ func ProtectDraftForTranslation(text string) ProtectedDraft {
 				urlIdx++
 			}
 			// Bare Matrix references (@user:server, #alias:server, !room:server, matrix:...)
-			if i == 0 || isRoomAliasBoundaryBefore(prose[i-1]) {
-				if seg, ok := bareMatrixRefAt(prose[i:]); ok {
+			if i == 0 || mxlink.IsBoundaryBefore(prose[i-1]) {
+				if seg, ok := mxlink.BareRefAt(prose[i:]); ok {
 					emitProtected(seg.Text)
 					i += len(seg.Text)
 					continue
 				}
 				if prose[i] == '!' {
-					if loc := mxRoomIDRe.FindStringIndex(prose[i:]); loc != nil && loc[0] == 0 {
-						raw := trimRoomAliasTrailing(prose[i : i+loc[1]])
-						if len(raw) > 2 && fullMatch(mxRoomIDRe, raw) {
-							emitProtected(raw)
-							i += len(raw)
-							continue
-						}
+					if raw := mxlink.RoomIDAt(prose[i:]); raw != "" {
+						emitProtected(raw)
+						i += len(raw)
+						continue
 					}
 				}
 			}

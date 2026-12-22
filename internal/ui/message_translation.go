@@ -16,7 +16,6 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
@@ -404,7 +403,7 @@ func (a *App) translateMessage(cx *core.Scope, message *state.Message, refresh b
 		return
 	}
 	pair := a.translationLanguages(cx, message)
-	key, request, ok := matrix.BuildTranslationRequest(message, pair)
+	key, request, ok := translation.RequestForMessage(message, pair)
 	if !ok {
 		return
 	}
@@ -574,7 +573,7 @@ func (a *App) bindRowTranslation(cx *core.Scope, msgAt func() *state.Message) fu
 	cx.Effect(func() {
 		message := msgAt()
 		pair := a.translationLanguages(cx, message)
-		if _, _, ok := matrix.BuildTranslationRequest(message, pair); !ok || !a.isRoomTranslationActive(message.RoomID) || a.isOwnMessage(message) {
+		if _, _, ok := translation.RequestForMessage(message, pair); !ok || !a.isRoomTranslationActive(message.RoomID) || a.isOwnMessage(message) {
 			return
 		}
 		current := a.translationFor(message).GetUntracked()

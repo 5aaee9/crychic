@@ -103,7 +103,7 @@ func (a *App) translateComposerDraft(cx *core.Scope, cs *composerState, targetOv
 		slashPrefix = "//"
 		bodyToMask = bodyToMask[2:]
 	}
-	protected := matrix.ProtectDraftForTranslation(bodyToMask)
+	protected := translation.ProtectDraft(bodyToMask)
 	if !protected.HasTranslatableText() {
 		return
 	}

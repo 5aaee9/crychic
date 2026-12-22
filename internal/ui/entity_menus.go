@@ -18,6 +18,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxlink"
 	"crychic/internal/state"
 )
 
@@ -1278,7 +1279,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 			via = strings.Split(v, ",")
 		}
 		fallbackLabel := strings.TrimSpace(c.Attributes["label"])
-		if _, isLink := matrix.ParseMatrixLink(fallbackLabel); fallbackLabel == "" || isLink || eventID != "" {
+		if _, isLink := mxlink.Parse(fallbackLabel); fallbackLabel == "" || isLink || eventID != "" {
 			fallbackLabel = target
 		}
 		return core.Span{

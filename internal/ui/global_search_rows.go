@@ -11,6 +11,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxlink"
 	"crychic/internal/state"
 )
 
@@ -69,7 +70,7 @@ func (m paletteMode) target(text string) (paletteTarget, bool) {
 
 func parsePaletteTarget(query string) (paletteTarget, bool) {
 	q := strings.TrimSpace(query)
-	if link, ok := matrix.ParseMatrixLink(q); ok {
+	if link, ok := mxlink.Parse(q); ok {
 		return paletteTarget{room: link.Room, user: link.User, event: link.Event, via: link.Via}, true
 	}
 	if r := roomAddress(q); r != "" {

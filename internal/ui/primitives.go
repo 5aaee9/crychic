@@ -21,6 +21,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxlink"
 	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 	"crychic/internal/theme"
@@ -956,7 +957,7 @@ func plainTextHasLink(body string) bool {
 	if strings.Contains(body, "http://") || strings.Contains(body, "https://") {
 		return true
 	}
-	segs := matrix.SplitBareMatrixRefs(body)
+	segs := mxlink.SplitBareRefs(body)
 	return len(segs) > 1 || segs[0].Room != "" || segs[0].User != ""
 }
 
@@ -1373,7 +1374,7 @@ func markdownDisplayDocument(doc textview.Document) textview.Document {
 }
 
 // matrixLinkInline renders a parsed Matrix link as a user or room pill.
-func matrixLinkInline(link matrix.MatrixLink, text, label string) textview.Inline {
+func matrixLinkInline(link mxlink.Link, text, label string) textview.Inline {
 	if link.User != "" {
 		return textview.Custom{
 			Name: "mx_mention",
@@ -1404,7 +1405,7 @@ func linkInline(v textview.Link) textview.Inline {
 	if label == "" {
 		label = v.URL
 	}
-	if link, ok := matrix.ParseMatrixLink(v.URL); ok {
+	if link, ok := mxlink.Parse(v.URL); ok {
 		return matrixLinkInline(link, label, label)
 	}
 	return textview.Custom{
@@ -1475,12 +1476,12 @@ func imageInlines(im textview.Image) []textview.Inline {
 // appendBareMatrixRefs appends text to out with its bare Matrix references
 // as pills.
 func appendBareMatrixRefs(out []textview.Inline, text string) []textview.Inline {
-	for _, seg := range matrix.SplitBareMatrixRefs(text) {
+	for _, seg := range mxlink.SplitBareRefs(text) {
 		switch {
 		case seg.User != "":
-			out = append(out, matrixLinkInline(seg.MatrixLink, seg.Text, string(seg.User)))
+			out = append(out, matrixLinkInline(seg.Link, seg.Text, string(seg.User)))
 		case seg.Room != "":
-			out = append(out, matrixLinkInline(seg.MatrixLink, seg.Text, seg.Room))
+			out = append(out, matrixLinkInline(seg.Link, seg.Text, seg.Room))
 		case seg.Text != "":
 			out = append(out, textview.Text{Text: seg.Text})
 		}
@@ -1519,7 +1520,7 @@ func markdownDisplayInlines(inlines []textview.Inline) []textview.Inline {
 	return mapInlineTree(inlines, func(in textview.Inline, recurse func([]textview.Inline) []textview.Inline) []textview.Inline {
 		switch v := in.(type) {
 		case textview.Link:
-			if link, ok := matrix.ParseMatrixLink(v.URL); ok {
+			if link, ok := mxlink.Parse(v.URL); ok {
 				if strings.TrimSpace(inlinePlainText(v.Content)) != "" {
 					return recurse(v.Content)
 				}

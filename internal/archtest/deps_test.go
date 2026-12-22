@@ -26,7 +26,7 @@ var forbidden = map[string][]string{
 	"connstate":        {"state", "hicli", "matrix", "ui"},
 	"state":            {"hicli", "matrix", "ui"},
 	"hicli":            {"matrix", "ui"},
-	"matrix":           {"ui"},
+	"matrix":           {"translation", "ui"},
 	"mediacodec":       {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
 	"mediacodec/pixel": {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
 	"mediacodec/pcm":   {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},

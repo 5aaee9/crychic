@@ -13,6 +13,8 @@ import (
 	"golang.org/x/net/html/atom"
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
+
+	"crychic/internal/matrix/mxlink"
 )
 
 // Caution is a set of ways a message's HTML may mislead its reader.
@@ -62,7 +64,7 @@ func cautionsOf(n *html.Node) Caution {
 	case atom.A:
 		text := nodeText(n)
 		href := attrOf(n, "href")
-		if link, ok := ParseMatrixLink(href); ok {
+		if link, ok := mxlink.Parse(href); ok {
 			if FakeMention(text, link) {
 				c |= CautionFakeMention
 			}
@@ -103,10 +105,10 @@ func nodeText(n *html.Node) string {
 // FakeMention reports whether a link to link shows another user or room
 // as its text: a Matrix ID, alias or link that is not its target's. Text
 // that is a name, as clients write mentions, is not one.
-func FakeMention(text string, link MatrixLink) bool {
+func FakeMention(text string, link mxlink.Link) bool {
 	text = strings.TrimSpace(text)
 	shown := text
-	if l, ok := ParseMatrixLink(text); ok {
+	if l, ok := mxlink.Parse(text); ok {
 		shown = string(l.User)
 		if shown == "" {
 			shown = l.Room
