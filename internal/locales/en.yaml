@@ -1691,8 +1691,8 @@ modBanConfirmDesc: "Ban {user} from this room? They will be removed and prevente
 modKickConfirmDesc: "Remove {user} from this room? They can rejoin if invited or allowed by room rules."
 modReasonLabel: Reason (optional)
 modReasonPlaceholder: Optional reason
-modBanHideMessages: Hide recent messages
-modBanHideMessagesDesc: Ask supported clients to hide this user's messages
+modHideMessages: Delete messages
+modHideMessagesDesc: Ask servers and clients to delete what this user sent since joining
 modBan: Ban
 modKick: Kick
 modPowerLevelTitle: Change Power Level

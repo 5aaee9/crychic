@@ -438,9 +438,17 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 	busy := core.NewSignal(cx, false)
 	errMsg := core.NewSignal(cx, "")
 
+	canRedact := func(t *moderationTarget) bool {
+		return t != nil && (a.matrix == nil || a.roomModerationCaps(t.RoomID).CanRedactMembers)
+	}
+	var lastTarget *moderationTarget
+
 	cx.Effect(func() {
-		_ = a.modActionTarget.Get()
-		redactEvents.Set(false)
+		t := a.modActionTarget.Get()
+		if t != lastTarget || !canRedact(t) {
+			lastTarget = t
+			redactEvents.Set(false)
+		}
 	})
 
 	closePopup := func() {
@@ -456,29 +464,25 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 		if target == nil || busy.Get() {
 			return
 		}
+		remove := a.kickUserFn
 		if target.Action == "ban" {
-			if a.matrix == nil && a.banUserFn == nil {
+			remove = a.banUserFn
+		}
+		if remove == nil {
+			if a.matrix == nil {
 				return
 			}
-		} else if a.matrix == nil {
-			return
+			remove = a.matrix.KickUserWithOptions
+			if target.Action == "ban" {
+				remove = a.matrix.BanUserWithOptions
+			}
 		}
 		busy.Set(true)
 		errMsg.Set("")
 		r := reason.Get()
-		hideMessages := redactEvents.Get()
-		svc := a.matrix
-		ban := a.banUserFn
-		if ban == nil && svc != nil {
-			ban = svc.BanUserWithOptions
-		}
+		hideMessages := redactEvents.Get() && canRedact(target)
 		go func() {
-			var err error
-			if target.Action == "ban" {
-				err = ban(context.Background(), target.RoomID, target.UserID, r, hideMessages)
-			} else {
-				err = svc.KickUser(context.Background(), target.RoomID, target.UserID, r)
-			}
+			err := remove(context.Background(), target.RoomID, target.UserID, r, hideMessages)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
@@ -560,15 +564,14 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 					),
 					core.Show{
 						When: func() bool {
-							t := a.modActionTarget.Get()
-							return t != nil && t.Action == "ban"
+							return canRedact(a.modActionTarget.Get())
 						},
 						Then: func(cx *core.Scope) core.Node {
 							return a.adwBoxedList(cx,
 								a.adwSwitchRowFunc(
 									cx,
-									func() string { return locales.ModBanHideMessages(cx) },
-									func() string { return locales.ModBanHideMessagesDesc(cx) },
+									func() string { return locales.ModHideMessages(cx) },
+									func() string { return locales.ModHideMessagesDesc(cx) },
 									redactEvents.Get,
 									busy.Get,
 									func(on bool) { redactEvents.Set(on) },

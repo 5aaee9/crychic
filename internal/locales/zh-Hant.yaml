@@ -1522,8 +1522,8 @@ modBanConfirmDesc: "確定要將 {user} 封禁出此房間嗎？該成員將被�
 modKickConfirmDesc: "確定要將 {user} 移出此房間嗎？若獲得邀請或符合房間規則，該成員仍可重新加入。"
 modReasonLabel: 原因（可選）
 modReasonPlaceholder: 可選原因
-modBanHideMessages: 隱藏近期訊息
-modBanHideMessagesDesc: 通知支援的客戶端隱藏該使用者的訊息
+modHideMessages: 刪除訊息
+modHideMessagesDesc: 請求伺服器和客戶端刪除該使用者加入後傳送的訊息
 modBan: 封禁
 modKick: 移出
 modPowerLevelTitle: 更改許可權等級

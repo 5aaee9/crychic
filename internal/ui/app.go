@@ -242,6 +242,7 @@ type App struct {
 	fetchSchemeBytesFn     func(ctx context.Context, mxc id.ContentURIString, encFile *event.EncryptedFileInfo, maxBytes int64) ([]byte, error)
 	reorderTopLevelSpaceFn func(ctx context.Context, spaceID id.RoomID, toIndex int) error
 	rerequestSessionFn     func(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error
+	kickUserFn             func(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error
 	banUserFn              func(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error
 
 	chatView *chatView

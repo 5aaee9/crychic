@@ -15,42 +15,55 @@ import (
 	"crychic/internal/config"
 )
 
-func TestBanDialogHideMessagesToggle(t *testing.T) {
+func TestRemovalDialogHideMessagesToggle(t *testing.T) {
 	st := loggedInStoreForI18nTest()
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 
-	type banCall struct {
+	type removalCall struct {
+		action       string
 		roomID       id.RoomID
 		userID       id.UserID
 		reason       string
 		redactEvents bool
 	}
-	calls := make(chan banCall, 2)
-	a.banUserFn = func(_ context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error {
-		calls <- banCall{roomID: roomID, userID: userID, reason: reason, redactEvents: redactEvents}
-		return nil
+	calls := make(chan removalCall, 3)
+	record := func(action string) func(context.Context, id.RoomID, id.UserID, string, bool) error {
+		return func(_ context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error {
+			calls <- removalCall{action: action, roomID: roomID, userID: userID, reason: reason, redactEvents: redactEvents}
+			return nil
+		}
 	}
+	a.kickUserFn = record("kick")
+	a.banUserFn = record("ban")
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "en-US"}))
 	app.Advance(0)
 
-	// Kick dialog must not show the hide-messages toggle.
 	a.openModerationConfirm("!room:example.org", "@bob:example.org", "Bob", "kick")
 	app.Advance(0)
-	if len(app.Query("label:Hide recent messages")) != 0 {
-		t.Fatal("kick dialog unexpectedly showed Hide recent messages switch")
+	app.Press("label:Delete messages")
+	app.Advance(0)
+	app.Press("label:Kick")
+	select {
+	case got := <-calls:
+		if got.action != "kick" || got.userID != "@bob:example.org" || !got.redactEvents {
+			t.Fatalf("kick call = %+v, want redactEvents=true", got)
+		}
+	case <-time.After(uiWaitLimit):
+		t.Fatal("timed out waiting for kick call")
 	}
+	waitUntil(t, app, "kick dialog closed", func() bool { return a.modActionTarget.Get() == nil })
 
 	// Ban dialog shows the toggle, off by default; toggling sends redactEvents=true.
 	a.openModerationConfirm("!room:example.org", "@bob:example.org", "Bob", "ban")
 	app.Advance(0)
-	app.Find("label:Hide recent messages")
-	app.Press("label:Hide recent messages")
+	app.Find("label:Delete messages")
+	app.Press("label:Delete messages")
 	app.Advance(0)
 	app.Press("label:Ban")
 	select {
 	case got := <-calls:
-		if got.roomID != "!room:example.org" || got.userID != "@bob:example.org" || !got.redactEvents {
+		if got.action != "ban" || got.roomID != "!room:example.org" || got.userID != "@bob:example.org" || !got.redactEvents {
 			t.Fatalf("first ban call = %+v, want redactEvents=true", got)
 		}
 	case <-time.After(uiWaitLimit):
