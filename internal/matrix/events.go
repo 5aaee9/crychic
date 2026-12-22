@@ -133,11 +133,32 @@ func addTarget(m map[id.RoomID]map[id.EventID]struct{}, roomID id.RoomID, evtID 
 	set[evtID] = struct{}{}
 }
 
+// addRedaction notes that by, a redaction, kick or ban, redacted target.
+func (u *syncTimelines) addRedaction(roomID id.RoomID, target id.EventID, by *database.Event) {
+	if u.redactions[roomID] == nil {
+		u.redactions[roomID] = make(map[id.EventID]redactionInfo)
+	}
+	u.redactions[roomID][target] = redactionInfo{
+		eventID: by.ID,
+		sender:  by.Sender,
+		reason:  gjson.GetBytes(by.Content, "reason").Str,
+	}
+}
+
 // collect notes which messages the events of roomID change.
 func (u *syncTimelines) collect(roomID id.RoomID, evts []*database.Event) {
+	members := make(map[id.EventID]*database.Event)
+	for _, ev := range evts {
+		if ev != nil && ev.Type == event.StateMember.Type {
+			members[ev.ID] = ev
+		}
+	}
 	for _, ev := range evts {
 		if ev == nil {
 			continue
+		}
+		if removal := members[ev.RedactedBy]; removal != nil {
+			u.addRedaction(roomID, ev.ID, removal)
 		}
 		addTarget(u.threads, roomID, threadRootOf(ev))
 		addPollTarget(u.polls, roomID, ev)
@@ -160,14 +181,7 @@ func (u *syncTimelines) collect(roomID id.RoomID, evts []*database.Event) {
 				target = id.EventID(gjson.GetBytes(ev.Content, "redacts").Str)
 			}
 			if target != "" {
-				if u.redactions[roomID] == nil {
-					u.redactions[roomID] = make(map[id.EventID]redactionInfo)
-				}
-				u.redactions[roomID][target] = redactionInfo{
-					eventID: ev.ID,
-					sender:  ev.Sender,
-					reason:  gjson.GetBytes(ev.Content, "reason").Str,
-				}
+				u.addRedaction(roomID, target, ev)
 			}
 		case event.StatePinnedEvents:
 			u.pinned[roomID] = struct{}{}

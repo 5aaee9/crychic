@@ -104,7 +104,7 @@ type SetMembershipParams struct {
 	RoomID id.RoomID `json:"room_id"`
 	UserID id.UserID `json:"user_id"`
 	Reason string    `json:"reason,omitempty"`
-	// If true, the ban event will set a flag to suggest that clients hide all the user's messages.
+	// If true, a kick or ban asks servers and clients to redact what the user sent since joining.
 	MSC4293RedactEvents bool `json:"msc4293_redact_events,omitzero"`
 }
 

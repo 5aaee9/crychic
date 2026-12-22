@@ -239,16 +239,18 @@ func (s *Service) redactedUnsignedEnvelope(ev *database.Event) map[string]any {
 		}
 	}
 	if redEv := s.redactionOf(ev); redEv != nil {
-		return map[string]any{
-			"redacted_because": map[string]any{
-				"event_id":         redEv.ID,
-				"room_id":          redEv.RoomID,
-				"sender":           redEv.Sender,
-				"type":             redEv.Type,
-				"origin_server_ts": redEv.Timestamp.UnixMilli(),
-				"content":          decodeJSONForDisplay(redEv.Content),
-			},
+		because := map[string]any{
+			"event_id":         redEv.ID,
+			"room_id":          redEv.RoomID,
+			"sender":           redEv.Sender,
+			"type":             redEv.Type,
+			"origin_server_ts": redEv.Timestamp.UnixMilli(),
+			"content":          decodeJSONForDisplay(redEv.Content),
 		}
+		if redEv.StateKey != nil {
+			because["state_key"] = *redEv.StateKey
+		}
+		return map[string]any{"redacted_because": because}
 	}
 	return nil
 }

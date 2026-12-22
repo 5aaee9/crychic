@@ -560,8 +560,8 @@ func MautrixToEvent(evt *event.Event) *Event {
 	dbEvt.RelatesTo, dbEvt.RelationType = getRelatesToFromEvent(evt)
 	dbEvt.Unsigned, _ = json.Marshal(&evt.Unsigned)
 	dbEvt.UnknownTopLevel = evt.Unknown
-	// We support MSC4293 redact on ban in the frontend, so don't save member events in redacted_because
-	if evt.Unsigned.RedactedBecause != nil && evt.Unsigned.RedactedBecause.Type != event.StateMember {
+	// This is a member event when a kick or ban redacted the event (MSC4293).
+	if evt.Unsigned.RedactedBecause != nil {
 		dbEvt.RedactedBy = evt.Unsigned.RedactedBecause.ID
 	}
 	return dbEvt

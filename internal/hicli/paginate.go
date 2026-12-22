@@ -235,6 +235,11 @@ func (h *HiClient) processGetRoomState(ctx context.Context, roomID id.RoomID, fe
 		if err != nil {
 			return fmt.Errorf("failed to save current state entries: %w", err)
 		}
+		for _, evt := range dbEvts {
+			if err = h.applyMemberRedaction(ctx, evt); err != nil {
+				return err
+			}
+		}
 		if updatedRoom.NameQuality <= database.NameQualityParticipants {
 			dmRoomName, dmAvatarURL, err := h.calculateRoomParticipantName(ctx, room.ID, llSummary)
 			if err != nil {

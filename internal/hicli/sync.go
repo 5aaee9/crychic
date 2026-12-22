@@ -7,6 +7,7 @@
 package hicli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1010,7 +1011,7 @@ func (h *HiClient) postDecryptProcess(ctx context.Context, llSummary *mautrix.La
 	if dbEvt.RowID != 0 {
 		h.cacheMedia(ctx, evt, dbEvt.RowID)
 	}
-	if evt.Sender != h.Account.UserID && !evt.Unsigned.ElementSoftFailed {
+	if evt.Sender != h.Account.UserID && !evt.Unsigned.ElementSoftFailed && dbEvt.RedactedBy == "" {
 		var pushRuleID string
 		nonPushType := dbEvt.GetNonPushUnreadType()
 		dbEvt.UnreadType, pushRuleID = h.evaluatePushRules(ctx, llSummary, nonPushType, evt)
@@ -1056,7 +1057,7 @@ func (h *HiClient) processEvent(
 			dbEdit, err := h.processEvent(ctx, latestEdit, llSummary, decryptionQueue, true)
 			if err != nil {
 				return fmt.Errorf("failed to process edit %s of event %s: %w", latestEdit.ID, evt.ID, err)
-			} else if dbEdit != nil {
+			} else if dbEdit != nil && dbEdit.RedactedBy == "" {
 				dbEvt.LastEditRef = dbEdit
 				dbEvt.LastEditRowID = dbEdit.RowID
 				err = h.DB.Event.UpdateLastEdit(ctx, dbEvt, dbEdit)
@@ -1082,6 +1083,9 @@ func (h *HiClient) processEvent(
 		return nil, err
 	}
 	dbEvt := database.MautrixToEvent(evt)
+	if err := h.fillMemberRedaction(ctx, dbEvt); err != nil {
+		return nil, err
+	}
 	if oldLocalContent != nil {
 		dbEvt.LocalContent = oldLocalContent
 	}
@@ -1116,6 +1120,10 @@ func (h *HiClient) processEvent(
 	_, err := h.DB.Event.Upsert(ctx, dbEvt)
 	if err != nil {
 		return dbEvt, fmt.Errorf("failed to save event %s: %w", evt.ID, err)
+	}
+	err = h.applyMemberRedaction(ctx, dbEvt)
+	if err != nil {
+		return dbEvt, err
 	}
 	err = processLatestEdit(dbEvt)
 	if err != nil {
@@ -1157,6 +1165,14 @@ func (h *HiClient) processEvent(
 }
 
 var unsetSortingTimestamp = time.UnixMilli(1000000000000)
+
+// permissionStateOrder sorts the state that decides power levels first.
+func permissionStateOrder(evt *event.Event) int {
+	if evt.Type.Type == event.StateCreate.Type || evt.Type.Type == event.StatePowerLevels.Type {
+		return 0
+	}
+	return 1
+}
 
 func (h *HiClient) processStateAndTimeline(
 	ctx context.Context,
@@ -1241,8 +1257,8 @@ func (h *HiClient) processStateAndTimeline(
 		}
 		return dbEvt, nil
 	}
-	processRedaction := func(evt *event.Event) error {
-		dbEvt, err := addOldEvent(0, evt.Redacts)
+	addRedactedEvent := func(rowID database.EventRowID, evtID id.EventID) error {
+		dbEvt, err := addOldEvent(rowID, evtID)
 		if err != nil {
 			return fmt.Errorf("failed to get redaction target: %w", err)
 		}
@@ -1333,9 +1349,19 @@ func (h *HiClient) processStateAndTimeline(
 		allNewEvents = append(allNewEvents, dbEvt)
 		var err error
 		if evt.Type == event.EventRedaction && evt.Redacts != "" {
-			err = processRedaction(evt)
+			err = addRedactedEvent(0, evt.Redacts)
 			if err != nil {
 				return -1, fmt.Errorf("failed to process redaction: %w", err)
+			}
+		} else if redactsMember(dbEvt) {
+			redacted, err := h.DB.Event.GetRedactedBy(ctx, room.ID, dbEvt.ID)
+			if err != nil {
+				return -1, fmt.Errorf("failed to get events redacted by %s: %w", dbEvt.ID, err)
+			}
+			for _, target := range redacted {
+				if err = addRedactedEvent(target.RowID, ""); err != nil {
+					return -1, err
+				}
 			}
 		} else if dbEvt.RelationType == event.RelReplace || dbEvt.RelationType == event.RelAnnotation {
 			_, err = addOldEvent(0, dbEvt.RelatesTo)
@@ -1357,6 +1383,10 @@ func (h *HiClient) processStateAndTimeline(
 		}
 		changedState[evtType][stateKey] = rowID
 	}
+	// Kicks and bans in the same batch are checked against these.
+	slices.SortStableFunc(stateEvents, func(a, b *event.Event) int {
+		return cmp.Compare(permissionStateOrder(a), permissionStateOrder(b))
+	})
 	for _, evt := range stateEvents {
 		evt.Type.Class = event.StateEventType
 		rowID, err := processNewEvent(evt, false, false, true)
@@ -1470,6 +1500,9 @@ func (h *HiClient) processStateAndTimeline(
 	} else {
 		timelineRowTuples = make([]database.TimelineRowTuple, 0)
 	}
+	newNotifications = slices.DeleteFunc(newNotifications, func(notification *jsoncmd.SyncNotification) bool {
+		return allNewEvents[addedEvents[notification.RowID]].RedactedBy != ""
+	})
 	if recalculatePreviewEvent && updatedRoom.PreviewEventRowID == 0 {
 		updatedRoom.PreviewEventRowID, err = h.DB.Room.RecalculatePreview(ctx, room.ID)
 		if err != nil {
@@ -1503,7 +1536,8 @@ func (h *HiClient) processStateAndTimeline(
 			return fmt.Errorf("failed to save receipts: %w", err)
 		}
 	}
-	if !room.UnreadCounts.IsZero() && ((len(newOwnReceipts) > 0 && newUnreadCounts.IsZero()) || unreadMessagesWereMaybeRedacted) {
+	if (!room.UnreadCounts.IsZero() && len(newOwnReceipts) > 0 && newUnreadCounts.IsZero()) ||
+		(unreadMessagesWereMaybeRedacted && !(room.UnreadCounts.IsZero() && newUnreadCounts.IsZero())) {
 		updatedRoom.UnreadCounts, err = h.DB.Room.CalculateUnreads(ctx, room.ID, h.Account.UserID)
 		if err != nil {
 			return fmt.Errorf("failed to recalculate unread counts: %w", err)

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"crychic/internal/hicli"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/matrix/roomstate"
@@ -34,6 +35,8 @@ type RoomModerationCaps struct {
 	CanBan                bool
 	CanChangePowerLevels  bool
 	CanNotifyRoom         bool
+	// CanRedactMembers is whether a kick or ban may also redact the target's messages.
+	CanRedactMembers bool
 }
 
 // CanKickUser reports whether the current user can kick a member at targetLevel.
@@ -99,6 +102,7 @@ func (s *Service) GetRoomModerationCaps(ctx context.Context, roomID id.RoomID) R
 		CanBan:                ownIsCreator || own >= banLvl,
 		CanChangePowerLevels:  ownIsCreator || own >= plLvl,
 		CanNotifyRoom:         ownIsCreator || own >= pl.Notifications.Room(),
+		CanRedactMembers:      ownIsCreator || own >= hicli.MemberRedactionLevel(pl),
 	}
 }
 
@@ -147,7 +151,16 @@ func (s *Service) setMembership(ctx context.Context, params jsoncmd.SetMembershi
 
 // KickUser removes userID from roomID with an optional reason.
 func (s *Service) KickUser(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string) error {
-	_, err := s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "kick", RoomID: roomID, UserID: userID, Reason: reason})
+	return s.KickUserWithOptions(ctx, roomID, userID, reason, false)
+}
+
+// KickUserWithOptions can also ask servers and clients to redact what the user
+// sent since joining (MSC4293).
+func (s *Service) KickUserWithOptions(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error {
+	_, err := s.setMembership(ctx, jsoncmd.SetMembershipParams{
+		Action: "kick", RoomID: roomID, UserID: userID, Reason: reason,
+		MSC4293RedactEvents: redactEvents,
+	})
 	return err
 }
 
@@ -156,8 +169,8 @@ func (s *Service) BanUser(ctx context.Context, roomID id.RoomID, userID id.UserI
 	return s.BanUserWithOptions(ctx, roomID, userID, reason, false)
 }
 
-// BanUserWithOptions can suggest hiding the user's messages (MSC4293).
-// This flag does not issue redactions or guarantee that clients hide them.
+// BanUserWithOptions can also ask servers and clients to redact what the user
+// sent since joining (MSC4293).
 func (s *Service) BanUserWithOptions(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error {
 	_, err := s.setMembership(ctx, jsoncmd.SetMembershipParams{
 		Action: "ban", RoomID: roomID, UserID: userID, Reason: reason,
