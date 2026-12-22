@@ -230,7 +230,7 @@ func (a *App) callsSupported() bool {
 	if a.rtcSupportFn != nil {
 		return a.rtcSupportFn().Available()
 	}
-	return a.matrix != nil && a.matrix.RTCSupport().Available()
+	return a.matrix != nil && a.matrix.Calls().RTCSupport().Available()
 }
 
 // callStageVisible reports whether the active call's stage is open for roomID.
@@ -446,8 +446,8 @@ func (a *App) joinCall(cx *core.Scope, roomID id.RoomID) {
 
 func (a *App) joinCallWithRoute(cx *core.Scope, roomID id.RoomID, route matrix.CallRoute) {
 	root := a.callScope(cx)
-	svc := a.matrix
-	if failure, missing := rtc.Availability(root, svc); failure != state.CallFailureNone {
+	calls := a.matrix.Calls()
+	if failure, missing := rtc.Availability(root, calls); failure != state.CallFailureNone {
 		a.showToast(a.callFailureText(locales.For(root), state.ActiveCall{Failure: failure, Missing: featureNames(missing)}))
 		return
 	}
@@ -455,7 +455,7 @@ func (a *App) joinCallWithRoute(cx *core.Scope, roomID id.RoomID, route matrix.C
 	account, name, prefs := a.activeAccountKey(), a.roomName(roomID), a.audioPrefs()
 	prefs.Route = route
 	go func() {
-		if err := a.calls.Join(root, svc, account, roomID, name, prefs); err != nil && !errors.Is(err, context.Canceled) {
+		if err := a.calls.Join(root, calls, account, roomID, name, prefs); err != nil && !errors.Is(err, context.Canceled) {
 			log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to join call")
 		}
 	}()
@@ -597,7 +597,7 @@ func (a *App) callStatusText(msgs locales.Messages) string {
 
 func (a *App) memberName(roomID id.RoomID, userID id.UserID) string {
 	if a.matrix != nil {
-		if name := a.matrix.MemberDisplayName(roomID, userID); name != "" {
+		if name := a.matrix.Calls().MemberDisplayName(roomID, userID); name != "" {
 			return name
 		}
 	}

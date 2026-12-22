@@ -445,7 +445,7 @@ func (a *App) incomingCallCard(cx *core.Scope, item func() state.IncomingCall, _
 		c := item()
 		if svc := a.matrix; svc != nil {
 			go func() {
-				if err := svc.DeclineCall(context.Background(), c.RoomID, c.InviteID); err != nil {
+				if err := svc.Calls().DeclineCall(context.Background(), c.RoomID, c.InviteID); err != nil {
 					log.Warn().Err(err).Msg("Failed to decline call")
 				}
 			}()

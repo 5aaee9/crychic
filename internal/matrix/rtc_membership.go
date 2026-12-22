@@ -286,12 +286,12 @@ const (
 )
 
 // BeginCall opens the call slot when the user may, and returns this device's session.
-func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession, error) {
+func (s *Calls) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession, error) {
 	return s.BeginCallWithRoute(ctx, roomID, CallRouteDefault)
 }
 
 // BeginCallWithRoute opens the call slot using route to override the default transport policy.
-func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, route CallRoute) (*CallSession, error) {
+func (s *Calls) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, route CallRoute) (*CallSession, error) {
 	sup := s.RTCSupport()
 	if !sup.Available() {
 		return nil, &RTCUnavailableError{Missing: sup.Missing}
@@ -302,7 +302,7 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 	if busy {
 		return nil, ErrAlreadyInCall
 	}
-	encrypted := s.roomIsEncrypted(roomID)
+	encrypted := s.RoomIsEncrypted(roomID)
 	evts, err := s.sticky.Events(ctx, roomID)
 	if err != nil {
 		return nil, err
@@ -417,7 +417,7 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 			return token, err
 		})
 		if err != nil {
-			return nil, &CallTokenError{Issuer: s.selfUserID().Homeserver(), Err: err}
+			return nil, &CallTokenError{Issuer: s.SelfUserID().Homeserver(), Err: err}
 		}
 	}
 
@@ -426,8 +426,8 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 		slot:              slot,
 		RoomID:            roomID,
 		MemberID:          memberID,
-		UserID:            s.selfUserID(),
-		DeviceID:          s.client.Client.DeviceID,
+		UserID:            s.SelfUserID(),
+		DeviceID:          s.client().Client.DeviceID,
 		SFU:               sfu,
 		FullMesh:          fullMesh,
 		FullMeshRelayOnly: fullMeshRelayOnly,
@@ -451,7 +451,7 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 }
 
 // EndCall leaves the call this account is in, if any.
-func (s *Service) EndCall(ctx context.Context, code string) error {
+func (s *Calls) EndCall(ctx context.Context, code string) error {
 	s.callMu.Lock()
 	c := s.call
 	s.callMu.Unlock()
@@ -462,7 +462,7 @@ func (s *Service) EndCall(ctx context.Context, code string) error {
 }
 
 // LeaveCall leaves c; a newer session that replaced it is left alone.
-func (s *Service) LeaveCall(ctx context.Context, c *CallSession, code string) error {
+func (s *Calls) LeaveCall(ctx context.Context, c *CallSession, code string) error {
 	s.callMu.Lock()
 	if s.call == c {
 		s.call = nil
@@ -476,7 +476,8 @@ const callLeaveOnExitTimeout = 3 * time.Second
 // callTickTimeout bounds one renewal, so leaving never waits on a stalled request.
 const callTickTimeout = 10 * time.Second
 
-func (s *Service) leaveCallOnExit() {
+// LeaveOnExit leaves the call before the client stops, which needs the network.
+func (s *Calls) LeaveOnExit() {
 	ctx, cancel := context.WithTimeout(context.Background(), callLeaveOnExitTimeout)
 	defer cancel()
 	if err := s.EndCall(ctx, LeaveReasonLeave); err != nil {
@@ -520,26 +521,33 @@ func hasMeshOnlyMember(members []rtcMember) bool {
 	return false
 }
 
-func (s *Service) directCallPrefs() config.DirectCallPrefs {
-	if s.prefs == nil {
+func (s *Calls) directCallPrefs() config.DirectCallPrefs {
+	prefs := s.prefs()
+	if prefs == nil {
 		return config.DirectCallPrefs{}
 	}
-	return s.prefs.Get().DirectCalls
+	return prefs.Get().DirectCalls
 }
 
 // ActiveCall returns the call this account is in, or nil.
-func (s *Service) ActiveCall() *CallSession {
+func (s *Calls) ActiveCall() *CallSession {
 	s.callMu.Lock()
 	defer s.callMu.Unlock()
 	return s.call
 }
 
 // CanEnableCalls reports whether the user may turn calls on in roomID.
-func (s *Service) CanEnableCalls(ctx context.Context, roomID id.RoomID) bool {
+func (s *Calls) CanEnableCalls(ctx context.Context, roomID id.RoomID) bool {
 	return s.canSendState(ctx, roomID, event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType})
 }
 
-func (s *Service) openCallSlot(ctx context.Context, roomID id.RoomID, encrypted bool) error {
+func (s *Calls) canSendState(ctx context.Context, roomID id.RoomID, typ event.Type) bool {
+	self := s.SelfUserID()
+	pl := s.host.PowerLevels(ctx, roomID)
+	return self != "" && pl != nil && pl.GetUserLevel(self) >= pl.GetEventLevel(typ)
+}
+
+func (s *Calls) openCallSlot(ctx context.Context, roomID id.RoomID, encrypted bool) error {
 	types := rtcwire.Stable
 	slotType := event.Type{Type: types.Slot, Class: event.StateEventType}
 	if !s.canSendState(ctx, roomID, slotType) {
@@ -549,13 +557,13 @@ func (s *Service) openCallSlot(ctx context.Context, roomID id.RoomID, encrypted 
 	if encrypted {
 		content.Encryption = &rtcwire.SlotEncryption{Type: types.PerMember}
 	}
-	_, err := s.client.Client.SendStateEvent(ctx, roomID, slotType, rtcwire.SpecSlot, &content)
+	_, err := s.client().Client.SendStateEvent(ctx, roomID, slotType, rtcwire.SpecSlot, &content)
 	return err
 }
 
 // callSFUCandidates returns the homeserver's own SFU, else every distinct SFU
 // the members publish on, which MSC4195 lets this device borrow.
-func (s *Service) callSFUCandidates(ctx context.Context, members []rtcMember) ([]CallSFU, error) {
+func (s *Calls) callSFUCandidates(ctx context.Context, members []rtcMember) ([]CallSFU, error) {
 	transports, err := s.RTCTransports(ctx)
 	if err == nil {
 		return []CallSFU{{URL: transports[0]}}, nil
@@ -625,7 +633,7 @@ func (e *CallTokenError) Error() string { return "call token from " + e.Issuer +
 func (e *CallTokenError) Unwrap() error { return e.Err }
 
 // CallToken asks the homeserver for a LiveKit token for sfu.
-func (s *Service) CallToken(ctx context.Context, c *CallSession, sfu CallSFU) (string, error) {
+func (s *Calls) CallToken(ctx context.Context, c *CallSession, sfu CallSFU) (string, error) {
 	if sfu == c.SFU {
 		if t := c.pendingToken.Swap(nil); t != nil {
 			return *t, nil
@@ -643,7 +651,7 @@ func (s *Service) CallToken(ctx context.Context, c *CallSession, sfu CallSFU) (s
 }
 
 type serviceSignaler struct {
-	s       *Service
+	s       *Calls
 	delayed delayed.API
 }
 
@@ -653,16 +661,16 @@ func (g serviceSignaler) sendMember(ctx context.Context, roomID id.RoomID, conte
 }
 
 func (g serviceSignaler) scheduleLeave(ctx context.Context, roomID id.RoomID, content rtcwire.Membership, delay time.Duration) (id.DelayID, error) {
-	evtType, payload, err := g.s.client.EncryptForRoom(ctx, roomID, event.Type{Type: rtcwire.Stable.Member, Class: event.MessageEventType}, &content)
+	evtType, payload, err := g.s.client().EncryptForRoom(ctx, roomID, event.Type{Type: rtcwire.Stable.Member, Class: event.MessageEventType}, &content)
 	if err != nil {
 		return "", err
 	}
-	txnID := "crychic-rtc-" + g.s.client.Client.TxnID()
-	return delayed.Schedule(ctx, g.s.client.Client, g.delayed, roomID, evtType, payload, delay, callMemberSticky, txnID)
+	txnID := "crychic-rtc-" + g.s.client().Client.TxnID()
+	return delayed.Schedule(ctx, g.s.client().Client, g.delayed, roomID, evtType, payload, delay, callMemberSticky, txnID)
 }
 
 func (g serviceSignaler) updateLeave(ctx context.Context, delayID id.DelayID, action event.DelayAction) error {
-	return delayed.Update(ctx, g.s.client.Client, g.delayed, delayID, action)
+	return delayed.Update(ctx, g.s.client().Client, g.delayed, delayID, action)
 }
 
 func (g serviceSignaler) delegateLeave(ctx context.Context, req *mautrix.ReqRTCLivekitDelegateDelayedLeave) error {
@@ -670,10 +678,10 @@ func (g serviceSignaler) delegateLeave(ctx context.Context, req *mautrix.ReqRTCL
 }
 
 // ownDeviceMembers lists the member IDs this device already holds in members.
-func (s *Service) ownDeviceMembers(ctx context.Context, roomID id.RoomID, members []rtcMember) []string {
-	return deviceMembers(members, s.selfUserID(), s.client.Client.DeviceID, func(m rtcMember) bool {
+func (s *Calls) ownDeviceMembers(ctx context.Context, roomID id.RoomID, members []rtcMember) []string {
+	return deviceMembers(members, s.SelfUserID(), s.client().Client.DeviceID, func(m rtcMember) bool {
 		// Only encrypted members reach here, so crypto is loaded.
-		return s.memberSenderKey(ctx, roomID, m) == s.client.Crypto.OwnIdentity().IdentityKey
+		return s.memberSenderKey(ctx, roomID, m) == s.client().Crypto.OwnIdentity().IdentityKey
 	})
 }
 

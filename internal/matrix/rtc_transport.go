@@ -73,13 +73,13 @@ func parseRTCSupport(versions *mautrix.RespVersions, support delayed.Support) RT
 }
 
 // RTCSupport returns the homeserver's MatrixRTC support for the account.
-func (s *Service) RTCSupport() RTCSupport {
-	caps := s.ServerCapabilities()
+func (s *Calls) RTCSupport() RTCSupport {
+	delayedEvents := s.host.DelayedEvents()
 	var versions *mautrix.RespVersions
-	if s.client != nil && s.client.Client != nil {
-		versions = s.client.Client.SpecVersions
+	if s.client() != nil && s.client().Client != nil {
+		versions = s.client().Client.SpecVersions
 	}
-	return parseRTCSupport(versions, caps.DelayedEvents)
+	return parseRTCSupport(versions, delayedEvents)
 }
 
 // ErrRTCUnsupported means the homeserver lacks a feature calls need.
@@ -105,11 +105,11 @@ func validURL(raw, scheme string) bool {
 }
 
 // RTCTransports returns the LiveKit SFU URLs the homeserver offers.
-func (s *Service) RTCTransports(ctx context.Context) ([]string, error) {
-	if s.client == nil || s.client.API == nil {
+func (s *Calls) RTCTransports(ctx context.Context) ([]string, error) {
+	if s.client() == nil || s.client().API == nil {
 		return nil, mxerr.ErrClientUnavailable
 	}
-	resp, err := s.client.API.GetRTCTransports(ctx)
+	resp, err := s.client().API.GetRTCTransports(ctx)
 	switch {
 	case errors.Is(err, hicli.ErrMatrixRTCUnsupported):
 		return nil, ErrRTCUnsupported
@@ -126,11 +126,11 @@ func (s *Service) RTCTransports(ctx context.Context) ([]string, error) {
 }
 
 // LiveKitToken returns a LiveKit JWT for the SFU at req.URL.
-func (s *Service) LiveKitToken(ctx context.Context, req *mautrix.ReqRTCLivekitGetToken) (string, error) {
-	if s.client == nil || s.client.API == nil {
+func (s *Calls) LiveKitToken(ctx context.Context, req *mautrix.ReqRTCLivekitGetToken) (string, error) {
+	if s.client() == nil || s.client().API == nil {
 		return "", mxerr.ErrClientUnavailable
 	}
-	resp, err := s.client.API.RTCLivekitGetToken(ctx, req)
+	resp, err := s.client().API.RTCLivekitGetToken(ctx, req)
 	if errors.Is(err, hicli.ErrMatrixRTCUnsupported) {
 		return "", ErrRTCUnsupported
 	} else if err != nil {
@@ -143,10 +143,10 @@ func (s *Service) LiveKitToken(ctx context.Context, req *mautrix.ReqRTCLivekitGe
 }
 
 // delegateDelayedLeave hands a scheduled leave to the homeserver for the SFU at req.URL.
-func (s *Service) delegateDelayedLeave(ctx context.Context, req *mautrix.ReqRTCLivekitDelegateDelayedLeave) error {
-	if s.client == nil || s.client.API == nil {
+func (s *Calls) delegateDelayedLeave(ctx context.Context, req *mautrix.ReqRTCLivekitDelegateDelayedLeave) error {
+	if s.client() == nil || s.client().API == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	_, err := s.client.API.RTCLivekitDelegateDelayedLeave(ctx, req)
+	_, err := s.client().API.RTCLivekitDelegateDelayedLeave(ctx, req)
 	return err
 }

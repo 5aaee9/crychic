@@ -26,6 +26,7 @@ import (
 	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/dbguard"
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/lru"
 	"crychic/internal/matrix/sticky"
 	"crychic/internal/netfault"
@@ -157,15 +158,7 @@ type Service struct {
 
 	// sticky holds the rooms' MSC4354 sticky events.
 	sticky *sticky.Tracker
-	// rtc holds the rooms' call memberships.
-	rtc rtcTracker
-	// call is this device's call membership, nil outside a call.
-	callMu       sync.Mutex
-	call         *CallSession
-	callObserver CallObserver
-	callKeys     callKeyStore
-	// mesh routes MSC4575 full mesh signals to the call.
-	mesh meshState
+	calls  *Calls
 
 	mu                sync.Mutex
 	initialLoaded     bool
@@ -283,8 +276,48 @@ func NewLocalService(store *state.Store) *Service {
 // initFeatures builds the features that outlive a session. They look the client
 // up on each use, because Logout replaces it.
 func (s *Service) initFeatures() {
-	s.sticky = sticky.New(func() *hicli.HiClient { return s.client }, s.isIgnoredSender)
+	client := func() *hicli.HiClient { return s.client }
+	s.sticky = sticky.New(client, s.isIgnoredSender)
+	s.calls = newCalls(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky)
 }
+
+// Calls returns the account's calls.
+func (s *Service) Calls() *Calls { return s.calls }
+
+// callHost gives calls the parts of the service they need.
+type callHost struct{ s *Service }
+
+func (h callHost) MemberName(roomID id.RoomID, userID id.UserID) string {
+	return h.s.resolveMemberName(roomID, userID)
+}
+
+func (h callHost) MemberAvatar(roomID id.RoomID, userID id.UserID) id.ContentURIString {
+	return h.s.resolveMemberAvatar(roomID, userID)
+}
+
+func (h callHost) PowerLevels(ctx context.Context, roomID id.RoomID) *event.PowerLevelsEventContent {
+	return h.s.roomPowerLevels(ctx, roomID)
+}
+
+func (h callHost) IsIgnored(userID id.UserID) bool { return h.s.isIgnoredSender(userID) }
+
+func (h callHost) DelayedEvents() delayed.Support { return h.s.ServerCapabilities().DelayedEvents }
+
+func (h callHost) Notify() { h.s.notify() }
+
+func (h callHost) IncomingCall(in state.IncomingCall) {
+	h.s.notifications.show(Notification{
+		RoomID:    in.RoomID,
+		RoomName:  in.RoomName,
+		IsDM:      in.IsDM,
+		IsCall:    true,
+		Sender:    in.Name,
+		AvatarMXC: in.AvatarMXC,
+		Sound:     in.Ring,
+	})
+}
+
+func (h callHost) IncomingCallEnded(roomID id.RoomID) { h.s.notifications.dismiss(roomID) }
 
 func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
 	s.localCredentialProtection.Store(uint32(LocalCredentialProtectionUnknown))

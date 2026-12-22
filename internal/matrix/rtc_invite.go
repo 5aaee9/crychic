@@ -165,22 +165,22 @@ func (a rtcActs) nextInviteChange() time.Time {
 	return next
 }
 
-func (s *Service) canNotifyRoom(ctx context.Context, roomID id.RoomID) func(id.UserID) bool {
-	pl := s.roomPowerLevels(ctx, roomID)
+func (s *Calls) canNotifyRoom(ctx context.Context, roomID id.RoomID) func(id.UserID) bool {
+	pl := s.host.PowerLevels(ctx, roomID)
 	return func(u id.UserID) bool {
 		return pl != nil && pl.GetUserLevel(u) >= pl.Notifications.Room()
 	}
 }
 
 // InviteToCall rings the room's members about this account's call.
-func (s *Service) InviteToCall(ctx context.Context, c *CallSession) error {
+func (s *Calls) InviteToCall(ctx context.Context, c *CallSession) error {
 	roomID := c.RoomID
 	dm := s.RoomDMUser(roomID)
 	mentions := &event.Mentions{}
 	switch {
 	case dm != "":
 		mentions.UserIDs = []id.UserID{dm}
-	case s.canNotifyRoom(ctx, roomID)(s.selfUserID()):
+	case s.canNotifyRoom(ctx, roomID)(s.SelfUserID()):
 		mentions.Room = true
 	default:
 		return nil
@@ -188,23 +188,23 @@ func (s *Service) InviteToCall(ctx context.Context, c *CallSession) error {
 	return s.sendCallNotification(ctx, c, mentions)
 }
 
-func (s *Service) sendCallNotification(ctx context.Context, c *CallSession, mentions *event.Mentions) error {
+func (s *Calls) sendCallNotification(ctx context.Context, c *CallSession, mentions *event.Mentions) error {
 	content := rtcwire.NewInvite(c.slot.id, mentions, time.Now())
 	return s.sendCallAction(ctx, c.RoomID, rtcwire.InviteType, &content)
 }
 
 // WithdrawCallInvite takes back this account's invite to the room's call.
-func (s *Service) WithdrawCallInvite(ctx context.Context, c *CallSession) error {
+func (s *Calls) WithdrawCallInvite(ctx context.Context, c *CallSession) error {
 	return s.sendCallNotification(ctx, c, nil)
 }
 
 // DeclineCall declines the invite inviteID to the room's call.
-func (s *Service) DeclineCall(ctx context.Context, roomID id.RoomID, inviteID id.EventID) error {
+func (s *Calls) DeclineCall(ctx context.Context, roomID id.RoomID, inviteID id.EventID) error {
 	content := rtcwire.NewDecline(inviteID)
 	return s.sendCallAction(ctx, roomID, rtcwire.DeclineType, &content)
 }
 
-func (s *Service) sendCallAction(ctx context.Context, roomID id.RoomID, kind string, content any) error {
+func (s *Calls) sendCallAction(ctx context.Context, roomID id.RoomID, kind string, content any) error {
 	var err error
 	if s.sticky.Supported() {
 		_, err = s.sticky.Send(ctx, roomID, kind, content, callInviteSticky)
@@ -218,12 +218,12 @@ func (s *Service) sendCallAction(ctx context.Context, roomID id.RoomID, kind str
 // where a homeserver without sticky events cannot send a sticky one. It sends
 // directly after hicli.Encrypt rather than via hicli.Send so ephemeral call
 // signals do not create local timeline echoes or enter the message send queue.
-func (s *Service) sendPlainMessage(ctx context.Context, roomID id.RoomID, kind string, content any) (id.EventID, error) {
-	typ, payload, err := s.client.EncryptForRoom(ctx, roomID, event.Type{Type: kind, Class: event.MessageEventType}, content)
+func (s *Calls) sendPlainMessage(ctx context.Context, roomID id.RoomID, kind string, content any) (id.EventID, error) {
+	typ, payload, err := s.client().EncryptForRoom(ctx, roomID, event.Type{Type: kind, Class: event.MessageEventType}, content)
 	if err != nil {
 		return "", err
 	}
-	resp, err := s.client.Client.SendMessageEvent(ctx, roomID, typ, payload)
+	resp, err := s.client().Client.SendMessageEvent(ctx, roomID, typ, payload)
 	if err != nil {
 		return "", err
 	}
@@ -236,10 +236,10 @@ func callAction(e *database.Event) bool {
 
 // Older clients send ordinary timeline events. Keep them only for the ringing
 // window, outside the homeserver's sticky map and its persistent cache.
-func (s *Service) trackCallActions(roomID id.RoomID, events []*database.Event) {
+func (s *Calls) trackCallActions(roomID id.RoomID, events []*database.Event) {
 	now := s.sticky.Now()
 	for _, evt := range events {
-		if !callAction(evt) || evt.StickyDuration.Duration > 0 || evt.RedactedBy != "" || s.isIgnoredSender(evt.Sender) {
+		if !callAction(evt) || evt.StickyDuration.Duration > 0 || evt.RedactedBy != "" || s.host.IsIgnored(evt.Sender) {
 			continue
 		}
 		until := evt.Timestamp.Add(callInviteSticky)

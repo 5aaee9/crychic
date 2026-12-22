@@ -111,7 +111,7 @@ func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession
 		t.Fatal(err)
 	}
 
-	return s.BeginCallWithRoute(ctx, room, f.route)
+	return s.calls.BeginCallWithRoute(ctx, room, f.route)
 }
 
 // Without any call server, a sticky direct chat call joins over full mesh under default settings.
@@ -214,7 +214,7 @@ func meshTestService(t *testing.T) (*Service, *CallSession) {
 	t.Helper()
 	s := newHicliTestService(t, http.NotFoundHandler())
 	c := &CallSession{RoomID: "!room:x", MemberID: "me", UserID: "@me:x", DeviceID: "ME", FullMesh: true, slot: callSlotState{id: rtcwire.ElementSlot, eventType: rtcwire.Unstable.Member, exists: true, open: true}}
-	s.call = c
+	s.calls.call = c
 	return s, c
 }
 
@@ -231,7 +231,7 @@ func TestAcceptMeshChecksSession(t *testing.T) {
 	if err := json.Unmarshal(raw, &bob); err != nil {
 		t.Fatal(err)
 	}
-	s.rtc.set(c.RoomID, []rtcMember{{Event: sticky.Event{RoomID: c.RoomID, Sender: "@bob:x"}, Content: bob}})
+	s.calls.rtc.set(c.RoomID, []rtcMember{{Event: sticky.Event{RoomID: c.RoomID, Sender: "@bob:x"}, Content: bob}})
 
 	for name, tc := range map[string]struct {
 		edit   func(*pendingMesh)
@@ -247,18 +247,18 @@ func TestAcceptMeshChecksSession(t *testing.T) {
 	} {
 		p := pendingMesh{sender: "@bob:x", senderKey: "key", kind: rtcwire.MeshSubscribe, msg: meshMessage(c, "bob-member"), at: time.Now()}
 		tc.edit(&p)
-		if _, reason := s.acceptMesh(ctx, p, false); reason != tc.reason {
+		if _, reason := s.calls.acceptMesh(ctx, p, false); reason != tc.reason {
 			t.Errorf("%s: reason %q, want %q", name, reason, tc.reason)
 		}
 	}
 
 	c.FullMesh = false
 	p := pendingMesh{sender: "@bob:x", kind: rtcwire.MeshSubscribe, msg: meshMessage(c, "bob-member")}
-	if _, reason := s.acceptMesh(ctx, p, false); reason != "not_in_session" {
+	if _, reason := s.calls.acceptMesh(ctx, p, false); reason != "not_in_session" {
 		t.Fatalf("with full mesh off: %q", reason)
 	}
-	s.call = nil
-	if _, reason := s.acceptMesh(ctx, p, false); reason != "not_in_session" {
+	s.calls.call = nil
+	if _, reason := s.calls.acceptMesh(ctx, p, false); reason != "not_in_session" {
 		t.Fatalf("without a call: %q", reason)
 	}
 }
@@ -267,23 +267,23 @@ func TestMeshSignalsMustBeEncrypted(t *testing.T) {
 	t.Parallel()
 	s, c := meshTestService(t)
 	var got []MeshSignal
-	s.SetMeshHandler(func(sig MeshSignal) { got = append(got, sig) })
+	s.calls.SetMeshHandler(func(sig MeshSignal) { got = append(got, sig) })
 	msg := meshMessage(c, "ghost")
 	content, _ := json.Marshal(msg)
 	td := &jsoncmd.SyncToDevice{Sender: "@bob:x", Type: event.Type{Type: rtcwire.MeshSubscribe.Type(), Class: event.ToDeviceEventType}, Content: content}
-	s.handleMeshSignal(t.Context(), td, rtcwire.MeshSubscribe)
-	if len(s.mesh.pending) != 0 || len(got) != 0 {
+	s.calls.HandleMesh(t.Context(), td, rtcwire.MeshSubscribe)
+	if len(s.calls.mesh.pending) != 0 || len(got) != 0 {
 		t.Fatal("accepted a cleartext signal")
 	}
 	td.Encrypted, td.SenderKey = true, "key"
-	s.handleMeshSignal(t.Context(), td, rtcwire.MeshSubscribe)
-	if len(s.mesh.pending) != 1 {
-		t.Fatalf("held %d subscribes from an unknown member, want 1", len(s.mesh.pending))
+	s.calls.HandleMesh(t.Context(), td, rtcwire.MeshSubscribe)
+	if len(s.calls.mesh.pending) != 1 {
+		t.Fatalf("held %d subscribes from an unknown member, want 1", len(s.calls.mesh.pending))
 	}
 	// Only a subscribe may arrive before its sender's membership.
 	td.Type.Type = rtcwire.MeshClose.Type()
-	s.handleMeshSignal(t.Context(), td, rtcwire.MeshClose)
-	if len(s.mesh.pending) != 1 || len(got) != 0 {
+	s.calls.HandleMesh(t.Context(), td, rtcwire.MeshClose)
+	if len(s.calls.mesh.pending) != 1 || len(got) != 0 {
 		t.Fatal("held a close from an unknown member")
 	}
 }
@@ -293,28 +293,28 @@ func TestHeldMeshSubscribes(t *testing.T) {
 	s, c := meshTestService(t)
 	start := time.Now()
 	for i := range meshPendingMax + 5 {
-		s.holdMesh(pendingMesh{kind: rtcwire.MeshSubscribe, msg: meshMessage(c, "ghost"), at: start.Add(time.Duration(i) * time.Millisecond)})
+		s.calls.holdMesh(pendingMesh{kind: rtcwire.MeshSubscribe, msg: meshMessage(c, "ghost"), at: start.Add(time.Duration(i) * time.Millisecond)})
 	}
-	if len(s.mesh.pending) != meshPendingMax {
-		t.Fatalf("held %d, want %d", len(s.mesh.pending), meshPendingMax)
+	if len(s.calls.mesh.pending) != meshPendingMax {
+		t.Fatalf("held %d, want %d", len(s.calls.mesh.pending), meshPendingMax)
 	}
-	s.holdMesh(pendingMesh{kind: rtcwire.MeshSubscribe, msg: meshMessage(c, "ghost"), at: start.Add(meshSubscribeGrace + time.Second)})
-	if len(s.mesh.pending) != 1 {
-		t.Fatalf("kept %d expired subscribes", len(s.mesh.pending)-1)
+	s.calls.holdMesh(pendingMesh{kind: rtcwire.MeshSubscribe, msg: meshMessage(c, "ghost"), at: start.Add(meshSubscribeGrace + time.Second)})
+	if len(s.calls.mesh.pending) != 1 {
+		t.Fatalf("kept %d expired subscribes", len(s.calls.mesh.pending)-1)
 	}
 	// A retry for another room leaves it held; one for its room takes it out,
 	// and the member being still unknown holds it again.
-	s.mesh.pending[0].at = time.Now()
-	s.retryHeldMesh(t.Context(), "!other:x")
-	if len(s.mesh.pending) != 1 {
+	s.calls.mesh.pending[0].at = time.Now()
+	s.calls.retryHeldMesh(t.Context(), "!other:x")
+	if len(s.calls.mesh.pending) != 1 {
 		t.Fatal("retried a subscribe for another room")
 	}
-	s.retryHeldMesh(t.Context(), c.RoomID)
-	if len(s.mesh.pending) != 1 {
-		t.Fatalf("held %d after retry, want 1", len(s.mesh.pending))
+	s.calls.retryHeldMesh(t.Context(), c.RoomID)
+	if len(s.calls.mesh.pending) != 1 {
+		t.Fatalf("held %d after retry, want 1", len(s.calls.mesh.pending))
 	}
-	s.SetMeshHandler(nil)
-	if len(s.mesh.pending) != 0 {
+	s.calls.SetMeshHandler(nil)
+	if len(s.calls.mesh.pending) != 0 {
 		t.Fatal("a new handler kept old subscribes")
 	}
 }

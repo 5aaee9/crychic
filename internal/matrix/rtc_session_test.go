@@ -126,7 +126,7 @@ func TestMemberJoinAdmitsEarlierStickyCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	member.RowID = row
-	s.refreshCallsAfterSync(ctx, &jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{room: {
+	s.calls.AfterSync(ctx, &jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{room: {
 		Events: []*database.Event{member},
 		State:  map[event.Type]map[string]database.EventRowID{event.StateMember: {key: row}},
 	}}})

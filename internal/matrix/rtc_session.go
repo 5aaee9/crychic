@@ -174,7 +174,7 @@ func rtcSyncRooms(syncEvt *jsoncmd.SyncComplete, tracked func(id.RoomID) bool) [
 
 // A slot's state key is opaque. Never let an open sibling authorize a closed slot.
 // A running call never switches signaling or media identities on sync.
-func (s *Service) roomCallSlot(ctx context.Context, roomID id.RoomID, encrypted bool, evts []sticky.Event) (callSlotState, []rtcMember) {
+func (s *Calls) roomCallSlot(ctx context.Context, roomID id.RoomID, encrypted bool, evts []sticky.Event) (callSlotState, []rtcMember) {
 	active := s.ActiveCall()
 	pinned := active != nil && active.RoomID == roomID
 	inRoom := func(uid id.UserID) bool { return s.isJoinedMember(ctx, roomID, uid) }
@@ -197,7 +197,7 @@ func (s *Service) roomCallSlot(ctx context.Context, roomID id.RoomID, encrypted 
 			if pinned && active.slot.eventType != "" && active.slot.eventType != typ {
 				continue
 			}
-			evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.Type{Type: typ, Class: event.StateEventType}, slotID)
+			evt, err := s.client().DB.CurrentState.Get(ctx, roomID, event.Type{Type: typ, Class: event.StateEventType}, slotID)
 			if err != nil || evt == nil {
 				continue
 			}
@@ -222,16 +222,13 @@ func (s *Service) roomCallSlot(ctx context.Context, roomID id.RoomID, encrypted 
 	return selected, members
 }
 
-func (s *Service) isJoinedMember(ctx context.Context, roomID id.RoomID, userID id.UserID) bool {
-	evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StateMember, string(userID))
+func (s *Calls) isJoinedMember(ctx context.Context, roomID id.RoomID, userID id.UserID) bool {
+	evt, err := s.client().DB.CurrentState.Get(ctx, roomID, event.StateMember, string(userID))
 	return err == nil && evt != nil && gjson.GetBytes(evt.Content, "membership").Str == string(event.MembershipJoin)
 }
 
-// RoomIsEncrypted reports whether the room uses end-to-end encryption.
-func (s *Service) RoomIsEncrypted(roomID id.RoomID) bool { return s.roomIsEncrypted(roomID) }
-
 // RoomDMUser is the other user of a direct chat, or "" for any other room.
-func (s *Service) RoomDMUser(roomID id.RoomID) id.UserID {
+func (s *Calls) RoomDMUser(roomID id.RoomID) id.UserID {
 	var dm id.UserID
 	s.store.WithRLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
@@ -242,17 +239,22 @@ func (s *Service) RoomDMUser(roomID id.RoomID) id.UserID {
 }
 
 // MemberDisplayName is userID's display name in roomID, or "" when unknown.
-func (s *Service) MemberDisplayName(roomID id.RoomID, userID id.UserID) string {
-	if name := s.resolveMemberName(roomID, userID); name != string(userID) {
+func (s *Calls) MemberDisplayName(roomID id.RoomID, userID id.UserID) string {
+	if name := s.host.MemberName(roomID, userID); name != string(userID) {
 		return name
 	}
 	return ""
 }
 
 // SelfUserID is the account's user ID.
-func (s *Service) SelfUserID() id.UserID { return s.selfUserID() }
+func (s *Calls) SelfUserID() id.UserID {
+	var uid id.UserID
+	s.store.WithRLock(func(st *state.Store) { uid = st.Account.UserID })
+	return uid
+}
 
-func (s *Service) roomIsEncrypted(roomID id.RoomID) bool {
+// RoomIsEncrypted reports whether the room uses end-to-end encryption.
+func (s *Calls) RoomIsEncrypted(roomID id.RoomID) bool {
 	var enc bool
 	s.store.WithRLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
@@ -263,8 +265,8 @@ func (s *Service) roomIsEncrypted(roomID id.RoomID) bool {
 }
 
 // refreshRoomCall recomputes a room's call membership and publishes it.
-func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
-	if s.client == nil || s.client.DB == nil {
+func (s *Calls) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
+	if s.client() == nil || s.client().DB == nil {
 		return
 	}
 	var room bool
@@ -280,7 +282,7 @@ func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 		s.publishIncomingCall(roomID, callInvite{}, false)
 		return
 	}
-	encrypted := s.roomIsEncrypted(roomID)
+	encrypted := s.RoomIsEncrypted(roomID)
 	evts, err := s.sticky.Events(ctx, roomID)
 	if err != nil {
 		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to read call memberships")
@@ -301,7 +303,7 @@ func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 	if !slot.open {
 		acts.invites = nil
 	}
-	self := s.selfUserID()
+	self := s.SelfUserID()
 	inv, incoming := acts.incomingInvite(self, s.canNotifyRoom(ctx, roomID))
 	s.publishIncomingCall(roomID, inv, incoming)
 
@@ -320,18 +322,18 @@ func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 	}
 	s.rtc.schedule(roomID, next, func() {
 		s.refreshRoomCall(context.Background(), roomID)
-		s.notify()
+		s.host.Notify()
 	})
 
 	call := state.RoomCall{Slot: slot.state()}
 	call.Ringing, call.DeclinedBy = acts.outgoingInvite(self)
 	for _, m := range members {
-		name := s.resolveMemberName(roomID, m.Event.Sender)
+		name := s.host.MemberName(roomID, m.Event.Sender)
 		call.Participants = append(call.Participants, state.CallParticipant{
 			UserID:    m.Event.Sender,
 			MemberID:  m.Content.Member.ID,
 			Name:      name,
-			AvatarMXC: s.resolveMemberAvatar(roomID, m.Event.Sender),
+			AvatarMXC: s.host.MemberAvatar(roomID, m.Event.Sender),
 			ColorIdx:  state.ColorIndexFor(string(m.Event.Sender)),
 			Own:       m.Event.Sender == self,
 			JoinedAt:  m.Event.Timestamp,
@@ -351,7 +353,7 @@ type CallMember struct {
 }
 
 // CallMembers returns the joined members.
-func (s *Service) CallMembers(roomID id.RoomID) []CallMember {
+func (s *Calls) CallMembers(roomID id.RoomID) []CallMember {
 	var out []CallMember
 	for _, m := range s.rtc.get(roomID) {
 		cm := CallMember{UserID: m.Event.Sender, DeviceID: m.Content.Member.DeviceID, MemberID: m.Content.Member.ID}
@@ -364,7 +366,7 @@ func (s *Service) CallMembers(roomID id.RoomID) []CallMember {
 	return out
 }
 
-func (s *Service) publishRoomCall(roomID id.RoomID, call state.RoomCall) {
+func (s *Calls) publishRoomCall(roomID id.RoomID, call state.RoomCall) {
 	var changed bool
 	defer func() {
 		if changed {
@@ -395,7 +397,7 @@ func roomCallEqual(a, b state.RoomCall) bool {
 }
 
 // publishIncomingCall records the room's active invite for the incoming-call UI.
-func (s *Service) publishIncomingCall(roomID id.RoomID, inv callInvite, ok bool) {
+func (s *Calls) publishIncomingCall(roomID id.RoomID, inv callInvite, ok bool) {
 	var in state.IncomingCall
 	if ok {
 		var muted bool
@@ -408,15 +410,15 @@ func (s *Service) publishIncomingCall(roomID id.RoomID, inv callInvite, ok bool)
 			muted = r.NotifyLevel == state.RoomNotifyMute
 			in = state.IncomingCall{RoomID: roomID, InviteID: inv.Event.EventID, Sender: inv.Event.Sender, RoomName: r.Name, IsDM: r.DMUserID != "", Until: inv.ActiveUntil}
 		})
-		ok = ok && !muted && s.prefs.AcceptsNotification(string(roomID), in.IsDM)
+		ok = ok && !muted && s.prefs().AcceptsNotification(string(roomID), in.IsDM)
 		for _, m := range s.rtc.get(roomID) {
 			if app := m.Content.Application; app != nil && app.Intent == rtcwire.IntentVideo {
 				in.HasVideo = true
 				break
 			}
 		}
-		in.Name = s.resolveMemberName(roomID, inv.Event.Sender)
-		in.AvatarMXC = s.resolveMemberAvatar(roomID, inv.Event.Sender)
+		in.Name = s.host.MemberName(roomID, inv.Event.Sender)
+		in.AvatarMXC = s.host.MemberAvatar(roomID, inv.Event.Sender)
 		in.Ring = in.IsDM && (inv.Content.NotificationType == "" || inv.Content.NotificationType == rtcwire.Ring)
 	}
 	var announce, dismiss bool
@@ -437,22 +439,14 @@ func (s *Service) publishIncomingCall(roomID id.RoomID, inv callInvite, ok bool)
 		st.CallsRev++
 	})
 	if announce {
-		s.notifications.show(Notification{
-			RoomID:    roomID,
-			RoomName:  in.RoomName,
-			IsDM:      in.IsDM,
-			IsCall:    true,
-			Sender:    in.Name,
-			AvatarMXC: in.AvatarMXC,
-			Sound:     in.Ring,
-		})
+		s.host.IncomingCall(in)
 	} else if dismiss {
-		s.notifications.dismiss(roomID)
+		s.host.IncomingCallEnded(roomID)
 	}
 }
 
-// refreshCallsAfterSync recomputes the call state of the rooms a sync touched.
-func (s *Service) refreshCallsAfterSync(ctx context.Context, syncEvt *jsoncmd.SyncComplete) {
+// AfterSync recomputes the call state of the rooms a sync touched.
+func (s *Calls) AfterSync(ctx context.Context, syncEvt *jsoncmd.SyncComplete) {
 	if syncEvt.ClearState {
 		s.rtc.clear()
 		s.store.WithLock(func(st *state.Store) {
@@ -479,8 +473,8 @@ func (s *Service) refreshCallsAfterSync(ctx context.Context, syncEvt *jsoncmd.Sy
 	}
 }
 
-// refreshCallsAfterDecrypt recomputes rooms whose sticky events were just decrypted.
-func (s *Service) refreshCallsAfterDecrypt(ctx context.Context, roomID id.RoomID, evts []*database.Event) {
+// AfterDecrypt recomputes rooms whose sticky events were just decrypted.
+func (s *Calls) AfterDecrypt(ctx context.Context, roomID id.RoomID, evts []*database.Event) {
 	if slices.ContainsFunc(evts, func(evt *database.Event) bool {
 		return callAction(evt) || evt != nil && evt.StickyDuration.Duration > 0
 	}) {

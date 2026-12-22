@@ -450,7 +450,7 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 	for batch := range s.client.GetInitialSync(ctx, 64, 0) {
 		s.sticky.ApplySync(batch)
 		s.applySyncComplete(batch)
-		s.refreshCallsAfterSync(ctx, batch)
+		s.calls.AfterSync(ctx, batch)
 	}
 	if !s.IsGuest() {
 		s.loadInvitePermissionConfig(ctx)
@@ -500,9 +500,8 @@ func (s *Service) Stop() {
 	s.resetHistorySearch()
 	s.resetHistoryPrune()
 	s.resetLinkPreviewPrefetch()
-	s.leaveCallOnExit()
-	s.rtc.clear()
-	s.callKeys.clear()
+	s.calls.LeaveOnExit()
+	s.calls.Clear()
 	if s.client != nil {
 		s.client.PauseSync()
 		if !s.IsGuest() {

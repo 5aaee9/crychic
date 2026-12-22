@@ -108,6 +108,7 @@ func TestPublishIncomingCall(t *testing.T) {
 	t.Parallel()
 	rec := newRecordedNotifications()
 	s := &Service{store: state.NewStore(), notifications: newNotificationQueue()}
+	s.initFeatures()
 	s.SetNotificationHandler(rec)
 	const dm, muted = id.RoomID("!dm:x"), id.RoomID("!muted:x")
 	s.store.WithLock(func(st *state.Store) {
@@ -115,22 +116,22 @@ func TestPublishIncomingCall(t *testing.T) {
 		st.Rooms[muted] = &state.Room{ID: muted, Name: "Loud", NotifyLevel: state.RoomNotifyMute}
 	})
 	inv := callInvite{Event: sticky.Event{EventID: "$i", Sender: "@bob:x"}, ActiveUntil: stickyNow}
-	s.publishIncomingCall(dm, inv, true)
+	s.calls.publishIncomingCall(dm, inv, true)
 	if n := rec.next(t); !n.IsCall || !n.Sound || n.RoomID != dm {
 		t.Fatalf("notification %+v", n)
 	}
 	// The same invite again announces nothing.
-	s.publishIncomingCall(dm, inv, true)
+	s.calls.publishIncomingCall(dm, inv, true)
 	select {
 	case n := <-rec.shown:
 		t.Fatalf("repeated %+v", n)
 	default:
 	}
-	s.publishIncomingCall(muted, inv, true)
+	s.calls.publishIncomingCall(muted, inv, true)
 	if _, ok := s.store.IncomingCalls[muted]; ok {
 		t.Fatal("muted room rings")
 	}
-	s.publishIncomingCall(dm, callInvite{}, false)
+	s.calls.publishIncomingCall(dm, callInvite{}, false)
 	if _, ok := s.store.IncomingCalls[dm]; ok {
 		t.Fatal("inactive invite kept")
 	}

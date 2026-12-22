@@ -125,7 +125,8 @@ func TestMemberNamesClashAmongJoinedAndInvited(t *testing.T) {
 			t.Errorf("resolveMemberName(%s) = %q, want %q", uid, r, name)
 		}
 	}
-	if got := svc.MemberDisplayName(rid, "@nameless:example.org"); got != "" {
+	svc.initFeatures()
+	if got := svc.calls.MemberDisplayName(rid, "@nameless:example.org"); got != "" {
 		t.Errorf("MemberDisplayName of a member without a name = %q, want empty", got)
 	}
 }

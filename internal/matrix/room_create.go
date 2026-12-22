@@ -98,7 +98,7 @@ func (s *Service) withCallSlot(initial []*event.Event, encrypted bool) []*event.
 	if s == nil {
 		return initial
 	}
-	api := s.RTCSupport().API
+	api := s.calls.RTCSupport().API
 	if api == RTCUnsupported {
 		return initial
 	}

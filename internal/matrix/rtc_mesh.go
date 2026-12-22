@@ -62,14 +62,14 @@ type meshState struct {
 }
 
 // SetMeshHandler sets who receives this account's full mesh signals.
-func (s *Service) SetMeshHandler(fn MeshHandler) {
+func (s *Calls) SetMeshHandler(fn MeshHandler) {
 	s.mesh.mu.Lock()
 	defer s.mesh.mu.Unlock()
 	s.mesh.handler = fn
 	s.mesh.pending = nil
 }
 
-func (s *Service) deliverMesh(sig MeshSignal) {
+func (s *Calls) deliverMesh(sig MeshSignal) {
 	s.mesh.mu.Lock()
 	fn := s.mesh.handler
 	s.mesh.mu.Unlock()
@@ -79,18 +79,18 @@ func (s *Service) deliverMesh(sig MeshSignal) {
 }
 
 // TurnServers returns the homeserver's TURN credentials for call connections.
-func (s *Service) TurnServers(ctx context.Context) (*mautrix.RespTurnServer, error) {
-	if s.client == nil || s.client.Client == nil {
+func (s *Calls) TurnServers(ctx context.Context) (*mautrix.RespTurnServer, error) {
+	if s.client() == nil || s.client().Client == nil {
 		return nil, mxerr.ErrClientUnavailable
 	}
-	return s.client.Client.TurnServer(ctx)
+	return s.client().Client.TurnServer(ctx)
 }
 
 // memberDevice is the device a joined member's event belongs to: the Megolm
 // sender in encrypted rooms, else the device the member claims. It must be
 // cross-signed by its owner. want, if set, is the device the caller expects.
-func (s *Service) memberDevice(ctx context.Context, roomID id.RoomID, m rtcMember, want id.DeviceID, refresh bool) (*id.Device, string) {
-	if s.client == nil || s.client.CryptoStore == nil || s.client.Crypto == nil {
+func (s *Calls) memberDevice(ctx context.Context, roomID id.RoomID, m rtcMember, want id.DeviceID, refresh bool) (*id.Device, string) {
+	if s.client() == nil || s.client().CryptoStore == nil || s.client().Crypto == nil {
 		return nil, "no_crypto"
 	}
 	var d *id.Device
@@ -102,7 +102,7 @@ func (s *Service) memberDevice(ctx context.Context, roomID id.RoomID, m rtcMembe
 			return
 		}
 		if want != "" {
-			d, _ = s.client.CryptoStore.GetDevice(ctx, m.Event.Sender, want)
+			d, _ = s.client().CryptoStore.GetDevice(ctx, m.Event.Sender, want)
 		}
 	}
 	lookup()
@@ -131,7 +131,7 @@ func eventDevice(c rtcwire.Membership) id.DeviceID {
 	return d
 }
 
-func (s *Service) sessionMember(c *CallSession, memberID string) (rtcMember, bool) {
+func (s *Calls) sessionMember(c *CallSession, memberID string) (rtcMember, bool) {
 	for _, m := range s.rtc.get(c.RoomID) {
 		if m.Content.Member.ID == memberID && m.Content.SlotID == c.slot.id {
 			return m, true
@@ -141,7 +141,7 @@ func (s *Service) sessionMember(c *CallSession, memberID string) (rtcMember, boo
 }
 
 // MeshPeerFor authenticates the device a joined member publishes full mesh from.
-func (s *Service) MeshPeerFor(ctx context.Context, c *CallSession, memberID string) (MeshPeer, error) {
+func (s *Calls) MeshPeerFor(ctx context.Context, c *CallSession, memberID string) (MeshPeer, error) {
 	m, ok := s.sessionMember(c, memberID)
 	if !ok {
 		return MeshPeer{}, ErrMeshPeerUnavailable
@@ -159,20 +159,20 @@ func (s *Service) MeshPeerFor(ctx context.Context, c *CallSession, memberID stri
 }
 
 // SendMesh fills in the common properties of msg and sends it, Olm-encrypted, to peer.
-func (s *Service) SendMesh(ctx context.Context, c *CallSession, peer MeshPeer, kind rtcwire.MeshKind, msg rtcwire.MeshMessage) error {
-	if s.client == nil || s.client.Client == nil {
+func (s *Calls) SendMesh(ctx context.Context, c *CallSession, peer MeshPeer, kind rtcwire.MeshKind, msg rtcwire.MeshMessage) error {
+	if s.client() == nil || s.client().Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
 	msg.RoomID, msg.SlotID, msg.MemberID, msg.ClaimedDeviceID, msg.TargetMemberID = c.RoomID, c.slot.id, c.MemberID, c.DeviceID, peer.MemberID
 	req := &mautrix.ReqSendToDevice{Messages: map[id.UserID]map[id.DeviceID]*event.Content{
 		peer.UserID: {peer.DeviceID: &event.Content{Parsed: &msg}},
 	}}
-	_, err := s.client.SendToDevice(ctx, event.Type{Type: kind.Type(), Class: event.ToDeviceEventType}, req, true)
+	_, err := s.client().SendToDevice(ctx, event.Type{Type: kind.Type(), Class: event.ToDeviceEventType}, req, true)
 	return err
 }
 
-// handleMeshSignal checks a full mesh to-device message and hands it on.
-func (s *Service) handleMeshSignal(ctx context.Context, td *jsoncmd.SyncToDevice, kind rtcwire.MeshKind) {
+// HandleMesh checks a full mesh to-device message and hands it on.
+func (s *Calls) HandleMesh(ctx context.Context, td *jsoncmd.SyncToDevice, kind rtcwire.MeshKind) {
 	drop := func(reason string) {
 		s.log.Debug().Stringer("sender", td.Sender).Stringer("type", td.Type).Str("reason", reason).Msg("Dropping full mesh signal")
 	}
@@ -189,7 +189,7 @@ func (s *Service) handleMeshSignal(ctx context.Context, td *jsoncmd.SyncToDevice
 }
 
 // routeMesh delivers p, holds an early subscribe, or retries once the sender's keys are fetched.
-func (s *Service) routeMesh(ctx context.Context, p pendingMesh) {
+func (s *Calls) routeMesh(ctx context.Context, p pendingMesh) {
 	drop := func(reason string) {
 		s.log.Debug().Stringer("sender", p.sender).Stringer("kind", p.kind).Str("member_id", p.msg.MemberID).Str("reason", reason).Msg("Dropping full mesh signal")
 	}
@@ -219,7 +219,7 @@ func (s *Service) routeMesh(ctx context.Context, p pendingMesh) {
 }
 
 // acceptMesh applies MSC4575's checks against the current call and memberships.
-func (s *Service) acceptMesh(ctx context.Context, p pendingMesh, refresh bool) (MeshSignal, string) {
+func (s *Calls) acceptMesh(ctx context.Context, p pendingMesh, refresh bool) (MeshSignal, string) {
 	c := s.ActiveCall()
 	if c == nil || !c.FullMesh || p.msg.RoomID != c.RoomID || p.msg.SlotID != c.slot.id || p.msg.TargetMemberID != c.MemberID {
 		return MeshSignal{}, "not_in_session"
@@ -244,7 +244,7 @@ func (s *Service) acceptMesh(ctx context.Context, p pendingMesh, refresh bool) (
 }
 
 // holdMesh keeps a subscribe until its sender's membership arrives.
-func (s *Service) holdMesh(p pendingMesh) {
+func (s *Calls) holdMesh(p pendingMesh) {
 	s.mesh.mu.Lock()
 	defer s.mesh.mu.Unlock()
 	s.mesh.pending = slices.DeleteFunc(s.mesh.pending, func(o pendingMesh) bool { return p.at.Sub(o.at) > meshSubscribeGrace })
@@ -255,7 +255,7 @@ func (s *Service) holdMesh(p pendingMesh) {
 }
 
 // retryHeldMesh delivers the held subscribes whose memberships have arrived.
-func (s *Service) retryHeldMesh(ctx context.Context, roomID id.RoomID) {
+func (s *Calls) retryHeldMesh(ctx context.Context, roomID id.RoomID) {
 	now := time.Now()
 	s.mesh.mu.Lock()
 	var held []pendingMesh

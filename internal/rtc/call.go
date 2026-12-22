@@ -157,7 +157,7 @@ func (c *Controller) update(fn func(st *state.ActiveCall)) {
 }
 
 // Availability says why a call cannot start here, or CallFailureNone.
-func Availability(cx *core.Scope, svc *matrix.Service) (state.CallFailure, []matrix.RTCFeature) {
+func Availability(cx *core.Scope, svc *matrix.Calls) (state.CallFailure, []matrix.RTCFeature) {
 	if sup := svc.RTCSupport(); !sup.Delayed.Available() {
 		return state.CallFailureServer, sup.Missing
 	}
@@ -168,7 +168,7 @@ func Availability(cx *core.Scope, svc *matrix.Service) (state.CallFailure, []mat
 }
 
 // Join starts this device's call in roomID; it blocks, so run it off the UI thread.
-func (c *Controller) Join(cx *core.Scope, svc *matrix.Service, accountKey string, roomID id.RoomID, roomName string, prefs AudioPrefs) error {
+func (c *Controller) Join(cx *core.Scope, svc *matrix.Calls, accountKey string, roomID id.RoomID, roomName string, prefs AudioPrefs) error {
 	c.mu.Lock()
 	busy := c.call != nil
 	c.mu.Unlock()
@@ -305,7 +305,7 @@ type call struct {
 	stats      callStatsCollector
 	audioPrefs AudioPrefs
 	ctl        *Controller
-	svc        *matrix.Service
+	svc        *matrix.Calls
 	roomID     id.RoomID
 	ctx        context.Context
 	cancel     context.CancelFunc

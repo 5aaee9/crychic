@@ -29,6 +29,7 @@ func newRTCTestService(t *testing.T, url string, versions *mautrix.RespVersions)
 	h.API = &hicli.JSONAPI{HiClient: h}
 	s := &Service{client: h}
 	s.serverCaps = defaultServerCapabilities()
+	s.initFeatures()
 	return s
 }
 
@@ -92,17 +93,17 @@ func TestRTCTransportsAndToken(t *testing.T) {
 	}))
 	defer srv.Close()
 	s := newRTCTestService(t, srv.URL, stableRTCVersions())
-	urls, err := s.RTCTransports(t.Context())
+	urls, err := s.calls.RTCTransports(t.Context())
 	if err != nil || !slices.Equal(urls, []string{"wss://sfu"}) {
 		t.Fatalf("transports: %v %v", err, urls)
 	}
-	jwt, err := s.LiveKitToken(t.Context(), &mautrix.ReqRTCLivekitGetToken{URL: urls[0], RoomID: "!r:x", SlotID: rtcwire.ElementSlot, MemberID: "m"})
+	jwt, err := s.calls.LiveKitToken(t.Context(), &mautrix.ReqRTCLivekitGetToken{URL: urls[0], RoomID: "!r:x", SlotID: rtcwire.ElementSlot, MemberID: "m"})
 	if err != nil || jwt != "tok" {
 		t.Fatalf("token: %v %q", err, jwt)
 	}
 
 	s = newRTCTestService(t, srv.URL, &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV119}})
-	if _, err := s.RTCTransports(t.Context()); !errors.Is(err, ErrRTCUnsupported) {
+	if _, err := s.calls.RTCTransports(t.Context()); !errors.Is(err, ErrRTCUnsupported) {
 		t.Fatalf("no MatrixRTC: %v", err)
 	}
 }

@@ -55,9 +55,9 @@ func TestCallKeyStoreReplacesAndExpires(t *testing.T) {
 
 func TestCallKeyRequiresOlm(t *testing.T) {
 	t.Parallel()
-	s := &Service{}
+	s := &Calls{}
 	raw, _ := json.Marshal(rtcwire.EncryptionKey{RoomID: "!r", MemberID: "m", MediaKey: rtcwire.MediaKey{Key: "AQID", Index: 0}})
-	s.handleCallKey(t.Context(), &jsoncmd.SyncToDevice{Sender: "@a:x", Content: raw})
+	s.HandleKey(t.Context(), &jsoncmd.SyncToDevice{Sender: "@a:x", Content: raw})
 	if len(s.callKeys.forRoom("!r")) != 0 {
 		t.Fatal("cleartext key accepted")
 	}

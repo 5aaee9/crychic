@@ -90,13 +90,13 @@ func (st *callKeyStore) clear() {
 type CallObserver func(roomID id.RoomID)
 
 // SetCallObserver sets who hears about call changes; it runs on sync and decryption.
-func (s *Service) SetCallObserver(fn CallObserver) {
+func (s *Calls) SetCallObserver(fn CallObserver) {
 	s.callMu.Lock()
 	defer s.callMu.Unlock()
 	s.callObserver = fn
 }
 
-func (s *Service) callChanged(roomID id.RoomID) {
+func (s *Calls) callChanged(roomID id.RoomID) {
 	s.callMu.Lock()
 	fn := s.callObserver
 	s.callMu.Unlock()
@@ -105,8 +105,8 @@ func (s *Service) callChanged(roomID id.RoomID) {
 	}
 }
 
-// handleCallKey stores an m.rtc.encryption_key; plain and uncross-signed keys are dropped.
-func (s *Service) handleCallKey(ctx context.Context, td *jsoncmd.SyncToDevice) {
+// HandleKey stores an m.rtc.encryption_key; plain and uncross-signed keys are dropped.
+func (s *Calls) HandleKey(ctx context.Context, td *jsoncmd.SyncToDevice) {
 	if !td.Encrypted || td.SenderKey == "" {
 		s.log.Warn().Stringer("sender", td.Sender).Stringer("type", td.Type).Str("reason", "unencrypted").Msg("Dropping call key")
 		return
@@ -128,7 +128,7 @@ func (s *Service) handleCallKey(ctx context.Context, td *jsoncmd.SyncToDevice) {
 	if reason == "" {
 		return
 	}
-	if s.client == nil || s.client.Crypto == nil {
+	if s.client() == nil || s.client().Crypto == nil {
 		s.log.Warn().Stringer("sender", td.Sender).Stringer("room_id", c.RoomID).Str("member_id", c.MemberID).Str("reason", reason).Msg("Dropping call key")
 		return
 	}
@@ -147,8 +147,8 @@ func (s *Service) handleCallKey(ctx context.Context, td *jsoncmd.SyncToDevice) {
 	}()
 }
 
-func (s *Service) acceptCallKey(ctx context.Context, sender id.UserID, senderKey id.SenderKey, c rtcwire.EncryptionKey, key []byte) string {
-	if s.client == nil || s.client.CryptoStore == nil || s.client.Crypto == nil {
+func (s *Calls) acceptCallKey(ctx context.Context, sender id.UserID, senderKey id.SenderKey, c rtcwire.EncryptionKey, key []byte) string {
+	if s.client() == nil || s.client().CryptoStore == nil || s.client().Crypto == nil {
 		return "no_crypto"
 	}
 	d := s.deviceByIdentityKey(ctx, sender, senderKey)
@@ -172,8 +172,8 @@ func (s *Service) acceptCallKey(ctx context.Context, sender id.UserID, senderKey
 
 // refreshCallUserKeys queries a peer's device and cross-signing keys at most once per cooldown,
 // coalescing concurrent lookups for the same user.
-func (s *Service) refreshCallUserKeys(ctx context.Context, userID id.UserID) bool {
-	client := s.client
+func (s *Calls) refreshCallUserKeys(ctx context.Context, userID id.UserID) bool {
+	client := s.client()
 	if client == nil || client.Crypto == nil || userID == "" {
 		return false
 	}
@@ -215,8 +215,8 @@ func (s *Service) refreshCallUserKeys(ctx context.Context, userID id.UserID) boo
 	return err == nil
 }
 
-func (s *Service) deviceByIdentityKey(ctx context.Context, userID id.UserID, key id.SenderKey) *id.Device {
-	devices, err := s.client.CryptoStore.GetDevices(ctx, userID)
+func (s *Calls) deviceByIdentityKey(ctx context.Context, userID id.UserID, key id.SenderKey) *id.Device {
+	devices, err := s.client().CryptoStore.GetDevices(ctx, userID)
 	if err != nil {
 		return nil
 	}
@@ -228,20 +228,20 @@ func (s *Service) deviceByIdentityKey(ctx context.Context, userID id.UserID, key
 	return nil
 }
 
-func (s *Service) crossSignedDevice(ctx context.Context, d *id.Device) bool {
+func (s *Calls) crossSignedDevice(ctx context.Context, d *id.Device) bool {
 	if d.Deleted {
 		return false
 	}
-	trust, err := s.client.Crypto.ResolveTrustContext(ctx, d)
+	trust, err := s.client().Crypto.ResolveTrustContext(ctx, d)
 	return err == nil && trust >= id.TrustStateCrossSignedUntrusted
 }
 
 // memberSenderKey binds a membership to the device that may send its media keys.
-func (s *Service) memberSenderKey(ctx context.Context, roomID id.RoomID, m rtcMember) id.SenderKey {
+func (s *Calls) memberSenderKey(ctx context.Context, roomID id.RoomID, m rtcMember) id.SenderKey {
 	if m.Event.MegolmSessionID == "" {
 		return ""
 	}
-	sess, err := s.client.CryptoStore.GetGroupSession(ctx, roomID, m.Event.MegolmSessionID)
+	sess, err := s.client().CryptoStore.GetGroupSession(ctx, roomID, m.Event.MegolmSessionID)
 	if err != nil || sess == nil {
 		return ""
 	}
@@ -249,7 +249,7 @@ func (s *Service) memberSenderKey(ctx context.Context, roomID id.RoomID, m rtcMe
 }
 
 // CallKeys returns the received keys whose sender and device match a joined member.
-func (s *Service) CallKeys(ctx context.Context, roomID id.RoomID) []CallKey {
+func (s *Calls) CallKeys(ctx context.Context, roomID id.RoomID) []CallKey {
 	return verifiedCallKeys(s.callKeys.forRoom(roomID), s.rtc.get(roomID), func(m rtcMember) id.SenderKey {
 		return s.memberSenderKey(ctx, roomID, m)
 	})
@@ -277,7 +277,7 @@ func verifiedCallKeys(received []receivedCallKey, members []rtcMember, senderKey
 var ErrNoCallKeyRecipients = errors.New("no call member devices to share the key with")
 
 // SendCallKey sends only to authenticated devices of this session's members.
-func (s *Service) SendCallKey(ctx context.Context, c *CallSession, key []byte, index int) error {
+func (s *Calls) SendCallKey(ctx context.Context, c *CallSession, key []byte, index int) error {
 	mediaKey := rtcwire.MediaKey{Key: base64.RawStdEncoding.EncodeToString(key), Index: index}
 	batch := &mautrix.ReqSendToDevice{Messages: map[id.UserID]map[id.DeviceID]*event.Content{}}
 	recipients := 0
@@ -312,7 +312,7 @@ func (s *Service) SendCallKey(ctx context.Context, c *CallSession, key []byte, i
 	if recipients == 0 {
 		return ErrNoCallKeyRecipients
 	}
-	_, err := s.client.SendToDevice(ctx, event.Type{Type: rtcwire.Stable.EncryptionKey, Class: event.ToDeviceEventType}, batch, true)
+	_, err := s.client().SendToDevice(ctx, event.Type{Type: rtcwire.Stable.EncryptionKey, Class: event.ToDeviceEventType}, batch, true)
 	if err != nil {
 		s.log.Warn().Err(err).Stringer("room_id", c.RoomID).Int("key_index", index).Int("recipients", recipients).Msg("Failed to send call media key to-device")
 		return err
