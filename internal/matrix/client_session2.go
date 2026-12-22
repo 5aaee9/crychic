@@ -67,7 +67,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	// hicli's Stop closes the database the searches use.
 	s.resetHistorySearch()
 	s.resetHistoryPrune()
-	s.resetLinkPreviewPrefetch()
+	s.linkPreviews.prefetch.reset()
 	if cli := s.client; cli != nil {
 		cli.PauseSync()
 		if !cli.IsGuest() {
@@ -119,14 +119,12 @@ func (s *Service) clearMemoryCaches() {
 	if s.userProfiles != nil {
 		s.userProfiles.Clear()
 	}
-	if s.linkPreviews != nil {
-		s.linkPreviews.Clear()
-	}
 	s.mu.Unlock()
 	s.roomState.Clear()
 	s.trust.ClearSenders()
 	s.presence.Clear()
 	s.mediaPreviews.clear()
+	s.linkPreviews.clear()
 	s.imagePacks.clear()
 }
 

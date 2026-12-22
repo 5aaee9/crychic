@@ -11,7 +11,6 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/matrix/lru"
 	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 )
@@ -78,13 +77,7 @@ func (s *Service) LinkPreviewForSend(ctx context.Context, roomID id.RoomID, rawU
 
 func (s *Service) rehostPreviewImage(ctx context.Context, src id.ContentURIString, encrypt bool) (rehostedImage, error) {
 	key := rehostKey{src, encrypt}
-	s.mu.Lock()
-	if s.rehostedPreviewImages == nil {
-		s.rehostedPreviewImages = lru.New[rehostKey, rehostedImage](rehostedPreviewImagesMax)
-	}
-	img, ok := s.rehostedPreviewImages.Get(key)
-	s.mu.Unlock()
-	if ok {
+	if img, ok := s.linkPreviews.rehostedImage(key); ok {
 		return img, nil
 	}
 	raw, mime, err := s.media.FetchOriginalBytes(ctx, src, nil)
@@ -95,7 +88,7 @@ func (s *Service) rehostPreviewImage(ctx context.Context, src id.ContentURIStrin
 	if err != nil {
 		return rehostedImage{}, err
 	}
-	img = rehostedImage{mime: mime, w: w, h: h}
+	img := rehostedImage{mime: mime, w: w, h: h}
 	if t := media.MakeThumbnail(raw); t != nil {
 		raw, img.mime, img.w, img.h = t.Data, t.MIME, t.Width, t.Height
 	}
@@ -103,9 +96,7 @@ func (s *Service) rehostPreviewImage(ctx context.Context, src id.ContentURIStrin
 	if err != nil {
 		return rehostedImage{}, err
 	}
-	s.mu.Lock()
-	s.rehostedPreviewImages.Put(key, img, 0)
-	s.mu.Unlock()
+	s.linkPreviews.putRehosted(key, img)
 	return img, nil
 }
 

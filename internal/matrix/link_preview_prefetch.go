@@ -57,8 +57,7 @@ func (p *linkPreviewPrefetch) open() {
 	p.mu.Unlock()
 }
 
-func (s *Service) resetLinkPreviewPrefetch() {
-	p := &s.linkPreviewPrefetch
+func (p *linkPreviewPrefetch) reset() {
 	p.mu.Lock()
 	if p.cancel != nil {
 		p.cancel()
@@ -83,17 +82,14 @@ func (s *Service) prefetchURLPreviews(jobs []linkPreviewJob) {
 		if !ok || Cautions(j.formatted)&CautionDisguisedLink != 0 {
 			continue
 		}
-		s.mu.Lock()
-		_, cached := s.linkPreviewCacheLocked().Get(j.url)
-		s.mu.Unlock()
-		if !cached {
+		if _, cached := s.linkPreviews.get(j.url); !cached {
 			s.queueLinkPreview(j)
 		}
 	}
 }
 
 func (s *Service) queueLinkPreview(j linkPreviewJob) {
-	p := &s.linkPreviewPrefetch
+	p := &s.linkPreviews.prefetch
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.closed || p.queued[j.url] {
@@ -132,7 +128,7 @@ func (s *Service) runLinkPreviewPrefetch(ctx context.Context) {
 // nextLinkPreview pops the next link, or stops the calling worker when none
 // is left or its session ended.
 func (s *Service) nextLinkPreview(ctx context.Context) (linkPreviewJob, bool) {
-	p := &s.linkPreviewPrefetch
+	p := &s.linkPreviews.prefetch
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if ctx != p.ctx {

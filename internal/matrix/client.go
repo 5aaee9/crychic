@@ -72,9 +72,8 @@ type Service struct {
 
 	media *media.Manager
 
-	historySearch       historySearch
-	historyPrune        historyPruner
-	linkPreviewPrefetch linkPreviewPrefetch
+	historySearch historySearch
+	historyPrune  historyPruner
 
 	onChange        func()
 	onSessionState  func(raw any)
@@ -149,12 +148,8 @@ type Service struct {
 	knownBanners     *lru.Cache[id.UserID, id.ContentURIString]
 	userProfileGroup singleflight.Group
 	ownProfileMu     sync.Mutex
-	// linkPreviews holds nil for URLs known to have no preview.
-	linkPreviews     *lru.Cache[string, *state.LinkPreview]
-	linkPreviewGroup singleflight.Group
-	// rehostedPreviewImages maps server preview images to our uploads.
-	rehostedPreviewImages *lru.Cache[rehostKey, rehostedImage]
-	imagePacks            imagePackCache
+	linkPreviews     linkPreviews
+	imagePacks       imagePackCache
 }
 
 // NewService opens the local database and initializes the Matrix client.
@@ -187,7 +182,6 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 		spaceHierarchyInflight: make(map[id.RoomID]bool),
 		caps:                   capabilities{value: defaultServerCapabilities()},
 		userProfiles:           lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
-		linkPreviews:           lru.NewTTL[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL),
 	}
 	svc.initFeatures()
 	svc.readSaveDebouncer = newDebouncer(&svc.readSaveMu)
@@ -360,7 +354,7 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 	s.sqlDB = sqlDB
 	s.historySearch.open()
 	s.historyPrune.open()
-	s.linkPreviewPrefetch.open()
+	s.linkPreviews.prefetch.open()
 
 	s.client = hicli.New(
 		rawDB,

@@ -385,7 +385,7 @@ func (s *Service) Stop() {
 	// hicli's Stop closes the database the searches use.
 	s.resetHistorySearch()
 	s.resetHistoryPrune()
-	s.resetLinkPreviewPrefetch()
+	s.linkPreviews.prefetch.reset()
 	s.calls.LeaveOnExit()
 	s.calls.Clear()
 	if s.client != nil {

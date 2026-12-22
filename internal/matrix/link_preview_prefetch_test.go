@@ -47,8 +47,8 @@ func TestSyncPrefetchesLinkPreviewsCardsWouldShow(t *testing.T) {
 	})
 	svc := &Service{roomState: testRoomState(nil), store: st, client: &hicli.HiClient{Client: cli}, eventCache: newEventLRU(8)}
 	svc.caps.value.PreviewURLEnabled = true
-	svc.linkPreviewPrefetch.open()
-	defer svc.resetLinkPreviewPrefetch()
+	svc.linkPreviews.prefetch.open()
+	defer svc.linkPreviews.prefetch.reset()
 
 	now := time.Now()
 	msg := func(row database.EventRowID, roomID id.RoomID, content string) *database.Event {
@@ -75,7 +75,7 @@ func TestSyncPrefetchesLinkPreviewsCardsWouldShow(t *testing.T) {
 
 	// Workers leave once every queued link is fetched.
 	idle := func() bool {
-		p := &svc.linkPreviewPrefetch
+		p := &svc.linkPreviews.prefetch
 		p.mu.Lock()
 		defer p.mu.Unlock()
 		return p.workers == 0
@@ -90,7 +90,7 @@ func TestSyncPrefetchesLinkPreviewsCardsWouldShow(t *testing.T) {
 	if p := svc.PeekURLPreview("https://example.org/a"); p == nil || p.Title != "Title of https://example.org/a" {
 		t.Fatalf("cached preview = %+v, want the prefetched one", p)
 	}
-	svc.resetLinkPreviewPrefetch()
+	svc.linkPreviews.prefetch.reset()
 	mu.Lock()
 	defer mu.Unlock()
 	if !slices.Equal(fetched, []string{"https://example.org/a"}) {
@@ -101,7 +101,7 @@ func TestSyncPrefetchesLinkPreviewsCardsWouldShow(t *testing.T) {
 func TestLinkPreviewPrefetchQueueDropsOldestWhenFull(t *testing.T) {
 	t.Parallel()
 	svc := &Service{}
-	p := &svc.linkPreviewPrefetch
+	p := &svc.linkPreviews.prefetch
 	// A started context with no workers left keeps the queue still.
 	p.workers = linkPreviewPrefetchWorkers
 	for i := range linkPreviewPrefetchQueueMax + 2 {
@@ -111,7 +111,7 @@ func TestLinkPreviewPrefetchQueueDropsOldestWhenFull(t *testing.T) {
 	if len(p.queue) != linkPreviewPrefetchQueueMax || p.queue[0].url != string(rune('A'+2)) {
 		t.Fatalf("queue holds %d starting at %q, want %d starting at the third link", len(p.queue), p.queue[0].url, linkPreviewPrefetchQueueMax)
 	}
-	svc.resetLinkPreviewPrefetch()
+	svc.linkPreviews.prefetch.reset()
 	svc.queueLinkPreview(linkPreviewJob{url: "late"})
 	if len(p.queue) != 0 {
 		t.Fatal("a closed prefetch queued a link from the ended session")

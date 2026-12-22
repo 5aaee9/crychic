@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tidwall/gjson"
+	"golang.org/x/sync/singleflight"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -31,6 +33,61 @@ const (
 	linkPreviewCacheTTL = 7 * 24 * time.Hour
 	linkPreviewTimeout  = 15 * time.Second
 )
+
+// linkPreviews holds the previews of links and of the images sent with them.
+type linkPreviews struct {
+	mu sync.Mutex
+	// cache holds nil for URLs known to have no preview.
+	cache *lru.Cache[string, *state.LinkPreview]
+	group singleflight.Group
+	// rehosted maps server preview images to our uploads.
+	rehosted *lru.Cache[rehostKey, rehostedImage]
+	prefetch linkPreviewPrefetch
+}
+
+func (p *linkPreviews) cacheLocked() *lru.Cache[string, *state.LinkPreview] {
+	if p.cache == nil {
+		p.cache = lru.NewTTL[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL)
+	}
+	return p.cache
+}
+
+func (p *linkPreviews) get(rawURL string) (*state.LinkPreview, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.cacheLocked().Get(rawURL)
+}
+
+func (p *linkPreviews) put(rawURL string, preview *state.LinkPreview) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.cacheLocked().Put(rawURL, preview, 0)
+}
+
+func (p *linkPreviews) rehostedImage(key rehostKey) (rehostedImage, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.rehosted == nil {
+		return rehostedImage{}, false
+	}
+	return p.rehosted.Get(key)
+}
+
+func (p *linkPreviews) putRehosted(key rehostKey, img rehostedImage) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.rehosted == nil {
+		p.rehosted = lru.New[rehostKey, rehostedImage](rehostedPreviewImagesMax)
+	}
+	p.rehosted.Put(key, img, 0)
+}
+
+// clear drops the previews but keeps the uploaded images.
+func (p *linkPreviews) clear() {
+	p.mu.Lock()
+	p.cacheLocked().Clear()
+	p.mu.Unlock()
+}
 
 // URLPreviewsAllowed reports whether links in roomID may be sent to the
 // homeserver for previews: the server offers them, the user has not turned
@@ -69,9 +126,9 @@ func urlPreviewsAllowed(caps ServerCapabilities, prefs config.AccountPreferences
 // fetching, so the timeline can reserve its height before the row mounts.
 // Callers check URLPreviewsAllowed first.
 func (s *Service) PeekURLPreview(rawURL string) *state.LinkPreview {
-	s.mu.Lock()
-	p, _ := s.linkPreviewCacheLocked().Peek(rawURL)
-	s.mu.Unlock()
+	s.linkPreviews.mu.Lock()
+	defer s.linkPreviews.mu.Unlock()
+	p, _ := s.linkPreviews.cacheLocked().Peek(rawURL)
 	return p
 }
 
@@ -83,13 +140,10 @@ func (s *Service) URLPreview(ctx context.Context, roomID id.RoomID, rawURL strin
 	if rawURL == "" || !s.URLPreviewsAllowed(roomID) {
 		return nil, nil
 	}
-	s.mu.Lock()
-	cached, ok := s.linkPreviewCacheLocked().Get(rawURL)
-	s.mu.Unlock()
-	if ok {
+	if cached, ok := s.linkPreviews.get(rawURL); ok {
 		return cached, nil
 	}
-	v, err, _ := s.linkPreviewGroup.Do(rawURL, func() (any, error) {
+	v, err, _ := s.linkPreviews.group.Do(rawURL, func() (any, error) {
 		return s.fetchURLPreview(ctx, rawURL)
 	})
 	if err != nil {
@@ -113,11 +167,8 @@ func (s *Service) fetchURLPreview(ctx context.Context, rawURL string) (*state.Li
 	case !isPreviewMiss(err):
 		return nil, err
 	}
-	s.mu.Lock()
-	s.linkPreviewCacheLocked().Put(rawURL, preview, 0)
-	db := s.sqlDB
-	s.mu.Unlock()
-	if err := saveURLPreviewDB(ctx, db, rawURL, preview, time.Now()); err != nil {
+	s.linkPreviews.put(rawURL, preview)
+	if err := saveURLPreviewDB(ctx, s.sqlDB, rawURL, preview, time.Now()); err != nil {
 		s.log.Warn().Err(err).Msg("Failed to persist link preview")
 	}
 	return preview, nil
@@ -183,21 +234,11 @@ func (s *Service) loadURLPreviews(ctx context.Context) {
 		s.log.Warn().Err(err).Msg("Failed to load link previews")
 		return
 	}
-	s.mu.Lock()
-	c := s.linkPreviewCacheLocked()
 	for i, u := range urls {
 		if i < len(previews) {
-			c.Put(u, previews[i], 0)
+			s.linkPreviews.put(u, previews[i])
 		}
 	}
-	s.mu.Unlock()
-}
-
-func (s *Service) linkPreviewCacheLocked() *lru.Cache[string, *state.LinkPreview] {
-	if s.linkPreviews == nil {
-		s.linkPreviews = lru.NewTTL[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL)
-	}
-	return s.linkPreviews
 }
 
 // isPreviewMiss reports whether err is a definitive answer that rawURL has
