@@ -61,6 +61,23 @@ func TestNetMeterCountsTraffic(t *testing.T) {
 	}
 }
 
+func TestStoppedNetMeterRefusesConnections(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests.Add(1) }))
+	defer srv.Close()
+
+	m := newNetMeter()
+	c := &http.Client{}
+	m.meterClient(c)
+	m.stop()
+	if resp, err := c.Get(srv.URL); err == nil {
+		_ = resp.Body.Close()
+	}
+	if n := requests.Load(); n != 0 {
+		t.Fatalf("server got %d requests from a stopped client", n)
+	}
+}
+
 func TestNetMeterSampleAndLatency(t *testing.T) {
 	m := newNetMeter()
 	start := m.lastSample

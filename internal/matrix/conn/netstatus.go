@@ -119,7 +119,7 @@ type netMeter struct {
 	// Unix nanoseconds; 0 when none is.
 	syncDue atomic.Int64
 	// wake cuts short the wait before the next sync attempt; done ends it
-	// when the client stops.
+	// when the client stops, and refuses new connections from then on.
 	wake     chan struct{}
 	done     chan struct{}
 	doneOnce sync.Once
@@ -260,6 +260,11 @@ func (m *netMeter) wrapDial(dial dialFunc) dialFunc {
 		dial = (&net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	}
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		select {
+		case <-m.done:
+			return nil, net.ErrClosed
+		default:
+		}
 		conn, err := dial(ctx, network, addr)
 		if err != nil {
 			return nil, err
