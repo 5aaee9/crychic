@@ -14,11 +14,12 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/matrix/roomstate"
 )
 
 // thirdPartyInviteTestHooks stands in for the Matrix service in tests.
 type thirdPartyInviteTestHooks struct {
-	invites func(roomID id.RoomID) []matrix.PendingThirdPartyInvite
+	invites func(roomID id.RoomID) []roomstate.ThirdPartyInvite
 	caps    func(roomID id.RoomID) matrix.RoomModerationCaps
 	revoke  func(ctx context.Context, roomID id.RoomID, token string) error
 }
@@ -37,7 +38,7 @@ func (a *App) thirdPartyInviteCaps(roomID id.RoomID) matrix.RoomModerationCaps {
 	return a.roomModerationCaps(roomID)
 }
 
-func (a *App) roomPendingThirdPartyInvites(roomID id.RoomID) []matrix.PendingThirdPartyInvite {
+func (a *App) roomPendingThirdPartyInvites(roomID id.RoomID) []roomstate.ThirdPartyInvite {
 	_ = a.rev.Get()
 	if roomID == "" || a.isReadOnlyRoom(roomID) {
 		return nil
@@ -48,7 +49,7 @@ func (a *App) roomPendingThirdPartyInvites(roomID id.RoomID) []matrix.PendingThi
 	if a.matrix == nil {
 		return nil
 	}
-	return a.matrix.GetPendingThirdPartyInvites(context.Background(), roomID)
+	return a.matrix.RoomState().ThirdPartyInvites(context.Background(), roomID)
 }
 
 func (a *App) roomPendingThirdPartyInviteCount(roomID id.RoomID) int {
@@ -62,7 +63,7 @@ func (a *App) roomPendingThirdPartyInviteCount(roomID id.RoomID) int {
 	if a.matrix == nil {
 		return 0
 	}
-	return a.matrix.PendingThirdPartyInviteCount(roomID)
+	return a.matrix.RoomState().ThirdPartyInviteCount(roomID)
 }
 
 func (a *App) revokeThirdPartyInvite(ctx context.Context, svc *matrix.Service, roomID id.RoomID, token string) error {
@@ -85,7 +86,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 		a.pendingInvitesRoomTarget.Set("")
 	}
 
-	revoke := func(rid id.RoomID, inv matrix.PendingThirdPartyInvite, label string) {
+	revoke := func(rid id.RoomID, inv roomstate.ThirdPartyInvite, label string) {
 		if revoking.Get() != "" {
 			return
 		}

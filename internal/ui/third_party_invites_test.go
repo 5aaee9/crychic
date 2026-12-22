@@ -18,6 +18,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/identity"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/state"
 )
 
@@ -112,13 +113,13 @@ func newPendingInvitesTestApp(t *testing.T, caps matrix.RoomModerationCaps, revo
 	t.Helper()
 	a, app := newMutualRoomsUITestApp(t, "en-US")
 	var mu sync.Mutex
-	pending := []matrix.PendingThirdPartyInvite{
+	pending := []roomstate.ThirdPartyInvite{
 		{Token: "tok1", DisplayName: "b...@example.org", Sender: "@alice:example.org", SenderName: "Alice"},
 		{Token: "tok2", DisplayName: "c...@example.org", Sender: "@alice:example.org", SenderName: "Alice"},
 	}
 	var calls []string
 	a.thirdPartyInviteHooks = &thirdPartyInviteTestHooks{
-		invites: func(roomID id.RoomID) []matrix.PendingThirdPartyInvite {
+		invites: func(roomID id.RoomID) []roomstate.ThirdPartyInvite {
 			if roomID != "!r1:example.org" {
 				return nil
 			}
@@ -134,7 +135,7 @@ func newPendingInvitesTestApp(t *testing.T, caps matrix.RoomModerationCaps, revo
 			if revokeErr != nil {
 				return revokeErr
 			}
-			pending = slices.DeleteFunc(pending, func(inv matrix.PendingThirdPartyInvite) bool { return inv.Token == token })
+			pending = slices.DeleteFunc(pending, func(inv roomstate.ThirdPartyInvite) bool { return inv.Token == token })
 			return nil
 		},
 	}

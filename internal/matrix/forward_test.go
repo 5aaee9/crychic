@@ -10,6 +10,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/roomstate"
 
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
@@ -124,7 +125,7 @@ func TestValidForwardContent(t *testing.T) {
 func newForwardTestService(rid id.RoomID) *Service {
 	return &Service{
 		eventCache: newEventLRU(8),
-		roomState:  testRoomState(map[id.RoomID]map[id.UserID]memberMeta{rid: {"@alice:x.org": {DisplayName: "Alice"}}}),
+		roomState:  testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{rid: {"@alice:x.org": {DisplayName: "Alice"}}}),
 	}
 }
 

@@ -33,5 +33,5 @@ func (s *Service) RoomHistorySharing(roomID id.RoomID) HistorySharing {
 		return HistorySharing{}
 	}
 	// A room without the event has the spec's default, shared.
-	return HistorySharing{Shared: hv.value == "" || hv.value.SharedHistory(), EventID: hv.eventID}
+	return HistorySharing{Shared: hv.Value == "" || hv.Value.SharedHistory(), EventID: hv.EventID}
 }

@@ -76,7 +76,7 @@ func (a *App) roomKnockRequestCount(roomID id.RoomID) int {
 	if a.matrix == nil {
 		return 0
 	}
-	return a.matrix.KnockRequestCount(roomID)
+	return a.matrix.RoomState().KnockCount(roomID)
 }
 
 func (a *App) answerKnock(ctx context.Context, svc *matrix.Service, roomID id.RoomID, userID id.UserID, approve bool) (matrix.InviteHistoryNotice, error) {

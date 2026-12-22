@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/roomstate"
 
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
@@ -20,7 +21,7 @@ func TestConvertCallEvents(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!call:example.org")
 	s := &Service{
-		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 			rid: {
 				"@alice:example.org": {DisplayName: "Alice", Membership: "join"},
 				"@bob:example.org":   {DisplayName: "Bob", Membership: "join"},
@@ -212,7 +213,7 @@ func TestRedactedCallEventAndDecryptedSignalingCleanup(t *testing.T) {
 	st := state.NewStore()
 	s := &Service{
 		store: st,
-		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 			rid: {
 				"@alice:example.org": {DisplayName: "Alice", Membership: "join"},
 			},

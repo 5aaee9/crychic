@@ -1,7 +1,10 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+// Package roomstate keeps what the current state of an account's rooms says:
+// members and the names to show for them, power levels, join rules, bot
+// commands and pending invites.
+package roomstate
 
 import (
 	"cmp"
@@ -23,40 +26,40 @@ import (
 	"crychic/internal/state"
 )
 
-type memberMeta struct {
+type Member struct {
 	DisplayName string
 	AvatarMXC   id.ContentURIString
 	Membership  string
 }
 
-// memberProfile is how a member shows in a room. Name is empty when they set
+// Profile is how a member shows in a room. Name is empty when they set
 // no display name there.
-type memberProfile struct {
+type Profile struct {
 	Name      string
 	AvatarMXC id.ContentURIString
 }
 
-// historyVisibility is a room's current m.room.history_visibility.
-type historyVisibility struct {
-	value   event.HistoryVisibility
-	eventID id.EventID
+// HistoryVisibility is a room's current m.room.history_visibility.
+type HistoryVisibility struct {
+	Value   event.HistoryVisibility
+	EventID id.EventID
 }
 
-// roomStateCache keeps what the current state events of the rooms say. Its
+// Cache keeps what the current state events of the rooms say. Its
 // lock may be taken inside the store lock, so nothing that takes the store
 // lock may run while it is held.
-type roomStateCache struct {
+type Cache struct {
 	client func() *hicli.HiClient
 
 	mu          sync.Mutex
-	memberNames map[id.RoomID]map[id.UserID]memberMeta
+	memberNames map[id.RoomID]map[id.UserID]Member
 	// memberNameKeys counts joined and invited members by folded display
 	// name, for the clash check in member_names.go.
 	memberNameKeys map[id.RoomID]map[string]int
 	// noNameDisambiguation drops the user ID that a shared display name
 	// would otherwise get.
 	noNameDisambiguation      bool
-	thirdPartyInvites         map[id.RoomID]map[string]PendingThirdPartyInvite
+	thirdPartyInvites         map[id.RoomID]map[string]ThirdPartyInvite
 	exchangedThirdPartyTokens map[id.RoomID]map[string]struct{}
 	powerLevels               map[id.RoomID]*event.PowerLevelsEventContent
 	createEvents              map[id.RoomID]*event.Event
@@ -66,15 +69,15 @@ type roomStateCache struct {
 	joinRules         map[id.RoomID]event.JoinRule
 	canonicalAliases  map[id.RoomID]event.CanonicalAliasEventContent
 	roomJoinRules     map[id.RoomID]event.JoinRule
-	historyVisibility map[id.RoomID]historyVisibility
+	historyVisibility map[id.RoomID]HistoryVisibility
 }
 
-func newRoomStateCache(client func() *hicli.HiClient) *roomStateCache {
-	return &roomStateCache{
+func New(client func() *hicli.HiClient) *Cache {
+	return &Cache{
 		client:                    client,
-		memberNames:               make(map[id.RoomID]map[id.UserID]memberMeta),
+		memberNames:               make(map[id.RoomID]map[id.UserID]Member),
 		memberNameKeys:            make(map[id.RoomID]map[string]int),
-		thirdPartyInvites:         make(map[id.RoomID]map[string]PendingThirdPartyInvite),
+		thirdPartyInvites:         make(map[id.RoomID]map[string]ThirdPartyInvite),
 		exchangedThirdPartyTokens: make(map[id.RoomID]map[string]struct{}),
 		powerLevels:               make(map[id.RoomID]*event.PowerLevelsEventContent),
 		createEvents:              make(map[id.RoomID]*event.Event),
@@ -82,19 +85,19 @@ func newRoomStateCache(client func() *hicli.HiClient) *roomStateCache {
 		joinRules:                 make(map[id.RoomID]event.JoinRule),
 		canonicalAliases:          make(map[id.RoomID]event.CanonicalAliasEventContent),
 		roomJoinRules:             make(map[id.RoomID]event.JoinRule),
-		historyVisibility:         make(map[id.RoomID]historyVisibility),
+		historyVisibility:         make(map[id.RoomID]HistoryVisibility),
 	}
 }
 
 // Put records one current state event of roomID.
-func (c *roomStateCache) Put(roomID id.RoomID, ev *database.Event) {
+func (c *Cache) Put(roomID id.RoomID, ev *database.Event) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.putLocked(roomID, ev)
 }
 
 // Apply records current state events of roomID and returns its members.
-func (c *roomStateCache) Apply(roomID id.RoomID, evts []*database.Event, encrypted bool) []state.Member {
+func (c *Cache) Apply(roomID id.RoomID, evts []*database.Event, encrypted bool) []state.Member {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, ev := range evts {
@@ -106,7 +109,7 @@ func (c *roomStateCache) Apply(roomID id.RoomID, evts []*database.Event, encrypt
 // ApplySync records the events of a sync batch that are current state. When
 // they change who is in the room or what members may do, it returns the new
 // member list and true.
-func (c *roomStateCache) ApplySync(roomID id.RoomID, sr *jsoncmd.SyncRoom, encrypted bool) ([]state.Member, bool) {
+func (c *Cache) ApplySync(roomID id.RoomID, sr *jsoncmd.SyncRoom, encrypted bool) ([]state.Member, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	changed := false
@@ -135,7 +138,7 @@ func (c *roomStateCache) ApplySync(roomID id.RoomID, sr *jsoncmd.SyncRoom, encry
 
 // Evict forgets what is read back from the database when a room is loaded
 // again.
-func (c *roomStateCache) Evict(roomIDs []id.RoomID) {
+func (c *Cache) Evict(roomIDs []id.RoomID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, rid := range roomIDs {
@@ -143,7 +146,7 @@ func (c *roomStateCache) Evict(roomIDs []id.RoomID) {
 	}
 }
 
-func (c *roomStateCache) evictLocked(roomID id.RoomID) {
+func (c *Cache) evictLocked(roomID id.RoomID) {
 	delete(c.memberNames, roomID)
 	delete(c.memberNameKeys, roomID)
 	delete(c.thirdPartyInvites, roomID)
@@ -154,7 +157,7 @@ func (c *roomStateCache) evictLocked(roomID id.RoomID) {
 }
 
 // Drop forgets rooms the user left.
-func (c *roomStateCache) Drop(roomIDs []id.RoomID) {
+func (c *Cache) Drop(roomIDs []id.RoomID) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for _, rid := range roomIDs {
@@ -166,7 +169,7 @@ func (c *roomStateCache) Drop(roomIDs []id.RoomID) {
 	}
 }
 
-func (c *roomStateCache) Clear() {
+func (c *Cache) Clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	clear(c.memberNames)
@@ -182,7 +185,7 @@ func (c *roomStateCache) Clear() {
 	clear(c.canonicalAliases)
 }
 
-func (c *roomStateCache) putLocked(roomID id.RoomID, ev *database.Event) {
+func (c *Cache) putLocked(roomID id.RoomID, ev *database.Event) {
 	if ev == nil || ev.StateKey == nil {
 		return
 	}
@@ -200,7 +203,7 @@ func (c *roomStateCache) putLocked(roomID id.RoomID, ev *database.Event) {
 		uid := id.UserID(*ev.StateKey)
 		membership := gjson.GetBytes(ev.Content, "membership").Str
 		prev := c.memberNames[roomID][uid]
-		meta := memberMeta{
+		meta := Member{
 			DisplayName: gjson.GetBytes(ev.Content, "displayname").Str,
 			AvatarMXC:   id.ContentURIString(gjson.GetBytes(ev.Content, "avatar_url").Str),
 			Membership:  membership,
@@ -243,13 +246,13 @@ func (c *roomStateCache) putLocked(roomID id.RoomID, ev *database.Event) {
 }
 
 // Members lists the joined and invited members of roomID.
-func (c *roomStateCache) Members(roomID id.RoomID, encrypted bool) []state.Member {
+func (c *Cache) Members(roomID id.RoomID, encrypted bool) []state.Member {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.membersLocked(roomID, encrypted)
 }
 
-func (c *roomStateCache) membersLocked(roomID id.RoomID, encrypted bool) []state.Member {
+func (c *Cache) membersLocked(roomID id.RoomID, encrypted bool) []state.Member {
 	pl := c.powerLevels[roomID]
 	metaMap := c.memberNames[roomID]
 	members := make([]state.Member, 0, len(metaMap))
@@ -269,16 +272,16 @@ func (c *roomStateCache) membersLocked(roomID id.RoomID, encrypted bool) []state
 			Abbr:        state.AbbrFor(name),
 			AvatarMXC:   meta.AvatarMXC,
 			PowerLevel:  level,
-			IsCreator:   isRoomCreator(pl, uid),
-			IsMuted:     isPowerLevelMuted(pl, encrypted, uid),
+			IsCreator:   IsCreator(pl, uid),
+			IsMuted:     IsMuted(pl, encrypted, uid),
 			ColorIndex:  state.ColorIndexFor(string(uid)),
 		})
 	}
-	sortMembers(members)
+	SortMembers(members)
 	return members
 }
 
-func sortMembers(members []state.Member) {
+func SortMembers(members []state.Member) {
 	slices.SortFunc(members, func(a, b state.Member) int {
 		if a.PowerLevel != b.PowerLevel {
 			return cmp.Compare(b.PowerLevel, a.PowerLevel)
@@ -289,7 +292,7 @@ func sortMembers(members []state.Member) {
 
 // Member returns uid's member state in roomID as the room has it, without the
 // user ID an ambiguous name is shown with.
-func (c *roomStateCache) Member(roomID id.RoomID, uid id.UserID) (memberMeta, bool) {
+func (c *Cache) Member(roomID id.RoomID, uid id.UserID) (Member, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	meta, ok := c.memberNames[roomID][uid]
@@ -298,7 +301,7 @@ func (c *roomStateCache) Member(roomID id.RoomID, uid id.UserID) (memberMeta, bo
 
 // Membership returns uid's membership in roomID, or "" when they have none.
 // known is false when no members of the room are loaded.
-func (c *roomStateCache) Membership(roomID id.RoomID, uid id.UserID) (membership event.Membership, known bool) {
+func (c *Cache) Membership(roomID id.RoomID, uid id.UserID) (membership event.Membership, known bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	members := c.memberNames[roomID]
@@ -306,7 +309,7 @@ func (c *roomStateCache) Membership(roomID id.RoomID, uid id.UserID) (membership
 }
 
 // KnockCount counts the loaded pending requests to join roomID.
-func (c *roomStateCache) KnockCount(roomID id.RoomID) int {
+func (c *Cache) KnockCount(roomID id.RoomID) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	n := 0
@@ -319,7 +322,7 @@ func (c *roomStateCache) KnockCount(roomID id.RoomID) int {
 }
 
 // MemberName returns the name to show for uid in roomID.
-func (c *roomStateCache) MemberName(roomID id.RoomID, uid id.UserID) string {
+func (c *Cache) MemberName(roomID id.RoomID, uid id.UserID) string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if meta, ok := c.memberNames[roomID][uid]; ok {
@@ -328,7 +331,7 @@ func (c *roomStateCache) MemberName(roomID id.RoomID, uid id.UserID) string {
 	return string(uid)
 }
 
-func (c *roomStateCache) MemberAvatar(roomID id.RoomID, uid id.UserID) id.ContentURIString {
+func (c *Cache) MemberAvatar(roomID id.RoomID, uid id.UserID) id.ContentURIString {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.memberNames[roomID][uid].AvatarMXC
@@ -337,13 +340,13 @@ func (c *roomStateCache) MemberAvatar(roomID id.RoomID, uid id.UserID) id.Conten
 // Profiles returns how every known member of roomID shows, those who left
 // included. A name is the member's label, so a clash that another member's
 // join, leave or rename starts or ends changes it.
-func (c *roomStateCache) Profiles(roomID id.RoomID) map[id.UserID]memberProfile {
+func (c *Cache) Profiles(roomID id.RoomID) map[id.UserID]Profile {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	members := c.memberNames[roomID]
-	out := make(map[id.UserID]memberProfile, len(members))
+	out := make(map[id.UserID]Profile, len(members))
 	for uid, meta := range members {
-		p := memberProfile{AvatarMXC: meta.AvatarMXC}
+		p := Profile{AvatarMXC: meta.AvatarMXC}
 		if meta.DisplayName != "" {
 			p.Name = c.memberLabelLocked(roomID, uid, meta)
 		}
@@ -354,7 +357,7 @@ func (c *roomStateCache) Profiles(roomID id.RoomID) map[id.UserID]memberProfile 
 
 // SetMember records uid's member state ahead of sync. known reports whether
 // members of the room were loaded before; only then is the new list returned.
-func (c *roomStateCache) SetMember(roomID id.RoomID, uid id.UserID, meta memberMeta, encrypted bool) (members []state.Member, known bool) {
+func (c *Cache) SetMember(roomID id.RoomID, uid id.UserID, meta Member, encrypted bool) (members []state.Member, known bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	known = len(c.memberNames[roomID]) > 0
@@ -367,14 +370,14 @@ func (c *roomStateCache) SetMember(roomID id.RoomID, uid id.UserID, meta memberM
 
 // SetPowerLevels records power levels ahead of sync and returns the new
 // member list. known reports whether members of the room are loaded.
-func (c *roomStateCache) SetPowerLevels(roomID id.RoomID, pl *event.PowerLevelsEventContent, encrypted bool) (members []state.Member, known bool) {
+func (c *Cache) SetPowerLevels(roomID id.RoomID, pl *event.PowerLevelsEventContent, encrypted bool) (members []state.Member, known bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.powerLevels[roomID] = pl
 	return c.membersLocked(roomID, encrypted), len(c.memberNames[roomID]) > 0
 }
 
-func (c *roomStateCache) CreateEvent(ctx context.Context, roomID id.RoomID) *event.Event {
+func (c *Cache) CreateEvent(ctx context.Context, roomID id.RoomID) *event.Event {
 	if roomID == "" {
 		return nil
 	}
@@ -402,7 +405,7 @@ func (c *roomStateCache) CreateEvent(ctx context.Context, roomID id.RoomID) *eve
 	return createEvt
 }
 
-func (c *roomStateCache) PowerLevels(ctx context.Context, roomID id.RoomID) *event.PowerLevelsEventContent {
+func (c *Cache) PowerLevels(ctx context.Context, roomID id.RoomID) *event.PowerLevelsEventContent {
 	if roomID == "" {
 		return nil
 	}
@@ -467,7 +470,7 @@ func parseCreateEvent(roomID id.RoomID, ev *database.Event) *event.Event {
 
 // JoinRule returns roomID's join rule, reading the local database once for
 // rooms sync has not reported it for yet.
-func (c *roomStateCache) JoinRule(roomID id.RoomID) event.JoinRule {
+func (c *Cache) JoinRule(roomID id.RoomID) event.JoinRule {
 	c.mu.Lock()
 	rule, ok := c.joinRules[roomID]
 	if !ok {
@@ -503,37 +506,37 @@ func (c *roomStateCache) JoinRule(roomID id.RoomID) event.JoinRule {
 
 // Pending returns the join rule and the aliases this device set that sync has
 // not reported yet. rule is empty and hasAliases false when there are none.
-func (c *roomStateCache) Pending(roomID id.RoomID) (rule event.JoinRule, aliases event.CanonicalAliasEventContent, hasAliases bool) {
+func (c *Cache) Pending(roomID id.RoomID) (rule event.JoinRule, aliases event.CanonicalAliasEventContent, hasAliases bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	aliases, hasAliases = c.canonicalAliases[roomID]
 	return c.joinRules[roomID], aliases, hasAliases
 }
 
-func (c *roomStateCache) SetJoinRule(roomID id.RoomID, rule event.JoinRule) {
+func (c *Cache) SetJoinRule(roomID id.RoomID, rule event.JoinRule) {
 	c.mu.Lock()
 	c.joinRules[roomID] = rule
 	c.mu.Unlock()
 }
 
-func (c *roomStateCache) SetCanonicalAlias(roomID id.RoomID, aliases event.CanonicalAliasEventContent) {
+func (c *Cache) SetCanonicalAlias(roomID id.RoomID, aliases event.CanonicalAliasEventContent) {
 	c.mu.Lock()
 	c.canonicalAliases[roomID] = aliases
 	c.mu.Unlock()
 }
 
-func parseHistoryVisibility(ev *database.Event) historyVisibility {
+func parseHistoryVisibility(ev *database.Event) HistoryVisibility {
 	if ev == nil {
-		return historyVisibility{}
+		return HistoryVisibility{}
 	}
 	var c event.HistoryVisibilityEventContent
 	_ = json.Unmarshal(ev.Content, &c)
-	return historyVisibility{value: c.HistoryVisibility, eventID: ev.ID}
+	return HistoryVisibility{Value: c.HistoryVisibility, EventID: ev.ID}
 }
 
 // HistoryVisibility returns roomID's history visibility, reading the local
 // database once for rooms sync has not reported it for yet.
-func (c *roomStateCache) HistoryVisibility(roomID id.RoomID) (historyVisibility, bool) {
+func (c *Cache) HistoryVisibility(roomID id.RoomID) (HistoryVisibility, bool) {
 	c.mu.Lock()
 	hv, ok := c.historyVisibility[roomID]
 	c.mu.Unlock()
@@ -542,13 +545,13 @@ func (c *roomStateCache) HistoryVisibility(roomID id.RoomID) (historyVisibility,
 	}
 	client := c.client()
 	if client == nil || client.DB == nil {
-		return historyVisibility{}, false
+		return HistoryVisibility{}, false
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	evt, err := client.DB.CurrentState.Get(ctx, roomID, event.StateHistoryVisibility, "")
 	if err != nil {
-		return historyVisibility{}, false
+		return HistoryVisibility{}, false
 	}
 	hv = parseHistoryVisibility(evt)
 	c.mu.Lock()
@@ -563,7 +566,7 @@ func (c *roomStateCache) HistoryVisibility(roomID id.RoomID) (historyVisibility,
 
 // BotCommands lists the commands that joined bots describe in roomID. Only
 // rooms that are loaded have their commands known.
-func (c *roomStateCache) BotCommands(roomID id.RoomID) []BotCommand {
+func (c *Cache) BotCommands(roomID id.RoomID) []BotCommand {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	members := c.memberNames[roomID]
@@ -572,7 +575,7 @@ func (c *roomStateCache) BotCommands(roomID id.RoomID) []BotCommand {
 	})
 }
 
-func (c *roomStateCache) putThirdPartyInviteLocked(roomID id.RoomID, ev *database.Event) {
+func (c *Cache) putThirdPartyInviteLocked(roomID id.RoomID, ev *database.Event) {
 	token := *ev.StateKey
 	name, active := isActiveThirdPartyInvite(ev)
 	if _, exchanged := c.exchangedThirdPartyTokens[roomID][token]; exchanged || !active {
@@ -580,18 +583,18 @@ func (c *roomStateCache) putThirdPartyInviteLocked(roomID id.RoomID, ev *databas
 		return
 	}
 	if c.thirdPartyInvites[roomID] == nil {
-		c.thirdPartyInvites[roomID] = make(map[string]PendingThirdPartyInvite)
+		c.thirdPartyInvites[roomID] = make(map[string]ThirdPartyInvite)
 	}
 	c.thirdPartyInvites[roomID][token] = pendingThirdPartyInvite(ev, name)
 }
 
-func (c *roomStateCache) ThirdPartyInviteCount(roomID id.RoomID) int {
+func (c *Cache) ThirdPartyInviteCount(roomID id.RoomID) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return len(c.thirdPartyInvites[roomID])
 }
 
-func (c *roomStateCache) DropThirdPartyInvite(roomID id.RoomID, token string) {
+func (c *Cache) DropThirdPartyInvite(roomID id.RoomID, token string) {
 	c.mu.Lock()
 	delete(c.thirdPartyInvites[roomID], token)
 	c.mu.Unlock()
@@ -599,11 +602,11 @@ func (c *roomStateCache) DropThirdPartyInvite(roomID id.RoomID, token string) {
 
 // ThirdPartyInvites lists the active third-party invites of roomID, oldest
 // first.
-func (c *roomStateCache) ThirdPartyInvites(ctx context.Context, roomID id.RoomID) []PendingThirdPartyInvite {
+func (c *Cache) ThirdPartyInvites(ctx context.Context, roomID id.RoomID) []ThirdPartyInvite {
 	if roomID == "" {
 		return nil
 	}
-	var items []PendingThirdPartyInvite
+	var items []ThirdPartyInvite
 	if client := c.client(); client != nil && client.DB != nil {
 		current := client.DB.CurrentState
 		events, err := current.GetAllExceptMembers(ctx, roomID)
@@ -640,7 +643,7 @@ func (c *roomStateCache) ThirdPartyInvites(ctx context.Context, roomID id.RoomID
 	for i := range items {
 		items[i].SenderName = c.MemberName(roomID, items[i].Sender)
 	}
-	slices.SortFunc(items, func(a, b PendingThirdPartyInvite) int {
+	slices.SortFunc(items, func(a, b ThirdPartyInvite) int {
 		return cmp.Or(a.Timestamp.Compare(b.Timestamp), cmp.Compare(a.Token, b.Token))
 	})
 	return items

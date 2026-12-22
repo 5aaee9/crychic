@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"crychic/internal/matrix/media"
+	"crychic/internal/matrix/roomstate"
 
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/event"
@@ -277,7 +278,7 @@ func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 		notifications: q,
 		roomLRU:       newRoomLRU(4),
 		eventCache:    newEventLRU(4),
-		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 			"!mentions:example.org": {"@alice:example.org": {AvatarMXC: "mxc://example.org/alice"}},
 		}),
 	}

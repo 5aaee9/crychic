@@ -12,6 +12,8 @@ import (
 
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/matrix/roomstate"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -79,7 +81,7 @@ func (s *Service) GetRoomModerationCaps(ctx context.Context, roomID id.RoomID) R
 		}
 	}
 	own := pl.GetUserLevel(selfID)
-	ownIsCreator := isRoomCreator(pl, selfID)
+	ownIsCreator := roomstate.IsCreator(pl, selfID)
 	inviteLvl := pl.Invite()
 	kickLvl := pl.Kick()
 	banLvl := pl.Ban()
@@ -87,7 +89,7 @@ func (s *Service) GetRoomModerationCaps(ctx context.Context, roomID id.RoomID) R
 	return RoomModerationCaps{
 		OwnPowerLevel:         own,
 		OwnIsCreator:          ownIsCreator,
-		SendThreshold:         sendMessagePowerLevel(pl, s.isRoomEncrypted(ctx, roomID)),
+		SendThreshold:         roomstate.SendLevel(pl, s.isRoomEncrypted(ctx, roomID)),
 		InviteLevel:           inviteLvl,
 		KickLevel:             kickLvl,
 		BanLevel:              banLvl,

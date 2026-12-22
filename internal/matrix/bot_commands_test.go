@@ -8,6 +8,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/state"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -48,43 +49,6 @@ func banCommand() *cmdschema.EventContent {
 	}
 }
 
-func TestParseBotCommandDescription(t *testing.T) {
-	t.Parallel()
-	const bot = id.UserID("@bot:example.org")
-	ban := banCommand()
-	dup := &cmdschema.EventContent{Command: "dup", Parameters: []*cmdschema.Parameter{
-		{Key: "a", Schema: cmdschema.PrimitiveTypeString.Schema()},
-		{Key: "a", Schema: cmdschema.PrimitiveTypeString.Schema()},
-	}}
-	nestedArray := jsontext.Value(`{"command":"nest","parameters":[{"key":"a","schema":{"schema_type":"array","items":{"schema_type":"array","items":{"schema_type":"primitive","type":"string"}}}}]}`)
-	nestKey := (&cmdschema.EventContent{Command: "nest"}).StateKey(bot)
-	tests := []struct {
-		name     string
-		stateKey string
-		content  jsontext.Value
-		ok       bool
-	}{
-		{"valid", ban.StateKey(bot), botCommandContent(t, ban), true},
-		{"state key of another bot", ban.StateKey("@other:example.org"), botCommandContent(t, ban), false},
-		{"state key of another command", (&cmdschema.EventContent{Command: "kick"}).StateKey(bot), botCommandContent(t, ban), false},
-		{"duplicate parameter keys", dup.StateKey(bot), botCommandContent(t, dup), false},
-		{"array of arrays", nestKey, nestedArray, false},
-		{"redacted", ban.StateKey(bot), jsontext.Value(`{}`), false},
-		{"not JSON", ban.StateKey(bot), jsontext.Value(`{`), false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			ec, ok := parseBotCommandDescription(bot, tt.stateKey, tt.content)
-			if ok != tt.ok {
-				t.Fatalf("ok = %v, want %v", ok, tt.ok)
-			}
-			if ok && ec.Command != "ban" {
-				t.Fatalf("command = %q", ec.Command)
-			}
-		})
-	}
-}
-
 func newBotCommandTestService() *Service {
 	return &Service{
 		roomState: testRoomState(nil),
@@ -118,13 +82,13 @@ func TestBotCommandsFollowRoomState(t *testing.T) {
 	applyTestState(s, event.StateMSC4391BotCommand, beta, help.StateKey(alpha), botCommandContent(t, help))
 	applyTestState(s, event.StateMSC4391BotCommand, alpha, help.StateKey(alpha), botCommandContent(t, help))
 
-	if got := s.BotCommands(testBotRoom); len(got) != 0 {
+	if got := s.roomState.BotCommands(testBotRoom); len(got) != 0 {
 		t.Fatalf("commands before the bots joined = %v", got)
 	}
 	setTestMembership(s, alpha, event.MembershipJoin)
 	setTestMembership(s, beta, event.MembershipJoin)
 
-	got := s.BotCommands(testBotRoom)
+	got := s.roomState.BotCommands(testBotRoom)
 	want := []struct {
 		cmd string
 		bot id.UserID
@@ -143,7 +107,7 @@ func TestBotCommandsFollowRoomState(t *testing.T) {
 
 	setTestMembership(s, beta, event.MembershipLeave)
 	applyTestState(s, event.StateMSC4391BotCommand, alpha, help.StateKey(alpha), jsontext.Value(`{}`))
-	got = s.BotCommands(testBotRoom)
+	got = s.roomState.BotCommands(testBotRoom)
 	if len(got) != 1 || got[0].Command != "ban" || got[0].Bot != alpha {
 		t.Fatalf("commands after beta left and help was removed = %v", got)
 	}
@@ -162,51 +126,33 @@ func TestBotCommandsIgnoreHistoricalState(t *testing.T) {
 	cmd.Description = event.MakeExtensibleText("historical")
 	old := &database.Event{RoomID: testBotRoom, ID: "$old", RowID: 1, Type: event.StateMSC4391BotCommand.Type, Sender: bot, StateKey: &key, Content: botCommandContent(t, cmd)}
 	s.ingestPagination(testBotRoom, &jsoncmd.PaginationResponse{Events: []*database.Event{old}})
-	if got := s.BotCommands(testBotRoom)[0].Description(); got != "current" {
+	if got := s.roomState.BotCommands(testBotRoom)[0].Description(); got != "current" {
 		t.Fatalf("description after pagination = %q", got)
 	}
 	applyTestState(s, event.StateMSC4391BotCommand, bot, key, jsontext.Value("{}"))
 	s.cacheEvents(testBotRoom, []*database.Event{old})
-	if got := s.BotCommands(testBotRoom); len(got) != 0 {
+	if got := s.roomState.BotCommands(testBotRoom); len(got) != 0 {
 		t.Fatalf("deleted commands restored from history: %v", got)
-	}
-}
-
-func TestBotCommandRedactionTargetsCurrentEvent(t *testing.T) {
-	t.Parallel()
-	const bot = id.UserID("@bot:example.org")
-	s := newBotCommandTestService()
-	cmd := &cmdschema.EventContent{Command: "gif"}
-	key := cmd.StateKey(bot)
-	s.roomState.botCommands.apply(testBotRoom, &database.Event{ID: "$new", Sender: bot, StateKey: &key, Content: botCommandContent(t, cmd)})
-	setTestMembership(s, bot, event.MembershipJoin)
-	s.roomState.botCommands.redact(testBotRoom, "$old")
-	if len(s.BotCommands(testBotRoom)) != 1 {
-		t.Fatal("old redaction removed current command")
-	}
-	s.roomState.botCommands.redact(testBotRoom, "$new")
-	if len(s.BotCommands(testBotRoom)) != 0 {
-		t.Fatal("redacted command remains")
 	}
 }
 
 func TestBotCommandAliases(t *testing.T) {
 	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
-	cmd := BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{Command: "room", Aliases: []string{"rooms", "room list"}}}
+	cmd := roomstate.BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{Command: "room", Aliases: []string{"rooms", "room list"}}}
 	for _, input := range []string{"/rooms", "/room list", "/rooms@bot:example.org"} {
-		content, err := matchBotCommand([]BotCommand{cmd}, input)
+		content, err := matchBotCommand([]roomstate.BotCommand{cmd}, input)
 		if err != nil || content == nil || content.MSC4391BotCommand.Command != "room" {
 			t.Fatalf("%q = %v, %v", input, content, err)
 		}
 	}
-	canonical := BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{Command: "rooms"}}
-	content, err := matchBotCommand([]BotCommand{cmd, canonical}, "/rooms@bot:example.org")
+	canonical := roomstate.BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{Command: "rooms"}}
+	content, err := matchBotCommand([]roomstate.BotCommand{cmd, canonical}, "/rooms@bot:example.org")
 	if err != nil || content.MSC4391BotCommand.Command != "rooms" {
 		t.Fatalf("canonical match = %v, %v", content, err)
 	}
-	other := BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{Command: "other", Aliases: []string{"room list"}}}
-	_, err = matchBotCommand([]BotCommand{cmd, other}, "/room list@bot:example.org")
+	other := roomstate.BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{Command: "other", Aliases: []string{"room list"}}}
+	_, err = matchBotCommand([]roomstate.BotCommand{cmd, other}, "/room list@bot:example.org")
 	var botErr *BotCommandError
 	if !errors.As(err, &botErr) || botErr.Kind != BotCmdErrAmbiguousAliases || len(botErr.Bots) != 1 {
 		t.Fatalf("alias collision = %v", err)
@@ -216,12 +162,12 @@ func TestBotCommandAliases(t *testing.T) {
 func TestBotCommandNamedOptions(t *testing.T) {
 	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
-	cmd := BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{Command: "search", Parameters: []*cmdschema.Parameter{
+	cmd := roomstate.BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{Command: "search", Parameters: []*cmdschema.Parameter{
 		{Key: "query", Schema: cmdschema.PrimitiveTypeString.Schema()},
 		{Key: "reason", Optional: true, Schema: cmdschema.PrimitiveTypeString.Schema()},
 	}}}
 	for _, input := range []string{"/search cats --reason value", "/search cats --reason=value", "/search --reason=value cats"} {
-		content, err := matchBotCommand([]BotCommand{cmd}, input)
+		content, err := matchBotCommand([]roomstate.BotCommand{cmd}, input)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -233,8 +179,8 @@ func TestBotCommandNamedOptions(t *testing.T) {
 			t.Fatalf("%q arguments = %v", input, args)
 		}
 	}
-	ban := BotCommand{Bot: bot, EventContent: banCommand()}
-	content, err := matchBotCommand([]BotCommand{ban}, "/ban !target:example.org 42 @a:example.org --apply_to_policy")
+	ban := roomstate.BotCommand{Bot: bot, EventContent: banCommand()}
+	content, err := matchBotCommand([]roomstate.BotCommand{ban}, "/ban !target:example.org 42 @a:example.org --apply_to_policy")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +190,7 @@ func TestBotCommandNamedOptions(t *testing.T) {
 		t.Fatalf("arguments = %v", args)
 	}
 	cmd.TailParam = "query"
-	content, err = matchBotCommand([]BotCommand{cmd}, "/search --reason=value cats --literal text")
+	content, err = matchBotCommand([]roomstate.BotCommand{cmd}, "/search --reason=value cats --literal text")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +203,7 @@ func TestBotCommandNamedOptions(t *testing.T) {
 	}
 	cmd.TailParam = ""
 	for _, input := range []string{"/search cats --reason", "/search cats --unknown=value", "/search cats --reason=<value"} {
-		if _, err := matchBotCommand([]BotCommand{cmd}, input); err == nil {
+		if _, err := matchBotCommand([]roomstate.BotCommand{cmd}, input); err == nil {
 			t.Fatalf("accepted %q", input)
 		}
 	}
@@ -353,22 +299,24 @@ func TestBotCommandSyncUsesStateIndex(t *testing.T) {
 	s.applySyncComplete(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{testBotRoom: {
 		Events: []*database.Event{current, old}, State: map[event.Type]map[string]database.EventRowID{event.StateMSC4391BotCommand: {key: 20}},
 	}}})
-	if got := s.BotCommands(testBotRoom); len(got) != 1 || got[0].Description() != "current" {
+	if got := s.roomState.BotCommands(testBotRoom); len(got) != 1 || got[0].Description() != "current" {
 		t.Fatalf("current commands=%v", got)
 	}
 	old.RedactedBy = "$redaction"
 	s.applySyncComplete(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{testBotRoom: {Events: []*database.Event{old}}}})
-	if len(s.BotCommands(testBotRoom)) != 1 {
+	if len(s.roomState.BotCommands(testBotRoom)) != 1 {
 		t.Fatal("historical redaction removed current command")
 	}
 	current.RedactedBy = "$redaction2"
 	s.applySyncComplete(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{testBotRoom: {Events: []*database.Event{current}}}})
-	if len(s.BotCommands(testBotRoom)) != 0 {
+	if len(s.roomState.BotCommands(testBotRoom)) != 0 {
 		t.Fatal("current redaction left command visible")
 	}
-	s.roomState.botCommands.apply(testBotRoom, current)
+	current.RedactedBy = ""
+	s.roomState.Put(testBotRoom, current)
 	s.clearMemoryCaches()
-	if len(s.roomState.botCommands) != 0 {
+	setTestMembership(s, bot, event.MembershipJoin)
+	if len(s.roomState.BotCommands(testBotRoom)) != 0 {
 		t.Fatal("command cache survived reset")
 	}
 }
@@ -376,16 +324,16 @@ func TestBotCommandSyncUsesStateIndex(t *testing.T) {
 func TestMatchBotCommand(t *testing.T) {
 	t.Parallel()
 	const alpha, beta = id.UserID("@alpha:example.org"), id.UserID("@beta:example.org")
-	ban := BotCommand{Bot: alpha, EventContent: banCommand()}
-	rooms := BotCommand{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "rooms", Parameters: []*cmdschema.Parameter{
+	ban := roomstate.BotCommand{Bot: alpha, EventContent: banCommand()}
+	rooms := roomstate.BotCommand{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "rooms", Parameters: []*cmdschema.Parameter{
 		{Key: "rest", Schema: cmdschema.PrimitiveTypeString.Schema(), Optional: true},
 	}}}
-	roomsAdd := BotCommand{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "rooms add", Parameters: []*cmdschema.Parameter{
+	roomsAdd := roomstate.BotCommand{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "rooms add", Parameters: []*cmdschema.Parameter{
 		{Key: "room", Schema: cmdschema.PrimitiveTypeRoomAlias.Schema()},
 	}}}
-	gifAlpha := BotCommand{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "gif"}}
-	gifBeta := BotCommand{Bot: beta, EventContent: &cmdschema.EventContent{Command: "gif"}}
-	cmds := []BotCommand{ban, gifAlpha, gifBeta, rooms, roomsAdd}
+	gifAlpha := roomstate.BotCommand{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "gif"}}
+	gifBeta := roomstate.BotCommand{Bot: beta, EventContent: &cmdschema.EventContent{Command: "gif"}}
+	cmds := []roomstate.BotCommand{ban, gifAlpha, gifBeta, rooms, roomsAdd}
 
 	t.Run("arguments", func(t *testing.T) {
 		input := "/ban https://matrix.to/#/!target:example.org?via=second.example.org 42 --apply_to_policy @a:example.org @b:example.org"

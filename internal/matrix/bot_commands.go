@@ -4,77 +4,14 @@
 package matrix
 
 import (
-	"cmp"
+	"crychic/internal/matrix/roomstate"
 	"fmt"
 	"slices"
 	"strings"
 
-	"crychic/internal/hicli/database"
-
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
-
-// botCommandCache holds the valid command descriptions of each loaded room,
-// keyed by state key.
-type botCommandCache map[id.RoomID]map[string]BotCommand
-
-// apply records the current command description event under stateKey,
-// dropping the previous one when the new one is invalid or redacted.
-func (c botCommandCache) apply(roomID id.RoomID, ev *database.Event) {
-	stateKey := *ev.StateKey
-	ec, ok := parseBotCommandDescription(ev.Sender, stateKey, ev.Content)
-	ok = ok && ev.RedactedBy == ""
-	if !ok {
-		if room := c[roomID]; room != nil {
-			delete(room, stateKey)
-			if len(room) == 0 {
-				delete(c, roomID)
-			}
-		}
-		return
-	}
-	if c[roomID] == nil {
-		c[roomID] = make(map[string]BotCommand)
-	}
-	c[roomID][stateKey] = BotCommand{Bot: ev.Sender, eventID: ev.ID, EventContent: ec}
-}
-
-func (c botCommandCache) redact(roomID id.RoomID, eventID id.EventID) {
-	for key, cmd := range c[roomID] {
-		if cmd.eventID == eventID {
-			delete(c[roomID], key)
-		}
-	}
-}
-
-// forRoom lists the room's commands whose bot is joined, sorted by
-// command then bot. Commands of a bot that left are hidden.
-func (c botCommandCache) forRoom(roomID id.RoomID, joined func(id.UserID) bool) []BotCommand {
-	room := c[roomID]
-	if len(room) == 0 {
-		return nil
-	}
-	out := make([]BotCommand, 0, len(room))
-	for _, cmd := range room {
-		if joined(cmd.Bot) {
-			out = append(out, cmd)
-		}
-	}
-	slices.SortFunc(out, func(a, b BotCommand) int {
-		return cmp.Or(cmp.Compare(a.Command, b.Command), cmp.Compare(a.Bot, b.Bot))
-	})
-	return out
-}
-
-// BotCommands lists the commands that joined bots describe in roomID. Only
-// rooms that are loaded have their commands known.
-func (s *Service) BotCommands(roomID id.RoomID) []BotCommand {
-	if s == nil {
-		return nil
-	}
-	return s.roomState.BotCommands(roomID)
-}
 
 // BotCommandErrorKind identifies why a slash command typed for a bot was not
 // sent.
@@ -95,7 +32,7 @@ const (
 // ambiguous ones.
 type BotCommandError struct {
 	Kind    BotCommandErrorKind
-	Command BotCommand
+	Command roomstate.BotCommand
 	Bots    []id.UserID
 	Err     error
 }
@@ -114,7 +51,7 @@ func (e *BotCommandError) Error() string {
 func (e *BotCommandError) Unwrap() error { return e.Err }
 
 // matchedName chooses a whole command name before parsing its arguments.
-func matchedName(cmd BotCommand, input string) (name string, named bool, args string) {
+func matchedName(cmd roomstate.BotCommand, input string) (name string, named bool, args string) {
 	input = strings.TrimPrefix(input, "/")
 	for _, candidate := range append([]string{cmd.Command}, cmd.Aliases...) {
 		if candidate == "" || len(candidate) <= len(name) || !strings.HasPrefix(input, candidate) {
@@ -133,9 +70,9 @@ func matchedName(cmd BotCommand, input string) (name string, named bool, args st
 }
 
 // resolveBotCommand resolves the longest matching name and its owner.
-func resolveBotCommand(cmds []BotCommand, input string, explicitOnly bool) (*event.MessageEventContent, error) {
+func resolveBotCommand(cmds []roomstate.BotCommand, input string, explicitOnly bool) (*event.MessageEventContent, error) {
 	input = strings.TrimSpace(input)
-	var matches []BotCommand
+	var matches []roomstate.BotCommand
 	var bestName, arguments string
 	for _, cmd := range cmds {
 		name, named, args := matchedName(cmd, input)
@@ -158,7 +95,7 @@ func resolveBotCommand(cmds []BotCommand, input string, explicitOnly bool) (*eve
 			canonicalBots[cmd.Bot] = true
 		}
 	}
-	matches = slices.DeleteFunc(matches, func(cmd BotCommand) bool { return cmd.Command != bestName && canonicalBots[cmd.Bot] })
+	matches = slices.DeleteFunc(matches, func(cmd roomstate.BotCommand) bool { return cmd.Command != bestName && canonicalBots[cmd.Bot] })
 	if len(matches) > 1 {
 		bots := make([]id.UserID, 0, len(matches))
 		for _, cmd := range matches {
@@ -192,6 +129,6 @@ func resolveBotCommand(cmds []BotCommand, input string, explicitOnly bool) (*eve
 	}, nil
 }
 
-func matchBotCommand(cmds []BotCommand, input string) (*event.MessageEventContent, error) {
+func matchBotCommand(cmds []roomstate.BotCommand, input string) (*event.MessageEventContent, error) {
 	return resolveBotCommand(cmds, input, false)
 }

@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/state"
 )
 
@@ -83,42 +84,6 @@ type RoomPowerLevelsPatch struct {
 	Users         map[id.UserID]int
 }
 
-func roomCreators(createEvt *event.Event) []id.UserID {
-	if createEvt == nil {
-		return nil
-	}
-	create := createEvt.Content.AsCreate()
-	if create == nil || !create.SupportsCreatorPower() {
-		return nil
-	}
-	creators := make([]id.UserID, 0, 1+len(create.AdditionalCreators))
-	if createEvt.Sender != "" {
-		creators = append(creators, createEvt.Sender)
-	}
-	for _, uid := range create.AdditionalCreators {
-		if uid != "" && !slices.Contains(creators, uid) {
-			creators = append(creators, uid)
-		}
-	}
-	slices.Sort(creators)
-	return creators
-}
-
-func isRoomCreator(pl *event.PowerLevelsEventContent, uid id.UserID) bool {
-	return pl != nil && uid != "" && slices.Contains(roomCreators(pl.CreateEvent), uid)
-}
-
-func sendMessagePowerLevel(pl *event.PowerLevelsEventContent, encrypted bool) int {
-	if pl == nil {
-		return 0
-	}
-	msg := pl.GetEventLevel(event.EventMessage)
-	if !encrypted {
-		return msg
-	}
-	return max(msg, pl.GetEventLevel(event.EventEncrypted))
-}
-
 func muteTargetPowerLevel(pl *event.PowerLevelsEventContent, encrypted bool) int {
 	if pl == nil {
 		return -1
@@ -128,13 +93,6 @@ func muteTargetPowerLevel(pl *event.PowerLevelsEventContent, encrypted bool) int
 		base = min(base, pl.GetEventLevel(event.EventEncrypted))
 	}
 	return base - 1
-}
-
-func isPowerLevelMuted(pl *event.PowerLevelsEventContent, encrypted bool, uid id.UserID) bool {
-	if pl == nil || uid == "" || isRoomCreator(pl, uid) {
-		return false
-	}
-	return pl.GetUserLevel(uid) < sendMessagePowerLevel(pl, encrypted)
 }
 
 func validMatrixUserID(uid id.UserID) bool {
@@ -171,7 +129,7 @@ func (s *Service) SendMessagePowerLevel(ctx context.Context, roomID id.RoomID) i
 	if roomID == "" {
 		return 0
 	}
-	return sendMessagePowerLevel(s.roomState.PowerLevels(ctx, roomID), s.isRoomEncrypted(ctx, roomID))
+	return roomstate.SendLevel(s.roomState.PowerLevels(ctx, roomID), s.isRoomEncrypted(ctx, roomID))
 }
 
 // IsMemberMuted reports whether userID is currently below the send-message threshold in roomID.
@@ -179,7 +137,7 @@ func (s *Service) IsMemberMuted(ctx context.Context, roomID id.RoomID, userID id
 	if roomID == "" || userID == "" {
 		return false
 	}
-	return isPowerLevelMuted(s.roomState.PowerLevels(ctx, roomID), s.isRoomEncrypted(ctx, roomID), userID)
+	return roomstate.IsMuted(s.roomState.PowerLevels(ctx, roomID), s.isRoomEncrypted(ctx, roomID), userID)
 }
 
 // IsRoomCreator reports whether userID is a room v12+ privileged creator in roomID.
@@ -187,7 +145,7 @@ func (s *Service) IsRoomCreator(ctx context.Context, roomID id.RoomID, userID id
 	if roomID == "" || userID == "" {
 		return false
 	}
-	return isRoomCreator(s.roomState.PowerLevels(ctx, roomID), userID)
+	return roomstate.IsCreator(s.roomState.PowerLevels(ctx, roomID), userID)
 }
 
 // GetRoomPowerLevels returns a snapshot of the room's current power levels and permissions.
@@ -219,8 +177,8 @@ func (s *Service) GetRoomPowerLevels(ctx context.Context, roomID id.RoomID) Room
 	snap.Ban = pl.Ban()
 	snap.Redact = pl.Redact()
 	snap.NotifyRoom = pl.Notifications.Room()
-	snap.Creators = roomCreators(pl.CreateEvent)
-	snap.SendThreshold = sendMessagePowerLevel(pl, snap.IsEncrypted)
+	snap.Creators = roomstate.Creators(pl.CreateEvent)
+	snap.SendThreshold = roomstate.SendLevel(pl, snap.IsEncrypted)
 	snap.PowerLevelsLevel = pl.GetEventLevel(event.StatePowerLevels)
 	if len(pl.Events) > 0 {
 		snap.Events = maps.Clone(pl.Events)
@@ -325,7 +283,7 @@ func applyUserLevelMutation(
 	if !validMatrixUserID(target) {
 		return false, ErrInvalidUserID
 	}
-	if isRoomCreator(cur, target) {
+	if roomstate.IsCreator(cur, target) {
 		return false, ErrCannotModifyCreator
 	}
 
@@ -344,7 +302,7 @@ func applyUserLevelMutation(
 			return false, err
 		}
 	}
-	for _, creator := range roomCreators(cur.CreateEvent) {
+	for _, creator := range roomstate.Creators(cur.CreateEvent) {
 		delete(users, creator)
 	}
 	if wantDelete {
@@ -388,7 +346,7 @@ func (s *Service) MuteMember(ctx context.Context, roomID id.RoomID, userID id.Us
 func (s *Service) UnmuteMember(ctx context.Context, roomID id.RoomID, userID id.UserID) error {
 	encrypted := s.isRoomEncrypted(ctx, roomID)
 	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]jsontext.Value) (bool, error) {
-		threshold := sendMessagePowerLevel(cur, encrypted)
+		threshold := roomstate.SendLevel(cur, encrypted)
 		if cur.UsersDefault >= threshold {
 			return applyUserLevelMutation(cur, raw, userID, cur.UsersDefault, true)
 		}
@@ -399,7 +357,7 @@ func (s *Service) UnmuteMember(ctx context.Context, roomID id.RoomID, userID id.
 // UpdateRoomPowerLevels atomically applies a room-wide power level patch.
 func (s *Service) UpdateRoomPowerLevels(ctx context.Context, roomID id.RoomID, patch RoomPowerLevelsPatch) error {
 	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]jsontext.Value) (bool, error) {
-		creators := roomCreators(cur.CreateEvent)
+		creators := roomstate.Creators(cur.CreateEvent)
 		nextUsers := make(map[id.UserID]int, len(patch.Users))
 		for uid, lvl := range patch.Users {
 			trimmed := id.UserID(strings.TrimSpace(string(uid)))

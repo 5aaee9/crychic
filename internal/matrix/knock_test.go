@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/roomstate"
 
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
@@ -162,7 +163,7 @@ func TestKnockRequestsFromMembers(t *testing.T) {
 func TestBuildMembersSkipsKnocks(t *testing.T) {
 	t.Parallel()
 	const roomID = id.RoomID("!r:example.org")
-	s := &Service{roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
+	s := &Service{roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 		roomID: {
 			"@member:example.org":  {DisplayName: "Member", Membership: "join"},
 			"@invited:example.org": {DisplayName: "Invited", Membership: "invite"},
@@ -178,10 +179,10 @@ func TestBuildMembersSkipsKnocks(t *testing.T) {
 	if want := []id.UserID{"@invited:example.org", "@member:example.org"}; !slices.Equal(got, want) {
 		t.Fatalf("members = %v", got)
 	}
-	if n := s.KnockRequestCount(roomID); n != 1 {
+	if n := s.roomState.KnockCount(roomID); n != 1 {
 		t.Fatalf("knock requests = %d, want 1", n)
 	}
-	if n := s.KnockRequestCount("!other:example.org"); n != 0 {
+	if n := s.roomState.KnockCount("!other:example.org"); n != 0 {
 		t.Fatalf("other room knock requests = %d", n)
 	}
 }

@@ -16,6 +16,8 @@ import (
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/matrix/roomstate"
+
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -631,8 +633,8 @@ func (s *Service) GetUserDetails(ctx context.Context, userID id.UserID, roomID i
 		if d.InRoom {
 			if pl := s.roomState.PowerLevels(ctx, roomID); pl != nil {
 				d.PowerLevel = pl.GetUserLevel(userID)
-				d.IsCreator = isRoomCreator(pl, userID)
-				d.IsMuted = isPowerLevelMuted(pl, s.isRoomEncrypted(ctx, roomID), userID)
+				d.IsCreator = roomstate.IsCreator(pl, userID)
+				d.IsMuted = roomstate.IsMuted(pl, s.isRoomEncrypted(ctx, roomID), userID)
 				d.HasRoomRole = true
 			}
 		}
@@ -694,7 +696,7 @@ func (s *Service) MessageLink(roomID id.RoomID, eventID id.EventID, sender id.Us
 	if roomID == "" || eventID == "" || strings.HasPrefix(string(eventID), "~") {
 		return ""
 	}
-	return messageLink(roomID, eventID, roomVia(s.selfUserID(), sender, s.roomMembersSnapshot(roomID)))
+	return messageLink(roomID, eventID, roomstate.Via(s.selfUserID(), sender, s.roomMembersSnapshot(roomID)))
 }
 
 func messageLink(roomID id.RoomID, eventID id.EventID, via []string) string {

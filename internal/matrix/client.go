@@ -16,6 +16,8 @@ import (
 	"crychic/internal/matrix/conn"
 	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
+	"crychic/internal/matrix/roomstate"
+
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/dbutil"
 	"golang.org/x/sync/singleflight"
@@ -145,7 +147,7 @@ type Service struct {
 	// sticky holds the rooms' MSC4354 sticky events.
 	sticky    *sticky.Tracker
 	calls     *calls.Calls
-	roomState *roomStateCache
+	roomState *roomstate.Cache
 
 	mu                sync.Mutex
 	initialLoaded     bool
@@ -254,7 +256,7 @@ func (s *Service) initFeatures() {
 			s.notify()
 		}
 	}
-	s.roomState = newRoomStateCache(client)
+	s.roomState = roomstate.New(client)
 	s.conn = conn.New(connHost{s}, client, s.store, s.log)
 	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.isIgnoredSender)
@@ -289,6 +291,9 @@ func (h identityHost) IsWebURL(raw string) bool { return IsWebURL(raw) }
 func (h identityHost) UpdateAccountData(ctx context.Context, typ string, build func(jsontext.Value) (any, bool, error)) error {
 	return h.s.updateAccountData(ctx, typ, build)
 }
+
+// RoomState returns what is known of the current state of the rooms.
+func (s *Service) RoomState() *roomstate.Cache { return s.roomState }
 
 // Calls returns the account's calls.
 func (s *Service) Calls() *calls.Calls { return s.calls }

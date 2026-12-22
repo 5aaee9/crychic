@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/state"
 )
 
@@ -294,7 +295,7 @@ func (s *Service) applyOwnRoomProfileLocal(roomID id.RoomID, self id.UserID, dis
 		})
 	}
 
-	rebuilt, hadMembers := s.roomState.SetMember(roomID, self, memberMeta{
+	rebuilt, hadMembers := s.roomState.SetMember(roomID, self, roomstate.Member{
 		DisplayName: displayName,
 		AvatarMXC:   avatarMXC,
 		Membership:  string(event.MembershipJoin),
@@ -324,7 +325,7 @@ func (s *Service) applyOwnRoomProfileLocal(roomID id.RoomID, self id.UserID, dis
 					}
 				}
 				if found {
-					sortMembers(updated)
+					roomstate.SortMembers(updated)
 					st.Members[roomID] = updated
 				}
 			}

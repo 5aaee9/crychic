@@ -12,6 +12,8 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/matrix/roomstate"
+
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -295,7 +297,7 @@ func (s *Service) prepareForward(ctx context.Context, to, from id.RoomID, eventI
 		// through the servers of those who saw it.
 		labels.Via = forwardVia(built.Attribution, src.Sender)
 	} else {
-		labels.Via = roomVia(s.selfUserID(), src.Sender, s.roomMembersSnapshot(from))
+		labels.Via = roomstate.Via(s.selfUserID(), src.Sender, s.roomMembersSnapshot(from))
 	}
 	if err := applyForwardFallback(built.EvtType, built.Top, built.Inner, built.Attribution, labels); err != nil {
 		return preparedForward{}, err

@@ -13,6 +13,7 @@ import (
 
 	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
+	"crychic/internal/matrix/roomstate"
 
 	"crychic/internal/matrix/uia"
 
@@ -978,7 +979,7 @@ func formatSlashCommandMeta(msgs locales.Messages, name string) (usage, desc str
 	}
 }
 
-func formatGomuksCommandDesc(msgs locales.Messages, cmd matrix.BotCommand) string {
+func formatGomuksCommandDesc(msgs locales.Messages, cmd roomstate.BotCommand) string {
 	switch cmd.Command {
 	case "alias add":
 		return msgs.CmdDescAliasAdd()

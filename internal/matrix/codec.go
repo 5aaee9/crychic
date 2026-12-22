@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/matrix/rtcwire"
 
 	"cmp"
@@ -16,6 +17,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/pollwire"
+
 	"github.com/tidwall/gjson"
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/event"
@@ -473,7 +475,7 @@ func (s eventDecoder) convertStateEvent(ev *database.Event) *state.Message {
 			kind = state.StatusRoomCreated
 		}
 	case event.StateThirdPartyInvite.Type:
-		if displayName, active := thirdPartyInviteContent(raw); active {
+		if displayName, active := roomstate.ThirdPartyInviteContent(raw); active {
 			kind = state.StatusThirdPartyInvite
 			value = displayName
 		} else {
@@ -856,7 +858,7 @@ type eventDecoder struct {
 	redactions map[id.EventID]*database.Event
 	// members names senders in a room the user is not in, whose members the
 	// Service does not track. Nil falls back to the Service.
-	members map[id.UserID]memberMeta
+	members map[id.UserID]roomstate.Member
 }
 
 func (s eventDecoder) resolveMemberName(roomID id.RoomID, uid id.UserID) string {

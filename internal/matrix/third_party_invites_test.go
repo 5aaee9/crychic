@@ -73,8 +73,8 @@ func TestPendingThirdPartyInvites(t *testing.T) {
 	}
 	check := func(tokens ...string) {
 		t.Helper()
-		got := s.GetPendingThirdPartyInvites(t.Context(), thirdPartyRoom)
-		if n := s.PendingThirdPartyInviteCount(thirdPartyRoom); n != len(tokens) || n != len(got) {
+		got := s.roomState.ThirdPartyInvites(t.Context(), thirdPartyRoom)
+		if n := s.roomState.ThirdPartyInviteCount(thirdPartyRoom); n != len(tokens) || n != len(got) {
 			t.Fatalf("count %d, items %+v, want %v", n, got, tokens)
 		}
 		for i, token := range tokens {
@@ -106,7 +106,8 @@ func TestThirdPartyInviteClearState(t *testing.T) {
 	s.roomState.Put(thirdPartyRoom, thirdPartyEvent("pending", `{"public_key":"key"}`, 1))
 	s.roomState.Put(thirdPartyRoom, &database.Event{Type: event.StateMember.Type, StateKey: &key, Content: []byte(`{"third_party_invite":{"signed":{"token":"claimed"}}}`)})
 	s.applySyncComplete(&jsoncmd.SyncComplete{ClearState: true})
-	if len(s.roomState.thirdPartyInvites) != 0 || len(s.roomState.exchangedThirdPartyTokens) != 0 {
+	s.roomState.Put(thirdPartyRoom, thirdPartyEvent("claimed", `{"public_key":"key"}`, 1))
+	if n := s.roomState.ThirdPartyInviteCount(thirdPartyRoom); n != 1 {
 		t.Fatal("invite caches survived ClearState")
 	}
 }
@@ -121,13 +122,13 @@ func TestRevokeThirdPartyInvite(t *testing.T) {
 		io.WriteString(w, `{"event_id":"$revoked"}`)
 	}))
 	s.roomState.Put(thirdPartyRoom, thirdPartyEvent("token", `{"display_name":"Bob"}`, 1))
-	if s.PendingThirdPartyInviteCount(thirdPartyRoom) != 1 {
+	if s.roomState.ThirdPartyInviteCount(thirdPartyRoom) != 1 {
 		t.Fatal("missing invite")
 	}
 	if err := s.RevokeThirdPartyInvite(t.Context(), thirdPartyRoom, "token"); err != nil {
 		t.Fatal(err)
 	}
-	if s.PendingThirdPartyInviteCount(thirdPartyRoom) != 0 {
+	if s.roomState.ThirdPartyInviteCount(thirdPartyRoom) != 0 {
 		t.Fatal("invite not removed")
 	}
 }

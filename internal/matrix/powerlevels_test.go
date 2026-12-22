@@ -16,6 +16,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/roomstate"
 
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix"
@@ -121,7 +122,7 @@ func TestGetUserDetailsInRoomAndHasRoomRole(t *testing.T) {
 	})
 	svc := &Service{
 		store: st,
-		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 			rid: {
 				joined: {DisplayName: "Bob", Membership: string(event.MembershipJoin)},
 				left:   {DisplayName: "Carol", Membership: string(event.MembershipLeave)},
@@ -176,7 +177,7 @@ func TestSyncMemberJoinUpdatesMemberListCache(t *testing.T) {
 	})
 	svc := &Service{
 		store: st,
-		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 			rid: {"@alice:example.org": {DisplayName: "Alice", Membership: "join"}},
 		}),
 		eventCache:  newEventLRU(64),
@@ -287,7 +288,12 @@ func newPowerLevelTestHarness(t *testing.T, initialJSON string, encrypted bool, 
 	}
 
 	if createEvt != nil {
-		svc.roomState.createEvents[rid] = createEvt
+		content, err := json.Marshal(createEvt.Content.AsCreate())
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := ""
+		svc.roomState.Put(rid, &database.Event{ID: createEvt.ID, Sender: createEvt.Sender, Type: event.StateCreate.Type, StateKey: &key, Content: content})
 	}
 	if initialJSON != "" && initialJSON != "FAIL_500" && initialJSON != "NOT_FOUND" && initialJSON != "FAIL_PUT_403" {
 		var pl event.PowerLevelsEventContent
@@ -319,8 +325,8 @@ func TestPowerLevelsPreservesUnknownKeysAndUpdatesMembers(t *testing.T) {
 	}`
 
 	svc, rid, rawJSON, putCount, notified := newPowerLevelTestHarness(t, initial, false, nil, admin)
-	svc.roomState.SetMember(rid, admin, memberMeta{DisplayName: "Admin", Membership: "join"}, false)
-	svc.roomState.SetMember(rid, bob, memberMeta{DisplayName: "Bob", Membership: "join"}, false)
+	svc.roomState.SetMember(rid, admin, roomstate.Member{DisplayName: "Admin", Membership: "join"}, false)
+	svc.roomState.SetMember(rid, bob, roomstate.Member{DisplayName: "Bob", Membership: "join"}, false)
 	svc.store.WithLock(func(s *state.Store) {
 		s.Members[rid] = svc.roomState.Members(rid, false)
 		s.MembersRev[rid] = 1

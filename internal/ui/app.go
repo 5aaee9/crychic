@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"crychic/internal/matrix/media"
+	"crychic/internal/matrix/roomstate"
 
 	"crychic/internal/matrix/uia"
 
@@ -251,8 +252,8 @@ type App struct {
 	deleteOwnDevicesFn        func(ctx context.Context, deviceIDs []id.DeviceID, auth *uia.Auth) error
 	upgradeGuestFn            func(ctx context.Context, req matrix.RegisterRequest) error
 
-	// botCommandsFn replaces matrix.Service.BotCommands in tests.
-	botCommandsFn         func(id.RoomID) []matrix.BotCommand
+	// botCommandsFn replaces the room state's BotCommands in tests.
+	botCommandsFn         func(id.RoomID) []roomstate.BotCommand
 	changePasswordFn      func(ctx context.Context, newPassword string, logoutDevices bool, auth *uia.Auth) error
 	generateLoginTokenFn  func(ctx context.Context, auth *uia.Auth) (matrix.LoginToken, error)
 	reloginOverride       reloginService

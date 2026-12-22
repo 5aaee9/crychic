@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/roomstate"
 
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/event"
@@ -19,7 +20,7 @@ func TestConvertStateEventAndPreview(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!status:example.org")
 	s := &Service{
-		roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 			rid: {
 				"@alice:example.org": {DisplayName: "Alice", Membership: "join"},
 				"@bob:example.org":   {DisplayName: "Bob", Membership: "invite"},

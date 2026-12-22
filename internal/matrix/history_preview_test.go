@@ -20,6 +20,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/state"
 )
 
@@ -134,7 +135,7 @@ func TestPreviewRoomHistoryUnknownSenderFallsBackToID(t *testing.T) {
 		]}`)
 	})
 	// A name the Service knows for another room must not leak in.
-	svc.roomState.SetMember("!room:example.org", "@carol:example.org", memberMeta{DisplayName: "Not from the page"}, false)
+	svc.roomState.SetMember("!room:example.org", "@carol:example.org", roomstate.Member{DisplayName: "Not from the page"}, false)
 	page, err := svc.PreviewRoomHistory(context.Background(), "!room:example.org", "")
 	if err != nil {
 		t.Fatal(err)

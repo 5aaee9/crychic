@@ -11,6 +11,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/state"
 
 	"go.mau.fi/util/jsontime"
@@ -24,15 +25,15 @@ func TestRoomHistorySharing(t *testing.T) {
 	tests := []struct {
 		name      string
 		encrypted bool
-		hv        historyVisibility
+		hv        roomstate.HistoryVisibility
 		want      bool
 	}{
-		{"shared", true, historyVisibility{value: event.HistoryVisibilityShared, eventID: "$hv"}, true},
-		{"world readable", true, historyVisibility{value: event.HistoryVisibilityWorldReadable, eventID: "$hv"}, true},
-		{"no event defaults to shared", true, historyVisibility{}, true},
-		{"invited", true, historyVisibility{value: event.HistoryVisibilityInvited, eventID: "$hv"}, false},
-		{"joined", true, historyVisibility{value: event.HistoryVisibilityJoined, eventID: "$hv"}, false},
-		{"unencrypted shared", false, historyVisibility{value: event.HistoryVisibilityShared, eventID: "$hv"}, false},
+		{"shared", true, roomstate.HistoryVisibility{Value: event.HistoryVisibilityShared, EventID: "$hv"}, true},
+		{"world readable", true, roomstate.HistoryVisibility{Value: event.HistoryVisibilityWorldReadable, EventID: "$hv"}, true},
+		{"no event defaults to shared", true, roomstate.HistoryVisibility{}, true},
+		{"invited", true, roomstate.HistoryVisibility{Value: event.HistoryVisibilityInvited, EventID: "$hv"}, false},
+		{"joined", true, roomstate.HistoryVisibility{Value: event.HistoryVisibilityJoined, EventID: "$hv"}, false},
+		{"unencrypted shared", false, roomstate.HistoryVisibility{Value: event.HistoryVisibilityShared, EventID: "$hv"}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -40,7 +41,11 @@ func TestRoomHistorySharing(t *testing.T) {
 				store:     state.NewStore(),
 				roomState: testRoomState(nil),
 			}
-			svc.roomState.historyVisibility[room] = tt.hv
+			key := ""
+			svc.roomState.Put(room, &database.Event{
+				ID: tt.hv.EventID, Type: event.StateHistoryVisibility.Type, StateKey: &key,
+				Content: []byte(`{"history_visibility":"` + string(tt.hv.Value) + `"}`),
+			})
 			svc.store.WithLock(func(st *state.Store) {
 				st.Rooms[room] = &state.Room{ID: room, IsEncrypted: tt.encrypted}
 			})
@@ -48,8 +53,8 @@ func TestRoomHistorySharing(t *testing.T) {
 			if got.Shared != tt.want {
 				t.Fatalf("Shared = %v, want %v", got.Shared, tt.want)
 			}
-			if got.Shared && got.EventID != tt.hv.eventID {
-				t.Fatalf("EventID = %q, want %q", got.EventID, tt.hv.eventID)
+			if got.Shared && got.EventID != tt.hv.EventID {
+				t.Fatalf("EventID = %q, want %q", got.EventID, tt.hv.EventID)
 			}
 		})
 	}
@@ -100,8 +105,8 @@ func TestRoomHistorySharingFollowsDBAndSync(t *testing.T) {
 	}
 
 	svc.applySyncComplete(&jsoncmd.SyncComplete{LeftRooms: []id.RoomID{room}})
-	_, cached := svc.roomState.historyVisibility[room]
-	if cached {
+	put("$later", event.HistoryVisibilityJoined)
+	if hv, _ := svc.roomState.HistoryVisibility(room); hv.EventID != "$later" {
 		t.Fatal("leaving the room should drop its cached history visibility")
 	}
 }

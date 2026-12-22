@@ -8,12 +8,9 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"html"
-	"net"
-	"slices"
 	"strings"
 
 	"maunium.net/go/mautrix/event"
-	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
 )
@@ -21,10 +18,6 @@ import (
 // forwardActorLabel is the generic actor of a forwarded emote whose original
 // sender is unknown, as MSC4553 suggests.
 const forwardActorLabel = "Sender"
-
-// maxForwardVia is how many via servers a link to the original message
-// carries.
-const maxForwardVia = 3
 
 // forwardLabels is what a forward's text fallback shows that the forward
 // object does not hold.
@@ -168,52 +161,4 @@ func forwardLink(href, text string) string {
 
 func escapeFallbackText(text string) string {
 	return strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
-}
-
-// roomVia lists servers that can lead to a room for a link to one of its
-// events: that of self, who is in it, that of its highest-powered member,
-// those with the most members, then that of sender, the original sender. It
-// skips IP addresses and keeps at most maxForwardVia, and unlike a room ID's
-// server part also works for rooms whose IDs have none.
-func roomVia(self, sender id.UserID, members []state.Member) []string {
-	var via []string
-	add := func(server string) {
-		if len(via) < maxForwardVia && server != "" && !isIPServer(server) && !slices.Contains(via, server) {
-			via = append(via, server)
-		}
-	}
-	add(self.Homeserver())
-	var top state.Member
-	for _, m := range members {
-		if m.PowerLevel > top.PowerLevel {
-			top = m
-		}
-	}
-	add(top.UserID.Homeserver())
-	counts := map[string]int{}
-	for _, m := range members {
-		counts[m.UserID.Homeserver()]++
-	}
-	servers := make([]string, 0, len(counts))
-	for server := range counts {
-		servers = append(servers, server)
-	}
-	slices.SortFunc(servers, func(a, b string) int {
-		return cmp.Or(cmp.Compare(counts[b], counts[a]), cmp.Compare(a, b))
-	})
-	for _, server := range servers {
-		add(server)
-	}
-	add(sender.Homeserver())
-	return via
-}
-
-// isIPServer reports whether server, a server name, is an IP address, which
-// is no use for routing once the server moves.
-func isIPServer(server string) bool {
-	host := server
-	if h, _, err := net.SplitHostPort(server); err == nil {
-		host = h
-	}
-	return net.ParseIP(strings.Trim(host, "[]")) != nil
 }

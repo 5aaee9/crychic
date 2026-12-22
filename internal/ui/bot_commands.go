@@ -10,22 +10,23 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/state"
 )
 
-func (a *App) botCommands(roomID id.RoomID) []matrix.BotCommand {
+func (a *App) botCommands(roomID id.RoomID) []roomstate.BotCommand {
 	if a.botCommandsFn != nil {
 		return a.botCommandsFn(roomID)
 	}
 	if a.matrix == nil || roomID == "" {
 		return nil
 	}
-	return a.matrix.BotCommands(roomID)
+	return a.matrix.RoomState().BotCommands(roomID)
 }
 
 // conflictsWithBuiltinCommand reports whether a room bot command would be
 // shadowed by a built-in command unless it names its bot.
-func conflictsWithBuiltinCommand(cmd matrix.BotCommand) bool {
+func conflictsWithBuiltinCommand(cmd roomstate.BotCommand) bool {
 	first, _, _ := strings.Cut(cmd.Command, " ")
 	if slices.ContainsFunc(matrix.SlashCommands, func(c matrix.SlashCommand) bool {
 		return strings.EqualFold(c.Name, first)
@@ -45,7 +46,7 @@ func conflictsWithBuiltinCommand(cmd matrix.BotCommand) bool {
 // botCommandInsert is the text that runs cmd from the composer. It names
 // the bot when the command shares its first word with a built-in command,
 // which would run instead, or when another bot offers the same command.
-func botCommandInsert(cmd matrix.BotCommand, shared bool) string {
+func botCommandInsert(cmd roomstate.BotCommand, shared bool) string {
 	if cmd.IsBuiltin() {
 		if len(cmd.Parameters) > 0 {
 			return "/" + cmd.Command + " "

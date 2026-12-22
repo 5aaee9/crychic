@@ -1,4 +1,4 @@
-package matrix
+package roomstate
 
 import (
 	"strings"
@@ -124,10 +124,10 @@ func memberLabel(uid id.UserID, name string, others int) string {
 
 // setMemberLocked records uid's member state in roomID and keeps the
 // clash counts in step. c.mu must be held.
-func (c *roomStateCache) setMemberLocked(roomID id.RoomID, uid id.UserID, meta memberMeta) {
+func (c *Cache) setMemberLocked(roomID id.RoomID, uid id.UserID, meta Member) {
 	members := c.memberNames[roomID]
 	if members == nil {
-		members = make(map[id.UserID]memberMeta)
+		members = make(map[id.UserID]Member)
 		c.memberNames[roomID] = members
 	}
 	if prev, ok := members[uid]; ok {
@@ -137,7 +137,7 @@ func (c *roomStateCache) setMemberLocked(roomID id.RoomID, uid id.UserID, meta m
 	c.countMemberNameLocked(roomID, meta, 1)
 }
 
-func (c *roomStateCache) countMemberNameLocked(roomID id.RoomID, meta memberMeta, delta int) {
+func (c *Cache) countMemberNameLocked(roomID id.RoomID, meta Member, delta int) {
 	if !countsTowardNameClash(meta.Membership) {
 		return
 	}
@@ -162,7 +162,7 @@ func (c *roomStateCache) countMemberNameLocked(roomID id.RoomID, meta memberMeta
 
 // memberLabelLocked is memberLabel for a member whose state roomID holds.
 // c.mu must be held.
-func (c *roomStateCache) memberLabelLocked(roomID id.RoomID, uid id.UserID, meta memberMeta) string {
+func (c *Cache) memberLabelLocked(roomID id.RoomID, uid id.UserID, meta Member) string {
 	others := 0
 	if key := memberNameKey(meta.DisplayName); key != "" && !c.noNameDisambiguation {
 		others = c.memberNameKeys[roomID][key]
@@ -187,7 +187,7 @@ func hasNameClash(counts map[string]int) bool {
 // SetNameDisambiguation sets whether a display name that another member of the
 // room shares shows the user ID beside it. It returns the rooms whose labels
 // this changes.
-func (c *roomStateCache) SetNameDisambiguation(on bool) []id.RoomID {
+func (c *Cache) SetNameDisambiguation(on bool) []id.RoomID {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.noNameDisambiguation == !on {

@@ -16,11 +16,12 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/state"
 )
 
-func testBanCommand(bot id.UserID) matrix.BotCommand {
-	return matrix.BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{
+func testBanCommand(bot id.UserID) roomstate.BotCommand {
+	return roomstate.BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{
 		Command: "ban",
 		Parameters: []*cmdschema.Parameter{
 			{Key: "target_room", Schema: cmdschema.PrimitiveTypeRoomID.Schema()},
@@ -71,14 +72,14 @@ func TestBotCommandSuggestions(t *testing.T) {
 	})
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	cmds := []matrix.BotCommand{
+	cmds := []roomstate.BotCommand{
 		testBanCommand(alpha),
 		{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "gif", Description: event.MakeExtensibleText("Find a GIF"),
 			Parameters: []*cmdschema.Parameter{{Key: "search", Schema: cmdschema.PrimitiveTypeString.Schema()}}}},
 		{Bot: beta, EventContent: &cmdschema.EventContent{Command: "gif"}},
 		{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "rooms add"}},
 	}
-	a.botCommandsFn = func(room id.RoomID) []matrix.BotCommand {
+	a.botCommandsFn = func(room id.RoomID) []roomstate.BotCommand {
 		if room != rid {
 			t.Fatalf("bot commands asked for %s", room)
 		}
@@ -131,7 +132,7 @@ func TestBotCommandSuggestions(t *testing.T) {
 	app.Advance(0)
 	app.Key("tab")
 	app.Advance(0)
-	cmds = append([]matrix.BotCommand{{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "giant"}}}, cmds...)
+	cmds = append([]roomstate.BotCommand{{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "giant"}}}, cmds...)
 	a.NotifyStateChanged()
 	app.Advance(0)
 	app.Key("enter")
@@ -166,11 +167,11 @@ func TestLocalGomuksCommandsInAutocompleteAndErrors(t *testing.T) {
 	}
 
 	// A room bot offering a command that collides with a local command must qualify its bot ID.
-	botPoll := matrix.BotCommand{Bot: "@pollbot:example.org", EventContent: &cmdschema.EventContent{Command: "poll"}}
+	botPoll := roomstate.BotCommand{Bot: "@pollbot:example.org", EventContent: &cmdschema.EventContent{Command: "poll"}}
 	if got := botCommandInsert(botPoll, false); got != "/poll@pollbot:example.org " {
 		t.Fatalf("colliding bot /poll insert = %q, want qualified bot ID", got)
 	}
-	botAliasAdd := matrix.BotCommand{Bot: "@helper:example.org", EventContent: &cmdschema.EventContent{Command: "alias add"}}
+	botAliasAdd := roomstate.BotCommand{Bot: "@helper:example.org", EventContent: &cmdschema.EventContent{Command: "alias add"}}
 	if got := botCommandInsert(botAliasAdd, false); got != "/alias add@helper:example.org " {
 		t.Fatalf("colliding bot /alias add insert = %q, want qualified bot ID", got)
 	}

@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/state"
 )
 
@@ -138,7 +139,7 @@ func (s *Service) decodeHistoryPreviewEvents(roomID id.RoomID, chronological, st
 
 	// Sender names come from the member events the server sends along with
 	// the page, then from member events in the page itself, newest first.
-	members := make(map[id.UserID]memberMeta)
+	members := make(map[id.UserID]roomstate.Member)
 	addMember := func(evt *event.Event) {
 		if evt == nil || evt.Type != event.StateMember || evt.StateKey == nil {
 			return
@@ -149,7 +150,7 @@ func (s *Service) decodeHistoryPreviewEvents(roomID id.RoomID, chronological, st
 		}
 		_ = evt.Content.ParseRaw(event.StateMember)
 		mc := evt.Content.AsMember()
-		members[uid] = memberMeta{
+		members[uid] = roomstate.Member{
 			DisplayName: mc.Displayname,
 			AvatarMXC:   mc.AvatarURL,
 			Membership:  string(mc.Membership),

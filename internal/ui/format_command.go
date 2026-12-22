@@ -8,12 +8,12 @@ import (
 
 	"maunium.net/go/mautrix/event/cmdschema"
 
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/roomstate"
 )
 
 // botCommandUsage lists cmd's parameters in the order they are typed:
 // named options first, then positional parameters in schema order.
-func botCommandUsage(cmd matrix.BotCommand) string {
+func botCommandUsage(cmd roomstate.BotCommand) string {
 	if cmd.EventContent == nil {
 		return ""
 	}

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/roomstate"
 
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/event"
@@ -50,7 +51,7 @@ func TestServerACLChange(t *testing.T) {
 func TestPowerLevelChange(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!r:example.org")
-	s := &Service{roomState: testRoomState(map[id.RoomID]map[id.UserID]memberMeta{
+	s := &Service{roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 		rid: {"@bob:example.org": {DisplayName: "Bob", Membership: "join"}},
 	})}
 	prev := `{"prev_content":{"users":{"@alice:example.org":100,"@bob:example.org":0}}}`

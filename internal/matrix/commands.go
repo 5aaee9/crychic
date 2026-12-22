@@ -14,6 +14,7 @@ import (
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
@@ -226,7 +227,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 	sendPrepared := func(content *event.MessageEventContent) (*PreparedCommand, error) {
 		return prepared(func(ctx context.Context) (CommandResult, error) { return sendContent(ctx, content) })
 	}
-	bots := s.BotCommands(roomID)
+	bots := s.roomState.BotCommands(roomID)
 	if content, err := resolveBotCommand(bots, text, true); err != nil {
 		return nil, err
 	} else if content != nil {
