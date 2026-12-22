@@ -298,23 +298,33 @@ func newHicliTestService(t *testing.T, hs http.Handler) *Service {
 	}
 	t.Cleanup(func() { _ = cacheStore.Close() })
 
+	// The server outlives the service: a request sent while stopping would
+	// otherwise reach another test's server that got the same port.
+	srv := httptest.NewServer(hs)
+	t.Cleanup(srv.Close)
+
 	ctx := context.Background()
 	svc, err := NewService(dirs, zerolog.Nop(), state.NewStore(), cacheStore, func() {})
 	if err != nil {
 		t.Fatalf("new service: %v", err)
 	}
-	t.Cleanup(svc.Stop)
+	t.Cleanup(func() {
+		// Handlers only expect the requests of their test, not the offline
+		// presence Stop publishes.
+		svc.presence.Published(event.PresenceOffline)
+		svc.Stop()
+	})
 	if err := svc.LoadLocal(ctx); err != nil {
 		t.Fatalf("load local: %v", err)
 	}
 
-	srv := httptest.NewServer(hs)
-	t.Cleanup(srv.Close)
 	cli, err := mautrix.NewClient(srv.URL, inviteSelf, "token")
 	if err != nil {
 		t.Fatalf("new client: %v", err)
 	}
 	cli.Syncer = svc.client.Client.Syncer
+	// Stop cuts off the connections of this HTTP client.
+	cli.Client = svc.client.Client.Client
 	svc.client.Client = cli
 	svc.client.Account = &database.Account{UserID: inviteSelf}
 	return svc
