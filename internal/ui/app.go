@@ -76,6 +76,7 @@ type App struct {
 	loggingOut        *core.Signal[bool]
 	activeAccountID   *core.Signal[string]
 	addingAccount     *core.Signal[bool]
+	loginSessionErr   *core.Signal[error] // why nobody can sign in, or nil
 	accountRev        *core.Signal[uint64]
 	pendingCommitBusy bool
 
@@ -1054,6 +1055,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.rev = core.NewSignal(cx, uint64(1))
 	a.activeAccountID = core.NewSignal(cx, a.activeAccountKey())
 	a.addingAccount = core.NewSignal(cx, false)
+	a.loginSessionErr = core.NewSignalFunc(cx, error(nil), nil)
 	a.accountRev = core.NewSignal(cx, uint64(1))
 	a.rawWidth = core.NewSignal(cx, float32(prefs.WindowWidth))
 	a.mobilePane = core.NewSignal(cx, "rooms")

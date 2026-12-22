@@ -22,6 +22,7 @@ import (
 	"crychic/internal/config/configtest"
 	"crychic/internal/custody"
 	"crychic/internal/matrix"
+	"crychic/internal/secretstore"
 	"crychic/internal/secretstore/secretstoretest"
 	"crychic/internal/state"
 	"crychic/internal/theme"
@@ -29,13 +30,17 @@ import (
 
 func newMultiAccountTestApp(t *testing.T) (*App, *matrix.AccountManager, *matrix.AccountSession, *matrix.AccountSession, *nsgotest.App) {
 	t.Helper()
+	return newMultiAccountTestAppWith(t, &secretstoretest.Memory{})
+}
+
+func newMultiAccountTestAppWith(t *testing.T, secrets secretstore.Store) (*App, *matrix.AccountManager, *matrix.AccountSession, *matrix.AccountSession, *nsgotest.App) {
+	t.Helper()
 	dirs := config.Dirs{Config: t.TempDir(), Data: t.TempDir(), Cache: t.TempDir(), Logs: t.TempDir()}
 	if err := config.EnsureDirs(dirs); err != nil {
 		t.Fatal(err)
 	}
 	prefs := config.DefaultPreferences()
 	prefsStore := configtest.PrefsStore(t, dirs.Config, prefs)
-	secrets := &secretstoretest.Memory{}
 	mgr := matrix.NewAccountManager(dirs, prefsStore, zerolog.Nop(), secrets)
 	t.Cleanup(mgr.FlushAndStop)
 

@@ -2660,6 +2660,9 @@ accountErrDuplicate: 该账号已登录
 accountErrNotFound: 未找到账号
 accountErrPendingNotReady: 账号登录尚未完成
 loginAddAccountTitle: 添加账号
+loginUnavailableTitle: 无法开始登录
+loginEncryptionUnavailableDesc: 数据加密已开启，但无法访问系统安全存储。关闭加密后，此设备上的聊天记录与缓存将以明文保存。
+loginTurnOffEncryption: 关闭加密
 
 # Calls
 callHeaderAction: 通话

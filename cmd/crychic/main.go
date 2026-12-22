@@ -289,8 +289,13 @@ func main() {
 					mgr := matrix.NewAccountManager(dirs, prefsStore, log, secrets)
 					mgr.SetOverrides(overrides)
 					err := mgr.LoadLocal(startupCtx)
+					var loginErr error
 					if err == nil && mgr.AccountCount() == 0 {
 						_, err = mgr.EnsureLoginSession(startupCtx)
+						if errors.Is(err, custody.ErrDatabaseEncryptionUnavailable) {
+							// The login page can resolve this one.
+							err, loginErr = nil, err
+						}
 					}
 					if startupCtx.Err() != nil {
 						mgr.FlushAndStop()
@@ -323,6 +328,7 @@ func main() {
 							return
 						}
 						app.BindAccountManager(mgr)
+						app.SetLoginSessionError(loginErr)
 						app.SetStartupMigration("")
 						app.SetStartupReady()
 						app.NotifyStateChanged()

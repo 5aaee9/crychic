@@ -2895,6 +2895,9 @@ accountErrDuplicate: This account is already signed in
 accountErrNotFound: Account not found
 accountErrPendingNotReady: Account sign-in is not complete
 loginAddAccountTitle: Add account
+loginUnavailableTitle: Could not start sign-in
+loginEncryptionUnavailableDesc: Data encryption is on, but Crychic cannot access system secure storage. If you turn encryption off, messages and cache on this device will be saved unencrypted.
+loginTurnOffEncryption: Turn Off Encryption
 
 # Calls
 callHeaderAction: Call

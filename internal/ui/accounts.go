@@ -509,6 +509,7 @@ func (a *App) startAddAccount(cx *core.Scope) {
 				a.chatView.SnapshotAndLeaveRoom(room, "")
 			}
 			a.resetAccountView()
+			a.SetLoginSessionError(nil)
 			a.addingAccount.Set(true)
 			a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
 			a.rev.Update(func(n uint64) uint64 { return n + 1 })
@@ -562,10 +563,8 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 		a.showToast(locales.AccountDuplicateToast(cx, string(acc.UserID)))
 		go func() {
 			_ = a.accounts.CancelPendingAccount(context.Background())
-			if !adding && a.accounts.AccountCount() == 0 {
-				_, _ = a.accounts.EnsureLoginSession(context.Background())
-			} else if adding {
-				_, _ = a.accounts.BeginAddAccount(context.Background())
+			if adding || a.accounts.AccountCount() == 0 {
+				a.ensureLoginSession()
 			}
 			a.postToRoot(func(*core.Scope) {
 				a.pendingCommitBusy = false
@@ -630,13 +629,17 @@ func (a *App) reconcileActiveSession() {
 		a.addingAccount.Set(false)
 	}
 	go func() {
-		pending, _ := a.accounts.EnsureLoginSession(context.Background())
-		a.postToRoot(func(*core.Scope) {
-			if pending != nil && a.accounts.ActiveSession() == nil && a.accounts.PendingSession() == pending {
-				a.activateSession(pending)
-			}
-		})
+		pending := a.ensureLoginSession()
+		a.postToRoot(func(*core.Scope) { a.activateLoginSession(pending) })
 	}()
+}
+
+// activateLoginSession shows pending unless it was replaced or an account
+// signed in meanwhile.
+func (a *App) activateLoginSession(pending *matrix.AccountSession) {
+	if pending != nil && a.accounts.ActiveSession() == nil && a.accounts.PendingSession() == pending {
+		a.activateSession(pending)
+	}
 }
 
 // logOutAccount signs out accountID (or the active account when empty). When
@@ -668,7 +671,7 @@ func (a *App) logOutAccount(cx *core.Scope, accountID string, done func()) {
 		a.loggingOut.Set(true)
 		go func() {
 			_ = a.accounts.CancelPendingAccount(context.Background())
-			pending, _ := a.accounts.EnsureLoginSession(context.Background())
+			pending := a.ensureLoginSession()
 			a.postToRoot(func(rootCx *core.Scope) {
 				a.loggingOut.Set(false)
 				if pending != nil {
@@ -689,13 +692,12 @@ func (a *App) logOutAccount(cx *core.Scope, accountID string, done func()) {
 		_, _ = a.accounts.LogoutAccount(context.Background(), accountID)
 		var pending *matrix.AccountSession
 		if a.accounts.AccountCount() == 0 {
-			pending, _ = a.accounts.EnsureLoginSession(context.Background())
+			pending = a.ensureLoginSession()
 		}
 		a.postToRoot(func(rootCx *core.Scope) {
 			a.loggingOut.Set(false)
-			if pending != nil && a.accounts.ActiveSession() == nil && a.accounts.PendingSession() == pending {
-				a.activateSession(pending)
-			} else if a.accounts.ActiveSession() != nil {
+			a.activateLoginSession(pending)
+			if a.accounts.ActiveSession() != nil {
 				a.reconcileActiveSession()
 			}
 			if done != nil {

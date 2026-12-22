@@ -2660,6 +2660,9 @@ accountErrDuplicate: 該賬號已登入
 accountErrNotFound: 未找到賬號
 accountErrPendingNotReady: 賬號登入尚未完成
 loginAddAccountTitle: 新增賬號
+loginUnavailableTitle: 無法開始登入
+loginEncryptionUnavailableDesc: 資料加密已開啟，但無法存取系統安全儲存。關閉加密後，此裝置上的聊天記錄與快取將以明文儲存。
+loginTurnOffEncryption: 關閉加密
 
 # Calls
 callHeaderAction: 通話

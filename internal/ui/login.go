@@ -358,6 +358,9 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 
 	isVerifying := func() bool {
 		_ = a.rev.Get()
+		if a.loginSessionErr.Get() != nil {
+			return false
+		}
 		st := a.authStore()
 		if st == nil {
 			return false
@@ -511,7 +514,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 								},
 								Else: func(cx *core.Scope) core.Node {
 									return core.Show{
-										When: func() bool { return loginInfo.Get() == nil },
+										When: func() bool { return loginInfo.Get() == nil || a.loginSessionErr.Get() != nil },
 										// Step 1: Homeserver introduction page
 										Then: func(cx *core.Scope) core.Node {
 											rows := make([]core.Node, 0, len(commonHomeservers)+1)
@@ -676,7 +679,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 												},
 											}
 											return core.Show{
-												When: func() bool { return pendingHTTP.Get() != "" },
+												When: func() bool { return pendingHTTP.Get() != "" && a.loginSessionErr.Get() == nil },
 												Then: func(cx *core.Scope) core.Node {
 													return a.httpLoginWarning(cx, pendingHTTP.Get(), func() { pendingHTTP.Set("") }, func() {
 														target := pendingHTTP.Get()
@@ -684,7 +687,13 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 														discover("__custom__", target)
 													})
 												},
-												Else: func(*core.Scope) core.Node { return picker },
+												Else: func(*core.Scope) core.Node {
+													return core.Show{
+														When: func() bool { return a.loginSessionErr.Get() != nil },
+														Then: a.loginUnavailableView,
+														Else: func(*core.Scope) core.Node { return picker },
+													}
+												},
 											}
 										},
 										// Step 2: Authentication methods detected from the server
