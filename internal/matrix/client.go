@@ -85,6 +85,8 @@ type Service struct {
 	mediaPreviews       mediaPreviews
 	imagePackWatchMu    sync.Mutex
 	personalImagePackMu sync.Mutex
+	// pollRefreshMu keeps a recount that read older votes from replacing a newer one.
+	pollRefreshMu sync.Mutex
 	// spaceOrderMu serializes rail reorders; spaceOrders holds each space's
 	// MSC3230 orders by event type and is guarded by the store lock.
 	spaceOrderMu sync.Mutex

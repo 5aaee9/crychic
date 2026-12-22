@@ -242,6 +242,8 @@ func (s *Service) refreshPolls(ctx context.Context, roomID id.RoomID, pollIDs []
 	if s.client == nil || s.client.DB == nil || len(pollIDs) == 0 {
 		return
 	}
+	s.pollRefreshMu.Lock()
+	defer s.pollRefreshMu.Unlock()
 	polls := make(map[id.EventID]*state.Poll, len(pollIDs))
 	for _, pollID := range pollIDs {
 		if _, poll := s.loadPoll(ctx, roomID, pollID); poll != nil {

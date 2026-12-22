@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -450,6 +451,49 @@ func TestVoteAndEndPoll(t *testing.T) {
 	}
 	if err := svc.VotePoll(ctx, rid, "$mine", []string{"a"}); !errors.Is(err, ErrPollEnded) {
 		t.Fatalf("VotePoll(ended) = %v, want ErrPollEnded", err)
+	}
+}
+
+func TestConcurrentPollRefreshKeepsNewestState(t *testing.T) {
+	t.Parallel()
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	ctx := t.Context()
+	rid := id.RoomID("!poll:example.org")
+	if err := svc.client.DB.Room.CreateRow(ctx, rid); err != nil {
+		t.Fatal(err)
+	}
+	store := func(ev *database.Event) *database.Event {
+		t.Helper()
+		ev.RoomID, ev.Sender, ev.Unsigned = rid, inviteSelf, []byte(`{}`)
+		var err error
+		if ev.RowID, err = svc.client.DB.Event.Upsert(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+		return ev
+	}
+	// Looking these up keeps the older refresh busy after it read the poll.
+	missing := make([]id.EventID, 500)
+	for i := range missing {
+		missing[i] = id.EventID(fmt.Sprintf("$missing%d", i))
+	}
+	for i := range 10 {
+		pollID := id.EventID(fmt.Sprintf("$poll%d", i))
+		msg := svc.convertEvent(store(&database.Event{ID: pollID, Type: event.EventUnstablePollStart.Type, Content: []byte(unstablePollContent), Timestamp: jsontime.UM(time.UnixMilli(1))}))
+		svc.store.WithLock(func(st *state.Store) { st.Timelines[rid] = []*state.Message{msg} })
+		var older sync.WaitGroup
+		older.Go(func() { svc.refreshPolls(ctx, rid, append([]id.EventID{pollID}, missing...)) })
+		svc.refreshPolls(ctx, rid, []id.EventID{pollID})
+		store(&database.Event{
+			ID: "$end" + pollID[1:], Type: event.EventUnstablePollEnd.Type, Content: []byte(`{}`), Timestamp: jsontime.UM(time.UnixMilli(2)),
+			RelatesTo: pollID, RelationType: event.RelReference,
+		})
+		svc.refreshPolls(ctx, rid, []id.EventID{pollID})
+		older.Wait()
+		svc.store.WithRLock(func(st *state.Store) {
+			if p := st.Timelines[rid][0].Poll; p == nil || !p.Ended {
+				t.Fatalf("poll %d after ending = %+v, want ended", i, p)
+			}
+		})
 	}
 }
 
