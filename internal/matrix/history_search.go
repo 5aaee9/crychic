@@ -58,7 +58,7 @@ func (u *historySearch) searched(roomID id.RoomID) bool {
 
 // resetHistorySearch stops all searches and waits for them, so the database can be closed.
 func (s *Service) resetHistorySearch() {
-	u := &s.historySearch
+	u := &s.timeline.search
 	u.mu.Lock()
 	if u.cancel != nil {
 		u.cancel()
@@ -74,7 +74,7 @@ func (s *Service) resetHistorySearch() {
 }
 
 func (s *Service) queueHistorySearch(roomID id.RoomID) {
-	u := &s.historySearch
+	u := &s.timeline.search
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.closed || u.queued[roomID] {
@@ -96,7 +96,7 @@ func (s *Service) queueHistorySearch(roomID id.RoomID) {
 }
 
 func (s *Service) runHistorySearch(ctx context.Context) {
-	u := &s.historySearch
+	u := &s.timeline.search
 	defer u.running.Done()
 	for {
 		roomID, ok := s.nextHistorySearch(ctx)
@@ -131,7 +131,7 @@ func (s *Service) nextHistorySearch(ctx context.Context) (id.RoomID, bool) {
 			sorting[r.ID] = r.SortingTimestamp
 		}
 	})
-	u := &s.historySearch
+	u := &s.timeline.search
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if ctx != u.ctx {

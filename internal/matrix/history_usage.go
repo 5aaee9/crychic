@@ -69,7 +69,7 @@ func (p *historyPruner) open() {
 }
 
 func (s *Service) resetHistoryPrune() {
-	p := &s.historyPrune
+	p := &s.timeline.prune
 	p.mu.Lock()
 	if p.cancel != nil {
 		p.cancel()
@@ -90,7 +90,7 @@ func (s *Service) SetHistoryMaxAge(maxAge time.Duration) {
 	if maxAge < 0 {
 		maxAge = 0
 	}
-	s.historyPrune.maxAge.Store(int64(maxAge))
+	s.timeline.prune.maxAge.Store(int64(maxAge))
 	if maxAge > 0 {
 		s.scheduleHistoryPrune()
 	}
@@ -102,14 +102,14 @@ func (s *Service) HistoryMaxAge() time.Duration {
 	if s == nil {
 		return 0
 	}
-	return time.Duration(s.historyPrune.maxAge.Load())
+	return time.Duration(s.timeline.prune.maxAge.Load())
 }
 
 func (s *Service) maybePruneHistoryOnResume() {
 	if s == nil || s.HistoryMaxAge() <= 0 {
 		return
 	}
-	last := s.historyPrune.lastPrune.Load()
+	last := s.timeline.prune.lastPrune.Load()
 	if last != 0 && time.Since(time.Unix(0, last)) < historyPruneInterval {
 		return
 	}
@@ -120,7 +120,7 @@ func (s *Service) scheduleHistoryPrune() {
 	if s == nil || s.sqlDB == nil || s.HistoryMaxAge() <= 0 {
 		return
 	}
-	p := &s.historyPrune
+	p := &s.timeline.prune
 	p.mu.Lock()
 	if p.closed {
 		p.mu.Unlock()
@@ -236,8 +236,8 @@ func (s *Service) ClearRoomHistory(ctx context.Context, roomID id.RoomID) (int64
 	}
 	defer release()
 
-	s.historyPrune.mutMu.Lock()
-	defer s.historyPrune.mutMu.Unlock()
+	s.timeline.prune.mutMu.Lock()
+	defer s.timeline.prune.mutMu.Unlock()
 
 	tx, err := s.sqlDB.BeginTx(ctx, nil)
 	if err != nil {
@@ -300,8 +300,8 @@ func (s *Service) ClearAllHistory(ctx context.Context) (int64, error) {
 	if s == nil || s.sqlDB == nil {
 		return 0, nil
 	}
-	s.historyPrune.mutMu.Lock()
-	defer s.historyPrune.mutMu.Unlock()
+	s.timeline.prune.mutMu.Lock()
+	defer s.timeline.prune.mutMu.Unlock()
 
 	tx, err := s.sqlDB.BeginTx(ctx, nil)
 	if err != nil {
@@ -384,8 +384,8 @@ func (s *Service) PruneHistoryOlderThan(ctx context.Context, maxAge time.Duratio
 	if s == nil || s.sqlDB == nil || maxAge <= 0 {
 		return 0, nil
 	}
-	s.historyPrune.mutMu.Lock()
-	defer s.historyPrune.mutMu.Unlock()
+	s.timeline.prune.mutMu.Lock()
+	defer s.timeline.prune.mutMu.Unlock()
 
 	cutoffMs := time.Now().Add(-maxAge).UnixMilli()
 

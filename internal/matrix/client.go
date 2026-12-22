@@ -70,9 +70,6 @@ type Service struct {
 
 	media *media.Manager
 
-	historySearch historySearch
-	historyPrune  historyPruner
-
 	onChange        func()
 	onSessionState  func(raw any)
 	onSessionReload func(ctx context.Context)
@@ -326,8 +323,8 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 	rawDB.Log = dbutil.ZeroLogger(s.log.With().Str("component", "db").Logger())
 
 	s.sqlDB = sqlDB
-	s.historySearch.open()
-	s.historyPrune.open()
+	s.timeline.search.open()
+	s.timeline.prune.open()
 	s.linkPreviews.prefetch.open()
 
 	s.client = hicli.New(

@@ -248,7 +248,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 		gapFallback := false
 		if len(byThread) == 0 || previewMissing[roomID] {
 			gap, err := queryUnreadGap(ctx, s.sqlDB, roomID, self)
-			searched := s.historySearch.searched(roomID)
+			searched := s.timeline.search.searched(roomID)
 			if err != nil {
 				s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to check unread read position")
 			} else if previewMissing[roomID] {

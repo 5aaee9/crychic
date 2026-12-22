@@ -34,6 +34,11 @@ type timeline struct {
 	replyMisses   map[id.EventID]bool
 	// sentReceipts holds the last receipt sent per room, thread and type.
 	sentReceipts map[receiptKey]id.EventID
+
+	// search and prune have locks of their own. Clearing history holds
+	// prune.mutMu around everything it does, so mu is only taken inside it.
+	search historySearch
+	prune  historyPruner
 }
 
 func (t *timeline) lock() {
