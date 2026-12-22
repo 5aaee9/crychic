@@ -150,8 +150,7 @@ func TestMarkReadUsesConfiguredReceiptType(t *testing.T) {
 
 	ps := config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences())
 	svc := &Service{
-		prefs:        ps,
-		sentReceipts: make(map[receiptKey]id.EventID),
+		prefs: ps,
 		client: &hicli.HiClient{
 			Client:  cli,
 			DB:      hicliDB,

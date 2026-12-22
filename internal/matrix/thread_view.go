@@ -105,7 +105,7 @@ func (s *Service) OpenThread(ctx context.Context, roomID id.RoomID, rootID id.Ev
 			local = append(local, replies...)
 		}
 	}
-	s.cacheEvents(roomID, local)
+	s.timeline.putEvents(local)
 	s.applyThreadPage(roomID, session, local, "", false)
 	s.notify()
 
@@ -156,7 +156,7 @@ func (s *Service) paginateThread(ctx context.Context, roomID id.RoomID, session 
 		s.log.Debug().Err(err).Stringer("room_id", roomID).Stringer("thread_root", rootID).Msg("Thread pagination failed")
 		return err
 	}
-	s.cacheEvents(roomID, resp.RelatedEvents, resp.Events)
+	s.timeline.putEvents(resp.RelatedEvents, resp.Events)
 	s.applyThreadPage(roomID, session, resp.Events, resp.NextBatch, true)
 	s.refreshThreadSummaries(ctx, roomID, []id.EventID{rootID})
 	return nil

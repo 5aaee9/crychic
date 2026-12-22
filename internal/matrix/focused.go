@@ -44,19 +44,6 @@ func cloneMessage(m *state.Message) *state.Message {
 	return &cp
 }
 
-func (s *Service) cacheEvents(roomID id.RoomID, groups ...[]*database.Event) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, evts := range groups {
-		for _, ev := range evts {
-			if ev == nil {
-				continue
-			}
-			s.eventCache.Put(ev.RowID, ev)
-		}
-	}
-}
-
 // spliceLiveOverlapLocked bridges focusedMsgs onto live when any event after
 // minIdx already exists in live, returning the bridged slice and true if
 // live was reached. Live messages are cloned so live and focused slices never
@@ -166,7 +153,7 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 		return "", errFocusTargetNotRendered
 	}
 
-	s.cacheEvents(roomID, resp.RelatedEvents, resp.Before, []*database.Event{resp.Event}, resp.After)
+	s.timeline.putEvents(resp.RelatedEvents, resp.Before, []*database.Event{resp.Event}, resp.After)
 	s.refreshThreadSummariesFor(ctx, roomID, resp.Before, []*database.Event{resp.Event}, resp.After)
 
 	resolvedTarget := targetEventID
@@ -257,26 +244,6 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 	return resolvedTarget, nil
 }
 
-func (s *Service) claimFocusedPagination(roomID id.RoomID, forward bool) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.focusedPaginating == nil {
-		s.focusedPaginating = make(map[focusedPaginateKey]bool)
-	}
-	k := focusedPaginateKey{roomID: roomID, forward: forward}
-	if s.focusedPaginating[k] {
-		return false
-	}
-	s.focusedPaginating[k] = true
-	return true
-}
-
-func (s *Service) releaseFocusedPagination(roomID id.RoomID, forward bool) {
-	s.mu.Lock()
-	delete(s.focusedPaginating, focusedPaginateKey{roomID: roomID, forward: forward})
-	s.mu.Unlock()
-}
-
 // PaginateFocusedOlder extends roomID's active FocusedTimeline backward using
 // manual /messages pagination until at least one older rendered message is
 // prepended or history start is reached.
@@ -284,10 +251,10 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 	if s == nil || s.client == nil || !s.client.IsLoggedIn() || roomID == "" {
 		return nil
 	}
-	if !s.claimFocusedPagination(roomID, false) {
+	if !s.timeline.claimFocused(roomID, false) {
 		return nil
 	}
-	defer s.releaseFocusedPagination(roomID, false)
+	defer s.timeline.releaseFocused(roomID, false)
 
 	var session uint64
 	var token string
@@ -325,7 +292,7 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 			s.log.Debug().Err(err).Stringer("room_id", roomID).Msg("PaginateFocusedOlder failed")
 			return err
 		}
-		s.cacheEvents(roomID, resp.RelatedEvents, resp.Events)
+		s.timeline.putEvents(resp.RelatedEvents, resp.Events)
 		s.refreshThreadSummariesFor(ctx, roomID, resp.Events)
 
 		// DirectionBackward returns newest first; reverse into chronological order.
@@ -394,10 +361,10 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 	if s == nil || s.client == nil || !s.client.IsLoggedIn() || roomID == "" {
 		return nil
 	}
-	if !s.claimFocusedPagination(roomID, true) {
+	if !s.timeline.claimFocused(roomID, true) {
 		return nil
 	}
-	defer s.releaseFocusedPagination(roomID, true)
+	defer s.timeline.releaseFocused(roomID, true)
 
 	var session uint64
 	var token string
@@ -435,7 +402,7 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 			s.log.Debug().Err(err).Stringer("room_id", roomID).Msg("PaginateFocusedNewer failed")
 			return err
 		}
-		s.cacheEvents(roomID, resp.RelatedEvents, resp.Events)
+		s.timeline.putEvents(resp.RelatedEvents, resp.Events)
 		s.refreshThreadSummariesFor(ctx, roomID, resp.Events)
 
 		// DirectionForward returns events in chronological order.

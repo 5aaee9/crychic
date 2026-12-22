@@ -123,20 +123,11 @@ type Service struct {
 	view      viewState
 	trust     *trust.Trust
 	presence  *presence.Presence
+	timeline  timeline
 
-	mu                sync.Mutex
-	initialLoaded     bool
-	loadedRooms       map[id.RoomID]bool
-	paginationQueue   map[id.RoomID][]paginationWaiter
-	paginating        map[id.RoomID]bool
-	focusedPaginating map[focusedPaginateKey]bool
-	roomLRU           *roomLRU
-	plMutMu           sync.Mutex
-	eventCache        *eventLRU
-	replyFetching     map[id.EventID]bool
-	replyMisses       map[id.EventID]bool
-	// sentReceipts holds the last receipt sent per room, thread and type.
-	sentReceipts           map[receiptKey]id.EventID
+	mu                     sync.Mutex
+	initialLoaded          bool
+	plMutMu                sync.Mutex
 	spaceHierarchyFetched  map[id.RoomID]time.Time
 	spaceHierarchyInflight map[id.RoomID]bool
 	caps                   capabilities
@@ -162,15 +153,6 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 		cache:                  cacheStore,
 		onChange:               onChange,
 		notifications:          newNotificationQueue(),
-		loadedRooms:            make(map[id.RoomID]bool),
-		paginationQueue:        make(map[id.RoomID][]paginationWaiter),
-		paginating:             make(map[id.RoomID]bool),
-		focusedPaginating:      make(map[focusedPaginateKey]bool),
-		roomLRU:                newRoomLRU(maxLoadedRoomsInMemory),
-		eventCache:             newEventLRU(maxCachedEvents),
-		replyFetching:          make(map[id.EventID]bool),
-		replyMisses:            make(map[id.EventID]bool),
-		sentReceipts:           make(map[receiptKey]id.EventID),
 		spaceHierarchyFetched:  make(map[id.RoomID]time.Time),
 		spaceHierarchyInflight: make(map[id.RoomID]bool),
 		caps:                   capabilities{value: defaultServerCapabilities()},

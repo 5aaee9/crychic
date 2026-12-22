@@ -133,8 +133,6 @@ func TestSyncDispatchesInviteNotifications(t *testing.T) {
 	svc := &Service{
 		store:         state.NewStore(),
 		notifications: q,
-		roomLRU:       newRoomLRU(4),
-		eventCache:    newEventLRU(4),
 	}
 	svc.initFeatures()
 	svc.store.WithLock(func(st *state.Store) { st.Account.UserID = inviteSelf })
@@ -276,8 +274,6 @@ func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 		prefs:         ps,
 		store:         state.NewStore(),
 		notifications: q,
-		roomLRU:       newRoomLRU(4),
-		eventCache:    newEventLRU(4),
 		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 			"!mentions:example.org": {"@alice:example.org": {AvatarMXC: "mxc://example.org/alice"}},
 		}),
@@ -323,7 +319,7 @@ func TestNotificationPictureFollowsEncryptionAndMediaPreviews(t *testing.T) {
 		s.Rooms[plain] = &state.Room{ID: plain}
 		s.Rooms[secret] = &state.Room{ID: secret, IsEncrypted: true}
 	})
-	svc := &Service{roomState: testRoomState(nil), store: st, roomLRU: newRoomLRU(4), eventCache: newEventLRU(4)}
+	svc := &Service{roomState: testRoomState(nil), store: st}
 	photo := func(roomID id.RoomID) *database.Event {
 		return &database.Event{
 			ID: "$p", RoomID: roomID, Type: "m.room.message", Sender: "@alice:example.org",
@@ -370,8 +366,6 @@ func TestDispatchNotificationsNotifiesFollowedThreadsOnly(t *testing.T) {
 		prefs:         config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences()),
 		store:         st,
 		notifications: q,
-		roomLRU:       newRoomLRU(4),
-		eventCache:    newEventLRU(4),
 	}
 	reply := func(evtID, root id.EventID) *database.Event {
 		return &database.Event{

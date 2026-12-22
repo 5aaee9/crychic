@@ -397,7 +397,7 @@ func (s *Service) RedactMessage(ctx context.Context, roomID id.RoomID, eventID i
 		return err
 	}
 	if resp != nil {
-		s.markCachedEventRedacted(eventID, resp.EventID)
+		s.timeline.markRedacted(eventID, resp.EventID)
 	}
 	self := s.selfUserID()
 	selfName := ""

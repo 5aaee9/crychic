@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -229,7 +230,7 @@ func (s *Service) ClearRoomHistory(ctx context.Context, roomID id.RoomID) (int64
 	if s == nil || s.sqlDB == nil || roomID == "" {
 		return 0, nil
 	}
-	release, err := s.acquireRoomPagination(ctx, roomID, true)
+	release, err := s.timeline.acquireTurn(ctx, roomID, true)
 	if err != nil {
 		return 0, err
 	}
@@ -270,12 +271,7 @@ func (s *Service) ClearRoomHistory(ctx context.Context, roomID id.RoomID) (int64
 		return 0, err
 	}
 
-	s.mu.Lock()
-	delete(s.loadedRooms, roomID)
-	if s.eventCache != nil {
-		s.eventCache.removeRoom(roomID)
-	}
-	s.mu.Unlock()
+	s.timeline.clearRoom(roomID)
 	active := s.ActiveRoom()
 
 	if s.store != nil {
@@ -344,12 +340,7 @@ func (s *Service) ClearAllHistory(ctx context.Context) (int64, error) {
 		_ = s.sqlDB.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &pages, &checkpointed)
 	}
 
-	s.mu.Lock()
-	clear(s.loadedRooms)
-	if s.eventCache != nil {
-		s.eventCache.Clear()
-	}
-	s.mu.Unlock()
+	s.timeline.clearRooms()
 	active := s.ActiveRoom()
 
 	if s.store != nil {
@@ -503,13 +494,7 @@ func (s *Service) PruneHistoryOlderThan(ctx context.Context, maxAge time.Duratio
 		return 0, err
 	}
 
-	s.mu.Lock()
-	if s.eventCache != nil {
-		for rid := range deletedByRoom {
-			s.eventCache.removeRoom(rid)
-		}
-	}
-	s.mu.Unlock()
+	s.timeline.removeEvents(slices.Collect(maps.Keys(deletedByRoom)))
 
 	if s.store != nil {
 		s.store.WithLock(func(st *state.Store) {

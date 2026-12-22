@@ -18,13 +18,13 @@ import (
 func TestReplyToEditedTargetShowsNewContent(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!reply:example.org")
-	s := &Service{roomState: testRoomState(nil), eventCache: newEventLRU(8)}
-	s.eventCache.Put(1, &database.Event{
+	s := &Service{roomState: testRoomState(nil)}
+	cacheTestEvent(s, 1, &database.Event{
 		RowID: 1, ID: "$a", RoomID: rid, Sender: "@a:example.org", Type: event.EventMessage.Type,
 		Content:       []byte(`{"msgtype":"m.text","body":"before"}`),
 		LastEditRowID: 2,
 	})
-	s.eventCache.Put(2, &database.Event{
+	cacheTestEvent(s, 2, &database.Event{
 		RowID: 2, ID: "$edit", RoomID: rid, Sender: "@a:example.org", Type: event.EventMessage.Type,
 		RelatesTo: "$a", RelationType: event.RelReplace,
 		Content: []byte(`{"msgtype":"m.text","body":"* after","m.new_content":{"msgtype":"m.text","body":"after"},"m.relates_to":{"rel_type":"m.replace","event_id":"$a"}}`),
@@ -54,12 +54,12 @@ func TestSyncRefreshesRepliesToUnloadedTarget(t *testing.T) {
 		})
 	})
 	svc := &Service{
-		store:       st,
-		roomState:   testRoomState(nil),
-		eventCache:  newEventLRU(1), // The target evicts its edit before previews refresh.
-		loadedRooms: make(map[id.RoomID]bool),
-		roomLRU:     newRoomLRU(16),
+		store:     st,
+		roomState: testRoomState(nil),
 	}
+	svc.timeline.lock()
+	svc.timeline.events = newEventLRU(1) // The target evicts its edit before previews refresh.
+	svc.timeline.mu.Unlock()
 	target := func() *database.Event {
 		return &database.Event{
 			RowID: 1, ID: "$a", RoomID: rid, Sender: "@a:example.org", Type: event.EventMessage.Type,

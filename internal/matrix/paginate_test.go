@@ -127,9 +127,9 @@ func timelineHas(svc *Service, eventID id.EventID) bool {
 func waitPaginationQueue(t *testing.T, svc *Service, n int) {
 	t.Helper()
 	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
-		svc.mu.Lock()
-		got := len(svc.paginationQueue[paginateRoom])
-		svc.mu.Unlock()
+		svc.timeline.mu.Lock()
+		got := len(svc.timeline.turns[paginateRoom])
+		svc.timeline.mu.Unlock()
 		if got == n {
 			return
 		}
@@ -185,13 +185,13 @@ func TestRoomPaginationPriorityAndCancellation(t *testing.T) {
 	svc := newUnrenderedTailService(t, &unrenderedTailHomeserver{})
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	release, err := svc.acquireRoomPagination(ctx, paginateRoom, false)
+	release, err := svc.timeline.acquireTurn(ctx, paginateRoom, false)
 	if err != nil {
 		t.Fatal(err)
 	}
 	order := make(chan bool, 2)
 	enqueue := func(ctx context.Context, foreground bool) {
-		done, err := svc.acquireRoomPagination(ctx, paginateRoom, foreground)
+		done, err := svc.timeline.acquireTurn(ctx, paginateRoom, foreground)
 		if err == nil {
 			order <- foreground
 			done()

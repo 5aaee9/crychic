@@ -81,12 +81,6 @@ func TestFuduSelectsLastEvent(t *testing.T) {
 	}
 }
 
-func putFuduTestEvent(svc *Service, rowID database.EventRowID, ev *database.Event) {
-	svc.mu.Lock()
-	defer svc.mu.Unlock()
-	svc.eventCache.Put(rowID, ev)
-}
-
 func TestFuduCommand(t *testing.T) {
 	t.Parallel()
 	roomID := id.RoomID("!room:example.org")
@@ -113,7 +107,7 @@ func TestFuduCommand(t *testing.T) {
 	}
 	svc.client.EventHandler = func(any) {}
 	rawContent := jsontext.Value(`{"msgtype":"m.text","body":"mine","format":"org.matrix.custom.html","formatted_body":"<b>mine</b>","com.example.extra":{"a":1}}`)
-	putFuduTestEvent(svc, 1, &database.Event{
+	cacheTestEvent(svc, 1, &database.Event{
 		RowID: 1, ID: "$self", RoomID: roomID, Sender: self, Type: event.EventMessage.Type, Content: rawContent,
 	})
 	svc.store.WithLock(func(st *state.Store) {
@@ -200,7 +194,7 @@ func TestFuduRepeatsSticker(t *testing.T) {
 	}
 	svc.client.EventHandler = func(any) {}
 	rawContent := jsontext.Value(`{"body":"cat","url":"mxc://example.org/cat","info":{"mimetype":"image/png","w":32,"h":48,"size":123,"blurhash":"abc"},"com.example.extra":"kept"}`)
-	putFuduTestEvent(svc, 1, &database.Event{
+	cacheTestEvent(svc, 1, &database.Event{
 		RowID: 1, ID: "$sticker", RoomID: roomID, Sender: alice, Type: event.EventSticker.Type, Content: rawContent,
 	})
 	svc.store.WithLock(func(st *state.Store) {
@@ -252,11 +246,11 @@ func TestFuduUsesEditedContent(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.client.EventHandler = func(any) {}
-	putFuduTestEvent(svc, 1, &database.Event{
+	cacheTestEvent(svc, 1, &database.Event{
 		RowID: 1, ID: "$edited", RoomID: roomID, Sender: self, Type: event.EventMessage.Type,
 		Content: jsontext.Value(`{"msgtype":"m.text","body":"old"}`), LastEditRowID: 2,
 	})
-	putFuduTestEvent(svc, 2, &database.Event{
+	cacheTestEvent(svc, 2, &database.Event{
 		RowID: 2, ID: "$edit", RoomID: roomID, Sender: self, Type: event.EventMessage.Type,
 		Content: jsontext.Value(`{"msgtype":"m.text","body":"* new","m.new_content":{"msgtype":"m.text","body":"new","format":"org.matrix.custom.html","formatted_body":"<b>new</b>"},"m.relates_to":{"rel_type":"m.replace","event_id":"$edited"}}`),
 	})

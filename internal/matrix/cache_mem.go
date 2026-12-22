@@ -36,7 +36,7 @@ func trimTimelineHeadLocked(st *state.Store, roomID id.RoomID, limit int) {
 }
 
 // eventLRU is a bounded O(1) LRU cache for recent database.Event lookups
-// indexed by both RowID and EventID. Callers must hold Service.mu.
+// indexed by both RowID and EventID. timeline.mu guards it.
 //
 // The RowID index is the shared lru.Cache; the EventID index is a plain
 // secondary map onto the same entries, kept in sync here. Eviction
@@ -109,7 +109,7 @@ func (c *eventLRU) Clear() {
 }
 
 // roomLRU tracks recently hydrated rooms so inactive rooms can be evicted
-// from RAM while keeping the active room pinned. Callers must hold Service.mu.
+// from RAM while keeping the active room pinned. timeline.mu guards it.
 type roomLRU struct {
 	cache *lru.Cache[id.RoomID, struct{}]
 }

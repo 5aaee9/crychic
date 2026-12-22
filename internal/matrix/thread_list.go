@@ -72,7 +72,7 @@ func (s *Service) ListThreads(ctx context.Context, roomID id.RoomID, participate
 		}
 		page.Items = append(page.Items, ThreadListItem{Root: root, Summary: sum})
 	}
-	s.cacheEvents(roomID, events)
+	s.timeline.putEvents(events)
 	s.adoptServerThreadSummaries(roomID, page.Items)
 	return page, nil
 }

@@ -13,7 +13,7 @@ import (
 
 func TestDisplayedContentFromEvent(t *testing.T) {
 	t.Parallel()
-	service := &Service{roomState: testRoomState(nil), eventCache: newEventLRU(8)}
+	service := &Service{roomState: testRoomState(nil)}
 	for _, sample := range []struct {
 		name, content string
 		html          bool
@@ -43,7 +43,7 @@ func TestDisplayedContentFromEvent(t *testing.T) {
 
 func TestDisplayedContentEditedReply(t *testing.T) {
 	t.Parallel()
-	service := &Service{roomState: testRoomState(nil), eventCache: newEventLRU(8)}
+	service := &Service{roomState: testRoomState(nil)}
 	original := &database.Event{
 		RoomID: "!room:x.org", ID: "$message", Type: event.EventMessage.Type,
 		Content: []byte(`{"msgtype":"m.text","body":"same","format":"org.matrix.custom.html","formatted_body":"<b>same</b>","m.relates_to":{"m.in_reply_to":{"event_id":"$parent"}}}`),
@@ -53,7 +53,7 @@ func TestDisplayedContentEditedReply(t *testing.T) {
 		t.Fatalf("before edit: %+v", before)
 	}
 	original.LastEditRowID = 2
-	service.eventCache.Put(2, &database.Event{
+	cacheTestEvent(service, 2, &database.Event{
 		RowID: 2, ID: "$edit",
 		Decrypted: []byte(`{"m.new_content":{"msgtype":"m.text","body":"same","format":"org.matrix.custom.html","formatted_body":"<mx-reply>original</mx-reply><i>same</i>"}}`),
 	})

@@ -169,7 +169,7 @@ func (s *Service) searchHistory(ctx context.Context, roomID id.RoomID) (finished
 	}
 	self := s.selfUserID()
 	for fetched := 0; fetched < historySearchLimit; {
-		release, err := s.acquireRoomPagination(ctx, roomID, false)
+		release, err := s.timeline.acquireTurn(ctx, roomID, false)
 		if err != nil {
 			return false
 		}

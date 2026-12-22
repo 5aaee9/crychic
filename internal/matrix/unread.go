@@ -375,21 +375,13 @@ func (s *Service) sendReceipt(ctx context.Context, roomID id.RoomID, eventID id.
 		return
 	}
 	key := receiptKey{roomID, threadID, s.readReceiptType()}
-	s.mu.Lock()
-	if s.sentReceipts[key] == eventID {
-		s.mu.Unlock()
+	if !s.timeline.claimReceipt(key, eventID) {
 		return
 	}
-	s.sentReceipts[key] = eventID
-	s.mu.Unlock()
 	go func() {
 		if err := s.client.MarkRead(ctx, roomID, eventID, key.typ, threadID); err != nil {
 			s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to send read receipt")
-			s.mu.Lock()
-			if s.sentReceipts[key] == eventID {
-				delete(s.sentReceipts, key)
-			}
-			s.mu.Unlock()
+			s.timeline.dropReceipt(key, eventID)
 		}
 	}()
 }

@@ -54,9 +54,9 @@ func TestRoomSourceFrom(t *testing.T) {
 
 func TestMessageSourceShowsStateKey(t *testing.T) {
 	t.Parallel()
-	s := &Service{roomState: testRoomState(nil), store: state.NewStore(), eventCache: newEventLRU(8)}
+	s := &Service{roomState: testRoomState(nil), store: state.NewStore()}
 	stateKey := ""
-	s.eventCache.Put(1, &database.Event{
+	cacheTestEvent(s, 1, &database.Event{
 		RowID: 1, ID: "$name", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.name",
 		StateKey: &stateKey, Content: jsontext.Value(`{"name":"Room"}`),
 	})
@@ -68,13 +68,13 @@ func TestMessageSourceShowsStateKey(t *testing.T) {
 
 func TestMessageSourceShowsStickyDuration(t *testing.T) {
 	t.Parallel()
-	s := &Service{roomState: testRoomState(nil), store: state.NewStore(), eventCache: newEventLRU(8)}
-	s.eventCache.Put(1, &database.Event{
+	s := &Service{roomState: testRoomState(nil), store: state.NewStore()}
+	cacheTestEvent(s, 1, &database.Event{
 		RowID: 1, ID: "$member", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.encrypted",
 		DecryptedType: "m.rtc.member", Content: jsontext.Value(`{"algorithm":"m.megolm.v1.aes-sha2"}`),
 		Decrypted: jsontext.Value(`{"sticky_key":"LAPTOP"}`), StickyDuration: jsontime.MS(10 * time.Minute),
 	})
-	s.eventCache.Put(2, &database.Event{
+	cacheTestEvent(s, 2, &database.Event{
 		RowID: 2, ID: "$plain", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.message",
 		Content: jsontext.Value(`{"body":"hi"}`),
 	})
@@ -93,12 +93,12 @@ func TestMessageSourceShowsStickyDuration(t *testing.T) {
 
 func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 	t.Parallel()
-	s := &Service{roomState: testRoomState(nil), store: state.NewStore(), eventCache: newEventLRU(16)}
+	s := &Service{roomState: testRoomState(nil), store: state.NewStore()}
 	ts := jsontime.UM(time.UnixMilli(1700000000000))
 	redTs := jsontime.UM(time.UnixMilli(1700000005000))
 	stateKey := "@bob:x.org"
 
-	s.eventCache.Put(1, &database.Event{
+	cacheTestEvent(s, 1, &database.Event{
 		RowID:           1,
 		ID:              "$enc",
 		RoomID:          "!room:x.org",
@@ -130,7 +130,7 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 	}
 
 	// Live-redacted event whose Unsigned lacks redacted_because resolves it from the redaction event.
-	s.eventCache.Put(2, &database.Event{
+	cacheTestEvent(s, 2, &database.Event{
 		RowID:     2,
 		ID:        "$plain",
 		RoomID:    "!room:x.org",
@@ -140,7 +140,7 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 		Content:   jsontext.Value(`{"msgtype":"m.text","body":"deleted text"}`),
 		Unsigned:  jsontext.Value(`{"prev_content":{"body":"old"}}`),
 	})
-	s.eventCache.Put(3, &database.Event{
+	cacheTestEvent(s, 3, &database.Event{
 		RowID:     3,
 		ID:        "$red2",
 		RoomID:    "!room:x.org",
@@ -149,7 +149,7 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 		Timestamp: redTs,
 		Content:   jsontext.Value(`{"redacts":"$plain","reason":"spam"}`),
 	})
-	s.markCachedEventRedacted("$plain", "$red2")
+	s.timeline.markRedacted("$plain", "$red2")
 	src = s.GetMessageSource(context.Background(), "!room:x.org", "$plain")
 	if src == nil {
 		t.Fatal("GetMessageSource($plain) = nil")
@@ -164,7 +164,7 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 	}
 
 	// Redacted m.room.member keeps only protected keys per Matrix room v11 spec.
-	s.eventCache.Put(4, &database.Event{
+	cacheTestEvent(s, 4, &database.Event{
 		RowID:      4,
 		ID:         "$mem",
 		RoomID:     "!room:x.org",
@@ -193,23 +193,23 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 
 func TestMessageSourceShowsLatestEdit(t *testing.T) {
 	t.Parallel()
-	s := &Service{roomState: testRoomState(nil), store: state.NewStore(), eventCache: newEventLRU(16)}
-	s.eventCache.Put(1, &database.Event{
+	s := &Service{roomState: testRoomState(nil), store: state.NewStore()}
+	cacheTestEvent(s, 1, &database.Event{
 		RowID: 1, ID: "$plain", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.message",
 		Content:       jsontext.Value(`{"msgtype":"m.text","body":"OLD","m.relates_to":{"m.in_reply_to":{"event_id":"$parent"}}}`),
 		LastEditRowID: 2,
 	})
-	s.eventCache.Put(2, &database.Event{
+	cacheTestEvent(s, 2, &database.Event{
 		RowID: 2, ID: "$edit", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.message",
 		Content: jsontext.Value(`{"body":"* NEW","m.new_content":{"msgtype":"m.text","body":"NEW"},"m.relates_to":{"rel_type":"m.replace","event_id":"$plain"}}`),
 	})
-	s.eventCache.Put(3, &database.Event{
+	cacheTestEvent(s, 3, &database.Event{
 		RowID: 3, ID: "$enc", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.encrypted",
 		Content:       jsontext.Value(`{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"CIPHER"}`),
 		DecryptedType: "m.room.message", Decrypted: jsontext.Value(`{"msgtype":"m.text","body":"OLD"}`),
 		LastEditRowID: 4,
 	})
-	s.eventCache.Put(4, &database.Event{
+	cacheTestEvent(s, 4, &database.Event{
 		RowID: 4, ID: "$encedit", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.encrypted",
 		DecryptedType: "m.room.message",
 		Decrypted:     jsontext.Value(`{"body":"* NEW","m.new_content":{"msgtype":"m.text","body":"NEW"},"m.relates_to":{"rel_type":"m.replace","event_id":"$enc"}}`),
@@ -224,7 +224,7 @@ func TestMessageSourceShowsLatestEdit(t *testing.T) {
 		t.Fatalf("encrypted source = %+v, want the edited decrypted body", src)
 	}
 
-	s.markCachedEventRedacted("$encedit", "$red")
+	s.timeline.markRedacted("$encedit", "$red")
 	src = s.GetMessageSource(context.Background(), "!room:x.org", "$enc")
 	if src == nil || !strings.Contains(src.DecryptedJSON, `"body": "OLD"`) {
 		t.Fatalf("source = %+v, want the original body once the edit is redacted", src)

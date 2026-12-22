@@ -329,7 +329,7 @@ func TestLoadForwardSourceFromCache(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
-	s.eventCache.Put(1, &database.Event{RowID: 1, ID: "$e", RoomID: rid, Sender: "@alice:x.org", Type: event.EventSticker.Type,
+	cacheTestEvent(s, 1, &database.Event{RowID: 1, ID: "$e", RoomID: rid, Sender: "@alice:x.org", Type: event.EventSticker.Type,
 		Content: []byte(`{"body":"cat","info":{},"url":"mxc://x.org/cat"}`)})
 	src, err := s.loadForwardSource(context.Background(), rid, "$e")
 	if err != nil || src.EvtType != event.EventSticker.Type || src.EventID != "$e" {

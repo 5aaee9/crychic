@@ -130,9 +130,8 @@ func TestPerMessageProfileEdit(t *testing.T) {
 		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 			rid: {sender: {DisplayName: "Alice", AvatarMXC: "mxc://example.org/alice", Membership: "join"}},
 		}),
-		eventCache: newEventLRU(8),
 	}
-	s.eventCache.Put(2, &database.Event{
+	cacheTestEvent(s, 2, &database.Event{
 		RowID: 2, ID: "$edit", RoomID: rid, Sender: sender, Type: event.EventMessage.Type,
 		RelatesTo: "$m", RelationType: event.RelReplace,
 		Content: []byte(`{"msgtype":"m.text","body":"* cat: edited","m.new_content":{"msgtype":"m.text","body":"cat: edited","m.per_message_profile":{"id":"cat","displayname":"cat","has_fallback":true}},"m.relates_to":{"rel_type":"m.replace","event_id":"$m"}}`),

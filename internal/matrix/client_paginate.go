@@ -7,7 +7,6 @@ import (
 	"context"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/state"
-	"slices"
 	"sync"
 
 	"crychic/internal/hicli/database"
@@ -15,57 +14,8 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-type paginationWaiter struct {
-	foreground bool
-	ready      chan struct{}
-}
-
-// The head owns the room until its page is committed. Insert foreground
-// requests before queued searches, never before the current owner.
-func (s *Service) acquireRoomPagination(ctx context.Context, roomID id.RoomID, foreground bool) (func(), error) {
-	w := paginationWaiter{foreground, make(chan struct{})}
-	s.mu.Lock()
-	q := s.paginationQueue[roomID]
-	i := len(q)
-	if foreground && len(q) > 1 {
-		for i > 1 && !q[i-1].foreground {
-			i--
-		}
-	}
-	s.paginationQueue[roomID] = slices.Insert(q, i, w)
-	if i == 0 {
-		close(w.ready)
-	}
-	s.mu.Unlock()
-
-	release := func() {
-		s.mu.Lock()
-		defer s.mu.Unlock()
-		q := s.paginationQueue[roomID]
-		i := slices.Index(q, w)
-		q = slices.Delete(q, i, i+1)
-		if len(q) == 0 {
-			delete(s.paginationQueue, roomID)
-			return
-		}
-		s.paginationQueue[roomID] = q
-		if i == 0 {
-			close(q[0].ready)
-		}
-	}
-	select {
-	case <-ctx.Done():
-	case <-w.ready:
-	}
-	if err := ctx.Err(); err != nil {
-		release()
-		return nil, err
-	}
-	return release, nil
-}
-
 func (s *Service) paginatePage(ctx context.Context, roomID id.RoomID, cursor database.TimelineRowID, limit int) (*jsoncmd.PaginationResponse, error) {
-	release, err := s.acquireRoomPagination(ctx, roomID, true)
+	release, err := s.timeline.acquireTurn(ctx, roomID, true)
 	if err != nil {
 		return nil, err
 	}
@@ -77,11 +27,7 @@ func (s *Service) evictInactiveRooms(roomIDs []id.RoomID) {
 	if len(roomIDs) == 0 {
 		return
 	}
-	s.mu.Lock()
-	for _, rid := range roomIDs {
-		delete(s.loadedRooms, rid)
-	}
-	s.mu.Unlock()
+	s.timeline.unload(roomIDs...)
 	s.roomState.Evict(roomIDs)
 
 	active := s.ActiveRoom()
@@ -105,13 +51,7 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 	if roomID == "" || !s.client.IsLoggedIn() {
 		return
 	}
-	pinned := s.ActiveRoom()
-	s.mu.Lock()
-	evicted := s.roomLRU.Touch(roomID, pinned)
-	already := s.loadedRooms[roomID]
-	s.loadedRooms[roomID] = true
-	s.mu.Unlock()
-
+	evicted, already := s.timeline.open(roomID, s.ActiveRoom())
 	if len(evicted) > 0 {
 		s.evictInactiveRooms(evicted)
 	}
@@ -133,18 +73,14 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 			s.notify()
 		}
 		if err := s.PaginateOlder(ctx, roomID); err != nil {
-			s.mu.Lock()
-			delete(s.loadedRooms, roomID)
-			s.mu.Unlock()
+			s.timeline.unload(roomID)
 		}
 		return
 	}
 	// Publish the local snapshot before starting any network fallback.
-	release, err := s.acquireRoomPagination(ctx, roomID, true)
+	release, err := s.timeline.acquireTurn(ctx, roomID, true)
 	if err != nil {
-		s.mu.Lock()
-		delete(s.loadedRooms, roomID)
-		s.mu.Unlock()
+		s.timeline.unload(roomID)
 		return
 	}
 	pins, havePins := s.readRoomPins(ctx, roomID)
@@ -243,19 +179,10 @@ func (s *Service) PaginateOlder(ctx context.Context, roomID id.RoomID) error {
 	if s == nil || s.client == nil || roomID == "" || !s.client.IsLoggedIn() {
 		return nil
 	}
-	s.mu.Lock()
-	if s.paginating[roomID] {
-		s.mu.Unlock()
+	if !s.timeline.claimOlder(roomID) {
 		return nil
 	}
-	s.paginating[roomID] = true
-	s.mu.Unlock()
-
-	defer func() {
-		s.mu.Lock()
-		delete(s.paginating, roomID)
-		s.mu.Unlock()
-	}()
+	defer s.timeline.releaseOlder(roomID)
 
 	var reached bool
 	var earliest database.TimelineRowID

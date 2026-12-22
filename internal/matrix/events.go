@@ -170,9 +170,7 @@ func (s *Service) syncDecoder(sr *jsoncmd.SyncRoom) eventDecoder {
 		}
 		if replaced := replacesState(ev); replaced != "" {
 			if _, ok := byID[replaced]; !ok {
-				s.mu.Lock()
-				byID[replaced] = s.eventCache.GetByID(replaced)
-				s.mu.Unlock()
+				byID[replaced] = s.timeline.eventByID(replaced)
 			}
 		}
 	}
@@ -180,9 +178,7 @@ func (s *Service) syncDecoder(sr *jsoncmd.SyncRoom) eventDecoder {
 		if row == 0 || rows[row] != nil {
 			return
 		}
-		s.mu.Lock()
-		rows[row] = s.eventCache.Get(row)
-		s.mu.Unlock()
+		rows[row] = s.timeline.event(row)
 	}
 	for _, tuple := range sr.Timeline {
 		addRow(tuple.Event)
@@ -210,9 +206,7 @@ func (s *Service) syncDecoder(sr *jsoncmd.SyncRoom) eventDecoder {
 		}
 		addEdit(ev)
 		if reply := replyTargetOf(ev); reply != "" && byID[reply] == nil {
-			s.mu.Lock()
-			target := s.eventCache.GetByID(reply)
-			s.mu.Unlock()
+			target := s.timeline.eventByID(reply)
 			byID[reply] = target
 			addEdit(target)
 		}
@@ -336,12 +330,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 
 		// 2. Remove left rooms from state and in-memory caches
 		if len(syncEvt.LeftRooms) > 0 {
-			s.mu.Lock()
-			for _, rid := range syncEvt.LeftRooms {
-				delete(s.loadedRooms, rid)
-				s.roomLRU.Remove(rid)
-			}
-			s.mu.Unlock()
+			s.timeline.leave(syncEvt.LeftRooms)
 			s.roomState.Drop(syncEvt.LeftRooms)
 			s.mediaPreviews.dropRooms(syncEvt.LeftRooms)
 			for _, rid := range syncEvt.LeftRooms {
@@ -381,12 +370,13 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			decoder := decoders[roomID]
 			enc := st.Rooms[roomID] != nil && st.Rooms[roomID].IsEncrypted
 			members, membersChanged := s.roomState.ApplySync(roomID, sr, enc)
-			s.mu.Lock()
+			// A gappy sync unloads the room, so older history can be paginated
+			// again from the new gap.
+			isLoaded := s.timeline.applySync(roomID, sr.Events, sr.Reset)
 			for _, ev := range sr.Events {
 				if ev == nil {
 					continue
 				}
-				s.eventCache.Put(ev.RowID, ev)
 				addTarget(threadRoots, roomID, threadRootOf(ev))
 				addPollTarget(pollTargets, roomID, ev)
 				switch ev.GetType() {
@@ -433,13 +423,6 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 					}
 				}
 			}
-			if sr.Reset {
-				// Gappy / limited Matrix sync: invalidate cached loaded marker so
-				// older history can be re-paginated cleanly from the new sync gap.
-				delete(s.loadedRooms, roomID)
-			}
-			isLoaded := s.loadedRooms[roomID]
-			s.mu.Unlock()
 
 			if membersChanged {
 				st.Members[roomID] = members
@@ -758,13 +741,11 @@ func (s *Service) applySyncReactionAndRedactionUpdates(
 	redactedMessages := make(map[id.RoomID]map[id.EventID]redactionInfo)
 	for roomID, ids := range redactionTargets {
 		for redactedID, info := range ids {
-			s.mu.Lock()
-			ev := s.eventCache.GetByID(redactedID)
-			s.mu.Unlock()
+			ev := s.timeline.eventByID(redactedID)
 			if ev == nil && s.client != nil && s.client.DB != nil {
 				ev, _ = s.client.DB.Event.GetByID(ctx, roomID, redactedID)
 			} else if ev != nil && info.eventID != "" && ev.RedactedBy == "" {
-				s.markCachedEventRedacted(redactedID, info.eventID)
+				s.timeline.markRedacted(redactedID, info.eventID)
 			}
 			if ev != nil && ev.GetType() == event.EventReaction {
 				target := ev.RelatesTo
@@ -880,18 +861,7 @@ func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationRespo
 	if resp == nil {
 		return false
 	}
-	s.mu.Lock()
-	for _, ev := range resp.RelatedEvents {
-		if ev != nil {
-			s.eventCache.Put(ev.RowID, ev)
-		}
-	}
-	for _, ev := range resp.Events {
-		if ev != nil {
-			s.eventCache.Put(ev.RowID, ev)
-		}
-	}
-	s.mu.Unlock()
+	s.timeline.putEvents(resp.RelatedEvents, resp.Events)
 
 	var messages []*state.Message
 	for _, ev := range resp.Events {
@@ -1244,13 +1214,7 @@ func (s *Service) resolveSliceRepliesLocked(timeline []*state.Message, changedOu
 			changed = true
 			continue
 		}
-		s.mu.Lock()
-		ev := s.eventCache.GetByID(targetID)
-		var edit *database.Event
-		if ev != nil && ev.LastEditRowID != 0 {
-			edit = s.eventCache.Get(ev.LastEditRowID)
-		}
-		s.mu.Unlock()
+		ev, edit := s.timeline.eventWithEdit(targetID)
 		if ev != nil && (ev.LastEditRowID == 0 || edit != nil) {
 			m.ReplyTo = s.replyRefWithEdit(ev, edit)
 			changed = true
@@ -1312,16 +1276,7 @@ func (s *Service) resolvePendingRepliesAsync(roomID id.RoomID, eventIDs []id.Eve
 	if len(eventIDs) == 0 || s.client == nil || !s.client.IsLoggedIn() {
 		return
 	}
-	var toFetch []id.EventID
-	s.mu.Lock()
-	for _, eid := range eventIDs {
-		if eid == "" || s.replyFetching[eid] || s.replyMisses[eid] {
-			continue
-		}
-		s.replyFetching[eid] = true
-		toFetch = append(toFetch, eid)
-	}
-	s.mu.Unlock()
+	toFetch := s.timeline.claimReplies(eventIDs)
 	if len(toFetch) == 0 {
 		return
 	}
@@ -1333,23 +1288,16 @@ func (s *Service) resolvePendingRepliesAsync(roomID id.RoomID, eventIDs []id.Eve
 		resolved := make(map[id.EventID]*state.ReplyRef, len(toFetch))
 		for _, eid := range toFetch {
 			ev, err := s.client.GetEvent(ctx, roomID, eid)
-			s.mu.Lock()
-			delete(s.replyFetching, eid)
 			if sender, ok := mxerr.IgnoredSender(err); ok {
-				s.mu.Unlock()
+				s.timeline.finishReply(eid, nil)
 				resolved[eid] = state.IgnoredReply(eid, sender)
 				continue
 			}
 			if err != nil || ev == nil {
-				if len(s.replyMisses) >= 512 {
-					clear(s.replyMisses)
-				}
-				s.replyMisses[eid] = true
-				s.mu.Unlock()
+				s.timeline.missReply(eid)
 				continue
 			}
-			s.eventCache.Put(ev.RowID, ev)
-			s.mu.Unlock()
+			s.timeline.finishReply(eid, ev)
 			resolved[eid] = s.buildReplyRefFromEvent(ev)
 		}
 		if len(resolved) == 0 {
@@ -1393,19 +1341,4 @@ func syncStatus(t jsoncmd.SyncStatusType) state.SyncStatus {
 	default:
 		return state.SyncWaiting
 	}
-}
-
-func (s *Service) markCachedEventRedacted(eventID, redactionID id.EventID) {
-	if s == nil || s.eventCache == nil || eventID == "" || redactionID == "" {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	ev := s.eventCache.GetByID(eventID)
-	if ev == nil || ev.RedactedBy != "" {
-		return
-	}
-	cp := *ev
-	cp.RedactedBy = redactionID
-	s.eventCache.Put(cp.RowID, &cp)
 }

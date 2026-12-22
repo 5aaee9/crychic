@@ -118,7 +118,6 @@ func TestBotCommandsIgnoreHistoricalState(t *testing.T) {
 	const bot = id.UserID("@bot:example.org")
 	s := newBotCommandTestService()
 	s.store = state.NewStore()
-	s.eventCache = newEventLRU(20)
 	setTestMembership(s, bot, event.MembershipJoin)
 	cmd := &cmdschema.EventContent{Command: "gif", Description: event.MakeExtensibleText("current")}
 	key := cmd.StateKey(bot)
@@ -130,7 +129,7 @@ func TestBotCommandsIgnoreHistoricalState(t *testing.T) {
 		t.Fatalf("description after pagination = %q", got)
 	}
 	applyTestState(s, event.StateMSC4391BotCommand, bot, key, jsontext.Value("{}"))
-	s.cacheEvents(testBotRoom, []*database.Event{old})
+	s.timeline.putEvents([]*database.Event{old})
 	if got := s.roomState.BotCommands(testBotRoom); len(got) != 0 {
 		t.Fatalf("deleted commands restored from history: %v", got)
 	}

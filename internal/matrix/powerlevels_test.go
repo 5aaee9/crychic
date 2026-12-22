@@ -180,9 +180,6 @@ func TestSyncMemberJoinUpdatesMemberListCache(t *testing.T) {
 		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 			rid: {"@alice:example.org": {DisplayName: "Alice", Membership: "join"}},
 		}),
-		eventCache:  newEventLRU(64),
-		loadedRooms: make(map[id.RoomID]bool),
-		roomLRU:     newRoomLRU(16),
 	}
 
 	svc.applySyncComplete(&jsoncmd.SyncComplete{

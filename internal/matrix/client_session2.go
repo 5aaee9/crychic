@@ -108,15 +108,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 }
 
 func (s *Service) clearMemoryCaches() {
-	s.mu.Lock()
-	clear(s.loadedRooms)
-	clear(s.paginating)
-	s.roomLRU.Clear()
-	s.eventCache.Clear()
-	clear(s.replyFetching)
-	clear(s.replyMisses)
-	clear(s.sentReceipts)
-	s.mu.Unlock()
+	s.timeline.clear()
 	s.roomState.Clear()
 	s.trust.ClearSenders()
 	s.presence.Clear()

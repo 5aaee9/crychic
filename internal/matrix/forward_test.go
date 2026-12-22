@@ -124,8 +124,7 @@ func TestValidForwardContent(t *testing.T) {
 
 func newForwardTestService(rid id.RoomID) *Service {
 	return &Service{
-		eventCache: newEventLRU(8),
-		roomState:  testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{rid: {"@alice:x.org": {DisplayName: "Alice"}}}),
+		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{rid: {"@alice:x.org": {DisplayName: "Alice"}}}),
 	}
 }
 
@@ -236,7 +235,7 @@ func TestReplyToForwardShowsForwardedContent(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
-	s.eventCache.Put(1, &database.Event{
+	cacheTestEvent(s, 1, &database.Event{
 		RowID: 1, ID: "$fwd", RoomID: rid, Sender: "@bob:x.org", Type: event.EventMessage.Type,
 		Content: []byte(`{"msgtype":"m.text","body":"Forwarded message\nhi","m.forwarded":{"content":{"msgtype":"m.text","body":"hi"}}}`),
 	})
@@ -292,13 +291,13 @@ func TestForwardIgnoresEditsOnLoad(t *testing.T) {
 	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
-	s.eventCache.Put(2, &database.Event{
+	cacheTestEvent(s, 2, &database.Event{
 		RowID: 2, ID: "$edit", RoomID: rid, Sender: "@bob:x.org", Type: event.EventMessage.Type,
 		RelatesTo: "$fwd", RelationType: event.RelReplace, Content: []byte(forwardEditJSON),
 	})
 	fwd := forwardEvent(rid)
 	fwd.LastEditRowID = 2
-	s.eventCache.Put(1, fwd)
+	cacheTestEvent(s, 1, fwd)
 
 	msg := s.convertEvent(fwd)
 	if msg == nil || msg.Body != "hi" || msg.IsEdited {
@@ -318,11 +317,8 @@ func TestForwardIgnoresLiveEdits(t *testing.T) {
 	rid := id.RoomID("!fwd-sync:x.org")
 	st := state.NewStore()
 	svc := &Service{
-		store:       st,
-		roomState:   testRoomState(nil),
-		eventCache:  newEventLRU(64),
-		loadedRooms: make(map[id.RoomID]bool),
-		roomLRU:     newRoomLRU(16),
+		store:     st,
+		roomState: testRoomState(nil),
 	}
 	fwd := svc.convertEvent(forwardEvent(rid))
 	st.WithLock(func(s *state.Store) {

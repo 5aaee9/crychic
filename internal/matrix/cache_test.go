@@ -75,11 +75,12 @@ func TestEvictInactiveRoomsRespectsExplicitActiveRoom(t *testing.T) {
 		s.Members[inactive] = []state.Member{{UserID: "@b:example.org"}}
 	})
 	svc := &Service{
-		store:       st,
-		loadedRooms: map[id.RoomID]bool{active: true, inactive: true},
-		roomState:   testRoomState(nil),
+		store:     st,
+		roomState: testRoomState(nil),
 	}
 	svc.SetActiveRoom(active)
+	svc.timeline.open(active, active)
+	svc.timeline.open(inactive, active)
 	svc.evictInactiveRooms([]id.RoomID{active, inactive})
 
 	st.WithRLock(func(s *state.Store) {
@@ -90,4 +91,13 @@ func TestEvictInactiveRoomsRespectsExplicitActiveRoom(t *testing.T) {
 			t.Fatalf("inactive room members not evicted")
 		}
 	})
+	if _, already := svc.timeline.open(inactive, active); already {
+		t.Fatal("an evicted room does not load again")
+	}
+}
+
+func cacheTestEvent(s *Service, rowID database.EventRowID, ev *database.Event) {
+	s.timeline.lock()
+	defer s.timeline.mu.Unlock()
+	s.timeline.events.Put(rowID, ev)
 }

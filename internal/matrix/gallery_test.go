@@ -83,9 +83,8 @@ func TestGallerySyncEditAndRedaction(t *testing.T) {
 	t.Parallel()
 	const room id.RoomID = "!r:example.org"
 	svc := &Service{
-		store: state.NewStore(), eventCache: newEventLRU(8), roomLRU: newRoomLRU(8),
-		roomState:   testRoomState(nil),
-		loadedRooms: make(map[id.RoomID]bool),
+		store:     state.NewStore(),
+		roomState: testRoomState(nil),
 	}
 	original := &database.Event{RowID: 1, ID: "$original", RoomID: room, Sender: "@a:example.org", Type: event.EventMessage.Type,
 		Content: []byte(`{"msgtype":"dm.filament.gallery","body":"before","itemtypes":[{"itemtype":"m.file","body":"a","url":"mxc://ex/a"}]}`)}

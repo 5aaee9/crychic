@@ -1018,9 +1018,7 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 	if replyID := replyTargetOf(ev); replyID != "" {
 		targetEvt := s.byID[replyID]
 		if s.byID == nil {
-			s.mu.Lock()
-			targetEvt = s.eventCache.GetByID(replyID)
-			s.mu.Unlock()
+			targetEvt = s.timeline.eventByID(replyID)
 		}
 		if targetEvt != nil {
 			msg.ReplyTo = s.buildReplyRefFromEvent(targetEvt)
@@ -1100,9 +1098,7 @@ func (s *Service) lastEditOf(ev *database.Event) *database.Event {
 	if ev.LastEditRowID == 0 {
 		return nil
 	}
-	s.mu.Lock()
-	editEv := s.eventCache.Get(ev.LastEditRowID)
-	s.mu.Unlock()
+	editEv := s.timeline.event(ev.LastEditRowID)
 	if editEv == nil && s.client != nil && s.client.DB != nil {
 		editEv, _ = s.client.DB.Event.GetByRowID(context.Background(), ev.LastEditRowID)
 	}
@@ -1112,13 +1108,8 @@ func (s *Service) lastEditOf(ev *database.Event) *database.Event {
 // loadEvent returns the event eventID of roomID from the event cache or the
 // local database, or nil when neither holds it.
 func (s *Service) loadEvent(ctx context.Context, roomID id.RoomID, eventID id.EventID) *database.Event {
-	if s.eventCache != nil {
-		s.mu.Lock()
-		ev := s.eventCache.GetByID(eventID)
-		s.mu.Unlock()
-		if ev != nil {
-			return ev
-		}
+	if ev := s.timeline.eventByID(eventID); ev != nil {
+		return ev
 	}
 	if s.client == nil || s.client.DB == nil {
 		return nil

@@ -51,14 +51,7 @@ func (s *Service) purgeArchivedRooms(ctx context.Context) {
 }
 
 func (s *Service) forgetRoomData(rid id.RoomID) {
-	s.mu.Lock()
-	s.eventCache.removeRoom(rid)
-	for key := range s.sentReceipts {
-		if key.room == rid {
-			delete(s.sentReceipts, key)
-		}
-	}
-	s.mu.Unlock()
+	s.timeline.forget(rid)
 	s.readSaveMu.Lock()
 	delete(s.pendingReadPos, rid)
 	s.readSaveMu.Unlock()

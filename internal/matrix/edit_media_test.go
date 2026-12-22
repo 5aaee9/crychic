@@ -57,9 +57,7 @@ func putCaptionTestEvent(t *testing.T, svc *Service, roomID id.RoomID, ev *datab
 	if err := svc.client.DB.Room.CreateRow(context.Background(), roomID); err != nil {
 		t.Fatal(err)
 	}
-	svc.mu.Lock()
-	svc.eventCache.Put(ev.RowID, ev)
-	svc.mu.Unlock()
+	cacheTestEvent(svc, ev.RowID, ev)
 	svc.store.WithLock(func(st *state.Store) {
 		st.Account.UserID = inviteSelf
 		st.Rooms[roomID] = &state.Room{ID: roomID}
@@ -227,14 +225,14 @@ func TestEditMediaCaptionRequiresOriginal(t *testing.T) {
 func TestConvertEventEditedMediaCaptionKeepsMedia(t *testing.T) {
 	t.Parallel()
 	const roomID id.RoomID = "!receivedcaption:example.org"
-	svc := &Service{roomState: testRoomState(nil), eventCache: newEventLRU(4)}
+	svc := &Service{roomState: testRoomState(nil)}
 	original := &database.Event{
 		RowID: 1, ID: "$img", RoomID: roomID, Sender: "@a:example.org", Type: event.EventMessage.Type,
 		Content: []byte(`{"msgtype":"m.image","body":"old","filename":"photo.png","url":"mxc://example.org/img","info":{"mimetype":"image/png","w":10,"h":20}}`),
 	}
-	svc.eventCache.Put(original.RowID, original)
+	cacheTestEvent(svc, original.RowID, original)
 	original.LastEditRowID = 2
-	svc.eventCache.Put(2, &database.Event{
+	cacheTestEvent(svc, 2, &database.Event{
 		RowID: 2, ID: "$edit", RoomID: roomID, Type: event.EventMessage.Type,
 		Content: []byte(`{"m.new_content":{"msgtype":"m.image","body":"new","filename":"photo.png","url":"mxc://example.org/img","info":{"mimetype":"image/png","w":10,"h":20},"format":"org.matrix.custom.html","formatted_body":"<em>new</em>"}}`),
 	})

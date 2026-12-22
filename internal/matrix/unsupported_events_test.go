@@ -185,16 +185,15 @@ func TestReplyAndFocusUnsupportedEvent(t *testing.T) {
 	t.Parallel()
 	rid := paginateRoom
 	s := &Service{
-		eventCache: newEventLRU(16),
 		roomState: testRoomState(map[id.RoomID]map[id.UserID]roomstate.Member{
 			rid: {"@alice:example.org": {DisplayName: "Alice", Membership: "join"}},
 		}),
 	}
-	s.eventCache.Put(1, &database.Event{
+	cacheTestEvent(s, 1, &database.Event{
 		RowID: 1, ID: "$poll", RoomID: rid, Sender: "@alice:example.org",
 		Type: "m.poll.start", Content: []byte(`{}`),
 	})
-	s.eventCache.Put(2, &database.Event{
+	cacheTestEvent(s, 2, &database.Event{
 		RowID: 2, ID: "$poll_fb", RoomID: rid, Sender: "@alice:example.org",
 		Type: "org.matrix.msc3381.poll.start", Content: []byte(`{"org.matrix.msc1767.text":"Vote now"}`),
 	})

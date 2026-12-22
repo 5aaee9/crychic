@@ -440,8 +440,6 @@ func TestSearchProfileSharesUserProfileCache(t *testing.T) {
 		}
 	}
 	check(1)
-	s.roomLRU = newRoomLRU(maxLoadedRoomsInMemory)
-	s.eventCache = newEventLRU(maxCachedEvents)
 	s.initFeatures()
 	s.clearMemoryCaches()
 	check(2)
