@@ -83,10 +83,6 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.resetHistoryPrune()
 	s.linkPreviews.prefetch.reset()
 	if cli := s.client; cli != nil {
-		cli.PauseSync()
-		if !cli.IsGuest() {
-			s.presence.PublishOffline(ctx)
-		}
 		cli.Stop()
 		if !cli.IsGuest() {
 			deleteDeviceNotificationSettings(ctx, cli, s.log)

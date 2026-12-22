@@ -390,10 +390,6 @@ func (s *Service) Stop() {
 	s.calls.LeaveOnExit()
 	s.calls.Clear()
 	if s.client != nil {
-		s.client.PauseSync()
-		if !s.IsGuest() {
-			s.presence.PublishOffline(context.Background())
-		}
 		s.client.Stop()
 	}
 	s.conn.Stop()

@@ -94,10 +94,6 @@ func (s *Presence) Clear() {
 	s.fetchMu.Unlock()
 }
 
-// offlinePublishTimeout bounds the best-effort offline update on exit and
-// logout, so a slow homeserver cannot hold them up.
-const offlinePublishTimeout = 3 * time.Second
-
 // presenceFor maps the presence preference and the user's idleness to the
 // presence this device publishes.
 func presenceFor(mode config.PresenceMode, idle bool) event.Presence {
@@ -312,7 +308,7 @@ func (s *Presence) Refresh() {
 	go func() {
 		ctx, cancel := context.WithTimeout(mautrix.WithMaxRetries(context.Background(), 0), 15*time.Second)
 		defer cancel()
-		if err := s.publish(ctx, "", nil); err != nil {
+		if err := s.publish(ctx, nil); err != nil {
 			s.last.CompareAndSwap(next, prevPresence)
 			if isUnsupportedError(err) {
 				s.log.Debug().Err(err).Str("presence", string(next)).Msg("Presence endpoint unsupported")
@@ -341,45 +337,23 @@ func (s *Presence) showOwn(p event.Presence) {
 	}
 }
 
-// PublishOffline tells the homeserver this device went offline, before the
-// client stops on exit or logout. It is best effort and never retries on 429.
-func (s *Presence) PublishOffline(ctx context.Context) {
-	if s.client() == nil || !s.client().IsLoggedIn() || s.unsupported() {
-		return
-	}
-	if last, _ := s.last.Load().(event.Presence); last == event.PresenceOffline {
-		return
-	}
-	if s.client().PresenceRetryAfter() > 0 {
-		return
-	}
-	pubCtx, cancel := context.WithTimeout(mautrix.WithMaxRetries(ctx, 0), offlinePublishTimeout)
-	defer cancel()
-	if err := s.publish(pubCtx, event.PresenceOffline, nil); err != nil {
-		s.log.Debug().Err(err).Msg("Failed to publish offline presence")
-	}
-}
-
 // SetStatusMessage sets the account's presence status message; an empty or
 // blank message clears it.
 func (s *Presence) SetStatusMessage(ctx context.Context, msg string) error {
 	msg = strings.TrimSpace(msg)
-	return s.publish(ctx, "", &msg)
+	return s.publish(ctx, &msg)
 }
 
-// publish sends presence, or the desired presence when it is empty,
-// together with statusMsg, or with the status message the homeserver holds
-// when statusMsg is nil, so presence changes never drop a status set from
-// another client. HiClient.PublishPresence echoes the update back through
-// SyncHooks.Presence (Ingest) to update local state and TTL.
-func (s *Presence) publish(ctx context.Context, presence event.Presence, statusMsg *string) error {
+// publish sends the desired presence together with statusMsg, or with the
+// status message the homeserver holds when statusMsg is nil, so presence
+// changes never drop a status set from another client.
+// HiClient.PublishPresence echoes the update back through SyncHooks.Presence
+// (Ingest) to update local state and TTL.
+func (s *Presence) publish(ctx context.Context, statusMsg *string) error {
 	if s.client() == nil || s.client().Client == nil || !s.client().IsLoggedIn() {
 		return mxerr.ErrClientUnavailable
 	}
-	if presence == "" {
-		presence = s.Desired()
-	}
-	_, _, err := s.client().PublishPresence(ctx, presence, statusMsg)
+	_, _, err := s.client().PublishPresence(ctx, s.Desired(), statusMsg)
 	return err
 }
 

@@ -110,7 +110,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"PaginateCached":                    {used, "client_paginate.go"},
 		"PaginateManual":                    {skipped, "focused.go calls HiClient.PaginateManual directly"},
 		"PaginateServer":                    {used, "history_search.go"},
-		"PauseSync":                         {used, "client_session.go and client_session2.go"},
+		"PauseSync":                         {skipped, "HiClient.Stop ends sync on exit and logout"},
 		"PollToDeviceEvents":                {used, "verification.go"},
 		"PreloadStoredCrossSigningSecrets":  {used, "verification_finish.go"},
 		"PresenceChanged":                   {used, "presence/presence.go"},

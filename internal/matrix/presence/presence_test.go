@@ -227,7 +227,7 @@ func TestPublishPresenceFallbackAndRollback(t *testing.T) {
 	defer srv.Close()
 
 	s := newTestPresence(t, srv.URL, self, config.PresenceAutomatic, false)
-	if err := s.publish(t.Context(), event.PresenceOnline, nil); err != nil {
+	if err := s.publish(t.Context(), nil); err != nil {
 		t.Fatalf("publishPresence on GET M_NOT_FOUND: %v", err)
 	}
 	mu.Lock()
@@ -482,52 +482,6 @@ func TestRefreshPresenceRateLimitConverges(t *testing.T) {
 	}
 	if got, _ := s.last.Load().(event.Presence); got != event.PresenceUnavailable {
 		t.Fatalf("lastPresence = %q, want unavailable", got)
-	}
-}
-
-func TestPublishOfflineNoRetryAndSkipsCooldownOrOffline(t *testing.T) {
-	t.Parallel()
-	const self = id.UserID("@me:example.org")
-	var puts atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet {
-			_, _ = w.Write([]byte(`{"presence":"online","status_msg":""}`))
-			return
-		}
-		puts.Add(1)
-		w.WriteHeader(http.StatusTooManyRequests)
-		_, _ = w.Write([]byte(`{"errcode":"M_LIMIT_EXCEEDED","error":"Too many requests","retry_after_ms":60000}`))
-	}))
-	defer srv.Close()
-
-	s := newTestPresence(t, srv.URL, self, config.PresenceAutomatic, false)
-	s.client().Client.DefaultHTTPRetries = 4
-	s.client().Client.DefaultHTTPBackoff = 30 * time.Second
-
-	start := time.Now()
-	s.PublishOffline(t.Context())
-	if elapsed := time.Since(start); elapsed > 20*time.Second {
-		t.Fatalf("publishOffline waited %v, expected no retry backoff", elapsed)
-	}
-	if got := puts.Load(); got != 1 {
-		t.Fatalf("publishOffline puts = %d, want 1", got)
-	}
-	if s.client().PresenceRetryAfter() <= 0 {
-		t.Fatal("expected active cooldown after 429")
-	}
-
-	// A second PublishOffline during cooldown skips the PUT entirely.
-	s.PublishOffline(t.Context())
-	if got := puts.Load(); got != 1 {
-		t.Fatalf("publishOffline during cooldown sent PUT: puts=%d, want 1", got)
-	}
-
-	// A service already in offline mode skips PublishOffline without any request.
-	offlineSvc := newTestPresence(t, srv.URL, self, config.PresenceOffline, false)
-	offlineSvc.PublishOffline(t.Context())
-	if got := puts.Load(); got != 1 {
-		t.Fatalf("offline mode PublishOffline sent PUT: puts=%d, want 1", got)
 	}
 }
 
