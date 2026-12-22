@@ -5,60 +5,15 @@ package matrix
 
 import (
 	"cmp"
-	"encoding/json/jsontext"
-	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
 
 	"crychic/internal/hicli/database"
+
 	"maunium.net/go/mautrix/event"
-	"maunium.net/go/mautrix/event/cmdschema"
 	"maunium.net/go/mautrix/id"
 )
-
-// BotCommand describes a local command or a room bot command using MSC4391.
-type BotCommand struct {
-	Bot     id.UserID
-	eventID id.EventID
-	*cmdschema.EventContent
-}
-
-// Description is the command's plain text description, or "" when it has
-// none.
-func (c BotCommand) Description() string {
-	if c.EventContent == nil {
-		return ""
-	}
-	return extensibleText(c.EventContent.Description)
-}
-
-func extensibleText(c *event.ExtensibleTextContainer) string {
-	if c == nil {
-		return ""
-	}
-	for _, t := range c.Text {
-		if t.MimeType == "" || t.MimeType == "text/plain" {
-			return t.Body
-		}
-	}
-	return ""
-}
-
-// parseBotCommandDescription validates the schema and binds the command to its sender.
-func parseBotCommandDescription(sender id.UserID, stateKey string, content jsontext.Value) (*cmdschema.EventContent, bool) {
-	if sender == "" || len(content) == 0 {
-		return nil, false
-	}
-	var ec cmdschema.EventContent
-	if err := json.Unmarshal(content, &ec); err != nil || !ec.IsValid() {
-		return nil, false
-	}
-	if ec.StateKey(sender) != stateKey {
-		return nil, false
-	}
-	return &ec, true
-}
 
 // botCommandCache holds the valid command descriptions of each loaded room,
 // keyed by state key.

@@ -6,6 +6,8 @@ package matrix
 import (
 	"strings"
 
+	"golang.org/x/net/html"
+
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/format"
@@ -160,4 +162,29 @@ func TopicSubtitle(plain, htmlBody string) string {
 		}
 	}
 	return strings.TrimSpace(plain)
+}
+
+// mautrix's HTMLToText inserts Markdown around inline formatting.
+func plainHTMLText(body string) string {
+	var text strings.Builder
+	tokens := html.NewTokenizer(strings.NewReader(body))
+	for {
+		switch tokens.Next() {
+		case html.ErrorToken:
+			return strings.TrimSpace(text.String())
+		case html.TextToken:
+			text.Write(tokens.Text())
+		case html.StartTagToken, html.SelfClosingTagToken:
+			tag, _ := tokens.TagName()
+			if string(tag) == "br" {
+				text.WriteByte('\n')
+			}
+		case html.EndTagToken:
+			tag, _ := tokens.TagName()
+			switch string(tag) {
+			case "p", "div", "li", "pre", "blockquote":
+				text.WriteByte('\n')
+			}
+		}
+	}
 }
