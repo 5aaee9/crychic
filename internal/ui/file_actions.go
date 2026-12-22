@@ -16,18 +16,6 @@ import (
 	"crychic/internal/mediacodec"
 )
 
-// isMobilePlatform reports whether cx is running on Android or iOS.
-func isMobilePlatform(cx *core.Scope) bool {
-	if cx == nil {
-		return false
-	}
-	switch cx.Env().OS() {
-	case core.OSAndroid, core.OSIOS:
-		return true
-	}
-	return false
-}
-
 func (a *App) mobilePlatform() bool {
 	return isMobilePlatform(a.chatRootScope())
 }
