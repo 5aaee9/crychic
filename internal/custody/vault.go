@@ -210,10 +210,33 @@ func (e *VaultEnable) Commit() {
 	c.installVaultKey(e.key)
 }
 
-// DeleteSpareKeys deletes the copy of an account's root key that an
-// interrupted enable or disable left in secure storage. Call it only once keys
-// have opened the account's databases.
+// DeleteSpareKeys deletes the copies of an account's root key that an
+// interrupted enable or disable left behind. Call it only once keys have opened
+// the account's databases.
 func (c *Custodian) DeleteSpareKeys(a Account, keys Keys) error {
+	if keys.Root == nil {
+		return nil
+	}
+	return errors.Join(c.deleteSpareSystemKey(a, keys), deleteSpareKeyFile(a.Dirs.Data, keys.Root))
+}
+
+func deleteSpareKeyFile(dataDir string, root []byte) error {
+	path := filepath.Join(dataDir, "pickle.key")
+	spare, err := readPickleKey(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer clear(spare)
+	if !bytes.Equal(spare, root) {
+		return errors.New("the key file holds a key that opens nothing here")
+	}
+	return os.Remove(path)
+}
+
+func (c *Custodian) deleteSpareSystemKey(a Account, keys Keys) error {
 	if keys.Protection != LocalCredentialProtectionPassphrase || c.secrets == nil {
 		return nil
 	}

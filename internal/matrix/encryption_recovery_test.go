@@ -1029,3 +1029,87 @@ func TestEncryptionDefaultAfterInterruptedChange(t *testing.T) {
 		}
 	}
 }
+
+func TestKeyFileLeftByInterruptedEnableDoesNotLock(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, keys := loadedAccounts(t)
+	hooked := &hookedSecrets{Faulty: keys}
+	a := m.Session("a")
+	name := accountPickleSecret(t, keys, a)
+	m.FlushAndStop()
+	delete(keys.Values, name)
+	if err := config.CleanupAccountDirs(m.baseDirs, "a"); err != nil {
+		t.Fatal(err)
+	}
+	// Secure storage that refuses writes keeps the key in the file.
+	keys.WriteErr = core.ErrSecretsUnavailable
+	seedStoredAccount(t, a.Dirs, "@a:example.org", keys)
+	m = reloadAccountsWithKDF(t, m, hooked)
+	var images []crashImage
+	hooked.beforeDelete = func() { images = append(images, takeCrashImage(t, m, keys)) }
+	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
+		t.Fatal(err)
+	}
+	quietAccountPresence(m)
+
+	next := images[0].launch(t)
+	path := filepath.Join(images[0].dirs.Data, "accounts", "a", "pickle.key")
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the crash should leave the key file: %v", err)
+	}
+	unlockAccounts(t, next, "vault-pass")
+	if err := next.SetDatabaseEncryption(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	quietAccountPresence(next)
+	if err := next.DisablePassphrase(ctx, "vault-pass"); err != nil {
+		t.Fatal(err)
+	}
+	quietAccountPresence(next)
+	next = reloadAccountsWithKDF(t, next, images[0].keys)
+	for _, id := range []string{"a", "b"} {
+		checkOpenAccount(t, next, id)
+		checkAccountEncryption(t, next.Session(id), true)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("key file left beside an encrypted database: %v", err)
+	}
+}
+
+func TestEncryptedAccountWithKeyFile(t *testing.T) {
+	t.Parallel()
+	for _, same := range []bool{true, false} {
+		t.Run(fmt.Sprintf("same=%v", same), func(t *testing.T) {
+			t.Parallel()
+			m, keys := loadedAccounts(t)
+			if err := m.SetDatabaseEncryption(t.Context(), true); err != nil {
+				t.Fatal(err)
+			}
+			quietAccountPresence(m)
+			a := m.Session("a")
+			content := strings.Repeat("ab", 32)
+			if same {
+				content = keys.Values[accountPickleSecret(t, keys, a)]
+			}
+			path := filepath.Join(a.Dirs.Data, "pickle.key")
+			m.FlushAndStop()
+			if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			account := custody.Account{ID: a.ID, Dirs: a.Dirs}
+			if err := m.custody.CheckDatabases(t.Context(), account); (err == nil) != same {
+				t.Fatalf("CheckDatabases = %v", err)
+			}
+			if _, err := os.Stat(path); err != nil {
+				t.Fatalf("the preflight touched the key file: %v", err)
+			}
+			m = reloadAccounts(t, m, keys)
+			checkOpenAccount(t, m, "b")
+			_, err := os.Stat(path)
+			if gone := errors.Is(err, os.ErrNotExist); (m.Session("a") != nil) != same || gone != same {
+				t.Fatalf("open=%v file gone=%v, want both %v", m.Session("a") != nil, gone, same)
+			}
+		})
+	}
+}

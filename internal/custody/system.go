@@ -280,12 +280,6 @@ func loadDatabaseKeys(dir string, store secretstore.Store) (Keys, error) {
 	if _, err := os.Stat(filepath.Join(dir, "secrets.id")); err != nil {
 		return Keys{}, err
 	}
-	if _, err := os.Lstat(filepath.Join(dir, "pickle.key")); !errors.Is(err, os.ErrNotExist) {
-		if err != nil {
-			return Keys{}, err
-		}
-		return Keys{}, errors.New("local key still exists on disk")
-	}
 	profile, err := secretsForProfile(dir, store)
 	if err != nil {
 		return Keys{}, err
@@ -303,6 +297,16 @@ func loadDatabaseKeys(dir string, store secretstore.Store) (Keys, error) {
 	root, err := decodeSecurePickleKey(value)
 	if err != nil {
 		return Keys{}, err
+	}
+	// A copy left by an interrupted change goes once the databases are open.
+	local, err := readPickleKey(filepath.Join(dir, "pickle.key"))
+	if !errors.Is(err, os.ErrNotExist) {
+		same := err == nil && bytes.Equal(local, root)
+		clear(local)
+		if !same {
+			clear(root)
+			return Keys{}, errors.Join(errors.New("another local key exists on disk"), err)
+		}
 	}
 	return deriveDatabaseKeys(root, LocalCredentialProtectionSystemStorage)
 }
