@@ -1,0 +1,116 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'EOF'
+usage:
+  scripts/release-notes [rev] [--output FILE]
+EOF
+  exit 2
+}
+
+rev=HEAD
+rev_set=0
+output=""
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    -o | --output)
+      [[ $# -ge 2 ]] || usage
+      output=$2
+      shift 2
+      ;;
+    -h | --help)
+      usage
+      ;;
+    -*)
+      usage
+      ;;
+    *)
+      if ((rev_set)); then
+        usage
+      fi
+      rev=$1
+      rev_set=1
+      shift
+      ;;
+  esac
+done
+
+run_tool() {
+  local tool=$1
+  shift
+  if command -v "$tool" >/dev/null 2>&1; then
+    "$tool" "$@"
+  else
+    nix run --inputs-from . "nixpkgs#$tool" -- "$@"
+  fi
+}
+
+strip_trailers() {
+  python3 -c '
+import re, sys
+
+trailer_re = re.compile(
+    r"^(?:Signed-off-by|Co-authored-by|Reviewed-by|Acked-by|Tested-by|Reported-by|Helped-by|Suggested-by|Change-Id|Cherry-picked-from):\s+\S",
+    re.IGNORECASE,
+)
+cherry_pick_re = re.compile(r"^\(cherry picked from commit [0-9a-f]+\)$")
+
+text = sys.stdin.read().rstrip()
+if not text:
+    sys.exit(0)
+
+paragraphs = re.split(r"\n\s*\n", text)
+while paragraphs:
+    lines = [line.strip() for line in paragraphs[-1].splitlines() if line.strip()]
+    if lines and all(trailer_re.match(line) or cherry_pick_re.match(line) for line in lines):
+        paragraphs.pop()
+    else:
+        break
+
+out = "\n\n".join(paragraphs).strip()
+if out:
+    print(out)
+'
+}
+
+raw_body=$(git log -1 --format=%b "$rev" | strip_trailers)
+custom_notes=""
+if [[ -n $raw_body ]]; then
+  custom_notes=$(printf '%s\n' "$raw_body" | run_tool pandoc -f gfm -t gfm --wrap=none)
+fi
+
+head_sha=$(git rev-parse HEAD)
+rev_sha=$(git rev-parse "$rev")
+cliff_args=(--strip all)
+if [[ $rev_sha == "$head_sha" ]]; then
+  if git describe --exact-match --tags --match 'v*' "$rev" >/dev/null 2>&1; then
+    cliff_args+=(--current)
+  else
+    cliff_args+=(--unreleased)
+  fi
+else
+  prev_tag=$(git describe --tags --abbrev=0 --match 'v*' "${rev}^" 2>/dev/null || true)
+  if [[ -n $prev_tag ]]; then
+    cliff_args+=("${prev_tag}..${rev}")
+  else
+    cliff_args+=("$rev")
+  fi
+fi
+changelog=$(run_tool git-cliff "${cliff_args[@]}")
+
+emit() {
+  if [[ -n $custom_notes && -n $changelog ]]; then
+    printf '%s\n\n<details>\n<summary>Full Changelog</summary>\n\n%s\n\n</details>\n' "$custom_notes" "$changelog"
+  elif [[ -n $custom_notes ]]; then
+    printf '%s\n' "$custom_notes"
+  elif [[ -n $changelog ]]; then
+    printf '%s\n' "$changelog"
+  fi
+}
+
+if [[ -n $output ]]; then
+  emit >"$output"
+else
+  emit
+fi

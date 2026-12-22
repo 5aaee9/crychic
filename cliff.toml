@@ -26,6 +26,7 @@ commit_parsers = [
   { message = "^test", group = "<!-- 6 -->Testing" },
   { message = "^build", group = "<!-- 7 -->Build" },
   { message = "^ci", group = "<!-- 8 -->CI" },
+  { message = "^chore: prepare release for ", skip = true },
   { message = "^chore", group = "<!-- 9 -->Miscellaneous" },
   { message = "^revert", group = "<!-- 10 -->Revert" },
 ]

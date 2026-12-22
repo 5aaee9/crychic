@@ -109,7 +109,7 @@ jobs:
                   cp -L result/* release-files/
 
             - name: Generate release notes
-              run: nix run --inputs-from . nixpkgs#git-cliff -- --current --strip all --output notes.md
+              run: ./scripts/release-notes --output notes.md
 
             # Exit 3: an older version line, released without being offered as an update.
             - name: Sign update manifest
