@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"errors"
+	"time"
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -59,4 +60,23 @@ func (s *Service) forgetScheduled(ctx context.Context, roomID id.RoomID, delayID
 	if removed {
 		s.notify()
 	}
+}
+
+func (s *Service) cancelLeftScheduled(msg state.ScheduledMessage) {
+	if err := deleteScheduledDB(context.Background(), s.sqlDB, msg.DelayID); err != nil {
+		s.log.Error().Err(err).Msg("Failed to delete scheduled message")
+	}
+	if msg.Failed {
+		return
+	}
+	api := s.ServerCapabilities().DelayedEvents.API
+	cli := s.client.Client
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		err := delayed.Update(ctx, cli, api, msg.DelayID, event.DelayActionCancel)
+		if err != nil && !errors.Is(err, delayed.ErrNotFound) && !errors.Is(err, delayed.ErrFinalised) {
+			s.log.Warn().Err(err).Msg("Failed to cancel delayed event after leaving")
+		}
+	}()
 }

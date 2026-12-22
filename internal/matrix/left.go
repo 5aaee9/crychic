@@ -6,14 +6,10 @@ package matrix
 import (
 	"context"
 	"errors"
-	"time"
 
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/mxerr"
-	"crychic/internal/state"
 )
 
 var ErrRoomNotLeft = errors.New("room has not been left")
@@ -52,25 +48,6 @@ func (s *Service) purgeArchivedRooms(ctx context.Context) {
 			s.log.Error().Err(err).Stringer("room_id", r.ID).Msg("Failed to purge left room")
 		}
 	}
-}
-
-func (s *Service) cancelLeftScheduled(msg state.ScheduledMessage) {
-	if err := deleteScheduledDB(context.Background(), s.sqlDB, msg.DelayID); err != nil {
-		s.log.Error().Err(err).Msg("Failed to delete scheduled message")
-	}
-	if msg.Failed {
-		return
-	}
-	api := s.ServerCapabilities().DelayedEvents.API
-	cli := s.client.Client
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		err := delayed.Update(ctx, cli, api, msg.DelayID, event.DelayActionCancel)
-		if err != nil && !errors.Is(err, delayed.ErrNotFound) && !errors.Is(err, delayed.ErrFinalised) {
-			s.log.Warn().Err(err).Msg("Failed to cancel delayed event after leaving")
-		}
-	}()
 }
 
 func (s *Service) forgetRoomData(rid id.RoomID) {
