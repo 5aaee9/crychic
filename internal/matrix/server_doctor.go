@@ -6,6 +6,8 @@ package matrix
 import (
 	"slices"
 	"strings"
+
+	"crychic/internal/matrix/calls"
 )
 
 // ServerFeature is a Crychic feature a server problem affects.
@@ -65,13 +67,13 @@ func DiagnoseServer(info *ServerInfo) []ServerFinding {
 	}
 	if info.Versions != nil {
 		rtc := info.RTC.Support
-		if rtc.API == RTCUnsupported {
+		if rtc.API == calls.RTCUnsupported {
 			add(ServerFeatureCalls, ServerFindingUnavailable, CauseNoCallSignaling, versionsEP)
 		} else {
 			if !info.Remote && info.RTC.MediaChecked && len(info.RTC.Media) == 0 {
 				add(ServerFeatureCalls, ServerFindingUnavailable, CauseNoCallMedia, info.endpointIndex("/transports"))
 			}
-			if slices.Contains(rtc.Missing, RTCFeatureStickyEvents) {
+			if slices.Contains(rtc.Missing, calls.RTCFeatureStickyEvents) {
 				add(ServerFeatureCalls, ServerFindingUnavailable, CauseNoStickyEvents, versionsEP)
 			}
 			if !info.Remote && info.Capabilities != nil && !rtc.Delayed.Available() {

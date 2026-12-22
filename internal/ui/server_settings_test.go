@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
 )
 
@@ -42,9 +43,9 @@ func newServerSettingsTestApp(t *testing.T, fetch func(ctx context.Context, serv
 }
 
 func TestServerSettingsShowsDetails(t *testing.T) {
-	var calls atomic.Int32
+	var fetches atomic.Int32
 	a, app := newServerSettingsTestApp(t, func(context.Context, string) (matrix.ServerInfo, error) {
-		calls.Add(1)
+		fetches.Add(1)
 		return matrix.ServerInfo{
 			ServerName:    "example.org",
 			HomeserverURL: "https://matrix.example.org",
@@ -54,7 +55,7 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 				Spec:             []string{"v1.12", "v1.11"},
 				UnstableFeatures: []string{"org.matrix.msc3916", "org.matrix.msc4133"},
 			},
-			RTC: matrix.ServerRTC{Support: matrix.RTCSupport{API: matrix.RTCUnstable}, MediaChecked: true, Media: []string{"wss://media.example.org"}},
+			RTC: matrix.ServerRTC{Support: calls.RTCSupport{API: calls.RTCUnstable}, MediaChecked: true, Media: []string{"wss://media.example.org"}},
 			Capabilities: &matrix.ServerCapabilityInfo{
 				DefaultRoomVersion: "10",
 				RoomVersions:       []matrix.ServerRoomVersion{{Version: "9", Stable: true}, {Version: "10", Stable: true}, {Version: "org.matrix.msc4289", Stable: false}},
@@ -127,7 +128,7 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 
 	// A refresh keeps the expanded list and refetches.
 	app.Press("label:Refresh server details")
-	waitUntil(t, app, "refetched", func() bool { return calls.Load() >= 2 && len(app.Query("label:Refresh server details")) == 1 })
+	waitUntil(t, app, "refetched", func() bool { return fetches.Load() >= 2 && len(app.Query("label:Refresh server details")) == 1 })
 	requireTexts(t, app, featureList)
 }
 
@@ -154,12 +155,12 @@ func TestServerSettingsFindings(t *testing.T) {
 			ServerName:    "example.org",
 			HomeserverURL: "https://matrix.example.org",
 			Versions:      &matrix.ServerVersions{},
-			RTC:           matrix.ServerRTC{Support: matrix.RTCSupport{Missing: []matrix.RTCFeature{matrix.RTCFeatureMatrixRTC}}},
+			RTC:           matrix.ServerRTC{Support: calls.RTCSupport{Missing: []calls.RTCFeature{calls.RTCFeatureMatrixRTC}}},
 			Endpoints:     []matrix.ServerEndpoint{{Path: "/_matrix/client/versions", Status: 200, Body: versions}},
 		}
 		if healthy.Load() {
 			info.Versions.SlidingSync = true
-			info.RTC = matrix.ServerRTC{Support: matrix.RTCSupport{API: matrix.RTCStable}}
+			info.RTC = matrix.ServerRTC{Support: calls.RTCSupport{API: calls.RTCStable}}
 		}
 		return info, nil
 	})

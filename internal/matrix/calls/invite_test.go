@@ -1,20 +1,19 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package calls
 
 import (
 	"crychic/internal/matrix/rtcwire"
-	"encoding/json/jsontext"
 
 	"encoding/json/v2"
 	"slices"
 	"testing"
 	"time"
 
-	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/sticky"
 	"crychic/internal/state"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
@@ -106,50 +105,32 @@ func TestOutgoingInvite(t *testing.T) {
 
 func TestPublishIncomingCall(t *testing.T) {
 	t.Parallel()
-	rec := newRecordedNotifications()
-	s := &Service{store: state.NewStore(), notifications: newNotificationQueue()}
-	s.initFeatures()
-	s.SetNotificationHandler(rec)
+	s, host := callsWithClient(nil)
 	const dm, muted = id.RoomID("!dm:x"), id.RoomID("!muted:x")
 	s.store.WithLock(func(st *state.Store) {
 		st.Rooms[dm] = &state.Room{ID: dm, Name: "Bob", DMUserID: "@bob:x"}
 		st.Rooms[muted] = &state.Room{ID: muted, Name: "Loud", NotifyLevel: state.RoomNotifyMute}
 	})
 	inv := callInvite{Event: sticky.Event{EventID: "$i", Sender: "@bob:x"}, ActiveUntil: stickyNow}
-	s.calls.publishIncomingCall(dm, inv, true)
-	if n := rec.next(t); !n.IsCall || !n.Sound || n.RoomID != dm {
-		t.Fatalf("notification %+v", n)
+	s.publishIncomingCall(dm, inv, true)
+	if len(host.incoming) != 1 || !host.incoming[0].Ring || host.incoming[0].RoomID != dm {
+		t.Fatalf("announced %+v", host.incoming)
 	}
 	// The same invite again announces nothing.
-	s.calls.publishIncomingCall(dm, inv, true)
-	select {
-	case n := <-rec.shown:
-		t.Fatalf("repeated %+v", n)
-	default:
+	s.publishIncomingCall(dm, inv, true)
+	if len(host.incoming) != 1 {
+		t.Fatalf("repeated %+v", host.incoming[1:])
 	}
-	s.calls.publishIncomingCall(muted, inv, true)
+	s.publishIncomingCall(muted, inv, true)
 	if _, ok := s.store.IncomingCalls[muted]; ok {
 		t.Fatal("muted room rings")
 	}
-	s.calls.publishIncomingCall(dm, callInvite{}, false)
+	s.publishIncomingCall(dm, callInvite{}, false)
 	if _, ok := s.store.IncomingCalls[dm]; ok {
 		t.Fatal("inactive invite kept")
 	}
-	if got := <-rec.dismissed; got != dm {
-		t.Fatalf("dismissed %s", got)
-	}
-}
-
-func TestCallInviteStatusLine(t *testing.T) {
-	t.Parallel()
-	s := &Service{store: state.NewStore()}
-	raw, _ := json.Marshal(rtcwire.Invite{SlotID: rtcwire.ElementSlot, SenderTS: 1, Lifetime: 90_000, Mentions: &event.Mentions{Room: true}, StickyKey: rtcwire.ElementSlot})
-	m := s.convertEvent(&database.Event{ID: "$i", Type: rtcwire.InviteType, Content: raw, Sender: "@a:x"})
-	if m == nil || !m.IsStatus || m.StatusKind != state.StatusCallStarted {
-		t.Fatalf("invite: %+v", m)
-	}
-	if s.convertEvent(&database.Event{ID: "$w", Type: rtcwire.InviteType, Content: jsontext.Value(`{"sticky_key":"m.call#room"}`), Sender: "@a:x"}) != nil {
-		t.Fatal("withdrawal shown")
+	if len(host.incoming) != 1 || !slices.Equal(host.ended, []id.RoomID{dm}) {
+		t.Fatalf("announced %+v, ended %v", host.incoming, host.ended)
 	}
 }
 

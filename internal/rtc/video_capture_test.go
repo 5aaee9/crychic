@@ -5,7 +5,7 @@ package rtc
 
 import (
 	"context"
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
 	"github.com/nsgo-dev/nsgo/camera"
 	"github.com/nsgo-dev/nsgo/core"
@@ -21,7 +21,7 @@ func captureTestCall(t *testing.T) (*nsgotest.App, *call) {
 	app.SetCameraDevices(camera.Device{ID: "front", Default: true})
 	ctx, cancel := context.WithCancel(t.Context())
 	c := NewController(zerolog.Nop())
-	k := &call{cx: scope, ctx: ctx, cancel: cancel, session: &matrix.CallSession{MemberID: "a"}, ctl: c}
+	k := &call{cx: scope, ctx: ctx, cancel: cancel, session: &calls.CallSession{MemberID: "a"}, ctl: c}
 	c.call = k
 	c.st.Phase = state.CallConnected
 	t.Cleanup(cancel)

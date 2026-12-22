@@ -16,7 +16,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
 )
 
@@ -572,7 +572,7 @@ func (a *App) callSwitchDialog(cx *core.Scope) core.Node {
 			a.adwCompactButton(cx, func() string { return locales.CallSwitchConfirm(cx) }, adwButtonSuggested, func() {
 				target := a.callSwitch.Get()
 				route := a.callSwitchRoute.Get()
-				a.callSwitchRoute.Set(matrix.CallRouteDefault)
+				a.callSwitchRoute.Set(calls.CallRouteDefault)
 				closeDialog()
 				a.switchCallWithRouteNow(cx, target, route)
 			}),

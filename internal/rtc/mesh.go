@@ -18,7 +18,7 @@ import (
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix"
 
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/rtcwire"
 	"crychic/internal/netproxy"
 )
@@ -48,9 +48,9 @@ func meshIdentity(memberID string) string { return meshStreamPrefix + memberID }
 // meshSignaler is what a mesh needs from the Matrix side of the call.
 type meshSignaler interface {
 	// members returns the call's joined members as they are now.
-	members() []matrix.CallMember
-	peerFor(ctx context.Context, memberID string) (matrix.MeshPeer, error)
-	send(ctx context.Context, peer matrix.MeshPeer, kind rtcwire.MeshKind, msg rtcwire.MeshMessage) error
+	members() []calls.CallMember
+	peerFor(ctx context.Context, memberID string) (calls.MeshPeer, error)
+	send(ctx context.Context, peer calls.MeshPeer, kind rtcwire.MeshKind, msg rtcwire.MeshMessage) error
 	turn(ctx context.Context) (*mautrix.RespTurnServer, error)
 }
 
@@ -71,7 +71,7 @@ func (r meshRole) String() string {
 // meshConn is one MSC4575 connection, which this device either publishes or subscribes on.
 type meshConn struct {
 	role   meshRole
-	peer   matrix.MeshPeer
+	peer   calls.MeshPeer
 	id     string
 	pc     *webrtc.PeerConnection
 	ctl    *webrtc.DataChannel
@@ -118,7 +118,7 @@ type mesh struct {
 	track       *webrtc.TrackLocalStaticSample
 	screenAudio *webrtc.TrackLocalStaticSample
 	// want reports whether to receive a member over full mesh.
-	want      func(matrix.CallMember) bool
+	want      func(calls.CallMember) bool
 	onTrack   func(identity string, track *webrtc.TrackRemote)
 	onGone    func(identity string)
 	relayOnly bool
@@ -137,7 +137,7 @@ type mesh struct {
 	screenAudioActive bool
 	pubs              map[string]*meshConn
 	subs              map[string]*meshConn
-	peers             map[string]matrix.MeshPeer
+	peers             map[string]calls.MeshPeer
 	resolving         map[string]bool
 	retry             map[string]int
 	notBefore         map[string]time.Time
@@ -159,7 +159,7 @@ type meshOptions struct {
 	onActive      func(bool)
 }
 
-func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self string, want func(matrix.CallMember) bool,
+func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self string, want func(calls.CallMember) bool,
 	onTrack func(string, *webrtc.TrackRemote), onGone func(string), opts meshOptions) (*mesh, error) {
 	me := &webrtc.MediaEngine{}
 	if err := me.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: opusCapability, PayloadType: 111}, webrtc.RTPCodecTypeAudio); err != nil {
@@ -208,7 +208,7 @@ func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self
 		track:       track,
 		screenAudio: screenAudio,
 		ctx:         ctx, cancel: cancel, stopped: make(chan struct{}), wake: make(chan struct{}, 1),
-		pubs: map[string]*meshConn{}, subs: map[string]*meshConn{}, peers: map[string]matrix.MeshPeer{},
+		pubs: map[string]*meshConn{}, subs: map[string]*meshConn{}, peers: map[string]calls.MeshPeer{},
 		resolving: map[string]bool{}, retry: map[string]int{}, notBefore: map[string]time.Time{},
 		outSeq: map[string]int64{}, inbox: map[string]*meshInbox{},
 	}
@@ -293,7 +293,7 @@ func (m *mesh) setScreenAudio(active bool) {
 }
 
 // signal takes a to-device message that the Matrix side authenticated.
-func (m *mesh) signal(sig matrix.MeshSignal) {
+func (m *mesh) signal(sig calls.MeshSignal) {
 	m.do(func() {
 		from := sig.Msg.MemberID
 		in := m.inbox[from]
@@ -337,7 +337,7 @@ func (m *mesh) sync() {
 
 func (m *mesh) syncNow() {
 	members := m.sig.members()
-	joined := map[string]matrix.CallMember{}
+	joined := map[string]calls.CallMember{}
 	for _, cm := range members {
 		if cm.MemberID != m.self {
 			joined[cm.MemberID] = cm
@@ -431,7 +431,7 @@ func (m *mesh) reportActive() {
 	}
 }
 
-func (m *mesh) subscribe(peer matrix.MeshPeer) {
+func (m *mesh) subscribe(peer calls.MeshPeer) {
 	c := &meshConn{role: meshSubscriber, peer: peer, id: newConnectionID(), playing: map[string]bool{}}
 	m.subs[peer.MemberID] = c
 	m.reportActive()
@@ -677,7 +677,7 @@ func (m *mesh) newPeerConnection(c *meshConn) error {
 }
 
 // accept answers a subscribe by publishing the microphone to its sender.
-func (m *mesh) accept(sig matrix.MeshSignal) {
+func (m *mesh) accept(sig calls.MeshSignal) {
 	from := sig.From.MemberID
 	if old := m.pubs[from]; old != nil {
 		m.close(old, false, "")
@@ -762,7 +762,7 @@ func (m *mesh) trackMetadata(c *meshConn) rtcwire.TrackMetadata {
 }
 
 // handle acts on one to-device message, in seq order.
-func (m *mesh) handle(sig matrix.MeshSignal) {
+func (m *mesh) handle(sig calls.MeshSignal) {
 	from, cid := sig.From.MemberID, sig.Msg.ConnectionID
 	if sig.Kind == rtcwire.MeshSubscribe {
 		m.accept(sig)

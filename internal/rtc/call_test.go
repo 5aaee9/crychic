@@ -16,7 +16,7 @@ import (
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 )
 
 func TestOpenVoiceDoesNotDeadlock(t *testing.T) {
@@ -72,7 +72,7 @@ func TestRetainStreamPreservesKeyRingAcrossSync(t *testing.T) {
 	k := &call{
 		rings:       map[string]*keyRing{},
 		streamCount: map[string]int{},
-		members:     map[string]matrix.CallMember{},
+		members:     map[string]calls.CallMember{},
 	}
 	const peerID = "peer-identity"
 	r := k.retainStream(peerID, true)
@@ -82,7 +82,7 @@ func TestRetainStreamPreservesKeyRingAcrossSync(t *testing.T) {
 
 	// Simulate sync() running before peerID is present in k.members.
 	k.mu.Lock()
-	k.pruneRingsLocked(map[string]matrix.CallMember{})
+	k.pruneRingsLocked(map[string]calls.CallMember{})
 	k.mu.Unlock()
 
 	if got := k.ring(peerID); got != r {
@@ -136,7 +136,7 @@ func TestShareKeyStops(t *testing.T) {
 		err   error
 		after func(k *call)
 	}{
-		"no recipients": {err: matrix.ErrNoCallKeyRecipients},
+		"no recipients": {err: calls.ErrNoCallKeyRecipients},
 		"superseded":    {err: context.DeadlineExceeded, after: func(k *call) { k.ownIndex = 1 }},
 		"call ended":    {err: context.DeadlineExceeded, after: func(k *call) { k.cancel() }},
 	} {
@@ -193,14 +193,14 @@ func TestWaitLeaves(t *testing.T) {
 
 func TestDirectCallEndsWhenOthersLeave(t *testing.T) {
 	const self, peer = id.UserID("@me:example.org"), id.UserID("@peer:example.org")
-	members := func(users ...id.UserID) map[string]matrix.CallMember {
-		out := map[string]matrix.CallMember{}
+	members := func(users ...id.UserID) map[string]calls.CallMember {
+		out := map[string]calls.CallMember{}
 		for i, u := range users {
-			out[string(rune('a'+i))] = matrix.CallMember{UserID: u}
+			out[string(rune('a'+i))] = calls.CallMember{UserID: u}
 		}
 		return out
 	}
-	steps := func(dm bool, seq ...map[string]matrix.CallMember) []bool {
+	steps := func(dm bool, seq ...map[string]calls.CallMember) []bool {
 		k := &call{self: self, dm: dm}
 		var got []bool
 		for _, m := range seq {

@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/mxerr"
 )
 
@@ -441,9 +442,9 @@ func (a *App) serverRTCGroup(cx *core.Scope, info *matrix.ServerInfo) core.Node 
 			return locales.SettingsServerUnknown(cx)
 		}
 		switch rtc.Support.API {
-		case matrix.RTCStable:
+		case calls.RTCStable:
 			return locales.SettingsServerStandard(cx)
-		case matrix.RTCUnstable:
+		case calls.RTCUnstable:
 			return locales.SettingsServerExperimental(cx)
 		default:
 			return locales.SettingsServerNotAdvertised(cx)
@@ -451,11 +452,11 @@ func (a *App) serverRTCGroup(cx *core.Scope, info *matrix.ServerInfo) core.Node 
 	}
 	rows := []core.Node{
 		a.serverValueRow(cx, func() string { return locales.SettingsServerSignaling(cx) }, signaling),
-		a.serverValueRow(cx, func() string { return locales.DetailsStickyEvents(cx) }, status(info.Versions != nil, !slices.Contains(rtc.Support.Missing, matrix.RTCFeatureStickyEvents))),
+		a.serverValueRow(cx, func() string { return locales.DetailsStickyEvents(cx) }, status(info.Versions != nil, !slices.Contains(rtc.Support.Missing, calls.RTCFeatureStickyEvents))),
 	}
 	if !info.Remote {
 		rows = append(rows, a.serverValueRow(cx, func() string { return locales.SettingsServerDelayed(cx) }, status(info.Capabilities != nil && info.Versions != nil, rtc.Support.Delayed.Available())))
-		if rtc.Support.API != matrix.RTCUnsupported {
+		if rtc.Support.API != calls.RTCUnsupported {
 			rows = append(rows, a.serverValueRow(cx, func() string { return locales.SettingsServerCallMedia(cx) }, func() string {
 				if !rtc.MediaChecked {
 					return locales.SettingsServerUnknown(cx)

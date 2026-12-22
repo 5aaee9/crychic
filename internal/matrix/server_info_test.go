@@ -24,6 +24,7 @@ import (
 	"maunium.net/go/mautrix/federation"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/netproxy"
 )
@@ -454,7 +455,7 @@ func TestServerCallDiscovery(t *testing.T) {
 	}
 	s, ep, requested := newServerInfoTestService(t, routes, nil)
 	remote, err := s.fetchRemoteServerInfo(t.Context(), ep, "example.org")
-	if err != nil || remote.RTC.Support.API != RTCUnstable {
+	if err != nil || remote.RTC.Support.API != calls.RTCUnstable {
 		t.Fatalf("public discovery: %+v %v", remote.RTC, err)
 	}
 	if _, ok := requested.Load(path); ok {
@@ -477,7 +478,7 @@ func TestServerCallDiscoveryUnavailable(t *testing.T) {
 	}{{"500", false}, {`{"transports":[]}`, true}} {
 		s, ep, _ := newServerInfoTestService(t, map[string]string{"/_matrix/client/versions": `{"versions":["v1.19"],"unstable_features":{"org.matrix.msc4143.stable":true,"org.matrix.msc4195.stable":true,"org.matrix.msc4354":true}}`, "/_matrix/client/v1/rtc/transports": tc.body}, nil)
 		info, err := s.fetchServerInfo(t.Context(), ep)
-		if err != nil || info.RTC.Support.API != RTCStable || info.RTC.MediaChecked != tc.checked || len(info.RTC.Media) != 0 {
+		if err != nil || info.RTC.Support.API != calls.RTCStable || info.RTC.MediaChecked != tc.checked || len(info.RTC.Media) != 0 {
 			t.Fatalf("%s: %+v %v", tc.body, info.RTC, err)
 		}
 	}

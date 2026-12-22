@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package calls
 
 import (
 	"crychic/internal/matrix/rtcwire"
@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/sticky"
+
 	"maunium.net/go/mautrix/id"
 )
 

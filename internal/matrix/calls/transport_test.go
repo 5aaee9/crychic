@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package calls
 
 import (
 	"crychic/internal/matrix/rtcwire"
@@ -18,7 +18,7 @@ import (
 	"maunium.net/go/mautrix"
 )
 
-func newRTCTestService(t *testing.T, url string, versions *mautrix.RespVersions) *Service {
+func newTransportTestCalls(t *testing.T, url string, versions *mautrix.RespVersions) *Calls {
 	t.Helper()
 	cli, err := mautrix.NewClient(url, "@me:example.org", "token")
 	if err != nil {
@@ -27,9 +27,7 @@ func newRTCTestService(t *testing.T, url string, versions *mautrix.RespVersions)
 	cli.SpecVersions = versions
 	h := &hicli.HiClient{Client: cli}
 	h.API = &hicli.JSONAPI{HiClient: h}
-	s := &Service{client: h}
-	s.serverCaps = defaultServerCapabilities()
-	s.initFeatures()
+	s, _ := callsWithClient(h)
 	return s
 }
 
@@ -72,7 +70,7 @@ func TestParseRTCSupport(t *testing.T) {
 		{"none", none, delayed.Support{}, RTCUnsupported, []RTCFeature{RTCFeatureMatrixRTC, RTCFeatureStickyEvents, RTCFeatureDelayedEvents}},
 	}
 	for _, tc := range tests {
-		got := parseRTCSupport(tc.versions, tc.delayed)
+		got := ParseRTCSupport(tc.versions, tc.delayed)
 		if got.API != tc.api || !slices.Equal(got.Missing, tc.missing) {
 			t.Errorf("%s: got %+v", tc.name, got)
 		}
@@ -92,18 +90,18 @@ func TestRTCTransportsAndToken(t *testing.T) {
 		_, _ = w.Write([]byte(`{"jwt":"tok"}`))
 	}))
 	defer srv.Close()
-	s := newRTCTestService(t, srv.URL, stableRTCVersions())
-	urls, err := s.calls.RTCTransports(t.Context())
+	s := newTransportTestCalls(t, srv.URL, stableRTCVersions())
+	urls, err := s.RTCTransports(t.Context())
 	if err != nil || !slices.Equal(urls, []string{"wss://sfu"}) {
 		t.Fatalf("transports: %v %v", err, urls)
 	}
-	jwt, err := s.calls.LiveKitToken(t.Context(), &mautrix.ReqRTCLivekitGetToken{URL: urls[0], RoomID: "!r:x", SlotID: rtcwire.ElementSlot, MemberID: "m"})
+	jwt, err := s.LiveKitToken(t.Context(), &mautrix.ReqRTCLivekitGetToken{URL: urls[0], RoomID: "!r:x", SlotID: rtcwire.ElementSlot, MemberID: "m"})
 	if err != nil || jwt != "tok" {
 		t.Fatalf("token: %v %q", err, jwt)
 	}
 
-	s = newRTCTestService(t, srv.URL, &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV119}})
-	if _, err := s.calls.RTCTransports(t.Context()); !errors.Is(err, ErrRTCUnsupported) {
+	s = newTransportTestCalls(t, srv.URL, &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV119}})
+	if _, err := s.RTCTransports(t.Context()); !errors.Is(err, ErrRTCUnsupported) {
 		t.Fatalf("no MatrixRTC: %v", err)
 	}
 }

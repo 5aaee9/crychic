@@ -27,6 +27,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/msc"
 	"crychic/internal/netproxy"
@@ -95,7 +96,7 @@ func (e *ServerEndpoint) record(resp *http.Response, body []byte, err error) {
 }
 
 type ServerRTC struct {
-	Support      RTCSupport
+	Support      calls.RTCSupport
 	Media        []string
 	MediaChecked bool
 }
@@ -554,7 +555,7 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 				return err
 			}
 			info.RTC.MediaChecked = resp.Transports != nil || resp.Legacy != nil
-			info.RTC.Media = liveKitURLs(resp.Parsed())
+			info.RTC.Media = calls.LiveKitURLs(resp.Parsed())
 			return nil
 		})
 		if !info.Remote {
@@ -570,7 +571,7 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 	wg.Wait()
 	parsed := parseServerCapabilities(caps, media, versions)
 	if versions != nil {
-		info.RTC.Support = parseRTCSupport(versions, parsed.DelayedEvents)
+		info.RTC.Support = calls.ParseRTCSupport(versions, parsed.DelayedEvents)
 		if !info.Remote && cli != nil {
 			// Keep the client's view current, as mautrix's Versions call does.
 			cli.SpecVersions = versions

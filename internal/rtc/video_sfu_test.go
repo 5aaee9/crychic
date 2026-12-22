@@ -5,7 +5,7 @@ package rtc
 
 import (
 	"bytes"
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
 	"fmt"
 	"github.com/livekit/protocol/auth"
@@ -33,7 +33,7 @@ func TestLiveKitVideo(t *testing.T) {
 			app, sender := captureTestCall(t)
 			sender.encrypted = encrypted
 			c := NewController(zerolog.Nop())
-			r := &call{ctx: t.Context(), ctl: c, session: &matrix.CallSession{}, encrypted: encrypted, members: map[string]matrix.CallMember{"a": {MemberID: "a", SFU: matrix.CallSFU{URL: url}}}, rings: map[string]*keyRing{"a": {}}}
+			r := &call{ctx: t.Context(), ctl: c, session: &calls.CallSession{}, encrypted: encrypted, members: map[string]calls.CallMember{"a": {MemberID: "a", SFU: calls.CallSFU{URL: url}}}, rings: map[string]*keyRing{"a": {}}}
 			c.call = r
 			for _, ring := range []*keyRing{&sender.own, r.rings["a"]} {
 				ring.keys[0] = bytes.Repeat([]byte{5}, 16)
@@ -85,7 +85,7 @@ func TestLiveKitVideo(t *testing.T) {
 			}
 			if scenario == "late-vp8" {
 				lateCtl := NewController(zerolog.Nop())
-				late := &call{ctx: t.Context(), ctl: lateCtl, session: &matrix.CallSession{}, members: map[string]matrix.CallMember{"a": {MemberID: "a", SFU: matrix.CallSFU{URL: url}}}}
+				late := &call{ctx: t.Context(), ctl: lateCtl, session: &calls.CallSession{}, members: map[string]calls.CallMember{"a": {MemberID: "a", SFU: calls.CallSFU{URL: url}}}}
 				lateCtl.call = late
 				late.conns = map[string]*sfuConn{url: join("late", late)}
 				blue := make([]byte, len(pixels))

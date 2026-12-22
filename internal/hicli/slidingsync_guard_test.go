@@ -178,10 +178,10 @@ func TestSlidingSyncCoversConsumedStateEvents(t *testing.T) {
 				source = "msc.RTCSlot"
 			case "types.Slot", "typ":
 				source = map[string]string{
-					"internal/matrix/rtc_membership.go:openCallSlot:types.Slot": "msc.RTCSlot",
-					"internal/matrix/rtc_session.go:roomCallSlot:typ":           "msc.RTCSlot",
-					"internal/matrix/banner.go:roomBannerType:typ":              "msc.RoomBanner",
-					"internal/matrix/policy_server.go:RoomPolicyServer:typ":     "msc.RoomPolicy",
+					"internal/matrix/calls/membership.go:openCallSlot:types.Slot": "msc.RTCSlot",
+					"internal/matrix/calls/session.go:roomCallSlot:typ":           "msc.RTCSlot",
+					"internal/matrix/banner.go:roomBannerType:typ":                "msc.RoomBanner",
+					"internal/matrix/policy_server.go:RoomPolicyServer:typ":       "msc.RoomPolicy",
 				}[id]
 			}
 			checkMSCState(t, where, source)

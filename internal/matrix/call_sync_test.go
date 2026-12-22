@@ -19,9 +19,23 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/rtcwire"
+	"crychic/internal/matrix/sticky"
 	"crychic/internal/state"
 )
+
+func callMemberEvent(evtID id.EventID, sender id.UserID, memberID, membership string, sent time.Time, encrypted bool) sticky.Event {
+	c := rtcwire.Membership{SlotID: rtcwire.ElementSlot, Member: rtcwire.IdentityClaim{ID: memberID, Membership: membership}, StickyKey: memberID}
+	if membership == rtcwire.Joined {
+		c.Application = &rtcwire.Application{Type: rtcwire.ApplicationCall}
+	}
+	raw, _ := json.Marshal(c)
+	return sticky.Event{
+		EventID: evtID, Sender: sender, Type: rtcwire.Stable.Member, Encrypted: encrypted,
+		StickyKey: memberID, Content: raw, Timestamp: sent, Duration: time.Hour, ExpiresAt: sent.Add(time.Hour),
+	}
+}
 
 // A sync applies its sticky events, then the calls, then its to-device
 // messages, so a call key is usable at once when it comes in the same sync as
@@ -66,7 +80,7 @@ func TestSyncAcceptsCallKeyWithItsMembership(t *testing.T) {
 	}
 
 	join := callMemberEvent("$call", alice, "a1", rtcwire.Joined, now, true)
-	keyContent, err := json.Marshal(rtcwire.NewEncryptionKey(room, "a1", rtcwire.MediaKey{Key: base64.RawStdEncoding.EncodeToString(make([]byte, CallKeyLength))}))
+	keyContent, err := json.Marshal(rtcwire.NewEncryptionKey(room, "a1", rtcwire.MediaKey{Key: base64.RawStdEncoding.EncodeToString(make([]byte, calls.CallKeyLength))}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,5 +105,97 @@ func TestSyncAcceptsCallKeyWithItsMembership(t *testing.T) {
 	})
 	if want := []heard{{members: 1}, {members: 1, keys: 1}}; !slices.Equal(changes, want) {
 		t.Fatalf("call changes = %+v, want the member, then its key: %+v", changes, want)
+	}
+}
+
+func TestLoadRestoresStickyCall(t *testing.T) {
+	t.Parallel()
+	s := newHicliTestService(t, http.NotFoundHandler())
+	ctx, db, room := t.Context(), s.client.DB, id.RoomID("!stored:x")
+	now := time.Now()
+	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id, room_type, sorting_timestamp) VALUES ($1, '', $2)", room, now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	key := "@a:x"
+	row, err := db.Event.Upsert(ctx, &database.Event{RoomID: room, ID: "$m", Sender: "@a:x", Type: event.StateMember.Type, StateKey: &key, Timestamp: jsontime.UM(now), Content: []byte(`{"membership":"join"}`), Unsigned: []byte("{}")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.CurrentState.Set(ctx, room, event.StateMember, key, row, "join"); err != nil {
+		t.Fatal(err)
+	}
+	join := callMemberEvent("$call", "@a:x", "a1", rtcwire.Joined, now.Add(-time.Minute), false)
+	if _, err = db.Event.Upsert(ctx, &database.Event{
+		RoomID: room, ID: join.EventID, Sender: join.Sender, Type: join.Type, Timestamp: jsontime.UM(join.Timestamp),
+		Content: join.Content, Unsigned: []byte(`{"msc4354_sticky_duration_ttl_ms":3540000}`), StickyDuration: jsontime.MS(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	s.loadInitialFromDB(ctx)
+	var call state.RoomCall
+	s.store.WithRLock(func(st *state.Store) { call = st.Calls[room] })
+	if len(call.Participants) != 1 || call.Participants[0].UserID != "@a:x" {
+		t.Fatalf("stored call not restored: %+v", call)
+	}
+}
+
+func TestMemberJoinAdmitsEarlierStickyCall(t *testing.T) {
+	t.Parallel()
+	s := newHicliTestService(t, http.NotFoundHandler())
+	ctx, db, room := t.Context(), s.client.DB, id.RoomID("!late:x")
+	now := time.Now()
+	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id, room_type, sorting_timestamp) VALUES ($1, '', $2)", room, now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	join := callMemberEvent("$call", "@a:x", "a1", rtcwire.Joined, now.Add(-time.Minute), false)
+	if _, err := db.Event.Upsert(ctx, &database.Event{
+		RoomID: room, ID: join.EventID, Sender: join.Sender, Type: join.Type, Timestamp: jsontime.UM(join.Timestamp),
+		Content: join.Content, Unsigned: []byte(`{"msc4354_sticky_duration_ttl_ms":3540000}`), StickyDuration: jsontime.MS(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	participants := func() int {
+		var n int
+		s.store.WithRLock(func(st *state.Store) { n = len(st.Calls[room].Participants) })
+		return n
+	}
+	s.loadInitialFromDB(ctx)
+	if participants() != 0 {
+		t.Fatal("admitted a sender whose membership is unknown")
+	}
+
+	key := "@a:x"
+	member := &database.Event{RoomID: room, ID: "$m", Sender: "@a:x", Type: event.StateMember.Type, StateKey: &key, Timestamp: jsontime.UM(now), Content: []byte(`{"membership":"join"}`), Unsigned: []byte("{}")}
+	row, err := db.Event.Upsert(ctx, member)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.CurrentState.Set(ctx, room, event.StateMember, key, row, "join"); err != nil {
+		t.Fatal(err)
+	}
+	member.RowID = row
+	s.calls.AfterSync(ctx, &jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{room: {
+		Events: []*database.Event{member},
+		State:  map[event.Type]map[string]database.EventRowID{event.StateMember: {key: row}},
+	}}})
+	if participants() != 1 {
+		t.Fatal("membership change did not admit the sticky call member")
+	}
+}
+
+func TestIncomingCallNotifies(t *testing.T) {
+	t.Parallel()
+	rec := newRecordedNotifications()
+	s := &Service{notifications: newNotificationQueue()}
+	s.SetNotificationHandler(rec)
+	h := callHost{s}
+	h.IncomingCall(state.IncomingCall{RoomID: "!dm:x", RoomName: "Bob", Name: "Bob", IsDM: true, Ring: true})
+	if n := rec.next(t); !n.IsCall || !n.Sound || !n.IsDM || n.RoomID != "!dm:x" || n.RoomName != "Bob" || n.Sender != "Bob" {
+		t.Fatalf("notification %+v", n)
+	}
+	h.IncomingCallEnded("!dm:x")
+	if got := <-rec.dismissed; got != "!dm:x" {
+		t.Fatalf("dismissed %s", got)
 	}
 }

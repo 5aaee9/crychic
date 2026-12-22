@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/matrix/rtcwire"
 
@@ -99,7 +100,7 @@ func (s *Service) withCallSlot(initial []*event.Event, encrypted bool) []*event.
 		return initial
 	}
 	api := s.calls.RTCSupport().API
-	if api == RTCUnsupported {
+	if api == calls.RTCUnsupported {
 		return initial
 	}
 	content := &rtcwire.Slot{Status: rtcwire.SlotOpen, Application: &rtcwire.Application{Type: rtcwire.ApplicationCall}}

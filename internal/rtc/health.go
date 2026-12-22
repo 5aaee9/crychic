@@ -7,7 +7,7 @@ import (
 	"maps"
 	"time"
 
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
 )
 
@@ -135,7 +135,7 @@ func (h *healthTracker) send(now time.Time, published, silent bool, sent, acked 
 }
 
 // recordHealth publishes the media health of a stats sample to the call state.
-func (k *call) recordHealth(now time.Time, members map[string]matrix.CallMember, streams []streamHealthInput, published bool, sent, acked uint64) {
+func (k *call) recordHealth(now time.Time, members map[string]calls.CallMember, streams []streamHealthInput, published bool, sent, acked uint64) {
 	h := &k.stats.health
 	ids := make(map[string]bool, len(members))
 	for _, m := range members {

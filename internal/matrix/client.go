@@ -26,6 +26,7 @@ import (
 	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/dbguard"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/lru"
 	"crychic/internal/matrix/sticky"
@@ -158,7 +159,7 @@ type Service struct {
 
 	// sticky holds the rooms' MSC4354 sticky events.
 	sticky *sticky.Tracker
-	calls  *Calls
+	calls  *calls.Calls
 
 	mu                sync.Mutex
 	initialLoaded     bool
@@ -278,11 +279,11 @@ func NewLocalService(store *state.Store) *Service {
 func (s *Service) initFeatures() {
 	client := func() *hicli.HiClient { return s.client }
 	s.sticky = sticky.New(client, s.isIgnoredSender)
-	s.calls = newCalls(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky)
+	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky)
 }
 
 // Calls returns the account's calls.
-func (s *Service) Calls() *Calls { return s.calls }
+func (s *Service) Calls() *calls.Calls { return s.calls }
 
 // callHost gives calls the parts of the service they need.
 type callHost struct{ s *Service }

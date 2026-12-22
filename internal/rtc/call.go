@@ -22,7 +22,7 @@ import (
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/rtc/opus"
 	"crychic/internal/state"
 )
@@ -62,7 +62,7 @@ type AudioPrefs struct {
 	DisableNoiseSuppression bool
 	DisableAutoGainControl  bool
 	PushToTalk              bool
-	Route                   matrix.CallRoute
+	Route                   calls.CallRoute
 }
 
 var opusCapability = webrtc.RTPCodecCapability{
@@ -157,7 +157,7 @@ func (c *Controller) update(fn func(st *state.ActiveCall)) {
 }
 
 // Availability says why a call cannot start here, or CallFailureNone.
-func Availability(cx *core.Scope, svc *matrix.Calls) (state.CallFailure, []matrix.RTCFeature) {
+func Availability(cx *core.Scope, svc *calls.Calls) (state.CallFailure, []calls.RTCFeature) {
 	if sup := svc.RTCSupport(); !sup.Delayed.Available() {
 		return state.CallFailureServer, sup.Missing
 	}
@@ -168,12 +168,12 @@ func Availability(cx *core.Scope, svc *matrix.Calls) (state.CallFailure, []matri
 }
 
 // Join starts this device's call in roomID; it blocks, so run it off the UI thread.
-func (c *Controller) Join(cx *core.Scope, svc *matrix.Calls, accountKey string, roomID id.RoomID, roomName string, prefs AudioPrefs) error {
+func (c *Controller) Join(cx *core.Scope, svc *calls.Calls, accountKey string, roomID id.RoomID, roomName string, prefs AudioPrefs) error {
 	c.mu.Lock()
 	busy := c.call != nil
 	c.mu.Unlock()
 	if busy {
-		return matrix.ErrAlreadyInCall
+		return calls.ErrAlreadyInCall
 	}
 	c.update(func(st *state.ActiveCall) {
 		*st = state.ActiveCall{
@@ -190,7 +190,7 @@ func (c *Controller) Join(cx *core.Scope, svc *matrix.Calls, accountKey string, 
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	k := &call{ctl: c, svc: svc, roomID: roomID, ctx: ctx, cancel: cancel, conns: map[string]*sfuConn{}, connecting: map[string]bool{}, out: make(chan []byte, sendQueue),
-		rings: map[string]*keyRing{}, streamCount: map[string]int{}, members: map[string]matrix.CallMember{}, speaking: map[string]time.Time{}}
+		rings: map[string]*keyRing{}, streamCount: map[string]int{}, members: map[string]calls.CallMember{}, speaking: map[string]time.Time{}}
 	c.mu.Lock()
 	c.call = k
 	c.mu.Unlock()
@@ -198,7 +198,7 @@ func (c *Controller) Join(cx *core.Scope, svc *matrix.Calls, accountKey string, 
 		c.log.Warn().Stringer("room_id", roomID).Msg("Joining before the previous call finished leaving")
 	}
 	if err := k.start(cx, prefs); err != nil {
-		k.teardown(matrix.LeaveReasonTransportError)
+		k.teardown(calls.LeaveReasonTransportError)
 		c.mu.Lock()
 		stillCurrent := c.call == k
 		if stillCurrent {
@@ -214,11 +214,11 @@ func (c *Controller) Join(cx *core.Scope, svc *matrix.Calls, accountKey string, 
 }
 
 // FeatureKey names a missing homeserver feature in state.ActiveCall.Missing.
-func FeatureKey(f matrix.RTCFeature) string {
+func FeatureKey(f calls.RTCFeature) string {
 	switch f {
-	case matrix.RTCFeatureStickyEvents:
+	case calls.RTCFeatureStickyEvents:
 		return "sticky"
-	case matrix.RTCFeatureDelayedEvents:
+	case calls.RTCFeatureDelayedEvents:
 		return "delayed"
 	default:
 		return "rtc"
@@ -233,7 +233,7 @@ func (c *Controller) Leave() {
 	c.call = nil
 	c.mu.Unlock()
 	if k != nil {
-		k.teardown(matrix.LeaveReasonLeave)
+		k.teardown(calls.LeaveReasonLeave)
 	}
 	c.update(func(st *state.ActiveCall) { *st = state.ActiveCall{} })
 }
@@ -305,12 +305,12 @@ type call struct {
 	stats      callStatsCollector
 	audioPrefs AudioPrefs
 	ctl        *Controller
-	svc        *matrix.Calls
+	svc        *calls.Calls
 	roomID     id.RoomID
 	ctx        context.Context
 	cancel     context.CancelFunc
 
-	session   *matrix.CallSession
+	session   *calls.CallSession
 	self      id.UserID
 	encrypted bool
 	// dm calls end once everyone else has left, as compat(element-call) does for direct chats.
@@ -342,7 +342,7 @@ type call struct {
 	connecting  map[string]bool
 	rings       map[string]*keyRing
 	streamCount map[string]int
-	members     map[string]matrix.CallMember
+	members     map[string]calls.CallMember
 	cues        memberCues
 	own         keyRing
 	ownIndex    int
@@ -394,7 +394,7 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 	var ownKey0 []byte
 	// Full mesh media needs no keys of its own: DTLS encrypts it end to end.
 	if k.encrypted && sess.HasSFU() {
-		ownKey0 = newMediaKey(matrix.CallKeyLength)
+		ownKey0 = newMediaKey(calls.CallKeyLength)
 		_ = k.own.set(0, ownKey0)
 		k.own.use(0)
 	}
@@ -747,7 +747,7 @@ func (k *call) syncState(full bool) {
 	if k.ctx.Err() != nil {
 		return
 	}
-	members := map[string]matrix.CallMember{}
+	members := map[string]calls.CallMember{}
 	for _, m := range k.svc.CallMembers(k.roomID) {
 		if m.MemberID == k.session.MemberID {
 			continue
@@ -770,7 +770,7 @@ func (k *call) syncState(full bool) {
 		joined = k.cues.update(users, time.Now())
 		leaving = k.cues.leaving()
 	}
-	var connect []matrix.CallSFU
+	var connect []calls.CallSFU
 	if full {
 		for _, m := range members {
 			key := k.session.SFUKey(m.SFU)
@@ -789,7 +789,7 @@ func (k *call) syncState(full bool) {
 	k.removeVideo(func(v *videoFeed) bool { return v.MemberID != "" && v.track != nil && k.videoMember(v) == "" })
 	if endAlone {
 		k.log().Info().Stringer("room_id", k.roomID).Msg("Leaving the direct call: everyone else left")
-		go k.end(matrix.LeaveReasonLeave)
+		go k.end(calls.LeaveReasonLeave)
 		return
 	}
 	if joined {
@@ -913,7 +913,7 @@ func (k *call) end(code string) {
 	k.ctl.update(func(st *state.ActiveCall) { *st = state.ActiveCall{} })
 }
 
-func (k *call) pruneRingsLocked(members map[string]matrix.CallMember) {
+func (k *call) pruneRingsLocked(members map[string]calls.CallMember) {
 	for identity := range k.rings {
 		if _, ok := members[identity]; !ok && k.streamCount[identity] == 0 {
 			delete(k.rings, identity)
@@ -968,7 +968,7 @@ func (k *call) shareKey(key []byte, index int) {
 		case err == nil:
 			k.log().Info().Stringer("room_id", k.roomID).Int("key_index", index).Int("attempts", attempt+1).Dur("duration", time.Since(began)).Msg("Shared call media key")
 			return
-		case errors.Is(err, matrix.ErrNoCallKeyRecipients):
+		case errors.Is(err, calls.ErrNoCallKeyRecipients):
 			// Whoever joins later triggers a rotation, which shares a fresh key.
 			k.log().Info().Stringer("room_id", k.roomID).Int("key_index", index).Msg("No call key recipients yet")
 			return
@@ -1054,7 +1054,7 @@ func (k *call) releaseStream(identity string) {
 	}
 }
 
-func (k *call) connectSubscriber(sfu matrix.CallSFU) {
+func (k *call) connectSubscriber(sfu calls.CallSFU) {
 	key := k.session.SFUKey(sfu)
 	defer func() {
 		k.mu.Lock()
@@ -1101,7 +1101,7 @@ func (k *call) rotateKey() {
 	index := k.ownIndex
 	k.rotate = time.AfterFunc(keyRotationPeriod, k.rotateKey)
 	k.mu.Unlock()
-	key := newMediaKey(matrix.CallKeyLength)
+	key := newMediaKey(calls.CallKeyLength)
 	_ = k.own.set(index, key)
 	go k.shareKey(key, index)
 	time.AfterFunc(keyRotationDelay, func() { k.own.use(index) })
@@ -1309,7 +1309,7 @@ func (k *call) reconnect() {
 		k.ctl.call = nil
 	}
 	k.ctl.mu.Unlock()
-	k.teardown(matrix.LeaveReasonTransportError)
+	k.teardown(calls.LeaveReasonTransportError)
 	k.ctl.update(func(st *state.ActiveCall) { st.Phase, st.Failure = state.CallFailed, state.CallFailureConnection })
 }
 
@@ -1322,7 +1322,7 @@ func (k *call) statusLoop() {
 		case <-k.ctx.Done():
 			return
 		case <-k.session.SlotClosed:
-			k.end(matrix.LeaveReasonSlotClosed)
+			k.end(calls.LeaveReasonSlotClosed)
 			return
 		case now := <-t.C:
 			eng := k.engine()

@@ -1,7 +1,9 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+// Package calls keeps the MatrixRTC calls of an account: who is in each
+// room's call, the invites, the media keys and this device's own membership.
+package calls
 
 import (
 	"context"
@@ -53,9 +55,9 @@ type Calls struct {
 	mesh meshState
 }
 
-// newCalls returns the calls of one account. client and prefs are looked up on
+// New returns the calls of one account. client and prefs are looked up on
 // each use, since both are replaced while calls live on.
-func newCalls(host Host, client func() *hicli.HiClient, store *state.Store, prefs func() *config.AccountPrefsStore, log zerolog.Logger, tracker *sticky.Tracker) *Calls {
+func New(host Host, client func() *hicli.HiClient, store *state.Store, prefs func() *config.AccountPrefsStore, log zerolog.Logger, tracker *sticky.Tracker) *Calls {
 	return &Calls{host: host, client: client, store: store, prefs: prefs, log: log, sticky: tracker}
 }
 

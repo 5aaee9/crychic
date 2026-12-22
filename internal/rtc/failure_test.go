@@ -18,7 +18,7 @@ import (
 	"github.com/nsgo-dev/nsgo/audio/voice"
 	"maunium.net/go/mautrix"
 
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
 )
 
@@ -37,10 +37,10 @@ func TestFailureOfNamesStepCauseAndHost(t *testing.T) {
 		cause   state.CallCause
 		host    string
 	}{
-		{"known reason wins over its step", failAt(state.CallFailureHomeserver, "", matrix.ErrNoRTCTransport), state.CallFailureNoSFU, state.CallCauseUnknown, ""},
+		{"known reason wins over its step", failAt(state.CallFailureHomeserver, "", calls.ErrNoRTCTransport), state.CallFailureNoSFU, state.CallCauseUnknown, ""},
 		{"homeserver down", failAt(state.CallFailureHomeserver, "", httpError(http.StatusBadGateway, "M_UNKNOWN")), state.CallFailureHomeserver, state.CallCauseServerError, ""},
-		{"homeserver refuses token", &matrix.CallTokenError{Issuer: "example.org", Err: httpError(http.StatusForbidden, "M_FORBIDDEN")}, state.CallFailureToken, state.CallCauseRefused, "example.org"},
-		{"homeserver token rate limited", &matrix.CallTokenError{Issuer: "example.org", Err: httpError(http.StatusTooManyRequests, "M_LIMIT_EXCEEDED")}, state.CallFailureToken, state.CallCauseRateLimited, "example.org"},
+		{"homeserver refuses token", &calls.CallTokenError{Issuer: "example.org", Err: httpError(http.StatusForbidden, "M_FORBIDDEN")}, state.CallFailureToken, state.CallCauseRefused, "example.org"},
+		{"homeserver token rate limited", &calls.CallTokenError{Issuer: "example.org", Err: httpError(http.StatusTooManyRequests, "M_LIMIT_EXCEEDED")}, state.CallFailureToken, state.CallCauseRateLimited, "example.org"},
 		{"call server unknown host", sfuFailAt("wss://sfu.example.org/", &net.DNSError{Err: "no such host", Name: "sfu.example.org", IsNotFound: true}), state.CallFailureCallServer, state.CallCauseUnreachable, "sfu.example.org"},
 		{"signal closed", sfuFailAt("wss://sfu.example.org", &websocket.CloseError{Code: websocket.CloseAbnormalClosure, Text: "unexpected EOF"}), state.CallFailureCallServer, state.CallCauseUnreachable, "sfu.example.org"},
 		{"call server silent", sfuFailAt("wss://sfu.example.org", context.DeadlineExceeded), state.CallFailureCallServer, state.CallCauseTimeout, "sfu.example.org"},
@@ -68,7 +68,7 @@ func TestSetFailureClearsStaleDetails(t *testing.T) {
 	if st.Phase != state.CallFailed || st.Failure != state.CallFailureHomeserver || st.Missing != nil || st.FailureHost != "" {
 		t.Fatalf("state = %+v", st)
 	}
-	setFailure(&st, &matrix.RTCUnavailableError{Missing: []matrix.RTCFeature{matrix.RTCFeatureStickyEvents}})
+	setFailure(&st, &calls.RTCUnavailableError{Missing: []calls.RTCFeature{calls.RTCFeatureStickyEvents}})
 	if st.Failure != state.CallFailureServer || len(st.Missing) != 1 || st.Missing[0] != "sticky" {
 		t.Fatalf("state = %+v", st)
 	}

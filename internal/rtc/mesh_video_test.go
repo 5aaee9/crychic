@@ -5,7 +5,7 @@ package rtc
 
 import (
 	"context"
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/rtcwire"
 	"crychic/internal/state"
 	"github.com/pion/webrtc/v4"
@@ -19,7 +19,7 @@ func TestMeshVideoAndScreen(t *testing.T) {
 	a, b := newMeshTestPeer(t, n, "a"), newMeshTestPeer(t, n, "b")
 	local := func(id string, m *mesh) *call {
 		c := NewController(zerolog.Nop())
-		k := &call{ctx: t.Context(), mesh: m, ctl: c, session: &matrix.CallSession{MemberID: id, FullMesh: true}, members: map[string]matrix.CallMember{meshIdentity("a"): {MemberID: "a"}}}
+		k := &call{ctx: t.Context(), mesh: m, ctl: c, session: &calls.CallSession{MemberID: id, FullMesh: true}, members: map[string]calls.CallMember{meshIdentity("a"): {MemberID: "a"}}}
 		c.call = k
 		return k
 	}

@@ -4,7 +4,7 @@
 package rtc
 
 import (
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
 	"github.com/pion/webrtc/v4"
 	"github.com/rs/zerolog"
@@ -33,7 +33,7 @@ func TestLateUnsubscribeAfterAudioReplacement(t *testing.T) {
 }
 
 func TestVideoFeedCancellation(t *testing.T) {
-	k := &call{ctx: t.Context(), ctl: NewController(zerolog.Nop()), members: map[string]matrix.CallMember{}}
+	k := &call{ctx: t.Context(), ctl: NewController(zerolog.Nop()), members: map[string]calls.CallMember{}}
 	register := func(v *videoFeed, add bool) {
 		k.video.Lock()
 		k.registerVideoLocked(v)

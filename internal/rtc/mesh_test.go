@@ -16,7 +16,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/rtcwire"
 )
 
@@ -24,12 +24,12 @@ import (
 type meshNet struct {
 	mu      sync.Mutex
 	meshes  map[string]*mesh
-	members []matrix.CallMember
+	members []calls.CallMember
 	sent    map[rtcwire.MeshKind]int
 }
 
-func (n *meshNet) peer(memberID string) matrix.MeshPeer {
-	return matrix.MeshPeer{UserID: id.UserID("@" + memberID + ":x"), DeviceID: id.DeviceID(memberID + "DEV"), MemberID: memberID}
+func (n *meshNet) peer(memberID string) calls.MeshPeer {
+	return calls.MeshPeer{UserID: id.UserID("@" + memberID + ":x"), DeviceID: id.DeviceID(memberID + "DEV"), MemberID: memberID}
 }
 
 type meshTestSig struct {
@@ -37,17 +37,17 @@ type meshTestSig struct {
 	self string
 }
 
-func (s meshTestSig) members() []matrix.CallMember {
+func (s meshTestSig) members() []calls.CallMember {
 	s.net.mu.Lock()
 	defer s.net.mu.Unlock()
-	return append([]matrix.CallMember(nil), s.net.members...)
+	return append([]calls.CallMember(nil), s.net.members...)
 }
 
-func (s meshTestSig) peerFor(_ context.Context, memberID string) (matrix.MeshPeer, error) {
+func (s meshTestSig) peerFor(_ context.Context, memberID string) (calls.MeshPeer, error) {
 	return s.net.peer(memberID), nil
 }
 
-func (s meshTestSig) send(_ context.Context, peer matrix.MeshPeer, kind rtcwire.MeshKind, msg rtcwire.MeshMessage) error {
+func (s meshTestSig) send(_ context.Context, peer calls.MeshPeer, kind rtcwire.MeshKind, msg rtcwire.MeshMessage) error {
 	msg.MemberID, msg.TargetMemberID = s.self, peer.MemberID
 	s.net.mu.Lock()
 	s.net.sent[kind]++
@@ -58,7 +58,7 @@ func (s meshTestSig) send(_ context.Context, peer matrix.MeshPeer, kind rtcwire.
 	}
 	from := s.net.peer(s.self)
 	time.AfterFunc(time.Duration(rand.IntN(40))*time.Millisecond, func() {
-		target.signal(matrix.MeshSignal{Kind: kind, From: from, Msg: msg})
+		target.signal(calls.MeshSignal{Kind: kind, From: from, Msg: msg})
 	})
 	return nil
 }
@@ -78,7 +78,7 @@ func newMeshTestPeer(t *testing.T, n *meshNet, self string) *meshTestPeer {
 	p := &meshTestPeer{tracks: make(chan string, 4), gone: make(chan string, 4)}
 	log := zerolog.Nop()
 	m, err := newMesh(t.Context(), &log, meshTestSig{net: n, self: self}, self,
-		func(cm matrix.CallMember) bool { return cm.FullMesh },
+		func(cm calls.CallMember) bool { return cm.FullMesh },
 		func(identity string, track *webrtc.TrackRemote) {
 			go func() {
 				if _, _, err := track.ReadRTP(); err == nil {
@@ -98,7 +98,7 @@ func newMeshTestPeer(t *testing.T, n *meshNet, self string) *meshTestPeer {
 	p.m = m
 	n.mu.Lock()
 	n.meshes[self] = m
-	n.members = append(n.members, matrix.CallMember{UserID: n.peer(self).UserID, DeviceID: n.peer(self).DeviceID, MemberID: self, FullMesh: true})
+	n.members = append(n.members, calls.CallMember{UserID: n.peer(self).UserID, DeviceID: n.peer(self).DeviceID, MemberID: self, FullMesh: true})
 	n.mu.Unlock()
 	return p
 }
@@ -216,7 +216,7 @@ func TestMeshRefusesUnknownConnection(t *testing.T) {
 	n := &meshNet{meshes: map[string]*mesh{}, sent: map[rtcwire.MeshKind]int{}}
 	a := newMeshTestPeer(t, n, "a")
 	desc := &rtcwire.SessionDescription{Type: rtcwire.SDPAnswer, SDP: "v=0"}
-	a.m.signal(matrix.MeshSignal{Kind: rtcwire.MeshDescription, From: n.peer("b"), Msg: rtcwire.MeshMessage{MemberID: "b", ConnectionID: "nope", Description: desc}})
+	a.m.signal(calls.MeshSignal{Kind: rtcwire.MeshDescription, From: n.peer("b"), Msg: rtcwire.MeshMessage{MemberID: "b", ConnectionID: "nope", Description: desc}})
 	inspect(t, a.m, func() {
 		if len(a.m.pubs) != 0 || len(a.m.subs) != 0 {
 			t.Fatal("a description opened a connection")
@@ -230,7 +230,7 @@ func TestMeshRelayOnlyPolicyAndActiveCallback(t *testing.T) {
 
 	// Relay-only with no TURN servers refuses to open a peer connection.
 	noTurn, err := newMesh(t.Context(), &log, meshTestSig{net: n, self: "a"}, "a",
-		func(cm matrix.CallMember) bool { return cm.FullMesh }, nil, nil,
+		func(cm calls.CallMember) bool { return cm.FullMesh }, nil, nil,
 		meshOptions{relayOnly: true})
 	if err != nil {
 		t.Fatal(err)
@@ -247,7 +247,7 @@ func TestMeshRelayOnlyPolicyAndActiveCallback(t *testing.T) {
 	// Relay-only with prefetched TURN uses ICETransportPolicyRelay and reports active transitions.
 	var activeEvents []bool
 	withTurn, err := newMesh(t.Context(), &log, meshTestSig{net: n, self: "a"}, "a",
-		func(cm matrix.CallMember) bool { return cm.FullMesh }, nil, nil,
+		func(cm calls.CallMember) bool { return cm.FullMesh }, nil, nil,
 		meshOptions{
 			relayOnly:   true,
 			initialTurn: &mautrix.RespTurnServer{URIs: []string{"turns:turn.example:5349"}, Username: "u", Password: "p", TTL: 600},

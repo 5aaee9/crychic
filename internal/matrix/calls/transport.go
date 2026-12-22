@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package calls
 
 import (
 	"context"
@@ -53,7 +53,8 @@ type RTCSupport struct {
 // Available reports whether nothing a call needs is missing, apart from an SFU.
 func (r RTCSupport) Available() bool { return len(r.Missing) == 0 }
 
-func parseRTCSupport(versions *mautrix.RespVersions, support delayed.Support) RTCSupport {
+// ParseRTCSupport reads calling support from /versions and the delayed events support.
+func ParseRTCSupport(versions *mautrix.RespVersions, support delayed.Support) RTCSupport {
 	out := RTCSupport{Delayed: support}
 	switch {
 	case versions.Supports(msc.MatrixRTCStableFeature):
@@ -79,7 +80,7 @@ func (s *Calls) RTCSupport() RTCSupport {
 	if s.client() != nil && s.client().Client != nil {
 		versions = s.client().Client.SpecVersions
 	}
-	return parseRTCSupport(versions, delayedEvents)
+	return ParseRTCSupport(versions, delayedEvents)
 }
 
 // ErrRTCUnsupported means the homeserver lacks a feature calls need.
@@ -88,8 +89,8 @@ var ErrRTCUnsupported = errors.New("this homeserver does not support calls")
 // ErrNoRTCTransport means the homeserver offers no SFU to publish on.
 var ErrNoRTCTransport = errors.New("this homeserver does not offer a call server")
 
-// liveKitURLs lists the WebSocket URLs of the m.livekit transports.
-func liveKitURLs(transports []jsoncmd.RTCTransport) []string {
+// LiveKitURLs lists the WebSocket URLs of the m.livekit transports.
+func LiveKitURLs(transports []jsoncmd.RTCTransport) []string {
 	var out []string
 	for _, t := range transports {
 		if t.Type == rtcwire.LiveKit && (validURL(t.URL, "wss") || validURL(t.URL, "ws")) && !slices.Contains(out, t.URL) {
@@ -118,7 +119,7 @@ func (s *Calls) RTCTransports(ctx context.Context) ([]string, error) {
 	case err != nil:
 		return nil, err
 	}
-	urls := liveKitURLs(resp.Transports)
+	urls := LiveKitURLs(resp.Transports)
 	if len(urls) == 0 {
 		return nil, ErrNoRTCTransport
 	}

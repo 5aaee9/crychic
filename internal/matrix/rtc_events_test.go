@@ -6,13 +6,16 @@ package matrix
 import (
 	"crychic/internal/matrix/rtcwire"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 
 	"testing"
 	"time"
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/state"
+
 	"go.mau.fi/util/jsontime"
+	"maunium.net/go/mautrix/event"
 )
 
 func TestSlotOpenFor(t *testing.T) {
@@ -63,5 +66,18 @@ func TestSlotStatusEvents(t *testing.T) {
 	other := "m.call#line1"
 	if s.convertStateEvent(&database.Event{Type: rtcwire.Stable.Slot, StateKey: &other, Content: jsontext.Value(`{"status":"open"}`)}) != nil {
 		t.Error("other slot shown")
+	}
+}
+
+func TestCallInviteStatusLine(t *testing.T) {
+	t.Parallel()
+	s := &Service{store: state.NewStore()}
+	raw, _ := json.Marshal(rtcwire.Invite{SlotID: rtcwire.ElementSlot, SenderTS: 1, Lifetime: 90_000, Mentions: &event.Mentions{Room: true}, StickyKey: rtcwire.ElementSlot})
+	m := s.convertEvent(&database.Event{ID: "$i", Type: rtcwire.InviteType, Content: raw, Sender: "@a:x"})
+	if m == nil || !m.IsStatus || m.StatusKind != state.StatusCallStarted {
+		t.Fatalf("invite: %+v", m)
+	}
+	if s.convertEvent(&database.Event{ID: "$w", Type: rtcwire.InviteType, Content: jsontext.Value(`{"sticky_key":"m.call#room"}`), Sender: "@a:x"}) != nil {
+		t.Fatal("withdrawal shown")
 	}
 }

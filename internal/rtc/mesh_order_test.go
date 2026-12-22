@@ -7,15 +7,15 @@ import (
 	"testing"
 	"time"
 
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/rtcwire"
 )
 
-func seqSignal(kind rtcwire.MeshKind, seq int64) matrix.MeshSignal {
-	return matrix.MeshSignal{Kind: kind, Msg: rtcwire.MeshMessage{Seq: seq}}
+func seqSignal(kind rtcwire.MeshKind, seq int64) calls.MeshSignal {
+	return calls.MeshSignal{Kind: kind, Msg: rtcwire.MeshMessage{Seq: seq}}
 }
 
-func seqs(sigs []matrix.MeshSignal) []int64 {
+func seqs(sigs []calls.MeshSignal) []int64 {
 	var out []int64
 	for _, s := range sigs {
 		out = append(out, s.Msg.Seq)
