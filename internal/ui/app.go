@@ -151,21 +151,15 @@ type App struct {
 	rightSidebarWidth                *core.Signal[core.Points]
 	inviteCollapsed                  *core.Signal[bool]
 	// headerActions mirrors prefs.RoomHeaderActions.
-	headerActions  *core.Signal[[]headerAction]
-	memberQuery    *core.Signal[string]
-	composer       *composerState
-	threadComposer *composerState
-	composerFocus  *core.Signal[uint64]     // bumps to focus the main composer input
-	threadRoot     *core.Signal[id.EventID] // open thread of the selected room
-	// threadNotifications holds the threads with a shown notification, per
-	// account and room. UI thread only.
-	threadNotifications map[accountRoomKey]map[id.EventID]bool
-	// pendingNotifications tags each notification waiting for its image, by
-	// ID, so that a newer one or a dismissal drops it. UI thread only.
-	pendingNotifications map[string]uint64
-	notificationSeq      uint64
-	selectedMsgs         *core.Signal[map[id.EventID]bool]
-	selectionActive      *core.Signal[bool]
+	headerActions   *core.Signal[[]headerAction]
+	memberQuery     *core.Signal[string]
+	composer        *composerState
+	threadComposer  *composerState
+	composerFocus   *core.Signal[uint64]     // bumps to focus the main composer input
+	threadRoot      *core.Signal[id.EventID] // open thread of the selected room
+	notifications   notificationTracker
+	selectedMsgs    *core.Signal[map[id.EventID]bool]
+	selectionActive *core.Signal[bool]
 	// batchDelete counts the redactions of a running multi-message delete.
 	batchDelete         *core.Signal[batchDeleteProgress]
 	selectAnchor        id.EventID
@@ -1097,8 +1091,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.threadRoot = core.NewSignal[id.EventID](cx, "")
 	a.threadComposer = newComposerState(cx)
 	a.threadComposer.thread = a.threadRoot.Get
-	a.threadNotifications = make(map[accountRoomKey]map[id.EventID]bool)
-	a.pendingNotifications = make(map[string]uint64)
+	a.notifications = newNotificationTracker()
 	a.highlightedEvent = core.NewSignal[id.EventID](cx, "")
 	a.selectedMsgs = core.NewSignalFunc(cx, map[id.EventID]bool(nil), nil)
 	a.selectionActive = core.NewSignal(cx, false)

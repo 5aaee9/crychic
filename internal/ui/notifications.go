@@ -109,10 +109,9 @@ func (a *App) OnAccountNotificationsDismissed(accountID string, roomID id.RoomID
 	a.postToRoot(func(cx *core.Scope) {
 		a.closeNotification(cx, roomNotificationIDFor(accountID, roomID))
 		key := accountRoomKey{accountID: accountID, roomID: roomID}
-		for root := range a.threadNotifications[key] {
+		for root := range a.notifications.takeThreads(key) {
 			a.closeNotification(cx, threadNotificationIDFor(accountID, roomID, root))
 		}
-		delete(a.threadNotifications, key)
 	})
 }
 
@@ -158,11 +157,7 @@ func (a *App) OnNotification(n matrix.Notification) {
 		}
 		notifID := notificationIDOf(n)
 		if n.ThreadRoot != "" {
-			key := accountRoomKey{accountID: n.AccountID, roomID: n.RoomID}
-			if a.threadNotifications[key] == nil {
-				a.threadNotifications[key] = make(map[id.EventID]bool)
-			}
-			a.threadNotifications[key][n.ThreadRoot] = true
+			a.notifications.addThread(accountRoomKey{accountID: n.AccountID, roomID: n.RoomID}, n.ThreadRoot)
 		}
 		notif := core.Notification{
 			ID:     notifID,
@@ -184,13 +179,11 @@ func (a *App) OnNotification(n matrix.Notification) {
 			}
 		}
 		if iconRef.MXC == "" && imageRef.MXC == "" {
-			delete(a.pendingNotifications, notifID)
+			a.notifications.dropPending(notifID)
 			_ = cx.ShowNotification(notif, nil)
 			return
 		}
-		a.notificationSeq++
-		seq := a.notificationSeq
-		a.pendingNotifications[notifID] = seq
+		seq := a.notifications.awaitImages(notifID)
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), notificationImageWait)
 			var wg sync.WaitGroup
@@ -207,11 +200,9 @@ func (a *App) OnNotification(n matrix.Notification) {
 			wg.Wait()
 			cancel()
 			cx.Post(func() {
-				if a.pendingNotifications[notifID] != seq {
-					return
+				if a.notifications.finishImages(notifID, seq) {
+					_ = cx.ShowNotification(notif, nil)
 				}
-				delete(a.pendingNotifications, notifID)
-				_ = cx.ShowNotification(notif, nil)
 			})
 		}()
 	})
@@ -220,7 +211,7 @@ func (a *App) OnNotification(n matrix.Notification) {
 // closeNotification closes the notification with notificationID, also one
 // still waiting for its image.
 func (a *App) closeNotification(cx *core.Scope, notificationID string) {
-	delete(a.pendingNotifications, notificationID)
+	a.notifications.dropPending(notificationID)
 	cx.CloseNotification(notificationID)
 }
 
@@ -270,11 +261,9 @@ func (a *App) OnNotificationsDismissed(roomID id.RoomID) {
 // root. It runs on the UI thread.
 func (a *App) closeThreadNotification(roomID id.RoomID, root id.EventID) {
 	acct := a.activeAccountKey()
-	key := accountRoomKey{accountID: acct, roomID: roomID}
-	if !a.threadNotifications[key][root] {
+	if !a.notifications.removeThread(accountRoomKey{accountID: acct, roomID: roomID}, root) {
 		return
 	}
-	delete(a.threadNotifications[key], root)
 	a.scopeMu.RLock()
 	cx := a.rootCx
 	a.scopeMu.RUnlock()
