@@ -149,7 +149,7 @@ func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialo
 										Then: func(cx *core.Scope) core.Node {
 											return core.Text{
 												ContentFunc: func() string {
-													if target := spec.Target(); target != nil {
+													if target := spec.Target(); target != nil && spec.Empty != nil {
 														return spec.Empty(target)
 													}
 													return ""
