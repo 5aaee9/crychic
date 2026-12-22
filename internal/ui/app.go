@@ -1204,7 +1204,7 @@ func (a *App) rootContent(cx *core.Scope) core.Node {
 				core.Show{
 					When: func() bool {
 						_ = a.rev.Get()
-						if a.startupState.Get() != "ready" || a.addingAccount.Get() || a.onlyLockedAccounts() {
+						if a.startupState.Get() != "ready" || a.onlyLockedAccounts() {
 							return false
 						}
 						var loggedIn, verified bool
@@ -1217,10 +1217,15 @@ func (a *App) rootContent(cx *core.Scope) core.Node {
 						return loggedIn && verified
 					},
 					Then: func(cx *core.Scope) core.Node {
-						return core.Dynamic(func(cx *core.Scope) core.Node {
-							_ = a.activeAccountID.Get()
-							return a.workspaceView(cx)
-						})
+						return a.pushPopOverlay(
+							cx,
+							func() bool { return a.addingAccount != nil && a.addingAccount.Get() },
+							core.Dynamic(func(cx *core.Scope) core.Node {
+								_ = a.activeAccountID.Get()
+								return a.workspaceView(cx)
+							}),
+							a.loginView,
+						)
 					},
 					Else: func(cx *core.Scope) core.Node {
 						return core.Show{
@@ -1533,83 +1538,12 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 		When: a.isSinglePane,
 		// Single-pane (mobile / narrow): animated push/pop navigation (no resize handles)
 		Then: func(cx *core.Scope) core.Node {
-			navTransition := core.Transition{
-				Duration:   240 * time.Millisecond,
-				Easing:     snappyCurve,
-				Properties: core.TransitionTransform | core.TransitionOpacity,
-			}
-			return core.View{
-				Style: core.Style{
-					FlexGrow: 1,
-					Width:    core.Pct(100),
-					Height:   core.Pct(100),
-					Position: core.Relative,
-					Overflow: core.Hidden,
-				},
-				Children: []core.Node{
-					// Room list layer (subtle parallax shift when conversation pushes over it)
-					core.View{
-						StyleFunc: func() core.Style {
-							inChat := a.activePane.Get() == paneChat
-							tx := core.Points(0)
-							op := core.Alpha(1)
-							pe := core.PointerEventsAuto
-							if inChat {
-								w := cx.Env().Window().Width
-								if w <= 0 {
-									w = uiPt(480)
-								}
-								tx = -w * 0.28
-								op = core.Alpha(0.6)
-								pe = core.PointerEventsNone
-							}
-							return core.Style{
-								Position:      core.Absolute,
-								Left:          core.Pt(0),
-								Top:           core.Pt(0),
-								Width:         core.Pct(100),
-								Height:        core.Pct(100),
-								Opacity:       op,
-								PointerEvents: pe,
-								Transform:     core.Transform{TranslateX: tx},
-								Transition:    navTransition,
-							}
-						},
-						Children: []core.Node{leftShell(cx, true)},
-					},
-					// Conversation layer (slides in from the right edge)
-					core.View{
-						StyleFunc: func() core.Style {
-							inChat := a.activePane.Get() == paneChat
-							tx := core.Points(0)
-							op := core.Alpha(1)
-							pe := core.PointerEventsAuto
-							if !inChat {
-								w := cx.Env().Window().Width
-								if w <= 0 {
-									w = uiPt(480)
-								}
-								tx = w
-								op = core.Alpha(0.95)
-								pe = core.PointerEventsNone
-							}
-							return core.Style{
-								Position:      core.Absolute,
-								Left:          core.Pt(0),
-								Top:           core.Pt(0),
-								Width:         core.Pct(100),
-								Height:        core.Pct(100),
-								Opacity:       op,
-								PointerEvents: pe,
-								Background:    a.roles().View,
-								Transform:     core.Transform{TranslateX: tx},
-								Transition:    navTransition,
-							}
-						},
-						Children: []core.Node{a.mainPane(cx)},
-					},
-				},
-			}
+			return a.pushPopStack(
+				cx,
+				func() bool { return a.activePane.Get() == paneChat },
+				leftShell(cx, true),
+				a.mainPane(cx),
+			)
 		},
 		// Half & Full: adaptive resizable split panes
 		Else: func(cx *core.Scope) core.Node {

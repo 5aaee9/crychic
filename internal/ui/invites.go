@@ -831,12 +831,16 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			core.View{
 				StyleFunc: func() core.Style {
+					padLeft := uiPt(core.Points(16))
+					if a.isSinglePane() {
+						padLeft = uiPt(headerBackInset)
+					}
 					return core.Style{
-						Height:      core.Pt(uiPt(48)),
+						Height:      core.Pt(uiPt(headerBarHeight)),
 						FlexShrink:  core.NoShrink,
 						Direction:   core.Row,
 						AlignItems:  core.AlignCenter,
-						Padding:     core.Edges{Left: uiPt(16), Right: uiPt(12)},
+						Padding:     core.Edges{Left: padLeft, Right: uiPt(12)},
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: a.roles().Hairline,
 					}

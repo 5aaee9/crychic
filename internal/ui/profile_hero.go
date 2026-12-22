@@ -600,12 +600,16 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 			core.View{
 				StyleFunc: func() core.Style {
 					t := past()
+					left, right := uiPt(core.Points(16)), uiPt(core.Points(52))
+					if a.isMobileLayout() {
+						left, right = uiPt(48), uiPt(16)
+					}
 					return core.Style{
 						Position:   core.Absolute,
 						Top:        core.Pt(0),
 						Bottom:     core.Pt(0),
-						Left:       core.Pt(uiPt(16)),
-						Right:      core.Pt(uiPt(52)),
+						Left:       core.Pt(left),
+						Right:      core.Pt(right),
 						Direction:  core.Row,
 						Gap:        uiPt(10),
 						AlignItems: core.AlignCenter,

@@ -930,22 +930,34 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		TestID:          "global-search",
 		Style:           core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Direction: core.Column},
 		SearchBarStyleFunc: func() core.Style {
+			pad := core.Edges{Left: uiPt(16), Right: uiPt(52), Top: uiPt(10), Bottom: uiPt(10)}
+			if a.isMobileLayout() {
+				pad = core.Edges{Left: uiPt(8), Right: uiPt(8), Top: uiPt(8), Bottom: uiPt(8)}
+			}
 			return core.Style{
 				FlexShrink:  core.NoShrink,
 				MinHeight:   core.Pt(uiPt(56)),
 				Direction:   core.Row,
 				AlignItems:  core.AlignCenter,
 				Gap:         uiPt(8),
-				Padding:     core.Edges{Left: uiPt(16), Right: uiPt(52), Top: uiPt(10), Bottom: uiPt(10)},
+				Padding:     pad,
 				Borders:     core.Edges{Bottom: 1},
 				BorderColor: a.roles().Hairline,
 			}
 		},
 		SearchPrefix: core.Group{
-			core.Icon{
-				SVG: lucide.Search(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(17), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+			core.Show{
+				When: a.isMobileLayout,
+				Then: func(cx *core.Scope) core.Node {
+					return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, closeDialog)
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.Icon{
+						SVG: lucide.Search(),
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: uiPt(17), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+						},
+					}
 				},
 			},
 			a.paletteContextBar(cx, blocks.Get, mode.Get, armedBlock.Get, removeBlock, func() {
@@ -957,6 +969,18 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				}
 				commandRef.Focus()
 			}),
+		},
+		SearchSuffix: core.Show{
+			When: a.isMobileLayout,
+			Then: func(cx *core.Scope) core.Node {
+				return withTestID(a.adwIconButtonFunc(cx, lucide.Search, func() string { return locales.GlobalSearchTitle(cx) }, nil, func() {
+					if hid := highlightedID.GetUntracked(); hid != "" {
+						onSelect(hid)
+						return
+					}
+					commandRef.Focus()
+				}), "global-search-submit")
+			},
 		},
 		SearchField: func(in core.Input) core.Node {
 			in.TestID = "global-search-input"
@@ -1138,6 +1162,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		Width:            uiPt(620),
 		Height:           uiPt(520),
 		Immersive:        true,
+		CustomMobileBack: true,
 		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Func(func(modalCx *core.Scope) core.Node {

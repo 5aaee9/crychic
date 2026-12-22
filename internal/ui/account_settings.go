@@ -1002,13 +1002,10 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 				FlexShrink: core.NoShrink,
 				Direction:  core.Column,
 				Background: p.Sidebar,
-				Padding:    core.Edges{Left: uiPt(10), Top: topPad, Right: rightPad, Bottom: uiPt(12)},
-				Gap:        uiPt(10),
 			}
 			if compact {
 				st.FlexGrow = 1
 				st.FlexShrink = core.Shrink(1)
-				st.Padding.Left = uiPt(14)
 			} else {
 				st.Borders = core.Edges{Right: 1}
 				st.BorderColor = p.Hairline
@@ -1016,106 +1013,164 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 			return st
 		},
 		Children: []core.Node{
-			// Compact user identity header
+			core.Show{
+				When: func() bool { return compact && s.app.isMobileLayout() },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Height:      core.Pt(uiPt(headerBarHeight)),
+								FlexShrink:  core.NoShrink,
+								Direction:   core.Row,
+								AlignItems:  core.AlignCenter,
+								Gap:         uiPt(6),
+								Padding:     core.Edges{Left: uiPt(headerBackInset), Right: uiPt(16)},
+								Borders:     core.Edges{Bottom: 1},
+								BorderColor: s.app.roles().Hairline,
+							}
+						},
+						Children: []core.Node{
+							s.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string {
+								if s.compactShowPage.Get() {
+									return ""
+								}
+								return locales.CommonBack(cx)
+							}, nil, s.closePopup),
+							core.Text{
+								ContentFunc: func() string { return locales.SidebarAccountSettings(cx) },
+								MaxLines:    1,
+								StyleFunc: func() core.Style {
+									return core.Style{
+										FlexGrow:   1,
+										MinWidth:   core.Pt(0),
+										FontSize:   uiPt(15),
+										FontWeight: core.FontWeightBold,
+										Color:      s.app.roles().Text,
+									}
+								},
+							},
+						},
+					}
+				},
+			},
 			core.View{
-				OnPress: func(core.PressEvent) { s.selectSection("profile") },
 				StyleFunc: func() core.Style {
-					p := s.app.roles()
-					padRight := uiPt(core.Points(8))
-					if compact {
-						padRight = uiPt(44) // clear floating close button in single-column mode
-					}
 					st := core.Style{
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Gap:          uiPt(10),
-						Padding:      core.Edges{Left: uiPt(8), Top: uiPt(6), Right: padRight, Bottom: uiPt(6)},
-						CornerRadius: uiPt(10),
-						Cursor:       core.CursorPointer,
+						FlexGrow:   1,
+						FlexShrink: core.Shrink(1),
+						MinHeight:  core.Pt(0),
+						Direction:  core.Column,
+						Padding:    core.Edges{Left: uiPt(10), Top: topPad, Right: rightPad, Bottom: uiPt(12)},
+						Gap:        uiPt(10),
 					}
-					if !compact && s.activeSection() == "profile" {
-						st.Background = p.Active
-					} else {
-						st.Hover = &core.Style{Background: p.Hover}
+					if compact {
+						st.Padding.Left = uiPt(14)
 					}
 					return st
 				},
 				Children: []core.Node{
-					s.app.adwAvatar(
-						cx,
-						func() id.ContentURIString { return s.accountSnapshot().AvatarMXC },
-						func() string { return state.AbbrFor(s.accountSnapshot().DisplayName) },
-						func() int { return state.ColorIndexFor(string(s.accountSnapshot().UserID)) },
-						uiPt(36), uiPt(999), uiPt(14),
-					),
+					// Compact user identity header
 					core.View{
-						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Gap: uiPt(2)},
+						OnPress: func(core.PressEvent) { s.selectSection("profile") },
+						StyleFunc: func() core.Style {
+							p := s.app.roles()
+							padRight := uiPt(core.Points(8))
+							if compact && !s.app.isMobileLayout() {
+								padRight = uiPt(44) // clear floating close button in narrow single-column mode
+							}
+							st := core.Style{
+								Direction:    core.Row,
+								AlignItems:   core.AlignCenter,
+								Gap:          uiPt(10),
+								Padding:      core.Edges{Left: uiPt(8), Top: uiPt(6), Right: padRight, Bottom: uiPt(6)},
+								CornerRadius: uiPt(10),
+								Cursor:       core.CursorPointer,
+							}
+							if !compact && s.activeSection() == "profile" {
+								st.Background = p.Active
+							} else {
+								st.Hover = &core.Style{Background: p.Hover}
+							}
+							return st
+						},
 						Children: []core.Node{
-							core.Text{
-								ContentFunc: func() string {
-									if n := s.accountSnapshot().DisplayName; n != "" {
-										return n
-									}
-									return locales.CommonUser(s.cx)
-								},
-								MaxLines: 1,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightBold, Color: s.app.roles().Text}
-								},
-							},
+							s.app.adwAvatar(
+								cx,
+								func() id.ContentURIString { return s.accountSnapshot().AvatarMXC },
+								func() string { return state.AbbrFor(s.accountSnapshot().DisplayName) },
+								func() int { return state.ColorIndexFor(string(s.accountSnapshot().UserID)) },
+								uiPt(36), uiPt(999), uiPt(14),
+							),
 							core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(5), MinWidth: core.Pt(0)},
+								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Gap: uiPt(2)},
 								Children: []core.Node{
-									core.View{
-										StyleFunc: func() core.Style {
-											return core.Style{
-												Width:        core.Pt(uiPt(6)),
-												Height:       core.Pt(uiPt(6)),
-												CornerRadius: uiPt(3),
-												Background:   syncDotColor(s.app.roles()),
-												FlexShrink:   core.NoShrink,
-											}
-										},
-									},
 									core.Text{
 										ContentFunc: func() string {
-											localpart := string(s.accountSnapshot().UserID)
-											if idx := strings.IndexByte(localpart, ':'); idx > 0 {
-												localpart = localpart[:idx]
+											if n := s.accountSnapshot().DisplayName; n != "" {
+												return n
 											}
-											return localpart
+											return locales.CommonUser(s.cx)
 										},
 										MaxLines: 1,
 										StyleFunc: func() core.Style {
-											return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: s.app.effectiveMonoFontFamily(), FontSize: uiPt(11.5), Color: s.app.roles().TextMuted}
+											return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightBold, Color: s.app.roles().Text}
+										},
+									},
+									core.View{
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(5), MinWidth: core.Pt(0)},
+										Children: []core.Node{
+											core.View{
+												StyleFunc: func() core.Style {
+													return core.Style{
+														Width:        core.Pt(uiPt(6)),
+														Height:       core.Pt(uiPt(6)),
+														CornerRadius: uiPt(3),
+														Background:   syncDotColor(s.app.roles()),
+														FlexShrink:   core.NoShrink,
+													}
+												},
+											},
+											core.Text{
+												ContentFunc: func() string {
+													localpart := string(s.accountSnapshot().UserID)
+													if idx := strings.IndexByte(localpart, ':'); idx > 0 {
+														localpart = localpart[:idx]
+													}
+													return localpart
+												},
+												MaxLines: 1,
+												StyleFunc: func() core.Style {
+													return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: s.app.effectiveMonoFontFamily(), FontSize: uiPt(11.5), Color: s.app.roles().TextMuted}
+												},
+											},
 										},
 									},
 								},
 							},
 						},
 					},
-				},
-			},
-			// Navigation categories
-			core.Scroll{
-				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0)},
-				Children: []core.Node{
-					core.View{
-						Style:    core.Style{Direction: core.Column, Gap: uiPt(2)},
-						Children: navNodes,
-					},
-				},
-			},
-			// Bottom-left destructive Log Out
-			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0)},
+					// Navigation categories
+					core.Scroll{
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0)},
 						Children: []core.Node{
-							s.app.adwCompactButtonBusy(s.cx, func() string { return locales.CommonLogOut(s.cx) }, adwButtonDestructive, nil, s.app.loggingOut.Get, func() {
-								s.app.logoutOpen.Set(true)
-							}),
+							core.View{
+								Style:    core.Style{Direction: core.Column, Gap: uiPt(2)},
+								Children: navNodes,
+							},
+						},
+					},
+					// Bottom-left destructive Log Out
+					core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
+						Children: []core.Node{
+							core.View{
+								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0)},
+								Children: []core.Node{
+									s.app.adwCompactButtonBusy(s.cx, func() string { return locales.CommonLogOut(s.cx) }, adwButtonDestructive, nil, s.app.loggingOut.Get, func() {
+										s.app.logoutOpen.Set(true)
+									}),
+								},
+							},
 						},
 					},
 				},
@@ -1156,16 +1211,26 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 			}
 		},
 		Children: []core.Node{
-			// Right-pane header bar (48pt, clears floating close button on right)
+			// Right-pane header bar (48pt; clears floating close button on right when not in mobile mode)
 			core.View{
-				Style: core.Style{
-					Height:         core.Pt(uiPt(48)),
-					FlexShrink:     core.NoShrink,
-					Direction:      core.Row,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifySpaceBetween,
-					Padding:        core.Edges{Left: uiPt(20), Right: uiPt(52)},
-					Gap:            uiPt(8),
+				StyleFunc: func() core.Style {
+					padLeft := uiPt(core.Points(20))
+					if compact || s.showSettingsSubpage() {
+						padLeft = uiPt(headerBackInset)
+					}
+					padRight := uiPt(core.Points(52))
+					if s.app.isMobileLayout() {
+						padRight = uiPt(16)
+					}
+					return core.Style{
+						Height:         core.Pt(uiPt(headerBarHeight)),
+						FlexShrink:     core.NoShrink,
+						Direction:      core.Row,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifySpaceBetween,
+						Padding:        core.Edges{Left: padLeft, Right: padRight},
+						Gap:            uiPt(8),
+					}
 				},
 				Children: []core.Node{
 					core.View{
@@ -1174,7 +1239,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 							core.Show{
 								When: func() bool { return compact || s.showSettingsSubpage() },
 								Then: func(cx *core.Scope) core.Node {
-									return s.app.adwIconButtonFunc(cx, lucide.ChevronLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
+									return s.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
 										if s.showPackPreview() {
 											s.previewPack.Set(nil)
 										} else if s.showMatrixEncryption() {
@@ -1270,57 +1335,67 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 					},
 				},
 			},
-			core.Dynamic(func(cx *core.Scope) core.Node {
-				sec := s.activeSection()
-				var page core.Node
-				cx.Untrack(func() {
-					for _, secDef := range settingsSections {
-						if secDef.key == sec {
-							if secDef.page != nil {
-								page = secDef.page(s, cx)
+			s.app.pushPopOverlay(
+				cx,
+				s.showSettingsSubpage,
+				core.View{
+					Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
+					Children: []core.Node{
+						core.Dynamic(func(cx *core.Scope) core.Node {
+							sec := s.activeSection()
+							var page core.Node
+							cx.Untrack(func() {
+								for _, secDef := range settingsSections {
+									if secDef.key == sec {
+										if secDef.page != nil {
+											page = secDef.page(s, cx)
+										}
+										return
+									}
+								}
+								page = s.profilePage(cx)
+							})
+							if page == nil {
+								return nil
 							}
-							return
-						}
-					}
-					page = s.profilePage(cx)
-				})
-				if page == nil {
-					return nil
-				}
-				return core.Scroll{
-					StyleFunc: func() core.Style {
-						style := core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}
-						if s.showSettingsSubpage() {
-							style.Display = core.DisplayNone
-						}
-						return style
+							return core.Scroll{
+								Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+								Children: []core.Node{page},
+							}
+						}),
+						core.Show{When: s.showStickersRoot, Then: s.stickersPage},
 					},
-					Children: []core.Node{page},
-				}
-			}),
-			core.Show{When: s.showMatrixEncryption, Then: s.matrixEncryptionPage},
-			core.Show{When: s.showCredentialStorage, Then: s.credentialStoragePage},
-			core.Show{When: s.showDataEncryption, Then: s.dataEncryptionPage},
-			core.Show{When: s.showTranslation, Then: func(cx *core.Scope) core.Node {
-				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.translationPage(cx)}}
-			}},
-			core.Show{When: s.showTranslationService, Then: s.translationServicePage},
-			core.Show{When: s.showDevices, Then: func(cx *core.Scope) core.Node {
-				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.devicesPage(cx)}}
-			}},
-			core.Show{When: s.showServer, Then: func(cx *core.Scope) core.Node {
-				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.app.serverInfoPage(cx, s.serverView)}}
-			}},
-			core.Show{When: s.showStickersRoot, Then: s.stickersPage},
-			core.Show{When: s.showPackPreview, Then: s.packPreviewPage},
-			core.Show{When: s.showLicenses, Then: func(cx *core.Scope) core.Node {
-				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.licensesPage(cx)}}
-			}},
-			core.Show{When: s.showFontPicker, Then: s.fontPickerPage},
-			core.Show{When: s.showLicenseDetail, Then: s.licenseDetailPage},
-			core.Show{When: s.showStorageChats, Then: s.storageChatsPage},
-			core.Show{When: s.showStorageHistoryChats, Then: s.storageHistoryChatsPage},
-			core.Show{When: s.showMediaFormats, Then: s.mediaFormatsPage},
+				},
+				func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
+						Children: []core.Node{
+							core.Show{When: s.showMatrixEncryption, Then: s.matrixEncryptionPage},
+							core.Show{When: s.showCredentialStorage, Then: s.credentialStoragePage},
+							core.Show{When: s.showDataEncryption, Then: s.dataEncryptionPage},
+							core.Show{When: s.showTranslation, Then: func(cx *core.Scope) core.Node {
+								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.translationPage(cx)}}
+							}},
+							core.Show{When: s.showTranslationService, Then: s.translationServicePage},
+							core.Show{When: s.showDevices, Then: func(cx *core.Scope) core.Node {
+								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.devicesPage(cx)}}
+							}},
+							core.Show{When: s.showServer, Then: func(cx *core.Scope) core.Node {
+								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.app.serverInfoPage(cx, s.serverView)}}
+							}},
+							core.Show{When: s.showPackPreview, Then: s.packPreviewPage},
+							core.Show{When: s.showLicenses, Then: func(cx *core.Scope) core.Node {
+								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.licensesPage(cx)}}
+							}},
+							core.Show{When: s.showFontPicker, Then: s.fontPickerPage},
+							core.Show{When: s.showLicenseDetail, Then: s.licenseDetailPage},
+							core.Show{When: s.showStorageChats, Then: s.storageChatsPage},
+							core.Show{When: s.showStorageHistoryChats, Then: s.storageHistoryChatsPage},
+							core.Show{When: s.showMediaFormats, Then: s.mediaFormatsPage},
+						},
+					}
+				},
+			),
 		},
 	}
 }
@@ -1569,19 +1644,20 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 		Width:            uiPt(680),
 		Height:           uiPt(520),
 		Immersive:        true,
+		CustomMobileBack: true,
 		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				compact := singlePane.Get()
-				showPage := compact && s.compactShowPage.Get()
 				var body core.Node
 				cx.Untrack(func() {
 					if compact {
-						if showPage {
-							body = s.buildContentPane(cx, true)
-						} else {
-							body = s.buildSidebar(cx, true)
-						}
+						body = a.pushPopOverlay(
+							cx,
+							s.compactShowPage.Get,
+							s.buildSidebar(cx, true),
+							func(cx *core.Scope) core.Node { return s.buildContentPane(cx, true) },
+						)
 						return
 					}
 					body = core.View{

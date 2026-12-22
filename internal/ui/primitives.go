@@ -351,6 +351,10 @@ type adwPopupSpec struct {
 	// centered card.
 	MobileFullScreen bool
 	Immersive        bool
+	// CustomMobileBack suppresses adwPopup's floating mobile back button on
+	// Immersive dialogs that render their own inline back button (such as
+	// global search and settings).
+	CustomMobileBack bool
 	HeaderExtra      []core.Node
 	Overlay          []core.Node
 	Body             []core.Node
@@ -360,12 +364,11 @@ type adwPopupSpec struct {
 
 // adwPopup renders a unified modal popup following the Transfers dialog chrome:
 // Bare nsui.Dialog, Sidebar matte surface, 48pt header bar (or immersive
-// floating close button), and an optional bottom action bar.
+// floating close/back button), and an optional bottom action bar.
 func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	fullScreenMobile := func() bool {
 		return spec.MobileFullScreen && a.isMobileLayout()
 	}
-	mobileFull := spec.MobileFullScreen && layoutModeForWidth(cx.Env().Window().Width).isMobile()
 	label := spec.Label
 	labelFunc := spec.LabelFunc
 	if labelFunc == nil && label == "" {
@@ -380,20 +383,46 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			spec.OnOpenChange(false, 0)
 		}
 	}
+	handleBack := func() {
+		if spec.OnBack != nil && spec.OnBack() {
+			return
+		}
+		closeDialog()
+	}
 
 	var children []core.Node
 	if spec.Immersive {
-		stageChildren := make([]core.Node, 0, len(spec.Body)+len(spec.Overlay)+1)
+		stageChildren := make([]core.Node, 0, len(spec.Body)+len(spec.Overlay)+2)
 		stageChildren = append(stageChildren, spec.Body...)
 		stageChildren = append(stageChildren, spec.Overlay...)
-		stageChildren = append(stageChildren, core.View{
-			Style: core.Style{
-				Position: core.Absolute,
-				Top:      core.Pt(uiPt(8)),
-				Right:    core.Pt(uiPt(10)),
+		stageChildren = append(stageChildren, core.Show{
+			When: func() bool { return !fullScreenMobile() },
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					Style: core.Style{
+						Position: core.Absolute,
+						Top:      core.Pt(uiPt(headerBackInset)),
+						Right:    core.Pt(uiPt(10)),
+					},
+					Children: []core.Node{a.adwCloseButton(cx, closeDialog)},
+				}
 			},
-			Children: []core.Node{a.adwCloseButton(cx, closeDialog)},
 		})
+		if spec.MobileFullScreen && !spec.CustomMobileBack {
+			stageChildren = append(stageChildren, core.Show{
+				When: fullScreenMobile,
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{
+							Position: core.Absolute,
+							Top:      core.Pt(uiPt(headerBackInset)),
+							Left:     core.Pt(uiPt(headerBackInset)),
+						},
+						Children: []core.Node{a.adwFloatingBackButton(cx, handleBack)},
+					}
+				},
+			})
+		}
 		children = append(children, core.View{
 			Style: core.Style{
 				FlexGrow:   1,
@@ -408,36 +437,54 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	} else {
 		headerRight := make([]core.Node, 0, len(spec.HeaderExtra)+1)
 		headerRight = append(headerRight, spec.HeaderExtra...)
-		headerRight = append(headerRight, a.adwCloseButton(cx, closeDialog))
+		headerRight = append(headerRight, core.Show{
+			When: func() bool { return !fullScreenMobile() },
+			Then: func(cx *core.Scope) core.Node { return a.adwCloseButton(cx, closeDialog) },
+		})
 
 		headerBar := core.View{
 			StyleFunc: func() core.Style {
 				p := a.roles()
+				pad := core.Edges{Left: uiPt(16), Right: uiPt(8)}
+				if fullScreenMobile() {
+					pad = core.Edges{Left: uiPt(headerBackInset), Right: uiPt(12)}
+				}
 				return core.Style{
-					Height:         core.Pt(uiPt(48)),
+					Height:         core.Pt(uiPt(headerBarHeight)),
 					FlexShrink:     core.NoShrink,
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceBetween,
-					Padding:        core.Edges{Left: uiPt(16), Right: uiPt(8)},
+					Padding:        pad,
 					Gap:            uiPt(8),
 					Borders:        core.Edges{Bottom: 1},
 					BorderColor:    p.Hairline,
 				}
 			},
 			Children: []core.Node{
-				core.Text{
-					Content:     spec.Title,
-					ContentFunc: spec.TitleFunc,
-					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FlexGrow:   1,
-							MinWidth:   core.Pt(0),
-							FontSize:   uiPt(14.5),
-							FontWeight: core.FontWeightBold,
-							Color:      a.roles().Text,
-						}
+				core.View{
+					Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
+					Children: []core.Node{
+						core.Show{
+							When: fullScreenMobile,
+							Then: func(cx *core.Scope) core.Node {
+								return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, handleBack)
+							},
+						},
+						core.Text{
+							Content:     spec.Title,
+							ContentFunc: spec.TitleFunc,
+							MaxLines:    1,
+							StyleFunc: func() core.Style {
+								return core.Style{
+									FlexGrow:   1,
+									MinWidth:   core.Pt(0),
+									FontSize:   uiPt(14.5),
+									FontWeight: core.FontWeightBold,
+									Color:      a.roles().Text,
+								}
+							},
+						},
 					},
 				},
 				core.View{
@@ -483,167 +530,212 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		}
 	}
 
-	return base.Dialog{
-		Open:         spec.Open,
-		OnOpenChange: spec.OnOpenChange,
-		OnCancel: func() {
-			if cx.Env().KeyboardHeight() > 0 {
-				cx.DismissKeyboard()
-				return
-			}
-			if spec.OnBack != nil && spec.OnBack() {
-				return
-			}
-			closeDialog()
-		},
-		NoCloseOnEscape: true,
-		Android:         core.AndroidModalProps{StatusBarTranslucent: mobileFull},
-		Animation:       core.ModalNone,
-		Label:           label,
-		LabelFunc:       labelFunc,
-		BackdropStyle: core.Style{
-			Background: core.RGBA(0x000000, 0.28),
-			Transition: core.Transition{
-				Duration:   170 * time.Millisecond,
-				Easing:     snappyCurve,
-				Properties: core.TransitionOpacity,
+	buildDialog := func(mobileFull bool, onClose func()) core.Node {
+		var slideW core.Points
+		if a.rawWidth != nil {
+			slideW = core.Points(a.rawWidth.GetUntracked())
+		}
+		if slideW <= 0 {
+			slideW = core.Untracked(cx, cx.Env().Window).Width
+		}
+		if slideW <= 0 {
+			slideW = uiPt(480)
+		}
+		return base.Dialog{
+			Open:         spec.Open,
+			OnOpenChange: spec.OnOpenChange,
+			OnClose:      onClose,
+			OnCancel: func() {
+				if cx.Env().KeyboardHeight() > 0 {
+					cx.DismissKeyboard()
+					return
+				}
+				handleBack()
 			},
-		},
-		BackdropStartingStyle: core.Style{Opacity: core.Alpha(0)},
-		BackdropEndingStyle:   core.Style{Opacity: core.Alpha(0)},
-		LayerStyle: func() core.Style {
-			s := core.Style{
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-			}
-			if spec.FullScreen == nil && !spec.MobileFullScreen {
-				s.Padding = core.All(uiPt(24))
-			}
-			return s
-		}(),
-		PopupStyle: func() core.Style {
-			props := core.TransitionOpacity | core.TransitionTransform
-			if spec.FullScreen != nil {
-				props |= core.TransitionBorder | core.TransitionShadow | core.TransitionBackground
-			}
-			return core.Style{
-				Overflow: core.Hidden,
+			NoCloseOnEscape: true,
+			Android:         core.AndroidModalProps{StatusBarTranslucent: mobileFull},
+			Animation:       core.ModalNone,
+			Label:           label,
+			LabelFunc:       labelFunc,
+			BackdropStyle: core.Style{
+				Background: core.RGBA(0x000000, 0.28),
 				Transition: core.Transition{
-					Duration:   200 * time.Millisecond,
+					Duration:   170 * time.Millisecond,
 					Easing:     snappyCurve,
-					Properties: props,
+					Properties: core.TransitionOpacity,
 				},
-			}
-		}(),
-		StartingStyle: func() core.Style {
-			st := core.Style{
-				Opacity:   core.Alpha(0),
-				Transform: core.Transform{Scale: 0.92, TranslateY: uiPt(14)},
-			}
-			if mobileFull {
-				st.Transform = core.Transform{}
-			}
-			return st
-		}(),
-		EndingStyle: func() core.Style {
-			st := core.Style{
-				Opacity:   core.Alpha(0),
-				Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(6)},
-			}
-			if mobileFull {
-				st.Transform = core.Transform{}
-			}
-			return st
-		}(),
-		PopupStyleFunc: func() core.Style {
-			p := a.roles()
-			if spec.FullScreen != nil && spec.FullScreen() {
-				return core.Style{
-					Width:        core.Pct(100),
-					Height:       core.Pct(100),
-					FlexShrink:   core.NoShrink,
-					Direction:    core.Column,
-					CornerRadius: 0,
-					BorderCurve:  core.BorderCurveContinuous,
-					BorderWidth:  0,
-					Background:   p.Rail,
-					BorderColor:  core.Transparent,
-					Color:        p.Text,
-					Shadows:      []core.BoxShadow{{Color: core.Transparent}},
+			},
+			BackdropStartingStyle: core.Style{Opacity: core.Alpha(0)},
+			BackdropEndingStyle:   core.Style{Opacity: core.Alpha(0)},
+			LayerStyle: func() core.Style {
+				s := core.Style{
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
 				}
-			}
-			if fullScreenMobile() {
-				return core.Style{
-					Width:        core.Pct(100),
-					Height:       core.Pct(100),
-					FlexShrink:   core.NoShrink,
-					Direction:    core.Column,
-					CornerRadius: 0,
-					BorderCurve:  core.BorderCurveContinuous,
-					BorderWidth:  0,
-					Background:   p.View,
-					BorderColor:  core.Transparent,
-					Color:        p.Text,
-					Shadows:      []core.BoxShadow{{Color: core.Transparent}},
+				if spec.FullScreen == nil && !spec.MobileFullScreen {
+					s.Padding = core.All(uiPt(24))
 				}
-			}
-			win := cx.Env().Window()
-			maxW := max(uiPt(core.Points(240)), win.Width-uiPt(48))
-			maxH := max(uiPt(core.Points(200)), win.Height-uiPt(48))
-			if spec.MaxHeight > 0 && spec.MaxHeight < maxH {
-				maxH = spec.MaxHeight
-			}
-			w, h := spec.Width, spec.Height
-			if spec.SizeFunc != nil {
-				w, h = spec.SizeFunc(win)
-			}
-			st := core.Style{
-				Width:        core.Pt(w),
-				MaxWidth:     core.Pt(maxW),
-				MaxHeight:    core.Pt(maxH),
-				FlexShrink:   core.NoShrink,
-				Direction:    core.Column,
-				CornerRadius: uiPt(16),
-				BorderCurve:  core.BorderCurveContinuous,
-				BorderWidth:  1,
-				Background:   p.Sidebar,
-				BorderColor:  p.Border,
-				Color:        p.Text,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(12)}, Blur: uiPt(32), Color: p.Shadow}},
-			}
-			if h > 0 {
-				st.Height = core.Pt(h)
-			}
-			return st
-		},
-		// A dialog is in front of the root view, so it hears the mouse's
-		// back button itself.
-		Children: []core.Node{core.View{
-			OnMouseDown: func(e core.MouseButtonEvent) { a.backMouseButton(cx, e) },
-			StyleFunc: func() core.Style {
-				st := core.Style{
-					FlexGrow:   1,
-					FlexShrink: core.Shrink(1),
-					MinHeight:  core.Pt(0),
-					Direction:  core.Column,
+				return s
+			}(),
+			PopupStyle: func() core.Style {
+				props := core.TransitionOpacity | core.TransitionTransform
+				if spec.FullScreen != nil {
+					props |= core.TransitionBorder | core.TransitionShadow | core.TransitionBackground
+				}
+				dur := 200 * time.Millisecond
+				if mobileFull {
+					dur = navSlideDuration
+				}
+				return core.Style{
+					Overflow: core.Hidden,
+					Transition: core.Transition{
+						Duration:   dur,
+						Easing:     snappyCurve,
+						Properties: props,
+					},
+				}
+			}(),
+			StartingStyle: func() core.Style {
+				if mobileFull {
+					return core.Style{
+						Opacity:   core.Alpha(0.95),
+						Transform: core.Transform{TranslateX: slideW},
+					}
+				}
+				return core.Style{
+					Opacity:   core.Alpha(0),
+					Transform: core.Transform{Scale: 0.92, TranslateY: uiPt(14)},
+				}
+			}(),
+			EndingStyle: func() core.Style {
+				if mobileFull {
+					return core.Style{
+						Opacity:   core.Alpha(0.95),
+						Transform: core.Transform{TranslateX: slideW},
+					}
+				}
+				return core.Style{
+					Opacity:   core.Alpha(0),
+					Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(6)},
+				}
+			}(),
+			PopupStyleFunc: func() core.Style {
+				p := a.roles()
+				if spec.FullScreen != nil && spec.FullScreen() {
+					return core.Style{
+						Width:        core.Pct(100),
+						Height:       core.Pct(100),
+						FlexShrink:   core.NoShrink,
+						Direction:    core.Column,
+						CornerRadius: 0,
+						BorderCurve:  core.BorderCurveContinuous,
+						BorderWidth:  0,
+						Background:   p.Rail,
+						BorderColor:  core.Transparent,
+						Color:        p.Text,
+						Shadows:      []core.BoxShadow{{Color: core.Transparent}},
+					}
 				}
 				if fullScreenMobile() {
-					bottom := core.EnvSafeArea
-					if cx.Env().KeyboardHeight() > 0 {
-						bottom = core.EnvKeyboard
+					return core.Style{
+						Width:        core.Pct(100),
+						Height:       core.Pct(100),
+						FlexShrink:   core.NoShrink,
+						Direction:    core.Column,
+						CornerRadius: 0,
+						BorderCurve:  core.BorderCurveContinuous,
+						BorderWidth:  0,
+						Background:   p.View,
+						BorderColor:  core.Transparent,
+						Color:        p.Text,
+						Shadows:      []core.BoxShadow{{Color: core.Transparent}},
 					}
-					st.PaddingEnv = core.EnvEdges{
-						Top:    core.EnvSafeArea,
-						Right:  core.EnvSafeArea,
-						Bottom: bottom,
-						Left:   core.EnvSafeArea,
-					}
+				}
+				win := cx.Env().Window()
+				maxW := max(uiPt(core.Points(240)), win.Width-uiPt(48))
+				maxH := max(uiPt(core.Points(200)), win.Height-uiPt(48))
+				if spec.MaxHeight > 0 && spec.MaxHeight < maxH {
+					maxH = spec.MaxHeight
+				}
+				w, h := spec.Width, spec.Height
+				if spec.SizeFunc != nil {
+					w, h = spec.SizeFunc(win)
+				}
+				st := core.Style{
+					Width:        core.Pt(w),
+					MaxWidth:     core.Pt(maxW),
+					MaxHeight:    core.Pt(maxH),
+					FlexShrink:   core.NoShrink,
+					Direction:    core.Column,
+					CornerRadius: uiPt(16),
+					BorderCurve:  core.BorderCurveContinuous,
+					BorderWidth:  1,
+					Background:   p.Sidebar,
+					BorderColor:  p.Border,
+					Color:        p.Text,
+					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(12)}, Blur: uiPt(32), Color: p.Shadow}},
+				}
+				if h > 0 {
+					st.Height = core.Pt(h)
 				}
 				return st
 			},
-			Children: children,
-		}},
+			// A dialog is in front of the root view, so it hears the mouse's
+			// back button itself.
+			Children: []core.Node{core.View{
+				OnMouseDown: func(e core.MouseButtonEvent) { a.backMouseButton(cx, e) },
+				StyleFunc: func() core.Style {
+					st := core.Style{
+						FlexGrow:   1,
+						FlexShrink: core.Shrink(1),
+						MinHeight:  core.Pt(0),
+						Direction:  core.Column,
+					}
+					if fullScreenMobile() {
+						bottom := core.EnvSafeArea
+						if cx.Env().KeyboardHeight() > 0 {
+							bottom = core.EnvKeyboard
+						}
+						st.PaddingEnv = core.EnvEdges{
+							Top:    core.EnvSafeArea,
+							Right:  core.EnvSafeArea,
+							Bottom: bottom,
+							Left:   core.EnvSafeArea,
+						}
+					}
+					return st
+				},
+				Children: children,
+			}},
+		}
 	}
+
+	if !spec.MobileFullScreen {
+		return buildDialog(false, nil)
+	}
+	// Update dialog motion (mobile right-edge push/pop vs centered card
+	// scale/fade) only while the dialog is completely closed, so rotating or
+	// resizing an open dialog never remounts it or cuts off a close transition.
+	mobileMotion := core.NewSignal(cx, layoutModeForWidth(cx.Env().Window().Width).isMobile())
+	wasOpen := spec.Open != nil && spec.Open()
+	cx.Effect(func() {
+		open := spec.Open != nil && spec.Open()
+		m := a.isMobileLayout()
+		if open {
+			wasOpen = true
+			return
+		}
+		if !wasOpen {
+			mobileMotion.Set(m)
+		}
+	})
+	return core.Dynamic(func(*core.Scope) core.Node {
+		mobile := mobileMotion.Get()
+		return buildDialog(mobile, func() {
+			wasOpen = false
+			mobileMotion.Set(a.isMobileLayout())
+		})
+	})
 }
 
 // formatRoomSubtitle collapses multi-line room topics into a single line

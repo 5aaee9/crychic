@@ -27,7 +27,13 @@ func TestUserDetailsFullScreenOnPhone(t *testing.T) {
 	if frame != (core.Bounds{Size: core.Size{Width: 390, Height: 844}}) {
 		t.Fatalf("user profile frame = %+v, want full phone window", frame)
 	}
-	app.Find(`role:dialog >> label:"Close"`)
+	backBtn := app.Find(`role:dialog >> label:"Back"`)
+	if backBtn.WindowFrame().Origin.X > 24 {
+		t.Fatalf("user profile back button x = %v, want on the left", backBtn.WindowFrame().Origin.X)
+	}
+	if app.Exists(`role:dialog >> label:"Close"`) {
+		t.Fatal("user profile in mobile mode should not show a Close button")
+	}
 	app.Back()
 	app.Settle()
 	if got := a.userDetailsID.Get(); got != "" {

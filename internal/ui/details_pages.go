@@ -63,21 +63,30 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 	children := []core.Node{
 		core.View{
 			StyleFunc: func() core.Style {
+				pad := core.Edges{Left: uiPt(headerBackInset), Right: uiPt(52)}
+				if a.isMobileLayout() {
+					pad = core.Edges{Left: uiPt(48), Right: uiPt(16)}
+				}
 				return core.Style{
-					Height:      core.Pt(uiPt(48)),
+					Height:      core.Pt(uiPt(headerBarHeight)),
 					FlexShrink:  core.NoShrink,
 					Direction:   core.Row,
 					AlignItems:  core.AlignCenter,
 					Gap:         uiPt(6),
-					Padding:     core.Edges{Left: uiPt(8), Right: uiPt(52)},
+					Padding:     pad,
 					Borders:     core.Edges{Bottom: 1},
 					BorderColor: a.roles().Hairline,
 				}
 			},
 			Children: []core.Node{
-				a.adwIconButtonFunc(cx, lucide.ChevronLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
-					a.detailsPage.Set(detailsPageMain)
-				}),
+				core.Show{
+					When: func() bool { return !a.isMobileLayout() },
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
+							a.detailsPage.Set(detailsPageMain)
+						})
+					},
+				},
 				core.Text{
 					ContentFunc: func() string { return page.title(cx, isSpace) },
 					MaxLines:    1,

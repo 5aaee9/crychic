@@ -261,8 +261,14 @@ func TestMobileFullScreenFirstBatchDialogs(t *testing.T) {
 				t.Fatalf("dialog frame = %+v, want full phone window", frame)
 			}
 			app.Find(tc.find)
-			if !app.Exists(`role:dialog >> label:"Close"`) {
-				t.Fatal("dialog has no close entry")
+			backBtn := app.Find(`role:dialog >> label:"Back"`)
+			if backBtn.WindowFrame().Origin.X > 24 {
+				t.Fatalf("mobile back button x = %v, want on the left", backBtn.WindowFrame().Origin.X)
+			}
+			for _, closeBtn := range app.Query(`role:dialog >> label:"Close"`) {
+				if closeBtn.WindowFrame().Origin.Y < 100 {
+					t.Fatalf("mobile full-screen dialog should not show a Close button in the top bar: %+v", closeBtn.WindowFrame())
+				}
 			}
 		})
 	}
@@ -319,5 +325,179 @@ func TestMobileFullScreenIsOptInPerDialog(t *testing.T) {
 	frame := app.Find("role:dialog >> role:dialog").WindowFrame()
 	if frame.Size.Width > 390-48 || frame.Origin.X < 24 || frame.Origin.Y < 24 {
 		t.Fatalf("logout dialog frame = %+v, want centered card on phone when not opted in", frame)
+	}
+}
+
+func TestMobileSearchHasBackOnLeftAndSearchOnRight(t *testing.T) {
+	const rid = id.RoomID("!lobby:example.org")
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, Locale: "en-US"}
+	a, app := newMobileFullScreenTestApp(t, env, 390, 844, func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+	})
+	a.openGlobalSearch()
+	settleMobileFullScreenDialog(t, app)
+
+	backBtn := app.Find(`role:dialog >> label:"Back"`)
+	searchBtn := app.Find("id:global-search-submit")
+	if backBtn.WindowFrame().Origin.X > 24 {
+		t.Fatalf("search back button x = %v, want on the left", backBtn.WindowFrame().Origin.X)
+	}
+	if searchBtn.WindowFrame().Origin.X < 390-56 {
+		t.Fatalf("search action button x = %v, want on the right", searchBtn.WindowFrame().Origin.X)
+	}
+	if app.Exists(`role:dialog >> label:"Close"`) {
+		t.Fatal("mobile search should not show a Close button")
+	}
+
+	app.Type("id:global-search-input", "Lobby")
+	app.Settle()
+	app.Press("id:global-search-submit")
+	settleMobileFullScreenDialog(t, app)
+	if a.selectedRoom.Get() != rid {
+		t.Fatalf("selectedRoom = %q after pressing Search button, want %q", a.selectedRoom.Get(), rid)
+	}
+
+	a.openGlobalSearch()
+	settleMobileFullScreenDialog(t, app)
+	app.Press(`role:dialog >> label:"Back"`)
+	settleMobileFullScreenDialog(t, app)
+	if app.Exists("id:global-search-input") {
+		t.Fatal("pressing Back button did not close mobile search")
+	}
+}
+
+func TestMobileDialogCloseAnimationSlidesRight(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.RebuildSpacesLocked()
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, Locale: "en-US"}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844), nsgotest.Environment(env), nsgotest.ManualFrames())
+	app.Advance(time.Second)
+
+	a.openCreateRoom(createRoomTarget{})
+	app.Advance(time.Second)
+
+	app.Press(`role:dialog >> label:"Back"`)
+	app.Advance(80 * time.Millisecond)
+	mid := app.Find("role:dialog >> role:dialog").WindowFrame()
+	if mid.Origin.X <= 0 {
+		t.Fatalf("closing mobile dialog WindowFrame = %+v, want right-edge slide (Origin.X > 0)", mid)
+	}
+	app.Advance(time.Second)
+	if app.Exists("id:create-room-submit") {
+		t.Fatal("dialog stayed mounted after close animation")
+	}
+}
+
+func TestBackButtonPositionsAlignedAcrossViews(t *testing.T) {
+	const (
+		rid   = id.RoomID("!lobby:example.org")
+		invID = id.RoomID("!invite:example.org")
+	)
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, Locale: "en-US"}
+	a, app := newMobileFullScreenTestApp(t, env, 390, 844, func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		s.Invites[invID] = state.Invite{RoomID: invID, Name: "Club", Abbr: "C"}
+	})
+
+	checkPos := func(name string, b core.Bounds) {
+		t.Helper()
+		if b.Origin.X != headerBackInset || b.Origin.Y != headerBackInset {
+			t.Errorf("%s back button origin = (%v, %v), want (%v, %v)", name, b.Origin.X, b.Origin.Y, headerBackInset, headerBackInset)
+		}
+	}
+
+	// Room header back button.
+	a.selectRoom(rid)
+	settleMobileFullScreenDialog(t, app)
+	checkPos("room header", app.Find(`label:"Back to rooms"`).WindowFrame())
+
+	// Invite header back button.
+	a.selectInvite(invID)
+	settleMobileFullScreenDialog(t, app)
+	checkPos("invite header", app.Find(`label:"Back to rooms"`).WindowFrame())
+
+	// Popup dialog back button.
+	a.openCreateRoom(createRoomTarget{})
+	settleMobileFullScreenDialog(t, app)
+	checkPos("popup dialog", app.Find(`role:dialog >> label:"Back"`).WindowFrame())
+	a.createRoomOpen.Set(false)
+	settleMobileFullScreenDialog(t, app)
+
+	// Settings root and secondary page back buttons.
+	a.openSettingsTab("general")
+	settleMobileFullScreenDialog(t, app)
+	checkPos("settings root", app.Find(`role:dialog >> label:"Back"`).WindowFrame())
+	app.Press(`role:dialog >> text:"General"`)
+	settleMobileFullScreenDialog(t, app)
+	checkPos("settings page", app.Find(`role:dialog >> label:"Back"`).WindowFrame())
+	a.settingsOpen.Set(false)
+	settleMobileFullScreenDialog(t, app)
+
+	// Add-account overlay back button.
+	a.addingAccount.Set(true)
+	settleMobileFullScreenDialog(t, app)
+	checkPos("add account", app.Find("id:login-back-button").WindowFrame())
+}
+
+func TestSecondarySettingsAndAddAccountAnimate(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.RebuildSpacesLocked()
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, Locale: "en-US"}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844), nsgotest.Environment(env), nsgotest.ManualFrames())
+	app.Advance(time.Second)
+
+	// Secondary settings slide-in and slide-out.
+	a.openSettingsTab("general")
+	app.Advance(time.Second)
+	app.Press(`role:dialog >> text:"General"`)
+	if got := app.Find("id:settings-language-select").WindowFrame(); got.Origin.X <= 200 {
+		t.Fatalf("entering secondary settings initial frame = %+v, want starting off right edge", got)
+	}
+	app.Advance(time.Second)
+	if got := app.Find("id:settings-language-select").WindowFrame(); got.Origin.X >= 100 {
+		t.Fatalf("settled secondary settings frame = %+v, want on-screen", got)
+	}
+	app.Press(`role:dialog >> label:"Back"`)
+	app.Advance(80 * time.Millisecond)
+	if got := app.Find("id:settings-language-select").WindowFrame(); got.Origin.X <= 200 {
+		t.Fatalf("exiting secondary settings frame = %+v, want sliding right", got)
+	}
+	app.Advance(time.Second)
+	if app.Exists("id:settings-language-select") {
+		t.Fatal("secondary settings stayed mounted after exit animation")
+	}
+	a.settingsOpen.Set(false)
+	app.Advance(time.Second)
+
+	// Add-account slide-in and slide-out.
+	a.addingAccount.Set(true)
+	app.Advance(0)
+	if got := app.Find("id:login-back-button").WindowFrame(); got.Origin.X <= 200 {
+		t.Fatalf("entering add-account initial back button frame = %+v, want starting off right edge", got)
+	}
+	app.Advance(time.Second)
+	if got := app.Find("id:login-back-button").WindowFrame(); got.Origin.X != headerBackInset || got.Origin.Y != headerBackInset {
+		t.Fatalf("settled add-account back button = %+v, want (%v, %v)", got, headerBackInset, headerBackInset)
+	}
+	a.addingAccount.Set(false)
+	app.Advance(80 * time.Millisecond)
+	if got := app.Find("id:login-back-button").WindowFrame(); got.Origin.X <= 200 {
+		t.Fatalf("exiting add-account back button frame = %+v, want sliding right", got)
+	}
+	app.Advance(time.Second)
+	if app.Exists("id:login-back-button") {
+		t.Fatal("add-account view stayed mounted after exit animation")
 	}
 }

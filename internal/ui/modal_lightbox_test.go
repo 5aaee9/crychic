@@ -104,8 +104,8 @@ func TestLightboxPhonePreviewFillsWindowWithoutEnteringFullscreen(t *testing.T) 
 			if frame != (core.Bounds{Size: core.Size{Width: 390, Height: 844}}) {
 				t.Fatalf("preview frame = %+v, want full phone window", frame)
 			}
-			if !app.Exists(`role:dialog >> label:"Close"`) || app.Exists("id:lightbox-fullscreen-controls") {
-				t.Fatal("default preview should retain its close button without entering immersive fullscreen")
+			if !app.Exists(`role:dialog >> label:"Back"`) || app.Exists(`role:dialog >> label:"Close"`) || app.Exists("id:lightbox-fullscreen-controls") {
+				t.Fatal("mobile preview should show a Back button on the left without a Close button or immersive fullscreen controls")
 			}
 			for _, selector := range []string{`label:"Zoom in"`, `label:"Zoom out"`, `label:"Reset zoom"`, `text:"100%"`} {
 				if app.Exists("role:dialog >> " + selector) {

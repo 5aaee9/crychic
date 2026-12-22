@@ -142,12 +142,12 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 			core.View{
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Height:      core.Pt(uiPt(48)),
+						Height:      core.Pt(uiPt(headerBarHeight)),
 						FlexShrink:  core.NoShrink,
 						Direction:   core.Row,
 						AlignItems:  core.AlignCenter,
 						Gap:         uiPt(8),
-						Padding:     core.Edges{Left: uiPt(8), Right: uiPt(16)},
+						Padding:     core.Edges{Left: uiPt(headerBackInset), Right: uiPt(16)},
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: a.roles().Hairline,
 					}

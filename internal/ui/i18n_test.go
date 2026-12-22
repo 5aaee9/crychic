@@ -953,10 +953,10 @@ func TestStage5PseudoLocaleAndNarrowLayout(t *testing.T) {
 				t.Fatalf("composer overflow at %.0fx%.0f (%s): %+v", tc.w, tc.h, tc.locale, composer)
 			}
 			na.openSettingsTab("general")
-			napp.Advance(0)
+			settleMobileFullScreenDialog(t, napp)
 			if len(napp.Query("id:settings-language-select")) == 0 {
 				napp.Press("text:" + locales.In(tc.locale).SettingsTabGeneral())
-				napp.Advance(0)
+				settleMobileFullScreenDialog(t, napp)
 			}
 			langBtn := napp.Find("id:settings-language-select").WindowFrame()
 			if langBtn.Size.Width <= 0 || langBtn.Origin.X+langBtn.Size.Width > tc.w+1 {

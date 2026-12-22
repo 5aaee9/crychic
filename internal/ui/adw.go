@@ -532,6 +532,73 @@ func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
 	}
 }
 
+// adwFloatingBackButton renders a 32x32 back button with a persistent neutral
+// Fill background so it stays legible when floating over immersive banners.
+func (a *App) adwFloatingBackButton(cx *core.Scope, onPress func()) core.Node {
+	hovered := core.NewSignal(cx, false)
+	pressed := core.NewSignal(cx, false)
+	backLabel := func() string { return locales.CommonBack(cx) }
+	return core.View{
+		LabelFunc: backLabel,
+		Tooltip:   a.tooltipFunc(backLabel),
+		OnMouseEnter: func(core.MouseEvent) {
+			hovered.Set(true)
+		},
+		OnMouseLeave: func(core.MouseEvent) {
+			hovered.Set(false)
+			pressed.Set(false)
+		},
+		OnMouseDown: func(e core.MouseButtonEvent) {
+			if a.backMouseButton(cx, e) {
+				return
+			}
+			pressed.Set(true)
+		},
+		OnMouseUp: func(core.MouseButtonEvent) {
+			pressed.Set(false)
+		},
+		OnPress: func(core.PressEvent) {
+			hovered.Set(false)
+			pressed.Set(false)
+			if onPress != nil {
+				onPress()
+			}
+		},
+		StyleFunc: func() core.Style {
+			p := a.roles()
+			bg := p.Fill
+			if pressed.Get() {
+				bg = p.Active
+			} else if hovered.Get() {
+				bg = p.Hover
+			}
+			return core.Style{
+				Width:          core.Pt(uiPt(32)),
+				Height:         core.Pt(uiPt(32)),
+				CornerRadius:   uiPt(8),
+				Background:     bg,
+				FlexShrink:     core.NoShrink,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Transition: core.Transition{
+					Duration:   120 * time.Millisecond,
+					Easing:     snappyCurve,
+					Properties: core.TransitionBackground,
+				},
+			}
+		},
+		Children: []core.Node{
+			core.Icon{
+				SVG: lucide.ArrowLeft(),
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: uiPt(15), Color: a.roles().Text}
+				},
+			},
+		},
+	}
+}
+
 // adwRowTrailingIcon centers a non-interactive trailing icon inside a 32x32
 // slot so it aligns vertically with adwIconButton controls in sibling rows.
 func adwRowTrailingIcon(icon core.Node) core.Node {

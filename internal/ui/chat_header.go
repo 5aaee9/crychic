@@ -39,6 +39,7 @@ var defaultHeaderActions = []headerAction{headerJumpDate, headerSearch, headerTr
 // Room header geometry shared by its styles and the fold computation.
 const (
 	headerPadStart         core.Points = 16
+	headerBackPadStart     core.Points = headerBackInset
 	headerPadEnd           core.Points = 12
 	headerGap              core.Points = 12
 	headerTitlePadX        core.Points = 6
@@ -54,7 +55,7 @@ const (
 	headerTitleShare                   = 0.48
 	headerActionPitch                  = headerButtonSize + headerActionGap
 	headerBaseChrome                   = headerPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap
-	headerSinglePaneChrome             = headerBaseChrome + headerButtonSize + headerTitleGap
+	headerSinglePaneChrome             = headerBackPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap + headerButtonSize + headerTitleGap
 )
 
 // normalizeHeaderActions keeps the known actions of saved in their order and
@@ -172,12 +173,16 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room) core.
 	return core.View{
 		OnLayout: func(b core.Bounds) { width.Set(b.Size.Width) },
 		StyleFunc: func() core.Style {
+			padLeft := uiPt(headerPadStart)
+			if a.isSinglePane() {
+				padLeft = uiPt(headerBackPadStart)
+			}
 			return core.Style{
-				Height:      core.Pt(uiPt(48)),
+				Height:      core.Pt(uiPt(headerBarHeight)),
 				FlexShrink:  core.NoShrink,
 				Direction:   core.Row,
 				AlignItems:  core.AlignCenter,
-				Padding:     core.Edges{Left: uiPt(headerPadStart), Right: uiPt(headerPadEnd)},
+				Padding:     core.Edges{Left: padLeft, Right: uiPt(headerPadEnd)},
 				Gap:         uiPt(headerGap),
 				Borders:     core.Edges{Bottom: 1},
 				BorderColor: a.roles().Hairline,

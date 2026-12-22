@@ -352,8 +352,9 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		}()
 	}
 
+	openedForAdd := a.addingAccount != nil && a.addingAccount.GetUntracked()
 	isAdding := func() bool {
-		return a.addingAccount != nil && a.addingAccount.Get()
+		return openedForAdd || (a.addingAccount != nil && a.addingAccount.Get())
 	}
 
 	isVerifying := func() bool {
@@ -385,14 +386,14 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			setupBackdrop(a.roles),
 
-			// Flat AdwHeaderBar: Back button on step 2, theme toggle on the right
+			// Flat AdwHeaderBar: Back button aligned at (8, 8), theme toggle on the right
 			core.View{
 				Style: core.Style{
-					Height:         core.Pt(uiPt(46)),
+					Height:         core.Pt(uiPt(headerBarHeight)),
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceBetween,
-					Padding:        edgesXY(uiPt(10), 0),
+					Padding:        edgesXY(uiPt(headerBackInset), 0),
 				},
 				Children: []core.Node{
 					core.View{
