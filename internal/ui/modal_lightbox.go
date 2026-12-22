@@ -55,6 +55,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	zoomScale := core.NewSignal[float32](cx, 1.0)
 	panX := core.NewSignal[core.Points](cx, 0)
 	panY := core.NewSignal[core.Points](cx, 0)
+	// panning is true while a drag moves a zoomed image, so the stage shows a closed hand.
+	panning := core.NewSignal(cx, false)
 	stageSize := core.NewSignal(cx, core.Size{Width: uiPt(840), Height: uiPt(520)})
 	stageRef := &core.Ref{}
 	onStageLayout := func(b core.Bounds) {
@@ -101,6 +103,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 
 	// Image editor state (crop, draw with colors, rotate 90°, undo)
 	editing := core.NewSignal(cx, false)
+	stageCursor := core.NewMemo(cx, func() core.Cursor {
+		return lightboxStageCursor(editing.Get(), zoomScale.Get(), panning.Get())
+	})
 	activeTool := core.NewSignal(cx, editorToolDraw)
 	colorIdx := core.NewSignal(cx, 0)
 	brushIdx := core.NewSignal(cx, 1) // 0=small, 1=medium, 2=large
@@ -1766,12 +1771,18 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										case core.GestureBegan:
 											panStartX = panX.Get()
 											panStartY = panY.Get()
+											panning.Set(zoomScale.Get() > 1.0)
 										case core.GestureChanged, core.GestureEnded:
 											s := zoomScale.Get()
 											if s > 1.0 {
 												nx, ny := clampPan(s, panStartX+ev.Translation.X, panStartY+ev.Translation.Y)
 												applyTransform(s, nx, ny, false)
 											}
+											if ev.Phase == core.GestureEnded {
+												panning.Set(false)
+											}
+										case core.GestureCancelled:
+											panning.Set(false)
 										}
 									},
 									OnPinch: func(ev core.GestureEvent) {
@@ -1806,6 +1817,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											Background:     a.roles().Rail,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
+											Cursor:         stageCursor.Get(),
 										}
 									},
 									Children: []core.Node{
@@ -2389,5 +2401,20 @@ func lightboxMessage(t *lightboxTarget, name string) *state.Message {
 		Body:          name,
 		MediaMime:     t.MIME,
 		MediaSize:     t.Size,
+	}
+}
+
+// lightboxStageCursor is the pointer over the image stage: an open hand while
+// a zoomed image can be dragged, a closed hand while it is being dragged.
+func lightboxStageCursor(editing bool, scale float32, panning bool) core.Cursor {
+	switch {
+	case editing:
+		return core.CursorAuto
+	case panning:
+		return core.CursorGrabbing
+	case scale > 1.0:
+		return core.CursorGrab
+	default:
+		return core.CursorAuto
 	}
 }
