@@ -76,8 +76,8 @@ func TestPassphraseVaultEnableReloadUnlockChangeDisable(t *testing.T) {
 	m, keys := loadedAccounts(t)
 	m.kdfParams = fastKDFParams
 
-	if len(keys.values) != 2 {
-		t.Fatalf("expected 2 keychain keys before enabling passphrase, got %d", len(keys.values))
+	if len(keys.Values) != 2 {
+		t.Fatalf("expected 2 keychain keys before enabling passphrase, got %d", len(keys.Values))
 	}
 	if m.PassphraseEnabled() || m.PassphraseUnlocked() {
 		t.Fatal("passphrase vault unexpectedly active")
@@ -94,8 +94,8 @@ func TestPassphraseVaultEnableReloadUnlockChangeDisable(t *testing.T) {
 	if got := m.LocalCredentialProtection(); got != LocalCredentialProtectionPassphrase {
 		t.Fatalf("LocalCredentialProtection = %v, want Passphrase", got)
 	}
-	if len(keys.values) != 0 {
-		t.Fatalf("expected keychain keys removed, got %d remaining", len(keys.values))
+	if len(keys.Values) != 0 {
+		t.Fatalf("expected keychain keys removed, got %d remaining", len(keys.Values))
 	}
 	for _, id := range []string{"a", "b"} {
 		checkOpenAccount(t, m, id)
@@ -183,8 +183,8 @@ func TestPassphraseVaultEnableReloadUnlockChangeDisable(t *testing.T) {
 	if got := m.LocalCredentialProtection(); got != LocalCredentialProtectionSystemStorage {
 		t.Fatalf("protection after disable = %v, want SystemStorage", got)
 	}
-	if len(keys.values) != 2 {
-		t.Fatalf("expected 2 keychain keys restored, got %d", len(keys.values))
+	if len(keys.Values) != 2 {
+		t.Fatalf("expected 2 keychain keys restored, got %d", len(keys.Values))
 	}
 	wraps, err := m.globalPrefs.DB().AccountKeyWraps(ctx)
 	if err != nil || len(wraps) != 0 {
@@ -211,8 +211,8 @@ func TestPassphraseVaultWithDatabaseEncryption(t *testing.T) {
 			t.Fatal(err)
 		}
 		quietAccountPresence(m)
-		if len(keys.values) != 0 {
-			t.Fatalf("keychain should remain empty, got %d", len(keys.values))
+		if len(keys.Values) != 0 {
+			t.Fatalf("keychain should remain empty, got %d", len(keys.Values))
 		}
 		for _, id := range []string{"a", "b"} {
 			checkOpenAccount(t, m, id)
@@ -250,8 +250,8 @@ func TestPassphraseVaultWithDatabaseEncryption(t *testing.T) {
 		if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 			t.Fatal(err)
 		}
-		if len(keys.values) != 0 {
-			t.Fatalf("expected keychain cleared, got %d", len(keys.values))
+		if len(keys.Values) != 0 {
+			t.Fatalf("expected keychain cleared, got %d", len(keys.Values))
 		}
 		m = reloadAccountsWithKDF(t, m, keys)
 		if err := m.UnlockPassphrase(ctx, "vault-pass"); err != nil {
@@ -284,8 +284,8 @@ func TestPassphraseVaultNewAccountAndCleanup(t *testing.T) {
 	if _, ok, err := m.globalPrefs.DB().AccountKeyWrap(ctx, pending.ID); err != nil || !ok {
 		t.Fatalf("expected wrap for pending account %s: (%v, %v)", pending.ID, ok, err)
 	}
-	if len(keys.values) != 0 {
-		t.Fatalf("new account wrote to keychain: %d", len(keys.values))
+	if len(keys.Values) != 0 {
+		t.Fatalf("new account wrote to keychain: %d", len(keys.Values))
 	}
 	if err := m.CancelPendingAccount(ctx); err != nil {
 		t.Fatal(err)
@@ -342,12 +342,12 @@ func TestPassphraseVaultDisableFailurePreservesVault(t *testing.T) {
 	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 		t.Fatal(err)
 	}
-	keys.writeErr = core.ErrSecretsUnavailable
+	keys.WriteErr = core.ErrSecretsUnavailable
 	if err := m.DisablePassphrase(ctx, "vault-pass"); !errors.Is(err, ErrDatabaseEncryptionUnavailable) {
 		t.Fatalf("DisablePassphrase without secure store = %v, want ErrDatabaseEncryptionUnavailable", err)
 	}
-	if !m.PassphraseEnabled() || !m.PassphraseUnlocked() || len(keys.values) != 0 {
-		t.Fatalf("failed disable mutated vault or keychain: enabled=%v unlocked=%v keys=%d", m.PassphraseEnabled(), m.PassphraseUnlocked(), len(keys.values))
+	if !m.PassphraseEnabled() || !m.PassphraseUnlocked() || len(keys.Values) != 0 {
+		t.Fatalf("failed disable mutated vault or keychain: enabled=%v unlocked=%v keys=%d", m.PassphraseEnabled(), m.PassphraseUnlocked(), len(keys.Values))
 	}
 	for _, id := range []string{"a", "b"} {
 		checkOpenAccount(t, m, id)

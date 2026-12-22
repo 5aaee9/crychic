@@ -6,6 +6,7 @@ package matrix
 import (
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
+	"crychic/internal/secretstore/secretstoretest"
 	"encoding/json/v2"
 	"errors"
 	"github.com/rs/zerolog"
@@ -135,7 +136,7 @@ func TestGuestUpgrade(t *testing.T) {
 			defer srv.Close()
 			d := accountTestDirs(t)
 			ctx := t.Context()
-			keys := &testSecrets{}
+			keys := &secretstoretest.Faulty{}
 			open := func() *AccountManager {
 				return NewAccountManager(d, configtest.OpenPrefsStore(t, d), zerolog.Nop(), keys)
 			}

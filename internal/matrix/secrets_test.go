@@ -17,27 +17,6 @@ import (
 	"crychic/internal/secretstore/secretstoretest"
 )
 
-type testSecrets struct {
-	values            map[string]string
-	readErr, writeErr error
-}
-
-func (s *testSecrets) Get(name string) (string, bool, error) {
-	value, ok := s.values[name]
-	return value, ok, s.readErr
-}
-func (s *testSecrets) Set(name, value string) error {
-	if s.writeErr != nil {
-		return s.writeErr
-	}
-	if s.values == nil {
-		s.values = make(map[string]string)
-	}
-	s.values[name] = value
-	return nil
-}
-func (s *testSecrets) Delete(name string) error { delete(s.values, name); return nil }
-
 func loadKey(t *testing.T, path string, store secretstore.Store) ([]byte, bool, error) {
 	t.Helper()
 	return loadOrCreatePickleKey(path, store, zerolog.Nop())
@@ -46,7 +25,7 @@ func loadKey(t *testing.T, path string, store secretstore.Store) ([]byte, bool, 
 func TestDeletePickleKeyRemovesKeyWithoutCreatingSecretsID(t *testing.T) {
 	t.Parallel()
 	d := t.TempDir()
-	s := &testSecrets{}
+	s := &secretstoretest.Faulty{}
 	if err := deletePickleKey(d, s); err != nil {
 		t.Fatal(err)
 	}
@@ -54,10 +33,10 @@ func TestDeletePickleKeyRemovesKeyWithoutCreatingSecretsID(t *testing.T) {
 		t.Fatalf("unexpected secrets.id: %v", err)
 	}
 	loadKey(t, filepath.Join(d, "pickle.key"), s)
-	if len(s.values) != 1 {
+	if len(s.Values) != 1 {
 		t.Fatal("missing key")
 	}
-	if err := deletePickleKey(d, s); err != nil || len(s.values) != 0 {
+	if err := deletePickleKey(d, s); err != nil || len(s.Values) != 0 {
 		t.Fatalf("key not removed: %v", err)
 	}
 }
@@ -70,7 +49,7 @@ func TestSecurePickleKeyMigrationRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	// A refused move keeps the key file in use.
-	store := &testSecrets{writeErr: errors.New("locked")}
+	store := &secretstoretest.Faulty{WriteErr: errors.New("locked")}
 	got, secure, err := loadKey(t, path, store)
 	if err != nil || secure || !bytes.Equal(got, key) {
 		t.Fatalf("refused move: secure=%v err=%v", secure, err)
@@ -78,7 +57,7 @@ func TestSecurePickleKeyMigrationRetry(t *testing.T) {
 	if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, key) {
 		t.Fatal("legacy key changed after failure")
 	}
-	store.writeErr = nil
+	store.WriteErr = nil
 	got, secure, err = loadKey(t, path, store)
 	if err != nil || !secure || !bytes.Equal(got, key) {
 		t.Fatalf("migration: secure=%v err=%v", secure, err)
@@ -104,9 +83,9 @@ func TestSecurePickleKeyMigrationRetry(t *testing.T) {
 
 func TestSecurePickleKeyUnavailableKeepsFile(t *testing.T) {
 	t.Parallel()
-	for _, store := range []*testSecrets{
-		{readErr: core.ErrSecretsUnavailable},
-		{writeErr: core.ErrSecretsUnavailable},
+	for _, store := range []*secretstoretest.Faulty{
+		{ReadErr: core.ErrSecretsUnavailable},
+		{WriteErr: core.ErrSecretsUnavailable},
 	} {
 		dir := t.TempDir()
 		path := filepath.Join(dir, "pickle.key")
@@ -134,7 +113,7 @@ func TestSecurePickleKeyUnavailableKeepsMissingKeyAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "pickle.key")
-	if _, _, err := loadKey(t, path, &testSecrets{readErr: core.ErrSecretsUnavailable}); err == nil {
+	if _, _, err := loadKey(t, path, &secretstoretest.Faulty{ReadErr: core.ErrSecretsUnavailable}); err == nil {
 		t.Fatal("replaced a key that secure storage cannot reach")
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
@@ -145,7 +124,7 @@ func TestSecurePickleKeyUnavailableKeepsMissingKeyAnError(t *testing.T) {
 func TestSecurePickleKeyCreateFailure(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "pickle.key")
-	if _, _, err := loadKey(t, path, &testSecrets{writeErr: errors.New("dismissed")}); err == nil {
+	if _, _, err := loadKey(t, path, &secretstoretest.Faulty{WriteErr: errors.New("dismissed")}); err == nil {
 		t.Fatal("expected create failure")
 	}
 	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
@@ -189,21 +168,21 @@ func TestSecurePickleKeyFailurePreservesData(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "pickle.key")
-	store := &testSecrets{readErr: errors.New("unavailable")}
+	store := &secretstoretest.Faulty{ReadErr: errors.New("unavailable")}
 	if _, _, err := loadKey(t, path, store); err == nil {
 		t.Fatal("expected read failure")
 	}
-	if len(store.values) != 0 {
+	if len(store.Values) != 0 {
 		t.Fatal("wrote after a read failure")
 	}
-	store.readErr = nil
+	store.ReadErr = nil
 	if err := os.WriteFile(filepath.Join(dir, "matrix.db"), []byte("existing database"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := loadKey(t, path, store); err == nil {
 		t.Fatal("replaced a missing key for existing data")
 	}
-	if len(store.values) != 0 {
+	if len(store.Values) != 0 {
 		t.Fatal("generated a replacement key")
 	}
 }

@@ -21,6 +21,7 @@ import (
 	"crychic/internal/connstate"
 	"crychic/internal/dbguard"
 	"crychic/internal/hicli/database"
+	"crychic/internal/secretstore/secretstoretest"
 	"crychic/internal/state"
 )
 
@@ -29,7 +30,7 @@ func accountTestDirs(t *testing.T) config.Dirs {
 	return config.Dirs{Config: t.TempDir(), Data: t.TempDir(), Cache: t.TempDir(), Logs: t.TempDir()}
 }
 
-func seedStoredAccount(t *testing.T, d config.Dirs, user id.UserID, keys *testSecrets) {
+func seedStoredAccount(t *testing.T, d config.Dirs, user id.UserID, keys *secretstoretest.Faulty) {
 	t.Helper()
 	if err := config.EnsureDirs(d); err != nil {
 		t.Fatal(err)
@@ -53,10 +54,10 @@ func seedStoredAccount(t *testing.T, d config.Dirs, user id.UserID, keys *testSe
 	}
 }
 
-func loadedAccounts(t *testing.T) (*AccountManager, *testSecrets) {
+func loadedAccounts(t *testing.T) (*AccountManager, *secretstoretest.Faulty) {
 	t.Helper()
 	d := accountTestDirs(t)
-	keys := &testSecrets{}
+	keys := &secretstoretest.Faulty{}
 	reg := config.AccountRegistry{ActiveAccountID: "a"}
 	for _, key := range []string{"a", "b"} {
 		dirs, err := config.AccountDirs(d, key)
@@ -94,7 +95,7 @@ func savedAccounts(t *testing.T, m *AccountManager) config.AccountRegistry {
 func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
 	t.Parallel()
 	d := accountTestDirs(t)
-	keys := &testSecrets{}
+	keys := &secretstoretest.Faulty{}
 	seedStoredAccount(t, d, "@alice:example.org", keys)
 	p := config.DefaultPreferences()
 	p.PrivateReadReceipts = true
@@ -134,7 +135,7 @@ func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
 func TestAccountManagerResumesPendingPrefsMigration(t *testing.T) {
 	t.Parallel()
 	d := accountTestDirs(t)
-	keys := &testSecrets{}
+	keys := &secretstoretest.Faulty{}
 	const accID = "migrated"
 	accDirs, err := config.AccountDirs(d, accID)
 	if err != nil {
@@ -173,7 +174,7 @@ func TestAccountManagerResumesPendingPrefsMigration(t *testing.T) {
 func TestAccountManagerPreflightBlocksBeforeUpgradingAnyAccount(t *testing.T) {
 	t.Parallel()
 	d := accountTestDirs(t)
-	keys := &testSecrets{}
+	keys := &secretstoretest.Faulty{}
 	dirsA, err := config.AccountDirs(d, "a")
 	if err != nil {
 		t.Fatal(err)
@@ -241,14 +242,14 @@ func TestAccountManagerPreflightBlocksBeforeUpgradingAnyAccount(t *testing.T) {
 func TestAccountManagerDropsEmptyMigration(t *testing.T) {
 	t.Parallel()
 	d := accountTestDirs(t)
-	keys := &testSecrets{}
+	keys := &secretstoretest.Faulty{}
 	seedStoredAccount(t, d, "", keys)
 	m := NewAccountManager(d, configtest.PrefsStore(t, d.Data, config.DefaultPreferences()), zerolog.Nop(), keys)
 	defer m.FlushAndStop()
 	if err := m.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if m.AccountCount() != 0 || len(savedAccounts(t, m).Accounts) != 0 || len(keys.values) != 0 {
+	if m.AccountCount() != 0 || len(savedAccounts(t, m).Accounts) != 0 || len(keys.Values) != 0 {
 		t.Fatal("empty session retained")
 	}
 }
@@ -350,11 +351,11 @@ func TestAccountManagerLogoutFallbackAndCleanup(t *testing.T) {
 			switched = next == "b" && m.ActiveSession() == b && a.account().LoggedIn
 		}
 	})
-	if next, err := m.LogoutAccount(t.Context(), "a"); err != nil || next != "b" || !switched || len(keys.values) != 1 || !b.account().LoggedIn {
+	if next, err := m.LogoutAccount(t.Context(), "a"); err != nil || next != "b" || !switched || len(keys.Values) != 1 || !b.account().LoggedIn {
 		t.Fatalf("logout: %q %v", next, err)
 	}
 	checkAccountRemoved(t, a)
-	if next, err := m.LogoutAccount(t.Context(), "b"); err != nil || next != "" || m.ActiveAccountID() != "" || m.AccountCount() != 0 || len(keys.values) != 0 || len(savedAccounts(t, m).Accounts) != 0 {
+	if next, err := m.LogoutAccount(t.Context(), "b"); err != nil || next != "" || m.ActiveAccountID() != "" || m.AccountCount() != 0 || len(keys.Values) != 0 || len(savedAccounts(t, m).Accounts) != 0 {
 		t.Fatalf("last logout: %q %v", next, err)
 	}
 	checkAccountRemoved(t, b)
@@ -530,13 +531,13 @@ func TestLockedAccountIsolation(t *testing.T) {
 				t.Fatal(err)
 			}
 			key := string(profile) + "/" + pickleKeySecret
-			saved := keys.values[key]
+			saved := keys.Values[key]
 			if saved == "" {
 				t.Fatal("missing fixture key")
 			}
-			delete(keys.values, key)
+			delete(keys.Values, key)
 			if all {
-				keys.readErr = errors.New("vault unavailable")
+				keys.ReadErr = errors.New("vault unavailable")
 			}
 			m := NewAccountManager(old.baseDirs, old.globalPrefs, zerolog.Nop(), keys)
 			defer m.FlushAndStop()
@@ -561,8 +562,8 @@ func TestLockedAccountIsolation(t *testing.T) {
 			if len(reg.Accounts) != 2 || reg.Accounts[0].UserID != "@a:example.org" || m.Summaries()[0].Unlocking {
 				t.Fatal("failed retry changed registry or stayed busy")
 			}
-			keys.readErr = nil
-			keys.values[key] = saved
+			keys.ReadErr = nil
+			keys.Values[key] = saved
 			if err = m.RetryUnlock(ctx, "a"); err != nil {
 				t.Fatal(err)
 			}
@@ -592,7 +593,7 @@ func quietAccountPresence(m *AccountManager) {
 	}
 }
 
-func reloadAccounts(t *testing.T, old *AccountManager, keys *testSecrets) *AccountManager {
+func reloadAccounts(t *testing.T, old *AccountManager, keys *secretstoretest.Faulty) *AccountManager {
 	t.Helper()
 	old.FlushAndStop()
 	m := NewAccountManager(old.baseDirs, old.globalPrefs, zerolog.Nop(), keys)
@@ -664,7 +665,7 @@ func TestAccountManagerSetDatabaseEncryptionPreflightFailure(t *testing.T) {
 	t.Parallel()
 	m, keys := loadedAccounts(t)
 	a, b := m.ActiveSession(), m.Session("b")
-	keys.readErr = core.ErrSecretsUnavailable
+	keys.ReadErr = core.ErrSecretsUnavailable
 	if err := m.SetDatabaseEncryption(t.Context(), true); !errors.Is(err, ErrDatabaseEncryptionUnavailable) {
 		t.Fatalf("preflight: %v", err)
 	}
@@ -692,7 +693,7 @@ func TestAccountManagerSetDatabaseEncryptionRefusesLockedAccounts(t *testing.T) 
 	if err := m.SetDatabaseEncryption(t.Context(), true); err != nil {
 		t.Fatal(err)
 	}
-	delete(keys.values, accountPickleSecret(t, m.Session("b")))
+	delete(keys.Values, accountPickleSecret(t, m.Session("b")))
 	quietAccountPresence(m)
 	m = reloadAccounts(t, m, keys)
 	if !m.HasLockedAccounts() || m.Session("b") != nil {
@@ -723,7 +724,7 @@ func TestAccountManagerNewAccountInheritsEncryption(t *testing.T) {
 	if err := m.CancelPendingAccount(ctx); err != nil {
 		t.Fatal(err)
 	}
-	keys.writeErr = core.ErrSecretsUnavailable
+	keys.WriteErr = core.ErrSecretsUnavailable
 	if s, err := m.BeginAddAccount(ctx); !errors.Is(err, ErrDatabaseEncryptionUnavailable) || s != nil || m.PendingSession() != nil {
 		t.Fatalf("add without secure storage: %v", err)
 	}
@@ -744,10 +745,10 @@ func TestAccountManagerRetryUnlockAllAndRemoveLockedAccount(t *testing.T) {
 		t.Fatal("accepted removal of open account")
 	}
 	ka, kb := accountPickleSecret(t, a), accountPickleSecret(t, b)
-	if keys.values[ka] == "" || keys.values[kb] == "" {
+	if keys.Values[ka] == "" || keys.Values[kb] == "" {
 		t.Fatal("missing fixture keys")
 	}
-	keys.readErr = core.ErrSecretsUnavailable
+	keys.ReadErr = core.ErrSecretsUnavailable
 	quietAccountPresence(m)
 	m = reloadAccounts(t, m, keys)
 	if len(m.Sessions()) != 0 || m.AccountCount() != 2 {
@@ -761,13 +762,13 @@ func TestAccountManagerRetryUnlockAllAndRemoveLockedAccount(t *testing.T) {
 	if len(reg.Accounts) != 1 || reg.Accounts[0].ID != "b" || !m.HasLockedAccounts() || m.AccountCount() != 1 {
 		t.Fatal("expected only locked b after removal")
 	}
-	if _, ok := keys.values[ka]; ok || keys.values[kb] == "" {
+	if _, ok := keys.Values[ka]; ok || keys.Values[kb] == "" {
 		t.Fatal("wrong secure keys after removal")
 	}
 	if mode, err := m.globalPrefs.DB().DatabaseMode(ctx, "a"); err != nil || mode != "plain" {
 		t.Fatalf("removed account mode: %q, %v", mode, err)
 	}
-	keys.readErr = nil
+	keys.ReadErr = nil
 	if err := m.RetryUnlockAll(ctx); err != nil {
 		t.Fatal(err)
 	}

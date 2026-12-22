@@ -21,12 +21,13 @@ import (
 	"crychic/internal/config/configtest"
 	"crychic/internal/dbguard"
 	"crychic/internal/hicli"
+	"crychic/internal/secretstore/secretstoretest"
 )
 
-func encryptionFixture(t *testing.T) (config.Dirs, *testSecrets) {
+func encryptionFixture(t *testing.T) (config.Dirs, *secretstoretest.Faulty) {
 	t.Helper()
 	dirs := config.Dirs{Data: t.TempDir(), Cache: t.TempDir()}
-	store := &testSecrets{}
+	store := &secretstoretest.Faulty{}
 	if _, secure, err := loadKey(t, filepath.Join(dirs.Data, "pickle.key"), store); err != nil || !secure {
 		t.Fatal(err)
 	}
@@ -124,18 +125,18 @@ func TestDatabaseEncryptionFailsClosed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for id := range store.values {
-		store.values[id] = strings.Repeat("11", 32)
+	for id := range store.Values {
+		store.Values[id] = strings.Repeat("11", 32)
 	}
 	if err = MigrateDatabaseEncryption(t.Context(), dirs, store, false); err == nil {
 		t.Fatal("wrong key")
 	}
-	store.values = nil
+	store.Values = nil
 	if err = MigrateDatabaseEncryption(t.Context(), dirs, store, false); err == nil {
 		t.Fatal("missing key")
 	}
 	after, err := os.ReadFile(path)
-	if err != nil || !bytes.Equal(before, after) || len(store.values) > 0 {
+	if err != nil || !bytes.Equal(before, after) || len(store.Values) > 0 {
 		t.Fatal("missing key replaced data or generated another key")
 	}
 }
@@ -308,11 +309,11 @@ func TestDatabaseModeRecovery(t *testing.T) {
 	db := configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()).DB()
 	prefs := config.NewAccountPrefsStore(db, "a", config.AccountPreferences{})
 	s := &Service{dirs: dirs, secrets: vault, prefs: prefs}
-	vault.readErr = core.ErrSecretsUnavailable
+	vault.ReadErr = core.ErrSecretsUnavailable
 	if err := s.ScheduleDatabaseEncryption(true); !errors.Is(err, core.ErrSecretsUnavailable) {
 		t.Fatal(err)
 	}
-	vault.readErr = nil
+	vault.ReadErr = nil
 	if err := s.ScheduleDatabaseEncryption(true); err != nil {
 		t.Fatal(err)
 	}
@@ -320,14 +321,14 @@ func TestDatabaseModeRecovery(t *testing.T) {
 	if err := MigrateDatabaseEncryption(t.Context(), dirs, vault, true); err != nil {
 		t.Fatal(err)
 	}
-	vault.readErr = core.ErrSecretsUnavailable
+	vault.ReadErr = core.ErrSecretsUnavailable
 	if _, err := prepareAccountDatabases(t.Context(), dirs, vault, prefs); !errors.Is(err, core.ErrSecretsUnavailable) {
 		t.Fatal(err)
 	}
 	if mode, err := s.DatabaseMode(); err != nil || mode != DatabaseEnablePending {
 		t.Fatal(mode, err)
 	}
-	vault.readErr = nil
+	vault.ReadErr = nil
 	keys, err := prepareAccountDatabases(t.Context(), dirs, vault, prefs)
 	if err != nil {
 		t.Fatal(err)
@@ -336,7 +337,7 @@ func TestDatabaseModeRecovery(t *testing.T) {
 	if mode, err := s.DatabaseMode(); err != nil || mode != DatabaseEncrypted {
 		t.Fatal(mode, err)
 	}
-	vault.readErr = core.ErrSecretsUnavailable
+	vault.ReadErr = core.ErrSecretsUnavailable
 	if _, err = prepareAccountDatabases(t.Context(), dirs, vault, prefs); !errors.Is(err, core.ErrSecretsUnavailable) {
 		t.Fatal(err)
 	}
