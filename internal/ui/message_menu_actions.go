@@ -57,10 +57,6 @@ func (a *App) retryFailedMessage(m *state.Message) {
 	}()
 }
 
-func canRerequestKey(m *state.Message) bool {
-	return m != nil && !m.IsRedacted && m.DecryptionError != "" && m.MegolmSessionID != "" && m.RoomID != "" && m.Sender != ""
-}
-
 func (a *App) rerequestKeyMenuEntry(msgAt func() *state.Message) messageMenuEntry {
 	return menuItemEntry(messageMenuAction{
 		ID: "rerequest-key", Icon: lucide.RotateCw, Label: locales.MsgRerequestKey,

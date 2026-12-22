@@ -11,10 +11,6 @@ import (
 	"crychic/internal/state"
 )
 
-// threadSummaryRowHeight is the estimated height of a thread summary row,
-// including its top margin.
-const threadSummaryRowHeight = core.Points(37)
-
 // threadSummaryRow shows a thread root's reply count and latest reply under
 // the root message, and opens the thread when pressed.
 func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSummary, unreadAt func() state.UnreadCounts, msgAt func() *state.Message) core.Node {

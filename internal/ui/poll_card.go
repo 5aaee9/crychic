@@ -34,10 +34,6 @@ const (
 	pollAnswerMaxLine = 3
 )
 
-func isPollMessage(m *state.Message) bool {
-	return m != nil && !m.IsRedacted && m.Poll != nil
-}
-
 // pollResultsShown reports whether the counts of p may be shown to a user
 // whose own choice is own: an undisclosed poll shows them only once it has
 // ended, a disclosed one also once the user has voted.
