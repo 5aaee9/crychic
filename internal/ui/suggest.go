@@ -9,17 +9,19 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/media"
 	"crychic/internal/state"
 )
 
 // composerSuggestItem represents a single entry in the reusable composer
-// autocomplete popup (used for slash commands and @user mentions).
+// autocomplete popup (used for slash commands, mentions, rooms, and emojis).
 type composerSuggestItem struct {
 	ID          string
 	Label       string
@@ -33,6 +35,10 @@ type composerSuggestItem struct {
 	AvatarColor int
 	HasAvatar   bool
 	IsSpace     bool
+	// Optional emoji or custom inline emote preview fields.
+	EmojiGlyph string
+	EmoteMXC   id.ContentURIString
+	EmoteMIME  string
 }
 
 // slashSuggestItems lists the built-in slash commands and the commands of
@@ -285,6 +291,210 @@ func (a *App) roomSuggestItems(cx *core.Scope, query string) []composerSuggestIt
 	return out
 }
 
+func (a *App) emojiSuggestItems(cx *core.Scope, roomID id.RoomID, query string) []composerSuggestItem {
+	q := strings.ToLower(strings.TrimSpace(query))
+	if len(q) < 2 || strings.Contains(q, ":") {
+		return nil
+	}
+
+	const maxEmojiSuggestResults = 25
+	var customExact, customPrefix, customOther []composerSuggestItem
+	if packs := a.customEmojiPacks(roomID); len(packs) > 0 {
+		index := matrix.NewEmoteIndex(packs)
+		seenTokens := make(map[string]struct{})
+		for _, pack := range packs {
+			packLower := strings.ToLower(pack.Name)
+			for _, em := range pack.Emojis {
+				if em.Shortcode == "" || em.URL == "" {
+					continue
+				}
+				token := index.TokenFor(pack, em)
+				if token == "" {
+					continue
+				}
+				if _, dup := seenTokens[token]; dup {
+					continue
+				}
+				seenTokens[token] = struct{}{}
+				sc := strings.ToLower(em.Shortcode)
+				tok := strings.ToLower(token)
+				body := strings.ToLower(em.Body)
+				item := composerSuggestItem{
+					ID:          "emote:" + token,
+					Label:       ":" + token + ":",
+					Description: pack.Name,
+					Insert:      ":" + token + ": ",
+					EmoteMXC:    em.URL,
+					EmoteMIME:   em.MIME,
+				}
+				switch {
+				case sc == q || tok == q:
+					customExact = append(customExact, item)
+				case strings.HasPrefix(sc, q) || strings.HasPrefix(tok, q):
+					customPrefix = append(customPrefix, item)
+				case strings.Contains(sc, q) || strings.Contains(tok, q) || strings.Contains(body, q) || (packLower != "" && strings.Contains(packLower, q)):
+					customOther = append(customOther, item)
+				}
+			}
+		}
+	}
+
+	lang := cx.Env().Locale()
+	emojiLabel := locales.PickerTabEmoji(cx)
+	seenUnicode := make(map[string]struct{})
+	var unicodeExact, unicodeSearch []composerSuggestItem
+	if em, ok := base.EmojiByShortcode(q, lang); ok && em.Emoji != "" {
+		seenUnicode[em.Emoji] = struct{}{}
+		desc := em.Name
+		if desc == "" {
+			desc = emojiLabel
+		}
+		unicodeExact = append(unicodeExact, composerSuggestItem{
+			ID:          "emoji:" + em.Emoji,
+			Label:       ":" + q + ":",
+			Description: desc,
+			Insert:      em.Emoji + " ",
+			EmojiGlyph:  em.Emoji,
+		})
+	}
+	for _, em := range base.SearchEmojis(q, lang) {
+		if em.Emoji == "" {
+			continue
+		}
+		if _, dup := seenUnicode[em.Emoji]; dup {
+			continue
+		}
+		seenUnicode[em.Emoji] = struct{}{}
+		label := em.Name
+		if label == "" {
+			label = em.Emoji
+		}
+		unicodeSearch = append(unicodeSearch, composerSuggestItem{
+			ID:          "emoji:" + em.Emoji,
+			Label:       label,
+			Description: emojiLabel,
+			Insert:      em.Emoji + " ",
+			EmojiGlyph:  em.Emoji,
+		})
+		if len(unicodeSearch) >= maxEmojiSuggestResults {
+			break
+		}
+	}
+
+	out := make([]composerSuggestItem, 0, maxEmojiSuggestResults)
+	appendCapped := func(items []composerSuggestItem) {
+		if rem := maxEmojiSuggestResults - len(out); rem > 0 {
+			if len(items) > rem {
+				items = items[:rem]
+			}
+			out = append(out, items...)
+		}
+	}
+	appendCapped(customExact)
+	appendCapped(customPrefix)
+	appendCapped(customOther)
+	appendCapped(unicodeExact)
+	appendCapped(unicodeSearch)
+	return out
+}
+
+func (a *App) composerSuggestLeading(itemFn func() composerSuggestItem) core.Node {
+	return core.Group{
+		core.Show{
+			When: func() bool { return itemFn().HasAvatar },
+			Then: func(avCx *core.Scope) core.Node {
+				return core.Show{
+					When: func() bool { return itemFn().IsSpace },
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwAvatar(
+							cx,
+							func() id.ContentURIString { return itemFn().AvatarMXC },
+							func() string { return itemFn().AvatarAbbr },
+							func() int { return itemFn().AvatarColor },
+							uiPt(24),
+							uiPt(6),
+							uiPt(10),
+						)
+					},
+					Else: func(cx *core.Scope) core.Node {
+						return a.adwAvatar(
+							cx,
+							func() id.ContentURIString { return itemFn().AvatarMXC },
+							func() string { return itemFn().AvatarAbbr },
+							func() int { return itemFn().AvatarColor },
+							uiPt(24),
+							uiPt(999),
+							uiPt(10),
+						)
+					},
+				}
+			},
+		},
+		core.Show{
+			When: func() bool { return !itemFn().HasAvatar && itemFn().EmojiGlyph != "" },
+			Then: func(*core.Scope) core.Node {
+				return core.View{
+					Style: core.Style{
+						Width:          core.Pt(uiPt(24)),
+						Height:         core.Pt(uiPt(24)),
+						FlexShrink:     core.NoShrink,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					},
+					Children: []core.Node{
+						core.Text{
+							ContentFunc: func() string { return itemFn().EmojiGlyph },
+							StyleFunc: func() core.Style {
+								return core.Style{FontSize: uiPt(18), LineHeight: uiPt(22)}
+							},
+						},
+					},
+				}
+			},
+		},
+		core.Show{
+			When: func() bool { return !itemFn().HasAvatar && itemFn().EmojiGlyph == "" && itemFn().EmoteMXC != "" },
+			Then: func(emCx *core.Scope) core.Node {
+				image := a.trackMedia(emCx, func() media.Ref {
+					it := itemFn()
+					return media.Ref{MXC: it.EmoteMXC, MIME: it.EmoteMIME, Use: media.Emoji, Size: customEmojiThumbMaxEdge}
+				}, nil)
+				return image.View(mediaViewSpec{
+					Fit:    core.Contain,
+					Style:  core.Style{Width: core.Pt(uiPt(24)), Height: core.Pt(uiPt(24)), FlexShrink: core.NoShrink},
+					Failed: a.mediaFailedIcon(uiPt(14)),
+					Placeholder: func(*core.Scope) core.Node {
+						return core.Icon{
+							SVG: lucide.Image(),
+							StyleFunc: func() core.Style {
+								return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted}
+							},
+						}
+					},
+				})
+			},
+		},
+		core.Show{
+			When: func() bool {
+				it := itemFn()
+				return !it.HasAvatar && it.EmojiGlyph == "" && it.EmoteMXC == "" && it.Icon != nil
+			},
+			Then: func(*core.Scope) core.Node {
+				return core.Icon{
+					SVG: itemFn().Icon(),
+					StyleFunc: func() core.Style {
+						return core.Style{
+							FontSize:   uiPt(14),
+							Color:      a.roles().TextSecondary,
+							FlexShrink: core.NoShrink,
+						}
+					},
+				}
+			},
+		},
+	}
+}
+
 // composerSuggestPopup renders a reusable Libadwaita autocomplete popup
 // anchored to suggest's caret. Tab / Shift+Tab (and Down / Up) iterate through
 // suggestions, Enter accepts the highlighted item, and Escape dismisses it.
@@ -441,53 +651,7 @@ func (a *App) composerSuggestPopup(
 											}
 										},
 										Children: []core.Node{
-											core.Show{
-												When: func() bool { return itemFn().HasAvatar },
-												Then: func(avCx *core.Scope) core.Node {
-													return core.Show{
-														When: func() bool { return itemFn().IsSpace },
-														Then: func(cx *core.Scope) core.Node {
-															return a.adwAvatar(
-																cx,
-																func() id.ContentURIString { return itemFn().AvatarMXC },
-																func() string { return itemFn().AvatarAbbr },
-																func() int { return itemFn().AvatarColor },
-																uiPt(24),
-																uiPt(6),
-																uiPt(10),
-															)
-														},
-														Else: func(cx *core.Scope) core.Node {
-															return a.adwAvatar(
-																cx,
-																func() id.ContentURIString { return itemFn().AvatarMXC },
-																func() string { return itemFn().AvatarAbbr },
-																func() int { return itemFn().AvatarColor },
-																uiPt(24),
-																uiPt(999),
-																uiPt(10),
-															)
-														},
-													}
-												},
-												Else: func(*core.Scope) core.Node {
-													return core.Show{
-														When: func() bool { return itemFn().Icon != nil },
-														Then: func(*core.Scope) core.Node {
-															return core.Icon{
-																SVG: itemFn().Icon(),
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize:   uiPt(14),
-																		Color:      a.roles().TextSecondary,
-																		FlexShrink: core.NoShrink,
-																	}
-																},
-															}
-														},
-													}
-												},
-											},
+											a.composerSuggestLeading(itemFn),
 											core.View{
 												Style: core.Style{
 													Direction:  core.Column,

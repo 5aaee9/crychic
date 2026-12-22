@@ -81,6 +81,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			{Text: "/", AtStart: true, AllowSpaces: true},
 			{Text: "@"},
 			{Text: "#"},
+			{Text: ":"},
 		},
 	})
 	suggestPopup, suggestShown := a.composerSuggestPopup(cx, suggest, func(trigger, query string) []composerSuggestItem {
@@ -91,6 +92,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			return a.mentionSuggestItems(cx, a.selectedRoom.Get(), query)
 		case "#":
 			return a.roomSuggestItems(cx, query)
+		case ":":
+			return a.emojiSuggestItems(cx, a.selectedRoom.Get(), query)
 		default:
 			return nil
 		}

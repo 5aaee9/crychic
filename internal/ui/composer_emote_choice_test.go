@@ -184,6 +184,59 @@ func TestComposerEmoteChoiceUnicodeEmojiCollision(t *testing.T) {
 	})
 }
 
+func TestComposerEmojiAutocomplete(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		packs := []state.CustomEmojiPack{
+			{ID: "a", Name: "Cats", RoomID: "!cats:example.org", RoomName: "Cat Club", Emojis: []state.CustomEmoji{
+				{Shortcode: "wave", URL: "mxc://example.org/wave"},
+				{Shortcode: "blobcat", URL: "mxc://example.org/blobcat"},
+			}},
+		}
+		a, app, _ := emoteChoiceTestApp(t, packs)
+
+		// Single-char ASCII queries do not open suggestions (so :D / :) stay plain).
+		app.Type("text:Message Emotes", ":w")
+		app.Advance(0)
+		if len(app.Query("id:composer-suggest-popup")) != 0 {
+			t.Fatal("popup opened for 1-char query :w")
+		}
+
+		// Two+ chars open suggestions with both custom inline emotes and Unicode emoji.
+		app.Type("text::w", "ave")
+		app.Advance(0)
+		app.Find("id:composer-suggest-popup")
+		app.Find("id:composer-suggest-popup >> text::wave/cats:")
+		app.Find("id:composer-suggest-popup >> text::wave:")
+
+		// Accepting the highlighted custom emote inserts its unique :token: and closes the popup.
+		app.Key("enter")
+		app.Advance(0)
+		if got := a.composer.text.Get(); got != ":wave/cats: " {
+			t.Fatalf("after accepting custom emote = %q, want %q", got, ":wave/cats: ")
+		}
+		if len(app.Query("id:composer-suggest-popup")) != 0 {
+			t.Fatal("popup stayed open after accepting custom emote")
+		}
+
+		// Unicode emoji autocomplete inserts the glyph.
+		app.Type("text::wave/cats: ", ":smile")
+		app.Advance(0)
+		app.Find("id:composer-suggest-popup >> text::smile:")
+		app.Key("enter")
+		app.Advance(0)
+		if got := a.composer.text.Get(); got != ":wave/cats: 😄 " {
+			t.Fatalf("after accepting unicode emoji = %q, want %q", got, ":wave/cats: 😄 ")
+		}
+
+		// Closing the shortcode with ':' dismisses the popup.
+		app.Type("text::wave/cats: 😄 ", ":blobcat:")
+		app.Advance(0)
+		if len(app.Query("id:composer-suggest-popup")) != 0 {
+			t.Fatal("popup stayed open after closing colon")
+		}
+	})
+}
+
 func TestDraftRendersEmotes(t *testing.T) {
 	for text, want := range map[string]bool{
 		"hello :wave:":         true,
