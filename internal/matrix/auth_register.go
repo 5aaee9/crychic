@@ -570,8 +570,6 @@ func registerFallbackURL(cli *mautrix.Client, uia *mautrix.RespUserInteractive, 
 	))
 }
 
-func (s *Service) IsGuest() bool { return s != nil && s.client.IsGuest() }
-
 func (s *Service) RegisterGuest(ctx context.Context, homeserverURL string) error {
 	if s.client == nil {
 		return mxerr.ErrClientUnavailable

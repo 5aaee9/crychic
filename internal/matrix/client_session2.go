@@ -10,50 +10,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
-
-	"maunium.net/go/mautrix/id"
 )
-
-// Login authenticates with a Matrix homeserver using username + password.
-func (s *Service) Login(ctx context.Context, homeserver, username, password string) error {
-	hs := strings.TrimSpace(homeserver)
-	if hs == "" && strings.HasPrefix(username, "@") {
-		if _, domain, err := id.UserID(username).Parse(); err == nil && domain != "" {
-			hs = domain
-		}
-	}
-	if hs == "" {
-		return errors.New("homeserver URL is required")
-	}
-	hs, err := resolveHomeserver(ctx, hs)
-	if err != nil {
-		return err
-	}
-
-	if err := s.client.LoginPassword(ctx, hs, strings.TrimSpace(username), password); err != nil {
-		return err
-	}
-	go s.reloadSession(context.Background())
-	return nil
-}
-
-// Verify completes SSSS recovery key verification and starts sync.
-func (s *Service) Verify(ctx context.Context, recoveryKey string) error {
-	s.trust.DismissVerification()
-	s.trust.StopPoll()
-	if err := s.trust.DiscardUnverifiedSyncToken(ctx); err != nil {
-		s.trust.SyncPollState()
-		return err
-	}
-	if err := s.client.Verify(ctx, strings.TrimSpace(recoveryKey)); err != nil {
-		s.trust.SyncPollState()
-		return err
-	}
-	go s.reloadSession(context.Background())
-	return nil
-}
 
 // Logout clears the session, wipes all in-memory and disk databases/caches,
 // reinitializes a clean Matrix client, and returns to the login screen.

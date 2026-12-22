@@ -175,7 +175,7 @@ func (s *Service) finishRelogin(ctx context.Context) {
 		return
 	}
 	go func() {
-		if err := s.Start(context.WithoutCancel(ctx)); err != nil {
+		if err := s.onSessionStart(context.WithoutCancel(ctx)); err != nil {
 			s.log.Warn().Err(err).Msg("Failed to start after signing in again")
 		}
 	}()

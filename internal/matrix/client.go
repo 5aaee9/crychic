@@ -79,6 +79,7 @@ type Service struct {
 	onChange        func()
 	onSessionState  func(raw any)
 	onSessionReload func(ctx context.Context)
+	onSessionStart  func(ctx context.Context) error
 	notifications   *notificationQueue
 
 	// pushRulesMu serializes multi-request push rule writes so that two quick
@@ -203,6 +204,7 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 	svc.recentEmojiDebouncer = newDebouncer(&svc.recentEmojiMu)
 	svc.onSessionState = svc.handleEvent
 	svc.onSessionReload = svc.reloadSession
+	svc.onSessionStart = svc.Start
 	svc.secrets = secrets
 	if err := svc.openClient(context.Background(), keys); err != nil {
 		return nil, err

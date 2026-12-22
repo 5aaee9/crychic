@@ -79,6 +79,8 @@ func (s *Service) storeLocalAccount(acc *database.Account) {
 	})
 }
 
+func (s *Service) IsGuest() bool { return s != nil && s.client.IsGuest() }
+
 // SetActiveRoom records the room currently shown by the UI so background
 // sync, avatar prewarming, presence fetches, and LRU eviction pin it without
 // reading UI navigation state back from state.Store.
