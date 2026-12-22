@@ -11,6 +11,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 // roomAccountDataSourceTarget is the room account data list open in
@@ -28,7 +29,7 @@ func (a *App) getRoomAccountDataSource(ctx context.Context, svc *matrix.Service,
 		return a.getRoomAccountDataFn(ctx, roomID)
 	}
 	if svc == nil {
-		return nil, matrix.ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return svc.GetRoomAccountDataSource(ctx, roomID)
 }

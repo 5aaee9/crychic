@@ -10,6 +10,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 // accountDataSourceTarget is the account data list open in developer mode.
@@ -24,7 +25,7 @@ func (a *App) getAccountDataSource(ctx context.Context, svc *matrix.Service) (*m
 		return a.getAccountDataSourceFn(ctx)
 	}
 	if svc == nil {
-		return nil, matrix.ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return svc.GetAccountDataSource(ctx)
 }

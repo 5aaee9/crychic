@@ -12,6 +12,8 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // accountDataBuilder turns the server's current content (nil when the event
@@ -35,7 +37,7 @@ type AccountDataEntry struct {
 // the local sync cache, with each event's content pretty-printed.
 func (s *Service) GetAccountDataSource(ctx context.Context) (*AccountDataSource, error) {
 	if s == nil || s.client == nil || s.client.DB == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	var uid id.UserID
 	if s.store != nil {
@@ -45,7 +47,7 @@ func (s *Service) GetAccountDataSource(ctx context.Context) (*AccountDataSource,
 		uid = s.client.Account.UserID
 	}
 	if uid == "" {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	rows, err := s.client.DB.AccountData.GetAllGlobal(ctx, uid)
 	if err != nil {

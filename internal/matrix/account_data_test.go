@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"crychic/internal/hicli"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -118,7 +119,7 @@ func TestGetAccountDataSource(t *testing.T) {
 		t.Fatalf("direct content = %q, want %q", src.Entries[1].Content, want)
 	}
 
-	if _, err := (&Service{}).GetAccountDataSource(ctx); !errors.Is(err, ErrClientUnavailable) {
+	if _, err := (&Service{}).GetAccountDataSource(ctx); !errors.Is(err, mxerr.ErrClientUnavailable) {
 		t.Fatalf("unavailable service error = %v, want ErrClientUnavailable", err)
 	}
 }

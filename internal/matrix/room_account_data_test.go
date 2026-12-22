@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"crychic/internal/hicli"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -59,10 +60,10 @@ func TestGetRoomAccountDataSource(t *testing.T) {
 		t.Fatalf("fully_read content = %q, want %q", src.Entries[0].Content, want)
 	}
 
-	if _, err := svc.GetRoomAccountDataSource(ctx, ""); !errors.Is(err, ErrClientUnavailable) {
+	if _, err := svc.GetRoomAccountDataSource(ctx, ""); !errors.Is(err, mxerr.ErrClientUnavailable) {
 		t.Fatalf("empty room error = %v, want ErrClientUnavailable", err)
 	}
-	if _, err := (&Service{}).GetRoomAccountDataSource(ctx, room); !errors.Is(err, ErrClientUnavailable) {
+	if _, err := (&Service{}).GetRoomAccountDataSource(ctx, room); !errors.Is(err, mxerr.ErrClientUnavailable) {
 		t.Fatalf("unavailable service error = %v, want ErrClientUnavailable", err)
 	}
 }

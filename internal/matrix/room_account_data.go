@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // RoomAccountDataSource is the current account's account data for one room as
@@ -21,7 +23,7 @@ type RoomAccountDataSource struct {
 // from the local sync cache, with each event's content pretty-printed.
 func (s *Service) GetRoomAccountDataSource(ctx context.Context, roomID id.RoomID) (*RoomAccountDataSource, error) {
 	if s == nil || s.client == nil || s.client.DB == nil || roomID == "" {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	var uid id.UserID
 	if s.store != nil {
@@ -31,7 +33,7 @@ func (s *Service) GetRoomAccountDataSource(ctx context.Context, roomID id.RoomID
 		uid = s.client.Account.UserID
 	}
 	if uid == "" {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	rows, err := s.client.DB.AccountData.GetAllRoom(ctx, uid, roomID)
 	if err != nil {
