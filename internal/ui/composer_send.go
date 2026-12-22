@@ -82,10 +82,10 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				err = svc.EditMessage(context.Background(), editRoom, targetID, text, formatted, previews)
 			}
 			a.postToRoot(func(rootCx *core.Scope) {
+				end()
 				if svc != a.matrix {
 					return
 				}
-				end()
 				if err != nil {
 					a.showErrorToast(err, locales.ChatEditFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 				}

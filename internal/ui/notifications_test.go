@@ -448,7 +448,7 @@ func TestRoomDetailsNotifyTogglesUpdateImmediately(t *testing.T) {
 	}
 	release <- errors.New("boom")
 	waitUntil(t, app, "rolled back to Mentions after error", func() bool {
-		return a.roomNotifyLevel(room) == state.RoomNotifyMentions && len(a.roomNotifyPending) == 0
+		return a.roomNotifyLevel(room) == state.RoomNotifyMentions && len(a.roomNotifyPending.Keys()) == 0
 	})
 	if all = checkedOf(allSel); !all[2] || all[3] {
 		t.Fatalf("after failed Mute All Devices checked = %v, want Mentions checked", all)

@@ -46,10 +46,10 @@ func (a *App) retryFailedMessage(m *state.Message) {
 	go func() {
 		err := svc.ResendMessage(context.Background(), roomID, txnID)
 		a.postToRoot(func(rootCx *core.Scope) {
+			end()
 			if svc != a.matrix {
 				return
 			}
-			end()
 			if err != nil {
 				a.showErrorToast(err, locales.MsgRetryFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 			}
@@ -79,10 +79,10 @@ func (a *App) rerequestMessageKey(m *state.Message) {
 	go func() {
 		err := a.rerequestSession(context.Background(), svc, roomID, sessionID, sender)
 		a.postToRoot(func(rootCx *core.Scope) {
+			end()
 			if svc != a.matrix {
 				return
 			}
-			end()
 			if err != nil {
 				a.showErrorToast(err, locales.MsgRerequestKeyFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 				return

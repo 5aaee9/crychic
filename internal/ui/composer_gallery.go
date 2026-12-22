@@ -21,18 +21,22 @@ const (
 	gallerySending
 )
 
+// accountTarget is a composer target of one account.
+type accountTarget struct {
+	accountID string
+	composerTarget
+}
+
+func (a *App) galleryKey(target composerTarget) accountTarget {
+	return accountTarget{accountID: a.activeAccountKey(), composerTarget: target}
+}
+
 func (a *App) galleryMode(target composerTarget) galleryMode {
-	_ = a.ulRev.Get()
-	return a.galleryModes[target]
+	return a.galleryModes.Get(a.galleryKey(target))
 }
 
 func (a *App) setGalleryMode(target composerTarget, mode galleryMode) {
-	if mode == galleryOff {
-		delete(a.galleryModes, target)
-	} else {
-		a.galleryModes[target] = mode
-	}
-	a.ulRev.Update(func(rev uint64) uint64 { return rev + 1 })
+	a.galleryModes.Set(a.galleryKey(target), mode)
 }
 
 func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target composerTarget, sender composerSender, gallery matrix.Gallery, onSent func(id.RoomID)) {
@@ -40,25 +44,26 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 	svc := a.matrix
 	draft := cs.text.Get()
 	lastInput := a.activity.last.Load()
-	a.setGalleryMode(target, gallerySending)
+	key := a.galleryKey(target)
+	a.galleryModes.Set(key, gallerySending)
 	go func() {
 		err := sender.SendGallery(context.Background(), target.Room, gallery)
 		// The originating room or thread view may already have closed.
 		a.postToRoot(func(root *core.Scope) {
 			if err != nil {
 				if workspace != a.accountWorkspace {
-					workspace.galleryModes[target] = gallerySelected
+					a.galleryModes.Set(key, gallerySelected)
 					return
 				}
 				mode := galleryOff
 				if len(a.roomUploadIDs(target)) >= 2 {
 					mode = gallerySelected
 				}
-				a.setGalleryMode(target, mode)
+				a.galleryModes.Set(key, mode)
 				a.showErrorToast(err, locales.ChatSendFailed(root, formatMatrixError(locales.For(root), err)))
 				return
 			}
-			delete(workspace.galleryModes, target)
+			a.galleryModes.Set(key, galleryOff)
 			a.consumeUploads(target, gallery.Items)
 			a.recordComposerSend(target.Room, gallery.Caption, len(gallery.Items), gallery.Formatted)
 			recordSentTextEmoji(svc, target.Room, gallery.Caption, gallery.Formatted)

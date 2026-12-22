@@ -366,13 +366,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 		if len(pins) == 0 {
 			return nil
 		}
-		if a.dismissedPinRev != nil {
-			_ = a.dismissedPinRev.Get()
-		}
-		a.dismissedPinMu.Lock()
-		dismissedTop := a.dismissedPin[rid]
-		a.dismissedPinMu.Unlock()
-		if dismissedTop != "" && dismissedTop == pins[0].EventID {
+		if a.dismissedPins.Get(a.roomOpKey(rid)) == pins[0].EventID {
 			return nil
 		}
 		return pins
@@ -533,10 +527,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 							rid := a.selectedRoom.Get()
 							pins, _ := a.splitRoomPins(rid)
 							if rid != "" && len(pins) > 0 {
-								a.dismissedPinMu.Lock()
-								a.dismissedPin[rid] = pins[0].EventID
-								a.dismissedPinMu.Unlock()
-								a.dismissedPinRev.Update(func(v uint64) uint64 { return v + 1 })
+								a.dismissedPins.Set(a.roomOpKey(rid), pins[0].EventID)
 							}
 						},
 						StyleFunc: func() core.Style {

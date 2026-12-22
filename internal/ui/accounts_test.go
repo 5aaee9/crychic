@@ -186,7 +186,7 @@ func TestMultiAccountGalleryCompletesInOriginalWorkspace(t *testing.T) {
 	a.drafts[target.Room] = "caption"
 	a.setGalleryMode(target, gallerySelected)
 	rec.results <- nil
-	waitUntil(t, drv, "gallery completion", func() bool { return a.workspaces[alice.ID].galleryModes[target] == galleryOff })
+	waitUntil(t, drv, "gallery completion", func() bool { return a.galleryModes.Get(accountTarget{alice.ID, target}) == galleryOff })
 	if a.drafts[target.Room] != "caption" || a.galleryMode(target) != gallerySelected {
 		t.Fatal("Alice's send changed Bob's draft or gallery")
 	}

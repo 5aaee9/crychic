@@ -162,23 +162,20 @@ type App struct {
 	exportJob    *core.Signal[*messageExportJob]
 	fileDragOver *core.Signal[bool]
 
-	dismissedPinMu  sync.Mutex
-	dismissedPinRev *core.Signal[uint64]
+	// dismissedPins holds the newest pin of each room whose pin bar is hidden.
+	dismissedPins *keyedValues[accountRoomKey, id.EventID]
+	galleryModes  *keyedValues[accountTarget, galleryMode]
 
 	mentionCursorRoom id.RoomID
 	mentionCursorID   id.EventID
 
-	roomNotifyPending map[id.RoomID]pendingRoomNotify
-	// pendingOps counts in-flight room and rail actions per account; pendingRev
-	// bumps when it or roomNotifyPending changes.
-	pendingOps map[accountRoomKey]int
-	pendingRev *core.Signal[uint64]
+	roomNotifyPending *keyedValues[accountRoomKey, pendingRoomNotify]
+	// pendingOps counts in-flight room and rail actions.
+	pendingOps *keyedValues[accountRoomKey, int]
 	// markSpaceReadFn replaces the Matrix call in tests.
 	markSpaceReadFn func(context.Context, id.RoomID) (matrix.SpaceReadResult, error)
-	// messageOps counts in-flight pins, reaction toggles and resends;
-	// messageOpsRev bumps when it changes.
-	messageOps    map[messageOp]int
-	messageOpsRev *core.Signal[uint64]
+	// messageOps counts in-flight pins, reaction toggles and resends.
+	messageOps *keyedValues[messageOp, int]
 
 	// Optional hooks used in UI tests when a.matrix is nil.
 	reactionDetailsFn      func(roomID id.RoomID, eventID id.EventID, key string) matrix.ReactionDetails
@@ -421,9 +418,6 @@ func NewApp(dirs config.Dirs, prefsStore *config.PrefsStore, store *state.Store)
 		workspaces:        make(map[string]*accountWorkspace),
 		accountWorkspace:  newAccountWorkspace(),
 		store:             store,
-		roomNotifyPending: make(map[id.RoomID]pendingRoomNotify),
-		pendingOps:        make(map[accountRoomKey]int),
-		messageOps:        make(map[messageOp]int),
 		startupMode:       "ready",
 	}
 	a.onSelectSpace = a.selectSpace
@@ -786,14 +780,9 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 			delete(a.threadDrafts, target)
 		}
 	}
-	for target := range a.galleryModes {
-		if target.Room == rid {
-			delete(a.galleryModes, target)
-		}
-	}
-	a.dismissedPinMu.Lock()
-	delete(a.dismissedPin, rid)
-	a.dismissedPinMu.Unlock()
+	key := a.roomOpKey(rid)
+	a.galleryModes.DeleteFunc(func(t accountTarget) bool { return t.accountID == key.accountID && t.Room == rid })
+	a.dismissedPins.Set(key, "")
 	a.invalidateRoomTranslations(rid)
 	if a.detailsRoom != nil && a.detailsRoom.GetUntracked() == rid {
 		a.detailsRoom.Set("")
@@ -1043,8 +1032,11 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.idleReclaimEnabled = core.NewSignal(cx, !prefs.NoIdleReclaim)
 	a.watchIdleReclaim(cx)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
-	a.pendingRev = core.NewSignal(cx, uint64(0))
-	a.messageOpsRev = core.NewSignal(cx, uint64(0))
+	a.roomNotifyPending = newKeyedValues[accountRoomKey, pendingRoomNotify](cx)
+	a.pendingOps = newKeyedValues[accountRoomKey, int](cx)
+	a.messageOps = newKeyedValues[messageOp, int](cx)
+	a.dismissedPins = newKeyedValues[accountRoomKey, id.EventID](cx)
+	a.galleryModes = newKeyedValues[accountTarget, galleryMode](cx)
 	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
 	a.showProperties = core.NewSignal(cx, prefs.ShowProperties)
 	a.netFault = core.NewSignal(cx, netfault.Get())
@@ -1119,7 +1111,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.modalRev = core.NewSignal[uint64](cx, 0)
 	a.imagePackUploads = core.NewSignalFunc[map[imagePackUploadKey]*imagePackUpload](cx, nil, nil)
 	a.modalState = newModalState(cx)
-	a.dismissedPinRev = core.NewSignal[uint64](cx, 0)
 
 	windowTitle := core.NewMemo(cx, a.windowTitle)
 	cx.Effect(func() {

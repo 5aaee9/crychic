@@ -18,10 +18,7 @@ import (
 // spaceReadBusy reports whether spaceID is running Mark as Read in the
 // current account.
 func (a *App) spaceReadBusy(spaceID id.RoomID) bool {
-	if a.pendingRev != nil {
-		_ = a.pendingRev.Get()
-	}
-	return a.pendingOps[a.roomOpKey(spaceID)] > 0
+	return a.pendingOps.Get(a.roomOpKey(spaceID)) > 0
 }
 
 // spaceHasUnread reports whether the rail entry has any unread room.

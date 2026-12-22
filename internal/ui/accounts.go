@@ -21,8 +21,6 @@ import (
 type accountWorkspace struct {
 	drafts              map[id.RoomID]string
 	threadDrafts        map[composerTarget]string
-	galleryModes        map[composerTarget]galleryMode
-	dismissedPin        map[id.RoomID]id.EventID
 	space, room, invite id.RoomID
 	pane                string
 	translatedRooms     map[id.RoomID]bool
@@ -32,8 +30,6 @@ func newAccountWorkspace() *accountWorkspace {
 	return &accountWorkspace{
 		drafts:          make(map[id.RoomID]string),
 		threadDrafts:    make(map[composerTarget]string),
-		galleryModes:    make(map[composerTarget]galleryMode),
-		dismissedPin:    make(map[id.RoomID]id.EventID),
 		translatedRooms: make(map[id.RoomID]bool),
 	}
 }
@@ -417,9 +413,7 @@ func (a *App) enterWorkspace(sess *matrix.AccountSession) {
 			w.pane = "members"
 		}
 	}
-	a.dismissedPinMu.Lock()
 	a.accountWorkspace = w
-	a.dismissedPinMu.Unlock()
 	a.cancelOpenRoom()
 	a.roomTranslateSession.Set(w.translatedRooms)
 	a.selectedSpace.Set(w.space)
@@ -456,15 +450,6 @@ func (a *App) resetAccountView() {
 	}
 	a.modalState = newModalState(a.rootCx)
 	a.modalRev.Update(func(n uint64) uint64 { return n + 1 })
-	clear(a.roomNotifyPending)
-	clear(a.pendingOps)
-	clear(a.messageOps)
-	if a.pendingRev != nil {
-		a.pendingRev.Update(func(n uint64) uint64 { return n + 1 })
-	}
-	if a.messageOpsRev != nil {
-		a.messageOpsRev.Update(func(n uint64) uint64 { return n + 1 })
-	}
 }
 
 // switchAccount changes the active account, preserving the leaving account's

@@ -542,8 +542,8 @@ func (a *App) removeUpload(cx *core.Scope, uploadID int) {
 		_ = os.Remove(tempPath)
 	}
 	a.unlistUpload(uploadID)
-	if a.galleryModes[target] == gallerySelected && len(a.roomUploadIDs(target)) < 2 {
-		delete(a.galleryModes, target)
+	if a.galleryMode(target) == gallerySelected && len(a.roomUploadIDs(target)) < 2 {
+		a.setGalleryMode(target, galleryOff)
 	}
 	a.bumpUploadRev(cx)
 }

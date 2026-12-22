@@ -211,27 +211,19 @@ func reactionOp(evt id.EventID, key string) messageOp { return messageOp{evt, "r
 
 // beginMessageOp marks op running until the returned func runs, both on the UI thread.
 func (a *App) beginMessageOp(op messageOp) func() {
-	a.messageOps[op]++
-	a.messageOpsRev.Update(func(n uint64) uint64 { return n + 1 })
-	return func() {
-		if a.messageOps[op]--; a.messageOps[op] <= 0 {
-			delete(a.messageOps, op)
-		}
-		a.messageOpsRev.Update(func(n uint64) uint64 { return n + 1 })
-	}
+	a.messageOps.Update(op, func(n int) int { return n + 1 })
+	return func() { a.messageOps.Update(op, func(n int) int { return n - 1 }) }
 }
 
 func (a *App) messageOpRunning(op messageOp) bool {
-	_ = a.messageOpsRev.Get()
-	return a.messageOps[op] > 0
+	return a.messageOps.Get(op) > 0
 }
 
 // withPendingReactions appends a placeholder for each reaction being added
 // to evt that the server has not echoed yet, so its chip can spin.
 func (a *App) withPendingReactions(evt id.EventID, reactions []state.Reaction) []state.Reaction {
-	_ = a.messageOpsRev.Get()
 	var pending []string
-	for op := range a.messageOps {
+	for _, op := range a.messageOps.Keys() {
 		key, ok := strings.CutPrefix(op.kind, "reaction:")
 		if op.event == evt && ok && !slices.ContainsFunc(reactions, func(r state.Reaction) bool { return r.Key == key }) {
 			pending = append(pending, key)
@@ -263,10 +255,10 @@ func (a *App) toggleMessageReaction(m *state.Message, key string) {
 		go func() {
 			err := svc.ToggleReaction(context.Background(), roomID, evtID, key)
 			a.postToRoot(func(rootCx *core.Scope) {
+				end()
 				if svc != a.matrix {
 					return
 				}
-				end()
 				if err != nil {
 					a.showErrorToast(err, locales.MsgReactionUpdateFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 				}
