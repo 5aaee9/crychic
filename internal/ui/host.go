@@ -30,11 +30,11 @@ type chatHost interface {
 	chatRevSignal() *core.Signal[uint64]
 	chatSelectedRoomSignal() *core.Signal[id.RoomID]
 	chatInitialRoom() id.RoomID
-	chatMobilePaneSignal() *core.Signal[string]
+	chatActivePaneSignal() *core.Signal[singlePane]
 	chatInviteOpen() bool
 	previewFor(id.RoomID) *roomPreview
 	chatRootScope() *core.Scope
-	isCompact() bool
+	isSinglePane() bool
 	showToast(msg string)
 	navigateRoom(roomID id.RoomID)
 	highlightMessage(eventID id.EventID)
@@ -55,7 +55,7 @@ func (a *App) chatLocalMatrix() *matrix.Service                { return a.localM
 func (a *App) chatRevSignal() *core.Signal[uint64]             { return a.rev }
 func (a *App) chatSelectedRoomSignal() *core.Signal[id.RoomID] { return a.selectedRoom }
 func (a *App) chatInitialRoom() id.RoomID                      { return a.initialRoom }
-func (a *App) chatMobilePaneSignal() *core.Signal[string]      { return a.mobilePane }
+func (a *App) chatActivePaneSignal() *core.Signal[singlePane]  { return a.activePane }
 func (a *App) chatInviteOpen() bool {
 	return a.selectedInvite != nil && a.selectedInvite.Get() != ""
 }
@@ -109,27 +109,6 @@ func (a *App) NotifyStateChanged() {
 		a.syncUIOnStateChange()
 		a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	})
-}
-
-func (a *App) logicalWidth() float32 {
-	if a.rawWidth == nil {
-		return 0
-	}
-	w := a.rawWidth.Get()
-	if w <= 0 {
-		return 0
-	}
-	return w
-}
-
-func (a *App) isCompact() bool {
-	w := a.logicalWidth()
-	return w > 0 && core.Points(w) < uiPt(720)
-}
-
-func (a *App) isWide() bool {
-	w := a.logicalWidth()
-	return w == 0 || core.Points(w) >= uiPt(1080)
 }
 
 // setMediaMemory bounds the media cache in memory to mb megabytes and
@@ -353,7 +332,7 @@ func (a *App) toggleRightPane(pane string) {
 	if pane != "thread" {
 		a.closeThread()
 	}
-	if a.isWide() {
+	if a.allowsRightPane() {
 		if a.rightPane == nil {
 			return
 		}
@@ -381,7 +360,7 @@ func (a *App) openRightPane(pane string) {
 	if pane != "thread" {
 		a.closeThread()
 	}
-	if a.isWide() {
+	if a.allowsRightPane() {
 		if a.rightPane != nil {
 			a.rightPane.Set(pane)
 		}
@@ -393,7 +372,7 @@ func (a *App) openRightPane(pane string) {
 }
 
 func (a *App) isRightPaneActive(pane string) bool {
-	if a.isWide() {
+	if a.allowsRightPane() {
 		return a.rightPane != nil && a.rightPane.Get() == pane
 	}
 	return a.rightPopup != nil && a.rightPopup.Get() == pane

@@ -231,7 +231,7 @@ func (a *App) isInviteFocused(cx *core.Scope, roomID id.RoomID) bool {
 	if roomID == "" || a.selectedInvite == nil || a.selectedInvite.Get() != roomID {
 		return false
 	}
-	if a.isCompact() && a.mobilePane != nil && a.mobilePane.Get() != "chat" {
+	if a.isSinglePane() && a.activePane != nil && a.activePane.Get() != paneChat {
 		return false
 	}
 	if cx != nil {
@@ -246,7 +246,7 @@ func (a *App) isInviteFocused(cx *core.Scope, roomID id.RoomID) bool {
 // isThreadFocused reports whether the thread at root in roomID is on screen
 // in the active window.
 func (a *App) isThreadFocused(cx *core.Scope, roomID id.RoomID, root id.EventID) bool {
-	if a.threadRoot.Get() != root || (a.isWide() && a.rightPane.Get() != "thread") {
+	if a.threadRoot.Get() != root || (a.allowsRightPane() && a.rightPane.Get() != "thread") {
 		return false
 	}
 	return (a.selectedInvite == nil || a.selectedInvite.Get() == "") && a.chatView.isChatFocused(cx, roomID)

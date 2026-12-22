@@ -165,10 +165,10 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 									}
 								},
 							},
-							// The compact layout hides the chat pane that shows
+							// Single-pane layouts hide the chat pane that shows
 							// room list loading, so the header reports it.
 							core.Show{
-								When: func() bool { return a.isCompact() && a.roomListLoading() },
+								When: func() bool { return a.isSinglePane() && a.roomListLoading() },
 								Then: func(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: func() string {

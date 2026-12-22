@@ -85,14 +85,14 @@ func TestInterfaceScaleKeepsDraftAndNarrowsLayout(t *testing.T) {
 	app.Advance(0)
 	h := app.Find("text:draft").Frame.Size.Height
 	sidebar := a.clampedLeftRoomWidth()
-	if !a.isWide() {
-		t.Fatal("1200 points is not wide at 100%")
+	if a.layoutMode() != layoutFull {
+		t.Fatalf("1200 points at 100%% = %v, want full", a.layoutMode())
 	}
 	a.setInterfaceScale(150)
 	app.Settle()
-	// 1200 points hold 800 points of the interface at 150%.
-	if a.isWide() || a.isCompact() {
-		t.Fatalf("at 150%%: wide=%v compact=%v", a.isWide(), a.isCompact())
+	// 1200 points hold 800 points of the interface at 150% (half mode).
+	if a.layoutMode() != layoutHalf {
+		t.Fatalf("at 150%%: mode=%v, want half", a.layoutMode())
 	}
 	if got := a.clampedLeftRoomWidth(); !near(got, sidebar*1.5) {
 		t.Fatalf("room list %v wide at 150%%, want %v", got, sidebar*1.5)

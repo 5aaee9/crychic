@@ -603,12 +603,12 @@ func TestInviteCompactNavigation(t *testing.T) {
 
 	app.Press("label:Invite to Mobile Invite")
 	app.Advance(0)
-	if got := a.mobilePane.Get(); got != "chat" {
-		t.Fatalf("mobilePane = %q, want chat", got)
+	if got := a.activePane.Get(); got != paneChat {
+		t.Fatalf("activePane = %q, want chat", got)
 	}
 	app.Press("label:Back to rooms")
 	app.Advance(0)
-	if got := a.mobilePane.Get(); got != "rooms" {
-		t.Fatalf("mobilePane = %q, want rooms", got)
+	if got := a.activePane.Get(); got != paneRooms {
+		t.Fatalf("activePane = %q, want rooms", got)
 	}
 }

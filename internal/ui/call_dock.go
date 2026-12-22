@@ -36,8 +36,8 @@ func (a *App) callBar(cx *core.Scope) core.Node {
 			if !st.Active() && st.Phase != state.CallFailed {
 				return false
 			}
-			if a.isCompact() {
-				return a.mobilePane.Get() != "chat"
+			if a.isSinglePane() {
+				return a.activePane.Get() != paneChat
 			}
 			if st.Active() && a.selectedInvite.Get() == "" && a.callStageVisible(a.selectedRoom.Get()) {
 				return false
@@ -46,7 +46,7 @@ func (a *App) callBar(cx *core.Scope) core.Node {
 		},
 		Then: func(cx *core.Scope) core.Node {
 			return core.Show{
-				When: a.isCompact,
+				When: a.isSinglePane,
 				Then: func(cx *core.Scope) core.Node { return a.compactCallStrip(cx, failed) },
 				Else: func(cx *core.Scope) core.Node { return a.sidebarCallDock(cx, failed) },
 			}
@@ -60,7 +60,7 @@ func (a *App) compactChatCallBar(cx *core.Scope) core.Node {
 	failed := func() bool { return a.activeCall.Get().Phase == state.CallFailed }
 	return core.Show{
 		When: func() bool {
-			if !a.isCompact() || a.mobilePane.Get() != "chat" {
+			if !a.isSinglePane() || a.activePane.Get() != paneChat {
 				return false
 			}
 			st := a.activeCall.Get()

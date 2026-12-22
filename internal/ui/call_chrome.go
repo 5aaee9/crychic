@@ -261,7 +261,7 @@ func (a *App) roomCallBanner(cx *core.Scope) core.Node {
 			if a.callStageVisible(rid) {
 				return false
 			}
-			if a.isCompact() && a.inCallHere(rid) {
+			if a.isSinglePane() && a.inCallHere(rid) {
 				return false
 			}
 			return true

@@ -344,10 +344,11 @@ type adwPopupSpec struct {
 	MaxHeight  core.Points
 	SizeFunc   func(win core.Size) (core.Points, core.Points)
 	FullScreen func() bool
-	// MobileFullScreen lets the dialog cover the whole window on a real
-	// phone-sized mobile surface. It keeps the dialog's header and footer
-	// and clears the safe area and software keyboard; desktop windows and
-	// simulated mobile environments keep the centered dialog.
+	// MobileFullScreen lets the dialog cover the whole window in mobile
+	// layout mode (when the window is narrow enough that the room header
+	// fits at most one tool). It keeps the dialog's header and footer and
+	// clears the safe area and software keyboard; wider windows keep the
+	// centered card.
 	MobileFullScreen bool
 	Immersive        bool
 	HeaderExtra      []core.Node
@@ -357,29 +358,14 @@ type adwPopupSpec struct {
 	FooterVisible    func() bool
 }
 
-// mobileFullScreenDialog reports whether a dialog opted into MobileFullScreen
-// covers the window on cx: a real mobile platform (Android or iOS, not a
-// simulated web or mini program host) with a phone or compact surface. Narrow
-// desktop windows stay centered.
-func mobileFullScreenDialog(cx *core.Scope) bool {
-	if cx == nil || !isMobilePlatform(cx) || cx.Env().Simulated() || cx.Env().Desktop() {
-		return false
-	}
-	if cx.Env().Idiom() == core.IdiomPhone {
-		return true
-	}
-	w := cx.Env().Window().Width
-	return w > 0 && w < uiPt(720)
-}
-
 // adwPopup renders a unified modal popup following the Transfers dialog chrome:
 // Bare nsui.Dialog, Sidebar matte surface, 48pt header bar (or immersive
 // floating close button), and an optional bottom action bar.
 func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
-	mobileFull := spec.MobileFullScreen && mobileFullScreenDialog(cx)
 	fullScreenMobile := func() bool {
-		return spec.MobileFullScreen && mobileFullScreenDialog(cx)
+		return spec.MobileFullScreen && a.isMobileLayout()
 	}
+	mobileFull := spec.MobileFullScreen && layoutModeForWidth(cx.Env().Window().Width).isMobile()
 	label := spec.Label
 	labelFunc := spec.LabelFunc
 	if labelFunc == nil && label == "" {

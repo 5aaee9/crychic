@@ -20,7 +20,7 @@ const emojiRightPane = "emoji"
 // emojiPickerDocked reports whether the composer's picker sits in the right
 // sidebar.
 func (a *App) emojiPickerDocked() bool {
-	return a.rightPane != nil && a.rightPane.Get() == emojiRightPane && a.isWide() && a.selectedInvite.Get() == ""
+	return a.rightPane != nil && a.rightPane.Get() == emojiRightPane && a.allowsRightPane() && a.selectedInvite.Get() == ""
 }
 
 // composerEmojiButton shows cs's picker in a card while the pointer rests on
@@ -30,7 +30,7 @@ func (a *App) emojiPickerDocked() bool {
 func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.Signal[bool]) core.Node {
 	// The thread composer sits in the right sidebar, so its picker never docks.
 	docked := func() bool { return cs.isMain() && a.emojiPickerDocked() }
-	canDock := func() bool { return cs.isMain() && a.isWide() && a.threadRoot.Get() == "" }
+	canDock := func() bool { return cs.isMain() && a.allowsRightPane() && a.threadRoot.Get() == "" }
 	active := func() bool { return open.Get() || docked() }
 	// pinned marks a card opened by a press: the pointer and the focus
 	// leaving no longer close it, only a press outside, Escape or a pick.

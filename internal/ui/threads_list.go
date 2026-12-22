@@ -28,7 +28,7 @@ func (a *App) threadsSupported() bool {
 // narrow for the right sidebar.
 func (a *App) threadsDialog(cx *core.Scope) core.Node {
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.rightPopup.Get() == "threads" && !a.isWide() },
+		Open: func() bool { return a.rightPopup.Get() == "threads" && !a.allowsRightPane() },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open && a.rightPopup.Get() == "threads" {
 				a.rightPopup.Set("")

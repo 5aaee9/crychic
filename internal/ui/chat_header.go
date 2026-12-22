@@ -38,21 +38,23 @@ var defaultHeaderActions = []headerAction{headerJumpDate, headerSearch, headerTr
 
 // Room header geometry shared by its styles and the fold computation.
 const (
-	headerPadStart    core.Points = 16
-	headerPadEnd      core.Points = 12
-	headerGap         core.Points = 12
-	headerTitlePadX   core.Points = 6
-	headerAvatarSize  core.Points = 32
-	headerTitleGap    core.Points = 10
-	headerButtonSize  core.Points = 32
-	headerActionGap   core.Points = 4
-	headerTitleSize   core.Points = 14.5
-	headerSubSize     core.Points = 12
-	headerBadgeSize   core.Points = 12.5
-	headerBadgeGap    core.Points = 6
-	headerTitleMinW   core.Points = 200
-	headerTitleShare              = 0.48
-	headerActionPitch             = headerButtonSize + headerActionGap
+	headerPadStart         core.Points = 16
+	headerPadEnd           core.Points = 12
+	headerGap              core.Points = 12
+	headerTitlePadX        core.Points = 6
+	headerAvatarSize       core.Points = 32
+	headerTitleGap         core.Points = 10
+	headerButtonSize       core.Points = 32
+	headerActionGap        core.Points = 4
+	headerTitleSize        core.Points = 14.5
+	headerSubSize          core.Points = 12
+	headerBadgeSize        core.Points = 12.5
+	headerBadgeGap         core.Points = 6
+	headerTitleMinW        core.Points = 200
+	headerTitleShare                   = 0.48
+	headerActionPitch                  = headerButtonSize + headerActionGap
+	headerBaseChrome                   = headerPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap
+	headerSinglePaneChrome             = headerBaseChrome + headerButtonSize + headerTitleGap
 )
 
 // normalizeHeaderActions keeps the known actions of saved in their order and
@@ -186,7 +188,7 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room) core.
 				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(headerTitleGap)},
 				Children: []core.Node{
 					core.Show{
-						When: a.isCompact,
+						When: a.isSinglePane,
 						Then: func(cx *core.Scope) core.Node {
 							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.ChatBackToRooms(cx) }, nil, func() { a.leaveChat() })
 						},
@@ -347,9 +349,9 @@ func (a *App) chatHeaderActions(cx *core.Scope, barWidth func() core.Points) cor
 		})
 	}, slices.Equal[[]headerAction])
 	t.shown = core.NewMemo(cx, func() int {
-		chrome := uiPt(headerPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap)
-		if a.isCompact() {
-			chrome += uiPt(headerButtonSize + headerTitleGap)
+		chrome := uiPt(headerBaseChrome)
+		if a.isSinglePane() {
+			chrome = uiPt(headerSinglePaneChrome)
 		}
 		return headerShownActions(len(t.available.Get()), barWidth(), chrome)
 	})

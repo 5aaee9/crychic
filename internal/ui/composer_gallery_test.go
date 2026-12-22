@@ -92,7 +92,7 @@ func TestComposerGalleryRetry(t *testing.T) {
 	a.composer.replyTo.Set(reply)
 	app.Settle()
 	app.Resize(380, 800)
-	a.mobilePane.Set("chat")
+	a.activePane.Set(paneChat)
 	app.Settle()
 	app.Press("label:Send as gallery")
 	app.Type("text:Message Alpha", "**trip**")

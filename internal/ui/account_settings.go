@@ -263,7 +263,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		pendingBlockInvites:  core.NewSignal[*bool](cx, nil),
 		serverView:           newServerInfoView(cx),
 		localSecurity:        newLocalSecurityView(cx),
-		compactShowPage:      core.NewSignal(cx, false),
+		compactShowPage:      core.NewSignal(cx, a.settingsOpen != nil && a.settingsOpen.GetUntracked()),
 		subpages:             core.NewSignalFunc(cx, []string(nil), nil),
 		matrixEncryptionOpen: core.NewSignal(cx, false),
 		stickersTab:          core.NewSignal(cx, "subscribed"),
@@ -769,15 +769,22 @@ func (s *settingsState) settledSliderRow(cx *core.Scope, cfg settledSliderRowCon
 }
 
 func (s *settingsState) installEffects() {
+	wasOpen := s.app.settingsOpen.GetUntracked()
 	s.cx.Effect(func() {
-		if !s.app.settingsOpen.Get() {
+		open := s.app.settingsOpen.Get()
+		if !open {
+			wasOpen = false
 			return
 		}
+		openedFresh := !wasOpen
+		wasOpen = true
 		// Only opening settings resets and refetches; switching tabs must not
 		// discard drafts or refetch the profile.
 		s.cx.Untrack(func() {
 			s.editingName.Set(false)
-			s.compactShowPage.Set(false)
+			if openedFresh {
+				s.compactShowPage.Set(false)
+			}
 			s.syncProfileInputs()
 			s.refreshOwnTimeZone()
 			s.refreshOwnBio()
@@ -1508,15 +1515,14 @@ func (s *settingsState) closePopup() {
 	s.app.settingsOpen.Set(false)
 }
 
-// compactLayout reports whether settings shows one pane at a time: a narrow
-// window, or a phone full-screen dialog, which keeps the compact layout across
-// rotation instead of remounting into the two-pane layout.
-func (s *settingsState) compactLayout() bool {
-	return s.cx.Env().Window().Width < uiPt(600) || mobileFullScreenDialog(s.cx)
+// singlePaneLayout reports whether settings shows one pane at a time (mobile
+// and narrow layout modes).
+func (s *settingsState) singlePaneLayout() bool {
+	return s.app.isSinglePane()
 }
 
 // back steps out of the settings dialog's inner pages: previews and
-// subpages first, then a compact section's content back to the section
+// subpages first, then a single-pane section's content back to the section
 // list. It returns false at the dialog's root, where back closes it.
 func (s *settingsState) back() bool {
 	switch {
@@ -1526,7 +1532,7 @@ func (s *settingsState) back() bool {
 		s.matrixEncryptionOpen.Set(false)
 	case s.currentSubpage() != "":
 		s.popSubpage()
-	case s.compactShowPage.GetUntracked() && s.compactLayout():
+	case s.compactShowPage.GetUntracked() && s.singlePaneLayout():
 		s.compactShowPage.Set(false)
 	default:
 		return false
@@ -1544,7 +1550,7 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 	s := newSettingsState(cx, a)
 	s.installEffects()
 
-	isCompact := core.NewMemo(cx, s.compactLayout)
+	singlePane := core.NewMemo(cx, s.singlePaneLayout)
 
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: a.settingsOpen.Get,
@@ -1566,7 +1572,7 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
-				compact := isCompact.Get()
+				compact := singlePane.Get()
 				showPage := compact && s.compactShowPage.Get()
 				var body core.Node
 				cx.Untrack(func() {

@@ -556,7 +556,7 @@ func (v *chatView) isChatFocused(cx *core.Scope, roomID id.RoomID) bool {
 	if v.host == nil || roomID == "" || v.host.chatSelectedRoomSignal() == nil || v.host.chatSelectedRoomSignal().Get() != roomID || v.host.chatInviteOpen() {
 		return false
 	}
-	if v.host.isCompact() && v.host.chatMobilePaneSignal() != nil && v.host.chatMobilePaneSignal().Get() != "chat" {
+	if v.host.isSinglePane() && v.host.chatActivePaneSignal() != nil && v.host.chatActivePaneSignal().Get() != paneChat {
 		return false
 	}
 	if cx != nil {

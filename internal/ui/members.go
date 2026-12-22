@@ -28,7 +28,7 @@ type memberListItem struct {
 // window is too narrow to show the right sidebar inline.
 func (a *App) membersDialog(cx *core.Scope) core.Node {
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.rightPopup.Get() == "members" && !a.isWide() },
+		Open: func() bool { return a.rightPopup.Get() == "members" && !a.allowsRightPane() },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open && a.rightPopup.Get() == "members" {
 				a.rightPopup.Set("")

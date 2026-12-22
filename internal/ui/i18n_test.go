@@ -946,7 +946,7 @@ func TestStage5PseudoLocaleAndNarrowLayout(t *testing.T) {
 		t.Run(tc.locale, func(t *testing.T) {
 			na := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 			napp := nsgotest.Start(t, na.Root, nsgotest.Size(tc.w, tc.h), nsgotest.Environment(core.Environment{Locale: tc.locale}))
-			na.mobilePane.Set("chat")
+			na.activePane.Set(paneChat)
 			napp.Advance(0)
 			composer := napp.Find("id:chat-composer").WindowFrame()
 			if composer.Size.Width <= 0 || composer.Origin.X+composer.Size.Width > tc.w+1 {

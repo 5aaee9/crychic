@@ -167,8 +167,8 @@ func (a *App) selectInvite(roomID id.RoomID) {
 	a.cancelOpenRoom()
 	a.closeRoomNotification(roomID)
 	a.selectedInvite.Set(roomID)
-	if a.isCompact() {
-		a.mobilePane.Set("chat")
+	if a.isSinglePane() {
+		a.activePane.Set(paneChat)
 	}
 }
 
@@ -217,8 +217,8 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 				return
 			}
 			a.selectedInvite.Set("")
-			if a.isCompact() {
-				a.mobilePane.Set("rooms")
+			if a.isSinglePane() {
+				a.activePane.Set(paneRooms)
 			}
 		})
 	})
@@ -731,7 +731,7 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 		Body: []core.Node{
 			core.Scroll{
 				StyleFunc: func() core.Style {
-					if mobileFullScreenDialog(cx) {
+					if a.isMobileLayout() {
 						return core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}
 					}
 					return core.Style{MaxHeight: core.Pt(uiPt(440))}
@@ -843,10 +843,10 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.Show{
-						When: a.isCompact,
+						When: a.isSinglePane,
 						Then: func(cx *core.Scope) core.Node {
 							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.InviteBackToRooms(cx) }, nil, func() {
-								a.mobilePane.Set("rooms")
+								a.activePane.Set(paneRooms)
 							})
 						},
 					},

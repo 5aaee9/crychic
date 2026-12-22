@@ -85,11 +85,11 @@ func (a *App) roomListSyncPage(cx *core.Scope) core.Node {
 }
 
 // roomListSyncLine is a thin progress line along the bottom edge of the room
-// list header on compact layouts, where the chat pane is not visible. It is
+// list header on single-pane layouts, where the chat pane is not visible. It is
 // positioned absolutely so the list does not shift when it appears.
 func (a *App) roomListSyncLine(cx *core.Scope) core.Node {
 	return core.Show{
-		When: func() bool { return a.isCompact() && a.roomListLoading() },
+		When: func() bool { return a.isSinglePane() && a.roomListLoading() },
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
 				StyleFunc: func() core.Style {

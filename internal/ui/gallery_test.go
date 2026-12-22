@@ -52,7 +52,7 @@ func galleryTestApp(t *testing.T, hidden bool) (*App, *nsgotest.App, *state.Mess
 func TestGalleryMixedLayoutAndReveal(t *testing.T) {
 	a, app, _ := galleryTestApp(t, true)
 	app.Resize(380, 800)
-	a.mobilePane.Set("chat")
+	a.activePane.Set(paneChat)
 	app.Settle()
 	before := app.QueryMounted("label:Show media")
 	if len(before) != 3 {

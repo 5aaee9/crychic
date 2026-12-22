@@ -319,8 +319,8 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 	if v.host.chatSelectedRoomSignal() != nil && v.host.chatSelectedRoomSignal().Get() != roomID {
 		v.host.navigateRoom(roomID)
 	}
-	if v.host.isCompact() && v.host.chatMobilePaneSignal() != nil {
-		v.host.chatMobilePaneSignal().Set("chat")
+	if v.host.isSinglePane() && v.host.chatActivePaneSignal() != nil {
+		v.host.chatActivePaneSignal().Set(paneChat)
 	}
 
 	v.mu.Lock()

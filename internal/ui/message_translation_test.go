@@ -322,7 +322,7 @@ func TestTranslationSettingsPersistsDefaults(t *testing.T) {
 func TestMessageTranslationCompactLayout(t *testing.T) {
 	app, ui, translator, message := newTranslationTestApp(t)
 	ui.Resize(390, 700)
-	app.mobilePane.Set("chat")
+	app.activePane.Set(paneChat)
 	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
 	ui.Settle()
 	app.translateMessage(app.rootCx, message, false)

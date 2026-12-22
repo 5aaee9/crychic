@@ -51,58 +51,70 @@ func TestMobileFullScreenDialogLayout(t *testing.T) {
 		wantX    core.Points
 	}{
 		{
-			name:     "ios phone",
+			name:     "ios phone width (mobile)",
 			env:      core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US"},
 			width:    390,
 			height:   844,
 			wantFull: true,
 		},
 		{
-			name:     "android phone",
+			name:     "android phone width (mobile)",
 			env:      core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US"},
 			width:    390,
 			height:   844,
 			wantFull: true,
 		},
 		{
-			name:   "desktop narrow",
+			name:     "desktop mobile width",
+			env:      core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, Locale: "en-US"},
+			width:    390,
+			height:   844,
+			wantFull: true,
+		},
+		{
+			name:     "desktop tiny width",
+			env:      core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, Locale: "en-US"},
+			width:    200,
+			height:   300,
+			wantFull: true,
+		},
+		{
+			name:     "default test environment mobile width",
+			env:      core.Environment{Locale: "en-US"},
+			width:    390,
+			height:   844,
+			wantFull: true,
+		},
+		{
+			name:     "simulated android mobile width",
+			env:      core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Simulated: true, Locale: "en-US"},
+			width:    390,
+			height:   844,
+			wantFull: true,
+		},
+		{
+			name:   "narrow desktop stays centered",
 			env:    core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, Locale: "en-US"},
-			width:  390,
+			width:  500,
 			height: 844,
-			wantW:  342,
-			wantX:  24,
+			wantW:  420,
+			wantX:  40,
 		},
 		{
-			name:   "desktop tiny",
-			env:    core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, Locale: "en-US"},
-			width:  200,
-			height: 300,
-			wantW:  240,
-			wantX:  -20,
-		},
-		{
-			name:   "default test environment",
-			env:    core.Environment{Locale: "en-US"},
-			width:  390,
+			name:   "narrow android phone stays centered",
+			env:    core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US"},
+			width:  500,
 			height: 844,
-			wantW:  342,
-			wantX:  24,
+			wantW:  420,
+			wantX:  40,
 		},
 		{
-			name:   "tablet wide",
+			name:   "half tablet stays centered",
 			env:    core.Environment{OS: core.OSIOS, Idiom: core.IdiomTablet, Locale: "en-US"},
 			width:  1024,
 			height: 768,
 			wantW:  420,
 			wantX:  302,
-		},
-		{
-			name:   "simulated android",
-			env:    core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Simulated: true, Locale: "en-US"},
-			width:  390,
-			height: 844,
-			wantW:  342,
-			wantX:  24,
 		},
 	}
 	for _, tc := range cases {
@@ -166,11 +178,17 @@ func TestMobileFullScreenDialogRespectsSafeAreaKeyboardAndRotation(t *testing.T)
 
 			app.Resize(844, 390)
 			frame := app.Find("role:dialog >> role:dialog").WindowFrame()
-			if frame.Origin.X != 0 || frame.Origin.Y != 0 || frame.Size.Width != 844 || frame.Size.Height != 390 {
-				t.Fatalf("rotated dialog frame = %+v, want full window 844x390", frame)
+			if frame.Size.Width != 420 || frame.Origin.X != 212 {
+				t.Fatalf("rotated half-mode dialog frame = %+v, want centered card width 420 at x 212", frame)
 			}
 			if !app.Find(nameInput).Focused || app.Find(nameInput).Text != "Draft" {
 				t.Fatalf("input after rotation: focused=%v text=%q", app.Find(nameInput).Focused, app.Find(nameInput).Text)
+			}
+
+			app.Resize(390, 844)
+			frame = app.Find("role:dialog >> role:dialog").WindowFrame()
+			if frame.Origin.X != 0 || frame.Origin.Y != 0 || frame.Size.Width != 390 || frame.Size.Height != 844 {
+				t.Fatalf("portrait dialog frame = %+v, want full window 390x844", frame)
 			}
 		})
 	}

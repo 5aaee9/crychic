@@ -45,8 +45,8 @@ func TestMobileBackLeavesRoomForList(t *testing.T) {
 	})
 	a.selectRoom(rid)
 	app.Settle()
-	if got := a.mobilePane.Get(); got != "chat" {
-		t.Fatalf("mobilePane = %q, want chat", got)
+	if got := a.activePane.Get(); got != paneChat {
+		t.Fatalf("activePane = %q, want chat", got)
 	}
 
 	before := app.BackUnhandled
@@ -55,8 +55,8 @@ func TestMobileBackLeavesRoomForList(t *testing.T) {
 	if got := a.selectedRoom.Get(); got != "" {
 		t.Fatalf("selectedRoom = %q after back, want none", got)
 	}
-	if got := a.mobilePane.Get(); got != "rooms" {
-		t.Fatalf("mobilePane = %q after back, want rooms", got)
+	if got := a.activePane.Get(); got != paneRooms {
+		t.Fatalf("activePane = %q after back, want rooms", got)
 	}
 	if app.BackUnhandled != before {
 		t.Fatalf("back leaving a room was unhandled")
@@ -70,8 +70,8 @@ func TestMobileBackLeavesInviteForList(t *testing.T) {
 	})
 	a.selectInvite(invID)
 	app.Settle()
-	if got := a.mobilePane.Get(); got != "chat" {
-		t.Fatalf("mobilePane = %q, want chat", got)
+	if got := a.activePane.Get(); got != paneChat {
+		t.Fatalf("activePane = %q, want chat", got)
 	}
 
 	before := app.BackUnhandled
@@ -80,8 +80,8 @@ func TestMobileBackLeavesInviteForList(t *testing.T) {
 	if got := a.selectedInvite.Get(); got != "" {
 		t.Fatalf("selectedInvite = %q after back, want none", got)
 	}
-	if got := a.mobilePane.Get(); got != "rooms" {
-		t.Fatalf("mobilePane = %q after back, want rooms", got)
+	if got := a.activePane.Get(); got != paneRooms {
+		t.Fatalf("activePane = %q after back, want rooms", got)
 	}
 	if app.BackUnhandled != before {
 		t.Fatalf("back leaving an invite was unhandled")

@@ -98,7 +98,7 @@ func TestLightboxPhonePreviewFillsWindowWithoutEnteringFullscreen(t *testing.T) 
 			preview := *msg
 			preview.MsgType = kind
 			a.lightbox.Set(lightboxTargetFromMessage(&preview))
-			app.Advance(0)
+			settleMobileFullScreenDialog(t, app)
 
 			frame := app.Find("role:dialog >> role:dialog").WindowFrame()
 			if frame != (core.Bounds{Size: core.Size{Width: 390, Height: 844}}) {

@@ -369,7 +369,7 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 		Body: []core.Node{
 			core.Scroll{
 				StyleFunc: func() core.Style {
-					if mobileFullScreenDialog(cx) {
+					if a.isMobileLayout() {
 						return core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}
 					}
 					return core.Style{MaxHeight: core.Pt(uiPt(420))}

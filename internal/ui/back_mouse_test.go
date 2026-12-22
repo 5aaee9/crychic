@@ -79,7 +79,7 @@ func TestMouseBackButtonLeavesRoom(t *testing.T) {
 
 func TestMouseBackButtonClosesThreadPage(t *testing.T) {
 	a, app, _, rid, msgs := newJumpBackTestApp(t, 20, 500, 600, nil)
-	a.mobilePane.Set("chat")
+	a.activePane.Set(paneChat)
 	app.Advance(0)
 	a.openThread(rid, msgs[5].EventID)
 	app.Advance(0)

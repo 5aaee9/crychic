@@ -65,8 +65,8 @@ func (a *App) handleBack(cx *core.Scope) bool {
 	}
 	if a.selectedInvite != nil && a.selectedInvite.GetUntracked() != "" {
 		a.selectedInvite.Set("")
-		if a.isCompact() {
-			a.mobilePane.Set("rooms")
+		if a.isSinglePane() {
+			a.activePane.Set(paneRooms)
 		}
 		return true
 	}
@@ -91,8 +91,8 @@ func (a *App) leaveChat() bool {
 	if a.selectedRoom.Get() == "" {
 		return false
 	}
-	if a.isCompact() {
-		a.mobilePane.Set("rooms")
+	if a.isSinglePane() {
+		a.activePane.Set(paneRooms)
 	}
 	a.deselectRoom()
 	return true
@@ -123,7 +123,7 @@ func (a *App) closeThread() {
 // threadPageOpen reports whether the open thread replaces the chat, as it
 // does on windows too narrow for the right sidebar.
 func (a *App) threadPageOpen() bool {
-	return a.threadRoot.Get() != "" && !a.isWide()
+	return a.threadRoot.Get() != "" && !a.allowsRightPane()
 }
 
 // threadPage is the open thread shown in place of the chat, with a header

@@ -96,7 +96,7 @@ type mediaGridRow struct {
 // too narrow to show the right sidebar inline.
 func (a *App) attachmentsDialog(cx *core.Scope) core.Node {
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.rightPopup.Get() == "attachments" && !a.isWide() },
+		Open: func() bool { return a.rightPopup.Get() == "attachments" && !a.allowsRightPane() },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open && a.rightPopup.Get() == "attachments" {
 				a.rightPopup.Set("")

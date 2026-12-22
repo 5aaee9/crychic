@@ -140,7 +140,7 @@ type App struct {
 	activity                         inputActivity
 	rev                              *core.Signal[uint64]
 	rawWidth                         *core.Signal[float32]
-	mobilePane                       *core.Signal[string] // "rooms" or "chat" (used when logical width < 720)
+	activePane                       *core.Signal[singlePane] // paneRooms or paneChat (used in layoutMobile and layoutNarrow)
 	selectedSpace                    *core.Signal[id.RoomID]
 	selectedRoom                     *core.Signal[id.RoomID]
 	previewRoom                      *core.Signal[*roomPreview]
@@ -548,7 +548,7 @@ const appTitle = "Crychic"
 func (a *App) windowTitle() string {
 	_ = a.rev.Get()
 	roomID := a.selectedRoom.Get()
-	if a.isCompact() && a.mobilePane.Get() != "chat" {
+	if a.isSinglePane() && a.activePane.Get() != paneChat {
 		return appTitle
 	}
 	title := appTitle
@@ -621,8 +621,8 @@ func (a *App) selectSpace(spaceID id.RoomID) {
 	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.LastSpace = string(spaceID)
 	})
-	if a.isCompact() {
-		a.mobilePane.Set("list")
+	if a.isSinglePane() {
+		a.activePane.Set(paneRooms)
 	}
 }
 
@@ -776,8 +776,8 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 	}
 	if a.selectedRoom != nil && a.selectedRoom.GetUntracked() == rid {
 		a.deselectRoom()
-		if a.mobilePane != nil && a.isCompact() {
-			a.mobilePane.Set("rooms")
+		if a.activePane != nil && a.isSinglePane() {
+			a.activePane.Set(paneRooms)
 		}
 	}
 	delete(a.drafts, rid)
@@ -918,8 +918,8 @@ func (a *App) showRoom(roomID id.RoomID, preview *roomPreview) {
 		"to_room":   string(roomID),
 	})
 	if prev == roomID && a.previewFor(prev) == preview {
-		if a.isCompact() {
-			a.mobilePane.Set("chat")
+		if a.isSinglePane() {
+			a.activePane.Set(paneChat)
 		}
 		return
 	}
@@ -954,8 +954,8 @@ func (a *App) showRoom(roomID id.RoomID, preview *roomPreview) {
 		if a.rightPopup != nil && a.rightPopup.GetUntracked() != "" {
 			a.rightPopup.Set("")
 		}
-		if a.isCompact() {
-			a.mobilePane.Set("chat")
+		if a.isSinglePane() {
+			a.activePane.Set(paneChat)
 		}
 		a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	}
@@ -1032,7 +1032,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.loginSessionErr = core.NewSignalFunc(cx, error(nil), nil)
 	a.accountRev = core.NewSignal(cx, uint64(1))
 	a.rawWidth = core.NewSignal(cx, float32(prefs.WindowWidth))
-	a.mobilePane = core.NewSignal(cx, "rooms")
+	a.activePane = core.NewSignal(cx, paneRooms)
 	initialRightPane := ""
 	if prefs.ShowMembers {
 		initialRightPane = "members"
@@ -1134,7 +1134,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					"h": float32(b.Size.Height),
 				})
 				a.rawWidth.Set(w)
-				if a.isWide() && a.rightPopup != nil && a.rightPopup.Get() != "" {
+				if a.allowsRightPane() && a.rightPopup != nil && a.rightPopup.Get() != "" {
 					a.rightPopup.Set("")
 				}
 			}
@@ -1268,10 +1268,11 @@ const (
 	minChatPaneWidth     core.Points = 320
 )
 
-// rightSidebarOpen reports whether the wide right sidebar is visible. Its
-// pane kind stays stored while no room is open so reopening a room restores it.
+// rightSidebarOpen reports whether the inline right sidebar is visible (full
+// layout mode). Its pane kind stays stored while no room is open so reopening
+// a room restores it.
 func (a *App) rightSidebarOpen() bool {
-	if a.rightPane == nil || a.rightPane.Get() == "" || !a.isWide() {
+	if a.rightPane == nil || a.rightPane.Get() == "" || !a.allowsRightPane() {
 		return false
 	}
 	if a.selectedRoom == nil || a.selectedRoom.Get() == "" || a.isSelectedRoomPreview() {
@@ -1529,8 +1530,8 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 	)
 
 	return core.Show{
-		When: a.isCompact,
-		// Compact (phone / narrow window): animated push/pop navigation (no resize handles)
+		When: a.isSinglePane,
+		// Single-pane (mobile / narrow): animated push/pop navigation (no resize handles)
 		Then: func(cx *core.Scope) core.Node {
 			navTransition := core.Transition{
 				Duration:   240 * time.Millisecond,
@@ -1549,7 +1550,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 					// Room list layer (subtle parallax shift when conversation pushes over it)
 					core.View{
 						StyleFunc: func() core.Style {
-							inChat := a.mobilePane.Get() == "chat"
+							inChat := a.activePane.Get() == paneChat
 							tx := core.Points(0)
 							op := core.Alpha(1)
 							pe := core.PointerEventsAuto
@@ -1579,7 +1580,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 					// Conversation layer (slides in from the right edge)
 					core.View{
 						StyleFunc: func() core.Style {
-							inChat := a.mobilePane.Get() == "chat"
+							inChat := a.activePane.Get() == paneChat
 							tx := core.Points(0)
 							op := core.Alpha(1)
 							pe := core.PointerEventsAuto
@@ -1610,7 +1611,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				},
 			}
 		},
-		// Medium & Wide desktop: adaptive resizable split panes
+		// Half & Full: adaptive resizable split panes
 		Else: func(cx *core.Scope) core.Node {
 			rightOpen := a.rightSidebarOpen
 			return core.View{
