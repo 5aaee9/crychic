@@ -13,6 +13,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
 func TestRoomPillLeftRoomAndRemoval(t *testing.T) {
@@ -68,5 +69,33 @@ func TestAdwButtonsFaceFillsBounds(t *testing.T) {
 	bBtn := app.Find("id:compact-b")
 	if gap := bBtn.Frame.Origin.X - (aBtn.Frame.Origin.X + aBtn.Frame.Size.Width); gap != 8 {
 		t.Fatalf("gap between compact buttons = %v, want 8", gap)
+	}
+}
+
+func TestPasswordRevealKeepsTheField(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.shownRoles = core.NewMemo(cx, func() theme.Roles { return theme.Roles{} })
+		a.modalState = newModalState(cx)
+		return core.View{TestID: "row", Children: []core.Node{
+			a.adwEntryRowFunc(cx, func() string { return "Password" }, nil, core.NewSignal(cx, ""), true, func() {}),
+		}}
+	}, nsgotest.Size(400, 120))
+	app.Type("role:textbox", "secret")
+	field := app.Find("role:textbox")
+	id := field.ID
+	if !field.Input.Masked || !field.Focused {
+		t.Fatalf("masked=%v focused=%v before revealing, want both", field.Input.Masked, field.Focused)
+	}
+
+	row := app.Find("id:row").Frame.Size
+	app.PressAt("id:row", core.Point{X: row.Width - 28, Y: row.Height / 2})
+	app.Settle()
+	field = app.Find("role:textbox")
+	if field.Input.Masked || field.Text != "secret" {
+		t.Fatalf("masked=%v text=%q after revealing", field.Input.Masked, field.Text)
+	}
+	if field.ID != id {
+		t.Fatal("revealing the password made the field again")
 	}
 }

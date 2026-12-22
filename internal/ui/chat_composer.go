@@ -646,78 +646,80 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											FlexShrink: core.Shrink(1),
 											MinWidth:   core.Pt(0),
 										},
-									}, core.Dynamic(func(_ *core.Scope) core.Node {
-										submitBehavior := core.SubmitBehaviorSubmit
-										returnKey := core.ReturnKeySend
-										if a.sendKeyMode() == config.SendKeyShiftEnter {
-											submitBehavior = core.SubmitBehaviorNewline
-											returnKey = core.ReturnKeyDefault
-										}
-										return core.Input{
-											Ref:            composerInputRef,
-											Value:          cs.text.Get,
-											Suggest:        suggest,
-											Multiline:      true,
-											SubmitBehavior: submitBehavior,
-											ReturnKeyType:  returnKey,
-											PlaceholderFunc: func() string {
-												if !cs.isMain() {
-													return locales.ThreadReplyPlaceholder(cx)
-												}
-												if r := currentRoom(); r.Name != "" {
-													return locales.ChatMessagePlaceholder(cx, r.Name)
-												}
-												return locales.ChatWriteMessage(cx)
-											},
-											OnChange: func(s string) {
-												a.noteInput()
-												if s == "" {
-													cs.clearDraftTranslation()
-													contentAtBase = 0
-													updateHeight()
-												} else if cs.translating.GetUntracked() {
-													cs.cancelDraftTranslation()
-												}
-												cs.text.Set(s)
-												if a.matrix != nil && a.selectedRoom.Get() != "" {
-													a.matrix.Presence().SetTyping(context.Background(), a.selectedRoom.Get(), len(s) > 0)
-												}
-											},
-											OnContentSizeChange: func(sz core.Size) {
-												if cs.text.Get() == "" {
-													contentAtBase = 0
-													updateHeight()
-													return
-												}
-												contentAtBase = sz.Height / core.Points(a.chatTextScaleFactor())
+									}, core.Input{
+										Ref:       composerInputRef,
+										Value:     cs.text.Get,
+										Suggest:   suggest,
+										Multiline: true,
+										SubmitBehaviorFunc: func() core.SubmitBehavior {
+											if a.sendKeyMode() == config.SendKeyShiftEnter {
+												return core.SubmitBehaviorNewline
+											}
+											return core.SubmitBehaviorSubmit
+										},
+										ReturnKeyTypeFunc: func() core.ReturnKeyType {
+											if a.sendKeyMode() == config.SendKeyShiftEnter {
+												return core.ReturnKeyDefault
+											}
+											return core.ReturnKeySend
+										},
+										PlaceholderFunc: func() string {
+											if !cs.isMain() {
+												return locales.ThreadReplyPlaceholder(cx)
+											}
+											if r := currentRoom(); r.Name != "" {
+												return locales.ChatMessagePlaceholder(cx, r.Name)
+											}
+											return locales.ChatWriteMessage(cx)
+										},
+										OnChange: func(s string) {
+											a.noteInput()
+											if s == "" {
+												cs.clearDraftTranslation()
+												contentAtBase = 0
 												updateHeight()
-											},
-											OnFocus:             func() { composerFocused.Set(true) },
-											OnBlur:              func() { composerFocused.Set(false) },
-											OnCompositionChange: func(c core.Composition) { composing.Set(c.Composing) },
-											OnSelectionChange:   composerSel.OnChange,
-											OnPaste:             func(pe core.PasteEvent) { a.handleComposerPaste(cx, cs, pe) },
-											OnSubmit:            func(string) { sendCurrent(true) },
-											StyleFunc: func() core.Style {
-												p := a.roles()
-												fontSize, lineH, h, _ := composerMetrics(a.chatTextScaleFactor())
-												if cs.text.Get() != "" {
-													h = composerHeight.Get()
-												}
-												return core.Style{
-													MinWidth:          core.Pt(0),
-													Height:            core.Pt(h),
-													Padding:           core.Edges{Left: uiPt(4), Top: uiPt(6), Right: uiPt(4), Bottom: uiPt(6)},
-													FontFamily:        a.effectiveChatFontFamily(),
-													FontSize:          fontSize,
-													LineHeight:        lineH,
-													TextAlignVertical: core.TextAlignVerticalTop,
-													Color:             p.Text,
-													SelectionColor:    p.Selection,
-												}
-											},
-										}
-									})),
+											} else if cs.translating.GetUntracked() {
+												cs.cancelDraftTranslation()
+											}
+											cs.text.Set(s)
+											if a.matrix != nil && a.selectedRoom.Get() != "" {
+												a.matrix.Presence().SetTyping(context.Background(), a.selectedRoom.Get(), len(s) > 0)
+											}
+										},
+										OnContentSizeChange: func(sz core.Size) {
+											if cs.text.Get() == "" {
+												contentAtBase = 0
+												updateHeight()
+												return
+											}
+											contentAtBase = sz.Height / core.Points(a.chatTextScaleFactor())
+											updateHeight()
+										},
+										OnFocus:             func() { composerFocused.Set(true) },
+										OnBlur:              func() { composerFocused.Set(false) },
+										OnCompositionChange: func(c core.Composition) { composing.Set(c.Composing) },
+										OnSelectionChange:   composerSel.OnChange,
+										OnPaste:             func(pe core.PasteEvent) { a.handleComposerPaste(cx, cs, pe) },
+										OnSubmit:            func(string) { sendCurrent(true) },
+										StyleFunc: func() core.Style {
+											p := a.roles()
+											fontSize, lineH, h, _ := composerMetrics(a.chatTextScaleFactor())
+											if cs.text.Get() != "" {
+												h = composerHeight.Get()
+											}
+											return core.Style{
+												MinWidth:          core.Pt(0),
+												Height:            core.Pt(h),
+												Padding:           core.Edges{Left: uiPt(4), Top: uiPt(6), Right: uiPt(4), Bottom: uiPt(6)},
+												FontFamily:        a.effectiveChatFontFamily(),
+												FontSize:          fontSize,
+												LineHeight:        lineH,
+												TextAlignVertical: core.TextAlignVerticalTop,
+												Color:             p.Text,
+												SelectionColor:    p.Selection,
+											}
+										},
+									}),
 									// Draft translation button (.flat circular, left-click translates, right-click picks language)
 									a.composerTranslateButton(cx, cs, translateMenuOpen),
 									// Emojis & stickers picker (.flat circular, right-anchored)

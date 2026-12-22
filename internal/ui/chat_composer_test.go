@@ -1817,6 +1817,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		if got := spy.next(t); got.text != "raw" || got.formatted {
 			t.Fatalf("Ctrl+Enter in default mode = %+v, want unformatted 'raw'", got)
 		}
+		input := app.Find("text:Message SendRoom").ID
 
 		// Switch to Shift+Enter in General settings.
 		a.openSettingsTab("general")
@@ -1828,6 +1829,9 @@ func TestComposerSendKeySetting(t *testing.T) {
 		}
 		app.Key("escape")
 		app.Advance(0)
+		if got := app.Find("text:Message SendRoom").ID; got != input {
+			t.Fatalf("composer input = %v after the setting changed, want the same field %v", got, input)
+		}
 
 		// Enter inserts a newline instead of sending.
 		app.Type("text:Message SendRoom", "line1")

@@ -188,24 +188,21 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 				},
 				a.adwTextInputMenu(cx, textInputMenuOptions{
 					Ref: inputRef,
-				}, core.Dynamic(func(cx *core.Scope) core.Node {
-					masked := password && !revealed.Get()
-					return core.Input{
-						Ref:             inputRef,
-						Value:           sig.Get,
-						PlaceholderFunc: placeholder,
-						Masked:          masked,
-						OnChange:        func(s string) { sig.Set(s) },
-						OnSubmit:        func(string) { onSubmit() },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Height:   core.Pt(uiPt(24)),
-								FontSize: uiPt(14),
-								Color:    a.roles().Text,
-							}
-						},
-					}
-				})),
+				}, core.Input{
+					Ref:             inputRef,
+					Value:           sig.Get,
+					PlaceholderFunc: placeholder,
+					MaskedFunc:      func() bool { return password && !revealed.Get() },
+					OnChange:        func(s string) { sig.Set(s) },
+					OnSubmit:        func(string) { onSubmit() },
+					StyleFunc: func() core.Style {
+						return core.Style{
+							Height:   core.Pt(uiPt(24)),
+							FontSize: uiPt(14),
+							Color:    a.roles().Text,
+						}
+					},
+				}),
 			},
 		},
 	}
