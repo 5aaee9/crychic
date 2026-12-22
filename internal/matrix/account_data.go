@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
 )
 
@@ -20,14 +21,14 @@ import (
 // does not exist) into the content to write. write false skips the write.
 type accountDataBuilder func(existing jsontext.Value) (content any, write bool, err error)
 
-// AccountDataSource is the current account's global account data as stored on
-// this device, sorted by event type.
+// AccountDataSource is account data as stored on this device, sorted by event
+// type.
 type AccountDataSource struct {
 	Entries []AccountDataEntry
 }
 
-// AccountDataEntry is one global account data event. Content is the event
-// content as pretty-printed JSON.
+// AccountDataEntry is one account data event. Content is the event content as
+// pretty-printed JSON.
 type AccountDataEntry struct {
 	Type    string
 	Content string
@@ -36,8 +37,37 @@ type AccountDataEntry struct {
 // GetAccountDataSource lists the current account's global account data from
 // the local sync cache, with each event's content pretty-printed.
 func (s *Service) GetAccountDataSource(ctx context.Context) (*AccountDataSource, error) {
-	if s == nil || s.client == nil || s.client.DB == nil {
+	uid, err := s.accountDataUserID()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.client.DB.AccountData.GetAllGlobal(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	return accountDataSourceFrom(rows), nil
+}
+
+// GetRoomAccountDataSource lists the current account's account data for roomID
+// from the local sync cache, with each event's content pretty-printed.
+func (s *Service) GetRoomAccountDataSource(ctx context.Context, roomID id.RoomID) (*AccountDataSource, error) {
+	if roomID == "" {
 		return nil, mxerr.ErrClientUnavailable
+	}
+	uid, err := s.accountDataUserID()
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.client.DB.AccountData.GetAllRoom(ctx, uid, roomID)
+	if err != nil {
+		return nil, err
+	}
+	return accountDataSourceFrom(rows), nil
+}
+
+func (s *Service) accountDataUserID() (id.UserID, error) {
+	if s == nil || s.client == nil || s.client.DB == nil {
+		return "", mxerr.ErrClientUnavailable
 	}
 	var uid id.UserID
 	if s.store != nil {
@@ -47,12 +77,12 @@ func (s *Service) GetAccountDataSource(ctx context.Context) (*AccountDataSource,
 		uid = s.client.Account.UserID
 	}
 	if uid == "" {
-		return nil, mxerr.ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
-	rows, err := s.client.DB.AccountData.GetAllGlobal(ctx, uid)
-	if err != nil {
-		return nil, err
-	}
+	return uid, nil
+}
+
+func accountDataSourceFrom(rows []*database.AccountData) *AccountDataSource {
 	src := &AccountDataSource{Entries: make([]AccountDataEntry, 0, len(rows))}
 	for _, row := range rows {
 		if row == nil {
@@ -66,7 +96,7 @@ func (s *Service) GetAccountDataSource(ctx context.Context) (*AccountDataSource,
 	slices.SortFunc(src.Entries, func(a, b AccountDataEntry) int {
 		return strings.Compare(a.Type, b.Type)
 	})
-	return src, nil
+	return src
 }
 
 // updateAccountData reads global account data from the server rather than

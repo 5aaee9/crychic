@@ -19,11 +19,11 @@ func TestRoomDetailsShowsRoomAccountData(t *testing.T) {
 	a, app := newServerSettingsTestApp(t, func(context.Context, string) (matrix.ServerInfo, error) {
 		return matrix.ServerInfo{}, nil
 	})
-	a.getRoomAccountDataFn = func(_ context.Context, roomID id.RoomID) (*matrix.RoomAccountDataSource, error) {
+	a.getRoomAccountDataFn = func(_ context.Context, roomID id.RoomID) (*matrix.AccountDataSource, error) {
 		if roomID != room {
 			t.Errorf("room account data requested for %s", roomID)
 		}
-		return &matrix.RoomAccountDataSource{Entries: []matrix.AccountDataEntry{
+		return &matrix.AccountDataSource{Entries: []matrix.AccountDataEntry{
 			{Type: "m.fully_read", Content: "{\n  \"event_id\": \"$read\"\n}"},
 			{Type: "m.tag", Content: "{\n  \"tags\": {}\n}"},
 		}}, nil
