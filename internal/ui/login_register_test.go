@@ -15,7 +15,6 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
-	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
@@ -559,33 +558,4 @@ func TestRegisterOAuthBrowserAndNarrowDualMode(t *testing.T) {
 			}
 		}
 	})
-}
-
-func TestRegisterErrorFormattingLocales(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
-	en := locales.In("en")
-	zh := locales.In("zh-Hans")
-
-	for _, tc := range []struct {
-		err    error
-		wantEn string
-		wantZh string
-	}{
-		{matrix.ErrRegisterUnsupported, "This homeserver does not allow account registration", "此主服务器不支持注册新账号"},
-		{matrix.ErrUsernameInUse, "This username is already taken", "该用户名已被占用"},
-		{matrix.ErrUsernameInvalid, "This username is not valid", "用户名格式无效"},
-		{matrix.ErrUsernameExclusive, "This username is reserved", "该用户名已被保留"},
-		{matrix.ErrRegisterRateLimited, "Too many requests. Try again later.", "请求过于频繁，请稍后重试。"},
-		{matrix.ErrRegisterTokenRequired, "Enter a registration token.", "请输入注册令牌。"},
-		{matrix.ErrRegisterNoSupportedFlow, "This homeserver requires a registration step that cannot be completed here.", "此主服务器需要无法在此完成的注册步骤。"},
-		{&matrix.WeakPasswordError{}, "Password is too weak", "密码强度不够"},
-		{&matrix.WeakPasswordError{Reason: "too short"}, "Password is too weak: too short", "密码强度不够：too short"},
-	} {
-		if got := a.inlineMatrixError(en, tc.err); got != tc.wantEn {
-			t.Errorf("en inlineMatrixError(%v) = %q, want %q", tc.err, got, tc.wantEn)
-		}
-		if got := a.inlineMatrixError(zh, tc.err); got != tc.wantZh {
-			t.Errorf("zh inlineMatrixError(%v) = %q, want %q", tc.err, got, tc.wantZh)
-		}
-	}
 }

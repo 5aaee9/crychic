@@ -1062,3 +1062,31 @@ func TestAuthCallbackCopyLocalized(t *testing.T) {
 		t.Fatalf("Accept-Language fallback copy mismatch: %+v", fallback)
 	}
 }
+
+func TestMatrixErrorsLocalized(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want func(locales.Messages) string
+	}{
+		{matrix.ErrInviteBlocked, locales.Messages.ErrInviteBlocked},
+		{matrix.ErrGuestAccessForbidden, locales.Messages.ErrGuestAccessForbidden},
+		{matrix.ErrGuestRegistrationUnsupported, locales.Messages.ErrGuestRegistrationUnsupported},
+		{matrix.ErrNotGuestAccount, locales.Messages.ErrNotGuestAccount},
+		{matrix.ErrRegisterUnsupported, locales.Messages.ErrRegisterUnsupported},
+		{matrix.ErrUsernameInUse, locales.Messages.ErrUsernameInUse},
+		{matrix.ErrUsernameInvalid, locales.Messages.ErrUsernameInvalid},
+		{matrix.ErrUsernameExclusive, locales.Messages.ErrUsernameExclusive},
+		{matrix.ErrRegisterRateLimited, locales.Messages.ErrRegisterRateLimited},
+		{matrix.ErrRegisterTokenRequired, locales.Messages.ErrRegisterTokenRequired},
+		{matrix.ErrRegisterNoSupportedFlow, locales.Messages.ErrRegisterNoSupportedFlow},
+		{&matrix.WeakPasswordError{}, locales.Messages.AccountPasswordWeak},
+		{&matrix.WeakPasswordError{Reason: "too short"}, func(msgs locales.Messages) string { return msgs.AccountPasswordWeakReason("too short") }},
+	} {
+		for _, lang := range []string{"en", "zh-Hans"} {
+			msgs := locales.In(lang)
+			if got, want := formatMatrixError(msgs, tc.err), tc.want(msgs); got != want {
+				t.Errorf("%s formatMatrixError(%v) = %q, want %q", lang, tc.err, got, want)
+			}
+		}
+	}
+}

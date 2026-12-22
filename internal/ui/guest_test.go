@@ -12,7 +12,6 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
-	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
@@ -168,28 +167,5 @@ func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 	}
 	if reqs[1].Auth == nil || reqs[1].Auth.Token != "tok-abc" || reqs[1].Auth.Stage != matrix.AuthTypeRegistrationToken {
 		t.Fatal("incorrect upgrade UIAA response")
-	}
-}
-
-func TestGuestErrorFormattingLocales(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
-	en := locales.In("en")
-	zh := locales.In("zh-Hans")
-
-	for _, tc := range []struct {
-		err    error
-		wantEn string
-		wantZh string
-	}{
-		{matrix.ErrGuestAccessForbidden, "Guest accounts cannot perform this action.", "访客账号无法执行此操作。"},
-		{matrix.ErrGuestRegistrationUnsupported, "This homeserver does not allow guest access.", "此主服务器不允许访客访问。"},
-		{matrix.ErrNotGuestAccount, "This account is already registered.", "当前账号已是正式账号。"},
-	} {
-		if got := a.inlineMatrixError(en, tc.err); got != tc.wantEn {
-			t.Errorf("en inlineMatrixError(%v) = %q, want %q", tc.err, got, tc.wantEn)
-		}
-		if got := a.inlineMatrixError(zh, tc.err); got != tc.wantZh {
-			t.Errorf("zh inlineMatrixError(%v) = %q, want %q", tc.err, got, tc.wantZh)
-		}
 	}
 }

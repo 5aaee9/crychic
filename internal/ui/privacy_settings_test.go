@@ -13,22 +13,9 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
-	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
-
-func TestFormatMatrixErrorInviteBlocked(t *testing.T) {
-	en := locales.In("en")
-	zh := locales.In("zh-Hans")
-
-	if got := formatMatrixError(en, matrix.ErrInviteBlocked); got != "This user has blocked room invites" {
-		t.Fatalf("en formatMatrixError = %q", got)
-	}
-	if got := formatMatrixError(zh, matrix.ErrInviteBlocked); got != "该用户已屏蔽房间邀请" {
-		t.Fatalf("zh formatMatrixError = %q", got)
-	}
-}
 
 func TestPrivacySettingsBlockInvitesToggleAndSync(t *testing.T) {
 	st := state.NewStore()
