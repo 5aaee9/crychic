@@ -112,15 +112,7 @@ type Service struct {
 	scheduledTimer    *time.Timer
 	scheduledChecking atomic.Bool
 
-	// recentEmojiWriteMu serializes m.recent_emoji writes; recentEmojiMu guards
-	// the fields below and is taken inside the store lock when both are held.
-	recentEmojiWriteMu   sync.Mutex
-	recentEmojiMu        sync.Mutex
-	recentEmojiSynced    recentEmojiContent
-	recentEmojiPending   []string
-	recentEmojiInflight  []string
-	recentEmojiDebouncer *debouncer
-	recentEmojiDebounce  time.Duration
+	recentEmoji recentEmoji
 
 	// loggingOut makes Logout single-flight. A second caller returns at once
 	// instead of waiting, because hicli calls Logout via LogoutFunc from inside
@@ -201,7 +193,7 @@ func newService(keys custody.Keys, dirs config.Dirs, log zerolog.Logger, store *
 	}
 	svc.initFeatures()
 	svc.readSaveDebouncer = newDebouncer(&svc.readSaveMu)
-	svc.recentEmojiDebouncer = newDebouncer(&svc.recentEmojiMu)
+	svc.recentEmoji.debouncer = newDebouncer(&svc.recentEmoji.mu)
 	svc.onSessionState = svc.handleEvent
 	svc.onSessionReload = svc.reloadSession
 	svc.onSessionStart = svc.Start

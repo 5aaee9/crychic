@@ -6,6 +6,7 @@ package matrix
 import (
 	"crychic/internal/msc"
 	"encoding/json/jsontext"
+	"sync"
 
 	"context"
 	"encoding/json/v2"
@@ -15,6 +16,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
+
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/state"
@@ -147,23 +149,84 @@ func (c recentEmojiContent) emojis() []string {
 	return out
 }
 
-// publishRecentEmojiLocked recomputes Account.RecentEmoji from the synced
-// content plus uses that are not yet confirmed by the server. Callers hold
-// the store lock; recentEmojiMu is taken inside it.
-func (s *Service) publishRecentEmojiLocked(st *state.Store) {
-	s.recentEmojiMu.Lock()
-	uses := append(append([]string(nil), s.recentEmojiInflight...), s.recentEmojiPending...)
-	view := s.recentEmojiSynced.withUses(uses).emojis()
-	s.recentEmojiMu.Unlock()
-	st.Account.RecentEmoji = view
+// recentEmoji holds the account's list and the uses not written to it yet. mu
+// is taken inside the store lock when both are held.
+type recentEmoji struct {
+	// writeMu serializes m.recent_emoji writes.
+	writeMu   sync.Mutex
+	mu        sync.Mutex
+	synced    recentEmojiContent
+	pending   []string
+	inflight  []string
+	debouncer *debouncer
+	debounce  time.Duration
+}
+
+// view is the synced list plus the uses the server has not confirmed.
+func (r *recentEmoji) view() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	uses := append(append([]string(nil), r.inflight...), r.pending...)
+	return r.synced.withUses(uses).emojis()
+}
+
+func (r *recentEmoji) setSynced(c recentEmojiContent) {
+	r.mu.Lock()
+	r.synced = c
+	r.mu.Unlock()
+}
+
+// queue adds uses and runs flush once no more follow for a while.
+func (r *recentEmoji) queue(uses []string, flush func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.debouncer == nil {
+		r.debouncer = newDebouncer(&r.mu)
+	}
+	r.pending = append(r.pending, uses...)
+	delay := r.debounce
+	if delay <= 0 {
+		delay = defaultRecentEmojiDebounce
+	}
+	r.debouncer.schedule(delay, func() any { return nil }, func(any) { flush() })
+}
+
+// take moves the queued uses in flight. confirm or requeue settles them.
+func (r *recentEmoji) take() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.debouncer.cancel()
+	uses := r.pending
+	r.pending = nil
+	r.inflight = uses
+	return uses
+}
+
+func (r *recentEmoji) confirm(updated recentEmojiContent) {
+	r.mu.Lock()
+	r.synced = updated
+	r.inflight = nil
+	r.mu.Unlock()
+}
+
+func (r *recentEmoji) requeue(uses []string) {
+	r.mu.Lock()
+	r.pending = append(uses, r.pending...)
+	r.inflight = nil
+	r.mu.Unlock()
+}
+
+func (r *recentEmoji) discard() {
+	r.mu.Lock()
+	r.debouncer.cancel()
+	r.pending = nil
+	r.synced = recentEmojiContent{}
+	r.mu.Unlock()
 }
 
 func (s *Service) setRecentEmojiSyncedLocked(st *state.Store, raw []byte) {
-	parsed := parseRecentEmoji(raw)
-	s.recentEmojiMu.Lock()
-	s.recentEmojiSynced = parsed
-	s.recentEmojiMu.Unlock()
-	s.publishRecentEmojiLocked(st)
+	s.recentEmoji.setSynced(parseRecentEmoji(raw))
+	st.Account.RecentEmoji = s.recentEmoji.view()
 }
 
 func (s *Service) applyRecentEmojiLocked(st *state.Store, accountData map[event.Type]*database.AccountData) {
@@ -210,18 +273,8 @@ func (s *Service) RecordEmojiUse(emojis ...string) {
 		return
 	}
 	s.store.WithLock(func(st *state.Store) {
-		s.recentEmojiMu.Lock()
-		if s.recentEmojiDebouncer == nil {
-			s.recentEmojiDebouncer = newDebouncer(&s.recentEmojiMu)
-		}
-		s.recentEmojiPending = append(s.recentEmojiPending, uses...)
-		delay := s.recentEmojiDebounce
-		if delay <= 0 {
-			delay = defaultRecentEmojiDebounce
-		}
-		s.recentEmojiDebouncer.schedule(delay, func() any { return nil }, func(any) { _ = s.FlushRecentEmoji(context.Background()) })
-		s.recentEmojiMu.Unlock()
-		s.publishRecentEmojiLocked(st)
+		s.recentEmoji.queue(uses, func() { _ = s.FlushRecentEmoji(context.Background()) })
+		st.Account.RecentEmoji = s.recentEmoji.view()
 	})
 	s.notify()
 }
@@ -232,15 +285,10 @@ func (s *Service) FlushRecentEmoji(ctx context.Context) error {
 	if s == nil {
 		return nil
 	}
-	s.recentEmojiWriteMu.Lock()
-	defer s.recentEmojiWriteMu.Unlock()
+	s.recentEmoji.writeMu.Lock()
+	defer s.recentEmoji.writeMu.Unlock()
 
-	s.recentEmojiMu.Lock()
-	s.recentEmojiDebouncer.cancel()
-	uses := s.recentEmojiPending
-	s.recentEmojiPending = nil
-	s.recentEmojiInflight = uses
-	s.recentEmojiMu.Unlock()
+	uses := s.recentEmoji.take()
 	if len(uses) == 0 {
 		return nil
 	}
@@ -248,18 +296,12 @@ func (s *Service) FlushRecentEmoji(ctx context.Context) error {
 	updated, err := s.writeRecentEmoji(ctx, uses)
 	if err != nil {
 		s.log.Warn().Err(err).Msg("Failed to save recent emoji")
-		s.recentEmojiMu.Lock()
-		s.recentEmojiPending = append(uses, s.recentEmojiPending...)
-		s.recentEmojiInflight = nil
-		s.recentEmojiMu.Unlock()
+		s.recentEmoji.requeue(uses)
 		return err
 	}
 	s.store.WithLock(func(st *state.Store) {
-		s.recentEmojiMu.Lock()
-		s.recentEmojiSynced = updated
-		s.recentEmojiInflight = nil
-		s.recentEmojiMu.Unlock()
-		s.publishRecentEmojiLocked(st)
+		s.recentEmoji.confirm(updated)
+		st.Account.RecentEmoji = s.recentEmoji.view()
 	})
 	s.notify()
 	return nil
@@ -284,12 +326,4 @@ func (s *Service) flushRecentEmojiOnExit() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	_ = s.FlushRecentEmoji(ctx)
-}
-
-func (s *Service) discardPendingRecentEmoji() {
-	s.recentEmojiMu.Lock()
-	s.recentEmojiDebouncer.cancel()
-	s.recentEmojiPending = nil
-	s.recentEmojiSynced = recentEmojiContent{}
-	s.recentEmojiMu.Unlock()
 }

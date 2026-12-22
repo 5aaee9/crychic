@@ -60,7 +60,7 @@ func (s *Service) Logout(ctx context.Context) error {
 func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.discardPendingReadPositions()
 	s.flushRecentEmojiOnExit()
-	s.discardPendingRecentEmoji()
+	s.recentEmoji.discard()
 	s.trust.Stop()
 	s.stopScheduledCheck()
 	s.presence.Stop(false)

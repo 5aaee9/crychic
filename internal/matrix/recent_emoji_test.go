@@ -20,6 +20,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 
@@ -149,9 +150,9 @@ func newRecentEmojiTestService(t *testing.T, h http.Handler) *Service {
 		t.Fatal(err)
 	}
 	return &Service{
-		store:               state.NewStore(),
-		client:              &hicli.HiClient{Client: cli},
-		recentEmojiDebounce: time.Hour,
+		store:       state.NewStore(),
+		client:      &hicli.HiClient{Client: cli},
+		recentEmoji: recentEmoji{debounce: time.Hour},
 	}
 }
 
@@ -243,7 +244,7 @@ func TestRecordEmojiUseDebouncedWrite(t *testing.T) {
 	t.Parallel()
 	hs := &recentEmojiServer{}
 	svc := newRecentEmojiTestService(t, hs)
-	svc.recentEmojiDebounce = 500 * time.Millisecond
+	svc.recentEmoji.debounce = 500 * time.Millisecond
 	svc.RecordEmojiUse("👍")
 	svc.RecordEmojiUse("👍")
 	deadline := time.Now().Add(10 * time.Second)
