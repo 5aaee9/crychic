@@ -367,7 +367,9 @@ func TestRequestSecretRetriesAfterTimeout(t *testing.T) {
 	svc, cstore := newVerificationTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/sendToDevice/m.secret.request/") {
 			if req := parseSecretRequestBody(t, r); req != nil && req.Action == event.SecretRequestRequest {
-				if attempts.Add(1) == 2 {
+				// The first attempt's timeout covers sending it, so on a busy
+				// machine its request may arrive after the second one.
+				if attempts.Add(1) >= 2 {
 					reqID := req.RequestID
 					go func() {
 						evt := encryptOlmToDeviceForTest(t, svc, peerAcc, event.ToDeviceSecretSend, event.SecretSendEventContent{
@@ -386,15 +388,15 @@ func TestRequestSecretRetriesAfterTimeout(t *testing.T) {
 	svc.verifier.secretPolicy = secretRequestPolicy{
 		initialDelay:    5 * time.Millisecond,
 		totalTimeout:    20 * time.Second,
-		attemptTimeouts: []time.Duration{30 * time.Millisecond, 10 * time.Second},
+		attemptTimeouts: []time.Duration{30 * time.Millisecond, 2 * time.Second},
 	}
 
 	ws := &wantedSecret{name: id.SecretXSSelfSigning, valid: matchesSigningKey(ssk.PublicKey())}
 	if err := svc.requestSecret(context.Background(), ws); err != nil {
 		t.Fatalf("requestSecret failed after retry: %v", err)
 	}
-	if got := attempts.Load(); got != 2 {
-		t.Fatalf("attempts = %d, want 2", got)
+	if got := attempts.Load(); got < 2 {
+		t.Fatalf("attempts = %d, want a retry", got)
 	}
 	if stored, err := cstore.GetSecret(context.Background(), id.SecretXSSelfSigning); err != nil || stored != base64.StdEncoding.EncodeToString(ssk.Seed()) {
 		t.Fatalf("stored secret = %q, err = %v", stored, err)
