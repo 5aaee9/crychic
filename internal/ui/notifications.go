@@ -492,15 +492,6 @@ func (a *App) handleNotificationPresses(cx *core.Scope) {
 	})
 }
 
-func (a *App) postToRoot(fn func(cx *core.Scope)) {
-	a.scopeMu.RLock()
-	cx := a.rootCx
-	a.scopeMu.RUnlock()
-	if cx != nil {
-		cx.Post(func() { fn(cx) })
-	}
-}
-
 // notificationText is a notification's title and body: the room, then the
 // message with its sender outside DMs, unless content is hidden.
 func notificationText(msgs locales.Messages, n matrix.Notification, showContent bool) (title, body string) {

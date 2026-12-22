@@ -68,6 +68,15 @@ func (a *App) chatRootScope() *core.Scope {
 	return cx
 }
 
+func (a *App) postToRoot(fn func(cx *core.Scope)) {
+	a.scopeMu.RLock()
+	cx := a.rootCx
+	a.scopeMu.RUnlock()
+	if cx != nil {
+		cx.Post(func() { fn(cx) })
+	}
+}
+
 func (a *App) navigateSpace(spaceID id.RoomID) {
 	if a.onSelectSpace != nil {
 		a.onSelectSpace(spaceID)
