@@ -283,3 +283,14 @@ func (a *App) chooseEmote(cx *core.Scope, cs *composerState, cand matrix.EmoteCa
 	cs.text.Set(index.ReplaceEmoteToken(cs.text.Get(), pending.choice.Token, cand.Token))
 	a.sendComposer(cx, cs, pending.formatted, pending.onSent)
 }
+
+// sendEmoteChoiceAsPlainText sends the draft that stopped at an ambiguous
+// :shortcode: as plain text.
+func (a *App) sendEmoteChoiceAsPlainText(cx *core.Scope, cs *composerState) {
+	pending := cs.emoteChoice.Get()
+	if pending == nil {
+		return
+	}
+	cs.emoteChoice.Set(nil)
+	a.sendComposer(cx, cs, false, pending.onSent)
+}

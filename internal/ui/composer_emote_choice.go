@@ -90,28 +90,67 @@ func (a *App) composerEmoteChoiceBar(cx *core.Scope, cs *composerState) core.Nod
 								},
 							},
 							core.View{
-								LabelFunc: func() string { return locales.ChatDismissWarning(cx) },
-								Tooltip:   a.tooltipFunc(func() string { return locales.ChatDismissWarning(cx) }),
-								Role:      core.RoleButton,
-								TestID:    "composer-emote-choice-dismiss",
-								OnPress:   func(core.PressEvent) { cs.emoteChoice.Set(nil) },
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Width:          core.Pt(uiPt(24)),
-										Height:         core.Pt(uiPt(24)),
-										FlexShrink:     core.NoShrink,
-										CornerRadius:   uiPt(999),
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: a.roles().Hover},
-									}
+								Style: core.Style{
+									Direction:  core.Row,
+									AlignItems: core.AlignCenter,
+									Gap:        uiPt(4),
+									FlexShrink: core.NoShrink,
 								},
 								Children: []core.Node{
-									core.Icon{
-										SVG: lucide.X(),
+									core.View{
+										LabelFunc: func() string { return locales.ChatEmoteChoiceSendPlain(cx) },
+										Role:      core.RoleButton,
+										TestID:    "composer-emote-choice-plain",
+										OnPress:   func(core.PressEvent) { a.sendEmoteChoiceAsPlainText(cx, cs) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
+											return core.Style{
+												Height:         core.Pt(uiPt(24)),
+												Padding:        edgesXY(uiPt(8), 0),
+												CornerRadius:   uiPt(6),
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												Cursor:         core.CursorPointer,
+												Hover:          &core.Style{Background: a.roles().Hover},
+											}
+										},
+										Children: []core.Node{
+											core.Text{
+												ContentFunc: func() string { return locales.ChatEmoteChoiceSendPlain(cx) },
+												StyleFunc: func() core.Style {
+													return core.Style{
+														FontSize:   uiPt(12),
+														FontWeight: core.FontWeightMedium,
+														Color:      a.roles().TextSecondary,
+													}
+												},
+											},
+										},
+									},
+									core.View{
+										LabelFunc: func() string { return locales.ChatDismissWarning(cx) },
+										Tooltip:   a.tooltipFunc(func() string { return locales.ChatDismissWarning(cx) }),
+										Role:      core.RoleButton,
+										TestID:    "composer-emote-choice-dismiss",
+										OnPress:   func(core.PressEvent) { cs.emoteChoice.Set(nil) },
+										StyleFunc: func() core.Style {
+											return core.Style{
+												Width:          core.Pt(uiPt(24)),
+												Height:         core.Pt(uiPt(24)),
+												FlexShrink:     core.NoShrink,
+												CornerRadius:   uiPt(999),
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												Cursor:         core.CursorPointer,
+												Hover:          &core.Style{Background: a.roles().Hover},
+											}
+										},
+										Children: []core.Node{
+											core.Icon{
+												SVG: lucide.X(),
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
+												},
+											},
 										},
 									},
 								},

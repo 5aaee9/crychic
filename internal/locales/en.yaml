@@ -2034,6 +2034,7 @@ chatJumpToMessage: Jump to message
 chatCancelReply: Cancel reply
 chatDismissWarning: Dismiss
 chatEmoteChoiceTitle: "Choose the image to send for :{shortcode}:"
+chatEmoteChoiceSendPlain: Send as plain text
 chatJumpToEdited: Jump to edited message
 chatEditingMessage: "Editing message: {body}"
 chatEditingCaption: "Editing caption: {body}"

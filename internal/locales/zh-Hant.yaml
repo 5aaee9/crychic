@@ -1859,6 +1859,7 @@ chatJumpToMessage: 跳轉到訊息
 chatCancelReply: 取消回覆
 chatDismissWarning: 忽略
 chatEmoteChoiceTitle: "選擇 :{shortcode}: 要傳送的圖片"
+chatEmoteChoiceSendPlain: 純文本傳送
 chatJumpToEdited: 跳轉到正在編輯的訊息
 chatEditingMessage: "正在編輯訊息：{body}"
 chatEditingCaption: "正在編輯說明：{body}"

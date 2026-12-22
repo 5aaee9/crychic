@@ -99,6 +99,35 @@ func TestComposerEmoteChoiceGoesAwayWhenDraftChangesOrIsDismissed(t *testing.T) 
 	})
 }
 
+func TestComposerEmoteChoiceSendAsPlainTextAction(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, app, spy := emoteChoiceTestApp(t, sameNamedWavePacks())
+
+		app.Type("text:Message Emotes", "**hi** :wave: and :bark:")
+		app.Key("enter")
+		spy.assertNone(t, app)
+		app.Find("id:composer-emote-choice")
+
+		// A second Enter keeps waiting for the user's choice.
+		app.Key("enter")
+		spy.assertNone(t, app)
+		app.Find("id:composer-emote-choice")
+
+		// Pressing "Send as plain text" sends the whole message unformatted.
+		app.Press("id:composer-emote-choice-plain")
+		got := spy.next(t)
+		if got.text != "**hi** :wave: and :bark:" || got.formatted {
+			t.Fatalf("plain action send = %+v, want unformatted plain text", got)
+		}
+		if a.composer.text.Get() != "" || a.composer.emoteChoice.Get() != nil {
+			t.Fatalf("composer not cleared after plain action: %q, %+v", a.composer.text.Get(), a.composer.emoteChoice.Get())
+		}
+		if len(app.Query("id:composer-emote-choice")) != 0 {
+			t.Fatal("choice bar still shown after plain action")
+		}
+	})
+}
+
 func TestDraftRendersEmotes(t *testing.T) {
 	for text, want := range map[string]bool{
 		"hello :wave:":         true,
