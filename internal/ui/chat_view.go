@@ -1011,32 +1011,14 @@ func (v *chatView) publishWindow() {
 		if cx == nil {
 			return
 		}
-		cx.Untrack(func() {
-			topChg := topSig != nil && topSig.GetUntracked() != topSpacer
-			totalChg := !freezeTotal && totalSig != nil && totalSig.GetUntracked() != totalH
-			focusedChg := focusedSig != nil && focusedSig.GetUntracked() != focused
-			awayChg := awaySig != nil && awaySig.GetUntracked() != away
-			restoredChg := restoredSig != nil && restoredSig.GetUntracked() != restoredVis
-			if !topChg && !totalChg && !focusedChg && !awayChg && !restoredChg {
-				return
+		cx.Batch(func() {
+			topSig.Set(topSpacer)
+			if !freezeTotal {
+				totalSig.Set(totalH)
 			}
-			cx.Batch(func() {
-				if topChg {
-					topSig.Set(topSpacer)
-				}
-				if totalChg {
-					totalSig.Set(totalH)
-				}
-				if focusedChg {
-					focusedSig.Set(focused)
-				}
-				if awayChg {
-					awaySig.Set(away)
-				}
-				if restoredChg {
-					restoredSig.Set(restoredVis)
-				}
-			})
+			focusedSig.Set(focused)
+			awaySig.Set(away)
+			restoredSig.Set(restoredVis)
 		})
 		return
 	}
@@ -1143,33 +1125,17 @@ func (v *chatView) publishWindow() {
 				slot.active = true
 			}
 
-			if topSig != nil && topSig.GetUntracked() != topSpacer {
-				topSig.Set(topSpacer)
-			}
-			if !freezeTotal && totalSig != nil && totalSig.GetUntracked() != totalH {
+			topSig.Set(topSpacer)
+			if !freezeTotal {
 				totalSig.Set(totalH)
 			}
-			if emptySig != nil && emptySig.GetUntracked() != empty {
-				emptySig.Set(empty)
-			}
-			if hasMoreSig != nil && hasMoreSig.GetUntracked() != hasMoreOlder {
-				hasMoreSig.Set(hasMoreOlder)
-			}
-			if endFooterSig != nil && endFooterSig.GetUntracked() != hasEndFooter {
-				endFooterSig.Set(hasEndFooter)
-			}
-			if focusedSig != nil && focusedSig.GetUntracked() != focused {
-				focusedSig.Set(focused)
-			}
-			if awaySig != nil && awaySig.GetUntracked() != away {
-				awaySig.Set(away)
-			}
-			if restoredSig != nil && restoredSig.GetUntracked() != restoredVis {
-				restoredSig.Set(restoredVis)
-			}
-			if groupsSig != nil && !slices.Equal(groupsSig.GetUntracked(), groupItems) {
-				groupsSig.Set(groupItems)
-			}
+			emptySig.Set(empty)
+			hasMoreSig.Set(hasMoreOlder)
+			endFooterSig.Set(hasEndFooter)
+			focusedSig.Set(focused)
+			awaySig.Set(away)
+			restoredSig.Set(restoredVis)
+			groupsSig.Set(groupItems)
 		})
 
 		for key, slot := range v.groupSlots {
