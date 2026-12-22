@@ -91,7 +91,8 @@ const (
 		       megolm_session_id, decryption_error, send_error, reactions, own_reactions, last_edit_rowid,
 		       unread_type, sticky_duration, unknown_top_level
 		FROM event
-		WHERE room_id = $1 AND event_id LIKE '~%'
+		-- GLOB and the + keep this on the event_id index, not every event of the room.
+		WHERE +room_id = $1 AND event_id GLOB '~*'
 		ORDER BY timestamp ASC, rowid ASC
 	`
 	markInterruptedUnsentQuery = `

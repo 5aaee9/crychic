@@ -566,6 +566,7 @@ func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationRespo
 			messages = append(messages, msg)
 		}
 	}
+	unsent := s.unsentMessages(roomID)
 	changed := false
 	var missingReplies []id.EventID
 	s.store.WithLock(func(st *state.Store) {
@@ -576,6 +577,7 @@ func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationRespo
 		for _, msg := range messages {
 			st.UpsertMessageLocked(roomID, msg)
 		}
+		showUnsentLocked(st, roomID, unsent, resp.HasMore)
 		if len(resp.Receipts) > 0 {
 			s.applyReceiptsLocked(st, roomID, resp.Receipts)
 		} else if len(st.ReadReceipts[roomID]) > 0 {

@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"encoding/json/jsontext"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -225,5 +226,71 @@ func TestUnsentMessagesRecoveredOnRoomLoad(t *testing.T) {
 	}
 	if unsent, err := svc.client.DB.Event.GetUnsentByRoom(ctx, roomID); err != nil || len(unsent) != 0 {
 		t.Fatalf("remaining unsent = %d, err = %v", len(unsent), err)
+	}
+}
+
+// An unsent message older than the loaded history must not become the earliest
+// message: the chat list loads another page only once that one changes.
+func TestOldUnsentMessageWaitsForItsHistory(t *testing.T) {
+	t.Parallel()
+	const roomID id.RoomID = "!oldunsent:example.org"
+	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, "{}")
+	}))
+	ctx := t.Context()
+	if err := svc.client.DB.Room.CreateRow(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now().Add(-5 * time.Hour).Truncate(time.Millisecond)
+	insert := func(ev *database.Event) database.EventRowID {
+		t.Helper()
+		ev.RoomID, ev.Sender, ev.Type = roomID, inviteSelf, event.EventMessage.Type
+		ev.Content, ev.Unsigned = jsontext.Value(`{"msgtype":"m.text","body":"hi"}`), jsontext.Value(`{}`)
+		rowID, err := svc.client.DB.Event.Insert(ctx, ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rowID
+	}
+	rows := make([]database.EventRowID, 200)
+	for i := range rows {
+		rows[i] = insert(&database.Event{
+			ID:        id.EventID(fmt.Sprintf("$e%03d", i)),
+			Timestamp: jsontime.UM(start.Add(time.Duration(i) * time.Minute)),
+		})
+	}
+	if _, err := svc.client.DB.Timeline.Append(ctx, roomID, rows); err != nil {
+		t.Fatal(err)
+	}
+	insert(&database.Event{
+		ID:            "~txn-old",
+		TransactionID: "txn-old",
+		SendError:     "network down",
+		Timestamp:     jsontime.UM(start.Add(100*time.Minute + 30*time.Second)),
+	})
+
+	check := func(first id.EventID, unsentAt int) {
+		t.Helper()
+		svc.store.WithRLock(func(st *state.Store) {
+			tl := st.Timelines[roomID]
+			if len(tl) == 0 || tl[0].EventID != first {
+				t.Fatalf("earliest message of %d is not %s", len(tl), first)
+			}
+			if got := state.MessageIndexInSlice(tl, "~txn-old"); got != unsentAt {
+				t.Fatalf("unsent message at %d, want %d", got, unsentAt)
+			}
+		})
+	}
+	svc.EnsureRoomLoaded(ctx, roomID)
+	check("$e150", -1)
+	for _, want := range []struct {
+		first    id.EventID
+		unsentAt int
+	}{{"$e110", -1}, {"$e070", 31}, {"$e030", 71}} {
+		if err := svc.PaginateOlder(ctx, roomID); err != nil {
+			t.Fatal(err)
+		}
+		check(want.first, want.unsentAt)
 	}
 }

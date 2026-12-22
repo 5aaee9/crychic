@@ -7,7 +7,9 @@ import (
 	"context"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/state"
+	"slices"
 	"sync"
+	"time"
 
 	"crychic/internal/hicli/database"
 
@@ -93,13 +95,6 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 			pins.apply(st, roomID)
 		}
 	})
-	if unsent, uErr := s.client.DB.Event.GetUnsentByRoom(ctx, roomID); uErr != nil {
-		s.log.Warn().Err(uErr).Stringer("room_id", roomID).Msg("Failed to load unsent messages")
-	} else {
-		for _, ev := range unsent {
-			s.ingestSingleEvent(roomID, ev)
-		}
-	}
 	release()
 	s.notify()
 	if len(pins.missing) > 0 {
@@ -139,6 +134,63 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 
 	wg.Wait()
 	go s.presence.FetchRoom(context.Background(), roomID)
+}
+
+// unsentMessages returns the local echoes of roomID that were never sent,
+// oldest first. Rooms the user left show none.
+func (s *Service) unsentMessages(roomID id.RoomID) []*state.Message {
+	if s.client == nil || s.client.DB == nil || s.store.IsLeftRoom(roomID) {
+		return nil
+	}
+	evts, err := s.client.DB.Event.GetUnsentByRoom(context.Background(), roomID)
+	if err != nil {
+		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to load unsent messages")
+		return nil
+	}
+	var msgs []*state.Message
+	for _, ev := range evts {
+		if msg := s.convertEvent(ev); msg != nil {
+			msgs = append(msgs, msg)
+		}
+	}
+	return msgs
+}
+
+// showUnsentLocked adds the messages of unsent that roomID's loaded history
+// reaches. An older one would stay the earliest message while pages load below
+// it, and the chat list asks for more only once the earliest message changes.
+func showUnsentLocked(st *state.Store, roomID id.RoomID, unsent []*state.Message, hasMore bool) {
+	if len(unsent) == 0 {
+		return
+	}
+	var reached time.Time
+	if hasMore {
+		found := false
+		for _, m := range st.Timelines[roomID] {
+			if m != nil && m.TimelineRowID != 0 {
+				reached, found = m.Timestamp, true
+				break
+			}
+		}
+		if !found {
+			return
+		}
+	}
+	shown := false
+	for _, msg := range unsent {
+		// The loaded copy is newer than the stored one while a send is retried.
+		loaded := slices.ContainsFunc(st.Timelines[roomID], func(m *state.Message) bool {
+			return m != nil && m.TransactionID == msg.TransactionID
+		})
+		if loaded || msg.Timestamp.Before(reached) {
+			continue
+		}
+		st.UpsertMessageLocked(roomID, msg)
+		shown = true
+	}
+	if shown {
+		updateRoomPreviewFromTimelineLocked(st, roomID)
+	}
 }
 
 // earliestTimelineRowID returns the smallest non-zero TimelineRowID in msgs.
