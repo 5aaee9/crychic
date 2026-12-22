@@ -1120,92 +1120,24 @@ func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool
 	if err != nil {
 		return err
 	}
-	defer m.wg.Done()
-	defer func() { m.mu.Lock(); m.migrating = false; m.mu.Unlock() }()
+	defer m.endEncryptionChange()
 	if enabled && !m.custody.CanEncrypt() {
 		return ErrDatabaseEncryptionUnavailable
 	}
-	db := m.globalPrefs.DB()
 	if len(sessions) == 0 {
-		err = db.SetDatabaseEncryptionEnabled(ctx, enabled)
+		err = m.custody.SetEncryptionDefault(ctx, enabled)
 		m.changed("")
 		return err
 	}
-	previous := make(map[string]DatabaseMode, len(sessions))
-	for _, s := range sessions {
-		raw, err := s.Prefs.DatabaseMode(ctx)
-		if err != nil {
-			return err
-		}
-		mode := DatabaseMode(raw)
-		previous[s.ID] = mode
-		if enabled || mode == DatabaseEncrypted || mode == DatabaseDisablePending {
-			keys, err := m.custody.derivedKeys(ctx, closedAccount{ID: s.ID, Dirs: s.Dirs})
-			if err != nil {
-				return err
-			}
-			keys.Clear()
-		}
+	change, err := m.custody.PrepareEncryption(ctx, closedAccounts(sessions), enabled)
+	if err != nil {
+		return err
 	}
-	pending, target := DatabaseDisablePending, DatabasePlain
-	if enabled {
-		pending, target = DatabaseEnablePending, DatabaseEncrypted
-	}
-	bg := context.Background()
-	restore := func(s *AccountSession) {
-		if previous[s.ID] != target {
-			m.warn(db.SetDatabaseMode(bg, s.ID, string(previous[s.ID])))
-		}
-	}
-	for i, s := range sessions {
-		if previous[s.ID] != target {
-			if err := s.Prefs.SetDatabaseMode(ctx, string(pending)); err != nil {
-				for _, old := range sessions[:i] {
-					restore(old)
-				}
-				return err
-			}
-		}
-	}
-	// Transfer ownership before closing so FlushAndStop cannot stop the same sessions.
-	m.mu.Lock()
-	if m.stopped || ctx.Err() != nil {
-		m.mu.Unlock()
-		for _, s := range sessions {
-			restore(s)
-		}
+	if !m.detachSessions(ctx, sessions) {
+		change.Rollback()
 		return context.Canceled
 	}
-	m.sessions = nil
-	m.mu.Unlock()
-	for _, s := range sessions {
-		if s.cancelStart != nil {
-			s.cancelStart()
-		}
-		m.stop(s)
-	}
-	var firstErr error
-	for _, s := range sessions {
-		if previous[s.ID] == target {
-			continue
-		}
-		if firstErr != nil {
-			restore(s)
-			continue
-		}
-		if migrateErr := m.custody.migrateDatabases(ctx, closedAccount{ID: s.ID, Dirs: s.Dirs}, enabled); migrateErr != nil {
-			firstErr = migrateErr
-			if mode, ok, _ := detectDiskDatabaseMode(s.Dirs); ok {
-				m.warn(db.SetDatabaseMode(bg, s.ID, string(mode)))
-			}
-			continue
-		}
-		firstErr = db.SetDatabaseMode(bg, s.ID, string(target))
-	}
-	if firstErr == nil {
-		firstErr = db.SetDatabaseEncryptionEnabled(bg, enabled)
-	}
-	return errors.Join(firstErr, m.reopenSessions(sessions))
+	return errors.Join(change.Commit(ctx), m.reopenSessions(sessions))
 }
 
 func (m *AccountManager) reopenSessions(sessions []*AccountSession) error {

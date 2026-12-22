@@ -91,6 +91,45 @@ func TestVaultChangeRollback(t *testing.T) {
 	})
 }
 
+func TestEncryptionChangeRollback(t *testing.T) {
+	t.Parallel()
+	c, _, accounts := custodianFixture(t)
+	setMode := func(id string, mode DatabaseMode) {
+		t.Helper()
+		if err := c.db.SetDatabaseMode(t.Context(), id, string(mode)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkModes := func(wantA, wantB DatabaseMode) {
+		t.Helper()
+		for id, want := range map[string]DatabaseMode{"a": wantA, "b": wantB} {
+			if mode, err := c.db.DatabaseMode(t.Context(), id); err != nil || mode != string(want) {
+				t.Fatalf("%s mode = %q, %v; want %q", id, mode, err, want)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		enabled      bool
+		pendA, pendB DatabaseMode
+	}{
+		{true, DatabaseEncrypted, DatabaseEnablePending},
+		{false, DatabaseDisablePending, DatabasePlain},
+	} {
+		setMode("a", DatabaseEncrypted)
+		setMode("b", DatabasePlain)
+		change, err := c.PrepareEncryption(t.Context(), accounts, tc.enabled)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkModes(tc.pendA, tc.pendB)
+		change.Rollback()
+		checkModes(DatabaseEncrypted, DatabasePlain)
+		if enabled, err := c.db.DatabaseEncryptionEnabled(t.Context()); err != nil || enabled {
+			t.Fatalf("rollback changed the default: %v, %v", enabled, err)
+		}
+	}
+}
+
 func TestVaultKeyCleared(t *testing.T) {
 	t.Parallel()
 	c, _, accounts := custodianFixture(t)

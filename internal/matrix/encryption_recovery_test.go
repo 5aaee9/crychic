@@ -303,6 +303,55 @@ func TestDisablePassphraseCanceledBeforeSessionsStop(t *testing.T) {
 	}
 }
 
+// canceledAtDetach is a context that ends when detachSessions checks it, which
+// is the only check made while the manager is locked.
+type canceledAtDetach struct {
+	context.Context
+	m *AccountManager
+}
+
+func (c canceledAtDetach) Err() error {
+	if !c.m.mu.TryRLock() {
+		return context.Canceled
+	}
+	c.m.mu.RUnlock()
+	return c.Context.Err()
+}
+
+func TestEncryptionChangesCanceledBeforeSessionsStop(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		change func(*AccountManager, context.Context) error
+	}{
+		{"passphrase", func(m *AccountManager, ctx context.Context) error {
+			return m.EnablePassphrase(ctx, "vault-pass")
+		}},
+		{"databases", func(m *AccountManager, ctx context.Context) error {
+			return m.SetDatabaseEncryption(ctx, true)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m, keys := loadedAccounts(t)
+			m.custody.KDFParams = fastKDFParams
+			a, b, saved := m.Session("a"), m.Session("b"), maps.Clone(keys.Values)
+			if err := tc.change(m, canceledAtDetach{t.Context(), m}); !errors.Is(err, context.Canceled) {
+				t.Fatalf("change = %v, want context.Canceled", err)
+			}
+			if m.Session("a") != a || m.Session("b") != b || a.Service.stopped.Load() || b.Service.stopped.Load() || m.IsMigrating() {
+				t.Fatal("canceled change touched the sessions")
+			}
+			if m.PassphraseEnabled() || m.DatabaseEncryptionEnabled() || !maps.Equal(keys.Values, saved) {
+				t.Fatal("canceled change kept its writes")
+			}
+			for _, s := range []*AccountSession{a, b} {
+				checkAccountEncryption(t, s, false)
+			}
+		})
+	}
+}
+
 func TestVaultKeyNotInstalledAfterStop(t *testing.T) {
 	t.Parallel()
 	m, keys := loadedAccounts(t)
