@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix/conn"
 	"crychic/internal/state"
 )
 
@@ -26,12 +27,12 @@ func TestHomeserverConnectionObservesMatrixTLS(t *testing.T) {
 		server   func(http.Handler) *httptest.Server
 		trusted  bool
 		redirect bool
-		want     HomeserverTLSStatus
+		want     conn.HomeserverTLSStatus
 	}{
-		{"TLS", httptest.NewTLSServer, true, false, HomeserverTLSVerified},
-		{"certificate error", httptest.NewTLSServer, false, false, HomeserverTLSCertificateError},
-		{"HTTP", httptest.NewServer, false, false, HomeserverPlainHTTP},
-		{"cross-origin redirect", httptest.NewTLSServer, true, true, HomeserverTLSUnconfirmed},
+		{"TLS", httptest.NewTLSServer, true, false, conn.HomeserverTLSVerified},
+		{"certificate error", httptest.NewTLSServer, false, false, conn.HomeserverTLSCertificateError},
+		{"HTTP", httptest.NewServer, false, false, conn.HomeserverPlainHTTP},
+		{"cross-origin redirect", httptest.NewTLSServer, true, true, conn.HomeserverTLSUnconfirmed},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			versions := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -59,17 +60,17 @@ func TestHomeserverConnectionObservesMatrixTLS(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if test.want != HomeserverPlainHTTP && service.Conn().HomeserverConnectionStatus(address) != HomeserverTLSUnconfirmed {
+			if test.want != conn.HomeserverPlainHTTP && service.Conn().HomeserverConnectionStatus(address) != conn.HomeserverTLSUnconfirmed {
 				t.Fatal("HTTPS reported as confirmed without a request")
 			}
 			_, err = service.client.Client.Versions(mautrix.WithMaxRetries(context.Background(), 0))
-			if (err != nil) != (test.want == HomeserverTLSCertificateError) {
+			if (err != nil) != (test.want == conn.HomeserverTLSCertificateError) {
 				t.Fatalf("versions request: %v", err)
 			}
 			if got := service.Conn().HomeserverConnectionStatus(address); got != test.want {
 				t.Fatalf("connection status = %v, want %v", got, test.want)
 			}
-			if got := service.Conn().HomeserverConnectionStatus("https://other.example.org"); got != HomeserverTLSUnconfirmed {
+			if got := service.Conn().HomeserverConnectionStatus("https://other.example.org"); got != conn.HomeserverTLSUnconfirmed {
 				t.Fatalf("other homeserver status = %v, want unconfirmed", got)
 			}
 		})

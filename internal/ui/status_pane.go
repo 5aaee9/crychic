@@ -18,13 +18,14 @@ import (
 	"crychic/internal/connstate"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/conn"
 )
 
 // connService is what the connection indicator needs from the active
 // account, so the pane depends on these few calls and not the whole client.
 type connService interface {
 	ConnState() (connstate.State, connstate.Problem)
-	NetStatus() matrix.NetStatus
+	NetStatus() conn.NetStatus
 	WatchNet() (stop func())
 	RetryNow()
 	SetNetworkOnline(online bool)
@@ -34,7 +35,7 @@ type connService interface {
 
 type activeConnection struct {
 	*matrix.Service
-	*matrix.Connection
+	*conn.Connection
 }
 
 func (a *App) conn() connService {
@@ -231,7 +232,7 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 }
 
 // connPanel is the popover's content, live while it is shown.
-func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() connstate.State) core.Node {
+func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], shownState func() connstate.State) core.Node {
 	if c := a.conn(); c != nil {
 		cx.Cleanup(c.WatchNet())
 	}
@@ -251,14 +252,14 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 	})
 
 	// One snapshot per update, shared by everything below.
-	status := core.NewMemoFunc(cx, func() matrix.NetStatus {
+	status := core.NewMemoFunc(cx, func() conn.NetStatus {
 		_ = a.rev.Get()
 		c := a.conn()
 		if c == nil {
-			return matrix.NetStatus{}
+			return conn.NetStatus{}
 		}
 		return c.NetStatus()
-	}, func(matrix.NetStatus, matrix.NetStatus) bool { return false })
+	}, func(conn.NetStatus, conn.NetStatus) bool { return false })
 	st := status.Get
 	p := a.roles
 
@@ -282,9 +283,9 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 					core.View{
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)},
 						Children: []core.Node{
-							a.connStateIcon(cx, conn, func() bool { return true }),
+							a.connStateIcon(cx, shownState, func() bool { return true }),
 							core.Text{
-								ContentFunc: func() string { return connTitle(cx, conn()) },
+								ContentFunc: func() string { return connTitle(cx, shownState()) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
 									return core.Style{FontSize: uiPt(14.5), FontWeight: core.FontWeightBold, Color: p().Text}
@@ -304,13 +305,13 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 			},
 			core.Show{
 				When: func() bool {
-					s := conn()
+					s := shownState()
 					return s == connstate.Offline || s == connstate.ServerError || s == connstate.LocalError
 				},
 				Then: func(cx *core.Scope) core.Node { return a.connRetry(cx, st, now.Get) },
 			},
 			core.Show{
-				When: func() bool { return conn() == connstate.AccountError && !a.sessionEnded() },
+				When: func() bool { return shownState() == connstate.AccountError && !a.sessionEnded() },
 				Then: func(cx *core.Scope) core.Node {
 					return a.adwCompactButton(cx, func() string { return locales.ConnOpenAccount(cx) }, adwButtonRegular, func() {
 						open.Set(false)
@@ -375,11 +376,11 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 		core.Icon{
 			SVGFunc: func() *core.SVG {
 				switch st().TLS {
-				case matrix.HomeserverTLSVerified:
+				case conn.HomeserverTLSVerified:
 					return lucide.ShieldCheck()
-				case matrix.HomeserverPlainHTTP:
+				case conn.HomeserverPlainHTTP:
 					return lucide.LockOpen()
-				case matrix.HomeserverTLSCertificateError:
+				case conn.HomeserverTLSCertificateError:
 					return lucide.ShieldAlert()
 				}
 				return lucide.Shield()
@@ -387,7 +388,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 			StyleFunc: func() core.Style {
 				c := p().TextSecondary
 				switch st().TLS {
-				case matrix.HomeserverPlainHTTP, matrix.HomeserverTLSCertificateError:
+				case conn.HomeserverPlainHTTP, conn.HomeserverTLSCertificateError:
 					c = p().Danger
 				}
 				return core.Style{FontSize: uiPt(16), Color: c}
@@ -398,9 +399,9 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 		// earns a second line.
 		func() string {
 			switch st().TLS {
-			case matrix.HomeserverPlainHTTP:
+			case conn.HomeserverPlainHTTP:
 				return locales.SettingsServerConnectionPlain(cx)
-			case matrix.HomeserverTLSCertificateError:
+			case conn.HomeserverTLSCertificateError:
 				return locales.SettingsServerCertificateError(cx)
 			}
 			return ""
@@ -460,7 +461,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 			// Without a working connection the figures would only be stale,
 			// so trouble shows the cause and the server alone.
 			core.Show{
-				When: func() bool { return !conn().Trouble() },
+				When: func() bool { return !shownState().Trouble() },
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{Children: []core.Node{
 						core.View{Style: core.Style{Padding: core.Edges{Top: uiPt(4)}}, Children: []core.Node{latency, traffic}},
@@ -568,7 +569,7 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() connstate.State, bright 
 
 // connRetry is the time left before the next attempt and a button to try
 // now; its icon turns while an attempt is under way.
-func (a *App) connRetry(cx *core.Scope, st func() matrix.NetStatus, now func() time.Time) core.Node {
+func (a *App) connRetry(cx *core.Scope, st func() conn.NetStatus, now func() time.Time) core.Node {
 	// Waits shorter than this pass under the spinning icon, as a countdown
 	// of one or two seconds would only flicker.
 	const countdownMin = 4 * time.Second

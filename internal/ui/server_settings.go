@@ -18,6 +18,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/calls"
+	"crychic/internal/matrix/conn"
 	"crychic/internal/matrix/mxerr"
 )
 
@@ -256,13 +257,13 @@ func (a *App) serverOverviewGroup(cx *core.Scope, info *matrix.ServerInfo) core.
 		rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.SettingsServerConnection(cx) }, func() string {
 			_ = a.rev.Get()
 			switch a.matrix.Conn().HomeserverConnectionStatus(homeserver) {
-			case matrix.HomeserverPlainHTTP:
+			case conn.HomeserverPlainHTTP:
 				return locales.SettingsServerConnectionPlain(cx)
-			case matrix.HomeserverTLSUnconfirmed:
+			case conn.HomeserverTLSUnconfirmed:
 				return locales.SettingsServerCertificatePending(cx)
-			case matrix.HomeserverTLSVerified:
+			case conn.HomeserverTLSVerified:
 				return locales.SettingsServerConnectionEncrypted(cx)
-			case matrix.HomeserverTLSCertificateError:
+			case conn.HomeserverTLSCertificateError:
 				return locales.SettingsServerCertificateError(cx)
 			default:
 				return locales.SettingsServerUnknown(cx)

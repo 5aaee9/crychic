@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package conn
 
 import (
 	"context"
@@ -28,7 +28,7 @@ import (
 	"crychic/internal/state"
 )
 
-type connectionHost interface {
+type Host interface {
 	Notify()
 	Recovered()
 	Started(context.Context)
@@ -40,7 +40,7 @@ type connectionHost interface {
 }
 
 type Connection struct {
-	host          connectionHost
+	host          Host
 	client        func() *hicli.HiClient
 	store         *state.Store
 	log           zerolog.Logger
@@ -51,7 +51,7 @@ type Connection struct {
 	netWatchers atomic.Int32
 }
 
-func newConnection(host connectionHost, client func() *hicli.HiClient, store *state.Store, log zerolog.Logger) *Connection {
+func New(host Host, client func() *hicli.HiClient, store *state.Store, log zerolog.Logger) *Connection {
 	return &Connection{host: host, client: client, store: store, log: log}
 }
 

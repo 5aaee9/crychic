@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package conn
 
 import (
 	"context"
@@ -182,7 +182,7 @@ func TestRetryDelayStartsAtBase(t *testing.T) {
 	}
 }
 
-type networkTestHost struct{ connectionHost }
+type networkTestHost struct{ Host }
 
 func (networkTestHost) Notify()                            {}
 func (networkTestHost) SessionEnded() bool                 { return false }
@@ -194,7 +194,7 @@ func TestNetworkChangeAndResume(t *testing.T) {
 		st.Account.Initialized, st.Account.LoggedIn, st.Account.SyncStatus = true, true, "ok"
 	})
 	hc := &hicli.HiClient{Client: &mautrix.Client{}}
-	s := newConnection(networkTestHost{}, func() *hicli.HiClient { return hc }, store, zerolog.Nop())
+	s := New(networkTestHost{}, func() *hicli.HiClient { return hc }, store, zerolog.Nop())
 	s.net = newNetMeter()
 	t.Cleanup(s.Stop)
 

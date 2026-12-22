@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"crychic/internal/matrix/conn"
 	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
 	"github.com/rs/zerolog"
@@ -55,7 +56,7 @@ type Service struct {
 	policyDiscovery *policyServerDiscovery
 
 	localCredentialProtection atomic.Uint32
-	conn                      *Connection
+	conn                      *conn.Connection
 	// sessionEnded is set when the server stops accepting this account's
 	// token; the account keeps its data until the user signs in again.
 	sessionEnded atomic.Bool
@@ -274,13 +275,13 @@ func (s *Service) initFeatures() {
 			s.notify()
 		}
 	}
-	s.conn = newConnection(connHost{s}, client, s.store, s.log)
+	s.conn = conn.New(connHost{s}, client, s.store, s.log)
 	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.isIgnoredSender)
 	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky)
 }
 
-func (s *Service) Conn() *Connection {
+func (s *Service) Conn() *conn.Connection {
 	if s == nil {
 		return nil
 	}
