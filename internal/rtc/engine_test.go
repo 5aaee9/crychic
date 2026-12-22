@@ -10,7 +10,7 @@ import (
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	"github.com/pion/rtp"
 
-	"crychic/internal/rtc/opus"
+	"crychic/internal/mediacodec/opus"
 )
 
 func tone(n, offset, rate int) []float32 {

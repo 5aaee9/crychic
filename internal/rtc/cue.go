@@ -9,7 +9,7 @@ import (
 
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/rtc/opus"
+	"crychic/internal/mediacodec/opus"
 )
 
 // Cue is a short sound for someone joining or leaving a call.

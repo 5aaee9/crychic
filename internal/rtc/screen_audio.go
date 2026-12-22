@@ -13,8 +13,8 @@ import (
 	"github.com/pion/webrtc/v4/pkg/media"
 	"github.com/thesyncim/gopus"
 
+	"crychic/internal/mediacodec/opus"
 	"crychic/internal/mediacodec/pcm"
-	"crychic/internal/rtc/opus"
 )
 
 // screenAudioPublisher encodes captured system audio as 48 kHz stereo Opus

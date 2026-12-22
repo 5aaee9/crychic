@@ -23,7 +23,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix/calls"
-	"crychic/internal/rtc/opus"
+	"crychic/internal/mediacodec/opus"
 	"crychic/internal/state"
 )
 

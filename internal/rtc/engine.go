@@ -11,8 +11,8 @@ import (
 
 	"github.com/thesyncim/gopus"
 
+	"crychic/internal/mediacodec/opus"
 	"crychic/internal/mediacodec/pcm"
-	"crychic/internal/rtc/opus"
 )
 
 // sendQueue holds encoded frames between the capture thread and the sender.

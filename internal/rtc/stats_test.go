@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"crychic/internal/rtc/opus"
+	"crychic/internal/mediacodec/opus"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 )

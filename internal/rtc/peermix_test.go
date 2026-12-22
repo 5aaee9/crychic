@@ -11,7 +11,7 @@ import (
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/rtc/opus"
+	"crychic/internal/mediacodec/opus"
 )
 
 func dbGain(db float64) float32 { return float32(math.Pow(10, db/20)) }

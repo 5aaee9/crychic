@@ -22,7 +22,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
-	"crychic/internal/rtc/opus"
+	"crychic/internal/mediacodec/opus"
 	"crychic/internal/voicemsg"
 )
 

@@ -15,7 +15,7 @@ import (
 	"github.com/thesyncim/gopus"
 	"github.com/thesyncim/gopus/container/ogg"
 
-	"crychic/internal/rtc/opus"
+	"crychic/internal/mediacodec/opus"
 )
 
 // MaxDuration is the longest voice message a recording makes.

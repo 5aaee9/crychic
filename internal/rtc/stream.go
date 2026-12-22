@@ -14,7 +14,7 @@ import (
 	"github.com/pion/webrtc/v4"
 	"github.com/thesyncim/gopus"
 
-	"crychic/internal/rtc/opus"
+	"crychic/internal/mediacodec/opus"
 )
 
 const (

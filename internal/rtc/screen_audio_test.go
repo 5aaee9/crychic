@@ -7,7 +7,7 @@ import (
 	"math"
 	"testing"
 
-	"crychic/internal/rtc/opus"
+	"crychic/internal/mediacodec/opus"
 )
 
 func TestScreenAudioStreamCoexistsAndSkipsSpeaking(t *testing.T) {
