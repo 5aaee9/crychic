@@ -69,23 +69,41 @@ func (a *App) openSendLater(cs *composerState) {
 	a.sendLaterTarget.Set(&sendLaterRequest{cs: cs, room: a.selectedRoom.Get()})
 }
 
-// sendLaterMenu wraps the send button so its context menu, from a right
-// click or a long press, offers to send the draft later.
-func (a *App) sendLaterMenu(cx *core.Scope, cs *composerState, button func() core.Node) core.Node {
-	return core.Show{
-		When: func() bool { return a.canSendLater(cs) },
-		Then: func(cx *core.Scope) core.Node {
-			return a.adwContextMenu(
-				core.Style{FlexShrink: core.NoShrink},
-				nil,
-				button(),
-				a.adwContextMenuItemFunc(lucide.Clock, func() string { return locales.ChatSendLater(cx) }, func() {
-					a.openSendLater(cs)
-				}),
-			)
-		},
-		Else: func(*core.Scope) core.Node { return button() },
+// sendButtonMenu wraps the send button so its context menu, from a right
+// click or a long press, offers sending as plain text or sending later.
+func (a *App) sendButtonMenu(cx *core.Scope, cs *composerState, canSend func() bool, sendCurrent func(formatted bool), button core.Node) core.Node {
+	canPlain := func() bool {
+		return canSend() && strings.TrimSpace(cs.text.Get()) != ""
 	}
+	open := core.NewSignal(cx, false)
+	menu := a.adwContextMenu(
+		core.Style{FlexShrink: core.NoShrink},
+		func(want bool, _ base.Reason) {
+			if want && !canPlain() && !a.canSendLater(cs) {
+				return
+			}
+			open.Set(want)
+		},
+		button,
+		core.Show{
+			When: canPlain,
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwContextMenuItemFunc(lucide.Type, func() string { return locales.ChatEmoteChoiceSendPlain(cx) }, func() {
+					sendCurrent(false)
+				})
+			},
+		},
+		core.Show{
+			When: func() bool { return a.canSendLater(cs) },
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwContextMenuItemFunc(lucide.Clock, func() string { return locales.ChatSendLater(cx) }, func() {
+					a.openSendLater(cs)
+				})
+			},
+		},
+	)
+	menu.Open = open.Get
+	return menu
 }
 
 // sendLaterDefault is the time the dialog offers first: an hour from this

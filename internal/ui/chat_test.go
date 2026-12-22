@@ -77,16 +77,18 @@ func TestComposerLayout(t *testing.T) {
 	if chipText.Frame.Size.Height <= 0 {
 		t.Fatalf("upload chip collapsed: frame=%+v", chipText.Frame)
 	}
-	if uploadBtn.Frame.Origin.Y != sendBtn.Frame.Origin.Y {
-		t.Fatalf("upload (%v) and send (%v) not aligned at bottom", uploadBtn.Frame.Origin.Y, sendBtn.Frame.Origin.Y)
+	uploadFrame := uploadBtn.WindowFrame()
+	sendFrame := sendBtn.WindowFrame()
+	if uploadFrame.Origin.Y != sendFrame.Origin.Y {
+		t.Fatalf("upload (%v) and send (%v) not aligned at bottom", uploadFrame.Origin.Y, sendFrame.Origin.Y)
 	}
 	// Both Upload and Send must sit at the bottom of the 72pt expanded input row
 	// (offset 40 inside the row, height 32) and stay within the 600pt window.
-	if sendBtn.Frame.Origin.Y < 30 {
-		t.Fatalf("send button did not stay anchored at bottom of expanded input row: frame=%+v", sendBtn.Frame)
+	if sendFrame.Origin.Y < 30 {
+		t.Fatalf("send button did not stay anchored at bottom of expanded input row: frame=%+v", sendFrame)
 	}
-	if sendBtn.Frame.Origin.Y+sendBtn.Frame.Size.Height > 600 {
-		t.Fatalf("send button overflowed window bottom: frame=%+v", sendBtn.Frame)
+	if sendFrame.Origin.Y+sendFrame.Size.Height > 600 {
+		t.Fatalf("send button overflowed window bottom: frame=%+v", sendFrame)
 	}
 }
 

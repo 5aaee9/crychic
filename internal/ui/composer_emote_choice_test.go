@@ -125,6 +125,19 @@ func TestComposerEmoteChoiceSendAsPlainTextAction(t *testing.T) {
 		if len(app.Query("id:composer-emote-choice")) != 0 {
 			t.Fatal("choice bar still shown after plain action")
 		}
+
+		// Right-clicking the Send button also offers "Send as plain text".
+		app.Type("text:Message Emotes", "**bold** :wave:")
+		app.RightClick("label:Send message")
+		app.Advance(0)
+		app.Press("text:Send as plain text")
+		got = spy.next(t)
+		if got.text != "**bold** :wave:" || got.formatted {
+			t.Fatalf("context menu plain send = %+v, want unformatted plain text", got)
+		}
+		if a.composer.text.Get() != "" {
+			t.Fatalf("composer not cleared after context menu plain send: %q", a.composer.text.Get())
+		}
 	})
 }
 

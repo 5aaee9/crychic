@@ -726,72 +726,70 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									a.composerEmojiButton(cx, cs, emojiPickerOpen),
 									// Circular Send / Save Edit button (.suggested-action when active, calm .flat when empty),
 									// or the microphone while there is nothing to send.
-									// Its context menu offers to send the draft later.
+									// Its context menu offers sending as plain text and sending later.
 									core.Show{
 										When: func() bool { return a.composerOffersVoice(cs) },
 										Then: func(*core.Scope) core.Node { return a.voiceMicButton(cx, cs) },
 										Else: func(*core.Scope) core.Node {
-											return a.sendLaterMenu(cx, cs, func() core.Node {
-												return core.View{
-													LabelFunc: func() string {
-														if cs.editing.Get() != nil {
-															return locales.ChatSaveEdit(cx)
-														}
-														return locales.ChatSendMessage(cx)
-													},
-													Tooltip: a.tooltipFunc(func() string {
-														if a.sendKeyMode() == config.SendKeyShiftEnter {
-															return locales.ChatSendTooltipShiftEnter(cx)
-														}
-														return locales.ChatSendTooltip(cx)
-													}),
-													OnPress: func(core.PressEvent) { sendCurrent(true) },
-													StyleFunc: func() core.Style {
-														p := a.roles()
-														active := canSend()
-														st := core.Style{
-															Width:          core.Pt(uiPt(32)),
-															Height:         core.Pt(uiPt(32)),
-															FlexShrink:     core.NoShrink,
-															CornerRadius:   uiPt(999),
-															Background:     core.Transparent,
-															AlignItems:     core.AlignCenter,
-															JustifyContent: core.JustifyCenter,
-														}
-														if active {
-															st.Background = p.Accent
-															st.Cursor = core.CursorPointer
-															st.Hover = &core.Style{Opacity: core.Alpha(0.90)}
-														}
-														return st
-													},
-													Children: []core.Node{
-														core.Show{
-															When: func() bool { return a.galleryMode(a.composerTargetOf(cs)) == gallerySending },
-															Then: func(*core.Scope) core.Node {
-																return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextSecondary }}
-															},
-															Else: func(*core.Scope) core.Node {
-																return core.Icon{
-																	SVGFunc: func() *core.SVG {
-																		if cs.editing.Get() != nil {
-																			return lucide.Check()
-																		}
-																		return lucide.SendHorizontal()
-																	},
-																	StyleFunc: func() core.Style {
-																		p := a.roles()
-																		color := p.TextFaint
-																		if canSend() {
-																			color = p.OnAccent
-																		}
-																		return core.Style{FontSize: uiPt(15), Color: color}
-																	},
-																}
-															},
+											return a.sendButtonMenu(cx, cs, canSend, sendCurrent, core.View{
+												LabelFunc: func() string {
+													if cs.editing.Get() != nil {
+														return locales.ChatSaveEdit(cx)
+													}
+													return locales.ChatSendMessage(cx)
+												},
+												Tooltip: a.tooltipFunc(func() string {
+													if a.sendKeyMode() == config.SendKeyShiftEnter {
+														return locales.ChatSendTooltipShiftEnter(cx)
+													}
+													return locales.ChatSendTooltip(cx)
+												}),
+												OnPress: func(core.PressEvent) { sendCurrent(true) },
+												StyleFunc: func() core.Style {
+													p := a.roles()
+													active := canSend()
+													st := core.Style{
+														Width:          core.Pt(uiPt(32)),
+														Height:         core.Pt(uiPt(32)),
+														FlexShrink:     core.NoShrink,
+														CornerRadius:   uiPt(999),
+														Background:     core.Transparent,
+														AlignItems:     core.AlignCenter,
+														JustifyContent: core.JustifyCenter,
+													}
+													if active {
+														st.Background = p.Accent
+														st.Cursor = core.CursorPointer
+														st.Hover = &core.Style{Opacity: core.Alpha(0.90)}
+													}
+													return st
+												},
+												Children: []core.Node{
+													core.Show{
+														When: func() bool { return a.galleryMode(a.composerTargetOf(cs)) == gallerySending },
+														Then: func(*core.Scope) core.Node {
+															return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextSecondary }}
+														},
+														Else: func(*core.Scope) core.Node {
+															return core.Icon{
+																SVGFunc: func() *core.SVG {
+																	if cs.editing.Get() != nil {
+																		return lucide.Check()
+																	}
+																	return lucide.SendHorizontal()
+																},
+																StyleFunc: func() core.Style {
+																	p := a.roles()
+																	color := p.TextFaint
+																	if canSend() {
+																		color = p.OnAccent
+																	}
+																	return core.Style{FontSize: uiPt(15), Color: color}
+																},
+															}
 														},
 													},
-												}
+												},
 											})
 										},
 									},
