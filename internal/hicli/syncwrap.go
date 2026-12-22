@@ -20,6 +20,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/backoff"
+	"crychic/internal/connstate"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 )
@@ -127,20 +128,21 @@ func (c *HiClient) applyResponse(ctx context.Context, resp *mautrix.RespSync, si
 		} else {
 			err = doProcessTxn(ctx)
 		}
-		if i < 24 && isDatabaseBusyError(err) {
-			delay := busyRetryDelay(i)
-			zerolog.Ctx(ctx).Warn().Err(err).Dur("retry_in", delay).Msg("Database is busy, retrying")
-			c.markSyncErrored(err, false)
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(delay):
-			}
-			continue
-		} else if err != nil {
-			return err
-		} else {
+		if err == nil {
 			break
+		}
+		failure := &connstate.ApplyError{Err: err}
+		if i >= 24 || !isDatabaseBusyError(err) {
+			return failure
+		}
+
+		delay := busyRetryDelay(i)
+		zerolog.Ctx(ctx).Warn().Err(err).Dur("retry_in", delay).Msg("Database is busy, retrying")
+		c.markSyncErrored(failure, false)
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(delay):
 		}
 	}
 	if meta != nil {

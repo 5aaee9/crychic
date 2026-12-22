@@ -72,6 +72,7 @@ func (s *Service) handleEvent(raw any) {
 		s.store.WithLock(func(st *state.Store) {
 			st.Account.SyncStatus = syncStatus(evt.Type)
 			st.Account.SyncError = evt.Error
+			st.Account.SyncFailure = evt.Failure
 		})
 		s.notify()
 

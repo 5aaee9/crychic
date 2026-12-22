@@ -113,7 +113,7 @@ func causeOf(err error) state.CallCause {
 	case strings.Contains(text, "unavailable: "):
 		return state.CallCauseServerError
 	}
-	switch _, p := connstate.Classify(text); p {
+	switch connstate.Classify(err).Problem {
 	case connstate.ProblemNoNetwork:
 		return state.CallCauseUnreachable
 	case connstate.ProblemTimeout:

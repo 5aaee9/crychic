@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/connstate"
 	"crychic/internal/msc"
 )
 
@@ -957,6 +958,7 @@ type AccountState struct {
 	RecentEmoji []string
 	SyncStatus  SyncStatus
 	SyncError   string
+	SyncFailure connstate.Failure `json:"-"`
 	// KeyBackup is the account's room key backup choice shared between
 	// clients. It records what the user chose, not what this device does.
 	KeyBackup KeyBackupPreference

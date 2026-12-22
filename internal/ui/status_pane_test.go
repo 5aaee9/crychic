@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/connstate"
 	"crychic/internal/matrix"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
@@ -38,7 +39,7 @@ func TestStatusPanelProxyRowAndProblem(t *testing.T) {
 	st.WithLock(func(s *state.Store) {
 		s.Account.HomeserverURL = "https://matrix.example.org"
 		s.Account.SyncStatus = "erroring"
-		s.Account.SyncError = "Get \"https://matrix.example.org/_matrix/client/v3/sync\": socks connect tcp 127.0.0.1:1080->matrix.example.org:443: connection refused"
+		s.Account.SyncFailure = connstate.Failure{State: connstate.Offline, Problem: connstate.ProblemProxy}
 	})
 
 	installTestProxyRouter(t, router)
@@ -59,7 +60,7 @@ func TestStatusPanelProxyRowAndProblem(t *testing.T) {
 	st.WithLock(func(s *state.Store) {
 		s.Account.HomeserverURL = "https://internal.example.org"
 		s.Account.SyncStatus = "ok"
-		s.Account.SyncError = ""
+		s.Account.SyncFailure = connstate.Failure{}
 	})
 	a.NotifyStateChanged()
 	settleNetworkUI(t, ui, "text:Bypassed (direct)")
@@ -116,7 +117,7 @@ func TestStatusPanelLocalSyncError(t *testing.T) {
 	st.WithLock(func(s *state.Store) {
 		s.Account.HomeserverURL = "https://matrix.example.org"
 		s.Account.SyncStatus = "erroring"
-		s.Account.SyncError = `failed to process joined room !r:example.org: failed to save event $e: sql: converting argument $11 type: jsontext: invalid UTF-8 within "/preview_text"`
+		s.Account.SyncFailure = connstate.Failure{State: connstate.LocalError, Problem: connstate.ProblemLocal}
 	})
 
 	svc := matrix.NewLocalService(st)

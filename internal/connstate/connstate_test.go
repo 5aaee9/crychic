@@ -3,38 +3,64 @@
 
 package connstate
 
-import "testing"
+import (
+	"context"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"net/url"
+	"syscall"
+	"testing"
+
+	"maunium.net/go/mautrix"
+)
 
 func TestClassify(t *testing.T) {
+	get := func(err error) error {
+		return &url.Error{Op: "Get", URL: "https://example.org/_matrix/client/v3/sync", Err: err}
+	}
+	response := func(status int, resp *mautrix.RespError) error {
+		return mautrix.HTTPError{Response: &http.Response{StatusCode: status}, RespError: resp}
+	}
+	refresh := func(err error) error { return fmt.Errorf("failed to refresh access token: %w", err) }
+	badJSON := json.Unmarshal([]byte("{"), new(any))
 	cases := []struct {
-		text    string
+		err     error
 		state   State
 		problem Problem
 	}{
-		{`Get "https://example.org/_matrix/client/v3/sync": dial tcp: lookup example.org: no such host`, Offline, ProblemNoNetwork},
-		{`Get "https://example.org/_matrix/client/v3/sync": dial tcp 192.0.2.1:443: connect: connection refused`, Offline, ProblemNoNetwork},
-		{`Get "https://example.org/_matrix/client/v3/sync": net/http: timeout awaiting response headers`, Offline, ProblemTimeout},
-		{`Get "https://example.org/_matrix/client/v3/sync": tls: failed to verify certificate: x509: certificate signed by unknown authority`, ServerError, ProblemCertificate},
-		{"HTTP 407", Offline, ProblemProxy},
-		{"proxyconnect tcp: i/o timeout", Offline, ProblemProxy},
-		{"socks connect tcp: connection refused", Offline, ProblemProxy},
-		{"SOCKS5: username/password authentication failed", Offline, ProblemProxy},
-		{`M_LIMIT_EXCEEDED (HTTP 429): Too Many Requests`, ServerError, ProblemRateLimited},
-		{`failed to GET /_matrix/client/v3/sync (HTTP 502): Bad Gateway`, ServerError, ProblemServerDown},
-		{`M_UNKNOWN_TOKEN (HTTP 401): Invalid access token`, AccountError, ProblemSessionEnded},
-		{`failed to refresh access token: failed to POST /oauth2/token (HTTP 502)`, ServerError, ProblemServerDown},
-		{`failed to refresh access token: invalid_grant (HTTP 400): token revoked`, AccountError, ProblemSessionEnded},
-		{`M_USER_LOCKED (HTTP 401): This account has been locked`, AccountError, ProblemAccountLocked},
-		{`M_USER_SUSPENDED (HTTP 403): This account has been suspended`, AccountError, ProblemAccountSuspended},
-		{`failed to process joined room !guWgGxaUbfqJsBtwTr:gnome.org: failed to save event $7fT9aaahMsPIyl6KpI2-Aqs_YezB2qKYVbhBvUVwtm4: sql: converting argument $11 type: jsontext: invalid UTF-8 within "/preview_text" after offset 3288`, LocalError, ProblemLocal},
-		{`failed to save next_batch: sqlite: database is locked`, LocalError, ProblemLocal},
-		{`failed to save room data: no space left on device`, LocalError, ProblemLocal},
-		{`something nobody has seen before`, ServerError, ProblemUnknown},
+		{get(&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "example.org"}}), Offline, ProblemNoNetwork},
+		{get(&net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}), Offline, ProblemNoNetwork},
+		{get(context.DeadlineExceeded), Offline, ProblemTimeout},
+		{get(&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}), ServerError, ProblemCertificate},
+		{response(407, nil), Offline, ProblemProxy},
+		{&net.OpError{Op: "proxyconnect", Net: "tcp", Err: context.DeadlineExceeded}, Offline, ProblemProxy},
+		{&net.OpError{Op: "socks connect", Net: "tcp", Err: syscall.ECONNREFUSED}, Offline, ProblemProxy},
+		{errors.New("SOCKS5: username/password authentication failed"), Offline, ProblemProxy},
+		{response(429, &mautrix.MLimitExceeded), ServerError, ProblemRateLimited},
+		{response(429, nil), ServerError, ProblemRateLimited},
+		{response(502, nil), ServerError, ProblemServerDown},
+		{response(401, &mautrix.MUnknownToken), AccountError, ProblemSessionEnded},
+		{refresh(response(502, nil)), ServerError, ProblemServerDown},
+		{refresh(response(400, &mautrix.ErrOAuthInvalidGrant)), AccountError, ProblemSessionEnded},
+		{response(401, &mautrix.RespError{ErrCode: "M_USER_LOCKED"}), AccountError, ProblemAccountLocked},
+		{response(403, &mautrix.RespError{ErrCode: "M_USER_SUSPENDED"}), AccountError, ProblemAccountSuspended},
+		{&ApplyError{Err: fmt.Errorf("failed to process joined room !room:example.org: %w", badJSON)}, LocalError, ProblemLocal},
+		{&ApplyError{Err: errors.New("failed to save next_batch: sqlite: database is locked")}, LocalError, ProblemLocal},
+		{fmt.Errorf("failed to save room data: %w", syscall.ENOSPC), LocalError, ProblemLocal},
+		{&ApplyError{Err: errors.New("renamed operation")}, LocalError, ProblemLocal},
+		{badJSON, ServerError, ProblemServerDown},
+		{errors.New("something nobody has seen before"), ServerError, ProblemUnknown},
+		{errors.New("failed to process joined room: M_UNKNOWN_TOKEN"), ServerError, ProblemUnknown},
 	}
 	for _, c := range cases {
-		state, problem := Classify(c.text)
-		if state != c.state || problem != c.problem {
-			t.Errorf("Classify(%q) = %v, %v; want %v, %v", c.text, state, problem, c.state, c.problem)
+		err := fmt.Errorf("sync: %w", c.err)
+		if got := Classify(err); got != (Failure{c.state, c.problem}) {
+			t.Errorf("Classify(%v) = %+v; want %v, %v", err, got, c.state, c.problem)
 		}
 	}
 	if !LocalError.Trouble() {

@@ -53,7 +53,7 @@ func dialHTTPConnect(proxyURL *url.URL, targetAddr string) (net.Conn, error) {
 	deadline := time.Now().Add(proxyDialTimeout)
 	raw, err := (&net.Dialer{Timeout: proxyDialTimeout}).Dial("tcp", ProxyDialAddr(proxyURL))
 	if err != nil {
-		return nil, fmt.Errorf("proxyconnect tcp: %w", err)
+		return nil, &net.OpError{Op: "proxyconnect", Net: "tcp", Err: err}
 	}
 	_ = raw.SetDeadline(deadline)
 	conn := raw
@@ -61,7 +61,7 @@ func dialHTTPConnect(proxyURL *url.URL, targetAddr string) (net.Conn, error) {
 		tlsConn := tls.Client(raw, &tls.Config{ServerName: proxyURL.Hostname()})
 		if err := tlsConn.Handshake(); err != nil {
 			_ = raw.Close()
-			return nil, fmt.Errorf("proxyconnect tcp: %w", err)
+			return nil, &net.OpError{Op: "proxyconnect", Net: "tcp", Err: err}
 		}
 		conn = tlsConn
 	}
@@ -79,18 +79,18 @@ func dialHTTPConnect(proxyURL *url.URL, targetAddr string) (net.Conn, error) {
 	}
 	if err := req.Write(conn); err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("proxyconnect tcp: %w", err)
+		return nil, &net.OpError{Op: "proxyconnect", Net: "tcp", Err: err}
 	}
 	br := bufio.NewReader(conn)
 	resp, err := http.ReadResponse(br, req)
 	if err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("proxyconnect tcp: %w", err)
+		return nil, &net.OpError{Op: "proxyconnect", Net: "tcp", Err: err}
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_ = conn.Close()
-		return nil, fmt.Errorf("proxyconnect tcp: HTTP %d %s", resp.StatusCode, resp.Status)
+		return nil, &net.OpError{Op: "proxyconnect", Net: "tcp", Err: fmt.Errorf("HTTP %d %s", resp.StatusCode, resp.Status)}
 	}
 	_ = conn.SetDeadline(time.Time{})
 	if br.Buffered() > 0 {

@@ -40,7 +40,7 @@ func (provider *httpProvider) openResponse(request *http.Request) (*http.Respons
 			return nil, context.DeadlineExceeded
 		}
 		if netproxy.IsProxyError(err) {
-			return nil, &translation.Error{Kind: translation.ErrorTemporary, ProviderID: provider.id, Err: errors.New("proxy connection failed")}
+			return nil, &translation.Error{Kind: translation.ErrorTemporary, ProviderID: provider.id, Err: netproxy.ErrConnection}
 		}
 		// net/http errors can contain request URLs and server diagnostics.
 		return nil, &translation.Error{Kind: translation.ErrorTemporary, ProviderID: provider.id, Err: errors.New("translation transport failed")}
@@ -51,7 +51,7 @@ func (provider *httpProvider) openResponse(request *http.Request) (*http.Respons
 	if response.StatusCode != http.StatusOK {
 		defer response.Body.Close()
 		if response.StatusCode == http.StatusProxyAuthRequired {
-			return nil, &translation.Error{Kind: translation.ErrorTemporary, ProviderID: provider.id, StatusCode: response.StatusCode, Err: errors.New("proxy authentication failed")}
+			return nil, &translation.Error{Kind: translation.ErrorTemporary, ProviderID: provider.id, StatusCode: response.StatusCode, Err: netproxy.ErrAuthentication}
 		}
 		kind := translation.ErrorResponse
 		switch {

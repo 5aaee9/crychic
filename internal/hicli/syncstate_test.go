@@ -14,7 +14,9 @@ import (
 	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix"
 
+	"crychic/internal/connstate"
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 )
 
 func newSyncTestClient(t *testing.T, handler http.HandlerFunc) *HiClient {
@@ -51,6 +53,10 @@ func TestSyncIsNotRunningAfterFatalError(t *testing.T) {
 		_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN_TOKEN","error":"Invalid access token"}`))
 	})
 	client.Sync()
+	status := client.SyncStatus.Load()
+	if status.Type != jsoncmd.SyncStatusFailed || status.Error == "" || status.Failure != (connstate.Failure{State: connstate.AccountError, Problem: connstate.ProblemSessionEnded}) {
+		t.Fatalf("fatal sync status: %+v", status)
+	}
 	if client.IsSyncing() {
 		t.Fatal("IsSyncing() is true after sync stopped with a fatal error")
 	}
@@ -79,5 +85,21 @@ func TestSyncRestartsAreCapped(t *testing.T) {
 	client.stopSync()
 	if client.syncRestartTimer.Load() != nil {
 		t.Fatal("stopping sync left a restart pending")
+	}
+}
+
+func TestSyncTransactionFailureStatus(t *testing.T) {
+	client := newSyncTestClient(t, http.NotFound)
+	if err := client.DB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	err := client.syncer.ProcessResponse(t.Context(), &mautrix.RespSync{}, "")
+	if err == nil {
+		t.Fatal("sync succeeded with closed database")
+	}
+	client.markSyncErrored(err, true)
+	status := client.SyncStatus.Load()
+	if status.Error != err.Error() || status.Failure != (connstate.Failure{State: connstate.LocalError, Problem: connstate.ProblemLocal}) {
+		t.Fatalf("transaction failure: %+v", status)
 	}
 }

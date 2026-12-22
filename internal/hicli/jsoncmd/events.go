@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/connstate"
 	"crychic/internal/hicli/database"
 )
 
@@ -137,6 +138,7 @@ const (
 )
 
 type SyncStatus struct {
+	Failure    connstate.Failure  `json:"-"`
 	Type       SyncStatusType     `json:"type"`
 	Error      string             `json:"error,omitempty"`
 	ErrorCount int                `json:"error_count"`

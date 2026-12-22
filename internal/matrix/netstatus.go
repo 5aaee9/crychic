@@ -61,7 +61,7 @@ type netMeter struct {
 	nextRetry  time.Time
 	retryWait  time.Duration
 	// startErr is why the client could not start, until it does.
-	startErr string
+	startErr connstate.Failure
 
 	// failures counts failed attempts in a row, starting and syncing alike,
 	// for the backoff; success, Retry and a network change reset it.
@@ -180,8 +180,8 @@ func (m *netMeter) beginBatch(rooms int, initial bool) {
 // failures, meaning the connection just recovered.
 func (m *netMeter) noteSyncOK() (recovered bool) {
 	m.mu.Lock()
-	recovered = m.startErr != ""
-	m.startErr = ""
+	recovered = m.startErr.State.Trouble()
+	m.startErr = connstate.Failure{}
 	m.nextRetry, m.retryWait = time.Time{}, 0
 	m.mu.Unlock()
 	m.catchingUp.Store(false)
@@ -313,13 +313,17 @@ func (s *Service) ConnState() (connstate.State, connstate.Problem) {
 }
 
 func (s *Service) connState(acc state.AccountState) (connstate.State, connstate.Problem) {
+	var start connstate.Failure
+	if s.net != nil {
+		start = s.net.startFailure()
+	}
 	switch {
 	case s.sessionEnded.Load():
 		return connstate.AccountError, connstate.ProblemSessionEnded
 	case s.net != nil && s.net.systemOffline.Load():
 		return connstate.Offline, connstate.ProblemNone
-	case s.net != nil && s.net.startFailure() != "":
-		return connstate.Classify(s.net.startFailure())
+	case start.State.Trouble():
+		return start.State, start.Problem
 	case s.net != nil && s.net.syncOverdue():
 		return connstate.Offline, connstate.ProblemTimeout
 	case !acc.Initialized:
@@ -327,7 +331,7 @@ func (s *Service) connState(acc state.AccountState) (connstate.State, connstate.
 	case !acc.LoggedIn:
 		return connstate.AccountError, connstate.ProblemSessionEnded
 	case acc.SyncStatus.Failing():
-		return connstate.Classify(acc.SyncError)
+		return acc.SyncFailure.State, acc.SyncFailure.Problem
 	case s.net != nil && s.net.catchingUp.Load():
 		return connstate.CatchingUp, connstate.ProblemNone
 	case acc.SyncStatus == state.SyncOK:
@@ -563,7 +567,7 @@ func (m *netMeter) syncOverdue() bool {
 	return due != 0 && time.Now().UnixNano() > due
 }
 
-func (m *netMeter) startFailure() string {
+func (m *netMeter) startFailure() connstate.Failure {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.startErr
@@ -588,7 +592,7 @@ func (s *Service) startClient(ctx context.Context) error {
 		for attempt := 1; ; attempt++ {
 			s.log.Warn().Err(err).Int("attempt", attempt).Msg("Client failed to start, retrying")
 			m.mu.Lock()
-			m.startErr = err.Error()
+			m.startErr = connstate.Classify(err)
 			m.mu.Unlock()
 			delay := m.failed()
 			m.syncDue.Store(0)
@@ -604,7 +608,7 @@ func (s *Service) startClient(ctx context.Context) error {
 			if err = s.client.Start(ctx); err == nil {
 				m.syncDue.Store(0)
 				m.mu.Lock()
-				m.startErr, m.nextRetry, m.retryWait = "", time.Time{}, 0
+				m.startErr, m.nextRetry, m.retryWait = connstate.Failure{}, time.Time{}, 0
 				m.mu.Unlock()
 				s.notify()
 				go s.startPresence(ctx)

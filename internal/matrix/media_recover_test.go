@@ -6,6 +6,8 @@ package matrix
 import (
 	"testing"
 	"time"
+
+	"crychic/internal/connstate"
 )
 
 func TestClearTransientMediaFailures(t *testing.T) {
@@ -38,7 +40,7 @@ func TestNoteSyncOKReportsRecovery(t *testing.T) {
 		t.Error("the first answer after a failed sync did not count as a recovery")
 	}
 	m.mu.Lock()
-	m.startErr = "connection refused"
+	m.startErr = connstate.Failure{State: connstate.Offline, Problem: connstate.ProblemNoNetwork}
 	m.mu.Unlock()
 	if !m.noteSyncOK() {
 		t.Error("the first answer after a failed start did not count as a recovery")

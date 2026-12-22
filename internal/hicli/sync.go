@@ -32,6 +32,7 @@ import (
 	"maunium.net/go/mautrix/id"
 	"maunium.net/go/mautrix/pushrules"
 
+	"crychic/internal/connstate"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/hicli/pollwire"
@@ -60,6 +61,7 @@ func (h *HiClient) markSyncErrored(err error, permanent bool) {
 	stat := &jsoncmd.SyncStatus{
 		Type:       jsoncmd.SyncStatusErroring,
 		Error:      err.Error(),
+		Failure:    connstate.Classify(err),
 		ErrorCount: h.syncErrors,
 		LastSync:   jsontime.UM(h.lastSync),
 	}

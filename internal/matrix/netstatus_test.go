@@ -21,6 +21,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
 	"crychic/internal/connstate"
+	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
@@ -333,5 +334,19 @@ func TestAccountManagerNetworkAndResumeRefreshProxyOnce(t *testing.T) {
 	}
 	if got := router.EffectiveRoute("https://example.org").Host; got != "127.0.0.1:7892" {
 		t.Fatalf("route after Resumed = %q, want 127.0.0.1:7892", got)
+	}
+}
+
+func TestSyncStatusUsesFailureInsteadOfDisplayText(t *testing.T) {
+	store := state.NewStore()
+	store.WithLock(func(st *state.Store) { st.Account.Initialized, st.Account.LoggedIn = true, true })
+	s := NewLocalService(store)
+	s.handleEvent(&jsoncmd.SyncStatus{Type: jsoncmd.SyncStatusErroring, Error: "HTTP 502", Failure: connstate.Failure{State: connstate.LocalError, Problem: connstate.ProblemLocal}})
+	if got, problem := s.ConnState(); got != connstate.LocalError || problem != connstate.ProblemLocal {
+		t.Fatalf("sync failure: %v, %v", got, problem)
+	}
+	s.handleEvent(&jsoncmd.SyncStatus{Type: jsoncmd.SyncStatusOK})
+	if got, problem := s.ConnState(); got != connstate.Online || problem != connstate.ProblemNone {
+		t.Fatalf("sync recovery: %v, %v", got, problem)
 	}
 }

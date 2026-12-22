@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/base64"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -134,9 +135,14 @@ func serveSOCKS(l net.Listener, auth bool) {
 }
 
 func TestErrors(t *testing.T) {
-	for _, s := range []string{"PROXYCONNECT tcp", "Proxy Authentication Required", "HTTP 407", "socks connect", "socks5"} {
-		if !IsProxyErrorText(s) {
-			t.Error(s)
+	for _, err := range []error{
+		&net.OpError{Op: "proxyconnect", Net: "tcp", Err: io.EOF},
+		&net.OpError{Op: "socks connect", Err: io.EOF},
+		errors.New("Proxy Authentication Required"), errors.New("HTTP 407"),
+		errors.New("SOCKS5: authentication failed"),
+	} {
+		if !IsProxyError(err) {
+			t.Error(err)
 		}
 	}
 	if classify(context.DeadlineExceeded) != TestErrTimeout || classify(tls.RecordHeaderError{}) != TestErrTLS || IsProxyError(nil) {
