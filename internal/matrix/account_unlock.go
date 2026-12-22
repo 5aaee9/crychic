@@ -10,7 +10,6 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/dbguard"
-	"crychic/internal/keywrap"
 )
 
 func selectAvailableAccount(reg *config.AccountRegistry, sessions []*AccountSession) {
@@ -147,10 +146,16 @@ func (m *AccountManager) RemoveLockedAccount(ctx context.Context, accountID stri
 	}
 	reg.Normalize()
 	selectAvailableAccount(&reg, m.sessions)
-	clearOrphanVault := len(reg.Accounts) == 0 && m.passphraseActive && len(m.vaultKey) != keywrap.KeySize
-	err := m.saveLockedWithVaultCleanup(reg, clearOrphanVault)
-	if err == nil && clearOrphanVault {
-		m.passphraseActive = false
+	var err error
+	if len(reg.Accounts) == 0 && m.custody.VaultActive() && !m.custody.VaultUnlocked() {
+		err = m.custody.DropVaultWith(func(ctx context.Context) error {
+			return config.SaveAccountRegistry(ctx, m.globalPrefs.DB(), reg)
+		})
+		if err == nil {
+			m.registry = reg
+		}
+	} else {
+		err = m.saveLocked(reg)
 	}
 	m.mu.Unlock()
 	if err != nil {

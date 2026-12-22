@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -523,14 +524,16 @@ func TestLockedAccountIsolation(t *testing.T) {
 				}
 			}
 			old.FlushAndStop()
-			if err := MigrateDatabaseEncryption(ctx, a.Dirs, keys, true); err != nil {
-				t.Fatal(err)
-			}
-			profile, err := os.ReadFile(filepath.Join(a.Dirs.Data, "secrets.id"))
+			// A crash after both swaps leaves the intent but not the final mode.
+			databaseKeys, err := old.custody.PrepareDatabases(ctx, closedAccount{ID: a.ID, Dirs: a.Dirs})
 			if err != nil {
 				t.Fatal(err)
 			}
-			key := string(profile) + "/" + pickleKeySecret
+			databaseKeys.Clear()
+			if err := old.globalPrefs.DB().SetDatabaseMode(ctx, a.ID, string(DatabaseEnablePending)); err != nil {
+				t.Fatal(err)
+			}
+			key := accountPickleSecret(t, keys, a)
 			saved := keys.Values[key]
 			if saved == "" {
 				t.Fatal("missing fixture key")
@@ -678,13 +681,19 @@ func TestAccountManagerSetDatabaseEncryptionPreflightFailure(t *testing.T) {
 	}
 }
 
-func accountPickleSecret(t *testing.T, s *AccountSession) string {
+func accountPickleSecret(t *testing.T, keys *secretstoretest.Faulty, s *AccountSession) string {
 	t.Helper()
 	profile, err := os.ReadFile(filepath.Join(s.Dirs.Data, "secrets.id"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(profile) + "/" + pickleKeySecret
+	for name := range keys.Values {
+		if strings.HasPrefix(name, string(profile)+"/") {
+			return name
+		}
+	}
+	t.Fatalf("no secret stored for account %s", s.ID)
+	return ""
 }
 
 func TestAccountManagerSetDatabaseEncryptionRefusesLockedAccounts(t *testing.T) {
@@ -693,7 +702,7 @@ func TestAccountManagerSetDatabaseEncryptionRefusesLockedAccounts(t *testing.T) 
 	if err := m.SetDatabaseEncryption(t.Context(), true); err != nil {
 		t.Fatal(err)
 	}
-	delete(keys.Values, accountPickleSecret(t, m.Session("b")))
+	delete(keys.Values, accountPickleSecret(t, keys, m.Session("b")))
 	quietAccountPresence(m)
 	m = reloadAccounts(t, m, keys)
 	if !m.HasLockedAccounts() || m.Session("b") != nil {
@@ -744,7 +753,7 @@ func TestAccountManagerRetryUnlockAllAndRemoveLockedAccount(t *testing.T) {
 	if err := m.RemoveLockedAccount(ctx, "a"); err == nil || m.Session("a") != a {
 		t.Fatal("accepted removal of open account")
 	}
-	ka, kb := accountPickleSecret(t, a), accountPickleSecret(t, b)
+	ka, kb := accountPickleSecret(t, keys, a), accountPickleSecret(t, keys, b)
 	if keys.Values[ka] == "" || keys.Values[kb] == "" {
 		t.Fatal("missing fixture keys")
 	}

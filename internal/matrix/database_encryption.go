@@ -39,11 +39,20 @@ var (
 )
 
 type databaseKeys struct {
-	root, matrix, cache []byte
-	protection          LocalCredentialProtection
+	Root, Matrix, Cache []byte
+	Protection          LocalCredentialProtection
 }
 
-func (k databaseKeys) clear() { clear(k.root); clear(k.matrix); clear(k.cache) }
+func (k databaseKeys) Clear() { clear(k.Root); clear(k.Matrix); clear(k.Cache) }
+
+// systemKeys loads the keys an account in mode opens its databases with. It
+// returns none unless the databases are encrypted.
+func systemKeys(dir string, store secretstore.Store, mode DatabaseMode) (databaseKeys, error) {
+	if mode == DatabaseEncrypted || mode == DatabaseDisablePending {
+		return loadDatabaseKeys(dir, store)
+	}
+	return databaseKeys{}, nil
+}
 
 // Migration must never create a replacement key or use a key stored beside the database.
 func loadDatabaseKeys(dir string, store secretstore.Store) (databaseKeys, error) {
@@ -77,7 +86,7 @@ func loadDatabaseKeys(dir string, store secretstore.Store) (databaseKeys, error)
 	if err != nil {
 		return databaseKeys{}, err
 	}
-	return deriveDatabaseKeys(root)
+	return deriveDatabaseKeys(root, LocalCredentialProtectionSystemStorage)
 }
 
 func createSecureDatabaseKeys(dir string, store secretstore.Store) (databaseKeys, error) {
@@ -99,14 +108,10 @@ func createSecureDatabaseKeys(dir string, store secretstore.Store) (databaseKeys
 		}
 		return databaseKeys{}, err
 	}
-	return deriveDatabaseKeys(root)
+	return deriveDatabaseKeys(root, LocalCredentialProtectionSystemStorage)
 }
 
-func deriveDatabaseKeys(root []byte) (databaseKeys, error) {
-	return deriveDatabaseKeysWithProtection(root, LocalCredentialProtectionSystemStorage)
-}
-
-func deriveDatabaseKeysWithProtection(root []byte, protection LocalCredentialProtection) (databaseKeys, error) {
+func deriveDatabaseKeys(root []byte, protection LocalCredentialProtection) (databaseKeys, error) {
 	matrix, err := hkdf.Key(sha256.New, root, nil, "crychic/v1/matrix.db", 32)
 	if err != nil {
 		clear(root)
@@ -118,22 +123,13 @@ func deriveDatabaseKeysWithProtection(root []byte, protection LocalCredentialPro
 		clear(matrix)
 		return databaseKeys{}, err
 	}
-	return databaseKeys{root: root, matrix: matrix, cache: cache, protection: protection}, nil
+	return databaseKeys{Root: root, Matrix: matrix, Cache: cache, Protection: protection}, nil
 }
 
-// MigrateDatabaseEncryption runs offline, with both pools closed. The caller
+// migrateDatabaseEncryption runs offline, with both pools closed. The caller
 // must retain the requested mode until both independent file swaps finish.
 // Repeating a request verifies already converted databases instead of rekeying them.
-func MigrateDatabaseEncryption(ctx context.Context, dirs config.Dirs, store secretstore.Store, enabled bool) error {
-	keys, err := loadDatabaseKeys(dirs.Data, store)
-	if err != nil {
-		return err
-	}
-	defer keys.clear()
-	return migrateDatabaseEncryptionWithKeys(ctx, dirs, keys, enabled)
-}
-
-func migrateDatabaseEncryptionWithKeys(ctx context.Context, dirs config.Dirs, keys databaseKeys, enabled bool) (err error) {
+func migrateDatabaseEncryption(ctx context.Context, dirs config.Dirs, keys databaseKeys, enabled bool) (err error) {
 	if !filepath.IsAbs(dirs.Data) || !filepath.IsAbs(dirs.Cache) {
 		return errors.New("expected absolute account directories")
 	}
@@ -153,7 +149,7 @@ func migrateDatabaseEncryptionWithKeys(ctx context.Context, dirs config.Dirs, ke
 	for _, f := range []struct {
 		path string
 		key  []byte
-	}{{matrixPath, keys.matrix}, {cachePath, keys.cache}} {
+	}{{matrixPath, keys.Matrix}, {cachePath, keys.Cache}} {
 		tmp := f.path + ".migrating"
 		defer func() { err = errors.Join(err, removeStaging(tmp)) }()
 		changed, e := prepareDatabase(ctx, f.path, tmp, f.key, enabled)
@@ -185,17 +181,7 @@ func removeStaging(path string) error {
 	return nil
 }
 
-// The two atomic swaps can leave a mix of plaintext and encrypted files.
-func checkMigrationFiles(ctx context.Context, dirs config.Dirs, store secretstore.Store) error {
-	keys, err := loadDatabaseKeys(dirs.Data, store)
-	if err != nil {
-		return err
-	}
-	defer keys.clear()
-	return checkMigrationFilesWithKeys(ctx, dirs, keys)
-}
-
-func checkMigrationFilesWithKeys(ctx context.Context, dirs config.Dirs, keys databaseKeys) error {
+func checkMigrationFiles(ctx context.Context, dirs config.Dirs, keys databaseKeys) error {
 	unlock, err := beginDatabaseMigration(dirs)
 	if err != nil {
 		return err
@@ -204,13 +190,14 @@ func checkMigrationFilesWithKeys(ctx context.Context, dirs config.Dirs, keys dat
 	return checkMigrationVersions(ctx, dirs, keys)
 }
 
+// The two atomic swaps can leave a mix of plaintext and encrypted files.
 func checkMigrationVersions(ctx context.Context, dirs config.Dirs, keys databaseKeys) error {
 	matrixPath := filepath.Join(dirs.Data, "matrix.db")
 	cachePath := filepath.Join(dirs.Cache, "cache.db")
 	for _, file := range []struct {
 		path string
 		key  []byte
-	}{{matrixPath, keys.matrix}, {cachePath, keys.cache}} {
+	}{{matrixPath, keys.Matrix}, {cachePath, keys.Cache}} {
 		encrypted, err := encryptedHeader(file.path)
 		if errors.Is(err, os.ErrNotExist) {
 			continue

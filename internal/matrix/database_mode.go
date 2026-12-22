@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 
 	"crychic/internal/config"
-	"crychic/internal/secretstore"
 )
 
 // The migration journal belongs with matrix.db, not preferences: resetting
@@ -32,51 +31,8 @@ func (s *Service) DatabaseMode() (DatabaseMode, error) {
 	return DatabaseMode(mode), err
 }
 
-func prepareAccountDatabases(ctx context.Context, dirs config.Dirs, store secretstore.Store, prefs *config.AccountPrefsStore) (databaseKeys, error) {
-	raw, err := prefs.DatabaseMode(ctx)
-	mode := DatabaseMode(raw)
-	if err != nil {
-		return databaseKeys{}, err
-	}
-	path := filepath.Join(dirs.Data, "matrix.db")
-	info, err := os.Stat(path)
-	if errors.Is(err, os.ErrNotExist) && mode == DatabasePlain {
-		return databaseKeys{}, nil
-	}
-	if err != nil {
-		return databaseKeys{}, err
-	}
-	// A lost journal must not create a plaintext cache or fallback pickle key.
-	if mode == DatabasePlain && info.Size() > 0 {
-		encrypted, err := encryptedHeader(path)
-		if err != nil {
-			return databaseKeys{}, err
-		}
-		if encrypted {
-			return databaseKeys{}, errors.New("expected a plaintext Matrix database")
-		}
-	}
-	if mode == DatabaseEnablePending || mode == DatabaseDisablePending {
-		enabled := mode == DatabaseEnablePending
-		if err = MigrateDatabaseEncryption(ctx, dirs, store, enabled); err != nil {
-			return databaseKeys{}, err
-		}
-		mode = DatabasePlain
-		if enabled {
-			mode = DatabaseEncrypted
-		}
-		if err = prefs.SetDatabaseMode(ctx, string(mode)); err != nil {
-			return databaseKeys{}, err
-		}
-	}
-	return mode.keys(dirs.Data, store)
-}
-
-func (mode DatabaseMode) keys(dir string, store secretstore.Store) (databaseKeys, error) {
-	if mode == DatabaseEncrypted || mode == DatabaseDisablePending {
-		return loadDatabaseKeys(dir, store)
-	}
-	return databaseKeys{}, nil
+func (mode DatabaseMode) pending() bool {
+	return mode == DatabaseEnablePending || mode == DatabaseDisablePending
 }
 
 func PendingStartupMigration(ctx context.Context, db *config.SettingsDB) DatabaseMode {

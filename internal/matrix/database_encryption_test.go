@@ -21,6 +21,7 @@ import (
 	"crychic/internal/config/configtest"
 	"crychic/internal/dbguard"
 	"crychic/internal/hicli"
+	"crychic/internal/secretstore"
 	"crychic/internal/secretstore/secretstoretest"
 )
 
@@ -64,15 +65,24 @@ func encryptionFixture(t *testing.T) (config.Dirs, *secretstoretest.Faulty) {
 	return dirs, store
 }
 
+func migrateWithSystemKeys(ctx context.Context, dirs config.Dirs, store secretstore.Store, enabled bool) error {
+	keys, err := loadDatabaseKeys(dirs.Data, store)
+	if err != nil {
+		return err
+	}
+	defer keys.Clear()
+	return migrateDatabaseEncryption(ctx, dirs, keys, enabled)
+}
+
 func TestDatabaseEncryptionRoundTrip(t *testing.T) {
 	dirs, store := encryptionFixture(t)
 	keys, err := loadDatabaseKeys(dirs.Data, store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer keys.clear()
+	defer keys.Clear()
 	for _, enabled := range []bool{true, true, false, false} {
-		if err = MigrateDatabaseEncryption(t.Context(), dirs, store, enabled); err != nil {
+		if err = migrateWithSystemKeys(t.Context(), dirs, store, enabled); err != nil {
 			t.Fatalf("enabled=%t: %v", enabled, err)
 		}
 		for _, file := range []struct {
@@ -80,8 +90,8 @@ func TestDatabaseEncryptionRoundTrip(t *testing.T) {
 			key   []byte
 			query string
 		}{
-			{filepath.Join(dirs.Data, "matrix.db"), keys.matrix, `SELECT count(*) FROM event WHERE rowid=42 AND rowid IN (SELECT rowid FROM event_search WHERE event_search MATCH 'synthetic') AND rowid IN (SELECT rowid FROM crychic_search WHERE crychic_search MATCH '京大') AND (SELECT user_version FROM pragma_user_version)=19 AND (SELECT application_id FROM pragma_application_id)=77`},
-			{filepath.Join(dirs.Cache, "cache.db"), keys.cache, `SELECT count(*) FROM media_cache WHERE CAST(data AS TEXT)='synthetic media'`},
+			{filepath.Join(dirs.Data, "matrix.db"), keys.Matrix, `SELECT count(*) FROM event WHERE rowid=42 AND rowid IN (SELECT rowid FROM event_search WHERE event_search MATCH 'synthetic') AND rowid IN (SELECT rowid FROM crychic_search WHERE crychic_search MATCH '京大') AND (SELECT user_version FROM pragma_user_version)=19 AND (SELECT application_id FROM pragma_application_id)=77`},
+			{filepath.Join(dirs.Cache, "cache.db"), keys.Cache, `SELECT count(*) FROM media_cache WHERE CAST(data AS TEXT)='synthetic media'`},
 		} {
 			data, err := os.ReadFile(file.path)
 			if err != nil {
@@ -110,15 +120,15 @@ func TestDatabaseEncryptionRoundTrip(t *testing.T) {
 func TestDatabaseEncryptionFailsClosed(t *testing.T) {
 	dirs, store := encryptionFixture(t)
 	path := filepath.Join(dirs.Data, "matrix.db")
-	if err := MigrateDatabaseEncryption(t.Context(), dirs, nil, true); err == nil {
+	if err := migrateWithSystemKeys(t.Context(), dirs, nil, true); err == nil {
 		t.Fatal("no secure store")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := MigrateDatabaseEncryption(ctx, dirs, store, true); !errors.Is(err, context.Canceled) {
+	if err := migrateWithSystemKeys(ctx, dirs, store, true); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	if err := MigrateDatabaseEncryption(t.Context(), dirs, store, true); err != nil {
+	if err := migrateWithSystemKeys(t.Context(), dirs, store, true); err != nil {
 		t.Fatal(err)
 	}
 	before, err := os.ReadFile(path)
@@ -128,11 +138,11 @@ func TestDatabaseEncryptionFailsClosed(t *testing.T) {
 	for id := range store.Values {
 		store.Values[id] = strings.Repeat("11", 32)
 	}
-	if err = MigrateDatabaseEncryption(t.Context(), dirs, store, false); err == nil {
+	if err = migrateWithSystemKeys(t.Context(), dirs, store, false); err == nil {
 		t.Fatal("wrong key")
 	}
 	store.Values = nil
-	if err = MigrateDatabaseEncryption(t.Context(), dirs, store, false); err == nil {
+	if err = migrateWithSystemKeys(t.Context(), dirs, store, false); err == nil {
 		t.Fatal("missing key")
 	}
 	after, err := os.ReadFile(path)
@@ -151,7 +161,7 @@ func TestDatabaseEncryptionInterrupted(t *testing.T) {
 	if err = os.WriteFile(path, []byte("incomplete"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	migrate := func() error { return MigrateDatabaseEncryption(t.Context(), dirs, store, true) }
+	migrate := func() error { return migrateWithSystemKeys(t.Context(), dirs, store, true) }
 	if migrate() == nil {
 		t.Fatal("accepted corrupt cache")
 	}
@@ -181,11 +191,11 @@ func TestDatabaseEncryptionInterrupted(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer keys.clear()
-	if _, err = checkDatabase(t.Context(), path, keys.cache); err != nil {
+	defer keys.Clear()
+	if _, err = checkDatabase(t.Context(), path, keys.Cache); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = checkDatabase(t.Context(), path, keys.matrix); err == nil {
+	if _, err = checkDatabase(t.Context(), path, keys.Matrix); err == nil {
 		t.Fatal("cache accepted matrix key")
 	}
 }
@@ -219,15 +229,15 @@ func TestDatabaseEncryptionWALRecovery(t *testing.T) {
 	if err = os.WriteFile(path+"-wal", wal, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err = MigrateDatabaseEncryption(t.Context(), dirs, store, true); err != nil {
+	if err = migrateWithSystemKeys(t.Context(), dirs, store, true); err != nil {
 		t.Fatal(err)
 	}
 	keys, err := loadDatabaseKeys(dirs.Data, store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer keys.clear()
-	reopened, err := openMigrationDB(path, keys.matrix)
+	defer keys.Clear()
+	reopened, err := openMigrationDB(path, keys.Matrix)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,45 +310,47 @@ func TestAccountDatabaseEncryptionRestart(t *testing.T) {
 func TestDatabaseModeRecovery(t *testing.T) {
 	dirs, vault := encryptionFixture(t)
 	db := configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()).DB()
-	prefs := config.NewAccountPrefsStore(db, "a", config.AccountPreferences{})
-	s := &Service{dirs: dirs, secrets: vault, prefs: prefs}
-	if err := prefs.SetDatabaseMode(t.Context(), string(DatabaseEnablePending)); err != nil {
+	c := newCustodian(db, vault, func(err error) { t.Error(err) })
+	a := closedAccount{ID: "a", Dirs: dirs}
+	checkMode := func(want DatabaseMode) {
+		t.Helper()
+		if mode, err := db.DatabaseMode(t.Context(), a.ID); err != nil || mode != string(want) {
+			t.Fatalf("mode %q, want %q: %v", mode, want, err)
+		}
+	}
+	if err := db.SetDatabaseMode(t.Context(), a.ID, string(DatabaseEnablePending)); err != nil {
 		t.Fatal(err)
 	}
 	// A crash after both swaps leaves the intent but not the final mode.
-	if err := MigrateDatabaseEncryption(t.Context(), dirs, vault, true); err != nil {
+	if err := migrateWithSystemKeys(t.Context(), dirs, vault, true); err != nil {
 		t.Fatal(err)
 	}
 	vault.ReadErr = core.ErrSecretsUnavailable
-	if _, err := prepareAccountDatabases(t.Context(), dirs, vault, prefs); !errors.Is(err, core.ErrSecretsUnavailable) {
+	if _, err := c.PrepareDatabases(t.Context(), a); !errors.Is(err, core.ErrSecretsUnavailable) {
 		t.Fatal(err)
 	}
-	if mode, err := s.DatabaseMode(); err != nil || mode != DatabaseEnablePending {
-		t.Fatal(mode, err)
-	}
+	checkMode(DatabaseEnablePending)
 	vault.ReadErr = nil
-	keys, err := prepareAccountDatabases(t.Context(), dirs, vault, prefs)
+	keys, err := c.PrepareDatabases(t.Context(), a)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer keys.clear()
-	if mode, err := s.DatabaseMode(); err != nil || mode != DatabaseEncrypted {
-		t.Fatal(mode, err)
-	}
+	defer keys.Clear()
+	checkMode(DatabaseEncrypted)
 	vault.ReadErr = core.ErrSecretsUnavailable
-	if _, err = prepareAccountDatabases(t.Context(), dirs, vault, prefs); !errors.Is(err, core.ErrSecretsUnavailable) {
+	if _, err = c.PrepareDatabases(t.Context(), a); !errors.Is(err, core.ErrSecretsUnavailable) {
 		t.Fatal(err)
 	}
 	if _, err = os.Stat(filepath.Join(dirs.Data, "pickle.key")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("unexpected fallback key", err)
 	}
-	if err = prefs.SetDatabaseMode(t.Context(), "broken"); err == nil {
+	if err = db.SetDatabaseMode(t.Context(), a.ID, "broken"); err == nil {
 		t.Fatal("accepted invalid mode")
 	}
 	if err = db.DeleteScope(t.Context(), "a"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = prepareAccountDatabases(t.Context(), dirs, vault, prefs); err == nil {
+	if _, err = c.PrepareDatabases(t.Context(), a); err == nil {
 		t.Fatal("lost mode allowed plaintext startup")
 	}
 }
@@ -353,15 +365,16 @@ func TestPendingEncryptionPreflightBlocksDowngrade(t *testing.T) {
 	}
 	m.FlushAndStop()
 	ctx := t.Context()
-	if err := MigrateDatabaseEncryption(ctx, b.Dirs, vault, true); err != nil {
-		t.Fatal(err)
-	}
-	keys, err := loadDatabaseKeys(b.Dirs.Data, vault)
+	keys, err := m.custody.PrepareDatabases(ctx, closedAccount{ID: b.ID, Dirs: b.Dirs})
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer keys.clear()
-	db, err := openMigrationDB(filepath.Join(b.Dirs.Cache, "cache.db"), keys.cache)
+	defer keys.Clear()
+	// A crash after both swaps leaves the intent but not the final mode.
+	if err := m.globalPrefs.DB().SetDatabaseMode(ctx, b.ID, string(DatabaseEnablePending)); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openMatrixDB(dbguard.FileURI(filepath.Join(b.Dirs.Cache, "cache.db"), ""), keys.Cache)
 	if err != nil {
 		t.Fatal(err)
 	}

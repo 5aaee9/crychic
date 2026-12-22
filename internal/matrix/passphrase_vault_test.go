@@ -61,7 +61,7 @@ func reloadAccountsWithKDF(t *testing.T, old *AccountManager, keys secretstore.S
 	t.Helper()
 	old.FlushAndStop()
 	m := NewAccountManager(old.baseDirs, old.globalPrefs, zerolog.Nop(), keys)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 	t.Cleanup(m.FlushAndStop)
 	if err := m.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
@@ -74,7 +74,7 @@ func TestPassphraseVaultEnableReloadUnlockChangeDisable(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	m, keys := loadedAccounts(t)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 
 	if len(keys.Values) != 2 {
 		t.Fatalf("expected 2 keychain keys before enabling passphrase, got %d", len(keys.Values))
@@ -203,7 +203,7 @@ func TestPassphraseVaultWithDatabaseEncryption(t *testing.T) {
 	t.Run("enable-encryption-under-passphrase", func(t *testing.T) {
 		t.Parallel()
 		m, keys := loadedAccounts(t)
-		m.kdfParams = fastKDFParams
+		m.custody.KDFParams = fastKDFParams
 		if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 			t.Fatal(err)
 		}
@@ -243,7 +243,7 @@ func TestPassphraseVaultWithDatabaseEncryption(t *testing.T) {
 	t.Run("enable-passphrase-when-already-encrypted", func(t *testing.T) {
 		t.Parallel()
 		m, keys := loadedAccounts(t)
-		m.kdfParams = fastKDFParams
+		m.custody.KDFParams = fastKDFParams
 		if err := m.SetDatabaseEncryption(ctx, true); err != nil {
 			t.Fatal(err)
 		}
@@ -269,7 +269,7 @@ func TestPassphraseVaultNewAccountAndCleanup(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	m, keys := loadedAccounts(t)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 		t.Fatal(err)
 	}
@@ -314,7 +314,7 @@ func TestPassphraseVaultRemoveLockedAccountDeletesWrap(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	m, keys := loadedAccounts(t)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +338,7 @@ func TestPassphraseVaultDisableFailurePreservesVault(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	m, keys := loadedAccounts(t)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 		t.Fatal(err)
 	}
@@ -396,7 +396,7 @@ func TestPassphraseVaultEnableFromLegacyPickleFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := NewAccountManager(d, prefs, zerolog.Nop(), nil)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 	t.Cleanup(m.FlushAndStop)
 	if err := m.LoadLocal(ctx); err != nil {
 		t.Fatal(err)
@@ -428,7 +428,7 @@ func TestPassphraseVaultUnlockRejectsDowngradeBeforeOpeningAnyAccount(t *testing
 	t.Parallel()
 	ctx := t.Context()
 	m, keys := loadedAccounts(t)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 		t.Fatal(err)
 	}
@@ -448,7 +448,7 @@ func TestPassphraseVaultUnlockRejectsDowngradeBeforeOpeningAnyAccount(t *testing
 	}
 
 	reloaded := NewAccountManager(m.baseDirs, m.globalPrefs, zerolog.Nop(), keys)
-	reloaded.kdfParams = fastKDFParams
+	reloaded.custody.KDFParams = fastKDFParams
 	t.Cleanup(reloaded.FlushAndStop)
 	if err := reloaded.LoadLocal(ctx); err != nil {
 		t.Fatal(err)
@@ -465,7 +465,7 @@ func TestPassphraseVaultRemoveLastLockedAccountClearsOrphanVault(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	m, keys := loadedAccounts(t)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 		t.Fatal(err)
 	}
@@ -495,14 +495,14 @@ func TestPassphraseVaultLoadLocalRejectsInconsistentState(t *testing.T) {
 	// A vault configured with no accounts left must block loading rather than
 	// silently running as if it did not exist.
 	m, keys := loadedAccounts(t)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 		t.Fatal(err)
 	}
 	m.FlushAndStop()
 	editSettingsDB(t, m, "DELETE FROM account_registry")
 	reloaded := NewAccountManager(m.baseDirs, m.globalPrefs, zerolog.Nop(), keys)
-	reloaded.kdfParams = fastKDFParams
+	reloaded.custody.KDFParams = fastKDFParams
 	t.Cleanup(reloaded.FlushAndStop)
 	if err := reloaded.LoadLocal(ctx); err == nil {
 		t.Fatal("LoadLocal accepted a passphrase vault without accounts")
@@ -511,7 +511,7 @@ func TestPassphraseVaultLoadLocalRejectsInconsistentState(t *testing.T) {
 	// Wrapped account keys without a vault record mean an interrupted disable;
 	// refuse rather than read around it.
 	m2, keys2 := loadedAccounts(t)
-	m2.kdfParams = fastKDFParams
+	m2.custody.KDFParams = fastKDFParams
 	if err := m2.EnablePassphrase(ctx, "vault-pass"); err != nil {
 		t.Fatal(err)
 	}

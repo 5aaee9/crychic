@@ -323,7 +323,7 @@ func (h callHost) IncomingCallEnded(roomID id.RoomID) { h.s.notifications.dismis
 func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
 	s.localCredentialProtection.Store(uint32(LocalCredentialProtectionUnknown))
 	s.homeserverTLS.Store(nil)
-	pickleKey, secure := keys.root, keys.root != nil
+	pickleKey, secure := keys.Root, keys.Root != nil
 	var err error
 	if !secure {
 		pickleKey, secure, err = loadOrCreatePickleKey(filepath.Join(s.dirs.Data, "pickle.key"), s.secrets, s.log)
@@ -334,11 +334,11 @@ func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
 		return fmt.Errorf("pickle key: %w", err)
 	}
 	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
-	if err := dbguard.CheckFileWithKey(ctx, dbPath, keys.matrix, hicli.DatabaseVersionChecks()...); err != nil {
+	if err := dbguard.CheckFileWithKey(ctx, dbPath, keys.Matrix, hicli.DatabaseVersionChecks()...); err != nil {
 		return err
 	}
 	dsn := dbguard.FileURI(dbPath, "_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(67108864)")
-	sqlDB, err := openMatrixDB(dsn, keys.matrix)
+	sqlDB, err := openMatrixDB(dsn, keys.Matrix)
 	if err != nil {
 		return fmt.Errorf("open matrix sqlite db: %w", err)
 	}
@@ -411,7 +411,7 @@ func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
 			s.sqlDB = nil
 			return fmt.Errorf("protect account tokens: %w", err)
 		}
-		protection = keys.protection
+		protection = keys.Protection
 		if protection == LocalCredentialProtectionUnknown {
 			protection = LocalCredentialProtectionSystemStorage
 		}

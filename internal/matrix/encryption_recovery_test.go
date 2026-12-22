@@ -60,7 +60,7 @@ func TestPassphraseVaultFinishesInterruptedMigration(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	m, keys := loadedAccounts(t)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestEnablePassphraseKeepsSystemKeysWhenVerificationFails(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	m, keys := loadedAccounts(t)
-	m.kdfParams = fastKDFParams
+	m.custody.KDFParams = fastKDFParams
 	a, b := m.Session("a"), m.Session("b")
 	saved := maps.Clone(keys.Values)
 	editSettingsDB(t, m, `CREATE TRIGGER corrupt_wrap AFTER INSERT ON account_key_wrap WHEN NEW.scope = 'b'
@@ -194,7 +194,7 @@ func TestPassphraseVaultOpensAfterInterruptedEnable(t *testing.T) {
 	}
 	for _, img := range images {
 		next := NewAccountManager(img.dirs, configtest.OpenPrefsStore(t, img.dirs), zerolog.Nop(), img.keys)
-		next.kdfParams = fastKDFParams
+		next.custody.KDFParams = fastKDFParams
 		t.Cleanup(next.FlushAndStop)
 		if err := next.LoadLocal(ctx); err != nil {
 			t.Fatal(err)
@@ -320,7 +320,7 @@ func TestPassphraseVaultUnlockIsolatesBrokenAccount(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			m, keys := loadedAccounts(t)
-			m.kdfParams = fastKDFParams
+			m.custody.KDFParams = fastKDFParams
 			if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
 				t.Fatal(err)
 			}

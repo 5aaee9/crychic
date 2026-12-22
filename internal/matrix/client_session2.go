@@ -65,11 +65,11 @@ func (s *Service) Logout(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	keys, err := mode.keys(s.dirs.Data, s.secrets)
+	keys, err := systemKeys(s.dirs.Data, s.secrets, mode)
 	if err != nil {
 		return err
 	}
-	defer keys.clear()
+	defer keys.Clear()
 	s.shutdownAndRevoke(ctx)
 	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
 	for _, p := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {

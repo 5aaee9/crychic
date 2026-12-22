@@ -22,7 +22,6 @@ import (
 	"crychic/internal/connstate"
 	"crychic/internal/dbguard"
 	"crychic/internal/hicli"
-	"crychic/internal/keywrap"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
@@ -93,7 +92,9 @@ type AccountManager struct {
 	globalPrefs *config.PrefsStore
 	log         zerolog.Logger
 	secrets     secretstore.Store
+	custody     *custodian
 
+	// Lock order: pendingMu, mu, then the custodian's own lock.
 	mu                   sync.RWMutex
 	pendingMu            sync.Mutex
 	sessions             []*AccountSession
@@ -102,9 +103,6 @@ type AccountManager struct {
 	pending              *AccountSession
 	stopped              bool
 	migrating            bool
-	passphraseActive     bool
-	vaultKey             []byte
-	kdfParams            func() (keywrap.Params, error)
 	onSessionsReloaded   func()
 	run                  context.Context
 	cancel               context.CancelFunc
@@ -119,7 +117,9 @@ type AccountManager struct {
 }
 
 func NewAccountManager(baseDirs config.Dirs, globalPrefs *config.PrefsStore, log zerolog.Logger, secrets secretstore.Store) *AccountManager {
-	return &AccountManager{baseDirs: baseDirs, globalPrefs: globalPrefs, log: log, secrets: secrets}
+	m := &AccountManager{baseDirs: baseDirs, globalPrefs: globalPrefs, log: log, secrets: secrets}
+	m.custody = newCustodian(globalPrefs.DB(), secrets, m.warn)
+	return m
 }
 
 func (m *AccountManager) SetOnChange(v func(string)) {
@@ -179,36 +179,17 @@ func (m *AccountManager) warn(err error) {
 	}
 }
 
-func (m *AccountManager) checkAccountDatabases(ctx context.Context, accountID string) error {
+func (m *AccountManager) closedAccount(accountID string) (closedAccount, error) {
 	dirs, err := config.AccountDirs(m.baseDirs, accountID)
+	return closedAccount{ID: accountID, Dirs: dirs}, err
+}
+
+func (m *AccountManager) checkAccountDatabases(ctx context.Context, accountID string) error {
+	a, err := m.closedAccount(accountID)
 	if err != nil {
 		return err
 	}
-	raw, err := m.globalPrefs.DB().DatabaseMode(ctx, accountID)
-	if err != nil {
-		return err
-	}
-	mode := DatabaseMode(raw)
-	if mode == DatabaseEnablePending || mode == DatabaseDisablePending {
-		if !m.isPassphraseActive() {
-			return checkMigrationFiles(ctx, dirs, m.secrets)
-		}
-		keys, err := m.loadKeysForMode(ctx, accountID, dirs, mode)
-		if err != nil {
-			return err
-		}
-		defer keys.clear()
-		return checkMigrationFilesWithKeys(ctx, dirs, keys)
-	}
-	keys, err := m.loadKeysForMode(ctx, accountID, dirs, mode)
-	if err != nil {
-		return err
-	}
-	defer keys.clear()
-	if err = dbguard.CheckFileWithKey(ctx, filepath.Join(dirs.Data, "matrix.db"), keys.matrix, hicli.DatabaseVersionChecks()...); err != nil {
-		return err
-	}
-	return cache.CheckFileWithKey(ctx, filepath.Join(dirs.Cache, "cache.db"), keys.cache)
+	return m.custody.CheckDatabases(ctx, a)
 }
 
 func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
@@ -228,27 +209,10 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	hasVault, err := db.HasPassphraseVault(ctx)
+	vaultLocked, err := m.custody.LoadVaultState(ctx, len(reg.Accounts))
 	if err != nil {
 		return err
 	}
-	if !hasVault {
-		// A wrapped account key without a vault cannot be used, and a stale one
-		// means an interrupted disable: refuse rather than read around it.
-		wraps, err := db.AccountKeyWraps(ctx)
-		if err != nil {
-			return err
-		}
-		if len(wraps) > 0 {
-			return errors.New("passphrase vault record is missing while wrapped account keys remain")
-		}
-	} else if len(reg.Accounts) == 0 {
-		return errors.New("passphrase vault is configured without any account")
-	}
-	m.mu.Lock()
-	m.passphraseActive = hasVault
-	vaultLocked := hasVault && len(m.vaultKey) != keywrap.KeySize
-	m.mu.Unlock()
 	locked := make(map[string]bool)
 	for _, e := range reg.Accounts {
 		if vaultLocked {
@@ -400,41 +364,18 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 		config.RemoveLegacyPreferences(dirs.Config, m.warn)
 	}
 	p := prefs.Get()
+	account := closedAccount{ID: accountID, Dirs: dirs}
 	var keys databaseKeys
 	if pending {
-		enabled, err := m.globalPrefs.DB().DatabaseEncryptionEnabled(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if m.isPassphraseActive() {
-			keys, err = m.createPassphraseDatabaseKeys(ctx, accountID, enabled)
-			if err != nil {
-				return nil, err
-			}
-			defer keys.clear()
-			if enabled {
-				if err = prefs.SetDatabaseMode(ctx, string(DatabaseEncrypted)); err != nil {
-					return nil, err
-				}
-			}
-		} else if enabled {
-			keys, err = createSecureDatabaseKeys(dirs.Data, m.secrets)
-			if err != nil {
-				return nil, err
-			}
-			defer keys.clear()
-			if err = prefs.SetDatabaseMode(ctx, string(DatabaseEncrypted)); err != nil {
-				return nil, err
-			}
-		}
+		keys, err = m.custody.CreateKeys(ctx, account)
 	} else {
-		keys, err = m.prepareAccountDatabases(ctx, accountID, dirs, prefs)
-		if err != nil {
-			return nil, err
-		}
-		defer keys.clear()
+		keys, err = m.custody.PrepareDatabases(ctx, account)
 	}
-	c, err := cache.OpenWithKey(filepath.Join(dirs.Cache, "cache.db"), config.MediaCacheBytes(global.MediaCacheMB), keys.cache)
+	if err != nil {
+		return nil, err
+	}
+	defer keys.Clear()
+	c, err := cache.OpenWithKey(filepath.Join(dirs.Cache, "cache.db"), config.MediaCacheBytes(global.MediaCacheMB), keys.Cache)
 	if err != nil {
 		return nil, err
 	}
@@ -715,24 +656,6 @@ func (m *AccountManager) budgetsLocked() {
 
 func (m *AccountManager) saveLocked(reg config.AccountRegistry) error {
 	if err := config.SaveAccountRegistry(context.Background(), m.globalPrefs.DB(), reg); err != nil {
-		return err
-	}
-	m.registry = reg
-	return nil
-}
-
-// saveLockedWithVaultCleanup saves the registry and, when clearVault is set, clears
-// the passphrase vault in the same transaction, so the registry never ends up
-// without accounts while an orphaned vault remains, or after a crash between the two.
-func (m *AccountManager) saveLockedWithVaultCleanup(reg config.AccountRegistry, clearVault bool) error {
-	db := m.globalPrefs.DB()
-	if !clearVault {
-		return m.saveLocked(reg)
-	}
-	err := db.ClearPassphraseVaultInTxn(context.Background(), func(ctx context.Context) error {
-		return config.SaveAccountRegistry(ctx, db, reg)
-	})
-	if err != nil {
 		return err
 	}
 	m.registry = reg
@@ -1055,8 +978,7 @@ func (m *AccountManager) FlushAndStop() {
 		return
 	}
 	m.stopped = true
-	clear(m.vaultKey)
-	m.vaultKey = nil
+	m.custody.DropVaultKey()
 	m.overrides.Store(nil)
 	if m.unsubscribeOverrides != nil {
 		m.unsubscribeOverrides()
@@ -1108,7 +1030,7 @@ func (m *AccountManager) HasLockedAccounts() bool {
 }
 
 func (m *AccountManager) LocalCredentialProtection() LocalCredentialProtection {
-	if m.isPassphraseActive() {
+	if m.custody.VaultActive() {
 		return LocalCredentialProtectionPassphrase
 	}
 	if m.secrets == nil {
@@ -1163,7 +1085,7 @@ func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool
 	}
 	defer m.wg.Done()
 	defer func() { m.mu.Lock(); m.migrating = false; m.mu.Unlock() }()
-	if enabled && !m.isPassphraseActive() && m.secrets == nil {
+	if enabled && !m.custody.CanEncrypt() {
 		return ErrDatabaseEncryptionUnavailable
 	}
 	db := m.globalPrefs.DB()
@@ -1181,19 +1103,11 @@ func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool
 		mode := DatabaseMode(raw)
 		previous[s.ID] = mode
 		if enabled || mode == DatabaseEncrypted || mode == DatabaseDisablePending {
-			var (
-				keys databaseKeys
-				err  error
-			)
-			if m.isPassphraseActive() {
-				keys, err = m.loadKeysForMode(ctx, s.ID, s.Dirs, DatabaseEncrypted)
-			} else {
-				keys, err = loadDatabaseKeys(s.Dirs.Data, m.secrets)
-			}
+			keys, err := m.custody.derivedKeys(ctx, closedAccount{ID: s.ID, Dirs: s.Dirs})
 			if err != nil {
 				return err
 			}
-			keys.clear()
+			keys.Clear()
 		}
 	}
 	pending, target := DatabaseDisablePending, DatabasePlain
@@ -1242,19 +1156,7 @@ func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool
 			restore(s)
 			continue
 		}
-		var migrateErr error
-		if m.isPassphraseActive() {
-			keys, kerr := m.loadKeysForMode(ctx, s.ID, s.Dirs, DatabaseEncrypted)
-			if kerr != nil {
-				migrateErr = kerr
-			} else {
-				migrateErr = migrateDatabaseEncryptionWithKeys(ctx, s.Dirs, keys, enabled)
-				keys.clear()
-			}
-		} else {
-			migrateErr = MigrateDatabaseEncryption(ctx, s.Dirs, m.secrets, enabled)
-		}
-		if migrateErr != nil {
+		if migrateErr := m.custody.migrateDatabases(ctx, closedAccount{ID: s.ID, Dirs: s.Dirs}, enabled); migrateErr != nil {
 			firstErr = migrateErr
 			if mode, ok, _ := detectDiskDatabaseMode(s.Dirs); ok {
 				m.warn(db.SetDatabaseMode(bg, s.ID, string(mode)))
