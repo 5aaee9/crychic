@@ -695,3 +695,26 @@ func TestDirectCallNoticesAndFailures(t *testing.T) {
 		}
 	}
 }
+
+func TestCallClockRunsWhileSpeakersChange(t *testing.T) {
+	a, app := startFeedbackApp(t)
+	speak := func(member string) {
+		app.Post(func() {
+			a.activeCall.Set(state.ActiveCall{
+				RoomID: "!call:example.org", Phase: state.CallConnected, StartedAt: time.Now(),
+				Speaking: map[string]bool{member: true},
+			})
+		})
+	}
+	speak("alice")
+	app.Settle()
+	start := a.callTick.GetUntracked()
+	for _, member := range []string{"bob", "alice", "bob"} {
+		app.Advance(400 * time.Millisecond)
+		speak(member)
+		app.Settle()
+	}
+	if !a.callTick.GetUntracked().After(start) {
+		t.Fatal("the call clock stopped while speakers changed")
+	}
+}

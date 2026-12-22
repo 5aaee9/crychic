@@ -100,46 +100,36 @@ func (a *App) initCalls(cx *core.Scope) {
 	a.calls.OnChange(func(st state.ActiveCall) {
 		cx.Post(func() { a.activeCall.Set(st) })
 	})
-	var prevRoom id.RoomID
-	var prevActive bool
-	cx.Effect(func() {
+	type callSession struct {
+		active bool
+		room   id.RoomID
+	}
+	// Speaking and stream changes keep the session, so they reset neither the
+	// stage nor the clock.
+	core.Watch(cx, func() callSession {
 		st := a.activeCall.Get()
-		active := st.Active()
-		if active && (!prevActive || st.RoomID != prevRoom) {
-			a.yieldVoiceToCall()
-			a.callStage.Set(callStageDocked)
-			a.callLayout.Set(callLayoutAuto)
-			a.callPinnedTile.Set("")
-			a.callStageHeightCustom.Set(false)
-		} else if !active && prevActive {
-			a.callPinnedTile.Set("")
-			a.callLayout.Set(callLayoutAuto)
-			a.callStageHeightCustom.Set(false)
+		if !st.Active() {
+			return callSession{}
+		}
+		return callSession{active: true, room: st.RoomID}
+	}, func(s callSession) {
+		a.callPinnedTile.Set("")
+		a.callLayout.Set(callLayoutAuto)
+		a.callStageHeightCustom.Set(false)
+		if !s.active {
 			if a.callStatsOpen != nil {
 				a.callStatsOpen.Set(false)
 			}
-		}
-		prevRoom = st.RoomID
-		prevActive = active
-	})
-	cx.Effect(func() {
-		if !a.activeCall.Get().Active() {
 			return
 		}
-		stop := make(chan struct{})
-		go func() {
-			t := time.NewTicker(time.Second)
-			defer t.Stop()
-			for {
-				select {
-				case <-stop:
-					return
-				case now := <-t.C:
-					cx.Post(func() { a.callTick.Set(now) })
-				}
-			}
-		}()
-		cx.Cleanup(func() { close(stop) })
+		a.yieldVoiceToCall()
+		a.callStage.Set(callStageDocked)
+		var tick func()
+		tick = func() {
+			a.callTick.Set(time.Now())
+			cx.AfterFunc(time.Second, tick)
+		}
+		tick()
 	})
 	// Push to talk follows the key while the window has it.
 	cx.Effect(func() {
