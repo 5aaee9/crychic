@@ -4,7 +4,6 @@
 package calls
 
 import (
-	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -24,6 +23,7 @@ import (
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/hiclitest"
 	"crychic/internal/matrix/delayed"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/matrix/rtcwire"
 	"crychic/internal/matrix/sticky"
 	"crychic/internal/state"
@@ -34,12 +34,6 @@ type testHost struct {
 	incoming []state.IncomingCall
 	ended    []id.RoomID
 }
-
-func (*testHost) MemberName(_ id.RoomID, userID id.UserID) string { return string(userID) }
-
-func (*testHost) MemberAvatar(id.RoomID, id.UserID) id.ContentURIString { return "" }
-
-func (*testHost) PowerLevels(context.Context, id.RoomID) *event.PowerLevelsEventContent { return nil }
 
 func (*testHost) IsIgnored(id.UserID) bool { return false }
 
@@ -55,7 +49,7 @@ func callsWithClient(client *hicli.HiClient) (*Calls, *testHost) {
 	host := &testHost{}
 	current := func() *hicli.HiClient { return client }
 	prefs := func() *config.AccountPrefsStore { return nil }
-	return New(host, current, state.NewStore(), prefs, zerolog.Nop(), sticky.New(current, host.IsIgnored)), host
+	return New(host, current, state.NewStore(), prefs, zerolog.Nop(), sticky.New(current, host.IsIgnored), roomstate.New(current)), host
 }
 
 func newTestCalls(t *testing.T) (*Calls, *testHost) {

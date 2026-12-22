@@ -260,7 +260,7 @@ func (s *Service) initFeatures() {
 	s.conn = conn.New(connHost{s}, client, s.store, s.log)
 	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.isIgnoredSender)
-	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky)
+	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky, s.roomState)
 }
 
 func (s *Service) Conn() *conn.Connection {
@@ -300,18 +300,6 @@ func (s *Service) Calls() *calls.Calls { return s.calls }
 
 // callHost gives calls the parts of the service they need.
 type callHost struct{ s *Service }
-
-func (h callHost) MemberName(roomID id.RoomID, userID id.UserID) string {
-	return h.s.roomState.MemberName(roomID, userID)
-}
-
-func (h callHost) MemberAvatar(roomID id.RoomID, userID id.UserID) id.ContentURIString {
-	return h.s.roomState.MemberAvatar(roomID, userID)
-}
-
-func (h callHost) PowerLevels(ctx context.Context, roomID id.RoomID) *event.PowerLevelsEventContent {
-	return h.s.roomState.PowerLevels(ctx, roomID)
-}
 
 func (h callHost) IsIgnored(userID id.UserID) bool { return h.s.isIgnoredSender(userID) }
 

@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
+
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -48,13 +49,7 @@ func (s *Service) CanEditSpaceChildren(ctx context.Context, spaceID id.RoomID) b
 		r := st.Rooms[spaceID]
 		isSpace = r != nil && r.IsSpace
 	})
-	return isSpace && s.canSendState(ctx, spaceID, event.StateSpaceChild)
-}
-
-func (s *Service) canSendState(ctx context.Context, roomID id.RoomID, typ event.Type) bool {
-	self := s.selfUserID()
-	pl := s.roomState.PowerLevels(ctx, roomID)
-	return self != "" && pl != nil && pl.GetUserLevel(self) >= pl.GetEventLevel(typ)
+	return isSpace && s.roomState.CanSend(ctx, spaceID, s.selfUserID(), event.StateSpaceChild)
 }
 
 // AddSpaceChild lists the joined room childID in spaceID and, where the user
@@ -90,7 +85,7 @@ func (s *Service) AddSpaceChild(ctx context.Context, spaceID, childID id.RoomID,
 
 // linkSpaceParent names spaceID as a parent of roomID where the user may.
 func (s *Service) linkSpaceParent(ctx context.Context, spaceID, roomID id.RoomID, via []string) {
-	if s.hasSpaceParent(ctx, roomID, spaceID) || !s.canSendState(ctx, roomID, event.StateSpaceParent) {
+	if s.hasSpaceParent(ctx, roomID, spaceID) || !s.roomState.CanSend(ctx, roomID, s.selfUserID(), event.StateSpaceParent) {
 		return
 	}
 	// The first parent becomes the canonical one, as it is for a room
@@ -106,7 +101,7 @@ func (s *Service) linkSpaceParent(ctx context.Context, spaceID, roomID id.RoomID
 // space, and a restricted room adds the space to the rooms it admits. A room
 // anyone can join is left as it is.
 func (s *Service) admitSpaceMembers(ctx context.Context, roomID, spaceID id.RoomID) error {
-	if !s.canSendState(ctx, roomID, event.StateJoinRules) {
+	if !s.roomState.CanSend(ctx, roomID, s.selfUserID(), event.StateJoinRules) {
 		return errJoinRuleForbidden
 	}
 	content, err := s.currentJoinRules(ctx, roomID)
@@ -165,7 +160,7 @@ func (s *Service) RemoveSpaceChild(ctx context.Context, spaceID, childID id.Room
 	if _, err := s.client.Client.SendStateEvent(ctx, spaceID, event.StateSpaceChild, string(childID), struct{}{}); err != nil {
 		return err
 	}
-	if s.hasSpaceParent(ctx, childID, spaceID) && s.canSendState(ctx, childID, event.StateSpaceParent) {
+	if s.hasSpaceParent(ctx, childID, spaceID) && s.roomState.CanSend(ctx, childID, s.selfUserID(), event.StateSpaceParent) {
 		if _, err := s.client.Client.SendStateEvent(ctx, childID, event.StateSpaceParent, string(spaceID), struct{}{}); err != nil {
 			s.log.Warn().Err(err).Stringer("room_id", childID).Stringer("space_id", spaceID).Msg("Failed to remove the room's space parent")
 		}
@@ -182,7 +177,7 @@ func (s *Service) RemoveSpaceChild(ctx context.Context, spaceID, childID id.Room
 // CanRevokeSpaceMembers reports whether roomID lets members of spaceID join
 // without an invite and the user may change that.
 func (s *Service) CanRevokeSpaceMembers(ctx context.Context, roomID, spaceID id.RoomID) bool {
-	if s == nil || s.client == nil || s.client.DB == nil || !s.canSendState(ctx, roomID, event.StateJoinRules) {
+	if s == nil || s.client == nil || s.client.DB == nil || !s.roomState.CanSend(ctx, roomID, s.selfUserID(), event.StateJoinRules) {
 		return false
 	}
 	content, err := s.currentJoinRules(ctx, roomID)
@@ -193,7 +188,7 @@ func (s *Service) CanRevokeSpaceMembers(ctx context.Context, roomID, spaceID id.
 // invite. A room that admits no other room's members falls back to invite
 // only, or to knocking if it allowed that.
 func (s *Service) revokeSpaceMembers(ctx context.Context, roomID, spaceID id.RoomID) error {
-	if !s.canSendState(ctx, roomID, event.StateJoinRules) {
+	if !s.roomState.CanSend(ctx, roomID, s.selfUserID(), event.StateJoinRules) {
 		return errJoinRuleForbidden
 	}
 	content, err := s.currentJoinRules(ctx, roomID)

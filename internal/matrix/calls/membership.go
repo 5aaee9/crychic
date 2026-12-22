@@ -538,19 +538,13 @@ func (s *Calls) ActiveCall() *CallSession {
 
 // CanEnableCalls reports whether the user may turn calls on in roomID.
 func (s *Calls) CanEnableCalls(ctx context.Context, roomID id.RoomID) bool {
-	return s.canSendState(ctx, roomID, event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType})
-}
-
-func (s *Calls) canSendState(ctx context.Context, roomID id.RoomID, typ event.Type) bool {
-	self := s.SelfUserID()
-	pl := s.host.PowerLevels(ctx, roomID)
-	return self != "" && pl != nil && pl.GetUserLevel(self) >= pl.GetEventLevel(typ)
+	return s.rooms.CanSend(ctx, roomID, s.SelfUserID(), event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType})
 }
 
 func (s *Calls) openCallSlot(ctx context.Context, roomID id.RoomID, encrypted bool) error {
 	types := rtcwire.Stable
 	slotType := event.Type{Type: types.Slot, Class: event.StateEventType}
-	if !s.canSendState(ctx, roomID, slotType) {
+	if !s.rooms.CanSend(ctx, roomID, s.SelfUserID(), slotType) {
 		return ErrCallsNotEnabled
 	}
 	content := rtcwire.Slot{Status: rtcwire.SlotOpen, Application: &rtcwire.Application{Type: rtcwire.ApplicationCall}}

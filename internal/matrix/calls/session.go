@@ -240,7 +240,7 @@ func (s *Calls) RoomDMUser(roomID id.RoomID) id.UserID {
 
 // MemberDisplayName is userID's display name in roomID, or "" when unknown.
 func (s *Calls) MemberDisplayName(roomID id.RoomID, userID id.UserID) string {
-	if name := s.host.MemberName(roomID, userID); name != string(userID) {
+	if name := s.rooms.MemberName(roomID, userID); name != string(userID) {
 		return name
 	}
 	return ""
@@ -328,12 +328,12 @@ func (s *Calls) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 	call := state.RoomCall{Slot: slot.state()}
 	call.Ringing, call.DeclinedBy = acts.outgoingInvite(self)
 	for _, m := range members {
-		name := s.host.MemberName(roomID, m.Event.Sender)
+		name := s.rooms.MemberName(roomID, m.Event.Sender)
 		call.Participants = append(call.Participants, state.CallParticipant{
 			UserID:    m.Event.Sender,
 			MemberID:  m.Content.Member.ID,
 			Name:      name,
-			AvatarMXC: s.host.MemberAvatar(roomID, m.Event.Sender),
+			AvatarMXC: s.rooms.MemberAvatar(roomID, m.Event.Sender),
 			ColorIdx:  state.ColorIndexFor(string(m.Event.Sender)),
 			Own:       m.Event.Sender == self,
 			JoinedAt:  m.Event.Timestamp,
@@ -417,8 +417,8 @@ func (s *Calls) publishIncomingCall(roomID id.RoomID, inv callInvite, ok bool) {
 				break
 			}
 		}
-		in.Name = s.host.MemberName(roomID, inv.Event.Sender)
-		in.AvatarMXC = s.host.MemberAvatar(roomID, inv.Event.Sender)
+		in.Name = s.rooms.MemberName(roomID, inv.Event.Sender)
+		in.AvatarMXC = s.rooms.MemberAvatar(roomID, inv.Event.Sender)
 		in.Ring = in.IsDM && (inv.Content.NotificationType == "" || inv.Content.NotificationType == rtcwire.Ring)
 	}
 	var announce, dismiss bool

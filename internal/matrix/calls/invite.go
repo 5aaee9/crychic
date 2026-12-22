@@ -166,7 +166,7 @@ func (a rtcActs) nextInviteChange() time.Time {
 }
 
 func (s *Calls) canNotifyRoom(ctx context.Context, roomID id.RoomID) func(id.UserID) bool {
-	pl := s.host.PowerLevels(ctx, roomID)
+	pl := s.rooms.PowerLevels(ctx, roomID)
 	return func(u id.UserID) bool {
 		return pl != nil && pl.GetUserLevel(u) >= pl.Notifications.Room()
 	}

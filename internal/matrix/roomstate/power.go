@@ -4,6 +4,7 @@
 package roomstate
 
 import (
+	"context"
 	"slices"
 
 	"maunium.net/go/mautrix/event"
@@ -51,4 +52,10 @@ func IsMuted(pl *event.PowerLevelsEventContent, encrypted bool, uid id.UserID) b
 		return false
 	}
 	return pl.GetUserLevel(uid) < SendLevel(pl, encrypted)
+}
+
+// CanSend reports whether uid has the power level to send typ in roomID.
+func (c *Cache) CanSend(ctx context.Context, roomID id.RoomID, uid id.UserID, typ event.Type) bool {
+	pl := c.PowerLevels(ctx, roomID)
+	return uid != "" && pl != nil && pl.GetUserLevel(uid) >= pl.GetEventLevel(typ)
 }

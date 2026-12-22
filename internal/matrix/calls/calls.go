@@ -6,25 +6,21 @@
 package calls
 
 import (
-	"context"
 	"sync"
 
 	"github.com/rs/zerolog"
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
 	"crychic/internal/hicli"
 	"crychic/internal/matrix/delayed"
+	"crychic/internal/matrix/roomstate"
 	"crychic/internal/matrix/sticky"
 	"crychic/internal/state"
 )
 
 // Host is what calls need from the account service around them.
 type Host interface {
-	MemberName(roomID id.RoomID, userID id.UserID) string
-	MemberAvatar(roomID id.RoomID, userID id.UserID) id.ContentURIString
-	PowerLevels(ctx context.Context, roomID id.RoomID) *event.PowerLevelsEventContent
 	IsIgnored(userID id.UserID) bool
 	DelayedEvents() delayed.Support
 	// Notify tells the UI that the store changed.
@@ -43,6 +39,7 @@ type Calls struct {
 	prefs  func() *config.AccountPrefsStore
 	log    zerolog.Logger
 	sticky *sticky.Tracker
+	rooms  *roomstate.Cache
 
 	// rtc holds the rooms' call memberships.
 	rtc rtcTracker
@@ -57,8 +54,8 @@ type Calls struct {
 
 // New returns the calls of one account. client and prefs are looked up on
 // each use, since both are replaced while calls live on.
-func New(host Host, client func() *hicli.HiClient, store *state.Store, prefs func() *config.AccountPrefsStore, log zerolog.Logger, tracker *sticky.Tracker) *Calls {
-	return &Calls{host: host, client: client, store: store, prefs: prefs, log: log, sticky: tracker}
+func New(host Host, client func() *hicli.HiClient, store *state.Store, prefs func() *config.AccountPrefsStore, log zerolog.Logger, tracker *sticky.Tracker, rooms *roomstate.Cache) *Calls {
+	return &Calls{host: host, client: client, store: store, prefs: prefs, log: log, sticky: tracker, rooms: rooms}
 }
 
 // Clear forgets the calls and their keys.
