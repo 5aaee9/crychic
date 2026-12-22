@@ -191,14 +191,32 @@ func threadGroupsEqual(a, b []threadGroup) bool {
 	})
 }
 
+// threadStatus is what the thread pane follows of the open thread; it is zero
+// while the thread is not in the store.
+type threadStatus struct {
+	session, rev           uint64
+	loadingOlder, hasOlder bool
+}
+
+func (a *App) openThreadStatus() threadStatus {
+	_ = a.rev.Get()
+	rid, root := a.selectedRoom.Get(), a.threadRoot.Get()
+	var out threadStatus
+	a.store.WithRLock(func(st *state.Store) {
+		if tt := st.ThreadTimelines[rid]; tt != nil && tt.RootID == root {
+			out = threadStatus{session: tt.Session, rev: tt.Rev, loadingOlder: tt.LoadingOlder, hasOlder: tt.HistoryStart != state.HistoryReached}
+		}
+	})
+	return out
+}
+
 // threadPaneBody lists the open thread's root and replies above its composer.
 func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	highlighter := highlight.New(cx)
 	scrollRef := new(core.Ref)
 	threadViewportW := core.NewSignal(cx, core.Points(0))
 	groups := core.NewSignalFunc(cx, []threadGroup(nil), threadGroupsEqual)
-	loadingOlder := core.NewSignal(cx, false)
-	hasOlder := core.NewSignal(cx, false)
+	thread := core.NewMemo(cx, a.openThreadStatus)
 	rowSlots := make(map[string]*chatRowSlot)
 	heads := make(map[string]*core.Signal[chatHeadSnapshot])
 	nearBottom := true
@@ -220,8 +238,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 			scrollRef.ScrollToEnd(false)
 		}
 	}
-	var lastSession, lastRev uint64
-	var lastIgnoredMode config.IgnoredMessageMode
+	var lastSession uint64
 	var lastRead id.EventID
 	// markRead sends a thread receipt for the newest reply while the user is
 	// at the end of the thread.
@@ -243,74 +260,63 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	}
 	var lastMsgs []*state.Message
 
-	cx.Effect(func() {
-		_ = a.rev.Get()
-		rid := a.selectedRoom.Get()
-		root := a.threadRoot.Get()
+	type threadContent struct {
+		session, rev uint64
+		ignored      config.IgnoredMessageMode
+	}
+	core.Watch(cx, func() threadContent {
+		t := thread.Get()
+		return threadContent{session: t.session, rev: t.rev, ignored: a.chatIgnoredMessagesMode()}
+	}, func(c threadContent) {
+		rid, root := a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked()
 		var msgs []*state.Message
-		ignoredMode := a.chatIgnoredMessagesMode()
-		var session, rev uint64
-		var loading, more bool
 		a.store.WithRLock(func(st *state.Store) {
-			tt := st.ThreadTimelines[rid]
-			if tt == nil || tt.RootID != root {
-				return
+			if tt := st.ThreadTimelines[rid]; tt != nil && tt.RootID == root {
+				msgs = slices.Clone(tt.Messages)
 			}
-			session, rev = tt.Session, tt.Rev
-			msgs = slices.Clone(tt.Messages)
-			loading = tt.LoadingOlder
-			more = tt.HistoryStart != state.HistoryReached
 		})
-		cx.Untrack(func() {
-			loadingOlder.Set(loading)
-			hasOlder.Set(more)
-			if session == lastSession && rev == lastRev && ignoredMode == lastIgnoredMode {
-				return
+		fresh := c.session != lastSession
+		lastSession = c.session
+		if fresh {
+			clear(rowSlots)
+			clear(heads)
+			lastRead = ""
+		}
+		model := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: msgs, IgnoredMode: c.ignored})
+		var next []threadGroup
+		for i, row := range model.Rows {
+			snap := snapshotChatRow(row)
+			if slot := rowSlots[row.Key]; slot != nil {
+				slot.sig.Set(snap)
+			} else {
+				rowSlots[row.Key] = &chatRowSlot{sig: core.NewSignalFunc(cx, snap, chatRowSnapshotEqual), inThread: true, viewportW: threadViewportW}
 			}
-			fresh := session != lastSession
-			lastSession, lastRev = session, rev
-			lastIgnoredMode = ignoredMode
-			if fresh {
-				clear(rowSlots)
-				clear(heads)
-				lastRead = ""
+			if row.Kind == chatRowMessage && row.GroupHead >= 0 && row.GroupHead != i && len(next) > 0 {
+				last := &next[len(next)-1]
+				last.RowKeys = append(last.RowKeys, row.Key)
+				continue
 			}
-			model := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: msgs, IgnoredMode: ignoredMode})
-			var next []threadGroup
-			for i, row := range model.Rows {
-				snap := snapshotChatRow(row)
-				if slot := rowSlots[row.Key]; slot != nil {
-					slot.sig.Set(snap)
+			g := threadGroup{Key: row.Key, RowKeys: []string{row.Key}, HasAvatar: row.Kind == chatRowMessage}
+			if g.HasAvatar {
+				head := snapshotChatHead(row)
+				if sig := heads[row.Key]; sig != nil {
+					sig.Set(head)
 				} else {
-					rowSlots[row.Key] = &chatRowSlot{sig: core.NewSignalFunc(cx, snap, chatRowSnapshotEqual), inThread: true, viewportW: threadViewportW}
+					heads[row.Key] = core.NewSignal(cx, head)
 				}
-				if row.Kind == chatRowMessage && row.GroupHead >= 0 && row.GroupHead != i && len(next) > 0 {
-					last := &next[len(next)-1]
-					last.RowKeys = append(last.RowKeys, row.Key)
-					continue
-				}
-				g := threadGroup{Key: row.Key, RowKeys: []string{row.Key}, HasAvatar: row.Kind == chatRowMessage}
-				if g.HasAvatar {
-					head := snapshotChatHead(row)
-					if sig := heads[row.Key]; sig != nil {
-						sig.Set(head)
-					} else {
-						heads[row.Key] = core.NewSignal(cx, head)
-					}
-				}
-				next = append(next, g)
 			}
-			groups.Set(next)
-			lastMsgs = msgs
-			if fresh || nearBottom {
-				cx.Post(func() { scrollRef.ScrollToEnd(false) })
-			}
-			markRead(rid, root, msgs)
-		})
+			next = append(next, g)
+		}
+		groups.Set(next)
+		lastMsgs = msgs
+		if fresh || nearBottom {
+			cx.Post(func() { scrollRef.ScrollToEnd(false) })
+		}
+		markRead(rid, root, msgs)
 	})
 
 	loadOlder := func() {
-		if !hasOlder.GetUntracked() || loadingOlder.GetUntracked() || a.matrix == nil {
+		if t := thread.GetUntracked(); !t.hasOlder || t.loadingOlder || a.matrix == nil {
 			return
 		}
 		rid := a.selectedRoom.GetUntracked()
@@ -372,7 +378,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 						},
 						Children: []core.Node{
 							core.Show{
-								When: func() bool { return loadingOlder.Get() },
+								When: func() bool { return thread.Get().loadingOlder },
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										Style:    core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, uiPt(8))},

@@ -58,11 +58,10 @@ type storageState struct {
 	// loads again instead of showing what it read.
 	loading, stale bool
 
-	history               *core.Signal[historyStorageUsage]
-	clearingHistory       *core.Signal[string]
-	loadingHistory        bool
-	staleHistory          bool
-	lastHistoryRefreshRev uint64
+	history         *core.Signal[historyStorageUsage]
+	clearingHistory *core.Signal[string]
+	loadingHistory  bool
+	staleHistory    bool
 }
 
 const storageClearAll = "all"
@@ -341,17 +340,8 @@ func (s *settingsState) cacheRetentionRow(cx *core.Scope) core.Node {
 }
 
 func (s *settingsState) storagePage(cx *core.Scope) core.Node {
-	cx.Untrack(func() {
-		s.refreshStats()
-		s.refreshHistoryStats()
-	})
-	cx.Effect(func() {
-		rev := s.app.historyStatsRev.Get()
-		if rev != s.storage.lastHistoryRefreshRev {
-			s.storage.lastHistoryRefreshRev = rev
-			cx.Untrack(s.refreshHistoryStats)
-		}
-	})
+	cx.Untrack(s.refreshStats)
+	core.Watch(cx, s.app.historyStatsRev.Get, func(uint64) { s.refreshHistoryStats() })
 	kindRows := make([]core.Node, 0, len(storageKinds))
 	for _, k := range storageKinds {
 		kindRows = append(kindRows, s.storageKindRow(cx, k))

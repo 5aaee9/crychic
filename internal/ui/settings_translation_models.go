@@ -155,17 +155,21 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 		status.Set("")
 	}
 
-	cx.Effect(func() { _ = endpoint.Get(); _ = key.Get(); invalidate(); models.Set(nil) })
-	cx.Effect(func() {
-		_ = queryToken.Get()
-		_ = model.Get()
-		_ = apiVersion.Get()
-		_ = projectID.Get()
-		_ = region.Get()
-		_ = resourceID.Get()
-		_ = stream.Get()
+	type account struct{ endpoint, key string }
+	core.Watch(cx, func() account { return account{endpoint.Get(), key.Get()} }, func(account) {
 		invalidate()
+		models.Set(nil)
 	})
+	type request struct {
+		queryToken, model, apiVersion, projectID, region, resourceID string
+		stream                                                       bool
+	}
+	core.Watch(cx, func() request {
+		return request{
+			queryToken: queryToken.Get(), model: model.Get(), apiVersion: apiVersion.Get(), projectID: projectID.Get(),
+			region: region.Get(), resourceID: resourceID.Get(), stream: stream.Get(),
+		}
+	}, func(request) { invalidate() })
 
 	save := func() {
 		invalidate()

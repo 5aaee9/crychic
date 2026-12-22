@@ -274,21 +274,23 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 		statusLatency.Set("")
 	}
 
-	cx.Effect(func() {
-		_ = mode.Get()
-		_ = scheme.Get()
-		_ = host.Get()
-		_ = port.Get()
-		_ = username.Get()
-		_ = clearSavedPassword.Get()
-		_ = bypass.Get()
-		cx.Untrack(invalidate)
-	})
-	cx.Effect(func() {
-		if pw := password.Get(); pw != "" && clearSavedPassword.GetUntracked() {
+	type proxyDraft struct {
+		mode                         config.ProxyMode
+		scheme                       config.ProxyScheme
+		host, port, username, bypass string
+		clearSavedPassword           bool
+	}
+	core.Watch(cx, func() proxyDraft {
+		return proxyDraft{
+			mode: mode.Get(), scheme: scheme.Get(), host: host.Get(), port: port.Get(),
+			username: username.Get(), bypass: bypass.Get(), clearSavedPassword: clearSavedPassword.Get(),
+		}
+	}, func(proxyDraft) { invalidate() })
+	core.Watch(cx, password.Get, func(pw string) {
+		if pw != "" {
 			clearSavedPassword.Set(false)
 		}
-		cx.Untrack(invalidate)
+		invalidate()
 	})
 
 	refreshSystem := func() {
