@@ -283,13 +283,13 @@ func TestInviteDialogEmailMissingIdentityServerGuidance(t *testing.T) {
 	app.Type("id:invite-target-entry >> role:textbox >> nth=0", "bob@example.org")
 	app.Settle()
 
-	requireTexts(t, app, "Connect an identity server in Privacy settings to invite by email.", "Privacy Settings")
+	requireTexts(t, app, "Connect an identity server in Account settings to invite by email.", "Account Settings")
 
-	// Opening Privacy settings switches to privacy tab without clearing invite dialog or input.
-	app.Press("id:invite-open-privacy")
+	// Opening Account settings switches to the account tab without clearing invite dialog or input.
+	app.Press("id:invite-open-account")
 	app.Settle()
-	if !a.settingsOpen.Get() || a.settingsTab.Get() != "privacy" {
-		t.Fatalf("settingsOpen=%v tab=%q, want open privacy", a.settingsOpen.Get(), a.settingsTab.Get())
+	if !a.settingsOpen.Get() || a.settingsTab.Get() != "account" {
+		t.Fatalf("settingsOpen=%v tab=%q, want open account", a.settingsOpen.Get(), a.settingsTab.Get())
 	}
 	if a.inviteRoomTarget.Get() != "!r1:example.org" {
 		t.Fatal("invite dialog should remain ready underneath settings")
@@ -299,7 +299,7 @@ func TestInviteDialogEmailMissingIdentityServerGuidance(t *testing.T) {
 	a.settingsOpen.Set(false)
 	app.SetEnvironment(core.Environment{Locale: "zh-Hans"})
 	app.Settle()
-	requireTexts(t, app, "Matrix ID 或邮箱地址", "请在隐私设置中连接身份服务器后再通过邮箱邀请。", "隐私设置")
+	requireTexts(t, app, "Matrix ID 或邮箱地址", "请在账号设置中连接身份服务器后再通过邮箱邀请。", "账号设置")
 }
 
 func TestFormatInviteErrorsAndSlashUsage(t *testing.T) {

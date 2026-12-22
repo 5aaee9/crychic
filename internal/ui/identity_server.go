@@ -90,9 +90,9 @@ func (a *App) hasIdentityServerConfigured() bool {
 
 func (a *App) openIdentityServerSettings(cx *core.Scope) {
 	if a.settingsReveal != nil {
-		a.settingsReveal.Set(locales.SettingsPrivacyGroupIdentityServer(cx))
+		a.settingsReveal.Set(locales.AccountGroupIdentityServer(cx))
 	}
-	a.openSettingsTab("privacy")
+	a.openSettingsTab("account")
 }
 
 func (a *App) identityServerConfig() state.IdentityServerState {
@@ -150,7 +150,7 @@ func (a *App) connectIdentityServer(cx *core.Scope, rawURL string) {
 			st.serverInput.Set("")
 			st.connectOpen.Set(false)
 			a.NotifyStateChanged()
-			a.showToast(locales.SettingsPrivacyIdentityConnected(cx, connectedURL))
+			a.showToast(locales.AccountIdentityConnected(cx, connectedURL))
 		})
 	}()
 }
@@ -172,7 +172,7 @@ func (a *App) disconnectIdentityServer(cx *core.Scope) {
 				return
 			}
 			a.NotifyStateChanged()
-			a.showToast(locales.SettingsPrivacyIdentityDisconnected(cx))
+			a.showToast(locales.AccountIdentityDisconnected(cx))
 		})
 	}()
 }
@@ -190,12 +190,12 @@ func (a *App) identityServerGroup(cx *core.Scope) core.Node {
 					baseURL := cfg.BaseURL
 					rows = append(rows, a.adwMonoActionRowFunc(
 						cx,
-						func() string { return locales.SettingsPrivacyIdentityConnectedLabel(cx) },
+						func() string { return locales.AccountIdentityConnectedLabel(cx) },
 						func() string { return baseURL },
 						withTestID(
 							a.adwCompactButtonBusy(
 								cx,
-								func() string { return locales.SettingsPrivacyIdentityDisconnect(cx) },
+								func() string { return locales.AccountIdentityDisconnect(cx) },
 								adwButtonDestructive,
 								nil,
 								st.busy.Get,
@@ -210,12 +210,12 @@ func (a *App) identityServerGroup(cx *core.Scope) core.Node {
 						suggested := cfg.SuggestedURL
 						rows = append(rows, a.adwMonoActionRowFunc(
 							cx,
-							func() string { return locales.SettingsPrivacyIdentitySuggested(cx) },
+							func() string { return locales.AccountIdentitySuggested(cx) },
 							func() string { return suggested },
 							withTestID(
 								a.adwCompactButtonBusy(
 									cx,
-									func() string { return locales.SettingsPrivacyIdentityUseSuggested(cx) },
+									func() string { return locales.AccountIdentityUseSuggested(cx) },
 									adwButtonRegular,
 									st.busy.Get,
 									func() bool { return false },
@@ -229,7 +229,7 @@ func (a *App) identityServerGroup(cx *core.Scope) core.Node {
 					rows = append(rows, withTestID(
 						a.adwActionRowFunc(
 							cx,
-							func() string { return locales.SettingsPrivacyIdentityConnectTitle(cx) },
+							func() string { return locales.AccountIdentityConnectTitle(cx) },
 							nil,
 							a.adwChevronIcon(),
 							func() {
@@ -242,8 +242,8 @@ func (a *App) identityServerGroup(cx *core.Scope) core.Node {
 				}
 				return a.adwPreferencesGroupFunc(
 					cx,
-					func() string { return locales.SettingsPrivacyGroupIdentityServer(cx) },
-					func() string { return locales.SettingsPrivacyIdentityServerDesc(cx) },
+					func() string { return locales.AccountGroupIdentityServer(cx) },
+					func() string { return locales.AccountIdentityServerDesc(cx) },
 					rows...,
 				)
 			}),
@@ -277,14 +277,14 @@ func (a *App) identityConnectDialog(cx *core.Scope) core.Node {
 				closePopup()
 			}
 		},
-		TitleFunc: func() string { return locales.SettingsPrivacyIdentityConnectTitle(cx) },
+		TitleFunc: func() string { return locales.AccountIdentityConnectTitle(cx) },
 		Width:     uiPt(420),
 		Body: []core.Node{
 			core.View{
 				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
 				Children: []core.Node{
 					core.Text{
-						ContentFunc: func() string { return locales.SettingsPrivacyIdentityServerDesc(cx) },
+						ContentFunc: func() string { return locales.AccountIdentityServerDesc(cx) },
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 						},
@@ -293,7 +293,7 @@ func (a *App) identityConnectDialog(cx *core.Scope) core.Node {
 						withTestID(
 							a.adwEntryRowFunc(
 								cx,
-								func() string { return locales.SettingsPrivacyIdentityAddress(cx) },
+								func() string { return locales.AccountIdentityAddress(cx) },
 								func() string { return "vector.im" },
 								st.serverInput,
 								false,
@@ -311,7 +311,7 @@ func (a *App) identityConnectDialog(cx *core.Scope) core.Node {
 			withTestID(
 				a.adwCompactButtonBusy(
 					cx,
-					func() string { return locales.SettingsPrivacyIdentityConnect(cx) },
+					func() string { return locales.AccountIdentityConnect(cx) },
 					adwButtonSuggested,
 					func() bool { return strings.TrimSpace(st.serverInput.Get()) == "" },
 					st.busy.Get,

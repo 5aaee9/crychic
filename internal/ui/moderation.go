@@ -409,10 +409,10 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 										},
 									},
 									withTestID(
-										a.adwCompactButton(cx, func() string { return locales.ModInviteOpenPrivacy(cx) }, adwButtonRegular, func() {
+										a.adwCompactButton(cx, func() string { return locales.ModInviteOpenAccount(cx) }, adwButtonRegular, func() {
 											a.openIdentityServerSettings(cx)
 										}),
-										"invite-open-privacy",
+										"invite-open-account",
 									),
 								},
 							}

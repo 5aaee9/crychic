@@ -558,17 +558,6 @@ settingsPrivacyGroupInvites: 邀請
 settingsPrivacyBlockInvites: 遮蔽所有房間邀請
 settingsPrivacyBlockInvitesDesc: 自動拒絕來自所有使用者的房間邀請，跨裝置同步
 settingsPrivacyBlockInvitesFailed: "無法更新邀請設定：{err}"
-settingsPrivacyGroupIdentityServer: 身份伺服器
-settingsPrivacyIdentityServerDesc: 使用外部身份伺服器通過郵箱查詢並邀請聯絡人。
-settingsPrivacyIdentityAddress: 伺服器地址
-settingsPrivacyIdentityConnectTitle: 連線身份伺服器
-settingsPrivacyIdentityConnect: 連線
-settingsPrivacyIdentityDisconnect: 斷開連線
-settingsPrivacyIdentityConnectedLabel: 已連線伺服器
-settingsPrivacyIdentitySuggested: 伺服器推薦
-settingsPrivacyIdentityUseSuggested: 使用
-settingsPrivacyIdentityConnected: "已連線到 {server}"
-settingsPrivacyIdentityDisconnected: 已斷開身份伺服器
 identityTermsTitle: 身份伺服器條款
 identityTermsDesc: "請閱讀並同意 {server} 的服務條款以繼續。"
 identityTermsAgree: 同意
@@ -703,6 +692,17 @@ accountDiscoveryShare: 公開
 accountDiscoveryBound: "已公開 {address}"
 accountDiscoveryUnbound: "已取消公開 {address}"
 accountDiscoveryUnbindFailed: "無法取消公開：{err}"
+accountGroupIdentityServer: 身份伺服器
+accountIdentityServerDesc: 使用外部身份伺服器通過郵箱查詢並邀請聯絡人。
+accountIdentityAddress: 伺服器地址
+accountIdentityConnectTitle: 連線身份伺服器
+accountIdentityConnect: 連線
+accountIdentityDisconnect: 斷開連線
+accountIdentityConnectedLabel: 已連線伺服器
+accountIdentitySuggested: 伺服器推薦
+accountIdentityUseSuggested: 使用
+accountIdentityConnected: "已連線到 {server}"
+accountIdentityDisconnected: 已斷開身份伺服器
 accountDeactivateDesc: 永久停用此賬號
 accountDeactivateWarning: 你將在所有裝置上登出，任何人（包括你自己）都無法再使用這個賬號。此操作無法撤銷。
 accountDeactivateErase: 抹除我的資料
@@ -1510,8 +1510,8 @@ modInviteDesc: 輸入要邀請加入此房間的 Matrix ID 或郵箱地址。
 modInviteTargetLabel: Matrix ID 或郵箱地址
 modInviteHistoryShared: 對方可能可以讀到此房間之前的訊息
 modInviteEmptyErr: 請輸入要邀請的 Matrix ID 或郵箱地址。
-modInviteNeedsIdentityServer: 請在隱私設定中連線身份伺服器後再通過郵箱邀請。
-modInviteOpenPrivacy: 隱私設定
+modInviteNeedsIdentityServer: 請在賬號設定中連線身份伺服器後再通過郵箱邀請。
+modInviteOpenAccount: 賬號設定
 modInviteLookup: 查詢
 modInviteLookupMatched: 匹配賬號
 modInviteLookupNotFound: 未找到關聯的 Matrix 賬號，將傳送郵件邀請。

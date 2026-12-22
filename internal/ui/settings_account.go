@@ -64,6 +64,7 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 							"settings-server-row",
 						),
 					),
+					a.identityServerGroup(cx),
 				},
 			}
 		},
@@ -126,6 +127,8 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 							"settings-server-row",
 						),
 					),
+					// Above the groups that load later, which would push it away once revealed.
+					a.identityServerGroup(cx),
 					a.accountPageGroup(cx),
 					a.passwordGroup(cx),
 					a.threePIDGroups(cx),

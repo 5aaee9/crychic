@@ -117,10 +117,11 @@ func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 		t.Fatal("expected openCreateRoom to be ignored for guest account")
 	}
 
-	// Settings Account page shows upgrade row and hides Devices.
+	// Settings Account page shows upgrade row and Identity Server, and hides Devices.
 	a.openSettingsTab("account")
 	app.Settle()
 	app.Find("id:settings-guest-upgrade-row")
+	app.Find("id:identity-server-open-connect")
 	if app.Exists("id:settings-devices-row") {
 		t.Fatal("expected Devices row hidden for guest account")
 	}

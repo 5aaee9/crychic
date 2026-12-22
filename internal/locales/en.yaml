@@ -690,17 +690,6 @@ settingsPrivacyGroupInvites: Invites
 settingsPrivacyBlockInvites: Block all room invites
 settingsPrivacyBlockInvitesDesc: Automatically reject incoming room invites from all users, synced across devices
 settingsPrivacyBlockInvitesFailed: "Could not update invite setting: {err}"
-settingsPrivacyGroupIdentityServer: Identity Server
-settingsPrivacyIdentityServerDesc: Find people and invite them by email using an external identity server.
-settingsPrivacyIdentityAddress: Server Address
-settingsPrivacyIdentityConnectTitle: Connect Identity Server
-settingsPrivacyIdentityConnect: Connect
-settingsPrivacyIdentityDisconnect: Disconnect
-settingsPrivacyIdentityConnectedLabel: Connected Server
-settingsPrivacyIdentitySuggested: Suggested by Your Server
-settingsPrivacyIdentityUseSuggested: Use
-settingsPrivacyIdentityConnected: "Connected to {server}"
-settingsPrivacyIdentityDisconnected: Disconnected from identity server
 identityTermsTitle: Identity Server Terms
 identityTermsDesc: "Review and accept the terms of {server} to continue."
 identityTermsAgree: Agree
@@ -857,6 +846,17 @@ accountDiscoveryShare: Share
 accountDiscoveryBound: "{address} is now discoverable"
 accountDiscoveryUnbound: "{address} is no longer discoverable"
 accountDiscoveryUnbindFailed: "Could not stop sharing: {err}"
+accountGroupIdentityServer: Identity Server
+accountIdentityServerDesc: Find people and invite them by email using an external identity server.
+accountIdentityAddress: Server Address
+accountIdentityConnectTitle: Connect Identity Server
+accountIdentityConnect: Connect
+accountIdentityDisconnect: Disconnect
+accountIdentityConnectedLabel: Connected Server
+accountIdentitySuggested: Suggested by Your Server
+accountIdentityUseSuggested: Use
+accountIdentityConnected: "Connected to {server}"
+accountIdentityDisconnected: Disconnected from identity server
 accountDeactivateDesc: Permanently close this account
 accountDeactivateWarning: You will be signed out everywhere, and nobody will be able to use this account again, including you. This cannot be undone.
 accountDeactivateErase: Erase My Data
@@ -1679,8 +1679,8 @@ modInviteDesc: Enter a Matrix ID or email address to invite to this room.
 modInviteTargetLabel: Matrix ID or Email Address
 modInviteHistoryShared: They may be able to read earlier messages in this room
 modInviteEmptyErr: Enter a Matrix ID or email address to invite.
-modInviteNeedsIdentityServer: Connect an identity server in Privacy settings to invite by email.
-modInviteOpenPrivacy: Privacy Settings
+modInviteNeedsIdentityServer: Connect an identity server in Account settings to invite by email.
+modInviteOpenAccount: Account Settings
 modInviteLookup: Look Up
 modInviteLookupMatched: Matched account
 modInviteLookupNotFound: No Matrix account found. An email invitation will be sent.

@@ -187,7 +187,6 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 					nil,
 				),
 			),
-			s.app.identityServerGroup(pageCx),
 			s.app.ignoredUsersGroup(pageCx),
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupReports(pageCx) }, nil,
 				s.app.lockableSwitch(pageCx, "privacy.redact_reports", s.app.adwSwitchRowFunc(
