@@ -135,23 +135,10 @@ func (a *App) isWide() bool {
 // setMediaMemory bounds the media cache in memory to mb megabytes and
 // items items, at once and for later launches.
 func (a *App) setMediaMemory(mb, items int) {
-	mb = min(max(mb, config.MinMemoryCacheMB), config.MaxMemoryCacheMB)
-	items = min(max(items, config.MinMemoryCacheItems), config.MaxMemoryCacheItems)
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.MemoryCacheMB, p.MemoryCacheItems = mb, items
+	a.savePrefs(func(p *config.Preferences) {
+		p.MemoryCacheMB = min(max(mb, config.MinMemoryCacheMB), config.MaxMemoryCacheMB)
+		p.MemoryCacheItems = min(max(items, config.MinMemoryCacheItems), config.MaxMemoryCacheItems)
 	})
-	a.applyMediaMemory(mb, items)
-}
-
-func (a *App) applyMediaMemory(mb, items int) {
-	if a.memoryCacheMB.GetUntracked() == mb && a.memoryCacheItems.GetUntracked() == items {
-		return
-	}
-	a.memoryCacheMB.Set(mb)
-	a.memoryCacheItems.Set(items)
-	if a.accounts == nil && a.matrix != nil {
-		a.matrix.SetMediaMemoryLimits(items, int64(mb)<<20)
-	}
 }
 
 // defaultGoMemoryLimit is the runtime limit before the developer option is
@@ -184,23 +171,14 @@ func mediaCacheSizeOption(mb int) int {
 	return mediaCacheSizeOptions[len(mediaCacheSizeOptions)-1]
 }
 
-// syncMediaCacheSizeForMemoryLimit pins the in-memory media cache to a
-// quarter of a low memory limit, and returns it to a selectable option once
-// the limit is raised or disabled.
-func (a *App) syncMediaCacheSizeForMemoryLimit() {
-	if a.memoryLimitEnabled == nil || a.memoryLimitMB == nil || a.memoryCacheMB == nil {
-		return
-	}
-	enabled, limit := a.memoryLimitEnabled.GetUntracked(), a.memoryLimitMB.GetUntracked()
-	mb := a.memoryCacheMB.GetUntracked()
-	if memoryLimitForcesMediaCache(enabled, limit) {
-		p := config.Preferences{MemoryLimitEnabled: enabled, MemoryLimitMB: limit}
-		mb = p.EffectiveMemoryCacheMB()
+// fitMediaCache pins p's in-memory media cache to a quarter of a low memory
+// limit, and returns it to a selectable option once the limit is raised or
+// disabled.
+func fitMediaCache(p *config.Preferences) {
+	if memoryLimitForcesMediaCache(p.MemoryLimitEnabled, p.MemoryLimitMB) {
+		p.MemoryCacheMB = p.EffectiveMemoryCacheMB()
 	} else {
-		mb = mediaCacheSizeOption(mb)
-	}
-	if mb != a.memoryCacheMB.GetUntracked() {
-		a.setMediaMemory(mb, a.memoryCacheItems.GetUntracked())
+		p.MemoryCacheMB = mediaCacheSizeOption(p.MemoryCacheMB)
 	}
 }
 
@@ -209,19 +187,15 @@ func (a *App) setMemoryLimitEnabled(on bool) {
 	if a.memoryLimitEnabled.GetUntracked() == on {
 		return
 	}
-	a.memoryLimitEnabled.Set(on)
-	applyGoMemoryLimit(on, a.memoryLimitMB.GetUntracked())
-	a.syncMediaCacheSizeForMemoryLimit()
-	a.prefsStore.Save(func(p *config.Preferences) { p.MemoryLimitEnabled = on })
+	a.savePrefs(func(p *config.Preferences) {
+		p.MemoryLimitEnabled = on
+		fitMediaCache(p)
+	})
 }
 
 // setIdleReclaim turns giving memory back while the app is idle on or off.
 func (a *App) setIdleReclaim(on bool) {
-	if a.idleReclaimEnabled.GetUntracked() == on {
-		return
-	}
-	a.idleReclaimEnabled.Set(on)
-	a.prefsStore.Save(func(p *config.Preferences) { p.NoIdleReclaim = !on })
+	a.savePrefs(func(p *config.Preferences) { p.NoIdleReclaim = !on })
 }
 
 // setMemoryLimitMB sets the Go runtime soft memory limit in megabytes.
@@ -230,65 +204,30 @@ func (a *App) setMemoryLimitMB(mb int) {
 	if a.memoryLimitMB.GetUntracked() == mb {
 		return
 	}
-	a.memoryLimitMB.Set(mb)
-	applyGoMemoryLimit(a.memoryLimitEnabled.GetUntracked(), mb)
-	a.syncMediaCacheSizeForMemoryLimit()
-	a.prefsStore.Save(func(p *config.Preferences) { p.MemoryLimitMB = mb })
+	a.savePrefs(func(p *config.Preferences) {
+		p.MemoryLimitMB = mb
+		fitMediaCache(p)
+	})
 }
 
 func (a *App) setMediaCacheMB(next int) {
-	if a.mediaCacheMB.Get() == next {
-		return
-	}
-	a.mediaCacheMB.Set(next)
-	if a.accounts == nil && a.matrix != nil {
-		a.matrix.SetMediaCacheMaxBytes(config.MediaCacheBytes(next))
-	}
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.MediaCacheMB = next
-	})
+	a.savePrefs(func(p *config.Preferences) { p.MediaCacheMB = next })
 }
 
 func (a *App) setMediaCacheMaxAgeDays(next int) {
-	if a.mediaCacheMaxAgeDays.Get() == next {
-		return
-	}
-	a.mediaCacheMaxAgeDays.Set(next)
-	if a.accounts == nil && a.matrix != nil {
-		a.matrix.SetMediaCacheMaxAge(config.MediaCacheMaxAge(next))
-	}
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.MediaCacheMaxAgeDays = next
-	})
+	a.savePrefs(func(p *config.Preferences) { p.MediaCacheMaxAgeDays = next })
 }
 
 func (a *App) setHistoryMaxAgeDays(next int) {
-	if a.historyMaxAgeDays.Get() == next {
-		return
-	}
-	a.historyMaxAgeDays.Set(next)
-	if a.accounts == nil && a.matrix != nil {
-		a.matrix.SetHistoryMaxAge(config.HistoryMaxAge(next))
-	}
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.HistoryMaxAgeDays = next
-	})
+	a.savePrefs(func(p *config.Preferences) { p.HistoryMaxAgeDays = next })
 }
 
 func (a *App) setKeepSentMedia(keep bool) {
-	a.keepSentMedia.Set(keep)
-	if a.accounts == nil && a.matrix != nil {
-		a.matrix.SetKeepSentMedia(keep)
-	}
-	a.prefsStore.Save(func(p *config.Preferences) { p.KeepSentMedia = keep })
+	a.savePrefs(func(p *config.Preferences) { p.KeepSentMedia = keep })
 }
 
-func (a *App) setAppearance(cx *core.Scope, mode config.AppearanceMode) {
-	if a.appearance != nil {
-		a.appearance.Set(mode)
-	}
-	cx.SetAppearance(coreAppearance(mode))
-	a.prefsStore.Save(func(p *config.Preferences) {
+func (a *App) setAppearance(mode config.AppearanceMode) {
+	a.savePrefs(func(p *config.Preferences) {
 		p.Theme = ""
 		p.Appearance = mode
 	})
@@ -296,14 +235,7 @@ func (a *App) setAppearance(cx *core.Scope, mode config.AppearanceMode) {
 
 // setScheme chooses the color scheme variant shown in one appearance.
 func (a *App) setScheme(dark bool, id string) {
-	if a.darkScheme != nil {
-		if dark {
-			a.darkScheme.Set(id)
-		} else {
-			a.lightScheme.Set(id)
-		}
-	}
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.savePrefs(func(p *config.Preferences) {
 		p.Theme = ""
 		if dark {
 			p.DarkScheme = id
@@ -314,25 +246,18 @@ func (a *App) setScheme(dark bool, id string) {
 }
 
 func (a *App) setContrast(c config.Contrast) {
-	if a.contrast != nil {
-		a.contrast.Set(c)
-	}
-	a.prefsStore.Save(func(p *config.Preferences) { p.Contrast = c })
+	a.savePrefs(func(p *config.Preferences) { p.Contrast = c })
 }
 
 // previewAccentColor shows accent without saving it, as while a color is dragged.
-func (a *App) previewAccentColor(accent config.AccentChoice) {
-	if a.accentColor != nil {
-		a.accentColor.Set(accent)
-	}
-}
+func (a *App) previewAccentColor(accent config.AccentChoice) { a.accentPreview.Set(&accent) }
 
 func (a *App) setAccentColor(accent config.AccentChoice) {
-	a.previewAccentColor(accent)
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.savePrefs(func(p *config.Preferences) {
 		p.Theme = ""
 		p.Accent = accent
 	})
+	a.accentPreview.Set(nil)
 }
 
 func (a *App) toggleTheme(cx *core.Scope) {
@@ -340,7 +265,7 @@ func (a *App) toggleTheme(cx *core.Scope) {
 	if a.isDark() {
 		next = config.AppearanceLight
 	}
-	a.setAppearance(cx, next)
+	a.setAppearance(next)
 	if next == config.AppearanceLight {
 		a.showToast(locales.AppearanceToastLight(cx))
 	} else {
@@ -348,14 +273,8 @@ func (a *App) toggleTheme(cx *core.Scope) {
 	}
 }
 
-func (a *App) setLanguage(cx *core.Scope, lang string) {
-	if a.language != nil {
-		a.language.Set(lang)
-	}
-	cx.SetLocale(lang)
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.Language = lang
-	})
+func (a *App) setLanguage(lang string) {
+	a.savePrefs(func(p *config.Preferences) { p.Language = lang })
 }
 
 func (a *App) sendKeyMode() config.SendKeyMode {
@@ -369,14 +288,7 @@ func (a *App) setSendKey(mode config.SendKeyMode) {
 	if mode != config.SendKeyShiftEnter {
 		mode = config.SendKeyEnter
 	}
-	if a.sendKey != nil {
-		a.sendKey.Set(mode)
-	}
-	if a.prefsStore != nil {
-		a.prefsStore.Save(func(p *config.Preferences) {
-			p.SendKey = mode
-		})
-	}
+	a.savePrefs(func(p *config.Preferences) { p.SendKey = mode })
 }
 
 func (a *App) publicRoomSearchMode() config.PublicRoomSearchMode {
@@ -390,14 +302,7 @@ func (a *App) setPublicRoomSearch(mode config.PublicRoomSearchMode) {
 	if mode != config.PublicRoomSearchLocal {
 		mode = config.PublicRoomSearchServer
 	}
-	if a.publicRoomSearch != nil {
-		a.publicRoomSearch.Set(mode)
-	}
-	if a.prefsStore != nil {
-		a.prefsStore.Save(func(p *config.Preferences) {
-			p.PublicRoomSearch = mode
-		})
-	}
+	a.savePrefs(func(p *config.Preferences) { p.PublicRoomSearch = mode })
 }
 
 // publicRoomSearchOnServer reports whether message search in a public room
@@ -441,14 +346,7 @@ func (a *App) setPublicRoomSearchOverride(roomID id.RoomID, onServer bool) {
 }
 
 func (a *App) setNameDisambiguation(on bool) {
-	if a.nameDisambiguation.GetUntracked() == on {
-		return
-	}
-	a.nameDisambiguation.Set(on)
-	if a.accounts == nil && a.matrix != nil {
-		go a.matrix.SetNameDisambiguation(on)
-	}
-	a.prefsStore.Save(func(p *config.Preferences) { p.NoNameDisambiguation = !on })
+	a.savePrefs(func(p *config.Preferences) { p.NoNameDisambiguation = !on })
 }
 
 func (a *App) toggleRightPane(pane string) {
@@ -583,20 +481,18 @@ func (a *App) interfaceScalePct() int {
 
 // setInterfaceScale saves pct and builds the interface again at that scale.
 func (a *App) setInterfaceScale(pct int) {
-	pct = config.NormalizeInterfaceScale(pct)
-	if a.interfaceScale.GetUntracked() == pct {
-		return
-	}
+	a.savePrefs(func(p *config.Preferences) { p.InterfaceScale = config.NormalizeInterfaceScale(pct) })
+}
+
+func (a *App) applyInterfaceScale(pct, groupGap int) {
 	setUIScale(pct)
-	gap := uiPt(core.Points(config.NormalizeChatMessageGroupGap(a.chatMessageGroupGap.GetUntracked())))
+	gap := uiPt(core.Points(config.NormalizeChatMessageGroupGap(groupGap)))
 	a.chatView.reflow(func(l *chatLayout) bool {
 		if !l.SetMessageGroupGap(gap) {
 			l.InvalidateUnmountedHeights()
 		}
 		return true
 	})
-	a.interfaceScale.Set(pct)
-	a.prefsStore.Save(func(p *config.Preferences) { p.InterfaceScale = pct })
 }
 
 func (a *App) chatTextPt(base core.Points) core.Points { return scalePt(base, a.chatTextScaleFactor()) }
@@ -611,12 +507,7 @@ func (a *App) chatTextScalePct() int {
 func (a *App) chatTextScaleFactor() float32 { return float32(a.chatTextScalePct()) / 100 }
 
 func (a *App) setChatTextScale(pct int) {
-	pct = config.NormalizeChatTextScale(pct)
-	if a.chatTextScale.GetUntracked() == pct {
-		return
-	}
-	a.chatTextScale.Set(pct)
-	a.prefsStore.Save(func(p *config.Preferences) { p.ChatTextScale = pct })
+	a.savePrefs(func(p *config.Preferences) { p.ChatTextScale = config.NormalizeChatTextScale(pct) })
 }
 
 func (a *App) chatImageScalePct() int {
@@ -629,12 +520,7 @@ func (a *App) chatImageScalePct() int {
 func (a *App) chatImageScaleFactor() float32 { return float32(a.chatImageScalePct()) / 100 }
 
 func (a *App) setChatImageScale(pct int) {
-	pct = config.NormalizeChatImageScale(pct)
-	if a.chatImageScale.GetUntracked() == pct {
-		return
-	}
-	a.chatImageScale.Set(pct)
-	a.prefsStore.Save(func(p *config.Preferences) { p.ChatImageScale = pct })
+	a.savePrefs(func(p *config.Preferences) { p.ChatImageScale = config.NormalizeChatImageScale(pct) })
 }
 
 func (a *App) chatMessageGroupGapVal() int {
@@ -649,12 +535,7 @@ func (a *App) chatMessageGroupGapPt() core.Points {
 }
 
 func (a *App) setChatMessageGroupGap(pt int) {
-	pt = config.NormalizeChatMessageGroupGap(pt)
-	if a.chatMessageGroupGap.GetUntracked() == pt {
-		return
-	}
-	a.chatMessageGroupGap.Set(pt)
-	a.prefsStore.Save(func(p *config.Preferences) { p.ChatMessageGroupGap = pt })
+	a.savePrefs(func(p *config.Preferences) { p.ChatMessageGroupGap = config.NormalizeChatMessageGroupGap(pt) })
 }
 
 func (a *App) messageRowHeadSpacing() (marginTop, padTop core.Points) {
@@ -707,30 +588,15 @@ func (a *App) effectiveMonoFontFamily() string {
 }
 
 func (a *App) setUIFontFamily(name string) {
-	name = config.NormalizeFontFamily(name)
-	if a.uiFontFamily.GetUntracked() == name {
-		return
-	}
-	a.uiFontFamily.Set(name)
-	a.prefsStore.Save(func(p *config.Preferences) { p.FontFamily = name })
+	a.savePrefs(func(p *config.Preferences) { p.FontFamily = config.NormalizeFontFamily(name) })
 }
 
 func (a *App) setChatFontFamily(name string) {
-	name = config.NormalizeFontFamily(name)
-	if a.chatFontFamily.GetUntracked() == name {
-		return
-	}
-	a.chatFontFamily.Set(name)
-	a.prefsStore.Save(func(p *config.Preferences) { p.ChatFontFamily = name })
+	a.savePrefs(func(p *config.Preferences) { p.ChatFontFamily = config.NormalizeFontFamily(name) })
 }
 
 func (a *App) setMonoFontFamily(name string) {
-	name = config.NormalizeFontFamily(name)
-	if a.monoFontFamily.GetUntracked() == name {
-		return
-	}
-	a.monoFontFamily.Set(name)
-	a.prefsStore.Save(func(p *config.Preferences) { p.MonoFontFamily = name })
+	a.savePrefs(func(p *config.Preferences) { p.MonoFontFamily = config.NormalizeFontFamily(name) })
 }
 
 func (a *App) loadSystemFonts() []core.SystemFontFamily {

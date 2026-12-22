@@ -52,11 +52,8 @@ func (s *settingsState) developmentSettingsModified() bool {
 func (a *App) resetDevelopmentSettings() {
 	defaults := config.DefaultPreferences()
 	a.setShowProperties(defaults.ShowProperties)
-	if a.logLevel != nil {
-		a.logLevel.Set(zerolog.InfoLevel)
-	}
-	zerolog.SetGlobalLevel(zerolog.InfoLevel)
-	a.prefsStore.Save(func(p *config.Preferences) { p.LogLevel = "" })
+	a.applyLogLevel(zerolog.InfoLevel)
+	a.savePrefs(func(p *config.Preferences) { p.LogLevel = "" })
 	a.setNetFault(netfault.Config{})
 	a.setMemoryLimitEnabled(defaults.MemoryLimitEnabled)
 	a.setMemoryLimitMB(defaults.MemoryLimitMB)
@@ -512,7 +509,7 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 			func() string { return strconv.Itoa(s.app.memoryCacheItems.Get()) },
 			[]int{1024, 2048, 4096, 8192},
 			s.app.memoryCacheItems.Get,
-			func(items int) { s.app.prefsStore.Save(func(p *config.Preferences) { p.MemoryCacheItems = items }) },
+			func(items int) { s.app.savePrefs(func(p *config.Preferences) { p.MemoryCacheItems = items }) },
 			strconv.Itoa,
 			nil,
 		),

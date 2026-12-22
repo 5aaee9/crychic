@@ -100,13 +100,8 @@ func coreAppearance(mode config.AppearanceMode) core.Appearance {
 	}
 }
 
-func (a *App) initThemeSignals(cx *core.Scope, prefs config.Preferences) {
-	a.appearance = core.NewSignal(cx, prefs.Appearance)
+func (a *App) initThemeSignals(cx *core.Scope) {
 	a.schemes = core.NewSignalFunc(cx, a.loadSchemes(), nil)
-	a.lightScheme = core.NewSignal(cx, prefs.LightScheme)
-	a.darkScheme = core.NewSignal(cx, prefs.DarkScheme)
-	a.contrast = core.NewSignal(cx, prefs.Contrast)
-	a.accentColor = core.NewSignal(cx, prefs.Accent)
 	a.shownRoles = core.NewMemo(cx, func() theme.Roles { return theme.Derive(a.variant(a.isDark()), a.look()) })
 	cx.Effect(func() { cx.SetTheme(BuildThemeFor(a.variant(false), a.variant(true), a.look())) })
 }

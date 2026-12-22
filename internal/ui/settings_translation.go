@@ -41,7 +41,7 @@ func isConfigurableTranslationProvider(kind string) bool {
 }
 
 func (a *App) saveTranslationPrefs(change func(*config.TranslationPrefs)) {
-	a.prefsStore.Save(func(prefs *config.Preferences) { change(&prefs.Translation) })
+	a.savePrefs(func(prefs *config.Preferences) { change(&prefs.Translation) })
 	a.applyTranslationPrefs(a.effectiveTranslationPrefs())
 }
 
@@ -61,7 +61,7 @@ func (a *App) applyTranslationPrefs(effective config.TranslationPrefs) {
 }
 
 func (a *App) saveTranslationDisplayMode(mode config.TranslationDisplayMode) {
-	a.prefsStore.Save(func(prefs *config.Preferences) {
+	a.savePrefs(func(prefs *config.Preferences) {
 		prefs.Translation.DisplayMode = mode
 	})
 	a.translationPrefs.Set(a.effectiveTranslationPrefs())

@@ -108,9 +108,10 @@ func TestCustomFontsInheritanceAndOverrides(t *testing.T) {
 func TestTopicInheritsUIFontNotChatFont(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		a.uiFontFamily = core.NewSignal(cx, "Inter")
-		a.chatFontFamily = core.NewSignal(cx, "Literata")
-		a.monoFontFamily = core.NewSignal(cx, "Fira Code")
+		a.initPrefs(cx)
+		a.setUIFontFamily("Inter")
+		a.setChatFontFamily("Literata")
+		a.setMonoFontFamily("Fira Code")
 		return core.View{
 			StyleFunc: func() core.Style {
 				return core.Style{FontFamily: a.effectiveUIFontFamily()}

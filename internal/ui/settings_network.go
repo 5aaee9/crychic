@@ -468,12 +468,9 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 			}
 		}
 
-		if a.prefsStore != nil {
-			a.prefsStore.Save(func(p *config.Preferences) {
-				p.Proxy = next.Clone()
-			})
-		}
+		// Applied first, so that following the saved proxy finds it in place.
 		a.applyProxy(next, activePassword)
+		a.savePrefs(func(p *config.Preferences) { p.Proxy = next.Clone() })
 
 		saved.Set(next.Clone())
 		if next.Mode == config.ProxyModeManual {
@@ -890,9 +887,7 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 }
 
 func (a *App) applyProxy(next config.ProxyPrefs, activePassword string) {
-	if a.proxyPrefs != nil {
-		a.proxyPrefs.Set(next.Clone())
-	}
+	a.proxyApplied = next.Clone()
 	netproxy.Default().Apply(next, activePassword)
 	if a.accounts != nil {
 		go a.accounts.ApplyNetworkProxy()

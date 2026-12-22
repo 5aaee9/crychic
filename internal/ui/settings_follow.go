@@ -15,145 +15,126 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 )
 
-// followPrefs keeps the setting signals in step with the device preferences
-// when settings.json or another part of the app changes them.
-func (a *App) followPrefs(cx *core.Scope) {
-	a.settingsRev = core.NewSignal(cx, uint64(0))
-	if a.prefsStore == nil {
-		return
-	}
-	a.followedPrefs = a.prefsStore.Get()
-	stop := a.prefsStore.Subscribe(func(config.Preferences) {
-		a.postToRoot(func(rootCx *core.Scope) { a.applyPrefs(rootCx, a.prefsStore.Get()) })
+// initPrefs shows the device's preferences and a memo of each setting the
+// interface reads.
+func (a *App) initPrefs(cx *core.Scope) {
+	a.prefs = core.NewSignalFunc(cx, a.prefsStore.Get(), nil)
+	a.proxyApplied = a.prefs.GetUntracked().Proxy
+	a.accentPreview = core.NewSignal[*config.AccentChoice](cx, nil)
+
+	a.appearance = prefMemo(cx, a, func(p config.Preferences) config.AppearanceMode { return p.Appearance })
+	a.lightScheme = prefMemo(cx, a, func(p config.Preferences) string { return p.LightScheme })
+	a.darkScheme = prefMemo(cx, a, func(p config.Preferences) string { return p.DarkScheme })
+	a.contrast = prefMemo(cx, a, func(p config.Preferences) config.Contrast { return p.Contrast })
+	a.accentColor = core.NewMemo(cx, func() config.AccentChoice {
+		if preview := a.accentPreview.Get(); preview != nil {
+			return *preview
+		}
+		return a.prefs.Get().Accent
 	})
-	cx.Cleanup(stop)
-	if a.overrides != nil {
-		cx.Cleanup(a.overrides.Subscribe(func(config.Overrides) {
-			a.postToRoot(func(*core.Scope) { a.settingsRev.Update(func(n uint64) uint64 { return n + 1 }) })
-		}))
+	a.language = prefMemo(cx, a, func(p config.Preferences) string { return p.Language })
+	a.sendKey = prefMemo(cx, a, func(p config.Preferences) config.SendKeyMode { return p.SendKey })
+	a.publicRoomSearch = prefMemo(cx, a, func(p config.Preferences) config.PublicRoomSearchMode { return p.PublicRoomSearch })
+	a.nameDisambiguation = prefMemo(cx, a, func(p config.Preferences) bool { return !p.NoNameDisambiguation })
+	a.interfaceScale = prefMemo(cx, a, func(p config.Preferences) int { return p.InterfaceScale })
+	a.chatTextScale = prefMemo(cx, a, func(p config.Preferences) int { return p.ChatTextScale })
+	a.chatImageScale = prefMemo(cx, a, func(p config.Preferences) int { return p.ChatImageScale })
+	a.chatMessageGroupGap = prefMemo(cx, a, func(p config.Preferences) int { return p.ChatMessageGroupGap })
+	a.uiFontFamily = prefMemo(cx, a, func(p config.Preferences) string { return p.FontFamily })
+	a.chatFontFamily = prefMemo(cx, a, func(p config.Preferences) string { return p.ChatFontFamily })
+	a.monoFontFamily = prefMemo(cx, a, func(p config.Preferences) string { return p.MonoFontFamily })
+	a.proxyPrefs = core.NewMemoFunc(cx, func() config.ProxyPrefs { return a.prefs.Get().Proxy }, config.ProxyPrefs.Equal)
+	a.mediaCacheMB = prefMemo(cx, a, func(p config.Preferences) int { return p.MediaCacheMB })
+	a.mediaCacheMaxAgeDays = prefMemo(cx, a, func(p config.Preferences) int { return p.MediaCacheMaxAgeDays })
+	a.historyMaxAgeDays = prefMemo(cx, a, func(p config.Preferences) int { return p.HistoryMaxAgeDays })
+	a.keepSentMedia = prefMemo(cx, a, func(p config.Preferences) bool { return p.KeepSentMedia })
+	a.memoryCacheMB = prefMemo(cx, a, func(p config.Preferences) int { return p.EffectiveMemoryCacheMB() })
+	a.memoryCacheItems = prefMemo(cx, a, func(p config.Preferences) int { return p.MemoryCacheItems })
+	a.memoryLimitEnabled = prefMemo(cx, a, func(p config.Preferences) bool { return p.MemoryLimitEnabled })
+	a.memoryLimitMB = prefMemo(cx, a, func(p config.Preferences) int { return p.MemoryLimitMB })
+	a.idleReclaimEnabled = prefMemo(cx, a, func(p config.Preferences) bool { return !p.NoIdleReclaim })
+	a.developerMode = prefMemo(cx, a, func(p config.Preferences) bool { return p.DeveloperMode })
+	a.showProperties = prefMemo(cx, a, func(p config.Preferences) bool { return p.ShowProperties })
+	a.keepIdentifiersInReports = prefMemo(cx, a, func(p config.Preferences) bool { return p.KeepIdentifiersInReports })
+	a.hideBackgroundAccountUnreadBadge = prefMemo(cx, a, func(p config.Preferences) bool { return p.HideBackgroundAccountUnreadBadge })
+	a.callPrefs = prefMemo(cx, a, func(p config.Preferences) config.CallPrefs { return p.Calls })
+}
+
+func prefMemo[T comparable](cx *core.Scope, a *App, pick func(config.Preferences) T) *core.Memo[T] {
+	return core.NewMemo(cx, func() T { return pick(a.prefs.Get()) })
+}
+
+// onPrefChange runs apply when get's value changes, wherever the change comes
+// from. What starts the app applies the first value.
+func onPrefChange[T comparable](cx *core.Scope, get func() T, apply func(T)) {
+	shown := core.Untracked(cx, get)
+	core.Watch(cx, get, func(v T) {
+		if v != shown {
+			shown = v
+			apply(v)
+		}
+	})
+}
+
+// savePrefs changes the device's preferences, saves them and shows them.
+func (a *App) savePrefs(change func(*config.Preferences)) {
+	next := a.prefsStore.Save(change)
+	if a.prefs != nil {
+		a.publishPrefs(next)
 	}
 }
 
-// applyPrefs brings each setting signal to next where next changed it since
-// the last call, or where settings.json sets it. It goes through the same
-// setters the settings pages use, so each change has the same effects.
-func (a *App) applyPrefs(cx *core.Scope, next config.Preferences) {
-	last := a.followedPrefs
-	a.followedPrefs = next
-	a.settingsRev.Update(func(n uint64) uint64 { return n + 1 })
-	moved := func(key string, changed bool) bool {
-		return changed || a.prefsStore.Source(key) == config.SourceOverride
+func (a *App) publishPrefs(next config.Preferences) {
+	if next.InterfaceScale != a.prefs.GetUntracked().InterfaceScale {
+		// The interface reads the scale as it builds, which the signal starts.
+		a.applyInterfaceScale(next.InterfaceScale, next.ChatMessageGroupGap)
 	}
-	if a.appearance != nil && moved("appearance.style", next.Appearance != last.Appearance) && a.appearance.GetUntracked() != next.Appearance {
-		a.setAppearance(cx, next.Appearance)
+	a.prefs.Set(next)
+}
+
+// followPrefs shows preferences that settings.json or another part of the app
+// changes, and passes changes on to what lives outside the interface.
+func (a *App) followPrefs(cx *core.Scope) {
+	refresh := func() { a.postToRoot(func(*core.Scope) { a.publishPrefs(a.prefsStore.Get()) }) }
+	cx.Cleanup(a.prefsStore.Subscribe(func(config.Preferences) { refresh() }))
+	if a.overrides != nil {
+		// Where a setting comes from can change without its value.
+		cx.Cleanup(a.overrides.Subscribe(func(config.Overrides) { refresh() }))
 	}
-	if a.lightScheme != nil && moved("appearance.light_scheme", next.LightScheme != last.LightScheme) && a.lightScheme.GetUntracked() != next.LightScheme {
-		a.setScheme(false, next.LightScheme)
-	}
-	if a.darkScheme != nil && moved("appearance.dark_scheme", next.DarkScheme != last.DarkScheme) && a.darkScheme.GetUntracked() != next.DarkScheme {
-		a.setScheme(true, next.DarkScheme)
-	}
-	if a.contrast != nil && moved("appearance.contrast", next.Contrast != last.Contrast) && a.contrast.GetUntracked() != next.Contrast {
-		a.setContrast(next.Contrast)
-	}
-	if a.accentColor != nil && moved("appearance.accent", next.Accent != last.Accent) && a.accentColor.GetUntracked() != next.Accent {
-		a.setAccentColor(next.Accent)
-	}
-	if a.language != nil && moved("appearance.language", next.Language != last.Language) && a.language.GetUntracked() != next.Language {
-		a.setLanguage(cx, next.Language)
-	}
-	if a.sendKey != nil && moved("chat.send_key", next.SendKey != last.SendKey) && a.sendKey.GetUntracked() != next.SendKey {
-		a.setSendKey(next.SendKey)
-	}
-	if a.publicRoomSearch != nil && moved("chat.public_room_search", next.PublicRoomSearch != last.PublicRoomSearch) && a.publicRoomSearch.GetUntracked() != next.PublicRoomSearch {
-		a.setPublicRoomSearch(next.PublicRoomSearch)
-	}
-	if a.nameDisambiguation != nil && moved("chat.name_disambiguation", next.NoNameDisambiguation != last.NoNameDisambiguation) {
-		a.setNameDisambiguation(!next.NoNameDisambiguation)
-	}
-	if a.interfaceScale != nil && moved("appearance.interface_scale", next.InterfaceScale != last.InterfaceScale) {
-		a.setInterfaceScale(next.InterfaceScale)
-	}
-	if a.chatTextScale != nil && moved("chat.text_scale", next.ChatTextScale != last.ChatTextScale) {
-		a.setChatTextScale(next.ChatTextScale)
-	}
-	if a.chatImageScale != nil && moved("chat.image_scale", next.ChatImageScale != last.ChatImageScale) {
-		a.setChatImageScale(next.ChatImageScale)
-	}
-	if a.chatMessageGroupGap != nil && moved("chat.message_group_gap", next.ChatMessageGroupGap != last.ChatMessageGroupGap) {
-		a.setChatMessageGroupGap(next.ChatMessageGroupGap)
-	}
-	if a.uiFontFamily != nil && moved("fonts.interface", next.FontFamily != last.FontFamily) {
-		a.setUIFontFamily(next.FontFamily)
-	}
-	if a.chatFontFamily != nil && moved("fonts.chat", next.ChatFontFamily != last.ChatFontFamily) {
-		a.setChatFontFamily(next.ChatFontFamily)
-	}
-	if a.monoFontFamily != nil && moved("fonts.monospace", next.MonoFontFamily != last.MonoFontFamily) {
-		a.setMonoFontFamily(next.MonoFontFamily)
-	}
-	if a.mediaCacheMB != nil && moved("storage.media_cache_mb", next.MediaCacheMB != last.MediaCacheMB) && a.mediaCacheMB.GetUntracked() != next.MediaCacheMB {
-		a.setMediaCacheMB(next.MediaCacheMB)
-	}
-	if a.mediaCacheMaxAgeDays != nil && moved("storage.media_cache_max_age_days", next.MediaCacheMaxAgeDays != last.MediaCacheMaxAgeDays) && a.mediaCacheMaxAgeDays.GetUntracked() != next.MediaCacheMaxAgeDays {
-		a.setMediaCacheMaxAgeDays(next.MediaCacheMaxAgeDays)
-	}
-	if a.historyMaxAgeDays != nil && moved("storage.history_max_age_days", next.HistoryMaxAgeDays != last.HistoryMaxAgeDays) && a.historyMaxAgeDays.GetUntracked() != next.HistoryMaxAgeDays {
-		a.setHistoryMaxAgeDays(next.HistoryMaxAgeDays)
-	}
-	if a.keepSentMedia != nil && moved("storage.keep_sent_media", next.KeepSentMedia != last.KeepSentMedia) && a.keepSentMedia.GetUntracked() != next.KeepSentMedia {
-		a.setKeepSentMedia(next.KeepSentMedia)
-	}
-	if a.memoryLimitEnabled != nil && (a.memoryLimitEnabled.GetUntracked() != next.MemoryLimitEnabled || a.memoryLimitMB.GetUntracked() != next.MemoryLimitMB) {
-		a.memoryLimitEnabled.Set(next.MemoryLimitEnabled)
-		a.memoryLimitMB.Set(next.MemoryLimitMB)
-		applyGoMemoryLimit(next.MemoryLimitEnabled, next.MemoryLimitMB)
-	}
-	if a.memoryCacheMB != nil {
-		a.applyMediaMemory(next.EffectiveMemoryCacheMB(), next.MemoryCacheItems)
-	}
-	if a.idleReclaimEnabled != nil && moved("developer.memory.idle_reclaim", next.NoIdleReclaim != last.NoIdleReclaim) && a.idleReclaimEnabled.GetUntracked() == next.NoIdleReclaim {
-		a.setIdleReclaim(!next.NoIdleReclaim)
-	}
-	if a.developerMode != nil && moved("developer.enabled", next.DeveloperMode != last.DeveloperMode) && a.developerMode.GetUntracked() != next.DeveloperMode {
-		a.setDeveloperMode(next.DeveloperMode)
-	}
-	if a.showProperties != nil && moved("developer.properties", next.ShowProperties != last.ShowProperties) && a.showProperties.GetUntracked() != next.ShowProperties {
-		a.setShowProperties(next.ShowProperties)
-	}
-	if a.logLevel != nil && moved("developer.log_level", next.LogLevel != last.LogLevel) {
-		level, err := zerolog.ParseLevel(next.LogLevel)
-		if next.LogLevel == "" || err != nil {
+
+	onPrefChange(cx, a.appearance.Get, func(mode config.AppearanceMode) { cx.SetAppearance(coreAppearance(mode)) })
+	onPrefChange(cx, a.language.Get, cx.SetLocale)
+	onPrefChange(cx, func() config.AccentChoice { return a.prefs.Get().Accent }, func(config.AccentChoice) { a.accentPreview.Set(nil) })
+	onPrefChange(cx, func() string { return a.prefs.Get().LogLevel }, func(name string) {
+		level, err := zerolog.ParseLevel(name)
+		if name == "" || err != nil {
 			level = zerolog.InfoLevel
 		}
-		if a.logLevel.GetUntracked() != level {
-			a.setLogLevel(level)
+		a.applyLogLevel(level)
+	})
+	type memoryLimit struct {
+		enabled bool
+		mb      int
+	}
+	onPrefChange(cx, func() memoryLimit { return memoryLimit{a.memoryLimitEnabled.Get(), a.memoryLimitMB.Get()} }, func(l memoryLimit) {
+		applyGoMemoryLimit(l.enabled, l.mb)
+	})
+	core.WatchFunc(cx, a.proxyPrefs.Get, config.ProxyPrefs.Equal, func(next config.ProxyPrefs) {
+		if next.Equal(a.proxyApplied) {
+			return
 		}
-	}
-	if a.keepIdentifiersInReports != nil && moved("privacy.redact_reports", next.KeepIdentifiersInReports != last.KeepIdentifiersInReports) && a.keepIdentifiersInReports.GetUntracked() != next.KeepIdentifiersInReports {
-		a.setRedactReports(!next.KeepIdentifiersInReports)
-	}
-	if a.hideBackgroundAccountUnreadBadge != nil && moved("accounts.background_unread_badge", next.HideBackgroundAccountUnreadBadge != last.HideBackgroundAccountUnreadBadge) && a.hideBackgroundAccountUnreadBadge.GetUntracked() != next.HideBackgroundAccountUnreadBadge {
-		a.setShowBackgroundAccountUnreadBadge(!next.HideBackgroundAccountUnreadBadge)
-	}
-	if a.proxyPrefs != nil && !next.Proxy.Equal(last.Proxy) && !next.Proxy.Equal(a.proxyPrefs.GetUntracked()) {
 		var password string
-		if next.Proxy.Mode == config.ProxyModeManual && next.Proxy.CredentialID != "" {
+		if next.Mode == config.ProxyModeManual && next.CredentialID != "" {
 			if store := a.proxySecretStore(); store != nil {
-				password, _, _ = store.Get(next.Proxy.CredentialID)
+				password, _, _ = store.Get(next.CredentialID)
 			}
 		}
-		a.applyProxy(next.Proxy, password)
-	}
-	if a.callPrefs != nil && a.callPrefs.GetUntracked() != next.Calls && (next.Calls != last.Calls || a.anyOverridden("calls.")) {
-		a.applyCallPrefs(next.Calls)
-	}
-	if a.update.autoCheck != nil && moved("updates.check", next.NoUpdateChecks != last.NoUpdateChecks) && a.update.autoCheck.GetUntracked() == next.NoUpdateChecks {
-		a.setUpdateAutoCheck(!next.NoUpdateChecks)
-	}
-	if a.translationPrefs != nil && !reflect.DeepEqual(next.Translation, last.Translation) {
+		a.applyProxy(next, password)
+	})
+	core.WatchFunc(cx, func() config.TranslationPrefs { return a.prefs.Get().Translation }, func(x, y config.TranslationPrefs) bool { return reflect.DeepEqual(x, y) }, func(config.TranslationPrefs) {
 		// The translation pages set the shown preferences as they save; only a
 		// change from elsewhere still differs here.
 		want, shown := a.effectiveTranslationPrefs(), a.translationPrefs.GetUntracked()
@@ -166,25 +147,44 @@ func (a *App) applyPrefs(cx *core.Scope, next config.Preferences) {
 		default:
 			a.applyTranslationPrefs(want)
 		}
-	}
+	})
+	a.followServicePrefs(cx)
 }
 
-// anyOverridden reports whether settings.json sets a device setting whose
-// key starts with prefix.
-func (a *App) anyOverridden(prefix string) bool {
-	for _, s := range config.SettingsIn(config.ScopeDevice) {
-		if len(s.Key) >= len(prefix) && s.Key[:len(prefix)] == prefix && a.prefsStore.Source(s.Key) == config.SourceOverride {
-			return true
+// followServicePrefs passes storage and sync settings to the Matrix service
+// where there is no account manager, which follows them itself.
+func (a *App) followServicePrefs(cx *core.Scope) {
+	service := func(apply func(*matrix.Service)) {
+		if a.accounts == nil && a.matrix != nil {
+			apply(a.matrix)
 		}
 	}
-	return false
+	type mediaMemory struct{ mb, items int }
+	onPrefChange(cx, func() mediaMemory { return mediaMemory{a.memoryCacheMB.Get(), a.memoryCacheItems.Get()} }, func(m mediaMemory) {
+		service(func(svc *matrix.Service) { svc.SetMediaMemoryLimits(m.items, int64(m.mb)<<20) })
+	})
+	onPrefChange(cx, a.mediaCacheMB.Get, func(mb int) {
+		service(func(svc *matrix.Service) { svc.SetMediaCacheMaxBytes(config.MediaCacheBytes(mb)) })
+	})
+	onPrefChange(cx, a.mediaCacheMaxAgeDays.Get, func(days int) {
+		service(func(svc *matrix.Service) { svc.SetMediaCacheMaxAge(config.MediaCacheMaxAge(days)) })
+	})
+	onPrefChange(cx, a.historyMaxAgeDays.Get, func(days int) {
+		service(func(svc *matrix.Service) { svc.SetHistoryMaxAge(config.HistoryMaxAge(days)) })
+	})
+	onPrefChange(cx, a.keepSentMedia.Get, func(keep bool) {
+		service(func(svc *matrix.Service) { svc.SetKeepSentMedia(keep) })
+	})
+	onPrefChange(cx, a.nameDisambiguation.Get, func(on bool) {
+		service(func(svc *matrix.Service) { go svc.SetNameDisambiguation(on) })
+	})
 }
 
 // settingSource reports where the setting key's value comes from, for the
 // device or the active account, and tracks changes to it.
 func (a *App) settingSource(key string) config.SettingSource {
-	if a.settingsRev != nil {
-		_ = a.settingsRev.Get()
+	if a.prefs != nil {
+		a.prefs.Get()
 	}
 	s, ok := config.LookupSetting(key)
 	if !ok {
@@ -215,8 +215,8 @@ func (a *App) settingValue(st config.Setting) jsontext.Value {
 		v, _ := a.accountPrefs().Value(st.Key)
 		return v
 	}
-	if a.settingsRev != nil {
-		_ = a.settingsRev.Get()
+	if a.prefs != nil {
+		a.prefs.Get()
 	}
 	v, _ := a.prefsStore.Value(st.Key)
 	return v

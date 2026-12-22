@@ -60,7 +60,7 @@ type callUIState struct {
 	calls      *rtc.Controller
 	activeCall *core.Signal[state.ActiveCall]
 	callTick   *core.Signal[time.Time]
-	callPrefs  *core.Signal[config.CallPrefs]
+	callPrefs  *core.Memo[config.CallPrefs]
 	callPeers  *core.Signal[map[string]config.PeerAudio]
 	// callSwitch is the room the user wants to join while a call runs elsewhere.
 	callSwitch      *core.Signal[id.RoomID]
@@ -90,12 +90,12 @@ func (a *App) initCalls(cx *core.Scope) {
 	a.callStageHeight = core.NewSignal(cx, uiPt(defaultAudioStageHeight))
 	a.callStageHeightCustom = core.NewSignal(cx, false)
 	a.callMutedInvites = core.NewSignalFunc(cx, map[id.EventID]bool(nil), maps.Equal[map[id.EventID]bool, map[id.EventID]bool])
-	var prefs config.CallPrefs
-	if a.prefsStore != nil {
-		prefs = a.prefsStore.Get().Calls
-	}
-	a.callPrefs = core.NewSignal(cx, prefs)
-	a.calls.SetCues(!prefs.SilentCallCues)
+	core.Watch(cx, func() bool { return a.callPrefs.Get().SilentCallCues }, func(silent bool) { a.calls.SetCues(!silent) })
+	onPrefChange(cx, func() bool { return a.callPrefs.Get().PushToTalk }, func(on bool) {
+		if a.activeCall.GetUntracked().Active() {
+			go a.calls.SetPushToTalk(on)
+		}
+	})
 	a.initPeerAudio(cx)
 	a.calls.OnChange(func(st state.ActiveCall) {
 		cx.Post(func() { a.activeCall.Set(st) })
@@ -169,21 +169,7 @@ func (a *App) pushToTalkKey() string {
 }
 
 func (a *App) setCallPrefs(fn func(p *config.CallPrefs)) {
-	next := a.callPrefs.GetUntracked()
-	fn(&next)
-	if a.prefsStore != nil {
-		next = a.prefsStore.Save(func(p *config.Preferences) { p.Calls = next }).Calls
-	}
-	a.applyCallPrefs(next)
-}
-
-func (a *App) applyCallPrefs(next config.CallPrefs) {
-	previous := a.callPrefs.GetUntracked()
-	a.callPrefs.Set(next)
-	a.calls.SetCues(!next.SilentCallCues)
-	if previous.PushToTalk != next.PushToTalk && a.activeCall.GetUntracked().Active() {
-		go a.calls.SetPushToTalk(next.PushToTalk)
-	}
+	a.savePrefs(func(p *config.Preferences) { fn(&p.Calls) })
 }
 
 func (a *App) audioPrefs() rtc.AudioPrefs {

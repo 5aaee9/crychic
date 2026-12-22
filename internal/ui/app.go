@@ -43,10 +43,13 @@ type App struct {
 	prefsStore *config.PrefsStore
 	// overrides reads settings.json, which sets settings the app cannot change.
 	overrides *config.OverridesWatcher
-	// followedPrefs are the device preferences the setting signals last
-	// followed; settingsRev bumps when a setting or its source changes.
-	followedPrefs     config.Preferences
-	settingsRev       *core.Signal[uint64]
+	// prefs is the device's preferences as shown; publishPrefs sets it. The
+	// memos below read one setting each.
+	prefs *core.Signal[config.Preferences]
+	// accentPreview is an accent shown before it is saved, nil for none.
+	accentPreview *core.Signal[*config.AccentChoice]
+	// proxyApplied is the proxy the network last switched to.
+	proxyApplied      config.ProxyPrefs
 	accounts          *matrix.AccountManager
 	accountPrefsStore *config.AccountPrefsStore
 	accountPreferenceState
@@ -90,49 +93,49 @@ type App struct {
 	onSelectInvite func(id.RoomID)
 
 	// Reactive signals driving fine-grained UI updates
-	appearance                       *core.Signal[config.AppearanceMode]
-	lightScheme                      *core.Signal[string]
-	darkScheme                       *core.Signal[string]
-	contrast                         *core.Signal[config.Contrast]
-	accentColor                      *core.Signal[config.AccentChoice]
+	appearance                       *core.Memo[config.AppearanceMode]
+	lightScheme                      *core.Memo[string]
+	darkScheme                       *core.Memo[string]
+	contrast                         *core.Memo[config.Contrast]
+	accentColor                      *core.Memo[config.AccentChoice]
 	schemes                          *core.Signal[theme.Registry]
 	schemeImports                    *core.Signal[map[id.ContentURIString]bool]
 	shownRoles                       *core.Memo[theme.Roles]
-	language                         *core.Signal[string]
-	sendKey                          *core.Signal[config.SendKeyMode]
-	publicRoomSearch                 *core.Signal[config.PublicRoomSearchMode]
-	nameDisambiguation               *core.Signal[bool]
-	interfaceScale                   *core.Signal[int]
-	chatTextScale                    *core.Signal[int]
-	chatImageScale                   *core.Signal[int]
-	chatMessageGroupGap              *core.Signal[int]
-	uiFontFamily                     *core.Signal[string]
-	chatFontFamily                   *core.Signal[string]
-	monoFontFamily                   *core.Signal[string]
+	language                         *core.Memo[string]
+	sendKey                          *core.Memo[config.SendKeyMode]
+	publicRoomSearch                 *core.Memo[config.PublicRoomSearchMode]
+	nameDisambiguation               *core.Memo[bool]
+	interfaceScale                   *core.Memo[int]
+	chatTextScale                    *core.Memo[int]
+	chatImageScale                   *core.Memo[int]
+	chatMessageGroupGap              *core.Memo[int]
+	uiFontFamily                     *core.Memo[string]
+	chatFontFamily                   *core.Memo[string]
+	monoFontFamily                   *core.Memo[string]
 	systemFontsLoader                func() []core.SystemFontFamily
-	proxyPrefs                       *core.Signal[config.ProxyPrefs]
+	proxyPrefs                       *core.Memo[config.ProxyPrefs]
 	proxyRouteRev                    *core.Signal[uint64]
 	proxySecrets                     secretstore.Store
 	testProxyConnFn                  func(ctx context.Context, prefs config.ProxyPrefs, password, targetURL string) netproxy.TestResult
-	mediaCacheMB                     *core.Signal[int]
-	mediaCacheMaxAgeDays             *core.Signal[int]
-	historyMaxAgeDays                *core.Signal[int]
+	mediaCacheMB                     *core.Memo[int]
+	mediaCacheMaxAgeDays             *core.Memo[int]
+	historyMaxAgeDays                *core.Memo[int]
 	clearHistoryConfirm              *core.Signal[bool]
 	historyStatsRev                  *core.Signal[uint64]
-	keepSentMedia                    *core.Signal[bool]
-	memoryCacheMB                    *core.Signal[int]
-	memoryCacheItems                 *core.Signal[int]
-	memoryLimitEnabled               *core.Signal[bool]
-	idleReclaimEnabled               *core.Signal[bool]
+	keepSentMedia                    *core.Memo[bool]
+	memoryCacheMB                    *core.Memo[int]
+	memoryCacheItems                 *core.Memo[int]
+	memoryLimitEnabled               *core.Memo[bool]
+	idleReclaimEnabled               *core.Memo[bool]
 	reclaim                          idleReclaim
-	memoryLimitMB                    *core.Signal[int]
+	memoryLimitMB                    *core.Memo[int]
 	notifyPermission                 *core.Signal[core.NotificationPermission]
-	developerMode                    *core.Signal[bool]
-	showProperties                   *core.Signal[bool]
+	developerMode                    *core.Memo[bool]
+	showProperties                   *core.Memo[bool]
 	netFault                         *core.Signal[netfault.Config]
 	logLevel                         *core.Signal[zerolog.Level]
-	keepIdentifiersInReports         *core.Signal[bool]
-	hideBackgroundAccountUnreadBadge *core.Signal[bool]
+	keepIdentifiersInReports         *core.Memo[bool]
+	hideBackgroundAccountUnreadBadge *core.Memo[bool]
 	previewURLEnabled                *core.Signal[bool]
 	activity                         inputActivity
 	rev                              *core.Signal[uint64]
@@ -988,7 +991,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 			}
 		})
 	}
-	a.initThemeSignals(cx, prefs)
+	a.initPrefs(cx)
+	a.initThemeSignals(cx)
 	cx.SetAppearance(coreAppearance(prefs.Appearance))
 	if prefs.Language != "" {
 		cx.SetLocale(prefs.Language)
@@ -1000,36 +1004,15 @@ func (a *App) Root(cx *core.Scope) core.Node {
 		initialSpace = a.matrix.ActiveSpace()
 	}
 
-	a.language = core.NewSignal(cx, prefs.Language)
-	a.sendKey = core.NewSignal(cx, prefs.SendKey)
-	a.publicRoomSearch = core.NewSignal(cx, prefs.PublicRoomSearch)
-	a.nameDisambiguation = core.NewSignal(cx, !prefs.NoNameDisambiguation)
-	a.interfaceScale = core.NewSignal(cx, prefs.InterfaceScale)
 	setUIScale(prefs.InterfaceScale)
-	a.chatTextScale = core.NewSignal(cx, prefs.ChatTextScale)
-	a.chatImageScale = core.NewSignal(cx, prefs.ChatImageScale)
-	a.chatMessageGroupGap = core.NewSignal(cx, prefs.ChatMessageGroupGap)
-	a.uiFontFamily = core.NewSignal(cx, prefs.FontFamily)
-	a.chatFontFamily = core.NewSignal(cx, prefs.ChatFontFamily)
-	a.monoFontFamily = core.NewSignal(cx, prefs.MonoFontFamily)
 	a.chatView.OnScaleChanged(float32(prefs.ChatTextScale)/100, float32(prefs.ChatImageScale)/100)
 	a.chatView.OnMessageGroupGapChanged(uiPt(core.Points(prefs.ChatMessageGroupGap)))
-	a.proxyPrefs = core.NewSignalFunc(cx, prefs.Proxy.Clone(), config.ProxyPrefs.Equal)
 	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
 	a.initAccountPrefs(cx)
 	a.initTranslation(cx, a.effectiveTranslationPrefs())
-	a.mediaCacheMB = core.NewSignal(cx, prefs.MediaCacheMB)
-	a.mediaCacheMaxAgeDays = core.NewSignal(cx, prefs.MediaCacheMaxAgeDays)
-	a.historyMaxAgeDays = core.NewSignal(cx, prefs.HistoryMaxAgeDays)
 	a.clearHistoryConfirm = core.NewSignal(cx, false)
 	a.historyStatsRev = core.NewSignal(cx, uint64(0))
-	a.keepSentMedia = core.NewSignal(cx, prefs.KeepSentMedia)
-	a.memoryCacheMB = core.NewSignal(cx, prefs.EffectiveMemoryCacheMB())
-	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)
-	a.memoryLimitEnabled = core.NewSignal(cx, prefs.MemoryLimitEnabled)
-	a.memoryLimitMB = core.NewSignal(cx, prefs.MemoryLimitMB)
 	applyGoMemoryLimit(prefs.MemoryLimitEnabled, prefs.MemoryLimitMB)
-	a.idleReclaimEnabled = core.NewSignal(cx, !prefs.NoIdleReclaim)
 	a.watchIdleReclaim(cx)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
 	a.roomNotifyPending = newKeyedValues[accountRoomKey, pendingRoomNotify](cx)
@@ -1037,12 +1020,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.messageOps = newKeyedValues[messageOp, int](cx)
 	a.dismissedPins = newKeyedValues[accountRoomKey, id.EventID](cx)
 	a.galleryModes = newKeyedValues[accountTarget, galleryMode](cx)
-	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
-	a.showProperties = core.NewSignal(cx, prefs.ShowProperties)
 	a.netFault = core.NewSignal(cx, netfault.Get())
 	a.logLevel = core.NewSignal(cx, zerolog.GlobalLevel())
-	a.keepIdentifiersInReports = core.NewSignal(cx, prefs.KeepIdentifiersInReports)
-	a.hideBackgroundAccountUnreadBadge = core.NewSignal(cx, prefs.HideBackgroundAccountUnreadBadge)
 	a.previewURLEnabled = core.NewSignal(cx, a.serverCapabilities().PreviewURLEnabled)
 	a.rev = core.NewSignal(cx, uint64(1))
 	a.activeAccountID = core.NewSignal(cx, a.activeAccountKey())
@@ -1085,7 +1064,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.toastLimit = core.NewSignal(cx, matrix.UserLimit{})
 	a.toastText = core.NewSignal(cx, "")
 	a.initCalls(cx)
-	a.initUpdates(cx, prefs)
+	a.initUpdates(cx)
 	a.followPrefs(cx)
 	a.exitReport = core.NewSignal(cx, a.exitReportAtStart)
 	a.diagnosticsExporting = core.NewSignal(cx, false)

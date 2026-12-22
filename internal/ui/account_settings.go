@@ -30,32 +30,22 @@ import (
 const timeZoneStatusWidth = 140
 
 func (a *App) setDeveloperMode(on bool) {
-	if a.developerMode == nil {
-		return
-	}
-	a.developerMode.Set(on)
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.DeveloperMode = on
-	})
+	a.savePrefs(func(p *config.Preferences) { p.DeveloperMode = on })
 }
 
 // setLogLevel applies level at once and saves it for later launches.
 func (a *App) setLogLevel(level zerolog.Level) {
+	a.applyLogLevel(level)
+	a.savePrefs(func(p *config.Preferences) { p.LogLevel = level.String() })
+}
+
+func (a *App) applyLogLevel(level zerolog.Level) {
 	zerolog.SetGlobalLevel(level)
 	a.logLevel.Set(level)
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.LogLevel = level.String()
-	})
 }
 
 func (a *App) setShowProperties(on bool) {
-	if a.showProperties == nil {
-		return
-	}
-	a.showProperties.Set(on)
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.ShowProperties = on
-	})
+	a.savePrefs(func(p *config.Preferences) { p.ShowProperties = on })
 }
 
 func (a *App) canShowProperties() bool {
@@ -82,13 +72,7 @@ func (a *App) setSendTypingNotifications(on bool) {
 }
 
 func (a *App) setRedactReports(on bool) {
-	if a.keepIdentifiersInReports == nil {
-		return
-	}
-	a.keepIdentifiersInReports.Set(!on)
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.KeepIdentifiersInReports = !on
-	})
+	a.savePrefs(func(p *config.Preferences) { p.KeepIdentifiersInReports = !on })
 }
 
 // redactReports reports whether exported diagnostics and crash reports
@@ -102,13 +86,7 @@ func (a *App) showBackgroundAccountUnreadBadge() bool {
 }
 
 func (a *App) setShowBackgroundAccountUnreadBadge(on bool) {
-	if a.hideBackgroundAccountUnreadBadge == nil {
-		return
-	}
-	a.hideBackgroundAccountUnreadBadge.Set(!on)
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.HideBackgroundAccountUnreadBadge = !on
-	})
+	a.savePrefs(func(p *config.Preferences) { p.HideBackgroundAccountUnreadBadge = !on })
 }
 
 func (a *App) setNeverSendToUnverified(on bool) {
@@ -690,7 +668,7 @@ func (s *settingsState) formatCacheLimit(mb int) string {
 type settledSliderRowConfig struct {
 	testID    string
 	title     func() string
-	source    *core.Signal[int]
+	source    *core.Memo[int]
 	stops     []int
 	stopIndex func(int) int
 	settle    time.Duration

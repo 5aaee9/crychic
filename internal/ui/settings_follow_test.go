@@ -11,7 +11,9 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/rs/zerolog"
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
@@ -87,6 +89,32 @@ func TestApplyPrefsFollowsStoreChanges(t *testing.T) {
 	if a.accentColor.GetUntracked() != config.AccentRed || a.chatImageScale.GetUntracked() != 150 {
 		t.Fatalf("accent %q, image scale %d", a.accentColor.GetUntracked(), a.chatImageScale.GetUntracked())
 	}
+}
+
+// What a setting changes outside the interface follows it from the settings
+// pages and from settings.json alike.
+func TestSettingEffectsFollowEverySource(t *testing.T) {
+	level := zerolog.GlobalLevel()
+	t.Cleanup(func() { zerolog.SetGlobalLevel(level) })
+	a, app, _ := startWithSettingsFile(t, nil)
+	check := func(source, language string, want zerolog.Level) {
+		t.Helper()
+		app.Settle()
+		if got := i18n.Language(a.rootCx); got != language {
+			t.Errorf("%s: language %q, want %q", source, got, language)
+		}
+		if zerolog.GlobalLevel() != want || a.logLevel.GetUntracked() != want {
+			t.Errorf("%s: log level %v, shown %v, want %v", source, zerolog.GlobalLevel(), a.logLevel.GetUntracked(), want)
+		}
+	}
+	app.Post(func() { a.setLanguage("zh-Hans"); a.setLogLevel(zerolog.DebugLevel) })
+	check("page", "zh-Hans", zerolog.DebugLevel)
+	a.prefsStore.SetOverrides(map[string]jsontext.Value{
+		"appearance.language": jsontext.Value(`"en-US"`), "developer.log_level": jsontext.Value(`"warn"`),
+	})
+	check("file", "en", zerolog.WarnLevel)
+	a.prefsStore.SetOverrides(nil)
+	check("restored", "zh-Hans", zerolog.DebugLevel)
 }
 
 func TestTranslationCacheFollowsSettings(t *testing.T) {

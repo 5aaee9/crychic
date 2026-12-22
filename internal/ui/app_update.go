@@ -34,7 +34,7 @@ type updateState struct {
 	offer *core.Signal[*updater.Update]
 	// checking is a check in flight; upToDate says the last manual one found nothing.
 	checking, upToDate *core.Signal[bool]
-	autoCheck          *core.Signal[bool]
+	autoCheck          *core.Memo[bool]
 	// detailOpen shows the offer's details, with its notes.
 	detailOpen, notesExpanded *core.Signal[bool]
 	notesLoading              *core.Signal[bool]
@@ -44,12 +44,12 @@ type updateState struct {
 	restartAsk *core.Signal[bool]
 }
 
-func (a *App) initUpdates(cx *core.Scope, prefs config.Preferences) {
+func (a *App) initUpdates(cx *core.Scope) {
 	a.update = updateState{
 		offer:         core.NewSignal[*updater.Update](cx, nil),
 		checking:      core.NewSignal(cx, false),
 		upToDate:      core.NewSignal(cx, false),
-		autoCheck:     core.NewSignal(cx, !prefs.NoUpdateChecks),
+		autoCheck:     prefMemo(cx, a, func(p config.Preferences) bool { return !p.NoUpdateChecks }),
 		detailOpen:    core.NewSignal(cx, false),
 		notesExpanded: core.NewSignal(cx, false),
 		notesLoading:  core.NewSignal(cx, false),
@@ -75,8 +75,7 @@ func (a *App) updatesSelf(cx *core.Scope) bool {
 }
 
 func (a *App) setUpdateAutoCheck(on bool) {
-	a.update.autoCheck.Set(on)
-	a.prefsStore.Save(func(p *config.Preferences) { p.NoUpdateChecks = !on })
+	a.savePrefs(func(p *config.Preferences) { p.NoUpdateChecks = !on })
 }
 
 func (a *App) setUpdateChannel(cx *core.Scope, channel string) {

@@ -112,7 +112,7 @@ func TestChatScaleReflow(t *testing.T) {
 func TestChatScaleTopic(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		a.chatTextScale = core.NewSignal(cx, 100)
+		a.initPrefs(cx)
 		return core.View{Children: []core.Node{core.View{TestID: "topic", Children: []core.Node{a.detailsTopic(cx, "A **room** topic with more than one line of text to check wrapping.")}}}}
 	}, nsgotest.Size(300, 400))
 	before := app.Find("id:topic").Frame.Size
@@ -143,7 +143,7 @@ func TestChatScaleControls(t *testing.T) {
 		t.Fatal("reset disabled after change")
 	}
 	thumb := app.Find(text).ID
-	a.setLanguage(a.rootCx, "zh-Hans")
+	a.setLanguage("zh-Hans")
 	app.Advance(0)
 	if got := app.Find(text); got.ID != thumb || got.Props.Label != "文字缩放" {
 		t.Fatalf("thumb changed or label stale: %v %s", got.ID, got.Props.Label)

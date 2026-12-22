@@ -312,7 +312,7 @@ func TestVoiceBarLevels(t *testing.T) {
 func TestVoiceMessageRecordsFromTheCallMicrophone(t *testing.T) {
 	a, app, mic, _, _ := startVoiceApp(t)
 	mic.SetDevices([]nsgotest.MicrophoneDevice{{ID: "usb", Name: "USB"}, {ID: "builtin", Name: "Built-in", Default: true}})
-	a.callPrefs.Set(config.CallPrefs{InputDevice: "usb"})
+	a.setCallPrefs(func(p *config.CallPrefs) { p.InputDevice = "usb" })
 	app.Settle()
 	startRecording(t, app, mic)
 	if c := mic.Captures(); len(c) != 1 || c[0].Device != "usb" {
@@ -322,7 +322,7 @@ func TestVoiceMessageRecordsFromTheCallMicrophone(t *testing.T) {
 	app.WaitUntil(5*time.Second, func() bool { return !mic.Capturing() })
 
 	// A microphone that went away falls back to the system's.
-	a.callPrefs.Set(config.CallPrefs{InputDevice: "gone"})
+	a.setCallPrefs(func(p *config.CallPrefs) { p.InputDevice = "gone" })
 	app.Settle()
 	startRecording(t, app, mic)
 	if c := mic.Captures(); len(c) != 2 || c[1].Device != "builtin" {

@@ -158,7 +158,7 @@ func TestSettingsFontPickerFlow(t *testing.T) {
 	}
 
 	// Live language switch updates labels without breaking the picker.
-	a.setLanguage(a.rootCx, "zh-Hans")
+	a.setLanguage("zh-Hans")
 	app.Settle()
 	app.Find("id:settings-font-mono-filter >> text:等宽")
 	app.Find("id:settings-font-mono-filter >> text:全部")

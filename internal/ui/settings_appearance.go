@@ -23,17 +23,17 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 		{
 			LabelFunc: func() string { return locales.AppearanceSystem(cx) },
 			Active:    func() bool { return s.app.appearance.Get() == config.AppearanceSystem },
-			OnPress:   func() { s.app.setAppearance(cx, config.AppearanceSystem) },
+			OnPress:   func() { s.app.setAppearance(config.AppearanceSystem) },
 		},
 		{
 			LabelFunc: func() string { return locales.AppearanceLight(cx) },
 			Active:    func() bool { return s.app.appearance.Get() == config.AppearanceLight },
-			OnPress:   func() { s.app.setAppearance(cx, config.AppearanceLight) },
+			OnPress:   func() { s.app.setAppearance(config.AppearanceLight) },
 		},
 		{
 			LabelFunc: func() string { return locales.AppearanceDark(cx) },
 			Active:    func() bool { return s.app.appearance.Get() == config.AppearanceDark },
-			OnPress:   func() { s.app.setAppearance(cx, config.AppearanceDark) },
+			OnPress:   func() { s.app.setAppearance(config.AppearanceDark) },
 		},
 	}
 	return core.View{
@@ -145,7 +145,7 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 			nil,
 			func() string { return s.app.languageDisplayName(cx, lang) },
 			func() bool { return s.app.language.Get() == lang },
-			func() { s.app.setLanguage(cx, lang) },
+			func() { s.app.setLanguage(lang) },
 		)
 	}
 	langItems := []core.Node{langItem(""), s.app.adwContextMenuSeparator()}

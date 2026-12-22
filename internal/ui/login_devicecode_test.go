@@ -25,7 +25,8 @@ func TestDeviceCodeStep(t *testing.T) {
 	cancelled := false
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		a.initThemeSignals(cx, a.prefsStore.Get())
+		a.initPrefs(cx)
+		a.initThemeSignals(cx)
 		return a.deviceCodeStep(cx, code, func() { cancelled = true })
 	}, nsgotest.Size(width, 720))
 

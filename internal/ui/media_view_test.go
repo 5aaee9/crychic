@@ -12,8 +12,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-
-	"crychic/internal/config"
 )
 
 const testVectorSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/><text x="2" y="15">Hi</text></svg>`
@@ -29,7 +27,8 @@ func TestPictureViewDrawsSVGAsPixels(t *testing.T) {
 	a.vectors.parse(broken)
 
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		a.initThemeSignals(cx, config.Preferences{Appearance: config.AppearanceDark})
+		a.initPrefs(cx)
+		a.initThemeSignals(cx)
 		slot := func(label string, mi *media.Image, fit core.ResizeMode, backdrop bool) core.Node {
 			spec := mediaViewSpec{
 				Fit:      fit,
@@ -89,7 +88,8 @@ func TestPictureViewKeepsItsImageAcrossPictures(t *testing.T) {
 	second := &media.Image{Still: []byte("still")}
 	var current *core.Signal[*media.Image]
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		a.initThemeSignals(cx, config.Preferences{Appearance: config.AppearanceDark})
+		a.initPrefs(cx)
+		a.initThemeSignals(cx)
 		current = core.NewSignal(cx, first)
 		spec := mediaViewSpec{Style: core.Style{Width: core.Pt(40), Height: core.Pt(40)}}
 		placeholder := func(*core.Scope) core.Node { return core.Text{Content: "placeholder"} }
