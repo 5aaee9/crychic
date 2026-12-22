@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"sync"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
@@ -20,7 +22,6 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -337,7 +338,7 @@ func (a *App) saveAttachmentAs(cx *core.Scope, m *state.Message) {
 	if dl, ok := a.downloadForMXC(m.MediaMXC); ok && dl.Status == downloadActive {
 		return
 	}
-	name := matrix.SanitizeFilename(attachmentTitle(locales.For(cx), m))
+	name := media.SanitizeFilename(attachmentTitle(locales.For(cx), m))
 	if isMobilePlatform(cx) {
 		a.downloadAttachmentForSave(cx, m, func(cx *core.Scope, dl downloadItem) {
 			a.saveDownload(cx, dl, name, false)

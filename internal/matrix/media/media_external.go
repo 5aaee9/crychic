@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"context"
@@ -47,7 +47,7 @@ func externalRetryDelay(attempts int) time.Duration {
 
 // PeekExternal returns a cached external picture (such as a GitHub or Matrix
 // ecosystem avatar) from L1 memory without performing I/O.
-func (m *MediaManager) PeekExternal(rawURL string) *MediaImage {
+func (m *Manager) PeekExternal(rawURL string) *Image {
 	if m == nil || rawURL == "" {
 		return nil
 	}
@@ -56,7 +56,7 @@ func (m *MediaManager) PeekExternal(rawURL string) *MediaImage {
 
 // ExternalRetryAfter returns how long callers should wait before retrying a
 // failed external avatar fetch, or 0 if no backoff is active.
-func (m *MediaManager) ExternalRetryAfter(rawURL string) time.Duration {
+func (m *Manager) ExternalRetryAfter(rawURL string) time.Duration {
 	if m == nil || rawURL == "" {
 		return 0
 	}
@@ -78,7 +78,7 @@ func (m *MediaManager) ExternalRetryAfter(rawURL string) time.Duration {
 // shared L2 media cache, or the network. Downloaded assets are written to the
 // media cache so subsequent loads never re-fetch them. Failed fetches record
 // an escalating slow backoff.
-func (m *MediaManager) FetchExternal(ctx context.Context, rawURL string) (*MediaImage, error) {
+func (m *Manager) FetchExternal(ctx context.Context, rawURL string) (*Image, error) {
 	if m == nil || rawURL == "" {
 		return nil, errNoMedia
 	}
@@ -124,14 +124,14 @@ func (m *MediaManager) FetchExternal(ctx context.Context, rawURL string) (*Media
 	})
 	select {
 	case res := <-ch:
-		mi, _ := res.Val.(*MediaImage)
+		mi, _ := res.Val.(*Image)
 		return mi, res.Err
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
 }
 
-func (m *MediaManager) loadExternal(ctx context.Context, key, rawURL string) (*MediaImage, error) {
+func (m *Manager) loadExternal(ctx context.Context, key, rawURL string) (*Image, error) {
 	if m.cache != nil {
 		if data, _, ok, err := m.cache.GetMedia(ctx, key); err == nil && ok && len(data) > 0 {
 			if mi, err := decodeExternalMedia(ctx, data); err == nil {
@@ -152,7 +152,7 @@ func (m *MediaManager) loadExternal(ctx context.Context, key, rawURL string) (*M
 		m.markExternalFailed(key)
 		return nil, err
 	}
-	req.Header.Set("User-Agent", userAgent())
+	req.Header.Set("User-Agent", UserAgent())
 
 	client := m.publicClient
 	if client == nil {
@@ -203,21 +203,21 @@ func (m *MediaManager) loadExternal(ctx context.Context, key, rawURL string) (*M
 	return mi, nil
 }
 
-func decodeExternalMedia(ctx context.Context, data []byte) (*MediaImage, error) {
+func decodeExternalMedia(ctx context.Context, data []byte) (*Image, error) {
 	if mediacodec.IsSVG(data) {
 		doc, err := mediacodec.SVGSource(data)
 		if err != nil {
 			return nil, err
 		}
-		return &MediaImage{SVG: doc}, nil
+		return &Image{SVG: doc}, nil
 	}
 	if _, _, err := mediacodec.Probe(ctx, data); err != nil {
 		return nil, fmt.Errorf("decode external image: %w", err)
 	}
-	return &MediaImage{Still: data}, nil
+	return &Image{Still: data}, nil
 }
 
-func (m *MediaManager) markExternalFailed(key string) {
+func (m *Manager) markExternalFailed(key string) {
 	m.mu.Lock()
 	if m.extAttempts == nil {
 		m.extAttempts = make(map[string]int)
@@ -228,7 +228,7 @@ func (m *MediaManager) markExternalFailed(key string) {
 	m.markFailed(key, externalRetryDelay(attempts))
 }
 
-func (m *MediaManager) clearExternalFailure(key string) {
+func (m *Manager) clearExternalFailure(key string) {
 	m.mu.Lock()
 	delete(m.failed, key)
 	delete(m.extAttempts, key)

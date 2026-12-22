@@ -10,7 +10,6 @@ import (
 	"maunium.net/go/mautrix"
 
 	"crychic/internal/hicli"
-	"crychic/internal/mediacodec"
 	"crychic/internal/msc"
 )
 
@@ -49,11 +48,9 @@ var (
 	ErrBioUnsupported               = errors.New("this homeserver does not support profile biographies")
 	ErrTimeZoneUnsupported          = errors.New("this homeserver does not support profile time zones")
 	ErrBannerUnsupported            = errors.New("this homeserver does not support profile banners")
-	ErrMediaTooLarge                = errors.New("file is larger than the media cache allows")
-	ErrImageTooLarge                = mediacodec.ErrImageTooLarge
-	ErrMediaBackoff                 = errors.New("media fetch in backoff")
-	ErrIgnoreSelf                   = errors.New("you cannot ignore yourself")
-	ErrDirectoryTimeout             = errors.New("the room directory did not respond")
+
+	ErrIgnoreSelf       = errors.New("you cannot ignore yourself")
+	ErrDirectoryTimeout = errors.New("the room directory did not respond")
 	// ErrCannotLeaveServerNoticeRoom maps M_CANNOT_LEAVE_SERVER_NOTICE_ROOM.
 	ErrCannotLeaveServerNoticeRoom = errors.New("the server notices room cannot be left")
 	ErrJumpDateNoMessages          = errors.New("no messages found around this date")
@@ -86,17 +83,6 @@ var (
 	// ErrInvalidPoll means a poll needs a question and 2 to 20 answers.
 	ErrInvalidPoll = errors.New("a poll needs a question and at least two answers")
 )
-
-// UploadTooLargeError reports a file over the upload size limit, detected
-// before any bytes are sent.
-type UploadTooLargeError struct {
-	Size  int64
-	Limit int64
-}
-
-func (e *UploadTooLargeError) Error() string {
-	return fmt.Sprintf("file is %d bytes, over the %d byte upload limit", e.Size, e.Limit)
-}
 
 // AuthServerErrorKind classifies structured homeserver discovery errors.
 type AuthServerErrorKind uint8

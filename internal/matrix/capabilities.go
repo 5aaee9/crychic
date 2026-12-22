@@ -209,7 +209,7 @@ func (s *Service) fetchServerCapabilities(ctx context.Context) {
 	s.mu.Lock()
 	s.serverCaps = sc
 	s.mu.Unlock()
-	s.media.setUploadSizeLimit(sc.UploadSizeLimit)
+	s.media.SetUploadSizeLimit(sc.UploadSizeLimit)
 	s.notify()
 }
 
@@ -220,5 +220,5 @@ func (s *Service) resetServerCapabilities() {
 		s.client.ForgetForcedUponLeave.Store(false)
 	}
 	s.mu.Unlock()
-	s.media.setUploadSizeLimit(0)
+	s.media.SetUploadSizeLimit(0)
 }

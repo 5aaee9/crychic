@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -27,7 +29,7 @@ func (r *draftComposerRecorder) SendText(_ context.Context, _ id.RoomID, text st
 	return nil
 }
 
-func (r *draftComposerRecorder) SendMedia(context.Context, id.RoomID, *matrix.UploadedMedia, string, bool, matrix.Relation) error {
+func (r *draftComposerRecorder) SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error {
 	return nil
 }
 

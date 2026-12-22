@@ -7,6 +7,8 @@ import (
 	"context"
 	"strings"
 
+	"crychic/internal/matrix/media"
+
 	"crychic/internal/config"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -1304,8 +1306,8 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		if tip == "" {
 			tip = alt
 		}
-		emoji := a.trackMedia(cx, func() matrix.MediaRef {
-			return matrix.MediaRef{MXC: mxc, Use: matrix.MediaEmoji, Size: customEmojiThumbMaxEdge}
+		emoji := a.trackMedia(cx, func() media.Ref {
+			return media.Ref{MXC: mxc, Use: media.Emoji, Size: customEmojiThumbMaxEdge}
 		}, nil)
 		attachment := core.View{
 			Label:   alt,

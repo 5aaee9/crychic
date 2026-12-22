@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -25,13 +27,13 @@ import (
 
 // inlineImageMaxEdge bounds timeline pictures. Attachment tiles and the
 // lightbox reuse these pixels while their own size loads.
-const inlineImageMaxEdge = matrix.InlineImageMaxEdge
+const inlineImageMaxEdge = media.InlineImageMaxEdge
 
 // fetchedMedia is a fetched picture with the ref it answers, since a
 // resource keeps its last value after its source changes.
 type fetchedMedia struct {
-	ref   matrix.MediaRef
-	media *matrix.MediaImage
+	ref   media.Ref
+	media *media.Image
 }
 
 // mediaHandle tracks one picture through the shared media cache: the cached
@@ -39,8 +41,8 @@ type fetchedMedia struct {
 type mediaHandle struct {
 	a        *App
 	svc      func() *matrix.Service
-	ref      func() matrix.MediaRef
-	fallback func() matrix.MediaRef
+	ref      func() media.Ref
+	fallback func() media.Ref
 	res      *core.Resource[fetchedMedia]
 	// progress is the running fetch's bytes so far, of total when known.
 	progress *core.Signal[mediaProgress]
@@ -58,22 +60,22 @@ func (h *mediaHandle) service() *matrix.Service {
 // trackMedia tracks the picture ref names. fallback, when set, names an
 // already-cached picture good enough to show instead, so ref is not fetched
 // while it is cached.
-func (a *App) trackMedia(cx *core.Scope, ref, fallback func() matrix.MediaRef) *mediaHandle {
+func (a *App) trackMedia(cx *core.Scope, ref, fallback func() media.Ref) *mediaHandle {
 	return a.trackMediaFor(cx, nil, ref, fallback)
 }
 
-func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fallback func() matrix.MediaRef) *mediaHandle {
+func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fallback func() media.Ref) *mediaHandle {
 	h := &mediaHandle{a: a, svc: svc, ref: ref, fallback: fallback, progress: core.NewSignal(cx, mediaProgress{})}
 	h.res = core.NewResource(
 		cx,
-		func() (matrix.MediaRef, bool) {
+		func() (media.Ref, bool) {
 			r := ref()
 			if r.MXC == "" || h.service() == nil || a.vectors.ready(h.cached()) {
-				return matrix.MediaRef{}, false
+				return media.Ref{}, false
 			}
 			return r, true
 		},
-		func(ctx context.Context, r matrix.MediaRef, _ core.ResourceInfo) (fetchedMedia, error) {
+		func(ctx context.Context, r media.Ref, _ core.ResourceInfo) (fetchedMedia, error) {
 			s := h.service()
 			if s == nil {
 				return fetchedMedia{ref: r}, nil
@@ -91,7 +93,7 @@ func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fal
 	return h
 }
 
-func (h *mediaHandle) cached() *matrix.MediaImage {
+func (h *mediaHandle) cached() *media.Image {
 	svc := h.service()
 	if svc == nil {
 		return nil
@@ -107,7 +109,7 @@ func (h *mediaHandle) cached() *matrix.MediaImage {
 }
 
 // Current returns the picture to show, or nil while there is none.
-func (h *mediaHandle) Current() *matrix.MediaImage {
+func (h *mediaHandle) Current() *media.Image {
 	if mi := h.cached(); h.a.vectors.ready(mi) {
 		return mi
 	}
@@ -221,7 +223,7 @@ func (h *mediaHandle) View(spec mediaViewSpec) core.Node {
 // The image stays mounted, hidden while there is no bitmap to show, so a
 // list cell reused for another picture updates it in place instead of
 // building it again.
-func (a *App) pictureView(current func() *matrix.MediaImage, spec mediaViewSpec, empty func(*core.Scope) core.Node) core.Node {
+func (a *App) pictureView(current func() *media.Image, spec mediaViewSpec, empty func(*core.Scope) core.Node) core.Node {
 	raster, vector := a.pictureParts(current)
 	image := core.Func(func(cx *core.Scope) core.Node {
 		// Until the picture decodes, its box shows a faint fill in place,
@@ -261,8 +263,8 @@ func (a *App) pictureView(current func() *matrix.MediaImage, spec mediaViewSpec,
 
 // pictureParts splits the picture current returns into the bitmap an image
 // shows and the parsed SVG drawn to pixels; neither while an SVG is unparsed.
-func (a *App) pictureParts(current func() *matrix.MediaImage) (raster func() *matrix.MediaImage, vector func() *core.SVG) {
-	raster = func() *matrix.MediaImage {
+func (a *App) pictureParts(current func() *media.Image) (raster func() *media.Image, vector func() *core.SVG) {
+	raster = func() *media.Image {
 		if mi := current(); mi != nil && mi.SVG == nil {
 			return mi
 		}
@@ -325,7 +327,7 @@ func (a *App) vectorView(doc func() *core.SVG, spec mediaViewSpec) core.Node {
 	}
 }
 
-func mediaImageSource(mi *matrix.MediaImage) core.ImageSource {
+func mediaImageSource(mi *media.Image) core.ImageSource {
 	switch {
 	case mi == nil:
 		return core.ImageSource{}
@@ -361,11 +363,11 @@ func (m *mediaState) clear() {
 type vectorDocs struct {
 	mu    sync.Mutex
 	order list.List
-	docs  map[*matrix.MediaImage]*list.Element
+	docs  map[*media.Image]*list.Element
 }
 
 type vectorDoc struct {
-	media *matrix.MediaImage
+	media *media.Image
 	svg   *core.SVG // nil when the document does not parse
 }
 
@@ -377,7 +379,7 @@ func (v *vectorDocs) clear() {
 }
 
 // peek returns mi's parsed document and whether mi was parsed at all.
-func (v *vectorDocs) peek(mi *matrix.MediaImage) (*core.SVG, bool) {
+func (v *vectorDocs) peek(mi *media.Image) (*core.SVG, bool) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	el, ok := v.docs[mi]
@@ -394,7 +396,7 @@ func (v *vectorDocs) peek(mi *matrix.MediaImage) (*core.SVG, bool) {
 
 // ready reports whether mi can be drawn now: a bitmap or animation, or an
 // SVG already parsed.
-func (v *vectorDocs) ready(mi *matrix.MediaImage) bool {
+func (v *vectorDocs) ready(mi *media.Image) bool {
 	if mi == nil {
 		return false
 	}
@@ -407,7 +409,7 @@ func (v *vectorDocs) ready(mi *matrix.MediaImage) bool {
 
 // parse returns mi's parsed document, parsing it unless that was done
 // before. It blocks, so callers run it off the UI thread.
-func (v *vectorDocs) parse(mi *matrix.MediaImage) *core.SVG {
+func (v *vectorDocs) parse(mi *media.Image) *core.SVG {
 	if doc, ok := v.peek(mi); ok {
 		return doc
 	}
@@ -415,7 +417,7 @@ func (v *vectorDocs) parse(mi *matrix.MediaImage) *core.SVG {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.docs == nil {
-		v.docs = make(map[*matrix.MediaImage]*list.Element)
+		v.docs = make(map[*media.Image]*list.Element)
 	}
 	if _, ok := v.docs[mi]; !ok {
 		v.docs[mi] = v.order.PushFront(&vectorDoc{media: mi, svg: doc})

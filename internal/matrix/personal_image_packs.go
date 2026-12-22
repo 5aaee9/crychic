@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"crychic/internal/matrix/media"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -75,10 +77,10 @@ func (s *Service) SavePersonalImageFile(ctx context.Context, code, filePath, fil
 		_ = f.Close()
 		return ErrImagePackNotImage
 	}
-	limit := min(s.media.uploadLimit(), maxImageDownloadBytes)
+	limit := min(s.media.UploadLimit(), media.MaxImageDownloadBytes)
 	if st.Size() > limit {
 		_ = f.Close()
-		return &UploadTooLargeError{Size: st.Size(), Limit: limit}
+		return &media.UploadTooLargeError{Size: st.Size(), Limit: limit}
 	}
 	var sniff [mediacodec.SniffBytes]byte
 	n, _ := f.ReadAt(sniff[:], 0)

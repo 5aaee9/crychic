@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
@@ -48,7 +50,7 @@ type lightboxTarget struct {
 	IsVideo          bool
 	// Thumb names the picture the timeline shows for the message, which
 	// stands in while the viewer loads its own.
-	Thumb           matrix.MediaRef
+	Thumb           media.Ref
 	Size            int64
 	Width           int
 	Height          int
@@ -75,7 +77,7 @@ func lightboxTargetFromMessage(m *state.Message) *lightboxTarget {
 		MIME:             m.MediaMime,
 		IsSticker:        m.IsSticker,
 		IsVideo:          isVideoMessage(m),
-		Thumb:            matrix.MessageMediaRef(m, inlineImageMaxEdge),
+		Thumb:            media.MessageMediaRef(m, inlineImageMaxEdge),
 		Size:             m.MediaSize,
 		Width:            m.MediaWidth,
 		Height:           m.MediaHeight,
@@ -710,7 +712,7 @@ var (
 // shows inline. Only a type it certainly cannot read gives a file card, so
 // a homeserver's thumbnail, whose type only its response tells, is tried.
 func showsPicture(m *state.Message) bool {
-	return canDecodeImage(matrix.MessageMediaRef(m, inlineImageMaxEdge).DecodedMIME()) != core.MediaUnsupported
+	return canDecodeImage(media.MessageMediaRef(m, inlineImageMaxEdge).DecodedMIME()) != core.MediaUnsupported
 }
 
 // playsMedia reports whether the platform's player may play m's video or

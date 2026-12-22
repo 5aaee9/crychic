@@ -13,6 +13,7 @@ import (
 	"slices"
 	"time"
 
+	"crychic/internal/matrix/media"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -36,7 +37,7 @@ func (s *Service) LocalCredentialProtection() custody.LocalCredentialProtection 
 }
 
 // Media returns the async MXC media & avatar manager.
-func (s *Service) Media() *MediaManager {
+func (s *Service) Media() *media.Manager {
 	return s.media
 }
 
@@ -258,9 +259,9 @@ func (s *Service) MediaCacheStats(ctx context.Context) (MediaCacheStats, error) 
 }
 
 // MediaMemoryStats returns current L1 in-memory media cache usage and limits.
-func (s *Service) MediaMemoryStats() MediaMemoryStats {
+func (s *Service) MediaMemoryStats() media.MemoryStats {
 	if s == nil {
-		return MediaMemoryStats{}
+		return media.MemoryStats{}
 	}
 	return s.Media().MemoryStats()
 }

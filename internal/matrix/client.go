@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"crychic/internal/matrix/media"
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/dbutil"
 	"golang.org/x/sync/singleflight"
@@ -72,7 +73,7 @@ type Service struct {
 	// lifecycle of whoever owns it. Guarded by mu.
 	onRestart func()
 
-	media    *MediaManager
+	media    *media.Manager
 	verifier *verifier
 
 	historySearch       historySearch
@@ -356,11 +357,11 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 		pickleKey,
 		s.handleEvent,
 	)
-	bindClientProxy(s.client.Client.Client, netproxy.Default().Proxy)
+	netproxy.BindClientProxy(s.client.Client.Client, netproxy.Default().Proxy)
 	s.client.InitialDeviceDisplayName = "Crychic Desktop"
 	s.applySendKeysTrust(s.prefs.Get().NeverSendToUnverifiedDevices)
 	s.client.LogoutFunc = s.handleSessionExpired
-	s.client.Client.UserAgent = userAgent()
+	s.client.Client.UserAgent = media.UserAgent()
 	s.observeHomeserverTLS(s.client.Client)
 	s.startNetMeter()
 	// Wrap after the meter, so the fault dial stays outermost and survives
@@ -389,8 +390,8 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 		s.sqlDB = nil
 		return err
 	}
-	s.media = newMediaManager(&hicliSession{svc: s}, s.cache, netproxy.Default())
-	for _, c := range s.media.clients() {
+	s.media = media.NewWithRouter(&hicliSession{svc: s}, s.cache, netproxy.Default())
+	for _, c := range s.media.Clients() {
 		s.net.meterClient(c)
 	}
 	if err := s.client.UpgradeDatabases(ctx); err != nil {

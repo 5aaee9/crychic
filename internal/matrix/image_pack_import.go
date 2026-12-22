@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 
+	"crychic/internal/matrix/media"
+
 	"golang.org/x/sync/errgroup"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
@@ -204,13 +206,13 @@ func (s *Service) uploadImagePack(ctx context.Context, staged *ImagePackImport, 
 	if s.media == nil {
 		return nil, mxerr.ErrClientUnavailable
 	}
-	limit := s.media.uploadLimit()
+	limit := s.media.UploadLimit()
 	var sent, total int64
-	for _, media := range staged.media {
-		if size := int64(len(media.data)); size > limit {
-			return nil, &UploadTooLargeError{Size: size, Limit: limit}
+	for _, asset := range staged.media {
+		if size := int64(len(asset.data)); size > limit {
+			return nil, &media.UploadTooLargeError{Size: size, Limit: limit}
 		}
-		total += int64(len(media.data))
+		total += int64(len(asset.data))
 	}
 	if report != nil {
 		report(ImagePackUploadProgress{Total: total})
@@ -234,7 +236,7 @@ func (s *Service) uploadImagePack(ctx context.Context, staged *ImagePackImport, 
 	group, groupCtx := errgroup.WithContext(ctx)
 	group.SetLimit(imagePackTransferConcurrency)
 	for idx, name := range names {
-		media := staged.media[name]
+		asset := staged.media[name]
 		group.Go(func() error {
 			if err := groupCtx.Err(); err != nil {
 				return err
@@ -243,7 +245,7 @@ func (s *Service) uploadImagePack(ctx context.Context, staged *ImagePackImport, 
 			if report != nil {
 				progress = func(n, _ int64) { setSent(idx, n) }
 			}
-			uri, _, err := s.media.uploadBytesWithProgress(groupCtx, media.data, media.mime, false, progress)
+			uri, _, err := s.media.UploadBytesWithProgress(groupCtx, asset.data, asset.mime, false, progress)
 			if err != nil {
 				return err
 			}
@@ -252,8 +254,8 @@ func (s *Service) uploadImagePack(ctx context.Context, staged *ImagePackImport, 
 			}
 			// Keep the image as the local copy of its MXC, so the picker
 			// shows the pack without downloading it back.
-			s.media.keepSentFile(groupCtx, mediaFileKey(uri, nil), FileRef{MIME: media.mime}.fileExt(), int64(len(media.data)), bytes.NewReader(media.data))
-			setSent(idx, int64(len(media.data)))
+			s.media.KeepSentFile(groupCtx, media.FileKey(uri, nil), media.FileRef{MIME: asset.mime}.FileExt(), int64(len(asset.data)), bytes.NewReader(asset.data))
+			setSent(idx, int64(len(asset.data)))
 			mu.Lock()
 			uploaded[name] = string(uri)
 			mu.Unlock()
@@ -401,7 +403,7 @@ func readImagePackZIP(ctx context.Context, filename string) (*ImagePackImport, m
 		if len(staged.media) == imagePackFileLimit {
 			return nil, nil, ErrImagePackTooLarge
 		}
-		blob, err := readEntry(field.name, maxImageDownloadBytes)
+		blob, err := readEntry(field.name, media.MaxImageDownloadBytes)
 		if err != nil {
 			return nil, nil, err
 		}

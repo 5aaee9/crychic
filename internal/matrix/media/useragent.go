@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"fmt"
@@ -30,10 +30,10 @@ type platformInfo struct {
 	osVersion string
 }
 
-// userAgent follows the "Name/Version (model; OS version; ...)" convention of
+// UserAgent follows the "Name/Version (model; OS version; ...)" convention of
 // native Matrix clients. MAS parses it to name the session after the device
 // model instead of showing an unknown device.
-func userAgent() string {
+func UserAgent() string {
 	return formatUserAgent(currentPlatform())
 }
 

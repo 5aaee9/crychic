@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"bytes"
@@ -79,11 +79,11 @@ func TestLocalSVGPreviewAndUploadMIME(t *testing.T) {
 func TestSVGMediaRefsFetchTheUpload(t *testing.T) {
 	t.Parallel()
 	const mxc = id.ContentURIString("mxc://example.org/v")
-	inline := MediaRef{MXC: mxc, MIME: "image/svg+xml", Use: MediaInline, Size: 720}.request()
+	inline := Ref{MXC: mxc, MIME: "image/svg+xml", Use: Inline, Size: 720}.request()
 	if inline.source != sourceOriginal || !inline.keep {
 		t.Fatalf("inline SVG request = %+v, want the kept upload", inline)
 	}
-	preview := MediaRef{MXC: mxc, MIME: "image/svg+xml", Use: MediaPreview, Size: 1600}.request()
+	preview := Ref{MXC: mxc, MIME: "image/svg+xml", Use: Preview, Size: 1600}.request()
 	if preview.source != sourceOriginal || preview.keep {
 		t.Fatalf("preview SVG request = %+v, want the upload, not kept", preview)
 	}
@@ -99,7 +99,7 @@ func TestFetchSVGWithoutMIMEFallsBackToDownload(t *testing.T) {
 		w.Header().Set("Content-Type", mediacodec.SVGMIME)
 		_, _ = w.Write([]byte(testSVG))
 	})
-	mi, err := mm.Fetch(context.Background(), MediaRef{MXC: "mxc://example.org/v", Use: MediaInline, Size: 720})
+	mi, err := mm.Fetch(context.Background(), Ref{MXC: "mxc://example.org/v", Use: Inline, Size: 720})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestUploadSVGRecordsSizeAndPrefillsTimeline(t *testing.T) {
 	if up.Content.MsgType != event.MsgImage || info.MimeType != mediacodec.SVGMIME || info.Width != 40 || info.Height != 20 {
 		t.Fatalf("content = %s %s %dx%d, want m.image image/svg+xml 40x20", up.Content.MsgType, info.MimeType, info.Width, info.Height)
 	}
-	ref := MediaRef{MXC: up.MXC, MIME: info.MimeType, Use: MediaInline, Size: InlineImageMaxEdge}
+	ref := Ref{MXC: up.MXC, MIME: info.MimeType, Use: Inline, Size: InlineImageMaxEdge}
 	if mi := mm.Peek(ref); mi == nil || string(mi.SVG) != testSVG {
 		t.Fatalf("timeline cache = %+v, want the uploaded SVG", mi)
 	}

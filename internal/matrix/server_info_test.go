@@ -344,14 +344,14 @@ func TestPublicHTTPClientRejectsLocalAddresses(t *testing.T) {
 
 	router := testProxyRouter()
 	router.Apply(config.ProxyPrefs{Mode: config.ProxyModeOff}, "")
-	noProxy := newPublicHTTPClient(router)
+	noProxy := netproxy.NewPublicHTTPClient(router)
 	if _, err := noProxy.Get(srv.URL); !errors.Is(err, federation.ErrIPFiltered) {
 		t.Fatalf("direct request to %s: err = %v, want ErrIPFiltered", srv.URL, err)
 	}
 
 	// The user's own proxy may live on a local address.
 	router.Apply(proxyPrefsFor(srv), "")
-	viaProxy := newPublicHTTPClient(router)
+	viaProxy := netproxy.NewPublicHTTPClient(router)
 	resp, err := viaProxy.Get("http://example.invalid/")
 	if err != nil {
 		t.Fatalf("request through a local proxy: %v", err)
@@ -365,7 +365,7 @@ func TestPublicHTTPClientRevokesOldProxyOnSwitch(t *testing.T) {
 	defer srv.Close()
 	router := testProxyRouter()
 	router.Apply(proxyPrefsFor(srv), "")
-	client := newPublicHTTPClient(router)
+	client := netproxy.NewPublicHTTPClient(router)
 	defer client.CloseIdleConnections()
 	resp, err := client.Get("http://example.invalid/")
 	if err != nil {

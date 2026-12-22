@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
@@ -37,7 +39,7 @@ func (s *voiceSpy) CreateVoiceFile() (*os.File, error) {
 	return os.CreateTemp(s.dir, "*.part")
 }
 
-func (s *voiceSpy) UploadVoice(_ context.Context, _ id.RoomID, path string, res voicemsg.Result, _ func(int64, int64)) (*matrix.UploadedMedia, error) {
+func (s *voiceSpy) UploadVoice(_ context.Context, _ id.RoomID, path string, res voicemsg.Result, _ func(int64, int64)) (*media.UploadedMedia, error) {
 	head := make([]byte, 4)
 	if f, err := os.Open(path); err == nil {
 		_, _ = f.Read(head)
@@ -46,10 +48,10 @@ func (s *voiceSpy) UploadVoice(_ context.Context, _ id.RoomID, path string, res 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.header, s.result, s.path = string(head), res, path
-	return &matrix.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgAudio}}, nil
+	return &media.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgAudio}}, nil
 }
 
-func (s *voiceSpy) SendMedia(_ context.Context, rid id.RoomID, _ *matrix.UploadedMedia, _ string, _ bool, rel matrix.Relation) error {
+func (s *voiceSpy) SendMedia(_ context.Context, rid id.RoomID, _ *media.UploadedMedia, _ string, _ bool, rel matrix.Relation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sent = append(s.sent, rid)
@@ -175,12 +177,12 @@ func TestVoiceMessagePlays(t *testing.T) {
 		})
 	})
 	wav := filepath.Join(t.TempDir(), "voice.wav")
-	var fetched []matrix.FileRef
+	var fetched []media.FileRef
 	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	a.voiceFileFn = func(_ context.Context, ref matrix.FileRef) (matrix.PlayableAudio, error) {
+	a.voiceFileFn = func(_ context.Context, ref media.FileRef) (media.PlayableAudio, error) {
 		fetched = append(fetched, ref)
-		return matrix.PlayableAudio{Path: wav}, nil
+		return media.PlayableAudio{Path: wav}, nil
 	}
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Environment(core.Environment{Audio: true}))
 	app.AudioDurations = map[string]time.Duration{wav: 2 * time.Second}
@@ -231,8 +233,8 @@ func TestVoiceMessageScrubDrag(t *testing.T) {
 	wav := filepath.Join(t.TempDir(), "scrub.wav")
 	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	a.voiceFileFn = func(_ context.Context, _ matrix.FileRef) (matrix.PlayableAudio, error) {
-		return matrix.PlayableAudio{Path: wav}, nil
+	a.voiceFileFn = func(_ context.Context, _ media.FileRef) (media.PlayableAudio, error) {
+		return media.PlayableAudio{Path: wav}, nil
 	}
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Environment(core.Environment{Audio: true}))
 	app.AudioDurations = map[string]time.Duration{wav: 10 * time.Second}

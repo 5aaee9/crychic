@@ -17,6 +17,8 @@ import (
 	"slices"
 	"sync"
 
+	"crychic/internal/matrix/media"
+
 	"golang.org/x/sync/errgroup"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -69,7 +71,7 @@ func (s *Service) DownloadRoomImagePack(ctx context.Context, roomID id.RoomID, k
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	target, err := attachmentTarget(dir, filename)
+	target, err := media.AttachmentTarget(dir, filename)
 	if err != nil {
 		return "", err
 	}
@@ -264,7 +266,7 @@ func fetchImagePackMedia(ctx context.Context, sources []imagePackMediaSource, fe
 			if err != nil {
 				return fmt.Errorf("%s: %w", source.uri, err)
 			}
-			if len(image) > maxImageDownloadBytes {
+			if len(image) > media.MaxImageDownloadBytes {
 				return ErrImagePackTooLarge
 			}
 			if len(image) == 0 {

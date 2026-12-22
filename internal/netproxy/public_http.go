@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package netproxy
 
 import (
 	"context"
@@ -13,26 +13,28 @@ import (
 
 	"maunium.net/go/mautrix/federation"
 
-	"crychic/internal/netproxy"
+	"net/url"
+
+	"crychic/internal/netfault"
 )
 
-// newPublicHTTPClient connects only to public addresses, checked on every
+// NewPublicHTTPClient connects only to public addresses, checked on every
 // connection so redirects and DNS answers cannot reach the local network.
 // A proxy the user configured is trusted, and it makes the connections
 // itself.
-func newPublicHTTPClient(r *netproxy.Router) *http.Client {
-	return newPolicyHTTPClient(r, federation.DefaultAllowIP)
+func NewPublicHTTPClient(r *Router) *http.Client {
+	return NewPolicyHTTPClient(r, federation.DefaultAllowIP)
 }
 
-func newPolicyHTTPClient(r *netproxy.Router, allowIP func(net.IP) bool) *http.Client {
+func NewPolicyHTTPClient(r *Router, allowIP func(net.IP) bool) *http.Client {
 	if r == nil {
-		r = netproxy.Default()
+		r = Default()
 	}
-	transport := netproxy.CloneDefaultTransport()
+	transport := CloneDefaultTransport()
 	transport.Proxy = r.Proxy
 	direct := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	if allowIP != nil {
-		filtered := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: ipFilterControl(allowIP)}
+		filtered := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: IPFilterControl(allowIP)}
 		transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
 			if r.IsActiveProxyDialAddr(addr) {
 				return direct.DialContext(ctx, network, addr)
@@ -45,7 +47,7 @@ func newPolicyHTTPClient(r *netproxy.Router, allowIP func(net.IP) bool) *http.Cl
 	return &http.Client{Transport: transport}
 }
 
-func ipFilterControl(allowIP func(net.IP) bool) func(network, address string, _ syscall.RawConn) error {
+func IPFilterControl(allowIP func(net.IP) bool) func(network, address string, _ syscall.RawConn) error {
 	return func(_, address string, _ syscall.RawConn) error {
 		host, _, err := net.SplitHostPort(address)
 		if err != nil {
@@ -55,5 +57,14 @@ func ipFilterControl(allowIP func(net.IP) bool) func(network, address string, _ 
 			return fmt.Errorf("%w to %s", federation.ErrIPFiltered, host)
 		}
 		return nil
+	}
+}
+
+func BindClientProxy(c *http.Client, proxy func(*http.Request) (*url.URL, error)) {
+	if c.Transport == nil {
+		c.Transport = CloneDefaultTransport()
+	}
+	if t := netfault.BaseTransport(c); t != nil {
+		t.Proxy = proxy
 	}
 }

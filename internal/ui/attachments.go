@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
@@ -351,14 +353,14 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 			}}}
 		},
 		Then: func(cx *core.Scope) core.Node {
-			ref := func(size int) matrix.MediaRef {
+			ref := func(size int) media.Ref {
 				if !shown() {
-					return matrix.MediaRef{}
+					return media.Ref{}
 				}
-				return matrix.MessageMediaRef(msgAt(), size)
+				return media.MessageMediaRef(msgAt(), size)
 			}
 			// Reuse cached timeline pixels instead of requesting the tile size again.
-			picture := a.trackMedia(cx, func() matrix.MediaRef { return ref(attachmentTileMaxEdge) }, func() matrix.MediaRef { return ref(inlineImageMaxEdge) })
+			picture := a.trackMedia(cx, func() media.Ref { return ref(attachmentTileMaxEdge) }, func() media.Ref { return ref(inlineImageMaxEdge) })
 			openLightbox := func() {
 				if m := msgAt(); !a.mediaShown(m) {
 					a.revealMedia(m)
@@ -753,12 +755,12 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 		}
 		return sent
 	}
-	imageRef := func() matrix.MediaRef {
+	imageRef := func() media.Ref {
 		p := previewAt()
 		if p == nil || p.ImageMXC == "" || !a.mediaShown(parentAt()) {
-			return matrix.MediaRef{}
+			return media.Ref{}
 		}
-		return matrix.MediaRef{MXC: p.ImageMXC, File: p.ImageFile, MIME: p.ImageMime, Use: matrix.MediaInline, Size: int(uiPt(linkPreviewThumbSize)) * 2}
+		return media.Ref{MXC: p.ImageMXC, File: p.ImageFile, MIME: p.ImageMime, Use: media.Inline, Size: int(uiPt(linkPreviewThumbSize)) * 2}
 	}
 	fallbackIcon := func(*core.Scope) core.Node {
 		return core.Icon{

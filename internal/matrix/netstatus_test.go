@@ -234,8 +234,9 @@ func TestApplyNetworkProxyHotSwitchesClient(t *testing.T) {
 		router.Apply(prefs, "")
 		s.ApplyNetworkProxy()
 		identityClient := s.identityHTTPClient()
-		for _, client := range append(s.media.clients(), s.client.Client.Client, identityClient) {
-			if route == "direct" && (client == s.media.publicClient || client == identityClient) {
+		clients := s.media.Clients()
+		for _, client := range append(clients, s.client.Client.Client, identityClient) {
+			if route == "direct" && (client == clients[len(clients)-1] || client == identityClient) {
 				continue
 			}
 			resp, err := client.Get(target)
@@ -348,5 +349,24 @@ func TestSyncStatusUsesFailureInsteadOfDisplayText(t *testing.T) {
 	s.handleEvent(&jsoncmd.SyncStatus{Type: jsoncmd.SyncStatusOK})
 	if got, problem := s.ConnState(); got != connstate.Online || problem != connstate.ProblemNone {
 		t.Fatalf("sync recovery: %v, %v", got, problem)
+	}
+}
+
+func TestNoteSyncOKReportsRecovery(t *testing.T) {
+	t.Parallel()
+	m := newNetMeter()
+	defer m.stop()
+	if m.noteSyncOK() {
+		t.Error("a sync answer with no failures before it counted as a recovery")
+	}
+	m.failed()
+	if !m.noteSyncOK() {
+		t.Error("the first answer after a failed sync did not count as a recovery")
+	}
+	m.mu.Lock()
+	m.startErr = connstate.Failure{State: connstate.Offline, Problem: connstate.ProblemNoNetwork}
+	m.mu.Unlock()
+	if !m.noteSyncOK() {
+		t.Error("the first answer after a failed start did not count as a recovery")
 	}
 }

@@ -5,12 +5,14 @@ package ui
 
 import (
 	"context"
-	"crychic/internal/locales"
-	"crychic/internal/matrix"
-	"crychic/internal/state"
 	"slices"
 	"strconv"
 	"time"
+
+	"crychic/internal/locales"
+	"crychic/internal/matrix"
+	"crychic/internal/matrix/media"
+	"crychic/internal/state"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -43,12 +45,12 @@ func (a *App) messageReactionMenuBar(
 			return ""
 		}
 		isCustom := func() bool { return isMXCReactionKey(keyAt()) }
-		customImg := a.trackMedia(cx, func() matrix.MediaRef {
+		customImg := a.trackMedia(cx, func() media.Ref {
 			k := keyAt()
 			if !isMXCReactionKey(k) {
-				return matrix.MediaRef{}
+				return media.Ref{}
 			}
-			return matrix.MediaRef{MXC: id.ContentURIString(k), Use: matrix.MediaEmoji, Size: customEmojiThumbMaxEdge}
+			return media.Ref{MXC: id.ContentURIString(k), Use: media.Emoji, Size: customEmojiThumbMaxEdge}
 		}, nil)
 		return base.MenuItem{
 			LabelFunc: func() string { return locales.ReactionReactEmoji(cx, keyAt()) },

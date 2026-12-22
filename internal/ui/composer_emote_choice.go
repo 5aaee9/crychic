@@ -7,6 +7,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
+	"crychic/internal/matrix/media"
+
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 )
@@ -133,9 +135,9 @@ func (a *App) composerEmoteChoiceBar(cx *core.Scope, cs *composerState) core.Nod
 }
 
 func (a *App) emoteChoiceButton(cx *core.Scope, cs *composerState, itemAt func() emoteChoiceItem) core.Node {
-	image := a.trackMedia(cx, func() matrix.MediaRef {
+	image := a.trackMedia(cx, func() media.Ref {
 		em := itemAt().cand.Emoji
-		return matrix.MediaRef{MXC: em.URL, MIME: em.MIME, Use: matrix.MediaEmoji, Size: customEmojiThumbMaxEdge}
+		return media.Ref{MXC: em.URL, MIME: em.MIME, Use: media.Emoji, Size: customEmojiThumbMaxEdge}
 	}, nil)
 	token := func() string { return ":" + itemAt().cand.Token + ":" }
 	return core.View{

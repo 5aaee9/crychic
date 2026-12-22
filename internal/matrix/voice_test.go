@@ -4,14 +4,8 @@
 package matrix
 
 import (
-	"bytes"
-	"context"
 	"encoding/json/v2"
-	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -72,49 +66,5 @@ func TestApplyMessageMediaReadsVoice(t *testing.T) {
 	}
 	if p := BuildMessagePreview(plain, "", true); p.Kind != state.PreviewAudio {
 		t.Fatalf("audio preview kind = %v", p.Kind)
-	}
-}
-
-func TestPlayableAudioFileDecodesOggOnce(t *testing.T) {
-	t.Parallel()
-	var ogg bytes.Buffer
-	enc, err := voicemsg.NewEncoder(&ogg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := enc.Write(make([]int16, 48000)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := enc.Close(); err != nil {
-		t.Fatal(err)
-	}
-	files := map[string][]byte{"/voice": ogg.Bytes(), "/song": []byte("ID3 not ogg")}
-	var requests atomic.Int32
-	mm, _ := newCachedMediaManager(t, 1<<24, func(w http.ResponseWriter, r *http.Request) {
-		requests.Add(1)
-		_, _ = w.Write(files["/"+filepath.Base(r.URL.Path)])
-	})
-	ctx := context.Background()
-	voice := FileRef{MXC: "mxc://example.org/voice", MIME: "audio/ogg"}
-	first, err := mm.PlayableAudioFile(ctx, voice, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := first.Path
-	if len(first.Waveform) == 0 {
-		t.Fatal("decoding measured no waveform")
-	}
-	head, err := os.ReadFile(path)
-	if err != nil || filepath.Ext(path) != ".wav" || string(head[:4]) != "RIFF" {
-		t.Fatalf("playable copy %q is no WAV: %v", path, err)
-	}
-	if again, err := mm.PlayableAudioFile(ctx, voice, nil); err != nil || again.Path != path || requests.Load() != 1 {
-		t.Fatalf("second call = %q, %v after %d requests; want the cached %q", again.Path, err, requests.Load(), path)
-	}
-
-	song := FileRef{MXC: "mxc://example.org/song", Name: "song.mp3", MIME: "audio/mpeg"}
-	other, err := mm.PlayableAudioFile(ctx, song, nil)
-	if err != nil || filepath.Ext(other.Path) != ".mp3" {
-		t.Fatalf("other audio = %q, %v; want its own copy", other.Path, err)
 	}
 }

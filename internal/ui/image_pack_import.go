@@ -11,6 +11,8 @@ import (
 	"os"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -235,7 +237,7 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 			IsSticker:    true,
 			ReadOnly:     true,
 			GalleryIndex: idx,
-			Thumb:        matrix.MediaRef{MXC: pic.MXC, Use: matrix.MediaInline, Size: stickerThumbMaxEdge},
+			Thumb:        media.Ref{MXC: pic.MXC, Use: media.Inline, Size: stickerThumbMaxEdge},
 		})
 		return idx
 	}
@@ -442,16 +444,16 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 }
 
 func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic func() matrix.ImagePackPreviewImage, onPress func()) core.Node {
-	media := a.trackMedia(cx, func() matrix.MediaRef {
-		return matrix.MediaRef{MXC: getPic().MXC, Use: matrix.MediaInline, Size: stickerThumbMaxEdge}
+	handle := a.trackMedia(cx, func() media.Ref {
+		return media.Ref{MXC: getPic().MXC, Use: media.Inline, Size: stickerThumbMaxEdge}
 	}, nil)
-	svgRes := core.NewResource(cx, func() (*matrix.MediaImage, bool) {
+	svgRes := core.NewResource(cx, func() (*media.Image, bool) {
 		pic := getPic()
 		if len(pic.Data) == 0 || pic.MIME != "image/svg+xml" {
 			return nil, false
 		}
-		return &matrix.MediaImage{SVG: pic.Data}, true
-	}, func(_ context.Context, m *matrix.MediaImage, _ core.ResourceInfo) (*matrix.MediaImage, error) {
+		return &media.Image{SVG: pic.Data}, true
+	}, func(_ context.Context, m *media.Image, _ core.ResourceInfo) (*media.Image, error) {
 		a.vectors.parse(m)
 		return m, nil
 	})
@@ -497,10 +499,10 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 							return len(pic.Data) > 0 && pic.MIME == "image/svg+xml"
 						},
 						Then: func(*core.Scope) core.Node {
-							return a.pictureView(func() *matrix.MediaImage { m, _ := svgRes.Get(); return m }, mediaViewSpec{Fit: core.Contain, Style: core.Style{Width: core.Pt(uiPt(40)), Height: core.Pt(uiPt(40))}, Placeholder: placeholder}, nil)
+							return a.pictureView(func() *media.Image { m, _ := svgRes.Get(); return m }, mediaViewSpec{Fit: core.Contain, Style: core.Style{Width: core.Pt(uiPt(40)), Height: core.Pt(uiPt(40))}, Placeholder: placeholder}, nil)
 						},
 						Else: func(*core.Scope) core.Node {
-							return media.View(mediaViewSpec{
+							return handle.View(mediaViewSpec{
 								Fit:         core.Contain,
 								Style:       core.Style{Width: core.Pt(uiPt(40)), Height: core.Pt(uiPt(40))},
 								Placeholder: placeholder,

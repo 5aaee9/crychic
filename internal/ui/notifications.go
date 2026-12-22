@@ -9,6 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"maunium.net/go/mautrix/id"
@@ -172,7 +174,7 @@ func (a *App) OnNotification(n matrix.Notification) {
 			},
 		}
 		svc := a.accountService(n.AccountID)
-		var iconRef, imageRef matrix.MediaRef
+		var iconRef, imageRef media.Ref
 		if prefs.ShowContent && svc != nil {
 			if n.AvatarMXC != "" && cx.Env().CanNotificationIcon() {
 				iconRef = avatarMediaRef(n.AvatarMXC)
@@ -192,7 +194,7 @@ func (a *App) OnNotification(n matrix.Notification) {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), notificationImageWait)
 			var wg sync.WaitGroup
-			fetch := func(ref matrix.MediaRef, dst *core.ImageSource) {
+			fetch := func(ref media.Ref, dst *core.ImageSource) {
 				if ref.MXC != "" {
 					wg.Go(func() {
 						mi, _ := svc.Media().Fetch(ctx, ref)

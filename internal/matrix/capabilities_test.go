@@ -180,23 +180,6 @@ func TestRoomUpgradeTarget(t *testing.T) {
 	}
 }
 
-func TestUploadLimit(t *testing.T) {
-	t.Parallel()
-	m := &MediaManager{}
-	m.setUploadSizeLimit(1024)
-	if limit := m.uploadLimit(); limit != 1024 {
-		t.Fatalf("uploadLimit = %d", limit)
-	}
-	m.setUploadSizeLimit(4 * maxUploadBytes)
-	if limit := m.uploadLimit(); limit != maxUploadBytes {
-		t.Fatalf("server limit above the local cap = %d, want %d", limit, maxUploadBytes)
-	}
-	m.setUploadSizeLimit(0)
-	if limit := m.uploadLimit(); limit != maxUploadBytes {
-		t.Fatalf("unknown server limit = %d, want %d", limit, maxUploadBytes)
-	}
-}
-
 func TestParseDelayedEventsSupportWithoutCapabilities(t *testing.T) {
 	t.Parallel()
 	versions := &mautrix.RespVersions{UnstableFeatures: map[string]bool{"org.matrix.msc4140": true}}

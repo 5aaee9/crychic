@@ -12,6 +12,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
@@ -1741,7 +1743,7 @@ func (s *sendKeySpy) SendText(_ context.Context, room id.RoomID, text string, re
 	return nil
 }
 
-func (s *sendKeySpy) SendMedia(context.Context, id.RoomID, *matrix.UploadedMedia, string, bool, matrix.Relation) error {
+func (s *sendKeySpy) SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error {
 	return nil
 }
 

@@ -5,9 +5,11 @@ package ui
 
 import (
 	"context"
+	"time"
+
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
-	"time"
+	"crychic/internal/matrix/media"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -48,12 +50,12 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 		})
 	})
 
-	preview := a.trackMedia(cx, func() matrix.MediaRef {
+	preview := a.trackMedia(cx, func() media.Ref {
 		t := a.saveEmojiTarget.Get()
 		if t == nil || t.LocalPath != "" {
-			return matrix.MediaRef{}
+			return media.Ref{}
 		}
-		return matrix.MediaRef{MXC: t.MXC, Use: matrix.MediaInline, Size: customEmojiThumbMaxEdge}
+		return media.Ref{MXC: t.MXC, Use: media.Inline, Size: customEmojiThumbMaxEdge}
 	}, nil)
 
 	localPreview := core.NewResource(
@@ -65,8 +67,8 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 			}
 			return t.LocalPath, true
 		},
-		func(_ context.Context, path string, _ core.ResourceInfo) (*matrix.MediaImage, error) {
-			mi, err := matrix.DecodeLocalMedia(path, customEmojiThumbMaxEdge)
+		func(_ context.Context, path string, _ core.ResourceInfo) (*media.Image, error) {
+			mi, err := media.DecodeLocalMedia(path, customEmojiThumbMaxEdge)
 			if err == nil && mi != nil && mi.SVG != nil {
 				a.vectors.parse(mi)
 			}
@@ -174,7 +176,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 		}
 	}
 	localPic := a.pictureView(
-		func() *matrix.MediaImage {
+		func() *media.Image {
 			if mi, ok := localPreview.Get(); ok {
 				return mi
 			}

@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"crychic/internal/matrix/uia"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -227,7 +229,7 @@ type App struct {
 	// voicePlay plays voice messages; made on first use.
 	voicePlay *voicePlayer
 	// voiceFileFn replaces MediaManager.PlayableAudioFile in tests.
-	voiceFileFn func(ctx context.Context, ref matrix.FileRef) (matrix.PlayableAudio, error)
+	voiceFileFn func(ctx context.Context, ref media.FileRef) (media.PlayableAudio, error)
 	// sendPollFn and canCreatePollFn stand in for the homeserver in tests.
 	sendPollFn             func(ctx context.Context, roomID id.RoomID, draft matrix.PollDraft, rel matrix.Relation) error
 	canCreatePollFn        func(roomID id.RoomID) bool

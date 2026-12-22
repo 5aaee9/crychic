@@ -3,7 +3,7 @@
 
 //go:build !darwin && !linux
 
-package matrix
+package media
 
 import "runtime"
 

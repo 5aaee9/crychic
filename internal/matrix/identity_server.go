@@ -228,7 +228,7 @@ func (s *Service) identityHTTPClient() *http.Client {
 	s.identityMu.Lock()
 	defer s.identityMu.Unlock()
 	if s.identityHTTP == nil {
-		s.identityHTTP = newPublicHTTPClient(netproxy.Default())
+		s.identityHTTP = netproxy.NewPublicHTTPClient(netproxy.Default())
 		s.identityHTTP.Timeout = 30 * time.Second
 		s.identityHTTP.CheckRedirect = func(_ *http.Request, via []*http.Request) error {
 			if len(via) > 0 && via[0].Header.Get("Authorization") != "" {

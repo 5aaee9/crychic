@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"bytes"
@@ -25,6 +25,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"crychic/internal/netproxy"
+	"crychic/internal/voicemsg"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix"
@@ -54,20 +57,20 @@ func makeTestGIF(t *testing.T, frames int) []byte {
 
 func TestMediaManagerPeekAnimatedAndStatic(t *testing.T) {
 	t.Parallel()
-	mm := NewMediaManager(nil, nil)
+	mm := New(nil, nil)
 	mxc := id.ContentURIString("mxc://example.org/anim1")
 	raw := makeTestGIF(t, 2)
-	mm.storeMem(mediaMemKey(mxc, 64), &MediaImage{Animated: raw})
+	mm.storeMem(mediaMemKey(mxc, 64), &Image{Animated: raw})
 
-	got := mm.Peek(MediaRef{MXC: mxc, Use: MediaEmoji, Size: 64})
+	got := mm.Peek(Ref{MXC: mxc, Use: Emoji, Size: 64})
 	if got == nil || !bytes.Equal(got.Animated, raw) || got.RGBA != nil {
 		t.Fatalf("Peek = %+v, want animated bytes", got)
 	}
 }
 
-// newServedMediaManager returns a logged-in MediaManager whose homeserver is
+// newServedMediaManager returns a logged-in Manager whose homeserver is
 // handler.
-// fakeMediaSession is a mediaSession backed by a plain mautrix client,
+// fakeMediaSession is a Session backed by a plain mautrix client,
 // standing in for the hicli-backed session in media tests.
 type fakeMediaSession struct {
 	cli *mautrix.Client
@@ -84,7 +87,7 @@ func (f *fakeMediaSession) UploadMedia(ctx context.Context, req *mautrix.ReqUplo
 	return f.cli.UploadMedia(ctx, *req)
 }
 
-func newServedMediaManager(t *testing.T, handler http.HandlerFunc) *MediaManager {
+func newServedMediaManager(t *testing.T, handler http.HandlerFunc) *Manager {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
@@ -92,7 +95,7 @@ func newServedMediaManager(t *testing.T, handler http.HandlerFunc) *MediaManager
 	if err != nil {
 		t.Fatal(err)
 	}
-	return newMediaManager(&fakeMediaSession{cli: cli}, nil, testProxyRouter())
+	return NewWithRouter(&fakeMediaSession{cli: cli}, nil, netproxy.NewRouter(netproxy.WithGetenv(func(string) string { return "" }), netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy { return netproxy.SystemProxy{} })))
 }
 
 func TestUploadMediaSerializesIsAnimated(t *testing.T) {
@@ -193,7 +196,7 @@ func TestFetchFallsBackToDownloadWhenThumbnailUnsupported(t *testing.T) {
 		_, _ = w.Write(raw)
 	})
 
-	avatar := MediaRef{MXC: "mxc://example.org/a", Use: MediaAvatar, Size: 96}
+	avatar := Ref{MXC: "mxc://example.org/a", Use: Avatar, Size: 96}
 	mi, err := mm.Fetch(context.Background(), avatar)
 	if err != nil {
 		t.Fatal(err)
@@ -218,7 +221,7 @@ func TestFetchMissingMediaDownloadsOnceThenBacksOff(t *testing.T) {
 		w.WriteHeader(http.StatusNotFound)
 	})
 	ctx := context.Background()
-	gone := MediaRef{MXC: "mxc://example.org/gone", Use: MediaInline, Size: 720}
+	gone := Ref{MXC: "mxc://example.org/gone", Use: Inline, Size: 720}
 	if _, err := mm.Fetch(ctx, gone); err == nil {
 		t.Fatal("Fetch of missing media succeeded")
 	}
@@ -240,7 +243,7 @@ func TestFetchUnreachableRemoteSkipsDownload(t *testing.T) {
 		requests.Add(1)
 		w.WriteHeader(http.StatusBadGateway)
 	})
-	if _, err := mm.Fetch(context.Background(), MediaRef{MXC: "mxc://down.example/x", Use: MediaAvatar, Size: 96}); err == nil {
+	if _, err := mm.Fetch(context.Background(), Ref{MXC: "mxc://down.example/x", Use: Avatar, Size: 96}); err == nil {
 		t.Fatal("Fetch through an unreachable remote succeeded")
 	}
 	if n := requests.Load(); n != 1 {
@@ -263,9 +266,9 @@ func TestFetchAnimatedInlineImageSharesOneOriginalDownload(t *testing.T) {
 		_, _ = w.Write(raw)
 	})
 
-	anim := MediaRef{MXC: "mxc://example.org/anim", MIME: "image/gif", Use: MediaInline, Size: 64}
+	anim := Ref{MXC: "mxc://example.org/anim", MIME: "image/gif", Use: Inline, Size: 64}
 	const callers = 4
-	results := make(chan *MediaImage, callers)
+	results := make(chan *Image, callers)
 	for range callers {
 		go func() {
 			mi, err := mm.Fetch(context.Background(), anim)
@@ -297,7 +300,7 @@ func TestFetchWithProgressReportsToEverySharedCaller(t *testing.T) {
 		<-release
 		_, _ = w.Write(raw)
 	})
-	ref := MediaRef{MXC: "mxc://example.org/p", Use: MediaOriginal}
+	ref := Ref{MXC: "mxc://example.org/p", Use: Original}
 	const callers = 2
 	var last [callers]atomic.Int64
 	done := make(chan error, callers)
@@ -344,20 +347,20 @@ func TestMediaRefChoosesSourceAndRetention(t *testing.T) {
 	const mxc = id.ContentURIString("mxc://example.org/p")
 	tests := []struct {
 		name     string
-		ref      MediaRef
+		ref      Ref
 		source   mediaSource
 		animated bool
 		keep     bool
 	}{
-		{"static inline", MediaRef{MXC: mxc, MIME: "image/png", Use: MediaInline, Size: 720}, sourceThumbnailScale, false, true},
-		{"animated inline", MediaRef{MXC: mxc, MIME: "image/gif", Use: MediaInline, Size: 720}, sourceOriginal, true, true},
-		{"static gif per is_animated", MediaRef{MXC: mxc, MIME: "image/gif", Animated: new(false), Use: MediaInline, Size: 720}, sourceThumbnailScale, false, true},
-		{"apng per is_animated", MediaRef{MXC: mxc, MIME: "image/png", Animated: new(true), Use: MediaInline, Size: 720}, sourceOriginal, true, true},
-		{"encrypted inline", MediaRef{MXC: mxc, File: &event.EncryptedFileInfo{}, Use: MediaInline, Size: 720}, sourceOriginal, false, true},
-		{"emoji", MediaRef{MXC: mxc, MIME: "image/png", Use: MediaEmoji, Size: 64}, sourceOriginal, true, true},
-		{"avatar", MediaRef{MXC: mxc, Use: MediaAvatar, Size: 96}, sourceThumbnailCrop, false, true},
-		{"preview", MediaRef{MXC: mxc, Use: MediaPreview, Size: 1600}, sourceThumbnailScale, false, false},
-		{"original", MediaRef{MXC: mxc, Use: MediaOriginal}, sourceOriginal, false, false},
+		{"static inline", Ref{MXC: mxc, MIME: "image/png", Use: Inline, Size: 720}, sourceThumbnailScale, false, true},
+		{"animated inline", Ref{MXC: mxc, MIME: "image/gif", Use: Inline, Size: 720}, sourceOriginal, true, true},
+		{"static gif per is_animated", Ref{MXC: mxc, MIME: "image/gif", Animated: new(false), Use: Inline, Size: 720}, sourceThumbnailScale, false, true},
+		{"apng per is_animated", Ref{MXC: mxc, MIME: "image/png", Animated: new(true), Use: Inline, Size: 720}, sourceOriginal, true, true},
+		{"encrypted inline", Ref{MXC: mxc, File: &event.EncryptedFileInfo{}, Use: Inline, Size: 720}, sourceOriginal, false, true},
+		{"emoji", Ref{MXC: mxc, MIME: "image/png", Use: Emoji, Size: 64}, sourceOriginal, true, true},
+		{"avatar", Ref{MXC: mxc, Use: Avatar, Size: 96}, sourceThumbnailCrop, false, true},
+		{"preview", Ref{MXC: mxc, Use: Preview, Size: 1600}, sourceThumbnailScale, false, false},
+		{"original", Ref{MXC: mxc, Use: Original}, sourceOriginal, false, false},
 	}
 	for _, tc := range tests {
 		req := tc.ref.request()
@@ -368,7 +371,7 @@ func TestMediaRefChoosesSourceAndRetention(t *testing.T) {
 
 	const thumb = id.ContentURIString("mxc://example.org/t")
 	enc := &event.EncryptedFileInfo{}
-	withThumb := MediaRef{MXC: mxc, File: enc, MIME: "image/jpeg", Use: MediaInline, Size: 720, ThumbMXC: thumb, ThumbFile: enc}
+	withThumb := Ref{MXC: mxc, File: enc, MIME: "image/jpeg", Use: Inline, Size: 720, ThumbMXC: thumb, ThumbFile: enc}
 	if req := withThumb.request(); req.mxc != thumb {
 		t.Errorf("encrypted inline with a thumbnail fetches %q, want the thumbnail", req.mxc)
 	}
@@ -378,7 +381,7 @@ func TestMediaRefChoosesSourceAndRetention(t *testing.T) {
 		t.Errorf("animated encrypted inline fetches %q, want the upload, as thumbnails drop animation", req.mxc)
 	}
 	preview := withThumb
-	preview.Use = MediaPreview
+	preview.Use = Preview
 	if req := preview.request(); req.mxc != mxc {
 		t.Errorf("encrypted preview fetches %q, want the upload", req.mxc)
 	}
@@ -399,17 +402,17 @@ func TestMakeThumbnail(t *testing.T) {
 	if err := png.Encode(&buf, photo); err != nil {
 		t.Fatal(err)
 	}
-	thumb := makeThumbnail(buf.Bytes())
-	if thumb == nil || thumb.mime != "image/jpeg" || thumb.width != 800 || thumb.height != 600 {
+	thumb := MakeThumbnail(buf.Bytes())
+	if thumb == nil || thumb.MIME != "image/jpeg" || thumb.Width != 800 || thumb.Height != 600 {
 		t.Fatalf("thumbnail of an opaque 1600x1200 photo = %+v, want an 800x600 JPEG", thumb)
 	}
-	if cfg, format, err := image.DecodeConfig(bytes.NewReader(thumb.data)); err != nil || format != "jpeg" || cfg.Width != 800 {
+	if cfg, format, err := image.DecodeConfig(bytes.NewReader(thumb.Data)); err != nil || format != "jpeg" || cfg.Width != 800 {
 		t.Fatalf("thumbnail decodes as %v %q %v", cfg, format, err)
 	}
-	if makeThumbnail(encodeTestPNG(t, 640, 480)) != nil {
+	if MakeThumbnail(encodeTestPNG(t, 640, 480)) != nil {
 		t.Fatal("thumbnail made for a picture that fits the thumbnail size")
 	}
-	if makeThumbnail(makeTestGIF(t, 2)) != nil {
+	if MakeThumbnail(makeTestGIF(t, 2)) != nil {
 		t.Fatal("thumbnail made for an animation")
 	}
 }
@@ -421,7 +424,7 @@ func TestUploadThumbnailPlainAndEncrypted(t *testing.T) {
 		types = append(types, r.Header.Get("Content-Type"))
 		_, _ = w.Write([]byte(`{"content_uri":"mxc://example.org/thumb"}`))
 	})
-	thumb := &pictureThumbnail{data: []byte("jpeg"), mime: "image/jpeg", width: 8, height: 6}
+	thumb := &Thumbnail{Data: []byte("jpeg"), MIME: "image/jpeg", Width: 8, Height: 6}
 	var plain, encrypted event.FileInfo
 	if err := mm.uploadThumbnail(context.Background(), &plain, thumb, false); err != nil {
 		t.Fatal(err)
@@ -476,25 +479,25 @@ func TestDecodeBMP32AndLightboxFetch(t *testing.T) {
 	if px := got.RGBAAt(200, 100); px != (color.RGBA{0x12, 0x34, 0x56, 0xff}) {
 		t.Fatalf("pixel = %v, want opaque {18 52 86 255}", px)
 	}
-	if thumb := makeThumbnail(raw); thumb == nil || thumb.width != 800 || thumb.height != 400 {
-		t.Fatalf("makeThumbnail(bmp32) = %+v, want 800x400 thumbnail", thumb)
+	if thumb := MakeThumbnail(raw); thumb == nil || thumb.Width != 800 || thumb.Height != 400 {
+		t.Fatalf("MakeThumbnail(bmp32) = %+v, want 800x400 thumbnail", thumb)
 	}
 
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "image/bmp")
 		_, _ = w.Write(raw)
 	})
-	mi, err := mm.Fetch(context.Background(), MediaRef{
+	mi, err := mm.Fetch(context.Background(), Ref{
 		MXC:  "mxc://example.org/pasted.bmp",
 		MIME: "image/bmp",
-		Use:  MediaPreview,
+		Use:  Preview,
 		Size: 500,
 	})
 	if err != nil || mi == nil || mi.RGBA == nil {
-		t.Fatalf("Fetch(MediaPreview BMP) = %+v, %v; want decoded RGBA", mi, err)
+		t.Fatalf("Fetch(Preview BMP) = %+v, %v; want decoded RGBA", mi, err)
 	}
 	if mi.RGBA.Rect.Dx() != 500 || mi.RGBA.Rect.Dy() != 250 {
-		t.Fatalf("Fetch(MediaPreview BMP) size = %v, want 500x250", mi.RGBA.Rect)
+		t.Fatalf("Fetch(Preview BMP) size = %v, want 500x250", mi.RGBA.Rect)
 	}
 }
 
@@ -506,7 +509,7 @@ func TestDecodeFailurePreservesErrorAndAvoidsBackoffMasking(t *testing.T) {
 		w.Header().Set("Content-Type", "application/octet-stream")
 		_, _ = w.Write([]byte("not an image format"))
 	})
-	ref := MediaRef{MXC: "mxc://example.org/unknown", Use: MediaOriginal}
+	ref := Ref{MXC: "mxc://example.org/unknown", Use: Original}
 
 	_, err1 := mm.Fetch(context.Background(), ref)
 	if !errors.Is(err1, image.ErrFormat) {
@@ -520,7 +523,7 @@ func TestDecodeFailurePreservesErrorAndAvoidsBackoffMasking(t *testing.T) {
 		t.Fatalf("server hits = %d, want 1 (negative cache should avoid re-downloading)", hits.Load())
 	}
 
-	// When undecodable bytes are already in the disk cache (e.g. stored by MediaInline),
+	// When undecodable bytes are already in the disk cache (e.g. stored by Inline),
 	// a pixel fetch returns the decode error directly without re-downloading.
 	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 0)
 	if err != nil {
@@ -537,7 +540,7 @@ func TestDecodeFailurePreservesErrorAndAvoidsBackoffMasking(t *testing.T) {
 	if err := store.PutMedia(context.Background(), mediaOrigDiskKey(mxc, false), "image/avif", []byte("not an image format")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mmCached.Fetch(context.Background(), MediaRef{MXC: mxc, Use: MediaOriginal}); !errors.Is(err, image.ErrFormat) {
+	if _, err := mmCached.Fetch(context.Background(), Ref{MXC: mxc, Use: Original}); !errors.Is(err, image.ErrFormat) {
 		t.Fatalf("cached Fetch err = %v, want image.ErrFormat", err)
 	}
 	if cachedHits.Load() != 0 {
@@ -548,7 +551,7 @@ func TestDecodeFailurePreservesErrorAndAvoidsBackoffMasking(t *testing.T) {
 	mm404 := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 	})
-	ref404 := MediaRef{MXC: "mxc://example.org/missing", Use: MediaOriginal}
+	ref404 := Ref{MXC: "mxc://example.org/missing", Use: Original}
 	if _, err := mm404.Fetch(context.Background(), ref404); err == nil {
 		t.Fatal("first 404 Fetch succeeded, want error")
 	}
@@ -578,7 +581,7 @@ func TestUploadMediaKeepsSentFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	mm := NewMediaManager(&fakeMediaSession{cli: cli}, store)
+	mm := New(&fakeMediaSession{cli: cli}, store)
 	path := filepath.Join(t.TempDir(), "notes.txt")
 	if err := os.WriteFile(path, []byte("hello"), 0o600); err != nil {
 		t.Fatal(err)
@@ -675,28 +678,28 @@ func TestSentPictureServesEveryUseLocally(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, encrypt := range []bool{false, true} {
-		sender := NewMediaManager(&fakeMediaSession{cli: cli}, store)
+		sender := New(&fakeMediaSession{cli: cli}, store)
 		sender.SetKeepSentMedia(true)
 		up, err := sender.UploadMedia(context.Background(), path, "photo.png", "", encrypt, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
 		// A fresh manager has nothing in memory, as after a restart.
-		mm := NewMediaManager(&fakeMediaSession{cli: cli}, store)
+		mm := New(&fakeMediaSession{cli: cli}, store)
 		info := up.Content.Info
-		inline := MediaRef{MXC: up.MXC, File: up.Content.File, MIME: info.MimeType, Use: MediaInline, Size: InlineImageMaxEdge}
+		inline := Ref{MXC: up.MXC, File: up.Content.File, MIME: info.MimeType, Use: Inline, Size: InlineImageMaxEdge}
 		if info.ThumbnailFile != nil {
 			inline.ThumbMXC, inline.ThumbFile = info.ThumbnailFile.URL, info.ThumbnailFile
 		}
 		for _, tc := range []struct {
-			ref        MediaRef
+			ref        Ref
 			maxW, maxH int
 		}{
 			{inline, 800, 800},
-			{MediaRef{MXC: up.MXC, File: up.Content.File, MIME: info.MimeType, Use: MediaAvatar, Size: 96}, 96, 96},
-			{MediaRef{MXC: up.MXC, File: up.Content.File, MIME: info.MimeType, Use: MediaOriginal}, 1600, 900},
+			{Ref{MXC: up.MXC, File: up.Content.File, MIME: info.MimeType, Use: Avatar, Size: 96}, 96, 96},
+			{Ref{MXC: up.MXC, File: up.Content.File, MIME: info.MimeType, Use: Original}, 1600, 900},
 		} {
-			if encrypt && tc.ref.Use == MediaAvatar {
+			if encrypt && tc.ref.Use == Avatar {
 				continue // Avatars are never encrypted.
 			}
 			mi, err := mm.Fetch(context.Background(), tc.ref)
@@ -704,14 +707,14 @@ func TestSentPictureServesEveryUseLocally(t *testing.T) {
 				t.Fatalf("encrypt=%v use=%d: %v", encrypt, tc.ref.Use, err)
 			}
 			w, h := mi.size(t)
-			if w > tc.maxW || h > tc.maxH || (tc.ref.Use == MediaAvatar && w != h) {
+			if w > tc.maxW || h > tc.maxH || (tc.ref.Use == Avatar && w != h) {
 				t.Fatalf("encrypt=%v use=%d: %dx%d, want within %dx%d", encrypt, tc.ref.Use, w, h, tc.maxW, tc.maxH)
 			}
 		}
 	}
 }
 
-func (mi *MediaImage) size(t *testing.T) (int, int) {
+func (mi *Image) size(t *testing.T) (int, int) {
 	t.Helper()
 	if mi.RGBA != nil {
 		return mi.RGBA.Bounds().Dx(), mi.RGBA.Bounds().Dy()
@@ -749,10 +752,10 @@ func TestInvalidateOriginalClearsBackoffAndDiskCache(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mm := NewMediaManager(&fakeMediaSession{cli: cli}, store)
+	mm := New(&fakeMediaSession{cli: cli}, store)
 
 	mxc := id.ContentURIString("mxc://example.org/retry-orig")
-	ref := MediaRef{MXC: mxc, Use: MediaOriginal}
+	ref := Ref{MXC: mxc, Use: Original}
 	if _, err := mm.Fetch(ctx, ref); err == nil {
 		t.Fatal("initial Fetch succeeded, want error")
 	}
@@ -802,7 +805,7 @@ func TestInvalidateMediaFileRemovesCachedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mm := NewMediaManager(&fakeMediaSession{cli: cli}, store)
+	mm := New(&fakeMediaSession{cli: cli}, store)
 
 	ref := FileRef{MXC: "mxc://example.org/vid", Name: "clip.mp4", MIME: "video/mp4"}
 	if _, err := mm.MediaFile(ctx, ref, nil); err != nil {
@@ -820,5 +823,254 @@ func TestInvalidateMediaFileRemovesCachedFile(t *testing.T) {
 	}
 	if hits.Load() != 2 {
 		t.Fatalf("hits = %d, want 2", hits.Load())
+	}
+}
+
+func TestMediaManagerLRUAndByteBound(t *testing.T) {
+	t.Parallel()
+	mm := New(nil, nil)
+	mm.mem = newMemPool(3, 1024)
+
+	img1 := image.NewRGBA(image.Rect(0, 0, 10, 10)) // 400 bytes
+	img2 := image.NewRGBA(image.Rect(0, 0, 10, 10)) // 400 bytes
+	img3 := image.NewRGBA(image.Rect(0, 0, 10, 10)) // 400 bytes
+
+	u1 := id.ContentURIString("mxc://example.org/1")
+	u2 := id.ContentURIString("mxc://example.org/2")
+	u3 := id.ContentURIString("mxc://example.org/3")
+
+	mm.storeMem(avatarCacheKey(u1, 96), &Image{RGBA: img1})
+	mm.storeMem(avatarCacheKey(u2, 96), &Image{RGBA: img2})
+	// Promote u1 so u2 becomes LRU.
+	if got := mm.Peek(Ref{MXC: u1, Use: Avatar, Size: 96}).RGBA; got != img1 {
+		t.Fatalf("expected img1 hit")
+	}
+	// Adding u3 pushes total bytes to 1200 > 1024, so LRU (u2) must be evicted while u1 stays.
+	mm.storeMem(avatarCacheKey(u3, 96), &Image{RGBA: img3})
+
+	if mm.Peek(Ref{MXC: u2, Use: Avatar, Size: 96}) != nil {
+		t.Fatal("expected LRU entry u2 to be evicted")
+	}
+	if mm.Peek(Ref{MXC: u1, Use: Avatar, Size: 96}).RGBA != img1 {
+		t.Fatal("expected recently accessed u1 to remain")
+	}
+	if mm.Peek(Ref{MXC: u3, Use: Avatar, Size: 96}).RGBA != img3 {
+		t.Fatal("expected newest u3 to remain")
+	}
+
+	mm.Clear()
+	if mm.Peek(Ref{MXC: u1, Use: Avatar, Size: 96}) != nil || mm.Peek(Ref{MXC: u3, Use: Avatar, Size: 96}) != nil {
+		t.Fatal("expected Clear() to empty L1 memory cache")
+	}
+}
+
+func TestFetchAvatarKeepsRequestedSize(t *testing.T) {
+	t.Parallel()
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1200, 600))); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	uri := id.ContentURIString("mxc://example.org/big")
+	if err := store.PutMedia(ctx, avatarCacheKey(uri, 96), "image/png", buf.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+
+	mi, err := New(nil, store).Fetch(ctx, Ref{MXC: uri, Use: Avatar, Size: 96})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The UI decodes an avatar's bytes at the size it shows it.
+	if !bytes.Equal(mi.Still, buf.Bytes()) || mi.RGBA != nil {
+		t.Fatalf("avatar = %d still bytes, RGBA %v; want the cached bytes", len(mi.Still), mi.RGBA != nil)
+	}
+}
+
+func TestLightboxImagesStayOutOfMemoryCache(t *testing.T) {
+	t.Parallel()
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 5000, 1000))); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	uri := id.ContentURIString("mxc://example.org/photo")
+	for _, key := range []string{imageDiskKey(uri, false, 720), imageDiskKey(uri, false, 1600), "img:orig:" + string(uri)} {
+		if err := store.PutMedia(ctx, key, "image/png", buf.Bytes()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mm := New(nil, store)
+
+	if mi, err := mm.Fetch(ctx, Ref{MXC: uri, Use: Preview, Size: 1600}); err != nil || mi.RGBA.Bounds().Dx() != 1600 {
+		t.Fatalf("preview = %v, %v; want 1600px wide", mi, err)
+	}
+	if mi, err := mm.Fetch(ctx, Ref{MXC: uri, Use: Original}); err != nil || mi.RGBA.Bounds().Dx() != maxOriginalEdge {
+		t.Fatalf("original = %v, %v; want it bounded to %dpx", mi, err, maxOriginalEdge)
+	}
+	if b := mm.MemoryStats().Bytes; b != 0 {
+		t.Fatalf("L1 holds %d bytes after lightbox loads, want 0", b)
+	}
+
+	inline := Ref{MXC: uri, MIME: "image/png", Use: Inline, Size: 720}
+	if _, err := mm.Fetch(ctx, inline); err != nil {
+		t.Fatal(err)
+	}
+	if mm.Peek(inline) == nil {
+		t.Fatal("inline fetch did not keep the timeline image in L1")
+	}
+}
+
+func TestBackoffForHTTPStatus(t *testing.T) {
+	t.Parallel()
+	if d := backoffForHTTPStatus(http.StatusNotFound, ""); d != permanentBackoff {
+		t.Fatalf("404 backoff = %v, want %v", d, permanentBackoff)
+	}
+	if d := backoffForHTTPStatus(http.StatusGone, ""); d != permanentBackoff {
+		t.Fatalf("410 backoff = %v, want %v", d, permanentBackoff)
+	}
+	if d := backoffForHTTPStatus(http.StatusTooManyRequests, "30"); d != 30*time.Second {
+		t.Fatalf("429 Retry-After=30 backoff = %v, want 30s", d)
+	}
+	if d := backoffForHTTPStatus(http.StatusTooManyRequests, "9999"); d != 5*time.Minute {
+		t.Fatalf("429 clamped backoff = %v, want 5m", d)
+	}
+	if d := backoffForHTTPStatus(http.StatusBadGateway, ""); d != transientBackoff {
+		t.Fatalf("502 backoff = %v, want %v", d, transientBackoff)
+	}
+	// Retry-After may also be an HTTP-date.
+	future := time.Now().Add(2 * time.Minute).UTC().Format(http.TimeFormat)
+	if d := backoffForHTTPStatus(http.StatusTooManyRequests, future); d < 90*time.Second || d > 2*time.Minute {
+		t.Fatalf("429 date backoff = %v, want about 2m", d)
+	}
+	past := time.Now().Add(-time.Minute).UTC().Format(http.TimeFormat)
+	if d := backoffForHTTPStatus(http.StatusTooManyRequests, past); d != transientBackoff {
+		t.Fatalf("429 past date backoff = %v, want %v", d, transientBackoff)
+	}
+}
+
+func TestSanitizeFilename(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{"report.pdf", "report.pdf"},
+		{"../../etc/passwd", "passwd"},
+		{`C:\Users\alice\notes.txt`, "notes.txt"},
+		{"   ", "attachment"},
+		{"..", "attachment"},
+		{"invoice\u202efdp.exe", "invoicefdp.exe"},
+		{"a\u200bb\x00.txt", "ab.txt"},
+	}
+	for _, tc := range tests {
+		if got := SanitizeFilename(tc.in); got != tc.want {
+			t.Fatalf("SanitizeFilename(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+func TestDecodeLocalMediaAndMIME(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	imgPath := filepath.Join(dir, "sample.png")
+	src := image.NewRGBA(image.Rect(0, 0, 200, 100))
+	src.SetRGBA(0, 0, color.RGBA{R: 120, G: 180, B: 240, A: 255})
+	f, err := os.Create(imgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, src); err != nil {
+		f.Close()
+		t.Fatal(err)
+	}
+	f.Close()
+
+	thumb, err := DecodeLocalMedia(imgPath, 80)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := thumb.RGBA.Bounds(); b.Dx() != 80 || b.Dy() != 40 {
+		t.Fatalf("thumb size = %dx%d, want 80x40", b.Dx(), b.Dy())
+	}
+
+	rf, err := os.Open(imgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rf.Close()
+	if got := detectUploadMIME(rf, "sample.bin", ""); got != "image/png" {
+		t.Fatalf("detectUploadMIME = %q, want image/png", got)
+	}
+}
+func TestUploadLimit(t *testing.T) {
+	t.Parallel()
+	m := &Manager{}
+	m.SetUploadSizeLimit(1024)
+	if limit := m.UploadLimit(); limit != 1024 {
+		t.Fatalf("uploadLimit = %d", limit)
+	}
+	m.SetUploadSizeLimit(4 * maxUploadBytes)
+	if limit := m.UploadLimit(); limit != maxUploadBytes {
+		t.Fatalf("server limit above the local cap = %d, want %d", limit, maxUploadBytes)
+	}
+	m.SetUploadSizeLimit(0)
+	if limit := m.UploadLimit(); limit != maxUploadBytes {
+		t.Fatalf("unknown server limit = %d, want %d", limit, maxUploadBytes)
+	}
+}
+
+func TestPlayableAudioFileDecodesOggOnce(t *testing.T) {
+	t.Parallel()
+	var ogg bytes.Buffer
+	enc, err := voicemsg.NewEncoder(&ogg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := enc.Write(make([]int16, 48000)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := enc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{"/voice": ogg.Bytes(), "/song": []byte("ID3 not ogg")}
+	var requests atomic.Int32
+	mm, _ := newCachedMediaManager(t, 1<<24, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		_, _ = w.Write(files["/"+filepath.Base(r.URL.Path)])
+	})
+	ctx := context.Background()
+	voice := FileRef{MXC: "mxc://example.org/voice", MIME: "audio/ogg"}
+	first, err := mm.PlayableAudioFile(ctx, voice, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := first.Path
+	if len(first.Waveform) == 0 {
+		t.Fatal("decoding measured no waveform")
+	}
+	head, err := os.ReadFile(path)
+	if err != nil || filepath.Ext(path) != ".wav" || string(head[:4]) != "RIFF" {
+		t.Fatalf("playable copy %q is no WAV: %v", path, err)
+	}
+	if again, err := mm.PlayableAudioFile(ctx, voice, nil); err != nil || again.Path != path || requests.Load() != 1 {
+		t.Fatalf("second call = %q, %v after %d requests; want the cached %q", again.Path, err, requests.Load(), path)
+	}
+
+	song := FileRef{MXC: "mxc://example.org/song", Name: "song.mp3", MIME: "audio/mpeg"}
+	other, err := mm.PlayableAudioFile(ctx, song, nil)
+	if err != nil || filepath.Ext(other.Path) != ".mp3" {
+		t.Fatalf("other audio = %q, %v; want its own copy", other.Path, err)
 	}
 }

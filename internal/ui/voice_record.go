@@ -14,6 +14,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/microphone"
 	"maunium.net/go/mautrix/id"
@@ -27,8 +29,8 @@ import (
 // voiceSender stores, uploads, and sends a recorded voice message.
 type voiceSender interface {
 	CreateVoiceFile() (*os.File, error)
-	UploadVoice(context.Context, id.RoomID, string, voicemsg.Result, func(sent, total int64)) (*matrix.UploadedMedia, error)
-	SendMedia(context.Context, id.RoomID, *matrix.UploadedMedia, string, bool, matrix.Relation) error
+	UploadVoice(context.Context, id.RoomID, string, voicemsg.Result, func(sent, total int64)) (*media.UploadedMedia, error)
+	SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error
 }
 
 // voicePhase is where a composer's voice recording is.
@@ -367,7 +369,7 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 		if err == nil && res.Duration < minVoiceDuration {
 			err = errVoiceTooShort
 		}
-		var media *matrix.UploadedMedia
+		var media *media.UploadedMedia
 		if err == nil {
 			media, err = sender.UploadVoice(ctx, room, rec.path, res, nil)
 		}

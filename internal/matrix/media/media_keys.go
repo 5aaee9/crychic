@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"errors"
@@ -55,7 +55,7 @@ func mediaOrigDiskKey(mxc id.ContentURIString, encrypted bool) string {
 
 var (
 	errNoMedia      = errors.New("missing media URI")
-	errNoMediaCache = errors.New("media cache unavailable")
+	ErrNoMediaCache = errors.New("media cache unavailable")
 )
 
 // mediaSource is the homeserver endpoint a fetch downloads from.
@@ -123,7 +123,7 @@ func imageRequest(mxc id.ContentURIString, encFile *event.EncryptedFileInfo, max
 	}
 	return mediaRequest{
 		mxc: mxc, encFile: encFile, memKey: imageMemKey(mxc, maxEdge), diskKey: imageDiskKey(mxc, encFile != nil, maxEdge),
-		source: source, maxEdge: maxEdge, keep: keep, maxBytes: maxImageDownloadBytes, timeout: 30 * time.Second,
+		source: source, maxEdge: maxEdge, keep: keep, maxBytes: MaxImageDownloadBytes, timeout: 30 * time.Second,
 	}
 }
 
@@ -135,7 +135,7 @@ func uploadRequest(mxc id.ContentURIString, encFile *event.EncryptedFileInfo, ma
 	}
 	return mediaRequest{
 		mxc: mxc, encFile: encFile, memKey: mediaMemKey(mxc, maxEdge), diskKey: mediaOrigDiskKey(mxc, encFile != nil),
-		source: sourceOriginal, maxEdge: maxEdge, animated: true, keep: true, maxBytes: maxImageDownloadBytes, timeout: 30 * time.Second,
+		source: sourceOriginal, maxEdge: maxEdge, animated: true, keep: true, maxBytes: MaxImageDownloadBytes, timeout: 30 * time.Second,
 	}
 }
 
@@ -152,7 +152,7 @@ func originalRequest(mxc id.ContentURIString, encFile *event.EncryptedFileInfo) 
 }
 
 // peek returns the L1 entry under key without I/O and promotes it.
-func (m *MediaManager) peek(key string) *MediaImage {
+func (m *Manager) peek(key string) *Image {
 	if m == nil {
 		return nil
 	}
@@ -161,40 +161,40 @@ func (m *MediaManager) peek(key string) *MediaImage {
 	return m.memGetLocked(key)
 }
 
-// MediaUse is what a picture is shown as. It decides where the picture is
+// Use is what a picture is shown as. It decides where the picture is
 // fetched from and whether it stays in memory.
-type MediaUse uint8
+type Use uint8
 
 const (
-	// MediaInline is a picture in the timeline, a tile or a pack icon,
+	// Inline is a picture in the timeline, a tile or a pack icon,
 	// bounded by Size and kept in memory. Animated formats play.
-	MediaInline MediaUse = iota
-	// MediaAvatar is a square avatar cropped to Size pixels.
-	MediaAvatar
-	// MediaEmoji is a custom emoji or sticker: the original upload, which
+	Inline Use = iota
+	// Avatar is a square avatar cropped to Size pixels.
+	Avatar
+	// Emoji is a custom emoji or sticker: the original upload, which
 	// plays when animated whatever its MIME type says.
-	MediaEmoji
-	// MediaPreview is a large picture shown one at a time, bounded by Size
+	Emoji
+	// Preview is a large picture shown one at a time, bounded by Size
 	// and not kept in memory, so it does not evict the timeline's pictures.
-	MediaPreview
-	// MediaOriginal is the upload itself, at most 4096 pixels a side, not
+	Preview
+	// Original is the upload itself, at most 4096 pixels a side, not
 	// kept in memory.
-	MediaOriginal
+	Original
 )
 
-// MediaRef names a picture and how it is shown.
-type MediaRef struct {
+// Ref names a picture and how it is shown.
+type Ref struct {
 	MXC  id.ContentURIString
 	File *event.EncryptedFileInfo
 	// MIME is the event's info.mimetype, when known.
 	MIME string
 	// Animated is the event's info.is_animated, when set.
 	Animated *bool
-	Use      MediaUse
+	Use      Use
 	// Size bounds the picture's longer side in pixels.
 	Size int
 	// ThumbMXC and ThumbFile name the thumbnail an encrypted picture's
-	// event carries, which MediaInline shows instead of downloading and
+	// event carries, which Inline shows instead of downloading and
 	// decrypting the whole upload: the homeserver cannot thumbnail
 	// ciphertext.
 	ThumbMXC  id.ContentURIString
@@ -204,15 +204,15 @@ type MediaRef struct {
 
 // MessageMediaRef names the picture an image, sticker or video message
 // shows: a video shows its thumbnail, and its MXC is empty when it has none.
-func MessageMediaRef(m *state.Message, size int) MediaRef {
+func MessageMediaRef(m *state.Message, size int) Ref {
 	if m.IsVideo() {
-		return MediaRef{MXC: m.MediaThumbMXC, File: m.MediaThumbFile, MIME: m.MediaThumbMime, Use: MediaInline, Size: size}
+		return Ref{MXC: m.MediaThumbMXC, File: m.MediaThumbFile, MIME: m.MediaThumbMime, Use: Inline, Size: size}
 	}
-	use := MediaInline
+	use := Inline
 	if m.IsSticker {
-		use = MediaEmoji
+		use = Emoji
 	}
-	return MediaRef{
+	return Ref{
 		MXC: m.MediaMXC, File: m.MediaFile, MIME: m.MediaMime, Animated: m.MediaAnimated, Use: use, Size: size,
 		ThumbMXC: m.MediaThumbMXC, ThumbFile: m.MediaThumbFile, ThumbMIME: m.MediaThumbMime,
 	}
@@ -221,7 +221,7 @@ func MessageMediaRef(m *state.Message, size int) MediaRef {
 // DecodedMIME returns the media type of the picture ref's request decodes,
 // or "" when the homeserver makes it as a thumbnail, whose type only its
 // response tells.
-func (ref MediaRef) DecodedMIME() string {
+func (ref Ref) DecodedMIME() string {
 	req := ref.request()
 	switch {
 	case req.source != sourceOriginal:
@@ -232,20 +232,20 @@ func (ref MediaRef) DecodedMIME() string {
 	return ref.MIME
 }
 
-func (ref MediaRef) request() mediaRequest {
+func (ref Ref) request() mediaRequest {
 	switch ref.Use {
-	case MediaAvatar:
+	case Avatar:
 		return avatarRequest(ref.MXC, ref.Size)
-	case MediaEmoji:
+	case Emoji:
 		return uploadRequest(ref.MXC, ref.File, ref.Size)
-	case MediaPreview:
+	case Preview:
 		if mediacodec.IsVectorMIME(ref.MIME) {
 			return originalRequest(ref.MXC, ref.File)
 		}
 		req := imageRequest(ref.MXC, ref.File, ref.Size, false)
 		req.pixels = true
 		return req
-	case MediaOriginal:
+	case Original:
 		req := originalRequest(ref.MXC, ref.File)
 		req.pixels = true
 		return req

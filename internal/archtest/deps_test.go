@@ -35,7 +35,7 @@ var forbidden = map[string][]string{
 }
 
 // matrixFeatures is ordered from dependencies to their consumers.
-var matrixFeatures = []string{"matrix/mxerr", "matrix/lru", "matrix/delayed", "matrix/uia", "matrix/sticky", "matrix/calls"}
+var matrixFeatures = []string{"matrix/mxerr", "matrix/lru", "matrix/delayed", "matrix/uia", "matrix/media", "matrix/sticky", "matrix/calls"}
 
 // mediaCodecOwner is the one package, with its subpackages, whose
 // production code may import the codecs in mediaCodecImports; every other package goes through it, so

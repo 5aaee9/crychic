@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"bytes"
@@ -29,7 +29,7 @@ type mediaFetchResult struct {
 // fetchMediaURL downloads reqURL into memory. expectedSize and
 // onProgress serve the file-download path (Content-Length mostly
 // unknown); pass 0 and nil for plain media fetches.
-func (m *MediaManager) fetchMediaURL(ctx context.Context, client *http.Client, reqURL, token string, maxBytes, expectedSize int64, onProgress func(downloaded, total int64)) mediaFetchResult {
+func (m *Manager) fetchMediaURL(ctx context.Context, client *http.Client, reqURL, token string, maxBytes, expectedSize int64, onProgress func(downloaded, total int64)) mediaFetchResult {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return mediaFetchResult{backoff: transientBackoff}
@@ -121,21 +121,21 @@ func (f failedFetch) error() error {
 	return ErrMediaBackoff
 }
 
-func (m *MediaManager) markFailed(key string, backoff time.Duration) {
+func (m *Manager) markFailed(key string, backoff time.Duration) {
 	m.setFailed(key, backoff, nil, false)
 }
 
-func (m *MediaManager) markFailedWithErr(key string, backoff time.Duration, err error) {
+func (m *Manager) markFailedWithErr(key string, backoff time.Duration, err error) {
 	m.setFailed(key, backoff, err, false)
 }
 
 // markNetworkFailed records a failure of the connection itself, which
 // ClearTransientFailures drops once the connection returns.
-func (m *MediaManager) markNetworkFailed(key string, backoff time.Duration) {
+func (m *Manager) markNetworkFailed(key string, backoff time.Duration) {
 	m.setFailed(key, backoff, nil, true)
 }
 
-func (m *MediaManager) setFailed(key string, backoff time.Duration, err error, transient bool) {
+func (m *Manager) setFailed(key string, backoff time.Duration, err error, transient bool) {
 	if backoff <= 0 {
 		backoff = transientBackoff
 	}
@@ -159,7 +159,7 @@ func (m *MediaManager) setFailed(key string, backoff time.Duration, err error, t
 // ClearTransientFailures lets media that failed for a passing reason load
 // again at once. The connection calls it when it recovers, so pictures that
 // failed while offline do not wait out their backoff once it is back.
-func (m *MediaManager) ClearTransientFailures() {
+func (m *Manager) ClearTransientFailures() {
 	if m == nil {
 		return
 	}

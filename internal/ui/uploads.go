@@ -15,13 +15,14 @@ import (
 	"strconv"
 	"strings"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
 	"crychic/internal/mediacodec"
 )
 
@@ -43,11 +44,11 @@ type pendingUpload struct {
 	Size      int64
 	Temporary bool
 	IsImage   bool
-	Thumb     *matrix.MediaImage
+	Thumb     *media.Image
 	Status    uploadStatus
 	Sent      int64
 	Total     int64
-	Uploaded  *matrix.UploadedMedia
+	Uploaded  *media.UploadedMedia
 	Err       error
 	cancel    context.CancelFunc
 }
@@ -162,7 +163,7 @@ func (a *App) unlistUpload(uploadID int) {
 }
 
 func uploadFailureText(cx *core.Scope, err error) string {
-	var tooLarge *matrix.UploadTooLargeError
+	var tooLarge *media.UploadTooLargeError
 	if errors.As(err, &tooLarge) {
 		return locales.UploadTooLarge(cx, formatByteSize(tooLarge.Limit))
 	}
@@ -190,8 +191,8 @@ func uploadTransferSubtitle(cx *core.Scope, it downloadItem) string {
 // localThumbnail decodes the composer preview of a local picture, or
 // returns nil when the file is not one it can draw. It blocks, so callers
 // run it off the UI thread.
-func (a *App) localThumbnail(path string) *matrix.MediaImage {
-	mi, err := matrix.DecodeLocalMedia(path, 88)
+func (a *App) localThumbnail(path string) *media.Image {
+	mi, err := media.DecodeLocalMedia(path, 88)
 	if err != nil || mi.SVG != nil && a.vectors.parse(mi) == nil {
 		return nil
 	}
@@ -684,10 +685,10 @@ func (a *App) roomUploadReadiness(target composerTarget) (total, active, failed 
 	return total, active, failed
 }
 
-func (a *App) readyUploads(target composerTarget) []*matrix.UploadedMedia {
+func (a *App) readyUploads(target composerTarget) []*media.UploadedMedia {
 	a.ulMu.RLock()
 	defer a.ulMu.RUnlock()
-	var ready []*matrix.UploadedMedia
+	var ready []*media.UploadedMedia
 	for _, upload := range a.uploads {
 		if upload.target() == target && upload.Status == uploadDone && upload.Uploaded != nil {
 			ready = append(ready, upload.Uploaded)
@@ -698,11 +699,11 @@ func (a *App) readyUploads(target composerTarget) []*matrix.UploadedMedia {
 
 // Only consume the exact uploads sent. A user can add a file or edit an
 // image while a gallery is being prepared, even reusing the same upload ID.
-func (a *App) consumeUploads(target composerTarget, uploads []*matrix.UploadedMedia) {
+func (a *App) consumeUploads(target composerTarget, uploads []*media.UploadedMedia) {
 	if len(uploads) == 0 {
 		return
 	}
-	sent := make(map[*matrix.UploadedMedia]bool, len(uploads))
+	sent := make(map[*media.UploadedMedia]bool, len(uploads))
 	for _, media := range uploads {
 		sent[media] = true
 	}
@@ -871,7 +872,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 							}
 						},
 						Children: []core.Node{
-							a.pictureView(func() *matrix.MediaImage { return snap().Thumb }, mediaViewSpec{
+							a.pictureView(func() *media.Image { return snap().Thumb }, mediaViewSpec{
 								Fit: core.Cover,
 								Style: core.Style{
 									Position: core.Absolute,
@@ -1034,7 +1035,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 			core.Show{
 				When: func() bool {
 					u := snap()
-					var tooLarge *matrix.UploadTooLargeError
+					var tooLarge *media.UploadTooLargeError
 					return u.Status == uploadFailed && !errors.As(u.Err, &tooLarge)
 				},
 				Then: func(cx *core.Scope) core.Node {

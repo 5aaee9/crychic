@@ -13,11 +13,12 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
-	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -133,7 +134,7 @@ func TestLocalUploadPreviewAndEditor(t *testing.T) {
 	a.ulMu.RUnlock()
 	defer os.Remove(editedPath)
 
-	mi, err := matrix.DecodeLocalMedia(editedPath, 0)
+	mi, err := media.DecodeLocalMedia(editedPath, 0)
 	if err != nil {
 		t.Fatalf("decode edited image: %v", err)
 	}
@@ -228,7 +229,7 @@ func TestLightboxEditDoneRefreshesAndSendStagesToComposer(t *testing.T) {
 	a.ulMu.RUnlock()
 	defer os.Remove(stagedPath)
 
-	mi, err := matrix.DecodeLocalMedia(stagedPath, 0)
+	mi, err := media.DecodeLocalMedia(stagedPath, 0)
 	if err != nil {
 		t.Fatalf("decode staged image: %v", err)
 	}

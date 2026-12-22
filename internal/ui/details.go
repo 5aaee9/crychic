@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
@@ -1065,8 +1067,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							watched := core.NewSignal(cx, pack.Watched)
 							toggling := core.NewSignal(cx, false)
 							avatarMXC := pack.AvatarMXC
-							preview := a.trackMedia(cx, func() matrix.MediaRef {
-								return matrix.MediaRef{MXC: avatarMXC, Use: matrix.MediaInline, Size: stickerThumbMaxEdge}
+							preview := a.trackMedia(cx, func() media.Ref {
+								return media.Ref{MXC: avatarMXC, Use: media.Inline, Size: stickerThumbMaxEdge}
 							}, nil)
 							packPreview := core.View{
 								StyleFunc: func() core.Style {

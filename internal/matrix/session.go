@@ -5,23 +5,17 @@ package matrix
 
 import (
 	"context"
+	"os"
 	"strings"
+
+	"crychic/internal/matrix/media"
 
 	"maunium.net/go/mautrix"
 
 	"crychic/internal/matrix/mxerr"
 )
 
-// mediaSession is the narrow slice of the authenticated Matrix session that
-// MediaManager needs: the current homeserver base URL and access token for
-// media downloads, and media upload. The token rotates at runtime, so
-// Session must query it live rather than snapshot it at construction.
-type mediaSession interface {
-	Session() (baseURL, token string, ok bool)
-	UploadMedia(ctx context.Context, req *mautrix.ReqUploadMedia) (*mautrix.RespMediaUpload, error)
-}
-
-// hicliSession adapts Service to mediaSession. A separate type (rather than
+// hicliSession adapts Service to media.Session. A separate type (rather than
 // methods on Service) keeps the session UploadMedia signature from colliding
 // with Service.UploadMedia, which uploads a local file for a room.
 type hicliSession struct {
@@ -56,4 +50,14 @@ func (h *hicliSession) UploadMedia(ctx context.Context, req *mautrix.ReqUploadMe
 		return nil, mxerr.ErrNotLoggedIn
 	}
 	return s.client.Client.UploadMedia(ctx, *req)
+}
+
+// CreateVoiceFile opens a new file in the account's media cache for a voice
+// recording. The caller removes it; a file left behind by a crash is swept
+// when the cache next opens.
+func (s *Service) CreateVoiceFile() (*os.File, error) {
+	if s == nil || s.media == nil || s.cache == nil {
+		return nil, media.ErrNoMediaCache
+	}
+	return s.cache.CreateMediaFile()
 }

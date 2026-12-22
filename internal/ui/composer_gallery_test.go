@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -21,7 +23,7 @@ import (
 type composerSendCall struct {
 	room    id.RoomID
 	gallery matrix.Gallery
-	media   *matrix.UploadedMedia
+	media   *media.UploadedMedia
 	text    string
 	rel     matrix.Relation
 }
@@ -41,7 +43,7 @@ func (r *composerRecorder) SendGallery(_ context.Context, room id.RoomID, galler
 	}
 }
 
-func (r *composerRecorder) SendMedia(_ context.Context, room id.RoomID, media *matrix.UploadedMedia, caption string, _ bool, rel matrix.Relation) error {
+func (r *composerRecorder) SendMedia(_ context.Context, room id.RoomID, media *media.UploadedMedia, caption string, _ bool, rel matrix.Relation) error {
 	r.calls <- composerSendCall{room: room, media: media, text: caption, rel: rel}
 	return nil
 }
@@ -63,7 +65,7 @@ func (r *composerRecorder) next(t *testing.T) composerSendCall {
 
 func addReadyFile(a *App, target composerTarget, name string) *pendingUpload {
 	a.ulNextID++
-	media := &matrix.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgFile, Body: name, URL: id.ContentURIString("mxc://ex/" + name)}}
+	media := &media.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgFile, Body: name, URL: id.ContentURIString("mxc://ex/" + name)}}
 	upload := &pendingUpload{ID: a.ulNextID, RoomID: target.Room, Thread: target.Thread, Filename: name, Status: uploadDone, Uploaded: media}
 	a.uploads = append(a.uploads, upload)
 	a.ulRev.Update(func(rev uint64) uint64 { return rev + 1 })

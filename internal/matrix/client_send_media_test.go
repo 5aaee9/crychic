@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -37,8 +39,8 @@ func TestSendMediaCaptionRendersLikeText(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.store.WithLock(func(st *state.Store) { st.Account.UserID = inviteSelf; st.Rooms[roomID] = &state.Room{ID: roomID} })
-	media := func() *UploadedMedia {
-		return &UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgImage, Body: "a.png", FileName: "a.png", URL: "mxc://example.org/a"}}
+	media := func() *media.UploadedMedia {
+		return &media.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgImage, Body: "a.png", FileName: "a.png", URL: "mxc://example.org/a"}}
 	}
 	sent := func() gjson.Result {
 		t.Helper()

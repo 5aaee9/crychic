@@ -11,10 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/media"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/hicli/database"
 
 	"crychic/internal/msc"
 	"crychic/internal/state"
@@ -189,7 +192,7 @@ func (s *Service) UploadMedia(
 	filename string,
 	mimeHint string,
 	onProgress func(sent, total int64),
-) (*UploadedMedia, error) {
+) (*media.UploadedMedia, error) {
 	if s.media == nil {
 		return nil, errors.New("media manager unavailable")
 	}
@@ -209,7 +212,7 @@ func (s *Service) UploadVoice(
 	filePath string,
 	rec voicemsg.Result,
 	onProgress func(sent, total int64),
-) (*UploadedMedia, error) {
+) (*media.UploadedMedia, error) {
 	media, err := s.UploadMedia(ctx, roomID, filePath, voiceFilename, "audio/ogg", onProgress)
 	if err != nil {
 		return nil, err
@@ -236,7 +239,7 @@ func markVoice(content *event.MessageEventContent, rec voicemsg.Result) {
 func (s *Service) SendMedia(
 	ctx context.Context,
 	roomID id.RoomID,
-	media *UploadedMedia,
+	media *media.UploadedMedia,
 	caption string,
 	formatted bool,
 	rel Relation,

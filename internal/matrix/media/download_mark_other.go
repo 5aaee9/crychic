@@ -3,7 +3,7 @@
 
 //go:build !windows && !darwin
 
-package matrix
+package media
 
 import "os"
 

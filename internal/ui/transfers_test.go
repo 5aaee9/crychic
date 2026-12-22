@@ -7,10 +7,10 @@ import (
 	"errors"
 	"testing"
 
+	"crychic/internal/matrix/media"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
-
-	"crychic/internal/matrix"
 )
 
 func addTransferUpload(a *App, room id.RoomID, name string, sent, total int64) *pendingUpload {
@@ -63,7 +63,7 @@ func TestUploadTransferFollowsUpload(t *testing.T) {
 	a, app := newMutualRoomsUITestApp(t, "en-US")
 	u := addTransferUpload(a, "!r1:example.org", "big.bin", 0, 1000)
 
-	u.Status, u.Err = uploadFailed, &matrix.UploadTooLargeError{Limit: 500}
+	u.Status, u.Err = uploadFailed, &media.UploadTooLargeError{Limit: 500}
 	a.listUploadTransfers()
 	if row, _ := uploadRow(a, u.ID); row.Status != downloadFailed || row.UploadErr == nil {
 		t.Fatalf("failed upload row = %+v", row)
@@ -76,7 +76,7 @@ func TestUploadTransferFollowsUpload(t *testing.T) {
 	u.Status, u.Err, u.Sent = uploadActive, nil, 10
 	a.listUploadTransfers()
 	u.Status, u.Sent = uploadDone, 1000
-	u.Uploaded = &matrix.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgFile, Body: "big.bin"}}
+	u.Uploaded = &media.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgFile, Body: "big.bin"}}
 	a.listUploadTransfers()
 	if got := len(a.listDownloads()); got != 1 {
 		t.Fatalf("transfers = %d after retry, want 1", got)
@@ -89,7 +89,7 @@ func TestUploadTransferFollowsUpload(t *testing.T) {
 	app.Find(`text:"1000 B · Uploaded"`)
 
 	// Sending takes the upload out of the composer but keeps its row.
-	a.consumeUploads(u.target(), []*matrix.UploadedMedia{u.Uploaded})
+	a.consumeUploads(u.target(), []*media.UploadedMedia{u.Uploaded})
 	a.listUploadTransfers()
 	if row, ok := uploadRow(a, u.ID); !ok || row.Status != downloadDone {
 		t.Fatalf("sent upload row = %+v, %v", row, ok)

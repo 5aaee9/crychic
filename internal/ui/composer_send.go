@@ -8,6 +8,8 @@ import (
 	"errors"
 	"strings"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -19,7 +21,7 @@ import (
 
 type composerSender interface {
 	SendText(context.Context, id.RoomID, string, matrix.Relation, bool, []*event.BeeperLinkPreview) error
-	SendMedia(context.Context, id.RoomID, *matrix.UploadedMedia, string, bool, matrix.Relation) error
+	SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error
 	SendGallery(context.Context, id.RoomID, matrix.Gallery) error
 }
 

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -19,7 +21,6 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
 	"crychic/internal/state"
 	"crychic/internal/theme"
 	"crychic/internal/voicemsg"
@@ -110,9 +111,9 @@ func (a *App) seekVoice(m *state.Message, at time.Duration, play bool) {
 func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	fetch := a.voiceFileFn
 	if fetch == nil && a.matrix != nil {
-		media := a.matrix.Media()
-		fetch = func(ctx context.Context, ref matrix.FileRef) (matrix.PlayableAudio, error) {
-			return media.PlayableAudioFile(ctx, ref, nil)
+		manager := a.matrix.Media()
+		fetch = func(ctx context.Context, ref media.FileRef) (media.PlayableAudio, error) {
+			return manager.PlayableAudioFile(ctx, ref, nil)
 		}
 	}
 	if !isVoiceMessage(m) || fetch == nil {
@@ -162,7 +163,7 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	p.state.Set(voicePlayState{key: key, loading: true, position: initialPos, duration: m.MediaDuration})
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
-	ref := matrix.FileRef{MXC: m.MediaMXC, File: m.MediaFile, Name: m.MediaFilename, MIME: m.MediaMime, Size: m.MediaSize}
+	ref := media.FileRef{MXC: m.MediaMXC, File: m.MediaFile, Name: m.MediaFilename, MIME: m.MediaMime, Size: m.MediaSize}
 	needWaveform := len(m.MediaWaveform) == 0
 	cx := a.rootCx
 	go func() {

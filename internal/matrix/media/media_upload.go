@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"bytes"
@@ -44,16 +44,16 @@ type UploadedMedia struct {
 // DecodeMediaBytes decodes raw image bytes for previews: an SVG stays a
 // document, anything else decodes to a still bitmap within maxEdge (0 keeps
 // the full size).
-func DecodeMediaBytes(raw []byte, maxEdge int) (*MediaImage, error) {
+func DecodeMediaBytes(raw []byte, maxEdge int) (*Image, error) {
 	return decodeMedia(context.Background(), raw, maxEdge, false, true)
 }
 
-func DecodeLocalMedia(path string, maxEdge int) (*MediaImage, error) {
+func DecodeLocalMedia(path string, maxEdge int) (*Image, error) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
-	if st.Size() <= 0 || st.Size() > maxImageDownloadBytes {
+	if st.Size() <= 0 || st.Size() > MaxImageDownloadBytes {
 		return nil, fmt.Errorf("picture size %d out of range", st.Size())
 	}
 	f, err := os.Open(path)
@@ -72,13 +72,13 @@ func DecodeLocalMedia(path string, maxEdge int) (*MediaImage, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &MediaImage{SVG: doc}, nil
+		return &Image{SVG: doc}, nil
 	}
 	rgba, err := mediacodec.DecodeFile(context.Background(), path, maxEdge)
 	if err != nil {
 		return nil, err
 	}
-	return &MediaImage{RGBA: rgba}, nil
+	return &Image{RGBA: rgba}, nil
 }
 
 type progressReadSeekCloser struct {
@@ -195,13 +195,13 @@ func imageDimensions(ctx context.Context, f *os.File, path, mimeType string) (in
 	return w, h
 }
 
-func (m *MediaManager) setUploadSizeLimit(limit int64) {
+func (m *Manager) SetUploadSizeLimit(limit int64) {
 	if m != nil {
 		m.uploadSizeLimit.Store(limit)
 	}
 }
 
-func (m *MediaManager) uploadLimit() int64 {
+func (m *Manager) UploadLimit() int64 {
 	if srv := m.uploadSizeLimit.Load(); srv > 0 && srv < maxUploadBytes {
 		return srv
 	}
@@ -213,17 +213,17 @@ func (m *MediaManager) uploadLimit() int64 {
 // compat(element)
 const uploadThumbnailEdge = 800
 
-// pictureThumbnail is an encoded thumbnail to upload with a picture.
-type pictureThumbnail struct {
-	data          []byte
-	mime          string
-	width, height int
+// Thumbnail is an encoded thumbnail to upload with a picture.
+type Thumbnail struct {
+	Data          []byte
+	MIME          string
+	Width, Height int
 }
 
-// makeThumbnail returns a thumbnail of the picture in raw, or nil when the
+// MakeThumbnail returns a thumbnail of the picture in raw, or nil when the
 // picture is small enough to show itself, animated or a vector document,
 // which a bitmap thumbnail would not show as it is.
-func makeThumbnail(raw []byte) *pictureThumbnail {
+func MakeThumbnail(raw []byte) *Thumbnail {
 	if mediacodec.IsSVG(raw) || mediacodec.IsAnimated(raw) {
 		return nil
 	}
@@ -234,7 +234,7 @@ func makeThumbnail(raw []byte) *pictureThumbnail {
 // still picture in raw within edge pixels a side, or with crop fills an
 // edge-pixel square and cuts off the rest. It returns nil when that leaves
 // the picture as it is or no smaller.
-func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *pictureThumbnail {
+func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *Thumbnail {
 	w, h, err := mediacodec.Probe(ctx, raw)
 	if err != nil || w <= 0 || h <= 0 {
 		return nil
@@ -261,9 +261,9 @@ func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *picture
 		rgba = image.NewRGBA(image.Rect(0, 0, side, side))
 		draw.Draw(rgba, rgba.Bounds(), decoded, image.Pt(x, y), draw.Src)
 	}
-	t := &pictureThumbnail{width: rgba.Bounds().Dx(), height: rgba.Bounds().Dy()}
-	t.data, t.mime, err = mediacodec.Encode(rgba, mediacodec.PurposeThumbnail)
-	if err != nil || (!crop && len(t.data) >= len(raw)) {
+	t := &Thumbnail{Width: rgba.Bounds().Dx(), Height: rgba.Bounds().Dy()}
+	t.Data, t.MIME, err = mediacodec.Encode(rgba, mediacodec.PurposeThumbnail)
+	if err != nil || (!crop && len(t.Data) >= len(raw)) {
 		return nil
 	}
 	return t
@@ -272,7 +272,7 @@ func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *picture
 // videoThumbnail reads the video at path's size and length into info and
 // returns its first frame as a JPEG thumbnail, nil where the platform cannot
 // decode it.
-func videoThumbnail(ctx context.Context, path string, info *event.FileInfo) *pictureThumbnail {
+func videoThumbnail(ctx context.Context, path string, info *event.FileInfo) *Thumbnail {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	frame, err := mediacodec.ExtractVideoFrame(ctx, path, uploadThumbnailEdge)
@@ -286,33 +286,33 @@ func videoThumbnail(ctx context.Context, path string, info *event.FileInfo) *pic
 		return nil
 	}
 	b := frame.Image.Bounds()
-	return &pictureThumbnail{data: data, mime: mimeType, width: b.Dx(), height: b.Dy()}
+	return &Thumbnail{Data: data, MIME: mimeType, Width: b.Dx(), Height: b.Dy()}
 }
 
 // uploadThumbnail uploads t, encrypted when encrypt is true, and records it
 // in info.
-func (m *MediaManager) uploadThumbnail(ctx context.Context, info *event.FileInfo, t *pictureThumbnail, encrypt bool) error {
-	mxc, file, err := m.uploadBytes(ctx, t.data, t.mime, encrypt)
+func (m *Manager) uploadThumbnail(ctx context.Context, info *event.FileInfo, t *Thumbnail, encrypt bool) error {
+	mxc, file, err := m.UploadBytes(ctx, t.Data, t.MIME, encrypt)
 	if err != nil {
 		return err
 	}
-	m.keepSentFile(ctx, mediaFileKey(mxc, file), FileRef{MIME: t.mime}.fileExt(), int64(len(t.data)), bytes.NewReader(t.data))
+	m.KeepSentFile(ctx, FileKey(mxc, file), FileRef{MIME: t.MIME}.FileExt(), int64(len(t.Data)), bytes.NewReader(t.Data))
 	if file != nil {
 		info.ThumbnailFile = file
 	} else {
 		info.ThumbnailURL = mxc
 	}
-	info.ThumbnailInfo = &event.FileInfo{MimeType: t.mime, Width: t.width, Height: t.height, Size: len(t.data)}
+	info.ThumbnailInfo = &event.FileInfo{MimeType: t.MIME, Width: t.Width, Height: t.Height, Size: len(t.Data)}
 	return nil
 }
 
 // uploadBytes uploads data, encrypted when encrypt is true, and returns its
 // URI, plus the decryption info when encrypted.
-func (m *MediaManager) uploadBytes(ctx context.Context, data []byte, mime string, encrypt bool) (id.ContentURIString, *event.EncryptedFileInfo, error) {
-	return m.uploadBytesWithProgress(ctx, data, mime, encrypt, nil)
+func (m *Manager) UploadBytes(ctx context.Context, data []byte, mime string, encrypt bool) (id.ContentURIString, *event.EncryptedFileInfo, error) {
+	return m.UploadBytesWithProgress(ctx, data, mime, encrypt, nil)
 }
 
-func (m *MediaManager) uploadBytesWithProgress(ctx context.Context, data []byte, mime string, encrypt bool, onProgress func(int64, int64)) (id.ContentURIString, *event.EncryptedFileInfo, error) {
+func (m *Manager) UploadBytesWithProgress(ctx context.Context, data []byte, mime string, encrypt bool, onProgress func(int64, int64)) (id.ContentURIString, *event.EncryptedFileInfo, error) {
 	contentType := mime
 	var enc *attachment.EncryptedFile
 	if encrypt {
@@ -345,32 +345,32 @@ func (m *MediaManager) uploadBytesWithProgress(ctx context.Context, data []byte,
 
 // keepUploadedFile copies the sent file into the media cache as the local
 // copy of mxc, so nothing shown from it downloads it again.
-func (m *MediaManager) keepUploadedFile(filePath string, ref FileRef) {
+func (m *Manager) keepUploadedFile(filePath string, ref FileRef) {
 	in, err := os.Open(filePath)
 	if err != nil {
 		return
 	}
 	defer in.Close()
-	m.keepSentFile(context.Background(), mediaFileKey(ref.MXC, ref.File), ref.fileExt(), ref.Size, in)
+	m.KeepSentFile(context.Background(), FileKey(ref.MXC, ref.File), ref.FileExt(), ref.Size, in)
 }
 
 // SetKeepSentMedia sets whether uploads keep their files in the media cache.
-func (m *MediaManager) SetKeepSentMedia(keep bool) {
+func (m *Manager) SetKeepSentMedia(keep bool) {
 	if m != nil {
 		m.keepSentCopies.Store(keep)
 	}
 }
 
 // keepSentFile is keepMediaFile for a file this client sent.
-func (m *MediaManager) keepSentFile(ctx context.Context, key, ext string, size int64, r io.Reader) {
+func (m *Manager) KeepSentFile(ctx context.Context, key, ext string, size int64, r io.Reader) {
 	if m.keepSentCopies.Load() {
 		m.keepMediaFile(ctx, key, ext, size, r)
 	}
 }
 
 // keepMediaFile stores size bytes of plaintext read from r in the media
-// cache under key, a mediaFileKey.
-func (m *MediaManager) keepMediaFile(ctx context.Context, key, ext string, size int64, r io.Reader) {
+// cache under key, a FileKey.
+func (m *Manager) keepMediaFile(ctx context.Context, key, ext string, size int64, r io.Reader) {
 	if m.cache == nil || !m.cache.Fits(size) {
 		return
 	}
@@ -397,7 +397,7 @@ func (bytesReadSeekCloser) Close() error { return nil }
 // UploadMedia uploads a local file to the Matrix homeserver (encrypting it
 // when encrypt is true), reporting byte progress via onProgress, and returns
 // the ready-to-send MessageEventContent.
-func (m *MediaManager) UploadMedia(
+func (m *Manager) UploadMedia(
 	ctx context.Context,
 	filePath string,
 	filename string,
@@ -428,7 +428,7 @@ func (m *MediaManager) UploadMedia(
 	if fileSize <= 0 {
 		return nil, errors.New("file is empty")
 	}
-	if limit := m.uploadLimit(); fileSize > limit {
+	if limit := m.UploadLimit(); fileSize > limit {
 		return nil, &UploadTooLargeError{Size: fileSize, Limit: limit}
 	}
 
@@ -439,7 +439,7 @@ func (m *MediaManager) UploadMedia(
 
 	msgType := event.MsgFile
 	var raw []byte
-	var videoThumb *pictureThumbnail
+	var videoThumb *Thumbnail
 	var extra map[string]any
 	info := &event.FileInfo{
 		MimeType: mimeType,
@@ -457,7 +457,7 @@ func (m *MediaManager) UploadMedia(
 		_, _ = f.Seek(0, io.SeekStart)
 		// Larger images stay without is_animated, which the spec reserves
 		// for when the sender cannot tell.
-		if fileSize <= maxImageDownloadBytes {
+		if fileSize <= MaxImageDownloadBytes {
 			if b, err := os.ReadFile(filePath); err == nil {
 				raw = b
 				info.IsAnimated = mediacodec.IsAnimated(raw)
@@ -529,7 +529,7 @@ func (m *MediaManager) UploadMedia(
 		content.URL = mxc
 	}
 
-	var thumb *pictureThumbnail
+	var thumb *Thumbnail
 	switch {
 	case videoThumb != nil:
 		// No homeserver thumbnails video, so without one every client shows
@@ -538,7 +538,7 @@ func (m *MediaManager) UploadMedia(
 	case encFile != nil && len(raw) > 0:
 		// The homeserver cannot thumbnail ciphertext, so without one every
 		// client downloads the whole picture to show it in the timeline.
-		if t := makeThumbnail(raw); t != nil && m.uploadThumbnail(ctx, info, t, true) == nil {
+		if t := MakeThumbnail(raw); t != nil && m.uploadThumbnail(ctx, info, t, true) == nil {
 			thumb = t
 		}
 	}
@@ -546,11 +546,11 @@ func (m *MediaManager) UploadMedia(
 	// Put the sent picture in memory, so its row renders without a frame
 	// spent reading the local copy back.
 	if len(raw) > 0 {
-		ref := MediaRef{MXC: mxc, File: content.File, MIME: mimeType, Animated: &info.IsAnimated, Use: MediaInline, Size: InlineImageMaxEdge}
+		ref := Ref{MXC: mxc, File: content.File, MIME: mimeType, Animated: &info.IsAnimated, Use: Inline, Size: InlineImageMaxEdge}
 		shown := raw
 		if thumb != nil {
 			ref.ThumbMXC, ref.ThumbFile = info.ThumbnailFile.URL, info.ThumbnailFile
-			shown = thumb.data
+			shown = thumb.Data
 		}
 		req := ref.request()
 		if mi, err := decodeMedia(context.Background(), shown, req.maxEdge, req.animated, req.pixels); err == nil {
@@ -564,4 +564,15 @@ func (m *MediaManager) UploadMedia(
 		Extra:   extra,
 		MXC:     mxc,
 	}, nil
+}
+
+// UploadTooLargeError reports a file over the upload size limit, detected
+// before any bytes are sent.
+type UploadTooLargeError struct {
+	Size  int64
+	Limit int64
+}
+
+func (e *UploadTooLargeError) Error() string {
+	return fmt.Sprintf("file is %d bytes, over the %d byte upload limit", e.Size, e.Limit)
 }

@@ -9,13 +9,14 @@ import (
 	"runtime"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
 )
 
 // formatMediaDuration writes d as a player does: m:ss, or h:mm:ss from an
@@ -118,7 +119,7 @@ type videoSource struct {
 
 // videoLoad is a video to open and whether it may stream.
 type videoLoad struct {
-	ref    matrix.FileRef
+	ref    media.FileRef
 	stream bool
 }
 
@@ -168,7 +169,7 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 				return videoLoad{}, false
 			}
 			return videoLoad{
-				ref:    matrix.FileRef{MXC: t.MXC, File: t.EncFile, Name: t.Filename, MIME: t.MIME, Size: t.Size},
+				ref:    media.FileRef{MXC: t.MXC, File: t.EncFile, Name: t.Filename, MIME: t.MIME, Size: t.Size},
 				stream: videoHeadersSupported && streamFailed.Get() != t.MXC,
 			}, true
 		},
@@ -246,11 +247,11 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 		})
 	}
 
-	thumb := a.trackMedia(cx, func() matrix.MediaRef {
+	thumb := a.trackMedia(cx, func() media.Ref {
 		if t := target(); t != nil {
 			return t.Thumb
 		}
-		return matrix.MediaRef{}
+		return media.Ref{}
 	}, nil)
 
 	return core.View{

@@ -7,14 +7,16 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/media"
+
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
 // avatarMediaRef names mxc at one size for every avatar, so each is fetched,
 // decoded and kept once however many places show it.
-func avatarMediaRef(mxc id.ContentURIString) matrix.MediaRef {
-	return matrix.MediaRef{MXC: mxc, Use: matrix.MediaAvatar, Size: 96}
+func avatarMediaRef(mxc id.ContentURIString) media.Ref {
+	return media.Ref{MXC: mxc, Use: media.Avatar, Size: 96}
 }
 
 // adwAvatar renders a circular or squircle avatar. A cached avatar renders
@@ -41,7 +43,7 @@ func (a *App) adwAvatarForService(
 	radius core.Points,
 	fontSize core.Points,
 ) core.Node {
-	avatar := a.trackMediaFor(cx, svc, func() matrix.MediaRef {
+	avatar := a.trackMediaFor(cx, svc, func() media.Ref {
 		return avatarMediaRef(mxc())
 	}, nil)
 

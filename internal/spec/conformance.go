@@ -23,7 +23,7 @@ var conformance = map[*Section]Review{
 	TypingNotifications:   implemented("internal/matrix/client_typing_search.go"),
 	Receipts:              implemented("internal/matrix/readpos.go"),
 	Presence:              implemented("internal/matrix/client_presence.go"),
-	ContentRepository:     implemented("internal/matrix/client_send.go, internal/matrix/media_download.go"),
+	ContentRepository:     implemented("internal/matrix/client_send.go, internal/matrix/media/media_download.go"),
 	RoomHistoryVisibility: implemented("internal/matrix/shared_history.go"),
 	DirectMessaging:       implemented("internal/hicli/direct.go"),
 	IgnoringUsers:         implemented("internal/matrix/ignored_users.go"),

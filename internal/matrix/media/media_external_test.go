@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"bytes"
@@ -47,7 +47,7 @@ func TestFetchExternalCachesRasterAndSkipsNetwork(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 
-	mm := NewMediaManager(nil, store)
+	mm := New(nil, store)
 	mm.publicClient = srv.Client()
 
 	url := srv.URL + "/Moraxyc.png?size=96"
@@ -73,8 +73,8 @@ func TestFetchExternalCachesRasterAndSkipsNetwork(t *testing.T) {
 		t.Fatalf("expected L1 cache hit without network, got %d hits", hits.Load())
 	}
 
-	// Fresh MediaManager with same disk cache hits L2 without network.
-	mm2 := NewMediaManager(nil, store)
+	// Fresh Manager with same disk cache hits L2 without network.
+	mm2 := New(nil, store)
 	mm2.publicClient = srv.Client()
 	mi2, err := mm2.FetchExternal(context.Background(), url)
 	if err != nil {
@@ -105,7 +105,7 @@ func TestFetchExternalCachesSVG(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 
-	mm := NewMediaManager(nil, store)
+	mm := New(nil, store)
 	mm.publicClient = srv.Client()
 
 	url := srv.URL + "/sable.svg"
@@ -114,7 +114,7 @@ func TestFetchExternalCachesSVG(t *testing.T) {
 		t.Fatalf("FetchExternal SVG: %v", err)
 	}
 	if mi == nil || len(mi.SVG) == 0 {
-		t.Fatalf("expected SVG MediaImage, got %+v", mi)
+		t.Fatalf("expected SVG Image, got %+v", mi)
 	}
 	if hits.Load() != 1 {
 		t.Fatalf("expected 1 hit, got %d", hits.Load())
@@ -138,7 +138,7 @@ func TestFetchExternalSlowBackoffAndRecovery(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	mm := NewMediaManager(nil, nil)
+	mm := New(nil, nil)
 	mm.publicClient = srv.Client()
 	url := srv.URL + "/flaky.png"
 
@@ -202,7 +202,7 @@ func TestFetchExternalRejectsNonImage(t *testing.T) {
 	}
 	defer func() { _ = store.Close() }()
 
-	mm := NewMediaManager(nil, store)
+	mm := New(nil, store)
 	mm.publicClient = srv.Client()
 
 	url := srv.URL + "/bad"

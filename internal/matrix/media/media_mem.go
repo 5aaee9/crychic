@@ -1,27 +1,27 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import "crychic/internal/matrix/lru"
 
 // memPool is one strictly bounded LRU of media in memory. Callers hold
-// MediaManager.mu.
+// Manager.mu.
 type memPool struct {
-	cache *lru.Cache[string, *MediaImage]
+	cache *lru.Cache[string, *Image]
 }
 
 func newMemPool(maxItems int, maxBytes int64) memPool {
-	return memPool{cache: lru.NewBytes[string, *MediaImage](maxItems, maxBytes)}
+	return memPool{cache: lru.NewBytes[string, *Image](maxItems, maxBytes)}
 }
 
 // get returns the entry under key and promotes it.
-func (p *memPool) get(key string) *MediaImage {
+func (p *memPool) get(key string) *Image {
 	mi, _ := p.cache.Get(key)
 	return mi
 }
 
-func (p *memPool) put(key string, mi *MediaImage, size int64) {
+func (p *memPool) put(key string, mi *Image, size int64) {
 	p.cache.Put(key, mi, size)
 }
 
@@ -30,11 +30,11 @@ func (p *memPool) reset() {
 }
 
 // memGetLocked looks key up in L1.
-func (m *MediaManager) memGetLocked(key string) *MediaImage {
+func (m *Manager) memGetLocked(key string) *Image {
 	return m.mem.get(key)
 }
 
-func (m *MediaManager) storeMem(key string, mi *MediaImage) {
+func (m *Manager) storeMem(key string, mi *Image) {
 	size := mi.memBytes()
 	if size <= 0 {
 		return
@@ -45,9 +45,9 @@ func (m *MediaManager) storeMem(key string, mi *MediaImage) {
 	m.mem.put(key, mi, size)
 }
 
-// MediaMemoryStats reports current usage and limits of the in-memory L1
+// MemoryStats reports current usage and limits of the in-memory L1
 // media cache.
-type MediaMemoryStats struct {
+type MemoryStats struct {
 	Bytes    int64
 	MaxBytes int64
 	Items    int
@@ -55,14 +55,14 @@ type MediaMemoryStats struct {
 }
 
 // MemoryStats returns a snapshot of L1 media cache usage and limits.
-func (m *MediaManager) MemoryStats() MediaMemoryStats {
+func (m *Manager) MemoryStats() MemoryStats {
 	if m == nil || m.mem.cache == nil {
-		return MediaMemoryStats{}
+		return MemoryStats{}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	items, maxItems, bytes, maxBytes := m.mem.cache.Stats()
-	return MediaMemoryStats{
+	return MemoryStats{
 		Bytes:    bytes,
 		MaxBytes: maxBytes,
 		Items:    items,
@@ -71,7 +71,7 @@ func (m *MediaManager) MemoryStats() MediaMemoryStats {
 }
 
 // ClearMemoryCache drops every entry from L1 memory without touching L2 disk.
-func (m *MediaManager) ClearMemoryCache() {
+func (m *Manager) ClearMemoryCache() {
 	if m == nil || m.mem.cache == nil {
 		return
 	}
@@ -82,7 +82,7 @@ func (m *MediaManager) ClearMemoryCache() {
 
 // SetMemoryLimits bounds L1 to maxItems entries and maxBytes bytes,
 // dropping the least recently used entries over them.
-func (m *MediaManager) SetMemoryLimits(maxItems int, maxBytes int64) {
+func (m *Manager) SetMemoryLimits(maxItems int, maxBytes int64) {
 	if m == nil || maxItems <= 0 || maxBytes <= 0 {
 		return
 	}

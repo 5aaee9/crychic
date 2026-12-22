@@ -6,6 +6,8 @@ package matrix
 import (
 	"bytes"
 	"context"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"strings"
@@ -14,9 +16,13 @@ import (
 
 func TestRehostPreviewImageEncryptsAndCaches(t *testing.T) {
 	t.Parallel()
-	png := encodeTestPNG(t, 4, 3)
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 4, 3))); err != nil {
+		t.Fatal(err)
+	}
+	png := buf.Bytes()
 	var uploads [][]byte
-	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+	s := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/upload") {
 			body, _ := io.ReadAll(r.Body)
 			uploads = append(uploads, body)
@@ -25,8 +31,7 @@ func TestRehostPreviewImageEncryptsAndCaches(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "image/png")
 		_, _ = w.Write(png)
-	})
-	s := &Service{media: mm}
+	}))
 
 	for range 2 {
 		img, err := s.rehostPreviewImage(context.Background(), "mxc://example.org/og", true)

@@ -170,7 +170,7 @@ func (s *Service) policyServerDiscovery() policyServerDiscovery {
 	}
 	// Anyone can be named as a policy server, so the lookup reaches only
 	// public addresses.
-	client := newPublicHTTPClient(netproxy.Default())
+	client := netproxy.NewPublicHTTPClient(netproxy.Default())
 	client.Timeout = 20 * time.Second
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if req.URL.Scheme != "https" {

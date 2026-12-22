@@ -197,13 +197,13 @@ type federationDialAddrKey struct{}
 // ownServerInfoEndpoints may reach private addresses, where the user's own
 // homeserver often lives.
 func ownServerInfoEndpoints(r *netproxy.Router) serverInfoEndpoints {
-	return federationServerInfoEndpoints(r, newPolicyHTTPClient(r, nil), nil)
+	return federationServerInfoEndpoints(r, netproxy.NewPolicyHTTPClient(r, nil), nil)
 }
 
 // remoteServerInfoEndpoints reach only public addresses, so a server name
 // someone else chose cannot steer requests into the local network.
 func remoteServerInfoEndpoints(r *netproxy.Router) serverInfoEndpoints {
-	return federationServerInfoEndpoints(r, newPublicHTTPClient(r), federation.DefaultAllowIP)
+	return federationServerInfoEndpoints(r, netproxy.NewPublicHTTPClient(r), federation.DefaultAllowIP)
 }
 
 func proxyActiveForHost(r *netproxy.Router, hostname string) bool {
@@ -233,7 +233,7 @@ func resolveFederationServer(ctx context.Context, r *netproxy.Router, extHTTP *h
 }
 
 func newFederationExtHTTPClient(r *netproxy.Router, allowIP func(net.IP) bool) *http.Client {
-	c := newPolicyHTTPClient(r, allowIP)
+	c := netproxy.NewPolicyHTTPClient(r, allowIP)
 	c.Timeout = exhttp.SensibleClientSettings.GlobalTimeout
 	if tp, ok := c.Transport.(*http.Transport); ok {
 		tp.TLSHandshakeTimeout = exhttp.SensibleClientSettings.TLSHandshakeTimeout
@@ -288,7 +288,7 @@ func newFederationProxyTransport(r *netproxy.Router, extHTTP *http.Client, allow
 		targetDialer = &net.Dialer{
 			Timeout:   exhttp.SensibleClientSettings.DialTimeout,
 			KeepAlive: 30 * time.Second,
-			Control:   ipFilterControl(allowIP),
+			Control:   netproxy.IPFilterControl(allowIP),
 		}
 	}
 	directTP.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {

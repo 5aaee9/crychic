@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"crychic/internal/matrix/uia"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -1095,7 +1097,7 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 			return msgs.ErrBotCmdAmbiguous(cmd, string(botErr.Command.Bot))
 		}
 	}
-	var tooLarge *matrix.UploadTooLargeError
+	var tooLarge *media.UploadTooLargeError
 	if errors.As(err, &tooLarge) {
 		return msgs.ErrUploadTooLarge(formatByteSize(tooLarge.Size), formatByteSize(tooLarge.Limit))
 	}
@@ -1208,11 +1210,11 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrRecoverySecretsMissing()
 	case errors.Is(err, matrix.ErrNotifyRulesNotLoaded):
 		return msgs.ErrNotifyRulesNotLoaded()
-	case errors.Is(err, matrix.ErrMediaTooLarge):
+	case errors.Is(err, media.ErrMediaTooLarge):
 		return msgs.ErrMediaTooLarge()
-	case errors.Is(err, matrix.ErrImageTooLarge):
+	case errors.Is(err, media.ErrImageTooLarge):
 		return msgs.ErrImageTooLarge()
-	case errors.Is(err, matrix.ErrMediaBackoff):
+	case errors.Is(err, media.ErrMediaBackoff):
 		return msgs.ErrMediaBackoff()
 	case errors.Is(err, image.ErrFormat):
 		return msgs.ErrImageFormat()

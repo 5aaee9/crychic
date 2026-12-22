@@ -8,13 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/rs/zerolog"
 
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
-	"crychic/internal/matrix"
 	"crychic/internal/memstat"
 	"crychic/internal/netfault"
 )
@@ -348,7 +349,7 @@ func TestMemoryHistoryFixedLengthAndSteppedCeiling(t *testing.T) {
 func TestMemoryPressureClearsRebuildableCaches(t *testing.T) {
 	dir := t.TempDir()
 	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, developerPrefs()), loggedInStoreForI18nTest())
-	svgDoc := &matrix.MediaImage{SVG: []byte(testVectorSVG)}
+	svgDoc := &media.Image{SVG: []byte(testVectorSVG)}
 	if a.vectors.parse(svgDoc) == nil {
 		t.Fatal("expected SVG doc to parse")
 	}

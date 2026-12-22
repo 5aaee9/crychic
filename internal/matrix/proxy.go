@@ -5,21 +5,10 @@ package matrix
 
 import (
 	"net/http"
-	"net/url"
 
-	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
-
-func bindClientProxy(c *http.Client, proxy func(*http.Request) (*url.URL, error)) {
-	if c.Transport == nil {
-		c.Transport = netproxy.CloneDefaultTransport()
-	}
-	if t := netfault.BaseTransport(c); t != nil {
-		t.Proxy = proxy
-	}
-}
 
 func (s *Service) ApplyNetworkProxy() {
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {
@@ -35,7 +24,7 @@ func (s *Service) ApplyNetworkProxy() {
 		identityClient.CloseIdleConnections()
 	}
 	if s.media != nil {
-		for _, c := range s.media.clients() {
+		for _, c := range s.media.Clients() {
 			c.CloseIdleConnections()
 		}
 	}

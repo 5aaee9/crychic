@@ -1,14 +1,20 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
+	"context"
+	"errors"
 	"image"
 	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"maunium.net/go/mautrix"
+
+	"crychic/internal/mediacodec"
 
 	"golang.org/x/sync/singleflight"
 
@@ -19,7 +25,7 @@ import (
 
 const (
 	maxAvatarDownloadBytes     = 4 * 1024 * 1024   // 4 MiB safety cap per avatar download
-	maxImageDownloadBytes      = 16 * 1024 * 1024  // 16 MiB safety cap per inline image download
+	MaxImageDownloadBytes      = 16 * 1024 * 1024  // 16 MiB safety cap per inline image download
 	maxAnimatedImageBytes      = 4 * 1024 * 1024   // 4 MiB cap for in-memory animated GIF/WebP playback
 	maxAttachmentDownloadBytes = 64 * 1024 * 1024  // 64 MiB safety cap per file attachment download
 	maxAttachmentCacheBytes    = 16 * 1024 * 1024  // Only cache attachments <= 16 MiB in cache.db
@@ -35,11 +41,11 @@ const (
 	permanentBackoff = 15 * time.Minute
 )
 
-// MediaImage is media ready to show: the bytes of an animated GIF, WebP or
+// Image is media ready to show: the bytes of an animated GIF, WebP or
 // APNG for native playback, the source of an SVG document for the UI to
 // draw as vectors, the bytes of a still picture, which the UI decodes at
 // the size it shows it, or, for a use that needs them, its RGBA pixels.
-type MediaImage struct {
+type Image struct {
 	Animated []byte
 	SVG      []byte
 	Still    []byte
@@ -47,7 +53,7 @@ type MediaImage struct {
 }
 
 // memBytes is what mi holds in memory, counted against the L1 byte budget.
-func (mi *MediaImage) memBytes() int64 {
+func (mi *Image) memBytes() int64 {
 	switch {
 	case mi == nil:
 		return 0
@@ -70,15 +76,15 @@ type failedFetch struct {
 	transient bool
 }
 
-// MediaManager fetches and caches MXC avatars and inline images in a strictly
+// Manager fetches and caches MXC avatars and inline images in a strictly
 // bounded O(1) LRU (L1 memory): still and animated pictures as their encoded
 // bytes, which the UI decodes, SVG as documents, and pixels only for the uses
 // that need them. It is backed by compressed bytes in the local disk cache
 // (L2) and Matrix homeserver media (L3), with single-flight deduplication,
 // E2EE decryption, HTTP Cache-Control awareness, and bounded negative
 // caching.
-type MediaManager struct {
-	client      mediaSession
+type Manager struct {
+	client      Session
 	cache       *cache.Store
 	proxy       *netproxy.Router
 	httpClient  *http.Client
@@ -115,16 +121,16 @@ type MediaManager struct {
 // progressWatcher is one caller waiting on a shared fetch.
 type progressWatcher struct{ fn func(done, total int64) }
 
-// NewMediaManager creates a MediaManager with bounded L1/L2 caches.
-func NewMediaManager(client mediaSession, cacheStore *cache.Store) *MediaManager {
-	return newMediaManager(client, cacheStore, netproxy.Default())
+// New creates a Manager with bounded L1/L2 caches.
+func New(client Session, cacheStore *cache.Store) *Manager {
+	return NewWithRouter(client, cacheStore, netproxy.Default())
 }
 
-func newMediaManager(client mediaSession, cacheStore *cache.Store, r *netproxy.Router) *MediaManager {
+func NewWithRouter(client Session, cacheStore *cache.Store, r *netproxy.Router) *Manager {
 	if r == nil {
 		r = netproxy.Default()
 	}
-	m := &MediaManager{
+	m := &Manager{
 		client: client,
 		cache:  cacheStore,
 		proxy:  r,
@@ -144,14 +150,29 @@ func newMediaManager(client mediaSession, cacheStore *cache.Store, r *netproxy.R
 		watchers:       make(map[string][]*progressWatcher),
 	}
 	for _, c := range []*http.Client{m.httpClient, m.imageClient, m.fileClient} {
-		bindClientProxy(c, r.Proxy)
+		netproxy.BindClientProxy(c, r.Proxy)
 		netfault.WrapClient(c)
 	}
-	m.publicClient = newPublicHTTPClient(r)
+	m.publicClient = netproxy.NewPublicHTTPClient(r)
 	m.publicClient.Timeout = 10 * time.Second
 	return m
 }
 
-func (m *MediaManager) clients() []*http.Client {
+func (m *Manager) Clients() []*http.Client {
 	return []*http.Client{m.httpClient, m.imageClient, m.fileClient, m.publicClient}
 }
+
+// Session is the narrow slice of the authenticated Matrix session that
+// Manager needs: the current homeserver base URL and access token for
+// media downloads, and media upload. The token rotates at runtime, so
+// Session must query it live rather than snapshot it at construction.
+type Session interface {
+	Session() (baseURL, token string, ok bool)
+	UploadMedia(ctx context.Context, req *mautrix.ReqUploadMedia) (*mautrix.RespMediaUpload, error)
+}
+
+var (
+	ErrMediaTooLarge = errors.New("file is larger than the media cache allows")
+	ErrImageTooLarge = mediacodec.ErrImageTooLarge
+	ErrMediaBackoff  = errors.New("media fetch in backoff")
+)

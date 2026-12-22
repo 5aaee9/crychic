@@ -1,16 +1,16 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import "testing"
 
 func TestMediaManagerMemoryStatsAndClear(t *testing.T) {
 	t.Parallel()
-	mm := NewMediaManager(nil, nil)
+	mm := New(nil, nil)
 	mm.SetMemoryLimits(10, 4096)
-	mm.storeMem("a", &MediaImage{Still: make([]byte, 512)})
-	mm.storeMem("b", &MediaImage{Still: make([]byte, 1024)})
+	mm.storeMem("a", &Image{Still: make([]byte, 512)})
+	mm.storeMem("b", &Image{Still: make([]byte, 1024)})
 
 	st := mm.MemoryStats()
 	if st.Bytes != 1536 || st.MaxBytes != 4096 || st.Items != 2 || st.MaxItems != 10 {

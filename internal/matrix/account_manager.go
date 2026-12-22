@@ -14,6 +14,8 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
@@ -919,8 +921,8 @@ func (m *AccountManager) TotalHistoryStats(ctx context.Context) (HistoryUsage, e
 
 // MediaMemoryStats returns the combined L1 in-memory media cache usage and
 // limits across all signed-in accounts.
-func (m *AccountManager) MediaMemoryStats() MediaMemoryStats {
-	var total MediaMemoryStats
+func (m *AccountManager) MediaMemoryStats() media.MemoryStats {
+	var total media.MemoryStats
 	for _, s := range m.Sessions() {
 		st := s.Service.MediaMemoryStats()
 		total.Bytes += st.Bytes

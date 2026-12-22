@@ -3,7 +3,7 @@
 
 //go:build linux && !android
 
-package matrix
+package media
 
 import (
 	"bytes"
@@ -97,20 +97,20 @@ func TestNativeFirstDecodesFormatGoCannot(t *testing.T) {
 		rw.Header().Set("Content-Type", "image/tiff")
 		_, _ = rw.Write(raw)
 	})
-	mi, err := mm.Fetch(ctx, MediaRef{
+	mi, err := mm.Fetch(ctx, Ref{
 		MXC:  "mxc://example.org/photo.tiff",
 		MIME: "image/tiff",
-		Use:  MediaPreview,
+		Use:  Preview,
 		Size: 16,
 	})
 	if err != nil || mi == nil || mi.RGBA == nil {
-		t.Fatalf("Fetch(MediaPreview TIFF) = %+v, %v; want native-decoded RGBA", mi, err)
+		t.Fatalf("Fetch(Preview TIFF) = %+v, %v; want native-decoded RGBA", mi, err)
 	}
 	if mi.RGBA.Rect.Dx() != 16 || mi.RGBA.Rect.Dy() != 8 {
-		t.Fatalf("Fetch(MediaPreview TIFF) size = %v, want 16x8", mi.RGBA.Rect)
+		t.Fatalf("Fetch(Preview TIFF) size = %v, want 16x8", mi.RGBA.Rect)
 	}
 	if px := mi.RGBA.RGBAAt(8, 4); px != (color.RGBA{0x33, 0x77, 0xbb, 0xff}) {
-		t.Fatalf("Fetch(MediaPreview TIFF) pixel = %v, want {51 119 187 255}", px)
+		t.Fatalf("Fetch(Preview TIFF) pixel = %v, want {51 119 187 255}", px)
 	}
 
 	tiffPath := filepath.Join(t.TempDir(), "photo.tiff")

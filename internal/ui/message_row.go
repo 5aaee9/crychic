@@ -5,15 +5,17 @@ package ui
 
 import (
 	"context"
-	"crychic/internal/config"
-	"crychic/internal/locales"
-	"crychic/internal/matrix"
-	"crychic/internal/state"
-	"crychic/internal/translation"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
+
+	"crychic/internal/config"
+	"crychic/internal/locales"
+	"crychic/internal/matrix"
+	"crychic/internal/matrix/media"
+	"crychic/internal/state"
+	"crychic/internal/translation"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
@@ -986,12 +988,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				Children: []core.Node{
 					core.Each(reactionsFn, func(r state.Reaction) string { return r.Key }, func(cx *core.Scope, item func() state.Reaction, _ func() int) core.Node {
 						isCustom := func() bool { return isMXCReactionKey(item().Key) }
-						emoji := a.trackMedia(cx, func() matrix.MediaRef {
+						emoji := a.trackMedia(cx, func() media.Ref {
 							r := item()
 							if !isMXCReactionKey(r.Key) {
-								return matrix.MediaRef{}
+								return media.Ref{}
 							}
-							return matrix.MediaRef{MXC: id.ContentURIString(r.Key), Use: matrix.MediaEmoji, Size: customReactionMaxEdge}
+							return media.Ref{MXC: id.ContentURIString(r.Key), Use: media.Emoji, Size: customReactionMaxEdge}
 						}, nil)
 
 						reactionCount := core.Text{
@@ -1140,12 +1142,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		When: func() bool { return isInlineMedia(msgAt()) },
 		Then: func(cx *core.Scope) core.Node {
 			shown := func() bool { return a.mediaShown(msgAt()) }
-			picture := a.trackMedia(cx, func() matrix.MediaRef {
+			picture := a.trackMedia(cx, func() media.Ref {
 				m := msgAt()
 				if !isInlineMedia(m) || !a.mediaShown(m) {
-					return matrix.MediaRef{}
+					return media.Ref{}
 				}
-				return matrix.MessageMediaRef(m, inlineImageMaxEdge)
+				return media.MessageMediaRef(m, inlineImageMaxEdge)
 			}, nil)
 
 			return core.View{
@@ -1396,13 +1398,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				},
 				Then: func(cx *core.Scope) core.Node {
 					shown := func() bool { return a.mediaShown(msgAt()) }
-					picture := a.trackMedia(cx, func() matrix.MediaRef {
+					picture := a.trackMedia(cx, func() media.Ref {
 						m := msgAt()
 						if !isLocationMessage(m) || m.Location.ThumbMXC == "" || !a.mediaShown(m) {
-							return matrix.MediaRef{}
+							return media.Ref{}
 						}
 						loc := m.Location
-						return matrix.MediaRef{MXC: loc.ThumbMXC, File: loc.ThumbFile, MIME: loc.ThumbMime, Use: matrix.MediaInline, Size: inlineImageMaxEdge}
+						return media.Ref{MXC: loc.ThumbMXC, File: loc.ThumbFile, MIME: loc.ThumbMime, Use: media.Inline, Size: inlineImageMaxEdge}
 					}, nil)
 					return core.View{
 						LabelFunc: func() string {

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"context"
@@ -13,8 +13,8 @@ import (
 	"crychic/internal/voicemsg"
 )
 
-// playableKeyPrefix names a decoded copy of an upload in the media cache.
-const playableKeyPrefix = "play:"
+// PlayableKeyPrefix names a decoded copy of an upload in the media cache.
+const PlayableKeyPrefix = "play:"
 
 // PlayableAudio is a copy of an audio upload every platform's player reads.
 type PlayableAudio struct {
@@ -29,14 +29,14 @@ type PlayableAudio struct {
 // platform decoders read, is decoded once into a WAV file kept in the media
 // cache; other audio is the upload's own copy. mediacodec.Formats says
 // which audio needs decoding.
-func (m *MediaManager) PlayableAudioFile(ctx context.Context, ref FileRef, onProgress func(downloaded, total int64)) (PlayableAudio, error) {
+func (m *Manager) PlayableAudioFile(ctx context.Context, ref FileRef, onProgress func(downloaded, total int64)) (PlayableAudio, error) {
 	if m == nil || ref.MXC == "" {
 		return PlayableAudio{}, errNoMedia
 	}
 	if m.cache == nil {
-		return PlayableAudio{}, errNoMediaCache
+		return PlayableAudio{}, ErrNoMediaCache
 	}
-	key := playableKeyPrefix + mediaFileKey(ref.MXC, ref.File)
+	key := PlayableKeyPrefix + FileKey(ref.MXC, ref.File)
 	if path, ok, err := m.cache.MediaFile(ctx, key); err == nil && ok {
 		return PlayableAudio{Path: path}, nil
 	}
@@ -81,14 +81,4 @@ func (m *MediaManager) PlayableAudioFile(ctx context.Context, ref FileRef, onPro
 	}
 	tmp = ""
 	return PlayableAudio{Path: path, Waveform: res.Waveform}, nil
-}
-
-// CreateVoiceFile opens a new file in the account's media cache for a voice
-// recording. The caller removes it; a file left behind by a crash is swept
-// when the cache next opens.
-func (s *Service) CreateVoiceFile() (*os.File, error) {
-	if s == nil || s.media == nil || s.media.cache == nil {
-		return nil, errNoMediaCache
-	}
-	return s.media.cache.CreateMediaFile()
 }

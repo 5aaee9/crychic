@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -213,8 +215,8 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		_ = a.rev.Get()
 		return isStickerPackHidden(a.accountPrefs().Get().HiddenStickerPacks, pack.RoomID, pack.StateKey)
 	}
-	preview := a.trackMedia(cx, func() matrix.MediaRef {
-		return matrix.MediaRef{MXC: pack.AvatarMXC, Use: matrix.MediaInline, Size: stickerThumbMaxEdge}
+	preview := a.trackMedia(cx, func() media.Ref {
+		return media.Ref{MXC: pack.AvatarMXC, Use: media.Inline, Size: stickerThumbMaxEdge}
 	}, nil)
 	thumb := core.View{
 		StyleFunc: func() core.Style {
@@ -601,7 +603,7 @@ func (a *App) imagePackItemsView(
 				IsSticker:    true,
 				ReadOnly:     true,
 				GalleryIndex: len(gallery),
-				Thumb:        matrix.MediaRef{MXC: em.URL, Use: matrix.MediaInline, Size: stickerThumbMaxEdge},
+				Thumb:        media.Ref{MXC: em.URL, Use: media.Inline, Size: stickerThumbMaxEdge},
 			})
 		}
 		if selectedIdx < 0 {
@@ -710,12 +712,12 @@ func (a *App) imagePackGridTile(
 ) core.Node {
 	hovered := core.NewSignal(cx, false)
 	busy := core.NewSignal(cx, false)
-	picture := a.trackMedia(cx, func() matrix.MediaRef {
+	picture := a.trackMedia(cx, func() media.Ref {
 		em, _, ok := itemAt()
 		if !ok {
-			return matrix.MediaRef{}
+			return media.Ref{}
 		}
-		return matrix.MediaRef{MXC: em.URL, MIME: em.MIME, Use: matrix.MediaInline, Size: stickerThumbMaxEdge}
+		return media.Ref{MXC: em.URL, MIME: em.MIME, Use: media.Inline, Size: stickerThumbMaxEdge}
 	}, nil)
 	doRemove := func() {
 		selected, _, ok := itemAt()

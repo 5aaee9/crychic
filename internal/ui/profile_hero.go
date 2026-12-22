@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -393,8 +395,8 @@ func (a *App) profileBannerImage(cx *core.Scope, banner func() id.ContentURIStri
 	if bottom {
 		pos.ObjectPosition = core.ObjectPosition{Y: core.PositionAxis{Offset: core.Pct(100)}}
 	}
-	img := a.trackMediaFor(cx, nil, func() matrix.MediaRef {
-		return matrix.MediaRef{MXC: banner(), Use: matrix.MediaInline, Size: 1024}
+	img := a.trackMediaFor(cx, nil, func() media.Ref {
+		return media.Ref{MXC: banner(), Use: media.Inline, Size: 1024}
 	}, nil)
 	// A just-uploaded banner can fail its first fetch while the server makes
 	// its thumbnail: retry a few times, backing off, before the logo wall stays.

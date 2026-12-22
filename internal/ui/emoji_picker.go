@@ -4,11 +4,13 @@
 package ui
 
 import (
+	"strings"
+
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/media"
 	"crychic/internal/state"
-	"strings"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -260,12 +262,12 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 	}
 
 	customEmojiTile := func(tileCx *core.Scope, edge func() core.Points, itemAt func() (state.CustomEmojiPack, state.CustomEmoji, bool)) core.Node {
-		emoji := a.trackMedia(tileCx, func() matrix.MediaRef {
+		emoji := a.trackMedia(tileCx, func() media.Ref {
 			_, em, ok := itemAt()
 			if !ok {
-				return matrix.MediaRef{}
+				return media.Ref{}
 			}
-			return matrix.MediaRef{MXC: em.URL, MIME: em.MIME, Use: matrix.MediaEmoji, Size: customEmojiThumbMaxEdge}
+			return media.Ref{MXC: em.URL, MIME: em.MIME, Use: media.Emoji, Size: customEmojiThumbMaxEdge}
 		}, nil)
 		tileLabel := func() string {
 			pack, em, ok := itemAt()
@@ -443,8 +445,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								},
 								core.Each(packs, func(p state.CustomEmojiPack) string { return pickerPackKey(p) }, func(cx *core.Scope, pack func() state.CustomEmojiPack, _ func() int) core.Node {
 									pk := pickerPackKey(pack())
-									icon := a.trackMedia(cx, func() matrix.MediaRef {
-										return matrix.MediaRef{MXC: pickerPackIconURL(pack()), Use: matrix.MediaInline, Size: customEmojiThumbMaxEdge}
+									icon := a.trackMedia(cx, func() media.Ref {
+										return media.Ref{MXC: pickerPackIconURL(pack()), Use: media.Inline, Size: customEmojiThumbMaxEdge}
 									}, nil)
 									return makeTab(
 										func() string { return pickerPackKey(pack()) },
@@ -734,12 +736,12 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 	}
 
 	stickerTile := func(tileCx *core.Scope, edge func() core.Points, itemAt func() (state.CustomEmojiPack, state.CustomEmoji, bool)) core.Node {
-		sticker := a.trackMedia(tileCx, func() matrix.MediaRef {
+		sticker := a.trackMedia(tileCx, func() media.Ref {
 			_, em, ok := itemAt()
 			if !ok {
-				return matrix.MediaRef{}
+				return media.Ref{}
 			}
-			return matrix.MediaRef{MXC: em.URL, MIME: em.MIME, Use: matrix.MediaEmoji, Size: stickerThumbMaxEdge}
+			return media.Ref{MXC: em.URL, MIME: em.MIME, Use: media.Emoji, Size: stickerThumbMaxEdge}
 		}, nil)
 		tipFn := func() string {
 			_, em, ok := itemAt()

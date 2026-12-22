@@ -6,17 +6,19 @@ package ui
 import (
 	"bytes"
 	"context"
-	"crychic/internal/cache"
-	"crychic/internal/config"
-	"crychic/internal/locales"
-	"crychic/internal/matrix"
-	"crychic/internal/state"
 	"errors"
 	"image"
 	"image/png"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"crychic/internal/cache"
+	"crychic/internal/config"
+	"crychic/internal/locales"
+	"crychic/internal/matrix"
+	"crychic/internal/matrix/media"
+	"crychic/internal/state"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -26,7 +28,7 @@ import (
 
 func TestNotificationShowsSenderAvatarAndPicture(t *testing.T) {
 	cached := id.ContentURIString("mxc://example.org/saki")
-	photo := matrix.MediaRef{MXC: "mxc://example.org/cat", Use: matrix.MediaInline, Size: matrix.InlineImageMaxEdge}
+	photo := media.Ref{MXC: "mxc://example.org/cat", Use: media.Inline, Size: media.InlineImageMaxEdge}
 	a, st, app := newInviteTestApp(t, 900, 600, nil)
 	app.NotificationPermission = core.NotificationsGranted
 	app.SetEnvironment(core.Environment{NotificationIcon: true, NotificationImage: true})

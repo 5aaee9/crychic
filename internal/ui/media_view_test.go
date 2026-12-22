@@ -8,28 +8,29 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
-	"crychic/internal/matrix"
 )
 
 const testVectorSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/><text x="2" y="15">Hi</text></svg>`
 
 func TestPictureViewDrawsSVGAsPixels(t *testing.T) {
 	a := &App{}
-	doc := &matrix.MediaImage{SVG: []byte(testVectorSVG)}
+	doc := &media.Image{SVG: []byte(testVectorSVG)}
 	if a.vectors.parse(doc) == nil {
 		t.Fatal("parse of a valid SVG failed")
 	}
-	bitmap := &matrix.MediaImage{RGBA: image.NewRGBA(image.Rect(0, 0, 4, 4))}
-	broken := &matrix.MediaImage{SVG: []byte("<svg><path d=")}
+	bitmap := &media.Image{RGBA: image.NewRGBA(image.Rect(0, 0, 4, 4))}
+	broken := &media.Image{SVG: []byte("<svg><path d=")}
 	a.vectors.parse(broken)
 
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a.initThemeSignals(cx, config.Preferences{Appearance: config.AppearanceDark})
-		slot := func(label string, mi *matrix.MediaImage, fit core.ResizeMode, backdrop bool) core.Node {
+		slot := func(label string, mi *media.Image, fit core.ResizeMode, backdrop bool) core.Node {
 			spec := mediaViewSpec{
 				Fit:      fit,
 				Style:    core.Style{Width: core.Pt(80), Height: core.Pt(40)},
@@ -37,7 +38,7 @@ func TestPictureViewDrawsSVGAsPixels(t *testing.T) {
 			}
 			placeholder := func(*core.Scope) core.Node { return core.Text{Content: "missing " + label} }
 			return core.View{Label: label, Children: []core.Node{
-				a.pictureView(func() *matrix.MediaImage { return mi }, spec, placeholder),
+				a.pictureView(func() *media.Image { return mi }, spec, placeholder),
 			}}
 		}
 		return core.View{Children: []core.Node{
@@ -84,9 +85,9 @@ func TestPictureViewDrawsSVGAsPixels(t *testing.T) {
 
 func TestPictureViewKeepsItsImageAcrossPictures(t *testing.T) {
 	a := &App{}
-	first := &matrix.MediaImage{RGBA: image.NewRGBA(image.Rect(0, 0, 4, 4))}
-	second := &matrix.MediaImage{Still: []byte("still")}
-	var current *core.Signal[*matrix.MediaImage]
+	first := &media.Image{RGBA: image.NewRGBA(image.Rect(0, 0, 4, 4))}
+	second := &media.Image{Still: []byte("still")}
+	var current *core.Signal[*media.Image]
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a.initThemeSignals(cx, config.Preferences{Appearance: config.AppearanceDark})
 		current = core.NewSignal(cx, first)
@@ -123,22 +124,22 @@ func TestPictureViewKeepsItsImageAcrossPictures(t *testing.T) {
 
 func TestVectorDocsParseOnceAndStayBounded(t *testing.T) {
 	var v vectorDocs
-	broken := &matrix.MediaImage{SVG: []byte("not svg")}
+	broken := &media.Image{SVG: []byte("not svg")}
 	if v.ready(broken) {
 		t.Fatal("unparsed SVG reported ready")
 	}
 	if v.parse(broken) != nil || !v.ready(broken) {
 		t.Fatal("a document that does not parse should be remembered as missing")
 	}
-	first := &matrix.MediaImage{SVG: []byte(testVectorSVG)}
+	first := &media.Image{SVG: []byte(testVectorSVG)}
 	v.parse(first)
 	for range maxVectorDocs {
-		v.parse(&matrix.MediaImage{SVG: []byte(testVectorSVG)})
+		v.parse(&media.Image{SVG: []byte(testVectorSVG)})
 	}
 	if _, ok := v.peek(first); ok {
 		t.Fatal("the least recently used document was not evicted")
 	}
-	if !v.ready(&matrix.MediaImage{RGBA: image.NewRGBA(image.Rect(0, 0, 1, 1))}) {
+	if !v.ready(&media.Image{RGBA: image.NewRGBA(image.Rect(0, 0, 1, 1))}) {
 		t.Fatal("a bitmap is always ready")
 	}
 }
@@ -162,7 +163,7 @@ func TestVectorRasterSizes(t *testing.T) {
 	}
 
 	var r vectorRasters
-	k := vectorRasterKey{media: &matrix.MediaImage{}, target: 64}
+	k := vectorRasterKey{media: &media.Image{}, target: 64}
 	img, err := r.rasterize(doc, k)
 	if err != nil || img.Rect.Dx() != 64 || img.Rect.Dy() != 32 {
 		t.Fatalf("rasterize = %v, %v; want a 64×32 bitmap", img, err)

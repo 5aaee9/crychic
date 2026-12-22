@@ -6,6 +6,8 @@ package matrix
 import (
 	"context"
 
+	"crychic/internal/matrix/media"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -94,10 +96,10 @@ func (s *Service) rehostPreviewImage(ctx context.Context, src id.ContentURIStrin
 		return rehostedImage{}, err
 	}
 	img = rehostedImage{mime: mime, w: w, h: h}
-	if t := makeThumbnail(raw); t != nil {
-		raw, img.mime, img.w, img.h = t.data, t.mime, t.width, t.height
+	if t := media.MakeThumbnail(raw); t != nil {
+		raw, img.mime, img.w, img.h = t.Data, t.MIME, t.Width, t.Height
 	}
-	img.mxc, img.file, err = s.media.uploadBytes(ctx, raw, img.mime, encrypt)
+	img.mxc, img.file, err = s.media.UploadBytes(ctx, raw, img.mime, encrypt)
 	if err != nil {
 		return rehostedImage{}, err
 	}

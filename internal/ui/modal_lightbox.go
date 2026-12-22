@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/matrix/media"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
@@ -24,7 +26,6 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
 	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 )
@@ -39,7 +40,7 @@ type lightboxPixels struct {
 
 // lightboxPicture turns mi into what the lightbox shows, parsing an SVG.
 // It blocks, so callers run it off the UI thread.
-func (a *App) lightboxPicture(key string, mi *matrix.MediaImage) lightboxPixels {
+func (a *App) lightboxPicture(key string, mi *media.Image) lightboxPixels {
 	if mi.SVG != nil {
 		return lightboxPixels{key: key, vector: a.vectors.parse(mi)}
 	}
@@ -149,7 +150,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return t.LocalPath, true
 		},
 		func(_ context.Context, path string, _ core.ResourceInfo) (lightboxPixels, error) {
-			mi, err := matrix.DecodeLocalMedia(path, 0)
+			mi, err := media.DecodeLocalMedia(path, 0)
 			if err != nil {
 				return lightboxPixels{}, err
 			}
@@ -167,7 +168,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return t, true
 		},
 		func(_ context.Context, target *lightboxTarget, _ core.ResourceInfo) (lightboxPixels, error) {
-			mi, err := matrix.DecodeMediaBytes(target.Data, 0)
+			mi, err := media.DecodeMediaBytes(target.Data, 0)
 			if err != nil {
 				return lightboxPixels{}, err
 			}
@@ -175,17 +176,17 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		},
 	)
 
-	lightboxRef := func(use matrix.MediaUse, size int) (matrix.MediaRef, bool) {
+	lightboxRef := func(use media.Use, size int) (media.Ref, bool) {
 		t := a.lightbox.Get()
 		if t == nil || t.IsVideo || t.LocalPath != "" || len(t.Data) > 0 || t.MXC == "" || a.matrix == nil {
-			return matrix.MediaRef{}, false
+			return media.Ref{}, false
 		}
-		return matrix.MediaRef{MXC: t.MXC, File: t.EncFile, MIME: t.MIME, Use: use, Size: size}, true
+		return media.Ref{MXC: t.MXC, File: t.EncFile, MIME: t.MIME, Use: use, Size: size}, true
 	}
 	origProgress := core.NewSignal(cx, mediaProgress{})
-	origRes := core.NewResource(cx, func() (matrix.MediaRef, bool) {
-		return lightboxRef(matrix.MediaOriginal, 0)
-	}, func(ctx context.Context, ref matrix.MediaRef, info core.ResourceInfo) (lightboxPixels, error) {
+	origRes := core.NewResource(cx, func() (media.Ref, bool) {
+		return lightboxRef(media.Original, 0)
+	}, func(ctx context.Context, ref media.Ref, info core.ResourceInfo) (lightboxPixels, error) {
 		if info.Refetching {
 			a.matrix.Media().InvalidateOriginal(ctx, ref.MXC, ref.File)
 		}
@@ -495,7 +496,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		dataKey := fmt.Sprintf("edited-%d", editVer.GetUntracked())
 		next := *t
 		next.MXC = ""
-		next.Thumb = matrix.MediaRef{}
+		next.Thumb = media.Ref{}
 		next.EncFile = nil
 		next.LocalPath = ""
 		next.Data = editedBytes

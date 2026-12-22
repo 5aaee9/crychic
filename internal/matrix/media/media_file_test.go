@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"bytes"
@@ -16,7 +16,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/crypto/attachment"
 	"maunium.net/go/mautrix/event"
 
@@ -25,9 +24,9 @@ import (
 	"crychic/internal/netproxy"
 )
 
-// newCachedMediaManager returns a served MediaManager with a media cache of
+// newCachedMediaManager returns a served Manager with a media cache of
 // maxBytes.
-func newCachedMediaManager(t *testing.T, maxBytes int64, handler http.HandlerFunc) (*MediaManager, string) {
+func newCachedMediaManager(t *testing.T, maxBytes int64, handler http.HandlerFunc) (*Manager, string) {
 	t.Helper()
 	mm := newServedMediaManager(t, handler)
 	dir := t.TempDir()
@@ -97,7 +96,10 @@ func TestMediaFileDecryptsAndChecksTheHash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := parseEncryptedFile(gjson.ParseBytes(raw))
+	file := new(event.EncryptedFileInfo)
+	if err := json.Unmarshal(raw, file); err != nil {
+		t.Fatal(err)
+	}
 	tampered := false
 	mm, filesDir := newCachedMediaManager(t, 1<<20, func(w http.ResponseWriter, r *http.Request) {
 		body := bytes.Clone(cipher)

@@ -8,6 +8,8 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 
+	"crychic/internal/matrix/media"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -17,7 +19,7 @@ import (
 // Gallery is a single message. Item order is the order of selection, not
 // the order in which the uploads finished.
 type Gallery struct {
-	Items     []*UploadedMedia
+	Items     []*media.UploadedMedia
 	Caption   string
 	Formatted bool
 	Relation  Relation

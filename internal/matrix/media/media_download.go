@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package media
 
 import (
 	"bytes"
@@ -33,17 +33,17 @@ import (
 // FetchOriginalBytes returns the full-resolution decrypted bytes of a Matrix
 // media item from the disk cache, fetching from the homeserver if not yet
 // cached (without saving to the user's Downloads folder).
-func (m *MediaManager) FetchOriginalBytes(
+func (m *Manager) FetchOriginalBytes(
 	ctx context.Context,
 	mxc id.ContentURIString,
 	encFile *event.EncryptedFileInfo,
 ) ([]byte, string, error) {
-	return m.fetchMediaBytes(ctx, mxc, encFile, maxImageDownloadBytes, false)
+	return m.fetchMediaBytes(ctx, mxc, encFile, MaxImageDownloadBytes, false)
 }
 
 // FetchBoundedBytes fetches (and decrypts if E2EE) a Matrix media item up to
 // maxBytes without saving to Downloads, returning ErrMediaTooLarge if larger.
-func (m *MediaManager) FetchBoundedBytes(
+func (m *Manager) FetchBoundedBytes(
 	ctx context.Context,
 	mxc id.ContentURIString,
 	encFile *event.EncryptedFileInfo,
@@ -56,7 +56,7 @@ func (m *MediaManager) FetchBoundedBytes(
 	return data, err
 }
 
-func (m *MediaManager) fetchMediaBytes(
+func (m *Manager) fetchMediaBytes(
 	ctx context.Context,
 	mxc id.ContentURIString,
 	encFile *event.EncryptedFileInfo,
@@ -122,7 +122,7 @@ func (m *MediaManager) fetchMediaBytes(
 // DownloadAttachment fetches (and decrypts if E2EE) a Matrix file/audio/video
 // attachment with throttled progress updates, caches smaller files in cache.db,
 // and saves it to destDir under a sanitized unique filename.
-func (m *MediaManager) DownloadAttachment(
+func (m *Manager) DownloadAttachment(
 	ctx context.Context,
 	mxc id.ContentURIString,
 	encFile *event.EncryptedFileInfo,
@@ -130,13 +130,13 @@ func (m *MediaManager) DownloadAttachment(
 	expectedSize int64,
 	onProgress func(downloaded, total int64),
 ) (string, error) {
-	target := func() (string, error) { return attachmentTarget(destDir, filename) }
+	target := func() (string, error) { return AttachmentTarget(destDir, filename) }
 	return m.saveAttachment(ctx, mxc, encFile, target, false, expectedSize, onProgress)
 }
 
 // SaveAttachmentAs downloads the attachment as DownloadAttachment does and
 // writes it to path, replacing any file there once the download is whole.
-func (m *MediaManager) SaveAttachmentAs(
+func (m *Manager) SaveAttachmentAs(
 	ctx context.Context,
 	mxc id.ContentURIString,
 	encFile *event.EncryptedFileInfo,
@@ -148,7 +148,7 @@ func (m *MediaManager) SaveAttachmentAs(
 	return m.saveAttachment(ctx, mxc, encFile, target, true, expectedSize, onProgress)
 }
 
-func (m *MediaManager) saveAttachment(
+func (m *Manager) saveAttachment(
 	ctx context.Context,
 	mxc id.ContentURIString,
 	encFile *event.EncryptedFileInfo,
@@ -162,7 +162,7 @@ func (m *MediaManager) saveAttachment(
 	}
 	if m.cache != nil {
 		// A video played earlier is already a file.
-		if src, ok, err := m.cache.MediaFile(ctx, mediaFileKey(mxc, encFile)); err == nil && ok {
+		if src, ok, err := m.cache.MediaFile(ctx, FileKey(mxc, encFile)); err == nil && ok {
 			target, err := attachmentPath()
 			if err != nil {
 				return "", err
@@ -209,7 +209,7 @@ func (m *MediaManager) saveAttachment(
 		return "", err
 	}
 	if !res.noStore {
-		m.keepMediaFile(ctx, mediaFileKey(mxc, encFile), filepath.Ext(target), int64(len(res.data)), bytes.NewReader(res.data))
+		m.keepMediaFile(ctx, FileKey(mxc, encFile), filepath.Ext(target), int64(len(res.data)), bytes.NewReader(res.data))
 	}
 	if _, err := writeAttachment(target, bytes.NewReader(res.data), replace); err != nil {
 		return "", fmt.Errorf("save attachment: %w", err)
@@ -217,10 +217,10 @@ func (m *MediaManager) saveAttachment(
 	return target, nil
 }
 
-// attachmentTarget returns an unused path for filename in destDir, the
+// AttachmentTarget returns an unused path for filename in destDir, the
 // user's Downloads folder the app found, or without one ~/Downloads,
 // creating the folder.
-func attachmentTarget(destDir, filename string) (string, error) {
+func AttachmentTarget(destDir, filename string) (string, error) {
 	if destDir == "" {
 		if home, err := os.UserHomeDir(); err == nil && home != "" {
 			destDir = filepath.Join(home, "Downloads")
@@ -271,12 +271,12 @@ func newFileClient() *http.Client {
 	return &http.Client{Transport: transport}
 }
 
-// mediaFileKey names the plaintext of an upload kept as a file in the media
+// FileKey names the plaintext of an upload kept as a file in the media
 // cache. An encrypted upload's key also covers the event's key, IV and
 // ciphertext hash, so a copy only serves events that decrypt to it: a
 // homeserver that hands out one mxc twice cannot swap one event's media
 // for another's.
-func mediaFileKey(mxc id.ContentURIString, enc *event.EncryptedFileInfo) string {
+func FileKey(mxc id.ContentURIString, enc *event.EncryptedFileInfo) string {
 	if enc == nil {
 		return "file:" + string(mxc)
 	}
@@ -298,7 +298,7 @@ type FileRef struct {
 
 // fileExt is the extension ref's file goes by: players tell formats apart
 // by it.
-func (ref FileRef) fileExt() string {
+func (ref FileRef) FileExt() string {
 	if ext := filepath.Ext(ref.Name); ext != "" {
 		return ext
 	}
@@ -323,28 +323,28 @@ func (ref FileRef) fileExt() string {
 
 // CachedMediaFile returns the path of the local copy of the upload ref
 // names, when the media cache holds one.
-func (m *MediaManager) CachedMediaFile(ctx context.Context, ref FileRef) (string, bool) {
+func (m *Manager) CachedMediaFile(ctx context.Context, ref FileRef) (string, bool) {
 	if m == nil || m.cache == nil || ref.MXC == "" {
 		return "", false
 	}
-	path, ok, err := m.cache.MediaFile(ctx, mediaFileKey(ref.MXC, ref.File))
+	path, ok, err := m.cache.MediaFile(ctx, FileKey(ref.MXC, ref.File))
 	return path, ok && err == nil
 }
 
 // InvalidateMediaFile removes any locally cached file for mxc so the next
 // MediaFile call downloads it again.
-func (m *MediaManager) InvalidateMediaFile(ctx context.Context, mxc id.ContentURIString, encFile *event.EncryptedFileInfo) {
+func (m *Manager) InvalidateMediaFile(ctx context.Context, mxc id.ContentURIString, encFile *event.EncryptedFileInfo) {
 	if m == nil || m.cache == nil || mxc == "" {
 		return
 	}
-	_, _ = m.cache.DeleteMedia(ctx, []string{mediaFileKey(mxc, encFile)})
+	_, _ = m.cache.DeleteMedia(ctx, []string{FileKey(mxc, encFile)})
 }
 
 // StreamSource returns the URL and request headers a player streams the
 // upload ref names from. An encrypted upload has none: its hash covers the
 // whole file, so nothing may play before all of it is checked. Neither has
 // a homeserver that does not serve byte ranges.
-func (m *MediaManager) StreamSource(ctx context.Context, ref FileRef) (string, map[string]string, bool) {
+func (m *Manager) StreamSource(ctx context.Context, ref FileRef) (string, map[string]string, bool) {
 	if m == nil || ref.MXC == "" || ref.File != nil {
 		return "", nil, false
 	}
@@ -388,7 +388,7 @@ func canNativeStream(r *netproxy.Router, targetURL string) bool {
 // GStreamer fails on and AVFoundation waits on forever. It asks once per
 // homeserver, with download, and asks again after a failed request.
 // compat(element-hq/synapse#4780)
-func (m *MediaManager) servesRanges(ctx context.Context, baseURL, download, token string) bool {
+func (m *Manager) servesRanges(ctx context.Context, baseURL, download, token string) bool {
 	if known, ok := m.rangeSupport.Load(baseURL); ok {
 		if supported, ok := known.(bool); ok {
 			return supported
@@ -420,14 +420,14 @@ func (m *MediaManager) servesRanges(ctx context.Context, baseURL, download, toke
 // decrypted, and refused unless the whole file matches its hash.
 // onProgress, when set, receives the bytes received so far and the total,
 // or 0 when unknown.
-func (m *MediaManager) MediaFile(ctx context.Context, ref FileRef, onProgress func(downloaded, total int64)) (string, error) {
+func (m *Manager) MediaFile(ctx context.Context, ref FileRef, onProgress func(downloaded, total int64)) (string, error) {
 	if m == nil || ref.MXC == "" {
 		return "", errNoMedia
 	}
 	if m.cache == nil {
-		return "", errNoMediaCache
+		return "", ErrNoMediaCache
 	}
-	key := mediaFileKey(ref.MXC, ref.File)
+	key := FileKey(ref.MXC, ref.File)
 	if path, ok, err := m.cache.MediaFile(ctx, key); err == nil && ok {
 		return path, nil
 	}
@@ -459,7 +459,7 @@ func (m *MediaManager) MediaFile(ctx context.Context, ref FileRef, onProgress fu
 	if err := f.Close(); err != nil {
 		return "", err
 	}
-	path, err := m.cache.PutMediaFile(ctx, key, ref.fileExt(), tmp)
+	path, err := m.cache.PutMediaFile(ctx, key, ref.FileExt(), tmp)
 	if err != nil {
 		return "", err
 	}
@@ -469,7 +469,7 @@ func (m *MediaManager) MediaFile(ctx context.Context, ref FileRef, onProgress fu
 
 // downloadToFile streams dlURL into dst, decrypting it with encFile when set,
 // and fails once the file passes limit bytes, unless limit is 0.
-func (m *MediaManager) downloadToFile(
+func (m *Manager) downloadToFile(
 	ctx context.Context,
 	dlURL, token string,
 	encFile *event.EncryptedFileInfo,
@@ -604,7 +604,7 @@ func uniqueFilePath(dir, name string) string {
 }
 
 // Clear drops all in-memory decoded avatars and negative backoff entries.
-func (m *MediaManager) Clear() {
+func (m *Manager) Clear() {
 	if m == nil {
 		return
 	}
@@ -617,7 +617,7 @@ func (m *MediaManager) Clear() {
 // PrewarmFromDisk synchronously decodes up to maxPrewarm already-cached avatars
 // from the local disk cache into L1 RAM (zero network I/O) so frame 0 renders
 // cached room and space avatars immediately without flashing initials.
-func (m *MediaManager) PrewarmFromDisk(ctx context.Context, mxcs []id.ContentURIString, size int) {
+func (m *Manager) PrewarmFromDisk(ctx context.Context, mxcs []id.ContentURIString, size int) {
 	if m == nil || m.cache == nil || len(mxcs) == 0 {
 		return
 	}
@@ -634,7 +634,7 @@ func (m *MediaManager) PrewarmFromDisk(ctx context.Context, mxcs []id.ContentURI
 		if _, dup := seen[u]; dup {
 			continue
 		}
-		if m.Peek(MediaRef{MXC: u, Use: MediaAvatar, Size: size}) != nil {
+		if m.Peek(Ref{MXC: u, Use: Avatar, Size: size}) != nil {
 			continue
 		}
 		seen[u] = struct{}{}
