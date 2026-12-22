@@ -348,7 +348,7 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 	}
 	if !s.IsGuest() {
 		s.loadInvitePermissionConfig(ctx)
-		s.loadIdentityServerConfig(ctx)
+		s.identity.loadIdentityServerConfig(ctx)
 		s.loadRecentEmoji(ctx)
 		s.loadMediaPreviewConfig(ctx)
 		s.loadKeyBackupPref(ctx)

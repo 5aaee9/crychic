@@ -252,7 +252,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			maps.Copy(st.Presence, savedPresence)
 			maps.Copy(st.StatusMessages, savedStatuses)
 			st.Account.BlockInvites = false
-			s.clearIdentitySession()
+			s.identity.clearIdentitySession()
 			s.setRecentEmojiSyncedLocked(st, nil)
 			st.Account.MediaPreview = state.MediaPreviewConfig{}
 			s.keyBackupPrefs = keyBackupPrefs{}
@@ -638,7 +638,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		}
 
 		applyInvitePermissionConfigLocked(st, syncEvt.AccountData)
-		applyIdentityServerAccountDataLocked(s, st, syncEvt.AccountData)
+		s.identity.ApplyLocked(st, syncEvt.AccountData)
 		s.applyRecentEmojiLocked(st, syncEvt.AccountData)
 		if hasGlobalPreview {
 			st.Account.MediaPreview = globalPreview

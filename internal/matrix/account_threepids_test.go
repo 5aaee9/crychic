@@ -140,29 +140,6 @@ func TestSubmitPhoneCode(t *testing.T) {
 	}
 }
 
-func TestAddThreePIDUIA(t *testing.T) {
-	t.Parallel()
-	var bodies []map[string]any
-	cli := uiaServer(t, &bodies)
-	ctx := context.Background()
-	v := &ThreePIDValidation{ClientSecret: "C", SID: "S1"}
-
-	var uiaErr *uia.RequiredError
-	if err := addThreePID(ctx, cli, "@alice:example.org", v, nil); !errors.As(err, &uiaErr) || !uiaErr.PasswordFlow {
-		t.Fatalf("first attempt = %v", err)
-	}
-	if err := addThreePID(ctx, cli, "@alice:example.org", v, &uia.Auth{Session: "S", Password: "right"}); err != nil {
-		t.Fatalf("authenticated attempt = %v", err)
-	}
-	last := bodies[len(bodies)-1]
-	if last["client_secret"] != "C" || last["sid"] != "S1" {
-		t.Fatalf("body = %v", last)
-	}
-	if _, ok := bodies[0]["auth"]; ok {
-		t.Fatal("the first attempt should carry no auth")
-	}
-}
-
 func TestAddThreePIDNotValidated(t *testing.T) {
 	t.Parallel()
 	cli, _ := threePIDServer(t, func(w http.ResponseWriter, _ recorded) {

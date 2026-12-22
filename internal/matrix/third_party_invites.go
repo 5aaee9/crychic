@@ -6,13 +6,11 @@ package matrix
 import (
 	"cmp"
 	"context"
-	"errors"
 	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
@@ -22,23 +20,6 @@ import (
 	"crychic/internal/matrix/mxerr"
 )
 
-var ErrInvalidEmail = errors.New("enter a valid email address")
-
-func NormalizeEmailAddress(raw string) (string, bool) {
-	addr := strings.TrimSpace(raw)
-	local, domain, ok := strings.Cut(addr, "@")
-	if !ok || local == "" || strings.IndexFunc(addr, unicode.IsSpace) >= 0 || strings.Contains(domain, "@") ||
-		!strings.Contains(domain, ".") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") || strings.Contains(domain, "..") {
-		return "", false
-	}
-	return local + "@" + strings.ToLower(domain), true
-}
-
-func LooksLikeEmail(raw string) bool {
-	_, ok := NormalizeEmailAddress(raw)
-	return ok
-}
-
 func (s *Service) InviteByEmail(ctx context.Context, roomID id.RoomID, email, locale string) error {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
 		return mxerr.ErrClientUnavailable
@@ -47,7 +28,7 @@ func (s *Service) InviteByEmail(ctx context.Context, roomID id.RoomID, email, lo
 	if !ok {
 		return ErrInvalidEmail
 	}
-	_, host, token, err := s.ensureReadyIdentityServer(ctx, locale)
+	_, host, token, err := s.identity.ensureReadyIdentityServer(ctx, locale)
 	if err != nil {
 		return err
 	}

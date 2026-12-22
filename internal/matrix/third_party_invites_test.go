@@ -190,9 +190,9 @@ func TestInviteByEmailPrerequisites(t *testing.T) {
 		}
 	}))
 	defer is.Close()
-	s.identityHTTP = is.Client()
+	s.identity.identityHTTP = is.Client()
 	s.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: is.URL}
-	s.identityToken = &identityTokenCache{baseURL: is.URL, userID: s.selfUserID(), token: "identity"}
+	s.identity.identityToken = &identityTokenCache{baseURL: is.URL, userID: s.selfUserID(), token: "identity"}
 	var terms *IdentityTermsRequiredError
 	if err := invite("bob@example.org"); !errors.As(err, &terms) {
 		t.Fatalf("unsigned terms: %v", err)
@@ -226,7 +226,7 @@ func membershipTestService(t *testing.T, action string, want map[string]string, 
 	s.client.Client.AccessToken = "homeserver"
 	const base = "https://id.example.org"
 	s.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: base}
-	s.identityToken = &identityTokenCache{baseURL: base, userID: s.selfUserID(), token: "identity", verified: true}
+	s.identity.identityToken = &identityTokenCache{baseURL: base, userID: s.selfUserID(), token: "identity", verified: true}
 	return s
 }
 

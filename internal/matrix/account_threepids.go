@@ -72,11 +72,12 @@ type ThreePIDValidation struct {
 }
 
 // ThreePIDs lists the email addresses and phone numbers on the account.
-func (s *Service) ThreePIDs(ctx context.Context) ([]ThreePID, error) {
-	if s.client == nil || s.client.Client == nil {
+func (s *IdentityClient) ThreePIDs(ctx context.Context) ([]ThreePID, error) {
+	hc := s.client()
+	if hc == nil || hc.Client == nil {
 		return nil, mxerr.ErrClientUnavailable
 	}
-	return threePIDs(ctx, s.client.Client)
+	return threePIDs(ctx, hc.Client)
 }
 
 func threePIDs(ctx context.Context, cli *mautrix.Client) ([]ThreePID, error) {
@@ -96,11 +97,12 @@ func threePIDs(ctx context.Context, cli *mautrix.Client) ([]ThreePID, error) {
 }
 
 // RequestEmailValidation has the server mail a confirmation link to email.
-func (s *Service) RequestEmailValidation(ctx context.Context, email string) (*ThreePIDValidation, error) {
-	if s.client == nil || s.client.Client == nil {
+func (s *IdentityClient) RequestEmailValidation(ctx context.Context, email string) (*ThreePIDValidation, error) {
+	hc := s.client()
+	if hc == nil || hc.Client == nil {
 		return nil, mxerr.ErrClientUnavailable
 	}
-	return requestEmailValidation(ctx, s.client.Client, email)
+	return requestEmailValidation(ctx, hc.Client, email)
 }
 
 func requestEmailValidation(ctx context.Context, cli *mautrix.Client, email string) (*ThreePIDValidation, error) {
@@ -111,11 +113,12 @@ func requestEmailValidation(ctx context.Context, cli *mautrix.Client, email stri
 
 // RequestPhoneValidation has the server text a code to phone, an
 // international number starting with "+".
-func (s *Service) RequestPhoneValidation(ctx context.Context, phone string) (*ThreePIDValidation, error) {
-	if s.client == nil || s.client.Client == nil {
+func (s *IdentityClient) RequestPhoneValidation(ctx context.Context, phone string) (*ThreePIDValidation, error) {
+	hc := s.client()
+	if hc == nil || hc.Client == nil {
 		return nil, mxerr.ErrClientUnavailable
 	}
-	return requestPhoneValidation(ctx, s.client.Client, phone)
+	return requestPhoneValidation(ctx, hc.Client, phone)
 }
 
 func requestPhoneValidation(ctx context.Context, cli *mautrix.Client, phone string) (*ThreePIDValidation, error) {
@@ -143,11 +146,12 @@ func requestThreePIDValidation(ctx context.Context, cli *mautrix.Client, medium 
 }
 
 // SubmitPhoneCode confirms a phone number with the code texted to it.
-func (s *Service) SubmitPhoneCode(ctx context.Context, v *ThreePIDValidation, code string) error {
-	if s.client == nil || s.client.Client == nil {
+func (s *IdentityClient) SubmitPhoneCode(ctx context.Context, v *ThreePIDValidation, code string) error {
+	hc := s.client()
+	if hc == nil || hc.Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	return submitPhoneCode(ctx, s.client.Client.Client, v, code)
+	return submitPhoneCode(ctx, hc.Client.Client, v, code)
 }
 
 func submitPhoneCode(ctx context.Context, hc *http.Client, v *ThreePIDValidation, code string) error {
@@ -196,11 +200,12 @@ func submitPhoneCode(ctx context.Context, hc *http.Client, v *ThreePIDValidation
 // AddThreePID binds a confirmed address to the account. Without auth, or
 // when auth is not enough, it returns a *uia.RequiredError; an address that
 // is not confirmed yet returns ErrThreePIDNotValidated.
-func (s *Service) AddThreePID(ctx context.Context, v *ThreePIDValidation, auth *uia.Auth) error {
-	if s.client == nil || s.client.Client == nil || s.client.Account == nil {
+func (s *IdentityClient) AddThreePID(ctx context.Context, v *ThreePIDValidation, auth *uia.Auth) error {
+	hc := s.client()
+	if hc == nil || hc.Client == nil || hc.Account == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	return addThreePID(ctx, s.client.Client, s.client.Account.UserID, v, auth)
+	return addThreePID(ctx, hc.Client, hc.Account.UserID, v, auth)
 }
 
 func addThreePID(ctx context.Context, cli *mautrix.Client, userID id.UserID, v *ThreePIDValidation, auth *uia.Auth) error {
@@ -215,11 +220,12 @@ func addThreePID(ctx context.Context, cli *mautrix.Client, userID id.UserID, v *
 }
 
 // DeleteThreePID removes an address from the account.
-func (s *Service) DeleteThreePID(ctx context.Context, p ThreePID) error {
-	if s.client == nil || s.client.Client == nil {
+func (s *IdentityClient) DeleteThreePID(ctx context.Context, p ThreePID) error {
+	hc := s.client()
+	if hc == nil || hc.Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	return deleteThreePID(ctx, s.client.Client, p)
+	return deleteThreePID(ctx, hc.Client, p)
 }
 
 func deleteThreePID(ctx context.Context, cli *mautrix.Client, p ThreePID) error {

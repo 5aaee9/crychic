@@ -21,7 +21,7 @@ import (
 )
 
 // threePIDBackend is the server side of the email and phone groups.
-// *matrix.Service implements it; tests replace it.
+// *matrix.IdentityClient implements it; tests replace it.
 type threePIDBackend interface {
 	ThreePIDs(ctx context.Context) ([]matrix.ThreePID, error)
 	RequestEmailValidation(ctx context.Context, email string) (*matrix.ThreePIDValidation, error)
@@ -38,7 +38,7 @@ func (a *App) threePIDBackend() threePIDBackend {
 	if a.matrix == nil {
 		return nil
 	}
-	return a.matrix
+	return a.matrix.Identity()
 }
 
 // threePIDState is the account's email addresses and phone numbers and the

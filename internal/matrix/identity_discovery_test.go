@@ -43,7 +43,7 @@ func TestThreePIDHash(t *testing.T) {
 	}
 }
 
-func discoveryService(t *testing.T, handler http.HandlerFunc) *Service {
+func discoveryService(t *testing.T, handler http.HandlerFunc) *IdentityClient {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		want := "Bearer identity"
@@ -63,10 +63,12 @@ func discoveryService(t *testing.T, handler http.HandlerFunc) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Service{store: state.NewStore(), client: &hicli.HiClient{Client: cli}, identityHTTP: server.Client()}
+	s := &Service{store: state.NewStore(), client: &hicli.HiClient{Client: cli}}
+	s.initFeatures()
+	s.identity.identityHTTP = server.Client()
 	s.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: server.URL}
-	s.identityToken = &identityTokenCache{userID: s.selfUserID(), baseURL: server.URL, token: "identity", verified: true}
-	return s
+	s.identity.identityToken = &identityTokenCache{userID: s.selfUserID(), baseURL: server.URL, token: "identity", verified: true}
+	return s.identity
 }
 
 func TestLookupThreePIDs(t *testing.T) {
@@ -164,7 +166,7 @@ func TestLookupThreePIDs(t *testing.T) {
 			}
 		})
 	}
-	s := &Service{store: state.NewStore()}
+	s := NewLocalService(state.NewStore()).Identity()
 	if _, err := s.LookupThreePID(t.Context(), ThreePIDPhone, "123", "en"); !errors.Is(err, ErrIdentityServerNotConfigured) {
 		t.Fatal(err)
 	}
@@ -291,7 +293,7 @@ func TestIdentityBindUnbind(t *testing.T) {
 
 func TestIdentityHTTPClientWithoutBoundRouter(t *testing.T) {
 	t.Parallel()
-	s := &Service{}
+	s := &IdentityClient{}
 	req, err := http.NewRequest(http.MethodGet, "https://example.invalid/.well-known/matrix/client", nil)
 	if err != nil {
 		t.Fatal(err)

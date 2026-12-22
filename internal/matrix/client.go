@@ -6,8 +6,8 @@ package matrix
 import (
 	"context"
 	"database/sql"
+	"encoding/json/jsontext"
 	"fmt"
-	"net/http"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -49,12 +49,7 @@ type Service struct {
 	client           *hicli.HiClient
 	secrets          secretstore.Store
 
-	identityMu           sync.Mutex
-	identityToken        *identityTokenCache
-	identityHash         *identityHashDetailsCache
-	acceptedTerms        map[string]struct{}
-	identityHTTP         *http.Client
-	identityWellKnownURL func(serverName string) string
+	identity *IdentityClient
 	// policyDiscovery replaces the policy server key lookup in tests.
 	policyDiscovery *policyServerDiscovery
 
@@ -273,8 +268,20 @@ func NewLocalService(store *state.Store) *Service {
 // up on each use, because Logout replaces it.
 func (s *Service) initFeatures() {
 	client := func() *hicli.HiClient { return s.client }
+	s.identity = newIdentityClient(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.isIgnoredSender)
 	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky)
+}
+
+func (s *Service) Identity() *IdentityClient { return s.identity }
+
+type identityHost struct{ s *Service }
+
+func (h identityHost) SelfUserID() id.UserID    { return h.s.selfUserID() }
+func (h identityHost) Notify()                  { h.s.notify() }
+func (h identityHost) IsWebURL(raw string) bool { return IsWebURL(raw) }
+func (h identityHost) UpdateAccountData(ctx context.Context, typ string, build func(jsontext.Value) (any, bool, error)) error {
+	return h.s.updateAccountData(ctx, typ, build)
 }
 
 // Calls returns the account's calls.

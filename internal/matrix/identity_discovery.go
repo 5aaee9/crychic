@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"unicode"
 
 	"golang.org/x/text/cases"
 	"maunium.net/go/mautrix/id"
@@ -47,7 +48,7 @@ func HashThreePID(medium ThreePIDMedium, canonicalAddr, pepper string) string {
 
 type identityHashDetailsCache struct{ baseURL, pepper string }
 
-func (s *Service) identityHashPepper(ctx context.Context, baseURL, locale string) (string, error) {
+func (s *IdentityClient) identityHashPepper(ctx context.Context, baseURL, locale string) (string, error) {
 	s.identityMu.Lock()
 	cached := s.identityHash
 	s.identityMu.Unlock()
@@ -73,7 +74,7 @@ func (s *Service) identityHashPepper(ctx context.Context, baseURL, locale string
 	return resp.LookupPepper, nil
 }
 
-func (s *Service) LookupThreePIDs(ctx context.Context, items []ThreePID, locale string) (map[ThreePID]id.UserID, error) {
+func (s *IdentityClient) LookupThreePIDs(ctx context.Context, items []ThreePID, locale string) (map[ThreePID]id.UserID, error) {
 	out := make(map[ThreePID]id.UserID)
 	if len(items) == 0 {
 		return out, nil
@@ -133,13 +134,13 @@ func (s *Service) LookupThreePIDs(ctx context.Context, items []ThreePID, locale 
 	return out, nil
 }
 
-func (s *Service) LookupThreePID(ctx context.Context, medium ThreePIDMedium, address, locale string) (id.UserID, error) {
+func (s *IdentityClient) LookupThreePID(ctx context.Context, medium ThreePIDMedium, address, locale string) (id.UserID, error) {
 	p := ThreePID{Medium: medium, Address: address}
 	result, err := s.LookupThreePIDs(ctx, []ThreePID{p}, locale)
 	return result[p], err
 }
 
-func (s *Service) RequestIdentityEmailValidation(ctx context.Context, email, locale string) (*ThreePIDValidation, error) {
+func (s *IdentityClient) RequestIdentityEmailValidation(ctx context.Context, email, locale string) (*ThreePIDValidation, error) {
 	addr, ok := NormalizeEmailAddress(email)
 	if !ok {
 		return nil, ErrInvalidEmail
@@ -147,7 +148,7 @@ func (s *Service) RequestIdentityEmailValidation(ctx context.Context, email, loc
 	return s.requestIdentityValidation(ctx, ThreePIDEmail, map[string]any{"email": addr}, locale)
 }
 
-func (s *Service) RequestIdentityPhoneValidation(ctx context.Context, phone, locale string) (*ThreePIDValidation, error) {
+func (s *IdentityClient) RequestIdentityPhoneValidation(ctx context.Context, phone, locale string) (*ThreePIDValidation, error) {
 	phone = strings.TrimSpace(phone)
 	if !strings.HasPrefix(phone, "+") {
 		return nil, ErrThreePIDPhoneFormat
@@ -155,7 +156,7 @@ func (s *Service) RequestIdentityPhoneValidation(ctx context.Context, phone, loc
 	return s.requestIdentityValidation(ctx, ThreePIDPhone, map[string]any{"country": unknownRegionForInternational, "phone_number": phone}, locale)
 }
 
-func (s *Service) requestIdentityValidation(ctx context.Context, medium ThreePIDMedium, body map[string]any, locale string) (*ThreePIDValidation, error) {
+func (s *IdentityClient) requestIdentityValidation(ctx context.Context, medium ThreePIDMedium, body map[string]any, locale string) (*ThreePIDValidation, error) {
 	baseURL, _, _, err := s.ensureReadyIdentityServer(ctx, locale)
 	if err != nil {
 		return nil, err
@@ -184,7 +185,7 @@ func (s *Service) requestIdentityValidation(ctx context.Context, medium ThreePID
 	return &ThreePIDValidation{ClientSecret: secret, SID: resp.SID}, nil
 }
 
-func (s *Service) SubmitIdentityPhoneCode(ctx context.Context, v *ThreePIDValidation, code, locale string) error {
+func (s *IdentityClient) SubmitIdentityPhoneCode(ctx context.Context, v *ThreePIDValidation, code, locale string) error {
 	if v == nil || v.SID == "" || v.ClientSecret == "" {
 		return ErrThreePIDNotValidated
 	}
@@ -214,8 +215,8 @@ func (s *Service) SubmitIdentityPhoneCode(ctx context.Context, v *ThreePIDValida
 	return err
 }
 
-func (s *Service) BindThreePID(ctx context.Context, v *ThreePIDValidation, locale string) error {
-	if s.client == nil || s.client.Client == nil {
+func (s *IdentityClient) BindThreePID(ctx context.Context, v *ThreePIDValidation, locale string) error {
+	if s.client() == nil || s.client().Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
 	if v == nil || v.SID == "" || v.ClientSecret == "" {
@@ -225,14 +226,14 @@ func (s *Service) BindThreePID(ctx context.Context, v *ThreePIDValidation, local
 	if err != nil {
 		return err
 	}
-	cli := s.client.Client
+	cli := s.client().Client
 	body := map[string]string{"client_secret": v.ClientSecret, "id_server": host, "id_access_token": token, "sid": v.SID}
 	_, err = cli.MakeRequest(ctx, http.MethodPost, cli.BuildClientURL("v3", "account", "3pid", "bind"), body, nil)
 	return threePIDError(err)
 }
 
-func (s *Service) UnbindThreePID(ctx context.Context, p ThreePID) error {
-	if s.client == nil || s.client.Client == nil {
+func (s *IdentityClient) UnbindThreePID(ctx context.Context, p ThreePID) error {
+	if s.client() == nil || s.client().Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
 	body := map[string]string{"medium": string(p.Medium), "address": p.Address}
@@ -243,7 +244,7 @@ func (s *Service) UnbindThreePID(ctx context.Context, p ThreePID) error {
 		}
 		body["id_server"] = host
 	}
-	cli := s.client.Client
+	cli := s.client().Client
 	var resp struct {
 		Result string `json:"id_server_unbind_result"`
 	}
@@ -255,4 +256,21 @@ func (s *Service) UnbindThreePID(ctx context.Context, p ThreePID) error {
 		return ErrThreePIDUnbindUnsupported
 	}
 	return nil
+}
+
+var ErrInvalidEmail = errors.New("enter a valid email address")
+
+func NormalizeEmailAddress(raw string) (string, bool) {
+	addr := strings.TrimSpace(raw)
+	local, domain, ok := strings.Cut(addr, "@")
+	if !ok || local == "" || strings.IndexFunc(addr, unicode.IsSpace) >= 0 || strings.Contains(domain, "@") ||
+		!strings.Contains(domain, ".") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") || strings.Contains(domain, "..") {
+		return "", false
+	}
+	return local + "@" + strings.ToLower(domain), true
+}
+
+func LooksLikeEmail(raw string) bool {
+	_, ok := NormalizeEmailAddress(raw)
+	return ok
 }

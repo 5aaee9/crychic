@@ -19,7 +19,7 @@ import (
 )
 
 // identityServerBackend is the Matrix side of Identity Server settings and terms.
-// *matrix.Service implements it; tests replace it.
+// *matrix.IdentityClient implements it; tests replace it.
 type identityServerBackend interface {
 	IdentityServerState() state.IdentityServerState
 	ConnectIdentityServer(ctx context.Context, rawURL, locale string) (string, error)
@@ -34,11 +34,11 @@ func (a *App) identityServerBackend() identityServerBackend {
 	if a.matrix == nil {
 		return nil
 	}
-	return a.matrix
+	return a.matrix.Identity()
 }
 
 // identityDiscoveryBackend is the Matrix side of 3PID lookup, bind and unbind.
-// *matrix.Service implements it; tests replace it.
+// *matrix.IdentityClient implements it; tests replace it.
 type identityDiscoveryBackend interface {
 	LookupThreePIDs(ctx context.Context, items []matrix.ThreePID, locale string) (map[matrix.ThreePID]id.UserID, error)
 	LookupThreePID(ctx context.Context, medium matrix.ThreePIDMedium, address, locale string) (id.UserID, error)
@@ -56,7 +56,7 @@ func (a *App) identityDiscoveryBackend() identityDiscoveryBackend {
 	if a.matrix == nil {
 		return nil
 	}
-	return a.matrix
+	return a.matrix.Identity()
 }
 
 type identityTermsPrompt struct {

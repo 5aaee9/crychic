@@ -233,7 +233,7 @@ func TestApplyNetworkProxyHotSwitchesClient(t *testing.T) {
 		}
 		router.Apply(prefs, "")
 		s.ApplyNetworkProxy()
-		identityClient := s.identityHTTPClient()
+		identityClient := s.identity.identityHTTPClient()
 		clients := s.media.Clients()
 		for _, client := range append(clients, s.client.Client.Client, identityClient) {
 			if route == "direct" && (client == clients[len(clients)-1] || client == identityClient) {

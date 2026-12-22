@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -25,6 +26,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/uia"
 	"crychic/internal/state"
 )
 
@@ -167,16 +169,18 @@ func TestIdentityServerFlow(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			svc := &Service{store: state.NewStore(), client: &hicli.HiClient{Client: cli}, identityHTTP: is.Client(), onChange: func() {}}
+			svc := &Service{store: state.NewStore(), client: &hicli.HiClient{Client: cli}, onChange: func() {}}
+			svc.initFeatures()
+			svc.identity.identityHTTP = is.Client()
 			svc.store.Account.UserID = cli.UserID
 			ctx := t.Context()
-			base, err := svc.ConnectIdentityServer(ctx, is.URL, "zh-Hans")
+			base, err := svc.identity.ConnectIdentityServer(ctx, is.URL, "zh-Hans")
 			if flow == "terms" {
 				var required *IdentityTermsRequiredError
 				if !errors.As(err, &required) || required.ServerURL != is.URL || !slices.Equal(required.Policies, []IdentityPolicy{{ID: "privacy", Version: "1", Name: "Privacy", URL: "https://id/en"}}) || identity.Load() != nil {
 					t.Fatalf("terms challenge: %+v %v", required, err)
 				}
-				if err := svc.AcceptIdentityTerms(ctx, is.URL, []string{required.Policies[0].URL}); err != nil {
+				if err := svc.identity.AcceptIdentityTerms(ctx, is.URL, []string{required.Policies[0].URL}); err != nil {
 					t.Fatal(err)
 				}
 				if raw := terms.Load(); raw == nil || gjson.Get(*raw, "accepted").Raw != `["prior","https://id/en"]` || !gjson.Get(*raw, "future").Bool() {
@@ -186,15 +190,15 @@ func TestIdentityServerFlow(t *testing.T) {
 					}
 					t.Fatalf("accepted terms: %s", got)
 				}
-				base, err = svc.ConnectIdentityServer(ctx, is.URL, "zh-Hans")
+				base, err = svc.identity.ConnectIdentityServer(ctx, is.URL, "zh-Hans")
 			}
-			if err != nil || base != is.URL || svc.IdentityServerState().BaseURL != base {
+			if err != nil || base != is.URL || svc.identity.IdentityServerState().BaseURL != base {
 				t.Fatalf("connect: %s %v", base, err)
 			}
 			if raw := identity.Load(); raw == nil || gjson.Get(*raw, "base_url").Str != base {
 				t.Fatal("missing identity account data")
 			}
-			if _, _, token, err := svc.ensureReadyIdentityServer(ctx, "en"); err != nil || token == "" {
+			if _, _, token, err := svc.identity.ensureReadyIdentityServer(ctx, "en"); err != nil || token == "" {
 				t.Fatalf("ready: %v", err)
 			}
 			var attempts, pings, checks int32 = 1, 1, 1
@@ -209,10 +213,10 @@ func TestIdentityServerFlow(t *testing.T) {
 			if openID.Load() != attempts || register.Load() != attempts || accounts.Load() != checks || ping.Load() != pings {
 				t.Fatalf("OpenID=%d register=%d account=%d ping=%d", openID.Load(), register.Load(), accounts.Load(), ping.Load())
 			}
-			if err := svc.DisconnectIdentityServer(ctx); err != nil {
+			if err := svc.identity.DisconnectIdentityServer(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if logout.Load() != 1 || svc.identityToken != nil || svc.IdentityServerState().Mode != state.IdentityServerDisabled || gjson.Get(*identity.Load(), "base_url").Raw != "null" {
+			if logout.Load() != 1 || svc.identity.identityToken != nil || svc.identity.IdentityServerState().Mode != state.IdentityServerDisabled || gjson.Get(*identity.Load(), "base_url").Raw != "null" {
 				t.Fatal("disconnect failed")
 			}
 		})
@@ -221,12 +225,14 @@ func TestIdentityServerFlow(t *testing.T) {
 
 func TestIdentityServerSync(t *testing.T) {
 	t.Parallel()
-	svc := &Service{store: state.NewStore(), identityToken: &identityTokenCache{baseURL: "https://old"}}
+	svc := &Service{store: state.NewStore()}
+	svc.initFeatures()
+	svc.identity.identityToken = &identityTokenCache{baseURL: "https://old"}
 	svc.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: "https://old", SuggestedURL: "https://suggested"}
 	svc.store.WithLock(func(st *state.Store) {
-		applyIdentityServerAccountDataLocked(svc, st, map[event.Type]*database.AccountData{accountDataIdentityServer: {Content: jsontext.Value(`{"base_url":"https://new"}`)}})
+		svc.identity.ApplyLocked(st, map[event.Type]*database.AccountData{accountDataIdentityServer: {Content: jsontext.Value(`{"base_url":"https://new"}`)}})
 	})
-	if got := svc.IdentityServerState(); got.BaseURL != "https://new" || got.SuggestedURL != "https://suggested" || svc.identityToken != nil {
+	if got := svc.identity.IdentityServerState(); got.BaseURL != "https://new" || got.SuggestedURL != "https://suggested" || svc.identity.identityToken != nil {
 		t.Fatalf("sync: %+v", got)
 	}
 }
@@ -255,13 +261,38 @@ func TestIdentityServerLogout(t *testing.T) {
 	if err := svc.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	svc.identityHTTP = is.Client()
-	svc.identityToken = &identityTokenCache{baseURL: is.URL, token: "identity"}
-	svc.acceptedTerms = map[string]struct{}{"prior": {}}
+	svc.identity.identityHTTP = is.Client()
+	svc.identity.identityToken = &identityTokenCache{baseURL: is.URL, token: "identity"}
+	svc.identity.acceptedTerms = map[string]struct{}{"prior": {}}
 	if err := svc.Logout(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if !called.Load() || svc.identityToken != nil || svc.acceptedTerms != nil {
+	if !called.Load() || svc.identity.identityToken != nil || svc.identity.acceptedTerms != nil {
 		t.Fatal("identity session not cleared")
+	}
+}
+
+func TestAddThreePIDUIA(t *testing.T) {
+	t.Parallel()
+	var bodies []map[string]any
+	cli := uiaServer(t, &bodies)
+	svc := NewLocalService(state.NewStore())
+	svc.client = &hicli.HiClient{Client: cli, Account: &database.Account{UserID: "@alice:example.org"}}
+	ctx := context.Background()
+	v := &ThreePIDValidation{ClientSecret: "C", SID: "S1"}
+
+	var uiaErr *uia.RequiredError
+	if err := svc.Identity().AddThreePID(ctx, v, nil); !errors.As(err, &uiaErr) || !uiaErr.PasswordFlow {
+		t.Fatalf("first attempt = %v", err)
+	}
+	if err := svc.Identity().AddThreePID(ctx, v, &uia.Auth{Session: "S", Password: "right"}); err != nil {
+		t.Fatalf("authenticated attempt = %v", err)
+	}
+	last := bodies[len(bodies)-1]
+	if last["client_secret"] != "C" || last["sid"] != "S1" {
+		t.Fatalf("body = %v", last)
+	}
+	if _, ok := bodies[0]["auth"]; ok {
+		t.Fatal("the first attempt should carry no auth")
 	}
 }

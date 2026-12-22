@@ -16,18 +16,54 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/rs/zerolog"
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
+
+type identityBackend interface {
+	SelfUserID() id.UserID
+	Notify()
+	IsWebURL(string) bool
+	UpdateAccountData(context.Context, string, func(jsontext.Value) (any, bool, error)) error
+}
+
+type IdentityClient struct {
+	host                 identityBackend
+	client               func() *hicli.HiClient
+	store                *state.Store
+	log                  zerolog.Logger
+	identityMu           sync.Mutex
+	identityToken        *identityTokenCache
+	identityHash         *identityHashDetailsCache
+	acceptedTerms        map[string]struct{}
+	identityHTTP         *http.Client
+	identityWellKnownURL func(serverName string) string
+}
+
+func newIdentityClient(host identityBackend, client func() *hicli.HiClient, store *state.Store, log zerolog.Logger) *IdentityClient {
+	return &IdentityClient{host: host, client: client, store: store, log: log}
+}
+
+func (s *IdentityClient) CloseIdle() {
+	s.identityMu.Lock()
+	identityClient := s.identityHTTP
+	s.identityMu.Unlock()
+	if identityClient != nil {
+		identityClient.CloseIdleConnections()
+	}
+}
 
 var (
 	accountDataIdentityServer      = event.Type{Type: "m.identity_server", Class: event.AccountDataEventType}
@@ -131,14 +167,14 @@ func buildAcceptedTermsAccountData(existing []byte, addURLs []string) map[string
 	return content
 }
 
-func (s *Service) setAcceptedTermsLocked(urls []string) {
+func (s *IdentityClient) setAcceptedTermsLocked(urls []string) {
 	s.acceptedTerms = make(map[string]struct{}, len(urls))
 	for _, u := range urls {
 		s.acceptedTerms[u] = struct{}{}
 	}
 }
 
-func applyIdentityServerAccountDataLocked(s *Service, st *state.Store, accountData map[event.Type]*database.AccountData) {
+func (s *IdentityClient) ApplyLocked(st *state.Store, accountData map[event.Type]*database.AccountData) {
 	for typ, ad := range accountData {
 		var raw []byte
 		if ad != nil {
@@ -162,28 +198,29 @@ func applyIdentityServerAccountDataLocked(s *Service, st *state.Store, accountDa
 	}
 }
 
-func (s *Service) loadIdentityServerConfig(ctx context.Context) {
-	if s.client == nil || s.client.DB == nil || s.client.Account == nil || s.store == nil {
+func (s *IdentityClient) loadIdentityServerConfig(ctx context.Context) {
+	hc := s.client()
+	if hc == nil || hc.DB == nil || hc.Account == nil || s.store == nil {
 		return
 	}
-	uid := s.client.Account.UserID
+	uid := hc.Account.UserID
 	if uid == "" {
 		return
 	}
 	data := make(map[event.Type]*database.AccountData)
 	for _, typ := range []event.Type{accountDataIdentityServer, accountDataAcceptedTerms} {
-		ad, err := s.client.DB.AccountData.GetGlobal(ctx, uid, typ)
+		ad, err := hc.DB.AccountData.GetGlobal(ctx, uid, typ)
 		if err != nil {
 			s.log.Debug().Err(err).Str("type", typ.Type).Msg("Failed to load identity account data")
 			continue
 		}
 		data[typ] = ad
 	}
-	s.store.WithLock(func(st *state.Store) { applyIdentityServerAccountDataLocked(s, st, data) })
+	s.store.WithLock(func(st *state.Store) { s.ApplyLocked(st, data) })
 	go s.discoverIdentityServer(context.WithoutCancel(ctx), uid)
 }
 
-func (s *Service) discoverIdentityServer(ctx context.Context, uid id.UserID) {
+func (s *IdentityClient) discoverIdentityServer(ctx context.Context, uid id.UserID) {
 	_, server, ok := strings.Cut(string(uid), ":")
 	if !ok {
 		return
@@ -214,7 +251,7 @@ func (s *Service) discoverIdentityServer(ctx context.Context, uid id.UserID) {
 		}
 	})
 	if changed {
-		s.notify()
+		s.host.Notify()
 	}
 }
 
@@ -224,7 +261,7 @@ type identityTokenCache struct {
 	verified       bool
 }
 
-func (s *Service) identityHTTPClient() *http.Client {
+func (s *IdentityClient) identityHTTPClient() *http.Client {
 	s.identityMu.Lock()
 	defer s.identityMu.Unlock()
 	if s.identityHTTP == nil {
@@ -253,12 +290,12 @@ func (e *identityHTTPError) Error() string {
 	return fmt.Sprintf("identity server HTTP %d: %s %s", e.StatusCode, e.ErrCode, e.Message)
 }
 
-func (s *Service) identityRequest(ctx context.Context, method, baseURL, path, token string, body, out any) error {
+func (s *IdentityClient) identityRequest(ctx context.Context, method, baseURL, path, token string, body, out any) error {
 	endpoint := strings.TrimRight(baseURL, "/") + "/_matrix/identity/v2" + path
 	return s.identityJSON(ctx, method, endpoint, token, body, out, path == "")
 }
 
-func (s *Service) identityJSON(ctx context.Context, method, endpoint, token string, body, out any, requireOK bool) error {
+func (s *IdentityClient) identityJSON(ctx context.Context, method, endpoint, token string, body, out any, requireOK bool) error {
 	var payload bytes.Buffer
 	if body != nil {
 		if err := json.MarshalWrite(&payload, body); err != nil {
@@ -304,7 +341,7 @@ func (s *Service) identityJSON(ctx context.Context, method, endpoint, token stri
 	return json.Unmarshal(data, out)
 }
 
-func (s *Service) pingIdentityServer(ctx context.Context, baseURL string) error {
+func (s *IdentityClient) pingIdentityServer(ctx context.Context, baseURL string) error {
 	var result map[string]jsontext.Value
 	if err := s.identityRequest(ctx, http.MethodGet, baseURL, "", "", nil, &result); err != nil || result == nil {
 		return ErrIdentityServerUnavailable
@@ -312,8 +349,8 @@ func (s *Service) pingIdentityServer(ctx context.Context, baseURL string) error 
 	return nil
 }
 
-func (s *Service) cachedIdentityToken(base string) *identityTokenCache {
-	uid := s.selfUserID()
+func (s *IdentityClient) cachedIdentityToken(base string) *identityTokenCache {
+	uid := s.host.SelfUserID()
 	s.identityMu.Lock()
 	defer s.identityMu.Unlock()
 	if c := s.identityToken; c != nil && c.userID == uid && (base == "" || c.baseURL == base) {
@@ -323,20 +360,21 @@ func (s *Service) cachedIdentityToken(base string) *identityTokenCache {
 	return nil
 }
 
-func (s *Service) ensureIdentityToken(ctx context.Context, baseURL string) (string, error) {
+func (s *IdentityClient) ensureIdentityToken(ctx context.Context, baseURL string) (string, error) {
 	if c := s.cachedIdentityToken(baseURL); c != nil {
 		return c.token, nil
 	}
-	if s.client == nil || s.client.Client == nil {
+	hc := s.client()
+	if hc == nil || hc.Client == nil {
 		return "", mxerr.ErrClientUnavailable
 	}
-	uid := s.selfUserID()
+	uid := s.host.SelfUserID()
 	var openID *mautrix.RespOpenIDToken
 	var err error
-	if s.client.API != nil {
-		openID, err = s.client.API.RequestOpenIDToken(ctx)
+	if hc.API != nil {
+		openID, err = hc.API.RequestOpenIDToken(ctx)
 	} else {
-		openID, err = s.client.Client.RequestOpenIDToken(ctx)
+		openID, err = hc.Client.RequestOpenIDToken(ctx)
 	}
 	if err != nil {
 		return "", err
@@ -356,7 +394,7 @@ func (s *Service) ensureIdentityToken(ctx context.Context, baseURL string) (stri
 	return result.Token, nil
 }
 
-func (s *Service) withIdentityAuth(ctx context.Context, baseURL, locale string, fn func(string) error) error {
+func (s *IdentityClient) withIdentityAuth(ctx context.Context, baseURL, locale string, fn func(string) error) error {
 	for attempt := 0; ; attempt++ {
 		token, err := s.ensureIdentityToken(ctx, baseURL)
 		if err == nil {
@@ -381,7 +419,7 @@ func (s *Service) withIdentityAuth(ctx context.Context, baseURL, locale string, 
 	}
 }
 
-func (s *Service) identityTermsRequired(ctx context.Context, baseURL, locale string) error {
+func (s *IdentityClient) identityTermsRequired(ctx context.Context, baseURL, locale string) error {
 	var response struct {
 		Policies map[string]jsontext.Value `json:"policies"`
 	}
@@ -405,7 +443,7 @@ func (s *Service) identityTermsRequired(ctx context.Context, baseURL, locale str
 		}
 		for _, code := range append([]string{locale, lang, "en"}, slices.Sorted(maps.Keys(fields))...) {
 			v := fields[code]
-			if u := v.Get("url").Str; IsWebURL(u) {
+			if u := v.Get("url").Str; s.host.IsWebURL(u) {
 				policy.Name = v.Get("name").Str
 				policy.URL = u
 				break
@@ -425,7 +463,7 @@ func (s *Service) identityTermsRequired(ctx context.Context, baseURL, locale str
 	return &IdentityTermsRequiredError{ServerURL: baseURL, Policies: pending}
 }
 
-func (s *Service) verifyIdentityToken(ctx context.Context, base, locale string) (string, error) {
+func (s *IdentityClient) verifyIdentityToken(ctx context.Context, base, locale string) (string, error) {
 	var token string
 	err := s.withIdentityAuth(ctx, base, locale, func(t string) error {
 		token = t
@@ -442,7 +480,7 @@ func (s *Service) verifyIdentityToken(ctx context.Context, base, locale string) 
 	return token, nil
 }
 
-func (s *Service) ensureReadyIdentityServer(ctx context.Context, locale string) (baseURL, host, token string, err error) {
+func (s *IdentityClient) ensureReadyIdentityServer(ctx context.Context, locale string) (baseURL, host, token string, err error) {
 	config := s.IdentityServerState()
 	if config.Mode != state.IdentityServerConfigured || config.BaseURL == "" {
 		return "", "", "", ErrIdentityServerNotConfigured
@@ -459,13 +497,13 @@ func (s *Service) ensureReadyIdentityServer(ctx context.Context, locale string) 
 	return
 }
 
-func (s *Service) IdentityServerState() state.IdentityServerState {
+func (s *IdentityClient) IdentityServerState() state.IdentityServerState {
 	var config state.IdentityServerState
 	s.store.WithRLock(func(st *state.Store) { config = st.IdentityServer })
 	return config
 }
 
-func (s *Service) ConnectIdentityServer(ctx context.Context, rawURL, locale string) (string, error) {
+func (s *IdentityClient) ConnectIdentityServer(ctx context.Context, rawURL, locale string) (string, error) {
 	base, err := NormalizeIdentityServerURL(rawURL)
 	if err != nil {
 		return "", err
@@ -486,11 +524,12 @@ func (s *Service) ConnectIdentityServer(ctx context.Context, rawURL, locale stri
 	return base, nil
 }
 
-func (s *Service) saveIdentityServer(ctx context.Context, base *string) error {
-	if s.client == nil || s.client.Client == nil {
+func (s *IdentityClient) saveIdentityServer(ctx context.Context, base *string) error {
+	hc := s.client()
+	if hc == nil || hc.Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	err := s.updateAccountData(ctx, accountDataIdentityServer.Type, func(existing jsontext.Value) (any, bool, error) {
+	err := s.host.UpdateAccountData(ctx, accountDataIdentityServer.Type, func(existing jsontext.Value) (any, bool, error) {
 		return buildIdentityServerAccountData(existing, base), true, nil
 	})
 	if err != nil {
@@ -503,11 +542,11 @@ func (s *Service) saveIdentityServer(ctx context.Context, base *string) error {
 			st.IdentityServer.Mode, st.IdentityServer.BaseURL = state.IdentityServerConfigured, *base
 		}
 	})
-	s.notify()
+	s.host.Notify()
 	return nil
 }
 
-func (s *Service) AcceptIdentityTerms(ctx context.Context, baseURL string, urls []string) error {
+func (s *IdentityClient) AcceptIdentityTerms(ctx context.Context, baseURL string, urls []string) error {
 	base, err := NormalizeIdentityServerURL(baseURL)
 	if err != nil {
 		return err
@@ -519,7 +558,7 @@ func (s *Service) AcceptIdentityTerms(ctx context.Context, baseURL string, urls 
 		return err
 	}
 	var accepted []string
-	err = s.updateAccountData(ctx, accountDataAcceptedTerms.Type, func(existing jsontext.Value) (any, bool, error) {
+	err = s.host.UpdateAccountData(ctx, accountDataAcceptedTerms.Type, func(existing jsontext.Value) (any, bool, error) {
 		content := buildAcceptedTermsAccountData(existing, urls)
 		accepted, _ = content["accepted"].([]string)
 		return content, true, nil
@@ -533,7 +572,7 @@ func (s *Service) AcceptIdentityTerms(ctx context.Context, baseURL string, urls 
 	return nil
 }
 
-func (s *Service) DisconnectIdentityServer(ctx context.Context) error {
+func (s *IdentityClient) DisconnectIdentityServer(ctx context.Context) error {
 	s.identityMu.Lock()
 	old := s.identityToken
 	s.identityToken = nil
@@ -543,7 +582,7 @@ func (s *Service) DisconnectIdentityServer(ctx context.Context) error {
 	return s.saveIdentityServer(ctx, nil)
 }
 
-func (s *Service) logoutIdentityToken(ctx context.Context, c *identityTokenCache) {
+func (s *IdentityClient) logoutIdentityToken(ctx context.Context, c *identityTokenCache) {
 	if c == nil {
 		return
 	}
@@ -552,7 +591,7 @@ func (s *Service) logoutIdentityToken(ctx context.Context, c *identityTokenCache
 	_ = s.identityRequest(ctx, http.MethodPost, c.baseURL, "/account/logout", c.token, struct{}{}, nil)
 }
 
-func (s *Service) clearIdentitySession() *identityTokenCache {
+func (s *IdentityClient) clearIdentitySession() *identityTokenCache {
 	s.identityMu.Lock()
 	defer s.identityMu.Unlock()
 	old := s.identityToken
@@ -562,6 +601,6 @@ func (s *Service) clearIdentitySession() *identityTokenCache {
 	return old
 }
 
-func (s *Service) logoutIdentityServer(ctx context.Context) {
+func (s *IdentityClient) logoutIdentityServer(ctx context.Context) {
 	s.logoutIdentityToken(ctx, s.clearIdentitySession())
 }

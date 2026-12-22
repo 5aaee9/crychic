@@ -128,7 +128,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 		}
 		cancel()
 	}
-	s.logoutIdentityServer(ctx)
+	s.identity.logoutIdentityServer(ctx)
 	s.resetHistorySearch()
 	s.resetHistoryPrune()
 	if s.sqlDB != nil {

@@ -17,12 +17,7 @@ func (s *Service) ApplyNetworkProxy() {
 	if s.client != nil && s.client.Client != nil && s.client.Client.Client != nil {
 		s.client.Client.Client.CloseIdleConnections()
 	}
-	s.identityMu.Lock()
-	identityClient := s.identityHTTP
-	s.identityMu.Unlock()
-	if identityClient != nil {
-		identityClient.CloseIdleConnections()
-	}
+	s.identity.CloseIdle()
 	if s.media != nil {
 		for _, c := range s.media.Clients() {
 			c.CloseIdleConnections()
