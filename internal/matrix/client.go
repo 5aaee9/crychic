@@ -82,11 +82,10 @@ type Service struct {
 
 	// pushRulesMu serializes multi-request push rule writes so that two quick
 	// changes to one room cannot interleave into a mixed rule set.
-	pushRulesMu  sync.Mutex
-	invitePermMu sync.Mutex
-	ignoreMu     sync.Mutex
-	// ignoredUsers is read by convertEvent, which also runs under the store lock.
-	ignoredUsers        atomic.Pointer[map[id.UserID]struct{}]
+	pushRulesMu         sync.Mutex
+	invitePermMu        sync.Mutex
+	ignoreMu            sync.Mutex
+	ignored             ignoredSet
 	mediaPreviewMu      sync.Mutex
 	imagePackWatchMu    sync.Mutex
 	personalImagePackMu sync.Mutex
@@ -148,12 +147,10 @@ type Service struct {
 	sticky    *sticky.Tracker
 	calls     *calls.Calls
 	roomState *roomstate.Cache
+	view      viewState
 
 	mu                sync.Mutex
 	initialLoaded     bool
-	preferredSpace    id.RoomID
-	activeSpace       id.RoomID
-	activeRoom        id.RoomID
 	loadedRooms       map[id.RoomID]bool
 	paginationQueue   map[id.RoomID][]paginationWaiter
 	paginating        map[id.RoomID]bool
@@ -259,7 +256,7 @@ func (s *Service) initFeatures() {
 	s.roomState = roomstate.New(client)
 	s.conn = conn.New(connHost{s}, client, s.store, s.log)
 	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
-	s.sticky = sticky.New(client, s.isIgnoredSender)
+	s.sticky = sticky.New(client, s.ignored.has)
 	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky, s.roomState)
 }
 
@@ -301,7 +298,7 @@ func (s *Service) Calls() *calls.Calls { return s.calls }
 // callHost gives calls the parts of the service they need.
 type callHost struct{ s *Service }
 
-func (h callHost) IsIgnored(userID id.UserID) bool { return h.s.isIgnoredSender(userID) }
+func (h callHost) IsIgnored(userID id.UserID) bool { return h.s.ignored.has(userID) }
 
 func (h callHost) DelayedEvents() delayed.Support { return h.s.ServerCapabilities().DelayedEvents }
 

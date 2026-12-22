@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"crychic/internal/hicli/database"
+
 	"maunium.net/go/mautrix/id"
 )
 
@@ -104,8 +105,8 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 	if roomID == "" || !s.client.IsLoggedIn() {
 		return
 	}
+	pinned := s.ActiveRoom()
 	s.mu.Lock()
-	pinned := s.activeRoom
 	evicted := s.roomLRU.Touch(roomID, pinned)
 	already := s.loadedRooms[roomID]
 	s.loadedRooms[roomID] = true

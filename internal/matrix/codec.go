@@ -899,7 +899,7 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 	if isHiddenTimelineEvent(ev, evtType, raw) {
 		return nil
 	}
-	if s.isIgnoredSender(ev.Sender) {
+	if s.ignored.has(ev.Sender) {
 		senderName := s.resolveMemberName(ev.RoomID, ev.Sender)
 		return &state.Message{
 			EventID:         ev.ID,
@@ -1033,7 +1033,7 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 				ColorIndex: state.ColorIndexFor(string(replyID)),
 				Resolved:   false,
 			}
-			if s.isIgnoredSender(fbSender) {
+			if s.ignored.has(fbSender) {
 				ref = state.IgnoredReply(replyID, fbSender)
 			} else if fbSender != "" {
 				name := s.resolveMemberName(ev.RoomID, fbSender)
@@ -1143,7 +1143,7 @@ func (s eventDecoder) buildReplyRefFromEvent(ev *database.Event) *state.ReplyRef
 }
 
 func (s *Service) replyRefWithEdit(ev, edit *database.Event) *state.ReplyRef {
-	if ev.StateKey == nil && s.isIgnoredSender(ev.Sender) {
+	if ev.StateKey == nil && s.ignored.has(ev.Sender) {
 		return state.IgnoredReply(ev.ID, ev.Sender)
 	}
 	raw := ev.Content

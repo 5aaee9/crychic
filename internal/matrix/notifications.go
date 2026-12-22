@@ -117,7 +117,7 @@ func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites 
 		var order []id.EventID
 		picks := make(map[id.EventID]*pick)
 		for _, sn := range sr.Notifications {
-			if sn == nil || sn.Event == nil || s.isIgnoredSender(sn.Event.Sender) || !s.prefs.AcceptsNotification(string(roomID), sn.Highlight) {
+			if sn == nil || sn.Event == nil || s.ignored.has(sn.Event.Sender) || !s.prefs.AcceptsNotification(string(roomID), sn.Highlight) {
 				continue
 			}
 			// Sticky events carry call state, announced by publishIncomingCall.
@@ -173,7 +173,7 @@ func (s *Service) releaseDecryptedNotifications(roomID id.RoomID, evts []*databa
 			continue
 		}
 		s.notifications.release(roomID, ev.RowID, func(n *Notification) bool {
-			if s.isIgnoredSender(ev.Sender) {
+			if s.ignored.has(ev.Sender) {
 				return false
 			}
 			built := s.buildNotification(roomID, ev)

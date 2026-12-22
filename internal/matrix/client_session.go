@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/matrix/media"
 	"crychic/internal/netproxy"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -358,25 +359,16 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 	go s.caps.Fetch(ctx)
 	s.mu.Lock()
 	s.initialLoaded = true
-	prefSpace := s.preferredSpace
-	curSpace := s.activeSpace
 	s.mu.Unlock()
 
 	// Restore the last selected space if it still exists. No room is opened.
-	firstSpace := curSpace
-	s.store.WithRLock(func(st *state.Store) {
-		if slices.ContainsFunc(st.Spaces, func(sp state.Space) bool { return sp.ID == prefSpace }) {
-			firstSpace = prefSpace
-		}
+	s.view.restoreSpace(func(spaceID id.RoomID) bool {
+		found := false
+		s.store.WithRLock(func(st *state.Store) {
+			found = slices.ContainsFunc(st.Spaces, func(sp state.Space) bool { return sp.ID == spaceID })
+		})
+		return found
 	})
-	if firstSpace == "" {
-		firstSpace = state.SpaceIDHome
-	}
-	s.mu.Lock()
-	if s.activeSpace == "" {
-		s.activeSpace = firstSpace
-	}
-	s.mu.Unlock()
 	s.notify()
 	s.scheduleHistoryPrune()
 }

@@ -5,10 +5,61 @@ package matrix
 
 import (
 	"crychic/internal/hicli/database"
+	"sync"
+	"sync/atomic"
+
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
 )
+
+// viewState is what the UI shows, which background work reads back.
+type viewState struct {
+	mu        sync.Mutex
+	room      id.RoomID
+	space     id.RoomID
+	preferred id.RoomID
+}
+
+func (v *viewState) clear() {
+	v.mu.Lock()
+	v.room, v.space, v.preferred = "", "", ""
+	v.mu.Unlock()
+}
+
+// restoreSpace selects the first space found among the preferred and the
+// current one, or Home, unless the user chose a space meanwhile.
+func (v *viewState) restoreSpace(exists func(id.RoomID) bool) {
+	v.mu.Lock()
+	preferred, first := v.preferred, v.space
+	v.mu.Unlock()
+	if exists(preferred) {
+		first = preferred
+	}
+	if first == "" {
+		first = state.SpaceIDHome
+	}
+	v.mu.Lock()
+	if v.space == "" {
+		v.space = first
+	}
+	v.mu.Unlock()
+}
+
+// ignoredSet is read by convertEvent, which runs both under the store lock
+// and outside it.
+type ignoredSet struct {
+	users atomic.Pointer[map[id.UserID]struct{}]
+}
+
+func (i *ignoredSet) has(userID id.UserID) bool {
+	set := i.users.Load()
+	if set == nil {
+		return false
+	}
+	_, ok := (*set)[userID]
+	return ok
+}
 
 // storeLocalAccount shows the stored account as logged in.
 func (s *Service) storeLocalAccount(acc *database.Account) {
@@ -35,11 +86,10 @@ func (s *Service) SetActiveRoom(roomID id.RoomID) {
 	if s == nil {
 		return
 	}
-	s.mu.Lock()
-	s.activeRoom = roomID
-	cli := s.client
-	s.mu.Unlock()
-	if cli != nil {
+	s.view.mu.Lock()
+	s.view.room = roomID
+	s.view.mu.Unlock()
+	if cli := s.client; cli != nil {
 		var subscriptions []id.RoomID
 		if roomID != "" && (s.store == nil || !s.store.IsLeftRoom(roomID)) {
 			subscriptions = []id.RoomID{roomID}
@@ -67,10 +117,9 @@ func (s *Service) ActiveRoom() id.RoomID {
 	if s == nil {
 		return ""
 	}
-	s.mu.Lock()
-	rid := s.activeRoom
-	s.mu.Unlock()
-	return rid
+	s.view.mu.Lock()
+	defer s.view.mu.Unlock()
+	return s.view.room
 }
 
 // SetActiveSpace records the rail space currently shown by the UI.
@@ -78,9 +127,9 @@ func (s *Service) SetActiveSpace(spaceID id.RoomID) {
 	if s == nil {
 		return
 	}
-	s.mu.Lock()
-	s.activeSpace = spaceID
-	s.mu.Unlock()
+	s.view.mu.Lock()
+	s.view.space = spaceID
+	s.view.mu.Unlock()
 }
 
 // ActiveSpace returns the rail space currently selected, defaulting to Home.
@@ -88,9 +137,9 @@ func (s *Service) ActiveSpace() id.RoomID {
 	if s == nil {
 		return state.SpaceIDHome
 	}
-	s.mu.Lock()
-	sid := s.activeSpace
-	s.mu.Unlock()
+	s.view.mu.Lock()
+	sid := s.view.space
+	s.view.mu.Unlock()
 	if sid == "" {
 		return state.SpaceIDHome
 	}
@@ -99,34 +148,9 @@ func (s *Service) ActiveSpace() id.RoomID {
 
 // SetPreferredSpace sets the space to restore when loading local state.
 func (s *Service) SetPreferredSpace(spaceID id.RoomID) {
-	s.mu.Lock()
-	s.preferredSpace = spaceID
-	s.mu.Unlock()
-}
-
-func (s *Service) clearMemoryCaches() {
-	s.mu.Lock()
-	clear(s.loadedRooms)
-	clear(s.paginating)
-	s.roomLRU.Clear()
-	clear(s.roomMediaPreview)
-	clear(s.revealedMedia)
-	s.eventCache.Clear()
-	clear(s.replyFetching)
-	clear(s.replyMisses)
-	clear(s.presenceFetched)
-	clear(s.sentReceipts)
-	clear(s.presenceInflight)
-	clear(s.senderInsecure)
-	if s.userProfiles != nil {
-		s.userProfiles.Clear()
-	}
-	if s.linkPreviews != nil {
-		s.linkPreviews.Clear()
-	}
-	s.mu.Unlock()
-	s.roomState.Clear()
-	s.imagePacks.clear()
+	s.view.mu.Lock()
+	s.view.preferred = spaceID
+	s.view.mu.Unlock()
 }
 
 func (s *Service) roomMembersSnapshot(roomID id.RoomID) []state.Member {

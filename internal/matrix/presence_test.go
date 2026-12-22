@@ -341,7 +341,7 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 		st.Rooms["!dm:example.org"] = &state.Room{ID: "!dm:example.org", DMUserID: dmPeer}
 	})
 	s.mu.Lock()
-	s.activeRoom = "!dm:example.org"
+	s.view.room = "!dm:example.org"
 	s.mu.Unlock()
 
 	// While system network is offline, pollSlidingPresence does no I/O.
@@ -397,7 +397,7 @@ func TestEndedSessionPausesPresence(t *testing.T) {
 			st.Rooms["!dm:example.org"] = &state.Room{ID: "!dm:example.org", DMUserID: dmPeer}
 		})
 		s.mu.Lock()
-		s.activeRoom = "!dm:example.org"
+		s.view.room = "!dm:example.org"
 		s.mu.Unlock()
 		s.SetSessionExpiredHandler(func(context.Context, id.UserID) error { return nil })
 		s.startPresence(t.Context())

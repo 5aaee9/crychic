@@ -532,7 +532,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 					changed := false
 					for _, editEv := range edits {
-						if s.isIgnoredSender(editEv.Sender) {
+						if s.ignored.has(editEv.Sender) {
 							continue
 						}
 						targetID := editEv.RelatesTo
@@ -1371,7 +1371,7 @@ func (s *Service) resolvePendingRepliesAsync(roomID id.RoomID, eventIDs []id.Eve
 				for _, m := range msgs {
 					if m != nil && m.ReplyTo != nil && !m.ReplyTo.Resolved {
 						if ref, ok := resolved[m.ReplyTo.EventID]; ok {
-							if s.isIgnoredSender(ref.Sender) {
+							if s.ignored.has(ref.Sender) {
 								m.ReplyTo = state.IgnoredReply(ref.EventID, ref.Sender)
 							} else {
 								cp := *ref

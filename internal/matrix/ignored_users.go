@@ -11,6 +11,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
+
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -84,15 +85,6 @@ func buildIgnoredUserList(existing []byte, userID id.UserID, ignore bool) (conte
 	return content, users, changed, nil
 }
 
-func (s *Service) isIgnoredSender(userID id.UserID) bool {
-	set := s.ignoredUsers.Load()
-	if set == nil {
-		return false
-	}
-	_, ok := (*set)[userID]
-	return ok
-}
-
 // setIgnoredUsersLocked makes users the ignored list and hides non-state
 // events from newly ignored users in the loaded timelines, as the server only
 // stops sending their future events. It returns the users no longer ignored,
@@ -103,7 +95,7 @@ func (s *Service) setIgnoredUsersLocked(st *state.Store, users []id.UserID) (uni
 		next[uid] = struct{}{}
 	}
 	added := make(map[id.UserID]struct{})
-	if prev := s.ignoredUsers.Load(); prev != nil {
+	if prev := s.ignored.users.Load(); prev != nil {
 		for uid := range *prev {
 			if _, ok := next[uid]; !ok {
 				unignored = append(unignored, uid)
@@ -117,7 +109,7 @@ func (s *Service) setIgnoredUsersLocked(st *state.Store, users []id.UserID) (uni
 	} else {
 		added = next
 	}
-	s.ignoredUsers.Store(&next)
+	s.ignored.users.Store(&next)
 	st.Account.IgnoredUsers = users
 	if len(added) > 0 {
 		hideIgnoredMessagesLocked(st, added)
@@ -254,7 +246,7 @@ func (s *Service) revealUsers(ctx context.Context, users []id.UserID) {
 		}
 		s.store.WithLock(func(st *state.Store) {
 			for eid, m := range restored {
-				if s.isIgnoredSender(m.Sender) {
+				if s.ignored.has(m.Sender) {
 					delete(restored, eid)
 				}
 			}

@@ -18,6 +18,7 @@ import (
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
+
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -293,7 +294,7 @@ func TestLoadIgnoredUserListFiltersInitialTimeline(t *testing.T) {
 		t.Fatalf("put account data: %v", err)
 	}
 	svc.loadIgnoredUserList(ctx)
-	if !svc.isIgnoredSender("@bob:example.org") || svc.isIgnoredSender("@carol:example.org") {
+	if !svc.ignored.has("@bob:example.org") || svc.ignored.has("@carol:example.org") {
 		t.Fatal("startup load did not apply the ignored list")
 	}
 	svc.store.WithRLock(func(st *state.Store) {

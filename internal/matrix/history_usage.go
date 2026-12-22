@@ -275,8 +275,8 @@ func (s *Service) ClearRoomHistory(ctx context.Context, roomID id.RoomID) (int64
 	if s.eventCache != nil {
 		s.eventCache.removeRoom(roomID)
 	}
-	active := s.activeRoom
 	s.mu.Unlock()
+	active := s.ActiveRoom()
 
 	if s.store != nil {
 		s.store.WithLock(func(st *state.Store) {
@@ -349,8 +349,8 @@ func (s *Service) ClearAllHistory(ctx context.Context) (int64, error) {
 	if s.eventCache != nil {
 		s.eventCache.Clear()
 	}
-	active := s.activeRoom
 	s.mu.Unlock()
+	active := s.ActiveRoom()
 
 	if s.store != nil {
 		s.store.WithLock(func(st *state.Store) {

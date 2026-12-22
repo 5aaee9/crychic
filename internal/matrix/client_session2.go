@@ -142,10 +142,8 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 
 	s.mu.Lock()
 	s.initialLoaded = false
-	s.preferredSpace = ""
-	s.activeSpace = ""
-	s.activeRoom = ""
 	s.mu.Unlock()
+	s.view.clear()
 	s.caps.Reset()
 	s.clearMemoryCaches()
 
@@ -155,13 +153,38 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	}
 }
 
+func (s *Service) clearMemoryCaches() {
+	s.mu.Lock()
+	clear(s.loadedRooms)
+	clear(s.paginating)
+	s.roomLRU.Clear()
+	clear(s.roomMediaPreview)
+	clear(s.revealedMedia)
+	s.eventCache.Clear()
+	clear(s.replyFetching)
+	clear(s.replyMisses)
+	clear(s.presenceFetched)
+	clear(s.sentReceipts)
+	clear(s.presenceInflight)
+	clear(s.senderInsecure)
+	if s.userProfiles != nil {
+		s.userProfiles.Clear()
+	}
+	if s.linkPreviews != nil {
+		s.linkPreviews.Clear()
+	}
+	s.mu.Unlock()
+	s.roomState.Clear()
+	s.imagePacks.clear()
+}
+
 func (s *Service) clearSessionState() {
 	s.store.Clear()
 	s.store.WithLock(func(st *state.Store) {
 		st.Account = state.AccountState{Initialized: true}
 		st.Verification = state.Verification{}
 	})
-	s.ignoredUsers.Store(nil)
+	s.ignored.users.Store(nil)
 }
 
 func (s *Service) LogoutAndClose(ctx context.Context) error {
