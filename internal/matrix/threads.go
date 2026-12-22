@@ -192,13 +192,7 @@ func (s *Service) threadRootOfEventID(ctx context.Context, roomID id.RoomID, evt
 	if evtID == "" {
 		return ""
 	}
-	s.mu.Lock()
-	ev := s.eventCache.GetByID(evtID)
-	s.mu.Unlock()
-	if ev == nil && s.client != nil && s.client.DB != nil {
-		ev, _ = s.client.DB.Event.GetByID(ctx, roomID, evtID)
-	}
-	return threadRootOf(ev)
+	return threadRootOf(s.loadEvent(ctx, roomID, evtID))
 }
 
 // refreshTouchedThreads reloads the summaries of threads that gained,

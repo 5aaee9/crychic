@@ -42,7 +42,7 @@ func (s *Service) EditMediaCaption(
 	if strings.HasPrefix(string(targetEventID), "~") {
 		return errors.New("message is still sending")
 	}
-	ev := s.editSourceEvent(ctx, roomID, targetEventID)
+	ev := s.loadEvent(ctx, roomID, targetEventID)
 	if ev == nil || ev.RedactedBy != "" {
 		return errors.New("original media message not found")
 	}
@@ -75,24 +75,6 @@ func (s *Service) EditMediaCaption(
 		})
 	})
 	s.notify()
-	return nil
-}
-
-// editSourceEvent loads eventID from the event cache, falling back to hicli's
-// local database.
-func (s *Service) editSourceEvent(ctx context.Context, roomID id.RoomID, eventID id.EventID) *database.Event {
-	if s.eventCache != nil {
-		s.mu.Lock()
-		ev := s.eventCache.GetByID(eventID)
-		s.mu.Unlock()
-		if ev != nil {
-			return ev
-		}
-	}
-	if s.client != nil && s.client.DB != nil {
-		ev, _ := s.client.DB.Event.GetByID(ctx, roomID, eventID)
-		return ev
-	}
 	return nil
 }
 

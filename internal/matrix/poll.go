@@ -268,12 +268,7 @@ func (s *Service) refreshPolls(ctx context.Context, roomID id.RoomID, pollIDs []
 // loadPoll returns the poll start event pollID of roomID and its poll with
 // the votes counted, or a nil poll when pollID is no poll or was redacted.
 func (s *Service) loadPoll(ctx context.Context, roomID id.RoomID, pollID id.EventID) (*database.Event, *state.Poll) {
-	s.mu.Lock()
-	ev := s.eventCache.GetByID(pollID)
-	s.mu.Unlock()
-	if ev == nil && s.client != nil && s.client.DB != nil {
-		ev, _ = s.client.DB.Event.GetByID(ctx, roomID, pollID)
-	}
+	ev := s.loadEvent(ctx, roomID, pollID)
 	if ev == nil || ev.RedactedBy != "" {
 		return ev, nil
 	}
@@ -318,12 +313,7 @@ func (s *Service) refreshPollTargets(ctx context.Context, targets map[id.RoomID]
 // lost its decrypted type, so any reference counts: refreshPolls skips
 // targets that are no polls.
 func (s *Service) addRedactedPollTarget(ctx context.Context, targets map[id.RoomID]map[id.EventID]struct{}, roomID id.RoomID, redactedID id.EventID) {
-	s.mu.Lock()
-	ev := s.eventCache.GetByID(redactedID)
-	s.mu.Unlock()
-	if ev == nil && s.client != nil && s.client.DB != nil {
-		ev, _ = s.client.DB.Event.GetByID(ctx, roomID, redactedID)
-	}
+	ev := s.loadEvent(ctx, roomID, redactedID)
 	if ev == nil || ev.RelationType != event.RelReference || ev.RelatesTo == "" {
 		return
 	}

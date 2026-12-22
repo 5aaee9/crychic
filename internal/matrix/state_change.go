@@ -75,16 +75,7 @@ func (s eventDecoder) replacedStateEvent(roomID id.RoomID, eventID id.EventID) *
 	if s.Service == nil {
 		return nil
 	}
-	var ev *database.Event
-	if s.eventCache != nil {
-		s.mu.Lock()
-		ev = s.eventCache.GetByID(eventID)
-		s.mu.Unlock()
-	}
-	if ev == nil && s.client != nil && s.client.DB != nil {
-		ev, _ = s.client.DB.Event.GetByID(context.Background(), roomID, eventID)
-	}
-	return ev
+	return s.loadEvent(context.Background(), roomID, eventID)
 }
 
 func serverACLChange(content, prev []byte) *state.ServerACLChange {

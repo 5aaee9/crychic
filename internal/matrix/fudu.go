@@ -13,7 +13,6 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/hicli/database"
 	"crychic/internal/state"
 )
 
@@ -72,7 +71,7 @@ func (s *Service) fuduContent(
 	relatesTo *event.RelatesTo,
 	mentions *event.Mentions,
 ) (event.Type, jsontext.Value, bool) {
-	ev := s.fuduSourceEvent(ctx, roomID, eventID)
+	ev := s.loadEvent(ctx, roomID, eventID)
 	if ev == nil || ev.RoomID != roomID || ev.RedactedBy != "" {
 		return event.Type{}, nil, false
 	}
@@ -174,21 +173,4 @@ func hasReplyRelation(raw jsontext.Value) bool {
 		return false
 	}
 	return unmarshalJSONObject(rel["m.in_reply_to"]) != nil
-}
-
-func (s *Service) fuduSourceEvent(ctx context.Context, roomID id.RoomID, eventID id.EventID) *database.Event {
-	if s.eventCache != nil {
-		s.mu.Lock()
-		ev := s.eventCache.GetByID(eventID)
-		s.mu.Unlock()
-		if ev != nil {
-			return ev
-		}
-	}
-	if s.client != nil && s.client.DB != nil {
-		if ev, err := s.client.DB.Event.GetByID(ctx, roomID, eventID); err == nil {
-			return ev
-		}
-	}
-	return nil
 }

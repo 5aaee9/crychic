@@ -288,12 +288,7 @@ func (s *Service) prepareForward(ctx context.Context, to, from id.RoomID, eventI
 // loadForwardSource reads what a forward of the message eventID in roomID
 // is built from: the event, its latest edit and the room it is in.
 func (s *Service) loadForwardSource(ctx context.Context, roomID id.RoomID, eventID id.EventID) (forwardSource, error) {
-	s.mu.Lock()
-	ev := s.eventCache.GetByID(eventID)
-	s.mu.Unlock()
-	if ev == nil && s.client != nil && s.client.DB != nil {
-		ev, _ = s.client.DB.Event.GetByID(ctx, roomID, eventID)
-	}
+	ev := s.loadEvent(ctx, roomID, eventID)
 	if ev == nil || ev.RoomID != roomID {
 		return forwardSource{}, ErrCannotForward
 	}

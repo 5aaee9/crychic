@@ -1109,14 +1109,26 @@ func (s *Service) lastEditOf(ev *database.Event) *database.Event {
 	return editEv
 }
 
-func (s *Service) redactionOf(ev *database.Event) *database.Event {
-	s.mu.Lock()
-	redEv := s.eventCache.GetByID(ev.RedactedBy)
-	s.mu.Unlock()
-	if redEv == nil && s.client != nil && s.client.DB != nil {
-		redEv, _ = s.client.DB.Event.GetByID(context.Background(), ev.RoomID, ev.RedactedBy)
+// loadEvent returns the event eventID of roomID from the event cache or the
+// local database, or nil when neither holds it.
+func (s *Service) loadEvent(ctx context.Context, roomID id.RoomID, eventID id.EventID) *database.Event {
+	if s.eventCache != nil {
+		s.mu.Lock()
+		ev := s.eventCache.GetByID(eventID)
+		s.mu.Unlock()
+		if ev != nil {
+			return ev
+		}
 	}
-	return redEv
+	if s.client == nil || s.client.DB == nil {
+		return nil
+	}
+	ev, _ := s.client.DB.Event.GetByID(ctx, roomID, eventID)
+	return ev
+}
+
+func (s *Service) redactionOf(ev *database.Event) *database.Event {
+	return s.loadEvent(context.Background(), ev.RoomID, ev.RedactedBy)
 }
 
 func (s eventDecoder) lastEditOf(ev *database.Event) *database.Event {

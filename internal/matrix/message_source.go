@@ -71,12 +71,7 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 	if s == nil || roomID == "" || eventID == "" {
 		return nil
 	}
-	s.mu.Lock()
-	ev := s.eventCache.GetByID(eventID)
-	s.mu.Unlock()
-	if ev == nil && s.client != nil && s.client.DB != nil {
-		ev, _ = s.client.DB.Event.GetByID(ctx, roomID, eventID)
-	}
+	ev := s.loadEvent(ctx, roomID, eventID)
 	if ev == nil || (ev.StateKey == nil && s.ignored.has(ev.Sender)) {
 		return nil
 	}
