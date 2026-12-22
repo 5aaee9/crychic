@@ -25,6 +25,7 @@ import (
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/rtcwire"
+	"crychic/internal/matrix/sticky"
 	"crychic/internal/state"
 )
 
@@ -230,7 +231,7 @@ func TestAcceptMeshChecksSession(t *testing.T) {
 	if err := json.Unmarshal(raw, &bob); err != nil {
 		t.Fatal(err)
 	}
-	s.rtc.set(c.RoomID, []rtcMember{{Event: StickyEvent{RoomID: c.RoomID, Sender: "@bob:x"}, Content: bob}})
+	s.rtc.set(c.RoomID, []rtcMember{{Event: sticky.Event{RoomID: c.RoomID, Sender: "@bob:x"}, Content: bob}})
 
 	for name, tc := range map[string]struct {
 		edit   func(*pendingMesh)

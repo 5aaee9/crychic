@@ -74,12 +74,6 @@ var (
 	// ErrScheduleTimePassed means the time to send a message later is not
 	// in the future.
 	ErrScheduleTimePassed = errors.New("the time to send has already passed")
-	// ErrStickyUnsupported means the homeserver does not advertise MSC4354
-	// sticky events.
-	ErrStickyUnsupported = errors.New("this homeserver does not support sticky events")
-	// ErrInvalidStickyDuration means a sticky event was asked to stay sticky
-	// for no time at all.
-	ErrInvalidStickyDuration = errors.New("a sticky event must stay sticky for a positive duration")
 	// ErrPollNotFound means an event is no poll, or the poll was deleted.
 	ErrPollNotFound = errors.New("the poll is no longer available")
 	// ErrPollSending means a poll cannot take votes before it is sent.

@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package sticky
 
 import (
 	"context"
@@ -12,8 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/hiclitest"
 	"crychic/internal/hicli/jsoncmd"
+
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -105,14 +108,14 @@ func TestStickyUntil(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := stickyUntil(tc.evt, stickyNow, tc.fresh); !got.Equal(tc.want) {
-				t.Fatalf("stickyUntil = %v, want %v", got, tc.want)
+			if got := expiresAt(tc.evt, stickyNow, tc.fresh); !got.Equal(tc.want) {
+				t.Fatalf("expiresAt = %v, want %v", got, tc.want)
 			}
 		})
 	}
 }
 
-func stickyIDs(evts []StickyEvent) []id.EventID {
+func stickyIDs(evts []Event) []id.EventID {
 	ids := make([]id.EventID, len(evts))
 	for i, e := range evts {
 		ids[i] = e.EventID
@@ -120,16 +123,16 @@ func stickyIDs(evts []StickyEvent) []id.EventID {
 	return ids
 }
 
-func newStickyTestService(now *time.Time) *Service {
-	s := &Service{}
-	s.sticky.now = func() time.Time { return *now }
-	return s
+func newTestTracker(now *time.Time) *Tracker {
+	tr := New(func() *hicli.HiClient { return nil }, func(id.UserID) bool { return false })
+	tr.now = func() time.Time { return *now }
+	return tr
 }
 
 func TestStickySyncTracksStickySectionAndTimeline(t *testing.T) {
 	t.Parallel()
 	now := stickyNow
-	s := newStickyTestService(&now)
+	tr := newTestTracker(&now)
 	ttl := `{"msc4354_sticky_duration_ttl_ms":300000}`
 	old := stickyDBEvent(1, "$old", now.Add(-time.Minute), 5*time.Minute, ttl)
 	live := stickyDBEvent(2, "$live", now, 5*time.Minute, ttl)
@@ -137,13 +140,13 @@ func TestStickySyncTracksStickySectionAndTimeline(t *testing.T) {
 	// Events also lists events only needed for display, such as a reply
 	// target; those stay untracked even when sticky.
 	replyTarget := stickyDBEvent(4, "$reply-target", now, 5*time.Minute, ttl)
-	s.applyStickySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
+	tr.ApplySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
 		Events:   []*database.Event{old, live, plain, replyTarget},
 		Sticky:   []database.EventRowID{1},
 		Timeline: []database.TimelineRowTuple{{Timeline: 10, Event: 2}, {Timeline: 11, Event: 3}},
 	}}})
 
-	got, err := s.StickyEvents(context.Background(), stickyRoom)
+	got, err := tr.Events(context.Background(), stickyRoom)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +158,7 @@ func TestStickySyncTracksStickySectionAndTimeline(t *testing.T) {
 	}
 
 	now = now.Add(5 * time.Minute)
-	if got, _ := s.StickyEvents(context.Background(), stickyRoom); len(got) != 0 {
+	if got, _ := tr.Events(context.Background(), stickyRoom); len(got) != 0 {
 		t.Fatalf("sticky events after expiry = %v, want none", stickyIDs(got))
 	}
 }
@@ -163,12 +166,12 @@ func TestStickySyncTracksStickySectionAndTimeline(t *testing.T) {
 func TestStickySyncForgetsRedactedAndLeftRooms(t *testing.T) {
 	t.Parallel()
 	now := stickyNow
-	s := newStickyTestService(&now)
+	tr := newTestTracker(&now)
 	ttl := `{"msc4354_sticky_duration_ttl_ms":300000}`
 	other := id.RoomID("!other:example.org")
 	inOther := stickyDBEvent(5, "$o", now, 5*time.Minute, ttl)
 	inOther.RoomID = other
-	s.applyStickySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
+	tr.ApplySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
 		stickyRoom: {
 			Events: []*database.Event{
 				stickyDBEvent(1, "$a", now, 5*time.Minute, ttl),
@@ -182,22 +185,22 @@ func TestStickySyncForgetsRedactedAndLeftRooms(t *testing.T) {
 
 	redactedB := stickyDBEvent(2, "$b", now, 5*time.Minute, ttl)
 	redactedB.RedactedBy = "$r2"
-	s.applyStickySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
+	tr.ApplySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
 		Events: []*database.Event{
 			{RowID: 6, ID: "$r1", RoomID: stickyRoom, Type: event.EventRedaction.Type, Content: jsontext.Value(`{"redacts":"$a"}`)},
 			redactedB,
 		},
 	}}})
-	if got, _ := s.StickyEvents(context.Background(), stickyRoom); !slices.Equal(stickyIDs(got), []id.EventID{"$c"}) {
+	if got, _ := tr.Events(context.Background(), stickyRoom); !slices.Equal(stickyIDs(got), []id.EventID{"$c"}) {
 		t.Fatalf("sticky events after redactions = %v, want [$c]", stickyIDs(got))
 	}
 
-	s.applyStickySync(&jsoncmd.SyncComplete{LeftRooms: []id.RoomID{other}})
-	if got, _ := s.StickyEvents(context.Background(), other); len(got) != 0 {
+	tr.ApplySync(&jsoncmd.SyncComplete{LeftRooms: []id.RoomID{other}})
+	if got, _ := tr.Events(context.Background(), other); len(got) != 0 {
 		t.Fatalf("sticky events of a left room = %v, want none", stickyIDs(got))
 	}
-	s.applyStickySync(&jsoncmd.SyncComplete{ClearState: true})
-	if got, _ := s.StickyEvents(context.Background(), stickyRoom); len(got) != 0 {
+	tr.ApplySync(&jsoncmd.SyncComplete{ClearState: true})
+	if got, _ := tr.Events(context.Background(), stickyRoom); len(got) != 0 {
 		t.Fatalf("sticky events after a state reset = %v, want none", stickyIDs(got))
 	}
 }
@@ -205,26 +208,26 @@ func TestStickySyncForgetsRedactedAndLeftRooms(t *testing.T) {
 func TestStickyEventsHideIgnoredAndFollowDecryption(t *testing.T) {
 	t.Parallel()
 	now := stickyNow
-	s := newStickyTestService(&now)
+	tr := newTestTracker(&now)
 	ttl := `{"msc4354_sticky_duration_ttl_ms":300000}`
 	enc := stickyDBEvent(1, "$enc", now, 5*time.Minute, ttl)
 	enc.Type = event.EventEncrypted.Type
 	ignored := stickyDBEvent(2, "$ignored", now, 5*time.Minute, ttl)
 	ignored.Sender = "@spam:example.org"
-	s.applyStickySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
+	tr.ApplySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
 		Events: []*database.Event{enc, ignored},
 		Sticky: []database.EventRowID{1, 2},
 	}}})
-	s.ignoredUsers.Store(&map[id.UserID]struct{}{"@spam:example.org": {}})
+	tr.ignored = func(u id.UserID) bool { return u == "@spam:example.org" }
 
-	got, _ := s.StickyEvents(context.Background(), stickyRoom)
+	got, _ := tr.Events(context.Background(), stickyRoom)
 	if len(got) != 1 || got[0].EventID != "$enc" || got[0].Type != event.EventEncrypted.Type || !got[0].Encrypted {
 		t.Fatalf("sticky events = %+v, want only the encrypted one", got)
 	}
 	dec := *enc
 	dec.DecryptedType = "m.rtc.member"
-	s.sticky.decrypted(&dec)
-	if got, _ := s.StickyEvents(context.Background(), stickyRoom); got[0].Type != "m.rtc.member" || !got[0].Encrypted || !got[0].ExpiresAt.Equal(now.Add(5*time.Minute)) {
+	tr.Decrypted(&dec)
+	if got, _ := tr.Events(context.Background(), stickyRoom); got[0].Type != "m.rtc.member" || !got[0].Encrypted || !got[0].ExpiresAt.Equal(now.Add(5*time.Minute)) {
 		t.Fatalf("decrypted sticky event = %+v", got[0])
 	}
 }
@@ -232,10 +235,10 @@ func TestStickyEventsHideIgnoredAndFollowDecryption(t *testing.T) {
 func TestStickySeedKeepsLiveEventsAndYieldsToRedactions(t *testing.T) {
 	t.Parallel()
 	now := stickyNow
-	var tr stickyTracker
+	var tr Tracker
 	tr.now = func() time.Time { return now }
-	live := StickyEvent{RoomID: stickyRoom, EventID: "$live", ExpiresAt: now.Add(time.Minute)}
-	tr.put(live)
+	live := Event{RoomID: stickyRoom, EventID: "$live", ExpiresAt: now.Add(time.Minute)}
+	tr.Put(live)
 
 	need, gen := tr.beginSeed(stickyRoom)
 	if !need {
@@ -243,12 +246,12 @@ func TestStickySeedKeepsLiveEventsAndYieldsToRedactions(t *testing.T) {
 	}
 	// A redaction lands while the database read runs.
 	tr.remove(stickyRoom, "$gone")
-	stored := []StickyEvent{
+	stored := []Event{
 		{RoomID: stickyRoom, EventID: "$live", ExpiresAt: now.Add(time.Hour)},
 		{RoomID: stickyRoom, EventID: "$gone", ExpiresAt: now.Add(time.Hour)},
 	}
 	tr.finishSeed(stickyRoom, gen, stored)
-	if got := stickyIDs(tr.active(stickyRoom, now)); !slices.Equal(got, []id.EventID{"$live"}) {
+	if got := stickyIDs(tr.Active(stickyRoom, now)); !slices.Equal(got, []id.EventID{"$live"}) {
 		t.Fatalf("after an overtaken read = %v, want [$live]", got)
 	}
 
@@ -257,7 +260,7 @@ func TestStickySeedKeepsLiveEventsAndYieldsToRedactions(t *testing.T) {
 		t.Fatal("overtaken read marked the room seeded")
 	}
 	tr.finishSeed(stickyRoom, gen, stored[:1])
-	got := tr.active(stickyRoom, now)
+	got := tr.Active(stickyRoom, now)
 	if len(got) != 1 || !got[0].ExpiresAt.Equal(live.ExpiresAt) {
 		t.Fatalf("seed replaced the live event: %+v", got)
 	}
@@ -268,9 +271,10 @@ func TestStickySeedKeepsLiveEventsAndYieldsToRedactions(t *testing.T) {
 
 func TestStickyEventsReadBackEarlierEventsFromDatabase(t *testing.T) {
 	t.Parallel()
-	svc := newHicliTestService(t, http.NotFoundHandler())
+	client := hiclitest.New(t, "@me:example.org", http.NotFoundHandler())
+	tr := New(func() *hicli.HiClient { return client }, func(id.UserID) bool { return false })
 	ctx := context.Background()
-	if err := svc.client.DB.Room.CreateRow(ctx, stickyRoom); err != nil {
+	if err := client.DB.Room.CreateRow(ctx, stickyRoom); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
@@ -285,11 +289,11 @@ func TestStickyEventsReadBackEarlierEventsFromDatabase(t *testing.T) {
 		stored("$expired-on-server", now.Add(-2*time.Minute), `{}`),
 		stored("$too-old", now.Add(-20*time.Minute), `{"msc4354_sticky_duration_ttl_ms":600000}`),
 	} {
-		if _, err := svc.client.DB.Event.Insert(ctx, evt); err != nil {
+		if _, err := client.DB.Event.Insert(ctx, evt); err != nil {
 			t.Fatalf("insert %s: %v", evt.ID, err)
 		}
 	}
-	got, err := svc.StickyEvents(ctx, stickyRoom)
+	got, err := tr.Events(ctx, stickyRoom)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -317,7 +321,7 @@ func TestStickyKeyOf(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := stickyKeyOf(&tc.evt); got != tc.want {
+			if got := keyOf(&tc.evt); got != tc.want {
 				t.Fatalf("stickyKeyOf = %q, want %q", got, tc.want)
 			}
 		})
@@ -326,14 +330,14 @@ func TestStickyKeyOf(t *testing.T) {
 
 func TestCurrentStickyValues(t *testing.T) {
 	t.Parallel()
-	at := func(evtID id.EventID, sender id.UserID, key string, sent time.Duration, duration time.Duration) StickyEvent {
-		return StickyEvent{
+	at := func(evtID id.EventID, sender id.UserID, key string, sent time.Duration, duration time.Duration) Event {
+		return Event{
 			RoomID: stickyRoom, EventID: evtID, Sender: sender, Type: "m.rtc.member", StickyKey: key,
 			Timestamp: stickyNow.Add(sent), Duration: duration,
 		}
 	}
 	const alice, bob = id.UserID("@alice:example.org"), id.UserID("@bob:example.org")
-	evts := []StickyEvent{
+	evts := []Event{
 		// A later event with a shorter duration is meant to expire first,
 		// so the earlier one keeps the value.
 		at("$long", alice, "LAPTOP", 0, 30*time.Minute),
@@ -344,15 +348,15 @@ func TestCurrentStickyValues(t *testing.T) {
 		at("$bob", bob, "LAPTOP", 0, 10*time.Minute),
 		at("$unkeyed", alice, "", 0, 10*time.Minute),
 	}
-	want := map[StickyMapKey]id.EventID{
+	want := map[MapKey]id.EventID{
 		{Sender: alice, Type: "m.rtc.member", StickyKey: "LAPTOP"}: "$long",
 		{Sender: alice, Type: "m.rtc.member", StickyKey: "PHONE"}:  "$z-tie",
 		{Sender: bob, Type: "m.rtc.member", StickyKey: "LAPTOP"}:   "$bob",
 	}
 	reversed := slices.Clone(evts)
 	slices.Reverse(reversed)
-	for _, order := range [][]StickyEvent{evts, reversed} {
-		got := CurrentStickyValues(order)
+	for _, order := range [][]Event{evts, reversed} {
+		got := Current(order)
 		if len(got) != len(want) {
 			t.Fatalf("current values = %v, want %v", got, want)
 		}
@@ -367,43 +371,17 @@ func TestCurrentStickyValues(t *testing.T) {
 func TestStickyDecryptionFillsInStickyKey(t *testing.T) {
 	t.Parallel()
 	now := stickyNow
-	s := newStickyTestService(&now)
+	tr := newTestTracker(&now)
 	enc := stickyDBEvent(1, "$enc", now, 5*time.Minute, `{"msc4354_sticky_duration_ttl_ms":300000}`)
 	enc.Type = event.EventEncrypted.Type
-	s.applyStickySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
+	tr.ApplySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
 		Events: []*database.Event{enc}, Sticky: []database.EventRowID{1},
 	}}})
 	dec := *enc
 	dec.DecryptedType, dec.Decrypted = "m.rtc.member", jsontext.Value(`{"sticky_key":"LAPTOP"}`)
-	s.sticky.decrypted(&dec)
-	got, _ := s.StickyEvents(context.Background(), stickyRoom)
+	tr.Decrypted(&dec)
+	got, _ := tr.Events(context.Background(), stickyRoom)
 	if len(got) != 1 || got[0].StickyKey != "LAPTOP" || got[0].Type != "m.rtc.member" {
 		t.Fatalf("sticky events = %+v, want the decrypted key", got)
-	}
-}
-
-func TestRoomSourceListsStickyEvents(t *testing.T) {
-	t.Parallel()
-	svc := newHicliTestService(t, http.NotFoundHandler())
-	ctx := context.Background()
-	if err := svc.client.DB.Room.CreateRow(ctx, stickyRoom); err != nil {
-		t.Fatal(err)
-	}
-	// With the member list already loaded, the room source reads only the
-	// database and asks the homeserver for nothing.
-	if err := svc.client.DB.Room.Update(ctx, &database.Room{ID: stickyRoom, HasMemberList: true}); err != nil {
-		t.Fatal(err)
-	}
-	evt := stickyDBEvent(0, "$sticky", time.Now().Add(-time.Minute), 10*time.Minute, `{"msc4354_sticky_duration_ttl_ms":600000}`)
-	evt.RowID = 0
-	if _, err := svc.client.DB.Event.Insert(ctx, evt); err != nil {
-		t.Fatal(err)
-	}
-	src, err := svc.GetRoomSource(ctx, stickyRoom)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(stickyIDs(src.Sticky), []id.EventID{"$sticky"}) {
-		t.Fatalf("room source sticky events = %v, want [$sticky]", stickyIDs(src.Sticky))
 	}
 }

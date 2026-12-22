@@ -27,6 +27,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/dbguard"
 	"crychic/internal/matrix/lru"
+	"crychic/internal/matrix/sticky"
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
@@ -155,7 +156,7 @@ type Service struct {
 	typingUntil time.Time
 
 	// sticky holds the rooms' MSC4354 sticky events.
-	sticky stickyTracker
+	sticky *sticky.Tracker
 	// rtc holds the rooms' call memberships.
 	rtc rtcTracker
 	// call is this device's call membership, nil outside a call.
@@ -258,6 +259,7 @@ func newService(keys databaseKeys, dirs config.Dirs, log zerolog.Logger, store *
 		userProfiles:           lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
 		linkPreviews:           lru.NewTTL[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL),
 	}
+	svc.initFeatures()
 	svc.readSaveDebouncer = newDebouncer(&svc.readSaveMu)
 	svc.recentEmojiDebouncer = newDebouncer(&svc.recentEmojiMu)
 	svc.onSessionState = svc.handleEvent
@@ -273,7 +275,15 @@ func newService(keys databaseKeys, dirs config.Dirs, log zerolog.Logger, store *
 // view-state writes (read position, scroll anchor, focused timeline, failed
 // send dismissal) when no homeserver service is bound.
 func NewLocalService(store *state.Store) *Service {
-	return &Service{store: store}
+	svc := &Service{store: store}
+	svc.initFeatures()
+	return svc
+}
+
+// initFeatures builds the features that outlive a session. They look the client
+// up on each use, because Logout replaces it.
+func (s *Service) initFeatures() {
+	s.sticky = sticky.New(func() *hicli.HiClient { return s.client }, s.isIgnoredSender)
 }
 
 func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {

@@ -19,12 +19,13 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/sticky"
 	"crychic/internal/state"
 )
 
 // rtcMember is an m.rtc.member event considered joined to a room's call.
 type rtcMember struct {
-	Event   StickyEvent
+	Event   sticky.Event
 	Content rtcwire.Membership
 }
 
@@ -47,12 +48,12 @@ func (c callSlotState) state() state.CallSlot {
 }
 
 // joinedCallMembers applies the MatrixRTC membership rules to a room's sticky events.
-func joinedCallMembers(evts []StickyEvent, slot callSlotState, roomEncrypted bool, inRoom func(id.UserID) bool) []rtcMember {
+func joinedCallMembers(evts []sticky.Event, slot callSlotState, roomEncrypted bool, inRoom func(id.UserID) bool) []rtcMember {
 	if !slot.open {
 		return nil
 	}
 	var out []rtcMember
-	for _, e := range CurrentStickyValues(evts) {
+	for _, e := range sticky.Current(evts) {
 		if !rtcwire.IsMember(e.Type) || e.Encrypted != roomEncrypted {
 			continue
 		}
@@ -92,7 +93,7 @@ func joinedCallMembers(evts []StickyEvent, slot callSlotState, roomEncrypted boo
 
 // rtcTracker keeps each room's call membership and the timers that expire it.
 type rtcTracker struct {
-	actions stickyTracker
+	actions sticky.Tracker
 	mu      sync.Mutex
 	members map[id.RoomID][]rtcMember
 	expiry  map[id.RoomID]*time.Timer
@@ -141,7 +142,7 @@ func (t *rtcTracker) clear() {
 		timer.Stop()
 	}
 	t.members, t.expiry = nil, nil
-	t.actions.clear()
+	t.actions.Clear()
 }
 
 // rtcSyncRooms lists the rooms whose call state a sync may have changed.
@@ -173,7 +174,7 @@ func rtcSyncRooms(syncEvt *jsoncmd.SyncComplete, tracked func(id.RoomID) bool) [
 
 // A slot's state key is opaque. Never let an open sibling authorize a closed slot.
 // A running call never switches signaling or media identities on sync.
-func (s *Service) roomCallSlot(ctx context.Context, roomID id.RoomID, encrypted bool, evts []StickyEvent) (callSlotState, []rtcMember) {
+func (s *Service) roomCallSlot(ctx context.Context, roomID id.RoomID, encrypted bool, evts []sticky.Event) (callSlotState, []rtcMember) {
 	active := s.ActiveCall()
 	pinned := active != nil && active.RoomID == roomID
 	inRoom := func(uid id.UserID) bool { return s.isJoinedMember(ctx, roomID, uid) }
@@ -269,7 +270,7 @@ func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 	var room bool
 	s.store.WithRLock(func(st *state.Store) { _, room = st.Rooms[roomID] })
 	if !room {
-		s.rtc.actions.dropRoom(roomID)
+		s.rtc.actions.DropRoom(roomID)
 		s.rtc.set(roomID, nil)
 		if c := s.ActiveCall(); c != nil && c.RoomID == roomID {
 			c.closedOnce.Do(func() { close(c.SlotClosed) })
@@ -280,7 +281,7 @@ func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 		return
 	}
 	encrypted := s.roomIsEncrypted(roomID)
-	evts, err := s.StickyEvents(ctx, roomID)
+	evts, err := s.sticky.Events(ctx, roomID)
 	if err != nil {
 		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to read call memberships")
 		return
@@ -294,9 +295,9 @@ func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 		}
 	}
 
-	now := s.sticky.clock()
-	evts = append(evts, s.rtc.actions.active(roomID, now)...)
-	acts := collectRTCActs(CurrentStickyValues(evts), now, slot.id, encrypted, members...)
+	now := s.sticky.Now()
+	evts = append(evts, s.rtc.actions.Active(roomID, now)...)
+	acts := collectRTCActs(sticky.Current(evts), now, slot.id, encrypted, members...)
 	if !slot.open {
 		acts.invites = nil
 	}
@@ -468,7 +469,7 @@ func (s *Service) refreshCallsAfterSync(ctx context.Context, syncEvt *jsoncmd.Sy
 		})
 		// A membership or encryption change can admit sticky members that
 		// were filtered out before the room had any call state.
-		return ok || s.sticky.has(roomID)
+		return ok || s.sticky.Has(roomID)
 	}
 	for _, roomID := range rtcSyncRooms(syncEvt, tracked) {
 		if sr := syncEvt.Rooms[roomID]; sr != nil {

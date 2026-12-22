@@ -20,6 +20,7 @@ import (
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/rtcwire"
+	"crychic/internal/matrix/sticky"
 	"crychic/internal/state"
 )
 
@@ -114,14 +115,14 @@ func TestStickyMembersWithoutSlotStateEvent(t *testing.T) {
 	setState("$m1", "@a:x", event.StateMember, "@a:x", `{"membership":"join"}`)
 	join := callMemberEvent("$sticky", "@a:x", "m1", rtcwire.Joined, now, false)
 
-	slot, members := s.roomCallSlot(ctx, room, false, []StickyEvent{join})
+	slot, members := s.roomCallSlot(ctx, room, false, []sticky.Event{join})
 	if !slot.open || slot.exists || slot.id != rtcwire.ElementSlot || len(members) != 1 {
 		t.Fatalf("implicit sticky call: slot=%+v members=%d", slot, len(members))
 	}
 
 	// Explicitly closing the slot must still reject sticky members on that slot.
 	setState("$close", "@a:x", event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType}, rtcwire.ElementSlot, `{"status":"closed","application":{"type":"m.call"}}`)
-	slot, members = s.roomCallSlot(ctx, room, false, []StickyEvent{join})
+	slot, members = s.roomCallSlot(ctx, room, false, []sticky.Event{join})
 	if !slot.exists || slot.open || len(members) != 0 {
 		t.Fatalf("closed slot admitted members: slot=%+v members=%d", slot, len(members))
 	}

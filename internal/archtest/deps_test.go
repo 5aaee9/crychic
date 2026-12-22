@@ -39,6 +39,7 @@ var matrixFeatures = map[string][]string{
 	"matrix/delayed": {"matrix/calls"},
 	"matrix/lru":     nil,
 	"matrix/mxerr":   nil,
+	"matrix/sticky":  {"matrix/calls"},
 }
 
 // mediaCodecOwner is the one package, with its subpackages, whose

@@ -7,6 +7,7 @@ import (
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/rtcwire"
+	"crychic/internal/matrix/sticky"
 	"crychic/internal/state"
 
 	"encoding/json/v2"
@@ -20,13 +21,17 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-func callMemberEvent(evtID id.EventID, sender id.UserID, memberID, membership string, sent time.Time, encrypted bool) StickyEvent {
+const stickyRoom = id.RoomID("!sticky:example.org")
+
+var stickyNow = time.UnixMilli(1_757_920_400_000)
+
+func callMemberEvent(evtID id.EventID, sender id.UserID, memberID, membership string, sent time.Time, encrypted bool) sticky.Event {
 	c := rtcwire.Membership{SlotID: rtcwire.ElementSlot, Member: rtcwire.IdentityClaim{ID: memberID, Membership: membership}, StickyKey: memberID}
 	if membership == rtcwire.Joined {
 		c.Application = &rtcwire.Application{Type: rtcwire.ApplicationCall}
 	}
 	raw, _ := json.Marshal(c)
-	return StickyEvent{
+	return sticky.Event{
 		RoomID: stickyRoom, EventID: evtID, Sender: sender, Type: rtcwire.Stable.Member, Encrypted: encrypted,
 		StickyKey: memberID, Content: raw, Timestamp: sent, Duration: time.Hour, ExpiresAt: sent.Add(time.Hour),
 	}
@@ -43,28 +48,28 @@ func TestJoinedCallMembers(t *testing.T) {
 
 	other := open
 	other.id = rtcwire.SpecSlot
-	if got := joinedCallMembers([]StickyEvent{alice}, other, false, everyone); len(got) != 0 {
+	if got := joinedCallMembers([]sticky.Event{alice}, other, false, everyone); len(got) != 0 {
 		t.Fatal("membership crossed slot boundary")
 	}
-	got := joinedCallMembers([]StickyEvent{alice, bob}, open, false, everyone)
+	got := joinedCallMembers([]sticky.Event{alice, bob}, open, false, everyone)
 	if len(got) != 2 || got[0].Event.Sender != "@alice:x" || got[1].Event.Sender != "@bob:x" {
 		t.Fatalf("join: %+v", got)
 	}
-	if got := joinedCallMembers([]StickyEvent{alice, bob, bobLeft}, open, false, everyone); len(got) != 1 || got[0].Event.Sender != "@alice:x" {
+	if got := joinedCallMembers([]sticky.Event{alice, bob, bobLeft}, open, false, everyone); len(got) != 1 || got[0].Event.Sender != "@alice:x" {
 		t.Fatalf("leave: %+v", got)
 	}
 	// A renewal replaces the earlier event for the same member ID.
 	renewed := callMemberEvent("$d", "@alice:x", "a1", rtcwire.Joined, t0.Add(30*time.Minute), false)
-	if got := joinedCallMembers([]StickyEvent{alice, renewed}, open, false, everyone); len(got) != 1 || got[0].Event.EventID != "$d" {
+	if got := joinedCallMembers([]sticky.Event{alice, renewed}, open, false, everyone); len(got) != 1 || got[0].Event.EventID != "$d" {
 		t.Fatalf("renew: %+v", got)
 	}
-	if got := joinedCallMembers([]StickyEvent{alice}, callSlotState{exists: true}, false, everyone); got != nil {
+	if got := joinedCallMembers([]sticky.Event{alice}, callSlotState{exists: true}, false, everyone); got != nil {
 		t.Fatalf("closed slot: %+v", got)
 	}
-	if got := joinedCallMembers([]StickyEvent{alice}, open, true, everyone); got != nil {
+	if got := joinedCallMembers([]sticky.Event{alice}, open, true, everyone); got != nil {
 		t.Fatalf("plain member in encrypted room: %+v", got)
 	}
-	if got := joinedCallMembers([]StickyEvent{alice}, open, false, func(u id.UserID) bool { return u != "@alice:x" }); got != nil {
+	if got := joinedCallMembers([]sticky.Event{alice}, open, false, func(u id.UserID) bool { return u != "@alice:x" }); got != nil {
 		t.Fatalf("sender left the room: %+v", got)
 	}
 }

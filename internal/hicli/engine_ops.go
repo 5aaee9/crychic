@@ -210,3 +210,22 @@ func (h *HiClient) RecordLocalReceipt(
 		Timestamp:   jsontime.UnixMilliNow(),
 	})
 }
+
+// EncryptForRoom returns the event type and content to send content of
+// evtType into roomID with: encrypted when the room is.
+func (h *HiClient) EncryptForRoom(ctx context.Context, roomID id.RoomID, evtType event.Type, content any) (event.Type, any, error) {
+	room, err := h.DB.Room.GetJoined(ctx, roomID)
+	if err != nil {
+		return evtType, nil, fmt.Errorf("failed to get room metadata: %w", err)
+	} else if room == nil {
+		return evtType, nil, errors.New("unknown room")
+	}
+	if room.EncryptionEvent == nil {
+		return evtType, content, nil
+	}
+	encrypted, err := h.Encrypt(ctx, room, evtType, content)
+	if err != nil {
+		return evtType, nil, fmt.Errorf("failed to encrypt event: %w", err)
+	}
+	return event.EventEncrypted, encrypted, nil
+}

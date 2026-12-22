@@ -13,19 +13,20 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/sticky"
 	"crychic/internal/state"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
 
-func inviteEvent(evtID id.EventID, sender id.UserID, sent time.Time, mentions event.Mentions) StickyEvent {
+func inviteEvent(evtID id.EventID, sender id.UserID, sent time.Time, mentions event.Mentions) sticky.Event {
 	raw, _ := json.Marshal(rtcwire.Invite{SlotID: rtcwire.ElementSlot, SenderTS: sent.UnixMilli(), Lifetime: 90_000, Mentions: &mentions, StickyKey: rtcwire.ElementSlot})
-	return StickyEvent{EventID: evtID, Sender: sender, Type: rtcwire.InviteType, StickyKey: rtcwire.ElementSlot, Content: raw, Timestamp: sent, Duration: callInviteSticky, ExpiresAt: sent.Add(callInviteSticky)}
+	return sticky.Event{EventID: evtID, Sender: sender, Type: rtcwire.InviteType, StickyKey: rtcwire.ElementSlot, Content: raw, Timestamp: sent, Duration: callInviteSticky, ExpiresAt: sent.Add(callInviteSticky)}
 }
 
-func declineEvent(evtID id.EventID, sender id.UserID, invite id.EventID, sent time.Time) StickyEvent {
+func declineEvent(evtID id.EventID, sender id.UserID, invite id.EventID, sent time.Time) sticky.Event {
 	raw, _ := json.Marshal(rtcwire.Decline{RelatesTo: event.RelatesTo{Type: event.RelReference, EventID: invite}, StickyKey: string(invite)})
-	return StickyEvent{EventID: evtID, Sender: sender, Type: rtcwire.DeclineType, StickyKey: string(invite), Content: raw, Timestamp: sent, Duration: callInviteSticky}
+	return sticky.Event{EventID: evtID, Sender: sender, Type: rtcwire.DeclineType, StickyKey: string(invite), Content: raw, Timestamp: sent, Duration: callInviteSticky}
 }
 
 func TestIncomingInvite(t *testing.T) {
@@ -34,8 +35,8 @@ func TestIncomingInvite(t *testing.T) {
 	t0 := stickyNow
 	noRoom := func(id.UserID) bool { return false }
 	invite := inviteEvent("$i", bob, t0, event.Mentions{UserIDs: []id.UserID{me}})
-	acts := func(now time.Time, evts ...StickyEvent) rtcActs {
-		return collectRTCActs(CurrentStickyValues(evts), now, rtcwire.ElementSlot, false)
+	acts := func(now time.Time, evts ...sticky.Event) rtcActs {
+		return collectRTCActs(sticky.Current(evts), now, rtcwire.ElementSlot, false)
 	}
 
 	if inv, ok := acts(t0.Add(time.Second), invite).incomingInvite(me, noRoom); !ok || inv.Event.EventID != "$i" || !inv.ActiveUntil.Equal(t0.Add(90*time.Second)) {
@@ -85,8 +86,8 @@ func TestOutgoingInvite(t *testing.T) {
 	const me, bob = id.UserID("@me:x"), id.UserID("@bob:x")
 	t0 := stickyNow
 	invite := inviteEvent("$i", me, t0, event.Mentions{UserIDs: []id.UserID{bob}})
-	acts := func(evts ...StickyEvent) rtcActs {
-		return collectRTCActs(CurrentStickyValues(evts), t0.Add(time.Second), rtcwire.ElementSlot, false)
+	acts := func(evts ...sticky.Event) rtcActs {
+		return collectRTCActs(sticky.Current(evts), t0.Add(time.Second), rtcwire.ElementSlot, false)
 	}
 	if ringing, _ := acts(invite).outgoingInvite(me); !ringing {
 		t.Fatal("not ringing")
@@ -113,7 +114,7 @@ func TestPublishIncomingCall(t *testing.T) {
 		st.Rooms[dm] = &state.Room{ID: dm, Name: "Bob", DMUserID: "@bob:x"}
 		st.Rooms[muted] = &state.Room{ID: muted, Name: "Loud", NotifyLevel: state.RoomNotifyMute}
 	})
-	inv := callInvite{Event: StickyEvent{EventID: "$i", Sender: "@bob:x"}, ActiveUntil: stickyNow}
+	inv := callInvite{Event: sticky.Event{EventID: "$i", Sender: "@bob:x"}, ActiveUntil: stickyNow}
 	s.publishIncomingCall(dm, inv, true)
 	if n := rec.next(t); !n.IsCall || !n.Sound || n.RoomID != dm {
 		t.Fatalf("notification %+v", n)
@@ -157,10 +158,10 @@ func TestReferenceInviteRequiresCurrentSenderMembership(t *testing.T) {
 	c := rtcwire.NewInvite("", &event.Mentions{Room: true}, now)
 	c.RelatesTo = &event.RelatesTo{Type: event.RelReference, EventID: "$join"}
 	raw, _ := json.Marshal(c)
-	invite := StickyEvent{Sender: "@alice:x", Type: rtcwire.InviteType, StickyKey: "$invite", Content: raw, Timestamp: now}
-	m := rtcMember{Event: StickyEvent{Sender: invite.Sender, EventID: "$join"}}
+	invite := sticky.Event{Sender: "@alice:x", Type: rtcwire.InviteType, StickyKey: "$invite", Content: raw, Timestamp: now}
+	m := rtcMember{Event: sticky.Event{Sender: invite.Sender, EventID: "$join"}}
 	accepted := func() bool {
-		a := collectRTCActs(CurrentStickyValues([]StickyEvent{invite}), now, rtcwire.ElementSlot, false, m)
+		a := collectRTCActs(sticky.Current([]sticky.Event{invite}), now, rtcwire.ElementSlot, false, m)
 		return len(a.invites) == 1
 	}
 	if !accepted() {

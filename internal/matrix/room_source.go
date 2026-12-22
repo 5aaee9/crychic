@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/matrix/sticky"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
@@ -28,7 +29,7 @@ type RoomSource struct {
 	Members int
 	// Sticky lists the room's MSC4354 sticky events that have not expired,
 	// oldest first.
-	Sticky []StickyEvent
+	Sticky []sticky.Event
 }
 
 type RoomServer struct {
@@ -60,7 +61,7 @@ func (s *Service) GetRoomSource(ctx context.Context, roomID id.RoomID) (*RoomSou
 		return nil, err
 	}
 	src := roomSourceFrom(evts)
-	if src.Sticky, err = s.StickyEvents(ctx, roomID); err != nil {
+	if src.Sticky, err = s.sticky.Events(ctx, roomID); err != nil {
 		return nil, err
 	}
 	return src, nil

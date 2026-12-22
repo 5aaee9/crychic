@@ -78,7 +78,7 @@ func (s *Service) handleEvent(raw any) {
 		s.notify()
 
 	case *jsoncmd.SyncComplete:
-		s.applyStickySync(evt)
+		s.sticky.ApplySync(evt)
 		addedInvites, removedInvites := s.applySyncComplete(evt)
 		s.refreshCallsAfterSync(s.log.WithContext(context.Background()), evt)
 		s.notify()
@@ -102,7 +102,7 @@ func (s *Service) handleEvent(raw any) {
 		polls := make(map[id.RoomID]map[id.EventID]struct{})
 		for _, dbEvt := range evt.Events {
 			s.ingestDecryptedEvent(evt.RoomID, dbEvt)
-			s.sticky.decrypted(dbEvt)
+			s.sticky.Decrypted(dbEvt)
 			if root := threadRootOf(dbEvt); root != "" {
 				roots[root] = struct{}{}
 			}

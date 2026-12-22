@@ -303,7 +303,7 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 		return nil, ErrAlreadyInCall
 	}
 	encrypted := s.roomIsEncrypted(roomID)
-	evts, err := s.StickyEvents(ctx, roomID)
+	evts, err := s.sticky.Events(ctx, roomID)
 	if err != nil {
 		return nil, err
 	}
@@ -648,12 +648,12 @@ type serviceSignaler struct {
 }
 
 func (g serviceSignaler) sendMember(ctx context.Context, roomID id.RoomID, content rtcwire.Membership) error {
-	_, err := g.s.SendStickyEvent(ctx, roomID, rtcwire.Stable.Member, &content, callMemberSticky)
+	_, err := g.s.sticky.Send(ctx, roomID, rtcwire.Stable.Member, &content, callMemberSticky)
 	return err
 }
 
 func (g serviceSignaler) scheduleLeave(ctx context.Context, roomID id.RoomID, content rtcwire.Membership, delay time.Duration) (id.DelayID, error) {
-	evtType, payload, err := g.s.encryptForRoom(ctx, roomID, event.Type{Type: rtcwire.Stable.Member, Class: event.MessageEventType}, &content)
+	evtType, payload, err := g.s.client.EncryptForRoom(ctx, roomID, event.Type{Type: rtcwire.Stable.Member, Class: event.MessageEventType}, &content)
 	if err != nil {
 		return "", err
 	}

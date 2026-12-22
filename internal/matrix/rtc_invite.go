@@ -8,6 +8,7 @@ import (
 
 	"context"
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/sticky"
 	"slices"
 	"time"
 
@@ -22,13 +23,13 @@ const (
 )
 
 type callInvite struct {
-	Event       StickyEvent
+	Event       sticky.Event
 	Content     rtcwire.Invite
 	ActiveUntil time.Time
 }
 
 // inviteActiveUntil measures the lifetime from sender_ts, or from the event time.
-func inviteActiveUntil(e StickyEvent, c rtcwire.Invite) time.Time {
+func inviteActiveUntil(e sticky.Event, c rtcwire.Invite) time.Time {
 	start := time.UnixMilli(c.SenderTS)
 	if start.After(e.Timestamp) {
 		start = e.Timestamp
@@ -44,7 +45,7 @@ type rtcActs struct {
 	invites  []callInvite
 }
 
-func collectRTCActs(cur map[StickyMapKey]StickyEvent, now time.Time, slotID string, encrypted bool, members ...rtcMember) rtcActs {
+func collectRTCActs(cur map[sticky.MapKey]sticky.Event, now time.Time, slotID string, encrypted bool, members ...rtcMember) rtcActs {
 	acts := rtcActs{joined: map[id.UserID]bool{}, leftAt: map[id.UserID]time.Time{}, declined: map[id.UserID]map[id.EventID]bool{}}
 	for _, m := range members {
 		acts.joined[m.Event.Sender] = true
@@ -205,8 +206,8 @@ func (s *Service) DeclineCall(ctx context.Context, roomID id.RoomID, inviteID id
 
 func (s *Service) sendCallAction(ctx context.Context, roomID id.RoomID, kind string, content any) error {
 	var err error
-	if s.serverSticky() {
-		_, err = s.SendStickyEvent(ctx, roomID, kind, content, callInviteSticky)
+	if s.sticky.Supported() {
+		_, err = s.sticky.Send(ctx, roomID, kind, content, callInviteSticky)
 	} else {
 		_, err = s.sendPlainMessage(ctx, roomID, kind, content)
 	}
@@ -218,7 +219,7 @@ func (s *Service) sendCallAction(ctx context.Context, roomID id.RoomID, kind str
 // directly after hicli.Encrypt rather than via hicli.Send so ephemeral call
 // signals do not create local timeline echoes or enter the message send queue.
 func (s *Service) sendPlainMessage(ctx context.Context, roomID id.RoomID, kind string, content any) (id.EventID, error) {
-	typ, payload, err := s.encryptForRoom(ctx, roomID, event.Type{Type: kind, Class: event.MessageEventType}, content)
+	typ, payload, err := s.client.EncryptForRoom(ctx, roomID, event.Type{Type: kind, Class: event.MessageEventType}, content)
 	if err != nil {
 		return "", err
 	}
@@ -236,7 +237,7 @@ func callAction(e *database.Event) bool {
 // Older clients send ordinary timeline events. Keep them only for the ringing
 // window, outside the homeserver's sticky map and its persistent cache.
 func (s *Service) trackCallActions(roomID id.RoomID, events []*database.Event) {
-	now := s.sticky.clock()
+	now := s.sticky.Now()
 	for _, evt := range events {
 		if !callAction(evt) || evt.StickyDuration.Duration > 0 || evt.RedactedBy != "" || s.isIgnoredSender(evt.Sender) {
 			continue
@@ -248,12 +249,12 @@ func (s *Service) trackCallActions(roomID id.RoomID, events []*database.Event) {
 		if !until.After(now) {
 			continue
 		}
-		e := stickyEventFrom(evt, until)
+		e := sticky.EventFrom(evt, until)
 		e.RoomID = roomID
 		e.Duration = callInviteSticky
 		if e.StickyKey == "" {
 			e.StickyKey = string(evt.ID)
 		}
-		s.rtc.actions.put(e)
+		s.rtc.actions.Put(e)
 	}
 }

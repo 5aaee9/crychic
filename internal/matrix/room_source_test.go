@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"encoding/json/jsontext"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,6 +14,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/state"
+
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/id"
 )
@@ -226,5 +228,35 @@ func TestMessageSourceShowsLatestEdit(t *testing.T) {
 	src = s.GetMessageSource(context.Background(), "!room:x.org", "$enc")
 	if src == nil || !strings.Contains(src.DecryptedJSON, `"body": "OLD"`) {
 		t.Fatalf("source = %+v, want the original body once the edit is redacted", src)
+	}
+}
+
+func TestRoomSourceListsStickyEvents(t *testing.T) {
+	t.Parallel()
+	const stickyRoom = id.RoomID("!sticky:example.org")
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	ctx := context.Background()
+	if err := svc.client.DB.Room.CreateRow(ctx, stickyRoom); err != nil {
+		t.Fatal(err)
+	}
+	// With the member list already loaded, the room source reads only the
+	// database and asks the homeserver for nothing.
+	if err := svc.client.DB.Room.Update(ctx, &database.Room{ID: stickyRoom, HasMemberList: true}); err != nil {
+		t.Fatal(err)
+	}
+	evt := &database.Event{
+		ID: "$sticky", RoomID: stickyRoom, Sender: "@alice:example.org", Type: "m.rtc.member",
+		Timestamp: jsontime.UM(time.Now().Add(-time.Minute)), Content: jsontext.Value(`{}`), Unsigned: jsontext.Value(`{"msc4354_sticky_duration_ttl_ms":600000}`),
+		StickyDuration: jsontime.MS(10 * time.Minute),
+	}
+	if _, err := svc.client.DB.Event.Insert(ctx, evt); err != nil {
+		t.Fatal(err)
+	}
+	src, err := svc.GetRoomSource(ctx, stickyRoom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(src.Sticky) != 1 || src.Sticky[0].EventID != "$sticky" {
+		t.Fatalf("room source sticky events = %+v, want [$sticky]", src.Sticky)
 	}
 }

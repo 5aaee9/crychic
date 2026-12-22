@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package sticky
 
 import (
 	"context"
@@ -15,16 +15,20 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/hicli"
+	"crychic/internal/hicli/hiclitest"
 )
 
-type stickySendRecorder struct {
+type sendRecorder struct {
 	mu    sync.Mutex
 	path  string
 	query url.Values
 	body  string
 }
 
-func (r *stickySendRecorder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+func (r *sendRecorder) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	body, _ := io.ReadAll(req.Body)
 	r.mu.Lock()
 	r.path, r.query, r.body = req.Method+" "+req.URL.Path, req.URL.Query(), string(body)
@@ -33,17 +37,18 @@ func (r *stickySendRecorder) ServeHTTP(w http.ResponseWriter, req *http.Request)
 	_, _ = w.Write([]byte(`{"event_id":"$sent"}`))
 }
 
-func TestSendStickyEvent(t *testing.T) {
+func TestSend(t *testing.T) {
 	t.Parallel()
-	rec := &stickySendRecorder{}
-	svc := newHicliTestService(t, rec)
-	svc.client.Client.SpecVersions = &mautrix.RespVersions{UnstableFeatures: map[string]bool{"org.matrix.msc4354": true}}
+	rec := &sendRecorder{}
+	client := hiclitest.New(t, "@me:example.org", rec)
+	tr := New(func() *hicli.HiClient { return client }, func(id.UserID) bool { return false })
+	client.Client.SpecVersions = &mautrix.RespVersions{UnstableFeatures: map[string]bool{"org.matrix.msc4354": true}}
 	ctx := context.Background()
-	if err := svc.client.DB.Room.CreateRow(ctx, "!room:example.org"); err != nil {
+	if err := client.DB.Room.CreateRow(ctx, "!room:example.org"); err != nil {
 		t.Fatal(err)
 	}
 
-	evtID, err := svc.SendStickyEvent(ctx, "!room:example.org", "m.rtc.member", map[string]any{"sticky_key": "LAPTOP"}, 5*time.Minute)
+	evtID, err := tr.Send(ctx, "!room:example.org", "m.rtc.member", map[string]any{"sticky_key": "LAPTOP"}, 5*time.Minute)
 	if err != nil || evtID != "$sent" {
 		t.Fatalf("send = %q, %v", evtID, err)
 	}
@@ -57,7 +62,7 @@ func TestSendStickyEvent(t *testing.T) {
 		t.Fatalf("body = %s", rec.body)
 	}
 
-	if _, err := svc.SendStickyEvent(ctx, "!room:example.org", "m.rtc.member", struct{}{}, 3*time.Hour); err != nil {
+	if _, err := tr.Send(ctx, "!room:example.org", "m.rtc.member", struct{}{}, 3*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	if got := rec.query.Get("org.matrix.msc4354.sticky_duration_ms"); got != "3600000" {
@@ -65,19 +70,20 @@ func TestSendStickyEvent(t *testing.T) {
 	}
 }
 
-func TestSendStickyEventRefusesBeforeSending(t *testing.T) {
+func TestSendRefusesBeforeSending(t *testing.T) {
 	t.Parallel()
-	rec := &stickySendRecorder{}
-	svc := newHicliTestService(t, rec)
+	rec := &sendRecorder{}
+	client := hiclitest.New(t, "@me:example.org", rec)
+	tr := New(func() *hicli.HiClient { return client }, func(id.UserID) bool { return false })
 	ctx := context.Background()
 
-	svc.client.Client.SpecVersions = &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV119}}
-	if _, err := svc.SendStickyEvent(ctx, "!room:example.org", "m.rtc.member", struct{}{}, time.Minute); !errors.Is(err, ErrStickyUnsupported) {
+	client.Client.SpecVersions = &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV119}}
+	if _, err := tr.Send(ctx, "!room:example.org", "m.rtc.member", struct{}{}, time.Minute); !errors.Is(err, ErrUnsupported) {
 		t.Fatalf("send without MSC4354 = %v, want ErrStickyUnsupported", err)
 	}
-	svc.client.Client.SpecVersions.UnstableFeatures = map[string]bool{"org.matrix.msc4354": true}
+	client.Client.SpecVersions.UnstableFeatures = map[string]bool{"org.matrix.msc4354": true}
 	for _, d := range []time.Duration{0, -time.Minute} {
-		if _, err := svc.SendStickyEvent(ctx, "!room:example.org", "m.rtc.member", struct{}{}, d); !errors.Is(err, ErrInvalidStickyDuration) {
+		if _, err := tr.Send(ctx, "!room:example.org", "m.rtc.member", struct{}{}, d); !errors.Is(err, ErrInvalidDuration) {
 			t.Fatalf("send for %v = %v, want ErrInvalidStickyDuration", d, err)
 		}
 	}

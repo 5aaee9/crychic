@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/sticky"
 )
 
 func TestRoomDetailsListsServersAndState(t *testing.T) {
@@ -123,7 +124,7 @@ func TestRoomDetailsListsStickyEvents(t *testing.T) {
 		return matrix.ServerInfo{ServerName: serverName}, nil
 	})
 	a.nowFn = func() time.Time { return now }
-	sticky := []matrix.StickyEvent{
+	sticky := []sticky.Event{
 		{EventID: "$old", Sender: "@bob:example.org", Type: "m.rtc.member", StickyKey: "LAPTOP", Timestamp: now.Add(-10 * time.Minute), Duration: time.Hour, ExpiresAt: now.Add(50 * time.Minute)},
 		{EventID: "$new", Sender: "@bob:example.org", Type: "m.rtc.member", StickyKey: "LAPTOP", Timestamp: now.Add(-time.Minute), Duration: time.Hour, ExpiresAt: now.Add(59*time.Minute + time.Second)},
 		{EventID: "$plain", Sender: "@carol:example.org", Type: "org.example.ping", Timestamp: now.Add(-time.Minute), Duration: 90 * time.Second, ExpiresAt: now.Add(20 * time.Second)},

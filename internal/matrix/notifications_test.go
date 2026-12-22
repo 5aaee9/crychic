@@ -132,6 +132,7 @@ func TestSyncDispatchesInviteNotifications(t *testing.T) {
 		roomLRU:       newRoomLRU(4),
 		eventCache:    newEventLRU(4),
 	}
+	svc.initFeatures()
 	svc.store.WithLock(func(st *state.Store) { st.Account.UserID = inviteSelf })
 
 	dmInvite := invitedRoom(t, "!dm:example.org", `[

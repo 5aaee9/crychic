@@ -6,8 +6,6 @@ package matrix
 import (
 	"context"
 	"database/sql"
-	"errors"
-	"fmt"
 	"time"
 
 	"maunium.net/go/mautrix/event"
@@ -126,7 +124,7 @@ func (s *Service) ScheduleText(ctx context.Context, roomID id.RoomID, text strin
 		return nil
 	}
 	content := composeMessageContent(base, relatesTo, mentions, previews, s.client.Account.UserID)
-	evtType, payload, err := s.encryptForRoom(ctx, roomID, event.EventMessage, content)
+	evtType, payload, err := s.client.EncryptForRoom(ctx, roomID, event.EventMessage, content)
 	if err != nil {
 		return err
 	}
@@ -141,25 +139,6 @@ func (s *Service) ScheduleText(ctx context.Context, roomID id.RoomID, text strin
 		msg.ReplySender = rel.ReplyTo.Sender
 	}
 	return s.scheduleMessage(ctx, support.API, msg, evtType, payload, delay)
-}
-
-// encryptForRoom returns the event type and content to send content of
-// evtType into roomID with: encrypted when the room is.
-func (s *Service) encryptForRoom(ctx context.Context, roomID id.RoomID, evtType event.Type, content any) (event.Type, any, error) {
-	room, err := s.client.DB.Room.GetJoined(ctx, roomID)
-	if err != nil {
-		return evtType, nil, fmt.Errorf("failed to get room metadata: %w", err)
-	} else if room == nil {
-		return evtType, nil, errors.New("unknown room")
-	}
-	if room.EncryptionEvent == nil {
-		return evtType, content, nil
-	}
-	encrypted, err := s.client.Encrypt(ctx, room, evtType, content)
-	if err != nil {
-		return evtType, nil, fmt.Errorf("failed to encrypt event: %w", err)
-	}
-	return event.EventEncrypted, encrypted, nil
 }
 
 // scheduleMessage schedules payload as evtType after delay and records msg,
