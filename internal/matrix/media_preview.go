@@ -186,6 +186,8 @@ type mediaPreviews struct {
 	mu       sync.Mutex
 	rooms    map[id.RoomID]state.MediaPreviewConfig
 	revealed map[id.EventID]struct{}
+	// saving counts the writes of revealed to the database.
+	saving sync.WaitGroup
 }
 
 func (p *mediaPreviews) room(roomID id.RoomID) (state.MediaPreviewConfig, bool) {
@@ -335,13 +337,13 @@ func (s *Service) RevealMedia(roomID id.RoomID, eventID id.EventID) {
 	if db == nil {
 		return
 	}
-	go func() {
+	s.mediaPreviews.saving.Go(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := saveRevealedMediaDB(ctx, db, roomID, eventID); err != nil {
 			s.log.Warn().Err(err).Msg("Failed to save revealed media")
 		}
-	}()
+	})
 }
 
 // SetMediaPreviews writes media_previews to the global config.

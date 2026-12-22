@@ -382,9 +382,10 @@ func (s *Service) Stop() {
 	s.flushRecentEmojiOnExit()
 	s.trust.Stop()
 	s.presence.Stop(true)
-	// hicli's Stop closes the database the searches use.
+	// hicli's Stop closes the database the searches and saves use.
 	s.resetHistorySearch()
 	s.resetHistoryPrune()
+	s.mediaPreviews.saving.Wait()
 	s.linkPreviews.prefetch.reset()
 	s.calls.LeaveOnExit()
 	s.calls.Clear()

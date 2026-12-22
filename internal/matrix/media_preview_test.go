@@ -7,13 +7,17 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
 
+	"crychic/internal/custody"
+	"crychic/internal/dbguard"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 
@@ -299,5 +303,24 @@ func TestRevealMediaPersists(t *testing.T) {
 	svc.loadRevealedMedia(ctx)
 	if !svc.ShouldShowMedia(room, evID) {
 		t.Fatal("reveal should survive a reload from the database")
+	}
+}
+
+func TestStopSavesRevealedMedia(t *testing.T) {
+	t.Parallel()
+	const count = 50
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	for i := range count {
+		svc.RevealMedia("!r:example.org", id.EventID(fmt.Sprintf("$img%d", i)))
+	}
+	svc.Stop()
+	db, err := custody.OpenMatrixDB(dbguard.FileURI(filepath.Join(svc.dirs.Data, "matrix.db"), ""), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	saved, err := loadRevealedMediaDB(t.Context(), db)
+	if err != nil || len(saved) != count {
+		t.Fatalf("saved %d revealed events, %v; want %d", len(saved), err, count)
 	}
 }
