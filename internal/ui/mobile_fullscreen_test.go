@@ -433,6 +433,9 @@ func TestBackButtonPositionsAlignedAcrossViews(t *testing.T) {
 	a.openSettings()
 	settleMobileFullScreenDialog(t, app)
 	checkPos("settings root", app.Find(`role:dialog >> label:"Back"`).WindowFrame())
+	if rowH := app.Find(`role:dialog >> text:"General"`).Parent.Frame.Size.Height; rowH < 48 {
+		t.Fatalf("mobile settings overview row height = %v, want >= 48", rowH)
+	}
 	app.Press(`role:dialog >> text:"General"`)
 	settleMobileFullScreenDialog(t, app)
 	checkPos("settings page", app.Find(`role:dialog >> label:"Back"`).WindowFrame())
