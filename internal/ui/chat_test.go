@@ -994,7 +994,7 @@ func TestHydrationWaitsForSavedAnchor(t *testing.T) {
 func TestDragHoldsOlderHistoryUntilRelease(t *testing.T) {
 	st := state.NewStore()
 	rid := id.RoomID("!draghold:example.org")
-	base := time.Now().Add(-2 * time.Hour)
+	base := messageTestTime
 	older := func(from, to int) []*state.Message {
 		var msgs []*state.Message
 		for i := from; i < to; i++ {
@@ -1184,7 +1184,7 @@ func TestPaginateOlderKeepsVisibleMessageAnchored(t *testing.T) {
 func TestFlushSyncPreservesAnchorAfterRefTeardown(t *testing.T) {
 	st := state.NewStore()
 	rid := id.RoomID("!exit:example.org")
-	base := time.Now().Add(-time.Hour)
+	base := messageTestTime
 	msgs := make([]*state.Message, 30)
 	st.WithLock(func(s *state.Store) {
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Exit Room"}
@@ -1230,7 +1230,7 @@ func TestFlushSyncPreservesAnchorAfterRefTeardown(t *testing.T) {
 
 func TestPositionPreservedAcrossAppRestart(t *testing.T) {
 	rid := id.RoomID("!restart:example.org")
-	base := time.Now().Add(-time.Hour)
+	base := messageTestTime
 	makeMsgs := func() []*state.Message {
 		out := make([]*state.Message, 0, 40)
 		for i := 0; i < 40; i++ {
@@ -1392,7 +1392,7 @@ func TestStraddlingRowMeasurementCausesZeroJump(t *testing.T) {
 
 func TestRestorePinSurvivesConcurrentTimelineUpdates(t *testing.T) {
 	rid := id.RoomID("!pin:example.org")
-	base := time.Now().Add(-time.Hour)
+	base := messageTestTime
 	msgs := make([]*state.Message, 30)
 	for i := range msgs {
 		msgs[i] = &state.Message{

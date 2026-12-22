@@ -415,7 +415,7 @@ func TestStatusPillContextMenuTextStartAligned(t *testing.T) {
 
 func TestStatusGroupCollapsesMoreThanThreeAndToggles(t *testing.T) {
 	rid := id.RoomID("!status-group:example.org")
-	now := time.Now()
+	now := messageTestTime
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
 		s.Account.LoggedIn = true

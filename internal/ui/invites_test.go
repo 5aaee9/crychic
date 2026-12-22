@@ -51,6 +51,10 @@ func newInviteTestApp(t *testing.T, w, h int, seed func(s *state.Store)) (*App, 
 // reaches it, so it leaves room for a loaded machine.
 const uiWaitLimit = 10 * time.Second
 
+// messageTestTime is for tests that count timeline rows. Messages that run past
+// midnight get a day divider, which a time near the current one does once a day.
+var messageTestTime = time.Date(2026, time.December, 14, 12, 0, 0, 0, time.UTC)
+
 func waitUntil(t *testing.T, app *nsgotest.App, desc string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(uiWaitLimit)
