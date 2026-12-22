@@ -340,10 +340,10 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			for _, rid := range syncEvt.LeftRooms {
 				delete(s.loadedRooms, rid)
 				s.roomLRU.Remove(rid)
-				delete(s.roomMediaPreview, rid)
 			}
 			s.mu.Unlock()
 			s.roomState.Drop(syncEvt.LeftRooms)
+			s.mediaPreviews.dropRooms(syncEvt.LeftRooms)
 			for _, rid := range syncEvt.LeftRooms {
 				delete(st.Rooms, rid)
 				delete(st.SpaceEdges, rid)
@@ -460,9 +460,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			}
 			s.applySpaceOrderLocked(st, roomID, sr.AccountData)
 			if cfg, ok := roomPreviews[roomID]; ok {
-				s.mu.Lock()
-				s.setRoomMediaPreviewLocked(roomID, cfg)
-				s.mu.Unlock()
+				s.mediaPreviews.setRoom(roomID, cfg)
 			}
 			if unreadData, ok := sr.AccountData[event.AccountDataMarkedUnread]; ok && unreadData != nil {
 				var mu event.MarkedUnreadEventContent

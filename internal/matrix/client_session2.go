@@ -112,8 +112,6 @@ func (s *Service) clearMemoryCaches() {
 	clear(s.loadedRooms)
 	clear(s.paginating)
 	s.roomLRU.Clear()
-	clear(s.roomMediaPreview)
-	clear(s.revealedMedia)
 	s.eventCache.Clear()
 	clear(s.replyFetching)
 	clear(s.replyMisses)
@@ -128,6 +126,7 @@ func (s *Service) clearMemoryCaches() {
 	s.roomState.Clear()
 	s.trust.ClearSenders()
 	s.presence.Clear()
+	s.mediaPreviews.clear()
 	s.imagePacks.clear()
 }
 

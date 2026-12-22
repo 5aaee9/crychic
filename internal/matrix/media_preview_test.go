@@ -71,9 +71,9 @@ func TestShouldShowMediaPreviewResolution(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := &Service{
-				store:            state.NewStore(),
-				roomState:        testRoomState(nil),
-				roomMediaPreview: map[id.RoomID]state.MediaPreviewConfig{room: {MediaPreviews: tt.room}},
+				store:         state.NewStore(),
+				roomState:     testRoomState(nil),
+				mediaPreviews: mediaPreviews{rooms: map[id.RoomID]state.MediaPreviewConfig{room: {MediaPreviews: tt.room}}},
 			}
 			svc.roomState.SetJoinRule(room, tt.rule)
 			svc.store.WithLock(func(st *state.Store) { st.Account.MediaPreview.MediaPreviews = tt.global })
@@ -88,9 +88,9 @@ func TestShouldShowMediaPreviewPrefersPendingJoinRule(t *testing.T) {
 	t.Parallel()
 	const room = id.RoomID("!r:example.org")
 	svc := &Service{
-		store:            state.NewStore(),
-		roomState:        testRoomState(nil),
-		roomMediaPreview: map[id.RoomID]state.MediaPreviewConfig{room: {}},
+		store:         state.NewStore(),
+		roomState:     testRoomState(nil),
+		mediaPreviews: mediaPreviews{rooms: map[id.RoomID]state.MediaPreviewConfig{room: {}}},
 	}
 	key := ""
 	svc.roomState.Put(room, &database.Event{Type: event.StateJoinRules.Type, StateKey: &key, Content: []byte(`{"join_rule":"public"}`)})
@@ -295,9 +295,7 @@ func TestRevealMediaPersists(t *testing.T) {
 	if err := saveRevealedMediaDB(ctx, svc.sqlDB, room, evID); err != nil {
 		t.Fatal(err)
 	}
-	svc.mu.Lock()
-	svc.revealedMedia = nil
-	svc.mu.Unlock()
+	svc.mediaPreviews.setRevealed(nil)
 	svc.loadRevealedMedia(ctx)
 	if !svc.ShouldShowMedia(room, evID) {
 		t.Fatal("reveal should survive a reload from the database")

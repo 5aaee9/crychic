@@ -9,6 +9,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"sync"
 	"time"
 
 	"maunium.net/go/mautrix"
@@ -177,11 +178,87 @@ func (s *Service) loadMediaPreviewConfig(ctx context.Context) {
 	})
 }
 
-func (s *Service) setRoomMediaPreviewLocked(roomID id.RoomID, cfg state.MediaPreviewConfig) {
-	if s.roomMediaPreview == nil {
-		s.roomMediaPreview = make(map[id.RoomID]state.MediaPreviewConfig)
+// mediaPreviews holds the room-level configs and the hidden media the user
+// chose to see. Its lock may be taken inside the store lock.
+type mediaPreviews struct {
+	// writeMu serializes config writes.
+	writeMu  sync.Mutex
+	mu       sync.Mutex
+	rooms    map[id.RoomID]state.MediaPreviewConfig
+	revealed map[id.EventID]struct{}
+}
+
+func (p *mediaPreviews) room(roomID id.RoomID) (state.MediaPreviewConfig, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	cfg, ok := p.rooms[roomID]
+	return cfg, ok
+}
+
+func (p *mediaPreviews) setRoom(roomID id.RoomID, cfg state.MediaPreviewConfig) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.setRoomLocked(roomID, cfg)
+}
+
+// addRoom is setRoom for a config read from the database, which a synced one
+// replaces.
+func (p *mediaPreviews) addRoom(roomID id.RoomID, cfg state.MediaPreviewConfig) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if _, ok := p.rooms[roomID]; !ok {
+		p.setRoomLocked(roomID, cfg)
 	}
-	s.roomMediaPreview[roomID] = cfg
+}
+
+func (p *mediaPreviews) setRoomLocked(roomID id.RoomID, cfg state.MediaPreviewConfig) {
+	if p.rooms == nil {
+		p.rooms = make(map[id.RoomID]state.MediaPreviewConfig)
+	}
+	p.rooms[roomID] = cfg
+}
+
+func (p *mediaPreviews) dropRooms(roomIDs []id.RoomID) {
+	p.mu.Lock()
+	for _, rid := range roomIDs {
+		delete(p.rooms, rid)
+	}
+	p.mu.Unlock()
+}
+
+func (p *mediaPreviews) isRevealed(eventID id.EventID) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, ok := p.revealed[eventID]
+	return ok
+}
+
+func (p *mediaPreviews) reveal(eventID id.EventID) {
+	p.mu.Lock()
+	if p.revealed == nil {
+		p.revealed = make(map[id.EventID]struct{})
+	}
+	p.revealed[eventID] = struct{}{}
+	p.mu.Unlock()
+}
+
+func (p *mediaPreviews) hide(eventID id.EventID) {
+	p.mu.Lock()
+	delete(p.revealed, eventID)
+	p.mu.Unlock()
+}
+
+func (p *mediaPreviews) setRevealed(revealed map[id.EventID]struct{}) {
+	p.mu.Lock()
+	p.revealed = revealed
+	p.mu.Unlock()
+}
+
+func (p *mediaPreviews) clear() {
+	p.mu.Lock()
+	clear(p.rooms)
+	clear(p.revealed)
+	p.mu.Unlock()
 }
 
 // roomPreviewInputs returns the room-level config and the join rule of a
@@ -192,9 +269,7 @@ func (s *Service) roomPreviewInputs(roomID id.RoomID) (state.MediaPreviewConfig,
 }
 
 func (s *Service) roomMediaPreviewConfig(roomID id.RoomID) state.MediaPreviewConfig {
-	s.mu.Lock()
-	cfg, ok := s.roomMediaPreview[roomID]
-	s.mu.Unlock()
+	cfg, ok := s.mediaPreviews.room(roomID)
 	if ok || s.client == nil || s.client.DB == nil || s.client.Account == nil {
 		return cfg
 	}
@@ -207,11 +282,7 @@ func (s *Service) roomMediaPreviewConfig(roomID id.RoomID) state.MediaPreviewCon
 	if ad != nil {
 		cfg = parseMediaPreviewConfig(ad.Content)
 	}
-	s.mu.Lock()
-	if _, ok := s.roomMediaPreview[roomID]; !ok {
-		s.setRoomMediaPreviewLocked(roomID, cfg)
-	}
-	s.mu.Unlock()
+	s.mediaPreviews.addRoom(roomID, cfg)
 	return cfg
 }
 
@@ -241,13 +312,8 @@ func (s *Service) ShouldShowInviteAvatars() bool {
 // ShouldShowMedia reports whether one media event may render: either the
 // user revealed it or the resolved config allows it.
 func (s *Service) ShouldShowMedia(roomID id.RoomID, eventID id.EventID) bool {
-	if eventID != "" {
-		s.mu.Lock()
-		_, revealed := s.revealedMedia[eventID]
-		s.mu.Unlock()
-		if revealed {
-			return true
-		}
+	if eventID != "" && s.mediaPreviews.isRevealed(eventID) {
+		return true
 	}
 	return s.ShouldShowMediaPreview(roomID)
 }
@@ -263,13 +329,8 @@ func (s *Service) RevealMedia(roomID id.RoomID, eventID id.EventID) {
 	if eventID == "" {
 		return
 	}
-	s.mu.Lock()
-	if s.revealedMedia == nil {
-		s.revealedMedia = make(map[id.EventID]struct{})
-	}
-	s.revealedMedia[eventID] = struct{}{}
+	s.mediaPreviews.reveal(eventID)
 	db := s.sqlDB
-	s.mu.Unlock()
 	s.notify()
 	if db == nil {
 		return
@@ -303,8 +364,8 @@ func (s *Service) setMediaPreview(ctx context.Context, roomID id.RoomID, key str
 	if s.client == nil || s.client.Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	s.mediaPreviewMu.Lock()
-	defer s.mediaPreviewMu.Unlock()
+	s.mediaPreviews.writeMu.Lock()
+	defer s.mediaPreviews.writeMu.Unlock()
 	cli := s.client.Client
 	var existing jsontext.Value
 	for _, name := range msc.MediaPreviewConfig.Reads() {
@@ -337,9 +398,7 @@ func (s *Service) setMediaPreview(ctx context.Context, roomID id.RoomID, key str
 	raw, _ := json.Marshal(updated)
 	cfg := parseMediaPreviewConfig(raw)
 	if roomID != "" {
-		s.mu.Lock()
-		s.setRoomMediaPreviewLocked(roomID, cfg)
-		s.mu.Unlock()
+		s.mediaPreviews.setRoom(roomID, cfg)
 	} else if s.store != nil {
 		s.store.WithLock(func(st *state.Store) { st.Account.MediaPreview = cfg })
 	}
@@ -382,7 +441,5 @@ func (s *Service) loadRevealedMedia(ctx context.Context) {
 		s.log.Warn().Err(err).Msg("Failed to load revealed media")
 		return
 	}
-	s.mu.Lock()
-	s.revealedMedia = revealed
-	s.mu.Unlock()
+	s.mediaPreviews.setRevealed(revealed)
 }

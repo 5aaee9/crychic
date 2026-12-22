@@ -109,9 +109,7 @@ func (s *Service) forgetRoomData(rid id.RoomID) {
 			s.log.Error().Err(err).Msg("Failed to read deleted media")
 			return
 		}
-		s.mu.Lock()
-		delete(s.revealedMedia, eid)
-		s.mu.Unlock()
+		s.mediaPreviews.hide(eid)
 	}
 	if err = rows.Err(); err != nil {
 		s.log.Error().Err(err).Msg("Failed to delete revealed media")

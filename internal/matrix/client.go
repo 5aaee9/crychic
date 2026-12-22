@@ -88,7 +88,7 @@ type Service struct {
 	invitePermMu        sync.Mutex
 	ignoreMu            sync.Mutex
 	ignored             ignoredSet
-	mediaPreviewMu      sync.Mutex
+	mediaPreviews       mediaPreviews
 	imagePackWatchMu    sync.Mutex
 	personalImagePackMu sync.Mutex
 	// spaceOrderMu serializes rail reorders; spaceOrders holds each space's
@@ -135,8 +135,6 @@ type Service struct {
 	focusedPaginating map[focusedPaginateKey]bool
 	roomLRU           *roomLRU
 	plMutMu           sync.Mutex
-	roomMediaPreview  map[id.RoomID]state.MediaPreviewConfig
-	revealedMedia     map[id.EventID]struct{}
 	eventCache        *eventLRU
 	replyFetching     map[id.EventID]bool
 	replyMisses       map[id.EventID]bool
