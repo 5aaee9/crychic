@@ -164,7 +164,7 @@ func TestAcquireCrossProcess(t *testing.T) {
 func TestHelperHoldLock(t *testing.T) {
 	dir := os.Getenv("CRYCHIC_TEST_LOCK_DIR")
 	if dir == "" {
-		return
+		t.Skip("run by TestAcquireCrossProcess in a child process")
 	}
 	lock, err := Acquire(dir)
 	if err != nil {
