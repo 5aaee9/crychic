@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"fmt"
 	"net/url"
 	"slices"
 	"strconv"
@@ -878,22 +877,6 @@ func attachmentMeta(msgs locales.Messages, m *state.Message) string {
 		return msgs.MsgVideoFile()
 	default:
 		return msgs.MsgFileAttachment()
-	}
-}
-
-func formatByteSize(n int64) string {
-	if n <= 0 {
-		return ""
-	}
-	switch {
-	case n >= 1024*1024*1024:
-		return fmt.Sprintf("%.1f GB", float64(n)/(1024*1024*1024))
-	case n >= 1024*1024:
-		return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
-	case n >= 1024:
-		return fmt.Sprintf("%.1f KB", float64(n)/1024)
-	default:
-		return fmt.Sprintf("%d B", n)
 	}
 }
 
