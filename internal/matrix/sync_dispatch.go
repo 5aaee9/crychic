@@ -8,9 +8,9 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"maps"
+	"slices"
 	"time"
 
-	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -142,63 +142,20 @@ func (s *Service) handleEvent(raw any) {
 	}
 }
 
+// applySyncComplete applies a sync to the store. Its order matters: ignored
+// users come before any message is converted, each room's state before its
+// timeline, and the space list after every room.
 func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites []state.Invite, removedInvites []id.RoomID) {
 	if syncEvt == nil {
 		return nil, nil
 	}
 	if syncEvt.ClearState {
-		// ClearState reloads room state without carrying m.presence events under
-		// sliding sync, so preserve known presence across the reset (logout clears
-		// the store separately).
-		var savedPresence map[id.UserID]state.PresenceState
-		var savedStatuses map[id.UserID]string
-		s.store.WithRLock(func(st *state.Store) {
-			savedPresence = maps.Clone(st.Presence)
-			savedStatuses = maps.Clone(st.StatusMessages)
-		})
-		s.clearMemoryCaches()
-		if s.media != nil {
-			s.media.Clear()
-		}
-		s.store.Clear()
-		s.store.WithLock(func(st *state.Store) {
-			maps.Copy(st.Presence, savedPresence)
-			maps.Copy(st.StatusMessages, savedStatuses)
-			st.Account.BlockInvites = false
-			s.identity.Clear()
-			s.setRecentEmojiSyncedLocked(st, nil)
-			st.Account.MediaPreview = state.MediaPreviewConfig{}
-			s.trust.ResetKeyBackupLocked(st)
-			s.spaceOrders = nil
-		})
-		s.loadReadPositions(context.Background())
-		s.loadRevealedMedia(context.Background())
-		s.loadURLPreviews(context.Background())
-		s.loadScheduledMessages(context.Background())
+		s.clearForSync()
 	}
 
-	pendingReplies := make(map[id.RoomID][]id.EventID)
-	reactionTargets := make(map[id.RoomID]map[id.EventID]struct{})
-	pollTargets := make(map[id.RoomID]map[id.EventID]struct{})
-	redactionTargets := make(map[id.RoomID]map[id.EventID]redactionInfo)
-	editUpdates := make(map[id.RoomID][]*database.Event)
-	missingPreviewRows := make(map[database.EventRowID]id.RoomID)
-	pinnedUpdateRooms := make(map[id.RoomID]struct{})
+	timelines := newSyncTimelines()
 	readMarkers := make(map[id.RoomID]id.EventID)
-	threadRoots := make(map[id.RoomID]map[id.EventID]struct{})
-	var previewJobs []linkPreviewJob
 	var unignored []id.UserID
-	addTarget := func(m map[id.RoomID]map[id.EventID]struct{}, roomID id.RoomID, evtID id.EventID) {
-		if roomID == "" || evtID == "" {
-			return
-		}
-		set := m[roomID]
-		if set == nil {
-			set = make(map[id.EventID]struct{})
-			m[roomID] = set
-		}
-		set[evtID] = struct{}{}
-	}
 
 	globalPreview, hasGlobalPreview := s.syncedMediaPreview("", syncEvt.AccountData)
 	roomPreviews := make(map[id.RoomID]state.MediaPreviewConfig)
@@ -216,70 +173,13 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 	var scheduled []state.ScheduledMessage
 	s.store.WithLock(func(st *state.Store) {
 		unignored = applyIgnoredUserListLocked(s, st, syncEvt.AccountData)
-		archived := make(map[id.RoomID]bool, len(syncEvt.ArchivedRooms))
-		for _, r := range syncEvt.ArchivedRooms {
-			archived[r.ID] = true
-			info := r.Leave
-			left := &state.LeftRoom{
-				Room:       *s.convertRoom(r, nil),
-				Membership: info.Membership,
-				Sender:     info.Sender,
-				Reason:     info.Reason,
-			}
-			if info.Timestamp > 0 {
-				left.LeftAt = time.UnixMilli(info.Timestamp)
-			}
-			st.LeftRooms[r.ID] = left
-			scheduled = append(scheduled, st.Scheduled[r.ID]...)
-			delete(st.Scheduled, r.ID)
-		}
-		// 1. Update space edges
-		for spaceID, edges := range syncEvt.SpaceEdges {
-			children := make([]id.RoomID, 0, len(edges))
-			orders := make(map[id.RoomID]string)
-			for _, edge := range edges {
-				if edge != nil && edge.ChildID != "" {
-					children = append(children, edge.ChildID)
-					if state.IsValidSpaceOrder(edge.Order) {
-						orders[edge.ChildID] = edge.Order
-					}
-				}
-			}
-			st.SpaceEdges[spaceID] = children
-			st.SpaceChildOrders[spaceID] = orders
-		}
-
-		// 2. Remove left rooms from state and in-memory caches
+		scheduled = s.applyArchivedRoomsLocked(st, syncEvt.ArchivedRooms)
+		applySpaceEdgesLocked(st, syncEvt.SpaceEdges)
 		if len(syncEvt.LeftRooms) > 0 {
-			s.timeline.leave(syncEvt.LeftRooms)
-			s.roomState.Drop(syncEvt.LeftRooms)
-			s.mediaPreviews.dropRooms(syncEvt.LeftRooms)
-			for _, rid := range syncEvt.LeftRooms {
-				delete(st.Rooms, rid)
-				delete(st.SpaceEdges, rid)
-				delete(st.SpaceChildOrders, rid)
-				delete(st.SpaceHierarchy, rid)
-				delete(st.Timelines, rid)
-				delete(st.TimelineRev, rid)
-				delete(st.FocusedTimelines, rid)
-				delete(st.ThreadTimelines, rid)
-				delete(st.Members, rid)
-				delete(st.MembersRev, rid)
-				delete(st.Typing, rid)
-				delete(st.ReadReceipts, rid)
-				if !archived[rid] {
-					delete(st.LeftRooms, rid)
-					delete(st.ReadPositions, rid)
-					forgotten = append(forgotten, rid)
-					scheduled = append(scheduled, st.Scheduled[rid]...)
-					delete(st.Scheduled, rid)
-				}
-				st.DropThreadsLocked(rid)
-				delete(s.spaceOrders, rid)
-			}
+			var dropped []state.ScheduledMessage
+			forgotten, dropped = s.dropLeftRoomsLocked(st, syncEvt)
+			scheduled = append(scheduled, dropped...)
 		}
-
-		// 3. Apply room updates
 		for roomID, sr := range syncEvt.Rooms {
 			if sr == nil {
 				continue
@@ -288,62 +188,12 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				delete(st.LeftRooms, roomID)
 				st.Rooms[roomID] = s.convertRoom(sr.Meta, st.Rooms[roomID])
 			}
-			decoder := decoders[roomID]
 			enc := st.Rooms[roomID] != nil && st.Rooms[roomID].IsEncrypted
 			members, membersChanged := s.roomState.ApplySync(roomID, sr, enc)
 			// A gappy sync unloads the room, so older history can be paginated
 			// again from the new gap.
 			isLoaded := s.timeline.applySync(roomID, sr.Events, sr.Reset)
-			for _, ev := range sr.Events {
-				if ev == nil {
-					continue
-				}
-				addTarget(threadRoots, roomID, threadRootOf(ev))
-				addPollTarget(pollTargets, roomID, ev)
-				switch ev.GetType() {
-				case event.EventReaction:
-					if target := ev.RelatesTo; target != "" {
-						addTarget(reactionTargets, roomID, target)
-					} else {
-						raw := ev.Content
-						if len(ev.Decrypted) > 0 {
-							raw = ev.Decrypted
-						}
-						if t := id.EventID(gjson.GetBytes(raw, "m\\.relates_to.event_id").Str); t != "" {
-							addTarget(reactionTargets, roomID, t)
-						}
-					}
-				case event.EventRedaction:
-					target := ev.RelatesTo
-					if target == "" {
-						target = id.EventID(gjson.GetBytes(ev.Content, "redacts").Str)
-					}
-					if target != "" {
-						if redactionTargets[roomID] == nil {
-							redactionTargets[roomID] = make(map[id.EventID]redactionInfo)
-						}
-						redactionTargets[roomID][target] = redactionInfo{
-							eventID: ev.ID,
-							sender:  ev.Sender,
-							reason:  gjson.GetBytes(ev.Content, "reason").Str,
-						}
-					}
-				case event.StatePinnedEvents:
-					pinnedUpdateRooms[roomID] = struct{}{}
-				case event.EventMessage:
-					isReplace := ev.RelationType == event.RelReplace
-					if !isReplace {
-						raw := ev.Content
-						if len(ev.Decrypted) > 0 {
-							raw = ev.Decrypted
-						}
-						isReplace = gjson.GetBytes(raw, "m\\.relates_to.rel_type").Str == string(event.RelReplace)
-					}
-					if isReplace {
-						editUpdates[roomID] = append(editUpdates[roomID], ev)
-					}
-				}
-			}
+			timelines.collect(roomID, sr.Events)
 
 			if membersChanged {
 				st.Members[roomID] = members
@@ -354,31 +204,14 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				s.backfillTimelineProfilesLocked(st, roomID)
 			}
 
-			if tagData, ok := sr.AccountData[event.AccountDataRoomTags]; ok && tagData != nil {
-				var tags event.TagEventContent
-				if err := json.Unmarshal(tagData.Content, &tags); err == nil {
-					if r, exists := st.Rooms[roomID]; exists {
-						r.Tags = tags.Tags
-					}
-				}
-			}
+			applyRoomTagsLocked(st, roomID, sr.AccountData)
 			s.applySpaceOrderLocked(st, roomID, sr.AccountData)
 			if cfg, ok := roomPreviews[roomID]; ok {
 				s.mediaPreviews.setRoom(roomID, cfg)
 			}
-			if unreadData, ok := sr.AccountData[event.AccountDataMarkedUnread]; ok && unreadData != nil {
-				var mu event.MarkedUnreadEventContent
-				if err := json.Unmarshal(unreadData.Content, &mu); err == nil {
-					if r, exists := st.Rooms[roomID]; exists {
-						r.MarkedUnread = mu.Unread
-					}
-				}
-			}
-			if fr, ok := sr.AccountData[event.AccountDataFullyRead]; ok && fr != nil {
-				var c event.FullyReadEventContent
-				if err := json.Unmarshal(fr.Content, &c); err == nil && c.EventID != "" {
-					readMarkers[roomID] = c.EventID
-				}
+			applyMarkedUnreadLocked(st, roomID, sr.AccountData)
+			if marker := fullyReadMarker(sr.AccountData); marker != "" {
+				readMarkers[roomID] = marker
 			}
 			if s.client != nil {
 				if rs := s.client.PushRules.Load(); rs != nil {
@@ -388,114 +221,11 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				}
 			}
 
-			if sr.Reset {
-				st.Timelines[roomID] = nil
-				st.TimelineRev[roomID]++
-				if r := st.Rooms[roomID]; r != nil {
-					r.HistoryStart = state.HistoryUnknown
-				}
-			}
-
-			// Ingest timeline events
-			for _, tuple := range sr.Timeline {
-				ev := decoder.rows[tuple.Event]
-				if ev == nil {
-					continue
-				}
-				evCopy := *ev
-				evCopy.TimelineRowID = tuple.Timeline
-				if msg := decoder.convertEvent(&evCopy); msg != nil {
-					st.UpsertMessageLocked(roomID, msg)
-					if j, ok := linkPreviewJobOf(roomID, msg); ok {
-						previewJobs = append(previewJobs, j)
-					}
-				}
-			}
-
-			// Populate room sidebar preview ("who said what") from latest timeline
-			// message or hicli's PreviewEventRowID.
-			if r := st.Rooms[roomID]; r != nil && !r.IsSpace {
-				if !updateRoomPreviewFromTimelineLocked(st, roomID) && sr.Meta != nil && sr.Meta.PreviewEventRowID != 0 {
-					ev := decoder.rows[sr.Meta.PreviewEventRowID]
-					if ev != nil && threadRootOf(ev) == "" {
-						if msg := decoder.convertEvent(ev); msg != nil && !msg.IsIgnored {
-							r.Preview = BuildMessagePreview(msg, st.Account.UserID, r.DMUserID != "")
-						}
-					} else {
-						missingPreviewRows[sr.Meta.PreviewEventRowID] = roomID
-					}
-				}
-			}
-
-			// Apply incoming m.replace edits live onto existing timeline messages.
-			if edits := editUpdates[roomID]; len(edits) > 0 {
-				liveChanged := false
-				st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
-					changed := false
-					for _, editEv := range edits {
-						if s.ignored.has(editEv.Sender) {
-							continue
-						}
-						targetID := editEv.RelatesTo
-						if targetID == "" {
-							raw := editEv.Content
-							if len(editEv.Decrypted) > 0 {
-								raw = editEv.Decrypted
-							}
-							targetID = id.EventID(gjson.GetBytes(raw, "m\\.relates_to.event_id").Str)
-						}
-						if targetID == "" {
-							continue
-						}
-						ec, ok := extractEditNewContent(editEv)
-						if !ok {
-							continue
-						}
-						for _, msg := range msgs {
-							if msg != nil && msg.EventID == targetID && msg.AcceptsEdits() {
-								ec.applyTo(msg)
-								msg.IsEdited = true
-								if j, ok := linkPreviewJobOf(roomID, msg); ok {
-									previewJobs = append(previewJobs, j)
-								}
-								if !editEv.Timestamp.Time.IsZero() {
-									msg.EditedAt = editEv.Timestamp.Time
-								}
-								changed = true
-							}
-						}
-					}
-					if changed && len(msgs) > 0 && len(st.Timelines[roomID]) > 0 && &msgs[0] == &st.Timelines[roomID][0] {
-						liveChanged = true
-					}
-					return changed
-				})
-				if liveChanged {
-					updateRoomPreviewFromTimelineLocked(st, roomID)
-				}
-			}
-
-			// Keep in-memory timelines strictly bounded during long-running sync sessions.
 			limit := maxInactiveTimelineMsgs
 			if roomID == activeRoom || isLoaded {
 				limit = maxActiveTimelineMsgs
 			}
-			trimTimelineHeadLocked(st, roomID, limit)
-
-			// Apply read receipts
-			if len(sr.Receipts) > 0 {
-				s.applyReceiptsLocked(st, roomID, sr.Receipts)
-			} else if len(st.ReadReceipts[roomID]) > 0 {
-				st.SyncTimelineReceiptsLocked(roomID)
-			}
-
-			// Backfill sender names & avatars for any timeline messages whose member
-			// state arrived in this sync batch, and resolve reply previews.
-			decoder.refreshRepliesToBatchLocked(st, roomID, sr.Events)
-			s.backfillTimelineProfilesLocked(st, roomID)
-			if missing := s.resolveTimelineRepliesLocked(st, roomID); len(missing) > 0 {
-				pendingReplies[roomID] = append(pendingReplies[roomID], missing...)
-			}
+			s.applySyncTimelineLocked(st, roomID, sr, decoders[roomID], limit, timelines)
 		}
 
 		// A push rule change can move the level of rooms outside this batch.
@@ -532,51 +262,151 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 	if len(unignored) > 0 {
 		go s.revealUsers(context.Background(), unignored)
 	}
-	s.prefetchURLPreviews(previewJobs)
-	if len(missingPreviewRows) > 0 {
-		s.resolveMissingRoomPreviews(missingPreviewRows)
-	}
-	if len(pinnedUpdateRooms) > 0 {
-		pCtx, pCancel := context.WithTimeout(context.Background(), 5*time.Second)
-		for rid := range pinnedUpdateRooms {
-			s.LoadRoomPinnedMessages(pCtx, rid)
-		}
-		pCancel()
-	}
-
-	threadCtx := context.Background()
-	for roomID, edits := range editUpdates {
-		for _, ev := range edits {
-			addTarget(threadRoots, roomID, s.threadRootOfEventID(threadCtx, roomID, ev.RelatesTo))
-		}
-	}
-	for roomID, ids := range redactionTargets {
-		for evtID := range ids {
-			addTarget(threadRoots, roomID, s.threadRootOfEventID(threadCtx, roomID, evtID))
-		}
-	}
-	s.refreshTouchedThreads(threadCtx, threadRoots)
-
-	for roomID, ids := range redactionTargets {
-		for evtID := range ids {
-			s.addRedactedPollTarget(threadCtx, pollTargets, roomID, evtID)
-		}
-	}
-	if len(reactionTargets) > 0 || len(redactionTargets) > 0 {
-		s.applySyncReactionAndRedactionUpdates(reactionTargets, redactionTargets)
-	}
-	s.refreshPollTargets(threadCtx, pollTargets)
-
-	unreadRooms := make([]id.RoomID, 0, len(syncEvt.Rooms))
-	for roomID := range syncEvt.Rooms {
-		unreadRooms = append(unreadRooms, roomID)
-	}
-	s.refreshUnreadCounts(threadCtx, unreadRooms)
-
-	for roomID, ids := range pendingReplies {
-		s.resolvePendingRepliesAsync(roomID, ids)
-	}
+	s.finishSyncTimelines(timelines, slices.Collect(maps.Keys(syncEvt.Rooms)))
 	return addedInvites, removedInvites
+}
+
+// clearForSync drops what is known of the rooms before a sync that sends all
+// of it again, and loads what is only kept locally.
+func (s *Service) clearForSync() {
+	// ClearState reloads room state without carrying m.presence events under
+	// sliding sync, so preserve known presence across the reset (logout clears
+	// the store separately).
+	var savedPresence map[id.UserID]state.PresenceState
+	var savedStatuses map[id.UserID]string
+	s.store.WithRLock(func(st *state.Store) {
+		savedPresence = maps.Clone(st.Presence)
+		savedStatuses = maps.Clone(st.StatusMessages)
+	})
+	s.clearMemoryCaches()
+	if s.media != nil {
+		s.media.Clear()
+	}
+	s.store.Clear()
+	s.store.WithLock(func(st *state.Store) {
+		maps.Copy(st.Presence, savedPresence)
+		maps.Copy(st.StatusMessages, savedStatuses)
+		st.Account.BlockInvites = false
+		s.identity.Clear()
+		s.setRecentEmojiSyncedLocked(st, nil)
+		st.Account.MediaPreview = state.MediaPreviewConfig{}
+		s.trust.ResetKeyBackupLocked(st)
+		s.spaceOrders = nil
+	})
+	s.loadReadPositions(context.Background())
+	s.loadRevealedMedia(context.Background())
+	s.loadURLPreviews(context.Background())
+	s.loadScheduledMessages(context.Background())
+}
+
+// applyArchivedRoomsLocked lists rooms the user left and returns the messages
+// that were scheduled in them.
+func (s *Service) applyArchivedRoomsLocked(st *state.Store, rooms []*database.Room) (scheduled []state.ScheduledMessage) {
+	for _, r := range rooms {
+		info := r.Leave
+		left := &state.LeftRoom{
+			Room:       *s.convertRoom(r, nil),
+			Membership: info.Membership,
+			Sender:     info.Sender,
+			Reason:     info.Reason,
+		}
+		if info.Timestamp > 0 {
+			left.LeftAt = time.UnixMilli(info.Timestamp)
+		}
+		st.LeftRooms[r.ID] = left
+		scheduled = append(scheduled, st.Scheduled[r.ID]...)
+		delete(st.Scheduled, r.ID)
+	}
+	return scheduled
+}
+
+func applySpaceEdgesLocked(st *state.Store, spaceEdges map[id.RoomID][]*database.SpaceEdge) {
+	for spaceID, edges := range spaceEdges {
+		children := make([]id.RoomID, 0, len(edges))
+		orders := make(map[id.RoomID]string)
+		for _, edge := range edges {
+			if edge != nil && edge.ChildID != "" {
+				children = append(children, edge.ChildID)
+				if state.IsValidSpaceOrder(edge.Order) {
+					orders[edge.ChildID] = edge.Order
+				}
+			}
+		}
+		st.SpaceEdges[spaceID] = children
+		st.SpaceChildOrders[spaceID] = orders
+	}
+}
+
+// dropLeftRoomsLocked removes the rooms syncEvt says were left. It returns those
+// that are not kept as archived rooms, and the messages scheduled in them.
+func (s *Service) dropLeftRoomsLocked(st *state.Store, syncEvt *jsoncmd.SyncComplete) (forgotten []id.RoomID, scheduled []state.ScheduledMessage) {
+	archived := make(map[id.RoomID]bool, len(syncEvt.ArchivedRooms))
+	for _, r := range syncEvt.ArchivedRooms {
+		archived[r.ID] = true
+	}
+	s.timeline.leave(syncEvt.LeftRooms)
+	s.roomState.Drop(syncEvt.LeftRooms)
+	s.mediaPreviews.dropRooms(syncEvt.LeftRooms)
+	for _, rid := range syncEvt.LeftRooms {
+		delete(st.Rooms, rid)
+		delete(st.SpaceEdges, rid)
+		delete(st.SpaceChildOrders, rid)
+		delete(st.SpaceHierarchy, rid)
+		delete(st.Timelines, rid)
+		delete(st.TimelineRev, rid)
+		delete(st.FocusedTimelines, rid)
+		delete(st.ThreadTimelines, rid)
+		delete(st.Members, rid)
+		delete(st.MembersRev, rid)
+		delete(st.Typing, rid)
+		delete(st.ReadReceipts, rid)
+		if !archived[rid] {
+			delete(st.LeftRooms, rid)
+			delete(st.ReadPositions, rid)
+			forgotten = append(forgotten, rid)
+			scheduled = append(scheduled, st.Scheduled[rid]...)
+			delete(st.Scheduled, rid)
+		}
+		st.DropThreadsLocked(rid)
+		delete(s.spaceOrders, rid)
+	}
+	return forgotten, scheduled
+}
+
+func applyRoomTagsLocked(st *state.Store, roomID id.RoomID, accountData map[event.Type]*database.AccountData) {
+	if tagData, ok := accountData[event.AccountDataRoomTags]; ok && tagData != nil {
+		var tags event.TagEventContent
+		if err := json.Unmarshal(tagData.Content, &tags); err == nil {
+			if r, exists := st.Rooms[roomID]; exists {
+				r.Tags = tags.Tags
+			}
+		}
+	}
+}
+
+func applyMarkedUnreadLocked(st *state.Store, roomID id.RoomID, accountData map[event.Type]*database.AccountData) {
+	if unreadData, ok := accountData[event.AccountDataMarkedUnread]; ok && unreadData != nil {
+		var mu event.MarkedUnreadEventContent
+		if err := json.Unmarshal(unreadData.Content, &mu); err == nil {
+			if r, exists := st.Rooms[roomID]; exists {
+				r.MarkedUnread = mu.Unread
+			}
+		}
+	}
+}
+
+// fullyReadMarker returns the event of the room's m.fully_read marker, or ""
+// when accountData has none.
+func fullyReadMarker(accountData map[event.Type]*database.AccountData) id.EventID {
+	fr := accountData[event.AccountDataFullyRead]
+	if fr == nil {
+		return ""
+	}
+	var c event.FullyReadEventContent
+	if json.Unmarshal(fr.Content, &c) != nil {
+		return ""
+	}
+	return c.EventID
 }
 
 func syncStatus(t jsoncmd.SyncStatusType) state.SyncStatus {

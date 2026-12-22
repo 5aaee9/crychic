@@ -94,6 +94,253 @@ func (s *Service) syncDecoder(sr *jsoncmd.SyncRoom) eventDecoder {
 	return d
 }
 
+// syncTimelines collects what the events of one sync ask of the timelines
+// once the store lock is released.
+type syncTimelines struct {
+	replies     map[id.RoomID][]id.EventID
+	reactions   map[id.RoomID]map[id.EventID]struct{}
+	polls       map[id.RoomID]map[id.EventID]struct{}
+	redactions  map[id.RoomID]map[id.EventID]redactionInfo
+	edits       map[id.RoomID][]*database.Event
+	previewRows map[database.EventRowID]id.RoomID
+	pinned      map[id.RoomID]struct{}
+	threads     map[id.RoomID]map[id.EventID]struct{}
+	previews    []linkPreviewJob
+}
+
+func newSyncTimelines() *syncTimelines {
+	return &syncTimelines{
+		replies:     make(map[id.RoomID][]id.EventID),
+		reactions:   make(map[id.RoomID]map[id.EventID]struct{}),
+		polls:       make(map[id.RoomID]map[id.EventID]struct{}),
+		redactions:  make(map[id.RoomID]map[id.EventID]redactionInfo),
+		edits:       make(map[id.RoomID][]*database.Event),
+		previewRows: make(map[database.EventRowID]id.RoomID),
+		pinned:      make(map[id.RoomID]struct{}),
+		threads:     make(map[id.RoomID]map[id.EventID]struct{}),
+	}
+}
+
+func addTarget(m map[id.RoomID]map[id.EventID]struct{}, roomID id.RoomID, evtID id.EventID) {
+	if roomID == "" || evtID == "" {
+		return
+	}
+	set := m[roomID]
+	if set == nil {
+		set = make(map[id.EventID]struct{})
+		m[roomID] = set
+	}
+	set[evtID] = struct{}{}
+}
+
+// collect notes which messages the events of roomID change.
+func (u *syncTimelines) collect(roomID id.RoomID, evts []*database.Event) {
+	for _, ev := range evts {
+		if ev == nil {
+			continue
+		}
+		addTarget(u.threads, roomID, threadRootOf(ev))
+		addPollTarget(u.polls, roomID, ev)
+		switch ev.GetType() {
+		case event.EventReaction:
+			if target := ev.RelatesTo; target != "" {
+				addTarget(u.reactions, roomID, target)
+			} else {
+				raw := ev.Content
+				if len(ev.Decrypted) > 0 {
+					raw = ev.Decrypted
+				}
+				if t := id.EventID(gjson.GetBytes(raw, "m\\.relates_to.event_id").Str); t != "" {
+					addTarget(u.reactions, roomID, t)
+				}
+			}
+		case event.EventRedaction:
+			target := ev.RelatesTo
+			if target == "" {
+				target = id.EventID(gjson.GetBytes(ev.Content, "redacts").Str)
+			}
+			if target != "" {
+				if u.redactions[roomID] == nil {
+					u.redactions[roomID] = make(map[id.EventID]redactionInfo)
+				}
+				u.redactions[roomID][target] = redactionInfo{
+					eventID: ev.ID,
+					sender:  ev.Sender,
+					reason:  gjson.GetBytes(ev.Content, "reason").Str,
+				}
+			}
+		case event.StatePinnedEvents:
+			u.pinned[roomID] = struct{}{}
+		case event.EventMessage:
+			isReplace := ev.RelationType == event.RelReplace
+			if !isReplace {
+				raw := ev.Content
+				if len(ev.Decrypted) > 0 {
+					raw = ev.Decrypted
+				}
+				isReplace = gjson.GetBytes(raw, "m\\.relates_to.rel_type").Str == string(event.RelReplace)
+			}
+			if isReplace {
+				u.edits[roomID] = append(u.edits[roomID], ev)
+			}
+		}
+	}
+}
+
+// applySyncTimelineLocked brings roomID's timelines up to date with sr and
+// keeps at most limit messages of the live one.
+func (s *Service) applySyncTimelineLocked(st *state.Store, roomID id.RoomID, sr *jsoncmd.SyncRoom, decoder eventDecoder, limit int, u *syncTimelines) {
+	if sr.Reset {
+		st.Timelines[roomID] = nil
+		st.TimelineRev[roomID]++
+		if r := st.Rooms[roomID]; r != nil {
+			r.HistoryStart = state.HistoryUnknown
+		}
+	}
+
+	// Ingest timeline events
+	for _, tuple := range sr.Timeline {
+		ev := decoder.rows[tuple.Event]
+		if ev == nil {
+			continue
+		}
+		evCopy := *ev
+		evCopy.TimelineRowID = tuple.Timeline
+		if msg := decoder.convertEvent(&evCopy); msg != nil {
+			st.UpsertMessageLocked(roomID, msg)
+			if j, ok := linkPreviewJobOf(roomID, msg); ok {
+				u.previews = append(u.previews, j)
+			}
+		}
+	}
+
+	// Populate room sidebar preview ("who said what") from latest timeline
+	// message or hicli's PreviewEventRowID.
+	if r := st.Rooms[roomID]; r != nil && !r.IsSpace {
+		if !updateRoomPreviewFromTimelineLocked(st, roomID) && sr.Meta != nil && sr.Meta.PreviewEventRowID != 0 {
+			ev := decoder.rows[sr.Meta.PreviewEventRowID]
+			if ev != nil && threadRootOf(ev) == "" {
+				if msg := decoder.convertEvent(ev); msg != nil && !msg.IsIgnored {
+					r.Preview = BuildMessagePreview(msg, st.Account.UserID, r.DMUserID != "")
+				}
+			} else {
+				u.previewRows[sr.Meta.PreviewEventRowID] = roomID
+			}
+		}
+	}
+
+	// Apply incoming m.replace edits live onto existing timeline messages.
+	if edits := u.edits[roomID]; len(edits) > 0 {
+		liveChanged := false
+		st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
+			changed := false
+			for _, editEv := range edits {
+				if s.ignored.has(editEv.Sender) {
+					continue
+				}
+				targetID := editEv.RelatesTo
+				if targetID == "" {
+					raw := editEv.Content
+					if len(editEv.Decrypted) > 0 {
+						raw = editEv.Decrypted
+					}
+					targetID = id.EventID(gjson.GetBytes(raw, "m\\.relates_to.event_id").Str)
+				}
+				if targetID == "" {
+					continue
+				}
+				ec, ok := extractEditNewContent(editEv)
+				if !ok {
+					continue
+				}
+				for _, msg := range msgs {
+					if msg != nil && msg.EventID == targetID && msg.AcceptsEdits() {
+						ec.applyTo(msg)
+						msg.IsEdited = true
+						if j, ok := linkPreviewJobOf(roomID, msg); ok {
+							u.previews = append(u.previews, j)
+						}
+						if !editEv.Timestamp.Time.IsZero() {
+							msg.EditedAt = editEv.Timestamp.Time
+						}
+						changed = true
+					}
+				}
+			}
+			if changed && len(msgs) > 0 && len(st.Timelines[roomID]) > 0 && &msgs[0] == &st.Timelines[roomID][0] {
+				liveChanged = true
+			}
+			return changed
+		})
+		if liveChanged {
+			updateRoomPreviewFromTimelineLocked(st, roomID)
+		}
+	}
+
+	// Keep in-memory timelines strictly bounded during long-running sync sessions.
+	trimTimelineHeadLocked(st, roomID, limit)
+
+	// Apply read receipts
+	if len(sr.Receipts) > 0 {
+		s.applyReceiptsLocked(st, roomID, sr.Receipts)
+	} else if len(st.ReadReceipts[roomID]) > 0 {
+		st.SyncTimelineReceiptsLocked(roomID)
+	}
+
+	// Backfill sender names & avatars for any timeline messages whose member
+	// state arrived in this sync batch, and resolve reply previews.
+	decoder.refreshRepliesToBatchLocked(st, roomID, sr.Events)
+	s.backfillTimelineProfilesLocked(st, roomID)
+	if missing := s.resolveTimelineRepliesLocked(st, roomID); len(missing) > 0 {
+		u.replies[roomID] = append(u.replies[roomID], missing...)
+	}
+}
+
+// finishSyncTimelines does the work collected in u, which reads the database
+// and takes the store lock itself, then recounts the unread messages of rooms.
+func (s *Service) finishSyncTimelines(u *syncTimelines, rooms []id.RoomID) {
+	s.prefetchURLPreviews(u.previews)
+	if len(u.previewRows) > 0 {
+		s.resolveMissingRoomPreviews(u.previewRows)
+	}
+	if len(u.pinned) > 0 {
+		pCtx, pCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		for rid := range u.pinned {
+			s.LoadRoomPinnedMessages(pCtx, rid)
+		}
+		pCancel()
+	}
+
+	threadCtx := context.Background()
+	for roomID, edits := range u.edits {
+		for _, ev := range edits {
+			addTarget(u.threads, roomID, s.threadRootOfEventID(threadCtx, roomID, ev.RelatesTo))
+		}
+	}
+	for roomID, ids := range u.redactions {
+		for evtID := range ids {
+			addTarget(u.threads, roomID, s.threadRootOfEventID(threadCtx, roomID, evtID))
+		}
+	}
+	s.refreshTouchedThreads(threadCtx, u.threads)
+
+	for roomID, ids := range u.redactions {
+		for evtID := range ids {
+			s.addRedactedPollTarget(threadCtx, u.polls, roomID, evtID)
+		}
+	}
+	if len(u.reactions) > 0 || len(u.redactions) > 0 {
+		s.applySyncReactionAndRedactionUpdates(u.reactions, u.redactions)
+	}
+	s.refreshPollTargets(threadCtx, u.polls)
+
+	s.refreshUnreadCounts(threadCtx, rooms)
+
+	for roomID, ids := range u.replies {
+		s.resolvePendingRepliesAsync(roomID, ids)
+	}
+}
+
 func (s *Service) resolveMissingRoomPreviews(missingPreviewRows map[database.EventRowID]id.RoomID) {
 	if len(missingPreviewRows) == 0 || s.client == nil || s.client.DB == nil {
 		return
