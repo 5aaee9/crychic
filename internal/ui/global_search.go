@@ -1148,7 +1148,8 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		showUsers := m != palettePeople && m != paletteCommands && !blocksHaveKind(blks, paletteBlockUser)
 		showCommands := m != paletteCommands
 		showSearchSource := m == paletteAll && publicRoomBlockID(blks) != ""
-		return showRooms || showUsers || showCommands || showSearchSource || canTabCommit()
+		showTabHint := !a.isMobileLayout() && canTabCommit()
+		return showRooms || showUsers || showCommands || showSearchSource || showTabHint
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -1579,7 +1580,7 @@ func (a *App) paletteFooterBar(
 							},
 							Children: []core.Node{
 								core.Show{
-									When: canTabCommit,
+									When: func() bool { return !a.isMobileLayout() && canTabCommit() },
 									Then: func(*core.Scope) core.Node {
 										keycapIcon := func(svg func() *core.SVG) core.Node {
 											return core.View{

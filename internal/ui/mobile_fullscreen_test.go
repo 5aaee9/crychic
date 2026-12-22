@@ -351,6 +351,9 @@ func TestMobileSearchHasBackOnLeftAndSearchOnRight(t *testing.T) {
 
 	app.Type("id:global-search-input", "Lobby")
 	app.Settle()
+	if app.Exists("id:global-search-hint-tab") {
+		t.Fatal("mobile search should not show Tab/Right-Arrow filter hint")
+	}
 	app.Press("id:global-search-submit")
 	settleMobileFullScreenDialog(t, app)
 	if a.selectedRoom.Get() != rid {
