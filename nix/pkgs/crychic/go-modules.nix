@@ -1,0 +1,13 @@
+{
+  fetchGoModules,
+  go_latest,
+  src,
+}:
+
+(fetchGoModules.override { go = go_latest; }) {
+  # Named after go.sum, not the version, which changes every commit: a changed
+  # go.sum refetches and fails on a stale hash instead of reusing old modules.
+  name = "crychic-go-modules-${builtins.substring 0 12 (builtins.hashFile "sha256" ../../../go.sum)}";
+  inherit src;
+  hash = "sha256-OrgEOpIa0fA+EA18M98e66LAoSMeZc62zjWFTJ57K2A=";
+}

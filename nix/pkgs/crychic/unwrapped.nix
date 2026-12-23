@@ -53,12 +53,7 @@ buildGoModule (finalAttrs: {
     ];
   };
 
-  vendorHash = "sha256-OrgEOpIa0fA+EA18M98e66LAoSMeZc62zjWFTJ57K2A=";
-  # Named after go.sum, not the version, which changes every commit: a changed
-  # go.sum refetches and fails on a stale vendorHash instead of reusing old modules.
-  overrideModAttrs = _: {
-    name = "crychic-go-modules-${builtins.substring 0 12 (builtins.hashFile "sha256" ../../../go.sum)}";
-  };
+  vendorHash = null;
 
   subPackages = [ "cmd/crychic" ];
   # Tests cover internal/... and run once in checks.go-test-* instead of per target.
@@ -115,13 +110,13 @@ buildGoModule (finalAttrs: {
       .${stdenvNoCC.hostPlatform.system};
   };
 
-  # Not preBuild, which the go-modules derivation also runs.
   postConfigure =
     lib.optionalString isAndroid ''
       export GOOS=android # nixpkgs sets linux
       export ANDROID_NDK_HOME=${androidNDK}/libexec/android-sdk/ndk-bundle
     ''
     + ''
+      cp -r --reflink=auto ${finalAttrs.passthru.goModules} vendor
       (
         cd cmd/crychic
         export HOME="$TMPDIR"
@@ -178,10 +173,13 @@ buildGoModule (finalAttrs: {
       shortRev = sourceInfo.shortRev or null;
     };
 
+    # Built for the build platform, so every target shares one fetch.
+    goModules = pkgsBuildBuild.callPackage ./go-modules.nix { inherit (finalAttrs) src; };
+
     # The pinned nsgo for the build platform. It depends only on the vendored
     # modules, so every target and source change reuses one build.
     nsgo = pkgsBuildBuild.callPackage ../nsgo/package.nix {
-      inherit (finalAttrs) goModules;
+      inherit (finalAttrs.passthru) goModules;
     };
 
     metainfoID = "moe.crychic.crychic";
