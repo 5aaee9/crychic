@@ -50,6 +50,16 @@
         ];
         text = builtins.readFile ../../scripts/vendor-hash-refresh;
       };
+      apkInstall = pkgs.writeShellApplication {
+        name = "apk-install";
+        runtimeInputs = [
+          pkgs.android-tools
+          pkgs.apksigner
+          pkgs.git
+          pkgs.jdk_headless
+        ];
+        text = builtins.readFile ../../scripts/apk-install;
+      };
     in
     {
       treefmt = {
@@ -234,6 +244,7 @@
             git
             config.treefmt.build.wrapper
             vendorHashRefresh
+            apkInstall
           ]
           ++ crychic.runtimeLibs
           ++ config.pre-commit.settings.enabledPackages;
