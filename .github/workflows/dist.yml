@@ -1,0 +1,63 @@
+name: Dist
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+# Each platform's packages become a dist-* artifact for the publish jobs.
+jobs:
+  dist:
+    name: ${{ matrix.platform }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x86_64
+            targets: >-
+              .#crychic-appimage-x86_64-linux
+              .#crychic-deb-x86_64-linux
+              .#crychic-rpm-x86_64-linux
+              .#crychic-tarball-x86_64-linux
+              .#crychic-pacman-x86_64-linux
+              .#crychic-flatpak-x86_64-linux
+          - platform: linux-aarch64
+            targets: >-
+              .#crychic-appimage-aarch64-linux
+              .#crychic-deb-aarch64-linux
+              .#crychic-rpm-aarch64-linux
+              .#crychic-tarball-aarch64-linux
+              .#crychic-pacman-aarch64-linux
+              .#crychic-flatpak-aarch64-linux
+          - platform: windows-x86_64
+            targets: .#crychic-setup-x86_64-windows
+          - platform: windows-aarch64
+            targets: .#crychic-setup-aarch64-windows
+          - platform: darwin-aarch64
+            targets: .#crychic-dmg-aarch64-darwin
+          - platform: android-aarch64
+            targets: .#crychic-apk-aarch64-android
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nix
+        with:
+          reclaim-disk: true
+      - name: Build shared dependencies
+        run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules
+      # Packages change every commit and release, so they travel as artifacts and stay out of the Actions cache.
+      - name: Build packages
+        run: |
+          nix build --print-build-logs --no-link --option post-build-hook "" ${{ matrix.targets }}
+          nix copy --to "file://$RUNNER_TEMP/dist?compression=zstd" ${{ matrix.targets }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist-${{ matrix.platform }}
+          path: ${{ runner.temp }}/dist
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true

@@ -3,7 +3,7 @@ description: Copy the packages the dist jobs uploaded into the Nix store.
 inputs:
   pattern:
     description: The artifacts to download.
-    default: dist*
+    default: dist-*
 runs:
   using: composite
   steps:
