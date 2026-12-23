@@ -46,6 +46,20 @@ done
 aws_r2() { aws --endpoint-url "${R2_ENDPOINT:?}" "$@"; }
 bucket=s3://${R2_BUCKET:?}
 put() { aws_r2 s3 cp --only-show-errors --cache-control no-cache "$1" "$bucket/${1%%/*}/$branch/${1#*/}"; }
+prune_repo() {
+  local repo=$1 keep=3 path
+  aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$repo/$branch/" \
+    --query 'Contents[].[LastModified,Key]' --output text >"listing-$repo"
+  # Older builds are never published, so upload order is build order.
+  sort -r "listing-$repo" | awk -F '\t' -v keep="$keep" '
+    match($2, /\/crychic-(.+)[-.](x86_64|aarch64|amd64|arm64)[-.]/, name) {
+      if (!(name[1] in rank)) rank[name[1]] = ++builds
+      if (rank[name[1]] > keep) print $2
+    }' >"expired-$repo"
+  while read -r path; do
+    aws_r2 s3 rm --only-show-errors "$bucket/$path"
+  done <"expired-$repo"
+}
 publish_repo() {
   local repo=$1 marker found last signer
   local identity=$key
@@ -91,6 +105,7 @@ publish_repo() {
   fi
   echo "$build $identity" >"$repo/build"
   put "$repo/build"
+  prune_repo "$repo"
 }
 pids=()
 repos=(apt rpm arch scoop slackware)
