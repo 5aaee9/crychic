@@ -6,6 +6,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -563,7 +564,11 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 							barIconButton(lucide.X, func() string { return locales.CommonClose(cx) }, a.clearMessageSelection),
 							core.Text{
 								ContentFunc: func() string {
-									return locales.MsgSelectCount(cx, a.selectedMessageCount())
+									n := a.selectedMessageCount()
+									if a.isMobileLayout() {
+										return strconv.Itoa(n)
+									}
+									return locales.MsgSelectCount(cx, n)
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {

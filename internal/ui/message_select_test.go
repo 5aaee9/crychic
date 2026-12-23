@@ -396,3 +396,44 @@ func TestMessageSelectionPressTogglesWhileTimelineScrollsItself(t *testing.T) {
 		t.Fatalf("press while scrolling did not select $m2: selected=%d", a.selectedMessageCount())
 	}
 }
+
+func TestMobileSelectionBarShowsCountOnly(t *testing.T) {
+	rid := id.RoomID("!mobilesel:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "MobileSelect"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$m1",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			MsgType:    "m.text",
+			Body:       "First",
+		})
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$m2",
+			RoomID:     rid,
+			Sender:     "@bob:example.org",
+			SenderName: "Bob",
+			MsgType:    "m.text",
+			Body:       "Second",
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 780))
+	app.Advance(0)
+	a.activePane.Set(paneChat)
+	a.startMessageSelection(nil, "$m1")
+	a.toggleMessageSelection("$m2")
+	app.Advance(0)
+
+	app.Find("id:message-selection-bar >> text:2")
+	if app.Exists("id:message-selection-bar >> text:2 selected") {
+		t.Fatal("expected mobile selection bar to show only the number, not '2 selected'")
+	}
+}
