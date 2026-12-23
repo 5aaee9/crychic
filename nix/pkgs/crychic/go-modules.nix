@@ -9,5 +9,5 @@
   # go.sum refetches and fails on a stale hash instead of reusing old modules.
   name = "crychic-go-modules-${builtins.substring 0 12 (builtins.hashFile "sha256" ../../../go.sum)}";
   inherit src;
-  hash = "sha256-OrgEOpIa0fA+EA18M98e66LAoSMeZc62zjWFTJ57K2A=";
+  hash = "sha256-Ab7D/4ksviBWbLqDUnmmgRDR4+aJe99gRtaT3pJGuZQ=";
 }
