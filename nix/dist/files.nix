@@ -52,7 +52,7 @@ let
           path = "${target.dmg}/Crychic.dmg";
         }
       ];
-      # Unsigned: a release needs it signed first.
+      # sign-android adds the signed APK at release time.
       android = [ ];
     }
     .${unwrapped.os};

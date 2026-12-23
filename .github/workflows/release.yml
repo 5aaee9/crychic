@@ -176,6 +176,12 @@ jobs:
             - name: Generate release notes
               run: ./scripts/release-notes --output notes.md
 
+            - name: Sign Android package
+              env:
+                  ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+                  ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+              run: nix run --option post-build-hook "" .#sign-android -- release-files
+
             # Exit 3: an older version line, released without being offered as an update.
             - name: Sign update manifest
               id: feed

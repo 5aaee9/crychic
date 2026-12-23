@@ -6,6 +6,7 @@
   gnugrep,
   gnused,
   yq-go,
+  sign-android,
   sign-updates,
   publish-feed,
   crychic-unwrapped,
@@ -23,6 +24,7 @@ writeShellApplication {
     gnugrep
     gnused
     yq-go
+    sign-android
     sign-updates
     publish-feed
   ];
@@ -51,6 +53,7 @@ writeShellApplication {
     mkdir "$work/release-files"
     cp -L -- ${dist}/* "$work/release-files/"
 
+    sign-android "$work/release-files"
     sign-updates "$work/release-files" "$notes" "$commit_url"
     (cd "$work/release-files" && sha256sum -- * >SHA256SUMS)
     publish-feed "$feeds/canary.yaml" "$work/release-files/nsgo-update.yaml" \

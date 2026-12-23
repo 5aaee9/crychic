@@ -15,5 +15,13 @@ rec {
   homebrew-release = pkgs.callPackage ./homebrew.nix { inherit (releaseFiles) cask; };
   publish-feed = pkgs.callPackage ./publish-feed.nix { };
   sign-updates = pkgs.callPackage ./sign-updates.nix { inherit releaseFiles; };
-  canary-release = pkgs.callPackage ./canary.nix { inherit sign-updates publish-feed dist; };
+  sign-android = pkgs.callPackage ./sign-android.nix { inherit (distribution.aarch64-android) apk; };
+  canary-release = pkgs.callPackage ./canary.nix {
+    inherit
+      sign-android
+      sign-updates
+      publish-feed
+      dist
+      ;
+  };
 }
