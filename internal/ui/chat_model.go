@@ -246,9 +246,9 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			prevTS = time.Time{}
 			headIdx = -1
 
-			// Call lifecycle events stay individually visible so missed or active
-			// calls are never buried inside a collapsed "room updates" group.
-			if cur.StatusKind.IsCall() {
+			// Calls and verification requests stay individually visible so they
+			// are never buried inside a collapsed "room updates" group.
+			if cur.StatusKind.IsUserEvent() {
 				rowIdx := len(rows)
 				var realID id.EventID
 				var readMsg *state.Message
@@ -281,7 +281,7 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			}
 
 			j := i + 1
-			for j < len(raw) && j != dividerAt && j != nextDay() && raw[j] != nil && raw[j].IsStatus && !raw[j].StatusKind.IsCall() {
+			for j < len(raw) && j != dividerAt && j != nextDay() && raw[j] != nil && raw[j].IsStatus && !raw[j].StatusKind.IsUserEvent() {
 				j++
 			}
 			run := raw[i:j]

@@ -985,6 +985,14 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 		return msg
 	}
 
+	if evtType == event.EventMessage.Type && gjson.GetBytes(raw, "msgtype").Str == string(event.MsgVerificationRequest) {
+		msg.IsStatus = true
+		msg.StatusKind = state.StatusVerificationRequest
+		msg.StatusTarget = id.UserID(gjson.GetBytes(raw, "to").Str)
+		msg.StatusTargetName = s.resolveMemberName(ev.RoomID, msg.StatusTarget)
+		return msg
+	}
+
 	// A forward renders the original message's content, so content fields
 	// come from src. Relations stay those of the event itself.
 	parsed := parseEventContent(evtType, raw)

@@ -858,6 +858,8 @@ const (
 	// list rules, described by Message.PolicyRule.
 	StatusPolicyRuleSet
 	StatusPolicyRuleRemoved
+	// StatusVerificationRequest asks StatusTarget to verify the sender.
+	StatusVerificationRequest
 )
 
 // IsCall reports whether k represents a VoIP call lifecycle event.
@@ -877,6 +879,12 @@ func (k StatusKind) IsCall() bool {
 	default:
 		return false
 	}
+}
+
+// IsUserEvent reports whether k is something a user sent, such as a call or a
+// verification request, rather than a change to the room.
+func (k StatusKind) IsUserEvent() bool {
+	return k.IsCall() || k == StatusVerificationRequest
 }
 
 // Member represents a room participant in the right sidebar.

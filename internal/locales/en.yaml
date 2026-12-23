@@ -530,6 +530,19 @@ verifyUseRecoveryKeyDesc: Enter the key you saved when you set up encryption
 verifyThisDeviceTitle: Verify This Device
 verifyThisDeviceDesc: Confirm it's you to read your encrypted messages.
 verifyDialogTitle: Device Verification
+verifyUserDialogTitle: User Verification
+verifyUserRequestDesc: "{user} wants to verify you. You will both compare the same emoji."
+verifyUserWaitingTitle: "Waiting for {user}"
+verifyUserWaitingDesc: They can accept in your direct chat.
+verifyUserPreparingDesc: Getting the emoji ready.
+verifyUserScanDesc: "Ask {user} to scan this code."
+verifyUserConfirmScanDesc: "Does {user} see that the code was scanned?"
+verifyUserCompareEmojiDesc: "Ask {user} in person or on a call if they see the same emoji in the same order."
+verifyUserCompareNumbersDesc: "Ask {user} in person or on a call if they see the same numbers."
+verifyUserConfirmMatchDesc: "{user} still has to confirm the match."
+verifyUserDoneTitle: User Verified
+verifyUserDoneDesc: "You confirmed the encryption identity of {user}."
+verifyUserRespond: Respond
 
 # Account & Settings
 settingsTabProfile: Profile
@@ -1272,6 +1285,7 @@ statusCallBusy: "{actor} could not answer the call (busy)"
 statusCallFailed: "{actor} ended the call (call failed)"
 statusCallRejected: "{actor} declined the call"
 statusCallStarted: "{actor} started a call"
+statusVerificationRequest: "{actor} asked to verify {target}"
 statusCallsEnabled: "{actor} turned on calls"
 statusCallsDisabled: "{actor} turned off calls"
 
@@ -1341,6 +1355,7 @@ verifyCancelMismatch: The devices did not match. Nothing was verified.
 verifyCancelUser: The verification was cancelled.
 verifyCancelUnsupported: The other device does not support emoji verification.
 verifyCancelKeyTransfer: Could not get the encryption keys from your other devices. Try again, or use your recovery key.
+verifyCancelNoIdentity: The other app did not confirm an encryption identity, so the user is still unverified.
 verifyCancelOther: The verification could not be completed.
 
 # 64 Matrix SAS emoji names (Matrix spec order)
@@ -1526,6 +1541,9 @@ errVerifyInProgress: A verification is already in progress
 errVerifyNoRequest: No verification request to accept
 errVerifyNothingConfirm: Nothing to confirm
 errVerifyEmojiUnavailable: Emoji comparison is not available
+errVerifyUnsupported: The other app has no verification method in common with this one
+errVerifyOwnDeviceFirst: Verify this device before you verify other users
+errVerifyNoIdentity: This user has not set up encryption
 errRecoverySecretsMissing: This device does not have all of your encryption keys. Reset encryption to create a new recovery key.
 errReportUnsupported: Your homeserver does not support this kind of report
 errInviteBlocked: This user has blocked room invites
@@ -1969,6 +1987,8 @@ detailsCopiedMasterKey: Copied master key
 detailsIdentityKeyChangedTitle: Identity Key Changed
 detailsIdentityKeyChangedDesc: Reset trust if you verified this user's new key
 detailsTrustNewKey: Trust New Key
+detailsVerifyUser: Verify User
+detailsVerifyUserDesc: Sends a request in your direct chat
 detailsResetTrustFailed: "Could not reset key trust: {err}"
 detailsTrustedUpdatedKey: Trusted updated identity key
 detailsDevicesVerifiedSummary:

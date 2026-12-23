@@ -417,6 +417,19 @@ verifyUseRecoveryKeyDesc: 輸入設定加密時儲存的金鑰
 verifyThisDeviceTitle: 驗證此裝置
 verifyThisDeviceDesc: 確認本人身份以讀取加密訊息。
 verifyDialogTitle: 裝置驗證
+verifyUserDialogTitle: 使用者驗證
+verifyUserRequestDesc: "{user} 想與你相互驗證。雙方將核對相同的表情符號。"
+verifyUserWaitingTitle: "正在等待 {user}"
+verifyUserWaitingDesc: 對方可以在你們的私聊中接受。
+verifyUserPreparingDesc: 正在準備表情符號。
+verifyUserScanDesc: "請 {user} 掃描此 QR 碼。"
+verifyUserConfirmScanDesc: "{user} 是否看到 QR 碼已掃描？"
+verifyUserCompareEmojiDesc: "請當面或透過通話向 {user} 確認，對方看到的表情符號及順序是否相同。"
+verifyUserCompareNumbersDesc: "請當面或透過通話向 {user} 確認，對方看到的數字是否相同。"
+verifyUserConfirmMatchDesc: "還需要 {user} 確認相符。"
+verifyUserDoneTitle: 使用者已驗證
+verifyUserDoneDesc: "你已確認 {user} 的加密身份。"
+verifyUserRespond: 回應
 
 settingsTabProfile: 個人資料
 settingsTabAccount: 賬號
@@ -1103,6 +1116,7 @@ statusCallBusy: "{actor} 忙線，無法接聽通話"
 statusCallFailed: "{actor} 結束了通話（通話失敗）"
 statusCallRejected: "{actor} 拒絕了通話"
 statusCallStarted: "{actor} 發起了通話"
+statusVerificationRequest: "{actor} 請求驗證 {target}"
 statusCallsEnabled: "{actor} 開啟了通話"
 statusCallsDisabled: "{actor} 關閉了通話"
 
@@ -1172,6 +1186,7 @@ verifyCancelMismatch: 裝置資訊不一致，未完成驗證。
 verifyCancelUser: 驗證已取消。
 verifyCancelUnsupported: 另一臺裝置不支援表情符號驗證。
 verifyCancelKeyTransfer: 無法從其他裝置獲取加密金鑰。請重試，或使用恢復金鑰。
+verifyCancelNoIdentity: 對方的應用程式沒有確認加密身份，因此該使用者仍未驗證。
 verifyCancelOther: 無法完成驗證。
 
 # 64 Matrix SAS emoji names
@@ -1358,6 +1373,9 @@ errVerifyNoRequest: 沒有可接受的驗證請求
 errVerifyNothingConfirm: 沒有可確認的內容
 errNotifyRulesNotLoaded: 通知設定尚未載入
 errVerifyEmojiUnavailable: 當前無法使用表情符號核對
+errVerifyUnsupported: 對方的應用程式與本應用程式沒有共同支援的驗證方式
+errVerifyOwnDeviceFirst: 請先驗證此裝置，再驗證其他使用者
+errVerifyNoIdentity: 該使用者尚未設定加密
 errRecoverySecretsMissing: 此裝置沒有你的全部加密金鑰。請重置加密以建立新的恢復金鑰。
 errReportUnsupported: 你的主伺服器不支援此類舉報
 errInviteBlocked: 該使用者已遮蔽房間邀請
@@ -1796,6 +1814,8 @@ detailsCopiedMasterKey: 已複製主金鑰
 detailsIdentityKeyChangedTitle: 身份金鑰已更改
 detailsIdentityKeyChangedDesc: 若已驗證該使用者的新金鑰，請重置信任狀態
 detailsTrustNewKey: 信任新金鑰
+detailsVerifyUser: 驗證使用者
+detailsVerifyUserDesc: 在你們的私聊中傳送請求
 detailsResetTrustFailed: "無法重置金鑰信任狀態：{err}"
 detailsTrustedUpdatedKey: 已信任更新後的身份金鑰
 detailsDevicesVerifiedSummary:

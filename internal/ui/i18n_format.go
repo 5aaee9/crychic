@@ -225,6 +225,8 @@ func formatStatusWithTokens(msgs locales.Messages, m *state.Message, actor, targ
 		return msgs.StatusCallRejected(actor)
 	case state.StatusCallStarted:
 		return msgs.StatusCallStarted(actor)
+	case state.StatusVerificationRequest:
+		return msgs.StatusVerificationRequest(actor, target)
 	case state.StatusCallsEnabled:
 		return msgs.StatusCallsEnabled(actor)
 	case state.StatusCallsDisabled:
@@ -777,6 +779,8 @@ func formatVerificationCancelReason(msgs locales.Messages, kind state.Verificati
 		return msgs.VerifyCancelUnsupported()
 	case state.VerifyCancelKeyTransfer:
 		return msgs.VerifyCancelKeyTransfer()
+	case state.VerifyCancelNoIdentity:
+		return msgs.VerifyCancelNoIdentity()
 	default:
 		return msgs.VerifyCancelOther()
 	}
@@ -1209,6 +1213,12 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrVerifyNothingConfirm()
 	case errors.Is(err, trust.ErrVerifyEmojiUnavailable):
 		return msgs.ErrVerifyEmojiUnavailable()
+	case errors.Is(err, trust.ErrVerifyUnsupported):
+		return msgs.ErrVerifyUnsupported()
+	case errors.Is(err, trust.ErrVerifyOwnDeviceFirst):
+		return msgs.ErrVerifyOwnDeviceFirst()
+	case errors.Is(err, trust.ErrVerifyNoIdentity):
+		return msgs.ErrVerifyNoIdentity()
 	case errors.Is(err, trust.ErrRecoverySecretsMissing):
 		return msgs.ErrRecoverySecretsMissing()
 	case errors.Is(err, matrix.ErrNotifyRulesNotLoaded):

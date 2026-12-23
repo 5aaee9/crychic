@@ -417,6 +417,19 @@ verifyUseRecoveryKeyDesc: 输入设置加密时保存的密钥
 verifyThisDeviceTitle: 验证此设备
 verifyThisDeviceDesc: 确认本人身份以读取加密消息。
 verifyDialogTitle: 设备验证
+verifyUserDialogTitle: 用户验证
+verifyUserRequestDesc: "{user} 想与你相互验证。双方将核对相同的表情符号。"
+verifyUserWaitingTitle: "正在等待 {user}"
+verifyUserWaitingDesc: 对方可以在你们的私聊中接受。
+verifyUserPreparingDesc: 正在准备表情符号。
+verifyUserScanDesc: "请 {user} 扫描此二维码。"
+verifyUserConfirmScanDesc: "{user} 是否看到二维码已扫描？"
+verifyUserCompareEmojiDesc: "请当面或通过通话向 {user} 确认，对方看到的表情符号及顺序是否相同。"
+verifyUserCompareNumbersDesc: "请当面或通过通话向 {user} 确认，对方看到的数字是否相同。"
+verifyUserConfirmMatchDesc: "还需要 {user} 确认匹配。"
+verifyUserDoneTitle: 用户已验证
+verifyUserDoneDesc: "你已确认 {user} 的加密身份。"
+verifyUserRespond: 回应
 
 settingsTabProfile: 个人资料
 settingsTabAccount: 账号
@@ -1103,6 +1116,7 @@ statusCallBusy: "{actor} 忙线，无法接听通话"
 statusCallFailed: "{actor} 结束了通话（通话失败）"
 statusCallRejected: "{actor} 拒绝了通话"
 statusCallStarted: "{actor} 发起了通话"
+statusVerificationRequest: "{actor} 请求验证 {target}"
 statusCallsEnabled: "{actor} 开启了通话"
 statusCallsDisabled: "{actor} 关闭了通话"
 
@@ -1172,6 +1186,7 @@ verifyCancelMismatch: 设备信息不一致，未完成验证。
 verifyCancelUser: 验证已取消。
 verifyCancelUnsupported: 另一台设备不支持表情符号验证。
 verifyCancelKeyTransfer: 无法从其他设备获取加密密钥。请重试，或使用恢复密钥。
+verifyCancelNoIdentity: 对方的应用没有确认加密身份，因此该用户仍未验证。
 verifyCancelOther: 无法完成验证。
 
 # 64 Matrix SAS emoji names
@@ -1358,6 +1373,9 @@ errVerifyNoRequest: 没有可接受的验证请求
 errVerifyNothingConfirm: 没有可确认的内容
 errNotifyRulesNotLoaded: 通知设置尚未加载
 errVerifyEmojiUnavailable: 当前无法使用表情符号核对
+errVerifyUnsupported: 对方的应用与本应用没有共同支持的验证方式
+errVerifyOwnDeviceFirst: 请先验证此设备，再验证其他用户
+errVerifyNoIdentity: 该用户尚未设置加密
 errRecoverySecretsMissing: 此设备没有你的全部加密密钥。请重置加密以创建新的恢复密钥。
 errReportUnsupported: 你的主服务器不支持此类举报
 errInviteBlocked: 该用户已屏蔽房间邀请
@@ -1796,6 +1814,8 @@ detailsCopiedMasterKey: 已复制主密钥
 detailsIdentityKeyChangedTitle: 身份密钥已更改
 detailsIdentityKeyChangedDesc: 若已验证该用户的新密钥，请重置信任状态
 detailsTrustNewKey: 信任新密钥
+detailsVerifyUser: 验证用户
+detailsVerifyUserDesc: 在你们的私聊中发送请求
 detailsResetTrustFailed: "无法重置密钥信任状态：{err}"
 detailsTrustedUpdatedKey: 已信任更新后的身份密钥
 detailsDevicesVerifiedSummary:

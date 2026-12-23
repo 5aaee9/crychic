@@ -177,6 +177,9 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 	if m.StatusKind == state.StatusCallStarted {
 		rowNode = a.callStartedRow(cx, rowNode, roomIDFn)
 	}
+	if m.StatusKind == state.StatusVerificationRequest {
+		rowNode = a.verificationRequestRow(cx, rowNode, m.EventID)
+	}
 
 	if m.EventID == "" {
 		return rowNode

@@ -145,7 +145,7 @@ func hideIgnoredMessagesLocked(st *state.Store, users map[id.UserID]struct{}) {
 				if m == nil {
 					continue
 				}
-				if _, ok := users[m.Sender]; ok && (!m.IsStatus || m.StatusKind.IsCall()) {
+				if _, ok := users[m.Sender]; ok && (!m.IsStatus || m.StatusKind.IsUserEvent()) {
 					msgs[i] = &state.Message{
 						EventID:         m.EventID,
 						RoomID:          m.RoomID,

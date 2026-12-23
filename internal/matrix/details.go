@@ -677,6 +677,11 @@ func (s *Service) VerifyUser(ctx context.Context, userID id.UserID) error {
 	return s.trust.StartUserVerification(ctx, roomID, userID)
 }
 
+// VerificationPeerName names the other user of v.
+func (s *Service) VerificationPeerName(v state.Verification) string {
+	return s.roomState.MemberName(v.RoomID, v.UserID)
+}
+
 func (s *Service) waitEncryptedRoom(ctx context.Context, roomID id.RoomID) error {
 	ctx, cancel := context.WithTimeout(ctx, newRoomSyncTimeout)
 	defer cancel()

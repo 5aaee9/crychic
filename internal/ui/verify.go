@@ -11,6 +11,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
@@ -84,15 +85,37 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 		}
 		return locales.VerifyOtherDeviceFallback(cx)
 	}
+	userName := func() string {
+		svc, v := svcFn(), verification.Get()
+		if svc == nil {
+			return string(v.UserID)
+		}
+		return svc.VerificationPeerName(v)
+	}
+	// perPeer picks the text for verifying another user or an own device.
+	perPeer := func(cx *core.Scope, user, device func(*core.Scope, string) string) func() string {
+		return func() string {
+			if verification.Get().UserID != "" {
+				return user(cx, userName())
+			}
+			return device(cx, otherDevice())
+		}
+	}
+	waitingTitle := func(cx *core.Scope) func() string {
+		return func() string {
+			if verification.Get().UserID != "" {
+				return locales.VerifyUserWaitingTitle(cx, userName())
+			}
+			return locales.VerifyWaitingTitle(cx)
+		}
+	}
 	phase := core.NewMemo(cx, func() state.VerificationPhase { return verification.Get().Phase })
 
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		switch phase.Get() {
 		case state.VerificationIncoming:
 			return a.verificationStep(cx, func() string { return locales.VerifyRequestTitle(cx) }, headingSize,
-				func() string {
-					return locales.VerifyRequestDesc(cx, otherDevice())
-				},
+				perPeer(cx, locales.VerifyUserRequestDesc, locales.VerifyRequestDesc),
 				nil,
 				a.adwPillButton(cx, func() string { return locales.VerifyAccept(cx) }, adwButtonSuggested, func() {
 					run(func(ctx context.Context, svc *matrix.Service) error { return svc.Trust().AcceptVerification(ctx) })
@@ -100,9 +123,15 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				a.adwCompactButton(cx, func() string { return locales.VerifyDecline(cx) }, adwButtonFlat, cancel(false)),
 			)
 		case state.VerificationWaiting:
-			return a.verificationStep(cx, func() string { return locales.VerifyWaitingTitle(cx) }, headingSize,
+			return a.verificationStep(cx, waitingTitle(cx), headingSize,
 				func() string {
 					v := verification.Get()
+					if v.UserID != "" {
+						if v.DeviceID == "" {
+							return locales.VerifyUserWaitingDesc(cx)
+						}
+						return locales.VerifyUserPreparingDesc(cx)
+					}
 					if v.DeviceID == "" && !v.Incoming {
 						return locales.VerifyWaitingAnyDesc(cx)
 					}
@@ -120,13 +149,13 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 			}
 			actions = append(actions, a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)))
 			return a.verificationStep(cx, func() string { return locales.VerifyScanTitle(cx) }, headingSize,
-				func() string { return locales.VerifyScanDesc(cx, otherDevice()) },
+				perPeer(cx, locales.VerifyUserScanDesc, locales.VerifyScanDesc),
 				a.qrCodeView(cx, verification.GetUntracked().QRCode, func() string { return locales.VerifyQRLabel(cx) }, uiPt(240)),
 				actions...,
 			)
 		case state.VerificationConfirmScan:
 			return a.verificationStep(cx, func() string { return locales.VerifyConfirmScanTitle(cx) }, headingSize,
-				func() string { return locales.VerifyConfirmScanDesc(cx, otherDevice()) },
+				perPeer(cx, locales.VerifyUserConfirmScanDesc, locales.VerifyConfirmScanDesc),
 				nil,
 				a.adwPillButton(cx, func() string { return locales.CommonYes(cx) }, adwButtonSuggested, func() {
 					run(func(ctx context.Context, svc *matrix.Service) error { return svc.Trust().ConfirmQRScan(ctx) })
@@ -137,9 +166,9 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 			return a.verificationStep(cx, func() string { return locales.VerifyCompareTitle(cx) }, headingSize,
 				func() string {
 					if len(verification.Get().Emojis) == 0 {
-						return locales.VerifyCompareNumbersDesc(cx, otherDevice())
+						return perPeer(cx, locales.VerifyUserCompareNumbersDesc, locales.VerifyCompareNumbersDesc)()
 					}
-					return locales.VerifyCompareEmojiDesc(cx, otherDevice())
+					return perPeer(cx, locales.VerifyUserCompareEmojiDesc, locales.VerifyCompareEmojiDesc)()
 				},
 				a.sasView(cx, verification),
 				a.adwPillButton(cx, func() string { return locales.VerifyTheyMatch(cx) }, adwButtonSuggested, func() {
@@ -148,8 +177,8 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				a.adwCompactButton(cx, func() string { return locales.VerifyTheyDontMatch(cx) }, adwButtonFlat, cancel(true)),
 			)
 		case state.VerificationConfirmed:
-			return a.verificationStep(cx, func() string { return locales.VerifyWaitingTitle(cx) }, headingSize,
-				func() string { return locales.VerifyConfirmMatchDesc(cx, otherDevice()) },
+			return a.verificationStep(cx, waitingTitle(cx), headingSize,
+				perPeer(cx, locales.VerifyUserConfirmMatchDesc, locales.VerifyConfirmMatchDesc),
 				a.verificationSpinner(),
 				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)),
 			)
@@ -168,6 +197,12 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				func() string { return formatVerificationCancelReason(locales.For(cx), verification.Get().CancelKind) },
 				nil,
 				a.adwPillButton(cx, dismissLabel, adwButtonRegular, dismiss),
+			)
+		case state.VerificationVerified:
+			return a.verificationStep(cx, func() string { return locales.VerifyUserDoneTitle(cx) }, headingSize,
+				func() string { return locales.VerifyUserDoneDesc(cx, userName()) },
+				nil,
+				a.adwPillButton(cx, dismissLabel, adwButtonSuggested, dismiss),
 			)
 		}
 		return core.View{}
@@ -426,8 +461,34 @@ func (a *App) verifyDeviceStep(
 	}
 }
 
+// verificationRequestRow adds a button to the timeline row of a verification
+// request while this user can still answer it.
+func (a *App) verificationRequestRow(cx *core.Scope, row core.View, eventID id.EventID) core.View {
+	canAnswer := core.NewMemo(cx, func() bool {
+		_ = a.rev.Get()
+		return a.matrix != nil && a.matrix.Trust().CanAnswerRequest(eventID)
+	})
+	row.Style.Direction = core.Row
+	row.Style.Gap = uiPt(8)
+	row.Style.MinHeight = core.Pt(uiPt(40))
+	row.Children = append(row.Children, core.Show{
+		When: canAnswer.Get,
+		Then: func(cx *core.Scope) core.Node {
+			return a.adwCompactButton(cx, func() string { return locales.VerifyUserRespond(cx) }, adwButtonRegular, func() {
+				svc := a.matrix
+				go func() {
+					if err := svc.Trust().OpenRequest(context.Background(), eventID); err != nil {
+						cx.Post(func() { a.showErrorToast(err, formatMatrixError(locales.For(cx), err)) })
+					}
+				}()
+			})
+		},
+	})
+	return row
+}
+
 // verificationDialog shows verifications while the workspace is open, such as
-// requests from the user's other devices.
+// requests from the user's other devices or from other users.
 func (a *App) verificationDialog(cx *core.Scope) core.Node {
 	verification := a.verificationMemo(cx)
 	inWorkspace := core.NewMemo(cx, func() bool {
@@ -452,8 +513,13 @@ func (a *App) verificationDialog(cx *core.Scope) core.Node {
 			}
 			a.matrix.Trust().DismissVerification()
 		},
-		TitleFunc: func() string { return locales.VerifyDialogTitle(cx) },
-		Width:     uiPt(420),
+		TitleFunc: func() string {
+			if verification.Get().UserID != "" {
+				return locales.VerifyUserDialogTitle(cx)
+			}
+			return locales.VerifyDialogTitle(cx)
+		},
+		Width: uiPt(420),
 		Body: []core.Node{
 			core.View{
 				Style: core.Style{Padding: core.Edges{Left: uiPt(24), Right: uiPt(24), Top: uiPt(20), Bottom: uiPt(12)}, Gap: uiPt(12)},

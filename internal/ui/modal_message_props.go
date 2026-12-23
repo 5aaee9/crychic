@@ -15,6 +15,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -26,6 +27,8 @@ func fallbackStatusEventType(kind state.StatusKind) string {
 		return msc.RTCInvite.Unstable
 	case state.StatusCallAnswered:
 		return "m.call.answer"
+	case state.StatusVerificationRequest:
+		return event.EventMessage.Type
 	case state.StatusCallRejected:
 		return "m.call.reject"
 	case state.StatusCallEnded,

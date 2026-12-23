@@ -123,6 +123,26 @@ func (a *App) openUserDetails(cx *core.Scope, userID id.UserID, roomID id.RoomID
 	a.userDetailsData.Set(d)
 }
 
+// refreshVerifiedUser reloads the encryption details of the open user once
+// they were verified.
+func (a *App) refreshVerifiedUser(cx *core.Scope, verification *core.Memo[state.Verification], encInfo *core.Signal[*matrix.UserEncryptionInfo]) {
+	cx.Effect(func() {
+		v := verification.Get()
+		if v.Phase != state.VerificationVerified || a.matrix == nil || a.userDetailsID.GetUntracked() != v.UserID {
+			return
+		}
+		svc := a.matrix
+		go func() {
+			info, err := svc.GetUserEncryptionInfo(context.Background(), v.UserID)
+			cx.Post(func() {
+				if err == nil && a.userDetailsID.GetUntracked() == v.UserID {
+					encInfo.Set(info)
+				}
+			})
+		}()
+	})
+}
+
 func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	startingDM := core.NewSignal(cx, false)
 	encInfo := core.NewSignal[*matrix.UserEncryptionInfo](cx, nil)
@@ -140,6 +160,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	profileUnavailable := core.NewSignal(cx, false)
 	clockNow := core.NewSignal(cx, a.now())
 	resettingTOFU := core.NewSignal(cx, false)
+	verifyingUser := core.NewSignal(cx, false)
+	a.refreshVerifiedUser(cx, a.verificationMemo(cx), encInfo)
 	devicesExpanded := core.NewSignal(cx, false)
 	ps := newProfileScroll(cx)
 	userBanner := core.NewSignal[id.ContentURIString](cx, "")
@@ -1196,6 +1218,31 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									}),
 									nil,
 								))
+								if !enc.UserTrusted && !a.isSelfUser(d.UserID) {
+									uid := d.UserID
+									secRows = append(secRows, a.adwActionRowFunc(
+										cx,
+										func() string { return locales.DetailsVerifyUser(cx) },
+										func() string { return locales.DetailsVerifyUserDesc(cx) },
+										a.adwCompactButtonBusy(cx, func() string { return locales.VerifyAction(cx) }, adwButtonRegular, nil, verifyingUser.Get, func() {
+											if verifyingUser.Get() || a.matrix == nil {
+												return
+											}
+											verifyingUser.Set(true)
+											svc := a.matrix
+											go func() {
+												err := svc.VerifyUser(context.Background(), uid)
+												cx.Post(func() {
+													verifyingUser.Set(false)
+													if err != nil {
+														a.showErrorToast(err, locales.DeviceVerifyFailed(cx, formatMatrixError(locales.For(cx), err)))
+													}
+												})
+											}()
+										}),
+										nil,
+									))
+								}
 								if enc.MasterKey != "" {
 									mk := enc.MasterKey
 									secRows = append(secRows, a.adwMonoActionRowFunc(
