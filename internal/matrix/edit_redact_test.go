@@ -69,3 +69,15 @@ func TestMessageLink(t *testing.T) {
 		t.Fatalf("expected empty link for pending local echo, got %q", pending)
 	}
 }
+
+func TestRoomLink(t *testing.T) {
+	t.Parallel()
+	// A room version 12 room ID names no server, so via is all that routes a join.
+	if got, want := roomLink("!abc", []string{"a.org", "b.org"}), "https://matrix.to/#/%21abc?via=a.org&via=b.org"; got != want {
+		t.Fatalf("roomLink = %q, want %q", got, want)
+	}
+	var s *Service
+	if got := s.RoomLink(""); got != "" {
+		t.Fatalf("RoomLink of no room = %q, want empty", got)
+	}
+}

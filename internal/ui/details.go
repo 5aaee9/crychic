@@ -795,6 +795,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					allAddrs = append(allAddrs, addressItem{alias: alt, isPrimary: false})
 				}
 
+				roomName := d.Name
 				var idRows []core.Node
 				for _, item := range allAddrs {
 					alStr := string(item.alias)
@@ -848,13 +849,15 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						})
 					}
 
-					actions := make([]core.Node, 0, 3)
+					actions := make([]core.Node, 0, 4)
 					if !item.isPrimary && rs.setPrimaryAlias != nil {
 						al := item.alias
 						actions = append(actions, a.adwIconButtonFunc(cx, lucide.Star, func() string { return locales.DetailsSetPrimaryAddress(cx) }, nil, func() {
 							rs.setPrimaryAlias(al)
 						}))
 					}
+					qrAlias := item.alias
+					actions = append(actions, a.shareQRButton(cx, func() *shareQR { return aliasShareQR(qrAlias, roomName) }))
 					actions = append(actions, a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyAddress(cx) }, nil, func() {
 						copyValue(locales.RoomCopiedAddress(cx), alStr)
 					}))
@@ -909,9 +912,15 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							return locales.DetailsRoomID(cx)
 						},
 						func() string { return idStr },
-						a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyID(cx) }, nil, func() {
-							copyValue(locales.DetailsCopiedID(cx), idStr)
-						}),
+						core.View{
+							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
+							Children: []core.Node{
+								a.shareQRButton(cx, func() *shareQR { return a.roomShareQR(id.RoomID(idStr), roomName) }),
+								a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyID(cx) }, nil, func() {
+									copyValue(locales.DetailsCopiedID(cx), idStr)
+								}),
+							},
+						},
 						nil,
 					))
 				}

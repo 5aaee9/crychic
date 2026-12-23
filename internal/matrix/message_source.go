@@ -34,6 +34,19 @@ func messageLink(roomID id.RoomID, eventID id.EventID, via []string) string {
 	return roomID.EventURI(eventID, via...).MatrixToURL()
 }
 
+// RoomLink returns a matrix.to link to roomID that names servers able to
+// route a join, so the room ID alone is enough for others to reach it.
+func (s *Service) RoomLink(roomID id.RoomID) string {
+	if roomID == "" {
+		return ""
+	}
+	return roomLink(roomID, roomstate.Via(s.selfUserID(), "", s.roomMembersSnapshot(roomID)))
+}
+
+func roomLink(roomID id.RoomID, via []string) string {
+	return roomID.URI(via...).MatrixToURL()
+}
+
 // MessageSource holds inspectable metadata and pretty-printed event JSON for
 // the Message Properties / View Source dialog.
 type MessageSource struct {

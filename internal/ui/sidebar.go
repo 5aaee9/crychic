@@ -1473,6 +1473,9 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 						a.showToast(locales.SidebarCopiedMatrixID(cx))
 					}
 				}),
+				a.adwContextMenuItemFunc(lucide.QrCode, func() string { return locales.ShareQRShow(cx) }, func() {
+					a.showShareQR(a.ownShareQR())
+				}),
 				a.adwContextMenuSeparator(),
 				a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.CommonLogOut(cx) }, func() {
 					a.logoutOpen.Set(true)

@@ -611,10 +611,16 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 								cx,
 								func() string { return locales.DetailsUserID(cx) },
 								func() string { return uidStr },
-								a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyUserID(cx) }, nil, func() {
-									cx.SetClipboard(uidStr)
-									a.showToast(locales.UserCopiedID(cx))
-								}),
+								core.View{
+									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
+									Children: []core.Node{
+										a.shareQRButton(cx, func() *shareQR { return userShareQR(uid, name) }),
+										a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyUserID(cx) }, nil, func() {
+											cx.SetClipboard(uidStr)
+											a.showToast(locales.UserCopiedID(cx))
+										}),
+									},
+								},
 								nil,
 							),
 						}

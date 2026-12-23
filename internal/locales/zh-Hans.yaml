@@ -354,6 +354,8 @@ loginOpenInBrowser: 在浏览器中打开
 loginWaitingApproval: 等待确认
 loginOpenOnThisDevice: 在当前设备打开
 qrCodeUnavailable: 无法显示二维码。
+shareQRShow: 显示二维码
+shareQRLabel: "{name} 的二维码"
 
 verifyOtherDeviceFallback: 另一台设备
 verifyRequestTitle: 验证请求

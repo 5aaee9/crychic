@@ -354,6 +354,8 @@ loginOpenInBrowser: 在瀏覽器中開啟
 loginWaitingApproval: 等待確認
 loginOpenOnThisDevice: 在當前裝置開啟
 qrCodeUnavailable: 無法顯示二維碼。
+shareQRShow: 顯示二維碼
+shareQRLabel: "{name} 的二維碼"
 
 verifyOtherDeviceFallback: 另一臺裝置
 verifyRequestTitle: 驗證請求

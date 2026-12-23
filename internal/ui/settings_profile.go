@@ -861,10 +861,16 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							cx,
 							func() string { return locales.SettingsMatrixID(cx) },
 							func() string { return uidStr },
-							s.app.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SidebarCopyMatrixID(cx) }, nil, func() {
-								s.cx.SetClipboard(uidStr)
-								s.app.showToast(locales.SidebarCopiedMatrixID(cx))
-							}),
+							core.View{
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
+								Children: []core.Node{
+									s.app.shareQRButton(cx, func() *shareQR { return s.app.ownShareQR() }),
+									s.app.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SidebarCopyMatrixID(cx) }, nil, func() {
+										s.cx.SetClipboard(uidStr)
+										s.app.showToast(locales.SidebarCopiedMatrixID(cx))
+									}),
+								},
+							},
 							nil,
 						),
 						s.app.adwMonoActionRowFunc(

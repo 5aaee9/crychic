@@ -466,6 +466,8 @@ loginOpenInBrowser: Open in browser
 loginWaitingApproval: Waiting for approval
 loginOpenOnThisDevice: Open on This Device
 qrCodeUnavailable: The code could not be shown.
+shareQRShow: Show QR Code
+shareQRLabel: "QR code for {name}"
 
 # Device verification
 verifyOtherDeviceFallback: the other device
