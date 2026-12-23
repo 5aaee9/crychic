@@ -1875,6 +1875,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	// or already-selected rows (which reserve long-touch for text selection).
 	const (
 		touchSelectHold        = 450 * time.Millisecond
+		touchSelectHoldMobile  = 350 * time.Millisecond
 		touchSelectSlopSquared = core.Points(64) // 8pt
 	)
 	var (
@@ -1924,7 +1925,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					return
 				}
 				touchHoldAt = at
-				touchHoldStop = cx.AfterFunc(touchSelectHold, func() {
+				holdDelay := touchSelectHold
+				if isMobilePlatform(cx) {
+					holdDelay = touchSelectHoldMobile
+				}
+				touchHoldStop = cx.AfterFunc(holdDelay, func() {
 					touchHoldStop = nil
 					cur := msgAt()
 					if cur == nil || cur.EventID == "" || a.isMessageSelected(cur.EventID) {
@@ -1954,14 +1959,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			textClickArmed = false
 			dismissedMenu = a.suppressTouchMenuOnPress
 			a.suppressTouchMenuOnPress = false
-			if a.hasSelectedMessagesUntracked() && e.Pointer != core.PointerTouch {
+			if a.hasSelectedMessagesUntracked() && e.Pointer != core.PointerTouch && !isMobilePlatform(cx) {
 				if m := msgAt(); m != nil && m.EventID != "" {
 					selDragged = a.beginSelectionDrag(m.RoomID, m.EventID)
 				}
 			}
 		},
 		OnPressUp: func(e core.PressEvent) {
-			if a.hasSelectedMessagesUntracked() && e.Pointer != core.PointerTouch {
+			if a.hasSelectedMessagesUntracked() && e.Pointer != core.PointerTouch && !isMobilePlatform(cx) {
 				a.endSelectionDrag()
 			}
 		},
@@ -1983,7 +1988,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				selDragged = false
 				return
 			}
-			if e.Pointer == core.PointerTouch {
+			if e.Pointer == core.PointerTouch || isMobilePlatform(cx) {
 				a.noteInput()
 				if openMenuAt != nil {
 					openMenuAt(e.PagePosition)
@@ -2743,7 +2748,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			},
 			core.Show{
 				When: func() bool {
-					return a.hasSelectedMessages() && isMsgSelected() && selectedText.Get() != "" && selectionBounds.Get().Size.Height > 0
+					return !isMobilePlatform(cx) && a.hasSelectedMessages() && isMsgSelected() && selectedText.Get() != "" && selectionBounds.Get().Size.Height > 0
 				},
 				Then: func(barCx *core.Scope) core.Node {
 					return core.Overlay{
@@ -2821,14 +2826,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					return core.View{
 						OnPressDown: func(e core.PressEvent) {
 							dragged = false
-							if e.Pointer != core.PointerTouch {
+							if e.Pointer != core.PointerTouch && !isMobilePlatform(ovCx) {
 								if m := msgAt(); m != nil && m.EventID != "" {
 									dragged = a.beginSelectionDrag(m.RoomID, m.EventID)
 								}
 							}
 						},
 						OnPressUp: func(e core.PressEvent) {
-							if e.Pointer != core.PointerTouch {
+							if e.Pointer != core.PointerTouch && !isMobilePlatform(ovCx) {
 								a.endSelectionDrag()
 							}
 						},
