@@ -47,6 +47,7 @@ func (s *Service) LoginDeviceCode(ctx context.Context, info *LoginInfo, onCode f
 	clientMetadata := crychicClientMetadata()
 	// The device flow never redirects, but Tuwunel rejects a registration without
 	// a redirect URI and the authorization code grant. compat(tuwunel)
+	// https://github.com/matrix-construct/tuwunel/issues/765
 	clientMetadata.RedirectURIs = []string{loopbackRedirectURI}
 	clientMetadata.GrantTypes = []oauth.GrantType{oauth.GrantTypeAuthorizationCode, oauth.GrantTypeDeviceCode, oauth.GrantTypeRefreshToken}
 	clientMetadata.ResponseTypes = []oauth.ResponseType{oauth.ResponseTypeCode}
