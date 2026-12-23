@@ -132,8 +132,19 @@ func TestPersonalCollectionAddImageFromFileAndErrorFormatting(t *testing.T) {
 	driver.Settle()
 
 	target := a.saveEmojiTarget.Get()
-	if target == nil || target.LocalPath != imgPath || target.SuggestedShortcode != "🥺" || !target.SelectableUsage || !target.IsSticker {
+	// The name has no character a shortcode allows, so it only fills the description.
+	if target == nil || target.LocalPath != imgPath || target.SuggestedShortcode != "" || target.Body != "🥺" || !target.SelectableUsage || !target.IsSticker {
 		t.Fatalf("unexpected saveEmojiTarget: %+v", target)
+	}
+	rule := "Shortcodes can use only the letters A to Z, digits, hyphens, and underscores, up to 100 characters."
+	driver.Type(`role:dialog "Save to Personal Pack" >> role:textbox >> nth=0`, "可爱")
+	driver.Settle()
+	driver.Find(`role:dialog "Save to Personal Pack" >> text:"` + rule + `"`)
+	driver.Clear(`role:dialog "Save to Personal Pack" >> role:textbox >> nth=0`)
+	driver.Type(`role:dialog "Save to Personal Pack" >> role:textbox >> nth=0`, "cute")
+	driver.Settle()
+	if got := driver.QueryMounted(`role:dialog "Save to Personal Pack" >> text:"` + rule + `"`); len(got) != 0 {
+		t.Fatal("the shortcode rule should go once the shortcode is valid")
 	}
 	driver.Find(`role:dialog "Save to Personal Pack" >> text:"Sticker"`)
 	driver.Find(`role:dialog "Save to Personal Pack" >> text:"Custom Emoji"`)
@@ -151,6 +162,9 @@ func TestPersonalCollectionAddImageFromFileAndErrorFormatting(t *testing.T) {
 		msgs := locales.In(lang)
 		if got := formatMatrixError(msgs, matrix.ErrImagePackShortcodeInvalid); got != msgs.ImagePackShortcodeInvalid() || got == msgs.ImagePackInvalid() {
 			t.Fatalf("%s shortcode error format = %q, want %q", lang, got, msgs.ImagePackShortcodeInvalid())
+		}
+		if got := formatMatrixError(msgs, &matrix.InvalidShortcodeError{Shortcode: "可爱"}); got != msgs.ImagePackImportShortcodeInvalid("可爱") {
+			t.Fatalf("%s import shortcode error format = %q", lang, got)
 		}
 		if got := formatMatrixError(msgs, matrix.ErrImagePackNotImage); got != msgs.ImagePackNotImage() {
 			t.Fatalf("%s not-image error format = %q, want %q", lang, got, msgs.ImagePackNotImage())

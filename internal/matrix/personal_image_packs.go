@@ -58,7 +58,7 @@ func (s *Service) SavePersonalImageFile(ctx context.Context, code, filePath, fil
 	if s == nil || s.client == nil || s.client.Client == nil || s.client.Account == nil || s.media == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	if !validImagePackShortcode(code) {
+	if !ValidImagePackShortcode(code) {
 		return ErrImagePackShortcodeInvalid
 	}
 	if filePath == "" {

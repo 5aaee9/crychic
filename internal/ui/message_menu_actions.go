@@ -447,9 +447,9 @@ func (a *App) stickerPackMenuEntry(msgAt func() *state.Message, details func() m
 				}
 				suggested := ""
 				if d := details(); d.SourcePack != nil && d.SourcePack.Shortcode != "" {
-					suggested = d.SourcePack.Shortcode
+					suggested = matrix.SuggestImagePackShortcode(d.SourcePack.Shortcode)
 				} else if b := strings.TrimSpace(m.Body); b != "" && !strings.Contains(b, "://") {
-					suggested = matrix.SanitizeEmojiShortcode(b)
+					suggested = matrix.SuggestImagePackShortcode(b)
 				}
 				a.saveEmojiTarget.Set(&saveEmojiTarget{
 					MXC:                m.MediaMXC,

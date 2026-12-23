@@ -2270,6 +2270,7 @@ modalSaveUsageEmoji: カスタム絵文字
 modalSaveUsageBoth: 両方
 modalSavedPersonalPack: ":{shortcode}: を個人コレクションに保存しました"
 modalShortcodeLabel: ショートコード
+modalDescriptionLabel: 説明
 modalSave: 保存
 modalLeftTarget: "{name} から退出しました"
 modalLeftAndForgotTarget: "{name} から退出し、アカウントから削除しました"
@@ -2532,7 +2533,8 @@ imagePackDeleted: パックを削除しました
 imagePackDeleteNamed: "{name} を削除"
 imagePackDeleteConfirm: "{name} を削除しますか？登録しているユーザーのピッカーに表示されなくなります。"
 imagePackShortcodeTaken: このショートコードはすでにコレクション内で使用されています。
-imagePackShortcodeInvalid: ショートコードは 1 文字以上 100 文字以下で、スペース、コロン、バッククォート、山かっこを含めずに指定してください。
+imagePackShortcodeInvalid: ショートコードには半角英字、数字、ハイフン、アンダースコアのみを使い、100 文字以内で指定してください。
+imagePackImportShortcodeInvalid: "アーカイブ内の :{shortcode}: を、半角英字、数字、ハイフン、アンダースコアのみの名前に変更してください。"
 imagePackNotImage: 選択したファイルはサポートされている画像形式ではありません。
 personalImageAdd: 画像を追加
 personalImagePickTitle: 画像を選択

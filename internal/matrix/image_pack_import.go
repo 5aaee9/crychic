@@ -376,8 +376,8 @@ func readImagePackZIP(ctx context.Context, filename string) (*ImagePackImport, m
 		}
 	}
 	for _, code := range slices.Sorted(maps.Keys(images)) {
-		if !validImagePackShortcode(code) {
-			return nil, nil, ErrImagePackInvalid
+		if !ValidImagePackShortcode(code) {
+			return nil, nil, &InvalidShortcodeError{Shortcode: code}
 		}
 		img, ok := images[code].(map[string]any)
 		if !ok {

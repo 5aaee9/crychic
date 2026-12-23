@@ -231,13 +231,11 @@ func TestImagePackExportCanBeImported(t *testing.T) {
 		t.Fatalf("round trip %s: %v", published, err)
 	}
 
-	unicodeStaged, _, err := readImagePackZIP(t.Context(), writePackTestZIP(t, unicodeManifest, map[string]string{"media/a.gif": "GIF89aA", "media/b.gif": "GIF89aB"}))
-	if err != nil {
-		t.Fatalf("unicode shortcode import: %v", err)
-	}
-	unicodePublished, err := unicodeStaged.publishContent(map[string]string{"media/a.gif": "mxc://example.org/a", "media/b.gif": "mxc://example.org/b"})
-	if err != nil || !strings.Contains(string(unicodePublished), `"🥺"`) || !strings.Contains(string(unicodePublished), `"可爱"`) {
-		t.Fatalf("unicode publish %s: %v", unicodePublished, err)
+	// Shortcodes outside the Matrix grammar are refused by name.
+	_, _, err = readImagePackZIP(t.Context(), writePackTestZIP(t, unicodeManifest, map[string]string{"media/a.gif": "GIF89aA", "media/b.gif": "GIF89aB"}))
+	var bad *InvalidShortcodeError
+	if !errors.As(err, &bad) || !errors.Is(err, ErrImagePackShortcodeInvalid) || bad.Shortcode != "可爱" {
+		t.Fatalf("unicode shortcode import: %v, want InvalidShortcodeError for 可爱", err)
 	}
 }
 

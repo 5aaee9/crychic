@@ -2272,6 +2272,7 @@ modalSaveUsageEmoji: 自定义表情
 modalSaveUsageBoth: 两者
 modalSavedPersonalPack: "已将 :{shortcode}: 保存到个人收藏"
 modalShortcodeLabel: 短代码
+modalDescriptionLabel: 描述
 modalSave: 保存
 modalLeftTarget: "已退出 {name}"
 modalLeftAndForgotTarget: "已退出并忘记 {name}"
@@ -2534,7 +2535,8 @@ imagePackDeleted: 贴纸包已删除。
 imagePackDeleteNamed: "删除 {name}"
 imagePackDeleteConfirm: "要删除 {name} 吗？订阅者的选择器中也将不再显示它。"
 imagePackShortcodeTaken: 该短代码已被使用。
-imagePackShortcodeInvalid: 短代码需为 1 至 100 个字符，且不能包含空格、冒号、反引号或尖括号。
+imagePackShortcodeInvalid: 短代码只能包含英文字母、数字、连字符和下划线，最多 100 个字符。
+imagePackImportShortcodeInvalid: "请将文件中的 :{shortcode}: 改为只含英文字母、数字、连字符和下划线的短代码。"
 imagePackNotImage: 所选文件不是受支持的图片。
 personalImageAdd: 添加图片
 personalImagePickTitle: 选择图片

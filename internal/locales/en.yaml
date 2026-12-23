@@ -2505,6 +2505,7 @@ modalSaveUsageEmoji: Custom Emoji
 modalSaveUsageBoth: Both
 modalSavedPersonalPack: "Saved :{shortcode}: to Personal Collection"
 modalShortcodeLabel: Shortcode
+modalDescriptionLabel: Description
 modalSave: Save
 modalLeftTarget: "Left {name}"
 modalLeftAndForgotTarget: "Left and forgot {name}"
@@ -2787,7 +2788,8 @@ imagePackDeleted: Pack deleted.
 imagePackDeleteNamed: "Delete {name}"
 imagePackDeleteConfirm: "Delete {name}? Subscribers will no longer see it in their picker."
 imagePackShortcodeTaken: This shortcode is already used in your collection.
-imagePackShortcodeInvalid: Shortcodes must be 1 to 100 characters without spaces, colons, backticks, or angle brackets.
+imagePackShortcodeInvalid: Shortcodes can use only the letters A to Z, digits, hyphens, and underscores, up to 100 characters.
+imagePackImportShortcodeInvalid: "Rename :{shortcode}: in the archive to use only the letters A to Z, digits, hyphens, and underscores."
 imagePackNotImage: The selected file is not a supported image.
 personalImageAdd: Add Image
 personalImagePickTitle: Select Image

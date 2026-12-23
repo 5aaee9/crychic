@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"crychic/internal/locales"
@@ -26,6 +27,7 @@ const (
 
 func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 	shortcode := core.NewSignal(cx, "")
+	description := core.NewSignal(cx, "")
 	usageMode := core.NewSignal(cx, personalUsageSticker)
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
@@ -39,6 +41,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 			prevTarget = t
 			if t != nil {
 				shortcode.Set(t.SuggestedShortcode)
+				description.Set(t.Body)
 				if t.IsSticker || t.SelectableUsage {
 					usageMode.Set(personalUsageSticker)
 				} else {
@@ -76,6 +79,23 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 		},
 	)
 
+	// An earlier save error is about the shortcode it was given.
+	cx.Effect(func() {
+		shortcode.Get()
+		cx.Untrack(func() { errText.Set("") })
+	})
+	// shownError is the save error, else what is wrong with the shortcode
+	// typed so far, so the rule shows before Save is pressed.
+	shownError := func() string {
+		if e := errText.Get(); e != "" {
+			return e
+		}
+		if sc := matrix.SanitizeEmojiShortcode(shortcode.Get()); sc != "" && !matrix.ValidImagePackShortcode(sc) {
+			return locales.ImagePackShortcodeInvalid(cx)
+		}
+		return ""
+	}
+
 	closeDialog := func() {
 		if busy.Get() {
 			return
@@ -97,6 +117,9 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 			errText.Set(locales.ModalShortcodeEmpty(cx))
 			return
 		}
+		if !matrix.ValidImagePackShortcode(sc) {
+			return
+		}
 		if a.matrix == nil {
 			errText.Set(locales.ModalNotConnected(cx))
 			return
@@ -114,7 +137,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 			usages = []string{matrix.ImagePackUsageEmoticon}
 		}
 		mxc := t.MXC
-		localPath, filename, mimeHint, body := t.LocalPath, t.Filename, t.MIME, t.Body
+		localPath, filename, mimeHint, body := t.LocalPath, t.Filename, t.MIME, strings.TrimSpace(description.Get())
 		var info map[string]any
 		if localPath == "" && mode != personalUsageEmoji {
 			info = make(map[string]any)
@@ -284,15 +307,16 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 					},
 					a.adwBoxedList(cx,
 						a.adwEntryRowFunc(cx, func() string { return locales.ModalShortcodeLabel(cx) }, nil, shortcode, false, submit),
+						a.adwEntryRowFunc(cx, func() string { return locales.ModalDescriptionLabel(cx) }, nil, description, false, submit),
 					),
 					core.View{
 						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
 						Children: []core.Node{
 							core.Show{
-								When: func() bool { return errText.Get() != "" },
+								When: func() bool { return shownError() != "" },
 								Then: func(*core.Scope) core.Node {
 									return core.Text{
-										ContentFunc: errText.Get,
+										ContentFunc: shownError,
 										StyleFunc: func() core.Style {
 											return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)}
 										},

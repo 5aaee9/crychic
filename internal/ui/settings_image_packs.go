@@ -201,7 +201,7 @@ func (s *settingsState) pickPersonalImage() {
 			LocalCleanup:       cleanup,
 			Filename:           name,
 			MIME:               f.MIME,
-			SuggestedShortcode: matrix.SanitizeEmojiShortcode(baseName),
+			SuggestedShortcode: matrix.SuggestImagePackShortcode(baseName),
 			Body:               baseName,
 			IsSticker:          true,
 			SelectableUsage:    true,

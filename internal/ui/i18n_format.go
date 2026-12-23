@@ -1072,6 +1072,10 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 	if errors.Is(err, matrix.ErrUserLimitExceeded) {
 		return msgs.ErrUserLimitExceeded()
 	}
+	var badShortcode *matrix.InvalidShortcodeError
+	if errors.As(err, &badShortcode) {
+		return msgs.ImagePackImportShortcodeInvalid(badShortcode.Shortcode)
+	}
 	var cmdErr *matrix.CommandError
 	if errors.As(err, &cmdErr) {
 		switch cmdErr.Kind {
