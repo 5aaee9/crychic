@@ -17,6 +17,8 @@ windows:
 android:
   # Calls switch the audio mode and route with MODIFY_AUDIO_SETTINGS.
   permissions: [POST_NOTIFICATIONS, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, CAMERA]
+  # Voice messages record through the runtime's microphone service; without it microphone.Supported reports false.
+  recording: true
   # Backups would carry the message databases off the device.
   allow_backup: false
 i18n:
