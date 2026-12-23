@@ -153,3 +153,33 @@ func TestConvertStateEventAndPreview(t *testing.T) {
 		}
 	}
 }
+
+func TestSetHideJoinLeavesPreviewsLastOtherMessage(t *testing.T) {
+	t.Parallel()
+	rid := id.RoomID("!room:example.org")
+	hello := &state.Message{EventID: "$hello", RoomID: rid, Sender: "@alice:example.org", SenderName: "Alice", Body: "hello"}
+	join := &state.Message{EventID: "$join", RoomID: rid, Sender: "@bob:example.org", SenderName: "Bob", IsStatus: true, StatusKind: state.StatusMemberJoined}
+	st := state.NewStore()
+	st.WithLock(func(st *state.Store) {
+		st.Rooms[rid] = &state.Room{ID: rid}
+		st.Timelines[rid] = []*state.Message{hello, join}
+		updateRoomPreviewFromTimelineLocked(st, rid)
+	})
+	s := &Service{store: st}
+	preview := func() state.MessagePreview {
+		var p state.MessagePreview
+		st.WithRLock(func(st *state.Store) { p = st.Rooms[rid].Preview })
+		return p
+	}
+	if p := preview(); p.Kind != state.PreviewStatus || p.Status != join {
+		t.Fatalf("preview before hiding = %+v, want the join", p)
+	}
+	s.SetHideJoinLeaves(true)
+	if p := preview(); p.Kind != state.PreviewText || p.Text != "hello" {
+		t.Fatalf("preview with joins hidden = %+v, want hello", p)
+	}
+	s.SetHideJoinLeaves(false)
+	if p := preview(); p.Kind != state.PreviewStatus || p.Status != join {
+		t.Fatalf("preview after showing again = %+v, want the join", p)
+	}
+}

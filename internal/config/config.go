@@ -238,6 +238,9 @@ type Preferences struct {
 	// NoNameDisambiguation stops showing the user ID beside a display name
 	// that another member of the room shares.
 	NoNameDisambiguation bool `json:"no_name_disambiguation,omitzero"`
+	// HideJoinLeaves leaves members joining and leaving out of timelines and
+	// room previews.
+	HideJoinLeaves bool `json:"hide_join_leaves,omitzero"`
 	// LogLevel is a zerolog level name, or "" for info.
 	LogLevel             string `json:"log_level,omitempty"`
 	MediaCacheMB         int    `json:"media_cache_mb,omitzero"`

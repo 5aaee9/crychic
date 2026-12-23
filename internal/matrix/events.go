@@ -416,10 +416,8 @@ func (s *Service) resolveMissingRoomPreviews(missingPreviewRows map[database.Eve
 			if r == nil || r.IsSpace {
 				continue
 			}
-			if tl := st.Timelines[u.roomID]; len(tl) > 0 {
-				if last := tl[len(tl)-1]; last != nil && last.Timestamp.After(u.msg.Timestamp) {
-					continue
-				}
+			if last := lastPreviewableLocked(st, u.roomID); last != nil && last.Timestamp.After(u.msg.Timestamp) {
+				continue
 			}
 			r.Preview = BuildMessagePreview(u.msg, st.Account.UserID, r.DMUserID != "")
 		}
@@ -651,6 +649,58 @@ func (s *Service) SetNameDisambiguation(on bool) {
 			s.backfillTimelineProfilesLocked(st, roomID)
 		}
 	})
+	s.notify()
+}
+
+// SetHideJoinLeaves sets whether room previews skip members joining and
+// leaving, and previews the loaded rooms again. A room left with no preview
+// reads its newest message from the database in the background.
+func (s *Service) SetHideJoinLeaves(hide bool) {
+	if s == nil || s.store == nil {
+		return
+	}
+	var emptied []id.RoomID
+	changed := false
+	s.store.WithLock(func(st *state.Store) {
+		if st.HideJoinLeaves == hide {
+			return
+		}
+		st.HideJoinLeaves, changed = hide, true
+		for roomID, r := range st.Rooms {
+			if r == nil || r.IsSpace {
+				continue
+			}
+			had := r.Preview.Kind != state.PreviewNone
+			updateRoomPreviewFromTimelineLocked(st, roomID)
+			if had && r.Preview.Kind == state.PreviewNone {
+				emptied = append(emptied, roomID)
+			}
+		}
+	})
+	if !changed {
+		return
+	}
+	s.notify()
+	if len(emptied) > 0 {
+		go s.previewNewestMessages(emptied)
+	}
+}
+
+// previewNewestMessages previews the newest stored main timeline message of
+// each room.
+func (s *Service) previewNewestMessages(rooms []id.RoomID) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	rows := make(map[database.EventRowID]id.RoomID, len(rooms))
+	for _, roomID := range rooms {
+		rowID, err := latestMainMessageRowID(ctx, s.sqlDB, roomID)
+		if err != nil {
+			s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to find room preview message")
+		} else if rowID != 0 {
+			rows[rowID] = roomID
+		}
+	}
+	s.resolveMissingRoomPreviews(rows)
 	s.notify()
 }
 

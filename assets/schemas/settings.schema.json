@@ -279,6 +279,10 @@
       "multipleOf": 10,
       "type": "integer"
     },
+    "chat.join_leaves": {
+      "default": true,
+      "type": "boolean"
+    },
     "chat.message_group_gap": {
       "default": 14,
       "maximum": 32,
@@ -699,6 +703,9 @@
         "image_scale": {
           "$ref": "#/$defs/chat.image_scale"
         },
+        "join_leaves": {
+          "$ref": "#/$defs/chat.join_leaves"
+        },
         "message_group_gap": {
           "$ref": "#/$defs/chat.message_group_gap"
         },
@@ -719,6 +726,9 @@
     },
     "chat.image_scale": {
       "$ref": "#/$defs/chat.image_scale"
+    },
+    "chat.join_leaves": {
+      "$ref": "#/$defs/chat.join_leaves"
     },
     "chat.message_group_gap": {
       "$ref": "#/$defs/chat.message_group_gap"

@@ -339,3 +339,26 @@ func TestChatLayoutReservesPeekedLinkPreview(t *testing.T) {
 		t.Fatalf("disallowed room height = %v, want %v", got, plain)
 	}
 }
+
+func TestBuildChatTimelineModelHidesJoinLeaves(t *testing.T) {
+	rid := id.RoomID("!room:example.org")
+	now := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	status := func(eventID id.EventID, sender id.UserID, kind state.StatusKind, at int) *state.Message {
+		return &state.Message{EventID: eventID, RoomID: rid, Sender: sender, IsStatus: true, StatusKind: kind, Timestamp: now.Add(time.Duration(at) * time.Second)}
+	}
+	raw := []*state.Message{
+		status("$join1", "@alice:example.org", state.StatusMemberJoined, 0),
+		status("$leave", "@bob:example.org", state.StatusMemberLeft, 1),
+		status("$kick", "@alice:example.org", state.StatusMemberKicked, 2),
+		status("$join2", "@carol:example.org", state.StatusMemberJoined, 3),
+		status("$join3", "@dave:example.org", state.StatusMemberJoined, 4),
+	}
+	shown := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: raw})
+	if len(shown.Rows) != 1 || shown.Rows[0].Kind != chatRowStatusGroup || len(shown.Rows[0].StatusItems) != len(raw) {
+		t.Fatalf("shown rows = %+v, want one group of %d", shown.Rows, len(raw))
+	}
+	hidden := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: raw, HideJoinLeaves: true})
+	if len(hidden.Rows) != 1 || hidden.Rows[0].Kind != chatRowStatus || hidden.Rows[0].Msg.EventID != "$kick" {
+		t.Fatalf("hidden rows = %+v, want only the kick", hidden.Rows)
+	}
+}

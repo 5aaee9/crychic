@@ -443,6 +443,8 @@ settingsPublicRoomSearchServer: 伺服器
 settingsPublicRoomSearchLocal: 本機
 settingsNameDisambiguation: 區分重名使用者
 settingsNameDisambiguationDesc: 名稱與其他成員相同時，在旁邊顯示使用者 ID
+settingsShowJoinLeaves: 顯示加入和離開
+settingsShowJoinLeavesDesc: 邀請、移出和封禁仍會顯示
 settingsTabInterface: 介面
 settingsFonts: 字型
 settingsFontInterface: 介面字型

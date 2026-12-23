@@ -105,6 +105,7 @@ type App struct {
 	sendKey                          *core.Memo[config.SendKeyMode]
 	publicRoomSearch                 *core.Memo[config.PublicRoomSearchMode]
 	nameDisambiguation               *core.Memo[bool]
+	showJoinLeaves                   *core.Memo[bool]
 	interfaceScale                   *core.Memo[int]
 	chatTextScale                    *core.Memo[int]
 	chatImageScale                   *core.Memo[int]
@@ -538,6 +539,7 @@ func (a *App) BindMatrix(svc *matrix.Service) {
 			svc.SetMediaMemoryLimits(p.MemoryCacheItems, int64(p.EffectiveMemoryCacheMB())<<20)
 			svc.SetKeepSentMedia(p.KeepSentMedia)
 			svc.SetNameDisambiguation(!p.NoNameDisambiguation)
+			svc.SetHideJoinLeaves(p.HideJoinLeaves)
 		}
 		if a.selectedSpace != nil {
 			a.selectedSpace.Set(svc.ActiveSpace())

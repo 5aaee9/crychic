@@ -362,18 +362,31 @@ func updateRoomPreviewFromTimelineLocked(st *state.Store, roomID id.RoomID) bool
 	if r == nil || r.IsSpace {
 		return false
 	}
-	tl := st.Timelines[roomID]
-	if len(tl) == 0 {
+	if len(st.Timelines[roomID]) == 0 {
 		return false
 	}
-	for i := len(tl) - 1; i >= 0; i-- {
-		if last := tl[i]; last != nil && !last.IsIgnored {
-			r.Preview = BuildMessagePreview(last, st.Account.UserID, r.DMUserID != "")
-			return r.Preview.HasContent()
-		}
+	if last := lastPreviewableLocked(st, roomID); last != nil {
+		r.Preview = BuildMessagePreview(last, st.Account.UserID, r.DMUserID != "")
+		return r.Preview.HasContent()
 	}
 	r.Preview = state.MessagePreview{}
 	return false
+}
+
+// lastPreviewableLocked returns the newest message in roomID's timeline that
+// the room list may preview, or nil.
+func lastPreviewableLocked(st *state.Store, roomID id.RoomID) *state.Message {
+	tl := st.Timelines[roomID]
+	if len(tl) == 0 {
+		return nil
+	}
+	for i := len(tl) - 1; i >= 0; i-- {
+		m := tl[i]
+		if m != nil && !m.IsIgnored && !(st.HideJoinLeaves && m.StatusKind.IsJoinLeave()) {
+			return m
+		}
+	}
+	return nil
 }
 
 func (s *Service) convertStateEvent(ev *database.Event) *state.Message {

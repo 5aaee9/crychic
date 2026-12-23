@@ -39,6 +39,7 @@ func (a *App) initPrefs(cx *core.Scope) {
 	a.sendKey = prefMemo(cx, a, func(p config.Preferences) config.SendKeyMode { return p.SendKey })
 	a.publicRoomSearch = prefMemo(cx, a, func(p config.Preferences) config.PublicRoomSearchMode { return p.PublicRoomSearch })
 	a.nameDisambiguation = prefMemo(cx, a, func(p config.Preferences) bool { return !p.NoNameDisambiguation })
+	a.showJoinLeaves = prefMemo(cx, a, func(p config.Preferences) bool { return !p.HideJoinLeaves })
 	a.interfaceScale = prefMemo(cx, a, func(p config.Preferences) int { return p.InterfaceScale })
 	a.chatTextScale = prefMemo(cx, a, func(p config.Preferences) int { return p.ChatTextScale })
 	a.chatImageScale = prefMemo(cx, a, func(p config.Preferences) int { return p.ChatImageScale })
@@ -177,6 +178,9 @@ func (a *App) followServicePrefs(cx *core.Scope) {
 	})
 	onPrefChange(cx, a.nameDisambiguation.Get, func(on bool) {
 		service(func(svc *matrix.Service) { go svc.SetNameDisambiguation(on) })
+	})
+	onPrefChange(cx, a.showJoinLeaves.Get, func(show bool) {
+		service(func(svc *matrix.Service) { svc.SetHideJoinLeaves(!show) })
 	})
 }
 

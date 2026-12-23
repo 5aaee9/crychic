@@ -85,6 +85,8 @@ type Store struct {
 
 	// HomeHidesSpaceRooms leaves rooms listed in a joined space out of Home.
 	HomeHidesSpaceRooms bool
+	// HideJoinLeaves leaves members joining and leaving out of room previews.
+	HideJoinLeaves bool
 }
 
 // NewStore creates an initialized empty state store.

@@ -573,6 +573,12 @@ settingsNameDisambiguation:
 settingsNameDisambiguationDesc:
   message: Show the user ID beside a name that another member also uses
   description: Subtitle of the duplicate-name switch in General settings.
+settingsShowJoinLeaves:
+  message: Show joins and leaves
+  description: Switch row title in General settings; when off, the timeline and room list skip members joining or leaving a room.
+settingsShowJoinLeavesDesc:
+  message: Invites, kicks, and bans still show
+  description: Subtitle of the join and leave switch in General settings.
 settingsTabInterface: Interface
 settingsFonts: Fonts
 settingsFontInterface: Interface Font

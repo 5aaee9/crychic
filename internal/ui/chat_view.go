@@ -164,6 +164,7 @@ type chatPageState struct {
 // so unrelated App.rev updates skip model reconstruction in O(1).
 type chatSourceStamp struct {
 	ignoredMode    config.IgnoredMessageMode
+	hideJoinLeaves bool
 	valid          bool
 	roomID         id.RoomID
 	focusedSession uint64
@@ -178,6 +179,7 @@ func stampFromSource(src chatTimelineSource) chatSourceStamp {
 	return chatSourceStamp{
 		valid:          true,
 		ignoredMode:    src.IgnoredMode,
+		hideJoinLeaves: src.HideJoinLeaves,
 		roomID:         src.RoomID,
 		focusedSession: src.FocusedSession,
 		rev:            src.Rev,
@@ -1343,9 +1345,10 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 	}
 
 	ignoredMode := v.host.chatIgnoredMessagesMode()
+	hideJoinLeaves := v.host.chatHidesJoinLeaves()
 	if p := v.host.previewFor(rid); p != nil {
 		h := p.history.Get()
-		src := chatTimelineSource{RoomID: rid, Rev: h.rev, IgnoredMode: ignoredMode, Raw: h.messages, HasMoreOlder: h.older != "" && h.err == nil}
+		src := chatTimelineSource{RoomID: rid, Rev: h.rev, IgnoredMode: ignoredMode, HideJoinLeaves: hideJoinLeaves, Raw: h.messages, HasMoreOlder: h.older != "" && h.err == nil}
 		if stampFromSource(src) != prevStamp {
 			cx.Untrack(func() { v.ApplyModel(cx, buildChatTimelineModel(src)) })
 		}
@@ -1359,6 +1362,7 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 	v.host.chatStore().WithRLock(func(st *state.Store) {
 		src, stamp = readRoomSourceLocked(st, rid)
 		stamp.ignoredMode = ignoredMode
+		stamp.hideJoinLeaves = hideJoinLeaves
 		if needDivider && len(st.Timelines[rid]) > 0 {
 			divider, froze = unreadDividerLocked(st, rid), true
 		}
@@ -1414,6 +1418,7 @@ func unreadDividerLocked(st *state.Store, rid id.RoomID) chatUnreadDivider {
 func (v *chatView) buildModel(src chatTimelineSource) *chatTimelineModel {
 	if v.host != nil {
 		src.IgnoredMode = v.host.chatIgnoredMessagesMode()
+		src.HideJoinLeaves = v.host.chatHidesJoinLeaves()
 		if svc := v.host.chatMatrix(); svc != nil {
 			src.URLPreviews = svc.URLPreviewsAllowed(src.RoomID)
 		}

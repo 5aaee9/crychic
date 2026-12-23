@@ -262,6 +262,17 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 					),
 					"settings-name-disambiguation",
 				), func() string { return locales.SettingsNameDisambiguation(cx) }),
+				s.app.lockableSwitch(cx, "chat.join_leaves", withTestID(
+					s.app.adwSwitchRowFunc(
+						cx,
+						func() string { return locales.SettingsShowJoinLeaves(cx) },
+						func() string { return locales.SettingsShowJoinLeavesDesc(cx) },
+						s.app.showJoinLeaves.Get,
+						nil,
+						s.app.setShowJoinLeaves,
+					),
+					"settings-show-join-leaves",
+				), func() string { return locales.SettingsShowJoinLeaves(cx) }),
 			),
 			s.searchServersGroup(cx),
 		},

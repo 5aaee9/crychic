@@ -54,6 +54,7 @@ type chatUnreadDivider struct {
 // chatTimelineSource is the raw store snapshot fed into buildChatTimelineModel.
 type chatTimelineSource struct {
 	IgnoredMode    config.IgnoredMessageMode
+	HideJoinLeaves bool
 	RoomID         id.RoomID
 	FocusedSession uint64
 	FocusTargetID  id.EventID
@@ -180,11 +181,12 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 		Source:           src,
 		UnreadDividerRow: -1,
 	}
-	if !src.IgnoredMode.ShowsPlaceholder() {
-		ignored := func(m *state.Message) bool { return m != nil && m.IsIgnored }
-		if slices.ContainsFunc(src.Raw, ignored) {
-			src.Raw = slices.DeleteFunc(slices.Clone(src.Raw), ignored)
-		}
+	hideIgnored := !src.IgnoredMode.ShowsPlaceholder()
+	hidden := func(m *state.Message) bool {
+		return m != nil && (hideIgnored && m.IsIgnored || src.HideJoinLeaves && m.StatusKind.IsJoinLeave())
+	}
+	if slices.ContainsFunc(src.Raw, hidden) {
+		src.Raw = slices.DeleteFunc(slices.Clone(src.Raw), hidden)
 	}
 	raw := src.Raw
 	if len(raw) == 0 {
