@@ -1,7 +1,5 @@
 {
   pkgs,
-  tools,
-  sourceInfo,
   nativePackages,
 }:
 
@@ -9,10 +7,7 @@ pkgs.lib.mapAttrs
   (
     system: target:
     let
-      unwrapped = target.callPackage ../pkgs/crychic/unwrapped.nix {
-        forDistribution = true;
-        inherit sourceInfo;
-      };
+      unwrapped = target.crychic-unwrapped.override { forDistribution = true; };
       callTarget = target.newScope { crychic-unwrapped = unwrapped; };
     in
     {
@@ -21,15 +16,11 @@ pkgs.lib.mapAttrs
     // {
       darwin = rec {
         app = callTarget ./darwin/app.nix { };
-        dmg = callTarget ./darwin/dmg.nix {
-          crychic-app = app;
-          inherit (tools) libdmg-hfsplus;
-        };
+        dmg = callTarget ./darwin/dmg.nix { crychic-app = app; };
       };
       linux = rec {
         flatpak = callTarget ./linux/flatpak.nix { };
         appimage = callTarget ./linux/appimage.nix {
-          appimage-type2-runtime = callTarget ../pkgs/appimage-type2-runtime/package.nix { };
           # Native GTK and GStreamer come from the binary cache; cross builds do not.
           inherit (nativePackages.${system}) crychic;
         };

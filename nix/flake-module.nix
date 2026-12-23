@@ -14,27 +14,22 @@
     {
       _module.args = {
         distribution = import ./dist {
-          inherit pkgs;
-          tools = crychicPkgs;
-          inherit (self) sourceInfo;
+          pkgs = crychicPkgs;
           nativePackages = self.packages;
         };
 
-        crychicPkgs = import ./pkgs {
-          inherit pkgs;
-          inherit (self) sourceInfo;
-        };
+        crychicPkgs = pkgs.extend (import ./pkgs { inherit (self) sourceInfo; });
 
         releaseFiles = pkgs.callPackage ./dist/files.nix { inherit distribution; };
 
         releaseApps = import ./release {
-          tools = crychicPkgs;
+          pkgs = crychicPkgs;
           inherit distribution releaseFiles;
           inherit (config.packages) dist;
         };
 
         devApps = import ./dev/apps.nix {
-          tools = crychicPkgs;
+          pkgs = crychicPkgs;
           inputs = top.config.partitions.dev.extraInputs;
         };
       };

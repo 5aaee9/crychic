@@ -3,6 +3,7 @@
   stdenvNoCC,
   buildGoLatestModule,
   pkgsBuildBuild,
+  rcodesign,
   libglycin,
   # Release build: no store references, runs outside Nix.
   forDistribution ? false,
@@ -112,10 +113,10 @@
     cp ${finalAttrs.passthru.windowsResources} cmd/crychic/crychic_windows.syso
   '';
 
-  # Build platform tools; the host's would need darwin's cctools.
+  # Not spliced: removeReferencesTo for a darwin target needs darwin's cctools.
   nativeBuildInputs = lib.optionals forDistribution (
     [ pkgsBuildBuild.removeReferencesTo ]
-    ++ lib.optionals stdenvNoCC.hostPlatform.isDarwin [ pkgsBuildBuild.rcodesign ]
+    ++ lib.optionals stdenvNoCC.hostPlatform.isDarwin [ rcodesign ]
   );
 
   postInstall = ''
