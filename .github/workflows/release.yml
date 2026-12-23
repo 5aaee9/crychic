@@ -129,10 +129,10 @@ jobs:
               with:
                   extra-conf: |
                       experimental-features = nix-command flakes
-            - uses: cachix/cachix-action@v18
+            - uses: DeterminateSystems/magic-nix-cache-action@v15
               with:
-                  name: crychic
-                  authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+                  use-flakehub: disabled
+                  diagnostic-endpoint: ""
 
             - name: Check tag matches package version
               run: |
@@ -142,11 +142,36 @@ jobs:
                     exit 1
                   fi
 
+            - name: Build shared dependencies
+              run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules
+
+            # Packages change every release, so the hook must not fill the Actions cache with them.
             - name: Build release files
               run: |
-                  nix build --print-build-logs .#dist
+                  nix build --print-build-logs --option post-build-hook "" .#dist
                   mkdir release-files
                   cp -L result/* release-files/
+
+            # .#dist has no Flatpak or RPM packages, but linux-repos.yml publishes them.
+            - name: Export packages for the Linux repositories
+              run: |
+                  packages=(
+                    .#dist
+                    .#crychic-flatpak-x86_64-linux
+                    .#crychic-flatpak-aarch64-linux
+                    .#crychic-rpm-x86_64-linux
+                    .#crychic-rpm-aarch64-linux
+                  )
+                  nix build --print-build-logs --no-link --option post-build-hook "" "${packages[@]}"
+                  nix copy --to "file://$RUNNER_TEMP/dist?compression=zstd" "${packages[@]}"
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: dist
+                  path: ${{ runner.temp }}/dist
+                  if-no-files-found: error
+                  retention-days: 1
+                  compression-level: 0
+                  overwrite: true
 
             - name: Generate release notes
               run: ./scripts/release-notes --output notes.md
@@ -160,12 +185,12 @@ jobs:
               run: |
                   page="$RELEASES/tag/$TAG"
                   echo "[View release notes]($page)" > update-notes.md
-                  nix run .#sign-updates -- release-files update-notes.md "$page"
+                  nix run --option post-build-hook "" .#sign-updates -- release-files update-notes.md "$page"
                   (cd release-files && sha256sum -- * > SHA256SUMS)
                   channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
                   feed=${channel:-release}
                   status=0
-                  nix run .#publish-feed -- "$FEEDS/$feed.yaml" release-files/nsgo-update.yaml \
+                  nix run --option post-build-hook "" .#publish-feed -- "$FEEDS/$feed.yaml" release-files/nsgo-update.yaml \
                     "$RELEASES/download/$TAG/nsgo-update.yaml" feed.yaml || status=$?
                   case $status in
                     0)

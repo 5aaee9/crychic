@@ -37,10 +37,21 @@ jobs:
         with:
           extra-conf: |
             experimental-features = nix-command flakes
-      - uses: cachix/cachix-action@v18
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
         with:
-          name: crychic
-      - run: nix run --print-build-logs .#${{ matrix.publisher }} -- --print-path > publisher
+          use-flakehub: disabled
+          diagnostic-endpoint: ""
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: dist*
+          path: ${{ runner.temp }}/dist
+          merge-multiple: true
+      - name: Import packages
+        run: |
+          paths=$(sed -n 's/^StorePath: //p' "$RUNNER_TEMP"/dist/*.narinfo)
+          nix copy --no-check-sigs --from "file://$RUNNER_TEMP/dist" --stdin <<< "$paths"
+      # The publisher's closure holds the packages, so the hook must not upload it.
+      - run: nix run --print-build-logs --option post-build-hook "" .#${{ matrix.publisher }} -- --print-path > publisher
       - name: Publish signed repositories
         env:
           XBPS_PRIVATE_KEY: ${{ matrix.publisher == 'native-release' && secrets.XBPS_PRIVATE_KEY || '' }}
