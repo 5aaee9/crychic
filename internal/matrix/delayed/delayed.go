@@ -89,10 +89,10 @@ type respSchedule struct {
 
 // scheduleBody is the body of the delayed_event endpoint, which takes the
 // sticky duration here rather than in the query as the send endpoint does.
-func scheduleBody(content any, delay, sticky time.Duration) map[string]any {
+func scheduleBody(versions *mautrix.RespVersions, content any, delay, sticky time.Duration) map[string]any {
 	body := map[string]any{"delay_ms": delay.Milliseconds(), "content": content}
 	if sticky > 0 {
-		body[msc.StickyDuration.Unstable] = min(sticky, event.MaxStickyDuration).Milliseconds()
+		body[msc.StickyDuration.FormOn(versions)] = min(sticky, event.MaxStickyDuration).Milliseconds()
 	}
 	return body
 }
@@ -122,13 +122,13 @@ func Schedule(
 	case Legacy:
 		// mautrix's sender always sends MSC4354's parameter, so the query is built here.
 		var resp mautrix.RespSendEvent
-		url := cli.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "rooms", roomID, "send", evtType.String(), txnID}, hicli.StickyQuery(sticky, delay))
+		url := cli.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "rooms", roomID, "send", evtType.String(), txnID}, hicli.StickyQuery(cli.SpecVersions, sticky, delay))
 		_, err = cli.MakeRequest(ctx, http.MethodPut, url, content, &resp)
 		delayID = resp.UnstableDelayID
 	case Unstable, Stable:
 		path := append(endpointPrefix(api, true), "rooms", roomID, "delayed_event", evtType.String(), txnID)
 		var resp respSchedule
-		_, err = cli.MakeRequest(ctx, http.MethodPut, cli.BuildClientURL(path...), scheduleBody(content, delay, sticky), &resp)
+		_, err = cli.MakeRequest(ctx, http.MethodPut, cli.BuildClientURL(path...), scheduleBody(cli.SpecVersions, content, delay, sticky), &resp)
 		delayID = resp.DelayID
 	default:
 		return "", ErrUnsupported

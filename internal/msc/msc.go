@@ -252,6 +252,15 @@ func (n Name) WriteForm() string {
 	return ""
 }
 
+// FormOn is the form a homeserver with versions understands: the stable one
+// once it advertises the spec release that contains the proposal.
+func (n Name) FormOn(versions *mautrix.RespVersions) string {
+	if n.MSC != nil && n.MSC.Status == Released && versions.ContainsGreaterOrEqual(n.MSC.Spec) {
+		return n.Stable
+	}
+	return n.Unstable
+}
+
 // Preferred is the form to create a value under when none exists yet: the
 // first form Crychic writes, or the first it reads for a name it only reads.
 func (n Name) Preferred() string {

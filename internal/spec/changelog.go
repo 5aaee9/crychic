@@ -81,7 +81,7 @@ var reviews = map[ChangeKey]Review{
 	{clientServerAPI, 2427}: implemented("internal/matrix/message_source.go"),
 	{clientServerAPI, 2440}: partial("internal/matrix/media_preview.go resolves the config and remembers revealed media; there is no control to hide a single item that is shown"),
 	{clientServerAPI, 2451}: implemented("internal/matrix/capabilities.go"),
-	{clientServerAPI, 2475}: partial("internal/matrix/sticky/sticky.go works under the unstable names only: mautrix's event.Event, event.Unsigned and SyncJoinedRoom drop sticky and sticky_duration_remaining_ms"),
+	{clientServerAPI, 2475}: implemented("internal/matrix/sticky/sticky.go, internal/matrix/sticky/send.go, internal/matrix/delayed/delayed.go"),
 	{clientServerAPI, 2394}: implemented("mautrix crypto/decryptolm.go"),
 	{clientServerAPI, 2407}: notApplicable("server behaviour"),
 	{clientServerAPI, 2410}: implemented("internal/hicli/keybundle.go"),

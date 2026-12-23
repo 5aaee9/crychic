@@ -3,11 +3,7 @@
 
 package msc
 
-import (
-	"maunium.net/go/mautrix"
-
-	"crychic/internal/spec"
-)
+import "crychic/internal/spec"
 
 var MSC4354 = register(Proposal{Number: 4354, Title: "Sticky Events", Status: Released, Spec: specV120}).amends(spec.StickyEvents)
 
@@ -20,11 +16,10 @@ var (
 	// homeserver still counts an event as sticky.
 	StickyRemaining = MSC4354.define(Name{Stable: "sticky_duration_remaining_ms", Unstable: "msc4354_sticky_duration_ttl_ms"})
 
-	// StickyDuration is the send query parameter that makes an event sticky.
+	// StickyDuration is the send query parameter, and the delayed event body
+	// key, that makes an event sticky.
 	StickyDuration = MSC4354.define(Name{Stable: "sticky_duration_ms", Unstable: "org.matrix.msc4354.sticky_duration_ms"})
 
-	// StickyEventsFeature is the /versions flag of sticky events under their
-	// unstable names. mautrix drops the stable ones when it decodes events and
-	// /sync, so v1.20 alone must not count as support yet.
-	StickyEventsFeature = mautrix.UnstableFeature{UnstableFlag: "org.matrix.msc4354"}
+	// StickyEventsFeature is the /versions flag of sticky events.
+	StickyEventsFeature = MSC4354.feature("org.matrix.msc4354")
 )
