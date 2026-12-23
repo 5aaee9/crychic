@@ -17,10 +17,6 @@ const (
 	// emojiPanelSearchH is the most the panel keeps above the keyboard while
 	// its own search field has the keyboard up.
 	emojiPanelSearchH core.Points = 220
-	// emojiPanelGap separates the composer card from the panel; it matches
-	// the composer's gap above the keyboard, so trading one for the other
-	// leaves the card where it was.
-	emojiPanelGap core.Points = 8
 )
 
 // emojiPanel is the mobile composer's emoji panel, which opens below the
@@ -206,7 +202,7 @@ func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset co
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					h := ep.height.Get()
-					gap := uiPt(emojiPanelGap)
+					gap := uiPt(composerKeyboardGap)
 					if kb := cx.Env().KeyboardHeight(); kb > 0 {
 						if ep.swap.Get() || ep.yield.Get() {
 							h, gap = 0, 0

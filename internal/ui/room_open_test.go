@@ -121,14 +121,14 @@ func TestMobileComposerLeavesEightPointGapAboveKeyboard(t *testing.T) {
 	env := core.Environment{OS: core.OSAndroid, SafeArea: core.Edges{Bottom: 24}}
 	_, _, app, _ := newRoomOpenTestAppWith(t, nsgotest.Environment(env))
 	app.Advance(0)
-	hidden := app.Find("id:chat-composer").Frame.Size.Height
+	hidden := composerCardBottom(t, app)
 	app.LayoutAnimation = nil
 	env.KeyboardHeight = 300
 	app.SetEnvironment(env)
 	app.Advance(0)
-	shown := app.Find("id:chat-composer").Frame.Size.Height
-	if got, want := shown-hidden, core.Points(300-24+8); got != want {
-		t.Fatalf("composer grew by %v with a 300pt keyboard and 24pt bottom safe area, want %v with the 8pt keyboard gap", got, want)
+	shown := composerCardBottom(t, app)
+	if got, want := hidden-shown, core.Points(300-24+8); got != want {
+		t.Fatalf("composer rose by %v with a 300pt keyboard and 24pt bottom safe area, want %v with the 8pt keyboard gap", got, want)
 	}
 }
 

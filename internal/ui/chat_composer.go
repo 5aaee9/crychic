@@ -17,8 +17,13 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-// composerSideInset is the composer's margin from the conversation's sides.
-const composerSideInset core.Points = 18
+const (
+	// composerSideInset is the composer's margin from the conversation's sides.
+	composerSideInset core.Points = 18
+	// composerKeyboardGap separates the composer card from the keyboard, or
+	// from the emoji panel standing in its place.
+	composerKeyboardGap core.Points = 8
+)
 
 func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func() state.Room, canSend func() bool, sendCurrent func(formatted bool), onSent func(id.RoomID)) core.Node {
 	composerInputRef := new(core.Ref)
@@ -163,10 +168,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 				bottom = 0
 			}
 			if cx.Env().KeyboardHeight() > 0 {
-				// The root already keeps the bottom safe area clear, and the keyboard
-				// inset covers that same system bar, so subtract it here and keep a
-				// 8pt gap above the keyboard.
-				bottom = uiPt(core.Points(8)) - cx.Env().SafeArea().Bottom
+				// The root's safe area inset drops the bottom edge the keyboard
+				// covers, so the keyboard inset alone lifts the card.
+				bottom = uiPt(composerKeyboardGap)
 			}
 			return core.Style{
 				FlexShrink: core.NoShrink,
