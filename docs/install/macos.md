@@ -12,16 +12,11 @@ xattr -dr com.apple.quarantine /Applications/Crychic.app
 
 ## Homebrew Cask
 
-Run the following commands with an up-to-date Homebrew installation to install the latest stable [release](https://github.com/crychic-dev/crychic/releases/latest).
-
 ```sh
-brew tap-new local/crychic &&
-curl -fL https://github.com/crychic-dev/crychic/releases/latest/download/crychic.rb \
-  -o "$(brew --repository local/crychic)/Casks/crychic.rb" &&
-brew install --cask local/crychic/crychic
+brew install --cask crychic-dev/tap/crychic
 ```
 
-If the `local/crychic` tap already exists, skip the first line.
+For other channels, install `crychic-dev/tap/crychic@beta` or `crychic-dev/tap/crychic@canary`. Only one channel can be installed at a time.
 
 Uninstall with `brew uninstall --cask crychic`
 

@@ -12,16 +12,11 @@ xattr -dr com.apple.quarantine /Applications/Crychic.app
 
 ## Homebrew Cask
 
-使用最新版本的 Homebrew，运行以下命令安装最新[稳定版](https://github.com/crychic-dev/crychic/releases/latest)。
-
 ```sh
-brew tap-new local/crychic &&
-curl -fL https://github.com/crychic-dev/crychic/releases/latest/download/crychic.rb \
-  -o "$(brew --repository local/crychic)/Casks/crychic.rb" &&
-brew install --cask local/crychic/crychic
+brew install --cask crychic-dev/tap/crychic
 ```
 
-如果本地 Tap `local/crychic` 已存在，请跳过第一行。
+其他更新渠道请安装 `crychic-dev/tap/crychic@beta` 或 `crychic-dev/tap/crychic@canary`。同一时间只能安装一个渠道的版本。
 
 卸载请运行 `brew uninstall --cask crychic`
 
