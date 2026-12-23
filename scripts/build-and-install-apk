@@ -1,15 +1,33 @@
 #!/usr/bin/env bash
-# Sign an unsigned Crychic APK with the debug key and install it over adb.
-# apksigner, adb and keytool come from nixpkgs through nix shell.
+# Build (unless an APK path is given), debug-sign, and install Crychic's debug APK over adb.
+# Uses keytool, apksigner, and adb from PATH when available (e.g. inside `nix develop`),
+# and falls back to `nix shell` otherwise.
 set -euo pipefail
 
-if [[ $# != 1 ]]; then
-  apk=$(nix build .\#crychic-apk-debug-aarch64-android --print-out-paths --no-link)/crychic.apk
-else
+run_tool() {
+  local pkg=$1 cmd=$2
+  shift 2
+  if command -v "$cmd" >/dev/null 2>&1; then
+    "$cmd" "$@"
+  else
+    nix shell "nixpkgs#$pkg" -c "$cmd" "$@"
+  fi
+}
+
+if [[ $# == 1 ]]; then
   apk=$(realpath -e -- "$1")
+else
+  root=$(git rev-parse --show-toplevel)
+  apk=$(nix build "$root#crychic-apk-debug-aarch64-android" --print-out-paths --no-link)/crychic.apk
 fi
 
-keystore="${DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
+if [[ -n ${DEBUG_KEYSTORE:-} ]]; then
+  keystore=$DEBUG_KEYSTORE
+elif [[ -f $HOME/.android/debug.keystore ]]; then
+  keystore=$HOME/.android/debug.keystore
+else
+  keystore="${ANDROID_USER_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/android}/debug.keystore"
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -17,15 +35,15 @@ trap 'rm -rf -- "$work"' EXIT
 if [[ ! -f $keystore ]]; then
   echo "creating debug keystore: $keystore" >&2
   mkdir -p "$(dirname "$keystore")"
-  nix shell nixpkgs#jdk_headless -c keytool -genkeypair -keystore "$keystore" \
+  run_tool jdk_headless keytool -genkeypair -keystore "$keystore" \
     -alias androiddebugkey -storepass android -keypass android \
     -keyalg RSA -keysize 2048 -validity 10000 \
     -dname "CN=Android Debug,O=Android,C=US"
 fi
 
-nix shell nixpkgs#apksigner nixpkgs#android-tools -c apksigner sign --ks "$keystore" \
+run_tool apksigner apksigner sign --ks "$keystore" \
   --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
   --alignment-preserved true --v4-signing-enabled false \
   --out "$work/signed.apk" "$apk"
 
-nix shell nixpkgs#android-tools -c adb install -r "$work/signed.apk"
+run_tool android-tools adb install -r "$work/signed.apk"
