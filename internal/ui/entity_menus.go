@@ -1231,6 +1231,14 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		}
 		return a.selectedRoom.Get()
 	}
+	wrapInlineAttachment := func(child core.Node) core.Node {
+		return core.View{
+			StyleFunc: func() core.Style {
+				return core.Style{PointerEvents: a.messageContentPointerEvents()}
+			},
+			Children: []core.Node{child},
+		}
+	}
 	if c.Name == "mx_mention" {
 		uid := id.UserID(c.Attributes["user_id"])
 		fallbackLabel := strings.TrimSpace(c.Attributes["label"])
@@ -1240,13 +1248,13 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		return core.Span{
 			Content: fallbackLabel,
 			Style:   core.Style{VerticalAlign: core.VerticalAlignMiddle},
-			Attachment: a.adwUserPill(cx, adwUserPillOptions{
+			Attachment: wrapInlineAttachment(a.adwUserPill(cx, adwUserPillOptions{
 				TextScale:    textScale,
 				UserID:       func() id.UserID { return uid },
 				RoomID:       roomIDFn,
 				FallbackName: func() string { return fallbackLabel },
 				LabelFormat:  func(name string) string { return locales.MsgMentionLabel(cx, name) },
-			}),
+			})),
 		}
 	}
 	if c.Name == "mx_emote_actor" {
@@ -1259,12 +1267,12 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		return core.Span{
 			Content: fallbackLabel,
 			Style:   core.Style{VerticalAlign: core.VerticalAlignMiddle},
-			Attachment: a.adwUserPill(cx, adwUserPillOptions{
+			Attachment: wrapInlineAttachment(a.adwUserPill(cx, adwUserPillOptions{
 				TextScale:    textScale,
 				UserID:       func() id.UserID { return uid },
 				RoomID:       actorRoomFn,
 				FallbackName: func() string { return fallbackLabel },
-			}),
+			})),
 		}
 	}
 	if c.Name == "mx_room" {
@@ -1281,13 +1289,13 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		return core.Span{
 			Content: fallbackLabel,
 			Style:   core.Style{VerticalAlign: core.VerticalAlignMiddle},
-			Attachment: a.adwRoomPill(cx, adwRoomPillOptions{
+			Attachment: wrapInlineAttachment(a.adwRoomPill(cx, adwRoomPillOptions{
 				TextScale:     textScale,
 				Target:        func() string { return target },
 				FallbackLabel: func() string { return fallbackLabel },
 				EventID:       eventID,
 				Via:           via,
-			}),
+			})),
 		}
 	}
 	if c.Name == "mx_emoticon" {
@@ -1358,7 +1366,17 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		Tooltip: a.tooltipFunc(func() string { return formatLinkHoverTooltip(locales.For(cx), rawURL) }),
 	}
 	if isSafeExternalURL(rawURL) {
-		span.OnPress = func(core.PressEvent) { a.openMessageLink(cx, label, rawURL) }
+		span.OnPress = func(e core.PressEvent) {
+			if a.hasSelectedMessagesUntracked() {
+				if e.Pointer == core.PointerTouch {
+					if m := msgAt(); m != nil && m.EventID != "" {
+						a.toggleMessageSelection(m.EventID)
+					}
+				}
+				return
+			}
+			a.openMessageLink(cx, label, rawURL)
+		}
 	}
 	if hoveredLink != nil {
 		span.OnMouseEnter = func(core.MouseEvent) { hoveredLink.Set(rawURL) }

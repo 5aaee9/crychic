@@ -174,7 +174,13 @@ func (a *App) inlineGallery(msgAt func() *state.Message, inThread bool, availabl
 			}
 			return core.View{
 				StyleFunc: func() core.Style {
-					return core.Style{Width: core.Pct(100), MaxWidth: core.Pt(metrics().width), Gap: uiPt(galleryGap), Margin: core.Edges{Top: uiPt(galleryGap)}}
+					return core.Style{
+						Width:         core.Pct(100),
+						MaxWidth:      core.Pt(metrics().width),
+						Gap:           uiPt(galleryGap),
+						Margin:        core.Edges{Top: uiPt(galleryGap)},
+						PointerEvents: a.messageContentPointerEvents(),
+					}
 				},
 				Children: []core.Node{
 					core.Each(rows, func(row mediaGridRow) string { return row.key }, func(cx *core.Scope, rowAt func() mediaGridRow, _ func() int) core.Node {

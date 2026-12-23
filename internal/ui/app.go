@@ -186,6 +186,9 @@ type App struct {
 	// suppressTouchMenuOnPress is set during pressOutside when a touch dismisses
 	// an open message context menu so the same tap does not open another row's menu.
 	suppressTouchMenuOnPress bool
+	// reactionPillTouchActive is set while a touch started on a reaction pill so
+	// the enclosing message row does not also arm its long-touch selection timer.
+	reactionPillTouchActive bool
 
 	// Optional hooks used in UI tests when a.matrix is nil.
 	reactionDetailsFn      func(roomID id.RoomID, eventID id.EventID, key string) matrix.ReactionDetails

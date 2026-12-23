@@ -97,6 +97,22 @@ func TestMultiMessageSelectionToolbarAndCopy(t *testing.T) {
 	app.Advance(0)
 	app.Find("text:3 selected")
 
+	// Drag-to-paint starting on a selected message's text (where OnPressDown is
+	// consumed by text selection and only MouseDown/Leave/Enter fire) paints OFF.
+	a.handleMessageRowMouseDown(rid, "$m3", core.MouseButtonEvent{Button: core.MouseButtonLeft})
+	a.handleMessageRowMouseLeave(rid, "$m3", core.MouseEvent{PressedButton: core.MouseButtonLeft})
+	a.handleMessageRowMouseEnter(nil, rid, "$m2", core.MouseEvent{PressedButton: core.MouseButtonLeft})
+	a.handleMessageRowMouseUp(core.MouseButtonEvent{Button: core.MouseButtonLeft})
+	app.Advance(0)
+	if a.selectedMessageCount() != 1 || !a.isMessageSelected("$m1") {
+		t.Fatalf("after drag-paint OFF from selected $m3 to $m2: selected=%d, $m1=%v; want 1, true", a.selectedMessageCount(), a.isMessageSelected("$m1"))
+	}
+	// Re-select $m2 and $m3 for the copy-conversation check below.
+	a.toggleMessageSelection("$m2")
+	a.toggleMessageSelection("$m3")
+	app.Advance(0)
+	app.Find("text:3 selected")
+
 	// Right-click on selected message shows Copy Conversation, Generate Image, and Cancel.
 	app.RightClick("text:First message")
 	app.Advance(0)

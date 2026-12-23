@@ -887,19 +887,30 @@ func (a *App) adwReactionPillContextMenu(
 			},
 			OnContextMenu: func(core.ContextMenuEvent) { openMenu() },
 			OnTouch: func(e core.TouchEvent) {
-				if !core.Untracked(cx, func() bool { return touchInput(cx) }) || len(e.Touches) == 0 {
+				if len(e.Touches) == 0 {
+					a.reactionPillTouchActive = false
+					endHold()
+					return
+				}
+				isTouch := e.Touches[0].Pointer == core.PointerTouch || core.Untracked(cx, func() bool { return touchInput(cx) })
+				if !isTouch {
+					a.reactionPillTouchActive = false
+					endHold()
 					return
 				}
 				at := e.Touches[0].PagePosition
 				switch e.Phase {
 				case core.TouchStart:
 					endHold()
+					a.reactionPillTouchActive = true
 					if len(e.Touches) != 1 {
 						return
 					}
 					holdAt = at
 					stopHold = cx.AfterFunc(reactionMenuHold, func() {
 						stopHold = nil
+						cx.ClearTextSelection()
+						anchor.CancelPress()
 						openMenu()
 					})
 				case core.TouchMove:
@@ -907,6 +918,7 @@ func (a *App) adwReactionPillContextMenu(
 						endHold()
 					}
 				default:
+					a.reactionPillTouchActive = false
 					endHold()
 				}
 			},

@@ -1938,6 +1938,7 @@ func TestTouchscreenMessageInteractions(t *testing.T) {
 			SenderName: "Alice",
 			MsgType:    "m.text",
 			Body:       "Hello touch world",
+			Reactions:  []state.Reaction{{Key: "👍", Count: 1}},
 		})
 		s.UpsertMessageLocked(rid, &state.Message{
 			EventID:    "$m2",
@@ -2011,6 +2012,20 @@ func TestTouchscreenMessageInteractions(t *testing.T) {
 	app.Key("Escape")
 	app.Advance(0)
 
+	// 3b. Long touch on a reaction pill opens only the reaction menu (does not enter selection mode).
+	f = app.Touch("id:chat-timeline-scroll >> text:👍", core.Point{X: 8, Y: 8})
+	f.Hold(500 * time.Millisecond)
+	f.Lift()
+	app.Advance(0)
+	if !app.Exists("role:menu") {
+		t.Fatal("long touch on reaction pill did not open reaction menu")
+	}
+	if a.hasSelectedMessages() {
+		t.Fatal("long touch on reaction pill should not enter message selection mode")
+	}
+	app.Key("Escape")
+	app.Advance(0)
+
 	// 4. Long touch on a message enters selection mode and selects that message.
 	f = app.Touch(m1Body, core.Point{X: 20, Y: 8})
 	f.Hold(600 * time.Millisecond)
@@ -2042,5 +2057,17 @@ func TestTouchscreenMessageInteractions(t *testing.T) {
 	app.Advance(0)
 	if !a.isMessageSelected("$m2") {
 		t.Fatal("second long touch on selected message $m2 should not deselect it")
+	}
+
+	// 7. In selection mode, sender name is plain selectable text (not clickable user card)
+	// and tapping it toggles selection.
+	if !app.Exists("id:chat-timeline-scroll >> id:message-sender-selectable >> nth=0") {
+		t.Fatal("expected plain selectable sender name in selection mode")
+	}
+	f = app.Touch("id:chat-timeline-scroll >> id:message-sender-selectable >> nth=0", core.Point{X: 10, Y: 8})
+	f.Lift()
+	app.Advance(0)
+	if a.isMessageSelected("$m1") {
+		t.Fatal("tapping selected message's sender name in selection mode should deselect it")
 	}
 }

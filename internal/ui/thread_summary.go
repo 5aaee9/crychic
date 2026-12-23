@@ -34,17 +34,18 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
-						Cursor:       core.CursorPointer,
-						Hover:        &core.Style{Background: p.Hover},
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Gap:          uiPt(8),
-						Margin:       core.Edges{Top: uiPt(5)},
-						Padding:      edgesXY(uiPt(8), uiPt(6)),
-						CornerRadius: uiPt(8),
-						MinWidth:     core.Pt(0),
-						MaxWidth:     core.Pct(100),
-						Background:   p.Fill,
+						Cursor:        core.CursorPointer,
+						Hover:         &core.Style{Background: p.Hover},
+						Direction:     core.Row,
+						AlignItems:    core.AlignCenter,
+						Gap:           uiPt(8),
+						Margin:        core.Edges{Top: uiPt(5)},
+						Padding:       edgesXY(uiPt(8), uiPt(6)),
+						CornerRadius:  uiPt(8),
+						MinWidth:      core.Pt(0),
+						MaxWidth:      core.Pct(100),
+						Background:    p.Fill,
+						PointerEvents: a.messageContentPointerEvents(),
 					}
 				},
 				Children: []core.Node{

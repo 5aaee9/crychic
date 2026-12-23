@@ -593,16 +593,17 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 		StyleFunc: func() core.Style {
 			pr := a.roles()
 			return core.Style{
-				AlignSelf:    core.AlignStart,
-				Width:        core.Pct(100),
-				MaxWidth:     core.Pt(uiPt(360)),
-				Margin:       core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(10),
-				Padding:      edgesXY(uiPt(11), uiPt(9)),
-				CornerRadius: uiPt(10),
-				Background:   pr.Fill,
+				AlignSelf:     core.AlignStart,
+				Width:         core.Pct(100),
+				MaxWidth:      core.Pt(uiPt(360)),
+				Margin:        core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
+				Direction:     core.Row,
+				AlignItems:    core.AlignCenter,
+				Gap:           uiPt(10),
+				Padding:       edgesXY(uiPt(11), uiPt(9)),
+				CornerRadius:  uiPt(10),
+				Background:    pr.Fill,
+				PointerEvents: a.messageContentPointerEvents(),
 			}
 		},
 		Children: []core.Node{
