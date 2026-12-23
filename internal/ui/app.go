@@ -1097,6 +1097,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.modalRev = core.NewSignal[uint64](cx, 0)
 	a.imagePackUploads = core.NewSignalFunc[map[imagePackUploadKey]*imagePackUpload](cx, nil, nil)
 	a.modalState = newModalState(cx)
+	a.installApplicationMenu(cx)
 
 	windowTitle := core.NewMemo(cx, a.windowTitle)
 	cx.Effect(func() {
