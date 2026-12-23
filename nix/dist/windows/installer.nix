@@ -1,5 +1,4 @@
 {
-  lib,
   stdenvNoCC,
   yq-go,
   crychic-unwrapped,
@@ -31,7 +30,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       payload/THIRD_PARTY_NOTICES.txt
 
     # The .ico is generated, so the nsgo.yaml in the source tree cannot name it.
-    cp -r --no-preserve=mode ${finalAttrs.passthru.nsgoConfig} config
+    cp -r --no-preserve=mode ${finalAttrs.passthru.unwrapped.nsgoConfig} config
     icon=${finalAttrs.passthru.unwrapped.windowsResources.icon} yq -i '
       .windows.installer_icon = strenv(icon) |
       .windows.uninstaller_icon = strenv(icon)
@@ -54,13 +53,5 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     unwrapped = crychic-unwrapped;
     target = "windows_${if stdenvNoCC.hostPlatform.isAarch64 then "arm64" else "x64"}";
-    nsgoConfig = lib.fileset.toSource {
-      root = ../../..;
-      fileset = lib.fileset.unions [
-        ../../../cmd/crychic/nsgo.yaml
-        ../../../assets
-        ../../../internal/locales
-      ];
-    };
   };
 })

@@ -154,6 +154,8 @@ jobs:
             targets: .#crychic-setup-aarch64-windows
           - platform: darwin-aarch64
             targets: .#crychic-dmg-aarch64-darwin
+          - platform: android-aarch64
+            targets: .#crychic-apk-aarch64-android
     steps:
       - uses: actions/checkout@v7
       - uses: wimpysworld/nothing-but-nix@v12

@@ -35,6 +35,7 @@ let
   compare =
     a: b:
     assert builtins.compareVersions a.buildNumber b.buildNumber < 0;
+    assert a.versionCode < b.versionCode;
     assert lib.versionOlder (lib.replaceStrings [ "," ] [ "." ] a.windowsVersion) (
       lib.replaceStrings [ "," ] [ "." ] b.windowsVersion
     );
@@ -54,6 +55,10 @@ assert lib.all (v: !(builtins.tryEval (parse v "20270101000000")).success) inval
 assert canary.version == "canary-20270101.000000-3fb3e75" && canary.buildNumber == "2027.101.0";
 assert canary.releaseDate == "2027-01-01";
 assert beta.buildNumber == "2027.105.93005" && beta.windowsVersion == "2027,105,930,5";
+assert canary.versionCode == 31536000 && dirty.versionCode == 1;
+assert
+  (parse "canary" "20280301000000").versionCode - (parse "canary" "20280228000000").versionCode
+  == 2 * 86400;
 assert beta.channel == "beta" && beta.shortVersion == "0.3.0";
 assert lib.all (v: lib.all (n: n <= 65535) (windowsParts v)) ordered;
 assert lib.all (v: appleVersion v.buildNumber && appleVersion v.shortVersion) (

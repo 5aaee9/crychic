@@ -12,7 +12,7 @@ let
     target:
     let
       platform = unwrapped.stdenv.hostPlatform;
-      os = if platform.isDarwin then "macos" else platform.parsed.kernel.name;
+      os = if platform.isDarwin then "macos" else unwrapped.os;
       arch = if platform.isAarch64 then "arm64" else "x64";
       inherit (target) unwrapped;
     in
@@ -52,8 +52,10 @@ let
           path = "${target.dmg}/Crychic.dmg";
         }
       ];
+      # Unsigned: a release needs it signed first.
+      android = [ ];
     }
-    .${platform.parsed.kernel.name};
+    .${unwrapped.os};
   files = lib.concatMap filesFor (lib.attrValues distribution);
 in
 {

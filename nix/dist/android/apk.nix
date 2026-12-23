@@ -1,0 +1,39 @@
+{
+  lib,
+  stdenvNoCC,
+  crychic-unwrapped,
+}:
+
+# Unsigned: the signing key never enters a derivation.
+stdenvNoCC.mkDerivation (finalAttrs: {
+  pname = "crychic-apk";
+  inherit (finalAttrs.passthru.unwrapped) version;
+
+  __structuredAttrs = true;
+
+  nativeBuildInputs = [ finalAttrs.passthru.unwrapped.nsgo ];
+
+  allowedReferences = [ ];
+
+  buildCommand = ''
+    mkdir -p payload "$out"
+    ln -s ${lib.getExe finalAttrs.passthru.unwrapped} payload/crychic
+    ln -s ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt payload/
+
+    export HOME="$TMPDIR"
+    nsgo package \
+      -target android_arm64 \
+      -id ${finalAttrs.passthru.appID} \
+      -from payload \
+      -exe crychic \
+      -version ${finalAttrs.version} \
+      -build-number ${toString finalAttrs.passthru.unwrapped.versionInfo.versionCode} \
+      -o "$out/crychic.apk" \
+      ${finalAttrs.passthru.unwrapped.nsgoConfig}/cmd/crychic
+  '';
+
+  passthru = {
+    unwrapped = crychic-unwrapped;
+    appID = "moe.crychic.app";
+  };
+})

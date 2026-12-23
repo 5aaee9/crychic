@@ -31,6 +31,24 @@ let
       ]
     else
       "0";
+  # Android's versionCode, an integer up to 2100000000: the commit time in seconds since 2026.
+  versionCode =
+    let
+      month = number (d 1);
+      # Years start in March, so a leap day ends one.
+      year = number (d 0) - (if month > 2 then 0 else 1);
+      days =
+        365 * year + year / 4 - year / 100
+        + year / 400
+        + (153 * (month + (if month > 2 then -3 else 9)) + 2) / 5
+        + number (d 2);
+      # The same sum for 2026-01-01.
+      epoch = 739923;
+    in
+    if official then
+      ((days - epoch) * 24 + number (d 3)) * 3600 + number (d 4) * 60 + number (d 5)
+    else
+      1;
   stamp = "${d 0}${d 1}${d 2}.${d 3}${d 4}${d 5}";
   baseVersion = elemAt semver 0;
   beta = elemAt semver 5;
@@ -41,7 +59,7 @@ else if official && date == null then
   throw "Invalid lastModifiedDate: ${lastModifiedDate}"
 else
   {
-    inherit buildNumber;
+    inherit buildNumber versionCode;
     development = !official;
     channel =
       if isCanary then

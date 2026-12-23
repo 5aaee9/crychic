@@ -11,8 +11,21 @@
   sourceInfo ? { },
 }:
 
-# CGO is off, so Go cross-compiles without a C toolchain.
-(buildGoLatestModule.override { stdenv = stdenvNoCC; }) (finalAttrs: {
+let
+  inherit (stdenvNoCC.hostPlatform) isAndroid;
+  # nixpkgs counts Android as Linux.
+  isLinux = stdenvNoCC.hostPlatform.isLinux && !isAndroid;
+
+  # CGO is off, so Go cross-compiles without a C toolchain.
+  buildGoModule = buildGoLatestModule.override (
+    {
+      stdenv = stdenvNoCC;
+    }
+    # The cross Go for Android would pull in the unfree NDK.
+    // lib.optionalAttrs isAndroid { go = pkgsBuildBuild.go_latest; }
+  );
+in
+buildGoModule (finalAttrs: {
   pname = "crychic-unwrapped";
   inherit (finalAttrs.passthru.versionInfo) version;
 
@@ -45,7 +58,9 @@
   tags = [
     "goolm"
     "sqlite_fts5"
-  ];
+  ]
+  # Resolves names through the device's DNS servers; `nsgo build` adds it itself.
+  ++ lib.optionals isAndroid [ "nsgo_android_dns" ];
   # What `nsgo build` links in from cmd/crychic/nsgo.yaml.
   ldflags = [
     "-s"
@@ -71,7 +86,7 @@
     "-X crychic.buildCommit=${sourceInfo.shortRev or sourceInfo.dirtyShortRev}"
   ]
   # Release builds run with the system's glycin, whose version this one is not.
-  ++ lib.optionals (!forDistribution && stdenvNoCC.hostPlatform.isLinux) [
+  ++ lib.optionals (!forDistribution && isLinux) [
     "-X crychic/internal/applog.glycinVersion=${libglycin.version}"
   ]
   ++ lib.optionals stdenvNoCC.hostPlatform.isWindows [ "-H=windowsgui" ];
@@ -80,7 +95,7 @@
     # nixpkgs' cross Go links externally by default, which needs a C toolchain.
     GO_EXTLINK_ENABLED = "0";
   }
-  // lib.optionalAttrs (forDistribution && stdenvNoCC.hostPlatform.isLinux) {
+  // lib.optionalAttrs (forDistribution && isLinux) {
     # nixpkgs' Go defaults to the store's glibc.
     GO_LDSO =
       {
@@ -92,6 +107,7 @@
 
   # Not preBuild, which the go-modules derivation also runs.
   postConfigure = ''
+    ${lib.optionalString isAndroid "export GOOS=android # nixpkgs sets linux"}
     (
       cd cmd/crychic
       export HOME="$TMPDIR"
@@ -104,7 +120,7 @@
       printf "\nSQLCipher\n\n" >> "$sqliteNotice"
       cat ${./SQLCIPHER-LICENSE} >> "$sqliteNotice"
       # Notices follow the GOOS and GOARCH being built.
-      ${lib.getExe finalAttrs.passthru.nsgo} licenses -o "$TMPDIR/THIRD_PARTY_NOTICES.txt" -overlay "$TMPDIR/notices"
+      ${lib.getExe finalAttrs.passthru.nsgo} licenses ${lib.optionalString isAndroid "-target android_arm64"} -o "$TMPDIR/THIRD_PARTY_NOTICES.txt" -overlay "$TMPDIR/notices"
     )
     # Links the notices into core.ThirdPartyNotices for the About page.
     export GOFLAGS="$GOFLAGS -overlay=$TMPDIR/notices/overlay.json"
@@ -169,7 +185,19 @@
       unwrapped = finalAttrs.finalPackage;
     };
 
-    releasePrefix = "crychic-${finalAttrs.version}-${stdenvNoCC.hostPlatform.parsed.kernel.name}-${stdenvNoCC.hostPlatform.parsed.cpu.name}";
+    # What `nsgo package` reads.
+    nsgoConfig = lib.fileset.toSource {
+      root = ../../..;
+      fileset = lib.fileset.unions [
+        ../../../cmd/crychic/nsgo.yaml
+        ../../../assets
+        ../../../internal/locales
+      ];
+    };
+
+    os = if isAndroid then "android" else stdenvNoCC.hostPlatform.parsed.kernel.name;
+
+    releasePrefix = "crychic-${finalAttrs.version}-${finalAttrs.passthru.os}-${stdenvNoCC.hostPlatform.parsed.cpu.name}";
   };
 
   meta = {

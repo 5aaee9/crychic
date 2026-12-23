@@ -30,11 +30,13 @@ pkgs.lib.mapAttrs
         pacman = callTarget ./linux/pacman.nix { inherit tarball; };
       };
       windows.setup = callTarget ./windows/installer.nix { };
+      android.apk = callTarget ./android/apk.nix { };
     }
-    .${target.stdenv.hostPlatform.parsed.kernel.name}
+    .${unwrapped.os}
   )
   {
     x86_64-linux = pkgs.pkgsCross.gnu64;
     aarch64-linux = pkgs.pkgsCross.aarch64-multiplatform;
     inherit (pkgs.pkgsCross) x86_64-windows aarch64-windows aarch64-darwin;
+    aarch64-android = pkgs.pkgsCross.aarch64-android-prebuilt;
   }
