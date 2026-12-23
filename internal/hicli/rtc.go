@@ -110,8 +110,8 @@ func (h *HiClient) RTCLivekitDelegateDelayedLeave(ctx context.Context, req *maut
 	return &mautrix.RespRTCLivekitDelegateDelayedLeave{}, nil
 }
 
-// StickyQuery builds the sticky and delay send parameters. No spec release
-// has sticky events yet, so only the unstable parameter is sent.
+// StickyQuery builds the sticky and delay parameters of the send endpoint.
+// Only the unstable names are sent; see msc.StickyEventsFeature.
 func StickyQuery(sticky, delay time.Duration) map[string]string {
 	query := map[string]string{}
 	if sticky > 0 {

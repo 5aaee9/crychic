@@ -18,6 +18,9 @@ import (
 	"crychic/internal/spec"
 )
 
+// mautrix has no constant for this release yet.
+var specV120 = mautrix.MustParseSpecVersion("v1.20")
+
 // Status is how far a proposal has come.
 type Status uint8
 
