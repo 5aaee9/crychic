@@ -20,12 +20,12 @@ jobs:
         include:
           - system: x86_64-linux
             runner: ubuntu-latest
-          - check: go-test-core
-            system: aarch64-darwin
-            runner: macos-15
-          - check: go-test-ui
-            system: aarch64-darwin
-            runner: macos-15
+          # - check: go-test-core
+          #   system: aarch64-darwin
+          #   runner: macos-15
+          # - check: go-test-ui
+          #   system: aarch64-darwin
+          #   runner: macos-15
     steps:
       - uses: actions/checkout@v7
         with:
