@@ -79,8 +79,18 @@ func TestImagePackSources(t *testing.T) {
 	for _, p := range packs {
 		urls = append(urls, p.Emojis[0].URL)
 	}
+	// The lowest canonical parent of current is a space the user is not in,
+	// so no space packs follow its own.
 	if want := []id.ContentURIString{"mxc://example.org/watched", "mxc://example.org/parent", "mxc://example.org/local"}; !slices.Equal(urls, want) {
 		t.Fatalf("URLs: %v, want %v", urls, want)
+	}
+	// parent's canonical space is root, whose own canonical space is parent again.
+	urls = nil
+	for _, p := range svc.GetStickerPacks(ctx, parent) {
+		urls = append(urls, p.Emojis[0].URL)
+	}
+	if want := []id.ContentURIString{"mxc://example.org/watched", "mxc://example.org/parent", "mxc://example.org/root"}; !slices.Equal(urls, want) {
+		t.Fatalf("space URLs: %v, want %v", urls, want)
 	}
 	if packs[0].AvatarMXC != "mxc://example.org/avatar" {
 		t.Fatalf("room avatar fallback: %q", packs[0].AvatarMXC)

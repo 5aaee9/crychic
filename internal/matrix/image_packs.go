@@ -13,6 +13,8 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/tidwall/gjson"
+
 	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/lru"
 	"maunium.net/go/mautrix/event"
@@ -152,13 +154,9 @@ func (s *Service) getImagePacksForUsage(ctx context.Context, roomID id.RoomID, u
 		}
 	}
 	if roomID != "" {
-		stable, err := s.client.DB.CurrentState.GetByType(ctx, roomID, stateImagePack)
-		var legacy []*database.Event
-		if err == nil {
-			legacy, err = s.client.DB.CurrentState.GetByType(ctx, roomID, stateRoomEmotes)
-		}
-		if err == nil {
-			byKey := roomImagePackEvents(append(stable, legacy...))
+		// The room's own packs come before those of its canonical spaces.
+		for _, rid := range append([]id.RoomID{roomID}, s.canonicalSpaces(ctx, roomID)...) {
+			byKey := s.roomStateImagePacks(ctx, rid)
 			for _, key := range sortedRoomImagePackKeys(byKey) {
 				appendPack(key, byKey[key])
 			}
@@ -166,6 +164,66 @@ func (s *Service) getImagePacksForUsage(ctx context.Context, roomID id.RoomID, u
 	}
 
 	return packs
+}
+
+// roomStateImagePacks returns the packs in roomID's state, by state key.
+func (s *Service) roomStateImagePacks(ctx context.Context, roomID id.RoomID) map[roomImagePackKey]*database.Event {
+	stable, err := s.client.DB.CurrentState.GetByType(ctx, roomID, stateImagePack)
+	if err != nil {
+		return nil
+	}
+	legacy, err := s.client.DB.CurrentState.GetByType(ctx, roomID, stateRoomEmotes)
+	if err != nil {
+		return nil
+	}
+	return roomImagePackEvents(append(stable, legacy...))
+}
+
+// spaceImagePackDepth bounds how far up the canonical space chain image
+// packs are looked for.
+const spaceImagePackDepth = 8
+
+// canonicalSpaces lists roomID's canonical space, then that space's own, and
+// so on, while the user is joined to each, stopping at a cycle or after
+// spaceImagePackDepth spaces.
+func (s *Service) canonicalSpaces(ctx context.Context, roomID id.RoomID) []id.RoomID {
+	seen := map[id.RoomID]bool{roomID: true}
+	var out []id.RoomID
+	for len(out) < spaceImagePackDepth {
+		parent := s.canonicalSpace(ctx, roomID)
+		if parent == "" || seen[parent] || !s.joinedRoom(parent) {
+			break
+		}
+		seen[parent] = true
+		out = append(out, parent)
+		roomID = parent
+	}
+	return out
+}
+
+// canonicalSpace is the parent space roomID marks canonical, the lowest room
+// ID when it marks several, or "" for none.
+func (s *Service) canonicalSpace(ctx context.Context, roomID id.RoomID) id.RoomID {
+	evts, err := s.client.DB.CurrentState.GetByType(ctx, roomID, event.StateSpaceParent)
+	if err != nil {
+		return ""
+	}
+	var best id.RoomID
+	for _, evt := range evts {
+		if evt == nil || evt.StateKey == nil || !gjson.GetBytes(evt.Content, "canonical").Bool() || len(gjson.GetBytes(evt.Content, "via").Array()) == 0 {
+			continue
+		}
+		if parent := id.RoomID(*evt.StateKey); best == "" || parent < best {
+			best = parent
+		}
+	}
+	return best
+}
+
+func (s *Service) joinedRoom(roomID id.RoomID) bool {
+	var joined bool
+	s.store.WithRLock(func(st *state.Store) { _, joined = st.Rooms[roomID] })
+	return joined
 }
 
 func sortedRoomImagePackKeys(packs map[roomImagePackKey]*database.Event) []roomImagePackKey {
