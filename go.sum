@@ -42,8 +42,8 @@ github.com/containerd/errdefs/pkg v0.3.0 h1:9IKJ06FvyNlexW690DXuQNx2KA2cUJXx151X
 github.com/containerd/errdefs/pkg v0.3.0/go.mod h1:NJw6s9HwNuRhnjJhM7pylWwMyAkmCQvQ4GpJHEqRLVk=
 github.com/crychic-dev/mautrix-go v0.0.0-20261223045430-987bbd904104 h1:566X0DgG/F/SKOE4mK64HK1F2KTWdXuN4K277AQSqYo=
 github.com/crychic-dev/mautrix-go v0.0.0-20261223045430-987bbd904104/go.mod h1:egmQnfjLehIkYe8BedVTaRqUbYQECliLeHTtOLWO+k8=
-github.com/crychic-dev/nsgo v0.0.0-20261223091527-7405bf347be2 h1:xs5XJm2SgYJH1ejtfCZrLEtXAfKBXEtxCLQRixgly8s=
-github.com/crychic-dev/nsgo v0.0.0-20261223091527-7405bf347be2/go.mod h1:RKfxURV+TQ2rAF5KH/dO3buwDfMOCZulKq+IPKaGuO0=
+github.com/crychic-dev/nsgo v0.0.0-20261223111638-b7d228e45d84 h1:dzCkwXQyNc+XeG80l02aj+lf1zgxZciziRyBq1nZ7Mw=
+github.com/crychic-dev/nsgo v0.0.0-20261223111638-b7d228e45d84/go.mod h1:RKfxURV+TQ2rAF5KH/dO3buwDfMOCZulKq+IPKaGuO0=
 github.com/crychic-dev/sqlite v0.0.0-20261223000534-7b83eae3c256 h1:2uS8whSB2Tb9OQSWH9fwYkSYYfLHBhNg9OpotrIImeE=
 github.com/crychic-dev/sqlite v0.0.0-20261223000534-7b83eae3c256/go.mod h1:r6kf/Jjzu5F4ujOTxX04l3UTRHf5goXF66pQU5ttZek=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=

@@ -25,6 +25,8 @@ i18n:
   dir: ../../internal/locales
   source: en
 build:
+  # MediaCodec loads libmediandk.so through purego, whose Android loader needs cgo.
+  cgo: [android_arm64]
   tags:
     - goolm
     - sqlite_fts5

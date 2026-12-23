@@ -38,5 +38,26 @@ pkgs.lib.mapAttrs
     x86_64-linux = pkgs.pkgsCross.gnu64;
     aarch64-linux = pkgs.pkgsCross.aarch64-multiplatform;
     inherit (pkgs.pkgsCross) x86_64-windows aarch64-windows aarch64-darwin;
-    aarch64-android = pkgs.pkgsCross.aarch64-android-prebuilt;
+    # The NDK links Android's cgo build.
+    aarch64-android = import pkgs.path {
+      localSystem = { inherit (pkgs.stdenv.buildPlatform) system; };
+      crossSystem = pkgs.lib.systems.examples.aarch64-android-prebuilt // {
+        # nsgo's minSdkVersion.
+        androidSdkVersion = "28";
+      };
+      config = {
+        android_sdk.accept_license = true;
+        allowUnfreePredicate =
+          p:
+          builtins.elem (pkgs.lib.getName p) [
+            "aarch64-unknown-linux-android-ndk-toolchain"
+            "aarch64-unknown-linux-android-ndk-toolchain-wrapper"
+            "android-sdk-ndk"
+            "android-sdk-platform-tools"
+            "ndk"
+            "platform-tools"
+          ];
+      };
+      overlays = pkgs.overlays ++ [ (import ./android/ndk-target.nix) ];
+    };
   }

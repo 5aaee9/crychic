@@ -1,5 +1,6 @@
 {
   lib,
+  stdenv,
   stdenvNoCC,
   buildGoLatestModule,
   pkgsBuildBuild,
@@ -16,14 +17,21 @@ let
   # nixpkgs counts Android as Linux.
   isLinux = stdenvNoCC.hostPlatform.isLinux && !isAndroid;
 
-  # CGO is off, so Go cross-compiles without a C toolchain.
+  # Only Android uses cgo, for purego's loader; the other targets cross-compile without a C toolchain.
   buildGoModule = buildGoLatestModule.override (
     {
-      stdenv = stdenvNoCC;
+      stdenv = if isAndroid then stdenv else stdenvNoCC;
     }
-    # The cross Go for Android would pull in the unfree NDK.
+    # The build platform's Go takes the NDK's clang from CC, so no Go toolchain is built for Android.
     // lib.optionalAttrs isAndroid { go = pkgsBuildBuild.go_latest; }
   );
+
+  # The NDK behind stdenv's clang, where nsgo looks up build.cgo's compiler.
+  androidNDK =
+    (pkgsBuildBuild.androidenv.composeAndroidPackages {
+      includeNDK = true;
+      ndkVersion = stdenv.cc.version;
+    }).ndk-bundle;
 in
 buildGoModule (finalAttrs: {
   pname = "crychic-unwrapped";
@@ -45,7 +53,7 @@ buildGoModule (finalAttrs: {
     ];
   };
 
-  vendorHash = "sha256-dGu23MV90MGHSV6AFXbfUF9NqLsy/h2lXY8ckAKKkHQ=";
+  vendorHash = "sha256-i/8edHwvtD+rA5n11g9kZEOa2/oavYCvoQctswG6FE4=";
   # Named after go.sum, not the version, which changes every commit: a changed
   # go.sum refetches and fails on a stale vendorHash instead of reusing old modules.
   overrideModAttrs = _: {
@@ -91,7 +99,9 @@ buildGoModule (finalAttrs: {
   ]
   ++ lib.optionals stdenvNoCC.hostPlatform.isWindows [ "-H=windowsgui" ];
   env = {
-    CGO_ENABLED = "0";
+    CGO_ENABLED = if isAndroid then "1" else "0";
+  }
+  // lib.optionalAttrs (!isAndroid) {
     # nixpkgs' cross Go links externally by default, which needs a C toolchain.
     GO_EXTLINK_ENABLED = "0";
   }
@@ -106,28 +116,32 @@ buildGoModule (finalAttrs: {
   };
 
   # Not preBuild, which the go-modules derivation also runs.
-  postConfigure = ''
-    ${lib.optionalString isAndroid "export GOOS=android # nixpkgs sets linux"}
-    (
-      cd cmd/crychic
-      export HOME="$TMPDIR"
-      export GOCACHE="''${GOCACHE:-$TMPDIR/go-cache}"
-      ${lib.getExe finalAttrs.passthru.nsgo} i18n
-      # Go vendoring omits the SQLCipher license under engine/. Include it
-      # in both the distributed notices and the embedded About page.
-      sqliteNotice=../../vendor/github.com/liustack/sqlite/NOTICE.md
-      chmod u+w "$sqliteNotice"
-      printf "\nSQLCipher\n\n" >> "$sqliteNotice"
-      cat ${./SQLCIPHER-LICENSE} >> "$sqliteNotice"
-      # Notices follow the GOOS and GOARCH being built.
-      ${lib.getExe finalAttrs.passthru.nsgo} licenses ${lib.optionalString isAndroid "-target android_arm64"} -o "$TMPDIR/THIRD_PARTY_NOTICES.txt" -overlay "$TMPDIR/notices"
-    )
-    # Links the notices into core.ThirdPartyNotices for the About page.
-    export GOFLAGS="$GOFLAGS -overlay=$TMPDIR/notices/overlay.json"
-  ''
-  + lib.optionalString stdenvNoCC.hostPlatform.isWindows ''
-    cp ${finalAttrs.passthru.windowsResources} cmd/crychic/crychic_windows.syso
-  '';
+  postConfigure =
+    lib.optionalString isAndroid ''
+      export GOOS=android # nixpkgs sets linux
+      export ANDROID_NDK_HOME=${androidNDK}/libexec/android-sdk/ndk-bundle
+    ''
+    + ''
+      (
+        cd cmd/crychic
+        export HOME="$TMPDIR"
+        export GOCACHE="''${GOCACHE:-$TMPDIR/go-cache}"
+        ${lib.getExe finalAttrs.passthru.nsgo} i18n
+        # Go vendoring omits the SQLCipher license under engine/. Include it
+        # in both the distributed notices and the embedded About page.
+        sqliteNotice=../../vendor/github.com/liustack/sqlite/NOTICE.md
+        chmod u+w "$sqliteNotice"
+        printf "\nSQLCipher\n\n" >> "$sqliteNotice"
+        cat ${./SQLCIPHER-LICENSE} >> "$sqliteNotice"
+        # Notices follow the GOOS and GOARCH being built.
+        ${lib.getExe finalAttrs.passthru.nsgo} licenses ${lib.optionalString isAndroid "-target android_arm64"} -o "$TMPDIR/THIRD_PARTY_NOTICES.txt" -overlay "$TMPDIR/notices"
+      )
+      # Links the notices into core.ThirdPartyNotices for the About page.
+      export GOFLAGS="$GOFLAGS -overlay=$TMPDIR/notices/overlay.json"
+    ''
+    + lib.optionalString stdenvNoCC.hostPlatform.isWindows ''
+      cp ${finalAttrs.passthru.windowsResources} cmd/crychic/crychic_windows.syso
+    '';
 
   # Not spliced: removeReferencesTo for a darwin target needs darwin's cctools.
   nativeBuildInputs = lib.optionals forDistribution (
