@@ -1,0 +1,87 @@
+name: Publish repositories
+
+on:
+  workflow_call:
+    secrets:
+      APP_PRIVATE_KEY:
+        required: true
+      FDROID_KEYSTORE:
+        required: true
+      FDROID_KEYSTORE_PASSWORD:
+        required: true
+      GPG_PRIVATE_KEY:
+        required: true
+      GPG_PASSPHRASE:
+        required: true
+      XBPS_PRIVATE_KEY:
+        required: false
+      R2_ACCESS_KEY_ID:
+        required: true
+      R2_SECRET_ACCESS_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: ${{ matrix.publisher }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - publisher: flatpak-release
+            packages: dist-linux-*
+            gpg: true
+          - publisher: native-release
+            packages: dist-{linux,windows}-*
+            gpg: true
+          # The repository takes the signed APK from R2.
+          - publisher: fdroid-release
+          - publisher: homebrew-release
+            packages: dist-darwin-*
+    # Every channel writes the same repository. A queued build must not be displaced.
+    concurrency:
+      group: ${{ matrix.publisher }}-repository
+      queue: max
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nix
+      - if: matrix.packages
+        uses: ./.github/actions/import-dist
+        with:
+          pattern: ${{ matrix.packages }}
+      # Build before any credential is in the environment.
+      # The publisher's closure holds the packages, so the hook must not upload it.
+      - run: nix run --print-build-logs --option post-build-hook "" .#${{ matrix.publisher }} -- --print-path > publisher
+      # Commits made with the app's token are the app's own.
+      - if: matrix.publisher == 'homebrew-release'
+        uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: homebrew-tap
+          permission-contents: write
+      # Each publisher gets only its own credentials.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          TAP: ${{ github.repository_owner }}/homebrew-tap
+          FDROID_KEYSTORE: ${{ matrix.publisher == 'fdroid-release' && secrets.FDROID_KEYSTORE || '' }}
+          FDROID_KEYSTORE_PASSWORD: ${{ matrix.publisher == 'fdroid-release' && secrets.FDROID_KEYSTORE_PASSWORD || '' }}
+          GPG_PRIVATE_KEY: ${{ matrix.gpg && secrets.GPG_PRIVATE_KEY || '' }}
+          GPG_PASSPHRASE: ${{ matrix.gpg && secrets.GPG_PASSPHRASE || '' }}
+          XBPS_PRIVATE_KEY: ${{ matrix.publisher == 'native-release' && secrets.XBPS_PRIVATE_KEY || '' }}
+          AWS_ACCESS_KEY_ID: ${{ matrix.publisher != 'homebrew-release' && secrets.R2_ACCESS_KEY_ID || '' }}
+          AWS_SECRET_ACCESS_KEY: ${{ matrix.publisher != 'homebrew-release' && secrets.R2_SECRET_ACCESS_KEY || '' }}
+          AWS_DEFAULT_REGION: auto
+          AWS_MAX_ATTEMPTS: 10
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: '"$(cat publisher)" publish'

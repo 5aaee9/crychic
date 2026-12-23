@@ -68,30 +68,16 @@ jobs:
           git log -1 --format='%s' > notes.md
           "$(cat publisher)" publish notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
 
-  # The repository takes the signed APK the canary job uploads.
-  fdroid:
+  # F-Droid and Homebrew point at the files the canary job uploads.
+  repositories:
     needs: canary
-    uses: ./.github/workflows/fdroid.yml
-    secrets:
-      FDROID_KEYSTORE: ${{ secrets.FDROID_KEYSTORE }}
-      FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-
-  # The cask names the DMG the canary job uploads.
-  homebrew:
-    needs: canary
-    uses: ./.github/workflows/homebrew.yml
+    uses: ./.github/workflows/repositories.yml
     secrets:
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-
-  linux_repos:
-    needs: [guards, checks, dist]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/linux-repos.yml
-    secrets:
-      XBPS_PRIVATE_KEY: ${{ secrets.XBPS_PRIVATE_KEY }}
+      FDROID_KEYSTORE: ${{ secrets.FDROID_KEYSTORE }}
+      FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      XBPS_PRIVATE_KEY: ${{ secrets.XBPS_PRIVATE_KEY }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

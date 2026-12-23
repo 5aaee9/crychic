@@ -37,7 +37,7 @@ jobs:
     release:
         needs: [guards, checks, dist]
         outputs:
-            linux_repos: ${{ steps.feed.outputs.publish == 'true' }}
+            in_feed: ${{ steps.feed.outputs.publish == 'true' }}
         runs-on: ubuntu-latest
         env:
             TAG: ${{ github.ref_name }}
@@ -152,30 +152,16 @@ jobs:
                     done
                   fi
 
-    fdroid:
+    repositories:
         needs: release
-        if: needs.release.outputs.linux_repos == 'true'
-        uses: ./.github/workflows/fdroid.yml
-        secrets:
-            FDROID_KEYSTORE: ${{ secrets.FDROID_KEYSTORE }}
-            FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
-            R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-            R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-
-    homebrew:
-        needs: release
-        if: needs.release.outputs.linux_repos == 'true'
-        uses: ./.github/workflows/homebrew.yml
+        if: needs.release.outputs.in_feed == 'true'
+        uses: ./.github/workflows/repositories.yml
         secrets:
             APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
-
-    linux_repos:
-        needs: release
-        if: needs.release.outputs.linux_repos == 'true'
-        uses: ./.github/workflows/linux-repos.yml
-        secrets:
-            XBPS_PRIVATE_KEY: ${{ secrets.XBPS_PRIVATE_KEY }}
+            FDROID_KEYSTORE: ${{ secrets.FDROID_KEYSTORE }}
+            FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
             GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
             GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+            XBPS_PRIVATE_KEY: ${{ secrets.XBPS_PRIVATE_KEY }}
             R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
             R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
