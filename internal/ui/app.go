@@ -171,7 +171,9 @@ type App struct {
 
 	// dismissedPins holds the newest pin of each room whose pin bar is hidden.
 	dismissedPins *keyedValues[accountRoomKey, id.EventID]
-	galleryModes  *keyedValues[accountTarget, galleryMode]
+	// dismissedTimelineOrder hides the out-of-order timeline banner per room.
+	dismissedTimelineOrder *keyedValues[accountRoomKey, bool]
+	galleryModes           *keyedValues[accountTarget, galleryMode]
 
 	mentionCursorRoom id.RoomID
 	mentionCursorID   id.EventID
@@ -181,6 +183,8 @@ type App struct {
 	pendingOps *keyedValues[accountRoomKey, int]
 	// markSpaceReadFn replaces the Matrix call in tests.
 	markSpaceReadFn func(context.Context, id.RoomID) (matrix.SpaceReadResult, error)
+	// reloadTimelineFn replaces the Matrix call in tests.
+	reloadTimelineFn func(context.Context, id.RoomID) error
 	// messageOps counts in-flight pins, reaction toggles and resends.
 	messageOps *keyedValues[messageOp, int]
 	// suppressTouchMenuOnPress is set during pressOutside when a touch dismisses
@@ -1033,6 +1037,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.pendingOps = newKeyedValues[accountRoomKey, int](cx)
 	a.messageOps = newKeyedValues[messageOp, int](cx)
 	a.dismissedPins = newKeyedValues[accountRoomKey, id.EventID](cx)
+	a.dismissedTimelineOrder = newKeyedValues[accountRoomKey, bool](cx)
 	a.galleryModes = newKeyedValues[accountTarget, galleryMode](cx)
 	a.netFault = core.NewSignal(cx, netfault.Get())
 	a.logLevel = core.NewSignal(cx, zerolog.GlobalLevel())

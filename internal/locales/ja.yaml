@@ -1884,6 +1884,11 @@ chatPinnedTitle: ピン留めメッセージ
 chatPinnedTitleOf: "ピン留めメッセージ（{index}/{total}）"
 chatAllPinned: すべてのピン留めメッセージ
 chatHidePinned: ピン留めメッセージを非表示
+chatTimelineOrderTitle: メッセージの順序が乱れています
+chatTimelineOrderSubtitle: ホームサーバーから過去のメッセージが順不同に届いています。タイムラインを再読み込みすると順序が戻ることがあります。
+chatTimelineOrderReload: タイムラインを再読み込み
+chatTimelineOrderReloadFailed: "タイムラインを再読み込みできませんでした：{err}"
+chatTimelineOrderDismiss: 通知を非表示
 chatBackToRooms: ルーム一覧に戻る
 chatRoomDetails: ルームの詳細
 chatServerNoticesRoom: ホームサーバーからの公式のお知らせ

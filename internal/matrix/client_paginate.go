@@ -224,6 +224,34 @@ func nextPaginationCursor(cursor database.TimelineRowID, evts []*database.Event)
 	return cursor
 }
 
+// ReloadTimeline clears roomID's local timeline cache and fetches the latest
+// page from the homeserver's /messages endpoint in topological order.
+func (s *Service) ReloadTimeline(ctx context.Context, roomID id.RoomID) error {
+	if s == nil || s.client == nil || roomID == "" || !s.client.IsLoggedIn() {
+		return nil
+	}
+	release, err := s.timeline.acquireTurn(ctx, roomID, true)
+	if err != nil {
+		return err
+	}
+	defer release()
+
+	resp, err := s.client.Paginate(ctx, roomID, 0, 50, true)
+	if err != nil {
+		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("ReloadTimeline failed")
+		return err
+	}
+	s.ingestRoomPage(roomID, resp, func(st *state.Store) {
+		delete(st.Timelines, roomID)
+		st.TimelineRev[roomID]++
+		if r := st.TimelineRoomLocked(roomID); r != nil {
+			r.HistoryStart = state.HistoryUnknown
+		}
+	})
+	s.notify()
+	return nil
+}
+
 // PaginateOlder loads older history until at least one older message is
 // rendered or history is complete. The chat list asks again only once a new
 // earliest message appears, so stopping earlier would stall it.

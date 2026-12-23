@@ -271,6 +271,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 					a.serverNoticeBanner(cx),
 					a.knockRequestsBanner(cx),
 					a.pinnedMessageBar(cx),
+					a.timelineOrderBanner(cx),
 					a.chatTimeline(cx, newMessagesCount, newMsgSenders, unreadMentions, typingText, enter),
 					core.Show{
 						When: a.hasSelectedMessages,

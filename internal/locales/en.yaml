@@ -2076,6 +2076,11 @@ chatPinnedTitle: Pinned message
 chatPinnedTitleOf: "Pinned message · {index} of {total}"
 chatAllPinned: All pinned messages
 chatHidePinned: Hide pinned message
+chatTimelineOrderTitle: Messages are arriving out of order
+chatTimelineOrderSubtitle: Your homeserver is delivering older messages out of order. Reloading the timeline can restore the order.
+chatTimelineOrderReload: Reload timeline
+chatTimelineOrderReloadFailed: "Could not reload timeline: {err}"
+chatTimelineOrderDismiss: Hide notice
 chatBackToRooms: Back to rooms
 chatRoomDetails: Room details
 chatServerNoticesRoom: Official notices from your homeserver

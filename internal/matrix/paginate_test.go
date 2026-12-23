@@ -382,7 +382,7 @@ func TestTrimTimelineHeadResetsHistoryStart(t *testing.T) {
 	})
 }
 
-func newCachedRoomService(t *testing.T, hs *unrenderedTailHomeserver) *Service {
+func newCachedRoomService(t *testing.T, hs http.Handler) *Service {
 	t.Helper()
 	svc := newHicliTestService(t, hs)
 	ctx := context.Background()
@@ -450,4 +450,73 @@ func TestRoomEntryPublishesPinsAndCachedTimelineTogether(t *testing.T) {
 	if updates != 1 {
 		t.Fatalf("got %d updates, want one", updates)
 	}
+}
+
+func TestReloadTimelineReplacesScrambledTimeline(t *testing.T) {
+	t.Parallel()
+	base := time.UnixMilli(1700000000000)
+	var seenFrom []string
+	hs := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method != http.MethodGet || !strings.HasSuffix(r.URL.Path, "/messages") {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"errcode":"M_UNRECOGNIZED","error":"unexpected"}`))
+			return
+		}
+		seenFrom = append(seenFrom, r.URL.Query().Get("from"))
+		// /messages returns newest first (dir=b) in clean topological order.
+		chunk := []map[string]any{
+			{
+				"type": "m.room.message", "event_id": "$clean3", "room_id": paginateRoom,
+				"sender": "@bob:example.org", "origin_server_ts": base.Add(2 * time.Hour).UnixMilli(),
+				"content": map[string]any{"msgtype": "m.text", "body": "third"},
+			},
+			{
+				"type": "m.room.message", "event_id": "$clean2", "room_id": paginateRoom,
+				"sender": "@bob:example.org", "origin_server_ts": base.Add(time.Hour).UnixMilli(),
+				"content": map[string]any{"msgtype": "m.text", "body": "second"},
+			},
+			{
+				"type": "m.room.message", "event_id": "$clean1", "room_id": paginateRoom,
+				"sender": "@bob:example.org", "origin_server_ts": base.UnixMilli(),
+				"content": map[string]any{"msgtype": "m.text", "body": "first"},
+			},
+		}
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"start": "", "end": "t-clean", "chunk": chunk})
+	})
+
+	svc := newCachedRoomService(t, hs)
+	ctx := context.Background()
+	// Seed store with a scrambled timeline first.
+	svc.store.WithLock(func(st *state.Store) {
+		st.Timelines[paginateRoom] = []*state.Message{
+			{EventID: "$old1", RoomID: paginateRoom, TimelineRowID: 1, Timestamp: base.Add(10 * time.Hour)},
+			{EventID: "$old2", RoomID: paginateRoom, TimelineRowID: 2, Timestamp: base.Add(1 * time.Hour)},
+			{EventID: "$old3", RoomID: paginateRoom, TimelineRowID: 3, Timestamp: base.Add(12 * time.Hour)},
+			{EventID: "$old4", RoomID: paginateRoom, TimelineRowID: 4, Timestamp: base.Add(2 * time.Hour)},
+		}
+		st.TimelineRev[paginateRoom] = 1
+	})
+
+	if err := svc.ReloadTimeline(ctx, paginateRoom); err != nil {
+		t.Fatalf("ReloadTimeline: %v", err)
+	}
+	if len(seenFrom) != 1 || seenFrom[0] != "" {
+		t.Fatalf("/messages from tokens = %q, want single empty from", seenFrom)
+	}
+	svc.store.WithRLock(func(st *state.Store) {
+		msgs := st.Timelines[paginateRoom]
+		if len(msgs) != 3 {
+			t.Fatalf("got %d messages, want 3", len(msgs))
+		}
+		want := []id.EventID{"$clean1", "$clean2", "$clean3"}
+		for i, w := range want {
+			if msgs[i].EventID != w {
+				t.Fatalf("msg[%d] = %s, want %s", i, msgs[i].EventID, w)
+			}
+		}
+		if state.HasOutOfOrderTimeline(msgs) {
+			t.Fatal("reloaded timeline still detected as out of order")
+		}
+	})
 }

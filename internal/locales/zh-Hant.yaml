@@ -1881,6 +1881,11 @@ chatPinnedTitle: 置頂訊息
 chatPinnedTitleOf: "置頂訊息 · 第 {index} / {total} 條"
 chatAllPinned: 所有置頂訊息
 chatHidePinned: 隱藏置頂訊息
+chatTimelineOrderTitle: 訊息順序異常
+chatTimelineOrderSubtitle: 你的主伺服器正在亂序傳送舊訊息。重新載入時間線可嘗試恢復順序。
+chatTimelineOrderReload: 重新載入
+chatTimelineOrderReloadFailed: "無法重新載入時間線：{err}"
+chatTimelineOrderDismiss: 隱藏提示
 chatBackToRooms: 返回房間列表
 chatRoomDetails: 房間詳情
 chatServerNoticesRoom: 來自你的主伺服器的官方通知
