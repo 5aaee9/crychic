@@ -103,6 +103,8 @@ type modalState struct {
 	linkConfirmTarget        *core.Signal[linkConfirm]
 	// shareQRTarget is the user or room whose share QR code is open.
 	shareQRTarget *core.Signal[*shareQR]
+	// scannedText is a scanned code that names no Matrix user or room.
+	scannedText *core.Signal[string]
 }
 
 func newModalState(cx *core.Scope) modalState {
@@ -165,6 +167,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.ignoreTarget = core.NewSignal[id.UserID](cx, "")
 	a.linkConfirmTarget = core.NewSignal(cx, linkConfirm{})
 	a.shareQRTarget = core.NewSignal[*shareQR](cx, nil)
+	a.scannedText = core.NewSignal(cx, "")
 	a.unignoringUser = core.NewSignal[id.UserID](cx, "")
 	a.ownDevices = newOwnDevicesState(cx)
 	a.account = newAccountState(cx)
@@ -215,6 +218,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.ignoreUserConfirmDialog(cx),
 		a.linkConfirmDialog(cx),
 		a.shareQRDialog(cx),
+		a.scannedTextDialog(cx),
 		a.bannedMembersDialog(cx),
 		a.knockRequestsDialog(cx),
 		a.pendingInvitesDialog(cx),

@@ -70,8 +70,11 @@ func (m paletteMode) target(text string) (paletteTarget, bool) {
 
 func parsePaletteTarget(query string) (paletteTarget, bool) {
 	q := strings.TrimSpace(query)
-	if link, ok := mxlink.Parse(q); ok {
-		return paletteTarget{room: link.Room, user: link.User, event: link.Event, via: link.Via}, true
+	// A permalink copied or printed without its scheme reads as one too.
+	for _, raw := range []string{q, "https://" + q} {
+		if link, ok := mxlink.Parse(raw); ok {
+			return paletteTarget{room: link.Room, user: link.User, event: link.Event, via: link.Via}, true
+		}
 	}
 	if r := roomAddress(q); r != "" {
 		return paletteTarget{room: r}, true

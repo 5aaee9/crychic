@@ -369,6 +369,8 @@ loginOpenOnThisDevice: 在当前设备打开
 qrCodeUnavailable: 无法显示二维码。
 shareQRShow: 显示二维码
 shareQRLabel: "{name} 的二维码"
+scanQRCode: 扫描二维码
+scanQRNotMatrix: 不是 Matrix 链接
 
 verifyOtherDeviceFallback: 另一台设备
 verifyRequestTitle: 验证请求
@@ -1912,7 +1914,7 @@ chatEditingCaption: "正在编辑说明：{body}"
 chatCancelEdit: 取消编辑
 chatCancelEditTooltip: 取消编辑（Esc）
 chatAttachTooltip: 添加
-NSCameraUsageDescription: Crychic 使用摄像头进行视频通话。
+NSCameraUsageDescription: Crychic 使用摄像头进行视频通话和扫描二维码。
 NSMicrophoneUsageDescription: Crychic 使用麦克风进行语音通话和录制语音消息。
 chatVoiceRecord: 录制语音消息
 chatVoiceDiscard: 丢弃录音

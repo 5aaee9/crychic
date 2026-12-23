@@ -1476,6 +1476,14 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 				a.adwContextMenuItemFunc(lucide.QrCode, func() string { return locales.ShareQRShow(cx) }, func() {
 					a.showShareQR(a.ownShareQR())
 				}),
+				core.Show{
+					When: cx.Env().CanScanCode,
+					Then: func(menuCx *core.Scope) core.Node {
+						return a.adwContextMenuItemFunc(lucide.ScanQrCode, func() string { return locales.ScanQRCode(menuCx) }, func() {
+							a.scanQR(cx)
+						})
+					},
+				},
 				a.adwContextMenuSeparator(),
 				a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.CommonLogOut(cx) }, func() {
 					a.logoutOpen.Set(true)

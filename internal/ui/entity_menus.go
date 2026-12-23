@@ -842,6 +842,90 @@ type resolvedRoomPill struct {
 	target   string
 }
 
+// resolveRoomTarget looks up target, a room alias or ID, among the rooms the
+// user is in or has left, and names it fallbackName when it is unknown.
+func (a *App) resolveRoomTarget(target, fallbackName string) resolvedRoomPill {
+	if a.rev != nil {
+		_ = a.rev.Get()
+	}
+	target = strings.TrimSpace(target)
+	res := resolvedRoomPill{
+		target:   target,
+		colorIdx: state.ColorIndexFor(target),
+	}
+	res.name = strings.TrimSpace(fallbackName)
+	if strings.HasPrefix(target, "#") {
+		res.alias = id.RoomAlias(target)
+	} else if strings.HasPrefix(target, "!") {
+		res.roomID = id.RoomID(target)
+	}
+
+	if a.store != nil && target != "" {
+		a.store.WithRLock(func(st *state.Store) {
+			r := st.TimelineRoomLocked(res.roomID)
+			if r == nil && res.alias != "" {
+				for _, candidate := range st.Rooms {
+					if candidate != nil && strings.EqualFold(string(candidate.CanonicalAlias), target) {
+						r = candidate
+						break
+					}
+				}
+				if r == nil {
+					for _, candidate := range st.LeftRooms {
+						if candidate != nil && strings.EqualFold(string(candidate.CanonicalAlias), target) {
+							r = &candidate.Room
+							break
+						}
+					}
+				}
+			}
+			if r == nil {
+				return
+			}
+			res.known = true
+			res.left = st.LeftRooms[r.ID] != nil
+			res.roomID = r.ID
+			res.alias = r.CanonicalAlias
+			res.isSpace = r.IsSpace
+			res.name = r.Name
+			res.abbr = r.Abbr
+			res.mxc = r.AvatarMXC
+			res.colorIdx = r.ColorIndex
+		})
+	}
+
+	if res.name == "" {
+		res.name = target
+	}
+	if res.abbr == "" {
+		res.abbr = state.AbbrFor(res.name)
+	}
+	return res
+}
+
+// openRoomTarget opens target, a room alias or ID: a known room or space
+// directly, at eventID when set, else a preview that joins through via.
+func (a *App) openRoomTarget(cx *core.Scope, target string, eventID id.EventID, via []string) {
+	r := a.resolveRoomTarget(target, "")
+	if a.detailsRoom != nil && a.detailsRoom.Get() != "" {
+		a.detailsRoom.Set("")
+	}
+	if r.known && r.roomID != "" {
+		switch {
+		case r.isSpace && !r.left:
+			a.navigateSpace(r.roomID)
+		case eventID != "":
+			a.jumpToMessage(r.roomID, eventID)
+		default:
+			a.navigateRoom(r.roomID)
+		}
+		return
+	}
+	if r.target != "" {
+		a.openUnjoinedTarget(cx, r.target, via)
+	}
+}
+
 // adwRoomPill renders a unified interactive room or space pill matching
 // adwUserPill (16pt avatar or neutral # badge + truncated name, 160pt max).
 // Left-click opens a known room/space (jumping to EventID when set) or opens
@@ -854,88 +938,23 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 	}
 
 	resolveRoom := func() resolvedRoomPill {
-		if a.rev != nil {
-			_ = a.rev.Get()
-		}
-		target := strings.TrimSpace(targetFn())
-		res := resolvedRoomPill{
-			target:   target,
-			colorIdx: state.ColorIndexFor(target),
-		}
+		fallbackName := ""
 		if opts.FallbackLabel != nil {
-			res.name = strings.TrimSpace(opts.FallbackLabel())
+			fallbackName = opts.FallbackLabel()
 		}
-		if strings.HasPrefix(target, "#") {
-			res.alias = id.RoomAlias(target)
-		} else if strings.HasPrefix(target, "!") {
-			res.roomID = id.RoomID(target)
-		}
-
-		if a.store != nil && target != "" {
-			a.store.WithRLock(func(st *state.Store) {
-				r := st.TimelineRoomLocked(res.roomID)
-				if r == nil && res.alias != "" {
-					for _, candidate := range st.Rooms {
-						if candidate != nil && strings.EqualFold(string(candidate.CanonicalAlias), target) {
-							r = candidate
-							break
-						}
-					}
-					if r == nil {
-						for _, candidate := range st.LeftRooms {
-							if candidate != nil && strings.EqualFold(string(candidate.CanonicalAlias), target) {
-								r = &candidate.Room
-								break
-							}
-						}
-					}
-				}
-				if r == nil {
-					return
-				}
-				res.known = true
-				res.left = st.LeftRooms[r.ID] != nil
-				res.roomID = r.ID
-				res.alias = r.CanonicalAlias
-				res.isSpace = r.IsSpace
-				res.name = r.Name
-				res.abbr = r.Abbr
-				res.mxc = r.AvatarMXC
-				res.colorIdx = r.ColorIndex
-			})
-		}
-
-		if res.name == "" {
-			res.name = target
-		}
-		if res.abbr == "" {
-			res.abbr = state.AbbrFor(res.name)
-		}
-		return res
+		return a.resolveRoomTarget(targetFn(), fallbackName)
 	}
 
 	openTarget := func(jump bool) {
-		r := resolveRoom()
+		target := targetFn()
 		if opts.BeforeOpen != nil {
 			opts.BeforeOpen()
 		}
-		if a.detailsRoom != nil && a.detailsRoom.Get() != "" {
-			a.detailsRoom.Set("")
+		var eventID id.EventID
+		if jump {
+			eventID = opts.EventID
 		}
-		if r.known && r.roomID != "" {
-			switch {
-			case r.isSpace && !r.left:
-				a.navigateSpace(r.roomID)
-			case jump && opts.EventID != "":
-				a.jumpToMessage(r.roomID, opts.EventID)
-			default:
-				a.navigateRoom(r.roomID)
-			}
-			return
-		}
-		if r.target != "" {
-			a.openUnjoinedTarget(cx, r.target, opts.Via)
-		}
+		a.openRoomTarget(cx, target, eventID, opts.Via)
 	}
 	openRoom := func() { openTarget(false) }
 

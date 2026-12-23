@@ -369,6 +369,8 @@ loginOpenOnThisDevice: 在當前裝置開啟
 qrCodeUnavailable: 無法顯示二維碼。
 shareQRShow: 顯示二維碼
 shareQRLabel: "{name} 的二維碼"
+scanQRCode: 掃描二維碼
+scanQRNotMatrix: 不是 Matrix 連結
 
 verifyOtherDeviceFallback: 另一臺裝置
 verifyRequestTitle: 驗證請求
@@ -1912,7 +1914,7 @@ chatEditingCaption: "正在編輯說明：{body}"
 chatCancelEdit: 取消編輯
 chatCancelEditTooltip: 取消編輯（Esc）
 chatAttachTooltip: 新增
-NSCameraUsageDescription: Crychic 使用攝像頭進行視訊通話。
+NSCameraUsageDescription: Crychic 使用攝像頭進行視訊通話和掃描二維碼。
 NSMicrophoneUsageDescription: Crychic 使用麥克風進行語音通話和錄製語音訊息。
 chatVoiceRecord: 錄製語音訊息
 chatVoiceDiscard: 丟棄錄音

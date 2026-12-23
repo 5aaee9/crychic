@@ -493,6 +493,8 @@ loginOpenOnThisDevice: Open on This Device
 qrCodeUnavailable: The code could not be shown.
 shareQRShow: Show QR Code
 shareQRLabel: "QR code for {name}"
+scanQRCode: Scan QR Code
+scanQRNotMatrix: Not a Matrix Link
 
 # Device verification
 verifyOtherDeviceFallback: the other device
@@ -2107,7 +2109,7 @@ chatEditingCaption: "Editing caption: {body}"
 chatCancelEdit: Cancel edit
 chatCancelEditTooltip: Cancel edit (Esc)
 chatAttachTooltip: Add
-NSCameraUsageDescription: Crychic uses the camera for video calls.
+NSCameraUsageDescription: Crychic uses the camera for video calls and for scanning QR codes.
 NSMicrophoneUsageDescription:
   message: Crychic uses the microphone for voice calls and voice messages.
   description: Why the app asks for the microphone, shown in the system's permission prompt on macOS and iOS.
