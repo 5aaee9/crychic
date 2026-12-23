@@ -1839,8 +1839,109 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		}
 	}
 
+	var openMenuAt func(core.Point)
+	selDragged := false
+	menuDismissedOnDown := false
+	rowRef := new(core.Ref)
+	const touchSelectHold = 450 * time.Millisecond
+	const touchSelectSlopSquared = core.Points(64) // 8pt
+	var touchHoldStop func() bool
+	var touchHoldAt core.Point
+	var touchHoldFired bool
+	cancelTouchHold := func() {
+		if touchHoldStop != nil {
+			touchHoldStop()
+			touchHoldStop = nil
+		}
+	}
+	cx.Cleanup(cancelTouchHold)
+
 	rowView := core.View{
+		Ref:    rowRef,
 		TestID: "message-row",
+		OnTouch: func(e core.TouchEvent) {
+			if len(e.Touches) == 0 || e.Touches[0].Pointer != core.PointerTouch {
+				cancelTouchHold()
+				return
+			}
+			at := e.Touches[0].PagePosition
+			switch e.Phase {
+			case core.TouchStart:
+				cancelTouchHold()
+				touchHoldFired = false
+				if len(e.Touches) != 1 {
+					return
+				}
+				m := msgAt()
+				if m == nil || m.EventID == "" || a.isMessageSelected(m.EventID) {
+					return
+				}
+				touchHoldAt = at
+				touchHoldStop = cx.AfterFunc(touchSelectHold, func() {
+					touchHoldStop = nil
+					cur := msgAt()
+					if cur == nil || cur.EventID == "" || a.isMessageSelected(cur.EventID) {
+						return
+					}
+					touchHoldFired = true
+					a.noteInput()
+					cx.ClearTextSelection()
+					rowRef.CancelPress()
+					if !a.hasSelectedMessagesUntracked() {
+						a.holdSelectionStart(cur.EventID)
+						a.startMessageSelection(cx, cur.EventID)
+						return
+					}
+					a.toggleMessageSelection(cur.EventID)
+				})
+			case core.TouchMove:
+				if dx, dy := at.X-touchHoldAt.X, at.Y-touchHoldAt.Y; dx*dx+dy*dy > uiPt(touchSelectSlopSquared) {
+					cancelTouchHold()
+				}
+			default:
+				cancelTouchHold()
+			}
+		},
+		OnPressDown: func(e core.PressEvent) {
+			selDragged = false
+			menuDismissedOnDown = a.suppressTouchMenuOnPress
+			a.suppressTouchMenuOnPress = false
+			if a.hasSelectedMessagesUntracked() && e.Pointer != core.PointerTouch {
+				if m := msgAt(); m != nil && m.EventID != "" {
+					selDragged = a.beginSelectionDrag(m.RoomID, m.EventID)
+				}
+			}
+		},
+		OnPressUp: func(e core.PressEvent) {
+			if a.hasSelectedMessagesUntracked() && e.Pointer != core.PointerTouch {
+				a.endSelectionDrag()
+			}
+		},
+		OnPress: func(e core.PressEvent) {
+			if touchHoldFired {
+				touchHoldFired = false
+				return
+			}
+			if menuDismissedOnDown {
+				menuDismissedOnDown = false
+				return
+			}
+			if a.hasSelectedMessagesUntracked() {
+				if !selDragged {
+					if m := msgAt(); m != nil && m.EventID != "" {
+						a.toggleMessageSelection(m.EventID)
+					}
+				}
+				selDragged = false
+				return
+			}
+			if e.Pointer == core.PointerTouch {
+				a.noteInput()
+				if openMenuAt != nil {
+					openMenuAt(e.PagePosition)
+				}
+			}
+		},
 		OnMouseDown: func(e core.MouseButtonEvent) {
 			if a.backMouseButton(cx, e) {
 				return
@@ -1931,11 +2032,15 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					}
 				},
 				StyleFunc: func() core.Style {
+					pe := a.messageContentPointerEvents()
+					if a.hasSelectedMessages() && isMsgSelected() {
+						pe = core.PointerEventsBoxNone
+					}
 					s := core.Style{
 						Direction:     core.Row,
 						AlignItems:    core.AlignStart,
 						Gap:           uiPt(messageAvatarGap),
-						PointerEvents: a.messageContentPointerEvents(),
+						PointerEvents: pe,
 					}
 					// A headerless emote head row still holds its avatar.
 					if !isCompact() && emoteReplacesHeader(msgAt()) {
@@ -2008,10 +2113,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										When: func() bool { return !isCompact() && !emoteReplacesHeader(msgAt()) },
 										Then: func(cx *core.Scope) core.Node {
 											return core.View{
-												Style: core.Style{
-													Direction:  core.Row,
-													AlignItems: core.AlignBaseline,
-													Gap:        uiPt(8),
+												StyleFunc: func() core.Style {
+													return core.Style{
+														Direction:     core.Row,
+														AlignItems:    core.AlignBaseline,
+														Gap:           uiPt(8),
+														PointerEvents: a.messageContentPointerEvents(),
+													}
 												},
 												Children: []core.Node{
 													core.View{
@@ -2505,21 +2613,25 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				},
 			},
 			core.Show{
-				When: a.hasSelectedMessages,
+				When: func() bool { return a.hasSelectedMessages() && !isMsgSelected() },
 				Then: func(ovCx *core.Scope) core.Node {
 					// dragged is whether this press started a drag, which toggled
 					// the message as it went down; a press that did not (the
 					// timeline was scrolling itself) toggles it as it completes.
 					dragged := false
 					return core.View{
-						OnPressDown: func(core.PressEvent) {
+						OnPressDown: func(e core.PressEvent) {
 							dragged = false
-							if m := msgAt(); m != nil && m.EventID != "" {
-								dragged = a.beginSelectionDrag(m.RoomID, m.EventID)
+							if e.Pointer != core.PointerTouch {
+								if m := msgAt(); m != nil && m.EventID != "" {
+									dragged = a.beginSelectionDrag(m.RoomID, m.EventID)
+								}
 							}
 						},
-						OnPressUp: func(core.PressEvent) {
-							a.endSelectionDrag()
+						OnPressUp: func(e core.PressEvent) {
+							if e.Pointer != core.PointerTouch {
+								a.endSelectionDrag()
+							}
 						},
 						OnPress: func(core.PressEvent) {
 							if !dragged {
@@ -2571,6 +2683,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			HoveredLink:       menuLink.Get,
 			ActiveReplacement: activeReplacement,
 			StickerDetails:    getStickerDetails,
+			NoLongPress:       true,
+			OpenAt:            &openMenuAt,
 		},
 	)
 }

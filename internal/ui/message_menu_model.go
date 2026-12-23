@@ -178,6 +178,8 @@ type messageMenuTarget struct {
 	ReplyTargetFull   func() bool
 	ReplyFromEventID  func() id.EventID
 	OnJumpToMessage   func(*core.Scope)
+	NoLongPress       bool
+	OpenAt            *func(core.Point)
 }
 
 // Build on popup mount, tracking changes to the target and its send state.

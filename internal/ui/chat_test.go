@@ -1922,3 +1922,125 @@ func TestTouchscreenSwipeRightToLeftReplies(t *testing.T) {
 		t.Fatalf("touchscreen swipe in selection mode set replyTo = %+v, want nil", got)
 	}
 }
+
+func TestTouchscreenMessageInteractions(t *testing.T) {
+	rid := id.RoomID("!touchmsg:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Touch Msg"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$m1",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			MsgType:    "m.text",
+			Body:       "Hello touch world",
+		})
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$m2",
+			RoomID:     rid,
+			Sender:     "@bob:example.org",
+			SenderName: "Bob",
+			MsgType:    "m.text",
+			Body:       "Second touch message",
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600), nsgotest.Environment(core.Environment{
+		Locale:  "en-US",
+		OS:      core.OSLinux,
+		Idiom:   core.IdiomDesktop,
+		Pointer: core.PointerFine,
+	}))
+	app.Advance(0)
+
+	m1Body := "id:chat-timeline-scroll >> text:Hello touch world"
+	m2Body := "id:chat-timeline-scroll >> text:Second touch message"
+	m1Row := "id:chat-timeline-scroll >> id:message-row >> nth=0"
+
+	// 1. Desktop mouse click on message text does not open the context menu.
+	app.Press(m1Body)
+	app.Advance(0)
+	if app.Exists("role:menu") {
+		t.Fatal("mouse click on message text unexpectedly opened context menu")
+	}
+
+	// 2. Touch tap on message text opens the context menu and highlights the row.
+	f := app.Touch(m1Body, core.Point{X: 20, Y: 8})
+	f.Lift()
+	app.Advance(0)
+	if !app.Exists("role:menu") {
+		t.Fatal("touch tap on message text did not open context menu")
+	}
+	if bg := app.Find(m1Row).Style.Background; bg != a.roles().Active {
+		t.Fatalf("message row background while touch menu open = %v, want Active (%v)", bg, a.roles().Active)
+	}
+	// Tapping another message while message A's menu is open only dismisses A's menu.
+	f = app.Touch(m2Body, core.Point{X: 20, Y: 8})
+	f.Lift()
+	app.Advance(0)
+	if app.Exists("role:menu") {
+		t.Fatal("tapping message B while message A's menu was open should only dismiss A's menu")
+	}
+	// A subsequent tap on message B opens B's menu.
+	f = app.Touch(m2Body, core.Point{X: 20, Y: 8})
+	f.Lift()
+	app.Advance(0)
+	if !app.Exists("role:menu") {
+		t.Fatal("subsequent touch tap on message B did not open B's context menu")
+	}
+	// Close menu via Escape.
+	app.Key("Escape")
+	app.Advance(0)
+	if app.Exists("role:menu") {
+		t.Fatal("expected context menu closed after Escape")
+	}
+
+	// 3. Touch tap on interactive sender name opens user card, not message context menu.
+	f = app.Touch("id:chat-timeline-scroll >> text:Alice", core.Point{X: 10, Y: 8})
+	f.Lift()
+	app.Advance(0)
+	if app.Exists("role:menu") {
+		t.Fatal("touch tap on sender name opened message context menu instead of user card")
+	}
+	app.Key("Escape")
+	app.Advance(0)
+
+	// 4. Long touch on a message enters selection mode and selects that message.
+	f = app.Touch(m1Body, core.Point{X: 20, Y: 8})
+	f.Hold(600 * time.Millisecond)
+	f.Lift()
+	app.Advance(0)
+	if !a.hasSelectedMessages() || !a.isMessageSelected("$m1") {
+		t.Fatalf("long touch did not enter selection mode for $m1: active=%v selected=%v", a.hasSelectedMessages(), a.isMessageSelected("$m1"))
+	}
+	if app.Exists("role:menu") {
+		t.Fatal("long touch should not open context menu")
+	}
+
+	// 5. In selection mode, long touching a non-selected message ($m2) selects it and consumes the long touch.
+	f = app.Touch(m2Body, core.Point{X: 20, Y: 8})
+	f.Hold(600 * time.Millisecond)
+	f.Lift()
+	app.Advance(0)
+	if !a.isMessageSelected("$m2") {
+		t.Fatal("long touch on non-selected message $m2 did not select it")
+	}
+	if a.selectedMessageCount() != 2 {
+		t.Fatalf("selectedMessageCount = %d, want 2", a.selectedMessageCount())
+	}
+
+	// 6. Selected messages no longer intercept OnLongPress so touch text selection can activate.
+	f = app.Touch(m2Body, core.Point{X: 20, Y: 8})
+	f.Hold(600 * time.Millisecond)
+	f.Lift()
+	app.Advance(0)
+	if !a.isMessageSelected("$m2") {
+		t.Fatal("second long touch on selected message $m2 should not deselect it")
+	}
+}

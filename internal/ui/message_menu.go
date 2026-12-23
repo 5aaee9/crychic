@@ -207,11 +207,30 @@ func (a *App) adwMessageContextMenu(
 	trigger core.Node,
 	msgAt func() *state.Message,
 	reactWith func(key string),
+	noLongPress bool,
+	openAtOut *func(core.Point),
 	items ...core.Node,
 ) core.Node {
 	menuOpen := core.NewSignal(cx, false)
 	showPicker := core.NewSignal(cx, false)
 	selectionMenu := core.NewSignal(cx, false)
+	menuAnchor := core.NewSignal(cx, core.Point{})
+
+	if openAtOut != nil {
+		*openAtOut = func(pt core.Point) {
+			m := msgAt()
+			if m != nil && m.IsIgnored {
+				return
+			}
+			menuAnchor.Set(pt)
+			selectionMenu.Set(a.hasSelectedMessages() && m != nil && a.isMessageSelected(m.EventID))
+			showPicker.Set(false)
+			menuOpen.Set(true)
+			if onOpenChange != nil {
+				onOpenChange(true, base.ReasonContextMenu)
+			}
+		}
+	}
 
 	closeMenu := func() {
 		wasOpen := menuOpen.GetUntracked()
@@ -256,7 +275,9 @@ func (a *App) adwMessageContextMenu(
 	normalItems = append(normalItems, items...)
 
 	return base.ContextMenu{
-		Open: menuOpen.Get,
+		Open:        menuOpen.Get,
+		NoLongPress: noLongPress,
+		AnchorAt:    menuAnchor.Get,
 		OnOpenChange: func(open bool, r base.Reason) {
 			if open {
 				m := msgAt()
@@ -268,6 +289,12 @@ func (a *App) adwMessageContextMenu(
 			menuOpen.Set(open)
 			if !open {
 				showPicker.Set(false)
+				if r == base.ReasonPressOutside {
+					a.suppressTouchMenuOnPress = true
+					cx.AfterFunc(0, func() {
+						a.suppressTouchMenuOnPress = false
+					})
+				}
 			}
 			if onOpenChange != nil {
 				onOpenChange(open, r)
@@ -537,6 +564,8 @@ func (a *App) adwUnifiedMessageContextMenu(
 		trigger,
 		target.Message,
 		reactWith,
+		target.NoLongPress,
+		target.OpenAt,
 		core.Func(func(menuCx *core.Scope) core.Node {
 			return a.renderMessageMenuSections(menuCx, a.buildMessageMenuSections(target))
 		}),

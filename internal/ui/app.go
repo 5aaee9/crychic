@@ -183,6 +183,9 @@ type App struct {
 	markSpaceReadFn func(context.Context, id.RoomID) (matrix.SpaceReadResult, error)
 	// messageOps counts in-flight pins, reaction toggles and resends.
 	messageOps *keyedValues[messageOp, int]
+	// suppressTouchMenuOnPress is set during pressOutside when a touch dismisses
+	// an open message context menu so the same tap does not open another row's menu.
+	suppressTouchMenuOnPress bool
 
 	// Optional hooks used in UI tests when a.matrix is nil.
 	reactionDetailsFn      func(roomID id.RoomID, eventID id.EventID, key string) matrix.ReactionDetails
