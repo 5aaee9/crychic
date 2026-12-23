@@ -401,16 +401,6 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 					if len(list) == 0 {
 						return core.Group{}
 					}
-					items := make([]core.Node, 0, len(list))
-					for _, id := range list {
-						modelID := id
-						items = append(items, a.adwContextMenuRadioItemFunc(
-							nil,
-							func() string { return modelID },
-							func() bool { return model.Get() == modelID },
-							func() { model.Set(modelID) },
-						))
-					}
 					trigger := core.View{
 						Tooltip: a.tooltipFunc(func() string { return locales.TranslationSelectModel(dropCx) }),
 						StyleFunc: func() core.Style {
@@ -439,7 +429,53 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						func() string { return locales.TranslationSelectModel(dropCx) },
 						"translation-model-"+initial.ID,
 						trigger,
-						core.Scroll{Style: core.Style{MaxHeight: core.Pt(uiPt(240))}, Children: items},
+						core.Func(func(menuCx *core.Scope) core.Node {
+							query := core.NewSignal(menuCx, "")
+							return core.View{
+								Style: core.Style{MinWidth: core.Pt(uiPt(240)), Gap: uiPt(4)},
+								Children: []core.Node{
+									core.View{
+										TestID: "translation-model-search-" + initial.ID,
+										Children: []core.Node{
+											a.adwSearchField(menuCx, query,
+												func() string { return locales.TranslationSearchModels(menuCx) },
+												func() string { return locales.TranslationSearchModels(menuCx) },
+												true, nil, query.Set, core.Edges{}),
+										},
+									},
+									core.Scroll{
+										Style: core.Style{MaxHeight: core.Pt(uiPt(240))},
+										Children: []core.Node{
+											core.Dynamic(func(listCx *core.Scope) core.Node {
+												q := strings.ToLower(strings.TrimSpace(query.Get()))
+												items := make([]core.Node, 0, len(list))
+												for _, id := range list {
+													if !strings.Contains(strings.ToLower(id), q) {
+														continue
+													}
+													modelID := id
+													items = append(items, a.adwContextMenuRadioItemFunc(
+														nil,
+														func() string { return modelID },
+														func() bool { return model.Get() == modelID },
+														func() { model.Set(modelID) },
+													))
+												}
+												if len(items) == 0 {
+													return core.Text{
+														ContentFunc: func() string { return locales.TranslationNoMatchingModels(listCx) },
+														StyleFunc: func() core.Style {
+															return core.Style{Padding: core.All(uiPt(8)), FontSize: uiPt(13), Color: a.roles().TextMuted}
+														},
+													}
+												}
+												return core.Group(items)
+											}),
+										},
+									},
+								},
+							}
+						}),
 					)
 				}),
 				core.View{

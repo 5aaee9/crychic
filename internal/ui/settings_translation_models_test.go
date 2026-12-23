@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -158,6 +159,96 @@ func TestTranslationModelSettingsSelectSaveAndProbe(t *testing.T) {
 	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
 	ui.Settle()
 	ui.Find("text:测试连接")
+}
+
+func TestTranslationModelSettingsSearch(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/models" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		models := []map[string]string{
+			{"id": "gpt-4o"},
+			{"id": "gpt-4o-mini"},
+			{"id": "vendor/custom-model"},
+			{"id": "text-embedding-3-small"},
+		}
+		for i := range 40 {
+			models = append(models, map[string]string{"id": fmt.Sprintf("model-%02d", i)})
+		}
+		json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"data": models})
+	}))
+	defer server.Close()
+
+	prefs := config.DefaultPreferences()
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), nil)
+	app.translationSecrets = &secretstoretest.Memory{}
+	initial := config.TranslationProviderPrefs{
+		ID: providers.OpenAICompatibleID, Kind: providers.OpenAICompatibleID,
+		Endpoint: server.URL + "/v1", Model: "gpt-4o",
+	}
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		app.rootCx = cx
+		app.initTranslation(cx, prefs.Translation)
+		return (&settingsState{app: app, cx: cx}).translationProviderConfig(cx, initial)
+	}, nsgotest.Size(500, 900))
+	ui.Settle()
+	ui.Type("role:textbox >> nth=1", "synthetic-settings-key")
+	ui.Press("id:translation-refresh-models-openai-compatible")
+	settleTranslation(t, ui, "text:Connected")
+
+	const menu = "id:translation-model-openai-compatible"
+	const search = "id:translation-model-search-openai-compatible"
+	ui.Press(menu)
+	ui.Settle()
+	ui.Find("role:menu >> text:gpt-4o-mini")
+	ui.Find("role:menu >> text:vendor/custom-model")
+	ui.ScrollIntoView("role:menu >> text:vendor/custom-model")
+	ui.Settle()
+	ui.Type(search, " GPT-4O ")
+	ui.Settle()
+	ui.Find("role:menu >> text:gpt-4o-mini")
+	if ui.Exists("role:menu >> text:vendor/custom-model") {
+		t.Fatal("model search did not hide non-matching model")
+	}
+
+	ui.Clear(search)
+	ui.Type(search, "missing")
+	ui.Settle()
+	ui.Find("text:No matching models")
+	if got := ui.Find("role:textbox >> nth=2").Text; got != "gpt-4o" {
+		t.Fatalf("search changed selected model to %q", got)
+	}
+	if ui.Exists("role:menu >> text:gpt-4o-mini") {
+		t.Fatal("empty search results still show a model")
+	}
+	ui.Press("label:Clear filter")
+	ui.Settle()
+	ui.Find("role:menu >> text:vendor/custom-model")
+
+	ui.Type(search, "CUSTOM")
+	ui.Settle()
+	ui.Press("role:menu >> text:vendor/custom-model")
+	ui.Settle()
+
+	// Reopening the picker starts with a fresh search, not the previous filter.
+	ui.Press(menu)
+	ui.Settle()
+	ui.Find("role:menu >> text:gpt-4o-mini")
+	ui.Find("role:menu >> text:vendor/custom-model")
+	ui.Key("escape")
+	ui.Settle()
+	if ui.Exists("role:menu") {
+		t.Fatal("Escape did not dismiss the model picker")
+	}
+
+	ui.Press("id:translation-save-service")
+	settleTranslation(t, ui, "text:Access key saved")
+	saved := app.prefsStore.Get().Translation
+	if len(saved.Providers) != 1 || saved.Providers[0].Model != "vendor/custom-model" {
+		t.Fatalf("saved translation prefs = %+v", saved)
+	}
 }
 
 type fakeAppleUIProvider struct{}
