@@ -197,8 +197,15 @@ func (z *lightboxZoom) shrink(cx *core.Scope) bool {
 	if a.lightboxOrigin == nil || core.Untracked(cx, cx.Env().ReduceMotion) || !z.canShrink() {
 		return false
 	}
+	if f := z.flight.GetUntracked(); f != nil {
+		// Closed mid flight: the stage's own picture fades with the viewer.
+		if !f.out {
+			z.land()
+		}
+		return false
+	}
 	o := a.lightboxOrigin.GetUntracked()
-	if o == nil || o.target != a.lightbox.GetUntracked() || z.flight.GetUntracked() != nil {
+	if o == nil || o.target != a.lightbox.GetUntracked() {
 		return false
 	}
 	stage, ok := z.stage.Bounds()
