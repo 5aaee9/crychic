@@ -1081,7 +1081,7 @@ settingsDevFormatChecking: Checking
 settingsDevFormatSupported: Supported
 settingsDevFormatMaybe: Known only when opened
 settingsDevFormatUnsupported: Not supported
-settingsDevGroupSimulation: Simulate Faults
+settingsDevGroupSimulation: Simulation
 settingsDevSimConnection: Simulate Poor Connection
 settingsDevSimServer: Simulate Poor Server
 settingsDevSimOff: Off
@@ -1093,6 +1093,9 @@ settingsDevSimServerFailing: Failing (5xx)
 settingsDevSimServerSilent: Unresponsive
 settingsDevSimServerGarbled: Garbled responses
 settingsSimulationBanner: Simulating network faults
+settingsDevMouseAsTouch: Treat Mouse as Touch
+settingsDevMouseAsTouchDesc: The left button presses, drags and lifts like a finger, for trying touch input. Ends when the app quits.
+settingsMouseAsTouchBanner: Mouse acts as touch
 settingsDevGroupMediaMemory: Memory
 settingsDevMemoryUsage: Memory Usage
 settingsDevMemorySummary: "Go live {heap} · Media cache {media}"

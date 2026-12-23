@@ -152,6 +152,53 @@ func TestDeveloperSimulationControls(t *testing.T) {
 	}
 }
 
+func TestDeveloperMouseAsTouch(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop, CanUseMouseAsTouch: true}))
+
+	a.openSettingsTab("development")
+	app.Settle()
+	if app.Exists("text:Mouse acts as touch") {
+		t.Fatal("touch banner shown with the mouse a mouse")
+	}
+	app.Press(`label:"Treat Mouse as Touch"`)
+	app.Settle()
+	if !app.MouseAsTouch {
+		t.Fatal("the platform was not asked to make the mouse a touch")
+	}
+	root := a.chatRootScope()
+	if !core.Untracked(root, func() bool { return touchInput(root) }) {
+		t.Fatal("input is not touch while the mouse acts as touch")
+	}
+	app.Find("text:Mouse acts as touch")
+	if app.Find("id:settings-dev-reset").Props.Disabled {
+		t.Fatal("reset disabled while the mouse acts as touch")
+	}
+
+	app.Press("id:settings-dev-reset")
+	app.Settle()
+	if app.MouseAsTouch {
+		t.Fatal("reset left the mouse a touch")
+	}
+	if core.Untracked(root, func() bool { return touchInput(root) }) {
+		t.Fatal("input is still touch after the reset")
+	}
+	if app.Exists("text:Mouse acts as touch") {
+		t.Fatal("touch banner still shown after the reset")
+	}
+}
+
+func TestDeveloperMouseAsTouchHiddenWhereUnsupported(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSMacOS, Idiom: core.IdiomDesktop}))
+
+	a.openSettingsTab("development")
+	app.Settle()
+	if app.Exists(`text:"Treat Mouse as Touch"`) {
+		t.Fatal("mouse-as-touch switch shown where the platform cannot")
+	}
+}
+
 func TestDeveloperMemoryLimitControls(t *testing.T) {
 	t.Cleanup(func() { applyGoMemoryLimit(false, 0) })
 	dir := t.TempDir()

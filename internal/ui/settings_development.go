@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"github.com/rs/zerolog"
@@ -33,6 +34,9 @@ func (s *settingsState) developmentSettingsModified() bool {
 	if a.netFault != nil && !a.netFault.Get().Off() {
 		return true
 	}
+	if desktop.MouseAsTouch(s.cx) {
+		return true
+	}
 	if a.memoryLimitEnabled != nil && a.memoryLimitEnabled.Get() != defaults.MemoryLimitEnabled {
 		return true
 	}
@@ -55,6 +59,9 @@ func (a *App) resetDevelopmentSettings() {
 	a.applyLogLevel(zerolog.InfoLevel)
 	a.savePrefs(func(p *config.Preferences) { p.LogLevel = "" })
 	a.setNetFault(netfault.Config{})
+	if root := a.chatRootScope(); root != nil {
+		desktop.SetMouseAsTouch(root, false)
+	}
 	a.setMemoryLimitEnabled(defaults.MemoryLimitEnabled)
 	a.setMemoryLimitMB(defaults.MemoryLimitMB)
 	a.setMediaMemory(defaults.MemoryCacheMB, defaults.MemoryCacheItems)
@@ -271,8 +278,9 @@ func serverSimLabel(cx *core.Scope, s netfault.Server) string {
 	return locales.SettingsDevSimOff(cx)
 }
 
-// simulationGroup picks the link and homeserver faults to simulate. The
-// choice lasts until the app quits.
+// simulationGroup picks the link and homeserver faults to simulate, and
+// whether the mouse acts as touch where the platform can make it. The choices
+// last until the app quits.
 func (s *settingsState) simulationGroup(cx *core.Scope) core.Node {
 	rows := func(choices int, label func(int) string, active func(int) bool, selectChoice func(int)) []core.Node {
 		items := make([]core.Node, 0, choices)
@@ -315,6 +323,19 @@ func (s *settingsState) simulationGroup(cx *core.Scope) core.Node {
 			"settings-sim-server",
 			serverItems...,
 		),
+		core.Show{
+			When: func() bool { return desktop.CanUseMouseAsTouch(cx) },
+			Then: func(cx *core.Scope) core.Node {
+				return withTestID(s.app.adwSwitchRowFunc(
+					cx,
+					func() string { return locales.SettingsDevMouseAsTouch(cx) },
+					func() string { return locales.SettingsDevMouseAsTouchDesc(cx) },
+					func() bool { return desktop.MouseAsTouch(cx) },
+					nil,
+					func(on bool) { desktop.SetMouseAsTouch(cx, on) },
+				), "settings-mouse-as-touch")
+			},
+		},
 	)
 }
 
@@ -332,66 +353,83 @@ func (a *App) setNetFault(c netfault.Config) {
 	}
 }
 
-// simulationBanner is a top-center pill shown while a network fault is
-// simulated, so the degraded run is not mistaken for a real failure.
-// Pressing it opens Developer settings, where the simulation is turned off.
+// simulationBanner shows a top-center pill for each simulation running, a
+// network fault or the mouse acting as touch, so the run is not mistaken for
+// a real failure or a touchscreen. Pressing one opens Developer settings,
+// where the simulation is turned off.
 func (a *App) simulationBanner(cx *core.Scope) core.Node {
+	faulty := func() bool { return a.netFault != nil && !a.netFault.Get().Off() }
+	touch := func() bool { return desktop.MouseAsTouch(cx) }
 	return core.Show{
-		When: func() bool { return a.netFault != nil && !a.netFault.Get().Off() },
+		When: func() bool { return faulty() || touch() },
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
-				Style: core.Style{
-					Position:       core.Absolute,
-					Top:            core.Pt(0),
-					Left:           core.Pt(0),
-					Right:          core.Pt(0),
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					PointerEvents:  core.PointerEventsNone,
+				StyleFunc: func() core.Style {
+					top := uiPt(core.Points(12))
+					if a.diagnosticState != nil && a.diagnosticState.Get() != diagnosticOff {
+						top = uiPt(52)
+					}
+					return core.Style{
+						Position:       core.Absolute,
+						Top:            core.Pt(0),
+						Left:           core.Pt(0),
+						Right:          core.Pt(0),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						PointerEvents:  core.PointerEventsNone,
+						Padding:        core.Edges{Top: top},
+						Gap:            uiPt(6),
+					}
 				},
 				Children: []core.Node{
-					core.View{
-						OnPress:       func(core.PressEvent) { a.openSettingsTab("development") },
-						PointerEvents: core.PointerEventsOn,
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							top := uiPt(core.Points(12))
-							if a.diagnosticState != nil && a.diagnosticState.Get() != diagnosticOff {
-								top = uiPt(52)
-							}
-							return core.Style{
-								Background:   p.Accent,
-								Cursor:       core.CursorPointer,
-								CornerRadius: uiPt(999),
-								Padding:      edgesXY(uiPt(14), uiPt(6)),
-								Margin:       core.Edges{Top: top},
-								Direction:    core.Row,
-								AlignItems:   core.AlignCenter,
-								Gap:          uiPt(8),
-								Hover:        &core.Style{Background: p.AccentHover},
-							}
-						},
-						Children: []core.Node{
-							core.Icon{
-								SVG: lucide.Cable(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().OnAccent}
-								},
-							},
-							core.Text{
-								ContentFunc: func() string { return locales.SettingsSimulationBanner(cx) },
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Color:      a.roles().OnAccent,
-										FontSize:   uiPt(13),
-										FontWeight: core.FontWeightMedium,
-									}
-								},
-							},
-						},
-					},
+					core.Show{When: faulty, Then: func(cx *core.Scope) core.Node {
+						return a.simulationPill(lucide.Cable(), func() string { return locales.SettingsSimulationBanner(cx) })
+					}},
+					core.Show{When: touch, Then: func(cx *core.Scope) core.Node {
+						return a.simulationPill(lucide.Pointer(), func() string { return locales.SettingsMouseAsTouchBanner(cx) })
+					}},
 				},
 			}
+		},
+	}
+}
+
+// simulationPill is one of simulationBanner's pills: icon and text on the
+// accent, opening Developer settings when pressed.
+func (a *App) simulationPill(icon *core.SVG, text func() string) core.Node {
+	return core.View{
+		OnPress:       func(core.PressEvent) { a.openSettingsTab("development") },
+		PointerEvents: core.PointerEventsOn,
+		StyleFunc: func() core.Style {
+			p := a.roles()
+			return core.Style{
+				Background:   p.Accent,
+				Cursor:       core.CursorPointer,
+				CornerRadius: uiPt(999),
+				Padding:      edgesXY(uiPt(14), uiPt(6)),
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          uiPt(8),
+				Hover:        &core.Style{Background: p.AccentHover},
+			}
+		},
+		Children: []core.Node{
+			core.Icon{
+				SVG: icon,
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: uiPt(13), Color: a.roles().OnAccent}
+				},
+			},
+			core.Text{
+				ContentFunc: text,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Color:      a.roles().OnAccent,
+						FontSize:   uiPt(13),
+						FontWeight: core.FontWeightMedium,
+					}
+				},
+			},
 		},
 	}
 }

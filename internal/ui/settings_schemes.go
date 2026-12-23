@@ -221,7 +221,7 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				op := core.Alpha(1)
-				if cx.Env().Desktop() && !hovered() {
+				if !touchInput(cx) && !hovered() {
 					op = core.Alpha(0)
 				}
 				return core.Style{

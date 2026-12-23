@@ -514,7 +514,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 															optRef.Reveal(core.RevealOptions{Vertical: core.ScrollAlignNearest})
 														}
 													})
-													desktop := core.Untracked(itemCx, itemCx.Env().Desktop)
+													desktop := !core.Untracked(itemCx, func() bool { return touchInput(itemCx) })
 													downed := false
 													return core.View{
 														Ref:       &optRef,

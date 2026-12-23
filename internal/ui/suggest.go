@@ -614,7 +614,7 @@ func (a *App) composerSuggestPopup(
 											rowRef.Reveal(core.RevealOptions{Vertical: core.ScrollAlignNearest})
 										}
 									})
-									desktop := core.Untracked(rowCx, rowCx.Env().Desktop)
+									desktop := !core.Untracked(rowCx, func() bool { return touchInput(rowCx) })
 									downed := false
 									return core.View{
 										Ref:       &rowRef,

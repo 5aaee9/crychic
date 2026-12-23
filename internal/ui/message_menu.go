@@ -858,7 +858,7 @@ func (a *App) adwReactionPillContextMenu(
 			},
 			OnContextMenu: func(core.ContextMenuEvent) { openMenu() },
 			OnTouch: func(e core.TouchEvent) {
-				if cx.Env().Desktop() || len(e.Touches) == 0 {
+				if !core.Untracked(cx, func() bool { return touchInput(cx) }) || len(e.Touches) == 0 {
 					return
 				}
 				at := e.Touches[0].PagePosition
@@ -905,7 +905,7 @@ func (a *App) adwReactionPillContextMenu(
 					StyleFunc:      a.adwMenuPopupStyle,
 					Children:       items,
 				}
-				if core.Untracked(popCx, popCx.Env().Desktop) {
+				if !core.Untracked(popCx, func() bool { return touchInput(popCx) }) {
 					return popup
 				}
 				backdrop := core.Overlay{

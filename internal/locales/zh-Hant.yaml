@@ -912,7 +912,7 @@ settingsDevFormatChecking: 正在檢查
 settingsDevFormatSupported: 支援
 settingsDevFormatMaybe: 開啟時才能確定
 settingsDevFormatUnsupported: 不支援
-settingsDevGroupSimulation: 模擬故障
+settingsDevGroupSimulation: 模擬
 settingsDevSimConnection: 模擬劣質連線
 settingsDevSimServer: 模擬劣質伺服器
 settingsDevSimOff: 關閉
@@ -924,6 +924,9 @@ settingsDevSimServerFailing: 故障（5xx）
 settingsDevSimServerSilent: 無響應
 settingsDevSimServerGarbled: 響應損壞
 settingsSimulationBanner: 正在模擬網路故障
+settingsDevMouseAsTouch: 把滑鼠當作觸控
+settingsDevMouseAsTouchDesc: 左鍵的按下、拖曳和放開都按手指處理，用來除錯觸控操作。結束應用程式後恢復。
+settingsMouseAsTouchBanner: 滑鼠正被當作觸控
 settingsDevGroupMediaMemory: 記憶體
 settingsDevMemoryUsage: 記憶體佔用
 settingsDevMemorySummary: "Go 存活 {heap} · 媒體快取 {media}"

@@ -85,7 +85,7 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 					a.toggleRightPane(emojiRightPane)
 					return
 				}
-				if core.Untracked(cx, cx.Env().Desktop) {
+				if !core.Untracked(cx, func() bool { return touchInput(cx) }) {
 					// The card may already be up from hovering: a press pins it.
 					setOpen(true, true)
 					return
