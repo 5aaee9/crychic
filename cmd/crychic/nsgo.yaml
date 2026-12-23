@@ -14,6 +14,11 @@ apple:
     NSMicrophoneUsageDescription: Crychic uses the microphone for voice calls and voice messages.
 windows:
   publisher: Crychic Contributors
+android:
+  # Calls switch the audio mode and route with MODIFY_AUDIO_SETTINGS.
+  permissions: [POST_NOTIFICATIONS, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, CAMERA]
+  # Backups would carry the message databases off the device.
+  allow_backup: false
 i18n:
   dir: ../../internal/locales
   source: en
