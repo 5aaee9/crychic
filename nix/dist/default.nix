@@ -30,7 +30,13 @@ pkgs.lib.mapAttrs
         pacman = callTarget ./linux/pacman.nix { inherit tarball; };
       };
       windows.setup = callTarget ./windows/installer.nix { };
-      android.apk = callTarget ./android/apk.nix { };
+      android = {
+        apk = callTarget ./android/apk.nix { };
+        apk-debug = callTarget ./android/apk.nix {
+          pname = "crychic-apk-debug";
+          appID = "moe.crychic.debugapp";
+        };
+      };
     }
     .${unwrapped.os}
   )

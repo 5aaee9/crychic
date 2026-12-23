@@ -2,11 +2,13 @@
   lib,
   stdenvNoCC,
   crychic-unwrapped,
+  pname ? "crychic-apk",
+  appID ? "moe.crychic.app",
 }:
 
 # Unsigned: the signing key never enters a derivation.
 stdenvNoCC.mkDerivation (finalAttrs: {
-  pname = "crychic-apk";
+  inherit pname;
   inherit (finalAttrs.passthru.unwrapped) version;
 
   __structuredAttrs = true;
@@ -34,7 +36,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   passthru = {
     unwrapped = crychic-unwrapped;
-    appID = "moe.crychic.app";
+    inherit appID;
     # SHA-256 of the certificate every release is signed with.
     certificate = "1cac13071b543bc49337f9bef33c997544811b71e34f4664431d477ca4c0bb44";
   };

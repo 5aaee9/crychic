@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Sign an unsigned Crychic APK with the debug key and install it over adb.
+# apksigner, adb and keytool come from nixpkgs through nix shell.
+set -euo pipefail
+
+if [[ $# != 1 ]]; then
+  apk=$(nix build .\#crychic-apk-debug-aarch64-android --print-out-paths --no-link)/crychic.apk
+else
+  apk=$(realpath -e -- "$1")
+fi
+
+keystore="${DEBUG_KEYSTORE:-$HOME/.android/debug.keystore}"
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+
+if [[ ! -f $keystore ]]; then
+  echo "creating debug keystore: $keystore" >&2
+  mkdir -p "$(dirname "$keystore")"
+  nix shell nixpkgs#jdk_headless -c keytool -genkeypair -keystore "$keystore" \
+    -alias androiddebugkey -storepass android -keypass android \
+    -keyalg RSA -keysize 2048 -validity 10000 \
+    -dname "CN=Android Debug,O=Android,C=US"
+fi
+
+nix shell nixpkgs#apksigner nixpkgs#android-tools -c apksigner sign --ks "$keystore" \
+  --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android \
+  --alignment-preserved true --v4-signing-enabled false \
+  --out "$work/signed.apk" "$apk"
+
+nix shell nixpkgs#android-tools -c adb install -r "$work/signed.apk"
