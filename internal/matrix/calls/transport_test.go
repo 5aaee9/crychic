@@ -68,8 +68,9 @@ func TestParseRTCSupport(t *testing.T) {
 		{"unstable", unstable, delayedOK, RTCUnstable, nil},
 		{"stable flags", unstableLK, delayedOK, RTCStable, nil},
 		{"v1.20 without flags", v120, delayedOK, RTCStable, nil},
-		{"partial", partial, delayed.Support{}, RTCUnstable, []RTCFeature{RTCFeatureStickyEvents, RTCFeatureDelayedEvents}},
-		{"none", none, delayed.Support{}, RTCUnsupported, []RTCFeature{RTCFeatureMatrixRTC, RTCFeatureStickyEvents, RTCFeatureDelayedEvents}},
+		{"no delayed events", v120, delayed.Support{}, RTCStable, nil},
+		{"partial", partial, delayed.Support{}, RTCUnstable, []RTCFeature{RTCFeatureStickyEvents}},
+		{"none", none, delayed.Support{}, RTCUnsupported, []RTCFeature{RTCFeatureMatrixRTC, RTCFeatureStickyEvents}},
 	}
 	for _, tc := range tests {
 		got := ParseRTCSupport(tc.versions, tc.delayed)

@@ -39,7 +39,6 @@ type RTCFeature uint8
 const (
 	RTCFeatureMatrixRTC RTCFeature = iota + 1
 	RTCFeatureStickyEvents
-	RTCFeatureDelayedEvents
 )
 
 // RTCSupport says whether calls work on this account and what is missing.
@@ -53,7 +52,9 @@ type RTCSupport struct {
 // Available reports whether nothing a call needs is missing, apart from an SFU.
 func (r RTCSupport) Available() bool { return len(r.Missing) == 0 }
 
-// ParseRTCSupport reads calling support from /versions and the delayed events support.
+// ParseRTCSupport reads calling support from /versions and the delayed events
+// support. Calls need no delayed events, which only make a crashed device
+// leave sooner.
 func ParseRTCSupport(versions *mautrix.RespVersions, support delayed.Support) RTCSupport {
 	out := RTCSupport{Delayed: support}
 	switch {
@@ -66,9 +67,6 @@ func ParseRTCSupport(versions *mautrix.RespVersions, support delayed.Support) RT
 	}
 	if !versions.Supports(msc.StickyEventsFeature) {
 		out.Missing = append(out.Missing, RTCFeatureStickyEvents)
-	}
-	if !support.Available() {
-		out.Missing = append(out.Missing, RTCFeatureDelayedEvents)
 	}
 	return out
 }

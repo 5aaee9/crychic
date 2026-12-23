@@ -50,12 +50,12 @@ func TestDiagnoseServer(t *testing.T) {
 			want: []got{{CauseNoCallSignaling, 0}, {CauseNoSlidingSync, 0}},
 		},
 		{
-			name: "every missing call feature is unavailable",
+			name: "missing call features, and delayed events degrade calls",
 			info: ServerInfo{
 				Versions:     &ServerVersions{SlidingSync: true},
 				Capabilities: &ServerCapabilityInfo{},
 				RTC: ServerRTC{
-					Support:      calls.RTCSupport{API: calls.RTCUnstable, Missing: []calls.RTCFeature{calls.RTCFeatureStickyEvents, calls.RTCFeatureDelayedEvents}},
+					Support:      calls.RTCSupport{API: calls.RTCUnstable, Missing: []calls.RTCFeature{calls.RTCFeatureStickyEvents}},
 					MediaChecked: true,
 				},
 				Endpoints: endpoints,
@@ -67,7 +67,7 @@ func TestDiagnoseServer(t *testing.T) {
 			info: ServerInfo{
 				Remote:   true,
 				Versions: &ServerVersions{SlidingSync: true},
-				RTC:      ServerRTC{Support: calls.RTCSupport{API: calls.RTCStable, Missing: []calls.RTCFeature{calls.RTCFeatureDelayedEvents}}},
+				RTC:      ServerRTC{Support: calls.RTCSupport{API: calls.RTCStable}},
 			},
 		},
 	}

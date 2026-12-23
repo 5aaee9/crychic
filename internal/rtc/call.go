@@ -158,7 +158,7 @@ func (c *Controller) update(fn func(st *state.ActiveCall)) {
 
 // Availability says why a call cannot start here, or CallFailureNone.
 func Availability(cx *core.Scope, svc *calls.Calls) (state.CallFailure, []calls.RTCFeature) {
-	if sup := svc.RTCSupport(); !sup.Delayed.Available() {
+	if sup := svc.RTCSupport(); !sup.Available() {
 		return state.CallFailureServer, sup.Missing
 	}
 	if !voice.Supported(cx) {
@@ -224,8 +224,6 @@ func FeatureKey(f calls.RTCFeature) string {
 	switch f {
 	case calls.RTCFeatureStickyEvents:
 		return "sticky"
-	case calls.RTCFeatureDelayedEvents:
-		return "delayed"
 	default:
 		return "rtc"
 	}

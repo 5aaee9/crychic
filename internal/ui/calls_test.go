@@ -226,7 +226,6 @@ func TestHeaderCallButtonHiddenWithoutServerSupport(t *testing.T) {
 	support := calls.RTCSupport{Missing: []calls.RTCFeature{
 		calls.RTCFeatureMatrixRTC,
 		calls.RTCFeatureStickyEvents,
-		calls.RTCFeatureDelayedEvents,
 	}}
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.rtcSupportFn = func() calls.RTCSupport { return support }

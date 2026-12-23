@@ -2756,7 +2756,6 @@ callFailed: 通話失敗
 callFailedServer: "你的伺服器無法承載通話。缺少：{features}"
 callFeatureRTC: 通話
 callFeatureSticky: 持續的通話狀態
-callFeatureDelayed: 斷線自動離開
 callFailedNoSFU: 你的伺服器未提供通話服務
 callFailedNotEnabled: 此房間未開啟通話
 callFailedAudio: 無法使用麥克風

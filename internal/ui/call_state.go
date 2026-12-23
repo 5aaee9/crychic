@@ -462,8 +462,6 @@ func (a *App) callFailureText(msgs locales.Messages, st state.ActiveCall) string
 			switch m {
 			case "sticky":
 				names = append(names, msgs.CallFeatureSticky())
-			case "delayed":
-				names = append(names, msgs.CallFeatureDelayed())
 			default:
 				names = append(names, msgs.CallFeatureRTC())
 			}

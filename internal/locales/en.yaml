@@ -3011,7 +3011,6 @@ callFailed: Call failed
 callFailedServer: "Your server cannot host calls. Missing: {features}"
 callFeatureRTC: calls
 callFeatureSticky: lasting call state
-callFeatureDelayed: leaving on disconnect
 callFailedNoSFU: Your server offers no call service
 callFailedNotEnabled: Calls are turned off in this room
 callFailedAudio: The microphone is not available

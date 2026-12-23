@@ -2754,7 +2754,6 @@ callFailed: 通話に失敗しました
 callFailedServer: "サーバーに必要な機能（{features}）がないため、通話を利用できません。"
 callFeatureRTC: 通話
 callFeatureSticky: 通話状態の維持
-callFeatureDelayed: 切断時の自動退出
 callFailedNoSFU: サーバーに通話サービスがありません
 callFailedNotEnabled: このルームでは通話が無効になっています
 callFailedAudio: マイクを利用できません

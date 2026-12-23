@@ -90,9 +90,11 @@ type CallSession struct {
 	// InitialTurn holds TURN credentials prefetched during BeginCall when relay-only is enabled.
 	InitialTurn *mautrix.RespTurnServer
 
-	sig      callSignaler
-	maxDelay time.Duration
-	now      func() time.Time
+	sig callSignaler
+	// delayedLeave is whether the homeserver can schedule the leave.
+	delayedLeave bool
+	maxDelay     time.Duration
+	now          func() time.Time
 
 	mu            sync.Mutex
 	announced     bool
@@ -147,8 +149,13 @@ func (c *CallSession) leaveContent(code string) rtcwire.Membership {
 	return rtcwire.Leave(c.slot.id, c.MemberID, code)
 }
 
-// armLeave schedules the delayed leave, handing it to the homeserver when it can.
+// armLeave schedules the delayed leave, handing it to the homeserver when it
+// can. Without delayed events there is none, and a crashed device stays in
+// the call until its membership stops being sticky.
 func (c *CallSession) armLeave(ctx context.Context) error {
+	if !c.delayedLeave {
+		return nil
+	}
 	if c.SFU.URL != "" && c.SFU.ServerName == "" {
 		delay := callDelegatedLeaveDelay
 		if c.maxDelay > 0 {
@@ -444,9 +451,10 @@ func (s *Calls) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, route 
 		FullMeshRelayOnly: fullMeshRelayOnly,
 		InitialTurn:       initialTurn,
 
-		superseded: s.ownDeviceMembers(ctx, roomID, members),
-		maxDelay:   sup.Delayed.MaxDelay,
-		now:        time.Now,
+		superseded:   s.ownDeviceMembers(ctx, roomID, members),
+		delayedLeave: sup.Delayed.Available(),
+		maxDelay:     sup.Delayed.MaxDelay,
+		now:          time.Now,
 	}
 	if borrowedToken != "" {
 		c.pendingToken.Store(&borrowedToken)

@@ -66,7 +66,7 @@ func (f *fakeSignaler) delegateLeave(_ context.Context, req *mautrix.ReqRTCLivek
 }
 
 func newTestCall(sig *fakeSignaler, sfu CallSFU, now *time.Time) *CallSession {
-	return &CallSession{slot: callSlotState{id: rtcwire.ElementSlot}, RoomID: "!r:x", MemberID: "m1", SFU: sfu, sig: sig, now: func() time.Time { return *now }}
+	return &CallSession{slot: callSlotState{id: rtcwire.ElementSlot}, RoomID: "!r:x", MemberID: "m1", SFU: sfu, sig: sig, delayedLeave: true, now: func() time.Time { return *now }}
 }
 
 func TestCallMembershipDelegated(t *testing.T) {
@@ -121,6 +121,27 @@ func TestCallMembershipRemoteSFUAndRejoin(t *testing.T) {
 	sig.restartErr = delayed.ErrNotFound
 	c.tickLocked(t.Context())
 	want := []string{"schedule delayed_leave 20s", "member join", "restart d1", "schedule delayed_leave 20s", "member join"}
+	if !slices.Equal(sig.log, want) {
+		t.Fatalf("got %q\nwant %q", sig.log, want)
+	}
+}
+
+func TestCallMembershipWithoutDelayedEvents(t *testing.T) {
+	t.Parallel()
+	now := stickyNow
+	sig := &fakeSignaler{}
+	c := newTestCall(sig, CallSFU{URL: "wss://own"}, &now)
+	c.delayedLeave = false
+	if err := c.announceLocked(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	c.tickLocked(t.Context())
+	now = now.Add(callMemberSticky - callMemberRenewEarly)
+	c.tickLocked(t.Context())
+	if err := c.Leave(t.Context(), LeaveReasonLeave); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"member join", "member join", "member leave"}
 	if !slices.Equal(sig.log, want) {
 		t.Fatalf("got %q\nwant %q", sig.log, want)
 	}

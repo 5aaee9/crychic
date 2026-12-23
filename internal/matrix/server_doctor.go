@@ -28,7 +28,8 @@ const (
 	CauseNoCallMedia
 	// CauseNoStickyEvents: call memberships need sticky events.
 	CauseNoStickyEvents
-	// CauseNoDelayedEvents: joining needs a delayed leave.
+	// CauseNoDelayedEvents: a device that drops out of a call stays listed
+	// until its membership expires.
 	CauseNoDelayedEvents
 	// CauseNoSlidingSync: sync falls back to the slower full sync.
 	CauseNoSlidingSync
@@ -77,7 +78,7 @@ func DiagnoseServer(info *ServerInfo) []ServerFinding {
 				add(ServerFeatureCalls, ServerFindingUnavailable, CauseNoStickyEvents, versionsEP)
 			}
 			if !info.Remote && info.Capabilities != nil && !rtc.Delayed.Available() {
-				add(ServerFeatureCalls, ServerFindingUnavailable, CauseNoDelayedEvents, info.endpointIndex("/capabilities"))
+				add(ServerFeatureCalls, ServerFindingDegraded, CauseNoDelayedEvents, info.endpointIndex("/capabilities"))
 			}
 		}
 		if !info.Versions.SlidingSync {
