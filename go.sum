@@ -40,6 +40,8 @@ github.com/containerd/errdefs v1.0.0 h1:tg5yIfIlQIrxYtu9ajqY42W3lpS19XqdxRQeEwYG
 github.com/containerd/errdefs v1.0.0/go.mod h1:+YBYIdtsnF4Iw6nWZhJcqGSg/dwvV7tyJ/kCkyJ2k+M=
 github.com/containerd/errdefs/pkg v0.3.0 h1:9IKJ06FvyNlexW690DXuQNx2KA2cUJXx151Xdx3ZPPE=
 github.com/containerd/errdefs/pkg v0.3.0/go.mod h1:NJw6s9HwNuRhnjJhM7pylWwMyAkmCQvQ4GpJHEqRLVk=
+github.com/crychic-dev/anet v0.0.0-20261223130250-489cc85f882f h1:HUTdEF9u01y7C5YIR6txhkAFDX+LoPE1JkM1DwadySA=
+github.com/crychic-dev/anet v0.0.0-20261223130250-489cc85f882f/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 github.com/crychic-dev/mautrix-go v0.0.0-20261223045430-987bbd904104 h1:566X0DgG/F/SKOE4mK64HK1F2KTWdXuN4K277AQSqYo=
 github.com/crychic-dev/mautrix-go v0.0.0-20261223045430-987bbd904104/go.mod h1:egmQnfjLehIkYe8BedVTaRqUbYQECliLeHTtOLWO+k8=
 github.com/crychic-dev/nsgo v0.0.0-20261223123636-1822a0de1cd5 h1:GBOmouq/eYnf0oYuY4aZY51iyOodGBHDkCKAbNVGQ4k=

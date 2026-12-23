@@ -33,9 +33,14 @@ jobs:
       - name: Update Go modules
         run: |
           nix run .#update-nsgo
-          fork=github.com/crychic-dev/mautrix-go
-          version=$(nix develop --command go list -m -f '{{.Version}}' "$fork@crychic")
-          nix develop --command go mod edit -replace="maunium.net/go/mautrix=$fork@${version:?}"
+          for pair in \
+            maunium.net/go/mautrix=github.com/crychic-dev/mautrix-go \
+            github.com/wlynxg/anet=github.com/crychic-dev/anet; do
+            mod=${pair%%=*}
+            fork=${pair#*=}
+            version=$(nix develop --command go list -m -f '{{.Version}}' "$fork@crychic")
+            nix develop --command go mod edit -replace="$mod=$fork@${version:?}"
+          done
           nix run .#update-nilaway
           nix develop --command go get -u ./...
           nix develop --command go mod tidy

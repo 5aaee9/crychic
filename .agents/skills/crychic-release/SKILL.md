@@ -33,7 +33,7 @@ There is a single `stable-maintenance` branch maintaining the active stable line
 
 ## Go Fork Maintenance
 
-Applies to forks referenced by `replace` directives in `go.mod` (currently `crychic-dev/nsgo`, `crychic-dev/sqlite`, and `crychic-dev/mautrix-go`).
+Applies to forks referenced by `replace` directives in `go.mod` (currently `crychic-dev/nsgo`, `crychic-dev/sqlite`, `crychic-dev/mautrix-go`, and `crychic-dev/anet`).
 
 ### GC-Protection Tags
 

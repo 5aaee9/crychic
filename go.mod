@@ -131,7 +131,7 @@ tool (
 
 replace buf.build/go/protoyaml => ./internal/stub/protoyaml
 
-replace github.com/wlynxg/anet => ./internal/stub/anet
+replace github.com/wlynxg/anet => github.com/crychic-dev/anet v0.0.0-20261223130250-489cc85f882f
 
 replace github.com/fsnotify/fsnotify => ./internal/stub/fsnotify
 
