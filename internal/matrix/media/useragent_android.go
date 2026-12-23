@@ -6,35 +6,17 @@
 package media
 
 import (
-	"context"
-	"os/exec"
 	"strings"
-	"sync"
-	"time"
+
+	"crychic/internal/sysprop"
 )
 
-const getpropTimeout = 2 * time.Second
-
-var androidPlatform = sync.OnceValue(func() platformInfo {
-	ctx, cancel := context.WithTimeout(context.Background(), getpropTimeout)
-	defer cancel()
+func currentPlatform() platformInfo {
 	return platformInfo{
-		model:     androidModel(getprop(ctx, "ro.product.manufacturer"), getprop(ctx, "ro.product.model")),
+		model:     androidModel(sysprop.Get("ro.product.manufacturer"), sysprop.Get("ro.product.model")),
 		os:        "Android",
-		osVersion: getprop(ctx, "ro.build.version.release"),
+		osVersion: sysprop.Get("ro.build.version.release"),
 	}
-})
-
-func currentPlatform() platformInfo { return androidPlatform() }
-
-// getprop goes through the system binary because Go without cgo cannot call
-// bionic's __system_property_get.
-func getprop(ctx context.Context, name string) string {
-	out, err := exec.CommandContext(ctx, "/system/bin/getprop", name).Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
 }
 
 // androidModel joins maker and model as nsgo's Env.DeviceModel does on
