@@ -1011,7 +1011,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	if prefs.Language != "" {
 		cx.SetLocale(prefs.Language)
 	}
-	base.SetScrollbarTheme(cx, appScrollbarTheme(cx, 0))
+	cx.SetScrollbars(appScrollbarMaker(cx, 0))
 
 	initialSpace, initialRoom := id.RoomID(state.SpaceIDHome), a.initialRoom
 	if a.matrix != nil {
@@ -1223,7 +1223,7 @@ func (a *App) workspaceShown() bool {
 }
 
 func (a *App) rootContent(cx *core.Scope) core.Node {
-	base.SetScrollbarTheme(cx, appScrollbarTheme(cx, 0))
+	cx.SetScrollbars(appScrollbarMaker(cx, 0))
 	return core.Show{
 		When: func() bool { return a.startupState.Get() == startupDowngrade },
 		Then: func(cx *core.Scope) core.Node {

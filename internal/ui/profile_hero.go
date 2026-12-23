@@ -839,6 +839,24 @@ func (a *App) adwProfileAddressLine(address, presence core.Node) core.Node {
 	}
 }
 
+// noScrollbarMaker hides both platform-native and custom scrollbars on mobile
+// platforms by returning a non-nil empty Group (which sets HideIndicator=true
+// without mounting any scrollbar views).
+type noScrollbarMaker struct{}
+
+func (noScrollbarMaker) Scrollbar(*core.Scope, *core.Ref, bool) core.Node {
+	return core.Group{}
+}
+
+// appScrollbarMaker returns the app's scrollbar maker: disabled on Android and
+// iOS, and styled with appScrollbarTheme on desktop platforms.
+func appScrollbarMaker(cx *core.Scope, top core.Points) core.ScrollbarMaker {
+	if isMobilePlatform(cx) {
+		return noScrollbarMaker{}
+	}
+	return appScrollbarTheme(cx, top)
+}
+
 // appScrollbarTheme is the app's scroll bar look, its vertical track
 // starting top points down: a profile dialog's bar stays clear of the
 // title bar and close button the card collapses under.

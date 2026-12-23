@@ -1345,3 +1345,52 @@ func TestComposerHeightQuantizesSingleLineAndMultiline(t *testing.T) {
 		t.Errorf("clamped max height = %.1f, want %.1f", got, composerMaxH)
 	}
 }
+
+func TestMobilePlatformsDisableScrollbars(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		os       core.OS
+		wantHide bool
+	}{
+		{"android", core.OSAndroid, true},
+		{"ios", core.OSIOS, true},
+		{"linux", core.OSLinux, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rid := id.RoomID("!bars:example.org")
+			st := state.NewStore()
+			st.WithLock(func(s *state.Store) {
+				s.Account.LoggedIn = true
+				s.Account.Verified = true
+				s.Account.UserID = "@me:example.org"
+				s.Rooms[rid] = &state.Room{ID: rid, Name: "Bars"}
+				s.UpsertMessageLocked(rid, &state.Message{
+					EventID: "$m1", RoomID: rid, Sender: "@alice:example.org",
+					SenderName: "Alice", MsgType: "m.text", Body: "Hello",
+				})
+			})
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+			a.SetInitialRoom(rid)
+			app := nsgotest.Start(t, a.Root, nsgotest.Size(420, 760), nsgotest.Environment(core.Environment{
+				Locale: "en-US",
+				OS:     tc.os,
+			}))
+			app.Advance(0)
+			if a.isSinglePane() {
+				a.activePane.Set(paneChat)
+				app.Advance(0)
+			}
+			scroll := app.Find("id:chat-timeline-scroll")
+			if !scroll.Scroll.HideIndicator {
+				t.Fatalf("%s: expected HideIndicator=true on chat-timeline-scroll", tc.name)
+			}
+			// Bar host is the last child of the scroll view: on mobile it mounts zero
+			// scrollbar children; on desktop it mounts the custom Scrollbar view.
+			barHost := scroll.Children[len(scroll.Children)-1]
+			hasCustomBar := len(barHost.Children) > 0
+			if hasCustomBar == tc.wantHide {
+				t.Fatalf("%s: barHost children = %d, want empty=%v", tc.name, len(barHost.Children), tc.wantHide)
+			}
+		})
+	}
+}

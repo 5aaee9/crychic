@@ -547,7 +547,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 				Ref:      &scrollRef,
 				Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				OnScroll: ps.onScroll,
-				Bar:      appScrollbarTheme(cx, uiPt(profileBarHeight)),
+				Bar:      appScrollbarMaker(cx, uiPt(profileBarHeight)),
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						d := getUser()
