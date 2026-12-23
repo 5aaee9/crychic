@@ -568,12 +568,28 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	}
 
 	forwardNode := a.forwardAttribution(msgAt)
-	swipeX := core.NewAnimatedValue(cx, 0)
-	swipeProgress := core.NewSignal[float32](cx, 0)
+	swipe := newHorizontalSwipe(cx, horizontalSwipeConfig{
+		CanSwipeLeft: func() bool {
+			m := msgAt()
+			return m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID)
+		},
+		OnBegin: a.noteInput,
+		OnCommitLeft: func() {
+			m := msgAt()
+			if m == nil || m.EventID == "" {
+				return
+			}
+			cs := a.composerForMessage(m)
+			if slot.inThread {
+				cs = a.threadComposer
+			}
+			a.startReplyToMessage(cs, m)
+		},
+	})
 	rowHovered := core.NewSignal(cx, false)
 	swipeLeftFade := func() core.Node {
 		return core.Show{
-			When: func() bool { return swipeProgress.Get() > 0 },
+			When: func() bool { return swipe.Progress.Get() > 0 },
 			Then: func(*core.Scope) core.Node {
 				return core.View{
 					StyleFunc: func() core.Style {
@@ -592,7 +608,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							Left:          core.Pt(0),
 							Width:         core.Pt(uiPt(28)),
 							PointerEvents: core.PointerEventsNone,
-							Opacity:       core.Alpha(clamp01(swipeProgress.Get() * 3)),
+							Opacity:       core.Alpha(clamp01(swipe.Progress.Get() * 3)),
 							Gradients: []core.Gradient{{
 								Angle: 90,
 								Stops: []core.ColorStop{
@@ -654,7 +670,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									Direction:  core.Row,
 									AlignItems: core.AlignCenter,
 									Gap:        uiPt(7),
-									Animated:   &core.AnimatedStyle{TranslateX: swipeX},
+									Animated:   &core.AnimatedStyle{TranslateX: swipe.TranslateX},
 								},
 								Children: []core.Node{
 									// Individual interactive pill for the replied-to user
@@ -1823,89 +1839,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		}
 	}
 
-	const (
-		swipeReplyMinHorizRatio = float32(2.5) // ~21.8° cone from horizontal
-		swipeReplyThreshold     = core.Points(44)
-		swipeReplyMaxPull       = core.Points(56)
-	)
-	swipeArmed := core.NewSignal(cx, false)
-	var swipeActive bool
-	var swipeRawX float64
-
-	applySwipeDelta := func(dx core.Points) {
-		swipeRawX += float64(dx)
-		if swipeRawX > 0 {
-			swipeRawX = 0
-		}
-		maxPull := float64(uiPt(swipeReplyMaxPull))
-		threshold := float64(uiPt(swipeReplyThreshold))
-		visualX := core.RubberBandClamp(swipeRawX, -maxPull, 0, maxPull*1.5)
-		swipeX.Set(visualX)
-		swipeProgress.Set(clamp01(float32(-visualX / threshold)))
-		swipeArmed.Set(-visualX >= threshold)
-	}
-	resetSwipe := func(animate bool) {
-		swipeActive = false
-		swipeRawX = 0
-		if animate && !core.Untracked(cx, cx.Env().ReduceMotion) {
-			cx.StartAnimation(core.Spring(swipeX, 0, core.SpringConfig{Stiffness: 340, Damping: 32, Mass: 1}), nil)
-		} else {
-			swipeX.Set(0)
-		}
-		swipeProgress.Set(0)
-		swipeArmed.Set(false)
-	}
-	onRowWheel := func(ev core.WheelEvent) bool {
-		if !ev.Touchpad {
-			return false
-		}
-		m := msgAt()
-		canReply := m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID)
-		switch ev.Phase {
-		case core.GestureBegan:
-			if !canReply {
-				return false
-			}
-			a.noteInput()
-			swipeX.Stop()
-			swipeActive = true
-			swipeRawX = 0
-			if ev.Delta.X != 0 {
-				applySwipeDelta(ev.Delta.X)
-			}
-		case core.GestureChanged:
-			if !swipeActive {
-				return false
-			}
-			if !canReply {
-				resetSwipe(true)
-				return true
-			}
-			applySwipeDelta(ev.Delta.X)
-		case core.GestureEnded, core.GestureCancelled:
-			if !swipeActive {
-				return false
-			}
-			committed := ev.Phase == core.GestureEnded && swipeArmed.GetUntracked() && canReply
-			resetSwipe(true)
-			if committed {
-				cs := a.composerForMessage(m)
-				if slot.inThread {
-					cs = a.threadComposer
-				}
-				a.startReplyToMessage(cs, m)
-			}
-		}
-		return true
-	}
-
 	rowView := core.View{
-		TestID:  "message-row",
-		OnWheel: onRowWheel,
-		WheelActivation: core.WheelActivation{
-			TouchpadOnly:       true,
-			MinHorizontalRatio: swipeReplyMinHorizRatio,
-		},
+		TestID: "message-row",
 		OnMouseDown: func(e core.MouseButtonEvent) {
 			if a.backMouseButton(cx, e) {
 				return
@@ -2065,7 +2000,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							core.View{
 								Style: core.Style{
 									Gap:      uiPt(2),
-									Animated: &core.AnimatedStyle{TranslateX: swipeX},
+									Animated: &core.AnimatedStyle{TranslateX: swipe.TranslateX},
 								},
 								Children: []core.Node{
 									// Header: Sender + Timestamp (only for the first message in a group)
@@ -2515,7 +2450,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				},
 			},
 			core.Show{
-				When: func() bool { return swipeProgress.Get() > 0 },
+				When: func() bool { return swipe.Progress.Get() > 0 },
 				Then: func(*core.Scope) core.Node {
 					return core.View{
 						TestID: "message-swipe-reply-indicator",
@@ -2532,8 +2467,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							core.View{
 								StyleFunc: func() core.Style {
 									p := a.roles()
-									prog := swipeProgress.Get()
-									armed := swipeArmed.Get()
+									prog := swipe.Progress.Get()
+									armed := swipe.Armed.Get()
 									bg := p.Fill
 									scale := float32(0.7 + 0.3*prog)
 									if armed {
@@ -2557,7 +2492,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										StyleFunc: func() core.Style {
 											p := a.roles()
 											c := p.TextSecondary
-											if swipeArmed.Get() {
+											if swipe.Armed.Get() {
 												c = p.OnAccent
 											}
 											return core.Style{FontSize: uiPt(14), Color: c}
@@ -2608,6 +2543,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			},
 		},
 	}
+
+	swipe.Apply(&rowView)
 
 	return a.adwUnifiedMessageContextMenu(
 		cx,
