@@ -64,6 +64,46 @@ jobs:
               if: matrix.check != 'flake'
               run: nix build --print-build-logs --no-link .#checks.x86_64-linux.${{ matrix.check }}
 
+    nix-package:
+        name: nix-package (${{ matrix.system }})
+        needs: [guards, checks]
+        runs-on: ${{ matrix.runner }}
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - system: x86_64-linux
+                      runner: ubuntu-latest
+                    - system: aarch64-linux
+                      runner: ubuntu-24.04-arm
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: wimpysworld/nothing-but-nix@v12
+            - uses: NixOS/nix-installer-action@v1
+              with:
+                  extra-conf: |
+                      experimental-features = nix-command flakes
+            - uses: DeterminateSystems/magic-nix-cache-action@v15
+              with:
+                  use-flakehub: disabled
+                  diagnostic-endpoint: ""
+            - name: Build shared dependencies
+              run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules
+            # The package changes every release, so the hook must not fill the Actions cache with it.
+            - name: Build package
+              id: package
+              run: |
+                  path=$(nix build --print-build-logs --no-link --print-out-paths --option post-build-hook "" .#crychic)
+                  echo "path=$path" >> "$GITHUB_OUTPUT"
+            - uses: cachix/cachix-action@v18
+              with:
+                  name: crychic
+                  authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+                  skipAddingSubstituter: true
+                  pathsToPush: ${{ steps.package.outputs.path }}
+
     release:
         needs: [guards, checks]
         outputs:

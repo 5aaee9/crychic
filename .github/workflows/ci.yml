@@ -86,8 +86,17 @@ jobs:
       - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.${{ matrix.check }}
 
   build:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
+    name: build (${{ matrix.system }})
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: x86_64-linux
+            runner: ubuntu-latest
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
       - uses: wimpysworld/nothing-but-nix@v12
@@ -95,11 +104,25 @@ jobs:
         with:
           extra-conf: |
             experimental-features = nix-command flakes
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
+        with:
+          use-flakehub: disabled
+          diagnostic-endpoint: ""
+      - name: Build shared dependencies
+        run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules
+      # The package changes every commit, so the hook must not fill the Actions cache with it.
+      - name: Build package
+        id: package
+        run: |
+          path=$(nix build --print-build-logs --no-link --print-out-paths --option post-build-hook "" .#crychic)
+          echo "path=$path" >> "$GITHUB_OUTPUT"
       - uses: cachix/cachix-action@v18
+        if: github.event_name == 'push'
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: nix build --print-build-logs --no-link .#crychic
+          skipAddingSubstituter: true
+          pathsToPush: ${{ steps.package.outputs.path }}
 
   dist:
     name: dist (${{ matrix.platform }})
