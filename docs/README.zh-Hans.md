@@ -27,6 +27,7 @@
 [![AppImage](https://img.shields.io/badge/AppImage-454c5a?style=for-the-badge&logo=linux&logoColor=white)](install/linux.zh-Hans.md)
 [![macOS](https://img.shields.io/badge/macOS-454c5a?style=for-the-badge&logo=apple&logoColor=white)](install/macos.zh-Hans.md)
 [![Windows](https://img.shields.io/badge/Windows-454c5a?style=for-the-badge)](install/windows.zh-Hans.md)
+[![Android](https://img.shields.io/badge/Android-454c5a?style=for-the-badge&logo=android&logoColor=white)](install/android.zh-Hans.md)
 
 [![Nix](https://img.shields.io/badge/Nix-5277C3?style=flat-square&logo=nixos&logoColor=white)](install/nixos.zh-Hans.md)
 [![Debian](https://img.shields.io/badge/Debian-A81D33?style=flat-square&logo=debian&logoColor=white)](install/debian.zh-Hans.md)
