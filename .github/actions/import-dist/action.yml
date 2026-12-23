@@ -1,0 +1,18 @@
+name: Import dist packages
+description: Copy the packages the dist jobs uploaded into the Nix store.
+inputs:
+  pattern:
+    description: The artifacts to download.
+    default: dist*
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8
+      with:
+        pattern: ${{ inputs.pattern }}
+        path: ${{ runner.temp }}/dist
+        merge-multiple: true
+    - shell: bash
+      run: |
+        paths=$(sed -n 's/^StorePath: //p' "$RUNNER_TEMP"/dist/*.narinfo)
+        nix copy --no-check-sigs --from "file://$RUNNER_TEMP/dist" --stdin <<< "$paths"

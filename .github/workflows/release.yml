@@ -43,15 +43,9 @@ jobs:
                 check: [flake, go-lint, go-test-core, go-test-ui]
         steps:
             - uses: actions/checkout@v7
-            - uses: wimpysworld/nothing-but-nix@v12
-            - uses: NixOS/nix-installer-action@v1
+            - uses: ./.github/actions/setup-nix
               with:
-                  extra-conf: |
-                      experimental-features = nix-command flakes
-            - uses: DeterminateSystems/magic-nix-cache-action@v15
-              with:
-                  use-flakehub: disabled
-                  diagnostic-endpoint: ""
+                  reclaim-disk: true
             - name: Check flake
               if: matrix.check == 'flake'
               run: |
@@ -80,15 +74,9 @@ jobs:
             - uses: actions/checkout@v7
               with:
                   persist-credentials: false
-            - uses: wimpysworld/nothing-but-nix@v12
-            - uses: NixOS/nix-installer-action@v1
+            - uses: ./.github/actions/setup-nix
               with:
-                  extra-conf: |
-                      experimental-features = nix-command flakes
-            - uses: DeterminateSystems/magic-nix-cache-action@v15
-              with:
-                  use-flakehub: disabled
-                  diagnostic-endpoint: ""
+                  reclaim-disk: true
             - name: Build shared dependencies
               run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules
             # The package changes every release, so the hook must not fill the Actions cache with it.
@@ -124,15 +112,9 @@ jobs:
                   # git-cliff needs the full history and tags.
                   fetch-depth: 0
                   persist-credentials: false
-            - uses: wimpysworld/nothing-but-nix@v12
-            - uses: NixOS/nix-installer-action@v1
+            - uses: ./.github/actions/setup-nix
               with:
-                  extra-conf: |
-                      experimental-features = nix-command flakes
-            - uses: DeterminateSystems/magic-nix-cache-action@v15
-              with:
-                  use-flakehub: disabled
-                  diagnostic-endpoint: ""
+                  reclaim-disk: true
 
             - name: Check tag matches package version
               run: |

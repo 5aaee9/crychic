@@ -43,15 +43,9 @@ jobs:
             exit 0
           fi
           ./scripts/release-guard schema "$base" HEAD
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: NixOS/nix-installer-action@v1
+      - uses: ./.github/actions/setup-nix
         with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
-        with:
-          use-flakehub: disabled
-          diagnostic-endpoint: ""
+          reclaim-disk: true
       - run: |
           checks_raw=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (map (n: ".#checks.x86_64-linux.${n}") (builtins.filter (n: n != "go-lint" && n != "go-test-ui" && n != "go-test-core") (builtins.attrNames attrs)))')
           test -n "$checks_raw"
@@ -74,15 +68,9 @@ jobs:
         check: [go-lint, go-test-ui, go-test-core]
     steps:
       - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: NixOS/nix-installer-action@v1
+      - uses: ./.github/actions/setup-nix
         with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
-        with:
-          use-flakehub: disabled
-          diagnostic-endpoint: ""
+          reclaim-disk: true
       - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.${{ matrix.check }}
 
   build:
@@ -99,15 +87,9 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: NixOS/nix-installer-action@v1
+      - uses: ./.github/actions/setup-nix
         with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
-        with:
-          use-flakehub: disabled
-          diagnostic-endpoint: ""
+          reclaim-disk: true
       - name: Build shared dependencies
         run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules
       # The package changes every commit, so the hook must not fill the Actions cache with it.
@@ -158,15 +140,9 @@ jobs:
             targets: .#crychic-apk-aarch64-android
     steps:
       - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: NixOS/nix-installer-action@v1
+      - uses: ./.github/actions/setup-nix
         with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
-        with:
-          use-flakehub: disabled
-          diagnostic-endpoint: ""
+          reclaim-disk: true
       - name: Build shared dependencies
         run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules
       # Packages change every commit, so they travel as artifacts and stay out of the Actions cache.
@@ -193,24 +169,10 @@ jobs:
       group: canary-feed
     steps:
       - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: NixOS/nix-installer-action@v1
+      - uses: ./.github/actions/setup-nix
         with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
-        with:
-          use-flakehub: disabled
-          diagnostic-endpoint: ""
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: dist*
-          path: ${{ runner.temp }}/dist
-          merge-multiple: true
-      - name: Import packages
-        run: |
-          paths=$(sed -n 's/^StorePath: //p' "$RUNNER_TEMP"/dist/*.narinfo)
-          nix copy --no-check-sigs --from "file://$RUNNER_TEMP/dist" --stdin <<< "$paths"
+          reclaim-disk: true
+      - uses: ./.github/actions/import-dist
       # The publisher's closure holds every package, so the hook must not upload it.
       - run: nix run --print-build-logs --option post-build-hook "" .#canary-release -- --print-path > publisher
       - name: Publish Canary release

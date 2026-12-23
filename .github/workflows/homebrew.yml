@@ -20,23 +20,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: NixOS/nix-installer-action@v1
-        with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
-        with:
-          use-flakehub: disabled
-          diagnostic-endpoint: ""
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: dist*
-          path: ${{ runner.temp }}/dist
-          merge-multiple: true
-      - name: Import packages
-        run: |
-          paths=$(sed -n 's/^StorePath: //p' "$RUNNER_TEMP"/dist/*.narinfo)
-          nix copy --no-check-sigs --from "file://$RUNNER_TEMP/dist" --stdin <<< "$paths"
+      - uses: ./.github/actions/setup-nix
+      - uses: ./.github/actions/import-dist
       - run: nix run --print-build-logs --option post-build-hook "" .#homebrew-release -- --print-path > publisher
       # Commits made with the app's token are the app's own.
       - uses: actions/create-github-app-token@v3

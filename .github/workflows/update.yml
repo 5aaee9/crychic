@@ -21,15 +21,9 @@ jobs:
           permission-contents: write
           permission-pull-requests: write
       - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: NixOS/nix-installer-action@v1
+      - uses: ./.github/actions/setup-nix
         with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: DeterminateSystems/magic-nix-cache-action@v15
-        with:
-          use-flakehub: disabled
-          diagnostic-endpoint: ""
+          reclaim-disk: true
       - name: Update flake inputs
         run: |
           nix flake update

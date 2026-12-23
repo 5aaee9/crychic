@@ -1,0 +1,19 @@
+name: Set up Nix
+description: Install Nix with flakes and the GitHub Actions binary cache.
+inputs:
+  reclaim-disk:
+    description: Give the Nix store the runner's whole disk, for jobs that build packages.
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - if: inputs.reclaim-disk == 'true'
+      uses: wimpysworld/nothing-but-nix@v12
+    - uses: NixOS/nix-installer-action@v1
+      with:
+        extra-conf: |
+          experimental-features = nix-command flakes
+    - uses: DeterminateSystems/magic-nix-cache-action@v15
+      with:
+        use-flakehub: disabled
+        diagnostic-endpoint: ""

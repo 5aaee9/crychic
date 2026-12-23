@@ -17,10 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: NixOS/nix-installer-action@v1
-        with:
-          extra-conf: |
-            experimental-features = nix-command flakes
+      - uses: ./.github/actions/setup-nix
 
       # --delete stays inside each prefix.
       - name: Sync to R2
