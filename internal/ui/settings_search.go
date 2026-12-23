@@ -146,7 +146,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "voice", label: locales.Messages.SettingsCamera, anchor: locales.Messages.SettingsCameraDevice},
 	{tab: "voice", label: locales.Messages.SettingsScreenSharing, anchor: locales.Messages.SettingsScreenSharing, shown: screencapture.Supported},
 	{tab: "voice", label: locales.Messages.SettingsScreenAudio, anchor: locales.Messages.SettingsScreenAudio, shown: screenAudioSettingShown},
-	{tab: "voice", label: locales.Messages.CallMicrophone, anchor: locales.Messages.CallMicrophone},
+	{tab: "voice", label: locales.Messages.CallMicrophone, anchor: locales.Messages.SettingsVoiceDevices},
 	{tab: "voice", label: locales.Messages.SettingsVoiceEcho, anchor: locales.Messages.SettingsVoiceEcho},
 	{tab: "voice", label: locales.Messages.SettingsVoicePushToTalk, anchor: locales.Messages.SettingsVoiceInputMode, shown: hardwareKeyboard},
 	{tab: "voice", label: locales.Messages.SettingsVoiceRingtone, anchor: locales.Messages.SettingsVoiceRingtone},

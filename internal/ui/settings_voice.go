@@ -70,6 +70,14 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 			return a.adwComboRowFunc(cx, title, func() string { return deviceName(current(), names) }, nil, testID, items...)
 		})
 	}
+	// choosableRow is a device row where the platform lists devices to pick,
+	// or a saved pick remains to clear; nil elsewhere.
+	choosableRow := func(title func() string, testID string, devices func(*core.Scope) map[string]string, current func() string, set func(string)) core.Node {
+		if len(core.Untracked(cx, func() map[string]string { return devices(cx) })) == 0 && core.Untracked(cx, current) == "" {
+			return nil
+		}
+		return deviceRow(title, testID, devices, current, set)
+	}
 	cameras := core.NewSignalFunc(cx, map[string]string{}, maps.Equal[map[string]string, map[string]string])
 	camera.Devices(cx, func(devices []camera.Device, err error) {
 		if err != nil {
@@ -89,11 +97,11 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 		Children: []core.Node{
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsVoiceDevices(cx) }, nil,
-				deviceRow(func() string { return locales.CallMicrophone(cx) }, "voice-input", inputs,
+				choosableRow(func() string { return locales.CallMicrophone(cx) }, "voice-input", inputs,
 					func() string { return prefs().InputDevice }, func(id string) {
 						update(func(p *config.CallPrefs) { p.InputDevice = id })
 					}),
-				deviceRow(func() string { return locales.CallSpeaker(cx) }, "voice-output", outputs,
+				choosableRow(func() string { return locales.CallSpeaker(cx) }, "voice-output", outputs,
 					func() string { return prefs().OutputDevice }, func(id string) {
 						update(func(p *config.CallPrefs) { p.OutputDevice = id })
 					}),

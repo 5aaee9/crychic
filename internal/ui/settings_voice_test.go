@@ -13,6 +13,30 @@ import (
 	"crychic/internal/locales"
 )
 
+func TestDeviceRowsNeedAChoice(t *testing.T) {
+	prefs := config.DefaultPreferences()
+	prefs.Calls.InputDevice = "usb"
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720))
+	a.openSettingsTab("voice")
+	app.Settle()
+	if app.Exists("id:voice-output") {
+		t.Fatal("speaker row shown with no speakers to choose")
+	}
+	if !app.Exists("id:voice-input") {
+		t.Fatal("microphone row hidden while a saved microphone remains to clear")
+	}
+
+	app.SetAudioOutputDevices([]core.AudioOutputDevice{{ID: "hdmi", Name: "HDMI"}})
+	a.openSettingsTab("general")
+	app.Settle()
+	a.openSettingsTab("voice")
+	app.Settle()
+	if !app.Exists("id:voice-output") {
+		t.Fatal("speaker row hidden with a speaker to choose")
+	}
+}
+
 func TestPushToTalkNeedsHardwareKeyboard(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.Calls.PushToTalk = true
