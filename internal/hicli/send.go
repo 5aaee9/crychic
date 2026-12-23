@@ -458,7 +458,8 @@ func (h *HiClient) Resend(ctx context.Context, txnID string) (*database.Event, e
 	}
 	dbEvt.SendError = ""
 	sendCtx := h.trackSendLocked(ctx, txnID)
-	go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), event.Type{Type: dbEvt.Type, Class: event.MessageEventType}, false, false, nil)
+	turn := h.queueSend(room.ID)
+	go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), event.Type{Type: dbEvt.Type, Class: event.MessageEventType}, turn, false, nil)
 	return dbEvt, nil
 }
 
@@ -609,32 +610,52 @@ func (h *HiClient) send(
 		}
 	}()
 	if synchronous {
-		h.actuallySend(sendCtx, room, dbEvt, evtType, true, overrideTimestamp, nil)
+		h.actuallySend(sendCtx, room, dbEvt, evtType, nil, overrideTimestamp, nil)
 	} else {
-		go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), evtType, false, overrideTimestamp, done)
+		turn := h.queueSend(room.ID)
+		go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), evtType, turn, overrideTimestamp, done)
 	}
 	return dbEvt, nil
 }
 
-// getSendLock returns the room's send semaphore. A channel instead of a mutex
-// lets a canceled send leave the queue without waiting for its turn.
-func (h *HiClient) getSendLock(roomID id.RoomID) chan struct{} {
-	h.sendLockLock.Lock()
-	defer h.sendLockLock.Unlock()
-	l, ok := h.sendLock[roomID]
-	if !ok {
-		l = make(chan struct{}, 1)
-		h.sendLock[roomID] = l
-	}
-	return l
+// sendTurn is an asynchronous send's place in its room's queue. A send is
+// queued before its goroutine starts, so the homeserver receives a room's
+// messages in the order they were sent.
+type sendTurn struct {
+	room id.RoomID
+	// prev is closed when the send queued before this one is done, and is nil
+	// when the queue was empty.
+	prev <-chan struct{}
+	done chan struct{}
 }
 
+func (h *HiClient) queueSend(roomID id.RoomID) *sendTurn {
+	h.sendQueueLock.Lock()
+	defer h.sendQueueLock.Unlock()
+	turn := &sendTurn{room: roomID, prev: h.sendQueue[roomID], done: make(chan struct{})}
+	h.sendQueue[roomID] = turn.done
+	return turn
+}
+
+// finishSend lets the send queued after turn go. It must run after turn.prev
+// is closed, so no send overtakes the ones before it.
+func (h *HiClient) finishSend(turn *sendTurn) {
+	h.sendQueueLock.Lock()
+	if h.sendQueue[turn.room] == turn.done {
+		delete(h.sendQueue, turn.room)
+	}
+	h.sendQueueLock.Unlock()
+	close(turn.done)
+}
+
+// actuallySend encrypts and sends dbEvt. turn is nil for a synchronous send,
+// which reports to its caller instead of through SendComplete.
 func (h *HiClient) actuallySend(
 	ctx context.Context,
 	room *database.Room,
 	dbEvt *database.Event,
 	evtType event.Type,
-	synchronous bool,
+	turn *sendTurn,
 	overrideTimestamp bool,
 	done chan<- error,
 ) {
@@ -664,7 +685,7 @@ func (h *HiClient) actuallySend(
 				err = nil
 			}
 		}
-		if !synchronous {
+		if turn != nil {
 			// Untrack before delivering SendComplete so a CancelSend or Resend
 			// triggered by the event never sees a stale in-flight entry, while
 			// sendEventLock preserves SendComplete ordering against CancelSend.
@@ -685,13 +706,22 @@ func (h *HiClient) actuallySend(
 			done <- err
 		}
 	}()
-	if !synchronous {
-		l := h.getSendLock(room.ID)
-		select {
-		case l <- struct{}{}:
-			release = func() { <-l }
-		case <-ctx.Done():
-			return
+	if turn != nil {
+		release = func() { h.finishSend(turn) }
+		if turn.prev != nil {
+			select {
+			case <-turn.prev:
+			case <-ctx.Done():
+				// A canceled send leaves the queue at once, but the sends
+				// after it still wait for the ones before it.
+				release = func() {
+					go func() {
+						<-turn.prev
+						h.finishSend(turn)
+					}()
+				}
+				return
+			}
 		}
 	}
 	var sendContent jsontext.Value

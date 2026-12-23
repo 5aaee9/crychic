@@ -126,8 +126,9 @@ type HiClient struct {
 	paginationInterrupterLock sync.Mutex
 	paginationInterrupter     map[id.RoomID]context.CancelCauseFunc
 
-	sendLock     map[id.RoomID]chan struct{}
-	sendLockLock sync.Mutex
+	// sendQueue holds the done channel of each room's last queued send.
+	sendQueue     map[id.RoomID]chan struct{}
+	sendQueueLock sync.Mutex
 
 	sendEventLock   sync.Mutex
 	sendCancelsLock sync.Mutex
@@ -206,7 +207,7 @@ func New(rawDB, cryptoDB *dbutil.Database, log zerolog.Logger, pickleKey []byte,
 		requestQueueWakeup:     make(chan struct{}, 1),
 		jsonRequests:           make(map[int64]context.CancelCauseFunc),
 		paginationInterrupter:  make(map[id.RoomID]context.CancelCauseFunc),
-		sendLock:               make(map[id.RoomID]chan struct{}),
+		sendQueue:              make(map[id.RoomID]chan struct{}),
 		sendCancels:            make(map[string]context.CancelCauseFunc),
 
 		roomPerMessageProfiles: exsync.NewMap[id.RoomID, *event.PerMessageProfilesEventContent](),

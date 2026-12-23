@@ -153,11 +153,25 @@ func TestAsyncSendPreservesLocalEcho(t *testing.T) {
 	}
 }
 
+func TestAsyncSendsKeepCallOrder(t *testing.T) {
+	ts := newSendTestServer(t)
+	close(ts.release)
+	var sent []*database.Event
+	for range 32 {
+		sent = append(sent, ts.send(t))
+	}
+	for _, evt := range sent {
+		ts.waitStarted(t, evt.TransactionID)
+		ts.waitComplete(t, evt.TransactionID)
+	}
+}
+
 func TestCancelQueuedSend(t *testing.T) {
 	ts := newSendTestServer(t)
 	first := ts.send(t)
 	ts.waitStarted(t, first.TransactionID)
 	queued := ts.send(t)
+	last := ts.send(t)
 
 	if err := ts.client.CancelSend(t.Context(), queued.TransactionID); err != nil {
 		t.Fatal(err)
@@ -168,13 +182,22 @@ func TestCancelQueuedSend(t *testing.T) {
 	if ts.stored(t, queued.TransactionID) != nil {
 		t.Fatal("canceled queued send is still stored")
 	}
+	select {
+	case got := <-ts.started:
+		t.Fatalf("send %s started while the first send was in flight", got)
+	case <-time.After(100 * time.Millisecond):
+	}
 
 	close(ts.release)
 	if sc := ts.waitComplete(t, first.TransactionID); sc.Error != nil || sc.Event.ID != "$sent" {
 		t.Fatalf("first send = %s, %v; want $sent", sc.Event.ID, sc.Error)
 	}
-	if n := ts.sends.Load(); n != 1 {
-		t.Fatalf("send requests = %d, want 1", n)
+	ts.waitStarted(t, last.TransactionID)
+	if sc := ts.waitComplete(t, last.TransactionID); sc.Error != nil || sc.Event.ID != "$sent" {
+		t.Fatalf("last send = %s, %v; want $sent", sc.Event.ID, sc.Error)
+	}
+	if n := ts.sends.Load(); n != 2 {
+		t.Fatalf("send requests = %d, want 2", n)
 	}
 }
 
