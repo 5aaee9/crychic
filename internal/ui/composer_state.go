@@ -45,6 +45,8 @@ type composerState struct {
 	// input, and recorder the one running; nil while idle.
 	voice    *core.Signal[*voiceView]
 	recorder *voiceRecorder
+	// emojiPanel is the emoji panel a mobile layout opens below the input.
+	emojiPanel *emojiPanel
 }
 
 // emoteChoice holds the send that stopped at an ambiguous :shortcode:.
@@ -81,6 +83,7 @@ func newComposerState(cx *core.Scope) *composerState {
 		translationOriginal: core.NewSignal(cx, ""),
 		translationResult:   core.NewSignal(cx, ""),
 		voice:               core.NewSignal[*voiceView](cx, nil),
+		emojiPanel:          newEmojiPanel(cx),
 	}
 }
 

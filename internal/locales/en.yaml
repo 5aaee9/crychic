@@ -2088,6 +2088,7 @@ chatVoiceFailed: "Could not start recording: {err}"
 chatMessagePlaceholder: "Message {room}"
 chatWriteMessage: Write a message
 chatEmojisStickers: Emojis & stickers
+chatShowKeyboard: Show keyboard
 chatSaveEdit: Save edit
 chatSendMessage: Send message
 chatSendTooltip: Send message (Ctrl+Enter without format)

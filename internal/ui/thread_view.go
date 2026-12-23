@@ -63,6 +63,9 @@ func (a *App) handleBack(cx *core.Scope) bool {
 		cx.DismissKeyboard()
 		return true
 	}
+	if a.closeEmojiPanels() {
+		return true
+	}
 	if a.selectedInvite != nil && a.selectedInvite.GetUntracked() != "" {
 		a.selectedInvite.Set("")
 		if a.isSinglePane() {

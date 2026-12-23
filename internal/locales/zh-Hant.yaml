@@ -1909,6 +1909,7 @@ chatVoiceFailed: "無法開始錄音：{err}"
 chatMessagePlaceholder: "發訊息給 {room}"
 chatWriteMessage: 輸入訊息
 chatEmojisStickers: 表情與貼紙
+chatShowKeyboard: 顯示鍵盤
 chatSaveEdit: 儲存編輯
 chatSendMessage: 傳送訊息
 chatSendTooltip: 傳送訊息（Ctrl+Enter 純文本傳送）

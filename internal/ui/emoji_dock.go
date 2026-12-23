@@ -26,8 +26,17 @@ func (a *App) emojiPickerDocked() bool {
 // composerEmojiButton shows cs's picker in a card while the pointer rests on
 // it. Pressing it docks the picker in the right sidebar when the window has
 // room for one and the sidebar holds no thread, and otherwise keeps the card
-// open.
-func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.Signal[bool]) core.Node {
+// open. On mobile it opens the panel below the input instead.
+func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.Signal[bool], input *core.Ref) core.Node {
+	return core.Show{
+		When: a.usesEmojiPanel,
+		Then: func(*core.Scope) core.Node { return a.composerEmojiPanelButton(cx, cs, input) },
+		Else: func(*core.Scope) core.Node { return a.composerEmojiCardButton(cx, cs, open) },
+	}
+}
+
+// composerEmojiCardButton is composerEmojiButton outside the mobile layout.
+func (a *App) composerEmojiCardButton(cx *core.Scope, cs *composerState, open *core.Signal[bool]) core.Node {
 	// The thread composer sits in the right sidebar, so its picker never docks.
 	docked := func() bool { return cs.isMain() && a.emojiPickerDocked() }
 	canDock := func() bool { return cs.isMain() && a.allowsRightPane() && a.threadRoot.Get() == "" }

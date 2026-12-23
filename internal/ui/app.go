@@ -156,6 +156,9 @@ type App struct {
 	memberQuery    *core.Signal[string]
 	composer       *composerState
 	threadComposer *composerState
+	// keyboardHeight is the software keyboard's last height while it was
+	// up, which the mobile emoji panel takes.
+	keyboardHeight core.Points
 	composerFocus  *core.Signal[uint64]     // bumps to focus the main composer input
 	threadRoot     *core.Signal[id.EventID] // open thread of the selected room
 	notifications  notificationTracker
@@ -1104,6 +1107,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	})
 	a.trackWindowFrame(cx)
 	cx.OnBackPress(func() bool { return a.handleBack(cx) })
+	a.trackKeyboardHeight(cx)
 	a.bindTranslationAccount(cx)
 	a.handleNotificationPresses(cx)
 	a.trackNotificationPermission(cx)
