@@ -149,7 +149,14 @@ var fontSettingKeys = map[string]string{
 	subpageFontMonospace: "fonts.monospace",
 }
 
+// systemFontsListed reports whether the platform lists its fonts to pick
+// from. NSGo has no font lister on Android.
+func systemFontsListed(cx *core.Scope) bool { return cx.Env().OS() != core.OSAndroid }
+
 func (s *settingsState) fontsSection(cx *core.Scope) core.Node {
+	if !systemFontsListed(cx) {
+		return nil
+	}
 	a := s.app
 	chevron := func() core.Node {
 		return adwRowTrailingIcon(core.Icon{

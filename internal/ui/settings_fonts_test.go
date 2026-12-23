@@ -13,6 +13,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
+	"crychic/internal/locales"
 )
 
 func waitFontPicker(t *testing.T, app *nsgotest.App, desc string, cond func() bool) {
@@ -187,4 +188,16 @@ func TestSettingsFontPickerEmptySystemFonts(t *testing.T) {
 		return app.Exists("id:settings-font-picker-page >> text:No system fonts found")
 	})
 	app.Find("id:settings-font-list >> text:System default")
+}
+
+func TestSettingsFontsHiddenOnAndroid(t *testing.T) {
+	dir := t.TempDir()
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(480, 900), nsgotest.Environment(mobileTestEnv()))
+	a.openSettingsTab("interface")
+	app.Settle()
+	if app.Exists("id:settings-font-interface-row") || app.Exists(`text:"Fonts"`) {
+		t.Fatal("font settings shown on Android, which lists no system fonts")
+	}
+	requireSettingsUnlisted(t, a, locales.Messages.SettingsFonts, locales.Messages.SettingsFontInterface, locales.Messages.SettingsFontChat, locales.Messages.SettingsFontMonospace)
 }
