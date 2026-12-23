@@ -4,13 +4,8 @@ on:
     push:
         tags: ["v*"]
 
-# The Crychic GitHub App publishes the release.
 permissions:
     contents: read
-
-# Releases rewrite the feeds one at a time.
-concurrency:
-    group: update-feeds
 
 jobs:
     guards:
@@ -34,21 +29,16 @@ jobs:
     dist:
         uses: ./.github/workflows/dist.yml
 
+    # Releases rewrite the feeds one at a time. A queued tag must not be displaced.
     release:
         needs: [guards, checks, dist]
         outputs:
-            in_feed: ${{ steps.feed.outputs.publish == 'true' }}
+            in_feed: ${{ steps.publish.outputs.offered }}
         runs-on: ubuntu-latest
-        env:
-            TAG: ${{ github.ref_name }}
-            FEEDS: https://updates.crychic.moe
+        concurrency:
+            group: update-feeds
+            queue: max
         steps:
-            - uses: actions/create-github-app-token@v3
-              id: app-token
-              with:
-                  client-id: ${{ vars.APP_CLIENT_ID }}
-                  private-key: ${{ secrets.APP_PRIVATE_KEY }}
-                  permission-contents: write
             - uses: actions/checkout@v7
               with:
                   # git-cliff needs the full history and tags.
@@ -57,100 +47,31 @@ jobs:
             - uses: ./.github/actions/setup-nix
               with:
                   reclaim-disk: true
-
             - uses: ./.github/actions/import-dist
-            - name: Collect release files
-              run: |
-                  nix build --print-build-logs --option post-build-hook "" .#dist
-                  mkdir release-files
-                  cp -L result/* release-files/
-
-            - name: Generate release notes
-              run: ./scripts/release-notes --output notes.md
-
-            - name: Sign Android package
-              env:
-                  ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
-                  ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-              run: nix run --option post-build-hook "" .#sign-android -- release-files
-
-            # Exit 3: an older version line, released without being offered as an update.
-            - name: Sign update manifest
-              id: feed
-              env:
-                  NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
-                  RELEASES: ${{ github.server_url }}/${{ github.repository }}/releases
-              run: |
-                  page="$RELEASES/tag/$TAG"
-                  echo "[View release notes]($page)" > update-notes.md
-                  nix run --option post-build-hook "" .#sign-updates -- release-files update-notes.md "$page"
-                  (cd release-files && sha256sum -- * > SHA256SUMS)
-                  channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
-                  feed=${channel:-release}
-                  status=0
-                  nix run --option post-build-hook "" .#publish-feed -- "$FEEDS/$feed.yaml" release-files/nsgo-update.yaml \
-                    "$RELEASES/download/$TAG/nsgo-update.yaml" feed.yaml || status=$?
-                  case $status in
-                    0)
-                      echo "FEED=$feed" >> "$GITHUB_ENV"
-                      echo "publish=true" >> "$GITHUB_OUTPUT"
-                      ;;
-                    3) echo "::notice::$TAG stays out of the $feed feed" ;;
-                    *) exit "$status" ;;
-                  esac
-                  if [ "$channel" = beta ]; then
-                    echo "RELEASE_FLAGS=--prerelease --latest=false" >> "$GITHUB_ENV"
-                  elif [ $status = 3 ]; then
-                    echo "RELEASE_FLAGS=--latest=false" >> "$GITHUB_ENV"
-                  fi
-
-            # Immutable releases lock assets once a release is published, so upload
-            # everything to a draft first and publish last.
+            # The publisher's closure holds every package, so the hook must not upload it.
+            - run: nix run --print-build-logs --option post-build-hook "" .#publish-release -- --print-path > publisher
+            - run: scripts/release-notes --output notes.md
+            # The Crychic GitHub App publishes the release.
+            - uses: actions/create-github-app-token@v3
+              id: app-token
+              with:
+                  client-id: ${{ vars.APP_CLIENT_ID }}
+                  private-key: ${{ secrets.APP_PRIVATE_KEY }}
+                  permission-contents: write
             - name: Publish release
+              id: publish
               env:
                   GH_TOKEN: ${{ steps.app-token.outputs.token }}
-              run: |
-                  gh() { nix run --inputs-from . nixpkgs#gh -- "$@"; }
-                  if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
-                    if [ "$draft" != true ]; then
-                      echo "::error::release $TAG is already published"
-                      exit 1
-                    fi
-                    gh release edit "$TAG" --notes-file notes.md
-                  else
-                    # shellcheck disable=SC2086
-                    gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md $RELEASE_FLAGS
-                  fi
-                  gh release upload "$TAG" release-files/* --clobber
-                  gh release edit "$TAG" --draft=false
-
-            # Packages first, so the mirror never misses a file the feed names.
-            - name: Upload to R2
-              env:
+                  NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
+                  ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+                  ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
                   AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
                   AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
                   AWS_DEFAULT_REGION: auto
                   AWS_MAX_ATTEMPTS: 10
-              run: |
-                  aws() { nix run --inputs-from . nixpkgs#awscli2 -- --endpoint-url "${{ vars.R2_ENDPOINT }}" "$@"; }
-                  bucket="s3://${{ vars.R2_BUCKET }}"
-                  aws s3 cp --recursive --cache-control 'public, max-age=31536000, immutable' \
-                    release-files "$bucket/pkg/$TAG/"
-                  if [ -n "$FEED" ]; then
-                    aws s3 cp --cache-control 'public, max-age=60' feed.yaml "$bucket/$FEED.yaml"
-
-                    # Drop this channel's releases that the feed no longer lists.
-                    grep -qF "/releases/download/$TAG/" feed.yaml
-                    aws s3 ls "$bucket/pkg/" | sed -n 's|^ *PRE \(.*\)/$|\1|p' | while read -r old; do
-                      case $old in
-                        *-beta.*) feed=beta ;;
-                        *) feed=release ;;
-                      esac
-                      if [ "$feed" = "$FEED" ] && ! grep -qF "/releases/download/$old/" feed.yaml; then
-                        aws s3 rm --recursive --only-show-errors "$bucket/pkg/$old/"
-                      fi
-                    done
-                  fi
+                  R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+                  R2_BUCKET: ${{ vars.R2_BUCKET }}
+              run: '"$(cat publisher)" publish notes.md'
 
     repositories:
         needs: release

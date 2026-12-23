@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Signs this build's release files, publishes them and offers them in the channel's update feed.
+# Canary builds live on R2 only. Beta and stable builds are GitHub releases mirrored to R2.
+set -euo pipefail
+
+if [[ $# == 1 && $1 == --print-path ]]; then
+  echo "$0"
+  exit 0
+fi
+if [[ $# != 2 || $1 != publish ]]; then
+  echo 'usage: publish-release publish NOTES.md' >&2
+  exit 2
+fi
+feed=${FEED:?} version=${RELEASE_VERSION:?} feeds=${FEEDS:?}
+: "${DIST:?}"
+if [[ ${BUILD_NUMBER:?} == 0 ]]; then
+  echo 'Cannot publish a development build' >&2
+  exit 1
+fi
+notes=$(realpath -e -- "$2")
+repository=${GITHUB_SERVER_URL:?}/${GITHUB_REPOSITORY:?}
+bucket="s3://${R2_BUCKET:?Set R2_BUCKET}"
+aws_r2() { aws --endpoint-url "${R2_ENDPOINT:?Set R2_ENDPOINT}" "$@"; }
+
+work=$(mktemp -d)
+trap 'rm -rf -- "$work"' EXIT
+files=$work/release-files
+mkdir "$files"
+cp -L -- "$DIST"/* "$files/"
+
+if [[ $feed == canary ]]; then
+  dir=$version
+  prefix=canary
+  page=$repository/commit/${GITHUB_SHA:?}
+  manifest_url=$feeds/canary/$dir/nsgo-update.yaml
+  cp -- "$notes" "$work/update-notes.md"
+else
+  tag=v$version
+  dir=$tag
+  prefix=pkg
+  page=$repository/releases/tag/$tag
+  manifest_url=$repository/releases/download/$tag/nsgo-update.yaml
+  echo "[View release notes]($page)" >"$work/update-notes.md"
+fi
+
+sign-android "$files"
+sign-updates "$files" "$work/update-notes.md" "$page"
+(cd "$files" && sha256sum -- * >SHA256SUMS)
+offered=true
+status=0
+publish-feed "$feeds/$feed.yaml" "$files/nsgo-update.yaml" "$manifest_url" "$work/feed.yaml" || status=$?
+case $status in
+0) ;;
+3)
+  # An older version line is released without being offered as an update.
+  echo "::notice::$version stays out of the $feed feed"
+  offered=false
+  ;;
+*) exit "$status" ;;
+esac
+echo "offered=$offered" >>"${GITHUB_OUTPUT:-/dev/null}"
+
+if [[ $feed != canary ]]; then
+  flags=()
+  if [[ $feed == beta ]]; then
+    flags=(--prerelease --latest=false)
+  elif [[ $offered == false ]]; then
+    flags=(--latest=false)
+  fi
+  export GH_REPO=$GITHUB_REPOSITORY
+  # Immutable releases lock assets once a release is published, so upload
+  # everything to a draft first and publish last.
+  if draft=$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null); then
+    if [[ $draft != true ]]; then
+      echo "::error::release $tag is already published" >&2
+      exit 1
+    fi
+    gh release edit "$tag" --notes-file "$notes"
+  else
+    gh release create "$tag" --draft --verify-tag --title "$tag" --notes-file "$notes" "${flags[@]}"
+  fi
+  gh release upload "$tag" "$files"/* --clobber
+  gh release edit "$tag" --draft=false
+fi
+
+# Packages first, so the feed never names a missing file.
+aws_r2 s3 cp --recursive --only-show-errors --cache-control 'public, max-age=31536000, immutable' \
+  "$files" "$bucket/$prefix/$dir/"
+if [[ $offered == false ]]; then
+  exit 0
+fi
+aws_r2 s3 cp --only-show-errors --cache-control 'public, max-age=60' "$work/feed.yaml" "$bucket/$feed.yaml"
+
+# Drop this channel's builds that the feed no longer lists. Beta and stable share pkg/.
+listed=$(yq '(.releases // [.]) | .[].version' "$work/feed.yaml")
+grep -qxF -- "$version" <<<"$listed"
+aws_r2 s3 ls "$bucket/$prefix/" | sed -n 's|^ *PRE \(.*\)/$|\1|p' | while read -r old; do
+  case $feed:$old in
+  canary:*) listed_as=$old ;;
+  release:v*-beta.*) continue ;;
+  beta:v*-beta.* | release:v*) listed_as=${old#v} ;;
+  *) continue ;;
+  esac
+  if ! grep -qxF -- "$listed_as" <<<"$listed"; then
+    aws_r2 s3 rm --recursive --only-show-errors "$bucket/$prefix/$old/"
+  fi
+done

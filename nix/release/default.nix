@@ -17,7 +17,7 @@ rec {
   publish-feed = pkgs.callPackage ./publish-feed.nix { };
   sign-updates = pkgs.callPackage ./sign-updates.nix { inherit releaseFiles; };
   sign-android = pkgs.callPackage ./sign-android.nix { inherit (distribution.aarch64-android) apk; };
-  canary-release = pkgs.callPackage ./canary.nix {
+  publish-release = pkgs.callPackage ./publish.nix {
     inherit
       sign-android
       sign-updates

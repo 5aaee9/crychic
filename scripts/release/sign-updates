@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Writes the signed update manifest for the release files in ASSETS.
+set -euo pipefail
+
+if [[ $# != 3 ]]; then
+  echo 'usage: sign-updates ASSETS NOTES.md HTTPS_RELEASE_PAGE' >&2
+  exit 2
+fi
+# UPDATES holds one TARGET=FILE line per package the updater installs.
+: "${RELEASE_VERSION:?}" "${BUILD_NUMBER:?}" "${CHANNEL?}" "${UPDATES:?}"
+if [[ $BUILD_NUMBER == 0 ]]; then
+  echo 'Development builds have no commit to release: build a clean checkout' >&2
+  exit 1
+fi
+assets=$(realpath -e -- "$1")
+notes=$(realpath -e -- "$2")
+stage=$(mktemp -d -- "$assets/.updates.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+
+packages=()
+add() {
+  if [[ ! -s "$assets/$2" || ! -f "$assets/$2" ]]; then
+    echo "Missing or empty package: $assets/$2" >&2
+    exit 1
+  fi
+  ln -s -- "$assets/$2" "$stage/$2"
+  packages+=("$1=$stage/$2")
+}
+while IFS='=' read -r target file; do
+  add "$target" "$file"
+done <<<"$UPDATES"
+
+manifest="$stage/nsgo-update.yaml"
+nsgo sign updates -o "$manifest" -name Crychic \
+  -version "$RELEASE_VERSION" \
+  -build-number "$BUILD_NUMBER" \
+  -release-channel "$CHANNEL" \
+  -page "$3" -release-notes "$notes" "${packages[@]}"
+
+# Feed assembly verifies the signature and rehashes local packages and notes.
+nsgo sign feed -o "$stage/check.yaml" "$manifest"
+for file in "$stage"/nsgo-update-notes-*.md; do
+  if [[ -f "$file" ]]; then mv -- "$file" "$assets/"; fi
+done
+mv -- "$manifest" "$assets/"

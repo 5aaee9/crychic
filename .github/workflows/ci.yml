@@ -46,15 +46,17 @@ jobs:
       group: canary-feed
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/setup-nix
         with:
           reclaim-disk: true
       - uses: ./.github/actions/import-dist
       # The publisher's closure holds every package, so the hook must not upload it.
-      - run: nix run --print-build-logs --option post-build-hook "" .#canary-release -- --print-path > publisher
+      - run: nix run --print-build-logs --option post-build-hook "" .#publish-release -- --print-path > publisher
+      - run: git log -1 --format='%s' > notes.md
       - name: Publish Canary release
         env:
-          FEEDS: https://updates.crychic.moe
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -64,9 +66,7 @@ jobs:
           AWS_MAX_ATTEMPTS: 10
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
-        run: |
-          git log -1 --format='%s' > notes.md
-          "$(cat publisher)" publish notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
+        run: '"$(cat publisher)" publish notes.md'
 
   # F-Droid and Homebrew point at the files the canary job uploads.
   repositories:
