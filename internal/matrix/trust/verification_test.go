@@ -134,7 +134,10 @@ func (noopCryptoHelper) WaitForSession(context.Context, id.RoomID, id.SenderKey,
 func (noopCryptoHelper) RequestSession(context.Context, id.RoomID, id.SenderKey, id.SessionID, id.UserID, id.DeviceID) {
 }
 
-type testHost struct{ notify func() }
+type testHost struct {
+	notify  func()
+	ignored id.UserID
+}
 
 func (h *testHost) Notify() {
 	if h.notify != nil {
@@ -144,6 +147,7 @@ func (h *testHost) Notify() {
 func (*testHost) StoreLocalAccount(*database.Account) {}
 func (*testHost) LoggingOut() bool                    { return false }
 func (*testHost) Reload(context.Context)              {}
+func (h *testHost) IsIgnored(userID id.UserID) bool   { return userID == h.ignored }
 func (*testHost) UpdateAccountData(context.Context, string, func(jsontext.Value) (any, bool, error)) error {
 	return nil
 }

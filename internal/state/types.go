@@ -1015,6 +1015,8 @@ const (
 	// from the other device.
 	VerificationFinishing
 	VerificationCancelled
+	// VerificationVerified: another user was verified.
+	VerificationVerified
 )
 
 // SASEmoji is one of the short authentication string emoji with its spec name.
@@ -1028,6 +1030,10 @@ type Verification struct {
 	TxnID    id.VerificationTransactionID
 	Phase    VerificationPhase
 	Incoming bool
+	// UserID and RoomID are set when verifying another user, who is asked in
+	// that room. They are empty when verifying the user's own devices.
+	UserID id.UserID
+	RoomID id.RoomID
 	// DeviceID and DeviceName identify the other device once it is known.
 	DeviceID   id.DeviceID
 	DeviceName string
@@ -1052,13 +1058,15 @@ const (
 	VerifyCancelUser
 	VerifyCancelUnsupported
 	VerifyCancelKeyTransfer
+	// VerifyCancelNoIdentity: the other side proved its device but not its user.
+	VerifyCancelNoIdentity
 	VerifyCancelOther
 )
 
 // Equal reports whether v and o render the same.
 func (v Verification) Equal(o Verification) bool {
 	return v.TxnID == o.TxnID && v.Phase == o.Phase && v.Incoming == o.Incoming &&
-		v.DeviceID == o.DeviceID &&
+		v.UserID == o.UserID && v.RoomID == o.RoomID && v.DeviceID == o.DeviceID &&
 		v.DeviceName == o.DeviceName && v.CancelKind == o.CancelKind &&
 		bytes.Equal(v.QRCode, o.QRCode) && v.EmojiAvailable == o.EmojiAvailable &&
 		slices.Equal(v.Emojis, o.Emojis) && slices.Equal(v.Decimals, o.Decimals)
@@ -1066,7 +1074,7 @@ func (v Verification) Equal(o Verification) bool {
 
 // Active reports whether a verification is in progress and needs the user's attention.
 func (v Verification) Active() bool {
-	return v.Phase != VerificationIdle && v.Phase != VerificationCancelled
+	return v.Phase != VerificationIdle && v.Phase != VerificationCancelled && v.Phase != VerificationVerified
 }
 
 // SearchHit represents a local FTS or room message search result.

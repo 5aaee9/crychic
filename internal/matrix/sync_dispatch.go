@@ -90,6 +90,14 @@ func (s *Service) handleEvent(raw any) {
 			}
 			s.trust.RouteToDevice(ctx, td.Sender, td.Type, td.Content)
 		}
+		// ClearState lists stored rooms with old events.
+		if !evt.ClearState {
+			for _, sr := range evt.Rooms {
+				if sr != nil {
+					s.trust.RouteRoomEvents(sr.Events)
+				}
+			}
+		}
 
 	case *jsoncmd.EventsDecrypted:
 		roots := make(map[id.EventID]struct{})
@@ -107,6 +115,7 @@ func (s *Service) handleEvent(raw any) {
 		s.calls.AfterDecrypt(context.Background(), evt.RoomID, evt.Events)
 		s.notify()
 		s.releaseDecryptedNotifications(evt.RoomID, evt.Events)
+		s.trust.RouteRoomEvents(evt.Events)
 
 	case *jsoncmd.Typing:
 		var names []string

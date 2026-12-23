@@ -645,22 +645,67 @@ func (s *Service) GetUserDetails(ctx context.Context, userID id.UserID, roomID i
 	return d
 }
 
+// newRoomSyncTimeout is how long to wait for sync to deliver a created room.
+const newRoomSyncTimeout = 30 * time.Second
+
+func (s *Service) findDM(userID id.UserID) (roomID id.RoomID) {
+	s.store.WithRLock(func(st *state.Store) {
+		for _, r := range st.Rooms {
+			if !r.IsSpace && r.IsDirect() && r.DMUserID == userID {
+				roomID = r.ID
+				break
+			}
+		}
+	})
+	return roomID
+}
+
+// VerifyUser asks userID in their direct chat to verify each other, creating
+// the chat if there is none.
+func (s *Service) VerifyUser(ctx context.Context, userID id.UserID) error {
+	roomID := s.findDM(userID)
+	if roomID == "" {
+		var err error
+		if roomID, err = s.OpenOrCreateDM(ctx, userID); err != nil {
+			return err
+		}
+		// Before sync delivers the new room, the request would go out unencrypted.
+		if err = s.waitEncryptedRoom(ctx, roomID); err != nil {
+			return err
+		}
+	}
+	return s.trust.StartUserVerification(ctx, roomID, userID)
+}
+
+func (s *Service) waitEncryptedRoom(ctx context.Context, roomID id.RoomID) error {
+	ctx, cancel := context.WithTimeout(ctx, newRoomSyncTimeout)
+	defer cancel()
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		var ready bool
+		s.store.WithRLock(func(st *state.Store) {
+			r := st.Rooms[roomID]
+			ready = r != nil && r.IsEncrypted
+		})
+		if ready {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+	}
+}
+
 // OpenOrCreateDM returns an existing direct chat with userID or creates a new
 // encrypted direct message room and records it in m.direct account data.
 func (s *Service) OpenOrCreateDM(ctx context.Context, userID id.UserID) (id.RoomID, error) {
 	if userID == "" || s.client == nil || s.client.API == nil {
 		return "", mxerr.ErrClientUnavailable
 	}
-	var existing id.RoomID
-	s.store.WithRLock(func(st *state.Store) {
-		for _, r := range st.Rooms {
-			if !r.IsSpace && r.IsDirect() && r.DMUserID == userID {
-				existing = r.ID
-				break
-			}
-		}
-	})
-	if existing != "" {
+	if existing := s.findDM(userID); existing != "" {
 		return existing, nil
 	}
 

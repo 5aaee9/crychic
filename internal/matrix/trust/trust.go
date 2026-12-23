@@ -27,6 +27,7 @@ type Host interface {
 	LoggingOut() bool
 	// Reload loads the session again once this device is verified.
 	Reload(context.Context)
+	IsIgnored(userID id.UserID) bool
 	UpdateAccountData(ctx context.Context, typ string, build func(jsontext.Value) (any, bool, error)) error
 }
 

@@ -20,6 +20,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		skipped = "skipped"
 	)
 	audit := map[string]struct{ status, note string }{
+		"AcceptUserIdentity":                {used, "trust/verification_room.go"},
 		"ArchiveLeftRoom":                   {used, "details.go"},
 		"CalculateRoomID":                   {skipped, "Room creation uses the server-assigned ID"},
 		"CancelSend":                        {used, "client_send.go"},

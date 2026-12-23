@@ -332,6 +332,22 @@ func (h *HiClient) SignOwnDevice(ctx context.Context) error {
 	return h.Crypto.SignOwnDevice(ctx, h.Crypto.OwnIdentity())
 }
 
+// AcceptUserIdentity stops reporting the identity of userID as changed.
+func (h *HiClient) AcceptUserIdentity(ctx context.Context, userID id.UserID) error {
+	if h.CryptoStore == nil {
+		return ErrCryptoStoreUnavailable
+	}
+	keys, err := h.CryptoStore.GetCrossSigningKeys(ctx, userID)
+	if err != nil {
+		return err
+	}
+	master := keys[id.XSUsageMaster]
+	if master.Key == master.First {
+		return nil
+	}
+	return h.CryptoStore.ResetMasterKeyTOFU(ctx, userID, master.Key)
+}
+
 func (h *HiClient) cryptoStore() crypto.Store {
 	if h.CryptoStore != nil {
 		return h.CryptoStore

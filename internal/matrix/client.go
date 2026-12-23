@@ -237,6 +237,7 @@ type trustHost struct{ s *Service }
 func (h trustHost) Notify()                                 { h.s.notify() }
 func (h trustHost) StoreLocalAccount(acc *database.Account) { h.s.storeLocalAccount(acc) }
 func (h trustHost) LoggingOut() bool                        { return h.s.loggingOut.Load() }
+func (h trustHost) IsIgnored(userID id.UserID) bool         { return h.s.ignored.has(userID) }
 func (h trustHost) Reload(ctx context.Context) {
 	if h.s.onSessionReload != nil {
 		h.s.onSessionReload(ctx)
