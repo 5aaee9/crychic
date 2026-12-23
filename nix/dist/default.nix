@@ -37,7 +37,7 @@ pkgs.lib.mapAttrs
   {
     x86_64-linux = pkgs.pkgsCross.gnu64;
     aarch64-linux = pkgs.pkgsCross.aarch64-multiplatform;
-    inherit (pkgs.pkgsCross) x86_64-windows aarch64-windows;
+    inherit (pkgs.pkgsCross) x86_64-windows aarch64-windows aarch64-darwin;
     # The NDK links Android's cgo build.
     aarch64-android = import pkgs.path {
       localSystem = { inherit (pkgs.stdenv.buildPlatform) system; };
