@@ -400,6 +400,21 @@ func TestAboutPageSaysHowThisCopyUpdates(t *testing.T) {
 	}
 }
 
+func TestAboutPageHidesUpdatesOnMobile(t *testing.T) {
+	prev := crychic.Channel
+	crychic.Channel = "canary"
+	t.Cleanup(func() { crychic.Channel = prev })
+	for _, os := range []core.OS{core.OSAndroid, core.OSIOS} {
+		a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+		app := nsgotest.Start(t, a.Root, nsgotest.Size(480, 900), nsgotest.Environment(core.Environment{OS: os, Idiom: core.IdiomPhone, Locale: "en-US"}))
+		a.openSettingsTab("about")
+		app.Settle()
+		if app.Exists(`text:"Updates"`) {
+			t.Errorf("updates shown on %s", os)
+		}
+	}
+}
+
 // About's update row matches its action when an update is offered and clears stale offers on channel switches.
 func TestAboutUpdateRowMatchesOfferAndChannelSwitch(t *testing.T) {
 	prev := crychic.Channel

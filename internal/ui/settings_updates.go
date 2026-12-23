@@ -55,6 +55,11 @@ func updateManagerGuide(cx *core.Scope, manager string) string {
 // updatesGroup says how this copy updates: through its release channel, a
 // package manager, or not at all for a development build.
 func (s *settingsState) updatesGroup(cx *core.Scope) core.Node {
+	// Mobile copies update through their store or installer, so main
+	// configures no updater there.
+	if isMobilePlatform(cx) {
+		return nil
+	}
 	group := func(rows ...core.Node) core.Node {
 		return s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsUpdates(cx) }, nil, rows...)
 	}
