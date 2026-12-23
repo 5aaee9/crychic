@@ -215,6 +215,7 @@ func (a *App) adwMessageContextMenu(
 	showPicker := core.NewSignal(cx, false)
 	selectionMenu := core.NewSignal(cx, false)
 	menuAnchor := core.NewSignal(cx, core.Point{})
+	consumeOutside := core.NewSignal(cx, false)
 
 	if openAtOut != nil {
 		*openAtOut = func(pt core.Point) {
@@ -225,6 +226,7 @@ func (a *App) adwMessageContextMenu(
 			menuAnchor.Set(pt)
 			selectionMenu.Set(a.hasSelectedMessages() && m != nil && a.isMessageSelected(m.EventID))
 			showPicker.Set(false)
+			consumeOutside.Set(true)
 			menuOpen.Set(true)
 			if onOpenChange != nil {
 				onOpenChange(true, base.ReasonContextMenu)
@@ -275,9 +277,10 @@ func (a *App) adwMessageContextMenu(
 	normalItems = append(normalItems, items...)
 
 	return base.ContextMenu{
-		Open:        menuOpen.Get,
-		NoLongPress: noLongPress,
-		AnchorAt:    menuAnchor.Get,
+		Open:                menuOpen.Get,
+		NoLongPress:         noLongPress,
+		AnchorAt:            menuAnchor.Get,
+		ConsumeOutsidePress: consumeOutside.Get,
 		OnOpenChange: func(open bool, r base.Reason) {
 			if open {
 				m := msgAt()
@@ -285,16 +288,13 @@ func (a *App) adwMessageContextMenu(
 					return
 				}
 				selectionMenu.Set(a.hasSelectedMessages() && m != nil && a.isMessageSelected(m.EventID))
+				consumeOutside.Set(r == base.ReasonLongPress)
+			} else {
+				consumeOutside.Set(false)
 			}
 			menuOpen.Set(open)
 			if !open {
 				showPicker.Set(false)
-				if r == base.ReasonPressOutside {
-					a.suppressTouchMenuOnPress = true
-					cx.AfterFunc(0, func() {
-						a.suppressTouchMenuOnPress = false
-					})
-				}
 			}
 			if onOpenChange != nil {
 				onOpenChange(open, r)

@@ -1817,10 +1817,17 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	selectedText := core.NewSignal(cx, "")
 	selectionBounds := core.NewSignal(cx, core.Bounds{})
+	selectionJustCleared := false
 	bodySelectionRef := new(core.Ref)
 	senderSelectionRef := new(core.Ref)
 	updateTextSelectionFor := func(ref *core.Ref) func(core.TextSelection) {
 		return func(sel core.TextSelection) {
+			if sel.Text == "" && selectedText.GetUntracked() != "" {
+				selectionJustCleared = true
+				cx.AfterFunc(0, func() { selectionJustCleared = false })
+			} else if sel.Text != "" {
+				selectionJustCleared = false
+			}
 			selectedText.Set(sel.Text)
 			if sel.Text == "" || sel.Bounds.Size.Height <= 0 {
 				selectionBounds.Set(core.Bounds{})
@@ -1893,13 +1900,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	// Per-press interaction flags for rowView:
 	//   selDragged:       mouse OnPressDown already toggled & started drag-paint.
-	//   dismissedMenu:    this press dismissed an open context menu via pressOutside.
 	//   textClickArmed:   mouse-down landed on a selected row and was NOT handled by
 	//                     OnPressDown (i.e. selectPress took it on selectable text),
 	//                     so a stationary MouseUp toggles deselection cleanly once.
 	var (
 		selDragged     bool
-		dismissedMenu  bool
 		textClickArmed bool
 		textClickStart core.Point
 	)
@@ -1957,8 +1962,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		OnPressDown: func(e core.PressEvent) {
 			selDragged = false
 			textClickArmed = false
-			dismissedMenu = a.suppressTouchMenuOnPress
-			a.suppressTouchMenuOnPress = false
 			if a.hasSelectedMessagesUntracked() && e.Pointer != core.PointerTouch && !isMobilePlatform(cx) {
 				if m := msgAt(); m != nil && m.EventID != "" {
 					selDragged = a.beginSelectionDrag(m.RoomID, m.EventID)
@@ -1973,10 +1976,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		OnPress: func(e core.PressEvent) {
 			if touchHoldFired {
 				touchHoldFired = false
-				return
-			}
-			if dismissedMenu {
-				dismissedMenu = false
 				return
 			}
 			if a.hasSelectedMessagesUntracked() {
@@ -2011,7 +2010,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				return
 			}
 			textClickArmed = false
-			if e.Button == core.MouseButtonLeft && a.hasSelectedMessagesUntracked() {
+			if selectionJustCleared {
+				selectionJustCleared = false
+			} else if e.Button == core.MouseButtonLeft && a.hasSelectedMessagesUntracked() {
 				if m := msgAt(); m != nil && m.EventID != "" && a.isMessageSelected(m.EventID) {
 					textClickArmed = true
 					textClickStart = e.PagePosition
