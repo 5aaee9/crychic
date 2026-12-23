@@ -254,6 +254,13 @@ jobs:
                     done
                   fi
 
+    homebrew:
+        needs: release
+        if: needs.release.outputs.linux_repos == 'true'
+        uses: ./.github/workflows/homebrew.yml
+        secrets:
+            APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+
     linux_repos:
         needs: release
         if: needs.release.outputs.linux_repos == 'true'

@@ -227,6 +227,13 @@ jobs:
           git log -1 --format='%s' > notes.md
           "$(cat publisher)" publish notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
 
+  # The cask names the DMG the canary job uploads.
+  homebrew:
+    needs: canary
+    uses: ./.github/workflows/homebrew.yml
+    secrets:
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+
   linux_repos:
     needs: [check-flake, checks, dist]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check-flake.outputs.canary == 'true'
