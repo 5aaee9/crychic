@@ -106,7 +106,7 @@ func (s *Service) cachedImagePackAccountData(ctx context.Context, current, legac
 		return nil
 	}
 	if current == accountDataImagePackRooms {
-		if confirmed := s.imagePackWatchConfirmed.Load(); confirmed != nil {
+		if confirmed := s.imagePackWatchConfirmed.Load(); confirmed != nil && *confirmed != nil {
 			return *confirmed
 		}
 	}

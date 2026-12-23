@@ -5,6 +5,8 @@ package matrix
 
 import (
 	"context"
+	"encoding/json/jsontext"
+
 	"encoding/json/v2"
 	"errors"
 	"maps"
@@ -169,7 +171,8 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 	_, packsChanged := syncEvt.AccountData[accountDataImagePackRooms]
 	_, legacyPacksChanged := syncEvt.AccountData[accountDataEmoteRooms]
 	if packsChanged || legacyPacksChanged || syncEvt.ClearState {
-		s.imagePackWatchConfirmed.Store(nil)
+		// A fresh empty snapshot invalidates in-flight account-data writes.
+		s.imagePackWatchConfirmed.Store(new(jsontext.Value))
 	}
 	packsChanged = packsChanged || legacyPacksChanged || syncEvt.ClearState || len(syncEvt.LeftRooms) > 0
 
@@ -226,7 +229,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				packsChanged = true
 			}
 			for _, evt := range sr.Events {
-				if evt != nil && (evt.Type == stateImagePack.Type || evt.Type == stateRoomEmotes.Type || evt.Type == event.EventRedaction.Type) {
+				if evt != nil && (evt.Type == stateImagePack.Type || evt.Type == stateRoomEmotes.Type) {
 					packsChanged = true
 					break
 				}

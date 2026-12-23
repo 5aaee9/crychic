@@ -132,6 +132,12 @@ func TestImagePackDiscoveryRevision(t *testing.T) {
 	apply(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
 		roomID: {State: map[event.Type]map[string]database.EventRowID{stateImagePack: {"pack": 1}}},
 	}}, true)
+	apply(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
+		roomID: {Events: []*database.Event{{Type: event.EventRedaction.Type}}},
+	}}, false)
+	apply(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
+		roomID: {Events: []*database.Event{{Type: stateImagePack.Type, RedactedBy: "$redaction"}}},
+	}}, true)
 	apply(&jsoncmd.SyncComplete{AccountData: map[event.Type]*database.AccountData{
 		accountDataImagePackRooms: {Content: jsontext.Value(`{"rooms":{}}`)},
 	}}, true)

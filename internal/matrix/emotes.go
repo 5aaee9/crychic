@@ -153,6 +153,7 @@ func (s *Service) updateWatchedImagePacks(ctx context.Context, roomID id.RoomID,
 	}
 	s.imagePackWatchMu.Lock()
 	defer s.imagePackWatchMu.Unlock()
+	generation := s.imagePackWatchConfirmed.Load()
 	var confirmed jsontext.Value
 	err := s.updateAccountData(ctx, accountDataImagePackRooms.Type, func(raw jsontext.Value) (any, bool, error) {
 		if len(raw) == 0 {
@@ -174,10 +175,14 @@ func (s *Service) updateWatchedImagePacks(ctx context.Context, roomID id.RoomID,
 		return content, write, err
 	})
 	if err == nil {
-		// Keep the server-confirmed state until the next account-data sync.
-		s.imagePackWatchConfirmed.Store(&confirmed)
-		s.imagePackDiscoveryRevision.Add(1)
-		s.notify()
+		if confirmed == nil {
+			confirmed = jsontext.Value("{}")
+		}
+		// Do not replace account data synchronized while this request was in flight.
+		if s.imagePackWatchConfirmed.CompareAndSwap(generation, &confirmed) {
+			s.imagePackDiscoveryRevision.Add(1)
+			s.notify()
+		}
 	}
 	return err
 }

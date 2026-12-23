@@ -186,7 +186,7 @@ func TestImagePackParsesFollowSourceChanges(t *testing.T) {
 func TestImagePackWatchMigratesServerReferences(t *testing.T) {
 	t.Parallel()
 	var written []byte
-	var onRead func()
+	var onRead, onWrite func()
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
@@ -207,6 +207,9 @@ func TestImagePackWatchMigratesServerReferences(t *testing.T) {
 			written, err = io.ReadAll(r.Body)
 			if err != nil {
 				t.Error(err)
+			}
+			if onWrite != nil {
+				onWrite()
 			}
 			io.WriteString(w, `{}`)
 		default:
@@ -265,6 +268,19 @@ func TestImagePackWatchMigratesServerReferences(t *testing.T) {
 	if result.Extension != 42 || string(result.Rooms["!existing:example.org"]["old"]) != `{"keep":1}` || string(result.Rooms["!room:example.org"]["new"]) != "{}" || result.Rooms["!room:example.org"]["gone"] != nil {
 		t.Fatalf("account data: %s", written)
 	}
+	if err := svc.SetRoomPackWatched(t.Context(), roomID, key, false); err != nil {
+		t.Fatal(err)
+	}
+	onWrite = func() {
+		svc.applySyncComplete(&jsoncmd.SyncComplete{AccountData: map[event.Type]*database.AccountData{accountDataImagePackRooms: {Content: jsontext.Value(`{"rooms":{}}`)}}})
+	}
+	if err := svc.SubscribeToDiscoveredPack(t.Context(), roomID, key); err != nil {
+		t.Fatal(err)
+	}
+	if svc.IsImagePackWatched(t.Context(), roomID, key) {
+		t.Fatal("late confirmation must not replace newer sync state")
+	}
+
 }
 
 func TestImagePackSendMetadataAndShortcodeDisambiguation(t *testing.T) {
