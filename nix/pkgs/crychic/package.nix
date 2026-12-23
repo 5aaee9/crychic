@@ -1,6 +1,7 @@
 {
   lib,
   stdenvNoCC,
+  runtimeShell,
   crychic-unwrapped,
   crychic-app,
   makeWrapper,
@@ -85,7 +86,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     mkdir -p $out/Applications $out/bin
     cp -a ${crychic-app}/Applications/Crychic.app $out/Applications/Crychic.app
 
-    substitute ${./open.sh} "$out/bin/crychic" --subst-var-by shell "${stdenvNoCC.shell}" --subst-var out
+    substitute ${./open.sh} "$out/bin/crychic" --subst-var-by shell "${runtimeShell}" --subst-var out
     chmod +x "$out/bin/crychic"
   ''
   + ''

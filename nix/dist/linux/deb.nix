@@ -1,17 +1,17 @@
 {
   lib,
   stdenvNoCC,
-  pkgsBuildBuild,
+  dpkg,
   crychic-unwrapped,
 }:
 
-pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "crychic-deb";
   inherit (finalAttrs.passthru.unwrapped) version;
 
   __structuredAttrs = true;
 
-  nativeBuildInputs = [ pkgsBuildBuild.dpkg ];
+  nativeBuildInputs = [ dpkg ];
 
   buildCommand = ''
     root=crychic

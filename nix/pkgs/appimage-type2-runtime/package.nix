@@ -6,9 +6,11 @@
   jq,
   gnused,
   nix,
-  arch ? stdenvNoCC.hostPlatform.parsed.cpu.name,
 }:
 
+let
+  arch = stdenvNoCC.hostPlatform.parsed.cpu.name;
+in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "appimage-type2-runtime";
   inherit (finalAttrs.passthru.source) version;

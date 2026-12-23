@@ -1,20 +1,18 @@
 {
   lib,
   stdenvNoCC,
-  pkgsBuildBuild,
+  libarchive,
   crychic-unwrapped,
   tarball,
 }:
 
-pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "crychic-pacman";
   inherit (finalAttrs.passthru.unwrapped) version;
 
   __structuredAttrs = true;
 
-  nativeBuildInputs = with pkgsBuildBuild; [
-    libarchive
-  ];
+  nativeBuildInputs = [ libarchive ];
 
   inherit (finalAttrs.passthru) pkginfo;
 

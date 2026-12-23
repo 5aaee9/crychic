@@ -1,22 +1,26 @@
 {
   lib,
-  pkgsBuildBuild,
+  stdenvNoCC,
+  replaceVars,
+  librsvg,
+  libicns,
+  rcodesign,
   crychic-unwrapped,
 }:
 
-pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "crychic-app";
   inherit (finalAttrs.passthru.unwrapped) version;
 
   __structuredAttrs = true;
 
-  nativeBuildInputs = with pkgsBuildBuild; [
+  nativeBuildInputs = [
     librsvg
     libicns
     rcodesign
   ];
 
-  infoPlist = pkgsBuildBuild.replaceVars ../../../assets/contrib/macos/Info.plist.in {
+  infoPlist = replaceVars ../../../assets/contrib/macos/Info.plist.in {
     inherit (finalAttrs.passthru.unwrapped) appID;
     inherit (finalAttrs.passthru.unwrapped.versionInfo) shortVersion buildNumber;
     inherit (finalAttrs.passthru) developmentRegion;

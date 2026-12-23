@@ -1,5 +1,6 @@
 {
   lib,
+  buildPackages,
   crychic,
   nukeReferences,
   pax-utils,
@@ -7,8 +8,7 @@
   appimage-type2-runtime,
   stdenvNoCC,
   squashfsTools,
-  unwrapped,
-  xkeyboard-config,
+  crychic-unwrapped,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -22,10 +22,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   allowedReferences = [ ];
 
   passthru = {
-    inherit unwrapped;
-    runtime = appimage-type2-runtime.override {
-      arch = finalAttrs.passthru.unwrapped.stdenv.hostPlatform.parsed.cpu.name;
-    };
+    unwrapped = crychic-unwrapped;
+    runtime = appimage-type2-runtime;
   };
 
   buildCommand = ''
@@ -36,7 +34,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     gio=$libdir/gio/modules
     mkdir -p "$plugins" "$gio"
     install -m755 ${crychic.gioModulesPath}/libgiognutls.so "$gio/"
-    cp -rL ${xkeyboard-config}/share/X11 "$root/share/"
+    cp -rL ${buildPackages.xkeyboard-config}/share/X11 "$root/share/"
     cp -rL ${crychic.gsettingsPath}/glib-2.0 "$root/share/"
     # Keep the playback pipeline, not the encoders and capture plug-ins.
     for dir in ${

@@ -1,16 +1,17 @@
 {
   stdenvNoCC,
-  pkgsBuildBuild,
+  gnutar,
+  gzip,
   crychic-unwrapped,
 }:
 
-pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "crychic-tarball";
   inherit (finalAttrs.passthru.unwrapped) version;
 
   __structuredAttrs = true;
 
-  nativeBuildInputs = with pkgsBuildBuild; [
+  nativeBuildInputs = [
     gnutar
     gzip
   ];

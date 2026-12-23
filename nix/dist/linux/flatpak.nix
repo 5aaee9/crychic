@@ -2,15 +2,15 @@
   stdenvNoCC,
   formats,
   appstream,
-  unwrapped,
+  crychic-unwrapped,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
-  name = "crychic-flatpak-${unwrapped.version}-${finalAttrs.passthru.arch}";
+  name = "crychic-flatpak-${crychic-unwrapped.version}-${finalAttrs.passthru.arch}";
   nativeBuildInputs = [ appstream ];
   passthru = {
-    appID = unwrapped.metainfoID;
-    arch = unwrapped.stdenv.hostPlatform.parsed.cpu.name;
+    appID = crychic-unwrapped.metainfoID;
+    arch = stdenvNoCC.hostPlatform.parsed.cpu.name;
     metadata = (formats.ini { }).generate "metadata" {
       Application = {
         name = finalAttrs.passthru.appID;
@@ -27,7 +27,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   };
   buildCommand = ''
     root="$out/files"
-    ${(unwrapped.linuxFiles finalAttrs.passthru.appID).install}
+    ${(crychic-unwrapped.linuxFiles finalAttrs.passthru.appID).install}
     info="$root/share/app-info"
     appstreamcli compose --prefix=/ --origin=${finalAttrs.passthru.appID} --image-format=png       --data-dir="$info/xmls" --icons-dir="$info/icons" "$root"
     test -s "$info/xmls/${finalAttrs.passthru.appID}.xml.gz"

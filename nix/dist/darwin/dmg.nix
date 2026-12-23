@@ -1,10 +1,15 @@
 {
-  pkgsBuildBuild,
+  stdenvNoCC,
+  buildPackages,
+  hfsprogs,
+  libfaketime,
+  librsvg,
+  libtiff,
   crychic-app,
   libdmg-hfsplus,
 }:
 
-pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "crychic-dmg";
   inherit (finalAttrs.passthru.app) version;
 
@@ -12,11 +17,11 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
 
   nativeBuildInputs = [
     libdmg-hfsplus
-    pkgsBuildBuild.hfsprogs
-    pkgsBuildBuild.libfaketime
-    pkgsBuildBuild.librsvg
-    pkgsBuildBuild.libtiff
-    (pkgsBuildBuild.python3.withPackages (ps: [
+    hfsprogs
+    libfaketime
+    librsvg
+    libtiff
+    (buildPackages.python3.withPackages (ps: [
       ps.ds-store
       ps.mac-alias
       ps.pillow

@@ -1,11 +1,11 @@
 {
   lib,
   stdenvNoCC,
-  pkgsBuildBuild,
+  yq-go,
   crychic-unwrapped,
 }:
 
-pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "crychic-setup";
   inherit (finalAttrs.passthru.unwrapped) version;
 
@@ -14,7 +14,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
 
   nativeBuildInputs = [
     finalAttrs.passthru.unwrapped.go
-    pkgsBuildBuild.yq-go
+    yq-go
     finalAttrs.passthru.unwrapped.nsgo
   ];
 

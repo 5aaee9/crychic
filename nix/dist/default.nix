@@ -27,13 +27,14 @@ pkgs.lib.mapAttrs
         };
       };
       linux = rec {
-        flatpak = pkgs.callPackage ./linux/flatpak.nix { inherit unwrapped; };
-        appimage = tools.callPackage ./linux/appimage.nix {
-          inherit unwrapped;
+        flatpak = callTarget ./linux/flatpak.nix { };
+        appimage = callTarget ./linux/appimage.nix {
+          appimage-type2-runtime = callTarget ../pkgs/appimage-type2-runtime/package.nix { };
+          # Native GTK and GStreamer come from the binary cache; cross builds do not.
           inherit (nativePackages.${system}) crychic;
         };
         deb = callTarget ./linux/deb.nix { };
-        rpm = pkgs.callPackage ./linux/rpm.nix { inherit unwrapped deb; };
+        rpm = callTarget ./linux/rpm.nix { inherit deb; };
         tarball = callTarget ./linux/tarball.nix { };
         pacman = callTarget ./linux/pacman.nix { inherit tarball; };
       };
