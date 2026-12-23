@@ -45,7 +45,7 @@ buildGoModule (finalAttrs: {
     ];
   };
 
-  vendorHash = "sha256-yHv6XyjeRONLmaJbweblqrvRRocteqIyPREfcwDA6Kk=";
+  vendorHash = "sha256-dGu23MV90MGHSV6AFXbfUF9NqLsy/h2lXY8ckAKKkHQ=";
   # Named after go.sum, not the version, which changes every commit: a changed
   # go.sum refetches and fails on a stale vendorHash instead of reusing old modules.
   overrideModAttrs = _: {
