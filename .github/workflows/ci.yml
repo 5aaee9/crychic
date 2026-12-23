@@ -229,6 +229,16 @@ jobs:
           git log -1 --format='%s' > notes.md
           "$(cat publisher)" publish notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
 
+  # The repository takes the signed APK the canary job uploads.
+  fdroid:
+    needs: canary
+    uses: ./.github/workflows/fdroid.yml
+    secrets:
+      FDROID_KEYSTORE: ${{ secrets.FDROID_KEYSTORE }}
+      FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+
   # The cask names the DMG the canary job uploads.
   homebrew:
     needs: canary

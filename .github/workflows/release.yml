@@ -260,6 +260,16 @@ jobs:
                     done
                   fi
 
+    fdroid:
+        needs: release
+        if: needs.release.outputs.linux_repos == 'true'
+        uses: ./.github/workflows/fdroid.yml
+        secrets:
+            FDROID_KEYSTORE: ${{ secrets.FDROID_KEYSTORE }}
+            FDROID_KEYSTORE_PASSWORD: ${{ secrets.FDROID_KEYSTORE_PASSWORD }}
+            R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+            R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+
     homebrew:
         needs: release
         if: needs.release.outputs.linux_repos == 'true'

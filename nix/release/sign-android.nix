@@ -31,7 +31,7 @@ writeShellApplication {
     # Android refuses an update signed with another key, so never publish one.
     signer=$(apksigner verify --print-certs "$work/signed.apk" |
       sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u)
-    if [[ $signer != 1cac13071b543bc49337f9bef33c997544811b71e34f4664431d477ca4c0bb44 ]]; then
+    if [[ $signer != ${apk.certificate} ]]; then
       echo "Signed with an unexpected certificate: $signer" >&2
       exit 1
     fi

@@ -35,5 +35,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     unwrapped = crychic-unwrapped;
     appID = "moe.crychic.app";
+    # SHA-256 of the certificate every release is signed with.
+    certificate = "1cac13071b543bc49337f9bef33c997544811b71e34f4664431d477ca4c0bb44";
   };
 })
