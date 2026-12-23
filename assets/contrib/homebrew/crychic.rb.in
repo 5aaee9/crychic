@@ -1,9 +1,31 @@
-cask "crychic" do
-  version "@version@"
+# Casks have no mirror stanza: try our mirror, then the GitHub release it copies.
+class CrychicDownloadStrategy < CurlDownloadStrategy
+  def initialize(url, name, version, **meta)
+    super(url, name, version, **meta, mirrors: [url.delete_prefix("https://updates.crychic.moe/m/")] - [url])
+  end
+end
+
+cask "@token@" do
+  version "@shortVersion@,@buildNumber@"
   sha256 "@hash@"
-  url "@url@-darwin-aarch64.dmg"
+
+  url "@url@",
+      using: CrychicDownloadStrategy
   name "Crychic"
-  homepage "@repo@"
+  desc "Matrix client"
+  homepage "https://github.com/crychic-dev/crychic"
+
+  auto_updates true
+  conflicts_with cask: [
+    @conflicts@,
+  ]
   depends_on arch: :arm64
+  depends_on macos: :ventura
+
   app "Crychic.app"
+
+  caveats <<~EOS
+    Crychic is not notarized. If macOS blocks it, run:
+      xattr -dr com.apple.quarantine "#{appdir}/Crychic.app"
+  EOS
 end
