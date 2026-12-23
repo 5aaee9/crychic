@@ -166,6 +166,13 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		s.clearForSync()
 	}
 
+	_, packsChanged := syncEvt.AccountData[accountDataImagePackRooms]
+	_, legacyPacksChanged := syncEvt.AccountData[accountDataEmoteRooms]
+	if packsChanged || legacyPacksChanged || syncEvt.ClearState {
+		s.imagePackWatchConfirmed.Store(nil)
+	}
+	packsChanged = packsChanged || legacyPacksChanged || syncEvt.ClearState || len(syncEvt.LeftRooms) > 0
+
 	timelines := newSyncTimelines()
 	readMarkers := make(map[id.RoomID]id.EventID)
 	var unignored []id.UserID
@@ -208,7 +215,21 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			}
 			if sr.Meta != nil {
 				delete(st.LeftRooms, roomID)
-				st.Rooms[roomID] = s.convertRoom(sr.Meta, st.Rooms[roomID])
+				previous := st.Rooms[roomID]
+				current := s.convertRoom(sr.Meta, previous)
+				if previous == nil || previous.Name != current.Name || previous.AvatarMXC != current.AvatarMXC {
+					packsChanged = true
+				}
+				st.Rooms[roomID] = current
+			}
+			if len(sr.State[stateImagePack]) != 0 || len(sr.State[stateRoomEmotes]) != 0 {
+				packsChanged = true
+			}
+			for _, evt := range sr.Events {
+				if evt != nil && (evt.Type == stateImagePack.Type || evt.Type == stateRoomEmotes.Type || evt.Type == event.EventRedaction.Type) {
+					packsChanged = true
+					break
+				}
 			}
 			enc := st.Rooms[roomID] != nil && st.Rooms[roomID].IsEncrypted
 			members, membersChanged := s.roomState.ApplySync(roomID, sr, enc)
@@ -285,6 +306,9 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		go s.revealUsers(context.Background(), unignored)
 	}
 	s.finishSyncTimelines(timelines, slices.Collect(maps.Keys(syncEvt.Rooms)))
+	if packsChanged {
+		s.imagePackDiscoveryRevision.Add(1)
+	}
 	return addedInvites, removedInvites
 }
 
