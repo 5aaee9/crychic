@@ -2,10 +2,14 @@
   lib,
   stdenvNoCC,
   crychic-unwrapped,
+  android-runtime,
   pname ? "crychic-apk",
   appID ? "moe.crychic.app",
 }:
 
+let
+  nsgo = crychic-unwrapped.nsgo.override { androidRuntime = android-runtime; };
+in
 # Unsigned: the signing key never enters a derivation.
 stdenvNoCC.mkDerivation (finalAttrs: {
   inherit pname;
@@ -13,7 +17,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   __structuredAttrs = true;
 
-  nativeBuildInputs = [ finalAttrs.passthru.unwrapped.nsgo ];
+  nativeBuildInputs = [ nsgo ];
 
   allowedReferences = [ ];
 

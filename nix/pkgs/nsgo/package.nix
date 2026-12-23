@@ -3,11 +3,12 @@
   buildGoLatestModule,
   go_latest,
   goModules,
+  androidRuntime ? null,
   writeShellApplication,
 }:
 
 buildGoLatestModule (finalAttrs: {
-  name = "nsgo";
+  name = if androidRuntime == null then "nsgo" else "nsgo-android";
   src = lib.fileset.toSource {
     root = ../../..;
     fileset = lib.fileset.unions [
@@ -16,9 +17,18 @@ buildGoLatestModule (finalAttrs: {
     ];
   };
   vendorHash = null;
-  postConfigure = ''
-    ln -s ${goModules} vendor
-  '';
+  postConfigure =
+    if androidRuntime == null then
+      ''
+        ln -s ${goModules} vendor
+      ''
+    else
+      ''
+        cp -r --reflink=auto ${goModules} vendor
+        runtimeDir="vendor/${finalAttrs.passthru.source.module}/internal/platform/android/runtime"
+        chmod -R u+w "$runtimeDir"
+        cp ${androidRuntime}/classes.dex ${androidRuntime}/classes.jar ${androidRuntime}/source.sha256 "$runtimeDir/"
+      '';
   subPackages = [ "vendor/${finalAttrs.passthru.source.module}/cmd/nsgo" ];
   env.CGO_ENABLED = "0";
   doCheck = false;

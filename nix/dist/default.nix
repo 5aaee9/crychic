@@ -3,6 +3,26 @@
   nativePackages,
 }:
 
+let
+  androidSdkPkgs = import pkgs.path {
+    localSystem = { inherit (pkgs.stdenv.buildPlatform) system; };
+    config = {
+      android_sdk.accept_license = true;
+      allowUnfreePredicate =
+        p:
+        builtins.elem (pkgs.lib.getName p) [
+          "android-sdk-build-tools"
+          "android-sdk-platform-tools"
+          "android-sdk-platforms"
+          "android-sdk-tools"
+          "build-tools"
+          "platform-tools"
+          "platforms"
+          "tools"
+        ];
+    };
+  };
+in
 pkgs.lib.mapAttrs
   (
     system: target:
@@ -30,13 +50,20 @@ pkgs.lib.mapAttrs
         pacman = callTarget ./linux/pacman.nix { inherit tarball; };
       };
       windows.setup = callTarget ./windows/installer.nix { };
-      android = {
-        apk = callTarget ./android/apk.nix { };
-        apk-debug = callTarget ./android/apk.nix {
-          pname = "crychic-apk-debug";
-          appID = "moe.crychic.debugapp";
+      android =
+        let
+          android-runtime = androidSdkPkgs.callPackage ./android/runtime.nix {
+            inherit (unwrapped) goModules;
+          };
+        in
+        {
+          apk = callTarget ./android/apk.nix { inherit android-runtime; };
+          apk-debug = callTarget ./android/apk.nix {
+            inherit android-runtime;
+            pname = "crychic-apk-debug";
+            appID = "moe.crychic.debugapp";
+          };
         };
-      };
     }
     .${unwrapped.os}
   )
