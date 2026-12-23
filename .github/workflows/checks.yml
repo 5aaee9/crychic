@@ -8,13 +8,24 @@ permissions:
 
 jobs:
   check:
-    name: ${{ matrix.check }}
-    runs-on: ubuntu-latest
+    # The x86_64-linux names are the required status checks on main.
+    name: ${{ matrix.system == 'x86_64-linux' && matrix.check || format('{0} ({1})', matrix.check, matrix.system) }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         # flake builds every check that has no job of its own.
         check: [flake, go-lint, go-test-core, go-test-ui]
+        system: [x86_64-linux]
+        include:
+          - system: x86_64-linux
+            runner: ubuntu-latest
+          - check: go-test-core
+            system: aarch64-darwin
+            runner: macos-15
+          - check: go-test-ui
+            system: aarch64-darwin
+            runner: macos-15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,4 +36,4 @@ jobs:
       - if: matrix.check == 'flake'
         run: scripts/ci/flake-checks go-lint go-test-core go-test-ui
       - if: matrix.check != 'flake'
-        run: nix build --print-build-logs --no-link .#checks.x86_64-linux.${{ matrix.check }}
+        run: nix build --print-build-logs --no-link .#checks.${{ matrix.system }}.${{ matrix.check }}
