@@ -55,9 +55,7 @@ writeShellApplication {
     RPM_AARCH64 = "${distribution.aarch64-linux.rpm}/crychic.rpm";
     PACMAN_X86_64 = "${distribution.x86_64-linux.pacman}/crychic.pkg.tar.gz";
     PACMAN_AARCH64 = "${distribution.aarch64-linux.pacman}/crychic.pkg.tar.gz";
-    IMPORT_SIGNING_KEY = "${../import-signing-key.sh}";
-    BUILD_INDEXES = "${./indexes.sh}";
-    PUBLISH_REPOSITORIES = "${./publish.sh}";
+    IMPORT_SIGNING_KEY = "${../../../scripts/release/import-signing-key.sh}";
   };
   text = builtins.readFile ../../../scripts/release/native-release;
 }

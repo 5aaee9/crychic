@@ -36,7 +36,7 @@ writeShellApplication {
     BUILD_NUMBER = versionInfo.buildNumber;
     FLATPAK_X86_64 = distribution.x86_64-linux.flatpak;
     FLATPAK_AARCH64 = distribution.aarch64-linux.flatpak;
-    IMPORT_SIGNING_KEY = "${../import-signing-key.sh}";
+    IMPORT_SIGNING_KEY = "${../../../scripts/release/import-signing-key.sh}";
   };
   text = builtins.readFile ../../../scripts/release/flatpak-release;
 }
