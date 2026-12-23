@@ -124,7 +124,7 @@ func TestBeginCallWithoutCallServer(t *testing.T) {
 	}
 }
 
-func TestStickyMembersWithoutSlotStateEvent(t *testing.T) {
+func TestStickyMembersNeedASlotStateEvent(t *testing.T) {
 	t.Parallel()
 	s, _ := newTestCalls(t)
 	ctx, db, room := t.Context(), s.client().DB, id.RoomID("!noslot:x")
@@ -148,9 +148,16 @@ func TestStickyMembersWithoutSlotStateEvent(t *testing.T) {
 	setState("$m1", "@a:x", event.StateMember, "@a:x", `{"membership":"join"}`)
 	join := callMemberEvent("$sticky", "@a:x", "m1", rtcwire.Joined, now, false)
 
+	// MatrixRTC counts a member as left while no slot is open for it.
 	slot, members := s.roomCallSlot(ctx, room, false, []sticky.Event{join})
-	if !slot.open || slot.exists || slot.id != rtcwire.ElementSlot || len(members) != 1 {
-		t.Fatalf("implicit sticky call: slot=%+v members=%d", slot, len(members))
+	if slot.open || slot.exists || len(members) != 0 {
+		t.Fatalf("member without a slot: slot=%+v members=%d", slot, len(members))
+	}
+
+	setState("$open", "@a:x", event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType}, rtcwire.ElementSlot, `{"status":"open","application":{"type":"m.call"}}`)
+	slot, members = s.roomCallSlot(ctx, room, false, []sticky.Event{join})
+	if !slot.open || !slot.exists || slot.id != rtcwire.ElementSlot || len(members) != 1 {
+		t.Fatalf("open slot: slot=%+v members=%d", slot, len(members))
 	}
 
 	// Explicitly closing the slot must still reject sticky members on that slot.

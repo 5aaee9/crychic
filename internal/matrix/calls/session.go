@@ -192,31 +192,20 @@ func (s *Calls) roomCallSlot(ctx context.Context, roomID id.RoomID, encrypted bo
 		if pinned && active.slot.id != slotID {
 			continue
 		}
-		foundState := false
 		for _, typ := range []string{rtcwire.Stable.Slot, rtcwire.Unstable.Slot} {
-			if pinned && active.slot.eventType != "" && active.slot.eventType != typ {
+			if pinned && active.slot.eventType != typ {
 				continue
 			}
 			evt, err := s.client().DB.CurrentState.Get(ctx, roomID, event.Type{Type: typ, Class: event.StateEventType}, slotID)
 			if err != nil || evt == nil {
 				continue
 			}
-			foundState = true
 			var content rtcwire.Slot
 			slot := callSlotState{id: slotID, eventType: typ, exists: true}
 			slot.open = json.Unmarshal(evt.Content, &content) == nil && content.OpenFor(rtcwire.ApplicationCall, encrypted)
 			consider(slot, joinedCallMembers(evts, slot, encrypted, inRoom))
 			// Stable state supersedes its unstable spelling, including explicit closure.
 			break
-		}
-		if !foundState {
-			// compat(element-call): Element Call sticky mode may join without creating an m.rtc.slot state event.
-			implicit := callSlotState{id: slotID, open: true}
-			if joined := joinedCallMembers(evts, implicit, encrypted, inRoom); len(joined) > 0 {
-				consider(implicit, joined)
-			} else if pinned && active.slot.eventType == "" {
-				selected = implicit
-			}
 		}
 	}
 	return selected, members

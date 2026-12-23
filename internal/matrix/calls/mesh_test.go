@@ -97,6 +97,17 @@ func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession
 			t.Fatal(err)
 		}
 	}
+	slotKey := rtcwire.ElementSlot
+	slotRow, err := db.Event.Upsert(ctx, &database.Event{
+		RoomID: room, ID: "$slot", Sender: caller, Type: rtcwire.Stable.Slot, StateKey: &slotKey,
+		Timestamp: jsontime.UM(now), Content: []byte(`{"status":"open","application":{"type":"m.call"}}`), Unsigned: []byte("{}"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CurrentState.Set(ctx, room, event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType}, slotKey, slotRow, ""); err != nil {
+		t.Fatal(err)
+	}
 	peerSFUURL := ""
 	if f.peerHasSFU {
 		peerSFUURL = "wss://sfu.example"

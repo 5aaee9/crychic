@@ -43,6 +43,27 @@ func callMemberEvent(evtID id.EventID, sender id.UserID, memberID, membership st
 // syncTrace records what the user and the calls hear about a sync, in order.
 type syncTrace []string
 
+// openCallSlot opens the m.call slot the members of callMemberEvent join.
+func openCallSlot(t *testing.T, db *database.Database, room id.RoomID, encrypted bool) {
+	t.Helper()
+	content := `{"status":"open","application":{"type":"m.call"}}`
+	if encrypted {
+		content = `{"status":"open","application":{"type":"m.call"},"encryption":{"type":"m.per_member"}}`
+	}
+	key := rtcwire.ElementSlot
+	typ := event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType}
+	row, err := db.Event.Upsert(t.Context(), &database.Event{
+		RoomID: room, ID: "$slot", Sender: "@a:x", Type: typ.Type, StateKey: &key,
+		Timestamp: jsontime.UnixMilliNow(), Content: []byte(content), Unsigned: []byte("{}"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.CurrentState.Set(t.Context(), room, typ, key, row, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func (r *syncTrace) add(step string)                           { *r = append(*r, step) }
 func (r *syncTrace) OnNotification(n Notification)             { r.add("notify " + n.RoomName) }
 func (r *syncTrace) OnNotificationsDismissed(roomID id.RoomID) { r.add("dismiss") }
@@ -72,6 +93,7 @@ func TestSyncAcceptsCallKeyWithItsMembership(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.store.WithLock(func(st *state.Store) { st.Rooms[room] = &state.Room{ID: room, IsEncrypted: true} })
+	openCallSlot(t, db, room, true)
 
 	account := crypto.NewOlmAccount()
 	device := &id.Device{UserID: alice, DeviceID: "ALICE", IdentityKey: account.IdentityKey(), SigningKey: account.SigningKey(), Trust: id.TrustStateVerified}
@@ -160,6 +182,7 @@ func TestLoadRestoresStickyCall(t *testing.T) {
 	if err = db.CurrentState.Set(ctx, room, event.StateMember, key, row, "join"); err != nil {
 		t.Fatal(err)
 	}
+	openCallSlot(t, db, room, false)
 	join := callMemberEvent("$call", "@a:x", "a1", rtcwire.Joined, now.Add(-time.Minute), false)
 	if _, err = db.Event.Upsert(ctx, &database.Event{
 		RoomID: room, ID: join.EventID, Sender: join.Sender, Type: join.Type, Timestamp: jsontime.UM(join.Timestamp),
@@ -184,6 +207,7 @@ func TestMemberJoinAdmitsEarlierStickyCall(t *testing.T) {
 	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id, room_type, sorting_timestamp) VALUES ($1, '', $2)", room, now.UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
+	openCallSlot(t, db, room, false)
 	join := callMemberEvent("$call", "@a:x", "a1", rtcwire.Joined, now.Add(-time.Minute), false)
 	if _, err := db.Event.Upsert(ctx, &database.Event{
 		RoomID: room, ID: join.EventID, Sender: join.Sender, Type: join.Type, Timestamp: jsontime.UM(join.Timestamp),
