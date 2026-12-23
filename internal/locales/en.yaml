@@ -1154,7 +1154,6 @@ settingsDevMediaMemoryItems: Media Cache Item Limit
 settingsDevDiagnosticActive: "Since {time}. Diagnostics are exported before restarting"
 settingsDevDiagnosticExporting: Preparing diagnostics…
 settingsDevDiagnosticFailed: "Could not switch diagnostic mode: {err}"
-settingsDevDiagnosticUnavailable: Diagnostic mode is unavailable
 diagnosticBanner: Diagnostic mode
 settingsAboutGroupDiagnostics: Diagnostics
 settingsAboutExportDiagnostics: Export Diagnostics…

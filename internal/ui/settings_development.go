@@ -77,6 +77,14 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 			func() { s.app.setLogLevel(level) },
 		))
 	}
+	// desktopRow keeps a row that restarts the app or opens a folder, which
+	// only desktops do.
+	desktopRow := func(row core.Node) core.Node {
+		if !desktop.IsAvailable(pageCx) {
+			return nil
+		}
+		return row
+	}
 	children := []core.Node{
 		s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsDevGroupTools(pageCx) }, nil,
 			s.app.lockable(pageCx, "developer.properties",
@@ -124,7 +132,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				"settings-log-level",
 				levelItems...,
 			),
-			s.app.adwActionRowFunc(
+			desktopRow(s.app.adwActionRowFunc(
 				pageCx,
 				func() string {
 					if s.app.diagnosticState.Get() == diagnosticOff {
@@ -162,7 +170,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 					}
 					s.app.restartInNormalMode(s.cx)
 				},
-			),
+			)),
 			s.app.adwActionRowFunc(
 				pageCx,
 				func() string { return locales.SettingsAboutCopyEnvironment(pageCx) },
@@ -196,7 +204,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				},
 				func() { s.app.exportDiagnostics(s.cx, nil) },
 			),
-			s.app.adwActionRowFunc(
+			desktopRow(s.app.adwActionRowFunc(
 				pageCx,
 				func() string { return locales.SettingsAboutOpenLogs(pageCx) },
 				func() string { return locales.SettingsAboutOpenLogsDesc(pageCx) },
@@ -207,7 +215,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 					},
 				}),
 				func() { s.app.openLogsFolder(s.cx) },
-			),
+			)),
 		),
 	}
 	children = append(children,

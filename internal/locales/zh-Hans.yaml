@@ -981,7 +981,6 @@ settingsDevMediaMemoryItems: 媒体缓存数量上限
 settingsDevDiagnosticActive: "自 {time} 起。重启前会导出诊断信息"
 settingsDevDiagnosticExporting: 正在准备诊断信息…
 settingsDevDiagnosticFailed: "无法切换诊断模式：{err}"
-settingsDevDiagnosticUnavailable: 无法使用诊断模式
 diagnosticBanner: 诊断模式
 settingsAboutGroupDiagnostics: 诊断
 settingsAboutExportDiagnostics: 导出诊断信息…

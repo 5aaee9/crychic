@@ -219,17 +219,18 @@ func TestDiagnosticModeRestarts(t *testing.T) {
 	}
 }
 
-func TestDiagnosticModeUnavailable(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, developerPrefs()), loggedInStoreForI18nTest())
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680))
+// Off the desktops the app cannot restart itself or show a folder.
+func TestDiagnosticRestartAndLogsFolderDesktopOnly(t *testing.T) {
+	a := NewApp(config.Dirs{Logs: t.TempDir()}, config.NewPrefsStore(nil, developerPrefs()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(480, 900), nsgotest.Environment(mobileTestEnv()))
 
 	a.openSettingsTab("development")
-	app.Advance(0)
-	app.Press("text:Restart in Diagnostic Mode")
-	app.Advance(0)
-	app.Find("text:Diagnostic mode is unavailable")
-	if app.Restarts != 0 {
-		t.Fatalf("restarts = %d, want 0", app.Restarts)
+	app.Settle()
+	if app.Exists("text:Restart in Diagnostic Mode") || app.Exists("text:Open Logs Folder") {
+		t.Fatal("desktop-only diagnostics rows shown on mobile")
+	}
+	if !app.Exists(`text:"Export Diagnostics…"`) {
+		t.Fatal("diagnostics export hidden on mobile")
 	}
 }
 
@@ -276,7 +277,7 @@ func TestDiagnosticModeLeaveExportsThenRestarts(t *testing.T) {
 
 func TestAboutOpenLogsFolderUnavailable(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, developerPrefs()), loggedInStoreForI18nTest())
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680))
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), linuxDesktop)
 
 	a.openSettingsTab("development")
 	app.Advance(0)

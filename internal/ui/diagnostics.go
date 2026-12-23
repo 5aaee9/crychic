@@ -261,10 +261,6 @@ func withDiagnosticFlags(args []string, on bool) []string {
 
 // restartInDiagnosticMode restarts with diagnostic mode's flags.
 func (a *App) restartInDiagnosticMode(cx *core.Scope) {
-	if !desktop.IsAvailable(cx) {
-		a.showToast(locales.SettingsDevDiagnosticUnavailable(cx))
-		return
-	}
 	desktop.RequestRestartWith(cx, func(args []string) []string { return withDiagnosticFlags(args, true) })
 }
 

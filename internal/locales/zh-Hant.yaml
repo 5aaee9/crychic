@@ -981,7 +981,6 @@ settingsDevMediaMemoryItems: 媒體快取數量上限
 settingsDevDiagnosticActive: "自 {time} 起。重啟前會匯出診斷資訊"
 settingsDevDiagnosticExporting: 正在準備診斷資訊…
 settingsDevDiagnosticFailed: "無法切換診斷模式：{err}"
-settingsDevDiagnosticUnavailable: 無法使用診斷模式
 diagnosticBanner: 診斷模式
 settingsAboutGroupDiagnostics: 診斷
 settingsAboutExportDiagnostics: 匯出診斷資訊…
