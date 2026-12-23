@@ -599,7 +599,7 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 																						Padding:      edgesXY(0, uiPt(2)),
 																						CornerRadius: uiPt(4),
 																						Cursor:       core.CursorPointer,
-																						FocusVisible: nsui.FocusRing(cx, uiPt(2)),
+																						FocusVisible: nsui.FocusRing(uiPt(2)),
 																					}
 																				},
 																				Children: []core.Node{

@@ -1432,6 +1432,8 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 								return nil
 							}
 							return core.Scroll{
+								// An ID per section keeps its scroll offset from passing to the next.
+								TestID:   "settings-scroll-" + sec,
 								Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 								Children: []core.Node{page},
 							}

@@ -1669,11 +1669,11 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 					return core.Style{
 						Hover:        &core.Style{Background: colors.Hover()},
 						Active:       &core.Style{Background: colors.Pressed()},
-						FocusVisible: nsui.FocusRing(cx, -1),
+						FocusVisible: nsui.FocusRing(-1),
 					}
 				},
 				OnPress:  func(core.PressEvent) { setQuery("") },
-				Children: []core.Node{nsui.Icon(lucide.X, uiPt(13), colors.Muted)},
+				Children: []core.Node{core.Icon{SVG: lucide.X(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: colors.Muted()} }}},
 			}
 		},
 	}
@@ -1741,7 +1741,7 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 			return st
 		},
 		Children: []core.Node{
-			nsui.Icon(lucide.Search, uiPt(14), colors.Muted),
+			core.Icon{SVG: lucide.Search(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: colors.Muted()} }},
 			searchInput,
 			clearBtn,
 		},

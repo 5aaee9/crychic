@@ -1850,16 +1850,16 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		swipeProgress.Set(0)
 		swipeArmed.Set(false)
 	}
-	onRowWheel := func(ev core.WheelEvent) {
+	onRowWheel := func(ev core.WheelEvent) bool {
 		if !ev.Touchpad {
-			return
+			return false
 		}
 		m := msgAt()
 		canReply := m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID)
 		switch ev.Phase {
 		case core.GestureBegan:
 			if !canReply {
-				return
+				return false
 			}
 			a.noteInput()
 			swipeX.Stop()
@@ -1870,16 +1870,16 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			}
 		case core.GestureChanged:
 			if !swipeActive {
-				return
+				return false
 			}
 			if !canReply {
 				resetSwipe(true)
-				return
+				return true
 			}
 			applySwipeDelta(ev.Delta.X)
 		case core.GestureEnded, core.GestureCancelled:
 			if !swipeActive {
-				return
+				return false
 			}
 			committed := ev.Phase == core.GestureEnded && swipeArmed.GetUntracked() && canReply
 			resetSwipe(true)
@@ -1891,6 +1891,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				a.startReplyToMessage(cs, m)
 			}
 		}
+		return true
 	}
 
 	rowView := core.View{
