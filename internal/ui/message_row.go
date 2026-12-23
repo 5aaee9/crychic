@@ -1809,6 +1809,23 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	}
 
 	selectedText := core.NewSignal(cx, "")
+	selectionBounds := core.NewSignal(cx, core.Bounds{})
+	bodySelectionRef := new(core.Ref)
+	updateTextSelection := func(sel core.TextSelection) {
+		selectedText.Set(sel.Text)
+		if sel.Text == "" || sel.Bounds.Size.Height <= 0 {
+			selectionBounds.Set(core.Bounds{})
+			return
+		}
+		if vb, ok := bodySelectionRef.Bounds(); ok {
+			b := sel.Bounds
+			b.Origin.X += vb.Origin.X
+			b.Origin.Y += vb.Origin.Y
+			selectionBounds.Set(b)
+		} else {
+			selectionBounds.Set(core.Bounds{})
+		}
+	}
 	rowSelected := core.NewMemo(cx, func() bool {
 		if m := msgAt(); m != nil {
 			return a.isMessageSelected(m.EventID)
@@ -2332,64 +2349,68 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																	var cachedDocActor emoteActor
 																	var cachedDocBG, cachedDocText core.Color
 																	var cachedDoc textview.Document
-																	return textview.TextView{
-																		TestID: "message-body",
-																		DocumentFunc: func() textview.Document {
-																			m := msgAt()
-																			if m == nil {
-																				return textview.Document{}
-																			}
-																			formatted := isFormattedMessage(m)
-																			src := PMPMessageBody(m)
-																			if formatted {
-																				src = PMPMessageFormattedBody(m)
-																			}
-																			if cur, ok := activeReplacement(); ok {
-																				formatted = cur.Format == translation.TextHTML
-																				src = cur.Text
-																			}
-																			emote := ""
-																			var actor emoteActor
-																			if isEmoteMessage(m) {
-																				emote = locales.MsgEmote(cx, pillTokenA, emoteActionToken)
-																				actor = messageEmoteActor(locales.For(cx), m)
-																			}
-																			p := a.roles()
-																			if cachedDocReady && cachedDocFormatted == formatted && cachedDocSrc == src && cachedDocEmote == emote && cachedDocActor == actor &&
-																				cachedDocBG == p.View && cachedDocText == p.Text {
-																				return cachedDoc
-																			}
-																			if formatted {
-																				cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.View, p.Text)
-																			} else {
-																				cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
-																			}
-																			if emote != "" {
-																				cachedDoc = emoteDocument(emote, actor, cachedDoc)
-																			}
-																			cachedDocReady = true
-																			cachedDocFormatted = formatted
-																			cachedDocSrc = src
-																			cachedDocEmote = emote
-																			cachedDocActor = actor
-																			cachedDocBG, cachedDocText = p.View, p.Text
-																			return cachedDoc
-																		},
-																		CustomSpan: func(c textview.Custom) core.Span {
-																			return a.linkCustomSpan(cx, c, msgAt, hoveredLink)
-																		},
-																		SpoilerTooltip: func(reason string) core.Node {
-																			return a.tooltipFunc(func() string { return reason })
-																		},
-																		Selectable: true,
-																		OnTextSelection: func(sel core.TextSelection) {
-																			selectedText.Set(sel.Text)
-																		},
-																		OpenLinks:         true,
-																		Highlighter:       highlighter,
-																		CodeBlockMaxLines: messageCodeBlockMaxLines,
-																		StyleOf: func(part textview.Part) core.Style {
-																			return a.messageTextViewStyle(part, msgAt(), a.chatTextScaleFactor())
+																	return core.View{
+																		Ref:   bodySelectionRef,
+																		Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
+																		Children: []core.Node{
+																			textview.TextView{
+																				TestID: "message-body",
+																				DocumentFunc: func() textview.Document {
+																					m := msgAt()
+																					if m == nil {
+																						return textview.Document{}
+																					}
+																					formatted := isFormattedMessage(m)
+																					src := PMPMessageBody(m)
+																					if formatted {
+																						src = PMPMessageFormattedBody(m)
+																					}
+																					if cur, ok := activeReplacement(); ok {
+																						formatted = cur.Format == translation.TextHTML
+																						src = cur.Text
+																					}
+																					emote := ""
+																					var actor emoteActor
+																					if isEmoteMessage(m) {
+																						emote = locales.MsgEmote(cx, pillTokenA, emoteActionToken)
+																						actor = messageEmoteActor(locales.For(cx), m)
+																					}
+																					p := a.roles()
+																					if cachedDocReady && cachedDocFormatted == formatted && cachedDocSrc == src && cachedDocEmote == emote && cachedDocActor == actor &&
+																						cachedDocBG == p.View && cachedDocText == p.Text {
+																						return cachedDoc
+																					}
+																					if formatted {
+																						cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.View, p.Text)
+																					} else {
+																						cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
+																					}
+																					if emote != "" {
+																						cachedDoc = emoteDocument(emote, actor, cachedDoc)
+																					}
+																					cachedDocReady = true
+																					cachedDocFormatted = formatted
+																					cachedDocSrc = src
+																					cachedDocEmote = emote
+																					cachedDocActor = actor
+																					cachedDocBG, cachedDocText = p.View, p.Text
+																					return cachedDoc
+																				},
+																				CustomSpan: func(c textview.Custom) core.Span {
+																					return a.linkCustomSpan(cx, c, msgAt, hoveredLink)
+																				},
+																				SpoilerTooltip: func(reason string) core.Node {
+																					return a.tooltipFunc(func() string { return reason })
+																				},
+																				Selectable:        true,
+																				OnTextSelection:   updateTextSelection,
+																				OpenLinks:         true,
+																				Highlighter:       highlighter,
+																				CodeBlockMaxLines: messageCodeBlockMaxLines,
+																				StyleOf: func(part textview.Part) core.Style {
+																					return a.messageTextViewStyle(part, msgAt(), a.chatTextScaleFactor())
+																				},
+																			},
 																		},
 																	}
 																},
@@ -2474,10 +2495,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																		},
 																		Else: func(bodyCx *core.Scope) core.Node {
 																			return core.View{
-																				Selectable: true,
-																				OnTextSelection: func(sel core.TextSelection) {
-																					selectedText.Set(sel.Text)
-																				},
+																				Ref:             bodySelectionRef,
+																				Selectable:      true,
+																				OnTextSelection: updateTextSelection,
 																				Style: core.Style{
 																					FlexGrow: 1,
 																					MinWidth: core.Pt(0),
@@ -2604,6 +2624,76 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 												c = p.OnAccent
 											}
 											return core.Style{FontSize: uiPt(14), Color: c}
+										},
+									},
+								},
+							},
+						},
+					}
+				},
+			},
+			core.Show{
+				When: func() bool {
+					return a.hasSelectedMessages() && isMsgSelected() && selectedText.Get() != "" && selectionBounds.Get().Size.Height > 0
+				},
+				Then: func(barCx *core.Scope) core.Node {
+					return core.Overlay{
+						TestID:       "message-text-selection-bar",
+						AnchorBounds: selectionBounds.Get,
+						Placement:    core.PlaceTop,
+						Align:        core.AlignCenter,
+						Offset:       uiPt(8),
+						Margin:       uiPt(8),
+						StyleFunc: func() core.Style {
+							p := a.roles()
+							return core.Style{
+								Direction:    core.Row,
+								AlignItems:   core.AlignCenter,
+								Gap:          uiPt(2),
+								Padding:      edgesXY(uiPt(4), uiPt(4)),
+								CornerRadius: uiPt(10),
+								Background:   p.Popover,
+								BorderWidth:  1,
+								BorderColor:  p.Border,
+								Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
+							}
+						},
+						Children: []core.Node{
+							core.View{
+								TestID:  "message-text-selection-copy",
+								NoFocus: true,
+								OnPress: func(core.PressEvent) {
+									if txt := selectedText.GetUntracked(); txt != "" {
+										barCx.SetClipboard(txt)
+										barCx.ClearTextSelection()
+										a.showToast(locales.MsgCopied(barCx))
+									}
+								},
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									return core.Style{
+										Direction:    core.Row,
+										AlignItems:   core.AlignCenter,
+										Gap:          uiPt(6),
+										Padding:      edgesXY(uiPt(10), uiPt(6)),
+										CornerRadius: uiPt(7),
+										Background:   core.Transparent,
+										Cursor:       core.CursorPointer,
+										Hover:        &core.Style{Background: p.Hover},
+										Active:       &core.Style{Background: p.Active},
+									}
+								},
+								Children: []core.Node{
+									core.Icon{
+										SVG: lucide.Copy(),
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: uiPt(14), Color: a.roles().Text}
+										},
+									},
+									core.Text{
+										ContentFunc: func() string { return locales.InputMenuCopy(barCx) },
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 										},
 									},
 								},
