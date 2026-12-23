@@ -240,6 +240,18 @@ jobs:
                     release-files "$bucket/pkg/$TAG/"
                   if [ -n "$FEED" ]; then
                     aws s3 cp --cache-control 'public, max-age=60' feed.yaml "$bucket/$FEED.yaml"
+
+                    # Drop this channel's releases that the feed no longer lists.
+                    grep -qF "/releases/download/$TAG/" feed.yaml
+                    aws s3 ls "$bucket/pkg/" | sed -n 's|^ *PRE \(.*\)/$|\1|p' | while read -r old; do
+                      case $old in
+                        *-beta.*) feed=beta ;;
+                        *) feed=release ;;
+                      esac
+                      if [ "$feed" = "$FEED" ] && ! grep -qF "/releases/download/$old/" feed.yaml; then
+                        aws s3 rm --recursive --only-show-errors "$bucket/pkg/$old/"
+                      fi
+                    done
                   fi
 
     linux_repos:
