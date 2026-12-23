@@ -492,49 +492,96 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			},
 
 			// Centered AdwClamp directly on window canvas
-			core.View{
+			core.Scroll{
+				TestID: "login-body",
 				Style: core.Style{
-					FlexGrow:       1,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Padding:        core.Edges{Left: uiPt(24), Right: uiPt(24), Bottom: uiPt(46)},
+					FlexGrow:  1,
+					MinHeight: core.Pt(0),
+					MarginEnv: core.EnvEdges{Bottom: core.EnvKeyboard},
 				},
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{
-							Width:    core.Pct(100),
-							MaxWidth: core.Pt(uiPt(380)),
-							Gap:      uiPt(20),
-						},
-						Children: []core.Node{
-							// Step 3: Verify device
-							core.Show{
-								When: isVerifying,
-								Then: func(cx *core.Scope) core.Node {
-									return a.verifyDeviceStep(cx, verification, verifyBy, recoveryKey, busy, errMsg, doVerify)
-								},
-								Else: func(cx *core.Scope) core.Node {
-									return core.Show{
-										When: func() bool { return loginInfo.Get() == nil || a.loginSessionErr.Get() != nil },
-										// Step 1: Homeserver introduction page
-										Then: func(cx *core.Scope) core.Node {
-											rows := make([]core.Node, 0, len(commonHomeservers)+1)
-											for _, hs := range commonHomeservers {
-												preset := hs
-												rows = append(rows, a.adwActionRow(
+				Children: []core.Node{core.View{
+					Style: core.Style{
+						MinHeight:      core.Pct(100),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Padding:        core.Edges{Left: uiPt(24), Right: uiPt(24), Bottom: uiPt(46)},
+					},
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{
+								Width:    core.Pct(100),
+								MaxWidth: core.Pt(uiPt(380)),
+								Gap:      uiPt(20),
+							},
+							Children: []core.Node{
+								// Step 3: Verify device
+								core.Show{
+									When: isVerifying,
+									Then: func(cx *core.Scope) core.Node {
+										return a.verifyDeviceStep(cx, verification, verifyBy, recoveryKey, busy, errMsg, doVerify)
+									},
+									Else: func(cx *core.Scope) core.Node {
+										return core.Show{
+											When: func() bool { return loginInfo.Get() == nil || a.loginSessionErr.Get() != nil },
+											// Step 1: Homeserver introduction page
+											Then: func(cx *core.Scope) core.Node {
+												rows := make([]core.Node, 0, len(commonHomeservers)+1)
+												for _, hs := range commonHomeservers {
+													preset := hs
+													rows = append(rows, a.adwActionRow(
+														cx,
+														preset.Domain,
+														func() string { return preset.Description(cx) },
+														core.View{
+															Style: core.Style{
+																Width:          core.Pt(uiPt(24)),
+																Height:         core.Pt(uiPt(24)),
+																AlignItems:     core.AlignCenter,
+																JustifyContent: core.JustifyCenter,
+															},
+															Children: []core.Node{
+																core.Show{
+																	When: func() bool { return checkingTarget.Get() == preset.Domain },
+																	Then: func(cx *core.Scope) core.Node {
+																		return nsui.Spinner{
+																			Size:      uiPt(16),
+																			LineWidth: uiPt(2),
+																			Tint:      func() core.Color { return a.roles().Accent },
+																		}
+																	},
+																	Else: func(cx *core.Scope) core.Node {
+																		return core.Icon{
+																			SVG: lucide.ChevronRight(),
+																			StyleFunc: func() core.Style {
+																				return core.Style{FontSize: uiPt(16), Color: a.roles().TextSubtle}
+																			},
+																		}
+																	},
+																},
+															},
+														},
+														func() { checkServer(preset.Domain, preset.Domain) },
+													))
+												}
+
+												// Last row: Custom homeserver entry with in-place spinner
+												rows = append(rows, a.adwEntryRowWithSuffixFunc(
 													cx,
-													preset.Domain,
-													func() string { return preset.Description(cx) },
+													func() string { return locales.LoginCustomHomeserver(cx) },
+													func() string { return "example.org" },
+													customServer,
+													false,
+													func() { checkServer("__custom__", customServer.Get()) },
 													core.View{
 														Style: core.Style{
-															Width:          core.Pt(uiPt(24)),
-															Height:         core.Pt(uiPt(24)),
+															Width:          core.Pt(uiPt(32)),
+															Height:         core.Pt(uiPt(32)),
 															AlignItems:     core.AlignCenter,
 															JustifyContent: core.JustifyCenter,
 														},
 														Children: []core.Node{
 															core.Show{
-																When: func() bool { return checkingTarget.Get() == preset.Domain },
+																When: func() bool { return checkingTarget.Get() == "__custom__" },
 																Then: func(cx *core.Scope) core.Node {
 																	return nsui.Spinner{
 																		Size:      uiPt(16),
@@ -543,63 +590,145 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																	}
 																},
 																Else: func(cx *core.Scope) core.Node {
-																	return core.Icon{
-																		SVG: lucide.ChevronRight(),
-																		StyleFunc: func() core.Style {
-																			return core.Style{FontSize: uiPt(16), Color: a.roles().TextSubtle}
-																		},
-																	}
+																	return a.adwIconButtonFunc(cx, lucide.ArrowRight, func() string { return locales.CommonContinue(cx) }, nil, func() {
+																		checkServer("__custom__", customServer.Get())
+																	})
 																},
 															},
 														},
 													},
-													func() { checkServer(preset.Domain, preset.Domain) },
 												))
-											}
 
-											// Last row: Custom homeserver entry with in-place spinner
-											rows = append(rows, a.adwEntryRowWithSuffixFunc(
-												cx,
-												func() string { return locales.LoginCustomHomeserver(cx) },
-												func() string { return "example.org" },
-												customServer,
-												false,
-												func() { checkServer("__custom__", customServer.Get()) },
-												core.View{
-													Style: core.Style{
-														Width:          core.Pt(uiPt(32)),
-														Height:         core.Pt(uiPt(32)),
-														AlignItems:     core.AlignCenter,
-														JustifyContent: core.JustifyCenter,
-													},
+												picker := core.View{
+													Style: core.Style{Gap: uiPt(20)},
 													Children: []core.Node{
-														core.Show{
-															When: func() bool { return checkingTarget.Get() == "__custom__" },
-															Then: func(cx *core.Scope) core.Node {
-																return nsui.Spinner{
-																	Size:      uiPt(16),
-																	LineWidth: uiPt(2),
-																	Tint:      func() core.Color { return a.roles().Accent },
-																}
-															},
-															Else: func(cx *core.Scope) core.Node {
-																return a.adwIconButtonFunc(cx, lucide.ArrowRight, func() string { return locales.CommonContinue(cx) }, nil, func() {
-																	checkServer("__custom__", customServer.Get())
-																})
+														core.View{
+															Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(10)},
+															Children: []core.Node{
+																core.Text{
+																	ContentFunc: func() string { return locales.LoginChooseHomeserver(cx) },
+																	StyleFunc: func() core.Style {
+																		return core.Style{
+																			FontSize:   uiPt(24),
+																			FontWeight: core.FontWeightBold,
+																			Color:      a.roles().Text,
+																		}
+																	},
+																},
+																// Structural Matrix ID visual: @user : [ example.org ]
+																core.View{
+																	StyleFunc: func() core.Style {
+																		p := a.roles()
+																		return core.Style{
+																			Direction:    core.Row,
+																			AlignItems:   core.AlignCenter,
+																			Gap:          uiPt(2),
+																			Padding:      core.Edges{Left: uiPt(12), Right: uiPt(6), Top: uiPt(5), Bottom: uiPt(5)},
+																			CornerRadius: uiPt(999),
+																			Background:   p.Card,
+																			BorderWidth:  1,
+																			BorderColor:  p.Hairline,
+																		}
+																	},
+																	Children: []core.Node{
+																		core.Text{
+																			Content: "@user",
+																			StyleFunc: func() core.Style {
+																				return core.Style{
+																					FontFamily: a.effectiveMonoFontFamily(),
+																					FontSize:   uiPt(13),
+																					Color:      a.roles().TextSubtle,
+																				}
+																			},
+																		},
+																		core.Text{
+																			Content: ":",
+																			StyleFunc: func() core.Style {
+																				return core.Style{
+																					FontFamily: a.effectiveMonoFontFamily(),
+																					FontSize:   uiPt(13),
+																					Color:      a.roles().TextFaint,
+																					Margin:     edgesXY(uiPt(2), 0),
+																				}
+																			},
+																		},
+																		core.View{
+																			StyleFunc: func() core.Style {
+																				return core.Style{
+																					Padding:      edgesXY(uiPt(9), uiPt(2)),
+																					CornerRadius: uiPt(999),
+																					Background:   a.roles().Active,
+																				}
+																			},
+																			Children: []core.Node{
+																				core.Text{
+																					ContentFunc: func() string {
+																						if s := customServer.Get(); s != "" {
+																							return s
+																						}
+																						return "example.org"
+																					},
+																					StyleFunc: func() core.Style {
+																						return core.Style{
+																							FontFamily: a.effectiveMonoFontFamily(),
+																							FontSize:   uiPt(13),
+																							FontWeight: core.FontWeightSemibold,
+																							Color:      a.roles().Text,
+																						}
+																					},
+																				},
+																			},
+																		},
+																	},
+																},
 															},
 														},
+														a.adwBoxedList(cx, rows...),
 													},
-												},
-											))
+												}
+												return core.Show{
+													When: func() bool { return pendingHTTP.Get() != "" && a.loginSessionErr.Get() == nil },
+													Then: func(cx *core.Scope) core.Node {
+														return a.httpLoginWarning(cx, pendingHTTP.Get(), func() { pendingHTTP.Set("") }, func() {
+															target := pendingHTTP.Get()
+															pendingHTTP.Set("")
+															discover("__custom__", target)
+														})
+													},
+													Else: func(*core.Scope) core.Node {
+														return core.Show{
+															When: func() bool { return a.loginSessionErr.Get() != nil },
+															Then: a.loginUnavailableView,
+															Else: func(*core.Scope) core.Node { return picker },
+														}
+													},
+												}
+											},
+											// Step 2: Authentication methods detected from the server
+											Else: func(cx *core.Scope) core.Node {
+												return core.Dynamic(func(cx *core.Scope) core.Node {
+													info := loginInfo.Get()
+													if info == nil {
+														return core.View{}
+													}
+													if code := deviceCode.Get(); code != nil {
+														return a.deviceCodeStep(cx, *code, stopLoginWait)
+													}
+													if registerMode.Get() {
+														return a.registerStepView(cx, info, reg, waitingBrowser, isWaiting, stopLoginWait, doBrowserRegister, func() {
+															stopLoginWait()
+															reg.reset()
+															errMsg.Set("")
+															registerMode.Set(false)
+														})
+													}
 
-											picker := core.View{
-												Style: core.Style{Gap: uiPt(20)},
-												Children: []core.Node{
-													core.View{
-														Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(10)},
+													var children []core.Node
+													children = append(children, core.View{
+														Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(6)},
 														Children: []core.Node{
 															core.Text{
-																ContentFunc: func() string { return locales.LoginChooseHomeserver(cx) },
+																ContentFunc: func() string { return locales.LoginLogInTo(cx, info.ServerName) },
 																StyleFunc: func() core.Style {
 																	return core.Style{
 																		FontSize:   uiPt(24),
@@ -608,277 +737,156 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																	}
 																},
 															},
-															// Structural Matrix ID visual: @user : [ example.org ]
-															core.View{
+															core.Text{
+																Content: info.HomeserverURL,
 																StyleFunc: func() core.Style {
-																	p := a.roles()
 																	return core.Style{
-																		Direction:    core.Row,
-																		AlignItems:   core.AlignCenter,
-																		Gap:          uiPt(2),
-																		Padding:      core.Edges{Left: uiPt(12), Right: uiPt(6), Top: uiPt(5), Bottom: uiPt(5)},
-																		CornerRadius: uiPt(999),
-																		Background:   p.Card,
-																		BorderWidth:  1,
-																		BorderColor:  p.Hairline,
+																		FontSize: uiPt(12.5),
+																		Color:    a.roles().TextMuted,
 																	}
 																},
-																Children: []core.Node{
-																	core.Text{
-																		Content: "@user",
-																		StyleFunc: func() core.Style {
-																			return core.Style{
-																				FontFamily: a.effectiveMonoFontFamily(),
-																				FontSize:   uiPt(13),
-																				Color:      a.roles().TextSubtle,
-																			}
-																		},
-																	},
-																	core.Text{
-																		Content: ":",
-																		StyleFunc: func() core.Style {
-																			return core.Style{
-																				FontFamily: a.effectiveMonoFontFamily(),
-																				FontSize:   uiPt(13),
-																				Color:      a.roles().TextFaint,
-																				Margin:     edgesXY(uiPt(2), 0),
-																			}
-																		},
-																	},
-																	core.View{
-																		StyleFunc: func() core.Style {
-																			return core.Style{
-																				Padding:      edgesXY(uiPt(9), uiPt(2)),
-																				CornerRadius: uiPt(999),
-																				Background:   a.roles().Active,
-																			}
-																		},
-																		Children: []core.Node{
-																			core.Text{
-																				ContentFunc: func() string {
-																					if s := customServer.Get(); s != "" {
-																						return s
-																					}
-																					return "example.org"
-																				},
-																				StyleFunc: func() core.Style {
-																					return core.Style{
-																						FontFamily: a.effectiveMonoFontFamily(),
-																						FontSize:   uiPt(13),
-																						FontWeight: core.FontWeightSemibold,
-																						Color:      a.roles().Text,
-																					}
-																				},
-																			},
-																		},
+															},
+														},
+													})
+
+													if tokenMode.Get() || info.LoginTokenOnly() {
+														children = append(children, a.loginTokenEntry(cx, loginCode, busy.Get, doTokenLogin))
+														return core.View{
+															Style:    core.Style{Gap: uiPt(18)},
+															Children: children,
+														}
+													}
+
+													if info.SupportsBrowser() {
+														methods := []core.Node{
+															a.loginMethodButton(func() string { return locales.LoginContinueInBrowser(cx) }, func() string { return locales.LoginWaitingForBrowser(cx) }, waitingBrowser.Get, adwButtonSuggested, doBrowserLogin),
+														}
+														if info.SupportsDeviceCode {
+															methods = append(methods, a.loginMethodButton(func() string { return locales.LoginWithAnotherDevice(cx) }, func() string { return locales.LoginRequestingCode(cx) }, waitingDevice.Get, adwButtonRegular, doDeviceLogin))
+														}
+														// Fixed-height slot for Cancel so the buttons never shift layout
+														methods = append(methods, core.View{
+															Style: core.Style{
+																Height:         core.Pt(uiPt(34)),
+																AlignItems:     core.AlignCenter,
+																JustifyContent: core.JustifyCenter,
+															},
+															Children: []core.Node{
+																core.Show{
+																	When: isWaiting,
+																	Then: func(cx *core.Scope) core.Node {
+																		return a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, stopLoginWait)
 																	},
 																},
 															},
-														},
-													},
-													a.adwBoxedList(cx, rows...),
-												},
-											}
-											return core.Show{
-												When: func() bool { return pendingHTTP.Get() != "" && a.loginSessionErr.Get() == nil },
-												Then: func(cx *core.Scope) core.Node {
-													return a.httpLoginWarning(cx, pendingHTTP.Get(), func() { pendingHTTP.Set("") }, func() {
-														target := pendingHTTP.Get()
-														pendingHTTP.Set("")
-														discover("__custom__", target)
-													})
-												},
-												Else: func(*core.Scope) core.Node {
-													return core.Show{
-														When: func() bool { return a.loginSessionErr.Get() != nil },
-														Then: a.loginUnavailableView,
-														Else: func(*core.Scope) core.Node { return picker },
+														})
+														children = append(children, core.View{
+															Style:    core.Style{AlignItems: core.AlignCenter, Gap: uiPt(8)},
+															Children: methods,
+														})
 													}
-												},
-											}
-										},
-										// Step 2: Authentication methods detected from the server
-										Else: func(cx *core.Scope) core.Node {
-											return core.Dynamic(func(cx *core.Scope) core.Node {
-												info := loginInfo.Get()
-												if info == nil {
-													return core.View{}
-												}
-												if code := deviceCode.Get(); code != nil {
-													return a.deviceCodeStep(cx, *code, stopLoginWait)
-												}
-												if registerMode.Get() {
-													return a.registerStepView(cx, info, reg, waitingBrowser, isWaiting, stopLoginWait, doBrowserRegister, func() {
-														stopLoginWait()
-														reg.reset()
-														errMsg.Set("")
-														registerMode.Set(false)
+
+													if info.SupportsBrowser() && info.SupportsPassword {
+														children = append(children, core.View{
+															Style: core.Style{
+																Direction:  core.Row,
+																AlignItems: core.AlignCenter,
+																Gap:        uiPt(12),
+															},
+															Children: []core.Node{
+																core.View{StyleFunc: func() core.Style {
+																	return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Hairline}
+																}},
+																core.Text{
+																	ContentFunc: func() string { return locales.CommonOr(cx) },
+																	StyleFunc: func() core.Style {
+																		return core.Style{FontSize: uiPt(12), Color: a.roles().TextSubtle}
+																	},
+																},
+																core.View{StyleFunc: func() core.Style {
+																	return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Hairline}
+																}},
+															},
+														})
+													}
+
+													if info.SupportsPassword {
+														btnKind := adwButtonSuggested
+														if info.SupportsBrowser() {
+															btnKind = adwButtonRegular
+														}
+														children = append(children,
+															a.adwBoxedList(cx,
+																a.adwEntryRowFunc(cx, func() string { return locales.LoginUsername(cx) }, func() string { return "alice" }, username, false, doPasswordLogin),
+																a.adwEntryRowFunc(cx, func() string { return locales.LoginPassword(cx) }, func() string { return locales.LoginPassword(cx) }, password, true, doPasswordLogin),
+															),
+															core.View{
+																Style: core.Style{AlignItems: core.AlignCenter},
+																Children: []core.Node{
+																	a.adwPillButtonBusy(cx, func() string { return locales.LoginLogIn(cx) }, btnKind, busy.Get, doPasswordLogin),
+																},
+															},
+														)
+													}
+
+													if info.SupportsLoginToken {
+														children = append(children, core.View{
+															Style: core.Style{AlignItems: core.AlignCenter},
+															Children: []core.Node{
+																withTestID(
+																	a.adwCompactButton(cx, func() string { return locales.LoginUseToken(cx) }, adwButtonFlat, func() {
+																		stopLoginWait()
+																		errMsg.Set("")
+																		tokenMode.Set(true)
+																	}),
+																	"login-use-token",
+																),
+															},
+														})
+													}
+
+													if info.SupportsRegistration() {
+														children = append(children, core.View{
+															Style: core.Style{AlignItems: core.AlignCenter},
+															Children: []core.Node{
+																withTestID(
+																	a.adwCompactButton(cx, func() string { return locales.LoginCreateAccount(cx) }, adwButtonFlat, func() {
+																		stopLoginWait()
+																		reg.open(info.PrefillUser)
+																		errMsg.Set("")
+																		registerMode.Set(true)
+																	}),
+																	"login-create-account",
+																),
+															},
+														})
+													}
+
+													children = append(children, core.View{
+														Style: core.Style{AlignItems: core.AlignCenter},
+														Children: []core.Node{
+															withTestID(
+																a.adwCompactButton(cx, func() string { return locales.LoginContinueAsGuest(cx) }, adwButtonFlat, doGuestLogin),
+																"login-continue-guest",
+															),
+														},
 													})
-												}
 
-												var children []core.Node
-												children = append(children, core.View{
-													Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(6)},
-													Children: []core.Node{
-														core.Text{
-															ContentFunc: func() string { return locales.LoginLogInTo(cx, info.ServerName) },
-															StyleFunc: func() core.Style {
-																return core.Style{
-																	FontSize:   uiPt(24),
-																	FontWeight: core.FontWeightBold,
-																	Color:      a.roles().Text,
-																}
-															},
-														},
-														core.Text{
-															Content: info.HomeserverURL,
-															StyleFunc: func() core.Style {
-																return core.Style{
-																	FontSize: uiPt(12.5),
-																	Color:    a.roles().TextMuted,
-																}
-															},
-														},
-													},
-												})
-
-												if tokenMode.Get() || info.LoginTokenOnly() {
-													children = append(children, a.loginTokenEntry(cx, loginCode, busy.Get, doTokenLogin))
 													return core.View{
 														Style:    core.Style{Gap: uiPt(18)},
 														Children: children,
 													}
-												}
-
-												if info.SupportsBrowser() {
-													methods := []core.Node{
-														a.loginMethodButton(func() string { return locales.LoginContinueInBrowser(cx) }, func() string { return locales.LoginWaitingForBrowser(cx) }, waitingBrowser.Get, adwButtonSuggested, doBrowserLogin),
-													}
-													if info.SupportsDeviceCode {
-														methods = append(methods, a.loginMethodButton(func() string { return locales.LoginWithAnotherDevice(cx) }, func() string { return locales.LoginRequestingCode(cx) }, waitingDevice.Get, adwButtonRegular, doDeviceLogin))
-													}
-													// Fixed-height slot for Cancel so the buttons never shift layout
-													methods = append(methods, core.View{
-														Style: core.Style{
-															Height:         core.Pt(uiPt(34)),
-															AlignItems:     core.AlignCenter,
-															JustifyContent: core.JustifyCenter,
-														},
-														Children: []core.Node{
-															core.Show{
-																When: isWaiting,
-																Then: func(cx *core.Scope) core.Node {
-																	return a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, stopLoginWait)
-																},
-															},
-														},
-													})
-													children = append(children, core.View{
-														Style:    core.Style{AlignItems: core.AlignCenter, Gap: uiPt(8)},
-														Children: methods,
-													})
-												}
-
-												if info.SupportsBrowser() && info.SupportsPassword {
-													children = append(children, core.View{
-														Style: core.Style{
-															Direction:  core.Row,
-															AlignItems: core.AlignCenter,
-															Gap:        uiPt(12),
-														},
-														Children: []core.Node{
-															core.View{StyleFunc: func() core.Style {
-																return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Hairline}
-															}},
-															core.Text{
-																ContentFunc: func() string { return locales.CommonOr(cx) },
-																StyleFunc: func() core.Style {
-																	return core.Style{FontSize: uiPt(12), Color: a.roles().TextSubtle}
-																},
-															},
-															core.View{StyleFunc: func() core.Style {
-																return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Hairline}
-															}},
-														},
-													})
-												}
-
-												if info.SupportsPassword {
-													btnKind := adwButtonSuggested
-													if info.SupportsBrowser() {
-														btnKind = adwButtonRegular
-													}
-													children = append(children,
-														a.adwBoxedList(cx,
-															a.adwEntryRowFunc(cx, func() string { return locales.LoginUsername(cx) }, func() string { return "alice" }, username, false, doPasswordLogin),
-															a.adwEntryRowFunc(cx, func() string { return locales.LoginPassword(cx) }, func() string { return locales.LoginPassword(cx) }, password, true, doPasswordLogin),
-														),
-														core.View{
-															Style: core.Style{AlignItems: core.AlignCenter},
-															Children: []core.Node{
-																a.adwPillButtonBusy(cx, func() string { return locales.LoginLogIn(cx) }, btnKind, busy.Get, doPasswordLogin),
-															},
-														},
-													)
-												}
-
-												if info.SupportsLoginToken {
-													children = append(children, core.View{
-														Style: core.Style{AlignItems: core.AlignCenter},
-														Children: []core.Node{
-															withTestID(
-																a.adwCompactButton(cx, func() string { return locales.LoginUseToken(cx) }, adwButtonFlat, func() {
-																	stopLoginWait()
-																	errMsg.Set("")
-																	tokenMode.Set(true)
-																}),
-																"login-use-token",
-															),
-														},
-													})
-												}
-
-												if info.SupportsRegistration() {
-													children = append(children, core.View{
-														Style: core.Style{AlignItems: core.AlignCenter},
-														Children: []core.Node{
-															withTestID(
-																a.adwCompactButton(cx, func() string { return locales.LoginCreateAccount(cx) }, adwButtonFlat, func() {
-																	stopLoginWait()
-																	reg.open(info.PrefillUser)
-																	errMsg.Set("")
-																	registerMode.Set(true)
-																}),
-																"login-create-account",
-															),
-														},
-													})
-												}
-
-												children = append(children, core.View{
-													Style: core.Style{AlignItems: core.AlignCenter},
-													Children: []core.Node{
-														withTestID(
-															a.adwCompactButton(cx, func() string { return locales.LoginContinueAsGuest(cx) }, adwButtonFlat, doGuestLogin),
-															"login-continue-guest",
-														),
-													},
 												})
-
-												return core.View{
-													Style:    core.Style{Gap: uiPt(18)},
-													Children: children,
-												}
-											})
-										},
-									}
+											},
+										}
+									},
 								},
-							},
 
-							a.inlineError(errMsg),
+								a.inlineError(errMsg),
+							},
 						},
 					},
-				},
+				}},
 			},
 		},
 	}
