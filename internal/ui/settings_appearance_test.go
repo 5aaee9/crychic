@@ -3,7 +3,13 @@
 
 package ui
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"crychic/internal/config"
+)
 
 func TestSearchServerFromInputAcceptsAddresses(t *testing.T) {
 	cases := []struct {
@@ -37,5 +43,24 @@ func TestSearchServerFromInputAcceptsAddresses(t *testing.T) {
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("searchServerFromInput(%q) = %q, %v; want %q, %v", tc.in, got, ok, tc.want, tc.ok)
 		}
+	}
+}
+
+// Without a hardware keyboard the send options name what sends instead of
+// key chords the on-screen keyboard cannot type.
+func TestSendKeyOptionsWithoutHardwareKeyboard(t *testing.T) {
+	prefsStore := config.NewPrefsStore(nil, config.DefaultPreferences())
+	a := NewApp(config.Dirs{}, prefsStore, loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(480, 900), nsgotest.Environment(mobileTestEnv()))
+	a.openSettingsTab("general")
+	app.Settle()
+	if app.Exists("text:Shift+Enter") {
+		t.Fatal("Shift+Enter offered without a hardware keyboard")
+	}
+	app.Find(`text:"Keyboard"`)
+	app.Press(`text:"Send button"`)
+	app.Settle()
+	if got := prefsStore.Get().SendKey; got != config.SendKeyShiftEnter {
+		t.Fatalf("SendKey = %q, want %q", got, config.SendKeyShiftEnter)
 	}
 }

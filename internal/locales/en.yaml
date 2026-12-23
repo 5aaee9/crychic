@@ -558,6 +558,12 @@ settingsSendKeyEnter:
 settingsSendKeyShiftEnter:
   message: Shift+Enter
   description: Option to send messages with the Shift+Enter shortcut.
+settingsSendKeyKeyboard:
+  message: Keyboard
+  description: Option shown without a hardware keyboard, to send messages with the on-screen keyboard's Enter key.
+settingsSendKeyButton:
+  message: Send button
+  description: Option shown without a hardware keyboard, to send messages only with the send button so Enter adds a new line.
 settingsPublicRoomSearch:
   message: Public room search
   description: Row title in General settings choosing whether message search in unencrypted public rooms uses the homeserver or the local index by default.

@@ -435,9 +435,11 @@ settingsTabProfile: 个人资料
 settingsTabAccount: 账号
 settingsTabGeneral: 通用
 settingsGroupChat: 聊天
-settingsSendKey: 发送快捷键
+settingsSendKey: 发送方式
 settingsSendKeyEnter: Enter
 settingsSendKeyShiftEnter: Shift+Enter
+settingsSendKeyKeyboard: 键盘
+settingsSendKeyButton: 发送按钮
 settingsPublicRoomSearch: 公开房间搜索
 settingsPublicRoomSearchServer: 服务器
 settingsPublicRoomSearchLocal: 本地

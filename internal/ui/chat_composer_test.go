@@ -1803,7 +1803,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		spy := &sendKeySpy{calls: make(chan sendKeyCall, 8)}
 		a.composerSendHook = spy
 
-		app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720))
+		app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Environment(core.Environment{HardwareKeyboard: true}))
 		app.Advance(0)
 
 		// Default mode: Enter sends formatted, Ctrl+Enter sends plain text.

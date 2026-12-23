@@ -193,14 +193,24 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 
 	sendKeyOptions := []adwToggleOption{
 		{
-			LabelFunc: func() string { return locales.SettingsSendKeyEnter(cx) },
-			Active:    func() bool { return s.app.sendKeyMode() == config.SendKeyEnter },
-			OnPress:   func() { s.app.setSendKey(config.SendKeyEnter) },
+			LabelFunc: func() string {
+				if !hardwareKeyboard(cx) {
+					return locales.SettingsSendKeyKeyboard(cx)
+				}
+				return locales.SettingsSendKeyEnter(cx)
+			},
+			Active:  func() bool { return s.app.sendKeyMode() == config.SendKeyEnter },
+			OnPress: func() { s.app.setSendKey(config.SendKeyEnter) },
 		},
 		{
-			LabelFunc: func() string { return locales.SettingsSendKeyShiftEnter(cx) },
-			Active:    func() bool { return s.app.sendKeyMode() == config.SendKeyShiftEnter },
-			OnPress:   func() { s.app.setSendKey(config.SendKeyShiftEnter) },
+			LabelFunc: func() string {
+				if !hardwareKeyboard(cx) {
+					return locales.SettingsSendKeyButton(cx)
+				}
+				return locales.SettingsSendKeyShiftEnter(cx)
+			},
+			Active:  func() bool { return s.app.sendKeyMode() == config.SendKeyShiftEnter },
+			OnPress: func() { s.app.setSendKey(config.SendKeyShiftEnter) },
 		},
 	}
 	publicSearchOptions := []adwToggleOption{
