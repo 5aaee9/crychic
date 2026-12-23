@@ -172,6 +172,30 @@ func TestNetworkSettingsTabAndManualProxyFlow(t *testing.T) {
 	ui.Find("text:测试连接")
 }
 
+// Where the system's proxy cannot be read, following it connects directly,
+// so the form offers and shows only manual and off.
+func TestNetworkSettingsWithoutSystemProxy(t *testing.T) {
+	prev := systemProxyDetectable
+	systemProxyDetectable = false
+	t.Cleanup(func() { systemProxyDetectable = prev })
+	installTestProxyRouter(t, netproxy.NewRouter(netproxy.WithGetenv(func(string) string { return "" })))
+
+	cfgDir := t.TempDir()
+	a := NewApp(config.Dirs{Config: cfgDir}, configtest.PrefsStore(t, cfgDir, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	ui := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 760), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	a.openSettingsTab("storage")
+	settleNetworkUI(t, ui, `id:network-proxy-mode >> text:"Off"`)
+	if ui.Exists("id:network-proxy-system-row") {
+		t.Fatal("system proxy row shown where it cannot be read")
+	}
+	ui.Press("id:network-proxy-mode")
+	ui.Settle()
+	if ui.Exists(`text:"Follow system"`) {
+		t.Fatal("follow system offered where the system proxy cannot be read")
+	}
+	ui.Find(`role:menu >> text:"Manual"`)
+}
+
 func TestNetworkSettingsValidationAndTestError(t *testing.T) {
 	router := netproxy.NewRouter(
 		netproxy.WithGetenv(func(string) string { return "" }),

@@ -13,6 +13,9 @@ import (
 	"time"
 )
 
+// SystemDetectable reports whether the system's proxy settings can be read here.
+const SystemDetectable = true
+
 func detectSystem(ctx context.Context) SystemProxy {
 	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
 	defer cancel()

@@ -11,6 +11,9 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+// SystemDetectable reports whether the system's proxy settings can be read here.
+const SystemDetectable = true
+
 func detectSystem(context.Context) SystemProxy {
 	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Internet Settings`, registry.QUERY_VALUE)
 	if err != nil {

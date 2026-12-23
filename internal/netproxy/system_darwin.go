@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-//go:build darwin
+//go:build darwin && !ios
 
 package netproxy
 
@@ -10,6 +10,9 @@ import (
 	"os/exec"
 	"time"
 )
+
+// SystemDetectable reports whether the system's proxy settings can be read here.
+const SystemDetectable = true
 
 func detectSystem(ctx context.Context) SystemProxy {
 	ctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)

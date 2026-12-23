@@ -97,6 +97,9 @@ func (a *App) proxyTestTargetURL(explicit string) string {
 	return u.String()
 }
 
+// systemProxyDetectable reports whether the system's proxy settings can be read.
+var systemProxyDetectable = netproxy.SystemDetectable
+
 func proxyModeLabel(cx *core.Scope, mode config.ProxyMode) string {
 	switch mode {
 	case config.ProxyModeManual:
@@ -584,10 +587,21 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 		mode.Set(next)
 	}
 
+	// shownMode is the mode the form shows. Where the system's proxy cannot
+	// be read, following it connects directly, so it shows as off.
+	shownMode := func() config.ProxyMode {
+		if m := mode.Get(); m != config.ProxyModeSystem || systemProxyDetectable {
+			return m
+		}
+		return config.ProxyModeOff
+	}
 	modeChoices := []config.ProxyMode{
 		config.ProxyModeSystem,
 		config.ProxyModeManual,
 		config.ProxyModeOff,
+	}
+	if !systemProxyDetectable {
+		modeChoices = modeChoices[1:]
 	}
 	modeItems := make([]core.Node, 0, len(modeChoices))
 	for _, choice := range modeChoices {
@@ -595,7 +609,7 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 		modeItems = append(modeItems, a.adwContextMenuRadioItemFunc(
 			nil,
 			func() string { return proxyModeLabel(cx, c) },
-			func() bool { return mode.Get() == c },
+			func() bool { return shownMode() == c },
 			func() { selectMode(c) },
 		))
 	}
@@ -775,13 +789,13 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 					Children: []core.Node{
 						a.adwComboRowFunc(cx,
 							func() string { return locales.NetworkProxyMode(cx) },
-							func() string { return proxyModeLabel(cx, mode.Get()) },
+							func() string { return proxyModeLabel(cx, shownMode()) },
 							nil,
 							"network-proxy-mode",
 							modeItems...,
 						),
 						core.Show{
-							When: func() bool { return mode.Get() == config.ProxyModeSystem },
+							When: func() bool { return shownMode() == config.ProxyModeSystem },
 							Then: func(sysCx *core.Scope) core.Node {
 								return core.Group{
 									hairline(a),
