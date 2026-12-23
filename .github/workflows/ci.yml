@@ -48,10 +48,10 @@ jobs:
         with:
           extra-conf: |
             experimental-features = nix-command flakes
-      - uses: cachix/cachix-action@v18
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
         with:
-          name: crychic
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          use-flakehub: disabled
+          diagnostic-endpoint: ""
       - run: |
           checks_raw=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (map (n: ".#checks.x86_64-linux.${n}") (builtins.filter (n: n != "go-lint" && n != "go-test-ui" && n != "go-test-core") (builtins.attrNames attrs)))')
           test -n "$checks_raw"
@@ -79,10 +79,10 @@ jobs:
         with:
           extra-conf: |
             experimental-features = nix-command flakes
-      - uses: cachix/cachix-action@v18
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
         with:
-          name: crychic
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          use-flakehub: disabled
+          diagnostic-endpoint: ""
       - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.${{ matrix.check }}
 
   build:

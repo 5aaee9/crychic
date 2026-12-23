@@ -48,10 +48,10 @@ jobs:
               with:
                   extra-conf: |
                       experimental-features = nix-command flakes
-            - uses: cachix/cachix-action@v18
+            - uses: DeterminateSystems/magic-nix-cache-action@v15
               with:
-                  name: crychic
-                  authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+                  use-flakehub: disabled
+                  diagnostic-endpoint: ""
             - name: Check flake
               if: matrix.check == 'flake'
               run: |

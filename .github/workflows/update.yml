@@ -26,9 +26,10 @@ jobs:
         with:
           extra-conf: |
             experimental-features = nix-command flakes
-      - uses: cachix/cachix-action@v18
+      - uses: DeterminateSystems/magic-nix-cache-action@v15
         with:
-          name: crychic
+          use-flakehub: disabled
+          diagnostic-endpoint: ""
       - name: Update flake inputs
         run: |
           nix flake update
