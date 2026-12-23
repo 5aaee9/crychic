@@ -38,11 +38,11 @@
     "matrix-spec-main": {
       "flake": false,
       "locked": {
-        "lastModified": 1797464948,
-        "narHash": "sha256-Yk5hMQhNmX7uLCWJDVv9lHtpMt3BI/nBB947HZGzwqc=",
+        "lastModified": 1797702112,
+        "narHash": "sha256-ziVZeuvm+Y2oN6s86TC3+pA33+7/zsIM1eblFeGRQxA=",
         "owner": "matrix-org",
         "repo": "matrix-spec",
-        "rev": "22ad4e5ed5d061d64641b1beaa7b6c1ccfca4265",
+        "rev": "a54c00c461d4d116d1e09355b7d37e7fef2d03c2",
         "type": "github"
       },
       "original": {
