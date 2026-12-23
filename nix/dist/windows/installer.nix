@@ -13,12 +13,15 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
   dontUnpack = true;
 
   nativeBuildInputs = [
-    pkgsBuildBuild.go_latest
+    finalAttrs.passthru.unwrapped.go
     pkgsBuildBuild.yq-go
     finalAttrs.passthru.unwrapped.nsgo
   ];
 
   allowedReferences = [ ];
+
+  # nsgo runs go build for the installer; link it without a C toolchain.
+  env.GO_EXTLINK_ENABLED = "0";
 
   buildCommand = ''
     mkdir -p payload "$out"
