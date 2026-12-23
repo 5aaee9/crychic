@@ -162,6 +162,24 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	resettingTOFU := core.NewSignal(cx, false)
 	verifyingUser := core.NewSignal(cx, false)
 	a.refreshVerifiedUser(cx, a.verificationMemo(cx), encInfo)
+	// Uses the dialog's scope: the encryption section is rebuilt, dropping its
+	// posts, whenever the user's details reload.
+	verifyUser := func(uid id.UserID) {
+		if verifyingUser.Get() || a.matrix == nil {
+			return
+		}
+		verifyingUser.Set(true)
+		svc := a.matrix
+		go func() {
+			err := svc.VerifyUser(context.Background(), uid)
+			cx.Post(func() {
+				verifyingUser.Set(false)
+				if err != nil {
+					a.showErrorToast(err, locales.DeviceVerifyFailed(cx, formatMatrixError(locales.For(cx), err)))
+				}
+			})
+		}()
+	}
 	devicesExpanded := core.NewSignal(cx, false)
 	ps := newProfileScroll(cx)
 	userBanner := core.NewSignal[id.ContentURIString](cx, "")
@@ -1224,22 +1242,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										cx,
 										func() string { return locales.DetailsVerifyUser(cx) },
 										func() string { return locales.DetailsVerifyUserDesc(cx) },
-										a.adwCompactButtonBusy(cx, func() string { return locales.VerifyAction(cx) }, adwButtonRegular, nil, verifyingUser.Get, func() {
-											if verifyingUser.Get() || a.matrix == nil {
-												return
-											}
-											verifyingUser.Set(true)
-											svc := a.matrix
-											go func() {
-												err := svc.VerifyUser(context.Background(), uid)
-												cx.Post(func() {
-													verifyingUser.Set(false)
-													if err != nil {
-														a.showErrorToast(err, locales.DeviceVerifyFailed(cx, formatMatrixError(locales.For(cx), err)))
-													}
-												})
-											}()
-										}),
+										a.adwCompactButtonBusy(cx, func() string { return locales.VerifyAction(cx) }, adwButtonRegular, nil, verifyingUser.Get, func() { verifyUser(uid) }),
 										nil,
 									))
 								}

@@ -421,11 +421,11 @@ func (s *Trust) updateVerification(txnID id.VerificationTransactionID, fn func(v
 
 func (c *verifier) VerificationRequested(ctx context.Context, txnID id.VerificationTransactionID, from id.UserID, fromDevice id.DeviceID) {
 	s := c.trust
-	self := from == s.client().Client.UserID
-	request := c.rooms.request(id.EventID(txnID))
-	if s.currentVerification().Active() || (!self && request == nil) {
-		// One verification at a time, and other users must ask in a room.
+	dismiss := func() {
 		go func() { _ = c.helper.DismissVerification(context.WithoutCancel(ctx), txnID) }()
+	}
+	if s.currentVerification().Active() {
+		dismiss()
 		return
 	}
 	v := state.Verification{
@@ -434,7 +434,13 @@ func (c *verifier) VerificationRequested(ctx context.Context, txnID id.Verificat
 		Incoming: true,
 		DeviceID: fromDevice,
 	}
-	if !self {
+	if from != s.client().Client.UserID {
+		request := c.rooms.request(id.EventID(txnID))
+		if request == nil {
+			// Other users must ask in a room.
+			dismiss()
+			return
+		}
 		v.UserID, v.RoomID = from, request.RoomID
 		s.setVerification(v)
 		return
