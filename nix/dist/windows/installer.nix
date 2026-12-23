@@ -14,6 +14,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
 
   nativeBuildInputs = [
     pkgsBuildBuild.go_latest
+    pkgsBuildBuild.yq-go
     finalAttrs.passthru.unwrapped.nsgo
   ];
 
@@ -26,6 +27,13 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
     install -m644 ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
       payload/THIRD_PARTY_NOTICES.txt
 
+    # The .ico is generated, so the nsgo.yaml in the source tree cannot name it.
+    cp -r --no-preserve=mode ${finalAttrs.passthru.nsgoConfig} config
+    icon=${finalAttrs.passthru.unwrapped.windowsResources.icon} yq -i '
+      .windows.installer_icon = strenv(icon) |
+      .windows.uninstaller_icon = strenv(icon)
+    ' config/cmd/crychic/nsgo.yaml
+
     export HOME="$TMPDIR"
     export GOCACHE="$TMPDIR/go-cache"
     export GOPROXY=off
@@ -36,9 +44,8 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
       -from payload \
       -exe crychic.exe \
       -version ${finalAttrs.version} \
-      -icon ${finalAttrs.passthru.unwrapped.windowsResources.icon} \
       -o "$out/crychic-setup.exe" \
-      ${finalAttrs.passthru.nsgoConfig}/cmd/crychic
+      config/cmd/crychic
   '';
 
   passthru = {
