@@ -235,6 +235,8 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 	onSent := func(rid id.RoomID) { a.chatView.ScrollToBottomAndMarkRead(cx, rid, true) }
 	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.composer, formatted, onSent) }
 
+	enter := a.newRoomEnterMotion(cx)
+
 	return core.View{
 		StyleFunc: func() core.Style {
 			return core.Style{
@@ -245,7 +247,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			a.chatHeaderBar(cx, currentRoom),
+			a.chatHeaderBar(cx, currentRoom, enter),
 			a.compactChatCallBar(cx),
 			a.roomCallStage(cx),
 			a.callStageResizeHandle(cx),
@@ -269,7 +271,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 					a.serverNoticeBanner(cx),
 					a.knockRequestsBanner(cx),
 					a.pinnedMessageBar(cx),
-					a.chatTimeline(cx, newMessagesCount, newMsgSenders, unreadMentions, typingText),
+					a.chatTimeline(cx, newMessagesCount, newMsgSenders, unreadMentions, typingText, enter),
 					core.Show{
 						When: a.hasSelectedMessages,
 						Then: a.messageSelectionBar,
@@ -563,6 +565,7 @@ func (a *App) chatTimeline(
 	newMsgSenders func() []newMsgSender,
 	unreadMentions func() []state.UnreadMention,
 	typingText func() string,
+	enter roomEnterMotion,
 ) core.Node {
 	highlighter := highlight.New(cx)
 	cx.OnKey("alt+left", func() { a.chatView.JumpBack() })
@@ -602,13 +605,15 @@ func (a *App) chatTimeline(
 			FlexBasis:  core.Pt(0),
 			MinHeight:  core.Pt(0),
 			Position:   core.Relative,
+			// Clips the timeline while it rises into place on room switch.
+			Overflow: core.Hidden,
 		},
 		Children: []core.Node{
 			core.Scroll{
 				TestID:        "chat-timeline-scroll",
 				Ref:           &a.chatView.ref,
 				AnchorContent: true,
-				Style:         core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0)},
+				Style:         core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0), Animated: enter.timelineStyle()},
 				OnLayout: func(b core.Bounds) {
 					a.chatView.OnLayout(cx, b)
 				},

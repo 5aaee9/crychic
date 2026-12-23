@@ -162,7 +162,7 @@ func (act headerAction) labelIn(msgs locales.Messages) string {
 
 // chatHeaderBar shows the room's identity, which opens Room Details, and
 // its toolbar.
-func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room) core.Node {
+func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room, enter roomEnterMotion) core.Node {
 	width := core.NewSignal[core.Points](cx, 0)
 	name := func() string {
 		if r := currentRoom(); r.Name != "" {
@@ -190,7 +190,7 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room) core.
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(headerTitleGap)},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(headerTitleGap), Animated: enter.titleStyle()},
 				Children: []core.Node{
 					core.Show{
 						When: a.isSinglePane,
