@@ -91,7 +91,7 @@ func (a *App) initCalls(cx *core.Scope) {
 	a.callStageHeightCustom = core.NewSignal(cx, false)
 	a.callMutedInvites = core.NewSignalFunc(cx, map[id.EventID]bool(nil), maps.Equal[map[id.EventID]bool, map[id.EventID]bool])
 	core.Watch(cx, func() bool { return a.callPrefs.Get().SilentCallCues }, func(silent bool) { a.calls.SetCues(!silent) })
-	onPrefChange(cx, func() bool { return a.callPrefs.Get().PushToTalk }, func(on bool) {
+	onPrefChange(cx, func() bool { return a.pushToTalk(cx) }, func(on bool) {
 		if a.activeCall.GetUntracked().Active() {
 			go a.calls.SetPushToTalk(on)
 		}
@@ -161,6 +161,13 @@ func activeCallEqual(x, y state.ActiveCall) bool {
 		maps.Equal(x.ReceiveHealth, y.ReceiveHealth) && x.SendHealth == y.SendHealth
 }
 
+// pushToTalk reports whether calls transmit only while the push to talk key
+// is held. Without a hardware keyboard calls use voice activity, so the
+// microphone never stays silent for want of the key.
+func (a *App) pushToTalk(cx *core.Scope) bool {
+	return a.callPrefs.Get().PushToTalk && cx != nil && hardwareKeyboard(cx)
+}
+
 func (a *App) pushToTalkKey() string {
 	if k := a.callPrefs.Get().PushToTalkKey; k != "" {
 		return k
@@ -180,7 +187,7 @@ func (a *App) audioPrefs() rtc.AudioPrefs {
 		DisableEchoCancellation: p.NoEchoCancellation,
 		DisableNoiseSuppression: p.NoNoiseSuppression,
 		DisableAutoGainControl:  p.NoAutoGain,
-		PushToTalk:              p.PushToTalk,
+		PushToTalk:              a.pushToTalk(a.chatRootScope()),
 	}
 }
 

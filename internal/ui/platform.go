@@ -13,6 +13,10 @@ func touchInput(cx *core.Scope) bool {
 	return !e.Desktop() || e.Pointer() == core.PointerCoarse
 }
 
+// hardwareKeyboard reports whether cx has a physical keyboard, which settings
+// bound to a key need.
+func hardwareKeyboard(cx *core.Scope) bool { return cx.Env().HardwareKeyboard() }
+
 // isMobilePlatform reports whether cx is running on Android or iOS.
 func isMobilePlatform(cx *core.Scope) bool {
 	if cx == nil {
