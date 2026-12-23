@@ -122,7 +122,7 @@ replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-202612230
 
 replace github.com/liustack/sqlite => github.com/crychic-dev/sqlite v0.0.0-20261223000534-7b83eae3c256
 
-replace maunium.net/go/mautrix => github.com/crychic-dev/mautrix-go v0.0.0-20261223004433-44121713156b
+replace maunium.net/go/mautrix => github.com/crychic-dev/mautrix-go v0.0.0-20261223045430-987bbd904104
 
 tool (
 	github.com/nsgo-dev/nsgo/cmd/nsgo
