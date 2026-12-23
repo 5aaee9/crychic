@@ -170,6 +170,8 @@ func (s *Service) updateWatchedImagePacks(ctx context.Context, roomID id.RoomID,
 			confirmed = raw
 			if write {
 				confirmed, err = json.Marshal(content)
+				// A sync during the read predates this write.
+				generation = s.imagePackWatchConfirmed.Load()
 			}
 		}
 		return content, write, err

@@ -271,16 +271,27 @@ func TestImagePackWatchMigratesServerReferences(t *testing.T) {
 	if err := svc.SetRoomPackWatched(t.Context(), roomID, key, false); err != nil {
 		t.Fatal(err)
 	}
-	onWrite = func() {
+	syncEmpty := func() {
 		svc.applySyncComplete(&jsoncmd.SyncComplete{AccountData: map[event.Type]*database.AccountData{accountDataImagePackRooms: {Content: jsontext.Value(`{"rooms":{}}`)}}})
 	}
+	onRead = syncEmpty
+	if err := svc.SubscribeToDiscoveredPack(t.Context(), roomID, key); err != nil {
+		t.Fatal(err)
+	}
+	if !svc.IsImagePackWatched(t.Context(), roomID, key) {
+		t.Fatal("sync during GET must not discard the confirmation of a subsequent write")
+	}
+	onRead = nil
+	if err := svc.SetRoomPackWatched(t.Context(), roomID, key, false); err != nil {
+		t.Fatal(err)
+	}
+	onWrite = syncEmpty
 	if err := svc.SubscribeToDiscoveredPack(t.Context(), roomID, key); err != nil {
 		t.Fatal(err)
 	}
 	if svc.IsImagePackWatched(t.Context(), roomID, key) {
 		t.Fatal("late confirmation must not replace newer sync state")
 	}
-
 }
 
 func TestImagePackSendMetadataAndShortcodeDisambiguation(t *testing.T) {
