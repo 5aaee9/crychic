@@ -15,48 +15,15 @@ concurrency:
 jobs:
     guards:
         runs-on: ubuntu-latest
-        env:
-            TAG: ${{ github.ref_name }}
         steps:
             - uses: actions/checkout@v7
               with:
                   fetch-depth: 0
                   persist-credentials: false
-            - name: Verify fork GC-protection tags
-              run: ./scripts/release-guard forks HEAD "$TAG"
-            - name: Reject SQLite schema upgrades in patch releases
-              run: |
-                  if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+)\.([0-9]+)$ && "${BASH_REMATCH[2]}" -gt 0 ]]; then
-                    prefix="v${BASH_REMATCH[1]}."
-                    base=$(git tag --merged HEAD --list "${prefix}*" --sort=-v:refname | grep -Ev -- '-beta\.' | grep -vxF "$TAG" | head -n 1 || true)
-                    if [ -z "$base" ]; then
-                      echo "::notice::no previous stable tag found for $TAG, skipping schema-bump guard"
-                      exit 0
-                    fi
-                    ./scripts/release-guard schema "$base" HEAD
-                  fi
+            - run: scripts/ci/tag-guard
 
     checks:
-        runs-on: ubuntu-latest
-        strategy:
-            matrix:
-                check: [flake, go-lint, go-test-core, go-test-ui]
-        steps:
-            - uses: actions/checkout@v7
-            - uses: ./.github/actions/setup-nix
-              with:
-                  reclaim-disk: true
-            - name: Check flake
-              if: matrix.check == 'flake'
-              run: |
-                  checks_raw=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (map (n: ".#checks.x86_64-linux.${n}") (builtins.filter (n: n != "go-lint" && n != "go-test-ui" && n != "go-test-core") (builtins.attrNames attrs)))')
-                  test -n "$checks_raw"
-                  mapfile -t checks <<< "$checks_raw"
-                  nix build --print-build-logs --no-link "${checks[@]}"
-                  nix flake check --no-build
-            - name: Run ${{ matrix.check }}
-              if: matrix.check != 'flake'
-              run: nix build --print-build-logs --no-link .#checks.x86_64-linux.${{ matrix.check }}
+        uses: ./.github/workflows/checks.yml
 
     nix-package:
         name: nix-package (${{ matrix.system }})
@@ -115,14 +82,6 @@ jobs:
             - uses: ./.github/actions/setup-nix
               with:
                   reclaim-disk: true
-
-            - name: Check tag matches package version
-              run: |
-                  version=$(nix eval --raw .#crychic-unwrapped.version)
-                  if [ "$TAG" != "v$version" ]; then
-                    echo "::error::tag $TAG does not match package version $version"
-                    exit 1
-                  fi
 
             - name: Build shared dependencies
               run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules

@@ -13,65 +13,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check-flake:
-    outputs:
-      canary: ${{ steps.channel.outputs.canary }}
+  guards:
     runs-on: ubuntu-latest
     steps:
-      - name: Reject auto/update targeting release branches
-        if: github.event_name == 'pull_request' && github.head_ref == 'auto/update' && (github.base_ref == 'beta' || github.base_ref == 'stable' || github.base_ref == 'stable-maintenance')
-        run: |
-          echo "::error::auto/update PRs must target main only, not ${{ github.base_ref }}"
-          exit 1
       - uses: actions/checkout@v7
         with:
+          # The stable-maintenance guard compares against the last stable tag.
           fetch-depth: ${{ (github.ref == 'refs/heads/stable-maintenance' || github.base_ref == 'stable-maintenance') && 0 || 1 }}
-      - name: Require VERSION=canary on main
-        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main')
-        run: |
-          version=$(tr -d '[:space:]' < VERSION)
-          if [ "$version" != canary ]; then
-            echo "::error::main must keep VERSION set to canary, got '$version'"
-            exit 1
-          fi
-      - name: Reject SQLite schema upgrades on stable-maintenance
-        if: github.ref == 'refs/heads/stable-maintenance' || github.base_ref == 'stable-maintenance'
-        run: |
-          base=$(git tag --merged HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -Ev -- '-beta\.' | head -n 1 || true)
-          if [ -z "$base" ]; then
-            echo "::notice::no stable base tag found yet, skipping schema-bump guard"
-            exit 0
-          fi
-          ./scripts/release-guard schema "$base" HEAD
-      - uses: ./.github/actions/setup-nix
-        with:
-          reclaim-disk: true
-      - run: |
-          checks_raw=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (map (n: ".#checks.x86_64-linux.${n}") (builtins.filter (n: n != "go-lint" && n != "go-test-ui" && n != "go-test-core") (builtins.attrNames attrs)))')
-          test -n "$checks_raw"
-          mapfile -t checks <<< "$checks_raw"
-          nix build --print-build-logs --no-link "${checks[@]}"
-          nix flake check --no-build
-      # Release preparation commits set VERSION to a release; they publish no Canary.
-      - name: Check this is a Canary build
-        id: channel
-        if: github.event_name == 'push'
-        run: |
-          channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
-          echo "canary=$([ "$channel" = canary ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          persist-credentials: false
+      - run: scripts/ci/branch-guard
 
   checks:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        check: [go-lint, go-test-ui, go-test-core]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ./.github/actions/setup-nix
-        with:
-          reclaim-disk: true
-      - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.${{ matrix.check }}
+    uses: ./.github/workflows/checks.yml
 
   build:
     name: build (${{ matrix.system }})
@@ -161,8 +114,8 @@ jobs:
 
   # Every push to main publishes a Canary build from the artifacts of the dist jobs.
   canary:
-    needs: [check-flake, checks, dist]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check-flake.outputs.canary == 'true'
+    needs: [guards, checks, dist]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Only the newest waiting build publishes; skipped commits are older anyway.
     concurrency:
@@ -209,8 +162,8 @@ jobs:
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
 
   linux_repos:
-    needs: [check-flake, checks, dist]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check-flake.outputs.canary == 'true'
+    needs: [guards, checks, dist]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     uses: ./.github/workflows/linux-repos.yml
     secrets:
       XBPS_PRIVATE_KEY: ${{ secrets.XBPS_PRIVATE_KEY }}

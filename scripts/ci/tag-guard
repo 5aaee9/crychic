@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Checks a release tag before anything is built for it.
+set -euo pipefail
+
+tag=${GITHUB_REF_NAME:?}
+guard=$(dirname "$0")/../release-guard
+
+version=$(tr -d '[:space:]' <VERSION)
+if [[ $tag != "v$version" ]]; then
+  echo "::error::tag $tag does not match VERSION $version"
+  exit 1
+fi
+
+"$guard" forks HEAD "$tag"
+
+# Patch releases must not upgrade SQLite schemas.
+if [[ $tag =~ ^v([0-9]+\.[0-9]+)\.([0-9]+)$ && ${BASH_REMATCH[2]} -gt 0 ]]; then
+  prefix="v${BASH_REMATCH[1]}."
+  base=$(git tag --merged HEAD --list "${prefix}*" --sort=-v:refname | grep -Ev -- '-beta\.' | grep -vxF "$tag" | head -n 1 || true)
+  if [[ -z $base ]]; then
+    echo "::notice::no previous stable tag found for $tag, skipping schema-bump guard"
+    exit 0
+  fi
+  "$guard" schema "$base" HEAD
+fi

@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Enforces the policy of the branch a push or pull request targets.
+set -euo pipefail
+
+target=${GITHUB_BASE_REF:-${GITHUB_REF_NAME:?}}
+
+if [[ ${GITHUB_HEAD_REF:-} == auto/update ]]; then
+  case $target in
+  beta | stable | stable-maintenance)
+    echo "::error::auto/update PRs must target main only, not $target"
+    exit 1
+    ;;
+  esac
+fi
+
+case $target in
+main)
+  version=$(tr -d '[:space:]' <VERSION)
+  if [[ $version != canary ]]; then
+    echo "::error::main must keep VERSION set to canary, got '$version'"
+    exit 1
+  fi
+  ;;
+stable-maintenance)
+  base=$(git tag --merged HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -Ev -- '-beta\.' | head -n 1 || true)
+  if [[ -z $base ]]; then
+    echo "::notice::no stable base tag found yet, skipping schema-bump guard"
+    exit 0
+  fi
+  "$(dirname "$0")/../release-guard" schema "$base" HEAD
+  ;;
+esac

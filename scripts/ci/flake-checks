@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Builds every x86_64-linux check except the named ones, which have jobs of their own,
+# then evaluates the whole flake.
+set -euo pipefail
+
+names=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (builtins.attrNames attrs)')
+checks=()
+while read -r name; do
+  if [[ " $* " != *" $name "* ]]; then
+    checks+=(".#checks.x86_64-linux.$name")
+  fi
+done <<<"$names"
+if ((${#checks[@]} == 0)); then
+  echo 'no checks to build' >&2
+  exit 1
+fi
+nix build --print-build-logs --no-link "${checks[@]}"
+nix flake check --no-build
