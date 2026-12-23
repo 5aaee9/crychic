@@ -89,7 +89,6 @@ func Configure() (bool, error) {
 	return true, nil
 }
 
-// userAgent names the app, which the update host's firewall expects.
 type userAgent struct{ base http.RoundTripper }
 
 func (t userAgent) RoundTrip(req *http.Request) (*http.Response, error) {
