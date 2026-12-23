@@ -8,6 +8,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/screencapture"
 
 	"crychic/internal/locales"
 )
@@ -87,6 +88,9 @@ type settingsEntry struct {
 	anchor func(locales.Messages) string
 	// developer entries are listed only in developer mode.
 	developer bool
+	// shown reports whether the tab shows the row or group the entry reveals,
+	// nil for always.
+	shown func(*core.Scope) bool
 }
 
 // settingsEntries are the settings the search palette finds. Each anchor
@@ -140,8 +144,8 @@ var settingsEntries = []settingsEntry{
 
 	{tab: "voice", label: locales.Messages.SettingsTabVoice},
 	{tab: "voice", label: locales.Messages.SettingsCamera, anchor: locales.Messages.SettingsCameraDevice},
-	{tab: "voice", label: locales.Messages.SettingsScreenSharing, anchor: locales.Messages.SettingsScreenSharing},
-	{tab: "voice", label: locales.Messages.SettingsScreenAudio, anchor: locales.Messages.SettingsScreenAudio},
+	{tab: "voice", label: locales.Messages.SettingsScreenSharing, anchor: locales.Messages.SettingsScreenSharing, shown: screencapture.Supported},
+	{tab: "voice", label: locales.Messages.SettingsScreenAudio, anchor: locales.Messages.SettingsScreenAudio, shown: screenAudioSettingShown},
 	{tab: "voice", label: locales.Messages.CallMicrophone, anchor: locales.Messages.CallMicrophone},
 	{tab: "voice", label: locales.Messages.SettingsVoiceEcho, anchor: locales.Messages.SettingsVoiceEcho},
 	{tab: "voice", label: locales.Messages.SettingsVoicePushToTalk, anchor: locales.Messages.SettingsVoiceInputMode},
@@ -239,7 +243,7 @@ func (a *App) paletteSettings(cx *core.Scope) []paletteAction {
 	msgs, en := locales.For(cx), locales.In("en")
 	acts := make([]paletteAction, 0, len(settingsEntries))
 	for i, e := range settingsEntries {
-		if e.developer && !dev {
+		if e.developer && !dev || e.shown != nil && !e.shown(cx) {
 			continue
 		}
 		act := namedAction(cx, "setting-"+e.tab+"-"+e.label(en), e.label, settingsIcon(e.tab), func() { a.openSettingsEntry(locales.For(cx), settingsEntries[i]) })

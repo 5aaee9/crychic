@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
@@ -34,9 +35,13 @@ func newSettingsSearchTestApp(t *testing.T) (*App, *nsgotest.App) {
 func TestSettingsEntriesReveal(t *testing.T) {
 	a, app := newSettingsSearchTestApp(t)
 	en := locales.In("en")
+	root := a.chatRootScope()
 	for _, e := range settingsEntries {
 		if e.tab == "network" || e.tab == "appearance" {
 			t.Errorf("search exposes legacy settings tab %q", e.tab)
+		}
+		if e.shown != nil && !core.Untracked(root, func() bool { return e.shown(root) }) {
+			continue
 		}
 		a.openSettingsEntry(en, e)
 		app.Advance(0)
@@ -47,6 +52,22 @@ func TestSettingsEntriesReveal(t *testing.T) {
 		}
 		a.settingsOpen.Set(false)
 		app.Advance(time.Second)
+	}
+}
+
+// requireSettingsUnlisted fails when the search palette lists one of the
+// settings labelled by labels.
+func requireSettingsUnlisted(t *testing.T, a *App, labels ...func(locales.Messages) string) {
+	t.Helper()
+	root := a.chatRootScope()
+	acts := core.Untracked(root, func() []paletteAction { return a.paletteSettings(root) })
+	en := locales.In("en")
+	for _, label := range labels {
+		for _, act := range acts {
+			if act.label == label(en) {
+				t.Errorf("search lists hidden setting %q (%s)", act.label, act.description)
+			}
+		}
 	}
 }
 

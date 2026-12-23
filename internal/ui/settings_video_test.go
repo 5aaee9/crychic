@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/camera"
+
+	"crychic/internal/locales"
 )
 
 func TestVideoSettingsPreview(t *testing.T) {
@@ -58,6 +60,17 @@ func TestVideoSettingsPreview(t *testing.T) {
 	if app.CameraStreaming() {
 		t.Fatal("closing settings left camera running")
 	}
+}
+
+func TestScreenSharingSettingsHiddenWithoutScreenCapture(t *testing.T) {
+	a, app := newSettingsSearchTestApp(t)
+	app.SetScreenCaptureSupported(false)
+	a.openSettingsTab("voice")
+	app.Settle()
+	if app.Exists(`text:"Screen sharing"`) || app.Exists("id:calls.screen_fps") || app.Exists("role:switch Share system audio") {
+		t.Fatal("screen sharing settings shown without screen capture")
+	}
+	requireSettingsUnlisted(t, a, locales.Messages.SettingsScreenSharing, locales.Messages.SettingsScreenAudio)
 }
 
 func TestScreenAudioSettingVisibilityAndToggle(t *testing.T) {
