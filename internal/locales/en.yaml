@@ -135,6 +135,40 @@ authBrowser: Confirm in Browser
 authBrowserDesc: Return here when done
 authFailed: Authentication failed
 
+# Application menu
+appMenuFile:
+  message: File
+  description: Title of the menu bar's File menu.
+appMenuView:
+  message: View
+  description: Title of the menu bar's View menu.
+appMenuRoom:
+  message: Room
+  description: Title of the menu bar's menu of actions on the open room.
+appMenuAccount:
+  message: Account
+  description: Title of the menu bar's menu that lists and switches accounts.
+appMenuSpeech:
+  message: Speech
+  description: Title of the Edit menu's submenu that reads text aloud.
+appMenuSettings:
+  message: Settings…
+  description: Menu item that opens the settings window.
+appMenuNewRoom: New Room…
+appMenuNewSpace: New Space…
+appMenuJoin: Join Room or Space…
+appMenuSearch:
+  message: Search…
+  description: Menu item that opens the search for rooms, people, commands and settings.
+appMenuFind:
+  message: Search This Room…
+  description: Edit menu item that searches the messages of the open room.
+appMenuPinned: Pinned Messages
+appMenuAddAccount: Add Account…
+appMenuWebsite: Crychic Website
+appMenuReleaseNotes: Release Notes
+appMenuReportIssue: Report an Issue…
+
 # Tray & notifications
 trayShowApp:
   message: Show Crychic

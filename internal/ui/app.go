@@ -1199,6 +1199,23 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 }
 
+// workspaceShown reports whether the root shows a signed-in account's
+// workspace rather than startup, sign-in or unlock.
+func (a *App) workspaceShown() bool {
+	_ = a.rev.Get()
+	if a.startupState.Get() != "ready" || a.onlyLockedAccounts() {
+		return false
+	}
+	var loggedIn, verified bool
+	if a.store != nil {
+		a.store.WithRLock(func(st *state.Store) {
+			loggedIn = st.Account.LoggedIn
+			verified = st.Account.Verified
+		})
+	}
+	return loggedIn && verified
+}
+
 func (a *App) rootContent(cx *core.Scope) core.Node {
 	base.SetScrollbarTheme(cx, appScrollbarTheme(cx, 0))
 	return core.Show{
@@ -1209,20 +1226,7 @@ func (a *App) rootContent(cx *core.Scope) core.Node {
 		Else: func(cx *core.Scope) core.Node {
 			return core.Group{
 				core.Show{
-					When: func() bool {
-						_ = a.rev.Get()
-						if a.startupState.Get() != "ready" || a.onlyLockedAccounts() {
-							return false
-						}
-						var loggedIn, verified bool
-						if a.store != nil {
-							a.store.WithRLock(func(st *state.Store) {
-								loggedIn = st.Account.LoggedIn
-								verified = st.Account.Verified
-							})
-						}
-						return loggedIn && verified
-					},
+					When: a.workspaceShown,
 					Then: func(cx *core.Scope) core.Node {
 						return a.pushPopOverlay(
 							cx,

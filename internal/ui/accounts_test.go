@@ -33,7 +33,7 @@ func newMultiAccountTestApp(t *testing.T) (*App, *matrix.AccountManager, *matrix
 	return newMultiAccountTestAppWith(t, &secretstoretest.Memory{})
 }
 
-func newMultiAccountTestAppWith(t *testing.T, secrets secretstore.Store) (*App, *matrix.AccountManager, *matrix.AccountSession, *matrix.AccountSession, *nsgotest.App) {
+func newMultiAccountTestAppWith(t *testing.T, secrets secretstore.Store, opts ...nsgotest.Option) (*App, *matrix.AccountManager, *matrix.AccountSession, *matrix.AccountSession, *nsgotest.App) {
 	t.Helper()
 	dirs := config.Dirs{Config: t.TempDir(), Data: t.TempDir(), Cache: t.TempDir(), Logs: t.TempDir()}
 	if err := config.EnsureDirs(dirs); err != nil {
@@ -91,7 +91,7 @@ func newMultiAccountTestAppWith(t *testing.T, secrets secretstore.Store) (*App, 
 
 	a := NewApp(dirs, prefsStore, sessA.Store)
 	a.BindAccountManager(mgr)
-	drv := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720))
+	drv := nsgotest.Start(t, a.Root, append([]nsgotest.Option{nsgotest.Size(1100, 720)}, opts...)...)
 	drv.Settle()
 	return a, mgr, sessA, sessB, drv
 }
