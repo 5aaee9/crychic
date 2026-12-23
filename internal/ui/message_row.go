@@ -1968,11 +1968,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				}
 			}
 		},
-		OnPressUp: func(e core.PressEvent) {
-			if a.hasSelectedMessagesUntracked() && e.Pointer != core.PointerTouch && !isMobilePlatform(cx) {
-				a.endSelectionDrag()
-			}
-		},
 		OnPress: func(e core.PressEvent) {
 			if touchHoldFired {
 				touchHoldFired = false
@@ -2831,11 +2826,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								if m := msgAt(); m != nil && m.EventID != "" {
 									dragged = a.beginSelectionDrag(m.RoomID, m.EventID)
 								}
-							}
-						},
-						OnPressUp: func(e core.PressEvent) {
-							if e.Pointer != core.PointerTouch && !isMobilePlatform(ovCx) {
-								a.endSelectionDrag()
 							}
 						},
 						OnPress: func(core.PressEvent) {
