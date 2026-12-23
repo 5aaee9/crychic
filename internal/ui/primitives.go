@@ -360,7 +360,21 @@ type adwPopupSpec struct {
 	Body             []core.Node
 	Footer           []core.Node
 	FooterVisible    func() bool
+	// Zoom reports, while the dialog is closed, that it opens out of a
+	// picture that grows into it: the dialog then only fades in and out,
+	// so the picture carries the motion. Only MobileFullScreen dialogs
+	// read it.
+	Zoom func() bool
+	// Layer lies over the dialog in the layer that holds it, as a picture
+	// growing into it does.
+	Layer []core.Node
+	// OnClosed runs once the dialog has finished closing.
+	OnClosed func()
 }
+
+// popupZoomDuration is how long a dialog that a picture grows into takes to
+// fade in or out.
+const popupZoomDuration = 220 * time.Millisecond
 
 // adwPopup renders a unified modal popup following the Transfers dialog chrome:
 // Bare nsui.Dialog, Sidebar matte surface, 48pt header bar (or immersive
@@ -530,7 +544,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		}
 	}
 
-	buildDialog := func(mobileFull bool, onClose func()) core.Node {
+	buildDialog := func(mobileFull, zoom bool, onClose func()) core.Node {
 		var slideW core.Points
 		if a.rawWidth != nil {
 			slideW = core.Points(a.rawWidth.GetUntracked())
@@ -567,6 +581,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			},
 			BackdropStartingStyle: core.Style{Opacity: core.Alpha(0)},
 			BackdropEndingStyle:   core.Style{Opacity: core.Alpha(0)},
+			After:                 spec.Layer,
 			LayerStyle: func() core.Style {
 				s := core.Style{
 					AlignItems:     core.AlignCenter,
@@ -583,7 +598,10 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 					props |= core.TransitionBorder | core.TransitionShadow | core.TransitionBackground
 				}
 				dur := 200 * time.Millisecond
-				if mobileFull {
+				switch {
+				case zoom:
+					dur = popupZoomDuration
+				case mobileFull:
 					dur = navSlideDuration
 				}
 				return core.Style{
@@ -596,6 +614,9 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				}
 			}(),
 			StartingStyle: func() core.Style {
+				if zoom {
+					return core.Style{Opacity: core.Alpha(0)}
+				}
 				if mobileFull {
 					return core.Style{
 						Opacity:   core.Alpha(0.95),
@@ -608,6 +629,9 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				}
 			}(),
 			EndingStyle: func() core.Style {
+				if zoom {
+					return core.Style{Opacity: core.Alpha(0)}
+				}
 				if mobileFull {
 					return core.Style{
 						Opacity:   core.Alpha(0.95),
@@ -711,7 +735,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	}
 
 	if !spec.MobileFullScreen {
-		return buildDialog(false, nil)
+		return buildDialog(false, false, spec.OnClosed)
 	}
 	// Update dialog motion (mobile right-edge push/pop vs centered card
 	// scale/fade) only while the dialog is completely closed, so rotating or
@@ -731,9 +755,13 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	})
 	return core.Dynamic(func(*core.Scope) core.Node {
 		mobile := mobileMotion.Get()
-		return buildDialog(mobile, func() {
+		zoom := spec.Zoom != nil && spec.Zoom()
+		return buildDialog(mobile, zoom, func() {
 			wasOpen = false
 			mobileMotion.Set(a.isMobileLayout())
+			if spec.OnClosed != nil {
+				spec.OnClosed()
+			}
 		})
 	})
 }

@@ -215,8 +215,10 @@ type profileCard struct {
 	OnBanner func(hasBanner bool)
 	// BannerTooltip names what pressing the banner does.
 	BannerTooltip func() string
-	// OnAvatar runs when the avatar is pressed: nil keeps it inert.
-	OnAvatar func()
+	// OnAvatar runs when the avatar is pressed: nil keeps it inert. It
+	// receives the avatar's view and how far inside it the picture sits,
+	// with its corner radius, for the image viewer to grow it out of.
+	OnAvatar func(ref *core.Ref, inset, radius core.Points)
 	// AvatarTooltip names what pressing the avatar does.
 	AvatarTooltip func() string
 	// BannerBusy shows a spinner over the banner, e.g. while uploading.
@@ -309,14 +311,16 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 	if c.OnAvatar != nil {
 		avatarRole = core.RoleButton
 	}
+	avatarRef := &core.Ref{}
 	avatar := core.View{
 		TestID:    "profile-avatar",
+		Ref:       avatarRef,
 		Role:      avatarRole,
 		LabelFunc: c.AvatarTooltip,
 		Tooltip:   a.profileCardTooltip(c.AvatarTooltip),
 		OnPress: func(core.PressEvent) {
 			if c.OnAvatar != nil {
-				c.OnAvatar()
+				c.OnAvatar(avatarRef, uiPt(profileAvatarRing), c.AvatarRadius)
 			}
 		},
 		StyleFunc: func() core.Style {
@@ -648,12 +652,13 @@ func (a *App) openBannerViewer(mxc id.ContentURIString, caption string) {
 	a.lightbox.Set(&lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true})
 }
 
-// openAvatarViewer shows a user avatar full size in the image viewer.
-func (a *App) openAvatarViewer(mxc id.ContentURIString, caption string) {
+// openAvatarViewer shows an avatar full size in the image viewer, growing
+// it out of the avatar ref frames, where it sits inset with radius corners.
+func (a *App) openAvatarViewer(cx *core.Scope, mxc id.ContentURIString, caption string, ref *core.Ref, inset, radius core.Points) {
 	if mxc == "" || a.lightbox == nil {
 		return
 	}
-	a.lightbox.Set(&lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true, Thumb: avatarMediaRef(mxc)})
+	a.openLightboxFrom(cx, &lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true, Thumb: avatarMediaRef(mxc)}, ref, inset, radius)
 }
 
 // profileScroll is the scroll state a profile card follows.

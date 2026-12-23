@@ -706,7 +706,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 							},
 						}
 						if avatarMXC := d.AvatarMXC; avatarMXC != "" {
-							cardSpec.OnAvatar = func() { a.openAvatarViewer(avatarMXC, displayName) }
+							cardSpec.OnAvatar = func(ref *core.Ref, inset, radius core.Points) {
+								a.openAvatarViewer(cx, avatarMXC, displayName, ref, inset, radius)
+							}
 							cardSpec.AvatarTooltip = func() string { return locales.DetailsViewAvatar(cx) }
 						}
 						card := a.adwProfileCard(cx, ps.card(cardSpec))

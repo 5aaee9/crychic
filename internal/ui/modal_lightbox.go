@@ -379,6 +379,19 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		return basePixels()
 	}
 
+	zoom := a.newLightboxZoom(cx, stageRef, basePixels,
+		func() core.Points {
+			if fullscreen.GetUntracked() {
+				return 0
+			}
+			return uiPt(lightboxStagePad)
+		},
+		func() bool {
+			return !editing.GetUntracked() && !fullscreen.GetUntracked() && zoomScale.GetUntracked() <= 1.001 &&
+				panX.GetUntracked() == 0 && panY.GetUntracked() == 0
+		},
+	)
+
 	pushUndo := func() {
 		if editImg == nil {
 			return
@@ -990,6 +1003,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	})
 
 	closeLightbox := func() {
+		zoom.shrink(cx)
 		exitFullscreenAnimated(false)
 		resetEditor()
 		applyTransform(1.0, 0, 0, false)
@@ -1048,6 +1062,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		SizeFunc:         lightboxSize,
 		FullScreen:       fullscreen.Get,
 		MobileFullScreen: true,
+		Zoom:             func() bool { return a.lightboxOrigin != nil && a.lightboxOrigin.Get() != nil },
+		Layer:            []core.Node{zoom.Layer()},
+		OnClosed:         zoom.closed,
 		HeaderExtra: []core.Node{
 			// Edit button (enters crop / draw / rotate editor)
 			core.Show{
@@ -1824,11 +1841,16 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									Children: []core.Node{
 										core.View{
 											StyleFunc: func() core.Style {
-												pad := core.All(uiPt(12))
+												pad := core.All(uiPt(lightboxStagePad))
 												if fullscreen.Get() {
 													pad = core.All(0)
 												}
+												opacity := core.Alpha(1)
+												if zoom.hidden.Get() {
+													opacity = core.Alpha(0)
+												}
 												return core.Style{
+													Opacity:        opacity,
 													Width:          core.Pct(100),
 													Height:         core.Pct(100),
 													Position:       core.Relative,

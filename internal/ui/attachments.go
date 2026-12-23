@@ -319,6 +319,9 @@ func (a *App) attachmentImageRow(cx *core.Scope, rowAt func() mediaGridRow, gap 
 
 const attachmentTileMaxEdge = 320
 
+// attachmentTileRadius is the corner radius of an attachment tile.
+const attachmentTileRadius core.Points = 8
+
 func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tileHeight func() core.Points, inMessage, inThread bool) core.Node {
 	msgAt := core.NewMemo(cx, func() *state.Message { return itemAt().message() }).Get
 	shown := core.NewMemo(cx, func() bool { return a.mediaShown(msgAt()) }).Get
@@ -328,7 +331,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 			Width:          core.Pct(100),
 			Height:         core.Pt(tileHeight()),
 			Position:       core.Relative,
-			CornerRadius:   uiPt(8),
+			CornerRadius:   uiPt(attachmentTileRadius),
 			Overflow:       core.Hidden,
 			Background:     a.roles().Card,
 			AlignItems:     core.AlignCenter,
@@ -361,6 +364,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 			}
 			// Reuse cached timeline pixels instead of requesting the tile size again.
 			picture := a.trackMedia(cx, func() media.Ref { return ref(attachmentTileMaxEdge) }, func() media.Ref { return ref(inlineImageMaxEdge) })
+			var tileRef core.Ref
 			openLightbox := func() {
 				if m := msgAt(); !a.mediaShown(m) {
 					a.revealMedia(m)
@@ -370,9 +374,10 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 				if a.rightPopup != nil && a.rightPopup.Get() != "" {
 					a.rightPopup.Set("")
 				}
-				a.lightbox.Set(target)
+				a.openLightboxFrom(cx, target, &tileRef, 0, uiPt(attachmentTileRadius))
 			}
 			tile := core.View{
+				Ref: &tileRef,
 				LabelFunc: func() string {
 					if isVideoMessage(msgAt()) {
 						return locales.AttachPlayVideoLabel(cx)

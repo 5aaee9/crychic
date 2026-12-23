@@ -25,6 +25,9 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
+// inlineMediaRadius is the corner radius of a picture in the timeline.
+const inlineMediaRadius core.Points = 10
+
 // messageRow renders one timeline row bound solely to its per-row snapshot
 // signal. onHeadBodyLayout hears where a group head row's body, which its
 // avatar aligns to, starts below any reply preview.
@@ -1150,8 +1153,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				return media.MessageMediaRef(m, inlineImageMaxEdge)
 			}, nil)
 
+			var mediaRef core.Ref
 			return core.View{
 				TestID: "message-media",
+				Ref:    &mediaRef,
 				LabelFunc: func() string {
 					if !shown() {
 						return locales.MediaShowHidden(cx)
@@ -1174,7 +1179,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						a.revealMedia(m)
 						return
 					}
-					a.lightbox.Set(lightboxTargetFromMessage(m))
+					a.openLightboxFrom(cx, lightboxTargetFromMessage(m), &mediaRef, 0, uiPt(inlineMediaRadius))
 				},
 				StyleFunc: func() core.Style {
 					p := a.roles()
@@ -1199,7 +1204,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						Height:         core.Pt(h),
 						Margin:         core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
 						Position:       core.Relative,
-						CornerRadius:   uiPt(10),
+						CornerRadius:   uiPt(inlineMediaRadius),
 						Overflow:       core.Hidden,
 						Background:     bg,
 						BorderWidth:    bw,

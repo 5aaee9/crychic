@@ -680,9 +680,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					return mxc
 				})
 				if avatarMXC != "" {
-					cardSpec.OnAvatar = func() {
+					cardSpec.OnAvatar = func(ref *core.Ref, inset, radius core.Points) {
 						name, _, mxc := liveIdentity(d)
-						a.openAvatarViewer(mxc, name)
+						a.openAvatarViewer(cx, mxc, name, ref, inset, radius)
 					}
 					cardSpec.AvatarTooltip = func() string { return locales.DetailsViewAvatar(cx) }
 				}

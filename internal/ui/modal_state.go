@@ -76,6 +76,7 @@ type modalState struct {
 	accountDataSourceTarget  *core.Signal[*accountDataSourceTarget]
 	roomAccountDataTarget    *core.Signal[*roomAccountDataSourceTarget]
 	lightbox                 *core.Signal[*lightboxTarget]
+	lightboxOrigin           *core.Signal[*lightboxOrigin] // thumbnail the open lightbox grew out of
 	detailsRoom              *core.Signal[id.RoomID]
 	detailsData              *core.Signal[*matrix.RoomDetails]
 	detailsPage              *core.Signal[detailsPage]
@@ -137,6 +138,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.accountDataSourceTarget = core.NewSignal[*accountDataSourceTarget](cx, nil)
 	a.roomAccountDataTarget = core.NewSignal[*roomAccountDataSourceTarget](cx, nil)
 	a.lightbox = core.NewSignal[*lightboxTarget](cx, nil)
+	a.lightboxOrigin = core.NewSignal[*lightboxOrigin](cx, nil)
 	a.detailsRoom = core.NewSignal[id.RoomID](cx, "")
 	a.imagePackImport = core.NewSignal[*imagePackImportRequest](cx, nil)
 	a.imagePackAction = core.NewSignal[*imagePackAction](cx, nil)
