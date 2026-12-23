@@ -20,9 +20,32 @@ For other channels, install `crychic-dev/tap/crychic@beta` or `crychic-dev/tap/c
 
 Uninstall with `brew uninstall --cask crychic`
 
+## nix-darwin
+
+Add the flake input as described in [NixOS / Nix](nixos.md#with-flakes), then add the package to your nix-darwin configuration:
+
+```nix
+environment.systemPackages = [ inputs.crychic.packages.aarch64-darwin.crychic ];
+```
+
+After a rebuild, the app is at `/Applications/Nix Apps/Crychic.app`. The binary cache only has Linux builds, so your Mac builds the package itself.
+
+To update, run `nix flake update crychic` and rebuild. To uninstall, remove the package and rebuild.
+
+If you already have Homebrew installed, nix-darwin can manage the cask instead:
+
+```nix
+homebrew = {
+  enable = true;
+  casks = [ "crychic-dev/tap/crychic" ];
+};
+```
+
 ## Updates
 
 Crychic updates itself. Choose Stable, Beta or Canary under Account & Settings → About → Update Channel.
+
+Copies installed through Nix update with your Nix configuration, as described in [nix-darwin](#nix-darwin).
 
 ## Uninstall
 
