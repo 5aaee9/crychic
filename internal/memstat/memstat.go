@@ -156,7 +156,8 @@ var metricNames = [mCount]string{
 var reclaiming atomic.Bool
 
 // Reclaim collects garbage and returns the free Go heap and, where the C
-// allocator can (glibc's malloc_trim on Linux), its free memory to the OS.
+// allocator can (glibc's malloc_trim on Linux, bionic's M_PURGE on
+// Android), its free memory to the OS.
 // It blocks for a full collection, so call it off the UI's goroutines; it
 // does nothing while another call runs.
 func Reclaim() bool {
