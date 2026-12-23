@@ -383,6 +383,10 @@ verifyWaitingDeviceDesc: "请在 {device} 上继续。"
 verifyCompareEmojiInstead: 改用表情符号核对
 verifyScanTitle: 扫描二维码
 verifyScanDesc: "请使用 {device} 扫描此二维码。"
+verifyScanOtherTitle: 扫描对方的二维码
+verifyScanCode: 扫描二维码
+verifyScanOtherDesc: "扫描 {device} 上显示的二维码。"
+verifyScannedDesc: "也请在 {device} 上确认扫描。"
 verifyQRLabel: 验证二维码
 verifyConfirmScanTitle: 确认扫码
 verifyConfirmScanDesc: "{device} 是否显示已成功扫描？"
@@ -440,6 +444,8 @@ verifyUserWaitingTitle: "正在等待 {user}"
 verifyUserWaitingDesc: 对方可以在你们的私聊中接受。
 verifyUserPreparingDesc: 正在准备表情符号。
 verifyUserScanDesc: "请 {user} 扫描此二维码。"
+verifyUserScanOtherDesc: "扫描 {user} 显示的二维码。"
+verifyUserScannedDesc: "还需要 {user} 确认扫描。"
 verifyUserConfirmScanDesc: "{user} 是否看到二维码已扫描？"
 verifyUserCompareEmojiDesc: "请当面或通过通话向 {user} 确认，对方看到的表情符号及顺序是否相同。"
 verifyUserCompareNumbersDesc: "请当面或通过通话向 {user} 确认，对方看到的数字是否相同。"
@@ -1397,6 +1403,7 @@ errVerifyNothingConfirm: 没有可确认的内容
 errNotifyRulesNotLoaded: 通知设置尚未加载
 errVerifyEmojiUnavailable: 当前无法使用表情符号核对
 errVerifyUnsupported: 对方的应用与本应用没有共同支持的验证方式
+errVerifyWrongCode: 此二维码不属于进行中的验证
 errVerifyOwnDeviceFirst: 请先验证此设备，再验证其他用户
 errVerifyNoIdentity: 该用户尚未设置加密
 errRecoverySecretsMissing: 此设备没有你的全部加密密钥。请重置加密以创建新的恢复密钥。

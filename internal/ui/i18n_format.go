@@ -1215,6 +1215,8 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrVerifyEmojiUnavailable()
 	case errors.Is(err, trust.ErrVerifyUnsupported):
 		return msgs.ErrVerifyUnsupported()
+	case errors.Is(err, trust.ErrVerifyWrongCode):
+		return msgs.ErrVerifyWrongCode()
 	case errors.Is(err, trust.ErrVerifyOwnDeviceFirst):
 		return msgs.ErrVerifyOwnDeviceFirst()
 	case errors.Is(err, trust.ErrVerifyNoIdentity):

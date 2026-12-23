@@ -4,22 +4,59 @@
 package ui
 
 import (
+	"bytes"
+	"context"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
 )
 
-// scanQR reads a QR code with the camera and opens the user or room it names.
+// verificationQRPrefix starts the QR code a device shows to be verified.
+const verificationQRPrefix = "MATRIX"
+
+// scanQR reads a QR code with the camera and opens the user or room it names,
+// or verifies the device that shows it.
 func (a *App) scanQR(cx *core.Scope) {
 	cx.ScanCode(core.ScanOptions{}, func(code *core.ScannedCode, err error) {
 		switch {
 		case err != nil:
 			a.showToast(locales.CallCameraFailed(cx))
-		case code != nil:
+		case code == nil:
+		case bytes.HasPrefix(code.Bytes, []byte(verificationQRPrefix)):
+			a.verifyScannedCode(cx, code.Bytes)
+		default:
 			a.openScannedText(cx, code.Text)
 		}
 	})
+}
+
+// scanVerificationCode reads the QR code another device shows to be verified
+// and passes its bytes to verify.
+func (a *App) scanVerificationCode(cx *core.Scope, verify func(data []byte)) {
+	cx.ScanCode(core.ScanOptions{}, func(code *core.ScannedCode, err error) {
+		switch {
+		case err != nil:
+			a.showToast(locales.CallCameraFailed(cx))
+		case code != nil:
+			verify(code.Bytes)
+		}
+	})
+}
+
+// verifyScannedCode verifies the device whose QR code data is, in the
+// verification in progress.
+func (a *App) verifyScannedCode(cx *core.Scope, data []byte) {
+	svc := a.matrix
+	if svc == nil {
+		return
+	}
+	go func() {
+		if err := svc.Trust().ScanQRCode(context.Background(), data); err != nil {
+			cx.Post(func() { a.showToast(a.inlineMatrixError(locales.For(cx), err)) })
+		}
+	}()
 }
 
 // openScannedText opens the user, room or message that text names, the way

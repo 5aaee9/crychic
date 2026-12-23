@@ -11,6 +11,8 @@ var (
 	ErrVerifyNothingConfirm   = errors.New("nothing to confirm")
 	ErrVerifyEmojiUnavailable = errors.New("emoji comparison is not available")
 	ErrVerifyUnsupported      = errors.New("no common verification method")
+	// ErrVerifyWrongCode means a scanned code is not the other device's code for this verification.
+	ErrVerifyWrongCode = errors.New("the scanned code does not belong to this verification")
 	// ErrVerifyOwnDeviceFirst means this device cannot vouch for other users yet.
 	ErrVerifyOwnDeviceFirst = errors.New("this device is not verified")
 	// ErrVerifyNoIdentity means the other user has no cross-signing keys to verify.

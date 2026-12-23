@@ -103,7 +103,7 @@ func (s *Trust) Init(ctx context.Context) error {
 		secretPushCh: make(map[id.Secret]chan struct{}),
 		rooms:        newRoomVerifications(),
 	}
-	v.helper = verificationhelper.NewVerificationHelper(s.client().Client, s.client().Crypto, store, v, true, false, true)
+	v.helper = verificationhelper.NewVerificationHelper(s.client().Client, s.client().Crypto, store, v, true, s.host.ScansQRCodes(), true)
 
 	if err := v.helper.Init(ctx); err != nil {
 		return fmt.Errorf("init verification helper: %w", err)
@@ -156,7 +156,7 @@ func (s *Trust) dispatchVerificationEvent(ctx context.Context, evt *event.Event)
 	// VerificationHelper accepts incoming SAS starts without a UI callback;
 	// leave the QR screen once the peer has switched the transaction to SAS.
 	s.updateVerification(txnID, func(v *state.Verification) {
-		if v.Phase == state.VerificationShowQR {
+		if v.Phase.OffersQRCode() {
 			v.Phase = state.VerificationWaiting
 		}
 	})
@@ -327,18 +327,43 @@ func (s *Trust) ConfirmVerification(ctx context.Context) error {
 	return nil
 }
 
-// StartEmojiVerification switches from the QR code to comparing emoji.
+// StartEmojiVerification switches from the QR codes to comparing emoji.
 func (s *Trust) StartEmojiVerification(ctx context.Context) error {
 	v := s.currentVerification()
-	if v.Phase != state.VerificationShowQR || !v.EmojiAvailable {
+	if !v.Phase.OffersQRCode() || !v.EmojiAvailable {
 		return ErrVerifyEmojiUnavailable
 	}
 	if err := s.verifier.helper.StartSAS(ctx, v.TxnID); err != nil && !s.hasSASStarted(ctx, v.TxnID) {
 		return err
 	}
 	s.updateVerification(v.TxnID, func(v *state.Verification) {
-		if v.Phase == state.VerificationShowQR {
+		if v.Phase.OffersQRCode() {
 			v.Phase = state.VerificationWaiting
+		}
+	})
+	return nil
+}
+
+// ScanQRCode verifies the other device by data, the QR code it shows.
+func (s *Trust) ScanQRCode(ctx context.Context, data []byte) error {
+	v := s.currentVerification()
+	if !v.Phase.OffersQRCode() || !v.ScanAvailable {
+		return ErrVerifyWrongCode
+	}
+	if code, err := verificationhelper.NewQRCodeFromBytes(data); err != nil || code.TransactionID != v.TxnID {
+		return ErrVerifyWrongCode
+	}
+	if err := s.verifier.helper.HandleScannedQRData(ctx, data); err != nil {
+		// A code with other keys cancels the verification, whose screen says why.
+		if !s.currentVerification().Active() {
+			return nil
+		}
+		return err
+	}
+	// The helper reports completion synchronously when the other device confirmed first.
+	s.updateVerification(v.TxnID, func(v *state.Verification) {
+		if v.Phase.OffersQRCode() {
+			v.Phase = state.VerificationScanned
 		}
 	})
 	return nil
@@ -449,17 +474,21 @@ func (c *verifier) VerificationRequested(ctx context.Context, txnID id.Verificat
 	go s.resolveVerificationDeviceName(context.WithoutCancel(ctx), txnID, from, fromDevice)
 }
 
-func (c *verifier) VerificationReady(ctx context.Context, txnID id.VerificationTransactionID, otherDeviceID id.DeviceID, supportsSAS, _ bool, qrCode *verificationhelper.QRCode) {
+func (c *verifier) VerificationReady(ctx context.Context, txnID id.VerificationTransactionID, otherDeviceID id.DeviceID, supportsSAS, supportsScanQRCode bool, qrCode *verificationhelper.QRCode) {
 	s := c.trust
 	if s.currentVerification().UserID == "" {
 		go s.resolveVerificationDeviceName(context.WithoutCancel(ctx), txnID, s.client().Client.UserID, otherDeviceID)
 	}
-	if qrCode != nil {
-		// Let the user scan, or switch to emoji with StartEmojiVerification.
+	if qrCode != nil || supportsScanQRCode {
+		// Let the users scan a code, or switch to emoji with StartEmojiVerification.
 		s.updateVerification(txnID, func(v *state.Verification) {
-			v.Phase = state.VerificationShowQR
+			v.Phase = state.VerificationScanQR
+			if qrCode != nil {
+				v.Phase = state.VerificationShowQR
+				v.QRCode = qrCode.Bytes()
+			}
 			v.DeviceID = otherDeviceID
-			v.QRCode = qrCode.Bytes()
+			v.ScanAvailable = supportsScanQRCode
 			v.EmojiAvailable = supportsSAS
 		})
 		return

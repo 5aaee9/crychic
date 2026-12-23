@@ -266,9 +266,11 @@ func main() {
 				}
 				initializing = true
 				app.SetStartupMigration(custody.PendingStartupMigration(context.Background(), settingsDB))
+				scansQRCodes := cx.Env().CanScanCode()
 				startupWG.Go(func() {
 					mgr := matrix.NewAccountManager(dirs, prefsStore, log, secrets)
 					mgr.SetOverrides(overrides)
+					mgr.SetScansQRCodes(scansQRCodes)
 					err := mgr.LoadLocal(startupCtx)
 					var loginErr error
 					if err == nil && mgr.AccountCount() == 0 {

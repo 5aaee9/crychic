@@ -137,6 +137,7 @@ func (noopCryptoHelper) RequestSession(context.Context, id.RoomID, id.SenderKey,
 type testHost struct {
 	notify  func()
 	ignored id.UserID
+	scansQR bool
 }
 
 func (h *testHost) Notify() {
@@ -146,6 +147,7 @@ func (h *testHost) Notify() {
 }
 func (*testHost) StoreLocalAccount(*database.Account) {}
 func (*testHost) LoggingOut() bool                    { return false }
+func (h *testHost) ScansQRCodes() bool                { return h.scansQR }
 func (*testHost) Reload(context.Context)              {}
 func (h *testHost) IsIgnored(userID id.UserID) bool   { return userID == h.ignored }
 func (*testHost) UpdateAccountData(context.Context, string, func(jsontext.Value) (any, bool, error)) error {
@@ -520,5 +522,82 @@ func TestHandleSecretPushRejectsMismatchedKey(t *testing.T) {
 
 	if stored, err := cstore.GetSecret(context.Background(), id.SecretXSSelfSigning); err != nil || stored != "" {
 		t.Fatalf("mismatched pushed secret was stored: %q (err=%v)", stored, err)
+	}
+}
+
+func TestVerificationReadyOffersScanningTheirCode(t *testing.T) {
+	t.Parallel()
+	s, _ := newVerificationTest(t, nil)
+	cb := s.verifier
+	ctx := context.Background()
+
+	s.setVerification(state.Verification{TxnID: "scan", Phase: state.VerificationWaiting})
+	cb.VerificationReady(ctx, "scan", "PEER", true, true, nil)
+	if v := s.currentVerification(); v.Phase != state.VerificationScanQR || !v.ScanAvailable || !v.EmojiAvailable || v.QRCode != nil {
+		t.Fatalf("a peer that only shows a code: %+v", v)
+	}
+
+	qr := verificationhelper.NewQRCode(verificationhelper.QRCodeModeCrossSigning, "both", [32]byte{1}, [32]byte{2})
+	s.setVerification(state.Verification{TxnID: "both", Phase: state.VerificationWaiting})
+	cb.VerificationReady(ctx, "both", "PEER", false, true, qr)
+	if v := s.currentVerification(); v.Phase != state.VerificationShowQR || !v.ScanAvailable || v.EmojiAvailable || len(v.QRCode) == 0 {
+		t.Fatalf("a peer that shows and scans codes: %+v", v)
+	}
+}
+
+func TestScanQRCodeRefusesOtherCodes(t *testing.T) {
+	t.Parallel()
+	s, _ := newVerificationTest(t, nil)
+	ctx := context.Background()
+	const txnID = id.VerificationTransactionID("txn-scan")
+	seedReadyQRTransaction(t, s, txnID, verificationhelper.VerificationStateReady)
+
+	other := verificationhelper.NewQRCode(verificationhelper.QRCodeModeSelfVerifyingMasterKeyTrusted, "txn-other", [32]byte{1}, [32]byte{2})
+	if err := s.ScanQRCode(ctx, other.Bytes()); !errors.Is(err, ErrVerifyWrongCode) {
+		t.Fatalf("scanning without a code to scan: %v, want ErrVerifyWrongCode", err)
+	}
+	s.updateVerification(txnID, func(v *state.Verification) { v.ScanAvailable = true })
+	for name, data := range map[string][]byte{
+		"text":                 []byte("https://matrix.to/#/@bob:example.org"),
+		"no bytes":             nil,
+		"another verification": other.Bytes(),
+	} {
+		if err := s.ScanQRCode(ctx, data); !errors.Is(err, ErrVerifyWrongCode) {
+			t.Errorf("%s: ScanQRCode = %v, want ErrVerifyWrongCode", name, err)
+		}
+	}
+	if v := s.currentVerification(); v.Phase != state.VerificationShowQR {
+		t.Fatalf("a wrong code changed the verification: %+v", v)
+	}
+}
+
+func TestScanQRCodeVerifiesTheOtherDevice(t *testing.T) {
+	t.Parallel()
+	s, _ := newVerificationTest(t, nil)
+	ctx := context.Background()
+	mach := s.client().Crypto
+	keys, err := mach.GenerateCrossSigningKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mach.CrossSigningKeys = keys
+	const txnID = id.VerificationTransactionID("txn-scan-ok")
+	seedReadyQRTransaction(t, s, txnID, verificationhelper.VerificationStateReady)
+	s.updateVerification(txnID, func(v *state.Verification) { v.ScanAvailable = true })
+
+	// The other device trusts the master key and names this device's key.
+	var master, device [32]byte
+	copy(master[:], keys.PublicKeys().MasterKey.Bytes())
+	copy(device[:], mach.OwnIdentity().SigningKey.Bytes())
+	code := verificationhelper.NewQRCode(verificationhelper.QRCodeModeSelfVerifyingMasterKeyTrusted, txnID, master, device)
+	if err := s.ScanQRCode(ctx, code.Bytes()); err != nil {
+		t.Fatalf("ScanQRCode: %v", err)
+	}
+	if v := s.currentVerification(); v.Phase != state.VerificationScanned {
+		t.Fatalf("phase = %v, want VerificationScanned", v.Phase)
+	}
+	txn, err := s.verifier.store.GetVerificationTransaction(ctx, txnID)
+	if err != nil || txn.VerificationState != verificationhelper.VerificationStateTheirQRScanned || !txn.SentOurDone {
+		t.Fatalf("txn = %+v, %v; want their code scanned and our done sent", txn, err)
 	}
 }

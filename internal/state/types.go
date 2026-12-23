@@ -1017,6 +1017,12 @@ const (
 	VerificationWaiting
 	// VerificationShowQR: the other device can scan the QR code shown here.
 	VerificationShowQR
+	// VerificationScanQR: this device can scan the QR code the other device
+	// shows, which cannot scan one.
+	VerificationScanQR
+	// VerificationScanned: this device scanned the other device's QR code;
+	// waiting for the other device to confirm the scan.
+	VerificationScanned
 	// VerificationConfirmScan: the other device scanned the QR code; the user
 	// confirms that it reports success.
 	VerificationConfirmScan
@@ -1052,6 +1058,8 @@ type Verification struct {
 	DeviceName string
 	// QRCode is the payload to show in VerificationShowQR.
 	QRCode []byte
+	// ScanAvailable is true when this device can scan the other device's QR code.
+	ScanAvailable bool
 	// EmojiAvailable is false when the other device can only scan the QR code.
 	EmojiAvailable bool
 	// Emojis is empty when the other device only supports decimals.
@@ -1081,8 +1089,14 @@ func (v Verification) Equal(o Verification) bool {
 	return v.TxnID == o.TxnID && v.Phase == o.Phase && v.Incoming == o.Incoming &&
 		v.UserID == o.UserID && v.RoomID == o.RoomID && v.DeviceID == o.DeviceID &&
 		v.DeviceName == o.DeviceName && v.CancelKind == o.CancelKind &&
-		bytes.Equal(v.QRCode, o.QRCode) && v.EmojiAvailable == o.EmojiAvailable &&
+		bytes.Equal(v.QRCode, o.QRCode) && v.ScanAvailable == o.ScanAvailable && v.EmojiAvailable == o.EmojiAvailable &&
 		slices.Equal(v.Emojis, o.Emojis) && slices.Equal(v.Decimals, o.Decimals)
+}
+
+// OffersQRCode reports whether the users may verify by a QR code in phase p:
+// one shows a code and the other scans it.
+func (p VerificationPhase) OffersQRCode() bool {
+	return p == VerificationShowQR || p == VerificationScanQR
 }
 
 // Active reports whether a verification is in progress and needs the user's attention.

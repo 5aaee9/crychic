@@ -110,6 +110,19 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 		}
 	}
 	phase := core.NewMemo(cx, func() state.VerificationPhase { return verification.Get().Phase })
+	canScan := func() bool { return verification.Get().ScanAvailable && cx.Env().CanScanCode() }
+	scan := func() {
+		a.scanVerificationCode(cx, func(data []byte) {
+			run(func(ctx context.Context, svc *matrix.Service) error { return svc.Trust().ScanQRCode(ctx, data) })
+		})
+	}
+	emojiInstead := func(cx *core.Scope) core.Node {
+		return core.Show{When: func() bool { return verification.Get().EmojiAvailable }, Then: func(cx *core.Scope) core.Node {
+			return a.adwCompactButton(cx, func() string { return locales.VerifyCompareEmojiInstead(cx) }, adwButtonRegular, func() {
+				run(func(ctx context.Context, svc *matrix.Service) error { return svc.Trust().StartEmojiVerification(ctx) })
+			})
+		}}
+	}
 
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		switch phase.Get() {
@@ -141,17 +154,30 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)),
 			)
 		case state.VerificationShowQR:
-			actions := []core.Node{}
-			if verification.GetUntracked().EmojiAvailable {
-				actions = append(actions, a.adwCompactButton(cx, func() string { return locales.VerifyCompareEmojiInstead(cx) }, adwButtonRegular, func() {
-					run(func(ctx context.Context, svc *matrix.Service) error { return svc.Trust().StartEmojiVerification(ctx) })
-				}))
-			}
-			actions = append(actions, a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)))
 			return a.verificationStep(cx, func() string { return locales.VerifyScanTitle(cx) }, headingSize,
 				perPeer(cx, locales.VerifyUserScanDesc, locales.VerifyScanDesc),
 				a.qrCodeView(cx, verification.GetUntracked().QRCode, func() string { return locales.VerifyQRLabel(cx) }, uiPt(240)),
-				actions...,
+				core.Show{When: canScan, Then: func(cx *core.Scope) core.Node {
+					return a.adwCompactButton(cx, func() string { return locales.VerifyScanOtherTitle(cx) }, adwButtonRegular, scan)
+				}},
+				emojiInstead(cx),
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)),
+			)
+		case state.VerificationScanQR:
+			return a.verificationStep(cx, func() string { return locales.VerifyScanOtherTitle(cx) }, headingSize,
+				perPeer(cx, locales.VerifyUserScanOtherDesc, locales.VerifyScanOtherDesc),
+				nil,
+				core.Show{When: canScan, Then: func(cx *core.Scope) core.Node {
+					return a.adwPillButton(cx, func() string { return locales.VerifyScanCode(cx) }, adwButtonSuggested, scan)
+				}},
+				emojiInstead(cx),
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)),
+			)
+		case state.VerificationScanned:
+			return a.verificationStep(cx, waitingTitle(cx), headingSize,
+				perPeer(cx, locales.VerifyUserScannedDesc, locales.VerifyScannedDesc),
+				a.verificationSpinner(),
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)),
 			)
 		case state.VerificationConfirmScan:
 			return a.verificationStep(cx, func() string { return locales.VerifyConfirmScanTitle(cx) }, headingSize,

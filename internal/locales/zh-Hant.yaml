@@ -383,6 +383,10 @@ verifyWaitingDeviceDesc: "請在 {device} 上繼續。"
 verifyCompareEmojiInstead: 改用表情符號核對
 verifyScanTitle: 掃描二維碼
 verifyScanDesc: "請使用 {device} 掃描此二維碼。"
+verifyScanOtherTitle: 掃描對方的二維碼
+verifyScanCode: 掃描二維碼
+verifyScanOtherDesc: "掃描 {device} 上顯示的二維碼。"
+verifyScannedDesc: "也請在 {device} 上確認掃描。"
 verifyQRLabel: 驗證二維碼
 verifyConfirmScanTitle: 確認掃碼
 verifyConfirmScanDesc: "{device} 是否顯示已成功掃描？"
@@ -440,6 +444,8 @@ verifyUserWaitingTitle: "正在等待 {user}"
 verifyUserWaitingDesc: 對方可以在你們的私聊中接受。
 verifyUserPreparingDesc: 正在準備表情符號。
 verifyUserScanDesc: "請 {user} 掃描此 QR 碼。"
+verifyUserScanOtherDesc: "掃描 {user} 顯示的二維碼。"
+verifyUserScannedDesc: "還需要 {user} 確認掃描。"
 verifyUserConfirmScanDesc: "{user} 是否看到 QR 碼已掃描？"
 verifyUserCompareEmojiDesc: "請當面或透過通話向 {user} 確認，對方看到的表情符號及順序是否相同。"
 verifyUserCompareNumbersDesc: "請當面或透過通話向 {user} 確認，對方看到的數字是否相同。"
@@ -1397,6 +1403,7 @@ errVerifyNothingConfirm: 沒有可確認的內容
 errNotifyRulesNotLoaded: 通知設定尚未載入
 errVerifyEmojiUnavailable: 當前無法使用表情符號核對
 errVerifyUnsupported: 對方的應用程式與本應用程式沒有共同支援的驗證方式
+errVerifyWrongCode: 此二維碼不屬於進行中的驗證
 errVerifyOwnDeviceFirst: 請先驗證此裝置，再驗證其他使用者
 errVerifyNoIdentity: 該使用者尚未設定加密
 errRecoverySecretsMissing: 此裝置沒有你的全部加密金鑰。請重置加密以建立新的恢復金鑰。

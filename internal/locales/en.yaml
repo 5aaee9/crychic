@@ -508,6 +508,10 @@ verifyWaitingDeviceDesc: "Continue on {device}."
 verifyCompareEmojiInstead: Compare Emoji Instead
 verifyScanTitle: Scan the Code
 verifyScanDesc: "Scan this code with {device}."
+verifyScanOtherTitle: Scan Their Code
+verifyScanCode: Scan Code
+verifyScanOtherDesc: "Scan the code that {device} shows."
+verifyScannedDesc: "Confirm the scan on {device} too."
 verifyQRLabel: Verification code
 verifyConfirmScanTitle: Confirm Scan
 verifyConfirmScanDesc: "Does {device} show that the code was scanned?"
@@ -565,6 +569,8 @@ verifyUserWaitingTitle: "Waiting for {user}"
 verifyUserWaitingDesc: They can accept in your direct chat.
 verifyUserPreparingDesc: Getting the emoji ready.
 verifyUserScanDesc: "Ask {user} to scan this code."
+verifyUserScanOtherDesc: "Scan the code that {user} shows."
+verifyUserScannedDesc: "{user} still has to confirm the scan."
 verifyUserConfirmScanDesc: "Does {user} see that the code was scanned?"
 verifyUserCompareEmojiDesc: "Ask {user} in person or on a call if they see the same emoji in the same order."
 verifyUserCompareNumbersDesc: "Ask {user} in person or on a call if they see the same numbers."
@@ -1585,6 +1591,7 @@ errVerifyNoRequest: No verification request to accept
 errVerifyNothingConfirm: Nothing to confirm
 errVerifyEmojiUnavailable: Emoji comparison is not available
 errVerifyUnsupported: The other app has no verification method in common with this one
+errVerifyWrongCode: This code does not belong to a verification in progress
 errVerifyOwnDeviceFirst: Verify this device before you verify other users
 errVerifyNoIdentity: This user has not set up encryption
 errRecoverySecretsMissing: This device does not have all of your encryption keys. Reset encryption to create a new recovery key.

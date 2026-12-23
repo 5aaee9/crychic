@@ -392,6 +392,10 @@ verifyWaitingDeviceDesc: "{device} で続行してください。"
 verifyCompareEmojiInstead: 代わりに絵文字を比較
 verifyScanTitle: コードをスキャン
 verifyScanDesc: "{device} でこのコードをスキャンしてください。"
+verifyScanOtherTitle: 相手のコードをスキャン
+verifyScanCode: コードをスキャン
+verifyScanOtherDesc: "{device} に表示されたコードをスキャンしてください。"
+verifyScannedDesc: "{device} でもスキャンを確認してください。"
 verifyQRLabel: 検証コード
 verifyConfirmScanTitle: スキャンを確認
 verifyConfirmScanDesc: "{device} にコードがスキャンされたと表示されていますか？"
@@ -449,6 +453,8 @@ verifyUserWaitingTitle: "{user} を待機中"
 verifyUserWaitingDesc: 相手はダイレクトメッセージから承認できます。
 verifyUserPreparingDesc: 絵文字を準備しています。
 verifyUserScanDesc: "{user} にこのコードをスキャンしてもらってください。"
+verifyUserScanOtherDesc: "{user} が表示したコードをスキャンしてください。"
+verifyUserScannedDesc: "{user} もスキャンを確認する必要があります。"
 verifyUserConfirmScanDesc: "{user} の画面にコードがスキャンされたと表示されていますか？"
 verifyUserCompareEmojiDesc: "同じ絵文字が同じ順で表示されているか、{user} に直接または通話で確認してください。"
 verifyUserCompareNumbersDesc: "同じ数字が表示されているか、{user} に直接または通話で確認してください。"
@@ -1406,6 +1412,7 @@ errVerifyNoRequest: 承諾する検証リクエストがありません。
 errVerifyNothingConfirm: 確認する項目がありません。
 errVerifyEmojiUnavailable: 絵文字の比較は利用できません。
 errVerifyUnsupported: 相手のアプリには、このアプリと共通の検証方法がありません。
+errVerifyWrongCode: このコードは進行中の検証のものではありません。
 errVerifyOwnDeviceFirst: 他のユーザーを検証する前に、このデバイスを検証してください。
 errVerifyNoIdentity: このユーザーは暗号化を設定していません。
 errRecoverySecretsMissing: このデバイスには暗号化鍵がすべてそろっていません。新しい回復鍵を作成するには暗号化をリセットしてください。
