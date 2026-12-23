@@ -1,0 +1,2924 @@
+appName: Crychic
+languageName: 日本語
+language: 言語
+languageSystem: システム設定に従う
+appearanceMode: スタイル
+appearanceSystem: システム
+appearanceLight: ライト
+appearanceDark: ダーク
+appearanceColorScheme: カラースキーム
+appearanceAccent: アクセントカラー
+accentCustom: カスタム
+accentSystem: システム
+appearanceAccentDefault: デフォルト
+appearanceVariant: バリエーション
+appearanceContrast: コントラスト
+appearanceSchemeFor: カラースキームの適用先
+appearanceImportScheme: スキームをインポート…
+appearanceImportSchemeAction: スキームをインポート
+appearanceSchemeImported: "{name} をインポートしました"
+appearanceSchemeLowContrast: "{name} をインポートしましたが、コントラストが低すぎるため自動適用されませんでした"
+appearanceSchemeInvalid: このファイルはカラースキームではありません
+appearanceSchemeImportFailed: カラースキームをインポートできませんでした
+appearanceExportScheme: スキームをエクスポート…
+appearanceShareScheme: チャットに共有…
+appearanceSchemeExportFailed: カラースキームをエクスポートできませんでした
+appearanceSchemeExampleHint: "「{example}」から独自のカラースキームを作成できます。"
+appearanceSchemeExampleLink: サンプルファイル
+appearanceSchemeExampleSaveFailed: サンプルのカラースキームを保存できませんでした
+appearanceSchemeFileType: Crychic カラースキーム
+appearanceRemoveScheme: カラースキームを削除
+appearanceSchemeRemoved: "{name} を削除しました"
+appearanceSchemeRemoveFailed: カラースキームを削除できませんでした
+appearanceContrastHard: ハード
+appearanceContrastMedium: ミディアム
+appearanceContrastSoft: ソフト
+accentBlue: ブルー
+accentLavender: ラベンダー
+accentMauve: モーブ
+accentPink: ピンク
+accentRed: レッド
+accentPeach: ピーチ
+accentYellow: イエロー
+accentGreen: グリーン
+accentTeal: ティール
+
+# Common actions and labels
+commonBack: 戻る
+commonCancel: キャンセル
+commonClose: 閉じる
+commonContinue: 続行
+commonYes: はい
+commonNo: いいえ
+commonClear: クリア
+commonSelect: 選択
+commonOr: または
+commonUser: ユーザー
+commonUnavailable: 利用不可
+commonCalculating: 計算中…
+commonLogOut: ログアウト
+commonLoggedOut: ログアウトしました
+logoutConfirmTitle: ログアウトしますか？
+logoutConfirmDesc: "このデバイスから {user} をログアウトしますか？"
+authPassword: パスワード
+authBrowser: ブラウザーで確認
+authBrowserDesc: 完了したらここに戻ってください。
+authFailed: 認証に失敗しました。
+
+# Tray & notifications
+trayShowApp: Crychic を表示
+trayQuit: 終了
+notifNewMessage: 新着メッセージ
+notifEncryptedMessage: 暗号化済みメッセージ
+notifSenderMessage: "{sender}：{body}"
+notifActionMarkRead: 既読にする
+notifNewInvitation: 新着の招待
+notifIncomingCall: 通話の着信
+notifCallFrom: "{sender} が通話を開始しました"
+notifInviteDirect: チャットに招待されました
+notifInviteSpaceFrom: "{sender} からこのスペースに招待されました"
+notifInviteSpace: スペースへの招待
+notifInviteRoomFrom: "{sender} から招待されました"
+notifInviteRoom: ルームへの招待
+
+
+# Dates & times
+timeShort: "{t, time, short}"
+dateToday: 今日
+dateYesterday: 昨日
+dateWeekdayShort: "{t, date, ::E}"
+dateMonthDay: "{t, date, ::MMMd}"
+dateYearMonthDay: "{t, date, ::yMMMd}"
+dateMonthDayTime: "{t, date, ::MMMd} {t, time, short}"
+
+# Theme & window chrome
+appearanceToastLight: 外観：ライト
+appearanceToastDark: 外観：ダーク
+themeSwitchAction: 外観を切り替える
+themeSwitchMenu: 外観を切り替える
+appResizeRoomSidebar: ルームサイドバーのサイズを変更
+appResizeRightSidebar: 右サイドバーのサイズを変更
+
+# Spaces, rail & sidebar
+spaceHome: ホーム
+spaceDMs: ダイレクトメッセージ
+spaceRailAdd: スペースを追加
+spaceRailJoin: ルームまたはスペースに参加
+spaceDetails: スペースの詳細
+spaceDetailsTooltip: スペースの詳細
+spaceOpen: スペースを開く
+spaceCopyID: スペース ID をコピー
+spaceCopiedID: スペース ID をコピーしました
+spaceMoveUp: 上へ移動
+spaceMoveDown: 下へ移動
+spaceReorderFailed: "スペースを移動できませんでした：{err}"
+spaceLabel: "スペース {name}"
+spaceInviteLabel: "スペースへの招待：{name}"
+spaceInviteTooltip: "{name}（招待）"
+spaceNameWithKind: "{name}（スペース）"
+sidebarViewOptions: 表示オプション
+sidebarSort: 並べ替え
+sidebarShow: 表示
+sidebarConversations: 会話
+sidebarChipSortName: 名前順
+sidebarChipSortSpace: スペース順
+sidebarChipUnread: 未読
+sidebarChipMentions: メンション
+sidebarChipHideMuted: ミュート以外
+sidebarChipGroups: グループ
+sidebarChipNoSpaceRooms: スペース外
+sidebarClearChip: "{name} をクリア"
+sidebarSortActivity: アクティビティで並べ替え
+sidebarSortUnreadFirst: 未読を優先
+sidebarSortName: 名前で並べ替え
+sidebarSortSpace: スペース順
+sidebarShowSpaceRooms: スペース内のルームを表示
+sidebarSearch: 検索
+sidebarHideSpaces: スペースを非表示
+sidebarShowSpaces: スペースを表示
+sidebarRooms: ルーム
+sidebarNotJoined: 未参加
+sidebarNotJoinedEmpty: その他のルームはありません
+sidebarLowPriority: 低優先度
+sidebarLeftRooms: 退出済みのルーム
+sidebarInvites: 招待
+leftRowStatusLeft: 退出済み
+leftRowStatusKicked: 除外済み
+leftRowStatusBanned: BAN 済み
+leftBannerLeftRoom: このルームから退出しました
+leftBannerLeftSpace: このスペースから退出しました
+leftBannerKickedBy: "{user} に除外されました"
+leftBannerKicked: このルームから除外されました
+leftBannerBannedBy: "{user} に BAN されました"
+leftBannerBanned: このルームから BAN されました
+leftBannerReason: "理由：{reason}"
+inviteRowLabel: "{name} への招待"
+inviteListTitle: ルームへの招待
+inviteListCount: "{count, plural, other {# 件のルーム招待}}"
+inviteDirectSubtitle: チャットへの招待
+inviteInvitedBy: "{name} からの招待"
+inviteRoomSubtitle: ルームへの招待
+inviteBackToRooms: ルーム一覧に戻る
+inviteAccept: 承認
+inviteDecline: 辞退
+inviteDeclineAndIgnore: 辞退して無視
+inviteInvitedByLabel: 招待者
+inviteInviterLabel: "招待者 {name}"
+inviteIgnoredToast: "{name} を無視しました"
+inviteIgnoreTitle: 辞退して無視しますか？
+inviteIgnoreBody: "{user} からのメッセージや招待は今後表示されなくなります。"
+sidebarNoMessagesYet: メッセージはまだありません
+roomListSyncing: ルームを同期中
+roomListSyncCount: "{loaded} / {total}"
+sidebarUnreadOnly: 未読のルームのみ
+sidebarMentionsOnly: メンションのみ
+sidebarHideMuted: ミュート中のルームを非表示
+sidebarKindAll: すべてのチャット
+sidebarKindDirect: ダイレクトメッセージのみ
+sidebarKindGroup: グループルームのみ
+sidebarTransfers: 転送
+sidebarPolicyRoom: ポリシールーム
+sidebarBridgedFrom: "{network} からブリッジ"
+sidebarAccountSettings: アカウントと設定
+sidebarEditProfileTooltip: プロフィールとアカウントを編集
+connInitializing: 起動中
+connConnecting: 接続中
+connCatchingUp: 同期中
+connOnline: 同期済み
+connOffline: オフライン
+connServerError: サーバーの問題
+connLocalError: 同期の問題
+connAccountError: ログアウト済み
+connProblemNoNetwork: サーバーに到達できません
+connProblemTimeout: サーバーが応答しません
+connProblemCertificate: サーバー証明書が信頼されていません
+connProblemRateLimited: リクエストが多すぎます
+connProblemAccountLocked: アカウントがロックされました
+connProblemAccountSuspended: アカウントが停止されました
+connProblemSessionEnded: サーバーによりセッションが終了されました
+connProblemProxy: プロキシ接続に失敗しました
+connProblemLocal: 同期データを保存できませんでした
+connRetryIn: "{seconds, plural, other {# 秒}}"
+connCatchingUpRooms: "{count, plural, other {# 件のルーム}}"
+connRetryNow: 再試行
+connOpenAccount: アカウント
+connSignInAgain: 再度ログイン
+connLatency: レイテンシー
+connTraffic: トラフィック
+connMeasuring: 計測中
+connTotals: "受信 {received} · 送信 {sent}"
+sidebarEditProfile: プロフィールを編集
+sidebarDevicesSecurity: デバイスとセキュリティ
+sidebarPreferences: 環境設定
+sidebarCopyMatrixID: Matrix ID をコピー
+sidebarCopiedMatrixID: Matrix ID をコピーしました
+
+# Shared room & user context menus
+roomFavUpdateFailed: "お気に入りを更新できませんでした：{err}"
+roomFavAdded: お気に入りに追加しました
+roomFavRemoved: お気に入りから外しました
+roomFavSet: お気に入りに追加
+roomFavUnset: お気に入りから外す
+roomLowPrioUpdateFailed: "低優先度の設定を更新できませんでした：{err}"
+roomLowPrioMoved: 低優先度に移動しました
+roomLowPrioRemoved: 低優先度から外しました
+roomLowPrioSet: 低優先度に移動
+roomLowPrioUnset: 低優先度から外す
+roomTagsMenu: タグ…
+roomOrganizeMenu: 整理
+roomMoreMenu: その他
+roomTagUpdateFailed: "タグを更新できませんでした：{err}"
+roomNotifyMenu: 通知
+roomNotifyDefault: デフォルト
+roomNotifyAll: すべてのメッセージ
+roomNotifyAllShort: すべて
+roomNotifyMentions: メンションとキーワード
+roomNotifyMentionsShort: メンション
+roomNotifyMute: ミュート
+roomNotifyUpdateFailed: "通知設定を更新できませんでした：{err}"
+roomNotifyToast: "通知：{level}"
+roomNotifyOverrideFollow: 設定に従う
+roomNotifyOverrideOff: オフ
+roomNotifyAllDevices: すべてのデバイス
+roomNotifyThisDevice: このデバイス
+roomReadUpdateFailed: "既読状態を更新できませんでした：{err}"
+roomMarkedUnread: 未読にしました
+roomMarkedRead: 既読にしました
+roomMarkRead: 既読にする
+roomMarkUnread: 未読にする
+spaceMarkedRead: 既読にしました
+spaceMarkReadPartial: "{count, plural, other {# 件のルームを既読にできませんでした}}"
+spaceMarkReadFailed: "既読にできませんでした：{err}"
+roomOpen: ルームを開く
+roomDetails: ルームの詳細
+roomLeave: ルームから退出
+roomCopyAddress: アドレスをコピー
+roomCopiedAddress: アドレスをコピーしました
+roomCopyID: ルーム ID をコピー
+roomCopiedID: ルーム ID をコピーしました
+roomPillRemove: "{name} を削除"
+roomLabel: "ルーム {name}"
+roomMessageLabel: "{name} のメッセージ"
+roomClickToJoin: "{target}\nクリックして参加"
+userDetails: ユーザーの詳細
+userProperties: ソースを表示
+userDirectChat: ダイレクトメッセージ
+userMention: メンション
+mentionRoomDescription: このルームの全員に通知
+userCopyID: ユーザー ID をコピー
+userCopiedID: ユーザー ID をコピーしました
+userManageMenu: 管理
+userMuteInRoom: ルームでミュート
+userUnmuteInRoom: ルームでのミュートを解除
+userChangePowerLevel: 権限レベルを変更…
+userKickFromRoom: ルームからキック
+userBanFromRoom: ルームから BAN
+
+# Reporting content
+reportMessage: メッセージを報告
+reportRoom: ルームを報告
+reportSpace: スペースを報告
+reportUser: ユーザーを報告
+userIgnore: 無視
+userUnignore: 無視を解除
+userIgnoreTitle: ユーザーを無視しますか？
+userNameWithID: "{name}（{id}）"
+userIgnoreBody: "{user} からのメッセージや招待は表示されなくなります。"
+userIgnoredToast: "{name} を無視しました"
+userUnignoredToast: "{name} の無視を解除しました"
+userUnignoreFailed: "{name} の無視を解除できませんでした：{err}"
+reportMessageDesc: "{user} のメッセージは、確認のためホームサーバーの管理者に送信されます。"
+reportRoomDesc: "{room} は、確認のためホームサーバーの管理者に報告されます。"
+reportSpaceDesc: "{space} は、確認のためホームサーバーの管理者に報告されます。"
+reportUserDesc: "{user} は、確認のためホームサーバーの管理者に報告されます。"
+reportButton: 報告
+reportSent: 報告を送信しました
+
+# Login & device-code auth
+loginPresetMatrixOrg: 主要な公開 Matrix ホームサーバー
+loginPresetMozilla: Mozilla が運営するホームサーバー
+loginPresetCatgirlCloud: プライバシーに配慮した公開ホームサーバー
+loginPresetUnredactedOrg: 非営利のプライバシー重視ホームサーバー
+loginErrInsecureHomeserver: サーバーから安全ではないアドレスが返されました。代わりに HTTPS アドレスを入力してください。
+loginHTTPTitle: 暗号化されていない接続
+loginHTTPWarning: このネットワーク上の第三者にパスワードを読み取られたり、アカウントを乗っ取られたりするおそれがあります。
+loginHTTPConnect: このまま接続
+loginErrEnterHomeserver: ホームサーバーのアドレスを入力してください。
+loginSignedIn: ログインしました
+loginDeviceCodeExpired: コードの有効期限が切れました。もう一度お試しください。
+loginDeviceCodeDenied: ログインが拒否されました。
+loginErrEnterCredentials: ユーザー名とパスワードを入力してください。
+loginErrEnterRecoveryKey: 回復鍵を入力してください。
+loginDeviceVerified: デバイスを検証しました
+loginCustomHomeserver: カスタムホームサーバー
+loginChooseHomeserver: ホームサーバーを選択
+loginLogInTo: "{server} にログイン"
+loginContinueInBrowser: ブラウザーで続行
+loginWaitingForBrowser: ブラウザーでの操作を待機中
+loginWithAnotherDevice: 別のデバイスを使ってログイン
+loginRequestingCode: コードを取得中
+loginUsername: ユーザー名
+loginPassword: パスワード
+loginLogIn: ログイン
+loginCreateAccount: アカウントを作成
+loginLogInInstead: 代わりにログイン
+loginContinueAsGuest: ゲストとして続行
+loginGuestSignedIn: ゲストとしてログインしました
+guestBadge: ゲスト
+guestBannerMessage: ゲストとして閲覧しています。一部の機能は利用できません。
+guestUpgradeAction: アカウントをアップグレード
+guestUpgradeTitle: ゲストアカウントのアップグレード
+guestUpgradeSubtitle: "ルームを保持するには、{user} のパスワードを設定してください。"
+guestUpgradeConfirmPassword: パスワードの確認
+guestUpgradePasswordMismatch: パスワードが一致しません。
+guestUpgradeSuccess: アカウントをアップグレードしました
+guestAccountRowSubtitle: アップグレードすると、ルームを保持したまま暗号化、プロフィール編集、ルーム作成を利用できます。
+registerCreateAccountOn: "{server} でアカウントを作成"
+registerContinueInBrowser: ブラウザーでアカウントを作成
+registerAccountCreated: アカウントを作成しました
+registerUsernameAvailable: このユーザー名は利用できます
+registerCheckingUsername: ユーザー名を確認中
+registerErrEnterCredentials: ユーザー名とパスワードを入力してください。
+registerTokenTitle: 登録トークン
+registerTokenDesc: "{server} の招待トークンまたは登録トークンを入力してください。"
+registerTokenLabel: トークン
+registerTermsTitle: サーバーの利用規約
+registerTermsDesc: "アカウントを作成するには、{server} の利用規約を確認して同意してください。"
+registerTermsAgree: 同意して続行
+registerBrowserStageTitle: 検証を完了
+registerBrowserStageDesc: "ブラウザーで {server} の検証ページを開き、完了したらここに戻って続行してください。"
+registerOpenVerification: 検証ページを開く
+registerOpenVerificationDesc: ブラウザーでこの手順を完了してください。
+registerStepProgress: "ステップ {step}/{total}"
+registerStageRejected: 検証が完了していません。もう一度お試しください。
+loginDeviceCodeDesc: コードをスキャンするか、リンクを開いてコードを入力してください。
+loginDeviceCodeQRLabel: ログインコード
+loginCopyCode: コードをコピー
+loginCopiedCode: コードをコピーしました
+loginUseToken: ログインコードを使う
+loginTokenEntryDesc: すでにログイン済みのデバイスでログインコードを取得し、ここに入力してください。
+loginTokenLabel: ログインコード
+loginOpenInBrowser: ブラウザーで開く
+loginWaitingApproval: 承認を待機中
+loginOpenOnThisDevice: このデバイスで開く
+qrCodeUnavailable: コードを表示できませんでした。
+
+# Device verification
+verifyOtherDeviceFallback: もう一方のデバイス
+verifyRequestTitle: 検証リクエスト
+verifyRequestDesc: "{device} がこのデバイスとの検証をリクエストしています。ご自身で開始した場合のみ承認してください。"
+verifyAccept: 承認
+verifyDecline: 拒否
+verifyWaitingTitle: 他のデバイスを待機中
+verifyWaitingAnyDesc: ログイン中の他のデバイスでリクエストを承認してください。
+verifyWaitingDeviceDesc: "{device} で続行してください。"
+verifyCompareEmojiInstead: 代わりに絵文字を比較
+verifyScanTitle: コードをスキャン
+verifyScanDesc: "{device} でこのコードをスキャンしてください。"
+verifyQRLabel: 検証コード
+verifyConfirmScanTitle: スキャンを確認
+verifyConfirmScanDesc: "{device} にコードがスキャンされたと表示されていますか？"
+verifyCompareTitle: 絵文字を比較
+verifyCompareNumbersDesc: "{device} に同じ数字が表示されていることを確認してください。"
+verifyCompareEmojiDesc: "{device} に同じ絵文字が同じ順で表示されていることを確認してください。"
+verifyTheyMatch: 一致する
+verifyTheyDontMatch: 一致しない
+verifyConfirmMatchDesc: "{device} でも一致を確認してください。"
+verifyGettingKeysTitle: 鍵を取得中
+verifyGettingKeysAnyDesc: 他のデバイスから暗号化鍵をコピーしています。
+verifyGettingKeysDeviceDesc: "{device} から暗号化鍵をコピーしています。"
+verifyCancelledTitle: 検証キャンセル済み
+recoverySetUpTitle: 暗号化のセットアップ
+recoverySetUpDesc: 他のデバイスでも暗号化されたメッセージを読めるように、回復鍵を作成してください。
+recoverySetUpAction: 回復鍵を作成
+recoveryResetTitle: 暗号化をリセットしますか？
+recoveryResetDesc: 他のデバイスや連絡先との検証をやり直す必要があります。他の場所に保存していない過去のメッセージは読めなくなる場合があります。
+recoveryResetAction: 暗号化をリセット
+recoveryKeyTitle: 回復鍵の保存
+recoveryKeyDesc: パスワードマネージャーなど安全な場所に保管してください。新しいデバイスでメッセージを読むときに必要になります。
+recoveryKeyCopy: コピー
+recoveryKeySave: ファイルに保存…
+recoveryKeyCopied: 回復鍵をコピーしました
+recoveryConfirmTitle: 本人確認
+recoveryConfirmDesc: ホームサーバーでこの変更を確認する必要があります。
+recoveryApplyingTitle: 回復機能のセットアップ中
+recoveryApplyingDesc: 少し時間がかかります。
+recoveryFailedTitle: 回復機能のセットアップ未完了
+recoveryFailedDesc: 完了するには、もう一度お試しください。回復鍵は変わりません。
+recoveryTryAgain: もう一度試す
+recoveryChangeTitle: 回復鍵を変更しますか？
+recoveryChangeDesc: 現在の回復鍵は使えなくなります。メッセージや検証済みのデバイスはそのまま維持されます。
+recoveryChangeAction: 新しい鍵を作成
+recoveryNeedsResetDesc: このデバイスには暗号化鍵がすべてそろっていないため、新しい回復鍵を作成すると暗号化がリセットされます。他のデバイスや連絡先との検証をやり直す必要があります。
+recoveryChangedToast: 回復鍵を変更しました
+recoverySetUpToast: 回復鍵をセットアップしました
+recoveryResetToast: 暗号化をリセットしました
+verifyResetEncryption: 暗号化をリセット
+verifyResetEncryptionDesc: 他のデバイスも回復鍵もない場合に使用します。
+verifyEnterRecoveryTitle: 回復鍵を入力
+verifyEnterRecoveryDesc: メッセージ履歴を復号するには、回復鍵またはパスフレーズを入力してください。
+verifyRecoveryKeyLabel: 回復鍵
+verifyAction: 検証
+verifyUseAnotherDevice: 他のデバイスを使用
+verifyUseAnotherDeviceDesc: ログイン中のデバイスでコードをスキャンするか、絵文字を比較します。
+verifyUseRecoveryKey: 回復鍵を使用
+verifyUseRecoveryKeyDesc: 暗号化の設定時に保存した鍵を入力します。
+verifyThisDeviceTitle: このデバイスを検証
+verifyThisDeviceDesc: 暗号化済みメッセージを読むには、本人であることを確認してください。
+verifyDialogTitle: デバイスの検証
+verifyUserDialogTitle: ユーザーの検証
+verifyUserRequestDesc: "{user} が検証をリクエストしています。お互いに同じ絵文字を比較します。"
+verifyUserWaitingTitle: "{user} を待機中"
+verifyUserWaitingDesc: 相手はダイレクトメッセージから承認できます。
+verifyUserPreparingDesc: 絵文字を準備しています。
+verifyUserScanDesc: "{user} にこのコードをスキャンしてもらってください。"
+verifyUserConfirmScanDesc: "{user} の画面にコードがスキャンされたと表示されていますか？"
+verifyUserCompareEmojiDesc: "同じ絵文字が同じ順で表示されているか、{user} に直接または通話で確認してください。"
+verifyUserCompareNumbersDesc: "同じ数字が表示されているか、{user} に直接または通話で確認してください。"
+verifyUserConfirmMatchDesc: "{user} も一致を確認する必要があります。"
+verifyUserDoneTitle: ユーザー検証済み
+verifyUserDoneDesc: "{user} の暗号化アイデンティティを確認しました。"
+verifyUserRespond: 応答
+
+# Account & Settings
+settingsTabProfile: プロフィール
+settingsTabAccount: アカウント
+settingsTabGeneral: 一般
+settingsGroupChat: チャット
+settingsSendKey: 送信方法
+settingsSendKeyEnter: Enter
+settingsSendKeyShiftEnter: Shift+Enter
+settingsSendKeyKeyboard: キーボード
+settingsSendKeyButton: 送信ボタン
+settingsPublicRoomSearch: 公開ルーム検索
+settingsPublicRoomSearchServer: サーバー
+settingsPublicRoomSearchLocal: ローカル
+settingsNameDisambiguation: 重複する名前を区別
+settingsNameDisambiguationDesc: 他のメンバーと重複する表示名の横にユーザー ID を表示します。
+settingsShowJoinLeaves: 参加と退出を表示
+settingsShowJoinLeavesDesc: 招待、キック、BAN は引き続き表示されます。
+settingsTabInterface: インターフェース
+settingsFonts: フォント
+settingsFontInterface: インターフェースフォント
+settingsFontChat: チャットフォント
+settingsFontMonospace: 等幅フォント
+settingsFontSystemDefault: システムのデフォルト
+settingsFontMatchInterface: インターフェースと同じ
+settingsFontReset: デフォルトにリセット
+settingsFontSearch: フォントを検索…
+settingsFontFilterMonospace: 等幅
+settingsFontFilterAll: すべて
+settingsFontEmpty: システムフォントが見つかりません
+settingsFontNoMatches: 一致するフォントがありません
+settingsFontPreviewInterface: あいうえお カキクケコ 漢字表示 Abc 0123456789
+settingsFontPreviewChat: "こんにちは！今日のレビューは 14:30 からで大丈夫ですか？"
+settingsChat: チャット
+settingsInterfaceScale: インターフェースの拡大率
+settingsChatTextScale: 文字の拡大率
+settingsChatImageScale: 画像の拡大率
+settingsChatResetScale: "100% にリセット"
+settingsChatMessageGroupGap: メッセージグループの間隔
+settingsChatMessageGroupGapValue: "{points} pt"
+settingsChatResetMessageGroupGap: 14 pt にリセット
+settingsSidebar: サイドバー
+settingsBackgroundAccountUnreadBadge: バックグラウンドアカウントの未読バッジ
+settingsBackgroundAccountUnreadBadgeDesc: ログイン中の他のアカウントの合計未読件数をアカウントスイッチャーに表示します。
+settingsTabStickers: ステッカーと絵文字
+settingsTabNotifications: 通知
+settingsTabPrivacy: プライバシーとセキュリティ
+settingsTabStorage: ストレージとネットワーク
+settingsTabDevices: デバイス
+settingsTabServer: サーバー
+settingsTabDevelopment: 開発
+settingsTabAbout: このアプリについて
+settingsChangeAvatar: アバターを変更
+settingsRemoveAvatar: アバターを削除
+settingsDisplayName: 表示名
+settingsSaveDisplayName: 表示名を保存
+settingsEditDisplayName: 表示名を編集
+settingsUpdateNameFailed: "表示名を更新できませんでした：{err}"
+settingsNameUpdated: 表示名を更新しました
+settingsChooseAvatarTitle: プロフィールアバターを選択
+settingsUpdateAvatarFailed: "アバターを更新できませんでした：{err}"
+settingsAvatarUpdated: プロフィールアバターを更新しました
+settingsRemoveAvatarFailed: "アバターを削除できませんでした：{err}"
+settingsAvatarRemoved: プロフィールアバターを削除しました
+settingsGroupAccount: アカウント
+settingsAvatar: アバター
+settingsAvatarDesc: ルームとメンバー一覧に表示されます。
+settingsBanner: バナー
+settingsBannerDesc: プロフィールの上部に表示されます。
+settingsChangeBanner: バナーを変更
+settingsRemoveBanner: バナーを削除
+settingsChooseBannerTitle: プロフィールバナーを選択
+settingsBannerUpdated: プロフィールバナーを更新しました
+settingsUpdateBannerFailed: "バナーを更新できませんでした：{err}"
+settingsBannerRemoved: プロフィールバナーを削除しました
+settingsRemoveBannerFailed: "バナーを削除できませんでした：{err}"
+settingsTimeZone: タイムゾーン
+settingsUseSystemTimeZoneNamed: "システムのタイムゾーンを使用（{tz}）"
+settingsSaveTimeZone: タイムゾーンを保存
+settingsClearTimeZone: タイムゾーンをクリア
+settingsTimeZoneUpdated: タイムゾーンを更新しました
+settingsTimeZoneCleared: タイムゾーンをクリアしました
+settingsTimeZonePreview: "{time} · {offset}"
+settingsBio: 自己紹介
+settingsBioPlaceholder: 短い自己紹介を入力
+settingsSaveBio: 自己紹介を保存
+settingsClearBio: 自己紹介をクリア
+settingsBioUpdated: 自己紹介を更新しました
+settingsBioCleared: 自己紹介をクリアしました
+settingsStatusMessage: ステータス
+settingsStatusPlaceholder: いま何をしていますか？
+settingsSetStatus: ステータスを設定
+settingsClearStatus: ステータスをクリア
+settingsStatusUpdated: ステータスを更新しました
+settingsStatusCleared: ステータスをクリアしました
+settingsUpdateStatusFailed: "ステータスを更新できませんでした：{err}"
+settingsGroupPresence: オンライン状態
+settingsPresenceMode: 表示ステータス
+settingsPresenceAutomatic: 自動
+settingsPresenceAway: 離席中
+settingsAutoAway: 離席中に切り替えるまでの時間
+settingsAutoAwayNever: 切り替えない
+settingsAutoAwayMinutes: "{count, plural, other {# 分}}"
+settingsMatrixID: Matrix ID
+settingsHomeserver: ホームサーバー
+settingsCopyHomeserver: ホームサーバーをコピー
+settingsCopiedHomeserver: ホームサーバーをコピー済み
+settingsCurrentDevice: 現在のデバイス
+settingsCopyDeviceID: デバイス ID をコピー
+settingsCopiedDeviceID: デバイス ID をコピー済み
+settingsNotifOpenSettingsFailed: システム設定を開けませんでした
+settingsNotifGroupThisDevice: このデバイス
+settingsNotifShow: 通知を表示
+settingsNotifBlocked: システム設定でブロックされています
+settingsNotifUnavailable: このシステムでは利用できません
+settingsNotifOpenSettings: 設定を開く
+settingsNotifShowContent: メッセージ内容を表示
+settingsNotifPlaySound: サウンドを再生
+settingsNotifGroupEmail: メール
+settingsNotifGroupEmailDesc: 未読メッセージがあるときにメールを受け取ります。
+settingsNotifEmailFailed: "メール通知を変更できませんでした：{err}"
+settingsNotifAccount: アカウント通知
+settingsNotifGroupChats: グループチャット
+settingsNotifDirectMessages: ダイレクトメッセージ
+settingsNotifMentions: メンション
+settingsNotifRoomMentions: ルームメンション
+settingsNotifInvitations: 招待
+settingsNotifSoundDMs: ダイレクトメッセージの通知音
+settingsNotifSoundMentions: メンションの通知音
+settingsNotifKeywords: キーワード
+settingsNotifSyncFailed: "通知設定を同期できませんでした：{err}"
+notifMarkReadFailed: "既読にできませんでした：{err}"
+settingsNotifKeywordAdd: キーワードを追加
+settingsNotifKeywordRemove: キーワードを削除
+settingsNotifKeywordSlash: キーワードにスラッシュは使えません
+settingsNotifKeywordAddFailed: "キーワードを追加できませんでした：{err}"
+settingsNotifKeywordRemoveFailed: "キーワードを削除できませんでした：{err}"
+settingsPrivacyGroupActivity: アクティビティ
+settingsPrivacyPrivateReadReceipts: プライベート既読通知
+settingsPrivacyPrivateReadReceiptsDesc: 他のユーザーに既読を知らせずに未読件数をクリアします。
+settingsPrivacyTypingNotifications: 入力中通知を送信
+settingsPrivacyTypingNotificationsDesc: メッセージを入力中であることを他のユーザーに表示します。
+settingsPrivacyGroupInvites: 招待
+settingsPrivacyBlockInvites: すべてのルーム招待をブロック
+settingsPrivacyBlockInvitesDesc: すべてのユーザーからのルーム招待を自動で拒否します。この設定はデバイス間で同期されます。
+settingsPrivacyBlockInvitesFailed: "招待設定を更新できませんでした：{err}"
+identityTermsTitle: アイデンティティサーバーの利用規約
+identityTermsDesc: "続行するには、{server} の利用規約を確認して同意してください。"
+identityTermsAgree: 同意
+settingsPrivacyGroupIgnored: 無視しているユーザー
+settingsPrivacyIgnoredMessages: 無視しているユーザーのメッセージ
+settingsPrivacyIgnoredMessagesHide: 非表示
+settingsPrivacyIgnoredMessagesPlaceholder: プレースホルダー
+settingsPrivacyIgnoredMessagesSender: 送信者を表示
+msgIgnored: 無視しているユーザーからのメッセージです
+settingsPrivacyNoIgnored: 無視しているユーザーはいません
+settingsPrivacyGroupReports: レポート
+settingsPrivacyRedactReports: エクスポートするレポートを匿名化
+settingsPrivacyRedactReportsDesc: エクスポートする診断レポートやクラッシュレポート内のユーザー名、ルーム名、サーバー名、ホームフォルダーを置き換えます。
+settingsPrivacyGroupMedia: メディア
+settingsPrivacyGroupLinks: リンク
+settingsPrivacyGroupEncryption: 暗号化
+settingsPrivacyNeverSendUnverified: 未検証のセッションに暗号化済みメッセージを送信しない
+settingsPrivacyNeverSendUnverifiedDesc: 所有者が検証していないデバイスでは、送信した暗号化済みメッセージを読めなくなります。
+chatRemoveLinkPreview: リンクプレビューを削除
+settingsPrivacyURLPreviews: リンクプレビュー
+settingsPrivacyURLPreviewsDesc: メッセージ内のリンクの概要をサーバーが取得します。
+settingsPrivacyURLPreviewsUnavailable: 利用中のサーバーはリンクプレビューを提供していません。
+settingsPrivacyURLPreviewsEncrypted: 暗号化済みルームでのプレビュー
+settingsPrivacyURLPreviewsEncryptedDesc: 暗号化済みメッセージ内のリンクがサーバーに見えるようになります。
+settingsPrivacyGroupDirectCalls: 直接通話
+settingsPrivacyDirectCallsDesc: 通話サーバーが利用できない場合、ピアツーピア通話で直接接続するため、IP アドレスが他の参加者に公開される場合があります。
+settingsPrivacyDirectCalls: 直接通話を許可
+settingsPrivacyDirectCallsOff: オフ
+settingsPrivacyDirectCallsDM: ダイレクトメッセージ
+settingsPrivacyDirectCallsAll: すべてのルーム
+settingsPrivacyDirectCallsPrefer: 直接通話を優先
+settingsPrivacyDirectCallsPreferDesc: 通話サーバーが利用可能な場合でも、通話サーバーを必要とする参加者がいない限り、ピアツーピア通話を使用します。
+settingsPrivacyDirectCallsAlongside: 通話サーバーとの併用を許可
+settingsPrivacyDirectCallsAlongsideDesc: 通話サーバーを利用できない参加者も通話に加われるよう、通話サーバーが利用可能な場合でも直接接続を受け入れます。
+settingsPrivacyDirectCallsRelay: 直接通話を常にリレー
+settingsPrivacyDirectCallsRelayDesc: IP アドレスを隠すため、直接通話はサーバーのリレーを経由して接続します。サーバーがリレーを提供していない場合、直接通話は失敗します。
+settingsMediaPreviews: メディアのプレビューを表示
+settingsMediaPreviewOn: 常に表示
+settingsMediaPreviewPrivate: プライベートルームのみ
+settingsMediaPreviewOff: 表示しない
+settingsInviteAvatars: 招待のアバターを表示
+settingsInviteAvatarsDesc: 招待元のルームやユーザーの画像を表示します。
+settingsMediaPreviewFailed: "メディア設定を更新できませんでした：{err}"
+roomMediaPreviewDefault: デフォルト
+roomMediaPreviewShow: 表示
+roomMediaPreviewHide: 非表示
+mediaShowHidden: メディアを表示
+settingsStorageGroupCache: メディアキャッシュ
+settingsStorageCacheLimit: キャッシュ上限
+settingsStorageNoLimit: 上限なし
+settingsStorageCacheRetention: キャッシュ保持期間
+settingsStorageRetentionDays: "{days, plural, other {# 日}}"
+settingsStorageRetentionForever: 無期限
+settingsStorageCachedMedia: キャッシュ済みメディア
+settingsStorageKeepSentMedia: 送信済みメディアを保持
+settingsStorageCacheCleared: キャッシュをクリアしました
+settingsStorageOfLimit: "{size} / {limit}"
+settingsStorageOfLimitAllAccounts: "{size} / {limit}（全アカウント合計 {total}）"
+settingsStorageUsed: "{size} 使用中"
+settingsStorageUsedAllAccounts: "{size} 使用中（全アカウント合計 {total}）"
+settingsStorageUsage: "{size} · {count, plural, other {# 件の項目}}"
+settingsStorageNoItems: 項目なし
+settingsStorageKindPhotos: 写真
+settingsStorageKindVideos: 動画
+settingsStorageKindAudio: 音声
+settingsStorageKindFiles: ファイル
+settingsStorageKindStickers: ステッカーと絵文字
+settingsStorageKindAvatars: アバター
+settingsStorageKindOther: その他
+settingsStorageChats: チャット
+settingsStorageChatCount: "{count, plural, other {# 件のチャット}}"
+settingsStorageNoChats: チャットのキャッシュ済みメディアはありません
+settingsStorageClearAll: すべてクリア
+settingsStorageClearItem: "{name} をクリア"
+settingsStorageFreed: "{size} を解放しました"
+settingsStorageClearFailed: キャッシュメディアをクリアできませんでした
+settingsStorageGroupHistory: メッセージ履歴
+settingsStorageCachedMessages: キャッシュ済みメッセージ
+settingsStorageHistoryRetention: 履歴保持期間
+settingsStorageHistoryUsage: "{size} · {count, plural, other {# 件のメッセージ}}"
+settingsStorageHistoryUsageAllAccounts: "{size} · {count, plural, other {# 件のメッセージ}}（全アカウント合計 {total}）"
+settingsStorageNoMessages: メッセージなし
+settingsStorageNoHistoryChats: チャットのキャッシュ済みメッセージはありません
+settingsStorageHistoryCleared: メッセージ履歴をクリアしました
+settingsStorageHistoryClearFailed: メッセージ履歴をクリアできませんでした
+settingsStorageHistoryClearConfirmTitle: メッセージ履歴のクリア
+settingsStorageHistoryClearConfirmBody: このアカウントのローカルにキャッシュされたメッセージを削除しますか？古いチャットを遡ってスクロールするまで、検索対象は新しく読み込まれたメッセージのみになります。アカウント、ルーム、暗号化鍵はそのまま保持されます。
+settingsDevicesRefresh: デバイスを更新
+settingsAccountRefresh: アカウントを更新
+accountGroupPassword: パスワード
+accountChangePassword: パスワードの変更
+accountNewPassword: 新しいパスワード
+accountConfirmPassword: パスワードの確認
+accountCurrentPassword: 現在のパスワード
+accountSignOutOtherDevices: 他のデバイスからログアウト
+accountPasswordMismatch: パスワードが一致しません。
+accountPasswordWeak: パスワードが弱すぎます。
+accountPasswordWeakReason: "パスワードが弱すぎます：{reason}"
+accountPasswordChanged: パスワードを変更しました
+accountManagedByServer: サーバーで管理されているアカウント
+accountManagedByServerDesc: これらの設定を変更する場所がサーバーから提供されていません。
+accountDeactivate: アカウントの無効化
+accountGroupEmail: メールアドレス
+accountGroupPhone: 電話番号
+accountAddEmail: メールアドレスの追加
+accountAddPhone: 電話番号の追加
+accountEmailAddress: メールアドレス
+accountPhoneNumber: 電話番号
+accountPhoneHint: 「+」と国番号から入力してください。
+accountSendLink: リンクを送信
+accountSendCode: コードを送信
+accountEmailSent: "{address} に送信されたリンクを開いてから、続行してください。"
+accountCodeSent: "{address} に送信されたコードを入力してください。"
+accountCode: コード
+accountAdd: 追加
+accountEmailAdded: メールアドレスを追加しました
+accountPhoneAdded: 電話番号を追加しました
+accountRemoveEmail: メールアドレスの削除
+accountRemovePhone: 電話番号の削除
+accountRemoveConfirm: "{address} をアカウントから削除します。"
+accountRemove: 削除
+accountRemoved: "{address} を削除しました"
+accountDiscoveryChecking: 検索可能か確認中…
+accountDiscoveryShared: アイデンティティサーバーで検索可能
+accountDiscoveryNotShared: アイデンティティサーバーで検索不可
+accountDiscoveryUnknown: 検索可能か不明
+accountDiscoverySwitch: "{address} をアイデンティティサーバーで共有"
+accountDiscoveryBindTitle: アイデンティティサーバーでの共有
+accountDiscoveryBindEmailDesc: "他のユーザーがこのメールアドレスでアカウントを見つけられるよう、{address} に確認リンクを送信します。"
+accountDiscoveryBindPhoneDesc: "他のユーザーがこの電話番号でアカウントを見つけられるよう、{address} に検証コードを送信します。"
+accountDiscoveryShare: 共有
+accountDiscoveryBound: "{address} が検索可能になりました"
+accountDiscoveryUnbound: "{address} は検索不可になりました"
+accountDiscoveryUnbindFailed: "共有を停止できませんでした：{err}"
+accountGroupIdentityServer: アイデンティティサーバー
+accountIdentityServerDesc: 外部のアイデンティティサーバーを使って、メールで相手を探したり招待したりできます。
+accountIdentityAddress: サーバーアドレス
+accountIdentityConnectTitle: アイデンティティサーバーへの接続
+accountIdentityConnect: 接続
+accountIdentityDisconnect: 切断
+accountIdentityConnectedLabel: 接続中のサーバー
+accountIdentitySuggested: サーバーからの推奨
+accountIdentityUseSuggested: 使用
+accountIdentityConnected: "{server} に接続しました"
+accountIdentityDisconnected: アイデンティティサーバーから切断しました
+accountDeactivateDesc: このアカウントを完全に閉鎖します。
+accountDeactivateWarning: すべてのデバイスからログアウトされ、ご自身を含め、誰もこのアカウントを再び利用できなくなります。この操作は取り消せません。
+accountDeactivateErase: データを消去
+accountDeactivateEraseDesc: メッセージとプロフィールを可能な限り削除するようサーバーに要求します。
+accountDeactivateConfirm: 無効化
+accountDeactivated: アカウントを無効化しました
+accountLogoutAll: すべてのデバイスからログアウト
+accountLogoutAllDesc: このデバイスを含め、すべてのデバイスからログアウトします。
+accountLogoutAllTitle: すべてのデバイスからログアウトしますか？
+accountLogoutAllWarning: このデバイスを含め、このアカウントにログインしているすべてのデバイスからログアウトされます。
+accountLogoutAllConfirm: すべてのデバイスからログアウト
+settingsDevicesEmpty: デバイスが見つかりません
+settingsDevicesThisDevice: このデバイス
+settingsDevicesOtherGroup: その他のデバイス
+settingsDevicesInactiveGroup: 非アクティブなデバイス
+settingsDevicesInactiveDesc: "{days, plural, other {# 日を超えて使用されていません。}}"
+settingsDevicesInactiveCount: "{count, plural, other {# 台のデバイス}}"
+deviceSessionID: セッション ID
+deviceCopySessionID: セッション ID をコピー
+deviceCopiedSessionID: セッション ID をコピーしました
+loginTokenAction: 別のデバイスでログイン
+loginTokenActionDesc: 新しいデバイス用のワンタイムコードを取得
+loginTokenDesc: 別のデバイスのログイン画面でこのコードを入力してください。このコードは一度だけ使用できます。
+loginTokenGet: コードを取得
+loginTokenGetNew: 新しいコードを取得
+loginTokenCopy: ログインコードをコピー
+loginTokenCopied: ログインコードをコピーしました
+loginTokenExpiresIn: "あと {time} で期限切れ"
+loginTokenExpired: このコードは期限切れです
+deviceVerification: 検証
+deviceLastActivity: 最終アクティビティ
+deviceLastIP: IP アドレス
+deviceName: 名前
+deviceVerify: デバイスを検証
+deviceVerifyFailed: "検証を開始できませんでした：{err}"
+deviceSignOut: ログアウト
+deviceSignOutOthers: 他のデバイスからログアウト
+deviceSignOutTitle: デバイスからログアウトしますか？
+deviceSignOutConfirmOne: "{name} からログアウトします。"
+deviceSignOutConfirmMany: "{count, plural, other {# 台のデバイスからログアウトします。}}"
+deviceSignedOut: "{count, plural, other {# 台のデバイスからログアウトしました}}"
+deviceRenameFailed: "デバイス名を変更できませんでした：{err}"
+detailsServerAdmin: サーバー管理
+detailsLockAccount: アカウントをロック
+detailsLockAccountDesc: アカウントをすべてのデバイスからログアウトさせ、ログインできないようにします。
+detailsSuspendAccount: アカウントを一時停止
+detailsSuspendAccountDesc: アカウントのログイン状態は維持したまま、閲覧のみに制限します。
+detailsAccountLocked: アカウントをロックしました
+detailsAccountUnlocked: アカウントのロックを解除しました
+detailsAccountSuspended: アカウントを一時停止しました
+detailsAccountUnsuspended: アカウントの一時停止を解除しました
+detailsAccountModerationFailed: "アカウントを変更できませんでした：{err}"
+settingsServerRefresh: サーバー詳細を更新
+settingsServerGroupFindings: 考えられる問題
+settingsServerFindingCallsUnavailable: 通話を利用できません
+settingsServerFindingCallsDegraded: 通話が不安定になる可能性があります
+settingsServerFindingSyncDegraded: 同期が低速
+settingsServerCauseNoCallSignaling: サーバーが通話シグナリングを提供していません。
+settingsServerCauseNoCallMedia: サーバーが通話メディアサービスを指定していません。
+settingsServerCauseNoStickyEvents: サーバーがスティッキーイベントを提供していません。
+settingsServerCauseNoDelayedEvents: サーバーが遅延イベントを提供していません。
+settingsServerCauseNoSlidingSync: サーバーが高速同期を提供していません。
+settingsServerGroupOverview: 概要
+settingsServerConnection: 接続のセキュリティ
+settingsServerConnectionPlain: 暗号化なし（HTTP）
+settingsServerConnectionEncrypted: HTTPS · 証明書は検証済み
+settingsServerCertificatePending: HTTPS · 証明書は未検証
+settingsServerCertificateError: HTTPS · 証明書の検証に失敗
+settingsServerName: サーバー名
+settingsServerCopyName: サーバー名をコピー
+settingsServerCopiedName: サーバー名をコピーしました
+settingsServerSoftware: ソフトウェア
+settingsServerIdentityServer: アイデンティティサーバー
+settingsServerUnknown: 不明
+settingsServerNone: なし
+settingsServerGroupProtocol: プロトコル
+settingsServerSpecVersions: スペックバージョン
+settingsServerUnstableFeatures: 不安定な機能
+settingsServerFeatureCount: "{count, plural, other {# 件の機能}}"
+settingsServerGroupCalls: 音声通話
+settingsServerSignaling: 通話シグナリング
+settingsServerDelayed: 遅延イベント
+settingsServerCallMedia: メディアサービス
+settingsServerStandard: 標準
+settingsServerExperimental: 実験的
+settingsServerNotAdvertised: 未提供
+settingsServerDiscovered: 検出済み
+settingsServerGroupCapabilities: 機能
+settingsServerDefaultRoomVersion: デフォルトのルームバージョン
+settingsServerStableRoomVersions: 安定版のルームバージョン
+settingsServerUnstableRoomVersions: 実験的なルームバージョン
+settingsServerUploadLimit: アップロードサイズの上限
+settingsServerChangePassword: パスワードの変更
+settingsServerChangeDisplayName: 表示名の変更
+settingsServerChangeAvatar: アバターの変更
+settingsServerChangeThreePID: メールアドレスと電話番号の変更
+settingsServerAutoForgetOnLeave: 退出時にルームを忘れる
+settingsServerAllowed: 許可
+settingsServerNotAllowed: 不許可
+settingsServerEnabled: 有効
+settingsServerDisabled: 無効
+settingsServerGroupAuth: ログイン
+settingsServerLoginMethods: ログイン方式
+settingsServerLoginOAuth: OAuth 2.0
+settingsServerLoginSSO: シングルサインオン
+settingsServerLoginPassword: パスワード
+settingsServerManageAccount: アカウントの管理
+settingsServerGroupSupport: サポート
+settingsServerGroupEndpoints: エンドポイント
+settingsServerFederationHost: フェデレーションアドレス
+detailsServer: サーバー
+detailsServers: サーバー
+detailsRoomState: ルーム状態
+detailsRoomAccountData: ルームのアカウントデータ
+detailsRoomAccountDataNone: ルームのアカウントデータがありません
+detailsServerJoined: "{count, plural, other {参加メンバー # 人}}"
+detailsServerAlias: エイリアスをホスト中
+detailsStateEvents: "{count, plural, other {# 件のイベント}}"
+detailsStickyEvents: スティッキーイベント
+detailsStickyNone: スティッキーイベントがありません
+detailsStickyExpires: "{count, plural, other {あと # 分で期限切れ}}"
+detailsStickyReplaced: 置き換え済み
+settingsServerContacts: 連絡先
+settingsServerRoleAdmin: 管理者
+settingsServerRoleSecurity: セキュリティ連絡先
+settingsServerSupportPage: サポートページ
+settingsAboutVersion: バージョン
+settingsAboutCommit: コミット
+settingsUpdates: アップデート
+settingsUpdateChannel: アップデートチャンネル
+settingsUpdateChannelStable: 安定版
+settingsUpdateChannelBeta: ベータ版
+settingsUpdateChannelCanary: カナリア版
+settingsUpdateAutomatic: 自動で確認
+settingsUpdateCheck: アップデートを確認
+settingsUpdateAvailable: "バージョン {version} が利用可能です"
+settingsUpdateLastChecked: "最終確認：{time}"
+settingsUpdateDevelopment: 開発ビルド
+settingsUpdateDevelopmentDesc: 開発ビルドは自動的にアップデートされません。
+settingsUpdateManagedBy: "{manager} による管理"
+settingsUpdateManagedBySystem: パッケージマネージャーによる管理
+settingsUpdateGuideNix: Crychic をインストールしている flake の input、チャンネル、またはプロファイルを更新してください。
+settingsUpdateGuideFlatpak: ソフトウェアセンターから更新するか、flatpak update を実行してください。
+settingsUpdateGuideHomebrew: brew upgrade を実行して更新してください。
+settingsUpdateGuideSnap: Snap が自動的に更新します。
+settingsUpdateGuideDpkg: sudo apt upgrade を実行して更新してください。
+settingsUpdateGuidePacman: sudo pacman -Syu またはお使いの AUR ヘルパーを実行して更新してください。
+settingsUpdateGuideRpm: sudo dnf upgrade または sudo zypper update を実行して更新してください。
+settingsUpdateGuideSystem: システムのパッケージマネージャーで更新してください。
+settingsUpdateUnavailable: 自動アップデートは利用できません
+settingsUpdateUnavailableDesc: 新しいバージョンはリリースページからダウンロードしてください。
+settingsAboutLicense: ライセンス
+settingsAboutThirdPartyLicenses: サードパーティーライセンス
+settingsAboutCopyLicense: ライセンスをコピー
+settingsAboutCopiedLicense: ライセンスをコピー済み
+settingsAboutDiscussions: ディスカッション
+settingsAboutAckDevs: "主な開発者：{dev1}、{dev2}。"
+settingsAboutAckUI: "Crychic は UI フレームワークとして {nsgo} を採用しています。優れたユーザー体験を提供するためアップストリームと密に連携しており、数多くのプルリクエストを迅速にレビュー・マージしてくださったメンテナーの {oneo} と {houko} に深く感謝しています。"
+settingsAboutAckMatrix: "また、Matrix の状態管理の基盤として {gomuks} を使用し、未実装の Matrix 仕様を {mautrix} で補っています。"
+settingsAboutAckInspiration: "Crychic の設計にあたっては、より親しみやすい操作体験を実現するため、{telegram}、{sable}、{fractal}、{element} のさまざまなユーザーインタラクションを参考にしました。"
+settingsAboutAckInternalTester: "内部テストメンバーである {user} のご支援とご提案に感謝します。理想の Matrix 体験が見つかることを願っています。"
+settingsAboutAckUser: "ユーザーである {user} のご支援に感謝します。理想の Matrix 体験が見つかることを願っています。"
+settingsAboutAckThanks: 皆さまに心より感謝します。
+settingsDevGroupTools: 開発者向けツール
+settingsDevReset: 開発設定をリセット
+settingsDevShowProperties: 「ソースを検査」を表示
+settingsDevShowPropertiesDesc: メッセージとユーザーの生データを表示します。
+settingsDevAccountData: アカウントデータ
+settingsDevAccountDataDesc: このアカウントに保存されているデータを検査します。
+settingsDevAccountDataNone: アカウントデータなし
+settingsDevAccessToken: アクセストークン
+settingsDevAccessTokenDesc: このアカウントの Matrix アクセストークンをコピーします。入手した人は誰でもデータにアクセスできるため、取り扱いには十分注意してください。
+settingsDevCopiedAccessToken: アクセストークンをコピーしました
+settingsDevModeOff: 開発者モードが解除されました
+settingsDevModeOn: 開発者モードが再び有効になりました
+settingsDevDiagnosticEnter: 診断モードで再起動
+settingsDevDiagnosticLeave: 通常モードで再起動
+settingsDevDiagnosticDesc: 詳細なログ、パフォーマンスの記録、フレームレートのオーバーレイを有効にして再起動します。計測は描画に負荷を加えるため、日常での使用は避け、そのパフォーマンスを通常時のものとして扱わないでください。
+settingsDevGroupNativeComponents: ネイティブコンポーネント
+settingsDevNativePassed: "{count, plural, other {ネイティブコンポーネントのチェックが # 件合格しました}}"
+settingsDevNativeGTKSchema: ファイルチューザー
+settingsDevNativeGTKSchemaOK: GTK のファイルチューザースキーマが読み込まれています
+settingsDevNativeGTKSchemaMissing: GTK のファイルチューザースキーマが見つかりません。ファイルを開く際は XDG デスクトップポータルにフォールバックします。
+settingsDevNativeWaylandIM: 入力メソッド
+settingsDevNativeWaylandIMOK: GTK_IM_MODULE は設定されていません
+settingsDevNativeWaylandIMWarning: Wayland では GTK_IM_MODULE を設定しないでください。入力メソッドが異常な状態になる可能性があります。
+settingsDevNativeCalls: 通話
+settingsDevNativeCallsOK: 音声の入出力を利用できます
+settingsDevNativeCallsMissing: 音声の入出力を利用できないため、通話の開始や応答はできません。
+settingsDevMediaFormats: メディア形式
+settingsDevFormatsImages: 画像
+settingsDevFormatsPlayback: 動画と音声
+settingsDevFormatChecking: 確認中
+settingsDevFormatSupported: 対応済み
+settingsDevFormatMaybe: 開いたときに判明
+settingsDevFormatUnsupported: 非対応
+settingsDevGroupSimulation: シミュレーション
+settingsDevSimConnection: 不安定な接続をシミュレート
+settingsDevSimServer: 不安定なサーバーをシミュレート
+settingsDevSimOff: オフ
+settingsDevSimConnectionSlow: 低速（3G）
+settingsDevSimConnectionVerySlow: 非常に低速（2G）
+settingsDevSimConnectionLossy: パケット損失あり
+settingsDevSimServerRateLimited: レート制限（429）
+settingsDevSimServerFailing: 失敗（5xx）
+settingsDevSimServerSilent: 無応答
+settingsDevSimServerGarbled: 破損した応答
+settingsSimulationBanner: ネットワーク障害をシミュレート中
+settingsDevMouseAsTouch: マウスをタッチとして扱う
+settingsDevMouseAsTouchDesc: 左ボタンで指と同じように押す、ドラッグする、離すといった操作ができ、タッチ入力を試せます。アプリを終了すると無効になります。
+settingsMouseAsTouchBanner: マウスをタッチ操作として使用中
+settingsDevGroupMediaMemory: メモリー
+settingsDevMemoryUsage: メモリー使用量
+settingsDevMemorySummary: "Go ライブ {heap} · メディアキャッシュ {media}"
+settingsDevMemoryFree: メモリーを解放
+settingsDevMemoryFreed: 未使用のメモリーを解放しました
+settingsDevMemoryClearCache: キャッシュをクリア
+settingsDevMemoryCacheCleared: メディアのメモリーキャッシュをクリアしました
+settingsDevMemorySegMedia: メディアキャッシュ
+settingsDevMemorySegHeap: Go ヒープ
+settingsDevMemorySegRuntime: ランタイムとスタック
+settingsDevMemorySegFree: アイドル（未解放）
+settingsDevMemorySegNative: ネイティブとレンダラー
+settingsDevMemoryTrendProcess: プロセス
+settingsDevMemoryTrendHeap: Go ヒープ
+settingsDevMemoryTrendLimit: "上限 {limit}"
+settingsDevMemoryDetails: 詳細
+settingsDevMemorySectionProcess: プロセス
+settingsDevMemorySectionGo: Go ランタイム
+settingsDevMemorySectionApp: キャッシュと状態
+settingsDevMemoryMetricPSS: 比例共有（PSS）
+settingsDevMemoryMetricRSS: 実メモリー（RSS）
+settingsDevMemoryMetricPrivateDirty: プライベートダーティー
+settingsDevMemoryMetricFootprint: 物理フットプリント
+settingsDevMemoryMetricCompressed: 圧縮済み
+settingsDevMemoryMetricPrivateCommit: プライベートコミット
+settingsDevMemoryMetricWorkingSet: ワーキングセット
+settingsDevMemoryMetricSwap: スワップ
+settingsDevMemoryMetricHeapObjects: ライブヒープ
+settingsDevMemoryMetricHeapLive: 最終 GC 時のライブ
+settingsDevMemoryMetricHeapGoal: 次回 GC の目標
+settingsDevMemoryMetricHeapUnused: スパンの断片化
+settingsDevMemoryMetricHeapFree: アイドル（未返却）
+settingsDevMemoryMetricHeapReleased: OS に返却済み（RAM 外）
+settingsDevMemoryMetricStacksRuntime: スタックとメタデータ
+settingsDevMemoryMetricGoroutines: ゴルーチン
+settingsDevMemoryMetricMediaCache: メディアのメモリーキャッシュ
+settingsDevMemoryMetricMediaCacheValue: "{bytes} / {maxBytes} · {items} / {maxItems}"
+settingsDevMemoryMetricState: 読み込み済みのルームとメッセージ
+settingsDevMemoryMetricStateValue: "{rooms, plural, other {# 件のルーム}} · {messages, plural, other {# 件のメッセージ}}"
+settingsDevMemoryMetricOffline: オフライン翻訳エンジン
+settingsDevMemoryOfflineLoaded: 読み込み済み
+settingsDevMemoryOfflineUnloaded: 未読み込み
+settingsDevIdleReclaim: アイドル時にメモリーを解放
+settingsDevIdleReclaimDesc: ウィンドウがバックグラウンドにあるか操作されていないときに、未使用のメモリーをシステムへ返却します。通話中は行いません。
+settingsDevEnableMemoryLimit: Go ヒープの上限を有効化
+settingsDevMemoryLimitDesc: 応答性が損なわれる可能性があります。Go は通常、動作を滑らかに保つためにガベージコレクションの合間にヒープをライブサイズの 2 倍まで拡張します。この上限はソフト上限です。システムのメモリーを注意深く監視している場合にのみ、自己責任で使用してください。
+settingsDevMemoryLimit: Go ヒープの上限を設定
+settingsDevMediaMemorySize: メディアキャッシュのサイズ上限
+settingsDevMediaMemoryItems: メディアキャッシュの項目数上限
+settingsDevDiagnosticActive: "診断モードは {time} から有効です。再起動前に診断データがエクスポートされます。"
+settingsDevDiagnosticExporting: 診断データを準備しています…
+settingsDevDiagnosticFailed: "診断モードに切り替えられませんでした：{err}"
+diagnosticBanner: 診断モード
+settingsAboutGroupDiagnostics: 診断
+settingsAboutExportDiagnostics: 診断情報をエクスポート…
+settingsAboutExportDiagnosticsDesc: 最近のログとクラッシュレポートを保存します。
+settingsAboutExportFailed: "診断情報をエクスポートできませんでした：{err}"
+settingsAboutOpenLogs: ログフォルダーを開く
+settingsAboutOpenLogsDesc: ログファイルとクラッシュレポートを表示します。
+settingsAboutOpenLogsFailed: "ログフォルダーを開けませんでした：{err}"
+settingsAboutOpenLogsUnavailable: ログフォルダーを利用できません
+settingsDevLogLevel: ログレベル
+settingsAboutCopyEnvironment: 環境情報をコピー
+settingsAboutCopyEnvironmentDesc: バグ報告用にビルド、ライブラリー、システムの詳細をコピーします。
+settingsAboutCopiedEnvironment: 環境情報をコピー済み
+
+# Room status events ({actor} and {target} may be replaced with interactive user pills)
+statusMemberJoined: "{actor} がルームに参加しました"
+statusMemberJoinedReason: "{actor} がルームに参加しました（{reason}）"
+statusMemberLeft: "{actor} がルームから退出しました"
+statusMemberLeftReason: "{actor} がルームから退出しました（{reason}）"
+statusMemberInvited: "{actor} が {target} を招待しました"
+statusMemberInvitedReason: "{actor} が {target} を招待しました（{reason}）"
+statusMemberKicked: "{actor} が {target} をキックしました"
+statusMemberKickedReason: "{actor} が {target} をキックしました（{reason}）"
+statusMemberBanned: "{actor} が {target} を BAN しました"
+statusMemberBannedReason: "{actor} が {target} を BAN しました（{reason}）"
+statusMemberUnbanned: "{actor} が {target} の BAN を解除しました"
+statusMemberUnbannedReason: "{actor} が {target} の BAN を解除しました（{reason}）"
+statusMemberInviteWithdrawn: "{actor} が {target} への招待を取り消しました"
+statusMemberInviteWithdrawnReason: "{actor} が {target} への招待を取り消しました（{reason}）"
+statusMemberInviteRejected: "{actor} が招待を辞退しました"
+statusMemberInviteRejectedReason: "{actor} が招待を辞退しました（{reason}）"
+statusMemberKnocked: "{actor} がルームへの参加をリクエストしました"
+statusMemberKnockedReason: "{actor} がルームへの参加をリクエストしました（{reason}）"
+statusMemberKnockRetracted: "{actor} が参加リクエストを取り下げました"
+statusMemberKnockRetractedReason: "{actor} が参加リクエストを取り下げました（{reason}）"
+statusThirdPartyInvite: "{actor} が {value} に招待を送信しました"
+statusThirdPartyInviteGeneric: "{actor} が招待を送信しました"
+statusThirdPartyInviteRevoked: "{actor} が {value} への招待を取り消しました"
+statusThirdPartyInviteRevokedGeneric: "{actor} が招待を取り消しました"
+statusDisplayNameSet: "{actor} が表示名を「{value}」に設定しました"
+statusDisplayNameChanged: "{actor} が表示名を「{prev}」から「{value}」に変更しました"
+statusDisplayNameRemoved: "{actor} が表示名を削除しました"
+statusRoomCreated: "{actor} がルームを作成しました"
+statusSpaceCreated: "{actor} がスペースを作成しました"
+statusRoomNameChanged: "{actor} がルーム名を「{value}」に変更しました"
+statusRoomNameRemoved: "{actor} がルーム名を削除しました"
+statusTopicChanged: "{actor} がトピックを「{value}」に変更しました"
+statusTopicRemoved: "{actor} がルームのトピックを削除しました"
+statusAvatarChanged: "{actor} がルームのアバターを変更しました"
+statusAvatarRemoved: "{actor} がルームのアバターを削除しました"
+statusBannerChanged: "{actor} がルームのバナーを更新しました"
+statusBannerRemoved: "{actor} がルームのバナーを削除しました"
+statusEncryptionEnabled: "{actor} がエンドツーエンド暗号化を有効にしました"
+statusJoinRuleUpdated: "{actor} が参加ルールを更新しました"
+statusJoinRuleChanged: "{actor} が参加ルールを {value} に変更しました"
+statusHistoryVisUpdated: "{actor} が履歴の公開範囲を更新しました"
+statusHistoryVisChanged: "{actor} が履歴の公開範囲を {value} に変更しました"
+statusGuestAccessAllowed: "{actor} がゲストの参加を許可しました"
+statusGuestAccessDisallowed: "{actor} がゲストの参加を禁止しました"
+statusCanonicalAliasSet: "{actor} が主要アドレスを {value} に設定しました"
+statusCanonicalAliasRemoved: "{actor} がルームの主要アドレスを削除しました"
+statusPowerLevelsUpdated: "{actor} がルームの権限を更新しました"
+statusPinnedEventsUpdated: "{actor} がピン留めメッセージを更新しました"
+statusRoomUpgraded: "{actor} がルームをアップグレードしました"
+statusRoomUpgradedBody: "{actor} がルームをアップグレードしました：{value}"
+statusServerACLUpdated: "{actor} がサーバーアクセスルールを更新しました"
+statusSpaceChildAdded: "{actor} がこのスペースにルームを追加しました"
+statusSpaceChildRemoved: "{actor} がこのスペースからルームを削除しました"
+statusImagePackUpdated: "{actor} がステッカーパック「{value}」を更新しました"
+statusImagePackUpdatedGeneric: "{actor} がステッカーパックを更新しました"
+statusImagePackRemoved: "{actor} がステッカーパック「{value}」を削除しました"
+statusImagePackRemovedGeneric: "{actor} がステッカーパックを削除しました"
+statusGenericUpdated: "{actor} が {value} を更新しました"
+statusPolicyServerSet: "{actor} がポリシーサーバーを {value} に設定しました"
+statusPolicyServerRemoved: "{actor} がポリシーサーバーをオフにしました"
+statusPolicyBanUser: "{actor} が {entity} に一致するユーザーを BAN するルールを追加しました"
+statusPolicyBanUserReason: "{actor} が {entity} に一致するユーザーを BAN するルールを追加しました（{reason}）"
+statusPolicyBanRoom: "{actor} が {entity} に一致するルームを BAN するルールを追加しました"
+statusPolicyBanRoomReason: "{actor} が {entity} に一致するルームを BAN するルールを追加しました（{reason}）"
+statusPolicyBanServer: "{actor} が {entity} に一致するサーバーを BAN するルールを追加しました"
+statusPolicyBanServerReason: "{actor} が {entity} に一致するサーバーを BAN するルールを追加しました（{reason}）"
+statusPolicyRuleUser: "{actor} が {entity} に一致するユーザーのルールを更新しました"
+statusPolicyRuleRoom: "{actor} が {entity} に一致するルームのルールを更新しました"
+statusPolicyRuleServer: "{actor} が {entity} に一致するサーバーのルールを更新しました"
+statusPolicyRuleRemovedUser: "{actor} が {entity} に一致するユーザーのルールを削除しました"
+statusPolicyRuleRemovedRoom: "{actor} が {entity} に一致するルームのルールを削除しました"
+statusPolicyRuleRemovedServer: "{actor} が {entity} に一致するサーバーのルールを削除しました"
+statusServerACLBlocked: "{actor} が {count, plural, other {# 件のサーバー}}をブロックしました"
+statusServerACLUnblocked: "{actor} が {count, plural, other {# 件のサーバー}}のブロックを解除しました"
+statusServerACLBlockedUnblocked: "{actor} が {blocked, plural, other {# 件のサーバー}}をブロックし、{unblocked, plural, other {# 件のサーバー}}のブロックを解除しました"
+statusPowerLevelUserChanged: "{actor} が {target} の役割を {old} から {new} に変更しました"
+statusPowerLevelUsersChanged: "{actor} が {count, plural, other {# 人のメンバー}}の役割を変更しました"
+statusPowerLevelRulesChanged: "{actor} が {count, plural, other {# 件のルーム権限}}を変更しました"
+statusPowerLevelUsersRulesChanged: "{actor} が {users, plural, other {# 人のメンバー}}の役割と {rules, plural, other {# 件のルーム権限}}を変更しました"
+stateChangeShow: 変更を表示
+stateChangeServerACLTitle: サーバーアクセスルール
+stateChangePowerLevelsTitle: ルームの権限
+stateChangeNoChanges: 変更なし
+stateChangeFromTo: "{old} → {new}"
+stateChangeDenyAdded: 新たにブロック
+stateChangeDenyRemoved: ブロック解除
+stateChangeAllowAdded: 新たに許可
+stateChangeAllowRemoved: 許可から除外
+stateChangeDenied: ブロックされたサーバー
+stateChangeAllowed: 許可されたサーバー
+stateChangeIPLiterals: IP アドレス指定のサーバー
+stateChangeIPAllowed: 許可
+stateChangeIPBlocked: ブロック
+stateChangeMembers: メンバー
+stateChangePermissions: 権限
+plUsersDefault: デフォルトの役割
+plEventsDefault: メッセージを送信
+plStateDefault: ルーム設定を変更
+plInvite: メンバーを招待
+plKick: メンバーをキック
+plBan: メンバーを BAN
+plRedact: 他のユーザーのメッセージを削除
+plNotificationsRoom: ルーム全体に通知
+plEventRoomName: ルーム名を変更
+plEventTopic: トピックを変更
+plEventAvatar: ルームのアバターを変更
+plEventCanonicalAlias: メインアドレスを変更
+plEventPowerLevels: 権限を変更
+plEventHistoryVisibility: 履歴の公開範囲を変更
+plEventJoinRules: 参加できるユーザーを変更
+plEventEncryption: 暗号化を有効にする
+plEventServerACL: サーバーアクセスルールを変更
+plEventTombstone: ルームをアップグレード
+plEventPinnedEvents: メッセージをピン留め
+statusCallVoiceInvite: "{actor} が音声通話を開始しました"
+statusCallVideoInvite: "{actor} がビデオ通話を開始しました"
+statusCallAnswered: "{actor} が通話に応答しました"
+statusCallEnded: "{actor} が通話を終了しました"
+statusCallMissed: "{actor} からの不在着信"
+statusCallConnectionFailed: "{actor} が通話を終了しました（接続失敗）"
+statusCallBusy: "{actor} は通話に応答できませんでした（通話中）"
+statusCallFailed: "{actor} が通話を終了しました（通話失敗）"
+statusCallRejected: "{actor} が通話を拒否しました"
+statusCallStarted: "{actor} が通話を開始しました"
+statusVerificationRequest: "{actor} が {target} の検証をリクエストしました"
+statusCallsEnabled: "{actor} が通話をオンにしました"
+statusCallsDisabled: "{actor} が通話をオフにしました"
+
+# Message redaction & decryption
+msgDeletedOther: "{actor} が {sender} のメッセージを削除しました"
+msgDeletedOtherReason: "{actor} が {sender} のメッセージを削除しました（{reason}）"
+msgDeletedGeneric: メッセージは削除されました
+msgDeletedGenericReason: "メッセージは削除されました（{reason}）"
+msgUnableToDecrypt: 復号できません
+msgUnableToDecryptDetail: "メッセージを復号できません（{err}）"
+msgRerequestKey: 鍵をリクエスト
+msgKeyRerequested: 鍵をリクエストしました
+msgRerequestKeyFailed: "鍵のリクエストに失敗しました：{err}"
+msgUnsupported: 未対応のメッセージ
+msgUnsupportedType: "未対応のメッセージ（{type}）"
+msgUnableToLoad: メッセージを読み込めません
+
+# Message previews (sidebar, replies, pins, notifications)
+previewYou: 自分
+previewSticker: ステッカー
+previewPhoto: 写真
+previewImage: 画像
+previewVideo: 動画
+previewAudio: 音声
+previewVoice: ボイスメッセージ
+previewGallery: ギャラリー
+previewFile: ファイル
+previewLocation: 位置情報
+previewLocationDescription: "位置情報：{description}"
+previewPoll: "アンケート：{question}"
+previewMessage: メッセージ
+previewLoadingPinned: ピン留めされたメッセージを読み込み中…
+previewReply: 返信
+previewOriginalMessage: 元のメッセージ
+previewSenderColon: "{sender}："
+previewEmote: "* {who} {body}"
+previewSpoiler: ［ネタバレ］
+
+# Member roles & room metadata
+memberRoleAdmins: 管理者
+memberRoleModerators: モデレーター
+memberRoleMembers: メンバー
+roleCreator: 作成者
+roleMuted: ミュート
+roleMutedLevel: "ミュート（{level}）"
+roleAdminLevel: "管理者（{level}）"
+roleModeratorLevel: "モデレーター（{level}）"
+roleMemberLevel: "メンバー（{level}）"
+joinRulePublic: 公開（誰でも参加可能）
+joinRuleInvite: 招待のみ
+joinRuleKnock: ノックで参加をリクエスト
+joinRuleRestricted: スペースメンバーまたは招待
+joinRuleKnockRestricted: スペースメンバー、ノック、または招待
+joinRulePrivate: 非公開
+historyVisWorldReadable: すべての人（一般公開）
+historyVisShared: すべてのメンバー（共有）
+historyVisInvited: メンバー（招待以降）
+historyVisJoined: メンバー（参加以降）
+guestAccessAllowed: 許可
+guestAccessForbidden: 不許可
+encryptionE2EE: エンドツーエンド暗号化済み
+encryptionE2EEAlg: "エンドツーエンド暗号化済み（{alg}）"
+
+# Verification cancel reasons
+verifyCancelTimeout: 検証がタイムアウトしました。
+verifyCancelMismatch: デバイスが一致しませんでした。検証は行われていません。
+verifyCancelUser: 検証がキャンセルされました。
+verifyCancelUnsupported: もう一方のデバイスは絵文字による検証に対応していません。
+verifyCancelKeyTransfer: 他のデバイスから暗号化鍵を取得できませんでした。再試行するか、回復鍵を使用してください。
+verifyCancelNoIdentity: 相手のアプリが暗号化アイデンティティを確認しなかったため、このユーザーは未検証のままです。
+verifyCancelOther: 検証を完了できませんでした。
+
+# 64 Matrix SAS emoji names (Matrix spec order)
+sasEmojiDog: 犬
+sasEmojiCat: 猫
+sasEmojiLion: ライオン
+sasEmojiHorse: 馬
+sasEmojiUnicorn: ユニコーン
+sasEmojiPig: ブタ
+sasEmojiElephant: ゾウ
+sasEmojiRabbit: うさぎ
+sasEmojiPanda: パンダ
+sasEmojiRooster: ニワトリ
+sasEmojiPenguin: ペンギン
+sasEmojiTurtle: 亀
+sasEmojiFish: 魚
+sasEmojiOctopus: たこ
+sasEmojiButterfly: ちょうちょ
+sasEmojiFlower: 花
+sasEmojiTree: 木
+sasEmojiCactus: サボテン
+sasEmojiMushroom: きのこ
+sasEmojiGlobe: 地球
+sasEmojiMoon: 月
+sasEmojiCloud: 雲
+sasEmojiFire: 炎
+sasEmojiBanana: バナナ
+sasEmojiApple: リンゴ
+sasEmojiStrawberry: いちご
+sasEmojiCorn: とうもろこし
+sasEmojiPizza: ピザ
+sasEmojiCake: ケーキ
+sasEmojiHeart: ハート
+sasEmojiSmiley: スマイル
+sasEmojiRobot: ロボット
+sasEmojiHat: 帽子
+sasEmojiGlasses: めがね
+sasEmojiSpanner: スパナ
+sasEmojiSanta: サンタ
+sasEmojiThumbsUp: いいね
+sasEmojiUmbrella: 傘
+sasEmojiHourglass: 砂時計
+sasEmojiClock: 時計
+sasEmojiGift: ギフト
+sasEmojiLightBulb: 電球
+sasEmojiBook: 本
+sasEmojiPencil: 鉛筆
+sasEmojiPaperclip: クリップ
+sasEmojiScissors: はさみ
+sasEmojiLock: 錠前
+sasEmojiKey: 鍵
+sasEmojiHammer: 金槌
+sasEmojiTelephone: 電話機
+sasEmojiFlag: 旗
+sasEmojiTrain: 電車
+sasEmojiBicycle: 自転車
+sasEmojiAeroplane: 飛行機
+sasEmojiRocket: ロケット
+sasEmojiTrophy: トロフィー
+sasEmojiBall: ボール
+sasEmojiGuitar: ギター
+sasEmojiTrumpet: トランペット
+sasEmojiBell: ベル
+sasEmojiAnchor: いかり
+sasEmojiHeadphones: ヘッドホン
+sasEmojiFolder: フォルダー
+sasEmojiPin: ピン
+
+# Slash commands (names stay in English; usage, descriptions, feedback, errors are localized)
+cmdUsageMe: "<アクション>"
+cmdUsageMessage: "<メッセージ>"
+cmdUsageHTML: "<HTML>"
+cmdUsageJSON: "<JSON>"
+cmdUsageOptMessage: "[メッセージ]"
+cmdUsageRoom: "<ルーム>"
+cmdUsageOptRoom: "[!ルーム:サーバー]"
+cmdUsageUser: "<@ユーザー:サーバー>"
+cmdUsageInvite: "<@ユーザー:サーバー | メールアドレス>"
+cmdUsageUserReason: "<@ユーザー:サーバー> [理由]"
+cmdUsageUserLevel: "<@ユーザー:サーバー> [レベル]"
+cmdUsageText: "<テキスト>"
+cmdUsageName: "<名前>"
+cmdUsageOptMXC: "[mxc://…]"
+cmdDescMe: アクションメッセージを送信
+cmdDescNotice: 通知メッセージを送信
+cmdDescPlain: 書式なしのプレーンテキストメッセージを送信
+cmdDescHTML: HTML で記述されたメッセージを送信
+cmdDescRawMsg: 生の JSON コンテンツからメッセージを送信
+cmdDescShrug: "末尾に ¯\\_(ツ)_/¯ を付けたメッセージを送信"
+cmdDescTableflip: 末尾に (╯°□°)╯︵ ┻━┻ を付けたメッセージを送信
+cmdDescUnflip: 末尾に ┬─┬ノ( º _ ºノ) を付けたメッセージを送信
+cmdDescFudu: 直前のテキストまたはステッカーのメッセージを繰り返す
+cmdDescJoin: "#alias:server または !room_id でルームに参加"
+cmdDescLeave: 現在のルームから退出
+cmdDescForget: 退出したルームの記録を削除
+cmdDescInvite: Matrix ID またはメールアドレスでこのルームにユーザーを招待
+cmdDescKick: このルームからユーザーをキック
+cmdDescBan: このルームからユーザーを BAN
+cmdDescUnban: このルームからユーザーの BAN を解除
+cmdDescMute: このルームでユーザーをミュート
+cmdDescUnmute: このルームでユーザーのミュートを解除
+cmdDescOp: ユーザーの権限レベルを設定（デフォルト 50）
+cmdDescDeop: ユーザーの権限レベルをデフォルトに戻す
+cmdDescTopic: このルームのトピックを設定
+cmdDescRoomName: このルームの名前を設定
+cmdDescNick: グローバルの表示名を変更
+cmdDescMyRoomNick: このルームでの表示名を変更
+cmdDescMyRoomAvatar: このルームでのアバターを変更
+cmdDescDiscardSession: このルームの送信暗号化セッションをリセット
+cmdDescUpgradeRoom: ルームバージョンのアップグレードを開く
+cmdDescAliasAdd: このルームにルームエイリアスを追加
+cmdDescAliasDel: このルームからルームエイリアスを削除
+cmdDescConvertToDM: このルームをダイレクトメッセージとしてマーク
+cmdDescConvertToRoom: このルームのダイレクトメッセージのマークを解除
+cmdDescPoll: 新しいアンケートを作成
+cmdDescPowerLevel: このルームの権限レベルを変更
+cmdDescRaw: このルームに生のタイムラインイベントを送信
+cmdDescRawState: このルームに生のステートイベントを送信
+cmdDescRedact: ID またはリンクでイベントを削除
+cmdDescUnencryptedRaw: このルームに未暗号化の生イベントを送信
+cmdFeedbackJoined: "{target} に参加しました"
+cmdFeedbackLeft: ルームから退出しました
+cmdFeedbackForgotten: "{target} の記録を削除しました"
+cmdFeedbackInvited: "{target} を招待しました"
+cmdFeedbackKicked: "{target} をキックしました"
+cmdFeedbackBanned: "{target} を BAN しました"
+cmdFeedbackUnbanned: "{target} の BAN を解除しました"
+cmdFeedbackMuted: "{target} をミュートしました"
+cmdFeedbackUnmuted: "{target} のミュートを解除しました"
+cmdFeedbackPowerLevelSet: "{target} の権限レベルを {level} に設定しました"
+cmdFeedbackPowerLevelReset: "{target} の権限レベルをデフォルトに戻しました"
+cmdFeedbackTopicUpdated: ルームのトピックを更新しました
+cmdFeedbackRoomNameUpdated: ルーム名を更新しました
+cmdFeedbackDisplayNameUpdated: 表示名を更新しました
+cmdFeedbackRoomDisplayNameUpdated: このルームでの表示名を更新しました
+cmdFeedbackRoomAvatarUpdated: このルームでのアバターを更新しました
+cmdFeedbackOutboundSessionReset: 送信暗号化セッションをリセットしました
+
+# Common client-side errors
+errCmdUsage: "使用方法：/{cmd} {usage}"
+errCmdUnknown: "/{cmd} はコマンドではありません。メッセージとして投稿するにはもう一度送信してください。"
+errBotCmdAmbiguous: "複数のボットが /{cmd} を提供しています。/{cmd}{bot} のようにいずれかを指定してください。"
+errCmdRawMsgJSON: /rawmsg には JSON オブジェクトが必要です。
+errCmdRawMsgJSONDetail: "/rawmsg には JSON オブジェクトが必要です：{err}"
+errCmdNothingToRepeat: 繰り返すメッセージがありません。
+errClientUnavailable: クライアントを利用できません。
+errCannotModifyCreator: ルーム作成者の権限は変更できません。
+errInvalidUserID: 有効な Matrix ユーザー ID を入力してください。
+errUserLimitExceeded: この操作を行うと、アカウントの上限を超えます。
+inviteHistoryNoDevices: "{target} を招待しましたが、以前のメッセージを受け取れる検証済みデバイスがありません"
+inviteHistoryFailed: "{target} を招待しましたが、以前のメッセージを共有できませんでした"
+userLimitUpgrade: アップグレード
+userLimitLearnMore: 詳細を見る
+errDirectoryTimeout: サーバーのルームディレクトリーから応答がありませんでした。
+errNoRoomSelected: ルームが選択されていません。
+errCryptoStoreUnavailable: 暗号化ストアを利用できません。
+errAuthUnreachable: "{server} に接続できませんでした：{err}"
+errAuthNoLoginMethod: "{server} はサポートされているログイン方法を公開していません。"
+errAuthBrowserUnsupported: ホームサーバーはブラウザーでのログインをサポートしていません。
+errAuthDeviceUnsupported: このホームサーバーは別のデバイスからのログインをサポートしていません。
+errRegisterUnsupported: このホームサーバーではアカウント登録が許可されていません。
+errUsernameInUse: このユーザー名はすでに使用されています。
+errUsernameInvalid: このユーザー名は有効ではありません。
+errUsernameExclusive: このユーザー名は予約されています。
+errRegisterRateLimited: リクエストが多すぎます。しばらくしてからもう一度お試しください。
+errRegisterTokenRequired: 登録トークンを入力してください。
+errRegisterNoSupportedFlow: このホームサーバーでの登録には、ここでは完了できない手順が必要です。
+errGuestAccessForbidden: ゲストアカウントではこの操作を行えません。
+errGuestRegistrationUnsupported: このホームサーバーではゲストアクセスが許可されていません。
+errNotGuestAccount: このアカウントはすでに登録済みです。
+errLoginTokenUnavailable: このアカウントではログインコードを作成できません。
+errLoginTokenRateLimited: コードのリクエストが多すぎます。しばらくしてからもう一度お試しください。
+errLoginTokenInvalid: このコードは間違っているか、使用済みか、有効期限が切れています。
+errLoginTokenEmpty: ログインコードを入力してください。
+errLoginTokenUnsupported: このホームサーバーはログインコードを受け付けません。
+errNotLoggedIn: ログインしていません。
+errUploadTooLarge: "ファイルサイズ（{size}）がアップロード上限（{limit}）を超えています。"
+errMediaTooLarge: メディアキャッシュの上限を超えています。
+errImageTooLarge: ピクセル数が多すぎるため表示できません。
+errMediaBackoff: メディアは一時的に利用できません。しばらくしてからもう一度お試しください。
+errImageFormat: サポートされていない画像形式です。
+errVerifyInProgress: 検証はすでに進行中です。
+errVerifyNoRequest: 承諾する検証リクエストがありません。
+errVerifyNothingConfirm: 確認する項目がありません。
+errVerifyEmojiUnavailable: 絵文字の比較は利用できません。
+errVerifyUnsupported: 相手のアプリには、このアプリと共通の検証方法がありません。
+errVerifyOwnDeviceFirst: 他のユーザーを検証する前に、このデバイスを検証してください。
+errVerifyNoIdentity: このユーザーは暗号化を設定していません。
+errRecoverySecretsMissing: このデバイスには暗号化鍵がすべてそろっていません。新しい回復鍵を作成するには暗号化をリセットしてください。
+errReportUnsupported: ホームサーバーはこの種類の報告をサポートしていません。
+errInviteBlocked: このユーザーはルームへの招待をブロックしています。
+errNotifyRulesNotLoaded: 通知設定はまだ読み込まれていません。
+errInvalidTimeZone: 無効なタイムゾーンです。
+errTimeZoneUnsupported: ホームサーバーはプロフィールのタイムゾーンをサポートしていません。
+errBioUnsupported: ホームサーバーはプロフィールの自己紹介をサポートしていません。
+errBannerUnsupported: ホームサーバーはプロフィールのバナーをサポートしていません。
+errIgnoreSelf: 自分自身を無視することはできません。
+errNoRoomKeys: エクスポートできるルーム鍵がありません。
+errKeyFileInvalid: 有効な鍵ファイルではありません。
+errKeyFilePassphrase: パスフレーズが間違っているか、鍵ファイルが破損しています。
+errThreePIDInUse: このアドレスはすでに別のアカウントで使用されています。
+errThreePIDDenied: サーバーはこのアドレスを許可していません。
+errThreePIDUnsupported: サーバーはこの項目の追加をサポートしていません。
+errThreePIDNotValidated: このアドレスはまだ確認されていません。
+errThreePIDCodeInvalid: コードが正しくありません。
+errThreePIDPhoneFormat: 先頭に「+」を付けて、国番号を含む電話番号を入力してください。
+errIdentityServerNotConfigured: アイデンティティサーバーが設定されていません。
+errIdentityServerInvalidURL: 有効なアイデンティティサーバーのアドレスを入力してください。
+errIdentityServerUnavailable: このサーバーは互換性のあるアイデンティティサーバーではありません。
+errIdentityTermsRequired: 続行するにはアイデンティティサーバーの利用規約に同意してください。
+errInvalidEmail: 有効なメールアドレスを入力してください。
+errThreePIDUnbindUnsupported: サーバーは、アイデンティティサーバーからこのアドレスを削除する操作をサポートしていません。
+errPollNotFound: このアンケートはもう利用できません。
+errPollSending: アンケートが送信されるまでお待ちください。
+errPollEnded: このアンケートは終了しました。
+errCannotEndPoll: このアンケートを終了する権限がありません。
+errInvalidPoll: アンケートには質問と少なくとも 2 つの選択肢が必要です。
+errCannotLeaveServerNoticeRoom: ホームサーバーでは、サーバー通知ルームからの退出が許可されていません。
+errRoomNotLeft: ルームを忘れる前に退出してください。
+errJumpDateNoMessages: この日付の前後にメッセージはありません。
+errJumpDateUnsupported: ホームサーバーは日付へのジャンプに対応していません。
+errCannotForward: このメッセージは転送できません。
+errGalleryTooLarge: ギャラリーが大きすぎます。添付ファイルを減らすか、キャプションを短くしてください。
+errInvalidGallery: ギャラリーの添付ファイルを追加し直してください。
+errForwardTooLarge: このメッセージは大きすぎて転送できません。
+errDelayedEventsUnsupported: ホームサーバーはメッセージの予約送信に対応していません。
+errDelayTooLarge: ホームサーバーはそこまで先の予約送信を許可していません。
+errTooManyScheduled: 予約しているメッセージ数がホームサーバーの上限に達しています。
+errScheduledNotFound: この予約メッセージは存在しません。
+errScheduledFinalised: この予約メッセージは送信済みかキャンセル済みです。
+errScheduleTimePassed: 現在より後の時刻を選択してください。
+
+# Attachments & downloads
+attachTitle: 添付ファイル
+attachTabMedia: メディア
+attachTabFiles: ファイル
+attachTabLinks: リンク
+attachTabCount: "{label}（{count}）"
+attachNoMediaTitle: メディアなし
+attachNoMediaDesc: このルームで共有された画像や動画がここに表示されます。
+attachNoFilesTitle: ファイルなし
+attachNoFilesDesc: このルームで共有されたファイルがここに表示されます。
+attachNoLinksTitle: リンクなし
+attachNoLinksDesc: このルームで共有されたリンクがここに表示されます。
+attachLinkMeta: "{sender} · {time}"
+attachViewImageLabel: 画像を表示
+attachViewImage: 画像を表示
+attachPlayVideoLabel: 動画を再生
+attachPlayVideo: 動画を再生
+attachOpenInApp: 別のアプリで開く
+attachOpenInAppLower: 別のアプリで開く
+attachDownload: ダウンロード
+attachSaveAs: 名前を付けて保存…
+attachDownloadLabel: 添付ファイルをダウンロード
+attachDownloadingLabel: 添付ファイルをダウンロード中
+attachDownloading: ダウンロード中…
+attachDownloadingProgress: "ダウンロード中 {downloaded} / {total}（{pct}%）"
+attachSaved: 保存済み
+attachSavedWithMeta: "保存済み · {meta}"
+attachCopyImage: 画像をコピー
+attachCopiedImage: 画像をコピーしました
+attachCopyImageFailed: "画像をコピーできませんでした：{err}"
+attachCopyFileName: ファイル名をコピー
+attachCopiedFileName: ファイル名をコピーしました
+
+dlTitle: 転送
+dlNoTransfersTitle: 転送なし
+dlNoTransfersDesc: ルームからダウンロードしたファイルや、ルームにアップロードしたファイルがここに表示されます。
+dlProgress: "{downloaded} / {total}（{pct}%）"
+dlFailed: ダウンロードに失敗しました
+dlFailedDetail: "ダウンロードに失敗しました：{err}"
+dlSavedWithSize: "{size} · 保存済み"
+dlSavedToast: "{file} を保存しました"
+dlOpenFailed: "ファイルを開けませんでした：{err}"
+dlNoAppAvailable: このファイルを開けるアプリがありません
+dlFrom: 送信元
+dlTo: 送信先
+dlUploadedWithSize: "{size} · アップロード済み"
+dlUploaded: アップロード済み
+dlShowInFolderLower: フォルダーで表示
+dlShowInFolder: フォルダーで表示
+dlRemoveFromList: リストから削除
+dlShare: 共有
+dlSaveFailed: "ファイルを保存できませんでした：{err}"
+dlShareFailed: "ファイルを共有できませんでした：{err}"
+dlShareUnavailable: このファイルを共有できるアプリがありません
+
+imagePickTooLarge: 画像が大きすぎます。
+imagePickReadFailed: 選択した画像を読み込めませんでした。
+
+# Uploads
+uploadPickerTitle: ファイルのアップロード
+uploadPickerButton: アップロード
+uploadPickerFailed: ファイル選択画面を開けませんでした
+uploadDropFailed: ドロップした項目を添付できませんでした
+uploadPreviewFile: "{file} をプレビュー"
+uploadPreviewEditImage: 画像のプレビューと編集
+uploadUploadingPct: "アップロード中 {pct}%"
+uploadUploading: アップロード中…
+uploadFailed: アップロードに失敗しました
+uploadTooLarge: "{limit} の上限を超えています"
+uploadReadyWithSize: "{size} · 準備完了"
+uploadReady: 準備完了
+uploadRetry: アップロードを再試行
+uploadRemove: 削除
+
+# Reactions & emoji/sticker pickers
+pickerTabEmoji: 絵文字
+pickerTabSticker: ステッカー
+pickerTabInline: インライン
+pickerSendCustomReaction: カスタムリアクションを送信
+pickerReactWith: "「{text}」でリアクション"
+pickerFilterCustomEmojis: カスタム絵文字をフィルター…
+pickerSearchCustomEmojis: カスタム絵文字を検索
+pickerClearFilter: フィルターをクリア
+pickerRecent: 最近使った項目
+pickerPackFallback: パック
+pickerNoMatchingCustomEmojis: 一致するカスタム絵文字がありません
+pickerStickerLabel: "ステッカー {name}"
+pickerFilterStickers: ステッカーをフィルター…
+pickerSearchStickers: ステッカーを検索
+pickerNoStickerPacks: 利用可能なステッカーパックがありません
+pickerNoMatchingStickers: 一致するステッカーがありません
+reactionReactEmoji: "{emoji} でリアクション"
+reactionMore: その他のリアクション
+reactionReactedBy: "リアクションしたユーザー（{count}）"
+receiptsReadBy: "既読（{count}）"
+reactionRemove: リアクションを削除
+reactionAdd: リアクションを追加
+reactionSavePersonalPack: 個人パックに保存
+reactionAddPack: パックを登録
+reactionAddingPack: 登録中…
+reactionAddPackFailed: "登録に失敗しました：{err}"
+reactionAddedPack: ステッカーパックを登録しました
+reactionOpenPackRoom: パックのルームを開く
+reactionCopyImageURL: 画像の URL をコピー
+reactionCopyEmoji: 絵文字をコピー
+reactionCopiedImageURL: 画像の URL をコピーしました
+reactionCopied: リアクションをコピーしました
+
+# Moderation
+modInviteTitle: ルームへの招待
+modInviteDesc: このルームに招待する Matrix ID またはメールアドレスを入力してください。
+modInviteTargetLabel: Matrix ID またはメールアドレス
+modInviteHistoryShared: 招待されたユーザーは、このルームの過去のメッセージを読める場合があります。
+modInviteEmptyErr: 招待する Matrix ID またはメールアドレスを入力してください。
+modInviteNeedsIdentityServer: メールで招待するには、「アカウント設定」でアイデンティティサーバーを接続してください。
+modInviteOpenAccount: アカウント設定
+modInviteLookup: 照会
+modInviteLookupMatched: 一致したアカウント
+modInviteLookupNotFound: Matrix アカウントが見つかりませんでした。メールで招待が送信されます。
+modInviteButton: 招待
+modBanMemberTitle: メンバーの BAN
+modKickMemberTitle: メンバーのキック
+modBanConfirmDesc: "{user} をこのルームから BAN しますか？このユーザーはルームから退出させられ、BAN が解除されるまで再参加できなくなります。"
+modKickConfirmDesc: "{user} をこのルームからキックしますか？招待されるか、ルームのルールで許可されていれば再参加できます。"
+modReasonLabel: 理由（任意）
+modReasonPlaceholder: 理由を入力（任意）
+modHideMessages: メッセージを削除
+modHideMessagesDesc: このユーザーが参加してから送信したメッセージを削除するよう、サーバーとクライアントに要求します。
+modBan: BAN
+modKick: キック
+modPowerLevelTitle: 権限レベルの変更
+modPowerLevelDesc: "{user} のルーム権限レベルを設定してください。"
+modPowerLevelPeerWarn: "このメンバーに自分と同じ権限レベル（{level}）を設定すると、後で自分で取り消すことはできません。"
+modPowerLevelSelfWarn: 自分の権限レベルを下げると、他の管理者が復元しない限り取り消すことはできません。
+modPowerLevelInvalidInt: 権限レベルには有効な整数を入力してください。
+modPowerLevelApply: 適用
+modBannedUsersTitle: BAN 済みユーザー
+modNoBannedUsers: このルームに BAN 済みのユーザーはいません
+modUnban: BAN を解除
+modUnbanFailed: "BAN を解除できませんでした：{err}"
+modKnockRequestsTitle: 参加リクエスト
+modNoKnockRequests: このルームへの参加リクエストはありません
+modKnockHistoryShared: 承認したユーザーは、このルームの過去のメッセージを読める場合があります。
+modApproveKnock: 承認
+modDenyKnock: 拒否
+modKnockApproved: "{user} の参加リクエストを承認しました"
+modKnockDenied: "{user} の参加リクエストを拒否しました"
+modApproveKnockFailed: "承認できませんでした：{err}"
+modDenyKnockFailed: "拒否できませんでした：{err}"
+modPendingInvitesTitle: 保留中の招待
+modNoPendingInvites: このルームに保留中の招待はありません
+modPendingInviteBy: "{sender} による招待"
+modPendingInviteUnknown: 招待されたユーザー
+modRevokeInvite: 取り消す
+modInviteRevoked: "{name} への招待を取り消しました"
+modRevokeInviteFailed: "招待を取り消せませんでした：{err}"
+
+# Room & space settings
+roomSettingsSaveFailed: "設定を保存できませんでした：{err}"
+roomSettingsSaved: 設定を保存しました
+roomSettingsChooseRoomAvatar: ルームのアバターを選択
+roomSettingsChooseSpaceAvatar: スペースのアバターを選択
+roomSettingsSelect: 選択
+roomSettingsAvatarUpdated: アバターを更新しました
+roomSettingsAvatarUpdateFailed: "アバターを更新できませんでした：{err}"
+roomSettingsAvatarRemoved: アバターを削除しました
+roomSettingsAvatarRemoveFailed: "アバターを削除できませんでした：{err}"
+roomSettingsAvatarSubtitle: リストとヘッダーに表示されます。
+roomSettingsBannerSubtitle: 詳細の上部に表示されます。
+roomSettingsChooseRoomBanner: ルームのバナーを選択
+roomSettingsChooseSpaceBanner: スペースのバナーを選択
+roomSettingsBannerUpdated: バナーを更新しました
+roomSettingsBannerUpdateFailed: "バナーを更新できませんでした：{err}"
+roomSettingsBannerRemoved: バナーを削除しました
+roomSettingsBannerRemoveFailed: "バナーを削除できませんでした：{err}"
+roomSettingsNameLabel: 名前
+roomSettingsRoomNamePlaceholder: ルーム名
+roomSettingsSpaceNamePlaceholder: スペース名
+roomSettingsTopicLabel: トピック
+roomSettingsRoomTopicPlaceholder: どのようなルームですか？
+roomSettingsSpaceTopicPlaceholder: どのようなスペースですか？
+roomSettingsWhoCanJoin: 参加できるユーザー
+roomSettingsJoinInvite: 招待のみ
+roomSettingsJoinKnock: 参加申請
+roomSettingsJoinPublic: 公開
+roomSettingsJoinRestricted: 制限付き
+roomSettingsJoinRuleFailed: "参加ルールを更新できませんでした：{err}"
+roomSettingsJoinRuleSet: "参加ルールを「{rule}」に設定しました"
+roomSettingsGuestAccessFailed: "ゲストアクセスを更新できませんでした：{err}"
+roomSettingsGuestAccessSet: "ゲストアクセスを「{access}」に設定しました"
+roomSettingsPublicDirectory: 公開ディレクトリー
+roomSettingsDirChecking: ディレクトリーの状態を確認中…
+roomSettingsDirListed: ホームサーバーの公開ディレクトリーに掲載中
+roomSettingsDirNotListed: 公開ディレクトリーに未掲載
+roomSettingsUnpublish: 掲載を解除
+roomSettingsPublish: 掲載
+roomSettingsDirFailed: "ディレクトリーの掲載設定を更新できませんでした：{err}"
+roomSettingsDirPublished: 公開ディレクトリーに掲載しました
+roomSettingsDirRemoved: 公開ディレクトリーから削除しました
+roomSettingsPrimaryAliasFailed: "メインアドレスを設定できませんでした：{err}"
+roomSettingsPrimaryAliasSet: "メインアドレスを {alias} に設定しました"
+roomSettingsRemoveAliasFailed: "アドレスを削除できませんでした：{err}"
+roomSettingsRemovedAlias: "{alias} を削除しました"
+roomSettingsAddAliasFailed: "アドレスを追加できませんでした：{err}"
+roomSettingsAddedAlias: "{alias} を追加しました"
+roomSettingsAdd: 追加
+roomSettingsConfirmUpgrade: "確認（v{version}）"
+roomSettingsUpgradeTo: "v{version} にアップグレード"
+roomSettingsUpgradeFailed: "ルームをアップグレードできませんでした：{err}"
+roomSettingsUpgradedTo: "バージョン {version} にアップグレードしました"
+
+# Composer suggestions
+suggestSpaceDesc: "スペース · {desc}"
+
+# Device trust states
+trustVerified: 検証済み
+trustTOFU: 信頼済み（TOFU）
+trustKeyChanged: 鍵が変更されました
+trustBlocked: ブロック済み
+trustUnverified: 未検証
+
+# Members pane
+membersTitle: メンバー
+membersCount: "{count, plural, other {# 人のメンバー}}"
+membersSearchPlaceholder: メンバーを検索
+membersInviteUser: ユーザーを招待
+membersBannedCount: "BAN 済み {count} 人"
+membersKnockCount: "{count, plural, other {参加リクエスト # 件}}"
+membersPendingInvitesCount: "{count, plural, other {保留中の招待 # 件}}"
+
+# Room, space & user details
+detailsTitle: 詳細
+detailsAdvanced: 高度な設定
+detailsTags: タグ
+detailsNewTag: 新しいタグ
+detailsAddTag: タグを追加
+detailsTagTooLong: タグ名が長すぎます
+detailsEditRoom: ルームを編集
+detailsEditSpace: スペースを編集
+detailsManageRoomWith: "{user} とのルームを管理"
+detailsUnavailable: 詳細情報がありません
+detailsLeaveFailed: "退出できませんでした：{err}"
+detailsLeftSpace: "スペース {name} から退出しました"
+detailsLeftRoom: "ルーム {name} から退出しました"
+detailsKindSpace: スペース
+detailsKindRoom: ルーム
+detailsCountRooms: "{count, plural, other {# 件のルーム}}"
+detailsCountSubSpaces: "{count, plural, other {# 件のサブスペース}}"
+detailsViewMembers: メンバーを表示
+detailsViewAvatar: アバターを表示
+detailsRoomUpgraded: このルームはアップグレードされました。
+detailsOpenNewRoom: 新しいルームを開く
+detailsRoomContinues: このルームは以前のルームを引き継いでいます。
+detailsOpenPreviousRoom: 以前のルームを開く
+detailsPrimaryBadge: メイン
+detailsSetPrimaryAddress: メインアドレスに設定
+detailsCopyAddress: アドレスをコピー
+detailsRemoveAddress: アドレスを削除
+detailsRoomID: ルーム ID
+detailsSpaceID: スペース ID
+detailsCopyID: ID をコピー
+detailsCopiedID: ID をコピーしました
+detailsSpaces: スペース
+detailsAddresses: アドレス
+detailsEncryption: 暗号化
+detailsNotEncrypted: 未暗号化
+detailsHistoryVisibility: 履歴の公開範囲
+detailsGuestAccess: ゲストアクセス
+detailsFederation: 連合
+detailsFederationEnabled: 有効
+detailsFederationDisabled: 無効（ローカルサーバーのみ）
+detailsPolicyServer: ポリシーサーバー
+policyServerPlaceholder: example.org
+policyServerTurnOff: ポリシーサーバーをオフにする
+policyServerSet: "ポリシーサーバーを {server} に設定しました"
+policyServerRemoved: ポリシーサーバーをオフにしました
+policyServerInvalidName: example.org などのサーバー名を入力してください。
+policyServerNotFound: "{server} はポリシーサーバーではありません。"
+policyServerSetFailed: "ポリシーサーバーを設定できませんでした：{err}"
+policyServerRemoveFailed: "ポリシーサーバーをオフにできませんでした：{err}"
+detailsAccessPrivacy: アクセスとプライバシー
+detailsPermissions: 権限
+permGroupActions: 操作
+permGroupDefaults: デフォルト
+permGroupEvents: イベントごとの権限レベル
+permGroupUsers: ユーザーごとの個別設定
+permEventMessage: 通常のメッセージを送信
+permEventEncrypted: 暗号化済みメッセージを送信
+permEventReaction: リアクションを送信
+permEventSticker: ステッカーを送信
+permAddEvent: イベントの個別設定を追加
+permEventTypePlaceholder: イベントタイプ（例：m.room.message）
+permPickCommonEvent: よく使うイベント
+permAddUser: ユーザーの個別設定を追加
+permUserIDPlaceholder: "Matrix ID（例：@user:example.org）"
+permPickMember: ルームメンバー
+permAdd: 追加
+permRemove: 個別設定を削除
+permPresets: プリセットを選択
+permDiscard: 破棄
+permSave: 保存
+permSaved: 権限を保存しました
+permNoEventOverrides: イベントの個別設定はありません
+permNoUserOverrides: ユーザーの個別設定はありません
+permSelfDemoteWarn: 警告：自分の権限レベルを下げると、権限を編集できなくなる場合があります。
+permInvalidNumber: "「{field}」の権限レベルが無効です。"
+permDuplicateEvent: このイベントタイプはすでに追加されています。
+permDuplicateUser: このユーザーはすでに追加されています。
+permCannotAddCreator: ルーム作成者はすでにすべての権限を持っています。
+detailsPackItems: "{count, plural, other {# 件の項目}}"
+detailsPackItemsLoaded: "{items} · 登録済み"
+detailsPackLoad: 登録
+detailsPackUnload: 登録を解除
+detailsPackUpdateFailed: "パックを更新できませんでした：{err}"
+detailsPackLoadedToast: "{name} を登録しました"
+detailsPackUnloadedToast: "{name} の登録を解除しました"
+detailsCustomEmojiPacks: ステッカーパック
+detailsPackCount: "{count, plural, other {# 個のパック}}"
+detailsYourRole: 自分の役割
+detailsYourProfile: 自分のプロフィール
+roomProfileChooseAvatar: このルームでの自分のアバターを選択
+roomProfileNameUpdateFailed: "表示名を更新できませんでした：{err}"
+roomProfileAvatarRemoved: このルームでの自分のアバターを削除しました
+roomProfileAvatarUpdateFailed: "このルームでの自分のアバターを更新できませんでした：{err}"
+roomProfileAvatarRemoveFailed: "このルームでの自分のアバターを削除できませんでした：{err}"
+roomProfileUseAccount: アカウントのプロフィールを使用
+roomProfileMatchesAccount: アカウントと一致しています
+roomProfileApply: 適用
+roomProfileResetToast: ルームのプロフィールをアカウントの内容で更新しました
+roomProfileResetFailed: "ルームのプロフィールを更新できませんでした：{err}"
+detailsCreator: 作成者
+detailsCreatorLabel: "作成者 {name}"
+detailsCreated: 作成日時
+detailsRoomVersion: ルームバージョン
+detailsVersionValue: "バージョン {version}"
+detailsVersionUnknown: 不明
+detailsConfirmLeave: 退出を確認
+detailsLeaveSpace: スペースから退出
+detailsSaveChanges: 変更を保存
+detailsStartingDM: ダイレクトメッセージを開始中…
+detailsStartDMFailed: "ダイレクトメッセージを開始できませんでした：{err}"
+detailsUserUnavailable: ユーザーの詳細情報がありません
+detailsProfileUnavailable: プロフィールを利用できません
+detailsPresenceOnline: オンライン
+detailsPresenceIdle: 退席中
+detailsPresenceOffline: オフライン
+detailsUserID: ユーザー ID
+detailsCopyUserID: ユーザー ID をコピー
+detailsRoleInRoom: ルーム内の役割
+detailsMutualRooms: 共通のルーム
+detailsAdminSessions: サーバーが認識しているセッション
+detailsAdminSessionsEmpty: セッションがありません
+detailsMutualRoomsCount: "共通のルーム（{count}）"
+detailsMutualRoomsLoading: 共通のルームを読み込み中…
+detailsMutualRoomsEmpty: 共通のルームがありません
+detailsMutualRoomsLoadFailed: 共通のルームを読み込めませんでした
+detailsMutualRoomsShowAll: "残り {count} 件を表示"
+detailsMutualRoomsShowFewer: 表示を減らす
+detailsLocalTime: 現地時刻
+detailsLocalTimeWeekday: "{t, date, ::E} {t, time, short}"
+detailsTimeZoneOffset: "{tz}（{offset}）"
+detailsRoleMember: メンバー
+detailsRoleModerator: モデレーター
+detailsRoleAdmin: 管理者
+detailsRoleLabel: 役割
+detailsRoleUpdateFailed: "役割を更新できませんでした：{err}"
+detailsRoleUpdated: "{name} の役割を {role} に設定しました"
+detailsPowerLevelLabel: 権限レベル
+detailsPowerLevelPlaceholder: 整数（例：0、50、-1）
+detailsPowerLevelUpdated: "{name} の権限レベルを {level} に設定しました"
+detailsMuteDesc: ルームから除外せずにメッセージの送信を禁止します。
+detailsUnmuteDesc: このルームでのメッセージ送信を再び許可します。
+detailsMutedToast: "{name} をミュートしました"
+detailsUnmutedToast: "{name} のミュートを解除しました"
+detailsMuteFailed: "ミュートできませんでした：{err}"
+detailsUnmuteFailed: "ミュートを解除できませんでした：{err}"
+detailsKickDesc: このメンバーをルームから除外します。
+detailsBanDesc: ルームから除外し、再参加を禁止します。
+detailsModeration: モデレーション
+detailsEncryptionSecurity: 暗号化とセキュリティ
+detailsVerificationStatus: 検証状態
+detailsCheckingDevices: デバイスを確認中…
+detailsIdentityKeyChanged: アイデンティティ鍵が変更されました
+detailsIdentityStatus: アイデンティティの状態
+detailsMasterKey: マスター鍵
+detailsCopyMasterKey: マスター鍵をコピー
+detailsCopiedMasterKey: マスター鍵をコピーしました
+detailsIdentityKeyChangedTitle: アイデンティティ鍵の変更
+detailsIdentityKeyChangedDesc: このユーザーの新しい鍵を検証した場合は、信頼をリセットしてください。
+detailsTrustNewKey: 新しい鍵を信頼
+detailsVerifyUser: ユーザーを検証
+detailsVerifyUserDesc: ダイレクトメッセージで検証リクエストを送信します。
+detailsResetTrustFailed: "鍵の信頼をリセットできませんでした：{err}"
+detailsTrustedUpdatedKey: 更新されたアイデンティティ鍵を信頼しました
+detailsDevicesVerifiedSummary: "{total, plural, other {# 台のデバイスのうち {verified} 台が検証済み}}"
+detailsDeviceSub: "{deviceID} · {trust}"
+detailsDirectMessage: ダイレクトメッセージ
+detailsStartDirectChat: ダイレクトメッセージを開始
+
+# Additional date/time formats
+dateTimeFull: "{t, date, ::yMMMd} {t, time, short}"
+dateTimeSeconds: "{t, date, ::yMMMd} {t, time, medium}"
+
+# Chat & composer
+chatNewMessages: "{count, plural, other {# 件の新着メッセージ}}"
+chatTypingOne: "{user} が入力中…"
+chatTypingTwo: "{user1} と {user2} が入力中…"
+chatTypingMany: 複数人が入力中…
+chatEditFailed: "メッセージの編集に失敗しました：{err}"
+chatSendAsGallery: ギャラリーとして送信
+chatUploadFailedFirst: 失敗したアップロードを先に削除または再試行してください
+chatUploadWait: アップロードが完了するまでお待ちください
+chatSendFailed: "送信に失敗しました：{err}"
+chatSendStickerFailed: "ステッカーの送信に失敗しました：{err}"
+chatPinUpdateFailed: "ピン留めメッセージを更新できませんでした：{err}"
+chatMessageUnpinned: メッセージのピン留めを解除しました
+chatMessagePinned: メッセージをピン留めしました
+chatJumpToPinned: ピン留めメッセージへ移動
+chatJumpToServerNotice: お知らせへ移動
+chatKnockRequests: "{count, plural, other {# 人が参加をリクエストしています}}"
+chatReviewKnockRequests: 確認
+chatPinnedTitle: ピン留めメッセージ
+chatPinnedTitleOf: "ピン留めメッセージ（{index}/{total}）"
+chatAllPinned: すべてのピン留めメッセージ
+chatHidePinned: ピン留めメッセージを非表示
+chatBackToRooms: ルーム一覧に戻る
+chatRoomDetails: ルームの詳細
+chatServerNoticesRoom: ホームサーバーからの公式のお知らせ
+chatSearchMessages: このルームを検索
+chatJumpToDate: 日付へ移動
+chatMoreActions: その他の操作
+chatHeaderMoveToStart: 先頭に移動
+chatHeaderMoveToEnd: 末尾に移動
+chatJumpingToDate: メッセージを読み込み中…
+chatNoMessagesTitle: メッセージがありません
+chatNoMessagesDesc: このルームのメッセージがここに表示されます。
+chatLoadingEarlier: 以前のメッセージを読み込み中…
+chatLoadingNewer: 新しいメッセージを読み込み中…
+chatNoEarlier: これ以前のメッセージはありません
+chatJumpToNew: 新着メッセージへ移動
+chatJumpToMention: "{count, plural, other {メンションへ移動（未読 {count} 件）}}"
+chatJumpToLatest: 最新のメッセージへ移動
+chatGoToBottom: 一番下へ移動
+chatJumpBack: 戻る
+chatJumpBackTooltip: 元の位置に戻る
+chatJumpBackToMessage: "{preview} に戻る"
+chatUnreadDivider: 未読メッセージ
+chatUnreadLoadFailed: 最初の未読メッセージを読み込めませんでした
+chatDropTitle: ファイルをドロップしてアップロード
+chatDropDesc: 離すとこのメッセージに添付されます。
+chatReplyingTo: 返信先
+chatReplyingToLabel: "{name} への返信"
+chatJumpToReplied: 返信元のメッセージへ移動
+chatJumpToMessage: メッセージへ移動
+chatCancelReply: 返信をキャンセル
+chatDismissWarning: 閉じる
+chatEmoteChoiceTitle: "「:{shortcode}:」で送信する画像を選択"
+chatEmoteChoiceSendPlain: プレーンテキストとして送信
+chatJumpToEdited: 編集中のメッセージへ移動
+chatEditingMessage: "メッセージを編集中：{body}"
+chatEditingCaption: "キャプションを編集中：{body}"
+chatCancelEdit: 編集をキャンセル
+chatCancelEditTooltip: 編集をキャンセル（Esc）
+chatAttachTooltip: 追加
+NSCameraUsageDescription: Crychic はビデオ通話でカメラを使用します。
+NSMicrophoneUsageDescription: Crychic は音声通話とボイスメッセージでマイクを使用します。
+chatVoiceRecord: ボイスメッセージを録音
+chatVoiceDiscard: 録音を破棄
+chatVoiceSend: ボイスメッセージを送信
+chatVoiceTooShort: ボイスメッセージが短すぎます
+chatVoiceInterrupted: システムにより録音が停止されました
+chatVoiceLimit: "録音時間が上限の {minutes} 分に達しました"
+chatVoiceMicDenied: マイクへのアクセスがオフになっています。システム設定で許可してください。
+chatVoiceMicBusy: マイクは別のアプリで使用中です
+chatVoiceMicUnavailable: 利用可能なマイクがありません
+chatVoiceFailed: "録音を開始できませんでした：{err}"
+chatMessagePlaceholder: "{room} にメッセージを送信"
+chatWriteMessage: メッセージを入力
+chatEmojisStickers: 絵文字とステッカー
+chatShowKeyboard: キーボードを表示
+chatSaveEdit: 編集を保存
+chatSendMessage: メッセージを送信
+chatSendTooltip: メッセージを送信（Ctrl+Enter で書式なし送信）
+chatSendTooltipShiftEnter: メッセージを送信（Shift+Enter、書式なし送信は Ctrl+Enter）
+chatOrigMsgNotLoaded: 元のメッセージが読み込まれていません
+chatOrigMsgNotFound: 履歴に元のメッセージが見つかりません
+chatOrigMsgCannotView: 元のメッセージを表示できません
+
+# Send later
+chatSendLater: 後で送信…
+sendLaterTitle: 後で送信
+sendLaterTime: 時刻
+sendLaterSchedule: 送信を予約
+sendLaterSummary: "{t, date, ::yMMMEd} {t, time, short} に送信"
+sendLaterEncryptedNote: メッセージが送信される前にこの暗号化済みルームに参加したユーザーは、このメッセージを読むことができません。
+chatScheduleFailed: "メッセージの送信を予約できませんでした：{err}"
+
+# Scheduled messages
+chatScheduledCount: "{count, plural, other {# 件の予約済みメッセージ}}"
+chatScheduledFailedCount: "{count, plural, other {# 件を送信できませんでした}}"
+chatScheduledShow: 予約済みのメッセージを表示
+scheduledTitle: 予約済みのメッセージ
+scheduledWhenToday: "今日 {t, time, short}"
+scheduledWhenTomorrow: "明日 {t, time, short}"
+scheduledWhenDate: "{t, date, ::MMMEd} {t, time, short}"
+scheduledFailed: 送信できませんでした
+scheduledSendNow: 今すぐ送信
+scheduledEdit: 編集
+scheduledCancel: 送信をキャンセル
+scheduledRemove: 削除
+scheduledEditDraftBusy: 予約済みのメッセージを編集する前に、下書きを送信またはクリアしてください
+scheduledActionFailed: "予約済みのメッセージを変更できませんでした：{err}"
+
+# Messages & timeline
+msgAttachmentTitle: 添付ファイル
+msgAudioFile: 音声ファイル
+msgVoicePlay: ボイスメッセージを再生
+msgVoicePause: ボイスメッセージを一時停止
+msgVoicePlayFailed: ボイスメッセージを再生できませんでした
+msgVideoFile: 動画ファイル
+msgFileAttachment: 添付ファイル
+msgOpenTarget: "{target} を開く"
+msgLocation: 位置情報
+msgLocationOfUser: "{name} の位置情報"
+msgLocationDescriptionCoordinates: "{description} · {coordinates}"
+msgLocationOpenMap: 地図で開く
+msgPoll: アンケート
+msgPollEnded: アンケート終了
+msgPollChooseUpTo: "{count, plural, other {最大 # 件を選択できます}}"
+msgPollVotes: "{count, plural, other {# 票}}"
+msgPollVoters: "{count, plural, other {# 人が投票}}"
+msgPollVotesWithNote: "{votes} · {note}"
+msgPollResultsAtEnd: アンケート終了後に結果を表示
+msgPollVoteToSee: 投票すると結果を表示
+msgPollFinalResults: "{count, plural, other {最終結果 · # 人が投票}}"
+msgPollEnd: アンケートを終了
+msgPollVoteFailed: "投票に失敗しました：{err}"
+msgPollEndFailed: "アンケートの終了に失敗しました：{err}"
+pollCreate: アンケートを作成
+pollCreateButton: 作成
+pollQuestion: 質問
+pollAnswers: 選択肢
+pollAnswerNumber: "選択肢 {number}"
+pollRemoveAnswer: "選択肢 {number} を削除"
+pollAddAnswer: 選択肢を追加
+pollShowResults: 投票中に結果を表示
+pollShowResultsDesc: オフにすると、アンケート終了まで投票結果は非表示になります。
+pollSeveralAnswers: 複数選択を許可
+pollCreateFailed: "アンケートの作成に失敗しました：{err}"
+msgServerNoticeMonthlyActiveUserLimit: このサーバーは月間アクティブユーザーの上限に達しました。
+msgServerNoticeUsageLimit: このサーバーは利用上限に達しました。
+msgServerNoticeContactAdmin: サーバー管理者に連絡
+msgLocationOpenMapLabel: "{location} を地図で開く"
+msgLocationCopyCoordinates: 座標をコピー
+msgLocationCopiedCoordinates: 座標をコピーしました
+msgOpenHostURL: "{host} を開く\n{url}"
+msgCautionDisguisedLink: リンクのテキストに表示されているアドレスと、実際のリンク先が異なります。
+msgCautionFakeMention: メンションのテキストに表示されているユーザーまたはルームと、実際のリンク先が異なります。
+msgCautionExternalImage: 外部サイトの画像がブロックされました。
+linkConfirmTitle: リンクを開きますか？
+linkConfirmBody: "このリンクは「{shown}」と表示されていますが、別のアドレスを開きます："
+msgMentionLabel: "{name} をメンション"
+msgEmote: "* {actor} {action}"
+msgForwardGenericActor: 送信者
+msgForwardedFrom: "{sender} から転送"
+msgForwardedFromRoom: "{room} の {sender} から転送"
+msgForwardedMessage: 転送されたメッセージ
+msgForwardOriginallySent: "元の送信日時：{time}"
+msgCopyLink: リンクをコピー
+msgCopiedLink: リンクをコピーしました
+msgReactionUpdateFailed: "リアクションの更新に失敗しました：{err}"
+msgJumpToMessage: メッセージへ移動
+msgMenuMore: その他
+msgMenuStickerPack: ステッカーパック
+msgReply: 返信
+msgEdit: 編集
+msgCopyText: テキストをコピー
+msgCopied: コピー済み
+msgCopiedMessage: メッセージをコピーしました
+msgCopyMessageLink: メッセージのリンクをコピー
+msgCopiedMessageLink: メッセージのリンクをコピーしました
+msgProperties: ソースを表示
+msgSelect: 選択
+msgSelectCount: "{count, plural, other {# 件選択中}}"
+msgSelectCopy: コピー
+msgSelectCopyConversation: 会話をコピー
+msgSelectExportImage: 生成
+msgSelectGenerateImage: 画像を生成
+msgSelectCancel: 選択をキャンセル
+msgSelectExportFailed: 画像をエクスポートできませんでした
+msgSelectCopied: "{count, plural, other {# 件のメッセージをコピーしました}}"
+msgDelete: 削除
+msgViewUserDetails: ユーザーの詳細を表示
+msgRoomUpdates: "{count, plural, other {# 件のルーム更新}}"
+msgExpandRoomUpdates: ルーム更新を展開
+msgCollapseRoomUpdates: ルーム更新を折りたたむ
+msgHide: 非表示
+msgRetryFailed: "再試行に失敗しました：{err}"
+msgCancelFailed: "キャンセルに失敗しました：{err}"
+msgRetrySend: 送信を再試行
+msgCancelSend: 送信をキャンセル
+msgSending: 送信中
+msgSendingEllipsis: 送信中…
+msgFailedToSend: 送信に失敗しました
+msgSendAborted: 送信をキャンセルしました
+msgSendAbortedHint: それでもメッセージは配信される可能性があります。
+msgRetry: 再試行
+msgPin: ピン留め
+msgUnpin: ピン留めを解除
+msgEdited: 編集済み
+msgEditedAt: "{time} に編集済み"
+msgKeysSharedBy: "{user} が鍵を共有"
+msgSenderDeviceInsecure: 所有者が検証していないデバイスから送信されました。
+msgUnconfirmedAuthenticity: このデバイスでは、このメッセージの真正性を確認できません。
+msgRepliedUserLabel: "返信先ユーザー {name}"
+msgCustomReactionCount: "カスタムリアクション {count}"
+msgReactionCount: "リアクション {emoji} {count}"
+threadReplyCount: "{count, plural, other {# 件の返信}}"
+threadTitle: スレッド
+threadBack: チャットに戻る
+threadOpen: スレッドを開く
+threadReplyPlaceholder: スレッドに返信
+msgReplyInThread: スレッドで返信
+msgForward: 転送
+threadsTitle: スレッド
+threadsFilterAll: すべて
+threadsFilterMine: 自分のスレッド
+threadsFilterUnread: 未読
+threadsMarkAllRead: すべてのスレッドを既読にする
+threadsEmpty: スレッドはまだありません
+threadsEmptyMine: 参加しているスレッドはありません
+threadsEmptyUnread: 未読のスレッドはありません
+threadsLoadFailed: スレッドを読み込めませんでした
+threadsRetry: 再試行
+msgViewStickerLabel: ステッカーを表示
+msgViewSticker: ステッカーを表示
+msgAddingStickerPack: 登録中…
+msgAddedStickerPack: ステッカーパックを登録しました
+
+# Modals & image editor
+modalJoinedTarget: "{target} に参加しました"
+modalJoinButton: 参加
+detailsRequestToJoin: 参加をリクエスト
+detailsKnockMessage: メッセージ
+detailsKnockMessagePlaceholder: 任意
+detailsKnockSent: リクエスト送信済み
+detailsKnockSentToast: "{target} への参加をリクエストしました"
+detailsKnockNeeded: "{target} は参加リクエストのみ受け付けています"
+detailsWithdrawKnock: リクエストを取り下げる
+detailsKnockWithdrawn: "{target} への参加リクエストを取り下げました"
+detailsWithdrawKnockFailed: "リクエストを取り下げられませんでした：{err}"
+previewBannerNotJoined: このルームにはまだ参加していません
+previewHistoryLoading: メッセージを読み込み中…
+previewHistoryMembersOnly: ここのメッセージを読めるのはメンバーのみです
+previewHistoryLoadFailed: メッセージを読み込めませんでした
+previewHistoryEmpty: 表示するメッセージがありません
+previewHistoryRetryEarlier: 以前のメッセージの読み込みを再試行
+modalSearchFailed: "検索に失敗しました：{err}"
+modalSearchTabLocal: ローカル
+modalSearchTabServer: サーバー
+modalRecentMentions: 最近のメンション
+modalLoading: 読み込み中…
+modalNoMentions: 最近のメンションはありません
+modalNoMatchingMessages: 一致するメッセージがありません
+modalEditSaveFailed: "編集を保存できませんでした：{err}"
+modalUpdatedImage: 画像を更新しました
+modalEncodeImageFailed: 画像をエンコードできませんでした
+modalAddedEditedImage: 編集した画像をメッセージ入力欄に追加しました
+modalImagePreview: 画像プレビュー
+modalImageTitle: 画像
+modalVideoPlayer: 動画プレーヤー
+modalVideoFailed: この動画を再生できません
+modalImageFailed: この画像を表示できません
+modalEditImage: 画像を編集
+modalZoomOut: ズームアウト
+modalResetZoom: ズームをリセット
+modalResetZoomTitle: ズームをリセット
+modalZoomIn: ズームイン
+modalEnterFullscreen: 全画面表示
+modalExitFullscreen: 全画面表示を終了
+modalOriginalResLabel: 元の解像度
+modalOriginalResTooltip: 元のフル解像度で読み込む
+modalOriginalWithDim: "オリジナル（{w}×{h}）"
+modalOriginal: オリジナル
+modalSavingImage: 画像を保存中
+modalSaveVideo: 動画を保存
+modalSavingVideo: 動画を保存中
+modalSaveImage: 画像を保存
+modalSendImage: 画像を送信
+modalAddedImageToComposer: 画像をメッセージ入力欄に追加しました
+modalRefreshMedia: 更新
+modalColorLabel: "色：{name}"
+editorColorRed: 赤
+editorColorYellow: 黄
+editorColorGreen: 緑
+editorColorBlue: 青
+editorColorWhite: 白
+editorColorBlack: 黒
+editorBrushSmall: ブラシ（小）
+editorBrushMedium: ブラシ（中）
+editorBrushLarge: ブラシ（大）
+editorToolDraw: 描画
+editorToolBlur: ぼかし
+editorToolMosaic: モザイク
+editorToolCrop: 切り抜き
+editorRotateLeft: 左に回転
+editorRotateRight: 右に回転
+editorUndo: 取り消す
+editorApplyCrop: 切り抜きを適用
+editorDone: 完了
+modalPrevMedia: 前へ
+modalNextMedia: 次へ
+modalJumpToMsgChat: チャット内のメッセージへ移動
+modalDeleteFailed: "メッセージの削除に失敗しました：{err}"
+modalDeleteTitle: メッセージの削除
+modalDeleteDesc: このメッセージはルーム内の全員に対して完全に削除されます。
+modalEndPollTitle: アンケートを終了しますか？
+modalEndPollDesc: 最終結果が全員に表示され、以降は投票できなくなります。
+modalDeleteReasonPlaceholder: このメッセージを削除する理由
+modalForwardTitle: メッセージの転送
+globalSearchTitle: 検索
+globalSearchPlaceholder: ルーム、ユーザー、コマンド、設定を検索
+globalSearchRoomsPlaceholder: ルームを検索
+globalSearchPeoplePlaceholder: ユーザーを検索
+globalSearchCommandsPlaceholder: コマンドと設定を検索
+globalSearchMessagesPlaceholder: メッセージを検索
+globalSearchJoined: 参加済み
+globalSearchOtherServer: 他のサーバー
+globalSearchRemoveServer: "{server} を削除"
+globalSearchNetwork: ネットワーク
+globalSearchNetworkMatrix: Matrix
+globalSearchNetworkAll: すべてのネットワーク
+globalSearchScopeRooms: ルーム
+globalSearchScopePeople: ユーザー
+globalSearchScopeMessages: メッセージ
+globalSearchNoPeople: ユーザーが見つかりません
+globalSearchPeopleFailed: "ユーザーを検索できませんでした：{err}"
+globalSearchPublic: 公開ルーム
+globalSearchNoPublic: 公開ルームが見つかりません
+globalSearchPublicFailed: "公開ルームを読み込めませんでした：{err}"
+globalSearchModeAll: すべて
+globalSearchScopeCommands: コマンド
+globalSearchRecent: 最近
+globalSearchSpaces: スペース
+globalSearchSpace: スペース
+globalSearchSettings: 設定
+globalSearchRoomAddress: ルームアドレス
+globalSearchRoomWith: "{name} とのルーム"
+globalSearchFindPublic: "公開ルームから「{query}」を検索"
+globalSearchFindPeople: "ユーザーディレクトリーから「{query}」を検索"
+globalSearchFindMessages: "メッセージから「{query}」を検索"
+globalSearchShowMore: さらに表示
+globalSearchNoResults: 結果なし
+globalSearchKindAll: ルームとスペース
+globalSearchFilter: フィルター
+globalSearchServer: サーバー
+globalSearchAddServer: サーバーを追加…
+globalSearchMessageSource: 検索対象
+globalSearchSource: 検索元
+globalSearchPublicRoomsAction: 公開ルームを検索…
+globalSearchPublicBadge: 公開
+globalSearchTipServers: ヒント：検索サーバーの管理先
+globalSearchHintOr: または
+globalSearchHintTabFilter: でフィルター
+globalSearchRoomPlaceholder: メッセージやメンバーを検索
+globalSearchUserPlaceholder: ルームやメッセージを検索
+settingsSearchServers: 検索サーバー
+settingsSearchServersDefault: ホームサーバー
+settingsSearchServersAdd: サーバーを追加
+settingsSearchServersInvalid: 有効なサーバー名を入力してください（例：matrix.org）。
+modalForwardTitleCount: "{count, plural, other {# 件のメッセージの転送}}"
+modalForwardSearchPlaceholder: ルームを検索
+modalForwardNoRooms: 転送先のルームがありません
+modalForwardButton: 転送
+modalForwardedTo: "{room} に転送しました"
+modalShareSchemeTitle: カラースキームの共有
+modalShareNoRooms: 共有先のルームがありません
+modalShareButton: 送信
+modalSharedTo: "{room} に送信しました"
+modalMsgPropsTitle: メッセージのプロパティ
+modalUserPropsTitle: ユーザーのプロパティ
+modalEventID: イベント ID
+modalCopiedEventID: イベント ID をコピーしました
+modalSender: 送信者
+modalSenderLabel: "送信者：{name}"
+modalPreviousSender: "前回の設定者：{user}"
+modalTimestamp: タイムスタンプ
+modalType: 種類
+modalTypeEncrypted: "{type}（暗号化済み）"
+modalEventSource: イベントソース
+modalTabDecrypted: 復号済み
+modalTabOriginal: オリジナル
+modalCopySource: ソースをコピー
+modalCopiedSource: イベントソースをコピーしました
+sourceCopied: ソースをコピーしました
+modalShortcodeEmpty: ショートコードを入力してください。
+modalNotConnected: 接続されていません。
+modalSavedStickerPack: ステッカーを個人パックに保存しました
+modalSavedEmojiPack: ":{shortcode}: を個人パックに保存しました"
+modalSaveEmojiDesc: このカスタム絵文字をどのルームでも使えるように、ショートコードを設定してください。
+modalSavePersonalDesc: ショートコードを設定し、個人コレクション内でのこの画像の用途を選択してください。
+modalSaveUsageSticker: ステッカー
+modalSaveUsageEmoji: カスタム絵文字
+modalSaveUsageBoth: 両方
+modalSavedPersonalPack: ":{shortcode}: を個人コレクションに保存しました"
+modalShortcodeLabel: ショートコード
+modalSave: 保存
+modalLeftTarget: "{name} から退出しました"
+modalLeftAndForgotTarget: "{name} から退出し、アカウントから削除しました"
+modalLeaveRoomTitle: ルームから退出しますか？
+modalLeaveSpaceTitle: スペースから退出しますか？
+modalLeaveRoomConfirm: "本当に {name} から退出しますか？"
+modalLeaveAlsoForgetRoom: ルームもアカウントから削除
+modalLeaveAlsoForgetSpace: スペースもアカウントから削除
+modalLeaveAlsoForgetDesc: アカウントから履歴を完全に削除します。
+modalLeaveAutoForgetRoom: このサーバーでは、退出時にルームがアカウントから自動的に削除されます。履歴は復元できません。
+modalLeaveAutoForgetSpace: このサーバーでは、退出時にスペースがアカウントから自動的に削除されます。履歴は復元できません。
+roomForget: ルームを忘れる
+spaceForget: スペースを忘れる
+roomRejoin: 再参加
+roomRejoined: "{name} に再参加しました"
+roomRejoinFailed: "再参加できませんでした：{err}"
+modalForgetRoomTitle: ルームをアカウントから削除しますか？
+modalForgetSpaceTitle: スペースをアカウントから削除しますか？
+modalForgetRoomConfirm: "{name} をアカウントから完全に削除しますか？履歴を読めなくなります。"
+modalForgotTarget: "{name} をアカウントから削除しました"
+modalPinnedTitle: ピン留めされたメッセージ
+modalNoPinned: このルームにピン留めされたメッセージはありません
+modalUnpinMessage: メッセージのピン留めを解除
+
+# Browser login callback page
+authCallbackSignedInTitle: ログイン完了
+authCallbackFailedTitle: ログイン失敗
+authCallbackSuccess: Crychic にログインしました。このタブは閉じることができます。
+authCallbackCancelled: "認証がキャンセルされました：{reason}"
+authCallbackStateMismatch: 認証状態が一致しません。もう一度お試しください。
+authCallbackMissingCode: 認可コードが見つかりません。
+authCallbackMissingToken: ログイントークンがありません。
+
+# Startup
+startupLockedTitle: ローカルデータがロックされています
+startupUnlockRetryAll: ロック解除を再試行
+startupUnlockPermissionToast: ロックを解除できませんでした。システムのセキュアストレージの権限を確認して、もう一度お試しください。
+accountSwitcherUnlock: ロック解除
+lockedAccountRemove: ローカルデータを削除
+lockedAccountRemoveTitle: ローカルデータを削除しますか？
+lockedAccountRemoveDesc: "このデバイスから {account} のローカルデータを削除しますか？サーバー上のアカウントはそのまま残り、後から再度ログインできます。"
+lockedAccountRemoveConfirm: ローカルデータを削除
+lockedAccountRemoveFailed: ローカルデータを削除できませんでした。
+startupUnlocking: ローカルデータのロックを解除中…
+startupUnlockFailed: ローカルデータのロックを解除できませんでした
+startupUnlockFailedDesc: システムのセキュアストレージへのアクセスを許可してから、もう一度お試しください。
+startupUnlockPassphraseDesc: このデバイス上のアカウントのロックを解除するには、パスフレーズを入力してください。
+startupUnlockPassphraseAction: ロックを解除
+startupUnlockPassphraseFailed: ローカルデータのロックを解除できませんでした。もう一度お試しください。
+startupDowngradeTitle: より新しいデータが見つかりました
+startupDowngradeVersionDesc: "このデータは現在のバージョン（{current}）より新しい Crychic {required} で最後に開かれました。ダウングレードには対応していません。続行するには Crychic をアップデートしてください。"
+startupDowngradeDataDesc: "このデータは {current} より新しいバージョンの Crychic で作成または更新されました。ダウングレードには対応していません。続行するには Crychic をアップデートしてください。"
+startupDowngradeGenericDesc: このデータはより新しいバージョンの Crychic で作成または更新されました。ダウングレードには対応していません。続行するには Crychic をアップデートしてください。
+startupDowngradeContinue: このまま続行
+commonRetry: 再試行
+commonQuit: 終了
+
+# Unexpected exit
+lastExitToast: 前回、Crychic が予期せず終了しました
+lastExitSave: レポートを保存…
+lastExitSaveFailed: "レポートを保存できませんでした：{err}"
+settingsSecurityGroupStatus: セキュリティの状態
+settingsSecurityGroupDevice: デバイスのストレージ
+settingsSecurityLocalEncryption: データの暗号化
+settingsSecurityLocalEncryptionOff: 保存されたメッセージとキャッシュをシステムのセキュアストレージで暗号化します
+settingsSecurityLocalEncryptionOffPassphrase: 保存されたメッセージとキャッシュをパスフレーズで暗号化します
+settingsSecurityLocalEncryptionOn: 保存されたメッセージとキャッシュは暗号化されています
+settingsSecurityLocalEncryptionUnavailable: システムのセキュアストレージは利用できません
+settingsSecurityLocalEncryptionLocked: この設定を変更する前に、ロックされたアカウントのロックを解除するか、アカウントを削除してください。
+settingsSecurityLocalEncryptionEnableTitle: 保存データを暗号化しますか？
+settingsSecurityLocalEncryptionDisableTitle: データの暗号化をオフにしますか？
+settingsSecurityLocalEncryptionEnableDesc: Crychic はシステムのセキュアストレージを使って、このデバイスに保存されたメッセージとキャッシュを暗号化します。暗号化中は接続が一時的に停止します。
+settingsSecurityLocalEncryptionEnableDescPassphrase: Crychic はパスフレーズを使って、このデバイスに保存されたメッセージとキャッシュを暗号化します。暗号化中は接続が一時的に停止します。
+settingsSecurityLocalEncryptionDisableDesc: このデバイスに保存されたメッセージとキャッシュは暗号化されずに保存されます。復号中は接続が一時的に停止します。
+settingsSecurityLocalEncryptionEnableAction: 暗号化
+settingsSecurityLocalEncryptionDisableAction: オフにする
+settingsSecurityLocalEncryptionEnabling: 保存データを暗号化しています…
+settingsSecurityLocalEncryptionDisabling: 保存データを復号しています…
+settingsSecurityLocalEncryptionInCall: データの暗号化を変更する前に、現在の通話を終了してください。
+settingsSecurityLocalEncryptionEnabledToast: データの暗号化をオンにしました
+settingsSecurityLocalEncryptionDisabledToast: データの暗号化をオフにしました
+settingsSecurityLocalEncryptionErrSpace: 空きディスク容量が不足しているため、完了できません。
+settingsSecurityLocalEncryptionErrStorage: システムのセキュアストレージにアクセスできません。権限を確認して、もう一度お試しください。
+settingsSecurityLocalEncryptionErrGeneric: データの暗号化を更新できませんでした。
+settingsSecurityLocalCredentials: ログイン情報
+settingsSecurityLocalCredentialsProtected: システムのセキュアストレージで保護されています
+settingsSecurityLocalCredentialsProtectedBy: "{backend} で保護されています"
+settingsSecurityLocalCredentialsPassphrase: パスフレーズで保護されています
+settingsSecurityLocalCredentialsDisabled: セキュアストレージで保護されていません
+settingsSecurityGroupPassphrase: パスフレーズ
+settingsSecurityPassphraseDesc: システムのセキュアストレージの代わりに、独自のパスフレーズでローカルの鍵を保護します。アプリを開くときにパスフレーズの入力を求められます。
+settingsSecurityPassphraseSetup: パスフレーズを設定
+settingsSecurityPassphraseSetupTitle: パスフレーズの設定
+settingsSecurityPassphraseSetupDesc: システムのセキュアストレージの代わりに、独自のパスフレーズでローカルの鍵を保護します。パスフレーズを忘れると、ローカルのデータは復元できません。接続が一時的に停止します。
+settingsSecurityPassphraseSetupAction: パスフレーズを設定
+settingsSecurityPassphraseSettingUp: パスフレーズを設定しています…
+settingsSecurityPassphraseEnabledToast: パスフレーズ保護を有効にしました
+settingsSecurityPassphraseChange: パスフレーズを変更
+settingsSecurityPassphraseChangeTitle: パスフレーズの変更
+settingsSecurityPassphraseChangeDesc: 現在のパスフレーズを入力して、新しいパスフレーズを設定してください。
+settingsSecurityPassphraseChangeAction: パスフレーズを変更
+settingsSecurityPassphraseChanging: パスフレーズを更新しています…
+settingsSecurityPassphraseChangedToast: パスフレーズを更新しました
+settingsSecurityPassphraseDisable: システムストレージに切り替え
+settingsSecurityPassphraseDisableTitle: システムストレージに切り替えますか？
+settingsSecurityPassphraseDisableDesc: パスフレーズを入力して、ローカルの鍵をシステムのセキュアストレージに戻してください。接続が一時的に停止します。
+settingsSecurityPassphraseDisableAction: 切り替える
+settingsSecurityPassphraseDisabling: システムストレージに切り替えています…
+settingsSecurityPassphraseDisabledToast: システムのセキュアストレージに戻しました
+settingsSecurityPassphraseField: パスフレーズ
+settingsSecurityPassphraseCurrent: 現在のパスフレーズ
+settingsSecurityPassphraseNew: 新しいパスフレーズ
+settingsSecurityPassphraseConfirm: パスフレーズ（確認）
+settingsSecurityPassphraseEmpty: パスフレーズを入力してください。
+settingsSecurityPassphraseMismatch: パスフレーズが一致しません。
+settingsSecurityPassphraseWrong: パスフレーズが正しくありません。
+settingsSecurityPassphraseInCall: パスフレーズ保護を変更する前に、現在の通話を終了してください。
+settingsSecurityPassphraseErrGeneric: パスフレーズ保護を更新できませんでした。
+settingsSecurityRefresh: 更新
+settingsSecurityGroupBackend: セキュアストレージバックエンド
+settingsSecurityBackendProvider: バックエンド
+settingsSecurityBackendStore: 保存範囲
+settingsSecurityBackendService: サービス名
+settingsSecurityBackendStatus: 状態
+settingsSecurityBackendAvailable: 利用可能
+settingsSecurityBackendUnavailable: 利用不可
+settingsSecurityGroupCipher: 暗号化パラメーター
+settingsSecurityCipherEngine: エンジン
+settingsSecurityCipherAlgorithm: 暗号方式
+settingsSecurityCipherPageSize: ページサイズ
+settingsSecurityCipherHMAC: HMAC アルゴリズム
+settingsSecurityCipherKDF: KDF アルゴリズム
+settingsSecurityCipherKeyDerivation: 鍵導出
+settingsSecurityCipherInactive: データ暗号化はオフです
+settingsSecurityGroupKeyCustody: 鍵の保管
+settingsSecurityKeyBackend: 鍵ストア
+settingsSecurityKeyStorePassphrase: パスフレーズ
+settingsSecurityKeyPassphrase: パスフレーズで保護
+settingsSecurityKeyProfile: 鍵プロファイル
+settingsSecurityKeyProfileValue: "セキュアストレージプロファイル {id}"
+settingsSecurityKeyLegacyFile: ディスク上に保存（pickle.key）
+settingsSecurityKeyNone: 未初期化
+settingsSecurityGroupDatabases: アカウントのデータベース
+settingsSecurityDbMatrix: メッセージと鍵（matrix.db）
+settingsSecurityDbCache: メディアと翻訳のキャッシュ（cache.db）
+settingsSecurityDbEncrypted: 暗号化済み
+settingsSecurityDbPlaintext: 未暗号化
+settingsSecurityDbMissing: 未作成
+settingsSecurityDbStatusSize: "{status} · {size}"
+settingsSecurityPending: 保留中
+settingsSecurityMatrixEncryption: Matrix 暗号化
+settingsSecurityCrossSigningSetUp: クロス署名は設定済み
+settingsSecurityCrossSigningNotSetUp: クロス署名は未設定
+settingsSecurityMasterKey: アカウントマスター鍵
+settingsSecurityFirstMasterKey: 初回確認時のマスター鍵
+settingsSecuritySelfSigningKey: デバイス署名鍵
+settingsSecurityDeviceKey: このデバイスの鍵
+settingsSecurityMasterKeyChanged: アカウントマスター鍵が変更されました
+settingsSecurityNewMasterKeySigned: このデバイスは新しい鍵に署名済みです
+settingsSecurityNewMasterKeyPending: このデバイスは新しい鍵にまだ署名していません
+settingsSecuritySignatureValid: 署名検証済み
+settingsSecuritySignatureMissing: 署名なし
+settingsSecurityCopyFingerprint: "{keyName} のフィンガープリントをコピー"
+settingsSecurityCopiedFingerprint: フィンガープリントをコピーしました
+settingsSecurityGroupRoomKeys: ルーム鍵
+settingsSecurityRoomKeysDesc: 鍵ファイルを使うと、別のデバイスで暗号化済みのメッセージ履歴を読めるようになります。
+settingsSecurityExportKeys: ルーム鍵をエクスポート
+settingsSecurityImportKeys: ルーム鍵をインポート
+settingsSecurityChooseKeyFile: 鍵ファイルを選択
+settingsSecurityGroupRecovery: 回復
+settingsSecurityRecoveryDesc: 回復鍵を使うと、新しいデバイスで暗号化済みのメッセージを読めるようになります。
+settingsSecurityChangeRecoveryKey: 回復鍵を変更
+settingsSecuritySetUpRecoveryKey: 回復鍵を設定
+settingsSecurityResetEncryption: 暗号化をリセット
+roomKeysExportDesc: このファイルとパスフレーズを持つ人は誰でも、暗号化されたメッセージを読むことができます。
+roomKeysImportDesc: "{file} のパスフレーズを入力してください。"
+roomKeysPassphrase: パスフレーズ
+roomKeysConfirmPassphrase: パスフレーズの確認
+roomKeysPassphraseEmpty: パスフレーズを入力してください。
+roomKeysPassphraseMismatch: パスフレーズが一致しません。
+roomKeysExport: エクスポート
+roomKeysImport: インポート
+roomKeysImported: "ルーム鍵を {total, plural, other {# 件中}} {imported} 件インポートしました"
+
+# Room creation
+createRoomTitle: 新しいルーム
+createRoomSubmit: ルームを作成
+createRoomPublic: 誰でも参加可能
+createRoomEncrypted: エンドツーエンド暗号化
+createRoomNameRequired: ルーム名を入力してください。
+createRoomUncertain: 作成結果が不明です。重複作成を防ぐため、再試行する前にルーム一覧を確認してください。
+createRoomWaiting: ルームを作成しました。同期を待っています…
+createRoomCreated: ルームを作成しました。
+createRoomOpen: ルームを開く
+createSpaceTitle: 新しいスペース
+createSpaceSubmit: スペースを作成
+createSpaceNameRequired: スペース名を入力してください。
+createSpaceWaiting: スペースを作成しました。同期を待っています…
+createSpaceCreated: スペースを作成しました。
+createSpaceOpen: スペースを開く
+createSubspaceTitle: 新しいサブスペース
+createRoomParent: スペース
+createRoomSpaceMembers: "{space} のメンバーが参加できます。"
+createRoomNotAddedToSpace: "作成しましたが、{space} に追加できませんでした：{error}"
+sidebarAddToSpace: スペースに追加
+errSpaceChildForbidden: このスペースのルームを変更する権限がありません。
+errInvalidSpaceChild: このルームはスペースに追加できません。
+spaceAddRoomsTitle: 既存のルームを追加
+spaceAddRoomsAdd: 追加
+spaceAddRoomsAdded: 追加済み
+spaceAddRoomsEmpty: 追加できるルームがありません
+spaceAddRoomFailed: "{room} を追加できませんでした：{error}"
+spaceAddToSpaceTitle: スペースに追加
+spaceAddToSpaceEmpty: 追加先のスペースがありません
+spaceAddToSpaceFailed: "{space} に追加できませんでした：{error}"
+roomAddToSpace: スペースに追加…
+spaceLinkAdmitMembers: スペースのメンバーに参加を許可
+spaceMembersNotAdmitted: "{room} を追加しましたが、{space} のメンバーには引き続き招待が必要です"
+spaceRemoveRoom: "{space} から削除"
+spaceMoveRoomFailed: "{room} を移動できませんでした：{error}"
+spaceRemovedRoom: "{room} を {space} から削除しました"
+spaceRemoveRoomTitle: スペースから削除しますか？
+spaceRemoveRoomConfirm: "{room} は {space} に表示されなくなります。"
+spaceRemoveRevokeMembers: スペースのメンバーに招待を必須にする
+spaceRemoveRoomAction: 削除
+spaceMembersStillAdmitted: "{room} を削除しましたが、{space} のメンバーは引き続き参加できます"
+
+# Image packs
+imagePackManage: ステッカーと絵文字を管理
+imagePackExport: "{name} をエクスポート"
+imagePackExportAction: エクスポート
+imagePackExportFailed: "パックをエクスポートできませんでした：{error}"
+imagePackMissing: このパックは現在利用できません。
+imagePackInvalid: このアーカイブは有効な画像パックではありません。
+imagePackTooLarge: このパックは大きすぎます。
+
+imagePackImport: パックをインポート
+imagePackReplace: パックを置き換え
+imagePackReplaceNamed: "ファイルから {name} を置き換え"
+imagePackImportFailed: "パックをインポートできませんでした：{error}"
+imagePackImported: パックを公開しました
+imagePackReplaces: "{name} を置き換えます"
+imagePackAdded: 追加
+imagePackReplaced: 置き換え
+imagePackRemoved: 削除
+imagePackImportPrivacy: 暗号化されたルームであっても、パックの画像はホームサーバー上に暗号化されずに保存されます。
+
+imagePackTabSubscribed: 登録済み
+imagePackTabPersonal: 個人
+imagePackSourceRoom: 元のルーム
+imagePackOpenRoom: ルームの詳細を開く
+imagePackEmpty: このパックには画像がありません。
+imagePackPersonalTitle: 個人コレクション
+imagePackPersonalEmpty: 保存済みの項目はまだありません。
+imagePackHide: ピッカーから非表示
+imagePackShow: ピッカーに表示
+
+imagePackDelete: パックを削除
+imagePackDeleted: パックを削除しました
+imagePackDeleteNamed: "{name} を削除"
+imagePackDeleteConfirm: "{name} を削除しますか？登録しているユーザーのピッカーに表示されなくなります。"
+imagePackShortcodeTaken: このショートコードはすでにコレクション内で使用されています。
+imagePackShortcodeInvalid: ショートコードは 1 文字以上 100 文字以下で、スペース、コロン、バッククォート、山かっこを含めずに指定してください。
+imagePackNotImage: 選択したファイルはサポートされている画像形式ではありません。
+personalImageAdd: 画像を追加
+personalImagePickTitle: 画像を選択
+personalImagePickFailed: "画像を選択できませんでした：{error}"
+
+stickerSubscriptionsTitle: 登録済みパック
+stickerSubscriptionsEmpty: 登録済みのパックはまだありません。
+stickerSubscriptionUnavailable: "{room}（利用不可）"
+stickerUnsubscribe: "{name} の登録を解除"
+personalImageRemove: "{name} を削除"
+stickerExportProgress: "エクスポート中… {percent}%"
+stickerUploadProgress: "アップロード中… {percent}%"
+stickerPublishing: 公開中…
+stickerOriginalPreview: "元の画像：{name}"
+stickerIncomingPreview: "取り込む画像：{name}"
+translationTitle: 翻訳
+translationStatusOff: オフ
+translationTranslate: 翻訳
+translationHide: 翻訳を非表示
+translationShowOriginal: 原文を表示
+translationShowTranslation: 翻訳を表示
+translationLoading: 翻訳中…
+translationFailed: 翻訳に失敗しました。
+translationCredentials: 翻訳サービスを設定してください。
+translationModel: 翻訳モデルをダウンロードしてください。
+translationUnavailable: 翻訳サービスは利用できません。
+translationLanguageUnsupported: この言語ペアは利用できません。
+translationEnable: メッセージ翻訳を有効にする
+translationDisplayMode: 表示モード
+translationModeReplace: 原文を置き換える
+translationModeBilingual: 原文の下に表示する
+translationTarget: 翻訳先の言語
+translationFollowLanguage: インターフェースの言語に従う
+translationCache: 翻訳をキャッシュに保存
+translationCacheRetention: 翻訳の保持期間
+translationFiveMinutes: 5 分
+translationThirtyMinutes: 30 分
+translationHour: 1 時間
+translationDay: 24 時間
+translationWeek: 7 日間
+translationMonth: 30 日間
+translationCacheClear: キャッシュ済みの翻訳
+translationCacheCleared: 翻訳キャッシュをクリアしました
+translationOffline: オフライン翻訳
+translationOfflineModels: 言語モデル
+translationOfflineModelsDescription: ブリッジ言語として英語が組み込まれています。言語をインストールすると、オフラインで英語との翻訳ができるようになります。
+translationOfflineNoModels: インストール済みの言語はありません
+translationOfflineInstalledSummary: "{count, plural, other {# 件の言語をインストール済み}} · {size}"
+translationOfflineRefresh: 言語リストを更新
+translationOfflineRefreshFailed: 言語リストを更新できませんでした。
+translationOfflineDownload: ダウンロード
+translationOfflineCancel: ダウンロードをキャンセル
+translationOfflineRemove: 削除
+translationOfflineRepair: 修復
+translationOfflineDamaged: モデルファイルが破損しています
+translationOfflineDownloadSize: "ダウンロード（{size}）"
+translationOfflineDownloading: "ダウンロード中… {percent}%"
+translationOfflineInstallFailed: ダウンロードに失敗しました。
+translationOfflineRemoveFailed: モデルを削除できませんでした。
+translationOfflineShowAll: すべての言語を表示
+translationOfflineShowCommon: よく使う言語を表示
+translationOfflineSearchPlaceholder: 言語を検索
+translationOfflineNoMatches: 一致する言語がありません
+translationOfflineUnavailable: オフラインモデルは利用できません。
+translationServiceInfo: 翻訳サービスの情報
+translationServiceDocumentation: ドキュメント
+translationServiceEULA: EULA
+translationOfflineModelSourceSummary: Mozilla Firefox（MPL-2.0）
+translationOfflineModelProject: プロジェクト
+translationOfflineModelProjectName: Mozilla Firefox Translations
+translationOfflineModelLicense: ライセンス
+translationOfflineModelServer: モデルサーバー
+translationOfflineCatalogServer: カタログサーバー
+translationOfflineCopyServer: サーバーアドレスをコピー
+translationOfflineCopiedServer: サーバーアドレスをコピーしました
+translationTestTranslation: 翻訳テスト
+translationOfflineTestPlaceholder: 翻訳するテキストを入力…
+translationOfflineSwapLanguages: 言語を入れ替える
+translationOfflineCopyResult: 翻訳をコピー
+translationOfflineCopiedResult: 翻訳をコピーしました
+translationOfflineClearInput: テキストをクリア
+translationApple: Apple 翻訳
+translationGoogleWeb: Google 翻訳（Web）
+translationEdge: Microsoft Edge 翻訳
+translationGoogleCloud: Google Cloud Translation
+translationAzure: Azure Translator
+translationDeepl: DeepL
+translationDeeplx: DeepLX
+
+translationOllama: Ollama
+translationLMStudio: LM Studio
+translationOpenAICompatible: OpenAI 互換
+translationServiceAddress: サービスアドレス
+translationModelChoice: モデル
+translationRefreshModels: モデルを更新
+translationCredential: アクセスキー
+translationConnected: 接続済み
+translationModelsEmpty: 利用可能なモデルがありません
+translationServiceInvalid: サービス設定を確認してください。
+translationStream: 応答をストリーミング
+translationTestConnection: 接続をテスト
+translationSavedKey: アクセスキーを保存しました
+translationServiceSaved: サービスを保存しました
+translationService: サービス
+translationCacheGroup: 翻訳キャッシュ
+translationSave: 保存
+translationTesting: テスト中…
+translationAPIVersion: API バージョン
+translationProjectID: プロジェクト ID
+translationRegion: リージョン
+translationResourceID: リソース ID
+translationQueryToken: クエリトークン
+translationBearerToken: Bearer トークン
+translationKeySavedPlaceholder: 保存済み（変更しない場合は空欄）
+translationOptionalPlaceholder: 任意
+translationSelectModel: モデルを選択
+translationRoomAction: ルームを翻訳
+translationSource: 翻訳元の言語
+translationAutoDetect: 自動検出
+translationFollowDefault: デフォルトに従う
+translationAutoRoom: このルームを常に翻訳
+translationRoomStart: このルームを翻訳
+translationRoomStop: 翻訳を停止
+translationDisabledHint: メッセージ翻訳はオフになっています。
+translationOpenSettings: 設定を開く
+translationDraftAction: 下書きを翻訳
+translationDraftCancel: 翻訳をキャンセル
+translationDraftTo: "{language} に翻訳"
+translationDraftTarget: 翻訳先の言語
+translationDraftFollowSource: "ルームの言語に従う（{language}）"
+translationDraftOriginal: "原文：{text}"
+translationDraftRestore: 原文に戻す
+translationDraftDismiss: 翻訳の通知を閉じる
+
+# Network & Proxy
+loginProxyAction: プロキシ設定
+networkProxyGroup: プロキシ
+networkProxyMode: プロキシモード
+networkProxyModeSystem: システムに従う
+networkProxyModeManual: 手動
+networkProxyModeOff: オフ
+networkProxyDetected: システムのプロキシ
+networkProxyRefresh: システムのプロキシを更新
+networkProxyDirect: 直接接続
+networkProxyNoneDetected: システムのプロキシは検出されません（直接接続）
+networkProxyBypassed: バイパス（直接接続）
+networkProxySourceEnv: 環境変数
+networkProxySourceSystem: システム
+networkProxySummaryWithSource: "{endpoint}（{source}）"
+networkProxyPACUnsupported: 自動プロキシスクリプト（PAC）には対応していません。直接接続します。
+networkProxyScheme: 種類
+networkProxyHost: ホスト
+networkProxyPort: ポート
+networkProxyUsername: ユーザー名
+networkProxyPassword: パスワード
+networkProxyPasswordSaved: 保存済み（空欄でそのまま使用）
+networkProxyClearPassword: 保存済みパスワードをクリア
+networkProxyBypass: バイパス
+networkProxyBypassPlaceholder: "localhost, 127.0.0.1, ::1"
+networkProxyTest: 接続をテスト
+networkProxyTesting: テスト中…
+networkProxyApply: 適用
+networkProxyApplied: プロキシ設定を適用しました
+networkProxyConnected: "接続済み · {latency}"
+networkProxyErrInvalid: プロキシのホスト、ポート、バイパス設定を確認してください
+networkProxyErrAuth: プロキシの認証に失敗しました
+networkProxyErrConnect: プロキシに接続できませんでした
+networkProxyErrTimeout: 接続がタイムアウトしました
+networkProxyErrTLS: TLS ハンドシェイクに失敗しました
+networkProxyErrUnreachable: 接続先サーバーに到達できません
+networkProxyErrCredential: プロキシのパスワードをセキュアストレージに保存できませんでした
+
+# Multi-account
+accountSwitcherAdd: アカウントを追加
+accountSwitch: アカウントを切り替える
+accountDuplicateToast: "{user} はすでにログインしています"
+accountSessionExpiredToast: "{user} のセッションが終了しました。続けて利用するにはもう一度ログインしてください。"
+reloginTitle: 再ログイン
+reloginIntro: "サーバーによって {user} のセッションが終了されました。続きから利用するには、もう一度ログインしてください。このデバイス上のメッセージと鍵は保持されます。"
+reloginChecking: ログイン方法を確認中
+reloginSignIn: ログイン
+reloginOtherDevice: サーバーがこのデバイスではなく新しいデバイスを作成したため、このデバイスは復元できません。アカウントを削除して、もう一度追加してください。
+reloginOtherUser: "別のアカウントです。{user} としてログインしてください。"
+accountErrDuplicate: このアカウントはすでにログインしています。
+accountErrNotFound: アカウントが見つかりません。
+accountErrPendingNotReady: アカウントのログインが完了していません。
+loginAddAccountTitle: アカウントを追加
+loginUnavailableTitle: ログインを開始できませんでした
+loginEncryptionUnavailableDesc: データ暗号化がオンになっていますが、Crychic はシステムのセキュアストレージにアクセスできません。暗号化をオフにすると、このデバイス上のメッセージとキャッシュは暗号化されずに保存されます。
+loginTurnOffEncryption: 暗号化をオフにする
+
+# Calls
+callHeaderAction: 通話
+callStart: 通話を開始
+callJoin: 通話に参加
+callInCall: 通話中
+callLeave: 通話から退出
+callMute: ミュート
+callUnmute: ミュート解除
+callDevices: 音声デバイス
+callMicrophone: マイク
+callSpeaker: スピーカー
+callSystemDefault: システムのデフォルト
+callSettings: 通話設定
+callConnecting: 接続中…
+callReconnecting: 再接続中…
+callRinging: 呼び出し中…
+callDeclinedBy: "{name} が通話を拒否しました"
+callMembers: "{count, plural, other {# 人が通話中}}"
+callIncoming: 着信
+callIncomingFrom: "{sender} が通話を開始しました"
+callAnswer: 応答
+callDecline: 拒否
+callDismiss: 閉じる
+callOpenRoom: ルームを開く
+callFailed: 通話に失敗しました
+callFailedServer: "サーバーに必要な機能（{features}）がないため、通話を利用できません。"
+callFeatureRTC: 通話
+callFeatureSticky: 通話状態の維持
+callFeatureDelayed: 切断時の自動退出
+callFailedNoSFU: サーバーに通話サービスがありません
+callFailedNotEnabled: このルームでは通話が無効になっています
+callFailedAudio: マイクを利用できません
+callFailedDirectDisabled: 通話サーバーを利用できず、このルームではピアツーピア通話も無効になっています
+callFailedNoRelay: サーバーにピアツーピア通話用のリレーサーバーがありません
+callFailedConnection: 通話への接続が切断されました
+callFailedJoin: 通話に参加できませんでした
+callFailedHomeserver: サーバー経由で通話を開始できませんでした
+callFailedToken: "{host} から通話への参加権限を取得できませんでした"
+callFailedCallServer: "通話サーバー {host} に接続できませんでした"
+callFailedMedia: "{host} に接続しましたが、音声が届きません。ネットワークが通話をブロックしている可能性があります。"
+callFailedAnnounce: サーバーが通話への参加を受け付けませんでした
+callFailedAudioBusy: マイクは別のアプリで使用されています
+callFailedAudioDevice: 選択した音声デバイスが接続されていません
+callFailedBecause: "{failure}（原因：{cause}）"
+callCauseUnreachable: 到達不能
+callCauseTimeout: 応答なし
+callCauseCertificate: 信頼できない証明書
+callCauseProxy: プロキシ接続失敗
+callCauseRefused: 接続拒否
+callCauseRateLimited: リクエスト過多
+callCauseServerError: サーバーエラー
+callNoEchoCancel: エコーキャンセルが利用できないため、ヘッドホンを使用してください。
+callPeerMute: 自分側でミュート
+callPeerVolume: 音量
+callPeerMuted: 自分側でミュート中
+callUnknownStreams: 通話の参加者にルームのメンバーではない人がいます。
+callReceiveNoTrack: この人の音声を受信していません。
+callReceiveNoPackets: この人の音声は接続済みですが、データが届いていません。
+callReceiveNoKey: この人の暗号化鍵を待っています。
+callReceiveDecryptFailing: この人の音声を復号できません。
+callSendNotPublished: マイクが通話に接続されていません。
+callSendUnconfirmed: 自分の音声が届いていません。
+callDirectNotice: ピアツーピア通話です。他の参加者に自分の IP アドレスが見えます。
+callRelayedNotice: ピアツーピア通話です。IP アドレスを隠すため、リレーサーバー経由で接続しています。
+callRouteServer: 通話サーバー経由で発信
+callRouteDirect: ピアツーピアで発信
+callRouteRelayed: リレー経由で発信
+callQualityGood: 接続状態は良好です
+callQualityFair: 接続が不安定です
+callQualityPoor: 接続状態が悪いです
+callPushToTalkHint: "{key} を押しながら話してください。"
+callSwitchTitle: 通話を切り替えますか？
+callSwitchBody: "{room} の通話から退出します。"
+callSwitchConfirm: 切り替える
+callShowStage: 通話を表示
+callHideStage: 通話を折りたたむ
+callExpandStage: 通話ビューを展開
+callRestoreStage: チャットと分割表示
+callResizeStage: 通話エリアのサイズを変更
+callLayoutGrid: グリッド表示
+callLayoutSpotlight: スポットライト表示
+callPin: ピン留め
+callUnpin: ピン留めを解除
+callScreenShareBadge: 画面共有
+callYou: 自分
+callNotices: 通話の通知
+callCameraFailed: カメラを使用できませんでした
+callScreenFailed: 画面を共有できませんでした
+callCameraOn: カメラをオンにする
+callCameraOff: カメラをオフにする
+callScreenShareStart: 画面を共有
+callScreenShareStop: 共有を停止
+callScreenAudioOn: システム音声を含める
+callScreenAudioOff: システム音声を除外
+callParticipantsTitle: 通話中
+callSwitchAndAnswer: 切り替えて応答
+callMuteRingtone: 着信音を消音
+callVideoIncoming: ビデオ通話の着信
+callVideoIncomingFrom: "{sender} がビデオ通話を開始しました"
+callStatsTitle: 通話状況
+callStatsDetails: 詳細…
+callStatsTopologySFU: 通話サーバー
+callStatsTopologyMesh: ピアツーピア
+callStatsTopologyHybrid: サーバー + ピアツーピア
+callStatsEncryptionE2EE: エンドツーエンド暗号化済み
+callStatsEncryptionDTLS: 暗号化済みトランスポート
+callStatsEncryptionNone: 未暗号化
+callStatsBitrate: ビットレート
+callStatsPacketLoss: パケットロス
+callStatsJitter: ジッター
+callStatsJitterShort: "ジッター {value}"
+callStatsConnection: 接続
+callStatsAudio: 音声
+callStatsViaProxy: プロキシ経由
+callStatsRelayed: リレー経由
+callStatsDirect: 直接
+callStatsCandHost: 直接
+callStatsCandSrflx: NAT
+callStatsCandPrflx: ピア NAT
+callStatsCandRelay: リレー
+callStatsDropsCount: "{count, plural, other {# 件のドロップ}}"
+callStatsUnderrunsCount: "{count, plural, other {# 件のアンダーラン}}"
+callStatsAudioMono: モノラル
+callStatsAudioStereo: ステレオ
+callStatsAEC: AEC
+callStatsNS: NS
+callStatsAGC: AGC
+callStatsOff: オフ
+callStatsOn: オン
+callStatsDialogTitle: 通話状況とパフォーマンス
+callStatsGroupNetwork: ネットワーク
+callStatsGroupConnection: 接続とセキュリティ
+callStatsGroupServers: 通話サーバー
+callStatsGroupAudio: 音声パイプライン
+callStatsGroupPeers: 参加者
+callStatsAvgPeak: "平均 {avg} · ピーク {peak}"
+callStatsTopology: トポロジー
+callStatsEncryption: 暗号化
+callStatsKeyIndex: "鍵 #{index}"
+callStatsTransport: トランスポート
+callStatsProxy: プロキシ
+callStatsProxyActive: 使用中
+callStatsProxyDirect: 未使用
+callStatsCipher: トランスポート暗号
+callStatsPublishing: 送信中
+callStatsSubscribing: 受信中
+callStatsStreamsCount: "{count, plural, other {# 件のストリーム}}"
+callStatsAudioFormat: 形式とコーデック
+callStatsAudioDevices: デバイス
+callStatsAudioProcessing: 音声処理
+callStatsAudioHealth: バッファーと復元
+callStatsAudioLatency: 音声遅延
+callStatsAudioCounters: "ドロップ {drops} · アンダーラン {underruns}"
+callStatsRecoveryCounters: "FEC {fec} · PLC {plc} · リセット {resets}"
+callStatsNoPeers: リモートのメディアストリームはまだありません
+callStatsBuffer: "バッファー {value}"
+callStatsWaitingKey: 鍵を待機中
+callStatsDecryptErrors: "{count, plural, other {# 件の復号エラー}}"
+callStatsStateConnected: 接続済み
+callStatsStateConnecting: 接続中
+callStatsStateReconnecting: 再接続中
+callStatsStateDisconnected: 切断済み
+callStatsStateFailed: 失敗
+settingsTabVoice: 音声・ビデオ
+settingsCamera: カメラ
+settingsCameraDevice: カメラデバイス
+settingsCameraPreview: プレビュー
+settingsCameraPreviewStop: プレビューを停止
+settingsScreenSharing: 画面共有
+settingsScreenAudio: システム音声を共有
+settingsResolution: 解像度
+settingsFrameRate: フレームレート
+settingsVoiceDevices: デバイス
+settingsVoiceMicTest: マイクをテスト
+settingsVoiceMicTestStop: テストを停止
+settingsVoiceProcessing: 音声処理
+settingsVoiceEcho: エコーキャンセル
+settingsVoiceNoise: ノイズ抑制
+settingsVoiceGain: 自動ゲイン調整
+settingsVoicePeerLevel: 他の参加者の音量を均一化
+settingsVoiceRingtone: 着信音を鳴らす
+settingsVoiceCues: 参加・退出音
+settingsVoiceInputMode: 送信方式
+settingsVoiceActivity: 音声検出
+settingsVoicePushToTalk: プッシュトゥトーク
+settingsVoicePTTKey: プッシュトゥトークのキー
+settingsVoicePTTKeyPress: キーを押してください
+updateCheckFailed: アップデートを確認できませんでした
+updateChecking: 確認中…
+updateUpToDate: 最新の状態です
+updateDownloadFailed: アップデートをダウンロードできませんでした
+updateRowAvailable: "{size} · アップデートが利用可能"
+updateDownload: ダウンロード
+updateInstalling: インストール中…
+updateReadyRow: ダウンロード済み · 再起動で完了します
+updateDetailsTitle: アップデートが利用可能
+updateDetailsCurrent: "現在のバージョン：{current}"
+updateLater: 後で
+updateShowAll: すべて表示
+updateInstallFailed: アップデートをインストールできませんでした
+updateReadyTitle: アップデートの準備完了
+updateReadyBody: アップデートを完了するには Crychic を再起動してください。
+updateInstallOnQuit: 終了時にインストール
+updateRestartNow: 今すぐ再起動
+updateRestart: 再起動
+settingLocked: settings.json で設定済み
+settingOn: オン
+settingOff: オフ
+settingEmpty: 空
+
+# Text input context menu
+inputMenuUndo: 取り消す
+inputMenuRedo: やり直す
+inputMenuCut: カット
+inputMenuCopy: コピー
+inputMenuPaste: ペースト
+inputMenuDelete: 削除
+inputMenuSelectAll: すべてを選択
+inputMenuFormatting: 書式
+inputMenuFormatBold: 太字
+inputMenuFormatItalic: 斜体
+inputMenuFormatStrike: 取り消し線
+inputMenuFormatQuote: 引用
+inputMenuFormatMonospace: 等幅
+inputMenuFormatSpoiler: ネタバレ
+inputMenuFormatLink: リンクを作成
+inputMenuFormatClear: 書式をクリア
