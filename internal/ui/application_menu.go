@@ -156,9 +156,9 @@ func (m appMenu) bar() []desktop.MenuItem {
 		bar = append(bar, desktop.MenuItem{Label: locales.AppName(cx), Items: m.appItems()})
 	}
 	bar = append(bar,
-		desktop.MenuItem{Label: locales.AppMenuFile(cx), Items: m.fileItems()},
+		desktop.MenuItem{Label: desktoplocales.File(cx), Items: m.fileItems()},
 		desktop.MenuItem{Label: desktoplocales.Edit(cx), Items: m.editItems()},
-		desktop.MenuItem{Label: locales.AppMenuView(cx), Items: m.viewItems()},
+		desktop.MenuItem{Label: desktoplocales.View(cx), Items: m.viewItems()},
 		desktop.MenuItem{Label: locales.AppMenuRoom(cx), Items: m.roomItems()},
 		desktop.MenuItem{Label: locales.AppMenuAccount(cx), Items: m.accountItems()},
 	)
@@ -260,7 +260,7 @@ func (m appMenu) editItems() []desktop.MenuItem {
 			OnSelect: m.run(func() { m.a.openRoomMessageSearch(r.id) }),
 		},
 		{Separator: true},
-		{Label: locales.AppMenuSpeech(m.cx), Items: []desktop.MenuItem{
+		{Label: desktoplocales.Speech(m.cx), Items: []desktop.MenuItem{
 			{Role: desktop.MenuStartSpeaking},
 			{Role: desktop.MenuStopSpeaking},
 		}},

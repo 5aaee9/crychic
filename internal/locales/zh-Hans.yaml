@@ -66,11 +66,8 @@ authFailed: 身份验证失败
 
 trayShowApp: 显示 Crychic
 trayQuit: 退出
-appMenuFile: 文件
-appMenuView: 显示
 appMenuRoom: 房间
 appMenuAccount: 账号
-appMenuSpeech: 语音
 appMenuSettings: 设置…
 appMenuNewRoom: 新建房间…
 appMenuNewSpace: 新建空间…

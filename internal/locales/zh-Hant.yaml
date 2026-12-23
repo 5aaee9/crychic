@@ -66,11 +66,8 @@ authFailed: 身份驗證失敗
 
 trayShowApp: 顯示 Crychic
 trayQuit: 退出
-appMenuFile: 檔案
-appMenuView: 顯示方式
 appMenuRoom: 房間
 appMenuAccount: 帳號
-appMenuSpeech: 語音
 appMenuSettings: 設定…
 appMenuNewRoom: 新建房間…
 appMenuNewSpace: 新建空間…

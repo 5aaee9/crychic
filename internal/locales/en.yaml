@@ -136,21 +136,12 @@ authBrowserDesc: Return here when done
 authFailed: Authentication failed
 
 # Application menu
-appMenuFile:
-  message: File
-  description: Title of the menu bar's File menu.
-appMenuView:
-  message: View
-  description: Title of the menu bar's View menu.
 appMenuRoom:
   message: Room
   description: Title of the menu bar's menu of actions on the open room.
 appMenuAccount:
   message: Account
   description: Title of the menu bar's menu that lists and switches accounts.
-appMenuSpeech:
-  message: Speech
-  description: Title of the Edit menu's submenu that reads text aloud.
 appMenuSettings:
   message: Settings…
   description: Menu item that opens the settings window.
