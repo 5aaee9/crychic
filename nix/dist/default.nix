@@ -5,21 +5,10 @@
   nativePackages,
 }:
 
-pkgs.lib.genAttrs
-  [
-    "x86_64-linux"
-    "aarch64-linux"
-    "x86_64-windows"
-    "aarch64-windows"
-    "aarch64-darwin"
-  ]
+pkgs.lib.mapAttrs
   (
-    crossSystem:
+    system: target:
     let
-      target = import pkgs.path {
-        localSystem = pkgs.stdenv.buildPlatform;
-        inherit crossSystem;
-      };
       unwrapped = target.callPackage ../pkgs/crychic/unwrapped.nix {
         forDistribution = true;
         inherit sourceInfo;
@@ -41,7 +30,7 @@ pkgs.lib.genAttrs
         flatpak = pkgs.callPackage ./linux/flatpak.nix { inherit unwrapped; };
         appimage = tools.callPackage ./linux/appimage.nix {
           inherit unwrapped;
-          inherit (nativePackages.${crossSystem}) crychic;
+          inherit (nativePackages.${system}) crychic;
         };
         deb = callTarget ./linux/deb.nix { };
         rpm = pkgs.callPackage ./linux/rpm.nix { inherit unwrapped deb; };
@@ -52,3 +41,8 @@ pkgs.lib.genAttrs
     }
     .${target.stdenv.hostPlatform.parsed.kernel.name}
   )
+  {
+    x86_64-linux = pkgs.pkgsCross.gnu64;
+    aarch64-linux = pkgs.pkgsCross.aarch64-multiplatform;
+    inherit (pkgs.pkgsCross) x86_64-windows aarch64-windows aarch64-darwin;
+  }
