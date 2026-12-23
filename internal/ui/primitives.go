@@ -1533,7 +1533,8 @@ func matrixHexColor(s string) (core.Color, bool) {
 	return core.RGB(uint32(v)), true
 }
 
-// imageInlines shows im as an emoticon when its source is an mxc:// URI.
+// imageInlines shows im, when its source is an mxc:// URI, as a custom
+// emoticon if it carries data-mx-emoticon and as an inline image otherwise.
 // The Matrix spec allows no other image sources, and loading one would
 // reveal the reader's address to its host, so those show as their alt
 // text or title instead, or not at all without either.
@@ -1549,15 +1550,21 @@ func imageInlines(im textview.Image) []textview.Inline {
 	if title == "" {
 		title = alt
 	}
-	return []textview.Inline{textview.Custom{
-		Name: "mx_emoticon",
-		Text: alt,
-		Attributes: map[string]string{
-			"src":   im.Src,
-			"alt":   alt,
-			"title": title,
-		},
-	}}
+	attrs := map[string]string{"src": im.Src, "alt": alt, "title": title}
+	name := "mx_emoticon"
+	if _, ok := im.Attributes["data-mx-emoticon"]; !ok {
+		name = "mx_image"
+		setImagePoints(attrs, "width", im.Width)
+		setImagePoints(attrs, "height", im.Height)
+	}
+	return []textview.Inline{textview.Custom{Name: name, Text: alt, Attributes: attrs}}
+}
+
+// setImagePoints records l under key when it is a positive size in points.
+func setImagePoints(attrs map[string]string, key string, l core.Length) {
+	if p, ok := l.Points(); ok && p > 0 {
+		attrs[key] = strconv.FormatFloat(float64(p), 'f', -1, 32)
+	}
 }
 
 // appendBareMatrixRefs appends text to out with its bare Matrix references

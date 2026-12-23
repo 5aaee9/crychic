@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"crychic/internal/matrix/media"
@@ -1298,52 +1299,8 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 			})),
 		}
 	}
-	if c.Name == "mx_emoticon" {
-		mxc := id.ContentURIString(c.Attributes["src"])
-		alt := c.Attributes["alt"]
-		if alt == "" {
-			alt = c.Text
-		}
-		tip := c.Attributes["title"]
-		if tip == "" {
-			tip = alt
-		}
-		emoji := a.trackMedia(cx, func() media.Ref {
-			return media.Ref{MXC: mxc, Use: media.Emoji, Size: customEmojiThumbMaxEdge}
-		}, nil)
-		attachment := core.View{
-			Label:   alt,
-			Tooltip: a.tooltip(tip),
-			StyleFunc: func() core.Style {
-				size := core.Pt(scalePt(uiPt(24), textScale()))
-				return core.Style{
-					Width:          size,
-					Height:         size,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-				}
-			},
-			Children: []core.Node{
-				emoji.View(mediaViewSpec{
-					Fit:    core.Contain,
-					Style:  fillBox,
-					Failed: a.mediaFailedIconFunc(func() core.Points { return scalePt(uiPt(15), textScale()) }),
-					Placeholder: func(*core.Scope) core.Node {
-						return core.Icon{
-							SVG: lucide.Image(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: scalePt(uiPt(15), textScale()), Color: a.roles().TextMuted}
-							},
-						}
-					},
-				}),
-			},
-		}
-		return core.Span{
-			Content:    alt,
-			Style:      core.Style{VerticalAlign: core.VerticalAlignMiddle},
-			Attachment: attachment,
-		}
+	if c.Name == "mx_emoticon" || c.Name == "mx_image" {
+		return a.inlineImageSpan(cx, c, msgAt, textScale)
 	}
 	if c.Name != "link" {
 		return core.Span{Content: c.Text}
@@ -1383,6 +1340,118 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		span.OnMouseLeave = func(core.MouseEvent) { hoveredLink.Set("") }
 	}
 	return span
+}
+
+// inlineEmoticonEdge is the edge of a custom emoticon in a line of text, and
+// inlineHTMLImageMaxEdge bounds any other image a formatted body inlines.
+const (
+	inlineEmoticonEdge     core.Points = 24
+	inlineHTMLImageMaxEdge core.Points = 240
+)
+
+// inlineImageSpan renders an image a formatted body inlines: a custom
+// emoticon at the text's size, or another image at the size it asks for
+// within inlineHTMLImageMaxEdge. In a message whose media previews are
+// hidden it is not fetched, and pressing its placeholder reveals the
+// message's media.
+func (a *App) inlineImageSpan(cx *core.Scope, c textview.Custom, msgAt func() *state.Message, textScale func() float32) core.Span {
+	mxc := id.ContentURIString(c.Attributes["src"])
+	alt := c.Attributes["alt"]
+	if alt == "" {
+		alt = c.Text
+	}
+	tip := c.Attributes["title"]
+	if tip == "" {
+		tip = alt
+	}
+	shown := func() bool { return msgAt == nil || a.mediaShown(msgAt()) }
+	emoticon := c.Name == "mx_emoticon"
+	width, height := inlineEmoticonEdge, inlineEmoticonEdge
+	if !emoticon {
+		width, height = inlineHTMLImageBox(c.Attributes["width"], c.Attributes["height"])
+	}
+	picture := a.trackMedia(cx, func() media.Ref {
+		if !shown() {
+			return media.Ref{}
+		}
+		if emoticon {
+			return media.Ref{MXC: mxc, Use: media.Emoji, Size: customEmojiThumbMaxEdge}
+		}
+		return media.Ref{MXC: mxc, Use: media.Inline, Size: inlineImageMaxEdge}
+	}, nil)
+	iconSize := func() core.Points { return scalePt(uiPt(15), textScale()) }
+	icon := func(svg *core.SVG) core.Node {
+		return core.Icon{
+			SVG: svg,
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: iconSize(), Color: a.roles().TextMuted}
+			},
+		}
+	}
+	attachment := core.View{
+		LabelFunc: func() string {
+			if !shown() {
+				return locales.MediaShowHidden(cx)
+			}
+			return alt
+		},
+		Tooltip: a.tooltip(tip),
+		OnPress: func(core.PressEvent) {
+			if !shown() {
+				a.revealMedia(msgAt())
+			}
+		},
+		StyleFunc: func() core.Style {
+			s := core.Style{
+				Width:          core.Pt(scalePt(uiPt(width), textScale())),
+				Height:         core.Pt(scalePt(uiPt(height), textScale())),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			}
+			if !shown() {
+				s.Cursor = core.CursorPointer
+			}
+			return s
+		},
+		Children: []core.Node{core.Show{
+			When: shown,
+			Then: func(*core.Scope) core.Node {
+				return picture.View(mediaViewSpec{
+					Fit:         core.Contain,
+					Style:       fillBox,
+					Failed:      a.mediaFailedIconFunc(iconSize),
+					Placeholder: func(*core.Scope) core.Node { return icon(lucide.Image()) },
+				})
+			},
+			Else: func(*core.Scope) core.Node { return icon(lucide.EyeOff()) },
+		}},
+	}
+	return core.Span{
+		Content:    alt,
+		Style:      core.Style{VerticalAlign: core.VerticalAlignMiddle},
+		Attachment: attachment,
+	}
+}
+
+// inlineHTMLImageBox is the box of an inlined image that asks for width and
+// height in points: that size scaled down to inlineHTMLImageMaxEdge, a
+// square of the one edge given, or a square of the emoticon edge.
+func inlineHTMLImageBox(width, height string) (core.Points, core.Points) {
+	w, _ := strconv.ParseFloat(width, 32)
+	h, _ := strconv.ParseFloat(height, 32)
+	switch {
+	case w <= 0 && h <= 0:
+		return inlineEmoticonEdge, inlineEmoticonEdge
+	case w <= 0:
+		w = h
+	case h <= 0:
+		h = w
+	}
+	if longest := max(w, h); longest > float64(inlineHTMLImageMaxEdge) {
+		scale := float64(inlineHTMLImageMaxEdge) / longest
+		w, h = w*scale, h*scale
+	}
+	return core.Points(w), core.Points(h)
 }
 
 // linkMenuItems returns the context menu items for the link url returns,

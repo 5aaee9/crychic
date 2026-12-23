@@ -124,6 +124,35 @@ func TestHiddenImageRevealsInPlaceWithoutLayoutShift(t *testing.T) {
 	}
 }
 
+func TestHiddenInlineImagesRevealWithTheirMessage(t *testing.T) {
+	st := state.NewStore()
+	rid := id.RoomID("!test:example.org")
+	msg := &state.Message{EventID: "$emote", RoomID: rid, Sender: "@bob:example.org", SenderName: "Bob", MsgType: "m.text", Body: ":cat: hi",
+		FormattedBody: `<img data-mx-emoticon src="mxc://ex/cat" alt=":cat:" title=":cat:" height="32"> hi`}
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@test:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Test Room"}
+		s.Timelines[rid] = []*state.Message{msg}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	fake := &fakeMediaPreview{notify: a.NotifyStateChanged}
+	a.mediaPreviewHook = fake
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760))
+	app.Settle()
+
+	if len(app.QueryMounted("label::cat:")) != 0 {
+		t.Fatal("a hidden emoticon must not show")
+	}
+	app.Press("label:Show media")
+	waitUntil(t, app, "emoticon revealed", func() bool { return len(app.QueryMounted("label::cat:")) > 0 })
+	if !fake.revealed["$emote"] {
+		t.Fatal("press did not reveal the message's media")
+	}
+}
+
 func TestPrivacyMediaPreviewControls(t *testing.T) {
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {

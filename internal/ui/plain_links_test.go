@@ -94,7 +94,7 @@ func TestSafeExternalURLSchemes(t *testing.T) {
 
 func TestHTMLImagesOnlyLoadFromMXC(t *testing.T) {
 	doc := rewriteDocumentLinks(textview.ParseHTML(
-		`<img src="mxc://example.org/a" alt=":a:"> <img src="https://example.org/b.png" alt="B"> ` +
+		`<img data-mx-emoticon src="mxc://example.org/a" alt=":a:"> <img src="https://example.org/b.png" alt="B"> ` +
 			`<img src="https://example.org/c.png" title="C"> <img src="https://example.org/d.png">`))
 	p, ok := doc.Blocks[0].(textview.Paragraph)
 	if !ok {
@@ -114,6 +114,31 @@ func TestHTMLImagesOnlyLoadFromMXC(t *testing.T) {
 	want := []string{"mx_emoticon:mxc://example.org/a", " ", "B", " ", "C", " "}
 	if !slices.Equal(got, want) {
 		t.Fatalf("content = %q, want %q", got, want)
+	}
+}
+
+func TestHTMLImagesAreEmoticonsOnlyWithTheAttribute(t *testing.T) {
+	doc := rewriteDocumentLinks(textview.ParseHTML(
+		`<img data-mx-emoticon="" src="mxc://example.org/a" alt=":a:" height="32"><img src="mxc://example.org/b" alt="chart" width="600" height="300">`))
+	p, ok := doc.Blocks[0].(textview.Paragraph)
+	if !ok || len(p.Content) != 2 {
+		t.Fatalf("blocks = %#v, want one paragraph of two inlines", doc.Blocks)
+	}
+	if c, ok := p.Content[0].(textview.Custom); !ok || c.Name != "mx_emoticon" {
+		t.Errorf("first image = %#v, want mx_emoticon", p.Content[0])
+	}
+	c, ok := p.Content[1].(textview.Custom)
+	if !ok || c.Name != "mx_image" || c.Attributes["width"] != "600" || c.Attributes["height"] != "300" {
+		t.Fatalf("second image = %#v, want mx_image of 600x300", p.Content[1])
+	}
+	if w, h := inlineHTMLImageBox(c.Attributes["width"], c.Attributes["height"]); w != inlineHTMLImageMaxEdge || h != inlineHTMLImageMaxEdge/2 {
+		t.Errorf("box = %vx%v, want %vx%v", w, h, inlineHTMLImageMaxEdge, inlineHTMLImageMaxEdge/2)
+	}
+	if w, h := inlineHTMLImageBox("", "48"); w != 48 || h != 48 {
+		t.Errorf("box of height 48 = %vx%v, want 48x48", w, h)
+	}
+	if w, h := inlineHTMLImageBox("", ""); w != inlineEmoticonEdge || h != inlineEmoticonEdge {
+		t.Errorf("box without size = %vx%v, want the emoticon edge", w, h)
 	}
 }
 

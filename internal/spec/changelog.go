@@ -96,7 +96,7 @@ var reviews = map[ChangeKey]Review{
 	{clientServerAPI, 2455}: notApplicable("corrects the OpenAPI security scheme"),
 	{clientServerAPI, 2457}: implemented("mautrix event.VerificationAcceptEventContent"),
 	{clientServerAPI, 2459}: implemented("internal/matrix/policy_server.go"),
-	{clientServerAPI, 2467}: partial("internal/matrix/text_format.go sends data-mx-emoticon; the timeline renders every mxc img as an emoticon whether or not it carries the attribute"),
+	{clientServerAPI, 2467}: implemented("internal/matrix/text_format.go, internal/ui/primitives.go"),
 	{clientServerAPI, 2469}: notApplicable("Crychic only pages relations backwards"),
 	{clientServerAPI, 2472}: notApplicable("rewording"),
 	{clientServerAPI, 2477}: notApplicable("server behaviour"),
