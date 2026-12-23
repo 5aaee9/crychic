@@ -79,8 +79,8 @@ func imageDecodersOf(t string, native map[string][]string) []string {
 // CanDecodeImage reports whether this machine decodes pictures of
 // mimeType: MediaProbably when a decoder reads it, MediaUnsupported when
 // the platform reports its decoders and none does, and MediaMaybe for a
-// type that names no format or where the platform reports no decoders, as
-// on Android, so only decoding tells.
+// type that names no format or where the platform reports no decoders, so
+// only decoding tells.
 func CanDecodeImage(mimeType string) core.MediaSupport {
 	if unnamedMIME(mimeType) {
 		return core.MediaMaybe
