@@ -2321,10 +2321,8 @@ startupUnlockPassphraseDesc: このデバイス上のアカウントのロック
 startupUnlockPassphraseAction: ロックを解除
 startupUnlockPassphraseFailed: ローカルデータのロックを解除できませんでした。もう一度お試しください。
 startupDowngradeTitle: より新しいデータが見つかりました
-startupDowngradeVersionDesc: "このデータは現在のバージョン（{current}）より新しい Crychic {required} で最後に開かれました。ダウングレードには対応していません。続行するには Crychic をアップデートしてください。"
 startupDowngradeDataDesc: "このデータは {current} より新しいバージョンの Crychic で作成または更新されました。ダウングレードには対応していません。続行するには Crychic をアップデートしてください。"
 startupDowngradeGenericDesc: このデータはより新しいバージョンの Crychic で作成または更新されました。ダウングレードには対応していません。続行するには Crychic をアップデートしてください。
-startupDowngradeContinue: このまま続行
 commonRetry: 再試行
 commonQuit: 終了
 

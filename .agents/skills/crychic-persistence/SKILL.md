@@ -5,7 +5,7 @@ description: Enforce Crychic's persistence, SQLite migration, and downgrade-prot
 
 # Crychic Persistence & Downgrade Protection
 
-- **Downgrade policy**: never allow database downgrades. Block application downgrades by default; only build-watermark downgrades may offer a hidden, one-launch bypass without resetting the watermark.
+- **Downgrade policy**: never allow database downgrades; keep database downgrade blocks irreversible (Quit only).
 - **Strict compat lock**: every `dbutil` migration (`settings.db`, `cache.db`, `matrix.db`, `account_tokens`, and any new store) must set `compat == version` and be checked by `dbguard.AssertStrictCompat` in tests.
   - Existing checks: `internal/config/settings_store_test.go`, `internal/cache/downgrade_test.go`, `internal/hicli/database/account_tokens_test.go`, `internal/hicli/database/upgrades/upgrades_test.go`.
 - **Read-only preflight**: run read-only `dbguard.CheckFile` / `dbguard.CheckDB` before opening or upgrading any SQLite database, and add every per-account database to the startup preflight in `internal/matrix/account_manager.go` so accounts are never half-migrated.

@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"cmp"
 	"errors"
 	"strings"
 	"time"
@@ -22,32 +21,22 @@ import (
 )
 
 const (
-	startupPending         = "pending"
-	startupDowngrade       = "downgrade"
-	startupProgressDelay   = 200 * time.Millisecond
-	downgradeBypassTaps    = 5
-	downgradeBypassTimeout = 2 * time.Second
+	startupPending       = "pending"
+	startupDowngrade     = "downgrade"
+	startupProgressDelay = 200 * time.Millisecond
 )
 
 // DowngradeInfo describes why startup is blocked because local data belongs
 // to a newer Crychic build.
 type DowngradeInfo struct {
-	CurrentVersion  string
-	RequiredVersion string
+	CurrentVersion string
 }
 
-// DowngradeInfoFromError classifies err when it indicates an app or database
-// downgrade refusal.
+// DowngradeInfoFromError classifies err when it indicates a database downgrade
+// refusal.
 func DowngradeInfoFromError(err error, currentVersion string) (DowngradeInfo, bool) {
 	if err == nil {
 		return DowngradeInfo{}, false
-	}
-	var appErr *dbguard.AppDowngradeError
-	if errors.As(err, &appErr) {
-		return DowngradeInfo{
-			CurrentVersion:  cmp.Or(strings.TrimSpace(currentVersion), strings.TrimSpace(appErr.CurrentVersion), strings.TrimSpace(appErr.CurrentBuild)),
-			RequiredVersion: cmp.Or(strings.TrimSpace(appErr.RecordedVersion), strings.TrimSpace(appErr.RecordedBuild)),
-		}, true
 	}
 	if errors.Is(err, dbguard.ErrDatabaseDowngrade) {
 		return DowngradeInfo{
@@ -85,10 +74,8 @@ func (a *App) IsStartupDowngraded() bool {
 }
 
 // DowngradeBlockedView returns a standalone, side-effect-free root view for
-// blocking startup before settings or accounts are opened. When onContinue is
-// non-nil (build watermark downgrade only), tapping the shield icon five times
-// reveals a one-launch continue button; database downgrades pass nil.
-func DowngradeBlockedView(info DowngradeInfo, onQuit, onContinue func()) func(*core.Scope) core.Node {
+// blocking startup irreversibly when local databases require a newer build.
+func DowngradeBlockedView(info DowngradeInfo, onQuit func()) func(*core.Scope) core.Node {
 	return func(cx *core.Scope) core.Node {
 		light := theme.Builtin.Lookup("", false)
 		dark := theme.Builtin.Lookup("", true)
@@ -124,84 +111,33 @@ func DowngradeBlockedView(info DowngradeInfo, onQuit, onContinue func()) func(*c
 				}
 			},
 			Children: []core.Node{
-				renderDowngradeView(cx, rolesMemo.Get, info, onQuit, onContinue),
+				renderDowngradeView(cx, rolesMemo.Get, info, onQuit),
 			},
 		}
 	}
 }
 
 func formatDowngradeDescription(cx *core.Scope, info DowngradeInfo) string {
-	cur := strings.TrimSpace(info.CurrentVersion)
-	req := strings.TrimSpace(info.RequiredVersion)
-	if req != "" && cur != "" {
-		return locales.StartupDowngradeVersionDesc(cx, req, cur)
-	}
-	if cur != "" {
+	if cur := strings.TrimSpace(info.CurrentVersion); cur != "" {
 		return locales.StartupDowngradeDataDesc(cx, cur)
 	}
 	return locales.StartupDowngradeGenericDesc(cx)
 }
 
-func renderDowngradeView(cx *core.Scope, roles func() theme.Roles, info DowngradeInfo, onQuit, onContinue func()) core.Node {
+func renderDowngradeView(cx *core.Scope, roles func() theme.Roles, info DowngradeInfo, onQuit func()) core.Node {
 	quit := onQuit
 	if quit == nil {
 		quit = cx.Quit
 	}
-	taps := core.NewSignal(cx, 0)
-	unlocked := core.NewSignal(cx, false)
-	var stopReset func() bool
-	var onIconPress func(core.PressEvent)
-	if onContinue != nil {
-		onIconPress = func(core.PressEvent) {
-			if unlocked.Get() {
-				return
-			}
-			if stopReset != nil {
-				stopReset()
-				stopReset = nil
-			}
-			next := taps.Get() + 1
-			taps.Set(next)
-			if next >= downgradeBypassTaps {
-				unlocked.Set(true)
-				return
-			}
-			stopReset = cx.AfterFunc(downgradeBypassTimeout, func() {
-				stopReset = nil
-				if !unlocked.Get() {
-					taps.Set(0)
-				}
-			})
-		}
-	}
 	children := []core.Node{
 		core.View{
-			TestID:  "startup-downgrade-icon",
-			OnPress: onIconPress,
-			StyleFunc: func() core.Style {
-				st := core.Style{AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
-				if onContinue != nil && !unlocked.Get() {
-					st.Active = &core.Style{Opacity: core.Alpha(0.7)}
-				}
-				return st
-			},
+			TestID: "startup-downgrade-icon",
+			Style:  core.Style{AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 			Children: []core.Node{
 				core.Icon{
 					SVG: lucide.ShieldAlert(),
 					StyleFunc: func() core.Style {
-						p := roles()
-						c := p.TextFaint
-						if onContinue != nil {
-							switch t := taps.Get(); {
-							case t >= downgradeBypassTaps:
-								c = p.Warning
-							case t >= 3:
-								c = p.TextMuted
-							case t >= 1:
-								c = p.TextSubtle
-							}
-						}
-						return core.Style{FontSize: uiPt(48), Color: c}
+						return core.Style{FontSize: uiPt(48), Color: roles().TextFaint}
 					},
 				},
 			},
@@ -232,24 +168,6 @@ func renderDowngradeView(cx *core.Scope, roles func() theme.Roles, info Downgrad
 			OnPress:  quit,
 			Style:    core.Style{Height: core.Pt(uiPt(34)), CornerRadius: uiPt(8), Margin: core.Edges{Top: uiPt(6)}},
 		},
-	}
-	if onContinue != nil {
-		children = append(children, core.View{
-			Style: core.Style{Height: core.Pt(34), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-			Children: []core.Node{
-				core.Show{
-					When: unlocked.Get,
-					Then: func(cx *core.Scope) core.Node {
-						return nsui.Button{
-							TextFunc: func() string { return locales.StartupDowngradeContinue(cx) },
-							Variant:  nsui.ButtonDanger,
-							OnPress:  onContinue,
-							Style:    core.Style{Height: core.Pt(34), CornerRadius: 8},
-						}
-					},
-				},
-			},
-		})
 	}
 	return core.View{
 		TestID: "startup-downgrade-view",

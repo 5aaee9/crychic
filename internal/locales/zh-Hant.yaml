@@ -2323,10 +2323,8 @@ startupUnlockPassphraseDesc: 請輸入自訂密碼以解鎖此裝置上的帳號
 startupUnlockPassphraseAction: 解鎖
 startupUnlockPassphraseFailed: 無法解鎖本機資料，請重試。
 startupDowngradeTitle: 偵測到更新版本的資料
-startupDowngradeVersionDesc: "本機資料上次由更新的 Crychic {required} 開啟，目前版本為 {current}。不支援降級使用，請更新 Crychic 後再繼續。"
 startupDowngradeDataDesc: "本機資料由比目前版本（{current}）更新的 Crychic 建立或更新。不支援降級使用，請更新 Crychic 後再繼續。"
 startupDowngradeGenericDesc: 本機資料由更新版本的 Crychic 建立或更新。不支援降級使用，請更新 Crychic 後再繼續。
-startupDowngradeContinue: 仍要繼續
 commonRetry: 重試
 commonQuit: 結束
 

@@ -2,7 +2,7 @@
 
 ## Hard Rules
 - `refs/` is read-only reference; never import or depend on it.
-- Never allow database downgrades; keep database downgrade blocks irreversible (Quit only). Only build-watermark downgrades may offer a hidden, one-launch bypass without resetting the watermark.
+- Never allow database downgrades; keep database downgrade blocks irreversible (Quit only).
 - Do not add unversioned JSON or flat files for persistent state; use `settings.db` or a versioned SQLite store.
 - Ask the user first when a design decision or click behavior is unclear.
 - Do not commit documentation unless asked.

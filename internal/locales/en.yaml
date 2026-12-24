@@ -2556,10 +2556,8 @@ startupUnlockPassphraseDesc: Enter your passphrase to unlock your accounts on th
 startupUnlockPassphraseAction: Unlock
 startupUnlockPassphraseFailed: Could not unlock local data. Try again.
 startupDowngradeTitle: Newer data found
-startupDowngradeVersionDesc: "This data was last opened with Crychic {required}, which is newer than this version ({current}). Downgrading is not supported. Update Crychic to continue."
 startupDowngradeDataDesc: "This data was created or updated by a newer version of Crychic than {current}. Downgrading is not supported. Update Crychic to continue."
 startupDowngradeGenericDesc: This data was created or updated by a newer version of Crychic. Downgrading is not supported. Update Crychic to continue.
-startupDowngradeContinue: Continue anyway
 commonRetry: Retry
 commonQuit: Quit
 

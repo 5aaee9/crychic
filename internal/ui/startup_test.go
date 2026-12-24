@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
@@ -104,24 +103,14 @@ func TestDowngradeInfoFromError(t *testing.T) {
 	if _, ok := DowngradeInfoFromError(errors.New("keychain locked"), "0.2.0"); ok {
 		t.Fatal("unrelated error matched downgrade")
 	}
-	appErr := fmt.Errorf("wrap: %w", &dbguard.AppDowngradeError{
-		CurrentBuild:    "2027.101.0",
-		CurrentVersion:  "0.2.0",
-		RecordedBuild:   "2027.105.93005",
-		RecordedVersion: "0.3.0-beta.1",
-	})
-	info, ok := DowngradeInfoFromError(appErr, "0.2.0")
-	if !ok || info.CurrentVersion != "0.2.0" || info.RequiredVersion != "0.3.0-beta.1" {
-		t.Fatalf("app downgrade info = %+v, ok=%v", info, ok)
-	}
 	dbErr := fmt.Errorf("open: %w", &dbguard.DowngradeError{
 		Path:         "/tmp/matrix.db",
 		Table:        "version",
 		Stored:       44,
 		MaxSupported: 43,
 	})
-	info, ok = DowngradeInfoFromError(dbErr, "0.2.0")
-	if !ok || info.CurrentVersion != "0.2.0" || info.RequiredVersion != "" {
+	info, ok := DowngradeInfoFromError(dbErr, "0.2.0")
+	if !ok || info.CurrentVersion != "0.2.0" {
 		t.Fatalf("db downgrade info = %+v, ok=%v", info, ok)
 	}
 }
@@ -129,25 +118,17 @@ func TestDowngradeInfoFromError(t *testing.T) {
 func TestDowngradeBlockedView(t *testing.T) {
 	quitCalls := 0
 	view := DowngradeBlockedView(DowngradeInfo{
-		CurrentVersion:  "0.2.0",
-		RequiredVersion: "0.3.0",
-	}, func() { quitCalls++ }, nil)
+		CurrentVersion: "0.2.0",
+	}, func() { quitCalls++ })
 	app := nsgotest.Start(t, view, nsgotest.Size(420, 640))
 	app.Find("id:startup-downgrade-view")
 	requireTexts(t, app,
 		"Newer data found",
-		"This data was last opened with Crychic 0.3.0, which is newer than this version (0.2.0). Downgrading is not supported. Update Crychic to continue.",
+		"This data was created or updated by a newer version of Crychic than 0.2.0. Downgrading is not supported. Update Crychic to continue.",
 		"Quit",
 	)
-	if app.Exists("text:Retry") || app.Exists("text:Continue anyway") {
-		t.Fatal("downgrade view must not offer Retry or Continue without bypass callback")
-	}
-	for range downgradeBypassTaps + 2 {
-		app.MouseDown("id:startup-downgrade-icon", core.MouseButtonLeft)
-		app.MouseUp("id:startup-downgrade-icon", core.MouseButtonLeft)
-	}
-	if app.Exists("text:Continue anyway") {
-		t.Fatal("nil onContinue downgrade view unlocked continue button")
+	if app.Exists("text:Retry") {
+		t.Fatal("downgrade view must not offer Retry")
 	}
 	for _, txt := range app.Texts() {
 		low := strings.ToLower(txt)
@@ -158,39 +139,6 @@ func TestDowngradeBlockedView(t *testing.T) {
 	app.Press("text:Quit")
 	if quitCalls != 1 {
 		t.Fatalf("quitCalls = %d, want 1", quitCalls)
-	}
-}
-
-func TestDowngradeBlockedViewBypassAfterFiveTaps(t *testing.T) {
-	continueCalls := 0
-	view := DowngradeBlockedView(DowngradeInfo{
-		CurrentVersion:  "0.2.0",
-		RequiredVersion: "0.3.0",
-	}, func() {}, func() { continueCalls++ })
-	app := nsgotest.Start(t, view, nsgotest.Size(420, 640))
-	app.Find("id:startup-downgrade-view")
-
-	for i := range downgradeBypassTaps - 1 {
-		app.Press("id:startup-downgrade-icon")
-		if app.Exists("text:Continue anyway") {
-			t.Fatalf("continue button appeared early on tap %d", i+1)
-		}
-	}
-	// Waiting past the tap window resets the sequence.
-	app.Advance(downgradeBypassTimeout + 100*time.Millisecond)
-	app.Press("id:startup-downgrade-icon")
-	if app.Exists("text:Continue anyway") {
-		t.Fatal("continue button appeared after timeout reset")
-	}
-
-	// Four more quick taps complete the 5-tap sequence.
-	for range downgradeBypassTaps - 1 {
-		app.Press("id:startup-downgrade-icon")
-	}
-	app.Find("text:Continue anyway")
-	app.Press("text:Continue anyway")
-	if continueCalls != 1 {
-		t.Fatalf("continueCalls = %d, want 1", continueCalls)
 	}
 }
 
@@ -217,14 +165,6 @@ func TestStartupDowngradeCannotBeBypassed(t *testing.T) {
 	}
 	if app.Exists("text:Retry") || app.Exists("text:Choose a Homeserver") {
 		t.Fatal("downgrade view exposed bypass or retry UI")
-	}
-
-	for range downgradeBypassTaps + 2 {
-		app.MouseDown("id:startup-downgrade-icon", core.MouseButtonLeft)
-		app.MouseUp("id:startup-downgrade-icon", core.MouseButtonLeft)
-	}
-	if app.Exists("text:Continue anyway") {
-		t.Fatal("database downgrade view unlocked continue button")
 	}
 
 	// Subsequent transitions must not override the downgrade block.
