@@ -2290,8 +2290,10 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	var scheduleRetarget bool
 	below, belowOK := v.belowTimelineHeight()
 	var targetEvent id.EventID
+	var selectionActive bool
 	if v.host != nil {
 		targetEvent = v.host.chatComposerTargetEvent()
+		selectionActive = v.host.chatSelectionActive()
 	}
 
 	v.mu.Lock()
@@ -2360,7 +2362,7 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 			// The composer and the other views under the timeline push the
 			// content up as they grow, and let it back down as they shrink.
 			if hasAnchor && !keepBottom && v.mode == chatModeFreeScroll && !v.isMotionActiveLocked() {
-				if belowGrowth > 0 {
+				if belowGrowth > 0 && !selectionActive {
 					anchorScreenY -= belowGrowth
 					v.belowPushed += belowGrowth
 				} else if belowGrowth < 0 && v.belowPushed > 0 {

@@ -223,3 +223,26 @@ func TestReplyKeyboardKeepsOccludedMessageVisible(t *testing.T) {
 		t.Fatalf("closing keyboard did not restore scrollY: got %v want %v", y2, y0)
 	}
 }
+
+func TestSelectionToolbarDoesNotPushScrolledTimeline(t *testing.T) {
+	a, app, _, _, msgs := newJumpBackTestApp(t, 80, 900, 600, nil)
+	_, contentH, vpH := a.chatView.Metrics()
+	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: contentH - vpH - vpH/2})
+	app.Advance(0)
+	if a.chatView.IsFollowingBottom() {
+		t.Fatal("expected free scrolling above the bottom")
+	}
+	y0, _, _ := a.chatView.Metrics()
+
+	a.toggleMessageSelection(msgs[len(msgs)-10].EventID)
+	app.Settle()
+	if y1, _, _ := a.chatView.Metrics(); y1 != y0 {
+		t.Fatalf("entering selection mode pushed scrolled timeline: scrollY %v -> %v", y0, y1)
+	}
+
+	a.clearMessageSelection()
+	app.Settle()
+	if y2, _, _ := a.chatView.Metrics(); y2 != y0 {
+		t.Fatalf("exiting selection mode shifted scrolled timeline: scrollY %v -> %v", y0, y2)
+	}
+}

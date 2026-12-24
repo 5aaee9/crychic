@@ -42,6 +42,7 @@ type chatHost interface {
 	clearMessageSelectionPress()
 	noteInput()
 	chatComposerTargetEvent() id.EventID
+	chatSelectionActive() bool
 }
 
 func (a *App) chatIgnoredMessagesMode() config.IgnoredMessageMode {
@@ -76,6 +77,10 @@ func (a *App) chatComposerTargetEvent() id.EventID {
 		return e.EventID
 	}
 	return ""
+}
+
+func (a *App) chatSelectionActive() bool {
+	return a.hasSelectedMessagesUntracked()
 }
 
 func (a *App) chatRootScope() *core.Scope {
