@@ -250,6 +250,10 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 	cx.Effect(func() {
 		want := pushed()
 		cx.Untrack(func() {
+			if want != initPushed && cx.Env().KeyboardHeight() > 0 {
+				cx.DismissKeyboard()
+			}
+			initPushed = want
 			still := cx.Env().ReduceMotion()
 			if want {
 				scheduleHideBase := func() {

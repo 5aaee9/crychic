@@ -415,3 +415,41 @@ func TestMobilePopupHandoffClosesWithoutAnimation(t *testing.T) {
 		t.Fatalf("selectedRoom = %q after back, want %q", got, rid)
 	}
 }
+
+func TestMobileKeyboardDismissesOnDialogAndNavigation(t *testing.T) {
+	const rid = id.RoomID("!lobby:example.org")
+	env := mobileTestEnv()
+	env.KeyboardHeight = 300
+	a, _, app := newMobileBackTestApp(t, env, func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		s.Timelines[rid] = openTestMessages(rid, 1)
+	})
+	a.selectRoom(rid)
+	app.Settle()
+
+	// Opening Room Details while the composer has the keyboard up dismisses it.
+	app.Focus("text:Message Lobby")
+	app.Settle()
+	if !app.Find("text:Message Lobby").Focused {
+		t.Fatal("composer did not take focus")
+	}
+	app.Post(func() { a.openDetails(a.rootCx, rid) })
+	app.Settle()
+	if app.Find("text:Message Lobby").Focused {
+		t.Fatal("opening Room Details did not dismiss the keyboard")
+	}
+	a.detailsRoom.Set("")
+	app.Settle()
+
+	// Leaving the room while the composer has the keyboard up dismisses it.
+	app.Focus("text:Message Lobby")
+	app.Settle()
+	if !app.Find("text:Message Lobby").Focused {
+		t.Fatal("composer did not re-focus")
+	}
+	app.Post(func() { a.leaveChat() })
+	app.Settle()
+	if app.Exists("text:Message Lobby") && app.Find("text:Message Lobby").Focused {
+		t.Fatal("leaving room did not dismiss the keyboard")
+	}
+}

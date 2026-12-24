@@ -753,6 +753,20 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		}
 	}
 
+	// Dismiss the software keyboard whenever a dialog opens or closes while
+	// the keyboard is up; dialogs with an AutoFocus input still take focus
+	// right after mounting.
+	if spec.Open != nil {
+		prevOpen := core.Untracked(cx, spec.Open)
+		cx.Effect(func() {
+			open := spec.Open()
+			if open != prevOpen && core.Untracked(cx, cx.Env().KeyboardHeight) > 0 {
+				cx.DismissKeyboard()
+			}
+			prevOpen = open
+		})
+	}
+
 	if !spec.MobileFullScreen {
 		return buildDialog(false, false, spec.OnClosed)
 	}

@@ -1122,6 +1122,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.trackWindowFrame(cx)
 	cx.OnBackPress(func() bool { return a.handleBack(cx) })
 	a.trackKeyboardHeight(cx)
+	a.dismissKeyboardOnNav(cx)
 	a.bindTranslationAccount(cx)
 	a.handleNotificationPresses(cx)
 	a.trackNotificationPermission(cx)
@@ -1208,6 +1209,46 @@ func (a *App) Root(cx *core.Scope) core.Node {
 			},
 		},
 	}
+}
+
+// dismissKeyboardOnNav hides the software keyboard whenever the user navigates
+// to a different pane, room, thread, invite, or toggles message selection.
+func (a *App) dismissKeyboardOnNav(cx *core.Scope) {
+	type navKey struct {
+		pane      singlePane
+		room      id.RoomID
+		thread    id.EventID
+		invite    id.RoomID
+		selecting bool
+	}
+	read := func() navKey {
+		var k navKey
+		if a.activePane != nil {
+			k.pane = a.activePane.Get()
+		}
+		if a.selectedRoom != nil {
+			k.room = a.selectedRoom.Get()
+		}
+		if a.threadRoot != nil {
+			k.thread = a.threadRoot.Get()
+		}
+		if a.selectedInvite != nil {
+			k.invite = a.selectedInvite.Get()
+		}
+		k.selecting = a.hasSelectedMessages()
+		return k
+	}
+	prev := core.Untracked(cx, read)
+	cx.Effect(func() {
+		cur := read()
+		if cur == prev {
+			return
+		}
+		prev = cur
+		if core.Untracked(cx, cx.Env().KeyboardHeight) > 0 {
+			cx.DismissKeyboard()
+		}
+	})
 }
 
 // workspaceShown reports whether the root shows a signed-in account's
