@@ -385,3 +385,31 @@ func TestMediaCacheMaxAgeEvictionAndDisable(t *testing.T) {
 		t.Fatalf("unlimited file miss: path=%q ok=%v err=%v", got, ok, err)
 	}
 }
+
+func TestMediaCacheCapsConnectionPoolAndStatsLargeBlobs(t *testing.T) {
+	dir := t.TempDir()
+	st, err := cache.Open(filepath.Join(dir, "cache.db"), 512*1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+
+	if got := st.PoolStats().MaxOpenConnections; got != 4 {
+		t.Fatalf("MaxOpenConnections = %d, want 4", got)
+	}
+
+	ctx := context.Background()
+	blob := bytes.Repeat([]byte("x"), 64*1024)
+	for _, key := range []string{"big:1", "big:2", "big:3"} {
+		if err := st.PutMedia(ctx, key, "image/png", blob); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stats, err := st.Stats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.MediaCount != 3 || stats.MediaBytes != 3*64*1024 {
+		t.Fatalf("Stats = %+v, want 3 entries / %d bytes", stats, 3*64*1024)
+	}
+}

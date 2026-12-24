@@ -47,6 +47,10 @@ type Store struct {
 	closed               atomic.Bool
 	evictingMedia        atomic.Bool
 	evictMediaPending    atomic.Bool
+	evictMediaForce      atomic.Bool
+	mediaBytesKnown      atomic.Bool
+	approxMediaBytes     atomic.Int64
+	lastTTLCheckMs       atomic.Int64
 	evictingTranslations atomic.Bool
 	asyncMu              sync.Mutex
 	wg                   sync.WaitGroup
@@ -94,6 +98,10 @@ func OpenWithKey(path string, maxBytes int64, key []byte) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open cache db: %w", err)
 	}
+	// Bound open SQLite connections so bursty sticker/thumbnail scrolling
+	// does not spin up a dozen connections each holding its own page cache.
+	db.SetMaxOpenConns(4)
+	db.SetMaxIdleConns(2)
 
 	s := &Store{
 		db:       db,
@@ -115,6 +123,7 @@ func (s *Store) SetMaxBytes(maxBytes int64) {
 		return
 	}
 	s.maxBytes.Store(maxBytes)
+	s.evictMediaForce.Store(true)
 	s.scheduleMediaEviction()
 }
 
@@ -136,6 +145,7 @@ func (s *Store) SetMaxAge(maxAge time.Duration) {
 		maxAge = 0
 	}
 	s.maxAge.Store(int64(maxAge))
+	s.evictMediaForce.Store(true)
 	s.scheduleMediaEviction()
 }
 
@@ -271,7 +281,7 @@ func (s *Store) PutMedia(ctx context.Context, key, mimeType string, data []byte)
 	if err != nil {
 		return err
 	}
-	s.scheduleMediaEviction()
+	s.noteMediaWritten(int64(len(data)))
 	return nil
 }
 
@@ -297,15 +307,43 @@ func (s *Store) scheduleMediaEviction() {
 	})
 }
 
+const mediaTTLCheckInterval = time.Minute
+
+func (s *Store) noteMediaWritten(size int64) {
+	total := s.approxMediaBytes.Add(size)
+	if !s.mediaBytesKnown.Load() {
+		s.scheduleMediaEviction()
+		return
+	}
+	if capBytes := s.maxBytes.Load(); capBytes > 0 && total > capBytes {
+		s.scheduleMediaEviction()
+		return
+	}
+	if maxAge := s.MaxAge(); maxAge > 0 {
+		interval := min(mediaTTLCheckInterval, maxAge)
+		now := time.Now().UnixMilli()
+		if now-s.lastTTLCheckMs.Load() >= interval.Milliseconds() {
+			s.scheduleMediaEviction()
+		}
+	}
+}
+
 func (s *Store) evictMediaIfNeeded() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
+	forced := s.evictMediaForce.Swap(false)
+	now := time.Now()
 	if maxAge := s.MaxAge(); maxAge > 0 {
-		cutoff := time.Now().Add(-maxAge).UnixMilli()
-		_, _ = s.db.ExecContext(ctx, `DELETE FROM media_cache WHERE accessed_at < ?`, cutoff)
-		if names, err := s.deleteFileRows(ctx, `SELECT name FROM media_files WHERE accessed_at < ?`, `DELETE FROM media_files WHERE accessed_at < ?`, cutoff); err == nil {
-			s.removeFiles(names)
+		interval := min(mediaTTLCheckInterval, maxAge)
+		nowMs := now.UnixMilli()
+		if forced || nowMs-s.lastTTLCheckMs.Load() >= interval.Milliseconds() {
+			s.lastTTLCheckMs.Store(nowMs)
+			cutoff := now.Add(-maxAge).UnixMilli()
+			_, _ = s.db.ExecContext(ctx, `DELETE FROM media_cache WHERE accessed_at < ?`, cutoff)
+			if names, err := s.deleteFileRows(ctx, `SELECT name FROM media_files WHERE accessed_at < ?`, `DELETE FROM media_files WHERE accessed_at < ?`, cutoff); err == nil {
+				s.removeFiles(names)
+			}
 		}
 	}
 
@@ -313,41 +351,18 @@ func (s *Store) evictMediaIfNeeded() {
 	if err != nil {
 		return
 	}
+	s.approxMediaBytes.Store(st.MediaBytes)
+	s.mediaBytesKnown.Store(true)
+
 	capBytes := s.maxBytes.Load()
 	if s.Fits(st.MediaBytes) {
 		return
 	}
 	excess := st.MediaBytes - capBytes*8/10
-	// Blobs and files leave in one least recently used order.
-	const oldest = `
-		SELECT file, key, name FROM (
-			SELECT file, key, name, size_bytes,
-			       SUM(size_bytes) OVER (ORDER BY accessed_at ASC, key ASC) AS running
-			FROM (
-				SELECT 0 AS file, key, '' AS name, size_bytes, accessed_at FROM media_cache
-				UNION ALL
-				SELECT 1, key, name, size_bytes, accessed_at FROM media_files
-			)
-		) WHERE (running - size_bytes) < ?`
-	rows, err := s.db.QueryContext(ctx, oldest, excess)
-	if err != nil {
+	blobKeys, fileKeys, names, reclaimed := s.collectEvictTargets(ctx, excess)
+	if len(blobKeys) == 0 && len(fileKeys) == 0 {
 		return
 	}
-	var blobKeys, fileKeys, names []string
-	for rows.Next() {
-		var file int
-		var key, name string
-		if rows.Scan(&file, &key, &name) != nil {
-			continue
-		}
-		if file == 1 {
-			fileKeys = append(fileKeys, key)
-			names = append(names, name)
-		} else {
-			blobKeys = append(blobKeys, key)
-		}
-	}
-	_ = rows.Close()
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return
@@ -360,7 +375,72 @@ func (s *Store) evictMediaIfNeeded() {
 	}
 	if tx.Commit() == nil {
 		s.removeFiles(names)
+		s.approxMediaBytes.Store(max(0, st.MediaBytes-reclaimed))
 	}
+}
+
+type evictCandidate struct {
+	key        string
+	name       string
+	size       int64
+	accessedAt int64
+}
+
+// collectEvictTargets merges media_cache and media_files in accessed_at order
+// and stops once excess bytes are covered. Reading length(data) from the record
+// header with idx_media_cache_accessed avoids walking blob overflow pages.
+func (s *Store) collectEvictTargets(ctx context.Context, excess int64) (blobKeys, fileKeys, names []string, reclaimed int64) {
+	if excess <= 0 {
+		return nil, nil, nil, 0
+	}
+	blobRows, err := s.db.QueryContext(ctx, `SELECT key, length(data), accessed_at FROM media_cache ORDER BY accessed_at ASC`)
+	if err != nil {
+		return nil, nil, nil, 0
+	}
+	defer func() { _ = blobRows.Close() }()
+
+	fileRows, err := s.db.QueryContext(ctx, `SELECT key, name, size_bytes, accessed_at FROM media_files ORDER BY accessed_at ASC`)
+	if err != nil {
+		return nil, nil, nil, 0
+	}
+	defer func() { _ = fileRows.Close() }()
+
+	nextBlob := func() (evictCandidate, bool) {
+		for blobRows.Next() {
+			var c evictCandidate
+			if blobRows.Scan(&c.key, &c.size, &c.accessedAt) == nil {
+				return c, true
+			}
+		}
+		return evictCandidate{}, false
+	}
+	nextFile := func() (evictCandidate, bool) {
+		for fileRows.Next() {
+			var c evictCandidate
+			if fileRows.Scan(&c.key, &c.name, &c.size, &c.accessedAt) == nil {
+				return c, true
+			}
+		}
+		return evictCandidate{}, false
+	}
+
+	blobCur, hasBlob := nextBlob()
+	fileCur, hasFile := nextFile()
+	for reclaimed < excess && (hasBlob || hasFile) {
+		takeBlob := hasBlob && (!hasFile || blobCur.accessedAt < fileCur.accessedAt ||
+			(blobCur.accessedAt == fileCur.accessedAt && blobCur.key <= fileCur.key))
+		if takeBlob {
+			blobKeys = append(blobKeys, blobCur.key)
+			reclaimed += blobCur.size
+			blobCur, hasBlob = nextBlob()
+		} else {
+			fileKeys = append(fileKeys, fileCur.key)
+			names = append(names, fileCur.name)
+			reclaimed += fileCur.size
+			fileCur, hasFile = nextFile()
+		}
+	}
+	return blobKeys, fileKeys, names, reclaimed
 }
 
 // PoolStats returns the connection pool statistics of the cache database.
@@ -369,6 +449,8 @@ func (s *Store) PoolStats() sql.DBStats {
 }
 
 // Stats returns current disk media cache count and total size in bytes.
+// length(data) is read from each SQLite record header so measuring media_cache
+// never walks blob overflow pages (size_bytes sits after data).
 func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	if s == nil || s.db == nil {
 		return Stats{}, nil
@@ -378,7 +460,7 @@ func (s *Store) Stats(ctx context.Context) (Stats, error) {
 		ctx,
 		`SELECT
 			(SELECT COUNT(*) FROM media_cache) + (SELECT COUNT(*) FROM media_files),
-			(SELECT COALESCE(SUM(size_bytes), 0) FROM media_cache) + (SELECT COALESCE(SUM(size_bytes), 0) FROM media_files)`,
+			(SELECT COALESCE(SUM(length(data)), 0) FROM media_cache) + (SELECT COALESCE(SUM(size_bytes), 0) FROM media_files)`,
 	).Scan(&st.MediaCount, &st.MediaBytes)
 	return st, err
 }
@@ -396,6 +478,8 @@ func (s *Store) ClearMedia(ctx context.Context) error {
 		return err
 	}
 	s.removeFiles(names)
+	s.approxMediaBytes.Store(0)
+	s.mediaBytesKnown.Store(true)
 	return nil
 }
 
@@ -486,6 +570,15 @@ func (s *Store) DeleteMedia(ctx context.Context, keys []string) (int64, error) {
 		return 0, err
 	}
 	s.removeFiles(names)
+	if freed > 0 {
+		for {
+			cur := s.approxMediaBytes.Load()
+			next := max(0, cur-freed)
+			if s.approxMediaBytes.CompareAndSwap(cur, next) {
+				break
+			}
+		}
+	}
 	return freed, nil
 }
 
@@ -570,7 +663,7 @@ func (s *Store) PutMediaFile(ctx context.Context, key, ext, tmp string) (string,
 		_ = os.Remove(path)
 		return "", err
 	}
-	s.scheduleMediaEviction()
+	s.noteMediaWritten(info.Size())
 	return path, nil
 }
 
