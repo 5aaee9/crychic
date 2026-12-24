@@ -1984,6 +1984,17 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		textClickStart core.Point
 	)
 
+	touchHitsSelectableText := func(at core.Point) bool {
+		for _, ref := range []*core.Ref{bodySelectionRef, senderSelectionRef} {
+			if b, ok := ref.Bounds(); ok && b.Size.Width > 0 && b.Size.Height > 0 &&
+				at.X >= b.Origin.X && at.X <= b.Origin.X+b.Size.Width &&
+				at.Y >= b.Origin.Y && at.Y <= b.Origin.Y+b.Size.Height {
+				return true
+			}
+		}
+		return false
+	}
+
 	rowView := core.View{
 		Ref:    rowRef,
 		TestID: "message-row",
@@ -2004,6 +2015,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				if m == nil || m.EventID == "" {
 					return
 				}
+				// On an already-selected row, reserve long-press over selectable
+				// text for free text selection instead of deselecting the row.
+				if a.isMessageSelected(m.EventID) && touchHitsSelectableText(at) {
+					return
+				}
 				touchHoldAt = at
 				holdDelay := touchSelectHold
 				if isMobilePlatform(cx) {
@@ -2013,6 +2029,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					touchHoldStop = nil
 					cur := msgAt()
 					if cur == nil || cur.EventID == "" {
+						return
+					}
+					if a.isMessageSelected(cur.EventID) && (selectedText.GetUntracked() != "" || touchHitsSelectableText(touchHoldAt)) {
 						return
 					}
 					touchHoldFired = true

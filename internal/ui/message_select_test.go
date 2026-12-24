@@ -626,4 +626,37 @@ func TestTouchHoldDragSelectsAndEdgeScrolls(t *testing.T) {
 	if a.selectedMessageCount() != countAfterRelease {
 		t.Fatalf("direct drag in selection mode changed selection count: %d -> %d", countAfterRelease, a.selectedMessageCount())
 	}
+
+	// 4. Long-press on selectable text of an already-selected message must be
+	// left for free text selection rather than deselecting the message.
+	bodies := app.Query("id:message-body")
+	if len(bodies) == 0 {
+		t.Fatal("expected mounted message-body views")
+	}
+	var selectedBodyBounds core.Bounds
+	foundSelectedBody := false
+	for _, b := range bodies {
+		bb := b.Bounds()
+		if evID, _, _, ok := a.chatView.EventIDAtPageY(bb.Origin.Y + bb.Size.Height/2); ok && a.isMessageSelected(evID) {
+			selectedBodyBounds = bb
+			foundSelectedBody = true
+			break
+		}
+	}
+	if !foundSelectedBody {
+		t.Fatal("expected at least one selected message body on screen")
+	}
+	bodyLocal := core.Point{
+		X: selectedBodyBounds.Origin.X - scrollBox.Origin.X + selectedBodyBounds.Size.Width/2,
+		Y: selectedBodyBounds.Origin.Y - scrollBox.Origin.Y + selectedBodyBounds.Size.Height/2,
+	}
+	f = app.Touch("id:chat-timeline-scroll", bodyLocal)
+	app.Advance(400 * time.Millisecond)
+	if a.selection.dragging() {
+		t.Fatal("long-press on selectable text of a selected message must not start drag deselection")
+	}
+	if a.selectedMessageCount() != countAfterRelease {
+		t.Fatalf("long-press on selectable text deselected message: %d -> %d", countAfterRelease, a.selectedMessageCount())
+	}
+	f.Lift()
 }
