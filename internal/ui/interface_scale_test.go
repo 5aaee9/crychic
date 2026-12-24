@@ -124,3 +124,15 @@ func TestRowEstimatesFollowInterfaceScale(t *testing.T) {
 		}
 	}
 }
+
+func TestAndroidBaseInterfaceScale(t *testing.T) {
+	if got := uiScaleForOS("android", 100); got != 1.1 {
+		t.Fatalf("android 100%% = %v, want 1.1", got)
+	}
+	if got := uiScaleForOS("android", 120); got != 1.1*1.2 {
+		t.Fatalf("android 120%% = %v, want %v", got, float32(1.1*1.2))
+	}
+	if got := uiScaleForOS("linux", 100); got != 1 {
+		t.Fatalf("linux 100%% = %v, want 1", got)
+	}
+}
