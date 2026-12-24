@@ -40,7 +40,9 @@ var (
 	ErrReportUnsupported            = errors.New("this homeserver does not support this kind of report")
 	ErrInviteBlocked                = errors.New("this user has blocked room invites")
 	ErrInvalidTimeZone              = errors.New("invalid time zone")
+	ErrPronounsTooLong              = errors.New("pronouns must be at most 40 characters")
 	ErrBioUnsupported               = errors.New("this homeserver does not support profile biographies")
+	ErrPronounsUnsupported          = errors.New("this homeserver does not support profile pronouns")
 	ErrTimeZoneUnsupported          = errors.New("this homeserver does not support profile time zones")
 	ErrBannerUnsupported            = errors.New("this homeserver does not support profile banners")
 

@@ -32,6 +32,7 @@ type userProfile struct {
 	timeZone    *string
 	bio         *UserBio
 	banner      *id.ContentURIString
+	pronouns    *string
 }
 
 // profileCache holds the profiles of users seen lately.
@@ -92,6 +93,9 @@ func (c *profileCache) merge(userID id.UserID, update userProfile) {
 		}
 		c.banners.Put(userID, *update.banner, 0)
 	}
+	if update.pronouns != nil {
+		profile.pronouns = update.pronouns
+	}
 	c.profiles.Put(userID, profile, 0)
 }
 
@@ -128,16 +132,25 @@ func (s *Service) fetchProfile(ctx context.Context, userID id.UserID) (userProfi
 		var displayName, tz string
 		var avatarMXC, banner id.ContentURIString
 		var bio UserBio
+		var userPronouns string
 		if resp != nil && resp.Profile != nil {
 			displayName = resp.Profile.DisplayName
 			avatarMXC = resp.Profile.AvatarURL.CUString()
 			tz = extractTimeZoneFromProfile(resp.Profile)
 			banner = extractBannerFromProfile(resp.Profile)
+			userPronouns = extractPronounsFromProfile(resp.Profile)
 		}
 		if resp != nil && resp.Bio != nil {
 			bio = userBio(resp.Bio.HTML, resp.Bio.EditSource)
 		}
-		profile := userProfile{displayName: &displayName, avatarMXC: &avatarMXC, timeZone: &tz, bio: &bio, banner: &banner}
+		profile := userProfile{
+			displayName: &displayName,
+			avatarMXC:   &avatarMXC,
+			timeZone:    &tz,
+			bio:         &bio,
+			banner:      &banner,
+			pronouns:    &userPronouns,
+		}
 		s.storeProfile(userID, profile)
 		return profile, nil
 	})
@@ -216,6 +229,10 @@ func (s *Service) storeProfile(userID id.UserID, update userProfile) {
 		}
 		if banner := update.banner; banner != nil && st.Account.BannerMXC != *banner {
 			st.Account.BannerMXC = *banner
+			changed = true
+		}
+		if p := update.pronouns; p != nil && st.Account.Pronouns != *p {
+			st.Account.Pronouns = *p
 			changed = true
 		}
 	})

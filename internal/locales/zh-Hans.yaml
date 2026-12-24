@@ -571,6 +571,12 @@ settingsSaveBio: 保存个人简介
 settingsClearBio: 清除个人简介
 settingsBioUpdated: 个人简介已更新
 settingsBioCleared: 个人简介已清除
+settingsPronouns: 代词
+settingsPronounsPlaceholder: 例如 she/her、they/them
+settingsSavePronouns: 保存代词
+settingsClearPronouns: 清除代词
+settingsPronounsUpdated: 代词已更新
+settingsPronounsCleared: 代词已清除
 settingsStatusMessage: 状态
 settingsStatusPlaceholder: 你在做什么？
 settingsSetStatus: 设置状态
@@ -1467,8 +1473,10 @@ errRecoverySecretsMissing: 此设备没有你的全部加密密钥。请重置�
 errReportUnsupported: 你的主服务器不支持此类举报
 errInviteBlocked: 该用户已屏蔽房间邀请
 errInvalidTimeZone: 无效的时区
+errPronounsTooLong: 代词不能超过 40 个字符
 errTimeZoneUnsupported: 你的主服务器不支持个人资料时区
 errBioUnsupported: 你的主服务器不支持个人简介
+errPronounsUnsupported: 你的主服务器不支持个人资料代词
 errBannerUnsupported: 你的主服务器不支持个人资料横幅
 errIgnoreSelf: 你不能屏蔽自己
 errNoRoomKeys: 没有可导出的房间密钥

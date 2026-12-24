@@ -32,6 +32,7 @@ type ServerCapabilities struct {
 	CanSetTimeZone        bool
 	CanSetBio             bool
 	CanSetBanner          bool
+	CanSetPronouns        bool
 	// CanChangePassword is m.change_password, which defaults to true.
 	CanChangePassword bool
 	// CanChangeThreePIDs is m.3pid_changes, which defaults to true.
@@ -116,6 +117,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 		out.CanSetTimeZone = pf.canSet(msc.ProfileTimeZone.ReadForm())
 		out.CanSetBio = pf.canSet(msc.Biography.Unstable)
 		out.CanSetBanner = pf.canSet(msc.ProfileBanner.Unstable)
+		out.CanSetPronouns = pf.canSet(msc.Pronouns.WriteForm())
 	} else {
 		out.CanSetDisplayName = c.SetDisplayname.IsEnabled()
 		out.CanSetAvatar = c.SetAvatarURL.IsEnabled()
@@ -125,6 +127,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 			versions.Supports(msc.ProfileFieldsFeature)
 		out.CanSetBio = out.CanSetTimeZone
 		out.CanSetBanner = out.CanSetTimeZone
+		out.CanSetPronouns = out.CanSetTimeZone
 	}
 	if raw, ok := c.Custom[msc.ForgetForcedUponLeave.ReadForm()].(map[string]any); ok {
 		out.ForgetForcedUponLeave, _ = raw["enabled"].(bool)

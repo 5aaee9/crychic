@@ -241,6 +241,10 @@ type settingsState struct {
 	savingBio            *core.Signal[bool]
 	bioErr               *core.Signal[string]
 	bioDirty             bool
+	pronounsInput        *core.Signal[string]
+	savingPronouns       *core.Signal[bool]
+	pronounsErr          *core.Signal[string]
+	pronounsDirty        bool
 	uploadingAvatar      *core.Signal[bool]
 	uploadingBanner      *core.Signal[bool]
 	savingBlockInvites   *core.Signal[bool]
@@ -277,6 +281,9 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		bioInput:             core.NewSignal(cx, ""),
 		savingBio:            core.NewSignal(cx, false),
 		bioErr:               core.NewSignal(cx, ""),
+		pronounsInput:        core.NewSignal(cx, ""),
+		savingPronouns:       core.NewSignal(cx, false),
+		pronounsErr:          core.NewSignal(cx, ""),
 		uploadingAvatar:      core.NewSignal(cx, false),
 		uploadingBanner:      core.NewSignal(cx, false),
 		savingBlockInvites:   core.NewSignal(cx, false),
@@ -344,6 +351,7 @@ func (s *settingsState) serverCaps() matrix.ServerCapabilities {
 		caps.CanSetAvatar = false
 		caps.CanSetBanner = false
 		caps.CanSetBio = false
+		caps.CanSetPronouns = false
 		caps.CanSetTimeZone = false
 		caps.CanChangePassword = false
 		caps.CanChangeThreePIDs = false
@@ -405,8 +413,12 @@ func (s *settingsState) ownBio() string {
 	return s.accountSnapshot().Bio
 }
 
+func (s *settingsState) ownPronouns() string {
+	return matrix.CleanPronounsSummary(s.accountSnapshot().Pronouns)
+}
+
 func (s *settingsState) syncProfileInputs() {
-	var name, status, tz, bio string
+	var name, status, tz, bio, pronouns string
 	s.app.store.WithRLock(func(st *state.Store) {
 		name = st.Account.DisplayName
 		status = st.StatusMessages[st.Account.UserID]
@@ -414,6 +426,7 @@ func (s *settingsState) syncProfileInputs() {
 			tz = st.Account.TimeZone
 		}
 		bio = st.Account.Bio
+		pronouns = matrix.CleanPronounsSummary(st.Account.Pronouns)
 	})
 	s.displayNameInput.Set(name)
 	s.statusInput.Set(status)
@@ -423,6 +436,9 @@ func (s *settingsState) syncProfileInputs() {
 	s.bioInput.Set(bio)
 	s.bioErr.Set("")
 	s.bioDirty = false
+	s.pronounsInput.Set(pronouns)
+	s.pronounsErr.Set("")
+	s.pronounsDirty = false
 }
 
 func (s *settingsState) refreshOwnTimeZone() {
@@ -460,6 +476,22 @@ func (s *settingsState) refreshOwnBio() {
 				src = bio.PlainText
 			}
 			s.bioInput.Set(src)
+		})
+	}()
+}
+
+func (s *settingsState) refreshOwnPronouns() {
+	if s.app.matrix == nil && s.app.getOwnPronounsFn == nil {
+		return
+	}
+	svc := s.app.matrix
+	go func() {
+		p, err := s.app.getOwnPronouns(context.Background(), svc)
+		s.cx.Post(func() {
+			if err != nil || !s.app.settingsOpen.GetUntracked() || s.pronounsDirty || s.savingPronouns.GetUntracked() {
+				return
+			}
+			s.pronounsInput.Set(matrix.CleanPronounsSummary(p))
 		})
 	}()
 }
@@ -608,6 +640,46 @@ func (s *settingsState) saveBio(raw string) {
 				s.app.showToast(locales.SettingsBioCleared(s.cx))
 			} else {
 				s.app.showToast(locales.SettingsBioUpdated(s.cx))
+			}
+		})
+	}()
+}
+
+func (s *settingsState) savePronouns(raw string) {
+	if s.savingPronouns.Get() || (s.app.matrix == nil && s.app.setOwnPronounsFn == nil) {
+		return
+	}
+	next := strings.TrimSpace(raw)
+	s.pronounsErr.Set("")
+	if next != "" {
+		if err := matrix.ValidatePronouns(next); err != nil {
+			s.pronounsErr.Set(formatMatrixError(locales.For(s.cx), err))
+			return
+		}
+		next = matrix.CleanPronounsSummary(next)
+	}
+	if next == "" && s.ownPronouns() == "" {
+		s.pronounsInput.Set("")
+		s.pronounsDirty = false
+		return
+	}
+	s.savingPronouns.Set(true)
+	svc := s.app.matrix
+	go func() {
+		err := s.app.setOwnPronouns(context.Background(), svc, next)
+		s.cx.Post(func() {
+			s.savingPronouns.Set(false)
+			if err != nil {
+				s.pronounsErr.Set(s.app.inlineMatrixError(locales.For(s.cx), err))
+				return
+			}
+			s.pronounsInput.Set(next)
+			s.pronounsErr.Set("")
+			s.pronounsDirty = false
+			if next == "" {
+				s.app.showToast(locales.SettingsPronounsCleared(s.cx))
+			} else {
+				s.app.showToast(locales.SettingsPronounsUpdated(s.cx))
 			}
 		})
 	}()
@@ -805,6 +877,7 @@ func (s *settingsState) installEffects() {
 			s.syncProfileInputs()
 			s.refreshOwnTimeZone()
 			s.refreshOwnBio()
+			s.refreshOwnPronouns()
 			s.refreshOwnBanner()
 			s.resetStorageUsage()
 			s.resetSystemFonts()
@@ -1689,6 +1762,8 @@ func (s *settingsState) closePopup() {
 	s.editingName.Set(false)
 	s.timeZoneErr.Set("")
 	s.timeZoneDirty = false
+	s.pronounsErr.Set("")
+	s.pronounsDirty = false
 	s.compactShowPage.Set(false)
 	s.app.settingsOpen.Set(false)
 }

@@ -159,6 +159,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	tzUser := core.NewSignal[id.UserID](cx, "")
 	userBio := core.NewSignal(cx, matrix.UserBio{})
 	bioUser := core.NewSignal[id.UserID](cx, "")
+	userPronouns := core.NewSignal(cx, "")
+	pronounsUser := core.NewSignal[id.UserID](cx, "")
 	profileUnavailable := core.NewSignal(cx, false)
 	clockNow := core.NewSignal(cx, a.now())
 	resettingTOFU := core.NewSignal(cx, false)
@@ -251,6 +253,14 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		return ""
 	}
 
+	effectiveUserPronouns := func() string {
+		d := getUser()
+		if d == nil || pronounsUser.Get() != d.UserID {
+			return ""
+		}
+		return matrix.CleanPronounsSummary(userPronouns.Get())
+	}
+
 	needsFresh := false
 	cx.Effect(func() {
 		uid := a.userDetailsID.Get()
@@ -270,6 +280,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			encUser.Set("")
 			tzUser.Set("")
 			bioUser.Set("")
+			pronounsUser.Set("")
 			bannerUser.Set("")
 			mutualUser.Set("")
 		}
@@ -381,6 +392,28 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						}
 						if track {
 							finishProfilePart()
+						}
+					})
+				}()
+			}
+		}
+		if pronounsUser.GetUntracked() != uid {
+			pronounsUser.Set(uid)
+			userPronouns.Set("")
+			roomID := id.RoomID("")
+			if d := a.userDetailsData.GetUntracked(); d != nil && d.UserID == uid {
+				roomID = d.RoomID
+			}
+			if a.matrix != nil || a.getUserPronounsFn != nil {
+				svc := a.matrix
+				go func() {
+					p, err := a.getUserPronouns(context.Background(), svc, uid, roomID)
+					cx.Post(func() {
+						if a.userDetailsID.GetUntracked() != uid {
+							return
+						}
+						if err == nil {
+							userPronouns.Set(p)
 						}
 					})
 				}()
@@ -633,11 +666,38 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 
 						uid := d.UserID
 						name := state.NameBesideUserID(d.DisplayName, uid)
+						nameShown := func() bool { return name != "" && name != string(uid) }
 						heroMeta := []core.Node{
 							core.Show{
-								When: func() bool { return name != "" && name != string(uid) },
-								Then: func(*core.Scope) core.Node {
-									return a.adwProfileName(func() string { return name })
+								When: nameShown,
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										Style: core.Style{
+											Direction:  core.Row,
+											Wrap:       core.Wrap,
+											AlignItems: core.AlignCenter,
+											ColumnGap:  uiPt(6),
+											RowGap:     uiPt(2),
+											MinWidth:   core.Pt(0),
+										},
+										Children: []core.Node{
+											core.View{
+												TestID:   "profile-name",
+												Style:    core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+												Children: []core.Node{a.adwProfileName(func() string { return name })},
+											},
+											a.adwProfilePronouns(func() string { return effectiveUserPronouns() }),
+										},
+									}
+								},
+							},
+							core.Show{
+								When: func() bool { return !nameShown() && effectiveUserPronouns() != "" },
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										Style:    core.Style{MinWidth: core.Pt(0)},
+										Children: []core.Node{a.adwProfilePronouns(func() string { return effectiveUserPronouns() })},
+									}
 								},
 							},
 							a.adwProfileAddressLine(a.adwMatrixIDHandle(string(uid)), a.adwProfilePresence(a.userPresenceLabel(cx, uid), a.userPresenceDot(uid))),

@@ -571,6 +571,12 @@ settingsSaveBio: 儲存個人簡介
 settingsClearBio: 清除個人簡介
 settingsBioUpdated: 個人簡介已更新
 settingsBioCleared: 個人簡介已清除
+settingsPronouns: 代詞
+settingsPronounsPlaceholder: 例如 she/her、they/them
+settingsSavePronouns: 儲存代詞
+settingsClearPronouns: 清除代詞
+settingsPronounsUpdated: 代詞已更新
+settingsPronounsCleared: 代詞已清除
 settingsStatusMessage: 狀態
 settingsStatusPlaceholder: 你在做什麼？
 settingsSetStatus: 設定狀態
@@ -1467,8 +1473,10 @@ errRecoverySecretsMissing: 此裝置沒有你的全部加密金鑰。請重置�
 errReportUnsupported: 你的主伺服器不支援此類舉報
 errInviteBlocked: 該使用者已遮蔽房間邀請
 errInvalidTimeZone: 無效的時區
+errPronounsTooLong: 代詞不能超過 40 個字元
 errTimeZoneUnsupported: 你的主伺服器不支援個人資料時區
 errBioUnsupported: 你的主伺服器不支援個人簡介
+errPronounsUnsupported: 你的主伺服器不支援個人資料代詞
 errBannerUnsupported: 你的主伺服器不支援個人資料橫幅
 errIgnoreSelf: 你不能遮蔽自己
 errNoRoomKeys: 沒有可匯出的房間金鑰

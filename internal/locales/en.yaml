@@ -743,6 +743,12 @@ settingsSaveBio: Save bio
 settingsClearBio: Clear bio
 settingsBioUpdated: Bio updated
 settingsBioCleared: Bio cleared
+settingsPronouns: Pronouns
+settingsPronounsPlaceholder: e.g. she/her, they/them
+settingsSavePronouns: Save pronouns
+settingsClearPronouns: Clear pronouns
+settingsPronounsUpdated: Pronouns updated
+settingsPronounsCleared: Pronouns cleared
 settingsStatusMessage: Status
 settingsStatusPlaceholder: What are you up to?
 settingsSetStatus: Set status
@@ -1690,8 +1696,10 @@ errReportUnsupported: Your homeserver does not support this kind of report
 errInviteBlocked: This user has blocked room invites
 errNotifyRulesNotLoaded: Notification settings have not loaded yet
 errInvalidTimeZone: Invalid time zone
+errPronounsTooLong: Pronouns must be at most 40 characters
 errTimeZoneUnsupported: Your homeserver does not support profile time zones
 errBioUnsupported: Your homeserver does not support profile bios
+errPronounsUnsupported: Your homeserver does not support profile pronouns
 errBannerUnsupported: Your homeserver does not support profile banners
 errIgnoreSelf: You cannot ignore yourself
 errNoRoomKeys: There are no room keys to export

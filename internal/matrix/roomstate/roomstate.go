@@ -23,12 +23,14 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/pronouns"
 	"crychic/internal/state"
 )
 
 type Member struct {
 	DisplayName string
 	AvatarMXC   id.ContentURIString
+	Pronouns    string
 	Membership  string
 }
 
@@ -201,11 +203,18 @@ func (c *Cache) putLocked(roomID id.RoomID, ev *database.Event) {
 			delete(c.thirdPartyInvites[roomID], tok)
 		}
 		uid := id.UserID(*ev.StateKey)
-		membership := gjson.GetBytes(ev.Content, "membership").Str
+		var content map[string]any
+		if err := json.Unmarshal(ev.Content, &content); err != nil {
+			content = nil
+		}
+		membership, _ := content["membership"].(string)
+		displayName, _ := content["displayname"].(string)
+		avatarURL, _ := content["avatar_url"].(string)
 		prev := c.memberNames[roomID][uid]
 		meta := Member{
-			DisplayName: gjson.GetBytes(ev.Content, "displayname").Str,
-			AvatarMXC:   id.ContentURIString(gjson.GetBytes(ev.Content, "avatar_url").Str),
+			DisplayName: displayName,
+			AvatarMXC:   id.ContentURIString(avatarURL),
+			Pronouns:    pronouns.FromMap(content),
 			Membership:  membership,
 		}
 		// Preserve previous display name and avatar unless an active join event
@@ -217,6 +226,9 @@ func (c *Cache) putLocked(roomID id.RoomID, ev *database.Event) {
 			}
 			if meta.AvatarMXC == "" {
 				meta.AvatarMXC = prev.AvatarMXC
+			}
+			if meta.Pronouns == "" {
+				meta.Pronouns = prev.Pronouns
 			}
 		}
 		c.setMemberLocked(roomID, uid, meta)

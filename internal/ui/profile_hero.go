@@ -170,6 +170,32 @@ func (a *App) adwProfileName(name func() string) core.Node {
 	}
 }
 
+// adwProfilePronouns renders a profile's pronouns summary in muted text, or
+// nothing when it is empty.
+func (a *App) adwProfilePronouns(pronouns func() string) core.Node {
+	return core.Show{
+		When: func() bool { return pronouns != nil && matrix.CleanPronounsSummary(pronouns()) != "" },
+		Then: func(cx *core.Scope) core.Node {
+			return core.Text{
+				TestID:        "profile-pronouns",
+				ContentFunc:   func() string { return matrix.CleanPronounsSummary(pronouns()) },
+				Selectable:    core.SelectableOn,
+				MaxLines:      1,
+				EllipsizeMode: core.EllipsizeTail,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize:   uiPt(14),
+						FontWeight: core.FontWeightMedium,
+						Color:      a.roles().TextMuted,
+						FlexShrink: core.Shrink(1),
+						MinWidth:   core.Pt(0),
+					}
+				},
+			}
+		},
+	}
+}
+
 // Profile card geometry. The banner fills the dialog's width at the ratio
 // its MSC recommends (3:1 for users, 16:9 for rooms and spaces); the avatar
 // overlaps its bottom edge and the name block sits below, like a social

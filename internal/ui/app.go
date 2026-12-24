@@ -280,9 +280,12 @@ type App struct {
 	getOwnTimeZoneFn       func(ctx context.Context) (string, error)
 	setOwnTimeZoneFn       func(ctx context.Context, tz string) error
 	getUserBioFn           func(ctx context.Context, userID id.UserID) (matrix.UserBio, error)
+	getUserPronounsFn      func(ctx context.Context, userID id.UserID, roomID id.RoomID) (string, error)
 	getUserPropertiesFn    func(ctx context.Context, userID id.UserID) (string, error)
 	getOwnBioFn            func(ctx context.Context) (matrix.UserBio, error)
 	setOwnBioFn            func(ctx context.Context, bio string) error
+	getOwnPronounsFn       func(ctx context.Context) (string, error)
+	setOwnPronounsFn       func(ctx context.Context, summary string) error
 	accessTokenFn          func() string
 	detectSystemTimeZoneFn func() string
 	nowFn                  func() time.Time
@@ -418,6 +421,36 @@ func (a *App) getUserBio(ctx context.Context, svc *matrix.Service, userID id.Use
 		return matrix.UserBio{}, mxerr.ErrClientUnavailable
 	}
 	return svc.GetUserBio(ctx, userID)
+}
+
+func (a *App) getUserPronouns(ctx context.Context, svc *matrix.Service, userID id.UserID, roomID id.RoomID) (string, error) {
+	if a.getUserPronounsFn != nil {
+		return a.getUserPronounsFn(ctx, userID, roomID)
+	}
+	if svc == nil {
+		return "", mxerr.ErrClientUnavailable
+	}
+	return svc.GetUserPronouns(ctx, userID, roomID)
+}
+
+func (a *App) getOwnPronouns(ctx context.Context, svc *matrix.Service) (string, error) {
+	if a.getOwnPronounsFn != nil {
+		return a.getOwnPronounsFn(ctx)
+	}
+	if svc == nil {
+		return "", mxerr.ErrClientUnavailable
+	}
+	return svc.GetOwnPronouns(ctx)
+}
+
+func (a *App) setOwnPronouns(ctx context.Context, svc *matrix.Service, summary string) error {
+	if a.setOwnPronounsFn != nil {
+		return a.setOwnPronounsFn(ctx, summary)
+	}
+	if svc == nil {
+		return mxerr.ErrClientUnavailable
+	}
+	return svc.SetOwnPronouns(ctx, summary)
 }
 
 func (a *App) getUserProperties(ctx context.Context, svc *matrix.Service, userID id.UserID) (string, error) {

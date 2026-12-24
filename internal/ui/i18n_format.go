@@ -1257,10 +1257,14 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrInviteBlocked()
 	case errors.Is(err, matrix.ErrInvalidTimeZone):
 		return msgs.ErrInvalidTimeZone()
+	case errors.Is(err, matrix.ErrPronounsTooLong):
+		return msgs.ErrPronounsTooLong()
 	case errors.Is(err, matrix.ErrTimeZoneUnsupported):
 		return msgs.ErrTimeZoneUnsupported()
 	case errors.Is(err, matrix.ErrBioUnsupported):
 		return msgs.ErrBioUnsupported()
+	case errors.Is(err, matrix.ErrPronounsUnsupported):
+		return msgs.ErrPronounsUnsupported()
 	case errors.Is(err, matrix.ErrBannerUnsupported):
 		return msgs.ErrBannerUnsupported()
 	case errors.Is(err, matrix.ErrIgnoreSelf):

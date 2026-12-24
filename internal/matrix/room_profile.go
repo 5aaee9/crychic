@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/matrix/pronouns"
 	"crychic/internal/matrix/roomstate"
 	"crychic/internal/state"
 )
@@ -274,7 +275,8 @@ func (s *Service) updateOwnRoomProfile(ctx context.Context, roomID id.RoomID, di
 
 	finalName, _ := content["displayname"].(string)
 	finalAvatarRaw, _ := content["avatar_url"].(string)
-	s.applyOwnRoomProfileLocal(roomID, self, finalName, id.ContentURIString(finalAvatarRaw))
+	finalPronouns := pronouns.FromMap(content)
+	s.applyOwnRoomProfileLocal(roomID, self, finalName, id.ContentURIString(finalAvatarRaw), finalPronouns)
 	return nil
 }
 
@@ -285,7 +287,7 @@ func nullableString(value string) any {
 	return value
 }
 
-func (s *Service) applyOwnRoomProfileLocal(roomID id.RoomID, self id.UserID, displayName string, avatarMXC id.ContentURIString) {
+func (s *Service) applyOwnRoomProfileLocal(roomID id.RoomID, self id.UserID, displayName string, avatarMXC id.ContentURIString, memberPronouns string) {
 	var storeEncrypted bool
 	if s.store != nil {
 		s.store.WithRLock(func(st *state.Store) {
@@ -298,6 +300,7 @@ func (s *Service) applyOwnRoomProfileLocal(roomID id.RoomID, self id.UserID, dis
 	rebuilt, hadMembers := s.roomState.SetMember(roomID, self, roomstate.Member{
 		DisplayName: displayName,
 		AvatarMXC:   avatarMXC,
+		Pronouns:    memberPronouns,
 		Membership:  string(event.MembershipJoin),
 	}, storeEncrypted)
 

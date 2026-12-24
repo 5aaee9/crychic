@@ -581,6 +581,12 @@ settingsSaveBio: 自己紹介を保存
 settingsClearBio: 自己紹介をクリア
 settingsBioUpdated: 自己紹介を更新しました
 settingsBioCleared: 自己紹介をクリアしました
+settingsPronouns: 代名詞
+settingsPronounsPlaceholder: 例：she/her、they/them
+settingsSavePronouns: 代名詞を保存
+settingsClearPronouns: 代名詞をクリア
+settingsPronounsUpdated: 代名詞を更新しました
+settingsPronounsCleared: 代名詞をクリアしました
 settingsStatusMessage: ステータス
 settingsStatusPlaceholder: いま何をしていますか？
 settingsSetStatus: ステータスを設定
@@ -1477,8 +1483,10 @@ errReportUnsupported: ホームサーバーはこの種類の報告をサポー�
 errInviteBlocked: このユーザーはルームへの招待をブロックしています。
 errNotifyRulesNotLoaded: 通知設定はまだ読み込まれていません。
 errInvalidTimeZone: 無効なタイムゾーンです。
+errPronounsTooLong: 代名詞は 40 文字以内で入力してください。
 errTimeZoneUnsupported: ホームサーバーはプロフィールのタイムゾーンをサポートしていません。
 errBioUnsupported: ホームサーバーはプロフィールの自己紹介をサポートしていません。
+errPronounsUnsupported: ホームサーバーはプロフィールの代名詞をサポートしていません。
 errBannerUnsupported: ホームサーバーはプロフィールのバナーをサポートしていません。
 errIgnoreSelf: 自分自身を無視することはできません。
 errNoRoomKeys: エクスポートできるルーム鍵がありません。

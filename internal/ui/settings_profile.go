@@ -253,6 +253,8 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 				canSetBanner := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetBanner })
 				canSetBio := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetBio })
 				hasReadOnlyBio := core.NewMemo(cx, func() bool { return !canSetBio.Get() && strings.TrimSpace(s.ownBio()) != "" })
+				canSetPronouns := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetPronouns })
+				hasReadOnlyPronouns := core.NewMemo(cx, func() bool { return !canSetPronouns.Get() && s.ownPronouns() != "" })
 				canSetTZ := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetTimeZone })
 				hasReadOnlyTZ := core.NewMemo(cx, func() bool { return !canSetTZ.Get() && s.ownTimeZone() != "" })
 				bioRow := func(cx *core.Scope) core.Node {
@@ -362,6 +364,128 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																nil,
 																func() { s.saveBio("") },
 															)
+														},
+													},
+												},
+											}
+										},
+									},
+								},
+							},
+						},
+					}
+				}
+				pronounsRow := func(cx *core.Scope) core.Node {
+					inputRef := new(core.Ref)
+					return core.View{
+						NoFocus: true,
+						OnPress: func(core.PressEvent) { inputRef.Focus() },
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
+								Gap:     uiPt(4),
+								Hover:   &core.Style{Background: s.app.roles().Hover},
+							}
+						},
+						Children: []core.Node{
+							core.View{
+								Style: core.Style{
+									Direction:      core.Row,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifySpaceBetween,
+									Gap:            uiPt(8),
+								},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string { return locales.SettingsPronouns(cx) },
+										MaxLines:    1,
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize:   uiPt(11.5),
+												FontWeight: core.FontWeightMedium,
+												Color:      s.app.roles().TextMuted,
+												FlexShrink: core.NoShrink,
+											}
+										},
+									},
+									core.Show{
+										When: func() bool { return s.pronounsErr.Get() != "" },
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Tooltip: s.app.tooltipFunc(s.pronounsErr.Get),
+												Style:   core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+												Children: []core.Node{
+													core.Text{
+														TestID:      "settings-pronouns-error",
+														ContentFunc: s.pronounsErr.Get,
+														MaxLines:    1,
+														StyleFunc: func() core.Style {
+															return core.Style{
+																FontSize:   uiPt(11.5),
+																FontWeight: core.FontWeightMedium,
+																Color:      s.app.roles().Danger,
+															}
+														},
+													},
+												},
+											}
+										},
+									},
+								},
+							},
+							core.View{
+								Style: core.Style{
+									Direction:  core.Row,
+									AlignItems: core.AlignCenter,
+									Gap:        uiPt(8),
+								},
+								Children: []core.Node{
+									s.app.adwTextInputMenu(cx, textInputMenuOptions{
+										Ref: inputRef,
+										Style: core.Style{
+											FlexGrow:   1,
+											FlexShrink: core.Shrink(1),
+											FlexBasis:  core.Pt(0),
+											MinWidth:   core.Pt(0),
+										},
+									}, core.Input{
+										Ref:             inputRef,
+										TestID:          "settings-pronouns-input",
+										Value:           s.pronounsInput.Get,
+										PlaceholderFunc: func() string { return locales.SettingsPronounsPlaceholder(cx) },
+										OnChange: func(v string) {
+											s.pronounsDirty = true
+											s.pronounsErr.Set("")
+											s.pronounsInput.Set(v)
+										},
+										OnSubmit: func(string) { s.savePronouns(s.pronounsInput.Get()) },
+										StyleFunc: func() core.Style {
+											return core.Style{
+												Height:   core.Pt(uiPt(24)),
+												FontSize: uiPt(14),
+												Color:    s.app.roles().Text,
+											}
+										},
+									}),
+									core.Show{
+										When: s.savingPronouns.Get,
+										Then: func(cx *core.Scope) core.Node {
+											return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }})
+										},
+										Else: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
+												Children: []core.Node{
+													core.Show{
+														When: func() bool { return strings.TrimSpace(s.pronounsInput.Get()) != "" },
+														Then: func(cx *core.Scope) core.Node {
+															return s.app.adwIconButtonFunc(cx, lucide.Check, func() string { return locales.SettingsSavePronouns(cx) }, nil, func() { s.savePronouns(s.pronounsInput.Get()) })
+														},
+													},
+													core.Show{
+														When: func() bool { return s.ownPronouns() != "" },
+														Then: func(cx *core.Scope) core.Node {
+															return s.app.adwIconButtonFunc(cx, lucide.X, func() string { return locales.SettingsClearPronouns(cx) }, nil, func() { s.savePronouns("") })
 														},
 													},
 												},
@@ -792,6 +916,17 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							cx,
 							func() string { return locales.SettingsBio(cx) },
 							s.ownBio,
+							nil,
+							nil,
+						))
+					}
+					if canSetPronouns.Get() {
+						rows = append(rows, pronounsRow(cx))
+					} else if hasReadOnlyPronouns.Get() {
+						rows = append(rows, s.app.adwActionRowFunc(
+							cx,
+							func() string { return locales.SettingsPronouns(cx) },
+							s.ownPronouns,
 							nil,
 							nil,
 						))
