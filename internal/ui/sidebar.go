@@ -224,7 +224,16 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 						Children: []core.Node{
 							core.View{
-								Style: core.Style{Padding: core.Edges{Left: uiPt(10), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(12)}, Gap: uiPt(2)},
+								StyleFunc: func() core.Style {
+									padX := uiPt(core.Points(10))
+									if a.isSinglePane() {
+										padX = 0
+									}
+									return core.Style{
+										Padding: core.Edges{Left: padX, Top: uiPt(6), Right: padX, Bottom: uiPt(12)},
+										Gap:     a.sidebarListGap(),
+									}
+								},
 								Children: []core.Node{
 									a.inviteSidebarSection(cx),
 
@@ -241,7 +250,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 										tag := item().tag
 										collapsed := func() bool { return slices.Contains(a.collapsedTags.Get(), string(tag)) }
 										return core.View{
-											Style: core.Style{Gap: uiPt(2)},
+											StyleFunc: a.sidebarSectionStyle,
 											Children: []core.Node{
 												a.sectionHeader(cx, tag.Name, collapsed, func(c bool) { a.setTagCollapsed(tag, c) }),
 												core.Show{
@@ -263,7 +272,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 										Then: func(cx *core.Scope) core.Node {
 											isHome := func() bool { return a.selectedSpace.Get() == state.SpaceIDHome }
 											return core.View{
-												Style: core.Style{Gap: uiPt(2)},
+												StyleFunc: a.sidebarSectionStyle,
 												Children: []core.Node{
 													core.Show{
 														When: func() bool { return !isHome() },
@@ -284,10 +293,14 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 															return core.View{
 																TestID: "home-timeline-divider",
 																StyleFunc: func() core.Style {
+																	marginX := uiPt(core.Points(6))
+																	if a.isSinglePane() {
+																		marginX = uiPt(10)
+																	}
 																	return core.Style{
 																		Height:     core.Pt(1),
 																		Background: a.roles().Hairline,
-																		Margin:     edgesXY(uiPt(6), uiPt(6)),
+																		Margin:     edgesXY(marginX, uiPt(6)),
 																	}
 																},
 															}
@@ -310,7 +323,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 									core.Each(subSpacesFn, func(g sidebarSubSpace) id.RoomID { return g.space.ID }, func(cx *core.Scope, item func() sidebarSubSpace, _ func() int) core.Node {
 										collapsed := func() bool { return slices.Contains(a.collapsedSubSpaces.Get(), string(item().space.ID)) }
 										return core.View{
-											Style: core.Style{Gap: uiPt(2)},
+											StyleFunc: a.sidebarSectionStyle,
 											Children: []core.Node{
 												a.subSpaceHeader(cx, func() state.Room { return item().space }, collapsed),
 												core.Show{
@@ -330,7 +343,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 										When: func() bool { f := a.roomFilter.Get(); return isMatrixSpace() && !f.UnreadOnly && !f.MentionsOnly },
 										Then: func(cx *core.Scope) core.Node {
 											return core.View{
-												Style: core.Style{Gap: uiPt(2)},
+												StyleFunc: a.sidebarSectionStyle,
 												Children: []core.Node{
 													a.sectionHeader(cx, func() string { return locales.SidebarNotJoined(cx) }, a.unjoinedCollapsed.Get, a.setNotJoinedCollapsed),
 													core.Show{
@@ -392,7 +405,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 										When: func() bool { return len(lowPrioFn()) > 0 },
 										Then: func(cx *core.Scope) core.Node {
 											return core.View{
-												Style: core.Style{Gap: uiPt(2)},
+												StyleFunc: a.sidebarSectionStyle,
 												Children: []core.Node{
 													a.sectionHeader(cx, func() string { return locales.SidebarLowPriority(cx) }, a.lowPrioCollapsed.Get, a.setLowPriorityCollapsed),
 													core.Show{
@@ -413,8 +426,8 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 										When: func() bool { return len(leftRoomsFn()) > 0 },
 										Then: func(cx *core.Scope) core.Node {
 											return core.View{
-												TestID: "sidebar-left-rooms",
-												Style:  core.Style{Gap: uiPt(2)},
+												TestID:    "sidebar-left-rooms",
+												StyleFunc: a.sidebarSectionStyle,
 												Children: []core.Node{
 													a.sectionHeader(cx, func() string { return locales.SidebarLeftRooms(cx) }, a.leftRoomsCollapsed.Get, a.setLeftRoomsCollapsed),
 													core.Show{
@@ -973,7 +986,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 				AlignItems:   core.AlignCenter,
 				Gap:          uiPt(9),
 				Padding:      edgesXY(uiPt(10), uiPt(5)),
-				CornerRadius: uiPt(8),
+				CornerRadius: a.sidebarRowRadius(8),
 				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: a.roles().Hover},
 			}
@@ -1051,6 +1064,24 @@ func (a *App) policyRoomBadge(visible func() bool) core.Node {
 	}}
 }
 
+func (a *App) sidebarRowRadius(r core.Points) core.Points {
+	if a.isSinglePane() {
+		return 0
+	}
+	return uiPt(r)
+}
+
+func (a *App) sidebarListGap() core.Points {
+	if a.isSinglePane() {
+		return 0
+	}
+	return uiPt(2)
+}
+
+func (a *App) sidebarSectionStyle() core.Style {
+	return core.Style{Gap: a.sidebarListGap()}
+}
+
 func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 	isSelected := func() bool { return a.listSelectedRoom() == item().ID }
 
@@ -1079,7 +1110,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 				AlignItems:   core.AlignCenter,
 				Gap:          uiPt(11),
 				Padding:      edgesXY(uiPt(10), uiPt(8)),
-				CornerRadius: uiPt(9),
+				CornerRadius: a.sidebarRowRadius(9),
 				Background:   bg,
 				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: p.Hover},

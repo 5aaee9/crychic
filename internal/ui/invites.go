@@ -332,7 +332,7 @@ func (a *App) inviteSidebarSection(cx *core.Scope) core.Node {
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{Gap: uiPt(2)},
+						StyleFunc: a.sidebarSectionStyle,
 						Children: []core.Node{
 							a.sectionHeader(cx, func() string { return locales.SidebarInvites(cx) }, a.inviteCollapsed.Get, a.inviteCollapsed.Set),
 							core.Show{
@@ -366,7 +366,7 @@ func (a *App) inviteSummaryRow(cx *core.Scope, invites []state.Invite) core.Node
 				AlignItems:   core.AlignCenter,
 				Gap:          uiPt(10),
 				Padding:      edgesXY(uiPt(10), uiPt(7)),
-				CornerRadius: uiPt(8),
+				CornerRadius: a.sidebarRowRadius(8),
 				Hover:        &core.Style{Background: p.Hover},
 			}
 		},
@@ -427,7 +427,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 				AlignItems:   core.AlignCenter,
 				Gap:          uiPt(11),
 				Padding:      edgesXY(uiPt(10), uiPt(8)),
-				CornerRadius: uiPt(9),
+				CornerRadius: a.sidebarRowRadius(9),
 				Background:   bg,
 				Hover:        &core.Style{Background: p.Hover},
 			}
