@@ -30,50 +30,66 @@ type mediaFetchResult struct {
 // onProgress serve the file-download path (Content-Length mostly
 // unknown); pass 0 and nil for plain media fetches.
 func (m *Manager) fetchMediaURL(ctx context.Context, client *http.Client, reqURL, token string, maxBytes, expectedSize int64, onProgress func(downloaded, total int64)) mediaFetchResult {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
-	if err != nil {
-		return mediaFetchResult{backoff: transientBackoff}
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
+	for attempt := 0; attempt < 2; attempt++ {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
+		if err != nil {
+			return mediaFetchResult{backoff: transientBackoff}
+		}
+		req.Header.Set("Authorization", "Bearer "+token)
 
-	resp, err := client.Do(req)
-	if err != nil || resp == nil {
-		return mediaFetchResult{backoff: transientBackoff, network: true}
-	}
-	defer func() { _ = resp.Body.Close() }()
+		resp, err := client.Do(req)
+		if err != nil || resp == nil {
+			return mediaFetchResult{backoff: transientBackoff, network: true}
+		}
 
-	if resp.StatusCode != http.StatusOK {
+		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 {
+			_ = resp.Body.Close()
+			if newToken, ok := m.refreshToken(ctx, token); ok && newToken != "" && newToken != token {
+				token = newToken
+				continue
+			}
+			return mediaFetchResult{
+				status:  resp.StatusCode,
+				backoff: backoffForHTTPStatus(resp.StatusCode, resp.Header.Get("Retry-After")),
+			}
+		}
+
+		defer func() { _ = resp.Body.Close() }()
+
+		if resp.StatusCode != http.StatusOK {
+			return mediaFetchResult{
+				status:  resp.StatusCode,
+				backoff: backoffForHTTPStatus(resp.StatusCode, resp.Header.Get("Retry-After")),
+			}
+		}
+
+		total := resp.ContentLength
+		if total <= 0 {
+			total = expectedSize
+		}
+		var buf bytes.Buffer
+		if total > 0 && total <= maxBytes {
+			buf.Grow(int(total))
+		}
+		counter := &progressWriter{w: &buf, total: max(total, 0), onProgress: onProgress}
+		if _, err := io.Copy(counter, io.LimitReader(resp.Body, maxBytes)); err != nil || counter.written == 0 {
+			return mediaFetchResult{status: resp.StatusCode, backoff: transientBackoff, network: err != nil}
+		}
+		counter.finish()
+		data := buf.Bytes()
+		mime := resp.Header.Get("Content-Type")
+		if mime == "" {
+			mime = mediacodec.SniffMIME(data)
+		}
+		cc := strings.ToLower(resp.Header.Get("Cache-Control"))
 		return mediaFetchResult{
-			status:  resp.StatusCode,
-			backoff: backoffForHTTPStatus(resp.StatusCode, resp.Header.Get("Retry-After")),
+			data:     data,
+			mimeType: mime,
+			status:   resp.StatusCode,
+			noStore:  strings.Contains(cc, "no-store"),
 		}
 	}
-
-	total := resp.ContentLength
-	if total <= 0 {
-		total = expectedSize
-	}
-	var buf bytes.Buffer
-	if total > 0 && total <= maxBytes {
-		buf.Grow(int(total))
-	}
-	counter := &progressWriter{w: &buf, total: max(total, 0), onProgress: onProgress}
-	if _, err := io.Copy(counter, io.LimitReader(resp.Body, maxBytes)); err != nil || counter.written == 0 {
-		return mediaFetchResult{status: resp.StatusCode, backoff: transientBackoff, network: err != nil}
-	}
-	counter.finish()
-	data := buf.Bytes()
-	mime := resp.Header.Get("Content-Type")
-	if mime == "" {
-		mime = mediacodec.SniffMIME(data)
-	}
-	cc := strings.ToLower(resp.Header.Get("Cache-Control"))
-	return mediaFetchResult{
-		data:     data,
-		mimeType: mime,
-		status:   resp.StatusCode,
-		noStore:  strings.Contains(cc, "no-store"),
-	}
+	return mediaFetchResult{backoff: transientBackoff}
 }
 
 func backoffForHTTPStatus(status int, retryAfterHeader string) time.Duration {

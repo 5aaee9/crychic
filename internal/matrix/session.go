@@ -7,6 +7,7 @@ import (
 	"context"
 	"os"
 	"strings"
+	"time"
 
 	"crychic/internal/matrix/media"
 
@@ -42,6 +43,27 @@ func (h *hicliSession) Session() (baseURL, token string, ok bool) {
 		return "", "", false
 	}
 	return strings.TrimRight(cli.HomeserverURL.String(), "/"), cli.AccessToken, true
+}
+
+func (h *hicliSession) RefreshToken(ctx context.Context, failedToken string) (string, bool) {
+	s := h.svc
+	if s == nil || s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
+		return "", false
+	}
+	cli := s.client.Client
+	if tok := cli.AccessToken; tok != "" && tok != failedToken {
+		return tok, true
+	}
+	if s.client.Account == nil || s.client.Account.RefreshToken == "" {
+		return "", false
+	}
+	if err := cli.OAuthRefreshToken(ctx, time.Minute); err != nil {
+		return "", false
+	}
+	if tok := cli.AccessToken; tok != "" && tok != failedToken {
+		return tok, true
+	}
+	return "", false
 }
 
 func (h *hicliSession) UploadMedia(ctx context.Context, req *mautrix.ReqUploadMedia) (*mautrix.RespMediaUpload, error) {

@@ -171,6 +171,23 @@ type Session interface {
 	UploadMedia(ctx context.Context, req *mautrix.ReqUploadMedia) (*mautrix.RespMediaUpload, error)
 }
 
+// TokenRefresher is optionally implemented by Session when access tokens can
+// be refreshed after an HTTP 401 response (such as OAuth 2.0 refresh tokens).
+type TokenRefresher interface {
+	RefreshToken(ctx context.Context, failedToken string) (newToken string, ok bool)
+}
+
+func (m *Manager) refreshToken(ctx context.Context, failedToken string) (string, bool) {
+	if m == nil || m.client == nil {
+		return "", false
+	}
+	r, ok := m.client.(TokenRefresher)
+	if !ok {
+		return "", false
+	}
+	return r.RefreshToken(ctx, failedToken)
+}
+
 var (
 	ErrMediaTooLarge = errors.New("file is larger than the media cache allows")
 	ErrImageTooLarge = mediacodec.ErrImageTooLarge
