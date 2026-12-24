@@ -259,6 +259,8 @@ func (k *call) publishVideo(conn *sfuConn, v *videoCapture, w, h int) (*videoPub
 		switch format {
 		case videoH264:
 			seal = e2ee.EncryptGCMH264SampleCustomCipher
+		case videoHEVC:
+			seal = e2ee.EncryptGCMH265SampleCustomCipher
 		case videoVP9:
 			seal = sealVP9
 		case videoVP8:
@@ -513,7 +515,7 @@ func (k *call) openVideoEncoder(v *videoCapture, w, h, fps, kbps int) (*videoEnc
 	}
 	for format := videoCodec(v.minimum.Load()); format < videoVP8; format++ {
 		// LiveKit FrameCryptor rejects AV1 and encrypted tracks cannot offer a backup codec.
-		if !decodableVideo()[format] || k.mesh == nil && k.encrypted && format != videoH264 && format != videoVP9 {
+		if !decodableVideo()[format] || k.mesh == nil && k.encrypted && format == videoAV1 {
 			continue
 		}
 		enc, err := newVideoEncoder(format, w, h, fps, kbps)

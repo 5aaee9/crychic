@@ -110,7 +110,7 @@ func TestMeshCodecIntersection(t *testing.T) {
 		want videoCodec
 	}{
 		{offer(videoVP8, videoH264, videoAV1), videoAV1},
-		{offer(videoVP8, videoH264), videoH264},
+		{offer(videoVP8, videoH264, videoHEVC), videoHEVC},
 		{offer(videoAV1, videoHEVC, videoVP8), videoHEVC},
 		{offer(videoH264, videoVP9, videoVP8), videoH264},
 		{offer(videoVP9, videoVP8), videoVP9},

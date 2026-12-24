@@ -15,8 +15,8 @@ type videoCodec uint32
 
 const (
 	videoAV1 videoCodec = iota
-	videoH264
 	videoHEVC
+	videoH264
 	videoVP9
 	videoVP8
 )
