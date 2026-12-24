@@ -38,24 +38,28 @@ var defaultHeaderActions = []headerAction{headerJumpDate, headerSearch, headerTr
 
 // Room header geometry shared by its styles and the fold computation.
 const (
-	headerPadStart         core.Points = 16
-	headerBackPadStart     core.Points = headerBackInset
-	headerPadEnd           core.Points = 12
-	headerGap              core.Points = 12
-	headerTitlePadX        core.Points = 6
-	headerAvatarSize       core.Points = 32
-	headerTitleGap         core.Points = 10
-	headerButtonSize       core.Points = 32
-	headerActionGap        core.Points = 4
-	headerTitleSize        core.Points = 14.5
-	headerSubSize          core.Points = 12
-	headerBadgeSize        core.Points = 12.5
-	headerBadgeGap         core.Points = 6
-	headerTitleMinW        core.Points = 200
-	headerTitleShare                   = 0.48
-	headerActionPitch                  = headerButtonSize + headerActionGap
-	headerBaseChrome                   = headerPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap
-	headerSinglePaneChrome             = headerBackPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap + headerButtonSize + headerTitleGap
+	headerPadStart            core.Points = 16
+	headerBackPadStart        core.Points = headerBackInset
+	headerPadEnd              core.Points = 12
+	headerSinglePanePadEnd    core.Points = 8
+	headerGap                 core.Points = 12
+	headerSinglePaneGap       core.Points = 6
+	headerTitlePadX           core.Points = 6
+	headerSinglePaneTitlePadX core.Points = 4
+	headerAvatarSize          core.Points = 32
+	headerTitleGap            core.Points = 10
+	headerSinglePaneBackGap   core.Points = 4
+	headerButtonSize          core.Points = 32
+	headerActionGap           core.Points = 4
+	headerTitleSize           core.Points = 14.5
+	headerSubSize             core.Points = 12
+	headerBadgeSize           core.Points = 12.5
+	headerBadgeGap            core.Points = 6
+	headerTitleMinW           core.Points = 200
+	headerTitleShare                      = 0.48
+	headerActionPitch                     = headerButtonSize + headerActionGap
+	headerBaseChrome                      = headerPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap
+	headerSinglePaneChrome                = headerBackPadStart + headerSinglePanePadEnd + headerSinglePaneGap + 2*headerSinglePaneTitlePadX + headerAvatarSize + headerTitleGap + headerButtonSize + headerSinglePaneBackGap
 )
 
 // normalizeHeaderActions keeps the known actions of saved in their order and
@@ -173,24 +177,30 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room, enter
 	return core.View{
 		OnLayout: func(b core.Bounds) { width.Set(b.Size.Width) },
 		StyleFunc: func() core.Style {
-			padLeft := uiPt(headerPadStart)
+			padLeft, padRight, gap := uiPt(headerPadStart), uiPt(headerPadEnd), uiPt(headerGap)
 			if a.isSinglePane() {
-				padLeft = uiPt(headerBackPadStart)
+				padLeft, padRight, gap = uiPt(headerBackPadStart), uiPt(headerSinglePanePadEnd), uiPt(headerSinglePaneGap)
 			}
 			return core.Style{
 				Height:      core.Pt(uiPt(headerBarHeight)),
 				FlexShrink:  core.NoShrink,
 				Direction:   core.Row,
 				AlignItems:  core.AlignCenter,
-				Padding:     core.Edges{Left: padLeft, Right: uiPt(headerPadEnd)},
-				Gap:         uiPt(headerGap),
+				Padding:     core.Edges{Left: padLeft, Right: padRight},
+				Gap:         gap,
 				Borders:     core.Edges{Bottom: 1},
 				BorderColor: a.roles().Hairline,
 			}
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(headerTitleGap), Animated: enter.titleStyle()},
+				StyleFunc: func() core.Style {
+					gap := uiPt(headerTitleGap)
+					if a.isSinglePane() {
+						gap = uiPt(headerSinglePaneBackGap)
+					}
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: gap, Animated: enter.titleStyle()}
+				},
 				Children: []core.Node{
 					core.Show{
 						When: a.isSinglePane,
@@ -233,13 +243,17 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 			a.openDetails(cx, r.ID)
 		},
 		StyleFunc: func() core.Style {
+			padX := uiPt(headerTitlePadX)
+			if a.isSinglePane() {
+				padX = uiPt(headerSinglePaneTitlePadX)
+			}
 			return core.Style{
 				FlexGrow:     1,
 				MinWidth:     core.Pt(0),
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
 				Gap:          uiPt(headerTitleGap),
-				Padding:      edgesXY(uiPt(headerTitlePadX), uiPt(4)),
+				Padding:      edgesXY(padX, uiPt(4)),
 				CornerRadius: uiPt(8),
 				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: a.roles().Hover},
