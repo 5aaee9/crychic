@@ -1914,7 +1914,6 @@ chatUnreadDivider: 以下为未读消息
 chatUnreadLoadFailed: 无法加载第一条未读消息
 chatDropTitle: 拖放文件以上传
 chatDropDesc: 松开以附加到此消息
-chatReplyingTo: 正在回复
 chatReplyingToLabel: "正在回复 {name}"
 chatJumpToReplied: 跳转到被回复的消息
 chatJumpToMessage: 跳转到消息
@@ -1923,8 +1922,6 @@ chatDismissWarning: 忽略
 chatEmoteChoiceTitle: "选择 :{shortcode}: 要发送的图片"
 chatEmoteChoiceSendPlain: 纯文本发送
 chatJumpToEdited: 跳转到正在编辑的消息
-chatEditingMessage: "正在编辑消息：{body}"
-chatEditingCaption: "正在编辑说明：{body}"
 chatCancelEdit: 取消编辑
 chatCancelEditTooltip: 取消编辑（Esc）
 chatAttachTooltip: 添加

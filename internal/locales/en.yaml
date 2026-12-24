@@ -2113,7 +2113,6 @@ chatUnreadDivider: Unread messages
 chatUnreadLoadFailed: Couldn't load the first unread message
 chatDropTitle: Drop files to upload
 chatDropDesc: Release to attach to this message
-chatReplyingTo: Replying to
 chatReplyingToLabel: "Replying to {name}"
 chatJumpToReplied: Jump to replied message
 chatJumpToMessage: Jump to message
@@ -2122,8 +2121,6 @@ chatDismissWarning: Dismiss
 chatEmoteChoiceTitle: "Choose the image to send for :{shortcode}:"
 chatEmoteChoiceSendPlain: Send as plain text
 chatJumpToEdited: Jump to edited message
-chatEditingMessage: "Editing message: {body}"
-chatEditingCaption: "Editing caption: {body}"
 chatCancelEdit: Cancel edit
 chatCancelEditTooltip: Cancel edit (Esc)
 chatAttachTooltip: Add

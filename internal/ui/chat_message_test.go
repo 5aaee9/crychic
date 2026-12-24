@@ -532,7 +532,7 @@ func TestDeleteAndEditMessageUI(t *testing.T) {
 	if got := a.composer.text.Get(); got != "Original own message" {
 		t.Fatalf("expected composer populated with %q, got %q", "Original own message", got)
 	}
-	if len(app.Query("text:Editing message: Original own message")) != 1 {
+	if len(app.Query("label:Jump to edited message >> text:Original own message")) != 1 {
 		t.Fatalf("expected Editing banner above composer")
 	}
 	if len(app.Query("label:Save edit")) != 1 {

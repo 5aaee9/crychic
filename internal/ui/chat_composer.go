@@ -282,12 +282,12 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											MinWidth:   core.Pt(0),
 										},
 										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string { return locales.ChatReplyingTo(cx) },
+											core.Icon{
+												SVG: lucide.Reply(),
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FlexShrink: core.NoShrink,
-														FontSize:   uiPt(12.5),
+														FontSize:   uiPt(13),
 														Color:      a.roles().TextMuted,
 													}
 												},
@@ -481,9 +481,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 														if body == "" {
 															body = e.MediaName
 														}
-														return locales.ChatEditingCaption(cx, strings.ReplaceAll(body, "\n", " "))
+														return strings.ReplaceAll(body, "\n", " ")
 													}
-													return locales.ChatEditingMessage(cx, strings.ReplaceAll(strings.TrimSpace(e.OrigBody), "\n", " "))
+													return strings.ReplaceAll(strings.TrimSpace(e.OrigBody), "\n", " ")
 												},
 												MaxLines: 1,
 												StyleFunc: func() core.Style {

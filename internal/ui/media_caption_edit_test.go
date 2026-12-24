@@ -49,7 +49,7 @@ func TestEditMediaCaptionContextMenu(t *testing.T) {
 	if got := a.composer.text.Get(); got != "Media caption" {
 		t.Fatalf("expected composer populated with caption, got %q", got)
 	}
-	if len(app.Query("text:Editing caption: Media caption")) != 1 {
+	if len(app.Query("label:Jump to edited message >> text:Media caption")) != 1 {
 		t.Fatalf("expected Editing caption banner above composer")
 	}
 	a.composer.text.Set("")

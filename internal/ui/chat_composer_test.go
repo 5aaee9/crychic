@@ -661,7 +661,7 @@ func TestUpArrowEditsLastOwnMessage(t *testing.T) {
 	if got := a.composer.text.Get(); got != "" {
 		t.Fatalf("expected empty composer for an uncaptioned media edit, got %q", got)
 	}
-	if len(app.Query("text:Editing caption: photo.png")) != 1 {
+	if len(app.Query("label:Jump to edited message >> text:photo.png")) != 1 {
 		t.Fatalf("expected Editing caption banner with the filename")
 	}
 	app.Key("escape")

@@ -1916,7 +1916,6 @@ chatUnreadDivider: 未読メッセージ
 chatUnreadLoadFailed: 最初の未読メッセージを読み込めませんでした
 chatDropTitle: ファイルをドロップしてアップロード
 chatDropDesc: 離すとこのメッセージに添付されます。
-chatReplyingTo: 返信先
 chatReplyingToLabel: "{name} への返信"
 chatJumpToReplied: 返信元のメッセージへ移動
 chatJumpToMessage: メッセージへ移動
@@ -1925,8 +1924,6 @@ chatDismissWarning: 閉じる
 chatEmoteChoiceTitle: "「:{shortcode}:」で送信する画像を選択"
 chatEmoteChoiceSendPlain: プレーンテキストとして送信
 chatJumpToEdited: 編集中のメッセージへ移動
-chatEditingMessage: "メッセージを編集中：{body}"
-chatEditingCaption: "キャプションを編集中：{body}"
 chatCancelEdit: 編集をキャンセル
 chatCancelEditTooltip: 編集をキャンセル（Esc）
 chatAttachTooltip: 追加
