@@ -170,12 +170,10 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		TestID: "chat-composer",
 		StyleFunc: func() core.Style {
 			bottom := uiPt(core.Points(16))
-			if isMobilePlatform(cx) {
-				bottom = 0
-			}
-			if cx.Env().KeyboardHeight() > 0 {
-				// The root's safe area inset drops the bottom edge the keyboard
-				// covers, so the keyboard inset alone lifts the card.
+			if isMobilePlatform(cx) || cx.Env().KeyboardHeight() > 0 {
+				// Keep the same gap above the bottom safe area and above the
+				// keyboard so the composer moves smoothly without an extra step
+				// when the keyboard finishes closing.
 				bottom = uiPt(composerKeyboardGap)
 			}
 			side := composerSide()
