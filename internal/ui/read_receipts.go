@@ -105,7 +105,10 @@ func appendTrailingSpacer(doc textview.Document) textview.Document {
 		return doc
 	}
 	blocks := slices.Clone(doc.Blocks)
-	last := blocks[len(blocks)-1].(textview.Paragraph)
+	last, ok := blocks[len(blocks)-1].(textview.Paragraph)
+	if !ok {
+		return doc
+	}
 	content := make([]textview.Inline, len(last.Content)+1)
 	copy(content, last.Content)
 	content[len(last.Content)] = textview.Custom{Name: trailingSpacerCustomName}
