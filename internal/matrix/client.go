@@ -207,8 +207,11 @@ func (s *Service) Conn() *conn.Connection {
 
 type connHost struct{ *Service }
 
-func (h connHost) Notify()    { h.notify() }
-func (h connHost) Recovered() { h.media.ClearTransientFailures() }
+func (h connHost) Notify() { h.notify() }
+func (h connHost) Recovered() {
+	h.media.ClearTransientFailures()
+	h.notify()
+}
 func (h connHost) Started(ctx context.Context) {
 	go h.presence.Start(ctx)
 	go h.caps.Fetch(ctx)

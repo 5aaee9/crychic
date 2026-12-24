@@ -91,6 +91,19 @@ func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fal
 			return fetchedMedia{ref: r, media: mi}, err
 		},
 	)
+	if a.mediaRetryGen != nil {
+		lastGen := a.mediaRetryGen.GetUntracked()
+		cx.Effect(func() {
+			gen := a.mediaRetryGen.Get()
+			if gen == lastGen {
+				return
+			}
+			lastGen = gen
+			if h.Failed() {
+				h.res.Refetch()
+			}
+		})
+	}
 	return h
 }
 

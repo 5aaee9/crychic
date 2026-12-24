@@ -23,11 +23,15 @@ import (
 func TestClearTransientMediaFailures(t *testing.T) {
 	t.Parallel()
 	mm := New(nil, nil)
+	gen0 := mm.RetryGeneration()
 	mm.markNetworkFailed("offline", transientBackoff)
 	mm.markFailed("missing", permanentBackoff)
 	mm.markFailed("rate-limited", 30*time.Second)
 	mm.markExternalFailed("external")
 	mm.ClearTransientFailures()
+	if mm.RetryGeneration() <= gen0 {
+		t.Errorf("RetryGeneration = %d, want > %d", mm.RetryGeneration(), gen0)
+	}
 	if _, ok := mm.failed["offline"]; ok {
 		t.Error("a failure from a dropped connection survived recovery")
 	}

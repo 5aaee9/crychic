@@ -109,6 +109,9 @@ type Manager struct {
 	uploadSizeLimit atomic.Int64
 	// keepSentCopies keeps uploaded files in the media cache.
 	keepSentCopies atomic.Bool
+	// retryGen increments when transient failures are cleared so UI media
+	// handles that failed earlier know to re-fetch.
+	retryGen atomic.Uint64
 	// rangeSupport holds, per homeserver URL, whether it answers byte
 	// range requests (servesRanges).
 	rangeSupport sync.Map
@@ -186,6 +189,15 @@ func (m *Manager) refreshToken(ctx context.Context, failedToken string) (string,
 		return "", false
 	}
 	return r.RefreshToken(ctx, failedToken)
+}
+
+// RetryGeneration increments whenever ClearTransientFailures clears prior
+// transient failures, so mounted UI media views can retry failed loads.
+func (m *Manager) RetryGeneration() uint64 {
+	if m == nil {
+		return 0
+	}
+	return m.retryGen.Load()
 }
 
 var (

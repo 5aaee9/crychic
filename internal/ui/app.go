@@ -138,6 +138,7 @@ type App struct {
 	keepIdentifiersInReports         *core.Memo[bool]
 	hideBackgroundAccountUnreadBadge *core.Memo[bool]
 	previewURLEnabled                *core.Signal[bool]
+	mediaRetryGen                    *core.Signal[uint64]
 	activity                         inputActivity
 	rev                              *core.Signal[uint64]
 	rawWidth                         *core.Signal[float32]
@@ -1039,6 +1040,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.netFault = core.NewSignal(cx, netfault.Get())
 	a.logLevel = core.NewSignal(cx, zerolog.GlobalLevel())
 	a.previewURLEnabled = core.NewSignal(cx, a.serverCapabilities().PreviewURLEnabled)
+	a.mediaRetryGen = core.NewSignal(cx, uint64(0))
 	a.rev = core.NewSignal(cx, uint64(1))
 	a.activeAccountID = core.NewSignal(cx, a.activeAccountKey())
 	a.addingAccount = core.NewSignal(cx, false)

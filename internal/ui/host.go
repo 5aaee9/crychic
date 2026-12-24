@@ -110,6 +110,11 @@ func (a *App) NotifyStateChanged() {
 		if a.previewURLEnabled != nil {
 			a.previewURLEnabled.Set(a.serverCapabilities().PreviewURLEnabled)
 		}
+		if a.mediaRetryGen != nil && a.matrix != nil && a.matrix.Media() != nil {
+			if gen := a.matrix.Media().RetryGeneration(); gen != a.mediaRetryGen.GetUntracked() {
+				a.mediaRetryGen.Set(gen)
+			}
+		}
 		a.syncUIOnStateChange()
 		a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	})
