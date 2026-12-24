@@ -2369,6 +2369,7 @@ modalAddedEditedImage: Added edited image to composer
 modalImagePreview: Image Preview
 modalImageTitle: Image
 modalVideoPlayer: Video Player
+modalVideoPause: Pause video
 modalVideoFailed: Can't play this video
 modalImageFailed: Can't show this picture
 modalEditImage: Edit image

@@ -2137,6 +2137,7 @@ modalAddedEditedImage: 編集した画像をメッセージ入力欄に追加し
 modalImagePreview: 画像プレビュー
 modalImageTitle: 画像
 modalVideoPlayer: 動画プレーヤー
+modalVideoPause: 動画を一時停止
 modalVideoFailed: この動画を再生できません
 modalImageFailed: この画像を表示できません
 modalEditImage: 画像を編集

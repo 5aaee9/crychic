@@ -2138,6 +2138,7 @@ modalAddedEditedImage: 已将编辑后的图片添加到输入框
 modalImagePreview: 图片预览
 modalImageTitle: 图片
 modalVideoPlayer: 视频播放器
+modalVideoPause: 暂停视频
 modalVideoFailed: 无法播放此视频
 modalImageFailed: 无法显示此图片
 modalEditImage: 编辑图片

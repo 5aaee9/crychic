@@ -228,6 +228,8 @@ type App struct {
 	voicePlay *voicePlayer
 	// voiceFileFn replaces MediaManager.MediaFile in tests.
 	voiceFileFn func(ctx context.Context, ref media.FileRef) (string, error)
+	// videoFileFn replaces MediaManager.MediaFile for videoStage in tests.
+	videoFileFn func(ctx context.Context, ref media.FileRef) (string, error)
 	// audioOutputFn replaces audio.NewOutput in headless tests where pull
 	// PCM output is unavailable.
 	audioOutputFn func(cx *core.Scope, cfg audio.OutputConfig) (audioOutput, error)
