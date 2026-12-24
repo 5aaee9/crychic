@@ -20,7 +20,7 @@ func TestHardwareVideo(t *testing.T) {
 		t.Run(videoFormats[codec].codec, func(t *testing.T) {
 			for _, size := range [][2]int{{960, 540}, {3840, 2160}} {
 				w, h := size[0], size[1]
-				enc, err := newHardwareEncoder(t.Context(), codec, w, h, 60, videoKbps(w, h, 60))
+				enc, err := newVideoEncoder(codec, w, h, 60, videoKbps(w, h, 60))
 				if err != nil {
 					if codec != videoH264 && w == 960 {
 						t.Skip(err)
@@ -28,7 +28,7 @@ func TestHardwareVideo(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer enc.Close()
-				dec, err := newHardwareDecoder(t.Context(), codec)
+				dec, err := newVideoDecoder(codec)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -39,7 +39,7 @@ func TestHardwareVideo(t *testing.T) {
 				}
 				for i := range 5 {
 					if i == 3 {
-						if err := enc.setBitrate(60, videoKbps(w, h, 60)/2); err != nil {
+						if err := enc.SetBitRate(videoKbps(w, h, 60) * 1000 / 2); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -130,12 +130,12 @@ func TestVideoPacketLossRecovery(t *testing.T) {
 	for _, codec := range []videoCodec{videoAV1, videoH264, videoHEVC} {
 		t.Run(videoFormats[codec].codec, func(t *testing.T) {
 			const w, h = 960, 540
-			enc, err := newHardwareEncoder(t.Context(), codec, w, h, 30, 3000)
+			enc, err := newVideoEncoder(codec, w, h, 30, 3000)
 			if err != nil {
 				t.Skip(err)
 			}
 			defer enc.Close()
-			dec, err := newHardwareDecoder(t.Context(), codec)
+			dec, err := newVideoDecoder(codec)
 			if err != nil {
 				t.Fatal(err)
 			}

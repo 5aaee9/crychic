@@ -78,12 +78,20 @@ func TestPeerVolumeFollowsUser(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		defer s.close()
 		s.peer.Store(c.mix.peer(user))
-		encoder, _ := opus.NewEncoder()
-		packet := make([]byte, opus.MaxPacket)
+		encoder, err := opus.NewEncoder()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer encoder.Close()
+
 		for i := range 10 {
-			n, _ := encoder.Encode(tone(opus.FrameSize, i*opus.FrameSize, opus.SampleRate), packet)
-			s.push(&rtp.Packet{Header: rtp.Header{SequenceNumber: uint16(i)}, Payload: append([]byte(nil), packet[:n]...)})
+			packet, err := opus.Encode(encoder, tone(opus.FrameSize, i*opus.FrameSize, opus.SampleRate))
+			if err != nil {
+				t.Fatal(err)
+			}
+			s.push(&rtp.Packet{Header: rtp.Header{SequenceNumber: uint16(i)}, Payload: packet})
 		}
 		var energy float64
 		mix := make([]float32, opus.FrameSize)

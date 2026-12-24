@@ -15,7 +15,6 @@ import (
 	"github.com/pion/rtp/codecs/av1/obu"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media/samplebuilder"
-	"github.com/thesyncim/govpx"
 	"image"
 	"slices"
 
@@ -388,8 +387,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 	samples := make(chan videoSample, 64)
 	readErr := make(chan error, 1)
 	go func() { readErr <- readVideoSamples(ctx, v.track, samples) }()
-	var dec *govpx.VP8Decoder
-	var hw *hardwareDecoder
+	var dec *videoDecoder
 	var mime string
 	var codec videoCodec
 	var av1ReducedStill bool
@@ -397,10 +395,6 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		if dec != nil {
 			dec.Close()
 			dec = nil
-		}
-		if hw != nil {
-			hw.Close()
-			hw = nil
 		}
 	}
 	defer closeDecoder()
@@ -448,22 +442,22 @@ loop:
 		if ctx.Err() != nil {
 			return
 		}
-		if sample.mime != mime {
+		if dec == nil || sample.mime != mime {
 			closeDecoder()
 			mime = sample.mime
 			needKey = true
 			av1ReducedStill = false
-			codec, _ = parseVideoCodec(mime)
-			var err error
-			if codec == videoVP8 {
-				dec, err = govpx.NewVP8Decoder(govpx.DecoderOptions{MaxWidth: 8192, MaxHeight: 8192})
-			} else {
-				hw, err = newHardwareDecoder(ctx, codec)
+			codec, ok = parseVideoCodec(mime)
+			if !ok {
+				return
 			}
+			var err error
+			dec, err = newVideoDecoder(codec)
 			if err != nil {
 				k.log().Warn().Err(err).Str("codec", mime).Msg("Video decoder unavailable")
 				return
 			}
+			k.log().Info().Interface("backend", dec.Backend()).Str("codec", mime).Msg("Video decoder opened")
 		}
 		member := k.videoMember(v)
 		if member == "" {
@@ -515,23 +509,12 @@ loop:
 				continue
 			}
 		}
-		if hw != nil {
-			img, err := hw.decode(data)
-			if err != nil {
-				fail(&decodeLog, err, "Video frame decode failed")
-			} else if img != nil {
-				needKey = false
-				show(img)
-			}
-			continue
-		}
-		if err := dec.Decode(data); err != nil {
+		img, err := dec.decode(data)
+		if err != nil {
 			fail(&decodeLog, err, "Video frame decode failed")
-			continue
-		}
-		needKey = false
-		if img, ok := dec.NextFrame(); ok {
-			show(rgbaFrame(img))
+		} else if img != nil {
+			needKey = false
+			show(img)
 		}
 	}
 	if err := <-readErr; err != nil && ctx.Err() == nil {

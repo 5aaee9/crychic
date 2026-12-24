@@ -4,7 +4,6 @@
 package rtc
 
 import (
-	"github.com/thesyncim/govpx"
 	"testing"
 )
 
@@ -26,32 +25,31 @@ func TestVideoColors(t *testing.T) {
 		}
 	}
 	w, h := f.size(1280)
-	src := newI420(w, h)
-	if err := f.convert(src); err != nil {
-		t.Fatal(err)
-	}
-	enc, err := newVideoEncoder(w, h, 15)
+	enc, err := newVideoEncoder(videoVP8, w, h, 15, videoKbps(w, h, 15))
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer enc.Close()
-	res, err := enc.EncodeInto(make([]byte, 65536), src, 0, 1, 0)
+	if err := enc.SetBitRate(400_000); err != nil {
+		t.Fatal(err)
+	}
+	res, err := enc.encode(f, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	dec, err := govpx.NewVP8Decoder(govpx.DecoderOptions{})
+	dec, err := newVideoDecoder(videoVP8)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer dec.Close()
-	if err := dec.Decode(res.Data); err != nil {
+	img, err := dec.decode(res)
+	if err != nil {
 		t.Fatal(err)
 	}
-	img, ok := dec.NextFrame()
-	if !ok {
+	if img == nil {
 		t.Fatal("no video frame")
 	}
-	pix := rgbaFrame(img).RGBAAt(63, 47)
+	pix := img.RGBAAt(63, 47)
 	if pix.R < 230 || pix.G > 20 || pix.B > 20 {
 		t.Fatalf("bad color: %v", pix)
 	}

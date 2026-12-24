@@ -21,9 +21,6 @@ require (
 	github.com/pion/rtp v1.10.6
 	github.com/pion/webrtc/v4 v4.2.30
 	github.com/rs/zerolog v1.35.1
-	github.com/shibukawa/hwmediacodec v0.6.0
-	github.com/thesyncim/gopus v0.2.11
-	github.com/thesyncim/govpx v0.5.3
 	github.com/tidwall/gjson v1.22.1
 	github.com/tidwall/sjson v1.2.12
 	github.com/yuin/goldmark v1.8.8
@@ -91,7 +88,6 @@ require (
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/sergi/go-diff v1.4.5 // indirect
-	github.com/shibukawa/hwmediacodec/mediaformat v0.1.0 // indirect
 	github.com/tidwall/match v1.2.2 // indirect
 	github.com/tidwall/pretty v1.3.2 // indirect
 	github.com/twitchtv/twirp v8.1.3+incompatible // indirect

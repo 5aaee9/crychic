@@ -16,6 +16,7 @@
   fontconfig,
   freetype,
   libepoxy,
+  libopus,
   libva,
   libGL,
   libxkbcommon,
@@ -99,6 +100,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     ffmpeg = crychic-ffmpeg;
     # Loaded with dlopen at runtime because the build has CGO disabled.
     runtimeLibs = lib.optionals stdenvNoCC.hostPlatform.isLinux [
+      libopus
       libva
       gtk4
       libadwaita

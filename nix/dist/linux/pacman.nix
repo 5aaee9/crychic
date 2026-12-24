@@ -67,6 +67,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
         "gstreamer: video playback and notification sounds"
         "icu: select Chinese and Japanese text word by word"
         "libva: hardware-accelerated video encoding and decoding"
+        "opus: native Opus encoding and decoding"
         "org.freedesktop.secrets: store login credentials in the system keyring"
         "xdg-desktop-portal: native file chooser and system settings integration"
       ];

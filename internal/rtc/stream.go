@@ -12,7 +12,6 @@ import (
 	"github.com/pion/interceptor/pkg/jitterbuffer"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
-	"github.com/thesyncim/gopus"
 
 	"crychic/internal/mediacodec/opus"
 )
@@ -46,10 +45,12 @@ type remoteStream struct {
 	mu sync.Mutex
 	jb *jitterbuffer.JitterBuffer
 
+	// A render callback may still hold the previous stream list after removal.
+	decMu sync.Mutex
+	dec   *opus.Decoder
+
 	// Owned by the render thread.
-	dec              *gopus.Decoder
 	misses           int
-	pcm              []float32
 	loggedDecryptOK  bool
 	loggedDecryptErr bool
 	onDecrypt        func(err error)
@@ -74,7 +75,7 @@ type remoteStream struct {
 }
 
 func newRemoteStream(identity string, decrypt frameDecryptor) (*remoteStream, error) {
-	dec, err := opus.NewDecoder()
+	dec, err := opus.NewDecoder(opus.Channels)
 	if err != nil {
 		return nil, err
 	}
@@ -84,12 +85,11 @@ func newRemoteStream(identity string, decrypt frameDecryptor) (*remoteStream, er
 		decrypt:  decrypt, encrypted: decrypt != nil,
 		jb:  jitterbuffer.New(jitterbuffer.WithMinimumPacketCount(jitterStartPackets)),
 		dec: dec,
-		pcm: make([]float32, opus.FrameSize*opus.Channels),
 	}, nil
 }
 
 func newScreenAudioStream(identity string, decrypt frameDecryptor) (*remoteStream, error) {
-	dec, err := opus.NewScreenDecoder()
+	dec, err := opus.NewDecoder(opus.ScreenChannels)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +100,6 @@ func newScreenAudioStream(identity string, decrypt frameDecryptor) (*remoteStrea
 		decrypt:     decrypt, encrypted: decrypt != nil,
 		jb:  jitterbuffer.New(jitterbuffer.WithMinimumPacketCount(jitterStartPackets)),
 		dec: dec,
-		pcm: make([]float32, opus.FrameSize*opus.ScreenChannels),
 	}, nil
 }
 
@@ -190,16 +189,36 @@ func (s *remoteStream) next(mix []float32) {
 	}
 }
 
+func (s *remoteStream) close() {
+	s.decMu.Lock()
+	defer s.decMu.Unlock()
+	if s.dec != nil {
+		_ = s.dec.Close()
+		s.dec = nil
+	}
+}
+
 func (s *remoteStream) decode(packet []byte, fec bool, mix []float32) {
 	ch := s.channels
 	if ch <= 0 {
 		ch = opus.Channels
 	}
-	frames, err := s.dec.DecodeWithFEC(packet, s.pcm[:opus.FrameSize*ch], fec)
-	if err != nil || frames <= 0 {
+	s.decMu.Lock()
+	defer s.decMu.Unlock()
+	if s.dec == nil {
 		return
 	}
-	pcm := s.pcm[:frames*ch]
+	var pcm []float32
+	var err error
+	if fec || len(packet) == 0 {
+		pcm, err = s.dec.DecodeLost(packet, opus.FrameSize)
+	} else {
+		pcm, err = s.dec.Decode(packet)
+	}
+	frames := len(pcm) / ch
+	if err != nil || frames == 0 || frames > len(mix) {
+		return
+	}
 	level := rms(pcm)
 	s.level.Store(math.Float32bits(level))
 	volume, autoLevel := s.peer.Load().gain()

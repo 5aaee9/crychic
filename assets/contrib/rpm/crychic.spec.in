@@ -8,6 +8,7 @@ Recommends: (gstreamer1-plugins-bad-free or gstreamer-plugins-bad)
 Recommends: (gstreamer1-plugins-base or gstreamer-plugins-base)
 Recommends: (gstreamer1-plugins-good or gstreamer-plugins-good)
 Recommends: xdg-desktop-portal
+Suggests: (opus or libopus0)
 Suggests: (libva or libva2)
 AutoReqProv: no
 %global debug_package %{nil}

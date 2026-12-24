@@ -4,7 +4,6 @@
 package rtc
 
 import (
-	"context"
 	"image"
 	"strings"
 	"sync"
@@ -48,9 +47,9 @@ func videoKbps(w, h, fps int) int { return min(50000, max(300, w*h*fps/16000)) }
 
 var decodableVideo = sync.OnceValue(func() [len(videoFormats)]bool {
 	var ok [len(videoFormats)]bool
-	ok[videoVP8] = true
-	for c := videoAV1; c < videoVP8; c++ {
-		d, err := newHardwareDecoder(context.Background(), c)
+
+	for c := videoAV1; c <= videoVP8; c++ {
+		d, err := newVideoDecoder(c)
 		if err == nil {
 			ok[c] = true
 			d.Close()

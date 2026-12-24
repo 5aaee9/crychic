@@ -15,14 +15,17 @@ func TestScreenAudioStreamCoexistsAndSkipsSpeaking(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer eng.enc.Close()
 	mic, err := newRemoteStream("alice", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer mic.close()
 	screen, err := newScreenAudioStream("alice", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer screen.close()
 	mic.level.Store(math.Float32bits(0.5))
 	screen.level.Store(math.Float32bits(0.9))
 	eng.addStream(mic)
@@ -45,10 +48,12 @@ func TestScreenAudioDecodeDownmixAndNoAutoLevel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer enc.Close()
 	screen, err := newScreenAudioStream("alice", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer screen.close()
 	// Set a quiet stereo tone so auto-leveling would boost it noticeably.
 	pcm := make([]float32, opus.FrameSize*opus.ScreenChannels)
 	for i := range opus.FrameSize {
@@ -56,15 +61,15 @@ func TestScreenAudioDecodeDownmixAndNoAutoLevel(t *testing.T) {
 		pcm[i*2] = v
 		pcm[i*2+1] = v
 	}
-	packet := make([]byte, opus.MaxPacket)
-	n, err := enc.Encode(pcm, packet)
+
+	packet, err := opus.Encode(enc, pcm)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var pm peerMix
 	screen.peer.Store(pm.peer("@alice:example.org"))
 	mix := make([]float32, opus.FrameSize)
-	screen.decode(packet[:n], false, mix)
+	screen.decode(packet, false, mix)
 	if screen.leveler != (leveler{}) {
 		t.Fatal("screen audio stream must bypass the speech leveler")
 	}

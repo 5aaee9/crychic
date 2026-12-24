@@ -121,6 +121,7 @@ func TestStreamTelemetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer s.close()
 	for _, seq := range []uint16{1, 2, 3, 5, 6, 7} {
 		data := []byte{0xf8, 0xff, 0xfe}
 		if seq == 1 {

@@ -15,7 +15,6 @@ import (
 	"github.com/nsgo-dev/nsgo/screencapture"
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4/pkg/media"
-	"github.com/thesyncim/govpx"
 	"sync/atomic"
 	"time"
 )
@@ -297,23 +296,19 @@ func (k *call) sendVideo(v *videoCapture) error {
 	feed := &videoFeed{CallStream: state.CallStream{MemberID: k.session.MemberID, Kind: v.kind, Encrypted: k.encrypted}}
 	defer k.removeVideo(func(f *videoFeed) bool { return f == feed })
 	var pub *videoPublication
-	var hw *hardwareEncoder
-	var enc *govpx.VP8Encoder
+	var enc *videoEncoder
 	defer func() {
-		if hw != nil {
-			hw.Close()
-		}
 		if enc != nil {
 			enc.Close()
 		}
 		pub.close()
 	}()
-	var src govpx.Image
+
 	var raw bgraFrame
 	var last, rateCheck time.Time
 	var kbps, ceiling int
 	var pts uint64
-	var packet []byte
+
 	fps := v.options.FPS
 	interval := time.Second / time.Duration(fps)
 	tick := time.NewTicker(interval)
@@ -344,16 +339,12 @@ func (k *call) sendVideo(v *videoCapture) error {
 			if !validVideoSize(w, h) {
 				return errors.New("invalid video dimensions")
 			}
-			resized := src.Width != w || src.Height != h
+			resized := enc == nil || enc.w != w || enc.h != h
 			useBackup := pub != nil && pub.backup != nil && pub.backup.IsBound()
 			if useBackup {
 				v.fallback(videoVP8)
 			}
 			if resized || v.codec.Load() < v.minimum.Load() {
-				if hw != nil {
-					hw.Close()
-					hw = nil
-				}
 				if enc != nil {
 					enc.Close()
 					enc = nil
@@ -370,29 +361,12 @@ func (k *call) sendVideo(v *videoCapture) error {
 				rateCheck = now
 				v.loss.Store(0)
 				var err error
-				format := videoCodec(v.minimum.Load())
-				for ; format < videoVP8; format++ {
-					// LiveKit FrameCryptor rejects AV1 and encrypted tracks cannot offer a backup codec.
-					if !decodableVideo()[format] || k.mesh == nil && k.encrypted && format != videoH264 {
-						continue
-					}
-					hw, err = newHardwareEncoder(v.ctx, format, w, h, fps, kbps)
-					if err == nil {
-						break
-					}
-					k.log().Debug().Err(err).Str("codec", videoFormats[format].capability.MimeType).Msg("Video encoder unavailable")
+				enc, err = k.openVideoEncoder(v, w, h, fps, kbps)
+				if err != nil {
+					return err
 				}
-				if hw == nil {
-					src = newI420(w, h)
-					enc, err = newVideoEncoder(w, h, fps)
-					if err != nil {
-						return err
-					}
-					packet = make([]byte, max(2<<20, w*h))
-				} else {
-					src = govpx.Image{Width: w, Height: h}
-				}
-				v.codec.Store(uint32(format))
+				k.log().Info().Interface("backend", enc.Backend()).Str("codec", videoFormats[enc.codec].capability.MimeType).Msg("Video encoder opened")
+				v.codec.Store(uint32(enc.codec))
 				if v.ready && k.mesh != nil {
 					k.mesh.setVideo(v.kind, v)
 				}
@@ -401,13 +375,7 @@ func (k *call) sendVideo(v *videoCapture) error {
 			if now.Sub(rateCheck) >= 3*time.Second {
 				rateCheck = now
 				if next := v.nextVideoRate(kbps, ceiling); next != kbps {
-					var err error
-					if hw != nil {
-						err = hw.setBitrate(fps, next)
-					} else {
-						err = enc.SetBitrateKbps(next)
-					}
-					if err != nil {
+					if err := enc.SetBitRate(next * 1000); err != nil {
 						k.log().Warn().Err(err).Msg("Cannot change video bitrate")
 					} else {
 						kbps = next
@@ -416,30 +384,17 @@ func (k *call) sendVideo(v *videoCapture) error {
 				}
 			}
 			key := v.force.Swap(false) || pts%uint64(fps*3) == 0 || pub == nil && conn != nil
-			var data []byte
-			var err error
-			if hw != nil {
-				data, err = hw.encode(raw, key)
-				if err != nil {
-					if v.ctx.Err() != nil {
-						return nil
-					}
-					k.log().Warn().Err(err).Msg("Hardware video failed, trying next codec")
-					v.fallback(hw.codec + 1)
-					continue
+			data, err := enc.encode(raw, key)
+			if err != nil {
+				if v.ctx.Err() != nil {
+					return nil
 				}
-			} else {
-				if err := raw.convert(src); err != nil {
+				if enc.codec == videoVP8 {
 					return err
 				}
-				if key {
-					enc.ForceKeyFrame()
-				}
-				result, err := enc.EncodeInto(packet, src, pts, 1, 0)
-				if err != nil {
-					return err
-				}
-				data = result.Data
+				k.log().Warn().Err(err).Msg("Video encoding failed, trying next codec")
+				v.fallback(enc.codec + 1)
+				continue
 			}
 			pts++
 			if len(data) == 0 {
@@ -448,8 +403,8 @@ func (k *call) sendVideo(v *videoCapture) error {
 			if pub == nil && conn != nil {
 				var err error
 				pub, err = k.publishVideo(conn, v, w, h)
-				if err != nil && hw != nil {
-					v.fallback(hw.codec + 1)
+				if err != nil && enc.codec != videoVP8 {
+					v.fallback(enc.codec + 1)
 					continue
 				}
 				if err != nil {
@@ -496,4 +451,19 @@ func (k *call) sendVideo(v *videoCapture) error {
 			k.showFrame(feed, raw.preview())
 		}
 	}
+}
+
+func (k *call) openVideoEncoder(v *videoCapture, w, h, fps, kbps int) (*videoEncoder, error) {
+	for format := videoCodec(v.minimum.Load()); format < videoVP8; format++ {
+		// LiveKit FrameCryptor rejects AV1 and encrypted tracks cannot offer a backup codec.
+		if !decodableVideo()[format] || k.mesh == nil && k.encrypted && format != videoH264 {
+			continue
+		}
+		enc, err := newVideoEncoder(format, w, h, fps, kbps)
+		if err == nil {
+			return enc, nil
+		}
+		k.log().Debug().Err(err).Str("codec", videoFormats[format].capability.MimeType).Msg("Video encoder unavailable")
+	}
+	return newVideoEncoder(videoVP8, w, h, fps, kbps)
 }

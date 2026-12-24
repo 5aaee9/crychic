@@ -22,6 +22,7 @@ src_install() {
 pkg_postinst() {
     xdg_pkg_postinst
     optfeature "video playback and notification sounds" media-libs/gstreamer media-libs/gst-plugins-base media-plugins/gst-plugins-meta
+    optfeature "native Opus encoding and decoding" media-libs/opus
     optfeature "hardware-accelerated video encoding and decoding" media-libs/libva
     optfeature "native file chooser and system settings integration" sys-apps/xdg-desktop-portal
 }
