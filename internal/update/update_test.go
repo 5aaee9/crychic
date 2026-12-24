@@ -26,8 +26,19 @@ func TestConfigOnlyForOfficialSignedBuilds(t *testing.T) {
 		{"nightly", keys, false},
 		{"canary", nil, false},
 	} {
-		if _, got := Config(tc.channel, tc.keys); got != tc.want {
+		cfg, got := Config(tc.channel, tc.keys)
+		if got != tc.want {
 			t.Errorf("Config(%q, %d keys) enabled = %v, want %v", tc.channel, len(tc.keys), got, tc.want)
+			continue
+		}
+		if !got {
+			continue
+		}
+		for _, ch := range []string{"beta", "canary"} {
+			takes, ok := cfg.Channels[ch]
+			if !ok || len(takes) != 0 {
+				t.Errorf("Config(%q).Channels[%q] = %v (present=%v), want empty slice", tc.channel, ch, takes, ok)
+			}
 		}
 	}
 }

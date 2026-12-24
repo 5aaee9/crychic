@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Prints the space-separated release branches (stable, beta, canary) this commit should publish to.
+set -euo pipefail
+
+usage() {
+  echo 'usage: scripts/release/promotion-targets [--beta-ref REF] [--main-ref REF] [TARGET_REF]' >&2
+  exit 2
+}
+
+beta_ref=origin/beta
+main_ref=origin/main
+while [[ $# -gt 0 ]]; do
+  case $1 in
+  --beta-ref)
+    [[ $# -ge 2 ]] || usage
+    beta_ref=$2
+    shift 2
+    ;;
+  --main-ref)
+    [[ $# -ge 2 ]] || usage
+    main_ref=$2
+    shift 2
+    ;;
+  -h | --help) usage ;;
+  -*) usage ;;
+  *) break ;;
+  esac
+done
+[[ $# -le 1 ]] || usage
+target=${1:-HEAD}
+
+guard=$(dirname "$0")/../release-guard
+schema_ok() {
+  # Passes iff target supports every SQLite schema version present in ref.
+  "$guard" schema "$target" "$1" >/dev/null 2>&1
+}
+ref_exists() {
+  git rev-parse --verify --quiet "$1^{commit}" >/dev/null
+}
+
+version=$(git show "$target:VERSION" | tr -d '[:space:]')
+if [[ $version == canary ]]; then
+  echo canary
+  exit 0
+fi
+
+targets=()
+if [[ $version == *-beta.* ]]; then
+  targets+=(beta)
+else
+  targets+=(stable)
+  if ! ref_exists "$beta_ref"; then
+    targets+=(beta)
+  else
+    beta_ver=$(git show "$beta_ref:VERSION" | tr -d '[:space:]')
+    if [[ $beta_ver == canary ]]; then
+      if git merge-base --is-ancestor "$beta_ref^{commit}" "$target^{commit}" && schema_ok "$beta_ref"; then
+        targets+=(beta)
+      fi
+    elif dpkg --compare-versions "${version/-beta./~beta.}" gt "${beta_ver/-beta./~beta.}" && schema_ok "$beta_ref"; then
+      targets+=(beta)
+    fi
+  fi
+fi
+
+if ! ref_exists "$main_ref" || (git merge-base --is-ancestor "$main_ref^{commit}" "$target^{commit}" && schema_ok "$main_ref"); then
+  targets+=(canary)
+fi
+
+printf '%s\n' "${targets[*]}"

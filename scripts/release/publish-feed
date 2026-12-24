@@ -2,9 +2,14 @@
 # Adds a signed release manifest to a channel's update feed.
 set -euo pipefail
 
+promote=false
+if [[ ${1:-} == --promote ]]; then
+  promote=true
+  shift
+fi
 if [[ $# != 4 ]]; then
-  echo 'usage: publish-feed FEED_URL|FEED_FILE MANIFEST MANIFEST_URL OUT' >&2
-  echo 'Exits 3 when the release is on an older version line and stays out of the feed.' >&2
+  echo 'usage: publish-feed [--promote] FEED_URL|FEED_FILE MANIFEST MANIFEST_URL OUT' >&2
+  echo 'Exits 3 when the release stays out of the feed.' >&2
   exit 2
 fi
 source=$1 manifest=$2 manifest_url=$3 out=$4
@@ -40,6 +45,10 @@ if [[ -e $work/feed.yaml ]]; then
   fi
   newest=$(yq '(.releases // [.]) | .[].build' "$work/feed.yaml" | sort -V | tail -n 1)
   if [[ $newest == "$build" || $(printf '%s\n' "$newest" "$build" | sort -V | tail -n 1) != "$build" ]]; then
+    if [[ $promote == true ]]; then
+      echo "Build $build is not newer than the feed's $newest: skipping promotion" >&2
+      exit 3
+    fi
     echo "Build $build is not newer than the feed's $newest: commit again and retag" >&2
     exit 1
   fi

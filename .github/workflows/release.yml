@@ -34,6 +34,7 @@ jobs:
         needs: [guards, checks, dist]
         outputs:
             in_feed: ${{ steps.publish.outputs.offered }}
+            targets: ${{ steps.targets.outputs.targets }}
         runs-on: ubuntu-latest
         concurrency:
             group: update-feeds
@@ -50,6 +51,12 @@ jobs:
             - uses: ./.github/actions/import-dist
             # The publisher's closure holds every package, so the hook must not upload it.
             - run: nix run --print-build-logs --option post-build-hook "" .#publish-release -- --print-path > publisher
+            - name: Resolve promotion targets
+              id: targets
+              run: |
+                targets=$(scripts/release/promotion-targets)
+                echo "Promoting to: $targets"
+                echo "targets=$targets" >> "$GITHUB_OUTPUT"
             - run: scripts/release-notes --output notes.md
             # The Crychic GitHub App publishes the release.
             - uses: actions/create-github-app-token@v3
@@ -61,6 +68,7 @@ jobs:
             - name: Publish release
               id: publish
               env:
+                  TARGET_BRANCHES: ${{ steps.targets.outputs.targets }}
                   GH_TOKEN: ${{ steps.app-token.outputs.token }}
                   NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
                   ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}

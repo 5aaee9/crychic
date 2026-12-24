@@ -48,9 +48,9 @@ func Config(channel string, keys []string) (updater.Config, bool) {
 		Keys:    keys,
 		Mirrors: []string{mirror},
 		Policy:  policy,
-		// Beta also reads the release feed, whose releases follow their betas.
-		// Canary reads only main's builds.
-		Channels: map[string][]string{"beta": {""}, "canary": {}},
+		// Each channel's feed lists every release offered to it, including newer
+		// builds promoted from more stable channels.
+		Channels: map[string][]string{"beta": {}, "canary": {}},
 		// No Schedule: Crychic checks on its own and shows its own interface,
 		// where the updater's schedule would show NSGo's alerts.
 	}, true

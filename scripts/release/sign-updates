@@ -2,12 +2,29 @@
 # Writes the signed update manifest for the release files in ASSETS.
 set -euo pipefail
 
+channel=${CHANNEL?}
+output=
+while [[ $# -gt 0 ]]; do
+  case $1 in
+  --channel)
+    [[ $# -ge 2 ]] || { echo 'usage: sign-updates [--channel CHANNEL] [--output FILE] ASSETS NOTES.md HTTPS_RELEASE_PAGE' >&2; exit 2; }
+    channel=$2
+    shift 2
+    ;;
+  --output)
+    [[ $# -ge 2 ]] || { echo 'usage: sign-updates [--channel CHANNEL] [--output FILE] ASSETS NOTES.md HTTPS_RELEASE_PAGE' >&2; exit 2; }
+    output=$2
+    shift 2
+    ;;
+  *) break ;;
+  esac
+done
 if [[ $# != 3 ]]; then
-  echo 'usage: sign-updates ASSETS NOTES.md HTTPS_RELEASE_PAGE' >&2
+  echo 'usage: sign-updates [--channel CHANNEL] [--output FILE] ASSETS NOTES.md HTTPS_RELEASE_PAGE' >&2
   exit 2
 fi
 # UPDATES holds one TARGET=FILE line per package the updater installs.
-: "${RELEASE_VERSION:?}" "${BUILD_NUMBER:?}" "${CHANNEL?}" "${UPDATES:?}"
+: "${RELEASE_VERSION:?}" "${BUILD_NUMBER:?}" "${UPDATES:?}"
 if [[ $BUILD_NUMBER == 0 ]]; then
   echo 'Development builds have no commit to release: build a clean checkout' >&2
   exit 1
@@ -34,12 +51,16 @@ manifest="$stage/nsgo-update.yaml"
 nsgo sign updates -o "$manifest" -name Crychic \
   -version "$RELEASE_VERSION" \
   -build-number "$BUILD_NUMBER" \
-  -release-channel "$CHANNEL" \
+  -release-channel "$channel" \
   -page "$3" -release-notes "$notes" "${packages[@]}"
 
 # Feed assembly verifies the signature and rehashes local packages and notes.
 nsgo sign feed -o "$stage/check.yaml" "$manifest"
-for file in "$stage"/nsgo-update-notes-*.md; do
-  if [[ -f "$file" ]]; then mv -- "$file" "$assets/"; fi
-done
-mv -- "$manifest" "$assets/"
+if [[ -n $output ]]; then
+  mv -- "$manifest" "$output"
+else
+  for file in "$stage"/nsgo-update-notes-*.md; do
+    if [[ -f "$file" ]]; then mv -- "$file" "$assets/"; fi
+  done
+  mv -- "$manifest" "$assets/"
+fi

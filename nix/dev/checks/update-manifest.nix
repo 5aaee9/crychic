@@ -50,6 +50,8 @@ runCommand "crychic-update-manifest-check"
       (.channel // "") == "${unwrapped.versionInfo.channel}" and
       ([.targets[][]] | length) == ${toString (builtins.length files)}
     ' nsgo-update.yaml
+    sign-updates --channel canary --output ../canary-manifest.yaml . ../notes.md https://example.org/release
+    yq -e '.version == "${unwrapped.version}" and .build == "${unwrapped.versionInfo.buildNumber}" and .channel == "canary"' ../canary-manifest.yaml
     cp nsgo-update.yaml original.yaml
     mv ${lib.escapeShellArg (builtins.head files)} missing.asset
     if sign-updates . ../notes.md https://example.org/release; then exit 1; fi

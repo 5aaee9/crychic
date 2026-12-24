@@ -59,5 +59,20 @@ runCommand "crychic-publish-feed-check"
     release c2 canary-20270502.000000-bbbbbbb 2027.502.0 canary
     publish canary c2
     yq -e '[.releases[].build] | sort | join(",") == "2027.501.0,2027.502.0"' canary.yaml
+
+    # Promoting a newer release into beta and canary succeeds; older build or older SemVer line exits 3.
+    release r040_beta 0.4.0 2027.601.0 beta
+    publish-feed --promote beta.yaml r040_beta/nsgo-update.yaml https://example.org/r040/nsgo-update.yaml beta.yaml
+    yq -e '[.releases[].version] | join(",") == "0.4.0,0.4.0-beta.2,0.4.0-beta.1"' beta.yaml
+
+    release r040_canary 0.4.0 2027.601.0 canary
+    publish-feed --promote canary.yaml r040_canary/nsgo-update.yaml https://example.org/r040/nsgo-update.yaml canary.yaml
+    yq -e '[.releases[].version] | join(",") == "0.4.0,canary-20270502.000000-bbbbbbb,canary-20270501.000000-aaaaaaa"' canary.yaml
+
+    release r040_stale 0.4.0 2027.500.0 canary
+    expect 3 publish-feed --promote canary.yaml r040_stale/nsgo-update.yaml https://example.org/r040_stale/nsgo-update.yaml canary.yaml
+
+    release r032_hotfix 0.3.2 2027.701.0 beta
+    expect 3 publish-feed --promote beta.yaml r032_hotfix/nsgo-update.yaml https://example.org/r032/nsgo-update.yaml beta.yaml
     touch "$out"
   ''

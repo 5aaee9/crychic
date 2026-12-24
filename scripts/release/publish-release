@@ -46,6 +46,25 @@ fi
 sign-android "$files"
 sign-updates "$files" "$work/update-notes.md" "$page"
 (cd "$files" && sha256sum -- * >SHA256SUMS)
+primary_branch=$feed
+if [[ $primary_branch == release ]]; then
+  primary_branch=stable
+fi
+read -r -a target_branches <<<"${TARGET_BRANCHES:-$primary_branch}"
+promoted_targets=()
+for branch in "${target_branches[@]}"; do
+  case $branch in
+  stable | beta | canary) ;;
+  *)
+    echo "Unknown target branch: $branch" >&2
+    exit 2
+    ;;
+  esac
+  if [[ $branch != "$primary_branch" ]]; then
+    promoted_targets+=("$branch")
+  fi
+done
+
 offered=true
 status=0
 publish-feed "$feeds/$feed.yaml" "$files/nsgo-update.yaml" "$manifest_url" "$work/feed.yaml" || status=$?
@@ -59,6 +78,21 @@ case $status in
 *) exit "$status" ;;
 esac
 echo "offered=$offered" >>"${GITHUB_OUTPUT:-/dev/null}"
+
+promoted_feeds=()
+if [[ $offered == true && $feed != canary ]]; then
+  for target in "${promoted_targets[@]}"; do
+    [[ $target == beta || $target == canary ]] || continue
+    sign-updates --channel "$target" --output "$work/manifest-$target.yaml" "$files" "$work/update-notes.md" "$page"
+    pstatus=0
+    publish-feed --promote "$feeds/$target.yaml" "$work/manifest-$target.yaml" "$manifest_url" "$work/feed-$target.yaml" || pstatus=$?
+    case $pstatus in
+    0) promoted_feeds+=("$target") ;;
+    3) echo "::notice::$version stays out of the $target feed" ;;
+    *) exit "$pstatus" ;;
+    esac
+  done
+fi
 
 if [[ $feed != canary ]]; then
   flags=()
@@ -90,10 +124,29 @@ if [[ $offered == false ]]; then
   exit 0
 fi
 aws_r2 s3 cp --only-show-errors --cache-control 'public, max-age=60' "$work/feed.yaml" "$bucket/$feed.yaml"
+for target in "${promoted_feeds[@]}"; do
+  aws_r2 s3 cp --only-show-errors --cache-control 'public, max-age=60' "$work/feed-$target.yaml" "$bucket/$target.yaml"
+done
 
-# Drop this channel's builds that the feed no longer lists once they expired. Beta and stable share pkg/.
+# Drop this channel's builds that no feed lists once they expired. Beta and stable share pkg/ and may be promoted downstream.
 listed=$(yq '(.releases // [.]) | .[].version' "$work/feed.yaml")
 grep -qxF -- "$version" <<<"$listed"
+downstream=()
+case $feed in
+release) downstream=(beta canary) ;;
+beta) downstream=(canary) ;;
+esac
+for other in "${downstream[@]}"; do
+  other_feed=$work/feed-$other.yaml
+  if [[ ! -f $other_feed ]]; then
+    if aws_r2 s3 cp --only-show-errors "$bucket/$other.yaml" "$work/live-$other.yaml" 2>/dev/null; then
+      other_feed=$work/live-$other.yaml
+    else
+      continue
+    fi
+  fi
+  listed+=$'\n'$(yq '(.releases // [.]) | .[].version' "$other_feed")
+done
 aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$prefix/" \
   --query 'Contents[].[LastModified,Key]' --output text |
   while IFS=$'\t' read -r time key; do

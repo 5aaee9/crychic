@@ -41,9 +41,10 @@ jobs:
     needs: [guards, checks, dist]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    # Only the newest waiting build publishes; skipped commits are older anyway.
+    # Shares the feed lock with release.yml because tagged releases can promote into canary.yaml.
     concurrency:
-      group: canary-feed
+      group: update-feeds
+      queue: max
     steps:
       - uses: actions/checkout@v7
         with:
