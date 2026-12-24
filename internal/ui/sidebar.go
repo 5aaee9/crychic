@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -966,6 +967,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 	}
 	// Rows are keyed by room ID, so the room stays a space or not.
 	isSpace := core.Untracked(cx, func() bool { return item().IsSpace })
+	menuOpen := core.NewSignal(cx, false)
 	avatarRadius := uiPt(core.Points(999))
 	if isSpace {
 		avatarRadius = uiPt(6)
@@ -985,9 +987,15 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 		}),
 		OnPress: func(core.PressEvent) { openPreview() },
 		StyleFunc: func() core.Style {
+			p := a.roles()
+			open := menuOpen.Get()
 			bg := core.Transparent
-			if a.listSelectedRoom() == item().ID {
-				bg = a.roles().Active
+			hoverBG := p.Hover
+			if a.listSelectedRoom() == item().ID || open {
+				bg = p.Active
+			}
+			if open {
+				hoverBG = p.Active
 			}
 			return core.Style{
 				Background:   bg,
@@ -997,7 +1005,8 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 				Padding:      edgesXY(uiPt(10), uiPt(5)),
 				CornerRadius: a.sidebarRowRadius(8),
 				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: a.roles().Hover},
+				Hover:        &core.Style{Background: hoverBG},
+				Active:       &core.Style{Background: p.Active},
 			}
 		},
 		Children: []core.Node{
@@ -1027,7 +1036,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 
 	return a.adwContextMenu(
 		core.Style{},
-		nil,
+		func(open bool, _ base.Reason) { menuOpen.Set(open) },
 		row,
 		a.adwContextMenuItemFunc(lucide.ArrowUpRight, func() string {
 			if isSpace {
@@ -1093,6 +1102,7 @@ func (a *App) sidebarSectionStyle() core.Style {
 
 func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 	isSelected := func() bool { return a.listSelectedRoom() == item().ID }
+	menuOpen := core.NewSignal(cx, false)
 
 	// Mixed-script text can measure differently when bold changes where it
 	// truncates. Reserve each line independently of the visible glyphs.
@@ -1110,9 +1120,14 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 		OnPress: func(core.PressEvent) { a.openRoom(item().ID) },
 		StyleFunc: func() core.Style {
 			p := a.roles()
+			open := menuOpen.Get()
 			bg := core.Transparent
-			if isSelected() {
+			hoverBG := p.Hover
+			if isSelected() || open {
 				bg = p.Active
+			}
+			if open {
+				hoverBG = p.Active
 			}
 			return core.Style{
 				Direction:    core.Row,
@@ -1122,7 +1137,8 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 				CornerRadius: a.sidebarRowRadius(9),
 				Background:   bg,
 				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: p.Hover},
+				Hover:        &core.Style{Background: hoverBG},
+				Active:       &core.Style{Background: p.Active},
 			}
 		},
 		Children: []core.Node{
@@ -1403,7 +1419,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 	roomIDFn := func() id.RoomID { return item().ID }
 	return a.adwContextMenu(
 		core.Style{},
-		nil,
+		func(open bool, _ base.Reason) { menuOpen.Set(open) },
 		row,
 		a.adwRoomToggleMenuItem(cx, roomIDFn, roomUnreadToggle),
 		a.adwRoomToggleMenuItem(cx, roomIDFn, roomFavouriteToggle),
