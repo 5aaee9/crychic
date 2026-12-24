@@ -81,6 +81,7 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 func (a *App) messageGroupAvatarGutter(
 	cx *core.Scope,
 	avatarTop func() core.Points,
+	leftInset func() core.Points,
 	stickyKey string,
 	headFn func() chatHeadSnapshot,
 ) core.Node {
@@ -97,11 +98,15 @@ func (a *App) messageGroupAvatarGutter(
 	}
 	return core.View{
 		StyleFunc: func() core.Style {
+			left := uiPt(messageRowPadLeft)
+			if leftInset != nil {
+				left = leftInset()
+			}
 			st := core.Style{
 				Position:      core.Absolute,
 				Top:           core.Pt(avatarTop()),
 				Bottom:        core.Pt(uiPt(messageRowPadBottom)),
-				Left:          core.Pt(uiPt(messageRowPadLeft)),
+				Left:          core.Pt(left),
 				Width:         core.Pt(uiPt(messageAvatarSize)),
 				PointerEvents: core.PointerEventsBoxNone,
 			}

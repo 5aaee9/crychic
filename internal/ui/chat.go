@@ -899,7 +899,7 @@ func (a *App) chatMessageGroup(cx *core.Scope, itemFn func() chatGroupItem, high
 			core.Show{
 				When: func() bool { return itemFn().HasAvatar },
 				Then: func(avatarCx *core.Scope) core.Node {
-					return a.messageGroupAvatarGutter(avatarCx, avatarTop, groupKey, headFn)
+					return a.messageGroupAvatarGutter(avatarCx, avatarTop, a.chatTimelinePadX, groupKey, headFn)
 				},
 			},
 		},
@@ -1270,6 +1270,7 @@ func (a *App) chatTypingStrip(typingText func() string) core.Node {
 	return core.View{
 		TestID: "chat-typing-strip",
 		StyleFunc: func() core.Style {
+			side := a.chatComposerSideInset() + uiPt(4)
 			return core.Style{
 				Position:       core.Absolute,
 				Left:           core.Pt(0),
@@ -1279,7 +1280,7 @@ func (a *App) chatTypingStrip(typingText func() string) core.Node {
 				ZIndex:         9,
 				Background:     a.roles().View,
 				JustifyContent: core.JustifyCenter,
-				Padding:        core.Edges{Left: uiPt(22), Right: uiPt(22)},
+				Padding:        core.Edges{Left: side, Right: side},
 			}
 		},
 		Children: []core.Node{

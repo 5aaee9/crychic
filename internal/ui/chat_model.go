@@ -80,6 +80,7 @@ type chatRow struct {
 	Msg           *state.Message
 	StatusItems   []*state.Message
 	Compact       bool
+	CompactNext   bool
 	GroupHead     int        // row index of the group head, or -1 for status/status-group rows
 	AnchorEventID id.EventID // real persistable Matrix event ID for scroll anchors
 	ReadEventID   id.EventID // real persistable Matrix event ID for read-position watermarks
@@ -109,6 +110,7 @@ type chatRowSnapshot struct {
 	Key          string
 	Kind         chatRowKind
 	Compact      bool
+	CompactNext  bool
 	Msg          *state.Message
 	StatusItems  []*state.Message
 	Day          int64
@@ -452,6 +454,9 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			// The summary sits under the root, so the next message starts a new group.
 			prevSender, prevProfile, prevTS, headIdx = "", "", time.Time{}, -1
 		}
+		if compact && len(rows) > 0 && rows[len(rows)-1].Kind == chatRowMessage {
+			rows[len(rows)-1].CompactNext = true
+		}
 		rows = append(rows, row)
 		if row.Key != "" {
 			keyToRow[row.Key] = rowIdx
@@ -633,10 +638,11 @@ func cloneMessageSnapshot(src *state.Message) *state.Message {
 
 func snapshotChatRow(r chatRow) chatRowSnapshot {
 	snap := chatRowSnapshot{
-		Key:     r.Key,
-		Kind:    r.Kind,
-		Compact: r.Compact,
-		Day:     dayDividerUnix(r),
+		Key:         r.Key,
+		Kind:        r.Kind,
+		Compact:     r.Compact,
+		CompactNext: r.CompactNext,
+		Day:         dayDividerUnix(r),
 	}
 	if r.Thread != nil {
 		sum := *r.Thread
@@ -765,7 +771,7 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 }
 
 func chatRowSnapshotEqual(a, b chatRowSnapshot) bool {
-	if a.Key != b.Key || a.Kind != b.Kind || a.Compact != b.Compact || a.Day != b.Day {
+	if a.Key != b.Key || a.Kind != b.Kind || a.Compact != b.Compact || a.CompactNext != b.CompactNext || a.Day != b.Day {
 		return false
 	}
 	if (a.Thread == nil) != (b.Thread == nil) || (a.Thread != nil && *a.Thread != *b.Thread) || a.ThreadUnread != b.ThreadUnread {

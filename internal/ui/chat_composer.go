@@ -160,6 +160,12 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		}
 	})
 	composerSel := newInputSelectionTracker(cx)
+	composerSide := func() core.Points {
+		if cs.isMain() {
+			return a.chatComposerSideInset()
+		}
+		return uiPt(composerSideInset)
+	}
 	return core.View{
 		TestID: "chat-composer",
 		StyleFunc: func() core.Style {
@@ -172,9 +178,10 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 				// covers, so the keyboard inset alone lifts the card.
 				bottom = uiPt(composerKeyboardGap)
 			}
+			side := composerSide()
 			return core.Style{
 				FlexShrink: core.NoShrink,
-				Padding:    core.Edges{Left: uiPt(composerSideInset), Top: uiPt(6), Right: uiPt(composerSideInset), Bottom: bottom},
+				Padding:    core.Edges{Left: side, Top: uiPt(6), Right: side, Bottom: bottom},
 				PaddingEnv: core.EnvEdges{Bottom: core.EnvKeyboard},
 			}
 		},
@@ -814,7 +821,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 				},
 			},
 			// Emojis & stickers below the card on mobile, in the keyboard's place.
-			a.composerEmojiPanel(cx, cs, uiPt(composerSideInset)),
+			a.composerEmojiPanel(cx, cs, composerSide),
 			// Shift+Enter sends when configured so Enter stays available for newlines.
 			core.Show{When: func() bool {
 				return a.sendKeyMode() == config.SendKeyShiftEnter && composerFocused.Get() && !composing.Get() && !suggestShown()

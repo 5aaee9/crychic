@@ -483,9 +483,12 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 
 	return core.View{
 		TestID: "message-selection-bar",
-		Style: core.Style{
-			FlexShrink: core.NoShrink,
-			Padding:    core.Edges{Left: uiPt(18), Top: uiPt(6), Right: uiPt(18), Bottom: uiPt(16)},
+		StyleFunc: func() core.Style {
+			side := a.chatComposerSideInset()
+			return core.Style{
+				FlexShrink: core.NoShrink,
+				Padding:    core.Edges{Left: side, Top: uiPt(6), Right: side, Bottom: uiPt(16)},
+			}
 		},
 		Children: []core.Node{
 			core.View{

@@ -510,7 +510,12 @@ func TestMessageSelectionIndicatorDoesNotShiftLayout(t *testing.T) {
 	if indBounds.Size.Width != uiPt(4) {
 		t.Fatalf("selection indicator width = %v, want %v", indBounds.Size.Width, uiPt(4))
 	}
-	if wantLeft := scrollBounds.Origin.X + uiPt(4); indBounds.Origin.X != wantLeft {
+	marginX, innerPadX, _ := chatRowBoxLayout(scrollBounds.Size.Width)
+	pillLeft := uiPt(core.Points(4))
+	if innerPadX < uiPt(16) {
+		pillLeft = uiPt(3)
+	}
+	if wantLeft := scrollBounds.Origin.X + marginX + pillLeft; indBounds.Origin.X != wantLeft {
 		t.Fatalf("selection indicator left edge = %v, want %v", indBounds.Origin.X, wantLeft)
 	}
 

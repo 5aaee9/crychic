@@ -173,7 +173,7 @@ func (a *App) composerEmojiPanelButton(cx *core.Scope, cs *composerState, input 
 // composerEmojiPanel is cs's emoji panel below the composer card. It spans
 // the window's width under a hairline, like the keyboard it stands in for,
 // and keeps the picker open across picks.
-func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset core.Points) core.Node {
+func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset func() core.Points) core.Node {
 	ep := cs.emojiPanel
 	// The keyboard settling down ends a swap; the keyboard coming up for the
 	// input closes a yielding panel.
@@ -211,11 +211,12 @@ func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset co
 							h = min(h, uiPt(emojiPanelSearchH))
 						}
 					}
+					inset := sideInset()
 					st := core.Style{
 						Direction:  core.Column,
 						FlexShrink: core.NoShrink,
 						Height:     core.Pt(h),
-						Margin:     core.Edges{Left: -sideInset, Top: gap, Right: -sideInset},
+						Margin:     core.Edges{Left: -inset, Top: gap, Right: -inset},
 						Background: p.View,
 						Overflow:   core.Hidden,
 					}

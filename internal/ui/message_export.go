@@ -539,7 +539,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 
 				groupChildren := rowNodes
 				if g.HasAvatar {
-					groupChildren = append(groupChildren, a.messageGroupAvatarGutter(ovCx, avatarTop, "", headFn))
+					groupChildren = append(groupChildren, a.messageGroupAvatarGutter(ovCx, avatarTop, nil, "", headFn))
 				}
 
 				groupNodes = append(groupNodes, core.View{

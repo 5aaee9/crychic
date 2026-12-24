@@ -441,7 +441,12 @@ func (a *App) threadMessageGroup(
 			}),
 	}
 	if item().HasAvatar {
-		children = append(children, a.messageGroupAvatarGutter(cx, avatarTop, "", headFn))
+		var leftInset func() core.Points
+		if slot := rowSlots[groupKey]; slot != nil && slot.viewportW != nil {
+			vw := slot.viewportW
+			leftInset = func() core.Points { return chatTimelinePadX(vw.Get()) }
+		}
+		children = append(children, a.messageGroupAvatarGutter(cx, avatarTop, leftInset, "", headFn))
 	}
 	return core.View{
 		Style:    core.Style{Width: core.Pct(100), FlexShrink: core.NoShrink, Position: core.Relative},

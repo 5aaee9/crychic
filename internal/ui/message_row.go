@@ -38,6 +38,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		}
 		return messageContentWidth(slot.viewportW.Get())
 	}
+	rowBoxLayout := func() (marginX, innerPadX, radius core.Points) {
+		if slot.viewportW == nil {
+			return 0, uiPt(messageRowPadLeft), 0
+		}
+		return chatRowBoxLayout(slot.viewportW.Get())
+	}
 	snapAt := func() chatRowSnapshot { return slot.sig.Get() }
 	msgAt := func() *state.Message { return slot.sig.Get().Msg }
 	switch slot.sig.GetUntracked().Kind {
@@ -2071,20 +2077,32 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				bg = p.Active
 				hoverBG = p.Active
 			}
-			var margin core.Edges
-			pad := core.Edges{Left: uiPt(messageRowPadLeft), Right: uiPt(messageRowPadRight), Bottom: uiPt(messageRowPadBottom)}
-			if isCompact() {
+			snap := snapAt()
+			marginX, innerPadX, radius := rowBoxLayout()
+			margin := core.Edges{Left: marginX, Right: marginX}
+			pad := core.Edges{Left: innerPadX, Right: innerPadX, Bottom: uiPt(messageRowPadBottom)}
+			if snap.Compact {
 				pad.Top = uiPt(2)
 			} else {
 				margin.Top, pad.Top = a.messageRowHeadSpacing()
 			}
+			var corners core.Corners
+			if radius > 0 {
+				if !snap.Compact {
+					corners.TopLeft, corners.TopRight = radius, radius
+				}
+				if !snap.CompactNext {
+					corners.BottomLeft, corners.BottomRight = radius, radius
+				}
+			}
 			return core.Style{
-				Width:      core.Pct(100),
-				Position:   core.Relative,
-				Margin:     margin,
-				Padding:    pad,
-				Background: bg,
-				Hover:      &core.Style{Background: hoverBG},
+				AlignSelf:   core.AlignStretch,
+				Position:    core.Relative,
+				Margin:      margin,
+				Padding:     pad,
+				CornerRadii: corners,
+				Background:  bg,
+				Hover:       &core.Style{Background: hoverBG},
 				Transition: core.Transition{
 					Duration:   220 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -2134,11 +2152,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									return core.View{
 										PointerEvents: core.PointerEventsNone,
 										StyleFunc: func() core.Style {
+											_, innerPadX, _ := rowBoxLayout()
 											return core.Style{
 												Position:       core.Absolute,
 												Top:            core.Pt(0),
 												Right:          core.Pt(0),
-												Width:          core.Pt(uiPt(messageAvatarSize + messageRowPadLeft - 4)),
+												Width:          core.Pt(uiPt(messageAvatarSize) + innerPadX - uiPt(4)),
 												Height:         core.Pt(a.chatTextPt(uiPt(21))),
 												AlignItems:     core.AlignEnd,
 												JustifyContent: core.JustifyCenter,
@@ -2685,11 +2704,16 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						TestID:        "message-selection-indicator",
 						PointerEvents: core.PointerEventsNone,
 						StyleFunc: func() core.Style {
+							_, innerPadX, _ := rowBoxLayout()
+							left := uiPt(core.Points(4))
+							if innerPadX < uiPt(16) {
+								left = uiPt(3)
+							}
 							return core.Style{
 								Position:     core.Absolute,
-								Top:          core.Pt(uiPt(3)),
-								Bottom:       core.Pt(uiPt(3)),
-								Left:         core.Pt(uiPt(4)),
+								Top:          core.Pt(uiPt(4)),
+								Bottom:       core.Pt(uiPt(4)),
+								Left:         core.Pt(left),
 								Width:        core.Pt(uiPt(4)),
 								CornerRadius: uiPt(999),
 								Background:   a.roles().Accent,
@@ -2703,14 +2727,17 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				Then: func(*core.Scope) core.Node {
 					return core.View{
 						TestID: "message-swipe-reply-indicator",
-						Style: core.Style{
-							Position:       core.Absolute,
-							Top:            core.Pt(0),
-							Bottom:         core.Pt(0),
-							Right:          core.Pt(uiPt(messageRowPadRight)),
-							JustifyContent: core.JustifyCenter,
-							AlignItems:     core.AlignCenter,
-							PointerEvents:  core.PointerEventsNone,
+						StyleFunc: func() core.Style {
+							_, innerPadX, _ := rowBoxLayout()
+							return core.Style{
+								Position:       core.Absolute,
+								Top:            core.Pt(0),
+								Bottom:         core.Pt(0),
+								Right:          core.Pt(innerPadX),
+								JustifyContent: core.JustifyCenter,
+								AlignItems:     core.AlignCenter,
+								PointerEvents:  core.PointerEventsNone,
+							}
 						},
 						Children: []core.Node{
 							core.View{
