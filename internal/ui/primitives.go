@@ -563,7 +563,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		}
 	}
 
-	buildDialog := func(mobileFull, zoom bool, onClose func()) core.Node {
+	buildDialog := func(mobileFull, zoom bool, onClose, onPreviewed func()) core.Node {
 		var slideW core.Points
 		if a.rawWidth != nil {
 			slideW = core.Points(a.rawWidth.GetUntracked())
@@ -745,6 +745,10 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 							return popupRef, &a.rootViewRef, nil
 						},
 						Previewed: func() {
+							if onPreviewed != nil {
+								onPreviewed()
+								return
+							}
 							a.closeMobilePopupInstant(handleBack)
 						},
 					})
@@ -795,7 +799,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	}
 
 	if !spec.MobileFullScreen {
-		return buildDialog(false, false, spec.OnClosed)
+		return buildDialog(false, false, spec.OnClosed, nil)
 	}
 	// Update dialog motion (mobile right-edge push/pop vs centered card
 	// scale/fade) only while the dialog is completely closed, so rotating or
@@ -835,6 +839,19 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			if spec.OnClosed != nil {
 				spec.OnClosed()
 			}
+		}, func() {
+			// Batch closing and unmounting in the same commit so the dialog
+			// never flashes back to visible for one frame while EndingStyle
+			// starts before the effect bumps instantClose.
+			cx.Batch(func() {
+				a.closeMobilePopupInstant(handleBack)
+				if spec.Open == nil || !core.Untracked(cx, spec.Open) {
+					wasOpen = false
+					lastInstant = a.popupInstantCloseGen
+					mobileMotion.Set(a.isMobileLayout())
+					instantClose.Update(func(v uint64) uint64 { return v + 1 })
+				}
+			})
 		})
 	})
 }
