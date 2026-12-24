@@ -78,9 +78,9 @@ in
           (
             [
               "crychic.json"
-              "crychic-${unwrapped.version}-x86_64-1.txz"
+              "crychic-${unwrapped.versionInfo.archVersion}-x86_64-1.txz"
             ]
-            ++ map (arch: "crychic-${unwrapped.version}_1.${arch}.xbps") [
+            ++ map (arch: "crychic-${unwrapped.versionInfo.archVersion}_1.${arch}.xbps") [
               "x86_64"
               "aarch64"
             ]

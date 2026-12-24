@@ -108,11 +108,21 @@ else
         else
           baseVersion
       );
+    # pacman, xbps, and Slackware must order packages as the updater orders builds.
     archVersion =
-      if isCanary then
-        (if official then "0.r${lastModifiedDate}.g${shortRev}" else "0")
-      else if beta != null then
-        "${baseVersion}beta${beta}"
-      else
-        baseVersion;
+      buildNumber
+      + "."
+      + (
+        if isCanary then
+          (if official then "canary.${shortRev}" else "canary.dev")
+        else if beta != null then
+          "${baseVersion}beta${beta}"
+        else
+          baseVersion
+      );
+    # Scoop compares version segments left to right, so lead with buildNumber.
+    scoopVersion =
+      buildNumber
+      + "-"
+      + (if isCanary then (if official then "canary.${shortRev}" else "canary.dev") else version);
   }

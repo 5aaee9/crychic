@@ -21,6 +21,7 @@ runCommand "crychic-${version}-repositories"
     win64 = "${windows "x86_64"}/crychic-setup.exe";
     winArm = "${windows "aarch64"}/crychic-setup.exe";
     packageVersion = versionInfo.archVersion;
+    scoopVersion = versionInfo.scoopVersion;
     canary = versionInfo.channel == "canary";
     linux64 = "${linux "x86_64"}/crychic.tar.gz";
     linuxArm = "${linux "aarch64"}/crychic.tar.gz";

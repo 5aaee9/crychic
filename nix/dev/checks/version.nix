@@ -2,6 +2,8 @@
   lib,
   runCommand,
   dpkg,
+  pacman,
+  xbps,
 }:
 let
   parse =
@@ -32,14 +34,26 @@ let
   # CFBundleVersion and CFBundleShortVersionString: one to three integers, which macOS compares.
   appleVersion = v: builtins.match "[0-9]+([.][0-9]+){0,2}" v != null;
   windowsParts = v: map lib.toInt (lib.splitString "," v.windowsVersion);
+  checkXbpsLess = a: b: ''
+    set +e
+    xbps-uhelper cmpver "crychic-${a}_1" "crychic-${b}_1"
+    rc=$?
+    set -e
+    test "$rc" -eq 255
+  '';
   compare =
     a: b:
     assert builtins.compareVersions a.buildNumber b.buildNumber < 0;
+    assert builtins.compareVersions a.scoopVersion b.scoopVersion < 0;
     assert a.versionCode < b.versionCode;
     assert lib.versionOlder (lib.replaceStrings [ "," ] [ "." ] a.windowsVersion) (
       lib.replaceStrings [ "," ] [ "." ] b.windowsVersion
     );
-    "dpkg --compare-versions ${a.debianVersion} lt ${b.debianVersion}\n";
+    ''
+      dpkg --compare-versions ${a.debianVersion} lt ${b.debianVersion}
+      test "$(vercmp ${a.archVersion}-1 ${b.archVersion}-1)" = -1
+    ''
+    + checkXbpsLess a.archVersion b.archVersion;
   canary = lib.elemAt ordered 1;
   beta = lib.elemAt ordered 2;
   dirty = import ../../lib/version.nix { version = "0.3.0"; };
@@ -77,8 +91,31 @@ assert
     rev = "$Format:%H$";
     lastModified = "$Format:%ct$";
   } == null;
-runCommand "crychic-version-check" { nativeBuildInputs = [ dpkg ]; } (
-  lib.concatMapStrings (v: "dpkg --validate-version ${v.debianVersion}\n") (ordered ++ [ dirty ])
-  + lib.concatStrings (lib.zipListsWith compare ordered (builtins.tail ordered))
-  + "touch $out"
-)
+runCommand "crychic-version-check"
+  {
+    nativeBuildInputs = [
+      dpkg
+      pacman
+      xbps
+    ];
+  }
+  (
+    lib.concatMapStrings (v: "dpkg --validate-version ${v.debianVersion}\n") (ordered ++ [ dirty ])
+    # Existing Arch and Void installs (0.x.y, 0.x.ybetaN, 0.r...) upgrade cleanly to buildNumber-prefixed versions.
+    +
+      lib.concatMapStrings
+        (
+          legacy:
+          ''
+            test "$(vercmp ${legacy}-1 ${(builtins.head ordered).archVersion}-1)" = -1
+          ''
+          + checkXbpsLess legacy (builtins.head ordered).archVersion
+        )
+        [
+          "0.2.0"
+          "0.2.0beta1"
+          "0.r20261224140000.g3fb3e75"
+        ]
+    + lib.concatStrings (lib.zipListsWith compare ordered (builtins.tail ordered))
+    + "touch $out"
+  )

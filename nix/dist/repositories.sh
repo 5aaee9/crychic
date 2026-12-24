@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-: "${out:?}" "${version:?}" "${win64:?}" "${winArm:?}" "${manifest:?}" "${linux64:?}" "${linuxArm:?}" "${packageVersion:?}" "${slackDesc:?}"
+: "${out:?}" "${version:?}" "${scoopVersion:?}" "${win64:?}" "${winArm:?}" "${manifest:?}" "${linux64:?}" "${linuxArm:?}" "${packageVersion:?}" "${slackDesc:?}"
 mkdir "$out"
 cd "$out" || exit
 repo=https://github.com/crychic-dev/crychic
@@ -11,7 +11,7 @@ if [[ -n $canary ]]; then
 fi
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 
-substitute "$manifest" crychic.json --subst-var version --subst-var repo --subst-var-by url "$url" \
+substitute "$manifest" crychic.json --subst-var-by version "$scoopVersion" --subst-var repo --subst-var-by url "$url" \
   --subst-var-by win64 "$(sha "$win64")" --subst-var-by winArm "$(sha "$winArm")"
 
 for arch in x86_64 aarch64; do
