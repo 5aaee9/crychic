@@ -477,29 +477,35 @@ func (m *Manager) downloadToFile(
 	limit, expectedSize int64,
 	onProgress func(downloaded, total int64),
 ) error {
-	var resp *http.Response
-	for attempt := 0; attempt < 2; attempt++ {
+	doGet := func(tok string) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, dlURL, nil)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		req.Header.Set("Authorization", "Bearer "+token)
-		resp, err = m.fileClient.Do(req)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		resp, err := m.fileClient.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		if resp == nil {
+			return nil, errors.New("download failed: empty response")
+		}
+		return resp, nil
+	}
+	resp, err := doGet(token)
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		_ = resp.Body.Close()
+		newToken, ok := m.refreshToken(ctx, token)
+		if !ok || newToken == "" || newToken == token {
+			return fmt.Errorf("download failed (HTTP %d)", resp.StatusCode)
+		}
+		resp, err = doGet(newToken)
 		if err != nil {
 			return err
 		}
-		if resp == nil {
-			return errors.New("download failed: empty response")
-		}
-		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 {
-			_ = resp.Body.Close()
-			if newToken, ok := m.refreshToken(ctx, token); ok && newToken != "" && newToken != token {
-				token = newToken
-				continue
-			}
-			return fmt.Errorf("download failed (HTTP %d)", resp.StatusCode)
-		}
-		break
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {

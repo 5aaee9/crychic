@@ -95,6 +95,34 @@ func TestFetchRetriesAfterTokenRefreshOn401(t *testing.T) {
 	}
 }
 
+func TestDownloadToFileRetriesAfterTokenRefreshOn401(t *testing.T) {
+	t.Parallel()
+	payload := []byte("downloaded media payload")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer fresh-token" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = w.Write(payload)
+	}))
+	defer srv.Close()
+
+	sess := &refreshingMediaSession{baseURL: srv.URL}
+	sess.token.Store("expired-token")
+	mm := New(sess, nil)
+
+	var dst bytes.Buffer
+	if err := mm.downloadToFile(context.Background(), srv.URL+"/file", "expired-token", nil, &dst, 0, int64(len(payload)), nil); err != nil {
+		t.Fatalf("downloadToFile after 401 refresh failed: %v", err)
+	}
+	if !bytes.Equal(dst.Bytes(), payload) {
+		t.Fatalf("downloaded = %q, want %q", dst.Bytes(), payload)
+	}
+	if got := sess.refreshes.Load(); got != 1 {
+		t.Fatalf("RefreshToken calls = %d, want 1", got)
+	}
+}
+
 func TestFetchEncryptedInlineFallsBackToFullImageWhenThumbFails(t *testing.T) {
 	t.Parallel()
 	pngBytes := encodeTestPNG(t, 4, 4)
