@@ -333,6 +333,9 @@ func requireReceiptsClearOfCard(t *testing.T, name string, card, receipts core.B
 }
 
 func TestReadReceiptsDoNotOverlapCards(t *testing.T) {
+	savedPlay := canPlay
+	canPlay = func(string) core.MediaSupport { return core.MediaProbably }
+	t.Cleanup(func() { canPlay = savedPlay })
 	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	cases := []struct {
 		name   string
