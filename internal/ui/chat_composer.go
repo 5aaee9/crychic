@@ -170,7 +170,11 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		TestID: "chat-composer",
 		StyleFunc: func() core.Style {
 			bottom := uiPt(core.Points(16))
-			if isMobilePlatform(cx) || cx.Env().KeyboardHeight() > 0 {
+			if isMobilePlatform(cx) && cs.emojiPanel != nil && cs.emojiPanel.open.Get() && cx.Env().KeyboardHeight() == 0 {
+				// The open emoji panel sits inside chat-composer with its own
+				// top gap and matches the keyboard height above the safe area.
+				bottom = 0
+			} else if isMobilePlatform(cx) || cx.Env().KeyboardHeight() > 0 {
 				// Keep the same gap above the bottom safe area and above the
 				// keyboard so the composer moves smoothly without an extra step
 				// when the keyboard finishes closing.

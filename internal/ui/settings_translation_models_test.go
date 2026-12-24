@@ -96,8 +96,7 @@ func TestTranslationSettingsSingleBackendAndTargetLanguage(t *testing.T) {
 	}
 	ui.Press("label:Back")
 	ui.Settle()
-	ui.Find("id:translation-service-row")
-	ui.Find("text:Microsoft Edge Translate")
+	ui.Find("id:translation-service-row >> text:Microsoft Edge Translate")
 }
 
 func TestTranslationModelSettingsSelectSaveAndProbe(t *testing.T) {
