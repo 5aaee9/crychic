@@ -105,27 +105,3 @@ func imageSupport(names []string, reported bool) core.MediaSupport {
 	}
 	return core.MediaMaybe
 }
-
-// CanPlay reports whether the platform's players play video or audio of
-// mimeType, codecs included (core.CanPlayMedia), and MediaMaybe for a type
-// that names no format. Audio Crychic decodes to WAV first plays wherever
-// WAV does.
-func CanPlay(mimeType string) core.MediaSupport {
-	if unnamedMIME(mimeType) {
-		return core.MediaMaybe
-	}
-	if f, ok := LookupFormat(mimeType); ok && f.PlaybackDecode {
-		return core.CanPlayMedia("audio/wav")
-	}
-	return core.CanPlayMedia(mimeType)
-}
-
-// PlaybackDecoders returns the names of what decodes video or audio of
-// mimeType, codecs included, in the order the platform tries them
-// (core.MediaDecoders), or GoDecoder for audio Crychic decodes itself.
-func PlaybackDecoders(mimeType string) []string {
-	if f, ok := LookupFormat(mimeType); ok && f.PlaybackDecode {
-		return []string{GoDecoder}
-	}
-	return core.MediaDecoders(mimeType)
-}

@@ -6,14 +6,11 @@ package ui
 import (
 	"context"
 	"math"
-	"os"
-	"path/filepath"
 	"slices"
 	"time"
 
 	"crychic/internal/matrix/media"
 
-	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -47,7 +44,7 @@ func (s voicePlayState) equal(o voicePlayState) bool {
 // voicePlayer is the app's one voice message player.
 type voicePlayer struct {
 	state  *core.Signal[voicePlayState]
-	player *audio.Player
+	player *audioPlayer
 	cancel context.CancelFunc
 }
 
@@ -68,7 +65,11 @@ func isVoiceMessage(m *state.Message) bool {
 
 func (a *App) voicePlayback() *voicePlayer {
 	if a.voicePlay == nil {
-		a.voicePlay = &voicePlayer{state: core.NewSignalFunc(a.rootCx, voicePlayState{}, voicePlayState.equal)}
+		p := &voicePlayer{state: core.NewSignalFunc(a.rootCx, voicePlayState{}, voicePlayState.equal)}
+		if a.rootCx != nil {
+			a.rootCx.Cleanup(p.stop)
+		}
+		a.voicePlay = p
 	}
 	return a.voicePlay
 }
@@ -112,8 +113,8 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	fetch := a.voiceFileFn
 	if fetch == nil && a.matrix != nil {
 		manager := a.matrix.Media()
-		fetch = func(ctx context.Context, ref media.FileRef) (media.PlayableAudio, error) {
-			return manager.PlayableAudioFile(ctx, ref, nil)
+		fetch = func(ctx context.Context, ref media.FileRef) (string, error) {
+			return manager.MediaFile(ctx, ref, nil)
 		}
 	}
 	if !isVoiceMessage(m) || fetch == nil {
@@ -124,19 +125,13 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	s := p.state.GetUntracked()
 	if s.key == key && p.player != nil {
 		resume := func() {
-			player := p.player
-			player.Play(func(err error) {
-				if p.player != player {
-					return
-				}
-				if err != nil {
-					log.Warn().Err(err).Msg("Failed to play voice message")
-					p.stop()
-					a.showToast(locales.MsgVoicePlayFailed(a.rootCx))
-					return
-				}
-				p.update(key, func(st *voicePlayState) { st.loading, st.playing = false, true })
-			})
+			if err := p.player.Play(); err != nil {
+				log.Warn().Err(err).Msg("Failed to play voice message")
+				p.stop()
+				a.showToast(locales.MsgVoicePlayFailed(a.rootCx))
+				return
+			}
+			p.update(key, func(st *voicePlayState) { st.loading, st.playing = false, true })
 		}
 		switch {
 		case at >= 0:
@@ -147,6 +142,7 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 			}
 		case s.playing:
 			p.player.Pause()
+			p.update(key, func(st *voicePlayState) { st.playing = false })
 		default:
 			resume()
 		}
@@ -167,14 +163,11 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	needWaveform := len(m.MediaWaveform) == 0
 	cx := a.rootCx
 	go func() {
-		playable, err := fetch(ctx, ref)
-		path, waveform := playable.Path, playable.Waveform
-		if err == nil && needWaveform && waveform == nil && filepath.Ext(path) == ".wav" {
-			if f, ferr := os.Open(path); ferr == nil {
-				if res, werr := voicemsg.WAVWaveform(f); werr == nil {
-					waveform = res.Waveform
-				}
-				_ = f.Close()
+		path, err := fetch(ctx, ref)
+		var waveform []int
+		if err == nil && needWaveform {
+			if res, werr := voicemsg.MeasureFile(path); werr == nil {
+				waveform = res.Waveform
 			}
 		}
 		cx.Post(func() {
@@ -196,50 +189,58 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 
 func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration) {
 	cx := a.rootCx
-	var player *audio.Player
+	var device string
+	if a.callPrefs != nil {
+		device = a.callPrefs.GetUntracked().OutputDevice
+	}
+	var ap *audioPlayer
 	failed := func(err error) {
-		if p.player == player {
-			log.Warn().Err(err).Msg("Failed to play voice message")
-			p.stop()
-			a.showToast(locales.MsgVoicePlayFailed(cx))
-		}
+		log.Warn().Err(err).Msg("Failed to play voice message")
+		p.stop()
+		a.showToast(locales.MsgVoicePlayFailed(cx))
 	}
-	player = audio.NewPlayer(cx, audio.Source{URI: path}, audio.PlayerOptions{
-		ProgressInterval: 50 * time.Millisecond,
-		OnLoad: func(d time.Duration) {
+	ap, err := openAudioPlayer(cx, path, audioPlayerOptions{
+		Device:     device,
+		OpenOutput: a.audioOutputFn,
+		OnState: func(st playbackState) {
+			if p.player != ap {
+				return
+			}
+			if st.Err != nil {
+				failed(st.Err)
+				return
+			}
 			p.update(key, func(s *voicePlayState) {
-				if d > 0 {
-					s.duration = d
+				if st.Duration > 0 {
+					s.duration = st.Duration
 				}
+				if st.Ended {
+					s.loading, s.playing, s.position = false, false, 0
+					return
+				}
+				s.playing = st.Playing
+				s.position = st.Position
 			})
 		},
-		OnProgress: func(pos, d time.Duration) {
-			p.update(key, func(s *voicePlayState) {
-				s.position = pos
-				if d > 0 {
-					s.duration = d
-				}
-			})
+		OnInterrupt: func(error) {
+			if p.player == ap {
+				p.update(key, func(s *voicePlayState) { s.playing = false })
+			}
 		},
-		OnPause: func(audio.PauseReason) {
-			p.update(key, func(s *voicePlayState) { s.playing = false })
-		},
-		OnEnd: func() {
-			p.update(key, func(s *voicePlayState) { s.playing, s.position = false, 0 })
-		},
-		OnError: failed,
 	})
-	p.player = player
+	if err != nil {
+		failed(err)
+		return
+	}
+	p.player = ap
 	if at > 0 {
-		player.Seek(at)
+		ap.Seek(at)
 	}
-	player.Play(func(err error) {
-		if err != nil {
-			failed(err)
-			return
-		}
-		p.update(key, func(s *voicePlayState) { s.loading, s.playing = false, true })
-	})
+	if err := ap.Play(); err != nil {
+		failed(err)
+		return
+	}
+	p.update(key, func(s *voicePlayState) { s.loading, s.playing = false, true })
 }
 
 const (

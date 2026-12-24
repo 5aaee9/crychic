@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/matrix/uia"
 
+	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
@@ -225,8 +226,11 @@ type App struct {
 	voiceSendHook    voiceSender
 	// voicePlay plays voice messages; made on first use.
 	voicePlay *voicePlayer
-	// voiceFileFn replaces MediaManager.PlayableAudioFile in tests.
-	voiceFileFn func(ctx context.Context, ref media.FileRef) (media.PlayableAudio, error)
+	// voiceFileFn replaces MediaManager.MediaFile in tests.
+	voiceFileFn func(ctx context.Context, ref media.FileRef) (string, error)
+	// audioOutputFn replaces audio.NewOutput in headless tests where pull
+	// PCM output is unavailable.
+	audioOutputFn func(cx *core.Scope, cfg audio.OutputConfig) (audioOutput, error)
 	// sendPollFn and canCreatePollFn stand in for the homeserver in tests.
 	sendPollFn             func(ctx context.Context, roomID id.RoomID, draft matrix.PollDraft, rel matrix.Relation) error
 	canCreatePollFn        func(roomID id.RoomID) bool

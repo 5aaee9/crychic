@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"math"
@@ -22,7 +21,6 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
-	"crychic/internal/mediacodec/opus"
 	"crychic/internal/voicemsg"
 )
 
@@ -106,9 +104,9 @@ type voiceRecorder struct {
 	stopping atomic.Bool
 	stream   *microphone.Stream
 
-	mu     sync.Mutex
-	file   *os.File
-	buf    *bufio.Writer
+	mu sync.Mutex
+	// done is set once the recording finished or was removed.
+	done   bool
 	result *voicemsg.Result
 	cancel context.CancelFunc
 	rel    matrix.Relation
@@ -123,22 +121,24 @@ func openVoiceRecorder(target composerTarget, create func() (*os.File, error), d
 	if err != nil {
 		return nil, err
 	}
-	buf := bufio.NewWriter(file)
-	enc, err := voicemsg.NewEncoder(buf)
+	// The encoder writes beside the path and puts the file there as it
+	// finishes.
+	path := file.Name()
+	_ = file.Close()
+	_ = os.Remove(path)
+	enc, err := voicemsg.NewEncoder(path)
 	if err != nil {
-		_ = file.Close()
-		_ = os.Remove(file.Name())
 		return nil, err
 	}
-	rec := &voiceRecorder{target: target, path: file.Name(), enc: enc, file: file, buf: buf}
+	rec := &voiceRecorder{target: target, path: path, enc: enc}
 	capture := func(samples []int16) {
 		if rec.enc.Write(samples) == nil {
 			onSamples()
 		}
 	}
-	rec.stream, err = microphone.CaptureFrom(device, opus.SampleRate, capture)
+	rec.stream, err = microphone.CaptureFrom(device, voicemsg.SampleRate, capture)
 	if errors.Is(err, microphone.ErrNoDevice) && device != "" {
-		rec.stream, err = microphone.CaptureFrom("", opus.SampleRate, capture)
+		rec.stream, err = microphone.CaptureFrom("", voicemsg.SampleRate, capture)
 	}
 	if err != nil {
 		rec.remove()
@@ -155,24 +155,18 @@ func (r *voiceRecorder) stop() {
 	}
 }
 
-// finish ends the Ogg stream and closes the file, once.
+// finish ends the Ogg stream and puts the file at its path, once.
 func (r *voiceRecorder) finish() (voicemsg.Result, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.result != nil {
 		return *r.result, nil
 	}
-	if r.file == nil {
+	if r.done {
 		return voicemsg.Result{}, os.ErrClosed
 	}
+	r.done = true
 	res, err := r.enc.Close()
-	if err == nil {
-		err = r.buf.Flush()
-	}
-	if cerr := r.file.Close(); err == nil {
-		err = cerr
-	}
-	r.file = nil
 	if err != nil {
 		return voicemsg.Result{}, err
 	}
@@ -187,9 +181,9 @@ func (r *voiceRecorder) remove() {
 	if r.cancel != nil {
 		r.cancel()
 	}
-	if r.file != nil {
-		_ = r.file.Close()
-		r.file = nil
+	if !r.done {
+		r.done = true
+		r.enc.Abort()
 	}
 	r.mu.Unlock()
 	_ = os.Remove(r.path)

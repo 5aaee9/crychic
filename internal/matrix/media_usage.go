@@ -11,8 +11,6 @@ import (
 	"slices"
 	"strings"
 
-	"crychic/internal/matrix/media"
-
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -246,8 +244,9 @@ func mxcFromCacheKey(key string) (mxc id.ContentURIString, avatar bool) {
 		_, rest, _ = strings.Cut(strings.TrimPrefix(key, "img:"), ":")
 	case strings.HasPrefix(key, "file:"):
 		rest = strings.TrimPrefix(key, "file:")
-	case strings.HasPrefix(key, media.PlayableKeyPrefix+"file:"):
-		rest = strings.TrimPrefix(key, media.PlayableKeyPrefix+"file:")
+	case strings.HasPrefix(key, "play:file:"):
+		// Legacy pre-decoded voice WAV cache entries.
+		rest = strings.TrimPrefix(key, "play:file:")
 	}
 	if !strings.HasPrefix(rest, "mxc://") {
 		return "", false

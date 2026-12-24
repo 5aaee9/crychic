@@ -10,7 +10,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/audio/voice"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/rs/zerolog/log"
@@ -26,7 +25,7 @@ type voiceRecordingTest struct {
 	file     *os.File
 	path     string
 	dataSize int64
-	player   *audio.Player
+	player   *audioPlayer
 }
 
 func (s *settingsState) micRecordingTestRow(cx *core.Scope) core.Node {
@@ -157,9 +156,10 @@ func (s *settingsState) micRecordingTestRow(cx *core.Scope) core.Node {
 	play := func() {
 		test.mu.Lock()
 		if test.player != nil {
-			test.player.Close()
+			p := test.player
 			test.player = nil
 			test.mu.Unlock()
+			p.Close()
 			playing.Set(false)
 			return
 		}
@@ -168,36 +168,57 @@ func (s *settingsState) micRecordingTestRow(cx *core.Scope) core.Node {
 		if path == "" {
 			return
 		}
-		var player *audio.Player
-		player = audio.NewPlayer(cx, audio.Source{URI: path}, audio.PlayerOptions{
-			OnEnd: func() {
-				test.mu.Lock()
-				if test.player == player {
-					test.player = nil
-				}
-				test.mu.Unlock()
-				playing.Set(false)
-			},
-			OnError: func(err error) {
-				log.Warn().Err(err).Msg("Failed to play microphone recording")
-				test.mu.Lock()
+		var ap *audioPlayer
+		stopPlayer := func() {
+			test.mu.Lock()
+			match := test.player == ap
+			if match {
 				test.player = nil
-				test.mu.Unlock()
+			}
+			test.mu.Unlock()
+			if match {
+				ap.Close()
 				playing.Set(false)
-				a.showToast(locales.CallFailedAudio(cx))
+			}
+		}
+		var device string
+		if a.callPrefs != nil {
+			device = a.audioPrefs().OutputDevice
+		}
+		ap, err := openAudioPlayer(cx, path, audioPlayerOptions{
+			Device:     device,
+			OpenOutput: a.audioOutputFn,
+			OnState: func(st playbackState) {
+				if st.Err != nil {
+					log.Warn().Err(st.Err).Msg("Failed to play microphone recording")
+					stopPlayer()
+					a.showToast(locales.CallFailedAudio(cx))
+					return
+				}
+				if st.Ended {
+					stopPlayer()
+				}
+			},
+			OnInterrupt: func(error) {
+				stopPlayer()
 			},
 		})
+		if err != nil {
+			log.Warn().Err(err).Msg("Failed to open microphone recording playback")
+			playing.Set(false)
+			a.showToast(locales.CallFailedAudio(cx))
+			return
+		}
 		test.mu.Lock()
-		test.player = player
+		test.player = ap
 		test.mu.Unlock()
-		player.Play(func(err error) {
-			if err != nil {
-				log.Warn().Err(err).Msg("Failed to start microphone recording playback")
-				playing.Set(false)
-				return
-			}
-			playing.Set(true)
-		})
+		if err := ap.Play(); err != nil {
+			log.Warn().Err(err).Msg("Failed to start microphone recording playback")
+			stopPlayer()
+			a.showToast(locales.CallFailedAudio(cx))
+			return
+		}
+		playing.Set(true)
 	}
 
 	meter := core.View{

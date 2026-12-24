@@ -52,10 +52,24 @@ func TestUnnamedTypesAreMaybe(t *testing.T) {
 	}
 }
 
-func TestPlaybackDecodersNamesGoForAudioItDecodes(t *testing.T) {
+func TestPlaybackFollowsFFmpeg(t *testing.T) {
 	t.Parallel()
-	if got := PlaybackDecoders(`audio/ogg; codecs="opus"`); !slices.Equal(got, []string{GoDecoder}) {
-		t.Errorf("PlaybackDecoders(Ogg Opus) = %v, want %s", got, GoDecoder)
+	if _, ok := videoDecoders(); !ok {
+		t.Skip("FFmpeg does not load here")
+	}
+	if got := PlaybackDecoders(`audio/ogg; codecs="opus"`); !slices.Equal(got, []string{FFmpegDecoder}) {
+		t.Errorf("PlaybackDecoders(Ogg Opus) = %v, want %s", got, FFmpegDecoder)
+	}
+	for mime, want := range map[string]core.MediaSupport{
+		`audio/ogg; codecs="opus"`:       core.MediaProbably,
+		`video/webm; codecs="vp9, opus"`: core.MediaProbably,
+		"video/mp4":                      core.MediaMaybe,
+		`video/mp4; codecs="xyz1"`:       core.MediaUnsupported,
+		"video/x-msvideo":                core.MediaUnsupported,
+	} {
+		if got := CanPlay(mime); got != want {
+			t.Errorf("CanPlay(%q) = %v, want %v", mime, got, want)
+		}
 	}
 }
 

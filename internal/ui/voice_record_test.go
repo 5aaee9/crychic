@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -13,6 +14,7 @@ import (
 
 	"crychic/internal/matrix/media"
 
+	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
@@ -160,6 +162,117 @@ func TestVoiceMicHidesWhileDrafting(t *testing.T) {
 	}
 }
 
+// testAudioOutput is a clock-driven pull PCM output for headless nsgotest
+// runs, where nsgo's headless driver has no AudioOutputFactory.
+type testAudioOutput struct {
+	mu       sync.Mutex
+	clk      interface{ Now() time.Time }
+	cfg      audio.OutputConfig
+	started  bool
+	closed   bool
+	frames   int64
+	lastTime time.Time
+}
+
+func newTestAudioOutput(clk interface{ Now() time.Time }, cfg audio.OutputConfig) *testAudioOutput {
+	return &testAudioOutput{clk: clk, cfg: cfg}
+}
+
+func (o *testAudioOutput) Start() error {
+	o.mu.Lock()
+	o.started = true
+	o.lastTime = o.clk.Now()
+	o.mu.Unlock()
+	return nil
+}
+
+func (o *testAudioOutput) Close() {
+	o.mu.Lock()
+	o.closed = true
+	o.started = false
+	o.mu.Unlock()
+}
+
+func (o *testAudioOutput) Pause() {
+	o.Position()
+	o.mu.Lock()
+	o.started = false
+	o.mu.Unlock()
+}
+
+func (o *testAudioOutput) Position() (int64, time.Time) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.started || o.closed {
+		return o.frames, o.lastTime
+	}
+	now := o.clk.Now()
+	elapsed := now.Sub(o.lastTime)
+	if elapsed > 0 && o.cfg.SampleRate > 0 && o.cfg.Channels > 0 {
+		want := int(elapsed * time.Duration(o.cfg.SampleRate) / time.Second)
+		const chunk = 480
+		buf := make([]float32, chunk*o.cfg.Channels)
+		for want > 0 {
+			n := min(want, chunk)
+			got := o.cfg.Render(buf[:n*o.cfg.Channels])
+			o.frames += int64(got)
+			want -= n
+		}
+		o.lastTime = now
+	}
+	return o.frames, o.lastTime
+}
+
+func writeOggOpusFixture(t *testing.T, dir, name string, d time.Duration) string {
+	t.Helper()
+	path := filepath.Join(dir, name)
+	enc, err := voicemsg.NewEncoder(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	total := int(d * 48000 / time.Second)
+	samples := make([]int16, total)
+	for i := range samples {
+		samples[i] = int16(12000 * math.Sin(2*math.Pi*440*float64(i)/48000))
+	}
+	if err := enc.Write(samples); err != nil {
+		enc.Abort()
+		t.Fatal(err)
+	}
+	if _, err := enc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// advanceAudio steps the manual clock in 100ms slices, waiting for the
+// decoder goroutine to refill the 500ms ring buffer between slices so
+// headless tests never outrun background decoding under CPU load.
+func advanceAudio(app *nsgotest.App, ap *audioPlayer, d time.Duration) {
+	for rem := d; rem > 0; {
+		step := min(rem, 100*time.Millisecond)
+		app.WaitUntil(5*time.Second, func() bool {
+			st := ap.State()
+			return !st.Buffering || st.Ended
+		})
+		app.Advance(step)
+		rem -= step
+	}
+}
+
+func attachTestAudio(a *App, clk interface{ Now() time.Time }) *[]*testAudioOutput {
+	var mu sync.Mutex
+	var outputs []*testAudioOutput
+	a.audioOutputFn = func(_ *core.Scope, cfg audio.OutputConfig) (audioOutput, error) {
+		out := newTestAudioOutput(clk, cfg)
+		mu.Lock()
+		outputs = append(outputs, out)
+		mu.Unlock()
+		return out, nil
+	}
+	return &outputs
+}
+
 func TestVoiceMessagePlays(t *testing.T) {
 	stubMediaSupport(t)
 	rid := id.RoomID("!voiceplay:example.org")
@@ -176,16 +289,17 @@ func TestVoiceMessagePlays(t *testing.T) {
 			MediaMXC: "mxc://example.org/voice", MediaMime: "audio/ogg", MediaDuration: 2 * time.Second,
 		})
 	})
-	wav := filepath.Join(t.TempDir(), "voice.wav")
+	oggPath := writeOggOpusFixture(t, t.TempDir(), "voice.ogg", 2*time.Second)
 	var fetched []media.FileRef
 	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	a.voiceFileFn = func(_ context.Context, ref media.FileRef) (media.PlayableAudio, error) {
+	a.voiceFileFn = func(_ context.Context, ref media.FileRef) (string, error) {
 		fetched = append(fetched, ref)
-		return media.PlayableAudio{Path: wav}, nil
+		return oggPath, nil
 	}
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Environment(core.Environment{Audio: true}))
-	app.AudioDurations = map[string]time.Duration{wav: 2 * time.Second}
+	clk := core.NewManualClock(time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC))
+	attachTestAudio(a, clk)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Clock(clk), nsgotest.Environment(core.Environment{Audio: true}))
 	app.Settle()
 
 	if got := app.Find("id:voice-message-time").Text; got != "0:00" {
@@ -199,17 +313,37 @@ func TestVoiceMessagePlays(t *testing.T) {
 	}
 	app.Press("id:voice-message-play")
 	app.WaitFor("label:Pause voice message", 5*time.Second)
+	app.WaitUntil(5*time.Second, func() bool {
+		return a.voicePlay != nil && a.voicePlay.player != nil && !a.voicePlay.player.State().Buffering
+	})
 	if len(fetched) != 1 || fetched[0].MXC != "mxc://example.org/voice" {
 		t.Fatalf("fetched %+v", fetched)
 	}
-	app.Advance(time.Second)
+	if wf := a.voicePlay.state.GetUntracked().waveform; len(wf) == 0 {
+		t.Fatal("missing waveform was not measured in memory")
+	}
+	advanceAudio(app, a.voicePlay.player, time.Second)
 	if got := app.Find("id:voice-message-time").Text; got != "0:01" {
-		t.Fatalf("time while playing = %q, want the position", got)
+		t.Fatalf("time while playing = %q, want 0:01", got)
 	}
 	app.Press("id:voice-message-play")
 	app.WaitFor("label:Play voice message", 5*time.Second)
-	if p := app.Players[len(app.Players)-1]; p.Playing || p.Source.URI != wav {
-		t.Fatalf("player %+v still plays or plays the wrong file", p)
+	if st := a.voicePlay.player.State(); st.Playing {
+		t.Fatalf("player still plays after pause: %+v", st)
+	}
+	// Resume and play to the end: state resets to 0:00 and Play replays from 0.
+	app.Press("id:voice-message-play")
+	app.WaitFor("label:Pause voice message", 5*time.Second)
+	advanceAudio(app, a.voicePlay.player, 1500*time.Millisecond)
+	app.WaitFor("label:Play voice message", 5*time.Second)
+	if got := app.Find("id:voice-message-time").Text; got != "0:00" {
+		t.Fatalf("time after end = %q, want 0:00", got)
+	}
+	app.Press("id:voice-message-play")
+	app.WaitFor("label:Pause voice message", 5*time.Second)
+	advanceAudio(app, a.voicePlay.player, time.Second)
+	if got := app.Find("id:voice-message-time").Text; got != "0:01" {
+		t.Fatalf("time after replay = %q, want 0:01", got)
 	}
 }
 
@@ -230,18 +364,22 @@ func TestVoiceMessageScrubDrag(t *testing.T) {
 			MediaWaveform: []int{100, 400, 900, 600, 200},
 		})
 	})
-	wav := filepath.Join(t.TempDir(), "scrub.wav")
+	oggPath := writeOggOpusFixture(t, t.TempDir(), "scrub.ogg", 10*time.Second)
 	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	a.voiceFileFn = func(_ context.Context, _ media.FileRef) (media.PlayableAudio, error) {
-		return media.PlayableAudio{Path: wav}, nil
+	a.voiceFileFn = func(_ context.Context, _ media.FileRef) (string, error) {
+		return oggPath, nil
 	}
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Environment(core.Environment{Audio: true}))
-	app.AudioDurations = map[string]time.Duration{wav: 10 * time.Second}
+	clk := core.NewManualClock(time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC))
+	attachTestAudio(a, clk)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Clock(clk), nsgotest.Environment(core.Environment{Audio: true}))
 	app.Settle()
 
 	app.Press("id:voice-message-play")
 	app.WaitFor("label:Pause voice message", 5*time.Second)
+	app.WaitUntil(5*time.Second, func() bool {
+		return a.voicePlay != nil && a.voicePlay.player != nil && !a.voicePlay.player.State().Buffering
+	})
 
 	// Drag across the scrubber while playing: preview follows the drag and
 	// ignores background playback ticks until release.
@@ -261,12 +399,12 @@ func TestVoiceMessageScrubDrag(t *testing.T) {
 		t.Fatalf("playback tick overrode active scrub: got %q, want 0:06", got)
 	}
 	finger.Lift()
-	p := app.Players[len(app.Players)-1]
-	if !p.Playing {
+	pst := a.voicePlay.player.State()
+	if !pst.Playing {
 		t.Fatal("player paused after scrubbing while playing")
 	}
-	if p.Position < 5500*time.Millisecond || p.Position > 6500*time.Millisecond {
-		t.Fatalf("player position after scrub = %v, want ~6s", p.Position)
+	if pst.Position < 5500*time.Millisecond || pst.Position > 6500*time.Millisecond {
+		t.Fatalf("player position after scrub = %v, want ~6s", pst.Position)
 	}
 
 	// Pause, then drag-scrub: position updates without resuming playback.
@@ -275,22 +413,24 @@ func TestVoiceMessageScrubDrag(t *testing.T) {
 	finger = app.Touch("id:voice-message-scrubber", core.Point{X: w * 0.5, Y: y})
 	finger.Move(core.Point{X: w * 0.3, Y: y})
 	finger.Lift()
-	if p.Playing {
+	pst = a.voicePlay.player.State()
+	if pst.Playing {
 		t.Fatal("dragging a paused voice message resumed playback")
 	}
 	if got := app.Find("id:voice-message-time").Text; got != "0:03" {
 		t.Fatalf("paused scrub time = %q, want 0:03", got)
 	}
-	if p.Position < 2500*time.Millisecond || p.Position > 3500*time.Millisecond {
-		t.Fatalf("paused player position after drag = %v, want ~3s", p.Position)
+	if pst.Position < 2500*time.Millisecond || pst.Position > 3500*time.Millisecond {
+		t.Fatalf("paused player position after drag = %v, want ~3s", pst.Position)
 	}
 
 	// Clicking without dragging on a paused message seeks and resumes playback.
 	tap := app.Touch("id:voice-message-scrubber", core.Point{X: w * 0.8, Y: y})
 	tap.Lift()
 	app.WaitFor("label:Pause voice message", 5*time.Second)
-	if !p.Playing || p.Position < 7500*time.Millisecond || p.Position > 8500*time.Millisecond {
-		t.Fatalf("click-to-seek on paused message gave playing=%v pos=%v, want true ~8s", p.Playing, p.Position)
+	pst = a.voicePlay.player.State()
+	if !pst.Playing || pst.Position < 7500*time.Millisecond || pst.Position > 8500*time.Millisecond {
+		t.Fatalf("click-to-seek on paused message gave playing=%v pos=%v, want true ~8s", pst.Playing, pst.Position)
 	}
 }
 

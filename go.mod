@@ -15,6 +15,7 @@ require (
 	github.com/livekit/server-sdk-go/v2 v2.20.1
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/nsgo-dev/nsgo v0.7.0
+	github.com/nsgo-dev/nsgo-media v0.0.0-00010101000000-000000000000
 	github.com/pion/interceptor v0.1.53
 	github.com/pion/rtcp v1.2.21
 	github.com/pion/rtp v1.10.6
@@ -140,3 +141,5 @@ replace github.com/prometheus/client_golang => ./internal/stub/prometheus
 replace go.opentelemetry.io/otel => ./internal/stub/otel
 
 replace gopkg.in/yaml.v3 => ./internal/stub/yaml
+
+replace github.com/nsgo-dev/nsgo-media => github.com/crychic-dev/nsgo-media v0.0.0-20261225062807-26bd759ec254

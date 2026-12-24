@@ -35,7 +35,7 @@ There is a single `stable-maintenance` branch maintaining the active stable line
 
 ## Go Fork Maintenance
 
-Applies to every `github.com/crychic-dev/*` dependency in `go.mod` — both `replace` forks and direct or indirect `require` modules (currently `crychic-dev/nsgo`, `crychic-dev/sqlite`, `crychic-dev/mautrix-go`, and `crychic-dev/anet`).
+Applies to every `github.com/crychic-dev/*` dependency in `go.mod` — both `replace` forks and direct or indirect `require` modules (currently `crychic-dev/nsgo`, `crychic-dev/nsgo-media`, `crychic-dev/sqlite`, `crychic-dev/mautrix-go`, and `crychic-dev/anet`).
 
 ### GC-Protection Tags
 
