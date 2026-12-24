@@ -125,15 +125,34 @@ func (a *App) look() theme.Look {
 	return l
 }
 
+// activeSchemes returns the loaded color schemes with Android's live Material
+// You dynamic scheme prepended when running on Android 12+.
+func (a *App) activeSchemes() theme.Registry {
+	reg := theme.Builtin
+	if a.schemes != nil {
+		reg = a.schemes.Get()
+	}
+	a.scopeMu.RLock()
+	rcx := a.rootCx
+	a.scopeMu.RUnlock()
+	if rcx != nil && rcx.Env().OS() == core.OSAndroid {
+		if dc, ok := rcx.Env().DynamicColors(); ok {
+			return reg.WithDynamic(dc)
+		}
+	}
+	return reg
+}
+
 // variant is the color scheme variant chosen for the given appearance.
 func (a *App) variant(dark bool) theme.Variant {
+	reg := a.activeSchemes()
 	switch {
 	case a.schemes == nil:
-		return theme.Builtin.Lookup("", dark)
+		return reg.Lookup("", dark)
 	case dark:
-		return a.schemes.Get().Lookup(a.darkScheme.Get(), true)
+		return reg.Lookup(a.darkScheme.Get(), true)
 	default:
-		return a.schemes.Get().Lookup(a.lightScheme.Get(), false)
+		return reg.Lookup(a.lightScheme.Get(), false)
 	}
 }
 

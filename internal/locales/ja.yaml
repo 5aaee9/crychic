@@ -33,6 +33,8 @@ appearanceSchemeRemoveFailed: カラースキームを削除できませんで�
 appearanceContrastHard: ハード
 appearanceContrastMedium: ミディアム
 appearanceContrastSoft: ソフト
+appearanceSchemeSystemNormal: 標準
+appearanceSchemeSystemAmoled: AMOLED
 accentBlue: ブルー
 accentLavender: ラベンダー
 accentMauve: モーブ

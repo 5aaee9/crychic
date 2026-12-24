@@ -842,3 +842,82 @@ func TestImportSchemeMergesAppearancesForSameFamily(t *testing.T) {
 		t.Fatalf("light Harbor missing after merge: %+v", got.ID)
 	}
 }
+
+func TestAndroidSystemDynamicSchemeDefaultAndAMOLED(t *testing.T) {
+	dc := core.DynamicColors{
+		Light: core.ColorScheme{
+			Primary:                 core.RGB(0x3a6a4c),
+			OnPrimary:               core.RGB(0xffffff),
+			Surface:                 core.RGB(0xf7fbf5),
+			OnSurface:               core.RGB(0x181d19),
+			OnSurfaceVariant:        core.RGB(0x414942),
+			SurfaceContainerLowest:  core.RGB(0xffffff),
+			SurfaceContainerLow:     core.RGB(0xf1f5ef),
+			SurfaceContainer:        core.RGB(0xebefe9),
+			SurfaceContainerHigh:    core.RGB(0xe5eae3),
+			SurfaceContainerHighest: core.RGB(0xe0e4de),
+			Outline:                 core.RGB(0x717971),
+			OutlineVariant:          core.RGB(0xc1c9c0),
+		},
+		Dark: core.ColorScheme{
+			Primary:                 core.RGB(0x9fd4b0),
+			OnPrimary:               core.RGB(0x063820),
+			Surface:                 core.RGB(0x101511),
+			OnSurface:               core.RGB(0xe0e4de),
+			OnSurfaceVariant:        core.RGB(0xc1c9c0),
+			SurfaceContainerLowest:  core.RGB(0x0b0f0c),
+			SurfaceContainerLow:     core.RGB(0x181d19),
+			SurfaceContainer:        core.RGB(0x1c211d),
+			SurfaceContainerHigh:    core.RGB(0x272b27),
+			SurfaceContainerHighest: core.RGB(0x313632),
+			Outline:                 core.RGB(0x8b938b),
+			OutlineVariant:          core.RGB(0x414942),
+		},
+	}
+
+	env := core.Environment{
+		OS:            core.OSAndroid,
+		Idiom:         core.IdiomPhone,
+		Dark:          true,
+		Locale:        "en-US",
+		DynamicColors: &dc,
+	}
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844), nsgotest.Environment(env))
+	app.Settle()
+
+	if got := a.variant(true); got.ID != theme.SystemDarkID {
+		t.Fatalf("Android default dark scheme = %q, want %q", got.ID, theme.SystemDarkID)
+	}
+	if got := a.variant(false); got.ID != theme.SystemLightID {
+		t.Fatalf("Android default light scheme = %q, want %q", got.ID, theme.SystemLightID)
+	}
+	if got := a.roles().Accent; got != dc.Dark.Primary {
+		t.Fatalf("Android default accent = %x, want %x", got, dc.Dark.Primary)
+	}
+
+	// Switch dark flavor to AMOLED.
+	a.setScheme(true, theme.SystemAMOLEDID)
+	app.Settle()
+	if got := a.roles().View; got != core.RGB(0x000000) {
+		t.Fatalf("AMOLED View = %x, want pure black", got)
+	}
+
+	// Live wallpaper update refreshes the active roles.
+	updated := dc
+	updated.Dark.Primary = core.RGB(0xd0bcff)
+	app.SetDynamicColors(&updated)
+	app.Settle()
+	if got := a.roles().Accent; got != updated.Dark.Primary {
+		t.Fatalf("accent after dynamic color update = %x, want %x", got, updated.Dark.Primary)
+	}
+
+	// Non-Android ignores DynamicColors and does not expose System scheme.
+	linuxEnv := core.Environment{OS: core.OSLinux, Dark: true, Locale: "en-US", DynamicColors: &dc}
+	aLinux := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	appLinux := nsgotest.Start(t, aLinux.Root, nsgotest.Size(1100, 720), nsgotest.Environment(linuxEnv))
+	appLinux.Settle()
+	if got := aLinux.variant(true); got.Family == theme.SystemFamily {
+		t.Fatalf("Linux should not expose System dynamic scheme, got %+v", got)
+	}
+}

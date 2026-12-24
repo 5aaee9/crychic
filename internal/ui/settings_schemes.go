@@ -46,7 +46,7 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 	// The cards are the edited appearance's, and change with it.
 	schemeCards := core.Dynamic(func(cx *core.Scope) core.Node {
 		dark := editDark.Get()
-		families := a.schemes.Get().Families(dark)
+		families := a.activeSchemes().Families(dark)
 		cards := make([]core.Node, 0, len(families)+1)
 		for _, family := range families {
 			cards = append(cards, s.schemeCard(cx, family, dark))
@@ -117,7 +117,7 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 // when it has several there.
 func (s *settingsState) schemeCard(cx *core.Scope, family string, dark bool) core.Node {
 	a := s.app
-	members := a.schemes.Get().Members(family, dark)
+	members := a.activeSchemes().Members(family, dark)
 	// variant is the variant the card stands for: the chosen one when it is
 	// in this family, else the family's default.
 	variant := func() theme.Variant {
@@ -128,6 +128,9 @@ func (s *settingsState) schemeCard(cx *core.Scope, family string, dark bool) cor
 	}
 	selected := func() bool { return a.variant(dark).Family == family }
 	name := func() string {
+		if family == theme.SystemFamily {
+			return locales.AppearanceSystem(cx)
+		}
 		if len(members) > 1 {
 			return family
 		}
@@ -251,6 +254,12 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 		return row
 	}
 	flavorLabel := func(v theme.Variant) string {
+		switch v.ID {
+		case theme.SystemDarkID:
+			return locales.AppearanceSchemeSystemNormal(cx)
+		case theme.SystemAMOLEDID:
+			return locales.AppearanceSchemeSystemAmoled(cx)
+		}
 		if v.Flavor != "" {
 			return v.Flavor
 		}

@@ -31,6 +31,8 @@ appearanceSchemeRemoveFailed: 無法移除配色方案
 appearanceContrastHard: 硬
 appearanceContrastMedium: 適中
 appearanceContrastSoft: 柔和
+appearanceSchemeSystemNormal: 標準
+appearanceSchemeSystemAmoled: AMOLED
 accentBlue: 藍色
 accentLavender: 薰衣草
 accentMauve: 紫紅
