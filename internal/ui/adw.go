@@ -994,11 +994,14 @@ func attachTouchDragArmHaptic(cx *core.Scope, view *core.View, delay time.Durati
 }
 
 func (a *App) adwContextMenu(style core.Style, onOpenChange func(bool, base.Reason), trigger core.Node, items ...core.Node) base.ContextMenu {
+	var consumeOutside bool
 	return base.ContextMenu{
-		Style:  style,
-		Offset: uiPt(4),
-		Margin: uiPt(8),
+		Style:               style,
+		Offset:              uiPt(4),
+		Margin:              uiPt(8),
+		ConsumeOutsidePress: func() bool { return consumeOutside },
 		OnOpenChange: func(open bool, reason base.Reason) {
+			consumeOutside = open && reason == base.ReasonLongPress
 			if open {
 				if rcx := a.chatRootScope(); rcx != nil {
 					mobile.PlayHaptic(rcx, mobile.HapticHeavy)
