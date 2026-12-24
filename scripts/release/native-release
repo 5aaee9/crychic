@@ -8,7 +8,21 @@ if [[ $# == 1 && $1 == --print-path ]]; then
 fi
 [[ $# == 1 && $1 == publish ]] || exit 2
 branch=${BRANCH:?} build=${BUILD_NUMBER:?}
-: "${ARCH_VERSION:?}" "${APT_SOURCES:?}" "${RPM_REPO:?}" "${PACMAN_CONF:?}" "${REPOSITORIES:?}"
+: "${ARCH_VERSION:?}" "${REPO_CONFIGS:?}" "${REPOSITORIES:?}"
+read -r -a raw_targets <<<"${TARGET_BRANCHES:-$branch}"
+target_branches=()
+for b in "${raw_targets[@]}"; do
+  case $b in
+  stable | beta | canary) ;;
+  *)
+    echo "Unknown target branch: $b" >&2
+    exit 2
+    ;;
+  esac
+  if [[ " ${target_branches[*]:-} " != *" $b "* ]]; then
+    target_branches+=("$b")
+  fi
+done
 : "${DEB_AMD64:?}" "${DEB_ARM64:?}" "${RPM_X86_64:?}" "${RPM_AARCH64:?}" "${PACMAN_X86_64:?}" "${PACMAN_AARCH64:?}"
 : "${IMPORT_SIGNING_KEY:?}"
 export -n XBPS_PRIVATE_KEY
@@ -26,9 +40,6 @@ mkdir -m700 gpg
 source "$IMPORT_SIGNING_KEY"
 : "${key:?}"
 mkdir -p apt/pool rpm/packages arch/x86_64 arch/aarch64
-cp "$APT_SOURCES" apt/crychic.sources
-cp "$RPM_REPO" rpm/crychic.repo
-cp "$PACMAN_CONF" arch/crychic.conf
 cp "$DEB_AMD64" "apt/pool/crychic-$build-amd64.deb"
 cp "$DEB_ARM64" "apt/pool/crychic-$build-arm64.deb"
 install -m644 "$RPM_X86_64" "rpm/packages/crychic-$build.x86_64.rpm"
@@ -137,68 +148,81 @@ for cpu in x86_64 aarch64; do
 done
 aws_r2() { aws --endpoint-url "${R2_ENDPOINT:?}" "$@"; }
 bucket=s3://${R2_BUCKET:?}
-put() { aws_r2 s3 cp --only-show-errors --cache-control no-cache "$1" "$bucket/${1%%/*}/$branch/${1#*/}"; }
+put_to() { aws_r2 s3 cp --only-show-errors --cache-control no-cache "$1" "$bucket/$2"; }
 # Clients install from the index they last fetched, so old packages stay until they expired.
 prune_repo() {
-  local repo=$1 path
-  aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$repo/$branch/" \
-    --query 'Contents[].[LastModified,Key]' --output text >"listing-$repo"
+  local repo=$1 target=$2 path
+  aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$repo/$target/" \
+    --query 'Contents[].[LastModified,Key]' --output text >"listing-$repo-$target"
   awk -F '\t' 'match($2, /\/crychic-(.+)[-.](x86_64|aarch64|amd64|arm64)[-.]/, name) {
     print $1 "\t" name[1] "\t" $2
-  }' "listing-$repo" >"builds-$repo"
-  cut -f1,2 "builds-$repo" | expired-builds >"expired-builds-$repo"
+  }' "listing-$repo-$target" >"builds-$repo-$target"
+  cut -f1,2 "builds-$repo-$target" | expired-builds >"expired-builds-$repo-$target"
   awk -F '\t' 'NR == FNR { expired[$0]; next } $2 in expired { print $3 }' \
-    "expired-builds-$repo" "builds-$repo" >"expired-$repo"
+    "expired-builds-$repo-$target" "builds-$repo-$target" >"expired-$repo-$target"
   while read -r path; do
     aws_r2 s3 rm --only-show-errors "$bucket/$path"
-  done <"expired-$repo"
+  done <"expired-$repo-$target"
 }
-publish_repo() {
-  local repo=$1 marker found last signer
+publish_repo_target() {
+  local repo=$1 target=$2 marker found last signer
   local identity=$key
   if [[ $repo == xbps ]]; then identity=$xbps_signer; fi
-  marker=$repo/$branch/build
+  marker=$repo/$target/build
   found=$(aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$marker" --query 'Contents[0].Key' --no-paginate --output text)
   if [[ $found == "$marker" ]]; then
-    aws_r2 s3 cp --only-show-errors "$bucket/$marker" "previous-$repo"
-    read -r last signer <"previous-$repo"
+    aws_r2 s3 cp --only-show-errors "$bucket/$marker" "previous-$repo-$target"
+    read -r last signer <"previous-$repo-$target"
     [[ $signer == "$identity" ]] || {
       echo "$repo signing key changed" >&2
       return 1
     }
     if ! printf '%s\n' "$last" "$build" | sort -VC; then
-      echo "Skipping older $repo $branch build $build"
+      echo "Skipping older $repo $target build $build"
       return 0
     fi
   fi
   # Upload packages and metadata first so indexes never point to missing files.
   if [[ $repo == scoop ]]; then
     if [[ $branch == canary ]]; then
-      for file in scoop/*.exe; do put "$file"; done
+      for file in scoop/*.exe; do put_to "$file" "scoop/$target/${file#scoop/}"; done
     fi
-    put scoop/crychic.json
+    put_to scoop/crychic.json "scoop/$target/crychic.json"
   elif [[ $repo == slackware ]]; then
-    for file in slackware/GPG-KEY slackware/*.txz* slackware/*.txt slackware/PACKAGES.TXT slackware/CHECKSUMS.md5{.asc,}; do put "$file"; done
+    for file in slackware/GPG-KEY slackware/*.txz* slackware/*.txt slackware/PACKAGES.TXT slackware/CHECKSUMS.md5{.asc,}; do
+      put_to "$file" "slackware/$target/${file#slackware/}"
+    done
   elif [[ $repo == xbps ]]; then
-    for file in xbps/*.xbps* xbps/*-repodata; do put "$file"; done
+    for file in xbps/*.xbps* xbps/*-repodata; do
+      put_to "$file" "xbps/$target/${file#xbps/}"
+    done
   elif [[ $repo == apt ]]; then
+    put_to "$REPO_CONFIGS/$target/crychic.sources" "apt/$target/crychic.sources"
     aws_r2 s3 cp --recursive --only-show-errors --cache-control no-cache \
-      apt "$bucket/apt/$branch" --exclude "InRelease"
-    put apt/InRelease
+      apt "$bucket/apt/$target" --exclude "InRelease"
+    put_to apt/InRelease "apt/$target/InRelease"
   elif [[ $repo == arch ]]; then
+    put_to "$REPO_CONFIGS/$target/crychic.conf" "arch/$target/crychic.conf"
     aws_r2 s3 cp --recursive --only-show-errors --cache-control no-cache \
-      arch "$bucket/arch/$branch" --exclude "*/crychic.db*" --exclude "*/crychic.files*"
+      arch "$bucket/arch/$target" --exclude "*/crychic.db*" --exclude "*/crychic.files*"
     aws_r2 s3 cp --recursive --only-show-errors --cache-control no-cache \
-      arch "$bucket/arch/$branch" --exclude "*" --include "*/crychic.db*" --include "*/crychic.files*"
+      arch "$bucket/arch/$target" --exclude "*" --include "*/crychic.db*" --include "*/crychic.files*"
   else
+    put_to "$REPO_CONFIGS/$target/crychic.repo" "rpm/$target/crychic.repo"
     aws_r2 s3 cp --recursive --only-show-errors --cache-control no-cache \
-      rpm "$bucket/rpm/$branch" --exclude "repodata/repomd.xml*"
-    put rpm/repodata/repomd.xml.asc
-    put rpm/repodata/repomd.xml
+      rpm "$bucket/rpm/$target" --exclude "repodata/repomd.xml*"
+    put_to rpm/repodata/repomd.xml.asc "rpm/$target/repodata/repomd.xml.asc"
+    put_to rpm/repodata/repomd.xml "rpm/$target/repodata/repomd.xml"
   fi
-  echo "$build $identity" >"$repo/build"
-  put "$repo/build"
-  prune_repo "$repo"
+  echo "$build $identity" >"build-$repo-$target"
+  put_to "build-$repo-$target" "$marker"
+  prune_repo "$repo" "$target"
+}
+publish_repo() {
+  local repo=$1 target
+  for target in "${target_branches[@]}"; do
+    publish_repo_target "$repo" "$target"
+  done
 }
 pids=()
 repos=(apt rpm arch scoop slackware)

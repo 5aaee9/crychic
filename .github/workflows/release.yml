@@ -85,6 +85,8 @@ jobs:
         needs: release
         if: needs.release.outputs.in_feed == 'true'
         uses: ./.github/workflows/repositories.yml
+        with:
+            targets: ${{ needs.release.outputs.targets }}
         secrets:
             APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
             FDROID_KEYSTORE: ${{ secrets.FDROID_KEYSTORE }}

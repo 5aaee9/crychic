@@ -1,5 +1,6 @@
 {
   lib,
+  linkFarm,
   writeShellApplication,
   replaceVars,
   awscli2,
@@ -23,6 +24,28 @@
 let
   inherit (crychic-unwrapped) versionInfo;
   branch = if versionInfo.channel == "" then "stable" else versionInfo.channel;
+  repoConfigs = linkFarm "crychic-repo-configs" (
+    lib.concatMap
+      (b: [
+        {
+          name = "${b}/crychic.sources";
+          path = replaceVars ../../../assets/contrib/debian/crychic.sources.in { branch = b; };
+        }
+        {
+          name = "${b}/crychic.repo";
+          path = replaceVars ../../../assets/contrib/rpm/crychic.repo.in { branch = b; };
+        }
+        {
+          name = "${b}/crychic.conf";
+          path = replaceVars ../../../assets/contrib/arch/crychic.conf.in { branch = b; };
+        }
+      ])
+      [
+        "stable"
+        "beta"
+        "canary"
+      ]
+  );
 in
 writeShellApplication {
   name = "native-release";
@@ -47,9 +70,7 @@ writeShellApplication {
     BRANCH = branch;
     BUILD_NUMBER = versionInfo.buildNumber;
     ARCH_VERSION = versionInfo.archVersion;
-    APT_SOURCES = replaceVars ../../../assets/contrib/debian/crychic.sources.in { inherit branch; };
-    RPM_REPO = replaceVars ../../../assets/contrib/rpm/crychic.repo.in { inherit branch; };
-    PACMAN_CONF = replaceVars ../../../assets/contrib/arch/crychic.conf.in { inherit branch; };
+    REPO_CONFIGS = repoConfigs;
     REPOSITORIES = repositories;
     DEB_AMD64 = "${distribution.x86_64-linux.deb}/crychic.deb";
     DEB_ARM64 = "${distribution.aarch64-linux.deb}/crychic.deb";

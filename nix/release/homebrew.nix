@@ -23,6 +23,7 @@ writeShellApplication {
     jq
   ];
   runtimeEnv = {
+    BRANCH = if versionInfo.channel == "" then "stable" else versionInfo.channel;
     CASK = cask;
     RELEASE_VERSION = version;
     BUILD_NUMBER = versionInfo.buildNumber;

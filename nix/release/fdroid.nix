@@ -1,5 +1,6 @@
 {
   lib,
+  linkFarm,
   writeShellApplication,
   writeText,
   runCommand,
@@ -21,18 +22,32 @@ let
   homepage = "https://github.com/crychic-dev/crychic";
 
   # fdroidserver reads YAML, which JSON is.
-  config = writeText "config.yml" (
-    builtins.toJSON {
-      repo_url = "https://updates.crychic.moe/fdroid/${branch}/repo";
-      repo_name = "Crychic" + lib.optionalString (branch != "stable") " ${lib.toSentenceCase branch}";
-      repo_description = "Crychic's ${branch} builds for Android.";
-      repo_icon = "icon.png";
-      archive_older = 0;
-      keystore = "keystore.p12";
-      repo_keyalias = "fdroid";
-      keystorepass.env = "FDROID_KEYSTORE_PASSWORD";
-      keypass.env = "FDROID_KEYSTORE_PASSWORD";
-    }
+  configFor =
+    b:
+    writeText "fdroid-${b}-config.yml" (
+      builtins.toJSON {
+        repo_url = "https://updates.crychic.moe/fdroid/${b}/repo";
+        repo_name = "Crychic" + lib.optionalString (b != "stable") " ${lib.toSentenceCase b}";
+        repo_description = "Crychic's ${b} builds for Android.";
+        repo_icon = "icon.png";
+        archive_older = 0;
+        keystore = "keystore.p12";
+        repo_keyalias = "fdroid";
+        keystorepass.env = "FDROID_KEYSTORE_PASSWORD";
+        keypass.env = "FDROID_KEYSTORE_PASSWORD";
+      }
+    );
+  configs = linkFarm "crychic-fdroid-configs" (
+    map
+      (b: {
+        name = "${b}/config.yml";
+        path = configFor b;
+      })
+      [
+        "stable"
+        "beta"
+        "canary"
+      ]
   );
   metadata = writeText "${apk.appID}.yml" (
     builtins.toJSON {
@@ -71,7 +86,7 @@ writeShellApplication {
     APK_NAME = "${apk.unwrapped.releasePrefix}.apk";
     # Where the release uploaded the signed APK.
     APK_SOURCE = if branch == "canary" then "canary/${version}" else "pkg/v${version}";
-    FDROID_CONFIG = config;
+    FDROID_CONFIGS = configs;
     FDROID_METADATA = metadata;
     FDROID_ICON = icon;
   };

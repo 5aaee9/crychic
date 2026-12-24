@@ -10,13 +10,26 @@ if [[ $# != 1 || $1 != publish ]]; then
   echo 'usage: fdroid-release publish' >&2
   exit 2
 fi
-branch=${BRANCH:?} build=${BUILD_NUMBER:?} package=${APK_NAME:?}
-: "${APP_ID:?}" "${APK_SOURCE:?}" "${FDROID_CONFIG:?}" "${FDROID_METADATA:?}" "${FDROID_ICON:?}"
+primary_branch=${BRANCH:?} build=${BUILD_NUMBER:?} package=${APK_NAME:?}
+: "${APP_ID:?}" "${APK_SOURCE:?}" "${FDROID_CONFIGS:?}" "${FDROID_METADATA:?}" "${FDROID_ICON:?}"
 if [[ $build == 0 ]]; then
   echo 'Cannot publish a development build' >&2
   exit 1
 fi
-remote=fdroid/$branch
+read -r -a raw_targets <<<"${TARGET_BRANCHES:-$primary_branch}"
+target_branches=()
+for b in "${raw_targets[@]}"; do
+  case $b in
+  stable | beta | canary) ;;
+  *)
+    echo "Unknown target branch: $b" >&2
+    exit 2
+    ;;
+  esac
+  if [[ " ${target_branches[*]:-} " != *" $b "* ]]; then
+    target_branches+=("$b")
+  fi
+done
 bucket="s3://${R2_BUCKET:?Set R2_BUCKET}"
 aws_r2() { aws --endpoint-url "${R2_ENDPOINT:?Set R2_ENDPOINT}" "$@"; }
 
@@ -31,56 +44,75 @@ unset FDROID_KEYSTORE
 signer=$(keytool -exportcert -keystore keystore.p12 -storepass:env FDROID_KEYSTORE_PASSWORD -alias fdroid | sha256sum)
 signer=${signer%% *}
 
-found=$(aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$remote/build" \
-  --query 'Contents[0].Key' --no-paginate --output text)
-if [[ $found == "$remote/build" ]]; then
-  aws_r2 s3 cp --only-show-errors "$bucket/$remote/build" previous
-  read -r last identity <previous
-  if [[ $identity != "$signer" ]]; then
-    echo 'F-Droid index key changed: clients would reject the repository' >&2
-    exit 1
+apk_downloaded=false
+publish_target() {
+  local target=$1 remote found last identity
+  remote=fdroid/$target
+  local dir=$work/target-$target
+  mkdir -p "$dir"
+  cd "$dir"
+
+  found=$(aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$remote/build" \
+    --query 'Contents[0].Key' --no-paginate --output text)
+  if [[ $found == "$remote/build" ]]; then
+    aws_r2 s3 cp --only-show-errors "$bucket/$remote/build" previous
+    read -r last identity <previous
+    if [[ $identity != "$signer" ]]; then
+      echo 'F-Droid index key changed: clients would reject the repository' >&2
+      exit 1
+    fi
+    if ! printf '%s\n' "$last" "$build" | sort -VC; then
+      echo "Skipping older $target build $build"
+      return 0
+    fi
   fi
-  if ! printf '%s\n' "$last" "$build" | sort -VC; then
-    echo "Skipping older $branch build $build"
-    exit 0
+
+  if [[ $apk_downloaded != true ]]; then
+    aws_r2 s3 cp --only-show-errors "$bucket/$APK_SOURCE/$package" "$work/$package"
+    apk_downloaded=true
   fi
-fi
 
-mkdir -p repo/icons metadata
-install -m600 "$FDROID_CONFIG" config.yml
-cp "$FDROID_METADATA" "metadata/$APP_ID.yml"
-cp "$FDROID_ICON" repo/icons/icon.png
+  mkdir -p repo/icons metadata
+  ln -s "$work/keystore.p12" keystore.p12
+  install -m600 "$FDROID_CONFIGS/$target/config.yml" config.yml
+  cp "$FDROID_METADATA" "metadata/$APP_ID.yml"
+  cp "$FDROID_ICON" repo/icons/icon.png
 
-# Keep the two builds before this one. The old index holds the dates they were added.
-aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$remote/repo/crychic-" \
-  --query 'Contents[].[LastModified,Key]' --output text >listing
-sort -r listing | awk -F '\t' -v new="$remote/repo/$package" \
-  'NF == 2 && $2 != new && kept++ < 2 {print $2}' >kept
-while read -r path; do
-  aws_r2 s3 cp --only-show-errors "$bucket/$path" repo/
-done <kept
-if [[ -s kept ]]; then
-  aws_r2 s3 cp --only-show-errors "$bucket/$remote/repo/index-v2.json" repo/
-fi
-aws_r2 s3 cp --only-show-errors "$bucket/$APK_SOURCE/$package" repo/
+  # Keep the two builds before this one. The old index holds the dates they were added.
+  aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$remote/repo/crychic-" \
+    --query 'Contents[].[LastModified,Key]' --output text >listing
+  sort -r listing | awk -F '\t' -v new="$remote/repo/$package" \
+    'NF == 2 && $2 != new && kept++ < 2 {print $2}' >kept
+  while read -r path; do
+    aws_r2 s3 cp --only-show-errors "$bucket/$path" repo/
+  done <kept
+  if [[ -s kept ]]; then
+    aws_r2 s3 cp --only-show-errors "$bucket/$remote/repo/index-v2.json" repo/
+  fi
+  cp "$work/$package" "repo/$package"
 
-fdroid update
-# fdroid only warns about an APK it leaves out.
-jq -e --arg file "/$package" 'any(.packages[].versions[]; .file.name == $file)' repo/index-v2.json >/dev/null
+  fdroid update
+  # fdroid only warns about an APK it leaves out.
+  jq -e --arg file "/$package" 'any(.packages[].versions[]; .file.name == $file)' repo/index-v2.json >/dev/null
 
-# Indexes follow the files they name.
-upload() {
-  aws_r2 s3 sync --only-show-errors --cache-control no-cache \
-    repo/ "$bucket/$remote/repo/" --exclude 'status/*' "$@"
+  # Indexes follow the files they name.
+  upload() {
+    aws_r2 s3 sync --only-show-errors --cache-control no-cache \
+      repo/ "$bucket/$remote/repo/" --exclude 'status/*' "$@"
+  }
+  upload --exclude 'index*' --exclude 'entry.*'
+  upload --delete --exclude 'crychic-*'
+  # Clients download from the index they last fetched, so APKs it dropped stay until they expired.
+  awk -F '\t' 'NF == 2 { name = $2; sub(/.*\//, "", name); print $1 "\t" name }' listing | expired-builds >expired
+  while read -r name; do
+    if [[ ! -e repo/$name ]]; then
+      aws_r2 s3 rm --only-show-errors "$bucket/$remote/repo/$name"
+    fi
+  done <expired
+  echo "$build $signer" >build
+  aws_r2 s3 cp --only-show-errors --cache-control no-cache build "$bucket/$remote/build"
 }
-upload --exclude 'index*' --exclude 'entry.*'
-upload --delete --exclude 'crychic-*'
-# Clients download from the index they last fetched, so APKs it dropped stay until they expired.
-awk -F '\t' 'NF == 2 { name = $2; sub(/.*\//, "", name); print $1 "\t" name }' listing | expired-builds >expired
-while read -r name; do
-  if [[ ! -e repo/$name ]]; then
-    aws_r2 s3 rm --only-show-errors "$bucket/$remote/repo/$name"
-  fi
-done <expired
-echo "$build $signer" >build
-aws_r2 s3 cp --only-show-errors --cache-control no-cache build "$bucket/$remote/build"
+
+for target in "${target_branches[@]}"; do
+  publish_target "$target"
+done

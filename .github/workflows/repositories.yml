@@ -2,6 +2,12 @@ name: Publish repositories
 
 on:
   workflow_call:
+    inputs:
+      targets:
+        description: Space-separated release branches to publish to
+        required: false
+        type: string
+        default: ""
     secrets:
       APP_PRIVATE_KEY:
         required: true
@@ -71,6 +77,7 @@ jobs:
       # Each publisher gets only its own credentials.
       - name: Publish
         env:
+          TARGET_BRANCHES: ${{ inputs.targets }}
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAP: ${{ github.repository_owner }}/homebrew-tap
           FDROID_KEYSTORE: ${{ matrix.publisher == 'fdroid-release' && secrets.FDROID_KEYSTORE || '' }}

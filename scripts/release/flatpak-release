@@ -10,8 +10,22 @@ if [[ $# != 1 || $1 != publish ]]; then
   echo 'usage: flatpak-release publish' >&2
   exit 2
 fi
-app=${APP_ID:?} branch=${BRANCH:?} build=${BUILD_NUMBER:?}
+app=${APP_ID:?} primary_branch=${BRANCH:?} build=${BUILD_NUMBER:?}
 : "${FLATPAK_X86_64:?}" "${FLATPAK_AARCH64:?}" "${IMPORT_SIGNING_KEY:?}"
+read -r -a raw_targets <<<"${TARGET_BRANCHES:-$primary_branch}"
+target_branches=()
+for b in "${raw_targets[@]}"; do
+  case $b in
+  stable | beta | canary) ;;
+  *)
+    echo "Unknown target branch: $b" >&2
+    exit 2
+    ;;
+  esac
+  if [[ " ${target_branches[*]:-} " != *" $b "* ]]; then
+    target_branches+=("$b")
+  fi
+done
 url=https://updates.crychic.moe/flatpak/
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
@@ -20,19 +34,21 @@ export GNUPGHOME=$work/gpg LC_ALL=C
 mkdir -m700 gpg
 
 verify() {
-  local arch ref
-  export FLATPAK_USER_DIR=$work/$1
-  if [[ $2 != update ]]; then
-    flatpak --user remote-add --gpg-import=public.gpg crychic "$2"
-  fi
-  for arch in x86_64 aarch64; do
-    ref=app/$app/$arch/$branch
-    if [[ $2 == update ]]; then
-      flatpak --user update --noninteractive --no-deps --no-related --arch="$arch" "$ref"
-    else
-      flatpak --user install --noninteractive --no-deps --no-related --arch="$arch" crychic "$ref"
+  local arch b ref
+  for b in "${verify_branches[@]}"; do
+    export FLATPAK_USER_DIR=$work/$1-$b
+    if [[ $2 != update ]]; then
+      flatpak --user remote-add --gpg-import=public.gpg crychic "$2"
     fi
-    test "$(flatpak --user info --arch="$arch" --show-commit "$ref")" = "$(<"repo/refs/heads/$ref")"
+    for arch in x86_64 aarch64; do
+      ref=app/$app/$arch/$b
+      if [[ $2 == update ]]; then
+        flatpak --user update --noninteractive --no-deps --no-related --arch="$arch" "$ref"
+      else
+        flatpak --user install --noninteractive --no-deps --no-related --arch="$arch" crychic "$ref"
+      fi
+      test "$(flatpak --user info --arch="$arch" --show-commit "$ref")" = "$(<"repo/refs/heads/$ref")"
+    done
   done
 }
 [[ $build != 0 ]] || {
@@ -44,9 +60,6 @@ verify() {
 source "$IMPORT_SIGNING_KEY"
 : "${key:?}"
 gpg --export "$key" >public.gpg
-export_trees() {
-  publish-flatpak repo "$branch" "$key" "$FLATPAK_X86_64" "$FLATPAK_AARCH64"
-}
 
 remote="s3://${R2_BUCKET:?}/flatpak"
 s3() { aws --endpoint-url "${R2_ENDPOINT:?}" s3 "$@" --only-show-errors; }
@@ -60,6 +73,8 @@ touch before state/retired
 # Restore all mutable metadata from one checkpoint, never from a partial upload.
 checkpoint=$(aws --endpoint-url "$R2_ENDPOINT" s3api list-objects-v2 --bucket "$R2_BUCKET" \
   --prefix flatpak/publisher.tar --query 'Contents[0].Key' --no-paginate --output text)
+to_export=()
+verify_branches=()
 if [[ $checkpoint == flatpak/publisher.tar ]]; then
   s3 cp "$remote/publisher.tar" publisher.tar
   tar -xf publisher.tar
@@ -67,12 +82,24 @@ if [[ $checkpoint == flatpak/publisher.tar ]]; then
     echo 'Flatpak signing key changed' >&2
     exit 1
   }
-  if [[ -f state/builds/$branch ]]; then
-    previous=$(<"state/builds/$branch")
-    if ! printf '%s\n' "$previous" "$build" | sort -VC; then
-      echo "Skipping older $branch build $build"
-      exit 0
+  for b in "${target_branches[@]}"; do
+    if [[ -f state/builds/$b ]]; then
+      previous=$(<"state/builds/$b")
+      if ! printf '%s\n' "$previous" "$build" | sort -VC; then
+        echo "Skipping older $b build $build"
+        continue
+      fi
+      verify_branches+=("$b")
+      if [[ $previous != "$build" ]]; then
+        to_export+=("$b")
+      fi
+    else
+      verify_branches+=("$b")
+      to_export+=("$b")
     fi
+  done
+  if (( ${#verify_branches[@]} == 0 )); then
+    exit 0
   fi
   ostree init --repo=repo --mode=archive
   s3 sync "$remote/objects/" repo/objects/
@@ -87,13 +114,15 @@ elif [[ $checkpoint == None ]]; then
   test "$(aws --endpoint-url "$R2_ENDPOINT" s3api list-objects-v2 --bucket "$R2_BUCKET" \
     --prefix flatpak/summary --query 'Contents[0].Key' --no-paginate --output text)" = None
   echo "$key" >state/key
+  to_export=("${target_branches[@]}")
+  verify_branches=("${target_branches[@]}")
 else
   exit 1
 fi
-if [[ ${previous:-} != "$build" ]]; then
-  export_trees
-  echo "$build" >"state/builds/$branch"
-fi
+for b in "${to_export[@]}"; do
+  publish-flatpak repo "$b" "$key" "$FLATPAK_X86_64" "$FLATPAK_AARCH64"
+  echo "$build" >"state/builds/$b"
+done
 verify local "file://$work/repo"
 
 # Date objects when they become unreachable, not when they were first uploaded.
