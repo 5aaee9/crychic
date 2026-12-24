@@ -231,5 +231,5 @@ func TestTranslationSettingsAppleTranslate(t *testing.T) {
 	// Back on Translation root page, the service row names the active provider.
 	ui.Press("label:Back")
 	ui.Settle()
-	ui.Find("text:Apple Translate")
+	ui.Find("id:translation-service-row >> text:Apple Translate")
 }

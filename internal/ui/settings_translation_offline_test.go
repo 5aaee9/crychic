@@ -225,11 +225,11 @@ func TestTranslationSettingsOfflineModelsInstallSearchRepairAndRemove(t *testing
 	// Navigate back to Translation root and verify the offline provider in English and zh-Hans.
 	ui.Press("label:Back")
 	ui.Settle()
-	ui.Find("text:Offline Translation")
+	ui.Find("id:translation-service-row >> text:Offline Translation")
 
 	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
 	ui.Settle()
-	ui.Find("text:离线翻译")
+	ui.Find("id:translation-service-row >> text:离线翻译")
 }
 
 func TestMessageTranslationMissingModelOpensSettingsServiceSubpage(t *testing.T) {
