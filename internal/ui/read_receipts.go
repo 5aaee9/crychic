@@ -76,18 +76,24 @@ func estimateTrailingMetaWidth(m *state.Message, compact bool) core.Points {
 }
 
 // trailingMetaContentNaturalWidth returns the preferred width of non-text
-// bottom content (such as an image or link preview card) before any shrinking,
-// or avail for full-width blocks.
-func (a *App) trailingMetaContentNaturalWidth(m *state.Message, avail core.Points) core.Points {
+// bottom content (such as an image or card) before any shrinking, or avail for
+// full-width blocks.
+func (a *App) trailingMetaContentNaturalWidth(m *state.Message, avail core.Points, hasLinkPreview bool) core.Points {
 	if m == nil || avail <= 0 {
 		return avail
 	}
-	if m.LinkPreview != nil {
-		return min(avail, uiPt(420))
+	if hasLinkPreview {
+		return min(avail, uiPt(360))
+	}
+	if len(m.Gallery) > 0 {
+		return galleryLayoutMetrics(a.chatImageScaleFactor(), a.chatTextScaleFactor(), avail).width
 	}
 	if isImageMessage(m) || isVideoMessage(m) {
 		w, _ := inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), avail)
 		return w
+	}
+	if isAttachmentMessage(m) || isVoiceMessage(m) || isLocationMessage(m) || isPollMessage(m) {
+		return min(avail, uiPt(360))
 	}
 	return avail
 }

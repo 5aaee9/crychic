@@ -96,8 +96,10 @@ func stablePreviewKey(cx *core.Scope, key func() (urlPreviewKey, bool)) func() (
 // linkPreviewCard shows a message's link preview under its body: the one
 // the sender bundled, else one fetched from the homeserver. The second line
 // is the description, else the site name; the last line is the host the
-// card opens, which a preview cannot fake.
-func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.Node {
+// card opens, which a preview cannot fake. It also reports reactively whether
+// a preview card is currently shown so trailing message metadata stays clear
+// of it.
+func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) (core.Node, func() bool) {
 	fetched := core.NewResource(cx,
 		stablePreviewKey(cx, func() (urlPreviewKey, bool) { return a.urlPreviewKey(msgAt()) }),
 		func(ctx context.Context, k urlPreviewKey, _ core.ResourceInfo) (*state.LinkPreview, error) {
@@ -137,8 +139,9 @@ func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.
 		// a frame later.
 		return a.matrix.PeekURLPreview(k.url)
 	}
-	return core.Show{
-		When: func() bool { return previewAt() != nil },
+	visible := func() bool { return previewAt() != nil }
+	node := core.Show{
+		When: visible,
 		Then: func(cx *core.Scope) core.Node {
 			target := func() string {
 				if p := previewAt(); p != nil {
@@ -180,6 +183,7 @@ func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.
 			}
 		},
 	}
+	return node, visible
 }
 
 func linkPreviewTitle(p *state.LinkPreview) string {

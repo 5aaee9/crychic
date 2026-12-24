@@ -322,3 +322,80 @@ func TestReadReceiptsWrapToNextLineWhenLastLineIsFull(t *testing.T) {
 		t.Fatalf("expected full HTML last line with receipts to grow taller: with=%v without=%v", hb[0].Bounds().Size.Height, hb[1].Bounds().Size.Height)
 	}
 }
+
+func requireReceiptsClearOfCard(t *testing.T, name string, card, receipts core.Bounds) {
+	t.Helper()
+	rightOfCard := receipts.Origin.X >= card.Origin.X+card.Size.Width-1
+	belowCard := receipts.Origin.Y >= boundsBottom(card)-1
+	if !rightOfCard && !belowCard {
+		t.Fatalf("receipts %+v overlap %s %+v", receipts, name, card)
+	}
+}
+
+func TestReadReceiptsDoNotOverlapCards(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name   string
+		testID string
+		msg    *state.Message
+	}{
+		{
+			name:   "link preview",
+			testID: "id:link-preview",
+			msg: &state.Message{
+				EventID: "$lp", Sender: "@alice:example.org", SenderName: "Alice", MsgType: "m.text",
+				Body: "see https://example.org/post", Timestamp: t0,
+				LinkPreview: &state.LinkPreview{URL: "https://example.org/post", Title: "A post", Description: "About things"},
+				Receipts:    testReceipts("$lp", t0, 4),
+			},
+		},
+		{
+			name:   "file attachment",
+			testID: "id:message-attachment",
+			msg: &state.Message{
+				EventID: "$file", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0,
+				MsgType: string(event.MsgFile), MediaMXC: "mxc://example.org/doc", MediaFilename: "report.pdf",
+				Body: "report.pdf", MediaSize: 4096, MediaMime: "application/pdf",
+				Receipts: testReceipts("$file", t0, 4),
+			},
+		},
+		{
+			name:   "voice message",
+			testID: "id:voice-message",
+			msg: &state.Message{
+				EventID: "$voice", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0,
+				MsgType: string(event.MsgAudio), IsVoice: true, MediaMXC: "mxc://example.org/voice",
+				MediaFilename: "voice.ogg", Body: "voice.ogg", MediaMime: "audio/ogg", MediaDuration: 12 * time.Second,
+				Receipts: testReceipts("$voice", t0, 4),
+			},
+		},
+		{
+			name:   "poll",
+			testID: "id:poll-card",
+			msg: &state.Message{
+				EventID: "$poll", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0,
+				Poll: &state.Poll{
+					Question: "Lunch?",
+					Answers:  []state.PollAnswer{{ID: "a", Text: "Ramen"}, {ID: "b", Text: "Sushi"}},
+				},
+				Receipts: testReceipts("$poll", t0, 4),
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		for _, width := range []core.Points{900, 420} {
+			t.Run(fmt.Sprintf("%s/%v", tc.name, width), func(t *testing.T) {
+				_, app := newReadReceiptsLayoutApp(t, width, tc.msg)
+				card := app.Find(tc.testID).Bounds()
+				receipts := app.Find("id:read-receipts").Bounds()
+				requireReceiptsClearOfCard(t, tc.name, card, receipts)
+				if width == 900 {
+					requireReceiptsAtContentBottom(t, tc.name, card, receipts)
+				} else if receipts.Origin.Y < boundsBottom(card) {
+					t.Fatalf("expected receipts to drop below %s on narrow width: card bottom=%v, receipts Y=%v", tc.name, boundsBottom(card), receipts.Origin.Y)
+				}
+			})
+		}
+	}
+}

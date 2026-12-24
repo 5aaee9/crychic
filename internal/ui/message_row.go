@@ -966,18 +966,20 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		}
 		return max(uiPt(21), a.chatTextPt(uiPt(21)))
 	}
+	linkPreviewNode, linkPreviewVisible := a.linkPreviewCard(cx, msgAt)
 	metaMode := func() trailingMetaMode {
 		if !showTrailingMeta() {
 			return trailingMetaBeside
 		}
 		m := msgAt()
-		if m != nil && m.LinkPreview == nil && showMessageBodyText(m) && !m.IsIgnored && !m.IsRedacted {
+		hasPreview := linkPreviewVisible()
+		if m != nil && !hasPreview && showMessageBodyText(m) && !m.IsIgnored && !m.IsRedacted {
 			if !usesRichBody(m) || richEndsInParagraph.Get() {
 				return trailingMetaInline
 			}
 		}
 		avail := availableWidth()
-		natW := a.trailingMetaContentNaturalWidth(m, avail)
+		natW := a.trailingMetaContentNaturalWidth(m, avail, hasPreview)
 		if !trailingMetaFitsBeside(avail, natW, trailingMetaWidth()+uiPt(trailingMetaGap)) {
 			return trailingMetaBelow
 		}
@@ -1856,6 +1858,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				},
 			}
 			return core.View{
+				TestID: "message-attachment",
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
@@ -2766,7 +2769,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															}
 														},
 													},
-													a.linkPreviewCard(cx, msgAt),
+													linkPreviewNode,
 												},
 											},
 											trailingMeta,
