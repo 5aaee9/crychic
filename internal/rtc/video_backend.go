@@ -15,6 +15,7 @@ import (
 
 var codecNames = [...]string{
 	videoVP8:  codec.VP8,
+	videoVP9:  codec.VP9,
 	videoAV1:  codec.AV1,
 	videoH264: codec.H264,
 	videoHEVC: codec.HEVC,
@@ -30,11 +31,15 @@ type videoEncoder struct {
 // newVideoEncoder opens an encoder of codec, on hardware for every codec
 // but VP8, whose software encoder keeps up with a call.
 func newVideoEncoder(c videoCodec, w, h, fps, kbps int) (*videoEncoder, error) {
+	return openEncoder(c, w, h, fps, kbps, c != videoVP8)
+}
+
+func openEncoder(c videoCodec, w, h, fps, kbps int, hardwareOnly bool) (*videoEncoder, error) {
 	enc, err := codec.NewEncoder(codec.EncoderConfig{Codec: codecNames[c], Width: w, Height: h, FPS: fps, BitRate: kbps * 1000})
 	if err != nil {
 		return nil, err
 	}
-	if c != videoVP8 && !enc.Hardware() {
+	if hardwareOnly && !enc.Hardware() {
 		_ = enc.Close()
 		return nil, fmt.Errorf("no hardware %s encoder", codecNames[c])
 	}

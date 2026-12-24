@@ -16,7 +16,7 @@ func TestHardwareVideo(t *testing.T) {
 	if os.Getenv("CRYCHIC_TEST_VIDEO_HW") != "1" {
 		t.Skip("requires video hardware")
 	}
-	for _, codec := range []videoCodec{videoH264, videoAV1, videoHEVC} {
+	for _, codec := range []videoCodec{videoH264, videoAV1, videoHEVC, videoVP9} {
 		t.Run(videoFormats[codec].codec, func(t *testing.T) {
 			for _, size := range [][2]int{{960, 540}, {3840, 2160}} {
 				w, h := size[0], size[1]
@@ -112,6 +112,8 @@ func TestMeshCodecIntersection(t *testing.T) {
 		{offer(videoVP8, videoH264, videoAV1), videoAV1},
 		{offer(videoVP8, videoH264), videoH264},
 		{offer(videoAV1, videoHEVC, videoVP8), videoHEVC},
+		{offer(videoH264, videoVP9, videoVP8), videoH264},
+		{offer(videoVP9, videoVP8), videoVP9},
 		{offer(videoH264, videoVP8), videoVP8},
 		{offer(videoAV1, videoH264, videoVP8), videoVP8},
 	} {
@@ -127,7 +129,7 @@ func TestVideoPacketLossRecovery(t *testing.T) {
 	if os.Getenv("CRYCHIC_TEST_VIDEO_HW") != "1" {
 		t.Skip("requires video hardware")
 	}
-	for _, codec := range []videoCodec{videoAV1, videoH264, videoHEVC} {
+	for _, codec := range []videoCodec{videoAV1, videoH264, videoHEVC, videoVP9} {
 		t.Run(videoFormats[codec].codec, func(t *testing.T) {
 			const w, h = 960, 540
 			enc, err := newVideoEncoder(codec, w, h, 30, 3000)
@@ -206,6 +208,9 @@ func TestVideoKeyframe(t *testing.T) {
 		wantParam bool
 		wantRed   bool
 	}{
+		{"vp9 key", videoVP9, []byte{0x82}, false, true, false, false},
+		{"vp9 inter", videoVP9, []byte{0x86}, false, false, false, false},
+		{"vp9 existing", videoVP9, []byte{0x88}, false, false, false, false},
 		{"vp8 key", videoVP8, []byte{0x00}, false, true, false, false},
 		{"vp8 inter", videoVP8, []byte{0x01}, false, false, false, false},
 		{"h264 sps pps", videoH264, []byte{0, 0, 0, 1, 0x67, 0x42, 0, 0, 1, 0x68, 0xce}, false, false, true, false},

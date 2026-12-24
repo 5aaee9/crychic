@@ -4,26 +4,53 @@
 package rtc
 
 import (
+	"bytes"
 	"context"
 	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/rtcwire"
 	"crychic/internal/state"
+	"encoding/json/v2"
 	"github.com/pion/webrtc/v4"
 	"github.com/rs/zerolog"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 )
 
+type syncLogBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncLogBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncLogBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 func TestMeshVideoAndScreen(t *testing.T) {
+	t.Run("default", func(t *testing.T) { testMeshVideo(t, false) })
+	t.Run("vp9", func(t *testing.T) { testMeshVideo(t, true) })
+}
+func testMeshVideo(t *testing.T, vp9 bool) {
 	n := &meshNet{meshes: map[string]*mesh{}, sent: map[rtcwire.MeshKind]int{}}
 	a, b := newMeshTestPeer(t, n, "a"), newMeshTestPeer(t, n, "b")
-	local := func(id string, m *mesh) *call {
-		c := NewController(zerolog.Nop())
+	local := func(id string, m *mesh, log zerolog.Logger) *call {
+		c := NewController(log)
 		k := &call{ctx: t.Context(), mesh: m, ctl: c, session: &calls.CallSession{MemberID: id, FullMesh: true}, members: map[string]calls.CallMember{meshIdentity("a"): {MemberID: "a"}}}
 		c.call = k
 		return k
 	}
-	sender, receiver := local("a", a.m), local("b", b.m)
+	var recvLogs syncLogBuffer
+	sender, receiver := local("a", a.m, zerolog.Nop()), local("b", b.m, zerolog.New(&recvLogs))
+	sender.testVP9 = vp9
 	inspect(t, b.m, func() {
 		b.m.onVideo = receiver.meshVideoTrack
 		b.m.muteVideo = receiver.muteVideo
@@ -64,7 +91,35 @@ func TestMeshVideoAndScreen(t *testing.T) {
 	camera := start(state.CallStreamCamera, 2, VideoOptions{Height: 540, FPS: 15})
 	screen := start(state.CallStreamScreen, 0, VideoOptions{Height: 360, FPS: 30})
 	waitFor(t, "both decoded tracks", func() bool { return len(receiver.ctl.State().Streams) == 2 })
-	checkHardwareTracks(t, receiver)
+	var subscribed, decoded int
+	for line := range strings.SplitSeq(strings.TrimSpace(recvLogs.String()), "\n") {
+		var entry struct {
+			Message   string `json:"message"`
+			Encrypted *bool  `json:"encrypted"`
+		}
+		if err := json.Unmarshal([]byte(line), &entry); err != nil {
+			t.Fatalf("parse log %q: %v", line, err)
+		}
+		switch entry.Message {
+		case "Video track subscribed":
+			subscribed++
+		case "First video frame decoded":
+			decoded++
+		default:
+			continue
+		}
+		if entry.Encrypted == nil || !*entry.Encrypted {
+			t.Fatalf("%s logged encrypted=%v, want true: %s", entry.Message, entry.Encrypted, line)
+		}
+	}
+	if subscribed < 2 || decoded < 2 {
+		t.Fatalf("got subscribed=%d decoded=%d, want >=2 each", subscribed, decoded)
+	}
+	if vp9 {
+		checkVP9Tracks(t, receiver)
+	} else {
+		checkHardwareTracks(t, receiver)
+	}
 	for _, s := range receiver.ctl.State().Streams {
 		read, release := receiver.ctl.WatchVideo(s.ID, make(chan struct{}, 1))
 		if read == nil {

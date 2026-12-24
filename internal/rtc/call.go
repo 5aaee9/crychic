@@ -324,6 +324,7 @@ type call struct {
 	started     atomic.Bool
 	sendStarted atomic.Bool
 	meshActive  atomic.Bool
+	testVP9     bool
 	// sendKeyFn replaces SendCallKey in tests.
 	sendKeyFn func(ctx context.Context, key []byte, index int) error
 

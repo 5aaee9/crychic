@@ -17,6 +17,7 @@ const (
 	videoAV1 videoCodec = iota
 	videoH264
 	videoHEVC
+	videoVP9
 	videoVP8
 )
 
@@ -28,6 +29,7 @@ var videoFormats = [...]struct {
 	videoAV1:  {"av1", webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeAV1, ClockRate: 90000, RTCPFeedback: vp8Capability.RTCPFeedback}, 45},
 	videoH264: {"h264", webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f", RTCPFeedback: vp8Capability.RTCPFeedback}, 102},
 	videoHEVC: {"hevc", webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH265, ClockRate: 90000, RTCPFeedback: vp8Capability.RTCPFeedback}, 116},
+	videoVP9:  {"vp9", webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP9, ClockRate: 90000, SDPFmtpLine: "profile-id=0", RTCPFeedback: vp8Capability.RTCPFeedback}, 98},
 	videoVP8:  {"", vp8Capability, 96},
 }
 

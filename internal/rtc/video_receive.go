@@ -200,6 +200,8 @@ func (k *call) sfuVideo(conn *sfuConn, track *webrtc.TrackRemote, pub *lksdk.Rem
 	if k.encrypted {
 		open := openVP8
 		switch codec {
+		case videoVP9:
+			open = openVP9
 		case videoH264:
 			open = e2ee.DecryptGCMH264SampleCustomCipher
 		case videoHEVC:
@@ -235,7 +237,7 @@ func (k *call) meshVideoTrack(v *videoFeed, pli func()) {
 	if v.Kind == state.CallStreamScreen {
 		source = "SCREEN_SHARE"
 	}
-	k.log().Info().Str("source", source).Str("codec", v.track.Codec().MimeType).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", false).Bool("muted", v.Muted).Msg("Video track subscribed")
+	k.log().Info().Str("source", source).Str("codec", v.track.Codec().MimeType).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", v.Encrypted).Bool("muted", v.Muted).Msg("Video track subscribed")
 	k.video.Lock()
 	k.registerVideoLocked(v)
 	k.addVideoLocked(v)
@@ -251,6 +253,8 @@ func videoSamples(codec videoCodec) *samplebuilder.SampleBuilder {
 		dep = &codecs.H264Packet{}
 	case videoHEVC:
 		dep = &codecs.H265Depacketizer{}
+	case videoVP9:
+		dep = &codecs.VP9Packet{}
 	case videoVP8:
 		dep = &codecs.VP8Packet{}
 	}
@@ -276,6 +280,9 @@ func videoKeyframe(codec videoCodec, data []byte, av1ReducedStill *bool) (keyfra
 		return false, false
 	}
 	switch codec {
+	case videoVP9:
+		// Frame marker 10, profile 0, show_existing_frame=0, frame_type=0.
+		return data[0]&0xfc == 0x80, false
 	case videoVP8:
 		return data[0]&1 == 0, false
 	case videoH264, videoHEVC:
@@ -413,7 +420,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		suppressed := el.suppressed
 		el.last = now
 		el.suppressed = 0
-		evt := k.log().Warn().Err(err).Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", decrypt != nil)
+		evt := k.log().Warn().Err(err).Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", v.Encrypted)
 		if suppressed > 0 {
 			evt = evt.Int("suppressed", suppressed)
 		}
@@ -423,7 +430,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		if !firstFrame {
 			firstFrame = true
 			b := img.Bounds()
-			k.log().Info().Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", decrypt != nil).Int("width", b.Dx()).Int("height", b.Dy()).Msg("First video frame decoded")
+			k.log().Info().Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", v.Encrypted).Int("width", b.Dx()).Int("height", b.Dy()).Msg("First video frame decoded")
 		}
 		k.showFrame(v, img)
 	}

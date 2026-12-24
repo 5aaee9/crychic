@@ -14,6 +14,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/screencapture"
 	"github.com/pion/rtcp"
+	"github.com/pion/rtp"
+	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4/pkg/media"
 	"sync/atomic"
 	"time"
@@ -232,6 +234,8 @@ type videoPublication struct {
 	conn          *sfuConn
 	track, backup *lksdk.LocalTrack
 	sid           string
+	vp9           *e2ee.GCMFrameEncryptor
+	packetizer    rtp.Packetizer
 }
 
 func (p *videoPublication) close() {
@@ -249,11 +253,14 @@ func (k *call) publishVideo(conn *sfuConn, v *videoCapture, w, h int) (*videoPub
 	opts := []lksdk.LocalTrackOptions{lksdk.WithRTCPHandler(v.feedback)}
 	format := videoCodec(v.codec.Load())
 	codec := videoFormats[format].capability
+	pubVideo := &videoPublication{conn: conn}
 	if k.encrypted {
 		seal := sealVP8
 		switch format {
 		case videoH264:
 			seal = e2ee.EncryptGCMH264SampleCustomCipher
+		case videoVP9:
+			seal = sealVP9
 		case videoVP8:
 		default:
 			return nil, errors.New("unsupported encrypted video codec")
@@ -262,7 +269,12 @@ func (k *call) publishVideo(conn *sfuConn, v *videoCapture, w, h int) (*videoPub
 		if err != nil {
 			return nil, err
 		}
-		opts = append(opts, lksdk.WithFrameEncryptor(enc))
+		if format == videoVP9 {
+			pubVideo.vp9 = enc
+			pubVideo.packetizer = rtp.NewPacketizerWithOptions(1200, &codecs.VP9Payloader{}, rtp.NewRandomSequencer(), 90000)
+		} else {
+			opts = append(opts, lksdk.WithFrameEncryptor(enc))
+		}
 		opt.Encryption = livekit.Encryption_GCM
 	}
 	track, err := lksdk.NewLocalSampleTrack(codec, opts...)
@@ -290,7 +302,49 @@ func (k *call) publishVideo(conn *sfuConn, v *videoCapture, w, h int) (*videoPub
 		_ = track.Close()
 		return nil, err
 	}
-	return &videoPublication{conn: conn, track: track, backup: backup, sid: pub.SID()}, nil
+	pubVideo.track, pubVideo.backup, pubVideo.sid = track, backup, pub.SID()
+	return pubVideo, nil
+}
+func (p *videoPublication) writeSample(sample media.Sample) error {
+	if p.vp9 == nil {
+		return p.track.WriteSample(sample, nil)
+	}
+	sealed, err := p.vp9.EncryptFrame(sample.Data)
+	if err != nil {
+		return err
+	}
+	packets, err := packetizeEncryptedVP9(p.packetizer, sample, sealed)
+	if err != nil {
+		return err
+	}
+	for _, pkt := range packets {
+		if err := p.track.WriteRTP(pkt, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Pion reads the uncompressed VP9 header to build the RTP descriptor. LiveKit's
+// WriteSample encrypts that header first, so build descriptors before replacing
+// the padded frame with the equal-length ciphertext and LiveKit trailer.
+func packetizeEncryptedVP9(packetizer rtp.Packetizer, sample media.Sample, sealed []byte) ([]*rtp.Packet, error) {
+	padded := make([]byte, len(sealed))
+	copy(padded, sample.Data)
+	packets := packetizer.Packetize(padded, uint32(sample.Duration.Seconds()*90000))
+	for _, pkt := range packets {
+		var desc codecs.VP9Packet
+		payload, err := desc.Unmarshal(pkt.Payload)
+		if err != nil {
+			return nil, err
+		}
+		n := copy(payload, sealed)
+		sealed = sealed[n:]
+	}
+	if len(sealed) != 0 {
+		return nil, errShortVPX
+	}
+	return packets, nil
 }
 func (k *call) sendVideo(v *videoCapture) error {
 	feed := &videoFeed{CallStream: state.CallStream{MemberID: k.session.MemberID, Kind: v.kind, Encrypted: k.encrypted}}
@@ -439,7 +493,7 @@ func (k *call) sendVideo(v *videoCapture) error {
 			last = now
 			sample := media.Sample{Data: data, Duration: duration}
 			if pub != nil {
-				if err := pub.track.WriteSample(sample, nil); err != nil {
+				if err := pub.writeSample(sample); err != nil {
 					return err
 				}
 			}
@@ -454,9 +508,12 @@ func (k *call) sendVideo(v *videoCapture) error {
 }
 
 func (k *call) openVideoEncoder(v *videoCapture, w, h, fps, kbps int) (*videoEncoder, error) {
+	if k.testVP9 && videoCodec(v.minimum.Load()) <= videoVP9 {
+		return openEncoder(videoVP9, w, h, fps, kbps, false)
+	}
 	for format := videoCodec(v.minimum.Load()); format < videoVP8; format++ {
 		// LiveKit FrameCryptor rejects AV1 and encrypted tracks cannot offer a backup codec.
-		if !decodableVideo()[format] || k.mesh == nil && k.encrypted && format != videoH264 {
+		if !decodableVideo()[format] || k.mesh == nil && k.encrypted && format != videoH264 && format != videoVP9 {
 			continue
 		}
 		enc, err := newVideoEncoder(format, w, h, fps, kbps)
