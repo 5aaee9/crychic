@@ -81,6 +81,8 @@ type chatRow struct {
 	StatusItems   []*state.Message
 	Compact       bool
 	CompactNext   bool
+	PrevEventID   id.EventID // previous compact-joined message in the same group
+	NextEventID   id.EventID // next compact-joined message in the same group
 	GroupHead     int        // row index of the group head, or -1 for status/status-group rows
 	AnchorEventID id.EventID // real persistable Matrix event ID for scroll anchors
 	ReadEventID   id.EventID // real persistable Matrix event ID for read-position watermarks
@@ -111,6 +113,8 @@ type chatRowSnapshot struct {
 	Kind         chatRowKind
 	Compact      bool
 	CompactNext  bool
+	PrevEventID  id.EventID
+	NextEventID  id.EventID
 	Msg          *state.Message
 	StatusItems  []*state.Message
 	Day          int64
@@ -455,7 +459,12 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			prevSender, prevProfile, prevTS, headIdx = "", "", time.Time{}, -1
 		}
 		if compact && len(rows) > 0 && rows[len(rows)-1].Kind == chatRowMessage {
-			rows[len(rows)-1].CompactNext = true
+			prev := &rows[len(rows)-1]
+			prev.CompactNext = true
+			prev.NextEventID = cur.EventID
+			if prev.Msg != nil {
+				row.PrevEventID = prev.Msg.EventID
+			}
 		}
 		rows = append(rows, row)
 		if row.Key != "" {
@@ -642,6 +651,8 @@ func snapshotChatRow(r chatRow) chatRowSnapshot {
 		Kind:        r.Kind,
 		Compact:     r.Compact,
 		CompactNext: r.CompactNext,
+		PrevEventID: r.PrevEventID,
+		NextEventID: r.NextEventID,
 		Day:         dayDividerUnix(r),
 	}
 	if r.Thread != nil {
@@ -771,7 +782,7 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 }
 
 func chatRowSnapshotEqual(a, b chatRowSnapshot) bool {
-	if a.Key != b.Key || a.Kind != b.Kind || a.Compact != b.Compact || a.CompactNext != b.CompactNext || a.Day != b.Day {
+	if a.Key != b.Key || a.Kind != b.Kind || a.Compact != b.Compact || a.CompactNext != b.CompactNext || a.PrevEventID != b.PrevEventID || a.NextEventID != b.NextEventID || a.Day != b.Day {
 		return false
 	}
 	if (a.Thread == nil) != (b.Thread == nil) || (a.Thread != nil && *a.Thread != *b.Thread) || a.ThreadUnread != b.ThreadUnread {

@@ -2150,11 +2150,15 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			}
 			var corners core.Corners
 			if box.radius > 0 {
-				if !snap.Compact {
-					corners.TopLeft, corners.TopRight = box.radius, box.radius
-				}
-				if !snap.CompactNext {
-					corners.BottomLeft, corners.BottomRight = box.radius, box.radius
+				if isMsgSelected() {
+					if !snap.Compact || !a.isMessageSelected(snap.PrevEventID) {
+						corners.TopLeft, corners.TopRight = box.radius, box.radius
+					}
+					if !snap.CompactNext || !a.isMessageSelected(snap.NextEventID) {
+						corners.BottomLeft, corners.BottomRight = box.radius, box.radius
+					}
+				} else {
+					corners = core.Corners{TopLeft: box.radius, TopRight: box.radius, BottomRight: box.radius, BottomLeft: box.radius}
 				}
 			}
 			return core.Style{
