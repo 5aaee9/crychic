@@ -444,7 +444,7 @@ func (a *App) threadMessageGroup(
 		var leftInset func() core.Points
 		if slot := rowSlots[groupKey]; slot != nil && slot.viewportW != nil {
 			vw := slot.viewportW
-			leftInset = func() core.Points { return chatTimelinePadX(vw.Get()) }
+			leftInset = func() core.Points { l, _ := chatTimelinePad(vw.Get()); return l }
 		}
 		children = append(children, a.messageGroupAvatarGutter(cx, avatarTop, leftInset, "", headFn))
 	}

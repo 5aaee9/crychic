@@ -38,9 +38,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		}
 		return messageContentWidth(slot.viewportW.Get())
 	}
-	rowBoxLayout := func() (marginX, innerPadX, radius core.Points) {
+	rowBoxLayout := func() chatRowBox {
 		if slot.viewportW == nil {
-			return 0, uiPt(messageRowPadLeft), 0
+			p := uiPt(messageRowPadLeft)
+			return chatRowBox{padL: p, padR: p}
 		}
 		return chatRowBoxLayout(slot.viewportW.Get())
 	}
@@ -2139,21 +2140,21 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				hoverBG = p.Active
 			}
 			snap := snapAt()
-			marginX, innerPadX, radius := rowBoxLayout()
-			margin := core.Edges{Left: marginX, Right: marginX}
-			pad := core.Edges{Left: innerPadX, Right: innerPadX, Bottom: uiPt(messageRowPadBottom)}
+			box := rowBoxLayout()
+			margin := core.Edges{Left: box.marginL, Right: box.marginR}
+			pad := core.Edges{Left: box.padL, Right: box.padR, Bottom: uiPt(messageRowPadBottom)}
 			if snap.Compact {
 				pad.Top = uiPt(2)
 			} else {
 				margin.Top, pad.Top = a.messageRowHeadSpacing()
 			}
 			var corners core.Corners
-			if radius > 0 {
+			if box.radius > 0 {
 				if !snap.Compact {
-					corners.TopLeft, corners.TopRight = radius, radius
+					corners.TopLeft, corners.TopRight = box.radius, box.radius
 				}
 				if !snap.CompactNext {
-					corners.BottomLeft, corners.BottomRight = radius, radius
+					corners.BottomLeft, corners.BottomRight = box.radius, box.radius
 				}
 			}
 			return core.Style{
@@ -2213,12 +2214,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									return core.View{
 										PointerEvents: core.PointerEventsNone,
 										StyleFunc: func() core.Style {
-											_, innerPadX, _ := rowBoxLayout()
+											box := rowBoxLayout()
 											return core.Style{
 												Position:       core.Absolute,
 												Top:            core.Pt(0),
 												Right:          core.Pt(0),
-												Width:          core.Pt(uiPt(messageAvatarSize) + innerPadX - uiPt(4)),
+												Width:          core.Pt(uiPt(messageAvatarSize) + box.padL - uiPt(4)),
 												Height:         core.Pt(a.chatTextPt(uiPt(21))),
 												AlignItems:     core.AlignEnd,
 												JustifyContent: core.JustifyCenter,
@@ -2786,9 +2787,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						TestID:        "message-selection-indicator",
 						PointerEvents: core.PointerEventsNone,
 						StyleFunc: func() core.Style {
-							_, innerPadX, _ := rowBoxLayout()
+							box := rowBoxLayout()
 							left := uiPt(core.Points(4))
-							if innerPadX < uiPt(16) {
+							if box.padL < uiPt(16) {
 								left = uiPt(3)
 							}
 							return core.Style{
@@ -2810,12 +2811,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					return core.View{
 						TestID: "message-swipe-reply-indicator",
 						StyleFunc: func() core.Style {
-							_, innerPadX, _ := rowBoxLayout()
+							box := rowBoxLayout()
 							return core.Style{
 								Position:       core.Absolute,
 								Top:            core.Pt(0),
 								Bottom:         core.Pt(0),
-								Right:          core.Pt(innerPadX),
+								Right:          core.Pt(box.padR),
 								JustifyContent: core.JustifyCenter,
 								AlignItems:     core.AlignCenter,
 								PointerEvents:  core.PointerEventsNone,

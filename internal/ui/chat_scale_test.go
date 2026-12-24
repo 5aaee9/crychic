@@ -29,7 +29,7 @@ func TestChatScaleMedia(t *testing.T) {
 		sticker     bool
 		avail, w, h core.Points
 	}{
-		{0.5, false, 0, 180, 135}, {1, false, 0, 360, 270}, {2, false, 0, 720, 540}, {2, true, 0, 360, 270}, {2, false, messageContentWidth(312), 240, 180}, {2, true, 40, 40, 30},
+		{0.5, false, 0, 180, 135}, {1, false, 0, 360, 270}, {2, false, 0, 720, 540}, {2, true, 0, 360, 270}, {2, false, messageContentWidth(316), 240, 180}, {2, true, 40, 40, 30},
 	} {
 		w, h := inlineImageBoxSizeScaled(800, 600, tc.sticker, tc.scale, tc.avail)
 		if w != tc.w || h != tc.h {

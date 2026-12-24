@@ -19,14 +19,18 @@ import (
 const (
 	messageAvatarGap = core.Points(12)
 
-	// Adaptive horizontal inset for chat timelines: tight on narrow/mobile
+	// Adaptive horizontal insets for chat timelines: tight on narrow/mobile
 	// viewports, smoothly ramping on medium desktop widths, and centering a
-	// comfortable reading column on wide viewports (AdwClamp style).
-	chatPadXMin       = core.Points(12)
+	// comfortable reading column on wide viewports (AdwClamp style). The right
+	// inset carries a slight optical bias (+4pt narrow -> +16pt wide) to
+	// balance the 48pt avatar+gap gutter on the left.
+	chatPadLeftMin    = core.Points(12)
+	chatPadRightMin   = core.Points(16)
 	chatPadXRampStart = core.Points(440)
 	chatPadXRampEnd   = core.Points(960)
-	chatPadXRampMax   = core.Points(28)
-	chatMaxContentW   = chatPadXRampEnd - 2*chatPadXRampMax // 904pt (continuous at ramp end)
+	chatPadLeftMax    = core.Points(20)
+	chatPadRightMax   = core.Points(36)
+	chatMaxContentW   = chatPadXRampEnd - chatPadLeftMax - chatPadRightMax // 904pt (continuous at ramp end)
 	// chatPadTop is the fixed height of the top-of-history status header
 	// ("Loading earlier messages…" / "No earlier messages") above topSpacer.
 	chatPadTop = core.Points(44)
@@ -185,36 +189,52 @@ func (l *chatLayout) SetMessageGroupGap(gap core.Points) bool {
 	return true
 }
 
-// chatTimelinePadX returns the adaptive horizontal inset for a chat timeline
-// of width viewport (narrow: 12pt, medium: ramps 12->28pt, wide: centers a
-// 904pt column). Zero/negative widths fall back to messageRowPadLeft.
-func chatTimelinePadX(viewport core.Points) core.Points {
+type chatRowBox struct {
+	marginL, marginR core.Points
+	padL, padR       core.Points
+	radius           core.Points
+}
+
+// chatTimelinePad returns the adaptive left/right content insets for a chat
+// timeline of width viewport. Zero/negative widths fall back to messageRowPadLeft.
+func chatTimelinePad(viewport core.Points) (left, right core.Points) {
 	if viewport <= 0 {
-		return uiPt(messageRowPadLeft)
+		p := uiPt(messageRowPadLeft)
+		return p, p
 	}
 	switch {
 	case viewport <= uiPt(chatPadXRampStart):
-		return uiPt(chatPadXMin)
+		return uiPt(chatPadLeftMin), uiPt(chatPadRightMin)
 	case viewport <= uiPt(chatPadXRampEnd):
 		t := (viewport - uiPt(chatPadXRampStart)) / uiPt(chatPadXRampEnd-chatPadXRampStart)
-		return core.Points(math.Round(float64(uiPt(chatPadXMin) + uiPt(chatPadXRampMax-chatPadXMin)*t)))
+		l := core.Points(math.Round(float64(uiPt(chatPadLeftMin) + uiPt(chatPadLeftMax-chatPadLeftMin)*t)))
+		r := core.Points(math.Round(float64(uiPt(chatPadRightMin) + uiPt(chatPadRightMax-chatPadRightMin)*t)))
+		return l, r
 	default:
-		return core.Points(math.Round(float64((viewport - uiPt(chatMaxContentW)) / 2)))
+		extra := core.Points(math.Round(float64((viewport - uiPt(chatMaxContentW) - uiPt(chatPadLeftMax+chatPadRightMax)) / 2)))
+		return uiPt(chatPadLeftMax) + extra, uiPt(chatPadRightMax) + extra
 	}
 }
 
-// chatRowBoxLayout splits chatTimelinePadX into the message row's outer margin,
+// chatRowBoxLayout splits chatTimelinePad into the message row's outer margin,
 // inner padding, and corner radius. While messages span the full pane width
 // (<= chatPadXRampEnd), rows stay full-bleed with square corners; once clamped
-// into a centered column on wide screens, the hover/selection surface hugs the
-// column with subtle corner rounding.
-func chatRowBoxLayout(viewport core.Points) (marginX, innerPadX, radius core.Points) {
-	padX := chatTimelinePadX(viewport)
+// into a centered column on wide screens, the hover/selection surface is
+// symmetrically centered (matching the composer) with extra inner right padding
+// to balance the left avatar gutter.
+func chatRowBoxLayout(viewport core.Points) chatRowBox {
+	padL, padR := chatTimelinePad(viewport)
 	if viewport <= uiPt(chatPadXRampEnd) {
-		return 0, padX, 0
+		return chatRowBox{padL: padL, padR: padR}
 	}
-	innerPadX = uiPt(16)
-	return padX - innerPadX, innerPadX, uiPt(8)
+	margin := core.Points(math.Round(float64((padL+padR)/2))) - uiPt(20)
+	return chatRowBox{
+		marginL: margin,
+		marginR: margin,
+		padL:    padL - margin,
+		padR:    padR - margin,
+		radius:  uiPt(8),
+	}
 }
 
 func (a *App) chatViewportW() core.Points {
@@ -224,8 +244,9 @@ func (a *App) chatViewportW() core.Points {
 	return a.chatView.viewportWidth.Get()
 }
 
-func (a *App) chatTimelinePadX() core.Points {
-	return chatTimelinePadX(a.chatViewportW())
+func (a *App) chatTimelinePadLeft() core.Points {
+	left, _ := chatTimelinePad(a.chatViewportW())
+	return left
 }
 
 func (a *App) chatComposerSideInset() core.Points {
@@ -233,15 +254,16 @@ func (a *App) chatComposerSideInset() core.Points {
 	if w <= 0 {
 		return uiPt(composerSideInset)
 	}
-	if marginX, _, _ := chatRowBoxLayout(w); marginX > 0 {
-		return marginX
+	if box := chatRowBoxLayout(w); box.marginL > 0 || box.marginR > 0 {
+		return core.Points(math.Round(float64((box.marginL + box.marginR) / 2)))
 	}
-	return chatTimelinePadX(w)
+	padL, padR := chatTimelinePad(w)
+	return core.Points(math.Round(float64((padL + padR) / 2)))
 }
 
 func messageContentWidth(viewport core.Points) core.Points {
-	padX := chatTimelinePadX(viewport)
-	return max(0, viewport-2*padX-uiPt(messageAvatarSize+messageAvatarGap))
+	padL, padR := chatTimelinePad(viewport)
+	return max(0, viewport-padL-padR-uiPt(messageAvatarSize+messageAvatarGap))
 }
 
 func reactionHeight(textScale float32) core.Points {
