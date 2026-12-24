@@ -282,3 +282,90 @@ func TestMobileBackExitsLightboxFullscreenThenClosesIt(t *testing.T) {
 		t.Fatal("second back did not close the lightbox")
 	}
 }
+
+func TestMobileBackCancelsAddAccount(t *testing.T) {
+	const rid = id.RoomID("!lobby:example.org")
+	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		s.Timelines[rid] = openTestMessages(rid, 1)
+	})
+	a.selectRoom(rid)
+	a.addingAccount.Set(true)
+	app.Settle()
+
+	before := app.BackUnhandled
+	app.Back()
+	app.Settle()
+	if a.addingAccount.Get() {
+		t.Fatal("back did not cancel Add account")
+	}
+	if got := a.selectedRoom.Get(); got != rid {
+		t.Fatalf("selectedRoom = %q after back from Add account, want %q preserved", got, rid)
+	}
+	if app.BackUnhandled != before {
+		t.Fatal("back cancelling Add account was unhandled")
+	}
+}
+
+func TestMobileBackExitsMessageSelectionBeforeLeavingRoom(t *testing.T) {
+	const rid = id.RoomID("!lobby:example.org")
+	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		s.Timelines[rid] = openTestMessages(rid, 2)
+	})
+	a.selectRoom(rid)
+	app.Settle()
+	a.toggleMessageSelection("$m0")
+	app.Settle()
+	if !a.hasSelectedMessages() {
+		t.Fatal("message selection did not activate")
+	}
+
+	before := app.BackUnhandled
+	app.Back()
+	app.Settle()
+	if a.hasSelectedMessages() {
+		t.Fatal("first back did not exit message selection")
+	}
+	if got := a.selectedRoom.Get(); got != rid {
+		t.Fatalf("first back left the room (selectedRoom = %q), want %q", got, rid)
+	}
+	if app.BackUnhandled != before {
+		t.Fatal("back exiting message selection was unhandled")
+	}
+
+	app.Back()
+	app.Settle()
+	if got := a.selectedRoom.Get(); got != "" {
+		t.Fatalf("second back did not leave the room (selectedRoom = %q)", got)
+	}
+}
+
+func TestMobileBackClosesComposerSuggestPopup(t *testing.T) {
+	const rid = id.RoomID("!lobby:example.org")
+	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		s.Members[rid] = []state.Member{
+			{UserID: "@alice:example.org", DisplayName: "Alice"},
+		}
+		s.Timelines[rid] = openTestMessages(rid, 1)
+	})
+	a.selectRoom(rid)
+	app.Settle()
+	app.Type("text:Message Lobby", "@a")
+	app.Settle()
+	app.Find("id:composer-suggest-popup")
+
+	before := app.BackUnhandled
+	app.Back()
+	app.Settle()
+	if app.Exists("id:composer-suggest-popup") {
+		t.Fatal("back did not close composer suggest popup")
+	}
+	if got := a.selectedRoom.Get(); got != rid {
+		t.Fatalf("back closed room instead of suggest popup (selectedRoom = %q)", got)
+	}
+	if app.BackUnhandled != before {
+		t.Fatal("back closing suggest popup was unhandled")
+	}
+}

@@ -57,13 +57,22 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 }
 
 // handleBack routes the platform's back button and Escape: the software
-// keyboard first, then an open invite, then the chat's own back priority.
+// keyboard first, then composer emoji panels, message selection, expanded call
+// stage, an open invite, and finally the chat's own back priority.
 func (a *App) handleBack(cx *core.Scope) bool {
 	if cx.Env().KeyboardHeight() > 0 {
 		cx.DismissKeyboard()
 		return true
 	}
 	if a.closeEmojiPanels() {
+		return true
+	}
+	if a.hasSelectedMessages() {
+		a.clearMessageSelection()
+		return true
+	}
+	if a.callStage != nil && a.callStage.GetUntracked() == callStageExpanded && a.selectedRoom != nil && a.callStageVisible(a.selectedRoom.GetUntracked()) {
+		a.callStage.Set(callStageDocked)
 		return true
 	}
 	if a.selectedInvite != nil && a.selectedInvite.GetUntracked() != "" {

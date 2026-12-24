@@ -267,6 +267,17 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 		},
+		OnBack: func() bool {
+			if prompt.GetUntracked() == nil {
+				return false
+			}
+			if !busy.GetUntracked() {
+				prompt.Set(nil)
+				token.Set("")
+				errText.Set("")
+			}
+			return true
+		},
 		TitleFunc: func() string { return locales.GuestUpgradeTitle(cx) },
 		Width:     uiPt(420),
 		Body: []core.Node{

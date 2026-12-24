@@ -578,6 +578,7 @@ func (a *App) composerSuggestPopup(
 				Offset:       uiPt(6),
 				Margin:       uiPt(8),
 				HoldToRoom:   true,
+				OnCancel:     suggest.Close,
 				TestID:       "composer-suggest-popup",
 				Role:         core.RoleListbox,
 				StyleFunc: func() core.Style {

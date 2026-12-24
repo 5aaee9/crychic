@@ -478,6 +478,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 								Offset:     uiPt(4),
 								Margin:     uiPt(8),
 								HoldToRoom: true,
+								OnCancel:   func() { tzDismissed.Set(true) },
 								TestID:     "settings-timezone-suggest",
 								Role:       core.RoleListbox,
 								StyleFunc: func() core.Style {

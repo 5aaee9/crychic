@@ -371,6 +371,67 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		return loggedIn
 	}
 
+	goBack := func() bool {
+		if isVerifying() {
+			if verifyBy.GetUntracked() == verifyRecoveryKey && verification.GetUntracked().Phase == state.VerificationIdle {
+				errMsg.Set("")
+				verifyBy.Set(verifyChoose)
+				return true
+			}
+			if isAdding() {
+				errMsg.Set("")
+				stopLoginWait()
+				a.cancelAddAccount(nil)
+				return true
+			}
+			return false
+		}
+		if registerMode.GetUntracked() {
+			errMsg.Set("")
+			if reg.uia.GetUntracked() != nil {
+				reg.leaveStage()
+				return true
+			}
+			stopLoginWait()
+			reg.reset()
+			registerMode.Set(false)
+			return true
+		}
+		if info := loginInfo.GetUntracked(); info != nil && tokenMode.GetUntracked() && !info.LoginTokenOnly() {
+			tokenMode.Set(false)
+			loginCode.Set("")
+			errMsg.Set("")
+			return true
+		}
+		if loginInfo.GetUntracked() != nil {
+			errMsg.Set("")
+			stopLoginWait()
+			reg.reset()
+			tokenMode.Set(false)
+			loginCode.Set("")
+			loginInfo.Set(nil)
+			return true
+		}
+		if isAdding() {
+			errMsg.Set("")
+			stopLoginWait()
+			a.cancelAddAccount(nil)
+			return true
+		}
+		return false
+	}
+
+	cx.OnBackPress(func() bool {
+		if openedForAdd && (a.addingAccount == nil || !a.addingAccount.GetUntracked()) {
+			return false
+		}
+		if cx.Env().KeyboardHeight() > 0 {
+			cx.DismissKeyboard()
+			return true
+		}
+		return goBack()
+	})
+
 	return core.View{
 		StyleFunc: func() core.Style {
 			return core.Style{
@@ -412,46 +473,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 								Then: func(cx *core.Scope) core.Node {
 									return withTestID(
 										a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
-											errMsg.Set("")
-											if isVerifying() {
-												if verifyBy.Get() == verifyRecoveryKey && verification.Get().Phase == state.VerificationIdle {
-													verifyBy.Set(verifyChoose)
-													return
-												}
-												if isAdding() {
-													stopLoginWait()
-													a.cancelAddAccount(nil)
-												}
-												return
-											}
-											if registerMode.Get() {
-												if reg.uia.Get() != nil {
-													reg.leaveStage()
-													return
-												}
-												stopLoginWait()
-												reg.reset()
-												registerMode.Set(false)
-												return
-											}
-											if info := loginInfo.Get(); info != nil && tokenMode.Get() && !info.LoginTokenOnly() {
-												tokenMode.Set(false)
-												loginCode.Set("")
-												errMsg.Set("")
-												return
-											}
-											if loginInfo.Get() != nil {
-												stopLoginWait()
-												reg.reset()
-												tokenMode.Set(false)
-												loginCode.Set("")
-												loginInfo.Set(nil)
-												return
-											}
-											if isAdding() {
-												stopLoginWait()
-												a.cancelAddAccount(nil)
-											}
+											goBack()
 										}),
 										"login-back-button",
 									)
