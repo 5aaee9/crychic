@@ -12,6 +12,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/mobile"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
@@ -60,6 +61,7 @@ func (a *App) startMessageSelection(cx *core.Scope, evID id.EventID) {
 	}
 	if cx != nil {
 		cx.ClearTextSelection()
+		mobile.PlayHaptic(cx, mobile.HapticHeavy)
 	}
 	a.selection.start(evID)
 }
