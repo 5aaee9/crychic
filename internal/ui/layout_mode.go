@@ -150,12 +150,61 @@ func (a *App) pushPopSlideWidth(cx *core.Scope, measured *core.Signal[core.Point
 	return uiPt(480)
 }
 
+// pushPopBack wires Android 14+ predictive back into pushPopStack and
+// pushPopOverlay so swiping back smoothly previews the moving layer over the
+// uncovered layer and pops without double-animating on completion.
+type pushPopBack struct {
+	onBack  func()
+	canBack func() bool
+}
+
 // pushPopStack layers pushedNode over baseNode with horizontal right-edge
 // push/pop navigation (both layers stay mounted, as in single-pane room list
 // and conversation navigation).
-func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedNode core.Node) core.Node {
+func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedNode core.Node, back pushPopBack) core.Node {
 	navTransition := navSlideTransition()
 	width := core.NewSignal[core.Points](cx, 0)
+	baseRef := new(core.Ref)
+	scrimRef := new(core.Ref)
+	pushedRef := new(core.Ref)
+	var skipTransition bool
+
+	if back.onBack != nil {
+		canPop := func() bool {
+			if !pushed() {
+				return false
+			}
+			if back.canBack != nil && !back.canBack() {
+				return false
+			}
+			return true
+		}
+		cx.OnBackPressWith(func() bool {
+			if !canPop() {
+				return false
+			}
+			back.onBack()
+			return true
+		}, core.BackOptions{
+			Takes: canPop,
+			Preview: func() (moving, uncovered, scrim *core.Ref) {
+				return pushedRef, baseRef, scrimRef
+			},
+			Previewed: func() {
+				skipTransition = true
+				back.onBack()
+				cx.AfterFunc(0, func() { skipTransition = false })
+			},
+		})
+	}
+
+	transition := func() core.Transition {
+		if skipTransition {
+			return core.Transition{}
+		}
+		return navTransition
+	}
+
 	return core.View{
 		OnLayout: func(b core.Bounds) {
 			if b.Size.Width > 0 {
@@ -172,13 +221,12 @@ func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedN
 		},
 		Children: []core.Node{
 			core.View{
+				Ref: baseRef,
 				StyleFunc: func() core.Style {
 					tx := core.Points(0)
-					op := core.Alpha(1)
 					pe := core.PointerEventsAuto
 					if pushed() {
 						tx = -a.pushPopSlideWidth(cx, width) * 0.28
-						op = core.Alpha(0.6)
 						pe = core.PointerEventsNone
 					}
 					return core.Style{
@@ -187,15 +235,35 @@ func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedN
 						Top:           core.Pt(0),
 						Width:         core.Pct(100),
 						Height:        core.Pct(100),
-						Opacity:       op,
 						PointerEvents: pe,
 						Transform:     core.Transform{TranslateX: tx},
-						Transition:    navTransition,
+						Transition:    transition(),
 					}
 				},
 				Children: []core.Node{baseNode},
 			},
 			core.View{
+				Ref:           scrimRef,
+				PointerEvents: core.PointerEventsNone,
+				StyleFunc: func() core.Style {
+					op := core.Alpha(0)
+					if pushed() {
+						op = core.Alpha(1)
+					}
+					return core.Style{
+						Position:   core.Absolute,
+						Left:       core.Pt(0),
+						Top:        core.Pt(0),
+						Width:      core.Pct(100),
+						Height:     core.Pct(100),
+						Background: core.RGBA(0x000000, 0.28),
+						Opacity:    op,
+						Transition: transition(),
+					}
+				},
+			},
+			core.View{
+				Ref: pushedRef,
 				StyleFunc: func() core.Style {
 					tx := core.Points(0)
 					op := core.Alpha(1)
@@ -215,7 +283,7 @@ func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedN
 						PointerEvents: pe,
 						Background:    a.roles().View,
 						Transform:     core.Transform{TranslateX: tx},
-						Transition:    navTransition,
+						Transition:    transition(),
 					}
 				},
 				Children: []core.Node{pushedNode},
@@ -239,13 +307,52 @@ func (a *App) closeMobilePopupInstant(closeFn func()) {
 // pushPopOverlay slides pushedNode in from the right edge over baseNode when
 // pushed() becomes true, and slides it back out to the right before unmounting
 // it once the exit transition finishes.
-func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.Node, pushedNode func(*core.Scope) core.Node) core.Node {
+func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.Node, pushedNode func(*core.Scope) core.Node, back pushPopBack) core.Node {
 	navTransition := navSlideTransition()
 	width := core.NewSignal[core.Points](cx, 0)
 	initPushed := pushed()
 	mounted := core.NewSignal(cx, initPushed)
 	entered := core.NewSignal(cx, initPushed)
-	baseHidden := core.NewSignal(cx, initPushed)
+	baseRef := new(core.Ref)
+	scrimRef := new(core.Ref)
+	pushedRef := new(core.Ref)
+	var instantPop bool
+
+	if back.onBack != nil {
+		canPop := func() bool {
+			if !pushed() || !mounted.GetUntracked() {
+				return false
+			}
+			if back.canBack != nil && !back.canBack() {
+				return false
+			}
+			return true
+		}
+		cx.OnBackPressWith(func() bool {
+			if !canPop() {
+				return false
+			}
+			back.onBack()
+			return true
+		}, core.BackOptions{
+			Takes: canPop,
+			Preview: func() (moving, uncovered, scrim *core.Ref) {
+				return pushedRef, baseRef, scrimRef
+			},
+			Previewed: func() {
+				instantPop = true
+				back.onBack()
+				cx.AfterFunc(0, func() { instantPop = false })
+			},
+		})
+	}
+
+	transition := func() core.Transition {
+		if instantPop {
+			return core.Transition{}
+		}
+		return navTransition
+	}
 
 	cx.Effect(func() {
 		want := pushed()
@@ -256,22 +363,13 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 			initPushed = want
 			still := cx.Env().ReduceMotion()
 			if want {
-				scheduleHideBase := func() {
-					cx.AfterFunc(navSlideDuration, func() {
-						if pushed() && entered.GetUntracked() {
-							baseHidden.Set(true)
-						}
-					})
-				}
 				if !mounted.GetUntracked() {
 					entered.Set(still)
-					baseHidden.Set(still)
 					mounted.Set(true)
 					if !still {
 						enter := func() {
 							if pushed() && !entered.GetUntracked() {
 								entered.Set(true)
-								scheduleHideBase()
 							}
 						}
 						cx.RequestAnimationFrame(func(time.Time) { enter() })
@@ -279,19 +377,13 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 					}
 				} else {
 					entered.Set(true)
-					if still {
-						baseHidden.Set(true)
-					} else {
-						scheduleHideBase()
-					}
 				}
 				return
 			}
-			baseHidden.Set(false)
 			if !mounted.GetUntracked() {
 				return
 			}
-			if still || !entered.GetUntracked() {
+			if still || instantPop || !entered.GetUntracked() {
 				entered.Set(false)
 				mounted.Set(false)
 				return
@@ -321,45 +413,56 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 		},
 		Children: []core.Node{
 			core.View{
+				Ref: baseRef,
 				StyleFunc: func() core.Style {
 					tx := core.Points(0)
-					op := core.Alpha(1)
 					pe := core.PointerEventsAuto
 					if entered.Get() {
 						tx = -a.pushPopSlideWidth(cx, width) * 0.28
-						op = core.Alpha(0.6)
 						pe = core.PointerEventsNone
 					}
-					st := core.Style{
+					return core.Style{
 						Position:      core.Absolute,
 						Left:          core.Pt(0),
 						Top:           core.Pt(0),
 						Width:         core.Pct(100),
 						Height:        core.Pct(100),
-						Opacity:       op,
 						PointerEvents: pe,
 						Transform:     core.Transform{TranslateX: tx},
-						Transition:    navTransition,
+						Transition:    transition(),
 					}
-					if baseHidden.Get() {
-						st.Display = core.DisplayNone
-					}
-					return st
 				},
 				Children: []core.Node{baseNode},
+			},
+			core.View{
+				Ref:           scrimRef,
+				PointerEvents: core.PointerEventsNone,
+				StyleFunc: func() core.Style {
+					op := core.Alpha(0)
+					if entered.Get() {
+						op = core.Alpha(1)
+					}
+					return core.Style{
+						Position:   core.Absolute,
+						Left:       core.Pt(0),
+						Top:        core.Pt(0),
+						Width:      core.Pct(100),
+						Height:     core.Pct(100),
+						Background: core.RGBA(0x000000, 0.28),
+						Opacity:    op,
+						Transition: transition(),
+					}
+				},
 			},
 			core.Show{
 				When: mounted.Get,
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
+						Ref: pushedRef,
 						OnTransitionEnd: func() {
-							if pushed() {
-								if entered.GetUntracked() {
-									baseHidden.Set(true)
-								}
-								return
+							if !pushed() {
+								mounted.Set(false)
 							}
-							mounted.Set(false)
 						},
 						StyleFunc: func() core.Style {
 							tx := core.Points(0)
@@ -380,7 +483,7 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 								PointerEvents: pe,
 								Background:    a.roles().View,
 								Transform:     core.Transform{TranslateX: tx},
-								Transition:    navTransition,
+								Transition:    transition(),
 							}
 						},
 						Children: []core.Node{pushedNode(cx)},

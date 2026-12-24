@@ -56,6 +56,51 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	}
 }
 
+// hasHigherPriorityBack reports whether a transient in-chat state (keyboard,
+// emoji panel, message selection, expanded call stage, thread page, or jump
+// history) should consume back ahead of popping the chat pane to the room list.
+func (a *App) hasHigherPriorityBack(cx *core.Scope) bool {
+	if cx != nil && cx.Env().KeyboardHeight() > 0 {
+		return true
+	}
+	if a.hasOpenEmojiPanel() || a.hasSelectedMessagesUntracked() {
+		return true
+	}
+	if a.callStage != nil && a.callStage.GetUntracked() == callStageExpanded && a.selectedRoom != nil && a.callStageVisible(a.selectedRoom.GetUntracked()) {
+		return true
+	}
+	if a.threadPageOpen() {
+		return true
+	}
+	return a.chatView != nil && a.chatView.CanJumpBack()
+}
+
+// canHandleBack reports whether the root back handler has anything to dismiss
+// or pop. Returning false at the root room list lets Android run its native
+// predictive back-to-home preview.
+func (a *App) canHandleBack(cx *core.Scope) bool {
+	if a.hasHigherPriorityBack(cx) {
+		return true
+	}
+	if a.selectedInvite != nil && a.selectedInvite.GetUntracked() != "" {
+		return true
+	}
+	return a.selectedRoom != nil && a.selectedRoom.GetUntracked() != ""
+}
+
+// leaveChatOrInvite closes an open invite or leaves the current room for the
+// room list.
+func (a *App) leaveChatOrInvite() {
+	if a.selectedInvite != nil && a.selectedInvite.GetUntracked() != "" {
+		a.selectedInvite.Set("")
+		if a.isSinglePane() {
+			a.activePane.Set(paneRooms)
+		}
+		return
+	}
+	a.leaveChat()
+}
+
 // handleBack routes the platform's back button and Escape: the software
 // keyboard first, then composer emoji panels, message selection, expanded call
 // stage, an open invite, and finally the chat's own back priority.

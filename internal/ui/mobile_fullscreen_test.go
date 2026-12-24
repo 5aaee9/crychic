@@ -204,7 +204,7 @@ func TestMobileFullScreenFirstBatchDialogs(t *testing.T) {
 		{
 			name: "settings",
 			open: func(a *App, _ *state.Message) { a.openSettingsTab("general") },
-			find: `role:dialog >> text:"General"`,
+			find: "id:settings-scroll-general",
 		},
 		{
 			name: "details",

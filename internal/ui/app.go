@@ -150,6 +150,7 @@ type App struct {
 	rightPane                        *core.Signal[string]    // inline right sidebar: "", "members", "attachments", "thread", "threads"
 	rightPopup                       *core.Signal[string]    // explicit narrow-window popup: "", "members", "attachments"
 	popupInstantCloseGen             uint64                  // bumped to suppress mobile popup slide-out animation during handoffs
+	rootViewRef                      core.Ref                // root view ref used as the uncovered layer for fullscreen mobile predictive back
 	leftRoomWidth                    *core.Signal[core.Points]
 	spaceRailCollapsed               *core.Signal[bool]
 	rightSidebarWidth                *core.Signal[core.Points]
@@ -1120,7 +1121,9 @@ func (a *App) Root(cx *core.Scope) core.Node {
 		cx.SetImageCacheLimit(imageCacheBytes(a.memoryCacheMB.Get()))
 	})
 	a.trackWindowFrame(cx)
-	cx.OnBackPress(func() bool { return a.handleBack(cx) })
+	cx.OnBackPressWith(func() bool { return a.handleBack(cx) }, core.BackOptions{
+		Takes: func() bool { return a.canHandleBack(cx) },
+	})
 	a.trackKeyboardHeight(cx)
 	a.dismissKeyboardOnNav(cx)
 	a.bindTranslationAccount(cx)
@@ -1138,6 +1141,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	})
 
 	return core.View{
+		Ref: &a.rootViewRef,
 		// Passive observers for the auto-away fallback; they consume nothing
 		// but the mouse's back button, which goes back.
 		OnMouseMove: func(core.MouseEvent) { a.noteInput() },
@@ -1288,6 +1292,10 @@ func (a *App) rootContent(cx *core.Scope) core.Node {
 								return a.workspaceView(cx)
 							}),
 							a.loginView,
+							pushPopBack{
+								onBack:  func() { a.cancelAddAccount(nil) },
+								canBack: func() bool { return cx.Env().KeyboardHeight() == 0 },
+							},
 						)
 					},
 					Else: func(cx *core.Scope) core.Node {
@@ -1606,6 +1614,12 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				func() bool { return a.activePane.Get() == paneChat },
 				leftShell(cx, true),
 				a.mainPane(cx),
+				pushPopBack{
+					onBack: a.leaveChatOrInvite,
+					canBack: func() bool {
+						return (a.addingAccount == nil || !a.addingAccount.GetUntracked()) && !a.hasHigherPriorityBack(cx)
+					},
+				},
 			)
 		},
 		// Half & Full: adaptive resizable split panes

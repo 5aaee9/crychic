@@ -1470,6 +1470,10 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 						},
 					}
 				},
+				pushPopBack{
+					onBack:  func() { s.back() },
+					canBack: func() bool { return cx.Env().KeyboardHeight() == 0 },
+				},
 			),
 		},
 	}
@@ -1732,6 +1736,10 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 							s.compactShowPage.Get,
 							s.buildSidebar(cx, true),
 							func(cx *core.Scope) core.Node { return s.buildContentPane(cx, true) },
+							pushPopBack{
+								onBack:  func() { s.compactShowPage.Set(false) },
+								canBack: func() bool { return !s.showSettingsSubpage() && cx.Env().KeyboardHeight() == 0 },
+							},
 						)
 						return
 					}

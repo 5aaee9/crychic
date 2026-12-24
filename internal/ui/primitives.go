@@ -724,32 +724,59 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				return st
 			},
 			// A dialog is in front of the root view, so it hears the mouse's
-			// back button itself.
-			Children: []core.Node{core.View{
-				OnMouseDown: func(e core.MouseButtonEvent) { a.backMouseButton(cx, e) },
-				StyleFunc: func() core.Style {
-					st := core.Style{
-						FlexGrow:   1,
-						FlexShrink: core.Shrink(1),
-						MinHeight:  core.Pt(0),
-						Direction:  core.Column,
-					}
-					if fullScreenMobile() {
-						bottom := core.EnvSafeArea
-						if cx.Env().KeyboardHeight() > 0 {
-							bottom = core.EnvKeyboard
+			// back button itself. Fullscreen mobile dialogs also wire Android 14+
+			// predictive back over the root view and close immediately once the
+			// platform's gesture settles.
+			Children: []core.Node{core.Func(func(dlgCx *core.Scope) core.Node {
+				popupRef := new(core.Ref)
+				if mobileFull {
+					dlgCx.OnBackPressWith(func() bool {
+						if dlgCx.Env().KeyboardHeight() > 0 {
+							dlgCx.DismissKeyboard()
+							return true
 						}
-						st.PaddingEnv = core.EnvEdges{
-							Top:    core.EnvSafeArea,
-							Right:  core.EnvSafeArea,
-							Bottom: bottom,
-							Left:   core.EnvSafeArea,
+						handleBack()
+						return true
+					}, core.BackOptions{
+						Takes: func() bool {
+							return fullScreenMobile() && dlgCx.Env().KeyboardHeight() == 0
+						},
+						Preview: func() (moving, uncovered, scrim *core.Ref) {
+							return popupRef, &a.rootViewRef, nil
+						},
+						Previewed: func() {
+							a.closeMobilePopupInstant(handleBack)
+						},
+					})
+				}
+				return core.View{
+					Ref:         popupRef,
+					OnMouseDown: func(e core.MouseButtonEvent) { a.backMouseButton(cx, e) },
+					StyleFunc: func() core.Style {
+						st := core.Style{
+							FlexGrow:   1,
+							FlexShrink: core.Shrink(1),
+							MinHeight:  core.Pt(0),
+							Direction:  core.Column,
 						}
-					}
-					return st
-				},
-				Children: children,
-			}},
+						if fullScreenMobile() {
+							st.Background = a.roles().View
+							bottom := core.EnvSafeArea
+							if cx.Env().KeyboardHeight() > 0 {
+								bottom = core.EnvKeyboard
+							}
+							st.PaddingEnv = core.EnvEdges{
+								Top:    core.EnvSafeArea,
+								Right:  core.EnvSafeArea,
+								Bottom: bottom,
+								Left:   core.EnvSafeArea,
+							}
+						}
+						return st
+					},
+					Children: children,
+				}
+			})},
 		}
 	}
 

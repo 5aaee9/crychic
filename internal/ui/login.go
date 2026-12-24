@@ -421,7 +421,10 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		return false
 	}
 
-	cx.OnBackPress(func() bool {
+	hasInnerStep := func() bool {
+		return registerMode.GetUntracked() || loginInfo.GetUntracked() != nil
+	}
+	cx.OnBackPressWith(func() bool {
 		if openedForAdd && (a.addingAccount == nil || !a.addingAccount.GetUntracked()) {
 			return false
 		}
@@ -430,6 +433,13 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			return true
 		}
 		return goBack()
+	}, core.BackOptions{
+		Takes: func() bool {
+			if openedForAdd && (a.addingAccount == nil || !a.addingAccount.GetUntracked()) {
+				return false
+			}
+			return cx.Env().KeyboardHeight() > 0 || hasInnerStep()
+		},
 	})
 
 	return core.View{

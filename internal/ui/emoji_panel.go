@@ -60,6 +60,15 @@ func (a *App) usesEmojiPanel() bool { return a.isMobileLayout() }
 
 // closeEmojiPanels closes an open composer emoji panel, reporting whether
 // one was open.
+func (a *App) hasOpenEmojiPanel() bool {
+	for _, cs := range []*composerState{a.composer, a.threadComposer} {
+		if cs != nil && cs.emojiPanel != nil && cs.emojiPanel.open.GetUntracked() {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) closeEmojiPanels() bool {
 	closed := false
 	for _, cs := range []*composerState{a.composer, a.threadComposer} {
