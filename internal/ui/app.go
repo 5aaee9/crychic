@@ -149,6 +149,7 @@ type App struct {
 	selectedInvite                   *core.Signal[id.RoomID] // invite shown in place of the selected room
 	rightPane                        *core.Signal[string]    // inline right sidebar: "", "members", "attachments", "thread", "threads"
 	rightPopup                       *core.Signal[string]    // explicit narrow-window popup: "", "members", "attachments"
+	popupInstantCloseGen             uint64                  // bumped to suppress mobile popup slide-out animation during handoffs
 	leftRoomWidth                    *core.Signal[core.Points]
 	spaceRailCollapsed               *core.Signal[bool]
 	rightSidebarWidth                *core.Signal[core.Points]

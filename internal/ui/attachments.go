@@ -371,8 +371,8 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 					return
 				}
 				target := itemAt().lightboxTarget()
-				if a.rightPopup != nil && a.rightPopup.Get() != "" {
-					a.rightPopup.Set("")
+				if a.rightPopup != nil && a.rightPopup.GetUntracked() != "" {
+					a.closeMobilePopupInstant(func() { a.rightPopup.Set("") })
 				}
 				a.openLightboxFrom(cx, target, &tileRef, 0, uiPt(attachmentTileRadius))
 			}

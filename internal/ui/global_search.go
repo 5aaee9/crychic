@@ -811,27 +811,27 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		}
 		switch r.kind {
 		case paletteRoomRow:
-			closeDialog()
+			a.closeMobilePopupInstant(closeDialog)
 			if r.room.IsSpace {
 				a.navigateSpace(r.room.ID)
 			} else {
 				a.openGlobalSearchFor(cx, r.room.ID, r.target, r.preview)
 			}
 		case palettePublicRow:
-			closeDialog()
+			a.closeMobilePopupInstant(closeDialog)
 			a.openPublicRoom(cx, r.public)
 		case paletteTargetRow:
-			closeDialog()
+			a.closeMobilePopupInstant(closeDialog)
 			a.openGlobalSearchFor(cx, "", r.target, r.preview)
 		case paletteUserRow:
 			var ctxRoom id.RoomID
 			if rb, ok := blocksRoom(blocks.GetUntracked()); ok {
 				ctxRoom = rb.roomID
 			}
-			closeDialog()
+			a.closeMobilePopupInstant(closeDialog)
 			a.openPaletteUser(cx, r.user.UserID, ctxRoom)
 		case paletteHitRow:
-			closeDialog()
+			a.closeMobilePopupInstant(closeDialog)
 			a.openSearchHit(r.hit)
 		case paletteActionRow:
 			keep := r.action.keepOpen

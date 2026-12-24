@@ -369,3 +369,49 @@ func TestMobileBackClosesComposerSuggestPopup(t *testing.T) {
 		t.Fatal("back closing suggest popup was unhandled")
 	}
 }
+
+func TestMobilePopupHandoffClosesWithoutAnimation(t *testing.T) {
+	const (
+		rid = id.RoomID("!lobby:example.org")
+		uid = id.UserID("@alice:example.org")
+	)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		s.Members[rid] = []state.Member{{UserID: uid, DisplayName: "Alice"}}
+		s.Timelines[rid] = openTestMessages(rid, 1)
+		s.RebuildSpacesLocked()
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844), nsgotest.Environment(mobileTestEnv()))
+	app.Settle()
+	a.selectRoom(rid)
+	a.rightPopup.Set("members")
+	app.Settle()
+
+	app.Post(func() { a.openUserDetails(a.rootCx, uid, rid) })
+	app.Advance(0)
+	if got := a.userDetailsID.Get(); got != uid {
+		t.Fatalf("userDetailsID = %q, want %q", got, uid)
+	}
+	if got := a.rightPopup.Get(); got != "" {
+		t.Fatalf("rightPopup = %q, want closed immediately", got)
+	}
+	// The replaced members dialog must unmount immediately without lingering
+	// in an exit animation alongside the incoming user details dialog.
+	if app.Exists("role:dialog >> text:Members") {
+		t.Fatalf("replaced Members dialog is still mounted (lingering exit animation); dialogs=%d", len(app.Query("role:dialog")))
+	}
+
+	app.Back()
+	app.Settle()
+	if got := a.userDetailsID.Get(); got != "" {
+		t.Fatalf("userDetailsID = %q after back, want closed", got)
+	}
+	if got := a.selectedRoom.Get(); got != rid {
+		t.Fatalf("selectedRoom = %q after back, want %q", got, rid)
+	}
+}

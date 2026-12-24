@@ -740,13 +740,25 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	// Update dialog motion (mobile right-edge push/pop vs centered card
 	// scale/fade) only while the dialog is completely closed, so rotating or
 	// resizing an open dialog never remounts it or cuts off a close transition.
+	// When closeMobilePopupInstant closes an open dialog, instantClose bumps
+	// to unmount it immediately without playing its slide-out animation.
 	mobileMotion := core.NewSignal(cx, layoutModeForWidth(cx.Env().Window().Width).isMobile())
+	instantClose := core.NewSignal(cx, uint64(0))
 	wasOpen := spec.Open != nil && spec.Open()
+	lastInstant := a.popupInstantCloseGen
 	cx.Effect(func() {
 		open := spec.Open != nil && spec.Open()
 		m := a.isMobileLayout()
 		if open {
 			wasOpen = true
+			lastInstant = a.popupInstantCloseGen
+			return
+		}
+		if wasOpen && a.popupInstantCloseGen != lastInstant {
+			wasOpen = false
+			lastInstant = a.popupInstantCloseGen
+			mobileMotion.Set(m)
+			instantClose.Update(func(v uint64) uint64 { return v + 1 })
 			return
 		}
 		if !wasOpen {
@@ -754,6 +766,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		}
 	})
 	return core.Dynamic(func(*core.Scope) core.Node {
+		_ = instantClose.Get()
 		mobile := mobileMotion.Get()
 		zoom := spec.Zoom != nil && spec.Zoom()
 		return buildDialog(mobile, zoom, func() {

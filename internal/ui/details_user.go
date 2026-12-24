@@ -111,8 +111,8 @@ func (a *App) openUserDetails(cx *core.Scope, userID id.UserID, roomID id.RoomID
 	if userID == "" || a.userDetailsID == nil {
 		return
 	}
-	if a.rightPopup != nil && a.rightPopup.Get() != "" {
-		a.rightPopup.Set("")
+	if a.rightPopup != nil && a.rightPopup.GetUntracked() != "" {
+		a.closeMobilePopupInstant(func() { a.rightPopup.Set("") })
 	}
 	a.userDetailsID.Set(userID)
 	if a.matrix == nil {

@@ -271,7 +271,7 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 		OnPress: func(core.PressEvent) {
 			m := root()
 			if a.rightPopup.GetUntracked() == "threads" {
-				a.rightPopup.Set("")
+				a.closeMobilePopupInstant(func() { a.rightPopup.Set("") })
 			}
 			a.openThread(m.RoomID, m.EventID)
 		},

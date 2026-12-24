@@ -224,6 +224,18 @@ func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedN
 	}
 }
 
+// closeMobilePopupInstant runs closeFn while suppressing mobile fullscreen
+// popup slide-out animations, so a replaced popup disappears immediately
+// instead of sliding rightward across an incoming page.
+func (a *App) closeMobilePopupInstant(closeFn func()) {
+	if !a.isMobileLayout() {
+		closeFn()
+		return
+	}
+	a.popupInstantCloseGen++
+	closeFn()
+}
+
 // pushPopOverlay slides pushedNode in from the right edge over baseNode when
 // pushed() becomes true, and slides it back out to the right before unmounting
 // it once the exit transition finishes.
