@@ -1394,3 +1394,67 @@ func TestMobilePlatformsDisableScrollbars(t *testing.T) {
 		})
 	}
 }
+
+func TestKeyboardCloseKeepsTimelineRowsOriginStable(t *testing.T) {
+	rid := id.RoomID("!kb-rows:example.org")
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "KB"}
+		msgs := make([]*state.Message, 80)
+		for i := range msgs {
+			msgs[i] = &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$kb%d", i)),
+				RoomID:     rid,
+				Sender:     id.UserID(fmt.Sprintf("@u%d:example.org", i%5)),
+				SenderName: fmt.Sprintf("User %d", i%5),
+				MsgType:    "m.text",
+				Body:       fmt.Sprintf("Message %d with enough text to occupy a full row", i),
+				Timestamp:  t0.Add(time.Duration(i) * time.Minute),
+			}
+		}
+		s.Timelines[rid] = msgs
+		s.TimelineRev[rid] = 1
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	env := core.Environment{
+		Locale:           "en-US",
+		OS:               core.OSAndroid,
+		KeyboardHeight:   350,
+		KeyboardDuration: 250 * time.Millisecond,
+	}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(420, 820), nsgotest.Environment(env))
+	app.Advance(0)
+	if a.isSinglePane() {
+		a.activePane.Set(paneChat)
+		app.Advance(0)
+	}
+
+	rowsBefore := app.Find("id:chat-timeline-rows").Frame
+	spacerBefore := a.chatView.topSpacerSig.GetUntracked()
+	if spacerBefore <= 0 {
+		t.Fatalf("expected non-zero topSpacer with keyboard open, got %v", spacerBefore)
+	}
+
+	app.LayoutAnimation = nil
+	env.KeyboardHeight = 0
+	app.SetEnvironment(env)
+	app.Advance(0)
+
+	if app.LayoutAnimation == nil || app.LayoutAnimation.Update == nil || app.LayoutAnimation.Update.Curve != core.LayoutKeyboard {
+		t.Fatalf("expected LayoutKeyboard animation on keyboard close, got %+v", app.LayoutAnimation)
+	}
+	spacerAfter := a.chatView.topSpacerSig.GetUntracked()
+	if spacerAfter >= spacerBefore {
+		t.Fatalf("expected topSpacer to shrink when keyboard closes: before=%v after=%v", spacerBefore, spacerAfter)
+	}
+	rowsAfter := app.Find("id:chat-timeline-rows").Frame
+	if rowsAfter.Origin.Y != rowsBefore.Origin.Y {
+		t.Fatalf("chat-timeline-rows Frame.Origin.Y shifted on keyboard close (would animate newly mounted rows across viewport): before=%v after=%v",
+			rowsBefore.Origin.Y, rowsAfter.Origin.Y)
+	}
+}

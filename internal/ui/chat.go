@@ -756,26 +756,33 @@ func (a *App) chatTimeline(
 							},
 							core.View{
 								NoScrollAnchor: true,
+								PointerEvents:  core.PointerEventsNone,
 								OnLayout: func(b core.Bounds) {
 									a.chatView.prof.NoteSpacerLayout(string(a.selectedRoom.Get()), "top", float32(b.Origin.Y), float32(b.Size.Height))
 									a.chatView.OnTopSpacerLayout(b.Size.Height)
 								},
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Width:      core.Pct(100),
-										Height:     core.Pt(a.chatView.topSpacerSig.Get()),
-										FlexShrink: core.NoShrink,
+										Position: core.Absolute,
+										Top:      core.Pt(0),
+										Left:     core.Pt(0),
+										Width:    core.Pt(0),
+										Height:   core.Pt(a.chatView.topSpacerSig.Get()),
 									}
 								},
 							},
 							core.View{
+								TestID: "chat-timeline-rows",
 								OnLayout: func(core.Bounds) {
 									a.chatView.OnRowsLayout()
 								},
-								Style: core.Style{
-									Width:      core.Pct(100),
-									Direction:  core.Column,
-									FlexShrink: core.NoShrink,
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Width:      core.Pct(100),
+										Direction:  core.Column,
+										Padding:    core.Edges{Top: a.chatView.topSpacerSig.Get()},
+										FlexShrink: core.NoShrink,
+									}
 								},
 								Children: []core.Node{
 									core.Each(
