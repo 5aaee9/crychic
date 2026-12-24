@@ -4,9 +4,16 @@
 package ui
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/config"
+	"crychic/internal/state"
 )
 
 // chatBottomGap is how far the viewport's bottom edge sits above the end of
@@ -72,5 +79,147 @@ func TestWindowResizeKeepsTopOfScrolledTimeline(t *testing.T) {
 	y1, _, vpH1 := a.chatView.Metrics()
 	if vpH1 >= vpH0 || y1 != y0 {
 		t.Fatalf("window resize: viewport %v -> %v, scrollY %v -> %v", vpH0, vpH1, y0, y1)
+	}
+}
+
+func newMobileReplyResizeApp(t *testing.T) (*App, *nsgotest.App, []*state.Message, core.Environment) {
+	t.Helper()
+	rid := id.RoomID("!reply-kb:example.org")
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	msgs := make([]*state.Message, 80)
+	for i := range msgs {
+		msgs[i] = &state.Message{
+			EventID:    id.EventID(fmt.Sprintf("$rk%d", i)),
+			RoomID:     rid,
+			Sender:     id.UserID(fmt.Sprintf("@u%d:example.org", i%5)),
+			SenderName: fmt.Sprintf("User %d", i%5),
+			MsgType:    "m.text",
+			Body:       fmt.Sprintf("Message %d", i),
+			Timestamp:  t0.Add(time.Duration(i) * time.Minute),
+		}
+	}
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "ReplyKB"}
+		s.Timelines[rid] = msgs
+		s.TimelineRev[rid] = 1
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	env := core.Environment{
+		Locale:           "en-US",
+		OS:               core.OSAndroid,
+		KeyboardHeight:   0,
+		KeyboardDuration: 250 * time.Millisecond,
+	}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(420, 820), nsgotest.Environment(env))
+	app.Advance(0)
+	if a.isSinglePane() {
+		a.activePane.Set(paneChat)
+		app.Advance(0)
+	}
+	app.Settle()
+	return a, app, msgs, env
+}
+
+func rowScreenSpan(a *App, evID id.EventID) (top, bottom core.Points, ok bool) {
+	a.chatView.mu.Lock()
+	defer a.chatView.mu.Unlock()
+	if a.chatView.model == nil {
+		return 0, 0, false
+	}
+	idx := a.chatView.model.IndexByEventID(evID)
+	if idx < 0 {
+		return 0, 0, false
+	}
+	rowTop := a.chatView.layout.OffsetAt(idx)
+	rowH := a.chatView.layout.RowHeight(idx)
+	return rowTop - a.chatView.scrollY, rowTop + rowH - a.chatView.scrollY, true
+}
+
+func TestReplyKeyboardDoesNotPushUnoccludedMessage(t *testing.T) {
+	a, app, msgs, env := newMobileReplyResizeApp(t)
+	y0, _, vpH0 := a.chatView.Metrics()
+
+	// Find a visible message well above where a 350pt keyboard + reply banner will sit.
+	var target *state.Message
+	for _, m := range msgs {
+		top, bot, ok := rowScreenSpan(a, m.EventID)
+		if ok && top >= 20 && bot <= vpH0-440 {
+			target = m
+			break
+		}
+	}
+	if target == nil {
+		t.Fatal("failed to find an unoccluded visible message near the top")
+	}
+
+	a.startReplyToMessage(a.composer, target)
+	app.Advance(0)
+	env.KeyboardHeight = 350
+	app.SetEnvironment(env)
+	app.Settle()
+
+	y1, _, vpH1 := a.chatView.Metrics()
+	if y1 != y0 {
+		t.Fatalf("unoccluded reply target was pushed upward: scrollY %v -> %v", y0, y1)
+	}
+	top, bot, ok := rowScreenSpan(a, target.EventID)
+	if !ok || top < 0 || bot > vpH1 {
+		t.Fatalf("reply target not visible after keyboard open: span=[%v,%v] vpH=%v", top, bot, vpH1)
+	}
+
+	env.KeyboardHeight = 0
+	app.SetEnvironment(env)
+	app.Settle()
+	if y2, _, _ := a.chatView.Metrics(); y2 != y0 {
+		t.Fatalf("closing keyboard shifted unpushed scrollY: %v -> %v", y0, y2)
+	}
+}
+
+func TestReplyKeyboardKeepsOccludedMessageVisible(t *testing.T) {
+	a, app, msgs, env := newMobileReplyResizeApp(t)
+	y0, _, vpH0 := a.chatView.Metrics()
+
+	// Find a message in the lower-middle that will be occluded by a 350pt keyboard
+	// (so it must be nudged up), but would be pushed off the top if shifted by 350pt.
+	var target *state.Message
+	for _, m := range msgs {
+		top, bot, ok := rowScreenSpan(a, m.EventID)
+		if ok && top >= vpH0-420 && bot > vpH0-350 && bot < vpH0-120 {
+			target = m
+			break
+		}
+	}
+	if target == nil {
+		t.Fatal("failed to find a lower-middle message that keyboard would occlude")
+	}
+
+	a.startReplyToMessage(a.composer, target)
+	app.Advance(0)
+	env.KeyboardHeight = 350
+	app.SetEnvironment(env)
+	app.Settle()
+
+	y1, _, vpH1 := a.chatView.Metrics()
+	if y1 <= y0 {
+		t.Fatalf("expected occluded reply target to be nudged upward: scrollY %v -> %v", y0, y1)
+	}
+	if y1 >= y0+350 {
+		t.Fatalf("expected minimal nudge rather than full keyboard push: scrollY %v -> %v", y0, y1)
+	}
+	top, bot, ok := rowScreenSpan(a, target.EventID)
+	if !ok || top < 0 || bot > vpH1 {
+		t.Fatalf("occluded reply target not kept visible: span=[%v,%v] vpH=%v", top, bot, vpH1)
+	}
+
+	env.KeyboardHeight = 0
+	app.SetEnvironment(env)
+	app.Settle()
+	if y2, _, _ := a.chatView.Metrics(); y2 != y0 {
+		t.Fatalf("closing keyboard did not restore scrollY: got %v want %v", y2, y0)
 	}
 }

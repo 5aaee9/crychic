@@ -245,6 +245,7 @@ type chatView struct {
 	userMoved        bool
 	viewportReady    bool
 	belowH           core.Points
+	belowPushed      core.Points
 	belowKnown       bool
 	pendingRestore   bool
 	lastSeenTailID   id.EventID
@@ -371,6 +372,7 @@ func (v *chatView) ResetForAccountSwitch() {
 	v.anchorFocusOffset = 0
 	v.scrollY = 0
 	v.mode = chatModeFreeScroll
+	v.belowPushed = 0
 	v.pin = chatPinTarget{}
 	v.anim = chatAnimState{}
 	v.page = chatPageState{}
@@ -702,6 +704,7 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 	v.pubFirst, v.pubLast = -1, -1
 	v.lastStamp = chatSourceStamp{}
 	v.mode = chatModeFreeScroll
+	v.belowPushed = 0
 	v.pin = chatPinTarget{}
 	v.anim = chatAnimState{}
 	v.page = chatPageState{}
@@ -751,6 +754,7 @@ func (v *chatView) settlePinLocked() {
 		return
 	}
 	v.mode = chatModeFollowBottom
+	v.belowPushed = 0
 	v.pin = chatPinTarget{}
 	v.anim = chatAnimState{}
 }
@@ -2285,12 +2289,17 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	var scrollToAnim bool
 	var scheduleRetarget bool
 	below, belowOK := v.belowTimelineHeight()
+	var targetEvent id.EventID
+	if v.host != nil {
+		targetEvent = v.host.chatComposerTargetEvent()
+	}
 
 	v.mu.Lock()
 	v.viewportReady = true
 	needRestore := !v.restored && v.pendingRestore && v.focusedSession == 0 && v.model.Len() > 0
 	keepBottom := v.restored && v.isFollowBottomLocked()
 	gen, roomID, prof, m := v.roomGen, v.roomID, v.prof, v.model
+	oldViewportH := v.layout.viewportH
 
 	var belowGrowth core.Points
 	if belowOK {
@@ -2304,11 +2313,62 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	var anchorScreenY core.Points
 	hasAnchor := false
 	if !needRestore && v.model.Len() > 0 {
-		anchorKey, anchorScreenY, hasAnchor = v.captureAnchorLocked(keepBottom)
-		// The composer and the other views under the timeline push the
-		// content up as they grow, and let it back down as they shrink.
-		if hasAnchor && !keepBottom && v.mode == chatModeFreeScroll && !v.isMotionActiveLocked() {
-			anchorScreenY -= belowGrowth
+		handledTarget := false
+		if belowGrowth > 0 && targetEvent != "" && !v.isMotionActiveLocked() &&
+			(v.mode == chatModeFreeScroll || v.mode == chatModeFollowBottom) {
+			if idx := v.model.IndexByEventID(targetEvent); idx >= 0 {
+				rowTop := v.layout.OffsetAt(idx)
+				rowH := v.layout.RowHeight(idx)
+				rowBottom := rowTop + rowH
+				screenTop := rowTop - v.scrollY
+				screenBottom := rowBottom - v.scrollY
+				if screenBottom > 0 && screenTop < oldViewportH {
+					newH := b.Size.Height
+					desiredY := v.scrollY
+					if screenBottom > newH {
+						pad := min(uiPt(8), max(core.Points(0), newH-rowH))
+						desiredY = rowBottom + pad - newH
+						if desiredY > rowTop {
+							desiredY = rowTop
+						}
+						if desiredY < v.scrollY {
+							desiredY = v.scrollY
+						}
+					}
+					newMaxY := max(core.Points(0), v.layout.TotalHeight()-newH)
+					if desiredY > newMaxY {
+						desiredY = newMaxY
+					}
+					push := max(core.Points(0), desiredY-v.scrollY)
+					v.belowPushed += push
+					if keepBottom && desiredY < newMaxY-chatHeightEpsilon {
+						keepBottom = false
+						v.mode = chatModeFreeScroll
+					}
+					if !keepBottom {
+						anchorKey, anchorScreenY, hasAnchor = v.layout.TopAnchor(v.scrollY)
+						if hasAnchor {
+							anchorScreenY -= push
+						}
+					}
+					handledTarget = true
+				}
+			}
+		}
+		if !handledTarget {
+			anchorKey, anchorScreenY, hasAnchor = v.captureAnchorLocked(keepBottom)
+			// The composer and the other views under the timeline push the
+			// content up as they grow, and let it back down as they shrink.
+			if hasAnchor && !keepBottom && v.mode == chatModeFreeScroll && !v.isMotionActiveLocked() {
+				if belowGrowth > 0 {
+					anchorScreenY -= belowGrowth
+					v.belowPushed += belowGrowth
+				} else if belowGrowth < 0 && v.belowPushed > 0 {
+					undo := min(-belowGrowth, v.belowPushed)
+					v.belowPushed -= undo
+					anchorScreenY += undo
+				}
+			}
 		}
 	}
 
@@ -2677,6 +2737,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 			isEcho = true
 		} else {
 			v.mode = chatModeFreeScroll
+			v.belowPushed = 0
 			v.pin = chatPinTarget{}
 			v.anim = chatAnimState{}
 			v.userMoved = true
@@ -2690,6 +2751,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 		v.scrollY = v.layout.ClampY(ev.Offset.Y)
 		if v.mode == chatModePinned {
 			v.mode = chatModeFreeScroll
+			v.belowPushed = 0
 			v.pin = chatPinTarget{}
 		} else if v.mode == chatModePageScroll && !v.pageInFlightAtLocked(v.scrollY) {
 			v.mode = chatModeFreeScroll
@@ -2729,6 +2791,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 			if v.mode != chatModePageScroll {
 				v.mode = chatModeFreeScroll
 			}
+			v.belowPushed = 0
 			v.pin = chatPinTarget{}
 			v.anim = chatAnimState{}
 			v.cancelJumpLocked()
@@ -2741,6 +2804,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 				if v.mode != chatModePageScroll {
 					v.mode = chatModeFreeScroll
 				}
+				v.belowPushed = 0
 				v.pin = chatPinTarget{}
 				v.anim = chatAnimState{}
 				v.cancelJumpLocked()
@@ -2748,6 +2812,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 			} else if v.restored {
 				reachedBottom = !v.isFollowBottomLocked()
 				v.mode = chatModeFollowBottom
+				v.belowPushed = 0
 				v.pin = chatPinTarget{}
 				v.anim = chatAnimState{}
 				v.page = chatPageState{}
@@ -2828,6 +2893,7 @@ func (v *chatView) OnMomentumStart() {
 	v.abortProgrammaticScrollLocked()
 	if v.mode == chatModePinned || v.mode == chatModeAnimatingJump {
 		v.mode = chatModeFreeScroll
+		v.belowPushed = 0
 		v.pin = chatPinTarget{}
 		v.anim = chatAnimState{}
 	}
@@ -2864,6 +2930,7 @@ func (v *chatView) OnDragStart(roomID id.RoomID) {
 	v.noteUserScroll()
 	v.restored = true
 	v.mode = chatModeFreeScroll
+	v.belowPushed = 0
 	v.pin = chatPinTarget{}
 	v.anim = chatAnimState{}
 	v.page = chatPageState{}
@@ -2943,6 +3010,7 @@ func (v *chatView) OnScrollEnd() {
 				v.mode = chatModeFreeScroll
 				v.pruneJumpBackForViewportLocked()
 			}
+			v.belowPushed = 0
 			v.pin = chatPinTarget{}
 			v.anim = chatAnimState{}
 			v.needsSync = false
@@ -2992,6 +3060,7 @@ func (v *chatView) PageScroll(cx *core.Scope, dir int) {
 	if v.model.Len() == 0 || v.layout.viewportH <= 0 {
 		if dir < 0 {
 			v.mode = chatModeFreeScroll
+			v.belowPushed = 0
 			v.pin = chatPinTarget{}
 			v.anim = chatAnimState{}
 		}
@@ -3008,6 +3077,7 @@ func (v *chatView) PageScroll(cx *core.Scope, dir int) {
 	}
 	target := v.layout.ClampY(from + step)
 	moves := math.Abs(float64(target-v.scrollY)) > 1
+	v.belowPushed = 0
 	v.pin = chatPinTarget{}
 	v.anim = chatAnimState{}
 	if moves {
@@ -3049,6 +3119,7 @@ func (v *chatView) NudgeScroll(deltaY core.Points) bool {
 	moves := math.Abs(float64(target-v.scrollY)) > 0.5
 	if moves {
 		v.mode = chatModeFreeScroll
+		v.belowPushed = 0
 		v.pin = chatPinTarget{}
 		v.anim = chatAnimState{}
 		v.page = chatPageState{}
@@ -3068,6 +3139,7 @@ func (v *chatView) ClearPin() {
 	v.mu.Lock()
 	if v.mode == chatModePinned || v.mode == chatModeAnimatingJump {
 		v.mode = chatModeFreeScroll
+		v.belowPushed = 0
 		v.pin = chatPinTarget{}
 		v.anim = chatAnimState{}
 	}

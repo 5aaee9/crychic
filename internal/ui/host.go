@@ -41,6 +41,7 @@ type chatHost interface {
 	highlightMessage(eventID id.EventID)
 	clearMessageSelectionPress()
 	noteInput()
+	chatComposerTargetEvent() id.EventID
 }
 
 func (a *App) chatIgnoredMessagesMode() config.IgnoredMessageMode {
@@ -62,6 +63,19 @@ func (a *App) chatInitialRoom() id.RoomID                      { return a.initia
 func (a *App) chatActivePaneSignal() *core.Signal[singlePane]  { return a.activePane }
 func (a *App) chatInviteOpen() bool {
 	return a.selectedInvite != nil && a.selectedInvite.Get() != ""
+}
+
+func (a *App) chatComposerTargetEvent() id.EventID {
+	if a.composer == nil {
+		return ""
+	}
+	if r := a.composer.replyTo.GetUntracked(); r != nil && r.EventID != "" {
+		return r.EventID
+	}
+	if e := a.composer.editing.GetUntracked(); e != nil && e.EventID != "" {
+		return e.EventID
+	}
+	return ""
 }
 
 func (a *App) chatRootScope() *core.Scope {
