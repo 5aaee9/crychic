@@ -688,7 +688,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 						CornerRadius: 0,
 						BorderCurve:  core.BorderCurveContinuous,
 						BorderWidth:  0,
-						Background:   p.View,
+						Background:   core.Transparent,
 						BorderColor:  core.Transparent,
 						Color:        p.Text,
 						Shadows:      []core.BoxShadow{{Color: core.Transparent}},
