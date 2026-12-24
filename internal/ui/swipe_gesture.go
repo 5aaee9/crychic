@@ -3,7 +3,10 @@
 
 package ui
 
-import "github.com/nsgo-dev/nsgo/core"
+import (
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/mobile"
+)
 
 const (
 	defaultSwipeMinHorizRatio = float32(2.5) // ~21.8° cone from horizontal
@@ -127,19 +130,24 @@ func (s *horizontalSwipe) applyRaw(rawX float64, canLeft, canRight bool) {
 	visualX := core.RubberBandClamp(s.rawX, lo, hi, maxPull*1.5)
 	s.TranslateX.Set(visualX)
 
+	wasArmed := s.Armed.GetUntracked()
+	var armed bool
 	switch {
 	case visualX < 0:
 		s.Direction.Set(swipeDirLeft)
 		s.Progress.Set(clamp01(float32(-visualX / threshold)))
-		s.Armed.Set(-visualX >= threshold)
+		armed = -visualX >= threshold
 	case visualX > 0:
 		s.Direction.Set(swipeDirRight)
 		s.Progress.Set(clamp01(float32(visualX / threshold)))
-		s.Armed.Set(visualX >= threshold)
+		armed = visualX >= threshold
 	default:
 		s.Direction.Set(swipeDirNone)
 		s.Progress.Set(0)
-		s.Armed.Set(false)
+	}
+	s.Armed.Set(armed)
+	if armed && !wasArmed {
+		mobile.PlayHaptic(s.cx, mobile.HapticMedium)
 	}
 }
 
