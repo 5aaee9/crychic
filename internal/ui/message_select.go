@@ -39,24 +39,10 @@ func (a *App) isMessageSelected(evID id.EventID) bool { return a.selection.conta
 
 func (a *App) selectedMessageCount() int { return a.selection.count() }
 
-// holdSelectionStart keeps the row a selection starts on at the screen
-// position it has, as turning selection on adds a checkbox to every row
-// (rewrapping long messages) and swaps the composer for the selection bar.
-func (a *App) holdSelectionStart(evID id.EventID) {
-	if a.chatView == nil || a.hasSelectedMessagesUntracked() {
-		return
-	}
-	a.chatView.HoldRowOnScreen(evID)
-}
-
 func (a *App) hasSelectedMessagesUntracked() bool { return a.selection.activeUntracked() }
 
 func (a *App) clearMessageSelection() {
-	wasActive := a.hasSelectedMessagesUntracked()
 	a.selection.clear()
-	if wasActive && a.chatView != nil {
-		a.chatView.ReleaseHeldRow()
-	}
 }
 
 func (a *App) toggleMessageSelection(evID id.EventID) {
@@ -75,7 +61,6 @@ func (a *App) startMessageSelection(cx *core.Scope, evID id.EventID) {
 	if cx != nil {
 		cx.ClearTextSelection()
 	}
-	a.holdSelectionStart(evID)
 	a.selection.start(evID)
 }
 
@@ -223,7 +208,6 @@ func (a *App) handleMessageRowMouseEnter(cx *core.Scope, roomID id.RoomID, evID 
 			cx.ClearTextSelection()
 		}
 		if !a.selection.activeUntracked() {
-			a.holdSelectionStart(anchor)
 			a.selection.startArmedDrag()
 			a.applySelectionDragRange(roomID, evID)
 			return
@@ -410,49 +394,6 @@ func messageSelectedHoverBG(p theme.Roles) core.Color {
 		return p.Accent.Faded(0.16)
 	}
 	return p.Accent.Faded(0.19)
-}
-
-// adwMessageSelectCheckbox renders a Libadwaita-style circular checkbox on
-// the right side of every message row while multi-message selection is active.
-func (a *App) adwMessageSelectCheckbox(cx *core.Scope, selected func() bool) core.Node {
-	return core.View{
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			st := core.Style{
-				Width:          core.Pt(uiPt(20)),
-				Height:         core.Pt(uiPt(20)),
-				CornerRadius:   uiPt(999),
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				FlexShrink:     core.NoShrink,
-			}
-			if selected() {
-				st.Background = p.Accent
-			} else {
-				st.Background = core.Transparent
-				st.BorderWidth = uiPt(1.5)
-				st.BorderColor = p.TextFaint
-			}
-			return st
-		},
-		Children: []core.Node{
-			core.Show{
-				When: selected,
-				Then: func(cx *core.Scope) core.Node {
-					return core.Icon{
-						SVG: lucide.Check(),
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   uiPt(12),
-								Color:      a.roles().OnAccent,
-								FlexShrink: core.NoShrink,
-							}
-						},
-					}
-				},
-			},
-		},
-	}
 }
 
 // messageSelectionBar replaces the chat composer with an accent-colored

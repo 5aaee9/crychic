@@ -8,7 +8,24 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
 )
+
+func newSelectionScrollApp(t *testing.T) (a *App, app *nsgotest.App, rid id.RoomID, start, next id.EventID) {
+	t.Helper()
+	a, app, _, rid, msgs := newJumpBackTestApp(t, 80, 900, 600, nil)
+	_, contentH, vpH := a.chatView.Metrics()
+	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: contentH - vpH - vpH/2})
+	app.Advance(0)
+	return a, app, rid, msgs[len(msgs)/2].EventID, msgs[len(msgs)/2+1].EventID
+}
+
+func dragSelect(a *App, rid id.RoomID, from, to id.EventID) {
+	a.handleMessageRowMouseDown(rid, from, core.MouseButtonEvent{Button: core.MouseButtonLeft})
+	a.handleMessageRowMouseLeave(rid, from, core.MouseEvent{PressedButton: core.MouseButtonLeft})
+	a.handleMessageRowMouseEnter(nil, rid, to, core.MouseEvent{PressedButton: core.MouseButtonLeft})
+}
 
 func TestSelectionEndStopsEdgeScroll(t *testing.T) {
 	for name, end := range map[string]func(*App){
@@ -16,7 +33,7 @@ func TestSelectionEndStopsEdgeScroll(t *testing.T) {
 		"drag end": (*App).endSelectionDrag,
 	} {
 		t.Run(name, func(t *testing.T) {
-			a, app, rid, start, next := newSelectionHoldApp(t, true, false)
+			a, app, rid, start, next := newSelectionScrollApp(t)
 			dragSelect(a, rid, start, next)
 			app.Settle()
 			_, _, viewportH := a.chatView.Metrics()
@@ -38,7 +55,7 @@ func TestSelectionEndStopsEdgeScroll(t *testing.T) {
 }
 
 func TestClearedSelectionIgnoresOldScrollTicks(t *testing.T) {
-	a, _, rid, start, next := newSelectionHoldApp(t, true, false)
+	a, _, rid, start, next := newSelectionScrollApp(t)
 	dragSelect(a, rid, start, next)
 	old, started := a.selection.scrollAt(-10)
 	if !started {

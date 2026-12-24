@@ -453,3 +453,80 @@ func TestMobileSelectionBarShowsCountOnly(t *testing.T) {
 		t.Fatal("expected mobile selection bar to show only the number, not '2 selected'")
 	}
 }
+
+func TestMessageSelectionIndicatorDoesNotShiftLayout(t *testing.T) {
+	t0 := time.Date(2026, 12, 9, 14, 30, 0, 0, time.UTC)
+	rid := id.RoomID("!selbar:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "SelectBarRoom"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$m1",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			MsgType:    "m.text",
+			Body:       strings.Repeat("word ", 33) + "end",
+			Timestamp:  t0,
+		})
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$m2",
+			RoomID:     rid,
+			Sender:     "@bob:example.org",
+			SenderName: "Bob",
+			MsgType:    "m.text",
+			Body:       "Second message",
+			Timestamp:  t0.Add(time.Minute),
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 640))
+	app.Advance(0)
+
+	if got := len(app.Query("id:message-selection-indicator")); got != 0 {
+		t.Fatalf("selection indicator count before selection = %d, want 0", got)
+	}
+	bodiesBefore := app.Query("id:message-body")
+	if len(bodiesBefore) != 2 {
+		t.Fatalf("message-body count = %d, want 2", len(bodiesBefore))
+	}
+	b0Before := bodiesBefore[0].Bounds()
+	b1Before := bodiesBefore[1].Bounds()
+	scrollBounds := app.Find("id:chat-timeline-scroll").Bounds()
+
+	a.startMessageSelection(nil, "$m1")
+	app.Advance(0)
+
+	indicators := app.Query("id:message-selection-indicator")
+	if len(indicators) != 1 {
+		t.Fatalf("selection indicator count = %d, want 1", len(indicators))
+	}
+	indBounds := indicators[0].Bounds()
+	if indBounds.Size.Width != uiPt(4) {
+		t.Fatalf("selection indicator width = %v, want %v", indBounds.Size.Width, uiPt(4))
+	}
+	if wantLeft := scrollBounds.Origin.X + uiPt(4); indBounds.Origin.X != wantLeft {
+		t.Fatalf("selection indicator left edge = %v, want %v", indBounds.Origin.X, wantLeft)
+	}
+
+	bodiesAfter := app.Query("id:message-body")
+	b0After := bodiesAfter[0].Bounds()
+	b1After := bodiesAfter[1].Bounds()
+	if b0After.Origin.X != b0Before.Origin.X || b0After.Size.Width != b0Before.Size.Width || b0After.Size.Height != b0Before.Size.Height {
+		t.Fatalf("selected message body shifted: before=%+v after=%+v", b0Before, b0After)
+	}
+	if b1After.Origin.X != b1Before.Origin.X || b1After.Size.Width != b1Before.Size.Width || b1After.Size.Height != b1Before.Size.Height {
+		t.Fatalf("unselected message body shifted: before=%+v after=%+v", b1Before, b1After)
+	}
+
+	a.clearMessageSelection()
+	app.Advance(0)
+	if got := len(app.Query("id:message-selection-indicator")); got != 0 {
+		t.Fatalf("selection indicator count after clear = %d, want 0", got)
+	}
+}

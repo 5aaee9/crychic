@@ -264,7 +264,7 @@ func (a *App) startExportSelectedMessagesImage(cx *core.Scope) {
 		Filename:      fmt.Sprintf("%s-%s.png", sanitizeExportFilename(roomName, "messages"), time.Now().Format("20060102-150405")),
 	}
 
-	// Exit selection mode so messageRow renders cleanly without checkboxes or selection tint.
+	// Exit selection mode so messageRow renders cleanly without selection indicators or tint.
 	a.clearMessageSelection()
 	a.exportJob.Set(job)
 }

@@ -197,20 +197,19 @@ func TestReadReceiptsStayWithCompactBadges(t *testing.T) {
 	}
 }
 
-func TestReadReceiptsHideOnSelection(t *testing.T) {
+func TestReadReceiptsStayVisibleOnSelection(t *testing.T) {
 	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	msg := &state.Message{
 		EventID: "$select", Sender: "@alice:example.org", SenderName: "Alice", Body: "hi", MsgType: "m.text", Timestamp: t0,
 		Receipts: []state.Receipt{{UserID: "@bob:example.org", EventID: "$select", Display: "Bob", Abbr: "B", Timestamp: t0}},
 	}
 	a, app := newReadReceiptsLayoutApp(t, 900, msg)
-	if len(app.Query("id:read-receipts")) != 1 {
-		t.Fatal("read receipts missing before selection")
-	}
+	before := app.Find("id:read-receipts").Bounds()
 
 	a.toggleMessageSelection("$select")
 	app.Advance(0)
-	if got := len(app.Query("id:read-receipts")); got != 0 {
-		t.Fatalf("read receipts count = %d in selection mode, want 0", got)
+	after := app.Find("id:read-receipts").Bounds()
+	if after.Origin.X != before.Origin.X || after.Size.Width != before.Size.Width {
+		t.Fatalf("read receipts shifted on selection: before=%+v after=%+v", before, after)
 	}
 }

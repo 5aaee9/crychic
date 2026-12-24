@@ -919,7 +919,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	receiptsRow := a.readReceiptsPopover(cx, msgAt, receiptsStack)
 	showTrailingMeta := func() bool {
 		m := msgAt()
-		if m == nil || a.hasSelectedMessages() {
+		if m == nil {
 			return false
 		}
 		if len(m.Receipts) > 0 {
@@ -943,11 +943,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		When: showTrailingMeta,
 		Then: func(*core.Scope) core.Node {
 			return core.View{
-				Style: core.Style{
-					Direction:  core.Row,
-					AlignItems: core.AlignEnd,
-					FlexShrink: core.NoShrink,
-					Gap:        uiPt(12),
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Direction:     core.Row,
+						AlignItems:    core.AlignEnd,
+						FlexShrink:    core.NoShrink,
+						Gap:           uiPt(12),
+						PointerEvents: a.messageContentPointerEvents(),
+					}
 				},
 				Children: []core.Node{
 					core.Show{
@@ -1945,7 +1948,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					cx.ClearTextSelection()
 					rowRef.CancelPress()
 					if !a.hasSelectedMessagesUntracked() {
-						a.holdSelectionStart(cur.EventID)
 						a.startMessageSelection(cx, cur.EventID)
 						return
 					}
@@ -2336,60 +2338,66 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															a.adwRoleShieldBadge(cx, senderPowerLevel.Get),
 														},
 													},
-													core.Show{
-														When: func() bool { return !a.hasSelectedMessages() },
-														Then: func(*core.Scope) core.Node {
-															return core.Group{
-																core.Text{
-																	ContentFunc: func() string {
-																		if m := msgAt(); m != nil {
-																			return locales.TimeShort(cx, m.Timestamp.Local())
-																		}
-																		return ""
-																	},
-																	MaxLines: 1,
-																	StyleFunc: func() core.Style {
-																		return core.Style{
-																			FlexShrink: core.NoShrink,
-																			AutoMargin: core.SideLeft,
-																			FontSize:   a.chatTextPt(uiPt(11.5)),
-																			Color:      a.roles().TextSubtle,
-																		}
-																	},
-																},
-																sharedKeyBadge(false),
-																core.Show{
-																	When: func() bool { return showSenderTrust(false) },
-																	Then: func(*core.Scope) core.Node {
-																		return senderTrustBadge()
-																	},
-																},
-																core.Show{
-																	When: func() bool {
-																		m := msgAt()
-																		return m != nil && m.IsPending && m.SendError == "" && !m.IsRedacted
-																	},
-																	Then: func(*core.Scope) core.Node {
-																		return sendingBadge(true)
-																	},
-																},
-																core.Show{When: updatingAt, Then: updatingBadge},
-																core.Show{
-																	When: func() bool {
-																		m := msgAt()
-																		return m != nil && m.IsEdited && !m.IsRedacted
-																	},
-																	Then: func(*core.Scope) core.Node {
-																		return editedBadge()
-																	},
-																},
-																core.Show{
-																	When: func() bool { vis, _ := translatedBadgeState(false); return vis },
-																	Then: func(*core.Scope) core.Node {
-																		return translatedBadge(false)
-																	},
-																},
+													core.View{
+														StyleFunc: func() core.Style {
+															return core.Style{
+																Direction:     core.Row,
+																AlignItems:    core.AlignBaseline,
+																Gap:           uiPt(8),
+																AutoMargin:    core.SideLeft,
+																FlexShrink:    core.NoShrink,
+																PointerEvents: a.messageContentPointerEvents(),
 															}
+														},
+														Children: []core.Node{
+															core.Text{
+																ContentFunc: func() string {
+																	if m := msgAt(); m != nil {
+																		return locales.TimeShort(cx, m.Timestamp.Local())
+																	}
+																	return ""
+																},
+																MaxLines: 1,
+																StyleFunc: func() core.Style {
+																	return core.Style{
+																		FlexShrink: core.NoShrink,
+																		FontSize:   a.chatTextPt(uiPt(11.5)),
+																		Color:      a.roles().TextSubtle,
+																	}
+																},
+															},
+															sharedKeyBadge(false),
+															core.Show{
+																When: func() bool { return showSenderTrust(false) },
+																Then: func(*core.Scope) core.Node {
+																	return senderTrustBadge()
+																},
+															},
+															core.Show{
+																When: func() bool {
+																	m := msgAt()
+																	return m != nil && m.IsPending && m.SendError == "" && !m.IsRedacted
+																},
+																Then: func(*core.Scope) core.Node {
+																	return sendingBadge(true)
+																},
+															},
+															core.Show{When: updatingAt, Then: updatingBadge},
+															core.Show{
+																When: func() bool {
+																	m := msgAt()
+																	return m != nil && m.IsEdited && !m.IsRedacted
+																},
+																Then: func(*core.Scope) core.Node {
+																	return editedBadge()
+																},
+															},
+															core.Show{
+																When: func() bool { vis, _ := translatedBadgeState(false); return vis },
+																Then: func(*core.Scope) core.Node {
+																	return translatedBadge(false)
+																},
+															},
 														},
 													},
 												},
@@ -2668,23 +2676,26 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							swipeLeftFade(),
 						},
 					},
-					core.Show{
-						When: a.hasSelectedMessages,
-						Then: func(cbCx *core.Scope) core.Node {
-							return core.View{
-								Style: core.Style{
-									AlignSelf:      core.AlignCenter,
-									JustifyContent: core.JustifyCenter,
-									AlignItems:     core.AlignCenter,
-									FlexShrink:     core.NoShrink,
-									Margin:         core.Edges{Left: uiPt(8)},
-								},
-								Children: []core.Node{
-									a.adwMessageSelectCheckbox(cbCx, isMsgSelected),
-								},
+				},
+			},
+			core.Show{
+				When: isMsgSelected,
+				Then: func(*core.Scope) core.Node {
+					return core.View{
+						TestID:        "message-selection-indicator",
+						PointerEvents: core.PointerEventsNone,
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Position:     core.Absolute,
+								Top:          core.Pt(uiPt(3)),
+								Bottom:       core.Pt(uiPt(3)),
+								Left:         core.Pt(uiPt(4)),
+								Width:        core.Pt(uiPt(4)),
+								CornerRadius: uiPt(999),
+								Background:   a.roles().Accent,
 							}
 						},
-					},
+					}
 				},
 			},
 			core.Show{
