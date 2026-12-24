@@ -6,13 +6,18 @@ package media
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/crypto/attachment"
+	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 )
 
 func TestClearTransientMediaFailures(t *testing.T) {
@@ -83,5 +88,60 @@ func TestFetchRetriesAfterTokenRefreshOn401(t *testing.T) {
 	}
 	if got := sess.refreshes.Load(); got != 1 {
 		t.Fatalf("RefreshToken calls = %d, want 1", got)
+	}
+}
+
+func TestFetchEncryptedInlineFallsBackToFullImageWhenThumbFails(t *testing.T) {
+	t.Parallel()
+	pngBytes := encodeTestPNG(t, 4, 4)
+	cipher := bytes.Clone(pngBytes)
+	enc := attachment.NewEncryptedFile()
+	enc.EncryptInPlace(cipher)
+
+	fullMXC := id.ContentURIString("mxc://example.org/full")
+	thumbMXC := id.ContentURIString("mxc://example.org/thumb")
+	rawFull, err := json.Marshal(event.EncryptedFileInfo{EncryptedFile: *enc, URL: fullMXC})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullFile := new(event.EncryptedFileInfo)
+	if err := json.Unmarshal(rawFull, fullFile); err != nil {
+		t.Fatal(err)
+	}
+	thumbFile := &event.EncryptedFileInfo{EncryptedFile: *enc, URL: thumbMXC}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/thumb") {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write(cipher)
+	}))
+	defer srv.Close()
+
+	sess := &refreshingMediaSession{baseURL: srv.URL}
+	sess.token.Store("fresh-token")
+	mm := New(sess, nil)
+
+	ref := Ref{
+		MXC:       fullMXC,
+		File:      fullFile,
+		MIME:      "image/png",
+		Use:       Inline,
+		Size:      InlineImageMaxEdge,
+		ThumbMXC:  thumbMXC,
+		ThumbFile: thumbFile,
+		ThumbMIME: "image/jpeg",
+	}
+	mi, err := mm.Fetch(context.Background(), ref)
+	if err != nil {
+		t.Fatalf("Fetch with failing thumb failed: %v", err)
+	}
+	if mi == nil || !bytes.Equal(mi.Still, pngBytes) {
+		t.Fatalf("unexpected fallback image: %+v", mi)
+	}
+	if got := mm.Peek(ref); got != mi {
+		t.Fatalf("Peek(ref) = %v, want cached fallback %v", got, mi)
 	}
 }

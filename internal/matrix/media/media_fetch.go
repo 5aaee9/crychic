@@ -27,20 +27,37 @@ func (m *Manager) Peek(ref Ref) *Image {
 	if ref.MXC == "" {
 		return nil
 	}
-	return m.peek(ref.request().memKey)
+	if mi := m.peek(ref.request().memKey); mi != nil {
+		return mi
+	}
+	if fb, ok := ref.fallbackRequest(); ok {
+		return m.peek(fb.memKey)
+	}
+	return nil
 }
 
 // Fetch resolves the picture ref names from memory, the disk cache or the
 // homeserver. Concurrent callers for the same picture share one fetch.
 func (m *Manager) Fetch(ctx context.Context, ref Ref) (*Image, error) {
-	return m.fetch(ctx, ref.request())
+	return m.FetchWithProgress(ctx, ref, nil)
 }
 
 // FetchWithProgress is Fetch reporting the bytes downloaded so far to
 // onProgress, also when it joins another caller's fetch. total is 0 when
 // the server does not say.
 func (m *Manager) FetchWithProgress(ctx context.Context, ref Ref, onProgress func(done, total int64)) (*Image, error) {
-	req := ref.request()
+	mi, err := m.fetchWithWatcher(ctx, ref.request(), onProgress)
+	if err != nil && ctx.Err() == nil && !errors.Is(err, mxerr.ErrNotLoggedIn) {
+		if fb, ok := ref.fallbackRequest(); ok {
+			if fbImg, fbErr := m.fetchWithWatcher(ctx, fb, onProgress); fbErr == nil {
+				return fbImg, nil
+			}
+		}
+	}
+	return mi, err
+}
+
+func (m *Manager) fetchWithWatcher(ctx context.Context, req mediaRequest, onProgress func(done, total int64)) (*Image, error) {
 	if m != nil && onProgress != nil && req.mxc != "" {
 		w := &progressWatcher{fn: onProgress}
 		m.mu.Lock()

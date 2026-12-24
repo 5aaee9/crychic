@@ -265,3 +265,12 @@ func (ref Ref) request() mediaRequest {
 	}
 	return imageRequest(ref.MXC, ref.File, ref.Size, true)
 }
+
+// fallbackRequest returns the full encrypted image request when an inline
+// encrypted image tried its thumbnail first and the thumbnail failed.
+func (ref Ref) fallbackRequest() (mediaRequest, bool) {
+	if ref.Use == Inline && ref.File != nil && ref.ThumbMXC != "" && ref.MXC != "" && ref.MXC != ref.ThumbMXC {
+		return imageRequest(ref.MXC, ref.File, ref.Size, true), true
+	}
+	return mediaRequest{}, false
+}
