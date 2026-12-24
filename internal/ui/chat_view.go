@@ -3497,6 +3497,57 @@ func (v *chatView) Metrics() (offsetY, contentH, viewportH core.Points) {
 	return v.scrollY, v.layout.TotalHeight(), v.layout.viewportH
 }
 
+// EventIDAtPageY maps a page-space Y coordinate to the nearest selectable
+// message EventID at that point in the timeline, along with the timeline-local
+// Y and viewport height for edge auto-scrolling.
+func (v *chatView) EventIDAtPageY(pageY core.Points) (evID id.EventID, localY, viewportH core.Points, ok bool) {
+	box, hasBox := v.boxRef.Bounds()
+	if !hasBox || box.Size.Height <= 0 {
+		return "", 0, 0, false
+	}
+	localY = pageY - box.Origin.Y
+	viewportH = box.Size.Height
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.model == nil || v.model.Len() == 0 {
+		return "", localY, viewportH, true
+	}
+	clampedY := max(core.Points(0), min(localY, viewportH))
+	idx := v.layout.IndexAtY(v.scrollY + clampedY)
+	if idx < 0 {
+		return "", localY, viewportH, true
+	}
+	return v.nearestSelectableEventLocked(idx), localY, viewportH, true
+}
+
+func (v *chatView) nearestSelectableEventLocked(idx int) id.EventID {
+	n := v.model.Len()
+	if idx < 0 || idx >= n {
+		return ""
+	}
+	selectable := func(i int) id.EventID {
+		if i < 0 || i >= n {
+			return ""
+		}
+		if m := v.model.Rows[i].Msg; m != nil && m.EventID != "" && !m.IsStatus {
+			return m.EventID
+		}
+		return ""
+	}
+	if ev := selectable(idx); ev != "" {
+		return ev
+	}
+	for d := 1; idx-d >= 0 || idx+d < n; d++ {
+		if ev := selectable(idx + d); ev != "" {
+			return ev
+		}
+		if ev := selectable(idx - d); ev != "" {
+			return ev
+		}
+	}
+	return ""
+}
+
 // HasPin reports whether a programmatic scroll pin or animated jump is active.
 func (v *chatView) HasPin() bool {
 	v.mu.Lock()

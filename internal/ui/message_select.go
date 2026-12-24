@@ -103,6 +103,14 @@ func (a *App) updateSelectionEdgeScroll(cx *core.Scope, localY, viewportH core.P
 		a.endSelectionDrag()
 		return
 	}
+	a.updateSelectionEdgeScrollWith(cx, localY, viewportH, nil)
+}
+
+func (a *App) updateSelectionEdgeScrollWith(cx *core.Scope, localY, viewportH core.Points, onTick func()) {
+	if !a.selection.dragging() {
+		a.selection.stopScroll()
+		return
+	}
 	const (
 		edgeMargin core.Points = 48
 		minStep    core.Points = 4
@@ -135,9 +143,37 @@ func (a *App) updateSelectionEdgeScroll(cx *core.Scope, localY, viewportH core.P
 		if a.chatView != nil {
 			a.chatView.NudgeScroll(step)
 		}
+		if onTick != nil {
+			onTick()
+		}
 		cx.AfterFunc(16*time.Millisecond, tick)
 	}
 	cx.AfterFunc(16*time.Millisecond, tick)
+}
+
+// updateTouchSelectionDrag updates the active touch drag-selection range and
+// edge auto-scroll for the finger at pageY.
+func (a *App) updateTouchSelectionDrag(cx *core.Scope, roomID id.RoomID, pageY core.Points, lastPageY *core.Points) {
+	if !a.selection.dragging() || a.chatView == nil {
+		a.selection.stopScroll()
+		return
+	}
+	*lastPageY = pageY
+	evID, localY, viewportH, ok := a.chatView.EventIDAtPageY(pageY)
+	if !ok {
+		return
+	}
+	if evID != "" {
+		a.applySelectionDragRange(roomID, evID)
+	}
+	a.updateSelectionEdgeScrollWith(cx, localY, viewportH, func() {
+		if !a.selection.dragging() || a.chatView == nil {
+			return
+		}
+		if nextID, _, _, ok := a.chatView.EventIDAtPageY(*lastPageY); ok && nextID != "" {
+			a.applySelectionDragRange(roomID, nextID)
+		}
+	})
 }
 
 func (a *App) clearMessageSelectionPress() { a.selection.clearPress() }

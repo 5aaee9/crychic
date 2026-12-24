@@ -21,6 +21,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/mobile"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 )
@@ -2000,7 +2001,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					return
 				}
 				m := msgAt()
-				if m == nil || m.EventID == "" || a.isMessageSelected(m.EventID) {
+				if m == nil || m.EventID == "" {
 					return
 				}
 				touchHoldAt = at
@@ -2011,17 +2012,22 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				touchHoldStop = cx.AfterFunc(holdDelay, func() {
 					touchHoldStop = nil
 					cur := msgAt()
-					if cur == nil || cur.EventID == "" || a.isMessageSelected(cur.EventID) {
+					if cur == nil || cur.EventID == "" {
 						return
 					}
 					touchHoldFired = true
 					a.noteInput()
 					cx.ClearTextSelection()
 					rowRef.CancelPress()
+					if a.beginSelectionDrag(cur.RoomID, cur.EventID) {
+						mobile.PlayHaptic(cx, mobile.HapticHeavy)
+						return
+					}
 					if !a.hasSelectedMessagesUntracked() {
 						a.startMessageSelection(cx, cur.EventID)
 						return
 					}
+					mobile.PlayHaptic(cx, mobile.HapticHeavy)
 					a.toggleMessageSelection(cur.EventID)
 				})
 			case core.TouchMove:
@@ -2030,6 +2036,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				}
 			default:
 				cancelTouchHold()
+				if touchHoldFired && a.selection.dragging() {
+					a.endSelectionDrag()
+				}
 			}
 		},
 		OnPressDown: func(e core.PressEvent) {

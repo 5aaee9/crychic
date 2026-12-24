@@ -535,3 +535,95 @@ func TestMessageSelectionIndicatorDoesNotShiftLayout(t *testing.T) {
 		t.Fatalf("selection indicator count after clear = %d, want 0", got)
 	}
 }
+
+func TestTouchHoldDragSelectsAndEdgeScrolls(t *testing.T) {
+	rid := id.RoomID("!touchdrag:example.org")
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	msgs := make([]*state.Message, 40)
+	for i := range msgs {
+		msgs[i] = &state.Message{
+			EventID:    id.EventID(fmt.Sprintf("$td%d", i)),
+			RoomID:     rid,
+			Sender:     id.UserID(fmt.Sprintf("@u%d:example.org", i%4)),
+			SenderName: fmt.Sprintf("User %d", i%4),
+			MsgType:    "m.text",
+			Body:       fmt.Sprintf("Touch drag message %d", i),
+			Timestamp:  t0.Add(time.Duration(i) * time.Minute),
+		}
+	}
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "TouchDrag"}
+		s.Timelines[rid] = msgs
+		s.TimelineRev[rid] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 780), nsgotest.Environment(core.Environment{
+		Locale: "en-US",
+		OS:     core.OSAndroid,
+	}))
+	app.Advance(0)
+	if a.isSinglePane() {
+		a.activePane.Set(paneChat)
+		app.Advance(0)
+	}
+	app.Settle()
+
+	scrollBox := app.Find("id:chat-timeline-scroll").Bounds()
+	startLocal := core.Point{X: scrollBox.Size.Width / 2, Y: scrollBox.Size.Height - 60}
+
+	// 1. Direct touch drag without holding must NOT enter selection mode.
+	f := app.Touch("id:chat-timeline-scroll", startLocal)
+	f.Move(core.Point{X: startLocal.X, Y: startLocal.Y - 80})
+	app.Advance(400 * time.Millisecond)
+	f.Lift()
+	if a.hasSelectedMessagesUntracked() {
+		t.Fatal("direct touch drag without holding must not enter selection mode")
+	}
+
+	// 2. Long-press (350ms) enters selection mode and dragging upward without
+	// releasing paints selection across crossed rows and auto-scrolls at top edge.
+	f = app.Touch("id:chat-timeline-scroll", startLocal)
+	app.Advance(400 * time.Millisecond)
+	if !a.hasSelectedMessagesUntracked() || a.selectedMessageCount() != 1 {
+		t.Fatalf("expected long-press to select 1 message, active=%v count=%d", a.hasSelectedMessagesUntracked(), a.selectedMessageCount())
+	}
+
+	// Drag upward to near the top edge of the timeline.
+	scrollYBefore, _, _ := a.chatView.Metrics()
+	f.Move(core.Point{X: startLocal.X, Y: 10})
+	countAfterDrag := a.selectedMessageCount()
+	if countAfterDrag <= 1 {
+		t.Fatalf("expected upward drag after long-press to select multiple messages, got %d", countAfterDrag)
+	}
+
+	// Hold near the top edge: edge auto-scroll should move up and extend selection.
+	app.Advance(200 * time.Millisecond)
+	scrollYAfter, _, _ := a.chatView.Metrics()
+	if scrollYAfter >= scrollYBefore {
+		t.Fatalf("expected top-edge auto-scroll to decrease scrollY: before=%v after=%v", scrollYBefore, scrollYAfter)
+	}
+	if a.selectedMessageCount() <= countAfterDrag {
+		t.Fatalf("expected edge auto-scroll to select additional messages: before=%d after=%d", countAfterDrag, a.selectedMessageCount())
+	}
+
+	f.Lift()
+	if a.selection.dragging() {
+		t.Fatal("expected lifting finger to end touch selection drag")
+	}
+
+	// 3. Already in selection mode, direct drag without holding still does not
+	// start drag-painting.
+	countAfterRelease := a.selectedMessageCount()
+	f = app.Touch("id:chat-timeline-scroll", startLocal)
+	f.Move(core.Point{X: startLocal.X, Y: startLocal.Y - 120})
+	f.Lift()
+	if a.selectedMessageCount() != countAfterRelease {
+		t.Fatalf("direct drag in selection mode changed selection count: %d -> %d", countAfterRelease, a.selectedMessageCount())
+	}
+}

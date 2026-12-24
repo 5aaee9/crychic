@@ -578,6 +578,7 @@ func (a *App) chatTimeline(
 	showEmpty := roomDelay(cx, a.chatView.IsEmpty)
 	showRestoring := roomDelay(cx, func() bool { return !a.chatView.IsRestoredSig() && !a.chatView.IsEmpty() })
 	var timelineH core.Points
+	var touchDragPageY core.Points
 	return core.View{
 		Ref:      &a.chatView.boxRef,
 		OnLayout: func(b core.Bounds) { timelineH = b.Size.Height },
@@ -773,6 +774,28 @@ func (a *App) chatTimeline(
 							},
 							core.View{
 								TestID: "chat-timeline-rows",
+								Responder: &core.Responder{
+									Keep: true,
+									Claims: []core.TouchClaim{{
+										OnMove:  true,
+										Capture: true,
+										Ask: func(e core.ResponderEvent) bool {
+											return e.Pointer == core.PointerTouch && a.selection.dragging()
+										},
+									}},
+									OnGrant: func(e core.ResponderEvent) {
+										a.updateTouchSelectionDrag(cx, a.selectedRoom.Get(), e.PagePosition.Y, &touchDragPageY)
+									},
+									OnMove: func(e core.ResponderEvent) {
+										a.updateTouchSelectionDrag(cx, a.selectedRoom.Get(), e.PagePosition.Y, &touchDragPageY)
+									},
+									OnRelease: func(core.ResponderEvent) {
+										a.endSelectionDrag()
+									},
+									OnTerminate: func(core.ResponderEvent) {
+										a.endSelectionDrag()
+									},
+								},
 								OnLayout: func(core.Bounds) {
 									a.chatView.OnRowsLayout()
 								},
