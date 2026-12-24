@@ -766,13 +766,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 						Preview: func() (moving, uncovered, scrim *core.Ref) {
 							return popupRef, &a.rootViewRef, scrimRef
 						},
-						Previewed: func() {
-							if onPreviewed != nil {
-								onPreviewed()
-								return
-							}
-							a.closeMobilePopupInstant(handleBack)
-						},
+						Previewed: onPreviewed,
 					})
 				}
 				return core.View{
@@ -832,6 +826,12 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	instantClose := core.NewSignal(cx, uint64(0))
 	wasOpen := spec.Open != nil && spec.Open()
 	lastInstant := a.popupInstantCloseGen
+	finishInstantClose := func(m bool) {
+		wasOpen = false
+		lastInstant = a.popupInstantCloseGen
+		mobileMotion.Set(m)
+		instantClose.Update(func(v uint64) uint64 { return v + 1 })
+	}
 	cx.Effect(func() {
 		open := spec.Open != nil && spec.Open()
 		m := a.isMobileLayout()
@@ -841,10 +841,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			return
 		}
 		if wasOpen && a.popupInstantCloseGen != lastInstant {
-			wasOpen = false
-			lastInstant = a.popupInstantCloseGen
-			mobileMotion.Set(m)
-			instantClose.Update(func(v uint64) uint64 { return v + 1 })
+			finishInstantClose(m)
 			return
 		}
 		if !wasOpen {
@@ -868,10 +865,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			cx.Batch(func() {
 				a.closeMobilePopupInstant(handleBack)
 				if spec.Open == nil || !core.Untracked(cx, spec.Open) {
-					wasOpen = false
-					lastInstant = a.popupInstantCloseGen
-					mobileMotion.Set(a.isMobileLayout())
-					instantClose.Update(func(v uint64) uint64 { return v + 1 })
+					finishInstantClose(a.isMobileLayout())
 				}
 			})
 		})

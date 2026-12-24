@@ -1000,10 +1000,7 @@ func (a *App) adwContextMenu(style core.Style, onOpenChange func(bool, base.Reas
 		Margin: uiPt(8),
 		OnOpenChange: func(open bool, reason base.Reason) {
 			if open {
-				a.scopeMu.RLock()
-				rcx := a.rootCx
-				a.scopeMu.RUnlock()
-				if rcx != nil {
+				if rcx := a.chatRootScope(); rcx != nil {
 					mobile.PlayHaptic(rcx, mobile.HapticHeavy)
 				}
 			}

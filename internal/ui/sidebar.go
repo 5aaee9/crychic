@@ -961,6 +961,19 @@ func (a *App) subSpaceHeader(cx *core.Scope, space func() state.Room, collapsed 
 	)
 }
 
+func (a *App) sidebarRowColors(selected, menuOpen bool) (bg, hoverBG, activeBG core.Color) {
+	p := a.roles()
+	bg = core.Transparent
+	hoverBG = p.Hover
+	if selected || menuOpen {
+		bg = p.Active
+	}
+	if menuOpen {
+		hoverBG = p.Active
+	}
+	return bg, hoverBG, p.Active
+}
+
 func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) core.Node {
 	openPreview := func() {
 		a.openUnjoinedRoom(cx, item())
@@ -987,16 +1000,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 		}),
 		OnPress: func(core.PressEvent) { openPreview() },
 		StyleFunc: func() core.Style {
-			p := a.roles()
-			open := menuOpen.Get()
-			bg := core.Transparent
-			hoverBG := p.Hover
-			if a.listSelectedRoom() == item().ID || open {
-				bg = p.Active
-			}
-			if open {
-				hoverBG = p.Active
-			}
+			bg, hoverBG, activeBG := a.sidebarRowColors(a.listSelectedRoom() == item().ID, menuOpen.Get())
 			return core.Style{
 				Background:   bg,
 				Direction:    core.Row,
@@ -1006,7 +1010,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 				CornerRadius: a.sidebarRowRadius(8),
 				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: hoverBG},
-				Active:       &core.Style{Background: p.Active},
+				Active:       &core.Style{Background: activeBG},
 			}
 		},
 		Children: []core.Node{
@@ -1119,16 +1123,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 	row := core.View{
 		OnPress: func(core.PressEvent) { a.openRoom(item().ID) },
 		StyleFunc: func() core.Style {
-			p := a.roles()
-			open := menuOpen.Get()
-			bg := core.Transparent
-			hoverBG := p.Hover
-			if isSelected() || open {
-				bg = p.Active
-			}
-			if open {
-				hoverBG = p.Active
-			}
+			bg, hoverBG, activeBG := a.sidebarRowColors(isSelected(), menuOpen.Get())
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
@@ -1138,7 +1133,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 				Background:   bg,
 				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: hoverBG},
-				Active:       &core.Style{Background: p.Active},
+				Active:       &core.Style{Background: activeBG},
 			}
 		},
 		Children: []core.Node{
