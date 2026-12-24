@@ -574,6 +574,27 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		if slideW <= 0 {
 			slideW = uiPt(480)
 		}
+		scrimRef := new(core.Ref)
+		backdropBG := core.RGBA(0x000000, 0.28)
+		var before []core.Node
+		if mobileFull {
+			// Render the mobile scrim as a tracked layer in Before so Android's
+			// predictive back fades it smoothly with the gesture instead of
+			// popping off when the modal unmounts.
+			backdropBG = core.Transparent
+			before = []core.Node{core.View{
+				Ref:           scrimRef,
+				PointerEvents: core.PointerEventsNone,
+				Style: core.Style{
+					Position:   core.Absolute,
+					Top:        core.Pt(0),
+					Right:      core.Pt(0),
+					Bottom:     core.Pt(0),
+					Left:       core.Pt(0),
+					Background: core.RGBA(0x000000, 0.28),
+				},
+			}}
+		}
 		return base.Dialog{
 			Open:         spec.Open,
 			OnOpenChange: spec.OnOpenChange,
@@ -591,7 +612,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			Label:           label,
 			LabelFunc:       labelFunc,
 			BackdropStyle: core.Style{
-				Background: core.RGBA(0x000000, 0.28),
+				Background: backdropBG,
 				Transition: core.Transition{
 					Duration:   170 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -600,6 +621,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			},
 			BackdropStartingStyle: core.Style{Opacity: core.Alpha(0)},
 			BackdropEndingStyle:   core.Style{Opacity: core.Alpha(0)},
+			Before:                before,
 			After:                 spec.Layer,
 			LayerStyle: func() core.Style {
 				s := core.Style{
@@ -742,7 +764,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 							return fullScreenMobile() && dlgCx.Env().KeyboardHeight() == 0
 						},
 						Preview: func() (moving, uncovered, scrim *core.Ref) {
-							return popupRef, &a.rootViewRef, nil
+							return popupRef, &a.rootViewRef, scrimRef
 						},
 						Previewed: func() {
 							if onPreviewed != nil {
