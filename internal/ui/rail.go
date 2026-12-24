@@ -7,9 +7,11 @@ import (
 	"cmp"
 	"slices"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/mobile"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
@@ -416,11 +418,12 @@ func (r *spaceRailDrag) enter(to id.RoomID) {
 	}
 	order := slices.Clone(r.order.GetUntracked())
 	from, at := slices.Index(order, sid), slices.Index(order, to)
-	if from < 0 || at < 0 {
+	if from < 0 || at < 0 || from == at {
 		return
 	}
 	order = slices.Insert(slices.Delete(order, from, from+1), at, sid)
 	r.order.Set(order)
+	mobile.PlayHaptic(r.cx, mobile.HapticSelection)
 }
 
 func (r *spaceRailDrag) drop() {
@@ -506,9 +509,10 @@ func (r *spaceRailDrag) list(cx *core.Scope) core.Node {
 func (r *spaceRailDrag) button(cx *core.Scope, item func() state.Space, index func() int) core.Node {
 	a := r.a
 	sid := core.Untracked(cx, func() id.RoomID { return item().ID })
-	content := a.adwContextMenu(
+	menuOpen := core.NewSignal(cx, false)
+	menu := a.adwContextMenu(
 		core.Style{},
-		nil,
+		func(open bool, _ base.Reason) { menuOpen.Set(open) },
 		a.spaceRailButton(cx, item),
 		a.spaceMarkReadMenu(cx, sid, true),
 		a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.SpaceDetails(cx) }, func() {
@@ -542,10 +546,13 @@ func (r *spaceRailDrag) button(cx *core.Scope, item func() state.Space, index fu
 			},
 		},
 	)
+	menu.Open = menuOpen.Get
 	return dragdrop.Target{
 		View: core.View{Children: []core.Node{
 			dragdrop.Source{
+				Activation: dragActivation(cx),
 				View: core.View{
+					DelayLongPress: touchDragHoldDelay,
 					StyleFunc: func() core.Style {
 						if r.dragging.Get() == sid {
 							return core.Style{Opacity: core.Alpha(0.35)}
@@ -560,13 +567,16 @@ func (r *spaceRailDrag) button(cx *core.Scope, item func() state.Space, index fu
 							}
 							return core.Style{}
 						},
-						Children: []core.Node{content},
+						Children: []core.Node{menu},
 					}},
 				},
 				Data:    func() any { return railSpaceData(sid) },
 				Preview: func(any) core.Node { return a.spaceRailDragPreview(item) },
-				OnStart: func(any) { r.start(sid) },
-				OnEnd:   func(dragdrop.Result) { r.end() },
+				OnStart: func(any) {
+					menuOpen.Set(false)
+					r.start(sid)
+				},
+				OnEnd: func(dragdrop.Result) { r.end() },
 			},
 		}},
 		Accept:  r.accept,

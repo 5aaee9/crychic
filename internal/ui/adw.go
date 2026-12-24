@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/mobile"
@@ -935,6 +936,63 @@ func (a *App) adwComboRowFunc(
 }
 
 // adwContextMenu renders a Libadwaita-styled right-click popover menu.
+const touchDragHoldDelay = 400 * time.Millisecond
+
+// dragActivation requires a long press before dragging on mobile/touch so
+// direct finger movement scrolls or swipes instead of starting a reorder drag.
+func dragActivation(cx *core.Scope) dragdrop.Activation {
+	if isMobilePlatform(cx) {
+		return dragdrop.AfterLongPress
+	}
+	return dragdrop.AfterMove
+}
+
+// attachTouchDragArmHaptic plays a long-press haptic when a touch-held
+// dragdrop.Source arms for dragging (for sources without a context menu that
+// already plays the long-press haptic).
+func attachTouchDragArmHaptic(cx *core.Scope, view *core.View, delay time.Duration) {
+	if delay <= 0 {
+		delay = touchDragHoldDelay
+	}
+	const slop = core.Points(4)
+	var origin core.Point
+	var stopHold func() bool
+	stop := func() {
+		if stopHold != nil {
+			stopHold()
+			stopHold = nil
+		}
+	}
+	cx.Cleanup(stop)
+	prev := view.OnTouchCapture
+	view.OnTouchCapture = func(e core.TouchEvent) {
+		switch e.Phase {
+		case core.TouchStart:
+			stop()
+			if len(e.Touches) == 1 {
+				origin = e.Touches[0].PagePosition
+				stopHold = cx.AfterFunc(delay, func() {
+					stopHold = nil
+					mobile.PlayHaptic(cx, mobile.HapticHeavy)
+				})
+			}
+		case core.TouchMove:
+			if stopHold != nil && len(e.Touches) == 1 {
+				at := e.Touches[0].PagePosition
+				dx, dy := at.X-origin.X, at.Y-origin.Y
+				if dx*dx+dy*dy >= slop*slop {
+					stop()
+				}
+			}
+		case core.TouchEnd, core.TouchCancel:
+			stop()
+		}
+		if prev != nil {
+			prev(e)
+		}
+	}
+}
+
 func (a *App) adwContextMenu(style core.Style, onOpenChange func(bool, base.Reason), trigger core.Node, items ...core.Node) base.ContextMenu {
 	return base.ContextMenu{
 		Style:  style,

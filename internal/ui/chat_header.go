@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/mobile"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -333,6 +334,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 // them, within the bar or the menu or from one into the other.
 type headerToolbar struct {
 	a         *App
+	cx        *core.Scope
 	jump      *jumpDatePicker
 	translate *roomTranslationPopover
 	available *core.Memo[[]headerAction]
@@ -350,6 +352,7 @@ type headerToolbar struct {
 func (a *App) chatHeaderActions(cx *core.Scope, barWidth func() core.Points) core.Node {
 	t := &headerToolbar{
 		a:          a,
+		cx:         cx,
 		jump:       a.newJumpDatePicker(cx, nil),
 		translate:  a.newRoomTranslationPopover(cx),
 		menuOpen:   core.NewSignal(cx, false),
@@ -398,7 +401,12 @@ func (t *headerToolbar) inMenu(act headerAction) bool {
 }
 
 func (t *headerToolbar) move(act, to headerAction) {
-	t.a.headerActions.Set(moveHeaderAction(t.a.headerActions.Get(), act, to))
+	prev := t.a.headerActions.Get()
+	next := moveHeaderAction(prev, act, to)
+	if !slices.Equal(prev, next) {
+		t.a.headerActions.Set(next)
+		mobile.PlayHaptic(t.cx, mobile.HapticSelection)
+	}
 }
 
 // dropAcross lands act, dropped across the overflow edge, in front of to,
@@ -458,7 +466,10 @@ func (t *headerToolbar) target(to headerAction, view core.View) core.Node {
 			case t.inMenu(act) == t.inMenu(to):
 				t.move(act, to)
 			default:
-				t.dropBefore.Set(to)
+				if t.dropBefore.GetUntracked() != to {
+					t.dropBefore.Set(to)
+					mobile.PlayHaptic(t.cx, mobile.HapticSelection)
+				}
 			}
 		},
 		OnLeave: func(dragdrop.Event) {
@@ -533,10 +544,16 @@ func (t *headerToolbar) slot(cx *core.Scope, act headerAction, inMenu bool) core
 			},
 		}, menuItems...)
 	}
-	content = a.adwContextMenu(core.Style{}, nil, content, menuItems...)
+	itemMenuOpen := core.NewSignal(cx, false)
+	itemMenu := a.adwContextMenu(core.Style{}, func(open bool, _ base.Reason) {
+		itemMenuOpen.Set(open)
+	}, content, menuItems...)
+	itemMenu.Open = itemMenuOpen.Get
 	return t.target(act, core.View{Children: []core.Node{
 		dragdrop.Source{
+			Activation: dragActivation(cx),
 			View: core.View{
+				DelayLongPress: touchDragHoldDelay,
 				StyleFunc: func() core.Style {
 					if t.dragging.Get() == act {
 						return core.Style{Opacity: core.Alpha(0.35)}
@@ -551,13 +568,16 @@ func (t *headerToolbar) slot(cx *core.Scope, act headerAction, inMenu bool) core
 						}
 						return core.Style{}
 					},
-					Children: []core.Node{content},
+					Children: []core.Node{itemMenu},
 				}},
 			},
 			Data:    func() any { return act },
 			Preview: func(any) core.Node { return a.headerActionPreview(act) },
-			OnStart: func(any) { t.dragging.Set(act) },
-			OnEnd:   func(dragdrop.Result) { t.endDrag(false) },
+			OnStart: func(any) {
+				itemMenuOpen.Set(false)
+				t.dragging.Set(act)
+			},
+			OnEnd: func(dragdrop.Result) { t.endDrag(false) },
 		},
 		t.dropLine(act, inMenu),
 	}})

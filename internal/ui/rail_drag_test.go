@@ -349,3 +349,47 @@ func TestSpaceRailReorderFailureRestores(t *testing.T) {
 		t.Fatalf("toast %q", got)
 	}
 }
+
+func TestSpaceRailMobileRequiresLongPressToDrag(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms["!alpha:example.org"] = &state.Room{ID: "!alpha:example.org", Name: "Alpha", IsSpace: true}
+		s.Rooms["!beta:example.org"] = &state.Room{ID: "!beta:example.org", Name: "Beta", IsSpace: true}
+		s.RebuildSpacesLocked()
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844), nsgotest.Environment(mobileTestEnv()))
+	app.Settle()
+
+	src := app.Find("label:Alpha").WindowFrame()
+	dst := app.Find("label:Beta").WindowFrame()
+	at := core.Point{X: src.Size.Width / 2, Y: src.Size.Height / 2}
+	end := core.Point{X: dst.Origin.X + dst.Size.Width/2 - src.Origin.X, Y: dst.Origin.Y + dst.Size.Height/2 - src.Origin.Y}
+
+	// Direct move without long press must NOT start a drag (stays a swipe/scroll).
+	f := app.Touch("label:Alpha", at)
+	f.Move(end)
+	app.Settle()
+	if app.Exists("space-rail-drag-preview") {
+		t.Fatal("direct swipe on mobile started a drag instead of scrolling")
+	}
+	f.Lift()
+	app.Settle()
+
+	// Holding for touchDragHoldDelay arms the drag, and moving starts it.
+	f = app.Touch("label:Alpha", at)
+	app.Advance(touchDragHoldDelay)
+	f.Move(end)
+	app.Settle()
+	if !app.Exists("space-rail-drag-preview") {
+		t.Fatal("long press + move on mobile did not start drag")
+	}
+	if app.Exists("label:Space Details") {
+		t.Fatal("context menu stayed open after starting drag")
+	}
+	f.Lift()
+	app.Settle()
+}

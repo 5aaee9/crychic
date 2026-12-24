@@ -11,6 +11,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/mobile"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"github.com/nsgo-dev/nsgo/updater"
 	"maunium.net/go/mautrix/event"
@@ -622,11 +623,12 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 		}
 		order := slices.Clone(dragOrder.GetUntracked())
 		from, at := slices.Index(order, key), slices.Index(order, to)
-		if from < 0 || at < 0 {
+		if from < 0 || at < 0 || from == at {
 			return
 		}
 		order = slices.Insert(slices.Delete(order, from, from+1), at, key)
 		dragOrder.Set(order)
+		mobile.PlayHaptic(cx, mobile.HapticSelection)
 	}
 
 	dropDrag := func() {
@@ -751,34 +753,41 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 							core.Each(pills, func(p sidebarFilterPill) string { return p.key }, func(cx *core.Scope, item func() sidebarFilterPill, _ func() int) core.Node {
 								pill := item()
 								key := pill.key
+								activation := dragActivation(cx)
+								srcView := core.View{
+									DelayLongPress: touchDragHoldDelay,
+									StyleFunc: func() core.Style {
+										if dragging.Get() == key {
+											return core.Style{Opacity: core.Alpha(0.35), FlexShrink: core.NoShrink}
+										}
+										return core.Style{FlexShrink: core.NoShrink}
+									},
+									Children: []core.Node{
+										core.View{
+											StyleFunc: func() core.Style {
+												if dragging.Get() != "" {
+													return core.Style{PointerEvents: core.PointerEventsNone}
+												}
+												return core.Style{}
+											},
+											Children: []core.Node{chipVisual(cx, pill, true)},
+										},
+									},
+								}
+								if activation == dragdrop.AfterLongPress {
+									attachTouchDragArmHaptic(cx, &srcView, touchDragHoldDelay)
+								}
 								return dragdrop.Target{
 									View: core.View{
 										Style: core.Style{FlexShrink: core.NoShrink},
 										Children: []core.Node{
 											dragdrop.Source{
-												View: core.View{
-													StyleFunc: func() core.Style {
-														if dragging.Get() == key {
-															return core.Style{Opacity: core.Alpha(0.35), FlexShrink: core.NoShrink}
-														}
-														return core.Style{FlexShrink: core.NoShrink}
-													},
-													Children: []core.Node{
-														core.View{
-															StyleFunc: func() core.Style {
-																if dragging.Get() != "" {
-																	return core.Style{PointerEvents: core.PointerEventsNone}
-																}
-																return core.Style{}
-															},
-															Children: []core.Node{chipVisual(cx, pill, true)},
-														},
-													},
-												},
-												Data:    func() any { return sidebarFilterDragData(key) },
-												Preview: func(any) core.Node { return chipVisual(cx, pill, false) },
-												OnStart: func(any) { startDrag(key) },
-												OnEnd:   func(dragdrop.Result) { endDrag() },
+												Activation: activation,
+												View:       srcView,
+												Data:       func() any { return sidebarFilterDragData(key) },
+												Preview:    func(any) core.Node { return chipVisual(cx, pill, false) },
+												OnStart:    func(any) { startDrag(key) },
+												OnEnd:      func(dragdrop.Result) { endDrag() },
 											},
 										},
 									},
