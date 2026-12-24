@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/mobile"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
@@ -936,10 +937,22 @@ func (a *App) adwComboRowFunc(
 // adwContextMenu renders a Libadwaita-styled right-click popover menu.
 func (a *App) adwContextMenu(style core.Style, onOpenChange func(bool, base.Reason), trigger core.Node, items ...core.Node) base.ContextMenu {
 	return base.ContextMenu{
-		Style:          style,
-		Offset:         uiPt(4),
-		Margin:         uiPt(8),
-		OnOpenChange:   onOpenChange,
+		Style:  style,
+		Offset: uiPt(4),
+		Margin: uiPt(8),
+		OnOpenChange: func(open bool, reason base.Reason) {
+			if open {
+				a.scopeMu.RLock()
+				rcx := a.rootCx
+				a.scopeMu.RUnlock()
+				if rcx != nil {
+					mobile.PlayHaptic(rcx, mobile.HapticHeavy)
+				}
+			}
+			if onOpenChange != nil {
+				onOpenChange(open, reason)
+			}
+		},
 		StartingStyle:  core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.94, TranslateY: uiPt(-4)}},
 		EndingStyle:    core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
 		PopupStyleFunc: a.adwMenuPopupStyle,
