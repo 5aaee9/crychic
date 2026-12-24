@@ -213,3 +213,112 @@ func TestReadReceiptsStayVisibleOnSelection(t *testing.T) {
 		t.Fatalf("read receipts shifted on selection: before=%+v after=%+v", before, after)
 	}
 }
+
+func testReceipts(evID id.EventID, t0 time.Time, n int) []state.Receipt {
+	out := make([]state.Receipt, n)
+	for i := range n {
+		out[i] = state.Receipt{
+			UserID:    id.UserID(fmt.Sprintf("@b%d:example.org", i+1)),
+			EventID:   evID,
+			Display:   fmt.Sprintf("B%d", i+1),
+			Abbr:      fmt.Sprintf("%d", i+1),
+			Timestamp: t0,
+		}
+	}
+	return out
+}
+
+func TestTrailingMetaFitsBeside(t *testing.T) {
+	if !trailingMetaFitsBeside(540, 360, 100) {
+		t.Fatal("expected 0% shrink (360+100 <= 540) to fit beside")
+	}
+	if !trailingMetaFitsBeside(348, 348, 52) {
+		t.Fatal("expected ~14.9% shrink to fit beside")
+	}
+	if trailingMetaFitsBeside(348, 348, 60) {
+		t.Fatal("expected ~17.2% shrink to drop below")
+	}
+}
+
+func TestReadReceiptsDoNotNarrowMultiLineText(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	bodyText := "This is a longer multi-line message that wraps across multiple lines on a narrow screen and ends short."
+	without := &state.Message{
+		EventID: "$no-rcpt", Sender: "@alice:example.org", SenderName: "Alice", Body: bodyText, MsgType: "m.text", Timestamp: t0,
+	}
+	with := &state.Message{
+		EventID: "$with-rcpt", Sender: "@alice:example.org", SenderName: "Alice", Body: bodyText, MsgType: "m.text", Timestamp: t0.Add(5 * time.Minute),
+		Receipts: testReceipts("$with-rcpt", t0, 4),
+	}
+	_, app := newReadReceiptsLayoutApp(t, 420, without, with)
+	bodies := app.Query("id:message-body")
+	if len(bodies) != 2 {
+		t.Fatalf("message-body count = %d, want 2", len(bodies))
+	}
+	b0, b1 := bodies[0].Bounds(), bodies[1].Bounds()
+	if b1.Size.Width != b0.Size.Width {
+		t.Fatalf("multi-line text width narrowed by receipts: without=%v with=%v", b0.Size.Width, b1.Size.Width)
+	}
+	receipts := app.Find("id:read-receipts").Bounds()
+	if diff := boundsBottom(receipts) - boundsBottom(b1); diff < -4 || diff > 4 {
+		t.Fatalf("receipts bottom = %v, body bottom = %v", boundsBottom(receipts), boundsBottom(b1))
+	}
+}
+
+func TestReadReceiptsDropBelowImageWhenShrinkExceedsRatio(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	msg := &state.Message{
+		EventID: "$narrow-many", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0,
+		MsgType: string(event.MsgImage), MediaMXC: "mxc://example.org/image", MediaWidth: 800, MediaHeight: 600,
+		Body: "photo.jpg", MediaFilename: "photo.jpg",
+		Receipts: testReceipts("$narrow-many", t0, 4),
+	}
+	_, app := newReadReceiptsLayoutApp(t, 420, msg)
+	media := app.Find("id:message-media").Bounds()
+	receipts := app.Find("id:read-receipts").Bounds()
+	if receipts.Origin.Y < boundsBottom(media) {
+		t.Fatalf("expected many receipts to drop below narrow image: media bottom=%v, receipts Y=%v", boundsBottom(media), receipts.Origin.Y)
+	}
+}
+
+func TestReadReceiptsWrapToNextLineWhenLastLineIsFull(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	bodyText := "Send /help <command> for detailed usage of a command"
+	plain := &state.Message{
+		EventID: "$full-line", Sender: "@alice:example.org", SenderName: "Alice", Body: bodyText, MsgType: "m.text", Timestamp: t0,
+		Receipts: testReceipts("$full-line", t0, 4),
+	}
+	noRcpt := &state.Message{
+		EventID: "$no-rcpt-full", Sender: "@alice:example.org", SenderName: "Alice", Body: bodyText, MsgType: "m.text", Timestamp: t0.Add(5 * time.Minute),
+	}
+	_, app := newReadReceiptsLayoutApp(t, 520, plain, noRcpt)
+	bodies := app.Query("id:message-body")
+	if len(bodies) != 2 {
+		t.Fatalf("message-body count = %d, want 2", len(bodies))
+	}
+	if bWith, bWithout := bodies[0].Bounds(), bodies[1].Bounds(); bWith.Size.Height <= bWithout.Size.Height {
+		t.Fatalf("expected full last line with receipts to grow taller than without receipts: with=%v without=%v", bWith.Size.Height, bWithout.Size.Height)
+	}
+
+	htmlMsg := &state.Message{
+		EventID: "$full-html", Sender: "@alice:example.org", SenderName: "Alice",
+		Body:          bodyText,
+		FormattedBody: "<p>Send /help &lt;command&gt; for detailed usage of a command</p>",
+		MsgType:       "m.text", Timestamp: t0,
+		Receipts: testReceipts("$full-html", t0, 4),
+	}
+	htmlNoRcpt := &state.Message{
+		EventID: "$full-html-no", Sender: "@alice:example.org", SenderName: "Alice",
+		Body:          bodyText,
+		FormattedBody: "<p>Send /help &lt;command&gt; for detailed usage of a command</p>",
+		MsgType:       "m.text", Timestamp: t0.Add(5 * time.Minute),
+	}
+	_, htmlApp := newReadReceiptsLayoutApp(t, 520, htmlMsg, htmlNoRcpt)
+	hb := htmlApp.Query("id:message-body")
+	if len(hb) != 2 {
+		t.Fatalf("html message-body count = %d, want 2", len(hb))
+	}
+	if hb[0].Bounds().Size.Height <= hb[1].Bounds().Size.Height {
+		t.Fatalf("expected full HTML last line with receipts to grow taller: with=%v without=%v", hb[0].Bounds().Size.Height, hb[1].Bounds().Size.Height)
+	}
+}

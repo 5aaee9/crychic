@@ -552,7 +552,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		return pl
 	})
 
-	const maxReceipts = 3
+	const maxReceipts = maxVisibleReceipts
 
 	visibleReceipts := func() []state.Receipt {
 		m := msgAt()
@@ -945,18 +945,79 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		}
 		return false
 	}
+	trailingMetaSize := core.NewSignal(cx, core.Size{})
+	richEndsInParagraph := core.NewSignal(cx, true)
+	usesRichBody := func(m *state.Message) bool {
+		if cur, ok := activeReplacement(); ok {
+			return isEmoteMessage(m) || cur.Format == translation.TextHTML || plainTextHasLink(cur.Text)
+		}
+		return usesRichMessageBody(m)
+	}
+	trailingMetaWidth := func() core.Points {
+		if w := trailingMetaSize.Get().Width; w > 0 {
+			return w
+		}
+		return estimateTrailingMetaWidth(msgAt(), isCompact())
+	}
+	trailingMetaHeight := func() core.Points {
+		if h := trailingMetaSize.Get().Height; h > 0 {
+			return h
+		}
+		return max(uiPt(21), a.chatTextPt(uiPt(21)))
+	}
+	metaMode := func() trailingMetaMode {
+		if !showTrailingMeta() {
+			return trailingMetaBeside
+		}
+		m := msgAt()
+		if m != nil && m.LinkPreview == nil && showMessageBodyText(m) && !m.IsIgnored && !m.IsRedacted {
+			if !usesRichBody(m) || richEndsInParagraph.Get() {
+				return trailingMetaInline
+			}
+		}
+		avail := availableWidth()
+		natW := a.trailingMetaContentNaturalWidth(m, avail)
+		if !trailingMetaFitsBeside(avail, natW, trailingMetaWidth()+uiPt(trailingMetaGap)) {
+			return trailingMetaBelow
+		}
+		return trailingMetaBeside
+	}
+	trailingSpacer := &core.View{
+		PointerEvents: core.PointerEventsNone,
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Width:         core.Pt(trailingMetaWidth() + uiPt(trailingMetaInlineGap)),
+				Height:        core.Pt(trailingMetaHeight()),
+				VerticalAlign: core.VerticalAlignMiddle,
+			}
+		},
+	}
 	trailingMeta := core.Show{
 		When: showTrailingMeta,
 		Then: func(*core.Scope) core.Node {
 			return core.View{
+				OnLayout: func(b core.Bounds) {
+					if b.Size.Width > 0 && b.Size.Height > 0 && trailingMetaSize.GetUntracked() != b.Size {
+						trailingMetaSize.Set(b.Size)
+					}
+				},
 				StyleFunc: func() core.Style {
-					return core.Style{
+					st := core.Style{
 						Direction:     core.Row,
 						AlignItems:    core.AlignEnd,
 						FlexShrink:    core.NoShrink,
-						Gap:           uiPt(12),
+						Gap:           uiPt(trailingMetaGap),
 						PointerEvents: a.messageContentPointerEvents(),
 					}
+					switch metaMode() {
+					case trailingMetaInline:
+						st.Position = core.Absolute
+						st.Right = core.Pt(0)
+						st.Bottom = core.Pt(0)
+					case trailingMetaBelow:
+						st.AlignSelf = core.AlignEnd
+					}
+					return st
 				},
 				Children: []core.Node{
 					core.Show{
@@ -2425,10 +2486,25 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									},
 									forwardNode,
 									core.View{
-										Style: core.Style{
-											Direction:  core.Row,
-											AlignItems: core.AlignEnd,
-											Gap:        uiPt(12),
+										StyleFunc: func() core.Style {
+											mode := metaMode()
+											if mode == trailingMetaBelow {
+												return core.Style{
+													Position:   core.Relative,
+													Direction:  core.Column,
+													AlignItems: core.AlignStretch,
+													Gap:        uiPt(4),
+												}
+											}
+											st := core.Style{
+												Position:   core.Relative,
+												Direction:  core.Row,
+												AlignItems: core.AlignEnd,
+											}
+											if mode == trailingMetaBeside {
+												st.Gap = uiPt(trailingMetaGap)
+											}
+											return st
 										},
 										Children: []core.Node{
 											core.View{
@@ -2460,13 +2536,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 														When: func() bool { return showMessageBodyText(msgAt()) },
 														Then: func(cx *core.Scope) core.Node {
 															return core.Show{
-																When: func() bool {
-																	m := msgAt()
-																	if cur, ok := activeReplacement(); ok {
-																		return isEmoteMessage(m) || cur.Format == translation.TextHTML || plainTextHasLink(cur.Text)
-																	}
-																	return usesRichMessageBody(m)
-																},
+																When: func() bool { return usesRichBody(msgAt()) },
 																Then: func(cx *core.Scope) core.Node {
 																	var cachedDocReady bool
 																	var cachedDocFormatted bool
@@ -2502,27 +2572,36 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																						actor = messageEmoteActor(locales.For(cx), m)
 																					}
 																					p := a.roles()
-																					if cachedDocReady && cachedDocFormatted == formatted && cachedDocSrc == src && cachedDocEmote == emote && cachedDocActor == actor &&
-																						cachedDocBG == p.View && cachedDocText == p.Text {
-																						return cachedDoc
+																					if !cachedDocReady || cachedDocFormatted != formatted || cachedDocSrc != src || cachedDocEmote != emote || cachedDocActor != actor ||
+																						cachedDocBG != p.View || cachedDocText != p.Text {
+																						if formatted {
+																							cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.View, p.Text)
+																						} else {
+																							cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
+																						}
+																						if emote != "" {
+																							cachedDoc = emoteDocument(emote, actor, cachedDoc)
+																						}
+																						cachedDocReady = true
+																						cachedDocFormatted = formatted
+																						cachedDocSrc = src
+																						cachedDocEmote = emote
+																						cachedDocActor = actor
+																						cachedDocBG, cachedDocText = p.View, p.Text
 																					}
-																					if formatted {
-																						cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.View, p.Text)
-																					} else {
-																						cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
+																					endsInPara := documentEndsInParagraph(cachedDoc)
+																					if richEndsInParagraph.GetUntracked() != endsInPara {
+																						richEndsInParagraph.Set(endsInPara)
 																					}
-																					if emote != "" {
-																						cachedDoc = emoteDocument(emote, actor, cachedDoc)
+																					if endsInPara && metaMode() == trailingMetaInline {
+																						return appendTrailingSpacer(cachedDoc)
 																					}
-																					cachedDocReady = true
-																					cachedDocFormatted = formatted
-																					cachedDocSrc = src
-																					cachedDocEmote = emote
-																					cachedDocActor = actor
-																					cachedDocBG, cachedDocText = p.View, p.Text
 																					return cachedDoc
 																				},
 																				CustomSpan: func(c textview.Custom) core.Span {
+																					if c.Name == trailingSpacerCustomName {
+																						return core.Span{Attachment: trailingSpacer}
+																					}
 																					return a.linkCustomSpan(cx, c, msgAt, hoveredLink)
 																				},
 																				SpoilerTooltip: func(reason string) core.Node {
@@ -2642,14 +2721,17 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																				Children: []core.Node{
 																					core.Text{
 																						TestID: "message-body",
-																						ContentFunc: func() string {
+																						SpansFunc: func() []core.Span {
+																							var text string
 																							if cur, ok := activeReplacement(); ok {
-																								return cur.Text
+																								text = cur.Text
+																							} else if m := msgAt(); m != nil {
+																								text = timelineMessageBodyText(locales.For(bodyCx), m)
 																							}
-																							if m := msgAt(); m != nil {
-																								return timelineMessageBodyText(locales.For(bodyCx), m)
+																							if metaMode() == trailingMetaInline {
+																								return []core.Span{{Content: text}, {Attachment: trailingSpacer}}
 																							}
-																							return ""
+																							return []core.Span{{Content: text}}
 																						},
 																						Selectable: core.SelectableOn,
 																						StyleFunc: func() core.Style {

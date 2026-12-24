@@ -4,15 +4,116 @@
 package ui
 
 import (
+	"slices"
 	"strconv"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
 )
+
+const (
+	maxVisibleReceipts         = 3
+	trailingMetaGap            = core.Points(12)
+	trailingMetaInlineGap      = core.Points(24)
+	trailingMetaMaxShrinkRatio = 0.15
+	trailingSpacerCustomName   = "crychic-trailing-meta-spacer"
+)
+
+type trailingMetaMode uint8
+
+const (
+	trailingMetaBeside trailingMetaMode = iota
+	trailingMetaInline
+	trailingMetaBelow
+)
+
+// trailingMetaFitsBeside reports whether placing trailingMeta (of width need,
+// including its gap) beside content whose natural width is natW inside avail
+// shrinks the content by at most trailingMetaMaxShrinkRatio.
+func trailingMetaFitsBeside(avail, natW, need core.Points) bool {
+	if avail <= 0 {
+		return true
+	}
+	if natW <= 0 || natW > avail {
+		natW = avail
+	}
+	if natW+need <= avail {
+		return true
+	}
+	rem := avail - need
+	if rem <= 0 {
+		return false
+	}
+	return (natW-rem)/natW <= trailingMetaMaxShrinkRatio
+}
+
+// estimateTrailingMetaWidth estimates trailingMeta's rendered width before
+// OnLayout reports its exact measurement, avoiding a first-frame jump.
+func estimateTrailingMetaWidth(m *state.Message, compact bool) core.Points {
+	if m == nil {
+		return 0
+	}
+	var w core.Points
+	if n := len(m.Receipts); n > 0 {
+		vis := min(n, maxVisibleReceipts)
+		w += uiPt(6) + uiPt(17) + core.Points(vis-1)*uiPt(13)
+		if n > maxVisibleReceipts {
+			w += uiPt(34)
+		}
+	}
+	if compact && (m.IsEdited || m.IsPending) && !m.IsRedacted {
+		if w > 0 {
+			w += uiPt(trailingMetaGap)
+		}
+		w += uiPt(44)
+	}
+	return w
+}
+
+// trailingMetaContentNaturalWidth returns the preferred width of non-text
+// bottom content (such as an image or link preview card) before any shrinking,
+// or avail for full-width blocks.
+func (a *App) trailingMetaContentNaturalWidth(m *state.Message, avail core.Points) core.Points {
+	if m == nil || avail <= 0 {
+		return avail
+	}
+	if m.LinkPreview != nil {
+		return min(avail, uiPt(420))
+	}
+	if isImageMessage(m) || isVideoMessage(m) {
+		w, _ := inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), avail)
+		return w
+	}
+	return avail
+}
+
+func documentEndsInParagraph(doc textview.Document) bool {
+	if len(doc.Footnotes) > 0 || len(doc.Blocks) == 0 {
+		return false
+	}
+	_, ok := doc.Blocks[len(doc.Blocks)-1].(textview.Paragraph)
+	return ok
+}
+
+func appendTrailingSpacer(doc textview.Document) textview.Document {
+	if !documentEndsInParagraph(doc) {
+		return doc
+	}
+	blocks := slices.Clone(doc.Blocks)
+	last := blocks[len(blocks)-1].(textview.Paragraph)
+	content := make([]textview.Inline, len(last.Content)+1)
+	copy(content, last.Content)
+	content[len(last.Content)] = textview.Custom{Name: trailingSpacerCustomName}
+	last.Content = content
+	blocks[len(blocks)-1] = last
+	doc.Blocks = blocks
+	return doc
+}
 
 // readReceiptsPopover makes a message's read receipt stack open the list of
 // users whose read position stops at that message.
