@@ -13,6 +13,7 @@
   rpm,
   crychic-unwrapped,
   distribution,
+  expired-builds,
   repositories,
   xbps,
   openssl,
@@ -31,6 +32,7 @@ writeShellApplication {
     apt
     coreutils
     createrepo_c
+    expired-builds
     gawk
     gnupg
     gzip

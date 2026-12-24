@@ -12,6 +12,7 @@
   jdk21_headless,
   jq,
   crychic-unwrapped,
+  expired-builds,
   apk,
 }:
 let
@@ -57,6 +58,7 @@ writeShellApplication {
     apksigner
     awscli2
     coreutils
+    expired-builds
     fdroidserver
     gawk
     jdk21_headless

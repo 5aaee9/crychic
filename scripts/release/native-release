@@ -138,16 +138,17 @@ done
 aws_r2() { aws --endpoint-url "${R2_ENDPOINT:?}" "$@"; }
 bucket=s3://${R2_BUCKET:?}
 put() { aws_r2 s3 cp --only-show-errors --cache-control no-cache "$1" "$bucket/${1%%/*}/$branch/${1#*/}"; }
+# Clients install from the index they last fetched, so old packages stay until they expired.
 prune_repo() {
-  local repo=$1 keep=3 path
+  local repo=$1 path
   aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$repo/$branch/" \
     --query 'Contents[].[LastModified,Key]' --output text >"listing-$repo"
-  # Older builds are never published, so upload order is build order.
-  sort -r "listing-$repo" | awk -F '\t' -v keep="$keep" '
-    match($2, /\/crychic-(.+)[-.](x86_64|aarch64|amd64|arm64)[-.]/, name) {
-      if (!(name[1] in rank)) rank[name[1]] = ++builds
-      if (rank[name[1]] > keep) print $2
-    }' >"expired-$repo"
+  awk -F '\t' 'match($2, /\/crychic-(.+)[-.](x86_64|aarch64|amd64|arm64)[-.]/, name) {
+    print $1 "\t" name[1] "\t" $2
+  }' "listing-$repo" >"builds-$repo"
+  cut -f1,2 "builds-$repo" | expired-builds >"expired-builds-$repo"
+  awk -F '\t' 'NR == FNR { expired[$0]; next } $2 in expired { print $3 }' \
+    "expired-builds-$repo" "builds-$repo" >"expired-$repo"
   while read -r path; do
     aws_r2 s3 rm --only-show-errors "$bucket/$path"
   done <"expired-$repo"

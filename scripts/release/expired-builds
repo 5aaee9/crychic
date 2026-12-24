@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Reads lines of a file's upload time (ISO 8601, UTC) and its build, tab-separated,
+# and prints each build a newer build superseded more than a week ago.
+# A client offers the newest build its last check found and checks about daily,
+# so a superseded build's files stay a week for clients acting on an older check.
+set -euo pipefail
+
+if [[ $# != 0 ]]; then
+  echo 'usage: expired-builds <LISTING' >&2
+  exit 2
+fi
+cutoff=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%S)
+successor=
+# Each build's newest upload, newest build first.
+sort -t $'\t' -k2,2 -k1,1r | sort -t $'\t' -s -u -k2,2 | sort -t $'\t' -k1,1r |
+  while IFS=$'\t' read -r time build; do
+    if [[ -n $successor && $successor < $cutoff ]]; then
+      echo "$build"
+    fi
+    successor=$time
+  done

@@ -10,6 +10,7 @@
   sign-android,
   sign-updates,
   publish-feed,
+  expired-builds,
   crychic-unwrapped,
   dist,
 }:
@@ -29,6 +30,7 @@ writeShellApplication {
     sign-android
     sign-updates
     publish-feed
+    expired-builds
   ];
   runtimeEnv = {
     FEED = if versionInfo.channel == "" then "release" else versionInfo.channel;

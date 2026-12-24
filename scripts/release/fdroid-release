@@ -74,6 +74,13 @@ upload() {
     repo/ "$bucket/$remote/repo/" --exclude 'status/*' "$@"
 }
 upload --exclude 'index*' --exclude 'entry.*'
-upload --delete
+upload --delete --exclude 'crychic-*'
+# Clients download from the index they last fetched, so APKs it dropped stay until they expired.
+awk -F '\t' 'NF == 2 { name = $2; sub(/.*\//, "", name); print $1 "\t" name }' listing | expired-builds >expired
+while read -r name; do
+  if [[ ! -e repo/$name ]]; then
+    aws_r2 s3 rm --only-show-errors "$bucket/$remote/repo/$name"
+  fi
+done <expired
 echo "$build $signer" >build
 aws_r2 s3 cp --only-show-errors --cache-control no-cache build "$bucket/$remote/build"

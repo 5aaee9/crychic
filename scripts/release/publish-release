@@ -91,17 +91,26 @@ if [[ $offered == false ]]; then
 fi
 aws_r2 s3 cp --only-show-errors --cache-control 'public, max-age=60' "$work/feed.yaml" "$bucket/$feed.yaml"
 
-# Drop this channel's builds that the feed no longer lists. Beta and stable share pkg/.
+# Drop this channel's builds that the feed no longer lists once they expired. Beta and stable share pkg/.
 listed=$(yq '(.releases // [.]) | .[].version' "$work/feed.yaml")
 grep -qxF -- "$version" <<<"$listed"
-aws_r2 s3 ls "$bucket/$prefix/" | sed -n 's|^ *PRE \(.*\)/$|\1|p' | while read -r old; do
-  case $feed:$old in
-  canary:*) listed_as=$old ;;
-  release:v*-beta.*) continue ;;
-  beta:v*-beta.* | release:v*) listed_as=${old#v} ;;
-  *) continue ;;
-  esac
-  if ! grep -qxF -- "$listed_as" <<<"$listed"; then
-    aws_r2 s3 rm --recursive --only-show-errors "$bucket/$prefix/$old/"
-  fi
-done
+aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$prefix/" \
+  --query 'Contents[].[LastModified,Key]' --output text |
+  while IFS=$'\t' read -r time key; do
+    [[ $key == "$prefix"/*/* ]] || continue
+    old=${key#"$prefix"/}
+    old=${old%%/*}
+    case $feed:$old in
+    canary:*) ;;
+    release:v*-beta.*) continue ;;
+    beta:v*-beta.* | release:v*) ;;
+    *) continue ;;
+    esac
+    printf '%s\t%s\n' "$time" "$old"
+  done | expired-builds | while read -r old; do
+    listed_as=$old
+    if [[ $feed != canary ]]; then listed_as=${old#v}; fi
+    if ! grep -qxF -- "$listed_as" <<<"$listed"; then
+      aws_r2 s3 rm --recursive --only-show-errors "$bucket/$prefix/$old/"
+    fi
+  done
