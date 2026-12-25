@@ -38,6 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.gate.outputs.changed }}
+      base: ${{ steps.canary.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -118,11 +119,12 @@ jobs:
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-contents: write
       # Cachix already has this commit's package, so flake users on canary get a cached build.
-      # Only crychic-ci[bot] may move canary, and only forward.
-      - name: Advance the canary branch
+      # Only crychic-ci[bot] may move canary. The lease rejects the push if canary moved after the gate compared against it.
+      - name: Sync the canary branch
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-        run: git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA:refs/heads/canary"
+          BASE: ${{ needs.gate.outputs.base }}
+        run: git push --force-with-lease="refs/heads/canary:$BASE" "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA:refs/heads/canary"
 
   # F-Droid and Homebrew point at the files the canary job uploads.
   repositories:

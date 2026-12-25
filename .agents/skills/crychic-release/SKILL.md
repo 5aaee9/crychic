@@ -12,7 +12,7 @@ Crychic uses a non-linear release model. `VERSION` at the repository root is the
 | Branch | Channel | `VERSION` | Tagging & Publishing |
 | --- | --- | --- | --- |
 | `main` | Canary | Always `canary` | Push triggers `.github/workflows/ci.yml`; `gate` publishes a Canary only when flake outputs differ from `canary` |
-| `canary` | Canary (flake) | `canary` | Points at the last published Canary commit; only `crychic-ci[bot]` fast-forwards it after Cachix has the package |
+| `canary` | Canary (flake) | `canary` | Points at the last published Canary commit; only `crychic-ci[bot]` moves it, by force push, after Cachix has the package |
 | `beta` | Beta | `X.Y.Z-beta.N` | Each merge advance gets tag `vX.Y.Z-beta.N` at branch tip |
 | `stable-maintenance` | None (staging) | Current `X.Y.Z` (or `canary` until prep) | Cherry-pick target for small fixes; push runs checks only in `ci.yml` |
 | `stable` | Stable | `X.Y.Z` | Each merge advance gets tag `vX.Y.Z` at branch tip |
@@ -22,7 +22,7 @@ There is a single `stable-maintenance` branch maintaining the active stable line
 ## Hard Rules
 
 - **One-way flow**: never merge or rebase `beta`, `stable-maintenance`, or `stable` back into `main`.
-- **canary is CI-only**: never push, merge into, or open pull requests against `canary`. `crychic-ci[bot]` fast-forwards it from `.github/workflows/ci.yml`, and a ruleset blocks everyone else.
+- **canary is CI-only**: never push, merge into, or open pull requests against `canary`. `crychic-ci[bot]` force-pushes it from `.github/workflows/ci.yml` with a lease on the commit the gate compared against, and a ruleset blocks everyone else.
 - **No history rewrites**: never rebase, amend, or force-push published commits on `beta`, `stable-maintenance`, or `stable`.
 - **No auto-update merges on stable**: never merge `auto/update` PRs (from `.github/workflows/update.yml`) into `stable-maintenance` or `stable`; those track upstream and `$fork@crychic`.
 - **No schema upgrades on stable-maintenance**: never cherry-pick commits that bump `settings.db`, `cache.db`, `matrix.db`, `account_tokens`, or other SQLite schema versions / incompatible data semantics onto `stable-maintenance`. `internal/dbguard` blocks database downgrades irreversibly.
