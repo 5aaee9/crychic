@@ -169,6 +169,49 @@ func TestShareKeyStops(t *testing.T) {
 	}
 }
 
+func TestResumeVoiceRetriesUntilAllowed(t *testing.T) {
+	saved := voiceResumeEvery
+	voiceResumeEvery = time.Millisecond
+	t.Cleanup(func() { voiceResumeEvery = saved })
+
+	for name, tc := range map[string]struct {
+		err  error
+		stop func(k *call)
+		want int
+	}{
+		"allowed again": {err: nil, want: 3},
+		"audio closed":  {err: voice.ErrClosed, want: 3},
+		"call ended":    {err: voice.ErrUnavailable, stop: func(k *call) { k.cancel() }, want: 3},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			attempts := 0
+			k := &call{ctl: &Controller{log: zerolog.Nop()}, ctx: ctx, cancel: cancel}
+			k.startVoiceFn = func() error {
+				attempts++
+				if attempts < tc.want {
+					return voice.ErrUnavailable
+				}
+				if tc.stop != nil {
+					tc.stop(k)
+				}
+				return tc.err
+			}
+			done := make(chan struct{})
+			go func() { k.resumeVoice(); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(2 * time.Second):
+				t.Fatal("resumeVoice kept retrying")
+			}
+			if attempts != tc.want {
+				t.Fatalf("attempts = %d, want %d", attempts, tc.want)
+			}
+		})
+	}
+}
+
 func TestWaitLeaves(t *testing.T) {
 	c := &Controller{log: zerolog.Nop()}
 	if !c.waitLeaves(time.Millisecond) {
