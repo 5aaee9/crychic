@@ -58,18 +58,19 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 	matrixSpacesFn := drag.shown
 
 	return dragdrop.Area{
-		Children: []core.Node{core.Scroll{
+		Children: []core.Node{core.View{
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				return core.Style{
-					Width:       core.Pt(uiPt(60)),
+					Width:       core.Pt(core.Insets(cx).Left + uiPt(spaceRailWidth)),
 					Height:      core.Pct(100),
+					PaddingEnv:  core.EnvEdges{Top: core.EnvSafeArea, Left: core.EnvSafeArea},
 					Background:  p.Rail,
 					Borders:     core.Edges{Right: 1},
 					BorderColor: p.Hairline,
 				}
 			},
-			Children: []core.Node{
+			Children: []core.Node{core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
 				core.View{
 					Style: core.Style{
 						Padding:    edgesXY(0, uiPt(10)),
@@ -106,7 +107,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 						a.spaceRailActionButtons(cx),
 					},
 				},
-			},
+			}}},
 		}}}
 }
 

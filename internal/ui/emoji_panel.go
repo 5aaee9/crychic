@@ -81,7 +81,7 @@ func (a *App) closeEmojiPanels() bool {
 }
 
 // emojiPanelHeight is the panel's height: as tall as the keyboard it takes
-// the place of, measured above the bottom safe area the root keeps clear.
+// the place of, measured above the bottom safe area the chat keeps clear.
 func (a *App) emojiPanelHeight(cx *core.Scope) core.Points {
 	h := uiPt(emojiPanelDefaultH)
 	if a.keyboardHeight > 0 {
