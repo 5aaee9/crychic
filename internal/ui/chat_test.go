@@ -427,6 +427,74 @@ func TestNewMessagesPillButton(t *testing.T) {
 	}
 }
 
+func TestNewMessagesPillHighlightFollowsNotifyPolicy(t *testing.T) {
+	st := state.NewStore()
+	rid := id.RoomID("!pill-notify:example.org")
+	base := messageTestTime
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@test:example.org"
+		s.Rooms[rid] = &state.Room{
+			ID: rid, Name: "Test Room", SortingTimestamp: base,
+			UnreadMessages: 10, UnreadNotifs: 10, UnreadMainMessages: 10,
+		}
+		for i := 0; i < 11; i++ {
+			s.Timelines[rid] = append(s.Timelines[rid], &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$m%d", i)),
+				RoomID:     rid,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Timestamp:  base.Add(time.Duration(i) * time.Second),
+				Body:       fmt.Sprintf("Line %d", i),
+			})
+		}
+		s.ReadPositions[rid] = state.ReadPosition{EventID: "$m0", Timestamp: base}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
+	app.Advance(0)
+
+	accent, popover := a.roles().Accent, a.roles().Popover
+	check := func(name string, want core.Color) {
+		t.Helper()
+		if got := app.Find("id:chat-new-messages-pill").Style.Background; got != want {
+			t.Fatalf("%s: new messages pill background = %v, want %v", name, got, want)
+		}
+	}
+	check("notifying room", accent)
+
+	st.WithLock(func(s *state.Store) { s.Rooms[rid].NotifyLevel = state.RoomNotifyMute })
+	a.NotifyStateChanged()
+	app.Advance(0)
+	check("muted room", popover)
+
+	st.WithLock(func(s *state.Store) { s.Rooms[rid].NotifyLevel = state.RoomNotifyMentions })
+	a.NotifyStateChanged()
+	app.Advance(0)
+	check("mentions-only room", popover)
+
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[rid].NotifyLevel = state.RoomNotifyDefault
+		s.Rooms[rid].UnreadNotifs = 0
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+	check("push rules do not notify", popover)
+
+	st.WithLock(func(s *state.Store) { s.Rooms[rid].UnreadNotifs = 10 })
+	a.setRoomNotifyOverride(rid, config.RoomNotifyOff)
+	a.NotifyStateChanged()
+	app.Advance(0)
+	check("device notifications off", popover)
+
+	a.setRoomNotifyOverride(rid, config.RoomNotifyFollow)
+	a.NotifyStateChanged()
+	app.Advance(0)
+	check("device notifications restored", accent)
+}
+
 func TestAutoFollowWhenFewNewMessages(t *testing.T) {
 	st := state.NewStore()
 	rid := id.RoomID("!test:example.org")
