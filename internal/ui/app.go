@@ -1224,7 +1224,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					return core.Style{
 						Width:      core.Pct(100),
 						Height:     core.Pct(100),
-						PaddingEnv: core.EnvAll(core.EnvSafeArea),
 						Background: p.View,
 						Color:      p.Text,
 						FontFamily: a.effectiveUIFontFamily(),
@@ -1331,7 +1330,16 @@ func (a *App) rootContent(cx *core.Scope) core.Node {
 						return core.Show{
 							When: func() bool { return a.startupState.Get() == "ready" },
 							Then: func(cx *core.Scope) core.Node {
-								return core.Show{When: a.onlyLockedAccounts, Then: a.lockedAccountsView, Else: a.loginView}
+								return core.Show{
+									When: a.onlyLockedAccounts,
+									Then: func(cx *core.Scope) core.Node {
+										return core.View{
+											Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0), PaddingEnv: core.EnvAll(core.EnvSafeArea)},
+											Children: []core.Node{a.lockedAccountsView(cx)},
+										}
+									},
+									Else: a.loginView,
+								}
 							},
 							Else: func(cx *core.Scope) core.Node {
 								return core.Show{
@@ -1384,6 +1392,16 @@ func (a *App) rightSidebarOpen() bool {
 		return false
 	}
 	return a.selectedInvite == nil || a.selectedInvite.Get() == ""
+}
+
+// leftPaneRight is what the left pane keeps clear of on its right: the
+// window's edge once the pane fills the window, nothing beside the
+// conversation.
+func (a *App) leftPaneRight() core.EnvInset {
+	if a.isSinglePane() {
+		return core.EnvSafeArea
+	}
+	return core.EnvNone
 }
 
 func (a *App) isSpaceRailCollapsed() bool {
@@ -1520,6 +1538,9 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 			a.selectedInvite.Set("")
 		}
 	})
+	// The panes reach the window's edges, so their colors run on under the
+	// status bar, a display cutout and the home indicator. Each keeps its own
+	// content clear of them.
 	leftShell := func(cx *core.Scope, fullWidth bool) core.Node {
 		return core.View{
 			StyleFunc: func() core.Style {
@@ -1532,7 +1553,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 					st.FlexGrow = 1
 					st.Width = core.Pct(100)
 				} else {
-					st.Width = core.Pt(uiPt(spaceRailWidth) + a.clampedLeftRoomWidth())
+					st.Width = core.Pt(core.Insets(cx).Left + uiPt(spaceRailWidth) + a.clampedLeftRoomWidth())
 					st.FlexShrink = core.NoShrink
 				}
 				return st
@@ -1558,8 +1579,10 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 									pe = core.PointerEventsNone
 								}
 								return core.Style{
-									Direction:     core.Row,
-									Width:         core.Pt(w),
+									Direction: core.Row,
+									// Collapsed, it still keeps the room list
+									// clear of a display cutout.
+									Width:         core.Pt(core.Insets(cx).Left + w),
 									FlexShrink:    core.NoShrink,
 									Height:        core.Pct(100),
 									Overflow:      core.Hidden,
@@ -1577,9 +1600,23 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 						a.roomSidebar(cx),
 					},
 				},
-				a.callBar(cx),
+				core.View{
+					StyleFunc: func() core.Style {
+						return core.Style{
+							FlexShrink: core.NoShrink,
+							PaddingEnv: core.EnvEdges{Left: core.EnvSafeArea, Right: a.leftPaneRight()},
+						}
+					},
+					Children: []core.Node{a.callBar(cx)},
+				},
 				a.userBar(cx),
 			},
+		}
+	}
+	conversation := func(cx *core.Scope, insets core.EnvEdges) core.Node {
+		return core.View{
+			Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, PaddingEnv: insets},
+			Children: []core.Node{a.mainPane(cx)},
 		}
 	}
 
@@ -1658,7 +1695,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				cx,
 				func() bool { return a.activePane.Get() == paneChat },
 				leftShell(cx, true),
-				a.mainPane(cx),
+				conversation(cx, core.EnvAll(core.EnvSafeArea)),
 				pushPopBack{
 					onBack: a.leaveChatOrInvite,
 					canBack: func() bool {
@@ -1680,7 +1717,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					leftShell(cx, false),
 					leftHandle,
-					a.mainPane(cx),
+					conversation(cx, core.EnvEdges{Top: core.EnvSafeArea, Bottom: core.EnvSafeArea}),
 					core.Show{
 						When: rightOpen,
 						Then: func(cx *core.Scope) core.Node {
@@ -1709,7 +1746,9 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 								}
 							}
 							return core.Style{
-								Width:         core.Pt(w),
+								// Closed, it still keeps the conversation
+								// clear of a display cutout.
+								Width:         core.Pt(w + core.Insets(cx).Right),
 								FlexShrink:    core.NoShrink,
 								Height:        core.Pct(100),
 								Overflow:      core.Hidden,
@@ -1743,13 +1782,15 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 		return activePane.Get()
 	}
 	return core.View{
+		TestID: "right-sidebar",
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Width:      core.Pt(a.clampedRightSidebarWidth()),
+				Width:      core.Pt(a.clampedRightSidebarWidth() + core.Insets(cx).Right),
 				FlexShrink: core.NoShrink,
 				Height:     core.Pct(100),
 				Direction:  core.Column,
+				PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea, Right: core.EnvSafeArea, Bottom: core.EnvSafeArea},
 				Background: p.Sidebar,
 			}
 		},
