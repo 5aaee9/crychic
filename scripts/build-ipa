@@ -30,6 +30,17 @@ fi
 
 cd "$root/cmd/crychic"
 
+# nsgo has one icon setting for iOS and macOS, and from nsgo.yaml it would make
+# every macOS build need Xcode too. So give this build the icon under the name
+# nsgo looks for by itself.
+if [[ -e assets ]]; then
+  echo "cmd/crychic/assets already exists" >&2
+  exit 1
+fi
+trap 'rm -rf "$root/cmd/crychic/assets"' EXIT
+mkdir assets
+cp -R "$root/assets/logo/ios/crychic.icon" assets/AppIcon.icon
+
 # The app ID Android uses. nsgo.yaml's is the desktop one.
 go tool nsgo build \
   -target ios \
