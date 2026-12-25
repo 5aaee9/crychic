@@ -33,6 +33,10 @@ type composerRecorder struct {
 	results chan error
 }
 
+func (*composerRecorder) SendSticker(context.Context, id.RoomID, state.CustomEmoji, *matrix.ImageSourcePackRef, matrix.Relation) error {
+	return nil
+}
+
 func (r *composerRecorder) SendGallery(_ context.Context, room id.RoomID, gallery matrix.Gallery) error {
 	r.calls <- composerSendCall{room: room, gallery: gallery}
 	select {

@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/state"
 	"crychic/internal/uiprof"
 )
 
@@ -24,6 +25,18 @@ type composerSender interface {
 	SendText(context.Context, id.RoomID, string, matrix.Relation, bool, []*event.BeeperLinkPreview) error
 	SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error
 	SendGallery(context.Context, id.RoomID, matrix.Gallery) error
+	SendSticker(context.Context, id.RoomID, state.CustomEmoji, *matrix.ImageSourcePackRef, matrix.Relation) error
+}
+
+// composerSender returns what composers send through; nil while signed out.
+func (a *App) composerSender() composerSender {
+	if a.composerSendHook != nil {
+		return a.composerSendHook
+	}
+	if a.matrix == nil {
+		return nil
+	}
+	return a.matrix
 }
 
 // composerCanSend reports whether cs holds something to send to the selected room.
@@ -93,12 +106,9 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		}()
 		return
 	}
-	sender := a.composerSendHook
+	sender := a.composerSender()
 	if sender == nil {
-		if a.matrix == nil {
-			return
-		}
-		sender = a.matrix
+		return
 	}
 	total, active, failed := a.roomUploadReadiness(target)
 	if failed > 0 {

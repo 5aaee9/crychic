@@ -33,6 +33,10 @@ func (r *draftComposerRecorder) SendMedia(context.Context, id.RoomID, *media.Upl
 	return nil
 }
 
+func (*draftComposerRecorder) SendSticker(context.Context, id.RoomID, state.CustomEmoji, *matrix.ImageSourcePackRef, matrix.Relation) error {
+	return nil
+}
+
 func (r *draftComposerRecorder) SendGallery(context.Context, id.RoomID, matrix.Gallery) error {
 	return nil
 }
