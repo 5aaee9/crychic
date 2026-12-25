@@ -28,3 +28,7 @@ func isMobilePlatform(cx *core.Scope) bool {
 	}
 	return false
 }
+
+// canQuit reports whether the app can end itself. On iOS only the user closes
+// an app, so a Quit button there would do nothing.
+func canQuit(cx *core.Scope) bool { return cx.Env().OS() != core.OSIOS }

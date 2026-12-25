@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
@@ -139,6 +140,27 @@ func TestDowngradeBlockedView(t *testing.T) {
 	app.Press("text:Quit")
 	if quitCalls != 1 {
 		t.Fatalf("quitCalls = %d, want 1", quitCalls)
+	}
+}
+
+func TestDowngradeBlockedViewOffersNoQuitOnIOS(t *testing.T) {
+	view := DowngradeBlockedView(DowngradeInfo{CurrentVersion: "0.2.0"}, func() {})
+	app := nsgotest.Start(t, view, nsgotest.Size(402, 874), nsgotest.Environment(core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US"}))
+	app.Find("id:startup-downgrade-view")
+	requireTexts(t, app, "Newer data found")
+	if buttons := app.Query("role:button"); len(buttons) != 0 {
+		t.Fatalf("downgrade view on iOS has %d buttons, want none as an app cannot quit there", len(buttons))
+	}
+}
+
+func TestPassphraseLockedAccountsOfferNoQuitOnIOS(t *testing.T) {
+	_, app := startPassphraseLockedAccount(t, "secret-pass")
+	app.Find(`text:"Quit"`)
+	app.SetEnvironment(core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US"})
+	app.Settle()
+	requireTexts(t, app, "Local data locked", "Unlock")
+	if app.Exists(`text:"Quit"`) {
+		t.Fatal("the page that asks for the passphrase offers to quit on iOS, where an app cannot")
 	}
 }
 
