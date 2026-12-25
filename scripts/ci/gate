@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Writes changed=true to $GITHUB_OUTPUT when HEAD gives flake consumers or publishers
+# anything the published canary commit does not, and changed=false otherwise.
+set -euo pipefail
+
+base_ref=${1:-origin/canary}
+output=${GITHUB_OUTPUT:-/dev/stdout}
+
+decide() {
+  echo "changed=$1" >>"$output"
+  echo "::notice::$2"
+  exit 0
+}
+
+[[ ${FORCE:-false} != true ]] || decide true "forced"
+base=$(git rev-parse --verify --quiet "$base_ref^{commit}") || decide true "$base_ref does not exist yet"
+# Workflows and actions run outside Nix, so their changes are not visible in output paths.
+[[ -z $(git diff --name-only "$base" HEAD -- .github) ]] || decide true ".github changed since $base"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+outputs() {
+  mkdir "$tmp/$1"
+  git archive "$1" | tar -x -C "$tmp/$1"
+  GATE_SRC="$tmp/$1" nix eval --impure --json --file "$(dirname "$0")/outputs.nix" >"$tmp/$1.json"
+}
+outputs "$base" &
+outputs HEAD &
+wait -n
+wait -n
+
+if cmp --silent "$tmp/$base.json" "$tmp/HEAD.json"; then
+  decide false "outputs match $base"
+fi
+# shellcheck disable=SC2016 # jq variables
+nix run --inputs-from . nixpkgs#jq -- -r -n --slurpfile a "$tmp/$base.json" --slurpfile b "$tmp/HEAD.json" \
+  '$a[0] as $x | $b[0] as $y | ($x * $y) | paths(type != "object") as $p | select(($x | getpath($p)) != ($y | getpath($p))) | $p | join(".")'
+decide true "outputs differ from $base"

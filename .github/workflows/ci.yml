@@ -4,6 +4,12 @@ on:
   push:
     branches: [main, stable-maintenance]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Publish a Canary even if no output changed since the canary branch
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -26,20 +32,43 @@ jobs:
   checks:
     uses: ./.github/workflows/checks.yml
 
+  # Main publishes a Canary only when its outputs differ from the canary branch.
+  gate:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.gate.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Fetch the canary branch
+        run: |
+          if git ls-remote --exit-code --heads origin canary; then
+            git fetch --depth=1 origin +refs/heads/canary:refs/remotes/origin/canary
+          fi
+      - uses: ./.github/actions/setup-nix
+      - id: gate
+        env:
+          FORCE: ${{ inputs.force }}
+        run: scripts/ci/gate
+
+  # Pull requests build the package as a check; main pushes it to Cachix for the canary branch.
   package:
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    needs: gate
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.gate.outputs.changed == 'true') }}
     uses: ./.github/workflows/package.yml
     secrets:
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
   dist:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: gate
+    if: needs.gate.outputs.changed == 'true'
     uses: ./.github/workflows/dist.yml
 
-  # Every push to main publishes a Canary build from the artifacts of the dist jobs.
   canary:
-    needs: [guards, checks, dist]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [guards, checks, gate, package, dist]
+    if: needs.gate.outputs.changed == 'true'
     runs-on: ubuntu-latest
     # Shares the feed lock with release.yml because tagged releases can promote into canary.yaml.
     concurrency:
@@ -68,6 +97,18 @@ jobs:
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
         run: '"$(cat publisher)" publish notes.md'
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+      # Cachix already has this commit's package, so flake users on canary get a cached build.
+      # Only crychic-ci[bot] may move canary, and only forward.
+      - name: Advance the canary branch
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: git push "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA:refs/heads/canary"
 
   # F-Droid and Homebrew point at the files the canary job uploads.
   repositories:
