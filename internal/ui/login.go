@@ -182,15 +182,11 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
-		lang := i18n.Language(cx)
+		lang, browser := i18n.Language(cx), a.authBrowser(cx)
 		startLoginWait(waitingBrowser, func(ctx context.Context, _ int) error {
 			return svc.LoginBrowser(ctx, info, func(acceptLang string) matrix.AuthCallbackCopy {
 				return authCallbackCopyFor(lang, acceptLang)
-			}, func(authURL string) {
-				cx.Post(func() {
-					cx.OpenURL(authURL, nil)
-				})
-			})
+			}, browser)
 		}, func() { a.showToast(locales.LoginSignedIn(cx)) }, showError)
 	}
 
@@ -200,15 +196,11 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		if info == nil || !info.SupportsOAuthRegister || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
-		lang := i18n.Language(cx)
+		lang, browser := i18n.Language(cx), a.authBrowser(cx)
 		startLoginWait(waitingBrowser, func(ctx context.Context, _ int) error {
 			return svc.RegisterBrowser(ctx, info, func(acceptLang string) matrix.AuthCallbackCopy {
 				return authCallbackCopyFor(lang, acceptLang)
-			}, func(authURL string) {
-				cx.Post(func() {
-					cx.OpenURL(authURL, nil)
-				})
-			})
+			}, browser)
 		}, func() { a.showToast(locales.RegisterAccountCreated(cx)) }, showError)
 	}
 
