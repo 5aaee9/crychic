@@ -11,7 +11,8 @@ Crychic uses a non-linear release model. `VERSION` at the repository root is the
 
 | Branch | Channel | `VERSION` | Tagging & Publishing |
 | --- | --- | --- | --- |
-| `main` | Canary | Always `canary` | Push triggers `.github/workflows/ci.yml` (`canary` + `linux_repos`) |
+| `main` | Canary | Always `canary` | Push triggers `.github/workflows/ci.yml`; `gate` publishes a Canary only when flake outputs differ from `canary` |
+| `canary` | Canary (flake) | `canary` | Points at the last published Canary commit; only `crychic-ci[bot]` fast-forwards it after Cachix has the package |
 | `beta` | Beta | `X.Y.Z-beta.N` | Each merge advance gets tag `vX.Y.Z-beta.N` at branch tip |
 | `stable-maintenance` | None (staging) | Current `X.Y.Z` (or `canary` until prep) | Cherry-pick target for small fixes; push runs checks only in `ci.yml` |
 | `stable` | Stable | `X.Y.Z` | Each merge advance gets tag `vX.Y.Z` at branch tip |
@@ -21,6 +22,7 @@ There is a single `stable-maintenance` branch maintaining the active stable line
 ## Hard Rules
 
 - **One-way flow**: never merge or rebase `beta`, `stable-maintenance`, or `stable` back into `main`.
+- **canary is CI-only**: never push, merge into, or open pull requests against `canary`. `crychic-ci[bot]` fast-forwards it from `.github/workflows/ci.yml`, and a ruleset blocks everyone else.
 - **No history rewrites**: never rebase, amend, or force-push published commits on `beta`, `stable-maintenance`, or `stable`.
 - **No auto-update merges on stable**: never merge `auto/update` PRs (from `.github/workflows/update.yml`) into `stable-maintenance` or `stable`; those track upstream and `$fork@crychic`.
 - **No schema upgrades on stable-maintenance**: never cherry-pick commits that bump `settings.db`, `cache.db`, `matrix.db`, `account_tokens`, or other SQLite schema versions / incompatible data semantics onto `stable-maintenance`. `internal/dbguard` blocks database downgrades irreversibly.
@@ -28,7 +30,7 @@ There is a single `stable-maintenance` branch maintaining the active stable line
   - `nix/release/publish-feed.nix` exits `3` for an older SemVer line (released on GitHub without entering the feed) and exits `1` if `buildNumber` is not strictly greater than the feed's newest build.
   - `nix/release/flatpak/default.nix` and `nix/release/native/publish.sh` compare `buildNumber` only and skip older builds.
   - Always let cherry-picks and release-prep commits record a fresh committer timestamp newer than the previous release on that channel.
-- **Automated guards**: `scripts/release-guard` enforces no SQLite schema bumps (`schema`), fork `crychic/v<version>` GC tags (`forks`), and pre-tag checks (`preflight`). `.github/workflows/ci.yml` rejects `auto/update` PRs targeting release branches, requires `VERSION=canary` on `main`, and runs `schema` on `stable-maintenance`. `.github/workflows/release.yml` runs `guards` and `checks` before publishing any tag. GitHub rulesets protect `main`, `beta`, `stable-maintenance`, `stable`, `refs/tags/v*`, and fork `refs/tags/crychic/v*` + `stable-maintenance` branches.
+- **Automated guards**: `scripts/release-guard` enforces no SQLite schema bumps (`schema`), fork `crychic/v<version>` GC tags (`forks`), and pre-tag checks (`preflight`). `.github/workflows/ci.yml` rejects `auto/update` PRs targeting release branches, requires `VERSION=canary` on `main`, and runs `schema` on `stable-maintenance`. `.github/workflows/release.yml` runs `guards` and `checks` before publishing any tag. GitHub rulesets protect `main`, `canary`, `beta`, `stable-maintenance`, `stable`, `refs/tags/v*`, and fork `refs/tags/crychic/v*` + `stable-maintenance` branches.
 - **Release commits**: keep `VERSION` changes isolated in `chore: prepare release for v<VERSION>`.
 
 ## Go Fork Maintenance
