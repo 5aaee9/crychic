@@ -1592,19 +1592,21 @@ func matrixLinkInline(link mxlink.Link, text, label string) textview.Inline {
 }
 
 // linkInline renders link as a user or room pill when it is a Matrix link,
-// else as a Custom "link" node.
+// else as a Custom "link" node. A site written without its scheme links
+// over https.
 func linkInline(v textview.Link) textview.Inline {
 	label := inlinePlainText(v.Content)
 	if label == "" {
 		label = v.URL
 	}
-	if link, ok := mxlink.Parse(v.URL); ok {
+	target := matrix.CompleteLinkURL(v.URL)
+	if link, ok := mxlink.Parse(target); ok {
 		return matrixLinkInline(link, label, label)
 	}
 	return textview.Custom{
 		Name:       "link",
 		Text:       label,
-		Attributes: map[string]string{"url": v.URL},
+		Attributes: map[string]string{"url": target},
 	}
 }
 

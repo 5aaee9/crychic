@@ -171,3 +171,22 @@ func TestMarkdownDisplayFlattensColoredSpans(t *testing.T) {
 		t.Fatalf("Markdown() = %q, want %q", got, want)
 	}
 }
+
+func TestHTMLLinksWithoutSchemeOpenOverHTTPS(t *testing.T) {
+	doc := rewriteDocumentLinks(textview.ParseHTML(
+		`<a href="example.org/docs">docs</a> <a href="matrix.to/#/@bob:example.org">Bob</a> <a href="not a link">x</a>`))
+	p, ok := doc.Blocks[0].(textview.Paragraph)
+	if !ok {
+		t.Fatalf("block = %T, want Paragraph", doc.Blocks[0])
+	}
+	var got []string
+	for _, in := range p.Content {
+		if c, ok := in.(textview.Custom); ok {
+			got = append(got, c.Name+":"+c.Attributes["url"]+c.Attributes["user_id"])
+		}
+	}
+	want := []string{"link:https://example.org/docs", "mx_mention:@bob:example.org", "link:not a link"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("custom inlines = %q, want %q", got, want)
+	}
+}

@@ -6,6 +6,7 @@ package matrix
 import (
 	"net/url"
 	"regexp"
+	"strings"
 
 	"mvdan.cc/xurls/v2"
 )
@@ -28,6 +29,19 @@ func webURLOrEmpty(raw string) string {
 		return raw
 	}
 	return ""
+}
+
+// CompleteLinkURL returns the address a link to href opens. Some senders
+// write a site without its scheme, as in example.org/docs or
+// //example.org; such a link opens over https. Any other href stays as
+// written.
+func CompleteLinkURL(href string) string {
+	s := strings.TrimSpace(href)
+	site := strings.TrimPrefix(s, "//")
+	if _, ok := bareSite(site); ok {
+		return "https://" + site
+	}
+	return href
 }
 
 // PlainURLRe matches http(s) URLs in plain text. xurls handles trailing
