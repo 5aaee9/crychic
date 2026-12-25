@@ -7,13 +7,11 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"math"
 	"time"
 
 	"github.com/nsgo-dev/nsgo-media/player"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 	"github.com/rs/zerolog/log"
 	"maunium.net/go/mautrix/id"
 
@@ -24,9 +22,7 @@ import (
 
 const (
 	videoControlsHideDelay = 3 * time.Second
-	videoScrubRailHeight   = float32(4)
 	videoScrubBarHeight    = core.Points(24)
-	videoScrubDragThresh   = float32(3)
 )
 
 // formatMediaDuration writes d as a player does: m:ss, or h:mm:ss from an
@@ -61,20 +57,23 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 			Children: []core.Node{
 				core.View{
 					StyleFunc: func() core.Style {
-						return core.Style{
-							Width:          core.Pt(playSize),
-							Height:         core.Pt(playSize),
-							CornerRadius:   uiPt(999),
-							Background:     a.roles().Popover,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-						}
+						st := a.mediaOverlaySurfaceStyle(uiPt(999))
+						st.Width = core.Pt(playSize)
+						st.Height = core.Pt(playSize)
+						st.AlignItems = core.AlignCenter
+						st.JustifyContent = core.JustifyCenter
+						return st
 					},
 					Children: []core.Node{
 						core.Icon{
 							SVG: lucide.Play(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: playSize * 0.45, Color: a.roles().Text}
+								return core.Style{
+									FontSize: playSize * 0.44,
+									Color:    a.roles().Text,
+									// Optical centering for the right-pointing play triangle.
+									Margin: core.Edges{Left: playSize * 0.06},
+								}
 							},
 						},
 					},
@@ -87,14 +86,12 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 				return core.View{
 					PointerEvents: core.PointerEventsNone,
 					StyleFunc: func() core.Style {
-						return core.Style{
-							Position:     core.Absolute,
-							Right:        core.Pt(uiPt(6)),
-							Bottom:       core.Pt(uiPt(6)),
-							Padding:      edgesXY(uiPt(6), uiPt(2)),
-							CornerRadius: uiPt(6),
-							Background:   a.roles().Popover,
-						}
+						st := a.mediaOverlaySurfaceStyle(uiPt(6))
+						st.Position = core.Absolute
+						st.Right = core.Pt(uiPt(6))
+						st.Bottom = core.Pt(uiPt(6))
+						st.Padding = edgesXY(uiPt(6), uiPt(2.5))
+						return st
 					},
 					Children: []core.Node{
 						core.Text{
@@ -360,13 +357,10 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 										JustifyContent: core.JustifyCenter,
 									},
 									Children: []core.Node{
-										nsui.ProgressRing{
-											Value:         func() float32 { pct, _ := progress(); return pct },
-											Indeterminate: func() bool { _, known := progress(); return !known },
-											Size:          uiPt(36),
-											LineWidth:     uiPt(3),
-											Tint:          func() core.Color { return a.roles().Accent },
-										},
+										a.mediaProgressBadge(
+											func() float32 { pct, _ := progress(); return pct },
+											func() bool { _, known := progress(); return !known },
+										),
 									},
 								},
 							}
@@ -546,12 +540,7 @@ func (a *App) videoPlayerView(cx *core.Scope, src videoSource, onStreamFailed, o
 					JustifyContent: core.JustifyCenter,
 				},
 				Children: []core.Node{
-					nsui.ProgressRing{
-						Indeterminate: func() bool { return true },
-						Size:          uiPt(36),
-						LineWidth:     uiPt(3),
-						Tint:          func() core.Color { return a.roles().Accent },
-					},
+					a.mediaProgressBadge(nil, func() bool { return true }),
 				},
 			}
 		},
@@ -639,7 +628,11 @@ func (a *App) videoPlayerView(cx *core.Scope, src videoSource, onStreamFailed, o
 					if hv.active && !sc.active {
 						hoverFrac = float32(hv.frac)
 					}
-					drawVideoScrubber(d, float32(size.Width), float32(size.Height), playedFrac, hoverFrac, sc.active, a.roles())
+					var bufferedFrac float32
+					if st.Duration > 0 {
+						bufferedFrac = float32(float64(p.Buffered()) / float64(st.Duration))
+					}
+					drawVideoScrubber(d, float32(size.Width), float32(size.Height), playedFrac, bufferedFrac, hoverFrac, sc.active, a.roles())
 				},
 			},
 		},
@@ -817,44 +810,14 @@ func (a *App) videoPlayerView(cx *core.Scope, src videoSource, onStreamFailed, o
 	}
 }
 
-func drawVideoScrubber(d *core.Drawing, w, h, playedFrac, hoverFrac float32, scrubbing bool, pr theme.Roles) {
-	if w <= 0 || h <= 0 {
-		return
-	}
-	playedFrac = min(max(playedFrac, 0), 1)
-	playedX := playedFrac * w
-	hovering := hoverFrac >= 0 && !scrubbing
-	var hoverX float32
-	if hovering {
-		hoverX = min(max(hoverFrac, 0), 1) * w
-	}
-
-	railY := (h - videoScrubRailHeight) / 2
-	railR := videoScrubRailHeight / 2
-	unplayed := pr.FillStrong
-	played := pr.Accent
-
-	d.SetFillColor(unplayed).BeginPath().RoundRect(0, railY, w, videoScrubRailHeight, railR).Fill()
-
-	if hovering && hoverX > playedX {
-		d.Save()
-		d.BeginPath().Rect(playedX, 0, hoverX-playedX, h).Clip()
-		d.SetFillColor(nsui.Mix(unplayed, played, 0.36)).BeginPath().RoundRect(0, railY, w, videoScrubRailHeight, railR).Fill()
-		d.Restore()
-	}
-	if playedX > 0 {
-		d.Save()
-		d.BeginPath().Rect(0, 0, playedX, h).Clip()
-		d.SetFillColor(played).BeginPath().RoundRect(0, railY, w, videoScrubRailHeight, railR).Fill()
-		d.Restore()
-	}
-
-	r := float32(5)
-	if scrubbing {
-		r = 6.5
-	}
-	cx := min(max(playedX, r), max(w-r, r))
-	cy := h / 2
-	d.SetFillColor(pr.Popover).BeginPath().Arc(cx, cy, r+1.5, 0, 2*math.Pi, false).Fill()
-	d.SetFillColor(played).BeginPath().Arc(cx, cy, r, 0, 2*math.Pi, false).Fill()
+func drawVideoScrubber(d *core.Drawing, w, h, playedFrac, bufferedFrac, hoverFrac float32, scrubbing bool, pr theme.Roles) {
+	drawMediaScrubRail(d, w, h, mediaScrubRailSpec{
+		PlayedFrac:   playedFrac,
+		BufferedFrac: bufferedFrac,
+		HoverFrac:    hoverFrac,
+		Scrubbing:    scrubbing,
+		ShowThumb:    true,
+		SurfaceBG:    pr.Popover,
+		Roles:        pr,
+	})
 }
