@@ -28,7 +28,10 @@ pkgs.lib.mapAttrs
     system: target:
     let
       unwrapped = target.crychic-unwrapped.override { forDistribution = true; };
-      callTarget = target.newScope { crychic-unwrapped = unwrapped; };
+      callTarget = target.newScope {
+        crychic-unwrapped = unwrapped;
+        portableFFmpeg = target.callPackage ./linux/ffmpeg.nix { };
+      };
     in
     {
       inherit unwrapped;

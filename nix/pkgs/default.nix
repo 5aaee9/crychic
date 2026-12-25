@@ -12,6 +12,7 @@ final: prev: {
       final.callPackage ./crychic-ffmpeg/windows.nix { }
     else
       final.callPackage ./crychic-ffmpeg/package.nix { };
+  crychic-ffmpeg-portable = final.callPackage ./crychic-ffmpeg/portable.nix { };
 
   # image-webp 0.2.4 in glycin 2.2.3 corrupts animated WebP after background
   # disposal before an opaque lossy frame (image-rs/image-webp#178, fixed in

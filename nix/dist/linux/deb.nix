@@ -3,6 +3,8 @@
   stdenvNoCC,
   dpkg,
   crychic-unwrapped,
+  crychic-ffmpeg-portable,
+  portableFFmpeg,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -15,7 +17,13 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   buildCommand = ''
     root=crychic
-    install -Dm755 ${lib.getExe finalAttrs.passthru.unwrapped} $root/usr/bin/crychic
+    install -Dm755 ${lib.getExe finalAttrs.passthru.unwrapped} $root/opt/crychic/crychic
+    ${portableFFmpeg.install {
+      dir = "$root/opt/crychic";
+      licenses = "$root/usr/share/doc/crychic/ffmpeg";
+    }}
+    mkdir -p $root/usr/bin
+    ln -s /opt/crychic/crychic $root/usr/bin/crychic
     install -Dm644 -t $root/usr/share/applications \
       ${finalAttrs.passthru.unwrapped.desktopItem}/share/applications/*.desktop
     install -Dm644 -t $root/usr/share/metainfo \
@@ -30,7 +38,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       > $root/usr/share/doc/crychic/copyright
 
     mkdir $root/DEBIAN
-    (cd $root && find usr -type f -exec md5sum {} + | sort -k 2 > DEBIAN/md5sums)
+    (cd $root && find opt usr -type f -exec md5sum {} + | sort -k 2 > DEBIAN/md5sums)
     # Debian and Go name these architectures alike.
     substitute ${../../../assets/contrib/debian/control.in} $root/DEBIAN/control \
       --subst-var-by version ${finalAttrs.passthru.unwrapped.versionInfo.debianVersion} \
@@ -42,5 +50,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     dpkg-deb --root-owner-group --build $root $out/crychic.deb
   '';
 
-  passthru.unwrapped = crychic-unwrapped;
+  passthru = {
+    unwrapped = crychic-unwrapped;
+    ffmpeg = crychic-ffmpeg-portable;
+  };
 })

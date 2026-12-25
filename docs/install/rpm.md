@@ -22,7 +22,7 @@ For Beta or Canary, replace `stable` with `beta` or `canary` in the URL.
 
 ## Optional Codecs
 
-The RPM declares weak dependencies for GStreamer plugins, `xdg-desktop-portal`, and `libva` (`libva2` on openSUSE).
+The RPM declares weak dependencies for GStreamer plugins and `xdg-desktop-portal`.
 
 - Fedora / RHEL: install `gstreamer1-plugin-libav` from RPM Fusion if H.264/AAC decoding is needed.
 - openSUSE Tumbleweed: `gstreamer-plugins-libav` is available from the official repository.

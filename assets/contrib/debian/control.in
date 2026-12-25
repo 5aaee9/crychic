@@ -3,9 +3,9 @@ Version: @version@
 Architecture: @architecture@
 Maintainer: Aleksana <me@aleksana.moe>
 Installed-Size: @installedSize@
-Depends: libgtk-4-1 (>= 4.14)
+Depends: libgtk-4-1 (>= 4.14), libva2 (>= 2.21), libva-drm2 (>= 2.21), libdrm2
 Recommends: gstreamer1.0-libav, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, xdg-desktop-portal
-Suggests: libopus0, libva2
+Suggests: libopus0
 Section: net
 Priority: optional
 NSGo-Channel: direct

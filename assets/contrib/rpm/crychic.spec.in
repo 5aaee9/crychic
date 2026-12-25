@@ -4,12 +4,15 @@ Release: 1
 Summary: @description@
 License: AGPL-3.0-or-later
 Requires: gtk4 >= 4.14
+Requires: libva.so.2()(64bit)
+Requires: libva-drm.so.2()(64bit)
+Requires: libdrm.so.2()(64bit)
+Requires: ((libva >= 2.21) or (libva2 >= 2.21))
 Recommends: (gstreamer1-plugins-bad-free or gstreamer-plugins-bad)
 Recommends: (gstreamer1-plugins-base or gstreamer-plugins-base)
 Recommends: (gstreamer1-plugins-good or gstreamer-plugins-good)
 Recommends: xdg-desktop-portal
 Suggests: (opus or libopus0)
-Suggests: (libva or libva2)
 AutoReqProv: no
 %global debug_package %{nil}
 %global __os_install_post %{nil}
@@ -18,6 +21,7 @@ AutoReqProv: no
 %install
 dpkg-deb -x @deb@/crychic.deb %{buildroot}
 %files
+/opt/crychic
 /usr/bin/crychic
 /usr/share/applications/*.desktop
 /usr/share/metainfo/*.xml
