@@ -3,6 +3,7 @@
   callPackage,
   pkgs,
   libopusAttrs ? _: { },
+  openh264Attrs ? _: { },
   libvpxAttrs ? _: { },
   ffmpegArgs ? { },
 }:
@@ -17,7 +18,7 @@ let
   libopus = (static pkgs.libopus { }).overrideAttrs libopusAttrs;
   # Only dav1d's command-line tool uses xxhash.
   dav1d = static pkgs.dav1d { xxhash = null; };
-  openh264 = static pkgs.openh264 { };
+  openh264 = (static pkgs.openh264 { }).overrideAttrs openh264Attrs;
   zlib = pkgs.zlib.override { shared = false; };
   libvpx =
     (pkgs.libvpx.overrideAttrs (old: {

@@ -3,6 +3,8 @@ name: Package
 on:
   workflow_call:
     secrets:
+      ATTIC_TOKEN:
+        required: false
       CACHIX_AUTH_TOKEN:
         required: false
 
@@ -31,13 +33,12 @@ jobs:
       - uses: ./.github/actions/setup-nix
         with:
           reclaim-disk: true
-      - name: Build shared dependencies
-        run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules
-      # The package changes every commit and release, so the hook must not fill the Actions cache with it.
+          attic: true
+          attic-token: ${{ github.event_name != 'pull_request' && secrets.ATTIC_TOKEN || '' }}
       - name: Build package
         id: package
         run: |
-          path=$(nix build --print-build-logs --no-link --print-out-paths --option post-build-hook "" .#crychic)
+          path=$(nix build --print-build-logs --no-link --print-out-paths .#crychic)
           echo "path=$path" >> "$GITHUB_OUTPUT"
       - uses: cachix/cachix-action@v18
         if: github.event_name != 'pull_request'
@@ -46,3 +47,4 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipAddingSubstituter: true
           pathsToPush: ${{ steps.package.outputs.path }}
+          installCommand: nix profile add --inputs-from . nixpkgs#cachix

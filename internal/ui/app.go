@@ -161,13 +161,15 @@ type App struct {
 	memberQuery    *core.Signal[string]
 	composer       *composerState
 	threadComposer *composerState
-	// keyboardHeight is the software keyboard's last height while it was
-	// up, which the mobile emoji panel takes.
-	keyboardHeight core.Points
-	composerFocus  *core.Signal[uint64]     // bumps to focus the main composer input
-	threadRoot     *core.Signal[id.EventID] // open thread of the selected room
-	notifications  notificationTracker
-	selection      messageSelection
+	// keyboardHeightPortrait and keyboardHeightLandscape remember the software
+	// keyboard's last settled height for each orientation, which the mobile
+	// emoji panel matches.
+	keyboardHeightPortrait  core.Points
+	keyboardHeightLandscape core.Points
+	composerFocus           *core.Signal[uint64]     // bumps to focus the main composer input
+	threadRoot              *core.Signal[id.EventID] // open thread of the selected room
+	notifications           notificationTracker
+	selection               messageSelection
 	// batchDelete counts the redactions of a running multi-message delete.
 	batchDelete  *core.Signal[batchDeleteProgress]
 	exportJob    *core.Signal[*messageExportJob]

@@ -198,8 +198,8 @@ func (a *App) messageReactionMenuBar(
 }
 
 // adwMessageContextMenu renders a message right-click popover with the 2x4
-// quick-reaction bar at the top and swaps in place to the full emoji & custom
-// reaction picker when the user clicks "More reactions" ("...").
+// quick-reaction bar at the top and opens the full emoji & custom reaction
+// picker in its own overlay when the user clicks "More reactions" ("...").
 func (a *App) adwMessageContextMenu(
 	cx *core.Scope,
 	style core.Style,
@@ -215,6 +215,7 @@ func (a *App) adwMessageContextMenu(
 	showPicker := core.NewSignal(cx, false)
 	selectionMenu := core.NewSignal(cx, false)
 	menuAnchor := core.NewSignal(cx, core.Point{})
+	pickerAnchor := core.NewSignal(cx, core.Bounds{})
 	consumeOutside := core.NewSignal(cx, false)
 
 	if openAtOut != nil {
@@ -224,6 +225,7 @@ func (a *App) adwMessageContextMenu(
 				return
 			}
 			menuAnchor.Set(pt)
+			pickerAnchor.Set(core.Bounds{Origin: pt})
 			selectionMenu.Set(a.hasSelectedMessages() && m != nil && a.isMessageSelected(m.EventID))
 			showPicker.Set(false)
 			consumeOutside.Set(true)
@@ -235,10 +237,20 @@ func (a *App) adwMessageContextMenu(
 	}
 
 	closeMenu := func() {
-		wasOpen := menuOpen.GetUntracked()
+		wasOpen := menuOpen.GetUntracked() || showPicker.GetUntracked()
 		menuOpen.Set(false)
 		showPicker.Set(false)
+		consumeOutside.Set(false)
 		if wasOpen && onOpenChange != nil {
+			onOpenChange(false, 0)
+		}
+	}
+
+	closePicker := func() {
+		wasOpen := showPicker.GetUntracked()
+		showPicker.Set(false)
+		consumeOutside.Set(false)
+		if wasOpen && !menuOpen.GetUntracked() && onOpenChange != nil {
 			onOpenChange(false, 0)
 		}
 	}
@@ -268,6 +280,7 @@ func (a *App) adwMessageContextMenu(
 				return core.Group{
 					a.messageReactionMenuBar(barCx, msgAt, reactWith, func() {
 						showPicker.Set(true)
+						menuOpen.Set(false)
 					}),
 					a.adwContextMenuSeparator(),
 				}
@@ -276,47 +289,53 @@ func (a *App) adwMessageContextMenu(
 	)
 	normalItems = append(normalItems, items...)
 
-	return base.ContextMenu{
-		Open:                menuOpen.Get,
-		NoLongPress:         noLongPress,
-		AnchorAt:            menuAnchor.Get,
-		ConsumeOutsidePress: consumeOutside.Get,
-		OnOpenChange: func(open bool, r base.Reason) {
-			if open {
-				m := msgAt()
-				if m != nil && m.IsIgnored {
-					return
+	return core.Group{
+		base.ContextMenu{
+			Open:                menuOpen.Get,
+			NoLongPress:         noLongPress,
+			AnchorAt:            menuAnchor.Get,
+			ConsumeOutsidePress: consumeOutside.Get,
+			OnPosition: func(pos core.OverlayPosition) {
+				if pos.Anchor != (core.Bounds{}) {
+					pickerAnchor.Set(pos.Anchor)
 				}
-				selectionMenu.Set(a.hasSelectedMessages() && m != nil && a.isMessageSelected(m.EventID))
-				consumeOutside.Set(r == base.ReasonLongPress)
-			} else {
-				consumeOutside.Set(false)
-			}
-			menuOpen.Set(open)
-			if !open {
-				showPicker.Set(false)
-			}
-			if onOpenChange != nil {
-				onOpenChange(open, r)
-			}
-		},
-		Style:         style,
-		Offset:        uiPt(4),
-		Margin:        uiPt(8),
-		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.94, TranslateY: uiPt(-4)}},
-		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
-		PopupStyleFunc: func() core.Style {
-			p := a.roles()
-			if showPicker.Get() {
+			},
+			OnOpenChange: func(open bool, r base.Reason) {
+				if open {
+					m := msgAt()
+					if m != nil && m.IsIgnored {
+						return
+					}
+					selectionMenu.Set(a.hasSelectedMessages() && m != nil && a.isMessageSelected(m.EventID))
+					consumeOutside.Set(r == base.ReasonLongPress)
+					showPicker.Set(false)
+				} else if !showPicker.GetUntracked() {
+					consumeOutside.Set(false)
+				}
+				menuOpen.Set(open)
+				if onOpenChange != nil && (open || !showPicker.GetUntracked()) {
+					onOpenChange(open, r)
+				}
+			},
+			Style:         style,
+			Offset:        uiPt(4),
+			Margin:        uiPt(8),
+			StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.94, TranslateY: uiPt(-4)}},
+			EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
+			PopupStyleFunc: func() core.Style {
+				p := a.roles()
 				return core.Style{
-					Padding:      core.All(0),
+					MinWidth:     core.Pt(uiPt(208)),
+					MaxWidth:     core.Pt(uiPt(280)),
+					Padding:      core.All(uiPt(5)),
 					CornerRadius: uiPt(10),
 					Background:   p.Popover,
 					BorderWidth:  1,
 					BorderColor:  p.Border,
+					Color:        p.Text,
 					TextAlign:    core.TextAlignStart,
 					FontFamily:   a.effectiveUIFontFamilyOverride(),
-					Overflow:     core.Hidden,
+					Gap:          uiPt(2),
 					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 					Transition: core.Transition{
 						Duration:   140 * time.Millisecond,
@@ -324,94 +343,116 @@ func (a *App) adwMessageContextMenu(
 						Properties: core.TransitionOpacity | core.TransitionTransform,
 					},
 				}
-			}
-			return core.Style{
-				MinWidth:     core.Pt(uiPt(208)),
-				MaxWidth:     core.Pt(uiPt(280)),
-				Padding:      core.All(uiPt(5)),
-				CornerRadius: uiPt(10),
-				Background:   p.Popover,
-				BorderWidth:  1,
-				BorderColor:  p.Border,
-				Color:        p.Text,
-				TextAlign:    core.TextAlignStart,
-				FontFamily:   a.effectiveUIFontFamilyOverride(),
-				Gap:          uiPt(2),
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-				Transition: core.Transition{
-					Duration:   140 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionOpacity | core.TransitionTransform,
-				},
-			}
-		},
-		Trigger: trigger,
-		Children: []core.Node{
-			core.Show{
-				When: showPicker.Get,
-				Then: func(pickerCx *core.Scope) core.Node {
-					return a.emojiPickerPanel(pickerCx, emojiPickerOptions{
-						RoomID: func() id.RoomID {
-							if m := msgAt(); m != nil && m.RoomID != "" {
-								return m.RoomID
-							}
-							return a.selectedRoom.Get()
-						},
-						AllowFreeform:    true,
-						AllowCustomPacks: true,
-						OnCancel:         closeMenu,
-						OnSelect: func(key string) {
-							closeMenu()
-							reactWith(key)
-						},
-					})
-				},
-				Else: func(menuCx *core.Scope) core.Node {
-					return core.Show{
-						When: selectionMenu.Get,
-						Then: func(selCx *core.Scope) core.Node {
-							return core.Group{
-								a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.MsgSelectCopyConversation(selCx) }, func() {
-									closeMenu()
-									a.copySelectedConversation(selCx)
-								}),
-								a.adwContextMenuItemFunc(lucide.Image, func() string { return locales.MsgSelectGenerateImage(selCx) }, func() {
-									closeMenu()
-									a.startExportSelectedMessagesImage(selCx)
-								}),
-								core.Show{
-									When: a.canForwardSelectedMessages,
-									Then: func(fwdCx *core.Scope) core.Node {
-										return a.adwContextMenuItemFunc(lucide.Forward, func() string { return locales.MsgForward(fwdCx) }, func() {
+			},
+			Trigger: trigger,
+			Children: []core.Node{
+				core.Show{
+					When: selectionMenu.Get,
+					Then: func(selCx *core.Scope) core.Node {
+						return core.Group{
+							a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.MsgSelectCopyConversation(selCx) }, func() {
+								closeMenu()
+								a.copySelectedConversation(selCx)
+							}),
+							a.adwContextMenuItemFunc(lucide.Image, func() string { return locales.MsgSelectGenerateImage(selCx) }, func() {
+								closeMenu()
+								a.startExportSelectedMessagesImage(selCx)
+							}),
+							core.Show{
+								When: a.canForwardSelectedMessages,
+								Then: func(fwdCx *core.Scope) core.Node {
+									return a.adwContextMenuItemFunc(lucide.Forward, func() string { return locales.MsgForward(fwdCx) }, func() {
+										closeMenu()
+										a.forwardSelectedMessages()
+									})
+								},
+							},
+							a.adwContextMenuSeparator(),
+							a.adwContextMenuItemFunc(lucide.X, func() string { return locales.MsgSelectCancel(selCx) }, func() {
+								closeMenu()
+								a.clearMessageSelection()
+							}),
+							core.Show{
+								When: a.canDeleteSelectedMessages,
+								Then: func(delCx *core.Scope) core.Node {
+									return core.Group{
+										a.adwContextMenuSeparator(),
+										a.adwContextMenuDestructiveItemFunc(lucide.Trash, func() string { return locales.MsgDelete(delCx) }, func() {
 											closeMenu()
-											a.forwardSelectedMessages()
-										})
-									},
+											a.deleteSelectedMessages(delCx)
+										}),
+									}
 								},
-								a.adwContextMenuSeparator(),
-								a.adwContextMenuItemFunc(lucide.X, func() string { return locales.MsgSelectCancel(selCx) }, func() {
-									closeMenu()
-									a.clearMessageSelection()
-								}),
-								core.Show{
-									When: a.canDeleteSelectedMessages,
-									Then: func(delCx *core.Scope) core.Node {
-										return core.Group{
-											a.adwContextMenuSeparator(),
-											a.adwContextMenuDestructiveItemFunc(lucide.Trash, func() string { return locales.MsgDelete(delCx) }, func() {
-												closeMenu()
-												a.deleteSelectedMessages(delCx)
-											}),
-										}
-									},
-								},
-							}
-						},
-						Else: func(*core.Scope) core.Node {
-							return core.Group(normalItems)
-						},
-					}
+							},
+						}
+					},
+					Else: func(*core.Scope) core.Node {
+						return core.Group(normalItems)
+					},
 				},
+			},
+		},
+		core.Show{
+			When: showPicker.Get,
+			Then: func(pickerCx *core.Scope) core.Node {
+				useBackdrop := core.Untracked(pickerCx, consumeOutside.Get) || core.Untracked(pickerCx, func() bool { return touchInput(pickerCx) })
+				popup := core.Overlay{
+					AnchorBounds: pickerAnchor.Get,
+					Placement:    core.PlaceBottom,
+					Align:        core.AlignStart,
+					Offset:       uiPt(4),
+					Margin:       uiPt(8),
+					HoldToRoom:   true,
+					Role:         core.RoleDialog,
+					TestID:       "message-reaction-picker",
+					OnCancel:     closePicker,
+					StyleFunc: func() core.Style {
+						p := a.roles()
+						return core.Style{
+							Padding:      core.All(0),
+							CornerRadius: uiPt(10),
+							Background:   p.Popover,
+							BorderWidth:  1,
+							BorderColor:  p.Border,
+							TextAlign:    core.TextAlignStart,
+							FontFamily:   a.effectiveUIFontFamilyOverride(),
+							Overflow:     core.Hidden,
+							Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
+						}
+					},
+					Children: []core.Node{
+						a.emojiPickerPanel(pickerCx, emojiPickerOptions{
+							RoomID: func() id.RoomID {
+								if m := msgAt(); m != nil && m.RoomID != "" {
+									return m.RoomID
+								}
+								return a.selectedRoom.Get()
+							},
+							AllowFreeform:    true,
+							AllowCustomPacks: true,
+							OnCancel:         closePicker,
+							OnSelect: func(key string) {
+								closePicker()
+								reactWith(key)
+							},
+						}),
+					},
+				}
+				if !useBackdrop {
+					popup.OnPressOutside = func(core.Point) { closePicker() }
+					return popup
+				}
+				backdrop := core.Overlay{
+					Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0)},
+					Children: []core.Node{
+						core.View{
+							Style:   core.Style{Width: core.Pct(100), Height: core.Pct(100)},
+							NoFocus: true,
+							OnPress: func(core.PressEvent) { closePicker() },
+						},
+					},
+				}
+				return core.Group{backdrop, popup}
 			},
 		},
 	}

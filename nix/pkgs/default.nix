@@ -30,6 +30,24 @@ final: prev: {
       };
     });
 
+  # valgrind 3.28.0's configure aborts when cross compiling (KDE bug 527723,
+  # fixed upstream in 74e91f2). Only cross builds take the patch, so native
+  # builds keep the cached package. Drop once nixpkgs' valgrind ships the fix.
+  valgrind =
+    if final.stdenv.buildPlatform.canExecute final.stdenv.hostPlatform then
+      prev.valgrind
+    else
+      prev.valgrind.overrideAttrs (old: {
+        patches = old.patches ++ [
+          (final.fetchpatch {
+            name = "valgrind-cross-compile-probes.patch";
+            url = "https://sourceware.org/git/?p=valgrind.git;a=patch;h=74e91f2970fc90a76f616c679a81b98e1f303257";
+            excludes = [ "NEWS" ];
+            hash = "sha256-ESIF3kvjtBKT21IY5u9P25oS18gj/Hvw3ZY+SUDWC8s=";
+          })
+        ];
+      });
+
   libdmg-hfsplus = final.callPackage ./libdmg-hfsplus/package.nix { };
   appimage-type2-runtime = final.callPackage ./appimage-type2-runtime/package.nix { };
 }

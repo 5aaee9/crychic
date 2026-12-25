@@ -591,7 +591,7 @@ func TestStickerPickerScrollRecyclingShowsCorrectPacks(t *testing.T) {
 	}
 
 	// Scroll the sticker list down past Personal, Cats, and Dogs into Birds.
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 12; i++ {
 		app.Scroll("id:sticker-picker-list", 120)
 		app.Advance(0)
 	}

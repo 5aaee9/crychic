@@ -20,6 +20,9 @@ let
 in
 (callPackage ./bundled.nix {
   pkgs = pkgsZig;
+  # Zig's linker bypasses the ld-wrapper that adds gtest's rpath, so OpenH264's
+  # tests cannot start.
+  openh264Attrs = _: { doCheck = false; };
   ffmpegArgs = {
     libva = libva-minimal;
     inherit libva-minimal libdrm;

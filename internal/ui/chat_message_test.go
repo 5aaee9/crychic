@@ -175,17 +175,90 @@ func TestMessageContextMenuReactionGridAndPicker(t *testing.T) {
 		t.Fatalf("expected More reactions button in context menu, got %d", len(more))
 	}
 
-	// Clicking More reactions swaps the context menu in place to the full Unicode EmojiPicker.
+	// Clicking More reactions closes the context menu and opens the reaction picker in its own overlay.
 	app.Press("label:More reactions")
 	app.Advance(0)
 	if replies := app.Query("text:Reply"); len(replies) != 0 {
-		t.Fatalf("expected context menu items to swap in place to emoji picker, still found %d Reply", len(replies))
+		t.Fatalf("expected context menu items to close when opening emoji picker, still found %d Reply", len(replies))
 	}
-	if picker := app.Query("role:searchbox"); len(picker) == 0 {
+	picker := app.Find("id:message-reaction-picker")
+	if search := app.Query("role:searchbox"); len(search) == 0 {
 		// Fall back to checking emoji picker's search input or category tabs.
 		if cats := app.Query("label:Smileys & Emotion"); len(cats) == 0 {
-			t.Fatalf("expected in-place EmojiPicker to mount inside context menu popover")
+			t.Fatalf("expected EmojiPicker to mount inside reaction picker overlay")
 		}
+	} else {
+		for p := search[0].Parent; p != nil; p = p.Parent {
+			if p.Kind == nsgotest.KindScroll {
+				t.Fatalf("reaction picker must not be wrapped in an outer scroll view (found KindScroll ancestor)")
+			}
+			if p == picker {
+				break
+			}
+		}
+	}
+}
+
+func TestMessageReactionPickerShrinksWithoutOuterScroll(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!reactshort:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "ReactShort"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$rs1",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			Body:       "Short window target",
+			Timestamp:  t0,
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	a.customEmojiPacksFn = func(id.RoomID) []state.CustomEmojiPack {
+		return []state.CustomEmojiPack{
+			{
+				ID:   "room:short",
+				Name: "Pack",
+				Emojis: []state.CustomEmoji{
+					{Shortcode: "cat", Body: "Cat", URL: "mxc://example.org/cat"},
+				},
+			},
+		}
+	}
+	// Short window so HoldToRoom must clamp the ~403pt picker; its inner list
+	// should shrink rather than overflowing an outer ContextMenu scroll view.
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 380))
+	app.Advance(0)
+
+	app.RightClick("text:Short window target")
+	app.Advance(0)
+	app.Press("label:More reactions")
+	app.Advance(0)
+
+	picker := app.Find("id:message-reaction-picker")
+	if picker.Frame.Size.Height > 380 {
+		t.Fatalf("reaction picker height = %v, want <= 380", picker.Frame.Size.Height)
+	}
+	tab := app.Find("id:emoji-picker-tab-emoji")
+	for p := tab.Parent; p != nil; p = p.Parent {
+		if p.Kind == nsgotest.KindScroll {
+			t.Fatalf("reaction picker tab bar has outer KindScroll ancestor")
+		}
+		if p == picker {
+			break
+		}
+	}
+
+	app.Key("escape")
+	app.Advance(0)
+	if got := app.Query("id:message-reaction-picker"); len(got) != 0 {
+		t.Fatalf("expected Escape to close reaction picker, still found %d", len(got))
 	}
 }
 
