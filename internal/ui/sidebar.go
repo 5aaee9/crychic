@@ -108,6 +108,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 				FlexGrow:   1,
 				MinWidth:   core.Pt(0),
 				Direction:  core.Column,
+				PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea, Right: a.leftPaneRight()},
 				Background: a.roles().Sidebar,
 			}
 		},
@@ -1485,15 +1486,17 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 	}
 
 	return core.View{
+		TestID: "user-bar",
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Height:         core.Pt(uiPt(60)),
+				Height:         core.Pt(uiPt(60) + core.Insets(cx).Bottom),
 				Direction:      core.Row,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifySpaceBetween,
 				Gap:            uiPt(4),
 				Padding:        edgesXY(uiPt(10), 0),
+				PaddingEnv:     core.EnvEdges{Right: a.leftPaneRight(), Bottom: core.EnvSafeArea, Left: core.EnvSafeArea},
 				Background:     p.Rail,
 				Borders:        core.Edges{Top: 1},
 				BorderColor:    p.Hairline,

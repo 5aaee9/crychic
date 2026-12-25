@@ -176,6 +176,7 @@ func renderDowngradeView(cx *core.Scope, roles func() theme.Roles, info Downgrad
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 			Padding:        core.All(uiPt(32)),
+			PaddingEnv:     core.EnvAll(core.EnvSafeArea),
 		},
 		Children: []core.Node{
 			core.View{
@@ -193,6 +194,7 @@ func (a *App) startupView(cx *core.Scope) core.Node {
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 			Padding:        core.All(uiPt(32)),
+			PaddingEnv:     core.EnvAll(core.EnvSafeArea),
 		},
 		Children: []core.Node{
 			core.View{

@@ -451,6 +451,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 				Height:     core.Pct(100),
 				Direction:  core.Column,
 				Overflow:   core.Hidden,
+				PaddingEnv: core.EnvAll(core.EnvSafeArea),
 				Background: a.roles().View,
 			}
 		},
