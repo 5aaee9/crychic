@@ -2,6 +2,9 @@ name: Dist
 
 on:
   workflow_call:
+    secrets:
+      ATTIC_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -46,13 +49,12 @@ jobs:
       - uses: ./.github/actions/setup-nix
         with:
           reclaim-disk: true
-          accept-flake-config: true
-      - name: Build shared dependencies
-        run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules
-      # Packages change every commit and release, so they travel as artifacts and stay out of the Actions cache.
+          attic: true
+          attic-token: ${{ github.event_name != 'pull_request' && secrets.ATTIC_TOKEN || '' }}
+      # Packages change every commit and release, so they travel as artifacts.
       - name: Build packages
         run: |
-          nix build --print-build-logs --no-link --option post-build-hook "" ${{ matrix.targets }}
+          nix build --print-build-logs --no-link ${{ matrix.targets }}
           nix copy --to "file://$RUNNER_TEMP/dist?compression=zstd" ${{ matrix.targets }}
       - uses: actions/upload-artifact@v7
         with:

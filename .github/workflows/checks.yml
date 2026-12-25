@@ -2,6 +2,9 @@ name: Checks
 
 on:
   workflow_call:
+    secrets:
+      ATTIC_TOKEN:
+        required: false
 
 permissions:
   contents: read
@@ -33,7 +36,8 @@ jobs:
       - uses: ./.github/actions/setup-nix
         with:
           reclaim-disk: true
-          accept-flake-config: true
+          attic: true
+          attic-token: ${{ github.event_name != 'pull_request' && secrets.ATTIC_TOKEN || '' }}
       - if: matrix.check == 'flake'
         run: scripts/ci/flake-checks go-lint go-test-core go-test-ui
       - if: matrix.check != 'flake'

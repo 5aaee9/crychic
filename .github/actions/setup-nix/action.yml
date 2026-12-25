@@ -1,12 +1,15 @@
 name: Set up Nix
-description: Install Nix with flakes and the GitHub Actions binary cache.
+description: Install Nix with flakes, optionally with the crychic Attic cache.
 inputs:
   reclaim-disk:
     description: Give the Nix store the runner's whole disk, for jobs that build packages.
     default: "false"
-  accept-flake-config:
-    description: Apply flake.nix's nixConfig, which adds the crychic Cachix cache. Jobs that hold signing or publishing secrets leave it off.
+  attic:
+    description: Substitute from the crychic Attic cache. Jobs that hold signing or publishing secrets leave it off.
     default: "false"
+  attic-token:
+    description: Push what the job adds to the store to the Attic cache, except paths named with this build's version, which change with every commit.
+    default: ""
 runs:
   using: composite
   steps:
@@ -16,8 +19,20 @@ runs:
       with:
         extra-conf: |
           experimental-features = nix-command flakes
-          accept-flake-config = ${{ inputs.accept-flake-config }}
-    - uses: DeterminateSystems/magic-nix-cache-action@v15
+          fallback = true
+          ${{ inputs.attic == 'true' && 'extra-substituters = https://nix-cache.qaq.li/crychic' || '' }}
+          ${{ inputs.attic == 'true' && 'extra-trusted-public-keys = crychic:Y6bqx8sFJLgKMZ0GNqWtRxB/5vdIdsjo2IkXy6Aqp1Y=' || '' }}
+    - if: inputs.attic-token != ''
+      id: version
+      shell: bash
+      run: echo "version=$(nix eval --raw .#crychic-unwrapped.version)" >> "$GITHUB_OUTPUT"
+    # Pulls go through the substituter above, so an unreachable upload endpoint only skips the push.
+    - if: inputs.attic-token != ''
+      uses: ryanccn/attic-action@v0.5.2
       with:
-        use-flakehub: disabled
-        diagnostic-endpoint: ""
+        endpoint: https://upload.nix-cache.qaq.li
+        cache: crychic
+        token: ${{ inputs.attic-token }}
+        inputs-from: .
+        skip-use: true
+        exclude-paths: ${{ steps.version.outputs.version }}

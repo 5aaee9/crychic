@@ -62,8 +62,7 @@ jobs:
         with:
           pattern: ${{ matrix.packages }}
       # Build before any credential is in the environment.
-      # The publisher's closure holds the packages, so the hook must not upload it.
-      - run: nix run --print-build-logs --option post-build-hook "" .#${{ matrix.publisher }} -- --print-path > publisher
+      - run: nix run --print-build-logs .#${{ matrix.publisher }} -- --print-path > publisher
       # Commits made with the app's token are the app's own.
       - if: matrix.publisher == 'homebrew-release'
         uses: actions/create-github-app-token@v3
