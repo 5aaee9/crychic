@@ -2018,6 +2018,8 @@ msgLocationOpenMapLabel: "在地圖中開啟 {location}"
 msgLocationCopyCoordinates: 複製座標
 msgLocationCopiedCoordinates: 已複製座標
 msgOpenHostURL: "開啟 {host}\n{url}"
+msgInvalidLink: 無效的連結
+msgInvalidLinkURL: "無效的連結\n{url}"
 msgCautionDisguisedLink: 某個連結顯示的地址與實際開啟的地址不同
 msgCautionFakeMention: 某個提及顯示的使用者或房間與實際指向的不同
 msgCautionExternalImage: 已阻止來自外部網站的圖片

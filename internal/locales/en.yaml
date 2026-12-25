@@ -2245,6 +2245,10 @@ msgLocationOpenMapLabel: "Open {location} in map"
 msgLocationCopyCoordinates: Copy Coordinates
 msgLocationCopiedCoordinates: Copied coordinates
 msgOpenHostURL: "Open {host}\n{url}"
+msgInvalidLink: Invalid link
+msgInvalidLinkURL:
+  message: "Invalid link\n{url}"
+  description: Tooltip on a message link that opens nothing, such as one with an unsupported scheme; {url} is the address it was written with.
 msgCautionDisguisedLink: A link's text shows a different address than it opens
 msgCautionFakeMention: A mention's text names a different user or room than it links to
 msgCautionExternalImage: An image from an outside site was blocked

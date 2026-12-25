@@ -10,6 +10,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
+
+	"crychic/internal/locales"
 )
 
 func plainTextLinkURLs(body string) []string {
@@ -188,5 +190,22 @@ func TestHTMLLinksWithoutSchemeOpenOverHTTPS(t *testing.T) {
 	want := []string{"link:https://example.org/docs", "mx_mention:@bob:example.org", "link:not a link"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("custom inlines = %q, want %q", got, want)
+	}
+}
+
+func TestInvalidLinkTooltip(t *testing.T) {
+	en := locales.In("en")
+	for in, want := range map[string]string{
+		"not a link":           "Invalid link\nnot a link",
+		"javascript:alert(1)":  "Invalid link\njavascript:alert(1)",
+		"":                     "Invalid link",
+		"mailto:a@example.org": "Open mailto:a@example.org",
+	} {
+		if got := formatLinkHoverTooltip(en, in); got != want {
+			t.Errorf("formatLinkHoverTooltip(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := formatLinkHoverTooltip(locales.In("zh-Hans"), "docs/page"); got != "无效的链接\ndocs/page" {
+		t.Errorf("zh-Hans tooltip = %q", got)
 	}
 }

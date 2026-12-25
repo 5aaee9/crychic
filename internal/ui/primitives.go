@@ -1352,11 +1352,18 @@ func truncateRunes(s string, maxLen int) string {
 }
 
 // formatLinkHoverTooltip returns a clear security tooltip showing the exact
-// destination site and URL that clicking the link will open.
+// destination site and URL that clicking the link will open, or that the
+// link opens nothing.
 func formatLinkHoverTooltip(msgs locales.Messages, rawURL string) string {
 	trimmed := strings.TrimSpace(rawURL)
+	if !isSafeExternalURL(trimmed) {
+		if trimmed == "" {
+			return msgs.MsgInvalidLink()
+		}
+		return msgs.MsgInvalidLinkURL(truncateRunes(trimmed, 100))
+	}
 	u, err := url.Parse(trimmed)
-	if err != nil || u.Scheme == "" {
+	if err != nil {
 		return truncateRunes(trimmed, 100)
 	}
 	scheme := strings.ToLower(u.Scheme)

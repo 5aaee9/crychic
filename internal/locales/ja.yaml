@@ -2020,6 +2020,8 @@ msgLocationOpenMapLabel: "{location} を地図で開く"
 msgLocationCopyCoordinates: 座標をコピー
 msgLocationCopiedCoordinates: 座標をコピーしました
 msgOpenHostURL: "{host} を開く\n{url}"
+msgInvalidLink: 無効なリンク
+msgInvalidLinkURL: "無効なリンク\n{url}"
 msgCautionDisguisedLink: リンクのテキストに表示されているアドレスと、実際のリンク先が異なります。
 msgCautionFakeMention: メンションのテキストに表示されているユーザーまたはルームと、実際のリンク先が異なります。
 msgCautionExternalImage: 外部サイトの画像がブロックされました。
