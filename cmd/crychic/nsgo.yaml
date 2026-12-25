@@ -14,6 +14,9 @@ apple:
     # Localized by the catalogs' message of the same key.
     NSCameraUsageDescription: Crychic uses the camera for video calls.
     NSMicrophoneUsageDescription: Crychic uses the microphone for voice calls and voice messages.
+    # iOS refuses to save an image to the photo library without it.
+    NSPhotoLibraryAddUsageDescription: Crychic adds the images you save to your photo library.
+    NSLocalNetworkUsageDescription: Crychic uses the local network to reach homeservers on it and to connect calls directly.
     # Without it iOS suspends the app, and the call it is in, as soon as another app is in front.
     UIBackgroundModes: [audio]
 windows:

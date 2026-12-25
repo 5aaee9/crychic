@@ -1927,6 +1927,8 @@ chatCancelEditTooltip: 取消編輯（Esc）
 chatAttachTooltip: 新增
 NSCameraUsageDescription: Crychic 使用攝像頭進行視訊通話和掃描二維碼。
 NSMicrophoneUsageDescription: Crychic 使用麥克風進行語音通話和錄製語音訊息。
+NSPhotoLibraryAddUsageDescription: Crychic 會將你儲存的圖片新增至「照片」。
+NSLocalNetworkUsageDescription: Crychic 使用區域網路連線至同一網路中的主伺服器，並在通話時直接與對方連線。
 chatVoiceRecord: 錄製語音訊息
 chatVoiceDiscard: 丟棄錄音
 chatVoiceSend: 傳送語音訊息

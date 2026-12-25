@@ -2128,6 +2128,12 @@ NSCameraUsageDescription: Crychic uses the camera for video calls and for scanni
 NSMicrophoneUsageDescription:
   message: Crychic uses the microphone for voice calls and voice messages.
   description: Why the app asks for the microphone, shown in the system's permission prompt on macOS and iOS.
+NSPhotoLibraryAddUsageDescription:
+  message: Crychic adds the images you save to your photo library.
+  description: Why the app asks to add to the photo library, shown in the system's permission prompt on iOS. The user has just chosen to save an image from a chat.
+NSLocalNetworkUsageDescription:
+  message: Crychic uses the local network to reach homeservers on it and to connect calls directly.
+  description: Why the app asks to connect to devices on the local network, shown in the system's permission prompt on iOS. Calls connect the participants' devices directly when they are on the same network.
 chatVoiceRecord: Record voice message
 chatVoiceDiscard: Discard recording
 chatVoiceSend: Send voice message

@@ -1929,6 +1929,8 @@ chatCancelEditTooltip: 編集をキャンセル（Esc）
 chatAttachTooltip: 追加
 NSCameraUsageDescription: Crychic はビデオ通話と QR コードのスキャンにカメラを使用します。
 NSMicrophoneUsageDescription: Crychic は音声通話とボイスメッセージでマイクを使用します。
+NSPhotoLibraryAddUsageDescription: Crychic は保存した画像を「写真」に追加します。
+NSLocalNetworkUsageDescription: Crychic は同じネットワーク上のホームサーバーへの接続と、通話相手との直接通信にローカルネットワークを使用します。
 chatVoiceRecord: ボイスメッセージを録音
 chatVoiceDiscard: 録音を破棄
 chatVoiceSend: ボイスメッセージを送信

@@ -1927,6 +1927,8 @@ chatCancelEditTooltip: 取消编辑（Esc）
 chatAttachTooltip: 添加
 NSCameraUsageDescription: Crychic 使用摄像头进行视频通话和扫描二维码。
 NSMicrophoneUsageDescription: Crychic 使用麦克风进行语音通话和录制语音消息。
+NSPhotoLibraryAddUsageDescription: Crychic 会将你保存的图片添加到“照片”。
+NSLocalNetworkUsageDescription: Crychic 使用本地网络连接同一网络中的主服务器，并在通话时直接连接对方。
 chatVoiceRecord: 录制语音消息
 chatVoiceDiscard: 丢弃录音
 chatVoiceSend: 发送语音消息
