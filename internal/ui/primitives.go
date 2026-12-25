@@ -535,7 +535,17 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		} else {
 			children = append(children, headerBar)
 		}
-		children = append(children, spec.Body...)
+		if spec.Height > 0 || spec.SizeFunc != nil || spec.MobileFullScreen {
+			children = append(children, spec.Body...)
+		} else {
+			// A card as tall as its content scrolls it where the window is
+			// too short, so the footer stays in reach.
+			children = append(children, core.Scroll{
+				Style:    core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+				Behavior: core.ScrollBehavior{NoBounces: true, KeyboardShouldPersistTaps: core.KeyboardTapsHandled},
+				Children: spec.Body,
+			})
+		}
 	}
 	if len(spec.Footer) > 0 {
 		footerBar := core.View{
@@ -629,7 +639,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 					JustifyContent: core.JustifyCenter,
 				}
 				if spec.FullScreen == nil && !spec.MobileFullScreen {
-					s.Padding = core.All(uiPt(24))
+					s.Padding = core.Edges{Left: uiPt(24), Right: uiPt(24)}
 				}
 				return s
 			}(),
@@ -719,6 +729,13 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				win := cx.Env().Window()
 				maxW := max(uiPt(core.Points(240)), win.Width-uiPt(48))
 				maxH := max(uiPt(core.Points(200)), win.Height-uiPt(48))
+				// A software keyboard leaves the card the space between it and
+				// the status bar.
+				margin := core.EnvEdges{Bottom: core.EnvKeyboard}
+				if keyboard := cx.Env().KeyboardHeight(); keyboard > 0 {
+					margin.Top = core.EnvSafeArea
+					maxH = max(uiPt(core.Points(120)), win.Height-core.Insets(cx).Top-keyboard-uiPt(16))
+				}
 				if spec.MaxHeight > 0 && spec.MaxHeight < maxH {
 					maxH = spec.MaxHeight
 				}
@@ -730,6 +747,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 					Width:        core.Pt(w),
 					MaxWidth:     core.Pt(maxW),
 					MaxHeight:    core.Pt(maxH),
+					MarginEnv:    margin,
 					FlexShrink:   core.NoShrink,
 					Direction:    core.Column,
 					CornerRadius: uiPt(16),
