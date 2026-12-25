@@ -132,6 +132,9 @@ func main() {
 				Str("platform", runtime.GOOS+"/"+runtime.GOARCH).
 				Msg("Logging to file")
 		}
+		if err := config.ExcludeFromBackup(dirs); err != nil {
+			log.Warn().Err(err).Msg("Failed to keep local data out of device backups")
+		}
 
 		blockOnDowngrade := func(err error) bool {
 			info, ok := ui.DowngradeInfoFromError(err, crychic.Version)
