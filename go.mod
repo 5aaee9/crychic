@@ -115,7 +115,7 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261225045335-a82956574a48
+replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261225144055-0525c1dae7ab
 
 replace github.com/liustack/sqlite => github.com/crychic-dev/sqlite v0.0.0-20261224055955-5132bcf7e0c7
 
@@ -138,4 +138,4 @@ replace go.opentelemetry.io/otel => ./internal/stub/otel
 
 replace gopkg.in/yaml.v3 => ./internal/stub/yaml
 
-replace github.com/nsgo-dev/nsgo-media => github.com/crychic-dev/nsgo-media v0.0.0-20261225062807-26bd759ec254
+replace github.com/nsgo-dev/nsgo-media => github.com/crychic-dev/nsgo-media v0.0.0-20261225125924-455bc7e40c08
