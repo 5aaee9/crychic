@@ -84,6 +84,27 @@ func TestIncomingCallCard(t *testing.T) {
 	}
 }
 
+// The card is placed in the whole window, which on a phone reaches under the
+// status bar and, held sideways, the camera.
+func TestIncomingCallCardClearsSafeArea(t *testing.T) {
+	_, app := newCallTestApp(t, func(s *state.Store) {
+		s.IncomingCalls["!call:example.org"] = state.IncomingCall{
+			RoomID: "!call:example.org", InviteID: "$i", Sender: "@a:example.org", Name: "Alice",
+			RoomName: "Standup", Until: time.Now().Add(time.Minute),
+		}
+	})
+	before := app.Find("id:incoming-call").WindowFrame()
+	app.SetEnvironment(core.Environment{Locale: "en-US", OS: core.OSAndroid, SafeArea: core.Edges{Top: 62, Right: 59, Left: 59}})
+	app.Settle()
+	after := app.Find("id:incoming-call").WindowFrame()
+	if dx, dy := after.Origin.X-before.Origin.X, after.Origin.Y-before.Origin.Y; dx != -59 || dy != 62 {
+		t.Fatalf("card moved by (%v, %v), want it to clear the safe area by (-59, 62)", dx, dy)
+	}
+	if after.Size != before.Size {
+		t.Fatalf("card size = %v, want %v as without a safe area", after.Size, before.Size)
+	}
+}
+
 func TestCallBarShowsFailure(t *testing.T) {
 	a, app := newCallTestApp(t, nil)
 	app.Post(func() {

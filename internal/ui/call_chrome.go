@@ -411,7 +411,15 @@ func (a *App) incomingCallOverlay(cx *core.Scope) core.Node {
 			return core.Overlay{
 				Topmost:       true,
 				PointerEvents: core.PointerEventsBoxNone,
-				Style:         core.Style{Top: core.Pt(uiPt(16)), Right: core.Pt(uiPt(16)), Width: core.Pt(uiPt(336)), MaxWidth: core.Pct(92), Gap: uiPt(8)},
+				StyleFunc: func() core.Style {
+					// An overlay's place is in the whole window, under the
+					// status bar too.
+					safe := core.Insets(cx)
+					return core.Style{
+						Top: core.Pt(safe.Top + uiPt(16)), Right: core.Pt(safe.Right + uiPt(16)),
+						Width: core.Pt(uiPt(336)), MaxWidth: core.Pct(92), Gap: uiPt(8),
+					}
+				},
 				Children: []core.Node{
 					core.Each(a.incomingCalls, func(c state.IncomingCall) id.EventID { return c.InviteID }, a.incomingCallCard),
 				},
