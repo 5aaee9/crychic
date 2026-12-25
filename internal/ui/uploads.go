@@ -202,6 +202,22 @@ func (a *App) takePhotoAndUpload(cx *core.Scope, cs *composerState) {
 	})
 }
 
+// pickMediaAndUpload shows the system's photo picker and uploads the photos
+// and videos picked into the room cs writes to.
+func (a *App) pickMediaAndUpload(cx *core.Scope, cs *composerState) {
+	target := a.composerTargetOf(cs)
+	if target.Room == "" {
+		return
+	}
+	cx.PickMedia(core.PickMediaOptions{Multiple: true}, func(files []core.File, err error) {
+		if err != nil {
+			a.showToast(locales.ComposerPhotoLibraryFailed(cx))
+			return
+		}
+		a.enqueueUploads(target, files)
+	})
+}
+
 // inferFileMIME returns a file's MIME type by mediacodec.FileMIME's rule,
 // reading the extension from path when name has none.
 func inferFileMIME(name, path, existing string, sample []byte) string {
