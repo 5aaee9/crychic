@@ -360,7 +360,7 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 	go func() {
 		defer cancel()
 		res, err := rec.finish()
-		if err == nil && res.Duration < minVoiceDuration {
+		if errors.Is(err, voicemsg.ErrEmpty) || err == nil && res.Duration < minVoiceDuration {
 			err = errVoiceTooShort
 		}
 		var media *media.UploadedMedia
@@ -373,6 +373,8 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 		if err == nil || errors.Is(err, errVoiceTooShort) {
 			_ = os.Remove(rec.path)
 		}
+		// Read before the deferred cancel, which would make every send look aborted.
+		aborted := ctx.Err() != nil
 		cx.Post(func() {
 			current := cs.recorder == rec
 			if current && (err == nil || errors.Is(err, errVoiceTooShort)) {
@@ -386,7 +388,7 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 				}
 			case errors.Is(err, errVoiceTooShort):
 				a.showToast(locales.ChatVoiceTooShort(cx))
-			case ctx.Err() != nil:
+			case aborted:
 			default:
 				// A composer that left the room cannot offer the
 				// recording again.
