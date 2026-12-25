@@ -9,6 +9,8 @@
   stdenvNoCC,
   squashfsTools,
   crychic-unwrapped,
+  crychic-ffmpeg-portable,
+  portableFFmpeg,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -24,6 +26,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     unwrapped = crychic-unwrapped;
     runtime = appimage-type2-runtime;
+    ffmpeg = crychic-ffmpeg-portable;
   };
 
   buildCommand = ''
@@ -33,6 +36,12 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     plugins=$libdir/gstreamer-1.0
     gio=$libdir/gio/modules
     mkdir -p "$plugins" "$gio"
+    # AppRun starts crychic through the bundled ld.so, which the kernel then
+    # reports as the executable, so nsgo-media looks for FFmpeg beside it.
+    ${portableFFmpeg.install {
+      dir = "$libdir";
+      licenses = "$root/share/licenses/crychic-ffmpeg";
+    }}
     install -m755 ${crychic.gioModulesPath}/libgiognutls.so "$gio/"
     cp -rL ${buildPackages.xkeyboard-config}/share/X11 "$root/share/"
     cp -rL ${crychic.gsettingsPath}/glib-2.0 "$root/share/"
@@ -55,7 +64,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     done
 
     libs=()
-    for dir in ${lib.escapeShellArgs (map (p: "${lib.getLib p}/lib") crychic.runtimeLibs)}; do
+    # The portable FFmpeg above replaces the system's crychic-ffmpeg.
+    for dir in ${
+      lib.escapeShellArgs (map (p: "${lib.getLib p}/lib") (lib.remove crychic.ffmpeg crychic.runtimeLibs))
+    }; do
       for so in "$dir"/*.so.*[0-9]; do
         case "$so" in
           # Glycin must match the host's sandbox helper and loader configuration.
