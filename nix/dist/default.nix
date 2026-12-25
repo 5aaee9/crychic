@@ -91,6 +91,6 @@ pkgs.lib.mapAttrs
             "platform-tools"
           ];
       };
-      overlays = pkgs.overlays ++ [ (import ./android/ndk-target.nix) ];
+      inherit (pkgs) overlays;
     };
   }
