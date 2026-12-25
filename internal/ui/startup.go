@@ -163,11 +163,13 @@ func renderDowngradeView(cx *core.Scope, roles func() theme.Roles, info Downgrad
 				}
 			},
 		},
-		nsui.Button{
+	}
+	if canQuit(cx) {
+		children = append(children, nsui.Button{
 			TextFunc: func() string { return locales.CommonQuit(cx) },
 			OnPress:  quit,
 			Style:    core.Style{Height: core.Pt(uiPt(34)), CornerRadius: uiPt(8), Margin: core.Edges{Top: uiPt(6)}},
-		},
+		})
 	}
 	return core.View{
 		TestID: "startup-downgrade-view",

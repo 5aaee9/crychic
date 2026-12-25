@@ -890,7 +890,12 @@ func (a *App) lockedAccountsView(cx *core.Scope) core.Node {
 	actions := core.View{
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: uiPt(10), Margin: core.Edges{Top: uiPt(4)}},
 		Children: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonQuit(cx) }, adwButtonRegular, cx.Quit),
+			core.Show{
+				When: func() bool { return canQuit(cx) },
+				Then: func(cx *core.Scope) core.Node {
+					return a.adwCompactButton(cx, func() string { return locales.CommonQuit(cx) }, adwButtonRegular, cx.Quit)
+				},
+			},
 			core.Show{
 				When: a.passphraseLocked,
 				Then: func(cx *core.Scope) core.Node {
