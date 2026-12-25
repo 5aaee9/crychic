@@ -145,7 +145,7 @@ func (s *Service) ReloginPassword(ctx context.Context, password string) error {
 
 // ReloginBrowser signs this account in again in the browser (OAuth 2.0 or
 // SSO), on the device it already has.
-func (s *Service) ReloginBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string)) error {
+func (s *Service) ReloginBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, browser AuthBrowser) error {
 	if !s.canRelogin() {
 		return ErrReloginUnavailable
 	}
@@ -156,7 +156,7 @@ func (s *Service) ReloginBrowser(ctx context.Context, info *LoginInfo, copyFn fu
 	if err != nil {
 		return err
 	}
-	return s.browserSignIn(s.log.WithContext(ctx), info, copyFn, openURL, existingSessionTarget{s: s, oauth: cli})
+	return s.browserSignIn(s.log.WithContext(ctx), info, copyFn, browser, existingSessionTarget{s: s, oauth: cli})
 }
 
 // finishRelogin clears the ended session and starts the account again.

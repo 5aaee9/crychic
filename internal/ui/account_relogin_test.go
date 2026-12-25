@@ -37,7 +37,7 @@ func (f *fakeRelogin) ReloginPassword(_ context.Context, password string) error 
 	return f.err
 }
 
-func (f *fakeRelogin) ReloginBrowser(context.Context, *matrix.LoginInfo, func(string) matrix.AuthCallbackCopy, func(string)) error {
+func (f *fakeRelogin) ReloginBrowser(context.Context, *matrix.LoginInfo, func(string) matrix.AuthCallbackCopy, matrix.AuthBrowser) error {
 	return nil
 }
 

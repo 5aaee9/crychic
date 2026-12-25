@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -54,11 +55,16 @@ func TestBrowserSignInRejectsNonWebURLs(t *testing.T) {
 	for _, useOAuth := range []bool{true, false} {
 		info := &LoginInfo{SupportsSSO: true, SupportsOAuth: useOAuth, HomeserverURL: "smb://example.org"}
 		target := callbackTarget{authURL: "ms-settings:privacy"}
-		err := new(Service).browserSignIn(t.Context(), info, nil, func(string) {
-			t.Fatal("unexpected browser launch")
-		}, target)
-		if err == nil {
-			t.Fatal("expected invalid URL error")
+		for name, browser := range map[string]AuthBrowser{
+			"browser": {Open: func(string) { t.Error("unexpected browser launch") }},
+			"session": {Session: func(context.Context, string, string) (string, error) {
+				t.Error("unexpected sign-in session")
+				return "", nil
+			}},
+		} {
+			if err := new(Service).browserSignIn(t.Context(), info, nil, browser, target); err == nil {
+				t.Fatalf("%s: expected invalid URL error", name)
+			}
 		}
 	}
 }
@@ -107,7 +113,7 @@ func TestBrowserCallbackIgnoresUnrelatedRequests(t *testing.T) {
 				visit(redirect)
 				visit(redirect + "?loginToken=valid")
 			}
-			err := new(Service).browserSignIn(ctx, info, nil, open, callbackTarget{})
+			err := new(Service).browserSignIn(ctx, info, nil, AuthBrowser{Open: open}, callbackTarget{})
 			if flow == "OAuth cancellation" {
 				if err == nil || err.Error() != "cancelled" {
 					t.Fatalf("expected cancellation, got %v", err)
@@ -116,6 +122,126 @@ func TestBrowserCallbackIgnoresUnrelatedRequests(t *testing.T) {
 				t.Fatalf("expected token exchange, got %v", err)
 			}
 		})
+	}
+}
+
+// Servers refuse a client whose logo or redirect scheme belongs to another host
+// than its ClientURI.
+func TestAuthClientURIsShareHost(t *testing.T) {
+	host := func(raw string) string {
+		u, err := url.Parse(raw)
+		if err != nil || u.Scheme != "https" || u.Hostname() == "" {
+			t.Fatalf("servers refuse the address %q", raw)
+		}
+		return u.Hostname()
+	}
+	for _, redirect := range []authRedirect{loopbackRedirect{}, sessionRedirect{}} {
+		client := redirect.client()
+		home := host(client.ClientURI)
+		if client.LogoURI != "" && !strings.HasSuffix("."+host(client.LogoURI), "."+home) {
+			t.Errorf("%T: servers refuse the logo %q of a client at %q", redirect, client.LogoURI, client.ClientURI)
+		}
+		scheme, _, _ := strings.Cut(client.RedirectURIs[0], ":")
+		if scheme == "http" {
+			continue
+		}
+		labels := strings.Split(home, ".")
+		slices.Reverse(labels)
+		if prefix := strings.Join(labels, ".") + "."; !strings.HasPrefix(scheme, prefix) {
+			t.Errorf("%T: servers refuse the scheme %q, which does not start with %q", redirect, scheme, prefix)
+		}
+	}
+}
+
+// registeringTarget records the redirect URI the OAuth client registers.
+type registeringTarget struct {
+	callbackTarget
+	registered *[]string
+}
+
+func (target registeringTarget) registerClient(_ context.Context, _ string, meta oauth.ClientMetadata) (*oauth.ClientMetadata, error) {
+	*target.registered = meta.RedirectURIs
+	return &meta, nil
+}
+
+func TestSignInSessionOAuth(t *testing.T) {
+	const redirect = AuthRedirectScheme + ":/callback"
+	refused := errors.New("the session did not open")
+	for _, tc := range []struct {
+		name     string
+		callback string
+		err      error
+		want     string
+	}{
+		{name: "code", callback: redirect + "?state=expected&code=valid", want: errCallbackAccepted.Error()},
+		{name: "refused by the server", callback: redirect + "?state=expected&error=access_denied&error_description=Not+today", want: "Not today"},
+		{name: "wrong state", callback: redirect + "?state=wrong&code=valid", want: "state mismatch"},
+		{name: "no code", callback: redirect + "?state=expected", want: "no code"},
+		{name: "other path", callback: AuthRedirectScheme + ":/other?state=expected&code=valid", want: "state mismatch"},
+		{name: "other scheme", callback: "com.example:/callback?state=expected&code=valid", want: "state mismatch"},
+		{name: "unreadable", callback: redirect + "?state=expected&code=valid%zz\x7f", want: "state mismatch"},
+		{name: "closed by the user", err: context.Canceled, want: context.Canceled.Error()},
+		{name: "failed", err: refused, want: refused.Error()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var registered []string
+			browser := AuthBrowser{Session: func(_ context.Context, pageURL, path string) (string, error) {
+				if pageURL != "https://example.org/authorize" || path != "/callback" {
+					t.Errorf("session shows %q and catches %q", pageURL, path)
+				}
+				return tc.callback, tc.err
+			}}
+			target := registeringTarget{callbackTarget{authURL: "https://example.org/authorize"}, &registered}
+			copyFn := func(string) AuthCallbackCopy {
+				return AuthCallbackCopy{StateMismatch: "state mismatch", MissingCode: "no code"}
+			}
+			err := new(Service).browserSignIn(t.Context(), &LoginInfo{SupportsOAuth: true}, copyFn, browser, target)
+			if err == nil || !strings.HasSuffix(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+			if !slices.Equal(registered, []string{redirect}) {
+				t.Fatalf("registered %q, want %q", registered, redirect)
+			}
+		})
+	}
+}
+
+func TestSignInSessionSSO(t *testing.T) {
+	info := &LoginInfo{HomeserverURL: "https://example.org", SupportsSSO: true}
+	copyFn := func(string) AuthCallbackCopy {
+		return AuthCallbackCopy{StateMismatch: "state mismatch", MissingToken: "no token"}
+	}
+	paths := map[string]bool{}
+	for _, tc := range []struct {
+		name   string
+		answer func(redirect string) string
+		want   string
+	}{
+		{"token", func(redirect string) string { return redirect + "?loginToken=valid" }, errCallbackAccepted.Error()},
+		{"no token", func(redirect string) string { return redirect }, "no token"},
+		{"guessed path", func(string) string { return AuthRedirectScheme + ":/callback?loginToken=valid" }, "state mismatch"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			browser := AuthBrowser{Session: func(_ context.Context, pageURL, path string) (string, error) {
+				paths[path] = true
+				u, err := url.Parse(pageURL)
+				if err != nil {
+					return "", err
+				}
+				redirect := u.Query().Get("redirectUrl")
+				if redirect != AuthRedirectScheme+":"+path {
+					t.Errorf("the server redirects to %q, but the session catches %q", redirect, path)
+				}
+				return tc.answer(redirect), nil
+			}}
+			err := new(Service).browserSignIn(t.Context(), info, copyFn, browser, callbackTarget{})
+			if err == nil || !strings.HasSuffix(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want %q", err, tc.want)
+			}
+		})
+	}
+	if len(paths) != 3 {
+		t.Fatalf("sign-ins share a callback path: %v", paths)
 	}
 }
 

@@ -28,7 +28,7 @@ type fakeLoginAuth struct {
 	availFn         func(ctx context.Context, homeserverURL, username string) error
 	registerFn      func(ctx context.Context, req matrix.RegisterRequest) error
 	registerGuestFn func(ctx context.Context, homeserverURL string) error
-	regBrowser      func(ctx context.Context, info *matrix.LoginInfo, copyFn func(string) matrix.AuthCallbackCopy, openURL func(string)) error
+	regBrowser      func(ctx context.Context, info *matrix.LoginInfo, copyFn func(string) matrix.AuthCallbackCopy, browser matrix.AuthBrowser) error
 	tokenFn         func(ctx context.Context, info *matrix.LoginInfo, token string) error
 
 	availCalls    []string
@@ -46,7 +46,7 @@ func (f *fakeLoginAuth) Login(context.Context, string, string, string) error {
 	return nil
 }
 
-func (f *fakeLoginAuth) LoginBrowser(context.Context, *matrix.LoginInfo, func(string) matrix.AuthCallbackCopy, func(string)) error {
+func (f *fakeLoginAuth) LoginBrowser(context.Context, *matrix.LoginInfo, func(string) matrix.AuthCallbackCopy, matrix.AuthBrowser) error {
 	return nil
 }
 
@@ -61,9 +61,9 @@ func (f *fakeLoginAuth) LoginWithToken(ctx context.Context, info *matrix.LoginIn
 	return nil
 }
 
-func (f *fakeLoginAuth) RegisterBrowser(ctx context.Context, info *matrix.LoginInfo, copyFn func(string) matrix.AuthCallbackCopy, openURL func(string)) error {
+func (f *fakeLoginAuth) RegisterBrowser(ctx context.Context, info *matrix.LoginInfo, copyFn func(string) matrix.AuthCallbackCopy, browser matrix.AuthBrowser) error {
 	if f.regBrowser != nil {
-		return f.regBrowser(ctx, info, copyFn, openURL)
+		return f.regBrowser(ctx, info, copyFn, browser)
 	}
 	return nil
 }
@@ -493,8 +493,8 @@ func TestRegisterOAuthBrowserAndNarrowDualMode(t *testing.T) {
 					SupportsRegister:      false,
 				}, nil
 			},
-			regBrowser: func(ctx context.Context, _ *matrix.LoginInfo, _ func(string) matrix.AuthCallbackCopy, openURL func(string)) error {
-				openURL(authURL)
+			regBrowser: func(ctx context.Context, _ *matrix.LoginInfo, _ func(string) matrix.AuthCallbackCopy, browser matrix.AuthBrowser) error {
+				browser.Open(authURL)
 				select {
 				case err := <-doneCh:
 					return err
