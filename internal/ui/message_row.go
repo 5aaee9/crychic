@@ -2020,10 +2020,18 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	selectedText := core.NewLinkedSignal(cx, func() string { _ = snapAt().Key; return "" })
 	selectionBounds := core.NewLinkedSignal(cx, func() core.Bounds { _ = snapAt().Key; return core.Bounds{} })
 	selectionJustCleared := false
+	// touchHolding is whether the finger that selected this row is still down.
+	touchHolding := false
 	bodySelectionRef := new(core.Ref)
 	senderSelectionRef := new(core.Ref)
 	updateTextSelectionFor := func(ref *core.Ref) func(core.TextSelection) {
 		return func(sel core.TextSelection) {
+			if sel.Text != "" && touchHolding {
+				// iOS selects the word under the finger after a longer hold than
+				// the row's, whether or not the row cleared the selection.
+				cx.ClearTextSelection()
+				return
+			}
 			if sel.Text == "" && selectedText.GetUntracked() != "" {
 				selectionJustCleared = true
 				cx.AfterFunc(0, func() { selectionJustCleared = false })
@@ -2128,13 +2136,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		OnTouch: func(e core.TouchEvent) {
 			if len(e.Touches) == 0 || e.Touches[0].Pointer != core.PointerTouch {
 				cancelTouchHold()
+				touchHolding = false
 				return
 			}
 			at := e.Touches[0].PagePosition
 			switch e.Phase {
 			case core.TouchStart:
 				cancelTouchHold()
-				touchHoldFired = false
+				touchHoldFired, touchHolding = false, false
 				if len(e.Touches) != 1 || a.reactionPillTouchActive {
 					return
 				}
@@ -2161,7 +2170,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					if a.isMessageSelected(cur.EventID) && (selectedText.GetUntracked() != "" || touchHitsSelectableText(touchHoldAt)) {
 						return
 					}
-					touchHoldFired = true
+					touchHoldFired, touchHolding = true, true
 					a.noteInput()
 					cx.ClearTextSelection()
 					rowRef.CancelPress()
@@ -2182,6 +2191,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				}
 			default:
 				cancelTouchHold()
+				touchHolding = false
 				if touchHoldFired && a.selection.dragging() {
 					a.endSelectionDrag()
 				}
