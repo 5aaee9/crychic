@@ -154,8 +154,10 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 
 	emojiTab := core.View{
 		Style: dockedPickerStyle(opts.Docked, core.Style{
-			Direction: core.Column,
-			Width:     core.Pt(uiPt(320)),
+			Direction:  core.Column,
+			Width:      core.Pt(uiPt(320)),
+			FlexShrink: core.Shrink(1),
+			MinHeight:  core.Pt(0),
 		}),
 		Children: []core.Node{
 			nsui.EmojiPicker{
@@ -174,13 +176,18 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					searchQuery.Set(q)
 				},
 				StyleFunc: func() core.Style {
-					st := core.Style{CornerRadius: 0, Background: core.Transparent, BorderColor: core.Transparent}
+					st := core.Style{
+						CornerRadius: 0,
+						Background:   core.Transparent,
+						BorderColor:  core.Transparent,
+						BorderWidth:  0,
+						FlexShrink:   core.Shrink(1),
+						MinHeight:    core.Pt(0),
+					}
 					if opts.Docked {
 						st.Width = core.Pct(100)
 						st.FlexGrow = 1
 						st.FlexBasis = core.Pt(0)
-						st.MinHeight = core.Pt(0)
-						st.BorderWidth = 0
 					}
 					return st
 				},
@@ -578,9 +585,11 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				}
 			},
 			Style: dockedPickerStyle(opts.Docked, core.Style{
-				Direction: core.Column,
-				Width:     core.Pt(uiPt(320)),
-				Height:    core.Pt(uiPt(360)),
+				Direction:  core.Column,
+				Width:      core.Pt(uiPt(320)),
+				Height:     core.Pt(uiPt(360)),
+				FlexShrink: core.Shrink(1),
+				MinHeight:  core.Pt(0),
 			}),
 			Children: []core.Node{
 				pickerFilterBar(tabCx, customQuery, func() string { return locales.PickerFilterCustomEmojis(tabCx) }, func() string { return locales.PickerSearchCustomEmojis(tabCx) }, submitFirstInline),
@@ -887,9 +896,11 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				}
 			},
 			Style: dockedPickerStyle(opts.Docked, core.Style{
-				Direction: core.Column,
-				Width:     core.Pt(uiPt(320)),
-				Height:    core.Pt(uiPt(360)),
+				Direction:  core.Column,
+				Width:      core.Pt(uiPt(320)),
+				Height:     core.Pt(uiPt(360)),
+				FlexShrink: core.Shrink(1),
+				MinHeight:  core.Pt(0),
 			}),
 			Children: []core.Node{
 				pickerFilterBar(tabCx, stickerQuery, func() string { return locales.PickerFilterStickers(tabCx) }, func() string { return locales.PickerSearchStickers(tabCx) }, submitFirstSticker),
@@ -1067,8 +1078,10 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 
 	return core.View{
 		Style: dockedPickerStyle(opts.Docked, core.Style{
-			Direction: core.Column,
-			Width:     core.Pt(uiPt(320)),
+			Direction:  core.Column,
+			Width:      core.Pt(uiPt(320)),
+			FlexShrink: core.Shrink(1),
+			MinHeight:  core.Pt(0),
 		}),
 		Children: children,
 	}
