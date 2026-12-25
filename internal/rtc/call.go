@@ -6,6 +6,7 @@ package rtc
 import (
 	"context"
 	"errors"
+	"runtime"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -53,6 +54,11 @@ const (
 
 // keyRetryBackoff spaces out retries of a key share that failed; the last step repeats.
 var keyRetryBackoff = []time.Duration{time.Second, 2 * time.Second, 5 * time.Second, 10 * time.Second, 15 * time.Second}
+
+// voiceResumeEvery spaces out the tries to start interrupted call audio again on
+// iOS. nsgo keeps the audio session for a second after its use, and a start within
+// that second does not activate it again, so this must be longer.
+var voiceResumeEvery = 2 * time.Second
 
 // AudioPrefs are the user's call audio settings.
 type AudioPrefs struct {
@@ -327,6 +333,8 @@ type call struct {
 	testVP9     bool
 	// sendKeyFn replaces SendCallKey in tests.
 	sendKeyFn func(ctx context.Context, key []byte, index int) error
+	// startVoiceFn replaces starting the voice session in tests.
+	startVoiceFn func() error
 
 	audioMu sync.Mutex
 	cx      *core.Scope
@@ -566,10 +574,10 @@ func (k *call) openAudio(cx *core.Scope, prefs AudioPrefs) error {
 		},
 		OnInterrupt: func(err error) {
 			k.log().Warn().Err(err).Msg("Call audio interrupted")
-			k.audioMu.Lock()
-			defer k.audioMu.Unlock()
-			if k.voice != nil {
-				_ = k.voice.Start()
+			if runtime.GOOS == "ios" {
+				go k.resumeVoice()
+			} else {
+				_ = k.startVoice()
 			}
 		},
 	})
@@ -603,6 +611,42 @@ func (k *call) openAudio(cx *core.Scope, prefs AudioPrefs) error {
 		st.NoiseSuppression = f.Processing.NoiseSuppression
 	})
 	return nil
+}
+
+// resumeVoice starts call audio again after iOS interrupted it, retrying until
+// the system allows it or the call ends. iOS refuses while a phone call has the
+// audio, and only the start of an interruption is reported, not its end.
+func (k *call) resumeVoice() {
+	began := time.Now()
+	for attempt := 1; ; attempt++ {
+		select {
+		case <-k.ctx.Done():
+			return
+		case <-time.After(voiceResumeEvery):
+		}
+		err := k.startVoice()
+		if err == nil {
+			k.log().Info().Int("attempts", attempt).Dur("duration", time.Since(began)).Msg("Resumed call audio")
+			return
+		}
+		if k.ctx.Err() != nil || errors.Is(err, voice.ErrClosed) {
+			return
+		}
+		k.log().Debug().Err(err).Int("attempt", attempt).Msg("Cannot resume call audio yet")
+	}
+}
+
+func (k *call) startVoice() error {
+	k.audioMu.Lock()
+	defer k.audioMu.Unlock()
+	switch {
+	case k.startVoiceFn != nil:
+		return k.startVoiceFn()
+	case k.voice == nil:
+		return voice.ErrClosed
+	default:
+		return k.voice.Start()
+	}
 }
 
 func (k *call) setMuted(muted bool) {
