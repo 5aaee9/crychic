@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -320,47 +321,39 @@ func resolveAuthCallbackCopy(copyFn func(acceptLang string) AuthCallbackCopy, r 
 }
 
 // LoginBrowser performs browser-based authentication (preferring OAuth 2.0, falling back to SSO).
-func (s *Service) LoginBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string)) error {
+func (s *Service) LoginBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, browser AuthBrowser) error {
 	if info == nil {
 		return errors.New("missing homeserver info")
 	}
-	return s.browserSignIn(ctx, info, copyFn, openURL, newSessionTarget{s})
+	return s.browserSignIn(ctx, info, copyFn, browser, newSessionTarget{s})
 }
 
 // RegisterBrowser creates a new account in the browser using OAuth 2.0 with prompt=create.
-func (s *Service) RegisterBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string)) error {
+func (s *Service) RegisterBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, browser AuthBrowser) error {
 	if info == nil || !info.SupportsOAuthRegister {
 		return ErrRegisterUnsupported
 	}
-	return s.loginOAuthBrowser(ctx, info, oauth.PromptValueCreate, copyFn, openURL, newSessionTarget{s})
+	return s.loginOAuthBrowser(ctx, info, oauth.PromptValueCreate, copyFn, browser, newSessionTarget{s})
 }
 
-func (s *Service) browserSignIn(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string), target signInTarget) error {
+func (s *Service) browserSignIn(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, browser AuthBrowser, target signInTarget) error {
 	if info.SupportsOAuth {
-		return s.loginOAuthBrowser(ctx, info, "", copyFn, openURL, target)
+		return s.loginOAuthBrowser(ctx, info, "", copyFn, browser, target)
 	}
 	if info.SupportsSSO {
-		return s.loginSSOBrowser(ctx, info, copyFn, openURL, target)
+		return s.loginSSOBrowser(ctx, info, copyFn, browser, target)
 	}
 	return ErrAuthBrowserUnsupported
 }
 
-func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, prompt oauth.PromptValue, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string), target signInTarget) error {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, prompt oauth.PromptValue, copyFn func(acceptLang string) AuthCallbackCopy, browser AuthBrowser, target signInTarget) error {
+	redirect, err := newAuthRedirect(browser, "/callback", copyFn)
 	if err != nil {
-		return fmt.Errorf("start local callback server: %w", err)
+		return err
 	}
-	defer func() { _ = ln.Close() }()
+	defer redirect.close()
 
-	tcpAddr, ok := ln.Addr().(*net.TCPAddr)
-	if !ok {
-		return fmt.Errorf("unexpected callback listener address %T", ln.Addr())
-	}
-	port := tcpAddr.Port
-	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/callback", port)
-
-	clientMetadata := crychicClientMetadata()
-	clientMetadata.RedirectURIs = []string{loopbackRedirectURI}
+	clientMetadata := redirect.client()
 	clientMetadata.GrantTypes = []oauth.GrantType{oauth.GrantTypeAuthorizationCode, oauth.GrantTypeRefreshToken}
 	clientMetadata.ResponseTypes = []oauth.ResponseType{oauth.ResponseTypeCode}
 	clientMeta, err := target.registerClient(ctx, info.HomeserverURL, clientMetadata)
@@ -373,7 +366,7 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, prompt
 		hint = info.userIDHint()
 	}
 	authResp, err := target.authorizationURL(ctx, info.HomeserverURL, oauth.GetAuthorizationURLParams{
-		RedirectURI:  redirectURI,
+		RedirectURI:  redirect.uri(),
 		Scopes:       target.scopes(),
 		UserIDHint:   hint,
 		ClientID:     clientMeta.ClientID,
@@ -393,150 +386,86 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, prompt
 		}
 	}
 
-	type callbackResult struct {
-		code string
-		err  error
-	}
-	resCh := make(chan callbackResult, 1)
-
-	mux := http.NewServeMux()
-	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
-		cb := resolveAuthCallbackCopy(copyFn, r)
-		q := r.URL.Query()
-		if len(q["state"]) != 1 || q.Get("state") == "" || q.Get("state") != authResp.State {
-			writeCallbackHTML(w, cb, false, cb.StateMismatch)
-			return
-		}
-		if errStr := q.Get("error"); errStr != "" {
-			desc := q.Get("error_description")
-			if desc == "" {
-				desc = errStr
-			}
-			writeCallbackHTML(w, cb, false, cb.Cancelled(desc))
-			select {
-			case resCh <- callbackResult{err: errors.New(desc)}:
-			default:
-			}
-			return
-		}
-		code := q.Get("code")
-		if code == "" {
-			writeCallbackHTML(w, cb, false, cb.MissingCode)
-			return
-		}
-		writeCallbackHTML(w, cb, true, cb.Success)
-		select {
-		case resCh <- callbackResult{code: code}:
-		default:
-		}
-	})
-
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = srv.Serve(ln) }()
-	defer func() { _ = srv.Close() }()
-
 	if prompt == oauth.PromptValueCreate {
 		s.log.Info().Str("server", info.ServerName).Msg("Opening browser for OAuth registration")
 	} else {
 		s.log.Info().Str("server", info.ServerName).Msg("Opening browser for OAuth login")
 	}
-	openURL(authURL)
-
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case res := <-resCh:
-		if res.err != nil {
-			s.log.Error().Err(res.err).Msg("OAuth browser callback error")
-			return res.err
+	code, err := redirect.wait(ctx, authURL, func(q url.Values, cb AuthCallbackCopy) (authAnswer, string) {
+		if len(q["state"]) != 1 || q.Get("state") == "" || q.Get("state") != authResp.State {
+			return authAnswer{}, cb.StateMismatch
 		}
-		s.log.Info().Msg("OAuth callback received, exchanging authorization code")
-		// Give the browser a moment to finish reading the HTML response, then close listener.
-		go func() {
-			time.Sleep(150 * time.Millisecond)
-			_ = srv.Close()
-		}()
-
-		exCtx, exCancel := context.WithTimeout(s.log.WithContext(ctx), 30*time.Second)
-		defer exCancel()
-		if err := target.exchange(exCtx, info.HomeserverURL, oauth.ExchangeTokenParams{
-			CodeVerifier: authResp.CodeVerifier,
-			RedirectURI:  redirectURI,
-			Code:         res.code,
-			ClientID:     clientMeta.ClientID,
-		}); err != nil {
-			s.log.Error().Err(err).Msg("OAuth token exchange failed")
-			return fmt.Errorf("exchange token: %w", err)
+		if errStr := q.Get("error"); errStr != "" {
+			return authAnswer{err: errors.New(cmp.Or(q.Get("error_description"), errStr))}, ""
 		}
-		s.log.Info().Bool("logged_in", s.client.IsLoggedIn()).Bool("verified", s.client.VerificationState.IsVerified).Msg("OAuth login completed")
-		target.finish(ctx)
-		return nil
+		if q.Get("code") == "" {
+			return authAnswer{}, cb.MissingCode
+		}
+		return authAnswer{value: q.Get("code")}, ""
+	})
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			s.log.Error().Err(err).Msg("OAuth browser callback error")
+		}
+		return err
 	}
+
+	s.log.Info().Msg("OAuth callback received, exchanging authorization code")
+	exCtx, exCancel := context.WithTimeout(s.log.WithContext(ctx), 30*time.Second)
+	defer exCancel()
+	if err := target.exchange(exCtx, info.HomeserverURL, oauth.ExchangeTokenParams{
+		CodeVerifier: authResp.CodeVerifier,
+		RedirectURI:  redirect.uri(),
+		Code:         code,
+		ClientID:     clientMeta.ClientID,
+	}); err != nil {
+		s.log.Error().Err(err).Msg("OAuth token exchange failed")
+		return fmt.Errorf("exchange token: %w", err)
+	}
+	s.log.Info().Bool("logged_in", s.client.IsLoggedIn()).Bool("verified", s.client.VerificationState.IsVerified).Msg("OAuth login completed")
+	target.finish(ctx)
+	return nil
 }
 
-func (s *Service) loginSSOBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string), target signInTarget) error {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+func (s *Service) loginSSOBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, browser AuthBrowser, target signInTarget) error {
+	// SSO has no state parameter, so an unguessable path ties the redirect to this login.
+	redirect, err := newAuthRedirect(browser, "/callback/"+rand.Text(), copyFn)
 	if err != nil {
-		return fmt.Errorf("start local callback server: %w", err)
+		return err
 	}
-	defer func() { _ = ln.Close() }()
+	defer redirect.close()
 
-	tcpAddr, ok := ln.Addr().(*net.TCPAddr)
-	if !ok {
-		return fmt.Errorf("unexpected callback listener address %T", ln.Addr())
-	}
-	port := tcpAddr.Port
-	callbackPath := "/callback/" + rand.Text()
-	redirectURI := fmt.Sprintf("http://127.0.0.1:%d%s", port, callbackPath)
 	ssoURL := fmt.Sprintf("%s/_matrix/client/v3/login/sso/redirect?redirectUrl=%s",
 		strings.TrimRight(info.HomeserverURL, "/"),
-		url.QueryEscape(redirectURI),
+		url.QueryEscape(redirect.uri()),
 	)
-
 	if !IsWebURL(ssoURL) {
 		return errors.New("invalid SSO redirect URL")
 	}
-	tokens := make(chan string, 1)
-	mux := http.NewServeMux()
-	mux.HandleFunc(callbackPath, func(w http.ResponseWriter, r *http.Request) {
-		cb := resolveAuthCallbackCopy(copyFn, r)
-		token := r.URL.Query().Get("loginToken")
-		if token == "" {
-			writeCallbackHTML(w, cb, false, cb.MissingToken)
-			return
-		}
-		writeCallbackHTML(w, cb, true, cb.Success)
-		select {
-		case tokens <- token:
-		default:
-		}
-	})
-
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = srv.Serve(ln) }()
-	defer func() { _ = srv.Close() }()
 
 	s.log.Info().Str("server", info.ServerName).Msg("Opening browser for SSO login")
-	openURL(ssoURL)
-
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case token := <-tokens:
-		go func() {
-			time.Sleep(150 * time.Millisecond)
-			_ = srv.Close()
-		}()
-		exCtx, exCancel := context.WithTimeout(s.log.WithContext(ctx), 30*time.Second)
-		defer exCancel()
-		if err := target.loginToken(exCtx, info.HomeserverURL, token); err != nil {
-			s.log.Error().Err(err).Msg("SSO login failed")
-			return fmt.Errorf("complete SSO login: %w", err)
+	token, err := redirect.wait(ctx, ssoURL, func(q url.Values, cb AuthCallbackCopy) (authAnswer, string) {
+		if q.Get("loginToken") == "" {
+			return authAnswer{}, cb.MissingToken
 		}
-		s.log.Info().Bool("logged_in", s.client.IsLoggedIn()).Bool("verified", s.client.VerificationState.IsVerified).Msg("SSO login completed")
-		target.finish(ctx)
-		return nil
+		return authAnswer{value: q.Get("loginToken")}, ""
+	})
+	if err != nil {
+		if !errors.Is(err, context.Canceled) {
+			s.log.Error().Err(err).Msg("SSO browser callback error")
+		}
+		return err
 	}
+
+	exCtx, exCancel := context.WithTimeout(s.log.WithContext(ctx), 30*time.Second)
+	defer exCancel()
+	if err := target.loginToken(exCtx, info.HomeserverURL, token); err != nil {
+		s.log.Error().Err(err).Msg("SSO login failed")
+		return fmt.Errorf("complete SSO login: %w", err)
+	}
+	s.log.Info().Bool("logged_in", s.client.IsLoggedIn()).Bool("verified", s.client.VerificationState.IsVerified).Msg("SSO login completed")
+	target.finish(ctx)
+	return nil
 }
 
 func acceptLanguageTag(r *http.Request) string {

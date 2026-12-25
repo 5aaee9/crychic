@@ -20,7 +20,7 @@ import (
 type reloginService interface {
 	ReloginInfo(ctx context.Context) (*matrix.LoginInfo, error)
 	ReloginPassword(ctx context.Context, password string) error
-	ReloginBrowser(ctx context.Context, info *matrix.LoginInfo, copyFn func(acceptLang string) matrix.AuthCallbackCopy, openURL func(string)) error
+	ReloginBrowser(ctx context.Context, info *matrix.LoginInfo, copyFn func(acceptLang string) matrix.AuthCallbackCopy, browser matrix.AuthBrowser) error
 }
 
 func (a *App) reloginService() reloginService {
@@ -160,7 +160,7 @@ func (a *App) reloginDialog(cx *core.Scope) core.Node {
 			return
 		}
 		svc := a.reloginService()
-		lang := i18n.Language(cx)
+		lang, browser := i18n.Language(cx), a.authBrowser(cx)
 		ctx, cancel := context.WithCancel(context.Background())
 		cancelMu.Lock()
 		cancelWait = cancel
@@ -173,9 +173,7 @@ func (a *App) reloginDialog(cx *core.Scope) core.Node {
 			defer cancel()
 			err := svc.ReloginBrowser(ctx, got, func(acceptLang string) matrix.AuthCallbackCopy {
 				return authCallbackCopyFor(lang, acceptLang)
-			}, func(authURL string) {
-				cx.Post(func() { cx.OpenURL(authURL, nil) })
-			})
+			}, browser)
 			cx.Post(func() { finished(n, err) })
 		}()
 	}

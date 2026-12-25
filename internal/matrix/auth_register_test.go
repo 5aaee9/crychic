@@ -284,7 +284,7 @@ func TestRegisterBrowserPromptCreate(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	svc, store := newRegisterTestService(t)
-	if err := svc.RegisterBrowser(t.Context(), &LoginInfo{HomeserverURL: srv.URL}, nil, func(string) {}); !errors.Is(err, ErrRegisterUnsupported) {
+	if err := svc.RegisterBrowser(t.Context(), &LoginInfo{HomeserverURL: srv.URL}, nil, AuthBrowser{}); !errors.Is(err, ErrRegisterUnsupported) {
 		t.Fatalf("unsupported RegisterBrowser err = %v, want ErrRegisterUnsupported", err)
 	}
 
@@ -296,7 +296,7 @@ func TestRegisterBrowserPromptCreate(t *testing.T) {
 		SupportsOAuth:         true,
 		SupportsOAuthRegister: true,
 	}
-	err := svc.RegisterBrowser(t.Context(), info, nil, func(authURL string) {
+	err := svc.RegisterBrowser(t.Context(), info, nil, AuthBrowser{Open: func(authURL string) {
 		opened = authURL
 		go func() {
 			u, err := url.Parse(authURL)
@@ -317,7 +317,7 @@ func TestRegisterBrowserPromptCreate(t *testing.T) {
 				_ = resp.Body.Close()
 			}
 		}()
-	})
+	}})
 	if err != nil {
 		t.Fatalf("RegisterBrowser: %v", err)
 	}
