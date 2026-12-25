@@ -759,6 +759,22 @@ func (v *chatView) settlePinLocked() {
 	v.anim = chatAnimState{}
 }
 
+// ReleaseReadingPosition lets a restored reading position scroll freely, so
+// the composer pushes it up like any other place in the history. The pin would
+// hold its top row still instead, and the keyboard cover the rows at the
+// bottom. Call it as the user raises the composer: a draft that grows the
+// composer while its room opens must not move the position.
+func (v *chatView) ReleaseReadingPosition() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.mode != chatModePinned || v.pin.end || v.pin.viewPos != 0 || v.pin.followOnSettle {
+		return
+	}
+	v.mode = chatModeFreeScroll
+	v.belowPushed = 0
+	v.pin = chatPinTarget{}
+}
+
 func (v *chatView) issueScrollToLocked(y core.Points, animated bool) (core.Points, bool) {
 	y = v.layout.ClampY(y)
 	if animated {

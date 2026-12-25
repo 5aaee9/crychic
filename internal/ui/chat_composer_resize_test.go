@@ -82,7 +82,7 @@ func TestWindowResizeKeepsTopOfScrolledTimeline(t *testing.T) {
 	}
 }
 
-func newMobileReplyResizeApp(t *testing.T) (*App, *nsgotest.App, []*state.Message, core.Environment) {
+func newMobileReplyResizeApp(t *testing.T, saved ...state.ReadPosition) (*App, *nsgotest.App, []*state.Message, core.Environment) {
 	t.Helper()
 	rid := id.RoomID("!reply-kb:example.org")
 	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
@@ -106,6 +106,9 @@ func newMobileReplyResizeApp(t *testing.T) (*App, *nsgotest.App, []*state.Messag
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "ReplyKB"}
 		s.Timelines[rid] = msgs
 		s.TimelineRev[rid] = 1
+		for _, pos := range saved {
+			s.ReadPositions[rid] = pos
+		}
 	})
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
@@ -221,6 +224,53 @@ func TestReplyKeyboardKeepsOccludedMessageVisible(t *testing.T) {
 	app.Settle()
 	if y2, _, _ := a.chatView.Metrics(); y2 != y0 {
 		t.Fatalf("closing keyboard did not restore scrollY: got %v want %v", y2, y0)
+	}
+}
+
+// A room reopened at its saved reading position is still held there when the
+// user starts writing, yet the keyboard pushes it up like any timeline.
+func TestKeyboardPushesRestoredReadingPosition(t *testing.T) {
+	last := state.ReadPosition{EventID: "$rk79", Timestamp: time.Date(2026, 12, 10, 13, 19, 0, 0, time.UTC)}
+	nearEnd, inHistory := last, last
+	nearEnd.ScrollAnchorID, nearEnd.ScrollAnchorOffset = "$rk72", 20
+	inHistory.ScrollAnchorID, inHistory.ScrollAnchorOffset = "$rk40", 5
+	for _, tc := range []struct {
+		name  string
+		saved state.ReadPosition
+		raise func(app *nsgotest.App, env core.Environment)
+	}{
+		{"keyboard near the end", nearEnd, func(app *nsgotest.App, env core.Environment) {
+			env.KeyboardHeight = 350
+			app.SetEnvironment(env)
+		}},
+		{"keyboard in the history", inHistory, func(app *nsgotest.App, env core.Environment) {
+			env.KeyboardHeight = 350
+			app.SetEnvironment(env)
+		}},
+		{"emoji panel in the history", inHistory, func(app *nsgotest.App, _ core.Environment) {
+			app.Press("id:composer-emoji-button")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, app, _, env := newMobileReplyResizeApp(t, tc.saved)
+			// Narrow enough for the emoji panel.
+			app.Resize(390, 820)
+			app.Settle()
+			y0, _, vpH0 := a.chatView.Metrics()
+			if a.chatView.IsFollowingBottom() {
+				t.Fatal("expected the saved reading position to be restored")
+			}
+
+			tc.raise(app, env)
+			app.Settle()
+			y1, _, vpH1 := a.chatView.Metrics()
+			if vpH1 >= vpH0-200 {
+				t.Fatalf("composer did not rise: viewport %v -> %v", vpH0, vpH1)
+			}
+			if y1+vpH1 != y0+vpH0 {
+				t.Fatalf("rising composer covered %v of the messages above it", y0+vpH0-y1-vpH1)
+			}
+		})
 	}
 }
 

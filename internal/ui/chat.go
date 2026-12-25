@@ -237,6 +237,12 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 
 	enter := a.newRoomEnterMotion(cx)
 
+	cx.Effect(func() {
+		if cx.Env().KeyboardHeight() > 0 || a.composer.emojiPanel.open.Get() {
+			a.chatView.ReleaseReadingPosition()
+		}
+	})
+
 	return core.View{
 		StyleFunc: func() core.Style {
 			return core.Style{
