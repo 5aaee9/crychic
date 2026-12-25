@@ -10,8 +10,8 @@ github.com/Microsoft/go-winio v0.6.3-0.20251027160822-ad3df93bed29 h1:0kQAzHq8vL
 github.com/Microsoft/go-winio v0.6.3-0.20251027160822-ad3df93bed29/go.mod h1:ZWa7ssZJT30CCDGJ7fk/2SBTq9BIQrrVjrcss0UW2s0=
 github.com/MoeForge/moego v0.1.0-alpha.3 h1:sn8Kg4qY/gqGXU4CCJWfgzouaim6alkvXcob0uFDohg=
 github.com/MoeForge/moego v0.1.0-alpha.3/go.mod h1:SBNiQjCpWC3IEBMKFBOwOyhhQ3jywMrISqCwJTdr4aA=
-github.com/MoeForge/moejs v0.1.1 h1:JwZrwHU9kOzUguJiQ9xJULfDnMXxxarhgb3ADyjfkoQ=
-github.com/MoeForge/moejs v0.1.1/go.mod h1:pSDJ4TPDgzTiTYIe9qXRPdUceGZ0vdwgQwSvGl7fJD0=
+github.com/MoeForge/moejs v0.2.0-alpha.5 h1:JsiQD7Dh2Fp+XjqHK1FW2hUnpWTWevt9UGmq3EKY1yQ=
+github.com/MoeForge/moejs v0.2.0-alpha.5/go.mod h1:pSDJ4TPDgzTiTYIe9qXRPdUceGZ0vdwgQwSvGl7fJD0=
 github.com/abadojack/whatlanggo v1.0.1 h1:19N6YogDnf71CTHm3Mp2qhYfkRdyvbgwWdd2EPxJRG4=
 github.com/abadojack/whatlanggo v1.0.1/go.mod h1:66WiQbSbJBIlOZMsvbKe5m6pzQovxCH9B/K8tQB2uoc=
 github.com/alecthomas/assert/v2 v2.11.0 h1:2Q9r3ki8+JYXvGsDyBXwH3LcJ+WK5D0gc5E8vS6K3D0=
@@ -42,8 +42,8 @@ github.com/crychic-dev/anet v0.0.0-20261223130250-489cc85f882f h1:HUTdEF9u01y7C5
 github.com/crychic-dev/anet v0.0.0-20261223130250-489cc85f882f/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 github.com/crychic-dev/mautrix-go v0.0.0-20261223144702-52bf86f3fa6f h1:WBQnn7PhrzFn53M/PY0KqEwrfEGGx2DuBiU4Ua1Ysuc=
 github.com/crychic-dev/mautrix-go v0.0.0-20261223144702-52bf86f3fa6f/go.mod h1:egmQnfjLehIkYe8BedVTaRqUbYQECliLeHTtOLWO+k8=
-github.com/crychic-dev/nsgo v0.0.0-20261225183434-0f939602d564 h1:Sx08J/apv7GmOfo2AvylAUF8+OIMDVDynIwzvsEaYq0=
-github.com/crychic-dev/nsgo v0.0.0-20261225183434-0f939602d564/go.mod h1:RKfxURV+TQ2rAF5KH/dO3buwDfMOCZulKq+IPKaGuO0=
+github.com/crychic-dev/nsgo v0.0.0-20261225202958-e8dc097c7871 h1:5trItu+XEx1gBlINxuQrfjuw5NsdJ7DA9ytDhyQmDh0=
+github.com/crychic-dev/nsgo v0.0.0-20261225202958-e8dc097c7871/go.mod h1:fO9Hctbnex4V7bXeKrV0r/VJHnMIovZFUjVlINpok6c=
 github.com/crychic-dev/nsgo-media v0.0.0-20261225172537-5770c4d9d249 h1:n5Nua+V3kfY0/gvuMquq9n1MZSdte6QpFZtlRTY0Xho=
 github.com/crychic-dev/nsgo-media v0.0.0-20261225172537-5770c4d9d249/go.mod h1:WhpPoFlrDPqT5ArGSNztzReU0CK2oZPS5IwCfu4UzPI=
 github.com/crychic-dev/sqlite v0.0.0-20261224055955-5132bcf7e0c7 h1:msCBk3v1tWhv3ZdWBYEayj+UkOaF3FltU4xZdayMj48=

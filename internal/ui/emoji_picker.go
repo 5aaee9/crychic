@@ -933,6 +933,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				listRef.ScrollToIndexAt(idx, 0, 0, false)
 			}
 		}
+		reopenPackAfterFilter(tabCx, customQuery, activePack, selectInlinePack)
 
 		submitFirstInline := func() {
 			for _, row := range rowsMemo.GetUntracked() {
@@ -1210,6 +1211,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				listRef.ScrollToIndexAt(idx, 0, 0, false)
 			}
 		}
+		reopenPackAfterFilter(tabCx, stickerQuery, activePack, selectStickerPack)
 
 		submitFirstSticker := func() {
 			for _, row := range rowsMemo.GetUntracked() {
@@ -1761,4 +1763,17 @@ func pickerGridFor(docked bool, width, base, gap core.Points, cols, extra int) p
 	}
 	n := max(cols, min(int((inner+gap)/(base+gap)), cols+extra))
 	return pickerGrid{cols: n, tile: (inner - gap*core.Points(n-1)) / core.Points(n)}
+}
+
+// reopenPackAfterFilter returns to the active pack once query is cleared: the
+// list comes back at its top, which would replace the remembered pack.
+func reopenPackAfterFilter(cx *core.Scope, query, activePack *core.Signal[string], selectPack func(string)) {
+	filtering := false
+	cx.Effect(func() {
+		was := filtering
+		filtering = strings.TrimSpace(query.Get()) != ""
+		if was && !filtering {
+			selectPack(activePack.GetUntracked())
+		}
+	})
 }

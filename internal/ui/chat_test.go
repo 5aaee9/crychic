@@ -1981,8 +1981,8 @@ func TestTouchscreenMessageInteractions(t *testing.T) {
 	if bg := app.Find(m1Row).Style.Background; bg != a.roles().Active {
 		t.Fatalf("message row background while touch menu open = %v, want Active (%v)", bg, a.roles().Active)
 	}
-	// Tapping another message while message A's menu is open only dismisses A's menu.
-	f = app.Touch(m2Body, core.Point{X: 20, Y: 8})
+	// Tapping another message beside message A's open menu only dismisses that menu.
+	f = app.Touch(m2Body, core.Point{X: 4, Y: 8})
 	f.Lift()
 	app.Advance(0)
 	if app.Exists("role:menu") {

@@ -1,6 +1,6 @@
 module crychic
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/AvrovaDonz2026/bergamot-go v0.0.1-DonzBuild
@@ -115,7 +115,7 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261225183434-0f939602d564
+replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261225202958-e8dc097c7871
 
 replace github.com/liustack/sqlite => github.com/crychic-dev/sqlite v0.0.0-20261224055955-5132bcf7e0c7
 
