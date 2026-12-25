@@ -1804,10 +1804,13 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				return core.Style{
-					Background:   p.Popover,
-					BorderWidth:  1,
-					BorderColor:  p.Border,
-					CornerRadius: uiPt(999),
+					MaxWidth:    core.Pct(100),
+					Background:  p.Popover,
+					BorderWidth: 1,
+					BorderColor: p.Border,
+					// Round ends on one line, and corners that clear the text
+					// on more.
+					CornerRadius: uiPt(24),
 					Padding:      padding,
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
@@ -1827,10 +1830,12 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 				StyleFunc: func() core.Style {
 					// An overlay's place is in the whole window, behind the
 					// software keyboard too.
+					safe := core.Insets(cx)
 					return core.Style{
-						Bottom:         core.Pt(core.Insets(cx).Bottom + cx.Env().KeyboardHeight() + uiPt(28)),
+						Bottom:         core.Pt(safe.Bottom + cx.Env().KeyboardHeight() + uiPt(28)),
 						Left:           core.Pt(0),
 						Width:          core.Pct(100),
+						Padding:        core.Edges{Left: safe.Left + uiPt(12), Right: safe.Right + uiPt(12)},
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 					}
@@ -1847,6 +1852,7 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 										StyleFunc: func() core.Style {
 											p := a.roles()
 											return core.Style{
+												FlexShrink: core.Shrink(1),
 												Color:      p.Text,
 												FontSize:   uiPt(13),
 												FontWeight: core.FontWeightMedium,

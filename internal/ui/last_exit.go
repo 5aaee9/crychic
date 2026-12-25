@@ -63,7 +63,7 @@ func (a *App) exitReportToast(root *core.Scope) []core.Node {
 			ContentFunc: func() string { return locales.LastExitToast(root) },
 			StyleFunc: func() core.Style {
 				p := a.roles()
-				return core.Style{Color: p.Text, FontSize: uiPt(13), FontWeight: core.FontWeightMedium}
+				return core.Style{FlexShrink: core.Shrink(1), Color: p.Text, FontSize: uiPt(13), FontWeight: core.FontWeightMedium}
 			},
 		},
 		a.adwCompactButton(root, func() string { return locales.LastExitSave(root) }, adwButtonRegular, func() {
