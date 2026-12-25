@@ -124,6 +124,9 @@ func deviceSettingList() []Setting {
 		stringsKey("state.room_header_actions", func(p *devPrefs) *[]string { return &p.RoomHeaderActions }, state),
 		stringKey("state.emoji.last_category", func(p *devPrefs) *string { return &p.LastEmojiCategory }, nil, state),
 		stringKey("state.emoji.last_tab", func(p *devPrefs) *string { return &p.LastPickerTab }, nil, state),
+		intKey("state.emoji.skin_tone", func(p *devPrefs) *int { return &p.EmojiSkinTone }, state),
+		intKey("state.keyboard.height_portrait", func(p *devPrefs) *int { return &p.KeyboardHeightPortrait }, state),
+		intKey("state.keyboard.height_landscape", func(p *devPrefs) *int { return &p.KeyboardHeightLandscape }, state),
 		entryMapKey("state.call_peers", func(p *devPrefs) *map[string]PeerAudio { return &p.CallPeers }, nil, state),
 		boolKey("state.update_channel_set", func(p *devPrefs) *bool { return &p.UpdateChannelSet }, state),
 	})

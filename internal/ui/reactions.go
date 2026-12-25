@@ -90,13 +90,26 @@ type emojiPickerOptions struct {
 	AllowFreeform    bool
 	AllowCustomPacks bool
 	AllowStickers    bool
-	// Docked fills the right sidebar and leaves the focus where it is.
+	// Docked fills the right sidebar or mobile panel and leaves the focus where it is.
 	Docked bool
+	// OnDemandSearch hides the search field until the bottom bar's search
+	// button is pressed, maximizing vertical grid space on mobile.
+	OnDemandSearch bool
+	// SearchOpen, when non-nil with OnDemandSearch, shares the search-open
+	// signal with the enclosing mobile panel.
+	SearchOpen *core.Signal[bool]
+	// BottomBarY, when non-nil, returns an AnimatedNode translating the bottom
+	// bar on the UI thread so it stays pinned while a mobile sheet expands.
+	BottomBarY func() core.AnimatedNode
+	// BottomBarSafeInset, when non-nil, adds bottom padding inside the bottom
+	// bar (for example SafeArea.Bottom when the mobile panel replaces the IME).
+	BottomBarSafeInset func() core.Points
 	// NoAutoFocus leaves the focus where it is, as for a picker opened by hovering.
 	NoAutoFocus     bool
 	OnSelect        func(key string)
 	OnSelectCustom  func(pack state.CustomEmojiPack, em state.CustomEmoji)
 	OnSelectSticker func(pack state.CustomEmojiPack, em state.CustomEmoji)
+	OnBackspace     func()
 	OnCancel        func()
 }
 

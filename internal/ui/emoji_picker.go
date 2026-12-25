@@ -13,10 +13,15 @@ import (
 	"crychic/internal/state"
 
 	"github.com/nsgo-dev/nsgo/base"
+	baselocales "github.com/nsgo-dev/nsgo/base/locales"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
+)
+
+const (
+	emojiPickerDefaultW core.Points = 368
+	emojiPickerDefaultH core.Points = 460
 )
 
 func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Node {
@@ -59,66 +64,74 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		initialTab = last
 	}
 	activeTab := core.NewSignal(cx, initialTab) // "emoji", "sticker", or "inline"
-	// A search field takes the focus when the picker was opened to type in, or
-	// once a tab is pressed, never when it only opened under the pointer.
+	// A search field takes focus when opened to type in, when the mobile search
+	// button is pressed, or once a tab is pressed — never on hover.
 	tabPressed := false
-	autoFocus := func() bool { return tabPressed || (!opts.Docked && !opts.NoAutoFocus) }
+	searchOpen := opts.SearchOpen
+	if searchOpen == nil {
+		searchOpen = core.NewSignal(cx, !opts.OnDemandSearch)
+	}
+	autoFocus := func() bool {
+		if opts.OnDemandSearch {
+			return searchOpen.GetUntracked()
+		}
+		return tabPressed || (!opts.Docked && !opts.NoAutoFocus)
+	}
 	searchQuery := core.NewSignal(cx, "")
 	customQuery := core.NewSignal(cx, "")
 	stickerQuery := core.NewSignal(cx, "")
 
-	selectKey := func(key string) {
-		if key != "" && opts.OnSelect != nil {
-			opts.OnSelect(key)
-		}
-	}
+	adaptiveGrid := func() bool { return true }
 
-	tabButton := func(idStr string, label func() string) core.Node {
+	skinTone := core.NewSignal(cx, parseEmojiSkinTone(a.prefsStore.Get().EmojiSkinTone))
+	skinToneOpen := core.NewSignal(cx, false)
+	skinToneTarget := core.NewSignal[*base.Emoji](cx, nil)
+
+	skinToneButton := func(btnCx *core.Scope) core.Node {
+		toneLabel := func() string { return skinTone.Get().Label(btnCx) }
 		return core.View{
-			LabelFunc: label,
-			TestID:    "emoji-picker-tab-" + idStr,
-			Role:      core.RoleTab,
+			TestID:    "emoji-picker-skin-tone-button",
+			LabelFunc: toneLabel,
+			Tooltip:   a.tooltipFunc(toneLabel),
+			Role:      core.RoleButton,
+			NoFocus:   true,
 			OnPress: func(core.PressEvent) {
-				tabPressed = true
-				activeTab.Set(idStr)
-				if a.prefsStore.Get().LastPickerTab != idStr {
-					a.prefsStore.Save(func(p *config.Preferences) {
-						p.LastPickerTab = idStr
-					})
+				if skinToneOpen.GetUntracked() && skinToneTarget.GetUntracked() == nil {
+					skinToneOpen.Set(false)
+					return
 				}
+				skinToneTarget.Set(nil)
+				skinToneOpen.Set(true)
 			},
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				bg := core.Transparent
-				if activeTab.Get() == idStr {
+				if skinToneOpen.Get() && skinToneTarget.Get() == nil {
 					bg = p.Active
 				}
 				return core.Style{
-					FlexGrow:       1,
+					Width:          core.Pt(uiPt(28)),
 					Height:         core.Pt(uiPt(28)),
 					CornerRadius:   uiPt(7),
 					Background:     bg,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
+					FlexShrink:     core.NoShrink,
 					Cursor:         core.CursorPointer,
 					Hover:          &core.Style{Background: p.Hover},
 				}
 			},
 			Children: []core.Node{
-				core.Text{
-					ContentFunc: label,
+				core.View{
+					PointerEvents: core.PointerEventsNone,
 					StyleFunc: func() core.Style {
-						p := a.roles()
-						c := p.TextSecondary
-						w := core.FontWeightMedium
-						if activeTab.Get() == idStr {
-							c = p.Text
-							w = core.FontWeightSemibold
-						}
 						return core.Style{
-							FontSize:   uiPt(12.5),
-							FontWeight: w,
-							Color:      c,
+							Width:        core.Pt(uiPt(14)),
+							Height:       core.Pt(uiPt(14)),
+							CornerRadius: uiPt(999),
+							Background:   skinToneSwatchColor(skinTone.Get()),
+							BorderWidth:  1,
+							BorderColor:  a.roles().Border,
 						}
 					},
 				},
@@ -126,146 +139,505 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		}
 	}
 
-	var children []core.Node
-	if showTabs {
-		tabNodes := []core.Node{tabButton("emoji", func() string { return locales.PickerTabEmoji(cx) })}
-		if showStickerTab {
-			tabNodes = append(tabNodes, tabButton("sticker", func() string { return locales.PickerTabSticker(cx) }))
+	selectKey := func(key string) {
+		if key != "" && opts.OnSelect != nil {
+			opts.OnSelect(key)
 		}
-		tabNodes = append(tabNodes, core.Show{When: showInlineTab, Then: func(cx *core.Scope) core.Node {
-			return tabButton("inline", func() string { return locales.PickerTabInline(cx) })
-		}})
-		children = append(children, core.View{
+	}
+
+	pickerEmptyState := func(label func() string) core.Node {
+		return core.View{
+			Style: core.Style{
+				FlexGrow:       1,
+				Padding:        core.All(uiPt(24)),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: label,
+					StyleFunc: func() core.Style {
+						return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
+					},
+				},
+			},
+		}
+	}
+
+	pickerSectionHeader := func(r core.ListRow, label func() string) core.Node {
+		return core.View{
+			StyleFunc: func() core.Style {
+				topPad := uiPt(core.Points(8))
+				if r.Index() == 0 {
+					topPad = uiPt(6)
+				}
+				return core.Style{Padding: core.Edges{Left: uiPt(12), Right: uiPt(12), Top: topPad, Bottom: uiPt(4)}}
+			},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: label,
+					MaxLines:    1,
+					StyleFunc: func() core.Style {
+						return core.Style{
+							FontSize:   uiPt(11.5),
+							FontWeight: core.FontWeightSemibold,
+							Color:      a.roles().TextMuted,
+						}
+					},
+				},
+			},
+		}
+	}
+
+	pickerBarButtonStyle := func(active bool) core.Style {
+		p := a.roles()
+		bg := core.Transparent
+		if active {
+			bg = p.Active
+		}
+		return core.Style{
+			Width:          core.Pt(uiPt(32)),
+			Height:         core.Pt(uiPt(32)),
+			CornerRadius:   uiPt(999),
+			Background:     bg,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			FlexShrink:     core.NoShrink,
+			Cursor:         core.CursorPointer,
+			Hover:          &core.Style{Background: p.Hover},
+			Active:         &core.Style{Background: p.Active},
+		}
+	}
+
+	pickerFilterBar := func(barCx *core.Scope, query *core.Signal[string], placeholder, label func() string, onSubmit func()) core.Node {
+		return core.Show{
+			When: func() bool { return !opts.OnDemandSearch || searchOpen.Get() },
+			Then: func(searchCx *core.Scope) core.Node {
+				return a.adwSearchField(
+					searchCx,
+					query,
+					label,
+					placeholder,
+					autoFocus(),
+					onSubmit,
+					func(value string) { query.Set(value) },
+					core.Edges{Top: uiPt(6), Right: uiPt(8), Bottom: uiPt(4), Left: uiPt(8)},
+				)
+			},
+		}
+	}
+
+	// Unicode Emoji Tab (owned by Crychic using nsgo/base emoji data)
+	emojiTab := func(tabCx *core.Scope) core.Node {
+		hasRecent := len(recentEmoji) > 0
+		initialCat := parseEmojiCategory(a.prefsStore.Get().LastEmojiCategory)
+		if initialCat == base.EmojiRecent && !hasRecent {
+			initialCat = base.EmojiSmileys
+		}
+		activeCat := core.NewSignal(tabCx, initialCat)
+		listRef := new(core.Ref)
+		appliedInitial := false
+		pinnedCat := initialCat
+		hasPinnedCat := true
+		gridWidth := core.NewSignal(tabCx, core.Points(0))
+		grid := core.NewMemoFunc(tabCx, func() pickerGrid {
+			return pickerGridFor(adaptiveGrid(), gridWidth.Get(), uiPt(36), uiPt(2), 8, 4)
+		}, func(a, b pickerGrid) bool { return a == b })
+		tileEdge := func() core.Points { return grid.Get().tile }
+
+		langs := func() []string {
+			if l := a.language.Get(); l != "" {
+				return []string{l}
+			}
+			if l := tabCx.Env().Locale(); l != "" {
+				return []string{l}
+			}
+			return nil
+		}
+
+		rowsMemo := core.NewMemoFunc(tabCx, func() []unicodeEmojiRow {
+			return buildUnicodeEmojiRows(recentEmoji, searchQuery.Get(), langs(), grid.Get().cols)
+		}, equalUnicodeEmojiRows)
+
+		saveEmojiCat := func(c base.EmojiCategory) {
+			name := emojiCategoryName(c)
+			if a.prefsStore.Get().LastEmojiCategory != name {
+				a.prefsStore.Save(func(p *config.Preferences) {
+					p.LastEmojiCategory = name
+				})
+			}
+		}
+
+		selectCategory := func(cat base.EmojiCategory) {
+			if searchQuery.GetUntracked() != "" {
+				searchQuery.Set("")
+			}
+			pinnedCat = cat
+			hasPinnedCat = true
+			activeCat.Set(cat)
+			saveEmojiCat(cat)
+			rows := rowsMemo.GetUntracked()
+			if idx := headerIndexForUnicodeCategory(rows, cat); idx >= 0 {
+				listRef.ScrollToIndexAt(idx, 0, 0, false)
+			}
+		}
+
+		submitFirstEmoji := func() {
+			for _, row := range rowsMemo.GetUntracked() {
+				if !row.isHeader && len(row.items) > 0 {
+					em := row.items[0].WithSkinTone(skinTone.GetUntracked())
+					selectKey(em.Emoji)
+					return
+				}
+			}
+			if opts.AllowFreeform {
+				if q := strings.TrimSpace(searchQuery.GetUntracked()); q != "" {
+					selectKey(q)
+				}
+			}
+		}
+
+		cats := base.EmojiCategories()
+		if hasRecent {
+			cats = append([]base.EmojiCategory{base.EmojiRecent}, cats...)
+		}
+		catNodes := make([]core.Node, 0, len(cats))
+		for _, c := range cats {
+			cat := c
+			catLabel := func() string { return cat.Label(tabCx) }
+			catNodes = append(catNodes, core.View{
+				LabelFunc: catLabel,
+				Tooltip:   a.tooltipFunc(catLabel),
+				TestID:    "emoji-cat-tab-" + emojiCategoryName(cat),
+				Role:      core.RoleTab,
+				NoFocus:   true,
+				OnPress:   func(core.PressEvent) { selectCategory(cat) },
+				StyleFunc: func() core.Style {
+					p := a.roles()
+					selected := strings.TrimSpace(searchQuery.Get()) == "" && activeCat.Get() == cat
+					bg := core.Transparent
+					var hover *core.Style
+					if selected {
+						bg = p.Selection
+					} else {
+						hover = &core.Style{Background: p.Hover}
+					}
+					return core.Style{
+						FlexGrow:       1,
+						Height:         core.Pt(uiPt(28)),
+						CornerRadius:   uiPt(7),
+						Background:     bg,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Cursor:         core.CursorPointer,
+						Hover:          hover,
+					}
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVG: unicodeCategoryIcon(cat)(),
+						StyleFunc: func() core.Style {
+							p := a.roles()
+							col := p.TextMuted
+							if strings.TrimSpace(searchQuery.Get()) == "" && activeCat.Get() == cat {
+								col = p.Text
+							}
+							return core.Style{FontSize: uiPt(15), Color: col}
+						},
+					},
+				},
+			})
+		}
+
+		catNodes = append(catNodes,
+			core.View{
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Width:      core.Pt(1),
+						Height:     core.Pt(uiPt(16)),
+						Margin:     edgesXY(uiPt(2), 0),
+						Background: a.roles().Hairline,
+						FlexShrink: core.NoShrink,
+					}
+				},
+			},
+			skinToneButton(tabCx),
+		)
+
+		categoryBar := core.View{
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				return core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
-					Gap:          uiPt(4),
-					Padding:      edgesXY(uiPt(8), uiPt(6)),
+					Gap:          uiPt(2),
+					Padding:      edgesXY(uiPt(8), uiPt(4)),
+					Height:       core.Pt(uiPt(36)),
 					Borders:      core.Edges{Bottom: 1},
-					BorderColors: core.EdgeColors{Bottom: p.Border},
+					BorderColors: core.EdgeColors{Bottom: p.Hairline},
 					FlexShrink:   core.NoShrink,
 				}
 			},
-			Children: tabNodes,
-		})
-	}
+			Children: catNodes,
+		}
 
-	emojiTab := core.View{
-		Style: dockedPickerStyle(opts.Docked, core.Style{
-			Direction:  core.Column,
-			Width:      core.Pt(uiPt(320)),
-			FlexShrink: core.Shrink(1),
-			MinHeight:  core.Pt(0),
-		}),
-		Children: []core.Node{
-			nsui.EmojiPicker{
-				AutoFocus:       autoFocus(),
-				Recent:          func() []string { return recentEmoji },
-				DefaultCategory: parseEmojiCategory(a.prefsStore.Get().LastEmojiCategory),
-				OnCategoryChange: func(c base.EmojiCategory) {
-					name := emojiCategoryName(c)
-					if a.prefsStore.Get().LastEmojiCategory != name {
-						a.prefsStore.Save(func(p *config.Preferences) {
-							p.LastEmojiCategory = name
-						})
+		unicodeTile := func(edge func() core.Points, itemAt func() (base.Emoji, bool)) core.Node {
+			openSkinPicker := func() {
+				em, ok := itemAt()
+				if ok && em.HasSkinTones {
+					cp := em
+					skinToneTarget.Set(&cp)
+					skinToneOpen.Set(true)
+				}
+			}
+			tileLabel := func() string {
+				em, ok := itemAt()
+				if !ok {
+					return ""
+				}
+				if em.Name != "" {
+					return em.Name
+				}
+				return em.Emoji
+			}
+			return core.View{
+				LabelFunc: tileLabel,
+				Tooltip:   a.tooltipFunc(tileLabel),
+				Role:      core.RoleButton,
+				OnPress: func(core.PressEvent) {
+					em, ok := itemAt()
+					if !ok {
+						return
 					}
+					selectKey(em.WithSkinTone(skinTone.GetUntracked()).Emoji)
 				},
-				OnQueryChange: func(q string) {
-					searchQuery.Set(q)
+				OnLongPress: func(core.PressEvent) {
+					openSkinPicker()
+				},
+				OnContextMenu: func(core.ContextMenuEvent) {
+					openSkinPicker()
 				},
 				StyleFunc: func() core.Style {
+					p := a.roles()
+					_, ok := itemAt()
 					st := core.Style{
-						CornerRadius: 0,
-						Background:   core.Transparent,
-						BorderColor:  core.Transparent,
-						BorderWidth:  0,
-						FlexShrink:   core.Shrink(1),
-						MinHeight:    core.Pt(0),
+						Width:          core.Pt(edge()),
+						Height:         core.Pt(edge()),
+						CornerRadius:   uiPt(7),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Cursor:         core.CursorPointer,
+						Hover:          &core.Style{Background: p.Hover},
+						Active:         &core.Style{Background: p.Active},
 					}
-					if opts.Docked {
-						st.Width = core.Pct(100)
-						st.FlexGrow = 1
-						st.FlexBasis = core.Pt(0)
+					if !ok {
+						st.Display = core.DisplayNone
 					}
 					return st
 				},
-				OnCancel: opts.OnCancel,
-				OnSelect: func(em base.Emoji) {
-					selectKey(em.Emoji)
-				},
-			},
-			core.Show{
-				When: func() bool {
-					return opts.AllowFreeform && strings.TrimSpace(searchQuery.Get()) != ""
-				},
-				Then: func(*core.Scope) core.Node {
-					return core.View{
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: func() string {
+							em, ok := itemAt()
+							if !ok {
+								return ""
+							}
+							return em.WithSkinTone(skinTone.Get()).Emoji
+						},
 						StyleFunc: func() core.Style {
-							p := a.roles()
 							return core.Style{
-								Padding:      edgesXY(uiPt(8), uiPt(6)),
-								Borders:      core.Edges{Top: 1},
-								BorderColors: core.EdgeColors{Top: p.Border},
-								FlexShrink:   core.NoShrink,
+								FontSize:  uiPt(21),
+								TextAlign: core.TextAlignCenter,
 							}
 						},
-						Children: []core.Node{
-							core.View{
-								LabelFunc: func() string { return locales.PickerSendCustomReaction(cx) },
-								TestID:    "freeform-react-button",
-								Role:      core.RoleButton,
-								OnPress: func(core.PressEvent) {
-									selectKey(strings.TrimSpace(searchQuery.Get()))
-								},
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Direction:    core.Row,
-										AlignItems:   core.AlignCenter,
-										Gap:          uiPt(8),
-										Padding:      edgesXY(uiPt(10), uiPt(7)),
-										CornerRadius: uiPt(7),
-										Background:   p.Fill,
-										Cursor:       core.CursorPointer,
-										Hover:        &core.Style{Background: p.FillStrong},
+					},
+				},
+			}
+		}
+
+		return core.View{
+			OnLayout: func(b core.Bounds) {
+				if w := b.Size.Width; w != gridWidth.GetUntracked() {
+					gridWidth.Set(w)
+				}
+			},
+			Style: core.Style{
+				Direction: core.Column,
+				FlexGrow:  1,
+				FlexBasis: core.Pt(0),
+				MinHeight: core.Pt(0),
+			},
+			Children: []core.Node{
+				pickerFilterBar(tabCx, searchQuery, func() string { return baselocales.EmojiSearchPlaceholder(tabCx) }, func() string { return baselocales.EmojiSearch(tabCx) }, submitFirstEmoji),
+				categoryBar,
+				core.Show{
+					When: func() bool { return len(rowsMemo.Get()) == 0 },
+					Then: func(*core.Scope) core.Node {
+						return pickerEmptyState(func() string { return baselocales.EmojiNoMatches(tabCx) })
+					},
+					Else: func(*core.Scope) core.Node {
+						return core.List{
+							Ref:              listRef,
+							TestID:           "emoji-picker-list",
+							EstimatedSize:    uiPt(38),
+							RetainNearbyRows: true,
+							Count:            func() int { return len(rowsMemo.Get()) },
+							Key: func(i int) any {
+								rows := rowsMemo.GetUntracked()
+								if i >= 0 && i < len(rows) {
+									return rows[i].key
+								}
+								return i
+							},
+							RowType: func(i int) any {
+								rows := rowsMemo.GetUntracked()
+								if i >= 0 && i < len(rows) && rows[i].isHeader {
+									return "header"
+								}
+								return grid.GetUntracked().cols
+							},
+							OnLayout: func(core.Bounds) {
+								if appliedInitial {
+									return
+								}
+								appliedInitial = true
+								if idx := headerIndexForUnicodeCategory(rowsMemo.GetUntracked(), initialCat); idx > 0 {
+									listRef.ScrollToIndexAt(idx, 0, 0, false)
+								}
+							},
+							OnViewableItemsChange: func(vi core.ViewableItems) {
+								if strings.TrimSpace(searchQuery.GetUntracked()) != "" || len(vi.Viewable) == 0 {
+									return
+								}
+								rows := rowsMemo.GetUntracked()
+								if hasPinnedCat {
+									for _, tok := range vi.Viewable {
+										if tok.Index >= 0 && tok.Index < len(rows) && rows[tok.Index].category == pinnedCat {
+											return
+										}
 									}
-								},
-								Children: []core.Node{
-									core.Icon{
-										SVG: lucide.Plus(),
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(14),
-												Color:      a.roles().TextSecondary,
-												FlexShrink: core.NoShrink,
-											}
-										},
+									hasPinnedCat = false
+								}
+								minIdx := vi.Viewable[0].Index
+								for _, tok := range vi.Viewable[1:] {
+									if tok.Index < minIdx {
+										minIdx = tok.Index
+									}
+								}
+								if minIdx >= 0 && minIdx < len(rows) {
+									if cat := rows[minIdx].category; activeCat.GetUntracked() != cat {
+										activeCat.Set(cat)
+										saveEmojiCat(cat)
+									}
+								}
+							},
+							Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+							Row: func(rowCx *core.Scope, r core.ListRow) core.Node {
+								rowAt := func() unicodeEmojiRow {
+									rows := rowsMemo.Get()
+									if idx := r.Index(); idx >= 0 && idx < len(rows) {
+										return rows[idx]
+									}
+									return unicodeEmojiRow{}
+								}
+								if r.Type() == "header" {
+									return pickerSectionHeader(r, func() string { return rowAt().category.Label(rowCx) })
+								}
+								cols := grid.GetUntracked().cols
+								tiles := make([]core.Node, cols)
+								for col := range cols {
+									c := col
+									tiles[c] = unicodeTile(tileEdge, func() (base.Emoji, bool) {
+										row := rowAt()
+										if row.isHeader || c >= len(row.items) {
+											return base.Emoji{}, false
+										}
+										return row.items[c], true
+									})
+								}
+								return core.View{
+									Style: core.Style{
+										Direction: core.Row,
+										Gap:       uiPt(2),
+										Padding:   core.Edges{Left: uiPt(8), Right: uiPt(8), Bottom: uiPt(2)},
 									},
-									core.Text{
-										ContentFunc: func() string {
-											return locales.PickerReactWith(cx, strings.TrimSpace(searchQuery.Get()))
+									Children: tiles,
+								}
+							},
+						}
+					},
+				},
+				core.Show{
+					When: func() bool {
+						return opts.AllowFreeform && strings.TrimSpace(searchQuery.Get()) != ""
+					},
+					Then: func(*core.Scope) core.Node {
+						return core.View{
+							StyleFunc: func() core.Style {
+								p := a.roles()
+								return core.Style{
+									Padding:      edgesXY(uiPt(8), uiPt(6)),
+									Borders:      core.Edges{Top: 1},
+									BorderColors: core.EdgeColors{Top: p.Border},
+									FlexShrink:   core.NoShrink,
+								}
+							},
+							Children: []core.Node{
+								core.View{
+									LabelFunc: func() string { return locales.PickerSendCustomReaction(cx) },
+									TestID:    "freeform-react-button",
+									Role:      core.RoleButton,
+									OnPress: func(core.PressEvent) {
+										selectKey(strings.TrimSpace(searchQuery.Get()))
+									},
+									StyleFunc: func() core.Style {
+										p := a.roles()
+										return core.Style{
+											Direction:    core.Row,
+											AlignItems:   core.AlignCenter,
+											Gap:          uiPt(8),
+											Padding:      edgesXY(uiPt(10), uiPt(7)),
+											CornerRadius: uiPt(7),
+											Background:   p.Fill,
+											Cursor:       core.CursorPointer,
+											Hover:        &core.Style{Background: p.FillStrong},
+										}
+									},
+									Children: []core.Node{
+										core.Icon{
+											SVG: lucide.Plus(),
+											StyleFunc: func() core.Style {
+												return core.Style{
+													FontSize:   uiPt(14),
+													Color:      a.roles().TextSecondary,
+													FlexShrink: core.NoShrink,
+												}
+											},
 										},
-										MaxLines: 1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FlexGrow:   1,
-												FlexShrink: core.Shrink(1),
-												MinWidth:   core.Pt(0),
-												FontSize:   uiPt(13),
-												FontWeight: core.FontWeightMedium,
-												Color:      a.roles().Text,
-											}
+										core.Text{
+											ContentFunc: func() string {
+												return locales.PickerReactWith(cx, strings.TrimSpace(searchQuery.Get()))
+											},
+											MaxLines: 1,
+											StyleFunc: func() core.Style {
+												return core.Style{
+													FlexGrow:   1,
+													FlexShrink: core.Shrink(1),
+													MinWidth:   core.Pt(0),
+													FontSize:   uiPt(13),
+													FontWeight: core.FontWeightMedium,
+													Color:      a.roles().Text,
+												}
+											},
 										},
 									},
 								},
 							},
-						},
-					}
+						}
+					},
 				},
 			},
-		},
+		}
 	}
 
 	customEmojiTile := func(tileCx *core.Scope, edge func() core.Points, itemAt func() (state.CustomEmojiPack, state.CustomEmoji, bool)) core.Node {
@@ -339,10 +711,6 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		}
 	}
 
-	pickerFilterBar := func(barCx *core.Scope, query *core.Signal[string], placeholder, label func() string, onSubmit func()) core.Node {
-		return a.adwSearchField(barCx, query, label, placeholder, autoFocus(), onSubmit, func(value string) { query.Set(value) }, core.Edges{Top: uiPt(8), Right: uiPt(8), Bottom: uiPt(4), Left: uiPt(8)})
-	}
-
 	pickerPackTabBar := func(
 		barCx *core.Scope,
 		prefix string,
@@ -351,6 +719,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		activePack *core.Signal[string],
 		query *core.Signal[string],
 		onSelect func(packKey string),
+		showManage bool,
 	) core.Node {
 		makeTab := func(key func() string, name func() string, testID string, child core.Node) core.Node {
 			return core.View{
@@ -364,36 +733,120 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				},
 				StyleFunc: func() core.Style {
 					p := a.roles()
+					selected := strings.TrimSpace(query.Get()) == "" && activePack.Get() == key()
 					bg := core.Transparent
-					if strings.TrimSpace(query.Get()) == "" && activePack.Get() == key() {
-						bg = p.Active
+					var hover *core.Style
+					if selected {
+						bg = p.Selection
+					} else {
+						hover = &core.Style{Background: p.Hover}
 					}
 					return core.Style{
-						Width:          core.Pt(uiPt(36)),
-						Height:         core.Pt(uiPt(36)),
+						Width:          core.Pt(uiPt(32)),
+						Height:         core.Pt(uiPt(32)),
 						CornerRadius:   uiPt(7),
 						Background:     bg,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						FlexShrink:     core.NoShrink,
 						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: p.Hover},
+						Hover:          hover,
 					}
 				},
 				Children: []core.Node{child},
 			}
 		}
 
-		manage := core.View{
-			Style: core.Style{Padding: core.Edges{Right: uiPt(6)}, FlexShrink: core.NoShrink},
-			Children: []core.Node{
-				a.adwIconButtonFunc(barCx, lucide.Settings, func() string { return locales.ImagePackManage(barCx) }, nil, func() {
-					if opts.OnCancel != nil {
-						opts.OnCancel()
-					}
-					a.openSettingsTab("stickers")
-				}),
+		barChildren := []core.Node{
+			core.Scroll{
+				Horizontal:    true,
+				HideIndicator: true,
+				NoShrink:      true,
+				TestID:        prefix + "-pack-tabs",
+				Style: core.Style{
+					FlexGrow:   1,
+					FlexBasis:  core.Pt(0),
+					MinWidth:   core.Pt(0),
+					Height:     core.Pt(uiPt(38)),
+					FlexShrink: core.NoShrink,
+				},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							Gap:        uiPt(4),
+							Padding:    edgesXY(uiPt(8), uiPt(3)),
+							FlexShrink: core.NoShrink,
+						},
+						Children: []core.Node{
+							core.Show{
+								When: hasRecent,
+								Then: func(cx *core.Scope) core.Node {
+									return makeTab(
+										func() string { return pickerRecentPackKey },
+										func() string { return locales.PickerRecent(cx) },
+										prefix+"-pack-tab-recent",
+										core.Icon{
+											SVG: lucide.Clock(),
+											StyleFunc: func() core.Style {
+												p := a.roles()
+												c := p.TextMuted
+												if strings.TrimSpace(query.Get()) == "" && activePack.Get() == pickerRecentPackKey {
+													c = p.Text
+												}
+												return core.Style{FontSize: uiPt(16), Color: c}
+											},
+										},
+									)
+								},
+							},
+							core.Each(packs, func(p state.CustomEmojiPack) string { return pickerPackKey(p) }, func(cx *core.Scope, pack func() state.CustomEmojiPack, _ func() int) core.Node {
+								pk := pickerPackKey(pack())
+								icon := a.trackMedia(cx, func() media.Ref {
+									return media.Ref{MXC: pickerPackIconURL(pack()), Use: media.Inline, Size: customEmojiThumbMaxEdge}
+								}, nil)
+								return makeTab(
+									func() string { return pickerPackKey(pack()) },
+									func() string {
+										if name := pack().Name; name != "" {
+											return name
+										}
+										return locales.PickerPackFallback(cx)
+									},
+									prefix+"-pack-tab-"+pk,
+									icon.View(mediaViewSpec{
+										Fit:    core.Contain,
+										Style:  core.Style{Width: core.Pt(uiPt(24)), Height: core.Pt(uiPt(24))},
+										Failed: a.mediaFailedIcon(uiPt(16)),
+										Placeholder: func(*core.Scope) core.Node {
+											return core.Icon{
+												SVG: lucide.Image(),
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
+												},
+											}
+										},
+									}),
+								)
+							}),
+						},
+					},
+				},
 			},
+		}
+		if showManage {
+			barChildren = append(barChildren, core.View{
+				Style: core.Style{Padding: core.Edges{Right: uiPt(6)}, FlexShrink: core.NoShrink},
+				Children: []core.Node{
+					a.adwIconButtonFunc(barCx, lucide.Settings, func() string { return locales.ImagePackManage(barCx) }, nil, func() {
+						if opts.OnCancel != nil {
+							opts.OnCancel()
+						}
+						a.openSettingsTab("stickers")
+					}),
+				},
+			})
 		}
 		return core.View{
 			StyleFunc: func() core.Style {
@@ -402,89 +855,11 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
 					Borders:      core.Edges{Bottom: 1},
-					BorderColors: core.EdgeColors{Bottom: p.Border},
+					BorderColors: core.EdgeColors{Bottom: p.Hairline},
 					FlexShrink:   core.NoShrink,
 				}
 			},
-			Children: []core.Node{
-				core.Scroll{
-					Horizontal:    true,
-					HideIndicator: true,
-					NoShrink:      true,
-					TestID:        prefix + "-pack-tabs",
-					Style: core.Style{
-						FlexGrow:   1,
-						FlexBasis:  core.Pt(0),
-						MinWidth:   core.Pt(0),
-						Height:     core.Pt(uiPt(44)),
-						FlexShrink: core.NoShrink,
-					},
-					Children: []core.Node{
-						core.View{
-							Style: core.Style{
-								Direction:  core.Row,
-								AlignItems: core.AlignCenter,
-								Gap:        uiPt(4),
-								Padding:    edgesXY(uiPt(8), uiPt(4)),
-								FlexShrink: core.NoShrink,
-							},
-							Children: []core.Node{
-								core.Show{
-									When: hasRecent,
-									Then: func(cx *core.Scope) core.Node {
-										return makeTab(
-											func() string { return pickerRecentPackKey },
-											func() string { return locales.PickerRecent(cx) },
-											prefix+"-pack-tab-recent",
-											core.Icon{
-												SVG: lucide.Clock(),
-												StyleFunc: func() core.Style {
-													p := a.roles()
-													c := p.TextMuted
-													if strings.TrimSpace(query.Get()) == "" && activePack.Get() == pickerRecentPackKey {
-														c = p.Text
-													}
-													return core.Style{FontSize: uiPt(18), Color: c}
-												},
-											},
-										)
-									},
-								},
-								core.Each(packs, func(p state.CustomEmojiPack) string { return pickerPackKey(p) }, func(cx *core.Scope, pack func() state.CustomEmojiPack, _ func() int) core.Node {
-									pk := pickerPackKey(pack())
-									icon := a.trackMedia(cx, func() media.Ref {
-										return media.Ref{MXC: pickerPackIconURL(pack()), Use: media.Inline, Size: customEmojiThumbMaxEdge}
-									}, nil)
-									return makeTab(
-										func() string { return pickerPackKey(pack()) },
-										func() string {
-											if name := pack().Name; name != "" {
-												return name
-											}
-											return locales.PickerPackFallback(cx)
-										},
-										prefix+"-pack-tab-"+pk,
-										icon.View(mediaViewSpec{
-											Fit:    core.Contain,
-											Style:  core.Style{Width: core.Pt(uiPt(26)), Height: core.Pt(uiPt(26))},
-											Failed: a.mediaFailedIcon(uiPt(18)),
-											Placeholder: func(*core.Scope) core.Node {
-												return core.Icon{
-													SVG: lucide.Image(),
-													StyleFunc: func() core.Style {
-														return core.Style{FontSize: uiPt(18), Color: a.roles().TextMuted}
-													},
-												}
-											},
-										}),
-									)
-								}),
-							},
-						},
-					},
-				},
-				manage,
-			},
+			Children: barChildren,
 		}
 	}
 
@@ -530,7 +905,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		pinnedPack := initialPack
 		gridWidth := core.NewSignal(tabCx, core.Points(0))
 		grid := core.NewMemoFunc(tabCx, func() pickerGrid {
-			return pickerGridFor(opts.Docked, gridWidth.Get(), uiPt(40), uiPt(2), 7, 3)
+			return pickerGridFor(adaptiveGrid(), gridWidth.Get(), uiPt(40), uiPt(2), 7, 3)
 		}, func(a, b pickerGrid) bool { return a == b })
 		inlineEdge := func() core.Points { return grid.Get().tile }
 
@@ -584,43 +959,28 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					gridWidth.Set(w)
 				}
 			},
-			Style: dockedPickerStyle(opts.Docked, core.Style{
-				Direction:  core.Column,
-				Width:      core.Pt(uiPt(320)),
-				Height:     core.Pt(uiPt(360)),
-				FlexShrink: core.Shrink(1),
-				MinHeight:  core.Pt(0),
-			}),
+			Style: core.Style{
+				Direction: core.Column,
+				FlexGrow:  1,
+				FlexBasis: core.Pt(0),
+				MinHeight: core.Pt(0),
+			},
 			Children: []core.Node{
 				pickerFilterBar(tabCx, customQuery, func() string { return locales.PickerFilterCustomEmojis(tabCx) }, func() string { return locales.PickerSearchCustomEmojis(tabCx) }, submitFirstInline),
-				pickerPackTabBar(tabCx, "inline", hasRecent, inlinePacks.Get, activePack, customQuery, selectInlinePack),
+				pickerPackTabBar(tabCx, "inline", hasRecent, inlinePacks.Get, activePack, customQuery, selectInlinePack, true),
 				// Virtualized pack grid (only visible rows mount and fetch thumbnails)
 				core.Show{
 					When: func() bool { return len(rowsMemo.Get()) == 0 },
 					Then: func(*core.Scope) core.Node {
-						return core.View{
-							Style: core.Style{
-								FlexGrow:       1,
-								Padding:        core.All(uiPt(24)),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-							},
-							Children: []core.Node{
-								core.Text{
-									ContentFunc: func() string { return locales.PickerNoMatchingCustomEmojis(cx) },
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-									},
-								},
-							},
-						}
+						return pickerEmptyState(func() string { return locales.PickerNoMatchingCustomEmojis(cx) })
 					},
 					Else: func(*core.Scope) core.Node {
 						return core.List{
-							Ref:           listRef,
-							TestID:        "custom-emoji-picker-list",
-							EstimatedSize: uiPt(42),
-							Count:         func() int { return len(rowsMemo.Get()) },
+							Ref:              listRef,
+							TestID:           "custom-emoji-picker-list",
+							EstimatedSize:    uiPt(42),
+							RetainNearbyRows: true,
+							Count:            func() int { return len(rowsMemo.Get()) },
 							Key: func(i int) any {
 								rows := rowsMemo.GetUntracked()
 								if i >= 0 && i < len(rows) {
@@ -683,34 +1043,13 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 									return pickerGridRow{}
 								}
 								if r.Type() == "header" {
-									return core.View{
-										StyleFunc: func() core.Style {
-											topPad := uiPt(core.Points(8))
-											if r.Index() == 0 {
-												topPad = uiPt(6)
-											}
-											return core.Style{Padding: core.Edges{Left: uiPt(12), Right: uiPt(12), Top: topPad, Bottom: uiPt(4)}}
-										},
-										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string {
-													row := rowAt()
-													if row.packKey == pickerRecentPackKey {
-														return locales.PickerRecent(rowCx)
-													}
-													return row.header
-												},
-												MaxLines: 1,
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:   uiPt(11.5),
-														FontWeight: core.FontWeightSemibold,
-														Color:      a.roles().TextMuted,
-													}
-												},
-											},
-										},
-									}
+									return pickerSectionHeader(r, func() string {
+										row := rowAt()
+										if row.packKey == pickerRecentPackKey {
+											return locales.PickerRecent(rowCx)
+										}
+										return row.header
+									})
 								}
 								inlineCols := grid.GetUntracked().cols
 								tiles := make([]core.Node, inlineCols)
@@ -843,7 +1182,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		pinnedPack := initialPack
 		gridWidth := core.NewSignal(tabCx, core.Points(0))
 		grid := core.NewMemoFunc(tabCx, func() pickerGrid {
-			return pickerGridFor(opts.Docked, gridWidth.Get(), uiPt(72), uiPt(4), 4, 1)
+			return pickerGridFor(adaptiveGrid(), gridWidth.Get(), uiPt(72), uiPt(4), 4, 1)
 		}, func(a, b pickerGrid) bool { return a == b })
 		stickerEdge := func() core.Points { return grid.Get().tile }
 
@@ -895,48 +1234,33 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					gridWidth.Set(w)
 				}
 			},
-			Style: dockedPickerStyle(opts.Docked, core.Style{
-				Direction:  core.Column,
-				Width:      core.Pt(uiPt(320)),
-				Height:     core.Pt(uiPt(360)),
-				FlexShrink: core.Shrink(1),
-				MinHeight:  core.Pt(0),
-			}),
+			Style: core.Style{
+				Direction: core.Column,
+				FlexGrow:  1,
+				FlexBasis: core.Pt(0),
+				MinHeight: core.Pt(0),
+			},
 			Children: []core.Node{
 				pickerFilterBar(tabCx, stickerQuery, func() string { return locales.PickerFilterStickers(tabCx) }, func() string { return locales.PickerSearchStickers(tabCx) }, submitFirstSticker),
-				pickerPackTabBar(tabCx, "sticker", hasRecent, stickerPacks.Get, activePack, stickerQuery, selectStickerPack),
+				pickerPackTabBar(tabCx, "sticker", hasRecent, stickerPacks.Get, activePack, stickerQuery, selectStickerPack, false),
 				core.Show{
 					When: func() bool { return len(rowsMemo.Get()) == 0 },
 					Then: func(*core.Scope) core.Node {
 						hasPacks := len(stickerPacks.Get()) > 0 || hasRecent()
-						return core.View{
-							Style: core.Style{
-								FlexGrow:       1,
-								Padding:        core.All(uiPt(24)),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-							},
-							Children: []core.Node{
-								core.Text{
-									ContentFunc: func() string {
-										if hasPacks {
-											return locales.PickerNoMatchingStickers(cx)
-										}
-										return locales.PickerNoStickerPacks(cx)
-									},
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-									},
-								},
-							},
-						}
+						return pickerEmptyState(func() string {
+							if hasPacks {
+								return locales.PickerNoMatchingStickers(cx)
+							}
+							return locales.PickerNoStickerPacks(cx)
+						})
 					},
 					Else: func(*core.Scope) core.Node {
 						return core.List{
-							Ref:           listRef,
-							TestID:        "sticker-picker-list",
-							EstimatedSize: uiPt(76),
-							Count:         func() int { return len(rowsMemo.Get()) },
+							Ref:              listRef,
+							TestID:           "sticker-picker-list",
+							EstimatedSize:    uiPt(76),
+							RetainNearbyRows: true,
+							Count:            func() int { return len(rowsMemo.Get()) },
 							Key: func(i int) any {
 								rows := rowsMemo.GetUntracked()
 								if i >= 0 && i < len(rows) {
@@ -999,34 +1323,13 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 									return pickerGridRow{}
 								}
 								if r.Type() == "header" {
-									return core.View{
-										StyleFunc: func() core.Style {
-											topPad := uiPt(core.Points(8))
-											if r.Index() == 0 {
-												topPad = uiPt(6)
-											}
-											return core.Style{Padding: core.Edges{Left: uiPt(12), Right: uiPt(12), Top: topPad, Bottom: uiPt(4)}}
-										},
-										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string {
-													row := rowAt()
-													if row.packKey == pickerRecentPackKey {
-														return locales.PickerRecent(rowCx)
-													}
-													return row.header
-												},
-												MaxLines: 1,
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:   uiPt(11.5),
-														FontWeight: core.FontWeightSemibold,
-														Color:      a.roles().TextMuted,
-													}
-												},
-											},
-										},
-									}
+									return pickerSectionHeader(r, func() string {
+										row := rowAt()
+										if row.packKey == pickerRecentPackKey {
+											return locales.PickerRecent(rowCx)
+										}
+										return row.header
+									})
 								}
 								stickerCols := grid.GetUntracked().cols
 								tiles := make([]core.Node, stickerCols)
@@ -1060,35 +1363,372 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		}
 	}
 
+	tabButton := func(idStr string, label func() string) core.Node {
+		return core.View{
+			LabelFunc: label,
+			TestID:    "emoji-picker-tab-" + idStr,
+			Role:      core.RoleTab,
+			NoFocus:   true,
+			OnPress: func(core.PressEvent) {
+				tabPressed = true
+				skinToneOpen.Set(false)
+				skinToneTarget.Set(nil)
+				activeTab.Set(idStr)
+				if a.prefsStore.Get().LastPickerTab != idStr {
+					a.prefsStore.Save(func(p *config.Preferences) {
+						p.LastPickerTab = idStr
+					})
+				}
+			},
+			StyleFunc: func() core.Style {
+				p := a.roles()
+				selected := activeTab.Get() == idStr
+				bg := core.Transparent
+				var hover *core.Style
+				if selected {
+					bg = p.Selection
+				} else {
+					hover = &core.Style{Background: p.Hover}
+				}
+				return core.Style{
+					Height:         core.Pt(uiPt(28)),
+					Padding:        edgesXY(uiPt(11), 0),
+					CornerRadius:   uiPt(8),
+					Background:     bg,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Cursor:         core.CursorPointer,
+					Hover:          hover,
+				}
+			},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: label,
+					StyleFunc: func() core.Style {
+						p := a.roles()
+						c := p.TextSecondary
+						w := core.FontWeightMedium
+						if activeTab.Get() == idStr {
+							c = p.Text
+							w = core.FontWeightSemibold
+						}
+						return core.Style{
+							FontSize:   uiPt(12.5),
+							FontWeight: w,
+							Color:      c,
+						}
+					},
+				},
+			},
+		}
+	}
+
+	// Floating global skin-tone selector (from bottom-bar swatch button, or
+	// long-press on mobile / right-click on desktop on any skin-tone emoji).
+	skinToneOverlay := core.Show{
+		When: skinToneOpen.Get,
+		Then: func(toneCx *core.Scope) core.Node {
+			toneButtons := make([]core.Node, 0, len(base.EmojiSkinTones()))
+			for _, t := range base.EmojiSkinTones() {
+				tone := t
+				toneButtons = append(toneButtons, core.View{
+					TestID:    "emoji-skin-tone-" + tone.Label(toneCx),
+					LabelFunc: func() string { return tone.Label(toneCx) },
+					Role:      core.RoleRadio,
+					NoFocus:   true,
+					OnPress: func(core.PressEvent) {
+						target := skinToneTarget.GetUntracked()
+						skinTone.Set(tone)
+						if a.prefsStore.Get().EmojiSkinTone != int(tone) {
+							a.prefsStore.Save(func(p *config.Preferences) {
+								p.EmojiSkinTone = int(tone)
+							})
+						}
+						skinToneOpen.Set(false)
+						skinToneTarget.Set(nil)
+						if target != nil {
+							selectKey(target.WithSkinTone(tone).Emoji)
+						}
+					},
+					StyleFunc: func() core.Style {
+						p := a.roles()
+						selected := skinTone.Get() == tone
+						bg := core.Transparent
+						var hover *core.Style
+						if selected {
+							bg = p.Selection
+						} else {
+							hover = &core.Style{Background: p.Hover}
+						}
+						return core.Style{
+							Width:          core.Pt(uiPt(36)),
+							Height:         core.Pt(uiPt(36)),
+							CornerRadius:   uiPt(999),
+							Background:     bg,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Cursor:         core.CursorPointer,
+							Hover:          hover,
+							Active:         &core.Style{Background: p.Active},
+						}
+					},
+					Children: []core.Node{
+						core.Show{
+							When: func() bool { return skinToneTarget.Get() != nil },
+							Then: func(*core.Scope) core.Node {
+								return core.Text{
+									ContentFunc: func() string {
+										if target := skinToneTarget.Get(); target != nil {
+											return target.WithSkinTone(tone).Emoji
+										}
+										return ""
+									},
+									Style: core.Style{FontSize: uiPt(21), TextAlign: core.TextAlignCenter},
+								}
+							},
+							Else: func(*core.Scope) core.Node {
+								return core.View{
+									StyleFunc: func() core.Style {
+										return core.Style{
+											Width:        core.Pt(uiPt(18)),
+											Height:       core.Pt(uiPt(18)),
+											CornerRadius: uiPt(999),
+											Background:   skinToneSwatchColor(tone),
+											BorderWidth:  1,
+											BorderColor:  a.roles().Border,
+										}
+									},
+								}
+							},
+						},
+					},
+				})
+			}
+			return core.View{
+				TestID: "emoji-skin-tone-popover",
+				OnPress: func(core.PressEvent) {
+					skinToneOpen.Set(false)
+					skinToneTarget.Set(nil)
+				},
+				StyleFunc: func() core.Style {
+					// Anchor from the top so the selector is always visible in
+					// both collapsed (half) and expanded (full) mobile sheets as
+					// well as desktop popovers: right under the top-right swatch
+					// button when opened from it, or top-center on emoji long-press.
+					align := core.AlignEnd
+					pad := core.Edges{Top: uiPt(40), Right: uiPt(8), Left: uiPt(8)}
+					if skinToneTarget.Get() != nil {
+						align = core.AlignCenter
+						pad = core.Edges{Top: uiPt(44), Left: uiPt(12), Right: uiPt(12)}
+					}
+					return core.Style{
+						Position:       core.Absolute,
+						Top:            core.Pt(0),
+						Right:          core.Pt(0),
+						Bottom:         core.Pt(0),
+						Left:           core.Pt(0),
+						ZIndex:         30,
+						AlignItems:     align,
+						JustifyContent: core.JustifyStart,
+						Padding:        pad,
+					}
+				},
+				Children: []core.Node{
+					core.View{
+						OnPress: func(core.PressEvent) {},
+						StyleFunc: func() core.Style {
+							p := a.roles()
+							return core.Style{
+								Direction:    core.Row,
+								AlignItems:   core.AlignCenter,
+								Gap:          uiPt(4),
+								Padding:      core.All(uiPt(5)),
+								CornerRadius: uiPt(999),
+								Background:   p.Popover,
+								BorderWidth:  1,
+								BorderColor:  p.Border,
+								Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
+							}
+						},
+						Children: toneButtons,
+					},
+				},
+			}
+		},
+	}
+
+	var body core.Node
 	if showTabs {
-		children = append(children, core.Show{
+		body = core.Show{
 			When: func() bool { return activeTab.Get() == "inline" && showInlineTab() },
 			Then: customTab,
 			Else: func(*core.Scope) core.Node {
 				return core.Show{
 					When: func() bool { return activeTab.Get() == "sticker" && showStickerTab },
 					Then: stickerTab,
-					Else: func(*core.Scope) core.Node { return emojiTab },
+					Else: emojiTab,
 				}
 			},
-		})
+		}
 	} else {
-		children = append(children, emojiTab)
+		body = emojiTab(cx)
 	}
 
+	children := []core.Node{body}
+
+	// Compact bottom bar: symmetric left/right slots so tabs stay centered.
+	showBottomBar := showTabs || opts.OnDemandSearch || opts.OnBackspace != nil
+	if showBottomBar {
+		var leftSlot core.Node
+		if opts.OnDemandSearch {
+			leftSlot = core.View{
+				TestID:    "emoji-picker-search-button",
+				LabelFunc: func() string { return baselocales.EmojiSearch(cx) },
+				Role:      core.RoleButton,
+				NoFocus:   true,
+				OnPress: func(core.PressEvent) {
+					next := !searchOpen.GetUntracked()
+					if !next {
+						searchQuery.Set("")
+						customQuery.Set("")
+						stickerQuery.Set("")
+						cx.DismissKeyboard()
+					}
+					searchOpen.Set(next)
+				},
+				StyleFunc: func() core.Style {
+					return pickerBarButtonStyle(searchOpen.Get())
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVG: lucide.Search(),
+						StyleFunc: func() core.Style {
+							p := a.roles()
+							c := p.TextSecondary
+							if searchOpen.Get() {
+								c = p.Text
+							}
+							return core.Style{FontSize: uiPt(16), Color: c}
+						},
+					},
+				},
+			}
+		} else {
+			leftSlot = core.View{Style: core.Style{Width: core.Pt(uiPt(32)), FlexShrink: core.NoShrink}}
+		}
+
+		var centerTabs []core.Node
+		if showTabs {
+			centerTabs = append(centerTabs, tabButton("emoji", func() string { return locales.PickerTabEmoji(cx) }))
+			if showStickerTab {
+				centerTabs = append(centerTabs, tabButton("sticker", func() string { return locales.PickerTabSticker(cx) }))
+			}
+			centerTabs = append(centerTabs, core.Show{When: showInlineTab, Then: func(cx *core.Scope) core.Node {
+				return tabButton("inline", func() string { return locales.PickerTabInline(cx) })
+			}})
+		}
+
+		rightSlot := core.Show{
+			When: func() bool { return activeTab.Get() == "sticker" && showStickerTab },
+			Then: func(btnCx *core.Scope) core.Node {
+				return a.adwIconButtonFunc(btnCx, lucide.Settings, func() string { return locales.ImagePackManage(btnCx) }, nil, func() {
+					if opts.OnCancel != nil {
+						opts.OnCancel()
+					}
+					a.openSettingsTab("stickers")
+				})
+			},
+			Else: func(btnCx *core.Scope) core.Node {
+				if opts.OnBackspace == nil {
+					return core.View{Style: core.Style{Width: core.Pt(uiPt(32)), FlexShrink: core.NoShrink}}
+				}
+				return core.View{
+					TestID:    "emoji-picker-backspace-button",
+					LabelFunc: func() string { return locales.InputMenuDelete(btnCx) },
+					Role:      core.RoleButton,
+					NoFocus:   true,
+					OnPress: func(core.PressEvent) {
+						opts.OnBackspace()
+					},
+					StyleFunc: func() core.Style {
+						return pickerBarButtonStyle(false)
+					},
+					Children: []core.Node{
+						core.Icon{
+							SVG: lucide.Delete(),
+							StyleFunc: func() core.Style {
+								return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
+							},
+						},
+					},
+				}
+			},
+		}
+
+		children = append(children, core.View{
+			TestID: "emoji-picker-bottom-bar",
+			StyleFunc: func() core.Style {
+				p := a.roles()
+				var bottomSafe core.Points
+				if opts.BottomBarSafeInset != nil {
+					bottomSafe = opts.BottomBarSafeInset()
+				}
+				st := core.Style{
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					Height:         core.Pt(uiPt(40) + bottomSafe),
+					Padding:        core.Edges{Left: uiPt(8), Top: uiPt(4), Right: uiPt(8), Bottom: uiPt(4) + bottomSafe},
+					Background:     p.View,
+					Borders:        core.Edges{Top: 1},
+					BorderColors:   core.EdgeColors{Top: p.Hairline},
+					FlexShrink:     core.NoShrink,
+				}
+				if opts.BottomBarY != nil {
+					if y := opts.BottomBarY(); y != nil {
+						st.Animated = &core.AnimatedStyle{TranslateY: y}
+					}
+				}
+				return st
+			},
+			Children: []core.Node{
+				leftSlot,
+				core.View{
+					Style: core.Style{
+						Direction:      core.Row,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Gap:            uiPt(4),
+						FlexGrow:       1,
+					},
+					Children: centerTabs,
+				},
+				rightSlot,
+			},
+		})
+	}
+
+	children = append(children, skinToneOverlay)
+
 	return core.View{
-		Style: dockedPickerStyle(opts.Docked, core.Style{
-			Direction:  core.Column,
-			Width:      core.Pt(uiPt(320)),
-			FlexShrink: core.Shrink(1),
-			MinHeight:  core.Pt(0),
-		}),
+		TestID: "emoji-picker-root",
+		StyleFunc: func() core.Style {
+			return dockedPickerStyle(opts.Docked, core.Style{
+				Direction:  core.Column,
+				Position:   core.Relative,
+				Width:      core.Pt(uiPt(emojiPickerDefaultW)),
+				Height:     core.Pt(uiPt(emojiPickerDefaultH)),
+				MaxHeight:  core.Pct(100),
+				FlexShrink: core.Shrink(1),
+				MinHeight:  core.Pt(0),
+			})
+		},
 		Children: children,
 	}
 }
 
-// dockedPickerStyle lets a picker container fill the right sidebar instead of
-// keeping its popover size.
+// dockedPickerStyle lets a picker container fill the right sidebar or mobile
+// panel instead of keeping its popover size.
 func dockedPickerStyle(docked bool, st core.Style) core.Style {
 	if !docked {
 		return st
@@ -1104,7 +1744,7 @@ func dockedPickerStyle(docked bool, st core.Style) core.Style {
 // stickerImagePct is how much of a sticker tile its picture fills.
 const stickerImagePct = 62.0 / 72 * 100
 
-// pickerGrid is a sticker or inline emoji grid's column count and tile edge.
+// pickerGrid is a sticker or emoji grid's column count and tile edge.
 type pickerGrid struct {
 	cols int
 	tile core.Points

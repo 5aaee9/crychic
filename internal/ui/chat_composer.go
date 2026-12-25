@@ -170,23 +170,35 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	return core.View{
 		TestID: "chat-composer",
 		StyleFunc: func() core.Style {
+			kb := cx.Env().KeyboardHeight()
+			panelStandsIn := a.usesEmojiPanel() && cs.emojiPanel != nil && cs.emojiPanel.open.Get() && !cs.emojiPanel.searchOpen.Get()
 			bottom := uiPt(core.Points(16))
-			if isMobilePlatform(cx) && cs.emojiPanel != nil && cs.emojiPanel.open.Get() && cx.Env().KeyboardHeight() == 0 {
-				// The open emoji panel sits inside chat-composer with its own
-				// top gap and matches the keyboard height above the safe area.
+			paddingEnv := core.EnvEdges{Bottom: core.EnvKeyboard}
+			if panelStandsIn {
+				// The open emoji panel sits flush with the window bottom
+				// (and on mobile SetKeyboardFloor keeps root EnvSafeArea.Bottom
+				// at 0 and suppresses LayoutKeyboard across swaps).
 				bottom = 0
-			} else if isMobilePlatform(cx) || cx.Env().KeyboardHeight() > 0 {
-				// Keep the same gap above the bottom safe area and above the
-				// keyboard so the composer moves smoothly without an extra step
-				// when the keyboard finishes closing.
+				paddingEnv = core.EnvEdges{}
+			} else if isMobilePlatform(cx) || kb > 0 {
 				bottom = uiPt(composerKeyboardGap)
 			}
 			side := composerSide()
-			return core.Style{
+			st := core.Style{
 				FlexShrink: core.NoShrink,
 				Padding:    core.Edges{Left: side, Top: uiPt(6), Right: side, Bottom: bottom},
-				PaddingEnv: core.EnvEdges{Bottom: core.EnvKeyboard},
+				PaddingEnv: paddingEnv,
 			}
+			if cs.emojiPanel != nil {
+				if cs.emojiPanel.open.Get() {
+					st.Background = a.roles().View
+				}
+				if m := cs.emojiPanel.composerTopMargin(); m != 0 {
+					st.Margin.Top = m
+				}
+				st.Animated = &core.AnimatedStyle{TranslateY: cs.emojiPanel.composerY()}
+			}
+			return st
 		},
 		Children: []core.Node{
 			// Unified Libadwaita composer card (Drop zone + Reply/Edit banner + uploads + single-row bar)

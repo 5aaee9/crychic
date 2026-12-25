@@ -163,6 +163,12 @@ func (a *App) composerPickerOptions(cx *core.Scope, cs *composerState, done func
 		AllowStickers:    true,
 		Docked:           docked,
 		OnCancel:         done,
+		OnBackspace: func() {
+			cur := cs.text.Get()
+			if next := deleteLastDraftToken(cur); next != cur {
+				cs.text.Set(next)
+			}
+		},
 		OnSelect: func(emoji string) {
 			cs.text.Set(cs.text.Get() + emoji)
 			finish()
