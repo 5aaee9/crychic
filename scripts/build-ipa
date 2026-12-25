@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Build Crychic for iPhone and iPad on a Mac with Go and Xcode 26, into result-ios/releases.
+# Extra arguments go to `nsgo build`; a repeated flag overrides the one set here.
+#
+#   scripts/build-ipa                         an unsigned IPA, for a tool that signs it
+#   scripts/build-ipa -run                    sign with Xcode, install on the connected device and start
+#   scripts/build-ipa -run -team ABCDE12345   the same with another developer team
+#   scripts/build-ipa -profile /full/path     an IPA signed with a provisioning profile
+#   scripts/build-ipa -target ios_simulator   an app for the simulator
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+
+# The version nix/lib/version.nix gives the other builds of this source.
+version=$(tr -d '[:space:]' <"$root/VERSION")
+commit=$(git -C "$root" rev-parse --short=7 HEAD)
+if ! git -C "$root" diff --quiet HEAD; then
+  commit+=-dirty
+fi
+if [[ $version != canary ]]; then
+  short_version=${version%%-*}
+elif [[ $commit == *-dirty ]]; then
+  version=canary-dev
+  short_version=0.0.0
+else
+  stamp=$(TZ=UTC0 git -C "$root" log -1 --format=%cd --date=format-local:%Y%m%d.%H%M%S)
+  version=canary-$stamp-$commit
+  short_version=$((10#${stamp:0:4})).$((10#${stamp:4:4})).$((10#${stamp:9:6}))
+fi
+
+cd "$root/cmd/crychic"
+
+# The app ID Android uses. nsgo.yaml's is the desktop one.
+go tool nsgo build \
+  -target ios \
+  -id moe.crychic.app \
+  -version "$short_version" \
+  -ldflags "-X crychic.buildVersion=$version -X crychic.buildCommit=$commit" \
+  -output "$root/result-ios" \
+  "$@"
