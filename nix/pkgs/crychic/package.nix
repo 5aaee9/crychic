@@ -34,6 +34,7 @@
   gst_all_1,
   libglycin,
   glycin-loaders,
+  crychic-ffmpeg,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -95,6 +96,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   passthru = {
     unwrapped = crychic-unwrapped;
+    ffmpeg = crychic-ffmpeg;
     # Loaded with dlopen at runtime because the build has CGO disabled.
     runtimeLibs = lib.optionals stdenvNoCC.hostPlatform.isLinux [
       libva
@@ -128,6 +130,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       gst_all_1.gst-plugins-bad
       # Image decoding outside Go's heap, in sandboxed loaders.
       libglycin
+      # Media playback, codecs and media files (nsgo-media).
+      crychic-ffmpeg
     ];
     # GTK's own file chooser, used without a portal, aborts without its schema.
     gsettingsPath = lib.optionalString stdenvNoCC.hostPlatform.isLinux (glib.getSchemaDataDirPath gtk4);

@@ -5,6 +5,7 @@ final: prev: {
   crychic-unwrapped = final.callPackage ./crychic/unwrapped.nix { inherit sourceInfo; };
   crychic-app = final.callPackage ../dist/darwin/app.nix { };
   inherit (final.crychic-unwrapped) nsgo;
+  crychic-ffmpeg = final.callPackage ./crychic-ffmpeg/package.nix { };
 
   # image-webp 0.2.4 in glycin 2.2.3 corrupts animated WebP after background
   # disposal before an opaque lossy frame (image-rs/image-webp#178, fixed in

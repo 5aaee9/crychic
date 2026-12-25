@@ -3,6 +3,7 @@
   stdenvNoCC,
   go_latest,
   crychic-unwrapped,
+  crychic-ffmpeg,
 }:
 {
   name,
@@ -17,6 +18,8 @@ stdenvNoCC.mkDerivation {
   env = {
     CGO_ENABLED = "0";
     GO_TAGS = lib.concatStringsSep "," crychic-unwrapped.tags;
+    # Media tests load FFmpeg as the app does.
+    NSGO_MEDIA_FFMPEG = "${lib.getLib crychic-ffmpeg}/lib";
   };
 
   buildPhase = ''
