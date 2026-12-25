@@ -67,6 +67,12 @@
     };
     # make check builds tools that need libavdevice.
     doCheck = false;
+    # The H.264 and HEVC MediaCodec decoders parse extradata that a raw
+    # Annex B stream does not have, and HEVC's hands NULL to bytestream2_init,
+    # whose assertion aborts the process.
+    patches =
+      (old.patches or [ ])
+      ++ lib.optionals stdenv.hostPlatform.isAndroid [ ./mediacodec-annexb-without-extradata.patch ];
     # MediaCodec decodes and encodes on Android's hardware. An nsgo app's Go
     # process runs apart from the Java VM, so FFmpeg reaches it through the
     # NDK's AMediaCodec; configure takes MediaCodec only with JNI, and an
