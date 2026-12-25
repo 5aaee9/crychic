@@ -46,6 +46,7 @@ jobs:
       - uses: ./.github/actions/setup-nix
         with:
           reclaim-disk: true
+          accept-flake-config: true
       - name: Build shared dependencies
         run: nix build --print-build-logs --no-link .#crychic-unwrapped.nsgo .#crychic-unwrapped.goModules
       # Packages change every commit and release, so they travel as artifacts and stay out of the Actions cache.

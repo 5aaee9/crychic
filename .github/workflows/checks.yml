@@ -33,6 +33,7 @@ jobs:
       - uses: ./.github/actions/setup-nix
         with:
           reclaim-disk: true
+          accept-flake-config: true
       - if: matrix.check == 'flake'
         run: scripts/ci/flake-checks go-lint go-test-core go-test-ui
       - if: matrix.check != 'flake'

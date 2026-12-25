@@ -4,6 +4,9 @@ inputs:
   reclaim-disk:
     description: Give the Nix store the runner's whole disk, for jobs that build packages.
     default: "false"
+  accept-flake-config:
+    description: Apply flake.nix's nixConfig, which adds the crychic Cachix cache. Jobs that hold signing or publishing secrets leave it off.
+    default: "false"
 runs:
   using: composite
   steps:
@@ -13,6 +16,7 @@ runs:
       with:
         extra-conf: |
           experimental-features = nix-command flakes
+          accept-flake-config = ${{ inputs.accept-flake-config }}
     - uses: DeterminateSystems/magic-nix-cache-action@v15
       with:
         use-flakehub: disabled
