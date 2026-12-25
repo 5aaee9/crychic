@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"image"
@@ -2150,12 +2151,17 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						})
 					},
 				},
-				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyFileName(cx) }, func() {
-					if t := a.lightbox.Get(); t != nil && t.Filename != "" {
-						cx.SetClipboard(t.Filename)
-						a.showToast(locales.AttachCopiedFileName(cx))
-					}
-				}),
+				core.Show{
+					When: func() bool { return lightboxCopyName(a.lightbox.Get()) != "" },
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyFileName(cx) }, func() {
+							if name := lightboxCopyName(a.lightbox.Get()); name != "" {
+								cx.SetClipboard(name)
+								a.showToast(locales.AttachCopiedFileName(cx))
+							}
+						})
+					},
+				},
 			),
 			// Original message bar (without the image) at the bottom of the popup
 			core.Show{
@@ -2412,6 +2418,17 @@ func lightboxSize(win core.Size) (core.Points, core.Points) {
 	w := min(uiPt(core.Points(1200)), min(maxW, max(uiPt(core.Points(760)), win.Width*0.72)))
 	h := min(uiPt(core.Points(900)), min(maxH, max(uiPt(core.Points(560)), win.Height*0.80)))
 	return w, h
+}
+
+// lightboxCopyName is what Copy File Name copies for t: its file name, or
+// the body that stands for one when the sender gave none, as in the message
+// menu. A sticker's body describes the sticker rather than naming a file, so
+// a sticker has nothing to copy and the item stays hidden, as it does there.
+func lightboxCopyName(t *lightboxTarget) string {
+	if t == nil || t.IsSticker {
+		return ""
+	}
+	return cmp.Or(t.Filename, t.Caption)
 }
 
 // lightboxMessage is the attachment t shows, saved under name.
