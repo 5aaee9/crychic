@@ -590,6 +590,7 @@ func (a *App) chatTimeline(
 				a.updateSelectionEdgeScroll(cx, e.Position.Y, timelineH, e.PressedButton)
 			}
 		},
+		OnMouseDown: func(e core.MouseButtonEvent) { a.backMouseButton(cx, e) },
 		OnMouseUp: func(e core.MouseButtonEvent) {
 			a.handleMessageRowMouseUp(e)
 		},
