@@ -9,6 +9,8 @@ icon:
     monochrome: ../../assets/logo/android/crychic_monochrome.png
 apple:
   share_types: [public.url, public.plain-text, public.image, public.movie, public.audio, public.data]
+  # Lets an iPad show Crychic beside other apps and in every orientation.
+  requires_full_screen: false
   info:
     # Localized by the catalogs' message of the same key.
     NSCameraUsageDescription: Crychic uses the camera for video calls, for scanning QR codes and for taking photos to send.
