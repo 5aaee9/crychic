@@ -8,6 +8,8 @@ final: prev: {
   crychic-ffmpeg =
     if final.stdenv.hostPlatform.isDarwin then
       final.callPackage ./crychic-ffmpeg/darwin.nix { }
+    else if final.stdenv.hostPlatform.isWindows then
+      final.callPackage ./crychic-ffmpeg/windows.nix { }
     else
       final.callPackage ./crychic-ffmpeg/package.nix { };
 

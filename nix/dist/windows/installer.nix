@@ -2,6 +2,7 @@
   stdenvNoCC,
   yq-go,
   crychic-unwrapped,
+  crychic-ffmpeg,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -28,6 +29,9 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     install -m644 ${../../../LICENSE} payload/LICENSE
     install -m644 ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
       payload/THIRD_PARTY_NOTICES.txt
+    # nsgo-media loads FFmpeg from the executable's directory.
+    install -m644 -t payload ${crychic-ffmpeg.out}/bin/*.dll
+    cp -r ${crychic-ffmpeg.out}/share/licenses/crychic-ffmpeg payload/ffmpeg-licenses
 
     # The .ico is generated, so the nsgo.yaml in the source tree cannot name it.
     cp -r --no-preserve=mode ${finalAttrs.passthru.unwrapped.nsgoConfig} config
@@ -52,6 +56,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   passthru = {
     unwrapped = crychic-unwrapped;
+    ffmpeg = crychic-ffmpeg;
     target = "windows_${if stdenvNoCC.hostPlatform.isAarch64 then "arm64" else "x64"}";
   };
 })

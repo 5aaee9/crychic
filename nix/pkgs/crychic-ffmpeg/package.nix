@@ -33,8 +33,9 @@
     else
       libvpx;
   withDav1d = true;
-  # VideoToolbox encodes H.264 on every Mac.
-  withOpenh264 = !stdenv.hostPlatform.isDarwin;
+  # VideoToolbox and Media Foundation encode H.264 on every Mac and Windows
+  # PC, where nsgo-media uses no OpenH264.
+  withOpenh264 = !stdenv.hostPlatform.isDarwin && !stdenv.hostPlatform.isWindows;
   withZlib = true;
 
   withVaapi = stdenv.hostPlatform.isLinux && !stdenv.hostPlatform.isAndroid;
