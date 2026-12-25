@@ -386,6 +386,7 @@ func (a *App) simulationBanner(cx *core.Scope) core.Node {
 						JustifyContent: core.JustifyCenter,
 						PointerEvents:  core.PointerEventsNone,
 						Padding:        core.Edges{Top: top},
+						PaddingEnv:     core.EnvEdges{Top: core.EnvSafeArea},
 						Gap:            uiPt(6),
 					}
 				},

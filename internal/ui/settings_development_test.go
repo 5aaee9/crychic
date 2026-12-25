@@ -152,6 +152,21 @@ func TestDeveloperSimulationControls(t *testing.T) {
 	}
 }
 
+func TestSimulationBannerClearsSafeArea(t *testing.T) {
+	t.Cleanup(func() { netfault.Set(netfault.Config{}) })
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844))
+	app.Post(func() { a.setNetFault(netfault.Config{Connection: netfault.ConnectionSlow}) })
+	app.Settle()
+	top := func() core.Points { return app.Find("text:Simulating network faults").WindowFrame().Origin.Y }
+	before := top()
+	app.SetEnvironment(core.Environment{Locale: "en-US", OS: core.OSAndroid, SafeArea: core.Edges{Top: 62}})
+	app.Settle()
+	if got := top() - before; got != 62 {
+		t.Fatalf("banner moved down by %v, want it to clear the safe area by 62", got)
+	}
+}
+
 func TestDeveloperMouseAsTouch(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop, CanUseMouseAsTouch: true}))
