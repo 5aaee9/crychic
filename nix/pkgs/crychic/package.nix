@@ -5,6 +5,7 @@
   crychic-unwrapped,
   crychic-app,
   makeWrapper,
+  runCommand,
   copyDesktopItems,
   gtk4,
   libadwaita,
@@ -150,8 +151,13 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       gst_all_1.gst-plugins-good
       gst_all_1.gst-plugins-bad
       gst_all_1.gst-libav
-      # AV1 decoding; gst-plugins-bad no longer ships dav1d.
-      gst_all_1.gst-plugins-rs
+      # AV1 decoding (gst-plugins-bad no longer ships dav1d) and
+      # gtk4paintablesink, copied out of the cached gst-plugins-rs so the
+      # closure skips its other plug-ins.
+      (runCommand "crychic-gst-plugins-rs" { } ''
+        install -Dm755 -t $out/lib/gstreamer-1.0 \
+          ${gst_all_1.gst-plugins-rs}/lib/gstreamer-1.0/libgst{dav1d,gtk4}.so
+      '')
       pipewire
     ];
   };
