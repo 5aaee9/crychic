@@ -1707,6 +1707,8 @@ uploadPickerTitle: Upload files
 uploadPickerButton: Upload
 uploadPickerFailed: Could not open file picker
 composerTakePhoto: Take Photo
+composerPhotoLibrary: Photo & Video Library
+composerPhotoLibraryFailed: Could not add photos or videos
 uploadDropFailed: Could not attach dropped item
 uploadPreviewFile: "Preview {file}"
 uploadPreviewEditImage: Preview & edit image

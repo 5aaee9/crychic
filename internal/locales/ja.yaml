@@ -1524,6 +1524,8 @@ uploadPickerTitle: ファイルのアップロード
 uploadPickerButton: アップロード
 uploadPickerFailed: ファイル選択画面を開けませんでした
 composerTakePhoto: 写真を撮る
+composerPhotoLibrary: 写真と動画のライブラリー
+composerPhotoLibraryFailed: 写真や動画を追加できませんでした
 uploadDropFailed: ドロップした項目を添付できませんでした
 uploadPreviewFile: "{file} をプレビュー"
 uploadPreviewEditImage: 画像のプレビューと編集

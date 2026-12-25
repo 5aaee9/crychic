@@ -1514,6 +1514,8 @@ uploadPickerTitle: 上传文件
 uploadPickerButton: 上传
 uploadPickerFailed: 无法打开文件选择器
 composerTakePhoto: 拍照
+composerPhotoLibrary: 照片和视频库
+composerPhotoLibraryFailed: 无法添加照片或视频
 uploadDropFailed: 无法附加拖放的项目
 uploadPreviewFile: "预览 {file}"
 uploadPreviewEditImage: 预览并编辑图片
