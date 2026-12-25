@@ -1706,6 +1706,7 @@ imagePickReadFailed: Could not read the selected image
 uploadPickerTitle: Upload files
 uploadPickerButton: Upload
 uploadPickerFailed: Could not open file picker
+composerTakePhoto: Take Photo
 uploadDropFailed: Could not attach dropped item
 uploadPreviewFile: "Preview {file}"
 uploadPreviewEditImage: Preview & edit image
@@ -2124,7 +2125,7 @@ chatJumpToEdited: Jump to edited message
 chatCancelEdit: Cancel edit
 chatCancelEditTooltip: Cancel edit (Esc)
 chatAttachTooltip: Add
-NSCameraUsageDescription: Crychic uses the camera for video calls and for scanning QR codes.
+NSCameraUsageDescription: Crychic uses the camera for video calls, for scanning QR codes and for taking photos to send.
 NSMicrophoneUsageDescription:
   message: Crychic uses the microphone for voice calls and voice messages.
   description: Why the app asks for the microphone, shown in the system's permission prompt on macOS and iOS.

@@ -10,7 +10,7 @@ icon:
 apple:
   info:
     # Localized by the catalogs' message of the same key.
-    NSCameraUsageDescription: Crychic uses the camera for video calls.
+    NSCameraUsageDescription: Crychic uses the camera for video calls, for scanning QR codes and for taking photos to send.
     NSMicrophoneUsageDescription: Crychic uses the microphone for voice calls and voice messages.
 windows:
   publisher: Crychic Contributors

@@ -64,8 +64,8 @@ func (a *App) openCreatePoll(cs *composerState) {
 	a.createPollTarget.Set(&createPollRequest{cs: cs, room: a.selectedRoom.Get()})
 }
 
-// attachMenu renders the composer's "+" menu button for uploading files or
-// creating a poll.
+// attachMenu renders the composer's "+" menu button for uploading files,
+// taking a photo on mobile, or creating a poll.
 func (a *App) attachMenu(cx *core.Scope, cs *composerState, button core.Node) core.Node {
 	label := func() string { return locales.ChatAttachTooltip(cx) }
 	return a.adwDropdownMenu(
@@ -77,6 +77,14 @@ func (a *App) attachMenu(cx *core.Scope, cs *composerState, button core.Node) co
 		a.adwContextMenuItemFunc(lucide.Paperclip, func() string { return locales.UploadPickerButton(cx) }, func() {
 			a.pickAndUploadFiles(cx, cs)
 		}),
+		core.Show{
+			When: func() bool { return canTakeComposerPhoto(cx) },
+			Then: func(menuCx *core.Scope) core.Node {
+				return a.adwContextMenuItemFunc(lucide.Camera, func() string { return locales.ComposerTakePhoto(menuCx) }, func() {
+					a.takePhotoAndUpload(cx, cs)
+				})
+			},
+		},
 		a.adwContextMenuItemDisabledFunc(lucide.ChartBar, func() string { return locales.PollCreate(cx) }, func() bool {
 			return !a.canCreatePoll(cs)
 		}, func() {

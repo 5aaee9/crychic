@@ -1513,6 +1513,7 @@ imagePickReadFailed: 無法讀取所選圖片
 uploadPickerTitle: 上傳檔案
 uploadPickerButton: 上傳
 uploadPickerFailed: 無法開啟檔案選擇器
+composerTakePhoto: 拍照
 uploadDropFailed: 無法附加拖放的專案
 uploadPreviewFile: "預覽 {file}"
 uploadPreviewEditImage: 預覽並編輯圖片
@@ -1925,7 +1926,7 @@ chatJumpToEdited: 跳轉到正在編輯的訊息
 chatCancelEdit: 取消編輯
 chatCancelEditTooltip: 取消編輯（Esc）
 chatAttachTooltip: 新增
-NSCameraUsageDescription: Crychic 使用攝像頭進行視訊通話和掃描二維碼。
+NSCameraUsageDescription: Crychic 使用攝像頭進行視訊通話、掃描二維碼和拍攝要傳送的照片。
 NSMicrophoneUsageDescription: Crychic 使用麥克風進行語音通話和錄製語音訊息。
 chatVoiceRecord: 錄製語音訊息
 chatVoiceDiscard: 丟棄錄音

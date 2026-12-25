@@ -1523,6 +1523,7 @@ imagePickReadFailed: 選択した画像を読み込めませんでした。
 uploadPickerTitle: ファイルのアップロード
 uploadPickerButton: アップロード
 uploadPickerFailed: ファイル選択画面を開けませんでした
+composerTakePhoto: 写真を撮る
 uploadDropFailed: ドロップした項目を添付できませんでした
 uploadPreviewFile: "{file} をプレビュー"
 uploadPreviewEditImage: 画像のプレビューと編集
@@ -1927,7 +1928,7 @@ chatJumpToEdited: 編集中のメッセージへ移動
 chatCancelEdit: 編集をキャンセル
 chatCancelEditTooltip: 編集をキャンセル（Esc）
 chatAttachTooltip: 追加
-NSCameraUsageDescription: Crychic はビデオ通話と QR コードのスキャンにカメラを使用します。
+NSCameraUsageDescription: Crychic はビデオ通話、QR コードのスキャン、送信する写真の撮影にカメラを使用します。
 NSMicrophoneUsageDescription: Crychic は音声通話とボイスメッセージでマイクを使用します。
 chatVoiceRecord: ボイスメッセージを録音
 chatVoiceDiscard: 録音を破棄

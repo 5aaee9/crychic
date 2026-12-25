@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"crychic/internal/matrix/media"
 
@@ -151,6 +152,38 @@ func (a *App) pickAndUploadFiles(cx *core.Scope, cs *composerState) {
 			return
 		}
 		a.enqueueUploads(target, files)
+	})
+}
+
+// canTakeComposerPhoto reports whether the composer's add menu offers
+// taking a photo: on phones and tablets whose system camera TakePhoto can show.
+func canTakeComposerPhoto(cx *core.Scope) bool {
+	return isMobilePlatform(cx) && cx.Env().CanTakePhoto()
+}
+
+// takePhotoAndUpload shows the system camera and uploads the photo taken
+// into the room cs writes to, as a picked or pasted image would be.
+func (a *App) takePhotoAndUpload(cx *core.Scope, cs *composerState) {
+	target := a.composerTargetOf(cs)
+	if target.Room == "" {
+		return
+	}
+	cx.TakePhoto(core.PhotoOptions{}, func(photo *core.PickedFile, err error) {
+		switch {
+		case err != nil:
+			a.showToast(locales.CallCameraFailed(cx))
+		case photo == nil:
+		case photo.TooLarge > 0:
+			a.showToast(locales.ImagePickTooLarge(cx))
+		case len(photo.Data) == 0:
+			a.showToast(locales.ImagePickReadFailed(cx))
+		default:
+			name := strings.TrimSpace(photo.Name)
+			if name == "" {
+				name = "photo-" + time.Now().Format("20060102-150405") + ".jpg"
+			}
+			a.enqueuePastedFiles(target, []core.PastedFile{{Name: name, MIME: photo.MIME, Data: photo.Data}})
+		}
 	})
 }
 
