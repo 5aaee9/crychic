@@ -47,3 +47,4 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipAddingSubstituter: true
           pathsToPush: ${{ steps.package.outputs.path }}
+          installCommand: nix profile add --inputs-from . nixpkgs#cachix
