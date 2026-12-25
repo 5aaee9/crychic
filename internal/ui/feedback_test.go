@@ -58,6 +58,26 @@ func TestToastClearsSafeAreaAndKeyboard(t *testing.T) {
 	}
 }
 
+func TestToastFitsPhoneWidth(t *testing.T) {
+	a, app := exitReportApp(t)
+	app.Resize(390, 844)
+	app.Settle()
+	inside := func(sel string) {
+		t.Helper()
+		f := app.Find(sel).WindowFrame()
+		if left, right := f.Origin.X, f.Origin.X+f.Size.Width; left < 0 || right > 390 {
+			t.Errorf("%s spans %v to %v, want it inside the 390 wide window", sel, left, right)
+		}
+	}
+	inside(lastExitText)
+	inside("label:Close")
+
+	long := "Could not send: example.org limits how many messages you can send right now, try again in a few minutes"
+	a.showToast(long)
+	app.Advance(0)
+	inside("text:" + long)
+}
+
 func TestHighlightTimerRestartsWithEachMessage(t *testing.T) {
 	a, app := startFeedbackApp(t)
 	app.Post(func() { a.highlightMessage("$one") })
