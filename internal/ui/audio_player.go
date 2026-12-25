@@ -212,6 +212,12 @@ func (ap *audioPlayer) Seek(at time.Duration) {
 	}
 }
 
+func (ap *audioPlayer) SetRate(rate float64) {
+	if !ap.isClosed() {
+		ap.player.SetRate(rate)
+	}
+}
+
 func (ap *audioPlayer) isClosed() bool {
 	ap.mu.Lock()
 	defer ap.mu.Unlock()

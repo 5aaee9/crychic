@@ -1981,6 +1981,7 @@ msgAudioFile: 音频文件
 msgVoicePlay: 播放语音消息
 msgVoicePause: 暂停语音消息
 msgVoicePlayFailed: 无法播放语音消息
+mediaPlaybackSpeed: 播放速度
 msgVideoFile: 视频文件
 msgFileAttachment: 文件附件
 msgOpenTarget: "打开 {target}"

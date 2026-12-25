@@ -1983,6 +1983,7 @@ msgAudioFile: 音声ファイル
 msgVoicePlay: ボイスメッセージを再生
 msgVoicePause: ボイスメッセージを一時停止
 msgVoicePlayFailed: ボイスメッセージを再生できませんでした
+mediaPlaybackSpeed: 再生速度
 msgVideoFile: 動画ファイル
 msgFileAttachment: 添付ファイル
 msgOpenTarget: "{target} を開く"

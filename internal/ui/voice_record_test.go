@@ -489,3 +489,47 @@ func TestVoiceMicHidesDuringCall(t *testing.T) {
 		t.Fatal("the microphone button shows while a call holds the microphone")
 	}
 }
+
+func TestVoiceMessageSpeedCycle(t *testing.T) {
+	stubMediaSupport(t)
+	rid := id.RoomID("!voicespeed:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "VoiceSpeed"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID: "$voice-speed", RoomID: rid, Sender: "@alice:example.org", SenderName: "Alice",
+			Timestamp: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC),
+			MsgType:   string(event.MsgAudio), Body: "Voice message", IsVoice: true,
+			MediaMXC: "mxc://example.org/speed", MediaMime: "audio/ogg", MediaDuration: 4 * time.Second,
+		})
+	})
+	oggPath := writeOggOpusFixture(t, t.TempDir(), "speed.ogg", 4*time.Second)
+	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	a.voiceFileFn = func(_ context.Context, _ media.FileRef) (string, error) {
+		return oggPath, nil
+	}
+	clk := core.NewManualClock(time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC))
+	attachTestAudio(a, clk)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Clock(clk), nsgotest.Environment(core.Environment{Audio: true}))
+	app.Settle()
+
+	if !app.Exists("id:voice-message-speed") {
+		t.Fatal("expected speed pill on voice message card")
+	}
+	app.Press("id:voice-message-play")
+	app.WaitFor("label:Pause voice message", 5*time.Second)
+	app.WaitUntil(5*time.Second, func() bool {
+		return a.voicePlay != nil && a.voicePlay.player != nil && !a.voicePlay.player.State().Buffering
+	})
+	for _, want := range []float64{1.5, 2, 1} {
+		app.Press("id:voice-message-speed")
+		app.Settle()
+		if got := a.voicePlay.player.player.Rate(); got != want {
+			t.Fatalf("player rate = %v, want %v", got, want)
+		}
+	}
+}
