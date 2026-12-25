@@ -87,11 +87,15 @@ func startVoiceApp(t *testing.T) (*App, *nsgotest.App, *nsgotest.Microphone, *vo
 	return a, app, mic, spy, rid
 }
 
-func startRecording(t *testing.T, app *nsgotest.App, mic *nsgotest.Microphone) {
+// startRecording waits for the composer to record, which it learns after
+// the microphone started capturing.
+func startRecording(t *testing.T, a *App, app *nsgotest.App, mic *nsgotest.Microphone) {
 	t.Helper()
 	app.Press("id:composer-voice-record")
 	app.WaitFor("id:composer-voice", 5*time.Second)
-	app.WaitUntil(5*time.Second, mic.Capturing)
+	app.WaitUntil(5*time.Second, func() bool {
+		return mic.Capturing() && a.composer.voiceUntracked().phase == voiceRecording
+	})
 }
 
 func TestVoiceMessageRecordAndSend(t *testing.T) {
@@ -100,7 +104,7 @@ func TestVoiceMessageRecordAndSend(t *testing.T) {
 	a.composer.replyTo.Set(reply)
 	app.Settle()
 
-	startRecording(t, app, mic)
+	startRecording(t, a, app, mic)
 	mic.Emit(make([]int16, 48000*3/2))
 	app.WaitUntil(5*time.Second, func() bool { return app.Find("id:composer-voice-time").Text == "0:02" })
 
@@ -131,7 +135,7 @@ func TestVoiceMessageRecordAndSend(t *testing.T) {
 
 func TestVoiceMessageDiscard(t *testing.T) {
 	a, app, mic, spy, _ := startVoiceApp(t)
-	startRecording(t, app, mic)
+	startRecording(t, a, app, mic)
 	mic.Emit(make([]int16, 48000))
 	app.Press("id:composer-voice-discard")
 	app.WaitForGone("id:composer-voice", 5*time.Second)
@@ -142,8 +146,8 @@ func TestVoiceMessageDiscard(t *testing.T) {
 }
 
 func TestVoiceMessageTooShortIsDropped(t *testing.T) {
-	_, app, mic, spy, _ := startVoiceApp(t)
-	startRecording(t, app, mic)
+	a, app, mic, spy, _ := startVoiceApp(t)
+	startRecording(t, a, app, mic)
 	mic.Emit(make([]int16, 4800))
 	app.Press("id:composer-voice-send")
 	app.WaitForGone("id:composer-voice", 5*time.Second)
@@ -245,18 +249,24 @@ func writeOggOpusFixture(t *testing.T, dir, name string, d time.Duration) string
 	return path
 }
 
-// advanceAudio steps the manual clock in 100ms slices, waiting for the
-// decoder goroutine to refill the 500ms ring buffer between slices so
-// headless tests never outrun background decoding under CPU load.
+// advanceAudio plays d more of ap on the manual clock. A player that is
+// still waiting for its first sound reports Playing, and Advance runs no
+// other goroutine, so it steps the clock in slices and lets the player's
+// goroutines decode between them until the position moved by d or the
+// playback ended.
 func advanceAudio(app *nsgotest.App, ap *audioPlayer, d time.Duration) {
-	for rem := d; rem > 0; {
-		step := min(rem, 100*time.Millisecond)
+	const slice = 50 * time.Millisecond
+	target := ap.State().Position + d - time.Millisecond
+	for budget := 4 * d; budget > 0; budget -= slice {
 		app.WaitUntil(5*time.Second, func() bool {
 			st := ap.State()
-			return !st.Buffering || st.Ended
+			return st.Ended || !st.Buffering
 		})
-		app.Advance(step)
-		rem -= step
+		if st := ap.State(); st.Ended || st.Position >= target {
+			return
+		}
+		app.Advance(min(slice, target-ap.State().Position+time.Millisecond))
+		time.Sleep(time.Millisecond)
 	}
 }
 
@@ -454,7 +464,7 @@ func TestVoiceMessageRecordsFromTheCallMicrophone(t *testing.T) {
 	mic.SetDevices([]nsgotest.MicrophoneDevice{{ID: "usb", Name: "USB"}, {ID: "builtin", Name: "Built-in", Default: true}})
 	a.setCallPrefs(func(p *config.CallPrefs) { p.InputDevice = "usb" })
 	app.Settle()
-	startRecording(t, app, mic)
+	startRecording(t, a, app, mic)
 	if c := mic.Captures(); len(c) != 1 || c[0].Device != "usb" {
 		t.Fatalf("captures %+v, want the calls' microphone", c)
 	}
@@ -464,7 +474,7 @@ func TestVoiceMessageRecordsFromTheCallMicrophone(t *testing.T) {
 	// A microphone that went away falls back to the system's.
 	a.setCallPrefs(func(p *config.CallPrefs) { p.InputDevice = "gone" })
 	app.Settle()
-	startRecording(t, app, mic)
+	startRecording(t, a, app, mic)
 	if c := mic.Captures(); len(c) != 2 || c[1].Device != "builtin" {
 		t.Fatalf("captures %+v, want the default after a missing device", c)
 	}
@@ -472,7 +482,7 @@ func TestVoiceMessageRecordsFromTheCallMicrophone(t *testing.T) {
 
 func TestVoiceRecordingYieldsToJoinedCall(t *testing.T) {
 	a, app, mic, _, rid := startVoiceApp(t)
-	startRecording(t, app, mic)
+	startRecording(t, a, app, mic)
 	a.activeCall.Set(state.ActiveCall{RoomID: rid, Phase: state.CallConnected})
 	app.WaitUntil(5*time.Second, func() bool { return !mic.Capturing() })
 	if v := a.composer.voiceUntracked(); v.phase != voiceStopped {

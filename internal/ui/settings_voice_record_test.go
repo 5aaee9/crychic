@@ -138,6 +138,8 @@ func TestAudioPlayerLifecycleAndNoGoroutineLeak(t *testing.T) {
 		t.Fatalf("Play after seek: %v", err)
 	}
 	advanceAudio(app, ap, time.Second)
+	// The next poll reports the end.
+	app.Advance(audioPollInterval)
 	if !lastState.Ended || lastState.Playing {
 		t.Fatalf("state after end = %+v, want ended", lastState)
 	}
