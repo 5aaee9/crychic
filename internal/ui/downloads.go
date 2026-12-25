@@ -550,7 +550,7 @@ func (a *App) runDownloadJob(job *downloadJob) {
 	if current, ok := a.downloads.Get(key); ok && current.Status == downloadActive {
 		return
 	}
-	if old := a.downloadJobs[key]; old != nil && old.cancel != nil {
+	if old, ok := a.downloadJobs[key]; ok && old != nil && old.cancel != nil {
 		old.cancel(context.Canceled)
 	}
 	a.downloads.Set(job.item)
@@ -626,17 +626,17 @@ func (a *App) startDownloadJob(job *downloadJob) {
 // canPauseDownload reports whether the row's download is running and can
 // resume where it stops.
 func (a *App) canPauseDownload(it downloadItem) bool {
-	job := a.downloadJobs[it.key()]
-	return it.Status == downloadActive && it.UploadID == 0 && job != nil && job.discard != nil && job.cancel != nil
+	job, ok := a.downloadJobs[it.key()]
+	return ok && job != nil && it.Status == downloadActive && it.UploadID == 0 && job.discard != nil && job.cancel != nil
 }
 
 // pauseDownload stops the row's download, keeping what arrived.
 func (a *App) pauseDownload(key string) {
 	it, ok := a.downloads.Get(key)
-	if !ok || !a.canPauseDownload(it) {
+	job, hasJob := a.downloadJobs[key]
+	if !ok || !hasJob || job == nil || job.cancel == nil || !a.canPauseDownload(it) {
 		return
 	}
-	job := a.downloadJobs[key]
 	job.cancel(media.ErrDownloadPaused)
 	job.cancel = nil
 	it.Status = downloadPaused
@@ -647,8 +647,8 @@ func (a *App) pauseDownload(key string) {
 // failed or cancelled transfer again; both start the job's next attempt.
 func (a *App) resumeDownload(key string) {
 	it, ok := a.downloads.Get(key)
-	job := a.downloadJobs[key]
-	if !ok || it.Status != downloadPaused || job == nil {
+	job, hasJob := a.downloadJobs[key]
+	if !ok || !hasJob || job == nil || it.Status != downloadPaused {
 		return
 	}
 	it.Status = downloadActive
@@ -676,7 +676,10 @@ func (a *App) retryTransfer(key string) {
 		a.startUpload(it.UploadID)
 		return
 	}
-	job := a.downloadJobs[key]
+	job, ok := a.downloadJobs[key]
+	if !ok || job == nil {
+		return
+	}
 	it.Status = downloadActive
 	it.Error = ""
 	it.Downloaded = 0
@@ -704,7 +707,10 @@ func (a *App) cancelTransfer(key string) {
 		a.removeUpload(it.UploadID)
 		return
 	}
-	job := a.downloadJobs[key]
+	job, ok := a.downloadJobs[key]
+	if !ok || job == nil {
+		return
+	}
 	if job.cancel != nil {
 		// Any cause but a pause drops what arrived.
 		job.cancel(context.Canceled)
@@ -722,11 +728,8 @@ func (a *App) cancelTransfer(key string) {
 // forgetDownloadJob drops the job of a finished or paused row leaving the
 // list, with anything it kept to resume from.
 func (a *App) forgetDownloadJob(key string) {
-	job := a.downloadJobs[key]
-	if job == nil {
-		return
-	}
-	if job.cancel != nil {
+	job, ok := a.downloadJobs[key]
+	if !ok || job == nil || job.cancel != nil {
 		return
 	}
 	if job.discard != nil {
