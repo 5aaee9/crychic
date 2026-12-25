@@ -13,7 +13,7 @@ import (
 
 // mallopt options from bionic's malloc.h.
 const (
-	mPurge    = -101 // API 28, Crychic's minimum.
+	mPurge    = -101 // API 28.
 	mPurgeAll = -104 // API 34; slower, examines every page.
 )
 

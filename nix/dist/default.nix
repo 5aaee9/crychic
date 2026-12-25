@@ -83,8 +83,8 @@ pkgs.lib.mapAttrs
     aarch64-android = import pkgs.path {
       localSystem = { inherit (pkgs.stdenv.buildPlatform) system; };
       crossSystem = pkgs.lib.systems.examples.aarch64-android-prebuilt // {
-        # nsgo's minSdkVersion.
-        androidSdkVersion = "28";
+        # android.min_sdk in cmd/crychic/nsgo.yaml.
+        androidSdkVersion = "29";
       };
       config = {
         android_sdk.accept_license = true;
