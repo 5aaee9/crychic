@@ -1824,12 +1824,16 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 			return core.Overlay{
 				Topmost:       true,
 				PointerEvents: core.PointerEventsBoxNone,
-				Style: core.Style{
-					Bottom:         core.Pt(uiPt(28)),
-					Left:           core.Pt(0),
-					Width:          core.Pct(100),
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
+				StyleFunc: func() core.Style {
+					// An overlay's place is in the whole window, behind the
+					// software keyboard too.
+					return core.Style{
+						Bottom:         core.Pt(core.Insets(cx).Bottom + cx.Env().KeyboardHeight() + uiPt(28)),
+						Left:           core.Pt(0),
+						Width:          core.Pct(100),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					}
 				},
 				Children: []core.Node{
 					core.Show{
