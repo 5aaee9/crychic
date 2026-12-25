@@ -17,6 +17,23 @@ let
   # nixpkgs counts Android as Linux.
   isLinux = stdenvNoCC.hostPlatform.isLinux && !isAndroid;
 
+  moduleFiles = lib.fileset.unions [
+    ../../../LICENSE
+    ../../../VERSION
+    ../../../version.go
+    ../../../cmd
+    ../../../internal
+    ../../../go.mod
+    ../../../go.sum
+    (lib.fileset.difference ../../../assets ../../../assets/contrib)
+  ];
+
+  # The Go module with its tests, for the vendored modules and the checks.
+  moduleSrc = lib.fileset.toSource {
+    root = ../../..;
+    fileset = moduleFiles;
+  };
+
   # Only Android uses cgo, for purego's loader; the other targets cross-compile without a C toolchain.
   buildGoModule = buildGoLatestModule.override (
     {
@@ -39,18 +56,12 @@ buildGoModule (finalAttrs: {
 
   __structuredAttrs = true;
 
+  # Test-only changes leave the package and its derivation untouched.
   src = lib.fileset.toSource {
     root = ../../..;
-    fileset = lib.fileset.unions [
-      ../../../LICENSE
-      ../../../VERSION
-      ../../../version.go
-      ../../../cmd
-      ../../../internal
-      ../../../go.mod
-      ../../../go.sum
-      (lib.fileset.difference ../../../assets ../../../assets/contrib)
-    ];
+    fileset = lib.fileset.difference moduleFiles (
+      lib.fileset.fileFilter (file: lib.hasSuffix "_test.go" file.name) ../../..
+    );
   };
 
   vendorHash = null;
@@ -174,7 +185,10 @@ buildGoModule (finalAttrs: {
     };
 
     # Built for the build platform, so every target shares one fetch.
-    goModules = pkgsBuildBuild.callPackage ./go-modules.nix { inherit (finalAttrs) src; };
+    # `go mod vendor` also vendors test-only dependencies, so it needs the tests.
+    goModules = pkgsBuildBuild.callPackage ./go-modules.nix { src = moduleSrc; };
+
+    inherit moduleSrc;
 
     # The pinned nsgo for the build platform. It depends only on the vendored
     # modules, so every target and source change reuses one build.

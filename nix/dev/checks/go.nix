@@ -11,7 +11,7 @@
 }:
 stdenvNoCC.mkDerivation {
   inherit name;
-  inherit (crychic-unwrapped) src;
+  src = crychic-unwrapped.moduleSrc;
 
   nativeBuildInputs = [ go_latest ] ++ nativeBuildInputs;
   env = {
