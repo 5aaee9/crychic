@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
 
@@ -33,6 +34,27 @@ func TestToastTimerRestartsWithEachToast(t *testing.T) {
 	app.Advance(time.Second)
 	if got := a.toastText.GetUntracked(); got != "" {
 		t.Fatalf("toast = %q after its time, want none", got)
+	}
+}
+
+func TestToastClearsSafeAreaAndKeyboard(t *testing.T) {
+	a, app := startFeedbackApp(t)
+	a.showToast("Copied")
+	bottom := func(env core.Environment) core.Points {
+		env.OS, env.Locale = core.OSAndroid, "en-US"
+		app.SetEnvironment(env)
+		app.Advance(0)
+		f := app.Find("text:Copied").WindowFrame()
+		return f.Origin.Y + f.Size.Height
+	}
+	plain := bottom(core.Environment{})
+	safe := core.Edges{Top: 47, Bottom: 34}
+	if got, want := bottom(core.Environment{SafeArea: safe}), plain-34; got != want {
+		t.Errorf("toast bottom = %v, want %v above the safe area", got, want)
+	}
+	// The keyboard covers the bottom safe area too.
+	if got, want := bottom(core.Environment{SafeArea: safe, KeyboardHeight: 336}), plain-336; got != want {
+		t.Errorf("toast bottom = %v, want %v above the keyboard", got, want)
 	}
 }
 
