@@ -8,6 +8,8 @@ icon:
     background: "#fdf8ee"
     monochrome: ../../assets/logo/android/crychic_monochrome.png
 apple:
+  # Lets an iPad show Crychic beside other apps and in every orientation.
+  requires_full_screen: false
   info:
     # Localized by the catalogs' message of the same key.
     NSCameraUsageDescription: Crychic uses the camera for video calls.
