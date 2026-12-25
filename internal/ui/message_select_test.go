@@ -660,3 +660,49 @@ func TestTouchHoldDragSelectsAndEdgeScrolls(t *testing.T) {
 	}
 	f.Lift()
 }
+
+// iOS selects the word under a finger by itself, after a longer hold than the
+// one that selects the message.
+func TestTouchHoldLeavesTextUnselected(t *testing.T) {
+	rid := id.RoomID("!holdtext:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "HoldText"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:       "$held",
+			RoomID:        rid,
+			Sender:        "@alice:example.org",
+			SenderName:    "Alice",
+			MsgType:       "m.text",
+			Body:          "Tea at four",
+			FormattedBody: "Tea at <b>four</b>",
+			Timestamp:     time.Date(2026, 12, 9, 14, 30, 0, 0, time.UTC),
+		})
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640), nsgotest.Environment(core.Environment{
+		Locale: "en-US", OS: core.OSLinux,
+	}))
+	app.Settle()
+
+	const body, bar = "id:message-body", "id:message-text-selection-bar"
+	text := core.Bounds{Size: app.Find(body).Bounds().Size}
+	f := app.Touch(body, core.Point{X: 4, Y: 4})
+	app.Advance(500 * time.Millisecond)
+	if !a.isMessageSelected("$held") {
+		t.Fatal("holding a finger on the message did not select it")
+	}
+	app.SelectText(body, text)
+	if app.Exists(bar) {
+		t.Fatal("the hold that selected the message also selected its text")
+	}
+	f.Lift()
+	app.SelectText(body, text)
+	if !app.Exists(bar) {
+		t.Fatal("the text of a selected message cannot be selected")
+	}
+}
