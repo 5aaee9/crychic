@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -85,6 +86,18 @@ func isVoiceMessage(m *state.Message) bool {
 	return m != nil && !m.IsRedacted && m.IsVoice && m.MediaMXC != "" && m.MsgType == string(event.MsgAudio) && playsMedia(m)
 }
 
+// isAudioFileMessage reports whether m is a non-voice audio attachment this
+// machine may play inline; unplayable audio falls back to a file card.
+func isAudioFileMessage(m *state.Message) bool {
+	return m != nil && !m.IsRedacted && !m.IsVoice && m.MediaMXC != "" && m.MsgType == string(event.MsgAudio) && playsMedia(m)
+}
+
+// isInlineAudioMessage reports whether m renders as an inline audio player
+// (either a voice message card or an audio file card).
+func isInlineAudioMessage(m *state.Message) bool {
+	return isVoiceMessage(m) || isAudioFileMessage(m)
+}
+
 func (a *App) voicePlayback() *voicePlayer {
 	if a.voicePlay == nil {
 		p := &voicePlayer{
@@ -124,7 +137,7 @@ func (p *voicePlayer) update(key string, fn func(*voicePlayState)) {
 // cycleAudioRate advances playback speed for m across 1x, 1.5x, and 2x.
 // Voice messages remember the chosen speed across clips during the session.
 func (a *App) cycleAudioRate(m *state.Message) {
-	if !isVoiceMessage(m) {
+	if !isInlineAudioMessage(m) {
 		return
 	}
 	p := a.voicePlayback()
@@ -161,6 +174,13 @@ func (a *App) seekVoice(m *state.Message, at time.Duration, play bool) {
 	a.controlVoice(m, max(at, 0), play)
 }
 
+func audioPlayFailedText(cx *core.Scope, isVoice bool) string {
+	if isVoice {
+		return locales.MsgVoicePlayFailed(cx)
+	}
+	return locales.MsgAudioPlayFailed(cx)
+}
+
 func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	fetch := a.voiceFileFn
 	if fetch == nil && a.matrix != nil {
@@ -169,18 +189,19 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 			return manager.MediaFile(ctx, ref, nil)
 		}
 	}
-	if !isVoiceMessage(m) || fetch == nil {
+	if !isInlineAudioMessage(m) || fetch == nil {
 		return
 	}
 	p := a.voicePlayback()
 	key := voicePlayKey(m)
+	isVoice := m.IsVoice
 	s := p.state.GetUntracked()
 	if s.key == key && p.player != nil {
 		resume := func() {
 			if err := p.player.Play(); err != nil {
-				log.Warn().Err(err).Msg("Failed to play voice message")
+				log.Warn().Err(err).Msg("Failed to play audio message")
 				p.stop()
-				a.showToast(locales.MsgVoicePlayFailed(a.rootCx))
+				a.showToast(audioPlayFailedText(a.rootCx, isVoice))
 				return
 			}
 			p.update(key, func(st *voicePlayState) { st.loading, st.playing = false, true })
@@ -209,8 +230,10 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 		initialPos = at
 	}
 	initialRate := 1.0
-	if r := p.voiceRate.GetUntracked(); r > 0 {
-		initialRate = r
+	if isVoice {
+		if r := p.voiceRate.GetUntracked(); r > 0 {
+			initialRate = r
+		}
 	}
 	p.state.Set(voicePlayState{
 		key:      key,
@@ -222,7 +245,7 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
 	ref := media.FileRef{MXC: m.MediaMXC, File: m.MediaFile, Name: m.MediaFilename, MIME: m.MediaMime, Size: m.MediaSize}
-	needWaveform := len(m.MediaWaveform) == 0
+	needWaveform := isVoice && len(m.MediaWaveform) == 0
 	cx := a.rootCx
 	go func() {
 		path, err := fetch(ctx, ref)
@@ -238,18 +261,18 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 			}
 			p.cancel = nil
 			if err != nil {
-				log.Warn().Err(err).Msg("Failed to play voice message")
+				log.Warn().Err(err).Msg("Failed to play audio message")
 				p.stop()
-				a.showErrorToast(err, locales.MsgVoicePlayFailed(cx))
+				a.showErrorToast(err, audioPlayFailedText(cx, isVoice))
 				return
 			}
 			p.update(key, func(s *voicePlayState) { s.waveform = waveform })
-			a.openVoicePlayer(p, key, path, at)
+			a.openVoicePlayer(p, key, path, at, isVoice)
 		})
 	}()
 }
 
-func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration) {
+func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration, isVoice bool) {
 	cx := a.rootCx
 	var device string
 	if a.callPrefs != nil {
@@ -257,9 +280,9 @@ func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration
 	}
 	var ap *audioPlayer
 	failed := func(err error) {
-		log.Warn().Err(err).Msg("Failed to play voice message")
+		log.Warn().Err(err).Msg("Failed to play audio message")
 		p.stop()
-		a.showToast(locales.MsgVoicePlayFailed(cx))
+		a.showToast(audioPlayFailedText(cx, isVoice))
 	}
 	ap, err := openAudioPlayer(cx, path, audioPlayerOptions{
 		Device:     device,
@@ -917,6 +940,210 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 					Direction: core.Column,
 					Gap:       uiPt(2),
 				},
+				Children: []core.Node{
+					parts.scrubber,
+					parts.timeAndSpeed,
+				},
+			},
+		},
+	}
+}
+
+// audioMessageCard plays a non-voice audio file inline in the timeline while
+// keeping its title, file metadata, and direct download/reveal action.
+func (a *App) audioMessageCard(cx *core.Scope, msgAt func() *state.Message) core.Node {
+	parts := a.buildInlineAudioParts(cx, msgAt, inlineAudioCardSpec{
+		cardTestID:     "audio-message",
+		playTestID:     "audio-message-play",
+		scrubberTestID: "audio-message-scrubber",
+		timeTestID:     "audio-message-time",
+		durationTestID: "audio-message-duration",
+		speedTestID:    "audio-message-speed",
+		playLabel:      locales.MsgAudioPlay,
+		pauseLabel:     locales.MsgAudioPause,
+		withWaveform:   false,
+		scrubberHeight: 20,
+	})
+
+	dlState := func() (downloadItem, bool) {
+		m := msgAt()
+		if m == nil {
+			return downloadItem{}, false
+		}
+		return a.downloadForMXC(m.MediaMXC)
+	}
+	isDownloading := func() bool {
+		dl, ok := dlState()
+		return ok && dl.Status == downloadActive
+	}
+	isSaved := func() bool {
+		dl, ok := dlState()
+		return ok && dl.Status == downloadDone && dl.Path != ""
+	}
+	savedLabel := func() string {
+		dl, _ := dlState()
+		return a.savedDownloadLabel(cx, dl)
+	}
+
+	downloadBtn := core.View{
+		TestID: "audio-message-download",
+		Role:   core.RoleButton,
+		LabelFunc: func() string {
+			if isSaved() {
+				return savedLabel()
+			}
+			if isDownloading() {
+				return locales.AttachDownloadingLabel(cx)
+			}
+			return locales.AttachDownloadLabel(cx)
+		},
+		Tooltip: a.tooltipFunc(func() string {
+			if isSaved() {
+				return savedLabel()
+			}
+			if isDownloading() {
+				return locales.AttachDownloading(cx)
+			}
+			return locales.AttachDownload(cx)
+		}),
+		OnPress: func(core.PressEvent) { a.downloadOrRevealAttachment(cx, msgAt()) },
+		StyleFunc: func() core.Style {
+			pr := a.roles()
+			return core.Style{
+				Width:          core.Pt(uiPt(28)),
+				Height:         core.Pt(uiPt(28)),
+				FlexShrink:     core.NoShrink,
+				CornerRadius:   uiPt(7),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: pr.Hover},
+				Active:         &core.Style{Background: pr.Active},
+				Transition: core.Transition{
+					Duration:   120 * time.Millisecond,
+					Easing:     snappyCurve,
+					Properties: core.TransitionBackground,
+				},
+			}
+		},
+		Children: []core.Node{
+			core.Show{
+				When: isDownloading,
+				Then: func(*core.Scope) core.Node {
+					return nsui.ProgressRing{
+						Value: func() float32 {
+							dl, _ := dlState()
+							return dl.progressPct()
+						},
+						Indeterminate: func() bool {
+							dl, _ := dlState()
+							return dl.Total <= 0
+						},
+						Size:      uiPt(17),
+						LineWidth: uiPt(2.2),
+						Tint:      func() core.Color { return a.roles().Accent },
+					}
+				},
+				Else: func(*core.Scope) core.Node {
+					return core.Show{
+						When: isSaved,
+						Then: func(*core.Scope) core.Node {
+							return core.Icon{
+								SVGFunc: func() *core.SVG {
+									dl, _ := dlState()
+									return a.savedDownloadIcon(cx, dl)
+								},
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: uiPt(15), Color: a.roles().Text}
+								},
+							}
+						},
+						Else: func(*core.Scope) core.Node {
+							return core.Icon{
+								SVG: lucide.Download(),
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
+								},
+							}
+						},
+					}
+				},
+			},
+		},
+	}
+
+	return core.View{
+		TestID: "audio-message",
+		StyleFunc: func() core.Style {
+			st := a.inlineAudioCardStyle()
+			st.Direction = core.Column
+			st.Gap = uiPt(6)
+			st.Padding = edgesXY(uiPt(11), uiPt(10))
+			return st
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        uiPt(10),
+				},
+				Children: []core.Node{
+					parts.playButton,
+					core.View{
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc:   func() string { return attachmentTitle(locales.For(cx), msgAt()) },
+								MaxLines:      1,
+								EllipsizeMode: core.EllipsizeTail,
+								StyleFunc: func() core.Style {
+									return core.Style{
+										FontSize:   a.chatTextPt(uiPt(13.5)),
+										FontWeight: core.FontWeightSemibold,
+										Color:      a.roles().Text,
+									}
+								},
+							},
+							core.Text{
+								ContentFunc: func() string {
+									if dl, ok := dlState(); ok {
+										switch dl.Status {
+										case downloadActive:
+											if dl.Total > 0 {
+												return locales.AttachDownloadingProgress(cx, formatByteSize(dl.Downloaded), formatByteSize(dl.Total), fmt.Sprintf("%.0f", dl.progressPct()))
+											}
+											return locales.AttachDownloading(cx)
+										case downloadDone:
+											if meta := attachmentMeta(locales.For(cx), msgAt()); meta != "" {
+												return locales.AttachSavedWithMeta(cx, meta)
+											}
+											return locales.AttachSaved(cx)
+										}
+									}
+									return attachmentMeta(locales.For(cx), msgAt())
+								},
+								MaxLines:      1,
+								EllipsizeMode: core.EllipsizeTail,
+								StyleFunc: func() core.Style {
+									pr := a.roles()
+									c := pr.TextMuted
+									if isDownloading() {
+										c = pr.Accent
+									}
+									return core.Style{
+										FontSize: a.chatTextPt(uiPt(11.5)),
+										Color:    c,
+									}
+								},
+							},
+						},
+					},
+					downloadBtn,
+				},
+			},
+			core.View{
+				Style: core.Style{Direction: core.Column, Gap: uiPt(2)},
 				Children: []core.Node{
 					parts.scrubber,
 					parts.timeAndSpeed,

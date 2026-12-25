@@ -2198,6 +2198,9 @@ msgAudioFile: Audio file
 msgVoicePlay: Play voice message
 msgVoicePause: Pause voice message
 msgVoicePlayFailed: Could not play voice message
+msgAudioPlay: Play audio
+msgAudioPause: Pause audio
+msgAudioPlayFailed: Could not play audio
 mediaPlaybackSpeed: Playback speed
 msgVideoFile: Video file
 msgFileAttachment: File attachment

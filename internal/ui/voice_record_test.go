@@ -533,3 +533,58 @@ func TestVoiceMessageSpeedCycle(t *testing.T) {
 		}
 	}
 }
+
+func TestAudioFileInlinePlayback(t *testing.T) {
+	stubMediaSupport(t)
+	rid := id.RoomID("!audioinline:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "AudioInline"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID: "$audio1", RoomID: rid, Sender: "@alice:example.org", SenderName: "Alice",
+			Timestamp: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC),
+			MsgType:   string(event.MsgAudio), Body: "track.ogg", MediaFilename: "track.ogg",
+			MediaMXC: "mxc://example.org/track", MediaMime: "audio/ogg", MediaSize: 4096, MediaDuration: 3 * time.Second,
+		})
+	})
+	oggPath := writeOggOpusFixture(t, t.TempDir(), "track.ogg", 3*time.Second)
+	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	a.voiceFileFn = func(_ context.Context, _ media.FileRef) (string, error) {
+		return oggPath, nil
+	}
+	clk := core.NewManualClock(time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC))
+	attachTestAudio(a, clk)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Clock(clk), nsgotest.Environment(core.Environment{Audio: true}))
+	app.Settle()
+
+	if !app.Exists("id:audio-message") || !app.Exists("id:audio-message-download") {
+		t.Fatal("expected inline audio message card with download button")
+	}
+	if app.Exists("id:message-attachment") {
+		t.Fatal("playable audio file should render inline card instead of plain attachment row")
+	}
+	if got := app.Find("id:audio-message-duration").Text; got != "0:03" {
+		t.Fatalf("duration = %q, want 0:03", got)
+	}
+	app.Press("id:audio-message-play")
+	app.WaitFor("label:Pause audio", 5*time.Second)
+	app.WaitUntil(5*time.Second, func() bool {
+		return a.voicePlay != nil && a.voicePlay.player != nil && !a.voicePlay.player.State().Buffering
+	})
+	if wf := a.voicePlay.state.GetUntracked().waveform; len(wf) != 0 {
+		t.Fatalf("non-voice audio should not compute voice waveform, got %d points", len(wf))
+	}
+	advanceAudio(app, a.voicePlay.player, time.Second)
+	if got := app.Find("id:audio-message-time").Text; got != "0:01" {
+		t.Fatalf("time while playing = %q, want 0:01", got)
+	}
+	app.Press("id:audio-message-speed")
+	app.Settle()
+	if got := a.voicePlay.player.player.Rate(); got != 1.5 {
+		t.Fatalf("audio rate = %v, want 1.5", got)
+	}
+}

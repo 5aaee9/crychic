@@ -1733,7 +1733,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	// File / audio / video attachment card (zero layout shift with live ProgressRing)
 	attachmentNode := core.Show{
-		When: func() bool { m := msgAt(); return isAttachmentMessage(m) && !isVoiceMessage(m) },
+		When: func() bool { m := msgAt(); return isAttachmentMessage(m) && !isInlineAudioMessage(m) },
 		Then: func(cx *core.Scope) core.Node {
 			dlState := func() (downloadItem, bool) {
 				m := msgAt()
@@ -2589,6 +2589,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 													core.Show{
 														When: func() bool { return isVoiceMessage(msgAt()) },
 														Then: func(cx *core.Scope) core.Node { return a.voiceMessageCard(cx, msgAt) },
+													},
+													core.Show{
+														When: func() bool { return isAudioFileMessage(msgAt()) },
+														Then: func(cx *core.Scope) core.Node { return a.audioMessageCard(cx, msgAt) },
 													},
 													locationNode,
 													a.pollCard(msgAt),
