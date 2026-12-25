@@ -775,6 +775,20 @@ func (v *chatView) ReleaseReadingPosition() {
 	v.pin = chatPinTarget{}
 }
 
+// followReachedBottomLocked follows new messages again once a taller viewport
+// leaves free scrolling at the bottom, as scrolling there does. It reports
+// whether the view just got there.
+func (v *chatView) followReachedBottomLocked() bool {
+	if v.mode != chatModeFreeScroll || !v.restored || v.focusedSession != 0 || v.isMotionActiveLocked() ||
+		v.layout.MaxScrollY()-v.scrollY > uiPt(chatAtBottomThreshold) {
+		return false
+	}
+	v.mode = chatModeFollowBottom
+	v.belowPushed = 0
+	v.clearJumpBackLocked()
+	return true
+}
+
 func (v *chatView) issueScrollToLocked(y core.Points, animated bool) (core.Points, bool) {
 	y = v.layout.ClampY(y)
 	if animated {
@@ -2400,6 +2414,9 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 			clampIfNoAnchor:   true,
 			issueAnchorScroll: true,
 		})
+		if v.followReachedBottomLocked() {
+			defer v.markReadAtBottom(cx, roomID)
+		}
 	}
 	if !needRestore && sizeChanged && v.rowFlushPending {
 		v.rowFlushWantScroll = v.rowFlushWantScroll || scrollTo != nil && !scrollToAnim
@@ -3426,6 +3443,22 @@ func (v *chatView) focusedContinuesReading(roomID id.RoomID) bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return v.model != nil && (v.model.UnreadDividerRow >= 0 || v.model.IndexByEventID(readID) >= 0)
+}
+
+// markReadAtBottom marks the focused room read after a layout change brings
+// its newest message into view.
+func (v *chatView) markReadAtBottom(cx *core.Scope, roomID id.RoomID) {
+	v.syncJumpBackTop()
+	if !v.isChatFocused(cx, roomID) {
+		return
+	}
+	v.mu.Lock()
+	var latest *state.Message
+	if v.roomID == roomID && v.model != nil {
+		latest = v.model.LatestReal
+	}
+	v.mu.Unlock()
+	v.markRoomReadUpTo(roomID, latest, true)
 }
 
 func (v *chatView) markRoomReadUpTo(roomID id.RoomID, msg *state.Message, atBottom bool) {

@@ -181,6 +181,12 @@ func TestReplyKeyboardDoesNotPushUnoccludedMessage(t *testing.T) {
 	if y2, _, _ := a.chatView.Metrics(); y2 != y0 {
 		t.Fatalf("closing keyboard shifted unpushed scrollY: %v -> %v", y0, y2)
 	}
+
+	a.composer.replyTo.Set(nil)
+	app.Settle()
+	if gap := chatBottomGap(a); gap != 0 || !a.chatView.IsFollowingBottom() {
+		t.Fatalf("back at the end without the reply: gap %v, following %v", gap, a.chatView.IsFollowingBottom())
+	}
 }
 
 func TestReplyKeyboardKeepsOccludedMessageVisible(t *testing.T) {
@@ -271,6 +277,52 @@ func TestKeyboardPushesRestoredReadingPosition(t *testing.T) {
 				t.Fatalf("rising composer covered %v of the messages above it", y0+vpH0-y1-vpH1)
 			}
 		})
+	}
+}
+
+// Closing the emoji panel can bring the end of the timeline into view without
+// any scrolling. The timeline follows new messages from there again.
+func TestClosedEmojiPanelFollowsNewMessages(t *testing.T) {
+	a, app, msgs, _ := newMobileReplyResizeApp(t)
+	// Narrow enough for the emoji panel.
+	app.Resize(390, 820)
+	app.Settle()
+	last := msgs[len(msgs)-1]
+	receive := func(n int) id.EventID {
+		m := *last
+		m.EventID = id.EventID(fmt.Sprintf("$new%d", n))
+		m.Timestamp = last.Timestamp.Add(time.Duration(n) * time.Minute)
+		a.store.WithLock(func(s *state.Store) { s.UpsertMessageLocked(m.RoomID, &m) })
+		a.NotifyStateChanged()
+		app.Settle()
+		return m.EventID
+	}
+	lastRead := func() (read id.EventID) {
+		a.store.WithRLock(func(s *state.Store) { read = s.ReadPositions[last.RoomID].EventID })
+		return read
+	}
+
+	app.Press("id:composer-emoji-button")
+	app.Settle()
+	y, _, _ := a.chatView.Metrics()
+	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: y - 60})
+	app.Settle()
+	first := receive(1)
+	if a.chatView.IsFollowingBottom() || lastRead() == first {
+		t.Fatal("followed a new message while scrolled up")
+	}
+
+	app.Back()
+	app.Settle()
+	if gap := chatBottomGap(a); gap != 0 {
+		t.Fatalf("expected the end of the timeline in view, gap %v", gap)
+	}
+	if got := lastRead(); got != first {
+		t.Errorf("read up to %s with %s in view", got, first)
+	}
+	second := receive(2)
+	if gap, got := chatBottomGap(a), lastRead(); gap != 0 || got != second {
+		t.Errorf("new message not followed: gap %v, read up to %s", gap, got)
 	}
 }
 
