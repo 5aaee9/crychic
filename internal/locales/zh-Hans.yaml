@@ -1944,6 +1944,7 @@ chatEmojisStickers: 表情与贴纸
 chatShowKeyboard: 显示键盘
 chatSaveEdit: 保存编辑
 chatSendMessage: 发送消息
+chatSendNotPermitted: 你没有在此房间发送消息的权限
 chatSendTooltip: 发送消息（Ctrl+Enter 纯文本发送）
 chatSendTooltipShiftEnter: 发送消息（Shift+Enter 发送，Ctrl+Enter 纯文本发送）
 chatOrigMsgNotLoaded: 原始消息尚未加载

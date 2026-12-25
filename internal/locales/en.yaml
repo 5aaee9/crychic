@@ -2147,6 +2147,7 @@ chatEmojisStickers: Emojis & stickers
 chatShowKeyboard: Show keyboard
 chatSaveEdit: Save edit
 chatSendMessage: Send message
+chatSendNotPermitted: You don't have permission to send messages in this room
 chatSendTooltip: Send message (Ctrl+Enter without format)
 chatSendTooltipShiftEnter: Send message (Shift+Enter, Ctrl+Enter without format)
 chatOrigMsgNotLoaded: Original message not loaded

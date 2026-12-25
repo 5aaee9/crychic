@@ -1946,6 +1946,7 @@ chatEmojisStickers: 絵文字とステッカー
 chatShowKeyboard: キーボードを表示
 chatSaveEdit: 編集を保存
 chatSendMessage: メッセージを送信
+chatSendNotPermitted: このルームでメッセージを送信する権限がありません
 chatSendTooltip: メッセージを送信（Ctrl+Enter で書式なし送信）
 chatSendTooltipShiftEnter: メッセージを送信（Shift+Enter、書式なし送信は Ctrl+Enter）
 chatOrigMsgNotLoaded: 元のメッセージが読み込まれていません

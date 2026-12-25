@@ -597,3 +597,55 @@ func TestUpdateRoomPowerLevelsAtomicZeroAndV12Creators(t *testing.T) {
 		t.Fatalf("v12 creator must never be serialized in users: %v", usersMap)
 	}
 }
+
+func TestCanSendMessagesFollowsOwnSendThreshold(t *testing.T) {
+	t.Parallel()
+	rid := id.RoomID("!send:example.org")
+	self := id.UserID("@self:example.org")
+	creator := id.UserID("@creator:example.org")
+
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.UserID = self
+		s.Rooms[rid] = &state.Room{ID: rid}
+	})
+	svc := &Service{store: st, roomState: testRoomState(nil)}
+	putPL := func(content string) {
+		svc.roomState.Put(rid, &database.Event{
+			ID:       id.EventID("$pl-" + content),
+			RoomID:   rid,
+			Sender:   creator,
+			Type:     event.StatePowerLevels.Type,
+			StateKey: ptr.Ptr(""),
+			Content:  []byte(content),
+		})
+	}
+
+	if !svc.CanSendMessages(context.Background(), rid) {
+		t.Fatal("unknown power levels should not block sending")
+	}
+
+	putPL(`{"users_default":0,"events_default":0}`)
+	if !svc.CanSendMessages(context.Background(), rid) {
+		t.Fatal("default member should be able to send at events_default 0")
+	}
+
+	putPL(`{"users_default":0,"events_default":50}`)
+	if svc.CanSendMessages(context.Background(), rid) {
+		t.Fatal("member below events_default should not be able to send")
+	}
+
+	putPL(`{"users_default":0,"events_default":0,"events":{"m.room.encrypted":50}}`)
+	if !svc.CanSendMessages(context.Background(), rid) {
+		t.Fatal("m.room.encrypted level should not matter in an unencrypted room")
+	}
+	st.WithLock(func(s *state.Store) { s.Rooms[rid].IsEncrypted = true })
+	if svc.CanSendMessages(context.Background(), rid) {
+		t.Fatal("member below the m.room.encrypted level should not send in an encrypted room")
+	}
+
+	st.WithLock(func(s *state.Store) { s.Account.UserID = "" })
+	if !svc.CanSendMessages(context.Background(), rid) {
+		t.Fatal("unknown identity should not block sending")
+	}
+}

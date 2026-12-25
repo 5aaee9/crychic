@@ -579,7 +579,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	swipe := newHorizontalSwipe(cx, horizontalSwipeConfig{
 		CanSwipeLeft: func() bool {
 			m := msgAt()
-			return m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID)
+			return m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && a.canComposeIn(m.RoomID)
 		},
 		OnBegin: a.noteInput,
 		OnCommitLeft: func() {
@@ -751,7 +751,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 												}
 												if e.Button == core.MouseButtonMiddle {
 													a.noteInput()
-													if m := msgAt(); m != nil && m.ReplyTo != nil && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID) {
+													if m := msgAt(); m != nil && m.ReplyTo != nil && !a.hasSelectedMessagesUntracked() && a.canComposeIn(m.RoomID) {
 														if target, _ := a.resolveReplyTargetMessage(m.RoomID, m.ReplyTo); target != nil && target.EventID != "" {
 															cs := a.composerForMessage(target)
 															if slot.inThread {
@@ -2122,7 +2122,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			}
 			if e.Button == core.MouseButtonMiddle {
 				a.noteInput()
-				if m := msgAt(); m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID) {
+				if m := msgAt(); m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && a.canComposeIn(m.RoomID) {
 					cs := a.composerForMessage(m)
 					if slot.inThread {
 						cs = a.threadComposer

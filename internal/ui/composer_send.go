@@ -42,7 +42,7 @@ func (a *App) composerSender() composerSender {
 // composerCanSend reports whether cs holds something to send to the selected room.
 func (a *App) composerCanSend(cs *composerState) bool {
 	target := a.composerTargetOf(cs)
-	if target.Room == "" || a.isReadOnlyRoom(target.Room) || a.galleryMode(target) == gallerySending {
+	if target.Room == "" || !a.canComposeIn(target.Room) || a.galleryMode(target) == gallerySending {
 		return false
 	}
 	if edit := cs.editing.Get(); edit != nil {
@@ -62,7 +62,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	rid := target.Room
 	text := strings.TrimSpace(cs.text.Get())
 	mode := a.galleryMode(target)
-	if rid == "" || a.isReadOnlyRoom(rid) || mode == gallerySending {
+	if rid == "" || !a.canComposeIn(rid) || mode == gallerySending {
 		return
 	}
 	if a.stopAtEmoteChoice(cs, rid, text, formatted, onSent) {
