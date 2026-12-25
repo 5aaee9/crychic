@@ -8,7 +8,7 @@ Run the stable release without installing:
 nix run github:crychic-dev/crychic/stable
 ```
 
-For Beta or Canary, replace `stable` with `beta` or `main` respectively in either example.
+For Beta or Canary, replace `stable` with `beta` or `canary` respectively in either example.
 
 ## With flakes
 
@@ -24,7 +24,7 @@ Then use `inputs.crychic.packages.${system}.crychic`, or apply `inputs.crychic.o
 
 `default.nix` builds the package, so it works in channel-based configurations and with `nix-build`. It needs a flake-enabled Nix.
 
-Fetch it in one of the ways below, then use `crychic.packages.${system}.crychic` or `crychic.overlays.default`. Replace `stable` with `beta` or `main` for other channels.
+Fetch it in one of the ways below, then use `crychic.packages.${system}.crychic` or `crychic.overlays.default`. Replace `stable` with `beta` or `canary` for other channels.
 
 ### fetchGit
 

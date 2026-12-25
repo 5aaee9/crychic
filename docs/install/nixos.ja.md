@@ -8,7 +8,7 @@
 nix run github:crychic-dev/crychic/stable
 ```
 
-ベータ版またはカナリア版を使う場合は、どちらの例でも `stable` をそれぞれ `beta` または `main` に置き換えてください。
+ベータ版またはカナリア版を使う場合は、どちらの例でも `stable` をそれぞれ `beta` または `canary` に置き換えてください。
 
 ## Flake を使う
 
@@ -24,7 +24,7 @@ inputs.crychic.url = "github:crychic-dev/crychic/stable";
 
 `default.nix` でパッケージをビルドするため、チャンネルベースの設定や `nix-build` でも利用できます。flake を有効にした Nix が必要です。
 
-次のいずれかの方法でソースを取得し、`crychic.packages.${system}.crychic` または `crychic.overlays.default` を使用してください。ほかのチャンネルを使う場合は、`stable` を `beta` または `main` に置き換えてください。
+次のいずれかの方法でソースを取得し、`crychic.packages.${system}.crychic` または `crychic.overlays.default` を使用してください。ほかのチャンネルを使う場合は、`stable` を `beta` または `canary` に置き換えてください。
 
 ### fetchGit
 

@@ -8,7 +8,7 @@
 nix run github:crychic-dev/crychic/stable
 ```
 
-兩個範例中的 `stable` 都可換成 `beta`（測試版）或 `main`（Canary）。
+兩個範例中的 `stable` 都可換成 `beta`（測試版）或 `canary`（Canary）。
 
 ## 使用 flakes
 
@@ -24,7 +24,7 @@ inputs.crychic.url = "github:crychic-dev/crychic/stable";
 
 `default.nix` 可建置套件，適用於 channel 模式和 `nix-build`。它需要啟用 flake 的 Nix。
 
-用下面任一方式取得原始碼，然後使用 `crychic.packages.${system}.crychic` 或 `crychic.overlays.default`。`stable` 可換成 `beta` 或 `main`。
+用下面任一方式取得原始碼，然後使用 `crychic.packages.${system}.crychic` 或 `crychic.overlays.default`。`stable` 可換成 `beta` 或 `canary`。
 
 ### fetchGit
 
