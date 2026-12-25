@@ -2142,6 +2142,15 @@ modalImagePreview: 画像プレビュー
 modalImageTitle: 画像
 modalVideoPlayer: 動画プレーヤー
 modalVideoPause: 動画を一時停止
+modalVideoReplay: 動画をもう一度再生
+modalVideoNoAudio: 音声トラックなし
+modalVideoVolume: 音量
+modalVideoOptions: 再生オプション
+modalVideoLoop: ループ再生
+modalVideoAudioTrack: 音声トラック
+modalVideoSubtitles: 字幕
+modalVideoSubtitlesOff: オフ
+modalVideoTrackNumber: "トラック {n}"
 modalVideoFailed: この動画を再生できません
 modalImageFailed: この画像を表示できません
 modalEditImage: 画像を編集

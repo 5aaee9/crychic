@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo-media/mediafile"
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
 
@@ -21,21 +22,29 @@ import (
 	"crychic/internal/state"
 )
 
-// writeTestWebM writes a short synthetic VP9 WebM video with FFmpeg, as
-// the app plays it, so videoStage UI tests run in the Nix sandbox.
-func writeTestWebM(t *testing.T) string {
+// writeTestWebM writes a short synthetic VP9 WebM video with FFmpeg, optionally
+// including an Opus audio track, so videoStage UI tests run in the Nix sandbox.
+func writeTestWebM(t *testing.T, withAudio bool) string {
 	t.Helper()
 	const (
-		w, h   = 64, 64
-		fps    = 15
-		frames = 30 // 2 seconds
+		w, h       = 64, 64
+		fps        = 15
+		frames     = 30 // 2 seconds
+		sampleRate = 48000
 	)
 	path := filepath.Join(t.TempDir(), "clip.webm")
-	vw, err := mediafile.CreateVideo(path, mediafile.VideoConfig{Video: mediafile.VideoStream{Width: w, Height: h, RateNum: fps}})
+	cfg := mediafile.VideoConfig{
+		Video: mediafile.VideoStream{Width: w, Height: h, RateNum: fps},
+	}
+	if withAudio {
+		cfg.Audio = &mediafile.AudioStream{SampleRate: sampleRate, Channels: 1}
+	}
+	vw, err := mediafile.CreateVideo(path, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	audioPerFrame := make([]float32, sampleRate/fps)
 	for f := range frames {
 		for i := 0; i < len(img.Pix); i += 4 {
 			img.Pix[i], img.Pix[i+1], img.Pix[i+2], img.Pix[i+3] = byte(f*8), byte(i), 128, 255
@@ -44,6 +53,12 @@ func writeTestWebM(t *testing.T) string {
 			_ = vw.Abort()
 			t.Fatal(err)
 		}
+		if withAudio {
+			if err := vw.WriteAudio(audioPerFrame); err != nil {
+				_ = vw.Abort()
+				t.Fatal(err)
+			}
+		}
 	}
 	if err := vw.Close(); err != nil {
 		t.Fatal(err)
@@ -51,12 +66,8 @@ func writeTestWebM(t *testing.T) string {
 	return path
 }
 
-func TestVideoStagePlaybackControlsAndCleanup(t *testing.T) {
-	videoPath := writeTestWebM(t)
-
-	runtime.GC()
-	baseGoroutines := runtime.NumGoroutine()
-
+func startVideoTestApp(t *testing.T, videoPath string) (*App, *nsgotest.App, *state.Message) {
+	t.Helper()
 	st := state.NewStore()
 	rid := id.RoomID("!video:example.org")
 	vidMsg := &state.Message{
@@ -84,46 +95,63 @@ func TestVideoStagePlaybackControlsAndCleanup(t *testing.T) {
 	a.videoFileFn = func(_ context.Context, _ media.FileRef) (string, error) {
 		return videoPath, nil
 	}
-
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720))
+	clk := core.NewManualClock(time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC))
+	attachTestAudio(a, clk)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720), nsgotest.Clock(clk))
 	a.lightbox.Set(lightboxTargetFromMessage(vidMsg))
+	return a, app, vidMsg
+}
 
-	waitFor := func(desc string, cond func() bool) {
-		t.Helper()
-		deadline := time.Now().Add(4 * time.Second)
-		for time.Now().Before(deadline) {
-			app.Advance(50 * time.Millisecond)
-			if cond() {
-				return
-			}
-			time.Sleep(15 * time.Millisecond)
+func waitForVideoCond(t *testing.T, app *nsgotest.App, desc string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(4 * time.Second)
+	for time.Now().Before(deadline) {
+		app.Advance(50 * time.Millisecond)
+		if cond() {
+			return
 		}
-		t.Fatalf("timed out waiting for %s", desc)
+		time.Sleep(15 * time.Millisecond)
 	}
+	t.Fatalf("timed out waiting for %s", desc)
+}
 
-	waitFor("video controls to mount", func() bool {
-		return app.Exists("id:video-play-toggle") && app.Exists("id:video-scrubber") && app.Exists("id:video-mute-toggle")
+func TestVideoStagePlaybackControlsAndCleanup(t *testing.T) {
+	videoPath := writeTestWebM(t, true)
+
+	runtime.GC()
+	baseGoroutines := runtime.NumGoroutine()
+
+	a, app, _ := startVideoTestApp(t, videoPath)
+
+	waitForVideoCond(t, app, "video controls to mount", func() bool {
+		return app.Exists("id:video-play-toggle") &&
+			app.Exists("id:video-scrubber") &&
+			app.Exists("id:video-mute-toggle") &&
+			app.Exists("id:video-options-toggle")
 	})
 
-	waitFor("player to start playing", func() bool {
-		return app.Exists("label:\"Pause video\"")
+	waitForVideoCond(t, app, "player to start playing", func() bool {
+		return app.Exists(`label:"Pause video"`)
 	})
 
 	// Toggle pause -> label changes to "Play video".
 	app.Press("id:video-play-toggle")
 	app.Advance(60 * time.Millisecond)
-	if !app.Exists("label:\"Play video\"") {
+	if !app.Exists(`label:"Play video"`) {
 		t.Fatal("expected Play video label after pause")
 	}
 
-	// Toggle mute -> label changes from "Mute" to "Unmute".
-	if !app.Exists("label:\"Mute\"") {
+	// Toggle mute -> label changes from "Mute" to "Unmute", and persists on App.
+	if !app.Exists(`label:"Mute"`) {
 		t.Fatal("expected initial Mute label")
 	}
 	app.Press("id:video-mute-toggle")
 	app.Advance(20 * time.Millisecond)
-	if !app.Exists("label:\"Unmute\"") {
+	if !app.Exists(`label:"Unmute"`) {
 		t.Fatal("expected Unmute label after mute toggle")
+	}
+	if !a.videoMuted {
+		t.Fatal("expected App.videoMuted to persist muted state")
 	}
 
 	// Seek via scrubber press.
@@ -133,7 +161,7 @@ func TestVideoStagePlaybackControlsAndCleanup(t *testing.T) {
 	// Resume playback.
 	app.Press("id:video-play-toggle")
 	app.Advance(60 * time.Millisecond)
-	if !app.Exists("label:\"Pause video\"") {
+	if !app.Exists(`label:"Pause video"`) {
 		t.Fatal("expected Pause video label after resume")
 	}
 
@@ -151,6 +179,63 @@ func TestVideoStagePlaybackControlsAndCleanup(t *testing.T) {
 	}
 	if after := runtime.NumGoroutine(); after > baseGoroutines+6 {
 		t.Fatalf("goroutines after unmount = %d, base = %d (possible leak)", after, baseGoroutines)
+	}
+}
+
+func TestVideoStageNoAudioTrackDisablesMute(t *testing.T) {
+	videoPath := writeTestWebM(t, false)
+	_, app, _ := startVideoTestApp(t, videoPath)
+
+	waitForVideoCond(t, app, "no-audio mute label", func() bool {
+		return app.Exists(`label:"No audio track"`)
+	})
+
+	app.Press("id:video-mute-toggle")
+	app.Advance(40 * time.Millisecond)
+	if !app.Exists(`label:"No audio track"`) {
+		t.Fatal("expected mute button to remain disabled with No audio track label")
+	}
+}
+
+func TestVideoStageShortcutsAndOptions(t *testing.T) {
+	videoPath := writeTestWebM(t, true)
+	a, app, _ := startVideoTestApp(t, videoPath)
+
+	waitForVideoCond(t, app, "player to start playing", func() bool {
+		return app.Exists(`label:"Pause video"`)
+	})
+
+	// Space toggles pause and flashes center feedback.
+	app.Key("space")
+	app.Advance(50 * time.Millisecond)
+	if !app.Exists(`label:"Play video"`) {
+		t.Fatal("expected Space key to pause playback")
+	}
+
+	// 'm' toggles mute.
+	app.Key("m")
+	app.Advance(30 * time.Millisecond)
+	if !app.Exists(`label:"Unmute"`) || !a.videoMuted {
+		t.Fatal("expected m key to mute playback")
+	}
+
+	// Arrow up unmutes and adjusts volume.
+	app.Key("up")
+	app.Advance(30 * time.Millisecond)
+	if !app.Exists(`label:"Mute"`) || a.videoMuted {
+		t.Fatal("expected up key to unmute and adjust volume")
+	}
+
+	// Open playback options menu and pick 1.5x speed.
+	app.Press("id:video-options-toggle")
+	app.Advance(50 * time.Millisecond)
+	waitForVideoCond(t, app, "options menu items", func() bool {
+		return app.Exists(`text:"1.5x"`) && app.Exists(`text:"Loop"`)
+	})
+	app.Press(`text:"1.5x"`)
+	app.Advance(50 * time.Millisecond)
+	if !app.Exists(`text:"1.5x"`) {
+		t.Fatal("expected active 1.5x speed indicator in options trigger")
 	}
 }
 

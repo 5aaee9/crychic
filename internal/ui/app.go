@@ -230,6 +230,10 @@ type App struct {
 	voiceFileFn func(ctx context.Context, ref media.FileRef) (string, error)
 	// videoFileFn replaces MediaManager.MediaFile for videoStage in tests.
 	videoFileFn func(ctx context.Context, ref media.FileRef) (string, error)
+	// videoVolume and videoMuted preserve video audio settings across clips in one session.
+	videoVolume    float64
+	videoVolumeSet bool
+	videoMuted     bool
 	// audioOutputFn replaces audio.NewOutput in headless tests where pull
 	// PCM output is unavailable.
 	audioOutputFn func(cx *core.Scope, cfg audio.OutputConfig) (audioOutput, error)

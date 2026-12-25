@@ -2143,6 +2143,15 @@ modalImagePreview: 图片预览
 modalImageTitle: 图片
 modalVideoPlayer: 视频播放器
 modalVideoPause: 暂停视频
+modalVideoReplay: 重播视频
+modalVideoNoAudio: 无音轨
+modalVideoVolume: 音量
+modalVideoOptions: 播放选项
+modalVideoLoop: 循环播放
+modalVideoAudioTrack: 音轨
+modalVideoSubtitles: 字幕
+modalVideoSubtitlesOff: 关闭
+modalVideoTrackNumber: "轨道 {n}"
 modalVideoFailed: 无法播放此视频
 modalImageFailed: 无法显示此图片
 modalEditImage: 编辑图片

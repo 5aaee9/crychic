@@ -2143,6 +2143,15 @@ modalImagePreview: 圖片預覽
 modalImageTitle: 圖片
 modalVideoPlayer: 影片播放器
 modalVideoPause: 暫停影片
+modalVideoReplay: 重播影片
+modalVideoNoAudio: 無音軌
+modalVideoVolume: 音量
+modalVideoOptions: 播放選項
+modalVideoLoop: 循環播放
+modalVideoAudioTrack: 音軌
+modalVideoSubtitles: 字幕
+modalVideoSubtitlesOff: 關閉
+modalVideoTrackNumber: "軌道 {n}"
 modalVideoFailed: 無法播放此影片
 modalImageFailed: 無法顯示此圖片
 modalEditImage: 編輯圖片

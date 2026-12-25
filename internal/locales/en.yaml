@@ -2374,6 +2374,15 @@ modalImagePreview: Image Preview
 modalImageTitle: Image
 modalVideoPlayer: Video Player
 modalVideoPause: Pause video
+modalVideoReplay: Replay video
+modalVideoNoAudio: No audio track
+modalVideoVolume: Volume
+modalVideoOptions: Playback options
+modalVideoLoop: Loop
+modalVideoAudioTrack: Audio track
+modalVideoSubtitles: Subtitles
+modalVideoSubtitlesOff: Off
+modalVideoTrackNumber: "Track {n}"
 modalVideoFailed: Can't play this video
 modalImageFailed: Can't show this picture
 modalEditImage: Edit image
