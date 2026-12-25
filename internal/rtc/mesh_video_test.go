@@ -131,7 +131,7 @@ func testMeshVideo(t *testing.T, vp9 bool) {
 		if s.Kind == state.CallStreamScreen {
 			wantHeight = 360
 		}
-		if frame.Bounds().Dy() != wantHeight {
+		if !matchesDecodedDimension(frame.Bounds().Dy(), wantHeight) {
 			t.Fatalf("stream %v: got %v, want %dp", s.Kind, frame.Bounds(), wantHeight)
 		}
 		color := frame.RGBAAt(100, 100)
