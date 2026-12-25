@@ -113,3 +113,80 @@ func nearBounds(a, b core.Bounds, d core.Points) bool {
 	return near(a.Origin.X, b.Origin.X) && near(a.Origin.Y, b.Origin.Y) &&
 		near(a.Size.Width, b.Size.Width) && near(a.Size.Height, b.Size.Height)
 }
+
+func TestLightboxPredictiveBackResetsZoomForNextPicture(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844), nsgotest.Environment(mobileTestEnv()), nsgotest.ManualFrames())
+	app.Advance(16 * time.Millisecond)
+
+	a.selectRoom("!room:example.org")
+	stepUntil(t, app, "chat timeline box to mount", func() bool {
+		_, ok := a.chatView.boxRef.Bounds()
+		return ok
+	})
+
+	thumb := &a.chatView.boxRef
+	first := &lightboxTarget{Data: zoomTestPNG(t, 40, 20), DataKey: "zoom-pb-1", ReadOnly: true}
+	a.openLightboxFrom(a.chatRootScope(), first, thumb, 0, uiPt(10))
+	stepUntil(t, app, "first picture to fly out of thumbnail", func() bool { return app.Exists("id:lightbox-zoom") })
+	stepUntil(t, app, "first picture to land on stage", func() bool { return !app.Exists("id:lightbox-zoom") })
+
+	// Dismiss the lightbox with Android's predictive back gesture, which unmounts
+	// the dialog immediately without running base.Dialog's exit transition.
+	g := app.StartBack(core.BackEdgeLeft, 0.5)
+	g.Finish()
+	app.Advance(16 * time.Millisecond)
+	if a.lightbox.Get() != nil {
+		t.Fatal("predictive back did not close the lightbox")
+	}
+	if a.lightboxOrigin.Get() != nil {
+		t.Fatal("predictive back left lightboxOrigin set after instant unmount")
+	}
+	if app.Exists("id:lightbox-zoom") {
+		t.Fatal("predictive back left a stale lightbox-zoom flight mounted")
+	}
+
+	// Opening a second picture must grow and land normally instead of replaying
+	// the previous picture's stale shrink-out flight.
+	second := &lightboxTarget{Data: zoomTestPNG(t, 20, 40), DataKey: "zoom-pb-2", ReadOnly: true}
+	a.openLightboxFrom(a.chatRootScope(), second, thumb, 0, uiPt(10))
+	stepUntil(t, app, "second picture to fly out of thumbnail", func() bool { return app.Exists("id:lightbox-zoom") })
+	var last core.Bounds
+	for range 14 {
+		app.Advance(16 * time.Millisecond)
+		if app.Exists("id:lightbox-zoom") {
+			last = app.Find("id:lightbox-zoom").WindowFrame()
+		}
+	}
+	if last.Size.Height <= 0 || last.Size.Width/last.Size.Height < 0.48 || last.Size.Width/last.Size.Height > 0.52 {
+		t.Fatalf("second stand-in ends at %+v, want the second picture's 1:2 frame on the stage", last)
+	}
+	stepUntil(t, app, "second picture to land on stage", func() bool { return !app.Exists("id:lightbox-zoom") })
+	if a.lightbox.Get() != second {
+		t.Fatal("the viewer did not keep the second picture open")
+	}
+}
+
+func TestLightboxReopenDuringShrinkOutClearsPreviousFlight(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760), nsgotest.ManualFrames())
+	app.Advance(16 * time.Millisecond)
+
+	thumb := &a.chatView.boxRef
+	first := &lightboxTarget{Data: zoomTestPNG(t, 40, 20), DataKey: "zoom-reopen-1", ReadOnly: true}
+	a.openLightboxFrom(a.chatRootScope(), first, thumb, 0, uiPt(10))
+	stepUntil(t, app, "first picture to fly out", func() bool { return app.Exists("id:lightbox-zoom") })
+	stepUntil(t, app, "first picture to land", func() bool { return !app.Exists("id:lightbox-zoom") })
+
+	// Begin closing so the shrink-out flight is active, then immediately open
+	// another picture before OnClosed runs.
+	app.Key("escape")
+	stepUntil(t, app, "first picture shrink-out to start", func() bool { return a.lightbox.Get() == nil && app.Exists("id:lightbox-zoom") })
+
+	second := &lightboxTarget{Data: zoomTestPNG(t, 20, 40), DataKey: "zoom-reopen-2", ReadOnly: true}
+	a.openLightboxFrom(a.chatRootScope(), second, thumb, 0, uiPt(10))
+	stepUntil(t, app, "second picture to land on stage", func() bool { return !app.Exists("id:lightbox-zoom") })
+	if a.lightbox.Get() != second {
+		t.Fatal("the viewer did not open the second picture during shrink-out")
+	}
+}

@@ -830,6 +830,9 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		wasOpen = false
 		lastInstant = a.popupInstantCloseGen
 		mobileMotion.Set(m)
+		if spec.OnClosed != nil {
+			cx.Untrack(spec.OnClosed)
+		}
 		instantClose.Update(func(v uint64) uint64 { return v + 1 })
 	}
 	cx.Effect(func() {
