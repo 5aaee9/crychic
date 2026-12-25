@@ -5,7 +5,6 @@
   crychic-unwrapped,
   crychic-app,
   makeWrapper,
-  runCommand,
   copyDesktopItems,
   gtk4,
   libadwaita,
@@ -76,13 +75,19 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       $out/share/icons/hicolor/scalable/apps/${finalAttrs.passthru.unwrapped.appID}.svg
     install -Dm644 assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg \
       $out/share/icons/hicolor/symbolic/apps/${finalAttrs.passthru.unwrapped.appID}-symbolic.svg
+    # Only gtk4paintablesink and AV1 decoding (gst-plugins-bad no longer ships
+    # dav1d) from gst-plugins-rs, so the closure skips its other plug-ins.
+    install -Dm755 -t $out/lib/gstreamer-1.0 \
+      ${gst_all_1.gst-plugins-rs}/lib/gstreamer-1.0/libgst{dav1d,gtk4}.so
     makeWrapper ${lib.getExe finalAttrs.passthru.unwrapped} $out/bin/crychic \
       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath finalAttrs.passthru.runtimeLibs}" \
       --prefix XDG_DATA_DIRS : "${finalAttrs.passthru.gsettingsPath}" \
       --prefix XDG_DATA_DIRS : "${finalAttrs.passthru.glycinDataPath}" \
       --prefix GIO_EXTRA_MODULES : "${finalAttrs.passthru.gioModulesPath}" \
-      --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${
-        lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" finalAttrs.passthru.gstPlugins
+      --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "$out/lib/gstreamer-1.0:${
+        lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" (
+          lib.remove gst_all_1.gst-plugins-rs finalAttrs.passthru.gstPlugins
+        )
       }"
   ''
   + lib.optionalString stdenvNoCC.hostPlatform.isDarwin ''
@@ -151,13 +156,9 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       gst_all_1.gst-plugins-good
       gst_all_1.gst-plugins-bad
       gst_all_1.gst-libav
-      # AV1 decoding (gst-plugins-bad no longer ships dav1d) and
-      # gtk4paintablesink, copied out of the cached gst-plugins-rs so the
-      # closure skips its other plug-ins.
-      (runCommand "crychic-gst-plugins-rs" { } ''
-        install -Dm755 -t $out/lib/gstreamer-1.0 \
-          ${gst_all_1.gst-plugins-rs}/lib/gstreamer-1.0/libgst{dav1d,gtk4}.so
-      '')
+      # The AppImage reads this list from the native package set of another
+      # system, so every entry must come from the binary cache.
+      gst_all_1.gst-plugins-rs
       pipewire
     ];
   };
