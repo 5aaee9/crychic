@@ -208,7 +208,7 @@ func (a *App) roomSuggestItems(cx *core.Scope, query string) []composerSuggestIt
 	var rooms []*state.Room
 	a.store.WithRLock(func(st *state.Store) {
 		for _, r := range st.Rooms {
-			if r == nil || r.DMUserID != "" {
+			if r == nil || r.DMUserID != "" || st.HiddenByUpgradeLocked(r) {
 				continue
 			}
 			rooms = append(rooms, r)

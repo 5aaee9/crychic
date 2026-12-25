@@ -620,7 +620,7 @@ func (a *App) showBadge(cx *core.Scope) {
 			rooms := a.accountPrefs().RoomNotifyOverrides()
 			a.store.WithRLock(func(st *state.Store) {
 				for roomID, r := range st.Rooms {
-					if !r.IsSpace && rooms[string(roomID)] != config.RoomNotifyOff {
+					if !r.IsSpace && !st.HiddenByUpgradeLocked(r) && rooms[string(roomID)] != config.RoomNotifyOff {
 						count += r.UnreadHighlights
 					}
 				}

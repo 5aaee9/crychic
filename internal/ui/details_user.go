@@ -82,7 +82,7 @@ func (a *App) startDirectChat(cx *core.Scope, uid id.UserID) {
 	if a.store != nil {
 		a.store.WithRLock(func(st *state.Store) {
 			for rid, r := range st.Rooms {
-				if r.DMUserID == uid {
+				if r.DMUserID == uid && !st.HiddenByUpgradeLocked(r) {
 					existing = rid
 					break
 				}

@@ -146,6 +146,9 @@ type Room struct {
 	// SpaceOrder is the space's valid MSC3230 order when HasSpaceOrder is set.
 	SpaceOrder    string
 	HasSpaceOrder bool
+	// ReplacedBy is the room that replaced this one in an upgrade, as its
+	// m.room.tombstone names it, empty when it was not replaced.
+	ReplacedBy id.RoomID
 }
 
 // IsDirect reports whether r is a two-person private message room: tagged in

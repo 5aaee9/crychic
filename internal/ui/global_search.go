@@ -93,7 +93,7 @@ func roomMembersMatching(st *state.Store, roomIDs []id.RoomID, query string, lim
 func roomsContainingUser(st *state.Store, uid id.UserID, allowedSpaceRooms map[id.RoomID]bool) []state.Room {
 	var out []state.Room
 	for rid, r := range st.Rooms {
-		if r == nil || r.IsSpace {
+		if r == nil || r.IsSpace || st.HiddenByUpgradeLocked(r) {
 			continue
 		}
 		if allowedSpaceRooms != nil && !allowedSpaceRooms[rid] {
@@ -693,13 +693,13 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				rooms = roomsContainingUser(st, ub.userID, spaceRoomSet)
 			case hasSpace && !hasRoom:
 				for _, rid := range spaceRoomList {
-					if r := st.Rooms[rid]; r != nil && !r.IsSpace {
+					if r := st.Rooms[rid]; r != nil && !r.IsSpace && !st.HiddenByUpgradeLocked(r) {
 						rooms = append(rooms, *r)
 					}
 				}
 			default:
 				for _, r := range st.Rooms {
-					if r != nil {
+					if r != nil && !st.HiddenByUpgradeLocked(r) {
 						rooms = append(rooms, *r)
 					}
 				}

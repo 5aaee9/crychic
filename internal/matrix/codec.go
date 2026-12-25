@@ -242,6 +242,9 @@ func (s *Service) convertRoom(r *database.Room, prev *state.Room) *state.Room {
 	if r.Bridge != nil {
 		out.Bridge = roomBridge(r.Bridge.Protocol)
 	}
+	if r.Tombstone != nil {
+		out.ReplacedBy = r.Tombstone.ReplacementRoom
+	}
 	return out
 }
 

@@ -240,7 +240,7 @@ func (s *Store) RebuildSpacesLocked() {
 	inAnySpace := s.roomsInAnySpaceLocked()
 
 	for _, r := range s.Rooms {
-		if r.IsSpace || !r.IsUnread() {
+		if r.IsSpace || !r.IsUnread() || s.HiddenByUpgradeLocked(r) {
 			continue
 		}
 		if s.inHomeLocked(r, inAnySpace) {
@@ -269,7 +269,7 @@ func (s *Store) RebuildSpacesLocked() {
 	for _, sp := range s.topLevelSpacesLocked() {
 		unread := false
 		for cid := range s.spaceRoomsLocked(sp.ID) {
-			if cr, ok := s.Rooms[cid]; ok && cr.IsUnread() {
+			if cr, ok := s.Rooms[cid]; ok && cr.IsUnread() && !s.HiddenByUpgradeLocked(cr) {
 				unread = true
 				break
 			}
@@ -302,6 +302,18 @@ func isDMsRoom(r *Room) bool {
 	return r != nil && r.IsDirect()
 }
 
+// HiddenByUpgradeLocked reports whether r was replaced in a room upgrade the
+// user has followed: its tombstone names a room the user has joined. Room
+// lists and unread counts then leave r out, so the upgrade reads as one room,
+// whose details still link back to r.
+func (s *Store) HiddenByUpgradeLocked(r *Room) bool {
+	if r == nil || r.ReplacedBy == "" || r.ReplacedBy == r.ID {
+		return false
+	}
+	_, joined := s.Rooms[r.ReplacedBy]
+	return joined
+}
+
 // joinedSpaceLocked reports whether roomID is a space the user has joined.
 func (s *Store) joinedSpaceLocked(roomID id.RoomID) bool {
 	r, ok := s.Rooms[roomID]
@@ -329,7 +341,7 @@ func (s *Store) roomsInAnySpaceLocked() map[id.RoomID]struct{} {
 func (s *Store) topLevelSpacesLocked() []*Room {
 	var spaces []*Room
 	for _, r := range s.Rooms {
-		if r.IsSpace {
+		if r.IsSpace && !s.HiddenByUpgradeLocked(r) {
 			spaces = append(spaces, r)
 		}
 	}
@@ -541,7 +553,7 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 	for _, cid := range s.SpaceEdges[selected] {
 		if !s.joinedSpaceLocked(cid) {
 			direct[cid] = struct{}{}
-		} else if cid != selected {
+		} else if cid != selected && !s.HiddenByUpgradeLocked(s.Rooms[cid]) {
 			subSpaces = append(subSpaces, s.Rooms[cid])
 		}
 	}
@@ -690,7 +702,7 @@ func (s *Store) roomsForSpaceLocked(spaceID id.RoomID, filter RoomFilter, order 
 	}
 
 	for _, r := range s.Rooms {
-		if r.IsSpace {
+		if r.IsSpace || s.HiddenByUpgradeLocked(r) {
 			continue
 		}
 		if !filter.keeps(r, spaceID) {

@@ -653,7 +653,7 @@ func (m *AccountManager) Summaries() []AccountSummary {
 				Active:        s.ID == m.registry.ActiveAccountID,
 			}
 			for _, r := range st.Rooms {
-				if r.IsSpace {
+				if r.IsSpace || st.HiddenByUpgradeLocked(r) {
 					continue
 				}
 				v.UnreadHighlights += r.UnreadHighlights
@@ -676,7 +676,7 @@ func (m *AccountManager) TotalBadgeCount() int {
 		rooms := s.Prefs.RoomNotifyOverrides()
 		s.Store.WithRLock(func(st *state.Store) {
 			for room, r := range st.Rooms {
-				if !r.IsSpace && rooms[string(room)] != config.RoomNotifyOff {
+				if !r.IsSpace && !st.HiddenByUpgradeLocked(r) && rooms[string(room)] != config.RoomNotifyOff {
 					total += r.UnreadHighlights
 				}
 			}
