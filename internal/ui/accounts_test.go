@@ -928,6 +928,31 @@ func TestPassphraseLockedAccountsStartup(t *testing.T) {
 	})
 }
 
+func TestPassphraseLockedAccountsOnPhone(t *testing.T) {
+	const height, statusBar, keyboard = 874, 62, 336
+	mgr, drv := startPassphraseLockedAccount(t, "secret-pass")
+	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US", SafeArea: core.Edges{Top: statusBar, Bottom: 34}}
+	drv.SetEnvironment(env)
+	drv.Resize(402, height)
+	drv.Settle()
+	requireTexts(t, drv, "Local data locked", "Unlock")
+
+	drv.Type("role:textbox", "secret-pass")
+	env.KeyboardHeight = keyboard
+	drv.SetEnvironment(env)
+	drv.Settle()
+	unlock := drv.Find(`text:"Unlock"`).WindowFrame()
+	if bottom := unlock.Origin.Y + unlock.Size.Height; bottom > height-keyboard {
+		t.Fatalf("unlock button ends at %v with keyboard, want above %v", bottom, height-keyboard)
+	}
+	if title := drv.Find(`text:"Local data locked"`).WindowFrame(); title.Origin.Y < statusBar {
+		t.Fatalf("title starts at %v with keyboard, want below the status bar at %v", title.Origin.Y, statusBar)
+	}
+
+	drv.Press(`text:"Unlock"`)
+	waitUntil(t, drv, "passphrase unlocked with the keyboard open", func() bool { return mgr.PassphraseUnlocked() })
+}
+
 func TestPassphraseLockedAccountRemoveLastRecoversFreshLogin(t *testing.T) {
 	mgr, drv := startPassphraseLockedAccount(t, "forgotten-pass")
 	drv.Press("id:account-remove-locked-a")
