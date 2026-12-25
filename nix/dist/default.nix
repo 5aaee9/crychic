@@ -70,7 +70,15 @@ pkgs.lib.mapAttrs
   {
     x86_64-linux = pkgs.pkgsCross.gnu64;
     aarch64-linux = pkgs.pkgsCross.aarch64-multiplatform;
-    inherit (pkgs.pkgsCross) x86_64-windows aarch64-windows aarch64-darwin;
+    inherit (pkgs.pkgsCross) x86_64-windows aarch64-windows;
+    aarch64-darwin = import pkgs.path {
+      localSystem = { inherit (pkgs.stdenv.buildPlatform) system; };
+      crossSystem = pkgs.lib.systems.examples.aarch64-darwin // {
+        # The oldest macOS the app runs on, its LSMinimumSystemVersion.
+        darwinMinVersion = "13.0";
+      };
+      inherit (pkgs) config overlays;
+    };
     # The NDK links Android's cgo build.
     aarch64-android = import pkgs.path {
       localSystem = { inherit (pkgs.stdenv.buildPlatform) system; };
