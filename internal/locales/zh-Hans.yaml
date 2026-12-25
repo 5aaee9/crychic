@@ -2156,6 +2156,11 @@ modalSaveImage: 保存图片
 modalSendImage: 发送图片
 modalAddedImageToComposer: 已将图片添加到输入框
 modalRefreshMedia: 刷新
+modalImageDetails: 图片详情
+modalVideoDetails: 视频详情
+modalMediaSize: 文件大小
+modalMediaResolution: 分辨率
+modalMediaFormat: 格式
 modalColorLabel: "颜色：{name}"
 editorColorRed: 红色
 editorColorYellow: 黄色

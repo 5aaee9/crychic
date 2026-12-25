@@ -2155,6 +2155,11 @@ modalSaveImage: 画像を保存
 modalSendImage: 画像を送信
 modalAddedImageToComposer: 画像をメッセージ入力欄に追加しました
 modalRefreshMedia: 更新
+modalImageDetails: 画像の詳細
+modalVideoDetails: 動画の詳細
+modalMediaSize: ファイルサイズ
+modalMediaResolution: 解像度
+modalMediaFormat: 形式
 modalColorLabel: "色：{name}"
 editorColorRed: 赤
 editorColorYellow: 黄

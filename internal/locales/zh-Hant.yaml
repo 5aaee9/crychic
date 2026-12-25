@@ -2156,6 +2156,11 @@ modalSaveImage: 儲存圖片
 modalSendImage: 傳送圖片
 modalAddedImageToComposer: 已將圖片新增到輸入框
 modalRefreshMedia: 重新載入
+modalImageDetails: 圖片詳情
+modalVideoDetails: 影片詳情
+modalMediaSize: 檔案大小
+modalMediaResolution: 解析度
+modalMediaFormat: 格式
 modalColorLabel: "顏色：{name}"
 editorColorRed: 紅色
 editorColorYellow: 黃色

@@ -1246,6 +1246,28 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				return media.MessageMediaRef(m, inlineImageMaxEdge)
 			}, nil)
 
+			boxSize := func() (core.Points, core.Points) {
+				m := msgAt()
+				if m == nil {
+					return uiPt(core.Points(240)), uiPt(core.Points(160))
+				}
+				avail := availableWidth()
+				if colW := contentWidth.Get(); colW > 0 && (avail == 0 || colW < avail) {
+					avail = colW
+				}
+				return inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), avail)
+			}
+			// The file size shows until the picture does, so people know
+			// what a hidden or still loading picture will cost to fetch.
+			showSize := func() bool {
+				m := msgAt()
+				if m == nil || m.IsSticker || m.MediaSize <= 0 || picture.Shown() {
+					return false
+				}
+				_, h := boxSize()
+				return h >= uiPt(core.Points(mediaSizeBadgeMinHeight))
+			}
+
 			var mediaRef core.Ref
 			return core.View{
 				TestID: "message-media",
@@ -1277,19 +1299,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					m := msgAt()
-					w, h := uiPt(core.Points(240)), uiPt(core.Points(160))
+					w, h := boxSize()
 					bg := p.Card
 					bw := core.Points(1)
-					if m != nil {
-						avail := availableWidth()
-						if colW := contentWidth.Get(); colW > 0 && (avail == 0 || colW < avail) {
-							avail = colW
-						}
-						w, h = inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), avail)
-						if m.IsSticker && shown() {
-							bg = core.Transparent
-							bw = 0
-						}
+					if m != nil && m.IsSticker && shown() {
+						bg = core.Transparent
+						bw = 0
 					}
 					return core.Style{
 						AlignSelf:      core.AlignStart,
@@ -1336,6 +1351,17 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								}
 								return 0
 							}, uiPt(44))
+						},
+					},
+					core.Show{
+						When: showSize,
+						Then: func(*core.Scope) core.Node {
+							return a.mediaSizeBadge(func() int64 {
+								if m := msgAt(); m != nil {
+									return m.MediaSize
+								}
+								return 0
+							})
 						},
 					},
 				},

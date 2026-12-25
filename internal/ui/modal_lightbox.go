@@ -1346,6 +1346,15 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					}
 				},
 			},
+			// File details popover: name, size, resolution and format (hidden while editing)
+			core.Show{
+				When: func() bool {
+					return !editing.Get() && !lightboxMediaDetails(a.lightbox.Get()).empty()
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return a.lightboxDetailsButton(cx, func() mediaDetails { return lightboxMediaDetails(a.lightbox.Get()) }, isVideo)
+				},
+			},
 			// Fullscreen toggle button (hidden while editing)
 			core.Show{
 				When: func() bool {

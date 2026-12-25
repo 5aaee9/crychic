@@ -2385,6 +2385,11 @@ modalSaveImage: Save image
 modalSendImage: Send image
 modalAddedImageToComposer: Added image to composer
 modalRefreshMedia: Refresh
+modalImageDetails: Image details
+modalVideoDetails: Video details
+modalMediaSize: File size
+modalMediaResolution: Resolution
+modalMediaFormat: Format
 modalColorLabel: "Color {name}"
 editorColorRed: Red
 editorColorYellow: Yellow
