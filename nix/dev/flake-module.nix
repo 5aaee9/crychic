@@ -206,7 +206,12 @@
       );
 
       pre-commit.settings.hooks = {
-        check-added-large-files.enable = true;
+        check-added-large-files = {
+          enable = true;
+          # nsgo icon compiles the iOS asset catalog on a Mac, anew only when
+          # the icon changes.
+          excludes = [ "^assets/logo/ios/crychic\\.catalog/files/Assets\\.car$" ];
+        };
         check-case-conflicts.enable = true;
         check-symlinks.enable = true;
         detect-private-keys.enable = true;

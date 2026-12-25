@@ -3,6 +3,9 @@ id: crychic.moe
 # matrix.db and the cache must never be open in two processes, dev builds included.
 single_instance: strict
 icon:
+  apple: ../../assets/logo/ios/crychic.icon
+  # nsgo icon compiles it on a Mac for iOS builds on Linux, which lack actool.
+  apple_catalog: ../../assets/logo/ios/crychic.catalog
   android:
     foreground: ../../assets/logo/android/crychic_foreground.png
     background: "#fdf8ee"
