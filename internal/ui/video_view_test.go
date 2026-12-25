@@ -239,6 +239,45 @@ func TestVideoStageShortcutsAndOptions(t *testing.T) {
 	}
 }
 
+func TestVideoStageDoubleClickFullscreenAndAutoHideChrome(t *testing.T) {
+	videoPath := writeTestWebM(t, true)
+	_, app, _ := startVideoTestApp(t, videoPath)
+
+	waitForVideoCond(t, app, "player to start playing", func() bool {
+		return app.Exists(`label:"Pause video"`)
+	})
+
+	// Enable looping so the 2s clip stays playing past the 3s auto-hide delay.
+	app.Press("id:video-options-toggle")
+	app.Advance(40 * time.Millisecond)
+	waitForVideoCond(t, app, "loop menu item", func() bool {
+		return app.Exists(`text:"Loop"`)
+	})
+	app.Press(`text:"Loop"`)
+	app.Advance(40 * time.Millisecond)
+
+	// Double-clicking the video surface enters fullscreen without pausing.
+	app.DoublePress("id:video-surface")
+	app.Advance(50 * time.Millisecond)
+	if !app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatal("expected double-click on video surface to enter fullscreen")
+	}
+	if !app.Exists(`label:"Pause video"`) {
+		t.Fatal("expected double-click fullscreen toggle to keep video playing")
+	}
+
+	// Move pointer off the bottom bar and wait past the hide delay: both the
+	// video HUD and fullscreen chrome fade out together.
+	app.HoverOut()
+	app.Advance(videoControlsHideDelay + 250*time.Millisecond)
+	if got := app.Find("id:video-controls-overlay").Style.Opacity; got > 0.01 {
+		t.Fatalf("controls overlay opacity after hide delay = %v, want 0", got)
+	}
+	if got := app.Find("id:lightbox-fullscreen-controls").Style.Opacity; got > 0.01 {
+		t.Fatalf("fullscreen controls opacity after hide delay = %v, want 0", got)
+	}
+}
+
 func TestVideoStageErrorFallback(t *testing.T) {
 	badFile := filepath.Join(t.TempDir(), "corrupt.webm")
 	if err := os.WriteFile(badFile, []byte("not a valid video"), 0o600); err != nil {

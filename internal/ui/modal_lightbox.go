@@ -311,7 +311,11 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		return origRes.Err()
 	}
 
-	videoCtrl := &videoStageControl{loading: core.NewSignal(cx, false)}
+	videoCtrl := &videoStageControl{
+		loading:         core.NewSignal(cx, false),
+		controlsVisible: core.NewSignal(cx, true),
+		chromeHovered:   core.NewSignal(cx, false),
+	}
 
 	isMediaLoading := func() bool {
 		t := a.lightbox.Get()
@@ -934,6 +938,18 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return
 		}
 		enterFullscreen()
+	}
+	videoCtrl.toggleFullscreen = toggleFullscreen
+	cx.Effect(func() {
+		if a.lightbox.Get() == nil || !fullscreen.Get() {
+			videoCtrl.chromeHovered.Set(false)
+		}
+	})
+	floatingChromeVisible := func() bool {
+		if !fullscreen.Get() || !isVideo() {
+			return true
+		}
+		return videoCtrl.controlsVisible.Get()
 	}
 
 	desktop.OnFullScreenError(cx, func(error) {
@@ -2000,8 +2016,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							},
 							Then: func(cx *core.Scope) core.Node {
 								return core.View{
-									LabelFunc: func() string { return locales.ModalPrevMedia(cx) },
-									Tooltip:   a.tooltipFunc(func() string { return locales.ModalPrevMedia(cx) }),
+									LabelFunc:    func() string { return locales.ModalPrevMedia(cx) },
+									Tooltip:      a.tooltipFunc(func() string { return locales.ModalPrevMedia(cx) }),
+									OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
+									OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
 									OnPress: func(core.PressEvent) {
 										if prev, _ := lightboxNav(); prev != nil {
 											jumpToTarget(prev)
@@ -2009,6 +2027,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									},
 									StyleFunc: func() core.Style {
 										p := a.roles()
+										op := core.Alpha(1)
+										pe := core.PointerEventsAuto
+										if !floatingChromeVisible() {
+											op = core.Alpha(0)
+											pe = core.PointerEventsNone
+										}
 										return core.Style{
 											Position:       core.Absolute,
 											Left:           core.Pt(uiPt(12)),
@@ -2024,7 +2048,14 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow}},
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
+											Opacity:        op,
+											PointerEvents:  pe,
 											Hover:          &core.Style{Background: p.Fill},
+											Transition: core.Transition{
+												Duration:   180 * time.Millisecond,
+												Easing:     snappyCurve,
+												Properties: core.TransitionOpacity | core.TransitionBackground,
+											},
 										}
 									},
 									Children: []core.Node{
@@ -2046,8 +2077,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							},
 							Then: func(cx *core.Scope) core.Node {
 								return core.View{
-									LabelFunc: func() string { return locales.ModalNextMedia(cx) },
-									Tooltip:   a.tooltipFunc(func() string { return locales.ModalNextMedia(cx) }),
+									LabelFunc:    func() string { return locales.ModalNextMedia(cx) },
+									Tooltip:      a.tooltipFunc(func() string { return locales.ModalNextMedia(cx) }),
+									OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
+									OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
 									OnPress: func(core.PressEvent) {
 										if _, next := lightboxNav(); next != nil {
 											jumpToTarget(next)
@@ -2055,6 +2088,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									},
 									StyleFunc: func() core.Style {
 										p := a.roles()
+										op := core.Alpha(1)
+										pe := core.PointerEventsAuto
+										if !floatingChromeVisible() {
+											op = core.Alpha(0)
+											pe = core.PointerEventsNone
+										}
 										return core.Style{
 											Position:       core.Absolute,
 											Right:          core.Pt(uiPt(12)),
@@ -2070,7 +2109,14 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow}},
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
+											Opacity:        op,
+											PointerEvents:  pe,
 											Hover:          &core.Style{Background: p.Fill},
+											Transition: core.Transition{
+												Duration:   180 * time.Millisecond,
+												Easing:     snappyCurve,
+												Properties: core.TransitionOpacity | core.TransitionBackground,
+											},
 										}
 									},
 									Children: []core.Node{
@@ -2089,15 +2135,35 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							When: fullscreen.Get,
 							Then: func(cx *core.Scope) core.Node {
 								return core.View{
-									TestID: "lightbox-fullscreen-controls",
-									Style: core.Style{
-										Position:   core.Absolute,
-										Top:        core.Pt(uiPt(12)),
-										Right:      core.Pt(uiPt(12)),
-										ZIndex:     20,
-										Direction:  core.Row,
-										AlignItems: core.AlignCenter,
-										Gap:        uiPt(8),
+									TestID:       "lightbox-fullscreen-controls",
+									OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
+									OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
+									StyleFunc: func() core.Style {
+										op := core.Alpha(1)
+										ty := core.Points(0)
+										pe := core.PointerEventsAuto
+										if !floatingChromeVisible() {
+											op = core.Alpha(0)
+											ty = uiPt(-6)
+											pe = core.PointerEventsNone
+										}
+										return core.Style{
+											Position:      core.Absolute,
+											Top:           core.Pt(uiPt(12)),
+											Right:         core.Pt(uiPt(12)),
+											ZIndex:        20,
+											Direction:     core.Row,
+											AlignItems:    core.AlignCenter,
+											Gap:           uiPt(8),
+											Opacity:       op,
+											Transform:     core.Transform{TranslateY: ty},
+											PointerEvents: pe,
+											Transition: core.Transition{
+												Duration:   180 * time.Millisecond,
+												Easing:     snappyCurve,
+												Properties: core.TransitionOpacity | core.TransitionTransform,
+											},
+										}
 									},
 									Children: []core.Node{
 										core.View{
@@ -2108,17 +2174,15 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											OnPress:   func(core.PressEvent) { exitFullscreen() },
 											StyleFunc: func() core.Style {
 												p := a.roles()
-												return core.Style{
-													Width:          core.Pt(uiPt(32)),
-													Height:         core.Pt(uiPt(32)),
-													CornerRadius:   uiPt(8),
-													Background:     p.Fill,
-													FlexShrink:     core.NoShrink,
-													AlignItems:     core.AlignCenter,
-													JustifyContent: core.JustifyCenter,
-													Hover:          &core.Style{Background: p.Hover},
-													Active:         &core.Style{Background: p.Active},
-												}
+												st := a.mediaOverlaySurfaceStyle(uiPt(8))
+												st.Width = core.Pt(uiPt(32))
+												st.Height = core.Pt(uiPt(32))
+												st.FlexShrink = core.NoShrink
+												st.AlignItems = core.AlignCenter
+												st.JustifyContent = core.JustifyCenter
+												st.Hover = &core.Style{Background: p.Fill}
+												st.Active = &core.Style{Background: p.Active}
+												return st
 											},
 											Children: []core.Node{
 												core.Icon{
