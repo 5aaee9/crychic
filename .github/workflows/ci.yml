@@ -43,15 +43,29 @@ jobs:
         with:
           persist-credentials: false
       - name: Fetch the canary branch
+        id: canary
         run: |
           if git ls-remote --exit-code --heads origin canary; then
             git fetch --depth=1 origin +refs/heads/canary:refs/remotes/origin/canary
+            echo "sha=$(git rev-parse origin/canary)" >> "$GITHUB_OUTPUT"
           fi
+      # Each run stores its own outputs, so the next run evaluates only its HEAD.
+      - if: steps.canary.outputs.sha
+        uses: actions/cache/restore@v6
+        with:
+          path: gate-cache/${{ steps.canary.outputs.sha }}.json
+          key: gate-${{ steps.canary.outputs.sha }}-${{ hashFiles('scripts/ci/outputs.nix') }}
       - uses: ./.github/actions/setup-nix
       - id: gate
         env:
           FORCE: ${{ inputs.force }}
+          GATE_CACHE: gate-cache
         run: scripts/ci/gate
+      - if: hashFiles(format('gate-cache/{0}.json', github.sha)) != ''
+        uses: actions/cache/save@v6
+        with:
+          path: gate-cache/${{ github.sha }}.json
+          key: gate-${{ github.sha }}-${{ hashFiles('scripts/ci/outputs.nix') }}
 
   # Pull requests build the package as a check; main pushes it to Cachix for the canary branch.
   package:

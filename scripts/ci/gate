@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Writes changed=true to $GITHUB_OUTPUT when HEAD gives flake consumers or publishers
 # anything the published canary commit does not, and changed=false otherwise.
+# Outputs are read from and written to $GATE_CACHE/<commit>.json, so a commit is evaluated once.
 set -euo pipefail
 
 base_ref=${1:-origin/canary}
 output=${GITHUB_OUTPUT:-/dev/stdout}
+cache=${GATE_CACHE:-$(mktemp -d)}
+mkdir -p "$cache"
 
 decide() {
   echo "changed=$1" >>"$output"
@@ -14,25 +17,32 @@ decide() {
 
 [[ ${FORCE:-false} != true ]] || decide true "forced"
 base=$(git rev-parse --verify --quiet "$base_ref^{commit}") || decide true "$base_ref does not exist yet"
+head=$(git rev-parse HEAD)
+[[ $base != "$head" ]] || decide false "HEAD is already on $base_ref"
 # Workflows and actions run outside Nix, so their changes are not visible in output paths.
 [[ -z $(git diff --name-only "$base" HEAD -- .github) ]] || decide true ".github changed since $base"
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 outputs() {
+  if [[ -s $cache/$1.json ]]; then
+    echo "::notice::reusing outputs of $1"
+    return
+  fi
   mkdir "$tmp/$1"
   git archive "$1" | tar -x -C "$tmp/$1"
   GATE_SRC="$tmp/$1" nix eval --impure --json --file "$(dirname "$0")/outputs.nix" >"$tmp/$1.json"
+  mv "$tmp/$1.json" "$cache/$1.json"
 }
 outputs "$base" &
-outputs HEAD &
+outputs "$head" &
 wait -n
 wait -n
 
-if cmp --silent "$tmp/$base.json" "$tmp/HEAD.json"; then
+if cmp --silent "$cache/$base.json" "$cache/$head.json"; then
   decide false "outputs match $base"
 fi
 # shellcheck disable=SC2016 # jq variables
-nix run --inputs-from . nixpkgs#jq -- -r -n --slurpfile a "$tmp/$base.json" --slurpfile b "$tmp/HEAD.json" \
+nix run --inputs-from . nixpkgs#jq -- -r -n --slurpfile a "$cache/$base.json" --slurpfile b "$cache/$head.json" \
   '$a[0] as $x | $b[0] as $y | ($x * $y) | paths(type != "object") as $p | select(($x | getpath($p)) != ($y | getpath($p))) | $p | join(".")'
 decide true "outputs differ from $base"
