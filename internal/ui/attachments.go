@@ -563,6 +563,11 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 										return locales.AttachDownloadingProgress(cx, formatByteSize(dl.Downloaded), formatByteSize(dl.Total), fmt.Sprintf("%.0f", dl.progressPct()))
 									}
 									return locales.AttachDownloading(cx)
+								case downloadPaused:
+									if dl.Total > 0 {
+										return locales.DlPausedProgress(cx, formatByteSize(dl.Downloaded), formatByteSize(dl.Total), fmt.Sprintf("%.0f", dl.progressPct()))
+									}
+									return locales.DlPaused(cx)
 								case downloadDone:
 									if meta := attachmentMeta(locales.For(cx), msgAt()); meta != "" {
 										return locales.AttachSavedWithMeta(cx, meta)

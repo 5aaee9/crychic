@@ -1515,6 +1515,17 @@ dlShare: 共有
 dlSaveFailed: "ファイルを保存できませんでした：{err}"
 dlShareFailed: "ファイルを共有できませんでした：{err}"
 dlShareUnavailable: このファイルを共有できるアプリがありません
+dlPause: 一時停止
+dlResume: 再開
+dlPaused: 一時停止中
+dlPausedProgress: "一時停止中 · {downloaded} / {total}（{pct}%）"
+dlCancelled: キャンセルしました
+dlMoveToTrash: ゴミ箱に移動
+dlMovedToTrash: "{file} をゴミ箱に移動しました"
+dlTrashFailed: "ファイルをゴミ箱に移動できませんでした：{err}"
+dlDeleteFile: ファイルを削除
+dlDeleted: "{file} を削除しました"
+dlDeleteFailed: "ファイルを削除できませんでした：{err}"
 
 imagePickTooLarge: 画像が大きすぎます。
 imagePickReadFailed: 選択した画像を読み込めませんでした。

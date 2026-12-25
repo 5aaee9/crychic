@@ -1505,6 +1505,17 @@ dlShare: 分享
 dlSaveFailed: "无法保存文件：{err}"
 dlShareFailed: "无法分享文件：{err}"
 dlShareUnavailable: 没有可分享此文件的应用
+dlPause: 暂停
+dlResume: 继续
+dlPaused: 已暂停
+dlPausedProgress: "已暂停 · {downloaded} / {total}（{pct}%）"
+dlCancelled: 已取消
+dlMoveToTrash: 移到回收站
+dlMovedToTrash: "已将 {file} 移到回收站"
+dlTrashFailed: "无法将文件移到回收站：{err}"
+dlDeleteFile: 删除文件
+dlDeleted: "已删除 {file}"
+dlDeleteFailed: "无法删除文件：{err}"
 
 imagePickTooLarge: 图片过大
 imagePickReadFailed: 无法读取所选图片
