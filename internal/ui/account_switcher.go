@@ -922,7 +922,14 @@ func (a *App) lockedAccountsView(cx *core.Scope) core.Node {
 			actions,
 		},
 	}
-	return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(uiPt(32))}, Children: []core.Node{content}}
+	return core.Scroll{
+		Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0), MarginEnv: core.EnvEdges{Bottom: core.EnvKeyboard}},
+		Behavior: core.ScrollBehavior{KeyboardShouldPersistTaps: core.KeyboardTapsHandled},
+		Children: []core.Node{core.View{
+			Style:    core.Style{MinHeight: core.Pct(100), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(uiPt(32))},
+			Children: []core.Node{content},
+		}},
+	}
 }
 
 type removeLockedTarget struct{ ID, Label string }
