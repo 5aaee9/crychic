@@ -145,9 +145,9 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     gsettingsPath = lib.optionalString stdenvNoCC.hostPlatform.isLinux (glib.getSchemaDataDirPath gtk4);
     # Glycin finds its loaders through XDG_DATA_DIRS.
     glycinDataPath = lib.optionalString stdenvNoCC.hostPlatform.isLinux "${glycin-loaders}/share";
-    # GStreamer plug-ins that decode media and output audio; gst-libav decodes
-    # H.264 and AAC. Setting the plug-in path replaces GStreamer's default,
-    # so it lists GStreamer's own core elements (filesrc, typefind) too.
+    # GStreamer plug-ins that decode media and output audio. Setting the
+    # plug-in path replaces GStreamer's default, so it lists GStreamer's own
+    # core elements (filesrc, typefind) too.
     # libsoup gets TLS from GIO's glib-networking module.
     gioModulesPath = lib.optionalString stdenvNoCC.hostPlatform.isLinux "${glib-networking}/lib/gio/modules";
     gstPlugins = lib.optionals stdenvNoCC.hostPlatform.isLinux [
@@ -155,7 +155,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       gst_all_1.gst-plugins-base
       gst_all_1.gst-plugins-good
       gst_all_1.gst-plugins-bad
-      gst_all_1.gst-libav
       # The AppImage reads this list from the native package set of another
       # system, so every entry must come from the binary cache.
       gst_all_1.gst-plugins-rs

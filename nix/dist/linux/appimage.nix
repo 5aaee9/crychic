@@ -49,7 +49,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     for dir in ${
       lib.escapeShellArgs (map (p: "${lib.getLib p}/lib/gstreamer-1.0") crychic.gstPlugins)
     }; do
-      for name in coreelements typefindfunctions playback app autodetect libav \
+      for name in coreelements typefindfunctions playback app autodetect \
         audioconvert audiofx audiomixer audioparsers audioresample pulseaudio soup volume \
         pipewire video4linux2 videofilter videoconvertscale videorate videoparsersbad \
         codecalpha webrtcdsp subparse pbtypes rawparse dav1d \
@@ -58,7 +58,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
         if [[ -f $plugin ]]; then install -m755 "$plugin" "$plugins/"; fi
       done
     done
-    for name in coreelements playback isomp4 libav pipewire video4linux2 \
+    for name in coreelements playback isomp4 pipewire video4linux2 \
       audiofx videofilter soup codecalpha webrtcdsp dav1d; do
       test -f "$plugins/libgst$name.so"
     done
@@ -72,8 +72,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
         case "$so" in
           # Glycin must match the host's sandbox helper and loader configuration.
           */libglycin-*.so.*) continue ;;
-          # Avoid copying extra libva libs from runtimeLibs; lddtree still pulls libva.so.2 and libva-drm.so.2 for gst-libav.
-          */libva*.so.*) continue ;;
+          # The portable FFmpeg needs libva and its DRM display only.
+          */libva*.so.*) [[ $so == */libva.so.* || $so == */libva-drm.so.* ]] || continue ;;
           # nsgo dlopens libicuuc only.
           */libicu*.so.*) [[ $so == */libicuuc.so.* ]] || continue ;;
           */libgstapp-*|*/libgstreamer-*|*/libgstvideo-*|*/libgstplay-*) ;;
@@ -88,6 +88,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       [[ $so == /* ]] || continue
       name=$(patchelf --print-soname "$so")
       [[ -n $name ]] || continue
+      # nixpkgs' FFmpeg would bring GPL codecs and network protocols.
+      if [[ -e ${lib.getLib crychic-ffmpeg-portable}/lib/$name ]]; then
+        echo "$so would replace the portable $name" >&2
+        exit 1
+      fi
       install -Dm755 "$so" "$libdir/$name"
     done < deps
     libc=$(dirname "$(grep -m1 '/libc.so.6$' deps)")
