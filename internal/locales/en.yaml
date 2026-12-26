@@ -739,6 +739,16 @@ settingsNotifPushOff:
 settingsNotifPushGet: Get an App Such as ntfy
 settingsNotifPushAttention: Open the app you chose to finish turning on instant notifications
 settingsNotifPushFailed: Could not turn on instant notifications
+settingsNotifPushStatus: Status
+settingsNotifPushActive: Active
+settingsNotifPushPending:
+  message: "Waiting for {app} to respond"
+  description: Push registration was sent to the distributor app but no endpoint has returned yet
+settingsNotifPushWaitingAction:
+  message: "Open {app} to finish setup"
+  description: The push distributor asked for user action before activating push
+settingsNotifPushUnavailable: Selected push app is not available
+settingsNotifPushRetry: Retry
 settingsNotifGroupEmail: Email
 settingsNotifGroupEmailDesc: Get an email about messages you have not read
 settingsNotifEmailFailed: "Could not change email notifications: {err}"

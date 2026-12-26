@@ -47,6 +47,8 @@ type background struct {
 	// pushFailed tells the window that the app chosen for push messages
 	// refused.
 	pushFailed func(mobile.PushFailure)
+	// pushRegistered tells the window that an endpoint registration succeeded.
+	pushRegistered func()
 	// cancel ends the run that has the accounts open, and ended closes once it
 	// has closed them. Both are nil without one.
 	cancel context.CancelFunc
@@ -114,7 +116,16 @@ func (b *background) handlePush(ctx context.Context, accounts *matrix.AccountMan
 			targets[s.ID] = append(targets[s.ID], target)
 		case mobile.PushRegistered:
 			b.log.Info().Str("account", s.ID).Msg("Received push endpoint from distributor")
-			errs = append(errs, s.Service.SetPushEndpoint(ctx, e.Endpoint))
+			if err := s.Service.SetPushEndpoint(ctx, e.Endpoint); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			b.mu.Lock()
+			registered := b.pushRegistered
+			b.mu.Unlock()
+			if registered != nil {
+				registered()
+			}
 		case mobile.PushUnregistered:
 			b.log.Warn().Str("account", s.ID).Msg("Distributor unregistered push instance")
 			errs = append(errs, s.Service.DropPushEndpoint(ctx))
@@ -241,10 +252,10 @@ func (b *background) takeOver() <-chan struct{} {
 	return b.ended
 }
 
-// share has runs use the accounts the window opened, and tell it of refused
-// push registrations; nil ends that.
-func (b *background) share(accounts *matrix.AccountManager, pushFailed func(mobile.PushFailure)) {
+// share has runs use the accounts the window opened, and tell it of push
+// registration outcomes; nil ends that.
+func (b *background) share(accounts *matrix.AccountManager, pushFailed func(mobile.PushFailure), pushRegistered func()) {
 	b.mu.Lock()
-	b.accounts, b.pushFailed = accounts, pushFailed
+	b.accounts, b.pushFailed, b.pushRegistered = accounts, pushFailed, pushRegistered
 	b.mu.Unlock()
 }

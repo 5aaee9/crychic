@@ -579,6 +579,12 @@ settingsNotifPushOff: 關閉
 settingsNotifPushGet: 取得 ntfy 等推播應用程式
 settingsNotifPushAttention: 開啟所選的應用程式以完成即時通知的設定
 settingsNotifPushFailed: 無法啟用即時通知
+settingsNotifPushStatus: 狀態
+settingsNotifPushActive: 已生效
+settingsNotifPushPending: "等待 {app} 回應"
+settingsNotifPushWaitingAction: "請開啟 {app} 完成設定"
+settingsNotifPushUnavailable: 所選推播應用程式無法使用
+settingsNotifPushRetry: 重試
 settingsNotifGroupEmail: 郵件
 settingsNotifGroupEmailDesc: 有未讀訊息時收到郵件
 settingsNotifEmailFailed: "無法更改郵件通知：{err}"

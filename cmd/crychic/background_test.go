@@ -323,7 +323,7 @@ func TestPushMessageOfTheKnownEndsAtOnce(t *testing.T) {
 	defer closeAll()
 	since := time.Now()
 	accounts.Start(t.Context())
-	bg.share(accounts, nil)
+	bg.share(accounts, nil, nil)
 	if err := accounts.CatchUp(t.Context(), since); err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestPushRegistrationReachesTheHomeserver(t *testing.T) {
 	accounts, closeAll := openWindowAccounts(t, dirs, secrets)
 	defer closeAll()
 	var refused []mobile.PushFailure
-	bg.share(accounts, func(f mobile.PushFailure) { refused = append(refused, f) })
+	bg.share(accounts, func(f mobile.PushFailure) { refused = append(refused, f) }, nil)
 	if err := app.DeliverPush(t.Context(), registered, mobile.PushEvent{Kind: mobile.PushFailed, Instance: account, Failure: mobile.PushFailureAction}); err != nil {
 		t.Fatal(err)
 	}
@@ -458,7 +458,7 @@ func TestWindowTakesAccountsOverFromBackgroundRun(t *testing.T) {
 	accounts, closeAll := openWindowAccounts(t, dirs, secrets)
 	defer closeAll()
 	accounts.Start(ctx)
-	bg.share(accounts, nil)
+	bg.share(accounts, nil, nil)
 	if err := app.RunBackgroundRefresh(ctx); err != nil || ctx.Err() != nil {
 		t.Fatalf("run with the window's accounts: %v, %v", err, ctx.Err())
 	}

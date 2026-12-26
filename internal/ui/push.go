@@ -31,8 +31,14 @@ const (
 // pushRegistrations keeps the accounts registered with the app the user chose
 // to receive their push messages.
 type pushRegistrations struct {
-	// refused is set after that app refused a registration. UI thread only.
-	refused bool
+	// refused and lastFailure are updated on the UI thread only.
+	refused     bool
+	lastFailure mobile.PushFailure
+
+	// Signals observed by Settings UI and adaptive background refresh (UI thread).
+	stateRev *core.Signal[int]
+	active   *core.Signal[bool]
+	regs     []mobile.PushRegistration
 
 	// mu guards wanted: the app each account is to be registered with, by the
 	// account's ID, "" for none.
@@ -42,6 +48,30 @@ type pushRegistrations struct {
 	// each was last registered with.
 	asking sync.Mutex
 	asked  map[string]string
+}
+
+func (r *pushRegistrations) ensureSignals(cx *core.Scope) {
+	if r.stateRev == nil {
+		r.stateRev = core.NewSignal(cx, 0)
+	}
+	if r.active == nil {
+		r.active = core.NewSignal(cx, false)
+	}
+}
+
+func (r *pushRegistrations) bumpState() {
+	if r.stateRev != nil {
+		r.stateRev.Set(r.stateRev.GetUntracked() + 1)
+	}
+}
+
+func (r *pushRegistrations) hasActiveFor(distributor string) bool {
+	if distributor == "" {
+		return false
+	}
+	return slices.ContainsFunc(r.regs, func(reg mobile.PushRegistration) bool {
+		return reg.Distributor == distributor && reg.Active
+	})
 }
 
 func pushSupported(*core.Scope) bool { return mobile.PushSupported() }
@@ -54,13 +84,17 @@ func (a *App) keepPushRegistered(cx *core.Scope) {
 	if !mobile.PushSupported() {
 		return
 	}
+	a.push.ensureSignals(cx)
 	away := false
+	lastChosen := ""
 	cx.Effect(func() {
 		again := false
+		resumed := false
 		switch cx.Env().Lifecycle() {
 		case core.LifecycleBackground:
 			away = true
 		case core.LifecycleActive:
+			resumed = away
 			again = away && a.push.refused
 			away = false
 		}
@@ -70,6 +104,15 @@ func (a *App) keepPushRegistered(cx *core.Scope) {
 		}
 		_ = a.notifyPrefs.Get()
 		chosen := a.prefs.Get().PushDistributor
+		if chosen != lastChosen {
+			lastChosen = chosen
+			a.push.lastFailure = ""
+			a.push.refused = false
+			if a.push.active != nil {
+				a.push.active.Set(a.push.hasActiveFor(chosen))
+			}
+			a.push.bumpState()
+		}
 		accounts := a.accounts
 		if accounts == nil {
 			return
@@ -87,14 +130,62 @@ func (a *App) keepPushRegistered(cx *core.Scope) {
 		a.push.wanted = wanted
 		a.push.mu.Unlock()
 		if same && !again {
+			if resumed {
+				a.refreshPushRegistrations()
+			}
 			return
 		}
 		if again {
 			a.push.refused = false
+			a.push.lastFailure = ""
+			a.push.bumpState()
 		}
 		// The system and the homeserver take their time to answer.
-		go a.push.register(accounts, again)
+		go func() {
+			a.push.register(accounts, again)
+			a.refreshPushRegistrations()
+		}()
 	})
+}
+
+func (a *App) refreshPushRegistrations() {
+	if !mobile.PushSupported() {
+		return
+	}
+	go func() {
+		regs, err := mobile.PushRegistrations()
+		if err != nil {
+			return
+		}
+		a.postToRoot(func(cx *core.Scope) {
+			a.push.regs = regs
+			chosen := a.prefs.Get().PushDistributor
+			active := a.push.hasActiveFor(chosen)
+			if active {
+				a.push.refused = false
+				a.push.lastFailure = ""
+			}
+			if a.push.active != nil && a.push.active.GetUntracked() != active {
+				a.push.active.Set(active)
+			}
+			a.push.bumpState()
+		})
+	}()
+}
+
+// retryPush re-sends REGISTER to the chosen distributor and refreshes status.
+func (a *App) retryPush() {
+	accounts := a.accounts
+	if accounts == nil || !mobile.PushSupported() {
+		return
+	}
+	a.push.refused = false
+	a.push.lastFailure = ""
+	a.push.bumpState()
+	go func() {
+		a.push.register(accounts, true)
+		a.refreshPushRegistrations()
+	}()
 }
 
 // register makes the registrations wanted, again those made before if again is
@@ -160,14 +251,27 @@ func registerPush(accounts *matrix.AccountManager, account, app string) error {
 	return err
 }
 
+// OnPushRegistered hears that a distributor returned an endpoint and Crychic
+// registered it on the homeserver.
+func (a *App) OnPushRegistered() {
+	a.postToRoot(func(cx *core.Scope) {
+		a.push.refused = false
+		a.push.lastFailure = ""
+		a.refreshPushRegistrations()
+	})
+}
+
 // OnPushFailed hears that the app chosen to receive push messages refused.
 func (a *App) OnPushFailed(reason mobile.PushFailure) {
 	log.Warn().Str("reason", string(reason)).Msg("Push distributor refused registration")
 	a.postToRoot(func(cx *core.Scope) {
+		a.push.lastFailure = reason
 		switch reason {
 		case mobile.PushFailureAction:
 			a.push.refused = true
+			a.push.bumpState()
 			a.showToast(locales.SettingsNotifPushAttention(cx))
+			a.refreshPushRegistrations()
 			return
 		case mobile.PushFailureVAPID:
 			// It takes no messages from homeservers, now or later.
@@ -175,17 +279,21 @@ func (a *App) OnPushFailed(reason mobile.PushFailure) {
 		default:
 			a.push.refused = true
 		}
+		a.push.bumpState()
 		a.showToast(locales.SettingsNotifPushFailed(cx))
+		a.refreshPushRegistrations()
 	})
 }
 
-// pushGroup lets the user choose the app that receives push messages, where
-// Crychic takes any.
+// pushGroup lets the user choose the app that receives push messages and see
+// its registration status.
 func (a *App) pushGroup(cx *core.Scope, disabled func() bool) core.Node {
 	if !mobile.PushSupported() {
 		return nil
 	}
+	a.push.ensureSignals(cx)
 	installed := core.NewSignal[*[]mobile.PushDistributor](cx, nil)
+
 	cx.Effect(func() {
 		// The user may come back from installing one.
 		if cx.Env().Lifecycle() != core.LifecycleActive {
@@ -203,18 +311,72 @@ func (a *App) pushGroup(cx *core.Scope, disabled func() bool) core.Node {
 				}
 			})
 		}()
+		a.refreshPushRegistrations()
 	})
+
 	return core.Show{
 		When: func() bool { return installed.Get() != nil },
 		Then: func(cx *core.Scope) core.Node {
 			return core.Dynamic(func(cx *core.Scope) core.Node {
+				_ = a.push.stateRev.Get()
+				list := *installed.Get()
+				chosenID := a.prefs.Get().PushDistributor
+				var chosen mobile.PushDistributor
+				if i := slices.IndexFunc(list, func(d mobile.PushDistributor) bool { return d.ID == chosenID }); i >= 0 {
+					chosen = list[i]
+				}
+				rows := []core.Node{a.pushAppRow(cx, list, disabled)}
+				if chosenID != "" {
+					rows = append(rows, a.pushStatusRow(cx, chosenID, chosen))
+				}
 				return withTestID(a.adwPreferencesGroupFunc(cx,
 					func() string { return locales.SettingsNotifGroupPush(cx) },
 					func() string { return locales.SettingsNotifGroupPushDesc(cx) },
-					a.pushAppRow(cx, *installed.Get(), disabled)), "settings-push")
+					rows...), "settings-push")
 			})
 		},
 	}
+}
+
+func (a *App) pushStatusRow(cx *core.Scope, chosenID string, chosen mobile.PushDistributor) core.Node {
+	active := a.push.hasActiveFor(chosenID)
+	appName := chosen.Name
+	if appName == "" {
+		appName = chosenID
+	}
+	subtitle := func() string {
+		if chosen.ID == "" {
+			return locales.SettingsNotifPushUnavailable(cx)
+		}
+		if a.push.lastFailure == mobile.PushFailureAction {
+			return locales.SettingsNotifPushWaitingAction(cx, appName)
+		}
+		if a.push.lastFailure != "" {
+			return locales.SettingsNotifPushFailed(cx)
+		}
+		if active {
+			return locales.SettingsNotifPushActive(cx)
+		}
+		return locales.SettingsNotifPushPending(cx, appName)
+	}
+	var suffix core.Node
+	if !active && chosen.ID != "" {
+		suffix = withTestID(
+			a.adwCompactButton(cx, func() string { return locales.SettingsNotifPushRetry(cx) }, adwButtonRegular, func() {
+				a.retryPush()
+			}),
+			"settings-push-retry",
+		)
+	}
+	return withTestID(
+		a.adwActionRowFunc(cx,
+			func() string { return locales.SettingsNotifPushStatus(cx) },
+			subtitle,
+			suffix,
+			nil,
+		),
+		"settings-push-status",
+	)
 }
 
 func (a *App) pushAppRow(cx *core.Scope, installed []mobile.PushDistributor, disabled func() bool) core.Node {

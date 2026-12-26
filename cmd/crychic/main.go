@@ -261,7 +261,7 @@ func main() {
 					app.NotifyStateChanged()
 					prof.Record(uiprof.ActorUI, "startup.local_db_loaded", "", nil)
 					mgr.Start(startupCtx)
-					bg.share(mgr, app.OnPushFailed)
+					bg.share(mgr, app.OnPushFailed, app.OnPushRegistered)
 				})
 			})
 		}
@@ -288,7 +288,7 @@ func main() {
 	if initErr == nil && app != nil && !app.IsStartupDowngraded() {
 		app.SnapshotActiveAnchor()
 	}
-	bg.share(nil, nil)
+	bg.share(nil, nil, nil)
 	if accounts != nil {
 		accounts.FlushAndStop()
 	}

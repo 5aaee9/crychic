@@ -122,3 +122,40 @@ func TestPushHiddenWithoutSupport(t *testing.T) {
 		t.Fatal("offered where no push messages come")
 	}
 }
+
+func TestPushStatusRetry(t *testing.T) {
+	mobile.OnPush(func(*mobile.PushRun) error { return nil })
+	t.Cleanup(func() { mobile.OnPush(nil) })
+	ntfy := mobile.PushDistributor{ID: "io.heckel.ntfy", Name: "ntfy"}
+	a, _, alice, _, app := newMultiAccountTestAppWith(t, &secretstoretest.Memory{},
+		nsgotest.Push(ntfy),
+		nsgotest.Environment(androidWith(core.LifecycleActive)))
+
+	a.savePrefs(func(p *config.Preferences) { p.PushDistributor = ntfy.ID })
+	openNotificationSettings(a)
+	waitUntil(t, app, "push status shown", func() bool { return app.Exists("id:settings-push-status") })
+	requireTexts(t, app, "Waiting for ntfy to respond")
+	if !app.Exists("id:settings-push-retry") {
+		t.Fatal("expected Retry button while registration is pending")
+	}
+
+	// Clicking Retry re-triggers registration.
+	app.Press("id:settings-push-retry")
+	app.Settle()
+	waitUntil(t, app, "registration present after retry", func() bool {
+		_, ok := app.PushRegistrations()[alice.ID]
+		return ok
+	})
+
+	// Once distributor returns an endpoint, status turns Active and Retry hides.
+	if err := app.DeliverPush(t.Context(), mobile.PushEvent{
+		Kind: mobile.PushRegistered, Instance: alice.ID, Endpoint: "https://ntfy.sh/up1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.OnPushRegistered()
+	waitUntil(t, app, "push status active", func() bool {
+		return !app.Exists("id:settings-push-retry")
+	})
+	requireTexts(t, app, "Active")
+}
