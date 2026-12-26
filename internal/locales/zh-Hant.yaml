@@ -585,6 +585,19 @@ settingsNotifPushPending: "等待 {app} 回應"
 settingsNotifPushWaitingAction: "請開啟 {app} 完成設定"
 settingsNotifPushUnavailable: 所選推播應用程式無法使用
 settingsNotifPushRetry: 重試
+settingsNotifGroupBackground: 背景接收
+settingsNotifGroupBackgroundDesc: 請為 Crychic 與所選推播應用程式開啟允許背景執行、自啟動與關聯啟動。在最近使用清單中滑掉 Crychic 會中斷背景通知。
+settingsNotifBgBattery: 電池最佳化
+settingsNotifBgUnrestricted: 無限制
+settingsNotifBgOptimized: 已受最佳化，可能會延遲通知
+settingsNotifBgRestricted: 背景執行已被限制
+settingsNotifBgAllow: 允許
+settingsNotifBgManage: 管理
+settingsNotifBgAutoStart: 自啟動與關聯啟動
+settingsNotifBgAutoStartDesc: 允許推播應用程式在收到新訊息時喚醒 Crychic
+settingsNotifBgDistributor: "{app} 背景設定"
+settingsNotifBgDistUnrestricted: 電池無限制；請同時檢查自啟動與背景凍結設定
+settingsNotifBgDistOptimized: 電池受限；請允許無限制背景執行與自啟動
 settingsNotifGroupEmail: 郵件
 settingsNotifGroupEmailDesc: 有未讀訊息時收到郵件
 settingsNotifEmailFailed: "無法更改郵件通知：{err}"

@@ -595,6 +595,19 @@ settingsNotifPushPending: "{app} の応答を待っています"
 settingsNotifPushWaitingAction: "{app} を開いて設定を完了してください"
 settingsNotifPushUnavailable: 選択したプッシュアプリは利用できません
 settingsNotifPushRetry: 再試行
+settingsNotifGroupBackground: バックグラウンド受信
+settingsNotifGroupBackgroundDesc: Crychic とプッシュアプリの両方でバックグラウンド実行と自動起動を許可してください。最近のアプリ一覧から Crychic をスワイプして終了すると、バックグラウンド通知が停止します。
+settingsNotifBgBattery: バッテリー最適化
+settingsNotifBgUnrestricted: 制限なし
+settingsNotifBgOptimized: 最適化されています。通知が遅れる場合があります
+settingsNotifBgRestricted: バックグラウンド使用が制限されています
+settingsNotifBgAllow: 許可
+settingsNotifBgManage: 管理
+settingsNotifBgAutoStart: 自動起動とバックグラウンド起動
+settingsNotifBgAutoStartDesc: 新着メッセージの受信時に Crychic を起動できるようにします
+settingsNotifBgDistributor: "{app} のバックグラウンド設定"
+settingsNotifBgDistUnrestricted: バッテリー制限なし。自動起動とバックグラウンド凍結も確認してください
+settingsNotifBgDistOptimized: バッテリーが最適化されています。制限なしのバックグラウンド実行を許可してください
 settingsNotifGroupEmail: メール
 settingsNotifGroupEmailDesc: 未読メッセージがあるときにメールを受け取ります。
 settingsNotifEmailFailed: "メール通知を変更できませんでした：{err}"

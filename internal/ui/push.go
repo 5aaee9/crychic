@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	nsgoandroid "github.com/nsgo-dev/nsgo/android"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/mobile"
 	"github.com/rs/zerolog/log"
@@ -75,6 +76,8 @@ func (r *pushRegistrations) hasActiveFor(distributor string) bool {
 }
 
 func pushSupported(*core.Scope) bool { return mobile.PushSupported() }
+
+func backgroundControlSupported(*core.Scope) bool { return nsgoandroid.BackgroundControlSupported() }
 
 // keepPushRegistered has the app the user chose receive the push messages of
 // every account that shows notifications. It registers them anew with each
@@ -285,20 +288,23 @@ func (a *App) OnPushFailed(reason mobile.PushFailure) {
 	})
 }
 
-// pushGroup lets the user choose the app that receives push messages and see
-// its registration status.
+// pushGroup lets the user choose the app that receives push messages, see
+// registration status, and configure Android background delivery.
 func (a *App) pushGroup(cx *core.Scope, disabled func() bool) core.Node {
 	if !mobile.PushSupported() {
 		return nil
 	}
 	a.push.ensureSignals(cx)
 	installed := core.NewSignal[*[]mobile.PushDistributor](cx, nil)
+	selfBg := core.NewSignal[*nsgoandroid.BackgroundStatus](cx, nil)
+	distBg := core.NewSignal[*nsgoandroid.BackgroundStatus](cx, nil)
 
 	cx.Effect(func() {
-		// The user may come back from installing one.
+		// The user may come back from installing a distributor or changing system settings.
 		if cx.Env().Lifecycle() != core.LifecycleActive {
 			return
 		}
+		chosenID := a.prefs.Get().PushDistributor
 		go func() {
 			found, err := mobile.PushDistributors()
 			if err != nil {
@@ -312,6 +318,22 @@ func (a *App) pushGroup(cx *core.Scope, disabled func() bool) core.Node {
 			})
 		}()
 		a.refreshPushRegistrations()
+		if nsgoandroid.BackgroundControlSupported() {
+			go func() {
+				st, err := nsgoandroid.BackgroundStatusOf("")
+				if err == nil {
+					cx.Post(func() { selfBg.Set(&st) })
+				}
+				if chosenID != "" {
+					dst, derr := nsgoandroid.BackgroundStatusOf(chosenID)
+					if derr == nil {
+						cx.Post(func() { distBg.Set(&dst) })
+					}
+				} else {
+					cx.Post(func() { distBg.Set(nil) })
+				}
+			}()
+		}
 	})
 
 	return core.Show{
@@ -329,10 +351,19 @@ func (a *App) pushGroup(cx *core.Scope, disabled func() bool) core.Node {
 				if chosenID != "" {
 					rows = append(rows, a.pushStatusRow(cx, chosenID, chosen))
 				}
-				return withTestID(a.adwPreferencesGroupFunc(cx,
-					func() string { return locales.SettingsNotifGroupPush(cx) },
-					func() string { return locales.SettingsNotifGroupPushDesc(cx) },
-					rows...), "settings-push")
+				children := []core.Node{
+					withTestID(a.adwPreferencesGroupFunc(cx,
+						func() string { return locales.SettingsNotifGroupPush(cx) },
+						func() string { return locales.SettingsNotifGroupPushDesc(cx) },
+						rows...), "settings-push"),
+				}
+				if nsgoandroid.BackgroundControlSupported() {
+					children = append(children, a.backgroundDeliveryGroup(cx, chosen, selfBg, distBg))
+				}
+				return core.View{
+					Style:    core.Style{Gap: uiPt(18)},
+					Children: children,
+				}
 			})
 		},
 	}
@@ -377,6 +408,100 @@ func (a *App) pushStatusRow(cx *core.Scope, chosenID string, chosen mobile.PushD
 		),
 		"settings-push-status",
 	)
+}
+
+func (a *App) backgroundDeliveryGroup(
+	cx *core.Scope,
+	chosen mobile.PushDistributor,
+	selfBg *core.Signal[*nsgoandroid.BackgroundStatus],
+	distBg *core.Signal[*nsgoandroid.BackgroundStatus],
+) core.Node {
+	openTarget := func(target nsgoandroid.BackgroundSettingsTarget, pkg string) {
+		go func() {
+			if err := nsgoandroid.OpenBackgroundSettings(target, pkg); err != nil {
+				log.Warn().Err(err).Str("target", string(target)).Str("package", pkg).Msg("Failed to open Android background settings")
+				cx.Post(func() { a.showToast(locales.SettingsNotifOpenSettingsFailed(cx)) })
+			}
+		}()
+	}
+
+	batterySubtitle := func() string {
+		st := selfBg.Get()
+		if st == nil {
+			return ""
+		}
+		if st.BackgroundRestricted {
+			return locales.SettingsNotifBgRestricted(cx)
+		}
+		if st.IgnoringBatteryOptimizations {
+			return locales.SettingsNotifBgUnrestricted(cx)
+		}
+		return locales.SettingsNotifBgOptimized(cx)
+	}
+	batteryBtnLabel := func() string {
+		st := selfBg.Get()
+		if st != nil && st.IgnoringBatteryOptimizations && !st.BackgroundRestricted {
+			return locales.SettingsNotifBgManage(cx)
+		}
+		return locales.SettingsNotifBgAllow(cx)
+	}
+	rows := []core.Node{
+		withTestID(
+			a.adwActionRowFunc(cx,
+				func() string { return locales.SettingsNotifBgBattery(cx) },
+				batterySubtitle,
+				withTestID(
+					a.adwCompactButton(cx, batteryBtnLabel, adwButtonRegular, func() {
+						openTarget(nsgoandroid.BackgroundSettingsBattery, "")
+					}),
+					"settings-bg-battery-btn",
+				),
+				nil,
+			),
+			"settings-bg-battery",
+		),
+		withTestID(
+			a.adwActionRowFunc(cx,
+				func() string { return locales.SettingsNotifBgAutoStart(cx) },
+				func() string { return locales.SettingsNotifBgAutoStartDesc(cx) },
+				withTestID(
+					a.adwCompactButton(cx, func() string { return locales.SettingsNotifOpenSettings(cx) }, adwButtonRegular, func() {
+						openTarget(nsgoandroid.BackgroundSettingsAutoStart, "")
+					}),
+					"settings-bg-autostart-btn",
+				),
+				nil,
+			),
+			"settings-bg-autostart",
+		),
+	}
+	if chosen.ID != "" {
+		distSubtitle := func() string {
+			st := distBg.Get()
+			if st != nil && st.IgnoringBatteryOptimizations {
+				return locales.SettingsNotifBgDistUnrestricted(cx)
+			}
+			return locales.SettingsNotifBgDistOptimized(cx)
+		}
+		rows = append(rows, withTestID(
+			a.adwActionRowFunc(cx,
+				func() string { return locales.SettingsNotifBgDistributor(cx, chosen.Name) },
+				distSubtitle,
+				withTestID(
+					a.adwCompactButton(cx, func() string { return locales.SettingsNotifOpenSettings(cx) }, adwButtonRegular, func() {
+						openTarget(nsgoandroid.BackgroundSettingsApp, chosen.ID)
+					}),
+					"settings-bg-distributor-btn",
+				),
+				nil,
+			),
+			"settings-bg-distributor",
+		))
+	}
+	return withTestID(a.adwPreferencesGroupFunc(cx,
+		func() string { return locales.SettingsNotifGroupBackground(cx) },
+		func() string { return locales.SettingsNotifGroupBackgroundDesc(cx) },
+		rows...), "settings-push-background")
 }
 
 func (a *App) pushAppRow(cx *core.Scope, installed []mobile.PushDistributor, disabled func() bool) core.Node {

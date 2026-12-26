@@ -585,6 +585,19 @@ settingsNotifPushPending: "等待 {app} 响应"
 settingsNotifPushWaitingAction: "请打开 {app} 完成设置"
 settingsNotifPushUnavailable: 所选推送应用不可用
 settingsNotifPushRetry: 重试
+settingsNotifGroupBackground: 后台接收
+settingsNotifGroupBackgroundDesc: 请为 Crychic 和所选推送应用开启允许后台运行、自启动和关联启动。在多任务界面划掉 Crychic 会中断后台通知。
+settingsNotifBgBattery: 电池优化
+settingsNotifBgUnrestricted: 无限制
+settingsNotifBgOptimized: 已受优化，可能会延迟通知
+settingsNotifBgRestricted: 后台运行已被限制
+settingsNotifBgAllow: 允许
+settingsNotifBgManage: 管理
+settingsNotifBgAutoStart: 自启动与关联启动
+settingsNotifBgAutoStartDesc: 允许推送应用在收到新消息时唤醒 Crychic
+settingsNotifBgDistributor: "{app} 后台设置"
+settingsNotifBgDistUnrestricted: 电池无限制；请同时检查自启动与后台冻结设置
+settingsNotifBgDistOptimized: 电池受限；请允许无限制后台运行与自启动
 settingsNotifGroupEmail: 邮件
 settingsNotifGroupEmailDesc: 有未读消息时收到邮件
 settingsNotifEmailFailed: "无法更改邮件通知：{err}"

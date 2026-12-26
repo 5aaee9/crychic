@@ -8,6 +8,7 @@ import (
 	"slices"
 	"testing"
 
+	nsgoandroid "github.com/nsgo-dev/nsgo/android"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/mobile"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -123,18 +124,23 @@ func TestPushHiddenWithoutSupport(t *testing.T) {
 	}
 }
 
-func TestPushStatusRetry(t *testing.T) {
+func TestPushStatusRetryAndBackgroundControls(t *testing.T) {
 	mobile.OnPush(func(*mobile.PushRun) error { return nil })
 	t.Cleanup(func() { mobile.OnPush(nil) })
 	ntfy := mobile.PushDistributor{ID: "io.heckel.ntfy", Name: "ntfy"}
+	selfSt := nsgoandroid.BackgroundStatus{IgnoringBatteryOptimizations: false, BackgroundRestricted: false}
+	distSt := nsgoandroid.BackgroundStatus{IgnoringBatteryOptimizations: false}
 	a, _, alice, _, app := newMultiAccountTestAppWith(t, &secretstoretest.Memory{},
 		nsgotest.Push(ntfy),
+		nsgotest.AndroidBackgroundControl(selfSt, map[string]nsgoandroid.BackgroundStatus{ntfy.ID: distSt}),
 		nsgotest.Environment(androidWith(core.LifecycleActive)))
 
 	a.savePrefs(func(p *config.Preferences) { p.PushDistributor = ntfy.ID })
 	openNotificationSettings(a)
-	waitUntil(t, app, "push status shown", func() bool { return app.Exists("id:settings-push-status") })
-	requireTexts(t, app, "Waiting for ntfy to respond")
+	waitUntil(t, app, "push status and background group shown", func() bool {
+		return app.Exists("id:settings-push-status") && app.Exists("id:settings-push-background") && app.Exists("id:settings-bg-distributor")
+	})
+	requireTexts(t, app, "Waiting for ntfy to respond", "Optimized, may delay notifications", "ntfy Background Settings")
 	if !app.Exists("id:settings-push-retry") {
 		t.Fatal("expected Retry button while registration is pending")
 	}
@@ -158,4 +164,20 @@ func TestPushStatusRetry(t *testing.T) {
 		return !app.Exists("id:settings-push-retry")
 	})
 	requireTexts(t, app, "Active")
+
+	// Background control buttons open battery, autostart, and distributor app settings.
+	app.Press("id:settings-bg-battery-btn")
+	app.Press("id:settings-bg-autostart-btn")
+	app.Press("id:settings-bg-distributor-btn")
+	waitUntil(t, app, "three background settings opened", func() bool {
+		return len(app.OpenedAndroidBackgroundSettings()) == 3
+	})
+	want := []nsgotest.AndroidBackgroundSettingsOpen{
+		{Target: nsgoandroid.BackgroundSettingsBattery, PackageID: ""},
+		{Target: nsgoandroid.BackgroundSettingsAutoStart, PackageID: ""},
+		{Target: nsgoandroid.BackgroundSettingsApp, PackageID: ntfy.ID},
+	}
+	if got := app.OpenedAndroidBackgroundSettings(); !slices.Equal(got, want) {
+		t.Fatalf("opened background settings = %+v, want %+v", got, want)
+	}
 }

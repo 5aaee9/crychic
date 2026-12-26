@@ -749,6 +749,21 @@ settingsNotifPushWaitingAction:
   description: The push distributor asked for user action before activating push
 settingsNotifPushUnavailable: Selected push app is not available
 settingsNotifPushRetry: Retry
+settingsNotifGroupBackground: Background Delivery
+settingsNotifGroupBackgroundDesc: Allow Crychic and your push app to run in the background and start automatically. Swiping Crychic away from recent apps stops background notifications.
+settingsNotifBgBattery: Battery Optimization
+settingsNotifBgUnrestricted: Unrestricted
+settingsNotifBgOptimized: Optimized, may delay notifications
+settingsNotifBgRestricted: Background usage is restricted
+settingsNotifBgAllow: Allow
+settingsNotifBgManage: Manage
+settingsNotifBgAutoStart: Auto-Start and Background Launch
+settingsNotifBgAutoStartDesc: Allow Crychic to wake up for incoming messages
+settingsNotifBgDistributor:
+  message: "{app} Background Settings"
+  description: Row title for opening Android app settings of the selected push distributor
+settingsNotifBgDistUnrestricted: Battery unrestricted; check auto-start and background freeze
+settingsNotifBgDistOptimized: Battery optimized; allow unrestricted background use
 settingsNotifGroupEmail: Email
 settingsNotifGroupEmailDesc: Get an email about messages you have not read
 settingsNotifEmailFailed: "Could not change email notifications: {err}"
