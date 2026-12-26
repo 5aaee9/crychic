@@ -175,6 +175,18 @@ func (e inlinePreviewEmoji) Render(cx *core.Scope) core.Node {
 	}
 }
 
+// inlinePreviewFormula renders an inline formula attachment inside a
+// single-line preview. Because it is a comparable value struct (unlike
+// formula.View, which holds func and slice fields), nsgo keeps its mounted
+// view and scope across SpansFunc re-evaluations until the formula changes.
+type inlinePreviewFormula struct {
+	source string
+}
+
+func (f inlinePreviewFormula) Render(*core.Scope) core.Node {
+	return formula.View{Source: f.source}
+}
+
 // singleLineRichSpans renders Matrix HTML into uniform single-line core.Spans
 // for MaxLines: 1 surfaces (sidebar room list preview, room header subtitle,
 // etc.), reusing the standard parseMatrixHTML -> rewriteDocumentLinks ->
@@ -229,7 +241,7 @@ func (a *App) singleLineRichSpans(htmlBody string, bg, fg core.Color, baseStyle 
 				appendText(v.Text, st.Merge(core.Style{FontFamily: monoFont}))
 			case textview.Math:
 				if tex := strings.TrimSpace(v.TeX); tex != "" {
-					appendAttachment("$"+tex+"$", st, formula.View{Source: tex})
+					appendAttachment("$"+tex+"$", st, inlinePreviewFormula{source: tex})
 				}
 			case textview.Break:
 				// Space inserted before the next token via needSpace.
@@ -327,7 +339,7 @@ func (a *App) singleLineRichSpans(htmlBody string, bg, fg core.Color, baseStyle 
 				appendText(b.Code, baseStyle.Merge(core.Style{FontFamily: monoFont}))
 			case textview.Math:
 				if tex := strings.TrimSpace(b.TeX); tex != "" {
-					appendAttachment("$"+tex+"$", baseStyle, formula.View{Source: tex})
+					appendAttachment("$"+tex+"$", baseStyle, inlinePreviewFormula{source: tex})
 				}
 			case textview.Table:
 				for _, c := range b.Head {

@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nsgo-dev/nsgo-rich/formula"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -72,7 +71,7 @@ func TestSingleLineRichSpans(t *testing.T) {
 		if sp.Content == " strike" && sp.Style.TextDecoration == core.TextDecorationLineThrough {
 			hasStrike = true
 		}
-		if fv, ok := sp.Attachment.(formula.View); ok && fv.Source == `e^{i\pi}+1=0` && !fv.Display {
+		if fv, ok := sp.Attachment.(inlinePreviewFormula); ok && fv.source == `e^{i\pi}+1=0` {
 			hasMath = true
 		}
 		if em, ok := sp.Attachment.(inlinePreviewEmoji); ok && em.mxc == "mxc://example.org/cat" && em.edge == 16 {
@@ -132,5 +131,63 @@ func TestRichMathAndMermaidRenderAcrossSurfaces(t *testing.T) {
 	app.Advance(0)
 	if bodies := app.Query("id:message-body"); len(bodies) == 0 {
 		t.Fatal("expected message-body to render")
+	}
+}
+
+func TestSidebarPreviewKeepsMathCutAfterRoomUpdate(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms["!dm:example.org"] = &state.Room{
+			ID:               "!dm:example.org",
+			Name:             "Moraxyc",
+			Abbr:             "M",
+			SortingTimestamp: time.Date(2026, 12, 26, 15, 42, 0, 0, time.UTC),
+			Preview: state.MessagePreview{
+				Kind:          state.PreviewText,
+				Text:          `所谓的 \zeta(s) = \sum_{n=1}^\infty \frac{1}{n^s} = \prod_{p\text{ prime}} \frac{1}{1-p^{-s}}, \quad \operatorname{Re}(s) > 1 不过是 低垂果实罢了`,
+				FormattedBody: `<p>所谓的 <span data-mx-maths="\zeta(s) = \sum_{n=1}^\infty \frac{1}{n^s} = \prod_{p\text{ prime}} \frac{1}{1-p^{-s}}, \quad \operatorname{Re}(s) > 1"><code>\zeta(s) = ...</code></span> 不过是 低垂果实罢了</p>`,
+			},
+		}
+		s.RebuildSpacesLocked()
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720))
+
+	// Wait for the formula font resource to finish loading so the attachment
+	// grows past the single-line preview width and is cut by MaxLines: 1.
+	var childID uint64
+	for range 40 {
+		time.Sleep(25 * time.Millisecond)
+		app.Settle()
+		el := app.Find("id:room-sidebar-list >> text:所谓的")
+		if len(el.Children) == 1 && el.Children[0].Style.Hidden {
+			childID = uint64(el.Children[0].ID)
+			break
+		}
+	}
+	if childID == 0 {
+		t.Fatal("wide formula attachment was not cut by MaxLines: 1")
+	}
+
+	// Trigger a room update so SpansFunc re-runs with the same preview.
+	st.WithLock(func(s *state.Store) {
+		s.Rooms["!dm:example.org"].SortingTimestamp = time.Date(2026, 12, 26, 15, 43, 0, 0, time.UTC)
+		s.RebuildSpacesLocked()
+	})
+	a.NotifyStateChanged()
+	app.Settle()
+
+	el := app.Find("id:room-sidebar-list >> text:所谓的")
+	if len(el.Children) != 1 {
+		t.Fatalf("after room update: preview children = %d, want 1", len(el.Children))
+	}
+	if uint64(el.Children[0].ID) != childID {
+		t.Fatalf("after room update: attachment view recreated (id %d -> %d), want kept", childID, el.Children[0].ID)
+	}
+	if !el.Children[0].Style.Hidden {
+		t.Fatalf("after room update: cut attachment became visible at %+v", el.Children[0].Bounds())
 	}
 }
