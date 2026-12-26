@@ -389,7 +389,8 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		}
 
 		v.mu.Lock()
-		sameContext := v.roomID == roomID && v.focusedSession == session
+		sameRoom := v.roomID == roomID
+		sameContext := sameRoom && v.focusedSession == session
 		currentModel := v.model
 		v.mu.Unlock()
 
@@ -405,7 +406,14 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		}
 		followOnSettle := req.followIfLatest && session == 0 && idx >= model.Len()-1
 
+		reduceMotion := postCx != nil && postCx.Env().ReduceMotion()
+		var ghostSnap chatGhostSnapshot
+
 		v.mu.Lock()
+		if model != currentModel && sameRoom && !reduceMotion && model.Len() > 0 {
+			dir := v.jumpDirectionToRowLocked(model.Rows[idx])
+			ghostSnap = v.captureJumpGhostLocked(dir)
+		}
 		v.roomID = roomID
 		v.focusedSession = session
 		v.restored = true
@@ -417,11 +425,11 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		}
 		v.mu.Unlock()
 
-		animated := animateSameContext && sameContext
-		if postCx := v.rootScope(nil); postCx != nil && postCx.Env().ReduceMotion() {
-			animated = false
-		}
+		animated := animateSameContext && sameContext && !reduceMotion
 		if model != currentModel {
+			if !ghostSnap.Active {
+				v.cancelJumpSlide()
+			}
 			v.installModelWith(model, chatInstallOpts{
 				initialPin: &chatPinTarget{
 					rowHint:        idx,
@@ -429,9 +437,12 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 					viewOffset:     req.viewOffset,
 					followOnSettle: followOnSettle,
 				},
-				animated:     animated,
+				animated:     animated && !ghostSnap.Active,
 				setUserMoved: true,
 			})
+			if ghostSnap.Active {
+				v.startJumpSlide(ghostSnap)
+			}
 		} else {
 			v.ScrollToIndexAt(idx, req.viewPos, req.viewOffset, animated, followOnSettle)
 		}

@@ -811,6 +811,7 @@ func (a *App) chatTimeline(
 										Direction:  core.Column,
 										Padding:    core.Edges{Top: a.chatView.topSpacerSig.Get()},
 										FlexShrink: core.NoShrink,
+										Animated:   a.chatView.rowsAnimatedStyle(),
 									}
 								},
 								Children: []core.Node{
@@ -862,6 +863,7 @@ func (a *App) chatTimeline(
 					},
 				},
 			},
+			a.chatJumpGhostOverlay(cx, highlighter),
 			core.Show{When: func() bool { return a.isSelectedRoomPreview() && a.chatView.IsEmpty() }, Then: func(cx *core.Scope) core.Node {
 				return core.View{Style: core.Style{Position: core.Absolute, Left: core.Pt(0), Right: core.Pt(0), Top: core.Pt(0), Bottom: core.Pt(0)}, Children: []core.Node{a.previewTimelineStatus(cx)}}
 			}},

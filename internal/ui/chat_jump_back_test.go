@@ -457,7 +457,7 @@ func TestJumpBackKeyboardMouseAndEscapePriority(t *testing.T) {
 
 	// 2. The mouse's back button over a message triggers JumpBack.
 	a.jumpToMessageFrom(rid, msgs[5].EventID, msgs[75].EventID)
-	app.Advance(0)
+	app.Advance(chatJumpSlideMaxDuration)
 	app.MouseDown("text:Message number 5", core.MouseButtonBack)
 	app.MouseUp("id:chat-timeline-scroll", core.MouseButtonBack)
 	app.Advance(0)

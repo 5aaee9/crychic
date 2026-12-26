@@ -317,6 +317,7 @@ type chatView struct {
 	// until motion settles so nothing fights drag or momentum velocity.
 	motionHeldSig *core.Signal[bool]
 	dayPill       *chatDayPill
+	jumpSlide     *chatJumpSlide
 	groupSlots    map[string]*chatGroupSlot
 	rowSlots      map[string]*chatRowSlot
 }
@@ -394,6 +395,7 @@ func (v *chatView) ResetForAccountSwitch() {
 	v.groupSlots = make(map[string]*chatGroupSlot)
 	v.rowSlots = make(map[string]*chatRowSlot)
 	v.mu.Unlock()
+	v.cancelJumpSlide()
 	v.syncMotionHeld(false)
 	if cancel != nil {
 		cancel()
@@ -418,6 +420,7 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.jumpBackTopSig = core.NewSignal(cx, chatJumpBackTop{})
 	v.motionHeldSig = core.NewSignal(cx, false)
 	v.dayPill = newChatDayPill(cx)
+	v.jumpSlide = newChatJumpSlide(cx)
 	v.groupSlots = make(map[string]*chatGroupSlot)
 	v.rowSlots = make(map[string]*chatRowSlot)
 	v.pubValid = false
@@ -1237,6 +1240,7 @@ func (v *chatView) resetForRoom(nextRoomID id.RoomID, publish bool) {
 	v.dividerRoom, v.divider = "", chatUnreadDivider{}
 	prof := v.prof
 	v.mu.Unlock()
+	v.cancelJumpSlide()
 	v.syncMotionHeld(false)
 	prof.OnRoomReset(string(nextRoomID))
 	v.syncJumpBackTop()
@@ -1452,7 +1456,8 @@ func (v *chatView) ApplyModel(cx *core.Scope, model *chatTimelineModel) {
 
 	if model.Source.FocusedSession != 0 {
 		v.mu.Lock()
-		if v.roomID != rid {
+		sameRoom := v.roomID == rid
+		if !sameRoom {
 			v.resetRoomStateLocked(rid)
 		}
 		switched := v.focusedSession != model.Source.FocusedSession
@@ -1473,9 +1478,15 @@ func (v *chatView) ApplyModel(cx *core.Scope, model *chatTimelineModel) {
 			v.anchorFocusPending = false
 			v.anchorFocusOffset = 0
 		}
+		target := model.Source.FocusTargetID
+		var ghostSnap chatGhostSnapshot
+		if sameRoom && switched && !markerFocus && !anchorFocus && target != "" {
+			if idx := model.IndexByEventID(target); idx >= 0 {
+				ghostSnap = v.captureJumpGhostLocked(v.jumpDirectionToRowLocked(model.Rows[idx]))
+			}
+		}
 		v.mu.Unlock()
 
-		target := model.Source.FocusTargetID
 		if markerFocus {
 			model = v.withMarkerDivider(model, target)
 		}
@@ -1494,7 +1505,13 @@ func (v *chatView) ApplyModel(cx *core.Scope, model *chatTimelineModel) {
 				highlightTarget = target
 			}
 		}
+		if !ghostSnap.Active {
+			v.cancelJumpSlide()
+		}
 		v.installModelWith(model, chatInstallOpts{initialPin: pin, setUserMoved: pin != nil})
+		if ghostSnap.Active {
+			v.startJumpSlide(ghostSnap)
+		}
 		if highlightTarget != "" && v.host != nil {
 			v.host.highlightMessage(highlightTarget)
 		}
@@ -2846,6 +2863,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 	if isEcho {
 		return
 	}
+	v.cancelJumpSlide()
 	v.syncJumpBackTop()
 	if !pillDay.IsZero() {
 		v.dayPill.Show(pillDay)
@@ -2942,6 +2960,7 @@ func (v *chatView) OnDragStart(roomID id.RoomID) {
 		v.roomID = roomID
 	}
 	v.mu.Unlock()
+	v.cancelJumpSlide()
 	v.syncMotionHeld(true)
 }
 
@@ -3096,6 +3115,7 @@ func (v *chatView) PageScroll(cx *core.Scope, dir int) {
 	}
 	totalH := v.layout.TotalHeight()
 	v.mu.Unlock()
+	v.cancelJumpSlide()
 
 	prof.Record(uiprof.ActorUser, "user.page_scroll", string(rid), map[string]any{"dir": dir})
 	if moves {
@@ -3136,6 +3156,7 @@ func (v *chatView) NudgeScroll(deltaY core.Points) bool {
 	if !moves {
 		return false
 	}
+	v.cancelJumpSlide()
 	v.applyScrollTo(prof, "SelectAutoScroll", rid, target, false, false, nil)
 	v.syncAwayFromBottom()
 	return true
@@ -3154,11 +3175,12 @@ func (v *chatView) ClearPin() {
 	v.userMoved = true
 	v.syncSeq++
 	v.mu.Unlock()
+	v.cancelJumpSlide()
 }
 
 // ScrollToIndexAt pins row index at viewPos (0=top, 1=bottom) shifted by
-// viewOffset. Long animated jumps (> 2 viewports) automatically downgrade to an
-// instant commit so rows do not churn every animation frame.
+// viewOffset. Long animated jumps (> 2 viewports) teleport the scroll view
+// and cross-slide via chatJumpSlide so rows do not churn every frame.
 func (v *chatView) ScrollToIndexAt(index int, viewPos float32, viewOffset core.Points, animated, followOnSettle bool) {
 	v.mu.Lock()
 	roomID, prof := v.roomID, v.prof
@@ -3180,9 +3202,13 @@ func (v *chatView) ScrollToIndexAt(index int, viewPos float32, viewOffset core.P
 	v.userMoved = true
 
 	var targetY core.Points
-	var ok bool
+	var ok, moved bool
+	var ghostSnap chatGhostSnapshot
+	wantAnimated := animated
 	if target, valid := v.targetForPinLocked(); valid {
-		animated = v.shouldAnimateLocked(target, animated)
+		moved = math.Abs(float64(target-v.scrollY)) > 1
+		animated = v.shouldAnimateLocked(target, wantAnimated)
+		ghostSnap = v.captureFarJumpGhostLocked(target, wantAnimated, animated)
 		targetY, ok = v.issueScrollToLocked(target, animated)
 		if !animated && v.layout.ViewportMeasured(v.scrollY) {
 			v.settlePinLocked()
@@ -3194,16 +3220,9 @@ func (v *chatView) ScrollToIndexAt(index int, viewPos float32, viewOffset core.P
 	totalH := v.layout.TotalHeight()
 	v.mu.Unlock()
 
-	if !animated {
-		v.publishWindow()
-	} else {
-		v.syncAwayFromBottom()
-	}
-	if ok {
-		v.applyScrollTo(prof, "ScrollToIndexAt", roomID, targetY, animated, true, map[string]any{
-			"index": index, "key": pinKey, "view_pos": viewPos, "view_offset": float32(viewOffset), "total_h": float32(totalH),
-		})
-	}
+	v.finishPinScroll(prof, "ScrollToIndexAt", roomID, targetY, moved, animated, ok, ghostSnap, map[string]any{
+		"index": index, "key": pinKey, "view_pos": viewPos, "view_offset": float32(viewOffset), "total_h": float32(totalH),
+	})
 }
 
 // ScrollToEnd scrolls to the bottom of the timeline.
@@ -3218,7 +3237,10 @@ func (v *chatView) ScrollToEnd(animated, followOnSettle bool) {
 	v.anim = chatAnimState{}
 	v.page = chatPageState{}
 	target := v.layout.MaxScrollY()
-	animated = v.shouldAnimateLocked(target, animated)
+	moved := math.Abs(float64(target-v.scrollY)) > 1
+	wantAnimated := animated
+	animated = v.shouldAnimateLocked(target, wantAnimated)
+	ghostSnap := v.captureFarJumpGhostLocked(target, wantAnimated, animated)
 	targetY, ok := v.issueScrollToLocked(target, animated)
 	if !animated && v.layout.ViewportMeasured(v.scrollY) {
 		v.settlePinLocked()
@@ -3226,14 +3248,9 @@ func (v *chatView) ScrollToEnd(animated, followOnSettle bool) {
 	totalH := v.layout.TotalHeight()
 	v.mu.Unlock()
 
-	if !animated {
-		v.publishWindow()
-	} else {
-		v.syncAwayFromBottom()
-	}
-	if ok {
-		v.applyScrollTo(prof, "ScrollToEnd", roomID, targetY, animated, true, map[string]any{"total_h": float32(totalH)})
-	}
+	v.finishPinScroll(prof, "ScrollToEnd", roomID, targetY, moved, animated, ok, ghostSnap, map[string]any{
+		"total_h": float32(totalH),
+	})
 }
 
 // SyncScrollTo re-issues the current pinned/animated/target ScrollTo once
@@ -3378,21 +3395,32 @@ func (v *chatView) ScrollToBottomAndMarkRead(cx *core.Scope, roomID id.RoomID, a
 	v.mu.Unlock()
 	v.syncJumpBackTop()
 
+	if postCx := v.rootScope(cx); postCx != nil && postCx.Env().ReduceMotion() {
+		animated = false
+	}
+
 	if exitedFocused {
 		liveModel := v.buildModel(liveSrc)
+		var ghostSnap chatGhostSnapshot
 		v.mu.Lock()
+		if animated && liveModel.Len() > 0 {
+			ghostSnap = v.captureJumpGhostLocked(1)
+		}
 		v.lastStamp = stampFromSource(liveSrc)
 		v.mu.Unlock()
+		if !ghostSnap.Active {
+			v.cancelJumpSlide()
+		}
 		v.installModelWith(liveModel, chatInstallOpts{
 			initialPin: &chatPinTarget{end: true, followOnSettle: true},
 		})
+		if ghostSnap.Active {
+			v.startJumpSlide(ghostSnap)
+		}
 		if v.host != nil && v.host.chatRevSignal() != nil {
 			v.host.chatRevSignal().Update(func(n uint64) uint64 { return n + 1 })
 		}
 	} else {
-		if postCx := v.rootScope(cx); postCx != nil && postCx.Env().ReduceMotion() {
-			animated = false
-		}
 		v.ScrollToEnd(animated, true)
 	}
 
