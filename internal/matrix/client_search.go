@@ -26,6 +26,16 @@ const (
 	searchSnippetChars = 280
 )
 
+// SearchOrder is the order of the messages a search finds.
+type SearchOrder int
+
+const (
+	// SearchNewest lists the newest messages first.
+	SearchNewest SearchOrder = iota
+	// SearchRelevance lists first the messages that fit the query best.
+	SearchRelevance
+)
+
 // SearchPage is one page of message search results. NextBatch is empty on the
 // last page.
 type SearchPage struct {
@@ -33,12 +43,12 @@ type SearchPage struct {
 	NextBatch string
 }
 
-// SearchLocal searches synced messages, newest first.
-func (s *Service) SearchLocal(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string) (*SearchPage, error) {
-	return s.searchLocalPage(ctx, query, roomIDs, sender, nextBatch, localSearchPageSize)
+// SearchLocal searches synced messages in order.
+func (s *Service) SearchLocal(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, order SearchOrder, nextBatch string) (*SearchPage, error) {
+	return s.searchLocalPage(ctx, query, roomIDs, sender, order, nextBatch, localSearchPageSize)
 }
 
-func (s *Service) searchLocalPage(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string, pageSize int) (*SearchPage, error) {
+func (s *Service) searchLocalPage(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, order SearchOrder, nextBatch string, pageSize int) (*SearchPage, error) {
 	page := &SearchPage{}
 	if s.client == nil || s.sqlDB == nil {
 		return page, nil
@@ -47,7 +57,7 @@ func (s *Service) searchLocalPage(ctx context.Context, query string, roomIDs []i
 	if err != nil || offset < 0 {
 		offset = 0
 	}
-	ids, err := searchEventRowIDs(ctx, s.sqlDB, query, roomIDs, sender, pageSize+1, offset)
+	ids, err := searchEventRowIDs(ctx, s.sqlDB, query, roomIDs, sender, order, pageSize+1, offset)
 	if err != nil || len(ids) == 0 {
 		return page, err
 	}
@@ -59,12 +69,13 @@ func (s *Service) searchLocalPage(ctx context.Context, query string, roomIDs []i
 	if err != nil {
 		return page, err
 	}
-	slices.SortFunc(evts, func(a, b *database.Event) int {
-		if c := b.Timestamp.Compare(a.Timestamp.Time); c != 0 {
-			return c
-		}
-		return cmp.Compare(b.RowID, a.RowID)
-	})
+	// GetByRowIDs has no ORDER BY: put the events back in the order the
+	// search gave.
+	at := make(map[database.EventRowID]int, len(ids))
+	for i, rowID := range ids {
+		at[rowID] = i
+	}
+	slices.SortFunc(evts, func(a, b *database.Event) int { return cmp.Compare(at[a.RowID], at[b.RowID]) })
 	hits, err := s.eventsToSearchHits(ctx, evts, query)
 	if err != nil {
 		return page, err
@@ -76,9 +87,9 @@ func (s *Service) searchLocalPage(ctx context.Context, query string, roomIDs []i
 	return page, nil
 }
 
-// SearchServer searches unencrypted room messages on the homeserver,
+// SearchServer searches unencrypted room messages on the homeserver in order,
 // optionally restricted to roomIDs and/or sender.
-func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string) (*SearchPage, error) {
+func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, order SearchOrder, nextBatch string) (*SearchPage, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || s.client == nil || s.client.API == nil {
 		return &SearchPage{}, nil
@@ -92,7 +103,7 @@ func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.R
 		RoomIDs:    roomIDs,
 		Senders:    senders,
 		Limit:      serverSearchPageSize,
-		SortByTime: true,
+		SortByTime: order != SearchRelevance,
 		NextBatch:  nextBatch,
 	})
 	if err != nil {

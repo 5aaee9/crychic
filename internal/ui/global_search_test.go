@@ -502,3 +502,32 @@ func TestGlobalSearchPublicRoomSourceSettingAndOverride(t *testing.T) {
 		t.Fatalf("cleared override for !pub2 = %q, want empty", got)
 	}
 }
+
+func TestGlobalSearchMessageSortOrder(t *testing.T) {
+	a, app, _ := newRedesignedSearchTestApp(t)
+
+	// A room's messages without words have no order to choose.
+	a.openRoomMessageSearch("!priv:example.org")
+	app.Advance(0)
+	if app.Exists("id:global-search-sort") {
+		t.Fatal("message search without words must not show the sort dropdown")
+	}
+
+	a.globalSearchQuery.Set("deploy")
+	app.Advance(0)
+	app.Find("id:global-search-sort >> text:Sort")
+	app.Find("id:global-search-sort-select >> text:Newest")
+	app.Press("id:global-search-sort-select")
+	app.Advance(0)
+	app.Press("label:Most relevant")
+	app.Advance(0)
+	app.Find("id:global-search-sort-select >> text:Most relevant")
+
+	// Opened again, the palette lists the newest messages first.
+	a.globalSearchOpen.Set(false)
+	app.Advance(0)
+	a.openRoomMessageSearch("!priv:example.org")
+	a.globalSearchQuery.Set("deploy")
+	app.Advance(0)
+	app.Find("id:global-search-sort-select >> text:Newest")
+}

@@ -2477,6 +2477,15 @@ globalSearchServer: Server
 globalSearchAddServer: Add server…
 globalSearchMessageSource: Search in
 globalSearchSource: Search from
+globalSearchSort:
+  message: Sort
+  description: Label before the dropdown that orders the messages a search finds.
+globalSearchSortNewest:
+  message: Newest
+  description: Choice of that dropdown that lists the newest messages first.
+globalSearchSortRelevant:
+  message: Most relevant
+  description: Choice of that dropdown that lists first the messages that fit the search best.
 globalSearchPublicRoomsAction: Search public rooms…
 globalSearchPublicBadge: Public
 globalSearchTipServers: "Tip: Manage search servers in"

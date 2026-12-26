@@ -15,10 +15,12 @@ import (
 	"crychic/internal/msc"
 )
 
-// searchEventRowIDs returns the newest messages, at most limit, that hold
-// every word of query, in roomIDs or, when empty, in any joined room. When sender is non-empty, only messages
-// from sender are returned (and an empty query lists their newest messages).
-func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []id.RoomID, sender id.UserID, limit, offset int) ([]database.EventRowID, error) {
+// searchEventRowIDs returns the messages, at most limit, that hold every word
+// of query, in roomIDs or, when empty, in any joined room: the newest first, or
+// with SearchRelevance those that fit query best first, the newer of two that
+// fit it alike first. When sender is non-empty, only messages from sender are
+// returned (and an empty query lists their newest messages).
+func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []id.RoomID, sender id.UserID, order SearchOrder, limit, offset int) ([]database.EventRowID, error) {
 	if offset < 0 {
 		offset = 0
 	}
@@ -26,11 +28,22 @@ func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []
 	if !hasQuery && sender == "" {
 		return nil, nil
 	}
+	ranked := hasQuery && order == SearchRelevance
 	var args []any
-	q := `SELECT rowid FROM event WHERE redacted_by IS NULL AND unsigned ->> ? IS NULL`
+	q := `SELECT event.rowid FROM event`
+	if ranked {
+		// FTS5 gives the matches and their rank, each event is read by
+		// rowid: the filters and the sort only see the messages found.
+		q += ` JOIN event_search ON event_search.rowid = event.rowid`
+	}
+	q += ` WHERE redacted_by IS NULL AND unsigned ->> ? IS NULL`
 	args = append(args, msc.SoftFailed.Unstable)
 	if hasQuery {
-		q += ` AND rowid IN (SELECT rowid FROM event_search WHERE event_search MATCH ?)`
+		if ranked {
+			q += ` AND event_search MATCH ?`
+		} else {
+			q += ` AND event.rowid IN (SELECT rowid FROM event_search WHERE event_search MATCH ?)`
+		}
 		expr, err := search.Expr(database.EventSearchTokenize, query)
 		if err != nil {
 			return nil, err
@@ -45,7 +58,12 @@ func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []
 	}
 	filter, args := database.SearchRoomFilter(roomIDs, args)
 	q += " AND " + filter
-	q += ` ORDER BY timestamp DESC, rowid DESC LIMIT ? OFFSET ?`
+	if ranked {
+		q += ` ORDER BY event_search.rank, event.timestamp DESC, event.rowid DESC`
+	} else {
+		q += ` ORDER BY event.timestamp DESC, event.rowid DESC`
+	}
+	q += ` LIMIT ? OFFSET ?`
 	args = append(args, limit, offset)
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {

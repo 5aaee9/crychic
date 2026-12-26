@@ -2246,6 +2246,9 @@ globalSearchServer: 伺服器
 globalSearchAddServer: 新增伺服器…
 globalSearchMessageSource: 搜尋範圍
 globalSearchSource: 搜尋來源
+globalSearchSort: 排序
+globalSearchSortNewest: 最新
+globalSearchSortRelevant: 最相關
 globalSearchPublicRoomsAction: 搜尋公開房間…
 globalSearchPublicBadge: 公開
 globalSearchTipServers: 提示：管理搜尋伺服器請前往
