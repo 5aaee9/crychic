@@ -25,6 +25,7 @@ func (a *App) richEditorNodeViews(
 	opts richEditorOptions,
 	textScale func() float32,
 	fontSize func() core.Points,
+	lineHeight func() core.Points,
 	openMath func(pos int, display bool, initial string),
 ) map[string]richeditor.NodeView {
 	return map[string]richeditor.NodeView{
@@ -33,7 +34,7 @@ func (a *App) richEditorNodeViews(
 		"codeBlock":            a.richCodeBlockNodeView(textScale),
 		mxrich.NodeMention:     a.richMentionNodeView(opts.RoomID, textScale),
 		mxrich.NodeRoomMention: a.richRoomMentionNodeView(textScale),
-		mxrich.NodeCustomEmote: a.richCustomEmoteNodeView(textScale),
+		mxrich.NodeCustomEmote: a.richCustomEmoteNodeView(textScale, lineHeight),
 	}
 }
 
@@ -512,7 +513,7 @@ func (a *App) richRoomMentionNodeView(textScale func() float32) richeditor.NodeV
 	}
 }
 
-func (a *App) richCustomEmoteNodeView(textScale func() float32) richeditor.NodeView {
+func (a *App) richCustomEmoteNodeView(textScale func() float32, lineHeight func() core.Points) richeditor.NodeView {
 	return func(cx *core.Scope, props richeditor.NodeProps) core.Node {
 		srcFn := func() id.ContentURIString {
 			n := props.Node()
@@ -563,7 +564,10 @@ func (a *App) richCustomEmoteNodeView(textScale func() float32) richeditor.NodeV
 			Tooltip: a.tooltipFunc(shortcodeFn),
 			StyleFunc: func() core.Style {
 				p := a.roles()
-				edge := scalePt(uiPt(inlineEmoticonEdge), textScale())
+				edge := lineHeight()
+				if edge <= 0 {
+					edge = scalePt(uiPt(20), textScale())
+				}
 				st := core.Style{
 					Width:          core.Pt(edge),
 					Height:         core.Pt(edge),
