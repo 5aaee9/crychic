@@ -1046,6 +1046,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.historyStatsRev = core.NewSignal(cx, uint64(0))
 	applyGoMemoryLimit(prefs.MemoryLimitEnabled, prefs.MemoryLimitMB)
 	a.watchIdleReclaim(cx)
+	a.watchBackgroundFlush(cx)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
 	a.roomNotifyPending = newKeyedValues[accountRoomKey, pendingRoomNotify](cx)
 	a.pendingOps = newKeyedValues[accountRoomKey, int](cx)
