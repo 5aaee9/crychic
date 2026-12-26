@@ -56,6 +56,20 @@ func (h *HiClient) UpgradeDatabases(ctx context.Context) error {
 	return nil
 }
 
+// WaitToDeviceReplies waits until other devices' key and secret requests of
+// the syncs so far are answered, which stopping the client would cut off.
+func (h *HiClient) WaitToDeviceReplies(ctx context.Context) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		h.toDeviceReplies.Wait()
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+}
+
 // EncryptAccountTokens encrypts stored account access and refresh tokens with key.
 func (h *HiClient) EncryptAccountTokens(ctx context.Context, key []byte) error {
 	if h.DB == nil {

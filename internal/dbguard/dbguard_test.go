@@ -116,3 +116,30 @@ func TestCheckFileDoesNotModifyDatabase(t *testing.T) {
 		t.Fatal("CheckFile modified the database file")
 	}
 }
+
+func TestCheckFileCurrentRefusesPendingUpgrade(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "test.db")
+	db, err := sqlite.Open("file:" + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "CREATE TABLE version (version INTEGER, compat INTEGER); INSERT INTO version VALUES (2, 2)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, tt := range []struct {
+		supported int
+		want      error
+	}{{1, dbguard.ErrDatabaseDowngrade}, {2, nil}, {3, dbguard.ErrUpgradePending}} {
+		check := dbguard.TableCheck{Table: "version", MaxSupported: tt.supported}
+		if err := dbguard.CheckFileCurrent(ctx, path, nil, check); !errors.Is(err, tt.want) {
+			t.Errorf("CheckFileCurrent with v%d supported = %v, want %v", tt.supported, err, tt.want)
+		}
+	}
+	if err := dbguard.CheckFile(ctx, path, dbguard.TableCheck{Table: "version", MaxSupported: 3}); err != nil {
+		t.Errorf("CheckFile = %v, want the upgrade left to the caller", err)
+	}
+}

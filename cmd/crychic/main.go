@@ -57,7 +57,7 @@ func main() {
 	levelOverride := cmp.Or(*logLevelFlag, os.Getenv("CRYCHIC_LOG_LEVEL"))
 	level, levelErr := startLogLevel(levelOverride, diagnostic)
 	zerolog.TimeFieldFormat = "2006-01-02T15:04:05.000Z07:00"
-	logFile := &applog.File{}
+	logFile := &launchLog{}
 	log := zerolog.New(zerolog.MultiLevelWriter(zerolog.ConsoleWriter{Out: os.Stderr}, logFile)).
 		With().
 		Timestamp().
@@ -97,10 +97,21 @@ func main() {
 		}
 	}
 
+	openSettings := func(dirs config.Dirs) (*device, error) {
+		d, err := openDevice(dirs, log)
+		if err == nil && levelOverride == "" {
+			d.useLogLevel(diagnostic, log)
+		}
+		return d, err
+	}
+	bg := &background{log: log, logs: logFile, open: openSettings}
+	core.OnBackgroundRefresh(bg.refresh)
+
 	// nsgo.Run claims the app first (nsgo.yaml's single_instance: strict), so
 	// a launch that hands off to the running copy, or quits beside it, never
 	// reaches what follows, which opens the app's files.
 	nsgo.Run(func(cx *core.Scope) {
+		accountsFree := bg.takeOver()
 		dirs = config.Dirs{Config: cx.ConfigDir(), Data: cx.DataDir(), Cache: cx.CacheDir(), Logs: cx.LogsDir()}
 		if err := config.EnsureDirs(dirs); err != nil {
 			initErr = fmt.Errorf("create the app's directories: %w", err)
@@ -112,7 +123,7 @@ func main() {
 			stopSignals = quitOnSignal(cx, log)
 		}
 
-		unfinishedLogs := openLog(logFile, dirs.Logs, log)
+		unfinishedLogs := logFile.open(dirs.Logs, log)
 
 		blockOnDowngrade := func(err error) bool {
 			info, ok := ui.DowngradeInfoFromError(err, crychic.Version)
@@ -125,7 +136,7 @@ func main() {
 		}
 
 		var err error
-		dev, err = openDevice(dirs, log)
+		dev, err = openSettings(dirs)
 		if err != nil {
 			if blockOnDowngrade(err) {
 				return
@@ -135,13 +146,6 @@ func main() {
 			return
 		}
 		prefs := dev.prefs.Get()
-		if levelOverride == "" && prefs.LogLevel != "" {
-			if saved, err := startLogLevel(prefs.LogLevel, diagnostic); err != nil {
-				log.Warn().Err(err).Msg("Ignoring invalid saved log level")
-			} else {
-				zerolog.SetGlobalLevel(saved)
-			}
-		}
 		if !mobile {
 			desktop.SetMainWindowFrame(cx, core.WindowFrame{
 				X:      core.Points(prefs.WindowX),
@@ -211,6 +215,7 @@ func main() {
 			app.SetStartupMigration(custody.PendingStartupMigration(context.Background(), dev.settings))
 			scansQRCodes := cx.Env().CanScanCode()
 			startupWG.Go(func() {
+				<-accountsFree
 				mgr := matrix.NewAccountManager(dirs, dev.prefs, log, secrets)
 				mgr.SetOverrides(dev.overrides)
 				mgr.SetScansQRCodes(scansQRCodes)
@@ -257,6 +262,7 @@ func main() {
 					app.NotifyStateChanged()
 					prof.Record(uiprof.ActorUI, "startup.local_db_loaded", "", nil)
 					mgr.Start(startupCtx)
+					bg.share(mgr)
 				})
 			})
 		}
@@ -283,9 +289,11 @@ func main() {
 	if initErr == nil && app != nil && !app.IsStartupDowngraded() {
 		app.SnapshotActiveAnchor()
 	}
+	bg.share(nil)
 	if accounts != nil {
 		accounts.FlushAndStop()
 	}
+	<-bg.takeOver()
 	if err := dev.close(); err != nil {
 		log.Warn().Err(err).Msg("Failed to close the settings")
 	}

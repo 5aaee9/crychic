@@ -70,6 +70,11 @@ type Service struct {
 	sessionEnded atomic.Bool
 	// stopped is set by Stop and LogoutAndClose; Start refuses afterwards.
 	stopped atomic.Bool
+	// unattended is set while the account syncs without a window; see
+	// setUnattended.
+	unattended bool
+	// synced tells when the account last applied a sync.
+	synced syncMark
 	// onRestart starts the service again after signing in again, under the
 	// lifecycle of whoever owns it. Guarded by mu.
 	onRestart func()
@@ -213,6 +218,9 @@ func (h connHost) Recovered() {
 	h.notify()
 }
 func (h connHost) Started(ctx context.Context) {
+	if h.unattended {
+		return
+	}
 	go h.presence.Start(ctx)
 	go h.caps.Fetch(ctx)
 }
@@ -361,12 +369,16 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 	netfault.WrapClient(s.client.Client.Client)
 	s.presence.Seed()
 	s.client.SetKeyBackupUploadEnabled(false)
+	resumeUploads := trust.ResumeKeyBackupUploads(s.client)
 	s.client.SyncHooks = hicli.SyncHooks{
-		DesiredPresence:   s.presence.Desired,
-		BeginBatch:        s.conn.BeginBatch,
-		EndBatch:          s.conn.EndBatch,
-		Failed:            s.conn.SyncFailed,
-		Committed:         trust.ResumeKeyBackupUploads(s.client),
+		DesiredPresence: s.presence.Desired,
+		BeginBatch:      s.conn.BeginBatch,
+		EndBatch:        s.conn.EndBatch,
+		Failed:          s.conn.SyncFailed,
+		Committed: func(ctx context.Context) {
+			resumeUploads(ctx)
+			s.synced.set(time.Now())
+		},
 		Presence:          s.presence.Ingest,
 		PresencePublished: s.presence.Published,
 		DevicesChanged: func(users []id.UserID) {

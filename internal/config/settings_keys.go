@@ -120,6 +120,7 @@ func deviceSettingList() []Setting {
 		intKey("state.sidebar.right_width", func(p *devPrefs) *int { return &p.RightSidebarWidth }, state),
 		boolKey("state.sidebar.space_rail_collapsed", func(p *devPrefs) *bool { return &p.SpaceRailCollapsed }, state),
 		boolKey("state.sidebar.show_members", func(p *devPrefs) *bool { return &p.ShowMembers }, state),
+		stringKey("state.shown_language", func(p *devPrefs) *string { return &p.ShownLanguage }, checkTrimmed, state),
 		stringKey("state.last_homeserver", func(p *devPrefs) *string { return &p.LastHomeserver }, nil, state),
 		stringsKey("state.room_header_actions", func(p *devPrefs) *[]string { return &p.RoomHeaderActions }, state),
 		stringKey("state.emoji.last_category", func(p *devPrefs) *string { return &p.LastEmojiCategory }, nil, state),

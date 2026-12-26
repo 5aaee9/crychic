@@ -216,6 +216,29 @@ func (c *Custodian) checkDatabases(ctx context.Context, a Account, load func(Dat
 	return cache.CheckFileWithKey(ctx, filepath.Join(a.Dirs.Cache, "cache.db"), keys.Cache)
 }
 
+// CheckDatabasesCurrent is CheckDatabases for a caller that must not change
+// the databases: it also refuses those that wait for an upgrade or a change
+// of their encryption, with dbguard.ErrUpgradePending.
+func (c *Custodian) CheckDatabasesCurrent(ctx context.Context, a Account) error {
+	raw, err := c.db.DatabaseMode(ctx, a.ID)
+	if err != nil {
+		return err
+	}
+	mode := DatabaseMode(raw)
+	if mode.pending() {
+		return dbguard.ErrUpgradePending
+	}
+	keys, err := c.keysForMode(ctx, a, mode)
+	if err != nil {
+		return err
+	}
+	defer keys.Clear()
+	if err := dbguard.CheckFileCurrent(ctx, filepath.Join(a.Dirs.Data, "matrix.db"), keys.Matrix, hicli.DatabaseVersionChecks()...); err != nil {
+		return err
+	}
+	return cache.CheckFileCurrent(ctx, filepath.Join(a.Dirs.Cache, "cache.db"), keys.Cache)
+}
+
 // PrepareDatabases finishes a pending migration and returns the keys to open
 // the databases with.
 func (c *Custodian) PrepareDatabases(ctx context.Context, a Account) (Keys, error) {

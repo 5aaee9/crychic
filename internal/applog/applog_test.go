@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -482,5 +483,28 @@ func TestWriteZipRedacts(t *testing.T) {
 				t.Errorf("%s: %s lines changed: %q", name, f.Name, b)
 			}
 		}
+	}
+}
+
+func TestPruneCapsSegmentCount(t *testing.T) {
+	dir := t.TempDir()
+	name := func(i int) string {
+		return filepath.Join(dir, fmt.Sprintf("%s20260101T000000.000Z-%06d%s", filePrefix, i, fileSuffix))
+	}
+	const extra = 3
+	for i := range maxSegments + extra {
+		if err := os.WriteFile(name(i), []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Prune(dir); err != nil {
+		t.Fatal(err)
+	}
+	left, err := Segments(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != maxSegments || left[0] != name(extra) {
+		t.Fatalf("%d segments left from %s, want the newest %d", len(left), filepath.Base(left[0]), maxSegments)
 	}
 }

@@ -127,6 +127,8 @@ type AccountManager struct {
 	onSessionExpired     func(string, id.UserID)
 	overrides            atomic.Pointer[config.OverridesWatcher]
 	scansQRCodes         atomic.Bool
+	// unattended is set by LoadUnattended for the accounts it opens.
+	unattended bool
 }
 
 func NewAccountManager(baseDirs config.Dirs, globalPrefs *config.PrefsStore, log zerolog.Logger, secrets secretstore.Store) *AccountManager {
@@ -437,6 +439,9 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 	}
 	s.Service = svc
 	svc.databaseKeys = func(ctx context.Context) (custody.Keys, error) { return m.custody.DatabaseKeys(ctx, account) }
+	if m.unattended {
+		svc.setUnattended()
+	}
 	svc.SetAccountPrefsStore(s.Prefs)
 	svc.SetKeepSentMedia(global.KeepSentMedia)
 	svc.SetNameDisambiguation(!global.NoNameDisambiguation)

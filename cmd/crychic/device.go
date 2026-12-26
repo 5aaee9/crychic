@@ -7,6 +7,7 @@ import (
 	"context"
 	"fmt"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -50,6 +51,23 @@ func openDevice(dirs config.Dirs, log zerolog.Logger) (*device, error) {
 	return &device{settings: settings, prefs: prefs, overrides: overrides}, nil
 }
 
+// useLogLevel applies the log level the settings name.
+func (d *device) useLogLevel(diagnostic bool, log zerolog.Logger) {
+	name := d.prefs.Get().LogLevel
+	if name == "" {
+		return
+	}
+	level, err := startLogLevel(name, diagnostic)
+	if err != nil {
+		log.Warn().Err(err).Msg("Ignoring invalid saved log level")
+		return
+	}
+	zerolog.SetGlobalLevel(level)
+}
+
+// wrapDefaultTransport runs once, as each call would wrap the last one's.
+var wrapDefaultTransport = sync.OnceFunc(netfault.WrapDefaultTransport)
+
 // useProxy sends the process's requests through the proxy the settings name,
 // whose password is in secrets.
 func (d *device) useProxy(secrets core.Secrets, log zerolog.Logger) {
@@ -66,7 +84,7 @@ func (d *device) useProxy(secrets core.Secrets, log zerolog.Logger) {
 	router := netproxy.NewRouter()
 	router.Apply(proxy, password)
 	netproxy.InstallDefault(router)
-	netfault.WrapDefaultTransport()
+	wrapDefaultTransport()
 }
 
 // close saves what is unsaved and closes the settings.
@@ -85,8 +103,21 @@ func appSecrets(s core.Secrets) core.Secrets {
 	return s
 }
 
-// openLog starts this launch's log file in dir and returns the segments of
-// the last launch if it did not end cleanly.
+// launchLog is this launch's log file, which a window and a background run in
+// one process share.
+type launchLog struct {
+	applog.File
+	once       sync.Once
+	unfinished []string
+}
+
+// open starts the log in dir, unless it runs already, and returns the
+// segments of the last launch if that did not end cleanly.
+func (l *launchLog) open(dir string, log zerolog.Logger) (unfinished []string) {
+	l.once.Do(func() { l.unfinished = openLog(&l.File, dir, log) })
+	return l.unfinished
+}
+
 func openLog(file *applog.File, dir string, log zerolog.Logger) (unfinished []string) {
 	unfinished, err := applog.Unfinished(dir)
 	if err != nil {

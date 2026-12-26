@@ -230,6 +230,9 @@ type Preferences struct {
 	ColorScheme string `json:"color_scheme,omitempty"`
 	// Language is a BCP 47 tag (e.g. "en", "zh-Hans"), or "" to follow the OS.
 	Language string `json:"language,omitempty"`
+	// ShownLanguage is the language the window last showed, for notifications
+	// that come without one.
+	ShownLanguage string `json:"shown_language,omitempty"`
 	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
 	SendKey SendKeyMode `json:"send_key,omitempty"`
 	// PublicRoomSearch chooses whether message search in unencrypted public

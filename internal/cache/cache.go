@@ -75,6 +75,12 @@ func CheckFileWithKey(ctx context.Context, path string, key []byte) error {
 	return dbguard.CheckFileWithKey(ctx, path, key, dbguard.TableCheck{Table: "version", MaxSupported: len(cacheUpgrades)})
 }
 
+// CheckFileCurrent is CheckFileWithKey that also refuses a cache opening it
+// would upgrade, with dbguard.ErrUpgradePending.
+func CheckFileCurrent(ctx context.Context, path string, key []byte) error {
+	return dbguard.CheckFileCurrent(ctx, path, key, dbguard.TableCheck{Table: "version", MaxSupported: len(cacheUpgrades)})
+}
+
 // Open initializes or opens the media cache database at path, holding
 // at most maxBytes of media, or any amount when maxBytes is 0. Media files
 // live in the "media" directory beside it.

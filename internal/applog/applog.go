@@ -37,6 +37,9 @@ const (
 	segmentBytes = 8 << 20
 	// budgetBytes caps all segments together, the one being written included.
 	budgetBytes = 64 << 20
+	// maxSegments caps their number, as every start in the background leaves
+	// a small one.
+	maxSegments = 512
 )
 
 // File is the log of this launch: segments named crychic-<launch>-<seq>.log,
@@ -152,8 +155,8 @@ func Prune(dir string) error {
 	return prune(dir, budgetBytes-segmentBytes, "")
 }
 
-// prune keeps the newest segments whose sizes add up to at most keep bytes
-// and removes the rest, except the segment named current.
+// prune keeps the newest segments, at most maxSegments whose sizes add up to
+// at most keep bytes, and removes the rest, except the segment named current.
 func prune(dir string, keep int64, current string) error {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -168,13 +171,13 @@ func prune(dir string, keep int64, current string) error {
 	slices.SortFunc(segments, func(a, b os.DirEntry) int { return strings.Compare(b.Name(), a.Name()) })
 	var kept int64
 	var errs []error
-	for _, e := range segments {
+	for i, e := range segments {
 		info, err := e.Info()
 		if err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		if kept += info.Size(); kept > keep {
+		if kept += info.Size(); kept > keep || i >= maxSegments {
 			errs = append(errs, os.Remove(filepath.Join(dir, e.Name())))
 		}
 	}

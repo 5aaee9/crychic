@@ -80,6 +80,11 @@ type HiClient struct {
 
 	RemoveFallbacks bool
 
+	// NotifyFirstSync has the first sync notify of its messages too, which a
+	// client otherwise takes for a backlog the user is about to see. Set it
+	// before starting sync.
+	NotifyFirstSync bool
+
 	slidingConn     *slidingsync.Conn
 	slidingProgress atomic.Pointer[SlidingProgress]
 
@@ -117,6 +122,9 @@ type HiClient struct {
 	eventDecryptionLock        sync.Mutex
 	backgroundMegolmDecrypters safeWaitGroup
 	eventDecryptionWaiters     *exsync.Map[id.EventID, chan struct{}]
+	// toDeviceReplies are the answers to other devices' key and secret
+	// requests still being sent.
+	toDeviceReplies safeWaitGroup
 
 	requestQueueWakeup chan struct{}
 
@@ -353,6 +361,7 @@ func (h *HiClient) Load(ctx context.Context, userID id.UserID) error {
 		}
 		if account.IsGuest {
 			h.VerificationState = jsoncmd.VerificationState{IsVerified: true, StateChecked: true}
+			h.loadStoredPushRules(ctx)
 			return nil
 		}
 		err = h.Crypto.Load(ctx)

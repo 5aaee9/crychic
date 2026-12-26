@@ -24,6 +24,10 @@ import (
 // newer than this build supports.
 var ErrDatabaseDowngrade = errors.New("database schema version is newer than this build supports")
 
+// ErrUpgradePending reports that a database on disk has a schema version
+// older than this build's, which opening it would upgrade.
+var ErrUpgradePending = errors.New("database schema waits for an upgrade")
+
 // DowngradeError describes a database created or upgraded by a newer build.
 type DowngradeError struct {
 	Path         string
@@ -85,6 +89,17 @@ func CheckFile(ctx context.Context, path string, checks ...TableCheck) error {
 }
 
 func CheckFileWithKey(ctx context.Context, path string, key []byte, checks ...TableCheck) error {
+	return checkFile(ctx, path, key, checks, false)
+}
+
+// CheckFileCurrent is CheckFileWithKey for a caller that must leave upgrades
+// to someone else: it also returns ErrUpgradePending if a version table listed
+// in checks is older than this build's.
+func CheckFileCurrent(ctx context.Context, path string, key []byte, checks ...TableCheck) error {
+	return checkFile(ctx, path, key, checks, true)
+}
+
+func checkFile(ctx context.Context, path string, key []byte, checks []TableCheck, current bool) error {
 	if path == "" || len(checks) == 0 {
 		return nil
 	}
@@ -108,13 +123,17 @@ func CheckFileWithKey(ctx context.Context, path string, key []byte, checks ...Ta
 		return fmt.Errorf("inspect database %s: %w", path, err)
 	}
 	defer func() { _ = db.Close() }()
-	return CheckDB(ctx, db, path, checks...)
+	return checkVersions(ctx, db, path, checks, current)
 }
 
 // CheckDB runs read-only version checks against an open SQLite database before
 // any migration runs. It checks the recorded version directly and ignores
 // dbutil's compat column so schema downgrades are never allowed.
 func CheckDB(ctx context.Context, db *sql.DB, path string, checks ...TableCheck) error {
+	return checkVersions(ctx, db, path, checks, false)
+}
+
+func checkVersions(ctx context.Context, db *sql.DB, path string, checks []TableCheck, current bool) error {
 	if db == nil || len(checks) == 0 {
 		return nil
 	}
@@ -140,6 +159,9 @@ func CheckDB(ctx context.Context, db *sql.DB, path string, checks ...TableCheck)
 				Stored:       int(stored.Int64),
 				MaxSupported: c.MaxSupported,
 			}
+		}
+		if current && stored.Valid && int(stored.Int64) < c.MaxSupported {
+			return fmt.Errorf("%w: %s (%s) is at v%d, this build uses v%d", ErrUpgradePending, path, c.Table, stored.Int64, c.MaxSupported)
 		}
 	}
 	return nil

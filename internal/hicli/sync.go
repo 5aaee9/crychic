@@ -250,7 +250,11 @@ func (h *HiClient) postProcessSyncResponse(ctx context.Context, resp *mautrix.Re
 	syncCtx, ok := ctx.Value(syncContextKey).(*syncContext)
 	if h.syncCryptoEnabled() {
 		h.Crypto.HandleOTKCountsAndFallbackKeys(ctx, &resp.DeviceOTKCount, resp.FallbackKeys)
-		go h.asyncPostProcessSyncResponse(ctx, resp)
+		replied := h.toDeviceReplies.Task()
+		go func() {
+			defer replied()
+			h.asyncPostProcessSyncResponse(ctx, resp)
+		}()
 		if !ok || syncCtx.shouldWakeupRequestQueue {
 			h.WakeupRequestQueue()
 		}
@@ -1306,7 +1310,7 @@ func (h *HiClient) processStateAndTimeline(
 			}
 		}
 		if isUnread {
-			if dbEvt.UnreadType.Is(database.UnreadTypeNotify) && h.firstSyncReceived {
+			if dbEvt.UnreadType.Is(database.UnreadTypeNotify) && (h.firstSyncReceived || h.NotifyFirstSync) {
 				newNotifications = append(newNotifications, dbEvt.ToSyncNotification(room))
 			}
 			newUnreadCounts.AddOne(dbEvt.UnreadType)

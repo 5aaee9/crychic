@@ -359,26 +359,44 @@ func (s *Connection) ConnState() (connstate.State, connstate.Problem) {
 	return s.connState(acc)
 }
 
-func (s *Connection) connState(acc state.AccountState) (connstate.State, connstate.Problem) {
+// Failing reports whether something keeps the account from syncing.
+func (s *Connection) Failing() bool {
+	var acc state.AccountState
+	s.store.WithRLock(func(st *state.Store) { acc = st.Account })
+	_, failing := s.failure(acc)
+	return failing
+}
+
+// failure returns what keeps the account from syncing, if anything does.
+func (s *Connection) failure(acc state.AccountState) (_ connstate.Failure, failing bool) {
 	var start connstate.Failure
 	if s.net != nil {
 		start = s.net.startFailure()
 	}
 	switch {
 	case s.host.SessionEnded():
-		return connstate.AccountError, connstate.ProblemSessionEnded
+		return connstate.Failure{State: connstate.AccountError, Problem: connstate.ProblemSessionEnded}, true
 	case s.net != nil && s.net.systemOffline.Load():
-		return connstate.Offline, connstate.ProblemNone
+		return connstate.Failure{State: connstate.Offline}, true
 	case start.State.Trouble():
-		return start.State, start.Problem
+		return start, true
 	case s.net != nil && s.net.syncOverdue():
-		return connstate.Offline, connstate.ProblemTimeout
+		return connstate.Failure{State: connstate.Offline, Problem: connstate.ProblemTimeout}, true
+	case !acc.Initialized:
+		return connstate.Failure{}, false
+	case !acc.LoggedIn:
+		return connstate.Failure{State: connstate.AccountError, Problem: connstate.ProblemSessionEnded}, true
+	}
+	return acc.SyncFailure, acc.SyncStatus.Failing()
+}
+
+func (s *Connection) connState(acc state.AccountState) (connstate.State, connstate.Problem) {
+	if f, failing := s.failure(acc); failing {
+		return f.State, f.Problem
+	}
+	switch {
 	case !acc.Initialized:
 		return connstate.Initializing, connstate.ProblemNone
-	case !acc.LoggedIn:
-		return connstate.AccountError, connstate.ProblemSessionEnded
-	case acc.SyncStatus.Failing():
-		return acc.SyncFailure.State, acc.SyncFailure.Problem
 	case s.net != nil && s.net.catchingUp.Load():
 		return connstate.CatchingUp, connstate.ProblemNone
 	case acc.SyncStatus == state.SyncOK:

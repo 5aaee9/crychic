@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -266,6 +267,8 @@ type pendingNotification struct {
 	rowID database.EventRowID
 	n     Notification
 	timer *time.Timer
+	// settled closes once the notification was shown or dropped.
+	settled chan struct{}
 }
 
 // notificationTarget is where a notification leads: a room's main timeline,
@@ -308,7 +311,7 @@ func (q *notificationQueue) hold(rowID database.EventRowID, n Notification) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.dropLocked(n.target())
-	p := &pendingNotification{rowID: rowID, n: n}
+	p := &pendingNotification{rowID: rowID, n: n, settled: make(chan struct{})}
 	p.timer = time.AfterFunc(q.wait, func() { q.release(n.RoomID, rowID, nil) })
 	q.pending[n.target()] = p
 }
@@ -329,6 +332,7 @@ func (q *notificationQueue) release(roomID id.RoomID, rowID database.EventRowID,
 	if p == nil {
 		return
 	}
+	defer close(p.settled)
 	p.timer.Stop()
 	n := p.n
 	if update != nil && !update(&n) {
@@ -357,5 +361,27 @@ func (q *notificationQueue) dropLocked(t notificationTarget) {
 	if p := q.pending[t]; p != nil {
 		p.timer.Stop()
 		delete(q.pending, t)
+		close(p.settled)
+	}
+}
+
+// settle waits until no notification is held back, each of which shows
+// within wait.
+func (q *notificationQueue) settle(ctx context.Context) {
+	for {
+		q.mu.Lock()
+		var held *pendingNotification
+		for _, held = range q.pending {
+			break
+		}
+		q.mu.Unlock()
+		if held == nil {
+			return
+		}
+		select {
+		case <-held.settled:
+		case <-ctx.Done():
+			return
+		}
 	}
 }

@@ -151,23 +151,21 @@ func (a *App) OnNotification(n matrix.Notification) {
 		}
 		notif := systemNotification(locales.For(cx), n, prefs, a.accountCount() > 1)
 		svc := a.accountService(n.AccountID)
-		var iconRef, imageRef media.Ref
-		if prefs.ShowContent && svc != nil {
-			if n.AvatarMXC != "" && cx.Env().CanNotificationIcon() {
-				iconRef = avatarMediaRef(n.AvatarMXC)
-			}
-			if n.Picture.MXC != "" && cx.Env().CanNotificationImage() {
-				imageRef = n.Picture
-			}
+		icon, picture := notificationImages(n, prefs)
+		if svc == nil || !cx.Env().CanNotificationIcon() {
+			icon = media.Ref{}
 		}
-		if iconRef.MXC == "" && imageRef.MXC == "" {
+		if svc == nil || !cx.Env().CanNotificationImage() {
+			picture = media.Ref{}
+		}
+		if icon.MXC == "" && picture.MXC == "" {
 			a.notifications.dropPending(notif.ID)
 			_ = cx.ShowNotification(notif, nil)
 			return
 		}
 		seq := a.notifications.awaitImages(notif.ID)
 		go func() {
-			addNotificationImages(&notif, svc, iconRef, imageRef)
+			addNotificationImages(&notif, svc, icon, picture)
 			cx.Post(func() {
 				if a.notifications.finishImages(notif.ID, seq) {
 					_ = cx.ShowNotification(notif, nil)
@@ -193,6 +191,18 @@ func systemNotification(msgs locales.Messages, n matrix.Notification, prefs conf
 			{ID: notificationActionMarkRead, Title: msgs.NotifActionMarkRead()},
 		},
 	}
+}
+
+// notificationImages names the images n shows under prefs: its sender's
+// avatar and the picture its message shares, each zero for none.
+func notificationImages(n matrix.Notification, prefs config.NotificationPrefs) (icon, picture media.Ref) {
+	if !prefs.ShowContent {
+		return media.Ref{}, media.Ref{}
+	}
+	if n.AvatarMXC != "" {
+		icon = avatarMediaRef(n.AvatarMXC)
+	}
+	return icon, n.Picture
 }
 
 // addNotificationImages fetches the sender's avatar and the shared picture

@@ -186,6 +186,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"UsesSlidingSync":                   {used, "presence.go"},
 		"Verify":                            {skipped, "client_session2.go uses HiClient.Verify directly"},
 		"WaitForEventDecryption":            {skipped, "Timeline updates asynchronously on EventsDecrypted"},
+		"WaitToDeviceReplies":               {used, "unattended.go"},
 		"WakeupRequestQueue":                {skipped, "Queue owners wake their own worker"},
 	}
 

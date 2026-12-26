@@ -1148,6 +1148,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.trackNotificationPermission(cx)
 	a.askNotificationPermission(cx)
 	a.syncDeviceNotifications(cx)
+	a.keepNotifyingInBackground(cx)
 	a.showBadge(cx)
 	a.trackIdle(cx)
 	a.bindRoomOpen(cx)
