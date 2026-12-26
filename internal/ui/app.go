@@ -144,6 +144,7 @@ type App struct {
 	activity                         inputActivity
 	rev                              *core.Signal[uint64]
 	rawWidth                         *core.Signal[float32]
+	verticalBar                      verticalBar
 	activePane                       *core.Signal[singlePane] // paneRooms or paneChat (used in layoutMobile and layoutNarrow)
 	selectedSpace                    *core.Signal[id.RoomID]
 	selectedRoom                     *core.Signal[id.RoomID]
@@ -1066,6 +1067,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.loginSessionErr = core.NewSignalFunc(cx, error(nil), nil)
 	a.accountRev = core.NewSignal(cx, uint64(1))
 	a.rawWidth = core.NewSignal(cx, float32(prefs.WindowWidth))
+	a.verticalBar.init(cx)
 	a.activePane = core.NewSignal(cx, paneRooms)
 	initialRightPane := ""
 	if prefs.ShowMembers {

@@ -109,11 +109,12 @@ func layoutModeForWidth(w core.Points) layoutMode {
 	}
 }
 
+// logicalWidth is the width the window has for content.
 func (a *App) logicalWidth() float32 {
 	if a.rawWidth == nil {
 		return 0
 	}
-	w := a.rawWidth.Get()
+	w := a.rawWidth.Get() - float32(a.verticalBar.taken())
 	if w <= 0 {
 		return 0
 	}

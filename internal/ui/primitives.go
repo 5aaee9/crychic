@@ -717,6 +717,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 					}
 				}
 				win := cx.Env().Window()
+				win.Width -= a.verticalBar.taken()
 				maxW := max(uiPt(core.Points(240)), win.Width-uiPt(48))
 				maxH := max(uiPt(core.Points(200)), win.Height-uiPt(48))
 				if spec.MaxHeight > 0 && spec.MaxHeight < maxH {
@@ -742,6 +743,10 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				}
 				if h > 0 {
 					st.Height = core.Pt(h)
+				}
+				// Center the card in what the vertical bar leaves.
+				if a.verticalBar.taken() > 0 {
+					st.MarginEnv.Left, st.MarginEnv.Right = core.EnvSafeArea, core.EnvSafeArea
 				}
 				return st
 			},
@@ -822,7 +827,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	// resizing an open dialog never remounts it or cuts off a close transition.
 	// When closeMobilePopupInstant closes an open dialog, instantClose bumps
 	// to unmount it immediately without playing its slide-out animation.
-	mobileMotion := core.NewSignal(cx, layoutModeForWidth(cx.Env().Window().Width).isMobile())
+	mobileMotion := core.NewSignal(cx, layoutModeForWidth(cx.Env().Window().Width-a.verticalBar.taken()).isMobile())
 	instantClose := core.NewSignal(cx, uint64(0))
 	wasOpen := spec.Open != nil && spec.Open()
 	lastInstant := a.popupInstantCloseGen
