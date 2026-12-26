@@ -133,10 +133,20 @@ func htmlAttrValue(n *html.Node, key string) (string, bool) {
 	return "", false
 }
 
+// topicDocument parses a RoomTopic into a textview.Document using the same
+// pipeline for both full room details and the single-line header subtitle:
+// MSC3765 HTML when present, otherwise Markdown (with raw HTML disabled).
+func topicDocument(topic matrix.RoomTopic, bg, fg core.Color) textview.Document {
+	if strings.TrimSpace(topic.HTML) != "" {
+		return readableDocumentColors(rewriteDocumentLinks(normalizeTopicDocument(parseMatrixHTML(topic.HTML))), bg, fg)
+	}
+	return rewriteDocumentLinks(normalizeTopicDocument(textview.ParseWith(topic.Plain, textview.Options{NoHTML: true})))
+}
+
 // inlinePreviewEmoji renders a compact custom emoji attachment inside a
 // single-line preview (sidebar room list or header subtitle). Because it is a
 // comparable value struct, nsgo keeps its mounted view and scope across
-// SpansFunc re-evaluations until the emoji actually changes.
+// updates until the emoji actually changes.
 type inlinePreviewEmoji struct {
 	app  *App
 	mxc  id.ContentURIString
@@ -176,219 +186,133 @@ func (e inlinePreviewEmoji) Render(cx *core.Scope) core.Node {
 	}
 }
 
-// inlinePreviewFormula renders an inline formula attachment inside a
-// single-line preview. Because it is a comparable value struct (unlike
-// formula.View, which holds func and slice fields), nsgo keeps its mounted
-// view and scope across SpansFunc re-evaluations until the formula changes.
-type inlinePreviewFormula struct {
-	source string
-}
-
-func (f inlinePreviewFormula) Render(*core.Scope) core.Node {
-	return formula.View{Source: f.source}
-}
-
-// inlinePreviewSpoilerAttachment obscures an inline attachment inside a
-// single-line preview spoiler bar without leaking its content.
-type inlinePreviewSpoilerAttachment struct {
-	inner  core.Node
-	bg     core.Color
-	radius core.Points
-}
-
-func (s inlinePreviewSpoilerAttachment) Render(*core.Scope) core.Node {
-	return core.View{
-		Style: core.Style{
-			Background:   s.bg,
-			CornerRadius: s.radius,
-		},
-		Children: []core.Node{
-			core.View{
-				Style:    core.Style{Opacity: core.Alpha(0), PointerEvents: core.PointerEventsNone},
-				Children: []core.Node{s.inner},
-			},
-		},
-	}
-}
-
-// topicDocument parses a RoomTopic into a textview.Document using the same
-// pipeline for both full room details and the single-line header subtitle:
-// MSC3765 HTML when present, otherwise Markdown (with raw HTML disabled).
-func topicDocument(topic matrix.RoomTopic, bg, fg core.Color) textview.Document {
-	if strings.TrimSpace(topic.HTML) != "" {
-		return readableDocumentColors(rewriteDocumentLinks(normalizeTopicDocument(parseMatrixHTML(topic.HTML))), bg, fg)
-	}
-	return rewriteDocumentLinks(normalizeTopicDocument(textview.ParseWith(topic.Plain, textview.Options{NoHTML: true})))
-}
-
-// singleLineRichSpans renders Matrix HTML into uniform single-line core.Spans
-// for MaxLines: 1 surfaces (sidebar room list preview, room header subtitle,
-// etc.), reusing the standard parseMatrixHTML -> rewriteDocumentLinks ->
-// readableDocumentColors pipeline so bold, italic, strikethrough, underline,
-// inline code, colors, spoilers, inline math, and custom emoticons render
-// consistently everywhere.
-func (a *App) singleLineRichSpans(htmlBody string, bg, fg core.Color, baseStyle core.Style, emojiEdge core.Points) []core.Span {
-	if strings.TrimSpace(htmlBody) == "" {
-		return nil
-	}
-	doc := readableDocumentColors(rewriteDocumentLinks(parseMatrixHTML(htmlBody)), bg, fg)
-	return a.singleLineDocSpans(doc, baseStyle, emojiEdge)
-}
-
-// singleLineDocSpans flattens a parsed textview.Document into single-line
-// core.Spans for MaxLines: 1 surfaces.
-func (a *App) singleLineDocSpans(doc textview.Document, baseStyle core.Style, emojiEdge core.Points) []core.Span {
-	monoFont := core.FontMonospace
-	spoilerBar := core.CurrentColor
-	if a != nil {
-		monoFont = a.effectiveMonoFontFamily()
-		if a.prefs != nil || a.store != nil {
-			spoilerBar = a.roles().FillStrong
-		}
-	}
-
-	var spans []core.Span
+// flattenDocument collapses a multi-block textview.Document into a single
+// textview.Paragraph so textview.TextView{MaxLines: N} renders every preview
+// surface uniformly through nsgo's textview + nsgo-rich plugins.
+func flattenDocument(doc textview.Document) textview.Document {
+	var out []textview.Inline
 	needSpace := false
 
-	appendText := func(s string, st core.Style) {
-		fields := strings.Fields(s)
-		if len(fields) == 0 {
-			return
-		}
-		var b strings.Builder
-		for _, f := range fields {
-			if needSpace {
-				b.WriteByte(' ')
-			}
-			b.WriteString(f)
-			needSpace = true
-		}
-		spans = append(spans, core.Span{Content: b.String(), Style: st})
-	}
-	appendAttachment := func(content string, st core.Style, att core.Node) {
+	appendSpace := func() {
 		if needSpace {
-			spans = append(spans, core.Span{Content: " ", Style: baseStyle})
+			out = append(out, textview.Text{Text: " "})
+			needSpace = false
 		}
-		spans = append(spans, core.Span{Content: content, Style: st, Attachment: att})
-		needSpace = true
 	}
 
-	var walkInlines func([]textview.Inline, core.Style)
-	walkInlines = func(inlines []textview.Inline, st core.Style) {
+	var flattenInlines func([]textview.Inline) []textview.Inline
+	flattenInlines = func(inlines []textview.Inline) []textview.Inline {
+		var dst []textview.Inline
 		for _, in := range inlines {
 			switch v := in.(type) {
 			case textview.Text:
-				appendText(v.Text, st)
+				if fields := strings.Fields(v.Text); len(fields) > 0 {
+					s := strings.Join(fields, " ")
+					if needSpace {
+						s = " " + s
+					}
+					dst = append(dst, textview.Text{Text: s})
+					needSpace = true
+				}
 			case textview.Code:
-				appendText(v.Code, st.Merge(core.Style{FontFamily: monoFont}))
+				if fields := strings.Fields(v.Code); len(fields) > 0 {
+					if needSpace {
+						dst = append(dst, textview.Text{Text: " "})
+					}
+					dst = append(dst, textview.Code{Code: strings.Join(fields, " ")})
+					needSpace = true
+				}
 			case textview.Keyboard:
-				appendText(v.Text, st.Merge(core.Style{FontFamily: monoFont}))
-			case textview.Math:
-				if tex := strings.TrimSpace(v.TeX); tex != "" {
-					appendAttachment("$"+tex+"$", st, inlinePreviewFormula{source: tex})
+				if fields := strings.Fields(v.Text); len(fields) > 0 {
+					if needSpace {
+						dst = append(dst, textview.Text{Text: " "})
+					}
+					dst = append(dst, textview.Keyboard{Text: strings.Join(fields, " ")})
+					needSpace = true
 				}
 			case textview.Break:
 				// Space inserted before the next token via needSpace.
-			case textview.Spoiler:
-				if needSpace {
-					spans = append(spans, core.Span{Content: " ", Style: baseStyle})
-					needSpace = false
+			case textview.Math:
+				if tex := strings.TrimSpace(v.TeX); tex != "" {
+					if needSpace {
+						dst = append(dst, textview.Text{Text: " "})
+					}
+					dst = append(dst, textview.Math{TeX: tex})
+					needSpace = true
 				}
-				from := len(spans)
-				walkInlines(v.Content, st)
-				radius := uiPt(4)
-				for i := from; i < len(spans); i++ {
-					sp := &spans[i]
-					if sp.Attachment != nil {
-						sp.Attachment = inlinePreviewSpoilerAttachment{
-							inner:  sp.Attachment,
-							bg:     spoilerBar,
-							radius: radius,
-						}
-						continue
+			case textview.Image:
+				if alt := strings.TrimSpace(emoticonAltText(v.Alt, v.Title)); alt != "" {
+					if needSpace {
+						dst = append(dst, textview.Text{Text: " "})
 					}
-					sp.Style.TextDecoration = core.TextDecorationNone
-					sp.Style.TextDecorationColor = 0
-					sp.Style.CornerRadius = radius
-					sp.Style.Background = spoilerBar
-					if spoilerBar != core.CurrentColor {
-						sp.Style.Color = core.SetColor(spoilerBar.Faded(0))
-					} else {
-						sp.Style.Color = 0
-					}
+					dst = append(dst, textview.Text{Text: alt})
+					needSpace = true
 				}
 			case textview.Strong:
-				walkInlines(v.Content, st.Merge(core.Style{FontWeight: core.FontWeightBold}))
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, textview.Strong{Content: sub})
+				}
 			case textview.Emphasis:
-				walkInlines(v.Content, st.Merge(core.Style{FontStyle: core.FontStyleItalic}))
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, textview.Emphasis{Content: sub})
+				}
 			case textview.Strikethrough:
-				walkInlines(v.Content, st.Merge(core.Style{TextDecoration: core.TextDecorationLineThrough}))
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, textview.Strikethrough{Content: sub})
+				}
 			case textview.Underline:
-				walkInlines(v.Content, st.Merge(core.Style{TextDecoration: core.TextDecorationUnderline}))
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, textview.Underline{Content: sub})
+				}
 			case textview.Mark:
-				next := st
-				if v.Color != 0 {
-					next = next.Merge(core.Style{Background: v.Color})
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, textview.Mark{Color: v.Color, Content: sub})
 				}
-				walkInlines(v.Content, next)
 			case textview.Span:
-				next := st
-				if v.Color != 0 {
-					next.Color = v.Color
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, textview.Span{Color: v.Color, Background: v.Background, Content: sub})
 				}
-				if v.Background != 0 {
-					next.Background = v.Background
-				}
-				walkInlines(v.Content, next)
 			case textview.Superscript:
-				walkInlines(v.Content, st.Merge(core.Style{VerticalAlign: core.VerticalAlignSuper}))
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, textview.Superscript{Content: sub})
+				}
 			case textview.Subscript:
-				walkInlines(v.Content, st.Merge(core.Style{VerticalAlign: core.VerticalAlignSub}))
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, textview.Subscript{Content: sub})
+				}
 			case textview.Small:
-				walkInlines(v.Content, st)
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, textview.Small{Content: sub})
+				}
 			case textview.Link:
-				walkInlines(v.Content, st)
-			case textview.Image:
-				appendText(emoticonAltText(v.Alt, v.Title), st)
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, sub...)
+				}
+			case textview.Spoiler:
+				if needSpace {
+					dst = append(dst, textview.Text{Text: " "})
+					needSpace = false
+				}
+				if sub := flattenInlines(v.Content); len(sub) > 0 {
+					dst = append(dst, textview.Spoiler{Reason: v.Reason, Content: sub})
+				}
 			case textview.Custom:
-				switch v.Name {
-				case "mx_emoticon":
-					alt := v.Attributes["alt"]
-					if alt == "" {
-						alt = v.Text
+				if needSpace {
+					dst = append(dst, textview.Text{Text: " "})
+					needSpace = false
+				}
+				if len(v.Content) > 0 {
+					if sub := flattenInlines(v.Content); len(sub) > 0 {
+						v.Content = sub
+						dst = append(dst, v)
 					}
-					src := v.Attributes["src"]
-					if a != nil && emojiEdge > 0 && isMXCReactionKey(src) {
-						appendAttachment(alt, core.Style{VerticalAlign: core.VerticalAlignMiddle}, inlinePreviewEmoji{
-							app:  a,
-							mxc:  id.ContentURIString(src),
-							alt:  alt,
-							edge: emojiEdge,
-						})
-					} else {
-						appendText(alt, st)
-					}
-				case "mx_mention":
-					label := strings.TrimSpace(v.Attributes["label"])
-					if label == "" {
-						label = v.Attributes["user_id"]
-					}
-					appendText(label, st)
-				case "mx_room":
-					label := strings.TrimSpace(v.Attributes["label"])
-					if label == "" {
-						label = v.Attributes["target"]
-					}
-					appendText(label, st)
-				default:
-					if len(v.Content) > 0 {
-						walkInlines(v.Content, st)
-					} else {
-						appendText(v.Text, st)
-					}
+				} else {
+					dst = append(dst, v)
+					needSpace = true
 				}
 			}
 		}
+		return dst
 	}
 
 	var walkBlocks func([]textview.Block)
@@ -396,9 +320,11 @@ func (a *App) singleLineDocSpans(doc textview.Document, baseStyle core.Style, em
 		for _, blk := range blocks {
 			switch b := blk.(type) {
 			case textview.Paragraph:
-				walkInlines(b.Content, baseStyle)
+				out = append(out, flattenInlines(b.Content)...)
 			case textview.Heading:
-				walkInlines(b.Content, baseStyle.Merge(core.Style{FontWeight: core.FontWeightBold}))
+				if sub := flattenInlines(b.Content); len(sub) > 0 {
+					out = append(out, textview.Strong{Content: sub})
+				}
 			case textview.Blockquote:
 				walkBlocks(b.Children)
 			case textview.List:
@@ -406,46 +332,163 @@ func (a *App) singleLineDocSpans(doc textview.Document, baseStyle core.Style, em
 					walkBlocks(it.Children)
 				}
 			case textview.CodeBlock:
-				appendText(b.Code, baseStyle.Merge(core.Style{FontFamily: monoFont}))
+				if fields := strings.Fields(b.Code); len(fields) > 0 {
+					appendSpace()
+					out = append(out, textview.Code{Code: strings.Join(fields, " ")})
+					needSpace = true
+				}
 			case textview.Math:
 				if tex := strings.TrimSpace(b.TeX); tex != "" {
-					appendAttachment("$"+tex+"$", baseStyle, inlinePreviewFormula{source: tex})
+					appendSpace()
+					out = append(out, textview.Math{TeX: tex})
+					needSpace = true
 				}
 			case textview.Table:
 				for _, c := range b.Head {
-					walkInlines(c.Content, baseStyle)
+					out = append(out, flattenInlines(c.Content)...)
 				}
 				for _, row := range b.Rows {
 					for _, c := range row {
-						walkInlines(c.Content, baseStyle)
+						out = append(out, flattenInlines(c.Content)...)
 					}
 				}
 			case textview.Details:
-				walkInlines(b.Summary, baseStyle)
+				out = append(out, flattenInlines(b.Summary)...)
 				walkBlocks(b.Children)
 			case textview.Custom:
 				if len(b.Content) > 0 {
-					walkInlines(b.Content, baseStyle)
+					out = append(out, flattenInlines(b.Content)...)
 				} else if len(b.Children) > 0 {
 					walkBlocks(b.Children)
-				} else {
-					appendText(b.Text, baseStyle)
+				} else if fields := strings.Fields(b.Text); len(fields) > 0 {
+					appendSpace()
+					out = append(out, textview.Text{Text: strings.Join(fields, " ")})
+					needSpace = true
 				}
 			}
 		}
 	}
 
 	walkBlocks(doc.Blocks)
-	return spans
+	if len(out) == 0 {
+		return textview.Document{}
+	}
+	return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: out}}}
 }
 
-// previewRichSpans renders a MessagePreview into single-line rich spans when
-// its formatted HTML is available, falling back to plain text otherwise.
-func (a *App) previewRichSpans(p state.MessagePreview, plain string, bg, fg core.Color, style core.Style, emojiEdge core.Points) []core.Span {
+// previewDocument builds a single-paragraph textview.Document for a
+// MessagePreview, falling back to plain text when no formatted HTML is present.
+func previewDocument(p state.MessagePreview, plain string, bg, fg core.Color) textview.Document {
 	if p.Kind == state.PreviewText && strings.TrimSpace(p.FormattedBody) != "" {
-		if spans := a.singleLineRichSpans(p.FormattedBody, bg, fg, style, emojiEdge); len(spans) > 0 {
-			return spans
+		doc := flattenDocument(readableDocumentColors(rewriteDocumentLinks(parseMatrixHTML(p.FormattedBody)), bg, fg))
+		if len(doc.Blocks) > 0 {
+			return doc
 		}
 	}
-	return []core.Span{{Content: plain, Style: style}}
+	if plain == "" {
+		return textview.Document{}
+	}
+	return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: []textview.Inline{textview.Text{Text: plain}}}}}
+}
+
+// prependInline prepends prefix to the first paragraph of doc.
+func prependInline(doc textview.Document, prefix textview.Inline) textview.Document {
+	if len(doc.Blocks) == 0 {
+		return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: []textview.Inline{prefix}}}}
+	}
+	if p, ok := doc.Blocks[0].(textview.Paragraph); ok {
+		inlines := make([]textview.Inline, 0, 1+len(p.Content))
+		inlines = append(inlines, prefix)
+		inlines = append(inlines, p.Content...)
+		doc.Blocks[0] = textview.Paragraph{Content: inlines}
+	}
+	return doc
+}
+
+func (a *App) previewCustomSpan(c textview.Custom, emojiEdge core.Points) core.Span {
+	switch c.Name {
+	case "preview_sender":
+		return core.Span{
+			Content: c.Text,
+			Style: core.Style{
+				FontWeight: core.FontWeightSemibold,
+				Color:      a.roles().Text,
+			},
+		}
+	case "mx_emoticon":
+		alt := c.Attributes["alt"]
+		if alt == "" {
+			alt = c.Text
+		}
+		src := c.Attributes["src"]
+		if a != nil && emojiEdge > 0 && isMXCReactionKey(src) {
+			return core.Span{
+				Content: alt,
+				Style:   core.Style{VerticalAlign: core.VerticalAlignMiddle},
+				Attachment: inlinePreviewEmoji{
+					app:  a,
+					mxc:  id.ContentURIString(src),
+					alt:  alt,
+					edge: emojiEdge,
+				},
+			}
+		}
+		return core.Span{Content: alt}
+	case "mx_mention":
+		label := strings.TrimSpace(c.Attributes["label"])
+		if label == "" {
+			label = c.Attributes["user_id"]
+		}
+		return core.Span{Content: label}
+	case "mx_room":
+		label := strings.TrimSpace(c.Attributes["label"])
+		if label == "" {
+			label = c.Attributes["target"]
+		}
+		return core.Span{Content: label}
+	default:
+		return core.Span{Content: c.Text}
+	}
+}
+
+// previewTextView renders a flattened textview.Document on at most maxLines
+// lines via nsgo's textview.TextView + provided nsgo-rich plugins, with
+// PointerEventsNone so clicks pass through to the enclosing row.
+func (a *App) previewTextView(
+	docFunc func() textview.Document,
+	maxLines int,
+	rootStyle func() core.Style,
+	emojiEdge core.Points,
+) core.Node {
+	return textview.TextView{
+		DocumentFunc: docFunc,
+		MaxLines:     maxLines,
+		CustomSpan: func(c textview.Custom) core.Span {
+			return a.previewCustomSpan(c, emojiEdge)
+		},
+		StyleOf: func(part textview.Part) core.Style {
+			switch part {
+			case textview.PartRoot:
+				s := rootStyle()
+				s.PointerEvents = core.PointerEventsNone
+				return s
+			case textview.PartStrong:
+				return core.Style{FontWeight: core.FontWeightBold}
+			case textview.PartEmphasis:
+				return core.Style{FontStyle: core.FontStyleItalic}
+			case textview.PartStrikethrough:
+				return core.Style{TextDecoration: core.TextDecorationLineThrough}
+			case textview.PartUnderline:
+				return core.Style{TextDecoration: core.TextDecorationUnderline}
+			case textview.PartCode, textview.PartKeyboard:
+				return core.Style{FontFamily: a.effectiveMonoFontFamily()}
+			case textview.PartMark:
+				return core.Style{Background: a.roles().Selection}
+			case textview.PartSpoiler:
+				return core.Style{Background: a.roles().FillStrong, CornerRadius: uiPt(4)}
+			default:
+				return core.Style{}
+			}
+		},
+	}
 }

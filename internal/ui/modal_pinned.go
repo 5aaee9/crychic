@@ -8,6 +8,7 @@ import (
 	"crychic/internal/state"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -115,17 +116,18 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 													},
 												},
 											},
-											core.Text{
-												SpansFunc: func() []core.Span {
+											a.previewTextView(
+												func() textview.Document {
 													msgs := locales.For(cx)
 													p := a.roles()
-													return a.previewRichSpans(item.Preview, formatPinnedSnippet(msgs, item), p.Card, p.TextSecondary, core.Style{}, uiPt(16))
+													return previewDocument(item.Preview, formatPinnedSnippet(msgs, item), p.Card, p.TextSecondary)
 												},
-												MaxLines: 2,
-												StyleFunc: func() core.Style {
+												2,
+												func() core.Style {
 													return core.Style{FontSize: uiPt(13), Color: a.roles().Text}
 												},
-											},
+												uiPt(16),
+											),
 										},
 									},
 									trailing,

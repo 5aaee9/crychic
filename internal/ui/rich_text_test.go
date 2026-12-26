@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base/textview"
-	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -60,31 +59,64 @@ func TestParseMatrixHTMLMath(t *testing.T) {
 	}
 }
 
-func TestSingleLineRichSpans(t *testing.T) {
-	a := &App{}
-	html := `<p><b>Bold</b> <del>strike</del> <span data-mx-maths="e^{i\pi}+1=0">e^{i\pi}+1=0</span> <img data-mx-emoticon src="mxc://example.org/cat" alt=":cat:"/> <span data-mx-spoiler>secret</span></p>`
-	spans := a.singleLineRichSpans(html, 0, 0, core.Style{}, 16)
+func TestFlattenDocumentForPreview(t *testing.T) {
+	html := `<p><b>Bold</b> <del>strike</del> <span data-mx-maths="e^{i\pi}+1=0">e^{i\pi}+1=0</span></p><p><img data-mx-emoticon src="mxc://example.org/cat" alt=":cat:"/> <span data-mx-spoiler>secret</span></p>`
+	doc := flattenDocument(rewriteDocumentLinks(parseMatrixHTML(html)))
+	if len(doc.Blocks) != 1 {
+		t.Fatalf("flattened blocks = %d, want 1", len(doc.Blocks))
+	}
+	p, ok := doc.Blocks[0].(textview.Paragraph)
+	if !ok {
+		t.Fatalf("block[0] = %T, want Paragraph", doc.Blocks[0])
+	}
 	var hasBold, hasStrike, hasMath, hasEmoji, hasSpoiler bool
-	for _, sp := range spans {
-		if sp.Content == "Bold" && sp.Style.FontWeight == core.FontWeightBold {
+	for _, in := range p.Content {
+		switch v := in.(type) {
+		case textview.Strong:
 			hasBold = true
-		}
-		if sp.Content == " strike" && sp.Style.TextDecoration == core.TextDecorationLineThrough {
+		case textview.Strikethrough:
 			hasStrike = true
-		}
-		if fv, ok := sp.Attachment.(inlinePreviewFormula); ok && fv.source == `e^{i\pi}+1=0` {
-			hasMath = true
-		}
-		if em, ok := sp.Attachment.(inlinePreviewEmoji); ok && em.mxc == "mxc://example.org/cat" && em.edge == 16 {
-			hasEmoji = true
-		}
-		if sp.Content == "secret" && sp.Style.Background != 0 && sp.Style.CornerRadius > 0 {
+		case textview.Math:
+			if v.TeX == `e^{i\pi}+1=0` && !v.Display {
+				hasMath = true
+			}
+		case textview.Custom:
+			if v.Name == "mx_emoticon" && v.Attributes["src"] == "mxc://example.org/cat" {
+				hasEmoji = true
+			}
+		case textview.Spoiler:
 			hasSpoiler = true
 		}
 	}
 	if !hasBold || !hasStrike || !hasMath || !hasEmoji || !hasSpoiler {
-		t.Fatalf("missing expected spans in %#v (bold=%v strike=%v math=%v emoji=%v spoiler=%v)",
-			spans, hasBold, hasStrike, hasMath, hasEmoji, hasSpoiler)
+		t.Fatalf("missing expected inlines in %#v (bold=%v strike=%v math=%v emoji=%v spoiler=%v)",
+			p.Content, hasBold, hasStrike, hasMath, hasEmoji, hasSpoiler)
+	}
+}
+
+func TestPlainMarkdownTopicFlatten(t *testing.T) {
+	doc := flattenDocument(topicDocument(matrix.RoomTopic{Plain: "~~strike~~ and `/issue` and $E=mc^2$"}, 0, 0))
+	if len(doc.Blocks) != 1 {
+		t.Fatalf("flattened topic blocks = %d, want 1", len(doc.Blocks))
+	}
+	p := doc.Blocks[0].(textview.Paragraph)
+	var hasStrike, hasCode, hasMath bool
+	for _, in := range p.Content {
+		switch v := in.(type) {
+		case textview.Strikethrough:
+			hasStrike = true
+		case textview.Code:
+			if v.Code == "/issue" {
+				hasCode = true
+			}
+		case textview.Math:
+			if v.TeX == "E=mc^2" {
+				hasMath = true
+			}
+		}
+	}
+	if !hasStrike || !hasCode || !hasMath {
+		t.Fatalf("plain markdown topic inlines = %#v (strike=%v code=%v math=%v)", p.Content, hasStrike, hasCode, hasMath)
 	}
 }
 
@@ -173,7 +205,7 @@ func TestSidebarPreviewKeepsMathCutAfterRoomUpdate(t *testing.T) {
 		t.Fatal("wide formula attachment was not cut by MaxLines: 1")
 	}
 
-	// Trigger a room update so SpansFunc re-runs with the same preview.
+	// Trigger a room update so DocumentFunc re-runs with the same preview.
 	st.WithLock(func(s *state.Store) {
 		s.Rooms["!dm:example.org"].SortingTimestamp = time.Date(2026, 12, 26, 15, 43, 0, 0, time.UTC)
 		s.RebuildSpacesLocked()
@@ -190,26 +222,5 @@ func TestSidebarPreviewKeepsMathCutAfterRoomUpdate(t *testing.T) {
 	}
 	if !el.Children[0].Style.Hidden {
 		t.Fatalf("after room update: cut attachment became visible at %+v", el.Children[0].Bounds())
-	}
-}
-
-func TestPlainMarkdownTopicSingleLineSpans(t *testing.T) {
-	a := &App{}
-	doc := topicDocument(matrix.RoomTopic{Plain: "~~strike~~ and `/issue` and $E=mc^2$"}, 0, 0)
-	spans := a.singleLineDocSpans(doc, core.Style{}, 16)
-	var hasStrike, hasCode, hasMath bool
-	for _, sp := range spans {
-		if sp.Content == "strike" && sp.Style.TextDecoration == core.TextDecorationLineThrough {
-			hasStrike = true
-		}
-		if sp.Content == " /issue" && sp.Style.FontFamily == core.FontMonospace {
-			hasCode = true
-		}
-		if fv, ok := sp.Attachment.(inlinePreviewFormula); ok && fv.source == "E=mc^2" {
-			hasMath = true
-		}
-	}
-	if !hasStrike || !hasCode || !hasMath {
-		t.Fatalf("plain markdown topic spans = %#v (strike=%v code=%v math=%v)", spans, hasStrike, hasCode, hasMath)
 	}
 }

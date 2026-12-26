@@ -492,28 +492,27 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 									}
 								},
 							},
-							core.Text{
-								SpansFunc: func() []core.Span {
+							a.previewTextView(
+								func() textview.Document {
 									pm, _, _ := currentPin()
 									msgs := locales.For(cx)
 									p := a.roles()
 									snippet := formatPinnedSnippet(msgs, pm)
-									bodySpans := a.previewRichSpans(pm.Preview, snippet, p.Sidebar, p.TextMuted, core.Style{}, uiPt(16))
+									doc := previewDocument(pm.Preview, snippet, p.Sidebar, p.TextMuted)
 									if pm.SenderName != "" && snippet != "" {
-										out := make([]core.Span, 0, 1+len(bodySpans))
-										out = append(out, core.Span{Content: msgs.PreviewSenderColon(pm.SenderName)})
-										return append(out, bodySpans...)
+										doc = prependInline(doc, textview.Text{Text: msgs.PreviewSenderColon(pm.SenderName)})
 									}
-									return bodySpans
+									return doc
 								},
-								MaxLines: 1,
-								StyleFunc: func() core.Style {
+								1,
+								func() core.Style {
 									return core.Style{
 										FontSize: uiPt(12.5),
 										Color:    a.roles().TextMuted,
 									}
 								},
-							},
+								uiPt(16),
+							),
 						},
 					},
 					// View all pinned messages button (when > 1 pinned)
