@@ -252,6 +252,21 @@ func TestChatJumpSlideFocusedContextLoad(t *testing.T) {
 	if got := a.chatView.jumpSlide.ghostSig.GetUntracked().Dir; got != -1 {
 		t.Fatalf("earlier pinned /context jump dir = %d, want -1 (upward)", got)
 	}
+
+	// A follow-up store update for the same focused session (e.g. LoadingOlder
+	// or reply metadata arriving) must NOT cancel the in-flight slide.
+	st.WithLock(func(s *state.Store) {
+		if ft := s.FocusedTimelines[rid]; ft != nil {
+			ft.LoadingOlder = true
+			s.TimelineRev[rid]++
+		}
+	})
+	a.rev.Update(func(n uint64) uint64 { return n + 1 })
+	app.Advance(0)
+	if !a.chatView.jumpSlide.active() {
+		t.Fatal("same-session focused store update must not cancel active jump slide")
+	}
+
 	app.Advance(chatJumpSlideMaxDuration)
 	if a.chatView.jumpSlide.active() {
 		t.Fatal("expected /context ghost jump slide to finish and clear")

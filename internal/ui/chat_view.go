@@ -1511,7 +1511,7 @@ func (v *chatView) ApplyModel(cx *core.Scope, model *chatTimelineModel) {
 				highlightTarget = target
 			}
 		}
-		if !ghostSnap.Active {
+		if switched && !ghostSnap.Active {
 			v.cancelJumpSlide()
 		}
 		v.installModelWith(model, chatInstallOpts{initialPin: pin, setUserMoved: pin != nil})
