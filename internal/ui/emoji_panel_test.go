@@ -430,3 +430,22 @@ func TestDeleteLastDraftToken(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterRecentUnicodeEmojisDropsMXCAndUnknownStrings(t *testing.T) {
+	got := filterRecentUnicodeEmojis([]string{
+		"mxc://example.org/custom1",
+		"😀",
+		":blobcat:",
+		"👋🏽",
+		"😀",
+		"https://example.org/foo",
+		"",
+		"not an emoji",
+	}, nil)
+	if len(got) != 2 || got[0].Emoji != "😀" || got[1].Emoji != "👋🏽" {
+		t.Fatalf("filterRecentUnicodeEmojis = %+v, want [😀 👋🏽]", got)
+	}
+	if empty := filterRecentUnicodeEmojis([]string{"mxc://example.org/only-custom"}, nil); len(empty) != 0 {
+		t.Fatalf("filterRecentUnicodeEmojis(mxc only) = %+v, want empty", empty)
+	}
+}

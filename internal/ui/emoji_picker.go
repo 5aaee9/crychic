@@ -229,7 +229,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 
 	// Unicode Emoji Tab (owned by Crychic using nsgo/base emoji data)
 	emojiTab := func(tabCx *core.Scope) core.Node {
-		hasRecent := len(recentEmoji) > 0
+		hasRecent := len(filterRecentUnicodeEmojis(recentEmoji, nil)) > 0
 		initialCat := parseEmojiCategory(a.prefsStore.Get().LastEmojiCategory)
 		if initialCat == base.EmojiRecent && !hasRecent {
 			initialCat = base.EmojiSmileys

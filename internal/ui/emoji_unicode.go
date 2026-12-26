@@ -21,6 +21,30 @@ type unicodeEmojiRow struct {
 	items    []base.Emoji
 }
 
+func filterRecentUnicodeEmojis(recent []string, langs []string) []base.Emoji {
+	if len(recent) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(recent))
+	out := make([]base.Emoji, 0, len(recent))
+	for _, s := range recent {
+		if s == "" {
+			continue
+		}
+		em, ok := base.EmojiByString(s, langs...)
+		if !ok {
+			continue
+		}
+		if _, dup := seen[em.Emoji]; dup {
+			continue
+		}
+		seen[em.Emoji] = struct{}{}
+		em.Category = base.EmojiRecent
+		out = append(out, em)
+	}
+	return out
+}
+
 func buildUnicodeEmojiRows(recent []string, query string, langs []string, cols int) []unicodeEmojiRow {
 	if cols < 1 {
 		cols = 8
@@ -43,33 +67,19 @@ func buildUnicodeEmojiRows(recent []string, query string, langs []string, cols i
 	}
 
 	var rows []unicodeEmojiRow
-	if len(recent) > 0 {
-		recentItems := make([]base.Emoji, 0, len(recent))
-		for _, s := range recent {
-			if s == "" {
-				continue
-			}
-			if em, ok := base.EmojiByString(s, langs...); ok {
-				em.Category = base.EmojiRecent
-				recentItems = append(recentItems, em)
-			} else {
-				recentItems = append(recentItems, base.Emoji{Emoji: s, Category: base.EmojiRecent})
-			}
-		}
-		if len(recentItems) > 0 {
+	if recentItems := filterRecentUnicodeEmojis(recent, langs); len(recentItems) > 0 {
+		rows = append(rows, unicodeEmojiRow{
+			key:      "hdr:recent",
+			category: base.EmojiRecent,
+			isHeader: true,
+		})
+		for i := 0; i < len(recentItems); i += cols {
+			end := min(i+cols, len(recentItems))
 			rows = append(rows, unicodeEmojiRow{
-				key:      "hdr:recent",
+				key:      "recent:" + strconv.Itoa(i/cols),
 				category: base.EmojiRecent,
-				isHeader: true,
+				items:    recentItems[i:end],
 			})
-			for i := 0; i < len(recentItems); i += cols {
-				end := min(i+cols, len(recentItems))
-				rows = append(rows, unicodeEmojiRow{
-					key:      "recent:" + strconv.Itoa(i/cols),
-					category: base.EmojiRecent,
-					items:    recentItems[i:end],
-				})
-			}
 		}
 	}
 
