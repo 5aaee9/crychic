@@ -8,7 +8,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -48,11 +47,14 @@ func (a *App) userPropertiesDialog(cx *core.Scope) core.Node {
 			}()
 		})
 	})
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.userPropsID.Get() != "" },
+	closePopup := func() { a.userPropsID.Set("") }
+	loading := func() bool { return a.userPropsID.Get() != "" && source.Get() == "" && loadErr.Get() == "" }
+	showLoading := delayedIndicator(cx, loading)
+	popup := a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.userPropsID.Get() != "" && !loading() },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
-				a.userPropsID.Set("")
+				closePopup()
 			}
 		},
 		TitleFunc:        func() string { return locales.ModalUserPropsTitle(cx) },
@@ -75,18 +77,10 @@ func (a *App) userPropertiesDialog(cx *core.Scope) core.Node {
 							return core.View{
 								Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
 								Children: []core.Node{
-									core.Show{
-										When: func() bool { return loadErr.Get() != "" },
-										Then: func(cx *core.Scope) core.Node {
-											return core.Text{
-												ContentFunc: func() string { return loadErr.Get() },
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
-												},
-											}
-										},
-										Else: func(*core.Scope) core.Node {
-											return nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return a.roles().Accent }}
+									core.Text{
+										ContentFunc: func() string { return loadErr.Get() },
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
 										},
 									},
 								},
@@ -103,7 +97,13 @@ func (a *App) userPropertiesDialog(cx *core.Scope) core.Node {
 					a.showToast(locales.SourceCopied(cx))
 				}
 			}),
-			a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonSuggested, func() { a.userPropsID.Set("") }),
+			a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonSuggested, closePopup),
 		},
+	})
+	return a.modalWithLoading(cx, popup, loadingOverlaySpec{
+		When:     showLoading,
+		Label:    func() string { return locales.ModalLoading(cx) },
+		OnCancel: closePopup,
+		TestID:   "user-props-loading",
 	})
 }

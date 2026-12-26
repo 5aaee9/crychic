@@ -186,8 +186,19 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	ps := newProfileScroll(cx)
 	userBanner := core.NewSignal[id.ContentURIString](cx, "")
 	bannerUser := core.NewSignal[id.UserID](cx, "")
+	profilePending := core.NewSignal(cx, false)
 	var scrollRef core.Ref
 	var mutualCancel context.CancelFunc
+	var profileCancel context.CancelFunc
+	var profileSeq uint64
+	cancelProfileFetch := func() {
+		profileSeq++
+		if profileCancel != nil {
+			profileCancel()
+			profileCancel = nil
+		}
+		profilePending.Set(false)
+	}
 
 	getUser := func() *matrix.UserDetails {
 		return a.userDetailsData.Get()
@@ -247,6 +258,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			// Keep displayed state intact while the dialog fades out; reset on
 			// next open so the scrolled card does not jump back to the top.
 			cancelMutualFetch()
+			cancelProfileFetch()
 			needsFresh = true
 			return
 		}
@@ -263,6 +275,28 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		}
 		ps.reset()
 		devicesExpanded.Set(false)
+
+		cancelProfileFetch()
+		fetchSeq := profileSeq
+		var fetchCtx context.Context
+		if a.matrix != nil {
+			var cancel context.CancelFunc
+			fetchCtx, cancel = context.WithTimeout(context.Background(), 3*time.Second)
+			profileCancel = cancel
+		} else {
+			fetchCtx = context.Background()
+		}
+		pendingCount := 0
+		finishProfilePart := func() {
+			if profileSeq != fetchSeq || pendingCount <= 0 {
+				return
+			}
+			pendingCount--
+			if pendingCount == 0 {
+				profilePending.Set(false)
+			}
+		}
+
 		if bannerUser.GetUntracked() != uid {
 			bannerUser.Set(uid)
 			initial := a.knownUserBanner(uid)
@@ -271,13 +305,15 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			}
 			userBanner.Set(initial)
 			if a.matrix != nil {
+				pendingCount++
 				svc := a.matrix
 				go func() {
-					banner, err := getUserBanner(context.Background(), svc, uid)
+					banner, err := getUserBanner(fetchCtx, svc, uid)
 					cx.Post(func() {
 						if err == nil && a.userDetailsID.GetUntracked() == uid {
 							userBanner.Set(banner)
 						}
+						finishProfilePart()
 					})
 				}()
 			}
@@ -292,19 +328,23 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			}
 			userTZ.Set(initialTZ)
 			if a.matrix != nil || a.getUserTimeZoneFn != nil {
+				track := a.matrix != nil
+				if track {
+					pendingCount++
+				}
 				svc := a.matrix
 				go func() {
-					tz, err := a.getUserTimeZone(context.Background(), svc, uid)
+					tz, err := a.getUserTimeZone(fetchCtx, svc, uid)
 					cx.Post(func() {
-						if a.userDetailsID.GetUntracked() != uid {
-							return
-						}
-						if err == nil {
+						if a.userDetailsID.GetUntracked() == uid && err == nil {
 							if _, ok := matrix.ParseTimeZone(tz); ok {
 								userTZ.Set(tz)
 							} else {
 								userTZ.Set("")
 							}
+						}
+						if track {
+							finishProfilePart()
 						}
 					})
 				}()
@@ -321,24 +361,33 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			}
 			userBio.Set(initialBio)
 			if a.matrix != nil || a.getUserBioFn != nil {
+				track := a.matrix != nil
+				if track {
+					pendingCount++
+				}
 				svc := a.matrix
 				go func() {
-					bio, err := a.getUserBio(context.Background(), svc, uid)
+					bio, err := a.getUserBio(fetchCtx, svc, uid)
 					cx.Post(func() {
-						if a.userDetailsID.GetUntracked() != uid {
-							return
-						}
-						if err != nil {
-							if !errors.Is(err, mxerr.ErrClientUnavailable) {
-								profileUnavailable.Set(true)
+						if a.userDetailsID.GetUntracked() == uid {
+							if err != nil {
+								if !errors.Is(err, mxerr.ErrClientUnavailable) {
+									profileUnavailable.Set(true)
+								}
+							} else {
+								profileUnavailable.Set(false)
+								userBio.Set(bio)
 							}
-							return
 						}
-						profileUnavailable.Set(false)
-						userBio.Set(bio)
+						if track {
+							finishProfilePart()
+						}
 					})
 				}()
 			}
+		}
+		if pendingCount > 0 {
+			profilePending.Set(true)
 		}
 		if a.matrix == nil {
 			encInfo.Set(nil)
@@ -438,6 +487,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 
 	closePopup := func() {
 		cancelMutualFetch()
+		cancelProfileFetch()
 		a.userDetailsID.Set("")
 	}
 
@@ -519,8 +569,12 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		},
 	}
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.userDetailsID.Get() != "" },
+	showProfileLoading := delayedIndicator(cx, func() bool {
+		return a.userDetailsID.Get() != "" && profilePending.Get()
+	})
+
+	popup := a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.userDetailsID.Get() != "" && !profilePending.Get() },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
 				closePopup()
@@ -1409,5 +1463,11 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 				},
 			},
 		},
+	})
+	return a.modalWithLoading(cx, popup, loadingOverlaySpec{
+		When:     showProfileLoading,
+		Label:    func() string { return locales.UserLoadingProfile(cx) },
+		OnCancel: closePopup,
+		TestID:   "user-details-loading",
 	})
 }

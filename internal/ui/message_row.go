@@ -777,7 +777,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 													if !slot.inThread {
 														from = m.EventID
 													}
-													a.jumpToMessageFrom(m.RoomID, m.ReplyTo.EventID, from)
+													a.jumpToMessageFromWithSource(m.RoomID, m.ReplyTo.EventID, from, jumpSourceReply)
 												}
 											},
 											StyleFunc: func() core.Style {

@@ -73,7 +73,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 										LabelFunc: func() string { return locales.ChatJumpToPinned(cx) },
 										OnPress: func(core.PressEvent) {
 											closeDialog()
-											a.jumpToMessage(rid, item.EventID)
+											a.jumpToMessageWithSource(rid, item.EventID, jumpSourcePinned)
 										},
 										Style: core.Style{
 											FlexGrow:   1,

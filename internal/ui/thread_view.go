@@ -72,6 +72,9 @@ func (a *App) hasHigherPriorityBack(cx *core.Scope) bool {
 	if a.threadPageOpen() {
 		return true
 	}
+	if a.chatView != nil && a.chatView.IsJumpLoading() {
+		return true
+	}
 	return a.chatView != nil && a.chatView.CanJumpBack()
 }
 
@@ -135,6 +138,9 @@ func (a *App) handleBack(cx *core.Scope) bool {
 func (a *App) escapeChat() bool {
 	if a.threadPageOpen() {
 		a.closeThread()
+		return true
+	}
+	if a.chatView != nil && a.chatView.CancelJump() {
 		return true
 	}
 	if a.chatView.JumpBack() {
@@ -400,56 +406,68 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
 		Children: []core.Node{
-			core.Scroll{
-				TestID:        "thread-timeline-scroll",
-				Ref:           scrollRef,
-				AnchorContent: true,
-				OnLayout: func(b core.Bounds) {
-					threadViewportW.Set(b.Size.Width)
-					finishScale()
-				},
-				OnScrollDragStart: func(core.ScrollEvent) {
-					dragging = true
-					followScale = false
-				},
-				OnScrollDragEnd: func(core.ScrollEvent) { dragging = false },
-				Style:           core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-				OnScroll: func(ev core.ScrollEvent) {
-					nearBottom = ev.ContentSize.Height-ev.Offset.Y-ev.Size.Height < uiPt(48)
-					if !ev.Stale {
-						followScale = false
-					}
-					markRead(a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked(), lastMsgs)
-					if ev.Offset.Y < uiPt(200) {
-						loadOlder()
-					}
-				},
+			core.View{
+				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Position: core.Relative},
 				Children: []core.Node{
-					core.View{
-						OnLayout: func(core.Bounds) { finishScale() },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:      core.Pct(100),
-								Padding:    core.Edges{Top: uiPt(8), Bottom: uiPt(8)},
-								FontFamily: a.effectiveChatFontFamily(),
+					core.Scroll{
+						TestID:        "thread-timeline-scroll",
+						Ref:           scrollRef,
+						AnchorContent: true,
+						OnLayout: func(b core.Bounds) {
+							threadViewportW.Set(b.Size.Width)
+							finishScale()
+						},
+						OnScrollDragStart: func(core.ScrollEvent) {
+							dragging = true
+							followScale = false
+						},
+						OnScrollDragEnd: func(core.ScrollEvent) { dragging = false },
+						Style:           core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+						OnScroll: func(ev core.ScrollEvent) {
+							nearBottom = ev.ContentSize.Height-ev.Offset.Y-ev.Size.Height < uiPt(48)
+							if !ev.Stale {
+								followScale = false
+							}
+							markRead(a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked(), lastMsgs)
+							if ev.Offset.Y < uiPt(200) {
+								loadOlder()
 							}
 						},
 						Children: []core.Node{
-							core.Show{
-								When: func() bool { return thread.Get().loadingOlder },
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style:    core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, uiPt(8))},
-										Children: []core.Node{nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextMuted }}},
+							core.View{
+								OnLayout: func(core.Bounds) { finishScale() },
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Width:      core.Pct(100),
+										Padding:    core.Edges{Top: uiPt(8), Bottom: uiPt(8)},
+										FontFamily: a.effectiveChatFontFamily(),
 									}
 								},
+								Children: []core.Node{
+									core.Show{
+										When: func() bool { return thread.Get().loadingOlder },
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style:    core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, uiPt(8))},
+												Children: []core.Node{nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextMuted }}},
+											}
+										},
+									},
+									core.Each(groups.Get, func(g threadGroup) string { return g.Key },
+										func(gcx *core.Scope, item func() threadGroup, _ func() int) core.Node {
+											return a.threadMessageGroup(gcx, item, rowSlots, heads, highlighter)
+										}),
+								},
 							},
-							core.Each(groups.Get, func(g threadGroup) string { return g.Key },
-								func(gcx *core.Scope, item func() threadGroup, _ func() int) core.Node {
-									return a.threadMessageGroup(gcx, item, rowSlots, heads, highlighter)
-								}),
 						},
 					},
+					a.floatingLoadingOverlay(cx, loadingOverlaySpec{
+						When: delayedIndicator(cx, func() bool {
+							return a.threadRoot.Get() != "" && thread.Get().session == 0 && len(groups.Get()) == 0
+						}),
+						Label:  func() string { return locales.ChatJumpingToDate(cx) },
+						TestID: "thread-loading",
+					}),
 				},
 			},
 			core.Show{When: sendBlocked.Get, Then: a.sendBlockedBanner("thread-send-blocked-banner")},

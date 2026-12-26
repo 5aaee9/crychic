@@ -12,7 +12,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -459,10 +458,12 @@ func (a *App) previewTimelineStatus(cx *core.Scope) core.Node {
 				}),
 			}}
 		case h.loading || h.older != "":
-			return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: uiPt(10)}, Children: []core.Node{
-				nsui.Spinner{Size: uiPt(24), LineWidth: uiPt(2.4), Tint: func() core.Color { return a.roles().Accent }},
-				core.Text{ContentFunc: func() string { return locales.PreviewHistoryLoading(cx) }, StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted} }},
-			}}
+			return core.View{
+				Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+				Children: []core.Node{
+					a.floatingLoadingCard(cx, func() string { return locales.PreviewHistoryLoading(cx) }, "preview-history-loading", nil),
+				},
+			}
 		default:
 			return a.adwStatusPageFunc(cx, lucide.MessageCircle, func() string { return locales.PreviewHistoryEmpty(cx) }, blank)
 		}

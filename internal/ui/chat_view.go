@@ -252,6 +252,7 @@ type chatView struct {
 	anchorLoadingGen uint64
 	jumpSeq          uint64
 	jumpCancel       context.CancelFunc
+	jumpLoading      chatJumpSource
 
 	// divider is the unread divider frozen when the user entered dividerRoom.
 	divider     chatUnreadDivider
@@ -312,6 +313,7 @@ type chatView struct {
 	awayFromBottomSig *core.Signal[bool]
 	restoredSig       *core.Signal[bool]
 	jumpBackTopSig    *core.Signal[chatJumpBackTop]
+	jumpLoadingSig    *core.Signal[chatJumpSource]
 	// motionHeldSig is true while a pointer drag or scroll momentum is active.
 	// Store splices and async row expansions (translations, link previews) wait
 	// until motion settles so nothing fights drag or momentum velocity.
@@ -396,6 +398,7 @@ func (v *chatView) ResetForAccountSwitch() {
 	v.rowSlots = make(map[string]*chatRowSlot)
 	v.mu.Unlock()
 	v.cancelJumpSlide()
+	v.syncJumpLoading()
 	v.syncMotionHeld(false)
 	if cancel != nil {
 		cancel()
@@ -418,6 +421,7 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.awayFromBottomSig = core.NewSignal(cx, false)
 	v.restoredSig = core.NewSignal(cx, true)
 	v.jumpBackTopSig = core.NewSignal(cx, chatJumpBackTop{})
+	v.jumpLoadingSig = core.NewSignal(cx, jumpSourceNone)
 	v.motionHeldSig = core.NewSignal(cx, false)
 	v.dayPill = newChatDayPill(cx)
 	v.jumpSlide = newChatJumpSlide(cx)
@@ -643,6 +647,7 @@ func (v *chatView) syncAwayFromBottom() {
 
 func (v *chatView) cancelJumpLocked() {
 	v.jumpSeq++
+	v.jumpLoading = jumpSourceNone
 	v.markerFocusPending = false
 	v.anchorFocusPending = false
 	v.anchorFocusOffset = 0
@@ -1241,6 +1246,7 @@ func (v *chatView) resetForRoom(nextRoomID id.RoomID, publish bool) {
 	prof := v.prof
 	v.mu.Unlock()
 	v.cancelJumpSlide()
+	v.syncJumpLoading()
 	v.syncMotionHeld(false)
 	prof.OnRoomReset(string(nextRoomID))
 	v.syncJumpBackTop()
@@ -2864,6 +2870,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 		return
 	}
 	v.cancelJumpSlide()
+	v.syncJumpLoading()
 	v.syncJumpBackTop()
 	if !pillDay.IsZero() {
 		v.dayPill.Show(pillDay)
@@ -2961,6 +2968,7 @@ func (v *chatView) OnDragStart(roomID id.RoomID) {
 	}
 	v.mu.Unlock()
 	v.cancelJumpSlide()
+	v.syncJumpLoading()
 	v.syncMotionHeld(true)
 }
 
@@ -3619,14 +3627,25 @@ func (v *chatView) Mode() chatScrollMode {
 // jumpToMessage shows eventID: in its thread when it is a thread event, else
 // in the main timeline.
 func (a *App) jumpToMessage(roomID id.RoomID, eventID id.EventID) {
-	a.jumpToMessageFrom(roomID, eventID, "")
+	a.jumpToMessageFromWithSource(roomID, eventID, "", jumpSourceMessage)
+}
+
+func (a *App) jumpToMessageWithSource(roomID id.RoomID, eventID id.EventID, source chatJumpSource) {
+	a.jumpToMessageFromWithSource(roomID, eventID, "", source)
 }
 
 // jumpToMessageFrom shows eventID and records fromEventID as the jump-back
 // origin when navigating within the main timeline.
 func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventID) {
+	a.jumpToMessageFromWithSource(roomID, eventID, fromEventID, jumpSourceMessage)
+}
+
+func (a *App) jumpToMessageFromWithSource(roomID id.RoomID, eventID, fromEventID id.EventID, source chatJumpSource) {
 	if roomID == "" || eventID == "" {
 		return
+	}
+	if source == jumpSourceNone {
+		source = jumpSourceMessage
 	}
 	if !a.isKnownRoom(roomID) && a.previewFor(roomID) == nil {
 		a.scopeMu.RLock()
@@ -3636,7 +3655,7 @@ func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventI
 		return
 	}
 	if a.matrix == nil || a.previewFor(roomID) != nil {
-		a.chatView.JumpToMessageFrom(roomID, eventID, fromEventID)
+		a.chatView.JumpToMessageWithSource(roomID, eventID, fromEventID, source)
 		return
 	}
 	var inOpenThread bool
@@ -3654,10 +3673,28 @@ func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventI
 	cx := a.rootCx
 	a.scopeMu.RUnlock()
 	svc := a.matrix
+	reqCtx, cancel := context.WithCancel(context.Background())
+	a.chatView.mu.Lock()
+	a.chatView.cancelJumpLocked()
+	seq := a.chatView.jumpSeq
+	a.chatView.jumpCancel = cancel
+	a.chatView.jumpLoading = source
+	a.chatView.mu.Unlock()
+	a.chatView.syncJumpLoading()
+
 	go func() {
-		root, err := svc.ThreadRootOf(context.Background(), roomID, eventID)
+		defer cancel()
+		root, err := svc.ThreadRootOf(reqCtx, roomID, eventID)
 		post := func() {
-			if a.matrix != svc {
+			a.chatView.mu.Lock()
+			stillCurrent := a.chatView.jumpSeq == seq
+			if stillCurrent {
+				a.chatView.jumpCancel = nil
+				a.chatView.jumpLoading = jumpSourceNone
+			}
+			a.chatView.mu.Unlock()
+			a.chatView.syncJumpLoading()
+			if !stillCurrent || a.matrix != svc {
 				return
 			}
 			if _, ignored := mxerr.IgnoredSender(err); ignored {
@@ -3665,7 +3702,7 @@ func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventI
 				return
 			}
 			if root == "" {
-				a.chatView.JumpToMessageFrom(roomID, eventID, fromEventID)
+				a.chatView.JumpToMessageWithSource(roomID, eventID, fromEventID, source)
 				return
 			}
 			a.openThread(roomID, root)

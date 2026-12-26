@@ -9,7 +9,6 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
 )
@@ -90,8 +89,10 @@ func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialo
 	if testID == "" {
 		testID = "source-list"
 	}
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return spec.Target() != nil },
+	loading := func() bool { return spec.Target() != nil && data.Get() == nil && loadErr.Get() == "" }
+	showLoading := delayedIndicator(cx, loading)
+	popup := a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return spec.Target() != nil && !loading() },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
 				spec.Close()
@@ -144,23 +145,15 @@ func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialo
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
-									return core.Show{
-										When: func() bool { return data.Get() != nil },
-										Then: func(cx *core.Scope) core.Node {
-											return core.Text{
-												ContentFunc: func() string {
-													if target := spec.Target(); target != nil && spec.Empty != nil {
-														return spec.Empty(target)
-													}
-													return ""
-												},
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-												},
+									return core.Text{
+										ContentFunc: func() string {
+											if target := spec.Target(); target != nil && spec.Empty != nil {
+												return spec.Empty(target)
 											}
+											return ""
 										},
-										Else: func(cx *core.Scope) core.Node {
-											return nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return a.roles().Accent }}
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 										},
 									}
 								},
@@ -170,6 +163,12 @@ func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialo
 				},
 			},
 		},
+	})
+	return a.modalWithLoading(cx, popup, loadingOverlaySpec{
+		When:     showLoading,
+		Label:    func() string { return locales.ModalLoading(cx) },
+		OnCancel: spec.Close,
+		TestID:   testID + "-loading",
 	})
 }
 

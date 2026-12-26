@@ -122,7 +122,7 @@ func (j *jumpDatePicker) jump(v base.DateValue) {
 				j.onClose(true)
 			}
 			if resolved != "" {
-				a.chatView.JumpToMessage(roomID, resolved)
+				a.chatView.JumpToMessageWithSource(roomID, resolved, "", jumpSourceDate)
 			}
 		})
 	}()

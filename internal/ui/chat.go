@@ -457,7 +457,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 							if pm.EventID == "" {
 								return
 							}
-							a.jumpToMessage(a.selectedRoom.Get(), pm.EventID)
+							a.jumpToMessageWithSource(a.selectedRoom.Get(), pm.EventID, jumpSourcePinned)
 							if total > 1 {
 								pinIdx.Set((idx + 1) % total)
 							}
@@ -582,6 +582,7 @@ func (a *App) chatTimeline(
 	}
 	showEmpty := roomDelay(cx, a.chatView.IsEmpty)
 	showRestoring := roomDelay(cx, func() bool { return !a.chatView.IsRestoredSig() && !a.chatView.IsEmpty() })
+	showJumpLoading := delayedIndicator(cx, a.chatView.IsJumpLoading)
 	var timelineH core.Points
 	var touchDragPageY core.Points
 	return core.View{
@@ -648,30 +649,6 @@ func (a *App) chatTimeline(
 						When: func() bool { return !a.isSelectedRoomPreview() && showEmpty() },
 						Then: func(emptyCx *core.Scope) core.Node {
 							return a.adwStatusPageFunc(emptyCx, lucide.MessageCircle, func() string { return locales.ChatNoMessagesTitle(emptyCx) }, func() string { return locales.ChatNoMessagesDesc(emptyCx) })
-						},
-					},
-					core.Show{
-						When: showRestoring,
-						Then: func(*core.Scope) core.Node {
-							return core.View{
-								PointerEvents: core.PointerEventsNone,
-								Style: core.Style{
-									Position:       core.Absolute,
-									Top:            core.Pt(0),
-									Right:          core.Pt(0),
-									Bottom:         core.Pt(0),
-									Left:           core.Pt(0),
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifyCenter,
-								},
-								Children: []core.Node{
-									nsui.Spinner{
-										Size:      uiPt(22),
-										LineWidth: uiPt(2.2),
-										Tint:      func() core.Color { return a.roles().TextMuted },
-									},
-								},
-							}
 						},
 					},
 					// Content wrapper with MinHeight = totalH (no bottomSpacer!)
@@ -864,6 +841,17 @@ func (a *App) chatTimeline(
 				},
 			},
 			a.chatJumpGhostOverlay(cx, highlighter),
+			a.floatingLoadingOverlay(cx, loadingOverlaySpec{
+				When:   showRestoring,
+				Label:  func() string { return locales.ChatJumpingToDate(cx) },
+				TestID: "chat-restore-loading",
+			}),
+			a.floatingLoadingOverlay(cx, loadingOverlaySpec{
+				When:     showJumpLoading,
+				Label:    func() string { return jumpLoadingLabel(cx, a.chatView.JumpLoadingSource()) },
+				OnCancel: func() { a.chatView.CancelJump() },
+				TestID:   "chat-jump-loading",
+			}),
 			core.Show{When: func() bool { return a.isSelectedRoomPreview() && a.chatView.IsEmpty() }, Then: func(cx *core.Scope) core.Node {
 				return core.View{Style: core.Style{Position: core.Absolute, Left: core.Pt(0), Right: core.Pt(0), Top: core.Pt(0), Bottom: core.Pt(0)}, Children: []core.Node{a.previewTimelineStatus(cx)}}
 			}},
@@ -970,7 +958,7 @@ func (a *App) jumpToNextUnreadMention(rid id.RoomID, mentions []state.UnreadMent
 		a.highlightMessage(target.EventID)
 		return
 	}
-	a.chatView.JumpToMessage(rid, target.EventID)
+	a.chatView.JumpToMessageWithSource(rid, target.EventID, "", jumpSourceMention)
 }
 
 func (a *App) chatPillAvatarStack(senders func() []newMsgSender, maxAvatars int) core.Node {

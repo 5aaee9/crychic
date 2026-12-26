@@ -51,14 +51,89 @@ type chatJumpBackTop struct {
 	Preview state.MessagePreview
 }
 
+// chatJumpSource identifies what initiated a timeline jump so the floating
+// loading card can display a context-specific label while fetching /context.
+type chatJumpSource uint8
+
+const (
+	jumpSourceNone chatJumpSource = iota
+	jumpSourceMessage
+	jumpSourcePinned
+	jumpSourceReply
+	jumpSourceMention
+	jumpSourceDate
+	jumpSourceBack
+)
+
+func jumpLoadingLabel(cx *core.Scope, src chatJumpSource) string {
+	switch src {
+	case jumpSourcePinned:
+		return locales.ChatLoadingPinned(cx)
+	case jumpSourceReply:
+		return locales.ChatLoadingReply(cx)
+	case jumpSourceMention:
+		return locales.ChatLoadingMention(cx)
+	case jumpSourceDate:
+		return locales.ChatJumpingToDate(cx)
+	default:
+		return locales.ChatLoadingMessage(cx)
+	}
+}
+
 type chatJumpRequest struct {
 	targetID       id.EventID
+	source         chatJumpSource
 	viewPos        float32
 	viewOffset     core.Points
 	highlight      bool
 	followIfLatest bool
 	hasOrigin      bool
 	origin         chatJumpBackEntry
+}
+
+func (v *chatView) IsJumpLoading() bool {
+	if v == nil || v.jumpLoadingSig == nil {
+		return false
+	}
+	return v.jumpLoadingSig.Get() != jumpSourceNone
+}
+
+func (v *chatView) JumpLoadingSource() chatJumpSource {
+	if v == nil || v.jumpLoadingSig == nil {
+		return jumpSourceNone
+	}
+	return v.jumpLoadingSig.Get()
+}
+
+// CancelJump cancels any in-flight async jump fetch (e.g. /context or
+// ThreadRootOf). It reports whether an active jump fetch was cancelled.
+func (v *chatView) CancelJump() bool {
+	if v == nil {
+		return false
+	}
+	v.mu.Lock()
+	active := v.jumpLoading != jumpSourceNone || v.jumpCancel != nil
+	if active {
+		v.cancelJumpLocked()
+	}
+	v.mu.Unlock()
+	if active {
+		v.syncJumpLoading()
+	}
+	return active
+}
+
+func (v *chatView) syncJumpLoading() {
+	if v == nil {
+		return
+	}
+	v.mu.Lock()
+	src := v.jumpLoading
+	sig := v.jumpLoadingSig
+	v.mu.Unlock()
+	if sig != nil && sig.GetUntracked() != src {
+		sig.Set(src)
+	}
 }
 
 func (v *chatView) CanJumpBack() bool {
@@ -244,12 +319,18 @@ func (v *chatView) pruneJumpBackForViewportLocked() {
 // timeline when outside the loaded window) and highlights it briefly, saving
 // the current viewport position on the jump-back stack for same-room jumps.
 func (v *chatView) JumpToMessage(roomID id.RoomID, eventID id.EventID) {
-	v.JumpToMessageFrom(roomID, eventID, "")
+	v.JumpToMessageWithSource(roomID, eventID, "", jumpSourceMessage)
 }
 
 // JumpToMessageFrom scrolls to eventID in roomID and records fromEventID (or
 // the current viewport anchor when empty) on the same-room jump-back stack.
 func (v *chatView) JumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventID) {
+	v.JumpToMessageWithSource(roomID, eventID, fromEventID, jumpSourceMessage)
+}
+
+// JumpToMessageWithSource scrolls to eventID in roomID, recording fromEventID
+// on the jump-back stack and tagging any async /context fetch with source.
+func (v *chatView) JumpToMessageWithSource(roomID id.RoomID, eventID, fromEventID id.EventID, source chatJumpSource) {
 	if eventID == "" || v.host == nil {
 		return
 	}
@@ -259,9 +340,13 @@ func (v *chatView) JumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.E
 	if roomID == "" {
 		return
 	}
+	if source == jumpSourceNone {
+		source = jumpSourceMessage
+	}
 	origin, hasOrigin := v.captureJumpOrigin(roomID, eventID, fromEventID)
 	v.executeJump(roomID, chatJumpRequest{
 		targetID:       eventID,
+		source:         source,
 		viewPos:        0.4,
 		highlight:      true,
 		followIfLatest: true,
@@ -291,6 +376,7 @@ func (v *chatView) JumpBack() bool {
 
 	req := chatJumpRequest{
 		targetID: entry.EventID,
+		source:   jumpSourceBack,
 	}
 	switch entry.Kind {
 	case chatJumpBackMessage:
@@ -328,6 +414,7 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 	v.cancelJumpLocked()
 	seq := v.jumpSeq
 	v.mu.Unlock()
+	v.syncJumpLoading()
 
 	postCx := v.rootScope(nil)
 	scrollIfPresent := func(target id.EventID, animateSameContext bool) bool {
@@ -493,6 +580,10 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 	}
 
 	jumpCtx, cancel := context.WithCancel(context.Background())
+	src := req.source
+	if src == jumpSourceNone {
+		src = jumpSourceMessage
+	}
 	v.mu.Lock()
 	if v.jumpSeq != seq {
 		v.mu.Unlock()
@@ -500,7 +591,9 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		return
 	}
 	v.jumpCancel = cancel
+	v.jumpLoading = src
 	v.mu.Unlock()
+	v.syncJumpLoading()
 
 	go func() {
 		defer cancel()
@@ -513,8 +606,10 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 			stillCurrent := v.jumpSeq == seq
 			if stillCurrent {
 				v.jumpCancel = nil
+				v.jumpLoading = jumpSourceNone
 			}
 			v.mu.Unlock()
+			v.syncJumpLoading()
 			if !stillCurrent || v.host.chatSelectedRoomSignal() == nil || v.host.chatSelectedRoomSignal().Get() != roomID {
 				return
 			}
