@@ -776,6 +776,15 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 													return locales.ChatSendMessage(cx)
 												},
 												Tooltip: a.tooltipFunc(func() string {
+													if cs.editing.Get() == nil {
+														_, active, failed := a.roomUploadReadiness(a.composerTargetOf(cs))
+														if failed > 0 {
+															return locales.ChatUploadFailedFirst(cx)
+														}
+														if active > 0 {
+															return locales.ChatUploadWait(cx)
+														}
+													}
 													if a.sendKeyMode() == config.SendKeyShiftEnter {
 														return locales.ChatSendTooltipShiftEnter(cx)
 													}

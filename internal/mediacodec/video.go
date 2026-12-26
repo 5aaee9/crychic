@@ -57,5 +57,5 @@ func firstVideoFrame(path string, maxEdge int) (VideoFrame, error) {
 		return VideoFrame{}, err
 	}
 	info := r.Info()
-	return VideoFrame{Image: fitRGBA(img, maxEdge), Width: info.Width, Height: info.Height, Duration: info.Duration}, nil
+	return VideoFrame{Image: FitRGBA(img, maxEdge), Width: info.Width, Height: info.Height, Duration: info.Duration}, nil
 }

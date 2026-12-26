@@ -163,6 +163,145 @@ func TestUploadVideoCarriesThumbnail(t *testing.T) {
 	}
 }
 
+// TestUploadVideoParallelThumbnailAndPhases is not parallel: it replaces extractVideoFrame.
+func TestUploadVideoParallelThumbnailAndPhases(t *testing.T) {
+	saved := extractVideoFrame
+	t.Cleanup(func() { extractVideoFrame = saved })
+
+	makeStubVideo := func(t *testing.T) string {
+		t.Helper()
+		path := filepath.Join(t.TempDir(), "clip.mp4")
+		if err := os.WriteFile(path, bytes.Repeat([]byte("v"), 64<<10), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	stubFrame := func() mediacodec.VideoFrame {
+		img := image.NewRGBA(image.Rect(0, 0, 320, 180))
+		for i := range img.Pix {
+			img.Pix[i] = 0xff
+		}
+		return mediacodec.VideoFrame{Image: img, Width: 1920, Height: 1080, Duration: 3 * time.Second}
+	}
+
+	t.Run("slow thumbnail reports thumbnailing after main upload", func(t *testing.T) {
+		mainUploaded := make(chan struct{})
+		var uploads atomic.Int32
+		mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			n := uploads.Add(1)
+			if n == 1 {
+				close(mainUploaded)
+			}
+			_, _ = fmt.Fprintf(w, `{"content_uri":"mxc://example.org/u%d"}`, n)
+		})
+		thumbnailingSeen := make(chan struct{})
+		var thumbOnce sync.Once
+		extractVideoFrame = func(ctx context.Context, _ string, _ int) (mediacodec.VideoFrame, error) {
+			select {
+			case <-mainUploaded:
+			case <-ctx.Done():
+				return mediacodec.VideoFrame{}, ctx.Err()
+			}
+			select {
+			case <-thumbnailingSeen:
+			case <-ctx.Done():
+				return mediacodec.VideoFrame{}, ctx.Err()
+			}
+			return stubFrame(), nil
+		}
+
+		var mu sync.Mutex
+		var phases []UploadPhase
+		var preview *Image
+		up, err := mm.UploadMedia(context.Background(), makeStubVideo(t), "clip.mp4", "video/mp4", false, func(p UploadProgress) {
+			mu.Lock()
+			if len(phases) == 0 || phases[len(phases)-1] != p.Phase {
+				phases = append(phases, p.Phase)
+			}
+			if p.Thumbnail != nil {
+				preview = p.Thumbnail
+			}
+			mu.Unlock()
+			if p.Phase == UploadThumbnailing {
+				thumbOnce.Do(func() { close(thumbnailingSeen) })
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantPhases := []UploadPhase{UploadPreparing, UploadUploading, UploadThumbnailing, UploadFinishing}
+		if len(phases) != len(wantPhases) {
+			t.Fatalf("phases = %v, want %v", phases, wantPhases)
+		}
+		for i := range wantPhases {
+			if phases[i] != wantPhases[i] {
+				t.Fatalf("phases = %v, want %v", phases, wantPhases)
+			}
+		}
+		if preview == nil || preview.RGBA == nil || max(preview.RGBA.Bounds().Dx(), preview.RGBA.Bounds().Dy()) > uploadPreviewEdge {
+			t.Fatalf("preview = %+v, want RGBA fitted within %d", preview, uploadPreviewEdge)
+		}
+		if up.Content.Info.Width != 1920 || up.Content.Info.Height != 1080 || up.Content.Info.Duration != 3000 || up.Content.Info.ThumbnailInfo == nil {
+			t.Fatalf("info = %+v, want dimensions, duration, and thumbnail", up.Content.Info)
+		}
+	})
+
+	t.Run("fast thumbnail delivers preview during upload", func(t *testing.T) {
+		previewSeen := make(chan struct{})
+		var previewOnce sync.Once
+		var uploads atomic.Int32
+		mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			n := uploads.Add(1)
+			if n == 1 {
+				<-previewSeen
+			}
+			_, _ = fmt.Fprintf(w, `{"content_uri":"mxc://example.org/u%d"}`, n)
+		})
+		extractVideoFrame = func(context.Context, string, int) (mediacodec.VideoFrame, error) {
+			return stubFrame(), nil
+		}
+		var previewPhase UploadPhase
+		up, err := mm.UploadMedia(context.Background(), makeStubVideo(t), "clip.mp4", "video/mp4", false, func(p UploadProgress) {
+			if p.Thumbnail != nil {
+				previewPhase = p.Phase
+				previewOnce.Do(func() { close(previewSeen) })
+			}
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if previewPhase != UploadUploading && previewPhase != UploadPreparing {
+			t.Fatalf("preview arrived in phase %v, want preparing or uploading", previewPhase)
+		}
+		if up.Content.Info.ThumbnailInfo == nil {
+			t.Fatal("missing video thumbnail info")
+		}
+	})
+
+	t.Run("early upload error cancels thumbnail", func(t *testing.T) {
+		mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusInternalServerError)
+		})
+		cancelled := make(chan struct{})
+		extractVideoFrame = func(ctx context.Context, _ string, _ int) (mediacodec.VideoFrame, error) {
+			<-ctx.Done()
+			close(cancelled)
+			return mediacodec.VideoFrame{}, ctx.Err()
+		}
+		_, err := mm.UploadMedia(context.Background(), makeStubVideo(t), "clip.mp4", "video/mp4", false, func(UploadProgress) {})
+		if err == nil {
+			t.Fatal("expected upload error from 500 response")
+		}
+		select {
+		case <-cancelled:
+		default:
+			t.Fatal("thumbnail extraction was not cancelled before UploadMedia returned")
+		}
+	})
+}
+
 // TestUploadUndecodablePicture is not parallel: it replaces canDecodeImage.
 func TestUploadUndecodablePicture(t *testing.T) {
 	saved := canDecodeImage
@@ -667,7 +806,7 @@ func TestUploadMediaEarlyServerResponseNoRace(t *testing.T) {
 		t.Fatal(err)
 	}
 	var progressCalls atomic.Int32
-	_, err := mm.UploadMedia(context.Background(), path, "blob.bin", "application/octet-stream", true, func(sent, total int64) {
+	_, err := mm.UploadMedia(context.Background(), path, "blob.bin", "application/octet-stream", true, func(UploadProgress) {
 		progressCalls.Add(1)
 	})
 	if err == nil {

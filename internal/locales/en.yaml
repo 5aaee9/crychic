@@ -1710,6 +1710,15 @@ composerTakePhoto: Take Photo
 uploadDropFailed: Could not attach dropped item
 uploadPreviewFile: "Preview {file}"
 uploadPreviewEditImage: Preview & edit image
+uploadPreparing:
+  message: Preparing…
+  description: Status label for an attachment being inspected before upload starts.
+uploadCreatingThumbnail:
+  message: Creating thumbnail…
+  description: Status label while generating a preview thumbnail for a video or image upload.
+uploadFinishing:
+  message: Finishing…
+  description: Status label while finalizing an upload after its main file finishes transferring.
 uploadUploadingPct: "Uploading {pct}%"
 uploadUploading: Uploading...
 uploadFailed: Upload failed

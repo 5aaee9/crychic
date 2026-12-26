@@ -41,7 +41,7 @@ func (s *voiceSpy) CreateVoiceFile() (*os.File, error) {
 	return os.CreateTemp(s.dir, "*.part")
 }
 
-func (s *voiceSpy) UploadVoice(_ context.Context, _ id.RoomID, path string, res voicemsg.Result, _ func(int64, int64)) (*media.UploadedMedia, error) {
+func (s *voiceSpy) UploadVoice(_ context.Context, _ id.RoomID, path string, res voicemsg.Result, _ func(media.UploadProgress)) (*media.UploadedMedia, error) {
 	head := make([]byte, 4)
 	if f, err := os.Open(path); err == nil {
 		_, _ = f.Read(head)

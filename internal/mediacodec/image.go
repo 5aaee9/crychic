@@ -121,12 +121,12 @@ func decodeGo(data []byte, maxEdge int) (*image.RGBA, error) {
 	if img.Bounds().Empty() {
 		return nil, errors.New("empty image bounds")
 	}
-	return fitRGBA(img, maxEdge), nil
+	return FitRGBA(img, maxEdge), nil
 }
 
-// fitRGBA returns img as premultiplied RGBA, averaged down to fit within
+// FitRGBA returns img as premultiplied RGBA, averaged down to fit within
 // maxEdge (0 keeps the full size).
-func fitRGBA(img image.Image, maxEdge int) *image.RGBA {
+func FitRGBA(img image.Image, maxEdge int) *image.RGBA {
 	rgba := toRGBA(img)
 	w, h := rgba.Rect.Dx(), rgba.Rect.Dy()
 	if maxEdge <= 0 || max(w, h) <= maxEdge {
