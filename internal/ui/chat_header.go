@@ -312,9 +312,15 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 						},
 						Then: func(cx *core.Scope) core.Node {
 							return core.Text{
-								ContentFunc: func() string {
+								SpansFunc: func() []core.Span {
 									r := currentRoom()
-									return formatRoomSubtitle(matrix.TopicSubtitle(r.Topic, r.TopicHTML))
+									p := a.roles()
+									if r.TopicHTML != "" {
+										if spans := a.singleLineRichSpans(r.TopicHTML, p.View, p.TextMuted, core.Style{}, locales.PreviewSpoiler(cx), uiPt(16)); len(spans) > 0 {
+											return spans
+										}
+									}
+									return []core.Span{{Content: formatRoomSubtitle(matrix.TopicSubtitle(r.Topic, r.TopicHTML))}}
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {

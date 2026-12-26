@@ -1255,25 +1255,20 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 											Style:   core.Style{Color: p.TextSubtle},
 										}}
 									}
+									bodyStyle := core.Style{Color: bodyColor}
+									bodySpans := a.previewRichSpans(r.Preview, previewText, p.Sidebar, bodyColor, bodyStyle, msgs.PreviewSpoiler(), uiPt(16))
 									if previewSender != "" {
-										return []core.Span{
-											{
-												Content: msgs.PreviewSenderColon(previewSender),
-												Style: core.Style{
-													FontWeight: core.FontWeightSemibold,
-													Color:      p.Text,
-												},
+										out := make([]core.Span, 0, 1+len(bodySpans))
+										out = append(out, core.Span{
+											Content: msgs.PreviewSenderColon(previewSender),
+											Style: core.Style{
+												FontWeight: core.FontWeightSemibold,
+												Color:      p.Text,
 											},
-											{
-												Content: previewText,
-												Style:   core.Style{Color: bodyColor},
-											},
-										}
+										})
+										return append(out, bodySpans...)
 									}
-									return []core.Span{{
-										Content: previewText,
-										Style:   core.Style{Color: bodyColor},
-									}}
+									return bodySpans
 								},
 								StyleFunc: func() core.Style { return textStyle(uiPt(12.5), uiPt(19)) },
 							},

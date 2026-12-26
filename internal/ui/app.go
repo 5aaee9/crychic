@@ -18,6 +18,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/rs/zerolog"
@@ -1025,6 +1026,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 	a.initPrefs(cx)
 	a.initThemeSignals(cx)
+	textview.Provide(cx, a.richTextPlugins()...)
 	cx.SetAppearance(coreAppearance(prefs.Appearance))
 	if prefs.Language != "" {
 		cx.SetLocale(prefs.Language)

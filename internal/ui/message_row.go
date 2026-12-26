@@ -2641,7 +2641,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																					if !cachedDocReady || cachedDocFormatted != formatted || cachedDocSrc != src || cachedDocEmote != emote || cachedDocActor != actor ||
 																						cachedDocBG != p.View || cachedDocText != p.Text {
 																						if formatted {
-																							cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.View, p.Text)
+																							cachedDoc = readableDocumentColors(rewriteDocumentLinks(parseMatrixHTML(src)), p.View, p.Text)
 																						} else {
 																							cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
 																						}

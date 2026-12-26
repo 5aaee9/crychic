@@ -1621,21 +1621,31 @@ func linkInline(v textview.Link) textview.Inline {
 }
 
 // matrixSpanInline reads the Matrix markup of a <span> or <font>:
-// data-mx-color and data-mx-bg-color color it, and data-mx-spoiler hides
-// it as a spoiler whose reason is the attribute's value.
+// data-mx-color and data-mx-bg-color color it, data-mx-maths renders it as an
+// inline TeX formula, and data-mx-spoiler hides it as a spoiler whose reason is
+// the attribute's value.
 func matrixSpanInline(s textview.Span) textview.Inline {
-	s.Content = rewriteInlinesLinks(s.Content)
-	if c, ok := matrixHexColor(s.Attributes["data-mx-color"]); ok {
-		s.Color = c
+	var inner textview.Inline
+	if tex, ok := s.Attributes["data-mx-maths"]; ok {
+		if tex = strings.TrimSpace(tex); tex != "" {
+			inner = textview.Math{TeX: tex}
+		}
 	}
-	if c, ok := matrixHexColor(s.Attributes["data-mx-bg-color"]); ok {
-		s.Background = c
+	if inner == nil {
+		s.Content = rewriteInlinesLinks(s.Content)
+		if c, ok := matrixHexColor(s.Attributes["data-mx-color"]); ok {
+			s.Color = c
+		}
+		if c, ok := matrixHexColor(s.Attributes["data-mx-bg-color"]); ok {
+			s.Background = c
+		}
+		inner = s
 	}
 	reason, spoiler := s.Attributes["data-mx-spoiler"]
 	if !spoiler {
-		return s
+		return inner
 	}
-	return textview.Spoiler{Content: []textview.Inline{s}, Reason: strings.TrimSpace(reason)}
+	return textview.Spoiler{Content: []textview.Inline{inner}, Reason: strings.TrimSpace(reason)}
 }
 
 // matrixHexColor parses a color as Matrix writes them: #RRGGBB.

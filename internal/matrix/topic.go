@@ -10,7 +10,6 @@ import (
 
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
-	"maunium.net/go/mautrix/format"
 
 	"crychic/internal/msc"
 )
@@ -117,7 +116,7 @@ func BuildTopicEventContent(raw string) *event.TopicEventContent {
 	if trimmed == "" {
 		return &event.TopicEventContent{Topic: ""}
 	}
-	rendered := format.RenderMarkdown(trimmed, true, false)
+	rendered := renderMatrixMarkdown(trimmed)
 	var reps []event.ExtensibleText
 	if body := strings.TrimSpace(rendered.FormattedBody); body != "" {
 		reps = append(reps, event.ExtensibleText{

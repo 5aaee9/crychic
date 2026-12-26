@@ -493,14 +493,18 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 								},
 							},
 							core.Text{
-								ContentFunc: func() string {
+								SpansFunc: func() []core.Span {
 									pm, _, _ := currentPin()
 									msgs := locales.For(cx)
+									p := a.roles()
 									snippet := formatPinnedSnippet(msgs, pm)
+									bodySpans := a.previewRichSpans(pm.Preview, snippet, p.Sidebar, p.TextMuted, core.Style{}, msgs.PreviewSpoiler(), uiPt(16))
 									if pm.SenderName != "" && snippet != "" {
-										return msgs.PreviewSenderColon(pm.SenderName) + snippet
+										out := make([]core.Span, 0, 1+len(bodySpans))
+										out = append(out, core.Span{Content: msgs.PreviewSenderColon(pm.SenderName)})
+										return append(out, bodySpans...)
 									}
-									return snippet
+									return bodySpans
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {

@@ -315,8 +315,14 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 						},
 					},
 					core.Text{
-						ContentFunc: rootText,
-						MaxLines:    2,
+						SpansFunc: func() []core.Span {
+							msgs := locales.For(cx)
+							p := a.roles()
+							prev := matrix.BuildMessagePreview(root(), a.selfUserID(), false)
+							_, text := formatMessagePreview(msgs, prev)
+							return a.previewRichSpans(prev, text, p.Sidebar, p.TextSecondary, core.Style{}, msgs.PreviewSpoiler(), uiPt(16))
+						},
+						MaxLines: 2,
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
 						},

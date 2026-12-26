@@ -223,7 +223,7 @@ func (a *App) detailsRichTopic(cx *core.Scope, topic matrix.RoomTopic) core.Node
 	p := a.roles()
 	var doc textview.Document
 	if strings.TrimSpace(topic.HTML) != "" {
-		doc = readableDocumentColors(rewriteDocumentLinks(normalizeTopicDocument(textview.ParseHTML(topic.HTML))), p.View, p.Text)
+		doc = readableDocumentColors(rewriteDocumentLinks(normalizeTopicDocument(parseMatrixHTML(topic.HTML))), p.View, p.Text)
 	} else {
 		doc = rewriteDocumentLinks(normalizeTopicDocument(textview.ParseWith(topic.Plain, textview.Options{NoHTML: true})))
 	}
