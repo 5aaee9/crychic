@@ -26,8 +26,6 @@ import (
 // endpoint: the address the app that receives them gave out for the account.
 
 const (
-	// pushAppID names Crychic on Android among the account's pushers.
-	pushAppID mautrix.PusherAppID = "moe.crychic.android"
 	// pushGatewayPath is where a push gateway takes messages.
 	pushGatewayPath = "/_matrix/push/v1/notify"
 	// publicPushGateway serves the endpoints whose own server is no gateway.
@@ -219,7 +217,7 @@ func setPushEndpoint(ctx context.Context, cli *mautrix.Client, prefs *config.Acc
 	return cli.SetPusher(ctx, &mautrix.Pusher{
 		AppID:             pushAppID,
 		AppDisplayName:    "Crychic",
-		DeviceDisplayName: initialDeviceDisplayName(),
+		DeviceDisplayName: initialDeviceDisplayName,
 		Kind:              &kind,
 		Language:          "en",
 		PushKey:           endpoint,

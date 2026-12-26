@@ -104,7 +104,7 @@ func TestPushEndpointMovesAndStops(t *testing.T) {
 	told := func() string {
 		var out []string
 		for _, body := range sets {
-			if body["app_id"] != "moe.crychic.android" {
+			if body["app_id"] != string(pushAppID) {
 				t.Errorf("pusher %v", body)
 			}
 			name := strings.TrimPrefix(body["pushkey"].(string), push.URL+"/")
@@ -164,4 +164,11 @@ func TestPushEndpointMovesAndStops(t *testing.T) {
 		t.Fatalf("stopping: %v", err)
 	}
 	onRecord("")
+}
+
+func TestPushAppIDMatchesBuildTarget(t *testing.T) {
+	t.Parallel()
+	if !strings.HasPrefix(string(pushAppID), "moe.crychic.") {
+		t.Fatalf("pushAppID = %q, want moe.crychic.* prefix", pushAppID)
+	}
 }

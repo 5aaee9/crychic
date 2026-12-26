@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -43,7 +42,7 @@ func main() {
 	logLevelFlag := flag.String("log-level", "", "log level: trace, debug, info, warn or error (or set CRYCHIC_LOG_LEVEL)")
 	diagnosticFlag := flag.Bool(ui.DiagnosticFlag, false, "start in diagnostic mode: detailed logs and performance recording")
 	flag.Parse()
-	mobile := isMobileTarget()
+	mobile := isMobileTarget
 	diagnostic := *diagnosticFlag && !mobile
 
 	// nsgo names the app's directories and its one-copy lock by its ID,
@@ -322,12 +321,6 @@ func main() {
 	if initErr != nil {
 		os.Exit(1)
 	}
-}
-
-// isMobileTarget reports whether this build targets a mobile platform,
-// where desktop window, tray, update and signal handling do not apply.
-func isMobileTarget() bool {
-	return runtime.GOOS == "android" || runtime.GOOS == "ios"
 }
 
 // quitOnSignal asks nsgo to quit cleanly on termination signals so preferences,

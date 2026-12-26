@@ -9,7 +9,6 @@ import (
 	"encoding/json/jsontext"
 	"fmt"
 	"path/filepath"
-	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -306,17 +305,6 @@ func (h callHost) IncomingCall(in state.IncomingCall) {
 
 func (h callHost) IncomingCallEnded(roomID id.RoomID) { h.s.notifications.dismiss(roomID) }
 
-func initialDeviceDisplayName() string {
-	switch runtime.GOOS {
-	case "android":
-		return "Crychic Android"
-	case "ios":
-		return "Crychic iOS"
-	default:
-		return "Crychic Desktop"
-	}
-}
-
 func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 	s.localCredentialProtection.Store(uint32(custody.LocalCredentialProtectionUnknown))
 	s.conn.ResetTLS()
@@ -360,7 +348,7 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 		s.handleEvent,
 	)
 	netproxy.BindClientProxy(s.client.Client.Client, netproxy.Default().Proxy)
-	s.client.InitialDeviceDisplayName = initialDeviceDisplayName()
+	s.client.InitialDeviceDisplayName = initialDeviceDisplayName
 	s.trust.ApplySendKeysTrust(s.prefs.Get().NeverSendToUnverifiedDevices)
 	s.client.LogoutFunc = s.handleSessionExpired
 	s.client.Client.UserAgent = media.UserAgent()
