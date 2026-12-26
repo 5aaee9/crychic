@@ -1589,6 +1589,9 @@ func (a *App) paletteFooterBar(
 						core.View{
 							Style: core.Style{
 								Direction:  core.Row,
+								Wrap:       core.Wrap,
+								FlexShrink: core.Shrink(1),
+								MinWidth:   core.Pt(0),
 								AlignItems: core.AlignCenter,
 								Gap:        uiPt(10),
 							},

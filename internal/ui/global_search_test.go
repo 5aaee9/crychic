@@ -530,4 +530,28 @@ func TestGlobalSearchMessageSortOrder(t *testing.T) {
 	a.globalSearchQuery.Set("deploy")
 	app.Advance(0)
 	app.Find("id:global-search-sort-select >> text:Newest")
+
+	// In a public room, Sort and Search from sit together inside the footer
+	// without overflowing even at a narrow phone width.
+	a.openRoomMessageSearch("!pub:example.org")
+	a.globalSearchQuery.Set("deploy")
+	app.Advance(0)
+	app.Press("id:global-search-sort-select")
+	app.Advance(0)
+	app.Press("label:Most relevant")
+	app.Advance(0)
+	for _, w := range []core.Points{1280, 360, 320} {
+		app.Resize(w, 800)
+		app.Advance(0)
+		f := app.Find("id:global-search-footer").Bounds()
+		sortB := app.Find("id:global-search-sort").Bounds()
+		srcB := app.Find("id:global-search-source").Bounds()
+		maxX := f.Origin.X + f.Size.Width - uiPt(14) + 1
+		if sortB.Origin.X+sortB.Size.Width > maxX || srcB.Origin.X+srcB.Size.Width > maxX {
+			t.Errorf("w=%.0f footer overflow: footer=%+v sort=%+v source=%+v", w, f, sortB, srcB)
+		}
+		if w == 1280 && sortB.Origin.Y != srcB.Origin.Y {
+			t.Errorf("desktop footer wrapped unexpectedly: sort=%+v source=%+v", sortB, srcB)
+		}
+	}
 }
