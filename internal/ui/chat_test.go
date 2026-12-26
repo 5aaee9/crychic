@@ -404,7 +404,7 @@ func TestNewMessagesPillButton(t *testing.T) {
 	// Trigger initial restore effect.
 	app.Advance(0)
 
-	pill := app.Find("label:Jump to new messages")
+	pill := app.Find("label:Jump to unread messages")
 	if pill.Frame.Size.Width <= 0 || pill.Frame.Size.Height <= 0 {
 		t.Fatalf("expected new messages pill to be visible, got frame=%+v", pill.Frame)
 	}
@@ -412,7 +412,7 @@ func TestNewMessagesPillButton(t *testing.T) {
 		t.Fatalf("expected '14 new messages' label inside pill, got frame=%+v", txt.Frame)
 	}
 
-	app.Press("label:Jump to new messages")
+	app.Press("label:Jump to unread messages")
 	app.Advance(0)
 
 	var lastRead id.EventID

@@ -1062,12 +1062,12 @@ func (a *App) chatPillAvatarStack(senders func() []newMsgSender, maxAvatars int)
 }
 
 func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMessagesCount func() int, newMessagesNotify func() bool, newMsgSenders func() []newMsgSender, unreadMentions func() []state.UnreadMention) core.Node {
-	hasUnread := func() bool { return newMessagesCount() > 0 }
+	showUnreadMode := func() bool { return newMessagesCount() > 0 && !a.chatView.HasJumpedToUnread() }
 	hasMentions := func() bool { return len(unreadMentions()) > 0 }
-	showBottomPill := func() bool { return isFocused() || hasUnread() || a.chatView.IsAwayFromBottom() }
+	showBottomPill := func() bool { return isFocused() || showUnreadMode() || a.chatView.IsAwayFromBottom() }
 	// Highlight the pill only when the room's notification rules would announce
 	// its new messages, as the room list badge does.
-	bottomUsesAccent := func() bool { return hasUnread() && !hasMentions() && newMessagesNotify() }
+	bottomUsesAccent := func() bool { return showUnreadMode() && !hasMentions() && newMessagesNotify() }
 	pillsSuppressed := func() bool { return a.hasComposerTarget() && cx.Env().KeyboardHeight() > 0 }
 	backMotion := newMountedMotion(cx, func() bool { return !pillsSuppressed() && a.chatView.CanJumpBack() }, floatingPillMountedMotion())
 	mentionMotion := newMountedMotion(cx, func() bool { return !pillsSuppressed() && hasMentions() }, floatingPillMountedMotion())
@@ -1258,19 +1258,19 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 				When: bottomMotion.mounted.Get,
 				Then: func(bottomCx *core.Scope) core.Node {
 					type bottomPillSnapshot struct {
-						accent    bool
-						hasUnread bool
-						isFocused bool
-						count     int
-						senders   []newMsgSender
+						accent     bool
+						unreadMode bool
+						isFocused  bool
+						count      int
+						senders    []newMsgSender
 					}
 					capture := func() bottomPillSnapshot {
 						return bottomPillSnapshot{
-							accent:    bottomUsesAccent(),
-							hasUnread: hasUnread(),
-							isFocused: isFocused(),
-							count:     newMessagesCount(),
-							senders:   newMsgSenders(),
+							accent:     bottomUsesAccent(),
+							unreadMode: showUnreadMode(),
+							isFocused:  isFocused(),
+							count:      newMessagesCount(),
+							senders:    newMsgSenders(),
 						}
 					}
 					last := core.Untracked(bottomCx, capture)
@@ -1280,25 +1280,20 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 						}
 						return last
 					}
+					bottomLabel := func() string {
+						s := snap()
+						if s.unreadMode {
+							return locales.ChatJumpToUnread(cx)
+						}
+						if s.isFocused {
+							return locales.ChatJumpToLatest(cx)
+						}
+						return locales.ChatGoToBottom(cx)
+					}
 					return core.View{
-						TestID: "chat-new-messages-pill",
-						LabelFunc: func() string {
-							s := snap()
-							if s.hasUnread {
-								return locales.ChatJumpToNew(cx)
-							}
-							if s.isFocused {
-								return locales.ChatJumpToLatest(cx)
-							}
-							return locales.ChatGoToBottom(cx)
-						},
-						Tooltip: a.tooltipFunc(func() string {
-							s := snap()
-							if s.hasUnread || s.isFocused {
-								return locales.ChatJumpToLatest(cx)
-							}
-							return locales.ChatGoToBottom(cx)
-						}),
+						TestID:    "chat-new-messages-pill",
+						LabelFunc: bottomLabel,
+						Tooltip:   a.tooltipFunc(bottomLabel),
 						OnPress: func(core.PressEvent) {
 							if !bottomMotion.showing.GetUntracked() {
 								return
@@ -1307,7 +1302,11 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 								a.prof.Record(uiprof.ActorUser, "user.click_new_messages_pill", string(rid), map[string]any{
 									"unread": newMessagesCount(),
 								})
-								a.chatView.ScrollToBottomAndMarkRead(cx, rid, true)
+								if showUnreadMode() {
+									a.chatView.JumpToFirstUnread(cx, rid, true)
+								} else {
+									a.chatView.ScrollToBottomAndMarkRead(cx, rid, true)
+								}
 							}
 						},
 						StyleFunc: func() core.Style {
@@ -1379,7 +1378,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 							core.Text{
 								ContentFunc: func() string {
 									s := snap()
-									if s.hasUnread {
+									if s.unreadMode {
 										return formatNewMessagesLabel(locales.For(cx), s.count)
 									}
 									if s.isFocused {
