@@ -13,7 +13,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
-	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -221,21 +220,10 @@ func (a *App) detailsTopic(cx *core.Scope, topic string) core.Node {
 // representation when present, falling back to Markdown/plain text).
 func (a *App) detailsRichTopic(cx *core.Scope, topic matrix.RoomTopic) core.Node {
 	p := a.roles()
-	doc := topicDocument(topic, p.View, p.Text)
-	hoveredLink := core.NewSignal(cx, "")
-	return a.adwLinkContextMenu(cx, textview.TextView{
-		Document: doc,
-		CustomSpan: func(c textview.Custom) core.Span {
-			return a.linkCustomSpan(cx, c, nil, hoveredLink)
-		},
-		Selectable:        true,
-		OpenLinks:         true,
-		Highlighter:       highlight.New(cx),
-		CodeBlockMaxLines: messageCodeBlockMaxLines,
-		StyleOf: func(part textview.Part) core.Style {
-			return a.messageTextViewStyle(part, nil, 1)
-		},
-	}, hoveredLink)
+	return a.richTextView(cx, richTextViewOptions{
+		Document:        topicDocument(topic, p.View, p.Text),
+		LinkContextMenu: true,
+	})
 }
 
 func (a *App) detailsDialog(cx *core.Scope) core.Node {

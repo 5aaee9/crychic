@@ -2616,7 +2616,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																		Ref:   bodySelectionRef,
 																		Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
 																		Children: []core.Node{
-																			textview.TextView{
+																			a.richTextView(cx, richTextViewOptions{
 																				TestID: "message-body",
 																				DocumentFunc: func() textview.Document {
 																					m := msgAt()
@@ -2665,16 +2665,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																					}
 																					return cachedDoc
 																				},
-																				CustomSpan: func(c textview.Custom) core.Span {
+																				MsgAt:       msgAt,
+																				HoveredLink: hoveredLink,
+																				CustomSpan: func(c textview.Custom) (core.Span, bool) {
 																					if c.Name == trailingSpacerCustomName {
-																						return core.Span{Attachment: trailingSpacer, Selectable: core.SelectableOff}
+																						return core.Span{Attachment: trailingSpacer, Selectable: core.SelectableOff}, true
 																					}
-																					return a.linkCustomSpan(cx, c, msgAt, hoveredLink)
+																					return core.Span{}, false
 																				},
-																				SpoilerTooltip: func(reason string) core.Node {
-																					return a.tooltipFunc(func() string { return reason })
-																				},
-																				Selectable:      true,
 																				OnTextSelection: updateTextSelection,
 																				OnLinkPress: func(ev textview.LinkPressEvent) {
 																					if a.hasSelectedMessagesUntracked() {
@@ -2687,13 +2685,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																						cx.OpenURL(ev.URL, nil)
 																					}
 																				},
-																				OpenLinks:         false,
-																				Highlighter:       highlighter,
-																				CodeBlockMaxLines: messageCodeBlockMaxLines,
-																				StyleOf: func(part textview.Part) core.Style {
-																					return a.messageTextViewStyle(part, msgAt(), a.chatTextScaleFactor())
-																				},
-																			},
+																				Highlighter: highlighter,
+																				TextScale:   a.chatTextScaleFactor,
+																			}),
 																		},
 																	}
 																},

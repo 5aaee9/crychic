@@ -583,7 +583,7 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 													core.View{
 														Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(12)), Gap: uiPt(8)},
 														Children: []core.Node{
-															a.adwLinkContextMenu(cx, textview.TextView{
+															a.richTextView(cx, richTextViewOptions{
 																DocumentFunc: func() textview.Document {
 																	pn := notesDoc.Get()
 																	if !a.update.notesExpanded.Get() && pn.truncated {
@@ -591,15 +591,12 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 																	}
 																	return pn.full
 																},
-																CustomSpan: func(c textview.Custom) core.Span {
-																	return a.linkCustomSpan(cx, c, nil, hoveredLink)
-																},
-																Selectable:        true,
-																OpenLinks:         true,
+																HoveredLink:       hoveredLink,
+																LinkContextMenu:   true,
 																Highlighter:       notesHighlighter,
 																CodeBlockMaxLines: 8,
 																StyleOf:           a.updateNotesTextViewStyle,
-															}, hoveredLink),
+															}),
 															core.Show{
 																When: func() bool {
 																	return !a.update.notesExpanded.Get() && notesDoc.Get().truncated

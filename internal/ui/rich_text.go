@@ -13,6 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo-rich/diagram"
 	"github.com/nsgo-dev/nsgo-rich/formula"
 	"github.com/nsgo-dev/nsgo/base/textview"
+	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -55,6 +56,90 @@ func (a *App) richTextPlugins() []textview.Plugin {
 		{RenderMath: a.renderFormula},
 		{CodeLanguage: mermaidLanguage, RenderCode: a.renderDiagram},
 	}
+}
+
+// richTextViewOptions configures Crychic's unified rich-text display view.
+type richTextViewOptions struct {
+	TestID            string
+	Document          textview.Document
+	DocumentFunc      func() textview.Document
+	MsgAt             func() *state.Message
+	HoveredLink       *core.Signal[string]
+	LinkContextMenu   bool
+	CustomSpan        func(textview.Custom) (core.Span, bool)
+	OnTextSelection   func(core.TextSelection)
+	OnLinkPress       func(textview.LinkPressEvent)
+	Highlighter       textview.Highlighter
+	CodeBlockMaxLines int
+	StyleOf           func(textview.Part) core.Style
+	TextScale         func() float32
+}
+
+// richTextView renders a Matrix or Markdown rich document through textview
+// with consistent spoiler tooltips, safe link handling, code highlighting,
+// and nsgo-rich formulas and diagrams (supplied via richTextPlugins).
+func (a *App) richTextView(cx *core.Scope, opts richTextViewOptions) core.Node {
+	hoveredLink := opts.HoveredLink
+	if opts.LinkContextMenu && hoveredLink == nil {
+		hoveredLink = core.NewSignal(cx, "")
+	}
+	highlighter := opts.Highlighter
+	if highlighter == nil {
+		highlighter = highlight.New(cx)
+	}
+	maxCodeLines := opts.CodeBlockMaxLines
+	if maxCodeLines == 0 {
+		maxCodeLines = messageCodeBlockMaxLines
+	}
+	styleOf := opts.StyleOf
+	if styleOf == nil {
+		scale := opts.TextScale
+		if scale == nil {
+			scale = func() float32 { return 1 }
+		}
+		styleOf = func(part textview.Part) core.Style {
+			var msg *state.Message
+			if opts.MsgAt != nil {
+				msg = opts.MsgAt()
+			}
+			return a.messageTextViewStyle(part, msg, scale())
+		}
+	}
+	onLinkPress := opts.OnLinkPress
+	if onLinkPress == nil {
+		onLinkPress = func(ev textview.LinkPressEvent) {
+			if isSafeExternalURL(ev.URL) && core.CheckLinkURL(ev.URL) == nil {
+				cx.OpenURL(ev.URL, nil)
+			}
+		}
+	}
+	view := textview.TextView{
+		TestID:       opts.TestID,
+		Document:     opts.Document,
+		DocumentFunc: opts.DocumentFunc,
+		CustomSpan: func(c textview.Custom) core.Span {
+			if opts.CustomSpan != nil {
+				if span, ok := opts.CustomSpan(c); ok {
+					return span
+				}
+			}
+			return a.linkCustomSpan(cx, c, opts.MsgAt, hoveredLink)
+		},
+		SpoilerTooltip: func(reason string) core.Node {
+			return a.tooltipFunc(func() string { return reason })
+		},
+		Selectable:        true,
+		OnTextSelection:   opts.OnTextSelection,
+		OnLinkPress:       onLinkPress,
+		OpenLinks:         false,
+		Highlighter:       highlighter,
+		CodeBlockMaxLines: maxCodeLines,
+		StyleOf:           styleOf,
+	}
+	if opts.LinkContextMenu {
+		return a.adwLinkContextMenu(cx, view, hoveredLink)
+	}
+	return view
 }
 
 func (a *App) renderFormula(cx *core.Scope, m textview.Math) core.Node {

@@ -17,7 +17,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
-	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -34,20 +33,10 @@ func (a *App) detailsBio(cx *core.Scope, bio matrix.UserBio) core.Node {
 	} else {
 		doc = displayDocument(textview.ParseWith(bio.PlainText, textview.Options{NoHTML: true}))
 	}
-	hoveredLink := core.NewSignal(cx, "")
-	return a.adwLinkContextMenu(cx, textview.TextView{
-		Document: doc,
-		CustomSpan: func(c textview.Custom) core.Span {
-			return a.linkCustomSpan(cx, c, nil, hoveredLink)
-		},
-		Selectable:        true,
-		OpenLinks:         true,
-		Highlighter:       highlight.New(cx),
-		CodeBlockMaxLines: messageCodeBlockMaxLines,
-		StyleOf: func(part textview.Part) core.Style {
-			return a.messageTextViewStyle(part, nil, 1)
-		},
-	}, hoveredLink)
+	return a.richTextView(cx, richTextViewOptions{
+		Document:        doc,
+		LinkContextMenu: true,
+	})
 }
 
 // isSelfUser reports whether uid matches the currently signed-in account.

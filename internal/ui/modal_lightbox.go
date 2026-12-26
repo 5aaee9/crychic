@@ -2416,7 +2416,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											return core.Scroll{
 												Style: core.Style{MaxHeight: core.Pt(uiPt(88))},
 												Children: []core.Node{
-													textview.TextView{
+													a.richTextView(capCx, richTextViewOptions{
 														TestID: "lightbox-caption",
 														DocumentFunc: func() textview.Document {
 															t := a.lightbox.Get()
@@ -2441,20 +2441,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 															captionCachedBG, captionCachedText = p.Sidebar, p.Text
 															return captionCachedDoc
 														},
-														CustomSpan: func(c textview.Custom) core.Span {
-															return a.linkCustomSpan(capCx, c, captionMsg, hoveredLink)
-														},
-														SpoilerTooltip: func(reason string) core.Node {
-															return a.tooltipFunc(func() string { return reason })
-														},
-														Selectable:        true,
-														OpenLinks:         true,
+														MsgAt:             captionMsg,
+														HoveredLink:       hoveredLink,
 														Highlighter:       captionHighlighter,
 														CodeBlockMaxLines: 4,
-														StyleOf: func(part textview.Part) core.Style {
-															return a.messageTextViewStyle(part, captionMsg(), a.chatTextScaleFactor())
-														},
-													},
+														TextScale:         a.chatTextScaleFactor,
+													}),
 												},
 											}
 										},
