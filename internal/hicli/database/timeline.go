@@ -40,8 +40,15 @@ const (
 		ORDER BY timeline.rowid ASC
 		LIMIT 1
 	`
-	findMinRowIDQuery = `SELECT COALESCE(MIN(rowid), 0) FROM timeline`
-	getTimelineQuery  = `
+	findMinRowIDQuery     = `SELECT COALESCE(MIN(rowid), 0) FROM timeline`
+	getTimelineRowIDQuery = `
+		SELECT timeline.rowid
+		FROM timeline
+		JOIN event ON event.rowid = timeline.event_rowid
+		WHERE timeline.room_id = $1 AND event.event_id = $2
+		LIMIT 1
+	`
+	getTimelineQuery = `
 		SELECT event.rowid, timeline.rowid,
 		       event.room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
 		       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
@@ -51,6 +58,18 @@ const (
 		JOIN event ON event.rowid = timeline.event_rowid
 		WHERE timeline.room_id = $1 AND timeline.rowid < $2
 		ORDER BY timeline.rowid DESC
+		LIMIT $3
+	`
+	getTimelineFromQuery = `
+		SELECT event.rowid, timeline.rowid,
+		       event.room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
+		       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
+		       megolm_session_id, decryption_error, send_error, reactions, own_reactions, last_edit_rowid,
+		       unread_type, sticky_duration, unknown_top_level
+		FROM timeline
+		JOIN event ON event.rowid = timeline.event_rowid
+		WHERE timeline.room_id = $1 AND timeline.rowid >= $2
+		ORDER BY timeline.rowid ASC
 		LIMIT $3
 	`
 )
@@ -152,6 +171,22 @@ func (tq *TimelineQuery) Get(ctx context.Context, roomID id.RoomID, limit int, b
 		before = math.MaxInt64
 	}
 	return tq.QueryMany(ctx, getTimelineQuery, roomID, before, limit)
+}
+
+// GetRowID returns the timeline row ID of eventID in roomID, or 0 if absent.
+func (tq *TimelineQuery) GetRowID(ctx context.Context, roomID id.RoomID, eventID id.EventID) (TimelineRowID, error) {
+	var rowID TimelineRowID
+	err := tq.GetDB().QueryRow(ctx, getTimelineRowIDQuery, roomID, eventID).Scan(&rowID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return rowID, err
+}
+
+// GetFrom returns up to limit events in roomID with timeline row ID >= from,
+// ordered oldest-first.
+func (tq *TimelineQuery) GetFrom(ctx context.Context, roomID id.RoomID, from TimelineRowID, limit int) ([]*Event, error) {
+	return tq.QueryMany(ctx, getTimelineFromQuery, roomID, from, limit)
 }
 
 func (tq *TimelineQuery) Has(ctx context.Context, roomID id.RoomID, eventRowID EventRowID) (exists bool, err error) {

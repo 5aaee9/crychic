@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
@@ -513,4 +514,70 @@ func TestPromoteFocusedToLiveAfterForwardPaginationReachesLive(t *testing.T) {
 			t.Fatal("focused timeline still installed after promotion")
 		}
 	})
+}
+
+func TestPaginateCachedToEventHydratesAnchorFromSQLite(t *testing.T) {
+	t.Parallel()
+	hs := &focusedContextHomeserver{}
+	svc := newFocusedTestService(t, hs)
+	ctx := context.Background()
+
+	// Seed 90 contiguous messages in matrix.db's timeline table.
+	var rowIDs []database.EventRowID
+	for i := 0; i < 90; i++ {
+		ev := &database.Event{
+			RoomID:    paginateRoom,
+			ID:        id.EventID(fmt.Sprintf("$c%d", i)),
+			Sender:    "@alice:example.org",
+			Type:      "m.room.message",
+			Timestamp: jsontime.UnixMilli{Time: time.UnixMilli(int64(1700000000000 + i*1000))},
+			Content:   jsontext.Value(fmt.Sprintf(`{"msgtype":"m.text","body":"msg %d"}`, i)),
+			Unsigned:  jsontext.Value(`{}`),
+		}
+		rid, err := svc.client.DB.Event.Upsert(ctx, ev)
+		if err != nil {
+			t.Fatalf("upsert %d: %v", i, err)
+		}
+		rowIDs = append(rowIDs, rid)
+	}
+	if _, err := svc.client.DB.Timeline.Append(ctx, paginateRoom, rowIDs); err != nil {
+		t.Fatalf("append timeline: %v", err)
+	}
+
+	// Anchor $c20 is 70 events behind the tail (> 50 tail limit), so
+	// PaginateCachedToEvent reads the contiguous slice from tail down to
+	// 10 events before $c20 (80 events: $c89..$c10) in one local SQLite read.
+	resp, found, err := svc.client.PaginateCachedToEvent(ctx, paginateRoom, "$c20", 50, 10, 400)
+	if err != nil {
+		t.Fatalf("PaginateCachedToEvent: %v", err)
+	}
+	if !found || resp == nil {
+		t.Fatalf("expected anchor $c20 to be found in SQLite cache, found=%v resp=%v", found, resp)
+	}
+	if len(resp.Events) != 80 {
+		t.Fatalf("len(Events) = %d, want 80 ($c89..$c10)", len(resp.Events))
+	}
+	if resp.Events[0].ID != "$c89" || resp.Events[len(resp.Events)-1].ID != "$c10" {
+		t.Fatalf("range = [%s .. %s], want [$c89 .. $c10]", resp.Events[0].ID, resp.Events[len(resp.Events)-1].ID)
+	}
+
+	// FocusMessage resolves $c20 from SQLite with zero network /context calls.
+	if resolved, err := svc.FocusMessage(ctx, paginateRoom, "$c20"); err != nil || resolved != "$c20" {
+		t.Fatalf("FocusMessage($c20) = (%q, %v), want ($c20, nil)", resolved, err)
+	}
+	hs.mu.Lock()
+	contextCalls := hs.contextCalls
+	hs.mu.Unlock()
+	if contextCalls != 0 {
+		t.Fatalf("contextCalls = %d, want 0 (should resolve from SQLite)", contextCalls)
+	}
+
+	// Absent event falls back to the newest 50 events with found=false.
+	fallback, found, err := svc.client.PaginateCachedToEvent(ctx, paginateRoom, "$missing", 50, 10, 400)
+	if err != nil {
+		t.Fatalf("PaginateCachedToEvent missing: %v", err)
+	}
+	if found || fallback == nil || len(fallback.Events) != 50 {
+		t.Fatalf("missing fallback = (found=%v, len=%d), want (false, 50)", found, len(fallback.Events))
+	}
 }

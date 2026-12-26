@@ -41,9 +41,52 @@ func (s *Service) evictInactiveRooms(roomIDs []id.RoomID) {
 			delete(st.Members, rid)
 			st.MembersRev[rid]++
 			trimTimelineHeadLocked(st, rid, maxInactiveTimelineMsgs)
+			st.ClearFocusedTimelineLocked(rid)
 			st.DropThreadsLocked(rid)
 		}
 	})
+}
+
+const (
+	cachedRestoreTailLimit   = 50
+	cachedRestoreExtraBefore = 25
+	cachedRestoreMaxEvents   = 400
+	cachedRestoreUnreadMin   = 8
+)
+
+func (s *Service) storeHasTimelineEvent(roomID id.RoomID, eventID id.EventID) bool {
+	if eventID == "" {
+		return false
+	}
+	found := false
+	s.store.WithRLock(func(st *state.Store) {
+		found = st.MessageIndexLocked(roomID, eventID) >= 0
+	})
+	return found
+}
+
+// restoreAnchorTarget returns the saved scroll anchor or unread watermark that
+// roomID will restore to on entry, or "" when opening at the live bottom.
+func (s *Service) restoreAnchorTarget(roomID id.RoomID) id.EventID {
+	var target id.EventID
+	s.store.WithRLock(func(st *state.Store) {
+		pos, ok := st.ReadPositions[roomID]
+		if !ok {
+			return
+		}
+		if pos.ScrollAnchorID != "" {
+			target = pos.ScrollAnchorID
+			return
+		}
+		if unread, lastRead := st.UnreadSummaryLocked(roomID); unread >= cachedRestoreUnreadMin {
+			if lastRead != "" {
+				target = lastRead
+			} else {
+				target = pos.EventID
+			}
+		}
+	})
+	return target
 }
 
 // EnsureRoomLoaded hydrates room member state and timeline messages from hicli's
@@ -58,7 +101,17 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 		s.evictInactiveRooms(evicted)
 	}
 	left := s.store.IsLeftRoom(roomID)
+	targetID := s.restoreAnchorTarget(roomID)
 	if already {
+		if !left && targetID != "" && !s.storeHasTimelineEvent(roomID, targetID) {
+			if release, err := s.timeline.acquireTurn(ctx, roomID, true); err == nil {
+				if page, found, err := s.client.PaginateCachedToEvent(ctx, roomID, targetID, cachedRestoreTailLimit, cachedRestoreExtraBefore, cachedRestoreMaxEvents); err == nil && found && page != nil {
+					s.ingestRoomPage(roomID, page, nil)
+					s.notify()
+				}
+				release()
+			}
+		}
 		if !left {
 			go s.presence.FetchRoom(context.Background(), roomID)
 		}
@@ -86,7 +139,7 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 		return
 	}
 	pins, havePins := s.readRoomPins(ctx, roomID)
-	page, err := s.client.PaginateCached(ctx, roomID, 0, 50)
+	page, _, err := s.client.PaginateCachedToEvent(ctx, roomID, targetID, cachedRestoreTailLimit, cachedRestoreExtraBefore, cachedRestoreMaxEvents)
 	s.ingestRoomPage(roomID, page, func(st *state.Store) {
 		if members != nil {
 			members(st)

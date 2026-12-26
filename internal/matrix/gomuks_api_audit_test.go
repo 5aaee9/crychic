@@ -110,6 +110,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"OwnCrossSigningPublicKeys":         {used, "verification_finish.go"},
 		"Paginate":                          {skipped, "client_paginate.go uses HiClient.Paginate directly"},
 		"PaginateCached":                    {used, "client_paginate.go"},
+		"PaginateCachedToEvent":             {used, "client_paginate.go and focused.go"},
 		"PaginateManual":                    {skipped, "focused.go calls HiClient.PaginateManual directly"},
 		"PaginateServer":                    {used, "history_search.go"},
 		"PauseSync":                         {skipped, "HiClient.Stop ends sync on exit and logout"},

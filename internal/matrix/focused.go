@@ -144,6 +144,19 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 		return targetEventID, nil
 	}
 
+	// Check local matrix.db first: if targetEventID is cached within
+	// cachedRestoreMaxEvents of the live tail, hydrate directly into the live
+	// timeline with zero network /context call.
+	if page, found, err := s.client.PaginateCachedToEvent(ctx, roomID, targetEventID, cachedRestoreTailLimit, cachedRestoreExtraBefore, cachedRestoreMaxEvents); err == nil && found && page != nil {
+		s.ingestRoomPage(roomID, page, func(st *state.Store) {
+			st.ClearFocusedTimelineLocked(roomID)
+		})
+		if s.storeHasTimelineEvent(roomID, targetEventID) {
+			s.notify()
+			return targetEventID, nil
+		}
+	}
+
 	resp, err := s.client.GetEventContext(ctx, roomID, targetEventID, focusedContextLimit)
 	if err != nil {
 		s.log.Debug().Err(err).Stringer("room_id", roomID).Stringer("event_id", targetEventID).Msg("GetEventContext failed")

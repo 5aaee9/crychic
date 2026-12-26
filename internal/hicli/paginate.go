@@ -345,6 +345,57 @@ func (h *HiClient) PaginateCached(ctx context.Context, roomID id.RoomID, cursor 
 	return h.completePage(ctx, roomID, &jsoncmd.PaginationResponse{Events: evts, HasMore: true})
 }
 
+// PaginateCachedToEvent reads the newest minTailLimit events from the local
+// timeline cache, or—when targetEventID is cached further back within
+// maxEvents of the live tail—reads the contiguous slice from the live tail
+// down to extraBefore events before targetEventID in one local SQLite read.
+func (h *HiClient) PaginateCachedToEvent(
+	ctx context.Context,
+	roomID id.RoomID,
+	targetEventID id.EventID,
+	minTailLimit, extraBefore, maxEvents int,
+) (*jsoncmd.PaginationResponse, bool, error) {
+	evts, err := h.DB.Timeline.Get(ctx, roomID, minTailLimit, 0)
+	if err != nil || len(evts) == 0 {
+		return nil, false, err
+	}
+	containsTarget := func(list []*database.Event) bool {
+		if targetEventID == "" {
+			return false
+		}
+		for _, ev := range list {
+			if ev != nil && ev.ID == targetEventID {
+				return true
+			}
+		}
+		return false
+	}
+	found := containsTarget(evts)
+	if targetEventID != "" && !found && maxEvents > minTailLimit {
+		anchorRowID, rowErr := h.DB.Timeline.GetRowID(ctx, roomID, targetEventID)
+		if rowErr == nil && anchorRowID != 0 {
+			newer, newerErr := h.DB.Timeline.GetFrom(ctx, roomID, anchorRowID, maxEvents)
+			if newerErr == nil && len(newer) > 0 && newer[len(newer)-1].TimelineRowID >= evts[0].TimelineRowID {
+				older, olderErr := h.DB.Timeline.Get(ctx, roomID, extraBefore, anchorRowID)
+				if olderErr == nil {
+					combined := make([]*database.Event, 0, len(newer)+len(older))
+					for i := len(newer) - 1; i >= 0; i-- {
+						combined = append(combined, newer[i])
+					}
+					combined = append(combined, older...)
+					evts = combined
+					found = true
+				}
+			}
+		}
+	}
+	for _, evt := range evts {
+		h.ReprocessExistingEvent(ctx, evt)
+	}
+	resp, err := h.completePage(ctx, roomID, &jsoncmd.PaginationResponse{Events: evts, HasMore: true})
+	return resp, found, err
+}
+
 func (h *HiClient) completePage(ctx context.Context, roomID id.RoomID, resp *jsoncmd.PaginationResponse) (*jsoncmd.PaginationResponse, error) {
 	var err error
 	resp.RelatedEvents, err = h.collectRelatedEvents(ctx, resp.Events)

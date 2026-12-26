@@ -1255,15 +1255,16 @@ func (v *chatView) resetForRoom(nextRoomID id.RoomID, publish bool) {
 	}
 }
 
-// SnapshotAndLeaveRoom saves the leaving room's top-visible anchor, exits any
-// focused timeline, and resets chatView for nextRoomID. When switching directly
-// to another room, publishing the empty window is skipped because the room
-// selection immediately installs and publishes the destination timeline.
+// SnapshotAndLeaveRoom saves the leaving room's top-visible anchor and resets
+// chatView for nextRoomID. Focused timelines are retained in RAM until LRU
+// eviction or explicit return to live bottom so switching away and back is
+// instant. When switching directly to another room, publishing the empty
+// window is skipped because the room selection immediately installs and
+// publishes the destination timeline.
 func (v *chatView) SnapshotAndLeaveRoom(prevRoomID, nextRoomID id.RoomID) {
 	if prevRoomID != "" && (v.host == nil || v.host.previewFor(prevRoomID) == nil) {
 		v.snapshotRoomAnchor(prevRoomID, false)
 		v.FlushAsync()
-		v.clearFocusedTimeline(prevRoomID)
 	}
 	v.resetForRoom(nextRoomID, nextRoomID == "")
 }
