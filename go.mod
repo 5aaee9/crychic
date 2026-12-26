@@ -138,4 +138,4 @@ replace go.opentelemetry.io/otel => ./internal/stub/otel
 
 replace gopkg.in/yaml.v3 => ./internal/stub/yaml
 
-replace github.com/nsgo-dev/nsgo-media => github.com/crychic-dev/nsgo-media v0.0.0-20261225172537-5770c4d9d249
+replace github.com/nsgo-dev/nsgo-media => github.com/crychic-dev/nsgo-media v0.0.0-20261226052519-1f16259ab4b4
