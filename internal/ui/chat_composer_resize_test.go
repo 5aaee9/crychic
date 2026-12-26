@@ -5,6 +5,7 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -21,6 +22,153 @@ import (
 func chatBottomGap(a *App) core.Points {
 	y, contentH, vpH := a.chatView.Metrics()
 	return contentH - vpH - y
+}
+
+func TestComposerCompactWidthSurvivesReflow(t *testing.T) {
+	a, app, _, _, _ := newJumpBackTestApp(t, 8, 900, 600, nil)
+	field := app.Find(composerEditorSel)
+	compact := field.Bounds().Size
+	font := core.Font{Family: a.effectiveChatFontFamily(), Size: uiPt(14)}
+	advance := core.Points(a.rootCx.MeasureText("M", font).Width)
+	text := strings.Repeat("M", int((compact.Width-uiPt(8))/advance)+1)
+	app.Type(composerEditorSel, text)
+	app.Settle()
+	checkLayout := func(wantStacked bool) {
+		t.Helper()
+		input := app.Find(composerEditorSel)
+		if focused := composerInputFocused(app); input.ID != field.ID || !focused {
+			t.Fatalf("input ID %v (was %v), focused=%v", input.ID, field.ID, focused)
+		}
+		box := input.Bounds()
+		emoji := app.Find("id:composer-emoji-button").Bounds()
+		stacked := box.Origin.Y+box.Size.Height <= emoji.Origin.Y
+		if stacked != wantStacked {
+			t.Fatalf("want stacked=%v, input %+v, emoji %+v", wantStacked, box, emoji)
+		}
+	}
+	for range 4 {
+		app.Advance(time.Second / 60)
+		checkLayout(true)
+		if size := field.Bounds().Size; size.Width <= compact.Width || size.Height != compact.Height {
+			t.Fatalf("expected one full-width line, got %v from %v", size, compact)
+		}
+	}
+	app.Key("shift+left")
+	app.Key("shift+left")
+	selection := a.composer.editor.Session().State().Selection
+	if selection.To()-selection.From() != 2 {
+		t.Fatal("expected two selected characters before reflow")
+	}
+	app.Resize(960, 600)
+	app.Settle()
+	checkLayout(false)
+	if got := a.composer.editor.Session().State().Selection; !got.Eq(selection) {
+		t.Fatalf("selection after resize %d..%d", got.From(), got.To())
+	}
+	app.Compose(composerEditorTextbox, "拼")
+	a.setChatTextScale(125)
+	app.Settle()
+	checkLayout(true)
+	a.setChatTextScale(100)
+	app.Settle()
+	checkLayout(false)
+	if got := app.Find(composerEditorTextbox).Composing; got != "拼" {
+		t.Fatalf("composition after scaling %q", got)
+	}
+	app.Compose(composerEditorTextbox, "")
+}
+
+func TestComposerNewlineAndReset(t *testing.T) {
+	a, app, _, _, _ := newJumpBackTestApp(t, 8, 900, 600, nil)
+	spy := &sendKeySpy{calls: make(chan sendKeyCall, 1)}
+	a.composerSendHook = spy
+	const draft = "one\ntwo"
+	compact := app.Find(composerEditorSel).Bounds().Size
+	for _, action := range []string{"clear", "send", "cancel"} {
+		if action == "cancel" {
+			a.composer.editing.Set(&state.EditRef{EventID: "$edit", OrigBody: draft})
+		}
+		app.Type(composerEditorSel, "one")
+		app.Key("shift+enter")
+		app.Type(composerEditorSel, "two")
+		app.Settle()
+		if got := app.Find(composerEditorSel).Bounds().Size; got.Width <= compact.Width || got.Height != uiPt(52) {
+			t.Fatalf("%s: multiline size %v, compact %v", action, got, compact)
+		}
+		switch action {
+		case "clear":
+			app.Key("mod+a")
+			app.Key("backspace")
+		case "send":
+			app.Press("label:Send message")
+			if got := spy.next(t).text; got != draft {
+				t.Fatalf("sent %q", got)
+			}
+		case "cancel":
+			app.Key("escape")
+		}
+		app.Settle()
+		if got := app.Find(composerEditorSel).Bounds().Size; got != compact {
+			t.Fatalf("%s: size %v, want %v", action, got, compact)
+		}
+	}
+}
+
+func TestComposerRichDraftAndCompositionStacking(t *testing.T) {
+	a, app, _, _, _ := newJumpBackTestApp(t, 8, 900, 600, nil)
+	isStacked := func() bool {
+		box := app.Find(composerEditorSel).Bounds()
+		emoji := app.Find("id:composer-emoji-button").Bounds()
+		return box.Origin.Y+box.Size.Height <= emoji.Origin.Y
+	}
+
+	// A short rich link whose raw Markdown URL is much longer than the compact
+	// row stays single-row in rich mode, stacks in Markdown mode, and collapses
+	// back when returning to rich mode.
+	longLink := "[hi](https://example.com/" + strings.Repeat("a", 160) + ")"
+	a.composer.text.Set(longLink)
+	app.Settle()
+	if isStacked() {
+		t.Fatal("short rich link with long URL stacked prematurely")
+	}
+	a.setComposerMarkdownMode(true)
+	app.Settle()
+	if !isStacked() {
+		t.Fatal("long raw Markdown link did not stack in Markdown mode")
+	}
+	a.setComposerMarkdownMode(false)
+	app.Settle()
+	if isStacked() {
+		t.Fatal("returning to rich mode did not collapse short link back to compact row")
+	}
+
+	// Structured block nodes (e.g. blockquote) stack even with short text.
+	a.composer.text.Set("> short")
+	app.Settle()
+	if !isStacked() {
+		t.Fatal("blockquote draft did not stack")
+	}
+
+	// Clearing returns to compact single-row layout.
+	a.composer.text.Set("")
+	app.Settle()
+	if isStacked() {
+		t.Fatal("cleared draft remained stacked")
+	}
+
+	// A long IME composition preedit overflows the compact row, stacks, and
+	// collapses again once cleared.
+	app.Focus(composerEditorSel)
+	app.Compose(composerEditorTextbox, strings.Repeat("拼", 80))
+	app.Settle()
+	if !isStacked() {
+		t.Fatal("long IME composition did not stack")
+	}
+	app.Compose(composerEditorTextbox, "")
+	app.Settle()
+	if isStacked() {
+		t.Fatal("clearing IME composition did not restore compact row")
+	}
 }
 
 func TestComposerResizePushesScrolledTimeline(t *testing.T) {

@@ -344,13 +344,13 @@ func TestComposerEmojiButtonInsertsEmoji(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
 
-	uploadBtn := app.Find("id:composer-add")
-	emojiBtn := app.Find("id:composer-emoji-hover")
-	if emojiBtn.Frame.Origin.X <= uploadBtn.Frame.Origin.X {
-		t.Fatalf("expected emoji button (%v) to sit to the right of upload button (%v)", emojiBtn.Frame.Origin.X, uploadBtn.Frame.Origin.X)
+	uploadBtn := app.Find("id:composer-add").Bounds().Origin
+	emojiBtn := app.Find("id:composer-emoji-hover").Bounds().Origin
+	if emojiBtn.X <= uploadBtn.X {
+		t.Fatalf("expected emoji button (%v) to sit to the right of upload button (%v)", emojiBtn.X, uploadBtn.X)
 	}
-	if emojiBtn.Frame.Origin.Y != uploadBtn.Frame.Origin.Y {
-		t.Fatalf("expected emoji button Y (%v) aligned with upload button Y (%v)", emojiBtn.Frame.Origin.Y, uploadBtn.Frame.Origin.Y)
+	if emojiBtn.Y != uploadBtn.Y {
+		t.Fatalf("expected emoji button Y (%v) aligned with upload button Y (%v)", emojiBtn.Y, uploadBtn.Y)
 	}
 
 	// Clicking the button opens the emoji picker popover and selecting an emoji inserts it into the composer.
