@@ -95,6 +95,17 @@ func TestChatJumpSlideFarScrollToEnd(t *testing.T) {
 	if !cv.jumpSlide.active() {
 		t.Fatalf("expected second far ScrollToEnd to activate ghost jump slide")
 	}
+	// A non-echo bottom scroll report (e.g. clamped after bottom rows measure
+	// differently from estimates) must not cancel the active slide.
+	maxY := contentH - vpH
+	cv.OnScroll(bindCx, core.ScrollEvent{
+		Offset:      core.Point{Y: maxY + 12},
+		ContentSize: core.Size{Width: 600, Height: contentH + 12},
+		Size:        core.Size{Width: 600, Height: vpH},
+	})
+	if !cv.jumpSlide.active() {
+		t.Fatalf("expected bottom-clamped OnScroll not to cancel active jump slide")
+	}
 	app.Advance(0)
 	app.Advance(chatJumpSlideMaxDuration)
 	if cv.jumpSlide.active() {
@@ -102,7 +113,6 @@ func TestChatJumpSlideFarScrollToEnd(t *testing.T) {
 	}
 
 	// Short jump (<= 2 viewports) uses native ScrollTo animation, not ghost slide.
-	maxY := contentH - vpH
 	cv.OnScroll(bindCx, core.ScrollEvent{
 		Offset:      core.Point{Y: maxY - vpH},
 		ContentSize: core.Size{Width: 600, Height: contentH},

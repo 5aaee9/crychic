@@ -2803,14 +2803,14 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 		}
 	}
 
-	var focused, restored, follow, reachedBottom, tryReturnToLive bool
+	var focused, restored, follow, atBottom, reachedBottom, tryReturnToLive bool
 	var pillDay time.Time
 	if !isEcho {
 		if v.dayPill != nil {
 			pillDay = v.dayUnderPillLocked(v.bindCx.WallTime().Location())
 		}
 		distFromBottom := max(core.Points(0), ev.ContentSize.Height-ev.Size.Height-ev.Offset.Y)
-		atBottom := distFromBottom <= uiPt(chatAtBottomThreshold)
+		atBottom = distFromBottom <= uiPt(chatAtBottomThreshold)
 		focused = v.focusedSession != 0
 		if focused {
 			v.restored = true
@@ -2870,7 +2870,9 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 	if isEcho {
 		return
 	}
-	v.cancelJumpSlide()
+	if !atBottom {
+		v.cancelJumpSlide()
+	}
 	v.syncJumpLoading()
 	v.syncJumpBackTop()
 	if !pillDay.IsZero() {
@@ -3245,6 +3247,7 @@ func (v *chatView) ScrollToEnd(animated, followOnSettle bool) {
 	}
 	v.anim = chatAnimState{}
 	v.page = chatPageState{}
+	v.motion &^= motionMomentum
 	target := v.layout.MaxScrollY()
 	moved := math.Abs(float64(target-v.scrollY)) > 1
 	wantAnimated := animated
