@@ -45,6 +45,13 @@ func seedBarTest(s *state.Store) {
 	s.Timelines[barTestRoom] = openTestMessages(barTestRoom, 2)
 }
 
+func barTestPicture() *lightboxTarget {
+	return lightboxTargetFromMessage(&state.Message{
+		EventID: "$picture", RoomID: barTestRoom, MsgType: "m.image", MediaMXC: "mxc://example.org/1",
+		Body: "Sunset", Sender: "@bob:example.org", SenderName: "Bob",
+	})
+}
+
 func TestVerticalBarLeavesTheLayoutWhatItDoesNotTake(t *testing.T) {
 	resetUIScale(t)
 	sideways := core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US", SafeArea: core.Edges{Left: 62, Right: 62, Bottom: 20}}
@@ -121,6 +128,34 @@ func TestDialogsStayClearOfTheVerticalBar(t *testing.T) {
 			a.leaveRoomTarget.Set(barTestRoom)
 			settleMobileFullScreenDialog(t, app)
 			centered("leaving a room", app.Find(dialog).WindowFrame())
+		})
+	}
+}
+
+// The viewer in full screen reaches under the strip, but its buttons do not.
+func TestFullScreenViewerButtonsStayClearOfTheVerticalBar(t *testing.T) {
+	resetUIScale(t)
+	for _, tc := range []struct {
+		name string
+		size core.Size
+		edge core.VerticalBarEdge
+		want core.Points
+	}{
+		{"folded", duoFolded, core.VerticalBarTrailing, 466 - 84 - 12},
+		{"unfolded", duoUnfolded, core.VerticalBarTrailing, 951 - 84 - 12},
+		{"unfolded, bar on the left", duoUnfolded, core.VerticalBarLeading, 951 - 12},
+		{"unfolded upright", duoUpright, core.VerticalBarUnspecified, 669 - 12},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, app := newMobileFullScreenTestApp(t, duoEnv(tc.edge), tc.size.Width, tc.size.Height, seedBarTest)
+			a.lightbox.Set(barTestPicture())
+			settleMobileFullScreenDialog(t, app)
+			app.Key("f")
+			settleMobileFullScreenDialog(t, app)
+			f := app.Find("id:lightbox-fullscreen-controls").WindowFrame()
+			if got := f.Origin.X + f.Size.Width; got != tc.want {
+				t.Errorf("the buttons end at %v, want %v", got, tc.want)
+			}
 		})
 	}
 }
