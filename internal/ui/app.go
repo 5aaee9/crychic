@@ -201,6 +201,11 @@ type App struct {
 	// the enclosing message row does not also arm its long-touch selection timer.
 	reactionPillTouchActive bool
 
+	// pendingLoads tracks active cancellable loading overlays (UI thread only)
+	// so system Back, Escape, and room exits cancel them cleanly from frame 0.
+	pendingLoadsSeq uint64
+	pendingLoads    []pendingLoadCancel
+
 	// Optional hooks used in UI tests when a.matrix is nil.
 	reactionDetailsFn      func(roomID id.RoomID, eventID id.EventID, key string) matrix.ReactionDetails
 	setRoomNotifyLevelFn   func(ctx context.Context, roomID id.RoomID, level state.RoomNotifyLevel) error
@@ -907,6 +912,7 @@ func (a *App) syncUIOnStateChange() {
 // deselectRoom leaves the open room, keeping its draft, so the main pane is blank.
 func (a *App) deselectRoom() {
 	a.cancelOpenRoom()
+	a.cancelAllPendingLoads()
 	prev := a.selectedRoom.Get()
 	if prev == "" {
 		return

@@ -74,4 +74,19 @@ func TestFloatingJumpLoadingOverlayCancelAndBackdrop(t *testing.T) {
 	if len(app.Query("id:chat-jump-loading")) != 0 {
 		t.Fatal("expected loading card to dismiss after outside press")
 	}
+
+	// 3. System Back during the 0..400ms pre-delay window cancels the pending
+	// load immediately without falling through to leaving the room.
+	a.chatView.JumpToMessageWithSource(rid, "$slow-back", "", jumpSourcePinned)
+	app.Advance(50 * time.Millisecond)
+	app.Back()
+	app.Advance(0)
+	select {
+	case <-cancelled:
+	case <-time.After(time.Second):
+		t.Fatal("expected system Back before loadingOverlayDelay to cancel in-flight load")
+	}
+	if a.selectedRoom.Get() != rid {
+		t.Fatalf("system Back while load was pending left room: selectedRoom=%q, want %q", a.selectedRoom.Get(), rid)
+	}
 }

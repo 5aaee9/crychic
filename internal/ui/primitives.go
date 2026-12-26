@@ -417,6 +417,9 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		}
 	}
 	handleBack := func() {
+		if a.cancelTopPendingLoad() {
+			return
+		}
 		if spec.OnBack != nil && spec.OnBack() {
 			return
 		}

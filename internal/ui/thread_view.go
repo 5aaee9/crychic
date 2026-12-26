@@ -63,6 +63,9 @@ func (a *App) hasHigherPriorityBack(cx *core.Scope) bool {
 	if cx != nil && cx.Env().KeyboardHeight() > 0 {
 		return true
 	}
+	if a.hasPendingLoadCancel() {
+		return true
+	}
 	if a.hasOpenEmojiPanel() || a.hasSelectedMessagesUntracked() {
 		return true
 	}
@@ -70,9 +73,6 @@ func (a *App) hasHigherPriorityBack(cx *core.Scope) bool {
 		return true
 	}
 	if a.threadPageOpen() {
-		return true
-	}
-	if a.chatView != nil && a.chatView.IsJumpLoading() {
 		return true
 	}
 	return a.chatView != nil && a.chatView.CanJumpBack()
@@ -112,6 +112,9 @@ func (a *App) handleBack(cx *core.Scope) bool {
 		cx.DismissKeyboard()
 		return true
 	}
+	if a.cancelTopPendingLoad() {
+		return true
+	}
 	if a.closeEmojiPanels() {
 		return true
 	}
@@ -138,9 +141,6 @@ func (a *App) handleBack(cx *core.Scope) bool {
 func (a *App) escapeChat() bool {
 	if a.threadPageOpen() {
 		a.closeThread()
-		return true
-	}
-	if a.chatView != nil && a.chatView.CancelJump() {
 		return true
 	}
 	if a.chatView.JumpBack() {

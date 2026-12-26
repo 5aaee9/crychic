@@ -122,13 +122,82 @@ func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID st
 	}
 }
 
+type pendingLoadCancel struct {
+	id     uint64
+	cancel func()
+}
+
+func (a *App) registerPendingLoad(cancel func()) uint64 {
+	a.pendingLoadsSeq++
+	id := a.pendingLoadsSeq
+	a.pendingLoads = append(a.pendingLoads, pendingLoadCancel{id: id, cancel: cancel})
+	return id
+}
+
+func (a *App) unregisterPendingLoad(id uint64) {
+	if id == 0 {
+		return
+	}
+	for i, item := range a.pendingLoads {
+		if item.id == id {
+			a.pendingLoads = append(a.pendingLoads[:i], a.pendingLoads[i+1:]...)
+			return
+		}
+	}
+}
+
+func (a *App) hasPendingLoadCancel() bool {
+	return len(a.pendingLoads) > 0
+}
+
+func (a *App) cancelTopPendingLoad() bool {
+	n := len(a.pendingLoads)
+	if n == 0 {
+		return false
+	}
+	item := a.pendingLoads[n-1]
+	a.pendingLoads = a.pendingLoads[:n-1]
+	if item.cancel != nil {
+		item.cancel()
+	}
+	return true
+}
+
+func (a *App) cancelAllPendingLoads() {
+	if len(a.pendingLoads) == 0 {
+		return
+	}
+	pending := append([]pendingLoadCancel(nil), a.pendingLoads...)
+	a.pendingLoads = a.pendingLoads[:0]
+	for i := len(pending) - 1; i >= 0; i-- {
+		if pending[i].cancel != nil {
+			pending[i].cancel()
+		}
+	}
+}
+
 func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) core.Node {
 	visible := core.NewSignal(cx, false)
-	cx.Effect(func() {
-		visible.Set(false)
-		if spec.When() {
-			cx.AfterFunc(loadingOverlayDelay, func() { visible.Set(true) })
+	var regID uint64
+	unregister := func() {
+		if regID != 0 {
+			a.unregisterPendingLoad(regID)
+			regID = 0
 		}
+	}
+	cx.Cleanup(unregister)
+	cx.Effect(func() {
+		pending := spec.When()
+		cx.Untrack(func() {
+			visible.Set(false)
+			unregister()
+			if pending {
+				if spec.OnCancel != nil {
+					regID = a.registerPendingLoad(spec.OnCancel)
+				}
+				cx.AfterFunc(loadingOverlayDelay, func() { visible.Set(true) })
+			}
+		})
 	})
 
 	mounted := core.NewSignal(cx, false)
@@ -185,16 +254,6 @@ func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) co
 		Then: func(overlayCx *core.Scope) core.Node {
 			children := []core.Node{
 				a.floatingLoadingCard(overlayCx, spec.Label, spec.TestID, spec.OnCancel, cardAnim),
-			}
-			if spec.OnCancel != nil {
-				// Capture Escape only while actively visible, not during exit fade.
-				children = append(children, core.Show{
-					When: visible.Get,
-					Then: func(escCx *core.Scope) core.Node {
-						escCx.OnKey("escape", spec.OnCancel)
-						return nil
-					},
-				})
 			}
 			backdrop := core.View{
 				TestID: spec.TestID + "-backdrop",
