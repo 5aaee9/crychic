@@ -1256,7 +1256,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 										}}
 									}
 									bodyStyle := core.Style{Color: bodyColor}
-									bodySpans := a.previewRichSpans(r.Preview, previewText, p.Sidebar, bodyColor, bodyStyle, msgs.PreviewSpoiler(), uiPt(16))
+									bodySpans := a.previewRichSpans(r.Preview, previewText, p.Sidebar, bodyColor, bodyStyle, uiPt(16))
 									if previewSender != "" {
 										out := make([]core.Span, 0, 1+len(bodySpans))
 										out = append(out, core.Span{

@@ -188,6 +188,29 @@ func (f inlinePreviewFormula) Render(*core.Scope) core.Node {
 	return formula.View{Source: f.source}
 }
 
+// inlinePreviewSpoilerAttachment obscures an inline attachment inside a
+// single-line preview spoiler bar without leaking its content.
+type inlinePreviewSpoilerAttachment struct {
+	inner  core.Node
+	bg     core.Color
+	radius core.Points
+}
+
+func (s inlinePreviewSpoilerAttachment) Render(*core.Scope) core.Node {
+	return core.View{
+		Style: core.Style{
+			Background:   s.bg,
+			CornerRadius: s.radius,
+		},
+		Children: []core.Node{
+			core.View{
+				Style:    core.Style{Opacity: core.Alpha(0), PointerEvents: core.PointerEventsNone},
+				Children: []core.Node{s.inner},
+			},
+		},
+	}
+}
+
 // topicDocument parses a RoomTopic into a textview.Document using the same
 // pipeline for both full room details and the single-line header subtitle:
 // MSC3765 HTML when present, otherwise Markdown (with raw HTML disabled).
@@ -204,20 +227,24 @@ func topicDocument(topic matrix.RoomTopic, bg, fg core.Color) textview.Document 
 // readableDocumentColors pipeline so bold, italic, strikethrough, underline,
 // inline code, colors, spoilers, inline math, and custom emoticons render
 // consistently everywhere.
-func (a *App) singleLineRichSpans(htmlBody string, bg, fg core.Color, baseStyle core.Style, spoilerLabel string, emojiEdge core.Points) []core.Span {
+func (a *App) singleLineRichSpans(htmlBody string, bg, fg core.Color, baseStyle core.Style, emojiEdge core.Points) []core.Span {
 	if strings.TrimSpace(htmlBody) == "" {
 		return nil
 	}
 	doc := readableDocumentColors(rewriteDocumentLinks(parseMatrixHTML(htmlBody)), bg, fg)
-	return a.singleLineDocSpans(doc, baseStyle, spoilerLabel, emojiEdge)
+	return a.singleLineDocSpans(doc, baseStyle, emojiEdge)
 }
 
 // singleLineDocSpans flattens a parsed textview.Document into single-line
 // core.Spans for MaxLines: 1 surfaces.
-func (a *App) singleLineDocSpans(doc textview.Document, baseStyle core.Style, spoilerLabel string, emojiEdge core.Points) []core.Span {
+func (a *App) singleLineDocSpans(doc textview.Document, baseStyle core.Style, emojiEdge core.Points) []core.Span {
 	monoFont := core.FontMonospace
+	spoilerBar := core.CurrentColor
 	if a != nil {
 		monoFont = a.effectiveMonoFontFamily()
+		if a.prefs != nil || a.store != nil {
+			spoilerBar = a.roles().FillStrong
+		}
 	}
 
 	var spans []core.Span
@@ -263,7 +290,33 @@ func (a *App) singleLineDocSpans(doc textview.Document, baseStyle core.Style, sp
 			case textview.Break:
 				// Space inserted before the next token via needSpace.
 			case textview.Spoiler:
-				appendText(spoilerLabel, st)
+				if needSpace {
+					spans = append(spans, core.Span{Content: " ", Style: baseStyle})
+					needSpace = false
+				}
+				from := len(spans)
+				walkInlines(v.Content, st)
+				radius := uiPt(4)
+				for i := from; i < len(spans); i++ {
+					sp := &spans[i]
+					if sp.Attachment != nil {
+						sp.Attachment = inlinePreviewSpoilerAttachment{
+							inner:  sp.Attachment,
+							bg:     spoilerBar,
+							radius: radius,
+						}
+						continue
+					}
+					sp.Style.TextDecoration = core.TextDecorationNone
+					sp.Style.TextDecorationColor = 0
+					sp.Style.CornerRadius = radius
+					sp.Style.Background = spoilerBar
+					if spoilerBar != core.CurrentColor {
+						sp.Style.Color = core.SetColor(spoilerBar.Faded(0))
+					} else {
+						sp.Style.Color = 0
+					}
+				}
 			case textview.Strong:
 				walkInlines(v.Content, st.Merge(core.Style{FontWeight: core.FontWeightBold}))
 			case textview.Emphasis:
@@ -388,9 +441,9 @@ func (a *App) singleLineDocSpans(doc textview.Document, baseStyle core.Style, sp
 
 // previewRichSpans renders a MessagePreview into single-line rich spans when
 // its formatted HTML is available, falling back to plain text otherwise.
-func (a *App) previewRichSpans(p state.MessagePreview, plain string, bg, fg core.Color, style core.Style, spoilerLabel string, emojiEdge core.Points) []core.Span {
+func (a *App) previewRichSpans(p state.MessagePreview, plain string, bg, fg core.Color, style core.Style, emojiEdge core.Points) []core.Span {
 	if p.Kind == state.PreviewText && strings.TrimSpace(p.FormattedBody) != "" {
-		if spans := a.singleLineRichSpans(p.FormattedBody, bg, fg, style, spoilerLabel, emojiEdge); len(spans) > 0 {
+		if spans := a.singleLineRichSpans(p.FormattedBody, bg, fg, style, emojiEdge); len(spans) > 0 {
 			return spans
 		}
 	}

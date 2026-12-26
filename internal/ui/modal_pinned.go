@@ -119,7 +119,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 												SpansFunc: func() []core.Span {
 													msgs := locales.For(cx)
 													p := a.roles()
-													return a.previewRichSpans(item.Preview, formatPinnedSnippet(msgs, item), p.Card, p.TextSecondary, core.Style{}, msgs.PreviewSpoiler(), uiPt(16))
+													return a.previewRichSpans(item.Preview, formatPinnedSnippet(msgs, item), p.Card, p.TextSecondary, core.Style{}, uiPt(16))
 												},
 												MaxLines: 2,
 												StyleFunc: func() core.Style {

@@ -320,7 +320,7 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 							p := a.roles()
 							prev := matrix.BuildMessagePreview(root(), a.selfUserID(), false)
 							_, text := formatMessagePreview(msgs, prev)
-							return a.previewRichSpans(prev, text, p.Sidebar, p.TextSecondary, core.Style{}, msgs.PreviewSpoiler(), uiPt(16))
+							return a.previewRichSpans(prev, text, p.Sidebar, p.TextSecondary, core.Style{}, uiPt(16))
 						},
 						MaxLines: 2,
 						StyleFunc: func() core.Style {

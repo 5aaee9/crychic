@@ -498,7 +498,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 									msgs := locales.For(cx)
 									p := a.roles()
 									snippet := formatPinnedSnippet(msgs, pm)
-									bodySpans := a.previewRichSpans(pm.Preview, snippet, p.Sidebar, p.TextMuted, core.Style{}, msgs.PreviewSpoiler(), uiPt(16))
+									bodySpans := a.previewRichSpans(pm.Preview, snippet, p.Sidebar, p.TextMuted, core.Style{}, uiPt(16))
 									if pm.SenderName != "" && snippet != "" {
 										out := make([]core.Span, 0, 1+len(bodySpans))
 										out = append(out, core.Span{Content: msgs.PreviewSenderColon(pm.SenderName)})

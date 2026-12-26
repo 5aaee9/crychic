@@ -63,7 +63,7 @@ func TestParseMatrixHTMLMath(t *testing.T) {
 func TestSingleLineRichSpans(t *testing.T) {
 	a := &App{}
 	html := `<p><b>Bold</b> <del>strike</del> <span data-mx-maths="e^{i\pi}+1=0">e^{i\pi}+1=0</span> <img data-mx-emoticon src="mxc://example.org/cat" alt=":cat:"/> <span data-mx-spoiler>secret</span></p>`
-	spans := a.singleLineRichSpans(html, 0, 0, core.Style{}, "[Spoiler]", 16)
+	spans := a.singleLineRichSpans(html, 0, 0, core.Style{}, 16)
 	var hasBold, hasStrike, hasMath, hasEmoji, hasSpoiler bool
 	for _, sp := range spans {
 		if sp.Content == "Bold" && sp.Style.FontWeight == core.FontWeightBold {
@@ -78,7 +78,7 @@ func TestSingleLineRichSpans(t *testing.T) {
 		if em, ok := sp.Attachment.(inlinePreviewEmoji); ok && em.mxc == "mxc://example.org/cat" && em.edge == 16 {
 			hasEmoji = true
 		}
-		if sp.Content == " [Spoiler]" {
+		if sp.Content == "secret" && sp.Style.Background != 0 && sp.Style.CornerRadius > 0 {
 			hasSpoiler = true
 		}
 	}
@@ -196,7 +196,7 @@ func TestSidebarPreviewKeepsMathCutAfterRoomUpdate(t *testing.T) {
 func TestPlainMarkdownTopicSingleLineSpans(t *testing.T) {
 	a := &App{}
 	doc := topicDocument(matrix.RoomTopic{Plain: "~~strike~~ and `/issue` and $E=mc^2$"}, 0, 0)
-	spans := a.singleLineDocSpans(doc, core.Style{}, "[Spoiler]", 16)
+	spans := a.singleLineDocSpans(doc, core.Style{}, 16)
 	var hasStrike, hasCode, hasMath bool
 	for _, sp := range spans {
 		if sp.Content == "strike" && sp.Style.TextDecoration == core.TextDecorationLineThrough {
