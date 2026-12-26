@@ -585,6 +585,19 @@ func (a *App) richEditorCore(
 		},
 	}
 
+	clampRef := opts.BubbleMenuClampRef
+	if clampRef == nil {
+		clampRef = handle.boxRef
+	}
+	bubbleTwoRows := func() bool {
+		if b, ok := clampRef.Bounds(); ok && b.Size.Width > 0 {
+			return b.Size.Width < uiPt(376)
+		}
+		if w := core.Points(a.logicalWidth()); w > 0 {
+			return w < uiPt(400)
+		}
+		return false
+	}
 	bubbleContent := func() core.Node {
 		if composing.Get() || linkPopoverOpen.Get() || mathPopover.Get() != nil || contextMenuOpen.Get() {
 			return nil
@@ -608,17 +621,13 @@ func (a *App) richEditorCore(
 			return nil
 		}
 		leading := a.composerModeToggle(cx, isMarkdown, setMarkdownMode)
-		return a.richEditorBubbleMenu(cx, sess, docRev, leading, openLinkEditor, func() {
+		return a.richEditorBubbleMenu(cx, sess, docRev, leading, bubbleTwoRows(), openLinkEditor, func() {
 			openMathFromSelection(sess, openMathEditor)
 		})
 	}
 
 	var clampedBubble core.Node = core.Group{}
 	if !opts.DisableBubbleMenu {
-		clampRef := opts.BubbleMenuClampRef
-		if clampRef == nil {
-			clampRef = handle.boxRef
-		}
 		menuWidth := core.NewSignal[core.Points](cx, 0)
 		bubbleShown := core.NewMemo(cx, func() bool { return bubbleContent() != nil })
 		clampedBubble = core.Presence{

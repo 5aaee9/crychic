@@ -29,6 +29,7 @@ func (a *App) richEditorBubbleMenu(
 	sess *richeditor.Session,
 	docRev *core.Signal[int],
 	leading core.Node,
+	twoRows bool,
 	openLink func(),
 	openMath func(),
 ) core.Node {
@@ -94,23 +95,62 @@ func (a *App) richEditorBubbleMenu(
 			return sess.IsActive(name, nil)
 		}
 	}
-	children := make([]core.Node, 0, 14)
-	if leading != nil {
-		children = append(children, leading, sep())
-	}
-	children = append(children,
+	inlineMarks := []core.Node{
 		btn(lucide.Bold, func() string { return locales.InputMenuFormatBold(cx) }, markActive("bold"), func() { sess.RunNamed("toggleBold", nil) }),
 		btn(lucide.Italic, func() string { return locales.InputMenuFormatItalic(cx) }, markActive("italic"), func() { sess.RunNamed("toggleItalic", nil) }),
 		btn(lucide.Strikethrough, func() string { return locales.InputMenuFormatStrike(cx) }, markActive("strike"), func() { sess.RunNamed("toggleStrike", nil) }),
 		btn(lucide.Code, func() string { return locales.InputMenuFormatMonospace(cx) }, markActive("code"), func() { sess.RunNamed("toggleCode", nil) }),
 		btn(lucide.EyeOff, func() string { return locales.InputMenuFormatSpoiler(cx) }, markActive(mxrich.MarkSpoiler), func() { sess.RunNamed(mxrich.CmdToggleSpoiler, nil) }),
-		sep(),
+	}
+	blockAndInsert := []core.Node{
 		btn(lucide.Quote, func() string { return locales.InputMenuFormatQuote(cx) }, markActive("blockquote"), func() { sess.RunNamed("toggleBlockquote", nil) }),
 		btn(lucide.Link, func() string { return locales.InputMenuFormatLink(cx) }, markActive("link"), openLink),
 		btn(lucide.Sigma, func() string { return locales.InputMenuFormatMath(cx) }, nil, openMath),
 		sep(),
 		btn(lucide.RemoveFormatting, func() string { return locales.InputMenuFormatClear(cx) }, nil, func() { sess.RunNamed(mxrich.CmdClearFormatting, nil) }),
-	)
+	}
+	if twoRows {
+		topRow := make([]core.Node, 0, len(blockAndInsert)+2)
+		if leading != nil {
+			topRow = append(topRow, leading, sep())
+		}
+		topRow = append(topRow, blockAndInsert...)
+		return core.View{
+			TestID: "rich-editor-bubble-toolbar",
+			Style: core.Style{
+				Direction:  core.Column,
+				AlignItems: core.AlignStart,
+				Gap:        uiPt(3),
+			},
+			Children: []core.Node{
+				core.View{
+					TestID: "rich-editor-bubble-row-top",
+					Style: core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						Gap:        uiPt(2),
+					},
+					Children: topRow,
+				},
+				core.View{
+					TestID: "rich-editor-bubble-row-bottom",
+					Style: core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						Gap:        uiPt(2),
+					},
+					Children: inlineMarks,
+				},
+			},
+		}
+	}
+	children := make([]core.Node, 0, 14)
+	if leading != nil {
+		children = append(children, leading, sep())
+	}
+	children = append(children, inlineMarks...)
+	children = append(children, sep())
+	children = append(children, blockAndInsert...)
 	return core.View{
 		TestID: "rich-editor-bubble-toolbar",
 		Style: core.Style{

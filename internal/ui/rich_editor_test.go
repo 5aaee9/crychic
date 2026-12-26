@@ -386,3 +386,32 @@ func TestComposerBubbleMenuTapToggleStoredMarksAndModeSwitch(t *testing.T) {
 		t.Fatal("expected Libadwaita Formatting submenu in Markdown mode context menu")
 	}
 }
+
+func TestComposerBubbleMenuWrapsOnNarrowScreen(t *testing.T) {
+	st := state.NewStore()
+	rid := id.RoomID("!narrow:example.org")
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "PhoneRoom"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(360, 720), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSAndroid}))
+	a.selectRoom(rid)
+	app.Settle()
+
+	app.Type(composerEditorSel, "hi")
+	app.Settle()
+	app.Press(composerEditorTextbox)
+	app.Settle()
+
+	app.Find("id:rich-editor-bubble-row-top")
+	app.Find("id:rich-editor-bubble-row-bottom")
+	bubble := app.Find("id:rich-editor-bubble-menu")
+	if bubble.Frame.Origin.X < 0 || bubble.Frame.Origin.X+bubble.Frame.Size.Width > 360 {
+		t.Fatalf("narrow bubble menu overflows 360pt screen: origin=%.1f width=%.1f", bubble.Frame.Origin.X, bubble.Frame.Size.Width)
+	}
+}
