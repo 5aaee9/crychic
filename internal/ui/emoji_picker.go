@@ -1708,6 +1708,26 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				rightSlot,
 			},
 		})
+		if opts.BottomBarY != nil && opts.BottomBarSkirtHeight > 0 {
+			children = append(children, core.View{
+				PointerEvents: core.PointerEventsNone,
+				StyleFunc: func() core.Style {
+					y := opts.BottomBarY()
+					if y == nil {
+						return core.Style{Display: core.DisplayNone}
+					}
+					return core.Style{
+						Position:   core.Absolute,
+						Left:       core.Pt(0),
+						Right:      core.Pt(0),
+						Top:        core.Pct(100),
+						Height:     core.Pt(opts.BottomBarSkirtHeight),
+						Background: a.roles().View,
+						Animated:   &core.AnimatedStyle{TranslateY: y},
+					}
+				},
+			})
+		}
 	}
 
 	children = append(children, skinToneOverlay)

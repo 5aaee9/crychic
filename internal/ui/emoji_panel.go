@@ -362,7 +362,8 @@ func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset fu
 	// keyboard so root EnvSafeArea.Bottom stays 0 and LayoutKeyboard never
 	// fires across keyboard <-> panel swaps.
 	cx.Effect(func() {
-		if isMobilePlatform(cx) && ep.open.Get() && !ep.searchOpen.Get() {
+		searchingWithKB := ep.searchOpen.Get() && cx.Env().KeyboardHeight() > 0
+		if isMobilePlatform(cx) && ep.open.Get() && !searchingWithKB {
 			cx.SetKeyboardFloor(a.emojiPanelCollapsedHeight(cx))
 		} else {
 			cx.SetKeyboardFloor(0)
@@ -628,6 +629,7 @@ func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset fu
 								}
 								return bottomBarY
 							}
+							opts.BottomBarSkirtHeight = delta
 							opts.BottomBarSafeInset = func() core.Points {
 								if !isMobilePlatform(panelCx) || searchingWithKB() {
 									return 0

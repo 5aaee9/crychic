@@ -171,7 +171,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		TestID: "chat-composer",
 		StyleFunc: func() core.Style {
 			kb := cx.Env().KeyboardHeight()
-			panelStandsIn := a.usesEmojiPanel() && cs.emojiPanel != nil && cs.emojiPanel.open.Get() && !cs.emojiPanel.searchOpen.Get()
+			searchingWithKB := cs.emojiPanel != nil && cs.emojiPanel.searchOpen.Get() && kb > 0
+			panelStandsIn := a.usesEmojiPanel() && cs.emojiPanel != nil && cs.emojiPanel.open.Get() && !searchingWithKB
 			bottom := uiPt(core.Points(16))
 			paddingEnv := core.EnvEdges{Bottom: core.EnvKeyboard}
 			if panelStandsIn {

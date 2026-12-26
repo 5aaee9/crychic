@@ -101,6 +101,9 @@ type emojiPickerOptions struct {
 	// BottomBarY, when non-nil, returns an AnimatedNode translating the bottom
 	// bar on the UI thread so it stays pinned while a mobile sheet expands.
 	BottomBarY func() core.AnimatedNode
+	// BottomBarSkirtHeight, when > 0 with BottomBarY, renders an opaque View
+	// curtain below the translated bottom bar so list rows never peek beneath it.
+	BottomBarSkirtHeight core.Points
 	// BottomBarSafeInset, when non-nil, adds bottom padding inside the bottom
 	// bar (for example SafeArea.Bottom when the mobile panel replaces the IME).
 	BottomBarSafeInset func() core.Points
