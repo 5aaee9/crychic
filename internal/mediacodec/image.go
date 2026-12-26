@@ -118,23 +118,24 @@ func decodeGo(data []byte, maxEdge int) (*image.RGBA, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
-	if w <= 0 || h <= 0 {
+	if img.Bounds().Empty() {
 		return nil, errors.New("empty image bounds")
 	}
-	if maxEdge > 0 && (w > maxEdge || h > maxEdge) {
-		var dstW, dstH int
-		if w >= h {
-			dstW = maxEdge
-			dstH = max(1, h*maxEdge/w)
-		} else {
-			dstH = maxEdge
-			dstW = max(1, w*maxEdge/h)
-		}
-		return pixel.AreaScale(toRGBA(img), dstW, dstH), nil
+	return fitRGBA(img, maxEdge), nil
+}
+
+// fitRGBA returns img as premultiplied RGBA, averaged down to fit within
+// maxEdge (0 keeps the full size).
+func fitRGBA(img image.Image, maxEdge int) *image.RGBA {
+	rgba := toRGBA(img)
+	w, h := rgba.Rect.Dx(), rgba.Rect.Dy()
+	if maxEdge <= 0 || max(w, h) <= maxEdge {
+		return rgba
 	}
-	return toRGBA(img), nil
+	if w >= h {
+		return pixel.AreaScale(rgba, maxEdge, max(1, h*maxEdge/w))
+	}
+	return pixel.AreaScale(rgba, max(1, w*maxEdge/h), maxEdge)
 }
 
 func toRGBA(img image.Image) *image.RGBA {

@@ -28,6 +28,7 @@ import (
 
 	"crychic/internal/netproxy"
 
+	"github.com/nsgo-dev/nsgo-media/mediafile"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -124,6 +125,41 @@ func TestUploadMediaSerializesIsAnimated(t *testing.T) {
 	}
 	if out := upload("anim.gif", makeTestGIF(t, 2)); !strings.Contains(out, `"is_animated":true`) {
 		t.Fatalf("animated image content = %s, want is_animated true", out)
+	}
+}
+
+func TestUploadVideoCarriesThumbnail(t *testing.T) {
+	t.Parallel()
+	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = w.Write([]byte(`{"content_uri":"mxc://example.org/u"}`))
+	})
+	path := filepath.Join(t.TempDir(), "clip.webm")
+	video, err := mediafile.CreateVideo(path, mediafile.VideoConfig{Video: mediafile.VideoStream{
+		Width: 640, Height: 1280, RateNum: 10, Encoder: "libvpx-vp9",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := image.NewRGBA(image.Rect(0, 0, 640, 1280))
+	for i := range frame.Pix {
+		frame.Pix[i] = 0xff
+	}
+	if err := errors.Join(video.WriteVideo(frame), video.WriteVideo(frame), video.Close()); err != nil {
+		t.Fatal(err)
+	}
+	for _, encrypt := range []bool{false, true} {
+		up, err := mm.UploadMedia(context.Background(), path, "clip.webm", "", encrypt, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info := up.Content.Info
+		if info.Width != 640 || info.Height != 1280 || info.Duration != 200 {
+			t.Errorf("encrypt=%v: info is %dx%d of %d ms, want 640x1280 of 200 ms", encrypt, info.Width, info.Height, info.Duration)
+		}
+		if th := info.ThumbnailInfo; th == nil || th.Width != 400 || th.Height != 800 || th.MimeType != "image/jpeg" {
+			t.Errorf("encrypt=%v: thumbnail is %+v, want a 400x800 JPEG", encrypt, th)
+		}
 	}
 }
 

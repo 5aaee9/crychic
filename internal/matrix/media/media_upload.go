@@ -270,8 +270,7 @@ func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *Thumbna
 }
 
 // videoThumbnail reads the video at path's size and length into info and
-// returns its first frame as a JPEG thumbnail, nil where the platform cannot
-// decode it.
+// returns its first frame as a thumbnail, nil when it does not decode.
 func videoThumbnail(ctx context.Context, path string, info *event.FileInfo) *Thumbnail {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
