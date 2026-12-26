@@ -78,6 +78,7 @@ func (s *settingsState) notificationsPage(cx *core.Scope) core.Node {
 					func(on bool) { update(func(p *config.NotificationPrefs) { p.Sound = on }) },
 				),
 			),
+			s.app.pushGroup(cx, disabled),
 			core.Group(s.app.accountNotifyGroups(cx)),
 			s.app.emailNotifyGroup(cx),
 		},

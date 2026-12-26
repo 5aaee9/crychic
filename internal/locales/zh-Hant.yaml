@@ -572,6 +572,13 @@ settingsNotifUnavailable: 當前系統不可用
 settingsNotifOpenSettings: 開啟設定
 settingsNotifShowContent: 顯示訊息內容
 settingsNotifPlaySound: 播放提示音
+settingsNotifGroupPush: 即時通知
+settingsNotifGroupPushDesc: 透過 ntfy 等應用程式立即收到通知；途經的伺服器看得到訊息屬於哪個房間，但看不到內容
+settingsNotifPushApp: 接收方式
+settingsNotifPushOff: 關閉
+settingsNotifPushGet: 取得 ntfy 等推播應用程式
+settingsNotifPushAttention: 開啟所選的應用程式以完成即時通知的設定
+settingsNotifPushFailed: 無法啟用即時通知
 settingsNotifGroupEmail: 郵件
 settingsNotifGroupEmailDesc: 有未讀訊息時收到郵件
 settingsNotifEmailFailed: "無法更改郵件通知：{err}"

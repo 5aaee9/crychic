@@ -85,6 +85,8 @@ func deviceSettingList() []Setting {
 		notKey("calls.ringtone", func(p *devPrefs) *bool { return &p.Calls.SilentRingtone }),
 		notKey("calls.cues", func(p *devPrefs) *bool { return &p.Calls.SilentCallCues }),
 
+		stringKey("notifications.push_distributor", func(p *devPrefs) *string { return &p.PushDistributor }, checkTrimmed, fixed),
+
 		boolKey("translation.enabled", func(p *devPrefs) *bool { return &p.Translation.Enabled }),
 		enumKey("translation.display", func(p *devPrefs) *TranslationDisplayMode { return &p.Translation.DisplayMode }, nil,
 			ch("replace", TranslationDisplayReplace), ch("bilingual", TranslationDisplayBilingual)),
@@ -175,6 +177,7 @@ func accountSettingList() []Setting {
 		stringsKey("state.sidebar.filter_order", func(p *accPrefs) *[]string { return &p.RoomFilterOrder }, state),
 		entryMapKey("state.sidebar.sections", func(p *accPrefs) *map[string]SpaceSectionPrefs { return &p.SpaceSections }, nil, state),
 		entryMapKey("state.search.public_rooms", func(p *accPrefs) *map[string]RoomSearchOverride { return &p.PublicRoomSearchRooms }, checkRoomSearchOverride, state),
+		stringKey("state.push_endpoint", func(p *accPrefs) *string { return &p.PushEndpoint }, nil, state),
 		stringKey("state.last_space", func(p *accPrefs) *string { return &p.LastSpace }, nil, state),
 		stringKey("state.directory.last_server", func(p *accPrefs) *string { return &p.LastDirectoryServer }, nil, state),
 		stringKey("state.stickers.last_pack", func(p *accPrefs) *string { return &p.LastStickerPack }, nil, state),

@@ -23,6 +23,8 @@ android:
   recording: true
   # Backups would carry the message databases off the device.
   allow_backup: false
+  # Push messages come through an app the user chooses, such as ntfy, and need no Google services.
+  push: unifiedpush
 # Android starts the app without a window now and then, so that it goes on
 # showing notifications once the system has ended it.
 background:

@@ -79,6 +79,7 @@ type BackgroundNotifier struct {
 	accounts *matrix.AccountManager
 	msgs     locales.Messages
 	show     func(core.Notification) (bool, error)
+	close    func(notificationID string) error
 	log      zerolog.Logger
 
 	showing sync.WaitGroup
@@ -90,12 +91,14 @@ type BackgroundNotifier struct {
 var _ matrix.AccountNotificationHandler = (*BackgroundNotifier)(nil)
 
 // NewBackgroundNotifier returns a notifier for accounts that shows
-// notifications with show, such as core.BackgroundRefresh.Notify.
-func NewBackgroundNotifier(accounts *matrix.AccountManager, prefs config.Preferences, show func(core.Notification) (bool, error), log zerolog.Logger) *BackgroundNotifier {
+// notifications with show and closes them by their ID with closeShown, such as
+// core.BackgroundRefresh's Notify and CloseNotification.
+func NewBackgroundNotifier(accounts *matrix.AccountManager, prefs config.Preferences, show func(core.Notification) (bool, error), closeShown func(string) error, log zerolog.Logger) *BackgroundNotifier {
 	return &BackgroundNotifier{
 		accounts: accounts,
 		msgs:     locales.In(cmp.Or(prefs.Language, prefs.ShownLanguage)),
 		show:     show,
+		close:    closeShown,
 		log:      log,
 		tracker:  newNotificationTracker(),
 	}
@@ -133,14 +136,23 @@ func (b *BackgroundNotifier) OnAccountNotification(n matrix.Notification) {
 }
 
 // OnAccountNotificationsDismissed implements
-// matrix.AccountNotificationHandler. It drops the notifications still waiting
-// for their images; the system lets a run close none it already shows.
+// matrix.AccountNotificationHandler. Of the room's threads it closes those this
+// run notified of.
 func (b *BackgroundNotifier) OnAccountNotificationsDismissed(accountID string, roomID id.RoomID) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.tracker.dropPending(roomNotificationIDFor(accountID, roomID))
+	b.closeLocked(roomNotificationIDFor(accountID, roomID))
 	for root := range b.tracker.takeThreads(accountRoomKey{accountID: accountID, roomID: roomID}) {
-		b.tracker.dropPending(threadNotificationIDFor(accountID, roomID, root))
+		b.closeLocked(threadNotificationIDFor(accountID, roomID, root))
+	}
+}
+
+// closeLocked closes the notification with notificationID, also one still
+// waiting for its image or left by an earlier run. b.mu must be held.
+func (b *BackgroundNotifier) closeLocked(notificationID string) {
+	b.tracker.dropPending(notificationID)
+	if err := b.close(notificationID); err != nil {
+		b.log.Warn().Err(err).Msg("Failed to close a notification in the background")
 	}
 }
 

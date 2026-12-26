@@ -1149,6 +1149,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.askNotificationPermission(cx)
 	a.syncDeviceNotifications(cx)
 	a.keepNotifyingInBackground(cx)
+	a.keepPushRegistered(cx)
 	a.showBadge(cx)
 	a.trackIdle(cx)
 	a.bindRoomOpen(cx)

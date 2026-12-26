@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -47,9 +48,13 @@ func TestBackgroundNotifier(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.ShownLanguage = "zh-Hans"
 	var shown []core.Notification
+	var closed []string
 	b := NewBackgroundNotifier(mgr, prefs, func(n core.Notification) (bool, error) {
 		shown = append(shown, n)
 		return true, nil
+	}, func(notificationID string) error {
+		closed = append(closed, notificationID)
+		return nil
 	}, zerolog.Nop())
 	bob.Prefs.SetNotificationsEnabled(false)
 	for _, account := range []string{bob.ID, "removed", alice.ID} {
@@ -63,5 +68,10 @@ func TestBackgroundNotifier(t *testing.T) {
 	}
 	if got := shown[0]; got.ID != roomNotificationIDFor(alice.ID, "!band:example.org") || got.Title != "Band (Alice)" || got.Body != "Bob：加密消息" {
 		t.Fatalf("shown %q, %q, %q", got.ID, got.Title, got.Body)
+	}
+	// Read elsewhere, also one an earlier run showed.
+	b.OnAccountNotificationsDismissed(alice.ID, "!band:example.org")
+	if want := []string{roomNotificationIDFor(alice.ID, "!band:example.org")}; !slices.Equal(closed, want) {
+		t.Fatalf("closed %v, want %v", closed, want)
 	}
 }

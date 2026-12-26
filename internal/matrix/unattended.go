@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
@@ -24,10 +25,10 @@ import (
 var ErrNeedsWindow = errors.New("local data waits for the app to be opened")
 
 // LoadUnattended opens, in place of LoadLocal, the accounts that show
-// notifications, to sync them for a while without a window. It leaves
-// migrations, clean-up and the account list to LoadLocal, and returns
-// ErrNeedsWindow where one of those has to come first.
-func (m *AccountManager) LoadUnattended(ctx context.Context) error {
+// notifications, of those named in only if any are, to sync them for a while
+// without a window. It leaves migrations, clean-up and the account list to
+// LoadLocal, and returns ErrNeedsWindow where one of those has to come first.
+func (m *AccountManager) LoadUnattended(ctx context.Context, only ...string) error {
 	db := m.globalPrefs.DB()
 	if db == nil {
 		return errors.New("no settings database")
@@ -49,6 +50,9 @@ func (m *AccountManager) LoadUnattended(ctx context.Context) error {
 	// Check every account before opening any, as LoadLocal does.
 	var open []string
 	for _, e := range reg.Accounts {
+		if len(only) > 0 && !slices.Contains(only, e.ID) {
+			continue
+		}
 		wanted, err := m.wantsUnattended(ctx, db, e)
 		if errors.Is(err, dbguard.ErrUpgradePending) {
 			return fmt.Errorf("%w: %w", ErrNeedsWindow, err)
@@ -122,12 +126,17 @@ func (m *AccountManager) wantsUnattended(ctx context.Context, db *config.Setting
 // up on it.
 const catchUpFailing = 30 * time.Second
 
-// CatchUp waits until every account applied a sync later than since and
-// showed what it notifies of. It has a sync that went quiet, as when the
-// system froze the app, start over.
-func (m *AccountManager) CatchUp(ctx context.Context, since time.Time) error {
+// CatchUp waits until every account, of those named in only if any are,
+// applied a sync later than since and showed what it notifies of. It has a
+// sync that went quiet, as when the system froze the app, start over.
+func (m *AccountManager) CatchUp(ctx context.Context, since time.Time, only ...string) error {
 	m.Resumed()
-	sessions := m.Sessions()
+	var sessions []*AccountSession
+	for _, s := range m.Sessions() {
+		if len(only) == 0 || slices.Contains(only, s.ID) {
+			sessions = append(sessions, s)
+		}
+	}
 	errs := make([]error, len(sessions))
 	var wg sync.WaitGroup
 	for i, s := range sessions {

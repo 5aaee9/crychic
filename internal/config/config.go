@@ -233,6 +233,9 @@ type Preferences struct {
 	// ShownLanguage is the language the window last showed, for notifications
 	// that come without one.
 	ShownLanguage string `json:"shown_language,omitempty"`
+	// PushDistributor is the app that receives this device's push messages, by
+	// its package name, or "" to only check for messages now and then.
+	PushDistributor string `json:"push_distributor,omitempty"`
 	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
 	SendKey SendKeyMode `json:"send_key,omitempty"`
 	// PublicRoomSearch chooses whether message search in unencrypted public

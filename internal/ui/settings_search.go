@@ -155,6 +155,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "notifications", label: locales.Messages.SettingsNotifShow, anchor: locales.Messages.SettingsNotifShow},
 	{tab: "notifications", label: locales.Messages.SettingsNotifShowContent, anchor: locales.Messages.SettingsNotifShowContent},
 	{tab: "notifications", label: locales.Messages.SettingsNotifPlaySound, anchor: locales.Messages.SettingsNotifPlaySound},
+	{tab: "notifications", label: locales.Messages.SettingsNotifGroupPush, anchor: locales.Messages.SettingsNotifGroupPush, shown: pushSupported},
 
 	{tab: "privacy", label: locales.Messages.SettingsTabPrivacy},
 	{tab: "privacy", label: locales.Messages.SettingsSecurityGroupRoomKeys, anchor: locales.Messages.SettingsSecurityGroupRoomKeys},

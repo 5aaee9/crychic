@@ -105,7 +105,7 @@ func main() {
 		return d, err
 	}
 	bg := &background{log: log, logs: logFile, open: openSettings}
-	core.OnBackgroundRefresh(bg.refresh)
+	bg.handle()
 
 	// nsgo.Run claims the app first (nsgo.yaml's single_instance: strict), so
 	// a launch that hands off to the running copy, or quits beside it, never
@@ -262,7 +262,7 @@ func main() {
 					app.NotifyStateChanged()
 					prof.Record(uiprof.ActorUI, "startup.local_db_loaded", "", nil)
 					mgr.Start(startupCtx)
-					bg.share(mgr)
+					bg.share(mgr, app.OnPushFailed)
 				})
 			})
 		}
@@ -289,7 +289,7 @@ func main() {
 	if initErr == nil && app != nil && !app.IsStartupDowngraded() {
 		app.SnapshotActiveAnchor()
 	}
-	bg.share(nil)
+	bg.share(nil, nil)
 	if accounts != nil {
 		accounts.FlushAndStop()
 	}

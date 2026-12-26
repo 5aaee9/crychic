@@ -5,15 +5,21 @@ package main
 
 import (
 	"context"
+	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/mobile"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/rs/zerolog"
 
@@ -67,7 +73,7 @@ func newBackgroundTest(t *testing.T) (*nsgotest.App, *background, core.Secrets, 
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		secrets = appSecrets(cx.Secrets())
 		return core.View{}
-	}, nsgotest.BackgroundRefresh())
+	}, nsgotest.BackgroundRefresh(), nsgotest.Push())
 	app.NotificationPermission = core.NotificationsGranted
 	d := core.AppDirs(core.App().ID)
 	dirs := config.Dirs{Config: d.Config, Data: d.Data, Cache: d.Cache, Logs: d.Logs}
@@ -77,8 +83,11 @@ func newBackgroundTest(t *testing.T) (*nsgotest.App, *background, core.Secrets, 
 	logs := &launchLog{}
 	t.Cleanup(func() { _ = logs.Close() })
 	bg := &background{log: zerolog.Nop(), logs: logs, open: func(dirs config.Dirs) (*device, error) { return openDevice(dirs, zerolog.Nop()) }}
-	core.OnBackgroundRefresh(bg.refresh)
-	t.Cleanup(func() { core.OnBackgroundRefresh(nil) })
+	bg.handle()
+	t.Cleanup(func() {
+		core.OnBackgroundRefresh(nil)
+		mobile.OnPush(nil)
+	})
 	return app, bg, secrets, dirs
 }
 
@@ -101,7 +110,7 @@ func openWindowAccounts(t *testing.T, dirs config.Dirs, secrets core.Secrets) (a
 	}
 }
 
-func signInGuest(t *testing.T, dirs config.Dirs, secrets core.Secrets, server string) {
+func signInGuest(t *testing.T, dirs config.Dirs, secrets core.Secrets, server string) (accountID string) {
 	t.Helper()
 	accounts, closeAll := openWindowAccounts(t, dirs, secrets)
 	defer closeAll()
@@ -118,6 +127,45 @@ func signInGuest(t *testing.T, dirs config.Dirs, secrets core.Secrets, server st
 	}
 	if err := accounts.CatchUp(t.Context(), since); err != nil {
 		t.Fatal(err)
+	}
+	return accounts.ActiveAccountID()
+}
+
+// recordPushers stands before the homeserver at server and records the
+// endpoints it is told to send push messages to, with a minus those it is told
+// to drop.
+func recordPushers(t *testing.T, server string) (address string, told func() []string) {
+	t.Helper()
+	to, err := url.Parse(server)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoints := make(chan string, 16)
+	proxy := httputil.NewSingleHostReverseProxy(to)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/pushers/set") {
+			proxy.ServeHTTP(w, r)
+			return
+		}
+		var pusher struct {
+			Kind    *string `json:"kind"`
+			PushKey string  `json:"pushkey"`
+		}
+		if err := json.UnmarshalRead(r.Body, &pusher); err != nil {
+			t.Error(err)
+		}
+		if pusher.Kind == nil {
+			pusher.PushKey = "-" + pusher.PushKey
+		}
+		endpoints <- pusher.PushKey
+		fmt.Fprint(w, "{}")
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL, func() (out []string) {
+		for len(endpoints) > 0 {
+			out = append(out, <-endpoints)
+		}
+		return out
 	}
 }
 
@@ -136,6 +184,141 @@ func TestBackgroundRunNotifiesWithoutAWindow(t *testing.T) {
 	}
 	if len(app.Notifications) != 1 || app.Notifications[0].Title != "Band" || !strings.Contains(app.Notifications[0].Body, "Rehearsal at six") {
 		t.Fatalf("notifications = %+v, want the message that came without a window", app.Notifications)
+	}
+}
+
+// pushMessage is a push message for account about the message guestServer
+// sends after the first sync.
+func pushMessage(account string) mobile.PushEvent {
+	return mobile.PushEvent{Kind: mobile.PushMessage, Instance: account,
+		Message: []byte(`{"notification":{"room_id":"!band:example.org","event_id":"$missed","counts":{"unread":1}}}`)}
+}
+
+func TestPushMessageNotifiesWithoutAWindow(t *testing.T) {
+	app, _, secrets, dirs := newBackgroundTest(t)
+	server, _ := guestServer(t)
+	account := signInGuest(t, dirs, secrets, server)
+
+	// A message for an account that signed out opens no other.
+	if err := app.DeliverPush(t.Context(), pushMessage("removed")); err != nil || len(app.Notifications) != 0 {
+		t.Fatalf("message for no account: %v, notifications %+v", err, app.Notifications)
+	}
+	if err := app.DeliverPush(t.Context(), pushMessage(account)); err != nil {
+		t.Fatal(err)
+	}
+	if len(app.Notifications) != 1 || app.Notifications[0].Title != "Band" || !strings.Contains(app.Notifications[0].Body, "Rehearsal at six") {
+		t.Fatalf("notifications = %+v, want the message the push told of", app.Notifications)
+	}
+}
+
+func TestPushMessageOfTheKnownEndsAtOnce(t *testing.T) {
+	app, bg, secrets, dirs := newBackgroundTest(t)
+	server, _ := guestServer(t)
+	account := signInGuest(t, dirs, secrets, server)
+	<-bg.takeOver()
+	accounts, closeAll := openWindowAccounts(t, dirs, secrets)
+	defer closeAll()
+	since := time.Now()
+	accounts.Start(t.Context())
+	bg.share(accounts, nil)
+	if err := accounts.CatchUp(t.Context(), since); err != nil {
+		t.Fatal(err)
+	}
+
+	// The server answers no sync from here on, so waiting for one would fail.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	unread := mobile.PushEvent{Kind: mobile.PushMessage, Instance: account, Message: []byte(`{"notification":{"counts":{"unread":0}}}`)}
+	junk := mobile.PushEvent{Kind: mobile.PushMessage, Instance: account, Message: []byte("hello")}
+	for _, e := range []mobile.PushEvent{pushMessage(account), unread, junk} {
+		if err := app.DeliverPush(ctx, e); err != nil {
+			t.Errorf("push message %s: %v", e.Message, err)
+		}
+	}
+}
+
+func TestPushRegistrationReachesTheHomeserver(t *testing.T) {
+	app, bg, secrets, dirs := newBackgroundTest(t)
+	guests, _ := guestServer(t)
+	server, told := recordPushers(t, guests)
+	account := signInGuest(t, dirs, secrets, server)
+	pushServer := httptest.NewServer(http.NotFoundHandler())
+	defer pushServer.Close()
+	endpoint := pushServer.URL + "/up1"
+	registered := mobile.PushEvent{Kind: mobile.PushRegistered, Instance: account, Endpoint: endpoint}
+
+	if err := app.DeliverPush(t.Context(), registered); err != nil {
+		t.Fatal(err)
+	}
+	if got := told(); !slices.Equal(got, []string{endpoint}) {
+		t.Fatalf("homeserver was told %v, want the endpoint", got)
+	}
+	// The run that hears of its end is another, which finds it on record.
+	if err := app.DeliverPush(t.Context(), mobile.PushEvent{Kind: mobile.PushUnregistered, Instance: account}); err != nil {
+		t.Fatal(err)
+	}
+	if got := told(); !slices.Equal(got, []string{"-" + endpoint}) {
+		t.Fatalf("homeserver was told %v, want the endpoint dropped", got)
+	}
+
+	// The system gives an event again that comes while a window starts.
+	<-bg.takeOver()
+	if err := app.DeliverPush(t.Context(), registered); !errors.Is(err, errWindowOpening) {
+		t.Fatalf("event for a window that starts: %v", err)
+	}
+	accounts, closeAll := openWindowAccounts(t, dirs, secrets)
+	defer closeAll()
+	var refused []mobile.PushFailure
+	bg.share(accounts, func(f mobile.PushFailure) { refused = append(refused, f) })
+	if err := app.DeliverPush(t.Context(), registered, mobile.PushEvent{Kind: mobile.PushFailed, Instance: account, Failure: mobile.PushFailureAction}); err != nil {
+		t.Fatal(err)
+	}
+	if got := told(); !slices.Equal(got, []string{endpoint, "-" + endpoint}) {
+		t.Fatalf("homeserver was told %v by the window's account, want the endpoint until the refusal", got)
+	}
+	if !slices.Equal(refused, []mobile.PushFailure{mobile.PushFailureAction}) {
+		t.Fatalf("window heard of %v", refused)
+	}
+}
+
+func TestBackgroundRunsTakeTurns(t *testing.T) {
+	app, bg, secrets, dirs := newBackgroundTest(t)
+	server, silent := guestServer(t)
+	account := signInGuest(t, dirs, secrets, server)
+	var opened atomic.Int32
+	open := bg.open
+	bg.open = func(dirs config.Dirs) (*device, error) {
+		opened.Add(1)
+		return open(dirs)
+	}
+
+	silent.Store(true)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	refreshed := make(chan struct{})
+	go func() {
+		defer close(refreshed)
+		_ = app.RunBackgroundRefresh(ctx)
+	}()
+	for opened.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	pushed := make(chan error, 1)
+	go func() {
+		pushed <- app.DeliverPush(t.Context(), pushMessage(account))
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if n := opened.Load(); n != 1 {
+		t.Fatalf("%d runs had the accounts open at once", n)
+	}
+	stop()
+	<-refreshed
+	silent.Store(false)
+	if err := <-pushed; err != nil {
+		t.Fatal(err)
+	}
+	if n := opened.Load(); n != 2 || len(app.Notifications) != 1 {
+		t.Fatalf("after its turn: opened %d times, notifications %+v", n, app.Notifications)
 	}
 }
 
@@ -172,7 +355,7 @@ func TestWindowTakesAccountsOverFromBackgroundRun(t *testing.T) {
 	accounts, closeAll := openWindowAccounts(t, dirs, secrets)
 	defer closeAll()
 	accounts.Start(ctx)
-	bg.share(accounts)
+	bg.share(accounts, nil)
 	if err := app.RunBackgroundRefresh(ctx); err != nil || ctx.Err() != nil {
 		t.Fatalf("run with the window's accounts: %v, %v", err, ctx.Err())
 	}

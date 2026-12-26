@@ -582,6 +582,13 @@ settingsNotifUnavailable: このシステムでは利用できません
 settingsNotifOpenSettings: 設定を開く
 settingsNotifShowContent: メッセージ内容を表示
 settingsNotifPlaySound: サウンドを再生
+settingsNotifGroupPush: 即時通知
+settingsNotifGroupPushDesc: ntfy などのアプリを通じて通知をすぐに受け取ります。経由するサーバーにはどのルームのメッセージかは分かりますが、内容は分かりません。
+settingsNotifPushApp: 受信方法
+settingsNotifPushOff: オフ
+settingsNotifPushGet: ntfy などのアプリを入手
+settingsNotifPushAttention: 選択したアプリを開いて即時通知の設定を完了してください
+settingsNotifPushFailed: 即時通知を有効にできませんでした
 settingsNotifGroupEmail: メール
 settingsNotifGroupEmailDesc: 未読メッセージがあるときにメールを受け取ります。
 settingsNotifEmailFailed: "メール通知を変更できませんでした：{err}"

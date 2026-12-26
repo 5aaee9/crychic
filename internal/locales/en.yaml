@@ -728,6 +728,17 @@ settingsNotifUnavailable: Not available on this system
 settingsNotifOpenSettings: Open Settings
 settingsNotifShowContent: Show Message Content
 settingsNotifPlaySound: Play Sound
+settingsNotifGroupPush: Instant Notifications
+settingsNotifGroupPushDesc: Get notified at once through an app such as ntfy; the servers on the way see which room a message is in but not its content
+settingsNotifPushApp:
+  message: Receive Through
+  description: Title of the choice of an app, such as ntfy, that receives push messages for Crychic; its name or Off follows
+settingsNotifPushOff:
+  message: "Off"
+  description: No app receives push messages for Crychic
+settingsNotifPushGet: Get an App Such as ntfy
+settingsNotifPushAttention: Open the app you chose to finish turning on instant notifications
+settingsNotifPushFailed: Could not turn on instant notifications
 settingsNotifGroupEmail: Email
 settingsNotifGroupEmailDesc: Get an email about messages you have not read
 settingsNotifEmailFailed: "Could not change email notifications: {err}"

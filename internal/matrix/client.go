@@ -75,6 +75,8 @@ type Service struct {
 	unattended bool
 	// synced tells when the account last applied a sync.
 	synced syncMark
+	// pushMu keeps changes of where push messages go in order.
+	pushMu sync.Mutex
 	// onRestart starts the service again after signing in again, under the
 	// lifecycle of whoever owns it. Guarded by mu.
 	onRestart func()
