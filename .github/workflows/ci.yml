@@ -75,8 +75,16 @@ jobs:
     secrets:
       ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
 
+  nsgo:
+    needs: gate
+    if: needs.gate.outputs.changed == 'true'
+    uses: ./.github/workflows/nsgo.yml
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-nsgo
+      cancel-in-progress: true
+
   canary:
-    needs: [guards, checks, gate, package, dist]
+    needs: [guards, checks, gate, package, dist, nsgo]
     if: needs.gate.outputs.changed == 'true'
     runs-on: ubuntu-latest
     # Shares the feed lock with release.yml because tagged releases can promote into canary.yaml.
@@ -99,6 +107,11 @@ jobs:
           force: ${{ inputs.force }}
       - if: steps.gate.outputs.changed == 'true'
         uses: ./.github/actions/import-dist
+      - if: steps.gate.outputs.changed == 'true'
+        uses: ./.github/actions/import-nsgo
+        with:
+          path: ${{ needs.nsgo.outputs.path }}
+          public-key: ${{ needs.nsgo.outputs.public-key }}
       - if: steps.gate.outputs.changed == 'true'
         run: nix run --print-build-logs .#publish-release -- --print-path > publisher
       - if: steps.gate.outputs.changed == 'true'

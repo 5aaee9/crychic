@@ -1,0 +1,50 @@
+name: Build nsgo
+
+on:
+  workflow_call:
+    outputs:
+      path:
+        description: Store path of the built nsgo package.
+        value: ${{ jobs.nsgo.outputs.path }}
+      public-key:
+        description: Ephemeral Nix public key that signed the nsgo closure.
+        value: ${{ jobs.nsgo.outputs.public-key }}
+
+permissions:
+  contents: read
+
+# Builds nsgo without Attic or signing secrets so publish jobs do not compile it serially.
+jobs:
+  nsgo:
+    name: nsgo
+    runs-on: ubuntu-latest
+    outputs:
+      path: ${{ steps.build.outputs.path }}
+      public-key: ${{ steps.build.outputs.public-key }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-nix
+      - name: Build and sign nsgo
+        id: build
+        run: |
+          path=$(nix build --print-build-logs --no-link --print-out-paths .#crychic-unwrapped.nsgo)
+          key="$RUNNER_TEMP/nsgo.sec"
+          trap 'rm -f "$key"' EXIT
+          umask 077
+          nix key generate-secret --key-name ci-nsgo >"$key"
+          pub=$(nix key convert-secret-to-public <"$key")
+          nix copy --to "file://$RUNNER_TEMP/nsgo?compression=zstd&secret-key=$key" "$path"
+          {
+            echo "path=$path"
+            echo "public-key=$pub"
+          } >>"$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nsgo
+          path: ${{ runner.temp }}/nsgo
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+          overwrite: true

@@ -1,0 +1,21 @@
+name: Import nsgo
+description: Copy the prebuilt nsgo closure into the Nix store after verifying its ephemeral signature.
+inputs:
+  path:
+    description: Store path of the prebuilt nsgo package.
+    required: true
+  public-key:
+    description: Ephemeral Nix public key that signed the nsgo closure.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8
+      with:
+        name: nsgo
+        path: ${{ runner.temp }}/nsgo
+    - shell: bash
+      env:
+        NSGO_PATH: ${{ inputs.path }}
+        NSGO_PUBLIC_KEY: ${{ inputs.public-key }}
+      run: scripts/ci/import-nsgo "$RUNNER_TEMP/nsgo" "$NSGO_PATH" "$NSGO_PUBLIC_KEY"
