@@ -16,6 +16,7 @@ import (
 	"golang.org/x/net/html/atom"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix"
 	"crychic/internal/matrix/media"
 	"crychic/internal/state"
 )
@@ -187,6 +188,16 @@ func (f inlinePreviewFormula) Render(*core.Scope) core.Node {
 	return formula.View{Source: f.source}
 }
 
+// topicDocument parses a RoomTopic into a textview.Document using the same
+// pipeline for both full room details and the single-line header subtitle:
+// MSC3765 HTML when present, otherwise Markdown (with raw HTML disabled).
+func topicDocument(topic matrix.RoomTopic, bg, fg core.Color) textview.Document {
+	if strings.TrimSpace(topic.HTML) != "" {
+		return readableDocumentColors(rewriteDocumentLinks(normalizeTopicDocument(parseMatrixHTML(topic.HTML))), bg, fg)
+	}
+	return rewriteDocumentLinks(normalizeTopicDocument(textview.ParseWith(topic.Plain, textview.Options{NoHTML: true})))
+}
+
 // singleLineRichSpans renders Matrix HTML into uniform single-line core.Spans
 // for MaxLines: 1 surfaces (sidebar room list preview, room header subtitle,
 // etc.), reusing the standard parseMatrixHTML -> rewriteDocumentLinks ->
@@ -198,6 +209,12 @@ func (a *App) singleLineRichSpans(htmlBody string, bg, fg core.Color, baseStyle 
 		return nil
 	}
 	doc := readableDocumentColors(rewriteDocumentLinks(parseMatrixHTML(htmlBody)), bg, fg)
+	return a.singleLineDocSpans(doc, baseStyle, spoilerLabel, emojiEdge)
+}
+
+// singleLineDocSpans flattens a parsed textview.Document into single-line
+// core.Spans for MaxLines: 1 surfaces.
+func (a *App) singleLineDocSpans(doc textview.Document, baseStyle core.Style, spoilerLabel string, emojiEdge core.Points) []core.Span {
 	monoFont := core.FontMonospace
 	if a != nil {
 		monoFont = a.effectiveMonoFontFamily()

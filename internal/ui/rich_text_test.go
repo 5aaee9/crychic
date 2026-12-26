@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -189,5 +190,26 @@ func TestSidebarPreviewKeepsMathCutAfterRoomUpdate(t *testing.T) {
 	}
 	if !el.Children[0].Style.Hidden {
 		t.Fatalf("after room update: cut attachment became visible at %+v", el.Children[0].Bounds())
+	}
+}
+
+func TestPlainMarkdownTopicSingleLineSpans(t *testing.T) {
+	a := &App{}
+	doc := topicDocument(matrix.RoomTopic{Plain: "~~strike~~ and `/issue` and $E=mc^2$"}, 0, 0)
+	spans := a.singleLineDocSpans(doc, core.Style{}, "[Spoiler]", 16)
+	var hasStrike, hasCode, hasMath bool
+	for _, sp := range spans {
+		if sp.Content == "strike" && sp.Style.TextDecoration == core.TextDecorationLineThrough {
+			hasStrike = true
+		}
+		if sp.Content == " /issue" && sp.Style.FontFamily == core.FontMonospace {
+			hasCode = true
+		}
+		if fv, ok := sp.Attachment.(inlinePreviewFormula); ok && fv.source == "E=mc^2" {
+			hasMath = true
+		}
+	}
+	if !hasStrike || !hasCode || !hasMath {
+		t.Fatalf("plain markdown topic spans = %#v (strike=%v code=%v math=%v)", spans, hasStrike, hasCode, hasMath)
 	}
 }
