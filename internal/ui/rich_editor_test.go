@@ -183,13 +183,16 @@ func TestRichEditorBubbleMenuLinkValidationAndContextMenu(t *testing.T) {
 		t.Fatalf("after applying link, markdown = %q", got)
 	}
 
-	// Desktop right-click context menu shows Formatting submenu and standard actions.
+	// Desktop right-click context menu shows standard edit actions without a Formatting submenu.
 	app.RightClick("id:test-rich-editor")
 	app.Settle()
-	for _, label := range []string{"Undo", "Redo", "Cut", "Copy", "Paste", "Delete", "Formatting", "Select All"} {
+	for _, label := range []string{"Undo", "Redo", "Cut", "Copy", "Paste", "Delete", "Select All"} {
 		if !app.Exists("label:" + label) {
 			t.Fatalf("expected %q in rich editor context menu", label)
 		}
+	}
+	if app.Exists("label:Formatting") {
+		t.Fatal("did not expect Formatting submenu in rich editor context menu")
 	}
 }
 func TestRichEditorInputRulesSlashGuardAndRichEditRoundTrip(t *testing.T) {
@@ -377,13 +380,18 @@ func TestComposerBubbleMenuTapToggleStoredMarksAndModeSwitch(t *testing.T) {
 		t.Fatal("switching back to Rich Text mode lost composer focus")
 	}
 
-	// Switch to Markdown mode and verify right-click still shows Libadwaita context menu.
+	// Switch to Markdown mode and verify right-click still shows Libadwaita edit menu.
 	app.Press("id:composer-mode-markdown")
 	app.Settle()
 	app.RightClick(composerEditorSel)
 	app.Settle()
-	if !app.Exists("label:Formatting") {
-		t.Fatal("expected Libadwaita Formatting submenu in Markdown mode context menu")
+	for _, label := range []string{"Undo", "Redo", "Cut", "Copy", "Paste", "Delete", "Select All"} {
+		if !app.Exists("label:" + label) {
+			t.Fatalf("expected Libadwaita %q item in Markdown mode context menu", label)
+		}
+	}
+	if app.Exists("label:Formatting") {
+		t.Fatal("did not expect Formatting submenu in Markdown mode context menu")
 	}
 }
 

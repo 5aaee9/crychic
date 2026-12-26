@@ -307,7 +307,7 @@ func (a *App) resolveRichUserName(uid id.UserID, rid id.RoomID) string {
 // nsgo/base/richeditor with Libadwaita styling, live nsgo-rich formula and
 // Mermaid diagram NodeViews, Matrix pills, floating caret/selection BubbleMenu
 // with [Rich text | Markdown] mode toggle, link/formula popovers, and desktop
-// right-click Formatting menu.
+// right-click edit menu.
 func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 	handle := opts.Handle
 	if handle == nil {
@@ -732,9 +732,7 @@ func (a *App) richEditorCore(
 
 	var editorNode core.Node = view
 	if !opts.DisableContextMenu {
-		editorNode = a.adwRichEditorContextMenu(cx, opts.ContextMenuStyle, contextMenuOpen, sess, docRev, openLinkEditor, func() {
-			openMathFromSelection(sess, openMathEditor)
-		}, view)
+		editorNode = a.adwRichEditorContextMenu(cx, opts.ContextMenuStyle, contextMenuOpen, sess, docRev, view)
 	}
 
 	var (

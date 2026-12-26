@@ -247,8 +247,6 @@ func (a *App) adwRichEditorContextMenu(
 	openSig *core.Signal[bool],
 	sess *richeditor.Session,
 	docRev *core.Signal[int],
-	openLink func(),
-	openMath func(),
 	trigger core.Node,
 ) core.Node {
 	hasSelection := func() bool {
@@ -286,24 +284,6 @@ func (a *App) adwRichEditorContextMenu(
 		a.adwInputMenuItem(cx, lucide.Trash, func() string { return locales.InputMenuDelete(cx) }, "", noSel, func() {
 			sess.HandleKey("Backspace")
 		}),
-		a.adwContextMenuSeparator(),
-		a.adwContextMenuSubmenuFunc(
-			cx,
-			"input-formatting",
-			lucide.Type,
-			func() string { return locales.InputMenuFormatting(cx) },
-			a.adwInputMenuItem(cx, lucide.Bold, func() string { return locales.InputMenuFormatBold(cx) }, inputMenuShortcut(cx, false, "B"), nil, func() { sess.RunNamed("toggleBold", nil) }),
-			a.adwInputMenuItem(cx, lucide.Italic, func() string { return locales.InputMenuFormatItalic(cx) }, inputMenuShortcut(cx, false, "I"), nil, func() { sess.RunNamed("toggleItalic", nil) }),
-			a.adwInputMenuItem(cx, lucide.Strikethrough, func() string { return locales.InputMenuFormatStrike(cx) }, inputMenuShortcut(cx, true, "X"), nil, func() { sess.RunNamed("toggleStrike", nil) }),
-			a.adwInputMenuItem(cx, lucide.Quote, func() string { return locales.InputMenuFormatQuote(cx) }, inputMenuShortcut(cx, true, "."), nil, func() { sess.RunNamed("toggleBlockquote", nil) }),
-			a.adwInputMenuItem(cx, lucide.Code, func() string { return locales.InputMenuFormatMonospace(cx) }, inputMenuShortcut(cx, true, "M"), nil, func() { sess.RunNamed("toggleCode", nil) }),
-			a.adwInputMenuItem(cx, lucide.EyeOff, func() string { return locales.InputMenuFormatSpoiler(cx) }, inputMenuShortcut(cx, true, "P"), nil, func() { sess.RunNamed(mxrich.CmdToggleSpoiler, nil) }),
-			a.adwInputMenuItem(cx, lucide.Sigma, func() string { return locales.InputMenuFormatMath(cx) }, "", nil, openMath),
-			a.adwContextMenuSeparator(),
-			a.adwInputMenuItem(cx, lucide.Link, func() string { return locales.InputMenuFormatLink(cx) }, inputMenuShortcut(cx, false, "K"), nil, openLink),
-			a.adwContextMenuSeparator(),
-			a.adwInputMenuItem(cx, lucide.RemoveFormatting, func() string { return locales.InputMenuFormatClear(cx) }, inputMenuShortcut(cx, true, "N"), noSel, func() { sess.RunNamed(mxrich.CmdClearFormatting, nil) }),
-		),
 		a.adwContextMenuSeparator(),
 		a.adwInputMenuItem(cx, lucide.TextCursorInput, func() string { return locales.InputMenuSelectAll(cx) }, inputMenuShortcut(cx, false, "A"), nil, func() { sess.RunNamed("selectAll", nil) }),
 	}

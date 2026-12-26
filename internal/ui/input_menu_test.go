@@ -36,41 +36,32 @@ func TestComposerInputContextMenu(t *testing.T) {
 	}
 	app.Settle()
 
-	// Right-click opens our custom Libadwaita menu with Formatting submenu.
-	app.RightClick(composerEditorSel)
-	app.Settle()
-
-	for _, label := range []string{"Undo", "Redo", "Cut", "Copy", "Paste", "Delete", "Formatting", "Select All"} {
-		if !app.Exists("label:" + label) {
-			t.Fatalf("expected %q menuitem in composer context menu", label)
-		}
-	}
-
-	// Open Formatting submenu and click Bold.
-	app.Hover("label:Formatting")
-	app.Settle()
-	app.Press("label:Bold")
-	app.Settle()
-
-	if got := a.composer.text.Get(); got != "hello **world**" {
-		t.Fatalf("after Bold from menu, value = %q, want %q", got, "hello **world**")
-	}
-
-	// Keyboard shortcut applies Italic to the current selection ("world").
+	// Formatting shortcuts apply to the current selection ("world").
+	app.Key("mod+b")
 	app.Key("mod+i")
 	app.Settle()
 
 	if got := a.composer.text.Get(); got != "hello ***world***" {
-		t.Fatalf("after mod+i shortcut, value = %q, want %q", got, "hello ***world***")
+		t.Fatalf("after mod+b / mod+i shortcuts, value = %q, want %q", got, "hello ***world***")
 	}
 
-	// Cut & Paste through the custom menu.
+	// Cut & Paste through the custom Libadwaita menu (without a Formatting submenu).
 	app.Key("home")
 	for range len("hello") {
 		app.Key("shift+right")
 	}
 	app.RightClick(composerEditorSel)
 	app.Settle()
+
+	for _, label := range []string{"Undo", "Redo", "Cut", "Copy", "Paste", "Delete", "Select All"} {
+		if !app.Exists("label:" + label) {
+			t.Fatalf("expected %q menuitem in composer context menu", label)
+		}
+	}
+	if app.Exists("label:Formatting") {
+		t.Fatal("did not expect Formatting submenu in composer context menu")
+	}
+
 	app.Press("label:Cut")
 	app.Settle()
 	if got := a.composer.text.Get(); got != " ***world***" {

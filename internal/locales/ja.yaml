@@ -3009,7 +3009,6 @@ inputMenuCopy: コピー
 inputMenuPaste: ペースト
 inputMenuDelete: 削除
 inputMenuSelectAll: すべてを選択
-inputMenuFormatting: 書式
 inputMenuFormatBold: 太字
 inputMenuFormatItalic: 斜体
 inputMenuFormatStrike: 取り消し線

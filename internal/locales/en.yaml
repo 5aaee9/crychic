@@ -3304,7 +3304,6 @@ inputMenuCopy: Copy
 inputMenuPaste: Paste
 inputMenuDelete: Delete
 inputMenuSelectAll: Select All
-inputMenuFormatting: Formatting
 inputMenuFormatBold: Bold
 inputMenuFormatItalic: Italic
 inputMenuFormatStrike: Strikethrough
