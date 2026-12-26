@@ -257,10 +257,10 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 				canSetTZ := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetTimeZone })
 				hasReadOnlyTZ := core.NewMemo(cx, func() bool { return !canSetTZ.Get() && s.ownTimeZone() != "" })
 				bioRow := func(cx *core.Scope) core.Node {
-					inputRef := new(core.Ref)
+					bioHandle := newRichEditorHandle()
 					return core.View{
 						NoFocus: true,
-						OnPress: func(core.PressEvent) { inputRef.Focus() },
+						OnPress: func(core.PressEvent) { bioHandle.Focus() },
 						StyleFunc: func() core.Style {
 							return core.Style{
 								Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
@@ -321,44 +321,17 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									Gap:        uiPt(8),
 								},
 								Children: []core.Node{
-									func() core.Node {
-										bioSel := newInputSelectionTracker(cx)
-										return s.app.adwTextInputMenu(cx, textInputMenuOptions{
-											Ref:      inputRef,
-											Value:    s.bioInput.GetUntracked,
-											Sel:      bioSel,
-											Markdown: true,
-											Style: core.Style{
-												FlexGrow:   1,
-												FlexShrink: core.Shrink(1),
-												FlexBasis:  core.Pt(0),
-												MinWidth:   core.Pt(0),
-											},
-										}, core.Input{
-											Ref:             inputRef,
-											TestID:          "settings-bio-input",
-											Value:           s.bioInput.Get,
-											Multiline:       true,
-											SubmitBehavior:  core.SubmitBehaviorNewline,
-											PlaceholderFunc: func() string { return locales.SettingsBioPlaceholder(cx) },
-											OnChange: func(v string) {
-												s.bioDirty = true
-												s.bioErr.Set("")
-												s.bioInput.Set(v)
-											},
-											OnSelectionChange: bioSel.OnChange,
-											StyleFunc: func() core.Style {
-												return core.Style{
-													MinWidth:   core.Pt(0),
-													MinHeight:  core.Pt(uiPt(42)),
-													MaxHeight:  core.Pt(uiPt(112)),
-													FontSize:   uiPt(13.5),
-													LineHeight: uiPt(19),
-													Color:      s.app.roles().Text,
-												}
-											},
-										})
-									}(),
+									s.app.compactRichEditor(cx, compactRichEditorOptions{
+										TestID:          "settings-bio-input",
+										Handle:          bioHandle,
+										Value:           s.bioInput.Get,
+										PlaceholderFunc: func() string { return locales.SettingsBioPlaceholder(cx) },
+										OnChange: func(v string) {
+											s.bioDirty = true
+											s.bioErr.Set("")
+											s.bioInput.Set(v)
+										},
+									}),
 									core.Show{
 										When: s.savingBio.Get,
 										Then: func(cx *core.Scope) core.Node {

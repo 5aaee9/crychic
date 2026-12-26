@@ -3313,3 +3313,11 @@ inputMenuFormatMonospace: Monospace
 inputMenuFormatSpoiler: Spoiler
 inputMenuFormatLink: Create Link
 inputMenuFormatClear: Clear Formatting
+inputMenuFormatMath: Formula
+inputMenuMathPlaceholder: TeX formula (e.g. E = mc^2)
+inputMenuLinkPlaceholder: https://example.org
+inputMenuLinkApply: Apply
+inputMenuLinkRemove: Remove Link
+inputMenuInvalidURL: Enter a valid http, https, mailto, ftp, or magnet URL
+inputMenuEditFormula: Edit Formula
+inputMenuInvalidFormula: Invalid TeX formula

@@ -269,10 +269,10 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 										},
 										a.adwEntryRowFunc(cx, func() string { return locales.RoomSettingsNameLabel(cx) }, nil, name, false, submit),
 										func() core.Node {
-											topicRef := new(core.Ref)
+											topicHandle := newRichEditorHandle()
 											return core.View{
 												NoFocus: true,
-												OnPress: func(core.PressEvent) { topicRef.Focus() },
+												OnPress: func(core.PressEvent) { topicHandle.Focus() },
 												StyleFunc: func() core.Style {
 													return core.Style{
 														Padding: core.Edges{Left: uiPt(14), Right: uiPt(14), Top: uiPt(8), Bottom: uiPt(8)},
@@ -292,33 +292,14 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 															}
 														},
 													},
-													func() core.Node {
-														topicSel := newInputSelectionTracker(cx)
-														return a.adwTextInputMenu(cx, textInputMenuOptions{
-															Ref:      topicRef,
-															Value:    topic.GetUntracked,
-															Sel:      topicSel,
-															Markdown: true,
-															Style:    core.Style{MinWidth: core.Pt(0)},
-														}, core.Input{
-															Ref:               topicRef,
-															Value:             topic.Get,
-															Multiline:         true,
-															SubmitBehavior:    core.SubmitBehaviorNewline,
-															OnChange:          topic.Set,
-															OnSelectionChange: topicSel.OnChange,
-															StyleFunc: func() core.Style {
-																return core.Style{
-																	MinWidth:   core.Pt(0),
-																	MinHeight:  core.Pt(uiPt(42)),
-																	MaxHeight:  core.Pt(uiPt(96)),
-																	FontSize:   uiPt(13.5),
-																	LineHeight: uiPt(19),
-																	Color:      a.roles().Text,
-																}
-															},
-														})
-													}(),
+													a.compactRichEditor(cx, compactRichEditorOptions{
+														TestID:    "room-create-topic-input",
+														Handle:    topicHandle,
+														Value:     topic.Get,
+														OnChange:  topic.Set,
+														MinHeight: uiPt(42),
+														MaxHeight: uiPt(96),
+													}),
 												},
 											}
 										}(),

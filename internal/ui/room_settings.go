@@ -423,10 +423,10 @@ func (a *App) buildRoomSettingsSections(
 		))
 	}
 	if caps.CanEditTopic {
-		topicInputRef := new(core.Ref)
+		topicHandle := newRichEditorHandle()
 		res.editRows = append(res.editRows, core.View{
 			NoFocus: true,
-			OnPress: func(core.PressEvent) { topicInputRef.Focus() },
+			OnPress: func(core.PressEvent) { topicHandle.Focus() },
 			StyleFunc: func() core.Style {
 				return core.Style{
 					Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
@@ -453,45 +453,19 @@ func (a *App) buildRoomSettingsSections(
 						Gap:        uiPt(8),
 					},
 					Children: []core.Node{
-						func() core.Node {
-							topicSel := newInputSelectionTracker(cx)
-							return a.adwTextInputMenu(cx, textInputMenuOptions{
-								Ref:      topicInputRef,
-								Value:    topicInput.GetUntracked,
-								Sel:      topicSel,
-								Markdown: true,
-								Style: core.Style{
-									FlexGrow:   1,
-									FlexShrink: core.Shrink(1),
-									FlexBasis:  core.Pt(0),
-									MinWidth:   core.Pt(0),
-								},
-							}, core.Input{
-								Ref:            topicInputRef,
-								TestID:         "room-settings-topic-input",
-								Value:          topicInput.Get,
-								Multiline:      true,
-								SubmitBehavior: core.SubmitBehaviorNewline,
-								PlaceholderFunc: func() string {
-									if isSpace {
-										return locales.RoomSettingsSpaceTopicPlaceholder(cx)
-									}
-									return locales.RoomSettingsRoomTopicPlaceholder(cx)
-								},
-								OnChange:          topicInput.Set,
-								OnSelectionChange: topicSel.OnChange,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										MinWidth:   core.Pt(0),
-										MinHeight:  core.Pt(uiPt(42)),
-										MaxHeight:  core.Pt(uiPt(112)),
-										FontSize:   uiPt(13.5),
-										LineHeight: uiPt(19),
-										Color:      a.roles().Text,
-									}
-								},
-							})
-						}(),
+						a.compactRichEditor(cx, compactRichEditorOptions{
+							TestID:   "room-settings-topic-input",
+							Handle:   topicHandle,
+							RoomID:   func() id.RoomID { return d.ID },
+							Value:    topicInput.Get,
+							OnChange: topicInput.Set,
+							PlaceholderFunc: func() string {
+								if isSpace {
+									return locales.RoomSettingsSpaceTopicPlaceholder(cx)
+								}
+								return locales.RoomSettingsRoomTopicPlaceholder(cx)
+							},
+						}),
 						core.Show{
 							When: savingTopic.Get,
 							Then: func(cx *core.Scope) core.Node {

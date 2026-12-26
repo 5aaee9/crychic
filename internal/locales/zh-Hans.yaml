@@ -3020,3 +3020,11 @@ inputMenuFormatMonospace: 等宽代码
 inputMenuFormatSpoiler: 剧透隐藏
 inputMenuFormatLink: 插入链接
 inputMenuFormatClear: 清除格式
+inputMenuFormatMath: 数学公式
+inputMenuMathPlaceholder: TeX 公式（如 E = mc^2）
+inputMenuLinkPlaceholder: https://example.org
+inputMenuLinkApply: 应用
+inputMenuLinkRemove: 移除链接
+inputMenuInvalidURL: 请输入有效的 http、https、mailto、ftp 或 magnet 链接
+inputMenuEditFormula: 编辑公式
+inputMenuInvalidFormula: 无效的 TeX 公式

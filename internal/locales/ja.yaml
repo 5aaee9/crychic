@@ -3018,3 +3018,11 @@ inputMenuFormatMonospace: 等幅
 inputMenuFormatSpoiler: ネタバレ
 inputMenuFormatLink: リンクを作成
 inputMenuFormatClear: 書式をクリア
+inputMenuFormatMath: 数式
+inputMenuMathPlaceholder: "TeX 数式（例: E = mc^2）"
+inputMenuLinkPlaceholder: https://example.org
+inputMenuLinkApply: 適用
+inputMenuLinkRemove: リンクを削除
+inputMenuInvalidURL: 有効な http、https、mailto、ftp、または magnet URL を入力してください
+inputMenuEditFormula: 数式を編集
+inputMenuInvalidFormula: 無効な TeX 数式
