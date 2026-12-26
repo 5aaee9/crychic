@@ -48,20 +48,38 @@ func (a *App) openServerDetails(serverName string) {
 
 func (a *App) serverDetailsDialog(cx *core.Scope) core.Node {
 	v := newServerInfoView(cx)
+	holdTimedOut := core.NewSignal(cx, false)
+	var loadSeq uint64
 	cx.Effect(func() {
 		serverName := a.serverDetailsName.Get()
 		cx.Untrack(func() {
+			loadSeq++
+			seq := loadSeq
+			holdTimedOut.Set(false)
 			v.reset(serverName)
 			if serverName != "" {
 				a.refreshServerInfo(cx, v)
+				cx.AfterFunc(cardLoadHoldMax, func() {
+					if loadSeq == seq {
+						holdTimedOut.Set(true)
+					}
+				})
 			}
 		})
 	})
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.serverDetailsName.Get() != "" },
+	closePopup := func() {
+		loadSeq++
+		holdTimedOut.Set(false)
+		a.serverDetailsName.Set("")
+	}
+	initialLoading := func() bool {
+		return a.serverDetailsName.Get() != "" && v.loading.Get() && v.info.Get() == nil && v.err.Get() == "" && !holdTimedOut.Get()
+	}
+	popup := a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.serverDetailsName.Get() != "" && !initialLoading() },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
-				a.serverDetailsName.Set("")
+				closePopup()
 			}
 		},
 		TitleFunc:        a.serverDetailsName.Get,
@@ -72,7 +90,21 @@ func (a *App) serverDetailsDialog(cx *core.Scope) core.Node {
 			core.Show{
 				When: v.loading.Get,
 				Then: func(cx *core.Scope) core.Node {
-					return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }})
+					return core.View{
+						Style: core.Style{
+							Width:          core.Pt(uiPt(32)),
+							Height:         core.Pt(uiPt(32)),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+						},
+						Children: []core.Node{
+							nsui.Spinner{
+								Size:      uiPt(15),
+								LineWidth: uiPt(2),
+								Tint:      func() core.Color { return a.roles().TextSecondary },
+							},
+						},
+					}
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return a.adwIconButtonFunc(cx, lucide.RefreshCw, func() string { return locales.SettingsServerRefresh(cx) }, nil, func() {
@@ -87,5 +119,11 @@ func (a *App) serverDetailsDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{a.serverInfoPage(cx, v)},
 			},
 		},
+	})
+	return a.modalWithLoading(cx, popup, loadingOverlaySpec{
+		When:     initialLoading,
+		Label:    func() string { return locales.ModalLoading(cx) },
+		OnCancel: closePopup,
+		TestID:   "server-details-loading",
 	})
 }

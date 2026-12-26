@@ -386,9 +386,6 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 				}()
 			}
 		}
-		if pendingCount > 0 {
-			profilePending.Set(true)
-		}
 		if a.matrix == nil {
 			encInfo.Set(nil)
 			encUser.Set("")
@@ -397,18 +394,19 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			encUser.Set(uid)
 			encInfo.Set(nil)
 			encLoading.Set(true)
+			pendingCount++
 			go a.matrix.Presence().FetchUser(context.Background(), uid)
 			svc := a.matrix
 			go func() {
 				info, err := svc.GetUserEncryptionInfo(context.Background(), uid)
 				cx.Post(func() {
-					if a.userDetailsID.GetUntracked() != uid {
-						return
+					if a.userDetailsID.GetUntracked() == uid {
+						encLoading.Set(false)
+						if err == nil {
+							encInfo.Set(info)
+						}
 					}
-					encLoading.Set(false)
-					if err == nil {
-						encInfo.Set(info)
-					}
+					finishProfilePart()
 				})
 			}()
 		}
@@ -420,39 +418,51 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			mutualLoading.Set(false)
 			mutualErr.Set(false)
 			mutualExpanded.Set(false)
-			return
+		} else if mutualUser.GetUntracked() != uid {
+			cancelMutualFetch()
+			mutualUser.Set(uid)
+			mutualRooms.Set(nil)
+			mutualErr.Set(false)
+			mutualExpanded.Set(false)
+			mutualLoading.Set(true)
+			trackMutual := a.matrix != nil
+			if trackMutual {
+				pendingCount++
+			}
+			reqCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+			mutualCancel = cancel
+			go func() {
+				res, err := fetchMutualRooms(reqCtx, uid)
+				cancel()
+				cx.Post(func() {
+					if a.userDetailsID.GetUntracked() == uid && mutualUser.GetUntracked() == uid {
+						mutualLoading.Set(false)
+						if err != nil {
+							mutualErr.Set(true)
+							mutualRooms.Set(nil)
+						} else {
+							if res == nil {
+								res = &matrix.MutualRoomsResult{}
+							}
+							mutualErr.Set(false)
+							mutualRooms.Set(res)
+						}
+					}
+					if trackMutual {
+						finishProfilePart()
+					}
+				})
+			}()
 		}
-		if mutualUser.GetUntracked() == uid {
-			return
-		}
-		cancelMutualFetch()
-		mutualUser.Set(uid)
-		mutualRooms.Set(nil)
-		mutualErr.Set(false)
-		mutualExpanded.Set(false)
-		mutualLoading.Set(true)
-		reqCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		mutualCancel = cancel
-		go func() {
-			res, err := fetchMutualRooms(reqCtx, uid)
-			cancel()
-			cx.Post(func() {
-				if a.userDetailsID.GetUntracked() != uid || mutualUser.GetUntracked() != uid {
-					return
+
+		if pendingCount > 0 {
+			profilePending.Set(true)
+			cx.AfterFunc(cardLoadHoldMax, func() {
+				if profileSeq == fetchSeq {
+					profilePending.Set(false)
 				}
-				mutualLoading.Set(false)
-				if err != nil {
-					mutualErr.Set(true)
-					mutualRooms.Set(nil)
-					return
-				}
-				if res == nil {
-					res = &matrix.MutualRoomsResult{}
-				}
-				mutualErr.Set(false)
-				mutualRooms.Set(res)
 			})
-		}()
+		}
 	})
 
 	cx.Effect(func() {

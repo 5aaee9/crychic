@@ -18,6 +18,9 @@ const (
 	loadingOverlayDelay    = 400 * time.Millisecond
 	loadingOverlayEnterDur = 180 * time.Millisecond
 	loadingOverlayExitDur  = 140 * time.Millisecond
+	// cardLoadHoldMax caps how long a user/room/server card waits for remote
+	// metadata before opening with whatever has arrived so far.
+	cardLoadHoldMax = 2500 * time.Millisecond
 )
 
 // loadingOverlaySpec describes an opaque, centered floating loading card shown
