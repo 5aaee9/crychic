@@ -7,8 +7,6 @@ import (
 	"math"
 	"slices"
 	"time"
-
-	"crychic/internal/mediacodec/pcm"
 )
 
 // WaveformMax is the top of an MSC1767 audio waveform's scale.
@@ -54,7 +52,20 @@ func rms(samples []int16) float32 {
 	}
 	var sum float64
 	for _, s := range samples {
-		v := float64(pcm.Float32(s))
+		v := float64(s) / 32768
+		sum += v * v
+	}
+	return float32(math.Sqrt(sum / float64(len(samples))))
+}
+
+// rmsFloat32 is the root mean square of samples.
+func rmsFloat32(samples []float32) float32 {
+	if len(samples) == 0 {
+		return 0
+	}
+	var sum float64
+	for _, s := range samples {
+		v := float64(s)
 		sum += v * v
 	}
 	return float32(math.Sqrt(sum / float64(len(samples))))

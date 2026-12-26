@@ -22,7 +22,7 @@ sudo zypper install crychic
 
 ## 可選編解碼器
 
-RPM 已宣告 GStreamer 外掛、`xdg-desktop-portal` 和 `libva`（openSUSE 為 `libva2`）的弱依賴。
+RPM 已宣告 GStreamer 外掛和 `xdg-desktop-portal` 的弱依賴。
 
 - Fedora / RHEL：如需 H.264/AAC 解碼，可從 RPM Fusion 安裝 `gstreamer1-plugin-libav`。
 - openSUSE Tumbleweed：可從官方套件庫安裝 `gstreamer-plugins-libav`。

@@ -26,6 +26,7 @@ const (
 )
 
 func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func() state.Room, canSend func() bool, sendCurrent func(formatted bool), onSent func(id.RoomID)) core.Node {
+	cs.onSent = onSent
 	composerInputRef := new(core.Ref)
 	composerFocused := core.NewSignal(cx, false)
 	composing := core.NewSignal(cx, false)
@@ -62,7 +63,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		}
 		cx.Post(func() {
 			if a.composerFocus.GetUntracked() == seq && a.selectedRoom.GetUntracked() != "" &&
-				!a.isSelectedRoomReadOnly() && !a.threadPageOpen() {
+				!a.selectedRoomComposerHidden() && !a.threadPageOpen() {
 				composerInputRef.Focus()
 			}
 		})
@@ -126,7 +127,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		if !cs.isMain() || a.threadPageOpen() || composerFocused.Get() || a.selectedRoom.Get() == "" {
 			return
 		}
-		if a.isSelectedRoomReadOnly() || a.imagePackPreview.Get() != nil || a.imagePackAction.Get() != nil || a.imagePackImport.Get() != nil || a.createRoomOpen.Get() || a.spaceLinkTarget.Get().open() || a.globalSearchOpen.Get() || a.settingsOpen.Get() || a.deleteTarget.Get() != nil || a.forwardTarget.Get() != nil || a.saveEmojiTarget.Get() != nil || a.leaveRoomTarget.Get() != "" || a.forgetRoomTarget.Get() != "" || a.removeSpaceChildTarget.Get().Room != "" {
+		if a.selectedRoomComposerHidden() || a.imagePackPreview.Get() != nil || a.imagePackAction.Get() != nil || a.imagePackImport.Get() != nil || a.createRoomOpen.Get() || a.spaceLinkTarget.Get().open() || a.globalSearchOpen.Get() || a.settingsOpen.Get() || a.deleteTarget.Get() != nil || a.forwardTarget.Get() != nil || a.saveEmojiTarget.Get() != nil || a.leaveRoomTarget.Get() != "" || a.forgetRoomTarget.Get() != "" || a.removeSpaceChildTarget.Get().Room != "" {
 			return
 		}
 		a.pasteClipboardMediaIfPresent(cx, cs)
@@ -169,23 +170,36 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	return core.View{
 		TestID: "chat-composer",
 		StyleFunc: func() core.Style {
+			kb := cx.Env().KeyboardHeight()
+			searchingWithKB := cs.emojiPanel != nil && cs.emojiPanel.searchOpen.Get() && kb > 0
+			panelStandsIn := a.usesEmojiPanel() && cs.emojiPanel != nil && cs.emojiPanel.open.Get() && !searchingWithKB
 			bottom := uiPt(core.Points(16))
-			if isMobilePlatform(cx) && cs.emojiPanel != nil && cs.emojiPanel.open.Get() && cx.Env().KeyboardHeight() == 0 {
-				// The open emoji panel sits inside chat-composer with its own
-				// top gap and matches the keyboard height above the safe area.
+			paddingEnv := core.EnvEdges{Bottom: core.EnvKeyboard}
+			if panelStandsIn {
+				// The open emoji panel sits flush with the window bottom
+				// (and on mobile SetKeyboardFloor keeps root EnvSafeArea.Bottom
+				// at 0 and suppresses LayoutKeyboard across swaps).
 				bottom = 0
-			} else if isMobilePlatform(cx) || cx.Env().KeyboardHeight() > 0 {
-				// Keep the same gap above the bottom safe area and above the
-				// keyboard so the composer moves smoothly without an extra step
-				// when the keyboard finishes closing.
+				paddingEnv = core.EnvEdges{}
+			} else if isMobilePlatform(cx) || kb > 0 {
 				bottom = uiPt(composerKeyboardGap)
 			}
 			side := composerSide()
-			return core.Style{
+			st := core.Style{
 				FlexShrink: core.NoShrink,
 				Padding:    core.Edges{Left: side, Top: uiPt(6), Right: side, Bottom: bottom},
-				PaddingEnv: core.EnvEdges{Bottom: core.EnvKeyboard},
+				PaddingEnv: paddingEnv,
 			}
+			if cs.emojiPanel != nil {
+				if cs.emojiPanel.open.Get() {
+					st.Background = a.roles().View
+				}
+				if m := cs.emojiPanel.composerTopMargin(); m != 0 {
+					st.Margin.Top = m
+				}
+				st.Animated = &core.AnimatedStyle{TranslateY: cs.emojiPanel.composerY()}
+			}
+			return st
 		},
 		Children: []core.Node{
 			// Unified Libadwaita composer card (Drop zone + Reply/Edit banner + uploads + single-row bar)
@@ -762,6 +776,15 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 													return locales.ChatSendMessage(cx)
 												},
 												Tooltip: a.tooltipFunc(func() string {
+													if cs.editing.Get() == nil {
+														_, active, failed := a.roomUploadReadiness(a.composerTargetOf(cs))
+														if failed > 0 {
+															return locales.ChatUploadFailedFirst(cx)
+														}
+														if active > 0 {
+															return locales.ChatUploadWait(cx)
+														}
+													}
 													if a.sendKeyMode() == config.SendKeyShiftEnter {
 														return locales.ChatSendTooltipShiftEnter(cx)
 													}

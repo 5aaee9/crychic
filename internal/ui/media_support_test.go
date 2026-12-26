@@ -65,6 +65,14 @@ func TestUnshowableMediaIsAFileCard(t *testing.T) {
 	if isVoiceMessage(voice) || !isAttachmentMessage(voice) {
 		t.Error("an unplayable voice message is not a file card")
 	}
+	audio := &state.Message{MsgType: string(event.MsgAudio), MediaMXC: "mxc://a/ogg", MediaMime: "audio/ogg"}
+	if isAudioFileMessage(audio) || !isAttachmentMessage(audio) {
+		t.Error("an unplayable audio message is not a file card")
+	}
+	mp3 := &state.Message{MsgType: string(event.MsgAudio), MediaMXC: "mxc://a/mp3", MediaMime: "audio/mpeg"}
+	if !isAudioFileMessage(mp3) || !isInlineAudioMessage(mp3) {
+		t.Error("a playable non-voice audio message should render inline")
+	}
 	if galleryVisual(state.MediaItem{Type: event.MsgImage, MXC: "mxc://a/heic", File: enc, MIME: "image/heic"}) {
 		t.Error("an undecodable gallery picture shows as a picture")
 	}

@@ -10,7 +10,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"slices"
 	"testing"
 	"time"
 
@@ -26,10 +25,10 @@ func tone(n int, gain func(i int) float64) []int16 {
 	return out
 }
 
-func encode(t *testing.T, audio []int16, chunk int) ([]byte, Result) {
+func encode(t *testing.T, audio []int16, chunk int) (string, Result) {
 	t.Helper()
-	var buf bytes.Buffer
-	enc, err := NewEncoder(&buf)
+	path := filepath.Join(t.TempDir(), "voice.ogg")
+	enc, err := NewEncoder(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,35 +43,7 @@ func encode(t *testing.T, audio []int16, chunk int) ([]byte, Result) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return buf.Bytes(), res
-}
-
-func decode(t *testing.T, data []byte) ([]int16, Result) {
-	t.Helper()
-	f, err := os.Create(filepath.Join(t.TempDir(), "out.wav"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	res, err := DecodeWAV(bytes.NewReader(data), f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(f.Name())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(raw[:4]) != "RIFF" || string(raw[8:16]) != "WAVEfmt " || string(raw[36:40]) != "data" {
-		t.Fatalf("bad WAV header % x", raw[:pcm.WAVHeaderSize])
-	}
-	if got := binary.LittleEndian.Uint32(raw[40:44]); int(got) != len(raw)-pcm.WAVHeaderSize {
-		t.Fatalf("data size %d, file holds %d", got, len(raw)-pcm.WAVHeaderSize)
-	}
-	audio := make([]int16, (len(raw)-pcm.WAVHeaderSize)/2)
-	for i := range audio {
-		audio[i] = int16(binary.LittleEndian.Uint16(raw[pcm.WAVHeaderSize+2*i:]))
-	}
-	return audio, res
+	return path, res
 }
 
 func TestRoundTripKeepsDurationAndShape(t *testing.T) {
@@ -84,7 +55,7 @@ func TestRoundTripKeepsDurationAndShape(t *testing.T) {
 		}
 		return 1
 	})
-	data, res := encode(t, audio, 441)
+	path, res := encode(t, audio, 441)
 	if want := time.Duration(n) * time.Second / 48000; res.Duration != want {
 		t.Fatalf("encoded duration %v, want %v", res.Duration, want)
 	}
@@ -95,46 +66,48 @@ func TestRoundTripKeepsDurationAndShape(t *testing.T) {
 		t.Fatalf("waveform lost the shape: %v", res.Waveform)
 	}
 
-	out, dres := decode(t, data)
-	if want := n / 2; len(out) != want {
-		t.Fatalf("decoded %d samples, want %d", len(out), want)
-	}
-	if diff := dres.Duration - res.Duration; diff < -time.Millisecond || diff > time.Millisecond {
-		t.Fatalf("decoded duration %v, encoded %v", dres.Duration, res.Duration)
-	}
-	var loud float64
-	for _, s := range out[len(out)-12000:] {
-		loud += float64(s) * float64(s)
-	}
-	if math.Sqrt(loud/12000) < 5000 {
-		t.Fatalf("decoded tone too quiet: rms %f", math.Sqrt(loud/12000))
-	}
-	if dres.Waveform[27] < 900 {
-		t.Fatalf("decoded waveform lost the shape: %v", dres.Waveform)
-	}
-
-	var wav bytes.Buffer
-	wav.Write(pcm.WAVHeader(PlaybackRate, len(out)))
-	for _, s := range out {
-		wav.Write(binary.LittleEndian.AppendUint16(nil, uint16(s)))
-	}
-	wres, err := WAVWaveform(&wav)
+	mres, err := MeasureFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if wres.Duration != dres.Duration || !slices.Equal(wres.Waveform, dres.Waveform) {
-		t.Fatalf("WAVWaveform = %+v, DecodeWAV measured %+v", wres, dres)
+	if diff := mres.Duration - res.Duration; diff < -time.Millisecond || diff > time.Millisecond {
+		t.Fatalf("measured duration %v, encoded %v", mres.Duration, res.Duration)
 	}
-	if _, err := WAVWaveform(bytes.NewReader(make([]byte, pcm.WAVHeaderSize))); err == nil {
-		t.Fatal("WAVWaveform read a header of zeros")
+	if len(mres.Waveform) != 30 {
+		t.Fatalf("measured waveform points %d, want 30", len(mres.Waveform))
+	}
+	if mres.Waveform[2] > 200 || mres.Waveform[27] < 900 {
+		t.Fatalf("measured waveform lost the shape: %v", mres.Waveform)
+	}
+
+	// MeasureFile reads WAV as well.
+	var wav bytes.Buffer
+	wav.Write(pcm.WAVHeader(48000, len(audio)))
+	for _, s := range audio {
+		wav.Write(binary.LittleEndian.AppendUint16(nil, uint16(s)))
+	}
+	wavPath := filepath.Join(t.TempDir(), "tone.wav")
+	if err := os.WriteFile(wavPath, wav.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wres, err := MeasureFile(wavPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := wres.Duration - res.Duration; diff < -time.Millisecond || diff > time.Millisecond {
+		t.Fatalf("WAV measured duration %v, want %v", wres.Duration, res.Duration)
+	}
+	if wres.Waveform[2] > 200 || wres.Waveform[27] < 900 {
+		t.Fatalf("WAV waveform lost the shape: %v", wres.Waveform)
 	}
 }
 
 func TestEncoderCapsAtMaxDuration(t *testing.T) {
-	enc, err := NewEncoder(&bytes.Buffer{})
+	enc, err := NewEncoder(filepath.Join(t.TempDir(), "voice.ogg"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer enc.Abort()
 	enc.limit = 48000
 	second := make([]int16, 48000)
 	for range 3 {
@@ -147,25 +120,39 @@ func TestEncoderCapsAtMaxDuration(t *testing.T) {
 	}
 }
 
-func TestEncoderEmpty(t *testing.T) {
-	enc, err := NewEncoder(&bytes.Buffer{})
+func TestEncoderEmptyLeavesNoFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "voice.ogg")
+	enc, err := NewEncoder(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := enc.Close(); !errors.Is(err, ErrEmpty) {
 		t.Fatalf("Close = %v, want ErrEmpty", err)
 	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an empty recording left a file: %v", err)
+	}
 }
 
-func TestDecodeRejectsTruncatedHeader(t *testing.T) {
-	data, _ := encode(t, tone(48000, func(int) float64 { return 1 }), 960)
-	f, err := os.Create(filepath.Join(t.TempDir(), "out.wav"))
+func TestMeasureRejectsTruncatedAndInvalid(t *testing.T) {
+	path, _ := encode(t, tone(48000, func(int) float64 { return 1 }), 960)
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
-	if _, err := DecodeWAV(bytes.NewReader(data[:20]), f); err == nil {
-		t.Fatal("DecodeWAV accepted a cut OpusHead")
+	dir := t.TempDir()
+	cut := filepath.Join(dir, "cut.ogg")
+	zeros := filepath.Join(dir, "zeros.wav")
+	if err := os.WriteFile(cut, data[:20], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(zeros, make([]byte, pcm.WAVHeaderSize), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{cut, zeros} {
+		if _, err := MeasureFile(p); err == nil {
+			t.Errorf("MeasureFile accepted %s", filepath.Base(p))
+		}
 	}
 }
 

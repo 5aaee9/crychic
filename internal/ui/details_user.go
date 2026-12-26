@@ -29,7 +29,7 @@ func (a *App) detailsBio(cx *core.Scope, bio matrix.UserBio) core.Node {
 	p := a.roles()
 	var doc textview.Document
 	if strings.TrimSpace(bio.HTML) != "" {
-		doc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(bio.HTML)), p.View, p.Text)
+		doc = readableDocumentColors(rewriteDocumentLinks(parseMatrixHTML(bio.HTML)), p.View, p.Text)
 	} else {
 		doc = rewriteDocumentLinks(textview.ParseWith(bio.PlainText, textview.Options{NoHTML: true}))
 	}
@@ -82,7 +82,7 @@ func (a *App) startDirectChat(cx *core.Scope, uid id.UserID) {
 	if a.store != nil {
 		a.store.WithRLock(func(st *state.Store) {
 			for rid, r := range st.Rooms {
-				if r.DMUserID == uid {
+				if r.DMUserID == uid && !st.HiddenByUpgradeLocked(r) {
 					existing = rid
 					break
 				}

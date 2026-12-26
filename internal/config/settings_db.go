@@ -10,6 +10,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -226,6 +227,17 @@ func CheckSettingsDBFile(ctx context.Context, dir string) error {
 		return nil
 	}
 	return dbguard.CheckFile(ctx, filepath.Join(dir, settingsDBFile), dbguard.TableCheck{Table: "version", MaxSupported: len(settingsUpgrades)})
+}
+
+// CheckSettingsDBCurrent is CheckSettingsDBFile for a caller that must not
+// change settings.db: it also refuses one that is missing, or that waits for
+// an upgrade, with dbguard.ErrUpgradePending.
+func CheckSettingsDBCurrent(ctx context.Context, dir string) error {
+	path := filepath.Join(dir, settingsDBFile)
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w: no %s yet", dbguard.ErrUpgradePending, path)
+	}
+	return dbguard.CheckFileCurrent(ctx, path, nil, dbguard.TableCheck{Table: "version", MaxSupported: len(settingsUpgrades)})
 }
 
 // OpenSettingsDB opens or creates settings.db in dir.

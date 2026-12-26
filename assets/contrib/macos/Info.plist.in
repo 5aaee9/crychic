@@ -15,7 +15,7 @@
 	</array>
 	<key>CFBundleIconFile</key><string>AppIcon</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.social-networking</string>
-	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>LSMinimumSystemVersion</key><string>@minimumSystemVersion@</string>
 	<key>NSHighResolutionCapable</key><true/>
 	<key>NSCameraUsageDescription</key><string>Crychic uses the camera for video calls.</string>
 	<key>NSMicrophoneUsageDescription</key><string>Crychic uses the microphone for voice calls and voice messages.</string>

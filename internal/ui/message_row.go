@@ -579,7 +579,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	swipe := newHorizontalSwipe(cx, horizontalSwipeConfig{
 		CanSwipeLeft: func() bool {
 			m := msgAt()
-			return m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID)
+			return m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && a.canComposeIn(m.RoomID)
 		},
 		OnBegin: a.noteInput,
 		OnCommitLeft: func() {
@@ -751,7 +751,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 												}
 												if e.Button == core.MouseButtonMiddle {
 													a.noteInput()
-													if m := msgAt(); m != nil && m.ReplyTo != nil && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID) {
+													if m := msgAt(); m != nil && m.ReplyTo != nil && !a.hasSelectedMessagesUntracked() && a.canComposeIn(m.RoomID) {
 														if target, _ := a.resolveReplyTargetMessage(m.RoomID, m.ReplyTo); target != nil && target.EventID != "" {
 															cs := a.composerForMessage(target)
 															if slot.inThread {
@@ -1246,6 +1246,28 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				return media.MessageMediaRef(m, inlineImageMaxEdge)
 			}, nil)
 
+			boxSize := func() (core.Points, core.Points) {
+				m := msgAt()
+				if m == nil {
+					return uiPt(core.Points(240)), uiPt(core.Points(160))
+				}
+				avail := availableWidth()
+				if colW := contentWidth.Get(); colW > 0 && (avail == 0 || colW < avail) {
+					avail = colW
+				}
+				return inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), avail)
+			}
+			// The file size shows until the picture does, so people know
+			// what a hidden or still loading picture will cost to fetch.
+			showSize := func() bool {
+				m := msgAt()
+				if m == nil || m.IsSticker || m.MediaSize <= 0 || picture.Shown() {
+					return false
+				}
+				_, h := boxSize()
+				return h >= uiPt(core.Points(mediaSizeBadgeMinHeight))
+			}
+
 			var mediaRef core.Ref
 			return core.View{
 				TestID: "message-media",
@@ -1277,19 +1299,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					m := msgAt()
-					w, h := uiPt(core.Points(240)), uiPt(core.Points(160))
+					w, h := boxSize()
 					bg := p.Card
 					bw := core.Points(1)
-					if m != nil {
-						avail := availableWidth()
-						if colW := contentWidth.Get(); colW > 0 && (avail == 0 || colW < avail) {
-							avail = colW
-						}
-						w, h = inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), avail)
-						if m.IsSticker && shown() {
-							bg = core.Transparent
-							bw = 0
-						}
+					if m != nil && m.IsSticker && shown() {
+						bg = core.Transparent
+						bw = 0
 					}
 					return core.Style{
 						AlignSelf:      core.AlignStart,
@@ -1336,6 +1351,17 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								}
 								return 0
 							}, uiPt(44))
+						},
+					},
+					core.Show{
+						When: showSize,
+						Then: func(*core.Scope) core.Node {
+							return a.mediaSizeBadge(func() int64 {
+								if m := msgAt(); m != nil {
+									return m.MediaSize
+								}
+								return 0
+							})
 						},
 					},
 				},
@@ -1707,7 +1733,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	// File / audio / video attachment card (zero layout shift with live ProgressRing)
 	attachmentNode := core.Show{
-		When: func() bool { m := msgAt(); return isAttachmentMessage(m) && !isVoiceMessage(m) },
+		When: func() bool { m := msgAt(); return isAttachmentMessage(m) && !isInlineAudioMessage(m) },
 		Then: func(cx *core.Scope) core.Node {
 			dlState := func() (downloadItem, bool) {
 				m := msgAt()
@@ -2106,7 +2132,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			}
 			if e.Button == core.MouseButtonMiddle {
 				a.noteInput()
-				if m := msgAt(); m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID) {
+				if m := msgAt(); m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && a.canComposeIn(m.RoomID) {
 					cs := a.composerForMessage(m)
 					if slot.inThread {
 						cs = a.threadComposer
@@ -2574,6 +2600,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 														When: func() bool { return isVoiceMessage(msgAt()) },
 														Then: func(cx *core.Scope) core.Node { return a.voiceMessageCard(cx, msgAt) },
 													},
+													core.Show{
+														When: func() bool { return isAudioFileMessage(msgAt()) },
+														Then: func(cx *core.Scope) core.Node { return a.audioMessageCard(cx, msgAt) },
+													},
 													locationNode,
 													a.pollCard(msgAt),
 													serverNoticeNode,
@@ -2621,7 +2651,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																					if !cachedDocReady || cachedDocFormatted != formatted || cachedDocSrc != src || cachedDocEmote != emote || cachedDocActor != actor ||
 																						cachedDocBG != p.View || cachedDocText != p.Text {
 																						if formatted {
-																							cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.View, p.Text)
+																							cachedDoc = readableDocumentColors(rewriteDocumentLinks(parseMatrixHTML(src)), p.View, p.Text)
 																						} else {
 																							cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
 																						}
@@ -2646,7 +2676,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																				},
 																				CustomSpan: func(c textview.Custom) core.Span {
 																					if c.Name == trailingSpacerCustomName {
-																						return core.Span{Attachment: trailingSpacer}
+																						return core.Span{Attachment: trailingSpacer, Selectable: core.SelectableOff}
 																					}
 																					return a.linkCustomSpan(cx, c, msgAt, hoveredLink)
 																				},
@@ -2775,7 +2805,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																								text = timelineMessageBodyText(locales.For(bodyCx), m)
 																							}
 																							if metaMode() == trailingMetaInline {
-																								return []core.Span{{Content: text}, {Attachment: trailingSpacer}}
+																								return []core.Span{{Content: text}, {Attachment: trailingSpacer, Selectable: core.SelectableOff}}
 																							}
 																							return []core.Span{{Content: text}}
 																						},

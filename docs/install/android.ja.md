@@ -2,7 +2,7 @@
 
 ![Android](https://img.shields.io/badge/Android-555?logo=android)
 
-Android 9 以降を搭載した 64 ビット ARM デバイスが必要です。
+Android 10 以降を搭載した 64 ビット ARM デバイスが必要です。
 
 ## F-Droid
 

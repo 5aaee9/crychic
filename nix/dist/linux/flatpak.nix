@@ -3,13 +3,17 @@
   formats,
   appstream,
   crychic-unwrapped,
+  crychic-ffmpeg-portable,
+  portableFFmpeg,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
   name = "crychic-flatpak-${crychic-unwrapped.version}-${finalAttrs.passthru.arch}";
   nativeBuildInputs = [ appstream ];
+  allowedReferences = [ ];
   passthru = {
     appID = crychic-unwrapped.metainfoID;
+    ffmpeg = crychic-ffmpeg-portable;
     arch = stdenvNoCC.hostPlatform.parsed.cpu.name;
     metadata = (formats.ini { }).generate "metadata" {
       Application = {
@@ -28,6 +32,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   buildCommand = ''
     root="$out/files"
     ${(crychic-unwrapped.linuxFiles finalAttrs.passthru.appID).install}
+    ${portableFFmpeg.installBesideLinuxFiles "$root"}
     info="$root/share/app-info"
     appstreamcli compose --prefix=/ --origin=${finalAttrs.passthru.appID} --image-format=png       --data-dir="$info/xmls" --icons-dir="$info/icons" "$root"
     test -s "$info/xmls/${finalAttrs.passthru.appID}.xml.gz"

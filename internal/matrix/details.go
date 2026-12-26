@@ -569,7 +569,7 @@ func (s *Service) GetUserDetails(ctx context.Context, userID id.UserID, roomID i
 		}
 		// Look for an existing DM room.
 		for _, r := range st.Rooms {
-			if r.IsSpace {
+			if r.IsSpace || st.HiddenByUpgradeLocked(r) {
 				continue
 			}
 			if r.IsDirect() && r.DMUserID == userID && d.ExistingDM == "" {
@@ -651,7 +651,7 @@ const newRoomSyncTimeout = 30 * time.Second
 func (s *Service) findDM(userID id.UserID) (roomID id.RoomID) {
 	s.store.WithRLock(func(st *state.Store) {
 		for _, r := range st.Rooms {
-			if !r.IsSpace && r.IsDirect() && r.DMUserID == userID {
+			if !r.IsSpace && r.IsDirect() && r.DMUserID == userID && !st.HiddenByUpgradeLocked(r) {
 				roomID = r.ID
 				break
 			}

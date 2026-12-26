@@ -4,7 +4,6 @@
 package rtc
 
 import (
-	"context"
 	"image"
 	"strings"
 	"sync"
@@ -16,8 +15,9 @@ type videoCodec uint32
 
 const (
 	videoAV1 videoCodec = iota
-	videoH264
 	videoHEVC
+	videoH264
+	videoVP9
 	videoVP8
 )
 
@@ -29,6 +29,7 @@ var videoFormats = [...]struct {
 	videoAV1:  {"av1", webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeAV1, ClockRate: 90000, RTCPFeedback: vp8Capability.RTCPFeedback}, 45},
 	videoH264: {"h264", webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f", RTCPFeedback: vp8Capability.RTCPFeedback}, 102},
 	videoHEVC: {"hevc", webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH265, ClockRate: 90000, RTCPFeedback: vp8Capability.RTCPFeedback}, 116},
+	videoVP9:  {"vp9", webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP9, ClockRate: 90000, SDPFmtpLine: "profile-id=0", RTCPFeedback: vp8Capability.RTCPFeedback}, 98},
 	videoVP8:  {"", vp8Capability, 96},
 }
 
@@ -48,9 +49,9 @@ func videoKbps(w, h, fps int) int { return min(50000, max(300, w*h*fps/16000)) }
 
 var decodableVideo = sync.OnceValue(func() [len(videoFormats)]bool {
 	var ok [len(videoFormats)]bool
-	ok[videoVP8] = true
-	for c := videoAV1; c < videoVP8; c++ {
-		d, err := newHardwareDecoder(context.Background(), c)
+
+	for c := videoAV1; c <= videoVP8; c++ {
+		d, err := newVideoDecoder(c)
 		if err == nil {
 			ok[c] = true
 			d.Close()

@@ -325,6 +325,8 @@ func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
 	} else if isImageMessage(m) || isVideoMessage(m) {
 		_, imgH := inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, l.imageScale, avail)
 		h += imgH + uiPt(8)
+	} else if isAudioFileMessage(m) {
+		h += max(uiPt(104), pt(uiPt(104)))
 	} else if isAttachmentMessage(m) {
 		h += max(uiPt(64), pt(uiPt(64)))
 	} else if isPollMessage(m) {

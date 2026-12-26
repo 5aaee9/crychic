@@ -85,6 +85,8 @@ func deviceSettingList() []Setting {
 		notKey("calls.ringtone", func(p *devPrefs) *bool { return &p.Calls.SilentRingtone }),
 		notKey("calls.cues", func(p *devPrefs) *bool { return &p.Calls.SilentCallCues }),
 
+		stringKey("notifications.push_distributor", func(p *devPrefs) *string { return &p.PushDistributor }, checkTrimmed, fixed),
+
 		boolKey("translation.enabled", func(p *devPrefs) *bool { return &p.Translation.Enabled }),
 		enumKey("translation.display", func(p *devPrefs) *TranslationDisplayMode { return &p.Translation.DisplayMode }, nil,
 			ch("replace", TranslationDisplayReplace), ch("bilingual", TranslationDisplayBilingual)),
@@ -120,10 +122,14 @@ func deviceSettingList() []Setting {
 		intKey("state.sidebar.right_width", func(p *devPrefs) *int { return &p.RightSidebarWidth }, state),
 		boolKey("state.sidebar.space_rail_collapsed", func(p *devPrefs) *bool { return &p.SpaceRailCollapsed }, state),
 		boolKey("state.sidebar.show_members", func(p *devPrefs) *bool { return &p.ShowMembers }, state),
+		stringKey("state.shown_language", func(p *devPrefs) *string { return &p.ShownLanguage }, checkTrimmed, state),
 		stringKey("state.last_homeserver", func(p *devPrefs) *string { return &p.LastHomeserver }, nil, state),
 		stringsKey("state.room_header_actions", func(p *devPrefs) *[]string { return &p.RoomHeaderActions }, state),
 		stringKey("state.emoji.last_category", func(p *devPrefs) *string { return &p.LastEmojiCategory }, nil, state),
 		stringKey("state.emoji.last_tab", func(p *devPrefs) *string { return &p.LastPickerTab }, nil, state),
+		intKey("state.emoji.skin_tone", func(p *devPrefs) *int { return &p.EmojiSkinTone }, state),
+		intKey("state.keyboard.height_portrait", func(p *devPrefs) *int { return &p.KeyboardHeightPortrait }, state),
+		intKey("state.keyboard.height_landscape", func(p *devPrefs) *int { return &p.KeyboardHeightLandscape }, state),
 		entryMapKey("state.call_peers", func(p *devPrefs) *map[string]PeerAudio { return &p.CallPeers }, nil, state),
 		boolKey("state.update_channel_set", func(p *devPrefs) *bool { return &p.UpdateChannelSet }, state),
 	})
@@ -171,6 +177,7 @@ func accountSettingList() []Setting {
 		stringsKey("state.sidebar.filter_order", func(p *accPrefs) *[]string { return &p.RoomFilterOrder }, state),
 		entryMapKey("state.sidebar.sections", func(p *accPrefs) *map[string]SpaceSectionPrefs { return &p.SpaceSections }, nil, state),
 		entryMapKey("state.search.public_rooms", func(p *accPrefs) *map[string]RoomSearchOverride { return &p.PublicRoomSearchRooms }, checkRoomSearchOverride, state),
+		stringKey("state.push_endpoint", func(p *accPrefs) *string { return &p.PushEndpoint }, nil, state),
 		stringKey("state.last_space", func(p *accPrefs) *string { return &p.LastSpace }, nil, state),
 		stringKey("state.directory.last_server", func(p *accPrefs) *string { return &p.LastDirectoryServer }, nil, state),
 		stringKey("state.stickers.last_pack", func(p *accPrefs) *string { return &p.LastStickerPack }, nil, state),

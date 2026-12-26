@@ -116,68 +116,141 @@ cmd_schema() {
   return "$failed"
 }
 
+resolve_tag_sha() {
+  local remote_out=$1 target_ref=$2
+  local peel_sha="" light_sha="" rsha rref
+  while read -r rsha rref; do
+    if [[ $rref == "$target_ref^{}" ]]; then
+      peel_sha=$rsha
+    elif [[ $rref == "$target_ref" ]]; then
+      light_sha=$rsha
+    fi
+  done <<<"$remote_out"
+  printf '%s' "${peel_sha:-$light_sha}"
+}
+
 cmd_forks() {
   [[ $# -eq 2 ]] || usage
   local ref=$1 expected_tag=$2
-  local replaces
-  replaces=$(git show "$ref:go.mod" | python3 -c '
+  local deps
+  deps=$(git show "$ref:go.mod" | python3 -c '
 import sys
-in_block = False
+
+prefix = "github.com/crychic-dev/"
+block = None
+requires = []
+replaces = []
+replaced_sources = set()
+
+def strip_comment(line: str) -> str:
+    idx = line.find("//")
+    if idx != -1:
+        line = line[:idx]
+    return line.strip()
+
+def parse_require(body: str):
+    parts = body.split()
+    if len(parts) >= 2:
+        requires.append((parts[0], parts[1]))
+
+def parse_replace(body: str):
+    if "=>" not in body:
+        return
+    left, right = body.split("=>", 1)
+    lparts = left.split()
+    rparts = right.split()
+    if not lparts or not rparts:
+        return
+    replaced_sources.add(lparts[0])
+    if len(rparts) >= 2 and rparts[0].startswith(prefix):
+        replaces.append((rparts[0], rparts[1]))
+
 for raw in sys.stdin:
-    line = raw.strip()
-    if not in_block and line == "replace (":
-        in_block = True
+    line = strip_comment(raw)
+    if not line:
         continue
-    if in_block and line == ")":
-        in_block = False
+    if block is not None:
+        if line == ")":
+            block = None
+            continue
+        if block == "require":
+            parse_require(line)
+        elif block == "replace":
+            parse_replace(line)
         continue
-    if line.startswith("replace "):
-        body = line[len("replace "):].strip()
-        if "github.com/crychic-dev/" in body:
-            print(body)
-    elif in_block and "github.com/crychic-dev/" in line:
-        print(line)
+    if line == "require (":
+        block = "require"
+    elif line == "replace (":
+        block = "replace"
+    elif line.startswith("require "):
+        parse_require(line[len("require "):].strip())
+    elif line.startswith("replace "):
+        parse_replace(line[len("replace "):].strip())
+
+seen = set()
+entries = []
+for mod, ver in requires:
+    if mod.startswith(prefix) and mod not in replaced_sources:
+        entries.append((mod, ver))
+for mod, ver in replaces:
+    entries.append((mod, ver))
+
+for mod, ver in entries:
+    repo = mod[len(prefix):].split("/", 1)[0]
+    key = (repo, mod, ver)
+    if key in seen:
+        continue
+    seen.add(key)
+    print(f"{repo} {mod} {ver}")
 ')
 
-  if [[ -z $replaces ]]; then
-    echo 'error: no crychic-dev replace entries found in go.mod' >&2
+  if [[ -z $deps ]]; then
+    echo 'error: no crychic-dev dependencies found in go.mod' >&2
     exit 1
   fi
 
-  local failed=0 line mod _ ver repo sha tag_ref remote_out tag_sha
-  while IFS= read -r line; do
-    read -r _ _ mod ver _ <<<"$line"
-    repo=${mod#github.com/crychic-dev/}
-    repo=${repo%%/*}
+  local failed=0 repo mod ver sha tag_ref remote_out tag_sha ver_ref subpath ver_tag
+  while read -r repo mod ver; do
+    tag_ref="refs/tags/crychic/$expected_tag"
     if [[ $ver =~ -([0-9a-f]{12})(\+incompatible)?$ ]]; then
       sha=${BASH_REMATCH[1]}
+      remote_out=$(git ls-remote --tags "https://github.com/crychic-dev/$repo.git" "$tag_ref" "$tag_ref^{}")
     else
-      printf 'error: %s uses non-pseudo version %s; pin a pseudo-version or update release-guard\n' "$mod" "$ver" >&2
-      failed=1
-      continue
-    fi
-    tag_ref="refs/tags/crychic/$expected_tag"
-    remote_out=$(git ls-remote --tags "https://github.com/crychic-dev/$repo.git" "$tag_ref" "$tag_ref^{}")
-    tag_sha=""
-    local light_sha="" rsha rref
-    while read -r rsha rref; do
-      if [[ $rref == "$tag_ref^{}" ]]; then
-        tag_sha=$rsha
-      elif [[ $rref == "$tag_ref" ]]; then
-        light_sha=$rsha
+      ver_tag=${ver%+incompatible}
+      subpath=${mod#github.com/crychic-dev/"$repo"}
+      subpath=${subpath#/}
+      if [[ $subpath =~ (^|/)v[0-9]+$ ]]; then
+        if [[ $subpath == */* ]]; then
+          subpath=${subpath%/*}
+        else
+          subpath=""
+        fi
       fi
-    done <<<"$remote_out"
-    tag_sha=${tag_sha:-$light_sha}
+      if [[ -n $subpath ]]; then
+        ver_ref="refs/tags/$subpath/$ver_tag"
+      else
+        ver_ref="refs/tags/$ver_tag"
+      fi
+      remote_out=$(git ls-remote --tags "https://github.com/crychic-dev/$repo.git" "$tag_ref" "$tag_ref^{}" "$ver_ref" "$ver_ref^{}")
+      sha=$(resolve_tag_sha "$remote_out" "$ver_ref")
+      if [[ -z $sha ]]; then
+        printf 'error: %s version tag %s not found in crychic-dev/%s\n' "$mod" "$ver_ref" "$repo" >&2
+        failed=1
+        continue
+      fi
+    fi
+
+    tag_sha=$(resolve_tag_sha "$remote_out" "$tag_ref")
     if [[ -z $tag_sha ]]; then
-      printf 'error: missing tag %s in crychic-dev/%s (expected commit %s)\n' "$tag_ref" "$repo" "$sha" >&2
+      printf 'error: missing tag %s in crychic-dev/%s (expected commit %s)\n' "$tag_ref" "$repo" "${sha:0:12}" >&2
       failed=1
     elif [[ $tag_sha != "$sha"* ]]; then
-      printf 'error: %s in crychic-dev/%s points to %s, go.mod pins %s\n' "$tag_ref" "$repo" "${tag_sha:0:12}" "$sha" >&2
+      printf 'error: %s in crychic-dev/%s points to %s, go.mod pins %s\n' "$tag_ref" "$repo" "${tag_sha:0:12}" "${sha:0:12}" >&2
       failed=1
     else
       printf 'ok: crychic-dev/%s %s -> %s\n' "$repo" "$tag_ref" "${tag_sha:0:12}"
     fi
-  done <<<"$replaces"
+  done <<<"$deps"
 
   return "$failed"
 }

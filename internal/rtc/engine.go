@@ -9,8 +9,6 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/thesyncim/gopus"
-
 	"crychic/internal/mediacodec/opus"
 	"crychic/internal/mediacodec/pcm"
 )
@@ -22,8 +20,7 @@ const sendQueue = 25
 type engine struct {
 	rate, channels int
 
-	enc    *gopus.Encoder
-	packet []byte
+	enc    *opus.Encoder
 	capIn  []float32
 	capBuf []float32
 	capRes *pcm.Resampler
@@ -49,7 +46,6 @@ func newEngine(rate, channels int, out chan []byte) (*engine, error) {
 		rate:     rate,
 		channels: max(channels, 1),
 		enc:      enc,
-		packet:   make([]byte, opus.MaxPacket),
 		out:      out,
 		mixFrame: make([]float32, opus.FrameSize),
 	}
@@ -71,9 +67,9 @@ func (e *engine) onCapture(samples []float32) {
 	for len(e.capIn) >= opus.FrameSize {
 		frame := e.capIn[:opus.FrameSize]
 		e.localLevel.Store(math.Float32bits(rms(frame)))
-		if n, err := e.enc.Encode(frame, e.packet); err == nil && n > 0 {
+		if packet, err := opus.Encode(e.enc, frame); err == nil && len(packet) > 0 {
 			select {
-			case e.out <- append([]byte(nil), e.packet[:n]...):
+			case e.out <- packet:
 			default:
 			}
 		}
@@ -115,7 +111,15 @@ func (e *engine) playCue(c Cue) { e.cue.Store(newCuePlayer(c)) }
 func (e *engine) addStream(s *remoteStream) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	next := slices.DeleteFunc(slices.Clone(*e.streams.Load()), func(old *remoteStream) bool { return old.identity == s.identity })
+	next := slices.DeleteFunc(slices.Clone(*e.streams.Load()), func(old *remoteStream) bool {
+		if old.identity != s.identity {
+			return false
+		}
+		if old != s {
+			old.close()
+		}
+		return true
+	})
 	next = append(next, s)
 	e.streams.Store(&next)
 }
@@ -123,7 +127,13 @@ func (e *engine) addStream(s *remoteStream) {
 func (e *engine) removeStream(match func(*remoteStream) bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	next := slices.DeleteFunc(slices.Clone(*e.streams.Load()), match)
+	next := slices.DeleteFunc(slices.Clone(*e.streams.Load()), func(s *remoteStream) bool {
+		if !match(s) {
+			return false
+		}
+		s.close()
+		return true
+	})
 	e.streams.Store(&next)
 }
 

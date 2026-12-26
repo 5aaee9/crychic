@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -137,12 +138,28 @@ func (a *App) downloadUpdate(cx *core.Scope) {
 	if u == nil {
 		return
 	}
-	updater.Download(cx, *u, func(err error) {
-		if err != nil {
+	a.download(cx, *u, true)
+}
+
+// download downloads u. When findAgain, a package gone from every source, as a
+// newer build replaced it in the feed, has the newer build offered and downloaded.
+func (a *App) download(cx *core.Scope, u updater.Update, findAgain bool) {
+	updater.Download(cx, u, func(err error) {
+		switch {
+		case findAgain && errors.Is(err, updater.ErrGone):
+			updater.Find(cx, false, func(newer updater.Update) {
+				if !newer.Found() || newer.Version == u.Version {
+					a.showToast(locales.UpdateDownloadFailed(cx))
+					return
+				}
+				a.update.offer.Set(&newer)
+				a.download(cx, newer, false)
+			})
+		case err != nil:
 			a.showToast(locales.UpdateDownloadFailed(cx))
-			return
+		default:
+			a.update.restartAsk.Set(true)
 		}
-		a.update.restartAsk.Set(true)
 	})
 }
 

@@ -69,6 +69,41 @@ func TestComposerStickerTabRendersPacks(t *testing.T) {
 	app.Find("text:No subscribed packs yet.")
 }
 
+func TestComposerStickerSendScrollsToBottom(t *testing.T) {
+	a, app, _, rid, _ := newJumpBackTestApp(t, 80, 900, 600, nil)
+	a.stickerPacksFn = func(id.RoomID) []state.CustomEmojiPack {
+		return []state.CustomEmojiPack{{
+			ID:   "room:pack1",
+			Name: "Cat Stickers",
+			Emojis: []state.CustomEmoji{
+				{Shortcode: "wave", Body: "Waving Cat", URL: "mxc://example.org/wave", MIME: "image/webp", Width: 512, Height: 512},
+			},
+		}}
+	}
+	spy := &sendKeySpy{calls: make(chan sendKeyCall, 8)}
+	a.composerSendHook = spy
+
+	_, contentH, vpH := a.chatView.Metrics()
+	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: contentH - vpH - vpH/2})
+	app.Advance(0)
+	if a.chatView.IsFollowingBottom() {
+		t.Fatal("expected free scrolling half a screen above the bottom")
+	}
+
+	app.Press("id:composer-emoji-button")
+	app.Advance(0)
+	app.Press("id:emoji-picker-tab-sticker")
+	app.Advance(0)
+	app.Press("label:Sticker Waving Cat")
+	if got := spy.next(t); got.room != rid || got.sticker != "wave" {
+		t.Fatalf("sent %+v, want sticker wave to %s", got, rid)
+	}
+	app.Settle()
+	if !a.chatView.IsFollowingBottom() || chatBottomGap(a) != 0 {
+		t.Fatalf("sending a sticker left the timeline above the bottom: gap %v", chatBottomGap(a))
+	}
+}
+
 func TestStickerTimelineRightClickPackActions(t *testing.T) {
 	t0 := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	rid := id.RoomID("!stickermenu:example.org")
@@ -556,7 +591,7 @@ func TestStickerPickerScrollRecyclingShowsCorrectPacks(t *testing.T) {
 	}
 
 	// Scroll the sticker list down past Personal, Cats, and Dogs into Birds.
-	for i := 0; i < 10; i++ {
+	for i := 0; i < 12; i++ {
 		app.Scroll("id:sticker-picker-list", 120)
 		app.Advance(0)
 	}
@@ -1732,6 +1767,8 @@ type sendKeyCall struct {
 	text      string
 	formatted bool
 	rel       matrix.Relation
+	// sticker is the shortcode of a sent sticker; empty for text.
+	sticker string
 }
 
 type sendKeySpy struct {
@@ -1748,6 +1785,11 @@ func (s *sendKeySpy) SendMedia(context.Context, id.RoomID, *media.UploadedMedia,
 }
 
 func (s *sendKeySpy) SendGallery(context.Context, id.RoomID, matrix.Gallery) error {
+	return nil
+}
+
+func (s *sendKeySpy) SendSticker(_ context.Context, room id.RoomID, sticker state.CustomEmoji, _ *matrix.ImageSourcePackRef, rel matrix.Relation) error {
+	s.calls <- sendKeyCall{room: room, sticker: sticker.Shortcode, rel: rel}
 	return nil
 }
 

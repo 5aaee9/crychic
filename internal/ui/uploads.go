@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"crychic/internal/matrix/media"
 
@@ -46,6 +47,7 @@ type pendingUpload struct {
 	IsImage   bool
 	Thumb     *media.Image
 	Status    uploadStatus
+	Phase     media.UploadPhase
 	Sent      int64
 	Total     int64
 	Uploaded  *media.UploadedMedia
@@ -78,6 +80,7 @@ func (a *App) uploadTransfer(u pendingUpload) downloadItem {
 		it.UploadID = u.ID
 	}
 	it.Filename, it.MIME = u.Filename, u.MIME
+	it.UploadPhase = u.Phase
 	it.Downloaded, it.Total = u.Sent, u.Total
 	it.UploadErr = nil
 	switch u.Status {
@@ -104,14 +107,27 @@ func uploadFailureText(cx *core.Scope, err error) string {
 	return locales.UploadFailed(cx)
 }
 
+func uploadPhaseText(cx *core.Scope, phase media.UploadPhase) string {
+	switch phase {
+	case media.UploadPreparing:
+		return locales.UploadPreparing(cx)
+	case media.UploadThumbnailing:
+		return locales.UploadCreatingThumbnail(cx)
+	case media.UploadFinishing:
+		return locales.UploadFinishing(cx)
+	default:
+		return locales.UploadUploading(cx)
+	}
+}
+
 // uploadTransferSubtitle is the status line of an upload in the transfers list.
 func uploadTransferSubtitle(cx *core.Scope, it downloadItem) string {
 	switch it.Status {
 	case downloadActive:
-		if it.Total > 0 && it.Downloaded > 0 {
+		if it.UploadPhase == media.UploadUploading && it.Total > 0 && it.Downloaded > 0 {
 			return locales.DlProgress(cx, formatByteSize(it.Downloaded), formatByteSize(it.Total), fmt.Sprintf("%.0f", it.progressPct()))
 		}
-		return locales.UploadUploading(cx)
+		return uploadPhaseText(cx, it.UploadPhase)
 	case downloadFailed:
 		return uploadFailureText(cx, it.UploadErr)
 	default:
@@ -151,6 +167,38 @@ func (a *App) pickAndUploadFiles(cx *core.Scope, cs *composerState) {
 			return
 		}
 		a.enqueueUploads(target, files)
+	})
+}
+
+// canTakeComposerPhoto reports whether the composer's add menu offers
+// taking a photo: on phones and tablets whose system camera TakePhoto can show.
+func canTakeComposerPhoto(cx *core.Scope) bool {
+	return isMobilePlatform(cx) && cx.Env().CanTakePhoto()
+}
+
+// takePhotoAndUpload shows the system camera and uploads the photo taken
+// into the room cs writes to, as a picked or pasted image would be.
+func (a *App) takePhotoAndUpload(cx *core.Scope, cs *composerState) {
+	target := a.composerTargetOf(cs)
+	if target.Room == "" {
+		return
+	}
+	cx.TakePhoto(core.PhotoOptions{}, func(photo *core.PickedFile, err error) {
+		switch {
+		case err != nil:
+			a.showToast(locales.CallCameraFailed(cx))
+		case photo == nil:
+		case photo.TooLarge > 0:
+			a.showToast(locales.ImagePickTooLarge(cx))
+		case len(photo.Data) == 0:
+			a.showToast(locales.ImagePickReadFailed(cx))
+		default:
+			name := strings.TrimSpace(photo.Name)
+			if name == "" {
+				name = "photo-" + time.Now().Format("20060102-150405") + ".jpg"
+			}
+			a.enqueuePastedFiles(target, []core.PastedFile{{Name: name, MIME: photo.MIME, Data: photo.Data}})
+		}
 	})
 }
 
@@ -330,6 +378,7 @@ func (a *App) enqueueUploads(target composerTarget, files []core.File) {
 			Temporary: f.Temporary,
 			IsImage:   strings.HasPrefix(strings.ToLower(f.MIME), "image/") && canDecodeImage(f.MIME) != core.MediaUnsupported,
 			Status:    uploadActive,
+			Phase:     media.UploadPreparing,
 			Total:     size,
 		}
 		a.uploads.Set(upload)
@@ -350,6 +399,7 @@ func (a *App) startUpload(uploadID int) {
 		}
 		u.cancel = cancel
 		u.Status = uploadActive
+		u.Phase = media.UploadPreparing
 		u.Sent = 0
 		u.Err = nil
 		u.Uploaded = nil
@@ -380,11 +430,15 @@ func (a *App) startUpload(uploadID int) {
 			}
 		}
 
-		uploaded, err := svc.UploadMedia(ctx, started.RoomID, started.Path, started.Filename, started.MIME, func(sent, total int64) {
+		uploaded, err := svc.UploadMedia(ctx, started.RoomID, started.Path, started.Filename, started.MIME, func(p media.UploadProgress) {
 			update(func(u *pendingUpload) {
-				u.Sent = sent
-				if total > 0 {
-					u.Total = total
+				u.Phase = p.Phase
+				u.Sent = p.Sent
+				if p.Total > 0 {
+					u.Total = p.Total
+				}
+				if p.Thumbnail != nil {
+					u.Thumb = p.Thumbnail
 				}
 			})
 		})
@@ -470,6 +524,7 @@ func (a *App) replaceUploadWithEditedImage(uploadID int, edited *image.RGBA) (st
 		u.Uploaded = nil
 		u.Err = nil
 		u.Status = uploadActive
+		u.Phase = media.UploadPreparing
 		if thumb != nil {
 			u.Thumb = thumb
 		}
@@ -726,18 +781,18 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 											nsui.ProgressRing{
 												Value: func() float32 {
 													u := snap()
-													if u.Total > 0 {
-														pct := float32(u.Sent) * 100 / float32(u.Total)
-														if pct > 100 {
-															return 100
-														}
-														return pct
+													if u.Phase != media.UploadUploading || u.Total <= 0 {
+														return 0
 													}
-													return 0
+													pct := float32(u.Sent) * 100 / float32(u.Total)
+													if pct > 100 {
+														return 100
+													}
+													return pct
 												},
 												Indeterminate: func() bool {
 													u := snap()
-													return u.Total <= 0 || u.Sent <= 0
+													return u.Phase != media.UploadUploading || u.Total <= 0 || u.Sent <= 0
 												},
 												Size:      uiPt(20),
 												LineWidth: uiPt(2.3),
@@ -783,6 +838,34 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 												},
 											}
 										},
+										Else: func(cx *core.Scope) core.Node {
+											return core.Show{
+												When: func() bool { return strings.HasPrefix(strings.ToLower(snap().MIME), "video/") },
+												Then: func(cx *core.Scope) core.Node {
+													return core.View{
+														PointerEvents: core.PointerEventsNone,
+														Style: core.Style{
+															Width:          core.Pt(uiPt(18)),
+															Height:         core.Pt(uiPt(18)),
+															CornerRadius:   uiPt(999),
+															Background:     core.RGBA(0x000000, 0.52),
+															AlignItems:     core.AlignCenter,
+															JustifyContent: core.JustifyCenter,
+														},
+														Children: []core.Node{
+															core.Icon{
+																SVG: lucide.Play(),
+																Style: core.Style{
+																	FontSize: uiPt(9),
+																	Color:    core.RGB(0xffffff),
+																	Margin:   core.Edges{Left: uiPt(1)},
+																},
+															},
+														},
+													}
+												},
+											}
+										},
 									}
 								},
 							},
@@ -813,14 +896,14 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 									u := snap()
 									switch u.Status {
 									case uploadActive:
-										if u.Total > 0 && u.Sent > 0 {
+										if u.Phase == media.UploadUploading && u.Total > 0 && u.Sent > 0 {
 											pct := int(float64(u.Sent) * 100 / float64(u.Total))
 											if pct > 100 {
 												pct = 100
 											}
 											return locales.UploadUploadingPct(cx, strconv.Itoa(pct))
 										}
-										return locales.UploadUploading(cx)
+										return uploadPhaseText(cx, u.Phase)
 									case uploadFailed:
 										return uploadFailureText(cx, u.Err)
 									default:

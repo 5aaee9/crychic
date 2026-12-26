@@ -330,6 +330,7 @@ type call struct {
 	started     atomic.Bool
 	sendStarted atomic.Bool
 	meshActive  atomic.Bool
+	testVP9     bool
 	// sendKeyFn replaces SendCallKey in tests.
 	sendKeyFn func(ctx context.Context, key []byte, index int) error
 	// startVoiceFn replaces starting the voice session in tests.
@@ -590,10 +591,12 @@ func (k *call) openAudio(cx *core.Scope, prefs AudioPrefs) error {
 		return err
 	}
 	if k.eng != nil {
+		_ = k.eng.enc.Close()
 		for _, s := range *k.eng.streams.Load() {
 			next.addStream(s)
 		}
 	}
+	k.log().Info().Msg("Call audio encoder opened")
 	eng = next
 	k.eng = next
 	k.voice = sess
@@ -1252,7 +1255,10 @@ func (k *call) installAudio(s *remoteStream) {
 	k.audioMu.Lock()
 	defer k.audioMu.Unlock()
 	if k.eng != nil {
+		k.log().Info().Msg("Call audio decoder opened")
 		k.eng.addStream(s)
+	} else {
+		s.close()
 	}
 }
 func (k *call) trackUnsubscribed(track *webrtc.TrackRemote) {
@@ -1440,6 +1446,10 @@ func (k *call) teardown(code string) {
 	if k.voice != nil {
 		k.voice.Close()
 		k.voice = nil
+	}
+	if k.eng != nil {
+		_ = k.eng.enc.Close()
+		k.eng.removeStream(func(*remoteStream) bool { return true })
 	}
 	k.eng = nil
 	cx, device := k.cx, k.audioPrefs.OutputDevice

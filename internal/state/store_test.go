@@ -956,3 +956,97 @@ func TestNameBesideUserID(t *testing.T) {
 		}
 	}
 }
+
+func TestRoomsReplacedByJoinedUpgradeAreHidden(t *testing.T) {
+	const (
+		oldRoom   = id.RoomID("!old:example.org")
+		newRoom   = id.RoomID("!new:example.org")
+		pending   = id.RoomID("!pending:example.org")
+		elsewhere = id.RoomID("!elsewhere:example.org")
+		oldSpace  = id.RoomID("!oldspace:example.org")
+		newSpace  = id.RoomID("!newspace:example.org")
+		inside    = id.RoomID("!inside:example.org")
+	)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		// The old room keeps the tombstone's highlight, which no list should show.
+		s.Rooms[oldRoom] = &state.Room{ID: oldRoom, Name: "Lounge", ReplacedBy: newRoom, UnreadHighlights: 1, UnreadNotifs: 1}
+		s.Rooms[newRoom] = &state.Room{ID: newRoom, Name: "Lounge"}
+		// The user has not joined this one's replacement, so it stays listed.
+		s.Rooms[pending] = &state.Room{ID: pending, Name: "Pending", ReplacedBy: elsewhere}
+		s.Rooms[oldSpace] = &state.Room{ID: oldSpace, Name: "Club", IsSpace: true, ReplacedBy: newSpace}
+		s.Rooms[newSpace] = &state.Room{ID: newSpace, Name: "Club", IsSpace: true}
+		s.Rooms[inside] = &state.Room{ID: inside, Name: "Inside"}
+		s.SpaceEdges[oldSpace] = []id.RoomID{inside, oldRoom}
+		s.SpaceEdges[newSpace] = []id.RoomID{inside, newRoom}
+		s.RebuildSpacesLocked()
+
+		if !s.HiddenByUpgradeLocked(s.Rooms[oldRoom]) || s.HiddenByUpgradeLocked(s.Rooms[pending]) || s.HiddenByUpgradeLocked(s.Rooms[newRoom]) {
+			t.Fatal("only a room whose replacement the user joined should be hidden")
+		}
+		var rail []id.RoomID
+		for _, sp := range s.Spaces {
+			if sp.Kind == state.SpaceMatrix {
+				rail = append(rail, sp.ID)
+			}
+			if sp.HasUnread {
+				t.Fatalf("rail entry %s is unread from a hidden room", sp.ID)
+			}
+		}
+		if !slices.Equal(rail, []id.RoomID{newSpace}) {
+			t.Fatalf("rail spaces = %v, want only the replacement space", rail)
+		}
+	})
+
+	roomIDs := func(space id.RoomID) []id.RoomID {
+		favs, rooms := st.RoomsForSpace(space)
+		var out []id.RoomID
+		for _, r := range append(favs, rooms...) {
+			out = append(out, r.ID)
+		}
+		slices.Sort(out)
+		return out
+	}
+	if got, want := roomIDs(state.SpaceIDHome), []id.RoomID{inside, newRoom, pending}; !slices.Equal(got, want) {
+		t.Fatalf("home rooms = %v, want %v", got, want)
+	}
+	if got, want := roomIDs(newSpace), []id.RoomID{inside, newRoom}; !slices.Equal(got, want) {
+		t.Fatalf("space rooms = %v, want %v", got, want)
+	}
+
+	// Leaving the replacement brings the old room back.
+	st.WithLock(func(s *state.Store) {
+		delete(s.Rooms, newRoom)
+		s.RebuildSpacesLocked()
+	})
+	if got, want := roomIDs(state.SpaceIDHome), []id.RoomID{inside, oldRoom, pending}; !slices.Equal(got, want) {
+		t.Fatalf("home rooms after leaving the replacement = %v, want %v", got, want)
+	}
+}
+
+func TestRoomGroupsHideReplacedSubSpace(t *testing.T) {
+	const (
+		parent = id.RoomID("!parent:example.org")
+		oldSub = id.RoomID("!oldsub:example.org")
+		newSub = id.RoomID("!newsub:example.org")
+		room   = id.RoomID("!room:example.org")
+	)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[parent] = &state.Room{ID: parent, Name: "Parent", IsSpace: true}
+		s.Rooms[oldSub] = &state.Room{ID: oldSub, Name: "Team", IsSpace: true, ReplacedBy: newSub}
+		s.Rooms[newSub] = &state.Room{ID: newSub, Name: "Team", IsSpace: true}
+		s.Rooms[room] = &state.Room{ID: room, Name: "Room"}
+		s.SpaceEdges[parent] = []id.RoomID{oldSub, newSub}
+		s.SpaceEdges[oldSub] = []id.RoomID{room}
+		s.SpaceEdges[newSub] = []id.RoomID{room}
+		s.RebuildSpacesLocked()
+	})
+	g := st.RoomGroupsForSpace(parent, state.RoomFilter{}, state.RoomOrderActivity)
+	if len(g.SubSpaces) != 1 || g.SubSpaces[0].Space.ID != newSub {
+		t.Fatalf("sub-spaces = %+v, want only the replacement", g.SubSpaces)
+	}
+	if len(g.SubSpaces[0].Rooms) != 1 || g.SubSpaces[0].Rooms[0].ID != room {
+		t.Fatalf("replacement sub-space rooms = %+v, want [%s]", g.SubSpaces[0].Rooms, room)
+	}
+}

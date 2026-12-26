@@ -52,7 +52,7 @@ func (a *App) selfUserID() id.UserID {
 }
 
 func (a *App) canEditMessage(m *state.Message) bool {
-	if m != nil && a.isReadOnlyRoom(m.RoomID) {
+	if m != nil && !a.canComposeIn(m.RoomID) {
 		return false
 	}
 	return messageEditableBy(m, a.selfUserID())

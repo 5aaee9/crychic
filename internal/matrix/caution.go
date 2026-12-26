@@ -63,7 +63,7 @@ func cautionsOf(n *html.Node) Caution {
 		}
 	case atom.A:
 		text := nodeText(n)
-		href := attrOf(n, "href")
+		href := CompleteLinkURL(attrOf(n, "href"))
 		if link, ok := mxlink.Parse(href); ok {
 			if FakeMention(text, link) {
 				c |= CautionFakeMention
@@ -148,6 +148,7 @@ var bareEmail = regexp.MustCompile(`^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]+$`)
 // written may differ: a missing scheme, letter case in the scheme and
 // host, an empty path for /, and percent-encoding.
 func DisguisedLink(text, href string) bool {
+	href = CompleteLinkURL(href)
 	target, err := url.Parse(strings.TrimSpace(href))
 	if err != nil {
 		return false
@@ -185,6 +186,12 @@ func shownAddress(text string) (*url.URL, bool) {
 		}
 		return u, true
 	}
+	return bareSite(text)
+}
+
+// bareSite returns the address text writes as a site without its scheme,
+// such as example.org/docs, if it is one.
+func bareSite(text string) (*url.URL, bool) {
 	if !bareAddress.MatchString(text) {
 		return nil, false
 	}

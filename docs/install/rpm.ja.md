@@ -22,7 +22,7 @@ sudo zypper install crychic
 
 ## オプションのコーデック
 
-RPM は GStreamer プラグイン、`xdg-desktop-portal`、`libva`（openSUSE では `libva2`）を弱い依存関係として宣言しています。
+RPM は GStreamer プラグインと `xdg-desktop-portal` を弱い依存関係として宣言しています。
 
 - Fedora / RHEL：H.264/AAC のデコードが必要な場合は、RPM Fusion から `gstreamer1-plugin-libav` をインストールしてください。
 - openSUSE Tumbleweed：公式リポジトリーから `gstreamer-plugins-libav` をインストールできます。

@@ -121,32 +121,50 @@
               fi
               touch "$out"
             '';
-        go-lint = pkgs.callPackage ./checks/go.nix { inherit (config.packages) crychic-unwrapped; } {
-          name = "crychic-go-lint-check";
-          nativeBuildInputs = [
-            pkgs.golangci-lint
-            devApps.nilaway
-          ];
-          checkCommand = ''
-            export GOLANGCI_LINT_CACHE="$TMPDIR/golangci-lint-cache"
-            golangci-lint run --config ${../../.golangci.yml} --modules-download-mode=vendor ./...
-            GOFLAGS="-mod=vendor -tags=$GO_TAGS" nilaway -test=false -include-pkgs=crychic -exclude-pkgs=crychic/internal/locales ./...
-          '';
-        };
-        go-test-ui = pkgs.callPackage ./checks/go.nix { inherit (config.packages) crychic-unwrapped; } {
-          name = "crychic-go-test-ui-check";
-          checkCommand = ''
-            go test -mod=vendor -tags "$GO_TAGS" -ldflags="-w" ./internal/ui
-          '';
-        };
-        go-test-core = pkgs.callPackage ./checks/go.nix { inherit (config.packages) crychic-unwrapped; } {
-          name = "crychic-go-test-core-check";
-          checkCommand = ''
-            # Run heavier packages first so they overlap instead of sitting at the tail.
-            mapfile -t rest < <(go list -mod=vendor -tags "$GO_TAGS" ./... | grep -vE '/internal/(ui|matrix|hicli|rtc)$')
-            go test -mod=vendor -tags "$GO_TAGS" -ldflags="-w" ./internal/matrix ./internal/hicli ./internal/rtc "''${rest[@]}"
-          '';
-        };
+        go-lint =
+          pkgs.callPackage ./checks/go.nix
+            {
+              inherit (config.packages) crychic-unwrapped;
+              crychic-ffmpeg = config.packages.crychic.ffmpeg;
+            }
+            {
+              name = "crychic-go-lint-check";
+              nativeBuildInputs = [
+                pkgs.golangci-lint
+                devApps.nilaway
+              ];
+              checkCommand = ''
+                export GOLANGCI_LINT_CACHE="$TMPDIR/golangci-lint-cache"
+                golangci-lint run --config ${../../.golangci.yml} --modules-download-mode=vendor ./...
+                GOFLAGS="-mod=vendor -tags=$GO_TAGS" nilaway -test=false -include-pkgs=crychic -exclude-pkgs=crychic/internal/locales ./...
+              '';
+            };
+        go-test-ui =
+          pkgs.callPackage ./checks/go.nix
+            {
+              inherit (config.packages) crychic-unwrapped;
+              crychic-ffmpeg = config.packages.crychic.ffmpeg;
+            }
+            {
+              name = "crychic-go-test-ui-check";
+              checkCommand = ''
+                go test -mod=vendor -tags "$GO_TAGS" -ldflags="-w" ./internal/ui
+              '';
+            };
+        go-test-core =
+          pkgs.callPackage ./checks/go.nix
+            {
+              inherit (config.packages) crychic-unwrapped;
+              crychic-ffmpeg = config.packages.crychic.ffmpeg;
+            }
+            {
+              name = "crychic-go-test-core-check";
+              checkCommand = ''
+                # Run heavier packages first so they overlap instead of sitting at the tail.
+                mapfile -t rest < <(go list -mod=vendor -tags "$GO_TAGS" ./... | grep -vE '/internal/(ui|matrix|hicli|rtc)$')
+                go test -mod=vendor -tags "$GO_TAGS" -ldflags="-w" ./internal/matrix ./internal/hicli ./internal/rtc "''${rest[@]}"
+              '';
+            };
       }
       // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         linux-metadata =

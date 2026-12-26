@@ -129,7 +129,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		rid := a.selectedRoom.Get()
 		if p := a.previewFor(rid); p != nil {
 			d := p.details.Get()
-			return state.Room{ID: rid, Name: d.Name, Abbr: d.Abbr, ColorIndex: d.ColorIndex, AvatarMXC: d.AvatarMXC, Topic: d.Topic, IsEncrypted: d.IsEncrypted, CanonicalAlias: d.CanonicalAlias}
+			return state.Room{ID: rid, Name: d.Name, Abbr: d.Abbr, ColorIndex: d.ColorIndex, AvatarMXC: d.AvatarMXC, Topic: d.Topic, TopicHTML: d.TopicHTML, IsEncrypted: d.IsEncrypted, CanonicalAlias: d.CanonicalAlias}
 		}
 		var out state.Room
 		a.store.WithRLock(func(st *state.Store) {
@@ -231,6 +231,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		}
 	}
 
+	sendBlocked := core.NewMemo(cx, a.isSelectedRoomSendBlocked)
 	canSend := func() bool { return a.composerCanSend(a.composer) }
 	onSent := func(rid id.RoomID) { a.chatView.ScrollToBottomAndMarkRead(cx, rid, true) }
 	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.composer, formatted, onSent) }
@@ -282,10 +283,11 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 						Then: a.leftRoomBanner,
 					},
 					core.Show{When: func() bool { return !a.hasSelectedMessages() && a.isSelectedRoomPreview() }, Then: a.previewRoomBanner},
+					core.Show{When: func() bool { return !a.hasSelectedMessages() && sendBlocked.Get() }, Then: a.sendBlockedBanner("send-blocked-banner")},
 					core.View{
 						StyleFunc: func() core.Style {
 							st := core.Style{FlexShrink: core.NoShrink}
-							if a.hasSelectedMessages() || a.isSelectedRoomReadOnly() {
+							if a.hasSelectedMessages() || a.isSelectedRoomReadOnly() || sendBlocked.Get() {
 								st.Display = core.DisplayNone
 							}
 							return st
@@ -490,24 +492,27 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 									}
 								},
 							},
-							core.Text{
-								ContentFunc: func() string {
+							a.previewTextView(
+								func() textview.Document {
 									pm, _, _ := currentPin()
 									msgs := locales.For(cx)
+									p := a.roles()
 									snippet := formatPinnedSnippet(msgs, pm)
+									doc := previewDocument(pm.Preview, snippet, p.Sidebar, p.TextMuted)
 									if pm.SenderName != "" && snippet != "" {
-										return msgs.PreviewSenderColon(pm.SenderName) + snippet
+										doc = prependInline(doc, textview.Text{Text: msgs.PreviewSenderColon(pm.SenderName)})
 									}
-									return snippet
+									return doc
 								},
-								MaxLines: 1,
-								StyleFunc: func() core.Style {
+								1,
+								func() core.Style {
 									return core.Style{
 										FontSize: uiPt(12.5),
 										Color:    a.roles().TextMuted,
 									}
 								},
-							},
+								uiPt(16),
+							),
 						},
 					},
 					// View all pinned messages button (when > 1 pinned)
@@ -590,6 +595,7 @@ func (a *App) chatTimeline(
 				a.updateSelectionEdgeScroll(cx, e.Position.Y, timelineH, e.PressedButton)
 			}
 		},
+		OnMouseDown: func(e core.MouseButtonEvent) { a.backMouseButton(cx, e) },
 		OnMouseUp: func(e core.MouseButtonEvent) {
 			a.handleMessageRowMouseUp(e)
 		},

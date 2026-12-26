@@ -572,6 +572,13 @@ settingsNotifUnavailable: 當前系統不可用
 settingsNotifOpenSettings: 開啟設定
 settingsNotifShowContent: 顯示訊息內容
 settingsNotifPlaySound: 播放提示音
+settingsNotifGroupPush: 即時通知
+settingsNotifGroupPushDesc: 透過 ntfy 等應用程式立即收到通知；途經的伺服器看得到訊息屬於哪個房間，但看不到內容
+settingsNotifPushApp: 接收方式
+settingsNotifPushOff: 關閉
+settingsNotifPushGet: 取得 ntfy 等推播應用程式
+settingsNotifPushAttention: 開啟所選的應用程式以完成即時通知的設定
+settingsNotifPushFailed: 無法啟用即時通知
 settingsNotifGroupEmail: 郵件
 settingsNotifGroupEmailDesc: 有未讀訊息時收到郵件
 settingsNotifEmailFailed: "無法更改郵件通知：{err}"
@@ -1505,6 +1512,17 @@ dlShare: 分享
 dlSaveFailed: "無法儲存檔案：{err}"
 dlShareFailed: "無法分享檔案：{err}"
 dlShareUnavailable: 沒有可分享此檔案的應用
+dlPause: 暫停
+dlResume: 繼續
+dlPaused: 已暫停
+dlPausedProgress: "已暫停 · {downloaded} / {total}（{pct}%）"
+dlCancelled: 已取消
+dlMoveToTrash: 移到垃圾桶
+dlMovedToTrash: "已將 {file} 移到垃圾桶"
+dlTrashFailed: "無法將檔案移到垃圾桶：{err}"
+dlDeleteFile: 刪除檔案
+dlDeleted: "已刪除 {file}"
+dlDeleteFailed: "無法刪除檔案：{err}"
 
 imagePickTooLarge: 圖片過大
 imagePickReadFailed: 無法讀取所選圖片
@@ -1513,9 +1531,13 @@ imagePickReadFailed: 無法讀取所選圖片
 uploadPickerTitle: 上傳檔案
 uploadPickerButton: 上傳
 uploadPickerFailed: 無法開啟檔案選擇器
+composerTakePhoto: 拍照
 uploadDropFailed: 無法附加拖放的專案
 uploadPreviewFile: "預覽 {file}"
 uploadPreviewEditImage: 預覽並編輯圖片
+uploadPreparing: 正在準備…
+uploadCreatingThumbnail: 正在產生縮圖…
+uploadFinishing: 正在完成…
 uploadUploadingPct: "正在上傳 {pct}%"
 uploadUploading: 正在上傳…
 uploadFailed: 上傳失敗
@@ -1925,7 +1947,7 @@ chatJumpToEdited: 跳轉到正在編輯的訊息
 chatCancelEdit: 取消編輯
 chatCancelEditTooltip: 取消編輯（Esc）
 chatAttachTooltip: 新增
-NSCameraUsageDescription: Crychic 使用攝像頭進行視訊通話和掃描二維碼。
+NSCameraUsageDescription: Crychic 使用攝像頭進行視訊通話、掃描二維碼和拍攝要傳送的照片。
 NSMicrophoneUsageDescription: Crychic 使用麥克風進行語音通話和錄製語音訊息。
 NSPhotoLibraryAddUsageDescription: Crychic 會將你儲存的圖片新增至「照片」。
 NSLocalNetworkUsageDescription: Crychic 使用區域網路連線至同一網路中的主伺服器，並在通話時直接與對方連線。
@@ -1945,6 +1967,7 @@ chatEmojisStickers: 表情與貼紙
 chatShowKeyboard: 顯示鍵盤
 chatSaveEdit: 儲存編輯
 chatSendMessage: 傳送訊息
+chatSendNotPermitted: 你沒有在此房間傳送訊息的權限
 chatSendTooltip: 傳送訊息（Ctrl+Enter 純文本傳送）
 chatSendTooltipShiftEnter: 傳送訊息（Shift+Enter 傳送，Ctrl+Enter 純文本傳送）
 chatOrigMsgNotLoaded: 原始訊息尚未載入
@@ -1982,6 +2005,10 @@ msgAudioFile: 音訊檔案
 msgVoicePlay: 播放語音訊息
 msgVoicePause: 暫停語音訊息
 msgVoicePlayFailed: 無法播放語音訊息
+msgAudioPlay: 播放音訊
+msgAudioPause: 暫停音訊
+msgAudioPlayFailed: 無法播放音訊
+mediaPlaybackSpeed: 播放速度
 msgVideoFile: 影片檔案
 msgFileAttachment: 檔案附件
 msgOpenTarget: "開啟 {target}"
@@ -2019,6 +2046,8 @@ msgLocationOpenMapLabel: "在地圖中開啟 {location}"
 msgLocationCopyCoordinates: 複製座標
 msgLocationCopiedCoordinates: 已複製座標
 msgOpenHostURL: "開啟 {host}\n{url}"
+msgInvalidLink: 無效的連結
+msgInvalidLinkURL: "無效的連結\n{url}"
 msgCautionDisguisedLink: 某個連結顯示的地址與實際開啟的地址不同
 msgCautionFakeMention: 某個提及顯示的使用者或房間與實際指向的不同
 msgCautionExternalImage: 已阻止來自外部網站的圖片
@@ -2137,6 +2166,16 @@ modalAddedEditedImage: 已將編輯後的圖片新增到輸入框
 modalImagePreview: 圖片預覽
 modalImageTitle: 圖片
 modalVideoPlayer: 影片播放器
+modalVideoPause: 暫停影片
+modalVideoReplay: 重播影片
+modalVideoNoAudio: 無音軌
+modalVideoVolume: 音量
+modalVideoOptions: 播放選項
+modalVideoLoop: 循環播放
+modalVideoAudioTrack: 音軌
+modalVideoSubtitles: 字幕
+modalVideoSubtitlesOff: 關閉
+modalVideoTrackNumber: "軌道 {n}"
 modalVideoFailed: 無法播放此影片
 modalImageFailed: 無法顯示此圖片
 modalEditImage: 編輯圖片
@@ -2157,6 +2196,11 @@ modalSaveImage: 儲存圖片
 modalSendImage: 傳送圖片
 modalAddedImageToComposer: 已將圖片新增到輸入框
 modalRefreshMedia: 重新載入
+modalImageDetails: 圖片詳情
+modalVideoDetails: 影片詳情
+modalMediaSize: 檔案大小
+modalMediaResolution: 解析度
+modalMediaFormat: 格式
 modalColorLabel: "顏色：{name}"
 editorColorRed: 紅色
 editorColorYellow: 黃色
@@ -2225,6 +2269,10 @@ globalSearchServer: 伺服器
 globalSearchAddServer: 新增伺服器…
 globalSearchMessageSource: 搜尋範圍
 globalSearchSource: 搜尋來源
+globalSearchSort: 排序
+globalSearchSortNewest: 最新
+globalSearchSortRelevant: 最相關
+globalSearchPartialMatches: 部分相符
 globalSearchPublicRoomsAction: 搜尋公開房間…
 globalSearchPublicBadge: 公開
 globalSearchTipServers: 提示：管理搜尋伺服器請前往

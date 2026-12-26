@@ -121,6 +121,9 @@ type AccountPreferences struct {
 	URLPreviewsInEncrypted       bool                            `json:"url_previews_in_encrypted,omitzero"`
 	NeverSendToUnverifiedDevices bool                            `json:"never_send_to_unverified_devices,omitzero"`
 	DirectCalls                  DirectCallPrefs                 `json:"direct_calls,omitzero"`
+	// PushEndpoint is where the homeserver sends this device's push messages,
+	// kept until it confirms that it stopped.
+	PushEndpoint string `json:"push_endpoint,omitempty"`
 }
 
 func DefaultAccountPreferences() AccountPreferences {

@@ -93,7 +93,7 @@ func roomMembersMatching(st *state.Store, roomIDs []id.RoomID, query string, lim
 func roomsContainingUser(st *state.Store, uid id.UserID, allowedSpaceRooms map[id.RoomID]bool) []state.Room {
 	var out []state.Room
 	for rid, r := range st.Rooms {
-		if r == nil || r.IsSpace {
+		if r == nil || r.IsSpace || st.HiddenByUpgradeLocked(r) {
 			continue
 		}
 		if allowedSpaceRooms != nil && !allowedSpaceRooms[rid] {
@@ -445,7 +445,19 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		return a.publicRoomSearchOnServer(publicRoomBlockID(blks))
 	})
 
-	messages := a.newMessageSearch(cx, msgScope.Get, msgSender.Get, query.Get, msgOnServer.Get, searchingMessages.Get)
+	// The order of the messages found starts as newest first each time the
+	// palette opens.
+	msgOrder := core.NewSignal(cx, matrix.SearchNewest)
+	cx.Effect(func() {
+		if !open.Get() {
+			cx.Untrack(func() { msgOrder.Set(matrix.SearchNewest) })
+		}
+	})
+	// Only a search for words has an order to choose: a sender's messages
+	// without words are listed newest first.
+	showMsgOrder := func() bool { return searchingMessages.Get() && strings.TrimSpace(query.Get()) != "" }
+
+	messages := a.newMessageSearch(cx, msgScope.Get, msgSender.Get, query.Get, msgOnServer.Get, msgOrder.Get, searchingMessages.Get)
 
 	// Fetch public rooms across own homeserver + configured search servers in # Public mode.
 	loadPublic := func(q, next string) {
@@ -681,13 +693,13 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				rooms = roomsContainingUser(st, ub.userID, spaceRoomSet)
 			case hasSpace && !hasRoom:
 				for _, rid := range spaceRoomList {
-					if r := st.Rooms[rid]; r != nil && !r.IsSpace {
+					if r := st.Rooms[rid]; r != nil && !r.IsSpace && !st.HiddenByUpgradeLocked(r) {
 						rooms = append(rooms, *r)
 					}
 				}
 			default:
 				for _, r := range st.Rooms {
-					if r != nil {
+					if r != nil && !st.HiddenByUpgradeLocked(r) {
 						rooms = append(rooms, *r)
 					}
 				}
@@ -1054,7 +1066,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 					return a.searchHitRow(cx, func() state.SearchHit { return hit }, func() bool { return len(msgScope.Get().rooms) != 1 })
 				})
 			case paletteMoreRow:
-				if r.section == paletteSectionMessages {
+				if r.section == paletteSectionMessages || r.section == paletteSectionPartial {
 					return core.View{
 						OnLayout: func(core.Bounds) { messages.more() },
 						Children: []core.Node{a.paletteRowContent(e)},
@@ -1149,7 +1161,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		showCommands := m != paletteCommands
 		showSearchSource := m == paletteAll && publicRoomBlockID(blks) != ""
 		showTabHint := !a.isMobileLayout() && canTabCommit()
-		return showRooms || showUsers || showCommands || showSearchSource || showTabHint
+		return showRooms || showUsers || showCommands || showSearchSource || showTabHint || showMsgOrder()
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -1220,7 +1232,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			core.Show{
 				When: hasFooterContent,
 				Then: func(*core.Scope) core.Node {
-					return a.paletteFooterBar(cx, blocks.Get, mode.Get, activatePrefix, canTabCommit, func() {
+					return a.paletteFooterBar(cx, blocks.Get, mode.Get, activatePrefix, canTabCommit, showMsgOrder, msgOrder, func() {
 						closeDialog()
 						a.openSettingsTab("general")
 					})
@@ -1421,6 +1433,8 @@ func (a *App) paletteFooterBar(
 	mode func() paletteMode,
 	activate func(paletteMode),
 	canTabCommit func() bool,
+	showMsgOrder func() bool,
+	msgOrder *core.Signal[matrix.SearchOrder],
 	openServerSettings func(),
 ) core.Node {
 	hintBtn := func(testID, sym string, label func() string, target paletteMode) core.Node {
@@ -1575,6 +1589,9 @@ func (a *App) paletteFooterBar(
 						core.View{
 							Style: core.Style{
 								Direction:  core.Row,
+								Wrap:       core.Wrap,
+								FlexShrink: core.Shrink(1),
+								MinWidth:   core.Pt(0),
 								AlignItems: core.AlignCenter,
 								Gap:        uiPt(10),
 							},
@@ -1634,89 +1651,42 @@ func (a *App) paletteFooterBar(
 									},
 								},
 								core.Show{
+									When: showMsgOrder,
+									Then: func(*core.Scope) core.Node {
+										newest := func() string { return locales.GlobalSearchSortNewest(cx) }
+										relevant := func() string { return locales.GlobalSearchSortRelevant(cx) }
+										is := func(o matrix.SearchOrder) func() bool { return func() bool { return msgOrder.Get() == o } }
+										return a.paletteFooterSelect("global-search-sort",
+											func() string { return locales.GlobalSearchSort(cx) },
+											func() string {
+												if msgOrder.Get() == matrix.SearchRelevance {
+													return relevant()
+												}
+												return newest()
+											},
+											a.adwContextMenuRadioItemFunc(nil, newest, is(matrix.SearchNewest), func() { msgOrder.Set(matrix.SearchNewest) }),
+											a.adwContextMenuRadioItemFunc(nil, relevant, is(matrix.SearchRelevance), func() { msgOrder.Set(matrix.SearchRelevance) }),
+										)
+									},
+								},
+								core.Show{
 									When: func() bool { return mode() == paletteAll && publicRoomBlockID(blocks()) != "" },
-									Then: func(srcCx *core.Scope) core.Node {
+									Then: func(*core.Scope) core.Node {
 										roomID := func() id.RoomID { return publicRoomBlockID(blocks()) }
 										onServer := func() bool { return a.publicRoomSearchOnServer(roomID()) }
-										currentLabel := func() string {
-											if onServer() {
-												return locales.SettingsPublicRoomSearchServer(cx)
-											}
-											return locales.SettingsPublicRoomSearchLocal(cx)
-										}
-										trigger := core.View{
-											NoFocus: true,
-											StyleFunc: func() core.Style {
-												p := a.roles()
-												return core.Style{
-													Direction:    core.Row,
-													AlignItems:   core.AlignCenter,
-													Gap:          uiPt(4),
-													Height:       core.Pt(uiPt(24)),
-													Padding:      edgesXY(uiPt(8), 0),
-													CornerRadius: uiPt(6),
-													Background:   p.Fill,
-													Cursor:       core.CursorPointer,
-													Hover:        &core.Style{Background: p.Hover},
-													Active:       &core.Style{Background: p.Active},
+										server := func() string { return locales.SettingsPublicRoomSearchServer(cx) }
+										local := func() string { return locales.SettingsPublicRoomSearchLocal(cx) }
+										return a.paletteFooterSelect("global-search-source",
+											func() string { return locales.GlobalSearchSource(cx) },
+											func() string {
+												if onServer() {
+													return server()
 												}
+												return local()
 											},
-											Children: []core.Node{
-												core.Text{
-													ContentFunc: currentLabel,
-													MaxLines:    1,
-													StyleFunc: func() core.Style {
-														return core.Style{
-															FontSize:   uiPt(12.5),
-															FontWeight: core.FontWeightMedium,
-															Color:      a.roles().Text,
-														}
-													},
-												},
-												core.Icon{
-													SVG: lucide.ChevronDown(),
-													StyleFunc: func() core.Style {
-														return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-													},
-												},
-											},
-										}
-										return core.View{
-											TestID: "global-search-source",
-											Style: core.Style{
-												Direction:  core.Row,
-												AlignItems: core.AlignCenter,
-												Gap:        uiPt(6),
-											},
-											Children: []core.Node{
-												core.Text{
-													ContentFunc: func() string { return locales.GlobalSearchSource(cx) },
-													MaxLines:    1,
-													StyleFunc: func() core.Style {
-														return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-													},
-												},
-												a.adwDropdownMenu(
-													core.Style{},
-													core.AlignEnd,
-													func() string { return locales.GlobalSearchSource(cx) },
-													"global-search-source-select",
-													trigger,
-													a.adwContextMenuRadioItemFunc(
-														nil,
-														func() string { return locales.SettingsPublicRoomSearchServer(cx) },
-														onServer,
-														func() { a.setPublicRoomSearchOverride(roomID(), true) },
-													),
-													a.adwContextMenuRadioItemFunc(
-														nil,
-														func() string { return locales.SettingsPublicRoomSearchLocal(cx) },
-														func() bool { return !onServer() },
-														func() { a.setPublicRoomSearchOverride(roomID(), false) },
-													),
-												),
-											},
-										}
+											a.adwContextMenuRadioItemFunc(nil, server, onServer, func() { a.setPublicRoomSearchOverride(roomID(), true) }),
+											a.adwContextMenuRadioItemFunc(nil, local, func() bool { return !onServer() }, func() { a.setPublicRoomSearchOverride(roomID(), false) }),
+										)
 									},
 								},
 							},
@@ -1724,6 +1694,67 @@ func (a *App) paletteFooterBar(
 					}
 				},
 			},
+		},
+	}
+}
+
+// paletteFooterSelect is a setting of the search in the footer: its label, and
+// a dropdown of choices that shows the current one. testID names the setting,
+// and testID-select its dropdown.
+func (a *App) paletteFooterSelect(testID string, label, current func() string, choices ...core.Node) core.Node {
+	trigger := core.View{
+		NoFocus: true,
+		StyleFunc: func() core.Style {
+			p := a.roles()
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          uiPt(4),
+				Height:       core.Pt(uiPt(24)),
+				Padding:      edgesXY(uiPt(8), 0),
+				CornerRadius: uiPt(6),
+				Background:   p.Fill,
+				Cursor:       core.CursorPointer,
+				Hover:        &core.Style{Background: p.Hover},
+				Active:       &core.Style{Background: p.Active},
+			}
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: current,
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize:   uiPt(12.5),
+						FontWeight: core.FontWeightMedium,
+						Color:      a.roles().Text,
+					}
+				},
+			},
+			core.Icon{
+				SVG: lucide.ChevronDown(),
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+				},
+			},
+		},
+	}
+	return core.View{
+		TestID: testID,
+		Style: core.Style{
+			Direction:  core.Row,
+			AlignItems: core.AlignCenter,
+			Gap:        uiPt(6),
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: label,
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
+				},
+			},
+			a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, testID+"-select", trigger, choices...),
 		},
 	}
 }
@@ -1744,6 +1775,8 @@ func paletteHeading(cx *core.Scope, s paletteSection) string {
 		return locales.GlobalSearchScopePeople(cx)
 	case paletteSectionMessages:
 		return locales.GlobalSearchScopeMessages(cx)
+	case paletteSectionPartial:
+		return locales.GlobalSearchPartialMatches(cx)
 	case paletteSectionCommands:
 		return locales.GlobalSearchScopeCommands(cx)
 	case paletteSectionSettings:

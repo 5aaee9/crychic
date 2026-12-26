@@ -16,7 +16,9 @@ import (
 
 	"crychic/internal/matrix/uia"
 
+	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/rs/zerolog"
@@ -160,13 +162,15 @@ type App struct {
 	memberQuery    *core.Signal[string]
 	composer       *composerState
 	threadComposer *composerState
-	// keyboardHeight is the software keyboard's last height while it was
-	// up, which the mobile emoji panel takes.
-	keyboardHeight core.Points
-	composerFocus  *core.Signal[uint64]     // bumps to focus the main composer input
-	threadRoot     *core.Signal[id.EventID] // open thread of the selected room
-	notifications  notificationTracker
-	selection      messageSelection
+	// keyboardHeightPortrait and keyboardHeightLandscape remember the software
+	// keyboard's last settled height for each orientation, which the mobile
+	// emoji panel matches.
+	keyboardHeightPortrait  core.Points
+	keyboardHeightLandscape core.Points
+	composerFocus           *core.Signal[uint64]     // bumps to focus the main composer input
+	threadRoot              *core.Signal[id.EventID] // open thread of the selected room
+	notifications           notificationTracker
+	selection               messageSelection
 	// batchDelete counts the redactions of a running multi-message delete.
 	batchDelete  *core.Signal[batchDeleteProgress]
 	exportJob    *core.Signal[*messageExportJob]
@@ -225,8 +229,19 @@ type App struct {
 	voiceSendHook    voiceSender
 	// voicePlay plays voice messages; made on first use.
 	voicePlay *voicePlayer
-	// voiceFileFn replaces MediaManager.PlayableAudioFile in tests.
-	voiceFileFn func(ctx context.Context, ref media.FileRef) (media.PlayableAudio, error)
+	// voiceFileFn replaces MediaManager.MediaFile in tests.
+	voiceFileFn func(ctx context.Context, ref media.FileRef) (string, error)
+	// videoFileFn replaces MediaManager.MediaFile for videoStage in tests.
+	videoFileFn func(ctx context.Context, ref media.FileRef) (string, error)
+	// videoVolume and videoMuted preserve video audio settings across clips in one session.
+	videoVolume    float64
+	videoVolumeSet bool
+	videoMuted     bool
+	// audioOutputFn replaces audio.NewOutput in headless tests where pull
+	// PCM output is unavailable.
+	audioOutputFn func(cx *core.Scope, cfg audio.OutputConfig) (audioOutput, error)
+	// canSendInRoomFn stands in for the room's send-message power level in tests.
+	canSendInRoomFn func(roomID id.RoomID) bool
 	// sendPollFn and canCreatePollFn stand in for the homeserver in tests.
 	sendPollFn             func(ctx context.Context, roomID id.RoomID, draft matrix.PollDraft, rel matrix.Relation) error
 	canCreatePollFn        func(roomID id.RoomID) bool
@@ -1011,6 +1026,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 	a.initPrefs(cx)
 	a.initThemeSignals(cx)
+	textview.Provide(cx, a.richTextPlugins()...)
 	cx.SetAppearance(coreAppearance(prefs.Appearance))
 	if prefs.Language != "" {
 		cx.SetLocale(prefs.Language)
@@ -1032,6 +1048,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.historyStatsRev = core.NewSignal(cx, uint64(0))
 	applyGoMemoryLimit(prefs.MemoryLimitEnabled, prefs.MemoryLimitMB)
 	a.watchIdleReclaim(cx)
+	a.watchBackgroundFlush(cx)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
 	a.roomNotifyPending = newKeyedValues[accountRoomKey, pendingRoomNotify](cx)
 	a.pendingOps = newKeyedValues[accountRoomKey, int](cx)
@@ -1131,6 +1148,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.trackNotificationPermission(cx)
 	a.askNotificationPermission(cx)
 	a.syncDeviceNotifications(cx)
+	a.keepNotifyingInBackground(cx)
+	a.keepPushRegistered(cx)
 	a.showBadge(cx)
 	a.trackIdle(cx)
 	a.bindRoomOpen(cx)
@@ -1177,7 +1196,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 			// rendering and exact text-selection / context-menu hit testing).
 			core.View{
 				OnFileDragEnter: func() {
-					if a.selectedRoom.GetUntracked() != "" && !a.isSelectedRoomReadOnly() {
+					if a.selectedRoom.GetUntracked() != "" && !a.selectedRoomComposerHidden() {
 						a.fileDragOver.Set(true)
 					}
 				},
@@ -1186,7 +1205,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 				},
 				OnFileDrop: func(uris []string) {
 					a.fileDragOver.Set(false)
-					if rid := a.selectedRoom.GetUntracked(); rid != "" && !a.isReadOnlyRoom(rid) {
+					if rid := a.selectedRoom.GetUntracked(); rid != "" && a.canComposeIn(rid) {
 						a.enqueueDroppedURIs(cx, composerTarget{Room: rid}, uris)
 					}
 				},

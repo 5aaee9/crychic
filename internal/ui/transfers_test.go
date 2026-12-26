@@ -4,7 +4,11 @@
 package ui
 
 import (
+	"context"
 	"errors"
+	"image"
+	"os"
+	"path/filepath"
 	"testing"
 
 	"crychic/internal/matrix/media"
@@ -151,5 +155,219 @@ func TestTransferProgressRunsItsOwnReaders(t *testing.T) {
 	}
 	if keys := a.transferKeys(); len(keys) != 2 || keys[0] != uploadTransferKey(two.ID) {
 		t.Fatalf("transfers = %v, want the newest first", keys)
+	}
+}
+
+func TestUploadPhasesVisibleInComposerAndTransfers(t *testing.T) {
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	a.openRoom("!r1:example.org")
+	app.Advance(0)
+
+	a.ulNextID++
+	u := pendingUpload{
+		ID:       a.ulNextID,
+		RoomID:   "!r1:example.org",
+		Filename: "clip.mp4",
+		MIME:     "video/mp4",
+		Size:     200,
+		Total:    200,
+		Status:   uploadActive,
+		Phase:    media.UploadPreparing,
+	}
+	a.uploads.Set(u)
+	a.changeUpload(u.ID, func(*pendingUpload) {})
+	a.downloadsOpen.Set(true)
+	app.Advance(0)
+
+	composerH := app.Find("id:chat-composer").Frame.Size.Height
+	checkPhase := func(wantInd bool, wantChip, wantTransfer string) {
+		t.Helper()
+		row, ok := uploadRow(a, u.ID)
+		if !ok {
+			t.Fatal("missing upload transfer row")
+		}
+		if got := row.ringIndeterminate(); got != wantInd {
+			t.Fatalf("phase %v: ringIndeterminate = %v, want %v", row.UploadPhase, got, wantInd)
+		}
+		if active, _, ind := a.activeDownloadSummary(); active != 1 || ind != wantInd {
+			t.Fatalf("phase %v: activeDownloadSummary = (%d, _, %v), want (1, _, %v)", row.UploadPhase, active, ind, wantInd)
+		}
+		app.Find(`id:chat-composer >> text:"` + wantChip + `"`)
+		app.Find(`role:dialog Transfers >> text:"` + wantTransfer + `"`)
+		if h := app.Find("id:chat-composer").Frame.Size.Height; h != composerH {
+			t.Fatalf("phase %v shifted composer height from %v to %v", row.UploadPhase, composerH, h)
+		}
+	}
+
+	checkPhase(true, "Preparing…", "Preparing…")
+
+	// Entering UploadUploading before any byte moves stays indeterminate.
+	a.changeUpload(u.ID, func(u *pendingUpload) {
+		u.Phase = media.UploadUploading
+		u.Sent = 0
+	})
+	app.Advance(0)
+	checkPhase(true, "Uploading...", "Uploading...")
+
+	// Moving bytes switches both chip and Transfers to determinate progress.
+	a.changeUpload(u.ID, func(u *pendingUpload) {
+		u.Phase = media.UploadUploading
+		u.Sent = 50
+	})
+	app.Advance(0)
+	checkPhase(false, "Uploading 25%", "50 B / 200 B (25%)")
+
+	// Waiting on video thumbnail switches back to indeterminate with explicit copy.
+	a.changeUpload(u.ID, func(u *pendingUpload) {
+		u.Phase = media.UploadThumbnailing
+		u.Sent = 200
+	})
+	app.Advance(0)
+	checkPhase(true, "Creating thumbnail…", "Creating thumbnail…")
+
+	// Receiving the video preview sets Thumb without marking the video as an image.
+	a.changeUpload(u.ID, func(u *pendingUpload) {
+		u.Thumb = &media.Image{RGBA: image.NewRGBA(image.Rect(0, 0, 16, 9))}
+		u.Phase = media.UploadFinishing
+	})
+	app.Advance(0)
+	checkPhase(true, "Finishing…", "Finishing…")
+	if cur, _ := a.uploads.Get(u.ID); cur.Thumb == nil || cur.IsImage {
+		t.Fatalf("video preview = (thumb=%v, isImage=%v), want thumb without isImage", cur.Thumb != nil, cur.IsImage)
+	}
+
+	// Completion clears active status in both composer and Transfers.
+	a.changeUpload(u.ID, func(u *pendingUpload) {
+		u.Status = uploadDone
+	})
+	app.Advance(0)
+	app.Find(`id:chat-composer >> text:"200 B · Ready"`)
+	app.Find(`role:dialog Transfers >> text:"200 B · Uploaded"`)
+}
+
+// blockingDownload is a resumable download that runs until its context
+// ends, counting the times it was told to drop what it kept.
+type blockingDownload struct {
+	discarded int
+}
+
+func (d *blockingDownload) job(item downloadItem) *downloadJob {
+	return &downloadJob{
+		item: item,
+		save: func(ctx context.Context, _ string, progress func(int64, int64)) (string, error) {
+			progress(40, 100)
+			<-ctx.Done()
+			return "", context.Cause(ctx)
+		},
+		discard: func() { d.discarded++ },
+	}
+}
+
+func transferRow(a *App, key string) downloadItem {
+	it, _ := a.downloads.Get(key)
+	return it
+}
+
+// The transfers list pauses, resumes, cancels and retries a download from
+// its row, and moves a saved one to the Trash.
+func TestTransferRowPausesResumesCancelsAndRetries(t *testing.T) {
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	d := &blockingDownload{}
+	item := a.makeDownloadItem("!r1:example.org", "film.mkv", "video/x-matroska")
+	item.MXC = "mxc://example.org/film"
+	item.Total = 100
+	key := item.key()
+	app.Post(func() {
+		a.downloadsOpen.Set(true)
+		a.runDownloadJob(d.job(item))
+	})
+	waitUntil(t, app, "download progress", func() bool { return transferRow(a, key).Downloaded == 40 })
+	app.Find(`role:dialog Transfers >> label:"Pause"`)
+	app.Find(`role:dialog Transfers >> label:"Cancel"`)
+
+	app.Press(`role:dialog Transfers >> label:"Pause"`)
+	app.Settle()
+	if row := transferRow(a, key); row.Status != downloadPaused || row.Downloaded != 40 {
+		t.Fatalf("paused row = %+v, want paused at 40 bytes", row)
+	}
+	app.Find(`role:dialog Transfers >> text:"Paused · 40 B / 100 B (40%)"`)
+	if d.discarded != 0 {
+		t.Fatal("pausing dropped what had arrived")
+	}
+	if active, _, _ := a.activeDownloadSummary(); active != 0 {
+		t.Fatalf("active transfers = %d while paused, want 0", active)
+	}
+	// Clear leaves a paused download, which is not finished.
+	a.clearFinishedDownloads()
+	if _, ok := a.downloads.Get(key); !ok {
+		t.Fatal("Clear dropped a paused download")
+	}
+
+	app.Press(`role:dialog Transfers >> label:"Resume"`)
+	app.Settle()
+	if row := transferRow(a, key); row.Status != downloadActive {
+		t.Fatalf("resumed row = %+v, want active", row)
+	}
+
+	app.Press(`role:dialog Transfers >> label:"Cancel"`)
+	app.Settle()
+	if row := transferRow(a, key); row.Status != downloadCancelled || row.Downloaded != 0 {
+		t.Fatalf("cancelled row = %+v", row)
+	}
+	app.Find(`role:dialog Transfers >> text:"Cancelled"`)
+	if app.Exists(`role:dialog Transfers >> label:"Pause"`) {
+		t.Fatal("a cancelled download still offers Pause")
+	}
+
+	app.Press(`role:dialog Transfers >> label:"Retry"`)
+	waitUntil(t, app, "retried download progress", func() bool {
+		row := transferRow(a, key)
+		return row.Status == downloadActive && row.Downloaded == 40
+	})
+
+	// Cancelling a paused download drops what it kept.
+	app.Press(`role:dialog Transfers >> label:"Pause"`)
+	app.Settle()
+	app.Press(`role:dialog Transfers >> label:"Cancel"`)
+	app.Settle()
+	if d.discarded != 1 {
+		t.Fatalf("discarded %d times after cancelling a paused download, want 1", d.discarded)
+	}
+	a.clearFinishedDownloads()
+	if _, ok := a.downloads.Get(key); ok {
+		t.Fatal("Clear kept a cancelled download")
+	}
+	if len(a.downloadJobs) != 0 {
+		t.Fatalf("jobs = %d after clearing, want none", len(a.downloadJobs))
+	}
+}
+
+func TestSavedDownloadMovesToTrash(t *testing.T) {
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	path := filepath.Join(t.TempDir(), "notes.pdf")
+	if err := os.WriteFile(path, []byte("pdf"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	item := a.makeDownloadItem("!r1:example.org", "notes.pdf", "application/pdf")
+	item.MXC = "mxc://example.org/notes"
+	item.Status, item.Path, item.Total = downloadDone, path, 3
+	app.Post(func() {
+		a.downloads.Set(item)
+		a.deleteDownloadedFile(a.rootCx, item)
+	})
+	waitUntil(t, app, "trashed download", func() bool { return a.downloads.Len() == 0 })
+	if len(app.TrashedFiles) != 1 || app.TrashedFiles[0] != path {
+		t.Fatalf("trashed %v, want %q", app.TrashedFiles, path)
+	}
+
+	// A file the Trash refuses keeps its row.
+	app.TrashFile = func(string) (string, error) { return "", core.ErrNoTrash }
+	app.Post(func() {
+		a.downloads.Set(item)
+		a.deleteDownloadedFile(a.rootCx, item)
+	})
+	app.Settle()
+	if _, ok := a.downloads.Get(item.key()); !ok {
+		t.Fatal("a download the Trash refused left the list")
 	}
 }

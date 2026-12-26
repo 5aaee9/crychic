@@ -830,6 +830,9 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		wasOpen = false
 		lastInstant = a.popupInstantCloseGen
 		mobileMotion.Set(m)
+		if spec.OnClosed != nil {
+			cx.Untrack(spec.OnClosed)
+		}
 		instantClose.Update(func(v uint64) uint64 { return v + 1 })
 	}
 	cx.Effect(func() {
@@ -1352,11 +1355,18 @@ func truncateRunes(s string, maxLen int) string {
 }
 
 // formatLinkHoverTooltip returns a clear security tooltip showing the exact
-// destination site and URL that clicking the link will open.
+// destination site and URL that clicking the link will open, or that the
+// link opens nothing.
 func formatLinkHoverTooltip(msgs locales.Messages, rawURL string) string {
 	trimmed := strings.TrimSpace(rawURL)
+	if !isSafeExternalURL(trimmed) {
+		if trimmed == "" {
+			return msgs.MsgInvalidLink()
+		}
+		return msgs.MsgInvalidLinkURL(truncateRunes(trimmed, 100))
+	}
 	u, err := url.Parse(trimmed)
-	if err != nil || u.Scheme == "" {
+	if err != nil {
 		return truncateRunes(trimmed, 100)
 	}
 	scheme := strings.ToLower(u.Scheme)
@@ -1592,38 +1602,50 @@ func matrixLinkInline(link mxlink.Link, text, label string) textview.Inline {
 }
 
 // linkInline renders link as a user or room pill when it is a Matrix link,
-// else as a Custom "link" node.
+// else as a Custom "link" node. A site written without its scheme links
+// over https.
 func linkInline(v textview.Link) textview.Inline {
 	label := inlinePlainText(v.Content)
 	if label == "" {
 		label = v.URL
 	}
-	if link, ok := mxlink.Parse(v.URL); ok {
+	target := matrix.CompleteLinkURL(v.URL)
+	if link, ok := mxlink.Parse(target); ok {
 		return matrixLinkInline(link, label, label)
 	}
 	return textview.Custom{
 		Name:       "link",
 		Text:       label,
-		Attributes: map[string]string{"url": v.URL},
+		Attributes: map[string]string{"url": target},
 	}
 }
 
 // matrixSpanInline reads the Matrix markup of a <span> or <font>:
-// data-mx-color and data-mx-bg-color color it, and data-mx-spoiler hides
-// it as a spoiler whose reason is the attribute's value.
+// data-mx-color and data-mx-bg-color color it, data-mx-maths renders it as an
+// inline TeX formula, and data-mx-spoiler hides it as a spoiler whose reason is
+// the attribute's value.
 func matrixSpanInline(s textview.Span) textview.Inline {
-	s.Content = rewriteInlinesLinks(s.Content)
-	if c, ok := matrixHexColor(s.Attributes["data-mx-color"]); ok {
-		s.Color = c
+	var inner textview.Inline
+	if tex, ok := s.Attributes["data-mx-maths"]; ok {
+		if tex = strings.TrimSpace(tex); tex != "" {
+			inner = textview.Math{TeX: tex}
+		}
 	}
-	if c, ok := matrixHexColor(s.Attributes["data-mx-bg-color"]); ok {
-		s.Background = c
+	if inner == nil {
+		s.Content = rewriteInlinesLinks(s.Content)
+		if c, ok := matrixHexColor(s.Attributes["data-mx-color"]); ok {
+			s.Color = c
+		}
+		if c, ok := matrixHexColor(s.Attributes["data-mx-bg-color"]); ok {
+			s.Background = c
+		}
+		inner = s
 	}
 	reason, spoiler := s.Attributes["data-mx-spoiler"]
 	if !spoiler {
-		return s
+		return inner
 	}
-	return textview.Spoiler{Content: []textview.Inline{s}, Reason: strings.TrimSpace(reason)}
+	return textview.Spoiler{Content: []textview.Inline{inner}, Reason: strings.TrimSpace(reason)}
 }
 
 // matrixHexColor parses a color as Matrix writes them: #RRGGBB.

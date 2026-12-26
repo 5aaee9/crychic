@@ -35,23 +35,23 @@ There is a single `stable-maintenance` branch maintaining the active stable line
 
 ## Go Fork Maintenance
 
-Applies to forks referenced by `replace` directives in `go.mod` (currently `crychic-dev/nsgo`, `crychic-dev/sqlite`, `crychic-dev/mautrix-go`, and `crychic-dev/anet`).
+Applies to every `github.com/crychic-dev/*` dependency in `go.mod` — both `replace` forks and direct or indirect `require` modules (currently `crychic-dev/nsgo`, `crychic-dev/nsgo-media`, `crychic-dev/sqlite`, `crychic-dev/mautrix-go`, and `crychic-dev/anet`).
 
 ### GC-Protection Tags
 
-Because fork `crychic` branches are rebased onto upstream (so old pseudo-version commits can be garbage-collected), tag every fork commit referenced by a Crychic `beta` or `stable` release:
+Because `crychic` branches can be rebased (so old pseudo-version commits can be garbage-collected) and release provenance should stay uniform across all org-owned Go modules, tag every `crychic-dev/*` dependency referenced by a Crychic `beta` or `stable` release — whether pinned by pseudo-version or by SemVer tag:
 
 - Tag format: `crychic/v<CRYCHIC_VERSION>` (for example, `crychic/v0.1.0-beta.1` or `crychic/v0.1.0`).
 - Always use the `crychic/` prefix. Never reuse plain `vX.Y.Z` tags on forks; they collide with upstream SemVer tags (for example, `sqlite`'s `v0.11.0`) and alter Go pseudo-version prefixes.
-- Resolve the exact commit SHA from `go.mod`'s `replace` version suffix before tagging:
+- Resolve the exact commit SHA from `go.mod` (the pseudo-version suffix, or the target commit of a SemVer tag) for every `github.com/crychic-dev/*` `require` and `replace` entry before tagging:
 
 ```sh
-# Inspect pinned fork versions in crychic-dev/crychic at the release commit
+# Inspect pinned crychic-dev versions in crychic-dev/crychic at the release commit
 git show <tag>:go.mod | grep 'crychic-dev/'
 
-# In each fork repository (verify commit exists and matches)
-git tag -a crychic/<tag> <fork-commit-sha> -m "Pin for crychic <tag>"
-git push <fork-remote> refs/tags/crychic/<tag>
+# In each crychic-dev repository (verify commit exists and matches)
+git tag -a crychic/<tag> <commit-sha> -m "Pin for crychic <tag>"
+git push <remote> refs/tags/crychic/<tag>
 ```
 
 ### On-Demand Fork `stable-maintenance` Branches
@@ -88,7 +88,7 @@ git push <fork-remote> refs/tags/crychic/<tag>
    git tag -s vX.Y.Z-beta.N -m "vX.Y.Z-beta.N"
    git push origin vX.Y.Z-beta.N
    ```
-5. Tag every `crychic-dev/*` fork commit pinned in `vX.Y.Z-beta.N:go.mod` with `crychic/vX.Y.Z-beta.N`.
+5. Tag every `crychic-dev/*` dependency commit pinned in `vX.Y.Z-beta.N:go.mod` (`require` and `replace`) with `crychic/vX.Y.Z-beta.N`.
 6. Watch `.github/workflows/release.yml` (and `linux_repos`) finish; confirm GitHub prerelease, R2 `beta.yaml`, and `pkg/vX.Y.Z-beta.N/` artifacts.
 
 ### 2. Stable Release (`beta` or `stable-maintenance` -> `stable`)
@@ -106,7 +106,7 @@ git push <fork-remote> refs/tags/crychic/<tag>
 3. Run verification checks (see **Verification** below).
 4. Verify `buildNumber` is strictly greater than the current `stable` release's `buildNumber`.
 5. Push `stable`, create a signed/annotated tag `vX.Y.Z` at `stable` HEAD, and push the tag.
-6. Tag every `crychic-dev/*` fork commit pinned in `vX.Y.Z:go.mod` with `crychic/vX.Y.Z`.
+6. Tag every `crychic-dev/*` dependency commit pinned in `vX.Y.Z:go.mod` (`require` and `replace`) with `crychic/vX.Y.Z`.
 7. Watch `.github/workflows/release.yml` (and `linux_repos`) finish; confirm GitHub release, R2 `release.yaml`, and `pkg/vX.Y.Z/` artifacts.
 
 ### 3. Stable Hotfix (`main` -> `stable-maintenance` -> `stable`)
@@ -143,4 +143,4 @@ Confirm:
 - `version` matches the tag without the leading `v`.
 - `channel` is `beta` for prereleases and empty for stable releases.
 - `buildNumber` is strictly greater than the previous published build on the same feed.
-- Every `crychic-dev/*` fork commit in `go.mod` has its `crychic/v<version>` tag pushed.
+- Every `crychic-dev/*` dependency commit in `go.mod` (`require` and `replace`) has its `crychic/v<version>` tag pushed.

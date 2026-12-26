@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"crychic/internal/matrix/media"
 
@@ -126,6 +127,8 @@ type AccountManager struct {
 	onSessionExpired     func(string, id.UserID)
 	overrides            atomic.Pointer[config.OverridesWatcher]
 	scansQRCodes         atomic.Bool
+	// unattended is set by LoadUnattended for the accounts it opens.
+	unattended bool
 }
 
 func NewAccountManager(baseDirs config.Dirs, globalPrefs *config.PrefsStore, log zerolog.Logger, secrets secretstore.Store) *AccountManager {
@@ -436,6 +439,9 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 	}
 	s.Service = svc
 	svc.databaseKeys = func(ctx context.Context) (custody.Keys, error) { return m.custody.DatabaseKeys(ctx, account) }
+	if m.unattended {
+		svc.setUnattended()
+	}
 	svc.SetAccountPrefsStore(s.Prefs)
 	svc.SetKeepSentMedia(global.KeepSentMedia)
 	svc.SetNameDisambiguation(!global.NoNameDisambiguation)
@@ -652,7 +658,7 @@ func (m *AccountManager) Summaries() []AccountSummary {
 				Active:        s.ID == m.registry.ActiveAccountID,
 			}
 			for _, r := range st.Rooms {
-				if r.IsSpace {
+				if r.IsSpace || st.HiddenByUpgradeLocked(r) {
 					continue
 				}
 				v.UnreadHighlights += r.UnreadHighlights
@@ -675,7 +681,7 @@ func (m *AccountManager) TotalBadgeCount() int {
 		rooms := s.Prefs.RoomNotifyOverrides()
 		s.Store.WithRLock(func(st *state.Store) {
 			for room, r := range st.Rooms {
-				if !r.IsSpace && rooms[string(room)] != config.RoomNotifyOff {
+				if !r.IsSpace && !st.HiddenByUpgradeLocked(r) && rooms[string(room)] != config.RoomNotifyOff {
 					total += r.UnreadHighlights
 				}
 			}
@@ -949,6 +955,31 @@ func (m *AccountManager) SetNetworkOnline(online bool) {
 	for _, s := range sessions {
 		if s != nil && s.Service != nil {
 			go s.Service.Conn().NetworkChanged(online, changed)
+		}
+	}
+}
+
+// FlushPending persists debounced local state across every session so a
+// backgrounded process killed by the OS keeps read positions, recent emoji,
+// and account preferences.
+func (m *AccountManager) FlushPending() {
+	m.mu.RLock()
+	sessions := slices.Clone(m.allLocked())
+	m.mu.RUnlock()
+	for _, s := range sessions {
+		if s == nil {
+			continue
+		}
+		if s.Service != nil {
+			s.Service.FlushReadPositions()
+			go func(svc *Service) {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				_ = svc.FlushRecentEmoji(ctx)
+			}(s.Service)
+		}
+		if s.Prefs != nil {
+			s.Prefs.Flush()
 		}
 	}
 }

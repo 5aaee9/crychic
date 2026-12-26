@@ -1,9 +1,24 @@
 name: Import dist packages
-description: Copy the packages the dist jobs uploaded into the Nix store.
+description: Copy only the evaluated dist packages into the Nix store, rejecting paths with references.
 inputs:
   pattern:
     description: The artifacts to download.
     default: dist-*
+  targets:
+    description: Whitespace-separated flake package names to import.
+    default: >-
+      crychic-appimage-x86_64-linux
+      crychic-deb-x86_64-linux
+      crychic-tarball-x86_64-linux
+      crychic-pacman-x86_64-linux
+      crychic-appimage-aarch64-linux
+      crychic-deb-aarch64-linux
+      crychic-tarball-aarch64-linux
+      crychic-pacman-aarch64-linux
+      crychic-setup-x86_64-windows
+      crychic-setup-aarch64-windows
+      crychic-dmg-aarch64-darwin
+      crychic-apk-aarch64-android
 runs:
   using: composite
   steps:
@@ -13,6 +28,8 @@ runs:
         path: ${{ runner.temp }}/dist
         merge-multiple: true
     - shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
       run: |
-        paths=$(sed -n 's/^StorePath: //p' "$RUNNER_TEMP"/dist/*.narinfo)
-        nix copy --no-check-sigs --from "file://$RUNNER_TEMP/dist" --stdin <<< "$paths"
+        read -r -a targets <<< "$(tr '\n' ' ' <<< "$TARGETS")"
+        scripts/ci/import-dist "$RUNNER_TEMP/dist" "${targets[@]}"

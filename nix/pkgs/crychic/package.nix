@@ -16,6 +16,7 @@
   fontconfig,
   freetype,
   libepoxy,
+  libopus,
   libva,
   libGL,
   libxkbcommon,
@@ -34,6 +35,7 @@
   gst_all_1,
   libglycin,
   glycin-loaders,
+  crychic-ffmpeg,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -73,13 +75,19 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       $out/share/icons/hicolor/scalable/apps/${finalAttrs.passthru.unwrapped.appID}.svg
     install -Dm644 assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg \
       $out/share/icons/hicolor/symbolic/apps/${finalAttrs.passthru.unwrapped.appID}-symbolic.svg
+    # Only gtk4paintablesink and AV1 decoding (gst-plugins-bad no longer ships
+    # dav1d) from gst-plugins-rs, so the closure skips its other plug-ins.
+    install -Dm755 -t $out/lib/gstreamer-1.0 \
+      ${gst_all_1.gst-plugins-rs}/lib/gstreamer-1.0/libgst{dav1d,gtk4}.so
     makeWrapper ${lib.getExe finalAttrs.passthru.unwrapped} $out/bin/crychic \
       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath finalAttrs.passthru.runtimeLibs}" \
       --prefix XDG_DATA_DIRS : "${finalAttrs.passthru.gsettingsPath}" \
       --prefix XDG_DATA_DIRS : "${finalAttrs.passthru.glycinDataPath}" \
       --prefix GIO_EXTRA_MODULES : "${finalAttrs.passthru.gioModulesPath}" \
-      --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${
-        lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" finalAttrs.passthru.gstPlugins
+      --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "$out/lib/gstreamer-1.0:${
+        lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" (
+          lib.remove gst_all_1.gst-plugins-rs finalAttrs.passthru.gstPlugins
+        )
       }"
   ''
   + lib.optionalString stdenvNoCC.hostPlatform.isDarwin ''
@@ -95,8 +103,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   passthru = {
     unwrapped = crychic-unwrapped;
+    ffmpeg = crychic-ffmpeg;
     # Loaded with dlopen at runtime because the build has CGO disabled.
     runtimeLibs = lib.optionals stdenvNoCC.hostPlatform.isLinux [
+      libopus
       libva
       gtk4
       libadwaita
@@ -128,14 +138,16 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       gst_all_1.gst-plugins-bad
       # Image decoding outside Go's heap, in sandboxed loaders.
       libglycin
+      # Media playback, codecs and media files (nsgo-media).
+      crychic-ffmpeg
     ];
     # GTK's own file chooser, used without a portal, aborts without its schema.
     gsettingsPath = lib.optionalString stdenvNoCC.hostPlatform.isLinux (glib.getSchemaDataDirPath gtk4);
     # Glycin finds its loaders through XDG_DATA_DIRS.
     glycinDataPath = lib.optionalString stdenvNoCC.hostPlatform.isLinux "${glycin-loaders}/share";
-    # GStreamer plug-ins that decode media and output audio; gst-libav decodes
-    # H.264 and AAC. Setting the plug-in path replaces GStreamer's default,
-    # so it lists GStreamer's own core elements (filesrc, typefind) too.
+    # GStreamer plug-ins that decode media and output audio. Setting the
+    # plug-in path replaces GStreamer's default, so it lists GStreamer's own
+    # core elements (filesrc, typefind) too.
     # libsoup gets TLS from GIO's glib-networking module.
     gioModulesPath = lib.optionalString stdenvNoCC.hostPlatform.isLinux "${glib-networking}/lib/gio/modules";
     gstPlugins = lib.optionals stdenvNoCC.hostPlatform.isLinux [
@@ -143,8 +155,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       gst_all_1.gst-plugins-base
       gst_all_1.gst-plugins-good
       gst_all_1.gst-plugins-bad
-      gst_all_1.gst-libav
-      # AV1 decoding; gst-plugins-bad no longer ships dav1d.
+      # The AppImage reads this list from the native package set of another
+      # system, so every entry must come from the binary cache.
       gst_all_1.gst-plugins-rs
       pipewire
     ];

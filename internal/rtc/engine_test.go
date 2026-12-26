@@ -29,6 +29,7 @@ func loopback(t *testing.T, rate, channels int, encrypt bool, drop func(seq int)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer e.enc.Close()
 	var enc interface{ EncryptFrame([]byte) ([]byte, error) }
 	var dec frameDecryptor
 	if encrypt {
@@ -48,6 +49,7 @@ func loopback(t *testing.T, rate, channels int, encrypt bool, drop func(seq int)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer s.close()
 	e.addStream(s)
 
 	block := rate / 100 // 10 ms device blocks
@@ -119,11 +121,19 @@ func TestStreamWrongKeyIsSilent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	encoder, _ := opus.NewEncoder()
-	packet := make([]byte, opus.MaxPacket)
+	defer s.close()
+	encoder, err := opus.NewEncoder()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer encoder.Close()
+
 	for i := range 10 {
-		n, _ := encoder.Encode(tone(opus.FrameSize, i*opus.FrameSize, opus.SampleRate), packet)
-		ct, _ := enc.EncryptFrame(packet[:n])
+		packet, err := opus.Encode(encoder, tone(opus.FrameSize, i*opus.FrameSize, opus.SampleRate))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ct, _ := enc.EncryptFrame(packet)
 		s.push(&rtp.Packet{Header: rtp.Header{SequenceNumber: uint16(i)}, Payload: ct})
 	}
 	mix := make([]float32, opus.FrameSize)
@@ -150,6 +160,7 @@ func TestRemoteStreamDecryptHookOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer s.close()
 	var errCount, okCount int
 	s.onDecrypt = func(err error) {
 		if err != nil {
@@ -158,12 +169,19 @@ func TestRemoteStreamDecryptHookOnce(t *testing.T) {
 			okCount++
 		}
 	}
-	encoder, _ := opus.NewEncoder()
-	packet := make([]byte, opus.MaxPacket)
+	encoder, err := opus.NewEncoder()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer encoder.Close()
+
 	pushFrames := func(start, count int) {
 		for i := start; i < start+count; i++ {
-			n, _ := encoder.Encode(tone(opus.FrameSize, i*opus.FrameSize, opus.SampleRate), packet)
-			ct, _ := enc.EncryptFrame(packet[:n])
+			packet, err := opus.Encode(encoder, tone(opus.FrameSize, i*opus.FrameSize, opus.SampleRate))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ct, _ := enc.EncryptFrame(packet)
 			s.push(&rtp.Packet{Header: rtp.Header{SequenceNumber: uint16(i)}, Payload: ct})
 		}
 	}

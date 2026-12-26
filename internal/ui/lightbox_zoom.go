@@ -60,12 +60,15 @@ func (a *App) openLightboxFrom(cx *core.Scope, t *lightboxTarget, ref *core.Ref,
 	if t == nil || a.lightbox == nil {
 		return
 	}
-	if a.lightboxOrigin != nil && ref != nil && !t.IsVideo && a.lightbox.GetUntracked() == nil &&
-		!core.Untracked(cx, cx.Env().ReduceMotion) {
-		o := &lightboxOrigin{ref: ref, inset: inset, radius: radius, target: t}
-		if _, ok := o.frame(); ok {
-			a.lightboxOrigin.Set(o)
+	if a.lightboxOrigin != nil && a.lightbox.GetUntracked() == nil {
+		var next *lightboxOrigin
+		if ref != nil && !t.IsVideo && !core.Untracked(cx, cx.Env().ReduceMotion) {
+			o := &lightboxOrigin{ref: ref, inset: inset, radius: radius, target: t}
+			if _, ok := o.frame(); ok {
+				next = o
+			}
 		}
+		a.lightboxOrigin.Set(next)
 	}
 	a.lightbox.Set(t)
 }
@@ -92,7 +95,7 @@ type lightboxZoom struct {
 	flight *core.Signal[*lightboxFlight]
 	// hidden hides the stage's picture while the stand-in shows it.
 	hidden  *core.Signal[bool]
-	started bool
+	started *lightboxOrigin
 }
 
 // newLightboxZoom follows the viewer as it opens: stage is the stage's
@@ -113,18 +116,17 @@ func (a *App) newLightboxZoom(cx *core.Scope, stage *core.Ref, pixels func() (*i
 		t := a.lightbox.Get()
 		cx.Untrack(func() {
 			switch {
-			case o == nil || t == nil:
+			case t == nil:
 				return
-			case o.target != t:
-				// The viewer moved on to another picture mid flight.
-				if f := z.flight.Get(); f != nil && !f.out {
-					z.land()
-				}
+			case o == nil || o.target != t:
+				// The viewer opened or moved on to a picture without this origin.
+				z.land()
 				return
-			case z.started:
+			case z.started == o:
 				return
 			}
-			z.started = true
+			z.started = o
+			z.flight.Set(nil)
 			z.hidden.Set(true)
 			// The stage is laid out a frame after the viewer mounts, and the
 			// picture may take a few more to decode.
@@ -223,7 +225,7 @@ func (z *lightboxZoom) shrink(cx *core.Scope) bool {
 
 // closed forgets the zoom once the viewer has finished closing.
 func (z *lightboxZoom) closed() {
-	z.started = false
+	z.started = nil
 	z.land()
 	if z.a.lightboxOrigin != nil {
 		z.a.lightboxOrigin.Set(nil)
@@ -323,9 +325,8 @@ func (z *lightboxZoom) flightView(cx *core.Scope, f *lightboxFlight) core.Node {
 			return st
 		},
 		Children: []core.Node{core.Image{
-			Source:       f.src,
-			ResizeMode:   core.Cover,
-			FadeDuration: imageFadeDuration(),
+			Source:     f.src,
+			ResizeMode: core.Cover,
 			Style: core.Style{
 				Width:  core.Pct(100),
 				Height: core.Pct(100),

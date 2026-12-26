@@ -10,6 +10,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/dragdrop"
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/mobile"
@@ -1237,46 +1238,45 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 							MinHeight:  core.Pt(uiPt(18)),
 						},
 						Children: []core.Node{
-							core.Text{
-								MaxLines: 1,
-								SpansFunc: func() []core.Span {
+							a.previewTextView(
+								func() textview.Document {
 									p := a.roles()
 									r := item()
-									hasUnread := r.IsUnread()
 									bodyColor := p.TextMuted
-									if hasUnread {
+									if r.IsUnread() {
 										bodyColor = p.TextSecondary
 									}
 									msgs := locales.For(cx)
 									previewSender, previewText := formatMessagePreview(msgs, r.Preview)
 									if previewText == "" {
-										return []core.Span{{
-											Content: msgs.SidebarNoMessagesYet(),
-											Style:   core.Style{Color: p.TextSubtle},
-										}}
+										return textview.Document{Blocks: []textview.Block{textview.Paragraph{
+											Content: []textview.Inline{textview.Span{
+												Color:   p.TextSubtle,
+												Content: []textview.Inline{textview.Text{Text: msgs.SidebarNoMessagesYet()}},
+											}},
+										}}}
 									}
+									doc := previewDocument(r.Preview, previewText, p.Sidebar, bodyColor)
 									if previewSender != "" {
-										return []core.Span{
-											{
-												Content: msgs.PreviewSenderColon(previewSender),
-												Style: core.Style{
-													FontWeight: core.FontWeightSemibold,
-													Color:      p.Text,
-												},
-											},
-											{
-												Content: previewText,
-												Style:   core.Style{Color: bodyColor},
-											},
-										}
+										doc = prependInline(doc, textview.Custom{
+											Name: "preview_sender",
+											Text: msgs.PreviewSenderColon(previewSender),
+										})
 									}
-									return []core.Span{{
-										Content: previewText,
-										Style:   core.Style{Color: bodyColor},
-									}}
+									return doc
 								},
-								StyleFunc: func() core.Style { return textStyle(uiPt(12.5), uiPt(19)) },
-							},
+								1,
+								func() core.Style {
+									s := textStyle(uiPt(12.5), uiPt(19))
+									if r := item(); r.IsUnread() {
+										s.Color = a.roles().TextSecondary
+									} else {
+										s.Color = a.roles().TextMuted
+									}
+									return s
+								},
+								uiPt(16),
+							),
 							core.Show{
 								When: func() bool { return a.roomUpdating(item().ID) },
 								Then: func(*core.Scope) core.Node {

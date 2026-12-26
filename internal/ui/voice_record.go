@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"math"
@@ -22,14 +21,13 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
-	"crychic/internal/mediacodec/opus"
 	"crychic/internal/voicemsg"
 )
 
 // voiceSender stores, uploads, and sends a recorded voice message.
 type voiceSender interface {
 	CreateVoiceFile() (*os.File, error)
-	UploadVoice(context.Context, id.RoomID, string, voicemsg.Result, func(sent, total int64)) (*media.UploadedMedia, error)
+	UploadVoice(context.Context, id.RoomID, string, voicemsg.Result, func(media.UploadProgress)) (*media.UploadedMedia, error)
 	SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error
 }
 
@@ -106,9 +104,9 @@ type voiceRecorder struct {
 	stopping atomic.Bool
 	stream   *microphone.Stream
 
-	mu     sync.Mutex
-	file   *os.File
-	buf    *bufio.Writer
+	mu sync.Mutex
+	// done is set once the recording finished or was removed.
+	done   bool
 	result *voicemsg.Result
 	cancel context.CancelFunc
 	rel    matrix.Relation
@@ -123,22 +121,24 @@ func openVoiceRecorder(target composerTarget, create func() (*os.File, error), d
 	if err != nil {
 		return nil, err
 	}
-	buf := bufio.NewWriter(file)
-	enc, err := voicemsg.NewEncoder(buf)
+	// The encoder writes beside the path and puts the file there as it
+	// finishes.
+	path := file.Name()
+	_ = file.Close()
+	_ = os.Remove(path)
+	enc, err := voicemsg.NewEncoder(path)
 	if err != nil {
-		_ = file.Close()
-		_ = os.Remove(file.Name())
 		return nil, err
 	}
-	rec := &voiceRecorder{target: target, path: file.Name(), enc: enc, file: file, buf: buf}
+	rec := &voiceRecorder{target: target, path: path, enc: enc}
 	capture := func(samples []int16) {
 		if rec.enc.Write(samples) == nil {
 			onSamples()
 		}
 	}
-	rec.stream, err = microphone.CaptureFrom(device, opus.SampleRate, capture)
+	rec.stream, err = microphone.CaptureFrom(device, voicemsg.SampleRate, capture)
 	if errors.Is(err, microphone.ErrNoDevice) && device != "" {
-		rec.stream, err = microphone.CaptureFrom("", opus.SampleRate, capture)
+		rec.stream, err = microphone.CaptureFrom("", voicemsg.SampleRate, capture)
 	}
 	if err != nil {
 		rec.remove()
@@ -155,24 +155,18 @@ func (r *voiceRecorder) stop() {
 	}
 }
 
-// finish ends the Ogg stream and closes the file, once.
+// finish ends the Ogg stream and puts the file at its path, once.
 func (r *voiceRecorder) finish() (voicemsg.Result, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.result != nil {
 		return *r.result, nil
 	}
-	if r.file == nil {
+	if r.done {
 		return voicemsg.Result{}, os.ErrClosed
 	}
+	r.done = true
 	res, err := r.enc.Close()
-	if err == nil {
-		err = r.buf.Flush()
-	}
-	if cerr := r.file.Close(); err == nil {
-		err = cerr
-	}
-	r.file = nil
 	if err != nil {
 		return voicemsg.Result{}, err
 	}
@@ -187,9 +181,9 @@ func (r *voiceRecorder) remove() {
 	if r.cancel != nil {
 		r.cancel()
 	}
-	if r.file != nil {
-		_ = r.file.Close()
-		r.file = nil
+	if !r.done {
+		r.done = true
+		r.enc.Abort()
 	}
 	r.mu.Unlock()
 	_ = os.Remove(r.path)
@@ -366,7 +360,7 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 	go func() {
 		defer cancel()
 		res, err := rec.finish()
-		if err == nil && res.Duration < minVoiceDuration {
+		if errors.Is(err, voicemsg.ErrEmpty) || err == nil && res.Duration < minVoiceDuration {
 			err = errVoiceTooShort
 		}
 		var media *media.UploadedMedia
@@ -379,6 +373,8 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 		if err == nil || errors.Is(err, errVoiceTooShort) {
 			_ = os.Remove(rec.path)
 		}
+		// Read before the deferred cancel, which would make every send look aborted.
+		aborted := ctx.Err() != nil
 		cx.Post(func() {
 			current := cs.recorder == rec
 			if current && (err == nil || errors.Is(err, errVoiceTooShort)) {
@@ -392,7 +388,7 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 				}
 			case errors.Is(err, errVoiceTooShort):
 				a.showToast(locales.ChatVoiceTooShort(cx))
-			case ctx.Err() != nil:
+			case aborted:
 			default:
 				// A composer that left the room cannot offer the
 				// recording again.

@@ -572,6 +572,13 @@ settingsNotifUnavailable: 当前系统不可用
 settingsNotifOpenSettings: 打开设置
 settingsNotifShowContent: 显示消息内容
 settingsNotifPlaySound: 播放提示音
+settingsNotifGroupPush: 即时通知
+settingsNotifGroupPushDesc: 通过 ntfy 等应用立即收到通知；途经的服务器能看到消息属于哪个房间，但看不到内容
+settingsNotifPushApp: 接收方式
+settingsNotifPushOff: 关闭
+settingsNotifPushGet: 获取 ntfy 等推送应用
+settingsNotifPushAttention: 打开所选的应用以完成即时通知的设置
+settingsNotifPushFailed: 无法开启即时通知
 settingsNotifGroupEmail: 邮件
 settingsNotifGroupEmailDesc: 有未读消息时收到邮件
 settingsNotifEmailFailed: "无法更改邮件通知：{err}"
@@ -1505,6 +1512,17 @@ dlShare: 分享
 dlSaveFailed: "无法保存文件：{err}"
 dlShareFailed: "无法分享文件：{err}"
 dlShareUnavailable: 没有可分享此文件的应用
+dlPause: 暂停
+dlResume: 继续
+dlPaused: 已暂停
+dlPausedProgress: "已暂停 · {downloaded} / {total}（{pct}%）"
+dlCancelled: 已取消
+dlMoveToTrash: 移到回收站
+dlMovedToTrash: "已将 {file} 移到回收站"
+dlTrashFailed: "无法将文件移到回收站：{err}"
+dlDeleteFile: 删除文件
+dlDeleted: "已删除 {file}"
+dlDeleteFailed: "无法删除文件：{err}"
 
 imagePickTooLarge: 图片过大
 imagePickReadFailed: 无法读取所选图片
@@ -1513,9 +1531,13 @@ imagePickReadFailed: 无法读取所选图片
 uploadPickerTitle: 上传文件
 uploadPickerButton: 上传
 uploadPickerFailed: 无法打开文件选择器
+composerTakePhoto: 拍照
 uploadDropFailed: 无法附加拖放的项目
 uploadPreviewFile: "预览 {file}"
 uploadPreviewEditImage: 预览并编辑图片
+uploadPreparing: 正在准备…
+uploadCreatingThumbnail: 正在生成缩略图…
+uploadFinishing: 正在完成…
 uploadUploadingPct: "正在上传 {pct}%"
 uploadUploading: 正在上传…
 uploadFailed: 上传失败
@@ -1925,7 +1947,7 @@ chatJumpToEdited: 跳转到正在编辑的消息
 chatCancelEdit: 取消编辑
 chatCancelEditTooltip: 取消编辑（Esc）
 chatAttachTooltip: 添加
-NSCameraUsageDescription: Crychic 使用摄像头进行视频通话和扫描二维码。
+NSCameraUsageDescription: Crychic 使用摄像头进行视频通话、扫描二维码和拍摄要发送的照片。
 NSMicrophoneUsageDescription: Crychic 使用麦克风进行语音通话和录制语音消息。
 NSPhotoLibraryAddUsageDescription: Crychic 会将你保存的图片添加到“照片”。
 NSLocalNetworkUsageDescription: Crychic 使用本地网络连接同一网络中的主服务器，并在通话时直接连接对方。
@@ -1945,6 +1967,7 @@ chatEmojisStickers: 表情与贴纸
 chatShowKeyboard: 显示键盘
 chatSaveEdit: 保存编辑
 chatSendMessage: 发送消息
+chatSendNotPermitted: 你没有在此房间发送消息的权限
 chatSendTooltip: 发送消息（Ctrl+Enter 纯文本发送）
 chatSendTooltipShiftEnter: 发送消息（Shift+Enter 发送，Ctrl+Enter 纯文本发送）
 chatOrigMsgNotLoaded: 原始消息尚未加载
@@ -1982,6 +2005,10 @@ msgAudioFile: 音频文件
 msgVoicePlay: 播放语音消息
 msgVoicePause: 暂停语音消息
 msgVoicePlayFailed: 无法播放语音消息
+msgAudioPlay: 播放音频
+msgAudioPause: 暂停音频
+msgAudioPlayFailed: 无法播放音频
+mediaPlaybackSpeed: 播放速度
 msgVideoFile: 视频文件
 msgFileAttachment: 文件附件
 msgOpenTarget: "打开 {target}"
@@ -2019,6 +2046,8 @@ msgLocationOpenMapLabel: "在地图中打开 {location}"
 msgLocationCopyCoordinates: 复制坐标
 msgLocationCopiedCoordinates: 已复制坐标
 msgOpenHostURL: "打开 {host}\n{url}"
+msgInvalidLink: 无效的链接
+msgInvalidLinkURL: "无效的链接\n{url}"
 msgCautionDisguisedLink: 某个链接显示的地址与实际打开的地址不同
 msgCautionFakeMention: 某个提及显示的用户或房间与实际指向的不同
 msgCautionExternalImage: 已阻止来自外部网站的图片
@@ -2137,6 +2166,16 @@ modalAddedEditedImage: 已将编辑后的图片添加到输入框
 modalImagePreview: 图片预览
 modalImageTitle: 图片
 modalVideoPlayer: 视频播放器
+modalVideoPause: 暂停视频
+modalVideoReplay: 重播视频
+modalVideoNoAudio: 无音轨
+modalVideoVolume: 音量
+modalVideoOptions: 播放选项
+modalVideoLoop: 循环播放
+modalVideoAudioTrack: 音轨
+modalVideoSubtitles: 字幕
+modalVideoSubtitlesOff: 关闭
+modalVideoTrackNumber: "轨道 {n}"
 modalVideoFailed: 无法播放此视频
 modalImageFailed: 无法显示此图片
 modalEditImage: 编辑图片
@@ -2157,6 +2196,11 @@ modalSaveImage: 保存图片
 modalSendImage: 发送图片
 modalAddedImageToComposer: 已将图片添加到输入框
 modalRefreshMedia: 刷新
+modalImageDetails: 图片详情
+modalVideoDetails: 视频详情
+modalMediaSize: 文件大小
+modalMediaResolution: 分辨率
+modalMediaFormat: 格式
 modalColorLabel: "颜色：{name}"
 editorColorRed: 红色
 editorColorYellow: 黄色
@@ -2225,6 +2269,10 @@ globalSearchServer: 服务器
 globalSearchAddServer: 添加服务器…
 globalSearchMessageSource: 搜索范围
 globalSearchSource: 搜索来源
+globalSearchSort: 排序
+globalSearchSortNewest: 最新
+globalSearchSortRelevant: 最相关
+globalSearchPartialMatches: 部分匹配
 globalSearchPublicRoomsAction: 搜索公开房间…
 globalSearchPublicBadge: 公开
 globalSearchTipServers: 提示：管理搜索服务器请前往

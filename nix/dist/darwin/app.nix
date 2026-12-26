@@ -6,6 +6,7 @@
   libicns,
   rcodesign,
   crychic-unwrapped,
+  crychic-ffmpeg,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -25,6 +26,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     inherit (finalAttrs.passthru.unwrapped.versionInfo) shortVersion buildNumber;
     inherit (finalAttrs.passthru) developmentRegion;
     localizations = finalAttrs.passthru.localizationsPlist;
+    minimumSystemVersion = stdenvNoCC.hostPlatform.darwinMinVersion;
   };
 
   buildCommand = ''
@@ -41,12 +43,19 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       $app/Contents/Resources/THIRD_PARTY_NOTICES.txt
     png2icns $app/Contents/Resources/AppIcon.icns icon-*.png
 
+    # nsgo-media loads FFmpeg from the bundle's Frameworks, as
+    # lib<name>.<major>.dylib.
+    find ${lib.getLib crychic-ffmpeg}/lib -regex '.*/lib[a-z]+\.[0-9]+\.dylib' \
+      -exec install -Dm644 -t $app/Contents/Frameworks {} +
+    cp -r ${crychic-ffmpeg.out}/share/licenses/crychic-ffmpeg $app/Contents/Resources/ffmpeg-licenses
+
     # Seal Info.plist and the icon too.
     rcodesign sign $app
   '';
 
   passthru = {
     unwrapped = crychic-unwrapped;
+    ffmpeg = crychic-ffmpeg;
     developmentRegion = "en";
     localizations = [
       finalAttrs.passthru.developmentRegion

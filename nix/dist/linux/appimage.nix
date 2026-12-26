@@ -9,6 +9,8 @@
   stdenvNoCC,
   squashfsTools,
   crychic-unwrapped,
+  crychic-ffmpeg-portable,
+  portableFFmpeg,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -24,6 +26,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     unwrapped = crychic-unwrapped;
     runtime = appimage-type2-runtime;
+    ffmpeg = crychic-ffmpeg-portable;
   };
 
   buildCommand = ''
@@ -33,6 +36,12 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     plugins=$libdir/gstreamer-1.0
     gio=$libdir/gio/modules
     mkdir -p "$plugins" "$gio"
+    # AppRun starts crychic through the bundled ld.so, which the kernel then
+    # reports as the executable, so nsgo-media looks for FFmpeg beside it.
+    ${portableFFmpeg.install {
+      dir = "$libdir";
+      licenses = "$root/share/licenses/crychic-ffmpeg";
+    }}
     install -m755 ${crychic.gioModulesPath}/libgiognutls.so "$gio/"
     cp -rL ${buildPackages.xkeyboard-config}/share/X11 "$root/share/"
     cp -rL ${crychic.gsettingsPath}/glib-2.0 "$root/share/"
@@ -40,7 +49,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     for dir in ${
       lib.escapeShellArgs (map (p: "${lib.getLib p}/lib/gstreamer-1.0") crychic.gstPlugins)
     }; do
-      for name in coreelements typefindfunctions playback app autodetect libav \
+      for name in coreelements typefindfunctions playback app autodetect \
         audioconvert audiofx audiomixer audioparsers audioresample pulseaudio soup volume \
         pipewire video4linux2 videofilter videoconvertscale videorate videoparsersbad \
         codecalpha webrtcdsp subparse pbtypes rawparse dav1d \
@@ -49,19 +58,22 @@ stdenvNoCC.mkDerivation (finalAttrs: {
         if [[ -f $plugin ]]; then install -m755 "$plugin" "$plugins/"; fi
       done
     done
-    for name in coreelements playback isomp4 libav pipewire video4linux2 \
+    for name in coreelements playback isomp4 pipewire video4linux2 \
       audiofx videofilter soup codecalpha webrtcdsp dav1d; do
       test -f "$plugins/libgst$name.so"
     done
 
     libs=()
-    for dir in ${lib.escapeShellArgs (map (p: "${lib.getLib p}/lib") crychic.runtimeLibs)}; do
+    # The portable FFmpeg above replaces the system's crychic-ffmpeg.
+    for dir in ${
+      lib.escapeShellArgs (map (p: "${lib.getLib p}/lib") (lib.remove crychic.ffmpeg crychic.runtimeLibs))
+    }; do
       for so in "$dir"/*.so.*[0-9]; do
         case "$so" in
           # Glycin must match the host's sandbox helper and loader configuration.
           */libglycin-*.so.*) continue ;;
-          # Avoid copying extra libva libs from runtimeLibs; lddtree still pulls libva.so.2 and libva-drm.so.2 for gst-libav.
-          */libva*.so.*) continue ;;
+          # The portable FFmpeg needs libva and its DRM display only.
+          */libva*.so.*) [[ $so == */libva.so.* || $so == */libva-drm.so.* ]] || continue ;;
           # nsgo dlopens libicuuc only.
           */libicu*.so.*) [[ $so == */libicuuc.so.* ]] || continue ;;
           */libgstapp-*|*/libgstreamer-*|*/libgstvideo-*|*/libgstplay-*) ;;
@@ -76,6 +88,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       [[ $so == /* ]] || continue
       name=$(patchelf --print-soname "$so")
       [[ -n $name ]] || continue
+      # nixpkgs' FFmpeg would bring GPL codecs and network protocols.
+      if [[ -e ${lib.getLib crychic-ffmpeg-portable}/lib/$name ]]; then
+        echo "$so would replace the portable $name" >&2
+        exit 1
+      fi
       install -Dm755 "$so" "$libdir/$name"
     done < deps
     libc=$(dirname "$(grep -m1 '/libc.so.6$' deps)")

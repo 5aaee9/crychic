@@ -119,6 +119,9 @@ type Manager struct {
 	extAttempts  map[string]int
 	// watchers hears the download progress of each in-flight key.
 	watchers map[string][]*progressWatcher
+	// partials holds, by FileKey, attachment downloads that stopped
+	// partway, for the next download of the same attachment to resume.
+	partials map[string]partialDownload
 }
 
 // progressWatcher is one caller waiting on a shared fetch.

@@ -2,7 +2,7 @@
 
 ![Android](https://img.shields.io/badge/Android-555?logo=android)
 
-Requires Android 9 or later on a 64-bit ARM device.
+Requires Android 10 or later on a 64-bit ARM device.
 
 ## F-Droid
 

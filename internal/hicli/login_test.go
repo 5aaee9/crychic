@@ -19,6 +19,9 @@ import (
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
+
+	"crychic/internal/hicli/database"
 )
 
 func newUnauthenticatedTestClient(t *testing.T) *HiClient {
@@ -186,5 +189,25 @@ func TestGuestLoadAndSync(t *testing.T) {
 	}
 	if h.IsSyncing() || count.Load() != 2 || !h.IsGuest() {
 		t.Fatal("guest sync did not stop cleanly")
+	}
+}
+
+// A guest's server sends the push rules only with the first sync.
+func TestLoadRestoresGuestPushRules(t *testing.T) {
+	h := newUnauthenticatedTestClient(t)
+	ctx := t.Context()
+	guest := &database.Account{UserID: "@guest:example.org", DeviceID: "DEV", HomeserverURL: "https://example.org", IsGuest: true}
+	if err := h.DB.Account.Put(ctx, guest); err != nil {
+		t.Fatal(err)
+	}
+	stored := jsontext.Value(`{"global":{"underride":[{"rule_id":".m.rule.message","default":true,"enabled":true,"actions":["notify"]}]}}`)
+	if _, err := h.DB.AccountData.Put(ctx, guest.UserID, event.AccountDataPushRules, stored); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Load(ctx, guest.UserID); err != nil {
+		t.Fatal(err)
+	}
+	if rules := h.PushRules.Load(); rules == nil || len(rules.Underride) != 1 {
+		t.Fatalf("push rules = %+v, want the stored ones", rules)
 	}
 }

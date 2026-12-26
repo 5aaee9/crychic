@@ -242,6 +242,9 @@ func (s *Service) convertRoom(r *database.Room, prev *state.Room) *state.Room {
 	if r.Bridge != nil {
 		out.Bridge = roomBridge(r.Bridge.Protocol)
 	}
+	if r.Tombstone != nil {
+		out.ReplacedBy = r.Tombstone.ReplacementRoom
+	}
 	return out
 }
 
@@ -339,10 +342,12 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 		// forwarded it.
 		p.Kind = state.PreviewEmote
 		p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Body, msg.FormattedBody))
+		p.FormattedBody = msg.FormattedBody
 		p.EmoteActorName = previewUserName(msg.Forward.SenderName, msg.Forward.Sender)
 	case msg.MsgType == string(event.MsgEmote):
 		p.Kind = state.PreviewEmote
 		p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Body, msg.FormattedBody))
+		p.FormattedBody = msg.FormattedBody
 		if !p.SenderSelf {
 			p.EmoteActorName = senderName
 		}
@@ -352,6 +357,7 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 		if body != "" {
 			p.Kind = state.PreviewText
 			p.Text = body
+			p.FormattedBody = msg.FormattedBody
 		}
 	}
 	return p

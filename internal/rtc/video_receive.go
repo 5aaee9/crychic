@@ -15,7 +15,6 @@ import (
 	"github.com/pion/rtp/codecs/av1/obu"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media/samplebuilder"
-	"github.com/thesyncim/govpx"
 	"image"
 	"slices"
 
@@ -201,6 +200,8 @@ func (k *call) sfuVideo(conn *sfuConn, track *webrtc.TrackRemote, pub *lksdk.Rem
 	if k.encrypted {
 		open := openVP8
 		switch codec {
+		case videoVP9:
+			open = openVP9
 		case videoH264:
 			open = e2ee.DecryptGCMH264SampleCustomCipher
 		case videoHEVC:
@@ -236,7 +237,7 @@ func (k *call) meshVideoTrack(v *videoFeed, pli func()) {
 	if v.Kind == state.CallStreamScreen {
 		source = "SCREEN_SHARE"
 	}
-	k.log().Info().Str("source", source).Str("codec", v.track.Codec().MimeType).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", false).Bool("muted", v.Muted).Msg("Video track subscribed")
+	k.log().Info().Str("source", source).Str("codec", v.track.Codec().MimeType).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", v.Encrypted).Bool("muted", v.Muted).Msg("Video track subscribed")
 	k.video.Lock()
 	k.registerVideoLocked(v)
 	k.addVideoLocked(v)
@@ -252,6 +253,8 @@ func videoSamples(codec videoCodec) *samplebuilder.SampleBuilder {
 		dep = &codecs.H264Packet{}
 	case videoHEVC:
 		dep = &codecs.H265Depacketizer{}
+	case videoVP9:
+		dep = &codecs.VP9Packet{}
 	case videoVP8:
 		dep = &codecs.VP8Packet{}
 	}
@@ -277,6 +280,9 @@ func videoKeyframe(codec videoCodec, data []byte, av1ReducedStill *bool) (keyfra
 		return false, false
 	}
 	switch codec {
+	case videoVP9:
+		// Frame marker 10, profile 0, show_existing_frame=0, frame_type=0.
+		return data[0]&0xfc == 0x80, false
 	case videoVP8:
 		return data[0]&1 == 0, false
 	case videoH264, videoHEVC:
@@ -388,8 +394,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 	samples := make(chan videoSample, 64)
 	readErr := make(chan error, 1)
 	go func() { readErr <- readVideoSamples(ctx, v.track, samples) }()
-	var dec *govpx.VP8Decoder
-	var hw *hardwareDecoder
+	var dec *videoDecoder
 	var mime string
 	var codec videoCodec
 	var av1ReducedStill bool
@@ -397,10 +402,6 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		if dec != nil {
 			dec.Close()
 			dec = nil
-		}
-		if hw != nil {
-			hw.Close()
-			hw = nil
 		}
 	}
 	defer closeDecoder()
@@ -419,7 +420,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		suppressed := el.suppressed
 		el.last = now
 		el.suppressed = 0
-		evt := k.log().Warn().Err(err).Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", decrypt != nil)
+		evt := k.log().Warn().Err(err).Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", v.Encrypted)
 		if suppressed > 0 {
 			evt = evt.Int("suppressed", suppressed)
 		}
@@ -429,7 +430,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		if !firstFrame {
 			firstFrame = true
 			b := img.Bounds()
-			k.log().Info().Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", decrypt != nil).Int("width", b.Dx()).Int("height", b.Dy()).Msg("First video frame decoded")
+			k.log().Info().Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", v.Encrypted).Int("width", b.Dx()).Int("height", b.Dy()).Msg("First video frame decoded")
 		}
 		k.showFrame(v, img)
 	}
@@ -448,22 +449,22 @@ loop:
 		if ctx.Err() != nil {
 			return
 		}
-		if sample.mime != mime {
+		if dec == nil || sample.mime != mime {
 			closeDecoder()
 			mime = sample.mime
 			needKey = true
 			av1ReducedStill = false
-			codec, _ = parseVideoCodec(mime)
-			var err error
-			if codec == videoVP8 {
-				dec, err = govpx.NewVP8Decoder(govpx.DecoderOptions{MaxWidth: 8192, MaxHeight: 8192})
-			} else {
-				hw, err = newHardwareDecoder(ctx, codec)
+			codec, ok = parseVideoCodec(mime)
+			if !ok {
+				return
 			}
+			var err error
+			dec, err = newVideoDecoder(codec)
 			if err != nil {
 				k.log().Warn().Err(err).Str("codec", mime).Msg("Video decoder unavailable")
 				return
 			}
+			k.log().Info().Interface("backend", dec.Backend()).Str("codec", mime).Msg("Video decoder opened")
 		}
 		member := k.videoMember(v)
 		if member == "" {
@@ -515,23 +516,12 @@ loop:
 				continue
 			}
 		}
-		if hw != nil {
-			img, err := hw.decode(data)
-			if err != nil {
-				fail(&decodeLog, err, "Video frame decode failed")
-			} else if img != nil {
-				needKey = false
-				show(img)
-			}
-			continue
-		}
-		if err := dec.Decode(data); err != nil {
+		img, err := dec.decode(data)
+		if err != nil {
 			fail(&decodeLog, err, "Video frame decode failed")
-			continue
-		}
-		needKey = false
-		if img, ok := dec.NextFrame(); ok {
-			show(rgbaFrame(img))
+		} else if img != nil {
+			needKey = false
+			show(img)
 		}
 	}
 	if err := <-readErr; err != nil && ctx.Err() == nil {

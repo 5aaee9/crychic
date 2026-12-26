@@ -1,13 +1,13 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package opus holds the Opus settings calls and voice messages use.
+// Package opus holds the Opus settings calls use.
 package opus
 
 import (
-	"fmt"
+	"time"
 
-	"github.com/thesyncim/gopus"
+	"github.com/nsgo-dev/nsgo-media/codec"
 )
 
 // Call audio is 48 kHz mono in 20 ms frames.
@@ -16,75 +16,51 @@ const (
 	Channels       = 1
 	ScreenChannels = 2
 	FrameSize      = SampleRate / 50
-	// MaxPacket bounds an encoded frame; RFC 6716 caps one at 1275 bytes.
-	MaxPacket = 1275
 )
 
 const (
 	callBitrate       = 32000
 	screenBitrate     = 96000
 	callExpectedLossP = 10
-	// messageBitrate keeps speech clear at 3 kB a second.
-	messageBitrate = 24000
 )
 
-// NewEncoder returns a VoIP encoder with in-band FEC and DTX on.
-func NewEncoder() (*gopus.Encoder, error) {
-	enc, err := gopus.NewEncoder(gopus.EncoderConfig{SampleRate: SampleRate, Channels: Channels, Application: gopus.ApplicationVoIP})
-	if err != nil {
-		return nil, err
-	}
-	if err := enc.SetBitrate(callBitrate); err != nil {
-		return nil, fmt.Errorf("opus bitrate: %w", err)
-	}
-	if err := enc.SetPacketLoss(callExpectedLossP); err != nil {
-		return nil, fmt.Errorf("opus packet loss: %w", err)
-	}
-	enc.SetFEC(true)
-	enc.SetDTX(true)
-	return enc, nil
-}
+// Encoder encodes one stream's 20 ms frames.
+type Encoder = codec.AudioEncoder
 
-// NewMessageEncoder returns a speech encoder for a recorded voice message.
-// A file loses no packets, so it carries no FEC, and it keeps silence as
-// sound rather than DTX gaps.
-func NewMessageEncoder() (*gopus.Encoder, error) {
-	enc, err := gopus.NewEncoder(gopus.EncoderConfig{SampleRate: SampleRate, Channels: Channels, Application: gopus.ApplicationVoIP})
-	if err != nil {
-		return nil, err
-	}
-	if err := enc.SetBitrate(messageBitrate); err != nil {
-		return nil, fmt.Errorf("opus bitrate: %w", err)
-	}
-	if err := enc.SetSignal(gopus.SignalVoice); err != nil {
-		return nil, fmt.Errorf("opus signal: %w", err)
-	}
-	return enc, nil
+// Decoder decodes one stream's packets.
+type Decoder = codec.AudioDecoder
+
+// NewEncoder returns a VoIP encoder with in-band FEC and DTX on.
+func NewEncoder() (*Encoder, error) {
+	return codec.NewAudioEncoder(codec.AudioEncoderConfig{
+		SampleRate: SampleRate, Channels: Channels, BitRate: callBitrate,
+		FrameDuration: 20 * time.Millisecond, Application: codec.Voice,
+		FEC: true, DTX: true, PacketLoss: callExpectedLossP,
+	})
 }
 
 // NewScreenEncoder returns a stereo encoder for shared system audio with
 // in-band FEC enabled and DTX off so quiet tails remain intact.
-func NewScreenEncoder() (*gopus.Encoder, error) {
-	enc, err := gopus.NewEncoder(gopus.EncoderConfig{SampleRate: SampleRate, Channels: ScreenChannels, Application: gopus.ApplicationAudio})
-	if err != nil {
+func NewScreenEncoder() (*Encoder, error) {
+	return codec.NewAudioEncoder(codec.AudioEncoderConfig{
+		SampleRate: SampleRate, Channels: ScreenChannels, BitRate: screenBitrate,
+		FrameDuration: 20 * time.Millisecond, Application: codec.Music,
+		FEC: true, PacketLoss: callExpectedLossP,
+	})
+}
+
+// Encode encodes one frame of FrameSize samples a channel into a packet;
+// DTX may leave it empty.
+func Encode(enc *Encoder, samples []float32) ([]byte, error) {
+	packets, err := enc.Encode(samples)
+	if err != nil || len(packets) == 0 {
 		return nil, err
 	}
-	if err := enc.SetBitrate(screenBitrate); err != nil {
-		return nil, fmt.Errorf("opus screen bitrate: %w", err)
-	}
-	if err := enc.SetPacketLoss(callExpectedLossP); err != nil {
-		return nil, fmt.Errorf("opus screen packet loss: %w", err)
-	}
-	enc.SetFEC(true)
-	return enc, nil
+	return packets[0].Data, nil
 }
 
-// NewDecoder returns a decoder for call audio.
-func NewDecoder() (*gopus.Decoder, error) {
-	return gopus.NewDecoder(gopus.DefaultDecoderConfig(SampleRate, Channels))
-}
-
-// NewScreenDecoder returns a stereo decoder for shared system audio.
-func NewScreenDecoder() (*gopus.Decoder, error) {
-	return gopus.NewDecoder(gopus.DefaultDecoderConfig(SampleRate, ScreenChannels))
+// NewDecoder returns a decoder giving channels channels at SampleRate,
+// which recovers lost packets from FEC (Decoder.DecodeLost).
+func NewDecoder(channels int) (*Decoder, error) {
+	return codec.NewAudioDecoder(codec.AudioDecoderConfig{SampleRate: SampleRate, Channels: channels})
 }

@@ -221,12 +221,7 @@ func (a *App) detailsTopic(cx *core.Scope, topic string) core.Node {
 // representation when present, falling back to Markdown/plain text).
 func (a *App) detailsRichTopic(cx *core.Scope, topic matrix.RoomTopic) core.Node {
 	p := a.roles()
-	var doc textview.Document
-	if strings.TrimSpace(topic.HTML) != "" {
-		doc = readableDocumentColors(rewriteDocumentLinks(normalizeTopicDocument(textview.ParseHTML(topic.HTML))), p.View, p.Text)
-	} else {
-		doc = rewriteDocumentLinks(normalizeTopicDocument(textview.ParseWith(topic.Plain, textview.Options{NoHTML: true})))
-	}
+	doc := topicDocument(topic, p.View, p.Text)
 	hoveredLink := core.NewSignal(cx, "")
 	return a.adwLinkContextMenu(cx, textview.TextView{
 		Document: doc,

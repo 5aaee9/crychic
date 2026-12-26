@@ -13,26 +13,26 @@ func TestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dec, err := NewDecoder()
+	defer enc.Close()
+	dec, err := NewDecoder(Channels)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer dec.Close()
 
 	pcm := make([]float32, FrameSize)
-	out := make([]float32, FrameSize)
-	packet := make([]byte, MaxPacket)
 	var energy float64
 	for frame := range 25 {
 		for i := range pcm {
 			pcm[i] = float32(0.5 * math.Sin(2*math.Pi*440*float64(frame*FrameSize+i)/SampleRate))
 		}
-		n, err := enc.Encode(pcm, packet)
-		if err != nil || n == 0 {
-			t.Fatalf("encode: %d %v", n, err)
+		packet, err := Encode(enc, pcm)
+		if err != nil || len(packet) == 0 {
+			t.Fatalf("encode: %d %v", len(packet), err)
 		}
-		got, err := dec.Decode(packet[:n], out)
-		if err != nil || got != FrameSize {
-			t.Fatalf("decode: %d %v", got, err)
+		out, err := dec.Decode(packet)
+		if err != nil || len(out) != FrameSize {
+			t.Fatalf("decode: %d %v", len(out), err)
 		}
 		if frame > 5 {
 			for _, s := range out {
@@ -43,7 +43,8 @@ func TestRoundTrip(t *testing.T) {
 	if energy/float64(19*FrameSize) < 0.05 {
 		t.Fatalf("decoded tone too quiet: %f", energy)
 	}
-	if got, err := dec.Decode(nil, out); err != nil || got != FrameSize {
-		t.Fatalf("concealment: %d %v", got, err)
+	out, err := dec.DecodeLost(nil, FrameSize)
+	if err != nil || len(out) != FrameSize {
+		t.Fatalf("concealment: %d %v", len(out), err)
 	}
 }

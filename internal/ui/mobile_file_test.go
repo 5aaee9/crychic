@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -47,7 +48,7 @@ func TestMobileDownloadsStayInAppCacheAndShare(t *testing.T) {
 	item := a.makeDownloadItem("!r:example.org", "note.txt", "text/plain")
 	item.MXC = "mxc://example.org/note"
 	app.Post(func() {
-		a.runDownload(item, func(dir string, _ func(int64, int64)) (string, error) {
+		a.runDownload(item, func(_ context.Context, dir string, _ func(int64, int64)) (string, error) {
 			gotDir = dir
 			if err := os.MkdirAll(dir, 0o755); err != nil {
 				return "", err

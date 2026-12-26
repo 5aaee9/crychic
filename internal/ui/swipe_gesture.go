@@ -277,7 +277,7 @@ func (s *horizontalSwipe) OnPan(ev core.PanEvent) {
 // WheelActivation returns the touchpad wheel activation filter for this swipe.
 func (s *horizontalSwipe) WheelActivation() core.WheelActivation {
 	return core.WheelActivation{
-		TouchpadOnly:       true,
+		Source:             core.WheelTouchpad,
 		MinHorizontalRatio: s.cfg.MinHorizRatio,
 	}
 }

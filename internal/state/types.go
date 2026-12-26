@@ -146,6 +146,9 @@ type Room struct {
 	// SpaceOrder is the space's valid MSC3230 order when HasSpaceOrder is set.
 	SpaceOrder    string
 	HasSpaceOrder bool
+	// ReplacedBy is the room that replaced this one in an upgrade, as its
+	// m.room.tombstone names it, empty when it was not replaced.
+	ReplacedBy id.RoomID
 }
 
 // IsDirect reports whether r is a two-person private message room: tagged in
@@ -353,6 +356,7 @@ type MessagePreview struct {
 	SenderName     string // empty for DM or status previews; raw display name otherwise
 	EmoteActorName string // actor name for m.emote previews (when SenderSelf is false)
 	Text           string // plain text body, filename, or emote body
+	FormattedBody  string // set only when formatted HTML carries inline rich preview content (such as math)
 	Status         *Message
 	// Forwarded marks a preview of an MSC4553 forward. Its emote is the
 	// original sender's: EmoteActorName, or a generic actor when empty.
@@ -1120,4 +1124,7 @@ type SearchHit struct {
 	// those words marked. It is nil for a hit found without a query.
 	Snippet   []search.Part
 	Timestamp time.Time
+	// Partial says the message has only some of the words searched for, or
+	// the characters of each inside other words.
+	Partial bool
 }

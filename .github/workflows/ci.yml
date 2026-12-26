@@ -14,10 +14,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
   guards:
     runs-on: ubuntu-latest
@@ -29,66 +25,74 @@ jobs:
           persist-credentials: false
       - run: scripts/ci/branch-guard
 
+  # A newer push to the same ref cancels the build jobs of older runs. The publishing jobs queue instead, so a push never interrupts a release.
   checks:
     uses: ./.github/workflows/checks.yml
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-checks
+      cancel-in-progress: true
+    secrets:
+      ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
 
   # Main publishes a Canary only when its outputs differ from the canary branch.
   gate:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-gate
+      cancel-in-progress: true
     outputs:
       changed: ${{ steps.gate.outputs.changed }}
-      base: ${{ steps.canary.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Fetch the canary branch
-        id: canary
-        run: |
-          if git ls-remote --exit-code --heads origin canary; then
-            git fetch --depth=1 origin +refs/heads/canary:refs/remotes/origin/canary
-            echo "sha=$(git rev-parse origin/canary)" >> "$GITHUB_OUTPUT"
-          fi
-      # Each run stores its own outputs, so the next run evaluates only its HEAD.
-      - if: steps.canary.outputs.sha
-        uses: actions/cache/restore@v6
-        with:
-          path: gate-cache/${{ steps.canary.outputs.sha }}.json
-          key: gate-${{ steps.canary.outputs.sha }}-${{ hashFiles('scripts/ci/outputs.nix') }}
       - uses: ./.github/actions/setup-nix
       - id: gate
-        env:
-          FORCE: ${{ inputs.force }}
-          GATE_CACHE: gate-cache
-        run: scripts/ci/gate
-      - if: hashFiles(format('gate-cache/{0}.json', github.sha)) != ''
-        uses: actions/cache/save@v6
+        uses: ./.github/actions/gate
         with:
-          path: gate-cache/${{ github.sha }}.json
-          key: gate-${{ github.sha }}-${{ hashFiles('scripts/ci/outputs.nix') }}
+          force: ${{ inputs.force }}
 
   # Pull requests build the package as a check; main pushes it to Cachix for the canary branch.
   package:
     needs: gate
     if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.gate.outputs.changed == 'true') }}
     uses: ./.github/workflows/package.yml
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-package
+      cancel-in-progress: true
     secrets:
+      ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
   dist:
     needs: gate
     if: needs.gate.outputs.changed == 'true'
     uses: ./.github/workflows/dist.yml
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-dist
+      cancel-in-progress: true
+    secrets:
+      ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
+
+  nsgo:
+    needs: gate
+    if: needs.gate.outputs.changed == 'true'
+    uses: ./.github/workflows/nsgo.yml
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}-nsgo
+      cancel-in-progress: true
 
   canary:
-    needs: [guards, checks, gate, package, dist]
+    needs: [guards, checks, gate, package, dist, nsgo]
     if: needs.gate.outputs.changed == 'true'
     runs-on: ubuntu-latest
     # Shares the feed lock with release.yml because tagged releases can promote into canary.yaml.
     concurrency:
       group: update-feeds
       queue: max
+    outputs:
+      published: ${{ steps.gate.outputs.changed }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -96,11 +100,24 @@ jobs:
       - uses: ./.github/actions/setup-nix
         with:
           reclaim-disk: true
-      - uses: ./.github/actions/import-dist
-      # The publisher's closure holds every package, so the hook must not upload it.
-      - run: nix run --print-build-logs --option post-build-hook "" .#publish-release -- --print-path > publisher
-      - run: git log -1 --format='%s' > notes.md
+      # Another run may have published since this run's gate, so decide again under the feed lock.
+      - id: gate
+        uses: ./.github/actions/gate
+        with:
+          force: ${{ inputs.force }}
+      - if: steps.gate.outputs.changed == 'true'
+        uses: ./.github/actions/import-dist
+      - if: steps.gate.outputs.changed == 'true'
+        uses: ./.github/actions/import-nsgo
+        with:
+          path: ${{ needs.nsgo.outputs.path }}
+          public-key: ${{ needs.nsgo.outputs.public-key }}
+      - if: steps.gate.outputs.changed == 'true'
+        run: nix run --print-build-logs .#publish-release -- --print-path > publisher
+      - if: steps.gate.outputs.changed == 'true'
+        run: git log -1 --format='%s' > notes.md
       - name: Publish Canary release
+        if: steps.gate.outputs.changed == 'true'
         env:
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
           ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
@@ -112,23 +129,26 @@ jobs:
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
         run: '"$(cat publisher)" publish notes.md'
-      - uses: actions/create-github-app-token@v3
+      - if: steps.gate.outputs.changed == 'true'
+        uses: actions/create-github-app-token@v3
         id: app-token
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
           permission-contents: write
       # Cachix already has this commit's package, so flake users on canary get a cached build.
-      # Only crychic-ci[bot] may move canary. The lease rejects the push if canary moved after the gate compared against it.
+      # Only crychic-ci[bot] may move canary. The lease rejects the push if canary moved after the gate above compared against it.
       - name: Sync the canary branch
+        if: steps.gate.outputs.changed == 'true'
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          BASE: ${{ needs.gate.outputs.base }}
+          BASE: ${{ steps.gate.outputs.base }}
         run: git push --force-with-lease="refs/heads/canary:$BASE" "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA:refs/heads/canary"
 
   # F-Droid and Homebrew point at the files the canary job uploads.
   repositories:
     needs: canary
+    if: needs.canary.outputs.published == 'true'
     uses: ./.github/workflows/repositories.yml
     secrets:
       APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}

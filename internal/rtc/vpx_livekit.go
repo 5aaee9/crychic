@@ -18,12 +18,17 @@ func vp8Header(frame []byte) int {
 	return 3
 }
 
-var errShortVP8 = errors.New("invalid LiveKit VP8 frame")
+var errShortVPX = errors.New("invalid LiveKit VPx frame")
 
 func sealVP8(frame []byte, kid uint8, block cipher.Block) ([]byte, error) {
-	n := vp8Header(frame)
+	return sealVPX(frame, kid, block, vp8Header(frame))
+}
+func sealVP9(frame []byte, kid uint8, block cipher.Block) ([]byte, error) {
+	return sealVPX(frame, kid, block, 0)
+}
+func sealVPX(frame []byte, kid uint8, block cipher.Block, n int) ([]byte, error) {
 	if len(frame) <= n {
-		return nil, errShortVP8
+		return nil, errShortVPX
 	}
 	g, err := cipher.NewGCM(block)
 	if err != nil {
@@ -38,14 +43,18 @@ func sealVP8(frame []byte, kid uint8, block cipher.Block) ([]byte, error) {
 	return append(out, byte(len(iv)), kid), nil
 }
 func openVP8(frame, _ []byte, block cipher.Block) ([]byte, error) {
+	return openVPX(frame, block, vp8Header(frame))
+}
+func openVP9(frame, _ []byte, block cipher.Block) ([]byte, error) { return openVPX(frame, block, 0) }
+func openVPX(frame []byte, block cipher.Block, n int) ([]byte, error) {
 	g, err := cipher.NewGCM(block)
 	if err != nil {
 		return nil, err
 	}
-	n := vp8Header(frame)
+
 	end := len(frame) - 2 - g.NonceSize()
 	if end <= n+g.Overhead() || int(frame[len(frame)-2]) != g.NonceSize() {
-		return nil, errShortVP8
+		return nil, errShortVPX
 	}
 	out := make([]byte, n, end-g.Overhead())
 	copy(out, frame[:n])

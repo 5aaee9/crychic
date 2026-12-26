@@ -45,6 +45,7 @@ type Presence struct {
 	log    zerolog.Logger
 
 	idle       atomic.Bool
+	unattended atomic.Bool
 	pollMu     sync.Mutex
 	pollCancel context.CancelFunc
 	pollDone   chan struct{}
@@ -111,8 +112,15 @@ func presenceFor(mode config.PresenceMode, idle bool) event.Presence {
 	return event.PresenceOnline
 }
 
+// SetUnattended has the device sync without counting as online, as nobody is
+// using it.
+func (s *Presence) SetUnattended() { s.unattended.Store(true) }
+
 // Desired is the presence this device should have now.
 func (s *Presence) Desired() event.Presence {
+	if s.unattended.Load() {
+		return event.PresenceOffline
+	}
 	return presenceFor(s.prefs().Get().PresenceMode, s.idle.Load())
 }
 

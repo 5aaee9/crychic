@@ -146,7 +146,7 @@ func (a *App) finishOpenRoom(reason string) {
 // Mobile soft keyboards open on text focus, so opening a room there keeps the
 // composer unfocused until the user taps it.
 func (a *App) requestComposerFocus() {
-	if a.composerFocus == nil || a.selectedRoom.GetUntracked() == "" || a.isSelectedRoomReadOnly() {
+	if a.composerFocus == nil || a.selectedRoom.GetUntracked() == "" || a.selectedRoomComposerHidden() {
 		return
 	}
 	if a.mobilePlatform() {

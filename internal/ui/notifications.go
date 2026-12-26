@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"strings"
 	"sync"
@@ -145,67 +146,83 @@ func (a *App) OnNotification(n matrix.Notification) {
 				return
 			}
 		}
-		title, body := notificationText(locales.For(cx), n, prefs.ShowContent)
-		if a.accountCount() > 1 && n.AccountID != "" {
-			label := n.AccountDisplayName
-			if label == "" {
-				label = string(n.AccountUserID)
-			}
-			if label != "" {
-				title = title + " (" + label + ")"
-			}
-		}
-		notifID := notificationIDOf(n)
 		if n.ThreadRoot != "" {
 			a.notifications.addThread(accountRoomKey{accountID: n.AccountID, roomID: n.RoomID}, n.ThreadRoot)
 		}
-		notif := core.Notification{
-			ID:     notifID,
-			Title:  title,
-			Body:   body,
-			Silent: !n.Sound || !prefs.Sound,
-			Actions: []core.NotificationAction{
-				{ID: notificationActionMarkRead, Title: locales.NotifActionMarkRead(cx)},
-			},
-		}
+		notif := systemNotification(locales.For(cx), n, prefs, a.accountCount() > 1)
 		svc := a.accountService(n.AccountID)
-		var iconRef, imageRef media.Ref
-		if prefs.ShowContent && svc != nil {
-			if n.AvatarMXC != "" && cx.Env().CanNotificationIcon() {
-				iconRef = avatarMediaRef(n.AvatarMXC)
-			}
-			if n.Picture.MXC != "" && cx.Env().CanNotificationImage() {
-				imageRef = n.Picture
-			}
+		icon, picture := notificationImages(n, prefs)
+		if svc == nil || !cx.Env().CanNotificationIcon() {
+			icon = media.Ref{}
 		}
-		if iconRef.MXC == "" && imageRef.MXC == "" {
-			a.notifications.dropPending(notifID)
+		if svc == nil || !cx.Env().CanNotificationImage() {
+			picture = media.Ref{}
+		}
+		if icon.MXC == "" && picture.MXC == "" {
+			a.notifications.dropPending(notif.ID)
 			_ = cx.ShowNotification(notif, nil)
 			return
 		}
-		seq := a.notifications.awaitImages(notifID)
+		seq := a.notifications.awaitImages(notif.ID)
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), notificationImageWait)
-			var wg sync.WaitGroup
-			fetch := func(ref media.Ref, dst *core.ImageSource) {
-				if ref.MXC != "" {
-					wg.Go(func() {
-						mi, _ := svc.Media().Fetch(ctx, ref)
-						*dst = mediaImageSource(mi)
-					})
-				}
-			}
-			fetch(iconRef, &notif.Icon)
-			fetch(imageRef, &notif.Image)
-			wg.Wait()
-			cancel()
+			addNotificationImages(&notif, svc, icon, picture)
 			cx.Post(func() {
-				if a.notifications.finishImages(notifID, seq) {
+				if a.notifications.finishImages(notif.ID, seq) {
 					_ = cx.ShowNotification(notif, nil)
 				}
 			})
 		}()
 	})
+}
+
+// systemNotification is n as the system shows it under prefs, without its
+// pictures. With several accounts signed in its title names n's.
+func systemNotification(msgs locales.Messages, n matrix.Notification, prefs config.NotificationPrefs, severalAccounts bool) core.Notification {
+	title, body := notificationText(msgs, n, prefs.ShowContent)
+	if label := cmp.Or(n.AccountDisplayName, string(n.AccountUserID)); severalAccounts && n.AccountID != "" && label != "" {
+		title += " (" + label + ")"
+	}
+	return core.Notification{
+		ID:     notificationIDOf(n),
+		Title:  title,
+		Body:   body,
+		Silent: !n.Sound || !prefs.Sound,
+		Actions: []core.NotificationAction{
+			{ID: notificationActionMarkRead, Title: msgs.NotifActionMarkRead()},
+		},
+	}
+}
+
+// notificationImages names the images n shows under prefs: its sender's
+// avatar and the picture its message shares, each zero for none.
+func notificationImages(n matrix.Notification, prefs config.NotificationPrefs) (icon, picture media.Ref) {
+	if !prefs.ShowContent {
+		return media.Ref{}, media.Ref{}
+	}
+	if n.AvatarMXC != "" {
+		icon = avatarMediaRef(n.AvatarMXC)
+	}
+	return icon, n.Picture
+}
+
+// addNotificationImages fetches the sender's avatar and the shared picture
+// into notif, each unless its ref is zero. One that does not arrive within
+// notificationImageWait is left out.
+func addNotificationImages(notif *core.Notification, svc *matrix.Service, icon, picture media.Ref) {
+	ctx, cancel := context.WithTimeout(context.Background(), notificationImageWait)
+	defer cancel()
+	var wg sync.WaitGroup
+	fetch := func(ref media.Ref, dst *core.ImageSource) {
+		if ref.MXC != "" {
+			wg.Go(func() {
+				mi, _ := svc.Media().Fetch(ctx, ref)
+				*dst = mediaImageSource(mi)
+			})
+		}
+	}
+	fetch(icon, &notif.Icon)
+	fetch(picture, &notif.Image)
+	wg.Wait()
 }
 
 // closeNotification closes the notification with notificationID, also one
@@ -620,7 +637,7 @@ func (a *App) showBadge(cx *core.Scope) {
 			rooms := a.accountPrefs().RoomNotifyOverrides()
 			a.store.WithRLock(func(st *state.Store) {
 				for roomID, r := range st.Rooms {
-					if !r.IsSpace && rooms[string(roomID)] != config.RoomNotifyOff {
+					if !r.IsSpace && !st.HiddenByUpgradeLocked(r) && rooms[string(roomID)] != config.RoomNotifyOff {
 						count += r.UnreadHighlights
 					}
 				}

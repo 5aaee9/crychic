@@ -244,6 +244,7 @@ type accountPreferenceState struct {
 	spaceSectionRev            *core.Signal[uint64]
 	publicRoomSearchRev        *core.Signal[uint64]
 	notifyPrefs                *core.Memo[config.NotificationPrefs]
+	push                       pushRegistrations
 	recentReactions            *core.Memo[[]string]
 	presenceMode               *core.Memo[config.PresenceMode]
 	autoAwayMinutes            *core.Memo[int]

@@ -24,6 +24,9 @@ type composerState struct {
 	// thread returns the root of the thread the composer posts into; nil for
 	// the main timeline's composer.
 	thread func() id.EventID
+	// onSent brings the timeline the composer posts into to its new
+	// message, set by the composer view; nil until the view is built.
+	onSent func(id.RoomID)
 	// linkPreview is the preview a send bundles, set by the composer view.
 	linkPreview func() *event.BeeperLinkPreview
 	// dismissedPreview is the link whose preview the user removed.

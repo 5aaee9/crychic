@@ -110,7 +110,9 @@ func (s *Service) LoadLocal(ctx context.Context) error {
 			st.Account.Verified = s.client.VerificationState.IsVerified || acc.NextBatch != "" || s.client.HasLocalVerificationSecrets(ctx)
 		})
 		s.loadInitialFromDB(ctx)
-		s.prewarmVisibleAvatars(ctx)
+		if !s.unattended {
+			s.prewarmVisibleAvatars(ctx)
+		}
 	}
 	return nil
 }
@@ -186,11 +188,13 @@ func (s *Service) Start(ctx context.Context) error {
 			if !loaded {
 				s.loadInitialFromDB(ctx)
 			}
-			if !s.IsGuest() {
+			if !s.IsGuest() && !s.unattended {
 				s.presence.Start(ctx)
 			}
 		}()
-		go s.caps.Fetch(ctx)
+		if !s.unattended {
+			go s.caps.Fetch(ctx)
+		}
 	}
 	return nil
 }
@@ -356,7 +360,9 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 		s.trust.LoadKeyBackup(ctx)
 	}
 	s.loadRevealedMedia(ctx)
-	go s.caps.Fetch(ctx)
+	if !s.unattended {
+		go s.caps.Fetch(ctx)
+	}
 	s.mu.Lock()
 	s.initialLoaded = true
 	s.mu.Unlock()
@@ -370,7 +376,9 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 		return found
 	})
 	s.notify()
-	s.scheduleHistoryPrune()
+	if !s.unattended {
+		s.scheduleHistoryPrune()
+	}
 }
 
 // Stop gracefully flushes pending read positions, stops sync loops, and closes the database.
@@ -415,6 +423,8 @@ func (s *Service) resumed(proxyChanged bool) {
 	if s == nil {
 		return
 	}
-	s.maybePruneHistoryOnResume()
+	if !s.unattended {
+		s.maybePruneHistoryOnResume()
+	}
 	s.conn.Resume(proxyChanged)
 }

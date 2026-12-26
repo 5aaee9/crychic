@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -19,7 +20,7 @@ func TestImagePackDownloadRunsAfterDialogCloses(t *testing.T) {
 	var savedTo string
 	driver.Post(func() {
 		a.downloadsOpen.Set(true)
-		a.runDownload(item, func(dir string, progress func(int64, int64)) (string, error) {
+		a.runDownload(item, func(_ context.Context, dir string, progress func(int64, int64)) (string, error) {
 			savedTo = dir
 			progress(1, 2)
 			<-release

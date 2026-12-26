@@ -7,7 +7,6 @@ import (
 	"container/list"
 	"context"
 	"os"
-	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -230,15 +229,6 @@ func (h *mediaHandle) View(spec mediaViewSpec) core.Node {
 	return h.a.pictureView(h.Current, spec, empty)
 }
 
-// imageFadeDuration overrides nsgo Android's 300ms default fade-in for images
-// (where FadeDuration == 0 falls back to 300ms) while keeping 0 on other platforms.
-func imageFadeDuration() time.Duration {
-	if runtime.GOOS == "android" {
-		return 40 * time.Millisecond
-	}
-	return 0
-}
-
 // pictureView draws the picture current returns, or empty while there is
 // none: an SVG drawn to pixels at its box's size (vectorPixelsView), anything
 // else as an image. Only the lightbox draws SVG as vectors, for zooming.
@@ -256,9 +246,8 @@ func (a *App) pictureView(current func() *media.Image, spec mediaViewSpec, empty
 		return core.Image{
 			SourceFunc: func() core.ImageSource { return mediaImageSource(raster()) },
 			// A still picture's bytes may hold an animation it does not play.
-			StillFunc:    func() bool { mi := raster(); return mi != nil && mi.Still != nil },
-			ResizeMode:   spec.Fit,
-			FadeDuration: imageFadeDuration(),
+			StillFunc:  func() bool { mi := raster(); return mi != nil && mi.Still != nil },
+			ResizeMode: spec.Fit,
 			StyleFunc: func() core.Style {
 				st := spec.Style
 				if raster() == nil {

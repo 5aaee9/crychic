@@ -47,4 +47,29 @@ func TestBuildTextContent(t *testing.T) {
 	if strings.Contains(htmlIn.FormattedBody, "<script>") {
 		t.Fatalf("raw HTML should not pass through unescaped: %q", htmlIn.FormattedBody)
 	}
+
+	// Inline and display TeX math expand to MSC2191 data-mx-maths HTML while
+	// keeping original TeX in Body and leaving currency / code spans untouched.
+	inlineMath := BuildTextContentFull("Energy $E = m_0 c^2$ here", true, nil, nil)
+	if inlineMath.Body != "Energy $E = m_0 c^2$ here" {
+		t.Fatalf("inline math Body = %q", inlineMath.Body)
+	}
+	if !strings.Contains(inlineMath.FormattedBody, `<span data-mx-maths="E = m_0 c^2"><code>E = m_0 c^2</code></span>`) {
+		t.Fatalf("inline math FormattedBody = %q", inlineMath.FormattedBody)
+	}
+
+	displayMath := BuildTextContentFull("$$\n\\int_0^1 x\\,dx\n$$", true, nil, nil)
+	if !strings.Contains(displayMath.FormattedBody, `<div data-mx-maths="\int_0^1 x\,dx"><code>\int_0^1 x\,dx</code></div>`) {
+		t.Fatalf("display math FormattedBody = %q", displayMath.FormattedBody)
+	}
+
+	currency := BuildTextContentFull("Costs $5 to $10", true, nil, nil)
+	if currency.Format != "" || strings.Contains(currency.FormattedBody, "data-mx-maths") {
+		t.Fatalf("currency should not trigger math: Format=%q FormattedBody=%q", currency.Format, currency.FormattedBody)
+	}
+
+	codeMath := BuildTextContentFull("Use `$x^2$` literally", true, nil, nil)
+	if strings.Contains(codeMath.FormattedBody, "data-mx-maths") {
+		t.Fatalf("code span should not trigger math: %q", codeMath.FormattedBody)
+	}
 }

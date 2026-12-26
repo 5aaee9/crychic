@@ -47,7 +47,8 @@ let
   androidNDK =
     (pkgsBuildBuild.androidenv.composeAndroidPackages {
       includeNDK = true;
-      ndkVersion = stdenv.cc.version;
+      # stdenv.cc.version is the bundled Clang's; the unwrapped bintools carry the NDK's.
+      ndkVersion = stdenv.cc.bintools.bintools.version;
     }).ndk-bundle;
 in
 buildGoModule (finalAttrs: {

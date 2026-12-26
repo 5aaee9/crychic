@@ -8,6 +8,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/dragdrop"
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/mobile"
@@ -311,16 +312,24 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 							return formatRoomSubtitle(matrix.TopicSubtitle(r.Topic, r.TopicHTML)) != ""
 						},
 						Then: func(cx *core.Scope) core.Node {
-							return core.Text{
-								ContentFunc: func() string {
+							return a.previewTextView(
+								func() textview.Document {
 									r := currentRoom()
-									return formatRoomSubtitle(matrix.TopicSubtitle(r.Topic, r.TopicHTML))
+									p := a.roles()
+									doc := flattenDocument(topicDocument(matrix.RoomTopic{Plain: r.Topic, HTML: r.TopicHTML}, p.View, p.TextMuted))
+									if len(doc.Blocks) > 0 {
+										return doc
+									}
+									return textview.Document{Blocks: []textview.Block{textview.Paragraph{
+										Content: []textview.Inline{textview.Text{Text: formatRoomSubtitle(matrix.TopicSubtitle(r.Topic, r.TopicHTML))}},
+									}}}
 								},
-								MaxLines: 1,
-								StyleFunc: func() core.Style {
+								1,
+								func() core.Style {
 									return core.Style{FontSize: uiPt(headerSubSize), Color: a.roles().TextMuted}
 								},
-							}
+								uiPt(16),
+							)
 						},
 					},
 				},

@@ -19,19 +19,27 @@ jobs:
 
     checks:
         uses: ./.github/workflows/checks.yml
+        secrets:
+            ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
 
     package:
         needs: [guards, checks]
         uses: ./.github/workflows/package.yml
         secrets:
+            ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
             CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
     dist:
         uses: ./.github/workflows/dist.yml
+        secrets:
+            ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
+
+    nsgo:
+        uses: ./.github/workflows/nsgo.yml
 
     # Releases rewrite the feeds one at a time. A queued tag must not be displaced.
     release:
-        needs: [guards, checks, dist]
+        needs: [guards, checks, dist, nsgo]
         outputs:
             in_feed: ${{ steps.publish.outputs.offered }}
             targets: ${{ steps.targets.outputs.targets }}
@@ -49,8 +57,11 @@ jobs:
               with:
                   reclaim-disk: true
             - uses: ./.github/actions/import-dist
-            # The publisher's closure holds every package, so the hook must not upload it.
-            - run: nix run --print-build-logs --option post-build-hook "" .#publish-release -- --print-path > publisher
+            - uses: ./.github/actions/import-nsgo
+              with:
+                  path: ${{ needs.nsgo.outputs.path }}
+                  public-key: ${{ needs.nsgo.outputs.public-key }}
+            - run: nix run --print-build-logs .#publish-release -- --print-path > publisher
             - name: Resolve promotion targets
               id: targets
               run: |

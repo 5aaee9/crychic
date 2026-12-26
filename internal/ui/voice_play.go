@@ -5,15 +5,14 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"math"
-	"os"
-	"path/filepath"
 	"slices"
+	"strconv"
 	"time"
 
 	"crychic/internal/matrix/media"
 
-	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -26,8 +25,26 @@ import (
 	"crychic/internal/voicemsg"
 )
 
-// voicePlayState is the voice message the app plays. One plays at a time,
-// so starting another stops it.
+var audioPlaybackRates = []float64{1, 1.5, 2}
+
+func nextAudioPlaybackRate(cur float64) float64 {
+	for i, r := range audioPlaybackRates {
+		if math.Abs(cur-r) < 0.01 {
+			return audioPlaybackRates[(i+1)%len(audioPlaybackRates)]
+		}
+	}
+	return audioPlaybackRates[0]
+}
+
+func formatPlaybackRate(r float64) string {
+	if r <= 0 {
+		r = 1
+	}
+	return strconv.FormatFloat(r, 'f', -1, 64) + "x"
+}
+
+// voicePlayState is the inline voice or audio message the app plays. One plays
+// at a time, so starting another stops it.
 type voicePlayState struct {
 	// key names the message, by voicePlayKey.
 	key      string
@@ -35,20 +52,23 @@ type voicePlayState struct {
 	playing  bool
 	position time.Duration
 	duration time.Duration
-	// waveform is measured from the audio when the message carries none.
+	rate     float64
+	// waveform is measured from the audio when a voice message carries none.
 	waveform []int
 }
 
 func (s voicePlayState) equal(o voicePlayState) bool {
 	return s.key == o.key && s.loading == o.loading && s.playing == o.playing &&
-		s.position == o.position && s.duration == o.duration && slices.Equal(s.waveform, o.waveform)
+		s.position == o.position && s.duration == o.duration &&
+		s.rate == o.rate && slices.Equal(s.waveform, o.waveform)
 }
 
-// voicePlayer is the app's one voice message player.
+// voicePlayer is the app's one inline audio/voice message player.
 type voicePlayer struct {
-	state  *core.Signal[voicePlayState]
-	player *audio.Player
-	cancel context.CancelFunc
+	state     *core.Signal[voicePlayState]
+	voiceRate *core.Signal[float64]
+	player    *audioPlayer
+	cancel    context.CancelFunc
 }
 
 // voicePlayKey names m while it plays; a message being sent has no event ID
@@ -66,14 +86,33 @@ func isVoiceMessage(m *state.Message) bool {
 	return m != nil && !m.IsRedacted && m.IsVoice && m.MediaMXC != "" && m.MsgType == string(event.MsgAudio) && playsMedia(m)
 }
 
+// isAudioFileMessage reports whether m is a non-voice audio attachment this
+// machine may play inline; unplayable audio falls back to a file card.
+func isAudioFileMessage(m *state.Message) bool {
+	return m != nil && !m.IsRedacted && !m.IsVoice && m.MediaMXC != "" && m.MsgType == string(event.MsgAudio) && playsMedia(m)
+}
+
+// isInlineAudioMessage reports whether m renders as an inline audio player
+// (either a voice message card or an audio file card).
+func isInlineAudioMessage(m *state.Message) bool {
+	return isVoiceMessage(m) || isAudioFileMessage(m)
+}
+
 func (a *App) voicePlayback() *voicePlayer {
 	if a.voicePlay == nil {
-		a.voicePlay = &voicePlayer{state: core.NewSignalFunc(a.rootCx, voicePlayState{}, voicePlayState.equal)}
+		p := &voicePlayer{
+			state:     core.NewSignalFunc(a.rootCx, voicePlayState{}, voicePlayState.equal),
+			voiceRate: core.NewSignal(a.rootCx, 1.0),
+		}
+		if a.rootCx != nil {
+			a.rootCx.Cleanup(p.stop)
+		}
+		a.voicePlay = p
 	}
 	return a.voicePlay
 }
 
-// stop stops and forgets the playing voice message.
+// stop stops and forgets the playing audio message.
 func (p *voicePlayer) stop() {
 	if p.cancel != nil {
 		p.cancel()
@@ -95,6 +134,33 @@ func (p *voicePlayer) update(key string, fn func(*voicePlayState)) {
 	p.state.Set(s)
 }
 
+// cycleAudioRate advances playback speed for m across 1x, 1.5x, and 2x.
+// Voice messages remember the chosen speed across clips during the session.
+func (a *App) cycleAudioRate(m *state.Message) {
+	if !isInlineAudioMessage(m) {
+		return
+	}
+	p := a.voicePlayback()
+	key := voicePlayKey(m)
+	s := p.state.GetUntracked()
+	cur := 1.0
+	if s.key == key && s.rate > 0 {
+		cur = s.rate
+	} else if m.IsVoice {
+		cur = p.voiceRate.GetUntracked()
+	}
+	next := nextAudioPlaybackRate(cur)
+	if m.IsVoice {
+		p.voiceRate.Set(next)
+	}
+	if s.key == key {
+		if p.player != nil {
+			p.player.SetRate(next)
+		}
+		p.update(key, func(st *voicePlayState) { st.rate = next })
+	}
+}
+
 // toggleVoice plays or pauses m; at, when not negative, is where to play
 // from.
 func (a *App) toggleVoice(m *state.Message, at time.Duration) {
@@ -108,35 +174,37 @@ func (a *App) seekVoice(m *state.Message, at time.Duration, play bool) {
 	a.controlVoice(m, max(at, 0), play)
 }
 
+func audioPlayFailedText(cx *core.Scope, isVoice bool) string {
+	if isVoice {
+		return locales.MsgVoicePlayFailed(cx)
+	}
+	return locales.MsgAudioPlayFailed(cx)
+}
+
 func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	fetch := a.voiceFileFn
 	if fetch == nil && a.matrix != nil {
 		manager := a.matrix.Media()
-		fetch = func(ctx context.Context, ref media.FileRef) (media.PlayableAudio, error) {
-			return manager.PlayableAudioFile(ctx, ref, nil)
+		fetch = func(ctx context.Context, ref media.FileRef) (string, error) {
+			return manager.MediaFile(ctx, ref, nil)
 		}
 	}
-	if !isVoiceMessage(m) || fetch == nil {
+	if !isInlineAudioMessage(m) || fetch == nil {
 		return
 	}
 	p := a.voicePlayback()
 	key := voicePlayKey(m)
+	isVoice := m.IsVoice
 	s := p.state.GetUntracked()
 	if s.key == key && p.player != nil {
 		resume := func() {
-			player := p.player
-			player.Play(func(err error) {
-				if p.player != player {
-					return
-				}
-				if err != nil {
-					log.Warn().Err(err).Msg("Failed to play voice message")
-					p.stop()
-					a.showToast(locales.MsgVoicePlayFailed(a.rootCx))
-					return
-				}
-				p.update(key, func(st *voicePlayState) { st.loading, st.playing = false, true })
-			})
+			if err := p.player.Play(); err != nil {
+				log.Warn().Err(err).Msg("Failed to play audio message")
+				p.stop()
+				a.showToast(audioPlayFailedText(a.rootCx, isVoice))
+				return
+			}
+			p.update(key, func(st *voicePlayState) { st.loading, st.playing = false, true })
 		}
 		switch {
 		case at >= 0:
@@ -147,6 +215,7 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 			}
 		case s.playing:
 			p.player.Pause()
+			p.update(key, func(st *voicePlayState) { st.playing = false })
 		default:
 			resume()
 		}
@@ -160,21 +229,30 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	if at > 0 {
 		initialPos = at
 	}
-	p.state.Set(voicePlayState{key: key, loading: true, position: initialPos, duration: m.MediaDuration})
+	initialRate := 1.0
+	if isVoice {
+		if r := p.voiceRate.GetUntracked(); r > 0 {
+			initialRate = r
+		}
+	}
+	p.state.Set(voicePlayState{
+		key:      key,
+		loading:  true,
+		position: initialPos,
+		duration: m.MediaDuration,
+		rate:     initialRate,
+	})
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
 	ref := media.FileRef{MXC: m.MediaMXC, File: m.MediaFile, Name: m.MediaFilename, MIME: m.MediaMime, Size: m.MediaSize}
-	needWaveform := len(m.MediaWaveform) == 0
+	needWaveform := isVoice && len(m.MediaWaveform) == 0
 	cx := a.rootCx
 	go func() {
-		playable, err := fetch(ctx, ref)
-		path, waveform := playable.Path, playable.Waveform
-		if err == nil && needWaveform && waveform == nil && filepath.Ext(path) == ".wav" {
-			if f, ferr := os.Open(path); ferr == nil {
-				if res, werr := voicemsg.WAVWaveform(f); werr == nil {
-					waveform = res.Waveform
-				}
-				_ = f.Close()
+		path, err := fetch(ctx, ref)
+		var waveform []int
+		if err == nil && needWaveform {
+			if res, werr := voicemsg.MeasureFile(path); werr == nil {
+				waveform = res.Waveform
 			}
 		}
 		cx.Post(func() {
@@ -183,71 +261,75 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 			}
 			p.cancel = nil
 			if err != nil {
-				log.Warn().Err(err).Msg("Failed to play voice message")
+				log.Warn().Err(err).Msg("Failed to play audio message")
 				p.stop()
-				a.showErrorToast(err, locales.MsgVoicePlayFailed(cx))
+				a.showErrorToast(err, audioPlayFailedText(cx, isVoice))
 				return
 			}
 			p.update(key, func(s *voicePlayState) { s.waveform = waveform })
-			a.openVoicePlayer(p, key, path, at)
+			a.openVoicePlayer(p, key, path, at, isVoice)
 		})
 	}()
 }
 
-func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration) {
+func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration, isVoice bool) {
 	cx := a.rootCx
-	var player *audio.Player
+	var device string
+	if a.callPrefs != nil {
+		device = a.callPrefs.GetUntracked().OutputDevice
+	}
+	var ap *audioPlayer
 	failed := func(err error) {
-		if p.player == player {
-			log.Warn().Err(err).Msg("Failed to play voice message")
-			p.stop()
-			a.showToast(locales.MsgVoicePlayFailed(cx))
-		}
+		log.Warn().Err(err).Msg("Failed to play audio message")
+		p.stop()
+		a.showToast(audioPlayFailedText(cx, isVoice))
 	}
-	player = audio.NewPlayer(cx, audio.Source{URI: path}, audio.PlayerOptions{
-		ProgressInterval: 50 * time.Millisecond,
-		OnLoad: func(d time.Duration) {
+	ap, err := openAudioPlayer(cx, path, audioPlayerOptions{
+		Device:     device,
+		OpenOutput: a.audioOutputFn,
+		OnState: func(st playbackState) {
+			if p.player != ap {
+				return
+			}
+			if st.Err != nil {
+				failed(st.Err)
+				return
+			}
 			p.update(key, func(s *voicePlayState) {
-				if d > 0 {
-					s.duration = d
+				if st.Duration > 0 {
+					s.duration = st.Duration
 				}
+				if st.Ended {
+					s.loading, s.playing, s.position = false, false, 0
+					return
+				}
+				s.playing = st.Playing
+				s.position = st.Position
 			})
 		},
-		OnProgress: func(pos, d time.Duration) {
-			p.update(key, func(s *voicePlayState) {
-				s.position = pos
-				if d > 0 {
-					s.duration = d
-				}
-			})
+		OnInterrupt: func(error) {
+			if p.player == ap {
+				p.update(key, func(s *voicePlayState) { s.playing = false })
+			}
 		},
-		OnPause: func(audio.PauseReason) {
-			p.update(key, func(s *voicePlayState) { s.playing = false })
-		},
-		OnEnd: func() {
-			p.update(key, func(s *voicePlayState) { s.playing, s.position = false, 0 })
-		},
-		OnError: failed,
 	})
-	p.player = player
+	if err != nil {
+		failed(err)
+		return
+	}
+	p.player = ap
+	if cur := p.state.GetUntracked(); cur.key == key && cur.rate > 0 && cur.rate != 1 {
+		ap.SetRate(cur.rate)
+	}
 	if at > 0 {
-		player.Seek(at)
+		ap.Seek(at)
 	}
-	player.Play(func(err error) {
-		if err != nil {
-			failed(err)
-			return
-		}
-		p.update(key, func(s *voicePlayState) { s.loading, s.playing = false, true })
-	})
+	if err := ap.Play(); err != nil {
+		failed(err)
+		return
+	}
+	p.update(key, func(s *voicePlayState) { s.loading, s.playing = false, true })
 }
-
-const (
-	voiceRailHeight float32 = 4
-	voicePlayheadW  float32 = 2
-	// voiceScrubDragThreshold distinguishes a click-to-seek from a drag scrub.
-	voiceScrubDragThreshold float32 = 3
-)
 
 // voiceBarLevels folds a waveform into n perceptually compressed bars from 0 to 1.
 // Returns nil when points carry no waveform so callers can fall back to a rail.
@@ -302,38 +384,39 @@ func drawVoiceBarPath(d *core.Drawing, w, h float32, levels []float32, step floa
 	}
 }
 
-// drawVoiceProgress renders either the clipped waveform or the clean rail
-// fallback, with optional hover preview and playhead indicator.
+// drawVoiceProgress renders either the clipped waveform or the shared linear
+// rail fallback, with hover preview and playhead indicator.
 func drawVoiceProgress(d *core.Drawing, w, h float32, levels []float32, playedFrac, hoverFrac float32, showPlayhead, scrubbing bool, pr theme.Roles) {
 	if w <= 0 || h <= 0 {
 		return
 	}
-	playedFrac = min(max(playedFrac, 0), 1)
+	if len(levels) == 0 {
+		drawMediaScrubRail(d, w, h, mediaScrubRailSpec{
+			PlayedFrac: playedFrac,
+			HoverFrac:  hoverFrac,
+			Scrubbing:  scrubbing,
+			ShowThumb:  showPlayhead,
+			SurfaceBG:  pr.Card,
+			Roles:      pr,
+		})
+		return
+	}
+
+	playedFrac = clampFrac(playedFrac)
 	playedX := playedFrac * w
 	hovering := hoverFrac >= 0 && !scrubbing
 	var hoverX float32
 	if hovering {
-		hoverX = min(max(hoverFrac, 0), 1) * w
+		hoverX = clampFrac(hoverFrac) * w
 	}
 
-	hasWave := len(levels) > 0
-	unplayed := pr.FillStrong
-	if hasWave {
-		unplayed = pr.FillStronger
-	}
+	unplayed := pr.FillStronger
 	played := pr.Accent
+	_, step := voiceBarLayout(w)
 
-	var step float32
-	if hasWave {
-		_, step = voiceBarLayout(w)
-	}
 	fillShape := func(color core.Color) {
 		d.SetFillColor(color)
-		if hasWave {
-			drawVoiceBarPath(d, w, h, levels, step)
-		} else {
-			d.BeginPath().RoundRect(0, (h-voiceRailHeight)/2, w, voiceRailHeight, voiceRailHeight/2)
-		}
+		drawVoiceBarPath(d, w, h, levels, step)
 		d.Fill()
 	}
 	fillClipped := func(x0, x1 float32, color core.Color) {
@@ -346,14 +429,14 @@ func drawVoiceProgress(d *core.Drawing, w, h float32, levels []float32, playedFr
 		d.Restore()
 	}
 
-	// Base unplayed shape.
+	// Base unplayed waveform.
 	fillShape(unplayed)
 
 	// Played & hover-preview ranges via sub-pixel horizontal clipping.
 	switch {
 	case hovering && hoverX < playedX:
 		fillClipped(0, hoverX, played)
-		fillClipped(hoverX, playedX, nsui.Mix(unplayed, played, 0.52))
+		fillClipped(hoverX, playedX, nsui.Mix(unplayed, played, 0.54))
 	case hovering && hoverX > playedX:
 		fillClipped(0, playedX, played)
 		fillClipped(playedX, hoverX, nsui.Mix(unplayed, played, 0.36))
@@ -365,32 +448,21 @@ func drawVoiceProgress(d *core.Drawing, w, h float32, levels []float32, playedFr
 	if hovering {
 		const cursorW float32 = 1.5
 		cx := min(max(hoverX-cursorW/2, 0), max(w-cursorW, 0))
-		ch := max(h-4, voiceRailHeight+4)
+		ch := max(h-4, mediaRailRestHeight+4)
 		d.SetFillColor(nsui.Mix(pr.TextMuted, played, 0.45)).BeginPath().
 			RoundRect(cx, (h-ch)/2, cursorW, ch, cursorW/2).Fill()
 	}
 
-	// Active playhead indicator.
-	if showPlayhead || scrubbing || (!hasWave && hovering) {
-		if hasWave {
-			pw := voicePlayheadW
-			ph := max(h-2, voiceBarMinH)
-			if scrubbing {
-				pw = 2.5
-				ph = h
-			}
-			px := min(max(playedX-pw/2, 0), max(w-pw, 0))
-			d.SetFillColor(played).BeginPath().RoundRect(px, (h-ph)/2, pw, ph, pw/2).Fill()
-		} else {
-			r := float32(5)
-			if scrubbing {
-				r = 6
-			}
-			cx := min(max(playedX, r), max(w-r, r))
-			cy := h / 2
-			d.SetFillColor(pr.Card).BeginPath().Arc(cx, cy, r+1.5, 0, 2*math.Pi, false).Fill()
-			d.SetFillColor(played).BeginPath().Arc(cx, cy, r, 0, 2*math.Pi, false).Fill()
+	// Active playhead bar.
+	if showPlayhead || scrubbing {
+		pw := mediaPlayheadWidth
+		ph := max(h-2, voiceBarMinH)
+		if scrubbing {
+			pw = 2.5
+			ph = h
 		}
+		px := min(max(playedX-pw/2, 0), max(w-pw, 0))
+		d.SetFillColor(played).BeginPath().RoundRect(px, (h-ph)/2, pw, ph, pw/2).Fill()
 	}
 }
 
@@ -400,10 +472,31 @@ type voiceScrubState struct {
 	frac   float64
 }
 
-// voiceMessageCard plays a voice message in the timeline: a circular play
-// button on the left and a two-row stack on the right (scrubbable waveform
-// progress bar above tabular current/total timestamps).
-func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core.Node {
+type inlineAudioCardSpec struct {
+	cardTestID     string
+	playTestID     string
+	scrubberTestID string
+	timeTestID     string
+	durationTestID string
+	speedTestID    string
+	playLabel      func(*core.Scope) string
+	pauseLabel     func(*core.Scope) string
+	withWaveform   bool
+	scrubberHeight core.Points
+}
+
+type inlineAudioBindings struct {
+	current      func() (voicePlayState, bool)
+	duration     func() time.Duration
+	rate         func() float64
+	scrubForRow  func() (float64, bool)
+	hoverForRow  func() (float64, bool)
+	playButton   core.Node
+	scrubber     core.Node
+	timeAndSpeed core.Node
+}
+
+func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message, spec inlineAudioCardSpec) inlineAudioBindings {
 	p := a.voicePlayback()
 	scrub := core.NewSignal(cx, voiceScrubState{})
 	hover := core.NewSignal(cx, voiceScrubState{})
@@ -414,7 +507,6 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 		}
 		return ""
 	}
-	// current is the player's state when it holds this row's message.
 	current := func() (voicePlayState, bool) {
 		k := rowKey()
 		s := p.state.Get()
@@ -431,6 +523,17 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 			return m.MediaDuration
 		}
 		return 0
+	}
+	rate := func() float64 {
+		if s, ok := current(); ok && s.rate > 0 {
+			return s.rate
+		}
+		if spec.withWaveform {
+			if r := p.voiceRate.Get(); r > 0 {
+				return r
+			}
+		}
+		return 1
 	}
 	scrubForRow := func() (float64, bool) {
 		st := scrub.Get()
@@ -486,7 +589,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 	}
 
 	scrubber := core.View{
-		TestID: "voice-message-scrubber",
+		TestID: spec.scrubberTestID,
 		OnLayout: func(b core.Bounds) {
 			waveWidth = float32(b.Size.Width)
 		},
@@ -522,7 +625,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 					return
 				}
 				dx := float32(e.Gesture.Delta.X)
-				if !dragMoved && float32(math.Abs(float64(dx))) >= voiceScrubDragThreshold {
+				if !dragMoved && float32(math.Abs(float64(dx))) >= mediaScrubDragThreshold {
 					dragMoved = true
 				}
 				scrub.Set(voiceScrubState{key: dragKey, active: true, frac: fracAtX(dragStartX + dx)})
@@ -534,7 +637,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 				}
 				dx := float32(e.Gesture.Delta.X)
 				frac := fracAtX(dragStartX + dx)
-				moved := dragMoved || float32(math.Abs(float64(dx))) >= voiceScrubDragThreshold
+				moved := dragMoved || float32(math.Abs(float64(dx))) >= mediaScrubDragThreshold
 				clearScrub()
 				commitScrub(frac, moved)
 			},
@@ -545,7 +648,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Width:  core.Pct(100),
-				Height: core.Pt(uiPt(voiceWaveHeight)),
+				Height: core.Pt(uiPt(spec.scrubberHeight)),
 				Cursor: core.CursorPointer,
 			}
 		},
@@ -558,13 +661,16 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 						return
 					}
 					s, isCurrent := current()
-					points := m.MediaWaveform
-					if len(points) == 0 && isCurrent {
-						points = s.waveform
-					}
 					w, h := float32(size.Width), float32(size.Height)
-					n, _ := voiceBarLayout(w)
-					levels := voiceBarLevels(points, n)
+					var levels []float32
+					if spec.withWaveform {
+						points := m.MediaWaveform
+						if len(points) == 0 && isCurrent {
+							points = s.waveform
+						}
+						n, _ := voiceBarLayout(w)
+						levels = voiceBarLevels(points, n)
+					}
 
 					var playedFrac float32
 					showPlayhead := false
@@ -588,146 +694,459 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 		},
 	}
 
-	return core.View{
-		TestID: "voice-message",
+	playButton := core.View{
+		TestID: spec.playTestID,
+		Role:   core.RoleButton,
+		LabelFunc: func() string {
+			if s, ok := current(); ok && s.playing {
+				return spec.pauseLabel(cx)
+			}
+			return spec.playLabel(cx)
+		},
+		OnPress: func(core.PressEvent) { a.toggleVoice(msgAt(), -1) },
 		StyleFunc: func() core.Style {
 			pr := a.roles()
 			return core.Style{
-				AlignSelf:     core.AlignStart,
-				Width:         core.Pct(100),
-				MaxWidth:      core.Pt(uiPt(360)),
-				Margin:        core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
-				Direction:     core.Row,
-				AlignItems:    core.AlignCenter,
-				Gap:           uiPt(10),
-				Padding:       edgesXY(uiPt(11), uiPt(9)),
-				CornerRadius:  uiPt(10),
-				Background:    pr.Fill,
-				PointerEvents: a.messageContentPointerEvents(),
+				Width:          core.Pt(uiPt(36)),
+				Height:         core.Pt(uiPt(36)),
+				FlexShrink:     core.NoShrink,
+				CornerRadius:   uiPt(999),
+				Background:     pr.Fill,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: pr.FillStrong},
+				Active:         &core.Style{Background: pr.Active},
+				Transition: core.Transition{
+					Duration:   120 * time.Millisecond,
+					Easing:     snappyCurve,
+					Properties: core.TransitionBackground,
+				},
 			}
 		},
 		Children: []core.Node{
-			core.View{
-				TestID: "voice-message-play",
-				LabelFunc: func() string {
-					if s, ok := current(); ok && s.playing {
-						return locales.MsgVoicePause(cx)
-					}
-					return locales.MsgVoicePlay(cx)
+			core.Show{
+				When: func() bool { s, ok := current(); return ok && s.loading },
+				Then: func(*core.Scope) core.Node {
+					return nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextSecondary }}
 				},
-				OnPress: func(core.PressEvent) { a.toggleVoice(msgAt(), -1) },
+				Else: func(*core.Scope) core.Node {
+					return core.Icon{
+						SVGFunc: func() *core.SVG {
+							if s, ok := current(); ok && s.playing {
+								return lucide.Pause()
+							}
+							return lucide.Play()
+						},
+						StyleFunc: func() core.Style {
+							st := core.Style{FontSize: uiPt(16), Color: a.roles().Text}
+							if s, ok := current(); !ok || !s.playing {
+								// Optical centering for the right-pointing play triangle.
+								st.Margin = core.Edges{Left: uiPt(2)}
+							}
+							return st
+						},
+					}
+				},
+			},
+		},
+	}
+
+	speedPill := core.View{
+		TestID:    spec.speedTestID,
+		Role:      core.RoleButton,
+		LabelFunc: func() string { return locales.MediaPlaybackSpeed(cx) },
+		Tooltip:   a.tooltipFunc(func() string { return locales.MediaPlaybackSpeed(cx) }),
+		OnPress:   func(core.PressEvent) { a.cycleAudioRate(msgAt()) },
+		StyleFunc: func() core.Style {
+			pr := a.roles()
+			bg := core.Transparent
+			if math.Abs(rate()-1) >= 0.01 {
+				bg = pr.Fill
+			}
+			return core.Style{
+				Height:         core.Pt(uiPt(20)),
+				MinWidth:       core.Pt(uiPt(28)),
+				Padding:        edgesXY(uiPt(6), 0),
+				FlexShrink:     core.NoShrink,
+				CornerRadius:   uiPt(999),
+				Background:     bg,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: pr.Hover},
+				Active:         &core.Style{Background: pr.Active},
+				Transition: core.Transition{
+					Duration:   120 * time.Millisecond,
+					Easing:     snappyCurve,
+					Properties: core.TransitionBackground,
+				},
+			}
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: func() string { return formatPlaybackRate(rate()) },
 				StyleFunc: func() core.Style {
 					pr := a.roles()
+					c := pr.TextMuted
+					if math.Abs(rate()-1) >= 0.01 {
+						c = pr.Text
+					}
 					return core.Style{
-						Width:          core.Pt(uiPt(36)),
-						Height:         core.Pt(uiPt(36)),
-						FlexShrink:     core.NoShrink,
-						CornerRadius:   uiPt(999),
-						Background:     pr.Hover,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: pr.Active},
+						FontSize:    a.chatTextPt(uiPt(11)),
+						FontWeight:  core.FontWeightMedium,
+						FontVariant: core.FontTabularNums,
+						Color:       c,
 					}
 				},
+			},
+		},
+	}
+
+	timeAndSpeed := core.View{
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Direction:      core.Row,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifySpaceBetween,
+				MinHeight:      core.Pt(max(uiPt(20), a.chatTextPt(uiPt(15)))),
+				Gap:            uiPt(8),
+			}
+		},
+		Children: []core.Node{
+			core.Text{
+				TestID: spec.timeTestID,
+				ContentFunc: func() string {
+					d := duration()
+					if sf, ok := scrubForRow(); ok && d > 0 {
+						return formatMediaDuration(time.Duration(float64(d) * sf))
+					}
+					if hf, ok := hoverForRow(); ok && d > 0 {
+						return formatMediaDuration(time.Duration(float64(d) * hf))
+					}
+					if s, ok := current(); ok && (s.playing || s.position > 0) {
+						return formatMediaDuration(s.position)
+					}
+					return formatMediaDuration(0)
+				},
+				StyleFunc: func() core.Style {
+					pr := a.roles()
+					c := pr.TextMuted
+					if _, ok := scrubForRow(); ok {
+						c = pr.Accent
+					} else if _, ok := hoverForRow(); ok && duration() > 0 {
+						c = pr.TextSecondary
+					} else if s, ok := current(); ok && (s.playing || s.position > 0) {
+						c = pr.TextSecondary
+					}
+					return core.Style{
+						FlexShrink:  core.NoShrink,
+						FontSize:    a.chatTextPt(uiPt(11.5)),
+						FontVariant: core.FontTabularNums,
+						Color:       c,
+					}
+				},
+			},
+			core.View{
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        uiPt(6),
+					FlexShrink: core.NoShrink,
+				},
 				Children: []core.Node{
-					core.Show{
-						When: func() bool { s, ok := current(); return ok && s.loading },
-						Then: func(*core.Scope) core.Node {
-							return nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextSecondary }}
+					core.Text{
+						TestID: spec.durationTestID,
+						ContentFunc: func() string {
+							if d := duration(); d > 0 {
+								return formatMediaDuration(d)
+							}
+							return ""
 						},
-						Else: func(*core.Scope) core.Node {
-							return core.Icon{
-								SVGFunc: func() *core.SVG {
-									if s, ok := current(); ok && s.playing {
-										return lucide.Pause()
-									}
-									return lucide.Play()
-								},
-								StyleFunc: func() core.Style {
-									st := core.Style{FontSize: uiPt(16), Color: a.roles().Text}
-									if s, ok := current(); !ok || !s.playing {
-										// Optical centering for the right-pointing play triangle.
-										st.Margin = core.Edges{Left: uiPt(2)}
-									}
-									return st
-								},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FlexShrink:  core.NoShrink,
+								FontSize:    a.chatTextPt(uiPt(11.5)),
+								FontVariant: core.FontTabularNums,
+								Color:       a.roles().TextMuted,
 							}
 						},
 					},
+					speedPill,
 				},
 			},
+		},
+	}
+
+	return inlineAudioBindings{
+		current:      current,
+		duration:     duration,
+		rate:         rate,
+		scrubForRow:  scrubForRow,
+		hoverForRow:  hoverForRow,
+		playButton:   playButton,
+		scrubber:     scrubber,
+		timeAndSpeed: timeAndSpeed,
+	}
+}
+
+func (a *App) inlineAudioCardStyle() core.Style {
+	pr := a.roles()
+	return core.Style{
+		AlignSelf:     core.AlignStart,
+		Width:         core.Pct(100),
+		MaxWidth:      core.Pt(uiPt(360)),
+		Margin:        core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
+		CornerRadius:  uiPt(10),
+		Background:    pr.Card,
+		BorderWidth:   1,
+		BorderColor:   pr.Border,
+		PointerEvents: a.messageContentPointerEvents(),
+	}
+}
+
+// voiceMessageCard plays a voice message in the timeline: a circular play
+// button on the left and a two-row stack on the right (scrubbable waveform
+// progress bar above tabular current/total timestamps and speed toggle).
+func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core.Node {
+	parts := a.buildInlineAudioParts(cx, msgAt, inlineAudioCardSpec{
+		cardTestID:     "voice-message",
+		playTestID:     "voice-message-play",
+		scrubberTestID: "voice-message-scrubber",
+		timeTestID:     "voice-message-time",
+		durationTestID: "voice-message-duration",
+		speedTestID:    "voice-message-speed",
+		playLabel:      locales.MsgVoicePlay,
+		pauseLabel:     locales.MsgVoicePause,
+		withWaveform:   true,
+		scrubberHeight: voiceWaveHeight,
+	})
+	return core.View{
+		TestID: "voice-message",
+		StyleFunc: func() core.Style {
+			st := a.inlineAudioCardStyle()
+			st.Direction = core.Row
+			st.AlignItems = core.AlignCenter
+			st.Gap = uiPt(10)
+			st.Padding = edgesXY(uiPt(11), uiPt(9))
+			return st
+		},
+		Children: []core.Node{
+			parts.playButton,
 			core.View{
 				Style: core.Style{
 					FlexGrow:  1,
 					MinWidth:  core.Pt(0),
 					Direction: core.Column,
-					Gap:       uiPt(4),
+					Gap:       uiPt(2),
 				},
 				Children: []core.Node{
-					scrubber,
-					core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Direction:      core.Row,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifySpaceBetween,
-								Height:         core.Pt(a.chatTextPt(uiPt(15))),
-							}
+					parts.scrubber,
+					parts.timeAndSpeed,
+				},
+			},
+		},
+	}
+}
+
+// audioMessageCard plays a non-voice audio file inline in the timeline while
+// keeping its title, file metadata, and direct download/reveal action.
+func (a *App) audioMessageCard(cx *core.Scope, msgAt func() *state.Message) core.Node {
+	parts := a.buildInlineAudioParts(cx, msgAt, inlineAudioCardSpec{
+		cardTestID:     "audio-message",
+		playTestID:     "audio-message-play",
+		scrubberTestID: "audio-message-scrubber",
+		timeTestID:     "audio-message-time",
+		durationTestID: "audio-message-duration",
+		speedTestID:    "audio-message-speed",
+		playLabel:      locales.MsgAudioPlay,
+		pauseLabel:     locales.MsgAudioPause,
+		withWaveform:   false,
+		scrubberHeight: 20,
+	})
+
+	dlState := func() (downloadItem, bool) {
+		m := msgAt()
+		if m == nil {
+			return downloadItem{}, false
+		}
+		return a.downloadForMXC(m.MediaMXC)
+	}
+	isDownloading := func() bool {
+		dl, ok := dlState()
+		return ok && dl.Status == downloadActive
+	}
+	isSaved := func() bool {
+		dl, ok := dlState()
+		return ok && dl.Status == downloadDone && dl.Path != ""
+	}
+	savedLabel := func() string {
+		dl, _ := dlState()
+		return a.savedDownloadLabel(cx, dl)
+	}
+
+	downloadBtn := core.View{
+		TestID: "audio-message-download",
+		Role:   core.RoleButton,
+		LabelFunc: func() string {
+			if isSaved() {
+				return savedLabel()
+			}
+			if isDownloading() {
+				return locales.AttachDownloadingLabel(cx)
+			}
+			return locales.AttachDownloadLabel(cx)
+		},
+		Tooltip: a.tooltipFunc(func() string {
+			if isSaved() {
+				return savedLabel()
+			}
+			if isDownloading() {
+				return locales.AttachDownloading(cx)
+			}
+			return locales.AttachDownload(cx)
+		}),
+		OnPress: func(core.PressEvent) { a.downloadOrRevealAttachment(cx, msgAt()) },
+		StyleFunc: func() core.Style {
+			pr := a.roles()
+			return core.Style{
+				Width:          core.Pt(uiPt(28)),
+				Height:         core.Pt(uiPt(28)),
+				FlexShrink:     core.NoShrink,
+				CornerRadius:   uiPt(7),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: pr.Hover},
+				Active:         &core.Style{Background: pr.Active},
+				Transition: core.Transition{
+					Duration:   120 * time.Millisecond,
+					Easing:     snappyCurve,
+					Properties: core.TransitionBackground,
+				},
+			}
+		},
+		Children: []core.Node{
+			core.Show{
+				When: isDownloading,
+				Then: func(*core.Scope) core.Node {
+					return nsui.ProgressRing{
+						Value: func() float32 {
+							dl, _ := dlState()
+							return dl.progressPct()
 						},
-						Children: []core.Node{
-							core.Text{
-								TestID: "voice-message-time",
-								ContentFunc: func() string {
-									d := duration()
-									if sf, ok := scrubForRow(); ok && d > 0 {
-										return formatMediaDuration(time.Duration(float64(d) * sf))
-									}
-									if hf, ok := hoverForRow(); ok && d > 0 {
-										return formatMediaDuration(time.Duration(float64(d) * hf))
-									}
-									if s, ok := current(); ok && (s.playing || s.position > 0) {
-										return formatMediaDuration(s.position)
-									}
-									return formatMediaDuration(0)
+						Indeterminate: func() bool {
+							dl, _ := dlState()
+							return dl.Total <= 0
+						},
+						Size:      uiPt(17),
+						LineWidth: uiPt(2.2),
+						Tint:      func() core.Color { return a.roles().Accent },
+					}
+				},
+				Else: func(*core.Scope) core.Node {
+					return core.Show{
+						When: isSaved,
+						Then: func(*core.Scope) core.Node {
+							return core.Icon{
+								SVGFunc: func() *core.SVG {
+									dl, _ := dlState()
+									return a.savedDownloadIcon(cx, dl)
 								},
 								StyleFunc: func() core.Style {
-									pr := a.roles()
-									c := pr.TextMuted
-									if _, ok := scrubForRow(); ok {
-										c = pr.Accent
-									} else if _, ok := hoverForRow(); ok && duration() > 0 {
-										c = pr.TextSecondary
-									} else if s, ok := current(); ok && (s.playing || s.position > 0) {
-										c = pr.TextSecondary
-									}
+									return core.Style{FontSize: uiPt(15), Color: a.roles().Text}
+								},
+							}
+						},
+						Else: func(*core.Scope) core.Node {
+							return core.Icon{
+								SVG: lucide.Download(),
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
+								},
+							}
+						},
+					}
+				},
+			},
+		},
+	}
+
+	return core.View{
+		TestID: "audio-message",
+		StyleFunc: func() core.Style {
+			st := a.inlineAudioCardStyle()
+			st.Direction = core.Column
+			st.Gap = uiPt(6)
+			st.Padding = edgesXY(uiPt(11), uiPt(10))
+			return st
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        uiPt(10),
+				},
+				Children: []core.Node{
+					parts.playButton,
+					core.View{
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc:   func() string { return attachmentTitle(locales.For(cx), msgAt()) },
+								MaxLines:      1,
+								EllipsizeMode: core.EllipsizeTail,
+								StyleFunc: func() core.Style {
 									return core.Style{
-										FlexShrink:  core.NoShrink,
-										FontSize:    a.chatTextPt(uiPt(11.5)),
-										FontVariant: core.FontTabularNums,
-										Color:       c,
+										FontSize:   a.chatTextPt(uiPt(13.5)),
+										FontWeight: core.FontWeightSemibold,
+										Color:      a.roles().Text,
 									}
 								},
 							},
 							core.Text{
-								TestID: "voice-message-duration",
 								ContentFunc: func() string {
-									if d := duration(); d > 0 {
-										return formatMediaDuration(d)
+									if dl, ok := dlState(); ok {
+										switch dl.Status {
+										case downloadActive:
+											if dl.Total > 0 {
+												return locales.AttachDownloadingProgress(cx, formatByteSize(dl.Downloaded), formatByteSize(dl.Total), fmt.Sprintf("%.0f", dl.progressPct()))
+											}
+											return locales.AttachDownloading(cx)
+										case downloadDone:
+											if meta := attachmentMeta(locales.For(cx), msgAt()); meta != "" {
+												return locales.AttachSavedWithMeta(cx, meta)
+											}
+											return locales.AttachSaved(cx)
+										}
 									}
-									return ""
+									return attachmentMeta(locales.For(cx), msgAt())
 								},
+								MaxLines:      1,
+								EllipsizeMode: core.EllipsizeTail,
 								StyleFunc: func() core.Style {
+									pr := a.roles()
+									c := pr.TextMuted
+									if isDownloading() {
+										c = pr.Accent
+									}
 									return core.Style{
-										FlexShrink:  core.NoShrink,
-										FontSize:    a.chatTextPt(uiPt(11.5)),
-										FontVariant: core.FontTabularNums,
-										Color:       a.roles().TextMuted,
+										FontSize: a.chatTextPt(uiPt(11.5)),
+										Color:    c,
 									}
 								},
 							},
 						},
 					},
+					downloadBtn,
+				},
+			},
+			core.View{
+				Style: core.Style{Direction: core.Column, Gap: uiPt(2)},
+				Children: []core.Node{
+					parts.scrubber,
+					parts.timeAndSpeed,
 				},
 			},
 		},

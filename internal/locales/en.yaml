@@ -728,6 +728,17 @@ settingsNotifUnavailable: Not available on this system
 settingsNotifOpenSettings: Open Settings
 settingsNotifShowContent: Show Message Content
 settingsNotifPlaySound: Play Sound
+settingsNotifGroupPush: Instant Notifications
+settingsNotifGroupPushDesc: Get notified at once through an app such as ntfy; the servers on the way see which room a message is in but not its content
+settingsNotifPushApp:
+  message: Receive Through
+  description: Title of the choice of an app, such as ntfy, that receives push messages for Crychic; its name or Off follows
+settingsNotifPushOff:
+  message: "Off"
+  description: No app receives push messages for Crychic
+settingsNotifPushGet: Get an App Such as ntfy
+settingsNotifPushAttention: Open the app you chose to finish turning on instant notifications
+settingsNotifPushFailed: Could not turn on instant notifications
 settingsNotifGroupEmail: Email
 settingsNotifGroupEmailDesc: Get an email about messages you have not read
 settingsNotifEmailFailed: "Could not change email notifications: {err}"
@@ -1698,6 +1709,17 @@ dlShare: Share
 dlSaveFailed: "Could not save file: {err}"
 dlShareFailed: "Could not share file: {err}"
 dlShareUnavailable: No application available to share this file
+dlPause: Pause
+dlResume: Resume
+dlPaused: Paused
+dlPausedProgress: "Paused · {downloaded} / {total} ({pct}%)"
+dlCancelled: Cancelled
+dlMoveToTrash: Move to Trash
+dlMovedToTrash: "Moved {file} to Trash"
+dlTrashFailed: "Could not move file to Trash: {err}"
+dlDeleteFile: Delete File
+dlDeleted: "Deleted {file}"
+dlDeleteFailed: "Could not delete file: {err}"
 
 imagePickTooLarge: Image is too large
 imagePickReadFailed: Could not read the selected image
@@ -1706,9 +1728,19 @@ imagePickReadFailed: Could not read the selected image
 uploadPickerTitle: Upload files
 uploadPickerButton: Upload
 uploadPickerFailed: Could not open file picker
+composerTakePhoto: Take Photo
 uploadDropFailed: Could not attach dropped item
 uploadPreviewFile: "Preview {file}"
 uploadPreviewEditImage: Preview & edit image
+uploadPreparing:
+  message: Preparing…
+  description: Status label for an attachment being inspected before upload starts.
+uploadCreatingThumbnail:
+  message: Creating thumbnail…
+  description: Status label while generating a preview thumbnail for a video or image upload.
+uploadFinishing:
+  message: Finishing…
+  description: Status label while finalizing an upload after its main file finishes transferring.
 uploadUploadingPct: "Uploading {pct}%"
 uploadUploading: Uploading...
 uploadFailed: Upload failed
@@ -2124,7 +2156,7 @@ chatJumpToEdited: Jump to edited message
 chatCancelEdit: Cancel edit
 chatCancelEditTooltip: Cancel edit (Esc)
 chatAttachTooltip: Add
-NSCameraUsageDescription: Crychic uses the camera for video calls and for scanning QR codes.
+NSCameraUsageDescription: Crychic uses the camera for video calls, for scanning QR codes and for taking photos to send.
 NSMicrophoneUsageDescription:
   message: Crychic uses the microphone for voice calls and voice messages.
   description: Why the app asks for the microphone, shown in the system's permission prompt on macOS and iOS.
@@ -2152,6 +2184,7 @@ chatEmojisStickers: Emojis & stickers
 chatShowKeyboard: Show keyboard
 chatSaveEdit: Save edit
 chatSendMessage: Send message
+chatSendNotPermitted: You don't have permission to send messages in this room
 chatSendTooltip: Send message (Ctrl+Enter without format)
 chatSendTooltipShiftEnter: Send message (Shift+Enter, Ctrl+Enter without format)
 chatOrigMsgNotLoaded: Original message not loaded
@@ -2203,6 +2236,10 @@ msgAudioFile: Audio file
 msgVoicePlay: Play voice message
 msgVoicePause: Pause voice message
 msgVoicePlayFailed: Could not play voice message
+msgAudioPlay: Play audio
+msgAudioPause: Pause audio
+msgAudioPlayFailed: Could not play audio
+mediaPlaybackSpeed: Playback speed
 msgVideoFile: Video file
 msgFileAttachment: File attachment
 msgOpenTarget: "Open {target}"
@@ -2250,6 +2287,10 @@ msgLocationOpenMapLabel: "Open {location} in map"
 msgLocationCopyCoordinates: Copy Coordinates
 msgLocationCopiedCoordinates: Copied coordinates
 msgOpenHostURL: "Open {host}\n{url}"
+msgInvalidLink: Invalid link
+msgInvalidLinkURL:
+  message: "Invalid link\n{url}"
+  description: Tooltip on a message link that opens nothing, such as one with an unsupported scheme; {url} is the address it was written with.
 msgCautionDisguisedLink: A link's text shows a different address than it opens
 msgCautionFakeMention: A mention's text names a different user or room than it links to
 msgCautionExternalImage: An image from an outside site was blocked
@@ -2370,6 +2411,16 @@ modalAddedEditedImage: Added edited image to composer
 modalImagePreview: Image Preview
 modalImageTitle: Image
 modalVideoPlayer: Video Player
+modalVideoPause: Pause video
+modalVideoReplay: Replay video
+modalVideoNoAudio: No audio track
+modalVideoVolume: Volume
+modalVideoOptions: Playback options
+modalVideoLoop: Loop
+modalVideoAudioTrack: Audio track
+modalVideoSubtitles: Subtitles
+modalVideoSubtitlesOff: Off
+modalVideoTrackNumber: "Track {n}"
 modalVideoFailed: Can't play this video
 modalImageFailed: Can't show this picture
 modalEditImage: Edit image
@@ -2390,6 +2441,11 @@ modalSaveImage: Save image
 modalSendImage: Send image
 modalAddedImageToComposer: Added image to composer
 modalRefreshMedia: Refresh
+modalImageDetails: Image details
+modalVideoDetails: Video details
+modalMediaSize: File size
+modalMediaResolution: Resolution
+modalMediaFormat: Format
 modalColorLabel: "Color {name}"
 editorColorRed: Red
 editorColorYellow: Yellow
@@ -2458,6 +2514,18 @@ globalSearchServer: Server
 globalSearchAddServer: Add server…
 globalSearchMessageSource: Search in
 globalSearchSource: Search from
+globalSearchSort:
+  message: Sort
+  description: Label before the dropdown that orders the messages a search finds.
+globalSearchSortNewest:
+  message: Newest
+  description: Choice of that dropdown that lists the newest messages first.
+globalSearchSortRelevant:
+  message: Most relevant
+  description: Choice of that dropdown that lists first the messages that fit the search best.
+globalSearchPartialMatches:
+  message: Partial matches
+  description: Heading of the messages found that have only some of the words searched for, listed after those with every word.
 globalSearchPublicRoomsAction: Search public rooms…
 globalSearchPublicBadge: Public
 globalSearchTipServers: "Tip: Manage search servers in"

@@ -12,15 +12,23 @@ import (
 	"github.com/pion/webrtc/v4"
 )
 
+// matchesDecodedDimension reports whether a decoded frame's width or height
+// matches the encoded dimension, allowing small hardware encoder alignment
+// padding (for example AMD VCN4 av1_vaapi padding 360p to 362p, or 16px
+// macroblock alignment).
+func matchesDecodedDimension(got, want int) bool {
+	return got >= want && got <= want+16
+}
+
 func TestHardwareVideo(t *testing.T) {
 	if os.Getenv("CRYCHIC_TEST_VIDEO_HW") != "1" {
 		t.Skip("requires video hardware")
 	}
-	for _, codec := range []videoCodec{videoH264, videoAV1, videoHEVC} {
+	for _, codec := range []videoCodec{videoH264, videoAV1, videoHEVC, videoVP9} {
 		t.Run(videoFormats[codec].codec, func(t *testing.T) {
 			for _, size := range [][2]int{{960, 540}, {3840, 2160}} {
 				w, h := size[0], size[1]
-				enc, err := newHardwareEncoder(t.Context(), codec, w, h, 60, videoKbps(w, h, 60))
+				enc, err := newVideoEncoder(codec, w, h, 60, videoKbps(w, h, 60))
 				if err != nil {
 					if codec != videoH264 && w == 960 {
 						t.Skip(err)
@@ -28,7 +36,7 @@ func TestHardwareVideo(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer enc.Close()
-				dec, err := newHardwareDecoder(t.Context(), codec)
+				dec, err := newVideoDecoder(codec)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -39,7 +47,7 @@ func TestHardwareVideo(t *testing.T) {
 				}
 				for i := range 5 {
 					if i == 3 {
-						if err := enc.setBitrate(60, videoKbps(w, h, 60)/2); err != nil {
+						if err := enc.SetBitRate(videoKbps(w, h, 60) * 1000 / 2); err != nil {
 							t.Fatal(err)
 						}
 					}
@@ -51,8 +59,8 @@ func TestHardwareVideo(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if img == nil || img.Rect.Dx() != w || img.Rect.Dy() != h || img.RGBAAt(10, 10).R < 230 {
-						t.Fatalf("%dx%d frame %d failed", w, h, i)
+					if img == nil || !matchesDecodedDimension(img.Rect.Dx(), w) || !matchesDecodedDimension(img.Rect.Dy(), h) || img.RGBAAt(10, 10).R < 230 {
+						t.Fatalf("%dx%d frame %d failed (got %v)", w, h, i, img)
 					}
 				}
 			}
@@ -110,8 +118,10 @@ func TestMeshCodecIntersection(t *testing.T) {
 		want videoCodec
 	}{
 		{offer(videoVP8, videoH264, videoAV1), videoAV1},
-		{offer(videoVP8, videoH264), videoH264},
+		{offer(videoVP8, videoH264, videoHEVC), videoHEVC},
 		{offer(videoAV1, videoHEVC, videoVP8), videoHEVC},
+		{offer(videoH264, videoVP9, videoVP8), videoH264},
+		{offer(videoVP9, videoVP8), videoVP9},
 		{offer(videoH264, videoVP8), videoVP8},
 		{offer(videoAV1, videoH264, videoVP8), videoVP8},
 	} {
@@ -127,15 +137,15 @@ func TestVideoPacketLossRecovery(t *testing.T) {
 	if os.Getenv("CRYCHIC_TEST_VIDEO_HW") != "1" {
 		t.Skip("requires video hardware")
 	}
-	for _, codec := range []videoCodec{videoAV1, videoH264, videoHEVC} {
+	for _, codec := range []videoCodec{videoAV1, videoH264, videoHEVC, videoVP9} {
 		t.Run(videoFormats[codec].codec, func(t *testing.T) {
 			const w, h = 960, 540
-			enc, err := newHardwareEncoder(t.Context(), codec, w, h, 30, 3000)
+			enc, err := newVideoEncoder(codec, w, h, 30, 3000)
 			if err != nil {
 				t.Skip(err)
 			}
 			defer enc.Close()
-			dec, err := newHardwareDecoder(t.Context(), codec)
+			dec, err := newVideoDecoder(codec)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -206,6 +216,9 @@ func TestVideoKeyframe(t *testing.T) {
 		wantParam bool
 		wantRed   bool
 	}{
+		{"vp9 key", videoVP9, []byte{0x82}, false, true, false, false},
+		{"vp9 inter", videoVP9, []byte{0x86}, false, false, false, false},
+		{"vp9 existing", videoVP9, []byte{0x88}, false, false, false, false},
 		{"vp8 key", videoVP8, []byte{0x00}, false, true, false, false},
 		{"vp8 inter", videoVP8, []byte{0x01}, false, false, false, false},
 		{"h264 sps pps", videoH264, []byte{0, 0, 0, 1, 0x67, 0x42, 0, 0, 1, 0x68, 0xce}, false, false, true, false},

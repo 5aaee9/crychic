@@ -394,3 +394,49 @@ func TestLightboxStageCursorShowsHandWhileImageCanPan(t *testing.T) {
 		}
 	}
 }
+
+// Copy File Name in the viewer's menu copies what the message menu does: the
+// file name, else the body standing for it, and nothing for a sticker, whose
+// body describes it.
+func TestLightboxCopyFileName(t *testing.T) {
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop}
+	a, app, imgMsg := newLightboxFullscreenApp(t, env)
+
+	for _, tc := range []struct {
+		name     string
+		filename string
+		sticker  bool
+		want     string
+	}{
+		{name: "file name", filename: "sunset.jpg", want: "sunset.jpg"},
+		{name: "body", want: "Sunset photo"},
+		{name: "sticker", sticker: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			msg := *imgMsg
+			msg.MediaFilename = tc.filename
+			msg.IsSticker = tc.sticker
+			app.Clipboard = ""
+			a.lightbox.Set(lightboxTargetFromMessage(&msg))
+			app.Advance(time.Second)
+
+			dlg := app.Find("role:dialog Image Preview")
+			app.RightClickAt("role:dialog Image Preview", core.Point{X: dlg.Frame.Size.Width / 2, Y: dlg.Frame.Size.Height / 2})
+			app.Advance(0)
+			if tc.want == "" {
+				if app.Exists("label:Copy File Name") {
+					t.Fatalf("Copy File Name should be hidden")
+				}
+			} else {
+				app.Press("label:Copy File Name")
+				app.Advance(0)
+				if app.Clipboard != tc.want {
+					t.Fatalf("clipboard = %q, want %q", app.Clipboard, tc.want)
+				}
+			}
+			app.Key("escape")
+			a.lightbox.Set(nil)
+			app.Advance(time.Second)
+		})
+	}
+}

@@ -1,0 +1,159 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package matrix
+
+import (
+	"context"
+	"encoding/json/v2"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"time"
+
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/config"
+	"crychic/internal/matrix/mxerr"
+)
+
+// Push messages tell this device at once that the account has news. The
+// homeserver sends them to a push gateway, which passes them on to an
+// endpoint: the address the app that receives them gave out for the account.
+
+const (
+	// pushAppID names Crychic on Android among the account's pushers.
+	pushAppID mautrix.PusherAppID = "moe.crychic.android"
+	// pushGatewayPath is where a push gateway takes messages.
+	pushGatewayPath = "/_matrix/push/v1/notify"
+	// publicPushGateway serves the endpoints whose own server is no gateway.
+	publicPushGateway = "https://matrix.gateway.unifiedpush.org" + pushGatewayPath
+	// maxPushEndpoint is the longest key a pusher may have.
+	maxPushEndpoint = 512
+	// pushGatewayWait is how long an endpoint's server has to tell whether it
+	// is a gateway.
+	pushGatewayWait = 10 * time.Second
+	// pushSyncedWithin is how recent a sync shows that the next one is under
+	// way, as a homeserver answers each within half a minute.
+	pushSyncedWithin = time.Minute
+)
+
+// CaughtUpWith reports whether the account needs no wait for a sync after the
+// push message: it has the event the message tells of, or keeps syncing while
+// the message only tells how much is unread. Waiting for nothing would use up
+// the little time a day Android has for push messages of idle devices.
+func (s *Service) CaughtUpWith(ctx context.Context, message []byte) bool {
+	var push struct {
+		Notification *struct {
+			RoomID  id.RoomID  `json:"room_id"`
+			EventID id.EventID `json:"event_id"`
+		} `json:"notification"`
+	}
+	if json.Unmarshal(message, &push) != nil || push.Notification == nil {
+		// Not from a homeserver.
+		return true
+	}
+	if n := push.Notification; n.EventID != "" {
+		if s.client == nil || s.client.DB == nil {
+			return false
+		}
+		ev, err := s.client.DB.Event.GetByID(ctx, n.RoomID, n.EventID)
+		return err == nil && ev != nil
+	}
+	at, _ := s.synced.last()
+	return time.Since(at) < pushSyncedWithin
+}
+
+// SetPushEndpoint has the homeserver send the account's push messages to
+// endpoint, and no longer to the last one. They name the room and the message
+// but do not hold its content.
+func (s *Service) SetPushEndpoint(ctx context.Context, endpoint string) error {
+	if s.client == nil || s.client.Client == nil {
+		return mxerr.ErrClientUnavailable
+	}
+	s.pushMu.Lock()
+	defer s.pushMu.Unlock()
+	return setPushEndpoint(ctx, s.client.Client, s.prefs, endpoint)
+}
+
+// DropPushEndpoint has the homeserver send the account's push messages
+// nowhere. After an error the endpoint stays on record, for the next call.
+func (s *Service) DropPushEndpoint(ctx context.Context) error {
+	s.pushMu.Lock()
+	defer s.pushMu.Unlock()
+	last := s.prefs.Get().PushEndpoint
+	if last == "" {
+		return nil
+	}
+	if s.client == nil || s.client.Client == nil {
+		return mxerr.ErrClientUnavailable
+	}
+	return dropPushEndpoint(ctx, s.client.Client, s.prefs, last)
+}
+
+func setPushEndpoint(ctx context.Context, cli *mautrix.Client, prefs *config.AccountPrefsStore, endpoint string) error {
+	u := parseWebURL(endpoint)
+	if u == nil || len(endpoint) > maxPushEndpoint {
+		return errors.New("unusable push endpoint")
+	}
+	gateway, err := pushGateway(ctx, cli.Client, u)
+	if err != nil {
+		return err
+	}
+	if last := prefs.Get().PushEndpoint; last != "" && last != endpoint {
+		if err := dropPushEndpoint(ctx, cli, prefs, last); err != nil {
+			return err
+		}
+	}
+	// On record first, so that what the homeserver takes can be taken back.
+	prefs.Save(func(p *config.AccountPreferences) { p.PushEndpoint = endpoint })
+	kind := mautrix.PusherKindHTTP
+	return cli.SetPusher(ctx, &mautrix.Pusher{
+		AppID:             pushAppID,
+		AppDisplayName:    "Crychic",
+		DeviceDisplayName: initialDeviceDisplayName(),
+		Kind:              &kind,
+		Language:          "en",
+		PushKey:           endpoint,
+		Data:              mautrix.PusherData{"url": gateway, "format": "event_id_only"},
+	})
+}
+
+func dropPushEndpoint(ctx context.Context, cli *mautrix.Client, prefs *config.AccountPrefsStore, endpoint string) error {
+	// A pusher without a kind is removed.
+	if err := cli.SetPusher(ctx, &mautrix.Pusher{AppID: pushAppID, PushKey: endpoint}); err != nil {
+		return err
+	}
+	prefs.Save(func(p *config.AccountPreferences) { p.PushEndpoint = "" })
+	return nil
+}
+
+// pushGateway is the gateway that passes messages on to endpoint: its own
+// server if that is one, else the public one. It fails if that server does not
+// answer, as the public gateway may then not reach it either.
+func pushGateway(ctx context.Context, hc *http.Client, endpoint *url.URL) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, pushGatewayWait)
+	defer cancel()
+	own := endpoint.Scheme + "://" + endpoint.Host + pushGatewayPath
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, own, nil)
+	if err != nil {
+		return "", err
+	}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("ask the push server: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	var answer struct {
+		UnifiedPush struct {
+			Gateway string `json:"gateway"`
+		} `json:"unifiedpush"`
+	}
+	if resp.StatusCode == http.StatusOK && json.UnmarshalRead(io.LimitReader(resp.Body, 4<<10), &answer) == nil && answer.UnifiedPush.Gateway == "matrix" {
+		return own, nil
+	}
+	return publicPushGateway, nil
+}

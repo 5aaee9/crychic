@@ -6,7 +6,8 @@ package ui
 import "maunium.net/go/mautrix/id"
 
 // notificationTracker knows which thread notifications are shown and which
-// notifications still wait for their images. UI thread only.
+// notifications still wait for their images. It is not safe for concurrent
+// use.
 type notificationTracker struct {
 	// threads holds the threads with a shown notification, per account and
 	// room.

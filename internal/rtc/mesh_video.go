@@ -32,6 +32,8 @@ func videoPayloader(format videoCodec) rtp.Payloader {
 		return &codecs.H264Payloader{}
 	case videoHEVC:
 		return &codecs.H265Payloader{}
+	case videoVP9:
+		return &codecs.VP9Payloader{}
 	case videoVP8:
 		return &codecs.VP8Payloader{EnablePictureID: true}
 	}

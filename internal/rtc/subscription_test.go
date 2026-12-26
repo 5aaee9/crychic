@@ -16,10 +16,16 @@ func TestLateUnsubscribeAfterAudioReplacement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	k := call{eng: e}
+	defer e.enc.Close()
+	k := call{eng: e, ctl: NewController(zerolog.Nop())}
 	old, next := new(webrtc.TrackRemote), new(webrtc.TrackRemote)
 	for _, track := range []*webrtc.TrackRemote{old, next} {
-		k.installAudio(&remoteStream{identity: "alice", track: track})
+		s, err := newRemoteStream("alice", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.track = track
+		k.installAudio(s)
 	}
 	k.trackUnsubscribed(old)
 	k.trackUnsubscribed(new(webrtc.TrackRemote))

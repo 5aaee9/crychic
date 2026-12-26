@@ -582,6 +582,13 @@ settingsNotifUnavailable: このシステムでは利用できません
 settingsNotifOpenSettings: 設定を開く
 settingsNotifShowContent: メッセージ内容を表示
 settingsNotifPlaySound: サウンドを再生
+settingsNotifGroupPush: 即時通知
+settingsNotifGroupPushDesc: ntfy などのアプリを通じて通知をすぐに受け取ります。経由するサーバーにはどのルームのメッセージかは分かりますが、内容は分かりません。
+settingsNotifPushApp: 受信方法
+settingsNotifPushOff: オフ
+settingsNotifPushGet: ntfy などのアプリを入手
+settingsNotifPushAttention: 選択したアプリを開いて即時通知の設定を完了してください
+settingsNotifPushFailed: 即時通知を有効にできませんでした
 settingsNotifGroupEmail: メール
 settingsNotifGroupEmailDesc: 未読メッセージがあるときにメールを受け取ります。
 settingsNotifEmailFailed: "メール通知を変更できませんでした：{err}"
@@ -1515,6 +1522,17 @@ dlShare: 共有
 dlSaveFailed: "ファイルを保存できませんでした：{err}"
 dlShareFailed: "ファイルを共有できませんでした：{err}"
 dlShareUnavailable: このファイルを共有できるアプリがありません
+dlPause: 一時停止
+dlResume: 再開
+dlPaused: 一時停止中
+dlPausedProgress: "一時停止中 · {downloaded} / {total}（{pct}%）"
+dlCancelled: キャンセルしました
+dlMoveToTrash: ゴミ箱に移動
+dlMovedToTrash: "{file} をゴミ箱に移動しました"
+dlTrashFailed: "ファイルをゴミ箱に移動できませんでした：{err}"
+dlDeleteFile: ファイルを削除
+dlDeleted: "{file} を削除しました"
+dlDeleteFailed: "ファイルを削除できませんでした：{err}"
 
 imagePickTooLarge: 画像が大きすぎます。
 imagePickReadFailed: 選択した画像を読み込めませんでした。
@@ -1523,9 +1541,13 @@ imagePickReadFailed: 選択した画像を読み込めませんでした。
 uploadPickerTitle: ファイルのアップロード
 uploadPickerButton: アップロード
 uploadPickerFailed: ファイル選択画面を開けませんでした
+composerTakePhoto: 写真を撮る
 uploadDropFailed: ドロップした項目を添付できませんでした
 uploadPreviewFile: "{file} をプレビュー"
 uploadPreviewEditImage: 画像のプレビューと編集
+uploadPreparing: 準備中…
+uploadCreatingThumbnail: サムネイルを作成中…
+uploadFinishing: 完了処理中…
 uploadUploadingPct: "アップロード中 {pct}%"
 uploadUploading: アップロード中…
 uploadFailed: アップロードに失敗しました
@@ -1927,7 +1949,7 @@ chatJumpToEdited: 編集中のメッセージへ移動
 chatCancelEdit: 編集をキャンセル
 chatCancelEditTooltip: 編集をキャンセル（Esc）
 chatAttachTooltip: 追加
-NSCameraUsageDescription: Crychic はビデオ通話と QR コードのスキャンにカメラを使用します。
+NSCameraUsageDescription: Crychic はビデオ通話、QR コードのスキャン、送信する写真の撮影にカメラを使用します。
 NSMicrophoneUsageDescription: Crychic は音声通話とボイスメッセージでマイクを使用します。
 NSPhotoLibraryAddUsageDescription: Crychic は保存した画像を「写真」に追加します。
 NSLocalNetworkUsageDescription: Crychic は同じネットワーク上のホームサーバーへの接続と、通話相手との直接通信にローカルネットワークを使用します。
@@ -1947,6 +1969,7 @@ chatEmojisStickers: 絵文字とステッカー
 chatShowKeyboard: キーボードを表示
 chatSaveEdit: 編集を保存
 chatSendMessage: メッセージを送信
+chatSendNotPermitted: このルームでメッセージを送信する権限がありません
 chatSendTooltip: メッセージを送信（Ctrl+Enter で書式なし送信）
 chatSendTooltipShiftEnter: メッセージを送信（Shift+Enter、書式なし送信は Ctrl+Enter）
 chatOrigMsgNotLoaded: 元のメッセージが読み込まれていません
@@ -1984,6 +2007,10 @@ msgAudioFile: 音声ファイル
 msgVoicePlay: ボイスメッセージを再生
 msgVoicePause: ボイスメッセージを一時停止
 msgVoicePlayFailed: ボイスメッセージを再生できませんでした
+msgAudioPlay: 音声を再生
+msgAudioPause: 音声を一時停止
+msgAudioPlayFailed: 音声を再生できませんでした
+mediaPlaybackSpeed: 再生速度
 msgVideoFile: 動画ファイル
 msgFileAttachment: 添付ファイル
 msgOpenTarget: "{target} を開く"
@@ -2021,6 +2048,8 @@ msgLocationOpenMapLabel: "{location} を地図で開く"
 msgLocationCopyCoordinates: 座標をコピー
 msgLocationCopiedCoordinates: 座標をコピーしました
 msgOpenHostURL: "{host} を開く\n{url}"
+msgInvalidLink: 無効なリンク
+msgInvalidLinkURL: "無効なリンク\n{url}"
 msgCautionDisguisedLink: リンクのテキストに表示されているアドレスと、実際のリンク先が異なります。
 msgCautionFakeMention: メンションのテキストに表示されているユーザーまたはルームと、実際のリンク先が異なります。
 msgCautionExternalImage: 外部サイトの画像がブロックされました。
@@ -2136,6 +2165,16 @@ modalAddedEditedImage: 編集した画像をメッセージ入力欄に追加し
 modalImagePreview: 画像プレビュー
 modalImageTitle: 画像
 modalVideoPlayer: 動画プレーヤー
+modalVideoPause: 動画を一時停止
+modalVideoReplay: 動画をもう一度再生
+modalVideoNoAudio: 音声トラックなし
+modalVideoVolume: 音量
+modalVideoOptions: 再生オプション
+modalVideoLoop: ループ再生
+modalVideoAudioTrack: 音声トラック
+modalVideoSubtitles: 字幕
+modalVideoSubtitlesOff: オフ
+modalVideoTrackNumber: "トラック {n}"
 modalVideoFailed: この動画を再生できません
 modalImageFailed: この画像を表示できません
 modalEditImage: 画像を編集
@@ -2156,6 +2195,11 @@ modalSaveImage: 画像を保存
 modalSendImage: 画像を送信
 modalAddedImageToComposer: 画像をメッセージ入力欄に追加しました
 modalRefreshMedia: 更新
+modalImageDetails: 画像の詳細
+modalVideoDetails: 動画の詳細
+modalMediaSize: ファイルサイズ
+modalMediaResolution: 解像度
+modalMediaFormat: 形式
 modalColorLabel: "色：{name}"
 editorColorRed: 赤
 editorColorYellow: 黄
@@ -2224,6 +2268,10 @@ globalSearchServer: サーバー
 globalSearchAddServer: サーバーを追加…
 globalSearchMessageSource: 検索対象
 globalSearchSource: 検索元
+globalSearchSort: 並べ替え
+globalSearchSortNewest: 新しい順
+globalSearchSortRelevant: 関連度順
+globalSearchPartialMatches: 部分一致
 globalSearchPublicRoomsAction: 公開ルームを検索…
 globalSearchPublicBadge: 公開
 globalSearchTipServers: ヒント：検索サーバーの管理先

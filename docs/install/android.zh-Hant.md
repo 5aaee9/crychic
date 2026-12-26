@@ -2,7 +2,7 @@
 
 ![Android](https://img.shields.io/badge/Android-555?logo=android)
 
-需要 Android 9 或更新版本的 64 位元 ARM 裝置。
+需要 Android 10 或更新版本的 64 位元 ARM 裝置。
 
 ## F-Droid
 

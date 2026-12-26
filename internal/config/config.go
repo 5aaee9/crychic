@@ -230,6 +230,12 @@ type Preferences struct {
 	ColorScheme string `json:"color_scheme,omitempty"`
 	// Language is a BCP 47 tag (e.g. "en", "zh-Hans"), or "" to follow the OS.
 	Language string `json:"language,omitempty"`
+	// ShownLanguage is the language the window last showed, for notifications
+	// that come without one.
+	ShownLanguage string `json:"shown_language,omitempty"`
+	// PushDistributor is the app that receives this device's push messages, by
+	// its package name, or "" to only check for messages now and then.
+	PushDistributor string `json:"push_distributor,omitempty"`
 	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
 	SendKey SendKeyMode `json:"send_key,omitempty"`
 	// PublicRoomSearch chooses whether message search in unencrypted public
@@ -294,11 +300,19 @@ type Preferences struct {
 	LastStickerPack   string   `json:"last_sticker_pack,omitempty"`
 	LastInlinePack    string   `json:"last_inline_pack,omitempty"`
 	// LastPickerTab is the emoji picker tab last chosen: "emoji", "sticker" or "inline".
-	LastPickerTab      string              `json:"last_picker_tab,omitempty"`
-	HiddenStickerPacks []HiddenStickerPack `json:"hidden_sticker_packs,omitempty"`
-	RecentStickers     []RecentCustomItem  `json:"recent_stickers,omitempty"`
-	RecentInlineEmoji  []RecentCustomItem  `json:"recent_inline_emoji,omitempty"`
-	RecentReactions    []string            `json:"recent_reactions,omitempty"`
+	LastPickerTab string `json:"last_picker_tab,omitempty"`
+	// EmojiSkinTone is the global Fitzpatrick skin tone (0..5) applied to
+	// skin-tone-capable Unicode emojis in the picker.
+	EmojiSkinTone int `json:"emoji_skin_tone,omitzero"`
+	// KeyboardHeightPortrait and KeyboardHeightLandscape remember the last
+	// settled software keyboard height in points for each orientation so the
+	// mobile emoji panel matches the keyboard even when opened without it.
+	KeyboardHeightPortrait  int                 `json:"keyboard_height_portrait,omitzero"`
+	KeyboardHeightLandscape int                 `json:"keyboard_height_landscape,omitzero"`
+	HiddenStickerPacks      []HiddenStickerPack `json:"hidden_sticker_packs,omitempty"`
+	RecentStickers          []RecentCustomItem  `json:"recent_stickers,omitempty"`
+	RecentInlineEmoji       []RecentCustomItem  `json:"recent_inline_emoji,omitempty"`
+	RecentReactions         []string            `json:"recent_reactions,omitempty"`
 	// DirectoryServers lists the other servers saved for room directory
 	// search, in the order they were added.
 	DirectoryServers []string `json:"directory_servers,omitempty"`

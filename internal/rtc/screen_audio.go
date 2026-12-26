@@ -11,7 +11,6 @@ import (
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	"github.com/nsgo-dev/nsgo/screencapture"
 	"github.com/pion/webrtc/v4/pkg/media"
-	"github.com/thesyncim/gopus"
 
 	"crychic/internal/mediacodec/opus"
 	"crychic/internal/mediacodec/pcm"
@@ -25,8 +24,7 @@ type screenAudioPublisher struct {
 
 	mu       sync.Mutex
 	closed   bool
-	enc      *gopus.Encoder
-	packet   []byte
+	enc      *opus.Encoder
 	resRate  int
 	resL     *pcm.Resampler
 	resR     *pcm.Resampler
@@ -46,11 +44,11 @@ func newScreenAudioPublisher(k *call, ctx context.Context) (*screenAudioPublishe
 	if err != nil {
 		return nil, err
 	}
+	k.log().Info().Msg("Screen audio encoder opened")
 	return &screenAudioPublisher{
 		k:      k,
 		ctx:    ctx,
 		enc:    enc,
-		packet: make([]byte, opus.MaxPacket),
 		stereo: make([]float32, opus.FrameSize*opus.ScreenChannels),
 	}, nil
 }
@@ -101,11 +99,11 @@ func (p *screenAudioPublisher) onFrame(f screencapture.AudioFrame) {
 		p.bufL = append(p.bufL[:0], p.bufL[opus.FrameSize:]...)
 		p.bufR = append(p.bufR[:0], p.bufR[opus.FrameSize:]...)
 
-		n, err := p.enc.Encode(p.stereo, p.packet)
-		if err != nil || n <= 0 {
+		packet, err := opus.Encode(p.enc, p.stereo)
+		if err != nil || len(packet) == 0 {
 			continue
 		}
-		p.sendLocked(p.packet[:n])
+		p.sendLocked(packet)
 	}
 }
 
@@ -188,6 +186,7 @@ func (p *screenAudioPublisher) close() {
 		return
 	}
 	p.closed = true
+	_ = p.enc.Close()
 	p.closeSFULocked()
 	meshSent := p.meshSent
 	p.meshSent = false

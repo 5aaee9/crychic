@@ -95,7 +95,7 @@ func (a *App) paletteUserCommands(cx *core.Scope, target paletteBlock, ctxRoom i
 			var existing id.RoomID
 			a.store.WithRLock(func(st *state.Store) {
 				for rid, r := range st.Rooms {
-					if r != nil && r.IsDirect() && r.DMUserID == uid {
+					if r != nil && r.IsDirect() && r.DMUserID == uid && !st.HiddenByUpgradeLocked(r) {
 						existing = rid
 						break
 					}

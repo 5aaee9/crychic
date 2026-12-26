@@ -16,6 +16,7 @@ func TestEngineMixesCueOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer e.enc.Close()
 	e.playCue(CueJoin)
 	buf := make([]float32, 2*(cueLength+cueRate/10))
 	e.onRender(buf)

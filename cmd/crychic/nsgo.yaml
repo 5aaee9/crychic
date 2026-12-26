@@ -12,7 +12,7 @@ apple:
   requires_full_screen: false
   info:
     # Localized by the catalogs' message of the same key.
-    NSCameraUsageDescription: Crychic uses the camera for video calls.
+    NSCameraUsageDescription: Crychic uses the camera for video calls, for scanning QR codes and for taking photos to send.
     NSMicrophoneUsageDescription: Crychic uses the microphone for voice calls and voice messages.
     # iOS refuses to save an image to the photo library without it.
     NSPhotoLibraryAddUsageDescription: Crychic adds the images you save to your photo library.
@@ -22,12 +22,20 @@ apple:
 windows:
   publisher: Crychic Contributors
 android:
+  # MediaCodec needs the binder thread pool nsgo starts through libbinder_ndk, which API 29 added.
+  min_sdk: 29
   # Calls switch the audio mode and route with MODIFY_AUDIO_SETTINGS.
   permissions: [POST_NOTIFICATIONS, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, CAMERA]
   # Voice messages record through the runtime's microphone service; without it microphone.Supported reports false.
   recording: true
   # Backups would carry the message databases off the device.
   allow_backup: false
+  # Push messages come through an app the user chooses, such as ntfy, and need no Google services.
+  push: unifiedpush
+# Android starts the app without a window now and then, so that it goes on
+# showing notifications once the system has ended it.
+background:
+  refresh: true
 i18n:
   dir: ../../internal/locales
   source: en

@@ -10,6 +10,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
+
+	"crychic/internal/locales"
 )
 
 func plainTextLinkURLs(body string) []string {
@@ -169,5 +171,41 @@ func TestMarkdownDisplayFlattensColoredSpans(t *testing.T) {
 	doc := markdownDisplayDocument(textview.ParseHTML(`<font data-mx-color="#336699">blue <b>bold</b></font>`))
 	if got, want := doc.Markdown(), "blue **bold**"; strings.TrimSpace(got) != want {
 		t.Fatalf("Markdown() = %q, want %q", got, want)
+	}
+}
+
+func TestHTMLLinksWithoutSchemeOpenOverHTTPS(t *testing.T) {
+	doc := rewriteDocumentLinks(textview.ParseHTML(
+		`<a href="example.org/docs">docs</a> <a href="matrix.to/#/@bob:example.org">Bob</a> <a href="not a link">x</a>`))
+	p, ok := doc.Blocks[0].(textview.Paragraph)
+	if !ok {
+		t.Fatalf("block = %T, want Paragraph", doc.Blocks[0])
+	}
+	var got []string
+	for _, in := range p.Content {
+		if c, ok := in.(textview.Custom); ok {
+			got = append(got, c.Name+":"+c.Attributes["url"]+c.Attributes["user_id"])
+		}
+	}
+	want := []string{"link:https://example.org/docs", "mx_mention:@bob:example.org", "link:not a link"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("custom inlines = %q, want %q", got, want)
+	}
+}
+
+func TestInvalidLinkTooltip(t *testing.T) {
+	en := locales.In("en")
+	for in, want := range map[string]string{
+		"not a link":           "Invalid link\nnot a link",
+		"javascript:alert(1)":  "Invalid link\njavascript:alert(1)",
+		"":                     "Invalid link",
+		"mailto:a@example.org": "Open mailto:a@example.org",
+	} {
+		if got := formatLinkHoverTooltip(en, in); got != want {
+			t.Errorf("formatLinkHoverTooltip(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := formatLinkHoverTooltip(locales.In("zh-Hans"), "docs/page"); got != "无效的链接\ndocs/page" {
+		t.Errorf("zh-Hans tooltip = %q", got)
 	}
 }

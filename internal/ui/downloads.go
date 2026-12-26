@@ -6,6 +6,7 @@ package ui
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,7 +32,36 @@ const (
 	downloadActive downloadStatus = iota
 	downloadDone
 	downloadFailed
+	// downloadPaused keeps what arrived, for Resume to continue from.
+	downloadPaused
+	// downloadCancelled was stopped by the user; Retry starts it over.
+	downloadCancelled
 )
+
+// finished reports whether the transfer is over, for Clear to drop it. A
+// paused download is not: it waits to be resumed.
+func (s downloadStatus) finished() bool {
+	return s == downloadDone || s == downloadFailed || s == downloadCancelled
+}
+
+// downloadSaveFunc runs one attempt of a download into dir, reporting its
+// progress, until ctx ends.
+type downloadSaveFunc func(ctx context.Context, dir string, progress func(int64, int64)) (string, error)
+
+// downloadJob is how to run a row of the transfers list again, for Pause,
+// Resume, Cancel and Retry.
+type downloadJob struct {
+	item   downloadItem
+	save   downloadSaveFunc
+	onDone func(*core.Scope, downloadItem)
+	// discard drops what a stopped attempt kept for the next to resume
+	// from. A job without one cannot pause, since nothing would resume.
+	discard func()
+	// cancel stops the running attempt, with media.ErrDownloadPaused as
+	// the cause to keep what arrived; nil when none runs.
+	cancel  context.CancelCauseFunc
+	attempt int
+}
 
 // downloadItem is one row of the transfers list: a download, an image pack
 // export, or a composer upload when UploadID is set.
@@ -49,10 +79,11 @@ type downloadItem struct {
 	RoomAvatarMXC id.ContentURIString
 	RoomColorIdx  int
 	// Downloaded is the bytes moved so far, sent for an upload.
-	Downloaded int64
-	Total      int64
-	Status     downloadStatus
-	Error      string
+	Downloaded  int64
+	Total       int64
+	Status      downloadStatus
+	UploadPhase media.UploadPhase
+	Error       string
 	// UploadErr is why an upload failed.
 	UploadErr error
 	// Openable is safeToOpen of the saved file.
@@ -83,6 +114,13 @@ func (d downloadItem) progressPct() float32 {
 	return pct
 }
 
+func (d downloadItem) ringIndeterminate() bool {
+	if d.UploadID != 0 {
+		return d.UploadPhase != media.UploadUploading || d.Total <= 0 || d.Downloaded <= 0
+	}
+	return d.Total <= 0
+}
+
 func uploadTransferKey(uploadID int) string {
 	return "upload:" + strconv.Itoa(uploadID)
 }
@@ -101,6 +139,10 @@ func (a *App) activeDownloadSummary() (active int, pct float32, indeterminate bo
 	for _, it := range a.downloads.Items() {
 		if it.Status == downloadActive {
 			active++
+			if it.UploadID != 0 && (it.UploadPhase != media.UploadUploading || it.Downloaded <= 0) {
+				allKnown = false
+				continue
+			}
 			sumDown += it.Downloaded
 			if it.Total > 0 && it.ExportKey == "" {
 				sumTotal += it.Total
@@ -130,7 +172,12 @@ func (a *App) transferKeys() []string {
 }
 
 func (a *App) clearFinishedDownloads() {
-	a.downloads.Replace(slices.DeleteFunc(a.downloads.Items(), func(it downloadItem) bool { return it.Status != downloadActive }))
+	for _, it := range a.downloads.Items() {
+		if it.Status.finished() {
+			a.forgetDownloadJob(it.key())
+		}
+	}
+	a.downloads.Replace(slices.DeleteFunc(a.downloads.Items(), func(it downloadItem) bool { return it.Status.finished() }))
 }
 
 // Leave the type to the system rather than trust the sender's MIME type.
@@ -295,8 +342,12 @@ func (a *App) saveAttachmentAs(cx *core.Scope, m *state.Message) {
 		item.MXC = mxc
 		item.Total = expected
 		media := a.matrix.Media()
-		a.runDownload(item, func(_ string, progress func(int64, int64)) (string, error) {
-			return media.SaveAttachmentAs(context.Background(), mxc, encFile, path, expected, progress)
+		a.runDownloadJob(&downloadJob{
+			item: item,
+			save: func(ctx context.Context, _ string, progress func(int64, int64)) (string, error) {
+				return media.SaveAttachmentAs(ctx, mxc, encFile, path, expected, progress)
+			},
+			discard: func() { media.DiscardPartialDownload(mxc, encFile) },
 		})
 	})
 }
@@ -333,9 +384,14 @@ func (a *App) downloadAttachment(cx *core.Scope, m *state.Message, onExisting, o
 	item.MXC = mxc
 	item.Total = expected
 	media := a.matrix.Media()
-	a.runDownloadThen(item, func(dir string, progress func(int64, int64)) (string, error) {
-		return media.DownloadAttachment(context.Background(), mxc, encFile, name, dir, expected, progress)
-	}, onDownloaded)
+	a.runDownloadJob(&downloadJob{
+		item: item,
+		save: func(ctx context.Context, dir string, progress func(int64, int64)) (string, error) {
+			return media.DownloadAttachment(ctx, mxc, encFile, name, dir, expected, progress)
+		},
+		onDone:  onDownloaded,
+		discard: func() { media.DiscardPartialDownload(mxc, encFile) },
+	})
 }
 
 // exportDownload saves a finished download to the system photo library for
@@ -481,38 +537,75 @@ func (a *App) makeDownloadItem(roomID id.RoomID, name, mime string) downloadItem
 // runDownload shows item in Transfers and runs save off the engine goroutine,
 // with the folder it saves into: the user's Downloads folder as the system
 // names it, XDG_DOWNLOAD_DIR on Linux, or "" for the media manager's
-// ~/Downloads where it names none.
-func (a *App) runDownload(item downloadItem, save func(dir string, progress func(int64, int64)) (string, error)) {
-	a.runDownloadThen(item, save, nil)
+// ~/Downloads where it names none. Cancel stops save through its context.
+func (a *App) runDownload(item downloadItem, save downloadSaveFunc) {
+	a.runDownloadJob(&downloadJob{item: item, save: save})
 }
 
-// runDownloadThen is runDownload with an optional callback on the engine
-// goroutine after the file is downloaded. With onDone set, the caller
-// decides how to report the finished download.
-func (a *App) runDownloadThen(item downloadItem, save func(dir string, progress func(int64, int64)) (string, error), onDone func(*core.Scope, downloadItem)) {
-	if current, ok := a.downloads.Get(item.key()); ok && current.Status == downloadActive {
+// runDownloadJob is runDownload with an optional job.onDone callback on the
+// engine goroutine after the file is downloaded. With onDone set, the
+// caller decides how to report the finished download.
+func (a *App) runDownloadJob(job *downloadJob) {
+	key := job.item.key()
+	if current, ok := a.downloads.Get(key); ok && current.Status == downloadActive {
 		return
 	}
-	a.downloads.Set(item)
+	if old, ok := a.downloadJobs[key]; ok && old != nil && old.cancel != nil {
+		old.cancel(context.Canceled)
+	}
+	a.downloads.Set(job.item)
+	a.startDownloadJob(job)
+}
+
+// startDownloadJob runs one attempt of job. Only the latest attempt of the
+// row's current job changes the row, so a paused or cancelled attempt that
+// ends late leaves it as the user set it.
+func (a *App) startDownloadJob(job *downloadJob) {
+	key := job.item.key()
+	job.attempt++
+	attempt := job.attempt
+	ctx, cancel := context.WithCancelCause(context.Background())
+	job.cancel = cancel
+	a.downloadJobs[key] = job
+	current := func() bool { return a.downloadJobs[key] == job && job.attempt == attempt }
 	dir := a.downloadsDir()
+	item := job.item
 	go func() {
-		saved, err := save(dir, func(done, total int64) {
+		saved, err := job.save(ctx, dir, func(done, total int64) {
 			a.postToRoot(func(*core.Scope) {
+				if !current() || ctx.Err() != nil {
+					return
+				}
 				cur := item
 				cur.Downloaded, cur.Total = done, total
 				a.downloads.Set(cur)
 			})
 		})
+		stopped := ctx.Err() != nil
+		cancel(nil)
 		openable := err == nil && safeToOpen(saved)
 		a.postToRoot(func(cx *core.Scope) {
+			if !current() {
+				return
+			}
+			job.cancel = nil
 			cur := item
 			if err != nil {
+				if stopped {
+					// Pause or Cancel already set the row.
+					return
+				}
 				cur.Status = downloadFailed
 				cur.Error = err.Error()
+				if prev, ok := a.downloads.Get(key); ok {
+					cur.Downloaded, cur.Total = prev.Downloaded, prev.Total
+				}
 				a.downloads.Set(cur)
 				a.showErrorToast(err, locales.DlFailedDetail(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
+			// A download that finished as it was stopped is saved all the same.
+			delete(a.downloadJobs, key)
 			cur.Status = downloadDone
 			cur.Path = saved
 			cur.Filename = filepath.Base(saved)
@@ -521,8 +614,8 @@ func (a *App) runDownloadThen(item downloadItem, save func(dir string, progress 
 				cur.Downloaded, cur.Total = info.Size(), info.Size()
 			}
 			a.downloads.Set(cur)
-			if onDone != nil {
-				onDone(cx, cur)
+			if job.onDone != nil {
+				job.onDone(cx, cur)
 				return
 			}
 			a.showToast(locales.DlSavedToast(cx, cur.Filename))
@@ -530,9 +623,180 @@ func (a *App) runDownloadThen(item downloadItem, save func(dir string, progress 
 	}()
 }
 
+// canPauseDownload reports whether the row's download is running and can
+// resume where it stops.
+func (a *App) canPauseDownload(it downloadItem) bool {
+	job, ok := a.downloadJobs[it.key()]
+	return ok && job != nil && it.Status == downloadActive && it.UploadID == 0 && job.discard != nil && job.cancel != nil
+}
+
+// pauseDownload stops the row's download, keeping what arrived.
+func (a *App) pauseDownload(key string) {
+	it, ok := a.downloads.Get(key)
+	job, hasJob := a.downloadJobs[key]
+	if !ok || !hasJob || job == nil || job.cancel == nil || !a.canPauseDownload(it) {
+		return
+	}
+	job.cancel(media.ErrDownloadPaused)
+	job.cancel = nil
+	it.Status = downloadPaused
+	a.downloads.Set(it)
+}
+
+// resumeDownload continues a paused download, and retryDownload runs a
+// failed or cancelled transfer again; both start the job's next attempt.
+func (a *App) resumeDownload(key string) {
+	it, ok := a.downloads.Get(key)
+	job, hasJob := a.downloadJobs[key]
+	if !ok || !hasJob || job == nil || it.Status != downloadPaused {
+		return
+	}
+	it.Status = downloadActive
+	a.downloads.Set(it)
+	a.startDownloadJob(job)
+}
+
+// canRetryTransfer reports whether Retry may run the row again: a failed
+// or cancelled download, or a failed upload that was not refused for its
+// size.
+func (a *App) canRetryTransfer(it downloadItem) bool {
+	if it.UploadID != 0 {
+		var tooLarge *media.UploadTooLargeError
+		return it.Status == downloadFailed && !errors.As(it.UploadErr, &tooLarge)
+	}
+	return (it.Status == downloadFailed || it.Status == downloadCancelled) && a.downloadJobs[it.key()] != nil
+}
+
+func (a *App) retryTransfer(key string) {
+	it, ok := a.downloads.Get(key)
+	if !ok || !a.canRetryTransfer(it) {
+		return
+	}
+	if it.UploadID != 0 {
+		a.startUpload(it.UploadID)
+		return
+	}
+	job, ok := a.downloadJobs[key]
+	if !ok || job == nil {
+		return
+	}
+	it.Status = downloadActive
+	it.Error = ""
+	it.Downloaded = 0
+	a.downloads.Set(it)
+	a.startDownloadJob(job)
+}
+
+// canCancelTransfer reports whether Cancel may stop the row: a running or
+// paused download, or a running upload.
+func (a *App) canCancelTransfer(it downloadItem) bool {
+	if it.UploadID != 0 {
+		return it.Status == downloadActive
+	}
+	return (it.Status == downloadActive || it.Status == downloadPaused) && a.downloadJobs[it.key()] != nil
+}
+
+// cancelTransfer stops the row and drops what it kept, so Retry starts over.
+// A cancelled upload leaves the composer, as its own remove button does.
+func (a *App) cancelTransfer(key string) {
+	it, ok := a.downloads.Get(key)
+	if !ok || !a.canCancelTransfer(it) {
+		return
+	}
+	if it.UploadID != 0 {
+		a.removeUpload(it.UploadID)
+		return
+	}
+	job, ok := a.downloadJobs[key]
+	if !ok || job == nil {
+		return
+	}
+	if job.cancel != nil {
+		// Any cause but a pause drops what arrived.
+		job.cancel(context.Canceled)
+		job.cancel = nil
+	} else if job.discard != nil {
+		job.discard()
+	}
+	// The attempt that was running no longer changes the row.
+	job.attempt++
+	it.Status = downloadCancelled
+	it.Downloaded = 0
+	a.downloads.Set(it)
+}
+
+// forgetDownloadJob drops the job of a finished or paused row leaving the
+// list, with anything it kept to resume from.
+func (a *App) forgetDownloadJob(key string) {
+	job, ok := a.downloadJobs[key]
+	if !ok || job == nil || job.cancel != nil {
+		return
+	}
+	if job.discard != nil {
+		job.discard()
+	}
+	delete(a.downloadJobs, key)
+}
+
+func (a *App) removeTransferRow(key string) {
+	if it, ok := a.downloads.Get(key); !ok || it.Status == downloadActive {
+		return
+	}
+	a.forgetDownloadJob(key)
+	a.downloads.Delete(key)
+}
+
+// deleteDownloadedFile moves a saved download to the Trash on desktop, where
+// the user can get it back, and removes it from the app's storage on mobile,
+// where it is the app's own copy. The row leaves the list either way.
+func (a *App) deleteDownloadedFile(cx *core.Scope, it downloadItem) {
+	if it.Status != downloadDone || it.Path == "" {
+		return
+	}
+	key, path, name := it.key(), it.Path, it.Filename
+	gone := func() {
+		if cur, ok := a.downloads.Get(key); ok && cur.Path == path {
+			a.downloads.Delete(key)
+		}
+	}
+	if isMobilePlatform(cx) {
+		go func() {
+			err := os.Remove(path)
+			cx.Post(func() {
+				if err != nil && !errors.Is(err, os.ErrNotExist) {
+					a.showErrorToast(err, locales.DlDeleteFailed(cx, formatMatrixError(locales.For(cx), err)))
+					return
+				}
+				gone()
+				a.showToast(locales.DlDeleted(cx, name))
+			})
+		}()
+		return
+	}
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		gone()
+		return
+	}
+	desktop.TrashFile(cx, path, func(_ string, err error) {
+		if err != nil {
+			a.showErrorToast(err, locales.DlTrashFailed(cx, formatMatrixError(locales.For(cx), err)))
+			return
+		}
+		gone()
+		a.showToast(locales.DlMovedToTrash(cx, name))
+	})
+}
+
+func (a *App) deleteDownloadLabel(cx *core.Scope) string {
+	if isMobilePlatform(cx) {
+		return locales.DlDeleteFile(cx)
+	}
+	return locales.DlMoveToTrash(cx)
+}
+
 func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 	hasFinished := func() bool {
-		return slices.ContainsFunc(a.downloads.Items(), func(it downloadItem) bool { return it.Status != downloadActive })
+		return slices.ContainsFunc(a.downloads.Items(), func(it downloadItem) bool { return it.Status.finished() })
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -608,6 +872,13 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 				return formatByteSize(it.Downloaded)
 			}
 			return locales.AttachDownloading(cx)
+		case downloadPaused:
+			if it.Total > 0 {
+				return locales.DlPausedProgress(cx, formatByteSize(it.Downloaded), formatByteSize(it.Total), fmt.Sprintf("%.0f", it.progressPct()))
+			}
+			return locales.DlPaused(cx)
+		case downloadCancelled:
+			return locales.DlCancelled(cx)
 		case downloadFailed:
 			if it.Error != "" {
 				return it.Error
@@ -743,55 +1014,95 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 					},
 				},
 			},
-			// Trailing controls: ProgressRing while active, Open + Show in folder when done
-			core.Show{
-				When: func() bool { return item().Status == downloadActive },
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{Width: core.Pt(uiPt(28)), Height: core.Pt(uiPt(28)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-						Children: []core.Node{
-							nsui.ProgressRing{
-								Value:         func() float32 { return item().progressPct() },
-								Indeterminate: func() bool { return item().Total <= 0 },
-								Size:          uiPt(20),
-								LineWidth:     uiPt(2.2),
-								Tint:          func() core.Color { return a.roles().Accent },
-							},
-						},
-					}
-				},
-				Else: func(cx *core.Scope) core.Node {
-					return core.Show{
-						When: func() bool { return item().Status == downloadDone && item().Path != "" },
+			// Trailing controls: ProgressRing, Pause and Cancel while active,
+			// Resume and Cancel while paused, Retry once stopped, and Open +
+			// Show in folder when done
+			core.View{
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2)},
+				Children: []core.Node{
+					core.Show{
+						When: func() bool { return item().Status == downloadActive },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2)},
+								Style: core.Style{Width: core.Pt(uiPt(28)), Height: core.Pt(uiPt(28)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 								Children: []core.Node{
-									core.Show{
-										When: func() bool { return item().Openable },
-										Then: func(cx *core.Scope) core.Node {
-											return a.adwIconButtonFunc(cx, lucide.ExternalLink, func() string { return locales.AttachOpenInAppLower(cx) }, nil, func() {
-												a.openDownload(cx, item())
-											})
+									nsui.ProgressRing{
+										Value: func() float32 {
+											it := item()
+											if it.ringIndeterminate() {
+												return 0
+											}
+											return it.progressPct()
 										},
-									},
-									core.Show{
-										When: func() bool { return isMobilePlatform(cx) },
-										Then: func(cx *core.Scope) core.Node {
-											return a.adwIconButtonFunc(cx, lucide.Share2, func() string { return locales.DlShare(cx) }, nil, func() {
-												a.shareDownload(cx, item())
-											})
-										},
-										Else: func(cx *core.Scope) core.Node {
-											return a.adwIconButtonFunc(cx, lucide.FolderOpen, func() string { return locales.DlShowInFolderLower(cx) }, nil, func() {
-												a.revealSavedFile(cx, item().Path)
-											})
-										},
+										Indeterminate: func() bool { return item().ringIndeterminate() },
+										Size:          uiPt(20),
+										LineWidth:     uiPt(2.2),
+										Tint:          func() core.Color { return a.roles().Accent },
 									},
 								},
 							}
 						},
-					}
+					},
+					core.Show{
+						When: func() bool { return a.canPauseDownload(item()) },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwIconButtonFunc(cx, lucide.Pause, func() string { return locales.DlPause(cx) }, nil, func() {
+								a.pauseDownload(item().key())
+							})
+						},
+					},
+					core.Show{
+						When: func() bool { return item().Status == downloadPaused },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwIconButtonFunc(cx, lucide.Play, func() string { return locales.DlResume(cx) }, nil, func() {
+								a.resumeDownload(item().key())
+							})
+						},
+					},
+					core.Show{
+						When: func() bool { return a.canRetryTransfer(item()) },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwIconButtonFunc(cx, lucide.RotateCw, func() string { return locales.CommonRetry(cx) }, nil, func() {
+								a.retryTransfer(item().key())
+							})
+						},
+					},
+					core.Show{
+						When: func() bool { return a.canCancelTransfer(item()) },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwIconButtonFunc(cx, lucide.X, func() string { return locales.CommonCancel(cx) }, nil, func() {
+								a.cancelTransfer(item().key())
+							})
+						},
+					},
+					core.Show{
+						When: func() bool { return item().Status == downloadDone && item().Path != "" },
+						Then: func(cx *core.Scope) core.Node {
+							return core.Group{
+								core.Show{
+									When: func() bool { return item().Openable },
+									Then: func(cx *core.Scope) core.Node {
+										return a.adwIconButtonFunc(cx, lucide.ExternalLink, func() string { return locales.AttachOpenInAppLower(cx) }, nil, func() {
+											a.openDownload(cx, item())
+										})
+									},
+								},
+								core.Show{
+									When: func() bool { return isMobilePlatform(cx) },
+									Then: func(cx *core.Scope) core.Node {
+										return a.adwIconButtonFunc(cx, lucide.Share2, func() string { return locales.DlShare(cx) }, nil, func() {
+											a.shareDownload(cx, item())
+										})
+									},
+									Else: func(cx *core.Scope) core.Node {
+										return a.adwIconButtonFunc(cx, lucide.FolderOpen, func() string { return locales.DlShowInFolderLower(cx) }, nil, func() {
+											a.revealSavedFile(cx, item().Path)
+										})
+									},
+								},
+							}
+						},
+					},
 				},
 			},
 		},
@@ -801,6 +1112,49 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 		core.Style{},
 		nil,
 		row,
+		core.Show{
+			When: func() bool {
+				it := item()
+				return a.canPauseDownload(it) || it.Status == downloadPaused || a.canRetryTransfer(it) || a.canCancelTransfer(it)
+			},
+			Then: func(cx *core.Scope) core.Node {
+				return core.Group{
+					core.Show{
+						When: func() bool { return a.canPauseDownload(item()) },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.Pause, func() string { return locales.DlPause(cx) }, func() {
+								a.pauseDownload(item().key())
+							})
+						},
+					},
+					core.Show{
+						When: func() bool { return item().Status == downloadPaused },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.Play, func() string { return locales.DlResume(cx) }, func() {
+								a.resumeDownload(item().key())
+							})
+						},
+					},
+					core.Show{
+						When: func() bool { return a.canRetryTransfer(item()) },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.RotateCw, func() string { return locales.CommonRetry(cx) }, func() {
+								a.retryTransfer(item().key())
+							})
+						},
+					},
+					core.Show{
+						When: func() bool { return a.canCancelTransfer(item()) },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.X, func() string { return locales.CommonCancel(cx) }, func() {
+								a.cancelTransfer(item().key())
+							})
+						},
+					},
+					a.adwContextMenuSeparator(),
+				}
+			},
+		},
 		core.Show{
 			When: func() bool { return item().Status == downloadDone && item().Path != "" },
 			Then: func(cx *core.Scope) core.Node {
@@ -844,9 +1198,20 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 		core.Show{
 			When: func() bool { return item().Status != downloadActive },
 			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.X, func() string { return locales.DlRemoveFromList(cx) }, func() {
-					a.downloads.Delete(item().key())
+				return a.adwContextMenuItemFunc(lucide.ListX, func() string { return locales.DlRemoveFromList(cx) }, func() {
+					a.removeTransferRow(item().key())
 				})
+			},
+		},
+		core.Show{
+			When: func() bool { it := item(); return it.UploadID == 0 && it.Status == downloadDone && it.Path != "" },
+			Then: func(cx *core.Scope) core.Node {
+				return core.Group{
+					a.adwContextMenuSeparator(),
+					a.adwContextMenuDestructiveItemFunc(lucide.Trash, func() string { return a.deleteDownloadLabel(cx) }, func() {
+						a.deleteDownloadedFile(cx, item())
+					}),
+				}
 			},
 		},
 	)
@@ -859,12 +1224,16 @@ type transferState struct {
 	downloads *core.Collection[string, downloadItem]
 	uploads   *core.Collection[int, pendingUpload]
 	ulNextID  int
+	// downloadJobs holds, by downloadItem.key and on the engine goroutine,
+	// how to run each download row again, until it finishes or leaves.
+	downloadJobs map[string]*downloadJob
 }
 
 func newTransferState(cx *core.Scope) transferState {
 	return transferState{
-		downloads: core.NewCollectionFunc(cx, downloadItem.key, nil, nil),
-		uploads:   core.NewCollectionFunc(cx, func(u pendingUpload) int { return u.ID }, nil, nil),
+		downloads:    core.NewCollectionFunc(cx, downloadItem.key, nil, nil),
+		uploads:      core.NewCollectionFunc(cx, func(u pendingUpload) int { return u.ID }, nil, nil),
+		downloadJobs: make(map[string]*downloadJob),
 	}
 }
 

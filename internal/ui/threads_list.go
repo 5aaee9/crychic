@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -314,13 +315,20 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 							},
 						},
 					},
-					core.Text{
-						ContentFunc: rootText,
-						MaxLines:    2,
-						StyleFunc: func() core.Style {
+					a.previewTextView(
+						func() textview.Document {
+							msgs := locales.For(cx)
+							p := a.roles()
+							prev := matrix.BuildMessagePreview(root(), a.selfUserID(), false)
+							_, text := formatMessagePreview(msgs, prev)
+							return previewDocument(prev, text, p.Sidebar, p.TextSecondary)
+						},
+						2,
+						func() core.Style {
 							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
 						},
-					},
+						uiPt(16),
+					),
 					core.View{
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), Margin: core.Edges{Top: uiPt(2)}},
 						Children: []core.Node{

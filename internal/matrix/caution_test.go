@@ -42,11 +42,43 @@ func TestCautions(t *testing.T) {
 		// hidden elements are neither shown nor copied.
 		{"hidden", `hi <span hidden>buy now</span>`, 0},
 		{"same colors", `<font data-mx-color="#FFFFFF" data-mx-bg-color="#fefefe">x</font>`, 0},
+		{"site without scheme", `<a href="example.org/docs">example.org/docs</a>`, 0},
+		{"site without scheme elsewhere", `<a href="evil.example/login">bank.com/login</a>`, CautionDisguisedLink},
+		{"mixed script without scheme", `<a href="xn--pypal-4ve.com">PayPal</a>`, CautionDisguisedLink},
+		{"fake permalink without scheme", `<a href="matrix.to/#/@evil:example.org">@admin:example.org</a>`, CautionFakeMention},
 		{"several", `<img src="http://a.example/x.png"><a href="https://evil.example">bank.com</a>`, CautionDisguisedLink | CautionExternalImage},
 	}
 	for _, c := range cases {
 		if got := Cautions(c.html); got != c.want {
 			t.Errorf("%s: Cautions(%q) = %04b, want %04b", c.name, c.html, got, c.want)
+		}
+	}
+}
+
+func TestCompleteLinkURL(t *testing.T) {
+	t.Parallel()
+	cases := []struct{ in, want string }{
+		{"example.org", "https://example.org"},
+		{" www.example.org/docs?q=1#top ", "https://www.example.org/docs?q=1#top"},
+		{"example.org:8448/path", "https://example.org:8448/path"},
+		{"//example.org/a", "https://example.org/a"},
+		{"bücher.de", "https://bücher.de"},
+		{"matrix.to/#/@bob:example.org", "https://matrix.to/#/@bob:example.org"},
+		// Already complete, or not a site: left as written.
+		{"https://example.org", "https://example.org"},
+		{"http://example.org", "http://example.org"},
+		{"mailto:a@example.org", "mailto:a@example.org"},
+		{"a@example.org", "a@example.org"},
+		{"javascript:alert(1)", "javascript:alert(1)"},
+		{"report.pdf", "report.pdf"},
+		{"localhost:8080", "localhost:8080"},
+		{"docs/page", "docs/page"},
+		{"#section", "#section"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := CompleteLinkURL(c.in); got != c.want {
+			t.Errorf("CompleteLinkURL(%q) = %q, want %q", c.in, got, c.want)
 		}
 	}
 }

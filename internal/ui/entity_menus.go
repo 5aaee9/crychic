@@ -1310,9 +1310,19 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 	if label == "" {
 		label = rawURL
 	}
+	opens := isSafeExternalURL(rawURL)
 	span := core.Span{
 		Content: label,
 		StyleFunc: func() core.Style {
+			if !opens {
+				// An invalid link keeps the text's color and only a dotted
+				// underline, so it does not look like it opens.
+				return core.Style{
+					TextDecoration:      core.TextDecorationUnderline,
+					TextDecorationStyle: core.DecorationDotted,
+					TextDecorationColor: a.roles().TextSecondary,
+				}
+			}
 			return core.Style{
 				Color:          a.roles().Accent,
 				TextDecoration: core.TextDecorationUnderline,
@@ -1322,7 +1332,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		},
 		Tooltip: a.tooltipFunc(func() string { return formatLinkHoverTooltip(locales.For(cx), rawURL) }),
 	}
-	if isSafeExternalURL(rawURL) {
+	if opens {
 		span.OnPress = func(e core.PressEvent) {
 			if a.hasSelectedMessagesUntracked() {
 				if e.Pointer == core.PointerTouch {

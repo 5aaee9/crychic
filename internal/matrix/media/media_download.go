@@ -121,7 +121,10 @@ func (m *Manager) fetchMediaBytes(
 
 // DownloadAttachment fetches (and decrypts if E2EE) a Matrix file/audio/video
 // attachment with throttled progress updates, caches smaller files in cache.db,
-// and saves it to destDir under a sanitized unique filename.
+// and saves it to destDir under a sanitized unique filename. A download that
+// stops partway keeps what it received for the next download of the same
+// attachment to resume, unless its context was cancelled for a cause other
+// than ErrDownloadPaused.
 func (m *Manager) DownloadAttachment(
 	ctx context.Context,
 	mxc id.ContentURIString,
@@ -191,15 +194,19 @@ func (m *Manager) saveAttachment(
 	if err != nil || parsed.IsEmpty() {
 		return "", fmt.Errorf("invalid media URI %q", mxc)
 	}
-	res := m.fetchMediaURL(ctx, m.imageClient, mediaEndpoint(baseURL, "download", parsed), token, maxAttachmentDownloadBytes, expectedSize, onProgress)
-	if len(res.data) == 0 {
-		if res.status > 0 {
-			return "", fmt.Errorf("download failed (HTTP %d)", res.status)
-		}
-		return "", errors.New("download failed")
+	key := FileKey(mxc, encFile)
+	res, err := m.fetchResumable(ctx, key, mediaEndpoint(baseURL, "download", parsed), token, maxAttachmentDownloadBytes, expectedSize, onProgress)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = os.Remove(res.path) }()
+	data, err := os.ReadFile(res.path)
+	if err != nil {
+		return "", fmt.Errorf("download failed: %w", err)
 	}
 	if encFile != nil {
-		if err := encFile.DecryptInPlace(res.data); err != nil {
+		// A file that fails its hash is not one to resume.
+		if err := encFile.DecryptInPlace(data); err != nil {
 			return "", fmt.Errorf("decrypt attachment: %w", err)
 		}
 	}
@@ -209,9 +216,9 @@ func (m *Manager) saveAttachment(
 		return "", err
 	}
 	if !res.noStore {
-		m.keepMediaFile(ctx, FileKey(mxc, encFile), filepath.Ext(target), int64(len(res.data)), bytes.NewReader(res.data))
+		m.keepMediaFile(ctx, key, filepath.Ext(target), int64(len(data)), bytes.NewReader(data))
 	}
-	if _, err := writeAttachment(target, bytes.NewReader(res.data), replace); err != nil {
+	if _, err := writeAttachment(target, bytes.NewReader(data), replace); err != nil {
 		return "", fmt.Errorf("save attachment: %w", err)
 	}
 	return target, nil

@@ -16,21 +16,38 @@ import (
 	"github.com/pion/webrtc/v4"
 	"github.com/rs/zerolog"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
+
+func checkVP9Tracks(t *testing.T, k *call) {
+	t.Helper()
+	k.video.Lock()
+	defer k.video.Unlock()
+	if len(k.video.feeds) != 2 {
+		t.Fatal("missing tracks")
+	}
+	for _, f := range k.video.feeds {
+		if got := f.track.Codec().MimeType; got != webrtc.MimeTypeVP9 {
+			t.Errorf("got %s, want VP9", got)
+		}
+	}
+}
 
 // Opt in with a loopback LiveKit development instance on port 17880.
 func TestLiveKitVideo(t *testing.T) {
 	if os.Getenv("CRYCHIC_TEST_LOCAL_LIVEKIT") != "1" {
 		t.Skip("requires local LiveKit")
 	}
-	for _, scenario := range []string{"clear", "encrypted", "vp8-only", "late-vp8"} {
+	for _, scenario := range []string{"clear", "encrypted", "vp8-only", "late-vp8", "vp9-clear", "vp9-encrypted", "vp9-vp8-only", "vp9-late-vp8"} {
 		t.Run(scenario, func(t *testing.T) {
+			scenario, vp9 := strings.CutPrefix(scenario, "vp9-")
 			encrypted := scenario == "encrypted"
 			const url = "ws://127.0.0.1:17880"
 			room := fmt.Sprintf("video-%d", time.Now().UnixNano())
 			app, sender := captureTestCall(t)
+			sender.testVP9 = vp9
 			sender.encrypted = encrypted
 			c := NewController(zerolog.Nop())
 			r := &call{ctx: t.Context(), ctl: c, session: &calls.CallSession{}, encrypted: encrypted, members: map[string]calls.CallMember{"a": {MemberID: "a", SFU: calls.CallSFU{URL: url}}}, rings: map[string]*keyRing{"a": {}}}
@@ -80,6 +97,21 @@ func TestLiveKitVideo(t *testing.T) {
 					}
 				}
 				r.video.Unlock()
+			} else if vp9 {
+				checkVP9Tracks(t, r)
+				pubs := sender.publish.room.LocalParticipant.TrackPublications()
+				if len(pubs) != 2 {
+					t.Fatalf("got %d publications", len(pubs))
+				}
+				for _, pub := range pubs {
+					codecs := pub.TrackInfo().GetCodecs()
+					if len(codecs) == 0 || !strings.EqualFold(codecs[0].MimeType, webrtc.MimeTypeVP9) || codecs[0].VideoLayerMode != livekit.VideoLayer_ONE_SPATIAL_LAYER_PER_STREAM {
+						t.Fatalf("unexpected VP9 layers: %v", codecs)
+					}
+					if encrypted && len(codecs) != 1 || !encrypted && (len(codecs) != 2 || !strings.EqualFold(codecs[1].MimeType, webrtc.MimeTypeVP8)) {
+						t.Fatalf("unexpected backup: %v", codecs)
+					}
+				}
 			} else {
 				checkHardwareTracks(t, r)
 			}
