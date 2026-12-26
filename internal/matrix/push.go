@@ -61,10 +61,18 @@ func (s *Service) CaughtUpWith(ctx context.Context, message []byte) bool {
 			return false
 		}
 		ev, err := s.client.DB.Event.GetByID(ctx, n.RoomID, n.EventID)
-		return err == nil && ev != nil
+		known := err == nil && ev != nil
+		if known {
+			s.log.Debug().Stringer("room_id", n.RoomID).Stringer("event_id", n.EventID).Msg("Skipping push catch-up: event already in local DB")
+		}
+		return known
 	}
 	at, _ := s.synced.last()
-	return time.Since(at) < pushSyncedWithin
+	recent := time.Since(at) < pushSyncedWithin
+	if recent {
+		s.log.Debug().Dur("since_sync", time.Since(at)).Msg("Skipping unread-only push catch-up: recently synced")
+	}
+	return recent
 }
 
 // SetPushEndpoint has the homeserver send the account's push messages to
@@ -76,7 +84,13 @@ func (s *Service) SetPushEndpoint(ctx context.Context, endpoint string) error {
 	}
 	s.pushMu.Lock()
 	defer s.pushMu.Unlock()
-	return setPushEndpoint(ctx, s.client.Client, s.prefs, endpoint)
+	err := setPushEndpoint(ctx, s.client.Client, s.prefs, endpoint)
+	if err != nil {
+		s.log.Warn().Err(err).Msg("Failed to register push endpoint on homeserver")
+		return err
+	}
+	s.log.Info().Msg("Registered push endpoint on homeserver")
+	return nil
 }
 
 // DropPushEndpoint has the homeserver send the account's push messages
@@ -91,7 +105,13 @@ func (s *Service) DropPushEndpoint(ctx context.Context) error {
 	if s.client == nil || s.client.Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	return dropPushEndpoint(ctx, s.client.Client, s.prefs, last)
+	err := dropPushEndpoint(ctx, s.client.Client, s.prefs, last)
+	if err != nil {
+		s.log.Warn().Err(err).Msg("Failed to remove push endpoint from homeserver")
+		return err
+	}
+	s.log.Info().Msg("Removed push endpoint from homeserver")
+	return nil
 }
 
 func setPushEndpoint(ctx context.Context, cli *mautrix.Client, prefs *config.AccountPrefsStore, endpoint string) error {

@@ -82,7 +82,7 @@ func newBackgroundTest(t *testing.T) (*nsgotest.App, *background, core.Secrets, 
 	}
 	logs := &launchLog{}
 	t.Cleanup(func() { _ = logs.Close() })
-	bg := &background{log: zerolog.Nop(), logs: logs, open: func(dirs config.Dirs) (*device, error) { return openDevice(dirs, zerolog.Nop()) }}
+	bg := &background{log: zerolog.New(zerolog.NewTestWriter(t)).Level(zerolog.DebugLevel), logs: logs, open: func(dirs config.Dirs) (*device, error) { return openDevice(dirs, zerolog.Nop()) }}
 	bg.handle()
 	t.Cleanup(func() {
 		core.OnBackgroundRefresh(nil)
@@ -98,7 +98,7 @@ func openWindowAccounts(t *testing.T, dirs config.Dirs, secrets core.Secrets) (a
 	if err != nil {
 		t.Fatal(err)
 	}
-	accounts = matrix.NewAccountManager(dirs, dev.prefs, zerolog.Nop(), secrets)
+	accounts = matrix.NewAccountManager(dirs, dev.prefs, zerolog.New(zerolog.NewTestWriter(t)).With().Str("who", "window").Logger(), secrets)
 	if err := accounts.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
 	}

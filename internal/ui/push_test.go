@@ -97,14 +97,20 @@ func TestPushFollowsTheChosenApp(t *testing.T) {
 func TestPushNeedsTheChosenAppInstalled(t *testing.T) {
 	mobile.OnPush(func(*mobile.PushRun) error { return nil })
 	t.Cleanup(func() { mobile.OnPush(nil) })
-	a, _, _, _, app := newMultiAccountTestAppWith(t, &secretstoretest.Memory{}, nsgotest.Push(),
+	a, _, alice, _, app := newMultiAccountTestAppWith(t, &secretstoretest.Memory{}, nsgotest.Push(),
 		nsgotest.Environment(androidWith(core.LifecycleActive)))
+	// Pre-existing endpoint on record must survive when PushDistributors misses the app.
+	alice.Prefs.Save(func(p *config.AccountPreferences) { p.PushEndpoint = "https://ntfy.sh/up-existing" })
+	alice.Prefs.Flush()
 	a.savePrefs(func(p *config.Preferences) { p.PushDistributor = "io.heckel.ntfy" })
 	openNotificationSettings(a)
 	waitUntil(t, app, "group shown", func() bool { return app.Exists("id:settings-push") })
 	requireTexts(t, app, "Get an App Such as ntfy")
 	if got := app.PushRegistrations(); len(got) != 0 {
 		t.Fatalf("registered with an app that is not there: %v", got)
+	}
+	if got := alice.Prefs.Get().PushEndpoint; got != "https://ntfy.sh/up-existing" {
+		t.Fatalf("PushEndpoint = %q, want existing endpoint preserved when distributor is missing", got)
 	}
 }
 

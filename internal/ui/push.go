@@ -114,15 +114,22 @@ func (r *pushRegistrations) register(accounts *matrix.AccountManager, again bool
 		return
 	}
 	for account, app := range wanted {
-		if !slices.ContainsFunc(installed, func(d mobile.PushDistributor) bool { return d.ID == app }) {
-			app = ""
+		if app != "" && !slices.ContainsFunc(installed, func(d mobile.PushDistributor) bool { return d.ID == app }) {
+			// A transient PackageManager query miss or stopped distributor must not
+			// silently clear push.xml and drop the homeserver pusher.
+			log.Warn().
+				Str("account", account).
+				Str("distributor", app).
+				Int("installed", len(installed)).
+				Msg("Chosen push distributor not found in installed list; keeping existing pusher")
+			continue
 		}
 		if last, ok := r.asked[account]; ok && last == app {
 			continue
 		}
 		if err := registerPush(accounts, account, app); err != nil {
 			// Not recorded, so the next change tries again.
-			log.Warn().Err(err).Msg("Failed to change where push messages go")
+			log.Warn().Err(err).Str("account", account).Str("distributor", app).Msg("Failed to change where push messages go")
 			continue
 		}
 		r.asked[account] = app
@@ -139,9 +146,11 @@ func (r *pushRegistrations) register(accounts *matrix.AccountManager, again bool
 // registerPush has app receive account's push messages, or none for "".
 func registerPush(accounts *matrix.AccountManager, account, app string) error {
 	if app != "" {
+		log.Info().Str("account", account).Str("distributor", app).Msg("Registering push notifications with distributor")
 		// Without a description, app learns no more than that Crychic asks.
 		return mobile.RegisterPush(app, account, "")
 	}
+	log.Debug().Str("account", account).Msg("Ensuring push notifications are unregistered")
 	err := mobile.UnregisterPush(account)
 	if s := accounts.Session(account); s != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), pushStopWait)
@@ -153,6 +162,7 @@ func registerPush(accounts *matrix.AccountManager, account, app string) error {
 
 // OnPushFailed hears that the app chosen to receive push messages refused.
 func (a *App) OnPushFailed(reason mobile.PushFailure) {
+	log.Warn().Str("reason", string(reason)).Msg("Push distributor refused registration")
 	a.postToRoot(func(cx *core.Scope) {
 		switch reason {
 		case mobile.PushFailureAction:
