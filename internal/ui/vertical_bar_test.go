@@ -439,6 +439,34 @@ func TestVerticalBarBackButtonUnderDialogs(t *testing.T) {
 	}
 }
 
+// The chevron is as large as the system's, whatever the text size, and swells
+// with the glass under a finger.
+func TestVerticalBarBackButtonChevron(t *testing.T) {
+	resetUIScale(t)
+	placeBarBack(t, foldedBack)
+	env := duoEnv(core.VerticalBarTrailing)
+	env.FontScale = 2
+	a, app := newMobileFullScreenTestApp(t, env, duoFolded.Width, duoFolded.Height, seedBarTest)
+	a.selectRoom(barTestRoom)
+	settleMobileFullScreenDialog(t, app)
+
+	chevron := func() *nsgotest.View { return app.Find(barBack).Children[0] }
+	if got := chevron().Frame.Size.Height; got != 17 {
+		t.Errorf("the chevron is %v high, want 17", got)
+	}
+	middle := core.Point{X: barBackSize / 2, Y: barBackSize / 2}
+	finger := app.Touch(barBack, middle)
+	app.Settle()
+	if got := chevron().Style.Transform.Scale; got <= 1 {
+		t.Errorf("under a finger, the chevron has scale %v, want more than 1", got)
+	}
+	finger.Lift()
+	settleMobileFullScreenDialog(t, app)
+	if a.selectedRoom.Get() != "" || app.Exists(barBack) {
+		t.Fatalf("back from the chat: room = %q, button = %v", a.selectedRoom.Get(), app.Exists(barBack))
+	}
+}
+
 func TestVerticalBarBackButtonFollowsTheSystem(t *testing.T) {
 	resetUIScale(t)
 	move, edges := placeBarBack(t, foldedBack)

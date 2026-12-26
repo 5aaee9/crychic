@@ -578,7 +578,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 						at := a.verticalBar.back.Get()
 						return core.Style{Position: core.Absolute, Left: core.Pt(at.X), Top: core.Pt(at.Y)}
 					},
-					Children: []core.Node{a.barBackButton(func() string { return locales.CommonBack(cx) }, handleBack)},
+					Children: []core.Node{a.barBackButton(cx, func() string { return locales.CommonBack(cx) }, handleBack)},
 				}
 			},
 		})
