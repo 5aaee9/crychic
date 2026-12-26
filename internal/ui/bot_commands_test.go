@@ -92,7 +92,7 @@ func TestBotCommandSuggestions(t *testing.T) {
 		t.Helper()
 		a.composer.text.Set("")
 		app.Advance(0)
-		app.Type("text:Message BotRoom", typed)
+		app.Type(composerEditorSel, typed)
 		app.Advance(0)
 		if len(app.Query("id:composer-suggest-popup")) != 1 {
 			t.Fatalf("no suggestions for %q", typed)
@@ -106,7 +106,7 @@ func TestBotCommandSuggestions(t *testing.T) {
 		return a.composer.text.Get()
 	}
 
-	app.Type("text:Message BotRoom", "/gi")
+	app.Type(composerEditorSel, "/gi")
 	app.Advance(0)
 	if n := len(app.Query("label:/gif")); n != 2 {
 		t.Fatalf("/gif rows = %d, want one per bot", n)
@@ -128,7 +128,7 @@ func TestBotCommandSuggestions(t *testing.T) {
 	}
 	a.composer.text.Set("")
 	app.Advance(0)
-	app.Type("text:Message BotRoom", "/gi")
+	app.Type(composerEditorSel, "/gi")
 	app.Advance(0)
 	app.Key("tab")
 	app.Advance(0)
@@ -142,7 +142,7 @@ func TestBotCommandSuggestions(t *testing.T) {
 	}
 	a.composer.text.Set("")
 	app.Advance(0)
-	app.Type("text:Message BotRoom", "/gi")
+	app.Type(composerEditorSel, "/gi")
 	app.Advance(0)
 	cmds = nil
 	a.NotifyStateChanged()
@@ -186,7 +186,7 @@ func TestLocalGomuksCommandsInAutocompleteAndErrors(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
 
-	app.Type("text:Message CmdRoom", "/alias")
+	app.Type(composerEditorSel, "/alias")
 	app.Advance(0)
 	app.Find("label:/alias add")
 	app.Find("label:/alias del")

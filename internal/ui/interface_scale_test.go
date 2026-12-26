@@ -81,9 +81,9 @@ func TestInterfaceScaleStartsAtSavedScale(t *testing.T) {
 func TestInterfaceScaleKeepsDraftAndNarrowsLayout(t *testing.T) {
 	resetUIScale(t)
 	a, app, _, _, _ := newJumpBackTestApp(t, 2, 1200, 720, nil)
-	app.Type("text:Message General", "draft")
+	app.Type(composerEditorSel, "draft")
 	app.Advance(0)
-	h := app.Find("text:draft").Frame.Size.Height
+	h := app.Find(composerEditorSel).Frame.Size.Height
 	sidebar := a.clampedLeftRoomWidth()
 	if a.layoutMode() != layoutFull {
 		t.Fatalf("1200 points at 100%% = %v, want full", a.layoutMode())
@@ -97,12 +97,12 @@ func TestInterfaceScaleKeepsDraftAndNarrowsLayout(t *testing.T) {
 	if got := a.clampedLeftRoomWidth(); !near(got, sidebar*1.5) {
 		t.Fatalf("room list %v wide at 150%%, want %v", got, sidebar*1.5)
 	}
-	if got := app.Find("text:draft").Frame.Size.Height; got <= h || a.composer.text.GetUntracked() != "draft" {
+	if got := app.Find(composerEditorSel).Frame.Size.Height; got <= h || a.composer.text.GetUntracked() != "draft" {
 		t.Fatalf("draft at 150%%: height %v -> %v, text %q", h, got, a.composer.text.GetUntracked())
 	}
 	a.setInterfaceScale(80)
 	app.Settle()
-	if got := app.Find("text:draft").Frame.Size.Height; got >= h {
+	if got := app.Find(composerEditorSel).Frame.Size.Height; got >= h {
 		t.Fatalf("draft at 80%%: height %v -> %v", h, got)
 	}
 }

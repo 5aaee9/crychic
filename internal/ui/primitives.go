@@ -1642,7 +1642,7 @@ func matrixSpanInline(s textview.Span) textview.Inline {
 	if !spoiler {
 		return s
 	}
-	return textview.Spoiler{Content: s.Content, Reason: strings.TrimSpace(reason)}
+	return textview.Spoiler{Content: []textview.Inline{s}, Reason: strings.TrimSpace(reason)}
 }
 
 // matrixHexColor parses a color as Matrix writes them: #RRGGBB.

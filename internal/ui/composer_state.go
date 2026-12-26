@@ -50,6 +50,14 @@ type composerState struct {
 	recorder *voiceRecorder
 	// emojiPanel is the emoji panel a mobile layout opens below the input.
 	emojiPanel *emojiPanel
+	// editor is the mounted rich editor handle for imperative focus and edits.
+	editor *richEditorHandle
+}
+
+func (cs *composerState) focusEditor() {
+	if cs != nil && cs.editor != nil {
+		cs.editor.Focus()
+	}
 }
 
 // emoteChoice holds the send that stopped at an ambiguous :shortcode:.

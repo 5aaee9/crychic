@@ -19,7 +19,7 @@ func TestComposerAsksWhichImageAnAmbiguousShortcodeMeans(t *testing.T) {
 		a, app, spy := emoteChoiceTestApp(t, packs)
 		index := matrix.NewEmoteIndex(packs)
 
-		app.Type("text:Message Emotes", "hi :wave: and :bark: again :wave:")
+		app.Type(composerEditorSel, "hi :wave: and :bark: again :wave:")
 		app.Key("enter")
 		spy.assertNone(t, app)
 		if got := a.composer.text.Get(); got != "hi :wave: and :bark: again :wave:" {
@@ -67,7 +67,7 @@ func TestComposerEmoteChoiceGoesAwayWhenDraftChangesOrIsDismissed(t *testing.T) 
 	synctest.Test(t, func(t *testing.T) {
 		a, app, spy := emoteChoiceTestApp(t, sameNamedWavePacks())
 
-		app.Type("text:Message Emotes", ":wave:")
+		app.Type(composerEditorSel, ":wave:")
 		app.Key("enter")
 		spy.assertNone(t, app)
 		app.Find("id:composer-emote-choice")
@@ -85,14 +85,14 @@ func TestComposerEmoteChoiceGoesAwayWhenDraftChangesOrIsDismissed(t *testing.T) 
 		if len(app.Query("id:composer-emote-choice")) != 0 {
 			t.Fatal("choice bar outlived the draft it was for")
 		}
-		app.Focus("text::wave/dogs:")
+		app.Focus(composerEditorSel)
 		app.Key("enter")
 		if got := spy.next(t); got.text != ":wave/dogs:" {
 			t.Fatalf("sent %+v", got)
 		}
 
 		// Plain text sends skip the check: nothing turns into an image there.
-		app.Type("text:Message Emotes", ":wave:")
+		app.Type(composerEditorSel, ":wave:")
 		app.Key("ctrl+enter")
 		if got := spy.next(t); got.text != ":wave:" || got.formatted {
 			t.Fatalf("plain send = %+v", got)
@@ -104,7 +104,7 @@ func TestComposerEmoteChoiceSendAsPlainTextAction(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, app, spy := emoteChoiceTestApp(t, sameNamedWavePacks())
 
-		app.Type("text:Message Emotes", "**hi** :wave: and :bark:")
+		app.Type(composerEditorSel, "**hi** :wave: and :bark:")
 		app.Key("enter")
 		spy.assertNone(t, app)
 		app.Find("id:composer-emote-choice")
@@ -128,7 +128,7 @@ func TestComposerEmoteChoiceSendAsPlainTextAction(t *testing.T) {
 		}
 
 		// Right-clicking the Send button also offers "Send as plain text".
-		app.Type("text:Message Emotes", "**bold** :wave:")
+		app.Type(composerEditorSel, "**bold** :wave:")
 		app.RightClick("label:Send message")
 		app.Advance(0)
 		app.Press("text:Send as plain text")
@@ -150,7 +150,7 @@ func TestComposerEmoteChoiceUnicodeEmojiCollision(t *testing.T) {
 		a, app, spy := emoteChoiceTestApp(t, packs)
 
 		// Even a single pack colliding with a standard Unicode emoji prompts.
-		app.Type("text:Message Emotes", "hi :wave:")
+		app.Type(composerEditorSel, "hi :wave:")
 		app.Key("enter")
 		spy.assertNone(t, app)
 		app.Find("id:composer-emote-choice")
@@ -173,7 +173,7 @@ func TestComposerEmoteChoiceUnicodeEmojiCollision(t *testing.T) {
 		}
 
 		// Choosing the custom pack qualifies the token and sends.
-		app.Type("text:Message Emotes", "hi :wave:")
+		app.Type(composerEditorSel, "hi :wave:")
 		app.Key("enter")
 		spy.assertNone(t, app)
 		app.Press("label:Cats")
@@ -195,14 +195,14 @@ func TestComposerEmojiAutocomplete(t *testing.T) {
 		a, app, _ := emoteChoiceTestApp(t, packs)
 
 		// Single-char ASCII queries do not open suggestions (so :D / :) stay plain).
-		app.Type("text:Message Emotes", ":w")
+		app.Type(composerEditorSel, ":w")
 		app.Advance(0)
 		if len(app.Query("id:composer-suggest-popup")) != 0 {
 			t.Fatal("popup opened for 1-char query :w")
 		}
 
 		// Two+ chars open suggestions with both custom inline emotes and Unicode emoji.
-		app.Type("text::w", "ave")
+		app.Type(composerEditorSel, "ave")
 		app.Advance(0)
 		app.Find("id:composer-suggest-popup")
 		app.Find("id:composer-suggest-popup >> text::wave/cats:")

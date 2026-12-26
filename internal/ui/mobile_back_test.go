@@ -98,9 +98,9 @@ func TestMobileBackHidesKeyboardBeforeLeavingRoom(t *testing.T) {
 	})
 	a.selectRoom(rid)
 	app.Settle()
-	app.Focus("text:Message Lobby")
+	app.Focus(composerEditorSel)
 	app.Settle()
-	if !app.Find("text:Message Lobby").Focused {
+	if !composerInputFocused(app) {
 		t.Fatal("composer input did not take focus")
 	}
 
@@ -110,7 +110,7 @@ func TestMobileBackHidesKeyboardBeforeLeavingRoom(t *testing.T) {
 	if got := a.selectedRoom.Get(); got != rid {
 		t.Fatalf("selectedRoom = %q after back with keyboard open, want room kept", got)
 	}
-	if app.Find("text:Message Lobby").Focused {
+	if composerInputFocused(app) {
 		t.Fatal("back with keyboard open did not dismiss the keyboard")
 	}
 	if app.BackUnhandled != before {
@@ -352,7 +352,7 @@ func TestMobileBackClosesComposerSuggestPopup(t *testing.T) {
 	})
 	a.selectRoom(rid)
 	app.Settle()
-	app.Type("text:Message Lobby", "@a")
+	app.Type(composerEditorSel, "@a")
 	app.Settle()
 	app.Find("id:composer-suggest-popup")
 
@@ -428,28 +428,28 @@ func TestMobileKeyboardDismissesOnDialogAndNavigation(t *testing.T) {
 	app.Settle()
 
 	// Opening Room Details while the composer has the keyboard up dismisses it.
-	app.Focus("text:Message Lobby")
+	app.Focus(composerEditorSel)
 	app.Settle()
-	if !app.Find("text:Message Lobby").Focused {
+	if !composerInputFocused(app) {
 		t.Fatal("composer did not take focus")
 	}
 	app.Post(func() { a.openDetails(a.rootCx, rid) })
 	app.Settle()
-	if app.Find("text:Message Lobby").Focused {
+	if composerInputFocused(app) {
 		t.Fatal("opening Room Details did not dismiss the keyboard")
 	}
 	a.detailsRoom.Set("")
 	app.Settle()
 
 	// Leaving the room while the composer has the keyboard up dismisses it.
-	app.Focus("text:Message Lobby")
+	app.Focus(composerEditorSel)
 	app.Settle()
-	if !app.Find("text:Message Lobby").Focused {
+	if !composerInputFocused(app) {
 		t.Fatal("composer did not re-focus")
 	}
 	app.Post(func() { a.leaveChat() })
 	app.Settle()
-	if app.Exists("text:Message Lobby") && app.Find("text:Message Lobby").Focused {
+	if app.Exists(composerEditorTextbox) && composerInputFocused(app) {
 		t.Fatal("leaving room did not dismiss the keyboard")
 	}
 }

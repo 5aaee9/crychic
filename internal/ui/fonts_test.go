@@ -50,9 +50,9 @@ func TestCustomFontsInheritanceAndOverrides(t *testing.T) {
 	}))
 	app.Settle()
 
-	app.Type("text:Message General", "draft text")
+	app.Type(composerEditorSel, "draft text")
 	app.Advance(0)
-	composerBefore := app.Find("text:draft text")
+	composerBefore := app.Find(composerEditorSel)
 	composerID := composerBefore.ID
 
 	checkFonts := func(step, wantUI, wantChat, wantMono string) {
@@ -66,7 +66,7 @@ func TestCustomFontsInheritanceAndOverrides(t *testing.T) {
 		if got := app.SpanStyle("text:inline_code").Font.Family; got != wantMono {
 			t.Errorf("%s: inline code font = %q, want %q", step, got, wantMono)
 		}
-		if got := app.Find("text:draft text").Input.Style.Font.Family; got != wantChat {
+		if got := app.Find("id:composer-editor >> id:rich-editor-content >> text:draft text").TextStyle.Font.Family; got != wantChat {
 			t.Errorf("%s: composer font = %q, want %q", step, got, wantChat)
 		}
 	}
@@ -92,10 +92,10 @@ func TestCustomFontsInheritanceAndOverrides(t *testing.T) {
 		t.Errorf("effectiveUIFontFamilyOverride() = %q, want system-ui", got)
 	}
 
-	composerAfter := app.Find("text:draft text")
-	if composerAfter.ID != composerID || !composerAfter.Focused || a.composer.text.GetUntracked() != "draft text" {
+	composerAfter := app.Find(composerEditorSel)
+	if composerAfter.ID != composerID || !composerInputFocused(app) || a.composer.text.GetUntracked() != "draft text" {
 		t.Fatalf("composer lost state across font switch: id %v -> %v, focused=%v, text=%q",
-			composerID, composerAfter.ID, composerAfter.Focused, a.composer.text.GetUntracked())
+			composerID, composerAfter.ID, composerInputFocused(app), a.composer.text.GetUntracked())
 	}
 
 	prefsStore.Flush()

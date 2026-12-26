@@ -597,7 +597,7 @@ func TestLeaveOpenRoom(t *testing.T) {
 		a, app := newApp(1200)
 		a.selectRoom(lobby)
 		app.Advance(0)
-		app.Focus("text:Message Lobby")
+		app.Focus(composerEditorSel)
 		a.composer.text.Set("draft")
 		a.composer.replyTo.Set(&state.ReplyRef{EventID: "$m"})
 		app.Advance(0)

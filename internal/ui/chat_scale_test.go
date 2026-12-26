@@ -68,15 +68,15 @@ func TestChatScaleComposer(t *testing.T) {
 
 func TestChatScaleKeepsDraft(t *testing.T) {
 	a, app, _, _, _ := newJumpBackTestApp(t, 2, 1000, 680, nil)
-	app.Type("text:Message General", "draft")
+	app.Type(composerEditorSel, "draft")
 	app.Advance(0)
-	input := app.Find("text:draft")
+	input := app.Find(composerEditorSel)
 	beforeID, h := input.ID, input.Frame.Size.Height
 	a.setChatTextScale(150)
 	app.Settle()
-	after := app.Find("text:draft")
-	if after.ID != beforeID || !after.Focused || after.Frame.Size.Height <= h || a.composer.text.GetUntracked() != "draft" {
-		t.Fatalf("draft input %v -> %v, focused=%v height=%v -> %v", beforeID, after.ID, after.Focused, h, after.Frame.Size.Height)
+	after := app.Find(composerEditorSel)
+	if after.ID != beforeID || !composerInputFocused(app) || after.Frame.Size.Height <= h || a.composer.text.GetUntracked() != "draft" {
+		t.Fatalf("draft input %v -> %v, focused=%v height=%v -> %v", beforeID, after.ID, composerInputFocused(app), h, after.Frame.Size.Height)
 	}
 }
 

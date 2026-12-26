@@ -51,14 +51,18 @@ func TestComposerLayout(t *testing.T) {
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
-	app.Type("text:Message Test Room", "line1\n")
-	hAfterNewline := app.Find("text:line1\n").Frame.Size.Height
-	app.Type("text:line1\n", "line2")
-	hAfterSecondLine := app.Find("text:line1\nline2").Frame.Size.Height
+	app.Type(composerEditorSel, "line1")
+	app.Key("shift+enter")
+	app.Settle()
+	hAfterNewline := app.Find(composerEditorSel).Frame.Size.Height
+	app.Type(composerEditorSel, "line2")
+	app.Settle()
+	hAfterSecondLine := app.Find(composerEditorSel).Frame.Size.Height
 	if hAfterNewline != hAfterSecondLine {
 		t.Fatalf("trailing newline height %v != two-line height %v", hAfterNewline, hAfterSecondLine)
 	}
-	app.Type("text:line1\nline2", "\nline3")
+	app.Key("shift+enter")
+	app.Type(composerEditorSel, "line3")
 
 	a.ulNextID++
 	a.uploads.Set(pendingUpload{

@@ -55,8 +55,12 @@ func TestParseMatrixHTMLMath(t *testing.T) {
 	if !ok || spoiler.Reason != "hint" || len(spoiler.Content) != 1 {
 		t.Fatalf("spoiler math = %#v, want Spoiler{Reason: hint}", sp)
 	}
-	if m, ok := spoiler.Content[0].(textview.Math); !ok || m.TeX != "x^2" {
-		t.Fatalf("spoiler inner = %#v, want Math{x^2}", spoiler.Content[0])
+	innerSpan, ok := spoiler.Content[0].(textview.Span)
+	if !ok || len(innerSpan.Content) != 1 {
+		t.Fatalf("spoiler inner = %#v, want Span{Math{x^2}}", spoiler.Content[0])
+	}
+	if m, ok := innerSpan.Content[0].(textview.Math); !ok || m.TeX != "x^2" {
+		t.Fatalf("spoiler math = %#v, want Math{x^2}", innerSpan.Content[0])
 	}
 }
 

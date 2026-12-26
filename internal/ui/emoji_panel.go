@@ -263,7 +263,7 @@ func (a *App) trackKeyboardHeight(cx *core.Scope) {
 	})
 }
 
-func (a *App) composerEmojiPanelButton(cx *core.Scope, cs *composerState, input *core.Ref) core.Node {
+func (a *App) composerEmojiPanelButton(cx *core.Scope, cs *composerState) core.Node {
 	ep := cs.emojiPanel
 	swaps := func() bool { return isMobilePlatform(cx) }
 	keyboardIcon := func() bool { return ep.open.Get() && swaps() }
@@ -285,7 +285,7 @@ func (a *App) composerEmojiPanelButton(cx *core.Scope, cs *composerState, input 
 				ep.expanded.Set(false)
 				ep.searchOpen.Set(false)
 				ep.yield.Set(true)
-				input.Focus()
+				cs.focusEditor()
 				return
 			}
 			collapsedH := core.Untracked(cx, func() core.Points { return a.emojiPanelCollapsedHeight(cx) })

@@ -156,6 +156,11 @@ func (a *App) startEditMessage(cs *composerState, m *state.Message) {
 	body, isMediaCaption := mediaCaptionOf(m)
 	if !isMediaCaption {
 		body = m.Body
+		if m.FormattedBody != "" && cs.editor != nil {
+			if richMD := cs.editor.SetMatrixHTML(m.Body, m.FormattedBody); richMD != "" {
+				body = richMD
+			}
+		}
 	}
 	mediaName := ""
 	if isMediaCaption {

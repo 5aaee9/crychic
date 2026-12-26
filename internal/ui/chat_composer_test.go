@@ -687,7 +687,7 @@ func TestUpArrowEditsLastOwnMessage(t *testing.T) {
 
 	// Up in an empty composer skips others' messages and edits the newest own
 	// message, including uncaptioned media.
-	app.Focus("text:Message UpRoom")
+	app.Focus(composerEditorSel)
 	app.Key("up")
 	app.Advance(0)
 	if e := a.composer.editing.Get(); e == nil || e.EventID != "$img" || !e.IsMediaCaption || e.MediaName != "photo.png" {
@@ -706,17 +706,17 @@ func TestUpArrowEditsLastOwnMessage(t *testing.T) {
 	}
 
 	// Up while an input method composes is the input method's.
-	app.Compose("text:Message UpRoom", "ni")
+	app.Compose(composerEditorTextbox, "ni")
 	app.Key("up")
 	app.Advance(0)
 	if a.composer.editing.Get() != nil {
 		t.Fatalf("expected Up to be ignored while composing")
 	}
-	app.Compose("text:Message UpRoom", "")
+	app.Compose(composerEditorTextbox, "")
 	app.Advance(0)
 
 	// Up with text in the composer moves the caret, not into edit mode.
-	app.Type("text:Message UpRoom", "draft")
+	app.Type(composerEditorSel, "draft")
 	app.Advance(0)
 	app.Key("up")
 	app.Advance(0)
@@ -755,7 +755,7 @@ func TestUpArrowEditsLastOwnMediaCaption(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
 
-	app.Focus("text:Message UpCaption")
+	app.Focus(composerEditorSel)
 	app.Key("up")
 	app.Advance(0)
 	if e := a.composer.editing.Get(); e == nil || e.EventID != "$cap" || !e.IsMediaCaption {
@@ -846,7 +846,7 @@ func TestPickerPackTabsRecentCapsAndFilter(t *testing.T) {
 
 	// Pack tab strip sits below the filter input.
 	filterInput := app.Find("label:Search stickers")
-	app.Focus("text:Message Picker")
+	app.Focus(composerEditorSel)
 	app.Hover("label:Search stickers")
 	hoveredBorder := filterInput.Parent.Style.BorderColor
 	app.Focus("label:Search stickers")
@@ -958,8 +958,7 @@ func TestReplyFocusesComposerInput(t *testing.T) {
 	app.Advance(0)
 	app.Advance(0)
 
-	composer := app.Find("text:Message ReplyRoom")
-	if !composer.Focused {
+	if !composerInputFocused(app) {
 		t.Fatalf("expected composer input to be focused after starting reply")
 	}
 }
@@ -1013,7 +1012,7 @@ func TestPageKeysScrollTimeline(t *testing.T) {
 	}
 
 	// Page Up pages the timeline from the focused composer.
-	app.Focus("text:Message PageRoom")
+	app.Focus(composerEditorSel)
 	if moved := pageUp(); math.Abs(float64(moved-page)) > 2 || following() {
 		t.Fatalf("Page Up from composer moved %.1f, want %.1f, follow=%v", moved, page, following())
 	}
@@ -1849,17 +1848,17 @@ func TestComposerSendKeySetting(t *testing.T) {
 		app.Advance(0)
 
 		// Default mode: Enter sends formatted, Ctrl+Enter sends plain text.
-		app.Type("text:Message SendRoom", "hello")
+		app.Type(composerEditorSel, "hello")
 		app.Key("enter")
 		if got := spy.next(t); got.text != "hello" || !got.formatted {
 			t.Fatalf("Enter in default mode = %+v, want formatted 'hello'", got)
 		}
-		app.Type("text:Message SendRoom", "raw")
+		app.Type(composerEditorSel, "raw")
 		app.Key("ctrl+enter")
 		if got := spy.next(t); got.text != "raw" || got.formatted {
 			t.Fatalf("Ctrl+Enter in default mode = %+v, want unformatted 'raw'", got)
 		}
-		input := app.Find("text:Message SendRoom").ID
+		input := app.Find(composerEditorSel).ID
 
 		// Switch to Shift+Enter in General settings.
 		a.openSettingsTab("general")
@@ -1871,12 +1870,12 @@ func TestComposerSendKeySetting(t *testing.T) {
 		}
 		app.Key("escape")
 		app.Advance(0)
-		if got := app.Find("text:Message SendRoom").ID; got != input {
+		if got := app.Find(composerEditorSel).ID; got != input {
 			t.Fatalf("composer input = %v after the setting changed, want the same field %v", got, input)
 		}
 
 		// Enter inserts a newline instead of sending.
-		app.Type("text:Message SendRoom", "line1")
+		app.Type(composerEditorSel, "line1")
 		app.Key("enter")
 		spy.assertNone(t, app)
 		if got := a.composer.text.Get(); got != "line1\n" {
@@ -1884,15 +1883,15 @@ func TestComposerSendKeySetting(t *testing.T) {
 		}
 
 		// Shift+Enter is ignored while composing with an IME or while suggest popup is shown.
-		app.Compose("text:line1\n", "ni")
+		app.Compose(composerEditorTextbox, "ni")
 		app.Key("shift+enter")
 		spy.assertNone(t, app)
-		app.Compose("text:line1\n", "")
+		app.Compose(composerEditorTextbox, "")
 		app.Advance(0)
 
 		a.composer.text.Set("")
 		app.Advance(0)
-		app.Type("text:Message SendRoom", "@a")
+		app.Type(composerEditorSel, "@a")
 		app.Advance(0)
 		app.Find("id:composer-suggest-popup")
 		app.Key("shift+enter")
@@ -1903,12 +1902,12 @@ func TestComposerSendKeySetting(t *testing.T) {
 		// Shift+Enter sends formatted; Ctrl+Enter still sends plain text.
 		a.composer.text.Set("line1\nline2")
 		app.Advance(0)
-		app.Focus("text:line1\nline2")
+		app.Focus(composerEditorSel)
 		app.Key("shift+enter")
 		if got := spy.next(t); got.text != "line1\nline2" || !got.formatted {
 			t.Fatalf("Shift+Enter in Shift+Enter mode = %+v, want formatted multiline", got)
 		}
-		app.Type("text:Message SendRoom", "plain")
+		app.Type(composerEditorSel, "plain")
 		app.Key("ctrl+enter")
 		if got := spy.next(t); got.text != "plain" || got.formatted {
 			t.Fatalf("Ctrl+Enter in Shift+Enter mode = %+v, want unformatted 'plain'", got)
@@ -1917,7 +1916,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		// Thread composer obeys the same Shift+Enter setting.
 		a.openThread(rid, "$root")
 		app.Advance(0)
-		app.Type("text:Reply in thread", "t1")
+		app.Type(threadComposerEditorSel, "t1")
 		app.Key("enter")
 		spy.assertNone(t, app)
 		if got := a.threadComposer.text.Get(); got != "t1\n" {
@@ -1938,7 +1937,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		}
 		app.Key("escape")
 		app.Advance(0)
-		app.Type("text:Message SendRoom", "back")
+		app.Type(composerEditorSel, "back")
 		app.Key("enter")
 		if got := spy.next(t); got.text != "back" || !got.formatted {
 			t.Fatalf("Enter after switching back = %+v, want formatted 'back'", got)

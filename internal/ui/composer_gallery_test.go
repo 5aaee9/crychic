@@ -99,7 +99,7 @@ func TestComposerGalleryRetry(t *testing.T) {
 	a.activePane.Set(paneChat)
 	app.Settle()
 	app.Press("label:Send as gallery")
-	app.Type("text:Message Alpha", "**trip**")
+	app.Type(composerEditorSel, "**trip**")
 	app.Key("enter")
 	call := rec.next(t)
 	g := call.gallery

@@ -72,7 +72,8 @@ func pressSidebarRoom(app *nsgotest.App, name string) {
 func requireComposerFocused(t *testing.T, app *nsgotest.App, room string) {
 	t.Helper()
 	app.Advance(0)
-	if input := app.Find("text:Message " + room); !input.Focused {
+	app.Find("text:Message " + room)
+	if !composerInputFocused(app) {
 		t.Fatalf("composer input for %q is not focused", room)
 	}
 }
@@ -86,7 +87,8 @@ func TestOpenRoomOnMobileDoesNotAutoFocusComposer(t *testing.T) {
 				t.Fatalf("selectedRoom = %q, want %q", got, openTestReady)
 			}
 			app.Advance(0)
-			if input := app.Find("text:Message Ready"); input.Focused {
+			app.Find("text:Message Ready")
+			if composerInputFocused(app) {
 				t.Fatalf("composer input for %q is focused on %s; opening a room must not open the keyboard", "Ready", os)
 			}
 			pressSidebarRoom(app, "Cold")
@@ -95,7 +97,8 @@ func TestOpenRoomOnMobileDoesNotAutoFocusComposer(t *testing.T) {
 			}
 			app.Advance(roomOpenHoldMax)
 			app.Advance(0)
-			if input := app.Find("text:Message Cold"); input.Focused {
+			app.Find("text:Message Cold")
+			if composerInputFocused(app) {
 				t.Fatalf("composer input for %q is focused on %s; opening a loading room must not open the keyboard", "Cold", os)
 			}
 		})

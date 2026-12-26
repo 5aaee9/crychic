@@ -34,7 +34,13 @@ func TestComposerResizePushesScrolledTimeline(t *testing.T) {
 	y0, _, vpH0 := a.chatView.Metrics()
 	gap0 := chatBottomGap(a)
 
-	app.Type("text:Message General", "one\ntwo\nthree\nfour")
+	app.Type(composerEditorSel, "one")
+	app.Key("shift+enter")
+	app.Type(composerEditorSel, "two")
+	app.Key("shift+enter")
+	app.Type(composerEditorSel, "three")
+	app.Key("shift+enter")
+	app.Type(composerEditorSel, "four")
 	app.Settle()
 	y1, _, vpH1 := a.chatView.Metrics()
 	if vpH1 >= vpH0 {
@@ -44,7 +50,8 @@ func TestComposerResizePushesScrolledTimeline(t *testing.T) {
 		t.Fatalf("growing composer: gap %v -> %v, scrollY %v -> %v", gap0, gap, y0, y1)
 	}
 
-	app.Clear("text:one\ntwo\nthree\nfour")
+	app.Key("mod+a")
+	app.Key("backspace")
 	app.Settle()
 	y2, _, vpH2 := a.chatView.Metrics()
 	if vpH2 != vpH0 {
@@ -60,7 +67,13 @@ func TestComposerResizeKeepsBottomWhileFollowing(t *testing.T) {
 	if !a.chatView.IsFollowingBottom() || chatBottomGap(a) != 0 {
 		t.Fatalf("expected to rest at the bottom, gap %v", chatBottomGap(a))
 	}
-	app.Type("text:Message General", "one\ntwo\nthree\nfour")
+	app.Type(composerEditorSel, "one")
+	app.Key("shift+enter")
+	app.Type(composerEditorSel, "two")
+	app.Key("shift+enter")
+	app.Type(composerEditorSel, "three")
+	app.Key("shift+enter")
+	app.Type(composerEditorSel, "four")
 	app.Settle()
 	if gap := chatBottomGap(a); gap != 0 {
 		t.Fatalf("growing composer left the bottom: gap %v", gap)

@@ -883,7 +883,7 @@ func TestSlashCommandAutocompleteTabAndEnter(t *testing.T) {
 	app.Advance(0)
 
 	// Typing "/" opens the slash command autocomplete popup.
-	app.Type("text:Message SlashRoom", "/")
+	app.Type(composerEditorSel, "/")
 	app.Advance(0)
 	if len(app.Query("id:composer-suggest-popup")) != 1 {
 		t.Fatalf("expected composer-suggest-popup to open on '/'")
@@ -927,7 +927,7 @@ func TestMentionAutocompleteWithAvatars(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
 
-	app.Type("text:Message MentionRoom", "hi @")
+	app.Type(composerEditorSel, "hi @")
 	app.Advance(0)
 	if len(app.Query("id:composer-suggest-popup")) != 1 {
 		t.Fatalf("expected composer-suggest-popup on '@'")
@@ -1324,7 +1324,7 @@ func TestRoomAutocompleteInComposer(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
 
-	app.Type("text:Message Lobby", "see #gen")
+	app.Type(composerEditorSel, "see #gen")
 	app.Advance(0)
 	if len(app.Query("id:composer-suggest-popup")) != 1 {
 		t.Fatalf("expected composer-suggest-popup on '#'")

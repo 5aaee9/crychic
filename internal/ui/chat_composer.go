@@ -7,6 +7,7 @@ import (
 	"context"
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 	"strings"
 
@@ -16,6 +17,13 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 )
+
+func composerEditorTestID(cs *composerState) string {
+	if cs != nil && !cs.isMain() {
+		return "thread-composer-editor"
+	}
+	return "composer-editor"
+}
 
 const (
 	// composerSideInset is the composer's margin from the conversation's sides.
@@ -27,7 +35,9 @@ const (
 
 func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func() state.Room, canSend func() bool, sendCurrent func(formatted bool), onSent func(id.RoomID)) core.Node {
 	cs.onSent = onSent
-	composerInputRef := new(core.Ref)
+	composerHandle := newRichEditorHandle()
+	cs.editor = composerHandle
+	composerInputRef := composerHandle.BoxRef()
 	composerFocused := core.NewSignal(cx, false)
 	composing := core.NewSignal(cx, false)
 	composerHeight := core.NewSignal(cx, uiPt(composerMinH))
@@ -48,7 +58,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		if cs.replyTo.Get() != nil || cs.editing.Get() != nil {
 			cx.Post(func() {
 				if cs.replyTo.GetUntracked() != nil || cs.editing.GetUntracked() != nil {
-					composerInputRef.Focus()
+					composerHandle.Focus()
 				}
 			})
 		}
@@ -64,7 +74,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		cx.Post(func() {
 			if a.composerFocus.GetUntracked() == seq && a.selectedRoom.GetUntracked() != "" &&
 				!a.selectedRoomComposerHidden() && !a.threadPageOpen() {
-				composerInputRef.Focus()
+				composerHandle.Focus()
 			}
 		})
 	})
@@ -86,15 +96,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		cx.Untrack(cs.leaveVoice)
 	})
 	cx.Cleanup(cs.leaveVoice)
-	suggest := core.NewSuggest(cx, core.SuggestOptions{
-		Triggers: []core.SuggestTrigger{
-			{Text: "/", AtStart: true, AllowSpaces: true},
-			{Text: "@"},
-			{Text: "#"},
-			{Text: ":"},
-		},
-	})
-	suggestPopup, suggestShown := a.composerSuggestPopup(cx, suggest, func(trigger, query string) []composerSuggestItem {
+	suggestPlugins, suggestPopup, suggestShown := a.composerRichSuggest(cx, composerHandle, composing, func(trigger, query string) []composerSuggestItem {
 		switch trigger {
 		case "/":
 			return a.slashSuggestItems(cx, a.selectedRoom.Get(), query)
@@ -109,20 +111,13 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		}
 	})
 	cx.OnKeyWith("ctrl+enter", core.KeyOptions{When: core.KeyAlways}, func() {
-		if composerFocused.Get() {
+		if cx.Env().OS() == core.OSMacOS && composerFocused.Get() {
 			sendCurrent(false)
 		}
 	})
 	cx.OnKeyWith("mod+shift+t", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerInputRef}, func() {
 		a.triggerComposerTranslate(cx, cs, translateMenuOpen)
 	})
-	// The composer keeps the focus while the user reads, so Page Up and Page
-	// Down page the timeline from it instead of moving its caret.
-	if cs.isMain() {
-		pageKey := core.KeyOptions{When: core.KeyAlways, FocusWithin: composerInputRef, Repeat: true}
-		cx.OnKeyWith("pageup", pageKey, func() { a.chatView.PageScroll(cx, -1) })
-		cx.OnKeyWith("pagedown", pageKey, func() { a.chatView.PageScroll(cx, 1) })
-	}
 	cx.OnKey("ctrl+v", func() {
 		if !cs.isMain() || a.threadPageOpen() || composerFocused.Get() || a.selectedRoom.Get() == "" {
 			return
@@ -133,7 +128,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		a.pasteClipboardMediaIfPresent(cx, cs)
 	})
 	cx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerInputRef}, func() {
-		if !composerFocused.Get() || suggest.Open() {
+		if !composerFocused.Get() || suggestShown() {
 			return
 		}
 		if cs.emoteChoice.Get() != nil {
@@ -160,7 +155,6 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			a.handleBack(cx)
 		}
 	})
-	composerSel := newInputSelectionTracker(cx)
 	composerSide := func() core.Points {
 		if cs.isMain() {
 			return a.chatComposerSideInset()
@@ -669,28 +663,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											},
 										},
 									}),
-									// Multiline message input
-									a.adwTextInputMenu(cx, textInputMenuOptions{
-										Ref:      composerInputRef,
-										Value:    cs.text.GetUntracked,
-										Sel:      composerSel,
-										Markdown: true,
-										Style: core.Style{
-											FlexGrow:   1,
-											FlexShrink: core.Shrink(1),
-											MinWidth:   core.Pt(0),
-										},
-									}, core.Input{
-										Ref:       composerInputRef,
-										Value:     cs.text.Get,
-										Suggest:   suggest,
-										Multiline: true,
-										SubmitBehaviorFunc: func() core.SubmitBehavior {
-											if a.sendKeyMode() == config.SendKeyShiftEnter {
-												return core.SubmitBehaviorNewline
-											}
-											return core.SubmitBehaviorSubmit
-										},
+									// Unified Matrix rich-text message editor
+									a.richEditor(cx, richEditorOptions{
+										Profile:      mxrich.ProfileMessage,
+										TestID:       composerEditorTestID(cs),
+										Handle:       composerHandle,
+										RoomID:       a.selectedRoom.Get,
+										Value:        cs.text.Get,
+										ExtraPlugins: suggestPlugins,
 										ReturnKeyTypeFunc: func() core.ReturnKeyType {
 											if a.sendKeyMode() == config.SendKeyShiftEnter {
 												return core.ReturnKeyDefault
@@ -705,6 +685,28 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												return locales.ChatMessagePlaceholder(cx, r.Name)
 											}
 											return locales.ChatWriteMessage(cx)
+										},
+										EnterSends: func() bool {
+											return a.sendKeyMode() != config.SendKeyShiftEnter && !composing.GetUntracked() && !suggestShown()
+										},
+										ShiftEnterSends: func() bool {
+											return a.sendKeyMode() == config.SendKeyShiftEnter && !composing.GetUntracked() && !suggestShown()
+										},
+										OnSubmit:      func() { sendCurrent(true) },
+										OnPlainSubmit: func() { sendCurrent(false) },
+										OnEmptyUp: func() bool {
+											if composing.GetUntracked() || cs.editing.GetUntracked() != nil {
+												return false
+											}
+											a.startEditMessage(cs, a.lastEditableMessage(a.selectedRoom.Get(), cs.threadRoot()))
+											return true
+										},
+										OnPageScroll: func(dir int) bool {
+											if !cs.isMain() {
+												return false
+											}
+											a.chatView.PageScroll(cx, dir)
+											return true
 										},
 										OnChange: func(s string) {
 											a.noteInput()
@@ -735,32 +737,47 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										},
 										OnBlur:              func() { composerFocused.Set(false) },
 										OnCompositionChange: func(c core.Composition) { composing.Set(c.Composing) },
-										OnSelectionChange:   composerSel.OnChange,
-										OnPaste:             func(pe core.PasteEvent) { a.handleComposerPaste(cx, cs, pe) },
-										OnSubmit:            func(string) { sendCurrent(true) },
+										OnPaste: func(pe core.PasteEvent) bool {
+											if len(pe.Files) > 0 || len(pe.URIs) > 0 {
+												a.handleComposerPaste(cx, cs, pe)
+												return true
+											}
+											return false
+										},
+										FontFamily: a.effectiveChatFontFamily,
+										FontSize: func() core.Points {
+											fs, _, _, _ := composerMetrics(a.chatTextScaleFactor())
+											return fs
+										},
+										LineHeight: func() core.Points {
+											_, lh, _, _ := composerMetrics(a.chatTextScaleFactor())
+											return lh
+										},
+										TextScale: a.chatTextScaleFactor,
+										ContentPadding: func() core.Edges {
+											return core.Edges{Left: uiPt(4), Top: uiPt(6), Right: uiPt(4), Bottom: uiPt(6)}
+										},
 										StyleFunc: func() core.Style {
-											p := a.roles()
-											fontSize, lineH, h, _ := composerMetrics(a.chatTextScaleFactor())
+											_, _, h, _ := composerMetrics(a.chatTextScaleFactor())
 											if cs.text.Get() != "" {
 												h = composerHeight.Get()
 											}
 											return core.Style{
-												MinWidth:          core.Pt(0),
-												Height:            core.Pt(h),
-												Padding:           core.Edges{Left: uiPt(4), Top: uiPt(6), Right: uiPt(4), Bottom: uiPt(6)},
-												FontFamily:        a.effectiveChatFontFamily(),
-												FontSize:          fontSize,
-												LineHeight:        lineH,
-												TextAlignVertical: core.TextAlignVerticalTop,
-												Color:             p.Text,
-												SelectionColor:    p.Selection,
+												MinWidth: core.Pt(0),
+												Height:   core.Pt(h),
 											}
+										},
+										ContextMenuStyle: core.Style{
+											FlexGrow:   1,
+											FlexShrink: core.Shrink(1),
+											MinWidth:   core.Pt(0),
+											MinHeight:  core.Pt(0),
 										},
 									}),
 									// Draft translation button (.flat circular, left-click translates, right-click picks language)
 									a.composerTranslateButton(cx, cs, translateMenuOpen),
 									// Emojis & stickers picker (.flat circular, right-anchored)
-									a.composerEmojiButton(cx, cs, emojiPickerOpen, composerInputRef),
+									a.composerEmojiButton(cx, cs, emojiPickerOpen),
 									// Circular Send / Save Edit button (.suggested-action when active, calm .flat when empty),
 									// or the microphone while there is nothing to send.
 									// Its context menu offers sending as plain text and sending later.
@@ -847,25 +864,6 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			},
 			// Emojis & stickers below the card on mobile, in the keyboard's place.
 			a.composerEmojiPanel(cx, cs, composerSide),
-			// Shift+Enter sends when configured so Enter stays available for newlines.
-			core.Show{When: func() bool {
-				return a.sendKeyMode() == config.SendKeyShiftEnter && composerFocused.Get() && !composing.Get() && !suggestShown()
-			}, Then: func(cx *core.Scope) core.Node {
-				cx.OnKeyWith("shift+enter", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerInputRef}, func() {
-					sendCurrent(true)
-				})
-				return nil
-			}},
-			// Up in an empty composer edits the newest own message. Bound only
-			// while empty so it never steals caret movement from typed text.
-			core.Show{When: func() bool {
-				return composerFocused.Get() && !composing.Get() && cs.text.Get() == "" && cs.editing.Get() == nil
-			}, Then: func(cx *core.Scope) core.Node {
-				cx.OnKeyWith("up", core.KeyOptions{When: core.KeyAlways}, func() {
-					a.startEditMessage(cs, a.lastEditableMessage(a.selectedRoom.Get(), cs.threadRoot()))
-				})
-				return nil
-			}},
 			suggestPopup,
 		},
 	}

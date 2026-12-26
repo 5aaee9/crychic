@@ -27,10 +27,10 @@ func (a *App) emojiPickerDocked() bool {
 // it. Pressing it docks the picker in the right sidebar when the window has
 // room for one and the sidebar holds no thread, and otherwise keeps the card
 // open. On mobile it opens the panel below the input instead.
-func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.Signal[bool], input *core.Ref) core.Node {
+func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.Signal[bool]) core.Node {
 	return core.Show{
 		When: a.usesEmojiPanel,
-		Then: func(*core.Scope) core.Node { return a.composerEmojiPanelButton(cx, cs, input) },
+		Then: func(*core.Scope) core.Node { return a.composerEmojiPanelButton(cx, cs) },
 		Else: func(*core.Scope) core.Node { return a.composerEmojiCardButton(cx, cs, open) },
 	}
 }
@@ -164,19 +164,31 @@ func (a *App) composerPickerOptions(cx *core.Scope, cs *composerState, done func
 		Docked:           docked,
 		OnCancel:         done,
 		OnBackspace: func() {
+			if cs.editor != nil && cs.editor.Session() != nil {
+				cs.editor.DeleteBackward()
+				return
+			}
 			cur := cs.text.Get()
 			if next := deleteLastDraftToken(cur); next != cur {
 				cs.text.Set(next)
 			}
 		},
 		OnSelect: func(emoji string) {
-			cs.text.Set(cs.text.Get() + emoji)
+			if cs.editor != nil && cs.editor.Session() != nil {
+				cs.editor.InsertText(emoji)
+			} else {
+				cs.text.Set(cs.text.Get() + emoji)
+			}
 			finish()
 		},
 		OnSelectCustom: func(pack state.CustomEmojiPack, em state.CustomEmoji) {
 			token := matrix.NewEmoteIndex(a.customEmojiPacks(a.selectedRoom.Get())).TokenFor(pack, em)
 			if token == "" {
 				token = matrix.SanitizeEmojiShortcode(em.Shortcode)
+			}
+			if cs.editor != nil && cs.editor.Session() != nil && cs.editor.InsertCustomEmote(em.URL, token, em.Body) {
+				finish()
+				return
 			}
 			cs.text.Set(appendComposerCustomEmoji(cs.text.Get(), token))
 			finish()
