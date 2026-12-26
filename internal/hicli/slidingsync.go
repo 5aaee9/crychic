@@ -125,7 +125,7 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 	if err != nil {
 		return &connfail.ApplyError{Err: err}
 	}
-	withRecent := len(stored) > 0
+	withRecent := len(stored) > 0 && !h.Unattended
 	resetWindow := func() {
 		window.Reset()
 		if h.VerificationState.IsVerified {
@@ -144,8 +144,8 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 		if time.Since(lastResponse) > slidingRecoverAfter {
 			resetWindow()
 		}
-		// Unverified devices send no list, so there is no window to grow.
-		growing := h.VerificationState.IsVerified && window.Growing()
+		// Unverified devices send no list, and unattended runs stop after the first pass.
+		growing := !h.Unattended && h.VerificationState.IsVerified && window.Growing()
 		req := h.slidingRequest(cursors, failing || growing, window.Range(), withRecent)
 		reqCtx, cancelReq := context.WithCancel(ctx)
 		// Resubscribing cancels requests on purpose, which mautrix logs as a
@@ -195,10 +195,12 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 		}
 		// Update progress first so the event handlers of this response already see it.
 		if list, ok := resp.Lists[slidingListName]; ok {
-			withRecent = true
+			if !h.Unattended {
+				withRecent = true
+			}
 			window.Update(list.Count)
 			covered, count := window.Progress()
-			h.slidingProgress.Store(&SlidingProgress{Covered: covered, Total: count, Done: !window.Growing()})
+			h.slidingProgress.Store(&SlidingProgress{Covered: covered, Total: count, Done: h.Unattended || !window.Growing()})
 		}
 		membership := make(map[id.RoomID]event.Membership, len(resp.Rooms))
 		for rid, room := range resp.Rooms {
@@ -260,8 +262,10 @@ func (h *HiClient) slidingRequest(cursors slidingsync.Cursors, immediate bool, l
 			E2EE:        &slidingsync.ExtensionToggle{Enabled: true},
 			AccountData: &slidingsync.ExtensionToggle{Enabled: true},
 			Receipts:    &slidingsync.ExtensionToggle{Enabled: true},
-			Typing:      &slidingsync.ExtensionToggle{Enabled: true},
 		},
+	}
+	if !h.Unattended {
+		req.Extensions.Typing = &slidingsync.ExtensionToggle{Enabled: true}
 	}
 	if h.Client.SpecVersions.Supports(msc.StickyEventsFeature) {
 		req.Extensions.StickyEvents = &slidingsync.ExtensionToggle{Enabled: true}

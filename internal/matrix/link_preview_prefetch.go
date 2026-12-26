@@ -72,6 +72,9 @@ func (p *linkPreviewPrefetch) reset() {
 // prefetchURLPreviews queues the links of jobs that a preview card would
 // show and that are not cached yet.
 func (s *Service) prefetchURLPreviews(jobs []linkPreviewJob) {
+	if s.unattended {
+		return
+	}
 	allowed := make(map[id.RoomID]bool)
 	for _, j := range jobs {
 		ok, seen := allowed[j.room]

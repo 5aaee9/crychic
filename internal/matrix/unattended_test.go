@@ -24,6 +24,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/secretstore/secretstoretest"
+	"crychic/internal/state"
 )
 
 // missedSync answers the sync after "s1" with a message the account missed.
@@ -239,4 +240,87 @@ func TestLoadUnattendedLeavesChangesToTheWindow(t *testing.T) {
 			t.Fatalf("LoadUnattended() = %v, want ErrNeedsWindow", err)
 		}
 	})
+}
+
+func TestUnattendedHydratesRoomMetadataOnDemand(t *testing.T) {
+	t.Parallel()
+	// First sync seeds room state in SQLite; second sync sends only a timeline
+	// event with no repeated room state, proving unattended mode skips full
+	// initial DB hydration yet still resolves room and sender metadata from DB.
+	const timelineOnlySync = `{
+		"next_batch": "s3",
+		"rooms": {"join": {"!band:example.org": {
+			"timeline": {"events": [
+				{"type": "m.room.message", "sender": "@bob:example.org", "event_id": "$second", "origin_server_ts": 3, "content": {"msgtype": "m.text", "body": "Bring cables"}}
+			]}
+		}}}
+	}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if writeMinimalPostLoginStub(w, r) {
+			return
+		}
+		if r.URL.Path != "/_matrix/client/v3/sync" {
+			fmt.Fprint(w, "{}")
+			return
+		}
+		q := r.URL.Query()
+		switch {
+		case q.Get("since") == "s1":
+			fmt.Fprint(w, missedSync)
+		case q.Get("since") == "s2":
+			fmt.Fprint(w, timelineOnlySync)
+		case q.Get("timeout") != "0":
+			<-r.Context().Done()
+		default:
+			fmt.Fprintf(w, `{"next_batch": %q}`, q.Get("since"))
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	reopen := reopenableAccounts(t, func(m *AccountManager) {
+		m.Session("b").Prefs.SetNotificationsEnabled(false)
+		if err := m.Session("a").Service.client.DB.Account.Put(t.Context(), &database.Account{
+			UserID: "@a:example.org", DeviceID: "DEV", AccessToken: "token", HomeserverURL: srv.URL, NextBatch: "s1", IsGuest: true,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+
+	// Seed SQLite with room state via first sync.
+	m1 := reopen()
+	if err := m1.LoadUnattended(ctx); err != nil {
+		t.Fatal(err)
+	}
+	m1.Start(ctx)
+	if err := m1.CatchUp(ctx, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	m1.FlushAndStop()
+
+	// Second unattended launch must not pre-hydrate st.Rooms on LoadUnattended,
+	// yet must still populate RoomName and Sender when notifying.
+	m2, shown, since := reopen(), &notificationList{}, time.Now()
+	if err := m2.LoadUnattended(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	var preloadedRooms int
+	m2.Session("a").Store.WithRLock(func(st *state.Store) { preloadedRooms = len(st.Rooms) })
+	if preloadedRooms != 0 {
+		t.Fatalf("unattended LoadUnattended preloaded %d rooms into UI state.Store, want 0", preloadedRooms)
+	}
+	m2.SetNotificationHandler(shown)
+	m2.Start(ctx)
+	if err := m2.CatchUpForPush(ctx, since, map[string][]PushTarget{
+		"a": {{RoomID: "!band:example.org", EventID: "$second"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m2.FlushAndStop()
+
+	if len(shown.got) != 1 || shown.got[0].RoomName != "Band" || shown.got[0].Preview.SenderName != "Bob" || shown.got[0].Preview.Text != "Bring cables" {
+		t.Fatalf("notifications = %+v, want RoomName=Band, SenderName=Bob, Body=Bring cables", shown.got)
+	}
 }

@@ -335,6 +335,16 @@ func (s *Service) reloadSession(ctx context.Context) {
 }
 
 func (s *Service) loadInitialFromDB(ctx context.Context) {
+	if s.unattended {
+		// Unattended runs only show notifications; rooms and senders hydrate on demand from SQLite.
+		if !s.IsGuest() {
+			s.loadIgnoredUserList(ctx)
+		}
+		s.mu.Lock()
+		s.initialLoaded = true
+		s.mu.Unlock()
+		return
+	}
 	if s.client != nil && s.client.DB != nil {
 		if err := s.client.DB.Event.MarkInterruptedUnsent(ctx, hicli.SendErrorInterrupted); err != nil {
 			s.log.Warn().Err(err).Msg("Failed to mark interrupted unsent messages")

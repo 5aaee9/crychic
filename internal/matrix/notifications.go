@@ -213,7 +213,40 @@ func inviteNotifyAction(rs *pushrules.PushRuleset) (notify, sound bool) {
 	return true, true
 }
 
+// ensureRoomForNotification loads minimal room and sender state from local
+// SQLite when unattended mode skipped full initial DB hydration.
+func (s *Service) ensureRoomForNotification(roomID id.RoomID, sender id.UserID) {
+	if !s.unattended || s.client == nil || s.client.DB == nil {
+		return
+	}
+	var haveRoom, encrypted bool
+	s.store.WithRLock(func(st *state.Store) {
+		if r := st.Rooms[roomID]; r != nil {
+			haveRoom = true
+			encrypted = r.IsEncrypted
+		}
+	})
+	ctx := context.Background()
+	if !haveRoom {
+		if dbRoom, err := s.client.DB.Room.Get(ctx, roomID); err == nil && dbRoom != nil {
+			converted := s.convertRoom(dbRoom, nil)
+			encrypted = converted.IsEncrypted
+			s.store.WithLock(func(st *state.Store) {
+				if st.Rooms[roomID] == nil {
+					st.Rooms[roomID] = converted
+				}
+			})
+		}
+	}
+	if sender != "" && s.roomState.MemberName(roomID, sender) == string(sender) {
+		if memEvt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StateMember, string(sender)); err == nil && memEvt != nil {
+			s.roomState.Apply(roomID, []*database.Event{memEvt}, encrypted)
+		}
+	}
+}
+
 func (s *Service) buildNotification(roomID id.RoomID, ev *database.Event) Notification {
+	s.ensureRoomForNotification(roomID, ev.Sender)
 	n := Notification{RoomID: roomID}
 	var self id.UserID
 	var encrypted bool

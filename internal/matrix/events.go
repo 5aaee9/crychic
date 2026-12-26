@@ -313,6 +313,9 @@ func (s *Service) applySyncTimelineLocked(st *state.Store, roomID id.RoomID, sr 
 // finishSyncTimelines does the work collected in u, which reads the database
 // and takes the store lock itself, then recounts the unread messages of rooms.
 func (s *Service) finishSyncTimelines(u *syncTimelines, rooms []id.RoomID) {
+	if s.unattended {
+		return
+	}
 	s.prefetchURLPreviews(u.previews)
 	if len(u.previewRows) > 0 {
 		s.resolveMissingRoomPreviews(u.previewRows)

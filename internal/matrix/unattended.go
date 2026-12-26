@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"maunium.net/go/mautrix/id"
+
 	"crychic/internal/config"
 	"crychic/internal/custody"
 	"crychic/internal/dbguard"
@@ -141,7 +143,35 @@ func (m *AccountManager) CatchUp(ctx context.Context, since time.Time, only ...s
 	var wg sync.WaitGroup
 	for i, s := range sessions {
 		wg.Go(func() {
-			if err := s.Service.catchUp(ctx, since); err != nil {
+			if err := s.Service.catchUp(ctx, since, nil); err != nil {
+				errs[i] = fmt.Errorf("account %s: %w", s.ID, err)
+			}
+		})
+	}
+	wg.Wait()
+	return errors.Join(errs...)
+}
+
+// CatchUpForPush catches up the accounts in targetsByAccount, subscribing
+// sliding sync to the pushed rooms and stopping once every pushed event is in
+// local storage (or after the first sync pass finishes).
+func (m *AccountManager) CatchUpForPush(ctx context.Context, since time.Time, targetsByAccount map[string][]PushTarget) error {
+	if len(targetsByAccount) == 0 {
+		return nil
+	}
+	m.Resumed()
+	var sessions []*AccountSession
+	for _, s := range m.Sessions() {
+		if _, ok := targetsByAccount[s.ID]; ok {
+			sessions = append(sessions, s)
+		}
+	}
+	errs := make([]error, len(sessions))
+	var wg sync.WaitGroup
+	for i, s := range sessions {
+		targets := targetsByAccount[s.ID]
+		wg.Go(func() {
+			if err := s.Service.catchUp(ctx, since, targets); err != nil {
 				errs[i] = fmt.Errorf("account %s: %w", s.ID, err)
 			}
 		})
@@ -157,9 +187,39 @@ func (s *Service) setUnattended() {
 	s.unattended = true
 	s.presence.SetUnattended()
 	s.client.NotifyFirstSync = true
+	s.client.Unattended = true
 }
 
-func (s *Service) catchUp(ctx context.Context, since time.Time) error {
+func (s *Service) hasAllPushTargets(ctx context.Context, targets []PushTarget) bool {
+	if len(targets) == 0 || s.client == nil || s.client.DB == nil {
+		return false
+	}
+	var checked int
+	for _, t := range targets {
+		if t.RoomID == "" || t.EventID == "" {
+			return false
+		}
+		ev, err := s.client.DB.Event.GetByID(ctx, t.RoomID, t.EventID)
+		if err != nil || ev == nil {
+			return false
+		}
+		checked++
+	}
+	return checked > 0
+}
+
+func (s *Service) catchUp(ctx context.Context, since time.Time, targets []PushTarget) error {
+	if s.unattended && len(targets) > 0 && s.client != nil {
+		var rooms []id.RoomID
+		for _, t := range targets {
+			if t.RoomID != "" && !slices.Contains(rooms, t.RoomID) {
+				rooms = append(rooms, t.RoomID)
+			}
+		}
+		if len(rooms) > 0 {
+			s.client.SetSlidingSubscriptions(rooms)
+		}
+	}
 	// Nothing announces that an account will not sync after all.
 	recheck := time.NewTicker(time.Second)
 	defer recheck.Stop()
@@ -167,7 +227,7 @@ func (s *Service) catchUp(ctx context.Context, since time.Time) error {
 	for {
 		at, next := s.synced.last()
 		_, _, loading := s.RoomListProgress()
-		if at.After(since) && !loading || !s.willSync(ctx) {
+		if at.After(since) && (!loading || s.hasAllPushTargets(ctx, targets)) || !s.willSync(ctx) {
 			break
 		}
 		if !s.conn.Failing() {

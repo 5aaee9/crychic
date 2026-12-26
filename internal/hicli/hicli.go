@@ -84,6 +84,9 @@ type HiClient struct {
 	// client otherwise takes for a backlog the user is about to see. Set it
 	// before starting sync.
 	NotifyFirstSync bool
+	// Unattended marks a headless background sync run: skips own-profile fetches
+	// and keeps sliding sync to a single slim pass without typing or full room-list growth.
+	Unattended bool
 
 	slidingConn     *slidingsync.Conn
 	slidingProgress atomic.Pointer[SlidingProgress]
@@ -412,7 +415,9 @@ func (h *HiClient) Start(ctx context.Context) error {
 			zerolog.Ctx(ctx).Debug().
 				Any("verification_state", h.VerificationState).
 				Msg("Checked current device verification status")
-			go h.loadOwnProfile(ctx)
+			if !h.Unattended {
+				go h.loadOwnProfile(ctx)
+			}
 		}
 
 		if h.VerificationState.IsVerified {

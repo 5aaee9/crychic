@@ -93,10 +93,8 @@ func (b *background) push(r *mobile.PushRun) error {
 }
 
 func (b *background) handlePush(ctx context.Context, accounts *matrix.AccountManager, events []mobile.PushEvent, since time.Time) error {
-	var (
-		errs []error
-		news []string
-	)
+	var errs []error
+	targets := map[string][]matrix.PushTarget{}
 	for _, e := range events {
 		s := accounts.Session(e.Instance)
 		if s == nil {
@@ -106,8 +104,9 @@ func (b *background) handlePush(ctx context.Context, accounts *matrix.AccountMan
 		switch e.Kind {
 		case mobile.PushMessage:
 			if !s.Service.CaughtUpWith(ctx, e.Message) {
-				b.log.Debug().Str("account", s.ID).Int("bytes", len(e.Message)).Msg("Push message requires catch-up")
-				news = append(news, s.ID)
+				target, _ := matrix.ParsePushMessage(e.Message)
+				b.log.Debug().Str("account", s.ID).Stringer("room_id", target.RoomID).Stringer("event_id", target.EventID).Msg("Push message requires catch-up")
+				targets[s.ID] = append(targets[s.ID], target)
 			}
 		case mobile.PushRegistered:
 			b.log.Info().Str("account", s.ID).Msg("Received push endpoint from distributor")
@@ -130,8 +129,8 @@ func (b *background) handlePush(ctx context.Context, accounts *matrix.AccountMan
 			}
 		}
 	}
-	if len(news) > 0 {
-		errs = append(errs, accounts.CatchUp(ctx, since, news...))
+	if len(targets) > 0 {
+		errs = append(errs, accounts.CatchUpForPush(ctx, since, targets))
 	}
 	return errors.Join(errs...)
 }

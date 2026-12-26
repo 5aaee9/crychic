@@ -41,11 +41,16 @@ const (
 	pushSyncedWithin = time.Minute
 )
 
-// CaughtUpWith reports whether the account needs no wait for a sync after the
-// push message: it has the event the message tells of, or keeps syncing while
-// the message only tells how much is unread. Waiting for nothing would use up
-// the little time a day Android has for push messages of idle devices.
-func (s *Service) CaughtUpWith(ctx context.Context, message []byte) bool {
+// PushTarget identifies the room and optional event named by a Matrix push payload.
+type PushTarget struct {
+	RoomID  id.RoomID
+	EventID id.EventID
+}
+
+// ParsePushMessage extracts the Matrix notification target from a UnifiedPush
+// payload. The second return value is false when message is not a Matrix push
+// notification payload.
+func ParsePushMessage(message []byte) (PushTarget, bool) {
 	var push struct {
 		Notification *struct {
 			RoomID  id.RoomID  `json:"room_id"`
@@ -53,10 +58,25 @@ func (s *Service) CaughtUpWith(ctx context.Context, message []byte) bool {
 		} `json:"notification"`
 	}
 	if json.Unmarshal(message, &push) != nil || push.Notification == nil {
+		return PushTarget{}, false
+	}
+	return PushTarget{
+		RoomID:  push.Notification.RoomID,
+		EventID: push.Notification.EventID,
+	}, true
+}
+
+// CaughtUpWith reports whether the account needs no wait for a sync after the
+// push message: it has the event the message tells of, or keeps syncing while
+// the message only tells how much is unread. Waiting for nothing would use up
+// the little time a day Android has for push messages of idle devices.
+func (s *Service) CaughtUpWith(ctx context.Context, message []byte) bool {
+	n, ok := ParsePushMessage(message)
+	if !ok {
 		// Not from a homeserver.
 		return true
 	}
-	if n := push.Notification; n.EventID != "" {
+	if n.EventID != "" {
 		if s.client == nil || s.client.DB == nil {
 			return false
 		}
