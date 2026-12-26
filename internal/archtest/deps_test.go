@@ -33,6 +33,7 @@ var forbidden = map[string][]string{
 	"mediacodec/pixel": {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
 	"mediacodec/opus":  {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
 	"mediacodec/pcm":   {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
+	"mxrich":           {"config", "cache", "state", "hicli", "ui"},
 }
 
 // matrixFeatures is ordered from dependencies to their consumers.

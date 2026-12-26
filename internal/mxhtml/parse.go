@@ -1,10 +1,11 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package mxhtml reads the HTML of Matrix messages.
+// Package mxhtml reads and writes the HTML of Matrix messages.
 package mxhtml
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base/textview"
@@ -21,6 +22,17 @@ const (
 // data-mx-maths elements as textview.Math.
 func Parse(source string) textview.Document {
 	return textview.ParseHTML(annotateMaths(source))
+}
+
+// Formula writes a formula, within text or on lines of its own, with its TeX
+// as code for clients that do not typeset it.
+func Formula(tex string, display bool) string {
+	tag := "span"
+	if display {
+		tag = "div"
+	}
+	tex = html.EscapeString(tex)
+	return fmt.Sprintf(`<%[1]s %[2]s="%[3]s"><code>%[4]s</code></%[1]s>`, tag, mathsAttr, tex, strings.ReplaceAll(tex, "\n", "<br/>"))
 }
 
 // annotateMaths writes the formulas of source as MathML with a TeX
