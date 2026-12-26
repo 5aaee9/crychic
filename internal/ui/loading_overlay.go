@@ -31,6 +31,8 @@ type loadingOverlaySpec struct {
 	Label    func() string
 	OnCancel func()
 	TestID   string
+	// Topmost renders in a topmost core.Overlay above all other popups/dialogs.
+	Topmost bool
 }
 
 func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID string, onCancel func(), anim *core.AnimatedStyle) core.Node {
@@ -221,27 +223,31 @@ func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) co
 					}
 				}
 			}
+			if spec.Topmost {
+				return core.Overlay{
+					Topmost:       true,
+					PointerEvents: core.PointerEventsBoxNone,
+					Style: core.Style{
+						Top:    core.Pt(0),
+						Right:  core.Pt(0),
+						Bottom: core.Pt(0),
+						Left:   core.Pt(0),
+					},
+					Children: []core.Node{backdrop},
+				}
+			}
 			return backdrop
 		},
 	}
 }
 
-// modalWithLoading pairs a popup modal with a delayed centered floating
-// loading card so the popup stays hidden until its initial remote data arrives.
+// modalWithLoading pairs a popup modal with a delayed topmost centered
+// floating loading card so the popup stays hidden until its initial remote
+// data arrives and the loading card floats above any already-open popups.
 func (a *App) modalWithLoading(cx *core.Scope, popup core.Node, spec loadingOverlaySpec) core.Node {
-	return core.View{
-		PointerEvents: core.PointerEventsBoxNone,
-		Style: core.Style{
-			Position: core.Absolute,
-			Top:      core.Pt(0),
-			Right:    core.Pt(0),
-			Bottom:   core.Pt(0),
-			Left:     core.Pt(0),
-			ZIndex:   20,
-		},
-		Children: []core.Node{
-			popup,
-			a.floatingLoadingOverlay(cx, spec),
-		},
+	spec.Topmost = true
+	return core.Group{
+		popup,
+		a.floatingLoadingOverlay(cx, spec),
 	}
 }
