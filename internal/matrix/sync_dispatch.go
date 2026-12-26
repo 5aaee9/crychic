@@ -74,6 +74,7 @@ func (s *Service) handleEvent(raw any) {
 	case *jsoncmd.SyncComplete:
 		s.sticky.ApplySync(evt)
 		addedInvites, removedInvites := s.applySyncComplete(evt)
+		s.autoAcceptNFCInvites(addedInvites)
 		s.calls.AfterSync(s.log.WithContext(context.Background()), evt)
 		s.notify()
 		s.dispatchNotifications(evt, addedInvites, removedInvites)

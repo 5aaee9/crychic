@@ -373,6 +373,24 @@ shareQRShow: 顯示二維碼
 shareQRLabel: "{name} 的二維碼"
 scanQRCode: 掃描二維碼
 scanQRNotMatrix: 不是 Matrix 連結
+nfcTapMenu: 碰一碰加好友
+nfcTapTitle: 碰一碰加好友
+nfcTapPrompt: 請確保系統 NFC 已開啟，讓雙方都停留在此頁面，並將兩台手機背面貼合。
+nfcTapExchanging: 正在交換身分...
+nfcTapDisabledTitle: NFC 未開啟
+nfcTapDisabledDesc: 請在系統設定中開啟 NFC，然後返回此頁面重試。
+nfcTapOpenSettings: 開啟 NFC 設定
+nfcTapRetry: 重試
+nfcTapUnsupportedTitle: 不支援 NFC
+nfcTapUnsupportedDesc: 此裝置沒有 NFC 硬體。
+nfcTapSameAccount: 對方手機登入的是同一個帳號。
+nfcTapVerified: 已透過 NFC 驗證 {user}
+nfcTapVerifyOwnFirst: 請先驗證目前裝置，再對 {user} 進行交叉簽章。
+nfcTapPeerNoCrossSigning: "{user} 尚未設定交叉簽章。"
+nfcTapPeerUnverified: "{user} 的該裝置尚未驗證，已略過自動驗證。"
+nfcTapKeyMismatch: 金鑰與伺服器不相符，已略過驗證。
+nfcTapVerifyFailed: "無法驗證 {user}：{error}"
+nfcTapFailed: "NFC 碰一碰失敗：{error}"
 
 verifyOtherDeviceFallback: 另一臺裝置
 verifyRequestTitle: 驗證請求

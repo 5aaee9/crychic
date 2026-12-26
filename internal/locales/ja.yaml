@@ -381,6 +381,24 @@ shareQRShow: QR コードを表示
 shareQRLabel: "{name} の QR コード"
 scanQRCode: QR コードをスキャン
 scanQRNotMatrix: Matrix のリンクではありません
+nfcTapMenu: タップで友だちを追加
+nfcTapTitle: タップで友だちを追加
+nfcTapPrompt: 端末の NFC をオンにし、お互いにこの画面を開いた状態でスマートフォンの背面同士を近づけてください。
+nfcTapExchanging: ID を交換しています...
+nfcTapDisabledTitle: NFC がオフです
+nfcTapDisabledDesc: システム設定で NFC をオンにしてから、この画面に戻って再試行してください。
+nfcTapOpenSettings: NFC 設定を開く
+nfcTapRetry: 再試行
+nfcTapUnsupportedTitle: NFC 非対応
+nfcTapUnsupportedDesc: この端末には NFC ハードウェアがありません。
+nfcTapSameAccount: 相手の端末は同じアカウントでサインインしています。
+nfcTapVerified: NFC で {user} を検証しました
+nfcTapVerifyOwnFirst: "{user} を相互署名するには、先にこの端末を検証してください。"
+nfcTapPeerNoCrossSigning: "{user} はまだ相互署名を設定していません。"
+nfcTapPeerUnverified: "{user} の端末が未検証のため、自動検証をスキップしました。"
+nfcTapKeyMismatch: 鍵がサーバーと一致しなかったため、検証をスキップしました。
+nfcTapVerifyFailed: "{user} を検証できませんでした: {error}"
+nfcTapFailed: "NFC タップに失敗しました: {error}"
 
 # Device verification
 verifyOtherDeviceFallback: もう一方のデバイス

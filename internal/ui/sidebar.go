@@ -1535,6 +1535,14 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 						})
 					},
 				},
+				core.Show{
+					When: func() bool { return a.nfcSupported(cx) },
+					Then: func(menuCx *core.Scope) core.Node {
+						return a.adwContextMenuItemFunc(lucide.Nfc, func() string { return locales.NfcTapMenu(menuCx) }, func() {
+							a.openNFCTap()
+						})
+					},
+				},
 				a.adwContextMenuSeparator(),
 				a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.CommonLogOut(cx) }, func() {
 					a.logoutOpen.Set(true)

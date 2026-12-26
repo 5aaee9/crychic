@@ -111,6 +111,7 @@ type Service struct {
 	scheduled scheduledCheck
 
 	recentEmoji recentEmoji
+	nfcInvites  nfcInviteAutoAccept
 
 	// loggingOut makes Logout single-flight. A second caller returns at once
 	// instead of waiting, because hicli calls Logout via LogoutFunc from inside

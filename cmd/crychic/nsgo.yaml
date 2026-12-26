@@ -18,7 +18,10 @@ android:
   # MediaCodec needs the binder thread pool nsgo starts through libbinder_ndk, which API 29 added.
   min_sdk: 29
   # Calls switch the audio mode and route with MODIFY_AUDIO_SETTINGS.
-  permissions: [POST_NOTIFICATIONS, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, CAMERA]
+  permissions: [POST_NOTIFICATIONS, RECORD_AUDIO, MODIFY_AUDIO_SETTINGS, CAMERA, NFC]
+  # Crychic ISO-DEP HCE AID for tap-to-share and verify (F0 + "CRYCHIC" + 0x01).
+  nfc_hce_aids:
+    - F04352594348494301
   # Voice messages record through the runtime's microphone service; without it microphone.Supported reports false.
   recording: true
   # Backups would carry the message databases off the device.

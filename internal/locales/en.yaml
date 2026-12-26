@@ -501,6 +501,24 @@ shareQRShow: Show QR Code
 shareQRLabel: "QR code for {name}"
 scanQRCode: Scan QR Code
 scanQRNotMatrix: Not a Matrix Link
+nfcTapMenu: Make friend with a tap
+nfcTapTitle: Make Friend with a Tap
+nfcTapPrompt: Make sure system NFC is turned on, keep both phones on this screen, and hold the backs of your phones together.
+nfcTapExchanging: Exchanging identity...
+nfcTapDisabledTitle: NFC is turned off
+nfcTapDisabledDesc: Turn on NFC in system settings, then return here and try again.
+nfcTapOpenSettings: Open NFC Settings
+nfcTapRetry: Retry
+nfcTapUnsupportedTitle: NFC not supported
+nfcTapUnsupportedDesc: This device does not have NFC hardware.
+nfcTapSameAccount: That phone is signed in to the same account.
+nfcTapVerified: Verified {user} via NFC
+nfcTapVerifyOwnFirst: Verify this device first to cross-sign {user}.
+nfcTapPeerNoCrossSigning: "{user} has not set up cross-signing yet."
+nfcTapPeerUnverified: "{user}'s device is not verified yet, so automatic verification was skipped."
+nfcTapKeyMismatch: Keys did not match the server, so verification was skipped.
+nfcTapVerifyFailed: "Could not verify {user}: {error}"
+nfcTapFailed: "NFC tap failed: {error}"
 
 # Device verification
 verifyOtherDeviceFallback: the other device

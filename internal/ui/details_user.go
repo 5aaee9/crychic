@@ -116,20 +116,32 @@ func (a *App) openUserDetails(cx *core.Scope, userID id.UserID, roomID id.RoomID
 // refreshVerifiedUser reloads the encryption details of the open user once
 // they were verified.
 func (a *App) refreshVerifiedUser(cx *core.Scope, verification *core.Memo[state.Verification], encInfo *core.Signal[*matrix.UserEncryptionInfo]) {
-	cx.Effect(func() {
-		v := verification.Get()
-		if v.Phase != state.VerificationVerified || a.matrix == nil || a.userDetailsID.GetUntracked() != v.UserID {
+	reload := func(uid id.UserID) {
+		if a.matrix == nil || uid == "" || a.userDetailsID.GetUntracked() != uid {
 			return
 		}
 		svc := a.matrix
 		go func() {
-			info, err := svc.GetUserEncryptionInfo(context.Background(), v.UserID)
+			info, err := svc.GetUserEncryptionInfo(context.Background(), uid)
 			cx.Post(func() {
-				if err == nil && a.userDetailsID.GetUntracked() == v.UserID {
+				if err == nil && a.userDetailsID.GetUntracked() == uid {
 					encInfo.Set(info)
 				}
 			})
 		}()
+	}
+	cx.Effect(func() {
+		v := verification.Get()
+		if v.Phase != state.VerificationVerified {
+			return
+		}
+		reload(v.UserID)
+	})
+	cx.Effect(func() {
+		if a.userEncRefresh == nil || a.userEncRefresh.Get() == 0 {
+			return
+		}
+		reload(a.userDetailsID.GetUntracked())
 	})
 }
 

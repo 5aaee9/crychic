@@ -105,6 +105,11 @@ type modalState struct {
 	shareQRTarget *core.Signal[*shareQR]
 	// scannedText is a scanned code that names no Matrix user or room.
 	scannedText *core.Signal[string]
+	// nfcTapOpen controls the NFC tap-to-share and verify page on Android.
+	nfcTapOpen *core.Signal[bool]
+	// userEncRefresh bumps when out-of-band verification (such as NFC) finishes
+	// so an open user details card reloads its encryption status.
+	userEncRefresh *core.Signal[uint64]
 }
 
 func newModalState(cx *core.Scope) modalState {
@@ -168,6 +173,8 @@ func newModalState(cx *core.Scope) modalState {
 	a.linkConfirmTarget = core.NewSignal(cx, linkConfirm{})
 	a.shareQRTarget = core.NewSignal[*shareQR](cx, nil)
 	a.scannedText = core.NewSignal(cx, "")
+	a.nfcTapOpen = core.NewSignal(cx, false)
+	a.userEncRefresh = core.NewSignal(cx, uint64(0))
 	a.unignoringUser = core.NewSignal[id.UserID](cx, "")
 	a.ownDevices = newOwnDevicesState(cx)
 	a.account = newAccountState(cx)
@@ -219,6 +226,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.linkConfirmDialog(cx),
 		a.shareQRDialog(cx),
 		a.scannedTextDialog(cx),
+		a.nfcTapDialog(cx),
 		a.bannedMembersDialog(cx),
 		a.knockRequestsDialog(cx),
 		a.pendingInvitesDialog(cx),

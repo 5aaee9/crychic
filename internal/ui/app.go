@@ -66,7 +66,9 @@ type App struct {
 	removeSpaceChildHook      func(ctx context.Context, spaceID, childID id.RoomID, revokeMembers bool) error
 	canRevokeSpaceMembersHook func(roomID, spaceID id.RoomID) bool
 	moveSpaceChildHook        func(ctx context.Context, spaceID, childID id.RoomID, delta int) error
-	prof                      *uiprof.Recorder
+	// nfcSupportedOverride replaces nfc.Supported in UI tests.
+	nfcSupportedOverride func(*core.Scope) bool
+	prof                 *uiprof.Recorder
 
 	scopeMu sync.RWMutex
 	rootCx  *core.Scope

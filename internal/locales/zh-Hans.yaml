@@ -373,6 +373,24 @@ shareQRShow: 显示二维码
 shareQRLabel: "{name} 的二维码"
 scanQRCode: 扫描二维码
 scanQRNotMatrix: 不是 Matrix 链接
+nfcTapMenu: 碰一碰加好友
+nfcTapTitle: 碰一碰加好友
+nfcTapPrompt: 请确保系统 NFC 已开启，让双方都停留在此页面，并将两台手机背面贴合。
+nfcTapExchanging: 正在交换身份...
+nfcTapDisabledTitle: NFC 未开启
+nfcTapDisabledDesc: 请在系统设置中开启 NFC，然后返回此页面重试。
+nfcTapOpenSettings: 打开 NFC 设置
+nfcTapRetry: 重试
+nfcTapUnsupportedTitle: 不支持 NFC
+nfcTapUnsupportedDesc: 此设备没有 NFC 硬件。
+nfcTapSameAccount: 对方手机登录的是同一个账号。
+nfcTapVerified: 已通过 NFC 验证 {user}
+nfcTapVerifyOwnFirst: 请先验证当前设备，再对 {user} 进行交叉签名。
+nfcTapPeerNoCrossSigning: "{user} 尚未设置交叉签名。"
+nfcTapPeerUnverified: "{user} 的该设备尚未验证，已跳过自动验证。"
+nfcTapKeyMismatch: 密钥与服务器不匹配，已跳过验证。
+nfcTapVerifyFailed: "无法验证 {user}：{error}"
+nfcTapFailed: "NFC 碰一碰失败：{error}"
 
 verifyOtherDeviceFallback: 另一台设备
 verifyRequestTitle: 验证请求

@@ -126,6 +126,7 @@ func (s *Service) clearMemoryCaches() {
 	s.linkPreviews.clear()
 	s.profiles.clear()
 	s.imagePacks.clear()
+	s.nfcInvites.clear()
 }
 
 func (s *Service) clearSessionState() {
