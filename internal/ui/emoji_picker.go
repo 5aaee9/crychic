@@ -239,6 +239,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		appliedInitial := false
 		pinnedCat := initialCat
 		hasPinnedCat := true
+		pinnedCatSeen := false
 		gridWidth := core.NewSignal(tabCx, core.Points(0))
 		grid := core.NewMemoFunc(tabCx, func() pickerGrid {
 			return pickerGridFor(adaptiveGrid(), gridWidth.Get(), uiPt(36), uiPt(2), 8, 4)
@@ -274,10 +275,14 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 			}
 			pinnedCat = cat
 			hasPinnedCat = true
+			pinnedCatSeen = false
 			activeCat.Set(cat)
 			saveEmojiCat(cat)
 			rows := rowsMemo.GetUntracked()
 			if idx := headerIndexForUnicodeCategory(rows, cat); idx >= 0 {
+				if idx == 0 {
+					pinnedCatSeen = true
+				}
 				listRef.ScrollToIndexAt(idx, 0, 0, false)
 			}
 		}
@@ -496,13 +501,15 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								}
 								return grid.GetUntracked().cols
 							},
-							OnLayout: func(core.Bounds) {
-								if appliedInitial {
+							OnLayout: func(b core.Bounds) {
+								if appliedInitial || b.Size.Width <= 0 {
 									return
 								}
 								appliedInitial = true
 								if idx := headerIndexForUnicodeCategory(rowsMemo.GetUntracked(), initialCat); idx > 0 {
 									listRef.ScrollToIndexAt(idx, 0, 0, false)
+								} else {
+									pinnedCatSeen = true
 								}
 							},
 							OnViewableItemsChange: func(vi core.ViewableItems) {
@@ -513,10 +520,15 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								if hasPinnedCat {
 									for _, tok := range vi.Viewable {
 										if tok.Index >= 0 && tok.Index < len(rows) && rows[tok.Index].category == pinnedCat {
+											pinnedCatSeen = true
 											return
 										}
 									}
+									if !pinnedCatSeen {
+										return
+									}
 									hasPinnedCat = false
+									pinnedCatSeen = false
 								}
 								minIdx := vi.Viewable[0].Index
 								for _, tok := range vi.Viewable[1:] {
@@ -903,6 +915,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		listRef := new(core.Ref)
 		appliedInitial := false
 		pinnedPack := initialPack
+		pinnedSeen := false
 		gridWidth := core.NewSignal(tabCx, core.Points(0))
 		grid := core.NewMemoFunc(tabCx, func() pickerGrid {
 			return pickerGridFor(adaptiveGrid(), gridWidth.Get(), uiPt(40), uiPt(2), 7, 3)
@@ -926,10 +939,14 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				customQuery.Set("")
 			}
 			pinnedPack = pk
+			pinnedSeen = false
 			activePack.Set(pk)
 			saveInlinePack(pk)
 			rows := rowsMemo.GetUntracked()
 			if idx := headerIndexForPack(rows, pk); idx >= 0 {
+				if idx == 0 {
+					pinnedSeen = true
+				}
 				listRef.ScrollToIndexAt(idx, 0, 0, false)
 			}
 		}
@@ -997,16 +1014,18 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								// Cells recycle by column count, as it follows the width.
 								return grid.GetUntracked().cols
 							},
-							OnLayout: func(core.Bounds) {
-								if appliedInitial {
+							OnLayout: func(b core.Bounds) {
+								if appliedInitial || b.Size.Width <= 0 {
 									return
 								}
 								appliedInitial = true
 								if initialPack != "" {
 									if idx := headerIndexForPack(rowsMemo.GetUntracked(), initialPack); idx > 0 {
 										listRef.ScrollToIndexAt(idx, 0, 0, false)
+										return
 									}
 								}
+								pinnedSeen = true
 							},
 							OnViewableItemsChange: func(vi core.ViewableItems) {
 								if strings.TrimSpace(customQuery.GetUntracked()) != "" || len(vi.Viewable) == 0 {
@@ -1016,10 +1035,15 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								if pinnedPack != "" {
 									for _, tok := range vi.Viewable {
 										if tok.Index >= 0 && tok.Index < len(rows) && rows[tok.Index].packKey == pinnedPack {
+											pinnedSeen = true
 											return
 										}
 									}
+									if !pinnedSeen {
+										return
+									}
 									pinnedPack = ""
+									pinnedSeen = false
 								}
 								minIdx := vi.Viewable[0].Index
 								for _, tok := range vi.Viewable[1:] {
@@ -1181,6 +1205,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		listRef := new(core.Ref)
 		appliedInitial := false
 		pinnedPack := initialPack
+		pinnedSeen := false
 		gridWidth := core.NewSignal(tabCx, core.Points(0))
 		grid := core.NewMemoFunc(tabCx, func() pickerGrid {
 			return pickerGridFor(adaptiveGrid(), gridWidth.Get(), uiPt(72), uiPt(4), 4, 1)
@@ -1204,10 +1229,14 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				stickerQuery.Set("")
 			}
 			pinnedPack = pk
+			pinnedSeen = false
 			activePack.Set(pk)
 			saveStickerPack(pk)
 			rows := rowsMemo.GetUntracked()
 			if idx := headerIndexForPack(rows, pk); idx >= 0 {
+				if idx == 0 {
+					pinnedSeen = true
+				}
 				listRef.ScrollToIndexAt(idx, 0, 0, false)
 			}
 		}
@@ -1278,16 +1307,18 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								// Cells recycle by column count, as it follows the width.
 								return grid.GetUntracked().cols
 							},
-							OnLayout: func(core.Bounds) {
-								if appliedInitial {
+							OnLayout: func(b core.Bounds) {
+								if appliedInitial || b.Size.Width <= 0 {
 									return
 								}
 								appliedInitial = true
 								if initialPack != "" {
 									if idx := headerIndexForPack(rowsMemo.GetUntracked(), initialPack); idx > 0 {
 										listRef.ScrollToIndexAt(idx, 0, 0, false)
+										return
 									}
 								}
+								pinnedSeen = true
 							},
 							OnViewableItemsChange: func(vi core.ViewableItems) {
 								if strings.TrimSpace(stickerQuery.GetUntracked()) != "" || len(vi.Viewable) == 0 {
@@ -1297,10 +1328,15 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								if pinnedPack != "" {
 									for _, tok := range vi.Viewable {
 										if tok.Index >= 0 && tok.Index < len(rows) && rows[tok.Index].packKey == pinnedPack {
+											pinnedSeen = true
 											return
 										}
 									}
+									if !pinnedSeen {
+										return
+									}
 									pinnedPack = ""
+									pinnedSeen = false
 								}
 								minIdx := vi.Viewable[0].Index
 								for _, tok := range vi.Viewable[1:] {
