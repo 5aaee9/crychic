@@ -3026,3 +3026,5 @@ inputMenuLinkRemove: リンクを削除
 inputMenuInvalidURL: 有効な http、https、mailto、ftp、または magnet URL を入力してください
 inputMenuEditFormula: 数式を編集
 inputMenuInvalidFormula: 無効な TeX 数式
+composerModeRichText: リッチテキスト
+composerModeMarkdown: Markdown

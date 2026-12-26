@@ -499,3 +499,67 @@ func TestDecodeMarkdownDropsUnsafeLinksAndImages(t *testing.T) {
 		t.Fatalf("Body = %q, want %q", enc.Body, "click and pic")
 	}
 }
+
+func TestPlainFormatActiveAndToggle(t *testing.T) {
+	t.Parallel()
+	sess := mustSession(t, Options{Profile: ProfilePlain})
+
+	cases := []struct {
+		name    string
+		cmd     string
+		wrapped string
+	}{
+		{"bold", "toggleBold", "**测试**"},
+		{"italic", "toggleItalic", "*测试*"},
+		{"strike", "toggleStrike", "~~测试~~"},
+		{"code", "toggleCode", "`测试`"},
+		{MarkSpoiler, CmdToggleSpoiler, "||测试||"},
+	}
+	for _, tc := range cases {
+		sess.SetContent(DecodePlainText(sess.State().Schema, tc.wrapped))
+		sess.RunNamed("selectAll", nil)
+		if !PlainFormatActive(sess.State(), tc.name) {
+			t.Errorf("%s: expected active when %q is selected", tc.name, tc.wrapped)
+		}
+		if tc.name == "bold" && PlainFormatActive(sess.State(), "italic") {
+			t.Errorf("bold %q must not report italic active", tc.wrapped)
+		}
+		// Toggling unwraps back to "测试" and keeps it selected.
+		sess.RunNamed(tc.cmd, nil)
+		if got := EncodePlainText(sess.State().Doc); got != "测试" {
+			t.Errorf("%s unwrap = %q, want %q", tc.name, got, "测试")
+		}
+		if PlainFormatActive(sess.State(), tc.name) {
+			t.Errorf("%s: expected inactive after unwrap", tc.name)
+		}
+		// Toggling again re-wraps and reports active.
+		sess.RunNamed(tc.cmd, nil)
+		if got := EncodePlainText(sess.State().Doc); got != tc.wrapped {
+			t.Errorf("%s re-wrap = %q, want %q", tc.name, got, tc.wrapped)
+		}
+		if !PlainFormatActive(sess.State(), tc.name) {
+			t.Errorf("%s: expected active after re-wrap", tc.name)
+		}
+	}
+
+	// Blockquote active & toggle.
+	sess.SetContent(DecodePlainText(sess.State().Schema, "> 测试"))
+	sess.RunNamed("selectAll", nil)
+	if !PlainFormatActive(sess.State(), "blockquote") {
+		t.Error("expected blockquote active for '> 测试'")
+	}
+	sess.RunNamed("toggleBlockquote", nil)
+	if got := EncodePlainText(sess.State().Doc); got != "测试" {
+		t.Errorf("blockquote unwrap = %q, want %q", got, "测试")
+	}
+
+	// Link active & href extraction.
+	sess.SetContent(DecodePlainText(sess.State().Schema, "[测试](https://example.org)"))
+	sess.RunNamed("selectAll", nil)
+	if !PlainFormatActive(sess.State(), "link") {
+		t.Error("expected link active for Markdown link")
+	}
+	if got := PlainActiveLinkHref(sess.State()); got != "https://example.org" {
+		t.Errorf("PlainActiveLinkHref = %q, want %q", got, "https://example.org")
+	}
+}

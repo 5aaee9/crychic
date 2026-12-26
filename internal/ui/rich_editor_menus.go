@@ -28,6 +28,7 @@ func (a *App) richEditorBubbleMenu(
 	cx *core.Scope,
 	sess *richeditor.Session,
 	docRev *core.Signal[int],
+	leading core.Node,
 	openLink func(),
 	openMath func(),
 ) core.Node {
@@ -86,9 +87,30 @@ func (a *App) richEditorBubbleMenu(
 	markActive := func(name string) func() bool {
 		return func() bool {
 			_ = docRev.Get()
+			st := sess.State()
+			if st.Schema.Marks[name] == nil && st.Schema.Nodes[name] == nil {
+				return mxrich.PlainFormatActive(st, name)
+			}
 			return sess.IsActive(name, nil)
 		}
 	}
+	children := make([]core.Node, 0, 14)
+	if leading != nil {
+		children = append(children, leading, sep())
+	}
+	children = append(children,
+		btn(lucide.Bold, func() string { return locales.InputMenuFormatBold(cx) }, markActive("bold"), func() { sess.RunNamed("toggleBold", nil) }),
+		btn(lucide.Italic, func() string { return locales.InputMenuFormatItalic(cx) }, markActive("italic"), func() { sess.RunNamed("toggleItalic", nil) }),
+		btn(lucide.Strikethrough, func() string { return locales.InputMenuFormatStrike(cx) }, markActive("strike"), func() { sess.RunNamed("toggleStrike", nil) }),
+		btn(lucide.Code, func() string { return locales.InputMenuFormatMonospace(cx) }, markActive("code"), func() { sess.RunNamed("toggleCode", nil) }),
+		btn(lucide.EyeOff, func() string { return locales.InputMenuFormatSpoiler(cx) }, markActive(mxrich.MarkSpoiler), func() { sess.RunNamed(mxrich.CmdToggleSpoiler, nil) }),
+		sep(),
+		btn(lucide.Quote, func() string { return locales.InputMenuFormatQuote(cx) }, markActive("blockquote"), func() { sess.RunNamed("toggleBlockquote", nil) }),
+		btn(lucide.Link, func() string { return locales.InputMenuFormatLink(cx) }, markActive("link"), openLink),
+		btn(lucide.Sigma, func() string { return locales.InputMenuFormatMath(cx) }, nil, openMath),
+		sep(),
+		btn(lucide.RemoveFormatting, func() string { return locales.InputMenuFormatClear(cx) }, nil, func() { sess.RunNamed(mxrich.CmdClearFormatting, nil) }),
+	)
 	return core.View{
 		TestID: "rich-editor-bubble-toolbar",
 		Style: core.Style{
@@ -96,18 +118,85 @@ func (a *App) richEditorBubbleMenu(
 			AlignItems: core.AlignCenter,
 			Gap:        uiPt(2),
 		},
+		Children: children,
+	}
+}
+
+func (a *App) composerModeToggle(
+	cx *core.Scope,
+	markdownMode func() bool,
+	setMarkdownMode func(bool),
+) core.Node {
+	segment := func(testID string, icon func() *core.SVG, label func() string, active func() bool, onPress func()) core.Node {
+		return core.View{
+			TestID:    testID,
+			Role:      core.RoleButton,
+			NoFocus:   true,
+			LabelFunc: label,
+			Tooltip:   a.tooltipFunc(label),
+			OnPress: func(core.PressEvent) {
+				onPress()
+			},
+			StyleFunc: func() core.Style {
+				p := a.roles()
+				st := core.Style{
+					Width:          core.Pt(uiPt(26)),
+					Height:         core.Pt(uiPt(24)),
+					CornerRadius:   uiPt(6),
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Cursor:         core.CursorPointer,
+				}
+				if active() {
+					st.Background = p.Card
+				} else {
+					st.Hover = &core.Style{Background: p.Hover}
+				}
+				return st
+			},
+			Children: []core.Node{
+				core.Icon{
+					SVG: icon(),
+					StyleFunc: func() core.Style {
+						p := a.roles()
+						color := p.TextMuted
+						if active() {
+							color = p.Text
+						}
+						return core.Style{FontSize: uiPt(13.5), Color: color}
+					},
+				},
+			},
+		}
+	}
+	return core.View{
+		TestID: "composer-mode-toggle",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				FlexShrink:   core.NoShrink,
+				Padding:      core.All(uiPt(2)),
+				Gap:          uiPt(2),
+				CornerRadius: uiPt(6),
+				Background:   a.roles().Fill,
+			}
+		},
 		Children: []core.Node{
-			btn(lucide.Bold, func() string { return locales.InputMenuFormatBold(cx) }, markActive("bold"), func() { sess.RunNamed("toggleBold", nil) }),
-			btn(lucide.Italic, func() string { return locales.InputMenuFormatItalic(cx) }, markActive("italic"), func() { sess.RunNamed("toggleItalic", nil) }),
-			btn(lucide.Strikethrough, func() string { return locales.InputMenuFormatStrike(cx) }, markActive("strike"), func() { sess.RunNamed("toggleStrike", nil) }),
-			btn(lucide.Code, func() string { return locales.InputMenuFormatMonospace(cx) }, markActive("code"), func() { sess.RunNamed("toggleCode", nil) }),
-			btn(lucide.EyeOff, func() string { return locales.InputMenuFormatSpoiler(cx) }, markActive(mxrich.MarkSpoiler), func() { sess.RunNamed(mxrich.CmdToggleSpoiler, nil) }),
-			sep(),
-			btn(lucide.Quote, func() string { return locales.InputMenuFormatQuote(cx) }, markActive("blockquote"), func() { sess.RunNamed("toggleBlockquote", nil) }),
-			btn(lucide.Link, func() string { return locales.InputMenuFormatLink(cx) }, markActive("link"), openLink),
-			btn(lucide.Sigma, func() string { return locales.InputMenuFormatMath(cx) }, nil, openMath),
-			sep(),
-			btn(lucide.RemoveFormatting, func() string { return locales.InputMenuFormatClear(cx) }, nil, func() { sess.RunNamed(mxrich.CmdClearFormatting, nil) }),
+			segment(
+				"composer-mode-rich",
+				lucide.Type,
+				func() string { return locales.ComposerModeRichText(cx) },
+				func() bool { return !markdownMode() },
+				func() { setMarkdownMode(false) },
+			),
+			segment(
+				"composer-mode-markdown",
+				lucide.FileCode,
+				func() string { return locales.ComposerModeMarkdown(cx) },
+				markdownMode,
+				func() { setMarkdownMode(true) },
+			),
 		},
 	}
 }
@@ -214,12 +303,13 @@ func (a *App) richEditorLinkPopover(
 		}
 		if sess.State().Selection.Empty() {
 			// Insert the URL as linked text when no text is selected.
-			linkType := sess.State().Schema.Marks["link"]
-			if linkType != nil {
+			if linkType := sess.State().Schema.Marks["link"]; linkType != nil {
 				mk := linkType.Create(richeditor.Attrs{"href": raw})
 				txt := sess.State().Schema.Text(raw, mk)
 				tr := sess.State().Tr().ReplaceSelectionWith(txt, false).ScrollIntoView()
 				sess.Dispatch(tr)
+			} else {
+				sess.RunNamed("setLink", richeditor.Attrs{"href": raw})
 			}
 		} else {
 			sess.RunNamed("setLink", richeditor.Attrs{"href": raw})

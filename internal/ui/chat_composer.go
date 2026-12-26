@@ -37,7 +37,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	cs.onSent = onSent
 	composerHandle := newRichEditorHandle()
 	cs.editor = composerHandle
-	composerInputRef := composerHandle.BoxRef()
+	composerCardRef := new(core.Ref)
 	composerFocused := core.NewSignal(cx, false)
 	composing := core.NewSignal(cx, false)
 	composerHeight := core.NewSignal(cx, uiPt(composerMinH))
@@ -58,7 +58,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		if cs.replyTo.Get() != nil || cs.editing.Get() != nil {
 			cx.Post(func() {
 				if cs.replyTo.GetUntracked() != nil || cs.editing.GetUntracked() != nil {
-					composerHandle.Focus()
+					cs.focusEditor()
 				}
 			})
 		}
@@ -74,7 +74,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		cx.Post(func() {
 			if a.composerFocus.GetUntracked() == seq && a.selectedRoom.GetUntracked() != "" &&
 				!a.selectedRoomComposerHidden() && !a.threadPageOpen() {
-				composerHandle.Focus()
+				cs.focusEditor()
 			}
 		})
 	})
@@ -115,7 +115,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			sendCurrent(false)
 		}
 	})
-	cx.OnKeyWith("mod+shift+t", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerInputRef}, func() {
+	cx.OnKeyWith("mod+shift+t", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerCardRef}, func() {
 		a.triggerComposerTranslate(cx, cs, translateMenuOpen)
 	})
 	cx.OnKey("ctrl+v", func() {
@@ -127,7 +127,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		}
 		a.pasteClipboardMediaIfPresent(cx, cs)
 	})
-	cx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerInputRef}, func() {
+	cx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerCardRef}, func() {
 		if !composerFocused.Get() || suggestShown() {
 			return
 		}
@@ -198,6 +198,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		Children: []core.Node{
 			// Unified Libadwaita composer card (Drop zone + Reply/Edit banner + uploads + single-row bar)
 			core.View{
+				Ref: composerCardRef,
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					bc := p.Border
@@ -663,14 +664,16 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											},
 										},
 									}),
-									// Unified Matrix rich-text message editor
+									// Unified Matrix rich-text / Markdown message editor.
 									a.richEditor(cx, richEditorOptions{
-										Profile:      mxrich.ProfileMessage,
-										TestID:       composerEditorTestID(cs),
-										Handle:       composerHandle,
-										RoomID:       a.selectedRoom.Get,
-										Value:        cs.text.Get,
-										ExtraPlugins: suggestPlugins,
+										Profile:              mxrich.ProfileMessage,
+										TestID:               composerEditorTestID(cs),
+										Handle:               composerHandle,
+										RoomID:               a.selectedRoom.Get,
+										Value:                cs.text.Get,
+										ExtraPlugins:         suggestPlugins,
+										BubbleMenuSuppressed: suggestShown,
+										BubbleMenuClampRef:   composerCardRef,
 										ReturnKeyTypeFunc: func() core.ReturnKeyType {
 											if a.sendKeyMode() == config.SendKeyShiftEnter {
 												return core.ReturnKeyDefault

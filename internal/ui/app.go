@@ -155,6 +155,7 @@ type App struct {
 	rootViewRef                      core.Ref                // root view ref used as the uncovered layer for fullscreen mobile predictive back
 	leftRoomWidth                    *core.Signal[core.Points]
 	spaceRailCollapsed               *core.Signal[bool]
+	composerMarkdownMode             *core.Signal[bool]
 	rightSidebarWidth                *core.Signal[core.Points]
 	inviteCollapsed                  *core.Signal[bool]
 	// headerActions mirrors prefs.RoomHeaderActions.
@@ -1080,6 +1081,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.rightPopup = core.NewSignal(cx, "")
 	a.leftRoomWidth = core.NewSignal(cx, core.Points(prefs.LeftSidebarWidth))
 	a.spaceRailCollapsed = core.NewSignal(cx, prefs.SpaceRailCollapsed)
+	a.composerMarkdownMode = core.NewSignal(cx, prefs.ComposerMarkdownMode)
 	a.rightSidebarWidth = core.NewSignal(cx, core.Points(prefs.RightSidebarWidth))
 	a.inviteCollapsed = core.NewSignal(cx, false)
 	a.headerActions = core.NewSignalFunc(cx, normalizeHeaderActions(prefs.RoomHeaderActions), slices.Equal[[]headerAction])
@@ -1389,6 +1391,22 @@ func (a *App) toggleSpaceRailCollapsed() {
 	if a.prefsStore != nil {
 		a.prefsStore.Save(func(p *config.Preferences) {
 			p.SpaceRailCollapsed = next
+		})
+	}
+}
+
+func (a *App) isComposerMarkdownMode() bool {
+	return a.composerMarkdownMode != nil && a.composerMarkdownMode.Get()
+}
+
+func (a *App) setComposerMarkdownMode(markdown bool) {
+	if a.composerMarkdownMode == nil || a.composerMarkdownMode.GetUntracked() == markdown {
+		return
+	}
+	a.composerMarkdownMode.Set(markdown)
+	if a.prefsStore != nil {
+		a.prefsStore.Save(func(p *config.Preferences) {
+			p.ComposerMarkdownMode = markdown
 		})
 	}
 }

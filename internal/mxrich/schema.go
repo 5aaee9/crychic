@@ -23,6 +23,9 @@ const (
 	ProfileMessage Profile = iota
 	// ProfileCompact is the lighter profile for room topics and user bios.
 	ProfileCompact
+	// ProfilePlain is the raw Markdown composer profile: plain text without
+	// live formatting or input rules, with explicit Markdown formatting tools.
+	ProfilePlain
 )
 
 // Matrix-specific node, mark, and command names.
@@ -105,6 +108,9 @@ func IsSlashCommandDoc(doc *richeditor.Node) bool {
 // substitutions are excluded to keep documents faithful to Matrix HTML and
 // prevent unintended network loads or code/Mermaid mangling.
 func Extensions(opts Options) []richeditor.Extension {
+	if opts.Profile == ProfilePlain {
+		return plainExtensions(opts)
+	}
 	linkOpts := richeditor.LinkOptions{
 		NoAutolink:    true,
 		NoOpenOnClick: opts.OpenLink == nil,

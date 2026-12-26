@@ -3321,3 +3321,5 @@ inputMenuLinkRemove: Remove Link
 inputMenuInvalidURL: Enter a valid http, https, mailto, ftp, or magnet URL
 inputMenuEditFormula: Edit Formula
 inputMenuInvalidFormula: Invalid TeX formula
+composerModeRichText: Rich text
+composerModeMarkdown: Markdown

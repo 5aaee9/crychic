@@ -121,6 +121,7 @@ func deviceSettingList() []Setting {
 		intKey("state.sidebar.left_width", func(p *devPrefs) *int { return &p.LeftSidebarWidth }, state),
 		intKey("state.sidebar.right_width", func(p *devPrefs) *int { return &p.RightSidebarWidth }, state),
 		boolKey("state.sidebar.space_rail_collapsed", func(p *devPrefs) *bool { return &p.SpaceRailCollapsed }, state),
+		boolKey("state.composer.markdown_mode", func(p *devPrefs) *bool { return &p.ComposerMarkdownMode }, state),
 		boolKey("state.sidebar.show_members", func(p *devPrefs) *bool { return &p.ShowMembers }, state),
 		stringKey("state.shown_language", func(p *devPrefs) *string { return &p.ShownLanguage }, checkTrimmed, state),
 		stringKey("state.last_homeserver", func(p *devPrefs) *string { return &p.LastHomeserver }, nil, state),

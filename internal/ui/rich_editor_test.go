@@ -235,3 +235,154 @@ func TestRichEditorInputRulesSlashGuardAndRichEditRoundTrip(t *testing.T) {
 		t.Fatalf("hydrated Matrix HTML markdown = %q", md)
 	}
 }
+
+func TestComposerBubbleMenuTapToggleStoredMarksAndModeSwitch(t *testing.T) {
+	st := state.NewStore()
+	rid := id.RoomID("!composer:example.org")
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "General"}
+	})
+	prefs := config.NewPrefsStore(nil, config.DefaultPreferences())
+	a := NewApp(config.Dirs{}, prefs, st)
+	a.SetInitialRoom(rid)
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760), nsgotest.Environment(core.Environment{Locale: "en-US", HardwareKeyboard: true}))
+	app.Settle()
+
+	// Unfocused composer keeps the BubbleMenu hidden.
+	if app.Exists("id:rich-editor-bubble-toolbar") {
+		t.Fatal("bubble menu should stay hidden while unfocused")
+	}
+
+	// First click focuses the composer without popping the BubbleMenu.
+	app.Press(composerEditorTextbox)
+	app.Settle()
+	if !composerInputFocused(app) {
+		t.Fatal("first click should focus composer")
+	}
+	if app.Exists("id:rich-editor-bubble-toolbar") {
+		t.Fatal("bubble menu should stay hidden after initial focus click")
+	}
+	app.Type(composerEditorSel, "plain ")
+	app.Settle()
+	if app.Exists("id:rich-editor-bubble-toolbar") {
+		t.Fatal("bubble menu should stay hidden while typing")
+	}
+
+	// Second click while focused opens the floating BubbleMenu anchored over the caret,
+	// clamped horizontally within the composer card so it never overhangs the sidebar.
+	app.Press(composerEditorTextbox)
+	app.Settle()
+	pageX := func(v *nsgotest.View) core.Points {
+		var x core.Points
+		for cur := v; cur != nil; cur = cur.Parent {
+			x += cur.Frame.Origin.X
+		}
+		return x
+	}
+	bubble := app.Find("id:rich-editor-bubble-menu")
+	composerCard := app.Find("id:chat-composer").Children[0]
+	bubbleLeft := pageX(bubble)
+	cardLeft := pageX(composerCard)
+	if bubbleLeft < cardLeft-1 {
+		t.Fatalf("bubble menu left %.1f overhangs composer card left %.1f", bubbleLeft, cardLeft)
+	}
+	if bubbleLeft+bubble.Frame.Size.Width > cardLeft+composerCard.Frame.Size.Width+1 {
+		t.Fatalf("bubble menu right %.1f overhangs composer card right %.1f",
+			bubbleLeft+bubble.Frame.Size.Width, cardLeft+composerCard.Frame.Size.Width)
+	}
+	app.Find("id:rich-editor-bubble-toolbar")
+	app.Find("id:composer-mode-toggle")
+
+	// Clicking the focused input again hides it.
+	app.Press(composerEditorTextbox)
+	app.Settle()
+	if app.Exists("id:rich-editor-bubble-toolbar") {
+		t.Fatal("second tap while focused should hide bubble menu")
+	}
+
+	// Open it again and verify office-style StoredMarks on collapsed caret.
+	app.Press(composerEditorTextbox)
+	app.Settle()
+	app.Press("id:rich-editor-bubble-toolbar >> label:Bold")
+	app.Settle()
+	if !a.composer.editor.Session().IsActive("bold", nil) {
+		t.Fatal("expected bold mark active after clicking Bold on collapsed caret")
+	}
+	if !composerInputFocused(app) {
+		t.Fatal("clicking Bold stole focus from composer")
+	}
+	app.Type(composerEditorSel, "strong")
+	app.Settle()
+	app.Press("id:rich-editor-bubble-toolbar >> label:Clear Formatting")
+	app.Settle()
+	if a.composer.editor.Session().IsActive("bold", nil) {
+		t.Fatal("expected Clear Formatting on collapsed caret to clear stored bold mark")
+	}
+	app.Type(composerEditorSel, " tail")
+	app.Settle()
+	if got := a.composer.text.Get(); got != "plain **strong** tail" {
+		t.Fatalf("draft after stored-mark typing = %q, want %q", got, "plain **strong** tail")
+	}
+
+	// Switch to Markdown mode: preserves draft, persists preference, keeps focus,
+	// keeps the floating BubbleMenu open with ALL explicit Markdown formatting tools,
+	// and keeps Libadwaita context menu + tap-to-toggle working identically.
+	app.Press("id:composer-mode-markdown")
+	app.Settle()
+	if !a.isComposerMarkdownMode() || !prefs.Get().ComposerMarkdownMode {
+		t.Fatal("expected Markdown mode enabled and persisted")
+	}
+	if got := a.composer.text.Get(); got != "plain **strong** tail" {
+		t.Fatalf("draft changed on switch to Markdown mode: %q", got)
+	}
+	if !composerInputFocused(app) {
+		t.Fatal("switching to Markdown mode lost composer focus")
+	}
+	// All formatting tools stay available in Markdown mode and insert explicit syntax.
+	app.Find("id:rich-editor-bubble-toolbar >> label:Bold")
+	app.Type(composerEditorSel, " ")
+	app.Press("id:rich-editor-bubble-toolbar >> label:Bold")
+	app.Settle()
+	app.Type(composerEditorSel, "md")
+	app.Settle()
+	if got := a.composer.text.Get(); got != "plain **strong** tail **md**" {
+		t.Fatalf("explicit Markdown Bold = %q, want %q", got, "plain **strong** tail **md**")
+	}
+
+	// Tapping the focused Markdown input toggles the BubbleMenu off and back on.
+	app.Press(composerEditorTextbox)
+	app.Settle()
+	if app.Exists("id:rich-editor-bubble-toolbar") {
+		t.Fatal("tap while focused in Markdown mode should hide bubble menu")
+	}
+	app.Press(composerEditorTextbox)
+	app.Settle()
+	app.Find("id:rich-editor-bubble-toolbar")
+
+	// Switch back to Rich Text mode.
+	app.Press("id:composer-mode-rich")
+	app.Settle()
+	if a.isComposerMarkdownMode() || prefs.Get().ComposerMarkdownMode {
+		t.Fatal("expected Rich Text mode restored and persisted")
+	}
+	app.Find("id:rich-editor-bubble-toolbar >> label:Bold")
+	if got := a.composer.text.Get(); got != "plain **strong** tail **md**" {
+		t.Fatalf("draft after round-trip back to Rich Text = %q", got)
+	}
+	if !composerInputFocused(app) {
+		t.Fatal("switching back to Rich Text mode lost composer focus")
+	}
+
+	// Switch to Markdown mode and verify right-click still shows Libadwaita context menu.
+	app.Press("id:composer-mode-markdown")
+	app.Settle()
+	app.RightClick(composerEditorSel)
+	app.Settle()
+	if !app.Exists("label:Formatting") {
+		t.Fatal("expected Libadwaita Formatting submenu in Markdown mode context menu")
+	}
+}

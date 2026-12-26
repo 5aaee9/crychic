@@ -495,8 +495,8 @@ func ClearFormatting(st *richeditor.State, dispatch func(*richeditor.Transaction
 	changed := false
 	defaultBlock := st.Schema.DefaultBlock()
 	if st.Selection.Empty() {
-		if len(st.StoredMarks) > 0 {
-			tr.SetStoredMarks(nil)
+		if len(st.StoredMarks) > 0 || (st.StoredMarks == nil && len(st.Selection.FromPos().MarksHere()) > 0) {
+			tr.SetStoredMarks([]*richeditor.Mark{})
 			changed = true
 		}
 	}
@@ -529,7 +529,7 @@ func ClearFormatting(st *richeditor.State, dispatch func(*richeditor.Transaction
 		return false
 	}
 	if dispatch != nil {
-		tr.SetStoredMarks(nil)
+		tr.SetStoredMarks([]*richeditor.Mark{})
 		dispatch(tr.ScrollIntoView())
 	}
 	return true

@@ -22,6 +22,7 @@ import (
 // editor without leaking ProseMirror transaction plumbing to callers.
 type richEditorHandle struct {
 	session   *richeditor.Session
+	profile   mxrich.Profile
 	editorRef *richeditor.Ref
 	boxRef    *core.Ref
 	docRev    *core.Signal[int]
@@ -56,13 +57,6 @@ func (h *richEditorHandle) Session() *richeditor.Session {
 	return h.session
 }
 
-func (h *richEditorHandle) BoxRef() *core.Ref {
-	if h == nil {
-		return nil
-	}
-	return h.boxRef
-}
-
 func (h *richEditorHandle) PageBounds(pos int) core.Bounds {
 	if h == nil || h.editorRef == nil {
 		return core.Bounds{}
@@ -73,6 +67,9 @@ func (h *richEditorHandle) PageBounds(pos int) core.Bounds {
 func (h *richEditorHandle) Markdown() string {
 	if h == nil || h.session == nil {
 		return ""
+	}
+	if h.profile == mxrich.ProfilePlain {
+		return mxrich.EncodePlainText(h.session.State().Doc)
 	}
 	return mxrich.EncodeMarkdown(h.session.State().Doc)
 }
@@ -95,6 +92,10 @@ func (h *richEditorHandle) InsertMention(uid, label string) bool {
 	if h == nil || h.session == nil {
 		return false
 	}
+	if h.profile == mxrich.ProfilePlain {
+		h.session.TypeText(uid+" ", nil)
+		return true
+	}
 	ok := h.session.RunNamed(mxrich.CmdInsertMention, richeditor.Attrs{"id": uid, "label": label})
 	if ok {
 		h.session.TypeText(" ", nil)
@@ -105,6 +106,10 @@ func (h *richEditorHandle) InsertMention(uid, label string) bool {
 func (h *richEditorHandle) InsertRoomMention(target, label string) bool {
 	if h == nil || h.session == nil {
 		return false
+	}
+	if h.profile == mxrich.ProfilePlain {
+		h.session.TypeText(target+" ", nil)
+		return true
 	}
 	ok := h.session.RunNamed(mxrich.CmdInsertRoomMention, richeditor.Attrs{"target": target, "label": label})
 	if ok {
@@ -128,6 +133,10 @@ func (h *richEditorHandle) InsertCustomEmote(src id.ContentURIString, shortcode,
 	}
 	if needLead {
 		h.session.TypeText(" ", nil)
+	}
+	if h.profile == mxrich.ProfilePlain {
+		h.session.TypeText(":"+shortcode+": ", nil)
+		return true
 	}
 	ok := h.session.RunNamed(mxrich.CmdInsertCustomEmote, richeditor.Attrs{
 		"src":       string(src),
@@ -159,6 +168,22 @@ func (h *richEditorHandle) SetMatrixHTML(body, formattedBody string) string {
 	if h == nil || h.session == nil {
 		return body
 	}
+	if h.profile == mxrich.ProfilePlain {
+		md := body
+		if richSchema, err := mxrich.NewSchema(mxrich.ProfileMessage); err == nil {
+			if richDoc, err := mxrich.DecodeMatrix(richSchema, body, formattedBody); err == nil && richDoc != nil {
+				md = mxrich.EncodeMarkdown(richDoc)
+			}
+		}
+		if plainDoc := mxrich.DecodePlainText(h.session.State().Schema, md); plainDoc != nil {
+			h.session.SetContent(plainDoc)
+			moveSelectionToEnd(h.session)
+		}
+		if h.syncGuard != nil {
+			h.syncGuard(md)
+		}
+		return md
+	}
 	doc, err := mxrich.DecodeMatrix(h.session.State().Schema, body, formattedBody)
 	if err != nil || doc == nil {
 		return body
@@ -185,36 +210,38 @@ func moveSelectionToEnd(s *richeditor.Session) {
 
 // richEditorOptions configures Crychic's unified Libadwaita rich-text editor.
 type richEditorOptions struct {
-	Profile             mxrich.Profile
-	TestID              string
-	Handle              *richEditorHandle
-	Value               func() string
-	OnChange            func(string)
-	RoomID              func() id.RoomID
-	PlaceholderFunc     func() string
-	ReturnKeyTypeFunc   func() core.ReturnKeyType
-	EnterSends          func() bool
-	ShiftEnterSends     func() bool
-	OnSubmit            func()
-	OnPlainSubmit       func()
-	OnEmptyUp           func() bool
-	OnPageScroll        func(dir int) bool
-	OnPaste             func(core.PasteEvent) bool
-	OnContentSizeChange func(core.Size)
-	OnFocus             func()
-	OnBlur              func()
-	OnCompositionChange func(core.Composition)
-	ExtraPlugins        []*richeditor.Plugin
-	StyleFunc           func() core.Style
-	ContentPadding      func() core.Edges
-	ContentGap          func() core.Points
-	FontFamily          func() string
-	FontSize            func() core.Points
-	LineHeight          func() core.Points
-	TextScale           func() float32
-	DisableBubbleMenu   bool
-	DisableContextMenu  bool
-	ContextMenuStyle    core.Style
+	Profile              mxrich.Profile
+	TestID               string
+	Handle               *richEditorHandle
+	Value                func() string
+	OnChange             func(string)
+	RoomID               func() id.RoomID
+	PlaceholderFunc      func() string
+	ReturnKeyTypeFunc    func() core.ReturnKeyType
+	EnterSends           func() bool
+	ShiftEnterSends      func() bool
+	OnSubmit             func()
+	OnPlainSubmit        func()
+	OnEmptyUp            func() bool
+	OnPageScroll         func(dir int) bool
+	OnPaste              func(core.PasteEvent) bool
+	OnContentSizeChange  func(core.Size)
+	OnFocus              func()
+	OnBlur               func()
+	OnCompositionChange  func(core.Composition)
+	ExtraPlugins         []*richeditor.Plugin
+	StyleFunc            func() core.Style
+	ContentPadding       func() core.Edges
+	ContentGap           func() core.Points
+	FontFamily           func() string
+	FontSize             func() core.Points
+	LineHeight           func() core.Points
+	TextScale            func() float32
+	DisableBubbleMenu    bool
+	BubbleMenuSuppressed func() bool
+	BubbleMenuClampRef   *core.Ref
+	DisableContextMenu   bool
+	ContextMenuStyle     core.Style
 }
 
 // richEditorDecodeOptions resolves Matrix mentions and custom emotes for roomID.
@@ -278,8 +305,9 @@ func (a *App) resolveRichUserName(uid id.UserID, rid id.RoomID) string {
 
 // richEditor renders Crychic's unified Matrix rich-text editor over
 // nsgo/base/richeditor with Libadwaita styling, live nsgo-rich formula and
-// Mermaid diagram NodeViews, Matrix pills, floating selection BubbleMenu,
-// link/formula popovers, and desktop right-click Formatting menu.
+// Mermaid diagram NodeViews, Matrix pills, floating caret/selection BubbleMenu
+// with [Rich text | Markdown] mode toggle, link/formula popovers, and desktop
+// right-click Formatting menu.
 func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 	handle := opts.Handle
 	if handle == nil {
@@ -292,6 +320,58 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		handle.boxRef = new(core.Ref)
 	}
 
+	bubbleOpen := core.NewSignal(cx, false)
+	localMarkdown := core.NewSignal(cx, opts.Profile == mxrich.ProfilePlain)
+	isMarkdown := func() bool {
+		if opts.Profile == mxrich.ProfilePlain {
+			return true
+		}
+		if a.composerMarkdownMode != nil {
+			return a.composerMarkdownMode.Get()
+		}
+		return localMarkdown.Get()
+	}
+	switchingMode := false
+	setMarkdownMode := func(markdown bool) {
+		if opts.Profile == mxrich.ProfilePlain || isMarkdown() == markdown {
+			return
+		}
+		switchingMode = true
+		if a.composerMarkdownMode != nil {
+			a.setComposerMarkdownMode(markdown)
+		} else {
+			localMarkdown.Set(markdown)
+		}
+		cx.Post(func() {
+			handle.Focus()
+		})
+	}
+
+	if opts.Profile == mxrich.ProfilePlain {
+		return a.richEditorCore(cx, opts, mxrich.ProfilePlain, handle, bubbleOpen, &switchingMode, isMarkdown, setMarkdownMode)
+	}
+	return core.Show{
+		When: isMarkdown,
+		Then: func(edCx *core.Scope) core.Node {
+			return a.richEditorCore(edCx, opts, mxrich.ProfilePlain, handle, bubbleOpen, &switchingMode, isMarkdown, setMarkdownMode)
+		},
+		Else: func(edCx *core.Scope) core.Node {
+			return a.richEditorCore(edCx, opts, opts.Profile, handle, bubbleOpen, &switchingMode, isMarkdown, setMarkdownMode)
+		},
+	}
+}
+
+func (a *App) richEditorCore(
+	cx *core.Scope,
+	opts richEditorOptions,
+	activeProfile mxrich.Profile,
+	handle *richEditorHandle,
+	bubbleOpen *core.Signal[bool],
+	switchingMode *bool,
+	isMarkdown func() bool,
+	setMarkdownMode func(bool),
+) core.Node {
+	opts.Profile = activeProfile
 	docRev := core.NewSignal(cx, 0)
 	handle.docRev = docRev
 	composing := core.NewSignal(cx, false)
@@ -377,6 +457,18 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		sess, _ = mxrich.NewSession(mxrich.Options{Profile: opts.Profile})
 	}
 	handle.session = sess
+	handle.profile = opts.Profile
+	if sess != nil {
+		unsub := sess.Subscribe(func(*richeditor.State, []*richeditor.Transaction) {
+			docRev.Update(func(n int) int { return n + 1 })
+		})
+		cx.Cleanup(unsub)
+	}
+	cx.Cleanup(func() {
+		if handle.session == sess {
+			handle.session = nil
+		}
+	})
 
 	lastSynced := ""
 	syncing := false
@@ -384,6 +476,10 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		lastSynced = md
 	}
 
+	encodeDoc := mxrich.EncodeMarkdown
+	if opts.Profile == mxrich.ProfilePlain {
+		encodeDoc = mxrich.EncodePlainText
+	}
 	decodeOpts := a.richEditorDecodeOptions(opts.RoomID)
 	if opts.Value != nil {
 		cx.Effect(func() {
@@ -392,8 +488,17 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 				return
 			}
 			lastSynced = next
-			doc, decErr := mxrich.DecodeMarkdownWithOptions(sess.State().Schema, next, decodeOpts)
-			if decErr != nil || doc == nil {
+			var doc *richeditor.Node
+			if opts.Profile == mxrich.ProfilePlain {
+				doc = mxrich.DecodePlainText(sess.State().Schema, next)
+			} else {
+				var decErr error
+				doc, decErr = mxrich.DecodeMarkdownWithOptions(sess.State().Schema, next, decodeOpts)
+				if decErr != nil {
+					return
+				}
+			}
+			if doc == nil {
 				return
 			}
 			syncing = true
@@ -441,12 +546,11 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			}
 			return st
 		},
-		OnChange: func(rev int) {
-			docRev.Set(rev)
+		OnChange: func(int) {
 			if syncing || sess == nil {
 				return
 			}
-			md := mxrich.EncodeMarkdown(sess.State().Doc)
+			md := encodeDoc(sess.State().Doc)
 			if md == lastSynced {
 				return
 			}
@@ -455,12 +559,10 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 				opts.OnChange(md)
 			}
 		},
-		OnSelectionChange: func(richeditor.Selection) {
-			docRev.Update(func(n int) int { return n + 1 })
-		},
 		OnPaste:             opts.OnPaste,
 		OnContentSizeChange: opts.OnContentSizeChange,
 		OnFocus: func() {
+			*switchingMode = false
 			focused.Set(true)
 			if opts.OnFocus != nil {
 				opts.OnFocus()
@@ -468,6 +570,9 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		},
 		OnBlur: func() {
 			focused.Set(false)
+			if !*switchingMode && !linkPopoverOpen.GetUntracked() && mathPopover.GetUntracked() == nil {
+				bubbleOpen.Set(false)
+			}
 			if opts.OnBlur != nil {
 				opts.OnBlur()
 			}
@@ -480,28 +585,139 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		},
 	}
 
+	bubbleContent := func() core.Node {
+		if composing.Get() || linkPopoverOpen.Get() || mathPopover.Get() != nil || contextMenuOpen.Get() {
+			return nil
+		}
+		if opts.BubbleMenuSuppressed != nil && opts.BubbleMenuSuppressed() {
+			return nil
+		}
+		_ = docRev.Get()
+		if sess == nil || !sess.Editable() {
+			return nil
+		}
+		st := sess.State()
+		sel, ok := st.Selection.(*richeditor.TextSelection)
+		if !ok {
+			return nil
+		}
+		if sel.Empty() && (!focused.Get() || !bubbleOpen.Get()) {
+			return nil
+		}
+		if inCodeBlock(st) {
+			return nil
+		}
+		leading := a.composerModeToggle(cx, isMarkdown, setMarkdownMode)
+		return a.richEditorBubbleMenu(cx, sess, docRev, leading, openLinkEditor, func() {
+			openMathFromSelection(sess, openMathEditor)
+		})
+	}
+
+	var clampedBubble core.Node = core.Group{}
 	if !opts.DisableBubbleMenu {
-		view.BubbleMenuPlacement = core.PlaceTop
-		view.BubbleMenuOffset = uiPt(6)
-		view.BubbleMenu = func() core.Node {
-			if composing.Get() || linkPopoverOpen.Get() || mathPopover.Get() != nil || contextMenuOpen.Get() {
-				return nil
-			}
-			_ = docRev.Get()
-			if sess == nil || !sess.Editable() {
-				return nil
-			}
-			st := sess.State()
-			sel, ok := st.Selection.(*richeditor.TextSelection)
-			if !ok || sel.Empty() {
-				return nil
-			}
-			if inCodeBlock(st) {
-				return nil
-			}
-			return a.richEditorBubbleMenu(cx, sess, docRev, openLinkEditor, func() {
-				openMathFromSelection(sess, openMathEditor)
-			})
+		clampRef := opts.BubbleMenuClampRef
+		if clampRef == nil {
+			clampRef = handle.boxRef
+		}
+		menuWidth := core.NewSignal[core.Points](cx, 0)
+		bubbleShown := core.NewMemo(cx, func() bool { return bubbleContent() != nil })
+		clampedBubble = core.Presence{
+			When: bubbleShown.Get,
+			Then: func(popCx *core.Scope) core.Node {
+				stays := func() bool { return popCx.Present() && bubbleShown.Get() }
+				var content core.Node
+				var lastAnchor core.Bounds
+				return core.Overlay{
+					Placement: core.PlaceTop,
+					Align:     core.AlignStart,
+					Offset:    uiPt(6),
+					Margin:    uiPt(4),
+					TestID:    "rich-editor-bubble-menu",
+					Closing:   func() bool { return !popCx.Present() },
+					AnchorBounds: func() core.Bounds {
+						if !stays() || sess == nil {
+							return lastAnchor
+						}
+						_ = docRev.Get()
+						st := sess.State()
+						fromB := handle.PageBounds(st.Selection.From())
+						toB := handle.PageBounds(st.Selection.To())
+						if fromB.Size.Height == 0 && toB.Size.Height == 0 {
+							if b, ok := handle.boxRef.Bounds(); ok {
+								fromB = b
+								toB = b
+							}
+						}
+						topY := fromB.Origin.Y
+						botY := fromB.Origin.Y + fromB.Size.Height
+						if toB.Size.Height > 0 {
+							if toB.Origin.Y < topY || fromB.Size.Height == 0 {
+								topY = toB.Origin.Y
+							}
+							if b := toB.Origin.Y + toB.Size.Height; b > botY {
+								botY = b
+							}
+						}
+						centerX := (fromB.Origin.X + toB.Origin.X + toB.Size.Width) / 2
+						mw := menuWidth.Get()
+						x := centerX - mw/2
+						if clampB, ok := clampRef.Bounds(); ok && clampB.Size.Width > 0 {
+							left := clampB.Origin.X
+							right := clampB.Origin.X + clampB.Size.Width
+							if mw > 0 && clampB.Size.Width > mw {
+								if x < left {
+									x = left
+								}
+								if x+mw > right {
+									x = right - mw
+								}
+							} else {
+								x = left
+							}
+						}
+						lastAnchor = core.Bounds{
+							Origin: core.Point{X: x, Y: topY},
+							Size:   core.Size{Width: mw, Height: max(botY-topY, 0)},
+						}
+						return lastAnchor
+					},
+					StyleFunc: func() core.Style {
+						p := a.roles()
+						st := core.Style{
+							Padding:      core.All(uiPt(4)),
+							CornerRadius: uiPt(10),
+							Background:   p.Popover,
+							BorderWidth:  1,
+							BorderColor:  p.Border,
+							Color:        p.Text,
+							Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
+						}
+						if !popCx.Present() {
+							st.Opacity = core.Alpha(0)
+						}
+						return st
+					},
+					Children: []core.Node{
+						core.View{
+							OnLayout: func(b core.Bounds) {
+								// Account for Overlay's Padding(4) + BorderWidth(1) on both sides.
+								total := b.Size.Width + uiPt(8) + 2
+								if b.Size.Width > 0 && total != menuWidth.GetUntracked() {
+									menuWidth.Set(total)
+								}
+							},
+							Children: []core.Node{
+								core.Dynamic(func(*core.Scope) core.Node {
+									if stays() {
+										content = bubbleContent()
+									}
+									return content
+								}),
+							},
+						},
+					},
+				}
+			},
 		}
 	}
 
@@ -512,8 +728,44 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		}, view)
 	}
 
+	var (
+		tapDownFocused bool
+		tapMoved       bool
+		tapDownPos     core.Point
+	)
 	return core.View{
-		Ref: handle.boxRef,
+		Ref:          handle.boxRef,
+		TouchPassive: true,
+		OnTouchCapture: func(e core.TouchEvent) {
+			if opts.DisableBubbleMenu {
+				return
+			}
+			switch e.Phase {
+			case core.TouchStart:
+				tapDownFocused = focused.GetUntracked()
+				tapMoved = false
+				if len(e.Touches) > 0 {
+					tapDownPos = e.Touches[0].PagePosition
+				}
+			case core.TouchMove:
+				if !tapMoved && len(e.Touches) > 0 {
+					dx := e.Touches[0].PagePosition.X - tapDownPos.X
+					dy := e.Touches[0].PagePosition.Y - tapDownPos.Y
+					if dx*dx+dy*dy > 36 {
+						tapMoved = true
+					}
+				}
+			case core.TouchEnd:
+				if tapDownFocused && !tapMoved {
+					bubbleOpen.Set(!bubbleOpen.GetUntracked())
+				}
+				tapDownFocused = false
+				tapMoved = false
+			case core.TouchCancel:
+				tapDownFocused = false
+				tapMoved = false
+			}
+		},
 		Style: core.Style{
 			FlexGrow:   1,
 			FlexShrink: core.Shrink(1),
@@ -522,6 +774,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		},
 		Children: []core.Node{
 			editorNode,
+			clampedBubble,
 			a.richEditorLinkPopover(cx, sess, handle, linkPopoverOpen, linkPopoverAnchor, linkPopoverHref, linkPopoverErr),
 			a.richEditorMathPopover(cx, sess, handle, mathPopover),
 		},
@@ -534,19 +787,6 @@ func crychicRichKeyExtension(opts richEditorOptions, composing *core.Signal[bool
 		Priority: 1000,
 		Keys: func(s *richeditor.Schema) map[string]richeditor.Command {
 			bindings := map[string]richeditor.Command{
-				"Mod-Shift-m": func(st *richeditor.State, d func(*richeditor.Transaction)) bool {
-					if code := st.Schema.Marks["code"]; code != nil {
-						return richeditor.ToggleMark(code, nil)(st, d)
-					}
-					return false
-				},
-				"Mod-Shift-.": func(st *richeditor.State, d func(*richeditor.Transaction)) bool {
-					if bq := st.Schema.Nodes["blockquote"]; bq != nil {
-						return richeditor.WrapIn(bq, nil)(st, d) || richeditor.Lift(st, d)
-					}
-					return false
-				},
-				"Mod-Shift-n": clearFormattingCommand,
 				"Mod-k": func(_ *richeditor.State, d func(*richeditor.Transaction)) bool {
 					if d != nil && openLink != nil {
 						openLink()
@@ -565,6 +805,20 @@ func crychicRichKeyExtension(opts richEditorOptions, composing *core.Signal[bool
 					}
 					return handleRichShiftEnter(st, d, opts)
 				},
+			}
+			if opts.Profile != mxrich.ProfilePlain {
+				bindings["Mod-Shift-m"] = func(st *richeditor.State, d func(*richeditor.Transaction)) bool {
+					if code := st.Schema.Marks["code"]; code != nil {
+						return richeditor.ToggleMark(code, nil)(st, d)
+					}
+					return false
+				}
+				bindings["Mod-Shift-."] = func(st *richeditor.State, d func(*richeditor.Transaction)) bool {
+					if bq := st.Schema.Nodes["blockquote"]; bq != nil {
+						return richeditor.WrapIn(bq, nil)(st, d) || richeditor.Lift(st, d)
+					}
+					return false
+				}
 			}
 			if opts.OnPlainSubmit != nil {
 				plain := func(_ *richeditor.State, d func(*richeditor.Transaction)) bool {
@@ -606,37 +860,6 @@ func crychicRichKeyExtension(opts richEditorOptions, composing *core.Signal[bool
 	}
 }
 
-func clearFormattingCommand(s *richeditor.State, d func(*richeditor.Transaction)) bool {
-	if s == nil {
-		return false
-	}
-	from, to := s.Selection.From(), s.Selection.To()
-	tr := s.Tr()
-	changed := false
-	if from < to {
-		for _, mt := range s.Schema.Marks {
-			if s.Doc.RangeHasMark(from, to, mt) {
-				tr.RemoveMark(from, to, nil, mt)
-				changed = true
-			}
-		}
-	}
-	if para := s.Schema.Nodes["paragraph"]; para != nil {
-		r := s.Doc.Resolve(from)
-		if r.Depth >= 1 && r.Parent().Type.Name == "heading" {
-			tr.SetBlockType(from, to, para, nil)
-			changed = true
-		}
-	}
-	if !changed {
-		return false
-	}
-	if d != nil {
-		d(tr.ScrollIntoView())
-	}
-	return true
-}
-
 func handleRichEnter(st *richeditor.State, d func(*richeditor.Transaction), opts richEditorOptions) bool {
 	if inStructuredEnterContext(st) {
 		return false
@@ -649,6 +872,9 @@ func handleRichEnter(st *richeditor.State, d func(*richeditor.Transaction), opts
 			return true
 		}
 		return false
+	}
+	if opts.Profile == mxrich.ProfilePlain {
+		return richeditor.SplitBlock(st, d)
 	}
 	return insertChatNewline(st, d)
 }
@@ -665,6 +891,9 @@ func handleRichShiftEnter(st *richeditor.State, d func(*richeditor.Transaction),
 	}
 	if inCodeBlock(st) {
 		return false
+	}
+	if opts.Profile == mxrich.ProfilePlain {
+		return richeditor.SplitBlock(st, d)
 	}
 	return insertChatNewline(st, d)
 }
@@ -735,7 +964,7 @@ func activeLinkHref(st *richeditor.State) string {
 	}
 	linkType := st.Schema.Marks["link"]
 	if linkType == nil {
-		return ""
+		return mxrich.PlainActiveLinkHref(st)
 	}
 	marks := st.StoredMarks
 	if marks == nil {
@@ -912,21 +1141,6 @@ func (a *App) richEditorStyles(opts richEditorOptions, scale float32, fontSize, 
 		TableResizeHandle:  core.Style{Background: p.Accent},
 		TableGrip:          core.Style{Background: p.TextMuted, CornerRadius: uiPt(3)},
 		TableDropIndicator: core.Style{Background: p.Accent},
-		BubbleMenu: core.Style{
-			Padding:      core.All(uiPt(4)),
-			CornerRadius: uiPt(10),
-			Background:   p.Popover,
-			BorderWidth:  1,
-			BorderColor:  p.Border,
-			Color:        p.Text,
-			Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-			Transition: core.Transition{
-				Duration:   120 * time.Millisecond,
-				Easing:     snappyCurve,
-				Properties: core.TransitionOpacity | core.TransitionTransform,
-			},
-		},
-		BubbleMenuEnding: core.Style{Opacity: core.Alpha(0)},
 	}
 }
 

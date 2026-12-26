@@ -3028,3 +3028,5 @@ inputMenuLinkRemove: 移除連結
 inputMenuInvalidURL: 請輸入有效的 http、https、mailto、ftp 或 magnet 連結
 inputMenuEditFormula: 編輯公式
 inputMenuInvalidFormula: 無效的 TeX 公式
+composerModeRichText: 格式化文字
+composerModeMarkdown: Markdown
