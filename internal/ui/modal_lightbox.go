@@ -599,7 +599,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		if rid == "" {
 			rid = a.selectedRoom.Get()
 		}
-		if rid == "" || a.isReadOnlyRoom(rid) {
+		if rid == "" || !a.canComposeIn(rid) {
 			return
 		}
 		name := t.Filename
@@ -1318,7 +1318,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					if rid == "" {
 						rid = a.selectedRoom.Get()
 					}
-					if rid == "" || a.isReadOnlyRoom(rid) {
+					if rid == "" || !a.canComposeIn(rid) {
 						return false
 					}
 					return len(t.Data) > 0 || t.LocalPath != "" || t.MXC != ""

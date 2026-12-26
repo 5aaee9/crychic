@@ -201,7 +201,7 @@ func TestAccountSettingsTimeZoneCapabilitiesAndEditFlow(t *testing.T) {
 
 		app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "en-US"}))
 		a.openSettingsTab("profile")
-		app.Advance(0)
+		app.Advance(time.Second)
 
 		app.Find("id:settings-timezone-input")
 		matrixIDBefore := app.Find("text:Matrix ID").WindowFrame()

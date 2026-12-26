@@ -49,10 +49,11 @@ type downloadItem struct {
 	RoomAvatarMXC id.ContentURIString
 	RoomColorIdx  int
 	// Downloaded is the bytes moved so far, sent for an upload.
-	Downloaded int64
-	Total      int64
-	Status     downloadStatus
-	Error      string
+	Downloaded  int64
+	Total       int64
+	Status      downloadStatus
+	UploadPhase media.UploadPhase
+	Error       string
 	// UploadErr is why an upload failed.
 	UploadErr error
 	// Openable is safeToOpen of the saved file.
@@ -83,6 +84,13 @@ func (d downloadItem) progressPct() float32 {
 	return pct
 }
 
+func (d downloadItem) ringIndeterminate() bool {
+	if d.UploadID != 0 {
+		return d.UploadPhase != media.UploadUploading || d.Total <= 0 || d.Downloaded <= 0
+	}
+	return d.Total <= 0
+}
+
 func uploadTransferKey(uploadID int) string {
 	return "upload:" + strconv.Itoa(uploadID)
 }
@@ -101,6 +109,10 @@ func (a *App) activeDownloadSummary() (active int, pct float32, indeterminate bo
 	for _, it := range a.downloads.Items() {
 		if it.Status == downloadActive {
 			active++
+			if it.UploadID != 0 && (it.UploadPhase != media.UploadUploading || it.Downloaded <= 0) {
+				allKnown = false
+				continue
+			}
 			sumDown += it.Downloaded
 			if it.Total > 0 && it.ExportKey == "" {
 				sumTotal += it.Total
@@ -751,8 +763,14 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 						Style: core.Style{Width: core.Pt(uiPt(28)), Height: core.Pt(uiPt(28)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 						Children: []core.Node{
 							nsui.ProgressRing{
-								Value:         func() float32 { return item().progressPct() },
-								Indeterminate: func() bool { return item().Total <= 0 },
+								Value: func() float32 {
+									it := item()
+									if it.ringIndeterminate() {
+										return 0
+									}
+									return it.progressPct()
+								},
+								Indeterminate: func() bool { return item().ringIndeterminate() },
 								Size:          uiPt(20),
 								LineWidth:     uiPt(2.2),
 								Tint:          func() core.Color { return a.roles().Accent },

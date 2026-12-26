@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -21,10 +22,10 @@ const (
 )
 
 // messageSearch searches messages within the rooms returned by scope (or every
-// joined room when scope is unfiltered) as its query changes: stored messages
-// after a short pause in typing, server messages after a longer one. Hits from
-// the last query stay until those of the next arrive, so the list does not
-// empty and refill on every key. An empty query lists recent mentions while
+// joined room when scope is unfiltered) as its query or order changes: stored
+// messages after a short pause in typing, server messages after a longer one.
+// Hits from the last query stay until those of the next arrive, so the list
+// does not empty and refill on every key. An empty query lists recent mentions while
 // mentions reports true, and nothing otherwise.
 type messageSearch struct {
 	hits    *core.Signal[[]state.SearchHit]
@@ -37,7 +38,7 @@ type messageSearch struct {
 	stop func() bool
 }
 
-func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender func() id.UserID, query func() string, server func() bool, active func() bool) *messageSearch {
+func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender func() id.UserID, query func() string, server func() bool, order func() matrix.SearchOrder, active func() bool) *messageSearch {
 	m := &messageSearch{
 		hits:    core.NewSignalFunc[[]state.SearchHit](cx, nil, nil),
 		loading: core.NewSignal(cx, false),
@@ -54,7 +55,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 			cancel()
 		}
 	})
-	fetch := func(q string, roomIDs []id.RoomID, fromSender id.UserID, onServer bool, from string, myGen uint64) {
+	fetch := func(q string, roomIDs []id.RoomID, fromSender id.UserID, onServer bool, ord matrix.SearchOrder, from string, myGen uint64) {
 		if a.matrix == nil {
 			m.loading.Set(false)
 			return
@@ -71,7 +72,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 			if q != "" && onServer {
 				search = svc.SearchServer
 			}
-			page, err := search(ctx, q, roomIDs, fromSender, from)
+			page, err := search(ctx, q, roomIDs, fromSender, ord, from)
 			cx.Post(func() {
 				if gen != myGen {
 					return
@@ -100,6 +101,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 			fromSender = sender()
 		}
 		onServer := server()
+		ord := order()
 		cx.Untrack(func() {
 			if m.stop != nil {
 				m.stop()
@@ -120,7 +122,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 				return
 			}
 			rooms := sc.rooms
-			m.run = func(from string) { fetch(q, rooms, fromSender, onServer, from, myGen) }
+			m.run = func(from string) { fetch(q, rooms, fromSender, onServer, ord, from, myGen) }
 			if q == "" {
 				m.run("")
 				return

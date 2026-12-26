@@ -430,3 +430,64 @@ func TestDeleteLastDraftToken(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterRecentUnicodeEmojisDropsMXCAndUnknownStrings(t *testing.T) {
+	got := filterRecentUnicodeEmojis([]string{
+		"mxc://example.org/custom1",
+		"😀",
+		":blobcat:",
+		"👋🏽",
+		"😀",
+		"https://example.org/foo",
+		"",
+		"not an emoji",
+	}, nil)
+	if len(got) != 2 || got[0].Emoji != "😀" || got[1].Emoji != "👋🏽" {
+		t.Fatalf("filterRecentUnicodeEmojis = %+v, want [😀 👋🏽]", got)
+	}
+	if empty := filterRecentUnicodeEmojis([]string{"mxc://example.org/only-custom"}, nil); len(empty) != 0 {
+		t.Fatalf("filterRecentUnicodeEmojis(mxc only) = %+v, want empty", empty)
+	}
+}
+
+func TestMobileStickerPickerReopenPreservesLastPack(t *testing.T) {
+	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US", SafeArea: core.Edges{Top: 47, Bottom: 34}}
+	const rid = id.RoomID("!sticker-reopen:example.org")
+	makePack := func(name, sk string) state.CustomEmojiPack {
+		items := make([]state.CustomEmoji, 16)
+		for i := range items {
+			items[i] = state.CustomEmoji{
+				Shortcode: sk + string(rune('a'+i)),
+				URL:       id.ContentURIString("mxc://example.org/" + sk + string(rune('a'+i))),
+			}
+		}
+		return state.CustomEmojiPack{RoomID: rid, StateKey: sk, Name: name, Emojis: items}
+	}
+	packs := []state.CustomEmojiPack{
+		makePack("Pack 1", "pack1"),
+		makePack("Pack 2", "pack2"),
+		makePack("Pack 3", "pack3"),
+		makePack("Pack 4", "pack4"),
+	}
+	a, app := newMobileFullScreenTestApp(t, env, 390, 844, func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		s.Timelines[rid] = openTestMessages(rid, 3)
+	})
+	a.stickerPacksFn = func(id.RoomID) []state.CustomEmojiPack { return packs }
+	a.selectRoom(rid)
+	wantKey := pickerPackKey(packs[3])
+	a.prefsStore.Save(func(p *config.Preferences) { p.LastPickerTab = "sticker" })
+	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.LastStickerPack = wantKey })
+	app.Settle()
+
+	for range 4 {
+		app.Press("id:composer-emoji-button")
+		app.Settle()
+		app.Find("id:sticker-picker-list")
+		if got := a.accountPrefs().Get().LastStickerPack; got != wantKey {
+			t.Fatalf("LastStickerPack drifted to %q on reopen, want %q", got, wantKey)
+		}
+		app.Back()
+		app.Settle()
+	}
+}

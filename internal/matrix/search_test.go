@@ -83,7 +83,7 @@ func TestSearchLocalPagination(t *testing.T) {
 	}
 	check := func(from, next string, want ...id.EventID) string {
 		t.Helper()
-		page, err := svc.searchLocalPage(t.Context(), "needle", []id.RoomID{room}, "", from, 2)
+		page, err := svc.searchLocalPage(t.Context(), "needle", []id.RoomID{room}, "", SearchNewest, from, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,13 +98,16 @@ func TestSearchLocalPagination(t *testing.T) {
 	}
 	storeMessage(t, db, room, 1, "needle")
 	storeMessage(t, db, room, 2, "needle")
-	check("", "", "$2:example.org", "$1:example.org")
+	// After the messages with every word, the partial matches are the
+	// next page: one word has none.
+	check("", "p0", "$2:example.org", "$1:example.org")
+	check("p0", "")
 	storeMessage(t, db, room, 3, "needle")
 	if _, err := svc.sqlDB.Exec("UPDATE event SET timestamp = 1000 WHERE room_id = ?", room); err != nil {
 		t.Fatal(err)
 	}
 	next := check("", "2", "$3:example.org", "$2:example.org")
-	check(next, "", "$1:example.org")
+	check(next, "p0", "$1:example.org")
 	for _, invalid := range []string{"bad", "-1"} {
 		check(invalid, "2", "$3:example.org", "$2:example.org")
 	}
@@ -118,7 +121,7 @@ func TestSearchLocalMarksSnippet(t *testing.T) {
 		t.Fatal(err)
 	}
 	storeMessage(t, svc.client.DB, room, 1, "明天去臺灣開會")
-	page, err := svc.SearchLocal(t.Context(), "台湾", []id.RoomID{room}, "", "")
+	page, err := svc.SearchLocal(t.Context(), "台湾", []id.RoomID{room}, "", SearchNewest, "")
 	if err != nil || len(page.Hits) != 1 {
 		t.Fatalf("hits = %+v, err = %v", page, err)
 	}
@@ -138,7 +141,7 @@ func TestSearchOffsetPagination(t *testing.T) {
 	room := id.RoomID("!a:example.org")
 	idsAt := func(offset int) []database.EventRowID {
 		t.Helper()
-		ids, err := searchEventRowIDs(ctx, sqlDB, "needle", []id.RoomID{room}, "", 2, offset)
+		ids, err := searchEventRowIDs(ctx, sqlDB, "needle", []id.RoomID{room}, "", SearchNewest, 2, offset)
 		if err != nil {
 			t.Fatalf("offset %d: %v", offset, err)
 		}
@@ -163,6 +166,139 @@ func TestSearchOffsetPagination(t *testing.T) {
 	}
 }
 
+func TestSearchLocalRelevanceOrder(t *testing.T) {
+	t.Parallel()
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	const room = id.RoomID("!a:example.org")
+	db := svc.client.DB
+	if err := db.Room.CreateRow(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+	storeMessage(t, db, room, 1, "needle")
+	storeMessage(t, db, room, 2, "a long message that names the needle once among many other words")
+	storeMessage(t, db, room, 3, "needle needle needle")
+	storeMessage(t, db, room, 4, "nothing to find here")
+	// Two more that fit as well as the first. The later by time comes first
+	// though it was stored first, as history loaded afterwards is.
+	storeMessage(t, db, room, 9, "needle")
+	storeMessage(t, db, room, 8, "needle")
+	check := func(order SearchOrder, from, next string, pageSize int, want ...id.EventID) string {
+		t.Helper()
+		page, err := svc.searchLocalPage(t.Context(), "needle", []id.RoomID{room}, "", order, from, pageSize)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []id.EventID
+		for _, hit := range page.Hits {
+			got = append(got, hit.EventID)
+		}
+		if !slices.Equal(got, want) || page.NextBatch != next {
+			t.Fatalf("order %d from %q: got %v, next %q; want %v, next %q", order, from, got, page.NextBatch, want, next)
+		}
+		return page.NextBatch
+	}
+	check(SearchNewest, "", "p0", 10, "$9:example.org", "$8:example.org", "$3:example.org", "$2:example.org", "$1:example.org")
+	check(SearchRelevance, "", "p0", 10, "$3:example.org", "$9:example.org", "$8:example.org", "$1:example.org", "$2:example.org")
+	next := check(SearchRelevance, "", "2", 2, "$3:example.org", "$9:example.org")
+	next = check(SearchRelevance, next, "4", 2, "$8:example.org", "$1:example.org")
+	check(SearchRelevance, next, "p0", 2, "$2:example.org")
+}
+
+func TestSearchLocalPartialMatches(t *testing.T) {
+	t.Parallel()
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	const room, other = id.RoomID("!a:example.org"), id.RoomID("!b:example.org")
+	db := svc.client.DB
+	for _, r := range []id.RoomID{room, other} {
+		if err := db.Room.CreateRow(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	storeMessage(t, db, room, 1, "dinner on friday was great")
+	storeMessage(t, db, room, 2, "friday")
+	storeMessage(t, db, room, 3, "dinner plans for the weekend with everyone")
+	storeMessage(t, db, room, 4, "nothing to see")
+	storeMessage(t, db, other, 5, "friday in another room")
+	failed := storeMessage(t, db, room, 6, "friday soft failed")
+	if _, err := svc.sqlDB.Exec(`UPDATE event SET unsigned = '{"io.element.synapse.soft_failed":true}' WHERE rowid = ?`, failed); err != nil {
+		t.Fatal(err)
+	}
+	storeMessage(t, db, room, 7, "布什今天到了")
+	storeMessage(t, db, room, 8, "他宣布什么时候出发")
+	type hit struct {
+		id      id.EventID
+		partial bool
+	}
+	check := func(query string, order SearchOrder, from, next string, pageSize int, want ...hit) string {
+		t.Helper()
+		page, err := svc.searchLocalPage(t.Context(), query, []id.RoomID{room}, "", order, from, pageSize)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []hit
+		for _, h := range page.Hits {
+			got = append(got, hit{h.EventID, h.Partial})
+		}
+		if !slices.Equal(got, want) || page.NextBatch != next {
+			t.Fatalf("%q order %d from %q: got %v, next %q; want %v, next %q", query, order, from, got, page.NextBatch, want, next)
+		}
+		return page.NextBatch
+	}
+	every := hit{"$1:example.org", false}
+	// Fewer messages have dinner than friday, so the one with dinner fits
+	// better. Neither another room nor a soft failed message is found.
+	some := []hit{{"$3:example.org", true}, {"$2:example.org", true}}
+	for _, order := range []SearchOrder{SearchNewest, SearchRelevance} {
+		next := check("friday dinner", order, "", "p0", 10, every)
+		check("friday dinner", order, next, "", 10, some...)
+		next = check("friday dinner", order, next, "p1", 1, some[0])
+		next = check("friday dinner", order, next, "p2", 1, some[1])
+		// The soft failed message, found last, is dropped from its page.
+		check("friday dinner", order, next, "", 1)
+	}
+	// With no message that has every word, the partial matches come at once.
+	check("friday everyone", SearchNewest, "", "", 10, hit{"$3:example.org", true}, hit{"$2:example.org", true}, hit{"$1:example.org", true})
+	// The characters of a word inside other words fit in part.
+	next := check("布什", SearchNewest, "", "p0", 10, hit{"$7:example.org", false})
+	check("布什", SearchNewest, next, "", 10, hit{"$8:example.org", true})
+}
+
+func TestSearchServerOrder(t *testing.T) {
+	t.Parallel()
+	orderBy := make(chan string, 1)
+	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/_matrix/client/v3/search" {
+			http.NotFound(w, r)
+			return
+		}
+		var req struct {
+			SearchCategories struct {
+				RoomEvents struct {
+					OrderBy string `json:"order_by"`
+				} `json:"room_events"`
+			} `json:"search_categories"`
+		}
+		if err := json.UnmarshalRead(r.Body, &req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		orderBy <- req.SearchCategories.RoomEvents.OrderBy
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"search_categories":{"room_events":{"count":0,"results":[]}}}`))
+	}))
+	for _, tc := range []struct {
+		order SearchOrder
+		want  string
+	}{{SearchNewest, "recent"}, {SearchRelevance, "rank"}} {
+		if _, err := svc.SearchServer(t.Context(), "needle", nil, "", tc.order, ""); err != nil {
+			t.Fatalf("order %d: %v", tc.order, err)
+		}
+		if got := <-orderBy; got != tc.want {
+			t.Errorf("order %d sent order_by %q, want %q", tc.order, got, tc.want)
+		}
+	}
+}
+
 func TestSearchIndex(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -183,7 +319,7 @@ func TestSearchIndex(t *testing.T) {
 
 	search := func(query string, rooms []id.RoomID) []database.EventRowID {
 		t.Helper()
-		ids, err := searchEventRowIDs(ctx, sqlDB, query, rooms, "", 50, 0)
+		ids, err := searchEventRowIDs(ctx, sqlDB, query, rooms, "", SearchNewest, 50, 0)
 		if err != nil {
 			t.Fatalf("search %q: %v", query, err)
 		}
@@ -251,7 +387,7 @@ func TestSearchAndMentionScopes(t *testing.T) {
 		{[]id.RoomID{a, c}, []database.EventRowID{rows[2], rows[0]}},
 		{[]id.RoomID{b, left}, []database.EventRowID{rows[3], rows[1]}},
 	} {
-		got, err := searchEventRowIDs(ctx, raw, "needle", tc.rooms, "", 50, 0)
+		got, err := searchEventRowIDs(ctx, raw, "needle", tc.rooms, "", SearchNewest, 50, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -321,7 +457,7 @@ func TestClientSchemaUpgrade(t *testing.T) {
 				if err := raw.QueryRow("SELECT fetched_at FROM crychic_url_previews WHERE url='example'").Scan(&at); err != nil || at != 123 {
 					t.Fatalf("preview timestamp = %d, err = %v", at, err)
 				}
-				ids, err := searchEventRowIDs(ctx, raw, "京大", nil, "", 10, 0)
+				ids, err := searchEventRowIDs(ctx, raw, "京大", nil, "", SearchNewest, 10, 0)
 				if err != nil || !slices.Equal(ids, []database.EventRowID{row}) {
 					t.Fatalf("index after upgrade = %v, err = %v", ids, err)
 				}
@@ -372,7 +508,7 @@ func TestSearchUpgradeFromV44(t *testing.T) {
 		"alpha": nil,
 		"北京":    nil,
 	} {
-		got, err := searchEventRowIDs(ctx, raw, query, nil, "", 10, 0)
+		got, err := searchEventRowIDs(ctx, raw, query, nil, "", SearchNewest, 10, 0)
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("search %q after upgrade = %v, err = %v; want %v", query, got, err, want)
 		}
@@ -390,7 +526,7 @@ func TestSearchIndexesLatestEdit(t *testing.T) {
 	const room = id.RoomID("!a:example.org")
 	search := func(query string) []database.EventRowID {
 		t.Helper()
-		ids, err := searchEventRowIDs(ctx, sqlDB, query, nil, "", 50, 0)
+		ids, err := searchEventRowIDs(ctx, sqlDB, query, nil, "", SearchNewest, 50, 0)
 		if err != nil {
 			t.Fatalf("search %q: %v", query, err)
 		}

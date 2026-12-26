@@ -325,9 +325,8 @@ func (z *lightboxZoom) flightView(cx *core.Scope, f *lightboxFlight) core.Node {
 			return st
 		},
 		Children: []core.Node{core.Image{
-			Source:       f.src,
-			ResizeMode:   core.Cover,
-			FadeDuration: imageFadeDuration(),
+			Source:     f.src,
+			ResizeMode: core.Cover,
 			Style: core.Style{
 				Width:  core.Pct(100),
 				Height: core.Pct(100),

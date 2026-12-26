@@ -10,6 +10,7 @@
 stdenvNoCC.mkDerivation (finalAttrs: {
   name = "crychic-flatpak-${crychic-unwrapped.version}-${finalAttrs.passthru.arch}";
   nativeBuildInputs = [ appstream ];
+  allowedReferences = [ ];
   passthru = {
     appID = crychic-unwrapped.metainfoID;
     ffmpeg = crychic-ffmpeg-portable;

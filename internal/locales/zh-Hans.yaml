@@ -1519,6 +1519,9 @@ composerPhotoLibraryFailed: 无法添加照片或视频
 uploadDropFailed: 无法附加拖放的项目
 uploadPreviewFile: "预览 {file}"
 uploadPreviewEditImage: 预览并编辑图片
+uploadPreparing: 正在准备…
+uploadCreatingThumbnail: 正在生成缩略图…
+uploadFinishing: 正在完成…
 uploadUploadingPct: "正在上传 {pct}%"
 uploadUploading: 正在上传…
 uploadFailed: 上传失败
@@ -1946,6 +1949,7 @@ chatEmojisStickers: 表情与贴纸
 chatShowKeyboard: 显示键盘
 chatSaveEdit: 保存编辑
 chatSendMessage: 发送消息
+chatSendNotPermitted: 你没有在此房间发送消息的权限
 chatSendTooltip: 发送消息（Ctrl+Enter 纯文本发送）
 chatSendTooltipShiftEnter: 发送消息（Shift+Enter 发送，Ctrl+Enter 纯文本发送）
 chatOrigMsgNotLoaded: 原始消息尚未加载
@@ -2247,6 +2251,10 @@ globalSearchServer: 服务器
 globalSearchAddServer: 添加服务器…
 globalSearchMessageSource: 搜索范围
 globalSearchSource: 搜索来源
+globalSearchSort: 排序
+globalSearchSortNewest: 最新
+globalSearchSortRelevant: 最相关
+globalSearchPartialMatches: 部分匹配
 globalSearchPublicRoomsAction: 搜索公开房间…
 globalSearchPublicBadge: 公开
 globalSearchTipServers: 提示：管理搜索服务器请前往

@@ -27,7 +27,7 @@ import (
 // voiceSender stores, uploads, and sends a recorded voice message.
 type voiceSender interface {
 	CreateVoiceFile() (*os.File, error)
-	UploadVoice(context.Context, id.RoomID, string, voicemsg.Result, func(sent, total int64)) (*media.UploadedMedia, error)
+	UploadVoice(context.Context, id.RoomID, string, voicemsg.Result, func(media.UploadProgress)) (*media.UploadedMedia, error)
 	SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error
 }
 

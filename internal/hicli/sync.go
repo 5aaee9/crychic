@@ -1227,6 +1227,17 @@ func (h *HiClient) processStateAndTimeline(
 	if useStateAfter {
 		stateEvents = stateAfter.Events
 	}
+	reset := timeline.Limited
+	newFrom := 0
+	if reset && len(timeline.Events) > 0 {
+		newest, err := h.newestStoredEvent(ctx, room.ID, timeline.Events)
+		if err != nil {
+			return err
+		} else if newest >= 0 {
+			reset = false
+			newFrom = newest + 1
+		}
+	}
 	decryptionQueue := make(map[id.SessionID]*database.SessionRequest)
 	allNewEvents := make([]*database.Event, 0, len(stateEvents)+len(sticky.Events)+len(timeline.Events))
 	// With state_after, a new state event usually comes both as state and in
@@ -1314,7 +1325,7 @@ func (h *HiClient) processStateAndTimeline(
 				// A membership change in the timeline still happened even when
 				// it is no longer the current state, so check it either way.
 				if !megolmSessionDiscarded && room.EncryptionEvent != nil {
-					megolmSessionDiscarded = h.maybeDiscardOutboundSession(ctx, membership, evt, timeline.Limited)
+					megolmSessionDiscarded = h.maybeDiscardOutboundSession(ctx, membership, evt, reset)
 				}
 				if isCurrentState {
 					if summary != nil && slices.Contains(summary.Heroes, id.UserID(*evt.StateKey)) {
@@ -1414,11 +1425,10 @@ func (h *HiClient) processStateAndTimeline(
 		}
 	}
 	var err error
+	readUpToIndex := -1
 	if len(timeline.Events) > 0 {
-		timelineIDs := make([]database.EventRowID, len(timeline.Events))
 		encounteredReceiptUsers := make(map[id.UserID]struct{})
-		readUpToIndex := -1
-		for i := len(timeline.Events) - 1; i >= 0; i-- {
+		for i := len(timeline.Events) - 1; i >= newFrom; i-- {
 			evt := timeline.Events[i]
 			for _, receipt := range receiptMap[evt.ID] {
 				encounteredReceiptUsers[receipt.UserID] = struct{}{}
@@ -1455,18 +1465,30 @@ func (h *HiClient) processStateAndTimeline(
 				}
 			}
 		}
+		newIDs := make([]database.EventRowID, 0, len(timeline.Events)-newFrom)
 		for i, evt := range timeline.Events {
+			overlapping := i < newFrom
+			// Without state_after, state.Events holds state before the
+			// timeline batch, so overlapping state events still have to
+			// restore current state.
+			if overlapping && (useStateAfter || evt.StateKey == nil) {
+				continue
+			}
 			if evt.StateKey != nil {
 				evt.Type.Class = event.StateEventType
 			} else {
 				evt.Type.Class = event.MessageEventType
 			}
-			timelineIDs[i], err = processNewEvent(evt, true, i > readUpToIndex, !useStateAfter)
+			var rowID database.EventRowID
+			rowID, err = processNewEvent(evt, !overlapping, !overlapping && i > readUpToIndex, !useStateAfter)
 			if err != nil {
 				return err
 			}
+			if !overlapping {
+				newIDs = append(newIDs, rowID)
+			}
 			if evt.StateKey != nil && !evt.Unsigned.ElementSoftFailed && !useStateAfter {
-				setNewState(evt.Type, *evt.StateKey, timelineIDs[i])
+				setNewState(evt.Type, *evt.StateKey, rowID)
 			}
 		}
 		if updatedRoom.SortingTimestamp.Before(unsetSortingTimestamp) && len(timeline.Events) > 0 {
@@ -1481,7 +1503,7 @@ func (h *HiClient) processStateAndTimeline(
 		if len(decryptionQueue) > 0 && syncCtx != nil {
 			syncCtx.shouldWakeupRequestQueue = true
 		}
-		if timeline.Limited {
+		if reset {
 			err = h.DB.Timeline.Clear(ctx, room.ID)
 			if err != nil {
 				return fmt.Errorf("failed to clear old timeline: %w", err)
@@ -1493,9 +1515,13 @@ func (h *HiClient) processStateAndTimeline(
 			}
 			h.paginationInterrupterLock.Unlock()
 		}
-		timelineRowTuples, err = h.DB.Timeline.Append(ctx, room.ID, timelineIDs)
-		if err != nil {
-			return fmt.Errorf("failed to append timeline: %w", err)
+		if len(newIDs) > 0 {
+			timelineRowTuples, err = h.DB.Timeline.Append(ctx, room.ID, newIDs)
+			if err != nil {
+				return fmt.Errorf("failed to append timeline: %w", err)
+			}
+		} else {
+			timelineRowTuples = make([]database.TimelineRowTuple, 0)
 		}
 	} else {
 		timelineRowTuples = make([]database.TimelineRowTuple, 0)
@@ -1536,7 +1562,7 @@ func (h *HiClient) processStateAndTimeline(
 			return fmt.Errorf("failed to save receipts: %w", err)
 		}
 	}
-	if (!room.UnreadCounts.IsZero() && len(newOwnReceipts) > 0 && newUnreadCounts.IsZero()) ||
+	if (!room.UnreadCounts.IsZero() && len(newOwnReceipts) > 0 && (newUnreadCounts.IsZero() || readUpToIndex == -1)) ||
 		(unreadMessagesWereMaybeRedacted && !(room.UnreadCounts.IsZero() && newUnreadCounts.IsZero())) {
 		updatedRoom.UnreadCounts, err = h.DB.Room.CalculateUnreads(ctx, room.ID, h.Account.UserID)
 		if err != nil {
@@ -1546,10 +1572,10 @@ func (h *HiClient) processStateAndTimeline(
 		updatedRoom.UnreadCounts.Add(newUnreadCounts)
 	}
 	dismissNotifications := room.UnreadNotifications > 0 && updatedRoom.UnreadNotifications == 0 && len(newNotifications) == 0
-	if timeline.PrevBatch != "" && (room.PrevBatch == "" || timeline.Limited) {
+	if timeline.PrevBatch != "" && (room.PrevBatch == "" || reset) {
 		updatedRoom.PrevBatch = timeline.PrevBatch
 	}
-	if timeline.Limited && room.HasMemberList && (room.EncryptionEvent != nil || updatedRoom.EncryptionEvent != nil) {
+	if reset && room.HasMemberList && (room.EncryptionEvent != nil || updatedRoom.EncryptionEvent != nil) {
 		// Lazy-loaded members only cover the senders in the returned timeline,
 		// so the gap may hide joins and leaves of everyone else. Fetch the
 		// member list again before the next key share.
@@ -1583,7 +1609,7 @@ func (h *HiClient) processStateAndTimeline(
 			Timeline:    timelineRowTuples,
 			AccountData: accountData,
 			State:       changedState,
-			Reset:       timeline.Limited,
+			Reset:       reset,
 			Events:      allNewEvents,
 			Receipts:    receiptMap,
 			Sticky:      newStickyRows,
@@ -1593,6 +1619,40 @@ func (h *HiClient) processStateAndTimeline(
 		}
 	}
 	return nil
+}
+
+// newestStoredEvent returns the index of the newest event of a limited batch
+// that roomID's stored timeline already has, so the events after it continue
+// that timeline. It returns -1 when they share no event, or when the batch
+// reaches further back than the stored timeline and replacing it adds history
+// without losing any.
+func (h *HiClient) newestStoredEvent(ctx context.Context, roomID id.RoomID, evts []*event.Event) (int, error) {
+	for i := len(evts) - 1; i >= 0; i-- {
+		if evts[i].ID == "" {
+			continue
+		}
+		dbEvt, err := h.DB.Event.GetByID(ctx, roomID, evts[i].ID)
+		if err != nil {
+			return -1, fmt.Errorf("failed to check stored event: %w", err)
+		} else if dbEvt == nil {
+			continue
+		}
+		stored, err := h.DB.Timeline.Has(ctx, roomID, dbEvt.RowID)
+		if err != nil {
+			return -1, fmt.Errorf("failed to check stored timeline: %w", err)
+		} else if !stored {
+			continue
+		}
+		oldest, err := h.DB.Timeline.GetEarliestEventID(ctx, roomID)
+		if err != nil {
+			return -1, fmt.Errorf("failed to get oldest stored event: %w", err)
+		}
+		if slices.IndexFunc(evts, func(evt *event.Event) bool { return evt.ID == oldest }) > 0 {
+			return -1, nil
+		}
+		return i, nil
+	}
+	return -1, nil
 }
 
 func joinMemberNames(names []string, totalCount int) string {

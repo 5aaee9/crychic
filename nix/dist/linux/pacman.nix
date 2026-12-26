@@ -13,6 +13,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   __structuredAttrs = true;
 
   nativeBuildInputs = [ libarchive ];
+  allowedReferences = [ ];
 
   inherit (finalAttrs.passthru) pkginfo;
 
@@ -67,7 +68,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       optdepends = [
         "alsa-lib: audio output"
         "glycin: sandboxed image decoding"
-        "gst-libav: H.264 and AAC video decoding"
         "gst-plugins-bad: GstPlay video playback backend"
         "gst-plugins-base: core video playback plugins"
         "gst-plugins-good: common media demuxers and decoders"

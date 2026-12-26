@@ -2989,6 +2989,11 @@ func (v *chatView) syncMotionHeld(held bool) {
 // flushes to SQLite.
 func (v *chatView) OnScrollEnd() {
 	v.mu.Lock()
+	if v.motion&motionDragging != 0 {
+		// An instant ScrollTo landed under the finger; OnDragEnd ends the drag.
+		v.mu.Unlock()
+		return
+	}
 	v.motion = 0
 	v.motionSeq++
 	rid := v.roomID

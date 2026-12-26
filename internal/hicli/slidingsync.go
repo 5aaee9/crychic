@@ -2,6 +2,7 @@ package hicli
 
 import (
 	"context"
+	"math"
 	"slices"
 	"time"
 
@@ -116,6 +117,15 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 		h.slidingConn = &slidingsync.Conn{Client: h.Client, LazyWildcardState: slidingLazyWildcardState}
 	}
 	window := slidingsync.Window{First: slidingFirstBatch, Batch: slidingBatch}
+	// Without stored rooms, the first request leaves out the recent list so the
+	// first rooms appear quickly. Stored rooms keep it from the start: asked for
+	// with a lower timeline_limit than before, a room comes back limited and
+	// then expanded, and both replace its stored timeline.
+	stored, err := h.DB.Room.GetBySortTS(ctx, time.UnixMilli(math.MaxInt64), 1)
+	if err != nil {
+		return &connfail.ApplyError{Err: err}
+	}
+	withRecent := len(stored) > 0
 	resetWindow := func() {
 		window.Reset()
 		if h.VerificationState.IsVerified {
@@ -136,9 +146,7 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 		}
 		// Unverified devices send no list, so there is no window to grow.
 		growing := h.VerificationState.IsVerified && window.Growing()
-		// The first request only fetches the first batch so the room list appears quickly.
-		_, listed := window.Progress()
-		req := h.slidingRequest(cursors, failing || growing, window.Range(), listed > 0)
+		req := h.slidingRequest(cursors, failing || growing, window.Range(), withRecent)
 		reqCtx, cancelReq := context.WithCancel(ctx)
 		// Resubscribing cancels requests on purpose, which mautrix logs as a
 		// warning with the whole body. Real failures still reach OnFailedSync.
@@ -187,6 +195,7 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 		}
 		// Update progress first so the event handlers of this response already see it.
 		if list, ok := resp.Lists[slidingListName]; ok {
+			withRecent = true
 			window.Update(list.Count)
 			covered, count := window.Progress()
 			h.slidingProgress.Store(&SlidingProgress{Covered: covered, Total: count, Done: !window.Growing()})
@@ -272,9 +281,13 @@ func (h *HiClient) slidingRequest(cursors slidingsync.Cursors, immediate bool, l
 		},
 	}
 	if withRecent {
+		recentEnd := slidingRecentRooms - 1
+		if listRange != nil && listRange[1] < recentEnd {
+			recentEnd = listRange[1]
+		}
 		req.Lists[slidingRecentListName] = slidingsync.ListConfig{
 			RoomConfig: slidingsync.RoomConfig{TimelineLimit: slidingRecentTimelineLimit, RequiredState: allState},
-			Range:      &[2]int{0, slidingRecentRooms - 1},
+			Range:      &[2]int{0, recentEnd},
 		}
 	}
 	h.slidingLock.Lock()

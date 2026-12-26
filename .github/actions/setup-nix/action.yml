@@ -8,7 +8,7 @@ inputs:
     description: Substitute from the crychic Attic cache. Jobs that hold signing or publishing secrets leave it off.
     default: "false"
   attic-token:
-    description: Push what the job adds to the store to the Attic cache, except paths named with this build's version, which change with every commit.
+    description: Push what the job adds to the store to the Attic cache, except paths named with this build's version, which change with every commit, and the Android SDK and NDK.
     default: ""
 runs:
   using: composite
@@ -35,4 +35,11 @@ runs:
         token: ${{ inputs.attic-token }}
         inputs-from: .
         skip-use: true
-        exclude-paths: ${{ steps.version.outputs.version }}
+        # Google's CDN serves the Android SDK and NDK faster than Attic, and their license forbids redistribution.
+        exclude-paths: |
+          ${{ steps.version.outputs.version }}
+          -android-sdk-
+          -androidsdk
+          -android-ndk-
+          -platform-tools_r
+          -bionic-prebuilt$

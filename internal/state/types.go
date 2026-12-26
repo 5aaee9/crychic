@@ -1120,4 +1120,7 @@ type SearchHit struct {
 	// those words marked. It is nil for a hit found without a query.
 	Snippet   []search.Part
 	Timestamp time.Time
+	// Partial says the message has only some of the words searched for, or
+	// the characters of each inside other words.
+	Partial bool
 }

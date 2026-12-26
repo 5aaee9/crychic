@@ -26,6 +26,16 @@ const (
 	searchSnippetChars = 280
 )
 
+// SearchOrder is the order of the messages a search finds.
+type SearchOrder int
+
+const (
+	// SearchNewest lists the newest messages first.
+	SearchNewest SearchOrder = iota
+	// SearchRelevance lists first the messages that fit the query best.
+	SearchRelevance
+)
+
 // SearchPage is one page of message search results. NextBatch is empty on the
 // last page.
 type SearchPage struct {
@@ -33,52 +43,92 @@ type SearchPage struct {
 	NextBatch string
 }
 
-// SearchLocal searches synced messages, newest first.
-func (s *Service) SearchLocal(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string) (*SearchPage, error) {
-	return s.searchLocalPage(ctx, query, roomIDs, sender, nextBatch, localSearchPageSize)
+// partialBatch begins the NextBatch of a local search page that continues among
+// the messages with only some of the words searched for.
+const partialBatch = "p"
+
+// SearchLocal searches synced messages in order. The messages with only some of
+// the words, or with the characters of each inside other words, come after
+// those with every word, the best fits first, marked Partial.
+func (s *Service) SearchLocal(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, order SearchOrder, nextBatch string) (*SearchPage, error) {
+	return s.searchLocalPage(ctx, query, roomIDs, sender, order, nextBatch, localSearchPageSize)
 }
 
-func (s *Service) searchLocalPage(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string, pageSize int) (*SearchPage, error) {
+func (s *Service) searchLocalPage(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, order SearchOrder, nextBatch string, pageSize int) (*SearchPage, error) {
 	page := &SearchPage{}
 	if s.client == nil || s.sqlDB == nil {
 		return page, nil
 	}
-	offset, err := strconv.Atoi(nextBatch)
+	// A page starts at an offset among the messages with every word, or
+	// after partialBatch among those with only some, which come after them.
+	rest, partial := strings.CutPrefix(nextBatch, partialBatch)
+	offset, err := strconv.Atoi(rest)
 	if err != nil || offset < 0 {
 		offset = 0
 	}
-	ids, err := searchEventRowIDs(ctx, s.sqlDB, query, roomIDs, sender, pageSize+1, offset)
-	if err != nil || len(ids) == 0 {
-		return page, err
+	hasQuery := strings.TrimSpace(query) != ""
+	var ids []database.EventRowID
+	if !partial {
+		if ids, err = searchEventRowIDs(ctx, s.sqlDB, query, roomIDs, sender, order, pageSize+1, offset); err != nil {
+			return page, err
+		}
+		switch {
+		case len(ids) > pageSize:
+			ids = ids[:pageSize]
+			page.NextBatch = strconv.Itoa(offset + pageSize)
+		case hasQuery && len(ids) > 0:
+			// The partial matches are the next page: these do not wait
+			// for them.
+			page.NextBatch = partialBatch + "0"
+		case hasQuery:
+			partial, offset = true, 0
+		}
 	}
-	hasMore := len(ids) > pageSize
-	if hasMore {
-		ids = ids[:pageSize]
+	partialFrom := len(ids)
+	if partial && hasQuery {
+		some, more, err := partialEventRowIDs(ctx, s.sqlDB, query, roomIDs, sender, pageSize, offset)
+		if err != nil {
+			return page, err
+		}
+		if more {
+			page.NextBatch = partialBatch + strconv.Itoa(offset+pageSize)
+		}
+		ids = append(ids, some...)
+	}
+	if len(ids) == 0 {
+		return page, nil
 	}
 	evts, err := s.client.DB.Event.GetByRowIDs(ctx, ids...)
 	if err != nil {
 		return page, err
 	}
-	slices.SortFunc(evts, func(a, b *database.Event) int {
-		if c := b.Timestamp.Compare(a.Timestamp.Time); c != 0 {
-			return c
+	// GetByRowIDs has no ORDER BY: put the events back in the order the
+	// search gave.
+	at := make(map[database.EventRowID]int, len(ids))
+	for i, rowID := range ids {
+		at[rowID] = i
+	}
+	slices.SortFunc(evts, func(a, b *database.Event) int { return cmp.Compare(at[a.RowID], at[b.RowID]) })
+	partialEvents := make(map[id.EventID]bool)
+	for _, evt := range evts {
+		if at[evt.RowID] >= partialFrom {
+			partialEvents[evt.ID] = true
 		}
-		return cmp.Compare(b.RowID, a.RowID)
-	})
+	}
 	hits, err := s.eventsToSearchHits(ctx, evts, query)
 	if err != nil {
 		return page, err
 	}
-	page.Hits = hits
-	if hasMore {
-		page.NextBatch = strconv.Itoa(offset + pageSize)
+	for i := range hits {
+		hits[i].Partial = partialEvents[hits[i].EventID]
 	}
+	page.Hits = hits
 	return page, nil
 }
 
-// SearchServer searches unencrypted room messages on the homeserver,
+// SearchServer searches unencrypted room messages on the homeserver in order,
 // optionally restricted to roomIDs and/or sender.
-func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string) (*SearchPage, error) {
+func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, order SearchOrder, nextBatch string) (*SearchPage, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || s.client == nil || s.client.API == nil {
 		return &SearchPage{}, nil
@@ -92,7 +142,7 @@ func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.R
 		RoomIDs:    roomIDs,
 		Senders:    senders,
 		Limit:      serverSearchPageSize,
-		SortByTime: true,
+		SortByTime: order != SearchRelevance,
 		NextBatch:  nextBatch,
 	})
 	if err != nil {

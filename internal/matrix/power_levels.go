@@ -117,6 +117,13 @@ func (s *Service) IsMemberMuted(ctx context.Context, roomID id.RoomID, userID id
 	return roomstate.IsMuted(s.roomState.PowerLevels(ctx, roomID), s.isRoomEncrypted(ctx, roomID), userID)
 }
 
+// CanSendMessages reports whether the logged-in user meets roomID's
+// send-message threshold. Unknown power levels or identity count as allowed,
+// so the homeserver stays the final judge.
+func (s *Service) CanSendMessages(ctx context.Context, roomID id.RoomID) bool {
+	return !s.IsMemberMuted(ctx, roomID, s.selfUserID())
+}
+
 // IsRoomCreator reports whether userID is a room v12+ privileged creator in roomID.
 func (s *Service) IsRoomCreator(ctx context.Context, roomID id.RoomID, userID id.UserID) bool {
 	if roomID == "" || userID == "" {

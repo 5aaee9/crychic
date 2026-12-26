@@ -178,7 +178,7 @@ func (a *App) interactionMenuEntries(target messageMenuTarget) []messageMenuEntr
 		ID: "reply", Icon: lucide.Reply, Label: locales.MsgReply,
 		When: func() bool {
 			m := msgAt()
-			return m == nil || !a.isReadOnlyRoom(m.RoomID)
+			return m == nil || a.canComposeIn(m.RoomID)
 		},
 		OnSelect: func(*core.Scope) { m := msgAt(); a.startReplyToMessage(composer(m), m) },
 	}
@@ -186,7 +186,7 @@ func (a *App) interactionMenuEntries(target messageMenuTarget) []messageMenuEntr
 		ID: "reply-in-thread", Icon: lucide.MessageSquareText, Label: locales.MsgReplyInThread,
 		When: func() bool {
 			m := msgAt()
-			return !snippet && !target.InThread && isRealPersistableEvent(m) && m.ThreadRoot == "" && !m.IsRedacted && !a.isReadOnlyRoom(m.RoomID)
+			return !snippet && !target.InThread && isRealPersistableEvent(m) && m.ThreadRoot == "" && !m.IsRedacted && a.canComposeIn(m.RoomID)
 		},
 		OnSelect: func(*core.Scope) {
 			if m := msgAt(); m != nil {

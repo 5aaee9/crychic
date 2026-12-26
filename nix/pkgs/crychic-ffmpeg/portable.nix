@@ -29,12 +29,14 @@ in
   };
 }).overrideAttrs
   (old: {
+    nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ llvm ];
     configureFlags = old.configureFlags ++ [
       # nixpkgs names a GCC the Zig toolchain has no wrapper for.
       "--cc=${pkgsZig.stdenv.cc.targetPrefix}cc"
       "--cxx=${pkgsZig.stdenv.cc.targetPrefix}c++"
-      # Zig's binary tools have no nm or strip.
-      "--nm=${llvm}/bin/llvm-nm"
+      # Zig's binary tools have no nm or strip; llvm on PATH avoids baking its
+      # store path into FFMPEG_CONFIGURATION.
+      "--nm=llvm-nm"
       "--disable-stripping"
       # OpenH264 is C++, and Zig links libc++ in statically.
       "--extra-libs=-lc++"
@@ -43,23 +45,35 @@ in
       # run time.
       "--extra-ldflags=-Wl,--allow-shlib-undefined"
     ];
+    # Shipped packages do not carry $data, and FFmpeg embeds --datadir and
+    # FFMPEG_DATADIR in config.h.
+    postConfigure = (old.postConfigure or "") + ''
+
+      remove-references-to -t "$data" config.h
+    '';
     # Zig's glibc stubs have sysctl, whose header glibc 2.32 dropped.
     preBuild = (old.preBuild or "") + ''
       substituteInPlace config.h --replace-fail "#define HAVE_SYSCTL 1" "#define HAVE_SYSCTL 0"
     '';
     # The packages put the libraries in one directory, where each finds its
-    # siblings.
+    # siblings. Zig's bintools lack strip, so strip here before scanning.
     postFixup = (old.postFixup or "") + ''
       for so in $lib/lib/lib*.so.*; do
         [[ -L $so ]] && continue
+        llvm-strip --strip-unneeded "$so"
         patchelf --set-rpath '$ORIGIN' "$so"
-        newest=$(${llvm}/bin/llvm-objdump -T "$so" | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -n1)
+        newest=$(llvm-objdump -T "$so" | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -n1)
         if [[ $(printf '%s\n' "$newest" GLIBC_${glibcFloor} | sort -V | tail -n1) != GLIBC_${glibcFloor} ]]; then
           echo "$so needs $newest, newer than glibc ${glibcFloor}" >&2
           exit 1
         fi
       done
     '';
+    outputChecks = (old.outputChecks or { }) // {
+      lib = (old.outputChecks.lib or { }) // {
+        allowedReferences = [ ];
+      };
+    };
     meta = old.meta // {
       description = "FFmpeg 9 libraries for nsgo-media in Linux packages";
     };

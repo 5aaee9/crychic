@@ -174,7 +174,7 @@ func (s *Service) UploadMedia(
 	filePath string,
 	filename string,
 	mimeHint string,
-	onProgress func(sent, total int64),
+	onProgress func(media.UploadProgress),
 ) (*media.UploadedMedia, error) {
 	if s.media == nil {
 		return nil, errors.New("media manager unavailable")
@@ -194,7 +194,7 @@ func (s *Service) UploadVoice(
 	roomID id.RoomID,
 	filePath string,
 	rec voicemsg.Result,
-	onProgress func(sent, total int64),
+	onProgress func(media.UploadProgress),
 ) (*media.UploadedMedia, error) {
 	media, err := s.UploadMedia(ctx, roomID, filePath, voiceFilename, "audio/ogg", onProgress)
 	if err != nil {

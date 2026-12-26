@@ -40,14 +40,29 @@ jobs:
         include:
           - publisher: flatpak-release
             packages: dist-linux-*
+            targets: >-
+              crychic-flatpak-x86_64-linux
+              crychic-flatpak-aarch64-linux
             gpg: true
           - publisher: native-release
             packages: dist-{linux,windows}-*
+            targets: >-
+              crychic-deb-x86_64-linux
+              crychic-deb-aarch64-linux
+              crychic-rpm-x86_64-linux
+              crychic-rpm-aarch64-linux
+              crychic-pacman-x86_64-linux
+              crychic-pacman-aarch64-linux
+              crychic-tarball-x86_64-linux
+              crychic-tarball-aarch64-linux
+              crychic-setup-x86_64-windows
+              crychic-setup-aarch64-windows
             gpg: true
           # The repository takes the signed APK from R2.
           - publisher: fdroid-release
           - publisher: homebrew-release
             packages: dist-darwin-*
+            targets: crychic-dmg-aarch64-darwin
     # Every channel writes the same repository. A queued build must not be displaced.
     concurrency:
       group: ${{ matrix.publisher }}-repository
@@ -61,6 +76,7 @@ jobs:
         uses: ./.github/actions/import-dist
         with:
           pattern: ${{ matrix.packages }}
+          targets: ${{ matrix.targets }}
       # Build before any credential is in the environment.
       - run: nix run --print-build-logs .#${{ matrix.publisher }} -- --print-path > publisher
       # Commits made with the app's token are the app's own.

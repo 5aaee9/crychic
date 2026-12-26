@@ -15,6 +15,7 @@ runCommand "crychic-${crychic-unwrapped.version}-rpm"
       rpm
       dpkg
     ];
+    allowedReferences = [ ];
   }
   ''
     export HOME=$PWD
@@ -22,6 +23,6 @@ runCommand "crychic-${crychic-unwrapped.version}-rpm"
       --subst-var-by version ${crychic-unwrapped.versionInfo.debianVersion} \
       --subst-var-by description "${crychic-unwrapped.meta.description}" \
       --subst-var-by deb ${deb}
-    rpmbuild --define "_dbpath $PWD/db" --define "_tmppath $TMPDIR" --define "_rpmformat 4" --define "_topdir $PWD" --target ${target} -bb crychic.spec
+    rpmbuild --define "_dbpath $PWD/db" --define "_tmppath $TMPDIR" --define "_rpmformat 4" --define "_binary_payload w6.xzdio" --define "_topdir $PWD" --target ${target} -bb crychic.spec
     install -Dm644 RPMS/${target}/*.rpm "$out/crychic.rpm"
   ''

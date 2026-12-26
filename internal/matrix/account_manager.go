@@ -13,6 +13,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"crychic/internal/matrix/media"
 
@@ -949,6 +950,31 @@ func (m *AccountManager) SetNetworkOnline(online bool) {
 	for _, s := range sessions {
 		if s != nil && s.Service != nil {
 			go s.Service.Conn().NetworkChanged(online, changed)
+		}
+	}
+}
+
+// FlushPending persists debounced local state across every session so a
+// backgrounded process killed by the OS keeps read positions, recent emoji,
+// and account preferences.
+func (m *AccountManager) FlushPending() {
+	m.mu.RLock()
+	sessions := slices.Clone(m.allLocked())
+	m.mu.RUnlock()
+	for _, s := range sessions {
+		if s == nil {
+			continue
+		}
+		if s.Service != nil {
+			s.Service.FlushReadPositions()
+			go func(svc *Service) {
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				_ = svc.FlushRecentEmoji(ctx)
+			}(s.Service)
+		}
+		if s.Prefs != nil {
+			s.Prefs.Flush()
 		}
 	}
 }

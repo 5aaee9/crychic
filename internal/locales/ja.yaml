@@ -1529,6 +1529,9 @@ composerPhotoLibraryFailed: 写真や動画を追加できませんでした
 uploadDropFailed: ドロップした項目を添付できませんでした
 uploadPreviewFile: "{file} をプレビュー"
 uploadPreviewEditImage: 画像のプレビューと編集
+uploadPreparing: 準備中…
+uploadCreatingThumbnail: サムネイルを作成中…
+uploadFinishing: 完了処理中…
 uploadUploadingPct: "アップロード中 {pct}%"
 uploadUploading: アップロード中…
 uploadFailed: アップロードに失敗しました
@@ -1948,6 +1951,7 @@ chatEmojisStickers: 絵文字とステッカー
 chatShowKeyboard: キーボードを表示
 chatSaveEdit: 編集を保存
 chatSendMessage: メッセージを送信
+chatSendNotPermitted: このルームでメッセージを送信する権限がありません
 chatSendTooltip: メッセージを送信（Ctrl+Enter で書式なし送信）
 chatSendTooltipShiftEnter: メッセージを送信（Shift+Enter、書式なし送信は Ctrl+Enter）
 chatOrigMsgNotLoaded: 元のメッセージが読み込まれていません
@@ -2246,6 +2250,10 @@ globalSearchServer: サーバー
 globalSearchAddServer: サーバーを追加…
 globalSearchMessageSource: 検索対象
 globalSearchSource: 検索元
+globalSearchSort: 並べ替え
+globalSearchSortNewest: 新しい順
+globalSearchSortRelevant: 関連度順
+globalSearchPartialMatches: 部分一致
 globalSearchPublicRoomsAction: 公開ルームを検索…
 globalSearchPublicBadge: 公開
 globalSearchTipServers: ヒント：検索サーバーの管理先

@@ -1519,6 +1519,9 @@ composerPhotoLibraryFailed: 無法新增照片或影片
 uploadDropFailed: 無法附加拖放的專案
 uploadPreviewFile: "預覽 {file}"
 uploadPreviewEditImage: 預覽並編輯圖片
+uploadPreparing: 正在準備…
+uploadCreatingThumbnail: 正在產生縮圖…
+uploadFinishing: 正在完成…
 uploadUploadingPct: "正在上傳 {pct}%"
 uploadUploading: 正在上傳…
 uploadFailed: 上傳失敗
@@ -1946,6 +1949,7 @@ chatEmojisStickers: 表情與貼紙
 chatShowKeyboard: 顯示鍵盤
 chatSaveEdit: 儲存編輯
 chatSendMessage: 傳送訊息
+chatSendNotPermitted: 你沒有在此房間傳送訊息的權限
 chatSendTooltip: 傳送訊息（Ctrl+Enter 純文本傳送）
 chatSendTooltipShiftEnter: 傳送訊息（Shift+Enter 傳送，Ctrl+Enter 純文本傳送）
 chatOrigMsgNotLoaded: 原始訊息尚未載入
@@ -2247,6 +2251,10 @@ globalSearchServer: 伺服器
 globalSearchAddServer: 新增伺服器…
 globalSearchMessageSource: 搜尋範圍
 globalSearchSource: 搜尋來源
+globalSearchSort: 排序
+globalSearchSortNewest: 最新
+globalSearchSortRelevant: 最相關
+globalSearchPartialMatches: 部分相符
 globalSearchPublicRoomsAction: 搜尋公開房間…
 globalSearchPublicBadge: 公開
 globalSearchTipServers: 提示：管理搜尋伺服器請前往

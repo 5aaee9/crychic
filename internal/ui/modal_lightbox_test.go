@@ -418,7 +418,7 @@ func TestLightboxCopyFileName(t *testing.T) {
 			msg.IsSticker = tc.sticker
 			app.Clipboard = ""
 			a.lightbox.Set(lightboxTargetFromMessage(&msg))
-			app.Advance(0)
+			app.Advance(time.Second)
 
 			dlg := app.Find("role:dialog Image Preview")
 			app.RightClickAt("role:dialog Image Preview", core.Point{X: dlg.Frame.Size.Width / 2, Y: dlg.Frame.Size.Height / 2})

@@ -1,6 +1,6 @@
 module crychic
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/AvrovaDonz2026/bergamot-go v0.0.1-DonzBuild
@@ -10,7 +10,7 @@ require (
 	github.com/google/jsonschema-go v0.4.3
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674
 	github.com/klauspost/compress v1.21.0
-	github.com/liustack/sqlite v0.15.0
+	github.com/liustack/sqlite v0.20.0
 	github.com/livekit/protocol v1.56.0
 	github.com/livekit/server-sdk-go/v2 v2.20.1
 	github.com/makiuchi-d/gozxing v0.1.1
@@ -115,9 +115,9 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/nsgo-dev/nsgo => github.com/5aaee9/nsgo v0.0.0-20261225201152-bf9e59d39b46
+replace github.com/nsgo-dev/nsgo => github.com/5aaee9/nsgo v0.0.0-20261226044612-712d9b822890
 
-replace github.com/liustack/sqlite => github.com/crychic-dev/sqlite v0.0.0-20261224055955-5132bcf7e0c7
+replace github.com/liustack/sqlite => github.com/crychic-dev/sqlite v0.0.0-20261225215209-ffbe41ed88fa
 
 replace maunium.net/go/mautrix => github.com/crychic-dev/mautrix-go v0.0.0-20261223144702-52bf86f3fa6f
 
@@ -138,4 +138,4 @@ replace go.opentelemetry.io/otel => ./internal/stub/otel
 
 replace gopkg.in/yaml.v3 => ./internal/stub/yaml
 
-replace github.com/nsgo-dev/nsgo-media => github.com/crychic-dev/nsgo-media v0.0.0-20261225172537-5770c4d9d249
+replace github.com/nsgo-dev/nsgo-media => github.com/crychic-dev/nsgo-media v0.0.0-20261226052519-1f16259ab4b4

@@ -385,6 +385,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		scrollRef.ScrollToEnd(true)
 	}
 	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.threadComposer, formatted, onSent) }
+	sendBlocked := core.NewMemo(cx, a.isSelectedRoomSendBlocked)
 	currentRoom := func() state.Room {
 		_ = a.rev.Get()
 		var out state.Room
@@ -451,7 +452,19 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 					},
 				},
 			},
-			a.chatComposer(cx, a.threadComposer, currentRoom, func() bool { return a.composerCanSend(a.threadComposer) }, sendCurrent, onSent),
+			core.Show{When: sendBlocked.Get, Then: a.sendBlockedBanner("thread-send-blocked-banner")},
+			core.View{
+				StyleFunc: func() core.Style {
+					st := core.Style{FlexShrink: core.NoShrink}
+					if sendBlocked.Get() {
+						st.Display = core.DisplayNone
+					}
+					return st
+				},
+				Children: []core.Node{
+					a.chatComposer(cx, a.threadComposer, currentRoom, func() bool { return a.composerCanSend(a.threadComposer) }, sendCurrent, onSent),
+				},
+			},
 		},
 	}
 }

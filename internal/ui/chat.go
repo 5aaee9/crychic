@@ -231,6 +231,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		}
 	}
 
+	sendBlocked := core.NewMemo(cx, a.isSelectedRoomSendBlocked)
 	canSend := func() bool { return a.composerCanSend(a.composer) }
 	onSent := func(rid id.RoomID) { a.chatView.ScrollToBottomAndMarkRead(cx, rid, true) }
 	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.composer, formatted, onSent) }
@@ -282,10 +283,11 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 						Then: a.leftRoomBanner,
 					},
 					core.Show{When: func() bool { return !a.hasSelectedMessages() && a.isSelectedRoomPreview() }, Then: a.previewRoomBanner},
+					core.Show{When: func() bool { return !a.hasSelectedMessages() && sendBlocked.Get() }, Then: a.sendBlockedBanner("send-blocked-banner")},
 					core.View{
 						StyleFunc: func() core.Style {
 							st := core.Style{FlexShrink: core.NoShrink}
-							if a.hasSelectedMessages() || a.isSelectedRoomReadOnly() {
+							if a.hasSelectedMessages() || a.isSelectedRoomReadOnly() || sendBlocked.Get() {
 								st.Display = core.DisplayNone
 							}
 							return st
@@ -590,6 +592,7 @@ func (a *App) chatTimeline(
 				a.updateSelectionEdgeScroll(cx, e.Position.Y, timelineH, e.PressedButton)
 			}
 		},
+		OnMouseDown: func(e core.MouseButtonEvent) { a.backMouseButton(cx, e) },
 		OnMouseUp: func(e core.MouseButtonEvent) {
 			a.handleMessageRowMouseUp(e)
 		},

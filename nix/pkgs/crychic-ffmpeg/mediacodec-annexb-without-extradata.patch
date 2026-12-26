@@ -1,0 +1,24 @@
+--- a/libavcodec/mediacodecdec.c
++++ b/libavcodec/mediacodecdec.c
+@@ -140,6 +140,10 @@
+     int is_avc = 0;
+     int nal_length_size = 0;
+
++    /* Annex B streams carry their parameter sets in band. */
++    if (!avctx->extradata)
++        return 0;
++
+     ret = ff_h264_decode_extradata(avctx->extradata, avctx->extradata_size,
+                                    &ps, &is_avc, &nal_length_size, 0, avctx);
+     if (ret < 0) {
+@@ -214,6 +218,10 @@
+     int sps_data_size = 0;
+     int pps_data_size = 0;
+
++    /* Annex B streams carry their parameter sets in band. */
++    if (!avctx->extradata)
++        return 0;
++
+     ret = ff_hevc_decode_extradata(avctx->extradata, avctx->extradata_size,
+                                    &ps, &sei, &is_nalff, &nal_length_size, 0, 1, avctx);
+     if (ret < 0) {

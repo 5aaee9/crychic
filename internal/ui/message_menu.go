@@ -397,15 +397,16 @@ func (a *App) adwMessageContextMenu(
 			Then: func(pickerCx *core.Scope) core.Node {
 				useBackdrop := core.Untracked(pickerCx, consumeOutside.Get) || core.Untracked(pickerCx, func() bool { return touchInput(pickerCx) })
 				popup := core.Overlay{
-					AnchorBounds: pickerAnchor.Get,
-					Placement:    core.PlaceBottom,
-					Align:        core.AlignStart,
-					Offset:       uiPt(4),
-					Margin:       uiPt(8),
-					HoldToRoom:   true,
-					Role:         core.RoleDialog,
-					TestID:       "message-reaction-picker",
-					OnCancel:     closePicker,
+					AnchorBounds:   pickerAnchor.Get,
+					Placement:      core.PlaceBottom,
+					Align:          core.AlignStart,
+					Offset:         uiPt(4),
+					Margin:         uiPt(8),
+					HoldToRoom:     true,
+					Role:           core.RoleDialog,
+					TestID:         "message-reaction-picker",
+					OnPressOutside: func(core.Point) { closePicker() },
+					OnCancel:       closePicker,
 					StyleFunc: func() core.Style {
 						p := a.roles()
 						return core.Style{
@@ -421,29 +422,44 @@ func (a *App) adwMessageContextMenu(
 						}
 					},
 					Children: []core.Node{
-						a.emojiPickerPanel(pickerCx, emojiPickerOptions{
-							RoomID: func() id.RoomID {
-								if m := msgAt(); m != nil && m.RoomID != "" {
-									return m.RoomID
+						func() core.Node {
+							rw, rh := core.Points(328), core.Points(380)
+							if isMobilePlatform(pickerCx) {
+								rw, rh = 312, 320
+								if win := core.Untracked(pickerCx, pickerCx.Env().Window); win.Width > 0 && win.Height > 0 {
+									if maxW := win.Width - uiPt(24); maxW > 0 && rw > maxW {
+										rw = maxW
+									}
+									if maxH := core.Points(float64(win.Height) * 0.48); maxH > 0 && rh > maxH {
+										rh = maxH
+									}
 								}
-								return a.selectedRoom.Get()
-							},
-							AllowFreeform:    true,
-							AllowCustomPacks: true,
-							OnCancel:         closePicker,
-							OnSelect: func(key string) {
-								closePicker()
-								reactWith(key)
-							},
-						}),
+							}
+							return a.emojiPickerPanel(pickerCx, emojiPickerOptions{
+								RoomID: func() id.RoomID {
+									if m := msgAt(); m != nil && m.RoomID != "" {
+										return m.RoomID
+									}
+									return a.selectedRoom.Get()
+								},
+								Width:            rw,
+								Height:           rh,
+								AllowFreeform:    true,
+								AllowCustomPacks: true,
+								OnCancel:         closePicker,
+								OnSelect: func(key string) {
+									closePicker()
+									reactWith(key)
+								},
+							})
+						}(),
 					},
 				}
 				if !useBackdrop {
-					popup.OnPressOutside = func(core.Point) { closePicker() }
 					return popup
 				}
 				backdrop := core.Overlay{
-					Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0)},
+					Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0), Width: core.Pct(100), Height: core.Pct(100)},
 					Children: []core.Node{
 						core.View{
 							Style:   core.Style{Width: core.Pct(100), Height: core.Pct(100)},

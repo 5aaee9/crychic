@@ -76,10 +76,10 @@ func TestLeaveAndForgetRoomFailureKeepsHistory(t *testing.T) {
 			t.Errorf("history not isolated: timeline=%d joined=%v", len(st.Timelines[rid]), st.Rooms[rid] != nil)
 		}
 	})
-	if rows, err := searchEventRowIDs(ctx, svc.sqlDB, "searchable", nil, "", 10, 0); err != nil || len(rows) != 0 {
+	if rows, err := searchEventRowIDs(ctx, svc.sqlDB, "searchable", nil, "", SearchNewest, 10, 0); err != nil || len(rows) != 0 {
 		t.Fatalf("global search included left room: %v %v", rows, err)
 	}
-	if rows, err := searchEventRowIDs(ctx, svc.sqlDB, "searchable", []id.RoomID{rid}, "", 10, 0); err != nil || len(rows) != 1 || rows[0] != row {
+	if rows, err := searchEventRowIDs(ctx, svc.sqlDB, "searchable", []id.RoomID{rid}, "", SearchNewest, 10, 0); err != nil || len(rows) != 1 || rows[0] != row {
 		t.Fatalf("room history missing: %v %v", rows, err)
 	}
 }

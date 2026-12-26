@@ -38,6 +38,87 @@ type UploadedMedia struct {
 	MXC   id.ContentURIString
 }
 
+// UploadPhase is the step of an upload currently running.
+type UploadPhase uint8
+
+const (
+	// UploadUploading streams the file bytes to the homeserver.
+	UploadUploading UploadPhase = iota
+	// UploadPreparing inspects the file before sending bytes.
+	UploadPreparing
+	// UploadThumbnailing extracts or encodes a preview thumbnail.
+	UploadThumbnailing
+	// UploadFinishing uploads the thumbnail and caches the sent copy.
+	UploadFinishing
+)
+
+// UploadProgress reports an upload's current step, transferred bytes, and any
+// preview decoded along the way.
+type UploadProgress struct {
+	Phase     UploadPhase
+	Sent      int64
+	Total     int64
+	Thumbnail *Image
+}
+
+type uploadReporter struct {
+	mu     sync.Mutex
+	cb     func(UploadProgress)
+	phase  UploadPhase
+	sent   int64
+	total  int64
+	closed bool
+}
+
+func (r *uploadReporter) setPhase(phase UploadPhase) {
+	if r == nil || r.cb == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return
+	}
+	r.phase = phase
+	r.cb(UploadProgress{Phase: r.phase, Sent: r.sent, Total: r.total})
+}
+
+func (r *uploadReporter) setBytes(sent, total int64) {
+	if r == nil || r.cb == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return
+	}
+	r.phase = UploadUploading
+	r.sent = sent
+	r.total = total
+	r.cb(UploadProgress{Phase: r.phase, Sent: r.sent, Total: r.total})
+}
+
+func (r *uploadReporter) setThumbnail(img *Image) {
+	if r == nil || r.cb == nil || img == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return
+	}
+	r.cb(UploadProgress{Phase: r.phase, Sent: r.sent, Total: r.total, Thumbnail: img})
+}
+
+func (r *uploadReporter) close() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	r.closed = true
+	r.mu.Unlock()
+}
+
 // DecodeLocalMedia decodes a local picture for previews: an SVG stays a
 // document, anything else decodes to a still bitmap within maxEdge (0 keeps
 // the full size).
@@ -160,6 +241,9 @@ func (l *lockedReadSeekCloser) Close() error {
 // type. Tests replace it to pin the answer.
 var canDecodeImage = mediacodec.CanDecodeImage
 
+// extractVideoFrame extracts a video's first frame. Tests replace it to control timing.
+var extractVideoFrame = mediacodec.ExtractVideoFrame
+
 // detectUploadMIME determines the MIME type of a local file to upload, by
 // mediacodec.FileMIME's rule.
 func detectUploadMIME(f *os.File, filename, hint string) string {
@@ -213,6 +297,10 @@ func (m *Manager) UploadLimit() int64 {
 // compat(element)
 const uploadThumbnailEdge = 800
 
+// uploadPreviewEdge bounds the lightweight preview frame reported back to the
+// composer while a video uploads.
+const uploadPreviewEdge = 88
+
 // Thumbnail is an encoded thumbnail to upload with a picture.
 type Thumbnail struct {
 	Data          []byte
@@ -224,10 +312,14 @@ type Thumbnail struct {
 // picture is small enough to show itself, animated or a vector document,
 // which a bitmap thumbnail would not show as it is.
 func MakeThumbnail(raw []byte) *Thumbnail {
+	return makeThumbnail(context.Background(), raw)
+}
+
+func makeThumbnail(ctx context.Context, raw []byte) *Thumbnail {
 	if mediacodec.IsSVG(raw) || mediacodec.IsAnimated(raw) {
 		return nil
 	}
-	return scalePicture(context.Background(), raw, uploadThumbnailEdge, false)
+	return scalePicture(ctx, raw, uploadThumbnailEdge, false)
 }
 
 // scalePicture does locally what the homeserver's /thumbnail does: fits the
@@ -269,24 +361,34 @@ func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *Thumbna
 	return t
 }
 
-// videoThumbnail reads the video at path's size and length into info and
-// returns its first frame as a JPEG thumbnail, nil where the platform cannot
-// decode it.
-func videoThumbnail(ctx context.Context, path string, info *event.FileInfo) *Thumbnail {
+type videoThumbResult struct {
+	thumb    *Thumbnail
+	width    int
+	height   int
+	duration time.Duration
+}
+
+// videoThumbnail extracts the video at path's size, length, and first-frame
+// thumbnail, reporting a small preview through onPreview as soon as the frame
+// decodes.
+func videoThumbnail(ctx context.Context, path string, onPreview func(*Image)) videoThumbResult {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	frame, err := mediacodec.ExtractVideoFrame(ctx, path, uploadThumbnailEdge)
+	frame, err := extractVideoFrame(ctx, path, uploadThumbnailEdge)
 	if err != nil {
-		return nil
+		return videoThumbResult{}
 	}
-	info.Width, info.Height = frame.Width, frame.Height
-	info.Duration = int(frame.Duration.Milliseconds())
+	if onPreview != nil && frame.Image != nil {
+		onPreview(&Image{RGBA: mediacodec.FitRGBA(frame.Image, uploadPreviewEdge)})
+	}
+	res := videoThumbResult{width: frame.Width, height: frame.Height, duration: frame.Duration}
 	data, mimeType, err := mediacodec.Encode(frame.Image, mediacodec.PurposeVideoThumbnail)
 	if err != nil {
-		return nil
+		return res
 	}
 	b := frame.Image.Bounds()
-	return &Thumbnail{Data: data, MIME: mimeType, Width: b.Dx(), Height: b.Dy()}
+	res.thumb = &Thumbnail{Data: data, MIME: mimeType, Width: b.Dx(), Height: b.Dy()}
+	return res
 }
 
 // uploadThumbnail uploads t, encrypted when encrypt is true, and records it
@@ -395,15 +497,15 @@ type bytesReadSeekCloser struct{ *bytes.Reader }
 func (bytesReadSeekCloser) Close() error { return nil }
 
 // UploadMedia uploads a local file to the Matrix homeserver (encrypting it
-// when encrypt is true), reporting byte progress via onProgress, and returns
-// the ready-to-send MessageEventContent.
+// when encrypt is true), reporting stage and byte progress via onProgress,
+// and returns the ready-to-send MessageEventContent.
 func (m *Manager) UploadMedia(
 	ctx context.Context,
 	filePath string,
 	filename string,
 	mimeHint string,
 	encrypt bool,
-	onProgress func(sent, total int64),
+	onProgress func(UploadProgress),
 ) (*UploadedMedia, error) {
 	if m == nil || m.client == nil {
 		return nil, mxerr.ErrNotLoggedIn
@@ -432,6 +534,26 @@ func (m *Manager) UploadMedia(
 		return nil, &UploadTooLargeError{Size: fileSize, Limit: limit}
 	}
 
+	rep := &uploadReporter{cb: onProgress, total: fileSize}
+	type pendingThumbnail struct {
+		done     chan struct{}
+		cancel   context.CancelFunc
+		thumb    *Thumbnail
+		width    int
+		height   int
+		duration time.Duration
+	}
+	var pendingThumb *pendingThumbnail
+	defer func() {
+		rep.close()
+		if pendingThumb != nil {
+			pendingThumb.cancel()
+			<-pendingThumb.done
+		}
+	}()
+
+	rep.setPhase(UploadPreparing)
+
 	if filename == "" {
 		filename = filepath.Base(filePath)
 	}
@@ -439,7 +561,6 @@ func (m *Manager) UploadMedia(
 
 	msgType := event.MsgFile
 	var raw []byte
-	var videoThumb *Thumbnail
 	var extra map[string]any
 	info := &event.FileInfo{
 		MimeType: mimeType,
@@ -466,9 +587,32 @@ func (m *Manager) UploadMedia(
 				}
 			}
 		}
+		if encrypt && len(raw) > 0 {
+			// The homeserver cannot thumbnail ciphertext; scale concurrently with
+			// the main upload so uploading starts immediately.
+			thumbCtx, thumbCancel := context.WithCancel(ctx)
+			pt := &pendingThumbnail{done: make(chan struct{}), cancel: thumbCancel}
+			pendingThumb = pt
+			go func() {
+				defer close(pt.done)
+				pt.thumb = makeThumbnail(thumbCtx, raw)
+			}()
+		}
 	case strings.HasPrefix(mimeType, "video/"):
 		msgType = event.MsgVideo
-		videoThumb = videoThumbnail(ctx, filePath, info)
+		// No homeserver thumbnails video; extract the first frame concurrently
+		// so uploading starts immediately instead of waiting on decoding.
+		thumbCtx, thumbCancel := context.WithCancel(ctx)
+		pt := &pendingThumbnail{done: make(chan struct{}), cancel: thumbCancel}
+		pendingThumb = pt
+		go func() {
+			defer close(pt.done)
+			res := videoThumbnail(thumbCtx, filePath, rep.setThumbnail)
+			pt.thumb = res.thumb
+			pt.width = res.width
+			pt.height = res.height
+			pt.duration = res.duration
+		}()
 	case strings.HasPrefix(mimeType, "audio/"):
 		msgType = event.MsgAudio
 	}
@@ -484,11 +628,11 @@ func (m *Manager) UploadMedia(
 		uploadName = ""
 	}
 	if onProgress != nil {
-		onProgress(0, fileSize)
+		rep.setBytes(0, fileSize)
 		reader = &progressReadSeekCloser{
 			r:     reader,
 			total: fileSize,
-			cb:    onProgress,
+			cb:    rep.setBytes,
 		}
 	}
 	reader = &lockedReadSeekCloser{r: reader}
@@ -509,9 +653,6 @@ func (m *Manager) UploadMedia(
 	if resp == nil {
 		return nil, errors.New("upload media: empty response")
 	}
-	if onProgress != nil {
-		onProgress(fileSize, fileSize)
-	}
 
 	mxc := resp.ContentURI.CUString()
 	content := &event.MessageEventContent{
@@ -530,16 +671,30 @@ func (m *Manager) UploadMedia(
 	}
 
 	var thumb *Thumbnail
-	switch {
-	case videoThumb != nil:
-		// No homeserver thumbnails video, so without one every client shows
-		// a blank box until it downloads the whole file.
-		_ = m.uploadThumbnail(ctx, info, videoThumb, encFile != nil)
-	case encFile != nil && len(raw) > 0:
-		// The homeserver cannot thumbnail ciphertext, so without one every
-		// client downloads the whole picture to show it in the timeline.
-		if t := MakeThumbnail(raw); t != nil && m.uploadThumbnail(ctx, info, t, true) == nil {
-			thumb = t
+	if pendingThumb != nil {
+		select {
+		case <-pendingThumb.done:
+		default:
+			rep.setPhase(UploadThumbnailing)
+			<-pendingThumb.done
+		}
+		if pendingThumb.width > 0 && pendingThumb.height > 0 {
+			info.Width, info.Height = pendingThumb.width, pendingThumb.height
+		}
+		if pendingThumb.duration > 0 {
+			info.Duration = int(pendingThumb.duration.Milliseconds())
+		}
+		thumb = pendingThumb.thumb
+	}
+
+	if thumb != nil || len(raw) > 0 || m.keepSentCopies.Load() {
+		rep.setPhase(UploadFinishing)
+	}
+
+	var uploadedImageThumb *Thumbnail
+	if thumb != nil {
+		if err := m.uploadThumbnail(ctx, info, thumb, encFile != nil); err == nil && encFile != nil && len(raw) > 0 {
+			uploadedImageThumb = thumb
 		}
 	}
 
@@ -548,9 +703,9 @@ func (m *Manager) UploadMedia(
 	if len(raw) > 0 {
 		ref := Ref{MXC: mxc, File: content.File, MIME: mimeType, Animated: &info.IsAnimated, Use: Inline, Size: InlineImageMaxEdge}
 		shown := raw
-		if thumb != nil {
+		if uploadedImageThumb != nil {
 			ref.ThumbMXC, ref.ThumbFile = info.ThumbnailFile.URL, info.ThumbnailFile
-			shown = thumb.Data
+			shown = uploadedImageThumb.Data
 		}
 		req := ref.request()
 		if mi, err := decodeMedia(context.Background(), shown, req.maxEdge, req.animated, req.pixels); err == nil {

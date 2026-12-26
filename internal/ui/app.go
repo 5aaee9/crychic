@@ -239,6 +239,8 @@ type App struct {
 	// audioOutputFn replaces audio.NewOutput in headless tests where pull
 	// PCM output is unavailable.
 	audioOutputFn func(cx *core.Scope, cfg audio.OutputConfig) (audioOutput, error)
+	// canSendInRoomFn stands in for the room's send-message power level in tests.
+	canSendInRoomFn func(roomID id.RoomID) bool
 	// sendPollFn and canCreatePollFn stand in for the homeserver in tests.
 	sendPollFn             func(ctx context.Context, roomID id.RoomID, draft matrix.PollDraft, rel matrix.Relation) error
 	canCreatePollFn        func(roomID id.RoomID) bool
@@ -1044,6 +1046,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.historyStatsRev = core.NewSignal(cx, uint64(0))
 	applyGoMemoryLimit(prefs.MemoryLimitEnabled, prefs.MemoryLimitMB)
 	a.watchIdleReclaim(cx)
+	a.watchBackgroundFlush(cx)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
 	a.roomNotifyPending = newKeyedValues[accountRoomKey, pendingRoomNotify](cx)
 	a.pendingOps = newKeyedValues[accountRoomKey, int](cx)
@@ -1189,7 +1192,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 			// rendering and exact text-selection / context-menu hit testing).
 			core.View{
 				OnFileDragEnter: func() {
-					if a.selectedRoom.GetUntracked() != "" && !a.isSelectedRoomReadOnly() {
+					if a.selectedRoom.GetUntracked() != "" && !a.selectedRoomComposerHidden() {
 						a.fileDragOver.Set(true)
 					}
 				},
@@ -1198,7 +1201,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 				},
 				OnFileDrop: func(uris []string) {
 					a.fileDragOver.Set(false)
-					if rid := a.selectedRoom.GetUntracked(); rid != "" && !a.isReadOnlyRoom(rid) {
+					if rid := a.selectedRoom.GetUntracked(); rid != "" && a.canComposeIn(rid) {
 						a.enqueueDroppedURIs(cx, composerTarget{Room: rid}, uris)
 					}
 				},

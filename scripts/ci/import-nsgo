@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Copies the prebuilt nsgo closure from a local binary cache into the Nix store,
+# trusting only the ephemeral public key produced by the nsgo build job.
+set -euo pipefail
+
+if (($# != 3)); then
+  echo 'usage: import-nsgo CACHE_DIR STORE_PATH PUBLIC_KEY' >&2
+  exit 2
+fi
+
+cache=$(realpath -e -- "$1")
+path=$2
+pubkey=$3
+
+if [[ ! $path =~ ^/nix/store/[0-9a-z]{32}-nsgo$ ]]; then
+  echo "unexpected nsgo store path: $path" >&2
+  exit 1
+fi
+if [[ ! $pubkey =~ ^ci-nsgo:[A-Za-z0-9+/=]+$ ]]; then
+  echo "unexpected nsgo public key: $pubkey" >&2
+  exit 1
+fi
+
+expected=$(nix eval --raw .#crychic-unwrapped.nsgo.outPath)
+if [[ $path != "$expected" ]]; then
+  echo "nsgo store path mismatch: job built $path, checkout expects $expected" >&2
+  exit 1
+fi
+
+nix copy \
+  --from "file://$cache" \
+  --option require-sigs true \
+  --option trusted-public-keys "$pubkey" \
+  --option substituters "" \
+  "$path"

@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Imports only the evaluated dist package paths from a local binary cache
+# and rejects any path that declares or records Nix store references.
+set -euo pipefail
+
+if (($# < 2)); then
+  echo 'usage: import-dist CACHE_DIR TARGET...' >&2
+  exit 2
+fi
+
+cache=$(realpath -e -- "$1")
+shift
+
+list='['
+for target in "$@"; do
+  target=${target#.#}
+  if [[ ! $target =~ ^[A-Za-z0-9._-]+$ ]]; then
+    echo "invalid package target: $target" >&2
+    exit 2
+  fi
+  list+=" \"$target\""
+done
+list+=' ]'
+
+system=$(nix config show system)
+mapfile -t expected < <(
+  nix eval --raw ".#packages.$system" \
+    --apply "pkgs: builtins.concatStringsSep \"\n\" (map (name: pkgs.\${name}.outPath) $list)"
+)
+
+if ((${#expected[@]} != $#)); then
+  echo "expected $# store paths, got ${#expected[@]}" >&2
+  exit 1
+fi
+
+for path in "${expected[@]}"; do
+  if [[ ! $path =~ ^/nix/store/([0-9a-z]{32})-[^/]+$ ]]; then
+    echo "unexpected store path: $path" >&2
+    exit 1
+  fi
+  hash=${BASH_REMATCH[1]}
+  narinfo=$cache/$hash.narinfo
+  if [[ ! -f $narinfo || -L $narinfo ]]; then
+    echo "missing narinfo for $path" >&2
+    exit 1
+  fi
+
+  store_path_lines=$(grep -c '^StorePath:' "$narinfo" || true)
+  if ((store_path_lines != 1)); then
+    echo "invalid StorePath count in $narinfo" >&2
+    exit 1
+  fi
+  actual_path=$(sed -n 's/^StorePath:[[:space:]]*//p' "$narinfo" | tr -d '\r')
+  if [[ $actual_path != "$path" ]]; then
+    echo "StorePath mismatch in $narinfo: expected $path, got $actual_path" >&2
+    exit 1
+  fi
+
+  if grep -qE '^References:[[:space:]]*[^[:space:]]' "$narinfo"; then
+    echo "refusing to import $path: narinfo declares References" >&2
+    exit 1
+  fi
+done
+
+printf '%s\n' "${expected[@]}" |
+  nix copy --no-check-sigs --no-recursive --option substituters "" --from "file://$cache" --stdin
+
+for path in "${expected[@]}"; do
+  refs=$(nix-store -q --references "$path")
+  if [[ -n $refs ]]; then
+    echo "refusing imported $path: unexpected store references: $refs" >&2
+    exit 1
+  fi
+done

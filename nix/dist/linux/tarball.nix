@@ -17,6 +17,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     gnutar
     gzip
   ];
+  allowedReferences = [ ];
 
   buildCommand = ''
     root=${finalAttrs.passthru.tarballRoot}
