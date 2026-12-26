@@ -26,7 +26,7 @@ type mathPopoverState struct {
 
 func (a *App) richEditorBubbleMenu(
 	cx *core.Scope,
-	sess *richeditor.Session,
+	getSess func() *richeditor.Session,
 	docRev *core.Signal[int],
 	leading core.Node,
 	twoRows bool,
@@ -88,6 +88,10 @@ func (a *App) richEditorBubbleMenu(
 	markActive := func(name string) func() bool {
 		return func() bool {
 			_ = docRev.Get()
+			sess := getSess()
+			if sess == nil {
+				return false
+			}
 			st := sess.State()
 			if st.Schema.Marks[name] == nil && st.Schema.Nodes[name] == nil {
 				return mxrich.PlainFormatActive(st, name)
@@ -95,19 +99,26 @@ func (a *App) richEditorBubbleMenu(
 			return sess.IsActive(name, nil)
 		}
 	}
+	runCmd := func(name string) func() {
+		return func() {
+			if sess := getSess(); sess != nil {
+				sess.RunNamed(name, nil)
+			}
+		}
+	}
 	inlineMarks := []core.Node{
-		btn(lucide.Bold, func() string { return locales.InputMenuFormatBold(cx) }, markActive("bold"), func() { sess.RunNamed("toggleBold", nil) }),
-		btn(lucide.Italic, func() string { return locales.InputMenuFormatItalic(cx) }, markActive("italic"), func() { sess.RunNamed("toggleItalic", nil) }),
-		btn(lucide.Strikethrough, func() string { return locales.InputMenuFormatStrike(cx) }, markActive("strike"), func() { sess.RunNamed("toggleStrike", nil) }),
-		btn(lucide.Code, func() string { return locales.InputMenuFormatMonospace(cx) }, markActive("code"), func() { sess.RunNamed("toggleCode", nil) }),
-		btn(lucide.EyeOff, func() string { return locales.InputMenuFormatSpoiler(cx) }, markActive(mxrich.MarkSpoiler), func() { sess.RunNamed(mxrich.CmdToggleSpoiler, nil) }),
+		btn(lucide.Bold, func() string { return locales.InputMenuFormatBold(cx) }, markActive("bold"), runCmd("toggleBold")),
+		btn(lucide.Italic, func() string { return locales.InputMenuFormatItalic(cx) }, markActive("italic"), runCmd("toggleItalic")),
+		btn(lucide.Strikethrough, func() string { return locales.InputMenuFormatStrike(cx) }, markActive("strike"), runCmd("toggleStrike")),
+		btn(lucide.Code, func() string { return locales.InputMenuFormatMonospace(cx) }, markActive("code"), runCmd("toggleCode")),
+		btn(lucide.EyeOff, func() string { return locales.InputMenuFormatSpoiler(cx) }, markActive(mxrich.MarkSpoiler), runCmd(mxrich.CmdToggleSpoiler)),
 	}
 	blockAndInsert := []core.Node{
-		btn(lucide.Quote, func() string { return locales.InputMenuFormatQuote(cx) }, markActive("blockquote"), func() { sess.RunNamed("toggleBlockquote", nil) }),
+		btn(lucide.Quote, func() string { return locales.InputMenuFormatQuote(cx) }, markActive("blockquote"), runCmd("toggleBlockquote")),
 		btn(lucide.Link, func() string { return locales.InputMenuFormatLink(cx) }, markActive("link"), openLink),
 		btn(lucide.Sigma, func() string { return locales.InputMenuFormatMath(cx) }, nil, openMath),
 		sep(),
-		btn(lucide.RemoveFormatting, func() string { return locales.InputMenuFormatClear(cx) }, nil, func() { sess.RunNamed(mxrich.CmdClearFormatting, nil) }),
+		btn(lucide.RemoveFormatting, func() string { return locales.InputMenuFormatClear(cx) }, nil, runCmd(mxrich.CmdClearFormatting)),
 	}
 	if twoRows {
 		topRow := make([]core.Node, 0, len(blockAndInsert)+2)
@@ -245,47 +256,67 @@ func (a *App) adwRichEditorContextMenu(
 	cx *core.Scope,
 	style core.Style,
 	openSig *core.Signal[bool],
-	sess *richeditor.Session,
+	getSess func() *richeditor.Session,
 	docRev *core.Signal[int],
 	trigger core.Node,
 ) core.Node {
 	hasSelection := func() bool {
 		_ = docRev.Get()
+		sess := getSess()
 		return sess != nil && !sess.State().Selection.Empty()
 	}
 	canNamed := func(cmd string) func() bool {
 		return func() bool {
 			_ = docRev.Get()
+			sess := getSess()
 			return sess == nil || !sess.CanNamed(cmd, nil)
 		}
 	}
 	noSel := func() bool { return !hasSelection() }
 	items := []core.Node{
-		a.adwInputMenuItem(cx, lucide.Undo2, func() string { return locales.InputMenuUndo(cx) }, inputMenuShortcut(cx, false, "Z"), canNamed("undo"), func() { sess.RunNamed("undo", nil) }),
-		a.adwInputMenuItem(cx, lucide.Redo2, func() string { return locales.InputMenuRedo(cx) }, inputMenuShortcut(cx, true, "Z"), canNamed("redo"), func() { sess.RunNamed("redo", nil) }),
+		a.adwInputMenuItem(cx, lucide.Undo2, func() string { return locales.InputMenuUndo(cx) }, inputMenuShortcut(cx, false, "Z"), canNamed("undo"), func() {
+			if sess := getSess(); sess != nil {
+				sess.RunNamed("undo", nil)
+			}
+		}),
+		a.adwInputMenuItem(cx, lucide.Redo2, func() string { return locales.InputMenuRedo(cx) }, inputMenuShortcut(cx, true, "Z"), canNamed("redo"), func() {
+			if sess := getSess(); sess != nil {
+				sess.RunNamed("redo", nil)
+			}
+		}),
 		a.adwContextMenuSeparator(),
 		a.adwInputMenuItem(cx, lucide.Scissors, func() string { return locales.InputMenuCut(cx) }, inputMenuShortcut(cx, false, "X"), noSel, func() {
-			if text, html := sess.Cut(); text != "" || html != "" {
-				cx.SetClipboard(text)
+			if sess := getSess(); sess != nil {
+				if text, html := sess.Cut(); text != "" || html != "" {
+					cx.SetClipboard(text)
+				}
 			}
 		}),
 		a.adwInputMenuItem(cx, lucide.Copy, func() string { return locales.InputMenuCopy(cx) }, inputMenuShortcut(cx, false, "C"), noSel, func() {
-			if text, _ := sess.Copy(); text != "" {
-				cx.SetClipboard(text)
+			if sess := getSess(); sess != nil {
+				if text, _ := sess.Copy(); text != "" {
+					cx.SetClipboard(text)
+				}
 			}
 		}),
 		a.adwInputMenuItem(cx, lucide.ClipboardPaste, func() string { return locales.InputMenuPaste(cx) }, inputMenuShortcut(cx, false, "V"), nil, func() {
 			cx.ReadClipboard(func(text string) {
-				if text != "" {
+				if sess := getSess(); sess != nil && text != "" {
 					sess.Paste(text, "")
 				}
 			})
 		}),
 		a.adwInputMenuItem(cx, lucide.Trash, func() string { return locales.InputMenuDelete(cx) }, "", noSel, func() {
-			sess.HandleKey("Backspace")
+			if sess := getSess(); sess != nil {
+				sess.HandleKey("Backspace")
+			}
 		}),
 		a.adwContextMenuSeparator(),
-		a.adwInputMenuItem(cx, lucide.TextCursorInput, func() string { return locales.InputMenuSelectAll(cx) }, inputMenuShortcut(cx, false, "A"), nil, func() { sess.RunNamed("selectAll", nil) }),
+		a.adwInputMenuItem(cx, lucide.TextCursorInput, func() string { return locales.InputMenuSelectAll(cx) }, inputMenuShortcut(cx, false, "A"), nil, func() {
+			if sess := getSess(); sess != nil {
+				sess.RunNamed("selectAll", nil)
+			}
+		}),
 	}
 	menu := a.adwContextMenu(style, func(open bool, _ base.Reason) {
 		if openSig != nil {
@@ -298,7 +329,6 @@ func (a *App) adwRichEditorContextMenu(
 
 func (a *App) richEditorLinkPopover(
 	cx *core.Scope,
-	sess *richeditor.Session,
 	handle *richEditorHandle,
 	open *core.Signal[bool],
 	anchor *core.Signal[core.Bounds],
@@ -311,6 +341,11 @@ func (a *App) richEditorLinkPopover(
 		handle.Focus()
 	}
 	applyLink := func() {
+		sess := handle.Session()
+		if sess == nil {
+			closePopover()
+			return
+		}
 		raw := strings.TrimSpace(href.GetUntracked())
 		if raw == "" {
 			sess.RunNamed("unsetLink", nil)
@@ -405,10 +440,15 @@ func (a *App) richEditorLinkPopover(
 						Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Gap: uiPt(6)},
 						Children: []core.Node{
 							core.Show{
-								When: func() bool { return sess.IsActive("link", nil) },
+								When: func() bool {
+									sess := handle.Session()
+									return sess != nil && sess.IsActive("link", nil)
+								},
 								Then: func(*core.Scope) core.Node {
 									return a.adwCompactButton(popCx, func() string { return locales.InputMenuLinkRemove(popCx) }, adwButtonFlat, func() {
-										sess.RunNamed("unsetLink", nil)
+										if sess := handle.Session(); sess != nil {
+											sess.RunNamed("unsetLink", nil)
+										}
 										closePopover()
 									})
 								},
@@ -425,7 +465,6 @@ func (a *App) richEditorLinkPopover(
 
 func (a *App) richEditorMathPopover(
 	cx *core.Scope,
-	sess *richeditor.Session,
 	handle *richEditorHandle,
 	stateSig *core.Signal[*mathPopoverState],
 ) core.Node {
@@ -442,6 +481,11 @@ func (a *App) richEditorMathPopover(
 				handle.Focus()
 			}
 			applyMath := func() {
+				sess := handle.Session()
+				if sess == nil {
+					closePopover()
+					return
+				}
 				tex := strings.TrimSpace(src.GetUntracked())
 				if init.Pos >= 0 {
 					if tex == "" {

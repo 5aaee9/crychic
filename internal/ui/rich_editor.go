@@ -331,47 +331,17 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		}
 		return localMarkdown.Get()
 	}
-	switchingMode := false
 	setMarkdownMode := func(markdown bool) {
 		if opts.Profile == mxrich.ProfilePlain || isMarkdown() == markdown {
 			return
 		}
-		switchingMode = true
 		if a.composerMarkdownMode != nil {
 			a.setComposerMarkdownMode(markdown)
 		} else {
 			localMarkdown.Set(markdown)
 		}
-		cx.Post(func() {
-			handle.Focus()
-		})
 	}
 
-	if opts.Profile == mxrich.ProfilePlain {
-		return a.richEditorCore(cx, opts, mxrich.ProfilePlain, handle, bubbleOpen, &switchingMode, isMarkdown, setMarkdownMode)
-	}
-	return core.Show{
-		When: isMarkdown,
-		Then: func(edCx *core.Scope) core.Node {
-			return a.richEditorCore(edCx, opts, mxrich.ProfilePlain, handle, bubbleOpen, &switchingMode, isMarkdown, setMarkdownMode)
-		},
-		Else: func(edCx *core.Scope) core.Node {
-			return a.richEditorCore(edCx, opts, opts.Profile, handle, bubbleOpen, &switchingMode, isMarkdown, setMarkdownMode)
-		},
-	}
-}
-
-func (a *App) richEditorCore(
-	cx *core.Scope,
-	opts richEditorOptions,
-	activeProfile mxrich.Profile,
-	handle *richEditorHandle,
-	bubbleOpen *core.Signal[bool],
-	switchingMode *bool,
-	isMarkdown func() bool,
-	setMarkdownMode func(bool),
-) core.Node {
-	opts.Profile = activeProfile
 	docRev := core.NewSignal(cx, 0)
 	handle.docRev = docRev
 	composing := core.NewSignal(cx, false)
@@ -430,44 +400,82 @@ func (a *App) richEditorCore(
 	}
 	handle.openMath = openMathEditor
 
-	extraExts := []richeditor.Extension{
-		crychicRichKeyExtension(opts, composing, openLinkEditor),
-	}
-	if len(opts.ExtraPlugins) > 0 {
-		extraPlugins := opts.ExtraPlugins
-		extraExts = append(extraExts, richeditor.Extension{
-			Name:     "crychicExtraPlugins",
-			Priority: 2000,
-			Plugins:  func(*richeditor.Schema) []*richeditor.Plugin { return extraPlugins },
+	decodeOpts := a.richEditorDecodeOptions(opts.RoomID)
+	buildSession := func(profile mxrich.Profile) *richeditor.Session {
+		profOpts := opts
+		profOpts.Profile = profile
+		extraExts := []richeditor.Extension{
+			crychicRichKeyExtension(profOpts, composing, openLinkEditor),
+		}
+		if len(opts.ExtraPlugins) > 0 {
+			extraPlugins := opts.ExtraPlugins
+			extraExts = append(extraExts, richeditor.Extension{
+				Name:     "crychicExtraPlugins",
+				Priority: 2000,
+				Plugins:  func(*richeditor.Schema) []*richeditor.Plugin { return extraPlugins },
+			})
+		}
+		s, err := mxrich.NewSession(mxrich.Options{
+			Profile: profile,
+			OpenLink: func(href string) {
+				if isSafeExternalURL(href) && core.CheckLinkURL(href) == nil {
+					cx.OpenURL(href, nil)
+				}
+			},
+			ExtraExtensions: extraExts,
 		})
+		if err != nil {
+			s, _ = mxrich.NewSession(mxrich.Options{Profile: profile})
+		}
+		return s
+	}
+	decodeInto := func(s *richeditor.Session, profile mxrich.Profile, md string) {
+		if s == nil {
+			return
+		}
+		var doc *richeditor.Node
+		if profile == mxrich.ProfilePlain {
+			doc = mxrich.DecodePlainText(s.State().Schema, md)
+		} else {
+			var decErr error
+			doc, decErr = mxrich.DecodeMarkdownWithOptions(s.State().Schema, md, decodeOpts)
+			if decErr != nil {
+				return
+			}
+		}
+		if doc != nil {
+			s.SetContent(doc)
+			moveSelectionToEnd(s)
+		}
 	}
 
-	sess, err := mxrich.NewSession(mxrich.Options{
-		Profile: opts.Profile,
-		OpenLink: func(href string) {
-			if isSafeExternalURL(href) && core.CheckLinkURL(href) == nil {
-				cx.OpenURL(href, nil)
-			}
-		},
-		ExtraExtensions: extraExts,
-	})
-	if err != nil {
-		// Schema construction is deterministic; fall back to an empty session
-		// only if an unexpected configuration error occurs.
-		sess, _ = mxrich.NewSession(mxrich.Options{Profile: opts.Profile})
+	activeProfile := opts.Profile
+	if core.Untracked(cx, isMarkdown) {
+		activeProfile = mxrich.ProfilePlain
 	}
-	handle.session = sess
-	handle.profile = opts.Profile
-	if sess != nil {
-		unsub := sess.Subscribe(func(*richeditor.State, []*richeditor.Transaction) {
-			docRev.Update(func(n int) int { return n + 1 })
-		})
-		cx.Cleanup(unsub)
-	}
-	cx.Cleanup(func() {
-		if handle.session == sess {
-			handle.session = nil
+	initialSess := buildSession(activeProfile)
+	activeSess := core.NewSignal(cx, initialSess)
+	handle.session = initialSess
+	handle.profile = activeProfile
+	var unsub func()
+	bindSub := func(s *richeditor.Session) {
+		if unsub != nil {
+			unsub()
+			unsub = nil
 		}
+		if s != nil {
+			unsub = s.Subscribe(func(*richeditor.State, []*richeditor.Transaction) {
+				docRev.Update(func(n int) int { return n + 1 })
+			})
+		}
+	}
+	bindSub(initialSess)
+	cx.Cleanup(func() {
+		if unsub != nil {
+			unsub()
+			unsub = nil
+		}
+		handle.session = nil
 	})
 
 	lastSynced := ""
@@ -476,34 +484,46 @@ func (a *App) richEditorCore(
 		lastSynced = md
 	}
 
-	encodeDoc := mxrich.EncodeMarkdown
-	if opts.Profile == mxrich.ProfilePlain {
-		encodeDoc = mxrich.EncodePlainText
-	}
-	decodeOpts := a.richEditorDecodeOptions(opts.RoomID)
+	// Swap between Rich Text and Markdown sessions in place via EditorFunc so
+	// richeditor.View (and its native Android EditText sink) never unmounts or
+	// bounces the software keyboard.
+	cx.Effect(func() {
+		wantProfile := opts.Profile
+		if isMarkdown() {
+			wantProfile = mxrich.ProfilePlain
+		}
+		if wantProfile == activeProfile {
+			return
+		}
+		cx.Untrack(func() {
+			curMD := lastSynced
+			if handle.session != nil {
+				curMD = handle.Markdown()
+			}
+			nextSess := buildSession(wantProfile)
+			syncing = true
+			decodeInto(nextSess, wantProfile, curMD)
+			syncing = false
+			lastSynced = curMD
+			activeProfile = wantProfile
+			handle.profile = wantProfile
+			handle.session = nextSess
+			bindSub(nextSess)
+			activeSess.Set(nextSess)
+			docRev.Update(func(n int) int { return n + 1 })
+		})
+	})
+
 	if opts.Value != nil {
 		cx.Effect(func() {
 			next := opts.Value()
+			sess := handle.session
 			if next == lastSynced || sess == nil {
 				return
 			}
 			lastSynced = next
-			var doc *richeditor.Node
-			if opts.Profile == mxrich.ProfilePlain {
-				doc = mxrich.DecodePlainText(sess.State().Schema, next)
-			} else {
-				var decErr error
-				doc, decErr = mxrich.DecodeMarkdownWithOptions(sess.State().Schema, next, decodeOpts)
-				if decErr != nil {
-					return
-				}
-			}
-			if doc == nil {
-				return
-			}
 			syncing = true
-			sess.SetContent(doc)
-			moveSelectionToEnd(sess)
+			decodeInto(sess, activeProfile, next)
 			syncing = false
 			docRev.Update(func(n int) int { return n + 1 })
 		})
@@ -523,7 +543,7 @@ func (a *App) richEditorCore(
 	}
 
 	view := richeditor.View{
-		Editor:            sess,
+		EditorFunc:        activeSess.Get,
 		Ref:               handle.editorRef,
 		TestID:            opts.TestID,
 		PlaceholderFunc:   opts.PlaceholderFunc,
@@ -547,10 +567,10 @@ func (a *App) richEditorCore(
 			return st
 		},
 		OnChange: func(int) {
-			if syncing || sess == nil {
+			if syncing || handle.session == nil {
 				return
 			}
-			md := encodeDoc(sess.State().Doc)
+			md := handle.Markdown()
 			if md == lastSynced {
 				return
 			}
@@ -562,7 +582,6 @@ func (a *App) richEditorCore(
 		OnPaste:             opts.OnPaste,
 		OnContentSizeChange: opts.OnContentSizeChange,
 		OnFocus: func() {
-			*switchingMode = false
 			focused.Set(true)
 			if opts.OnFocus != nil {
 				opts.OnFocus()
@@ -570,7 +589,7 @@ func (a *App) richEditorCore(
 		},
 		OnBlur: func() {
 			focused.Set(false)
-			if !*switchingMode && !linkPopoverOpen.GetUntracked() && mathPopover.GetUntracked() == nil {
+			if !linkPopoverOpen.GetUntracked() && mathPopover.GetUntracked() == nil {
 				bubbleOpen.Set(false)
 			}
 			if opts.OnBlur != nil {
@@ -606,6 +625,7 @@ func (a *App) richEditorCore(
 			return nil
 		}
 		_ = docRev.Get()
+		sess := activeSess.Get()
 		if sess == nil || !sess.Editable() {
 			return nil
 		}
@@ -621,8 +641,8 @@ func (a *App) richEditorCore(
 			return nil
 		}
 		leading := a.composerModeToggle(cx, isMarkdown, setMarkdownMode)
-		return a.richEditorBubbleMenu(cx, sess, docRev, leading, bubbleTwoRows(), openLinkEditor, func() {
-			openMathFromSelection(sess, openMathEditor)
+		return a.richEditorBubbleMenu(cx, handle.Session, docRev, leading, bubbleTwoRows(), openLinkEditor, func() {
+			openMathFromSelection(handle.Session(), openMathEditor)
 		})
 	}
 
@@ -644,7 +664,11 @@ func (a *App) richEditorCore(
 					TestID:    "rich-editor-bubble-menu",
 					Closing:   func() bool { return !popCx.Present() },
 					AnchorBounds: func() core.Bounds {
-						if !stays() || sess == nil {
+						if !stays() {
+							return lastAnchor
+						}
+						sess := handle.editorRef.Session()
+						if sess == nil {
 							return lastAnchor
 						}
 						_ = docRev.Get()
@@ -732,7 +756,7 @@ func (a *App) richEditorCore(
 
 	var editorNode core.Node = view
 	if !opts.DisableContextMenu {
-		editorNode = a.adwRichEditorContextMenu(cx, opts.ContextMenuStyle, contextMenuOpen, sess, docRev, view)
+		editorNode = a.adwRichEditorContextMenu(cx, opts.ContextMenuStyle, contextMenuOpen, handle.Session, docRev, view)
 	}
 
 	var (
@@ -782,8 +806,8 @@ func (a *App) richEditorCore(
 		Children: []core.Node{
 			editorNode,
 			clampedBubble,
-			a.richEditorLinkPopover(cx, sess, handle, linkPopoverOpen, linkPopoverAnchor, linkPopoverHref, linkPopoverErr),
-			a.richEditorMathPopover(cx, sess, handle, mathPopover),
+			a.richEditorLinkPopover(cx, handle, linkPopoverOpen, linkPopoverAnchor, linkPopoverHref, linkPopoverErr),
+			a.richEditorMathPopover(cx, handle, mathPopover),
 		},
 	}
 }

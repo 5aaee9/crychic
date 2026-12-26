@@ -332,10 +332,15 @@ func TestComposerBubbleMenuTapToggleStoredMarksAndModeSwitch(t *testing.T) {
 	}
 
 	// Switch to Markdown mode: preserves draft, persists preference, keeps focus,
+	// keeps the same mounted textbox node (no mobile keyboard bounce),
 	// keeps the floating BubbleMenu open with ALL explicit Markdown formatting tools,
 	// and keeps Libadwaita context menu + tap-to-toggle working identically.
+	textboxID := app.Find(composerEditorTextbox).ID
 	app.Press("id:composer-mode-markdown")
 	app.Settle()
+	if gotID := app.Find(composerEditorTextbox).ID; gotID != textboxID {
+		t.Fatalf("switching to Markdown mode remounted textbox node (%d -> %d)", textboxID, gotID)
+	}
 	if !a.isComposerMarkdownMode() || !prefs.Get().ComposerMarkdownMode {
 		t.Fatal("expected Markdown mode enabled and persisted")
 	}
@@ -369,6 +374,9 @@ func TestComposerBubbleMenuTapToggleStoredMarksAndModeSwitch(t *testing.T) {
 	// Switch back to Rich Text mode.
 	app.Press("id:composer-mode-rich")
 	app.Settle()
+	if gotID := app.Find(composerEditorTextbox).ID; gotID != textboxID {
+		t.Fatalf("switching back to Rich Text mode remounted textbox node (%d -> %d)", textboxID, gotID)
+	}
 	if a.isComposerMarkdownMode() || prefs.Get().ComposerMarkdownMode {
 		t.Fatal("expected Rich Text mode restored and persisted")
 	}
