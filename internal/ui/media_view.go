@@ -188,7 +188,10 @@ type mediaViewSpec struct {
 	Failed      func(*core.Scope) core.Node
 }
 
-const indicatorDelay = 150 * time.Millisecond
+const (
+	indicatorDelay      = 150 * time.Millisecond
+	pictureFadeDuration = 180 * time.Millisecond
+)
 
 func delayedIndicator(cx *core.Scope, pending func() bool) func() bool {
 	visible := core.NewSignal(cx, false)
@@ -243,6 +246,41 @@ func (a *App) pictureView(current func() *media.Image, spec mediaViewSpec, empty
 		// as GTK's pictures do while loading.
 		loaded := core.NewSignal(cx, false)
 		showFill := delayedIndicator(cx, func() bool { return raster() != nil && !loaded.Get() })
+
+		// Smoothly fade in images that arrive asynchronously (nil -> non-nil),
+		// while keeping already-cached images (e.g. recycled list cells) instant.
+		wasEmpty := core.Untracked(cx, func() bool { return raster() == nil })
+		initOpacity := 1.0
+		if wasEmpty {
+			initOpacity = 0
+		}
+		opacity := core.NewAnimatedValue(cx, initOpacity)
+		animStyle := &core.AnimatedStyle{Opacity: opacity}
+
+		cx.Effect(func() {
+			hasRaster := raster() != nil
+			cx.Untrack(func() {
+				if !hasRaster {
+					wasEmpty = true
+					opacity.Set(0)
+					return
+				}
+				if !wasEmpty {
+					return
+				}
+				wasEmpty = false
+				if cx.Env().ReduceMotion() {
+					opacity.Set(1)
+					return
+				}
+				opacity.Set(0)
+				cx.StartAnimation(core.Timing(opacity, 1, core.TimingConfig{
+					Duration: pictureFadeDuration,
+					Easing:   core.BezierEasing(core.EaseOut),
+				}), nil)
+			})
+		})
+
 		return core.Image{
 			SourceFunc: func() core.ImageSource { return mediaImageSource(raster()) },
 			// A still picture's bytes may hold an animation it does not play.
@@ -252,8 +290,13 @@ func (a *App) pictureView(current func() *media.Image, spec mediaViewSpec, empty
 				st := spec.Style
 				if raster() == nil {
 					st.Display = core.DisplayNone
-				} else if showFill() && st.Background == 0 {
-					st.Background = a.roles().Hover
+				} else {
+					if showFill() && st.Background == 0 {
+						st.Background = a.roles().Hover
+					}
+					if st.Animated == nil {
+						st.Animated = animStyle
+					}
 				}
 				return st
 			},
