@@ -2147,7 +2147,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											ty = uiPt(-6)
 											pe = core.PointerEventsNone
 										}
-										return core.Style{
+										st := core.Style{
 											Position:      core.Absolute,
 											Top:           core.Pt(uiPt(12)),
 											Right:         core.Pt(uiPt(12)),
@@ -2164,6 +2164,11 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 												Properties: core.TransitionOpacity | core.TransitionTransform,
 											},
 										}
+										// A phone page is clear of the vertical bar already.
+										if a.verticalBar.taken() > 0 && !a.isMobileLayout() {
+											st.MarginEnv.Right = core.EnvSafeArea
+										}
+										return st
 									},
 									Children: []core.Node{
 										core.View{
