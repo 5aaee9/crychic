@@ -35,7 +35,7 @@ func ToRespSync(resp *Response, nextBatch string) (out *mautrix.RespSync, stubs 
 		timeline := mautrix.SyncTimeline{
 			SyncEventsList: mautrix.SyncEventsList{Events: room.Timeline},
 			// An expanded timeline repeats already stored events with older ones
-			// before them, so it replaces the stored timeline like a gap does.
+			// before them, so it is handled like a gap.
 			Limited:   room.Limited || room.ExpandedTimeline,
 			PrevBatch: room.PrevBatch,
 		}
