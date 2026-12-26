@@ -98,13 +98,16 @@ func TestSearchLocalPagination(t *testing.T) {
 	}
 	storeMessage(t, db, room, 1, "needle")
 	storeMessage(t, db, room, 2, "needle")
-	check("", "", "$2:example.org", "$1:example.org")
+	// After the messages with every word, the partial matches are the
+	// next page: one word has none.
+	check("", "p0", "$2:example.org", "$1:example.org")
+	check("p0", "")
 	storeMessage(t, db, room, 3, "needle")
 	if _, err := svc.sqlDB.Exec("UPDATE event SET timestamp = 1000 WHERE room_id = ?", room); err != nil {
 		t.Fatal(err)
 	}
 	next := check("", "2", "$3:example.org", "$2:example.org")
-	check(next, "", "$1:example.org")
+	check(next, "p0", "$1:example.org")
 	for _, invalid := range []string{"bad", "-1"} {
 		check(invalid, "2", "$3:example.org", "$2:example.org")
 	}
@@ -194,11 +197,70 @@ func TestSearchLocalRelevanceOrder(t *testing.T) {
 		}
 		return page.NextBatch
 	}
-	check(SearchNewest, "", "", 10, "$9:example.org", "$8:example.org", "$3:example.org", "$2:example.org", "$1:example.org")
-	check(SearchRelevance, "", "", 10, "$3:example.org", "$9:example.org", "$8:example.org", "$1:example.org", "$2:example.org")
+	check(SearchNewest, "", "p0", 10, "$9:example.org", "$8:example.org", "$3:example.org", "$2:example.org", "$1:example.org")
+	check(SearchRelevance, "", "p0", 10, "$3:example.org", "$9:example.org", "$8:example.org", "$1:example.org", "$2:example.org")
 	next := check(SearchRelevance, "", "2", 2, "$3:example.org", "$9:example.org")
 	next = check(SearchRelevance, next, "4", 2, "$8:example.org", "$1:example.org")
-	check(SearchRelevance, next, "", 2, "$2:example.org")
+	check(SearchRelevance, next, "p0", 2, "$2:example.org")
+}
+
+func TestSearchLocalPartialMatches(t *testing.T) {
+	t.Parallel()
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	const room, other = id.RoomID("!a:example.org"), id.RoomID("!b:example.org")
+	db := svc.client.DB
+	for _, r := range []id.RoomID{room, other} {
+		if err := db.Room.CreateRow(t.Context(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	storeMessage(t, db, room, 1, "dinner on friday was great")
+	storeMessage(t, db, room, 2, "friday")
+	storeMessage(t, db, room, 3, "dinner plans for the weekend with everyone")
+	storeMessage(t, db, room, 4, "nothing to see")
+	storeMessage(t, db, other, 5, "friday in another room")
+	failed := storeMessage(t, db, room, 6, "friday soft failed")
+	if _, err := svc.sqlDB.Exec(`UPDATE event SET unsigned = '{"io.element.synapse.soft_failed":true}' WHERE rowid = ?`, failed); err != nil {
+		t.Fatal(err)
+	}
+	storeMessage(t, db, room, 7, "布什今天到了")
+	storeMessage(t, db, room, 8, "他宣布什么时候出发")
+	type hit struct {
+		id      id.EventID
+		partial bool
+	}
+	check := func(query string, order SearchOrder, from, next string, pageSize int, want ...hit) string {
+		t.Helper()
+		page, err := svc.searchLocalPage(t.Context(), query, []id.RoomID{room}, "", order, from, pageSize)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []hit
+		for _, h := range page.Hits {
+			got = append(got, hit{h.EventID, h.Partial})
+		}
+		if !slices.Equal(got, want) || page.NextBatch != next {
+			t.Fatalf("%q order %d from %q: got %v, next %q; want %v, next %q", query, order, from, got, page.NextBatch, want, next)
+		}
+		return page.NextBatch
+	}
+	every := hit{"$1:example.org", false}
+	// Fewer messages have dinner than friday, so the one with dinner fits
+	// better. Neither another room nor a soft failed message is found.
+	some := []hit{{"$3:example.org", true}, {"$2:example.org", true}}
+	for _, order := range []SearchOrder{SearchNewest, SearchRelevance} {
+		next := check("friday dinner", order, "", "p0", 10, every)
+		check("friday dinner", order, next, "", 10, some...)
+		next = check("friday dinner", order, next, "p1", 1, some[0])
+		next = check("friday dinner", order, next, "p2", 1, some[1])
+		// The soft failed message, found last, is dropped from its page.
+		check("friday dinner", order, next, "", 1)
+	}
+	// With no message that has every word, the partial matches come at once.
+	check("friday everyone", SearchNewest, "", "", 10, hit{"$3:example.org", true}, hit{"$2:example.org", true}, hit{"$1:example.org", true})
+	// The characters of a word inside other words fit in part.
+	next := check("布什", SearchNewest, "", "p0", 10, hit{"$7:example.org", false})
+	check("布什", SearchNewest, next, "", 10, hit{"$8:example.org", true})
 }
 
 func TestSearchServerOrder(t *testing.T) {

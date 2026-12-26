@@ -1066,7 +1066,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 					return a.searchHitRow(cx, func() state.SearchHit { return hit }, func() bool { return len(msgScope.Get().rooms) != 1 })
 				})
 			case paletteMoreRow:
-				if r.section == paletteSectionMessages {
+				if r.section == paletteSectionMessages || r.section == paletteSectionPartial {
 					return core.View{
 						OnLayout: func(core.Bounds) { messages.more() },
 						Children: []core.Node{a.paletteRowContent(e)},
@@ -1775,6 +1775,8 @@ func paletteHeading(cx *core.Scope, s paletteSection) string {
 		return locales.GlobalSearchScopePeople(cx)
 	case paletteSectionMessages:
 		return locales.GlobalSearchScopeMessages(cx)
+	case paletteSectionPartial:
+		return locales.GlobalSearchPartialMatches(cx)
 	case paletteSectionCommands:
 		return locales.GlobalSearchScopeCommands(cx)
 	case paletteSectionSettings:

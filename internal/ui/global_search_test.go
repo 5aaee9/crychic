@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -384,6 +385,44 @@ func TestPaletteMessageMoreRowLoadingAndEmptyStates(t *testing.T) {
 	})
 	if len(rows) != 1 || rows[0].kind != paletteStatusRow {
 		t.Fatalf("rows = %+v, want empty status row", rows)
+	}
+}
+
+func TestPaletteMessagePartialMatchesSection(t *testing.T) {
+	rows := paletteRows(paletteInput{
+		mode:   paletteAll,
+		blocks: []paletteBlock{{kind: paletteBlockRoom, roomID: "!r:ex"}},
+		text:   "friday dinner",
+		hits: []state.SearchHit{
+			{EventID: "$1", RoomID: "!r:ex", Body: "dinner on friday"},
+			{EventID: "$2", RoomID: "!r:ex", Body: "friday", Partial: true},
+		},
+		hitsNext: true,
+	})
+	var got []string
+	for _, r := range rows {
+		got = append(got, fmt.Sprintf("%s@%s", r.id(), sectionKey(r.section)))
+	}
+	// The next page continues the partial matches, under their heading.
+	want := []string{"hit:$1@messages", "hit:$2@partial", "more:partial@partial"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("rows = %v, want %v", got, want)
+	}
+
+	// An error while loading more partial matches stays under their heading.
+	errRows := paletteRows(paletteInput{
+		mode:   paletteAll,
+		blocks: []paletteBlock{{kind: paletteBlockRoom, roomID: "!r:ex"}},
+		text:   "friday dinner",
+		hits: []state.SearchHit{
+			{EventID: "$1", RoomID: "!r:ex", Body: "dinner on friday"},
+			{EventID: "$2", RoomID: "!r:ex", Body: "friday", Partial: true},
+		},
+		messages: paletteStatus{err: "boom"},
+	})
+	last := errRows[len(errRows)-1]
+	if last.kind != paletteStatusRow || last.section != paletteSectionPartial {
+		t.Fatalf("last error row = %+v, want status in paletteSectionPartial", last)
 	}
 }
 

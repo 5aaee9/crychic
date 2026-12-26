@@ -2248,6 +2248,7 @@ globalSearchSource: 検索元
 globalSearchSort: 並べ替え
 globalSearchSortNewest: 新しい順
 globalSearchSortRelevant: 関連度順
+globalSearchPartialMatches: 部分一致
 globalSearchPublicRoomsAction: 公開ルームを検索…
 globalSearchPublicBadge: 公開
 globalSearchTipServers: ヒント：検索サーバーの管理先

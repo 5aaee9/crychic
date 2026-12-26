@@ -129,6 +129,9 @@ const (
 	paletteSectionPublic
 	paletteSectionPeople
 	paletteSectionMessages
+	// paletteSectionPartial holds the messages with only some of the words
+	// searched for, after those with every word.
+	paletteSectionPartial
 	paletteSectionCommands
 	paletteSectionSettings
 	paletteSectionFind
@@ -227,6 +230,8 @@ func sectionKey(s paletteSection) string {
 		return "people"
 	case paletteSectionMessages:
 		return "messages"
+	case paletteSectionPartial:
+		return "partial"
 	}
 	return "results"
 }
@@ -310,15 +315,21 @@ func paletteRows(in paletteInput) []paletteRow {
 		}
 	}
 	addMessages := func(showEmpty bool) {
+		// The next page continues the section of the last hit.
+		last := paletteSectionMessages
 		for _, h := range in.hits {
-			rows = append(rows, paletteRow{kind: paletteHitRow, section: paletteSectionMessages, hit: h})
+			last = paletteSectionMessages
+			if h.Partial {
+				last = paletteSectionPartial
+			}
+			rows = append(rows, paletteRow{kind: paletteHitRow, section: last, hit: h})
 		}
 		if in.messages.err != "" {
-			rows = append(rows, paletteRow{kind: paletteStatusRow, section: paletteSectionMessages, status: in.messages})
+			rows = append(rows, paletteRow{kind: paletteStatusRow, section: last, status: in.messages})
 			return
 		}
 		if in.hitsNext {
-			rows = append(rows, paletteRow{kind: paletteMoreRow, section: paletteSectionMessages, status: in.messages})
+			rows = append(rows, paletteRow{kind: paletteMoreRow, section: last, status: in.messages})
 			return
 		}
 		if len(in.hits) == 0 && (in.messages.loading || showEmpty) {

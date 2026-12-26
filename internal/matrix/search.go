@@ -80,3 +80,61 @@ func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []
 	}
 	return ids, rows.Err()
 }
+
+// partialEventRowIDs returns the messages among the limit after the first
+// offset that hold some of the words of query but not every one, or the
+// characters of each word inside other words, in roomIDs or, when empty, in
+// any joined room, and from sender when it is non-empty: the best fits first.
+// more says others come after them. The messages with every word are
+// searchEventRowIDs'.
+func partialEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []id.RoomID, sender id.UserID, limit, offset int) (ids []database.EventRowID, more bool, err error) {
+	every, err := search.Expr(database.EventSearchTokenize, query)
+	if err != nil {
+		return nil, false, err
+	}
+	// Find runs In again in each of its statements, so In reads only what
+	// the indexes of event hold: a few times faster than reading each row.
+	// Redacted and soft failed messages, which are few, are dropped from
+	// what it finds.
+	in, args := database.SearchRoomFilter(roomIDs, nil)
+	in = `SELECT rowid FROM event WHERE ` + in
+	if sender != "" {
+		in += ` AND sender = ?`
+		args = append(args, string(sender))
+	}
+	in += ` AND rowid NOT IN (SELECT rowid FROM event_search WHERE event_search MATCH ?)`
+	args = append(args, every)
+	hits, err := search.Find(ctx, db, search.Query{Table: "event_search", Text: query, In: in, Args: args, Limit: limit + 1, Offset: offset})
+	if err != nil || len(hits) == 0 {
+		return nil, false, err
+	}
+	if more = len(hits) > limit; more {
+		hits = hits[:limit]
+	}
+	found := []any{msc.SoftFailed.Unstable}
+	for _, h := range hits {
+		found = append(found, h.RowID)
+	}
+	rows, err := db.QueryContext(ctx, `SELECT rowid FROM event WHERE redacted_by IS NULL AND unsigned ->> ? IS NULL AND rowid IN (`+strings.Repeat("?,", len(hits)-1)+`?)`, found...)
+	if err != nil {
+		return nil, false, err
+	}
+	defer rows.Close()
+	shown := make(map[int64]bool, len(hits))
+	for rows.Next() {
+		var rowID int64
+		if err := rows.Scan(&rowID); err != nil {
+			return nil, false, err
+		}
+		shown[rowID] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, false, err
+	}
+	for _, h := range hits {
+		if shown[h.RowID] {
+			ids = append(ids, database.EventRowID(h.RowID))
+		}
+	}
+	return ids, more, nil
+}

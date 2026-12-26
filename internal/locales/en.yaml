@@ -2486,6 +2486,9 @@ globalSearchSortNewest:
 globalSearchSortRelevant:
   message: Most relevant
   description: Choice of that dropdown that lists first the messages that fit the search best.
+globalSearchPartialMatches:
+  message: Partial matches
+  description: Heading of the messages found that have only some of the words searched for, listed after those with every word.
 globalSearchPublicRoomsAction: Search public rooms…
 globalSearchPublicBadge: Public
 globalSearchTipServers: "Tip: Manage search servers in"

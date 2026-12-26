@@ -2249,6 +2249,7 @@ globalSearchSource: 搜索来源
 globalSearchSort: 排序
 globalSearchSortNewest: 最新
 globalSearchSortRelevant: 最相关
+globalSearchPartialMatches: 部分匹配
 globalSearchPublicRoomsAction: 搜索公开房间…
 globalSearchPublicBadge: 公开
 globalSearchTipServers: 提示：管理搜索服务器请前往
