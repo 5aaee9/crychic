@@ -2353,6 +2353,12 @@ msgRoomUpdates:
   message: "{count, plural, one {# room update} other {# room updates}}"
 msgExpandRoomUpdates: Expand room updates
 msgCollapseRoomUpdates: Collapse room updates
+msgDiagramShowAll:
+  message: Show All
+  description: Button under a diagram in a message that is too tall to show whole at first.
+msgDiagramShowLess:
+  message: Show Less
+  description: Button that folds a diagram shown whole back to its first part.
 msgHide: Hide
 msgRetryFailed: "Failed to retry: {err}"
 msgCancelFailed: "Failed to cancel: {err}"

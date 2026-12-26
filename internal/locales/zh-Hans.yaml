@@ -2108,6 +2108,8 @@ msgRoomUpdates:
   message: "{count, plural, other {# 条房间动态}}"
 msgExpandRoomUpdates: 展开房间动态
 msgCollapseRoomUpdates: 收起房间动态
+msgDiagramShowAll: 显示全部
+msgDiagramShowLess: 收起
 msgHide: 收起
 msgRetryFailed: "重试失败：{err}"
 msgCancelFailed: "取消失败：{err}"

@@ -30,9 +30,9 @@ func (a *App) detailsBio(cx *core.Scope, bio matrix.UserBio) core.Node {
 	p := a.roles()
 	var doc textview.Document
 	if strings.TrimSpace(bio.HTML) != "" {
-		doc = readableDocumentColors(rewriteDocumentLinks(mxhtml.Parse(bio.HTML)), p.View, p.Text)
+		doc = readableDocumentColors(displayDocument(mxhtml.Parse(bio.HTML)), p.View, p.Text)
 	} else {
-		doc = rewriteDocumentLinks(textview.ParseWith(bio.PlainText, textview.Options{NoHTML: true}))
+		doc = displayDocument(textview.ParseWith(bio.PlainText, textview.Options{NoHTML: true}))
 	}
 	hoveredLink := core.NewSignal(cx, "")
 	return a.adwLinkContextMenu(cx, textview.TextView{

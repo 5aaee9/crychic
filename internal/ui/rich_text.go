@@ -6,6 +6,10 @@ package ui
 import (
 	"strings"
 
+	"github.com/caelyreth/untie"
+	"github.com/firede/limu"
+	limudiagram "github.com/firede/limu/diagram"
+	"github.com/firede/limu/layout"
 	"github.com/nsgo-dev/nsgo-rich/diagram"
 	"github.com/nsgo-dev/nsgo-rich/formula"
 	"github.com/nsgo-dev/nsgo/base/textview"
@@ -13,10 +17,34 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/media"
 	"crychic/internal/mxhtml"
 	"crychic/internal/state"
+)
+
+const (
+	mermaidLanguage = "mermaid"
+	// diagramCollapsedHeight is how much of a taller diagram shows at first.
+	diagramCollapsedHeight core.Points = 360
+	// diagramMaxSide keeps a canvas within what every platform can back.
+	diagramMaxSide = 6000
+)
+
+// Anyone in a room can send a formula or a diagram, and the UI thread lays
+// them out, so these bound its work. A few hundred bytes of nested macros or
+// of nodes joined with & otherwise expand to thousands of parts.
+var (
+	formulaLimits = untie.Limits{
+		MaxSourceBytes:     8 << 10,
+		MaxMacroExpansions: 1_000,
+		MaxExpandedTokens:  20_000,
+	}
+	diagramLimits = limudiagram.Options{Limit: 8_000, MaxEdges: 300}
+	// diagramSeries orders identity colors for charts, whose neighbouring parts
+	// need hues further apart than neighbouring identities have.
+	diagramSeries = [8]int{0, 4, 3, 7, 9, 2, 6, 5}
 )
 
 // richTextPlugins returns the app-wide textview plugins for math formulas
@@ -24,40 +52,162 @@ import (
 // root scope via textview.Provide, every TextView in the app uses them.
 func (a *App) richTextPlugins() []textview.Plugin {
 	return []textview.Plugin{
-		formula.Plugin(),
-		{
-			CodeLanguage: "mermaid",
-			RenderCode: func(_ *core.Scope, code textview.CodeBlock) core.Node {
-				return diagram.View{
-					Source:     code.Code,
-					FontSize:   a.chatTextPt(uiPt(14)),
-					NoImages:   true,
-					NoLinks:    true,
-					ErrorStyle: core.Style{FontFamily: a.effectiveMonoFontFamily()},
-					ThemeFunc: func() *diagram.Theme {
-						p := a.roles()
-						return &diagram.Theme{
-							Background: p.View,
-							Text:       p.Text,
-							Muted:      p.TextMuted,
-							Line:       p.Border,
-							Surface:    p.Card,
-							SurfaceAlt: p.Fill,
-							Border:     p.Border,
-							Accent:     p.Accent,
-							Critical:   p.Danger,
-							Series: [8]core.Color{
-								p.Accent, p.Success, p.Warning, p.Danger,
-								p.Info, p.TextMuted, p.Identity[0], p.Identity[1],
-							},
-							Radius:      float32(uiPt(6)),
-							StrokeWidth: 1,
-						}
-					},
-				}
-			},
-		},
+		{RenderMath: a.renderFormula},
+		{CodeLanguage: mermaidLanguage, RenderCode: a.renderDiagram},
 	}
+}
+
+func (a *App) renderFormula(cx *core.Scope, m textview.Math) core.Node {
+	view := formula.View{
+		Source:     m.TeX,
+		Display:    m.Display,
+		ErrorStyle: core.Style{FontFamily: a.effectiveMonoFontFamily()},
+		TestID:     "formula",
+	}
+	if !m.Display {
+		return view
+	}
+	return startAligned(cx, view)
+}
+
+// renderDiagram draws a Mermaid diagram without the links and images its
+// source asks for: following them would open unchecked URLs and tell their
+// hosts who reads the message.
+func (a *App) renderDiagram(cx *core.Scope, code textview.CodeBlock) core.Node {
+	height := core.NewSignal(cx, core.Points(0))
+	expanded := core.NewSignal(cx, false)
+	// A slightly taller one shows whole, as the button would take the room saved.
+	tall := func() bool { return height.Get() > uiPt(diagramCollapsedHeight*4/3) }
+	return startAligned(cx, core.View{
+		Style: core.Style{AlignItems: core.AlignStart, Gap: uiPt(4)},
+		Children: []core.Node{
+			core.View{
+				// A press goes to the message, as on its text.
+				PointerEvents: core.PointerEventsNone,
+				StyleFunc: func() core.Style {
+					if !tall() || expanded.Get() {
+						return core.Style{}
+					}
+					return core.Style{Height: core.Pt(uiPt(diagramCollapsedHeight)), Overflow: core.Hidden}
+				},
+				Children: []core.Node{core.View{
+					Style:    core.Style{FlexShrink: core.NoShrink},
+					OnLayout: func(b core.Bounds) { height.Set(b.Size.Height) },
+					Children: []core.Node{core.Dynamic(func(*core.Scope) core.Node {
+						return diagram.View{
+							Source:     code.Code,
+							FontSize:   a.chatTextPt(uiPt(13)),
+							ThemeFunc:  a.diagramTheme,
+							NoLinks:    true,
+							NoImages:   true,
+							ErrorStyle: core.Style{FontFamily: a.effectiveMonoFontFamily()},
+							TestID:     "diagram",
+						}
+					})},
+				}},
+			},
+			core.Show{When: tall, Then: func(cx *core.Scope) core.Node {
+				return a.adwCompactButton(cx, func() string {
+					if expanded.Get() {
+						return locales.MsgDiagramShowLess(cx)
+					}
+					return locales.MsgDiagramShowAll(cx)
+				}, adwButtonFlat, func() { expanded.Set(!expanded.GetUntracked()) })
+			}},
+		},
+	})
+}
+
+func (a *App) diagramTheme() *diagram.Theme {
+	p := a.roles()
+	theme := &diagram.Theme{
+		Background: p.View,
+		Text:       p.Text,
+		Muted:      p.TextMuted,
+		Line:       p.TextSubtle,
+		Surface:    p.Card,
+		SurfaceAlt: p.Fill,
+		Border:     p.FillStronger,
+		Accent:     p.Accent,
+		Critical:   p.Danger,
+		Radius:     float32(uiPt(6)),
+	}
+	for i, identity := range diagramSeries {
+		theme.Series[i] = p.IdentityColor(identity)
+	}
+	return theme
+}
+
+// startAligned puts drawing, which a text view centers in its block, at the
+// block's start like the rest of a message.
+func startAligned(cx *core.Scope, drawing core.Node) core.Node {
+	blockWidth := textview.BlockWidth(cx)
+	return core.View{
+		StyleFunc: func() core.Style {
+			return core.Style{MinWidth: core.Pt(blockWidth()), AlignItems: core.AlignStart}
+		},
+		Children: []core.Node{drawing},
+	}
+}
+
+// displayDocument is doc as text views show it: links, pills and emoticons as
+// custom nodes, and formulas or diagrams that cannot be drawn safely as code.
+func displayDocument(doc textview.Document) textview.Document {
+	return undrawableAsCode(rewriteDocumentLinks(doc))
+}
+
+// undrawableAsCode shows the source of formulas and diagrams that have errors
+// or exceed their limits, rather than letting untrusted input stall layout.
+func undrawableAsCode(doc textview.Document) textview.Document {
+	return mapDocument(doc, undrawableInlinesAsCode, func(b textview.Block) textview.Block {
+		switch v := b.(type) {
+		case textview.Math:
+			if !drawableFormula(v.TeX, untie.Display) {
+				return textview.CodeBlock{Language: "latex", Code: v.TeX}
+			}
+		case textview.CodeBlock:
+			if strings.EqualFold(v.Language, mermaidLanguage) && !drawableDiagram(v.Code) {
+				// The language is what has the diagram plugin draw it.
+				v.Language = ""
+				return v
+			}
+		}
+		return b
+	})
+}
+
+func undrawableInlinesAsCode(inlines []textview.Inline) []textview.Inline {
+	return mapInlineTree(inlines, func(in textview.Inline, recurse func([]textview.Inline) []textview.Inline) []textview.Inline {
+		switch v := in.(type) {
+		case textview.Math:
+			if !drawableFormula(v.TeX, untie.Inline) {
+				return []textview.Inline{textview.Code{Code: v.TeX}}
+			}
+		case textview.Span:
+			v.Content = recurse(v.Content)
+			return []textview.Inline{v}
+		case textview.Spoiler:
+			v.Content = recurse(v.Content)
+			return []textview.Inline{v}
+		}
+		return []textview.Inline{in}
+	})
+}
+
+func drawableFormula(tex string, mode untie.Mode) bool {
+	return !untie.ParseTeX(tex, mode, untie.ParseOptions{Limits: formulaLimits}).HasErrors()
+}
+
+func drawableDiagram(source string) bool {
+	d, err := limu.Parse(source, diagramLimits)
+	if err != nil {
+		return false
+	}
+	scene, err := d.Layout(&layout.Options{NoLinks: true, NoImages: true})
+	if err != nil {
+		return false
+	}
+	return max(scene.Width, scene.Height) <= diagramMaxSide
 }
 
 // topicDocument parses a RoomTopic into a textview.Document using the same
@@ -65,9 +215,9 @@ func (a *App) richTextPlugins() []textview.Plugin {
 // MSC3765 HTML when present, otherwise Markdown (with raw HTML disabled).
 func topicDocument(topic matrix.RoomTopic, bg, fg core.Color) textview.Document {
 	if strings.TrimSpace(topic.HTML) != "" {
-		return readableDocumentColors(rewriteDocumentLinks(normalizeTopicDocument(mxhtml.Parse(topic.HTML))), bg, fg)
+		return readableDocumentColors(displayDocument(normalizeTopicDocument(mxhtml.Parse(topic.HTML))), bg, fg)
 	}
-	return rewriteDocumentLinks(normalizeTopicDocument(textview.ParseWith(topic.Plain, textview.Options{NoHTML: true})))
+	return displayDocument(normalizeTopicDocument(textview.ParseWith(topic.Plain, textview.Options{NoHTML: true})))
 }
 
 // inlinePreviewEmoji renders a compact custom emoji attachment inside a
@@ -307,7 +457,7 @@ func flattenDocument(doc textview.Document) textview.Document {
 // MessagePreview, falling back to plain text when no formatted HTML is present.
 func previewDocument(p state.MessagePreview, plain string, bg, fg core.Color) textview.Document {
 	if p.Kind == state.PreviewText && strings.TrimSpace(p.FormattedBody) != "" {
-		doc := flattenDocument(readableDocumentColors(rewriteDocumentLinks(mxhtml.Parse(p.FormattedBody)), bg, fg))
+		doc := flattenDocument(readableDocumentColors(displayDocument(mxhtml.Parse(p.FormattedBody)), bg, fg))
 		if len(doc.Blocks) > 0 {
 			return doc
 		}

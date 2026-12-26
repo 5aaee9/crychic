@@ -2433,7 +2433,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																return captionCachedDoc
 															}
 															if formatted {
-																captionCachedDoc = readableDocumentColors(rewriteDocumentLinks(mxhtml.Parse(src)), p.Sidebar, p.Text)
+																captionCachedDoc = readableDocumentColors(displayDocument(mxhtml.Parse(src)), p.Sidebar, p.Text)
 															} else {
 																captionCachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
 															}

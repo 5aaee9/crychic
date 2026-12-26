@@ -2108,6 +2108,8 @@ msgRoomUpdates:
   message: "{count, plural, other {# 條房間動態}}"
 msgExpandRoomUpdates: 展開房間動態
 msgCollapseRoomUpdates: 收起房間動態
+msgDiagramShowAll: 顯示全部
+msgDiagramShowLess: 收起
 msgHide: 收起
 msgRetryFailed: "重試失敗：{err}"
 msgCancelFailed: "取消失敗：{err}"

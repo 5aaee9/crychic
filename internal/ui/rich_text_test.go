@@ -225,3 +225,34 @@ func TestSidebarPreviewKeepsMathCutAfterRoomUpdate(t *testing.T) {
 		t.Fatalf("after room update: cut attachment became visible at %+v", el.Children[0].Bounds())
 	}
 }
+
+func TestUndrawableFormulasAndDiagramsFallBackToCode(t *testing.T) {
+	// Broken inline math falls back to inline code.
+	doc := displayDocument(mxhtml.Parse(`<p>Bad <span data-mx-maths="\frac{1">bad</span></p>`))
+	p := doc.Blocks[0].(textview.Paragraph)
+	var gotInlineCode bool
+	for _, in := range p.Content {
+		if c, ok := in.(textview.Code); ok && c.Code == `\frac{1` {
+			gotInlineCode = true
+		}
+	}
+	if !gotInlineCode {
+		t.Fatalf("broken inline math did not fall back to Code: %#v", p.Content)
+	}
+
+	// Broken display math falls back to a latex CodeBlock.
+	blockDoc := displayDocument(mxhtml.Parse(`<div data-mx-maths="\begin{matrix}">x</div>`))
+	cb, ok := blockDoc.Blocks[0].(textview.CodeBlock)
+	if !ok || cb.Language != "latex" || cb.Code != `\begin{matrix}` {
+		t.Fatalf("broken display math = %#v, want latex CodeBlock", blockDoc.Blocks[0])
+	}
+
+	// Invalid Mermaid diagram strips the "mermaid" language so it shows as plain code.
+	badDiagram := displayDocument(textview.Document{
+		Blocks: []textview.Block{textview.CodeBlock{Language: "mermaid", Code: "not a valid diagram !!!"}},
+	})
+	dcb, ok := badDiagram.Blocks[0].(textview.CodeBlock)
+	if !ok || dcb.Language != "" {
+		t.Fatalf("invalid mermaid block = %#v, want plain CodeBlock", badDiagram.Blocks[0])
+	}
+}

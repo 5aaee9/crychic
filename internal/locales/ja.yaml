@@ -2107,6 +2107,8 @@ msgViewUserDetails: ユーザーの詳細を表示
 msgRoomUpdates: "{count, plural, other {# 件のルーム更新}}"
 msgExpandRoomUpdates: ルーム更新を展開
 msgCollapseRoomUpdates: ルーム更新を折りたたむ
+msgDiagramShowAll: すべて表示
+msgDiagramShowLess: 折りたたむ
 msgHide: 非表示
 msgRetryFailed: "再試行に失敗しました：{err}"
 msgCancelFailed: "キャンセルに失敗しました：{err}"

@@ -1438,11 +1438,17 @@ func inlinePlainText(inlines []textview.Inline) string {
 }
 
 func mapDocumentInlines(doc textview.Document, mapInlines func([]textview.Inline) []textview.Inline) textview.Document {
-	doc.Blocks = mapBlocksInlines(doc.Blocks, mapInlines)
+	return mapDocument(doc, mapInlines, func(b textview.Block) textview.Block { return b })
+}
+
+// mapDocument maps the inline content of doc's blocks with mapInlines, and
+// each block that holds neither inline content nor blocks with mapLeaf.
+func mapDocument(doc textview.Document, mapInlines func([]textview.Inline) []textview.Inline, mapLeaf func(textview.Block) textview.Block) textview.Document {
+	doc.Blocks = mapBlocks(doc.Blocks, mapInlines, mapLeaf)
 	if len(doc.Footnotes) > 0 {
 		out := make([]textview.Footnote, len(doc.Footnotes))
 		for i, fn := range doc.Footnotes {
-			fn.Children = mapBlocksInlines(fn.Children, mapInlines)
+			fn.Children = mapBlocks(fn.Children, mapInlines, mapLeaf)
 			out[i] = fn
 		}
 		doc.Footnotes = out
@@ -1450,7 +1456,7 @@ func mapDocumentInlines(doc textview.Document, mapInlines func([]textview.Inline
 	return doc
 }
 
-func mapBlocksInlines(blocks []textview.Block, mapInlines func([]textview.Inline) []textview.Inline) []textview.Block {
+func mapBlocks(blocks []textview.Block, mapInlines func([]textview.Inline) []textview.Inline, mapLeaf func(textview.Block) textview.Block) []textview.Block {
 	if len(blocks) == 0 {
 		return blocks
 	}
@@ -1464,12 +1470,12 @@ func mapBlocksInlines(blocks []textview.Block, mapInlines func([]textview.Inline
 			b.Content = mapInlines(b.Content)
 			out[i] = b
 		case textview.Blockquote:
-			b.Children = mapBlocksInlines(b.Children, mapInlines)
+			b.Children = mapBlocks(b.Children, mapInlines, mapLeaf)
 			out[i] = b
 		case textview.List:
 			items := make([]textview.ListItem, len(b.Items))
 			for j, it := range b.Items {
-				it.Children = mapBlocksInlines(it.Children, mapInlines)
+				it.Children = mapBlocks(it.Children, mapInlines, mapLeaf)
 				items[j] = it
 			}
 			b.Items = items
@@ -1494,14 +1500,14 @@ func mapBlocksInlines(blocks []textview.Block, mapInlines func([]textview.Inline
 			out[i] = b
 		case textview.Details:
 			b.Summary = mapInlines(b.Summary)
-			b.Children = mapBlocksInlines(b.Children, mapInlines)
+			b.Children = mapBlocks(b.Children, mapInlines, mapLeaf)
 			out[i] = b
 		case textview.Custom:
-			b.Children = mapBlocksInlines(b.Children, mapInlines)
+			b.Children = mapBlocks(b.Children, mapInlines, mapLeaf)
 			b.Content = mapInlines(b.Content)
 			out[i] = b
 		default:
-			out[i] = blk
+			out[i] = mapLeaf(blk)
 		}
 	}
 	return out
