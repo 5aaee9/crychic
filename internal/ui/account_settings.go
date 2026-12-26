@@ -1047,33 +1047,24 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
 						StyleFunc: func() core.Style {
-							padLeft := uiPt(headerBackInset)
-							if s.app.verticalBar.holdsBack() {
-								padLeft = uiPt(16)
-							}
 							return core.Style{
 								Height:      core.Pt(uiPt(headerBarHeight)),
 								FlexShrink:  core.NoShrink,
 								Direction:   core.Row,
 								AlignItems:  core.AlignCenter,
 								Gap:         uiPt(6),
-								Padding:     core.Edges{Left: padLeft, Right: uiPt(16)},
+								Padding:     core.Edges{Left: uiPt(headerBackInset), Right: uiPt(16)},
 								Borders:     core.Edges{Bottom: 1},
 								BorderColor: s.app.roles().Hairline,
 							}
 						},
 						Children: []core.Node{
-							core.Show{
-								When: func() bool { return !s.app.verticalBar.holdsBack() },
-								Then: func(cx *core.Scope) core.Node {
-									return s.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string {
-										if s.compactShowPage.Get() {
-											return ""
-										}
-										return locales.CommonBack(cx)
-									}, nil, s.closePopup)
-								},
-							},
+							s.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string {
+								if s.compactShowPage.Get() {
+									return ""
+								}
+								return locales.CommonBack(cx)
+							}, nil, s.closePopup),
 							core.Text{
 								ContentFunc: func() string { return locales.SidebarAccountSettings(cx) },
 								MaxLines:    1,
@@ -1279,12 +1270,6 @@ func (s *settingsState) refreshControl(cx *core.Scope, when func() bool, loading
 }
 
 func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node {
-	arrow := func() bool {
-		if s.app.isMobileLayout() && s.app.verticalBar.holdsBack() {
-			return false
-		}
-		return compact || s.showSettingsSubpage()
-	}
 	settingsAnchorsKey.Provide(cx, &settingsAnchors{reveal: s.app.settingsReveal, flash: s.flash})
 	return core.View{
 		StyleFunc: func() core.Style {
@@ -1303,7 +1288,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 			core.View{
 				StyleFunc: func() core.Style {
 					padLeft := uiPt(core.Points(20))
-					if arrow() {
+					if compact || s.showSettingsSubpage() {
 						padLeft = uiPt(headerBackInset)
 					}
 					padRight := uiPt(core.Points(52))
@@ -1325,7 +1310,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), FlexGrow: 1, MinWidth: core.Pt(0)},
 						Children: []core.Node{
 							core.Show{
-								When: arrow,
+								When: func() bool { return compact || s.showSettingsSubpage() },
 								Then: func(cx *core.Scope) core.Node {
 									return s.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
 										if s.showPackPreview() {

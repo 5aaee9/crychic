@@ -198,32 +198,23 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			core.View{
 				StyleFunc: func() core.Style {
-					padLeft := uiPt(headerBackInset)
-					if a.verticalBar.holdsBack() {
-						padLeft = uiPt(16)
-					}
 					return core.Style{
 						Height:      core.Pt(uiPt(headerBarHeight)),
 						FlexShrink:  core.NoShrink,
 						Direction:   core.Row,
 						AlignItems:  core.AlignCenter,
 						Gap:         uiPt(8),
-						Padding:     core.Edges{Left: padLeft, Right: uiPt(16)},
+						Padding:     core.Edges{Left: uiPt(headerBackInset), Right: uiPt(16)},
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: a.roles().Hairline,
 					}
 				},
 				Children: []core.Node{
-					core.Show{
-						When: func() bool { return !a.verticalBar.holdsBack() },
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwIconButtonFunc(cx,
-								func() *core.SVG { return lucide.ArrowLeft() },
-								func() string { return locales.ThreadBack(cx) },
-								nil,
-								a.closeThread)
-						},
-					},
+					a.adwIconButtonFunc(cx,
+						func() *core.SVG { return lucide.ArrowLeft() },
+						func() string { return locales.ThreadBack(cx) },
+						nil,
+						a.closeThread),
 					core.Text{
 						ContentFunc: func() string { return locales.ThreadTitle(cx) },
 						MaxLines:    1,

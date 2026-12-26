@@ -606,10 +606,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 					t := past()
 					left, right := uiPt(core.Points(16)), uiPt(core.Points(52))
 					if a.isMobileLayout() {
-						right = uiPt(16)
-						if !a.verticalBar.holdsBack() {
-							left = uiPt(48)
-						}
+						left, right = uiPt(48), uiPt(16)
 					}
 					return core.Style{
 						Position:   core.Absolute,

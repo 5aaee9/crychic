@@ -847,7 +847,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.Show{
-						When: func() bool { return a.isSinglePane() && !a.verticalBar.holdsBack() },
+						When: a.isSinglePane,
 						Then: func(cx *core.Scope) core.Node {
 							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.InviteBackToRooms(cx) }, nil, func() {
 								a.activePane.Set(paneRooms)

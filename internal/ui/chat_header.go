@@ -205,7 +205,7 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room, enter
 				},
 				Children: []core.Node{
 					core.Show{
-						When: func() bool { return a.isSinglePane() && !a.verticalBar.holdsBack() },
+						When: a.isSinglePane,
 						Then: func(cx *core.Scope) core.Node {
 							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.ChatBackToRooms(cx) }, nil, func() { a.leaveChat() })
 						},
@@ -383,9 +383,6 @@ func (a *App) chatHeaderActions(cx *core.Scope, barWidth func() core.Points) cor
 		chrome := uiPt(headerBaseChrome)
 		if a.isSinglePane() {
 			chrome = uiPt(headerSinglePaneChrome)
-			if a.verticalBar.holdsBack() {
-				chrome -= uiPt(headerButtonSize + headerSinglePaneBackGap)
-			}
 		}
 		return headerShownActions(len(t.available.Get()), barWidth(), chrome)
 	})

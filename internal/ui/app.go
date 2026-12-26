@@ -1334,7 +1334,6 @@ func (a *App) rootContent(cx *core.Scope) core.Node {
 						}
 					},
 				},
-				a.workspaceBarBack(cx),
 				core.Dynamic(func(cx *core.Scope) core.Node {
 					_ = a.modalRev.Get()
 					return core.Untracked(cx, func() core.Node { return a.accountDialogs(cx) })

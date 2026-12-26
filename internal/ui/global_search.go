@@ -945,9 +945,6 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			pad := core.Edges{Left: uiPt(16), Right: uiPt(52), Top: uiPt(10), Bottom: uiPt(10)}
 			if a.isMobileLayout() {
 				pad = core.Edges{Left: uiPt(8), Right: uiPt(8), Top: uiPt(8), Bottom: uiPt(8)}
-				if a.verticalBar.holdsBack() {
-					pad.Left = uiPt(16)
-				}
 			}
 			return core.Style{
 				FlexShrink:  core.NoShrink,
@@ -964,12 +961,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			core.Show{
 				When: a.isMobileLayout,
 				Then: func(cx *core.Scope) core.Node {
-					return core.Show{
-						When: func() bool { return !a.verticalBar.holdsBack() },
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, closeDialog)
-						},
-					}
+					return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, closeDialog)
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.Icon{
