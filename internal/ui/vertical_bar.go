@@ -4,6 +4,8 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
@@ -96,7 +98,7 @@ func (a *App) barBack(when func() bool, label func() string, back func()) core.N
 					}
 					return st
 				},
-				Children: []core.Node{a.barBackButton(label, back)},
+				Children: []core.Node{a.barBackButton(cx, label, back)},
 			}
 		},
 	}
@@ -112,31 +114,53 @@ func (a *App) barBack(when func() bool, label func() string, back func()) core.N
 	}
 }
 
-// barBackButton is the round button itself, laid out by its parent.
-func (a *App) barBackButton(label func() string, back func()) core.Node {
+// barBackButton is the round button itself, laid out by its parent. It looks
+// and answers a press as the one in system apps does.
+func (a *App) barBackButton(cx *core.Scope, label func() string, back func()) core.Node {
+	held := core.NewSignal(cx, false)
 	return core.View{
-		TestID:    "vertical-bar-back",
-		LabelFunc: label,
-		Tooltip:   a.tooltipFunc(label),
-		OnPress:   func(core.PressEvent) { back() },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Width:          core.Pt(barBackSize),
-				Height:         core.Pt(barBackSize),
-				CornerRadius:   barBackSize / 2,
-				Background:     p.Fill,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: p.Hover.Over(p.Fill)},
-				Active:         &core.Style{Background: p.Active.Over(p.Fill)},
-			}
+		TestID:      "vertical-bar-back",
+		LabelFunc:   label,
+		Tooltip:     a.tooltipFunc(label),
+		OnPress:     func(core.PressEvent) { back() },
+		OnPressDown: func(core.PressEvent) { held.Set(true) },
+		OnPressUp:   func(core.PressEvent) { held.Set(false) },
+		Style: core.Style{
+			Width:            core.Pt(barBackSize),
+			Height:           core.Pt(barBackSize),
+			CornerRadius:     barBackSize / 2,
+			AlignItems:       core.AlignCenter,
+			JustifyContent:   core.JustifyCenter,
+			Cursor:           core.CursorPointer,
+			GlassEffect:      core.GlassRegular,
+			GlassInteractive: true,
 		},
 		Children: []core.Node{
 			core.Icon{
-				SVG:       lucide.ArrowLeft(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: 20, Color: a.roles().Text} },
+				Symbol: &core.Symbol{Name: "chevron.backward", Weight: core.FontWeightSemibold, Scale: core.SymbolScaleLarge},
+				SVG:    lucide.ChevronLeft(),
+				StyleFunc: func() core.Style {
+					st := core.Style{
+						// The system's does not grow with the text size.
+						FontSize: 17 / core.Points(cx.Env().FontScale()),
+						Color:    core.RGB(0x000000),
+						// A touch on the chevron is for the glass to answer.
+						PointerEvents: core.PointerEventsNone,
+						Transition: core.Transition{
+							Duration:   300 * time.Millisecond,
+							Easing:     core.Curve{X1: 0.34, Y1: 1.56, X2: 0.64, Y2: 1},
+							Properties: core.TransitionTransform | core.TransitionOpacity,
+						},
+					}
+					if a.isDark() {
+						st.Color = core.RGB(0xffffff)
+					}
+					if held.Get() {
+						// The glass swells by itself, but not what lies on it.
+						st.Transform.Scale, st.Opacity = 1.33, core.Alpha(0.6)
+					}
+					return st
+				},
 			},
 		},
 	}
