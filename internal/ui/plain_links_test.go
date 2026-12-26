@@ -12,7 +12,91 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
+	"crychic/internal/state"
 )
+
+func TestAutoSpacingToggle(t *testing.T) {
+	a, app := newUserPillTimelineApp(t,
+		&state.Message{EventID: "$plain", Sender: "@alice:example.org", MsgType: "m.text", Body: "用Go写"},
+		&state.Message{EventID: "$html", Sender: "@alice:example.org", MsgType: "m.text", Body: "版本2", FormattedBody: "<strong>版本2</strong>"},
+	)
+	app.Find("text:用Go写")
+	app.Find("text:版本2")
+	a.openSettingsTab("general")
+	app.Settle()
+	app.Press("role:switch Automatic spacing")
+	app.Settle()
+	a.settingsOpen.Set(false)
+	app.Settle()
+	if !a.prefsStore.Get().AutoSpacing {
+		t.Fatal("automatic spacing preference was not saved")
+	}
+	for _, selector := range []string{"text:用", "text:Go", "text:版本"} {
+		span := app.Span(selector)
+		_, end := span.ContentRange(app.Find(selector).Text)
+		if end == span.End {
+			t.Fatalf("missing trailing spacing on %s", selector)
+		}
+	}
+	if app.Span("text:写").Padded || app.Span("id:message-body >> text:2").Padded {
+		t.Fatal("unexpected spacing on the final span")
+	}
+	app.RightClick("text:Go")
+	app.Settle()
+	app.Press("text:Copy Text")
+	app.Settle()
+	if app.Clipboard != "用Go写" {
+		t.Fatalf("copied %q", app.Clipboard)
+	}
+	app.SelectTextRange("id:message-body >> nth=1", "text:版本", 1, "text:版本", len([]rune(app.Find("text:版本").Text)))
+	app.Key("mod+c")
+	if app.Clipboard != "本2" {
+		t.Fatalf("copied selection %q", app.Clipboard)
+	}
+	a.setAutoSpacing(false)
+	app.Settle()
+	app.Find("text:用Go写")
+	app.Find("text:版本2")
+}
+
+func TestMessageSpacingRuns(t *testing.T) {
+	for src, want := range map[string]string{
+		"用Go写版本2":                 "用 Go 写版本 2",
+		"かなAカナ2ㄅ":                 "かな A カナ 2 ㄅ",
+		"サーバーA コーヒー2":             "サーバー A コーヒー 2",
+		"全角ＡＢＣ中文ａｂｃ全角１２３":         "全角ＡＢＣ中文ａｂｃ全角１２３",
+		"中文café和e\u0301文":         "中文 café 和 e\u0301 文",
+		"温度-5°C 张三·李四":            "温度-5°C 张三·李四",
+		"한글ABC 3개 Go한국어2 한A ㄱ3": "한글ABC 3개 Go한국어2 한A ㄱ3",
+		"已有  spaces，😀中文。":         "已有  spaces，😀中文。",
+	} {
+		runs := messageSpacingRuns(src)
+		if strings.Join(runs, "") != src || strings.Join(runs, " ") != want {
+			t.Errorf("messageSpacingRuns(%q) = %q", src, runs)
+		}
+	}
+}
+
+func TestMessageBodyDocumentSpacing(t *testing.T) {
+	const url = "https://example.org/中文Go"
+	for _, tc := range []struct {
+		src       string
+		formatted bool
+		want      string
+	}{
+		{"用Go写 " + url, false, "用Go写 " + url},
+		{`<span data-mx-spoiler><strong>用Go写</strong></span> <code>中文Go</code> <a href="` + url + `">链接</a>`, true, "用Go写 中文Go 链接"},
+	} {
+		doc := messageBodyDocument(tc.src, tc.formatted, true, 0, 0)
+		content := doc.Blocks[0].(textview.Paragraph).Content
+		if got := inlinePlainText(content); got != tc.want {
+			t.Errorf("text = %q, want %q", got, tc.want)
+		}
+		if link := content[len(content)-1].(textview.Custom); link.Attributes["url"] != url {
+			t.Errorf("link = %+v", link)
+		}
+	}
+}
 
 func plainTextLinkURLs(body string) []string {
 	var out []string

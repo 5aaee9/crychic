@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"crychic/internal/matrix/media"
 
@@ -24,6 +25,7 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxlink"
 	"crychic/internal/mediacodec"
+	"crychic/internal/mxhtml"
 	"crychic/internal/state"
 	"crychic/internal/theme"
 )
@@ -1299,6 +1301,70 @@ func emoteTemplateInlines(s string, actor emoteActor) []textview.Inline {
 		out = append(out, textview.Text{Text: after})
 	}
 	return out
+}
+
+// Split the original text so padding adds visual space without changing copied text.
+func messageSpacingRuns(src string) []string {
+	var runs []string
+	var prevCJK, prevLatin bool
+	start := 0
+	for i, r := range src {
+		if unicode.Is(unicode.Mn, r) {
+			continue
+		}
+		cjk := r == 'ー' || unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Bopomofo)
+		fullwidth := 'Ａ' <= r && r <= 'Ｚ' || 'ａ' <= r && r <= 'ｚ'
+		latin := !fullwidth && unicode.Is(unicode.Latin, r) || r >= '0' && r <= '9'
+		if prevCJK && latin || prevLatin && cjk {
+			runs = append(runs, src[start:i])
+			start = i
+		}
+		prevCJK, prevLatin = cjk, latin
+	}
+	return append(runs, src[start:])
+}
+
+func (a *App) spacedMessageSpan(text string) core.Span {
+	return core.Span{Content: text, Style: core.Style{Padding: core.Edges{Right: a.chatTextPt(uiPt(3.5))}}}
+}
+
+func messageBodyDocument(src string, formatted, autoSpacing bool, bg, fg core.Color) textview.Document {
+	var doc textview.Document
+	if formatted {
+		doc = displayDocument(mxhtml.Parse(src))
+	} else {
+		doc = rewriteDocumentLinks(plainTextLinksDocument(src))
+	}
+	if autoSpacing {
+		doc = mapDocumentInlines(doc, spaceMessageInlines)
+	}
+	if formatted {
+		return readableDocumentColors(doc, bg, fg)
+	}
+	return doc
+}
+
+func spaceMessageInlines(inlines []textview.Inline) []textview.Inline {
+	return mapInlineTree(inlines, func(in textview.Inline, recurse func([]textview.Inline) []textview.Inline) []textview.Inline {
+		switch v := in.(type) {
+		case textview.Text:
+			runs := messageSpacingRuns(v.Text)
+			last := len(runs) - 1
+			out := make([]textview.Inline, len(runs))
+			for i, run := range runs[:last] {
+				out[i] = textview.Custom{Name: "spaced_text", Text: run}
+			}
+			out[last] = textview.Text{Text: runs[last]}
+			return out
+		case textview.Span:
+			v.Content = recurse(v.Content)
+			return []textview.Inline{v}
+		case textview.Spoiler:
+			v.Content = recurse(v.Content)
+			return []textview.Inline{v}
+		}
+		return []textview.Inline{in}
+	})
 }
 
 // plainTextLinksDocument turns a plain-text message containing http(s) URLs into

@@ -356,6 +356,10 @@ func (a *App) setNameDisambiguation(on bool) {
 	a.savePrefs(func(p *config.Preferences) { p.NoNameDisambiguation = !on })
 }
 
+func (a *App) setAutoSpacing(on bool) {
+	a.savePrefs(func(p *config.Preferences) { p.AutoSpacing = on })
+}
+
 func (a *App) setShowJoinLeaves(show bool) {
 	a.savePrefs(func(p *config.Preferences) { p.HideJoinLeaves = !show })
 }

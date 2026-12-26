@@ -244,6 +244,8 @@ type Preferences struct {
 	// NoNameDisambiguation stops showing the user ID beside a display name
 	// that another member of the room shares.
 	NoNameDisambiguation bool `json:"no_name_disambiguation,omitzero"`
+	// AutoSpacing adds visual spacing to displayed messages without changing their text.
+	AutoSpacing bool `json:"auto_spacing,omitzero"`
 	// HideJoinLeaves leaves members joining and leaving out of timelines and
 	// room previews.
 	HideJoinLeaves bool `json:"hide_join_leaves,omitzero"`

@@ -272,6 +272,17 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 					),
 					"settings-name-disambiguation",
 				), func() string { return locales.SettingsNameDisambiguation(cx) }),
+				s.app.lockableSwitch(cx, "chat.auto_spacing", withTestID(
+					s.app.adwSwitchRowFunc(
+						cx,
+						func() string { return locales.SettingsAutoSpacing(cx) },
+						func() string { return locales.SettingsAutoSpacingDesc(cx) },
+						s.app.autoSpacing.Get,
+						nil,
+						s.app.setAutoSpacing,
+					),
+					"settings-auto-spacing",
+				), func() string { return locales.SettingsAutoSpacing(cx) }),
 				s.app.lockableSwitch(cx, "chat.join_leaves", withTestID(
 					s.app.adwSwitchRowFunc(
 						cx,

@@ -108,6 +108,7 @@ type App struct {
 	language                         *core.Memo[string]
 	sendKey                          *core.Memo[config.SendKeyMode]
 	publicRoomSearch                 *core.Memo[config.PublicRoomSearchMode]
+	autoSpacing                      *core.Memo[bool]
 	nameDisambiguation               *core.Memo[bool]
 	showJoinLeaves                   *core.Memo[bool]
 	interfaceScale                   *core.Memo[int]

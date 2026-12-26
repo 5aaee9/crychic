@@ -498,6 +498,8 @@ settingsPublicRoomSearchServer: サーバー
 settingsPublicRoomSearchLocal: ローカル
 settingsNameDisambiguation: 重複する名前を区別
 settingsNameDisambiguationDesc: 他のメンバーと重複する表示名の横にユーザー ID を表示します。
+settingsAutoSpacing: 文字間隔の自動調整
+settingsAutoSpacingDesc: メッセージの表示時に、中国語や日本語の文字と英数字の間に適度な余白を設けます。
 settingsShowJoinLeaves: 参加と退出を表示
 settingsShowJoinLeavesDesc: 招待、キック、BAN は引き続き表示されます。
 settingsTabInterface: インターフェース

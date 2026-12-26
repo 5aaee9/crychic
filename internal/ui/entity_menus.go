@@ -1218,6 +1218,9 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 // link tells hoveredLink, when set, whether the pointer is on it, for the
 // context menu around the text.
 func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *state.Message, hoveredLink *core.Signal[string]) core.Span {
+	if c.Name == "spaced_text" {
+		return a.spacedMessageSpan(c.Text)
+	}
 	textScale := func() float32 {
 		if msgAt == nil {
 			return 1

@@ -59,6 +59,7 @@ func deviceSettingList() []Setting {
 		enumKey("chat.public_room_search", func(p *devPrefs) *PublicRoomSearchMode { return &p.PublicRoomSearch }, nil,
 			ch("server", PublicRoomSearchServer), ch("local", PublicRoomSearchLocal)),
 		notKey("chat.name_disambiguation", func(p *devPrefs) *bool { return &p.NoNameDisambiguation }),
+		boolKey("chat.auto_spacing", func(p *devPrefs) *bool { return &p.AutoSpacing }),
 		notKey("chat.join_leaves", func(p *devPrefs) *bool { return &p.HideJoinLeaves }),
 
 		rangeKey("storage.media_cache_mb", func(p *devPrefs) *int { return &p.MediaCacheMB }, 128, 8192, 1, MediaCacheUnlimited),

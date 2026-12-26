@@ -488,6 +488,8 @@ settingsPublicRoomSearchServer: 伺服器
 settingsPublicRoomSearchLocal: 本機
 settingsNameDisambiguation: 區分重名使用者
 settingsNameDisambiguationDesc: 名稱與其他成員相同時，在旁邊顯示使用者 ID
+settingsAutoSpacing: 自動調整混排間距
+settingsAutoSpacingDesc: 顯示訊息時，在中文、日文與英文字母或數字之間加入適當間距
 settingsShowJoinLeaves: 顯示加入和離開
 settingsShowJoinLeavesDesc: 邀請、移出和封禁仍會顯示
 settingsTabInterface: 介面

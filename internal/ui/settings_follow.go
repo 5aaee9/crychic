@@ -39,6 +39,7 @@ func (a *App) initPrefs(cx *core.Scope) {
 	a.sendKey = prefMemo(cx, a, func(p config.Preferences) config.SendKeyMode { return p.SendKey })
 	a.publicRoomSearch = prefMemo(cx, a, func(p config.Preferences) config.PublicRoomSearchMode { return p.PublicRoomSearch })
 	a.nameDisambiguation = prefMemo(cx, a, func(p config.Preferences) bool { return !p.NoNameDisambiguation })
+	a.autoSpacing = prefMemo(cx, a, func(p config.Preferences) bool { return p.AutoSpacing })
 	a.showJoinLeaves = prefMemo(cx, a, func(p config.Preferences) bool { return !p.HideJoinLeaves })
 	a.interfaceScale = prefMemo(cx, a, func(p config.Preferences) int { return p.InterfaceScale })
 	a.chatTextScale = prefMemo(cx, a, func(p config.Preferences) int { return p.ChatTextScale })

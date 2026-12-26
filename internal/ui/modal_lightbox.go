@@ -28,7 +28,6 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/mediacodec"
-	"crychic/internal/mxhtml"
 	"crychic/internal/state"
 )
 
@@ -97,10 +96,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	}
 	captionHighlighter := highlight.New(cx)
 	var (
-		captionCachedReady, captionCachedFormatted bool
-		captionCachedSrc                           string
-		captionCachedBG, captionCachedText         core.Color
-		captionCachedDoc                           textview.Document
+		captionCachedReady, captionCachedFormatted, captionCachedSpacing bool
+		captionCachedSrc                                                 string
+		captionCachedBG, captionCachedText                               core.Color
+		captionCachedDoc                                                 textview.Document
 	)
 
 	// Image editor state (crop, draw with colors, rotate 90°, undo)
@@ -2429,15 +2428,13 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																src = t.FormattedCaption
 															}
 															p := a.roles()
-															if captionCachedReady && captionCachedFormatted == formatted && captionCachedSrc == src && captionCachedBG == p.Sidebar && captionCachedText == p.Text {
+															spacing := a.autoSpacing.Get()
+															if captionCachedReady && captionCachedSpacing == spacing && captionCachedFormatted == formatted && captionCachedSrc == src && captionCachedBG == p.Sidebar && captionCachedText == p.Text {
 																return captionCachedDoc
 															}
-															if formatted {
-																captionCachedDoc = readableDocumentColors(displayDocument(mxhtml.Parse(src)), p.Sidebar, p.Text)
-															} else {
-																captionCachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
-															}
+															captionCachedDoc = messageBodyDocument(src, formatted, spacing, p.Sidebar, p.Text)
 															captionCachedReady, captionCachedFormatted, captionCachedSrc = true, formatted, src
+															captionCachedSpacing = spacing
 															captionCachedBG, captionCachedText = p.Sidebar, p.Text
 															return captionCachedDoc
 														},

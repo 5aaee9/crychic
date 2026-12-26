@@ -272,6 +272,10 @@
       ],
       "type": "integer"
     },
+    "chat.auto_spacing": {
+      "default": false,
+      "type": "boolean"
+    },
     "chat.image_scale": {
       "default": 100,
       "maximum": 200,
@@ -700,6 +704,9 @@
     "chat": {
       "additionalProperties": false,
       "properties": {
+        "auto_spacing": {
+          "$ref": "#/$defs/chat.auto_spacing"
+        },
         "image_scale": {
           "$ref": "#/$defs/chat.image_scale"
         },
@@ -723,6 +730,9 @@
         }
       },
       "type": "object"
+    },
+    "chat.auto_spacing": {
+      "$ref": "#/$defs/chat.auto_spacing"
     },
     "chat.image_scale": {
       "$ref": "#/$defs/chat.image_scale"
