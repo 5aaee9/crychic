@@ -434,6 +434,16 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		},
 	})
 
+	canGoBack := func() bool {
+		if isAdding() {
+			return true
+		}
+		if isVerifying() {
+			return verifyBy.Get() == verifyRecoveryKey && verification.Get().Phase == state.VerificationIdle
+		}
+		return loginInfo.Get() != nil
+	}
+
 	return core.View{
 		StyleFunc: func() core.Style {
 			return core.Style{
@@ -448,30 +458,33 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			setupBackdrop(a.roles),
+			a.barBack(
+				// The page stays while it slides out, but no longer leads anywhere.
+				func() bool { return canGoBack() && (!openedForAdd || a.addingAccount.Get()) },
+				func() string { return locales.CommonBack(cx) },
+				func() { goBack() }),
 
 			// Flat AdwHeaderBar: Back button aligned at (8, 8), theme toggle on the right
 			core.View{
-				Style: core.Style{
-					Height:         core.Pt(uiPt(headerBarHeight)),
-					Direction:      core.Row,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifySpaceBetween,
-					Padding:        edgesXY(uiPt(headerBackInset), 0),
+				StyleFunc: func() core.Style {
+					pad := edgesXY(uiPt(headerBackInset), 0)
+					if a.verticalBar.holdsBack() {
+						pad.Left = uiPt(16)
+					}
+					return core.Style{
+						Height:         core.Pt(uiPt(headerBarHeight)),
+						Direction:      core.Row,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifySpaceBetween,
+						Padding:        pad,
+					}
 				},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)},
 						Children: []core.Node{
 							core.Show{
-								When: func() bool {
-									if isAdding() {
-										return true
-									}
-									if isVerifying() {
-										return verifyBy.Get() == verifyRecoveryKey && verification.Get().Phase == state.VerificationIdle
-									}
-									return loginInfo.Get() != nil
-								},
+								When: func() bool { return canGoBack() && !a.verticalBar.holdsBack() },
 								Then: func(cx *core.Scope) core.Node {
 									return withTestID(
 										a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {

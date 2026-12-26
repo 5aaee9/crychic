@@ -3,14 +3,31 @@
 
 package ui
 
-import "github.com/nsgo-dev/nsgo/core"
+import (
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+
+	"crychic/internal/locales"
+)
 
 // verticalBar is the strip down one side of an iPhone Duo that holds the
-// clock and the signal. The safe area keeps content out of it.
+// clock and the signal. The safe area keeps content out of it, and apps put
+// their back button in it, below the clock.
 type verticalBar struct {
 	// width is what the strip takes of the window, 0 without one.
 	width *core.Memo[core.Points]
+	// back is the corner of the back button in the window, zero while unknown.
+	back *core.Signal[core.Point]
 }
+
+// barBackSize is the diameter of a system app's back button in the strip,
+// which does not grow with the interface scale.
+const barBackSize core.Points = 48
+
+// followBarBack reports where the back button goes in the strip on edge, now
+// and whenever the system moves it, until stop. It is nil where no system has
+// such a strip. Tests replace it.
+var followBarBack = systemBarBack
 
 func (b *verticalBar) init(cx *core.Scope) {
 	env := cx.Env()
@@ -21,6 +38,27 @@ func (b *verticalBar) init(cx *core.Scope) {
 		safe := env.SafeArea()
 		return safe.Left + safe.Right
 	})
+	b.back = core.NewSignal(cx, core.Point{})
+	if followBarBack == nil {
+		return
+	}
+
+	var followed core.VerticalBarEdge
+	stop := func() {}
+	cx.Cleanup(func() { stop() })
+	cx.Effect(func() {
+		// A window has no strip while it folds or unfolds, then the same one.
+		edge := env.VerticalBarEdge()
+		if edge == core.VerticalBarUnspecified || edge == followed {
+			return
+		}
+		stop()
+		followed = edge
+		b.back.Set(core.Point{})
+		stop = followBarBack(edge, func(at core.Point) {
+			cx.Post(func() { b.back.Set(at) })
+		})
+	})
 }
 
 // taken is how much of the window the strip takes from the content.
@@ -29,4 +67,148 @@ func (b *verticalBar) taken() core.Points {
 		return 0
 	}
 	return b.width.Get()
+}
+
+// holdsBack reports whether the back button goes in the strip. Pages keep
+// their own until the system says where.
+func (b *verticalBar) holdsBack() bool {
+	return b.taken() > 0 && b.back.Get() != core.Point{}
+}
+
+// barBack puts the way back from the page in front in the strip while when
+// holds. It lies over the window, so the page need not reach there.
+func (a *App) barBack(when func() bool, label func() string, back func()) core.Node {
+	if followBarBack == nil {
+		return nil
+	}
+	button := core.Presence{
+		When: func() bool { return a.verticalBar.holdsBack() && when() },
+		Then: func(cx *core.Scope) core.Node {
+			enter, leave := core.FadeIn.Spec(), core.FadeOut.Spec()
+			enter.Timing.Duration, leave.Timing.Duration = navSlideDuration, navSlideDuration
+			fade := core.NewMotion(cx, &enter)
+			fade.Exit(leave)
+			return core.View{
+				StyleFunc: func() core.Style {
+					st := core.Style{Animated: fade.Style()}
+					if !cx.Present() {
+						st.PointerEvents = core.PointerEventsNone
+					}
+					return st
+				},
+				Children: []core.Node{a.barBackButton(label, back)},
+			}
+		},
+	}
+	// Overlays and dialogs stack in the order they appear. This one stays, so
+	// a dialog covers the button even when the strip comes after the dialog.
+	return core.Overlay{
+		PointerEvents: core.PointerEventsBoxNone,
+		StyleFunc: func() core.Style {
+			at := a.verticalBar.back.Get()
+			return core.Style{Left: core.Pt(at.X), Top: core.Pt(at.Y)}
+		},
+		Children: []core.Node{button},
+	}
+}
+
+// barBackButton is the round button itself, laid out by its parent.
+func (a *App) barBackButton(label func() string, back func()) core.Node {
+	return core.View{
+		TestID:    "vertical-bar-back",
+		LabelFunc: label,
+		Tooltip:   a.tooltipFunc(label),
+		OnPress:   func(core.PressEvent) { back() },
+		StyleFunc: func() core.Style {
+			p := a.roles()
+			return core.Style{
+				Width:          core.Pt(barBackSize),
+				Height:         core.Pt(barBackSize),
+				CornerRadius:   barBackSize / 2,
+				Background:     p.Fill,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: p.Hover.Over(p.Fill)},
+				Active:         &core.Style{Background: p.Active.Over(p.Fill)},
+			}
+		},
+		Children: []core.Node{
+			core.Icon{
+				SVG:       lucide.ArrowLeft(),
+				StyleFunc: func() core.Style { return core.Style{FontSize: 20, Color: a.roles().Text} },
+			},
+		},
+	}
+}
+
+// workspacePage is a page of the workspace that another one precedes.
+type workspacePage uint8
+
+const (
+	workspaceRoot workspacePage = iota
+	workspaceChat
+	workspaceThread
+	workspaceInvite
+)
+
+// pageInFront returns the page a back button in the workspace leaves.
+func (a *App) pageInFront() workspacePage {
+	if !a.workspaceShown() || a.addingAccount.Get() {
+		return workspaceRoot
+	}
+	single := a.isSinglePane()
+	if single && a.activePane.Get() != paneChat {
+		return workspaceRoot
+	}
+	switch {
+	case a.selectedInvite.Get() != "":
+		// Beside the room list, an invite covers the open room, if any.
+		if single || a.selectedRoom.Get() != "" {
+			return workspaceInvite
+		}
+	case a.threadPageOpen():
+		return workspaceThread
+	case single:
+		return workspaceChat
+	}
+	return workspaceRoot
+}
+
+// workspaceBarBack is the workspace's back button in the strip, which does
+// what the arrows in the headers of its pages do elsewhere.
+func (a *App) workspaceBarBack(cx *core.Scope) core.Node {
+	page := core.NewMemo(cx, a.pageInFront)
+	return a.barBack(
+		func() bool { return page.Get() != workspaceRoot },
+		func() string {
+			switch page.Get() {
+			case workspaceThread:
+				return locales.ThreadBack(cx)
+			case workspaceChat, workspaceInvite:
+				if a.isSinglePane() {
+					return locales.ChatBackToRooms(cx)
+				}
+			}
+			return locales.CommonBack(cx)
+		},
+		func() {
+			switch page.GetUntracked() {
+			case workspaceThread:
+				a.closeThread()
+			case workspaceInvite:
+				if a.isSinglePane() {
+					// The page keeps its content while it slides out.
+					a.activePane.Set(paneRooms)
+				} else {
+					a.leaveChatOrInvite()
+				}
+			case workspaceChat:
+				if !a.leaveChat() {
+					// The room was left while the list was beside it.
+					a.activePane.Set(paneRooms)
+				}
+			}
+		},
+	)
 }
