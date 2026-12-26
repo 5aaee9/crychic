@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Writes changed=true to $GITHUB_OUTPUT when HEAD gives flake consumers or publishers
-# anything the published canary commit does not, and changed=false otherwise.
+# Writes changed=true to $GITHUB_OUTPUT when HEAD contains the published canary commit and gives
+# flake consumers or publishers anything it does not, and changed=false otherwise.
 # Outputs are read from and written to $GATE_CACHE/<commit>.json, so a commit is evaluated once.
 set -euo pipefail
 
@@ -15,9 +15,15 @@ decide() {
   exit 0
 }
 
-[[ ${FORCE:-false} != true ]] || decide true "forced"
 base=$(git rev-parse --verify --quiet "$base_ref^{commit}") || decide true "$base_ref does not exist yet"
 head=$(git rev-parse HEAD)
+if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
+  echo "::error::the gate needs the full history to check that HEAD contains $base_ref"
+  exit 1
+fi
+# Canary only moves forward, so a run that a newer Canary superseded publishes nothing, even when forced.
+git merge-base --is-ancestor "$base" "$head" || decide false "HEAD does not contain $base"
+[[ ${FORCE:-false} != true ]] || decide true "forced"
 [[ $base != "$head" ]] || decide false "HEAD is already on $base_ref"
 # Workflows and actions run outside Nix, so their changes are not visible in output paths.
 [[ -z $(git diff --name-only "$base" HEAD -- .github) ]] || decide true ".github changed since $base"

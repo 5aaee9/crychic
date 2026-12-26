@@ -1,0 +1,49 @@
+name: Gate
+description: Decide whether HEAD should be published as a Canary. Needs Nix.
+inputs:
+  force:
+    description: Publish even if no output changed since the canary branch.
+    default: "false"
+outputs:
+  changed:
+    description: Whether HEAD should be published as a Canary.
+    value: ${{ steps.gate.outputs.changed }}
+  base:
+    description: The canary commit HEAD was compared with, empty before the first Canary.
+    value: ${{ steps.canary.outputs.sha }}
+runs:
+  using: composite
+  steps:
+    # The gate checks that HEAD contains the canary commit, so it needs the history.
+    - id: canary
+      shell: bash
+      run: |
+        if [[ $(git rev-parse --is-shallow-repository) == true ]]; then
+          git fetch --quiet --unshallow origin
+        fi
+        if git ls-remote --exit-code --heads origin canary >/dev/null; then
+          git fetch --quiet origin +refs/heads/canary:refs/remotes/origin/canary
+          echo "sha=$(git rev-parse origin/canary)" >>"$GITHUB_OUTPUT"
+        fi
+    # Each run stores its own outputs, so a later gate evaluates only commits no earlier gate did.
+    - if: steps.canary.outputs.sha
+      uses: actions/cache/restore@v6
+      with:
+        path: gate-cache/${{ steps.canary.outputs.sha }}.json
+        key: gate-${{ steps.canary.outputs.sha }}-${{ hashFiles('scripts/ci/outputs.nix') }}
+    - id: head
+      uses: actions/cache/restore@v6
+      with:
+        path: gate-cache/${{ github.sha }}.json
+        key: gate-${{ github.sha }}-${{ hashFiles('scripts/ci/outputs.nix') }}
+    - id: gate
+      shell: bash
+      env:
+        FORCE: ${{ inputs.force }}
+        GATE_CACHE: gate-cache
+      run: scripts/ci/gate
+    - if: steps.head.outputs.cache-hit != 'true' && hashFiles(format('gate-cache/{0}.json', github.sha)) != ''
+      uses: actions/cache/save@v6
+      with:
+        path: gate-cache/${{ github.sha }}.json
+        key: gate-${{ github.sha }}-${{ hashFiles('scripts/ci/outputs.nix') }}
