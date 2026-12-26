@@ -39,6 +39,7 @@ func TestUnrenderableText(t *testing.T) {
 		{"code block", "m.text", "", "<pre><code>x</code></pre>", false},
 		{"list", "m.text", "", "<ul><li></li></ul>", false},
 		{"math", "m.text", "", `<span data-mx-maths="x^2"><code>x^2</code></span>`, false},
+		{"math with an outside image", "m.text", "", `<div data-mx-maths="x^2"><img src="https://example.org/a.png"></div>`, false},
 		{"plain body", "m.text", "hello", "", false},
 		{"image message", "m.image", "", "", false},
 		{"file caption", "m.file", "", `<img src="https://example.org/a.png">`, false},

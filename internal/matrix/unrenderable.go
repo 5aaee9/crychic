@@ -8,6 +8,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"maunium.net/go/mautrix/event"
+
+	"crychic/internal/mxhtml"
 )
 
 // unrenderableText reports whether a text, notice or emote message would
@@ -21,7 +23,7 @@ func unrenderableText(msgType, body, formattedBody string) bool {
 		return false
 	}
 	if formattedBody != "" {
-		return !blocksShow(textview.ParseHTML(formattedBody).Blocks)
+		return !blocksShow(mxhtml.Parse(formattedBody).Blocks)
 	}
 	return strings.TrimSpace(body) == ""
 }

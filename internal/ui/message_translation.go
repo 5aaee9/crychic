@@ -9,13 +9,13 @@ import (
 	"maps"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/mxhtml"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
@@ -523,14 +523,14 @@ func isTranslationModelRequired(err error) bool {
 
 func translatedPlainText(text string, format translation.TextFormat) string {
 	if format == translation.TextHTML {
-		return textview.ParseHTML(text).PlainText()
+		return mxhtml.Parse(text).PlainText()
 	}
 	return text
 }
 
 func translatedMarkdown(text string, format translation.TextFormat) string {
 	if format == translation.TextHTML {
-		return markdownDisplayDocument(textview.ParseHTML(text)).Markdown()
+		return markdownDisplayDocument(mxhtml.Parse(text)).Markdown()
 	}
 	return text
 }

@@ -8,6 +8,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/mxhtml"
 	"crychic/internal/state"
 	"errors"
 	"strconv"
@@ -29,7 +30,7 @@ func (a *App) detailsBio(cx *core.Scope, bio matrix.UserBio) core.Node {
 	p := a.roles()
 	var doc textview.Document
 	if strings.TrimSpace(bio.HTML) != "" {
-		doc = readableDocumentColors(rewriteDocumentLinks(parseMatrixHTML(bio.HTML)), p.View, p.Text)
+		doc = readableDocumentColors(rewriteDocumentLinks(mxhtml.Parse(bio.HTML)), p.View, p.Text)
 	} else {
 		doc = rewriteDocumentLinks(textview.ParseWith(bio.PlainText, textview.Options{NoHTML: true}))
 	}

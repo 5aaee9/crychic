@@ -24,6 +24,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxhtml"
 	"crychic/internal/state"
 )
 
@@ -65,7 +66,7 @@ func messageLinks(m *state.Message) []string {
 		if !strings.Contains(m.FormattedBody, "http") {
 			return nil
 		}
-		doc = textview.ParseHTML(m.FormattedBody)
+		doc = mxhtml.Parse(m.FormattedBody)
 	} else {
 		if !strings.Contains(m.Body, "http") {
 			return nil

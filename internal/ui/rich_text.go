@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"bytes"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo-rich/diagram"
@@ -12,12 +11,11 @@ import (
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	"golang.org/x/net/html"
-	"golang.org/x/net/html/atom"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/media"
+	"crychic/internal/mxhtml"
 	"crychic/internal/state"
 )
 
@@ -62,83 +60,12 @@ func (a *App) richTextPlugins() []textview.Plugin {
 	}
 }
 
-// parseMatrixHTML parses Matrix formatted_body HTML into a textview.Document,
-// translating Matrix MSC2191 display math (<div data-mx-maths="...">) into
-// MathML with a TeX annotation so textview.ParseHTML produces a block Math
-// node. Inline <span data-mx-maths="..."> is handled in matrixSpanInline.
-func parseMatrixHTML(src string) textview.Document {
-	if !strings.Contains(strings.ToLower(src), "data-mx-maths") {
-		return textview.ParseHTML(src)
-	}
-	return textview.ParseHTML(rewriteMatrixDisplayMathHTML(src))
-}
-
-func rewriteMatrixDisplayMathHTML(src string) string {
-	ctx := &html.Node{Type: html.ElementNode, DataAtom: atom.Body, Data: "body"}
-	nodes, err := html.ParseFragment(strings.NewReader(src), ctx)
-	if err != nil {
-		return src
-	}
-	changed := false
-	var walk func(*html.Node)
-	walk = func(n *html.Node) {
-		if n.Type == html.ElementNode && strings.EqualFold(n.Data, "div") {
-			if tex, ok := htmlAttrValue(n, "data-mx-maths"); ok {
-				if tex = strings.TrimSpace(tex); tex != "" {
-					n.Data = "math"
-					n.DataAtom = atom.Math
-					n.Attr = []html.Attribute{{Key: "display", Val: "block"}}
-					for c := n.FirstChild; c != nil; {
-						next := c.NextSibling
-						n.RemoveChild(c)
-						c = next
-					}
-					ann := &html.Node{
-						Type: html.ElementNode,
-						Data: "annotation",
-						Attr: []html.Attribute{{Key: "encoding", Val: "application/x-tex"}},
-					}
-					ann.AppendChild(&html.Node{Type: html.TextNode, Data: tex})
-					n.AppendChild(ann)
-					changed = true
-					return
-				}
-			}
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			walk(c)
-		}
-	}
-	for _, n := range nodes {
-		walk(n)
-	}
-	if !changed {
-		return src
-	}
-	var buf bytes.Buffer
-	for _, n := range nodes {
-		if err := html.Render(&buf, n); err != nil {
-			return src
-		}
-	}
-	return buf.String()
-}
-
-func htmlAttrValue(n *html.Node, key string) (string, bool) {
-	for _, a := range n.Attr {
-		if strings.EqualFold(a.Key, key) {
-			return a.Val, true
-		}
-	}
-	return "", false
-}
-
 // topicDocument parses a RoomTopic into a textview.Document using the same
 // pipeline for both full room details and the single-line header subtitle:
 // MSC3765 HTML when present, otherwise Markdown (with raw HTML disabled).
 func topicDocument(topic matrix.RoomTopic, bg, fg core.Color) textview.Document {
 	if strings.TrimSpace(topic.HTML) != "" {
-		return readableDocumentColors(rewriteDocumentLinks(normalizeTopicDocument(parseMatrixHTML(topic.HTML))), bg, fg)
+		return readableDocumentColors(rewriteDocumentLinks(normalizeTopicDocument(mxhtml.Parse(topic.HTML))), bg, fg)
 	}
 	return rewriteDocumentLinks(normalizeTopicDocument(textview.ParseWith(topic.Plain, textview.Options{NoHTML: true})))
 }
@@ -380,7 +307,7 @@ func flattenDocument(doc textview.Document) textview.Document {
 // MessagePreview, falling back to plain text when no formatted HTML is present.
 func previewDocument(p state.MessagePreview, plain string, bg, fg core.Color) textview.Document {
 	if p.Kind == state.PreviewText && strings.TrimSpace(p.FormattedBody) != "" {
-		doc := flattenDocument(readableDocumentColors(rewriteDocumentLinks(parseMatrixHTML(p.FormattedBody)), bg, fg))
+		doc := flattenDocument(readableDocumentColors(rewriteDocumentLinks(mxhtml.Parse(p.FormattedBody)), bg, fg))
 		if len(doc.Blocks) > 0 {
 			return doc
 		}

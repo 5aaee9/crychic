@@ -14,12 +14,13 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/mxhtml"
 	"crychic/internal/state"
 )
 
 func TestParseMatrixHTMLMath(t *testing.T) {
 	// Inline Matrix math (<span data-mx-maths="...">) becomes textview.Math.
-	doc := rewriteDocumentLinks(parseMatrixHTML(`<p>Area is <span data-mx-maths="A = \pi r^2"><code>A = \pi r^2</code></span>.</p>`))
+	doc := rewriteDocumentLinks(mxhtml.Parse(`<p>Area is <span data-mx-maths="A = \pi r^2"><code>A = \pi r^2</code></span>.</p>`))
 	if len(doc.Blocks) != 1 {
 		t.Fatalf("inline math blocks = %d, want 1", len(doc.Blocks))
 	}
@@ -38,7 +39,7 @@ func TestParseMatrixHTMLMath(t *testing.T) {
 	}
 
 	// Display Matrix math (<div data-mx-maths="...">) becomes a block textview.Math.
-	blockDoc := rewriteDocumentLinks(parseMatrixHTML(`<p>Integral:</p><div data-mx-maths="\int_0^1 x\,dx"><code>\int_0^1 x\,dx</code></div>`))
+	blockDoc := rewriteDocumentLinks(mxhtml.Parse(`<p>Integral:</p><div data-mx-maths="\int_0^1 x\,dx"><code>\int_0^1 x\,dx</code></div>`))
 	if len(blockDoc.Blocks) != 2 {
 		t.Fatalf("display math blocks = %d, want 2: %#v", len(blockDoc.Blocks), blockDoc.Blocks)
 	}
@@ -48,7 +49,7 @@ func TestParseMatrixHTMLMath(t *testing.T) {
 	}
 
 	// Combined spoiler + math stays wrapped in a Spoiler.
-	spoilerDoc := rewriteDocumentLinks(parseMatrixHTML(`<p><span data-mx-spoiler="hint" data-mx-maths="x^2">x^2</span></p>`))
+	spoilerDoc := rewriteDocumentLinks(mxhtml.Parse(`<p><span data-mx-spoiler="hint" data-mx-maths="x^2">x^2</span></p>`))
 	sp := spoilerDoc.Blocks[0].(textview.Paragraph).Content[0]
 	spoiler, ok := sp.(textview.Spoiler)
 	if !ok || spoiler.Reason != "hint" || len(spoiler.Content) != 1 {
@@ -61,7 +62,7 @@ func TestParseMatrixHTMLMath(t *testing.T) {
 
 func TestFlattenDocumentForPreview(t *testing.T) {
 	html := `<p><b>Bold</b> <del>strike</del> <span data-mx-maths="e^{i\pi}+1=0">e^{i\pi}+1=0</span></p><p><img data-mx-emoticon src="mxc://example.org/cat" alt=":cat:"/> <span data-mx-spoiler>secret</span></p>`
-	doc := flattenDocument(rewriteDocumentLinks(parseMatrixHTML(html)))
+	doc := flattenDocument(rewriteDocumentLinks(mxhtml.Parse(html)))
 	if len(doc.Blocks) != 1 {
 		t.Fatalf("flattened blocks = %d, want 1", len(doc.Blocks))
 	}

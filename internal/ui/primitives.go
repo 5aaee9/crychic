@@ -1625,27 +1625,18 @@ func linkInline(v textview.Link) textview.Inline {
 // inline TeX formula, and data-mx-spoiler hides it as a spoiler whose reason is
 // the attribute's value.
 func matrixSpanInline(s textview.Span) textview.Inline {
-	var inner textview.Inline
-	if tex, ok := s.Attributes["data-mx-maths"]; ok {
-		if tex = strings.TrimSpace(tex); tex != "" {
-			inner = textview.Math{TeX: tex}
-		}
+	s.Content = rewriteInlinesLinks(s.Content)
+	if c, ok := matrixHexColor(s.Attributes["data-mx-color"]); ok {
+		s.Color = c
 	}
-	if inner == nil {
-		s.Content = rewriteInlinesLinks(s.Content)
-		if c, ok := matrixHexColor(s.Attributes["data-mx-color"]); ok {
-			s.Color = c
-		}
-		if c, ok := matrixHexColor(s.Attributes["data-mx-bg-color"]); ok {
-			s.Background = c
-		}
-		inner = s
+	if c, ok := matrixHexColor(s.Attributes["data-mx-bg-color"]); ok {
+		s.Background = c
 	}
 	reason, spoiler := s.Attributes["data-mx-spoiler"]
 	if !spoiler {
-		return inner
+		return s
 	}
-	return textview.Spoiler{Content: []textview.Inline{inner}, Reason: strings.TrimSpace(reason)}
+	return textview.Spoiler{Content: s.Content, Reason: strings.TrimSpace(reason)}
 }
 
 // matrixHexColor parses a color as Matrix writes them: #RRGGBB.
@@ -1852,8 +1843,10 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 		return core.Style{Padding: edgesXY(uiPt(12), uiPt(10))}
 	case textview.PartCodeBlockCode:
 		return core.Style{FontFamily: monoFont, FontSize: pt(uiPt(13)), LineHeight: pt(uiPt(19)), Color: textColor}
-	case textview.PartCode:
+	case textview.PartCode, textview.PartMath:
 		return codeBase
+	case textview.PartMathBlock:
+		return core.Style{FontFamily: monoFont, FontSize: pt(uiPt(13)), LineHeight: pt(uiPt(19)), Color: textColor}
 	case textview.PartKeyboard:
 		return codeBase.Merge(core.Style{Background: p.Card, BorderWidth: 1, BorderColor: p.Border})
 	case textview.PartStrong:

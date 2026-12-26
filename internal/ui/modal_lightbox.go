@@ -28,6 +28,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/mediacodec"
+	"crychic/internal/mxhtml"
 	"crychic/internal/state"
 )
 
@@ -2432,7 +2433,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																return captionCachedDoc
 															}
 															if formatted {
-																captionCachedDoc = readableDocumentColors(rewriteDocumentLinks(parseMatrixHTML(src)), p.Sidebar, p.Text)
+																captionCachedDoc = readableDocumentColors(rewriteDocumentLinks(mxhtml.Parse(src)), p.Sidebar, p.Text)
 															} else {
 																captionCachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
 															}

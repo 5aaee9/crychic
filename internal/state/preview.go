@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base/textview"
+
+	"crychic/internal/mxhtml"
 )
 
 const (
@@ -26,7 +28,7 @@ func PreviewPlainText(body, formattedBody string) string {
 	if !hasPreviewSpoiler(formattedBody) {
 		return escapePreviewToken(body)
 	}
-	doc := textview.ParseHTML(formattedBody)
+	doc := mxhtml.Parse(formattedBody)
 	if !maskPreviewDocument(&doc) {
 		return escapePreviewToken(body)
 	}
