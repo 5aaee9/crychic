@@ -172,3 +172,65 @@ func (h *HiClient) receiveNewPushRules(ctx context.Context, rules *pushrules.Pus
 	h.PushRules.Store(rules)
 	// TODO set mute flag in rooms
 }
+
+// FetchPushEvent retrieves a single event from the homeserver, decrypts it in
+// memory if local Megolm keys are available, and evaluates the account's stored
+// push rules without writing to matrix.db. Callers fall back to sync on error
+// (for example, missing room keys or unjoined invite rooms).
+func (h *HiClient) FetchPushEvent(ctx context.Context, roomID id.RoomID, eventID id.EventID) (*database.Event, database.UnreadType, error) {
+	if h.Client == nil || h.Account == nil {
+		return nil, database.UnreadTypeNone, fmt.Errorf("client not loaded")
+	}
+	rules := h.PushRules.Load()
+	if rules == nil {
+		return nil, database.UnreadTypeNone, fmt.Errorf("push rules not loaded")
+	}
+	serverEvt, err := h.Client.GetEvent(ctx, roomID, eventID)
+	if err != nil {
+		return nil, database.UnreadTypeNone, err
+	}
+	if serverEvt == nil || serverEvt.Type.Type == "" {
+		return nil, database.UnreadTypeNone, fmt.Errorf("empty event response")
+	}
+	if serverEvt.RoomID == "" {
+		serverEvt.RoomID = roomID
+	}
+	dbEvt := database.MautrixToEvent(serverEvt)
+	evalEvt := serverEvt
+	if h.syncCryptoEnabled() && serverEvt.Type == event.EventEncrypted && (dbEvt.RedactedBy == "" || len(dbEvt.Content) > 2) {
+		decryptedEvt, decErr := h.decryptEventInto(ctx, serverEvt, dbEvt)
+		if decErr != nil {
+			return dbEvt, database.UnreadTypeNone, decErr
+		}
+		evalEvt = decryptedEvt
+	} else {
+		_ = serverEvt.Content.ParseRaw(serverEvt.Type)
+	}
+	if evalEvt.Sender == h.Account.UserID || evalEvt.Unsigned.ElementSoftFailed || dbEvt.RedactedBy != "" {
+		return dbEvt, database.UnreadTypeNone, nil
+	}
+	rule := rules.GetMatchingRule(&pushRoom{
+		ctx:    ctx,
+		roomID: roomID,
+		h:      h,
+	}, evalEvt)
+	if rule == nil {
+		return dbEvt, database.UnreadTypeNone, nil
+	}
+	should := rule.GetActions().Should()
+	var unread database.UnreadType
+	if should.Highlight {
+		msg, ok := evalEvt.Content.Parsed.(*event.MessageEventContent)
+		if ok && msg.Mentions != nil && len(msg.Mentions.UserIDs) > 15 {
+			return dbEvt, database.UnreadTypeNone, nil
+		}
+		unread |= database.UnreadTypeHighlight
+	}
+	if should.Notify {
+		unread |= database.UnreadTypeNotify
+	}
+	if should.PlaySound {
+		unread |= database.UnreadTypeSound
+	}
+	return dbEvt, unread, nil
+}

@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/hicli/database"
 	"crychic/internal/matrix/mxerr"
 )
 
@@ -39,6 +40,9 @@ const (
 	// pushSyncedWithin is how recent a sync shows that the next one is under
 	// way, as a homeserver answers each within half a minute.
 	pushSyncedWithin = time.Minute
+	// pushFastLaneWait bounds the single-event fast-lane fetch before falling
+	// back to a full sync.
+	pushFastLaneWait = 15 * time.Second
 )
 
 // PushTarget identifies the room and optional event named by a Matrix push payload.
@@ -93,6 +97,67 @@ func (s *Service) CaughtUpWith(ctx context.Context, message []byte) bool {
 		s.log.Debug().Dur("since_sync", time.Since(at)).Msg("Skipping unread-only push catch-up: recently synced")
 	}
 	return recent
+}
+
+// TryNotifyPushEvent attempts to satisfy a push notification with a single
+// GET /rooms/{roomId}/event/{eventId} request and local decryption, without
+// starting a sync loop or writing to matrix.db. It returns true when the push
+// was handled (notified or intentionally suppressed), and false when callers
+// should fall back to a targeted sync (for example, missing Megolm keys,
+// unjoined invites, or unread-only payloads).
+func (s *Service) TryNotifyPushEvent(ctx context.Context, target PushTarget) bool {
+	if target.RoomID == "" || target.EventID == "" {
+		return false
+	}
+	if s.client == nil || s.client.DB == nil || s.client.Account == nil || !s.willSync(ctx) {
+		return false
+	}
+	if ev, err := s.client.DB.Event.GetByID(ctx, target.RoomID, target.EventID); err == nil && ev != nil {
+		return true
+	}
+	// Only use fast lane for rooms already known locally; new rooms and invites
+	// need sync to hydrate room metadata and invite state.
+	if dbRoom, err := s.client.DB.Room.Get(ctx, target.RoomID); err != nil || dbRoom == nil {
+		return false
+	}
+	if s.client.PushRules.Load() == nil {
+		return false
+	}
+	fetchCtx, cancel := context.WithTimeout(ctx, pushFastLaneWait)
+	defer cancel()
+	ev, unread, err := s.client.FetchPushEvent(fetchCtx, target.RoomID, target.EventID)
+	if err != nil || ev == nil {
+		s.log.Debug().Err(err).Stringer("room_id", target.RoomID).Stringer("event_id", target.EventID).
+			Msg("Push fast-lane fetch fell back to sync")
+		return false
+	}
+	if ev.Sender == s.client.Account.UserID || s.ignored.has(ev.Sender) || ev.StickyDuration.Duration > 0 {
+		return true
+	}
+	if !unread.Is(database.UnreadTypeNotify) {
+		s.log.Debug().Stringer("room_id", target.RoomID).Stringer("event_id", target.EventID).
+			Msg("Push fast-lane suppressed event by push rules")
+		return true
+	}
+	highlight := unread.Is(database.UnreadTypeHighlight)
+	if !s.prefs.AcceptsNotification(string(target.RoomID), highlight) {
+		return true
+	}
+	root := threadRootOf(ev)
+	if root != "" && !highlight && !s.followsThread(target.RoomID, root) {
+		// Unattended startup skips hydrating FollowedThreads; let sync decide.
+		return false
+	}
+	n := s.buildNotification(target.RoomID, ev)
+	n.ThreadRoot = root
+	n.Sound = unread.Is(database.UnreadTypeSound)
+	if n.Encrypted || (!n.Preview.HasContent() && n.Text == "") {
+		return false
+	}
+	s.notifications.show(n)
+	s.log.Debug().Stringer("room_id", target.RoomID).Stringer("event_id", target.EventID).
+		Msg("Delivered push notification via fast lane")
+	return true
 }
 
 // SetPushEndpoint has the homeserver send the account's push messages to

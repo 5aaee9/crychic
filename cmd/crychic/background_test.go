@@ -211,6 +211,109 @@ func TestPushMessageNotifiesWithoutAWindow(t *testing.T) {
 	}
 }
 
+func TestPushFastLaneNotifiesWithoutSync(t *testing.T) {
+	app, _, secrets, dirs := newBackgroundTest(t)
+	var (
+		seeded       atomic.Bool
+		syncAfter    atomic.Int32
+		eventFetches atomic.Int32
+		eventStatus  atomic.Int32
+		eventBody    atomic.Value
+	)
+	eventStatus.Store(http.StatusOK)
+	eventBody.Store(`{"type":"m.room.message","room_id":"!band:example.org","sender":"@bob:example.org","event_id":"$fast","origin_server_ts":10,"content":{"msgtype":"m.text","body":"Fast lane hello"}}`)
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		q := r.URL.Query()
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/versions"):
+			fmt.Fprint(w, `{"versions":["v1.1","v1.11"]}`)
+		case strings.HasSuffix(r.URL.Path, "/register"):
+			fmt.Fprint(w, `{"user_id":"@alice:example.org","access_token":"token","device_id":"DEV"}`)
+		case strings.Contains(r.URL.Path, "/rooms/") && strings.Contains(r.URL.Path, "/event/"):
+			eventFetches.Add(1)
+			w.WriteHeader(int(eventStatus.Load()))
+			fmt.Fprint(w, eventBody.Load().(string))
+		case strings.HasSuffix(r.URL.Path, "/sync"):
+			if seeded.Load() {
+				syncAfter.Add(1)
+			}
+			switch {
+			case q.Get("since") == "":
+				fmt.Fprint(w, `{"next_batch":"s1","account_data":{"events":[{"type":"m.push_rules","content":{"global":{"underride":[
+					{"rule_id":".m.rule.message","default":true,"enabled":true,"actions":["notify"],"conditions":[{"kind":"event_match","key":"type","pattern":"m.room.message"}]}
+				]}}}]},"rooms":{"join":{"!band:example.org":{"state":{"events":[
+					{"type":"m.room.create","state_key":"","sender":"@bob:example.org","event_id":"$create","origin_server_ts":1,"content":{"room_version":"11"}},
+					{"type":"m.room.name","state_key":"","sender":"@bob:example.org","event_id":"$name","origin_server_ts":1,"content":{"name":"Band"}},
+					{"type":"m.room.member","state_key":"@bob:example.org","sender":"@bob:example.org","event_id":"$join","origin_server_ts":1,"content":{"membership":"join","displayname":"Bob"}}
+				]}}}}}`)
+			case q.Get("since") == "s1":
+				fmt.Fprint(w, `{"next_batch":"s2","rooms":{"join":{"!band:example.org":{"timeline":{"events":[
+					{"type":"m.room.message","sender":"@bob:example.org","event_id":"$fallback","origin_server_ts":20,"content":{"msgtype":"m.text","body":"Fallback sync works"}}
+				]}}}}}`)
+			default:
+				<-r.Context().Done()
+			}
+		default:
+			fmt.Fprint(w, "{}")
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	account := signInGuest(t, dirs, secrets, srv.URL)
+	seeded.Store(true)
+
+	// 1. Plaintext event in known room: delivered with 1 GET /event and 0 /sync calls.
+	fast := mobile.PushEvent{
+		Kind:     mobile.PushMessage,
+		Instance: account,
+		Message:  []byte(`{"notification":{"room_id":"!band:example.org","event_id":"$fast"}}`),
+	}
+	if err := app.DeliverPush(t.Context(), fast); err != nil {
+		t.Fatal(err)
+	}
+	if eventFetches.Load() != 1 || syncAfter.Load() != 0 {
+		t.Fatalf("fetches=%d syncAfter=%d, want 1 and 0", eventFetches.Load(), syncAfter.Load())
+	}
+	if len(app.Notifications) != 1 || app.Notifications[0].Title != "Band" || !strings.Contains(app.Notifications[0].Body, "Fast lane hello") {
+		t.Fatalf("notifications = %+v, want fast-lane Band notification", app.Notifications)
+	}
+
+	// 2. Non-notifying event type suppressed by push rules with 0 /sync calls.
+	app.Notifications = nil
+	eventBody.Store(`{"type":"m.reaction","room_id":"!band:example.org","sender":"@bob:example.org","event_id":"$react","origin_server_ts":11,"content":{}}`)
+	react := mobile.PushEvent{
+		Kind:     mobile.PushMessage,
+		Instance: account,
+		Message:  []byte(`{"notification":{"room_id":"!band:example.org","event_id":"$react"}}`),
+	}
+	if err := app.DeliverPush(t.Context(), react); err != nil {
+		t.Fatal(err)
+	}
+	if syncAfter.Load() != 0 || len(app.Notifications) != 0 {
+		t.Fatalf("suppressed event caused sync=%d notifications=%+v", syncAfter.Load(), app.Notifications)
+	}
+
+	// 3. When GET /event fails (e.g. 403), fast lane falls back to targeted sync and notifies.
+	eventStatus.Store(http.StatusForbidden)
+	eventBody.Store(`{"errcode":"M_FORBIDDEN","error":"no"}`)
+	fallback := mobile.PushEvent{
+		Kind:     mobile.PushMessage,
+		Instance: account,
+		Message:  []byte(`{"notification":{"room_id":"!band:example.org","event_id":"$fallback"}}`),
+	}
+	if err := app.DeliverPush(t.Context(), fallback); err != nil {
+		t.Fatal(err)
+	}
+	if syncAfter.Load() == 0 {
+		t.Fatal("expected fallback to /sync when GET /event returns 403")
+	}
+	if len(app.Notifications) != 1 || !strings.Contains(app.Notifications[0].Body, "Fallback sync works") {
+		t.Fatalf("fallback notifications = %+v", app.Notifications)
+	}
+}
+
 func TestPushMessageOfTheKnownEndsAtOnce(t *testing.T) {
 	app, bg, secrets, dirs := newBackgroundTest(t)
 	server, _ := guestServer(t)

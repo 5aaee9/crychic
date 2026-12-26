@@ -63,7 +63,7 @@ func (b *background) handle() {
 // refresh is the app's background refresh.
 func (b *background) refresh(r *core.BackgroundRefresh) error {
 	since := time.Now()
-	b.logRun(since, b.run(r, nil, func(ctx context.Context, accounts *matrix.AccountManager) error {
+	b.logRun(since, b.run(r, nil, true, func(ctx context.Context, accounts *matrix.AccountManager) error {
 		return accounts.CatchUp(ctx, since)
 	}))
 	// Runs go on at their interval. Reporting a failure would have Android wait
@@ -81,7 +81,7 @@ func (b *background) push(r *mobile.PushRun) error {
 			named = append(named, e.Instance)
 		}
 	}
-	err := b.run(r.BackgroundRefresh, named, func(ctx context.Context, accounts *matrix.AccountManager) error {
+	err := b.run(r.BackgroundRefresh, named, false, func(ctx context.Context, accounts *matrix.AccountManager) error {
 		return b.handlePush(ctx, accounts, r.Events, since)
 	})
 	b.logRun(since, err)
@@ -103,11 +103,15 @@ func (b *background) handlePush(ctx context.Context, accounts *matrix.AccountMan
 		}
 		switch e.Kind {
 		case mobile.PushMessage:
-			if !s.Service.CaughtUpWith(ctx, e.Message) {
-				target, _ := matrix.ParsePushMessage(e.Message)
-				b.log.Debug().Str("account", s.ID).Stringer("room_id", target.RoomID).Stringer("event_id", target.EventID).Msg("Push message requires catch-up")
-				targets[s.ID] = append(targets[s.ID], target)
+			if s.Service.CaughtUpWith(ctx, e.Message) {
+				continue
 			}
+			target, _ := matrix.ParsePushMessage(e.Message)
+			if s.Service.TryNotifyPushEvent(ctx, target) {
+				continue
+			}
+			b.log.Debug().Str("account", s.ID).Stringer("room_id", target.RoomID).Stringer("event_id", target.EventID).Msg("Push message requires catch-up")
+			targets[s.ID] = append(targets[s.ID], target)
 		case mobile.PushRegistered:
 			b.log.Info().Str("account", s.ID).Msg("Received push endpoint from distributor")
 			errs = append(errs, s.Service.SetPushEndpoint(ctx, e.Endpoint))
@@ -130,6 +134,7 @@ func (b *background) handlePush(ctx context.Context, accounts *matrix.AccountMan
 		}
 	}
 	if len(targets) > 0 {
+		accounts.Start(ctx)
 		errs = append(errs, accounts.CatchUpForPush(ctx, since, targets))
 	}
 	return errors.Join(errs...)
@@ -151,7 +156,7 @@ func (b *background) logRun(since time.Time, err error) {
 // run does work with the window's accounts, or without a window with those
 // that show notifications, of those named in only if any are, which it opens
 // once no other run has them and closes again.
-func (b *background) run(r *core.BackgroundRefresh, only []string, work func(context.Context, *matrix.AccountManager) error) error {
+func (b *background) run(r *core.BackgroundRefresh, only []string, startSync bool, work func(context.Context, *matrix.AccountManager) error) error {
 	ctx, cancel := context.WithTimeout(r.Context(), backgroundRunTime)
 	defer cancel()
 	for {
@@ -169,7 +174,7 @@ func (b *background) run(r *core.BackgroundRefresh, only []string, work func(con
 			b.cancel, b.ended = cancel, make(chan struct{})
 			b.mu.Unlock()
 			defer b.finish()
-			return b.withAccounts(ctx, r, only, work)
+			return b.withAccounts(ctx, r, only, startSync, work)
 		}
 		b.mu.Unlock()
 		select {
@@ -190,7 +195,7 @@ func (b *background) finish() {
 
 // withAccounts opens the accounts and syncs them during work, shows what they
 // notify of and closes them.
-func (b *background) withAccounts(ctx context.Context, r *core.BackgroundRefresh, only []string, work func(context.Context, *matrix.AccountManager) error) (err error) {
+func (b *background) withAccounts(ctx context.Context, r *core.BackgroundRefresh, only []string, startSync bool, work func(context.Context, *matrix.AccountManager) error) (err error) {
 	app := core.AppDirs(core.App().ID)
 	dirs := config.Dirs{Config: app.Config, Data: app.Data, Cache: app.Cache, Logs: app.Logs}
 	b.logs.open(dirs.Logs, b.log)
@@ -213,7 +218,9 @@ func (b *background) withAccounts(ctx context.Context, r *core.BackgroundRefresh
 	}
 	notifier := ui.NewBackgroundNotifier(accounts, dev.prefs.Get(), r.Notify, r.CloseNotification, b.log)
 	accounts.SetNotificationHandler(notifier)
-	accounts.Start(ctx)
+	if startSync {
+		accounts.Start(ctx)
+	}
 	err = work(ctx, accounts)
 	notifier.Wait()
 	return err

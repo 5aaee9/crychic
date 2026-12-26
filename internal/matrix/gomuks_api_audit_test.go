@@ -40,6 +40,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"EncryptForRoom":                    {used, "scheduled.go and calls/membership.go"},
 		"EnsureGroupSessionShared":          {skipped, "hicli manages session sharing on send"},
 		"FetchKeysForOutdatedUsers":         {skipped, "Key refresh belongs to hicli's background queue"},
+		"FetchPushEvent":                    {used, "push.go"},
 		"ForgetRoom":                        {used, "left.go"},
 		"GenerateRecoveryKey":               {skipped, "encryption_reset.go owns recovery key creation and confirmation"},
 		"GetCapabilities":                   {skipped, "capabilities.go combines mautrix capabilities and versions"},
