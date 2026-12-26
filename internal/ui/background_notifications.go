@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
@@ -20,13 +21,20 @@ import (
 	"crychic/internal/matrix"
 )
 
+// pushFallbackRefreshInterval is the low-frequency periodic catch-up interval
+// used while UnifiedPush is active, avoiding unnecessary 15-minute wakeups
+// while keeping a safety net if the distributor is frozen by the OS.
+const pushFallbackRefreshInterval = 3 * time.Hour
+
 // keepNotifyingInBackground has Android start the app now and then while an
 // account shows notifications, as none arrive once the system has ended it,
-// and saves the language to show them in.
+// and saves the language to show them in. When UnifiedPush has an active
+// registration, it relaxes periodic polling to pushFallbackRefreshInterval.
 func (a *App) keepNotifyingInBackground(cx *core.Scope) {
 	if cx.Env().OS() != core.OSAndroid || !cx.Env().CanBackgroundRefresh() {
 		return
 	}
+	a.push.ensureSignals(cx)
 	cx.Effect(func() {
 		lang := i18n.Language(cx)
 		if a.prefsStore.Get().ShownLanguage != lang {
@@ -35,7 +43,7 @@ func (a *App) keepNotifyingInBackground(cx *core.Scope) {
 	})
 	var (
 		known  bool
-		wanted atomic.Bool
+		wanted atomic.Int64
 		asking sync.Mutex
 	)
 	cx.Effect(func() {
@@ -44,33 +52,44 @@ func (a *App) keepNotifyingInBackground(cx *core.Scope) {
 			_ = a.accountRev.Get()
 		}
 		_ = a.notifyPrefs.Get()
+		chosen := a.prefs.Get().PushDistributor
+		pushActive := a.push.active != nil && a.push.active.Get()
 		if a.accounts == nil {
 			return
 		}
 		notifies := slices.ContainsFunc(a.accounts.Sessions(), func(s *matrix.AccountSession) bool {
 			return s.Prefs.Get().Notifications.Enabled
 		})
-		if known && notifies == wanted.Load() {
+		var interval time.Duration
+		switch {
+		case !notifies:
+			interval = 0
+		case chosen != "" && pushActive:
+			interval = pushFallbackRefreshInterval
+		default:
+			interval = core.MinBackgroundRefreshInterval
+		}
+		if known && interval == time.Duration(wanted.Load()) {
 			return
 		}
 		known = true
-		wanted.Store(notifies)
+		wanted.Store(int64(interval))
 		// The call waits for the system's answer.
 		go func() {
 			asking.Lock()
 			defer asking.Unlock()
-			if err := setBackgroundRefresh(wanted.Load()); err != nil {
+			if err := setBackgroundRefreshInterval(time.Duration(wanted.Load())); err != nil {
 				log.Warn().Err(err).Msg("Failed to change the background refresh schedule")
 			}
 		}()
 	})
 }
 
-func setBackgroundRefresh(on bool) error {
-	if !on {
+func setBackgroundRefreshInterval(interval time.Duration) error {
+	if interval <= 0 {
 		return core.CancelBackgroundRefresh()
 	}
-	return core.ScheduleBackgroundRefresh(core.MinBackgroundRefreshInterval)
+	return core.ScheduleBackgroundRefresh(interval)
 }
 
 // BackgroundNotifier shows what the accounts notify of while there is no

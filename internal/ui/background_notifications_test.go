@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/mobile"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/rs/zerolog"
 
@@ -41,6 +42,46 @@ func TestBackgroundRefreshFollowsNotificationSwitches(t *testing.T) {
 	alice.Prefs.SetNotificationsEnabled(true)
 	a.NotifyStateChanged()
 	scheduled("refreshes scheduled again", core.MinBackgroundRefreshInterval)
+}
+
+func TestBackgroundRefreshRelaxesWhenUnifiedPushActive(t *testing.T) {
+	core.OnBackgroundRefresh(func(*core.BackgroundRefresh) error { return nil })
+	t.Cleanup(func() { core.OnBackgroundRefresh(nil) })
+	mobile.OnPush(func(*mobile.PushRun) error { return nil })
+	t.Cleanup(func() { mobile.OnPush(nil) })
+	ntfy := mobile.PushDistributor{ID: "io.heckel.ntfy", Name: "ntfy"}
+	a, _, alice, _, app := newMultiAccountTestAppWith(t, &secretstoretest.Memory{},
+		nsgotest.BackgroundRefresh(),
+		nsgotest.Push(ntfy),
+		nsgotest.Environment(androidWith(core.LifecycleActive)))
+	scheduled := func(what string, want time.Duration) {
+		t.Helper()
+		waitUntil(t, app, what, func() bool { return app.BackgroundRefreshInterval() == want })
+	}
+
+	// No distributor chosen: stays at 15m polling.
+	scheduled("initial 15m refresh", core.MinBackgroundRefreshInterval)
+
+	// Distributor selected but pending endpoint: stays at 15m polling.
+	a.savePrefs(func(p *config.Preferences) { p.PushDistributor = ntfy.ID })
+	waitUntil(t, app, "registered pending", func() bool {
+		_, ok := app.PushRegistrations()[alice.ID]
+		return ok
+	})
+	scheduled("pending push keeps 15m refresh", core.MinBackgroundRefreshInterval)
+
+	// Distributor confirms endpoint: relaxes to 3h fallback.
+	if err := app.DeliverPush(t.Context(), mobile.PushEvent{
+		Kind: mobile.PushRegistered, Instance: alice.ID, Endpoint: "https://ntfy.sh/up1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	a.OnPushRegistered()
+	scheduled("active push relaxes to 3h fallback", pushFallbackRefreshInterval)
+
+	// Turning push off returns to 15m polling.
+	a.savePrefs(func(p *config.Preferences) { p.PushDistributor = "" })
+	scheduled("push off restores 15m refresh", core.MinBackgroundRefreshInterval)
 }
 
 func TestBackgroundNotifier(t *testing.T) {
