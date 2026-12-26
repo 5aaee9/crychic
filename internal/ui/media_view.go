@@ -249,26 +249,28 @@ func (a *App) pictureView(current func() *media.Image, spec mediaViewSpec, empty
 
 		// Smoothly fade in images that arrive asynchronously (nil -> non-nil),
 		// while keeping already-cached images (e.g. recycled list cells) instant.
-		wasEmpty := core.Untracked(cx, func() bool { return raster() == nil })
-		initOpacity := 1.0
-		if wasEmpty {
-			initOpacity = 0
-		}
-		opacity := core.NewAnimatedValue(cx, initOpacity)
+		// Memoize the boolean presence so replacing a raster (e.g. thumbnail ->
+		// animated sticker or link preview update) never re-runs the effect or
+		// stops an in-flight fade.
+		hasRaster := core.NewMemo(cx, func() bool { return raster() != nil })
+		opacity := core.NewAnimatedValue(cx, 1)
 		animStyle := &core.AnimatedStyle{Opacity: opacity}
+		firstRun := true
 
 		cx.Effect(func() {
-			hasRaster := raster() != nil
+			has := hasRaster.Get()
 			cx.Untrack(func() {
-				if !hasRaster {
-					wasEmpty = true
+				if firstRun {
+					firstRun = false
+					if !has {
+						opacity.Set(0)
+					}
+					return
+				}
+				if !has {
 					opacity.Set(0)
 					return
 				}
-				if !wasEmpty {
-					return
-				}
-				wasEmpty = false
 				if cx.Env().ReduceMotion() {
 					opacity.Set(1)
 					return
