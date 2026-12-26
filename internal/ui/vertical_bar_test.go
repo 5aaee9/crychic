@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
@@ -132,6 +133,230 @@ func TestDialogsStayClearOfTheVerticalBar(t *testing.T) {
 	}
 }
 
+// placeBarBack stands in for the system, which puts the back button at at,
+// then at each corner that move reports.
+func placeBarBack(t *testing.T, at core.Point) (move func(core.Point), edges *[]core.VerticalBarEdge) {
+	t.Helper()
+	var report func(core.Point)
+	edges = new([]core.VerticalBarEdge)
+	system := followBarBack
+	t.Cleanup(func() { followBarBack = system })
+	followBarBack = func(edge core.VerticalBarEdge, moved func(core.Point)) func() {
+		*edges = append(*edges, edge)
+		report = moved
+		moved(at)
+		return func() { report = nil }
+	}
+	return func(at core.Point) { report(at) }, edges
+}
+
+const barBack = "id:vertical-bar-back"
+
+var (
+	foldedBack   = core.Point{X: 394, Y: 174}
+	unfoldedBack = core.Point{X: 879, Y: 124}
+)
+
+// wantBarBack checks that the button in the strip is the one way back shown.
+func wantBarBack(t *testing.T, app *nsgotest.App, label string, at core.Point) {
+	t.Helper()
+	want := core.Bounds{Origin: at, Size: core.Size{Width: barBackSize, Height: barBackSize}}
+	b := app.Find(barBack)
+	if got := b.WindowFrame(); got != want {
+		t.Errorf("the back button is at %+v, want %+v", got, want)
+	}
+	if b.Props.Label != label {
+		t.Errorf("the back button is labeled %q, want %q", b.Props.Label, label)
+	}
+	for _, arrow := range []string{`label:"Back"`, `label:"Back to rooms"`, `label:"Back to chat"`} {
+		for _, v := range app.Query(arrow) {
+			if v.Props.TestID != "vertical-bar-back" {
+				t.Errorf("%s is also shown at %+v", arrow, v.WindowFrame())
+			}
+		}
+	}
+}
+
+func pressBarBack(t *testing.T, app *nsgotest.App) {
+	t.Helper()
+	app.Press(barBack)
+	settleMobileFullScreenDialog(t, app)
+}
+
+func TestVerticalBarHoldsTheBackButtonOfPages(t *testing.T) {
+	resetUIScale(t)
+	placeBarBack(t, foldedBack)
+	a, app := newMobileFullScreenTestApp(t, duoEnv(core.VerticalBarTrailing), duoFolded.Width, duoFolded.Height, seedBarTest)
+	if app.Exists(barBack) {
+		t.Fatal("the room list has a back button")
+	}
+
+	a.selectRoom(barTestRoom)
+	settleMobileFullScreenDialog(t, app)
+	wantBarBack(t, app, "Back to rooms", foldedBack)
+
+	a.openThread(barTestRoom, openTestMessages(barTestRoom, 1)[0].EventID)
+	settleMobileFullScreenDialog(t, app)
+	wantBarBack(t, app, "Back to chat", foldedBack)
+	pressBarBack(t, app)
+	if a.threadPageOpen() || a.selectedRoom.Get() != barTestRoom {
+		t.Fatalf("back from the thread: thread open = %v, room = %q", a.threadPageOpen(), a.selectedRoom.Get())
+	}
+
+	wantBarBack(t, app, "Back to rooms", foldedBack)
+	pressBarBack(t, app)
+	if a.selectedRoom.Get() != "" || a.activePane.Get() != paneRooms {
+		t.Fatalf("back from the chat: room = %q, pane = %v", a.selectedRoom.Get(), a.activePane.Get())
+	}
+	if app.Exists(barBack) {
+		t.Fatal("the back button stayed on the room list")
+	}
+
+	a.selectInvite(barTestInvite)
+	settleMobileFullScreenDialog(t, app)
+	wantBarBack(t, app, "Back to rooms", foldedBack)
+	pressBarBack(t, app)
+	if a.activePane.Get() != paneRooms || app.Exists(barBack) {
+		t.Fatalf("back from the invite: pane = %v, button = %v", a.activePane.Get(), app.Exists(barBack))
+	}
+
+	a.addingAccount.Set(true)
+	settleMobileFullScreenDialog(t, app)
+	wantBarBack(t, app, "Back", foldedBack)
+	pressBarBack(t, app)
+	if a.addingAccount.Get() || app.Exists(barBack) {
+		t.Fatalf("back from adding an account: adding = %v, button = %v", a.addingAccount.Get(), app.Exists(barBack))
+	}
+}
+
+func TestVerticalBarHoldsTheBackButtonOfDialogs(t *testing.T) {
+	resetUIScale(t)
+	placeBarBack(t, foldedBack)
+	a, app := newMobileFullScreenTestApp(t, duoEnv(core.VerticalBarTrailing), duoFolded.Width, duoFolded.Height, seedBarTest)
+
+	t.Run("dialog", func(t *testing.T) {
+		a.openCreateRoom(createRoomTarget{})
+		settleMobileFullScreenDialog(t, app)
+		wantBarBack(t, app, "Back", foldedBack)
+		pressBarBack(t, app)
+		if a.createRoomOpen.Get() || app.Exists(barBack) {
+			t.Fatal("back did not close the dialog")
+		}
+	})
+
+	t.Run("settings", func(t *testing.T) {
+		a.openSettings()
+		settleMobileFullScreenDialog(t, app)
+		wantBarBack(t, app, "Back", foldedBack)
+		app.Press(`role:dialog >> text:"General"`)
+		settleMobileFullScreenDialog(t, app)
+		wantBarBack(t, app, "Back", foldedBack)
+		pressBarBack(t, app)
+		if !a.settingsOpen.Get() || app.Exists("id:settings-language-select") {
+			t.Fatal("back from a section did not lead to the list of sections")
+		}
+		wantBarBack(t, app, "Back", foldedBack)
+		pressBarBack(t, app)
+		if a.settingsOpen.Get() || app.Exists(barBack) {
+			t.Fatal("back from the list of sections did not close settings")
+		}
+	})
+
+	t.Run("details", func(t *testing.T) {
+		app.Post(func() { a.openDetailsPage(a.rootCx, barTestRoom, detailsPageAdvanced) })
+		settleMobileFullScreenDialog(t, app)
+		wantBarBack(t, app, "Back", foldedBack)
+		pressBarBack(t, app)
+		if a.detailsRoom.Get() != barTestRoom || a.detailsPage.Get() != detailsPageMain {
+			t.Fatalf("back from a details page: room = %q, page = %v", a.detailsRoom.Get(), a.detailsPage.Get())
+		}
+		pressBarBack(t, app)
+		if a.detailsRoom.Get() != "" || app.Exists(barBack) {
+			t.Fatal("back from the details did not close them")
+		}
+	})
+
+	t.Run("user details", func(t *testing.T) {
+		app.Post(func() { a.openUserDetails(a.rootCx, "@bob:example.org", barTestRoom) })
+		settleMobileFullScreenDialog(t, app)
+		wantBarBack(t, app, "Back", foldedBack)
+		pressBarBack(t, app)
+		if app.Exists("role:dialog") || app.Exists(barBack) {
+			t.Fatal("back did not close the user details")
+		}
+	})
+
+	t.Run("picture", func(t *testing.T) {
+		a.lightbox.Set(barTestPicture())
+		settleMobileFullScreenDialog(t, app)
+		wantBarBack(t, app, "Back", foldedBack)
+		app.Key("f")
+		settleMobileFullScreenDialog(t, app)
+		if app.Exists(barBack) {
+			t.Fatal("the picture in full screen has a back button beside it")
+		}
+		app.Key("escape")
+		settleMobileFullScreenDialog(t, app)
+		wantBarBack(t, app, "Back", foldedBack)
+		pressBarBack(t, app)
+		if a.lightbox.Get() != nil || app.Exists(barBack) {
+			t.Fatal("back did not close the picture")
+		}
+	})
+
+	t.Run("search", func(t *testing.T) {
+		app.Press("id:sidebar-search")
+		settleMobileFullScreenDialog(t, app)
+		wantBarBack(t, app, "Back", foldedBack)
+		pressBarBack(t, app)
+		if app.Exists("id:global-search-input") || app.Exists(barBack) {
+			t.Fatal("back did not close the search")
+		}
+	})
+}
+
+// Beside the room list, only what covers the open room has something to go
+// back to.
+func TestVerticalBarBackButtonBesideTheRoomList(t *testing.T) {
+	resetUIScale(t)
+	placeBarBack(t, unfoldedBack)
+	a, app := newMobileFullScreenTestApp(t, duoEnv(core.VerticalBarTrailing), duoUnfolded.Width, duoUnfolded.Height, seedBarTest)
+
+	a.selectInvite(barTestInvite)
+	settleMobileFullScreenDialog(t, app)
+	if app.Exists(barBack) {
+		t.Fatal("an invite with no room under it has a back button")
+	}
+	a.selectRoom(barTestRoom)
+	settleMobileFullScreenDialog(t, app)
+	if app.Exists(barBack) {
+		t.Fatal("the chat beside the room list has a back button")
+	}
+
+	a.openThread(barTestRoom, openTestMessages(barTestRoom, 1)[0].EventID)
+	settleMobileFullScreenDialog(t, app)
+	wantBarBack(t, app, "Back to chat", unfoldedBack)
+	pressBarBack(t, app)
+	if a.threadPageOpen() || app.Exists(barBack) {
+		t.Fatal("back did not close the thread")
+	}
+
+	a.selectInvite(barTestInvite)
+	settleMobileFullScreenDialog(t, app)
+	wantBarBack(t, app, "Back", unfoldedBack)
+	pressBarBack(t, app)
+	if a.selectedInvite.Get() != "" || a.selectedRoom.Get() != barTestRoom || app.Exists(barBack) {
+		t.Fatalf("back from the invite: invite = %q, room = %q", a.selectedInvite.Get(), a.selectedRoom.Get())
+	}
+
+	// Dialogs stay cards here and keep their close buttons.
+	a.openSettings()
+	settleMobileFullScreenDialog(t, app)
+	if closes := app.Exists(`role:dialog >> label:"Close"`); app.Exists(barBack) || !closes {
+		t.Fatalf("settings: back button = %v, close button = %v", app.Exists(barBack), closes)
+	}
+}
+
 // The viewer in full screen reaches under the strip, but its buttons do not.
 func TestFullScreenViewerButtonsStayClearOfTheVerticalBar(t *testing.T) {
 	resetUIScale(t)
@@ -158,4 +383,117 @@ func TestFullScreenViewerButtonsStayClearOfTheVerticalBar(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A room left while the list was beside it leaves a blank page once folded.
+func TestVerticalBarBackButtonLeavesABlankPage(t *testing.T) {
+	resetUIScale(t)
+	placeBarBack(t, foldedBack)
+	a, app := newMobileFullScreenTestApp(t, duoEnv(core.VerticalBarTrailing), duoFolded.Width, duoFolded.Height, seedBarTest)
+	a.selectRoom(barTestRoom)
+	settleMobileFullScreenDialog(t, app)
+
+	app.Resize(duoUnfolded.Width, duoUnfolded.Height)
+	settleMobileFullScreenDialog(t, app)
+	app.Post(a.deselectRoom)
+	app.Resize(duoFolded.Width, duoFolded.Height)
+	settleMobileFullScreenDialog(t, app)
+	wantBarBack(t, app, "Back to rooms", foldedBack)
+	pressBarBack(t, app)
+	if a.activePane.Get() != paneRooms || app.Exists(barBack) {
+		t.Fatalf("back from the blank page: pane = %v, button = %v", a.activePane.Get(), app.Exists(barBack))
+	}
+}
+
+// A dialog covers the button of the page under it, also when the strip comes
+// after the dialog.
+func TestVerticalBarBackButtonUnderDialogs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		edge core.VerticalBarEdge
+		size core.Size
+	}{
+		{"opened folded", core.VerticalBarTrailing, duoFolded},
+		{"opened upright, then folded", core.VerticalBarUnspecified, duoUpright},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			resetUIScale(t)
+			placeBarBack(t, foldedBack)
+			a, app := newMobileFullScreenTestApp(t, duoEnv(tc.edge), tc.size.Width, tc.size.Height, seedBarTest)
+			a.selectRoom(barTestRoom)
+			settleMobileFullScreenDialog(t, app)
+			a.openSettings()
+			settleMobileFullScreenDialog(t, app)
+			app.SetEnvironment(duoEnv(core.VerticalBarTrailing))
+			app.Resize(duoFolded.Width, duoFolded.Height)
+			settleMobileFullScreenDialog(t, app)
+
+			finger := app.Touch("role:dialog >> nth=0", core.Point{X: foldedBack.X + barBackSize/2, Y: foldedBack.Y + barBackSize/2})
+			finger.Lift()
+			settleMobileFullScreenDialog(t, app)
+			if a.settingsOpen.Get() || a.selectedRoom.Get() != barTestRoom {
+				t.Fatalf("back from settings over a chat: settings = %v, room = %q", a.settingsOpen.Get(), a.selectedRoom.Get())
+			}
+			wantBarBack(t, app, "Back to rooms", foldedBack)
+		})
+	}
+}
+
+func TestVerticalBarBackButtonFollowsTheSystem(t *testing.T) {
+	resetUIScale(t)
+	move, edges := placeBarBack(t, foldedBack)
+	a, app := newMobileFullScreenTestApp(t, duoEnv(core.VerticalBarTrailing), duoFolded.Width, duoFolded.Height, seedBarTest)
+	a.selectRoom(barTestRoom)
+	settleMobileFullScreenDialog(t, app)
+
+	lower := core.Point{X: 394, Y: 210}
+	move(lower)
+	app.Settle()
+	wantBarBack(t, app, "Back to rooms", lower)
+
+	// Unfolded upright, the window has no strip, and the arrow is back.
+	app.SetEnvironment(duoEnv(core.VerticalBarUnspecified))
+	app.Resize(duoUpright.Width, duoUpright.Height)
+	settleMobileFullScreenDialog(t, app)
+	if arrow := app.Exists(`label:"Back to rooms"`); app.Exists(barBack) || !arrow {
+		t.Fatalf("without a strip: button = %v, arrow = %v", app.Exists(barBack), arrow)
+	}
+
+	app.SetEnvironment(duoEnv(core.VerticalBarTrailing))
+	app.Resize(duoFolded.Width, duoFolded.Height)
+	settleMobileFullScreenDialog(t, app)
+	wantBarBack(t, app, "Back to rooms", lower)
+	if len(*edges) != 1 {
+		t.Fatalf("asked the system for the edges %v, want one", *edges)
+	}
+
+	app.SetEnvironment(duoEnv(core.VerticalBarLeading))
+	settleMobileFullScreenDialog(t, app)
+	wantBarBack(t, app, "Back to rooms", foldedBack)
+	if len(*edges) != 2 || (*edges)[1] != core.VerticalBarLeading {
+		t.Fatalf("asked the system for the edges %v, want the leading one last", *edges)
+	}
+}
+
+// Until the system says where the button goes, pages keep the arrows in their
+// headers.
+func TestArrowsStayWithoutAPlaceInTheVerticalBar(t *testing.T) {
+	resetUIScale(t)
+	a, app := newMobileFullScreenTestApp(t, duoEnv(core.VerticalBarTrailing), duoFolded.Width, duoFolded.Height, seedBarTest)
+	want := func(name, arrow string) {
+		t.Helper()
+		settleMobileFullScreenDialog(t, app)
+		if app.Exists(barBack) {
+			t.Errorf("%s has a button in the strip", name)
+		}
+		if got := app.Find(arrow).WindowFrame().Origin; got != (core.Point{X: headerBackInset, Y: headerBackInset}) {
+			t.Errorf("%s has its arrow at %v", name, got)
+		}
+	}
+	a.selectRoom(barTestRoom)
+	want("the chat", `label:"Back to rooms"`)
+	a.openThread(barTestRoom, openTestMessages(barTestRoom, 1)[0].EventID)
+	want("the thread", `label:"Back to chat"`)
+	a.openSettings()
+	want("settings", `role:dialog >> label:"Back"`)
 }
