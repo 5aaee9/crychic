@@ -324,7 +324,7 @@ func (a *App) pushGroup(cx *core.Scope, disabled func() bool) core.Node {
 				if err == nil {
 					cx.Post(func() { selfBg.Set(&st) })
 				}
-				if chosenID != "" {
+				if hasDistributorSettings(chosenID) {
 					dst, derr := nsgoandroid.BackgroundStatusOf(chosenID)
 					if derr == nil {
 						cx.Post(func() { distBg.Set(&dst) })
@@ -410,6 +410,10 @@ func (a *App) pushStatusRow(cx *core.Scope, chosenID string, chosen mobile.PushD
 	)
 }
 
+func hasDistributorSettings(id string) bool {
+	return id != "" && id != mobile.PushDistributorGMS
+}
+
 func (a *App) backgroundDeliveryGroup(
 	cx *core.Scope,
 	chosen mobile.PushDistributor,
@@ -475,7 +479,7 @@ func (a *App) backgroundDeliveryGroup(
 			"settings-bg-autostart",
 		),
 	}
-	if chosen.ID != "" {
+	if hasDistributorSettings(chosen.ID) {
 		distSubtitle := func() string {
 			st := distBg.Get()
 			if st != nil && st.IgnoringBatteryOptimizations {

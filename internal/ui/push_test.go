@@ -124,6 +124,31 @@ func TestPushHiddenWithoutSupport(t *testing.T) {
 	}
 }
 
+func TestPushGMSIsOptInAndKeepsAppBackgroundControls(t *testing.T) {
+	mobile.OnPush(func(*mobile.PushRun) error { return nil })
+	t.Cleanup(func() { mobile.OnPush(nil) })
+	gms := mobile.PushDistributor{ID: mobile.PushDistributorGMS, Name: "microG Services"}
+	a, _, alice, bob, app := newMultiAccountTestAppWith(t, &secretstoretest.Memory{},
+		nsgotest.Push(gms),
+		nsgotest.AndroidBackgroundControl(nsgoandroid.BackgroundStatus{}, nil),
+		nsgotest.Environment(androidWith(core.LifecycleActive)))
+	openNotificationSettings(a)
+	waitUntil(t, app, "push choice shown", func() bool { return app.Exists("id:settings-push-app") })
+	if len(app.PushRegistrations()) != 0 || a.prefsStore.Get().PushDistributor != "" {
+		t.Fatal("GMS selected before the user opted in")
+	}
+	app.Press("id:settings-push-app")
+	app.Settle()
+	app.Press("role:menuitemradio >> text:" + gms.Name)
+	waitUntil(t, app, "both accounts registered with GMS", func() bool {
+		regs := app.PushRegistrations()
+		return regs[alice.ID].Distributor == gms.ID && regs[bob.ID].Distributor == gms.ID && app.Exists("id:settings-push-status")
+	})
+	if app.Exists("id:settings-bg-distributor") || !app.Exists("id:settings-bg-battery-btn") || !app.Exists("id:settings-bg-autostart-btn") {
+		t.Fatal("GMS should show only Crychic's background controls")
+	}
+}
+
 func TestPushStatusRetryAndBackgroundControls(t *testing.T) {
 	mobile.OnPush(func(*mobile.PushRun) error { return nil })
 	t.Cleanup(func() { mobile.OnPush(nil) })
