@@ -2666,7 +2666,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																				},
 																				CustomSpan: func(c textview.Custom) core.Span {
 																					if c.Name == trailingSpacerCustomName {
-																						return core.Span{Attachment: trailingSpacer}
+																						return core.Span{Attachment: trailingSpacer, Selectable: core.SelectableOff}
 																					}
 																					return a.linkCustomSpan(cx, c, msgAt, hoveredLink)
 																				},
@@ -2795,7 +2795,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																								text = timelineMessageBodyText(locales.For(bodyCx), m)
 																							}
 																							if metaMode() == trailingMetaInline {
-																								return []core.Span{{Content: text}, {Attachment: trailingSpacer}}
+																								return []core.Span{{Content: text}, {Attachment: trailingSpacer, Selectable: core.SelectableOff}}
 																							}
 																							return []core.Span{{Content: text}}
 																						},
