@@ -629,6 +629,9 @@ settingsSendKeyEnter:
 settingsSendKeyShiftEnter:
   message: Shift+Enter
   description: Option to send messages with the Shift+Enter shortcut.
+settingsSendKeyCtrlEnter:
+  message: Ctrl+Enter
+  description: Option to send messages with the Ctrl+Enter shortcut.
 settingsSendKeyKeyboard:
   message: Keyboard
   description: Option shown without a hardware keyboard, to send messages with the on-screen keyboard's Enter key.
@@ -2247,6 +2250,7 @@ chatSendMessage: Send message
 chatSendNotPermitted: You don't have permission to send messages in this room
 chatSendTooltip: Send message (Ctrl+Enter without format)
 chatSendTooltipShiftEnter: Send message (Shift+Enter, Ctrl+Enter without format)
+chatSendTooltipCtrlEnter: Send message (Ctrl+Enter, Ctrl+Shift+Enter without format)
 chatOrigMsgNotLoaded: Original message not loaded
 chatOrigMsgNotFound: Original message not found in history
 chatOrigMsgCannotView: Original message cannot be viewed

@@ -305,7 +305,7 @@ func (a *App) sendKeyMode() config.SendKeyMode {
 }
 
 func (a *App) setSendKey(mode config.SendKeyMode) {
-	if mode != config.SendKeyShiftEnter {
+	if mode != config.SendKeyShiftEnter && mode != config.SendKeyCtrlEnter {
 		mode = config.SendKeyEnter
 	}
 	a.savePrefs(func(p *config.Preferences) { p.SendKey = mode })

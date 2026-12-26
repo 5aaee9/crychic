@@ -55,7 +55,7 @@ func deviceSettingList() []Setting {
 		rangeKey("chat.image_scale", func(p *devPrefs) *int { return &p.ChatImageScale }, MinChatImageScale, MaxChatImageScale, ChatImageScaleStep),
 		rangeKey("chat.message_group_gap", func(p *devPrefs) *int { return &p.ChatMessageGroupGap }, MinChatMessageGroupGap, MaxChatMessageGroupGap, ChatMessageGroupGapStep),
 		enumKey("chat.send_key", func(p *devPrefs) *SendKeyMode { return &p.SendKey }, nil,
-			ch("enter", SendKeyEnter), ch("shift_enter", SendKeyShiftEnter)),
+			ch("enter", SendKeyEnter), ch("shift_enter", SendKeyShiftEnter), ch("ctrl_enter", SendKeyCtrlEnter)),
 		enumKey("chat.public_room_search", func(p *devPrefs) *PublicRoomSearchMode { return &p.PublicRoomSearch }, nil,
 			ch("server", PublicRoomSearchServer), ch("local", PublicRoomSearchLocal)),
 		notKey("chat.name_disambiguation", func(p *devPrefs) *bool { return &p.NoNameDisambiguation }),

@@ -310,7 +310,8 @@
       "default": "enter",
       "enum": [
         "enter",
-        "shift_enter"
+        "shift_enter",
+        "ctrl_enter"
       ],
       "type": "string"
     },

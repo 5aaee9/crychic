@@ -116,6 +116,14 @@ func TestSendKeyPreferenceLoad(t *testing.T) {
 		t.Fatalf("loaded SendKey = %q, want %q", got, SendKeyShiftEnter)
 	}
 
+	prefs.SendKey = SendKeyCtrlEnter
+	if err := writeLegacyPrefs(dir, prefs); err != nil {
+		t.Fatalf("SavePreferences: %v", err)
+	}
+	if got := mustReadLegacy(t, dir).SendKey; got != SendKeyCtrlEnter {
+		t.Fatalf("loaded SendKey = %q, want %q", got, SendKeyCtrlEnter)
+	}
+
 	raw := []byte(`{"send_key":"invalid"}`)
 	if err := os.WriteFile(filepath.Join(dir, "preferences.json"), raw, 0o600); err != nil {
 		t.Fatalf("write raw prefs: %v", err)

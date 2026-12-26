@@ -32,6 +32,8 @@ const (
 	SendKeyEnter SendKeyMode = ""
 	// SendKeyShiftEnter sends on Shift+Enter and inserts a newline on Enter.
 	SendKeyShiftEnter SendKeyMode = "shift_enter"
+	// SendKeyCtrlEnter sends on Ctrl+Enter and inserts a newline on Enter.
+	SendKeyCtrlEnter SendKeyMode = "ctrl_enter"
 )
 
 // PublicRoomSearchMode chooses where message search runs for unencrypted
@@ -236,7 +238,7 @@ type Preferences struct {
 	// PushDistributor is the app that receives this device's push messages, by
 	// its package name, or "" to only check for messages now and then.
 	PushDistributor string `json:"push_distributor,omitempty"`
-	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
+	// SendKey chooses which key sends a composer message.
 	SendKey SendKeyMode `json:"send_key,omitempty"`
 	// PublicRoomSearch chooses whether message search in unencrypted public
 	// rooms queries the homeserver or the local index by default.
@@ -620,7 +622,7 @@ func normalizePreferences(prefs *Preferences) {
 	prefs.MonoFontFamily = NormalizeFontFamily(prefs.MonoFontFamily)
 	prefs.Language = strings.TrimSpace(prefs.Language)
 	switch prefs.SendKey {
-	case SendKeyEnter, SendKeyShiftEnter:
+	case SendKeyEnter, SendKeyShiftEnter, SendKeyCtrlEnter:
 	default:
 		prefs.SendKey = SendKeyEnter
 	}

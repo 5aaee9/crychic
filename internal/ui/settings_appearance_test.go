@@ -57,6 +57,9 @@ func TestSendKeyOptionsWithoutHardwareKeyboard(t *testing.T) {
 	if app.Exists("text:Shift+Enter") {
 		t.Fatal("Shift+Enter offered without a hardware keyboard")
 	}
+	if app.Exists("text:Ctrl+Enter") {
+		t.Fatal("Ctrl+Enter offered without a hardware keyboard")
+	}
 	app.Find(`text:"Keyboard"`)
 	app.Press(`text:"Send button"`)
 	app.Settle()

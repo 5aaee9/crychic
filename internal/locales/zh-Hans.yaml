@@ -485,6 +485,7 @@ settingsGroupChat: 聊天
 settingsSendKey: 发送方式
 settingsSendKeyEnter: Enter
 settingsSendKeyShiftEnter: Shift+Enter
+settingsSendKeyCtrlEnter: Ctrl+Enter
 settingsSendKeyKeyboard: 键盘
 settingsSendKeyButton: 发送按钮
 settingsPublicRoomSearch: 公开房间搜索
@@ -2016,6 +2017,7 @@ chatSendMessage: 发送消息
 chatSendNotPermitted: 你没有在此房间发送消息的权限
 chatSendTooltip: 发送消息（Ctrl+Enter 纯文本发送）
 chatSendTooltipShiftEnter: 发送消息（Shift+Enter 发送，Ctrl+Enter 纯文本发送）
+chatSendTooltipCtrlEnter: 发送消息（Ctrl+Enter 发送，Ctrl+Shift+Enter 纯文本发送）
 chatOrigMsgNotLoaded: 原始消息尚未加载
 chatOrigMsgNotFound: 在历史记录中未找到原始消息
 chatOrigMsgCannotView: 无法查看原始消息

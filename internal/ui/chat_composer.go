@@ -110,12 +110,26 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			return nil
 		}
 	})
-	cx.OnKeyWith("ctrl+enter", core.KeyOptions{When: core.KeyAlways}, func() {
-		if cx.Env().OS() == core.OSMacOS && composerFocused.Get() {
-			sendCurrent(false)
+	sendModified := func(formatted bool) {
+		if !composing.GetUntracked() && !suggestShown() {
+			sendCurrent(formatted)
+		}
+	}
+	// The rich editor binds Mod+Enter, which is Command+Enter on macOS.
+	keyOpts := core.KeyOptions{When: core.KeyAlways, FocusWithin: composerCardRef}
+	if cx.Env().OS() == core.OSMacOS {
+		cx.OnKeyWith("ctrl+enter", keyOpts, func() {
+			if composerFocused.Get() {
+				sendModified(a.sendKeyMode() == config.SendKeyCtrlEnter)
+			}
+		})
+	}
+	cx.OnKeyWith("ctrl+shift+enter", keyOpts, func() {
+		if composerFocused.Get() && a.sendKeyMode() == config.SendKeyCtrlEnter {
+			sendModified(false)
 		}
 	})
-	cx.OnKeyWith("mod+shift+t", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerCardRef}, func() {
+	cx.OnKeyWith("mod+shift+t", keyOpts, func() {
 		a.triggerComposerTranslate(cx, cs, translateMenuOpen)
 	})
 	cx.OnKey("ctrl+v", func() {
@@ -675,7 +689,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										BubbleMenuSuppressed: suggestShown,
 										BubbleMenuClampRef:   composerCardRef,
 										ReturnKeyTypeFunc: func() core.ReturnKeyType {
-											if a.sendKeyMode() == config.SendKeyShiftEnter {
+											if a.sendKeyMode() != config.SendKeyEnter {
 												return core.ReturnKeyDefault
 											}
 											return core.ReturnKeySend
@@ -690,13 +704,15 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											return locales.ChatWriteMessage(cx)
 										},
 										EnterSends: func() bool {
-											return a.sendKeyMode() != config.SendKeyShiftEnter && !composing.GetUntracked() && !suggestShown()
+											return a.sendKeyMode() == config.SendKeyEnter && !composing.GetUntracked() && !suggestShown()
 										},
 										ShiftEnterSends: func() bool {
 											return a.sendKeyMode() == config.SendKeyShiftEnter && !composing.GetUntracked() && !suggestShown()
 										},
-										OnSubmit:      func() { sendCurrent(true) },
-										OnPlainSubmit: func() { sendCurrent(false) },
+										OnSubmit: func() { sendCurrent(true) },
+										OnModEnter: func() {
+											sendModified(cx.Env().OS() != core.OSMacOS && a.sendKeyMode() == config.SendKeyCtrlEnter)
+										},
 										OnEmptyUp: func() bool {
 											if composing.GetUntracked() || cs.editing.GetUntracked() != nil {
 												return false
@@ -805,8 +821,11 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 															return locales.ChatUploadWait(cx)
 														}
 													}
-													if a.sendKeyMode() == config.SendKeyShiftEnter {
+													switch a.sendKeyMode() {
+													case config.SendKeyShiftEnter:
 														return locales.ChatSendTooltipShiftEnter(cx)
+													case config.SendKeyCtrlEnter:
+														return locales.ChatSendTooltipCtrlEnter(cx)
 													}
 													return locales.ChatSendTooltip(cx)
 												}),

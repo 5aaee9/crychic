@@ -1417,6 +1417,74 @@ func TestComposerSendKeySetting(t *testing.T) {
 			t.Fatalf("thread Shift+Enter = %+v, want formatted thread reply", got)
 		}
 
+		// Switch to Ctrl+Enter in General settings.
+		a.openSettingsTab("general")
+		app.Advance(0)
+		app.Press("text:Ctrl+Enter")
+		app.Advance(0)
+		if got := prefsStore.Get().SendKey; got != config.SendKeyCtrlEnter {
+			t.Fatalf("prefs SendKey = %q, want %q", got, config.SendKeyCtrlEnter)
+		}
+		app.Key("escape")
+		app.Advance(0)
+
+		// Thread composer obeys Ctrl+Enter: Enter inserts newline, Ctrl+Enter sends formatted, Ctrl+Shift+Enter sends plain.
+		app.Type(threadComposerEditorSel, "t2")
+		app.Key("enter")
+		spy.assertNone(t, app)
+		if got := a.threadComposer.text.Get(); got != "t2\n" {
+			t.Fatalf("thread Enter in Ctrl+Enter mode = %q, want %q", got, "t2\n")
+		}
+		app.Key("ctrl+enter")
+		if got := spy.next(t); got.text != "t2" || !got.formatted || got.rel.Thread != "$root" {
+			t.Fatalf("thread Ctrl+Enter = %+v, want formatted thread reply", got)
+		}
+		app.Type(threadComposerEditorSel, "t3")
+		app.Key("ctrl+shift+enter")
+		if got := spy.next(t); got.text != "t3" || got.formatted || got.rel.Thread != "$root" {
+			t.Fatalf("thread Ctrl+Shift+Enter = %+v, want unformatted thread reply", got)
+		}
+
+		// Main composer in Ctrl+Enter mode: Enter inserts newline, IME/suggest suppress Ctrl+Enter,
+		// Ctrl+Enter sends formatted, Ctrl+Shift+Enter sends plain text.
+		a.closeThread()
+		app.Advance(0)
+		app.Type(composerEditorSel, "c1")
+		app.Key("enter")
+		spy.assertNone(t, app)
+		if got := a.composer.text.Get(); got != "c1\n" {
+			t.Fatalf("after Enter in Ctrl+Enter mode, draft = %q, want %q", got, "c1\n")
+		}
+
+		app.Compose(composerEditorTextbox, "ni")
+		app.Key("ctrl+enter")
+		spy.assertNone(t, app)
+		app.Compose(composerEditorTextbox, "")
+		app.Advance(0)
+
+		a.composer.text.Set("")
+		app.Advance(0)
+		app.Type(composerEditorSel, "@a")
+		app.Advance(0)
+		app.Find("id:composer-suggest-popup")
+		app.Key("ctrl+enter")
+		spy.assertNone(t, app)
+		app.Key("escape")
+		app.Advance(0)
+
+		a.composer.text.Set("c1\nc2")
+		app.Advance(0)
+		app.Focus(composerEditorSel)
+		app.Key("ctrl+enter")
+		if got := spy.next(t); got.text != "c1\nc2" || !got.formatted {
+			t.Fatalf("Ctrl+Enter in Ctrl+Enter mode = %+v, want formatted multiline", got)
+		}
+		app.Type(composerEditorSel, "plain2")
+		app.Key("ctrl+shift+enter")
+		if got := spy.next(t); got.text != "plain2" || got.formatted {
+			t.Fatalf("Ctrl+Shift+Enter in Ctrl+Enter mode = %+v, want unformatted 'plain2'", got)
+		}
+
 		// Switching back restores Enter sending.
 		a.openSettingsTab("general")
 		app.Advance(0)

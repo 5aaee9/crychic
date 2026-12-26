@@ -495,6 +495,7 @@ settingsGroupChat: チャット
 settingsSendKey: 送信方法
 settingsSendKeyEnter: Enter
 settingsSendKeyShiftEnter: Shift+Enter
+settingsSendKeyCtrlEnter: Ctrl+Enter
 settingsSendKeyKeyboard: キーボード
 settingsSendKeyButton: 送信ボタン
 settingsPublicRoomSearch: 公開ルーム検索
@@ -2018,6 +2019,7 @@ chatSendMessage: メッセージを送信
 chatSendNotPermitted: このルームでメッセージを送信する権限がありません
 chatSendTooltip: メッセージを送信（Ctrl+Enter で書式なし送信）
 chatSendTooltipShiftEnter: メッセージを送信（Shift+Enter、書式なし送信は Ctrl+Enter）
+chatSendTooltipCtrlEnter: メッセージを送信（Ctrl+Enter、書式なし送信は Ctrl+Shift+Enter）
 chatOrigMsgNotLoaded: 元のメッセージが読み込まれていません
 chatOrigMsgNotFound: 履歴に元のメッセージが見つかりません
 chatOrigMsgCannotView: 元のメッセージを表示できません

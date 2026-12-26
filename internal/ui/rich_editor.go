@@ -222,7 +222,7 @@ type richEditorOptions struct {
 	EnterSends           func() bool
 	ShiftEnterSends      func() bool
 	OnSubmit             func()
-	OnPlainSubmit        func()
+	OnModEnter           func()
 	OnEmptyUp            func() bool
 	OnPageScroll         func(dir int) bool
 	OnPaste              func(core.PasteEvent) bool
@@ -906,15 +906,15 @@ func crychicRichKeyExtension(opts richEditorOptions, composing *core.Signal[bool
 					return false
 				}
 			}
-			if opts.OnPlainSubmit != nil {
-				plain := func(_ *richeditor.State, d func(*richeditor.Transaction)) bool {
+			if opts.OnModEnter != nil {
+				modified := func(_ *richeditor.State, d func(*richeditor.Transaction)) bool {
 					if d != nil {
-						opts.OnPlainSubmit()
+						opts.OnModEnter()
 					}
 					return true
 				}
-				bindings["Ctrl-Enter"] = plain
-				bindings["Mod-Enter"] = plain
+				bindings["Ctrl-Enter"] = modified
+				bindings["Mod-Enter"] = modified
 			}
 			if opts.OnEmptyUp != nil {
 				bindings["ArrowUp"] = func(st *richeditor.State, d func(*richeditor.Transaction)) bool {
