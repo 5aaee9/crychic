@@ -44,8 +44,8 @@ github.com/crychic-dev/anet v0.0.0-20261223130250-489cc85f882f h1:HUTdEF9u01y7C5
 github.com/crychic-dev/anet v0.0.0-20261223130250-489cc85f882f/go.mod h1:eay5PRQr7fIVAMbTbchTnO9gG65Hg/uYGdc7mguHxoA=
 github.com/crychic-dev/mautrix-go v0.0.0-20261223144702-52bf86f3fa6f h1:WBQnn7PhrzFn53M/PY0KqEwrfEGGx2DuBiU4Ua1Ysuc=
 github.com/crychic-dev/mautrix-go v0.0.0-20261223144702-52bf86f3fa6f/go.mod h1:egmQnfjLehIkYe8BedVTaRqUbYQECliLeHTtOLWO+k8=
-github.com/crychic-dev/nsgo v0.0.0-20261226082259-db22240df702 h1:bgRkaN/brpQtnBXgFS4R92EFsBogAINJUCmSGCg8QBA=
-github.com/crychic-dev/nsgo v0.0.0-20261226082259-db22240df702/go.mod h1:fO9Hctbnex4V7bXeKrV0r/VJHnMIovZFUjVlINpok6c=
+github.com/crychic-dev/nsgo v0.0.0-20261226092852-3b449cc7ddac h1:XO5aNSJ1Azbbqumr+l8YC07cFt2VB0C0xq1K6Q/1uj0=
+github.com/crychic-dev/nsgo v0.0.0-20261226092852-3b449cc7ddac/go.mod h1:fO9Hctbnex4V7bXeKrV0r/VJHnMIovZFUjVlINpok6c=
 github.com/crychic-dev/nsgo-media v0.0.0-20261226052519-1f16259ab4b4 h1:271zyjf83kCaV6QIC8Y81TMjstGmstgBa4NN2r7WhIg=
 github.com/crychic-dev/nsgo-media v0.0.0-20261226052519-1f16259ab4b4/go.mod h1:WhpPoFlrDPqT5ArGSNztzReU0CK2oZPS5IwCfu4UzPI=
 github.com/crychic-dev/sqlite v0.0.0-20261225215209-ffbe41ed88fa h1:93nsecvsbgy8Z9v9qSYigYBoIfcMxonJIObtEH4I0nM=
