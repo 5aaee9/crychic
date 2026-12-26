@@ -486,11 +486,10 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 				},
 				Then: func(*core.Scope) core.Node {
 					return core.Image{
-						SourceFunc:   func() core.ImageSource { return core.ImageSource{Data: getPic().Data} },
-						Still:        true,
-						ResizeMode:   core.Contain,
-						FadeDuration: imageFadeDuration(),
-						Style:        core.Style{Width: core.Pt(uiPt(40)), Height: core.Pt(uiPt(40))},
+						SourceFunc: func() core.ImageSource { return core.ImageSource{Data: getPic().Data} },
+						Still:      true,
+						ResizeMode: core.Contain,
+						Style:      core.Style{Width: core.Pt(uiPt(40)), Height: core.Pt(uiPt(40))},
 					}
 				},
 				Else: func(cx *core.Scope) core.Node {
