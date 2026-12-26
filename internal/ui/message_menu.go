@@ -397,15 +397,16 @@ func (a *App) adwMessageContextMenu(
 			Then: func(pickerCx *core.Scope) core.Node {
 				useBackdrop := core.Untracked(pickerCx, consumeOutside.Get) || core.Untracked(pickerCx, func() bool { return touchInput(pickerCx) })
 				popup := core.Overlay{
-					AnchorBounds: pickerAnchor.Get,
-					Placement:    core.PlaceBottom,
-					Align:        core.AlignStart,
-					Offset:       uiPt(4),
-					Margin:       uiPt(8),
-					HoldToRoom:   true,
-					Role:         core.RoleDialog,
-					TestID:       "message-reaction-picker",
-					OnCancel:     closePicker,
+					AnchorBounds:   pickerAnchor.Get,
+					Placement:      core.PlaceBottom,
+					Align:          core.AlignStart,
+					Offset:         uiPt(4),
+					Margin:         uiPt(8),
+					HoldToRoom:     true,
+					Role:           core.RoleDialog,
+					TestID:         "message-reaction-picker",
+					OnPressOutside: func(core.Point) { closePicker() },
+					OnCancel:       closePicker,
 					StyleFunc: func() core.Style {
 						p := a.roles()
 						return core.Style{
@@ -455,11 +456,10 @@ func (a *App) adwMessageContextMenu(
 					},
 				}
 				if !useBackdrop {
-					popup.OnPressOutside = func(core.Point) { closePicker() }
 					return popup
 				}
 				backdrop := core.Overlay{
-					Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0)},
+					Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0), Width: core.Pct(100), Height: core.Pct(100)},
 					Children: []core.Node{
 						core.View{
 							Style:   core.Style{Width: core.Pct(100), Height: core.Pct(100)},
