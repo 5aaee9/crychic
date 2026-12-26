@@ -15,6 +15,7 @@ runCommand "crychic-${crychic-unwrapped.version}-rpm"
       rpm
       dpkg
     ];
+    allowedReferences = [ ];
   }
   ''
     export HOME=$PWD

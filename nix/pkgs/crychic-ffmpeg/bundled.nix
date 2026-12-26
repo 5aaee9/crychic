@@ -22,10 +22,15 @@ let
   zlib = pkgs.zlib.override { shared = false; };
   libvpx =
     (pkgs.libvpx.overrideAttrs (old: {
+      nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [ pkgs.buildPackages.removeReferencesTo ];
       configureFlags = lib.remove "--enable-shared" old.configureFlags ++ [
         "--enable-static"
         "--disable-shared"
       ];
+      # libvpx embeds its configure flags, --prefix among them.
+      postConfigure = (old.postConfigure or "") + ''
+        remove-references-to -t "$out" vpx_config.c
+      '';
       # Neither MinGW nor Zig takes the -lpthread nixpkgs links libvpx with.
       env = old.env // {
         NIX_LDFLAGS = "";

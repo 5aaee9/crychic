@@ -14,6 +14,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   __structuredAttrs = true;
 
   nativeBuildInputs = [ dpkg ];
+  allowedReferences = [ ];
 
   buildCommand = ''
     root=crychic

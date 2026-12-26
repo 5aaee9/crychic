@@ -13,6 +13,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   __structuredAttrs = true;
 
   nativeBuildInputs = [ libarchive ];
+  allowedReferences = [ ];
 
   inherit (finalAttrs.passthru) pkginfo;
 
