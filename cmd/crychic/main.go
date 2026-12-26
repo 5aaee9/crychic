@@ -30,8 +30,6 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/custody"
 	"crychic/internal/matrix"
-	"crychic/internal/netfault"
-	"crychic/internal/netproxy"
 	"crychic/internal/profiling"
 	"crychic/internal/rtc"
 	"crychic/internal/state"
@@ -79,11 +77,9 @@ func main() {
 
 	var (
 		dirs        config.Dirs
+		dev         *device
 		prof        *uiprof.Recorder
 		profileRec  *profiling.Recorder
-		settingsDB  *config.SettingsDB
-		overrides   *config.OverridesWatcher
-		prefsStore  *config.PrefsStore
 		app         *ui.App
 		accounts    *matrix.AccountManager
 		stopSignals func()
@@ -116,22 +112,7 @@ func main() {
 			stopSignals = quitOnSignal(cx, log)
 		}
 
-		unfinishedLogs, err := applog.Unfinished(dirs.Logs)
-		if err != nil {
-			log.Warn().Err(err).Msg("Failed to read how the last launch ended")
-		}
-		if err := applog.Prune(dirs.Logs); err != nil {
-			log.Warn().Err(err).Str("dir", dirs.Logs).Msg("Failed to remove old log files")
-		}
-		if path, err := logFile.Open(dirs.Logs, time.Now()); err != nil {
-			log.Warn().Err(err).Str("dir", dirs.Logs).Msg("Failed to open log file")
-		} else {
-			log.Info().
-				Str("path", path).
-				Str("version", crychic.Version).
-				Str("platform", runtime.GOOS+"/"+runtime.GOARCH).
-				Msg("Logging to file")
-		}
+		unfinishedLogs := openLog(logFile, dirs.Logs, log)
 
 		blockOnDowngrade := func(err error) bool {
 			info, ok := ui.DowngradeInfoFromError(err, crychic.Version)
@@ -143,33 +124,17 @@ func main() {
 			return true
 		}
 
-		settingsDB, err = config.OpenSettingsDB(dirs.Data)
+		var err error
+		dev, err = openDevice(dirs, log)
 		if err != nil {
 			if blockOnDowngrade(err) {
 				return
 			}
-			initErr = fmt.Errorf("open the settings: %w", err)
+			initErr = err
 			cx.Quit()
 			return
 		}
-		prefsStore, err = config.OpenPrefsStore(context.Background(), settingsDB, dirs.Config, func(err error) {
-			log.Warn().Err(err).Msg("Ignoring saved setting")
-		})
-		if err != nil {
-			if blockOnDowngrade(err) {
-				return
-			}
-			initErr = fmt.Errorf("read the settings: %w", err)
-			cx.Quit()
-			return
-		}
-		prefsStore.SetErrorHandler(func(err error) {
-			log.Warn().Err(err).Msg("Failed to save preferences")
-		})
-		overrides = config.NewOverridesWatcher(dirs.Config)
-		logOverrides(log, overrides.Status())
-		overrides.Subscribe(func(o config.Overrides) { prefsStore.SetOverrides(o.Device) })
-		prefs := prefsStore.Get()
+		prefs := dev.prefs.Get()
 		if levelOverride == "" && prefs.LogLevel != "" {
 			if saved, err := startLogLevel(prefs.LogLevel, diagnostic); err != nil {
 				log.Warn().Err(err).Msg("Ignoring invalid saved log level")
@@ -206,27 +171,15 @@ func main() {
 		}
 
 		if updates {
-			update.SubscribeOnce(cx, prefsStore)
+			update.SubscribeOnce(cx, dev.prefs)
 		}
 
-		secrets := cx.Secrets()
-		secrets.Service = "crychic.moe"
-		proxyRouter := netproxy.NewRouter()
-		var proxyPassword string
-		if prefs.Proxy.Mode == config.ProxyModeManual && prefs.Proxy.CredentialID != "" {
-			if password, _, err := secrets.Get(prefs.Proxy.CredentialID); err != nil {
-				log.Warn().Err(err).Msg("Failed to read proxy password")
-			} else {
-				proxyPassword = password
-			}
-		}
-		proxyRouter.Apply(prefs.Proxy, proxyPassword)
-		netproxy.InstallDefault(proxyRouter)
-		netfault.WrapDefaultTransport()
+		secrets := appSecrets(cx.Secrets())
+		dev.useProxy(secrets, log)
 
 		store := state.NewStore()
-		app = ui.NewApp(dirs, prefsStore, store)
-		app.SetOverrides(overrides)
+		app = ui.NewApp(dirs, dev.prefs, store)
+		app.SetOverrides(dev.overrides)
 		app.SetProfiler(prof)
 		if diagnostic {
 			app.SetDiagnosticMode(profileRec)
@@ -247,7 +200,7 @@ func main() {
 		app.SetOfflineTranslation(offlineCatalog, offlineRuntime)
 		startupCtx, cancelStartup := context.WithCancel(context.Background())
 		stopStartup = cancelStartup
-		startupWG.Go(func() { overrides.Run(startupCtx, func(st config.OverridesStatus) { logOverrides(log, st) }) })
+		startupWG.Go(func() { dev.overrides.Run(startupCtx, func(st config.OverridesStatus) { logOverrides(log, st) }) })
 		cx.Cleanup(cancelStartup)
 		initializing := false
 		initialize := func() {
@@ -255,11 +208,11 @@ func main() {
 				return
 			}
 			initializing = true
-			app.SetStartupMigration(custody.PendingStartupMigration(context.Background(), settingsDB))
+			app.SetStartupMigration(custody.PendingStartupMigration(context.Background(), dev.settings))
 			scansQRCodes := cx.Env().CanScanCode()
 			startupWG.Go(func() {
-				mgr := matrix.NewAccountManager(dirs, prefsStore, log, secrets)
-				mgr.SetOverrides(overrides)
+				mgr := matrix.NewAccountManager(dirs, dev.prefs, log, secrets)
+				mgr.SetOverrides(dev.overrides)
 				mgr.SetScansQRCodes(scansQRCodes)
 				err := mgr.LoadLocal(startupCtx)
 				var loginErr error
@@ -307,7 +260,7 @@ func main() {
 				})
 			})
 		}
-		app.SetStartupMigration(custody.PendingStartupMigration(context.Background(), settingsDB))
+		app.SetStartupMigration(custody.PendingStartupMigration(context.Background(), dev.settings))
 		app.SetStartupPending()
 		app.SetStartupRetry(func() {
 			app.SetStartupLoading()
@@ -333,10 +286,7 @@ func main() {
 	if accounts != nil {
 		accounts.FlushAndStop()
 	}
-	if prefsStore != nil {
-		prefsStore.Flush()
-	}
-	if err := settingsDB.Close(); err != nil {
+	if err := dev.close(); err != nil {
 		log.Warn().Err(err).Msg("Failed to close the settings")
 	}
 	stopProfile := profileRec.Stop
