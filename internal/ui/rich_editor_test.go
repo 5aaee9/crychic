@@ -6,6 +6,7 @@ package ui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/base/textview"
@@ -415,19 +416,53 @@ func TestComposerBubbleMenuWrapsOnNarrowScreen(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(360, 720), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSAndroid}))
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(360, 720), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSAndroid, Idiom: core.IdiomPhone}))
 	a.selectRoom(rid)
 	app.Settle()
 
 	app.Type(composerEditorSel, "hi")
 	app.Settle()
-	app.Press(composerEditorTextbox)
-	app.Settle()
 
+	// On Android, tapping a focused caret opens the native edit menu (with our
+	// custom "Format" action) instead of auto-showing BubbleMenu on top of it.
+	app.Advance(400 * time.Millisecond)
+	app.Press("id:chat-composer >> id:rich-editor-content")
+	app.Settle()
+	if app.Exists("id:rich-editor-bubble-menu") {
+		t.Fatal("bubble menu should not occlude native Android edit menu before Format is chosen")
+	}
+	if app.EditMenu == nil {
+		t.Fatal("expected native touch edit menu to open on Android caret tap")
+	}
+	hasFormat := false
+	for _, item := range app.EditMenuItems() {
+		if item == "Format" {
+			hasFormat = true
+			break
+		}
+	}
+	if !hasFormat {
+		t.Fatalf("expected Format action in Android edit menu, got %v", app.EditMenuItems())
+	}
+
+	// Choosing "Format" dismisses the native edit menu and opens the 2-row BubbleMenu.
+	app.ChooseEditMenuAction("format")
+	app.Settle()
+	if app.EditMenu != nil {
+		t.Fatal("expected native edit menu to close after choosing Format")
+	}
 	app.Find("id:rich-editor-bubble-row-top")
 	app.Find("id:rich-editor-bubble-row-bottom")
 	bubble := app.Find("id:rich-editor-bubble-menu")
 	if bubble.Frame.Origin.X < 0 || bubble.Frame.Origin.X+bubble.Frame.Size.Width > 360 {
 		t.Fatalf("narrow bubble menu overflows 360pt screen: origin=%.1f width=%.1f", bubble.Frame.Origin.X, bubble.Frame.Size.Width)
+	}
+
+	// Tapping back in the editor dismisses the BubbleMenu.
+	app.Advance(400 * time.Millisecond)
+	app.Press("id:chat-composer >> id:rich-editor-content")
+	app.Settle()
+	if app.Exists("id:rich-editor-bubble-menu") {
+		t.Fatal("expected tapping editor on Android to dismiss BubbleMenu")
 	}
 }

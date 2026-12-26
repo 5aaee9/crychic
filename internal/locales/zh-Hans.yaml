@@ -3011,6 +3011,7 @@ inputMenuCopy: 复制
 inputMenuPaste: 粘贴
 inputMenuDelete: 删除
 inputMenuSelectAll: 全选
+inputMenuFormat: 格式
 inputMenuFormatBold: 加粗
 inputMenuFormatItalic: 斜体
 inputMenuFormatStrike: 删除线

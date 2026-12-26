@@ -13,6 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/mxrich"
 	"crychic/internal/state"
@@ -602,6 +603,24 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 				opts.OnCompositionChange(c)
 			}
 		},
+		EditMenuActionsFunc: func() []core.SelectionAction {
+			if !isMobilePlatform(cx) || opts.DisableBubbleMenu {
+				return nil
+			}
+			if opts.BubbleMenuSuppressed != nil && opts.BubbleMenuSuppressed() {
+				return nil
+			}
+			sess := handle.Session()
+			if sess == nil || !sess.Editable() || inCodeBlock(sess.State()) {
+				return nil
+			}
+			return []core.SelectionAction{{Name: "format", Label: locales.InputMenuFormat(cx)}}
+		},
+		OnEditMenuAction: func(name string) {
+			if name == "format" && !opts.DisableBubbleMenu {
+				bubbleOpen.Set(true)
+			}
+		},
 	}
 
 	clampRef := opts.BubbleMenuClampRef
@@ -634,7 +653,11 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		if !ok {
 			return nil
 		}
-		if sel.Empty() && (!focused.Get() || !bubbleOpen.Get()) {
+		if isMobilePlatform(cx) {
+			if !focused.Get() || !bubbleOpen.Get() {
+				return nil
+			}
+		} else if sel.Empty() && (!focused.Get() || !bubbleOpen.Get()) {
 			return nil
 		}
 		if inCodeBlock(st) {
@@ -778,6 +801,9 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 				if len(e.Touches) > 0 {
 					tapDownPos = e.Touches[0].PagePosition
 				}
+				if isMobilePlatform(cx) && bubbleOpen.GetUntracked() {
+					bubbleOpen.Set(false)
+				}
 			case core.TouchMove:
 				if !tapMoved && len(e.Touches) > 0 {
 					dx := e.Touches[0].PagePosition.X - tapDownPos.X
@@ -787,7 +813,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 					}
 				}
 			case core.TouchEnd:
-				if tapDownFocused && !tapMoved {
+				if !isMobilePlatform(cx) && tapDownFocused && !tapMoved {
 					bubbleOpen.Set(!bubbleOpen.GetUntracked())
 				}
 				tapDownFocused = false
