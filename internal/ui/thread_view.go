@@ -462,9 +462,9 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 						},
 					},
 					a.floatingLoadingOverlay(cx, loadingOverlaySpec{
-						When: delayedIndicator(cx, func() bool {
+						When: func() bool {
 							return a.threadRoot.Get() != "" && thread.Get().session == 0 && len(groups.Get()) == 0
-						}),
+						},
 						Label:  func() string { return locales.ChatJumpingToDate(cx) },
 						TestID: "thread-loading",
 					}),

@@ -49,7 +49,6 @@ func (a *App) userPropertiesDialog(cx *core.Scope) core.Node {
 	})
 	closePopup := func() { a.userPropsID.Set("") }
 	loading := func() bool { return a.userPropsID.Get() != "" && source.Get() == "" && loadErr.Get() == "" }
-	showLoading := delayedIndicator(cx, loading)
 	popup := a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return a.userPropsID.Get() != "" && !loading() },
 		OnOpenChange: func(open bool, _ base.Reason) {
@@ -101,7 +100,7 @@ func (a *App) userPropertiesDialog(cx *core.Scope) core.Node {
 		},
 	})
 	return a.modalWithLoading(cx, popup, loadingOverlaySpec{
-		When:     showLoading,
+		When:     loading,
 		Label:    func() string { return locales.ModalLoading(cx) },
 		OnCancel: closePopup,
 		TestID:   "user-props-loading",

@@ -21,16 +21,18 @@ func TestFloatingJumpLoadingOverlayCancelAndBackdrop(t *testing.T) {
 		return "", ctx.Err()
 	}
 
-	// 1. Pinned message jump shows "Loading pinned message…" after indicatorDelay and Cancel stops it.
+	// 1. Pinned message jump stays hidden before loadingOverlayDelay, then
+	// shows "Loading pinned message…" and Cancel stops & fades it out.
 	a.chatView.JumpToMessageWithSource(rid, "$slow-pin", "", jumpSourcePinned)
-	app.Advance(0)
+	app.Advance(loadingOverlayDelay - 50*time.Millisecond)
 	if len(app.Query("id:chat-jump-loading")) != 0 {
-		t.Fatal("loading overlay should not appear before indicatorDelay")
+		t.Fatal("loading overlay should not appear before loadingOverlayDelay")
 	}
 
-	app.Advance(indicatorDelay + 20*time.Millisecond)
+	app.Advance(60 * time.Millisecond)
+	app.Advance(loadingOverlayEnterDur)
 	if len(app.Query("id:chat-jump-loading")) == 0 {
-		t.Fatal("expected floating loading card after indicatorDelay")
+		t.Fatal("expected floating loading card after loadingOverlayDelay")
 	}
 	if len(app.Query("text:Loading pinned message…")) == 0 {
 		t.Fatal("expected source-specific pinned loading label")
@@ -43,9 +45,9 @@ func TestFloatingJumpLoadingOverlayCancelAndBackdrop(t *testing.T) {
 		t.Fatal("pressing inside loading card should not cancel it")
 	}
 
-	// Pressing Cancel cancels the context and dismisses the card.
+	// Pressing Cancel cancels the context and dismisses the card after exit animation.
 	app.Press("id:chat-jump-loading-cancel")
-	app.Advance(0)
+	app.Advance(loadingOverlayExitDur + 20*time.Millisecond)
 	select {
 	case <-cancelled:
 	case <-time.After(time.Second):
@@ -57,12 +59,13 @@ func TestFloatingJumpLoadingOverlayCancelAndBackdrop(t *testing.T) {
 
 	// 2. Reply jump shows "Loading reply…" and pressing outside (backdrop) cancels it.
 	a.chatView.JumpToMessageWithSource(rid, "$slow-reply", "", jumpSourceReply)
-	app.Advance(indicatorDelay + 20*time.Millisecond)
+	app.Advance(loadingOverlayDelay + 20*time.Millisecond)
+	app.Advance(loadingOverlayEnterDur)
 	if len(app.Query("text:Loading reply…")) == 0 {
 		t.Fatal("expected source-specific reply loading label")
 	}
 	app.Press("id:chat-jump-loading-backdrop")
-	app.Advance(0)
+	app.Advance(loadingOverlayExitDur + 20*time.Millisecond)
 	select {
 	case <-cancelled:
 	case <-time.After(time.Second):

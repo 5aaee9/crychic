@@ -569,9 +569,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		},
 	}
 
-	showProfileLoading := delayedIndicator(cx, func() bool {
+	showProfileLoading := func() bool {
 		return a.userDetailsID.Get() != "" && profilePending.Get()
-	})
+	}
 
 	popup := a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return a.userDetailsID.Get() != "" && !profilePending.Get() },

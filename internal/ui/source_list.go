@@ -90,7 +90,6 @@ func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialo
 		testID = "source-list"
 	}
 	loading := func() bool { return spec.Target() != nil && data.Get() == nil && loadErr.Get() == "" }
-	showLoading := delayedIndicator(cx, loading)
 	popup := a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return spec.Target() != nil && !loading() },
 		OnOpenChange: func(open bool, _ base.Reason) {
@@ -165,7 +164,7 @@ func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialo
 		},
 	})
 	return a.modalWithLoading(cx, popup, loadingOverlaySpec{
-		When:     showLoading,
+		When:     loading,
 		Label:    func() string { return locales.ModalLoading(cx) },
 		OnCancel: spec.Close,
 		TestID:   testID + "-loading",

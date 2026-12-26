@@ -581,8 +581,7 @@ func (a *App) chatTimeline(
 		return delayedIndicator(owner, func() bool { a.selectedRoom.Get(); return condition() })
 	}
 	showEmpty := roomDelay(cx, a.chatView.IsEmpty)
-	showRestoring := roomDelay(cx, func() bool { return !a.chatView.IsRestoredSig() && !a.chatView.IsEmpty() })
-	showJumpLoading := delayedIndicator(cx, a.chatView.IsJumpLoading)
+	restoring := func() bool { a.selectedRoom.Get(); return !a.chatView.IsRestoredSig() && !a.chatView.IsEmpty() }
 	var timelineH core.Points
 	var touchDragPageY core.Points
 	return core.View{
@@ -842,12 +841,12 @@ func (a *App) chatTimeline(
 			},
 			a.chatJumpGhostOverlay(cx, highlighter),
 			a.floatingLoadingOverlay(cx, loadingOverlaySpec{
-				When:   showRestoring,
+				When:   restoring,
 				Label:  func() string { return locales.ChatJumpingToDate(cx) },
 				TestID: "chat-restore-loading",
 			}),
 			a.floatingLoadingOverlay(cx, loadingOverlaySpec{
-				When:     showJumpLoading,
+				When:     a.chatView.IsJumpLoading,
 				Label:    func() string { return jumpLoadingLabel(cx, a.chatView.JumpLoadingSource()) },
 				OnCancel: func() { a.chatView.CancelJump() },
 				TestID:   "chat-jump-loading",

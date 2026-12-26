@@ -4,15 +4,25 @@
 package ui
 
 import (
+	"time"
+
 	"github.com/nsgo-dev/nsgo/core"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
 )
 
+const (
+	// loadingOverlayDelay keeps fast local/network fetches from flashing a
+	// centered loading card.
+	loadingOverlayDelay    = 400 * time.Millisecond
+	loadingOverlayEnterDur = 180 * time.Millisecond
+	loadingOverlayExitDur  = 140 * time.Millisecond
+)
+
 // loadingOverlaySpec describes an opaque, centered floating loading card shown
 // when an asynchronous action (such as a /context jump, room restore, or
-// profile/dialog fetch) takes longer than the instant threshold.
+// profile/dialog fetch) takes longer than loadingOverlayDelay.
 type loadingOverlaySpec struct {
 	When     func() bool
 	Label    func() string
@@ -20,7 +30,7 @@ type loadingOverlaySpec struct {
 	TestID   string
 }
 
-func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID string, onCancel func()) core.Node {
+func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID string, onCancel func(), anim *core.AnimatedStyle) core.Node {
 	cardChildren := []core.Node{
 		core.View{
 			Style: core.Style{
@@ -49,7 +59,6 @@ func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID st
 		},
 	}
 	if onCancel != nil {
-		cx.OnKey("escape", onCancel)
 		cardChildren = append(cardChildren, core.View{
 			TestID:  testID + "-cancel",
 			Role:    core.RoleButton,
@@ -101,6 +110,7 @@ func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID st
 				BorderWidth:  1,
 				BorderColor:  p.Border,
 				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow}},
+				Animated:     anim,
 			}
 		},
 		Children: cardChildren,
@@ -108,27 +118,105 @@ func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID st
 }
 
 func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) core.Node {
+	visible := core.NewSignal(cx, false)
+	cx.Effect(func() {
+		visible.Set(false)
+		if spec.When() {
+			cx.AfterFunc(loadingOverlayDelay, func() { visible.Set(true) })
+		}
+	})
+
+	mounted := core.NewSignal(cx, false)
+	progress := core.NewAnimatedValue(cx, 0)
+	cardAnim := &core.AnimatedStyle{
+		Opacity: progress,
+		Scale: core.Interpolate(progress, core.Interpolation{
+			Input:  []float64{0, 1},
+			Output: []float64{0.94, 1},
+		}),
+		TranslateY: core.Interpolate(progress, core.Interpolation{
+			Input:  []float64{0, 1},
+			Output: []float64{float64(uiPt(6)), 0},
+		}),
+	}
+
+	cx.Effect(func() {
+		show := visible.Get()
+		cx.Untrack(func() {
+			reduce := cx.Env().ReduceMotion()
+			if show {
+				mounted.Set(true)
+				if reduce {
+					progress.Set(1)
+					return
+				}
+				cx.StartAnimation(core.Timing(progress, 1, core.TimingConfig{
+					Duration: loadingOverlayEnterDur,
+					Easing:   core.BezierEasing(snappyCurve),
+				}), nil)
+				return
+			}
+			if !mounted.GetUntracked() {
+				return
+			}
+			if reduce {
+				progress.Set(0)
+				mounted.Set(false)
+				return
+			}
+			cx.StartAnimation(core.Timing(progress, 0, core.TimingConfig{
+				Duration: loadingOverlayExitDur,
+				Easing:   core.BezierEasing(core.EaseOut),
+			}), func(finished bool) {
+				if finished {
+					mounted.Set(false)
+				}
+			})
+		})
+	})
+
 	return core.Show{
-		When: spec.When,
+		When: mounted.Get,
 		Then: func(overlayCx *core.Scope) core.Node {
-			backdrop := core.View{
-				TestID: spec.TestID + "-backdrop",
-				Style: core.Style{
-					Position:       core.Absolute,
-					Top:            core.Pt(0),
-					Right:          core.Pt(0),
-					Bottom:         core.Pt(0),
-					Left:           core.Pt(0),
-					ZIndex:         20,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-				},
-				Children: []core.Node{a.floatingLoadingCard(overlayCx, spec.Label, spec.TestID, spec.OnCancel)},
+			children := []core.Node{
+				a.floatingLoadingCard(overlayCx, spec.Label, spec.TestID, spec.OnCancel, cardAnim),
 			}
 			if spec.OnCancel != nil {
-				backdrop.OnPress = func(core.PressEvent) { spec.OnCancel() }
-			} else {
-				backdrop.PointerEvents = core.PointerEventsNone
+				// Capture Escape only while actively visible, not during exit fade.
+				children = append(children, core.Show{
+					When: visible.Get,
+					Then: func(escCx *core.Scope) core.Node {
+						escCx.OnKey("escape", spec.OnCancel)
+						return nil
+					},
+				})
+			}
+			backdrop := core.View{
+				TestID: spec.TestID + "-backdrop",
+				StyleFunc: func() core.Style {
+					st := core.Style{
+						Position:       core.Absolute,
+						Top:            core.Pt(0),
+						Right:          core.Pt(0),
+						Bottom:         core.Pt(0),
+						Left:           core.Pt(0),
+						ZIndex:         20,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					}
+					if spec.OnCancel == nil || !visible.Get() {
+						st.PointerEvents = core.PointerEventsNone
+					}
+					return st
+				},
+				Children: children,
+			}
+			if spec.OnCancel != nil {
+				backdrop.OnPress = func(core.PressEvent) {
+					if visible.GetUntracked() {
+						spec.OnCancel()
+					}
+				}
 			}
 			return backdrop
 		},

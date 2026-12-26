@@ -461,7 +461,7 @@ func (a *App) previewTimelineStatus(cx *core.Scope) core.Node {
 			return core.View{
 				Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 				Children: []core.Node{
-					a.floatingLoadingCard(cx, func() string { return locales.PreviewHistoryLoading(cx) }, "preview-history-loading", nil),
+					a.floatingLoadingCard(cx, func() string { return locales.PreviewHistoryLoading(cx) }, "preview-history-loading", nil, nil),
 				},
 			}
 		default:
