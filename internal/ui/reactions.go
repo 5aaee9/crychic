@@ -92,6 +92,8 @@ type emojiPickerOptions struct {
 	AllowStickers    bool
 	// Docked fills the right sidebar or mobile panel and leaves the focus where it is.
 	Docked bool
+	// Width and Height override the default popover dimensions when > 0 and not Docked.
+	Width, Height core.Points
 	// OnDemandSearch hides the search field until the bottom bar's search
 	// button is pressed, maximizing vertical grid space on mobile.
 	OnDemandSearch bool

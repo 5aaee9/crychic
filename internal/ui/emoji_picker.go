@@ -1735,11 +1735,18 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 	return core.View{
 		TestID: "emoji-picker-root",
 		StyleFunc: func() core.Style {
+			w, h := opts.Width, opts.Height
+			if w <= 0 {
+				w = emojiPickerDefaultW
+			}
+			if h <= 0 {
+				h = emojiPickerDefaultH
+			}
 			return dockedPickerStyle(opts.Docked, core.Style{
 				Direction:  core.Column,
 				Position:   core.Relative,
-				Width:      core.Pt(uiPt(emojiPickerDefaultW)),
-				Height:     core.Pt(uiPt(emojiPickerDefaultH)),
+				Width:      core.Pt(uiPt(w)),
+				Height:     core.Pt(uiPt(h)),
 				MaxHeight:  core.Pct(100),
 				FlexShrink: core.Shrink(1),
 				MinHeight:  core.Pt(0),

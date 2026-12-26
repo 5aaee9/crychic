@@ -421,21 +421,37 @@ func (a *App) adwMessageContextMenu(
 						}
 					},
 					Children: []core.Node{
-						a.emojiPickerPanel(pickerCx, emojiPickerOptions{
-							RoomID: func() id.RoomID {
-								if m := msgAt(); m != nil && m.RoomID != "" {
-									return m.RoomID
+						func() core.Node {
+							rw, rh := core.Points(328), core.Points(380)
+							if isMobilePlatform(pickerCx) {
+								rw, rh = 312, 320
+								if win := core.Untracked(pickerCx, pickerCx.Env().Window); win.Width > 0 && win.Height > 0 {
+									if maxW := win.Width - uiPt(24); maxW > 0 && rw > maxW {
+										rw = maxW
+									}
+									if maxH := core.Points(float64(win.Height) * 0.48); maxH > 0 && rh > maxH {
+										rh = maxH
+									}
 								}
-								return a.selectedRoom.Get()
-							},
-							AllowFreeform:    true,
-							AllowCustomPacks: true,
-							OnCancel:         closePicker,
-							OnSelect: func(key string) {
-								closePicker()
-								reactWith(key)
-							},
-						}),
+							}
+							return a.emojiPickerPanel(pickerCx, emojiPickerOptions{
+								RoomID: func() id.RoomID {
+									if m := msgAt(); m != nil && m.RoomID != "" {
+										return m.RoomID
+									}
+									return a.selectedRoom.Get()
+								},
+								Width:            rw,
+								Height:           rh,
+								AllowFreeform:    true,
+								AllowCustomPacks: true,
+								OnCancel:         closePicker,
+								OnSelect: func(key string) {
+									closePicker()
+									reactWith(key)
+								},
+							})
+						}(),
 					},
 				}
 				if !useBackdrop {
