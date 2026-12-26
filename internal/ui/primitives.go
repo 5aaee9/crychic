@@ -405,6 +405,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	fullScreenMobile := func() bool {
 		return spec.MobileFullScreen && a.isMobileLayout()
 	}
+	arrow := func() bool { return fullScreenMobile() && !a.verticalBar.holdsBack() }
 	label := spec.Label
 	labelFunc := spec.LabelFunc
 	if labelFunc == nil && label == "" {
@@ -449,7 +450,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		})
 		if spec.MobileFullScreen && !spec.CustomMobileBack {
 			stageChildren = append(stageChildren, core.Show{
-				When: fullScreenMobile,
+				When: arrow,
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
 						Style: core.Style{
@@ -486,7 +487,10 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				p := a.roles()
 				pad := core.Edges{Left: uiPt(16), Right: uiPt(8)}
 				if fullScreenMobile() {
-					pad = core.Edges{Left: uiPt(headerBackInset), Right: uiPt(12)}
+					pad.Right = uiPt(12)
+				}
+				if arrow() {
+					pad.Left = uiPt(headerBackInset)
 				}
 				return core.Style{
 					Height:         core.Pt(uiPt(headerBarHeight)),
@@ -505,7 +509,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 					Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
 					Children: []core.Node{
 						core.Show{
-							When: fullScreenMobile,
+							When: arrow,
 							Then: func(cx *core.Scope) core.Node {
 								return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, handleBack)
 							},
@@ -577,6 +581,23 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		} else {
 			children = append(children, footerBar)
 		}
+	}
+	if spec.MobileFullScreen {
+		// The page brings the button along as it slides in and out.
+		children = append(children, core.Show{
+			When: func() bool {
+				return fullScreenMobile() && a.verticalBar.holdsBack() && (spec.FullScreen == nil || !spec.FullScreen())
+			},
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					StyleFunc: func() core.Style {
+						at := a.verticalBar.back.Get()
+						return core.Style{Position: core.Absolute, Left: core.Pt(at.X), Top: core.Pt(at.Y)}
+					},
+					Children: []core.Node{a.barBackButton(cx, func() string { return locales.CommonBack(cx) }, handleBack)},
+				}
+			},
+		})
 	}
 
 	buildDialog := func(mobileFull, zoom bool, onClose, onPreviewed func()) core.Node {

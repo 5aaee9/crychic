@@ -66,6 +66,9 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 				pad := core.Edges{Left: uiPt(headerBackInset), Right: uiPt(52)}
 				if a.isMobileLayout() {
 					pad = core.Edges{Left: uiPt(48), Right: uiPt(16)}
+					if a.verticalBar.holdsBack() {
+						pad.Left = uiPt(16)
+					}
 				}
 				return core.Style{
 					Height:      core.Pt(uiPt(headerBarHeight)),
