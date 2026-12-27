@@ -138,6 +138,11 @@ func (a *App) startReplyToMessage(cs *composerState, m *state.Message) {
 	if !m.IsRedacted && m.Location == nil && unsupportedType == "" && !unrenderable {
 		formattedBody = strings.TrimSpace(event.TrimReplyFallbackHTML(m.FormattedBody))
 	}
+	thumbs, thumbCount := state.PreviewThumbsFromMessage(m)
+	previewURL := ""
+	if thumbCount == 0 && !m.IsRedacted && unsupportedType == "" && !unrenderable {
+		previewURL = m.PreviewURL
+	}
 	cs.replyTo.Set(&state.ReplyRef{
 		EventID:         m.EventID,
 		Sender:          m.Sender,
@@ -146,6 +151,9 @@ func (a *App) startReplyToMessage(cs *composerState, m *state.Message) {
 		SenderAvatarMXC: m.SenderAvatarMXC,
 		Snippet:         snippet,
 		FormattedBody:   formattedBody,
+		PreviewURL:      previewURL,
+		Thumbs:          thumbs,
+		ThumbCount:      thumbCount,
 		MsgType:         m.MsgType,
 		IsSticker:       m.IsSticker,
 		IsRedacted:      m.IsRedacted,
@@ -185,11 +193,19 @@ func (a *App) startEditMessage(cs *composerState, m *state.Message) {
 	}
 	cs.replyTo.Set(nil)
 	cs.clearDraftTranslation()
+	thumbs, thumbCount := state.PreviewThumbsFromMessage(m)
+	previewURL := ""
+	if thumbCount == 0 {
+		previewURL = m.PreviewURL
+	}
 	cs.editing.Set(&state.EditRef{
 		EventID:           m.EventID,
 		RoomID:            m.RoomID,
 		OrigBody:          body,
 		OrigFormattedBody: origFormatted,
+		PreviewURL:        previewURL,
+		Thumbs:            thumbs,
+		ThumbCount:        thumbCount,
 		MediaName:         mediaName,
 		IsMediaCaption:    isMediaCaption,
 	})

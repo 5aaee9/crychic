@@ -40,12 +40,123 @@ func IgnoredReply(eventID id.EventID, sender id.UserID) *ReplyRef {
 	return &ReplyRef{EventID: eventID, Sender: sender, Resolved: true, IsIgnored: true}
 }
 
+// PreviewThumbFromLinkPreview returns an inline preview thumbnail for a
+// social link preview when it carries an image.
+func PreviewThumbFromLinkPreview(lp *LinkPreview) (PreviewThumb, bool) {
+	if lp == nil || lp.ImageMXC == "" {
+		return PreviewThumb{}, false
+	}
+	t := PreviewThumb{
+		MXC:  lp.ImageMXC,
+		File: lp.ImageFile,
+		MIME: lp.ImageMime,
+	}
+	// Encrypted social preview images are already small thumbnails.
+	if lp.ImageFile != nil {
+		t.ThumbMXC = lp.ImageMXC
+		t.ThumbFile = lp.ImageFile
+		t.ThumbMIME = lp.ImageMime
+	}
+	return t, true
+}
+
+// PreviewThumbsFromMessage extracts up to MaxPreviewThumbs inline thumbnails
+// for a message (sticker, gallery, image, video thumbnail, or link preview).
+func PreviewThumbsFromMessage(m *Message) ([MaxPreviewThumbs]PreviewThumb, uint8) {
+	var out [MaxPreviewThumbs]PreviewThumb
+	if m == nil || m.IsIgnored || m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "" || m.Unrenderable {
+		return out, 0
+	}
+	var n uint8
+	add := func(t PreviewThumb) {
+		if int(n) < MaxPreviewThumbs && (t.MXC != "" || t.ThumbMXC != "") {
+			out[n] = t
+			n++
+		}
+	}
+	switch {
+	case m.IsSticker:
+		if m.MediaMXC != "" {
+			add(PreviewThumb{
+				MXC:       m.MediaMXC,
+				File:      m.MediaFile,
+				MIME:      m.MediaMime,
+				Size:      m.MediaSize,
+				IsSticker: true,
+			})
+		}
+	case IsGalleryType(m.MsgType):
+		for _, item := range m.Gallery {
+			if int(n) >= MaxPreviewThumbs {
+				break
+			}
+			switch item.Type {
+			case event.MsgImage:
+				if item.MXC != "" || item.ThumbMXC != "" {
+					add(PreviewThumb{
+						MXC:       item.MXC,
+						File:      item.File,
+						MIME:      item.MIME,
+						Size:      item.Size,
+						ThumbMXC:  item.ThumbMXC,
+						ThumbFile: item.ThumbFile,
+						ThumbMIME: item.ThumbMIME,
+					})
+				}
+			case event.MsgVideo:
+				if item.ThumbMXC != "" {
+					add(PreviewThumb{
+						MXC:       item.ThumbMXC,
+						File:      item.ThumbFile,
+						MIME:      item.ThumbMIME,
+						ThumbMXC:  item.ThumbMXC,
+						ThumbFile: item.ThumbFile,
+						ThumbMIME: item.ThumbMIME,
+					})
+				}
+			}
+		}
+	case m.MsgType == string(event.MsgImage):
+		if m.MediaMXC != "" || m.MediaThumbMXC != "" {
+			add(PreviewThumb{
+				MXC:       m.MediaMXC,
+				File:      m.MediaFile,
+				MIME:      m.MediaMime,
+				Size:      m.MediaSize,
+				ThumbMXC:  m.MediaThumbMXC,
+				ThumbFile: m.MediaThumbFile,
+				ThumbMIME: m.MediaThumbMime,
+			})
+		}
+	case m.MsgType == string(event.MsgVideo):
+		if m.MediaThumbMXC != "" {
+			add(PreviewThumb{
+				MXC:       m.MediaThumbMXC,
+				File:      m.MediaThumbFile,
+				MIME:      m.MediaThumbMime,
+				ThumbMXC:  m.MediaThumbMXC,
+				ThumbFile: m.MediaThumbFile,
+				ThumbMIME: m.MediaThumbMime,
+			})
+		}
+	default:
+		if t, ok := PreviewThumbFromLinkPreview(m.LinkPreview); ok {
+			add(t)
+		}
+	}
+	return out, n
+}
+
 // ReplyRefFromMessage summarizes target as the message a reply points to.
 func ReplyRefFromMessage(target *Message) *ReplyRef {
 	if target.IsIgnored {
 		return IgnoredReply(target.EventID, target.Sender)
 	}
-	snippet := ReplySnippet(PreviewPlainText(target.Body, target.FormattedBody), target.IsRedacted)
+	plainSrc := PreviewPlainText(target.Body, target.FormattedBody)
+	if plainSrc == "" && target.MediaFilename != "" && !target.IsRedacted {
+		plainSrc = target.MediaFilename
+	}
+	snippet := ReplySnippet(plainSrc, target.IsRedacted)
 	if target.Location != nil {
 		snippet = PreviewPlainText(target.Location.Description, "")
 	}
@@ -58,6 +169,11 @@ func ReplyRefFromMessage(target *Message) *ReplyRef {
 	if !target.IsRedacted && target.Location == nil && unsupportedType == "" && !unrenderable {
 		formattedBody = strings.TrimSpace(event.TrimReplyFallbackHTML(target.FormattedBody))
 	}
+	thumbs, thumbCount := PreviewThumbsFromMessage(target)
+	previewURL := ""
+	if thumbCount == 0 && !target.IsRedacted && unsupportedType == "" && !unrenderable {
+		previewURL = target.PreviewURL
+	}
 	return &ReplyRef{
 		EventID:         target.EventID,
 		Sender:          target.Sender,
@@ -66,6 +182,9 @@ func ReplyRefFromMessage(target *Message) *ReplyRef {
 		SenderAvatarMXC: target.SenderAvatarMXC,
 		Snippet:         snippet,
 		FormattedBody:   formattedBody,
+		PreviewURL:      previewURL,
+		Thumbs:          thumbs,
+		ThumbCount:      thumbCount,
 		MsgType:         target.MsgType,
 		IsSticker:       target.IsSticker,
 		IsRedacted:      target.IsRedacted,

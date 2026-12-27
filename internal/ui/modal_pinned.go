@@ -116,11 +116,11 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 													},
 												},
 											},
-											a.previewTextView(
-												func() textview.Document {
+											a.richPreviewTextView(
+												func() (textview.Document, []state.PreviewThumb) {
 													msgs := locales.For(cx)
 													p := a.roles()
-													return previewDocument(item.Preview, formatPinnedSnippet(msgs, item), p.Card, p.TextSecondary)
+													return a.messagePreviewDoc(a.selectedRoom.Get(), item.EventID, item.Preview, formatPinnedSnippet(msgs, item), p.Card, p.TextSecondary)
 												},
 												2,
 												func() core.Style {

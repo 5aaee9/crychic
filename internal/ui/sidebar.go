@@ -1239,8 +1239,8 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 							MinHeight:  core.Pt(uiPt(18)),
 						},
 						Children: []core.Node{
-							a.previewTextView(
-								func() textview.Document {
+							a.richPreviewTextView(
+								func() (textview.Document, []state.PreviewThumb) {
 									p := a.roles()
 									r := item()
 									bodyColor := p.TextMuted
@@ -1255,16 +1255,16 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 												Color:   p.TextSubtle,
 												Content: []textview.Inline{textview.Text{Text: msgs.SidebarNoMessagesYet()}},
 											}},
-										}}}
+										}}}, nil
 									}
-									doc := previewDocument(r.Preview, previewText, p.Sidebar, bodyColor)
+									doc, thumbs := a.messagePreviewDoc(r.ID, "", r.Preview, previewText, p.Sidebar, bodyColor)
 									if previewSender != "" {
 										doc = prependInline(doc, textview.Custom{
 											Name: "preview_sender",
 											Text: msgs.PreviewSenderColon(previewSender),
 										})
 									}
-									return doc
+									return doc, thumbs
 								},
 								1,
 								func() core.Style {

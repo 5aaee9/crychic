@@ -315,13 +315,14 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 							},
 						},
 					},
-					a.previewTextView(
-						func() textview.Document {
+					a.richPreviewTextView(
+						func() (textview.Document, []state.PreviewThumb) {
 							msgs := locales.For(cx)
 							p := a.roles()
-							prev := matrix.BuildMessagePreview(root(), a.selfUserID(), false)
+							rt := root()
+							prev := matrix.BuildMessagePreview(rt, a.selfUserID(), false)
 							_, text := formatMessagePreview(msgs, prev)
-							return previewDocument(prev, text, p.Sidebar, p.TextSecondary)
+							return a.messagePreviewDoc(rt.RoomID, rt.EventID, prev, text, p.Sidebar, p.TextSecondary)
 						},
 						2,
 						func() core.Style {

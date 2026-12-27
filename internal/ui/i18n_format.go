@@ -531,12 +531,24 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 	case state.PreviewUnrenderable:
 		return sender, msgs.MsgUnableToLoad()
 	case state.PreviewSticker:
+		if previewText != "" {
+			return sender, previewText
+		}
 		return sender, msgs.PreviewSticker()
 	case state.PreviewGallery:
+		if previewText != "" {
+			return sender, previewText
+		}
 		return sender, msgs.PreviewGallery()
 	case state.PreviewImage:
+		if previewText != "" {
+			return sender, previewText
+		}
 		return sender, msgs.PreviewPhoto()
 	case state.PreviewVideo:
+		if previewText != "" {
+			return sender, previewText
+		}
 		return sender, msgs.PreviewVideo()
 	case state.PreviewAudio:
 		return sender, msgs.PreviewAudio()

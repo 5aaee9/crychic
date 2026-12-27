@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/caelyreth/untie"
@@ -306,6 +307,157 @@ func topicDocument(topic matrix.RoomTopic, bg, fg core.Color) textview.Document 
 	return displayDocument(normalizeTopicDocument(textview.ParseWith(topic.Plain, textview.Options{NoHTML: true})))
 }
 
+const (
+	// previewThumbMaxEdge bounds tiny inline thumbnails in one-line previews.
+	previewThumbMaxEdge = 64
+	// previewThumbMaxBytes caps downloading an un-thumbnailed encrypted upload
+	// or sticker just to show a tiny inline preview.
+	previewThumbMaxBytes = 2 << 20
+)
+
+// previewThumbMediaRef converts a PreviewThumb into a budgeted media.Ref.
+// Unencrypted images use the homeserver's /thumbnail endpoint; encrypted images
+// use their uploaded thumbnail_file when present, or the original upload only
+// if its byte size fits within previewThumbMaxBytes.
+func previewThumbMediaRef(t state.PreviewThumb) (media.Ref, bool) {
+	if t.IsSticker {
+		if t.MXC == "" || t.Size > previewThumbMaxBytes {
+			return media.Ref{}, false
+		}
+		return media.Ref{MXC: t.MXC, File: t.File, MIME: t.MIME, Use: media.Emoji, Size: previewThumbMaxEdge}, true
+	}
+	still := false
+	if t.File == nil && t.MXC != "" {
+		return media.Ref{MXC: t.MXC, Animated: &still, Use: media.Inline, Size: previewThumbMaxEdge}, true
+	}
+	if t.ThumbMXC != "" {
+		return media.Ref{MXC: t.ThumbMXC, File: t.ThumbFile, MIME: t.ThumbMIME, Animated: &still, Use: media.Inline, Size: previewThumbMaxEdge}, true
+	}
+	if t.MXC != "" && t.Size > 0 && t.Size <= previewThumbMaxBytes {
+		return media.Ref{MXC: t.MXC, File: t.File, MIME: t.MIME, Animated: &still, Use: media.Inline, Size: previewThumbMaxEdge}, true
+	}
+	return media.Ref{}, false
+}
+
+// resolvePreviewThumbs filters thumbs to those allowed by mediaPreviewPolicy
+// and within the preview size budget, falling back to a cached URL social
+// preview image when previewURL is set.
+func (a *App) resolvePreviewThumbs(roomID id.RoomID, eventID id.EventID, thumbs []state.PreviewThumb, previewURL string) []state.PreviewThumb {
+	if a == nil {
+		return nil
+	}
+	if p := a.mediaPreviewPolicy(); p != nil && !p.ShouldShowMedia(roomID, eventID) {
+		return nil
+	}
+	var out []state.PreviewThumb
+	for _, t := range thumbs {
+		if _, ok := previewThumbMediaRef(t); ok {
+			out = append(out, t)
+		}
+	}
+	if len(out) == 0 && previewURL != "" && a.matrix != nil {
+		if lp := a.matrix.PeekURLPreview(previewURL); lp != nil {
+			if t, ok := state.PreviewThumbFromLinkPreview(lp); ok {
+				if _, ok := previewThumbMediaRef(t); ok {
+					out = append(out, t)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// inlinePreviewThumb renders a compact inline photo/video/sticker/link-preview
+// thumbnail inside a single-line preview. Because it is a comparable value
+// struct, nsgo keeps its mounted view and scope across updates.
+type inlinePreviewThumb struct {
+	app      *App
+	thumb    state.PreviewThumb
+	edge     core.Points
+	gapRight core.Points
+}
+
+func (e inlinePreviewThumb) Render(cx *core.Scope) core.Node {
+	picture := e.app.trackMedia(cx, func() media.Ref {
+		ref, _ := previewThumbMediaRef(e.thumb)
+		return ref
+	}, nil)
+	fit := core.Cover
+	if e.thumb.IsSticker {
+		fit = core.Contain
+	}
+	iconSize := func() core.Points { return e.edge * 0.7 }
+	placeholder := func(*core.Scope) core.Node {
+		return core.Icon{
+			SVG: lucide.Image(),
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: iconSize(), Color: e.app.roles().TextMuted}
+			},
+		}
+	}
+	return core.View{
+		TestID: "preview-inline-thumb",
+		StyleFunc: func() core.Style {
+			st := core.Style{
+				Width:          core.Pt(e.edge),
+				Height:         core.Pt(e.edge),
+				Margin:         core.Edges{Right: e.gapRight},
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			}
+			if !e.thumb.IsSticker {
+				st.CornerRadius = uiPt(3)
+				st.Overflow = core.Hidden
+				st.Background = e.app.roles().Fill
+			}
+			return st
+		},
+		Children: []core.Node{
+			picture.View(mediaViewSpec{
+				Fit:         fit,
+				Style:       fillBox,
+				Failed:      e.app.mediaFailedIconFunc(iconSize),
+				Placeholder: placeholder,
+			}),
+		},
+	}
+}
+
+// prependPreviewThumbs prepends inline thumbnail custom nodes (plus a trailing
+// space when the document has text) to the first paragraph of doc.
+func prependPreviewThumbs(doc textview.Document, thumbs []state.PreviewThumb) textview.Document {
+	if len(thumbs) == 0 {
+		return doc
+	}
+	prefix := make([]textview.Inline, 0, len(thumbs)+1)
+	for i := range thumbs {
+		last := "0"
+		if i == len(thumbs)-1 {
+			last = "1"
+		}
+		prefix = append(prefix, textview.Custom{
+			Name: "preview_thumb",
+			Attributes: map[string]string{
+				"idx":  strconv.Itoa(i),
+				"last": last,
+			},
+		})
+	}
+	if len(doc.Blocks) == 0 {
+		return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: prefix}}}
+	}
+	if p, ok := doc.Blocks[0].(textview.Paragraph); ok {
+		if len(p.Content) > 0 {
+			prefix = append(prefix, textview.Text{Text: " "})
+		}
+		inlines := make([]textview.Inline, 0, len(prefix)+len(p.Content))
+		inlines = append(inlines, prefix...)
+		inlines = append(inlines, p.Content...)
+		doc.Blocks[0] = textview.Paragraph{Content: inlines}
+	}
+	return doc
+}
+
 // inlinePreviewEmoji renders a compact custom emoji attachment inside a
 // single-line preview (sidebar room list or header subtitle). Because it is a
 // comparable value struct, nsgo keeps its mounted view and scope across
@@ -559,7 +711,8 @@ func richPreviewDocument(formattedHTML, plain string, bg, fg core.Color) textvie
 // MessagePreview, falling back to plain text when no formatted HTML is present.
 func previewDocument(p state.MessagePreview, plain string, bg, fg core.Color) textview.Document {
 	formatted := ""
-	if p.Kind == state.PreviewText {
+	switch p.Kind {
+	case state.PreviewText, state.PreviewImage, state.PreviewVideo, state.PreviewGallery:
 		formatted = p.FormattedBody
 	}
 	return richPreviewDocument(formatted, plain, bg, fg)
@@ -576,6 +729,39 @@ func replyRefDocument(msgs locales.Messages, ref *state.ReplyRef, bg, fg core.Co
 		return richPreviewDocument("", plain, bg, fg)
 	}
 	return richPreviewDocument(ref.FormattedBody, plain, bg, fg)
+}
+
+// messagePreviewDoc builds a flattened rich-text preview with budgeted inline
+// media or social-preview thumbnails for a MessagePreview.
+func (a *App) messagePreviewDoc(roomID id.RoomID, eventID id.EventID, prev state.MessagePreview, plain string, bg, fg core.Color) (textview.Document, []state.PreviewThumb) {
+	doc := previewDocument(prev, plain, bg, fg)
+	thumbs := a.resolvePreviewThumbs(roomID, eventID, prev.ThumbSlice(), prev.PreviewURL)
+	return prependPreviewThumbs(doc, thumbs), thumbs
+}
+
+// replyPreviewDoc builds a flattened rich-text preview with budgeted inline
+// thumbnails for a replied message.
+func (a *App) replyPreviewDoc(msgs locales.Messages, roomID id.RoomID, ref *state.ReplyRef, bg, fg core.Color) (textview.Document, []state.PreviewThumb) {
+	if ref == nil {
+		return textview.Document{}, nil
+	}
+	doc := replyRefDocument(msgs, ref, bg, fg)
+	if ref.IsIgnored || ref.IsRedacted || ref.UnsupportedType != "" || ref.Unrenderable {
+		return doc, nil
+	}
+	thumbs := a.resolvePreviewThumbs(roomID, ref.EventID, ref.Thumbs[:min(int(ref.ThumbCount), state.MaxPreviewThumbs)], ref.PreviewURL)
+	return prependPreviewThumbs(doc, thumbs), thumbs
+}
+
+// editPreviewDoc builds a flattened rich-text preview with budgeted inline
+// thumbnails for the message being edited in the composer banner.
+func (a *App) editPreviewDoc(e *state.EditRef, bg, fg core.Color) (textview.Document, []state.PreviewThumb) {
+	if e == nil {
+		return textview.Document{}, nil
+	}
+	doc := editRefDocument(e, bg, fg)
+	thumbs := a.resolvePreviewThumbs(e.RoomID, e.EventID, e.Thumbs[:min(int(e.ThumbCount), state.MaxPreviewThumbs)], e.PreviewURL)
+	return prependPreviewThumbs(doc, thumbs), thumbs
 }
 
 // editRefDocument builds a single-paragraph rich-text preview for the message
@@ -606,8 +792,26 @@ func prependInline(doc textview.Document, prefix textview.Inline) textview.Docum
 	return doc
 }
 
-func (a *App) previewCustomSpan(c textview.Custom, emojiEdge core.Points) core.Span {
+func (a *App) previewCustomSpan(c textview.Custom, emojiEdge core.Points, thumbs []state.PreviewThumb) core.Span {
 	switch c.Name {
+	case "preview_thumb":
+		idx, err := strconv.Atoi(c.Attributes["idx"])
+		if a == nil || emojiEdge <= 0 || err != nil || idx < 0 || idx >= len(thumbs) {
+			return core.Span{}
+		}
+		gap := uiPt(3)
+		if c.Attributes["last"] == "1" {
+			gap = 0
+		}
+		return core.Span{
+			Style: core.Style{VerticalAlign: core.VerticalAlignMiddle},
+			Attachment: inlinePreviewThumb{
+				app:      a,
+				thumb:    thumbs[idx],
+				edge:     emojiEdge,
+				gapRight: gap,
+			},
+		}
 	case "preview_sender":
 		return core.Span{
 			Content: c.Text,
@@ -661,11 +865,32 @@ func (a *App) previewTextView(
 	rootStyle func() core.Style,
 	emojiEdge core.Points,
 ) core.Node {
+	return a.richPreviewTextView(
+		func() (textview.Document, []state.PreviewThumb) {
+			return docFunc(), nil
+		},
+		maxLines,
+		rootStyle,
+		emojiEdge,
+	)
+}
+
+func (a *App) richPreviewTextView(
+	docFunc func() (textview.Document, []state.PreviewThumb),
+	maxLines int,
+	rootStyle func() core.Style,
+	emojiEdge core.Points,
+) core.Node {
+	var currentThumbs []state.PreviewThumb
 	return textview.TextView{
-		DocumentFunc: docFunc,
-		MaxLines:     maxLines,
+		DocumentFunc: func() textview.Document {
+			doc, thumbs := docFunc()
+			currentThumbs = thumbs
+			return doc
+		},
+		MaxLines: maxLines,
 		CustomSpan: func(c textview.Custom) core.Span {
-			return a.previewCustomSpan(c, emojiEdge)
+			return a.previewCustomSpan(c, emojiEdge, currentThumbs)
 		},
 		StyleOf: func(part textview.Part) core.Style {
 			switch part {

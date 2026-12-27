@@ -321,12 +321,33 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 		p.Kind = state.PreviewUnrenderable
 	case msg.IsSticker:
 		p.Kind = state.PreviewSticker
-	case state.IsGalleryType(msg.MsgType) && strings.TrimSpace(msg.Body) == "":
+		p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Body, ""))
+		p.Thumbs, p.ThumbCount = state.PreviewThumbsFromMessage(msg)
+	case state.IsGalleryType(msg.MsgType):
 		p.Kind = state.PreviewGallery
+		p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Body, msg.FormattedBody))
+		if p.Text != "" {
+			p.FormattedBody = msg.FormattedBody
+		}
+		p.Thumbs, p.ThumbCount = state.PreviewThumbsFromMessage(msg)
 	case msg.MsgType == string(event.MsgImage):
 		p.Kind = state.PreviewImage
+		if msg.MediaFilename != "" && strings.TrimSpace(msg.Body) != "" && msg.Body != msg.MediaFilename {
+			p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Body, msg.FormattedBody))
+			p.FormattedBody = msg.FormattedBody
+		} else {
+			p.Text = collapsePreviewSpaces(cmp.Or(msg.MediaFilename, msg.Body))
+		}
+		p.Thumbs, p.ThumbCount = state.PreviewThumbsFromMessage(msg)
 	case msg.MsgType == string(event.MsgVideo):
 		p.Kind = state.PreviewVideo
+		if msg.MediaFilename != "" && strings.TrimSpace(msg.Body) != "" && msg.Body != msg.MediaFilename {
+			p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Body, msg.FormattedBody))
+			p.FormattedBody = msg.FormattedBody
+		} else {
+			p.Text = collapsePreviewSpaces(cmp.Or(msg.MediaFilename, msg.Body))
+		}
+		p.Thumbs, p.ThumbCount = state.PreviewThumbsFromMessage(msg)
 	case msg.MsgType == string(event.MsgAudio) && msg.IsVoice:
 		p.Kind = state.PreviewVoice
 	case msg.MsgType == string(event.MsgAudio):
@@ -358,6 +379,10 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 			p.Kind = state.PreviewText
 			p.Text = body
 			p.FormattedBody = msg.FormattedBody
+			p.Thumbs, p.ThumbCount = state.PreviewThumbsFromMessage(msg)
+			if p.ThumbCount == 0 {
+				p.PreviewURL = msg.PreviewURL
+			}
 		}
 	}
 	return p
@@ -1216,16 +1241,23 @@ func (s *Service) replyRefWithEdit(ev, edit *database.Event) *state.ReplyRef {
 			}
 		}
 	}
+	var mediaTmp state.Message
+	hasMediaTmp := false
 	if unsupported == "" && (evtType == event.EventMessage.Type || evtType == event.EventSticker.Type) {
 		hasMedia := false
 		if parsed.mediaSrc.Exists() {
-			tmp := state.Message{MsgType: msgType}
-			applyMessageMedia(&tmp, parsed.mediaSrc)
-			hasMedia = tmp.MediaMXC != "" || len(tmp.Gallery) > 0
+			mediaTmp = state.Message{MsgType: msgType, IsSticker: ref.IsSticker}
+			applyMessageMedia(&mediaTmp, parsed.mediaSrc)
+			hasMedia = mediaTmp.MediaMXC != "" || len(mediaTmp.Gallery) > 0
+			hasMediaTmp = hasMedia
 		}
 		unsupported = unsupportedMessageType(evtType, msgType, body, formatted, hasMedia, loc != nil, parsed.ServerNotice != nil)
 	}
-	snippet := state.ReplySnippet(state.PreviewPlainText(body, formatted), false)
+	plainSrc := state.PreviewPlainText(body, formatted)
+	if plainSrc == "" && hasMediaTmp && mediaTmp.MediaFilename != "" {
+		plainSrc = mediaTmp.MediaFilename
+	}
+	snippet := state.ReplySnippet(plainSrc, false)
 	if loc != nil {
 		snippet = state.PreviewPlainText(loc.Description, "")
 	}
@@ -1238,6 +1270,17 @@ func (s *Service) replyRefWithEdit(ev, edit *database.Event) *state.ReplyRef {
 	ref.Unrenderable = unsupported == "" && evtType == event.EventMessage.Type && unrenderableText(msgType, body, formatted)
 	if loc == nil && ref.UnsupportedType == "" && !ref.Unrenderable {
 		ref.FormattedBody = strings.TrimSpace(event.TrimReplyFallbackHTML(formatted))
+		if hasMediaTmp {
+			ref.Thumbs, ref.ThumbCount = state.PreviewThumbsFromMessage(&mediaTmp)
+		} else if parsed.LinkPreview != nil {
+			if t, ok := state.PreviewThumbFromLinkPreview(parsed.LinkPreview); ok {
+				ref.Thumbs[0] = t
+				ref.ThumbCount = 1
+			}
+		}
+		if ref.ThumbCount == 0 {
+			ref.PreviewURL = previewCandidateURL(msgType, body)
+		}
 	}
 	return ref
 }

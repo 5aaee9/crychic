@@ -804,14 +804,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 												}
 											},
 											Children: []core.Node{
-												a.previewTextView(
-													func() textview.Document {
+												a.richPreviewTextView(
+													func() (textview.Document, []state.PreviewThumb) {
 														m := msgAt()
 														if m == nil || m.ReplyTo == nil {
-															return textview.Document{}
+															return textview.Document{}, nil
 														}
 														p := a.roles()
-														return replyRefDocument(locales.For(cx), m.ReplyTo, p.View, p.TextMuted)
+														return a.replyPreviewDoc(locales.For(cx), m.RoomID, m.ReplyTo, p.View, p.TextMuted)
 													},
 													1,
 													func() core.Style {

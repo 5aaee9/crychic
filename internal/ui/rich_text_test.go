@@ -8,11 +8,13 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base/textview"
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/mxhtml"
 	"crychic/internal/state"
@@ -258,5 +260,152 @@ func TestUndrawableFormulasAndDiagramsFallBackToCode(t *testing.T) {
 	dcb, ok := badDiagram.Blocks[0].(textview.CodeBlock)
 	if !ok || dcb.Language != "" {
 		t.Fatalf("invalid mermaid block = %#v, want plain CodeBlock", badDiagram.Blocks[0])
+	}
+}
+
+func TestPreviewThumbBudgetAndRichMediaPreviews(t *testing.T) {
+	enc := &event.EncryptedFileInfo{}
+
+	// 1. Budget checks.
+	if ref, ok := previewThumbMediaRef(state.PreviewThumb{MXC: "mxc://ex/pic"}); !ok || ref.Size != previewThumbMaxEdge || ref.Animated == nil || *ref.Animated {
+		t.Fatalf("unencrypted photo thumb = (%+v, %v), want budgeted thumbnail", ref, ok)
+	}
+	if ref, ok := previewThumbMediaRef(state.PreviewThumb{MXC: "mxc://ex/big", File: enc, Size: 10 << 20, ThumbMXC: "mxc://ex/t", ThumbFile: enc}); !ok || ref.MXC != "mxc://ex/t" {
+		t.Fatalf("encrypted photo with thumb = (%+v, %v), want thumbnail MXC", ref, ok)
+	}
+	if _, ok := previewThumbMediaRef(state.PreviewThumb{MXC: "mxc://ex/big", File: enc, Size: 10 << 20}); ok {
+		t.Fatal("oversized un-thumbnailed encrypted photo should be skipped")
+	}
+	if ref, ok := previewThumbMediaRef(state.PreviewThumb{MXC: "mxc://ex/small", File: enc, Size: 512 << 10}); !ok || ref.MXC != "mxc://ex/small" {
+		t.Fatalf("small un-thumbnailed encrypted photo = (%+v, %v), want allowed", ref, ok)
+	}
+	if _, ok := previewThumbMediaRef(state.PreviewThumb{MXC: "mxc://ex/huge-sticker", Size: 10 << 20, IsSticker: true}); ok {
+		t.Fatal("oversized sticker should be skipped")
+	}
+
+	// 2. Picture + rich caption, single picture + filename, gallery (capped at 3) + caption, sticker + name, link + social preview.
+	msgs := locales.In("en")
+	rid := id.RoomID("!media-prev:example.org")
+	picWithCaption := &state.Message{
+		EventID:       "$p1",
+		RoomID:        rid,
+		Sender:        "@alice:example.org",
+		SenderName:    "Alice",
+		MsgType:       string(event.MsgImage),
+		MediaMXC:      "mxc://ex/photo1",
+		MediaFilename: "sunset.jpg",
+		Body:          "Look at **this**",
+		FormattedBody: "<p>Look at <strong>this</strong></p>",
+	}
+	prevPic := matrix.BuildMessagePreview(picWithCaption, "", true)
+	_, txtPic := formatMessagePreview(msgs, prevPic)
+	if txtPic != "Look at **this**" || prevPic.ThumbCount != 1 || prevPic.FormattedBody == "" {
+		t.Fatalf("pic+caption preview = (%+v, %q)", prevPic, txtPic)
+	}
+	docPic := previewDocument(prevPic, txtPic, 0, 0)
+	if p := docPic.Blocks[0].(textview.Paragraph); len(p.Content) < 2 {
+		t.Fatalf("pic+caption should preserve rich formatting, got %#v", p.Content)
+	}
+
+	singlePic := &state.Message{
+		EventID:       "$p2",
+		RoomID:        rid,
+		Sender:        "@alice:example.org",
+		MsgType:       string(event.MsgImage),
+		MediaMXC:      "mxc://ex/photo2",
+		MediaFilename: "cat.png",
+		Body:          "cat.png",
+	}
+	prevSingle := matrix.BuildMessagePreview(singlePic, "", true)
+	if _, txt := formatMessagePreview(msgs, prevSingle); txt != "cat.png" || prevSingle.ThumbCount != 1 {
+		t.Fatalf("single pic preview = (%+v, %q), want cat.png + 1 thumb", prevSingle, txt)
+	}
+
+	galleryMsg := &state.Message{
+		EventID:       "$g1",
+		RoomID:        rid,
+		Sender:        "@alice:example.org",
+		MsgType:       "m.gallery",
+		Body:          "Weekend trip",
+		FormattedBody: "<p>Weekend <em>trip</em></p>",
+		Gallery: []state.MediaItem{
+			{Type: event.MsgImage, MXC: "mxc://ex/g1"},
+			{Type: event.MsgImage, MXC: "mxc://ex/g2"},
+			{Type: event.MsgImage, MXC: "mxc://ex/g3"},
+			{Type: event.MsgImage, MXC: "mxc://ex/g4"},
+		},
+	}
+	prevGal := matrix.BuildMessagePreview(galleryMsg, "", true)
+	if _, txt := formatMessagePreview(msgs, prevGal); txt != "Weekend trip" || prevGal.ThumbCount != state.MaxPreviewThumbs {
+		t.Fatalf("gallery preview = (%+v, %q), want 3 thumbs + caption", prevGal, txt)
+	}
+
+	stickerMsg := &state.Message{
+		EventID:   "$s1",
+		RoomID:    rid,
+		Sender:    "@alice:example.org",
+		IsSticker: true,
+		MediaMXC:  "mxc://ex/st1",
+		Body:      "happy cat",
+	}
+	prevSt := matrix.BuildMessagePreview(stickerMsg, "", true)
+	if _, txt := formatMessagePreview(msgs, prevSt); txt != "happy cat" || prevSt.ThumbCount != 1 || !prevSt.Thumbs[0].IsSticker {
+		t.Fatalf("sticker preview = (%+v, %q), want sticker thumb + name", prevSt, txt)
+	}
+
+	linkMsg := &state.Message{
+		EventID: "$l1",
+		RoomID:  rid,
+		Sender:  "@alice:example.org",
+		MsgType: string(event.MsgText),
+		Body:    "https://example.org/post",
+		LinkPreview: &state.LinkPreview{
+			URL:      "https://example.org/post",
+			Title:    "Post",
+			ImageMXC: "mxc://ex/og",
+		},
+	}
+	prevLink := matrix.BuildMessagePreview(linkMsg, "", true)
+	if _, txt := formatMessagePreview(msgs, prevLink); txt != "https://example.org/post" || prevLink.ThumbCount != 1 || prevLink.Thumbs[0].MXC != "mxc://ex/og" {
+		t.Fatalf("link preview = (%+v, %q), want social preview thumb + link", prevLink, txt)
+	}
+
+	// 3. Rendered room list and reply quote show inline preview thumbnails.
+	now := time.Now()
+	galleryMsg.Timestamp = now.Add(-2 * time.Minute)
+	replyMsg := &state.Message{
+		EventID:    "$r1",
+		RoomID:     rid,
+		Sender:     "@me:example.org",
+		SenderName: "Me",
+		SenderAbbr: "M",
+		MsgType:    string(event.MsgText),
+		Body:       "nice shots",
+		ReplyTo:    state.ReplyRefFromMessage(galleryMsg),
+		Timestamp:  now.Add(-time.Minute),
+	}
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{
+			ID:      rid,
+			Name:    "Photos",
+			Abbr:    "P",
+			Preview: prevGal,
+		}
+		s.Timelines[rid] = []*state.Message{galleryMsg, replyMsg}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	a.selectRoom(rid)
+	app.Settle()
+
+	// 3 thumbs in sidebar room preview + 3 thumbs in timeline reply quote = 6 inline thumbs.
+	thumbs := app.Query("id:preview-inline-thumb")
+	if len(thumbs) < 6 {
+		t.Fatalf("inline preview thumbs = %d, want >= 6 (3 in room list + 3 in reply quote)", len(thumbs))
 	}
 }

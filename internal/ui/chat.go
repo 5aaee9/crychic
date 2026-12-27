@@ -470,17 +470,17 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 									}
 								},
 							},
-							a.previewTextView(
-								func() textview.Document {
+							a.richPreviewTextView(
+								func() (textview.Document, []state.PreviewThumb) {
 									pm, _, _ := currentPin()
 									msgs := locales.For(cx)
 									p := a.roles()
 									snippet := formatPinnedSnippet(msgs, pm)
-									doc := previewDocument(pm.Preview, snippet, p.Sidebar, p.TextMuted)
+									doc, thumbs := a.messagePreviewDoc(a.selectedRoom.Get(), pm.EventID, pm.Preview, snippet, p.Sidebar, p.TextMuted)
 									if pm.SenderName != "" && snippet != "" {
 										doc = prependInline(doc, textview.Text{Text: msgs.PreviewSenderColon(pm.SenderName)})
 									}
-									return doc
+									return doc, thumbs
 								},
 								1,
 								func() core.Style {

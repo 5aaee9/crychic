@@ -391,17 +391,18 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 														}
 													},
 													Children: []core.Node{
-														a.previewTextView(
-															func() textview.Document {
+														a.richPreviewTextView(
+															func() (textview.Document, []state.PreviewThumb) {
 																r := cs.replyTo.Get()
 																if r == nil {
-																	return textview.Document{}
+																	return textview.Document{}, nil
 																}
-																if target, ok := a.resolveReplyTargetMessage(a.selectedRoom.Get(), r); ok {
+																rid := a.selectedRoom.Get()
+																if target, ok := a.resolveReplyTargetMessage(rid, r); ok {
 																	r = state.ReplyRefFromMessage(target)
 																}
 																p := a.roles()
-																return replyRefDocument(locales.For(cx), r, p.Sidebar, p.TextMuted)
+																return a.replyPreviewDoc(locales.For(cx), rid, r, p.Sidebar, p.TextMuted)
 															},
 															1,
 															func() core.Style {
@@ -498,10 +499,10 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 												},
 											},
-											a.previewTextView(
-												func() textview.Document {
+											a.richPreviewTextView(
+												func() (textview.Document, []state.PreviewThumb) {
 													p := a.roles()
-													return editRefDocument(cs.editing.Get(), p.Sidebar, p.TextMuted)
+													return a.editPreviewDoc(cs.editing.Get(), p.Sidebar, p.TextMuted)
 												},
 												1,
 												func() core.Style {

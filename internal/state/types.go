@@ -350,6 +350,25 @@ const (
 
 // MessagePreview holds the structured summary of a message for sidebar room
 // rows, pinned message bars, and system notifications.
+// MaxPreviewThumbs caps how many inline thumbnails a one-line preview shows
+// for a media gallery.
+const MaxPreviewThumbs = 3
+
+// PreviewThumb describes a small inline image shown inside a one-line message
+// preview (room list, reply quote, composer banner, pinned banner, threads).
+// All fields are comparable so MessagePreview, ReplyRef, and EditRef remain
+// comparable.
+type PreviewThumb struct {
+	MXC       id.ContentURIString
+	File      *event.EncryptedFileInfo
+	MIME      string
+	Size      int64
+	ThumbMXC  id.ContentURIString
+	ThumbFile *event.EncryptedFileInfo
+	ThumbMIME string
+	IsSticker bool
+}
+
 type MessagePreview struct {
 	Kind           PreviewKind
 	SenderSelf     bool
@@ -357,10 +376,18 @@ type MessagePreview struct {
 	EmoteActorName string // actor name for m.emote previews (when SenderSelf is false)
 	Text           string // plain text body, filename, or emote body
 	FormattedBody  string // set only when formatted HTML carries inline rich preview content (such as math)
+	PreviewURL     string // first candidate URL when no bundled LinkPreview image was attached
+	Thumbs         [MaxPreviewThumbs]PreviewThumb
+	ThumbCount     uint8
 	Status         *Message
 	// Forwarded marks a preview of an MSC4553 forward. Its emote is the
 	// original sender's: EmoteActorName, or a generic actor when empty.
 	Forwarded bool
+}
+
+// ThumbSlice returns the active preview thumbnails.
+func (p MessagePreview) ThumbSlice() []PreviewThumb {
+	return p.Thumbs[:min(int(p.ThumbCount), MaxPreviewThumbs)]
 }
 
 // HasContent reports whether the preview represents a non-empty summary.
@@ -386,6 +413,9 @@ type ReplyRef struct {
 	SenderAvatarMXC id.ContentURIString
 	Snippet         string
 	FormattedBody   string
+	PreviewURL      string
+	Thumbs          [MaxPreviewThumbs]PreviewThumb
+	ThumbCount      uint8
 	MsgType         string
 	IsSticker       bool
 	IsIgnored       bool
@@ -444,6 +474,9 @@ type EditRef struct {
 	RoomID            id.RoomID
 	OrigBody          string
 	OrigFormattedBody string
+	PreviewURL        string
+	Thumbs            [MaxPreviewThumbs]PreviewThumb
+	ThumbCount        uint8
 	// MediaName is the filename or attachment name shown when editing a media
 	// caption that has no text yet.
 	MediaName string
