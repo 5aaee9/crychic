@@ -34,15 +34,21 @@ const (
 	emojiPanelKeyboardFallback             = 260 * time.Millisecond
 )
 
-func emojiPanelKeyboardAnimation(cx *core.Scope) core.LayoutAnimation {
+var emojiPanelKeyboardEasing = core.BezierEasing(core.Curve{X1: 0.2, Y1: 0, X2: 0, Y2: 1})
+
+func emojiPanelKeyboardDuration(cx *core.Scope) time.Duration {
 	d := core.Untracked(cx, cx.Env().KeyboardDuration)
 	if d <= 0 {
-		d = emojiPanelKeyboardFallback
+		return emojiPanelKeyboardFallback
 	}
+	return d
+}
+
+func emojiPanelKeyboardAnimation(cx *core.Scope) core.LayoutAnimation {
 	return core.LayoutAnimation{
 		Update: &core.LayoutTransition{
 			Curve:    core.LayoutKeyboard,
-			Duration: d,
+			Duration: emojiPanelKeyboardDuration(cx),
 		},
 	}
 }
@@ -58,6 +64,7 @@ func emojiPanelKeyboardAnimation(cx *core.Scope) core.LayoutAnimation {
 //   - expandedH   -> dismissed off-screen
 type emojiPanel struct {
 	open        *core.Signal[bool]
+	closing     *core.Signal[bool]
 	expanded    *core.Signal[bool]
 	searchOpen  *core.Signal[bool]
 	sheetY      *core.AnimatedValue
@@ -70,6 +77,7 @@ type emojiPanel struct {
 func newEmojiPanel(cx *core.Scope) *emojiPanel {
 	return &emojiPanel{
 		open:        core.NewSignal(cx, false),
+		closing:     core.NewSignal(cx, false),
 		expanded:    core.NewSignal(cx, false),
 		searchOpen:  core.NewSignal(cx, false),
 		sheetY:      core.NewAnimatedValue(cx, 0),
@@ -102,6 +110,7 @@ func (ep *emojiPanel) stopMotion(at float64) {
 
 func (ep *emojiPanel) close() {
 	ep.stopMotion(0)
+	ep.closing.Set(false)
 	ep.open.Set(false)
 	ep.expanded.Set(false)
 	ep.searchOpen.Set(false)
@@ -109,6 +118,45 @@ func (ep *emojiPanel) close() {
 	ep.topMargin.Set(0)
 	ep.swap.Set(false)
 	ep.yield.Set(false)
+}
+
+func (ep *emojiPanel) closeAnimated(cx *core.Scope) {
+	if !ep.open.GetUntracked() || ep.closing.GetUntracked() {
+		return
+	}
+	if cx == nil || !isMobilePlatform(cx) ||
+		core.Untracked(cx, cx.Env().KeyboardHeight) > 0 ||
+		core.Untracked(cx, cx.Env().ReduceMotion) {
+		ep.close()
+		return
+	}
+	dur := emojiPanelKeyboardDuration(cx)
+	ep.animGen++
+	gen := ep.animGen
+	ep.sheetY.Stop()
+	cx.AnimateLayout(emojiPanelKeyboardAnimation(cx))
+	ep.closing.Set(true)
+	ep.expanded.Set(false)
+	ep.searchOpen.Set(false)
+	ep.swap.Set(false)
+	ep.yield.Set(false)
+	finished := false
+	finish := func() {
+		if finished || ep.animGen != gen {
+			return
+		}
+		finished = true
+		ep.close()
+	}
+	// LayoutKeyboard animates chat-composer's layout top from expandedTop to
+	// bottom while sheetY eases from its current offset (delta at half height)
+	// to 0 on the same curve, so the visual top moves smoothly from half height
+	// to bottom without flashing at full height.
+	cx.StartAnimation(core.Timing(ep.sheetY, 0, core.TimingConfig{
+		Duration: dur,
+		Easing:   emojiPanelKeyboardEasing,
+	}), func(bool) { finish() })
+	cx.AfterFunc(dur+30*time.Millisecond, finish)
 }
 
 func (ep *emojiPanel) yieldToKeyboard(cx *core.Scope) {
@@ -123,7 +171,7 @@ func (a *App) usesEmojiPanel() bool { return a.isMobileLayout() }
 
 func (a *App) hasOpenEmojiPanel() bool {
 	for _, cs := range []*composerState{a.composer, a.threadComposer} {
-		if cs != nil && cs.emojiPanel != nil && cs.emojiPanel.open.GetUntracked() {
+		if cs != nil && cs.emojiPanel != nil && cs.emojiPanel.open.GetUntracked() && !cs.emojiPanel.closing.GetUntracked() {
 			return true
 		}
 	}
@@ -132,16 +180,9 @@ func (a *App) hasOpenEmojiPanel() bool {
 
 func (a *App) closeEmojiPanels(cx *core.Scope) bool {
 	closed := false
-	animated := false
 	for _, cs := range []*composerState{a.composer, a.threadComposer} {
-		if cs != nil && cs.emojiPanel != nil && cs.emojiPanel.open.GetUntracked() {
-			if !animated && cx != nil && isMobilePlatform(cx) &&
-				core.Untracked(cx, cx.Env().KeyboardHeight) == 0 &&
-				!core.Untracked(cx, cx.Env().ReduceMotion) {
-				cx.AnimateLayout(emojiPanelKeyboardAnimation(cx))
-				animated = true
-			}
-			cs.emojiPanel.close()
+		if cs != nil && cs.emojiPanel != nil && cs.emojiPanel.open.GetUntracked() && !cs.emojiPanel.closing.GetUntracked() {
+			cs.emojiPanel.closeAnimated(cx)
 			closed = true
 		}
 	}
@@ -287,7 +328,7 @@ func (a *App) trackKeyboardHeight(cx *core.Scope) {
 func (a *App) composerEmojiPanelButton(cx *core.Scope, cs *composerState) core.Node {
 	ep := cs.emojiPanel
 	swaps := func() bool { return isMobilePlatform(cx) }
-	keyboardIcon := func() bool { return ep.open.Get() && swaps() }
+	keyboardIcon := func() bool { return ep.open.Get() && !ep.closing.Get() && swaps() }
 	return core.View{
 		LabelFunc: func() string {
 			if keyboardIcon() {
@@ -298,7 +339,7 @@ func (a *App) composerEmojiPanelButton(cx *core.Scope, cs *composerState) core.N
 		TestID: "composer-emoji-button",
 		Role:   core.RoleButton,
 		OnPress: func(core.PressEvent) {
-			if ep.open.GetUntracked() {
+			if ep.open.GetUntracked() && !ep.closing.GetUntracked() {
 				if !swaps() {
 					ep.close()
 					return
@@ -312,14 +353,27 @@ func (a *App) composerEmojiPanelButton(cx *core.Scope, cs *composerState) core.N
 			collapsedH := core.Untracked(cx, func() core.Points { return a.emojiPanelCollapsedHeight(cx) })
 			expandedH := core.Untracked(cx, func() core.Points { return a.emojiPanelExpandedHeight(cx) })
 			delta := float64(max(expandedH-collapsedH, 0))
+			ep.closing.Set(false)
 			ep.expanded.Set(false)
 			ep.searchOpen.Set(false)
 			ep.yield.Set(false)
 			swapping := core.Untracked(cx, cx.Env().KeyboardHeight) > 0
 			ep.swap.Set(swapping)
-			ep.stopMotion(delta)
 			if !swapping && swaps() && !core.Untracked(cx, cx.Env().ReduceMotion) {
+				dur := emojiPanelKeyboardDuration(cx)
+				ep.stopMotion(0)
+				gen := ep.animGen
 				cx.AnimateLayout(emojiPanelKeyboardAnimation(cx))
+				cx.StartAnimation(core.Timing(ep.sheetY, delta, core.TimingConfig{
+					Duration: dur,
+					Easing:   emojiPanelKeyboardEasing,
+				}), func(bool) {
+					if ep.animGen == gen {
+						ep.sheetY.Set(delta)
+					}
+				})
+			} else {
+				ep.stopMotion(delta)
 			}
 			ep.open.Set(true)
 			if swaps() {
@@ -374,7 +428,7 @@ func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset fu
 	// fires across keyboard <-> panel swaps.
 	cx.Effect(func() {
 		searchingWithKB := ep.searchOpen.Get() && cx.Env().KeyboardHeight() > 0
-		if isMobilePlatform(cx) && ep.open.Get() && !searchingWithKB {
+		if isMobilePlatform(cx) && ep.open.Get() && !ep.closing.Get() && !searchingWithKB {
 			cx.SetKeyboardFloor(a.emojiPanelCollapsedHeight(cx))
 		} else {
 			cx.SetKeyboardFloor(0)
@@ -466,6 +520,8 @@ func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset fu
 					wasSearching = true
 					ep.stopMotion(0)
 					ep.composerOff.Set(nil)
+					ep.topMargin.Set(0)
+				} else if ep.closing.Get() {
 					ep.topMargin.Set(0)
 				} else {
 					if wasSearching {
@@ -666,7 +722,7 @@ func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset fu
 						}
 					}
 					inset := sideInset()
-					return core.Style{
+					st := core.Style{
 						Direction:  core.Column,
 						FlexShrink: core.NoShrink,
 						Height:     core.Pt(h),
@@ -674,6 +730,15 @@ func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset fu
 						Background: p.View,
 						Overflow:   core.Hidden,
 					}
+					if ep.closing.Get() {
+						st.Position = core.Absolute
+						st.Left = core.Pt(0)
+						st.Right = core.Pt(0)
+						st.Top = core.Pct(100)
+						st.Margin = core.Edges{}
+						st.PointerEvents = core.PointerEventsNone
+					}
+					return st
 				},
 				Children: []core.Node{
 					grabber,
