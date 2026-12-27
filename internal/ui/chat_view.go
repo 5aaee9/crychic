@@ -242,8 +242,7 @@ type chatView struct {
 	hasMoreOlderSig   *core.Signal[bool]
 	hasEndFooterSig   *core.Signal[bool]
 	focusedSig        *core.Signal[bool]
-	followPausedSig   *core.Signal[bool]
-	followPauseGen    uint64
+	followEndSig      *core.Signal[bool]
 	awayFromBottomSig *core.Signal[bool]
 	restoredSig       *core.Signal[bool]
 	jumpBackTopSig    *core.Signal[chatJumpBackTop]
@@ -320,7 +319,7 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.hasMoreOlderSig = core.NewSignal(cx, false)
 	v.hasEndFooterSig = core.NewSignal(cx, false)
 	v.focusedSig = core.NewSignal(cx, false)
-	v.followPausedSig = core.NewSignal(cx, false)
+	v.followEndSig = core.NewSignal(cx, true)
 	v.awayFromBottomSig = core.NewSignal(cx, false)
 	v.restoredSig = core.NewSignal(cx, true)
 	v.jumpBackTopSig = core.NewSignal(cx, chatJumpBackTop{})
@@ -415,45 +414,24 @@ func (v *chatView) IsFocused() bool {
 	return v.focusedSig.Get()
 }
 
-// ShouldFollowEnd reports whether core.List should automatically follow its
-// end when content grows. Paused while viewing a focused history window or
-// briefly when expanding an inline row (such as a collapsed status group) so
-// the expanded header stays in place.
+// ShouldFollowEnd reports whether chatView is actively following the live
+// bottom (not viewing a focused history window and not in free-scroll mode).
 func (v *chatView) ShouldFollowEnd() bool {
-	if v.IsFocused() {
-		return false
+	if v.followEndSig == nil {
+		return !v.IsFocused()
 	}
-	if v.followPausedSig != nil && v.followPausedSig.Get() {
-		return false
-	}
-	return true
+	return v.followEndSig.Get()
 }
 
-// PauseFollowForExpansion temporarily suppresses List.FollowEnd across the
-// layout commit that expands a collapsed row so the header stays under the
-// user's tap instead of scrolling downward to the bottom.
-func (v *chatView) PauseFollowForExpansion() {
+// EnterFreeScroll leaves bottom-follow mode so expanding an inline row (such
+// as a collapsed status group) grows downward without scrolling the viewport.
+func (v *chatView) EnterFreeScroll() {
 	v.mu.Lock()
-	cx := v.bindCx
-	sig := v.followPausedSig
-	v.followPauseGen++
-	gen := v.followPauseGen
+	if v.mode == chatModeFollowBottom {
+		v.mode = chatModeFreeScroll
+	}
 	v.mu.Unlock()
-	if sig == nil {
-		return
-	}
-	sig.Set(true)
-	if cx == nil {
-		return
-	}
-	cx.AfterFunc(80*time.Millisecond, func() {
-		v.mu.Lock()
-		same := v.followPauseGen == gen
-		v.mu.Unlock()
-		if same {
-			sig.Set(false)
-		}
-	})
+	v.syncAwayFromBottom()
 }
 
 func (v *chatView) IsAwayFromBottom() bool {
@@ -563,11 +541,16 @@ func (v *chatView) computeAwayFromBottomLocked() bool {
 
 func (v *chatView) syncAwayFromBottom() {
 	v.mu.Lock()
-	sig := v.awayFromBottomSig
+	awaySig := v.awayFromBottomSig
+	followSig := v.followEndSig
 	away := v.computeAwayFromBottomLocked()
+	follow := v.isFollowBottomLocked()
 	v.mu.Unlock()
-	if sig != nil {
-		sig.Set(away)
+	if awaySig != nil {
+		awaySig.Set(away)
+	}
+	if followSig != nil {
+		followSig.Set(follow)
 	}
 }
 
@@ -635,9 +618,11 @@ func (v *chatView) publishSignals() {
 	hasMoreSig := v.hasMoreOlderSig
 	endFooterSig := v.hasEndFooterSig
 	focusedSig := v.focusedSig
+	followSig := v.followEndSig
 	awaySig := v.awayFromBottomSig
 	restoredSig := v.restoredSig
 	focused := v.focusedSession != 0
+	follow := v.isFollowBottomLocked()
 	away := v.computeAwayFromBottomLocked()
 	restoredVis := m.Len() == 0 || v.restored
 	var hasMoreOlder, hasEndFooter bool
@@ -661,6 +646,9 @@ func (v *chatView) publishSignals() {
 		}
 		if focusedSig != nil {
 			focusedSig.Set(focused)
+		}
+		if followSig != nil {
+			followSig.Set(follow)
 		}
 		if awaySig != nil {
 			awaySig.Set(away)
@@ -1803,6 +1791,7 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 		v.mu.Lock()
 		v.programScrollPending = true
 		v.mu.Unlock()
+		v.syncAwayFromBottom()
 		v.ref.ScrollTo(core.Point{Y: *composerScrollTo}, false)
 	} else if composerShift != 0 {
 		v.mu.Lock()

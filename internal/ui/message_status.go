@@ -329,7 +329,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 								LabelFunc: func() string { return locales.MsgExpandRoomUpdates(cCx) },
 								OnPress: func(core.PressEvent) {
 									if a.chatView != nil {
-										a.chatView.PauseFollowForExpansion()
+										a.chatView.EnterFreeScroll()
 									}
 									expanded.Set(true)
 								},

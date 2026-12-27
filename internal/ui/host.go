@@ -66,6 +66,19 @@ func (a *App) chatInviteOpen() bool {
 	return a.selectedInvite != nil && a.selectedInvite.Get() != ""
 }
 
+func (a *App) hasComposerTarget() bool {
+	if a.composer == nil {
+		return false
+	}
+	if r := a.composer.replyTo.Get(); r != nil && r.EventID != "" {
+		return true
+	}
+	if e := a.composer.editing.Get(); e != nil && e.EventID != "" {
+		return true
+	}
+	return false
+}
+
 func (a *App) chatComposerTargetEvent() id.EventID {
 	if a.composer == nil {
 		return ""
