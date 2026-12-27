@@ -620,7 +620,7 @@ func (a *App) chatTimeline(
 		Children: []core.Node{
 			core.View{
 				StyleFunc: func() core.Style {
-					st := core.Style{
+					return core.Style{
 						FlexGrow:   1,
 						FlexShrink: core.Shrink(1),
 						FlexBasis:  core.Pt(0),
@@ -629,200 +629,213 @@ func (a *App) chatTimeline(
 						FontFamily: a.effectiveChatFontFamily(),
 						Animated:   enter.timelineStyle(),
 					}
-					if !a.chatView.IsRestoredSig() {
-						st.Opacity = core.Alpha(0)
-					}
-					return st
 				},
 				Children: []core.Node{
-					core.List{
-						TestID:    "chat-timeline-scroll",
-						Ref:       &a.chatView.ref,
-						Alignment: core.ListAlignEnd,
-						MaintainVisibleContentPosition: &core.VisibleContentPosition{
-							AutoscrollToBottomThreshold: chatAtBottomThreshold,
-						},
-						AnimateFollowEnd:         true,
-						FollowEnd:                func() bool { return !a.chatView.IsFocused() },
-						EstimatedSize:            uiPt(56),
-						MaxCells:                 48,
-						LoadMoreAtStartThreshold: float32(chatLoadMoreScreens),
-						LoadMoreThreshold:        float32(chatLoadMoreScreens),
-						Style: core.Style{
-							FlexGrow:   1,
-							FlexShrink: core.Shrink(1),
-							FlexBasis:  core.Pt(0),
-							MinHeight:  core.Pt(0),
-							Padding:    core.Edges{Bottom: uiPt(chatPadBottom)},
-							Animated:   a.chatView.rowsAnimatedStyle(),
-						},
-						Count: func() int {
-							if a.chatView.modelSig == nil {
-								return 0
+					core.View{
+						StyleFunc: func() core.Style {
+							st := core.Style{
+								FlexGrow:   1,
+								FlexShrink: core.Shrink(1),
+								FlexBasis:  core.Pt(0),
+								MinHeight:  core.Pt(0),
+								Direction:  core.Column,
 							}
-							return a.chatView.modelSig.Get().Len()
-						},
-						Key: func(i int) any {
-							m := a.chatView.modelSig.Get()
-							if m == nil || i < 0 || i >= len(m.Rows) {
-								return ""
+							if !a.chatView.IsRestoredSig() {
+								st.Opacity = core.Alpha(0)
 							}
-							return m.Rows[i].Key
+							return st
 						},
-						RowType: func(i int) any {
-							m := a.chatView.modelSig.Get()
-							if m == nil || i < 0 || i >= len(m.Rows) {
-								return chatRowPoolHead
-							}
-							return chatRowPoolType(m.Rows[i])
-						},
-						Row: func(rowCx *core.Scope, r core.ListRow) core.Node {
-							return a.chatListCell(rowCx, r, highlighter)
-						},
-						StickySpans: func() []core.ListSpan {
-							if a.chatView.modelSig == nil {
-								return nil
-							}
-							if m := a.chatView.modelSig.Get(); m != nil {
-								return m.AvatarSpans
-							}
-							return nil
-						},
-						StickyAccessory: func(accCx *core.Scope, r core.ListRow) core.Node {
-							return a.chatAvatarAccessory(accCx, r)
-						},
-						Header: core.Show{
-							When: func() bool { return !a.chatView.IsEmpty() },
-							Then: func(hdrCx *core.Scope) core.Node {
-								failed := func() bool { p := a.previewFor(a.selectedRoom.Get()); return p != nil && p.history.Get().err != nil }
-								hasMore := a.chatView.HasMoreOlder
-								showLoading := roomDelay(hdrCx, func() bool {
-									if p := a.previewFor(a.selectedRoom.Get()); p != nil {
-										return p.history.Get().loading
+						Children: []core.Node{
+							core.List{
+								TestID:    "chat-timeline-scroll",
+								Ref:       &a.chatView.ref,
+								Alignment: core.ListAlignEnd,
+								MaintainVisibleContentPosition: &core.VisibleContentPosition{
+									AutoscrollToBottomThreshold: chatAtBottomThreshold,
+								},
+								AnimateFollowEnd:         true,
+								FollowEnd:                func() bool { return !a.chatView.IsFocused() },
+								EstimatedSize:            uiPt(56),
+								MaxCells:                 48,
+								LoadMoreAtStartThreshold: float32(chatLoadMoreScreens),
+								LoadMoreThreshold:        float32(chatLoadMoreScreens),
+								Style: core.Style{
+									FlexGrow:   1,
+									FlexShrink: core.Shrink(1),
+									FlexBasis:  core.Pt(0),
+									MinHeight:  core.Pt(0),
+									Padding:    core.Edges{Bottom: uiPt(chatPadBottom)},
+									Animated:   a.chatView.rowsAnimatedStyle(),
+								},
+								Count: func() int {
+									if a.chatView.modelSig == nil {
+										return 0
 									}
-									return hasMore()
-								})
-								return core.View{
-									Style: core.Style{
-										Width:          core.Pct(100),
-										Height:         core.Pt(uiPt(chatPadTop)),
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										Gap:            uiPt(8),
-										FlexShrink:     core.NoShrink,
-									},
-									Children: []core.Node{
-										core.Show{
-											When: failed,
-											Then: func(cx *core.Scope) core.Node {
-												return a.adwCompactButton(cx, func() string { return locales.PreviewHistoryRetryEarlier(cx) }, adwButtonRegular, func() {
-													if p := a.previewFor(a.selectedRoom.Get()); p != nil {
-														a.loadPreviewPage(p)
-													}
-												})
+									return a.chatView.modelSig.Get().Len()
+								},
+								Key: func(i int) any {
+									m := a.chatView.modelSig.Get()
+									if m == nil || i < 0 || i >= len(m.Rows) {
+										return ""
+									}
+									return m.Rows[i].Key
+								},
+								RowType: func(i int) any {
+									m := a.chatView.modelSig.Get()
+									if m == nil || i < 0 || i >= len(m.Rows) {
+										return chatRowPoolHead
+									}
+									return chatRowPoolType(m.Rows[i])
+								},
+								Row: func(rowCx *core.Scope, r core.ListRow) core.Node {
+									return a.chatListCell(rowCx, r, highlighter)
+								},
+								StickySpans: func() []core.ListSpan {
+									if a.chatView.modelSig == nil {
+										return nil
+									}
+									if m := a.chatView.modelSig.Get(); m != nil {
+										return m.AvatarSpans
+									}
+									return nil
+								},
+								StickyAccessory: func(accCx *core.Scope, r core.ListRow) core.Node {
+									return a.chatAvatarAccessory(accCx, r)
+								},
+								Header: core.Show{
+									When: func() bool { return !a.chatView.IsEmpty() },
+									Then: func(hdrCx *core.Scope) core.Node {
+										failed := func() bool { p := a.previewFor(a.selectedRoom.Get()); return p != nil && p.history.Get().err != nil }
+										hasMore := a.chatView.HasMoreOlder
+										showLoading := roomDelay(hdrCx, func() bool {
+											if p := a.previewFor(a.selectedRoom.Get()); p != nil {
+												return p.history.Get().loading
+											}
+											return hasMore()
+										})
+										return core.View{
+											Style: core.Style{
+												Width:          core.Pct(100),
+												Height:         core.Pt(uiPt(chatPadTop)),
+												Direction:      core.Row,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												Gap:            uiPt(8),
+												FlexShrink:     core.NoShrink,
 											},
-										},
-										core.Show{
-											When: showLoading,
-											Then: func(*core.Scope) core.Node {
-												return nsui.Spinner{
+											Children: []core.Node{
+												core.Show{
+													When: failed,
+													Then: func(cx *core.Scope) core.Node {
+														return a.adwCompactButton(cx, func() string { return locales.PreviewHistoryRetryEarlier(cx) }, adwButtonRegular, func() {
+															if p := a.previewFor(a.selectedRoom.Get()); p != nil {
+																a.loadPreviewPage(p)
+															}
+														})
+													},
+												},
+												core.Show{
+													When: showLoading,
+													Then: func(*core.Scope) core.Node {
+														return nsui.Spinner{
+															Size:      uiPt(14),
+															LineWidth: uiPt(1.8),
+															Tint:      func() core.Color { return a.roles().TextMuted },
+														}
+													},
+												},
+												core.Text{
+													ContentFunc: func() string {
+														if hasMore() {
+															if !showLoading() {
+																return ""
+															}
+															return locales.ChatLoadingEarlier(cx)
+														}
+														if failed() {
+															return ""
+														}
+														return locales.ChatNoEarlier(cx)
+													},
+													StyleFunc: func() core.Style {
+														return core.Style{
+															FontSize: a.chatTextPt(uiPt(12.5)),
+															Color:    a.roles().TextMuted,
+														}
+													},
+												},
+											},
+										}
+									},
+								},
+								Footer: core.Show{
+									When: a.chatView.HasEndFooter,
+									Then: func(ftrCx *core.Scope) core.Node {
+										return core.View{
+											Style: core.Style{
+												Width:          core.Pct(100),
+												Height:         core.Pt(uiPt(chatPadTop)),
+												Direction:      core.Row,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												Gap:            uiPt(8),
+											},
+											Children: []core.Node{
+												nsui.Spinner{
 													Size:      uiPt(14),
 													LineWidth: uiPt(1.8),
 													Tint:      func() core.Color { return a.roles().TextMuted },
-												}
+												},
+												core.Text{
+													ContentFunc: func() string { return locales.ChatLoadingNewer(cx) },
+													StyleFunc: func() core.Style {
+														return core.Style{
+															FontSize: a.chatTextPt(uiPt(12.5)),
+															Color:    a.roles().TextMuted,
+														}
+													},
+												},
 											},
-										},
-										core.Text{
-											ContentFunc: func() string {
-												if hasMore() {
-													if !showLoading() {
-														return ""
-													}
-													return locales.ChatLoadingEarlier(cx)
-												}
-												if failed() {
-													return ""
-												}
-												return locales.ChatNoEarlier(cx)
-											},
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FontSize: a.chatTextPt(uiPt(12.5)),
-													Color:    a.roles().TextMuted,
-												}
-											},
-										},
+										}
 									},
-								}
-							},
-						},
-						Footer: core.Show{
-							When: a.chatView.HasEndFooter,
-							Then: func(ftrCx *core.Scope) core.Node {
-								return core.View{
-									Style: core.Style{
-										Width:          core.Pct(100),
-										Height:         core.Pt(uiPt(chatPadTop)),
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										Gap:            uiPt(8),
+								},
+								Empty: core.Show{
+									When: func() bool { return !a.isSelectedRoomPreview() && showEmpty() },
+									Then: func(emptyCx *core.Scope) core.Node {
+										return a.adwStatusPageFunc(emptyCx, lucide.MessageCircle, func() string { return locales.ChatNoMessagesTitle(emptyCx) }, func() string { return locales.ChatNoMessagesDesc(emptyCx) })
 									},
-									Children: []core.Node{
-										nsui.Spinner{
-											Size:      uiPt(14),
-											LineWidth: uiPt(1.8),
-											Tint:      func() core.Color { return a.roles().TextMuted },
-										},
-										core.Text{
-											ContentFunc: func() string { return locales.ChatLoadingNewer(cx) },
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FontSize: a.chatTextPt(uiPt(12.5)),
-													Color:    a.roles().TextMuted,
-												}
-											},
-										},
-									},
-								}
+								},
+								OnLayout: func(b core.Bounds) {
+									a.chatView.OnLayout(cx, b)
+								},
+								OnScroll: func(ev core.ScrollEvent) {
+									a.chatView.OnScroll(cx, ev)
+								},
+								OnViewableItemsChange: func(vi core.ViewableItems) {
+									a.chatView.OnViewableItemsChange(vi)
+								},
+								OnLoadMoreAtStart: func() {
+									a.chatView.OnLoadMoreAtStart()
+								},
+								OnLoadMore: func() {
+									a.chatView.OnLoadMoreAtEnd()
+								},
+								OnScrollDragStart: func(core.ScrollEvent) {
+									a.chatView.OnDragStart(a.selectedRoom.Get())
+								},
+								OnScrollDragEnd: func(ev core.ScrollEvent) {
+									a.chatView.OnDragEnd(a.selectedRoom.Get(), ev)
+								},
+								OnMomentumStart: func(core.ScrollEvent) {
+									a.chatView.OnMomentumStart()
+								},
+								OnMomentumEnd: func(core.ScrollEvent) {
+									a.chatView.OnMomentumEnd()
+								},
+								OnScrollEnd: func(core.ScrollEvent) {
+									a.chatView.OnScrollEnd()
+								},
 							},
-						},
-						Empty: core.Show{
-							When: func() bool { return !a.isSelectedRoomPreview() && showEmpty() },
-							Then: func(emptyCx *core.Scope) core.Node {
-								return a.adwStatusPageFunc(emptyCx, lucide.MessageCircle, func() string { return locales.ChatNoMessagesTitle(emptyCx) }, func() string { return locales.ChatNoMessagesDesc(emptyCx) })
-							},
-						},
-						OnLayout: func(b core.Bounds) {
-							a.chatView.OnLayout(cx, b)
-						},
-						OnScroll: func(ev core.ScrollEvent) {
-							a.chatView.OnScroll(cx, ev)
-						},
-						OnViewableItemsChange: func(vi core.ViewableItems) {
-							a.chatView.OnViewableItemsChange(vi)
-						},
-						OnLoadMoreAtStart: func() {
-							a.chatView.OnLoadMoreAtStart()
-						},
-						OnLoadMore: func() {
-							a.chatView.OnLoadMoreAtEnd()
-						},
-						OnScrollDragStart: func(core.ScrollEvent) {
-							a.chatView.OnDragStart(a.selectedRoom.Get())
-						},
-						OnScrollDragEnd: func(ev core.ScrollEvent) {
-							a.chatView.OnDragEnd(a.selectedRoom.Get(), ev)
-						},
-						OnMomentumStart: func(core.ScrollEvent) {
-							a.chatView.OnMomentumStart()
-						},
-						OnMomentumEnd: func(core.ScrollEvent) {
-							a.chatView.OnMomentumEnd()
-						},
-						OnScrollEnd: func(core.ScrollEvent) {
-							a.chatView.OnScrollEnd()
 						},
 					},
 				},
