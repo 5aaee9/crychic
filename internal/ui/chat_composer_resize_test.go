@@ -399,6 +399,11 @@ func TestReplyKeyboardKeepsOccludedMessageVisible(t *testing.T) {
 
 func TestReplyKeyboardRaisesLastMessageAtBottom(t *testing.T) {
 	a, app, msgs, env := newMobileReplyResizeApp(t)
+	// Use a phone-height viewport where opening the keyboard shrinks the list
+	// viewport past core.List's overscan and recycles the last row before
+	// OnLayout computes the reply nudge.
+	app.Resize(390, 740)
+	app.Settle()
 	last := msgs[len(msgs)-1]
 	y0, _, _ := a.chatView.Metrics()
 

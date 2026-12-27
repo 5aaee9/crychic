@@ -1711,20 +1711,23 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 			delta := below - v.belowH
 			if math.Abs(float64(delta)) > 0.5 {
 				if delta > 0 && targetEvent != "" && (v.mode == chatModeFreeScroll || v.mode == chatModeFollowBottom) {
-					// When replying/editing a visible target message, only nudge
-					// enough to uncover the target if the growing composer/keyboard
-					// would occlude it; leave unoccluded targets untouched.
-					if targetRef := v.mountedRows[targetEvent]; targetRef != nil {
-						if tb, okT := targetRef.Bounds(); okT && tb.Size.Height > 0 {
-							if box, okB := v.boxRef.Bounds(); okB && box.Size.Height > 0 {
-								newBottom := box.Origin.Y + b.Size.Height
-								rowBottom := tb.Origin.Y + tb.Size.Height
+					// When replying/editing a target message, only nudge enough to uncover
+					// the target if the growing composer/keyboard would occlude it; leave
+					// unoccluded targets untouched. Use ListItemRange rather than mounted
+					// cell Bounds so a large keyboard shrink that recycles the bottom row
+					// still knows its exact content geometry.
+					if v.model != nil {
+						if idx := v.model.IndexByEventID(targetEvent); idx >= 0 {
+							if start, size, ok := v.ref.ListItemRange(idx); ok && size > 0 {
+								rowTop := start - v.scrollY
+								rowBottom := start + size - v.scrollY
+								newBottom := b.Size.Height
 								nudge := core.Points(0)
 								if rowBottom > newBottom {
-									pad := min(uiPt(8), max(core.Points(0), b.Size.Height-tb.Size.Height))
+									pad := min(uiPt(8), max(core.Points(0), b.Size.Height-size))
 									nudge = (rowBottom + pad) - newBottom
-									if maxNudge := tb.Origin.Y - box.Origin.Y; nudge > maxNudge && maxNudge > 0 {
-										nudge = maxNudge
+									if rowTop > 0 && nudge > rowTop {
+										nudge = rowTop
 									}
 									if nudge < 0 {
 										nudge = 0
