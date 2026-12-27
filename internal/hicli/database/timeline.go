@@ -7,6 +7,7 @@
 package database
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -40,8 +41,8 @@ const (
 		ORDER BY timeline.rowid ASC
 		LIMIT 1
 	`
-	findMinRowIDQuery     = `SELECT COALESCE(MIN(rowid), 0) FROM timeline`
-	getTimelineRowIDQuery = `
+	findMinRowIDQuery   = `SELECT COALESCE(MIN(rowid), 0) FROM timeline`
+	getTimelinePosQuery = `
 		SELECT timeline.rowid
 		FROM timeline
 		JOIN event ON event.rowid = timeline.event_rowid
@@ -49,7 +50,7 @@ const (
 		LIMIT 1
 	`
 	getTimelineQuery = `
-		SELECT event.rowid, timeline.rowid,
+		SELECT event.rowid, 0, timeline.rowid,
 		       event.room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
 		       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
 		       megolm_session_id, decryption_error, send_error, reactions, own_reactions, last_edit_rowid,
@@ -61,7 +62,7 @@ const (
 		LIMIT $3
 	`
 	getTimelineFromQuery = `
-		SELECT event.rowid, timeline.rowid,
+		SELECT event.rowid, 0, timeline.rowid,
 		       event.room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
 		       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
 		       megolm_session_id, decryption_error, send_error, reactions, own_reactions, last_edit_rowid,
@@ -74,32 +75,38 @@ const (
 	`
 )
 
-// A TimelineRowID is a sorting identifier for events in a room. All events shown in the timeline
-// must have a timeline row ID and must be strictly sorted by that ID.
-//
-// When new timeline events are received, they get a higher row ID than previous ones.
-// When prepending older events, they receive negative IDs lower than any existing ones.
-//
-// If the timeline cache for a room is cleared for any reason (either manually or due to a limited
-// sync), the identifiers will be reset for that room and start from higher values than before.
-//
-// Zero is not a valid value, as it's used to indicate an absent value in some contexts.
-type TimelineRowID int64
+// TimelinePos identifies a persisted event's position in a room's timeline.
+// Rank orders chunks within a room and Seq orders items within a chunk.
+// Persisted items never have Seq == 0, so a zero Seq marks a detached or
+// local-only event.
+type TimelinePos struct {
+	Rank int64 `json:"rank"`
+	Seq  int64 `json:"seq"`
+}
 
-// A TimelineRowTuple combines a timeline row ID with an event row ID.
+func (p TimelinePos) IsZero() bool { return p.Seq == 0 }
+
+func (p TimelinePos) Compare(other TimelinePos) int {
+	return cmp.Or(cmp.Compare(p.Rank, other.Rank), cmp.Compare(p.Seq, other.Seq))
+}
+
+func (p TimelinePos) Before(other TimelinePos) bool { return p.Compare(other) < 0 }
+func (p TimelinePos) After(other TimelinePos) bool  { return p.Compare(other) > 0 }
+
+// A TimelineRowTuple combines a timeline position with an event row ID.
 // It is used in the `timeline` field of sync payloads.
 type TimelineRowTuple struct {
-	Timeline TimelineRowID `json:"timeline_rowid"`
-	Event    EventRowID    `json:"event_rowid"`
+	Timeline TimelinePos `json:"timeline_pos"`
+	Event    EventRowID  `json:"event_rowid"`
 }
 
 var timelineRowTupleScanner = dbutil.ConvertRowFn[TimelineRowTuple](func(row dbutil.Scannable) (trt TimelineRowTuple, err error) {
-	err = row.Scan(&trt.Timeline, &trt.Event)
+	err = row.Scan(&trt.Timeline.Seq, &trt.Event)
 	return
 })
 
 func (trt TimelineRowTuple) GetMassInsertValues() [2]any {
-	return [2]any{trt.Timeline, trt.Event}
+	return [2]any{trt.Timeline.Seq, trt.Event}
 }
 
 var appendTimelineQueryBuilder = dbutil.NewMassInsertBuilder[EventRowID, [1]any](appendTimelineQuery, "($1, $%d)")
@@ -108,7 +115,7 @@ var prependTimelineQueryBuilder = dbutil.NewMassInsertBuilder[TimelineRowTuple, 
 type TimelineQuery struct {
 	*dbutil.QueryHelper[*Event]
 
-	minRowID      TimelineRowID
+	minRowID      int64
 	minRowIDFound bool
 	prependLock   sync.Mutex
 }
@@ -118,7 +125,7 @@ func (tq *TimelineQuery) Clear(ctx context.Context, roomID id.RoomID) error {
 	return tq.Exec(ctx, clearTimelineQuery, roomID)
 }
 
-func (tq *TimelineQuery) reserveRowIDs(ctx context.Context, count int) (startFrom TimelineRowID, err error) {
+func (tq *TimelineQuery) reserveRowIDs(ctx context.Context, count int) (startFrom int64, err error) {
 	tq.prependLock.Lock()
 	defer tq.prependLock.Unlock()
 	if !tq.minRowIDFound {
@@ -136,14 +143,14 @@ func (tq *TimelineQuery) reserveRowIDs(ctx context.Context, count int) (startFro
 		tq.minRowIDFound = true
 	}
 	startFrom = tq.minRowID
-	tq.minRowID -= TimelineRowID(count)
+	tq.minRowID -= int64(count)
 	return
 }
 
 // Prepend adds the given event row IDs to the beginning of the timeline.
 // The events must be sorted in reverse chronological order (newest event first).
 func (tq *TimelineQuery) Prepend(ctx context.Context, roomID id.RoomID, rowIDs []EventRowID) (prependEntries []TimelineRowTuple, err error) {
-	var startFrom TimelineRowID
+	var startFrom int64
 	startFrom, err = tq.reserveRowIDs(ctx, len(rowIDs))
 	if err != nil {
 		return
@@ -151,7 +158,7 @@ func (tq *TimelineQuery) Prepend(ctx context.Context, roomID id.RoomID, rowIDs [
 	prependEntries = make([]TimelineRowTuple, len(rowIDs))
 	for i, rowID := range rowIDs {
 		prependEntries[i] = TimelineRowTuple{
-			Timeline: startFrom - TimelineRowID(i),
+			Timeline: TimelinePos{Seq: startFrom - int64(i)},
 			Event:    rowID,
 		}
 	}
@@ -166,27 +173,28 @@ func (tq *TimelineQuery) Append(ctx context.Context, roomID id.RoomID, rowIDs []
 	return timelineRowTupleScanner.NewRowIter(tq.GetDB().Query(ctx, query, params...)).AsList()
 }
 
-func (tq *TimelineQuery) Get(ctx context.Context, roomID id.RoomID, limit int, before TimelineRowID) ([]*Event, error) {
-	if before == 0 {
-		before = math.MaxInt64
+func (tq *TimelineQuery) Get(ctx context.Context, roomID id.RoomID, limit int, before TimelinePos) ([]*Event, error) {
+	beforeSeq := before.Seq
+	if before.IsZero() {
+		beforeSeq = math.MaxInt64
 	}
-	return tq.QueryMany(ctx, getTimelineQuery, roomID, before, limit)
+	return tq.QueryMany(ctx, getTimelineQuery, roomID, beforeSeq, limit)
 }
 
-// GetRowID returns the timeline row ID of eventID in roomID, or 0 if absent.
-func (tq *TimelineQuery) GetRowID(ctx context.Context, roomID id.RoomID, eventID id.EventID) (TimelineRowID, error) {
-	var rowID TimelineRowID
-	err := tq.GetDB().QueryRow(ctx, getTimelineRowIDQuery, roomID, eventID).Scan(&rowID)
+// GetPos returns the TimelinePos of eventID in roomID, or zero if absent.
+func (tq *TimelineQuery) GetPos(ctx context.Context, roomID id.RoomID, eventID id.EventID) (TimelinePos, error) {
+	var pos TimelinePos
+	err := tq.GetDB().QueryRow(ctx, getTimelinePosQuery, roomID, eventID).Scan(&pos.Seq)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, nil
+		return TimelinePos{}, nil
 	}
-	return rowID, err
+	return pos, err
 }
 
-// GetFrom returns up to limit events in roomID with timeline row ID >= from,
-// ordered oldest-first.
-func (tq *TimelineQuery) GetFrom(ctx context.Context, roomID id.RoomID, from TimelineRowID, limit int) ([]*Event, error) {
-	return tq.QueryMany(ctx, getTimelineFromQuery, roomID, from, limit)
+// GetFrom returns up to limit events in roomID at or after from, ordered
+// oldest-first.
+func (tq *TimelineQuery) GetFrom(ctx context.Context, roomID id.RoomID, from TimelinePos, limit int) ([]*Event, error) {
+	return tq.QueryMany(ctx, getTimelineFromQuery, roomID, from.Seq, limit)
 }
 
 func (tq *TimelineQuery) Has(ctx context.Context, roomID id.RoomID, eventRowID EventRowID) (exists bool, err error) {

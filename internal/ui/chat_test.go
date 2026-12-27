@@ -1068,13 +1068,13 @@ func TestDragHoldsOlderHistoryUntilRelease(t *testing.T) {
 		var msgs []*state.Message
 		for i := from; i < to; i++ {
 			msgs = append(msgs, &state.Message{
-				EventID:       id.EventID(fmt.Sprintf("$m%d", i)),
-				TimelineRowID: state.TimelineRowID(i - 50),
-				RoomID:        rid,
-				Sender:        "@alice:example.org",
-				SenderName:    "Alice",
-				Timestamp:     base.Add(time.Duration(i) * time.Second),
-				Body:          fmt.Sprintf("Message %d", i),
+				EventID:     id.EventID(fmt.Sprintf("$m%d", i)),
+				TimelinePos: state.TimelinePos{Seq: int64(i - 50)},
+				RoomID:      rid,
+				Sender:      "@alice:example.org",
+				SenderName:  "Alice",
+				Timestamp:   base.Add(time.Duration(i) * time.Second),
+				Body:        fmt.Sprintf("Message %d", i),
 			})
 		}
 		return msgs
@@ -1146,13 +1146,13 @@ func TestPaginateOlderKeepsVisibleMessageAnchored(t *testing.T) {
 		// Initial 30 messages: indices 0..29 (IDs $m40..$m69).
 		for i := 40; i < 70; i++ {
 			s.Timelines[rid] = append(s.Timelines[rid], &state.Message{
-				EventID:       id.EventID(fmt.Sprintf("$m%d", i)),
-				TimelineRowID: state.TimelineRowID(i - 50), // -10 .. +19
-				RoomID:        rid,
-				Sender:        "@alice:example.org",
-				SenderName:    "Alice",
-				Timestamp:     base.Add(time.Duration(i) * time.Second),
-				Body:          fmt.Sprintf("Message %d", i),
+				EventID:     id.EventID(fmt.Sprintf("$m%d", i)),
+				TimelinePos: state.TimelinePos{Seq: int64(i - 50)}, // -10 .. +19
+				RoomID:      rid,
+				Sender:      "@alice:example.org",
+				SenderName:  "Alice",
+				Timestamp:   base.Add(time.Duration(i) * time.Second),
+				Body:        fmt.Sprintf("Message %d", i),
 			})
 		}
 		s.ReadPositions[rid] = state.ReadPosition{
@@ -1179,17 +1179,17 @@ func TestPaginateOlderKeepsVisibleMessageAnchored(t *testing.T) {
 		t.Fatal("expected valid TopPosition before pagination")
 	}
 
-	// Prepend 40 older messages ($m0..$m39, TimelineRowID -50..-11).
+	// Prepend 40 older messages ($m0..$m39, TimelinePos seq -50..-11).
 	st.WithLock(func(s *state.Store) {
 		for i := 0; i < 40; i++ {
 			s.UpsertMessageLocked(rid, &state.Message{
-				EventID:       id.EventID(fmt.Sprintf("$m%d", i)),
-				TimelineRowID: state.TimelineRowID(i - 50),
-				RoomID:        rid,
-				Sender:        "@alice:example.org",
-				SenderName:    "Alice",
-				Timestamp:     base.Add(time.Duration(i) * time.Second),
-				Body:          fmt.Sprintf("Message %d", i),
+				EventID:     id.EventID(fmt.Sprintf("$m%d", i)),
+				TimelinePos: state.TimelinePos{Seq: int64(i - 50)},
+				RoomID:      rid,
+				Sender:      "@alice:example.org",
+				SenderName:  "Alice",
+				Timestamp:   base.Add(time.Duration(i) * time.Second),
+				Body:        fmt.Sprintf("Message %d", i),
 			})
 		}
 	})
@@ -1220,13 +1220,13 @@ func TestPaginateOlderKeepsVisibleMessageAnchored(t *testing.T) {
 			for i := 0; i < 40; i++ {
 				rowID := baseIdx + i - 50
 				msg := &state.Message{
-					EventID:       id.EventID(fmt.Sprintf("$p%d_%d", page, i)),
-					TimelineRowID: state.TimelineRowID(rowID),
-					RoomID:        rid,
-					Sender:        "@alice:example.org",
-					SenderName:    "Alice",
-					Timestamp:     base.Add(time.Duration(rowID) * time.Second),
-					Body:          fmt.Sprintf("Older page %d msg %d", page, i),
+					EventID:     id.EventID(fmt.Sprintf("$p%d_%d", page, i)),
+					TimelinePos: state.TimelinePos{Seq: int64(rowID)},
+					RoomID:      rid,
+					Sender:      "@alice:example.org",
+					SenderName:  "Alice",
+					Timestamp:   base.Add(time.Duration(rowID) * time.Second),
+					Body:        fmt.Sprintf("Older page %d msg %d", page, i),
 				}
 				if i%3 == 0 {
 					msg.MsgType = "m.image"

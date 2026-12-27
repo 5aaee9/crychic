@@ -281,9 +281,9 @@ type GetLoginFlowsParams struct {
 
 type PaginateParams struct {
 	RoomID id.RoomID `json:"room_id"`
-	// The oldest known timeline row ID. All returned messages will have a lower ID than this (hence max ID).
-	// This should be omitted or set to zero when resetting.
-	MaxTimelineID database.TimelineRowID `json:"max_timeline_id,omitempty"`
+	// The oldest known timeline position. All returned messages will precede this.
+	// This should be omitted or left zero when resetting.
+	MaxTimelinePos database.TimelinePos `json:"max_timeline_pos,omitempty"`
 	// Maximum number of messages to return.
 	Limit int `json:"limit"`
 	// If true, the backend will throw away any locally cached timeline state and reload it from the server.

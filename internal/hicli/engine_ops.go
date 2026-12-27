@@ -193,7 +193,7 @@ func (h *HiClient) RecordLocalReceipt(
 	roomID id.RoomID,
 	userID id.UserID,
 	eventID id.EventID,
-	timelineRow database.TimelineRowID,
+	timelinePos database.TimelinePos,
 	receiptType event.ReceiptType,
 ) error {
 	if userID == "" && h.Account != nil {
@@ -213,7 +213,7 @@ func (h *HiClient) RecordLocalReceipt(
 	if err != nil {
 		return err
 	}
-	if existingRow > int64(timelineRow) {
+	if existingRow > timelinePos.Seq {
 		return nil
 	}
 	return h.DB.Receipt.Put(ctx, &database.Receipt{

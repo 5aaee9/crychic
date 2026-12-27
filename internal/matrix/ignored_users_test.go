@@ -156,7 +156,7 @@ func newIgnoreService(t *testing.T, hs http.Handler) *Service {
 		st.Account.UserID = inviteSelf
 		st.Rooms[ignoreRoom] = &state.Room{ID: ignoreRoom}
 	})
-	resp, err := svc.client.Paginate(ctx, ignoreRoom, 0, 50, false)
+	resp, err := svc.client.Paginate(ctx, ignoreRoom, database.TimelinePos{}, 50, false)
 	if err != nil {
 		t.Fatalf("paginate: %v", err)
 	}
@@ -219,7 +219,7 @@ func TestIgnoreUserHidesMessagesAndUnignoreRestoresThem(t *testing.T) {
 	})
 
 	// New events from an ignored user arriving through pagination stay hidden.
-	resp, err := svc.client.Paginate(context.Background(), ignoreRoom, 0, 50, false)
+	resp, err := svc.client.Paginate(context.Background(), ignoreRoom, database.TimelinePos{}, 50, false)
 	if err != nil {
 		t.Fatalf("paginate: %v", err)
 	}

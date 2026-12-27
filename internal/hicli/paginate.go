@@ -318,12 +318,12 @@ func (h *HiClient) GetRoomState(ctx context.Context, roomID id.RoomID, includeMe
 	return h.DB.CurrentState.GetAll(ctx, roomID)
 }
 
-func (h *HiClient) Paginate(ctx context.Context, roomID id.RoomID, maxTimelineID database.TimelineRowID, limit int, reset bool) (*jsoncmd.PaginationResponse, error) {
+func (h *HiClient) Paginate(ctx context.Context, roomID id.RoomID, maxTimelinePos database.TimelinePos, limit int, reset bool) (*jsoncmd.PaginationResponse, error) {
 	if reset {
 		if err := h.DB.Timeline.Clear(ctx, roomID); err != nil {
 			return nil, fmt.Errorf("failed to clear timeline: %w", err)
 		}
-	} else if resp, err := h.PaginateCached(ctx, roomID, maxTimelineID, limit); err != nil || resp != nil {
+	} else if resp, err := h.PaginateCached(ctx, roomID, maxTimelinePos, limit); err != nil || resp != nil {
 		return resp, err
 	}
 	resp, err := h.PaginateServer(ctx, roomID, limit, reset)
@@ -334,7 +334,7 @@ func (h *HiClient) Paginate(ctx context.Context, roomID id.RoomID, maxTimelineID
 }
 
 // PaginateCached returns nil on a local miss without waiting for the server.
-func (h *HiClient) PaginateCached(ctx context.Context, roomID id.RoomID, cursor database.TimelineRowID, limit int) (*jsoncmd.PaginationResponse, error) {
+func (h *HiClient) PaginateCached(ctx context.Context, roomID id.RoomID, cursor database.TimelinePos, limit int) (*jsoncmd.PaginationResponse, error) {
 	evts, err := h.DB.Timeline.Get(ctx, roomID, limit, cursor)
 	if err != nil || len(evts) == 0 {
 		return nil, err
@@ -355,7 +355,7 @@ func (h *HiClient) PaginateCachedToEvent(
 	targetEventID id.EventID,
 	minTailLimit, extraBefore, maxEvents int,
 ) (*jsoncmd.PaginationResponse, bool, error) {
-	evts, err := h.DB.Timeline.Get(ctx, roomID, minTailLimit, 0)
+	evts, err := h.DB.Timeline.Get(ctx, roomID, minTailLimit, database.TimelinePos{})
 	if err != nil || len(evts) == 0 {
 		return nil, false, err
 	}
@@ -372,11 +372,11 @@ func (h *HiClient) PaginateCachedToEvent(
 	}
 	found := containsTarget(evts)
 	if targetEventID != "" && !found && maxEvents > minTailLimit {
-		anchorRowID, rowErr := h.DB.Timeline.GetRowID(ctx, roomID, targetEventID)
-		if rowErr == nil && anchorRowID != 0 {
-			newer, newerErr := h.DB.Timeline.GetFrom(ctx, roomID, anchorRowID, maxEvents)
-			if newerErr == nil && len(newer) > 0 && newer[len(newer)-1].TimelineRowID >= evts[0].TimelineRowID {
-				older, olderErr := h.DB.Timeline.Get(ctx, roomID, extraBefore, anchorRowID)
+		anchorPos, posErr := h.DB.Timeline.GetPos(ctx, roomID, targetEventID)
+		if posErr == nil && !anchorPos.IsZero() {
+			newer, newerErr := h.DB.Timeline.GetFrom(ctx, roomID, anchorPos, maxEvents)
+			if newerErr == nil && len(newer) > 0 && !newer[len(newer)-1].TimelinePos.Before(evts[0].TimelinePos) {
+				older, olderErr := h.DB.Timeline.Get(ctx, roomID, extraBefore, anchorPos)
 				if olderErr == nil {
 					combined := make([]*database.Event, 0, len(newer)+len(older))
 					for i := len(newer) - 1; i >= 0; i-- {
@@ -614,7 +614,7 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, limit i
 			return fmt.Errorf("failed to prepend events to timeline: %w", err)
 		}
 		for i, evt := range events {
-			evt.TimelineRowID = tuples[i].Timeline
+			evt.TimelinePos = tuples[i].Timeline
 		}
 		return nil
 	}

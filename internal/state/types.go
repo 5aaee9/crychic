@@ -5,6 +5,7 @@ package state
 
 import (
 	"bytes"
+	"cmp"
 	"maps"
 	"slices"
 	"time"
@@ -544,11 +545,26 @@ type MediaItem struct {
 	ThumbMIME     string
 }
 
-// EventRowID and TimelineRowID are opaque monotonic local row identifiers
-// assigned by the Matrix storage engine.
+// EventRowID is an opaque local row identifier assigned by the Matrix storage engine.
 type EventRowID int64
 
-type TimelineRowID int64
+// TimelinePos identifies a persisted event's position in a room's chunked
+// timeline. Rank orders chunks within a room and Seq orders items within a
+// chunk. Persisted items never have Seq == 0, so a zero Seq marks a detached
+// or local-only message.
+type TimelinePos struct {
+	Rank int64
+	Seq  int64
+}
+
+func (p TimelinePos) IsZero() bool { return p.Seq == 0 }
+
+func (p TimelinePos) Compare(other TimelinePos) int {
+	return cmp.Or(cmp.Compare(p.Rank, other.Rank), cmp.Compare(p.Seq, other.Seq))
+}
+
+func (p TimelinePos) Before(other TimelinePos) bool { return p.Compare(other) < 0 }
+func (p TimelinePos) After(other TimelinePos) bool  { return p.Compare(other) > 0 }
 
 // PerMessageProfile is the MSC4144 profile a message overrides its sender's
 // account with.
@@ -574,7 +590,7 @@ const (
 type Message struct {
 	EventID           id.EventID
 	RowID             EventRowID
-	TimelineRowID     TimelineRowID
+	TimelinePos       TimelinePos
 	TransactionID     string
 	RoomID            id.RoomID
 	Sender            id.UserID

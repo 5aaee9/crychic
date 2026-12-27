@@ -427,7 +427,7 @@ func (h *JSONAPI) GetReceipts(ctx context.Context, params *jsoncmd.GetReceiptsPa
 }
 
 func (h *JSONAPI) Paginate(ctx context.Context, params *jsoncmd.PaginateParams) (*jsoncmd.PaginationResponse, error) {
-	return h.HiClient.Paginate(ctx, params.RoomID, params.MaxTimelineID, params.Limit, params.Reset)
+	return h.HiClient.Paginate(ctx, params.RoomID, params.MaxTimelinePos, params.Limit, params.Reset)
 }
 
 func (h *JSONAPI) PaginateManual(ctx context.Context, params *jsoncmd.PaginateManualParams) (*jsoncmd.ManualPaginationResponse, error) {

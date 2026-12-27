@@ -64,7 +64,7 @@ func TestSendConfirmedBySyncFirst(t *testing.T) {
 					t.Errorf("timeline rows = %v, err = %v", rows, err)
 					return
 				}
-				synced.TimelineRowID = rows[0].Timeline
+				synced.TimelinePos = rows[0].Timeline
 				svc.ingestSingleEvent(roomID, synced)
 				_, _ = io.WriteString(w, tc.response)
 			}))
@@ -101,7 +101,7 @@ func TestSendConfirmedBySyncFirst(t *testing.T) {
 					if len(tl) != 1 {
 						t.Fatalf("%s: %d messages, want 1", when, len(tl))
 					}
-					if m := tl[0]; m.EventID != "$sent" || m.IsPending || m.SendError != "" || m.TimelineRowID == 0 {
+					if m := tl[0]; m.EventID != "$sent" || m.IsPending || m.SendError != "" || m.TimelinePos.IsZero() {
 						t.Fatalf("%s: message = %+v, want sent", when, m)
 					}
 				})

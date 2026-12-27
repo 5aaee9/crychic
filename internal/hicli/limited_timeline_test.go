@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	"maunium.net/go/mautrix/event"
+
+	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -37,7 +39,7 @@ func eventIDs(nums ...int) []id.EventID {
 // storedTimeline returns the stored timeline of sendTestRoom, oldest first.
 func storedTimeline(t *testing.T, h *HiClient, ctx context.Context) []id.EventID {
 	t.Helper()
-	evts, err := h.DB.Timeline.Get(ctx, sendTestRoom, 100, 0)
+	evts, err := h.DB.Timeline.Get(ctx, sendTestRoom, 100, database.TimelinePos{})
 	if err != nil {
 		t.Fatal(err)
 	}

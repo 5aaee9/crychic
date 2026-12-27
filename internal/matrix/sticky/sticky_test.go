@@ -143,7 +143,7 @@ func TestStickySyncTracksStickySectionAndTimeline(t *testing.T) {
 	tr.ApplySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
 		Events:   []*database.Event{old, live, plain, replyTarget},
 		Sticky:   []database.EventRowID{1},
-		Timeline: []database.TimelineRowTuple{{Timeline: 10, Event: 2}, {Timeline: 11, Event: 3}},
+		Timeline: []database.TimelineRowTuple{{Timeline: database.TimelinePos{Seq: 10}, Event: 2}, {Timeline: database.TimelinePos{Seq: 11}, Event: 3}},
 	}}})
 
 	got, err := tr.Events(context.Background(), stickyRoom)

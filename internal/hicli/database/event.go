@@ -36,7 +36,7 @@ import (
 const (
 	// N.B. timeline.go and state.go also have event column queries
 	getEventBaseQuery = `
-		SELECT rowid, -1,
+		SELECT rowid, 0, 0,
 		       room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
 		       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
 		       megolm_session_id, decryption_error, send_error, reactions, own_reactions, last_edit_rowid,
@@ -88,7 +88,7 @@ const (
 		RETURNING rowid
 	`
 	getUnsentEventsByRoomQuery = `
-		SELECT rowid, 0,
+		SELECT rowid, 0, 0,
 		       room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
 		       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
 		       megolm_session_id, decryption_error, send_error, reactions, own_reactions, last_edit_rowid,
@@ -349,7 +349,7 @@ func (eq *EventQuery) DeleteUnsent(ctx context.Context, rowID EventRowID) error 
 }
 
 // GetUnsentByRoom returns unsent or failed local echoes in roomID, oldest first,
-// with TimelineRowID left at 0 so pagination cursors ignore them.
+// with TimelinePos left zero so pagination cursors ignore them.
 func (eq *EventQuery) GetUnsentByRoom(ctx context.Context, roomID id.RoomID) ([]*Event, error) {
 	return eq.QueryMany(ctx, getUnsentEventsByRoomQuery, roomID)
 }
@@ -532,9 +532,9 @@ func (c *LocalContent) GetPushRuleID() string {
 // Event represents a single Matrix room event.
 type Event struct {
 	RowID EventRowID `json:"rowid"`
-	// The timeline row ID is only filled when paginating messages.
-	// In normal syncs, timeline row IDs can be found in the separate `timeline` field rather than inside events.
-	TimelineRowID TimelineRowID `json:"timeline_rowid"`
+	// The timeline position is only filled when paginating messages.
+	// In normal syncs, timeline positions can be found in the separate `timeline` field rather than inside events.
+	TimelinePos TimelinePos `json:"timeline_pos"`
 
 	RoomID    id.RoomID          `json:"room_id"`
 	ID        id.EventID         `json:"event_id"`
@@ -711,7 +711,8 @@ func (e *Event) Scan(row dbutil.Scannable) (*Event, error) {
 	var stickyDuration, lastEditRowID sql.NullInt64
 	err := row.Scan(
 		&e.RowID,
-		&e.TimelineRowID,
+		&e.TimelinePos.Rank,
+		&e.TimelinePos.Seq,
 		&e.RoomID,
 		&e.ID,
 		&e.Sender,
@@ -849,13 +850,13 @@ func (e *Event) CanUseForPreview() bool {
 
 func MakeFakeEvent(roomID id.RoomID, html string) *Event {
 	return &Event{
-		RowID:         -EventRowID(time.Now().UnixMilli()),
-		TimelineRowID: 0,
-		RoomID:        roomID,
-		ID:            id.EventID("$gomuks-internal-" + random.String(10)),
-		Sender:        cmdspec.FakeGomuksSender,
-		Type:          event.EventMessage.Type,
-		Timestamp:     jsontime.UnixMilliNow(),
+		RowID:       -EventRowID(time.Now().UnixMilli()),
+		TimelinePos: TimelinePos{},
+		RoomID:      roomID,
+		ID:          id.EventID("$gomuks-internal-" + random.String(10)),
+		Sender:      cmdspec.FakeGomuksSender,
+		Type:        event.EventMessage.Type,
+		Timestamp:   jsontime.UnixMilliNow(),
 		Content: exerrors.Must(json.Marshal(&event.MessageEventContent{
 			MsgType:       event.MsgText,
 			Format:        event.FormatHTML,

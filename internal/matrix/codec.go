@@ -655,7 +655,7 @@ func (s eventDecoder) convertStateEvent(ev *database.Event) *state.Message {
 	return &state.Message{
 		EventID:          ev.ID,
 		RowID:            state.EventRowID(ev.RowID),
-		TimelineRowID:    state.TimelineRowID(ev.TimelineRowID),
+		TimelinePos:      state.TimelinePos{Rank: ev.TimelinePos.Rank, Seq: ev.TimelinePos.Seq},
 		RoomID:           ev.RoomID,
 		Sender:           ev.Sender,
 		SenderName:       senderName,
@@ -955,7 +955,7 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 			EventID:         ev.ID,
 			RoomID:          ev.RoomID,
 			RowID:           state.EventRowID(ev.RowID),
-			TimelineRowID:   state.TimelineRowID(ev.TimelineRowID),
+			TimelinePos:     state.TimelinePos{Rank: ev.TimelinePos.Rank, Seq: ev.TimelinePos.Seq},
 			Sender:          ev.Sender,
 			SenderName:      senderName,
 			SenderAbbr:      state.AbbrFor(senderName),
@@ -976,7 +976,7 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 	msg := &state.Message{
 		EventID:         ev.ID,
 		RowID:           state.EventRowID(ev.RowID),
-		TimelineRowID:   state.TimelineRowID(ev.TimelineRowID),
+		TimelinePos:     state.TimelinePos{Rank: ev.TimelinePos.Rank, Seq: ev.TimelinePos.Seq},
 		TransactionID:   ev.TransactionID,
 		RoomID:          ev.RoomID,
 		Sender:          ev.Sender,

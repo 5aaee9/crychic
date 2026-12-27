@@ -72,20 +72,21 @@ func TestReadPositionsDBRoundTrip(t *testing.T) {
 	}
 }
 
-func TestEarliestTimelineRowIDIncludesNegative(t *testing.T) {
+func TestEarliestTimelinePosIncludesNegativeAndRanks(t *testing.T) {
 	t.Parallel()
 	msgs := []*state.Message{
-		{EventID: "$a", TimelineRowID: -42},
-		{EventID: "$b", TimelineRowID: -5},
-		{EventID: "$c", TimelineRowID: 0},
-		{EventID: "$d", TimelineRowID: 10},
+		{EventID: "$a", TimelinePos: state.TimelinePos{Rank: 0, Seq: -42}},
+		{EventID: "$b", TimelinePos: state.TimelinePos{Rank: -1, Seq: 5}},
+		{EventID: "$c", TimelinePos: state.TimelinePos{}},
+		{EventID: "$d", TimelinePos: state.TimelinePos{Rank: 0, Seq: 10}},
 	}
-	got, ok := earliestTimelineRowID(msgs)
-	if !ok || got != -42 {
-		t.Fatalf("earliestTimelineRowID = (%d, %v), want (-42, true)", got, ok)
+	got, ok := earliestTimelinePos(msgs)
+	want := database.TimelinePos{Rank: -1, Seq: 5}
+	if !ok || got != want {
+		t.Fatalf("earliestTimelinePos = (%+v, %v), want (%+v, true)", got, ok, want)
 	}
-	if _, ok := earliestTimelineRowID([]*state.Message{{EventID: "$p", TimelineRowID: 0}}); ok {
-		t.Fatal("expected ok=false when only zero TimelineRowIDs are present")
+	if _, ok := earliestTimelinePos([]*state.Message{{EventID: "$p", TimelinePos: state.TimelinePos{}}}); ok {
+		t.Fatal("expected ok=false when only zero TimelinePos values are present")
 	}
 }
 

@@ -60,7 +60,7 @@ func TestSyncPrefetchesLinkPreviewsCardsWouldShow(t *testing.T) {
 	room := func(evts ...*database.Event) *jsoncmd.SyncRoom {
 		sr := &jsoncmd.SyncRoom{Events: evts}
 		for _, ev := range evts {
-			sr.Timeline = append(sr.Timeline, database.TimelineRowTuple{Timeline: database.TimelineRowID(ev.RowID), Event: ev.RowID})
+			sr.Timeline = append(sr.Timeline, database.TimelineRowTuple{Timeline: database.TimelinePos{Seq: int64(ev.RowID)}, Event: ev.RowID})
 		}
 		return sr
 	}

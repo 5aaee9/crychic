@@ -30,7 +30,7 @@ const (
 		DELETE FROM current_state WHERE room_id = $1
 	`
 	getCurrentRoomStateBaseQuery = `
-		SELECT event.rowid, -1,
+		SELECT event.rowid, 0, 0,
 		       event.room_id, event.event_id, sender, event.type, event.state_key, timestamp, content, decrypted, decrypted_type,
 		       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
 		       megolm_session_id, decryption_error, send_error, reactions, own_reactions, last_edit_rowid,

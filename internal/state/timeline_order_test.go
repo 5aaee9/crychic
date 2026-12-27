@@ -10,10 +10,10 @@ import (
 
 func TestHasOutOfOrderTimeline(t *testing.T) {
 	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
-	mk := func(rowID TimelineRowID, offset time.Duration) *Message {
+	mk := func(seq int64, offset time.Duration) *Message {
 		return &Message{
-			TimelineRowID: rowID,
-			Timestamp:     base.Add(offset),
+			TimelinePos: TimelinePos{Seq: seq},
+			Timestamp:   base.Add(offset),
 		}
 	}
 
@@ -76,9 +76,9 @@ func TestHasOutOfOrderTimeline(t *testing.T) {
 			msgs: []*Message{
 				mk(1, 0),
 				mk(2, 5*time.Hour),
-				{TimelineRowID: 0, Timestamp: base.Add(-10 * time.Hour)},
-				{TimelineRowID: 3, Timestamp: base.Add(-10 * time.Hour), IsPending: true},
-				{TimelineRowID: 4, Timestamp: base.Add(-10 * time.Hour), SendError: "failed"},
+				{TimelinePos: TimelinePos{}, Timestamp: base.Add(-10 * time.Hour)},
+				{TimelinePos: TimelinePos{Seq: 3}, Timestamp: base.Add(-10 * time.Hour), IsPending: true},
+				{TimelinePos: TimelinePos{Seq: 4}, Timestamp: base.Add(-10 * time.Hour), SendError: "failed"},
 				mk(5, 6*time.Hour),
 			},
 			want: false,
@@ -103,7 +103,7 @@ func TestHasOutOfOrderTimeline(t *testing.T) {
 					mk(4, 2*time.Hour),
 				}
 				for i := 0; i < 65; i++ {
-					out = append(out, mk(TimelineRowID(10+i), time.Duration(20+i)*time.Hour))
+					out = append(out, mk(int64(10+i), time.Duration(20+i)*time.Hour))
 				}
 				return out
 			}(),

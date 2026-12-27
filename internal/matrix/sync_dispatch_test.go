@@ -66,7 +66,7 @@ func TestSyncAppliesInDependencyOrder(t *testing.T) {
 				State:  map[event.Type]map[string]database.EventRowID{event.StateMember: {key: 1}},
 				Events: []*database.Event{member, evt(2, "$ignored", bob, `{"msgtype":"m.text","body":"spam"}`), evt(3, "$msg", alice, `{"msgtype":"m.text","body":"old"}`), edit},
 				Timeline: []database.TimelineRowTuple{
-					{Timeline: 1, Event: 2}, {Timeline: 2, Event: 3}, {Timeline: 3, Event: 4},
+					{Timeline: database.TimelinePos{Seq: 1}, Event: 2}, {Timeline: database.TimelinePos{Seq: 2}, Event: 3}, {Timeline: database.TimelinePos{Seq: 3}, Event: 4},
 				},
 			},
 		},

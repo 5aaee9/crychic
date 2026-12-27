@@ -16,7 +16,7 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-func (s *Service) paginatePage(ctx context.Context, roomID id.RoomID, cursor database.TimelineRowID, limit int) (*jsoncmd.PaginationResponse, error) {
+func (s *Service) paginatePage(ctx context.Context, roomID id.RoomID, cursor database.TimelinePos, limit int) (*jsoncmd.PaginationResponse, error) {
 	release, err := s.timeline.acquireTurn(ctx, roomID, true)
 	if err != nil {
 		return nil, err
@@ -160,7 +160,7 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			resp, err := s.paginatePage(ctx, roomID, 0, 50)
+			resp, err := s.paginatePage(ctx, roomID, database.TimelinePos{}, 50)
 			if err != nil {
 				s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to paginate room")
 				return
@@ -220,7 +220,7 @@ func showUnsentLocked(st *state.Store, roomID id.RoomID, unsent []*state.Message
 	if hasMore {
 		found := false
 		for _, m := range st.Timelines[roomID] {
-			if m != nil && m.TimelineRowID != 0 {
+			if m != nil && !m.TimelinePos.IsZero() {
 				reached, found = m.Timestamp, true
 				break
 			}
@@ -246,32 +246,32 @@ func showUnsentLocked(st *state.Store, roomID id.RoomID, unsent []*state.Message
 	}
 }
 
-// earliestTimelineRowID returns the smallest non-zero TimelineRowID in msgs.
-// Back-paginated messages in hicli use negative TimelineRowIDs, so both
-// negative and positive values must be considered.
-func earliestTimelineRowID(msgs []*state.Message) (database.TimelineRowID, bool) {
-	var minID database.TimelineRowID
+// earliestTimelinePos returns the smallest non-zero TimelinePos in msgs.
+// Back-paginated messages in hicli use negative Seq values, so both negative
+// and positive values must be considered.
+func earliestTimelinePos(msgs []*state.Message) (database.TimelinePos, bool) {
+	var minPos database.TimelinePos
 	var found bool
 	for _, m := range msgs {
-		if m != nil && m.TimelineRowID != 0 {
-			id := database.TimelineRowID(m.TimelineRowID)
-			if !found || id < minID {
-				minID = id
+		if m != nil && !m.TimelinePos.IsZero() {
+			pos := database.TimelinePos{Rank: m.TimelinePos.Rank, Seq: m.TimelinePos.Seq}
+			if !found || pos.Before(minPos) {
+				minPos = pos
 				found = true
 			}
 		}
 	}
-	return minID, found
+	return minPos, found
 }
 
-// nextPaginationCursor returns the smallest TimelineRowID among cursor and evts.
+// nextPaginationCursor returns the smallest TimelinePos among cursor and evts.
 // Events the timeline does not render count too: hicli serves everything below
 // the cursor from its local timeline before asking the server, so a cursor at
 // the oldest rendered message would return the same unrendered events forever.
-func nextPaginationCursor(cursor database.TimelineRowID, evts []*database.Event) database.TimelineRowID {
+func nextPaginationCursor(cursor database.TimelinePos, evts []*database.Event) database.TimelinePos {
 	for _, ev := range evts {
-		if ev != nil && ev.TimelineRowID != 0 && (cursor == 0 || ev.TimelineRowID < cursor) {
-			cursor = ev.TimelineRowID
+		if ev != nil && !ev.TimelinePos.IsZero() && (cursor.IsZero() || ev.TimelinePos.Before(cursor)) {
+			cursor = ev.TimelinePos
 		}
 	}
 	return cursor
@@ -289,7 +289,7 @@ func (s *Service) ReloadTimeline(ctx context.Context, roomID id.RoomID) error {
 	}
 	defer release()
 
-	resp, err := s.client.Paginate(ctx, roomID, 0, 50, true)
+	resp, err := s.client.Paginate(ctx, roomID, database.TimelinePos{}, 50, true)
 	if err != nil {
 		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("ReloadTimeline failed")
 		return err
@@ -318,13 +318,13 @@ func (s *Service) PaginateOlder(ctx context.Context, roomID id.RoomID) error {
 	defer s.timeline.releaseOlder(roomID)
 
 	var reached bool
-	var earliest database.TimelineRowID
+	var earliest database.TimelinePos
 	var hasMin bool
 	s.store.WithRLock(func(st *state.Store) {
 		if r := st.TimelineRoomLocked(roomID); r != nil {
 			reached = r.HistoryStart == state.HistoryReached
 		}
-		earliest, hasMin = earliestTimelineRowID(st.Timelines[roomID])
+		earliest, hasMin = earliestTimelinePos(st.Timelines[roomID])
 	})
 	if hasMin && reached {
 		return nil
@@ -354,12 +354,12 @@ func (s *Service) PaginateOlder(ctx context.Context, roomID id.RoomID) error {
 			return err
 		}
 		s.ingestPagination(roomID, resp)
-		var newEarliest database.TimelineRowID
+		var newEarliest database.TimelinePos
 		var newHasMin bool
 		s.store.WithRLock(func(st *state.Store) {
-			newEarliest, newHasMin = earliestTimelineRowID(st.Timelines[roomID])
+			newEarliest, newHasMin = earliestTimelinePos(st.Timelines[roomID])
 		})
-		if !resp.HasMore || (newHasMin && (!hasMin || newEarliest < earliest)) {
+		if !resp.HasMore || (newHasMin && (!hasMin || newEarliest.Before(earliest))) {
 			return nil
 		}
 		cursor = nextPaginationCursor(cursor, resp.Events)
@@ -387,13 +387,13 @@ func (s *Service) LoadMessageContext(ctx context.Context, roomID id.RoomID, targ
 		return true
 	}
 	var reached bool
-	var cursor database.TimelineRowID
+	var cursor database.TimelinePos
 	var hasMin bool
 	s.store.WithRLock(func(st *state.Store) {
 		if r := st.TimelineRoomLocked(roomID); r != nil {
 			reached = r.HistoryStart == state.HistoryReached
 		}
-		cursor, hasMin = earliestTimelineRowID(st.Timelines[roomID])
+		cursor, hasMin = earliestTimelinePos(st.Timelines[roomID])
 	})
 	if hasMin && reached {
 		return false

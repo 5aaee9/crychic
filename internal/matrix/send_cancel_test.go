@@ -192,11 +192,11 @@ func TestUnsentMessagesRecoveredOnRoomLoad(t *testing.T) {
 	if len(msgs) != 3 {
 		t.Fatalf("loaded %d messages, want 3: %+v", len(msgs), msgs)
 	}
-	if m := msgs["failed earlier"]; !m.IsPending || m.SendError != "network down" || m.TimelineRowID != 0 {
-		t.Fatalf("failed echo = %+v, want pending with SendError='network down' and TimelineRowID=0", m)
+	if m := msgs["failed earlier"]; !m.IsPending || m.SendError != "network down" || !m.TimelinePos.IsZero() {
+		t.Fatalf("failed echo = %+v, want pending with SendError='network down' and zero TimelinePos", m)
 	}
-	if m := msgs["interrupted mid-send"]; !m.IsPending || m.SendError != hicli.SendErrorInterrupted || m.TimelineRowID != 0 {
-		t.Fatalf("interrupted echo = %+v, want pending with SendError=%q and TimelineRowID=0", m, hicli.SendErrorInterrupted)
+	if m := msgs["interrupted mid-send"]; !m.IsPending || m.SendError != hicli.SendErrorInterrupted || !m.TimelinePos.IsZero() {
+		t.Fatalf("interrupted echo = %+v, want pending with SendError=%q and zero TimelinePos", m, hicli.SendErrorInterrupted)
 	}
 
 	// Resending the interrupted message succeeds and promotes it to the server event ID.

@@ -150,7 +150,7 @@ func hideIgnoredMessagesLocked(st *state.Store, users map[id.UserID]struct{}) {
 						EventID:         m.EventID,
 						RoomID:          m.RoomID,
 						RowID:           m.RowID,
-						TimelineRowID:   m.TimelineRowID,
+						TimelinePos:     m.TimelinePos,
 						Sender:          m.Sender,
 						SenderName:      m.SenderName,
 						SenderAbbr:      m.SenderAbbr,
@@ -258,7 +258,7 @@ func (s *Service) revealUsers(ctx context.Context, users []id.UserID) {
 					}
 					if full := restored[m.EventID]; m.IsIgnored && full != nil {
 						cp := *full
-						cp.TimelineRowID = m.TimelineRowID
+						cp.TimelinePos = m.TimelinePos
 						msgs[i] = &cp
 						changed = true
 					}

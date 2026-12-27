@@ -734,7 +734,7 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 	}
 	if a.EventID != b.EventID ||
 		a.RowID != b.RowID ||
-		a.TimelineRowID != b.TimelineRowID ||
+		a.TimelinePos != b.TimelinePos ||
 		a.TransactionID != b.TransactionID ||
 		a.RoomID != b.RoomID ||
 		a.Sender != b.Sender ||

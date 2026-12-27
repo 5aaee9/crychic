@@ -219,7 +219,7 @@ func (s *Service) applySyncTimelineLocked(st *state.Store, roomID id.RoomID, sr 
 			continue
 		}
 		evCopy := *ev
-		evCopy.TimelineRowID = tuple.Timeline
+		evCopy.TimelinePos = tuple.Timeline
 		if msg := decoder.convertEvent(&evCopy); msg != nil {
 			st.UpsertMessageLocked(roomID, msg)
 			if j, ok := linkPreviewJobOf(roomID, msg); ok {
@@ -823,7 +823,7 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 }
 
 // ingestDecryptedEvent updates a newly decrypted event in whichever timeline
-// already holds it. Detached /context events (TimelineRowID == 0) update only
+// already holds it. Detached /context events (TimelinePos.IsZero()) update only
 // the focused timeline and never pollute the live timeline.
 func (s *Service) ingestDecryptedEvent(roomID id.RoomID, ev *database.Event) {
 	if ev == nil {
@@ -878,7 +878,7 @@ func (s *Service) ingestDecryptedEvent(roomID id.RoomID, ev *database.Event) {
 				tt.Rev++
 			}
 		}
-		if ev.TimelineRowID == 0 && st.MessageIndexLocked(roomID, msg.EventID) < 0 {
+		if ev.TimelinePos.IsZero() && st.MessageIndexLocked(roomID, msg.EventID) < 0 {
 			return
 		}
 		st.UpsertMessageLocked(roomID, msg)

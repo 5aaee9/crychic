@@ -40,7 +40,7 @@ type roomsReadResult struct {
 type roomReadEvent struct {
 	id        id.EventID
 	timestamp time.Time
-	row       database.TimelineRowID
+	pos       database.TimelinePos
 }
 
 // roomReadTarget is one unread room and the state needed to mark it read.
@@ -276,7 +276,7 @@ func (s *Service) latestRoomEvent(ctx context.Context, roomID id.RoomID) (roomRe
 		return ev, false, err
 	}
 	ev.id = id.EventID(evtID)
-	ev.row = database.TimelineRowID(rowID)
+	ev.pos = database.TimelinePos{Seq: rowID}
 	if tsMilli > 0 {
 		ev.timestamp = time.UnixMilli(tsMilli)
 	}
@@ -309,7 +309,7 @@ func (s *Service) sendRoomRead(ctx context.Context, target roomReadTarget) roomR
 // server just accepted. A receipt that would move an existing local read
 // position backward is not written.
 func (s *Service) recordLocalRoomReceipt(ctx context.Context, target roomReadTarget, typ event.ReceiptType) error {
-	if err := s.client.RecordLocalReceipt(ctx, target.roomID, s.selfUserID(), target.event.id, target.event.row, typ); err != nil {
+	if err := s.client.RecordLocalReceipt(ctx, target.roomID, s.selfUserID(), target.event.id, target.event.pos, typ); err != nil {
 		return err
 	}
 

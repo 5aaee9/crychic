@@ -890,9 +890,9 @@ func upsertSorted(list []*Message, msg *Message, cmpFn func(a, b *Message) int) 
 			if msg.IsPending && msg.SendError == "" && !existing.IsPending {
 				return list
 			}
-			// A finished send does not know the row its sync gave the event.
-			if msg.TimelineRowID == 0 {
-				msg.TimelineRowID = existing.TimelineRowID
+			// A finished send does not know the position its sync gave the event.
+			if msg.TimelinePos.IsZero() {
+				msg.TimelinePos = existing.TimelinePos
 			}
 			// Preserve already-resolved sender profile if incoming event doesn't have one yet.
 			if (msg.SenderName == "" || msg.SenderName == string(msg.Sender)) &&
@@ -939,8 +939,10 @@ func detachedCopy(m *Message) *Message {
 }
 
 func compareTimelineMessages(a, b *Message) int {
-	if a.TimelineRowID != 0 && b.TimelineRowID != 0 && a.TimelineRowID != b.TimelineRowID {
-		return cmp.Compare(a.TimelineRowID, b.TimelineRowID)
+	if !a.TimelinePos.IsZero() && !b.TimelinePos.IsZero() {
+		if c := a.TimelinePos.Compare(b.TimelinePos); c != 0 {
+			return c
+		}
 	}
 	return compareThreadMessages(a, b)
 }

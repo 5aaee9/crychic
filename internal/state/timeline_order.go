@@ -27,7 +27,7 @@ func HasOutOfOrderTimeline(msgs []*Message) bool {
 	)
 	for i := len(msgs) - 1; i >= 0 && checked < outOfOrderWindowSize; i-- {
 		m := msgs[i]
-		if m == nil || m.TimelineRowID == 0 || m.Timestamp.IsZero() || m.IsPending || m.SendError != "" {
+		if m == nil || m.TimelinePos.IsZero() || m.Timestamp.IsZero() || m.IsPending || m.SendError != "" {
 			continue
 		}
 		checked++

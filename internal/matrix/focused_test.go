@@ -290,7 +290,7 @@ func TestFocusedTimelineDecryptionAndReactionIsolation(t *testing.T) {
 		DecryptedType: "m.room.message",
 		Decrypted:     jsontext.Value(`{"msgtype":"m.text","body":"decrypted secret"}`),
 		Timestamp:     jsontime.UM(base),
-		TimelineRowID: 0,
+		TimelinePos:   database.TimelinePos{},
 	})
 
 	svc.store.WithLock(func(st *state.Store) {

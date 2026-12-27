@@ -20,16 +20,16 @@ import (
 func TestTimelineOrderBannerVisibilityDismissAndReload(t *testing.T) {
 	rid := id.RoomID("!scrambled:example.org")
 	base := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
-	mk := func(eid id.EventID, row state.TimelineRowID, offset time.Duration) *state.Message {
+	mk := func(eid id.EventID, seq int64, offset time.Duration) *state.Message {
 		return &state.Message{
-			EventID:       eid,
-			RoomID:        rid,
-			TimelineRowID: row,
-			Sender:        "@alice:example.org",
-			SenderName:    "Alice",
-			MsgType:       "m.text",
-			Body:          string(eid),
-			Timestamp:     base.Add(offset),
+			EventID:     eid,
+			RoomID:      rid,
+			TimelinePos: state.TimelinePos{Seq: seq},
+			Sender:      "@alice:example.org",
+			SenderName:  "Alice",
+			MsgType:     "m.text",
+			Body:        string(eid),
+			Timestamp:   base.Add(offset),
 		}
 	}
 

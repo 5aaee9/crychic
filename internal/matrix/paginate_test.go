@@ -105,7 +105,7 @@ func newUnrenderedTailService(t *testing.T, hs *unrenderedTailHomeserver) *Servi
 	t.Helper()
 	svc := newCachedRoomService(t, hs)
 	ctx := context.Background()
-	resp, err := svc.client.Paginate(ctx, paginateRoom, 0, 50, false)
+	resp, err := svc.client.Paginate(ctx, paginateRoom, database.TimelinePos{}, 50, false)
 	if err != nil {
 		t.Fatalf("initial paginate: %v", err)
 	}
@@ -329,11 +329,11 @@ func TestPaginateOlderReadsLocalDBWhenPrevBatchComplete(t *testing.T) {
 		r.LoadingOlder = false
 		st.Rooms[paginateRoom] = r
 		st.UpsertMessageLocked(paginateRoom, &state.Message{
-			EventID:       paginateNewest,
-			RoomID:        paginateRoom,
-			TimelineRowID: state.TimelineRowID(tuples[1].Timeline),
-			Timestamp:     base,
-			Body:          "newest",
+			EventID:     paginateNewest,
+			RoomID:      paginateRoom,
+			TimelinePos: state.TimelinePos{Rank: tuples[1].Timeline.Rank, Seq: tuples[1].Timeline.Seq},
+			Timestamp:   base,
+			Body:        "newest",
 		})
 	})
 
@@ -490,10 +490,10 @@ func TestReloadTimelineReplacesScrambledTimeline(t *testing.T) {
 	// Seed store with a scrambled timeline first.
 	svc.store.WithLock(func(st *state.Store) {
 		st.Timelines[paginateRoom] = []*state.Message{
-			{EventID: "$old1", RoomID: paginateRoom, TimelineRowID: 1, Timestamp: base.Add(10 * time.Hour)},
-			{EventID: "$old2", RoomID: paginateRoom, TimelineRowID: 2, Timestamp: base.Add(1 * time.Hour)},
-			{EventID: "$old3", RoomID: paginateRoom, TimelineRowID: 3, Timestamp: base.Add(12 * time.Hour)},
-			{EventID: "$old4", RoomID: paginateRoom, TimelineRowID: 4, Timestamp: base.Add(2 * time.Hour)},
+			{EventID: "$old1", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Seq: 1}, Timestamp: base.Add(10 * time.Hour)},
+			{EventID: "$old2", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Seq: 2}, Timestamp: base.Add(1 * time.Hour)},
+			{EventID: "$old3", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Seq: 3}, Timestamp: base.Add(12 * time.Hour)},
+			{EventID: "$old4", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Seq: 4}, Timestamp: base.Add(2 * time.Hour)},
 		}
 		st.TimelineRev[paginateRoom] = 1
 	})

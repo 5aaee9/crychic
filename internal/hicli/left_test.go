@@ -52,7 +52,7 @@ func TestLeftRoomSync(t *testing.T) {
 	if archived, err := h.DB.Room.GetArchivedSince(ctx, 0); err != nil || len(archived) != 1 {
 		t.Fatalf("archive: %v %v", archived, err)
 	}
-	if msgs, err := h.DB.Timeline.Get(ctx, sendTestRoom, 10, 0); err != nil || len(msgs) != 2 {
+	if msgs, err := h.DB.Timeline.Get(ctx, sendTestRoom, 10, database.TimelinePos{}); err != nil || len(msgs) != 2 {
 		t.Fatalf("history: %v %v", msgs, err)
 	}
 	if err := h.processSyncJoinedRoom(ctx, sendTestRoom, &mautrix.SyncJoinedRoom{}, nil); err != nil {
@@ -67,7 +67,7 @@ func TestLeftRoomSync(t *testing.T) {
 	if err := h.ForgetRoom(ctx, sendTestRoom); err != nil {
 		t.Fatal(err)
 	}
-	if msgs, err := h.DB.Timeline.Get(ctx, sendTestRoom, 10, 0); err != nil || len(msgs) != 0 {
+	if msgs, err := h.DB.Timeline.Get(ctx, sendTestRoom, 10, database.TimelinePos{}); err != nil || len(msgs) != 0 {
 		t.Fatalf("forgotten history: %v %v", msgs, err)
 	}
 	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &left, nil); err != nil {
