@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -127,6 +128,62 @@ func (s *Service) FocusReadMarker(ctx context.Context, roomID id.RoomID, markerI
 // rendered message when the caller did not ask for the nearest one.
 var errFocusTargetNotRendered = errors.New("focus target is not rendered")
 
+func (s *Service) eventTimelinePos(ctx context.Context, roomID id.RoomID, ev *database.Event) (database.TimelinePos, bool) {
+	if ev == nil {
+		return database.TimelinePos{}, false
+	}
+	if !ev.TimelinePos.IsZero() {
+		return ev.TimelinePos, true
+	}
+	if ev.RowID == 0 || s.client == nil || s.client.DB == nil {
+		return database.TimelinePos{}, false
+	}
+	_, pos, found, err := s.client.DB.Timeline.GetItemPosition(ctx, roomID, ev.RowID)
+	if err != nil || !found {
+		return database.TimelinePos{}, false
+	}
+	return pos, true
+}
+
+func (s *Service) convertFocusedContext(ctx context.Context, roomID id.RoomID, targetEventID id.EventID, resp *jsoncmd.EventContextResponse) (msgs []*state.Message, resolvedTarget id.EventID, targetPos int) {
+	s.timeline.putEvents(resp.RelatedEvents, resp.Before, []*database.Event{resp.Event}, resp.After)
+	s.refreshThreadSummariesFor(ctx, roomID, resp.Before, []*database.Event{resp.Event}, resp.After)
+
+	resolvedTarget = targetEventID
+	if resp.Event.RelationType == event.RelReplace && resp.Event.RelatesTo != "" {
+		resolvedTarget = resp.Event.RelatesTo
+	}
+
+	seen := make(map[id.EventID]struct{}, 1+len(resp.Before)+len(resp.After))
+	msgs = make([]*state.Message, 0, 1+len(resp.Before)+len(resp.After))
+	appendConverted := func(ev *database.Event) {
+		if ev == nil {
+			return
+		}
+		msg := s.convertEvent(ev)
+		if msg == nil || msg.ThreadRoot != "" {
+			return
+		}
+		if msg.EventID != "" {
+			if _, dup := seen[msg.EventID]; dup {
+				return
+			}
+			seen[msg.EventID] = struct{}{}
+		}
+		msgs = append(msgs, msg)
+	}
+	// Before is reverse chronological and After is chronological.
+	for i := len(resp.Before) - 1; i >= 0; i-- {
+		appendConverted(resp.Before[i])
+	}
+	targetPos = len(msgs)
+	appendConverted(resp.Event)
+	for _, ev := range resp.After {
+		appendConverted(ev)
+	}
+	return msgs, resolvedTarget, targetPos
+}
+
 // focusEvent is FocusMessage's implementation. With nearest set, a target
 // Crychic does not render (state, redacted, hidden) resolves to the first
 // rendered message after it, else the last one before it.
@@ -149,8 +206,9 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 		st.ClearFocusedTimelineLocked(roomID)
 	}
 	s.store.WithLock(focusLive)
-	if !inLive {
-		// Hydrate nearby cached targets before requesting /context.
+	if !inLive && s.client.DB != nil {
+		// Hydrate nearby cached targets within the live segment before falling
+		// back to local chunks or /context.
 		if page, found, pageErr := s.client.PaginateCachedToEvent(ctx, roomID, targetEventID, cachedRestoreTailLimit, cachedRestoreExtraBefore, cachedRestoreMaxEvents); pageErr == nil && found && page != nil {
 			s.ingestRoomPage(roomID, page, nil)
 			s.store.WithLock(focusLive)
@@ -164,61 +222,114 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 		return targetEventID, nil
 	}
 
-	resp, err := s.client.GetEventContext(ctx, roomID, targetEventID, focusedContextLimit)
-	if err != nil {
-		s.log.Debug().Err(err).Stringer("room_id", roomID).Stringer("event_id", targetEventID).Msg("GetEventContext failed")
-		return "", err
-	}
-	if resp == nil || resp.Event == nil {
-		return "", errFocusTargetNotRendered
-	}
+	var resp *jsoncmd.EventContextResponse
+	var msgs []*state.Message
+	var resolvedTarget id.EventID
+	var targetIdx int
+	var olderCursor, newerCursor database.TimelinePos
+	var startToken, endToken string
+	var historyStart, historyEnd state.HistoryStart
+	localHit := false
 
-	s.timeline.putEvents(resp.RelatedEvents, resp.Before, []*database.Event{resp.Event}, resp.After)
-	s.refreshThreadSummariesFor(ctx, roomID, resp.Before, []*database.Event{resp.Event}, resp.After)
-
-	resolvedTarget := targetEventID
-	if resp.Event.RelationType == event.RelReplace && resp.Event.RelatesTo != "" {
-		resolvedTarget = resp.Event.RelatesTo
-	}
-
-	seen := make(map[id.EventID]struct{}, 1+len(resp.Before)+len(resp.After))
-	msgs := make([]*state.Message, 0, 1+len(resp.Before)+len(resp.After))
-	appendConverted := func(ev *database.Event) {
-		if ev == nil {
-			return
-		}
-		msg := s.convertEvent(ev)
-		if msg == nil || msg.ThreadRoot != "" {
-			return
-		}
-		if msg.EventID != "" {
-			if _, dup := seen[msg.EventID]; dup {
-				return
+	if s.client.DB != nil {
+		localResp, hasOlder, hasNewer, found, err := s.client.GetLocalEventContext(ctx, roomID, targetEventID, focusedContextLimit)
+		if err != nil {
+			s.log.Debug().Err(err).Stringer("room_id", roomID).Stringer("event_id", targetEventID).Msg("GetLocalEventContext failed")
+		} else if found && localResp != nil && localResp.Event != nil {
+			localMsgs, localResolved, localTargetPos := s.convertFocusedContext(ctx, roomID, targetEventID, localResp)
+			localIdx := state.MessageIndexInSlice(localMsgs, localResolved)
+			if localIdx < 0 && localResolved != targetEventID {
+				// An m.replace event pointed at an older target outside the
+				// local window; retry centered on the original message if stored.
+				if origResp, origOlder, origNewer, origFound, origErr := s.client.GetLocalEventContext(ctx, roomID, localResolved, focusedContextLimit); origErr == nil && origFound && origResp != nil && origResp.Event != nil {
+					localResp, hasOlder, hasNewer = origResp, origOlder, origNewer
+					localMsgs, localResolved, localTargetPos = s.convertFocusedContext(ctx, roomID, localResolved, origResp)
+					localIdx = state.MessageIndexInSlice(localMsgs, localResolved)
+				}
 			}
-			seen[msg.EventID] = struct{}{}
+			usable := localIdx >= 0
+			if !usable && nearest && len(localMsgs) > 0 {
+				localIdx = min(localTargetPos, len(localMsgs)-1)
+				localResolved = localMsgs[localIdx].EventID
+				usable = true
+			}
+			if usable {
+				localHit = true
+				resp = localResp
+				msgs = localMsgs
+				resolvedTarget = localResolved
+				targetIdx = localIdx
+				olderCursor = nextPaginationCursor(localResp.Event.TimelinePos, localResp.Before)
+				newerCursor = nextForwardPaginationCursor(localResp.Event.TimelinePos, localResp.After)
+				historyStart = state.HistoryReached
+				if hasOlder {
+					historyStart = state.HistoryMore
+				}
+				historyEnd = state.HistoryReached
+				if hasNewer {
+					historyEnd = state.HistoryMore
+				}
+			} else if !hasOlder && !hasNewer && localResolved == targetEventID {
+				return "", errFocusTargetNotRendered
+			}
 		}
-		msgs = append(msgs, msg)
-	}
-	// /context returns events_before in reverse chronological order and events_after in chronological order.
-	for i := len(resp.Before) - 1; i >= 0; i-- {
-		appendConverted(resp.Before[i])
-	}
-	targetPos := len(msgs)
-	appendConverted(resp.Event)
-	for _, ev := range resp.After {
-		appendConverted(ev)
 	}
 
-	if err := ctx.Err(); err != nil {
-		return "", err
-	}
-	targetIdx := state.MessageIndexInSlice(msgs, resolvedTarget)
-	if targetIdx < 0 {
-		if !nearest || len(msgs) == 0 {
+	if !localHit {
+		resp, err = s.client.GetEventContext(ctx, roomID, targetEventID, focusedContextLimit)
+		if err != nil {
+			s.log.Debug().Err(err).Stringer("room_id", roomID).Stringer("event_id", targetEventID).Msg("GetEventContext failed")
+			return "", err
+		}
+		if resp == nil || resp.Event == nil {
 			return "", errFocusTargetNotRendered
 		}
-		targetIdx = min(targetPos, len(msgs)-1)
-		resolvedTarget = msgs[targetIdx].EventID
+		var targetPos int
+		msgs, resolvedTarget, targetPos = s.convertFocusedContext(ctx, roomID, targetEventID, resp)
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		targetIdx = state.MessageIndexInSlice(msgs, resolvedTarget)
+		if targetIdx < 0 {
+			if !nearest || len(msgs) == 0 {
+				return "", errFocusTargetNotRendered
+			}
+			targetIdx = min(targetPos, len(msgs)-1)
+			resolvedTarget = msgs[targetIdx].EventID
+		}
+
+		startToken = resp.Start
+		endToken = resp.End
+		historyStart = state.HistoryMore
+		if startToken == "" {
+			historyStart = state.HistoryReached
+		}
+		historyEnd = state.HistoryMore
+		if endToken == "" {
+			historyEnd = state.HistoryReached
+		}
+		oldestEv := resp.Event
+		if len(resp.Before) > 0 {
+			oldestEv = resp.Before[len(resp.Before)-1]
+		}
+		if pos, ok := s.eventTimelinePos(ctx, roomID, oldestEv); ok {
+			olderCursor = pos
+			startToken = ""
+			historyStart = state.HistoryMore
+		}
+		newestEv := resp.Event
+		if len(resp.After) > 0 {
+			newestEv = resp.After[len(resp.After)-1]
+		}
+		if pos, ok := s.eventTimelinePos(ctx, roomID, newestEv); ok {
+			newerCursor = pos
+			endToken = ""
+			historyEnd = state.HistoryMore
+		}
+	}
+
+	if err = ctx.Err(); err != nil {
+		return "", err
 	}
 
 	var missingReplies []id.EventID
@@ -235,15 +346,9 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 			return
 		}
 		bridged, hitLive := spliceLiveOverlapLocked(msgs, st.Timelines[roomID], targetIdx+1)
-		startToken := resp.Start
-		endToken := resp.End
-		historyStart := state.HistoryMore
-		if startToken == "" {
-			historyStart = state.HistoryReached
-		}
-		historyEnd := state.HistoryMore
-		if hitLive || endToken == "" {
+		if hitLive {
 			endToken = ""
+			newerCursor = database.TimelinePos{}
 			historyEnd = state.HistoryReached
 		}
 		ft := &state.FocusedTimeline{
@@ -251,6 +356,8 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 			Messages:      bridged,
 			StartToken:    startToken,
 			EndToken:      endToken,
+			OlderCursor:   state.TimelinePos{Rank: olderCursor.Rank, Seq: olderCursor.Seq},
+			NewerCursor:   state.TimelinePos{Rank: newerCursor.Rank, Seq: newerCursor.Seq},
 			HistoryStart:  historyStart,
 			HistoryEnd:    historyEnd,
 		}
@@ -280,6 +387,7 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 
 	var session uint64
 	var token string
+	var cursor database.TimelinePos
 	var reached bool
 	s.store.WithLock(func(st *state.Store) {
 		ft := st.FocusedTimelines[roomID]
@@ -289,7 +397,8 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 		}
 		session = ft.Session
 		token = ft.StartToken
-		if ft.HistoryStart == state.HistoryReached || token == "" {
+		cursor = database.TimelinePos{Rank: ft.OlderCursor.Rank, Seq: ft.OlderCursor.Seq}
+		if ft.HistoryStart == state.HistoryReached || (cursor.IsZero() && token == "") {
 			reached = true
 			return
 		}
@@ -309,18 +418,52 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 	}()
 
 	for {
-		resp, err := s.client.PaginateManual(ctx, roomID, "", token, mautrix.DirectionBackward, focusedPaginateLimit)
-		if err != nil {
-			s.log.Debug().Err(err).Stringer("room_id", roomID).Msg("PaginateFocusedOlder failed")
-			return err
+		var pageEvents []*database.Event
+		var relatedEvents []*database.Event
+		var nextToken string
+		var nextCursor database.TimelinePos
+		var reachedStart bool
+
+		if !cursor.IsZero() {
+			resp, err := s.paginatePage(ctx, roomID, cursor, focusedPaginateLimit)
+			if err != nil {
+				s.log.Debug().Err(err).Stringer("room_id", roomID).Msg("PaginateFocusedOlder chunk page failed")
+				return err
+			}
+			if len(resp.RebalancedRanks) > 0 {
+				cursor = database.RemapTimelinePos(cursor, resp.RebalancedRanks)
+			}
+			pageEvents = resp.Events
+			relatedEvents = resp.RelatedEvents
+			nextCursor = nextPaginationCursor(cursor, pageEvents)
+			reachedStart = !resp.HasMore
+		} else {
+			resp, err := s.client.PaginateManual(ctx, roomID, "", token, mautrix.DirectionBackward, focusedPaginateLimit)
+			if err != nil {
+				s.log.Debug().Err(err).Stringer("room_id", roomID).Msg("PaginateFocusedOlder failed")
+				return err
+			}
+			pageEvents = resp.Events
+			relatedEvents = resp.RelatedEvents
+			nextToken = resp.NextBatch
+			if len(pageEvents) > 0 {
+				if pos, ok := s.eventTimelinePos(ctx, roomID, pageEvents[len(pageEvents)-1]); ok {
+					nextCursor = pos
+					nextToken = ""
+				}
+			}
+			if nextCursor.IsZero() && (nextToken == "" || nextToken == token || len(pageEvents) == 0) {
+				reachedStart = true
+			}
 		}
-		s.timeline.putEvents(resp.RelatedEvents, resp.Events)
-		s.refreshThreadSummariesFor(ctx, roomID, resp.Events)
+
+		s.timeline.putEvents(relatedEvents, pageEvents)
+		s.refreshThreadSummariesFor(ctx, roomID, pageEvents)
 
 		// DirectionBackward returns newest first; reverse into chronological order.
-		converted := make([]*state.Message, 0, len(resp.Events))
-		for i := len(resp.Events) - 1; i >= 0; i-- {
-			if msg := s.convertEvent(resp.Events[i]); msg != nil && msg.ThreadRoot == "" {
+		converted := make([]*state.Message, 0, len(pageEvents))
+		for i := len(pageEvents) - 1; i >= 0; i-- {
+			if msg := s.convertEvent(pageEvents[i]); msg != nil && msg.ThreadRoot == "" {
 				converted = append(converted, msg)
 			}
 		}
@@ -354,11 +497,15 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 			if added > 0 {
 				ft.Messages = append(prefix, ft.Messages...)
 			}
-			nextToken := resp.NextBatch
-			if nextToken == "" || nextToken == token || len(resp.Events) == 0 {
+			if reachedStart {
 				ft.StartToken = ""
+				ft.OlderCursor = state.TimelinePos{}
 				ft.HistoryStart = state.HistoryReached
 				done = true
+			} else if !nextCursor.IsZero() {
+				ft.StartToken = ""
+				ft.OlderCursor = state.TimelinePos{Rank: nextCursor.Rank, Seq: nextCursor.Seq}
+				ft.HistoryStart = state.HistoryMore
 			} else {
 				ft.StartToken = nextToken
 				ft.HistoryStart = state.HistoryMore
@@ -372,7 +519,8 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 		if added > 0 || done {
 			return nil
 		}
-		token = resp.NextBatch
+		cursor = nextCursor
+		token = nextToken
 	}
 }
 
@@ -390,6 +538,7 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 
 	var session uint64
 	var token string
+	var cursor database.TimelinePos
 	var reached bool
 	s.store.WithLock(func(st *state.Store) {
 		ft := st.FocusedTimelines[roomID]
@@ -399,7 +548,8 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 		}
 		session = ft.Session
 		token = ft.EndToken
-		if ft.HistoryEnd == state.HistoryReached || token == "" {
+		cursor = database.TimelinePos{Rank: ft.NewerCursor.Rank, Seq: ft.NewerCursor.Seq}
+		if ft.HistoryEnd == state.HistoryReached || (cursor.IsZero() && token == "") {
 			reached = true
 			return
 		}
@@ -419,17 +569,51 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 	}()
 
 	for {
-		resp, err := s.client.PaginateManual(ctx, roomID, "", token, mautrix.DirectionForward, focusedPaginateLimit)
-		if err != nil {
-			s.log.Debug().Err(err).Stringer("room_id", roomID).Msg("PaginateFocusedNewer failed")
-			return err
+		var pageEvents []*database.Event
+		var relatedEvents []*database.Event
+		var nextToken string
+		var nextCursor database.TimelinePos
+		var reachedEnd bool
+
+		if !cursor.IsZero() {
+			resp, err := s.paginateForwardPage(ctx, roomID, cursor, focusedPaginateLimit)
+			if err != nil {
+				s.log.Debug().Err(err).Stringer("room_id", roomID).Msg("PaginateFocusedNewer chunk page failed")
+				return err
+			}
+			if len(resp.RebalancedRanks) > 0 {
+				cursor = database.RemapTimelinePos(cursor, resp.RebalancedRanks)
+			}
+			pageEvents = resp.Events
+			relatedEvents = resp.RelatedEvents
+			nextCursor = nextForwardPaginationCursor(cursor, pageEvents)
+			reachedEnd = !resp.HasMore
+		} else {
+			resp, err := s.client.PaginateManual(ctx, roomID, "", token, mautrix.DirectionForward, focusedPaginateLimit)
+			if err != nil {
+				s.log.Debug().Err(err).Stringer("room_id", roomID).Msg("PaginateFocusedNewer failed")
+				return err
+			}
+			pageEvents = resp.Events
+			relatedEvents = resp.RelatedEvents
+			nextToken = resp.NextBatch
+			if len(pageEvents) > 0 {
+				if pos, ok := s.eventTimelinePos(ctx, roomID, pageEvents[len(pageEvents)-1]); ok {
+					nextCursor = pos
+					nextToken = ""
+				}
+			}
+			if nextCursor.IsZero() && (nextToken == "" || nextToken == token || len(pageEvents) == 0) {
+				reachedEnd = true
+			}
 		}
-		s.timeline.putEvents(resp.RelatedEvents, resp.Events)
-		s.refreshThreadSummariesFor(ctx, roomID, resp.Events)
+
+		s.timeline.putEvents(relatedEvents, pageEvents)
+		s.refreshThreadSummariesFor(ctx, roomID, pageEvents)
 
 		// DirectionForward returns events in chronological order.
-		converted := make([]*state.Message, 0, len(resp.Events))
-		for _, ev := range resp.Events {
+		converted := make([]*state.Message, 0, len(pageEvents))
+		for _, ev := range pageEvents {
 			if msg := s.convertEvent(ev); msg != nil && msg.ThreadRoot == "" {
 				converted = append(converted, msg)
 			}
@@ -464,11 +648,15 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 			ft.Messages, hitLive = spliceLiveOverlapLocked(ft.Messages, st.Timelines[roomID], prevLen)
 			added = len(ft.Messages) - prevLen
 
-			nextToken := resp.NextBatch
-			if hitLive || nextToken == "" || nextToken == token || len(resp.Events) == 0 {
+			if hitLive || reachedEnd {
 				ft.EndToken = ""
+				ft.NewerCursor = state.TimelinePos{}
 				ft.HistoryEnd = state.HistoryReached
 				done = true
+			} else if !nextCursor.IsZero() {
+				ft.EndToken = ""
+				ft.NewerCursor = state.TimelinePos{Rank: nextCursor.Rank, Seq: nextCursor.Seq}
+				ft.HistoryEnd = state.HistoryMore
 			} else {
 				ft.EndToken = nextToken
 				ft.HistoryEnd = state.HistoryMore
@@ -482,7 +670,8 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 		if added > 0 || done {
 			return nil
 		}
-		token = resp.NextBatch
+		cursor = nextCursor
+		token = nextToken
 	}
 }
 

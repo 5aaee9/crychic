@@ -9,12 +9,14 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/id"
 
@@ -612,4 +614,285 @@ func TestPaginateCachedToEventHydratesAnchorFromSQLite(t *testing.T) {
 	if found || fallback == nil || len(fallback.Events) != 50 {
 		t.Fatalf("missing fallback = (found=%v, len=%d), want (false, 50)", found, len(fallback.Events))
 	}
+}
+
+func TestFocusMessageUsesLocalChunksWithoutNetworkAndStitchesForwardToLive(t *testing.T) {
+	t.Parallel()
+	base := time.UnixMilli(1700000000000)
+	var mu sync.Mutex
+	var calls []string
+	msg := func(eid id.EventID, sec int, body string) map[string]any {
+		return map[string]any{
+			"type":             "m.room.message",
+			"event_id":         eid,
+			"room_id":          paginateRoom,
+			"sender":           "@bob:example.org",
+			"origin_server_ts": base.Add(time.Duration(sec) * time.Second).UnixMilli(),
+			"content":          map[string]any{"msgtype": "m.text", "body": body},
+		}
+	}
+	hs := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case strings.Contains(r.URL.Path, "/context/"):
+			calls = append(calls, "ctx:"+r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:])
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
+				"start":         "b0",
+				"end":           "fwd_1",
+				"event":         msg("$old2", 2, "old 2"),
+				"events_before": []map[string]any{},
+				"events_after":  []map[string]any{},
+			})
+		case strings.HasSuffix(r.URL.Path, "/messages"):
+			key := r.URL.Query().Get("dir") + ":" + r.URL.Query().Get("from")
+			calls = append(calls, key)
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
+				"start": r.URL.Query().Get("from"),
+				"end":   "fwd_2",
+				"chunk": []map[string]any{
+					msg("$mid3", 3, "mid 3"),
+					msg("$mid4", 4, "mid 4"),
+					msg("$new5", 5, "new 5"),
+				},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+
+	svc := newHicliTestService(t, hs)
+	ctx := context.Background()
+	db := svc.client.DB
+	if err := db.Room.CreateRow(ctx, paginateRoom); err != nil {
+		t.Fatal(err)
+	}
+	upsert := func(eid id.EventID, sec int) database.EventRowID {
+		rowID, err := db.Event.Upsert(ctx, &database.Event{
+			RoomID:    paginateRoom,
+			ID:        eid,
+			Sender:    "@bob:example.org",
+			Type:      "m.room.message",
+			Timestamp: jsontime.UM(base.Add(time.Duration(sec) * time.Second)),
+			Content:   jsontext.Value(fmt.Sprintf(`{"msgtype":"m.text","body":%q}`, string(eid))),
+			Unsigned:  jsontext.Value("{}"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rowID
+	}
+	r1, r2 := upsert("$old1", 1), upsert("$old2", 2)
+	if _, err := db.Timeline.Append(ctx, paginateRoom, []database.EventRowID{r1, r2}); err != nil {
+		t.Fatal(err)
+	}
+	r5, r6 := upsert("$new5", 5), upsert("$new6", 6)
+	liveTuples, err := db.Timeline.AppendWithGap(ctx, paginateRoom, "gap_back", []database.EventRowID{r5, r6})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	svc.store.WithLock(func(st *state.Store) {
+		st.Account.UserID = inviteSelf
+		st.Rooms[paginateRoom] = &state.Room{ID: paginateRoom}
+		st.Timelines[paginateRoom] = []*state.Message{
+			{EventID: "$new5", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Rank: liveTuples[0].Timeline.Rank, Seq: liveTuples[0].Timeline.Seq}, Timestamp: base.Add(5 * time.Second), Body: "$new5"},
+			{EventID: "$new6", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Rank: liveTuples[1].Timeline.Rank, Seq: liveTuples[1].Timeline.Seq}, Timestamp: base.Add(6 * time.Second), Body: "$new6"},
+		}
+	})
+
+	// Focus $old1 from persisted older chunk: zero network calls.
+	resolved, err := svc.FocusMessage(ctx, paginateRoom, "$old1")
+	if err != nil || resolved != "$old1" {
+		t.Fatalf("FocusMessage($old1) = (%q, %v)", resolved, err)
+	}
+	mu.Lock()
+	initCalls := len(calls)
+	mu.Unlock()
+	if initCalls != 0 {
+		t.Fatalf("expected 0 server calls for local FocusMessage, got %v", calls)
+	}
+	if got, want := strings.Join(eventIDStrings(focusedEventIDs(svc)), ","), "$old1,$old2"; got != want {
+		t.Fatalf("local focused messages = %s, want %s", got, want)
+	}
+	start, end, _, _ := focusedHistoryBounds(svc)
+	if start != state.HistoryReached || end != state.HistoryMore {
+		t.Fatalf("local focused bounds = (%v, %v), want (Reached, More)", start, end)
+	}
+
+	// Scroll down across gap: bootstraps next_batch, fetches $mid3/$mid4, stitches gap on disk.
+	if err := svc.PaginateFocusedNewer(ctx, paginateRoom); err != nil {
+		t.Fatalf("PaginateFocusedNewer #1: %v", err)
+	}
+	if got, want := strings.Join(eventIDStrings(focusedEventIDs(svc)), ","), "$old1,$old2,$mid3,$mid4"; got != want {
+		t.Fatalf("after gap stitch focused messages = %s, want %s", got, want)
+	}
+	// Gap should now be closed on disk.
+	gapAfter, err := db.Timeline.GetGapAfter(ctx, paginateRoom, database.TimelinePos{Rank: liveTuples[0].Timeline.Rank - (1 << 20), Seq: 1})
+	if err != nil || gapAfter != nil {
+		t.Fatalf("expected gap closed after forward stitch, got %+v err=%v", gapAfter, err)
+	}
+
+	// Next scroll down reads stitched live chunk locally (0 server calls) and splices onto live.
+	if err := svc.PaginateFocusedNewer(ctx, paginateRoom); err != nil {
+		t.Fatalf("PaginateFocusedNewer #2: %v", err)
+	}
+	if got, want := strings.Join(eventIDStrings(focusedEventIDs(svc)), ","), "$old1,$old2,$mid3,$mid4,$new5,$new6"; got != want {
+		t.Fatalf("after live splice focused messages = %s, want %s", got, want)
+	}
+	_, end2, _, _ := focusedHistoryBounds(svc)
+	if end2 != state.HistoryReached {
+		t.Fatalf("HistoryEnd after reaching live = %v, want HistoryReached", end2)
+	}
+	mu.Lock()
+	gotCalls := append([]string(nil), calls...)
+	mu.Unlock()
+	if !slices.Equal(gotCalls, []string{"ctx:$old2", "f:fwd_1"}) {
+		t.Fatalf("server calls = %v, want [ctx:$old2 f:fwd_1]", gotCalls)
+	}
+	if switched, caughtUp := svc.PromoteFocusedToLive(paginateRoom, "$new5"); !switched || !caughtUp {
+		t.Fatalf("PromoteFocusedToLive = (%v, %v), want (true, true)", switched, caughtUp)
+	}
+}
+
+func TestFocusMessageLocalChunkPaginatesBackwardAcrossGapAndStitches(t *testing.T) {
+	t.Parallel()
+	base := time.UnixMilli(1700000000000)
+	var mu sync.Mutex
+	var calls []string
+	msg := func(eid id.EventID, sec int) map[string]any {
+		return map[string]any{
+			"type":             "m.room.message",
+			"event_id":         eid,
+			"room_id":          paginateRoom,
+			"sender":           "@bob:example.org",
+			"origin_server_ts": base.Add(time.Duration(sec) * time.Second).UnixMilli(),
+			"content":          map[string]any{"msgtype": "m.text", "body": string(eid)},
+		}
+	}
+	hs := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		mu.Lock()
+		calls = append(calls, r.URL.Query().Get("dir")+":"+r.URL.Query().Get("from"))
+		mu.Unlock()
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
+			"start": "p_old",
+			"end":   "p_older",
+			"chunk": []map[string]any{
+				msg("$mid4", 4),
+				msg("$mid3", 3),
+				msg("$old2", 2),
+			},
+		})
+	})
+
+	svc := newHicliTestService(t, hs)
+	ctx := context.Background()
+	db := svc.client.DB
+	if err := db.Room.CreateRow(ctx, paginateRoom); err != nil {
+		t.Fatal(err)
+	}
+	upsert := func(eid id.EventID, sec int) database.EventRowID {
+		rowID, err := db.Event.Upsert(ctx, &database.Event{
+			RoomID:    paginateRoom,
+			ID:        eid,
+			Sender:    "@bob:example.org",
+			Type:      "m.room.message",
+			Timestamp: jsontime.UM(base.Add(time.Duration(sec) * time.Second)),
+			Content:   jsontext.Value(fmt.Sprintf(`{"msgtype":"m.text","body":%q}`, string(eid))),
+			Unsigned:  jsontext.Value("{}"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rowID
+	}
+	r1, r2 := upsert("$old1", 1), upsert("$old2", 2)
+	if _, err := db.Timeline.Append(ctx, paginateRoom, []database.EventRowID{r1, r2}); err != nil {
+		t.Fatal(err)
+	}
+	r5, r6 := upsert("$mid5", 5), upsert("$mid6", 6)
+	if _, err := db.Timeline.AppendWithGap(ctx, paginateRoom, "p_old", []database.EventRowID{r5, r6}); err != nil {
+		t.Fatal(err)
+	}
+	r9 := upsert("$new9", 9)
+	liveTuples, err := db.Timeline.AppendWithGap(ctx, paginateRoom, "p_new", []database.EventRowID{r9})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.store.WithLock(func(st *state.Store) {
+		st.Account.UserID = inviteSelf
+		st.Rooms[paginateRoom] = &state.Room{ID: paginateRoom}
+		st.Timelines[paginateRoom] = []*state.Message{
+			{EventID: "$new9", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Rank: liveTuples[0].Timeline.Rank, Seq: liveTuples[0].Timeline.Seq}, Timestamp: base.Add(9 * time.Second), Body: "$new9"},
+		}
+	})
+
+	if _, err := svc.FocusMessage(ctx, paginateRoom, "$mid5"); err != nil {
+		t.Fatalf("FocusMessage($mid5): %v", err)
+	}
+	if got, want := strings.Join(eventIDStrings(focusedEventIDs(svc)), ","), "$mid5,$mid6"; got != want {
+		t.Fatalf("focused = %s, want %s", got, want)
+	}
+	// Scroll up #1: fetches $mid4, $mid3 via p_old and stitches p_old onto [$old1, $old2].
+	if err := svc.PaginateFocusedOlder(ctx, paginateRoom); err != nil {
+		t.Fatalf("PaginateFocusedOlder #1: %v", err)
+	}
+	if got, want := strings.Join(eventIDStrings(focusedEventIDs(svc)), ","), "$mid3,$mid4,$mid5,$mid6"; got != want {
+		t.Fatalf("focused after #1 = %s, want %s", got, want)
+	}
+	// Scroll up #2: reads [$old1, $old2] locally with 0 extra network calls.
+	if err := svc.PaginateFocusedOlder(ctx, paginateRoom); err != nil {
+		t.Fatalf("PaginateFocusedOlder #2: %v", err)
+	}
+	if got, want := strings.Join(eventIDStrings(focusedEventIDs(svc)), ","), "$old1,$old2,$mid3,$mid4,$mid5,$mid6"; got != want {
+		t.Fatalf("focused after #2 = %s, want %s", got, want)
+	}
+	// Scroll up #3: no leading gap remains -> HistoryReached with 0 extra network calls.
+	if err := svc.PaginateFocusedOlder(ctx, paginateRoom); err != nil {
+		t.Fatalf("PaginateFocusedOlder #3: %v", err)
+	}
+	start, _, _, _ := focusedHistoryBounds(svc)
+	if start != state.HistoryReached {
+		t.Fatalf("HistoryStart = %v, want HistoryReached", start)
+	}
+	mu.Lock()
+	gotCalls := append([]string(nil), calls...)
+	mu.Unlock()
+	if !slices.Equal(gotCalls, []string{"b:p_old"}) {
+		t.Fatalf("server calls = %v, want [b:p_old]", gotCalls)
+	}
+}
+
+func TestTimelineRebalancedRemapsFocusedCursors(t *testing.T) {
+	t.Parallel()
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	svc.store.WithLock(func(st *state.Store) {
+		st.Rooms[paginateRoom] = &state.Room{ID: paginateRoom}
+		st.SetFocusedTimelineLocked(paginateRoom, &state.FocusedTimeline{
+			TargetEventID: "$m2",
+			OlderCursor:   state.TimelinePos{Rank: 5, Seq: 1},
+			NewerCursor:   state.TimelinePos{Rank: 7, Seq: 9},
+			Messages: []*state.Message{
+				{EventID: "$m2", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Rank: 5, Seq: 1}},
+			},
+		})
+	})
+	svc.handleEvent(&jsoncmd.TimelineRebalanced{
+		RoomID:  paginateRoom,
+		RankMap: map[int64]int64{5: 1048576, 7: 2097152},
+	})
+	svc.store.WithRLock(func(st *state.Store) {
+		ft := st.FocusedTimelines[paginateRoom]
+		if ft.OlderCursor != (state.TimelinePos{Rank: 1048576, Seq: 1}) {
+			t.Fatalf("OlderCursor = %+v, want rank 1048576", ft.OlderCursor)
+		}
+		if ft.NewerCursor != (state.TimelinePos{Rank: 2097152, Seq: 9}) {
+			t.Fatalf("NewerCursor = %+v, want rank 2097152", ft.NewerCursor)
+		}
+		if ft.Messages[0].TimelinePos != (state.TimelinePos{Rank: 1048576, Seq: 1}) {
+			t.Fatalf("focused message pos = %+v, want rank 1048576", ft.Messages[0].TimelinePos)
+		}
+	})
 }

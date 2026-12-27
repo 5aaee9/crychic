@@ -25,6 +25,15 @@ func (s *Service) paginatePage(ctx context.Context, roomID id.RoomID, cursor dat
 	return s.client.Paginate(ctx, roomID, cursor, limit, false)
 }
 
+func (s *Service) paginateForwardPage(ctx context.Context, roomID id.RoomID, cursor database.TimelinePos, limit int) (*jsoncmd.PaginationResponse, error) {
+	release, err := s.timeline.acquireTurn(ctx, roomID, true)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return s.client.PaginateForward(ctx, roomID, cursor, limit)
+}
+
 func (s *Service) evictInactiveRooms(roomIDs []id.RoomID) {
 	if len(roomIDs) == 0 {
 		return
@@ -293,6 +302,16 @@ func nextPaginationCursor(cursor database.TimelinePos, evts []*database.Event) d
 	return cursor
 }
 
+// nextForwardPaginationCursor returns the largest TimelinePos among cursor and evts.
+func nextForwardPaginationCursor(cursor database.TimelinePos, evts []*database.Event) database.TimelinePos {
+	for _, ev := range evts {
+		if ev != nil && !ev.TimelinePos.IsZero() && (cursor.IsZero() || ev.TimelinePos.After(cursor)) {
+			cursor = ev.TimelinePos
+		}
+	}
+	return cursor
+}
+
 // ReloadTimeline clears roomID's local timeline cache and fetches the latest
 // page from the homeserver's /messages endpoint in topological order.
 func (s *Service) ReloadTimeline(ctx context.Context, roomID id.RoomID) error {
@@ -312,6 +331,7 @@ func (s *Service) ReloadTimeline(ctx context.Context, roomID id.RoomID) error {
 	}
 	s.ingestRoomPage(roomID, resp, func(st *state.Store) {
 		delete(st.Timelines, roomID)
+		st.ClearFocusedTimelineLocked(roomID)
 		st.TimelineRev[roomID]++
 		if r := st.TimelineRoomLocked(roomID); r != nil {
 			r.HistoryStart = state.HistoryUnknown

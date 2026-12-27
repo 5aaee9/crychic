@@ -248,6 +248,8 @@ type FocusedTimeline struct {
 	Messages      []*Message
 	StartToken    string
 	EndToken      string
+	OlderCursor   TimelinePos
+	NewerCursor   TimelinePos
 	HistoryStart  HistoryStart
 	HistoryEnd    HistoryStart
 	LoadingOlder  bool

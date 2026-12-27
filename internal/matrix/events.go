@@ -587,6 +587,18 @@ func (s *Service) applyTimelineRebalanced(evt *jsoncmd.TimelineRebalanced) {
 			}
 			return tlChanged
 		})
+		if ft := st.FocusedTimelines[evt.RoomID]; ft != nil {
+			if !ft.OlderCursor.IsZero() {
+				if newRank, ok := evt.RankMap[ft.OlderCursor.Rank]; ok && newRank != ft.OlderCursor.Rank {
+					ft.OlderCursor.Rank = newRank
+				}
+			}
+			if !ft.NewerCursor.IsZero() {
+				if newRank, ok := evt.RankMap[ft.NewerCursor.Rank]; ok && newRank != ft.NewerCursor.Rank {
+					ft.NewerCursor.Rank = newRank
+				}
+			}
+		}
 	})
 	if changed {
 		s.notify()
