@@ -175,6 +175,10 @@ func (s *Service) ServerCapabilities() ServerCapabilities { return s.caps.Get() 
 type capabilities struct {
 	mu             sync.Mutex
 	value          ServerCapabilities
+	stopped        bool
+	fetching       bool
+	cancel         context.CancelFunc
+	wg             sync.WaitGroup
 	client         func() *hicli.HiClient
 	log            zerolog.Logger
 	onForcedForget func(context.Context)
@@ -188,15 +192,34 @@ func (s *capabilities) Get() ServerCapabilities {
 }
 
 func (s *capabilities) Fetch(ctx context.Context) {
-	client := s.client()
-	if !client.IsLoggedIn() || s.Get().Loaded {
+	s.mu.Lock()
+	if s.stopped || s.value.Loaded || s.fetching {
+		s.mu.Unlock()
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), serverCapabilitiesTimeout)
-	defer cancel()
+	s.fetching = true
+	s.cancel = cancel
+	s.wg.Add(1)
+	s.mu.Unlock()
+	defer func() {
+		cancel()
+		s.mu.Lock()
+		s.fetching = false
+		s.cancel = nil
+		s.mu.Unlock()
+		s.wg.Done()
+	}()
+
+	client := s.client()
+	if client == nil || client.Client == nil || !client.IsLoggedIn() {
+		return
+	}
 	caps, err := client.Client.Capabilities(ctx)
 	if err != nil {
-		s.log.Warn().Err(err).Msg("Failed to fetch server capabilities")
+		if ctx.Err() != context.Canceled {
+			s.log.Warn().Err(err).Msg("Failed to fetch server capabilities")
+		}
 		return
 	}
 	// Apply the retention policy before waiting for unrelated media and version requests.
@@ -210,15 +233,22 @@ func (s *capabilities) Fetch(ctx context.Context) {
 	}
 	if client.Client.SpecVersions == nil {
 		if err := client.CheckServerVersions(ctx); err != nil {
-			s.log.Warn().Err(err).Msg("Failed to fetch server versions")
+			if ctx.Err() != context.Canceled {
+				s.log.Warn().Err(err).Msg("Failed to fetch server versions")
+			}
 		}
 	}
 	var media *mautrix.RespMediaConfig
 	if !client.IsGuest() {
 		media, err = client.Client.GetMediaConfig(ctx)
 		if err != nil {
-			s.log.Warn().Err(err).Msg("Failed to fetch media config, upload limit unknown")
+			if ctx.Err() != context.Canceled {
+				s.log.Warn().Err(err).Msg("Failed to fetch media config, upload limit unknown")
+			}
 		}
+	}
+	if ctx.Err() != nil {
+		return
 	}
 	sc := parseServerCapabilities(caps, media, client.Client.SpecVersions)
 	s.mu.Lock()
@@ -227,7 +257,26 @@ func (s *capabilities) Fetch(ctx context.Context) {
 	s.onChanged(sc)
 }
 
+func (s *capabilities) Stop() {
+	s.mu.Lock()
+	s.stopped = true
+	cancel := s.cancel
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	s.wg.Wait()
+}
+
 func (s *capabilities) Reset() {
+	s.mu.Lock()
+	cancel := s.cancel
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	s.wg.Wait()
+
 	client := s.client()
 	s.mu.Lock()
 	defaults := defaultServerCapabilities()

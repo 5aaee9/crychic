@@ -398,6 +398,7 @@ func (s *Service) Stop() {
 	s.FlushReadPositions()
 	s.scheduled.stop()
 	s.flushRecentEmojiOnExit()
+	s.caps.Stop()
 	s.trust.Stop()
 	s.presence.Stop(true)
 	// hicli's Stop closes the database the searches and saves use.
