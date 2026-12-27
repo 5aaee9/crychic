@@ -9,7 +9,7 @@
   # go.sum refetches and fails on a stale hash instead of reusing old modules.
   name = "crychic-go-modules-${builtins.substring 0 12 (builtins.hashFile "sha256" ../../../go.sum)}";
   inherit src;
-  hash = "sha256-6JGjK/KAT1Ikpif9pELaFgfeQYYlwBPRODOnIg8sFnc=";
+  hash = "sha256-ZF3yVwMpIdrerK1Fl87nFVRJHpNDfDNofJvr+/kcE7k=";
 }).overrideAttrs
   {
     # `go mod vendor` omits non-Go directories, including nsgo's Android Java sources.
