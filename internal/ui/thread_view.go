@@ -115,7 +115,7 @@ func (a *App) handleBack(cx *core.Scope) bool {
 	if a.cancelTopPendingLoad() {
 		return true
 	}
-	if a.closeEmojiPanels() {
+	if a.closeEmojiPanels(cx) {
 		return true
 	}
 	if a.hasSelectedMessages() {
