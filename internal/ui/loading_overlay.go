@@ -33,6 +33,10 @@ type loadingOverlaySpec struct {
 	TestID   string
 	// Topmost renders in a topmost core.Overlay above all other popups/dialogs.
 	Topmost bool
+	// Immediate skips loadingOverlayDelay and the fade-in animation so the
+	// loading card appears on the very first frame (e.g. over a blank room
+	// background while restoring or hydrating).
+	Immediate bool
 }
 
 func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID string, onCancel func(), anim *core.AnimatedStyle) core.Node {
@@ -189,14 +193,20 @@ func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) co
 	cx.Effect(func() {
 		pending := spec.When()
 		cx.Untrack(func() {
-			visible.Set(false)
 			unregister()
-			if pending {
-				if spec.OnCancel != nil {
-					regID = a.registerPendingLoad(spec.OnCancel)
-				}
-				cx.AfterFunc(loadingOverlayDelay, func() { visible.Set(true) })
+			if !pending {
+				visible.Set(false)
+				return
 			}
+			if spec.OnCancel != nil {
+				regID = a.registerPendingLoad(spec.OnCancel)
+			}
+			if spec.Immediate {
+				visible.Set(true)
+				return
+			}
+			visible.Set(false)
+			cx.AfterFunc(loadingOverlayDelay, func() { visible.Set(true) })
 		})
 	})
 
@@ -220,7 +230,7 @@ func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) co
 			reduce := cx.Env().ReduceMotion()
 			if show {
 				mounted.Set(true)
-				if reduce {
+				if reduce || spec.Immediate {
 					progress.Set(1)
 					return
 				}

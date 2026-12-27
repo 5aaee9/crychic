@@ -560,7 +560,15 @@ func (a *App) chatTimeline(
 		return delayedIndicator(owner, func() bool { a.selectedRoom.Get(); return condition() })
 	}
 	showEmpty := roomDelay(cx, a.chatView.IsEmpty)
-	restoring := func() bool { a.selectedRoom.Get(); return !a.chatView.IsRestoredSig() && !a.chatView.IsEmpty() }
+	restoring := func() bool {
+		a.selectedRoom.Get()
+		if !a.chatView.IsRestoredSig() && !a.chatView.IsEmpty() {
+			return true
+		}
+		// While an empty room is still hydrating before the delayed empty
+		// state shows, the timeline background is blank — show the spinner.
+		return a.chatView.IsEmpty() && !showEmpty() && !a.isSelectedRoomPreview()
+	}
 	var timelineH core.Points
 	var touchDragPageY core.Points
 	return core.View{
@@ -842,9 +850,10 @@ func (a *App) chatTimeline(
 			},
 			a.chatJumpGhostOverlay(cx, highlighter),
 			a.floatingLoadingOverlay(cx, loadingOverlaySpec{
-				When:   restoring,
-				Label:  func() string { return locales.ChatJumpingToDate(cx) },
-				TestID: "chat-restore-loading",
+				When:      restoring,
+				Label:     func() string { return locales.ChatJumpingToDate(cx) },
+				TestID:    "chat-restore-loading",
+				Immediate: true,
 			}),
 			a.floatingLoadingOverlay(cx, loadingOverlaySpec{
 				When:     a.chatView.IsJumpLoading,
