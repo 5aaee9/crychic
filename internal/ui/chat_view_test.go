@@ -762,3 +762,58 @@ func TestSnapshotRoomAnchorClearsWithinAwayFromBottomThreshold(t *testing.T) {
 		t.Fatal("expected roomA to reopen at bottom after leaving from within away-from-bottom threshold")
 	}
 }
+
+func TestStatusRowUpdatesWhenRecycledAcrossRooms(t *testing.T) {
+	st := state.NewStore()
+	roomA := id.RoomID("!status-a:example.org")
+	roomB := id.RoomID("!status-b:example.org")
+	base := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[roomA] = &state.Room{ID: roomA, Name: "Room A", HistoryStart: state.HistoryReached}
+		s.Rooms[roomB] = &state.Room{ID: roomB, Name: "Room B", HistoryStart: state.HistoryReached}
+		s.Timelines[roomA] = []*state.Message{
+			{EventID: "$a1", RoomID: roomA, Sender: "@alice:example.org", SenderName: "Alice", Body: "hello from A", Timestamp: base},
+			{
+				EventID: "$a2", RoomID: roomA, Sender: "@alice:example.org", SenderName: "Alicia",
+				IsStatus: true, StatusKind: state.StatusDisplayNameChanged,
+				StatusPrevValue: "AliceOldName", StatusValue: "AliciaNewName",
+				Timestamp: base.Add(time.Minute),
+			},
+		}
+		s.Timelines[roomB] = []*state.Message{
+			{EventID: "$b1", RoomID: roomB, Sender: "@bob:example.org", SenderName: "Bob", Body: "hello from B", Timestamp: base},
+			{
+				EventID: "$b2", RoomID: roomB, Sender: "@bob:example.org", SenderName: "Bobby",
+				IsStatus: true, StatusKind: state.StatusDisplayNameChanged,
+				StatusPrevValue: "BobOldName", StatusValue: "BobbyNewName",
+				Timestamp: base.Add(time.Minute),
+			},
+		}
+		s.TimelineRev[roomA] = 1
+		s.TimelineRev[roomB] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(roomA)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	waitRestored(t, app, a.chatView)
+
+	if len(app.Query("text:AliciaNewName")) == 0 {
+		t.Fatal("expected Room A status row to display AliciaNewName")
+	}
+
+	// Switch to Room B: core.List recycles the chatRowPoolStatus cell from Room A.
+	a.selectRoom(roomB)
+	waitRestored(t, app, a.chatView)
+
+	if len(app.Query("text:BobbyNewName")) == 0 {
+		t.Fatal("expected Room B recycled status row to display BobbyNewName")
+	}
+	if len(app.Query("text:AliciaNewName")) != 0 {
+		t.Fatal("recycled status row in Room B still shows stale Room A text AliciaNewName")
+	}
+}
