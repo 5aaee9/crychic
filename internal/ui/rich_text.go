@@ -468,7 +468,7 @@ func prependPreviewThumbs(doc textview.Document, thumbs []state.PreviewThumb) te
 		return doc
 	}
 	prefix := make([]textview.Inline, 0, len(thumbs)+1)
-	for i := range thumbs {
+	for i, thumb := range thumbs {
 		last := "0"
 		if i == len(thumbs)-1 {
 			last = "1"
@@ -479,6 +479,10 @@ func prependPreviewThumbs(doc textview.Document, thumbs []state.PreviewThumb) te
 				"idx":  strconv.Itoa(i),
 				"last": last,
 			},
+			// Include the thumb value so textview's attachment keeper treats
+			// different images/stickers as distinct keys when a list cell or
+			// reply banner is recycled.
+			Data: thumb,
 		})
 	}
 	if len(doc.Blocks) == 0 {
@@ -846,8 +850,15 @@ func prependInline(doc textview.Document, prefix textview.Inline) textview.Docum
 func (a *App) previewCustomSpan(c textview.Custom, emojiEdge core.Points, thumbs []state.PreviewThumb) core.Span {
 	switch c.Name {
 	case "preview_thumb":
-		idx, err := strconv.Atoi(c.Attributes["idx"])
-		if a == nil || emojiEdge <= 0 || err != nil || idx < 0 || idx >= len(thumbs) {
+		thumb, ok := c.Data.(state.PreviewThumb)
+		if !ok {
+			idx, err := strconv.Atoi(c.Attributes["idx"])
+			if err != nil || idx < 0 || idx >= len(thumbs) {
+				return core.Span{}
+			}
+			thumb = thumbs[idx]
+		}
+		if a == nil || emojiEdge <= 0 {
 			return core.Span{}
 		}
 		gap := uiPt(3)
@@ -858,7 +869,7 @@ func (a *App) previewCustomSpan(c textview.Custom, emojiEdge core.Points, thumbs
 			Style: core.Style{VerticalAlign: core.VerticalAlignMiddle},
 			Attachment: inlinePreviewThumb{
 				app:      a,
-				thumb:    thumbs[idx],
+				thumb:    thumb,
 				edge:     emojiEdge,
 				gapRight: gap,
 			},

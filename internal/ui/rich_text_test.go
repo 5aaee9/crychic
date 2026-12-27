@@ -409,3 +409,55 @@ func TestPreviewThumbBudgetAndRichMediaPreviews(t *testing.T) {
 		t.Fatalf("inline preview thumbs = %d, want >= 6 (3 in room list + 3 in reply quote)", len(thumbs))
 	}
 }
+
+// TestPreviewThumbReplacesAttachmentWhenRecycledToDifferentImage verifies that
+// recycling a reply/preview textview from one image message to another (even
+// with identical snippet text) mounts a fresh inlinePreviewThumb instead of
+// reusing the previous image's kept attachment.
+func TestPreviewThumbReplacesAttachmentWhenRecycledToDifferentImage(t *testing.T) {
+	st := state.NewStore()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	rid := id.RoomID("!recycle:example.org")
+	var replySig *core.Signal[*state.ReplyRef]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.rev = core.NewSignal(cx, uint64(0))
+		a.language = core.NewMemo(cx, func() string { return "en" })
+		replySig = core.NewSignal(cx, &state.ReplyRef{
+			EventID:    "$img-a",
+			MsgType:    string(event.MsgImage),
+			Snippet:    "Image",
+			ThumbCount: 1,
+			Thumbs: [state.MaxPreviewThumbs]state.PreviewThumb{
+				{MXC: "mxc://example.org/photo-a"},
+			},
+		})
+		return a.richPreviewTextView(
+			func() (textview.Document, []state.PreviewThumb) {
+				return a.replyPreviewDoc(locales.For(cx), rid, replySig.Get(), a.roles().View, a.roles().TextMuted)
+			},
+			1,
+			func() core.Style { return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted} },
+			uiPt(16),
+		)
+	}, nsgotest.Size(400, 100), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	app.Settle()
+
+	firstID := app.Find("id:preview-inline-thumb").ID
+
+	// Recycle the same view to a different image with the exact same text.
+	replySig.Set(&state.ReplyRef{
+		EventID:    "$img-b",
+		MsgType:    string(event.MsgImage),
+		Snippet:    "Image",
+		ThumbCount: 1,
+		Thumbs: [state.MaxPreviewThumbs]state.PreviewThumb{
+			{MXC: "mxc://example.org/photo-b"},
+		},
+	})
+	app.Settle()
+
+	secondID := app.Find("id:preview-inline-thumb").ID
+	if secondID == firstID {
+		t.Fatalf("inlinePreviewThumb kept stale attachment (ID=%d) when recycled from photo-a to photo-b", secondID)
+	}
+}
