@@ -817,3 +817,57 @@ func TestStatusRowUpdatesWhenRecycledAcrossRooms(t *testing.T) {
 		t.Fatal("recycled status row in Room B still shows stale Room A text AliciaNewName")
 	}
 }
+
+func TestRecycledReplyRowKeepsAvatarBelowReplyPreview(t *testing.T) {
+	st := state.NewStore()
+	roomA := id.RoomID("!reply-a:example.org")
+	roomB := id.RoomID("!reply-b:example.org")
+	base := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[roomA] = &state.Room{ID: roomA, Name: "Room A", HistoryStart: state.HistoryReached}
+		s.Rooms[roomB] = &state.Room{ID: roomB, Name: "Room B", HistoryStart: state.HistoryReached}
+		s.Timelines[roomA] = []*state.Message{
+			{
+				EventID: "$ra1", RoomID: roomA, Sender: "@alice:example.org", SenderName: "Alice", SenderAbbr: "A",
+				MsgType: "m.text", Body: "hello", Timestamp: base,
+				ReplyTo: &state.ReplyRef{EventID: "$origA", Sender: "@alice:example.org", SenderName: "Alice", SenderAbbr: "A", Snippet: "prev"},
+			},
+		}
+		s.Timelines[roomB] = []*state.Message{
+			{
+				EventID: "$rb1", RoomID: roomB, Sender: "@bob:example.org", SenderName: "Bob", SenderAbbr: "B",
+				MsgType: "m.text", Body: "world", Timestamp: base,
+				ReplyTo: &state.ReplyRef{EventID: "$origB", Sender: "@bob:example.org", SenderName: "Bob", SenderAbbr: "B", Snippet: "prev"},
+			},
+		}
+		s.TimelineRev[roomA] = 1
+		s.TimelineRev[roomB] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(roomA)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	waitRestored(t, app, a.chatView)
+
+	_, defaultPadTop := a.messageRowHeadSpacing()
+	keyA := chatMessageKey(st.Timelines[roomA][0])
+	bodyYA := a.chatView.headBodyY(keyA, defaultPadTop)
+	if bodyYA <= defaultPadTop+4 {
+		t.Fatalf("Room A reply bodyY = %v, expected > %v", bodyYA, defaultPadTop+4)
+	}
+
+	// Switch to Room B: headBodyYMap was cleared and the recycled head cell has the
+	// same body bounds as Room A, so OnLayout does not fire again.
+	a.selectRoom(roomB)
+	waitRestored(t, app, a.chatView)
+
+	keyB := chatMessageKey(st.Timelines[roomB][0])
+	bodyYB := a.chatView.headBodyY(keyB, defaultPadTop)
+	if bodyYB <= defaultPadTop+4 {
+		t.Fatalf("Room B recycled reply bodyY = %v (fallback %v), expected > %v", bodyYB, defaultPadTop, defaultPadTop+4)
+	}
+}
