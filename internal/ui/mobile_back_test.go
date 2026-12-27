@@ -5,7 +5,9 @@ package ui
 
 import (
 	"testing"
+	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
@@ -451,5 +453,99 @@ func TestMobileKeyboardDismissesOnDialogAndNavigation(t *testing.T) {
 	app.Settle()
 	if app.Exists(composerEditorTextbox) && composerInputFocused(app) {
 		t.Fatal("leaving room did not dismiss the keyboard")
+	}
+}
+
+func TestMobilePopupPredictiveBackContinuesDownwardOnClose(t *testing.T) {
+	st := state.NewStore()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	var open *core.Signal[bool]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.rev = core.NewSignal(cx, uint64(0))
+		a.language = core.NewMemo(cx, func() string { return "en" })
+		a.rawWidth = core.NewSignal[float32](cx, 390)
+		open = core.NewSignal(cx, true)
+		return core.View{
+			Style: core.Style{FlexGrow: 1},
+			Children: []core.Node{
+				a.adwPopup(cx, adwPopupSpec{
+					Open:         open.Get,
+					OnOpenChange: func(v bool, _ base.Reason) { open.Set(v) },
+					Title:        "Confirm",
+					Width:        uiPt(320),
+					Body:         []core.Node{core.Text{Content: "Popup body"}},
+				}),
+			},
+		}
+	}, nsgotest.Size(390, 720), nsgotest.Environment(mobileTestEnv()), nsgotest.ManualFrames())
+	app.Advance(250 * time.Millisecond)
+
+	findPopup := func() *nsgotest.View {
+		t.Helper()
+		views := app.Query("role:dialog")
+		if len(views) < 2 {
+			t.Fatalf("expected modal + popup role:dialog views, got %d", len(views))
+		}
+		return views[1]
+	}
+	popup := findPopup()
+	restStyle := popup.Style
+	if restStyle.Transform.TranslateY != 0 {
+		t.Fatalf("rest TranslateY = %v, want 0", restStyle.Transform.TranslateY)
+	}
+
+	// Start predictive back: custom OnProgress owns the gesture (no built-in
+	// preview) and drives the popup downward, smaller, and slightly dimmed.
+	g := app.StartBack(core.BackEdgeLeft, 0.25)
+	if bp := app.BackPreview(); bp.Moving != 0 {
+		t.Fatalf("expected custom OnProgress to own popup back, got BackPreview=%+v", bp)
+	}
+	g.Progress(0.64)
+	dragStyle := findPopup().Style
+	if dragStyle.Transform.TranslateY <= 0 {
+		t.Fatalf("drag TranslateY = %v, want > 0 (downward)", dragStyle.Transform.TranslateY)
+	}
+	if dragStyle.Transform.Scale >= 1 || dragStyle.Transform.Scale <= 0 {
+		t.Fatalf("drag Scale = %v, want in (0, 1)", dragStyle.Transform.Scale)
+	}
+	if dragStyle.Opacity >= 1 {
+		t.Fatalf("drag Opacity = %v, want < 1", dragStyle.Opacity)
+	}
+
+	// Cancelling keeps the popup open and restores it to rest.
+	g.Cancel()
+	app.Advance(250 * time.Millisecond)
+	if !open.Get() {
+		t.Fatal("cancelled back gesture closed the popup")
+	}
+	if got := findPopup().Style.Transform.TranslateY; got != 0 {
+		t.Fatalf("after cancel TranslateY = %v, want 0", got)
+	}
+
+	// Completing predictive back closes the popup and EndingStyle continues
+	// strictly further downward, smaller, and to Opacity 0.
+	g2 := app.StartBack(core.BackEdgeLeft, 0.25)
+	g2.Progress(1.0)
+	maxDrag := findPopup().Style
+	g2.Finish()
+	if open.Get() {
+		t.Fatal("finished back gesture did not close the popup")
+	}
+	// Before the exit transition finishes, the dialog is in its closing phase
+	// with EndingStyle applied.
+	endStyle := findPopup().Style
+	if endStyle.Transform.TranslateY <= maxDrag.Transform.TranslateY {
+		t.Fatalf("closing TranslateY = %v, want > max drag TranslateY (%v)", endStyle.Transform.TranslateY, maxDrag.Transform.TranslateY)
+	}
+	if endStyle.Transform.Scale >= maxDrag.Transform.Scale {
+		t.Fatalf("closing Scale = %v, want < max drag Scale (%v)", endStyle.Transform.Scale, maxDrag.Transform.Scale)
+	}
+	if endStyle.Opacity != 0 {
+		t.Fatalf("closing Opacity = %v, want 0", endStyle.Opacity)
+	}
+
+	app.Advance(300 * time.Millisecond)
+	if app.Exists("role:dialog") {
+		t.Fatal("popup still mounted after close transition settled")
 	}
 }

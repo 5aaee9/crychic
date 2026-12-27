@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"math"
 	"net/url"
 	"slices"
 	"strconv"
@@ -610,6 +611,31 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				},
 			}}
 		}
+		usePopupBack := !mobileFull && !zoom
+		var backProgress *core.Signal[float32]
+		var backDragging *core.Signal[bool]
+		if usePopupBack {
+			backProgress = core.NewSignal[float32](cx, 0)
+			backDragging = core.NewSignal(cx, false)
+		}
+		popupTransition := func() core.Transition {
+			props := core.TransitionOpacity | core.TransitionTransform
+			if spec.FullScreen != nil {
+				props |= core.TransitionBorder | core.TransitionShadow | core.TransitionBackground
+			}
+			dur := 200 * time.Millisecond
+			switch {
+			case zoom:
+				dur = popupZoomDuration
+			case mobileFull:
+				dur = navSlideDuration
+			}
+			return core.Transition{
+				Duration:   dur,
+				Easing:     snappyCurve,
+				Properties: props,
+			}
+		}()
 		return base.Dialog{
 			Open:         spec.Open,
 			OnOpenChange: spec.OnOpenChange,
@@ -649,25 +675,11 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				return s
 			}(),
 			PopupStyle: func() core.Style {
-				props := core.TransitionOpacity | core.TransitionTransform
-				if spec.FullScreen != nil {
-					props |= core.TransitionBorder | core.TransitionShadow | core.TransitionBackground
+				st := core.Style{Overflow: core.Hidden}
+				if !usePopupBack {
+					st.Transition = popupTransition
 				}
-				dur := 200 * time.Millisecond
-				switch {
-				case zoom:
-					dur = popupZoomDuration
-				case mobileFull:
-					dur = navSlideDuration
-				}
-				return core.Style{
-					Overflow: core.Hidden,
-					Transition: core.Transition{
-						Duration:   dur,
-						Easing:     snappyCurve,
-						Properties: props,
-					},
-				}
+				return st
 			}(),
 			StartingStyle: func() core.Style {
 				if zoom {
@@ -692,6 +704,15 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 						Transform: core.Transform{TranslateX: slideW},
 					}
 				}
+				if core.Untracked(cx, cx.Env().OS) == core.OSAndroid {
+					// Continue strictly downward, smaller, and fading out from
+					// the predictive-back preview pose (max TranslateY 24pt,
+					// Scale 0.95, Opacity 0.85) so closing never bounces upward.
+					return core.Style{
+						Opacity:   core.Alpha(0),
+						Transform: core.Transform{Scale: 0.90, TranslateY: uiPt(48)},
+					}
+				}
 				return core.Style{
 					Opacity:   core.Alpha(0),
 					Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(6)},
@@ -712,6 +733,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 						BorderColor:  core.Transparent,
 						Color:        p.Text,
 						Shadows:      []core.BoxShadow{{Color: core.Transparent}},
+						Transition:   popupTransition,
 					}
 				}
 				if fullScreenMobile() {
@@ -727,6 +749,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 						BorderColor:  core.Transparent,
 						Color:        p.Text,
 						Shadows:      []core.BoxShadow{{Color: core.Transparent}},
+						Transition:   popupTransition,
 					}
 				}
 				win := cx.Env().Window()
@@ -764,12 +787,27 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				if h > 0 {
 					st.Height = core.Pt(h)
 				}
+				if !usePopupBack || !backDragging.Get() {
+					st.Transition = popupTransition
+				}
+				if usePopupBack {
+					if prog := backProgress.Get(); prog > 0 {
+						eased := float32(math.Sqrt(float64(prog)))
+						st.Transform = core.Transform{
+							Scale:      1 - 0.05*eased,
+							TranslateY: uiPt(24) * core.Points(eased),
+						}
+						st.Opacity = core.Alpha(1 - 0.15*eased)
+					}
+				}
 				return st
 			},
 			// A dialog is in front of the root view, so it hears the mouse's
 			// back button itself. Fullscreen mobile dialogs also wire Android 14+
 			// predictive back over the root view and close immediately once the
-			// platform's gesture settles.
+			// platform's gesture settles; centered popups drive their own
+			// downward/shrink/fade progress so EndingStyle continues smoothly
+			// in the same direction.
 			Children: []core.Node{core.Func(func(dlgCx *core.Scope) core.Node {
 				popupRef := new(core.Ref)
 				if mobileFull {
@@ -788,6 +826,38 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 							return popupRef, &a.rootViewRef, scrimRef
 						},
 						Previewed: onPreviewed,
+					})
+				} else if usePopupBack {
+					dlgCx.Cleanup(func() {
+						backDragging.Set(false)
+						backProgress.Set(0)
+					})
+					dlgCx.OnBackPressWith(func() bool {
+						if dlgCx.Env().KeyboardHeight() > 0 {
+							dlgCx.DismissKeyboard()
+							return true
+						}
+						handleBack()
+						if spec.Open == nil || core.Untracked(dlgCx, spec.Open) {
+							backProgress.Set(0)
+						}
+						return true
+					}, core.BackOptions{
+						OnProgress: func(p core.BackProgress) {
+							if dlgCx.Env().KeyboardHeight() > 0 {
+								return
+							}
+							switch p.Phase {
+							case core.BackGestureStart, core.BackGestureMove:
+								backDragging.Set(true)
+								backProgress.Set(p.Progress)
+							case core.BackGestureCancel:
+								backDragging.Set(false)
+								backProgress.Set(0)
+							case core.BackGestureFinish:
+								backDragging.Set(false)
+							}
+						},
 					})
 				}
 				return core.View{
