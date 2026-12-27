@@ -663,7 +663,6 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				}
 				if mobileFull {
 					return core.Style{
-						Opacity:   core.Alpha(0.95),
 						Transform: core.Transform{TranslateX: slideW},
 					}
 				}
@@ -678,7 +677,6 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				}
 				if mobileFull {
 					return core.Style{
-						Opacity:   core.Alpha(0.95),
 						Transform: core.Transform{TranslateX: slideW},
 					}
 				}

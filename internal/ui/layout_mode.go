@@ -283,11 +283,9 @@ func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedN
 				Ref: pushedRef,
 				StyleFunc: func() core.Style {
 					tx := core.Points(0)
-					op := core.Alpha(1)
 					pe := core.PointerEventsAuto
 					if !pushed() {
 						tx = a.pushPopSlideWidth(cx, width)
-						op = core.Alpha(0.95)
 						pe = core.PointerEventsNone
 					}
 					return core.Style{
@@ -296,7 +294,6 @@ func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedN
 						Top:           core.Pt(0),
 						Width:         core.Pct(100),
 						Height:        core.Pct(100),
-						Opacity:       op,
 						PointerEvents: pe,
 						Background:    a.roles().View,
 						Transform:     core.Transform{TranslateX: tx},
@@ -406,11 +403,9 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 						},
 						StyleFunc: func() core.Style {
 							tx := core.Points(0)
-							op := core.Alpha(1)
 							pe := core.PointerEventsAuto
 							if !entered.Get() {
 								tx = a.pushPopSlideWidth(cx, width)
-								op = core.Alpha(0.95)
 								pe = core.PointerEventsNone
 							}
 							return core.Style{
@@ -419,7 +414,6 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 								Top:           core.Pt(0),
 								Width:         core.Pct(100),
 								Height:        core.Pct(100),
-								Opacity:       op,
 								PointerEvents: pe,
 								Background:    a.roles().View,
 								Transform:     core.Transform{TranslateX: tx},
