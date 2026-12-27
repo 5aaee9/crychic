@@ -251,6 +251,9 @@ type Preferences struct {
 	// HideJoinLeaves leaves members joining and leaving out of timelines and
 	// room previews.
 	HideJoinLeaves bool `json:"hide_join_leaves,omitzero"`
+	// HideDeletedMessages leaves deleted message placeholders out of timelines
+	// and room previews.
+	HideDeletedMessages bool `json:"hide_deleted_messages,omitzero"`
 	// LogLevel is a zerolog level name, or "" for info.
 	LogLevel             string `json:"log_level,omitempty"`
 	MediaCacheMB         int    `json:"media_cache_mb,omitzero"`

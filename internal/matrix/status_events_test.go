@@ -5,8 +5,11 @@ package matrix
 
 import (
 	"testing"
+	"testing/synctest"
 
+	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/roomstate"
 
 	"go.mau.fi/util/ptr"
@@ -154,32 +157,75 @@ func TestConvertStateEventAndPreview(t *testing.T) {
 	}
 }
 
-func TestSetHideJoinLeavesPreviewsLastOtherMessage(t *testing.T) {
+func TestRoomPreviewFilters(t *testing.T) {
 	t.Parallel()
-	rid := id.RoomID("!room:example.org")
-	hello := &state.Message{EventID: "$hello", RoomID: rid, Sender: "@alice:example.org", SenderName: "Alice", Body: "hello"}
-	join := &state.Message{EventID: "$join", RoomID: rid, Sender: "@bob:example.org", SenderName: "Bob", IsStatus: true, StatusKind: state.StatusMemberJoined}
+	const rid id.RoomID = "!room:example.org"
+	join := &state.Message{EventID: "$join", IsStatus: true, StatusKind: state.StatusMemberJoined}
 	st := state.NewStore()
-	st.WithLock(func(st *state.Store) {
-		st.Rooms[rid] = &state.Room{ID: rid}
-		st.Timelines[rid] = []*state.Message{hello, join}
-		updateRoomPreviewFromTimelineLocked(st, rid)
-	})
+	room := &state.Room{ID: rid}
+	st.Rooms[rid] = room
+	st.Timelines[rid] = []*state.Message{
+		{EventID: "$hello", Body: "hello"}, join, {EventID: "$deleted", IsRedacted: true},
+	}
 	s := &Service{store: st}
-	preview := func() state.MessagePreview {
-		var p state.MessagePreview
-		st.WithRLock(func(st *state.Store) { p = st.Rooms[rid].Preview })
-		return p
+	updateRoomPreviewFromTimelineLocked(st, rid)
+	if room.Preview.Kind != state.PreviewRedacted {
+		t.Fatalf("default preview = %+v, want deleted", room.Preview)
 	}
-	if p := preview(); p.Kind != state.PreviewStatus || p.Status != join {
-		t.Fatalf("preview before hiding = %+v, want the join", p)
+	s.SetPreviewFilters(false, true)
+	if room.Preview.Status != join {
+		t.Fatalf("deleted hidden = %+v, want join", room.Preview)
 	}
-	s.SetHideJoinLeaves(true)
-	if p := preview(); p.Kind != state.PreviewText || p.Text != "hello" {
-		t.Fatalf("preview with joins hidden = %+v, want hello", p)
+	s.SetPreviewFilters(true, true)
+	if room.Preview.Text != "hello" {
+		t.Fatalf("both hidden = %+v, want hello", room.Preview)
 	}
-	s.SetHideJoinLeaves(false)
-	if p := preview(); p.Kind != state.PreviewStatus || p.Status != join {
-		t.Fatalf("preview after showing again = %+v, want the join", p)
+	s.SetPreviewFilters(false, true)
+	if room.Preview.Status != join {
+		t.Fatalf("joins restored = %+v, want join", room.Preview)
 	}
+	s.SetPreviewFilters(false, false)
+	if room.Preview.Kind != state.PreviewRedacted {
+		t.Fatalf("deleted restored = %+v, want deleted", room.Preview)
+	}
+}
+
+func TestHideDeletedMessagesWithoutLoadedTimeline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const rid id.RoomID = "!a:example.org"
+		sqlDB, db := openSearchDB(t)
+		older := storeMessage(t, db, rid, 1, "hello")
+		deleted := storeThreadEvent(t, db, "$deleted", "@alice:example.org", "", 2000, true)
+		if _, err := db.Timeline.Append(t.Context(), rid, []database.EventRowID{older, deleted}); err != nil {
+			t.Fatal(err)
+		}
+		events, err := db.Event.GetByRowIDs(t.Context(), deleted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := state.NewStore()
+		room := &state.Room{ID: rid}
+		st.Rooms[rid] = room
+		s := &Service{store: st, roomState: testRoomState(nil), sqlDB: sqlDB, client: &hicli.HiClient{DB: db}}
+		sr := &jsoncmd.SyncRoom{Meta: &database.Room{ID: rid, PreviewEventRowID: deleted}, Events: events}
+		syncPreview := func() {
+			s.applySyncTimelineLocked(st, rid, sr, s.syncDecoder(sr), 50, newSyncTimelines())
+			s.refreshUnreadCounts(t.Context(), []id.RoomID{rid})
+		}
+		syncPreview()
+		s.SetPreviewFilters(false, true)
+		synctest.Wait()
+		if room.Preview.Text != "hello" {
+			t.Fatalf("after hiding = %+v, want hello", room.Preview)
+		}
+		syncPreview()
+		if room.Preview.Text != "hello" {
+			t.Fatalf("after sync = %+v, want hello", room.Preview)
+		}
+		s.SetPreviewFilters(false, false)
+		synctest.Wait()
+		if room.Preview.Kind != state.PreviewRedacted {
+			t.Fatalf("after showing = %+v, want deleted", room.Preview)
+		}
+	})
 }

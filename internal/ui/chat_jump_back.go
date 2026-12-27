@@ -5,7 +5,7 @@ package ui
 
 import (
 	"context"
-	"slices"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
@@ -420,63 +420,68 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 
 	postCx := v.rootScope(nil)
 	scrollIfPresent := func(target id.EventID, animateSameContext bool) bool {
-		var session uint64
 		var src chatTimelineSource
-		var found bool
-		var switchedFromFocused bool
-
-		var needClearFocused, ignored bool
+		var needClearFocused, ignored, redacted bool
 		if preview != nil {
 			h := preview.history.GetUntracked()
-			if idx := state.MessageIndexInSlice(h.messages, target); idx >= 0 {
-				ignored = h.messages[idx].IsIgnored
-				src = chatTimelineSource{
-					RoomID:       roomID,
-					Rev:          h.rev,
-					IgnoredMode:  v.host.chatIgnoredMessagesMode(),
-					Raw:          h.messages,
-					HasMoreOlder: h.older != "" && h.err == nil,
-				}
-				found = true
+			idx := state.MessageIndexInSlice(h.messages, target)
+			if idx < 0 {
+				return false
+			}
+			ignored = h.messages[idx].IsIgnored
+			redacted = h.messages[idx].IsRedacted
+			src = chatTimelineSource{
+				RoomID:       roomID,
+				Rev:          h.rev,
+				Raw:          h.messages,
+				HasMoreOlder: h.older != "" && h.err == nil,
 			}
 		} else {
+			var found bool
 			v.host.chatStore().WithRLock(func(st *state.Store) {
-				if ft := st.FocusedTimelines[roomID]; ft != nil {
-					if idx := state.MessageIndexInSlice(ft.Messages, target); idx >= 0 {
-						ignored = ft.Messages[idx].IsIgnored
-						session = ft.Session
-						src, _ = readRoomSourceLocked(st, roomID)
-						src.Raw = slices.Clone(ft.Messages)
-						found = true
-						return
-					}
+				ft := st.FocusedTimelines[roomID]
+				var messages []*state.Message
+				if ft != nil {
+					messages = ft.Messages
 				}
-				live := st.Timelines[roomID]
-				if idx := state.MessageIndexInSlice(live, target); idx >= 0 {
-					ignored = live[idx].IsIgnored
-					needClearFocused = st.FocusedTimelines[roomID] != nil
-					session = 0
+				idx := state.MessageIndexInSlice(messages, target)
+				if idx < 0 {
+					needClearFocused = ft != nil
+					messages = st.Timelines[roomID]
+					idx = state.MessageIndexInSlice(messages, target)
+				}
+				if idx < 0 {
+					return
+				}
+				found = true
+				ignored = messages[idx].IsIgnored
+				redacted = messages[idx].IsRedacted && st.Threads[roomID][target].Count == 0
+				if !needClearFocused {
 					src, _ = readRoomSourceLocked(st, roomID)
-					src.Raw = slices.Clone(live)
-					found = true
+					src.snapshotLocked(st, messages)
 				}
 			})
+			if !found {
+				return false
+			}
 		}
 		if ignored && !v.host.chatIgnoredMessagesMode().ShowsPlaceholder() {
 			v.host.showToast(locales.MsgIgnored(postCx))
 			return true
 		}
+		if redacted && v.host.chatHidesDeletedMessages() {
+			v.host.showToast(locales.MsgDeletedGeneric(postCx))
+			return true
+		}
+		var switchedFromFocused bool
 		if needClearFocused {
 			switchedFromFocused = v.clearFocusedTimeline(roomID)
 			v.host.chatStore().WithRLock(func(st *state.Store) {
 				src, _ = readRoomSourceLocked(st, roomID)
-				src.Raw = slices.Clone(st.Timelines[roomID])
+				src.snapshotLocked(st, st.Timelines[roomID])
 			})
 		}
-		if !found {
-			return false
-		}
-
+		session := src.FocusedSession
 		v.mu.Lock()
 		sameRoom := v.roomID == roomID
 		sameContext := sameRoom && v.focusedSession == session
@@ -611,6 +616,10 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 			}
 			if _, ignored := mxerr.IgnoredSender(err); ignored {
 				v.host.showToast(locales.MsgIgnored(postCx))
+				return
+			}
+			if errors.Is(err, mxerr.ErrHiddenDeletedMessage) {
+				v.host.showToast(locales.MsgDeletedGeneric(postCx))
 				return
 			}
 			if err == nil {

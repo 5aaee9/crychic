@@ -81,29 +81,31 @@ type chatPinTarget struct {
 // chatSourceStamp identifies the store state last compiled into chatView.model
 // so unrelated App.rev updates skip model reconstruction in O(1).
 type chatSourceStamp struct {
-	ignoredMode    config.IgnoredMessageMode
-	hideJoinLeaves bool
-	valid          bool
-	roomID         id.RoomID
-	focusedSession uint64
-	rev            uint64
-	rawLen         int
-	hasMoreOlder   bool
-	hasEndFooter   bool
-	threadsRev     uint64
+	ignoredMode         config.IgnoredMessageMode
+	hideJoinLeaves      bool
+	hideDeletedMessages bool
+	valid               bool
+	roomID              id.RoomID
+	focusedSession      uint64
+	rev                 uint64
+	rawLen              int
+	hasMoreOlder        bool
+	hasEndFooter        bool
+	threadsRev          uint64
 }
 
 func stampFromSource(src chatTimelineSource) chatSourceStamp {
 	return chatSourceStamp{
-		valid:          true,
-		ignoredMode:    src.IgnoredMode,
-		hideJoinLeaves: src.HideJoinLeaves,
-		roomID:         src.RoomID,
-		focusedSession: src.FocusedSession,
-		rev:            src.Rev,
-		rawLen:         len(src.Raw),
-		hasMoreOlder:   src.HasMoreOlder,
-		hasEndFooter:   src.HasEndFooter,
+		valid:               true,
+		ignoredMode:         src.IgnoredMode,
+		hideJoinLeaves:      src.HideJoinLeaves,
+		hideDeletedMessages: src.HideDeletedMessages,
+		roomID:              src.RoomID,
+		focusedSession:      src.FocusedSession,
+		rev:                 src.Rev,
+		rawLen:              len(src.Raw),
+		hasMoreOlder:        src.HasMoreOlder,
+		hasEndFooter:        src.HasEndFooter,
 	}
 }
 
@@ -746,6 +748,12 @@ func readRoomSourceLocked(st *state.Store, rid id.RoomID) (chatTimelineSource, c
 	return src, stamp
 }
 
+func (src *chatTimelineSource) snapshotLocked(st *state.Store, messages []*state.Message) {
+	src.Raw = slices.Clone(messages)
+	src.Threads = maps.Clone(st.Threads[src.RoomID])
+	src.ThreadUnread = maps.Clone(st.ThreadUnread[src.RoomID])
+}
+
 // SyncFromStore is the single reactive entry point driven by App.selectedRoom
 // and App.rev. Unrelated store updates return in O(1) without rebuilding.
 func (v *chatView) SyncFromStore(cx *core.Scope) {
@@ -776,9 +784,10 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 
 	ignoredMode := v.host.chatIgnoredMessagesMode()
 	hideJoinLeaves := v.host.chatHidesJoinLeaves()
+	hideDeletedMessages := v.host.chatHidesDeletedMessages()
 	if p := v.host.previewFor(rid); p != nil {
 		h := p.history.Get()
-		src := chatTimelineSource{RoomID: rid, Rev: h.rev, IgnoredMode: ignoredMode, HideJoinLeaves: hideJoinLeaves, Raw: h.messages, HasMoreOlder: h.older != "" && h.err == nil}
+		src := chatTimelineSource{RoomID: rid, Rev: h.rev, IgnoredMode: ignoredMode, HideJoinLeaves: hideJoinLeaves, HideDeletedMessages: hideDeletedMessages, Raw: h.messages, HasMoreOlder: h.older != "" && h.err == nil}
 		if stampFromSource(src) != prevStamp {
 			cx.Untrack(func() { v.ApplyModel(cx, buildChatTimelineModel(src)) })
 		}
@@ -793,6 +802,7 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 		src, stamp = readRoomSourceLocked(st, rid)
 		stamp.ignoredMode = ignoredMode
 		stamp.hideJoinLeaves = hideJoinLeaves
+		stamp.hideDeletedMessages = hideDeletedMessages
 		if needDivider && len(st.Timelines[rid]) > 0 {
 			divider, froze = unreadDividerLocked(st, rid), true
 		}
@@ -800,15 +810,11 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 			unchanged = true
 			return
 		}
-		if src.FocusedSession != 0 {
-			if ft := st.FocusedTimelines[rid]; ft != nil && len(ft.Messages) > 0 {
-				src.Raw = slices.Clone(ft.Messages)
-			}
-		} else if tl := st.Timelines[rid]; len(tl) > 0 {
-			src.Raw = slices.Clone(tl)
+		messages := st.Timelines[rid]
+		if ft := st.FocusedTimelines[rid]; ft != nil {
+			messages = ft.Messages
 		}
-		src.Threads = maps.Clone(st.Threads[rid])
-		src.ThreadUnread = maps.Clone(st.ThreadUnread[rid])
+		src.snapshotLocked(st, messages)
 	})
 	if unchanged {
 		return
@@ -846,6 +852,7 @@ func (v *chatView) buildModel(src chatTimelineSource) *chatTimelineModel {
 	if v.host != nil {
 		src.IgnoredMode = v.host.chatIgnoredMessagesMode()
 		src.HideJoinLeaves = v.host.chatHidesJoinLeaves()
+		src.HideDeletedMessages = v.host.chatHidesDeletedMessages()
 		if svc := v.host.chatMatrix(); svc != nil {
 			src.URLPreviews = svc.URLPreviewsAllowed(src.RoomID)
 		}
@@ -1610,7 +1617,7 @@ func (v *chatView) finishAnchorRestore(postCx *core.Scope, gen uint64, rid id.Ro
 			latestLive = tl[len(tl)-1]
 			src.FocusedSession = 0
 			src.HasEndFooter = false
-			src.Raw = slices.Clone(tl)
+			src.snapshotLocked(st, tl)
 		}
 	})
 
@@ -2228,7 +2235,7 @@ func (v *chatView) trySeamlessReturnToLive(roomID id.RoomID) bool {
 	var liveSrc chatTimelineSource
 	v.host.chatStore().WithRLock(func(st *state.Store) {
 		liveSrc, _ = readRoomSourceLocked(st, roomID)
-		liveSrc.Raw = slices.Clone(st.Timelines[roomID])
+		liveSrc.snapshotLocked(st, st.Timelines[roomID])
 	})
 
 	liveModel := v.buildModel(liveSrc)
@@ -2287,7 +2294,7 @@ func (v *chatView) ScrollToBottomAndMarkRead(cx *core.Scope, roomID id.RoomID, a
 				latest = tl[len(tl)-1]
 				if exitedFocused {
 					liveSrc, _ = readRoomSourceLocked(st, roomID)
-					liveSrc.Raw = slices.Clone(tl)
+					liveSrc.snapshotLocked(st, tl)
 				}
 			}
 		})

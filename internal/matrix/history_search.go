@@ -194,7 +194,7 @@ func (s *Service) searchHistory(ctx context.Context, roomID id.RoomID) (finished
 		if err != nil || !gap.moreBefore || !resp.HasMore {
 			return true
 		}
-		previewRow, err := latestMainMessageRowID(ctx, s.sqlDB, roomID)
+		previewRow, err := latestMainMessageRowID(ctx, s.sqlDB, roomID, s.hideDeletedMessages())
 		if err != nil || (previewRow != 0 && !gap.unknownUnread()) {
 			return true
 		}

@@ -111,6 +111,7 @@ type App struct {
 	autoSpacing                      *core.Memo[bool]
 	nameDisambiguation               *core.Memo[bool]
 	showJoinLeaves                   *core.Memo[bool]
+	showDeletedMessages              *core.Memo[bool]
 	interfaceScale                   *core.Memo[int]
 	chatTextScale                    *core.Memo[int]
 	chatImageScale                   *core.Memo[int]
@@ -575,7 +576,7 @@ func (a *App) BindMatrix(svc *matrix.Service) {
 			svc.SetMediaMemoryLimits(p.MemoryCacheItems, int64(p.EffectiveMemoryCacheMB())<<20)
 			svc.SetKeepSentMedia(p.KeepSentMedia)
 			svc.SetNameDisambiguation(!p.NoNameDisambiguation)
-			svc.SetHideJoinLeaves(p.HideJoinLeaves)
+			svc.SetPreviewFilters(p.HideJoinLeaves, p.HideDeletedMessages)
 		}
 		if a.selectedSpace != nil {
 			a.selectedSpace.Set(svc.ActiveSpace())

@@ -18,6 +18,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -206,6 +207,8 @@ func TestJumpBackAcrossFocusedTimelinesAndFailureDoesNotPush(t *testing.T) {
 	var sessionSeq atomic.Uint64
 	a.chatView.focusMessageFn = func(_ context.Context, roomID id.RoomID, target id.EventID) (id.EventID, error) {
 		switch target {
+		case "$deleted":
+			return "", mxerr.ErrHiddenDeletedMessage
 		case "$oldA5":
 			st.WithLock(func(s *state.Store) {
 				s.FocusedTimelines[roomID] = &state.FocusedTimeline{
@@ -252,6 +255,14 @@ func TestJumpBackAcrossFocusedTimelinesAndFailureDoesNotPush(t *testing.T) {
 		t.Fatalf("expected Jump to latest pill beside Back pill in focused mode, got %+v", got.Frame)
 	}
 
+	a.jumpToMessageFrom(rid, "$deleted", "$oldA5")
+	waitUntil(t, app, "toast for deleted message", func() bool {
+		return a.toastText.Get() == locales.In("en").MsgDeletedGeneric()
+	})
+	if !a.chatView.IsFocused() || a.chatView.JumpBackTop().EventID != liveMsgs[35].EventID {
+		t.Fatal("hidden target changed the current history or jump-back stack")
+	}
+
 	// Focused #1 ($oldA5) -> Focused #2 ($oldB3).
 	a.jumpToMessageFrom(rid, "$oldB3", "$oldA5")
 	waitUntil(t, app, "focused #2 landing", func() bool {
@@ -286,9 +297,21 @@ func TestJumpBackAcrossFocusedTimelinesAndFailureDoesNotPush(t *testing.T) {
 }
 
 func TestJumpBackSameScreenSuppressesPill(t *testing.T) {
-	a, app, _, rid, msgs := newJumpBackTestApp(t, 80, 900, 600, nil)
+	a, app, _, rid, msgs := newJumpBackTestApp(t, 80, 900, 600, func(s *state.Store, rid id.RoomID, msgs []*state.Message) {
+		msgs[5].IsRedacted = true
+		msgs[77].IsRedacted = true
+		s.Threads[rid] = map[id.EventID]state.ThreadSummary{msgs[77].EventID: {Count: 1}}
+	})
+	a.setShowDeletedMessages(false)
+	app.Advance(0)
 
-	// Adjacent messages at the bottom are both inside the viewport.
+	a.jumpToMessageFrom(rid, msgs[5].EventID, msgs[79].EventID)
+	app.Advance(0)
+	if a.toastText.Get() != locales.In("en").MsgDeletedGeneric() || a.highlightedEvent.Get() != "" || a.chatView.CanJumpBack() {
+		t.Fatal("jump to a hidden message should only show the deleted message toast")
+	}
+
+	// A deleted thread root with replies remains visible in the viewport.
 	a.jumpToMessageFrom(rid, msgs[77].EventID, msgs[79].EventID)
 	app.Advance(0)
 

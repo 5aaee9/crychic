@@ -131,30 +131,37 @@ var errFocusTargetNotRendered = errors.New("focus target is not rendered")
 // Crychic does not render (state, redacted, hidden) resolves to the first
 // rendered message after it, else the last one before it.
 func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventID id.EventID, nearest bool) (id.EventID, error) {
-
+	hidden := func(st *state.Store, msg *state.Message) bool {
+		return !nearest && st.HideDeletedMessages && msg.IsRedacted && st.Threads[roomID][msg.EventID].Count == 0
+	}
+	var err error
 	inLive := false
-	s.store.WithLock(func(st *state.Store) {
-		if st.MessageIndexLocked(roomID, targetEventID) >= 0 {
-			inLive = true
-			st.ClearFocusedTimelineLocked(roomID)
+	focusLive := func(st *state.Store) {
+		idx := st.MessageIndexLocked(roomID, targetEventID)
+		if idx < 0 {
+			return
 		}
-	})
+		inLive = true
+		if hidden(st, st.Timelines[roomID][idx]) {
+			err = mxerr.ErrHiddenDeletedMessage
+			return
+		}
+		st.ClearFocusedTimelineLocked(roomID)
+	}
+	s.store.WithLock(focusLive)
+	if !inLive {
+		// Hydrate nearby cached targets before requesting /context.
+		if page, found, pageErr := s.client.PaginateCachedToEvent(ctx, roomID, targetEventID, cachedRestoreTailLimit, cachedRestoreExtraBefore, cachedRestoreMaxEvents); pageErr == nil && found && page != nil {
+			s.ingestRoomPage(roomID, page, nil)
+			s.store.WithLock(focusLive)
+		}
+	}
+	if err != nil {
+		return "", err
+	}
 	if inLive {
 		s.notify()
 		return targetEventID, nil
-	}
-
-	// Check local matrix.db first: if targetEventID is cached within
-	// cachedRestoreMaxEvents of the live tail, hydrate directly into the live
-	// timeline with zero network /context call.
-	if page, found, err := s.client.PaginateCachedToEvent(ctx, roomID, targetEventID, cachedRestoreTailLimit, cachedRestoreExtraBefore, cachedRestoreMaxEvents); err == nil && found && page != nil {
-		s.ingestRoomPage(roomID, page, func(st *state.Store) {
-			st.ClearFocusedTimelineLocked(roomID)
-		})
-		if s.storeHasTimelineEvent(roomID, targetEventID) {
-			s.notify()
-			return targetEventID, nil
-		}
 	}
 
 	resp, err := s.client.GetEventContext(ctx, roomID, targetEventID, focusedContextLimit)
@@ -215,12 +222,14 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 	}
 
 	var missingReplies []id.EventID
-	var installed bool
 	s.store.WithLock(func(st *state.Store) {
-		if ctx.Err() != nil {
+		if err = ctx.Err(); err != nil {
 			return
 		}
-		installed = true
+		if hidden(st, msgs[targetIdx]) {
+			err = mxerr.ErrHiddenDeletedMessage
+			return
+		}
 		if st.MessageIndexLocked(roomID, resolvedTarget) >= 0 {
 			st.ClearFocusedTimelineLocked(roomID)
 			return
@@ -248,8 +257,8 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 		st.SetFocusedTimelineLocked(roomID, ft)
 		missingReplies = s.resolveSliceRepliesLocked(ft.Messages, nil)
 	})
-	if !installed {
-		return "", ctx.Err()
+	if err != nil {
+		return "", err
 	}
 
 	s.notify()

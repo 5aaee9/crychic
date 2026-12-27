@@ -252,7 +252,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 			if err != nil {
 				s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to check unread read position")
 			} else if previewMissing[roomID] {
-				if rowID, err := latestMainMessageRowID(ctx, s.sqlDB, roomID); err == nil && rowID != 0 {
+				if rowID, err := latestMainMessageRowID(ctx, s.sqlDB, roomID, s.hideDeletedMessages()); err == nil && rowID != 0 {
 					previewRows[rowID] = roomID
 				} else if err == nil && gap.moreBefore && !searched {
 					s.queueHistorySearch(roomID)

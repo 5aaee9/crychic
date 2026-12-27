@@ -1605,7 +1605,7 @@ func (h *HiClient) processStateAndTimeline(
 			receipt.RoomID = ""
 		}
 		roomID := room.ID
-		if !isNewRoom && !syncRoomChanged {
+		if !isNewRoom && !syncRoomChanged && !recalculatePreviewEvent {
 			room = nil
 		}
 		syncCtx.evt.Rooms[roomID] = &jsoncmd.SyncRoom{

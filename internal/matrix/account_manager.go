@@ -341,9 +341,9 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 				go s.Service.SetNameDisambiguation(!p.NoNameDisambiguation)
 			}
 		}
-		if p.HideJoinLeaves != previous.HideJoinLeaves {
+		if p.HideJoinLeaves != previous.HideJoinLeaves || p.HideDeletedMessages != previous.HideDeletedMessages {
 			for _, s := range m.allLocked() {
-				go s.Service.SetHideJoinLeaves(p.HideJoinLeaves)
+				go s.Service.SetPreviewFilters(p.HideJoinLeaves, p.HideDeletedMessages)
 			}
 		}
 		if p.KeepSentMedia != previous.KeepSentMedia {
@@ -445,7 +445,7 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 	svc.SetAccountPrefsStore(s.Prefs)
 	svc.SetKeepSentMedia(global.KeepSentMedia)
 	svc.SetNameDisambiguation(!global.NoNameDisambiguation)
-	svc.SetHideJoinLeaves(global.HideJoinLeaves)
+	svc.SetPreviewFilters(global.HideJoinLeaves, global.HideDeletedMessages)
 	svc.SetHistoryMaxAge(config.HistoryMaxAge(global.HistoryMaxAgeDays))
 	svc.SetPreferredSpace(id.RoomID(p.LastSpace))
 	if !pending {

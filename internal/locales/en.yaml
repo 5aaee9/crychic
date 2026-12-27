@@ -665,6 +665,12 @@ settingsShowJoinLeaves:
 settingsShowJoinLeavesDesc:
   message: Invites, kicks, and bans still show
   description: Subtitle of the join and leave switch in General settings.
+settingsShowDeletedMessages:
+  message: Show deleted messages
+  description: Switch row title in General settings; when off, the timeline and room list skip deleted message placeholders.
+settingsShowDeletedMessagesDesc:
+  message: Deleted messages with thread replies still show
+  description: Subtitle of the deleted messages switch in General settings.
 settingsTabInterface: Interface
 settingsFonts: Fonts
 settingsFontInterface: Interface Font

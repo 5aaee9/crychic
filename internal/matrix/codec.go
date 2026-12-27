@@ -369,6 +369,9 @@ func updateRoomPreviewFromTimelineLocked(st *state.Store, roomID id.RoomID) bool
 		return false
 	}
 	if len(st.Timelines[roomID]) == 0 {
+		if st.HideDeletedMessages && r.Preview.Kind == state.PreviewRedacted {
+			r.Preview = state.MessagePreview{}
+		}
 		return false
 	}
 	if last := lastPreviewableLocked(st, roomID); last != nil {
@@ -388,7 +391,9 @@ func lastPreviewableLocked(st *state.Store, roomID id.RoomID) *state.Message {
 	}
 	for i := len(tl) - 1; i >= 0; i-- {
 		m := tl[i]
-		if m != nil && !m.IsIgnored && !(st.HideJoinLeaves && m.StatusKind.IsJoinLeave()) {
+		if m != nil && !m.IsIgnored &&
+			!(st.HideJoinLeaves && m.StatusKind.IsJoinLeave()) &&
+			!(st.HideDeletedMessages && m.IsRedacted) {
 			return m
 		}
 	}

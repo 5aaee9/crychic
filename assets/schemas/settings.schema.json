@@ -276,6 +276,10 @@
       "default": false,
       "type": "boolean"
     },
+    "chat.deleted_messages": {
+      "default": true,
+      "type": "boolean"
+    },
     "chat.image_scale": {
       "default": 100,
       "maximum": 200,
@@ -708,6 +712,9 @@
         "auto_spacing": {
           "$ref": "#/$defs/chat.auto_spacing"
         },
+        "deleted_messages": {
+          "$ref": "#/$defs/chat.deleted_messages"
+        },
         "image_scale": {
           "$ref": "#/$defs/chat.image_scale"
         },
@@ -734,6 +741,9 @@
     },
     "chat.auto_spacing": {
       "$ref": "#/$defs/chat.auto_spacing"
+    },
+    "chat.deleted_messages": {
+      "$ref": "#/$defs/chat.deleted_messages"
     },
     "chat.image_scale": {
       "$ref": "#/$defs/chat.image_scale"

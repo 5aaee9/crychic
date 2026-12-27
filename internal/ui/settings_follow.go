@@ -41,6 +41,7 @@ func (a *App) initPrefs(cx *core.Scope) {
 	a.nameDisambiguation = prefMemo(cx, a, func(p config.Preferences) bool { return !p.NoNameDisambiguation })
 	a.autoSpacing = prefMemo(cx, a, func(p config.Preferences) bool { return p.AutoSpacing })
 	a.showJoinLeaves = prefMemo(cx, a, func(p config.Preferences) bool { return !p.HideJoinLeaves })
+	a.showDeletedMessages = prefMemo(cx, a, func(p config.Preferences) bool { return !p.HideDeletedMessages })
 	a.interfaceScale = prefMemo(cx, a, func(p config.Preferences) int { return p.InterfaceScale })
 	a.chatTextScale = prefMemo(cx, a, func(p config.Preferences) int { return p.ChatTextScale })
 	a.chatImageScale = prefMemo(cx, a, func(p config.Preferences) int { return p.ChatImageScale })
@@ -180,8 +181,11 @@ func (a *App) followServicePrefs(cx *core.Scope) {
 	onPrefChange(cx, a.nameDisambiguation.Get, func(on bool) {
 		service(func(svc *matrix.Service) { go svc.SetNameDisambiguation(on) })
 	})
-	onPrefChange(cx, a.showJoinLeaves.Get, func(show bool) {
-		service(func(svc *matrix.Service) { svc.SetHideJoinLeaves(!show) })
+	type previewFilters struct{ hideJoinLeaves, hideDeleted bool }
+	onPrefChange(cx, func() previewFilters {
+		return previewFilters{!a.showJoinLeaves.Get(), !a.showDeletedMessages.Get()}
+	}, func(f previewFilters) {
+		service(func(svc *matrix.Service) { svc.SetPreviewFilters(f.hideJoinLeaves, f.hideDeleted) })
 	})
 }
 

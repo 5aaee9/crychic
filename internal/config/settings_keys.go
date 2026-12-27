@@ -61,6 +61,7 @@ func deviceSettingList() []Setting {
 		notKey("chat.name_disambiguation", func(p *devPrefs) *bool { return &p.NoNameDisambiguation }),
 		boolKey("chat.auto_spacing", func(p *devPrefs) *bool { return &p.AutoSpacing }),
 		notKey("chat.join_leaves", func(p *devPrefs) *bool { return &p.HideJoinLeaves }),
+		notKey("chat.deleted_messages", func(p *devPrefs) *bool { return &p.HideDeletedMessages }),
 
 		rangeKey("storage.media_cache_mb", func(p *devPrefs) *int { return &p.MediaCacheMB }, 128, 8192, 1, MediaCacheUnlimited),
 		rangeKey("storage.media_cache_max_age_days", func(p *devPrefs) *int { return &p.MediaCacheMaxAgeDays }, MinMediaCacheMaxAgeDays, MaxMediaCacheMaxAgeDays, 1, MediaCacheAgeUnlimited),

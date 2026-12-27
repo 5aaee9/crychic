@@ -220,7 +220,7 @@ func (s *Service) refreshTouchedThreads(ctx context.Context, roots map[id.RoomID
 
 // latestMainMessageRowID returns the newest message of roomID's main
 // timeline in the local database, or 0 when there is none.
-func latestMainMessageRowID(ctx context.Context, db *sql.DB, roomID id.RoomID) (database.EventRowID, error) {
+func latestMainMessageRowID(ctx context.Context, db *sql.DB, roomID id.RoomID, skipRedacted bool) (database.EventRowID, error) {
 	if db == nil {
 		return 0, nil
 	}
@@ -228,6 +228,7 @@ func latestMainMessageRowID(ctx context.Context, db *sql.DB, roomID id.RoomID) (
 	err := db.QueryRowContext(ctx, `SELECT e.rowid
 		FROM timeline t JOIN event e ON e.rowid = t.event_rowid
 		WHERE t.room_id = ? AND e.state_key IS NULL
+			AND (NOT ? OR e.redacted_by IS NULL)
 			AND COALESCE(e.relation_type, '') NOT IN ('m.thread', 'm.replace', 'm.annotation')
 			AND (COALESCE(e.decrypted_type, e.type) IN ('m.room.message', 'm.sticker', 'm.room.encrypted') OR COALESCE(e.relation_type, '') <> 'm.reference')
 			AND COALESCE(e.decrypted_type, e.type) NOT IN (
@@ -236,7 +237,7 @@ func latestMainMessageRowID(ctx context.Context, db *sql.DB, roomID id.RoomID) (
 				?, ?, ?, ?
 			)
 			AND COALESCE(e.decrypted_type, e.type) NOT LIKE 'm.key.verification.%'
-		ORDER BY t.rowid DESC LIMIT 1`, roomID,
+		ORDER BY t.rowid DESC LIMIT 1`, roomID, skipRedacted,
 		msc.PollResponse.Stable, msc.PollResponse.Unstable, msc.Beacon.Stable, msc.Beacon.Unstable,
 	).Scan(&rowID)
 	if errors.Is(err, sql.ErrNoRows) {

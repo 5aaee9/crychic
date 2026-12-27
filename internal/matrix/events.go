@@ -233,12 +233,16 @@ func (s *Service) applySyncTimelineLocked(st *state.Store, roomID id.RoomID, sr 
 	if r := st.Rooms[roomID]; r != nil && !r.IsSpace {
 		if !updateRoomPreviewFromTimelineLocked(st, roomID) && sr.Meta != nil && sr.Meta.PreviewEventRowID != 0 {
 			ev := decoder.rows[sr.Meta.PreviewEventRowID]
-			if ev != nil && threadRootOf(ev) == "" {
+			switch {
+			case ev == nil || threadRootOf(ev) != "":
+				u.previewRows[sr.Meta.PreviewEventRowID] = roomID
+			case st.HideDeletedMessages && ev.RedactedBy != "":
+				// refreshUnreadCounts fills empty previews from the main timeline.
+				r.Preview = state.MessagePreview{}
+			default:
 				if msg := decoder.convertEvent(ev); msg != nil && !msg.IsIgnored {
 					r.Preview = BuildMessagePreview(msg, st.Account.UserID, r.DMUserID != "")
 				}
-			} else {
-				u.previewRows[sr.Meta.PreviewEventRowID] = roomID
 			}
 		}
 	}
@@ -372,10 +376,12 @@ func (s *Service) resolveMissingRoomPreviews(missingPreviewRows map[database.Eve
 	if err != nil || len(evts) == 0 {
 		return
 	}
-	// The room list previews only the main timeline, so a thread event gives
-	// way to the newest main timeline message.
+	// The room list previews only the main timeline, so a thread event (or a
+	// redacted event when deleted messages are hidden) gives way to the newest
+	// previewable main timeline message.
+	hideDeleted := s.hideDeletedMessages()
 	for i, ev := range evts {
-		if ev == nil || threadRootOf(ev) == "" {
+		if ev == nil || (threadRootOf(ev) == "" && !(hideDeleted && ev.RedactedBy != "")) {
 			continue
 		}
 		rowID := ev.RowID
@@ -384,7 +390,7 @@ func (s *Service) resolveMissingRoomPreviews(missingPreviewRows map[database.Eve
 		if !ok {
 			continue
 		}
-		mainRowID, err := latestMainMessageRowID(ctx, s.sqlDB, rid)
+		mainRowID, err := latestMainMessageRowID(ctx, s.sqlDB, rid, hideDeleted)
 		if err != nil || mainRowID == 0 {
 			continue
 		}
@@ -416,7 +422,7 @@ func (s *Service) resolveMissingRoomPreviews(missingPreviewRows map[database.Eve
 	s.store.WithLock(func(st *state.Store) {
 		for _, u := range updates {
 			r := st.Rooms[u.roomID]
-			if r == nil || r.IsSpace {
+			if r == nil || r.IsSpace || (st.HideDeletedMessages && u.msg.IsRedacted) {
 				continue
 			}
 			if last := lastPreviewableLocked(st, u.roomID); last != nil && last.Timestamp.After(u.msg.Timestamp) {
@@ -655,28 +661,38 @@ func (s *Service) SetNameDisambiguation(on bool) {
 	s.notify()
 }
 
-// SetHideJoinLeaves sets whether room previews skip members joining and
-// leaving, and previews the loaded rooms again. A room left with no preview
-// reads its newest message from the database in the background.
-func (s *Service) SetHideJoinLeaves(hide bool) {
+func (s *Service) hideDeletedMessages() bool {
+	if s == nil || s.store == nil {
+		return false
+	}
+	var hide bool
+	s.store.WithRLock(func(st *state.Store) { hide = st.HideDeletedMessages })
+	return hide
+}
+
+// SetPreviewFilters refreshes room previews when message visibility changes.
+func (s *Service) SetPreviewFilters(hideJoinLeaves, hideDeleted bool) {
 	if s == nil || s.store == nil {
 		return
 	}
-	var emptied []id.RoomID
+	var reload []id.RoomID
 	changed := false
 	s.store.WithLock(func(st *state.Store) {
-		if st.HideJoinLeaves == hide {
+		if st.HideJoinLeaves == hideJoinLeaves && st.HideDeletedMessages == hideDeleted {
 			return
 		}
-		st.HideJoinLeaves, changed = hide, true
+		showDeleted := st.HideDeletedMessages && !hideDeleted
+		st.HideJoinLeaves = hideJoinLeaves
+		st.HideDeletedMessages = hideDeleted
+		changed = true
 		for roomID, r := range st.Rooms {
 			if r == nil || r.IsSpace {
 				continue
 			}
 			had := r.Preview.Kind != state.PreviewNone
 			updateRoomPreviewFromTimelineLocked(st, roomID)
-			if had && r.Preview.Kind == state.PreviewNone {
-				emptied = append(emptied, roomID)
+			if (had && r.Preview.Kind == state.PreviewNone) || (showDeleted && len(st.Timelines[roomID]) == 0) {
+				reload = append(reload, roomID)
 			}
 		}
 	})
@@ -684,8 +700,8 @@ func (s *Service) SetHideJoinLeaves(hide bool) {
 		return
 	}
 	s.notify()
-	if len(emptied) > 0 {
-		go s.previewNewestMessages(emptied)
+	if len(reload) > 0 {
+		go s.previewNewestMessages(reload)
 	}
 }
 
@@ -694,9 +710,10 @@ func (s *Service) SetHideJoinLeaves(hide bool) {
 func (s *Service) previewNewestMessages(rooms []id.RoomID) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	skipRedacted := s.hideDeletedMessages()
 	rows := make(map[database.EventRowID]id.RoomID, len(rooms))
 	for _, roomID := range rooms {
-		rowID, err := latestMainMessageRowID(ctx, s.sqlDB, roomID)
+		rowID, err := latestMainMessageRowID(ctx, s.sqlDB, roomID, skipRedacted)
 		if err != nil {
 			s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to find room preview message")
 		} else if rowID != 0 {

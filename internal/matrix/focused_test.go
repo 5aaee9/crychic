@@ -18,6 +18,7 @@ import (
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -214,6 +215,37 @@ func TestFocusMessageInLiveClearsFocusedAndSkipsContext(t *testing.T) {
 			t.Fatal("expected FocusedTimeline to be cleared when targeting a live event")
 		}
 	})
+}
+
+func TestFocusHiddenDeletedMessageKeepsHistory(t *testing.T) {
+	t.Parallel()
+	const rid id.RoomID = "!a:example.org"
+	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"event":{"type":"m.room.message","event_id":"$remote","room_id":"!a:example.org",
+			"sender":"@alice:example.org","content":{},"unsigned":{"redacted_because":{"event_id":"$redaction","type":"m.room.redaction"}}}}`))
+	}))
+	ctx := t.Context()
+	db := svc.client.DB
+	if err := db.Room.CreateRow(ctx, rid); err != nil {
+		t.Fatal(err)
+	}
+	deleted := storeThreadEvent(t, db, "$cached", "@alice:example.org", "", 1000, true)
+	if _, err := db.Timeline.Append(ctx, rid, []database.EventRowID{deleted}); err != nil {
+		t.Fatal(err)
+	}
+	svc.SetPreviewFilters(false, true)
+	previous := &state.FocusedTimeline{TargetEventID: "$old"}
+	svc.store.WithLock(func(st *state.Store) { st.SetFocusedTimelineLocked(rid, previous) })
+	for _, target := range []id.EventID{"$remote", "$cached"} {
+		if _, err := svc.FocusMessage(ctx, rid, target); err != mxerr.ErrHiddenDeletedMessage {
+			t.Fatalf("FocusMessage(%s) = %v, want hidden deleted message", target, err)
+		}
+		svc.store.WithRLock(func(st *state.Store) {
+			if st.FocusedTimelines[rid] != previous {
+				t.Fatalf("jump to %s changed the current history", target)
+			}
+		})
+	}
 }
 
 func TestFocusMessageCancelledDoesNotInstallFocusedTimeline(t *testing.T) {

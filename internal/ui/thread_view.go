@@ -329,10 +329,11 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	type threadContent struct {
 		session, rev uint64
 		ignored      config.IgnoredMessageMode
+		hideDeleted  bool
 	}
 	core.Watch(cx, func() threadContent {
 		t := thread.Get()
-		return threadContent{session: t.session, rev: t.rev, ignored: a.chatIgnoredMessagesMode()}
+		return threadContent{session: t.session, rev: t.rev, ignored: a.chatIgnoredMessagesMode(), hideDeleted: a.chatHidesDeletedMessages()}
 	}, func(c threadContent) {
 		rid, root := a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked()
 		var msgs []*state.Message
@@ -348,7 +349,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 			clear(heads)
 			lastRead = ""
 		}
-		model := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: msgs, IgnoredMode: c.ignored})
+		model := buildChatTimelineModel(chatTimelineSource{RoomID: rid, ThreadRootID: root, Raw: msgs, IgnoredMode: c.ignored, HideDeletedMessages: c.hideDeleted})
 		var next []threadGroup
 		for i, row := range model.Rows {
 			snap := snapshotChatRow(row)

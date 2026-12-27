@@ -311,6 +311,17 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 					),
 					"settings-show-join-leaves",
 				), func() string { return locales.SettingsShowJoinLeaves(cx) }),
+				s.app.lockableSwitch(cx, "chat.deleted_messages", withTestID(
+					s.app.adwSwitchRowFunc(
+						cx,
+						func() string { return locales.SettingsShowDeletedMessages(cx) },
+						func() string { return locales.SettingsShowDeletedMessagesDesc(cx) },
+						s.app.showDeletedMessages.Get,
+						nil,
+						s.app.setShowDeletedMessages,
+					),
+					"settings-show-deleted-messages",
+				), func() string { return locales.SettingsShowDeletedMessages(cx) }),
 			),
 			s.searchServersGroup(cx),
 		},

@@ -54,16 +54,18 @@ type chatUnreadDivider struct {
 
 // chatTimelineSource is the raw store snapshot fed into buildChatTimelineModel.
 type chatTimelineSource struct {
-	IgnoredMode    config.IgnoredMessageMode
-	HideJoinLeaves bool
-	RoomID         id.RoomID
-	FocusedSession uint64
-	FocusTargetID  id.EventID
-	Rev            uint64
-	HasMoreOlder   bool
-	HasEndFooter   bool
-	Raw            []*state.Message
-	UnreadDivider  chatUnreadDivider
+	IgnoredMode         config.IgnoredMessageMode
+	HideJoinLeaves      bool
+	HideDeletedMessages bool
+	ThreadRootID        id.EventID
+	RoomID              id.RoomID
+	FocusedSession      uint64
+	FocusTargetID       id.EventID
+	Rev                 uint64
+	HasMoreOlder        bool
+	HasEndFooter        bool
+	Raw                 []*state.Message
+	UnreadDivider       chatUnreadDivider
 	// Threads holds the summaries of thread roots, keyed by root event ID.
 	Threads map[id.EventID]state.ThreadSummary
 	// ThreadUnread holds the unread counts of threads, keyed by root event ID.
@@ -191,7 +193,12 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 	}
 	hideIgnored := !src.IgnoredMode.ShowsPlaceholder()
 	hidden := func(m *state.Message) bool {
-		return m != nil && (hideIgnored && m.IsIgnored || src.HideJoinLeaves && m.StatusKind.IsJoinLeave())
+		if m == nil {
+			return false
+		}
+		return hideIgnored && m.IsIgnored ||
+			src.HideJoinLeaves && m.StatusKind.IsJoinLeave() ||
+			src.HideDeletedMessages && m.IsRedacted && m.EventID != src.ThreadRootID && src.Threads[m.EventID].Count == 0
 	}
 	if slices.ContainsFunc(src.Raw, hidden) {
 		src.Raw = slices.DeleteFunc(slices.Clone(src.Raw), hidden)

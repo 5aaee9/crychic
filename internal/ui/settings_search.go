@@ -113,6 +113,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "general", label: locales.Messages.SettingsNameDisambiguation, anchor: locales.Messages.SettingsNameDisambiguation},
 	{tab: "general", label: locales.Messages.SettingsAutoSpacing, anchor: locales.Messages.SettingsAutoSpacing},
 	{tab: "general", label: locales.Messages.SettingsShowJoinLeaves, anchor: locales.Messages.SettingsShowJoinLeaves},
+	{tab: "general", label: locales.Messages.SettingsShowDeletedMessages, anchor: locales.Messages.SettingsShowDeletedMessages},
 	{tab: "general", label: locales.Messages.SettingsSearchServers, anchor: locales.Messages.SettingsSearchServers},
 	{tab: "interface", label: locales.Messages.SettingsTabInterface},
 	{tab: "interface", label: locales.Messages.AppearanceMode, anchor: locales.Messages.AppearanceMode},

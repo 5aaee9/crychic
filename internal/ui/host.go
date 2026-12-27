@@ -21,6 +21,7 @@ import (
 type chatHost interface {
 	chatIgnoredMessagesMode() config.IgnoredMessageMode
 	chatHidesJoinLeaves() bool
+	chatHidesDeletedMessages() bool
 	chatStore() *state.Store
 	// chatMatrix returns the bound Matrix service for homeserver-backed
 	// operations, or nil in local-only mode.
@@ -53,6 +54,9 @@ func (a *App) chatIgnoredMessagesMode() config.IgnoredMessageMode {
 }
 func (a *App) chatHidesJoinLeaves() bool {
 	return a.showJoinLeaves != nil && !a.showJoinLeaves.Get()
+}
+func (a *App) chatHidesDeletedMessages() bool {
+	return a.showDeletedMessages != nil && !a.showDeletedMessages.Get()
 }
 func (a *App) chatStore() *state.Store     { return a.store }
 func (a *App) chatMatrix() *matrix.Service { return a.matrix }
@@ -375,6 +379,10 @@ func (a *App) setAutoSpacing(on bool) {
 
 func (a *App) setShowJoinLeaves(show bool) {
 	a.savePrefs(func(p *config.Preferences) { p.HideJoinLeaves = !show })
+}
+
+func (a *App) setShowDeletedMessages(show bool) {
+	a.savePrefs(func(p *config.Preferences) { p.HideDeletedMessages = !show })
 }
 
 func (a *App) toggleRightPane(pane string) {

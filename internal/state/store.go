@@ -87,6 +87,8 @@ type Store struct {
 	HomeHidesSpaceRooms bool
 	// HideJoinLeaves leaves members joining and leaving out of room previews.
 	HideJoinLeaves bool
+	// HideDeletedMessages leaves deleted message placeholders out of room previews.
+	HideDeletedMessages bool
 }
 
 // NewStore creates an initialized empty state store.
