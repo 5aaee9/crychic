@@ -871,3 +871,50 @@ func TestRecycledReplyRowKeepsAvatarBelowReplyPreview(t *testing.T) {
 		t.Fatalf("Room B recycled reply bodyY = %v (fallback %v), expected > %v", bodyYB, defaultPadTop, defaultPadTop+4)
 	}
 }
+
+func TestRecycledStickyAvatarUpdatesProfileBadge(t *testing.T) {
+	st := state.NewStore()
+	roomA := id.RoomID("!pmp-a:example.org")
+	roomB := id.RoomID("!pmp-b:example.org")
+	base := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[roomA] = &state.Room{ID: roomA, Name: "Room A", HistoryStart: state.HistoryReached}
+		s.Rooms[roomB] = &state.Room{ID: roomB, Name: "Room B", HistoryStart: state.HistoryReached}
+		s.Timelines[roomA] = []*state.Message{
+			{
+				EventID: "$pa1", RoomID: roomA, Sender: "@alice:example.org", SenderName: "Alice", SenderAbbr: "A",
+				MsgType: "m.text", Body: "with per-message profile", Timestamp: base,
+				PerMessageProfile: &state.PerMessageProfile{DisplayName: "AlterAlice"},
+			},
+		}
+		s.Timelines[roomB] = []*state.Message{
+			{
+				EventID: "$pb1", RoomID: roomB, Sender: "@bob:example.org", SenderName: "Bob", SenderAbbr: "B",
+				MsgType: "m.text", Body: "normal message", Timestamp: base,
+			},
+		}
+		s.TimelineRev[roomA] = 1
+		s.TimelineRev[roomB] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(roomA)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	waitRestored(t, app, a.chatView)
+
+	if !app.Exists("id:pmp-original-avatar") {
+		t.Fatal("expected Room A per-message-profile avatar to show pmp-original-avatar")
+	}
+
+	// Switch to Room B: StickyAccessory cell recycles from PMP message to normal message.
+	a.selectRoom(roomB)
+	waitRestored(t, app, a.chatView)
+
+	if app.Exists("id:pmp-original-avatar") {
+		t.Fatal("recycled StickyAccessory cell in Room B still shows stale pmp-original-avatar badge")
+	}
+}

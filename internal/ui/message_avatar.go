@@ -31,8 +31,9 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 				Hover:        &core.Style{Opacity: core.Alpha(0.88)},
 			},
 			Children: []core.Node{
-				func() core.Node {
-					if headFn().ProfileBadge {
+				core.Show{
+					When: func() bool { return headFn().ProfileBadge },
+					Then: func(badgeCx *core.Scope) core.Node {
 						return withTestID(core.View{
 							Style: core.Style{
 								Width:      core.Pt(uiPt(messageAvatarSize)),
@@ -42,14 +43,14 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 							},
 							Children: []core.Node{
 								a.adwAvatar(
-									cx,
+									badgeCx,
 									func() id.ContentURIString { return headFn().AvatarMXC },
 									func() string { return headFn().Abbr },
 									func() int { return headFn().ColorIdx },
 									uiPt(messageAvatarSize), uiPt(999), uiPt(14),
 								),
 								a.adwAvatarBadge(
-									cx,
+									badgeCx,
 									func() id.ContentURIString { return headFn().AccountAvatarMXC },
 									func() string { return headFn().AccountAbbr },
 									func() int { return headFn().AccountColorIdx },
@@ -59,17 +60,19 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 								),
 							},
 						}, "pmp-original-avatar")
-					}
-					return a.adwAvatarWithPresence(
-						cx,
-						senderIDFn,
-						func() id.ContentURIString { return headFn().AvatarMXC },
-						func() string { return headFn().Abbr },
-						func() int { return headFn().ColorIdx },
-						uiPt(messageAvatarSize), uiPt(14),
-						func() core.Color { return a.roles().View },
-					)
-				}(),
+					},
+					Else: func(normCx *core.Scope) core.Node {
+						return a.adwAvatarWithPresence(
+							normCx,
+							senderIDFn,
+							func() id.ContentURIString { return headFn().AvatarMXC },
+							func() string { return headFn().Abbr },
+							func() int { return headFn().ColorIdx },
+							uiPt(messageAvatarSize), uiPt(14),
+							func() core.Color { return a.roles().View },
+						)
+					},
+				},
 			},
 		},
 	)
