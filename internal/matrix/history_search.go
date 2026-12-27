@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
@@ -187,7 +188,7 @@ func (s *Service) searchHistory(ctx context.Context, roomID id.RoomID) (finished
 			}
 			return true
 		}
-		if roomID == s.ActiveRoom() && s.ingestPagination(roomID, resp) {
+		if roomID == s.ActiveRoom() && s.canIngestHistorySearchPage(ctx, roomID, resp) && s.ingestPagination(roomID, resp) {
 			s.notify()
 		}
 		fetched += len(resp.Events)
@@ -196,9 +197,43 @@ func (s *Service) searchHistory(ctx context.Context, roomID id.RoomID) (finished
 			return true
 		}
 		previewRow, err := latestMainMessageRowID(ctx, s.sqlDB, roomID, s.hideDeletedMessages())
-		if err != nil || (previewRow != 0 && !gap.unknownUnread()) {
+		if err != nil || (previewRow != 0 && !gap.needsUnreadSearch()) {
 			return true
 		}
 	}
 	return true
+}
+
+// canIngestHistorySearchPage reports whether resp adjoins the oldest persisted
+// message currently in roomID's in-memory timeline, so ingesting it cannot
+// skip stored local events or mark HistoryReached prematurely.
+func (s *Service) canIngestHistorySearchPage(ctx context.Context, roomID id.RoomID, resp *jsoncmd.PaginationResponse) bool {
+	if resp == nil {
+		return false
+	}
+	var earliest database.TimelinePos
+	var hasMin bool
+	s.store.WithRLock(func(st *state.Store) {
+		earliest, hasMin = earliestTimelinePos(st.Timelines[roomID])
+	})
+	if !hasMin {
+		return true
+	}
+	evts, err := s.client.DB.Timeline.Get(ctx, roomID, 1, earliest)
+	if err != nil {
+		return false
+	}
+	if len(resp.Events) == 0 {
+		return len(evts) == 0
+	}
+	var newest database.TimelinePos
+	for _, ev := range resp.Events {
+		if ev != nil && !ev.TimelinePos.IsZero() && (newest.IsZero() || ev.TimelinePos.After(newest)) {
+			newest = ev.TimelinePos
+		}
+	}
+	if newest.IsZero() {
+		return false
+	}
+	return len(evts) > 0 && !evts[0].TimelinePos.After(newest)
 }

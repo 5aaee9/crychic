@@ -281,3 +281,58 @@ func TestQueryUnreadMentions(t *testing.T) {
 		t.Fatalf("gapFallback got = %+v, want 4 mentions starting with $read_mention", gapGot)
 	}
 }
+
+func TestQueryUnreadGapAfterOwnReadPosition(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	sqlDB, db := openSearchDB(t)
+	const (
+		room = id.RoomID("!midgap:example.org")
+		self = id.UserID("@me:example.org")
+	)
+	if err := db.Room.CreateRow(ctx, room); err != nil {
+		t.Fatal(err)
+	}
+	upsert := func(evtID id.EventID, sender id.UserID, ut database.UnreadType) database.EventRowID {
+		t.Helper()
+		rowID, err := db.Event.Upsert(ctx, &database.Event{
+			RoomID: room, ID: evtID, Sender: sender, Type: "m.room.message",
+			Timestamp: jsontime.UM(time.Now()), Content: jsontext.Value(`{"msgtype":"m.text","body":"x"}`),
+			Unsigned: jsontext.Value("{}"), UnreadType: ut,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rowID
+	}
+
+	rOldOwn := upsert("$old_own", self, database.UnreadTypeNone)
+	if _, err := db.Timeline.Append(ctx, room, []database.EventRowID{rOldOwn}); err != nil {
+		t.Fatal(err)
+	}
+	rNewOther := upsert("$new_other", "@alice:example.org", database.UnreadTypeNormal)
+	if _, err := db.Timeline.AppendWithGap(ctx, room, "p_mid", []database.EventRowID{rNewOther}); err != nil {
+		t.Fatal(err)
+	}
+
+	gap, err := queryUnreadGap(ctx, sqlDB, room, self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !gap.ownLocal || !gap.moreBefore || !gap.gapAfterOwn {
+		t.Fatalf("gap before catching up = %+v, want ownLocal=true moreBefore=true gapAfterOwn=true", gap)
+	}
+
+	// Reading the newer chunk with an unthreaded receipt clears gapAfterOwn
+	// even though $old_own remains in the chunk before the gap.
+	if _, err := sqlDB.Exec(`INSERT INTO receipt (room_id, user_id, receipt_type, thread_id, event_id, timestamp) VALUES (?, ?, 'm.read', '', '$new_other', 0)`, room, self); err != nil {
+		t.Fatal(err)
+	}
+	gap, err = queryUnreadGap(ctx, sqlDB, room, self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gap.gapAfterOwn {
+		t.Fatalf("gap after reading newest chunk = %+v, want gapAfterOwn=false", gap)
+	}
+}

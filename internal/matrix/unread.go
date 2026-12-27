@@ -146,21 +146,56 @@ func queryUnreadByThread(ctx context.Context, db *sql.DB, roomID id.RoomID, self
 // all, whether older history can still be fetched, and the stored unread
 // events, which all follow the read position when it is not stored.
 var unreadGapQuery = fmt.Sprintf(`
+	WITH own_raw AS (
+		SELECT CASE
+				WHEN rc.thread_id <> '' THEN rc.thread_id
+				WHEN e.relation_type = 'm.thread' THEN e.relates_to
+				ELSE ''
+			END AS th,
+			c.sort_rank AS r
+		FROM receipt rc
+		JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
+		JOIN timeline_item ti ON ti.room_id = rc.room_id AND ti.event_rowid = e.rowid
+		JOIN timeline_chunk c ON c.id = ti.chunk_id
+		WHERE rc.room_id = ?1 AND rc.user_id = ?2 AND rc.receipt_type IN ('m.read', 'm.read.private')
+		UNION ALL
+		SELECT CASE WHEN e.relation_type = 'm.thread' THEN e.relates_to ELSE 'main' END,
+			c.sort_rank AS r
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event e ON e.rowid = ti.event_rowid
+		WHERE c.room_id = ?1 AND c.kind = 0 AND e.sender = ?2 AND e.state_key IS NULL
+			AND COALESCE(e.relation_type, '') IN ('', 'm.thread')
+	),
+	own_max AS (
+		SELECT th, MAX(r) AS max_r FROM own_raw GROUP BY th
+	),
+	own_floor AS (
+		SELECT CASE
+			WHEN NOT EXISTS (SELECT 1 FROM own_max WHERE th IN ('', 'main')) THEN NULL
+			ELSE (
+				SELECT MIN(
+					CASE
+						WHEN all_r IS NOT NULL AND all_r > om.max_r THEN all_r
+						ELSE om.max_r
+					END
+				)
+				FROM own_max om
+				LEFT JOIN (SELECT max_r AS all_r FROM own_max WHERE th = '') a ON 1 = 1
+			)
+		END AS floor_r
+	)
 	SELECT
-		EXISTS (
-			SELECT 1 FROM receipt rc
-			JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
-			JOIN timeline_item ti ON ti.room_id = rc.room_id AND ti.event_rowid = e.rowid
-			WHERE rc.room_id = ?1 AND rc.user_id = ?2 AND rc.receipt_type IN ('m.read', 'm.read.private')
-		) OR EXISTS (
-			SELECT 1 FROM timeline_chunk c
-			CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
-			JOIN event e ON e.rowid = ti.event_rowid
-			WHERE c.room_id = ?1 AND c.kind = 0 AND e.sender = ?2 AND e.state_key IS NULL
-				AND COALESCE(e.relation_type, '') IN ('', 'm.thread')
-		),
+		EXISTS (SELECT 1 FROM own_max),
 		EXISTS (SELECT 1 FROM receipt WHERE room_id = ?1 AND user_id = ?2 AND receipt_type IN ('m.read', 'm.read.private')),
 		EXISTS (SELECT 1 FROM timeline_chunk WHERE room_id = ?1 AND kind = 1),
+		EXISTS (
+			SELECT 1 FROM timeline_chunk g
+			CROSS JOIN own_floor f
+			WHERE g.room_id = ?1 AND g.kind = 1
+				AND EXISTS (SELECT 1 FROM own_max)
+				AND (f.floor_r IS NULL OR g.sort_rank > f.floor_r)
+		),
 		(SELECT COUNT(*) %[1]s AND e.unread_type > 0),
 		(SELECT COUNT(*) %[1]s AND (e.unread_type & %[2]d) <> 0),
 		(SELECT COUNT(*) %[1]s AND (e.unread_type & %[3]d) <> 0),
@@ -168,10 +203,11 @@ var unreadGapQuery = fmt.Sprintf(`
 	unreadGapTimelineFrom, database.UnreadTypeNotify, database.UnreadTypeHighlight, database.UnreadTypeMention)
 
 type unreadGap struct {
-	ownLocal   bool
-	hasReceipt bool
-	moreBefore bool
-	stored     state.UnreadCounts
+	ownLocal    bool
+	hasReceipt  bool
+	moreBefore  bool
+	gapAfterOwn bool
+	stored      state.UnreadCounts
 }
 
 // unknownUnread reports unread events whose count needs the read position,
@@ -180,10 +216,16 @@ func (g unreadGap) unknownUnread() bool {
 	return !g.ownLocal && g.hasReceipt && g.stored.Messages > 0
 }
 
+// needsUnreadSearch reports whether missing history may still hide unread
+// events (either before the stored timeline or in a gap after the read marker).
+func (g unreadGap) needsUnreadSearch() bool {
+	return g.unknownUnread() || g.gapAfterOwn
+}
+
 func queryUnreadGap(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.UserID) (unreadGap, error) {
 	var g unreadGap
 	err := db.QueryRowContext(ctx, unreadGapQuery, roomID, self).
-		Scan(&g.ownLocal, &g.hasReceipt, &g.moreBefore, &g.stored.Messages, &g.stored.Notifications, &g.stored.Highlights, &g.stored.Mentions)
+		Scan(&g.ownLocal, &g.hasReceipt, &g.moreBefore, &g.gapAfterOwn, &g.stored.Messages, &g.stored.Notifications, &g.stored.Highlights, &g.stored.Mentions)
 	return g, err
 }
 
@@ -282,25 +324,30 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 		}
 		res := result{room: roomID, threads: make(map[id.EventID]state.UnreadCounts)}
 		gapFallback := false
-		if len(byThread) == 0 || previewMissing[roomID] {
-			gap, err := queryUnreadGap(ctx, s.sqlDB, roomID, self)
-			searched := s.timeline.search.searched(roomID)
-			if err != nil {
-				s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to check unread read position")
-			} else if previewMissing[roomID] {
+		gap, gapErr := queryUnreadGap(ctx, s.sqlDB, roomID, self)
+		searched := s.timeline.search.searched(roomID)
+		if gapErr != nil {
+			s.log.Warn().Err(gapErr).Stringer("room_id", roomID).Msg("Failed to check unread read position")
+		} else {
+			if previewMissing[roomID] {
 				if rowID, err := latestMainMessageRowID(ctx, s.sqlDB, roomID, s.hideDeletedMessages()); err == nil && rowID != 0 {
 					previewRows[rowID] = roomID
 				} else if err == nil && gap.moreBefore && !searched {
 					s.queueHistorySearch(roomID)
 				}
 			}
-			if err == nil && len(byThread) == 0 && gap.unknownUnread() {
+			if len(byThread) == 0 && gap.unknownUnread() {
 				// Every stored unread event follows the read position, so they
 				// count as a lower bound while older history is missing.
 				res.total, res.main = gap.stored, gap.stored.Messages
 				res.lowerBound = gap.moreBefore
 				gapFallback = true
 				if gap.moreBefore && !searched && gap.stored.Messages < historySearchLimit {
+					s.queueHistorySearch(roomID)
+				}
+			} else if gap.gapAfterOwn {
+				res.lowerBound = true
+				if !searched {
 					s.queueHistorySearch(roomID)
 				}
 			}
