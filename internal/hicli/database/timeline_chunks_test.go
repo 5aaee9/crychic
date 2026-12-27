@@ -221,6 +221,19 @@ func TestTimelineChunksGapStitchAndRebalance(t *testing.T) {
 		t.Fatalf("stitched Get = %v, want [$6..$1]", gotIDs)
 	}
 
+	// GetRange reads strictly between two positions across stitched chunks.
+	rangeEvts, err := db.Timeline.GetRange(ctx, room, evts[len(evts)-1].TimelinePos, evts[0].TimelinePos, 10)
+	if err != nil {
+		t.Fatalf("GetRange: %v", err)
+	}
+	rangeIDs := make([]id.EventID, len(rangeEvts))
+	for i, e := range rangeEvts {
+		rangeIDs[i] = e.ID
+	}
+	if !slices.Equal(rangeIDs, []id.EventID{"$2", "$3", "$4", "$5"}) {
+		t.Fatalf("GetRange = %v, want [$2 $3 $4 $5]", rangeIDs)
+	}
+
 	// RebalanceRoomChunks returns a valid rank remap and preserves ordering.
 	beforeByID := make(map[id.EventID]TimelinePos, len(evts))
 	for _, e := range evts {
@@ -275,6 +288,7 @@ func TestTimelineQueryPlansUseIndexesWithoutTempSort(t *testing.T) {
 		{"before_after_gap", getTimelineBeforeAfterGapQuery, []any{room, int64(-1), int64(0), int64(10), 50}},
 		{"from", getTimelineFromQuery, []any{room, int64(0), int64(1), 50}},
 		{"from_before_gap", getTimelineFromBeforeGapQuery, []any{room, int64(0), int64(10), int64(1), 50}},
+		{"range", getTimelineRangeQuery, []any{room, int64(-1), int64(1), int64(1), int64(10), 50}},
 		{"earliest_event", getEarliestTimelineEventIDQuery, []any{room}},
 		{"latest_non_echo", `SELECT e.event_id, e.timestamp, c.sort_rank, ti.seq
 			FROM timeline_chunk c

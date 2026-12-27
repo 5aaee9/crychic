@@ -553,6 +553,13 @@ func (s *Service) refreshMessageReactions(ctx context.Context, roomID id.RoomID,
 	})
 }
 
+const (
+	activeGapBridgeTimeout  = 2 * time.Second
+	activeGapBridgeMaxPages = 2
+	activeGapBridgePageSize = 100
+	activeGapBridgeMaxSpan  = 250
+)
+
 // applyTimelineRebalanced updates persisted timeline positions in memory after
 // a room's chunk sort_rank values are reassigned in SQLite.
 func (s *Service) applyTimelineRebalanced(evt *jsoncmd.TimelineRebalanced) {
@@ -584,6 +591,107 @@ func (s *Service) applyTimelineRebalanced(evt *jsoncmd.TimelineRebalanced) {
 	if changed {
 		s.notify()
 	}
+}
+
+// bridgeActiveRoomSyncRoom attempts to close a true sync gap for the currently
+// open room before applySyncComplete resets its in-memory timeline. When the
+// gap closes within the page and time budget, it returns a shallow SyncRoom
+// copy with Reset cleared and the bridged events prepended ahead of sr.Timeline.
+func (s *Service) bridgeActiveRoomSyncRoom(roomID id.RoomID, sr *jsoncmd.SyncRoom) *jsoncmd.SyncRoom {
+	if sr == nil || !sr.Reset || len(sr.Timeline) == 0 || s.client == nil || s.client.DB == nil || !s.client.IsLoggedIn() {
+		return sr
+	}
+	var memLatest database.TimelinePos
+	var hasMemLatest bool
+	s.store.WithRLock(func(st *state.Store) {
+		memLatest, hasMemLatest = latestTimelinePos(st.Timelines[roomID])
+	})
+	if !hasMemLatest {
+		return sr
+	}
+	var firstSyncPos database.TimelinePos
+	for _, tuple := range sr.Timeline {
+		if !tuple.Timeline.IsZero() && (firstSyncPos.IsZero() || tuple.Timeline.Before(firstSyncPos)) {
+			firstSyncPos = tuple.Timeline
+		}
+	}
+	if firstSyncPos.IsZero() || !memLatest.Before(firstSyncPos) {
+		return sr
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), activeGapBridgeTimeout)
+	defer cancel()
+	release, err := s.timeline.acquireTurn(ctx, roomID, true)
+	if err != nil {
+		return sr
+	}
+	bridgePage, rankMap, bridged, err := s.client.BridgeLatestGap(
+		ctx,
+		roomID,
+		memLatest,
+		firstSyncPos,
+		activeGapBridgeMaxPages,
+		activeGapBridgePageSize,
+		activeGapBridgeMaxSpan,
+	)
+	release()
+	if err != nil {
+		s.log.Debug().Err(err).Stringer("room_id", roomID).Msg("Active room gap bridge fell back to reset")
+	}
+
+	remapTuples := func(in []database.TimelineRowTuple) []database.TimelineRowTuple {
+		if len(rankMap) == 0 {
+			return in
+		}
+		out := make([]database.TimelineRowTuple, len(in))
+		for i, t := range in {
+			t.Timeline = database.RemapTimelinePos(t.Timeline, rankMap)
+			out[i] = t
+		}
+		return out
+	}
+
+	if !bridged || bridgePage == nil {
+		if len(rankMap) == 0 {
+			return sr
+		}
+		cp := *sr
+		cp.Timeline = remapTuples(sr.Timeline)
+		return &cp
+	}
+
+	cp := *sr
+	cp.Reset = false
+	syncTimeline := remapTuples(sr.Timeline)
+	mergedTimeline := make([]database.TimelineRowTuple, 0, len(bridgePage.Events)+len(syncTimeline))
+	for _, ev := range bridgePage.Events {
+		if ev != nil && !ev.TimelinePos.IsZero() {
+			mergedTimeline = append(mergedTimeline, database.TimelineRowTuple{
+				Timeline: ev.TimelinePos,
+				Event:    ev.RowID,
+			})
+		}
+	}
+	mergedTimeline = append(mergedTimeline, syncTimeline...)
+	cp.Timeline = mergedTimeline
+
+	mergedEvents := make([]*database.Event, 0, len(bridgePage.RelatedEvents)+len(bridgePage.Events)+len(sr.Events))
+	mergedEvents = append(mergedEvents, bridgePage.RelatedEvents...)
+	mergedEvents = append(mergedEvents, bridgePage.Events...)
+	mergedEvents = append(mergedEvents, sr.Events...)
+	cp.Events = mergedEvents
+
+	if len(bridgePage.Receipts) > 0 {
+		receipts := make(map[id.EventID][]*database.Receipt, len(bridgePage.Receipts)+len(sr.Receipts))
+		for eid, list := range bridgePage.Receipts {
+			receipts[eid] = append([]*database.Receipt(nil), list...)
+		}
+		for eid, list := range sr.Receipts {
+			receipts[eid] = append(receipts[eid], list...)
+		}
+		cp.Receipts = receipts
+	}
+	return &cp
 }
 
 func (s *Service) ingestPagination(roomID id.RoomID, resp *jsoncmd.PaginationResponse) bool {

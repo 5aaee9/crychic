@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -520,6 +522,220 @@ func TestReloadTimelineReplacesScrambledTimeline(t *testing.T) {
 			t.Fatal("reloaded timeline still detected as out of order")
 		}
 	})
+}
+
+func TestActiveRoomGapAutoBridgePreservesTimelineWithoutReset(t *testing.T) {
+	t.Parallel()
+	base := time.UnixMilli(1700000000000)
+	var froms []string
+	var mu sync.Mutex
+	hs := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/messages") {
+			http.NotFound(w, r)
+			return
+		}
+		from := r.URL.Query().Get("from")
+		mu.Lock()
+		froms = append(froms, from)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		chunk := []map[string]any{
+			{
+				"type": "m.room.message", "event_id": "$m4", "room_id": paginateRoom,
+				"sender": "@bob:example.org", "origin_server_ts": base.Add(4 * time.Second).UnixMilli(),
+				"content": map[string]any{"msgtype": "m.text", "body": "m4"},
+			},
+			{
+				"type": "m.room.message", "event_id": "$m3", "room_id": paginateRoom,
+				"sender": "@bob:example.org", "origin_server_ts": base.Add(3 * time.Second).UnixMilli(),
+				"content": map[string]any{"msgtype": "m.text", "body": "m3"},
+			},
+			{
+				"type": "m.room.message", "event_id": "$m2", "room_id": paginateRoom,
+				"sender": "@bob:example.org", "origin_server_ts": base.Add(2 * time.Second).UnixMilli(),
+				"content": map[string]any{"msgtype": "m.text", "body": "m2"},
+			},
+		}
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"start": from, "end": "older_tok", "chunk": chunk})
+	})
+
+	svc := newHicliTestService(t, hs)
+	ctx := context.Background()
+	db := svc.client.DB
+	if err := db.Room.CreateRow(ctx, paginateRoom); err != nil {
+		t.Fatal(err)
+	}
+	upsert := func(eid id.EventID, sec int) (*database.Event, database.EventRowID) {
+		ev := &database.Event{
+			RoomID:    paginateRoom,
+			ID:        eid,
+			Sender:    "@bob:example.org",
+			Type:      "m.room.message",
+			Timestamp: jsontime.UM(base.Add(time.Duration(sec) * time.Second)),
+			Content:   jsontext.Value(fmt.Sprintf(`{"msgtype":"m.text","body":%q}`, string(eid))),
+			Unsigned:  jsontext.Value("{}"),
+		}
+		rowID, err := db.Event.Upsert(ctx, ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ev.RowID = rowID
+		return ev, rowID
+	}
+
+	_, r1 := upsert("$m1", 1)
+	_, r2 := upsert("$m2", 2)
+	oldTuples, err := db.Timeline.Append(ctx, paginateRoom, []database.EventRowID{r1, r2})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	svc.store.WithLock(func(st *state.Store) {
+		st.Account.UserID = inviteSelf
+		st.Rooms[paginateRoom] = &state.Room{ID: paginateRoom, HistoryStart: state.HistoryReached}
+		st.Timelines[paginateRoom] = []*state.Message{
+			{EventID: "$m1", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Rank: oldTuples[0].Timeline.Rank, Seq: oldTuples[0].Timeline.Seq}, Timestamp: base.Add(time.Second), Body: "$m1"},
+			{EventID: "$m2", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Rank: oldTuples[1].Timeline.Rank, Seq: oldTuples[1].Timeline.Seq}, Timestamp: base.Add(2 * time.Second), Body: "$m2"},
+		}
+	})
+	svc.SetActiveRoom(paginateRoom)
+
+	// Simulate hicli persisting a true gap ($m5, $m6) and emitting SyncComplete with Reset=true.
+	ev5, r5 := upsert("$m5", 5)
+	ev6, r6 := upsert("$m6", 6)
+	newTuples, err := db.Timeline.AppendWithGap(ctx, paginateRoom, "gap_tok", []database.EventRowID{r5, r6})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.applySyncComplete(&jsoncmd.SyncComplete{
+		Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
+			paginateRoom: {
+				Reset:    true,
+				Timeline: newTuples,
+				Events:   []*database.Event{ev5, ev6},
+			},
+		},
+	})
+
+	mu.Lock()
+	gotFroms := append([]string(nil), froms...)
+	mu.Unlock()
+	if !slices.Equal(gotFroms, []string{"gap_tok"}) {
+		t.Fatalf("/messages froms = %v, want [gap_tok]", gotFroms)
+	}
+
+	svc.store.WithRLock(func(st *state.Store) {
+		msgs := st.Timelines[paginateRoom]
+		gotIDs := make([]id.EventID, len(msgs))
+		for i, m := range msgs {
+			gotIDs[i] = m.EventID
+		}
+		want := []id.EventID{"$m1", "$m2", "$m3", "$m4", "$m5", "$m6"}
+		if !slices.Equal(gotIDs, want) {
+			t.Fatalf("active timeline after auto-bridge = %v, want %v", gotIDs, want)
+		}
+		if st.Rooms[paginateRoom].HistoryStart != state.HistoryReached {
+			t.Fatalf("HistoryStart = %v, want preserved HistoryReached", st.Rooms[paginateRoom].HistoryStart)
+		}
+	})
+}
+
+func TestActiveRoomGapOverBudgetFallsBackToResetAndPreservesDisk(t *testing.T) {
+	t.Parallel()
+	base := time.UnixMilli(1700000000000)
+	hs := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Query().Get("from") {
+		case "gap_p1":
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
+				"start": "gap_p1", "end": "gap_p2",
+				"chunk": []map[string]any{{
+					"type": "m.room.message", "event_id": "$m7", "room_id": paginateRoom,
+					"sender": "@bob:example.org", "origin_server_ts": base.Add(7 * time.Second).UnixMilli(),
+					"content": map[string]any{"msgtype": "m.text", "body": "m7"},
+				}},
+			})
+		case "gap_p2":
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
+				"start": "gap_p2", "end": "gap_p3",
+				"chunk": []map[string]any{{
+					"type": "m.room.message", "event_id": "$m6", "room_id": paginateRoom,
+					"sender": "@bob:example.org", "origin_server_ts": base.Add(6 * time.Second).UnixMilli(),
+					"content": map[string]any{"msgtype": "m.text", "body": "m6"},
+				}},
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+
+	svc := newHicliTestService(t, hs)
+	ctx := context.Background()
+	db := svc.client.DB
+	if err := db.Room.CreateRow(ctx, paginateRoom); err != nil {
+		t.Fatal(err)
+	}
+	upsert := func(eid id.EventID, sec int) (*database.Event, database.EventRowID) {
+		ev := &database.Event{
+			RoomID:    paginateRoom,
+			ID:        eid,
+			Sender:    "@bob:example.org",
+			Type:      "m.room.message",
+			Timestamp: jsontime.UM(base.Add(time.Duration(sec) * time.Second)),
+			Content:   jsontext.Value(fmt.Sprintf(`{"msgtype":"m.text","body":%q}`, string(eid))),
+			Unsigned:  jsontext.Value("{}"),
+		}
+		rowID, err := db.Event.Upsert(ctx, ev)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ev.RowID = rowID
+		return ev, rowID
+	}
+
+	_, r1 := upsert("$m1", 1)
+	oldTuples, err := db.Timeline.Append(ctx, paginateRoom, []database.EventRowID{r1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.store.WithLock(func(st *state.Store) {
+		st.Account.UserID = inviteSelf
+		st.Rooms[paginateRoom] = &state.Room{ID: paginateRoom, HistoryStart: state.HistoryReached}
+		st.Timelines[paginateRoom] = []*state.Message{
+			{EventID: "$m1", RoomID: paginateRoom, TimelinePos: state.TimelinePos{Rank: oldTuples[0].Timeline.Rank, Seq: oldTuples[0].Timeline.Seq}, Timestamp: base.Add(time.Second), Body: "$m1"},
+		}
+	})
+	svc.SetActiveRoom(paginateRoom)
+
+	ev8, r8 := upsert("$m8", 8)
+	newTuples, err := db.Timeline.AppendWithGap(ctx, paginateRoom, "gap_p1", []database.EventRowID{r8})
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.applySyncComplete(&jsoncmd.SyncComplete{
+		Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
+			paginateRoom: {
+				Reset:    true,
+				Timeline: newTuples,
+				Events:   []*database.Event{ev8},
+			},
+		},
+	})
+
+	svc.store.WithRLock(func(st *state.Store) {
+		msgs := st.Timelines[paginateRoom]
+		if len(msgs) != 1 || msgs[0].EventID != "$m8" {
+			t.Fatalf("timeline after over-budget fallback = %+v, want [$m8]", msgs)
+		}
+		if st.Rooms[paginateRoom].HistoryStart != state.HistoryUnknown {
+			t.Fatalf("HistoryStart = %v, want HistoryUnknown after fallback reset", st.Rooms[paginateRoom].HistoryStart)
+		}
+	})
+	// Older chunk ($m1) is still preserved on disk.
+	hasOld, err := db.Timeline.Has(ctx, paginateRoom, r1)
+	if err != nil || !hasOld {
+		t.Fatalf("old event $m1 lost from disk: has=%v err=%v", hasOld, err)
+	}
 }
 
 func TestTimelineRebalancedRefreshesInMemoryPositions(t *testing.T) {

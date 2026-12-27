@@ -172,8 +172,18 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 
 	globalPreview, hasGlobalPreview := s.syncedMediaPreview("", syncEvt.AccountData)
 	roomPreviews := make(map[id.RoomID]state.MediaPreviewConfig)
-	decoders := make(map[id.RoomID]eventDecoder, len(syncEvt.Rooms))
-	for roomID, sr := range syncEvt.Rooms {
+	activeRoom := s.ActiveRoom()
+	rooms := syncEvt.Rooms
+	if activeRoom != "" {
+		if sr := syncEvt.Rooms[activeRoom]; sr != nil && sr.Reset {
+			if bridgedSR := s.bridgeActiveRoomSyncRoom(activeRoom, sr); bridgedSR != sr {
+				rooms = maps.Clone(syncEvt.Rooms)
+				rooms[activeRoom] = bridgedSR
+			}
+		}
+	}
+	decoders := make(map[id.RoomID]eventDecoder, len(rooms))
+	for roomID, sr := range rooms {
 		if sr != nil {
 			decoders[roomID] = s.syncDecoder(sr)
 			if cfg, ok := s.syncedMediaPreview(roomID, sr.AccountData); ok {
@@ -181,7 +191,6 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			}
 		}
 	}
-	activeRoom := s.ActiveRoom()
 	var forgotten []id.RoomID
 	var scheduled []state.ScheduledMessage
 	s.store.WithLock(func(st *state.Store) {
@@ -193,7 +202,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			forgotten, dropped = s.dropLeftRoomsLocked(st, syncEvt)
 			scheduled = append(scheduled, dropped...)
 		}
-		for roomID, sr := range syncEvt.Rooms {
+		for roomID, sr := range rooms {
 			if sr == nil {
 				continue
 			}

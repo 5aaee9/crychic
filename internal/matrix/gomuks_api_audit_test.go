@@ -22,6 +22,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 	audit := map[string]struct{ status, note string }{
 		"AcceptUserIdentity":                {used, "trust/verification_room.go"},
 		"ArchiveLeftRoom":                   {used, "details.go"},
+		"BridgeLatestGap":                   {used, "events.go"},
 		"CalculateRoomID":                   {skipped, "Room creation uses the server-assigned ID"},
 		"CancelSend":                        {used, "client_send.go"},
 		"CheckServerVersions":               {used, "capabilities.go"},

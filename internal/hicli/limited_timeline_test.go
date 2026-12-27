@@ -305,6 +305,135 @@ func TestIncrementalSyncPreservesPaginationComplete(t *testing.T) {
 	}
 }
 
+func TestBridgeLatestGapClosesAcrossTwoPages(t *testing.T) {
+	h, ctx, _ := leftClient(t)
+	syncJoined(t, h, ctx, timelineJSON(false, "p0", 1, 2))
+	oldEvts, err := h.DB.Timeline.Get(ctx, sendTestRoom, 10, database.TimelinePos{})
+	if err != nil || len(oldEvts) != 2 {
+		t.Fatalf("initial timeline = %v, err=%v", oldEvts, err)
+	}
+	after := oldEvts[0].TimelinePos // $2
+
+	// True gap: $7 and $8 arrive with missing $3..$6.
+	syncJoined(t, h, ctx, timelineJSON(true, "gap_p1", 7, 8))
+	newEvts, err := h.DB.Timeline.Get(ctx, sendTestRoom, 10, database.TimelinePos{})
+	if err != nil || len(newEvts) != 2 {
+		t.Fatalf("tail timeline = %v, err=%v", newEvts, err)
+	}
+	before := newEvts[1].TimelinePos // $7
+
+	var froms []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/messages") {
+			http.NotFound(w, r)
+			return
+		}
+		from := r.URL.Query().Get("from")
+		froms = append(froms, from)
+		w.Header().Set("Content-Type", "application/json")
+		switch from {
+		case "gap_p1":
+			_, _ = w.Write([]byte(`{"start":"gap_p1","end":"gap_p2","chunk":[
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$6","origin_server_ts":6,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$5","origin_server_ts":5,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}
+			]}`))
+		case "gap_p2":
+			_, _ = w.Write([]byte(`{"start":"gap_p2","end":"gap_older","chunk":[
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$4","origin_server_ts":4,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$3","origin_server_ts":3,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$2","origin_server_ts":2,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}
+			]}`))
+		default:
+			t.Errorf("unexpected /messages from=%q", from)
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Client.HomeserverURL = u
+	h.Client.Client = srv.Client()
+
+	resp, _, bridged, err := h.BridgeLatestGap(ctx, sendTestRoom, after, before, 2, 10, 50)
+	if err != nil {
+		t.Fatalf("BridgeLatestGap: %v", err)
+	}
+	if !bridged || resp == nil {
+		t.Fatalf("bridged = %v, resp = %+v; want bridged=true", bridged, resp)
+	}
+	if !slices.Equal(froms, []string{"gap_p1", "gap_p2"}) {
+		t.Fatalf("/messages froms = %v, want [gap_p1 gap_p2]", froms)
+	}
+	gotSpan := make([]id.EventID, len(resp.Events))
+	for i, e := range resp.Events {
+		gotSpan[i] = e.ID
+	}
+	if !slices.Equal(gotSpan, eventIDs(3, 4, 5, 6)) {
+		t.Fatalf("bridged span = %v, want [$3 $4 $5 $6]", gotSpan)
+	}
+	if got, want := storedTimeline(t, h, ctx), eventIDs(1, 2, 3, 4, 5, 6, 7, 8); !slices.Equal(got, want) {
+		t.Fatalf("full stored timeline = %v, want %v", got, want)
+	}
+}
+
+func TestBridgeLatestGapFallsBackWhenOverBudget(t *testing.T) {
+	h, ctx, _ := leftClient(t)
+	syncJoined(t, h, ctx, timelineJSON(false, "p0", 1, 2))
+	oldEvts, err := h.DB.Timeline.Get(ctx, sendTestRoom, 10, database.TimelinePos{})
+	if err != nil || len(oldEvts) != 2 {
+		t.Fatal(err)
+	}
+	after := oldEvts[0].TimelinePos
+
+	syncJoined(t, h, ctx, timelineJSON(true, "gap_p1", 9, 10))
+	newEvts, err := h.DB.Timeline.Get(ctx, sendTestRoom, 10, database.TimelinePos{})
+	if err != nil || len(newEvts) != 2 {
+		t.Fatal(err)
+	}
+	before := newEvts[1].TimelinePos
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Query().Get("from") {
+		case "gap_p1":
+			_, _ = w.Write([]byte(`{"start":"gap_p1","end":"gap_p2","chunk":[
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$8","origin_server_ts":8,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}
+			]}`))
+		case "gap_p2":
+			_, _ = w.Write([]byte(`{"start":"gap_p2","end":"gap_p3","chunk":[
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$7","origin_server_ts":7,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}
+			]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Client.HomeserverURL = u
+	h.Client.Client = srv.Client()
+
+	resp, _, bridged, err := h.BridgeLatestGap(ctx, sendTestRoom, after, before, 2, 10, 50)
+	if err != nil {
+		t.Fatalf("BridgeLatestGap: %v", err)
+	}
+	if bridged || resp != nil {
+		t.Fatalf("expected bridged=false when gap exceeds maxPages, got bridged=%v resp=%+v", bridged, resp)
+	}
+	// Fetched pages ($7, $8) remain stored on disk ahead of the advanced gap token.
+	if got, want := storedTimeline(t, h, ctx), eventIDs(7, 8, 9, 10); !slices.Equal(got, want) {
+		t.Fatalf("tail segment after partial bridge = %v, want %v", got, want)
+	}
+	gap, err := h.DB.Timeline.GetGapBefore(ctx, sendTestRoom, database.TimelinePos{})
+	if err != nil || gap == nil || gap.PrevBatch != "gap_p3" {
+		t.Fatalf("remaining gap = %+v, err=%v; want gap_p3", gap, err)
+	}
+}
+
 func TestRebalanceEmitsTimelineRebalancedAndUpdatesRanks(t *testing.T) {
 	h, ctx, _ := leftClient(t)
 	var rebalanced []*jsoncmd.TimelineRebalanced

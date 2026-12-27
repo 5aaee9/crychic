@@ -246,6 +246,22 @@ func showUnsentLocked(st *state.Store, roomID id.RoomID, unsent []*state.Message
 	}
 }
 
+// latestTimelinePos returns the largest non-zero TimelinePos in msgs.
+func latestTimelinePos(msgs []*state.Message) (database.TimelinePos, bool) {
+	var maxPos database.TimelinePos
+	var found bool
+	for _, m := range msgs {
+		if m != nil && !m.TimelinePos.IsZero() {
+			pos := database.TimelinePos{Rank: m.TimelinePos.Rank, Seq: m.TimelinePos.Seq}
+			if !found || pos.After(maxPos) {
+				maxPos = pos
+				found = true
+			}
+		}
+	}
+	return maxPos, found
+}
+
 // earliestTimelinePos returns the smallest non-zero TimelinePos in msgs.
 // Back-paginated messages in hicli use negative Seq values, so both negative
 // and positive values must be considered.

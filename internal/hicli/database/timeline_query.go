@@ -74,6 +74,18 @@ const (
 		ORDER BY c.sort_rank DESC, ti.seq DESC
 		LIMIT $5
 	`
+	getTimelineRangeQuery = `
+		SELECT ` + timelineEventColumns + `
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event ON event.rowid = ti.event_rowid
+		WHERE c.room_id = $1 AND c.kind = 0
+		  AND c.sort_rank >= $2 AND c.sort_rank <= $4
+		  AND (c.sort_rank, ti.seq) > ($2, $3)
+		  AND (c.sort_rank, ti.seq) < ($4, $5)
+		ORDER BY c.sort_rank ASC, ti.seq ASC
+		LIMIT $6
+	`
 )
 
 // Get returns up to limit events strictly before before (or from the newest
@@ -125,4 +137,13 @@ func (tq *TimelineQuery) GetFrom(ctx context.Context, roomID id.RoomID, from Tim
 		return tq.QueryMany(ctx, getTimelineFromQuery, roomID, from.Rank, from.Seq, limit)
 	}
 	return tq.QueryMany(ctx, getTimelineFromBeforeGapQuery, roomID, from.Rank, ceilGap.Int64, from.Seq, limit)
+}
+
+// GetRange returns up to limit persisted timeline events strictly between after
+// and before, ordered oldest first.
+func (tq *TimelineQuery) GetRange(ctx context.Context, roomID id.RoomID, after, before TimelinePos, limit int) ([]*Event, error) {
+	if limit <= 0 || after.IsZero() || before.IsZero() || !after.Before(before) {
+		return nil, nil
+	}
+	return tq.QueryMany(ctx, getTimelineRangeQuery, roomID, after.Rank, after.Seq, before.Rank, before.Seq, limit)
 }
