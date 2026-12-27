@@ -1425,51 +1425,17 @@ func (h *HiClient) processStateAndTimeline(
 		newStickyRows[i] = rowID
 	}
 	var timelineRowTuples []database.TimelineRowTuple
-	receiptMap := make(map[id.EventID][]*database.Receipt)
-	for _, receipt := range receipts {
-		if receipt.UserID != h.Account.UserID {
-			receiptMap[receipt.EventID] = append(receiptMap[receipt.EventID], receipt)
-		}
-	}
 	var err error
 	readUpToIndex := -1
 	if len(timeline.Events) > 0 {
-		encounteredReceiptUsers := make(map[id.UserID]struct{})
 		for i := len(timeline.Events) - 1; i >= newFrom; i-- {
 			evt := timeline.Events[i]
-			for _, receipt := range receiptMap[evt.ID] {
-				encounteredReceiptUsers[receipt.UserID] = struct{}{}
-			}
-			isRead := slices.Contains(newOwnReceipts, evt.ID)
-			isOwnEvent := evt.Sender == h.Account.UserID
-			_, alreadyEncountered := encounteredReceiptUsers[evt.Sender]
-			if !isOwnEvent && !alreadyEncountered {
-				encounteredReceiptUsers[evt.Sender] = struct{}{}
-				injectedReceipt := &database.Receipt{
-					RoomID:      room.ID,
-					UserID:      evt.Sender,
-					ReceiptType: event.ReceiptTypeRead,
-					EventID:     evt.ID,
-					Timestamp:   jsontime.UM(time.UnixMilli(evt.Timestamp)),
-				}
-				receipts = append(receipts, injectedReceipt)
-				receiptMap[evt.ID] = append(receiptMap[evt.ID], injectedReceipt)
-			}
-			if readUpToIndex == -1 && (isRead || isOwnEvent) {
+			if slices.Contains(newOwnReceipts, evt.ID) || evt.Sender == h.Account.UserID {
 				readUpToIndex = i
 				// Reset unread counts if we see our own read receipt in the timeline.
 				// It'll be updated with new unreads (if any) at the end.
 				updatedRoom.UnreadCounts = database.UnreadCounts{}
-				if !isRead {
-					receipts = append(receipts, &database.Receipt{
-						RoomID:      room.ID,
-						UserID:      h.Account.UserID,
-						ReceiptType: event.ReceiptTypeRead,
-						EventID:     evt.ID,
-						Timestamp:   jsontime.UM(time.UnixMilli(evt.Timestamp)),
-					})
-					newOwnReceipts = append(newOwnReceipts, evt.ID)
-				}
+				break
 			}
 		}
 		newIDs := make([]database.EventRowID, 0, len(timeline.Events)-newFrom)
@@ -1596,6 +1562,121 @@ func (h *HiClient) processStateAndTimeline(
 		updatedRoom.MarkedUnread = ptr.Ptr(gjson.GetBytes(mu.Content, "unread").Bool())
 	}
 
+	posByEventRowID := make(map[database.EventRowID]database.TimelinePos, len(timelineRowTuples))
+	for _, tuple := range timelineRowTuples {
+		posByEventRowID[tuple.Event] = tuple.Timeline
+	}
+	missingTargetIDs := make([]id.EventID, 0)
+	missingTargetSeen := make(map[id.EventID]struct{})
+	addMissingTarget := func(evtID id.EventID) {
+		if evtID == "" {
+			return
+		}
+		if dbEvt := processedEvents[evtID]; dbEvt != nil && !posByEventRowID[dbEvt.RowID].IsZero() {
+			return
+		}
+		if _, seen := missingTargetSeen[evtID]; !seen {
+			missingTargetSeen[evtID] = struct{}{}
+			missingTargetIDs = append(missingTargetIDs, evtID)
+		}
+	}
+	for _, rc := range receipts {
+		addMissingTarget(rc.EventID)
+	}
+	for i := len(timeline.Events) - 1; i >= newFrom; i-- {
+		addMissingTarget(timeline.Events[i].ID)
+	}
+	var dbTargets map[id.EventID]database.ReceiptEventTarget
+	if len(missingTargetIDs) > 0 {
+		dbTargets, err = h.DB.Receipt.LookupEventTargets(ctx, room.ID, missingTargetIDs)
+		if err != nil {
+			return fmt.Errorf("failed to resolve receipt targets: %w", err)
+		}
+	}
+	resolveReceiptTarget := func(evtID id.EventID) database.ReceiptEventTarget {
+		var target database.ReceiptEventTarget
+		if dbEvt := processedEvents[evtID]; dbEvt != nil {
+			target.RelationType = dbEvt.RelationType
+			target.RelatesTo = dbEvt.RelatesTo
+			target.TimelinePos = posByEventRowID[dbEvt.RowID]
+		}
+		if dbTarget, ok := dbTargets[evtID]; ok {
+			if target.RelationType == "" {
+				target.RelationType = dbTarget.RelationType
+				target.RelatesTo = dbTarget.RelatesTo
+			}
+			if target.TimelinePos.IsZero() {
+				target.TimelinePos = dbTarget.TimelinePos
+			}
+		}
+		return target
+	}
+	ephemeralByEvent := make(map[id.EventID][]*database.Receipt, len(receipts))
+	for _, rc := range receipts {
+		target := resolveReceiptTarget(rc.EventID)
+		rc.TimelinePos = target.TimelinePos
+		if rc.ThreadID == "" && target.RelationType == event.RelThread && target.RelatesTo != "" {
+			rc.ThreadID = event.ThreadID(target.RelatesTo)
+		}
+		ephemeralByEvent[rc.EventID] = append(ephemeralByEvent[rc.EventID], rc)
+	}
+	if len(timeline.Events) > 0 {
+		type userThreadKey struct {
+			user   id.UserID
+			thread event.ThreadID
+		}
+		encountered := make(map[userThreadKey]struct{})
+		for i := len(timeline.Events) - 1; i >= newFrom; i-- {
+			evt := timeline.Events[i]
+			for _, rc := range ephemeralByEvent[evt.ID] {
+				encountered[userThreadKey{rc.UserID, rc.ThreadID}] = struct{}{}
+				if rc.ThreadID == event.ReadReceiptThreadMain {
+					encountered[userThreadKey{rc.UserID, ""}] = struct{}{}
+				}
+			}
+			target := resolveReceiptTarget(evt.ID)
+			var evtThread event.ThreadID
+			if target.RelationType == event.RelThread && target.RelatesTo != "" {
+				evtThread = event.ThreadID(target.RelatesTo)
+			}
+			isOwnEvent := evt.Sender == h.Account.UserID
+			key := userThreadKey{evt.Sender, evtThread}
+			if !isOwnEvent {
+				if _, seen := encountered[key]; !seen {
+					encountered[key] = struct{}{}
+					receipts = append(receipts, &database.Receipt{
+						RoomID:      room.ID,
+						UserID:      evt.Sender,
+						ReceiptType: event.ReceiptTypeRead,
+						ThreadID:    evtThread,
+						EventID:     evt.ID,
+						Timestamp:   jsontime.UM(time.UnixMilli(evt.Timestamp)),
+						TimelinePos: target.TimelinePos,
+					})
+				}
+			} else if !slices.Contains(newOwnReceipts, evt.ID) {
+				if _, seen := encountered[key]; !seen {
+					encountered[key] = struct{}{}
+					receipts = append(receipts, &database.Receipt{
+						RoomID:      room.ID,
+						UserID:      h.Account.UserID,
+						ReceiptType: event.ReceiptTypeRead,
+						ThreadID:    evtThread,
+						EventID:     evt.ID,
+						Timestamp:   jsontime.UM(time.UnixMilli(evt.Timestamp)),
+						TimelinePos: target.TimelinePos,
+					})
+					newOwnReceipts = append(newOwnReceipts, evt.ID)
+				}
+			}
+		}
+	}
+	receiptMap := make(map[id.EventID][]*database.Receipt)
+	for _, receipt := range receipts {
+		if receipt.UserID != h.Account.UserID {
+			receiptMap[receipt.EventID] = append(receiptMap[receipt.EventID], receipt)
+		}
+	}
 	if len(receipts) > 0 {
 		err = h.DB.Receipt.PutMany(ctx, room.ID, receipts...)
 		if err != nil {

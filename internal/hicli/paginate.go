@@ -331,7 +331,7 @@ func (h *HiClient) Paginate(ctx context.Context, roomID id.RoomID, maxTimelinePo
 	if err != nil {
 		return nil, err
 	}
-	return h.completePage(ctx, roomID, resp)
+	return h.completePage(ctx, roomID, resp, maxTimelinePos.IsZero())
 }
 
 // PaginateCached returns nil on a local miss without waiting for the server.
@@ -343,7 +343,7 @@ func (h *HiClient) PaginateCached(ctx context.Context, roomID id.RoomID, cursor 
 	for _, evt := range evts {
 		h.ReprocessExistingEvent(ctx, evt)
 	}
-	return h.completePage(ctx, roomID, &jsoncmd.PaginationResponse{Events: evts, HasMore: true})
+	return h.completePage(ctx, roomID, &jsoncmd.PaginationResponse{Events: evts, HasMore: true}, cursor.IsZero())
 }
 
 // PaginateCachedToEvent reads the newest minTailLimit events from the local
@@ -393,24 +393,60 @@ func (h *HiClient) PaginateCachedToEvent(
 	for _, evt := range evts {
 		h.ReprocessExistingEvent(ctx, evt)
 	}
-	resp, err := h.completePage(ctx, roomID, &jsoncmd.PaginationResponse{Events: evts, HasMore: true})
+	resp, err := h.completePage(ctx, roomID, &jsoncmd.PaginationResponse{Events: evts, HasMore: true}, true)
 	return resp, found, err
 }
 
-func (h *HiClient) completePage(ctx context.Context, roomID id.RoomID, resp *jsoncmd.PaginationResponse) (*jsoncmd.PaginationResponse, error) {
+func (h *HiClient) completePage(ctx context.Context, roomID id.RoomID, resp *jsoncmd.PaginationResponse, includeTail bool) (*jsoncmd.PaginationResponse, error) {
 	var err error
 	resp.RelatedEvents, err = h.collectRelatedEvents(ctx, resp.Events)
 	if err != nil {
 		return nil, err
 	}
-	eventIDs := exslices.CastFunc(resp.Events, func(from *database.Event) id.EventID {
-		return from.ID
-	})
-	resp.Receipts, err = h.GetReceipts(ctx, roomID, eventIDs)
+	var minPos, maxPos database.TimelinePos
+	for _, evt := range resp.Events {
+		if evt == nil || evt.TimelinePos.IsZero() {
+			continue
+		}
+		if minPos.IsZero() || evt.TimelinePos.Before(minPos) {
+			minPos = evt.TimelinePos
+		}
+		if maxPos.IsZero() || evt.TimelinePos.After(maxPos) {
+			maxPos = evt.TimelinePos
+		}
+	}
+	if !minPos.IsZero() {
+		resp.Receipts, err = h.getMainReceiptsInRange(ctx, roomID, minPos, maxPos, includeTail)
+	} else {
+		eventIDs := exslices.CastFunc(resp.Events, func(from *database.Event) id.EventID {
+			return from.ID
+		})
+		resp.Receipts, err = h.GetReceipts(ctx, roomID, eventIDs)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("failed to get receipts: %w", err)
 	}
 	return resp, nil
+}
+
+func (h *HiClient) getMainReceiptsInRange(ctx context.Context, roomID id.RoomID, minPos, maxPos database.TimelinePos, includeTail bool) (map[id.EventID][]*database.Receipt, error) {
+	list, err := h.DB.Receipt.GetMainReadInRange(ctx, roomID, minPos, maxPos, includeTail)
+	if err != nil {
+		return nil, err
+	}
+	encounteredUsers := map[id.UserID]struct{}{
+		h.Account.UserID: {},
+	}
+	output := make(map[id.EventID][]*database.Receipt)
+	for _, rc := range list {
+		if _, seen := encounteredUsers[rc.UserID]; seen {
+			continue
+		}
+		encounteredUsers[rc.UserID] = struct{}{}
+		rc.RoomID = ""
+		output[rc.EventID] = append(output[rc.EventID], rc)
+	}
+	return output, nil
 }
 
 func (h *HiClient) collectRelatedEvents(ctx context.Context, events []*database.Event) ([]*database.Event, error) {

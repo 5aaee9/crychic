@@ -77,7 +77,7 @@ func (h *HiClient) BridgeLatestGap(
 				RebalancedRanks: rankMap,
 				HasMore:         true,
 				FromServer:      true,
-			})
+			}, false)
 			return completed, rankMap, err == nil, err
 		}
 		if !resp.HasMore || len(resp.Events) == 0 {
@@ -184,13 +184,13 @@ func (h *HiClient) PaginateForward(ctx context.Context, roomID id.RoomID, after 
 			}
 			hasMore = gapAfter != nil
 		}
-		return h.completePage(ctx, roomID, &jsoncmd.PaginationResponse{Events: evts, HasMore: hasMore})
+		return h.completePage(ctx, roomID, &jsoncmd.PaginationResponse{Events: evts, HasMore: hasMore}, !hasMore)
 	}
 	resp, err := h.PaginateServerForward(ctx, roomID, after, limit)
 	if err != nil {
 		return nil, err
 	}
-	return h.completePage(ctx, roomID, resp)
+	return h.completePage(ctx, roomID, resp, !resp.HasMore)
 }
 
 // PaginateServerForward fetches up to limit events forward across the nearest
