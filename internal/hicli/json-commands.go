@@ -318,7 +318,10 @@ func (h *JSONAPI) GetProfile(ctx context.Context, params *jsoncmd.GetProfilePara
 			switch repr.MimeType {
 			case "text/html":
 				if bioHTML == "" {
-					bioHTML, _, _ = sanitizeAndLinkifyHTML(repr.Body, false)
+					// Preserve raw Matrix HTML (data-mx-emoticon, data-mx-spoiler,
+					// data-mx-color, data-mx-maths) for native rich-text parsing,
+					// matching messages and room topics instead of web-DOM sanitization.
+					bioHTML = repr.Body
 				}
 			case "text/plain", "":
 				if bioHTML == "" {

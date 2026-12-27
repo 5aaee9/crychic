@@ -126,3 +126,36 @@ func TestBioErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestBiographyPreservesMatrixHTMLAttributes(t *testing.T) {
+	t.Parallel()
+	const rawHTML = `<p>Hi <img data-mx-emoticon height="32" src="mxc://example.org/spin" alt=":spin:" title="spin"/> <span data-mx-spoiler="hint">secret</span></p>`
+	svc, _ := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/_matrix/client/v3/profile/@nil:example.org" {
+			t.Errorf("unexpected request: %s", r.URL)
+		}
+		_, _ = io.WriteString(w, `{"m.biography":{"m.text":[{"mimetype":"text/html","body":`+mustMarshalJSONString(t, rawHTML)+`}]}}`)
+	}, nil)
+	bio, err := svc.GetUserBio(t.Context(), "@nil:example.org")
+	if err != nil {
+		t.Fatalf("GetUserBio: %v", err)
+	}
+	if !strings.Contains(bio.HTML, "data-mx-emoticon") {
+		t.Fatalf("bio.HTML lost data-mx-emoticon: %q", bio.HTML)
+	}
+	if !strings.Contains(bio.HTML, `data-mx-spoiler="hint"`) {
+		t.Fatalf("bio.HTML lost data-mx-spoiler: %q", bio.HTML)
+	}
+	if strings.Contains(bio.HTML, "hicli-inline-img-fallback") {
+		t.Fatalf("bio.HTML contains web fallback anchor: %q", bio.HTML)
+	}
+}
+
+func mustMarshalJSONString(t *testing.T, s string) string {
+	t.Helper()
+	b, err := json.Marshal(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
