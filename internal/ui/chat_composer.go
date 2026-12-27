@@ -41,13 +41,30 @@ const (
 	composerInputPadX  = 4
 )
 
+type composerHeightState struct {
+	stacked        bool
+	inputHeight    core.Points
+	dragging       bool
+	scheduled      bool
+	replying       bool
+	editing        bool
+	commandWarning bool
+	emoteChoice    bool
+	translation    bool
+	uploadCount    int
+	voice          bool
+}
+
 // Keep the input in flow at both widths. Only the controls move into the
 // extra bottom padding, so the native field keeps its selection and IME.
-func (a *App) composerBar(cx *core.Scope, cs *composerState, handle *richEditorHandle, composing *core.Signal[bool], contentHeight *core.Signal[core.Points], attach, input core.Node, actions ...core.Node) core.Node {
+func (a *App) composerBar(cx *core.Scope, cs *composerState, handle *richEditorHandle, composing *core.Signal[bool], contentHeight *core.Signal[core.Points], stackedOut *core.Signal[bool], attach, input core.Node, actions ...core.Node) core.Node {
 	side, vertical, gap := uiPt(8), uiPt(6), uiPt(4)
 	buttonSize := uiPt(composerButtonSize)
 	barWidth := core.NewSignal(cx, core.Points(0))
 	actionsWidth := core.NewSignal(cx, core.Points(0))
+	barReady := core.NewMemo(cx, func() bool {
+		return barWidth.Get() > 0 && actionsWidth.Get() > 0
+	})
 	stacked := core.NewMemo(cx, func() bool {
 		text := cs.text.Get()
 		isComposing := composing != nil && composing.Get()
@@ -121,6 +138,15 @@ func (a *App) composerBar(cx *core.Scope, cs *composerState, handle *richEditorH
 		return core.Points(cx.MeasureText(text, font).Width) > compactWidth
 	})
 
+	if stackedOut != nil {
+		cx.Effect(func() {
+			if !barReady.Get() {
+				return
+			}
+			stackedOut.Set(stacked.Get())
+		})
+	}
+
 	return core.View{
 		OnLayout: func(b core.Bounds) { barWidth.Set(b.Size.Width) },
 		StyleFunc: func() core.Style {
@@ -166,6 +192,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	composing := core.NewSignal(cx, false)
 	composerHeight := core.NewSignal(cx, uiPt(composerMinH))
 	composerContentH := core.NewSignal(cx, core.Points(0))
+	barStacked := core.NewSignal(cx, false)
+	cardReady := core.NewSignal(cx, false)
 	replyMenuOpen := core.NewSignal(cx, false)
 
 	// Reuse the last line count until the input reports wrapping at the new scale.
@@ -181,58 +209,98 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		}
 		updateHeight()
 	})
+	effectiveInputHeight := core.NewMemo(cx, func() core.Points {
+		_, _, h, _ := composerMetrics(a.chatTextScaleFactor())
+		if cs.text.Get() != "" || composing.Get() {
+			h = composerHeight.Get()
+		}
+		return h
+	})
 	emojiPickerOpen := core.NewSignal(cx, false)
 	translateMenuOpen := core.NewSignal(cx, false)
 	cx.Cleanup(cs.cancelDraftTranslation)
 	isFileDragging := func() bool { return a.fileDragOver != nil && a.fileDragOver.Get() }
-	composerBannerMask := func() uint16 {
-		var m uint16
-		if isFileDragging() {
-			m |= 1 << 0
+	heightState := core.NewMemo(cx, func() composerHeightState {
+		var rid id.RoomID
+		if a.selectedRoom != nil {
+			rid = a.selectedRoom.Get()
 		}
-		if cs.replyTo.Get() != nil {
-			m |= 1 << 1
+		target := composerTarget{Room: rid, Thread: cs.threadRoot()}
+		orig := cs.translationOriginal.Get()
+		cur := cs.text.Get()
+		return composerHeightState{
+			stacked:        barStacked.Get(),
+			inputHeight:    effectiveInputHeight.Get(),
+			dragging:       isFileDragging(),
+			scheduled:      len(a.scheduledFor(rid, target.Thread)) > 0,
+			replying:       cs.replyTo.Get() != nil,
+			editing:        cs.editing.Get() != nil,
+			commandWarning: cs.commandWarning.Get() != nil,
+			emoteChoice:    cs.emoteChoice.Get() != nil,
+			translation:    orig != "" && cur != "" && cur != orig,
+			uploadCount:    len(a.roomUploadIDs(target)),
+			voice:          cs.voiceNow().active(),
 		}
-		if cs.editing.Get() != nil {
-			m |= 1 << 2
-		}
-		if cs.commandWarning.Get() != nil {
-			m |= 1 << 3
-		}
-		if cs.emoteChoice.Get() != nil {
-			m |= 1 << 4
-		}
-		if cs.voiceNow().active() {
-			m |= 1 << 5
-		}
-		if orig := cs.translationOriginal.Get(); orig != "" && cs.text.GetUntracked() != "" && cs.text.GetUntracked() != orig {
-			m |= 1 << 6
-		}
-		if len(a.roomUploadIDs(a.composerTargetOf(cs))) > 0 {
-			m |= 1 << 7
-		}
-		if len(a.scheduledFor(a.selectedRoom.Get(), cs.threadRoot())) > 0 {
-			m |= 1 << 8
-		}
-		return m
-	}
-	prevBannerMask := core.Untracked(cx, composerBannerMask)
-	prevBannerRoom := core.Untracked(cx, a.selectedRoom.Get)
+	})
+	var (
+		hasTarget       bool
+		prevTarget      composerTarget
+		wasReady        bool
+		prevHeightState composerHeightState
+		switchingTarget bool
+		switchGen       uint64
+	)
 	cx.Effect(func() {
-		mask := composerBannerMask()
-		room := a.selectedRoom.Get()
+		var target composerTarget
+		if a.selectedRoom != nil {
+			target = a.composerTargetOf(cs)
+		}
+		ready := cardReady.Get()
+		now := heightState.Get()
 		cx.Untrack(func() {
-			changed := mask != prevBannerMask
-			sameRoom := room == prevBannerRoom
-			prevBannerMask = mask
-			prevBannerRoom = room
-			if !changed || !sameRoom || cx.Env().ReduceMotion() {
+			if !hasTarget || target != prevTarget {
+				hasTarget = true
+				prevTarget = target
+				prevHeightState = now
+				wasReady = ready
+				switchingTarget = true
+				switchGen++
+				gen := switchGen
+				// Wait two post ticks so a restored draft's initial Measure /
+				// OnContentSizeChange settles without triggering a motion on room switch.
+				cx.Post(func() {
+					if switchGen != gen {
+						return
+					}
+					cx.Post(func() {
+						if switchGen == gen {
+							switchingTarget = false
+							prevHeightState = heightState.GetUntracked()
+						}
+					})
+				})
 				return
 			}
-			if cs.emojiPanel != nil && cs.emojiPanel.closing.GetUntracked() {
+			if !ready {
+				wasReady = false
+				prevHeightState = now
 				return
 			}
-			cx.AnimateLayout(motionSurfaceLayoutAnim())
+			if !wasReady || switchingTarget {
+				wasReady = true
+				prevHeightState = now
+				return
+			}
+			if now != prevHeightState {
+				prevHeightState = now
+				if cx.Env().ReduceMotion() {
+					return
+				}
+				if cs.emojiPanel != nil && cs.emojiPanel.closing.GetUntracked() {
+					return
+				}
+				cx.AnimateLayout(motionSurfaceLayoutAnim())
+			}
 		})
 	})
 	cx.Effect(func() {
@@ -391,7 +459,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		Children: []core.Node{
 			// Unified Libadwaita composer card (Drop zone + Reply/Edit banner + uploads + single-row bar)
 			core.View{
-				Ref: composerCardRef,
+				Ref:      composerCardRef,
+				OnLayout: func(b core.Bounds) { cardReady.Set(b.Size.Width > 0 && b.Size.Height > 0) },
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					bc := p.Border
@@ -815,7 +884,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 						// callbacks still land once the bar goes.
 						Then: func(*core.Scope) core.Node { return a.voiceRecordingBar(cx, cs, onSent) },
 						Else: func(barCx *core.Scope) core.Node {
-							return a.composerBar(barCx, cs, composerHandle, composing, composerContentH,
+							return a.composerBar(barCx, cs, composerHandle, composing, composerContentH, barStacked,
 								// Add menu (.flat circular) for uploading files or creating a poll.
 								a.attachMenu(cx, cs, core.View{
 									Tooltip: a.tooltipFunc(func() string { return locales.ChatAttachTooltip(cx) }),
@@ -939,13 +1008,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										return edgesXY(uiPt(composerInputPadX), uiPt(6))
 									},
 									StyleFunc: func() core.Style {
-										_, _, h, _ := composerMetrics(a.chatTextScaleFactor())
-										if cs.text.Get() != "" || composing.Get() {
-											h = composerHeight.Get()
-										}
 										return core.Style{
 											MinWidth: core.Pt(0),
-											Height:   core.Pt(h),
+											Height:   core.Pt(effectiveInputHeight.Get()),
 										}
 									},
 									ContextMenuStyle: core.Style{

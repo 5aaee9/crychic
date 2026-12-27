@@ -5,6 +5,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -169,6 +170,210 @@ func TestComposerRichDraftAndCompositionStacking(t *testing.T) {
 	if isStacked() {
 		t.Fatal("clearing IME composition did not restore compact row")
 	}
+}
+
+func newComposerMotionTestApp(t *testing.T, env core.Environment, extraRooms ...id.RoomID) (*App, *nsgotest.App, id.RoomID) {
+	t.Helper()
+	rid := id.RoomID("!composer-motion:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "General", HistoryStart: state.HistoryReached}
+		for i, extra := range extraRooms {
+			s.Rooms[extra] = &state.Room{ID: extra, Name: fmt.Sprintf("Room %d", i+2), HistoryStart: state.HistoryReached}
+		}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600), nsgotest.Environment(env), nsgotest.ManualFrames())
+	app.Advance(time.Second)
+	return a, app, rid
+}
+
+func shownWindowY(v *nsgotest.View) core.Points {
+	y := v.ShownFrame.Origin.Y
+	for p := v.Parent; p != nil; p = p.Parent {
+		y += p.ShownFrame.Origin.Y - p.Offset.Y
+	}
+	return y
+}
+
+func TestComposerStackTransitionAnimatesExpandAndCollapse(t *testing.T) {
+	a, app, _ := newComposerMotionTestApp(t, core.Environment{Locale: "en-US"})
+	card := func() *nsgotest.View { return app.Find("id:chat-composer").Children[0] }
+	input := func() *nsgotest.View { return app.Find(composerEditorSel) }
+	emoji := func() *nsgotest.View { return app.Find("id:composer-emoji-button") }
+
+	compactCardH := card().Frame.Size.Height
+	compactInputW := input().Frame.Size.Width
+	compactEmojiY := shownWindowY(emoji())
+
+	// Expanding from compact to stacked animates both card height and input width
+	// while keeping the bottom-row controls anchored vertically in window space.
+	font := core.Font{Family: a.effectiveChatFontFamily(), Size: uiPt(14)}
+	advance := core.Points(a.rootCx.MeasureText("M", font).Width)
+	oneLineOverflow := strings.Repeat("M", int((compactInputW-uiPt(8))/advance)+1)
+	app.LayoutAnimation = nil
+	a.composer.text.Set(oneLineOverflow)
+	app.Advance(0)
+	if app.LayoutAnimation == nil || app.LayoutAnimation.Update == nil {
+		t.Fatal("expanding composer did not attach a layout animation")
+	}
+	stackedCardH := card().Frame.Size.Height
+	stackedInputW := input().Frame.Size.Width
+	if stackedCardH <= compactCardH || stackedInputW <= compactInputW {
+		t.Fatalf("composer did not stack: cardH %v->%v, inputW %v->%v", compactCardH, stackedCardH, compactInputW, stackedInputW)
+	}
+	app.Advance(50 * time.Millisecond)
+	midCardH := card().ShownFrame.Size.Height
+	midInputW := input().ShownFrame.Size.Width
+	if midCardH <= compactCardH || midCardH >= stackedCardH {
+		t.Fatalf("expand skipped intermediate card height: start=%v mid=%v target=%v", compactCardH, midCardH, stackedCardH)
+	}
+	if midInputW <= compactInputW || midInputW >= stackedInputW {
+		t.Fatalf("expand skipped intermediate input width: start=%v mid=%v target=%v", compactInputW, midInputW, stackedInputW)
+	}
+	if dy := math.Abs(float64(shownWindowY(emoji()) - compactEmojiY)); dy > 0.5 {
+		t.Fatalf("emoji button drifted vertically during expand: %v -> %v", compactEmojiY, shownWindowY(emoji()))
+	}
+
+	// Reversing mid-flight smoothly retargets from the in-flight frame instead of snapping.
+	a.composer.text.Set("")
+	app.Advance(0)
+	if got := card().ShownFrame.Size.Height; got <= compactCardH {
+		t.Fatalf("mid-flight reversal snapped immediately: got %v, compact %v", got, compactCardH)
+	}
+	app.Advance(40 * time.Millisecond)
+	if got := card().ShownFrame.Size.Height; got < compactCardH || got >= midCardH {
+		t.Fatalf("mid-flight collapse did not move smoothly toward compact: got %v (mid=%v, compact=%v)", got, midCardH, compactCardH)
+	}
+	app.Advance(time.Second)
+	if c := card(); c.ShownFrame != c.Frame || c.Frame.Size.Height != compactCardH {
+		t.Fatalf("collapse did not settle at compact height: shown=%v frame=%v compact=%v", c.ShownFrame, c.Frame, compactCardH)
+	}
+
+	// Pressing Shift+Enter flips stacked on commit 1 and grows input height via
+	// OnContentSizeChange on the follow-up commit; the spring must retarget instead of snapping.
+	app.Type(composerEditorSel, "one")
+	app.Advance(time.Second)
+	app.Key("shift+enter")
+	app.Advance(30 * time.Millisecond)
+	twoLineTargetH := card().Frame.Size.Height
+	if twoLineTargetH <= stackedCardH {
+		t.Fatalf("expected 2-line stacked height > 1-line stacked height: %v vs %v", twoLineTargetH, stackedCardH)
+	}
+	if got := card().ShownFrame.Size.Height; got <= compactCardH || got >= twoLineTargetH {
+		t.Fatalf("Shift+Enter follow-up height update snapped spring: shown=%v compact=%v target=%v", got, compactCardH, twoLineTargetH)
+	}
+	app.Advance(time.Second)
+	if c := card(); c.ShownFrame != c.Frame || c.Frame.Size.Height != twoLineTargetH {
+		t.Fatalf("Shift+Enter did not settle: shown=%v frame=%v", c.ShownFrame, c.Frame)
+	}
+
+	// Adding another line while already stacked uses the same transition.
+	app.LayoutAnimation = nil
+	app.Type(composerEditorSel, "two")
+	app.Key("shift+enter")
+	app.Type(composerEditorSel, "three")
+	app.Advance(30 * time.Millisecond)
+	threeLineTargetH := card().Frame.Size.Height
+	if threeLineTargetH <= twoLineTargetH {
+		t.Fatalf("expected 3-line height > 2-line height: %v vs %v", threeLineTargetH, twoLineTargetH)
+	}
+	if app.LayoutAnimation == nil || app.LayoutAnimation.Update == nil {
+		t.Fatal("growing from 2 lines to 3 lines did not attach a layout animation")
+	}
+	if got := card().ShownFrame.Size.Height; got <= twoLineTargetH || got >= threeLineTargetH {
+		t.Fatalf("2->3 line growth skipped intermediate height: shown=%v twoLine=%v threeLine=%v", got, twoLineTargetH, threeLineTargetH)
+	}
+	app.Advance(time.Second)
+	if c := card(); c.ShownFrame != c.Frame || c.Frame.Size.Height != threeLineTargetH {
+		t.Fatalf("3-line growth did not settle: shown=%v frame=%v", c.ShownFrame, c.Frame)
+	}
+
+	// Clearing a multi-line draft animates smoothly back to compact.
+	a.composer.text.Set("")
+	app.Advance(50 * time.Millisecond)
+	if got := card().ShownFrame.Size.Height; got <= compactCardH || got >= threeLineTargetH {
+		t.Fatalf("collapse from multiline skipped intermediate height: shown=%v compact=%v start=%v", got, compactCardH, threeLineTargetH)
+	}
+	app.Advance(time.Second)
+	if c := card(); c.ShownFrame != c.Frame || c.Frame.Size.Height != compactCardH {
+		t.Fatalf("multiline collapse did not settle: shown=%v frame=%v", c.ShownFrame, c.Frame)
+	}
+
+	// Non-text composer height changes (such as opening and closing the reply
+	// banner) also use the same spring while keeping the bottom controls anchored.
+	app.LayoutAnimation = nil
+	a.composer.replyTo.Set(&state.ReplyRef{EventID: "$r1", Sender: "@alice:example.org", SenderName: "Alice", Snippet: "hello"})
+	app.Advance(40 * time.Millisecond)
+	replyCardH := card().Frame.Size.Height
+	if replyCardH <= compactCardH {
+		t.Fatalf("reply banner did not grow composer card: %v -> %v", compactCardH, replyCardH)
+	}
+	if got := card().ShownFrame.Size.Height; got <= compactCardH || got >= replyCardH {
+		t.Fatalf("reply banner open skipped intermediate height: shown=%v compact=%v target=%v", got, compactCardH, replyCardH)
+	}
+	if dy := math.Abs(float64(shownWindowY(emoji()) - compactEmojiY)); dy > 0.5 {
+		t.Fatalf("emoji button drifted vertically during reply banner open: %v -> %v", compactEmojiY, shownWindowY(emoji()))
+	}
+	app.Advance(time.Second)
+	a.composer.replyTo.Set(nil)
+	app.Advance(40 * time.Millisecond)
+	if got := card().ShownFrame.Size.Height; got <= compactCardH || got >= replyCardH {
+		t.Fatalf("reply banner close skipped intermediate height: shown=%v compact=%v start=%v", got, compactCardH, replyCardH)
+	}
+	app.Advance(time.Second)
+	if c := card(); c.ShownFrame != c.Frame || c.Frame.Size.Height != compactCardH {
+		t.Fatalf("reply banner close did not settle: shown=%v frame=%v", c.ShownFrame, c.Frame)
+	}
+}
+
+func TestComposerStackTransitionSkipsRoomSwitchAndReduceMotion(t *testing.T) {
+	t.Run("room switch", func(t *testing.T) {
+		r2 := id.RoomID("!composer-motion-2:example.org")
+		a, app, _ := newComposerMotionTestApp(t, core.Environment{Locale: "en-US"}, r2)
+		card := func() *nsgotest.View { return app.Find("id:chat-composer").Children[0] }
+		compactCardH := card().Frame.Size.Height
+
+		a.drafts[r2] = "one\ntwo"
+		app.LayoutAnimation = nil
+		a.selectRoom(r2)
+		app.Advance(0)
+		app.Advance(50 * time.Millisecond)
+		if app.LayoutAnimation != nil {
+			t.Fatalf("switching rooms triggered composer layout animation: %+v", app.LayoutAnimation)
+		}
+		if c := card(); c.ShownFrame != c.Frame || c.Frame.Size.Height <= compactCardH {
+			t.Fatalf("room switch did not snap stacked draft: shown=%v frame=%v compact=%v", c.ShownFrame, c.Frame, compactCardH)
+		}
+
+		// Subsequent edits in the new room animate normally.
+		app.Advance(time.Second)
+		app.LayoutAnimation = nil
+		a.composer.text.Set("")
+		app.Advance(50 * time.Millisecond)
+		if app.LayoutAnimation == nil || card().ShownFrame.Size.Height <= compactCardH {
+			t.Fatalf("clearing draft after room switch did not animate: anim=%+v shownH=%v compact=%v", app.LayoutAnimation, card().ShownFrame.Size.Height, compactCardH)
+		}
+	})
+
+	t.Run("reduce motion", func(t *testing.T) {
+		a, app, _ := newComposerMotionTestApp(t, core.Environment{Locale: "en-US", ReduceMotion: true})
+		card := func() *nsgotest.View { return app.Find("id:chat-composer").Children[0] }
+
+		app.LayoutAnimation = nil
+		a.composer.text.Set("one\ntwo")
+		app.Advance(0)
+		if app.LayoutAnimation != nil {
+			t.Fatalf("reduced motion triggered composer layout animation: %+v", app.LayoutAnimation)
+		}
+		if c := card(); c.ShownFrame != c.Frame {
+			t.Fatalf("reduced motion did not snap composer: shown=%v frame=%v", c.ShownFrame, c.Frame)
+		}
+	})
 }
 
 func TestComposerResizePushesScrolledTimeline(t *testing.T) {
