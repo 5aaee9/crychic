@@ -42,7 +42,7 @@ func guestServer(t *testing.T) (address string, silent *atomic.Bool) {
 			fmt.Fprint(w, `{"user_id":"@alice:example.org","access_token":"token","device_id":"DEV"}`)
 		case !strings.HasSuffix(r.URL.Path, "/sync"):
 			fmt.Fprint(w, "{}")
-		case silent.Load() || q.Get("since") != "" && q.Get("timeout") != "0" && q.Get("since") != "s1":
+		case silent.Load() || q.Get("since") != "" && q.Get("timeout") != "0":
 			<-r.Context().Done()
 		case q.Get("since") == "":
 			fmt.Fprint(w, `{"next_batch":"s1","account_data":{"events":[{"type":"m.push_rules","content":{"global":{"underride":[
@@ -248,7 +248,7 @@ func TestPushFastLaneNotifiesWithoutSync(t *testing.T) {
 					{"type":"m.room.name","state_key":"","sender":"@bob:example.org","event_id":"$name","origin_server_ts":1,"content":{"name":"Band"}},
 					{"type":"m.room.member","state_key":"@bob:example.org","sender":"@bob:example.org","event_id":"$join","origin_server_ts":1,"content":{"membership":"join","displayname":"Bob"}}
 				]}}}}}`)
-			case q.Get("since") == "s1":
+			case q.Get("since") == "s1" && seeded.Load():
 				fmt.Fprint(w, `{"next_batch":"s2","rooms":{"join":{"!band:example.org":{"timeline":{"events":[
 					{"type":"m.room.message","sender":"@bob:example.org","event_id":"$fallback","origin_server_ts":20,"content":{"msgtype":"m.text","body":"Fallback sync works"}}
 				]}}}}}`)
