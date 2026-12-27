@@ -63,7 +63,7 @@ func TestSchemaProfiles(t *testing.T) {
 	}
 
 	compact := mustSchema(t, ProfileCompact)
-	for _, banned := range []string{"table", "details", NodeCustomEmote, "image"} {
+	for _, banned := range []string{"table", "details", "image"} {
 		if compact.Nodes[banned] != nil {
 			t.Errorf("ProfileCompact must not include node %q", banned)
 		}

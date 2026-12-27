@@ -239,6 +239,7 @@ type richEditorOptions struct {
 	LineHeight           func() core.Points
 	TextScale            func() float32
 	DisableBubbleMenu    bool
+	BubbleMenuEmoji      bool
 	BubbleMenuSuppressed func() bool
 	BubbleMenuClampRef   *core.Ref
 	DisableContextMenu   bool
@@ -355,6 +356,29 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 	linkPopoverErr := core.NewSignal(cx, false)
 
 	mathPopover := core.NewSignal[*mathPopoverState](cx, nil)
+
+	emojiPopoverOpen := core.NewSignal(cx, false)
+	emojiPopoverAnchor := core.NewSignal(cx, core.Bounds{})
+
+	var openEmojiPicker func()
+	if opts.BubbleMenuEmoji {
+		openEmojiPicker = func() {
+			sess := handle.session
+			if sess == nil || !sess.Editable() {
+				return
+			}
+			pos := sess.State().Selection.From()
+			bounds := handle.PageBounds(pos)
+			if bounds.Size.Height == 0 {
+				if b, ok := handle.boxRef.Bounds(); ok {
+					bounds = b
+				}
+			}
+			emojiPopoverAnchor.Set(bounds)
+			bubbleOpen.Set(false)
+			emojiPopoverOpen.Set(true)
+		}
+	}
 
 	openLinkEditor := func() {
 		sess := handle.session
@@ -590,7 +614,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		},
 		OnBlur: func() {
 			focused.Set(false)
-			if !linkPopoverOpen.GetUntracked() && mathPopover.GetUntracked() == nil {
+			if !linkPopoverOpen.GetUntracked() && mathPopover.GetUntracked() == nil && !emojiPopoverOpen.GetUntracked() {
 				bubbleOpen.Set(false)
 			}
 			if opts.OnBlur != nil {
@@ -628,16 +652,20 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		clampRef = handle.boxRef
 	}
 	bubbleTwoRows := func() bool {
+		minWidth := uiPt(376)
+		if opts.BubbleMenuEmoji {
+			minWidth = uiPt(406)
+		}
 		if b, ok := clampRef.Bounds(); ok && b.Size.Width > 0 {
-			return b.Size.Width < uiPt(376)
+			return b.Size.Width < minWidth
 		}
 		if w := core.Points(a.logicalWidth()); w > 0 {
-			return w < uiPt(400)
+			return w < minWidth+uiPt(24)
 		}
 		return false
 	}
 	bubbleContent := func() core.Node {
-		if composing.Get() || linkPopoverOpen.Get() || mathPopover.Get() != nil || contextMenuOpen.Get() {
+		if composing.Get() || linkPopoverOpen.Get() || mathPopover.Get() != nil || emojiPopoverOpen.Get() || contextMenuOpen.Get() {
 			return nil
 		}
 		if opts.BubbleMenuSuppressed != nil && opts.BubbleMenuSuppressed() {
@@ -666,7 +694,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		leading := a.composerModeToggle(cx, isMarkdown, setMarkdownMode)
 		return a.richEditorBubbleMenu(cx, handle.Session, docRev, leading, bubbleTwoRows(), openLinkEditor, func() {
 			openMathFromSelection(handle.Session(), openMathEditor)
-		})
+		}, openEmojiPicker)
 	}
 
 	var clampedBubble core.Node = core.Group{}
@@ -834,6 +862,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			clampedBubble,
 			a.richEditorLinkPopover(cx, handle, linkPopoverOpen, linkPopoverAnchor, linkPopoverHref, linkPopoverErr),
 			a.richEditorMathPopover(cx, handle, mathPopover),
+			a.richEditorEmojiPopover(cx, handle, opts.RoomID, emojiPopoverOpen, emojiPopoverAnchor),
 		},
 	}
 }
@@ -1312,6 +1341,7 @@ func (a *App) compactRichEditor(cx *core.Scope, opts compactRichEditorOptions) c
 		Value:           opts.Value,
 		OnChange:        opts.OnChange,
 		PlaceholderFunc: opts.PlaceholderFunc,
+		BubbleMenuEmoji: true,
 		FontSize:        func() core.Points { return uiPt(13.5) },
 		LineHeight:      func() core.Points { return uiPt(19) },
 		ContentPadding:  func() core.Edges { return core.Edges{Left: uiPt(2), Top: uiPt(2), Right: uiPt(2), Bottom: uiPt(2)} },

@@ -129,11 +129,12 @@ func (s *Service) SetRoomTopic(ctx context.Context, roomID id.RoomID, topic stri
 	if s.client == nil || s.client.Client == nil || roomID == "" {
 		return mxerr.ErrClientUnavailable
 	}
-	content := BuildTopicEventContent(topic)
+	packs := s.GetCustomEmojiPacks(ctx, roomID)
+	content := BuildTopicEventContent(topic, packs...)
 	if _, err := s.client.Client.SendStateEvent(ctx, roomID, event.StateTopic, "", content); err != nil {
 		return err
 	}
-	preview := RoomTopicFromInput(topic)
+	preview := RoomTopicFromInput(topic, packs...)
 	s.store.WithLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
 			r.Topic = preview.Plain

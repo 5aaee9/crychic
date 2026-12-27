@@ -64,18 +64,15 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		initialTab = last
 	}
 	activeTab := core.NewSignal(cx, initialTab) // "emoji", "sticker", or "inline"
-	// A search field takes focus when opened to type in, when the mobile search
-	// button is pressed, or once a tab is pressed — never on hover.
-	tabPressed := false
+	// A search field only takes focus when explicitly opened via the mobile
+	// search button; opening the picker or switching tabs never steals input
+	// focus from the editor.
 	searchOpen := opts.SearchOpen
 	if searchOpen == nil {
 		searchOpen = core.NewSignal(cx, !opts.OnDemandSearch)
 	}
 	autoFocus := func() bool {
-		if opts.OnDemandSearch {
-			return searchOpen.GetUntracked()
-		}
-		return tabPressed || (!opts.Docked && !opts.NoAutoFocus)
+		return opts.OnDemandSearch && searchOpen.GetUntracked()
 	}
 	searchQuery := core.NewSignal(cx, "")
 	customQuery := core.NewSignal(cx, "")
@@ -1408,7 +1405,6 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 			Role:      core.RoleTab,
 			NoFocus:   true,
 			OnPress: func(core.PressEvent) {
-				tabPressed = true
 				skinToneOpen.Set(false)
 				skinToneTarget.Set(nil)
 				activeTab.Set(idStr)

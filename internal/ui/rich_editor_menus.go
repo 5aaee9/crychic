@@ -12,9 +12,12 @@ import (
 	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/mxrich"
+	"crychic/internal/state"
 )
 
 type mathPopoverState struct {
@@ -32,6 +35,7 @@ func (a *App) richEditorBubbleMenu(
 	twoRows bool,
 	openLink func(),
 	openMath func(),
+	openEmoji func(),
 ) core.Node {
 	btn := func(icon func() *core.SVG, label func() string, active func() bool, onPress func()) core.Node {
 		return core.View{
@@ -117,9 +121,16 @@ func (a *App) richEditorBubbleMenu(
 		btn(lucide.Quote, func() string { return locales.InputMenuFormatQuote(cx) }, markActive("blockquote"), runCmd("toggleBlockquote")),
 		btn(lucide.Link, func() string { return locales.InputMenuFormatLink(cx) }, markActive("link"), openLink),
 		btn(lucide.Sigma, func() string { return locales.InputMenuFormatMath(cx) }, nil, openMath),
+	}
+	if openEmoji != nil {
+		blockAndInsert = append(blockAndInsert,
+			btn(lucide.FaceSlightlySmiling, func() string { return locales.PickerTabEmoji(cx) }, nil, openEmoji),
+		)
+	}
+	blockAndInsert = append(blockAndInsert,
 		sep(),
 		btn(lucide.RemoveFormatting, func() string { return locales.InputMenuFormatClear(cx) }, nil, runCmd(mxrich.CmdClearFormatting)),
-	}
+	)
 	if twoRows {
 		topRow := make([]core.Node, 0, len(blockAndInsert)+2)
 		if leading != nil {
@@ -614,6 +625,82 @@ func (a *App) richEditorMathPopover(
 							a.adwCompactButton(popCx, func() string { return locales.InputMenuLinkApply(popCx) }, adwButtonSuggested, applyMath),
 						},
 					},
+				},
+			}
+		},
+	}
+}
+
+func (a *App) richEditorEmojiPopover(
+	cx *core.Scope,
+	handle *richEditorHandle,
+	roomIDFn func() id.RoomID,
+	open *core.Signal[bool],
+	anchor *core.Signal[core.Bounds],
+) core.Node {
+	closePopover := func() {
+		open.Set(false)
+		handle.Focus()
+	}
+	roomID := func() id.RoomID {
+		if roomIDFn != nil {
+			return roomIDFn()
+		}
+		return ""
+	}
+	return core.Show{
+		When: open.Get,
+		Then: func(popCx *core.Scope) core.Node {
+			w := emojiPickerDefaultW
+			if vw := core.Points(a.logicalWidth()); vw > 0 {
+				w = min(w, max(vw-uiPt(16), uiPt(240)))
+			}
+			h := emojiPickerDefaultH
+			return core.Overlay{
+				AnchorBounds:   anchor.Get,
+				Placement:      core.PlaceTop,
+				Align:          core.AlignStart,
+				Offset:         uiPt(6),
+				Margin:         uiPt(8),
+				HoldToRoom:     true,
+				OnCancel:       closePopover,
+				OnPressOutside: func(core.Point) { open.Set(false) },
+				TestID:         "rich-editor-emoji-popover",
+				StyleFunc: func() core.Style {
+					p := a.roles()
+					return core.Style{
+						CornerRadius: uiPt(12),
+						Background:   p.Popover,
+						BorderWidth:  1,
+						BorderColor:  p.Border,
+						Overflow:     core.Hidden,
+						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
+					}
+				},
+				Children: []core.Node{
+					a.emojiPickerPanel(popCx, emojiPickerOptions{
+						RoomID:           roomID,
+						AllowCustomPacks: true,
+						AllowStickers:    false,
+						Width:            w,
+						Height:           h,
+						OnCancel:         closePopover,
+						OnBackspace: func() {
+							handle.DeleteBackward()
+						},
+						OnSelect: func(emoji string) {
+							handle.InsertText(emoji)
+							closePopover()
+						},
+						OnSelectCustom: func(pack state.CustomEmojiPack, em state.CustomEmoji) {
+							token := matrix.NewEmoteIndex(a.customEmojiPacks(roomID())).TokenFor(pack, em)
+							if token == "" {
+								token = matrix.SanitizeEmojiShortcode(em.Shortcode)
+							}
+							handle.InsertCustomEmote(em.URL, token, em.Body)
+							closePopover()
+						},
+					}),
 				},
 			}
 		},

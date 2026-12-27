@@ -143,28 +143,6 @@ func parseTextFormatCommand(text string) (event.MessageEventContent, bool) {
 
 const gomuksInputMime = "text/x-gomuks-input"
 
-func inputTextToExtensible(text string) *event.ExtensibleTextContainer {
-	content, ok := parseTextFormatCommand(text)
-	if !ok {
-		content = format.RenderMarkdownCustom(text, defaultNoHTML)
-	}
-	container := &event.ExtensibleTextContainer{Text: make([]event.ExtensibleText, 0, 3)}
-	if content.FormattedBody != "" {
-		container.Text = append(container.Text, event.ExtensibleText{
-			Body:     content.FormattedBody,
-			MimeType: "text/html",
-		})
-	}
-	container.Text = append(container.Text, event.ExtensibleText{
-		Body:     content.Body,
-		MimeType: "text/plain",
-	}, event.ExtensibleText{
-		MimeType: gomuksInputMime,
-		Body:     text,
-	})
-	return container
-}
-
 func (h *HiClient) SendMessage(
 	ctx context.Context,
 	roomID id.RoomID,

@@ -466,3 +466,102 @@ func TestComposerBubbleMenuWrapsOnNarrowScreen(t *testing.T) {
 		t.Fatal("expected tapping editor on Android to dismiss BubbleMenu")
 	}
 }
+
+func TestCompactRichEditorBubbleMenuEmojiHelperExcludedFromComposer(t *testing.T) {
+	// 1. Composer (ProfileMessage without BubbleMenuEmoji) excludes the emoji button.
+	_, compApp, _, compHandle := newRichEditorTestApp(t, mxrich.ProfileMessage, "hello", nil)
+	compHandle.Focus()
+	compApp.Settle()
+	compApp.Press("id:test-rich-editor >> role:textbox")
+	compApp.Settle()
+	compApp.Find("id:rich-editor-bubble-toolbar")
+	if compApp.Exists("id:rich-editor-bubble-toolbar >> label:Emoji") {
+		t.Fatal("composer bubble toolbar must not include emoji helper button")
+	}
+
+	// 2. compactRichEditor (bio/topic) includes the emoji helper button and inserts custom emotes.
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.customEmojiPacksFn = func(id.RoomID) []state.CustomEmojiPack {
+		return []state.CustomEmojiPack{{
+			Name: "Personal",
+			Emojis: []state.CustomEmoji{{
+				Shortcode: "spin",
+				URL:       "mxc://example.org/spin",
+				Body:      "Spin",
+			}},
+		}}
+	}
+	var val *core.Signal[string]
+	handle := newRichEditorHandle()
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.rev = core.NewSignal[uint64](cx, 0)
+		a.language = core.NewMemo(cx, func() string { return "en-US" })
+		val = core.NewSignal(cx, "hi")
+		return core.View{
+			Style: core.Style{Width: core.Pt(560), Height: core.Pt(540), Padding: core.All(16)},
+			Children: []core.Node{
+				a.compactRichEditor(cx, compactRichEditorOptions{
+					TestID:   "test-compact-editor",
+					Handle:   handle,
+					Value:    val.Get,
+					OnChange: val.Set,
+				}),
+				core.View{
+					TestID:  "outside-area",
+					OnPress: func(core.PressEvent) {},
+					Style:   core.Style{Position: core.Absolute, Right: core.Pt(8), Bottom: core.Pt(8), Width: core.Pt(40), Height: core.Pt(40)},
+				},
+			},
+		}
+	}, nsgotest.Size(560, 540), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	handle.Focus()
+	app.Settle()
+	app.Press("id:test-compact-editor >> role:textbox")
+	app.Settle()
+
+	app.Find("id:rich-editor-bubble-toolbar >> label:Emoji")
+	app.Press("id:rich-editor-bubble-toolbar >> label:Emoji")
+	app.Settle()
+	app.Find("id:rich-editor-emoji-popover")
+	if app.Exists("id:rich-editor-emoji-popover >> id:emoji-picker-tab-sticker") {
+		t.Fatal("compact editor emoji popover must not show Stickers tab")
+	}
+
+	// Opening the floating emoji picker must not steal input focus from the editor.
+	app.Key("!")
+	app.Settle()
+	if !strings.Contains(val.Get(), "hi!") {
+		t.Fatalf("editor lost focus when emoji popover opened: value = %q", val.Get())
+	}
+
+	// Pressing outside the emoji popover closes it.
+	app.Press("id:outside-area")
+	app.Settle()
+	if app.Exists("id:rich-editor-emoji-popover") {
+		t.Fatal("expected pressing outside to close emoji popover")
+	}
+
+	// Reopen, switch to custom inline emoji tab, and insert :spin:.
+	handle.Focus()
+	app.Settle()
+	app.Press("id:test-compact-editor >> role:textbox")
+	app.Settle()
+	app.Press("id:rich-editor-bubble-toolbar >> label:Emoji")
+	app.Settle()
+	app.Press("id:rich-editor-emoji-popover >> id:emoji-picker-tab-inline")
+	app.Settle()
+	app.Press("id:rich-editor-emoji-popover >> id:custom-emoji-picker-list >> role:button")
+	app.Settle()
+	if app.Exists("id:rich-editor-emoji-popover") {
+		t.Fatal("expected emoji popover to close after selecting an emote")
+	}
+	if !strings.Contains(val.Get(), ":spin:") {
+		t.Fatalf("compact editor value = %q, want to contain :spin:", val.Get())
+	}
+}

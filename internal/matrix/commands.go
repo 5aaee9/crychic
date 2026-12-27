@@ -445,7 +445,8 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 		})
 	case "topic":
 		return prepared(func(ctx context.Context) (CommandResult, error) {
-			if _, err := s.client.SetState(ctx, roomID, event.StateTopic, "", BuildTopicEventContent(args)); err != nil {
+			packs := s.GetCustomEmojiPacks(ctx, roomID)
+			if _, err := s.client.SetState(ctx, roomID, event.StateTopic, "", BuildTopicEventContent(args, packs...)); err != nil {
 				return CommandResult{}, err
 			}
 			return CommandResult{FeedbackKind: CmdFeedbackTopicUpdated}, nil

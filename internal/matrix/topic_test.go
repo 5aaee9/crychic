@@ -7,6 +7,8 @@ import (
 	"encoding/json/v2"
 	"strings"
 	"testing"
+
+	"crychic/internal/state"
 )
 
 func TestParseRoomTopicMSC3765(t *testing.T) {
@@ -117,5 +119,20 @@ func TestBuildTopicEventContent(t *testing.T) {
 	cleared := BuildTopicEventContent("  \n  ")
 	if cleared.Topic != "" || cleared.ExtensibleTopic != nil {
 		t.Fatalf("cleared = %+v", cleared)
+	}
+
+	packs := []state.CustomEmojiPack{{
+		Name: "Personal",
+		Emojis: []state.CustomEmoji{{
+			Shortcode: "spin",
+			URL:       "mxc://example.org/spin",
+			Body:      "Spin",
+		}},
+	}}
+	withEmote := BuildTopicEventContent("Hi :spin:", packs...)
+	if withEmote.ExtensibleTopic == nil || len(withEmote.ExtensibleTopic.Text) == 0 ||
+		!strings.Contains(withEmote.ExtensibleTopic.Text[0].Body, `data-mx-emoticon`) ||
+		!strings.Contains(withEmote.ExtensibleTopic.Text[0].Body, `mxc://example.org/spin`) {
+		t.Fatalf("topic with emote = %+v", withEmote.ExtensibleTopic)
 	}
 }

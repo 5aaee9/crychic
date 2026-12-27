@@ -352,19 +352,6 @@ func (h *JSONAPI) SetProfileField(ctx context.Context, params *jsoncmd.SetProfil
 	if params.Value == nil {
 		return h.Client.DeleteProfileField(ctx, params.Field)
 	}
-	if params.Field == "_gomuks_bio" {
-		var inputText string
-		err := json.Unmarshal(params.Value, &inputText)
-		if err != nil {
-			return err
-		}
-		for _, field := range msc.Biography.Writes() {
-			if err = h.Client.SetProfileField(ctx, field, inputTextToExtensible(inputText)); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
 	return h.Client.SetProfileField(ctx, params.Field, params.Value)
 }
 

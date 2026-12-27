@@ -138,9 +138,6 @@ func (a *App) composerEmojiCardButton(cx *core.Scope, cs *composerState, open *c
 				When: open.Get,
 				Then: func(pickerCx *core.Scope) core.Node {
 					opts := a.composerPickerOptions(cx, cs, func() { setOpen(false, false) }, false)
-					// Opened by hovering, the focus stays in the composer, so
-					// moving away from the button and the card closes it.
-					opts.NoAutoFocus = !core.Untracked(pickerCx, pinned.Get)
 					return a.emojiPickerPanel(pickerCx, opts)
 				},
 			},

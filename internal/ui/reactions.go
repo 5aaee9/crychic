@@ -109,13 +109,11 @@ type emojiPickerOptions struct {
 	// BottomBarSafeInset, when non-nil, adds bottom padding inside the bottom
 	// bar (for example SafeArea.Bottom when the mobile panel replaces the IME).
 	BottomBarSafeInset func() core.Points
-	// NoAutoFocus leaves the focus where it is, as for a picker opened by hovering.
-	NoAutoFocus     bool
-	OnSelect        func(key string)
-	OnSelectCustom  func(pack state.CustomEmojiPack, em state.CustomEmoji)
-	OnSelectSticker func(pack state.CustomEmojiPack, em state.CustomEmoji)
-	OnBackspace     func()
-	OnCancel        func()
+	OnSelect           func(key string)
+	OnSelectCustom     func(pack state.CustomEmojiPack, em state.CustomEmoji)
+	OnSelectSticker    func(pack state.CustomEmojiPack, em state.CustomEmoji)
+	OnBackspace        func()
+	OnCancel           func()
 }
 
 // emojiPickerPanel renders Crychic's unified picker inside a popover:

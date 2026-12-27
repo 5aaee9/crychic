@@ -152,10 +152,8 @@ func Extensions(opts Options) []richeditor.Extension {
 		spoilerExtension(),
 		mathExtension(),
 		mentionExtension(),
+		customEmoteExtension(),
 	)
-	if opts.Profile == ProfileMessage {
-		exts = append(exts, customEmoteExtension())
-	}
 	exts = append(exts,
 		clearFormattingExtension(),
 		clipboardExtension(),
