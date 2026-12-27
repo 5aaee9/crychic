@@ -120,7 +120,7 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261227165532-05994a768a97
+replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261227174131-e422f198eecc
 
 replace github.com/liustack/sqlite => github.com/crychic-dev/sqlite v0.0.0-20261225215209-ffbe41ed88fa
 
