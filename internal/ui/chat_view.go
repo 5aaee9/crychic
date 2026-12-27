@@ -183,22 +183,20 @@ type chatView struct {
 	model     *chatTimelineModel
 	lastStamp chatSourceStamp
 
-	roomID                id.RoomID
-	focusedSession        uint64
-	roomGen               uint64
-	mode                  chatScrollMode
-	motion                chatMotionMask
-	motionSeq             uint64
-	restored              bool
-	pendingRestore        bool
-	viewportReady         bool
-	userMoved             bool
-	programScrollExpected bool
-	programScrollPending  bool
-	lastPinRow            int
-	lastPinOffset         core.Points
-	lastPinValid          bool
-	lastSeenTailID        id.EventID
+	roomID         id.RoomID
+	focusedSession uint64
+	roomGen        uint64
+	mode           chatScrollMode
+	motion         chatMotionMask
+	motionSeq      uint64
+	restored       bool
+	pendingRestore bool
+	viewportReady  bool
+	userMoved      bool
+	lastPinRow     int
+	lastPinOffset  core.Points
+	lastPinValid   bool
+	lastSeenTailID id.EventID
 
 	scrollY           core.Points
 	contentH          core.Points
@@ -589,8 +587,6 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 	v.restored = false
 	v.pendingRestore = false
 	v.userMoved = false
-	v.programScrollExpected = false
-	v.programScrollPending = false
 	v.lastPinRow = 0
 	v.lastPinOffset = 0
 	v.lastPinValid = false
@@ -670,9 +666,13 @@ func (v *chatView) scheduleSync() {
 }
 
 func (v *chatView) IsProgrammaticScrolling() bool {
+	if v.ref.IsProgrammaticScrolling() {
+		return true
+	}
 	v.mu.Lock()
-	defer v.mu.Unlock()
-	return v.programScrollExpected || v.programScrollPending
+	s := v.jumpSlide
+	v.mu.Unlock()
+	return s != nil && s.active()
 }
 
 func (v *chatView) ResetForRoom(nextRoomID id.RoomID) {
@@ -1074,10 +1074,6 @@ func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOp
 		}
 	} else if opts.keepBottom && v.focusedSession == 0 {
 		v.mode = chatModeFollowBottom
-	}
-	if scrollEnd || scrollRow >= 0 {
-		v.programScrollPending = true
-		v.programScrollExpected = opts.animated
 	}
 	loadEmptyTop := v.triggerEmptyTopLoadLocked()
 	v.mu.Unlock()
@@ -1794,9 +1790,6 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 		return
 	}
 	if composerShift != 0 {
-		v.mu.Lock()
-		v.programScrollPending = true
-		v.mu.Unlock()
 		v.ref.ScrollBy(core.Point{Y: composerShift})
 	}
 	if modeChanged || reachedBottom {
@@ -1880,8 +1873,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 	roomID := v.roomID
 	focused := v.focusedSession != 0
 	atBottom := v.contentH <= v.viewportH || v.contentH-v.viewportH-v.scrollY <= chatAtBottomThreshold
-	isProgram := ev.Programmatic || v.programScrollExpected
-	v.programScrollPending = false
+	isProgram := ev.Programmatic
 
 	var tryReturnToLive bool
 	var reachedBottom bool
@@ -1951,8 +1943,6 @@ func (v *chatView) OnDragStart(roomID id.RoomID) {
 	v.motion |= motionDragging
 	v.motionSeq++
 	v.userMoved = true
-	v.programScrollExpected = false
-	v.programScrollPending = false
 	v.mu.Unlock()
 	v.cancelJumpSlide()
 	v.syncMotionHeld(true)
@@ -2016,8 +2006,6 @@ func (v *chatView) OnScrollEnd() {
 	}
 	v.motion = 0
 	v.motionSeq++
-	v.programScrollExpected = false
-	v.programScrollPending = false
 	roomID := v.roomID
 	v.mu.Unlock()
 	v.syncMotionHeld(false)
@@ -2063,8 +2051,6 @@ func (v *chatView) PageScroll(cx *core.Scope, dir int) {
 	if dir > 0 && maxY-target <= chatAtBottomThreshold && v.focusedSession == 0 {
 		v.mode = chatModeFollowBottom
 	}
-	v.programScrollPending = true
-	v.programScrollExpected = animated
 	v.mu.Unlock()
 	v.cancelJumpSlide()
 	if vpH <= 0 {
@@ -2085,8 +2071,6 @@ func (v *chatView) NudgeScroll(deltaY core.Points) bool {
 	v.restored = true
 	v.userMoved = true
 	v.mode = chatModeFreeScroll
-	v.programScrollPending = false
-	v.programScrollExpected = false
 	v.cancelJumpLocked()
 	nextY := v.scrollY + deltaY
 	if nextY < 0 {
@@ -2142,8 +2126,6 @@ func (v *chatView) ScrollToIndexAt(rowIdx int, viewPos float32, viewOffset core.
 			nativeAnim = false
 		}
 	}
-	v.programScrollPending = true
-	v.programScrollExpected = nativeAnim
 	v.mu.Unlock()
 
 	if v.dayPill != nil {
@@ -2182,8 +2164,6 @@ func (v *chatView) ScrollToEnd(animated, followOnSettle bool) {
 		ghostSnap = v.captureJumpGhostLocked(1)
 		nativeAnim = false
 	}
-	v.programScrollPending = true
-	v.programScrollExpected = nativeAnim
 	v.mu.Unlock()
 
 	if v.dayPill != nil {
