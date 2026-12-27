@@ -1236,6 +1236,9 @@ func (s *Service) replyRefWithEdit(ev, edit *database.Event) *state.ReplyRef {
 	ref.Snippet = snippet
 	ref.UnsupportedType = unsupported
 	ref.Unrenderable = unsupported == "" && evtType == event.EventMessage.Type && unrenderableText(msgType, body, formatted)
+	if loc == nil && ref.UnsupportedType == "" && !ref.Unrenderable {
+		ref.FormattedBody = strings.TrimSpace(event.TrimReplyFallbackHTML(formatted))
+	}
 	return ref
 }
 

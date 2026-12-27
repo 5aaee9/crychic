@@ -53,6 +53,11 @@ func ReplyRefFromMessage(target *Message) *ReplyRef {
 	if target.IsRedacted {
 		unsupportedType = ""
 	}
+	unrenderable := target.Unrenderable && !target.IsRedacted
+	formattedBody := ""
+	if !target.IsRedacted && target.Location == nil && unsupportedType == "" && !unrenderable {
+		formattedBody = strings.TrimSpace(event.TrimReplyFallbackHTML(target.FormattedBody))
+	}
 	return &ReplyRef{
 		EventID:         target.EventID,
 		Sender:          target.Sender,
@@ -60,11 +65,12 @@ func ReplyRefFromMessage(target *Message) *ReplyRef {
 		SenderAbbr:      target.SenderAbbr,
 		SenderAvatarMXC: target.SenderAvatarMXC,
 		Snippet:         snippet,
+		FormattedBody:   formattedBody,
 		MsgType:         target.MsgType,
 		IsSticker:       target.IsSticker,
 		IsRedacted:      target.IsRedacted,
 		UnsupportedType: unsupportedType,
-		Unrenderable:    target.Unrenderable && !target.IsRedacted,
+		Unrenderable:    unrenderable,
 		ColorIndex:      target.SenderColorIdx,
 		Resolved:        true,
 	}

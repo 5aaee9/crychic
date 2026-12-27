@@ -16,6 +16,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -538,11 +539,12 @@ func flattenDocument(doc textview.Document) textview.Document {
 	return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: out}}}
 }
 
-// previewDocument builds a single-paragraph textview.Document for a
-// MessagePreview, falling back to plain text when no formatted HTML is present.
-func previewDocument(p state.MessagePreview, plain string, bg, fg core.Color) textview.Document {
-	if p.Kind == state.PreviewText && strings.TrimSpace(p.FormattedBody) != "" {
-		doc := flattenDocument(readableDocumentColors(displayDocument(mxhtml.Parse(p.FormattedBody)), bg, fg))
+// richPreviewDocument flattens Matrix formattedHTML into a single-paragraph
+// textview.Document, falling back to plain text when formattedHTML is empty or
+// produces no visible content.
+func richPreviewDocument(formattedHTML, plain string, bg, fg core.Color) textview.Document {
+	if strings.TrimSpace(formattedHTML) != "" {
+		doc := flattenDocument(readableDocumentColors(displayDocument(mxhtml.Parse(formattedHTML)), bg, fg))
 		if len(doc.Blocks) > 0 {
 			return doc
 		}
@@ -551,6 +553,43 @@ func previewDocument(p state.MessagePreview, plain string, bg, fg core.Color) te
 		return textview.Document{}
 	}
 	return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: []textview.Inline{textview.Text{Text: plain}}}}}
+}
+
+// previewDocument builds a single-paragraph textview.Document for a
+// MessagePreview, falling back to plain text when no formatted HTML is present.
+func previewDocument(p state.MessagePreview, plain string, bg, fg core.Color) textview.Document {
+	formatted := ""
+	if p.Kind == state.PreviewText {
+		formatted = p.FormattedBody
+	}
+	return richPreviewDocument(formatted, plain, bg, fg)
+}
+
+// replyRefDocument builds a single-paragraph rich-text preview for a replied
+// message, falling back to its localized plain snippet.
+func replyRefDocument(msgs locales.Messages, ref *state.ReplyRef, bg, fg core.Color) textview.Document {
+	if ref == nil {
+		return textview.Document{}
+	}
+	plain := formatReplyRefSnippet(msgs, ref)
+	if ref.IsIgnored || ref.IsRedacted || ref.UnsupportedType != "" || ref.Unrenderable || ref.MsgType == string(event.MsgLocation) {
+		return richPreviewDocument("", plain, bg, fg)
+	}
+	return richPreviewDocument(ref.FormattedBody, plain, bg, fg)
+}
+
+// editRefDocument builds a single-paragraph rich-text preview for the message
+// currently being edited in the composer banner.
+func editRefDocument(e *state.EditRef, bg, fg core.Color) textview.Document {
+	if e == nil {
+		return textview.Document{}
+	}
+	plain := strings.TrimSpace(e.OrigBody)
+	if e.IsMediaCaption && plain == "" {
+		plain = e.MediaName
+	}
+	plain = strings.ReplaceAll(plain, "\n", " ")
+	return richPreviewDocument(e.OrigFormattedBody, plain, bg, fg)
 }
 
 // prependInline prepends prefix to the first paragraph of doc.

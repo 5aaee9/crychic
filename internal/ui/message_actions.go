@@ -13,6 +13,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -132,6 +133,11 @@ func (a *App) startReplyToMessage(cs *composerState, m *state.Message) {
 	if m.IsRedacted {
 		unsupportedType = ""
 	}
+	unrenderable := m.Unrenderable && !m.IsRedacted
+	formattedBody := ""
+	if !m.IsRedacted && m.Location == nil && unsupportedType == "" && !unrenderable {
+		formattedBody = strings.TrimSpace(event.TrimReplyFallbackHTML(m.FormattedBody))
+	}
 	cs.replyTo.Set(&state.ReplyRef{
 		EventID:         m.EventID,
 		Sender:          m.Sender,
@@ -139,11 +145,12 @@ func (a *App) startReplyToMessage(cs *composerState, m *state.Message) {
 		SenderAbbr:      m.SenderAbbr,
 		SenderAvatarMXC: m.SenderAvatarMXC,
 		Snippet:         snippet,
+		FormattedBody:   formattedBody,
 		MsgType:         m.MsgType,
 		IsSticker:       m.IsSticker,
 		IsRedacted:      m.IsRedacted,
 		UnsupportedType: unsupportedType,
-		Unrenderable:    m.Unrenderable && !m.IsRedacted,
+		Unrenderable:    unrenderable,
 		ColorIndex:      m.ColorIndex(),
 		Resolved:        true,
 	})
@@ -154,13 +161,17 @@ func (a *App) startEditMessage(cs *composerState, m *state.Message) {
 		return
 	}
 	body, isMediaCaption := mediaCaptionOf(m)
+	origFormatted := ""
 	if !isMediaCaption {
 		body = m.Body
+		origFormatted = strings.TrimSpace(event.TrimReplyFallbackHTML(m.FormattedBody))
 		if m.FormattedBody != "" && cs.editor != nil {
 			if richMD := cs.editor.SetMatrixHTML(m.Body, m.FormattedBody); richMD != "" {
 				body = richMD
 			}
 		}
+	} else if strings.TrimSpace(body) != "" {
+		origFormatted = strings.TrimSpace(event.TrimReplyFallbackHTML(m.FormattedBody))
 	}
 	mediaName := ""
 	if isMediaCaption {
@@ -175,11 +186,12 @@ func (a *App) startEditMessage(cs *composerState, m *state.Message) {
 	cs.replyTo.Set(nil)
 	cs.clearDraftTranslation()
 	cs.editing.Set(&state.EditRef{
-		EventID:        m.EventID,
-		RoomID:         m.RoomID,
-		OrigBody:       body,
-		MediaName:      mediaName,
-		IsMediaCaption: isMediaCaption,
+		EventID:           m.EventID,
+		RoomID:            m.RoomID,
+		OrigBody:          body,
+		OrigFormattedBody: origFormatted,
+		MediaName:         mediaName,
+		IsMediaCaption:    isMediaCaption,
 	})
 	cs.text.Set(body)
 }

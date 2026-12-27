@@ -385,6 +385,7 @@ type ReplyRef struct {
 	SenderAbbr      string
 	SenderAvatarMXC id.ContentURIString
 	Snippet         string
+	FormattedBody   string
 	MsgType         string
 	IsSticker       bool
 	IsIgnored       bool
@@ -439,9 +440,10 @@ type ThreadSummary struct {
 
 // EditRef identifies the message currently being edited in the composer.
 type EditRef struct {
-	EventID  id.EventID
-	RoomID   id.RoomID
-	OrigBody string
+	EventID           id.EventID
+	RoomID            id.RoomID
+	OrigBody          string
+	OrigFormattedBody string
 	// MediaName is the filename or attachment name shown when editing a media
 	// caption that has no text yet.
 	MediaName string

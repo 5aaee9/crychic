@@ -7,8 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/state"
 )
 
@@ -50,4 +54,69 @@ func TestReplyPreviewFollowsLoadedTarget(t *testing.T) {
 	if got := replySnap().Msg.ReplyTo.Snippet; got != "before" {
 		t.Fatalf("reply snippet without loaded target = %q, want the stored %q", got, "before")
 	}
+}
+
+func TestReplyAndEditIndicatorsRenderRichText(t *testing.T) {
+	rid := id.RoomID("!richreply:example.org")
+	now := time.Now()
+	orig := &state.Message{
+		EventID:       "$orig",
+		RoomID:        rid,
+		Sender:        "@me:example.org",
+		SenderName:    "Me",
+		SenderAbbr:    "M",
+		MsgType:       string(event.MsgText),
+		Body:          "Hello **world** :spin:",
+		FormattedBody: `<p>Hello <strong>world</strong> <img data-mx-emoticon height="32" src="mxc://example.org/spin" alt=":spin:" title="spin"/></p>`,
+		Timestamp:     now.Add(-2 * time.Minute),
+	}
+	reply := &state.Message{
+		EventID:    "$reply",
+		RoomID:     rid,
+		Sender:     "@bob:example.org",
+		SenderName: "Bob",
+		SenderAbbr: "B",
+		MsgType:    string(event.MsgText),
+		Body:       "nice",
+		ReplyTo:    state.ReplyRefFromMessage(orig),
+		Timestamp:  now.Add(-time.Minute),
+	}
+	if reply.ReplyTo.FormattedBody == "" {
+		t.Fatal("expected ReplyRefFromMessage to preserve FormattedBody")
+	}
+
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "RichReply"}
+		s.Timelines[rid] = []*state.Message{orig, reply}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	a.selectRoom(rid)
+	app.Settle()
+
+	// 1. Reply quote in timeline renders custom emoticon attachment + formatted text (not raw Markdown).
+	app.Find(`label:"Jump to replied message" >> label:":spin:"`)
+
+	// 2. Composer reply banner renders rich text + custom emoticon attachment.
+	a.startReplyToMessage(a.composer, orig)
+	app.Settle()
+	if got := a.composer.replyTo.Get(); got == nil || got.FormattedBody == "" {
+		t.Fatalf("composer replyTo = %+v, want FormattedBody populated", got)
+	}
+	if n := len(app.Query(`label:"Jump to replied message" >> label:":spin:"`)); n < 2 {
+		t.Fatalf("expected custom emoticon in both timeline reply and composer reply banner, found %d", n)
+	}
+
+	// 3. Composer editing banner renders rich text + custom emoticon attachment.
+	a.startEditMessage(a.composer, orig)
+	app.Settle()
+	if got := a.composer.editing.Get(); got == nil || got.OrigFormattedBody == "" {
+		t.Fatalf("composer editing = %+v, want OrigFormattedBody populated", got)
+	}
+	app.Find(`label:"Jump to edited message" >> label:":spin:"`)
 }

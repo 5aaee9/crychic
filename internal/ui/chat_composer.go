@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -390,19 +391,20 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 														}
 													},
 													Children: []core.Node{
-														core.Text{
-															ContentFunc: func() string {
+														a.previewTextView(
+															func() textview.Document {
 																r := cs.replyTo.Get()
 																if r == nil {
-																	return ""
+																	return textview.Document{}
 																}
 																if target, ok := a.resolveReplyTargetMessage(a.selectedRoom.Get(), r); ok {
 																	r = state.ReplyRefFromMessage(target)
 																}
-																return formatReplyRefSnippet(locales.For(cx), r)
+																p := a.roles()
+																return replyRefDocument(locales.For(cx), r, p.Sidebar, p.TextMuted)
 															},
-															MaxLines: 1,
-															StyleFunc: func() core.Style {
+															1,
+															func() core.Style {
 																return core.Style{
 																	FlexGrow: 1,
 																	MinWidth: core.Pt(0),
@@ -410,7 +412,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 																	Color:    a.roles().TextMuted,
 																}
 															},
-														},
+															uiPt(16),
+														),
 													},
 												},
 												func() (*state.Message, bool) {
@@ -495,30 +498,22 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 												},
 											},
-											core.Text{
-												ContentFunc: func() string {
-													e := cs.editing.Get()
-													if e == nil {
-														return ""
-													}
-													if e.IsMediaCaption {
-														body := strings.TrimSpace(e.OrigBody)
-														if body == "" {
-															body = e.MediaName
-														}
-														return strings.ReplaceAll(body, "\n", " ")
-													}
-													return strings.ReplaceAll(strings.TrimSpace(e.OrigBody), "\n", " ")
+											a.previewTextView(
+												func() textview.Document {
+													p := a.roles()
+													return editRefDocument(cs.editing.Get(), p.Sidebar, p.TextMuted)
 												},
-												MaxLines: 1,
-												StyleFunc: func() core.Style {
+												1,
+												func() core.Style {
 													return core.Style{
 														FlexGrow: 1,
+														MinWidth: core.Pt(0),
 														FontSize: uiPt(12.5),
 														Color:    a.roles().TextMuted,
 													}
 												},
-											},
+												uiPt(16),
+											),
 										},
 									},
 									core.View{

@@ -804,15 +804,17 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 												}
 											},
 											Children: []core.Node{
-												core.Text{
-													ContentFunc: func() string {
-														if m := msgAt(); m != nil && m.ReplyTo != nil {
-															return formatReplyRefSnippet(locales.For(cx), m.ReplyTo)
+												a.previewTextView(
+													func() textview.Document {
+														m := msgAt()
+														if m == nil || m.ReplyTo == nil {
+															return textview.Document{}
 														}
-														return ""
+														p := a.roles()
+														return replyRefDocument(locales.For(cx), m.ReplyTo, p.View, p.TextMuted)
 													},
-													MaxLines: 1,
-													StyleFunc: func() core.Style {
+													1,
+													func() core.Style {
 														return core.Style{
 															FlexGrow: 1,
 															MinWidth: core.Pt(0),
@@ -820,7 +822,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															Color:    a.roles().TextMuted,
 														}
 													},
-												},
+													uiPt(16),
+												),
 											},
 										},
 										func() (*state.Message, bool) {
