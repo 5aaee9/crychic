@@ -301,8 +301,6 @@ func (s *Service) applySyncTimelineLocked(st *state.Store, roomID id.RoomID, sr 
 	// Apply read receipts
 	if len(sr.Receipts) > 0 {
 		s.applyReceiptsLocked(st, roomID, sr.Receipts)
-	} else if len(st.ReadReceipts[roomID]) > 0 {
-		st.SyncTimelineReceiptsLocked(roomID)
 	}
 
 	// Backfill sender names & avatars for any timeline messages whose member
@@ -599,6 +597,24 @@ func (s *Service) applyTimelineRebalanced(evt *jsoncmd.TimelineRebalanced) {
 				}
 			}
 		}
+		receiptsRemapped := false
+		for uid, rc := range st.ReadReceipts[evt.RoomID] {
+			if rc.TimelinePos.IsZero() {
+				continue
+			}
+			if newRank, ok := evt.RankMap[rc.TimelinePos.Rank]; ok && newRank != rc.TimelinePos.Rank {
+				rc.TimelinePos.Rank = newRank
+				st.ReadReceipts[evt.RoomID][uid] = rc
+				receiptsRemapped = true
+			}
+		}
+		if receiptsRemapped {
+			if st.ReceiptsRev == nil {
+				st.ReceiptsRev = make(map[id.RoomID]uint64)
+			}
+			st.ReceiptsRev[evt.RoomID]++
+			changed = true
+		}
 	})
 	if changed {
 		s.notify()
@@ -734,14 +750,13 @@ func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationRespo
 			applyState(st)
 		}
 		beforeRev := st.TimelineRev[roomID]
+		beforeReceiptsRev := st.ReceiptsRev[roomID]
 		for _, msg := range messages {
 			st.UpsertMessageLocked(roomID, msg)
 		}
 		showUnsentLocked(st, roomID, unsent, resp.HasMore)
 		if len(resp.Receipts) > 0 {
 			s.applyReceiptsLocked(st, roomID, resp.Receipts)
-		} else if len(st.ReadReceipts[roomID]) > 0 {
-			st.SyncTimelineReceiptsLocked(roomID)
 		}
 		missingReplies = s.resolveTimelineRepliesLocked(st, roomID)
 		historyChanged := false
@@ -755,7 +770,7 @@ func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationRespo
 				historyChanged = true
 			}
 		}
-		changed = historyChanged || st.TimelineRev[roomID] != beforeRev
+		changed = historyChanged || st.TimelineRev[roomID] != beforeRev || st.ReceiptsRev[roomID] != beforeReceiptsRev
 	})
 	if s.refreshThreadSummariesFor(context.Background(), roomID, resp.Events) {
 		changed = true
@@ -971,7 +986,10 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 		}
 	}
 	if receiptChanged {
-		st.SyncTimelineReceiptsLocked(roomID)
+		if st.ReceiptsRev == nil {
+			st.ReceiptsRev = make(map[id.RoomID]uint64)
+		}
+		st.ReceiptsRev[roomID]++
 	}
 }
 
@@ -1086,13 +1104,14 @@ func (s *Service) applyReceiptsLocked(st *state.Store, roomID id.RoomID, receipt
 			}
 			name := s.roomState.MemberName(roomID, rc.UserID)
 			incoming = append(incoming, state.Receipt{
-				UserID:     rc.UserID,
-				EventID:    targetEvtID,
-				Timestamp:  rc.Timestamp.Time,
-				Display:    name,
-				Abbr:       state.AbbrFor(name),
-				AvatarMXC:  s.roomState.MemberAvatar(roomID, rc.UserID),
-				ColorIndex: state.ColorIndexFor(string(rc.UserID)),
+				UserID:      rc.UserID,
+				EventID:     targetEvtID,
+				TimelinePos: state.TimelinePos{Rank: rc.TimelinePos.Rank, Seq: rc.TimelinePos.Seq},
+				Timestamp:   rc.Timestamp.Time,
+				Display:     name,
+				Abbr:        state.AbbrFor(name),
+				AvatarMXC:   s.roomState.MemberAvatar(roomID, rc.UserID),
+				ColorIndex:  state.ColorIndexFor(string(rc.UserID)),
 			})
 		}
 	}

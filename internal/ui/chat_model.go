@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -70,6 +71,11 @@ type chatTimelineSource struct {
 	Threads map[id.EventID]state.ThreadSummary
 	// ThreadUnread holds the unread counts of threads, keyed by root event ID.
 	ThreadUnread map[id.EventID]state.UnreadCounts
+	// ReadReceipts holds the room's latest main-timeline receipt per user when
+	// HasReadReceipts is true.
+	HasReadReceipts bool
+	ReceiptsRev     uint64
+	ReadReceipts    map[id.UserID]state.Receipt
 	// Loc is the time zone days are split in; time.Local when nil.
 	Loc *time.Location
 	// URLPreviews reports whether the room shows homeserver link previews.
@@ -95,6 +101,9 @@ type chatRow struct {
 	// Reply summarizes the replied-to message when it is in the window, so
 	// its edits and redactions show without rewriting the reply.
 	Reply *state.ReplyRef
+	// HasReceipts marks rows whose Receipts slice replaces Msg.Receipts on snapshot.
+	HasReceipts bool
+	Receipts    []state.Receipt
 }
 
 // chatTimelineModel is the single immutable display projection shared by
@@ -200,6 +209,7 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			src.HideJoinLeaves && m.StatusKind.IsJoinLeave() ||
 			src.HideDeletedMessages && m.IsRedacted && m.EventID != src.ThreadRootID && src.Threads[m.EventID].Count == 0
 	}
+	rawUnfiltered := src.Raw
 	if slices.ContainsFunc(src.Raw, hidden) {
 		src.Raw = slices.DeleteFunc(slices.Clone(src.Raw), hidden)
 	}
@@ -485,11 +495,91 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 		i++
 	}
 
+	projectChatReceipts(src, rawUnfiltered, rows)
 	m.Rows = rows
 	m.KeyToRow = keyToRow
 	m.EventToRow = eventToRow
 	m.AvatarSpans = buildChatAvatarSpans(rows)
 	return m
+}
+
+// projectChatReceipts attaches each user's latest main-timeline read receipt
+// onto the furthest visible message row at or before the receipt's TimelinePos
+// (falling back to exact EventID match for detached /context rows).
+func projectChatReceipts(src chatTimelineSource, rawUnfiltered []*state.Message, rows []chatRow) {
+	if !src.HasReadReceipts || src.ThreadRootID != "" {
+		return
+	}
+	type msgAnchor struct {
+		rowIdx int
+		pos    state.TimelinePos
+	}
+	anchors := make([]msgAnchor, 0, len(rows))
+	var detachedByEvent map[id.EventID]int
+	for i := range rows {
+		if rows[i].Kind != chatRowMessage || rows[i].Msg == nil {
+			continue
+		}
+		rows[i].HasReceipts = true
+		m := rows[i].Msg
+		if !m.TimelinePos.IsZero() {
+			anchors = append(anchors, msgAnchor{rowIdx: i, pos: m.TimelinePos})
+		} else if !m.IsPending && m.EventID != "" {
+			if detachedByEvent == nil {
+				detachedByEvent = make(map[id.EventID]int)
+			}
+			detachedByEvent[m.EventID] = i
+		}
+	}
+	if len(src.ReadReceipts) == 0 || (len(anchors) == 0 && len(detachedByEvent) == 0) {
+		return
+	}
+	var maxWindowPos state.TimelinePos
+	if src.HasEndFooter {
+		for i := len(rawUnfiltered) - 1; i >= 0; i-- {
+			if m := rawUnfiltered[i]; m != nil && !m.TimelinePos.IsZero() {
+				maxWindowPos = m.TimelinePos
+				break
+			}
+		}
+	}
+	for _, rc := range src.ReadReceipts {
+		if rc.UserID == "" || rc.EventID == "" {
+			continue
+		}
+		targetRow := -1
+		if !rc.TimelinePos.IsZero() && len(anchors) > 0 {
+			if src.HasEndFooter && !maxWindowPos.IsZero() && rc.TimelinePos.After(maxWindowPos) {
+				continue
+			}
+			lo, hi := 0, len(anchors)
+			for lo < hi {
+				mid := lo + (hi-lo)/2
+				if anchors[mid].pos.After(rc.TimelinePos) {
+					hi = mid
+				} else {
+					lo = mid + 1
+				}
+			}
+			if lo > 0 {
+				targetRow = anchors[lo-1].rowIdx
+			}
+		} else if detachedByEvent != nil {
+			if idx, ok := detachedByEvent[rc.EventID]; ok {
+				targetRow = idx
+			}
+		}
+		if targetRow >= 0 {
+			rows[targetRow].Receipts = append(rows[targetRow].Receipts, rc)
+		}
+	}
+	for i := range rows {
+		if len(rows[i].Receipts) > 1 {
+			slices.SortFunc(rows[i].Receipts, func(a, b state.Receipt) int {
+				return cmp.Compare(string(a.UserID), string(b.UserID))
+			})
+		}
+	}
 }
 
 func buildChatAvatarSpans(rows []chatRow) []core.ListSpan {
@@ -693,6 +783,13 @@ func snapshotChatRow(r chatRow) chatRowSnapshot {
 		if r.Reply != nil {
 			reply := *r.Reply
 			snap.Msg.ReplyTo = &reply
+		}
+		if r.HasReceipts {
+			if len(r.Receipts) > 0 {
+				snap.Msg.Receipts = slices.Clone(r.Receipts)
+			} else {
+				snap.Msg.Receipts = nil
+			}
 		}
 	}
 	if len(r.StatusItems) > 0 {

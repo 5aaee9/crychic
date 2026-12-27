@@ -184,70 +184,74 @@ func TestApplyReceiptsSingleLatestPerUser(t *testing.T) {
 	t0 := time.Date(2026, 12, 6, 17, 28, 0, 0, time.UTC)
 
 	st.WithLock(func(s *state.Store) {
-		s.Account.UserID = "@aleksana:example.org"
+		s.Account.UserID = "@me:example.org"
 		for i := 0; i < 4; i++ {
 			s.UpsertMessageLocked(rid, &state.Message{
-				EventID:   id.EventID("$m" + string(rune('0'+i))),
-				RoomID:    rid,
-				Sender:    "@susky:example.org",
-				Timestamp: t0.Add(time.Duration(i) * time.Minute),
+				EventID:     id.EventID("$m" + string(rune('0'+i))),
+				RoomID:      rid,
+				TimelinePos: state.TimelinePos{Rank: 0, Seq: int64(i + 1)},
+				Sender:      "@alice:example.org",
+				Timestamp:   t0.Add(time.Duration(i) * time.Minute),
 			})
 		}
 
-		// Sync 1: susky reads $m1
+		// Sync 1: alice reads $m1
 		s.ApplyReceiptsLocked(rid, []state.Receipt{
-			{UserID: "@susky:example.org", EventID: "$m1", Timestamp: t0.Add(time.Minute)},
+			{UserID: "@alice:example.org", EventID: "$m1", Timestamp: t0.Add(time.Minute)},
 		})
-		// Sync 2: susky reads $m2, then $m3 (and our own receipt arrives on $m3)
+		// Sync 2: alice reads $m2, then $m3 (and our own receipt arrives on $m3)
 		s.ApplyReceiptsLocked(rid, []state.Receipt{
-			{UserID: "@susky:example.org", EventID: "$m2", Timestamp: t0.Add(2 * time.Minute)},
+			{UserID: "@alice:example.org", EventID: "$m2", Timestamp: t0.Add(2 * time.Minute)},
 		})
 		s.ApplyReceiptsLocked(rid, []state.Receipt{
-			{UserID: "@susky:example.org", EventID: "$m3", Timestamp: t0.Add(3 * time.Minute)},
-			{UserID: "@aleksana:example.org", EventID: "$m3", Timestamp: t0.Add(3 * time.Minute)},
-		})
-
-		// Pagination brings an older receipt for susky on $m0: must NOT pull susky backward.
-		s.ApplyReceiptsLocked(rid, []state.Receipt{
-			{UserID: "@susky:example.org", EventID: "$m0", Timestamp: t0},
+			{UserID: "@alice:example.org", EventID: "$m3", Timestamp: t0.Add(3 * time.Minute)},
+			{UserID: "@me:example.org", EventID: "$m3", Timestamp: t0.Add(3 * time.Minute)},
 		})
 
-		// Multi-member room: bob reads $m2, carol also reads $m2 in a separate batch,
-		// then bob advances to $m3 (carol must stay on $m2, susky must stay on $m3).
+		// Pagination brings an older receipt for alice on $m0: must NOT pull alice backward.
+		revBefore := s.ReceiptsRev[rid]
+		s.ApplyReceiptsLocked(rid, []state.Receipt{
+			{UserID: "@alice:example.org", EventID: "$m0", TimelinePos: state.TimelinePos{Rank: 0, Seq: 1}, Timestamp: t0},
+		})
+		if s.ReceiptsRev[rid] != revBefore {
+			t.Fatalf("older receipt bumped ReceiptsRev from %d to %d", revBefore, s.ReceiptsRev[rid])
+		}
+
+		// An unknown/unpersisted event (zero TimelinePos) with a newer timestamp must NOT
+		// overwrite alice's resolved receipt.
+		s.ApplyReceiptsLocked(rid, []state.Receipt{
+			{UserID: "@alice:example.org", EventID: "$unknown", Timestamp: t0.Add(10 * time.Minute)},
+		})
+		if got := s.ReadReceipts[rid]["@alice:example.org"]; got.EventID != "$m3" || got.TimelinePos.Seq != 4 {
+			t.Fatalf("unknown receipt overwrote alice: got %+v, want $m3 seq=4", got)
+		}
+
+		// A hidden event with a resolved TimelinePos after $m3 advances alice monotonically.
+		s.ApplyReceiptsLocked(rid, []state.Receipt{
+			{UserID: "@alice:example.org", EventID: "$react", TimelinePos: state.TimelinePos{Rank: 0, Seq: 5}, Timestamp: t0.Add(4 * time.Minute)},
+		})
+
+		// Multi-member room: bob and carol read $m2, then bob advances to $m3.
 		s.ApplyReceiptsLocked(rid, []state.Receipt{
 			{UserID: "@bob:example.org", EventID: "$m2", Timestamp: t0.Add(2 * time.Minute)},
-		})
-		s.ApplyReceiptsLocked(rid, []state.Receipt{
 			{UserID: "@carol:example.org", EventID: "$m2", Timestamp: t0.Add(2 * time.Minute)},
 		})
-		if got := len(s.Timelines[rid][2].Receipts); got != 2 {
-			t.Fatalf("$m2 receipts = %d, want 2 (bob + carol)", got)
-		}
 		s.ApplyReceiptsLocked(rid, []state.Receipt{
 			{UserID: "@bob:example.org", EventID: "$m3", Timestamp: t0.Add(3 * time.Minute)},
 		})
 
-		// Final check: each user appears at most once across the entire timeline.
-		seen := make(map[id.UserID]id.EventID)
-		for _, msg := range s.Timelines[rid] {
-			for _, rc := range msg.Receipts {
-				if prevEvt, dup := seen[rc.UserID]; dup {
-					t.Fatalf("user %s appeared on multiple messages: %s and %s", rc.UserID, prevEvt, msg.EventID)
-				}
-				seen[rc.UserID] = msg.EventID
-			}
+		roomMap := s.ReadReceipts[rid]
+		if got := roomMap["@alice:example.org"]; got.EventID != "$react" || got.TimelinePos.Seq != 5 {
+			t.Fatalf("alice receipt = %+v, want $react seq=5", got)
 		}
-		if seen["@susky:example.org"] != "$m3" {
-			t.Fatalf("susky receipt = %s, want $m3", seen["@susky:example.org"])
+		if got := roomMap["@bob:example.org"]; got.EventID != "$m3" || got.TimelinePos.Seq != 4 {
+			t.Fatalf("bob receipt = %+v, want $m3 seq=4", got)
 		}
-		if seen["@bob:example.org"] != "$m3" {
-			t.Fatalf("bob receipt = %s, want $m3", seen["@bob:example.org"])
+		if got := roomMap["@carol:example.org"]; got.EventID != "$m2" || got.TimelinePos.Seq != 3 {
+			t.Fatalf("carol receipt = %+v, want $m2 seq=3", got)
 		}
-		if seen["@carol:example.org"] != "$m2" {
-			t.Fatalf("carol receipt = %s, want $m2", seen["@carol:example.org"])
-		}
-		if _, hasSelf := seen["@aleksana:example.org"]; hasSelf {
-			t.Fatalf("own user receipt should not be shown on timeline")
+		if _, hasSelf := roomMap["@me:example.org"]; hasSelf {
+			t.Fatalf("own user receipt should not be stored in ReadReceipts")
 		}
 	})
 }

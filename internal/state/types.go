@@ -506,13 +506,14 @@ type PinnedMessage struct {
 
 // Receipt represents a user's latest read receipt on an event.
 type Receipt struct {
-	UserID     id.UserID
-	EventID    id.EventID
-	Timestamp  time.Time
-	Display    string
-	Abbr       string
-	AvatarMXC  id.ContentURIString
-	ColorIndex int
+	UserID      id.UserID
+	EventID     id.EventID
+	TimelinePos TimelinePos
+	Timestamp   time.Time
+	Display     string
+	Abbr        string
+	AvatarMXC   id.ContentURIString
+	ColorIndex  int
 }
 
 // ReadPosition records the user's last read message and optional scrolled-up

@@ -382,6 +382,7 @@ func (s *Service) dropLeftRoomsLocked(st *state.Store, syncEvt *jsoncmd.SyncComp
 		delete(st.MembersRev, rid)
 		delete(st.Typing, rid)
 		delete(st.ReadReceipts, rid)
+		delete(st.ReceiptsRev, rid)
 		if !archived[rid] {
 			delete(st.LeftRooms, rid)
 			delete(st.ReadPositions, rid)

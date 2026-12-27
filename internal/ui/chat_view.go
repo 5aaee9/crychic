@@ -92,6 +92,7 @@ type chatSourceStamp struct {
 	hasMoreOlder        bool
 	hasEndFooter        bool
 	threadsRev          uint64
+	receiptsRev         uint64
 }
 
 func stampFromSource(src chatTimelineSource) chatSourceStamp {
@@ -106,6 +107,7 @@ func stampFromSource(src chatTimelineSource) chatSourceStamp {
 		rawLen:              len(src.Raw),
 		hasMoreOlder:        src.HasMoreOlder,
 		hasEndFooter:        src.HasEndFooter,
+		receiptsRev:         src.ReceiptsRev,
 	}
 }
 
@@ -727,6 +729,8 @@ func readRoomSourceLocked(st *state.Store, rid id.RoomID) (chatTimelineSource, c
 	if rid == "" || st == nil {
 		return src, stampFromSource(src)
 	}
+	src.HasReadReceipts = len(st.ReadReceipts[rid]) > 0 || st.ReceiptsRev[rid] > 0
+	src.ReceiptsRev = st.ReceiptsRev[rid]
 	if ft := st.FocusedTimelines[rid]; ft != nil {
 		src.FocusedSession = ft.Session
 		src.FocusTargetID = ft.TargetEventID
@@ -752,6 +756,9 @@ func (src *chatTimelineSource) snapshotLocked(st *state.Store, messages []*state
 	src.Raw = slices.Clone(messages)
 	src.Threads = maps.Clone(st.Threads[src.RoomID])
 	src.ThreadUnread = maps.Clone(st.ThreadUnread[src.RoomID])
+	if src.HasReadReceipts {
+		src.ReadReceipts = maps.Clone(st.ReadReceipts[src.RoomID])
+	}
 }
 
 // SyncFromStore is the single reactive entry point driven by App.selectedRoom

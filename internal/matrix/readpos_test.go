@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix"
@@ -201,18 +202,36 @@ func TestApplyReceiptsLockedHandlesPrivateReceipts(t *testing.T) {
 
 	st := state.NewStore()
 	st.Account.UserID = ownUser
-	st.Timelines[roomID] = []*state.Message{{EventID: evtID, Sender: otherUser, Body: "hi"}}
+	st.Timelines[roomID] = []*state.Message{{
+		EventID:     evtID,
+		TimelinePos: state.TimelinePos{Rank: 0, Seq: 1},
+		Sender:      otherUser,
+		Body:        "hi",
+	}}
 
-	svc := &Service{roomState: testRoomState(nil)}
+	svc := &Service{store: st, roomState: testRoomState(nil)}
 	svc.applyReceiptsLocked(st, roomID, map[id.EventID][]*database.Receipt{
 		evtID: {
-			{UserID: ownUser, EventID: evtID, ReceiptType: event.ReceiptTypeReadPrivate, Timestamp: jsontime.UnixMilliNow()},
-			{UserID: otherUser, EventID: evtID, ReceiptType: event.ReceiptTypeRead, Timestamp: jsontime.UnixMilliNow()},
+			{UserID: ownUser, EventID: evtID, ReceiptType: event.ReceiptTypeReadPrivate, Timestamp: jsontime.UnixMilliNow(), TimelinePos: database.TimelinePos{Rank: 0, Seq: 1}},
+			{UserID: otherUser, EventID: evtID, ReceiptType: event.ReceiptTypeRead, Timestamp: jsontime.UnixMilliNow(), TimelinePos: database.TimelinePos{Rank: 0, Seq: 1}},
 		},
 	})
 
-	receipts := st.Timelines[roomID][0].Receipts
-	if len(receipts) != 1 || receipts[0].UserID != otherUser {
-		t.Fatalf("timeline receipts = %+v, want only %s", receipts, otherUser)
+	roomMap := st.ReadReceipts[roomID]
+	if len(roomMap) != 1 || roomMap[otherUser].EventID != evtID || roomMap[otherUser].TimelinePos != (state.TimelinePos{Rank: 0, Seq: 1}) {
+		t.Fatalf("store receipts = %+v, want only %s@%s", roomMap, otherUser, evtID)
+	}
+
+	// Chunk rank rebalance must remap ReadReceipts and bump ReceiptsRev.
+	revBefore := st.ReceiptsRev[roomID]
+	svc.applyTimelineRebalanced(&jsoncmd.TimelineRebalanced{
+		RoomID:  roomID,
+		RankMap: map[int64]int64{0: 10},
+	})
+	if got := st.ReadReceipts[roomID][otherUser].TimelinePos; got != (state.TimelinePos{Rank: 10, Seq: 1}) {
+		t.Fatalf("rebalanced receipt pos = %+v, want {10 1}", got)
+	}
+	if st.ReceiptsRev[roomID] <= revBefore {
+		t.Fatalf("ReceiptsRev did not advance after rebalance: %d -> %d", revBefore, st.ReceiptsRev[roomID])
 	}
 }
