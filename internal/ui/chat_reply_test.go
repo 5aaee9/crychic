@@ -120,3 +120,52 @@ func TestReplyAndEditIndicatorsRenderRichText(t *testing.T) {
 	}
 	app.Find(`label:"Jump to edited message" >> label:":spin:"`)
 }
+
+func TestNavigationPillsHideWhileReplyingOrEditingWithKeyboard(t *testing.T) {
+	a, app, _, _, msgs := newJumpBackTestApp(t, 60, 420, 760, nil)
+	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: 0})
+	app.Advance(0)
+	if len(app.Query("id:chat-new-messages-pill")) == 0 {
+		t.Fatal("expected Go to bottom pill when scrolled away from bottom")
+	}
+
+	// Opening the system keyboard alone keeps the navigation pill visible.
+	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US", KeyboardHeight: 280}
+	app.SetEnvironment(env)
+	app.Advance(0)
+	if len(app.Query("id:chat-new-messages-pill")) == 0 {
+		t.Fatal("expected Go to bottom pill to stay visible when keyboard is open without reply/edit")
+	}
+
+	// Replying while the keyboard is open hides the navigation pills.
+	a.startReplyToMessage(a.composer, msgs[5])
+	app.Advance(0)
+	if len(app.Query("id:chat-new-messages-pill")) != 0 {
+		t.Fatal("expected navigation pill to hide while replying with keyboard open")
+	}
+
+	// Closing the keyboard brings the navigation pill back even while reply is active.
+	env.KeyboardHeight = 0
+	app.SetEnvironment(env)
+	app.Advance(0)
+	if len(app.Query("id:chat-new-messages-pill")) == 0 {
+		t.Fatal("expected navigation pill to return once keyboard closes")
+	}
+
+	// Editing while the keyboard is open also hides the navigation pills.
+	a.composer.replyTo.Set(nil)
+	a.composer.editing.Set(&state.EditRef{EventID: msgs[5].EventID, RoomID: msgs[5].RoomID, OrigBody: msgs[5].Body})
+	env.KeyboardHeight = 280
+	app.SetEnvironment(env)
+	app.Advance(0)
+	if len(app.Query("id:chat-new-messages-pill")) != 0 {
+		t.Fatal("expected navigation pill to hide while editing with keyboard open")
+	}
+
+	// Clearing the edit target restores the navigation pill.
+	a.composer.editing.Set(nil)
+	app.Advance(0)
+	if len(app.Query("id:chat-new-messages-pill")) == 0 {
+		t.Fatal("expected navigation pill to return once edit is cleared")
+	}
+}

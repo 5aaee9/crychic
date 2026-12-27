@@ -1079,7 +1079,12 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 	// its new messages, as the room list badge does.
 	bottomUsesAccent := func() bool { return hasUnread() && !hasMentions() && newMessagesNotify() }
 	return core.Show{
-		When: func() bool { return a.chatView.CanJumpBack() || hasMentions() || showBottomPill() },
+		When: func() bool {
+			if a.hasComposerTarget() && cx.Env().KeyboardHeight() > 0 {
+				return false
+			}
+			return a.chatView.CanJumpBack() || hasMentions() || showBottomPill()
+		},
 		Then: func(pillCx *core.Scope) core.Node {
 			return core.View{
 				StyleFunc: func() core.Style {
