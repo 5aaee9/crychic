@@ -176,9 +176,10 @@ type App struct {
 	notifications           notificationTracker
 	selection               messageSelection
 	// batchDelete counts the redactions of a running multi-message delete.
-	batchDelete  *core.Signal[batchDeleteProgress]
-	exportJob    *core.Signal[*messageExportJob]
-	fileDragOver *core.Signal[bool]
+	batchDelete          *core.Signal[batchDeleteProgress]
+	exportJob            *core.Signal[*messageExportJob]
+	fileDragOver         *core.Signal[bool]
+	pendingIncomingShare *core.Signal[*incomingShareRequest]
 
 	// dismissedPins holds the newest pin of each room whose pin bar is hidden.
 	dismissedPins *keyedValues[accountRoomKey, id.EventID]
@@ -1135,6 +1136,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.modalRev = core.NewSignal[uint64](cx, 0)
 	a.imagePackUploads = core.NewSignalFunc[map[imagePackUploadKey]*imagePackUpload](cx, nil, nil)
 	a.modalState = newModalState(cx)
+	a.initIncomingShare(cx)
 	a.installApplicationMenu(cx)
 
 	windowTitle := core.NewMemo(cx, a.windowTitle)

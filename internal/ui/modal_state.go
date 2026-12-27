@@ -53,10 +53,11 @@ type modalState struct {
 	logoutAllOpen *core.Signal[bool]
 	deleteTarget  *core.Signal[*state.Message]
 	// endPollTarget is the poll whose end is being confirmed.
-	endPollTarget    *core.Signal[*state.Message]
-	forwardTarget    *core.Signal[*forwardRequest]
-	leaveRoomTarget  *core.Signal[id.RoomID]
-	forgetRoomTarget *core.Signal[id.RoomID]
+	endPollTarget       *core.Signal[*state.Message]
+	forwardTarget       *core.Signal[*forwardRequest]
+	incomingShareTarget *core.Signal[*incomingShareRequest]
+	leaveRoomTarget     *core.Signal[id.RoomID]
+	forgetRoomTarget    *core.Signal[id.RoomID]
 	// removeSpaceChildTarget is the room the Remove from Space dialog asks about.
 	removeSpaceChildTarget *core.Signal[spaceChildRemoval]
 	sendLaterTarget        *core.Signal[*sendLaterRequest]
@@ -129,6 +130,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.deleteTarget = core.NewSignal[*state.Message](cx, nil)
 	a.endPollTarget = core.NewSignal[*state.Message](cx, nil)
 	a.forwardTarget = core.NewSignal[*forwardRequest](cx, nil)
+	a.incomingShareTarget = core.NewSignal[*incomingShareRequest](cx, nil)
 	a.leaveRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.forgetRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.removeSpaceChildTarget = core.NewSignal(cx, spaceChildRemoval{})
@@ -234,6 +236,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.deleteMessageDialog(cx),
 		a.endPollDialog(cx),
 		a.forwardDialog(cx),
+		a.incomingShareDialog(cx),
 		a.messagePropertiesDialog(cx),
 		a.userPropertiesDialog(cx),
 		a.stateChangeDialog(cx),

@@ -2609,6 +2609,18 @@ modalShareButton:
 modalSharedTo:
   message: "Sent to {room}"
   description: Toast after sharing a file to a chat room; room is the room name.
+modalShareToTitle:
+  message: Share to
+  description: Title of the room picker dialog when receiving content shared from another app.
+modalShareToButton:
+  message: Share
+  description: Primary button in the room picker dialog when receiving content shared from another app.
+modalShareFileCount:
+  message: "{count, plural, one {# file} other {# files}}"
+  description: Preview summary in the share picker when receiving multiple shared files.
+modalShareSignInRequired:
+  message: Sign in to share to a room
+  description: Toast shown when content is shared to the app while signed out.
 modalMsgPropsTitle: Message Properties
 modalUserPropsTitle: User Properties
 modalEventID: Event ID

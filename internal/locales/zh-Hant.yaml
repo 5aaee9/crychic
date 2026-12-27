@@ -2338,6 +2338,10 @@ modalShareSchemeTitle: 分享配色方案
 modalShareNoRooms: 沒有可以分享到的房間
 modalShareButton: 傳送
 modalSharedTo: "已傳送至 {room}"
+modalShareToTitle: 分享至
+modalShareToButton: 分享
+modalShareFileCount: "{count, plural, other {# 個檔案}}"
+modalShareSignInRequired: 請先登入再分享至房間。
 modalMsgPropsTitle: 訊息屬性
 modalUserPropsTitle: 使用者屬性
 modalEventID: 事件 ID

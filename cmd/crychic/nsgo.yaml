@@ -8,6 +8,7 @@ icon:
     background: "#fdf8ee"
     monochrome: ../../assets/logo/android/crychic_monochrome.png
 apple:
+  share_types: [public.url, public.plain-text, public.image, public.movie, public.audio, public.data]
   info:
     # Localized by the catalogs' message of the same key.
     NSCameraUsageDescription: Crychic uses the camera for video calls, for scanning QR codes and for taking photos to send.
@@ -22,6 +23,8 @@ android:
   # Crychic ISO-DEP HCE AID for tap-to-share and verify (F0 + "CRYCHIC" + 0x01).
   nfc_hce_aids:
     - F04352594348494301
+  # Accept text, images, media, and files from the Android share sheet.
+  share_types: ['*/*']
   # Voice messages record through the runtime's microphone service; without it microphone.Supported reports false.
   recording: true
   # Backups would carry the message databases off the device.

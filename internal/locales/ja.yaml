@@ -2336,6 +2336,10 @@ modalShareSchemeTitle: カラースキームの共有
 modalShareNoRooms: 共有先のルームがありません
 modalShareButton: 送信
 modalSharedTo: "{room} に送信しました"
+modalShareToTitle: 共有先
+modalShareToButton: 共有
+modalShareFileCount: "{count, plural, other {# 件のファイル}}"
+modalShareSignInRequired: ルームに共有するにはログインしてください。
 modalMsgPropsTitle: メッセージのプロパティ
 modalUserPropsTitle: ユーザーのプロパティ
 modalEventID: イベント ID
