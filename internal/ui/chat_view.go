@@ -1664,6 +1664,7 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	}
 
 	v.mu.Lock()
+	prevViewportH := v.viewportH
 	v.viewportW = b.Size.Width
 	v.viewportH = b.Size.Height
 	v.viewportReady = true
@@ -1725,6 +1726,26 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	gen := v.roomGen
 	rid := v.roomID
 	model := v.model
+	var reachedBottom bool
+	if !pendingRestore && v.restored && v.hasPlatformScroll && prevViewportH > 0 && b.Size.Height > prevViewportH+0.5 &&
+		v.mode == chatModeFreeScroll && v.focusedSession == 0 && v.motion == 0 && v.contentH > 0 {
+		nextY := v.scrollY + composerShift
+		if composerScrollTo != nil {
+			nextY = *composerScrollTo
+		}
+		if nextY < 0 {
+			nextY = 0
+		}
+		if maxY := max(core.Points(0), v.contentH-b.Size.Height); nextY > maxY {
+			nextY = maxY
+		}
+		if v.contentH-b.Size.Height-nextY <= chatAtBottomThreshold {
+			v.mode = chatModeFollowBottom
+			v.belowPushed = 0
+			v.clearJumpBackLocked()
+			reachedBottom = true
+		}
+	}
 	v.mu.Unlock()
 
 	if vwSig != nil && vwSig.GetUntracked() != b.Size.Width {
@@ -1745,6 +1766,37 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 		v.mu.Unlock()
 		v.ref.ScrollBy(core.Point{Y: composerShift})
 	}
+	if reachedBottom {
+		v.syncAwayFromBottom()
+		v.markReadAtBottom(cx, rid)
+	}
+}
+
+// ReleaseReadingPosition lets a restored reading position scroll freely when
+// the user raises the composer (keyboard or emoji panel).
+func (v *chatView) ReleaseReadingPosition() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.mode == chatModePinned {
+		v.mode = chatModeFreeScroll
+		v.belowPushed = 0
+	}
+}
+
+// markReadAtBottom marks the focused room read after a layout change brings
+// its newest message into view.
+func (v *chatView) markReadAtBottom(cx *core.Scope, roomID id.RoomID) {
+	v.syncJumpBackTop()
+	if !v.isChatFocused(cx, roomID) {
+		return
+	}
+	v.mu.Lock()
+	var latest *state.Message
+	if v.roomID == roomID && v.model != nil {
+		latest = v.model.LatestReal
+	}
+	v.mu.Unlock()
+	v.markRoomReadUpTo(roomID, latest, true)
 }
 
 func (v *chatView) belowTimelineHeight() (core.Points, bool) {
