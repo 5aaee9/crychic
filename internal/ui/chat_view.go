@@ -2059,6 +2059,9 @@ func (v *chatView) PageScroll(cx *core.Scope, dir int) {
 	if vpH <= 0 {
 		return
 	}
+	if v.host != nil {
+		v.host.clearMessageSelectionPress()
+	}
 	v.ref.ScrollTo(core.Point{Y: target}, animated)
 }
 
@@ -2134,6 +2137,9 @@ func (v *chatView) ScrollToIndexAt(rowIdx int, viewPos float32, viewOffset core.
 	if v.dayPill != nil {
 		v.dayPill.Hide()
 	}
+	if v.host != nil {
+		v.host.clearMessageSelectionPress()
+	}
 	if !ghostSnap.Active {
 		v.cancelJumpSlide()
 	}
@@ -2171,6 +2177,9 @@ func (v *chatView) ScrollToEnd(animated, followOnSettle bool) {
 
 	if v.dayPill != nil {
 		v.dayPill.Hide()
+	}
+	if v.host != nil {
+		v.host.clearMessageSelectionPress()
 	}
 	if !ghostSnap.Active {
 		v.cancelJumpSlide()
