@@ -1709,7 +1709,7 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	v.viewportReady = true
 	vwSig := v.viewportWidth
 	var composerShift core.Points
-	var composerScrollTo *core.Points
+	var modeChanged bool
 	if hasBelow {
 		if v.hasBelowH && v.restored && v.motion == 0 {
 			delta := below - v.belowH
@@ -1739,10 +1739,12 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 										nudge = maxNudge
 									}
 								}
-								desired := v.scrollY + nudge
-								composerScrollTo = &desired
+								composerShift = nudge
 								v.belowPushed += nudge
-								v.mode = chatModeFreeScroll
+								if v.mode != chatModeFreeScroll {
+									v.mode = chatModeFreeScroll
+									modeChanged = true
+								}
 							}
 						}
 					}
@@ -1769,9 +1771,6 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	if !pendingRestore && v.restored && v.hasPlatformScroll && prevViewportH > 0 && b.Size.Height > prevViewportH+0.5 &&
 		v.mode == chatModeFreeScroll && v.focusedSession == 0 && v.motion == 0 && v.contentH > 0 {
 		nextY := v.scrollY + composerShift
-		if composerScrollTo != nil {
-			nextY = *composerScrollTo
-		}
 		if nextY < 0 {
 			nextY = 0
 		}
@@ -1794,20 +1793,16 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 		v.installAndRestore(cx, gen, rid, model)
 		return
 	}
-	if composerScrollTo != nil {
-		v.mu.Lock()
-		v.programScrollPending = true
-		v.mu.Unlock()
-		v.syncAwayFromBottom()
-		v.ref.ScrollTo(core.Point{Y: *composerScrollTo}, false)
-	} else if composerShift != 0 {
+	if composerShift != 0 {
 		v.mu.Lock()
 		v.programScrollPending = true
 		v.mu.Unlock()
 		v.ref.ScrollBy(core.Point{Y: composerShift})
 	}
-	if reachedBottom {
+	if modeChanged || reachedBottom {
 		v.syncAwayFromBottom()
+	}
+	if reachedBottom {
 		v.markReadAtBottom(cx, rid)
 	}
 }

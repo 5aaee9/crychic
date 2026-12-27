@@ -397,6 +397,38 @@ func TestReplyKeyboardKeepsOccludedMessageVisible(t *testing.T) {
 	}
 }
 
+func TestReplyKeyboardRaisesLastMessageAtBottom(t *testing.T) {
+	a, app, msgs, env := newMobileReplyResizeApp(t)
+	last := msgs[len(msgs)-1]
+	y0, _, _ := a.chatView.Metrics()
+
+	// Reply to the very last message while at the bottom and open the keyboard:
+	// the last message must rise cleanly above the reply banner + keyboard.
+	a.startReplyToMessage(a.composer, last)
+	app.Advance(0)
+	env.KeyboardHeight = 350
+	app.SetEnvironment(env)
+	app.Settle()
+
+	y1, _, vpH1 := a.chatView.Metrics()
+	if y1 <= y0+200 {
+		t.Fatalf("expected last message to be pushed up with keyboard: scrollY %v -> %v", y0, y1)
+	}
+	top, bot, ok := rowScreenSpan(a, last.EventID)
+	if !ok || top < 0 || bot > vpH1+1 {
+		t.Fatalf("last message not kept above reply banner + keyboard: span=[%v,%v] vpH=%v", top, bot, vpH1)
+	}
+
+	env.KeyboardHeight = 0
+	app.SetEnvironment(env)
+	app.Settle()
+	a.composer.replyTo.Set(nil)
+	app.Settle()
+	if gap := chatBottomGap(a); gap != 0 || !a.chatView.IsFollowingBottom() {
+		t.Fatalf("expected timeline back at bottom after closing keyboard and reply: gap=%v following=%v", gap, a.chatView.IsFollowingBottom())
+	}
+}
+
 // A room reopened at its saved reading position is still held there when the
 // user starts writing, yet the keyboard pushes it up like any timeline.
 func TestKeyboardPushesRestoredReadingPosition(t *testing.T) {
