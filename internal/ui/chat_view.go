@@ -242,6 +242,8 @@ type chatView struct {
 	hasMoreOlderSig   *core.Signal[bool]
 	hasEndFooterSig   *core.Signal[bool]
 	focusedSig        *core.Signal[bool]
+	followPausedSig   *core.Signal[bool]
+	followPauseGen    uint64
 	awayFromBottomSig *core.Signal[bool]
 	restoredSig       *core.Signal[bool]
 	jumpBackTopSig    *core.Signal[chatJumpBackTop]
@@ -318,6 +320,7 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.hasMoreOlderSig = core.NewSignal(cx, false)
 	v.hasEndFooterSig = core.NewSignal(cx, false)
 	v.focusedSig = core.NewSignal(cx, false)
+	v.followPausedSig = core.NewSignal(cx, false)
 	v.awayFromBottomSig = core.NewSignal(cx, false)
 	v.restoredSig = core.NewSignal(cx, true)
 	v.jumpBackTopSig = core.NewSignal(cx, chatJumpBackTop{})
@@ -410,6 +413,47 @@ func (v *chatView) IsFocused() bool {
 		return false
 	}
 	return v.focusedSig.Get()
+}
+
+// ShouldFollowEnd reports whether core.List should automatically follow its
+// end when content grows. Paused while viewing a focused history window or
+// briefly when expanding an inline row (such as a collapsed status group) so
+// the expanded header stays in place.
+func (v *chatView) ShouldFollowEnd() bool {
+	if v.IsFocused() {
+		return false
+	}
+	if v.followPausedSig != nil && v.followPausedSig.Get() {
+		return false
+	}
+	return true
+}
+
+// PauseFollowForExpansion temporarily suppresses List.FollowEnd across the
+// layout commit that expands a collapsed row so the header stays under the
+// user's tap instead of scrolling downward to the bottom.
+func (v *chatView) PauseFollowForExpansion() {
+	v.mu.Lock()
+	cx := v.bindCx
+	sig := v.followPausedSig
+	v.followPauseGen++
+	gen := v.followPauseGen
+	v.mu.Unlock()
+	if sig == nil {
+		return
+	}
+	sig.Set(true)
+	if cx == nil {
+		return
+	}
+	cx.AfterFunc(80*time.Millisecond, func() {
+		v.mu.Lock()
+		same := v.followPauseGen == gen
+		v.mu.Unlock()
+		if same {
+			sig.Set(false)
+		}
+	})
 }
 
 func (v *chatView) IsAwayFromBottom() bool {

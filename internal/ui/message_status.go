@@ -327,7 +327,12 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 								TestID:    "status-group-toggle",
 								Role:      core.RoleButton,
 								LabelFunc: func() string { return locales.MsgExpandRoomUpdates(cCx) },
-								OnPress:   func(core.PressEvent) { expanded.Set(true) },
+								OnPress: func(core.PressEvent) {
+									if a.chatView != nil {
+										a.chatView.PauseFollowForExpansion()
+									}
+									expanded.Set(true)
+								},
 								StyleFunc: func() core.Style {
 									p := a.roles()
 									return core.Style{
