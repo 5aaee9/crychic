@@ -4,6 +4,9 @@
 package ui
 
 import (
+	"context"
+	"image"
+	"os"
 	"strconv"
 	"strings"
 
@@ -23,6 +26,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/media"
+	"crychic/internal/mediacodec"
 	"crychic/internal/mxhtml"
 	"crychic/internal/state"
 )
@@ -313,6 +317,9 @@ const (
 	// previewThumbMaxBytes caps downloading an un-thumbnailed encrypted upload
 	// or sticker just to show a tiny inline preview.
 	previewThumbMaxBytes = 2 << 20
+	// localPreviewThumbMaxBytes bounds reading a local shared image from disk
+	// to decode an inline preview thumbnail.
+	localPreviewThumbMaxBytes = 32 << 20
 )
 
 // previewThumbMediaRef converts a PreviewThumb into a budgeted media.Ref.
@@ -378,10 +385,6 @@ type inlinePreviewThumb struct {
 }
 
 func (e inlinePreviewThumb) Render(cx *core.Scope) core.Node {
-	picture := e.app.trackMedia(cx, func() media.Ref {
-		ref, _ := previewThumbMediaRef(e.thumb)
-		return ref
-	}, nil)
 	fit := core.Cover
 	if e.thumb.IsSticker {
 		fit = core.Contain
@@ -394,6 +397,48 @@ func (e inlinePreviewThumb) Render(cx *core.Scope) core.Node {
 				return core.Style{FontSize: iconSize(), Color: e.app.roles().TextMuted}
 			},
 		}
+	}
+	var content core.Node
+	if e.thumb.LocalPath != "" {
+		path := e.thumb.LocalPath
+		decoded := core.NewResource(cx, func() (string, bool) { return path, path != "" }, func(ctx context.Context, p string, _ core.ResourceInfo) (*image.RGBA, error) {
+			st, err := os.Stat(p)
+			if err != nil || st.Size() <= 0 || st.Size() > localPreviewThumbMaxBytes {
+				return nil, err
+			}
+			raw, err := os.ReadFile(p)
+			if err != nil {
+				return nil, err
+			}
+			return mediacodec.Decode(ctx, raw, previewThumbMaxEdge)
+		})
+		content = core.Show{
+			When: func() bool { rgba, ok := decoded.Get(); return ok && rgba != nil },
+			Then: func(*core.Scope) core.Node {
+				return core.Image{
+					SourceFunc: func() core.ImageSource {
+						if rgba, ok := decoded.Get(); ok && rgba != nil {
+							return core.ImageSource{Pixels: rgba, Version: 1, Frozen: true}
+						}
+						return core.ImageSource{}
+					},
+					ResizeMode: fit,
+					Style:      fillBox,
+				}
+			},
+			Else: placeholder,
+		}
+	} else {
+		picture := e.app.trackMedia(cx, func() media.Ref {
+			ref, _ := previewThumbMediaRef(e.thumb)
+			return ref
+		}, nil)
+		content = picture.View(mediaViewSpec{
+			Fit:         fit,
+			Style:       fillBox,
+			Failed:      e.app.mediaFailedIconFunc(iconSize),
+			Placeholder: placeholder,
+		})
 	}
 	return core.View{
 		TestID: "preview-inline-thumb",
@@ -412,14 +457,7 @@ func (e inlinePreviewThumb) Render(cx *core.Scope) core.Node {
 			}
 			return st
 		},
-		Children: []core.Node{
-			picture.View(mediaViewSpec{
-				Fit:         fit,
-				Style:       fillBox,
-				Failed:      e.app.mediaFailedIconFunc(iconSize),
-				Placeholder: placeholder,
-			}),
-		},
+		Children: []core.Node{content},
 	}
 }
 
@@ -689,6 +727,19 @@ func flattenDocument(doc textview.Document) textview.Document {
 		return textview.Document{}
 	}
 	return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: out}}}
+}
+
+// markdownPreviewDocument flattens plain/Markdown text (with raw HTML disabled)
+// into a single-paragraph rich-text preview, for surfaces such as incoming share.
+func markdownPreviewDocument(text string, bg, fg core.Color) textview.Document {
+	if strings.TrimSpace(text) == "" {
+		return textview.Document{}
+	}
+	doc := flattenDocument(readableDocumentColors(displayDocument(textview.ParseWith(text, textview.Options{NoHTML: true})), bg, fg))
+	if len(doc.Blocks) > 0 {
+		return doc
+	}
+	return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: []textview.Inline{textview.Text{Text: strings.Join(strings.Fields(text), " ")}}}}}
 }
 
 // richPreviewDocument flattens Matrix formattedHTML into a single-paragraph

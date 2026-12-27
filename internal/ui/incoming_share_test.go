@@ -80,8 +80,9 @@ func TestIncomingShareTextAndFilePopulatesComposer(t *testing.T) {
 		return app.Exists("id:share-room-list >> text:There")
 	})
 
-	requireTexts(t, app, "Share to", "shared.png", "Here", "#there:example.org")
-	app.Find("id:share-incoming-preview")
+	requireTexts(t, app, "Share to", "Here", "#there:example.org")
+	app.Find("id:share-incoming-preview >> id:preview-inline-thumb")
+	app.Find("id:share-incoming-preview >> text:Photo Title")
 	for _, hidden := range []string{"Locked", "Some Space"} {
 		if app.Exists("id:share-room-list >> text:" + hidden) {
 			t.Fatalf("%q must not be listed", hidden)

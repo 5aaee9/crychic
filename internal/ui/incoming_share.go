@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/mobile"
@@ -103,13 +104,6 @@ func (req *incomingShareRequest) allImages() bool {
 	return true
 }
 
-func (req *incomingShareRequest) singleLineText() string {
-	if req == nil || req.Text == "" {
-		return ""
-	}
-	return strings.Join(strings.Fields(req.Text), " ")
-}
-
 func (a *App) initIncomingShare(cx *core.Scope) {
 	a.pendingIncomingShare = core.NewSignal[*incomingShareRequest](cx, nil)
 	mobile.OnShared(cx, func(items []mobile.SharedItem) {
@@ -182,28 +176,32 @@ func (a *App) applyIncomingShare(cx *core.Scope, to id.RoomID, req *incomingShar
 	}
 }
 
-func (a *App) incomingShareDialog(cx *core.Scope) core.Node {
-	inc := func() *incomingShareRequest { return a.incomingShareTarget.Get() }
-	primaryText := func() string {
-		r := inc()
-		if r == nil {
-			return ""
+func (req *incomingShareRequest) localImageThumbs() []state.PreviewThumb {
+	if req == nil || len(req.Files) == 0 {
+		return nil
+	}
+	var out []state.PreviewThumb
+	for _, f := range req.Files {
+		if len(out) >= state.MaxPreviewThumbs {
+			break
 		}
-		switch len(r.Files) {
-		case 0:
-			return r.singleLineText()
-		case 1:
-			return r.Files[0].Name
-		default:
-			return locales.ModalShareFileCount(cx, len(r.Files))
+		if f.Path != "" && strings.HasPrefix(strings.ToLower(f.MIME), "image/") {
+			out = append(out, state.PreviewThumb{LocalPath: f.Path, MIME: f.MIME, Size: f.Size})
 		}
 	}
-	secondaryText := func() string {
-		r := inc()
+	return out
+}
+
+func (a *App) incomingShareDialog(cx *core.Scope) core.Node {
+	inc := func() *incomingShareRequest { return a.incomingShareTarget.Get() }
+	fileLabel := func(r *incomingShareRequest) string {
 		if r == nil || len(r.Files) == 0 {
 			return ""
 		}
-		return r.singleLineText()
+		if len(r.Files) == 1 {
+			return r.Files[0].Name
+		}
+		return locales.ModalShareFileCount(cx, len(r.Files))
 	}
 
 	preview := core.Show{
@@ -214,16 +212,11 @@ func (a *App) incomingShareDialog(cx *core.Scope) core.Node {
 				StyleFunc: a.roomPickerPreviewCardStyle,
 				Children: []core.Node{
 					core.Show{
-						When: func() bool { return inc().allImages() },
-						Then: func(cx *core.Scope) core.Node {
-							return core.Icon{
-								SVG: lucide.Image(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
-								},
-							}
+						When: func() bool {
+							r := inc()
+							return r != nil && len(r.Files) > 0 && len(r.localImageThumbs()) == 0
 						},
-						Else: func(cx *core.Scope) core.Node {
+						Then: func(cx *core.Scope) core.Node {
 							return core.Icon{
 								SVG: lucide.FileText(),
 								StyleFunc: func() core.Style {
@@ -235,25 +228,55 @@ func (a *App) incomingShareDialog(cx *core.Scope) core.Node {
 					core.View{
 						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
 						Children: []core.Node{
-							core.Text{
-								ContentFunc:   primaryText,
-								MaxLines:      1,
-								EllipsizeMode: core.EllipsizeTail,
-								StyleFunc: func() core.Style {
+							a.richPreviewTextView(
+								func() (textview.Document, []state.PreviewThumb) {
+									r := inc()
+									if r == nil {
+										return textview.Document{}, nil
+									}
+									p := a.roles()
+									thumbs := r.localImageThumbs()
+									if len(thumbs) > 0 {
+										var doc textview.Document
+										if strings.TrimSpace(r.Text) != "" {
+											doc = markdownPreviewDocument(r.Text, p.Fill, p.Text)
+										} else {
+											doc = richPreviewDocument("", fileLabel(r), p.Fill, p.Text)
+										}
+										return prependPreviewThumbs(doc, thumbs), thumbs
+									}
+									if len(r.Files) > 0 {
+										return richPreviewDocument("", fileLabel(r), p.Fill, p.Text), nil
+									}
+									return markdownPreviewDocument(r.Text, p.Fill, p.Text), nil
+								},
+								1,
+								func() core.Style {
 									return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 								},
-							},
+								uiPt(16),
+							),
 							core.Show{
-								When: func() bool { return secondaryText() != "" },
+								When: func() bool {
+									r := inc()
+									return r != nil && len(r.Files) > 0 && len(r.localImageThumbs()) == 0 && strings.TrimSpace(r.Text) != ""
+								},
 								Then: func(cx *core.Scope) core.Node {
-									return core.Text{
-										ContentFunc:   secondaryText,
-										MaxLines:      1,
-										EllipsizeMode: core.EllipsizeTail,
-										StyleFunc: func() core.Style {
+									return a.previewTextView(
+										func() textview.Document {
+											r := inc()
+											if r == nil {
+												return textview.Document{}
+											}
+											p := a.roles()
+											return markdownPreviewDocument(r.Text, p.Fill, p.TextMuted)
+										},
+										1,
+										func() core.Style {
 											return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
 										},
-									}
+										uiPt(16),
+									)
 								},
 							},
 						},

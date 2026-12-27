@@ -359,6 +359,7 @@ const MaxPreviewThumbs = 3
 // All fields are comparable so MessagePreview, ReplyRef, and EditRef remain
 // comparable.
 type PreviewThumb struct {
+	LocalPath string
 	MXC       id.ContentURIString
 	File      *event.EncryptedFileInfo
 	MIME      string

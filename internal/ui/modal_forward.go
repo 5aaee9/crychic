@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/event"
@@ -216,13 +217,21 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 								FallbackColor: func() int { return ref().ColorIndex },
 								TestID:        "forward-sender-pill",
 							}),
-							core.Text{
-								ContentFunc: func() string { return formatReplyRefSnippet(locales.For(cx), ref()) },
-								MaxLines:    1,
-								StyleFunc: func() core.Style {
+							a.richPreviewTextView(
+								func() (textview.Document, []state.PreviewThumb) {
+									var from id.RoomID
+									if req := a.forwardTarget.Get(); req != nil {
+										from = req.From
+									}
+									p := a.roles()
+									return a.replyPreviewDoc(locales.For(cx), from, ref(), p.Fill, p.TextMuted)
+								},
+								1,
+								func() core.Style {
 									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 								},
-							},
+								uiPt(16),
+							),
 						},
 					}
 				},
