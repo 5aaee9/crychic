@@ -177,22 +177,38 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 		}
 	})
 
+	isActive := func() bool {
+		return open.Get() || (a.usesUserDeck() && a.userDeckMode() == userDeckConn)
+	}
+
 	return base.Popover{
-		Open:          open.Get,
-		OnOpenChange:  func(v bool, _ base.Reason) { open.Set(v) },
-		Placement:     core.PlaceTop,
-		Align:         core.AlignStart,
-		Offset:        uiPt(8),
-		Margin:        uiPt(8),
-		LabelFunc:     title,
-		TestID:        "conn-status",
-		Tooltip:       a.tooltipFunc(title),
+		Open: open.Get,
+		OnOpenChange: func(v bool, _ base.Reason) {
+			if a.usesUserDeck() {
+				open.Set(false)
+				if v {
+					a.toggleUserDeck(userDeckConn)
+				}
+				return
+			}
+			open.Set(v)
+		},
+		Placement: core.PlaceTop,
+		Align:     core.AlignStart,
+		Offset:    uiPt(8),
+		Margin:    uiPt(8),
+		LabelFunc: title,
+		TestID:    "conn-status",
+		Tooltip: core.Show{
+			When: func() bool { return !isActive() },
+			Then: func(tcx *core.Scope) core.Node { return a.tooltipFunc(title) },
+		},
 		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(6)}},
 		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Width:        core.Pt(uiPt(300)),
+				Width:        core.Pt(uiPt(312)),
 				MaxWidth:     core.Pct(92),
 				CornerRadius: uiPt(12),
 				Background:   p.Popover,
@@ -210,7 +226,7 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			bg := core.Transparent
-			if open.Get() {
+			if isActive() {
 				bg = p.Active
 			}
 			return core.Style{
@@ -224,7 +240,7 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 				Hover:          &core.Style{Background: p.Hover},
 			}
 		},
-		Trigger: a.connStateIcon(cx, conn, open.Get),
+		Trigger: a.connStateIcon(cx, conn, isActive),
 		Children: []core.Node{
 			core.Show{When: open.Get, Then: func(cx *core.Scope) core.Node { return a.connPanel(cx, open, conn) }},
 		},

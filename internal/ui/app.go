@@ -180,6 +180,7 @@ type App struct {
 	exportJob            *core.Signal[*messageExportJob]
 	fileDragOver         *core.Signal[bool]
 	pendingIncomingShare *core.Signal[*incomingShareRequest]
+	userDeck             *core.Signal[userDeckMode]
 
 	// dismissedPins holds the newest pin of each room whose pin bar is hidden.
 	dismissedPins *keyedValues[accountRoomKey, id.EventID]
@@ -1137,6 +1138,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.imagePackUploads = core.NewSignalFunc[map[imagePackUploadKey]*imagePackUpload](cx, nil, nil)
 	a.modalState = newModalState(cx)
 	a.initIncomingShare(cx)
+	a.initUserDeck(cx)
 	a.installApplicationMenu(cx)
 
 	windowTitle := core.NewMemo(cx, a.windowTitle)
@@ -1565,6 +1567,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 						FlexGrow:  1,
 						Direction: core.Row,
 						MinHeight: core.Pt(0),
+						Position:  core.Relative,
 					},
 					Children: []core.Node{
 						core.View{
@@ -1599,6 +1602,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 							Children: []core.Node{a.spaceRail(cx)},
 						},
 						a.roomSidebar(cx),
+						a.userDeckScrim(cx),
 					},
 				},
 				core.View{
@@ -1611,6 +1615,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 					Children: []core.Node{a.callBar(cx)},
 				},
 				a.userBar(cx),
+				a.userDeckPanel(cx),
 			},
 		}
 	}

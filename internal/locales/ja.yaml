@@ -226,6 +226,10 @@ sidebarEditProfile: プロフィールを編集
 sidebarDevicesSecurity: デバイスとセキュリティ
 sidebarPreferences: 環境設定
 sidebarCopyMatrixID: Matrix ID をコピー
+userDeckQR: マイ QR
+userDeckScan: スキャン
+userDeckNFC: かざす
+userDeckTheme: 外観
 sidebarCopiedMatrixID: Matrix ID をコピーしました
 
 # Shared room & user context menus

@@ -221,6 +221,10 @@ sidebarEditProfile: 編輯資料
 sidebarDevicesSecurity: 裝置與安全
 sidebarPreferences: 偏好設定
 sidebarCopyMatrixID: 複製 Matrix ID
+userDeckQR: 我的 QR 碼
+userDeckScan: 掃描
+userDeckNFC: 輕碰
+userDeckTheme: 外觀
 sidebarCopiedMatrixID: 已複製 Matrix ID
 
 roomFavUpdateFailed: "無法更新收藏狀態：{err}"

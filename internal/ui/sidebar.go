@@ -1486,17 +1486,42 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 	}
 
 	return core.View{
-		TestID: "user-bar",
+		TestID:        "user-bar",
+		PanActivation: core.PanActivation{ActiveOffsetY: 10, FailOffsetX: 12},
+		OnPan: func(e core.PanEvent) {
+			if !a.usesUserDeck() || e.Phase != core.GestureEnded {
+				return
+			}
+			dy := e.Translation.Y
+			vy := e.Velocity.Y
+			if a.userDeckMode() == userDeckClosed {
+				if dy <= -uiPt(userDeckSwipeThreshold) || vy <= -userDeckSwipeVelocity {
+					a.toggleUserDeck(userDeckAccount)
+				}
+				return
+			}
+			if dy >= uiPt(userDeckSwipeThreshold) || vy >= userDeckSwipeVelocity {
+				a.closeUserDeck()
+			}
+		},
 		StyleFunc: func() core.Style {
 			p := a.roles()
+			deckOpen := a.isUserDeckOpen()
+			h := uiPt(60)
+			bottomEnv := core.EnvSafeArea
+			if deckOpen {
+				bottomEnv = 0
+			} else {
+				h += core.Insets(cx).Bottom
+			}
 			return core.Style{
-				Height:         core.Pt(uiPt(60) + core.Insets(cx).Bottom),
+				Height:         core.Pt(h),
 				Direction:      core.Row,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifySpaceBetween,
 				Gap:            uiPt(4),
 				Padding:        edgesXY(uiPt(10), 0),
-				PaddingEnv:     core.EnvEdges{Right: a.leftPaneRight(), Bottom: core.EnvSafeArea, Left: core.EnvSafeArea},
+				PaddingEnv:     core.EnvEdges{Right: a.leftPaneRight(), Bottom: bottomEnv, Left: core.EnvSafeArea},
 				Background:     p.Rail,
 				Borders:        core.Edges{Top: 1},
 				BorderColor:    p.Hairline,
@@ -1573,12 +1598,16 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 							return locales.SidebarTransfers(cx)
 						}),
 						OnPress: func(core.PressEvent) {
+							if a.usesUserDeck() {
+								a.toggleUserDeck(userDeckTransfers)
+								return
+							}
 							a.downloadsOpen.Set(!a.downloadsOpen.Get())
 						},
 						StyleFunc: func() core.Style {
 							p := a.roles()
 							bg := core.Transparent
-							if a.downloadsOpen.Get() {
+							if a.downloadsOpen.Get() || (a.usesUserDeck() && a.userDeckMode() == userDeckTransfers) {
 								bg = p.Active
 							}
 							return core.Style{
@@ -1623,7 +1652,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 										StyleFunc: func() core.Style {
 											p := a.roles()
 											c := p.TextSecondary
-											if a.downloadsOpen.Get() {
+											if a.downloadsOpen.Get() || (a.usesUserDeck() && a.userDeckMode() == userDeckTransfers) {
 												c = p.Text
 											}
 											return core.Style{FontSize: uiPt(16), Color: c}

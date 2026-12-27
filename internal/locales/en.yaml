@@ -344,6 +344,18 @@ sidebarEditProfile: Edit Profile
 sidebarDevicesSecurity: Devices & Security
 sidebarPreferences: Preferences
 sidebarCopyMatrixID: Copy Matrix ID
+userDeckQR:
+  message: My QR
+  description: Compact quick-action tile label in the account hub to show the user's own QR code.
+userDeckScan:
+  message: Scan
+  description: Compact quick-action tile label in the account hub to scan a QR code.
+userDeckNFC:
+  message: Tap to Add
+  description: Compact quick-action tile label in the account hub to tap devices with NFC.
+userDeckTheme:
+  message: Theme
+  description: Compact quick-action tile label in the account hub to switch light/dark appearance.
 sidebarCopiedMatrixID: Copied Matrix ID
 
 # Shared room & user context menus

@@ -819,39 +819,42 @@ func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 			},
 		},
 		Body: []core.Node{
-			// Scrollable download list or empty state
-			core.Show{
-				When: func() bool { return a.downloads.Len() > 0 || a.updateListed(cx) },
-				Then: func(cx *core.Scope) core.Node {
-					return core.Scroll{
-						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-						Children: []core.Node{
-							core.View{
-								Style: core.Style{Padding: core.All(uiPt(12)), Gap: uiPt(8)},
-								Children: []core.Node{
-									core.Show{When: func() bool { return a.updateListed(cx) }, Then: a.updateRow},
-									core.Each(a.transferKeys, func(key string) string { return key }, func(cx *core.Scope, key func() string, _ func() int) core.Node {
-										return a.downloadRow(cx, func() downloadItem {
-											it, _ := a.downloads.Get(key())
-											return it
-										})
-									}),
-								},
-							},
-						},
-					}
-				},
-				Else: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-						Children: []core.Node{
-							a.adwStatusPageFunc(cx, lucide.ArrowDownUp, func() string { return locales.DlNoTransfersTitle(cx) }, func() string { return locales.DlNoTransfersDesc(cx) }),
-						},
-					}
-				},
-			},
+			a.downloadsListBody(cx),
 		},
 	})
+}
+
+func (a *App) downloadsListBody(cx *core.Scope) core.Node {
+	return core.Show{
+		When: func() bool { return a.downloads.Len() > 0 || a.updateListed(cx) },
+		Then: func(cx *core.Scope) core.Node {
+			return core.Scroll{
+				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{Padding: core.All(uiPt(12)), Gap: uiPt(8)},
+						Children: []core.Node{
+							core.Show{When: func() bool { return a.updateListed(cx) }, Then: a.updateRow},
+							core.Each(a.transferKeys, func(key string) string { return key }, func(cx *core.Scope, key func() string, _ func() int) core.Node {
+								return a.downloadRow(cx, func() downloadItem {
+									it, _ := a.downloads.Get(key())
+									return it
+								})
+							}),
+						},
+					},
+				},
+			}
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+				Children: []core.Node{
+					a.adwStatusPageFunc(cx, lucide.ArrowDownUp, func() string { return locales.DlNoTransfersTitle(cx) }, func() string { return locales.DlNoTransfersDesc(cx) }),
+				},
+			}
+		},
+	}
 }
 
 func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
@@ -957,6 +960,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 									if it.RoomID != "" {
 										a.openRoom(it.RoomID)
 										a.downloadsOpen.Set(false)
+										a.closeUserDeck()
 									}
 								},
 								Style: core.Style{

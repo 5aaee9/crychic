@@ -118,6 +118,9 @@ func (a *App) handleBack(cx *core.Scope) bool {
 	if a.closeEmojiPanels(cx) {
 		return true
 	}
+	if a.closeUserDeck() {
+		return true
+	}
 	if a.hasSelectedMessages() {
 		a.clearMessageSelection()
 		return true

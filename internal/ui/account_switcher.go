@@ -245,13 +245,30 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 							return a.accountUnreadPill("account-switcher-unread-badge", a.backgroundAccountsUnread)
 						},
 					},
-					core.Icon{
-						SVG: lucide.ChevronsUpDown(),
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   uiPt(14),
-								Color:      a.roles().TextSubtle,
-								FlexShrink: core.NoShrink,
+					core.Show{
+						When: func() bool { return a.usesUserDeck() && a.userDeckMode() == userDeckAccount },
+						Then: func(icx *core.Scope) core.Node {
+							return core.Icon{
+								SVG: lucide.ChevronDown(),
+								StyleFunc: func() core.Style {
+									return core.Style{
+										FontSize:   uiPt(14),
+										Color:      a.roles().Text,
+										FlexShrink: core.NoShrink,
+									}
+								},
+							}
+						},
+						Else: func(icx *core.Scope) core.Node {
+							return core.Icon{
+								SVG: lucide.ChevronsUpDown(),
+								StyleFunc: func() core.Style {
+									return core.Style{
+										FontSize:   uiPt(14),
+										Color:      a.roles().TextSubtle,
+										FlexShrink: core.NoShrink,
+									}
+								},
 							}
 						},
 					},
@@ -260,24 +277,40 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 		},
 	}
 
+	isActive := func() bool {
+		return open.Get() || (a.usesUserDeck() && a.userDeckMode() == userDeckAccount)
+	}
+
 	return base.Popover{
 		Open: open.Get,
 		OnOpenChange: func(v bool, _ base.Reason) {
+			if a.usesUserDeck() {
+				open.Set(false)
+				if v {
+					a.toggleUserDeck(userDeckAccount)
+				}
+				return
+			}
 			open.Set(v)
 		},
-		Placement:     core.PlaceTop,
-		Align:         core.AlignStart,
-		Offset:        uiPt(8),
-		Margin:        uiPt(8),
-		LabelFunc:     func() string { return locales.AccountSwitch(cx) },
-		TestID:        "account-switcher-trigger",
-		Tooltip:       a.tooltipFunc(func() string { return locales.AccountSwitch(cx) }),
+		Placement: core.PlaceTop,
+		Align:     core.AlignStart,
+		Offset:    uiPt(8),
+		Margin:    uiPt(8),
+		LabelFunc: func() string { return locales.AccountSwitch(cx) },
+		TestID:    "account-switcher-trigger",
+		Tooltip: core.Show{
+			When: func() bool { return !isActive() },
+			Then: func(tcx *core.Scope) core.Node {
+				return a.tooltipFunc(func() string { return locales.AccountSwitch(tcx) })
+			},
+		},
 		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(6)}},
 		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			bg := core.Transparent
-			if open.Get() {
+			if isActive() {
 				bg = p.Active
 			}
 			return core.Style{
@@ -293,13 +326,13 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Width:        core.Pt(uiPt(292)),
+				Width:        core.Pt(uiPt(312)),
 				MaxWidth:     core.Pct(92),
-				Padding:      core.All(uiPt(6)),
 				CornerRadius: uiPt(12),
 				Background:   p.Popover,
 				BorderWidth:  1,
 				BorderColor:  p.Border,
+				Overflow:     core.Hidden,
 				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 				Transition: core.Transition{
 					Duration:   140 * time.Millisecond,
@@ -313,178 +346,14 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 			core.Show{
 				When: open.Get,
 				Then: func(popCx *core.Scope) core.Node {
-					return a.accountSwitcherContent(popCx, closePopover)
+					return a.accountHubContent(popCx, closePopover, false)
 				},
 			},
 		},
 	}
 }
 
-func (a *App) accountSwitcherContent(cx *core.Scope, closePopover func()) core.Node {
-	itemsFn := func() []matrix.AccountSummary {
-		if a.accounts != nil {
-			return a.accountSummaries()
-		}
-		_ = a.rev.Get()
-		var acc state.AccountState
-		var pres state.PresenceState
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) {
-				acc = st.Account
-				pres = st.Presence[acc.UserID]
-			})
-		}
-		return []matrix.AccountSummary{{
-			ID:            "local",
-			UserID:        acc.UserID,
-			HomeserverURL: acc.HomeserverURL,
-			DisplayName:   acc.DisplayName,
-			AvatarMXC:     acc.AvatarMXC,
-			LoggedIn:      acc.LoggedIn,
-			Verified:      acc.Verified,
-			SyncStatus:    acc.SyncStatus,
-			Presence:      pres,
-			Active:        true,
-		}}
-	}
-
-	divider := func() core.Node {
-		return core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Height:     core.Pt(1),
-					Background: a.roles().Hairline,
-					Margin:     edgesXY(uiPt(6), uiPt(4)),
-				}
-			},
-		}
-	}
-
-	actionRow := func(testID string, icon func() *core.SVG, label func() string, destructive bool, onPress func()) core.Node {
-		return core.View{
-			TestID:    testID,
-			LabelFunc: label,
-			OnPress:   func(core.PressEvent) { onPress() },
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					Direction:    core.Row,
-					AlignItems:   core.AlignCenter,
-					Gap:          uiPt(10),
-					Height:       core.Pt(uiPt(34)),
-					Padding:      edgesXY(uiPt(10), 0),
-					CornerRadius: uiPt(8),
-					Hover:        &core.Style{Background: p.Hover},
-				}
-			},
-			Children: []core.Node{
-				core.Icon{
-					SVG: icon(),
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						c := p.TextSecondary
-						if destructive {
-							c = p.Danger
-						}
-						return core.Style{FontSize: uiPt(15), Color: c, FlexShrink: core.NoShrink}
-					},
-				},
-				core.Text{
-					ContentFunc: label,
-					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						c := p.Text
-						if destructive {
-							c = p.Danger
-						}
-						return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: c}
-					},
-				},
-			},
-		}
-	}
-
-	var footer []core.Node
-	if a.accounts != nil {
-		footer = append(footer, actionRow(
-			"account-switcher-add",
-			lucide.UserPlus,
-			func() string { return locales.AccountSwitcherAdd(cx) },
-			false,
-			func() {
-				closePopover()
-				a.startAddAccount(cx)
-			},
-		))
-	}
-	footer = append(footer,
-		core.Show{
-			When: a.isGuestAccount,
-			Then: func(cx *core.Scope) core.Node {
-				return actionRow(
-					"account-switcher-upgrade",
-					lucide.UserCheck,
-					func() string { return locales.GuestUpgradeAction(cx) },
-					false,
-					func() {
-						closePopover()
-						a.guestUpgradeOpen.Set(true)
-					},
-				)
-			},
-			Else: func(cx *core.Scope) core.Node {
-				return actionRow(
-					"account-switcher-profile",
-					lucide.User,
-					func() string { return locales.SidebarEditProfile(cx) },
-					false,
-					func() {
-						closePopover()
-						a.openSettingsTab("profile")
-					},
-				)
-			},
-		},
-		divider(),
-		actionRow(
-			"account-switcher-logout",
-			lucide.LogOut,
-			func() string { return locales.CommonLogOut(cx) },
-			true,
-			func() {
-				closePopover()
-				a.logoutOpen.Set(true)
-			},
-		),
-	)
-
-	children := []core.Node{
-		core.Scroll{
-			Style: core.Style{MaxHeight: core.Pt(uiPt(300))},
-			Children: []core.Node{
-				core.View{
-					Style: core.Style{Direction: core.Column, Gap: uiPt(2)},
-					Children: []core.Node{
-						core.Each(itemsFn, accountRowKey, func(rowCx *core.Scope, item func() matrix.AccountSummary, _ func() int) core.Node {
-							return a.accountSwitcherRow(rowCx, item, closePopover)
-						}),
-					},
-				},
-			},
-		},
-		divider(),
-	}
-	children = append(children, footer...)
-
-	return core.View{
-		TestID:   "account-switcher-popover",
-		Style:    core.Style{Direction: core.Column, Gap: uiPt(2)},
-		Children: children,
-	}
-}
-
-func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSummary, closePopover func()) core.Node {
+func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSummary, closePopover func(), multiAccount func() bool, surfaceColor func() core.Color) core.Node {
 	if core.Untracked(cx, func() bool { return item().Locked }) {
 		return a.lockedAccountRow(cx, item, closePopover)
 	}
@@ -511,6 +380,10 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 		return locales.CommonUser(cx)
 	}
 
+	highlightActive := func() bool {
+		return item().Active && multiAccount != nil && multiAccount()
+	}
+
 	return core.View{
 		TestID:    "account-switcher-row-" + idKey,
 		LabelFunc: displayName,
@@ -524,7 +397,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			bg := core.Transparent
-			if item().Active {
+			if highlightActive() {
 				bg = p.Active
 			}
 			return core.Style{
@@ -560,6 +433,13 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 							return core.View{
 								StyleFunc: func() core.Style {
 									p := a.roles()
+									ring := p.Popover
+									if surfaceColor != nil {
+										ring = surfaceColor()
+									}
+									if highlightActive() {
+										ring = p.Active
+									}
 									return core.Style{
 										Position:     core.Absolute,
 										Right:        core.Pt(-1),
@@ -569,7 +449,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 										CornerRadius: uiPt(999),
 										Background:   presenceColor(p, item().Presence),
 										BorderWidth:  uiPt(2),
-										BorderColor:  p.Popover,
+										BorderColor:  ring,
 									}
 								},
 							}
@@ -615,14 +495,47 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 					},
 				},
 			},
-			// Trailing unread indicator or active check mark.
+			// Trailing unread indicator or active copy + check mark.
 			core.Show{
 				When: func() bool { return item().Active },
-				Then: func(cx *core.Scope) core.Node {
-					return core.Icon{
-						SVG: lucide.Check(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(15), Color: a.roles().Text, FlexShrink: core.NoShrink}
+				Then: func(actCx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), FlexShrink: core.NoShrink},
+						Children: []core.Node{
+							core.View{
+								TestID:    "account-switcher-copy-id",
+								LabelFunc: func() string { return locales.SidebarCopyMatrixID(actCx) },
+								Tooltip:   a.tooltipFunc(func() string { return locales.SidebarCopyMatrixID(actCx) }),
+								OnPress: func(core.PressEvent) {
+									a.copyMatrixID(actCx, item().UserID)
+								},
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									return core.Style{
+										Width:          core.Pt(uiPt(26)),
+										Height:         core.Pt(uiPt(26)),
+										CornerRadius:   uiPt(6),
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifyCenter,
+										Cursor:         core.CursorPointer,
+										Hover:          &core.Style{Background: p.Hover},
+									}
+								},
+								Children: []core.Node{
+									core.Icon{
+										SVG: lucide.Copy(),
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: uiPt(13), Color: a.roles().TextSubtle}
+										},
+									},
+								},
+							},
+							core.Icon{
+								SVG: lucide.Check(),
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+								},
+							},
 						},
 					}
 				},

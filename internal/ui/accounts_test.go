@@ -810,7 +810,7 @@ func TestAccountSwitcherLockedRow(t *testing.T) {
 	drv := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a.shownRoles = core.NewMemo(cx, func() theme.Roles { return theme.Roles{} })
 		a.modalState = newModalState(cx)
-		return a.accountSwitcherRow(cx, item, func() { closed = true })
+		return a.accountSwitcherRow(cx, item, func() { closed = true }, nil, nil)
 	})
 	drv.Settle()
 	drv.Find("id:account-unlock-a")
