@@ -498,3 +498,159 @@ func TestRebalanceEmitsTimelineRebalancedAndUpdatesRanks(t *testing.T) {
 		t.Fatalf("paginated events = %+v, want [$5] with valid TimelinePos", resp.Events)
 	}
 }
+
+func TestPaginateForwardStitchesGapUsingContextBootstrapAndNextBatch(t *testing.T) {
+	h, ctx, _ := leftClient(t)
+	syncJoined(t, h, ctx, timelineJSON(false, "p0", 1, 2))
+	if err := h.DB.Timeline.SetLeadingGap(ctx, sendTestRoom, database.PrevBatchPaginationComplete); err != nil {
+		t.Fatal(err)
+	}
+	syncJoined(t, h, ctx, timelineJSON(true, "gap_back", 7, 8))
+
+	localCtx, hasOlder, hasNewer, found, err := h.GetLocalEventContext(ctx, sendTestRoom, "$2", 10)
+	if err != nil || !found || localCtx == nil || localCtx.Event == nil {
+		t.Fatalf("GetLocalEventContext($2) = (%+v, found=%v, err=%v)", localCtx, found, err)
+	}
+	if hasOlder || !hasNewer {
+		t.Fatalf("local bounds = (hasOlder=%v, hasNewer=%v), want (false, true)", hasOlder, hasNewer)
+	}
+	if len(localCtx.Before) != 1 || localCtx.Before[0].ID != "$1" || len(localCtx.After) != 0 {
+		t.Fatalf("local context before=%+v after=%+v, want [$1] / []", localCtx.Before, localCtx.After)
+	}
+
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(r.URL.Path, "/context/"):
+			calls = append(calls, "ctx:"+r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:])
+			_, _ = w.Write([]byte(`{"start":"b0","end":"fwd_1","event":{"type":"m.room.message","room_id":"!room:example.org","event_id":"$2","origin_server_ts":2,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},"events_before":[],"events_after":[]}`))
+		case strings.HasSuffix(r.URL.Path, "/messages"):
+			key := r.URL.Query().Get("dir") + ":" + r.URL.Query().Get("from")
+			calls = append(calls, key)
+			switch key {
+			case "f:fwd_1":
+				_, _ = w.Write([]byte(`{"start":"fwd_1","end":"fwd_2","chunk":[
+					{"type":"m.room.message","room_id":"!room:example.org","event_id":"$3","origin_server_ts":3,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},
+					{"type":"m.room.message","room_id":"!room:example.org","event_id":"$4","origin_server_ts":4,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}
+				]}`))
+			case "f:fwd_2":
+				_, _ = w.Write([]byte(`{"start":"fwd_2","end":"fwd_3","chunk":[
+					{"type":"m.room.message","room_id":"!room:example.org","event_id":"$5","origin_server_ts":5,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},
+					{"type":"m.room.message","room_id":"!room:example.org","event_id":"$6","origin_server_ts":6,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},
+					{"type":"m.room.message","room_id":"!room:example.org","event_id":"$7","origin_server_ts":7,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}
+				]}`))
+			default:
+				t.Errorf("unexpected /messages %s", key)
+				http.NotFound(w, r)
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Client.HomeserverURL = u
+	h.Client.Client = srv.Client()
+
+	// Page 1: bootstraps next_batch via /context($2, limit=0) and fetches $3, $4.
+	p1, err := h.PaginateForward(ctx, sendTestRoom, localCtx.Event.TimelinePos, 2)
+	if err != nil {
+		t.Fatalf("PaginateForward p1: %v", err)
+	}
+	if !p1.FromServer || !p1.HasMore || len(p1.Events) != 2 || p1.Events[0].ID != "$3" || p1.Events[1].ID != "$4" {
+		t.Fatalf("p1 = %+v (fromServer=%v hasMore=%v), want [$3 $4]", p1.Events, p1.FromServer, p1.HasMore)
+	}
+
+	// Page 2: reuses persisted next_batch=fwd_2 (no second /context call), fetches $5, $6, sees $7, closes gap.
+	p2, err := h.PaginateForward(ctx, sendTestRoom, p1.Events[1].TimelinePos, 3)
+	if err != nil {
+		t.Fatalf("PaginateForward p2: %v", err)
+	}
+	if !p2.FromServer || !p2.HasMore || len(p2.Events) != 2 || p2.Events[0].ID != "$5" || p2.Events[1].ID != "$6" {
+		t.Fatalf("p2 = %+v (fromServer=%v hasMore=%v), want [$5 $6]", p2.Events, p2.FromServer, p2.HasMore)
+	}
+
+	// Page 3: reads stitched newer chunk [$7 $8] locally with 0 server calls.
+	p3, err := h.PaginateForward(ctx, sendTestRoom, p2.Events[1].TimelinePos, 10)
+	if err != nil {
+		t.Fatalf("PaginateForward p3: %v", err)
+	}
+	if p3.FromServer || p3.HasMore || len(p3.Events) != 2 || p3.Events[0].ID != "$7" || p3.Events[1].ID != "$8" {
+		t.Fatalf("p3 = %+v (fromServer=%v hasMore=%v), want local [$7 $8] HasMore=false", p3.Events, p3.FromServer, p3.HasMore)
+	}
+
+	wantCalls := []string{"ctx:$2", "f:fwd_1", "f:fwd_2"}
+	if !slices.Equal(calls, wantCalls) {
+		t.Fatalf("server calls = %v, want %v", calls, wantCalls)
+	}
+	if got, want := storedTimeline(t, h, ctx), eventIDs(1, 2, 3, 4, 5, 6, 7, 8); !slices.Equal(got, want) {
+		t.Fatalf("stitched timeline = %v, want %v", got, want)
+	}
+}
+
+func TestPaginateForwardConsumesContextEventsAfterWithoutSkipping(t *testing.T) {
+	h, ctx, _ := leftClient(t)
+	syncJoined(t, h, ctx, timelineJSON(false, "p0", 1, 2))
+	if err := h.DB.Timeline.SetLeadingGap(ctx, sendTestRoom, database.PrevBatchPaginationComplete); err != nil {
+		t.Fatal(err)
+	}
+	syncJoined(t, h, ctx, timelineJSON(true, "gap_back", 6, 7))
+
+	localCtx, _, _, found, err := h.GetLocalEventContext(ctx, sendTestRoom, "$2", 10)
+	if err != nil || !found {
+		t.Fatalf("GetLocalEventContext($2) found=%v err=%v", found, err)
+	}
+
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.Contains(r.URL.Path, "/context/"):
+			calls = append(calls, "ctx:limit="+r.URL.Query().Get("limit"))
+			_, _ = w.Write([]byte(`{"start":"b0","end":"fwd_after_4","event":{"type":"m.room.message","room_id":"!room:example.org","event_id":"$2","origin_server_ts":2,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},"events_before":[],"events_after":[
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$3","origin_server_ts":3,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$4","origin_server_ts":4,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}
+			]}`))
+		case strings.HasSuffix(r.URL.Path, "/messages"):
+			calls = append(calls, r.URL.Query().Get("dir")+":"+r.URL.Query().Get("from"))
+			_, _ = w.Write([]byte(`{"start":"fwd_after_4","end":"fwd_after_6","chunk":[
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$5","origin_server_ts":5,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},
+				{"type":"m.room.message","room_id":"!room:example.org","event_id":"$6","origin_server_ts":6,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}
+			]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Client.HomeserverURL = u
+	h.Client.Client = srv.Client()
+
+	p1, err := h.PaginateForward(ctx, sendTestRoom, localCtx.Event.TimelinePos, 4)
+	if err != nil {
+		t.Fatalf("PaginateForward p1: %v", err)
+	}
+	if len(p1.Events) != 2 || p1.Events[0].ID != "$3" || p1.Events[1].ID != "$4" || !p1.HasMore {
+		t.Fatalf("p1 = %+v (hasMore=%v), want [$3 $4] directly from /context events_after", p1.Events, p1.HasMore)
+	}
+	p2, err := h.PaginateForward(ctx, sendTestRoom, p1.Events[1].TimelinePos, 4)
+	if err != nil {
+		t.Fatalf("PaginateForward p2: %v", err)
+	}
+	if len(p2.Events) != 1 || p2.Events[0].ID != "$5" || !p2.HasMore {
+		t.Fatalf("p2 = %+v (hasMore=%v), want [$5] closing gap at $6", p2.Events, p2.HasMore)
+	}
+	if want := []string{"ctx:limit=4", "f:fwd_after_4"}; !slices.Equal(calls, want) {
+		t.Fatalf("calls = %v, want %v", calls, want)
+	}
+	if got, want := storedTimeline(t, h, ctx), eventIDs(1, 2, 3, 4, 5, 6, 7); !slices.Equal(got, want) {
+		t.Fatalf("stitched timeline = %v, want %v", got, want)
+	}
+}

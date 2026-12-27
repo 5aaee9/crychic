@@ -158,6 +158,15 @@ const (
 		ORDER BY c.sort_rank ASC, ti.seq ASC
 		LIMIT 1
 	`
+	getLatestTimelineEventIDBeforeQuery = `
+		SELECT e.event_id
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event e ON e.rowid = ti.event_rowid
+		WHERE c.room_id = $1 AND c.kind = 0 AND c.sort_rank < $2 AND e.event_id LIKE '$%'
+		ORDER BY c.sort_rank DESC, ti.seq DESC
+		LIMIT 1
+	`
 )
 
 // Clear removes all timeline chunks and items of roomID.
@@ -215,6 +224,17 @@ func (tq *TimelineQuery) GetEarliestEventID(ctx context.Context, roomID id.RoomI
 func (tq *TimelineQuery) GetEarliestEventIDAfter(ctx context.Context, roomID id.RoomID, afterRank int64) (id.EventID, error) {
 	var eventID id.EventID
 	err := tq.GetDB().QueryRow(ctx, getEarliestTimelineEventIDAfterQuery, roomID, afterRank).Scan(&eventID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return eventID, err
+}
+
+// GetLatestEventIDBefore returns the newest server-assigned event ID in roomID
+// strictly before beforeRank (used to bootstrap forward pagination across a gap).
+func (tq *TimelineQuery) GetLatestEventIDBefore(ctx context.Context, roomID id.RoomID, beforeRank int64) (id.EventID, error) {
+	var eventID id.EventID
+	err := tq.GetDB().QueryRow(ctx, getLatestTimelineEventIDBeforeQuery, roomID, beforeRank).Scan(&eventID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

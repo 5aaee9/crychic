@@ -18,10 +18,17 @@ const insertTimelineItemQuery = `
 	RETURNING seq, event_rowid
 `
 
+// AppendToChunk adds rowIDs (oldest first) to the end of chunk.
+func (tq *TimelineQuery) AppendToChunk(ctx context.Context, roomID id.RoomID, chunk *TimelineChunk, rowIDs []EventRowID) ([]TimelineRowTuple, error) {
+	return tq.appendToChunk(ctx, roomID, chunk, rowIDs)
+}
+
 func (tq *TimelineQuery) appendToChunk(ctx context.Context, roomID id.RoomID, chunk *TimelineChunk, rowIDs []EventRowID) ([]TimelineRowTuple, error) {
 	if len(rowIDs) == 0 {
 		return make([]TimelineRowTuple, 0), nil
 	}
+	tq.mu.Lock()
+	defer tq.mu.Unlock()
 	var maxSeq sql.NullInt64
 	if err := tq.GetDB().QueryRow(ctx, `SELECT MAX(seq) FROM timeline_item WHERE chunk_id = $1`, chunk.ID).Scan(&maxSeq); err != nil {
 		return nil, err

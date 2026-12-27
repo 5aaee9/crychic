@@ -517,6 +517,7 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, before 
 
 	var gap *database.TimelineChunk
 	var fromToken string
+	var resp *mautrix.RespMessages
 	if !reset {
 		gap, err = h.DB.Timeline.GetGapBefore(ctx, roomID, before)
 		if err != nil {
@@ -536,15 +537,24 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, before 
 				fromToken = ""
 				if earliest, err := h.DB.Timeline.GetEarliestEventIDAfter(ctx, roomID, gap.SortRank); err == nil && earliest != "" {
 					filter := &mautrix.FilterPart{LazyLoadMembers: true}
-					if ctxResp, ctxErr := h.Client.Context(ctx, roomID, earliest, filter, 0); ctxErr == nil && ctxResp != nil && ctxResp.Start != "" {
-						fromToken = ctxResp.Start
+					if ctxResp, ctxErr := h.Client.Context(ctx, roomID, earliest, filter, limit); ctxErr == nil && ctxResp != nil {
+						if len(ctxResp.EventsBefore) > 0 {
+							resp = &mautrix.RespMessages{
+								End:   ctxResp.Start,
+								Chunk: ctxResp.EventsBefore,
+							}
+						} else if ctxResp.Start != "" {
+							fromToken = ctxResp.Start
+						}
 					}
 				}
 			}
 		}
 	}
 
-	resp, err := h.Client.Messages(ctx, roomID, fromToken, "", mautrix.DirectionBackward, nil, limit)
+	if resp == nil {
+		resp, err = h.Client.Messages(ctx, roomID, fromToken, "", mautrix.DirectionBackward, nil, limit)
+	}
 	if err != nil {
 		if archived, _ := h.DB.Room.IsArchived(ctx, roomID); archived && errors.Is(err, mautrix.MForbidden) {
 			return &jsoncmd.PaginationResponse{}, nil

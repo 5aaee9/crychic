@@ -122,9 +122,29 @@ func (tq *TimelineQuery) insertChunk(ctx context.Context, roomID id.RoomID, prev
 	}, nil
 }
 
+// GetGapAfter returns the oldest gap chunk strictly after after.Rank, or nil
+// when after is zero or no gap follows it.
+func (tq *TimelineQuery) GetGapAfter(ctx context.Context, roomID id.RoomID, after TimelinePos) (*TimelineChunk, error) {
+	if after.IsZero() {
+		return nil, nil
+	}
+	return scanTimelineChunk(tq.GetDB().QueryRow(ctx, `
+		SELECT id, room_id, prev_chunk, next_chunk, kind, prev_batch, next_batch, sort_rank
+		FROM timeline_chunk
+		WHERE room_id = $1 AND kind = 1 AND sort_rank > $2
+		ORDER BY sort_rank ASC
+		LIMIT 1
+	`, roomID, after.Rank))
+}
+
 // UpdateGapPrevBatch updates an existing gap chunk's backward pagination token.
 func (tq *TimelineQuery) UpdateGapPrevBatch(ctx context.Context, gapID int64, prevBatch string) error {
 	return tq.Exec(ctx, `UPDATE timeline_chunk SET prev_batch = $2 WHERE id = $1`, gapID, prevBatch)
+}
+
+// UpdateGapNextBatch updates an existing gap chunk's forward pagination token.
+func (tq *TimelineQuery) UpdateGapNextBatch(ctx context.Context, gapID int64, nextBatch string) error {
+	return tq.Exec(ctx, `UPDATE timeline_chunk SET next_batch = $2 WHERE id = $1`, gapID, nextBatch)
 }
 
 // DeleteChunk removes chunkID and stitches its prev_chunk and next_chunk together.
@@ -240,6 +260,50 @@ func (tq *TimelineQuery) EnsureItemsAfterGap(ctx context.Context, roomID id.Room
 		}
 	}
 	chunk, err := tq.insertChunk(ctx, roomID, sql.NullInt64{Int64: gap.ID, Valid: true}, sql.NullInt64{}, ChunkKindItems, "", gap.SortRank+chunkRankStep)
+	return chunk, nil, err
+}
+
+// EnsureItemsBeforeGap returns the items chunk immediately preceding gap,
+// creating one if gap is at the head or preceded by another non-items chunk.
+// When creating a midpoint chunk triggers a room rank rebalance, rankMap maps
+// old chunk ranks to their reassigned values.
+func (tq *TimelineQuery) EnsureItemsBeforeGap(ctx context.Context, roomID id.RoomID, gap *TimelineChunk) (*TimelineChunk, map[int64]int64, error) {
+	if gap.PrevChunk.Valid {
+		prev, err := tq.GetChunk(ctx, gap.PrevChunk.Int64)
+		if err != nil {
+			return nil, nil, err
+		}
+		if prev != nil && prev.Kind == ChunkKindItems {
+			return prev, nil, nil
+		}
+		if prev != nil {
+			var rankMap map[int64]int64
+			if gap.SortRank-prev.SortRank <= 1 {
+				rankMap, err = tq.RebalanceRoomChunks(ctx, roomID)
+				if err != nil {
+					return nil, nil, err
+				}
+				gap, err = tq.GetChunk(ctx, gap.ID)
+				if err != nil {
+					return nil, nil, err
+				}
+				if gap == nil {
+					return nil, nil, fmt.Errorf("timeline gap chunk missing after rebalance")
+				}
+				prev, err = tq.GetChunk(ctx, prev.ID)
+				if err != nil {
+					return nil, nil, err
+				}
+				if prev == nil {
+					return nil, nil, fmt.Errorf("timeline prev chunk missing after rebalance")
+				}
+			}
+			mid := prev.SortRank + (gap.SortRank-prev.SortRank)/2
+			chunk, err := tq.insertChunk(ctx, roomID, sql.NullInt64{Int64: prev.ID, Valid: true}, sql.NullInt64{Int64: gap.ID, Valid: true}, ChunkKindItems, "", mid)
+			return chunk, rankMap, err
+		}
+	}
+	chunk, err := tq.insertChunk(ctx, roomID, sql.NullInt64{}, sql.NullInt64{Int64: gap.ID, Valid: true}, ChunkKindItems, "", gap.SortRank-chunkRankStep)
 	return chunk, nil, err
 }
 

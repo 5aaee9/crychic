@@ -74,6 +74,24 @@ const (
 		ORDER BY c.sort_rank DESC, ti.seq DESC
 		LIMIT $5
 	`
+	getTimelineAfterQuery = `
+		SELECT ` + timelineEventColumns + `
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event ON event.rowid = ti.event_rowid
+		WHERE c.room_id = $1 AND c.kind = 0 AND c.sort_rank >= $2 AND (c.sort_rank, ti.seq) > ($2, $3)
+		ORDER BY c.sort_rank ASC, ti.seq ASC
+		LIMIT $4
+	`
+	getTimelineAfterBeforeGapQuery = `
+		SELECT ` + timelineEventColumns + `
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event ON event.rowid = ti.event_rowid
+		WHERE c.room_id = $1 AND c.kind = 0 AND c.sort_rank >= $2 AND c.sort_rank < $3 AND (c.sort_rank, ti.seq) > ($2, $4)
+		ORDER BY c.sort_rank ASC, ti.seq ASC
+		LIMIT $5
+	`
 	getTimelineRangeQuery = `
 		SELECT ` + timelineEventColumns + `
 		FROM timeline_chunk c
@@ -137,6 +155,22 @@ func (tq *TimelineQuery) GetFrom(ctx context.Context, roomID id.RoomID, from Tim
 		return tq.QueryMany(ctx, getTimelineFromQuery, roomID, from.Rank, from.Seq, limit)
 	}
 	return tq.QueryMany(ctx, getTimelineFromBeforeGapQuery, roomID, from.Rank, ceilGap.Int64, from.Seq, limit)
+}
+
+// GetAfter returns up to limit persisted events strictly after after, ordered
+// oldest first, stopping before any gap chunk.
+func (tq *TimelineQuery) GetAfter(ctx context.Context, roomID id.RoomID, limit int, after TimelinePos) ([]*Event, error) {
+	if limit <= 0 || after.IsZero() {
+		return nil, nil
+	}
+	var ceilGap sql.NullInt64
+	if err := tq.GetDB().QueryRow(ctx, `SELECT MIN(sort_rank) FROM timeline_chunk WHERE room_id = $1 AND kind = 1 AND sort_rank > $2`, roomID, after.Rank).Scan(&ceilGap); err != nil {
+		return nil, err
+	}
+	if !ceilGap.Valid {
+		return tq.QueryMany(ctx, getTimelineAfterQuery, roomID, after.Rank, after.Seq, limit)
+	}
+	return tq.QueryMany(ctx, getTimelineAfterBeforeGapQuery, roomID, after.Rank, ceilGap.Int64, after.Seq, limit)
 }
 
 // GetRange returns up to limit persisted timeline events strictly between after
