@@ -643,6 +643,7 @@ func (a *App) chatTimeline(
 							AutoscrollToBottomThreshold: chatAtBottomThreshold,
 						},
 						AnimateFollowEnd:         true,
+						FollowEnd:                func() bool { return !a.chatView.IsFocused() },
 						EstimatedSize:            uiPt(56),
 						MaxCells:                 48,
 						LoadMoreAtStartThreshold: float32(chatLoadMoreScreens),
