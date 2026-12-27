@@ -147,7 +147,7 @@ func (s *chatJumpSlide) active() bool {
 // slide out as a ghost overlay after an instant jump in direction dir
 // (+1 down toward newer messages, -1 up toward older messages).
 func (v *chatView) captureJumpGhostLocked(dir int) chatGhostSnapshot {
-	if v.jumpSlide == nil || v.bindCx == nil || !v.restored || v.model.GroupLen() == 0 || v.viewportH <= 0 || !v.hasPlatformScroll {
+	if v.jumpSlide == nil || v.bindCx == nil || !v.restored || v.model.Len() == 0 || v.viewportH <= 0 || !v.hasPlatformScroll {
 		return chatGhostSnapshot{}
 	}
 	if dir >= 0 {
@@ -156,27 +156,30 @@ func (v *chatView) captureJumpGhostLocked(dir int) chatGhostSnapshot {
 		dir = -1
 	}
 	m := v.model
-	firstG, lastG, topOff, ok := v.viewableGroupRangeLocked()
-	if !ok || firstG < 0 || lastG < firstG || lastG >= len(m.Groups) {
+	firstR, lastR, topOff, ok := v.viewableRowRangeWithOffsetLocked()
+	if !ok || firstR < 0 || lastR < firstR || lastR >= len(m.Rows) {
 		return chatGhostSnapshot{}
 	}
 
-	ghostGroups := make([]chatGhostGroup, 0, lastG-firstG+1)
-	for gi := firstG; gi <= lastG; gi++ {
-		g := m.Groups[gi]
-		rows := make([]chatRowSnapshot, g.EndRow-g.StartRow)
-		for ri := g.StartRow; ri < g.EndRow; ri++ {
-			rows[ri-g.StartRow] = snapshotChatRow(m.Rows[ri])
+	ghostGroups := make([]chatGhostGroup, 0, lastR-firstR+1)
+	for ri := firstR; ri <= lastR; ri++ {
+		row := m.Rows[ri]
+		if n := len(ghostGroups); n > 0 && row.Kind == chatRowMessage && row.GroupHead >= 0 &&
+			ghostGroups[n-1].HasAvatar && row.GroupHead < len(m.Rows) &&
+			ghostGroups[n-1].Head.HeadKey == m.Rows[row.GroupHead].Key {
+			ghostGroups[n-1].Rows = append(ghostGroups[n-1].Rows, snapshotChatRow(row))
+			continue
 		}
+		hasAvatar := row.Kind == chatRowMessage && row.GroupHead >= 0 && row.GroupHead < len(m.Rows)
 		var head chatHeadSnapshot
-		if g.HasAvatar && g.HeadIdx >= 0 && g.HeadIdx < len(m.Rows) {
-			head = snapshotChatHead(m.Rows[g.HeadIdx])
+		if hasAvatar {
+			head = snapshotChatHead(m.Rows[row.GroupHead])
 		}
 		ghostGroups = append(ghostGroups, chatGhostGroup{
-			Key:       g.Key,
-			HasAvatar: g.HasAvatar,
+			Key:       row.Key,
+			HasAvatar: hasAvatar,
 			Head:      head,
-			Rows:      rows,
+			Rows:      []chatRowSnapshot{snapshotChatRow(row)},
 		})
 	}
 
@@ -357,7 +360,7 @@ func (a *App) chatGhostMessageGroup(
 	}
 	children := rowNodes
 	if g.HasAvatar {
-		children = append(children, a.messageGroupAvatarGutter(cx, avatarTop, a.chatTimelinePadLeft, "", headFn))
+		children = append(children, a.messageGroupAvatarGutter(cx, avatarTop, a.chatTimelinePadLeft, false, headFn))
 	}
 	return core.View{
 		Style: core.Style{

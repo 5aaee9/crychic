@@ -613,8 +613,17 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 				v.host.showToast(locales.MsgIgnored(postCx))
 				return
 			}
-			if err == nil && scrollIfPresent(resolvedID, false) {
-				return
+			if err == nil {
+				v.mu.Lock()
+				alreadyFocused := v.focusedSession != 0 && v.model != nil && v.model.Source.FocusTargetID == resolvedID
+				v.mu.Unlock()
+				if alreadyFocused {
+					v.host.highlightMessage(resolvedID)
+					return
+				}
+				if scrollIfPresent(resolvedID, false) {
+					return
+				}
 			}
 			v.host.showToast(locales.ChatOrigMsgNotFound(postCx))
 		})

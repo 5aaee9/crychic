@@ -109,20 +109,20 @@ func TestChatViewAsyncAnchorRestoreWithCollapsedStatusGroupStaysAligned(t *testi
 		t.Fatalf("compiled model rows = %d, want 25 (4 status collapsed to 1 + 24 msgs)", rowCount)
 	}
 
-	// Leading groups compiled in model must match:
-	// 1 status group (HasAvatar=false) + aleksana [2 rows] + Nil [1 row].
+	// Leading rows and avatar spans compiled in model must match:
+	// row 0 = status group (no avatar) + rows 1..2 = aleksana [2 rows] + row 3 = Nil [1 row].
 	cv.mu.Lock()
 	m := cv.model
 	cv.mu.Unlock()
-	if len(m.Groups) < 3 || m.Groups[0].Key != "status-group:$s1" || m.Groups[0].HasAvatar ||
-		m.Groups[1].Key != "$target" || !m.Groups[1].HasAvatar || m.Groups[1].EndRow-m.Groups[1].StartRow != 2 ||
-		m.Groups[2].Key != "$g2" || !m.Groups[2].HasAvatar {
-		t.Fatalf("model.Groups prefix = %+v", m.Groups[:min(3, len(m.Groups))])
+	if m.Len() < 4 || m.Rows[0].Key != "status-group:$s1" || len(m.AvatarSpans) < 2 ||
+		m.AvatarSpans[0].Start != 1 || m.AvatarSpans[0].End != 2 || m.Rows[m.AvatarSpans[0].Start].Key != "$target" ||
+		m.AvatarSpans[1].Start != 3 || m.AvatarSpans[1].End != 3 || m.Rows[m.AvatarSpans[1].Start].Key != "$g2" {
+		t.Fatalf("model.AvatarSpans prefix = %+v (rows=%d)", m.AvatarSpans[:min(2, len(m.AvatarSpans))], m.Len())
 	}
-	if head := snapshotChatHead(m.Rows[m.Groups[1].HeadIdx]); head.Sender != "@aleksana:example.org" || head.Abbr != "a" {
+	if head := snapshotChatHead(m.Rows[m.AvatarSpans[0].Start]); head.Sender != "@aleksana:example.org" || head.Abbr != "a" {
 		t.Fatalf("$target head snapshot = %+v, want aleksana", head)
 	}
-	if snap := snapshotChatRow(m.Rows[m.Groups[1].StartRow+1]); !snap.Compact || snap.Msg == nil || snap.Msg.Body != "compact follow-up" {
+	if snap := snapshotChatRow(m.Rows[m.AvatarSpans[0].Start+1]); !snap.Compact || snap.Msg == nil || snap.Msg.Body != "compact follow-up" {
 		t.Fatalf("$g1 snapshot = %+v, want compact follow-up", snap)
 	}
 }

@@ -531,7 +531,7 @@ func (a *App) threadMessageGroup(
 			vw := slot.viewportW
 			leftInset = func() core.Points { l, _ := chatTimelinePad(vw.Get()); return l }
 		}
-		children = append(children, a.messageGroupAvatarGutter(cx, avatarTop, leftInset, "", headFn))
+		children = append(children, a.messageGroupAvatarGutter(cx, avatarTop, leftInset, false, headFn))
 	}
 	return core.View{
 		Style:    core.Style{Width: core.Pct(100), FlexShrink: core.NoShrink, Position: core.Relative},

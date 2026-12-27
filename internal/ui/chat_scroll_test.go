@@ -109,13 +109,11 @@ func TestStickyAvatarSkipsStatusRows(t *testing.T) {
 	}
 	m := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: msgs})
 	var avatarKeys []string
-	for _, g := range m.Groups {
-		if g.HasAvatar {
-			avatarKeys = append(avatarKeys, g.Key)
-		}
+	for _, sp := range m.AvatarSpans {
+		avatarKeys = append(avatarKeys, m.Rows[sp.Start].Key)
 	}
-	if want := []string{"$m0", "$m1"}; len(m.Groups) != 3 || !slices.Equal(avatarKeys, want) {
-		t.Fatalf("groups = %+v, want 3 with avatars %v", m.Groups, want)
+	if want := []string{"$m0", "$m1"}; m.Len() != 3 || !slices.Equal(avatarKeys, want) {
+		t.Fatalf("rows=%d avatarSpans=%+v avatarKeys=%v, want 3 rows with avatars %v", m.Len(), m.AvatarSpans, avatarKeys, want)
 	}
 }
 

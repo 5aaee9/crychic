@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -94,65 +95,16 @@ type chatRow struct {
 	Reply *state.ReplyRef
 }
 
-// chatGroupKind classifies a core.List cell's reusable RowType pool.
-type chatGroupKind uint8
-
-const (
-	chatGroupSingle chatGroupKind = iota
-	chatGroupMulti
-	chatGroupStatus
-	chatGroupIgnored
-	chatGroupUnreadDivider
-	chatGroupDayDivider
-)
-
-// chatGroup is one core.List item covering either a single non-message row or
-// a contiguous run of messages sharing a sticky sender avatar.
-type chatGroup struct {
-	Key       string
-	Kind      chatGroupKind
-	StartRow  int // inclusive index into chatTimelineModel.Rows
-	EndRow    int // exclusive index into chatTimelineModel.Rows
-	HeadIdx   int // group head row index, or -1 for non-message rows
-	HasAvatar bool
-}
-
 // chatTimelineModel is the single immutable display projection shared by
-// virtualization, sticky avatars, scrolling, and row rendering.
+// core.List virtualization, sticky avatar spans, scrolling, and row rendering.
 type chatTimelineModel struct {
 	Source           chatTimelineSource
 	Rows             []chatRow
-	Groups           []chatGroup
-	GroupOfRow       []int
+	AvatarSpans      []core.ListSpan
 	KeyToRow         map[string]int
 	EventToRow       map[id.EventID]int
 	LatestReal       *state.Message
 	UnreadDividerRow int // -1 when the window shows no unread divider
-}
-
-func (m *chatTimelineModel) GroupLen() int {
-	if m == nil {
-		return 0
-	}
-	return len(m.Groups)
-}
-
-func (m *chatTimelineModel) GroupIndexByRow(rowIdx int) int {
-	if m == nil || rowIdx < 0 || rowIdx >= len(m.GroupOfRow) {
-		return -1
-	}
-	return m.GroupOfRow[rowIdx]
-}
-
-func (m *chatTimelineModel) GroupIndexByEventID(evID id.EventID) int {
-	if m == nil || evID == "" {
-		return -1
-	}
-	rowIdx, ok := m.EventToRow[evID]
-	if !ok {
-		return -1
-	}
-	return m.GroupIndexByRow(rowIdx)
 }
 
 // chatRowSnapshot is an immutable value snapshot delivered to one mounted row's
@@ -529,53 +481,26 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 	m.Rows = rows
 	m.KeyToRow = keyToRow
 	m.EventToRow = eventToRow
-	m.Groups, m.GroupOfRow = buildChatGroups(rows)
+	m.AvatarSpans = buildChatAvatarSpans(rows)
 	return m
 }
 
-func buildChatGroups(rows []chatRow) ([]chatGroup, []int) {
+func buildChatAvatarSpans(rows []chatRow) []core.ListSpan {
 	if len(rows) == 0 {
-		return nil, nil
+		return nil
 	}
-	groups := make([]chatGroup, 0, len(rows))
-	groupOfRow := make([]int, len(rows))
+	spans := make([]core.ListSpan, 0, len(rows)/2+1)
 	for i, row := range rows {
-		if gn := len(groups); gn > 0 && row.Kind == chatRowMessage && groups[gn-1].HeadIdx == row.GroupHead && row.GroupHead >= 0 {
-			g := &groups[gn-1]
-			g.EndRow = i + 1
-			g.Kind = chatGroupMulti
-			groupOfRow[i] = gn - 1
+		if row.Kind != chatRowMessage || row.GroupHead < 0 {
 			continue
 		}
-		var kind chatGroupKind
-		switch row.Kind {
-		case chatRowMessage:
-			kind = chatGroupSingle
-		case chatRowStatus, chatRowStatusGroup:
-			kind = chatGroupStatus
-		case chatRowIgnored:
-			kind = chatGroupIgnored
-		case chatRowUnreadDivider:
-			kind = chatGroupUnreadDivider
-		case chatRowDayDivider:
-			kind = chatGroupDayDivider
+		if n := len(spans); n > 0 && spans[n-1].Start == row.GroupHead {
+			spans[n-1].End = i
+			continue
 		}
-		hasAvatar := row.Kind == chatRowMessage && row.GroupHead >= 0
-		key := row.Key
-		if hasAvatar && row.GroupHead < len(rows) && rows[row.GroupHead].Key != "" {
-			key = rows[row.GroupHead].Key
-		}
-		groupOfRow[i] = len(groups)
-		groups = append(groups, chatGroup{
-			Key:       key,
-			Kind:      kind,
-			StartRow:  i,
-			EndRow:    i + 1,
-			HeadIdx:   row.GroupHead,
-			HasAvatar: hasAvatar,
-		})
+		spans = append(spans, core.ListSpan{Start: row.GroupHead, End: i})
 	}
-	return groups, groupOfRow
+	return spans
 }
 
 // loadedReplyTargets indexes raw by event ID when some message in it is a reply.

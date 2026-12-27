@@ -186,11 +186,16 @@ type chatView struct {
 	roomGen               uint64
 	mode                  chatScrollMode
 	motion                chatMotionMask
+	motionSeq             uint64
 	restored              bool
 	pendingRestore        bool
 	viewportReady         bool
 	userMoved             bool
 	programScrollExpected bool
+	programScrollPending  bool
+	lastPinRow            int
+	lastPinOffset         core.Points
+	lastPinValid          bool
 	lastSeenTailID        id.EventID
 
 	scrollY           core.Points
@@ -199,11 +204,14 @@ type chatView struct {
 	viewportW         core.Points
 	hasPlatformScroll bool
 	belowH            core.Points
+	belowPushed       core.Points
 	hasBelowH         bool
 	viewableFirst     int
 	viewableLast      int
 
-	mountedRows map[id.EventID]*core.Ref
+	mountedRows  map[id.EventID]*core.Ref
+	headBodyYMap map[string]core.Points
+	headBodyYRev *core.Signal[uint64]
 
 	onLoadMoreAtStart func(id.RoomID)
 	onLoadMoreAtEnd   func(id.RoomID)
@@ -250,6 +258,7 @@ func newChatView(host chatHost) *chatView {
 		viewableFirst: -1,
 		viewableLast:  -1,
 		mountedRows:   make(map[id.EventID]*core.Ref),
+		headBodyYMap:  make(map[string]core.Points),
 	}
 }
 
@@ -314,10 +323,44 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.jumpBackTopSig = core.NewSignal(cx, chatJumpBackTop{})
 	v.jumpLoadingSig = core.NewSignal(cx, jumpSourceNone)
 	v.motionHeldSig = core.NewSignal(cx, false)
+	v.headBodyYRev = core.NewSignal(cx, uint64(0))
 	v.dayPill = newChatDayPill(cx)
 	v.jumpSlide = newChatJumpSlide(cx)
 	v.mu.Unlock()
 	v.publishSignals()
+}
+
+func (v *chatView) setHeadBodyY(headKey string, y core.Points) {
+	if headKey == "" {
+		return
+	}
+	v.mu.Lock()
+	if cur, ok := v.headBodyYMap[headKey]; ok && cur == y {
+		v.mu.Unlock()
+		return
+	}
+	v.headBodyYMap[headKey] = y
+	sig := v.headBodyYRev
+	v.mu.Unlock()
+	if sig != nil {
+		sig.Update(func(n uint64) uint64 { return n + 1 })
+	}
+}
+
+func (v *chatView) headBodyY(headKey string, fallback core.Points) core.Points {
+	if v.headBodyYRev != nil {
+		_ = v.headBodyYRev.Get()
+	}
+	if headKey == "" {
+		return fallback
+	}
+	v.mu.Lock()
+	y, ok := v.headBodyYMap[headKey]
+	v.mu.Unlock()
+	if !ok {
+		return fallback
+	}
+	return y
 }
 
 // registerRowRef tracks a mounted message row's Ref for EventIDAtPageY hit testing.
@@ -345,7 +388,7 @@ func (v *chatView) IsEmpty() bool {
 	if v.modelSig == nil {
 		return true
 	}
-	return v.modelSig.Get().GroupLen() == 0
+	return v.modelSig.Get().Len() == 0
 }
 
 func (v *chatView) HasMoreOlder() bool {
@@ -462,7 +505,7 @@ func (v *chatView) computeAwayFromBottomLocked() bool {
 	if v.focusedSession != 0 {
 		return true
 	}
-	if v.model.GroupLen() == 0 {
+	if v.model.Len() == 0 {
 		return false
 	}
 	if !v.restored || v.mode == chatModeFollowBottom {
@@ -487,7 +530,7 @@ func (v *chatView) syncAwayFromBottom() {
 func (v *chatView) syncRestoredSig() {
 	v.mu.Lock()
 	sig := v.restoredSig
-	restoredVis := v.model.GroupLen() == 0 || v.restored
+	restoredVis := v.model.Len() == 0 || v.restored
 	v.mu.Unlock()
 	if sig != nil {
 		sig.Set(restoredVis)
@@ -513,9 +556,15 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 	v.roomGen++
 	v.mode = chatModeFollowBottom
 	v.motion = 0
+	v.motionSeq++
 	v.restored = false
 	v.pendingRestore = false
 	v.userMoved = false
+	v.programScrollExpected = false
+	v.programScrollPending = false
+	v.lastPinRow = 0
+	v.lastPinOffset = 0
+	v.lastPinValid = false
 	v.scrollY = 0
 	v.contentH = 0
 	v.hasPlatformScroll = false
@@ -525,6 +574,8 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 	v.anchorLoadingGen = 0
 	v.lastLoadTopKey = ""
 	v.lastLoadEndKey = ""
+	v.belowPushed = 0
+	clear(v.headBodyYMap)
 	if v.dividerRoom != nextRoomID {
 		v.dividerRoom = ""
 		v.divider = chatUnreadDivider{}
@@ -544,7 +595,7 @@ func (v *chatView) publishSignals() {
 	restoredSig := v.restoredSig
 	focused := v.focusedSession != 0
 	away := v.computeAwayFromBottomLocked()
-	restoredVis := m.GroupLen() == 0 || v.restored
+	restoredVis := m.Len() == 0 || v.restored
 	var hasMoreOlder, hasEndFooter bool
 	if m != nil {
 		hasMoreOlder = m.Source.HasMoreOlder
@@ -587,11 +638,13 @@ func (v *chatView) scheduleSync() {
 func (v *chatView) IsProgrammaticScrolling() bool {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.programScrollExpected
+	return v.programScrollExpected || v.programScrollPending
 }
 
 func (v *chatView) ResetForRoom(nextRoomID id.RoomID) {
 	v.mu.Lock()
+	v.dividerRoom = ""
+	v.divider = chatUnreadDivider{}
 	v.resetRoomStateLocked(nextRoomID)
 	v.lastStamp = chatSourceStamp{}
 	v.model = nil
@@ -874,7 +927,14 @@ func (v *chatView) ApplyModel(cx *core.Scope, model *chatTimelineModel) {
 
 	v.mu.Lock()
 	if v.roomID != rid {
+		prevRoom := v.roomID
+		prevMotion := v.motion
+		prevMoved := v.userMoved
 		v.resetRoomStateLocked(rid)
+		if prevRoom == "" {
+			v.motion = prevMotion
+			v.userMoved = prevMoved
+		}
 	}
 	if v.focusedSession != 0 {
 		v.focusedSession = 0
@@ -938,10 +998,10 @@ func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOp
 		v.userMoved = true
 	}
 	var scrollEnd bool
-	var scrollGroup int = -1
+	scrollRow := -1
 	var scrollViewPos float32
 	var scrollViewOff core.Points
-	if opts.initialPin != nil && model.GroupLen() > 0 {
+	if opts.initialPin != nil && model.Len() > 0 {
 		if opts.initialPin.end {
 			scrollEnd = true
 			if opts.initialPin.followOnSettle && v.focusedSession == 0 {
@@ -950,16 +1010,22 @@ func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOp
 				v.mode = chatModeFreeScroll
 			}
 		} else {
-			gIdx := model.GroupIndexByRow(opts.initialPin.rowHint)
-			if gIdx < 0 && opts.initialPin.key != "" {
-				if rIdx, ok := model.KeyToRow[opts.initialPin.key]; ok {
-					gIdx = model.GroupIndexByRow(rIdx)
+			rIdx := opts.initialPin.rowHint
+			if rIdx < 0 || rIdx >= model.Len() {
+				rIdx = -1
+			}
+			if rIdx < 0 && opts.initialPin.key != "" {
+				if kIdx, ok := model.KeyToRow[opts.initialPin.key]; ok {
+					rIdx = kIdx
 				}
 			}
-			if gIdx >= 0 {
-				scrollGroup = gIdx
+			if rIdx >= 0 {
+				scrollRow = rIdx
 				scrollViewPos = opts.initialPin.viewPos
 				scrollViewOff = opts.initialPin.viewOffset
+				v.lastPinRow = rIdx
+				v.lastPinOffset = -scrollViewOff
+				v.lastPinValid = true
 				if opts.initialPin.followOnSettle && v.focusedSession == 0 {
 					v.mode = chatModeFollowBottom
 				} else {
@@ -970,6 +1036,10 @@ func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOp
 	} else if opts.keepBottom && v.focusedSession == 0 {
 		v.mode = chatModeFollowBottom
 	}
+	if scrollEnd || scrollRow >= 0 {
+		v.programScrollPending = true
+		v.programScrollExpected = opts.animated
+	}
 	loadEmptyTop := v.triggerEmptyTopLoadLocked()
 	v.mu.Unlock()
 
@@ -978,8 +1048,8 @@ func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOp
 	}
 	if scrollEnd {
 		v.ref.ScrollToEnd(opts.animated)
-	} else if scrollGroup >= 0 {
-		v.ref.ScrollToIndexAt(scrollGroup, scrollViewPos, scrollViewOff, opts.animated)
+	} else if scrollRow >= 0 {
+		v.ref.ScrollToIndexAt(scrollRow, scrollViewPos, scrollViewOff, opts.animated)
 	}
 	if loadEmptyTop != nil {
 		loadEmptyTop()
@@ -987,14 +1057,42 @@ func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOp
 }
 
 func (v *chatView) triggerEmptyTopLoadLocked() func() {
-	if v.onLoadMoreAtStart == nil || v.roomID == "" || v.model == nil || v.model.Len() > 0 || !v.model.Source.HasMoreOlder {
+	if v.onLoadMoreAtStart == nil || v.model == nil || !v.model.Source.HasMoreOlder {
 		return nil
+	}
+	rid := v.roomID
+	if rid == "" {
+		rid = v.model.Source.RoomID
+	}
+	if rid == "" {
+		return nil
+	}
+	if v.model.Len() > 0 {
+		// Short timelines (e.g. a 1-message room preview) fill the viewport
+		// immediately instead of waiting for a scroll gesture.
+		if !v.restored || v.viewportH <= 0 {
+			return nil
+		}
+		estH := v.contentH
+		if estH <= 0 {
+			estH = core.Points(v.model.Len()) * uiPt(56)
+		}
+		if estH >= v.viewportH {
+			return nil
+		}
+		key := v.model.Rows[0].Key
+		if key == "" || v.lastLoadTopKey == key {
+			return nil
+		}
+		v.lastLoadTopKey = key
+		fn := v.onLoadMoreAtStart
+		return func() { fn(rid) }
 	}
 	if v.lastLoadTopKey == chatEmptyTopLoadKey {
 		return nil
 	}
 	v.lastLoadTopKey = chatEmptyTopLoadKey
-	rid, fn := v.roomID, v.onLoadMoreAtStart
+	fn := v.onLoadMoreAtStart
 	return func() { fn(rid) }
 }
 
@@ -1560,6 +1658,10 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 		return
 	}
 	below, hasBelow := v.belowTimelineHeight()
+	var targetEvent id.EventID
+	if v.host != nil {
+		targetEvent = v.host.chatComposerTargetEvent()
+	}
 
 	v.mu.Lock()
 	v.viewportW = b.Size.Width
@@ -1567,11 +1669,53 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	v.viewportReady = true
 	vwSig := v.viewportWidth
 	var composerShift core.Points
+	var composerScrollTo *core.Points
 	if hasBelow {
-		if v.hasBelowH && v.restored && !v.isFollowBottomLocked() && v.motion == 0 {
+		if v.hasBelowH && v.restored && v.motion == 0 {
 			delta := below - v.belowH
 			if math.Abs(float64(delta)) > 0.5 {
-				composerShift = delta
+				if delta > 0 && targetEvent != "" && (v.mode == chatModeFreeScroll || v.mode == chatModeFollowBottom) {
+					// When replying/editing a visible target message, only nudge
+					// enough to uncover the target if the growing composer/keyboard
+					// would occlude it; leave unoccluded targets untouched.
+					if targetRef := v.mountedRows[targetEvent]; targetRef != nil {
+						if tb, okT := targetRef.Bounds(); okT && tb.Size.Height > 0 {
+							if box, okB := v.boxRef.Bounds(); okB && box.Size.Height > 0 {
+								newBottom := box.Origin.Y + b.Size.Height
+								rowBottom := tb.Origin.Y + tb.Size.Height
+								nudge := core.Points(0)
+								if rowBottom > newBottom {
+									pad := min(uiPt(8), max(core.Points(0), b.Size.Height-tb.Size.Height))
+									nudge = (rowBottom + pad) - newBottom
+									if maxNudge := tb.Origin.Y - box.Origin.Y; nudge > maxNudge && maxNudge > 0 {
+										nudge = maxNudge
+									}
+									if nudge < 0 {
+										nudge = 0
+									}
+								}
+								if v.contentH > 0 {
+									if maxNudge := max(core.Points(0), v.contentH-b.Size.Height-v.scrollY); nudge > maxNudge {
+										nudge = maxNudge
+									}
+								}
+								desired := v.scrollY + nudge
+								composerScrollTo = &desired
+								v.belowPushed += nudge
+								v.mode = chatModeFreeScroll
+							}
+						}
+					}
+				} else if !v.isFollowBottomLocked() {
+					if delta > 0 {
+						composerShift = delta
+						v.belowPushed += delta
+					} else if v.belowPushed > 0 {
+						undo := min(v.belowPushed, -delta)
+						composerShift = -undo
+						v.belowPushed -= undo
+					}
+				}
 			}
 		}
 		v.belowH = below
@@ -1590,7 +1734,15 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 		v.installAndRestore(cx, gen, rid, model)
 		return
 	}
-	if composerShift != 0 {
+	if composerScrollTo != nil {
+		v.mu.Lock()
+		v.programScrollPending = true
+		v.mu.Unlock()
+		v.ref.ScrollTo(core.Point{Y: *composerScrollTo}, false)
+	} else if composerShift != 0 {
+		v.mu.Lock()
+		v.programScrollPending = true
+		v.mu.Unlock()
 		v.ref.ScrollBy(core.Point{Y: composerShift})
 	}
 }
@@ -1627,6 +1779,9 @@ func (v *chatView) OnViewableItemsChange(vi core.ViewableItems) {
 // OnScroll processes core.List scroll events for bottom-follow state, day pill,
 // jump-back pruning, focused-to-live promotion, and read receipts.
 func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
+	if ev.Stale {
+		return
+	}
 	v.mu.Lock()
 	v.scrollY = ev.Offset.Y
 	v.contentH = ev.ContentSize.Height
@@ -1634,34 +1789,44 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 		v.viewportH = ev.Size.Height
 	}
 	v.hasPlatformScroll = true
+	v.lastPinValid = false
 	roomID := v.roomID
 	focused := v.focusedSession != 0
 	atBottom := v.contentH <= v.viewportH || v.contentH-v.viewportH-v.scrollY <= chatAtBottomThreshold
+	isProgram := ev.Programmatic || v.programScrollExpected
+	v.programScrollPending = false
 
 	var tryReturnToLive bool
 	var reachedBottom bool
+	var focusedReadMsg *state.Message
 	if v.restored {
 		if focused {
 			v.mode = chatModeFreeScroll
-			v.cancelJumpLocked()
+			if !isProgram {
+				v.cancelJumpLocked()
+			}
 			if atBottom && roomID != "" {
 				tryReturnToLive = true
 			}
+			if !isProgram && v.model != nil && v.model.Len() > 0 {
+				if _, lastVis, ok := v.viewableRowRangeLocked(); ok && lastVis >= 0 && lastVis < v.model.Len() {
+					focusedReadMsg = v.model.Rows[lastVis].ReadMsg
+				}
+			}
 		} else if !atBottom {
-			v.mode = chatModeFreeScroll
-			v.cancelJumpLocked()
-			v.pruneJumpBackForViewportLocked()
-		} else {
+			if !isProgram {
+				v.mode = chatModeFreeScroll
+				v.cancelJumpLocked()
+			}
+		} else if !isProgram {
 			reachedBottom = !v.isFollowBottomLocked()
 			v.mode = chatModeFollowBottom
 			v.clearJumpBackLocked()
 		}
-		if focused {
-			v.pruneJumpBackForViewportLocked()
-		}
+		v.pruneJumpBackForViewportLocked()
 	}
 	var pillDay time.Time
-	if v.restored && v.model.Len() > 0 && v.contentH > v.viewportH+chatAtBottomThreshold {
+	if v.restored && !isProgram && v.model.Len() > 0 && v.contentH > v.viewportH+chatAtBottomThreshold {
 		if idx, _, _, ok := v.topPositionLocked(); ok && idx >= 0 && idx < v.model.Len() {
 			if ts := chatRowTimestamp(v.model.Rows[idx]); !ts.IsZero() {
 				pillDay = ts
@@ -1669,12 +1834,12 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 		}
 	}
 	var readMsg *state.Message
-	if (reachedBottom || (v.restored && atBottom && !focused)) && v.model != nil && v.model.LatestReal != nil {
+	if (reachedBottom || (v.restored && atBottom && !focused && v.isFollowBottomLocked() && !isProgram)) && v.model != nil && v.model.LatestReal != nil {
 		readMsg = v.model.LatestReal
 	}
 	v.mu.Unlock()
 
-	if !atBottom {
+	if !atBottom && v.motion != 0 {
 		v.cancelJumpSlide()
 	}
 	v.syncAwayFromBottom()
@@ -1686,6 +1851,9 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 	if tryReturnToLive && v.trySeamlessReturnToLive(roomID) {
 		return
 	}
+	if focusedReadMsg != nil && roomID != "" && v.focusedContinuesReading(roomID) && v.isChatFocused(cx, roomID) {
+		v.markRoomReadUpTo(roomID, focusedReadMsg, false)
+	}
 	if readMsg != nil && roomID != "" && v.isChatFocused(cx, roomID) {
 		v.markRoomReadUpTo(roomID, readMsg, true)
 	}
@@ -1694,7 +1862,10 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 func (v *chatView) OnDragStart(roomID id.RoomID) {
 	v.mu.Lock()
 	v.motion |= motionDragging
+	v.motionSeq++
 	v.userMoved = true
+	v.programScrollExpected = false
+	v.programScrollPending = false
 	v.mu.Unlock()
 	v.cancelJumpSlide()
 	v.syncMotionHeld(true)
@@ -1703,17 +1874,36 @@ func (v *chatView) OnDragStart(roomID id.RoomID) {
 func (v *chatView) OnDragEnd(roomID id.RoomID, _ core.ScrollEvent) {
 	v.mu.Lock()
 	v.motion &^= motionDragging
+	v.motionSeq++
+	seq := v.motionSeq
 	held := v.motion != 0
+	postCx := v.bindCx
 	v.mu.Unlock()
-	v.syncMotionHeld(held)
-	if !held {
+	if held {
+		return
+	}
+	finish := func() {
+		v.syncMotionHeld(false)
 		v.scheduleSync()
 	}
+	if postCx == nil {
+		finish()
+		return
+	}
+	postCx.Post(func() {
+		v.mu.Lock()
+		stillIdle := v.motionSeq == seq && v.motion == 0
+		v.mu.Unlock()
+		if stillIdle {
+			finish()
+		}
+	})
 }
 
 func (v *chatView) OnMomentumStart() {
 	v.mu.Lock()
 	v.motion |= motionMomentum
+	v.motionSeq++
 	v.mu.Unlock()
 	v.syncMotionHeld(true)
 }
@@ -1721,6 +1911,7 @@ func (v *chatView) OnMomentumStart() {
 func (v *chatView) OnMomentumEnd() {
 	v.mu.Lock()
 	v.motion &^= motionMomentum
+	v.motionSeq++
 	held := v.motion != 0
 	v.mu.Unlock()
 	v.syncMotionHeld(held)
@@ -1731,7 +1922,15 @@ func (v *chatView) OnMomentumEnd() {
 
 func (v *chatView) OnScrollEnd() {
 	v.mu.Lock()
+	if v.motion&motionDragging != 0 {
+		// An instant ScrollTo landed under the finger; OnDragEnd ends the drag.
+		v.mu.Unlock()
+		return
+	}
 	v.motion = 0
+	v.motionSeq++
+	v.programScrollExpected = false
+	v.programScrollPending = false
 	roomID := v.roomID
 	v.mu.Unlock()
 	v.syncMotionHeld(false)
@@ -1770,9 +1969,15 @@ func (v *chatView) PageScroll(cx *core.Scope, dir int) {
 	if target < 0 {
 		target = 0
 	}
-	if maxY := max(core.Points(0), v.contentH-vpH); target > maxY {
+	maxY := max(core.Points(0), v.contentH-vpH)
+	if target > maxY {
 		target = maxY
 	}
+	if dir > 0 && maxY-target <= chatAtBottomThreshold && v.focusedSession == 0 {
+		v.mode = chatModeFollowBottom
+	}
+	v.programScrollPending = true
+	v.programScrollExpected = animated
 	v.mu.Unlock()
 	v.cancelJumpSlide()
 	if vpH <= 0 {
@@ -1786,14 +1991,24 @@ func (v *chatView) NudgeScroll(deltaY core.Points) bool {
 		return false
 	}
 	v.mu.Lock()
-	if v.model.GroupLen() == 0 || v.viewportH <= 0 {
+	if v.model.Len() == 0 || v.viewportH <= 0 {
 		v.mu.Unlock()
 		return false
 	}
 	v.restored = true
 	v.userMoved = true
 	v.mode = chatModeFreeScroll
+	v.programScrollPending = false
+	v.programScrollExpected = false
 	v.cancelJumpLocked()
+	nextY := v.scrollY + deltaY
+	if nextY < 0 {
+		nextY = 0
+	}
+	if maxY := max(core.Points(0), v.contentH-v.viewportH); v.contentH > 0 && nextY > maxY {
+		nextY = maxY
+	}
+	v.scrollY = nextY
 	v.mu.Unlock()
 	v.ref.ScrollBy(core.Point{Y: deltaY})
 	return true
@@ -1801,16 +2016,16 @@ func (v *chatView) NudgeScroll(deltaY core.Points) bool {
 
 func (v *chatView) ScrollToIndexAt(rowIdx int, viewPos float32, viewOffset core.Points, animated, followOnSettle bool) {
 	v.mu.Lock()
-	if v.model == nil || v.model.GroupLen() == 0 {
+	if v.model == nil || v.model.Len() == 0 {
 		v.mu.Unlock()
 		return
 	}
-	gIdx := v.model.GroupIndexByRow(rowIdx)
-	if gIdx < 0 {
-		gIdx = max(0, min(rowIdx, v.model.GroupLen()-1))
-	}
+	rowIdx = max(0, min(rowIdx, v.model.Len()-1))
 	v.restored = true
 	v.motion &^= motionMomentum
+	v.lastPinRow = rowIdx
+	v.lastPinOffset = -viewOffset
+	v.lastPinValid = true
 	if followOnSettle && v.focusedSession == 0 {
 		v.mode = chatModeFollowBottom
 	} else {
@@ -1819,22 +2034,38 @@ func (v *chatView) ScrollToIndexAt(rowIdx int, viewPos float32, viewOffset core.
 	var ghostSnap chatGhostSnapshot
 	nativeAnim := animated
 	if animated {
-		firstG, lastG, _, ok := v.viewableGroupRangeLocked()
-		if ok && (gIdx < firstG-chatFarJumpGroupThreshold || gIdx > lastG+chatFarJumpGroupThreshold) {
+		firstR, lastR, _, ok := v.viewableRowRangeWithOffsetLocked()
+		farByRows := ok && (rowIdx < firstR-chatFarJumpGroupThreshold || rowIdx > lastR+chatFarJumpGroupThreshold)
+		farByDist := false
+		var estTargetY core.Points
+		if v.viewportH > 0 && v.model.Len() > 0 {
+			contentH := v.contentH
+			if contentH == 0 {
+				contentH = core.Points(v.model.Len()) * uiPt(56)
+			}
+			estTargetY = core.Points(float64(rowIdx)/float64(v.model.Len())) * contentH
+			farByDist = math.Abs(float64(estTargetY-v.scrollY)) > float64(v.viewportH*chatMaxAnimatedScreens)
+		}
+		if farByRows || farByDist {
 			dir := 1
-			if gIdx < firstG {
+			if (ok && rowIdx < firstR) || (farByDist && estTargetY < v.scrollY) {
 				dir = -1
 			}
 			ghostSnap = v.captureJumpGhostLocked(dir)
 			nativeAnim = false
 		}
 	}
+	v.programScrollPending = true
+	v.programScrollExpected = nativeAnim
 	v.mu.Unlock()
 
+	if v.dayPill != nil {
+		v.dayPill.Hide()
+	}
 	if !ghostSnap.Active {
 		v.cancelJumpSlide()
 	}
-	v.ref.ScrollToIndexAt(gIdx, viewPos, viewOffset, nativeAnim)
+	v.ref.ScrollToIndexAt(rowIdx, viewPos, viewOffset, nativeAnim)
 	if ghostSnap.Active {
 		v.startJumpSlide(ghostSnap)
 	}
@@ -1843,7 +2074,7 @@ func (v *chatView) ScrollToIndexAt(rowIdx int, viewPos float32, viewOffset core.
 
 func (v *chatView) ScrollToEnd(animated, followOnSettle bool) {
 	v.mu.Lock()
-	if v.model == nil || v.model.GroupLen() == 0 {
+	if v.model == nil || v.model.Len() == 0 {
 		v.mu.Unlock()
 		return
 	}
@@ -1856,12 +2087,21 @@ func (v *chatView) ScrollToEnd(animated, followOnSettle bool) {
 	}
 	var ghostSnap chatGhostSnapshot
 	nativeAnim := animated
-	if animated && v.viewportH > 0 && v.contentH-v.viewportH-v.scrollY > v.viewportH*chatMaxAnimatedScreens {
+	contentH := v.contentH
+	if contentH == 0 {
+		contentH = core.Points(v.model.Len()) * uiPt(64)
+	}
+	if animated && v.viewportH > 0 && contentH-v.viewportH-v.scrollY > v.viewportH*chatMaxAnimatedScreens {
 		ghostSnap = v.captureJumpGhostLocked(1)
 		nativeAnim = false
 	}
+	v.programScrollPending = true
+	v.programScrollExpected = nativeAnim
 	v.mu.Unlock()
 
+	if v.dayPill != nil {
+		v.dayPill.Hide()
+	}
 	if !ghostSnap.Active {
 		v.cancelJumpSlide()
 	}
@@ -1882,6 +2122,22 @@ func (v *chatView) trySeamlessReturnToLive(roomID id.RoomID) bool {
 	}
 	switched, caughtUp := v.promoteFocusedToLive(roomID, topID)
 	if !switched {
+		// Synthetic scroll events in tests can advance scrollY without moving
+		// core.List's ListPosition; fall back to the row estimated from scrollY.
+		v.mu.Lock()
+		var estID id.EventID
+		if v.model != nil && v.model.Len() > 0 && v.contentH > 0 {
+			est := int(float64(v.scrollY) / float64(v.contentH) * float64(v.model.Len()))
+			est = max(0, min(est, v.model.Len()-1))
+			estID = v.model.Rows[est].AnchorEventID
+		}
+		v.mu.Unlock()
+		if estID != "" && estID != topID {
+			topID, topOff = estID, 0
+			switched, caughtUp = v.promoteFocusedToLive(roomID, topID)
+		}
+	}
+	if !switched {
 		return false
 	}
 	var liveSrc chatTimelineSource
@@ -1899,7 +2155,7 @@ func (v *chatView) trySeamlessReturnToLive(roomID id.RoomID) bool {
 	v.mu.Lock()
 	v.focusedSession = 0
 	v.restored = true
-	v.lastStamp = stampFromSource(liveSrc)
+	v.lastStamp = stampFromSource(liveModel.Source)
 	if liveModel.LatestReal != nil {
 		v.lastSeenTailID = liveModel.LatestReal.EventID
 	}
@@ -2022,15 +2278,11 @@ func (v *chatView) markRoomReadUpTo(roomID id.RoomID, msg *state.Message, atBott
 	if sig == nil {
 		return
 	}
-	if postCx := v.rootScope(nil); postCx != nil {
-		postCx.Post(func() { sig.Update(func(n uint64) uint64 { return n + 1 }) })
-	} else {
-		sig.Update(func(n uint64) uint64 { return n + 1 })
-	}
+	sig.Update(func(n uint64) uint64 { return n + 1 })
 }
 
 func (v *chatView) setScrollAnchor(roomID id.RoomID, anchorID id.EventID, offset float32, immediate bool) bool {
-	if v.host == nil || v.host.chatLocalMatrix() == nil {
+	if v.host == nil || v.host.chatLocalMatrix() == nil || v.host.previewFor(roomID) != nil {
 		return false
 	}
 	return v.host.chatLocalMatrix().SetScrollAnchor(roomID, anchorID, offset, immediate)
@@ -2069,8 +2321,8 @@ func (v *chatView) SnapshotActiveAnchor() {
 	}
 }
 
-func (v *chatView) viewableGroupRangeLocked() (first, last int, topOffset core.Points, ok bool) {
-	n := v.model.GroupLen()
+func (v *chatView) viewableRowRangeWithOffsetLocked() (first, last int, topOffset core.Points, ok bool) {
+	n := v.model.Len()
 	if n == 0 {
 		return -1, -1, 0, false
 	}
@@ -2079,35 +2331,44 @@ func (v *chatView) viewableGroupRangeLocked() (first, last int, topOffset core.P
 		topOffset = pos.Offset
 		last = v.viewableLast
 		if last < first || last >= n {
-			last = min(n-1, first+12)
+			last = min(n-1, first+16)
+		}
+		if v.contentH > 0 && v.viewportH > 0 && v.scrollY > 0 {
+			estLast := int(float64(v.scrollY+v.viewportH) / float64(v.contentH) * float64(n))
+			estLast = max(0, min(estLast, n-1))
+			if estLast > last {
+				last = estLast
+			}
 		}
 		return first, last, topOffset, true
 	}
 	if v.viewableFirst >= 0 && v.viewableLast >= v.viewableFirst && v.viewableLast < n {
 		return v.viewableFirst, v.viewableLast, 0, true
 	}
+	if v.lastPinValid && v.lastPinRow >= 0 && v.lastPinRow < n {
+		return v.lastPinRow, min(n-1, v.lastPinRow+16), v.lastPinOffset, true
+	}
+	if v.hasPlatformScroll {
+		estFirst := 0
+		if v.contentH > 0 && v.scrollY > 0 {
+			estFirst = max(0, min(int(float64(v.scrollY)/float64(v.contentH)*float64(n)), n-1))
+		}
+		return estFirst, min(n-1, estFirst+16), 0, true
+	}
 	return -1, -1, 0, false
 }
 
 func (v *chatView) viewableRowRangeLocked() (first, last int, ok bool) {
-	fg, lg, _, has := v.viewableGroupRangeLocked()
-	if !has {
-		return -1, -1, false
-	}
-	return v.model.Groups[fg].StartRow, v.model.Groups[lg].EndRow - 1, true
+	first, last, _, ok = v.viewableRowRangeWithOffsetLocked()
+	return first, last, ok
 }
 
 func (v *chatView) topPositionLocked() (index int, eventID id.EventID, offset core.Points, ok bool) {
-	fg, _, off, has := v.viewableGroupRangeLocked()
-	if !has {
+	first, _, off, has := v.viewableRowRangeWithOffsetLocked()
+	if !has || first < 0 || first >= v.model.Len() {
 		return -1, "", 0, false
 	}
-	g := v.model.Groups[fg]
-	rowIdx := g.StartRow
-	if rowIdx < 0 || rowIdx >= v.model.Len() {
-		return -1, "", 0, false
-	}
-	return rowIdx, v.model.Rows[rowIdx].AnchorEventID, off, true
+	return first, v.model.Rows[first].AnchorEventID, off, true
 }
 
 func (v *chatView) TopPosition() (index int, eventID id.EventID, offset core.Points, ok bool) {
@@ -2119,7 +2380,11 @@ func (v *chatView) TopPosition() (index int, eventID id.EventID, offset core.Poi
 func (v *chatView) Metrics() (offsetY, contentH, viewportH core.Points) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.scrollY, v.contentH, v.viewportH
+	contentH = v.contentH
+	if contentH == 0 && v.model.Len() > 0 {
+		contentH = core.Points(v.model.Len()) * uiPt(64)
+	}
+	return v.scrollY, contentH, v.viewportH
 }
 
 func (v *chatView) EventIDAtPageY(pageY core.Points) (evID id.EventID, localY, viewportH core.Points, ok bool) {

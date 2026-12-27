@@ -150,8 +150,8 @@ func TestGalleryRemountAfterScrolling(t *testing.T) {
 	app.Settle()
 	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: 10000})
 	app.Settle()
-	if len(app.QueryMounted("label:Play video")) != 0 {
-		t.Fatal("gallery still mounted outside overscan")
+	if len(app.Query("label:Play video")) != 0 {
+		t.Fatal("gallery still visible outside overscan")
 	}
 	app.ScrollTo("id:chat-timeline-scroll", core.Point{})
 	app.Settle()

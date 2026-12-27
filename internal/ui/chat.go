@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -644,8 +643,7 @@ func (a *App) chatTimeline(
 							AutoscrollToBottomThreshold: chatAtBottomThreshold,
 						},
 						AnimateFollowEnd:         true,
-						EstimatedSize:            uiPt(64),
-						RetainNearbyRows:         true,
+						EstimatedSize:            uiPt(56),
 						MaxCells:                 48,
 						LoadMoreAtStartThreshold: float32(chatLoadMoreScreens),
 						LoadMoreThreshold:        float32(chatLoadMoreScreens),
@@ -661,24 +659,36 @@ func (a *App) chatTimeline(
 							if a.chatView.modelSig == nil {
 								return 0
 							}
-							return a.chatView.modelSig.Get().GroupLen()
+							return a.chatView.modelSig.Get().Len()
 						},
 						Key: func(i int) any {
 							m := a.chatView.modelSig.Get()
-							if m == nil || i < 0 || i >= len(m.Groups) {
+							if m == nil || i < 0 || i >= len(m.Rows) {
 								return ""
 							}
-							return m.Groups[i].Key
+							return m.Rows[i].Key
 						},
 						RowType: func(i int) any {
 							m := a.chatView.modelSig.Get()
-							if m == nil || i < 0 || i >= len(m.Groups) {
-								return chatGroupSingle
+							if m == nil || i < 0 || i >= len(m.Rows) {
+								return chatRowPoolHead
 							}
-							return m.Groups[i].Kind
+							return chatRowPoolType(m.Rows[i])
 						},
 						Row: func(rowCx *core.Scope, r core.ListRow) core.Node {
 							return a.chatListCell(rowCx, r, highlighter)
+						},
+						StickySpans: func() []core.ListSpan {
+							if a.chatView.modelSig == nil {
+								return nil
+							}
+							if m := a.chatView.modelSig.Get(); m != nil {
+								return m.AvatarSpans
+							}
+							return nil
+						},
+						StickyAccessory: func(accCx *core.Scope, r core.ListRow) core.Node {
+							return a.chatAvatarAccessory(accCx, r)
 						},
 						Header: core.Show{
 							When: func() bool { return !a.chatView.IsEmpty() },
@@ -841,175 +851,109 @@ func (a *App) chatTimeline(
 	}
 }
 
-// chatListCell renders one recycled core.List cell pooled by chatGroupKind.
-// Single-message groups and non-message rows are flat recycled cells;
-// multi-message groups keep a sticky sender avatar pinned across their rows.
+type chatRowPoolKind uint8
+
+const (
+	chatRowPoolHead chatRowPoolKind = iota
+	chatRowPoolCompact
+	chatRowPoolStatus
+	chatRowPoolStatusGroup
+	chatRowPoolIgnored
+	chatRowPoolUnreadDivider
+	chatRowPoolDayDivider
+)
+
+func chatRowPoolType(r chatRow) chatRowPoolKind {
+	switch r.Kind {
+	case chatRowMessage:
+		if r.Compact {
+			return chatRowPoolCompact
+		}
+		return chatRowPoolHead
+	case chatRowStatus:
+		return chatRowPoolStatus
+	case chatRowStatusGroup:
+		return chatRowPoolStatusGroup
+	case chatRowIgnored:
+		return chatRowPoolIgnored
+	case chatRowUnreadDivider:
+		return chatRowPoolUnreadDivider
+	case chatRowDayDivider:
+		return chatRowPoolDayDivider
+	default:
+		return chatRowPoolHead
+	}
+}
+
+// chatListCell renders one flat recycled core.List cell pooled by chatRowPoolKind.
 func (a *App) chatListCell(cx *core.Scope, r core.ListRow, highlighter textview.Highlighter) core.Node {
-	groupAt := func() (*chatTimelineModel, chatGroup, bool) {
+	snapMemo := core.NewMemoFunc(cx, func() chatRowSnapshot {
 		if a.chatView.modelSig == nil {
-			return nil, chatGroup{}, false
+			return chatRowSnapshot{}
 		}
 		m := a.chatView.modelSig.Get()
 		idx := r.Index()
-		if m == nil || idx < 0 || idx >= len(m.Groups) {
-			return nil, chatGroup{}, false
+		if m == nil || idx < 0 || idx >= len(m.Rows) {
+			return chatRowSnapshot{}
 		}
-		return m, m.Groups[idx], true
-	}
+		return snapshotChatRow(m.Rows[idx])
+	}, chatRowSnapshotEqual)
 
-	kind, _ := r.Type().(chatGroupKind)
-	switch kind {
-	case chatGroupStatus, chatGroupIgnored, chatGroupUnreadDivider, chatGroupDayDivider:
-		snapMemo := core.NewMemoFunc(cx, func() chatRowSnapshot {
-			m, g, ok := groupAt()
-			if !ok || g.StartRow < 0 || g.StartRow >= len(m.Rows) {
-				return chatRowSnapshot{}
-			}
-			return snapshotChatRow(m.Rows[g.StartRow])
-		}, chatRowSnapshotEqual)
-		slot := &chatRowSlot{viewportW: a.chatView.viewportWidth, memo: snapMemo}
+	slot := &chatRowSlot{viewportW: a.chatView.viewportWidth, memo: snapMemo}
+	kind, _ := r.Type().(chatRowPoolKind)
+	if kind != chatRowPoolHead && kind != chatRowPoolCompact {
 		return a.messageRow(cx, slot, highlighter, nil)
-
-	case chatGroupSingle:
-		snapMemo := core.NewMemoFunc(cx, func() chatRowSnapshot {
-			m, g, ok := groupAt()
-			if !ok || g.StartRow < 0 || g.StartRow >= len(m.Rows) {
-				return chatRowSnapshot{}
-			}
-			return snapshotChatRow(m.Rows[g.StartRow])
-		}, chatRowSnapshotEqual)
-		headMemo := core.NewMemo(cx, func() chatHeadSnapshot {
-			m, g, ok := groupAt()
-			if !ok || !g.HasAvatar || g.HeadIdx < 0 || g.HeadIdx >= len(m.Rows) {
-				return chatHeadSnapshot{}
-			}
-			return snapshotChatHead(m.Rows[g.HeadIdx])
-		})
-		_, initPadTop := messageRowHeadSpacing(a.chatMessageGroupGapPt())
-		headBodyY := core.NewLinkedSignal(cx, func() core.Points {
-			_ = snapMemo.Get().Key
-			return initPadTop
-		})
-		avatarTop := func() core.Points {
-			marginTop, _ := a.messageRowHeadSpacing()
-			return marginTop + headBodyY.Get() + uiPt(messageAvatarMarginTop)
-		}
-		rowRef := new(core.Ref)
-		cx.Effect(func() {
-			msg := snapMemo.Get().Msg
-			var evID id.EventID
-			if msg != nil {
-				evID = msg.EventID
-			}
-			if evID != "" {
-				a.chatView.registerRowRef(evID, rowRef)
-				cx.Cleanup(func() { a.chatView.unregisterRowRef(evID, rowRef) })
-			}
-		})
-		slot := &chatRowSlot{viewportW: a.chatView.viewportWidth, memo: snapMemo}
-		return core.View{
-			Ref: rowRef,
-			Style: core.Style{
-				Width:      core.Pct(100),
-				FlexShrink: core.NoShrink,
-				Position:   core.Relative,
-			},
-			Children: []core.Node{
-				a.messageRow(cx, slot, highlighter, func(y core.Points) {
-					if headBodyY.GetUntracked() != y {
-						headBodyY.Set(y)
-					}
-				}),
-				a.messageGroupAvatarGutter(cx, avatarTop, a.chatTimelinePadLeft, headMemo.GetUntracked().HeadKey, headMemo.Get),
-			},
-		}
-
-	default: // chatGroupMulti
-		headMemo := core.NewMemo(cx, func() chatHeadSnapshot {
-			m, g, ok := groupAt()
-			if !ok || !g.HasAvatar || g.HeadIdx < 0 || g.HeadIdx >= len(m.Rows) {
-				return chatHeadSnapshot{}
-			}
-			return snapshotChatHead(m.Rows[g.HeadIdx])
-		})
-		rowKeysMemo := core.NewMemoFunc(cx, func() []string {
-			m, g, ok := groupAt()
-			if !ok || g.StartRow < 0 || g.EndRow > len(m.Rows) || g.EndRow <= g.StartRow {
-				return nil
-			}
-			keys := make([]string, g.EndRow-g.StartRow)
-			for i := g.StartRow; i < g.EndRow; i++ {
-				keys[i-g.StartRow] = m.Rows[i].Key
-			}
-			return keys
-		}, slices.Equal)
-		_, initPadTop := messageRowHeadSpacing(a.chatMessageGroupGapPt())
-		headBodyY := core.NewLinkedSignal(cx, func() core.Points {
-			_ = headMemo.Get().HeadKey
-			return initPadTop
-		})
-		avatarTop := func() core.Points {
-			marginTop, _ := a.messageRowHeadSpacing()
-			return marginTop + headBodyY.Get() + uiPt(messageAvatarMarginTop)
-		}
-		return core.View{
-			Style: core.Style{
-				Width:      core.Pct(100),
-				FlexShrink: core.NoShrink,
-				Position:   core.Relative,
-			},
-			Children: []core.Node{
-				core.Each(
-					rowKeysMemo.Get,
-					func(k string) string { return k },
-					func(rowCx *core.Scope, keyFn func() string, _ func() int) core.Node {
-						rowKey := keyFn()
-						snapMemo := core.NewMemoFunc(rowCx, func() chatRowSnapshot {
-							m, g, ok := groupAt()
-							if !ok {
-								return chatRowSnapshot{Key: rowKey}
-							}
-							if idx, found := m.KeyToRow[rowKey]; found && idx >= g.StartRow && idx < g.EndRow {
-								return snapshotChatRow(m.Rows[idx])
-							}
-							return chatRowSnapshot{Key: rowKey}
-						}, chatRowSnapshotEqual)
-						rowRef := new(core.Ref)
-						rowCx.Effect(func() {
-							msg := snapMemo.Get().Msg
-							var evID id.EventID
-							if msg != nil {
-								evID = msg.EventID
-							}
-							if evID != "" {
-								a.chatView.registerRowRef(evID, rowRef)
-								rowCx.Cleanup(func() { a.chatView.unregisterRowRef(evID, rowRef) })
-							}
-						})
-						slot := &chatRowSlot{viewportW: a.chatView.viewportWidth, memo: snapMemo}
-						return core.View{
-							Ref: rowRef,
-							Style: core.Style{
-								Width:      core.Pct(100),
-								FlexShrink: core.NoShrink,
-							},
-							Children: []core.Node{
-								a.messageRow(rowCx, slot, highlighter, func(y core.Points) {
-									if rowKey != headMemo.GetUntracked().HeadKey {
-										return
-									}
-									if headBodyY.GetUntracked() != y {
-										headBodyY.Set(y)
-									}
-								}),
-							},
-						}
-					},
-				),
-				a.messageGroupAvatarGutter(cx, avatarTop, a.chatTimelinePadLeft, headMemo.GetUntracked().HeadKey, headMemo.Get),
-			},
-		}
 	}
+
+	rowRef := new(core.Ref)
+	cx.Effect(func() {
+		msg := snapMemo.Get().Msg
+		var evID id.EventID
+		if msg != nil {
+			evID = msg.EventID
+		}
+		if evID != "" {
+			a.chatView.registerRowRef(evID, rowRef)
+			cx.Cleanup(func() { a.chatView.unregisterRowRef(evID, rowRef) })
+		}
+	})
+	return core.View{
+		Ref: rowRef,
+		Style: core.Style{
+			Width:      core.Pct(100),
+			FlexShrink: core.NoShrink,
+		},
+		Children: []core.Node{
+			a.messageRow(cx, slot, highlighter, func(y core.Points) {
+				snap := snapMemo.GetUntracked()
+				if !snap.Compact && snap.Key != "" {
+					a.chatView.setHeadBodyY(snap.Key, y)
+				}
+			}),
+		},
+	}
+}
+
+// chatAvatarAccessory renders the sticky sender avatar overlay spanning a
+// message group's rows via core.List.StickySpans / StickyAccessory.
+func (a *App) chatAvatarAccessory(cx *core.Scope, r core.ListRow) core.Node {
+	headMemo := core.NewMemo(cx, func() chatHeadSnapshot {
+		if a.chatView.modelSig == nil {
+			return chatHeadSnapshot{}
+		}
+		m := a.chatView.modelSig.Get()
+		idx := r.Index()
+		if m == nil || idx < 0 || idx >= len(m.Rows) {
+			return chatHeadSnapshot{}
+		}
+		return snapshotChatHead(m.Rows[idx])
+	})
+	avatarTop := func() core.Points {
+		marginTop, defaultPadTop := a.messageRowHeadSpacing()
+		bodyY := a.chatView.headBodyY(headMemo.Get().HeadKey, defaultPadTop)
+		return marginTop + bodyY + uiPt(messageAvatarMarginTop)
+	}
+	return a.messageGroupAvatarGutter(cx, avatarTop, a.chatTimelinePadLeft, true, headMemo.Get)
 }
 
 func (a *App) jumpToNextUnreadMention(rid id.RoomID, mentions []state.UnreadMention) {
