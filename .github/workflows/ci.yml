@@ -4,6 +4,8 @@ on:
   push:
     branches: [main, stable-maintenance]
   pull_request:
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
     inputs:
       force:
@@ -23,7 +25,9 @@ jobs:
           # The stable-maintenance guard compares against the last stable tag.
           fetch-depth: ${{ (github.ref == 'refs/heads/stable-maintenance' || github.base_ref == 'stable-maintenance') && 0 || 1 }}
           persist-credentials: false
-      - run: scripts/ci/branch-guard
+      - run: GITHUB_BASE_REF="${TARGET_REF#refs/heads/}" scripts/ci/branch-guard
+        env:
+          TARGET_REF: ${{ github.event.merge_group.base_ref || github.base_ref || github.ref }}
 
   # A newer push to the same ref cancels the build jobs of older runs. The publishing jobs queue instead, so a push never interrupts a release.
   checks:
@@ -32,11 +36,11 @@ jobs:
       group: ${{ github.workflow }}-${{ github.ref }}-checks
       cancel-in-progress: true
     secrets:
-      ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
+      ATTIC_TOKEN: ${{ github.event_name != 'merge_group' && secrets.ATTIC_TOKEN || '' }}
 
   # Main publishes a Canary only when its outputs differ from the canary branch.
   gate:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-gate
@@ -53,17 +57,17 @@ jobs:
         with:
           force: ${{ inputs.force }}
 
-  # Pull requests build the package as a check; main pushes it to Cachix for the canary branch.
+  # Pull requests and merge groups build the package as a check; main pushes it to Cachix for the canary branch.
   package:
     needs: gate
-    if: ${{ !cancelled() && (github.event_name == 'pull_request' || needs.gate.outputs.changed == 'true') }}
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group' || needs.gate.outputs.changed == 'true') }}
     uses: ./.github/workflows/package.yml
     concurrency:
       group: ${{ github.workflow }}-${{ github.ref }}-package
       cancel-in-progress: true
     secrets:
-      ATTIC_TOKEN: ${{ secrets.ATTIC_TOKEN }}
-      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      ATTIC_TOKEN: ${{ needs.gate.outputs.changed == 'true' && secrets.ATTIC_TOKEN || '' }}
+      CACHIX_AUTH_TOKEN: ${{ needs.gate.outputs.changed == 'true' && secrets.CACHIX_AUTH_TOKEN || '' }}
 
   dist:
     needs: gate
