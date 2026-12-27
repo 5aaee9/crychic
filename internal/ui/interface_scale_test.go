@@ -11,7 +11,6 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
-	"crychic/internal/state"
 )
 
 func resetUIScale(t *testing.T) {
@@ -104,24 +103,6 @@ func TestInterfaceScaleKeepsDraftAndNarrowsLayout(t *testing.T) {
 	app.Settle()
 	if got := app.Find(composerEditorSel).Frame.Size.Height; got >= h {
 		t.Fatalf("draft at 80%%: height %v -> %v", h, got)
-	}
-}
-
-func TestRowEstimatesFollowInterfaceScale(t *testing.T) {
-	resetUIScale(t)
-	rows := []chatRow{
-		{Kind: chatRowMessage, Msg: &state.Message{Body: "Hello there, this message wraps over a few lines when the row is narrow enough to need it."}},
-		{Kind: chatRowMessage, Msg: &state.Message{Body: "Pick one", Poll: &state.Poll{Question: "Lunch?", Answers: []state.PollAnswer{{Text: "Noodles"}, {Text: "Rice"}}}}},
-		{Kind: chatRowDayDivider},
-	}
-	for _, r := range rows {
-		setUIScale(100)
-		base := estimateChatRowHeight(r, 600)
-		setUIScale(150)
-		// The same row in a pane as many points wider takes the same lines.
-		if got := estimateChatRowHeight(r, 900); !near(got, base*1.5) {
-			t.Errorf("%v row at 150%%: %v, want %v", r.Kind, got, base*1.5)
-		}
 	}
 }
 

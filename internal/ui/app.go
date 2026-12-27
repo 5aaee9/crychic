@@ -1048,8 +1048,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 
 	setUIScale(prefs.InterfaceScale)
-	a.chatView.OnScaleChanged(float32(prefs.ChatTextScale)/100, float32(prefs.ChatImageScale)/100)
-	a.chatView.OnMessageGroupGapChanged(uiPt(core.Points(prefs.ChatMessageGroupGap)))
 	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
 	a.initAccountPrefs(cx)
 	a.initTranslation(cx, a.effectiveTranslationPrefs())

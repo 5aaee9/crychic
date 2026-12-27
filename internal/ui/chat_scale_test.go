@@ -17,12 +17,6 @@ import (
 	"crychic/internal/state"
 )
 
-func estimateChatRowHeight(r chatRow, width core.Points) core.Points {
-	l := newChatLayout()
-	l.viewportW = width
-	return l.estimateChatRowHeight(r)
-}
-
 func TestChatScaleMedia(t *testing.T) {
 	for _, tc := range []struct {
 		scale       float32
@@ -77,35 +71,6 @@ func TestChatScaleKeepsDraft(t *testing.T) {
 	after := app.Find(composerEditorSel)
 	if after.ID != beforeID || !composerInputFocused(app) || after.Frame.Size.Height <= h || a.composer.text.GetUntracked() != "draft" {
 		t.Fatalf("draft input %v -> %v, focused=%v height=%v -> %v", beforeID, after.ID, composerInputFocused(app), h, after.Frame.Size.Height)
-	}
-}
-
-func TestChatScaleReflow(t *testing.T) {
-	const room = "!scale:example.org"
-	msgs := make([]*state.Message, 100)
-	for i := range msgs {
-		msgs[i] = &state.Message{RoomID: room, EventID: id.EventID(fmt.Sprintf("$%d", i)), Sender: "@test:example.org", Body: "A long test message with enough words to wrap when the font grows."}
-	}
-	v := newChatView(nil)
-	v.OnLayout(nil, core.Bounds{Size: core.Size{Width: 400, Height: 300}})
-	v.installModel(buildChatTimelineModel(chatTimelineSource{RoomID: room, Raw: msgs}), false)
-	v.ScrollToIndexAt(40, 0, -15, false, false)
-	v.ClearPin()
-	key, y, ok := v.layout.TopAnchor(v.scrollY)
-	if !ok {
-		t.Fatal("no anchor")
-	}
-	before := v.layout.TotalHeight()
-	v.OnScaleChanged(1.5, 1)
-	if v.layout.TotalHeight() <= before || v.layout.OffsetAt(v.model.IndexByKey(key))-v.scrollY != y {
-		t.Fatal("reflow moved anchor or failed to grow rows")
-	}
-	v.restored = true
-	v.mode = chatModeFollowBottom
-	v.scrollY = v.layout.MaxScrollY()
-	v.OnScaleChanged(0.75, 1)
-	if v.scrollY != v.layout.MaxScrollY() {
-		t.Fatalf("lost bottom: %v / %v", v.scrollY, v.layout.MaxScrollY())
 	}
 }
 

@@ -582,8 +582,7 @@ func (a *App) ignoredMessageRow(cx *core.Scope, snapAt func() chatRowSnapshot) c
 // dayDividerRow separates days in the timeline in the unread divider's style,
 // in neutral colors: solid rules around the day named as the date pill names
 // it (Today, Yesterday, or the date).
-func (a *App) dayDividerRow(cx *core.Scope, dayUnix int64) core.Node {
-	day := time.Unix(dayUnix, 0).In(cx.WallTime().Location())
+func (a *App) dayDividerRow(cx *core.Scope, dayUnix func() int64) core.Node {
 	rule := func() core.Node {
 		return core.View{StyleFunc: func() core.Style {
 			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().FillStrong}
@@ -603,8 +602,11 @@ func (a *App) dayDividerRow(cx *core.Scope, dayUnix int64) core.Node {
 		Children: []core.Node{
 			rule(),
 			core.Text{
-				ContentFunc: func() string { return formatDayPill(locales.For(cx), day, cx.WallTime()) },
-				MaxLines:    1,
+				ContentFunc: func() string {
+					day := time.Unix(dayUnix(), 0).In(cx.WallTime().Location())
+					return formatDayPill(locales.For(cx), day, cx.WallTime())
+				},
+				MaxLines: 1,
 				StyleFunc: func() core.Style {
 					return core.Style{FontSize: a.chatTextPt(uiPt(12)), FontWeight: core.FontWeightBold, Color: a.roles().TextMuted}
 				},

@@ -137,8 +137,8 @@ func (v *chatView) dayUnderPillLocked(loc *time.Location) time.Time {
 	if v.model == nil {
 		return time.Time{}
 	}
-	idx := v.layout.IndexAtY(v.scrollY + uiPt(chatDayPillTop) + uiPt(chatDayPillHeight))
-	if idx < 0 {
+	idx, _, _, ok := v.topPositionLocked()
+	if !ok || idx < 0 {
 		return time.Time{}
 	}
 	for i := idx; i < v.model.Len() && i < idx+chatDayPillProbeRows; i++ {

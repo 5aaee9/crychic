@@ -84,11 +84,6 @@ func TestForwardedEmoteKeepsHeader(t *testing.T) {
 	if m.Rows[1].Compact != true || m.Rows[1].GroupHead != 0 {
 		t.Fatalf("row after a forwarded emote: compact=%v head=%d, want it grouped under the forward", m.Rows[1].Compact, m.Rows[1].GroupHead)
 	}
-	plain := chatRow{Kind: chatRowMessage, Msg: &state.Message{Sender: bob, MsgType: string(event.MsgEmote), Body: "x"}}
-	forwarded := chatRow{Kind: chatRowMessage, Msg: raw[0]}
-	if estimateChatRowHeight(forwarded, 600) <= estimateChatRowHeight(plain, 600) {
-		t.Fatal("a forwarded emote's row carries a header, so it must estimate taller than a headerless emote")
-	}
 }
 
 func TestMessageSnapshotsCompareForward(t *testing.T) {
@@ -226,16 +221,6 @@ func TestTimelineDMForwardOmitsSourceRoom(t *testing.T) {
 	}
 	if !app.Exists("id:forward-jump") {
 		t.Fatal("a forward from a DM must still jump to the original message")
-	}
-}
-
-func TestEstimateChatRowHeightForward(t *testing.T) {
-	m := &state.Message{Sender: "@bob:x.org", MsgType: string(event.MsgText), Body: "hi"}
-	plain := estimateChatRowHeight(chatRow{Kind: chatRowMessage, Msg: m}, 600)
-	fw := *m
-	fw.Forward = &state.Forward{}
-	if got := estimateChatRowHeight(chatRow{Kind: chatRowMessage, Msg: &fw}, 600); got != plain+forwardRowHeight {
-		t.Fatalf("forward estimate = %v, want %v plus the attribution line", got, plain)
 	}
 }
 

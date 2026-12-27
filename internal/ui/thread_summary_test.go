@@ -32,9 +32,6 @@ func TestThreadSummaryRow(t *testing.T) {
 	if next := model.Rows[model.EventToRow["$next"]]; next.Compact || next.Thread != nil {
 		t.Fatalf("message after a thread summary = compact %v, thread %+v; want a new group without thread", next.Compact, next.Thread)
 	}
-	if estimateChatRowHeight(root, 600) <= estimateChatRowHeight(chatRow{Kind: chatRowMessage, Msg: raw[0]}, 600) {
-		t.Fatal("the height estimate leaves no room for the thread summary")
-	}
 
 	before := snapshotChatRow(root)
 	sum.Count = 3

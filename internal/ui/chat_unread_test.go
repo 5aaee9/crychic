@@ -121,11 +121,8 @@ func TestUnreadDividerStaysWhileReadingAndClearsOnReentry(t *testing.T) {
 	if got := dividerAfter(); got != "$m9" {
 		t.Fatalf("divider after %q, want $m9", got)
 	}
-	cv.mu.Lock()
-	pinKey := cv.pin.key
-	cv.mu.Unlock()
-	if pinKey != chatUnreadDividerKey {
-		t.Fatalf("restore pinned %q, want the unread divider", pinKey)
+	if cv.IsFollowingBottom() {
+		t.Fatal("restore with >= 8 unread must hold at unread divider, not follow bottom")
 	}
 
 	st.WithLock(func(s *state.Store) {

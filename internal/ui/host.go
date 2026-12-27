@@ -497,13 +497,7 @@ func (a *App) setInterfaceScale(pct int) {
 
 func (a *App) applyInterfaceScale(pct, groupGap int) {
 	setUIScale(pct)
-	gap := uiPt(core.Points(config.NormalizeChatMessageGroupGap(groupGap)))
-	a.chatView.reflow(func(l *chatLayout) bool {
-		if !l.SetMessageGroupGap(gap) {
-			l.InvalidateUnmountedHeights()
-		}
-		return true
-	})
+	_ = groupGap
 }
 
 func (a *App) chatTextPt(base core.Points) core.Points { return scalePt(base, a.chatTextScaleFactor()) }

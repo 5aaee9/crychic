@@ -9,7 +9,6 @@ import (
 	"image"
 	"image/color"
 	"image/png"
-	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -630,7 +629,6 @@ func TestScrolledUpDoesNotAutoFollow(t *testing.T) {
 	// Simulate user scrolled up reading history.
 	a.chatView.mu.Lock()
 	a.chatView.mode = chatModeFreeScroll
-	a.chatView.pin = chatPinTarget{}
 	a.chatView.mu.Unlock()
 
 	// Two new messages arrive while scrolled up.
@@ -1285,7 +1283,6 @@ func TestFlushSyncPreservesAnchorAfterRefTeardown(t *testing.T) {
 	a.chatView.roomGen = 1
 	a.chatView.restored = true
 	a.chatView.mode = chatModeFreeScroll
-	a.chatView.pin = chatPinTarget{}
 	a.chatView.mu.Unlock()
 
 	a.SnapshotActiveAnchor()
@@ -1424,83 +1421,6 @@ func TestPositionPreservedAcrossAppRestart(t *testing.T) {
 	}
 }
 
-func TestStraddlingRowMeasurementCausesZeroJump(t *testing.T) {
-	rid := id.RoomID("!straddle:example.org")
-	msgs := make([]*state.Message, 30)
-	for i := range msgs {
-		msgs[i] = &state.Message{
-			EventID: id.EventID(fmt.Sprintf("$s%d", i)),
-			RoomID:  rid,
-			Sender:  "@alice:example.org",
-			Body:    fmt.Sprintf("Message %d", i),
-		}
-	}
-
-	v := newChatView(nil)
-	v.OnLayout(nil, core.Bounds{Size: core.Size{Width: 600, Height: 500}})
-	v.installModel(buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: msgs}), false)
-
-	// Position viewport so row 10 straddles the top edge (20pt scrolled into row 10).
-	v.ScrollToIndexAt(10, 0, -20, false, false)
-	v.ClearPin()
-
-	// Record screen Y of row 11 (first fully visible row below the straddling row).
-	v.mu.Lock()
-	screenYBefore := v.layout.OffsetAt(11) - v.scrollY
-	v.mu.Unlock()
-
-	// Row 10 (straddling the top edge!) now measures much taller (180pt).
-	v.OnRowMeasured("$s10", 0, 180)
-
-	v.mu.Lock()
-	screenYAfter := v.layout.OffsetAt(11) - v.scrollY
-	v.mu.Unlock()
-
-	if diff := screenYAfter - screenYBefore; diff < -0.5 || diff > 0.5 {
-		t.Fatalf("straddling row measurement jumped visible row 11: before=%.1f after=%.1f (diff=%.1f)", screenYBefore, screenYAfter, diff)
-	}
-}
-
-func TestRestorePinSurvivesConcurrentTimelineUpdates(t *testing.T) {
-	rid := id.RoomID("!pin:example.org")
-	base := messageTestTime
-	msgs := make([]*state.Message, 30)
-	for i := range msgs {
-		msgs[i] = &state.Message{
-			EventID:   id.EventID(fmt.Sprintf("$m%d", i+20)),
-			RoomID:    rid,
-			Timestamp: base.Add(time.Duration(i+20) * time.Second),
-			Body:      fmt.Sprintf("Msg %d", i+20),
-		}
-	}
-
-	v := newChatView(nil)
-	v.OnLayout(nil, core.Bounds{Size: core.Size{Width: 600, Height: 500}})
-	v.installModel(buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: msgs}), false)
-
-	// Restore pin to $m30 (index 10) with 12pt sub-row offset.
-	v.ScrollToIndexAt(10, 0, -12, false, false)
-
-	// Concurrent older history prepend (20 messages) arrives while pin is active.
-	older := make([]*state.Message, 20)
-	for i := range older {
-		older[i] = &state.Message{
-			EventID:   id.EventID(fmt.Sprintf("$m%d", i)),
-			RoomID:    rid,
-			Timestamp: base.Add(time.Duration(i) * time.Second),
-			Body:      fmt.Sprintf("Older %d", i),
-		}
-	}
-	combined := append(older, msgs...)
-	v.installModel(buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: combined}), false)
-
-	// Pin must have tracked $m30 to its new index (30) and preserved its offset!
-	idx, evID, off, ok := v.TopPosition()
-	if !ok || idx != 30 || evID != "$m30" || math.Abs(float64(off-12)) > 0.5 {
-		t.Fatalf("after concurrent prepend: TopPosition = (%d, %q, %.1f, %v), want (30, $m30, 12.0, true)", idx, evID, off, ok)
-	}
-}
-
 func TestStartupShowsMessagesAtBottomNotBlankTopSpacer(t *testing.T) {
 	st := state.NewStore()
 	rid := id.RoomID("!startup:example.org")
@@ -1546,19 +1466,6 @@ func TestStartupShowsMessagesAtBottomNotBlankTopSpacer(t *testing.T) {
 	app.Advance(0)
 	app.Advance(20 * time.Millisecond)
 
-	cb, ok := a.chatView.ref.ContentBounds()
-	if !ok {
-		t.Fatal("expected valid ContentBounds on chat scroll view")
-	}
-	vb, ok := a.chatView.ref.Bounds()
-	if !ok {
-		t.Fatal("expected valid Bounds on chat scroll view")
-	}
-	scrollOffsetY := vb.Origin.Y - cb.Origin.Y
-	topSpacer := a.chatView.topSpacerSig.Get()
-	if scrollOffsetY < topSpacer {
-		t.Fatalf("platform scroll offset Y=%.1f is inside blank topSpacer (%.1f)!", scrollOffsetY, topSpacer)
-	}
 	if txt := app.Find("text:Message 49"); txt.Frame.Size.Width <= 0 {
 		t.Fatalf("expected latest message 'Message 49' to be visible on startup, got frame=%+v", txt.Frame)
 	}

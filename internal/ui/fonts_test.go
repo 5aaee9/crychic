@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"fmt"
 	"testing"
 	"time"
 
@@ -126,47 +125,5 @@ func TestTopicInheritsUIFontNotChatFont(t *testing.T) {
 	}
 	if got := app.SpanStyle("text:code_sample").Font.Family; got != `"Fira Code", monospace` {
 		t.Fatalf("topic code font = %q, want %q", got, `"Fira Code", monospace`)
-	}
-}
-
-func TestChatFontChangeReflow(t *testing.T) {
-	const room = "!font-reflow:example.org"
-	msgs := make([]*state.Message, 100)
-	for i := range msgs {
-		msgs[i] = &state.Message{
-			RoomID:  room,
-			EventID: id.EventID(fmt.Sprintf("$%d", i)),
-			Sender:  "@test:example.org",
-			Body:    "Message body for testing font reflow height invalidation.",
-		}
-	}
-	v := newChatView(nil)
-	v.OnLayout(nil, core.Bounds{Size: core.Size{Width: 400, Height: 300}})
-	v.installModel(buildChatTimelineModel(chatTimelineSource{RoomID: room, Raw: msgs}), false)
-	v.ScrollToIndexAt(40, 0, -15, false, false)
-	v.ClearPin()
-
-	// Seed an unmounted row's cached measured height well outside the window.
-	unmountedKey := v.model.Rows[0].Key
-	v.layout.heights[unmountedKey] = 123
-
-	key, y, ok := v.layout.TopAnchor(v.scrollY)
-	if !ok {
-		t.Fatal("no top anchor")
-	}
-	v.OnFontChanged()
-	if _, stillCached := v.layout.heights[unmountedKey]; stillCached {
-		t.Fatal("OnFontChanged did not invalidate unmounted row height")
-	}
-	if gotY := v.layout.OffsetAt(v.model.IndexByKey(key)) - v.scrollY; gotY != y {
-		t.Fatalf("OnFontChanged shifted anchor: got %v, want %v", gotY, y)
-	}
-
-	v.restored = true
-	v.mode = chatModeFollowBottom
-	v.scrollY = v.layout.MaxScrollY()
-	v.OnFontChanged()
-	if v.scrollY != v.layout.MaxScrollY() {
-		t.Fatalf("OnFontChanged lost bottom follow: %v / %v", v.scrollY, v.layout.MaxScrollY())
 	}
 }

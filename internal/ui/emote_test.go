@@ -88,7 +88,4 @@ func TestEmoteRowsStartTheirOwnGroup(t *testing.T) {
 			t.Errorf("row %d: compact=%v head=%d, want %v %d", i, r.Compact, r.GroupHead, wantCompact[i], wantHead[i])
 		}
 	}
-	if e, txt := estimateChatRowHeight(m.Rows[2], 600), estimateChatRowHeight(m.Rows[3], 600); e >= txt {
-		t.Errorf("headerless emote estimate %v should be below the headed row's %v", e, txt)
-	}
 }

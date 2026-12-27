@@ -142,18 +142,21 @@ func newMobileReplyResizeApp(t *testing.T, saved ...state.ReadPosition) (*App, *
 }
 
 func rowScreenSpan(a *App, evID id.EventID) (top, bottom core.Points, ok bool) {
+	box, hasBox := a.chatView.boxRef.Bounds()
+	if !hasBox {
+		return 0, 0, false
+	}
 	a.chatView.mu.Lock()
-	defer a.chatView.mu.Unlock()
-	if a.chatView.model == nil {
+	ref := a.chatView.mountedRows[evID]
+	a.chatView.mu.Unlock()
+	if ref == nil {
 		return 0, 0, false
 	}
-	idx := a.chatView.model.IndexByEventID(evID)
-	if idx < 0 {
+	b, has := ref.Bounds()
+	if !has || b.Size.Height <= 0 {
 		return 0, 0, false
 	}
-	rowTop := a.chatView.layout.OffsetAt(idx)
-	rowH := a.chatView.layout.RowHeight(idx)
-	return rowTop - a.chatView.scrollY, rowTop + rowH - a.chatView.scrollY, true
+	return b.Origin.Y - box.Origin.Y, b.Origin.Y + b.Size.Height - box.Origin.Y, true
 }
 
 func TestReplyKeyboardDoesNotPushUnoccludedMessage(t *testing.T) {

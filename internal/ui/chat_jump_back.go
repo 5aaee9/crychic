@@ -244,7 +244,7 @@ func (v *chatView) captureJumpOrigin(roomID id.RoomID, targetEventID, fromEventI
 		}, true
 	}
 
-	idx, evID, off, ok := v.layout.TopPosition(v.scrollY)
+	idx, evID, off, ok := v.topPositionLocked()
 	if !ok {
 		return chatJumpBackEntry{}, false
 	}
@@ -252,7 +252,7 @@ func (v *chatView) captureJumpOrigin(roomID id.RoomID, targetEventID, fromEventI
 		for i := idx + 1; i < v.model.Len() && i < idx+8; i++ {
 			if anchorID := v.model.Rows[i].AnchorEventID; anchorID != "" {
 				evID = anchorID
-				off = v.scrollY - v.layout.OffsetAt(i)
+				off = 0
 				break
 			}
 		}
@@ -267,7 +267,7 @@ func (v *chatView) captureJumpOrigin(roomID id.RoomID, targetEventID, fromEventI
 	}, true
 }
 
-func (v *chatView) commitJumpOriginLocked(origin chatJumpBackEntry, resolvedTarget id.EventID, destY core.Points) {
+func (v *chatView) commitJumpOriginLocked(origin chatJumpBackEntry, resolvedTarget id.EventID, sameContext bool) {
 	if origin.EventID == "" || origin.EventID == resolvedTarget {
 		return
 	}
@@ -277,10 +277,12 @@ func (v *chatView) commitJumpOriginLocked(origin chatJumpBackEntry, resolvedTarg
 			return
 		}
 	}
-	if v.model != nil && v.layout.viewportH > 0 {
+	if sameContext && v.model != nil {
 		if originIdx := v.model.IndexByEventID(origin.EventID); originIdx >= 0 {
-			if first, last, ok := v.layout.ViewableRange(destY); ok && originIdx >= first && originIdx <= last {
-				return
+			if targetIdx := v.model.IndexByEventID(resolvedTarget); targetIdx >= 0 {
+				if first, last, ok := v.viewableRowRangeLocked(); ok && originIdx >= first && originIdx <= last && targetIdx >= first && targetIdx <= last {
+					return
+				}
 			}
 		}
 	}
@@ -297,10 +299,10 @@ func (v *chatView) commitJumpOriginLocked(origin chatJumpBackEntry, resolvedTarg
 }
 
 func (v *chatView) pruneJumpBackForViewportLocked() {
-	if len(v.jumpBack) == 0 || v.model == nil || v.layout.viewportH <= 0 {
+	if len(v.jumpBack) == 0 || v.model == nil {
 		return
 	}
-	first, last, ok := v.layout.ViewableRange(v.scrollY)
+	first, last, ok := v.viewableRowRangeLocked()
 	if !ok {
 		return
 	}
@@ -536,13 +538,7 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 
 		if req.hasOrigin {
 			v.mu.Lock()
-			destY := v.scrollY
-			if v.mode == chatModeAnimatingJump {
-				destY = v.anim.targetY
-			} else if t, ok := v.targetForPinLocked(); ok {
-				destY = t
-			}
-			v.commitJumpOriginLocked(req.origin, target, destY)
+			v.commitJumpOriginLocked(req.origin, target, sameContext)
 			v.mu.Unlock()
 			v.syncJumpBackTop()
 		}

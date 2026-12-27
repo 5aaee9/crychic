@@ -317,7 +317,7 @@ func TestJumpBackPrunesOnManualScrollAndClearsOnBottomOrRoomSwitch(t *testing.T)
 	}
 
 	// Small manual scroll near $jb5 keeps the stack intact.
-	curY, _, vpH := a.chatView.Metrics()
+	curY, _, _ := a.chatView.Metrics()
 	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: curY + 40})
 	app.Advance(0)
 	if !a.chatView.CanJumpBack() {
@@ -327,9 +327,8 @@ func TestJumpBackPrunesOnManualScrollAndClearsOnBottomOrRoomSwitch(t *testing.T)
 	// Manually scrolling back so $jb75 is visible auto-prunes $jb75.
 	a.chatView.mu.Lock()
 	idx75 := a.chatView.model.IndexByEventID(msgs[75].EventID)
-	y75 := a.chatView.layout.ClampY(a.chatView.layout.OffsetAt(idx75) - vpH*0.4)
 	a.chatView.mu.Unlock()
-	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: y75})
+	a.chatView.ScrollToIndexAt(idx75, 0.4, 0, false, false)
 	app.Advance(0)
 	if a.chatView.CanJumpBack() {
 		t.Fatal("expected jump-back top pruned once manually scrolled back into view")
@@ -367,9 +366,8 @@ func TestJumpBackViewportAnchorAndBottomPreservation(t *testing.T) {
 	// Scroll to middle ($jb45 + 10pt) and jump without explicit fromEventID (pinned/date/search path).
 	a.chatView.mu.Lock()
 	idx45 := a.chatView.model.IndexByEventID(msgs[45].EventID)
-	wantY := a.chatView.layout.ClampY(a.chatView.layout.OffsetAt(idx45) + 10)
 	a.chatView.mu.Unlock()
-	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: wantY})
+	a.chatView.ScrollToIndexAt(idx45, 0, -10, false, false)
 	app.Advance(0)
 
 	a.chatView.JumpToMessage(rid, msgs[5].EventID)
@@ -520,9 +518,8 @@ func TestJumpBackFromOlderToBottomShowsBackPillAlone(t *testing.T) {
 	// Scroll up to $jb10 first.
 	a.chatView.mu.Lock()
 	idx10 := a.chatView.model.IndexByEventID(msgs[10].EventID)
-	y10 := a.chatView.layout.ClampY(a.chatView.layout.OffsetAt(idx10))
 	a.chatView.mu.Unlock()
-	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: y10})
+	a.chatView.ScrollToIndexAt(idx10, 0, 0, false, false)
 	app.Advance(0)
 
 	// Jump down to latest message ($jb79).

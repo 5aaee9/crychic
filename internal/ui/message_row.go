@@ -47,9 +47,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		}
 		return chatRowBoxLayout(slot.viewportW.Get())
 	}
-	snapAt := func() chatRowSnapshot { return slot.sig.Get() }
-	msgAt := func() *state.Message { return slot.sig.Get().Msg }
-	switch slot.sig.GetUntracked().Kind {
+	snapAt := slot.get
+	msgAt := func() *state.Message { return snapAt().Msg }
+	switch slot.getUntracked().Kind {
 	case chatRowStatus, chatRowStatusGroup:
 		return a.statusMessageRow(cx, snapAt)
 	case chatRowIgnored:
@@ -57,9 +57,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	case chatRowUnreadDivider:
 		return a.unreadDividerRow(cx)
 	case chatRowDayDivider:
-		return a.dayDividerRow(cx, slot.sig.GetUntracked().Day)
+		return a.dayDividerRow(cx, func() int64 { return snapAt().Day })
 	}
-	isCompact := func() bool { return slot.sig.Get().Compact }
+	isCompact := func() bool { return snapAt().Compact }
 	transValue := a.bindRowTranslation(cx, msgAt)
 	rowReplaceTranslation := func() (messageTranslation, bool) {
 		if a.translationPrefs == nil || !a.translationPrefs.Get().Enabled || a.translationDisplayMode() != config.TranslationDisplayReplace {
@@ -139,8 +139,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			},
 		}
 	}
-	threadAt := func() *state.ThreadSummary { return slot.sig.Get().Thread }
-	threadUnreadAt := func() state.UnreadCounts { return slot.sig.Get().ThreadUnread }
+	threadAt := func() *state.ThreadSummary { return snapAt().Thread }
+	threadUnreadAt := func() state.UnreadCounts { return snapAt().ThreadUnread }
 
 	retrySendAction := func() { a.retryFailedMessage(msgAt()) }
 	cancelSendAction := func() { a.cancelSending(msgAt()) }
@@ -1917,8 +1917,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		},
 	}
 
-	selectedText := core.NewSignal(cx, "")
-	selectionBounds := core.NewSignal(cx, core.Bounds{})
+	selectedText := core.NewLinkedSignal(cx, func() string { _ = snapAt().Key; return "" })
+	selectionBounds := core.NewLinkedSignal(cx, func() core.Bounds { _ = snapAt().Key; return core.Bounds{} })
 	selectionJustCleared := false
 	bodySelectionRef := new(core.Ref)
 	senderSelectionRef := new(core.Ref)

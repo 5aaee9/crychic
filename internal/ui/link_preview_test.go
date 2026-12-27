@@ -49,13 +49,6 @@ func TestLinkPreviewCardRendersAndReservesHeight(t *testing.T) {
 		}
 	}
 
-	plain := *msg
-	plain.LinkPreview = nil
-	with := estimateChatRowHeight(chatRow{Kind: chatRowMessage, Msg: msg}, 600)
-	without := estimateChatRowHeight(chatRow{Kind: chatRowMessage, Msg: &plain}, 600)
-	if with != without+linkPreviewRowHeight {
-		t.Fatalf("estimate with preview = %v, want %v", with, without+linkPreviewRowHeight)
-	}
 	redacted := *msg
 	redacted.IsRedacted = true
 	if linkPreviewOf(&redacted) != nil {

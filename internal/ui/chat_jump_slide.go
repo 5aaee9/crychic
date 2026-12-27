@@ -4,12 +4,10 @@
 package ui
 
 import (
-	"math"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
-	"maunium.net/go/mautrix/id"
 )
 
 // jumpSlideEaseOutQuint is a fast-out quintic cubic Bézier curve for far jump
@@ -145,11 +143,11 @@ func (s *chatJumpSlide) active() bool {
 	return s != nil && s.ghostSig != nil && s.ghostSig.GetUntracked().Active
 }
 
-// captureJumpGhostLocked snapshots the currently visible rows so they can
+// captureJumpGhostLocked snapshots the currently visible groups so they can
 // slide out as a ghost overlay after an instant jump in direction dir
 // (+1 down toward newer messages, -1 up toward older messages).
 func (v *chatView) captureJumpGhostLocked(dir int) chatGhostSnapshot {
-	if v.jumpSlide == nil || v.bindCx == nil || !v.restored || v.model.Len() == 0 || v.layout.viewportH <= 0 || !v.hasPlatformScroll {
+	if v.jumpSlide == nil || v.bindCx == nil || !v.restored || v.model.GroupLen() == 0 || v.viewportH <= 0 || !v.hasPlatformScroll {
 		return chatGhostSnapshot{}
 	}
 	if dir >= 0 {
@@ -158,74 +156,37 @@ func (v *chatView) captureJumpGhostLocked(dir int) chatGhostSnapshot {
 		dir = -1
 	}
 	m := v.model
-	n := m.Len()
-	first := v.layout.IndexAtY(v.scrollY)
-	last := min(n-1, v.layout.IndexAtY(v.scrollY+v.layout.viewportH))
-	if first < 0 || last < first {
+	firstG, lastG, topOff, ok := v.viewableGroupRangeLocked()
+	if !ok || firstG < 0 || lastG < firstG || lastG >= len(m.Groups) {
 		return chatGhostSnapshot{}
 	}
 
-	var groups []chatWindowGroup
-	for i := first; i <= last; i++ {
-		row := m.Rows[i]
-		if gn := len(groups); gn > 0 && row.Kind == chatRowMessage && groups[gn-1].HeadIdx == row.GroupHead {
-			groups[gn-1].RowIndices = append(groups[gn-1].RowIndices, i)
-			continue
-		}
-		groups = append(groups, chatWindowGroup{
-			HeadIdx:    row.GroupHead,
-			RowIndices: []int{i},
-		})
-	}
-
-	ghostGroups := make([]chatGhostGroup, len(groups))
-	for gi, g := range groups {
-		hasAvatar := g.HeadIdx >= 0 && g.HeadIdx < n
-		rows := make([]chatRowSnapshot, len(g.RowIndices))
-		for ri, idx := range g.RowIndices {
-			rows[ri] = v.rowSnapshotLocked(m, m.Rows[idx])
+	ghostGroups := make([]chatGhostGroup, 0, lastG-firstG+1)
+	for gi := firstG; gi <= lastG; gi++ {
+		g := m.Groups[gi]
+		rows := make([]chatRowSnapshot, g.EndRow-g.StartRow)
+		for ri := g.StartRow; ri < g.EndRow; ri++ {
+			rows[ri-g.StartRow] = snapshotChatRow(m.Rows[ri])
 		}
 		var head chatHeadSnapshot
-		if hasAvatar {
+		if g.HasAvatar && g.HeadIdx >= 0 && g.HeadIdx < len(m.Rows) {
 			head = snapshotChatHead(m.Rows[g.HeadIdx])
 		}
-		key := m.Rows[g.RowIndices[0]].Key
-		if hasAvatar {
-			key = m.Rows[g.HeadIdx].Key
-		}
-		ghostGroups[gi] = chatGhostGroup{
-			Key:       key,
-			HasAvatar: hasAvatar,
+		ghostGroups = append(ghostGroups, chatGhostGroup{
+			Key:       g.Key,
+			HasAvatar: g.HasAvatar,
 			Head:      head,
 			Rows:      rows,
-		}
+		})
 	}
 
 	return chatGhostSnapshot{
 		Active:    true,
 		Dir:       dir,
-		TopY:      v.layout.OffsetAt(first) - v.scrollY,
-		ViewportH: v.layout.viewportH,
+		TopY:      -topOff,
+		ViewportH: v.viewportH,
 		Groups:    ghostGroups,
 	}
-}
-
-// captureFarJumpGhostLocked captures a directional ghost snapshot when an
-// animated jump was downgraded from native scrolling because the target is
-// more than chatMaxAnimatedScreens away.
-func (v *chatView) captureFarJumpGhostLocked(target core.Points, wantAnimated, nativeAnim bool) chatGhostSnapshot {
-	if !wantAnimated || nativeAnim || v.layout.viewportH <= 0 {
-		return chatGhostSnapshot{}
-	}
-	delta := target - v.scrollY
-	if core.Points(math.Abs(float64(delta))) <= v.layout.viewportH*chatMaxAnimatedScreens {
-		return chatGhostSnapshot{}
-	}
-	dir := 1
-	if delta < 0 {
-		dir = -1
-	}
-	return v.captureJumpGhostLocked(dir)
 }
 
 func chatRowTimestamp(r chatRow) time.Time {
@@ -248,9 +209,8 @@ func (v *chatView) jumpDirectionToRowLocked(target chatRow) int {
 	if v.model == nil || v.model.Len() == 0 || targetTS.IsZero() {
 		return 1
 	}
-	first := v.layout.IndexAtY(v.scrollY)
-	last := min(v.model.Len()-1, v.layout.IndexAtY(v.scrollY+max(v.layout.viewportH, 1)))
-	if first < 0 {
+	first, last, ok := v.viewableRowRangeLocked()
+	if !ok || first < 0 {
 		return 1
 	}
 	for i := first; i <= last; i++ {
@@ -262,31 +222,6 @@ func (v *chatView) jumpDirectionToRowLocked(target chatRow) int {
 		}
 	}
 	return 1
-}
-
-func (v *chatView) finishPinScroll(
-	prof *chatTraceMonitor,
-	caller string,
-	roomID id.RoomID,
-	targetY core.Points,
-	moved, nativeAnim, ok bool,
-	ghostSnap chatGhostSnapshot,
-	extra map[string]any,
-) {
-	if !ghostSnap.Active && moved {
-		v.cancelJumpSlide()
-	}
-	if !nativeAnim {
-		v.publishWindow()
-	} else {
-		v.syncAwayFromBottom()
-	}
-	if ok {
-		v.applyScrollTo(prof, caller, roomID, targetY, nativeAnim, true, extra)
-	}
-	if ghostSnap.Active {
-		v.startJumpSlide(ghostSnap)
-	}
 }
 
 func (v *chatView) startJumpSlide(snap chatGhostSnapshot) {
