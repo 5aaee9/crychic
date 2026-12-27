@@ -263,12 +263,13 @@ func (s *Service) latestRoomEvent(ctx context.Context, roomID id.RoomID) (roomRe
 		ev      roomReadEvent
 		evtID   string
 		tsMilli int64
-		rowID   int64
 	)
-	err := s.sqlDB.QueryRowContext(ctx, `SELECT e.event_id, e.timestamp, t.rowid
-		FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-		WHERE t.room_id = ? AND e.event_id NOT LIKE '~%'
-		ORDER BY t.rowid DESC LIMIT 1`, roomID).Scan(&evtID, &tsMilli, &rowID)
+	err := s.sqlDB.QueryRowContext(ctx, `SELECT e.event_id, e.timestamp, c.sort_rank, ti.seq
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event e ON e.rowid = ti.event_rowid
+		WHERE c.room_id = ? AND c.kind = 0 AND e.event_id NOT LIKE '~%'
+		ORDER BY c.sort_rank DESC, ti.seq DESC LIMIT 1`, roomID).Scan(&evtID, &tsMilli, &ev.pos.Rank, &ev.pos.Seq)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ev, false, nil
 	}
@@ -276,7 +277,6 @@ func (s *Service) latestRoomEvent(ctx context.Context, roomID id.RoomID) (roomRe
 		return ev, false, err
 	}
 	ev.id = id.EventID(evtID)
-	ev.pos = database.TimelinePos{Seq: rowID}
 	if tsMilli > 0 {
 		ev.timestamp = time.UnixMilli(tsMilli)
 	}

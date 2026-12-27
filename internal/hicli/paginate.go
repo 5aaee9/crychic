@@ -323,10 +323,11 @@ func (h *HiClient) Paginate(ctx context.Context, roomID id.RoomID, maxTimelinePo
 		if err := h.DB.Timeline.Clear(ctx, roomID); err != nil {
 			return nil, fmt.Errorf("failed to clear timeline: %w", err)
 		}
+		maxTimelinePos = database.TimelinePos{}
 	} else if resp, err := h.PaginateCached(ctx, roomID, maxTimelinePos, limit); err != nil || resp != nil {
 		return resp, err
 	}
-	resp, err := h.PaginateServer(ctx, roomID, limit, reset)
+	resp, err := h.PaginateServer(ctx, roomID, maxTimelinePos, limit, reset)
 	if err != nil {
 		return nil, err
 	}
@@ -491,7 +492,7 @@ func (h *HiClient) GetReceipts(ctx context.Context, roomID id.RoomID, eventIDs [
 	return receipts, nil
 }
 
-func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, limit int, reset bool) (*jsoncmd.PaginationResponse, error) {
+func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, before database.TimelinePos, limit int, reset bool) (*jsoncmd.PaginationResponse, error) {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(context.Canceled)
 	h.paginationInterrupterLock.Lock()
@@ -513,22 +514,37 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, limit i
 	} else if room == nil {
 		return nil, fmt.Errorf("not in room %s", roomID)
 	}
-	if reset {
-		room.PrevBatch = ""
-	}
-	if room.PrevBatch == database.PrevBatchPaginationComplete {
-		return &jsoncmd.PaginationResponse{Events: []*database.Event{}, HasMore: false}, nil
-	}
-	if room.PrevBatch == database.PrevBatchPruned {
-		room.PrevBatch = ""
-		if earliest, err := h.DB.Timeline.GetEarliestEventID(ctx, roomID); err == nil && earliest != "" {
-			filter := &mautrix.FilterPart{LazyLoadMembers: true}
-			if ctxResp, ctxErr := h.Client.Context(ctx, roomID, earliest, filter, 0); ctxErr == nil && ctxResp != nil && ctxResp.Start != "" {
-				room.PrevBatch = ctxResp.Start
+
+	var gap *database.TimelineChunk
+	var fromToken string
+	if !reset {
+		gap, err = h.DB.Timeline.GetGapBefore(ctx, roomID, before)
+		if err != nil {
+			return nil, fmt.Errorf("failed to find timeline gap: %w", err)
+		}
+		if gap == nil {
+			hasChunks, err := h.DB.Timeline.HasAnyChunks(ctx, roomID)
+			if err != nil {
+				return nil, fmt.Errorf("failed to check timeline chunks: %w", err)
+			}
+			if hasChunks {
+				return &jsoncmd.PaginationResponse{Events: []*database.Event{}, HasMore: false}, nil
+			}
+		} else {
+			fromToken = gap.PrevBatch
+			if fromToken == database.PrevBatchPruned {
+				fromToken = ""
+				if earliest, err := h.DB.Timeline.GetEarliestEventIDAfter(ctx, roomID, gap.SortRank); err == nil && earliest != "" {
+					filter := &mautrix.FilterPart{LazyLoadMembers: true}
+					if ctxResp, ctxErr := h.Client.Context(ctx, roomID, earliest, filter, 0); ctxErr == nil && ctxResp != nil && ctxResp.Start != "" {
+						fromToken = ctxResp.Start
+					}
+				}
 			}
 		}
 	}
-	resp, err := h.Client.Messages(ctx, roomID, room.PrevBatch, "", mautrix.DirectionBackward, nil, limit)
+
+	resp, err := h.Client.Messages(ctx, roomID, fromToken, "", mautrix.DirectionBackward, nil, limit)
 	if err != nil {
 		if archived, _ := h.DB.Room.IsArchived(ctx, roomID); archived && errors.Is(err, mautrix.MForbidden) {
 			return &jsoncmd.PaginationResponse{}, nil
@@ -543,78 +559,114 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, limit i
 		Str("start", resp.Start).
 		Str("end", resp.End).
 		Msg("Got pagination response from server")
-	events := make([]*database.Event, len(resp.Chunk))
-	if resp.End == "" {
-		resp.End = database.PrevBatchPaginationComplete
-	}
-	if len(resp.Chunk) == 0 {
-		err = h.DB.Room.SetPrevBatch(ctx, room.ID, resp.End)
-		if err != nil {
-			return nil, fmt.Errorf("failed to set prev_batch: %w", err)
-		}
-		return &jsoncmd.PaginationResponse{
-			Events:     events,
-			FromServer: true,
-			HasMore:    resp.End != database.PrevBatchPaginationComplete,
-		}, nil
-	}
+
+	events := make([]*database.Event, 0, len(resp.Chunk))
 	wakeupSessionRequests := false
+	hasMore := resp.End != ""
 	paginationTxn := func(ctx context.Context) error {
-		if err = ctx.Err(); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-		eventRowIDs := make([]database.EventRowID, len(resp.Chunk))
+		var liveGap *database.TimelineChunk
+		if gap != nil {
+			liveGap, err = h.DB.Timeline.GetChunk(ctx, gap.ID)
+			if err != nil {
+				return fmt.Errorf("failed to reload timeline gap: %w", err)
+			}
+			if liveGap == nil {
+				return ErrTimelineReset
+			}
+		}
+		events = events[:0]
+		eventRowIDs := make([]database.EventRowID, 0, len(resp.Chunk))
 		decryptionQueue := make(map[id.SessionID]*database.SessionRequest)
-		iOffset := 0
-		for i, evt := range resp.Chunk {
+		gapClosed := false
+		for _, evt := range resp.Chunk {
 			dbEvt, err := h.processEvent(ctx, evt, room.LazyLoadSummary, decryptionQueue, true)
 			if err != nil {
 				return err
-			} else if exists, err := h.DB.Timeline.Has(ctx, roomID, dbEvt.RowID); err != nil {
+			}
+			_, pos, exists, err := h.DB.Timeline.GetItemPosition(ctx, roomID, dbEvt.RowID)
+			if err != nil {
 				return fmt.Errorf("failed to check if event exists in timeline: %w", err)
-			} else if exists {
+			}
+			if exists {
+				if liveGap != nil && pos.Rank < liveGap.SortRank {
+					// Reached an older stored chunk: the gap is bridged.
+					gapClosed = true
+					break
+				}
 				zerolog.Ctx(ctx).Warn().
 					Int64("row_id", int64(dbEvt.RowID)).
 					Str("event_id", dbEvt.ID.String()).
 					Msg("Event already exists in timeline, skipping")
-				iOffset++
 				continue
 			}
-			events[i-iOffset] = dbEvt
-			eventRowIDs[i-iOffset] = events[i-iOffset].RowID
+			events = append(events, dbEvt)
+			eventRowIDs = append(eventRowIDs, dbEvt.RowID)
 		}
-		if iOffset >= len(events) {
-			events = events[:0]
-			err = h.DB.Room.SetPrevBatch(ctx, room.ID, resp.End)
-			if err != nil {
-				return fmt.Errorf("failed to set prev_batch: %w", err)
-			}
-			return nil
-		}
-		events = events[:len(events)-iOffset]
-		eventRowIDs = eventRowIDs[:len(eventRowIDs)-iOffset]
 		wakeupSessionRequests = len(decryptionQueue) > 0
 		for _, entry := range decryptionQueue {
-			err = h.DB.SessionRequest.Put(ctx, entry)
-			if err != nil {
+			if err := h.DB.SessionRequest.Put(ctx, entry); err != nil {
 				return fmt.Errorf("failed to save session request for %s: %w", entry.SessionID, err)
 			}
 		}
-		err = h.DB.Event.FillReactionCounts(ctx, roomID, events)
-		if err != nil {
-			return fmt.Errorf("failed to fill reaction counts: %w", err)
+		if len(events) > 0 {
+			if err := h.DB.Event.FillReactionCounts(ctx, roomID, events); err != nil {
+				return fmt.Errorf("failed to fill reaction counts: %w", err)
+			}
 		}
-		err = h.DB.Room.SetPrevBatch(ctx, room.ID, resp.End)
-		if err != nil {
-			return fmt.Errorf("failed to set prev_batch: %w", err)
+		if liveGap != nil {
+			if len(eventRowIDs) > 0 {
+				target, err := h.DB.Timeline.EnsureItemsAfterGap(ctx, roomID, liveGap)
+				if err != nil {
+					return fmt.Errorf("failed to find chunk after gap: %w", err)
+				}
+				tuples, err := h.DB.Timeline.PrependToChunk(ctx, roomID, target, eventRowIDs)
+				if err != nil {
+					return fmt.Errorf("failed to prepend events to timeline chunk: %w", err)
+				}
+				byRow := make(map[database.EventRowID]database.TimelinePos, len(tuples))
+				for _, t := range tuples {
+					byRow[t.Event] = t.Timeline
+				}
+				for _, evt := range events {
+					evt.TimelinePos = byRow[evt.RowID]
+				}
+			}
+			if gapClosed || resp.End == "" {
+				hasMore = liveGap.PrevChunk.Valid
+				if err := h.DB.Timeline.DeleteChunk(ctx, liveGap.ID); err != nil {
+					return fmt.Errorf("failed to close timeline gap: %w", err)
+				}
+			} else {
+				hasMore = true
+				if err := h.DB.Timeline.UpdateGapPrevBatch(ctx, liveGap.ID, resp.End); err != nil {
+					return fmt.Errorf("failed to update timeline gap token: %w", err)
+				}
+			}
+			return nil
 		}
-		var tuples []database.TimelineRowTuple
-		tuples, err = h.DB.Timeline.Prepend(ctx, room.ID, eventRowIDs)
-		if err != nil {
-			return fmt.Errorf("failed to prepend events to timeline: %w", err)
+		if len(eventRowIDs) > 0 {
+			tuples, err := h.DB.Timeline.Prepend(ctx, roomID, eventRowIDs)
+			if err != nil {
+				return fmt.Errorf("failed to prepend events to timeline: %w", err)
+			}
+			byRow := make(map[database.EventRowID]database.TimelinePos, len(tuples))
+			for _, t := range tuples {
+				byRow[t.Event] = t.Timeline
+			}
+			for _, evt := range events {
+				evt.TimelinePos = byRow[evt.RowID]
+			}
 		}
-		for i, evt := range events {
-			evt.TimelinePos = tuples[i].Timeline
+		if resp.End != "" {
+			if err := h.DB.Timeline.SetLeadingGap(ctx, roomID, resp.End); err != nil {
+				return fmt.Errorf("failed to set leading timeline gap: %w", err)
+			}
+			hasMore = true
+		} else {
+			hasMore = false
 		}
 		return nil
 	}
@@ -626,7 +678,7 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, limit i
 	}
 	return &jsoncmd.PaginationResponse{
 		Events:     events,
-		HasMore:    resp.End != database.PrevBatchPaginationComplete,
+		HasMore:    hasMore,
 		FromServer: true,
 	}, err
 }

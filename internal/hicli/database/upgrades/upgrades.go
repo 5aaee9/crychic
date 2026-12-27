@@ -24,4 +24,5 @@ var Table = dbutil.BuildUpgradeTable().
 	With(upgradeV41).
 	With(upgradeV42).
 	With(upgradeV43).
+	With(upgradeV46).
 	Finish()

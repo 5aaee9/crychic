@@ -16,29 +16,28 @@ const (
 	// TODO find out if this needs to be wrapped in another query that limits the number of events it evaluates
 	//      (or maybe the timeline store just shouldn't be allowed to grow that big?)
 	calculateUnreadsQuery = `
-		SELECT
-			COALESCE(SUM(CASE WHEN unread_type & 0100 THEN 1 ELSE 0 END), 0) AS highlights,
-			COALESCE(SUM(CASE WHEN unread_type & 0010 THEN 1 ELSE 0 END), 0) AS notifications,
-			COALESCE(SUM(CASE WHEN unread_type & 0001 THEN 1 ELSE 0 END), 0) AS messages
-		FROM timeline
-		JOIN event ON event.rowid = timeline.event_rowid
-		WHERE timeline.room_id = $1 AND $1 NOT IN (SELECT room_id FROM left_room) AND timeline.rowid > (
-			SELECT MAX(t.rowid)
+		WITH last_read AS (
+			SELECT c.sort_rank AS r, ti.seq AS s
 			FROM receipt r
-			JOIN event e ON e.event_id = r.event_id
-			JOIN timeline t ON t.event_rowid = e.rowid
-			WHERE r.room_id = $1
-				AND r.user_id = $2
-				AND t.room_id = $1
--- 			SELECT MAX(rowid)
--- 			FROM timeline
--- 			WHERE room_id = $1 AND event_rowid IN (
--- 				SELECT event.rowid
--- 				FROM receipt
--- 				JOIN event ON receipt.event_id=event.event_id
--- 				WHERE receipt.room_id = $1 AND receipt.user_id = $2
--- 			)
-		) AND unread_type > 0 AND redacted_by IS NULL
+			JOIN event e ON e.room_id = r.room_id AND e.event_id = r.event_id
+			JOIN timeline_item ti ON ti.room_id = r.room_id AND ti.event_rowid = e.rowid
+			JOIN timeline_chunk c ON c.id = ti.chunk_id
+			WHERE r.room_id = $1 AND r.user_id = $2
+			ORDER BY c.sort_rank DESC, ti.seq DESC
+			LIMIT 1
+		)
+		SELECT
+			COALESCE(SUM(CASE WHEN event.unread_type & 0100 THEN 1 ELSE 0 END), 0) AS highlights,
+			COALESCE(SUM(CASE WHEN event.unread_type & 0010 THEN 1 ELSE 0 END), 0) AS notifications,
+			COALESCE(SUM(CASE WHEN event.unread_type & 0001 THEN 1 ELSE 0 END), 0) AS messages
+		FROM last_read lr
+		JOIN timeline_chunk c ON c.room_id = $1 AND c.kind = 0 AND c.sort_rank >= lr.r
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event ON event.rowid = ti.event_rowid
+		WHERE $1 NOT IN (SELECT room_id FROM left_room)
+		  AND (c.sort_rank, ti.seq) > (lr.r, lr.s)
+		  AND event.unread_type > 0
+		  AND event.redacted_by IS NULL
 	`
 )
 

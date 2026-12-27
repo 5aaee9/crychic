@@ -196,7 +196,7 @@ func TestPaginationRedactsBannedSender(t *testing.T) {
 		bobText("$b", 31), bobMembership("$join2", 30, "@bob:x", "join", ""),
 		bobMembership("$leave", 20, "@bob:x", "leave", ""), bobText("$a", 11),
 	}, ",")+`]}`, "")
-	page, err := h.PaginateServer(ctx, sendTestRoom, 10, false)
+	page, err := h.PaginateServer(ctx, sendTestRoom, database.TimelinePos{}, 10, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func TestPaginationRedactsStayBeforeRejoin(t *testing.T) {
 		bobText("$a", 11),
 	} {
 		redactionServer(t, h, `{"start":"s","end":"e","chunk":[`+page+`]}`, "")
-		if _, err := h.PaginateServer(ctx, sendTestRoom, 10, false); err != nil {
+		if _, err := h.PaginateServer(ctx, sendTestRoom, database.TimelinePos{}, 10, false); err != nil {
 			t.Fatal(err)
 		}
 	}

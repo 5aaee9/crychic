@@ -5,6 +5,7 @@ package hicli
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
@@ -202,18 +203,21 @@ func (h *HiClient) RecordLocalReceipt(
 	if userID == "" {
 		return errors.New("no signed-in user")
 	}
-	var existingRow int64
-	err := h.DB.QueryRow(ctx, `SELECT COALESCE(MAX(t.rowid), 0)
+	var existingPos database.TimelinePos
+	err := h.DB.QueryRow(ctx, `SELECT c.sort_rank, ti.seq
 		FROM receipt rc
-		LEFT JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
-		LEFT JOIN timeline t ON t.room_id = rc.room_id AND t.event_rowid = e.rowid
+		JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
+		JOIN timeline_item ti ON ti.room_id = rc.room_id AND ti.event_rowid = e.rowid
+		JOIN timeline_chunk c ON c.id = ti.chunk_id
 		WHERE rc.room_id = ? AND rc.user_id = ? AND rc.thread_id = ''
-			AND rc.receipt_type IN (?, ?)`,
-		roomID, userID, event.ReceiptTypeRead, event.ReceiptTypeReadPrivate).Scan(&existingRow)
-	if err != nil {
+			AND rc.receipt_type IN (?, ?)
+		ORDER BY c.sort_rank DESC, ti.seq DESC
+		LIMIT 1`,
+		roomID, userID, event.ReceiptTypeRead, event.ReceiptTypeReadPrivate).Scan(&existingPos.Rank, &existingPos.Seq)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if existingRow > timelinePos.Seq {
+	if err == nil && !existingPos.IsZero() && (timelinePos.IsZero() || existingPos.After(timelinePos)) {
 		return nil
 	}
 	return h.DB.Receipt.Put(ctx, &database.Receipt{

@@ -29,44 +29,70 @@ const unreadMentionMask = database.UnreadTypeHighlight | database.UnreadTypeMent
 // Like hicli, a room without any receipt or message of the user has nothing
 // unread.
 const unreadOwnAndBaseCTE = `
-	WITH own AS (
-		SELECT th, MAX(upto) AS upto FROM (
-			SELECT CASE
-					WHEN rc.thread_id <> '' THEN rc.thread_id
-					WHEN e.relation_type = 'm.thread' THEN e.relates_to
-					ELSE ''
-				END AS th,
-				t.rowid AS upto
-			FROM receipt rc
-			JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
-			JOIN timeline t ON t.event_rowid = e.rowid
-			WHERE rc.room_id = ?1 AND rc.user_id = ?2 AND rc.receipt_type IN ('m.read', 'm.read.private')
-			UNION ALL
-			SELECT CASE WHEN e.relation_type = 'm.thread' THEN e.relates_to ELSE 'main' END,
-				t.rowid
-			FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-			WHERE t.room_id = ?1 AND e.sender = ?2 AND e.state_key IS NULL
-				AND COALESCE(e.relation_type, '') IN ('', 'm.thread')
+	WITH own_raw AS (
+		SELECT CASE
+				WHEN rc.thread_id <> '' THEN rc.thread_id
+				WHEN e.relation_type = 'm.thread' THEN e.relates_to
+				ELSE ''
+			END AS th,
+			c.sort_rank AS r,
+			ti.seq AS s
+		FROM receipt rc
+		JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
+		JOIN timeline_item ti ON ti.room_id = rc.room_id AND ti.event_rowid = e.rowid
+		JOIN timeline_chunk c ON c.id = ti.chunk_id
+		WHERE rc.room_id = ?1 AND rc.user_id = ?2 AND rc.receipt_type IN ('m.read', 'm.read.private')
+		UNION ALL
+		SELECT CASE WHEN e.relation_type = 'm.thread' THEN e.relates_to ELSE 'main' END,
+			c.sort_rank,
+			ti.seq
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event e ON e.rowid = ti.event_rowid
+		WHERE c.room_id = ?1 AND c.kind = 0 AND e.sender = ?2 AND e.state_key IS NULL
+			AND COALESCE(e.relation_type, '') IN ('', 'm.thread')
+	),
+	own AS (
+		SELECT th, r AS upto_rank, s AS upto_seq
+		FROM (
+			SELECT th, r, s,
+				ROW_NUMBER() OVER (PARTITION BY th ORDER BY r DESC, s DESC) AS rn
+			FROM own_raw
 		)
-		GROUP BY th
+		WHERE rn = 1
+	),
+	floor_row AS (
+		SELECT upto_rank AS floor_rank, upto_seq AS floor_seq
+		FROM own
+		ORDER BY upto_rank ASC, upto_seq ASC
+		LIMIT 1
 	),
 	base AS (
-		SELECT (SELECT upto FROM own WHERE th = '') AS all_upto,
-			(SELECT upto FROM own WHERE th = 'main') AS main_upto,
+		SELECT
+			(SELECT upto_rank FROM own WHERE th = '') AS all_rank,
+			(SELECT upto_seq  FROM own WHERE th = '') AS all_seq,
+			(SELECT upto_rank FROM own WHERE th = 'main') AS main_rank,
+			(SELECT upto_seq  FROM own WHERE th = 'main') AS main_seq,
 			-- No unread event precedes the lowest read position, unless a
 			-- thread falls back to the start of the room.
 			CASE WHEN EXISTS (SELECT 1 FROM own WHERE th IN ('', 'main'))
-				THEN (SELECT MIN(upto) FROM own) ELSE 0 END AS floor
+				THEN (SELECT floor_rank FROM floor_row) ELSE NULL END AS floor_rank,
+			CASE WHEN EXISTS (SELECT 1 FROM own WHERE th IN ('', 'main'))
+				THEN (SELECT floor_seq FROM floor_row) ELSE NULL END AS floor_seq
 	)`
 
 const unreadPendingWhere = `FROM pending p
 	CROSS JOIN base b
 	LEFT JOIN own o ON o.th = p.th
 	WHERE EXISTS (SELECT 1 FROM own)
-		AND p.pos > MAX(COALESCE(b.all_upto, 0), COALESCE(o.upto, b.main_upto, 0))`
+		AND (b.all_rank IS NULL OR (p.rank, p.seq) > (b.all_rank, b.all_seq))
+		AND (COALESCE(o.upto_rank, b.main_rank) IS NULL
+			OR (p.rank, p.seq) > (COALESCE(o.upto_rank, b.main_rank), COALESCE(o.upto_seq, b.main_seq)))`
 
-const unreadGapTimelineFrom = `FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-	WHERE t.room_id = ?1 AND e.redacted_by IS NULL AND e.sender <> ?2`
+const unreadGapTimelineFrom = `FROM timeline_chunk c
+	CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+	JOIN event e ON e.rowid = ti.event_rowid
+	WHERE c.room_id = ?1 AND c.kind = 0 AND e.redacted_by IS NULL AND e.sender <> ?2`
 
 // unreadByThreadQuery counts the unread events of a room per thread, "main"
 // for the main timeline. hicli's own counts ignore thread_id, so one thread's
@@ -74,9 +100,13 @@ const unreadGapTimelineFrom = `FROM timeline t JOIN event e ON e.rowid = t.event
 var unreadByThreadQuery = fmt.Sprintf(`%s,
 	pending AS (
 		SELECT CASE WHEN e.relation_type = 'm.thread' THEN e.relates_to ELSE 'main' END AS th,
-			t.rowid AS pos, e.unread_type AS ut
-		FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-		WHERE t.room_id = ?1 AND t.rowid > (SELECT floor FROM base)
+			c.sort_rank AS rank, ti.seq AS seq, e.unread_type AS ut
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event e ON e.rowid = ti.event_rowid
+		CROSS JOIN base b
+		WHERE c.room_id = ?1 AND c.kind = 0
+			AND (b.floor_rank IS NULL OR (c.sort_rank, ti.seq) > (b.floor_rank, b.floor_seq))
 			AND e.unread_type > 0 AND e.redacted_by IS NULL
 	)
 	SELECT p.th,
@@ -120,15 +150,17 @@ var unreadGapQuery = fmt.Sprintf(`
 		EXISTS (
 			SELECT 1 FROM receipt rc
 			JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
-			JOIN timeline t ON t.event_rowid = e.rowid
+			JOIN timeline_item ti ON ti.room_id = rc.room_id AND ti.event_rowid = e.rowid
 			WHERE rc.room_id = ?1 AND rc.user_id = ?2 AND rc.receipt_type IN ('m.read', 'm.read.private')
 		) OR EXISTS (
-			SELECT 1 FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-			WHERE t.room_id = ?1 AND e.sender = ?2 AND e.state_key IS NULL
+			SELECT 1 FROM timeline_chunk c
+			CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+			JOIN event e ON e.rowid = ti.event_rowid
+			WHERE c.room_id = ?1 AND c.kind = 0 AND e.sender = ?2 AND e.state_key IS NULL
 				AND COALESCE(e.relation_type, '') IN ('', 'm.thread')
 		),
 		EXISTS (SELECT 1 FROM receipt WHERE room_id = ?1 AND user_id = ?2 AND receipt_type IN ('m.read', 'm.read.private')),
-		COALESCE((SELECT prev_batch FROM room WHERE room_id = ?1), '') NOT IN ('', ?3),
+		EXISTS (SELECT 1 FROM timeline_chunk WHERE room_id = ?1 AND kind = 1),
 		(SELECT COUNT(*) %[1]s AND e.unread_type > 0),
 		(SELECT COUNT(*) %[1]s AND (e.unread_type & %[2]d) <> 0),
 		(SELECT COUNT(*) %[1]s AND (e.unread_type & %[3]d) <> 0),
@@ -150,7 +182,7 @@ func (g unreadGap) unknownUnread() bool {
 
 func queryUnreadGap(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.UserID) (unreadGap, error) {
 	var g unreadGap
-	err := db.QueryRowContext(ctx, unreadGapQuery, roomID, self, database.PrevBatchPaginationComplete).
+	err := db.QueryRowContext(ctx, unreadGapQuery, roomID, self).
 		Scan(&g.ownLocal, &g.hasReceipt, &g.moreBefore, &g.stored.Messages, &g.stored.Notifications, &g.stored.Highlights, &g.stored.Mentions)
 	return g, err
 }
@@ -159,21 +191,25 @@ func queryUnreadGap(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.U
 var unreadMentionsQuery = fmt.Sprintf(`%s,
 	pending AS (
 		SELECT CASE WHEN e.relation_type = 'm.thread' THEN e.relates_to ELSE 'main' END AS th,
-			t.rowid AS pos, e.event_id, e.sender, e.timestamp
-		FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-		WHERE t.room_id = ?1 AND t.rowid > (SELECT floor FROM base)
+			c.sort_rank AS rank, ti.seq AS seq, e.event_id, e.sender, e.timestamp
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event e ON e.rowid = ti.event_rowid
+		CROSS JOIN base b
+		WHERE c.room_id = ?1 AND c.kind = 0
+			AND (b.floor_rank IS NULL OR (c.sort_rank, ti.seq) > (b.floor_rank, b.floor_seq))
 			AND (e.unread_type & %d) <> 0 AND e.redacted_by IS NULL
 	)
 	SELECT p.event_id, CASE WHEN p.th = 'main' THEN '' ELSE p.th END, p.sender, p.timestamp
 	%s
-	ORDER BY p.pos ASC`, unreadOwnAndBaseCTE, unreadMentionMask, unreadPendingWhere)
+	ORDER BY p.rank ASC, p.seq ASC`, unreadOwnAndBaseCTE, unreadMentionMask, unreadPendingWhere)
 
 var unreadGapMentionsQuery = fmt.Sprintf(`
 	SELECT e.event_id,
 		CASE WHEN e.relation_type = 'm.thread' THEN COALESCE(e.relates_to, '') ELSE '' END,
 		e.sender, e.timestamp
 	%s AND (e.unread_type & %d) <> 0
-	ORDER BY t.rowid ASC`, unreadGapTimelineFrom, unreadMentionMask)
+	ORDER BY c.sort_rank ASC, ti.seq ASC`, unreadGapTimelineFrom, unreadMentionMask)
 
 func queryUnreadMentions(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.UserID, gapFallback bool) ([]state.UnreadMention, error) {
 	if db == nil || self == "" {
@@ -421,10 +457,12 @@ func (s *Service) MarkThreadFullyRead(ctx context.Context, roomID id.RoomID, roo
 	}
 	var evtID string
 	err := s.sqlDB.QueryRowContext(ctx, `SELECT e.event_id
-		FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-		WHERE t.room_id = ? AND e.relation_type = 'm.thread' AND e.relates_to = ?
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event e ON e.rowid = ti.event_rowid
+		WHERE c.room_id = ? AND c.kind = 0 AND e.relation_type = 'm.thread' AND e.relates_to = ?
 			AND e.event_id NOT LIKE '~%'
-		ORDER BY t.rowid DESC LIMIT 1`, roomID, root).Scan(&evtID)
+		ORDER BY c.sort_rank DESC, ti.seq DESC LIMIT 1`, roomID, root).Scan(&evtID)
 	if err != nil {
 		if !errors.Is(err, sql.ErrNoRows) {
 			s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to find the newest thread reply")

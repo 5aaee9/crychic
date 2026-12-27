@@ -76,7 +76,7 @@ func TestLatestMainMessageRowID(t *testing.T) {
 	root := storeThreadEvent(t, db, "$root", "@alice:example.org", "", 1000, false)
 	reply := storeThreadEvent(t, db, "$reply", "@alice:example.org", "$root", 2000, false)
 	for i, rowID := range []database.EventRowID{root, reply} {
-		if _, err := sqlDB.Exec(`INSERT INTO timeline (room_id, event_rowid) VALUES (?, ?)`, "!a:example.org", rowID); err != nil {
+		if _, err := db.Timeline.Append(ctx, "!a:example.org", []database.EventRowID{rowID}); err != nil {
 			t.Fatalf("timeline row %d: %v", i, err)
 		}
 	}
@@ -102,7 +102,7 @@ func TestLatestMainMessageRowID(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := sqlDB.Exec(`INSERT INTO timeline (room_id, event_rowid) VALUES (?, ?)`, "!c:example.org", rid); err != nil {
+		if _, err := db.Timeline.Append(ctx, "!c:example.org", []database.EventRowID{rid}); err != nil {
 			t.Fatal(err)
 		}
 		return rid

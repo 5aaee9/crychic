@@ -56,9 +56,22 @@ func TestUpgradeMovesPaginationMarkers(t *testing.T) {
 		t.Fatal(err)
 	}
 	for room, m := range markers {
-		var got string
-		if err := raw.QueryRow("SELECT prev_batch FROM room WHERE room_id = ?", room).Scan(&got); err != nil || got != m[1] {
-			t.Errorf("%s: prev_batch = %q, %v; want %q", room, got, err, m[1])
+		var col string
+		if err := raw.QueryRow("SELECT COALESCE(prev_batch, '') FROM room WHERE room_id = ?", room).Scan(&col); err != nil || col != "" {
+			t.Errorf("%s: retired room.prev_batch = %q, %v; want empty", room, col, err)
+		}
+		head, err := db.Timeline.GetHeadChunk(ctx, room)
+		if err != nil {
+			t.Fatalf("%s: GetHeadChunk: %v", room, err)
+		}
+		if m[1] == PrevBatchPaginationComplete {
+			if head != nil {
+				t.Errorf("%s: head chunk = %+v, want nil (pagination complete)", room, head)
+			}
+			continue
+		}
+		if head == nil || head.Kind != ChunkKindGap || head.PrevBatch != m[1] {
+			t.Errorf("%s: head chunk = %+v, want gap with prev_batch %q", room, head, m[1])
 		}
 	}
 }

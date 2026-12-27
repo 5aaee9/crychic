@@ -1232,9 +1232,12 @@ func (h *HiClient) processStateAndTimeline(
 		stateEvents = stateAfter.Events
 	}
 	reset := timeline.Limited
+	replaceLive := false
 	newFrom := 0
 	if reset && len(timeline.Events) > 0 {
-		newest, err := h.newestStoredEvent(ctx, room.ID, timeline.Events)
+		var newest int
+		var err error
+		newest, replaceLive, err = h.newestStoredEvent(ctx, room.ID, timeline.Events)
 		if err != nil {
 			return err
 		} else if newest >= 0 {
@@ -1508,27 +1511,60 @@ func (h *HiClient) processStateAndTimeline(
 			syncCtx.shouldWakeupRequestQueue = true
 		}
 		if reset {
-			err = h.DB.Timeline.Clear(ctx, room.ID)
-			if err != nil {
-				return fmt.Errorf("failed to clear old timeline: %w", err)
-			}
-			updatedRoom.PrevBatch = timeline.PrevBatch
-			h.paginationInterrupterLock.Lock()
-			if interrupt, ok := h.paginationInterrupter[room.ID]; ok {
-				interrupt(ErrTimelineReset)
-			}
-			h.paginationInterrupterLock.Unlock()
-		}
-		if len(newIDs) > 0 {
-			timelineRowTuples, err = h.DB.Timeline.Append(ctx, room.ID, newIDs)
-			if err != nil {
-				return fmt.Errorf("failed to append timeline: %w", err)
+			if replaceLive {
+				h.paginationInterrupterLock.Lock()
+				if interrupt, ok := h.paginationInterrupter[room.ID]; ok {
+					interrupt(ErrTimelineReset)
+				}
+				h.paginationInterrupterLock.Unlock()
+				timelineRowTuples, err = h.DB.Timeline.ReplaceLiveSegment(ctx, room.ID, timeline.PrevBatch, newIDs)
+				if err != nil {
+					return fmt.Errorf("failed to replace live timeline segment: %w", err)
+				}
+			} else {
+				timelineRowTuples, err = h.DB.Timeline.AppendWithGap(ctx, room.ID, timeline.PrevBatch, newIDs)
+				if err != nil {
+					return fmt.Errorf("failed to append timeline after gap: %w", err)
+				}
 			}
 		} else {
-			timelineRowTuples = make([]database.TimelineRowTuple, 0)
+			hasItems, err := h.DB.Timeline.HasAnyItems(ctx, room.ID)
+			if err != nil {
+				return fmt.Errorf("failed to check existing timeline items: %w", err)
+			}
+			if !hasItems && (len(newIDs) > 0 || timeline.PrevBatch != "") {
+				if err = h.DB.Timeline.EnsureLeadingGap(ctx, room.ID, timeline.PrevBatch); err != nil {
+					return fmt.Errorf("failed to ensure leading timeline gap: %w", err)
+				}
+			}
+			if len(newIDs) > 0 {
+				timelineRowTuples, err = h.DB.Timeline.Append(ctx, room.ID, newIDs)
+				if err != nil {
+					return fmt.Errorf("failed to append timeline: %w", err)
+				}
+			} else {
+				timelineRowTuples = make([]database.TimelineRowTuple, 0)
+			}
 		}
 	} else {
 		timelineRowTuples = make([]database.TimelineRowTuple, 0)
+		if timeline.PrevBatch != "" {
+			if reset {
+				if _, err = h.DB.Timeline.AppendWithGap(ctx, room.ID, timeline.PrevBatch, nil); err != nil {
+					return fmt.Errorf("failed to record empty limited gap: %w", err)
+				}
+			} else {
+				hasItems, err := h.DB.Timeline.HasAnyItems(ctx, room.ID)
+				if err != nil {
+					return fmt.Errorf("failed to check existing timeline items: %w", err)
+				}
+				if !hasItems {
+					if err = h.DB.Timeline.EnsureLeadingGap(ctx, room.ID, timeline.PrevBatch); err != nil {
+						return fmt.Errorf("failed to ensure leading timeline gap: %w", err)
+					}
+				}
+			}
+		}
 	}
 	newNotifications = slices.DeleteFunc(newNotifications, func(notification *jsoncmd.SyncNotification) bool {
 		return allNewEvents[addedEvents[notification.RowID]].RedactedBy != ""
@@ -1576,9 +1612,7 @@ func (h *HiClient) processStateAndTimeline(
 		updatedRoom.UnreadCounts.Add(newUnreadCounts)
 	}
 	dismissNotifications := room.UnreadNotifications > 0 && updatedRoom.UnreadNotifications == 0 && len(newNotifications) == 0
-	if timeline.PrevBatch != "" && (room.PrevBatch == "" || reset) {
-		updatedRoom.PrevBatch = timeline.PrevBatch
-	}
+
 	if reset && room.HasMemberList && (room.EncryptionEvent != nil || updatedRoom.EncryptionEvent != nil) {
 		// Lazy-loaded members only cover the senders in the returned timeline,
 		// so the gap may hide joins and leaves of everyone else. Fetch the
@@ -1625,38 +1659,39 @@ func (h *HiClient) processStateAndTimeline(
 	return nil
 }
 
-// newestStoredEvent returns the index of the newest event of a limited batch
-// that roomID's stored timeline already has, so the events after it continue
-// that timeline. It returns -1 when they share no event, or when the batch
-// reaches further back than the stored timeline and replacing it adds history
-// without losing any.
-func (h *HiClient) newestStoredEvent(ctx context.Context, roomID id.RoomID, evts []*event.Event) (int, error) {
+// newestStoredEvent checks a limited batch against roomID's latest contiguous
+// timeline segment. When the batch overlaps that segment without starting
+// strictly before its oldest event, it returns the index of the newest shared
+// event so only newer events are appended. When the batch reaches further back
+// than the live segment's oldest event, it returns replaceLive=true so only
+// that segment is replaced. Otherwise it returns -1, false for a true gap.
+func (h *HiClient) newestStoredEvent(ctx context.Context, roomID id.RoomID, evts []*event.Event) (newest int, replaceLive bool, err error) {
 	for i := len(evts) - 1; i >= 0; i-- {
 		if evts[i].ID == "" {
 			continue
 		}
 		dbEvt, err := h.DB.Event.GetByID(ctx, roomID, evts[i].ID)
 		if err != nil {
-			return -1, fmt.Errorf("failed to check stored event: %w", err)
+			return -1, false, fmt.Errorf("failed to check stored event: %w", err)
 		} else if dbEvt == nil {
 			continue
 		}
-		stored, err := h.DB.Timeline.Has(ctx, roomID, dbEvt.RowID)
+		inLive, err := h.DB.Timeline.HasInLiveSegment(ctx, roomID, dbEvt.RowID)
 		if err != nil {
-			return -1, fmt.Errorf("failed to check stored timeline: %w", err)
-		} else if !stored {
+			return -1, false, fmt.Errorf("failed to check stored timeline: %w", err)
+		} else if !inLive {
 			continue
 		}
-		oldest, err := h.DB.Timeline.GetEarliestEventID(ctx, roomID)
+		oldest, err := h.DB.Timeline.GetEarliestInLiveSegment(ctx, roomID)
 		if err != nil {
-			return -1, fmt.Errorf("failed to get oldest stored event: %w", err)
+			return -1, false, fmt.Errorf("failed to get oldest stored event: %w", err)
 		}
-		if slices.IndexFunc(evts, func(evt *event.Event) bool { return evt.ID == oldest }) > 0 {
-			return -1, nil
+		if oldest != "" && slices.IndexFunc(evts, func(evt *event.Event) bool { return evt.ID == oldest }) > 0 {
+			return -1, true, nil
 		}
-		return i, nil
+		return i, false, nil
 	}
-	return -1, nil
+	return -1, false, nil
 }
 
 func joinMemberNames(names []string, totalCount int) string {

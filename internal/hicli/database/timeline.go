@@ -11,7 +11,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"math"
 	"sync"
 
 	"go.mau.fi/util/dbutil"
@@ -19,60 +18,10 @@ import (
 )
 
 const (
-	clearTimelineQuery = `
-		DELETE FROM timeline WHERE room_id = $1
-	`
-	appendTimelineQuery = `
-		INSERT INTO timeline (room_id, event_rowid) VALUES ($1, $2)
-		ON CONFLICT DO NOTHING
-		RETURNING rowid, event_rowid
-	`
-	prependTimelineQuery = `
-		INSERT INTO timeline (room_id, rowid, event_rowid) VALUES ($1, $2, $3)
-	`
-	checkTimelineContainsQuery = `
-		SELECT EXISTS(SELECT 1 FROM timeline WHERE room_id = $1 AND event_rowid = $2)
-	`
-	getEarliestTimelineEventIDQuery = `
-		SELECT event.event_id
-		FROM timeline
-		JOIN event ON event.rowid = timeline.event_rowid
-		WHERE timeline.room_id = $1 AND event.event_id LIKE '$%'
-		ORDER BY timeline.rowid ASC
-		LIMIT 1
-	`
-	findMinRowIDQuery   = `SELECT COALESCE(MIN(rowid), 0) FROM timeline`
-	getTimelinePosQuery = `
-		SELECT timeline.rowid
-		FROM timeline
-		JOIN event ON event.rowid = timeline.event_rowid
-		WHERE timeline.room_id = $1 AND event.event_id = $2
-		LIMIT 1
-	`
-	getTimelineQuery = `
-		SELECT event.rowid, 0, timeline.rowid,
-		       event.room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
-		       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
-		       megolm_session_id, decryption_error, send_error, reactions, own_reactions, last_edit_rowid,
-		       unread_type, sticky_duration, unknown_top_level
-		FROM timeline
-		JOIN event ON event.rowid = timeline.event_rowid
-		WHERE timeline.room_id = $1 AND timeline.rowid < $2
-		ORDER BY timeline.rowid DESC
-		LIMIT $3
-	`
-	getTimelineFromQuery = `
-		SELECT event.rowid, 0, timeline.rowid,
-		       event.room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
-		       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
-		       megolm_session_id, decryption_error, send_error, reactions, own_reactions, last_edit_rowid,
-		       unread_type, sticky_duration, unknown_top_level
-		FROM timeline
-		JOIN event ON event.rowid = timeline.event_rowid
-		WHERE timeline.room_id = $1 AND timeline.rowid >= $2
-		ORDER BY timeline.rowid ASC
-		LIMIT $3
-	`
+	ChunkKindItems = 0
+	ChunkKindGap   = 1
+
+	chunkRankStep int64 = 1 << 20
 )
 
 // TimelinePos identifies a persisted event's position in a room's timeline.
@@ -100,106 +49,110 @@ type TimelineRowTuple struct {
 	Event    EventRowID  `json:"event_rowid"`
 }
 
-var timelineRowTupleScanner = dbutil.ConvertRowFn[TimelineRowTuple](func(row dbutil.Scannable) (trt TimelineRowTuple, err error) {
-	err = row.Scan(&trt.Timeline.Seq, &trt.Event)
-	return
-})
-
-func (trt TimelineRowTuple) GetMassInsertValues() [2]any {
-	return [2]any{trt.Timeline.Seq, trt.Event}
+// TimelineChunk is one node of a room's linked timeline: either an items chunk
+// (kind == ChunkKindItems) or a gap chunk (kind == ChunkKindGap).
+type TimelineChunk struct {
+	ID        int64
+	RoomID    id.RoomID
+	PrevChunk sql.NullInt64
+	NextChunk sql.NullInt64
+	Kind      int
+	PrevBatch string
+	NextBatch string
+	SortRank  int64
 }
 
-var appendTimelineQueryBuilder = dbutil.NewMassInsertBuilder[EventRowID, [1]any](appendTimelineQuery, "($1, $%d)")
-var prependTimelineQueryBuilder = dbutil.NewMassInsertBuilder[TimelineRowTuple, [1]any](prependTimelineQuery, "($1, $%d, $%d)")
-
+// TimelineQuery operates on timeline_chunk and timeline_item.
 type TimelineQuery struct {
 	*dbutil.QueryHelper[*Event]
 
-	minRowID      int64
-	minRowIDFound bool
-	prependLock   sync.Mutex
+	mu sync.Mutex
 }
 
-// Clear clears the timeline of a given room.
+// SQLTxQueryExecer matches both *sql.Tx and dbutil.Database for shared cleanup.
+type SQLTxQueryExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+const timelineEventColumns = `
+	event.rowid, c.sort_rank, ti.seq,
+	event.room_id, event.event_id, event.sender, event.type, event.state_key, event.timestamp,
+	event.content, event.decrypted, event.decrypted_type, event.unsigned, event.local_content,
+	event.transaction_id, event.redacted_by, event.relates_to, event.relation_type,
+	event.megolm_session_id, event.decryption_error, event.send_error, event.reactions,
+	event.own_reactions, event.last_edit_rowid, event.unread_type, event.sticky_duration,
+	event.unknown_top_level
+`
+
+const (
+	clearTimelineChunksQuery   = `DELETE FROM timeline_chunk WHERE room_id = $1`
+	checkTimelineContainsQuery = `SELECT EXISTS(SELECT 1 FROM timeline_item WHERE room_id = $1 AND event_rowid = $2)`
+	getTimelineItemChunkQuery  = `
+		SELECT ti.chunk_id, c.sort_rank, ti.seq
+		FROM timeline_item ti
+		JOIN timeline_chunk c ON c.id = ti.chunk_id
+		WHERE ti.room_id = $1 AND ti.event_rowid = $2
+	`
+	getEarliestTimelineEventIDQuery = `
+		SELECT e.event_id
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event e ON e.rowid = ti.event_rowid
+		WHERE c.room_id = $1 AND c.kind = 0 AND e.event_id LIKE '$%'
+		ORDER BY c.sort_rank ASC, ti.seq ASC
+		LIMIT 1
+	`
+	getEarliestTimelineEventIDAfterQuery = `
+		SELECT e.event_id
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event e ON e.rowid = ti.event_rowid
+		WHERE c.room_id = $1 AND c.kind = 0 AND c.sort_rank > $2 AND e.event_id LIKE '$%'
+		ORDER BY c.sort_rank ASC, ti.seq ASC
+		LIMIT 1
+	`
+)
+
+// Clear removes all timeline chunks and items of roomID.
 func (tq *TimelineQuery) Clear(ctx context.Context, roomID id.RoomID) error {
-	return tq.Exec(ctx, clearTimelineQuery, roomID)
-}
-
-func (tq *TimelineQuery) reserveRowIDs(ctx context.Context, count int) (startFrom int64, err error) {
-	tq.prependLock.Lock()
-	defer tq.prependLock.Unlock()
-	if !tq.minRowIDFound {
-		err = tq.GetDB().QueryRow(ctx, findMinRowIDQuery).Scan(&tq.minRowID)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			return
-		}
-		if tq.minRowID >= 0 {
-			// No negative row IDs exist, start at -2
-			tq.minRowID = -2
-		} else {
-			// We fetched the lowest row ID, but we want the next available one, so decrement one
-			tq.minRowID--
-		}
-		tq.minRowIDFound = true
-	}
-	startFrom = tq.minRowID
-	tq.minRowID -= int64(count)
-	return
-}
-
-// Prepend adds the given event row IDs to the beginning of the timeline.
-// The events must be sorted in reverse chronological order (newest event first).
-func (tq *TimelineQuery) Prepend(ctx context.Context, roomID id.RoomID, rowIDs []EventRowID) (prependEntries []TimelineRowTuple, err error) {
-	var startFrom int64
-	startFrom, err = tq.reserveRowIDs(ctx, len(rowIDs))
-	if err != nil {
-		return
-	}
-	prependEntries = make([]TimelineRowTuple, len(rowIDs))
-	for i, rowID := range rowIDs {
-		prependEntries[i] = TimelineRowTuple{
-			Timeline: TimelinePos{Seq: startFrom - int64(i)},
-			Event:    rowID,
-		}
-	}
-	query, params := prependTimelineQueryBuilder.Build([1]any{roomID}, prependEntries)
-	err = tq.Exec(ctx, query, params...)
-	return
-}
-
-// Append adds the given event row IDs to the end of the timeline.
-func (tq *TimelineQuery) Append(ctx context.Context, roomID id.RoomID, rowIDs []EventRowID) ([]TimelineRowTuple, error) {
-	query, params := appendTimelineQueryBuilder.Build([1]any{roomID}, rowIDs)
-	return timelineRowTupleScanner.NewRowIter(tq.GetDB().Query(ctx, query, params...)).AsList()
-}
-
-func (tq *TimelineQuery) Get(ctx context.Context, roomID id.RoomID, limit int, before TimelinePos) ([]*Event, error) {
-	beforeSeq := before.Seq
-	if before.IsZero() {
-		beforeSeq = math.MaxInt64
-	}
-	return tq.QueryMany(ctx, getTimelineQuery, roomID, beforeSeq, limit)
-}
-
-// GetPos returns the TimelinePos of eventID in roomID, or zero if absent.
-func (tq *TimelineQuery) GetPos(ctx context.Context, roomID id.RoomID, eventID id.EventID) (TimelinePos, error) {
-	var pos TimelinePos
-	err := tq.GetDB().QueryRow(ctx, getTimelinePosQuery, roomID, eventID).Scan(&pos.Seq)
-	if errors.Is(err, sql.ErrNoRows) {
-		return TimelinePos{}, nil
-	}
-	return pos, err
-}
-
-// GetFrom returns up to limit events in roomID at or after from, ordered
-// oldest-first.
-func (tq *TimelineQuery) GetFrom(ctx context.Context, roomID id.RoomID, from TimelinePos, limit int) ([]*Event, error) {
-	return tq.QueryMany(ctx, getTimelineFromQuery, roomID, from.Seq, limit)
+	return tq.Exec(ctx, clearTimelineChunksQuery, roomID)
 }
 
 func (tq *TimelineQuery) Has(ctx context.Context, roomID id.RoomID, eventRowID EventRowID) (exists bool, err error) {
 	err = tq.GetDB().QueryRow(ctx, checkTimelineContainsQuery, roomID, eventRowID).Scan(&exists)
 	return
+}
+
+// GetItemPosition returns the chunk ID and TimelinePos of eventRowID in roomID,
+// or found=false when it is not in the room's timeline.
+func (tq *TimelineQuery) GetItemPosition(ctx context.Context, roomID id.RoomID, eventRowID EventRowID) (chunkID int64, pos TimelinePos, found bool, err error) {
+	err = tq.GetDB().QueryRow(ctx, getTimelineItemChunkQuery, roomID, eventRowID).Scan(&chunkID, &pos.Rank, &pos.Seq)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, TimelinePos{}, false, nil
+	}
+	if err != nil {
+		return 0, TimelinePos{}, false, err
+	}
+	return chunkID, pos, true, nil
+}
+
+// HasInLiveSegment reports whether eventRowID is stored in roomID's latest
+// contiguous segment (after the newest gap chunk, if any).
+func (tq *TimelineQuery) HasInLiveSegment(ctx context.Context, roomID id.RoomID, eventRowID EventRowID) (bool, error) {
+	var floorGap sql.NullInt64
+	if err := tq.GetDB().QueryRow(ctx, `SELECT MAX(sort_rank) FROM timeline_chunk WHERE room_id = $1 AND kind = 1`, roomID).Scan(&floorGap); err != nil {
+		return false, err
+	}
+	_, pos, found, err := tq.GetItemPosition(ctx, roomID, eventRowID)
+	if err != nil || !found {
+		return false, err
+	}
+	if floorGap.Valid && pos.Rank <= floorGap.Int64 {
+		return false, nil
+	}
+	return true, nil
 }
 
 // GetEarliestEventID returns the oldest server-assigned event ID in roomID's timeline.
@@ -210,4 +163,28 @@ func (tq *TimelineQuery) GetEarliestEventID(ctx context.Context, roomID id.RoomI
 		return "", nil
 	}
 	return eventID, err
+}
+
+// GetEarliestEventIDAfter returns the oldest server-assigned event ID in roomID
+// strictly after rank (used for live-segment checks and PrevBatchPruned recovery).
+func (tq *TimelineQuery) GetEarliestEventIDAfter(ctx context.Context, roomID id.RoomID, afterRank int64) (id.EventID, error) {
+	var eventID id.EventID
+	err := tq.GetDB().QueryRow(ctx, getEarliestTimelineEventIDAfterQuery, roomID, afterRank).Scan(&eventID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return eventID, err
+}
+
+// GetEarliestInLiveSegment returns the oldest server-assigned event ID in
+// roomID's latest contiguous segment (after the newest gap chunk, if any).
+func (tq *TimelineQuery) GetEarliestInLiveSegment(ctx context.Context, roomID id.RoomID) (id.EventID, error) {
+	var floorGap sql.NullInt64
+	if err := tq.GetDB().QueryRow(ctx, `SELECT MAX(sort_rank) FROM timeline_chunk WHERE room_id = $1 AND kind = 1`, roomID).Scan(&floorGap); err != nil {
+		return "", err
+	}
+	if !floorGap.Valid {
+		return tq.GetEarliestEventID(ctx, roomID)
+	}
+	return tq.GetEarliestEventIDAfter(ctx, roomID, floorGap.Int64)
 }

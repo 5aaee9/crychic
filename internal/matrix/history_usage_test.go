@@ -44,7 +44,10 @@ func TestHistoryCacheUsageAndClearRoom(t *testing.T) {
 
 	roomA, roomB := id.RoomID("!histA:example.org"), id.RoomID("!histB:example.org")
 	for _, rid := range []id.RoomID{roomA, roomB} {
-		if err := db.Room.Exec(ctx, "INSERT INTO room (room_id, prev_batch) VALUES ($1, $2)", rid, "tok_old"); err != nil {
+		if err := db.Room.CreateRow(ctx, rid); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Timeline.SetLeadingGap(ctx, rid, "tok_old"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -127,9 +130,9 @@ func TestHistoryCacheUsageAndClearRoom(t *testing.T) {
 	if ev, err := db.Event.GetByID(ctx, roomA, "$a1"); err != nil || ev != nil {
 		t.Fatalf("cleared event still present: ev=%v err=%v", ev, err)
 	}
-	rm, err := db.Room.Get(ctx, roomA)
-	if err != nil || rm == nil || rm.PrevBatch != "" {
-		t.Fatalf("roomA prev_batch = %q, err=%v; want empty", rm.PrevBatch, err)
+	hasChunks, err := db.Timeline.HasAnyChunks(ctx, roomA)
+	if err != nil || hasChunks {
+		t.Fatalf("roomA hasChunks = %v, err=%v; want false", hasChunks, err)
 	}
 	svc.store.WithRLock(func(st *state.Store) {
 		if len(st.Timelines[roomA]) != 0 {
@@ -169,7 +172,10 @@ func TestPruneHistoryOlderThanKeepsMin50RelationsAndLeftRooms(t *testing.T) {
 	joinedRoom := id.RoomID("!joined:example.org")
 	leftRoom := id.RoomID("!left:example.org")
 	for _, rid := range []id.RoomID{joinedRoom, leftRoom} {
-		if err := db.Room.Exec(ctx, "INSERT INTO room (room_id, prev_batch) VALUES ($1, $2)", rid, "tok_initial"); err != nil {
+		if err := db.Room.CreateRow(ctx, rid); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Timeline.SetLeadingGap(ctx, rid, "tok_initial"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -289,13 +295,13 @@ func TestPruneHistoryOlderThanKeepsMin50RelationsAndLeftRooms(t *testing.T) {
 		}
 	}
 
-	rm, err := db.Room.Get(ctx, joinedRoom)
-	if err != nil || rm == nil || rm.PrevBatch != database.PrevBatchPruned {
-		t.Fatalf("joinedRoom prev_batch = %q, err=%v; want %q", rm.PrevBatch, err, database.PrevBatchPruned)
+	joinedHead, err := db.Timeline.GetHeadChunk(ctx, joinedRoom)
+	if err != nil || joinedHead == nil || joinedHead.Kind != database.ChunkKindGap || joinedHead.PrevBatch != database.PrevBatchPruned {
+		t.Fatalf("joinedRoom head chunk = %+v, err=%v; want gap with %q", joinedHead, err, database.PrevBatchPruned)
 	}
-	leftRm, err := db.Room.Get(ctx, leftRoom)
-	if err != nil || leftRm == nil || leftRm.PrevBatch != "tok_initial" {
-		t.Fatalf("leftRoom prev_batch = %q, want tok_initial", leftRm.PrevBatch)
+	leftHead, err := db.Timeline.GetHeadChunk(ctx, leftRoom)
+	if err != nil || leftHead == nil || leftHead.Kind != database.ChunkKindGap || leftHead.PrevBatch != "tok_initial" {
+		t.Fatalf("leftRoom head chunk = %+v, err=%v; want gap with tok_initial", leftHead, err)
 	}
 
 	svc.store.WithRLock(func(st *state.Store) {
@@ -361,7 +367,10 @@ func TestPaginateServerResolvesPrevBatchPrunedViaContext(t *testing.T) {
 	svc := newHicliTestService(t, handler)
 	ctx := t.Context()
 	db := svc.client.DB
-	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id, prev_batch) VALUES ($1, $2)", roomID, database.PrevBatchPruned); err != nil {
+	if err := db.Room.CreateRow(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Timeline.SetLeadingGap(ctx, roomID, database.PrevBatchPruned); err != nil {
 		t.Fatal(err)
 	}
 	insertTestRoomEvent(t, svc, &database.Event{
@@ -374,7 +383,7 @@ func TestPaginateServerResolvesPrevBatchPrunedViaContext(t *testing.T) {
 		Unsigned:  jsontext.Value("{}"),
 	}, true)
 
-	resp, err := svc.client.PaginateServer(ctx, roomID, 20, false)
+	resp, err := svc.client.PaginateServer(ctx, roomID, database.TimelinePos{}, 20, false)
 	if err != nil {
 		t.Fatalf("PaginateServer failed: %v", err)
 	}
@@ -389,8 +398,8 @@ func TestPaginateServerResolvesPrevBatchPrunedViaContext(t *testing.T) {
 	if len(messagesFrom) != 1 || messagesFrom[0] != "tok_from_context" {
 		t.Fatalf("messages from = %v, want [tok_from_context]", messagesFrom)
 	}
-	rm, err := db.Room.Get(ctx, roomID)
-	if err != nil || rm == nil || rm.PrevBatch != "tok_older" {
-		t.Fatalf("room prev_batch after paginate = %q, want tok_older", rm.PrevBatch)
+	head, err := db.Timeline.GetHeadChunk(ctx, roomID)
+	if err != nil || head == nil || head.Kind != database.ChunkKindGap || head.PrevBatch != "tok_older" {
+		t.Fatalf("head chunk after paginate = %+v, err=%v; want gap tok_older", head, err)
 	}
 }

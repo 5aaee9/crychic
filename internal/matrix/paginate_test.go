@@ -274,8 +274,8 @@ func TestPaginateOlderReadsLocalDBWhenPrevBatchComplete(t *testing.T) {
 	if err := db.Room.CreateRow(ctx, paginateRoom); err != nil {
 		t.Fatalf("create room: %v", err)
 	}
-	if err := db.Room.SetPrevBatch(ctx, paginateRoom, database.PrevBatchPaginationComplete); err != nil {
-		t.Fatalf("set prev_batch: %v", err)
+	if err := db.Timeline.SetLeadingGap(ctx, paginateRoom, database.PrevBatchPaginationComplete); err != nil {
+		t.Fatalf("clear leading gap: %v", err)
 	}
 	base := time.UnixMilli(1700000000000)
 	oldRow, err := db.Event.Upsert(ctx, &database.Event{
@@ -390,8 +390,8 @@ func newCachedRoomService(t *testing.T, hs http.Handler) *Service {
 	if err := db.Room.CreateRow(ctx, paginateRoom); err != nil {
 		t.Fatalf("create room: %v", err)
 	}
-	if err := db.Room.SetPrevBatch(ctx, paginateRoom, paginateFirstPage); err != nil {
-		t.Fatalf("set prev_batch: %v", err)
+	if err := db.Timeline.SetLeadingGap(ctx, paginateRoom, paginateFirstPage); err != nil {
+		t.Fatalf("set leading gap: %v", err)
 	}
 	rowID, err := db.Event.Upsert(ctx, &database.Event{
 		RoomID:    paginateRoom,

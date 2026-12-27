@@ -45,7 +45,7 @@ func TestQueryUnreadByThread(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := sqlDB.Exec(`INSERT INTO timeline (room_id, event_rowid) VALUES (?, ?)`, room, rowID); err != nil {
+		if _, err := db.Timeline.Append(ctx, room, []database.EventRowID{rowID}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -127,7 +127,10 @@ func TestQueryUnreadGap(t *testing.T) {
 		room = id.RoomID("!gap:example.org")
 		self = id.UserID("@me:example.org")
 	)
-	if _, err := sqlDB.Exec(`INSERT INTO room (room_id, prev_batch) VALUES (?, 'older')`, room); err != nil {
+	if err := db.Room.CreateRow(ctx, room); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Timeline.SetLeadingGap(ctx, room, "older"); err != nil {
 		t.Fatal(err)
 	}
 	for i, ut := range []database.UnreadType{database.UnreadTypeNormal, database.UnreadTypeNormal | database.UnreadTypeHighlight | database.UnreadTypeMention} {
@@ -139,7 +142,7 @@ func TestQueryUnreadGap(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := sqlDB.Exec(`INSERT INTO timeline (room_id, event_rowid) VALUES (?, ?)`, room, rowID); err != nil {
+		if _, err := db.Timeline.Append(ctx, room, []database.EventRowID{rowID}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -239,7 +242,7 @@ func TestQueryUnreadMentions(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := sqlDB.Exec(`INSERT INTO timeline (room_id, event_rowid) VALUES (?, ?)`, room, rowID); err != nil {
+		if _, err := db.Timeline.Append(ctx, room, []database.EventRowID{rowID}); err != nil {
 			t.Fatal(err)
 		}
 	}

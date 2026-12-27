@@ -5,15 +5,18 @@ package hicli
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
-	"maunium.net/go/mautrix/id"
 )
 
 // timelineJSON is a joined room sync whose timeline has text events with the
@@ -86,12 +89,16 @@ func TestLimitedSyncKeepsStoredHistory(t *testing.T) {
 			} else if sr.Reset != tc.reset || len(sr.Timeline) != tc.appended {
 				t.Errorf("sync payload reset = %v with %d appended, want %v with %d", sr.Reset, len(sr.Timeline), tc.reset, tc.appended)
 			}
-			room, err := h.DB.Room.Get(ctx, sendTestRoom)
+			gap, err := h.DB.Timeline.GetGapBefore(ctx, sendTestRoom, database.TimelinePos{})
 			if err != nil {
 				t.Fatal(err)
 			}
-			if room.PrevBatch != tc.prevBatch {
-				t.Errorf("prev_batch = %q, want %q", room.PrevBatch, tc.prevBatch)
+			gotPrevBatch := ""
+			if gap != nil {
+				gotPrevBatch = gap.PrevBatch
+			}
+			if gotPrevBatch != tc.prevBatch {
+				t.Errorf("newest gap prev_batch = %q, want %q", gotPrevBatch, tc.prevBatch)
 			}
 		})
 	}
@@ -203,5 +210,96 @@ func TestLimitedSyncOverlapKeepsOutboundSession(t *testing.T) {
 	syncJoined(t, h, ctx, `{"state_after":{"events":[`+bobMember("$bob1", "leave", "leave")+`]},"timeline":{"limited":true,"prev_batch":"p2","events":[`+`{"type":"m.room.message","event_id":"$2","origin_server_ts":2,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},`+`{"type":"m.room.message","event_id":"$3","origin_server_ts":3,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}`+`]}}`)
 	if !hasOutboundSession(t, h, ctx) {
 		t.Fatal("outbound session dropped despite overlapping timeline without a gap")
+	}
+}
+
+func TestTrueGapPreservesHistoryAndStitchesOnPaginate(t *testing.T) {
+	h, ctx, _ := leftClient(t)
+	syncJoined(t, h, ctx, timelineJSON(false, "p0", 1, 2))
+	// Mark start of history reached before the gap arrives.
+	if err := h.DB.Timeline.SetLeadingGap(ctx, sendTestRoom, database.PrevBatchPaginationComplete); err != nil {
+		t.Fatal(err)
+	}
+	// True gap: $5 and $6 arrive with no overlap against [$1, $2].
+	syncJoined(t, h, ctx, timelineJSON(true, "p1", 5, 6))
+
+	var froms []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/messages") {
+			http.NotFound(w, r)
+			return
+		}
+		froms = append(froms, r.URL.Query().Get("from"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"start":"p1","end":"p_older","chunk":[
+			{"type":"m.room.message","room_id":"!room:example.org","event_id":"$4","origin_server_ts":4,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},
+			{"type":"m.room.message","room_id":"!room:example.org","event_id":"$3","origin_server_ts":3,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}},
+			{"type":"m.room.message","room_id":"!room:example.org","event_id":"$2","origin_server_ts":2,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}
+		]}`))
+	}))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Client.HomeserverURL = u
+	h.Client.Client = srv.Client()
+
+	// Page 1 (cached): reads latest contiguous segment [$6, $5].
+	p1, err := h.Paginate(ctx, sendTestRoom, database.TimelinePos{}, 10, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p1.Events) != 2 || p1.Events[0].ID != "$6" || p1.Events[1].ID != "$5" {
+		t.Fatalf("page 1 = %+v, want [$6 $5]", p1.Events)
+	}
+
+	// Page 2 (server): hits gap p1, fetches $4, $3, overlaps $2, and closes the gap.
+	p2, err := h.Paginate(ctx, sendTestRoom, p1.Events[1].TimelinePos, 10, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p2.Events) != 2 || p2.Events[0].ID != "$4" || p2.Events[1].ID != "$3" || !p2.HasMore {
+		t.Fatalf("page 2 = %+v (hasMore=%v), want [$4 $3] hasMore=true", p2.Events, p2.HasMore)
+	}
+	if !slices.Equal(froms, []string{"p1"}) {
+		t.Fatalf("/messages from = %v, want [p1]", froms)
+	}
+
+	// Page 3 (cached): reads preserved older chunk [$2, $1] locally with 0 server calls.
+	p3, err := h.Paginate(ctx, sendTestRoom, p2.Events[1].TimelinePos, 10, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p3.FromServer || len(p3.Events) != 2 || p3.Events[0].ID != "$2" || p3.Events[1].ID != "$1" {
+		t.Fatalf("page 3 = %+v (fromServer=%v), want cached [$2 $1]", p3.Events, p3.FromServer)
+	}
+
+	// Page 4: no leading gap remains, so pagination completes with 0 server calls.
+	p4, err := h.Paginate(ctx, sendTestRoom, p3.Events[1].TimelinePos, 10, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p4.HasMore || len(p4.Events) != 0 || len(froms) != 1 {
+		t.Fatalf("page 4 = %+v (hasMore=%v, froms=%v), want empty complete with 1 total /messages call", p4.Events, p4.HasMore, froms)
+	}
+}
+
+func TestIncrementalSyncPreservesPaginationComplete(t *testing.T) {
+	h, ctx, _ := leftClient(t)
+	syncJoined(t, h, ctx, timelineJSON(false, "p1", 1, 2))
+	if err := h.DB.Timeline.SetLeadingGap(ctx, sendTestRoom, database.PrevBatchPaginationComplete); err != nil {
+		t.Fatal(err)
+	}
+	syncJoined(t, h, ctx, timelineJSON(false, "p2_incremental", 3))
+	gap, err := h.DB.Timeline.GetGapBefore(ctx, sendTestRoom, database.TimelinePos{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gap != nil {
+		t.Fatalf("incremental sync recreated leading gap: %+v", gap)
+	}
+	if got, want := storedTimeline(t, h, ctx), eventIDs(1, 2, 3); !slices.Equal(got, want) {
+		t.Fatalf("stored timeline = %v, want %v", got, want)
 	}
 }

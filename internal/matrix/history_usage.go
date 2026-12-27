@@ -254,7 +254,7 @@ func (s *Service) ClearRoomHistory(ctx context.Context, roomID id.RoomID) (int64
 	if err != nil {
 		return 0, err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM timeline WHERE room_id = ?1`, roomID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM timeline_chunk WHERE room_id = ?1`, roomID); err != nil {
 		return 0, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM event WHERE room_id = ?1 AND `+clearableEventPredicate, roomID); err != nil {
@@ -317,7 +317,7 @@ func (s *Service) ClearAllHistory(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM timeline`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM timeline_chunk`); err != nil {
 		return 0, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM event WHERE `+clearableEventPredicate); err != nil {
@@ -399,9 +399,10 @@ func (s *Service) PruneHistoryOlderThan(ctx context.Context, maxAge time.Duratio
 		WITH recent_timeline AS (
 			SELECT event_rowid
 			FROM (
-				SELECT event_rowid,
-				       ROW_NUMBER() OVER (PARTITION BY room_id ORDER BY rowid DESC) AS rn
-				FROM timeline
+				SELECT ti.event_rowid,
+				       ROW_NUMBER() OVER (PARTITION BY ti.room_id ORDER BY c.sort_rank DESC, ti.seq DESC) AS rn
+				FROM timeline_item ti
+				JOIN timeline_chunk c ON c.id = ti.chunk_id
 			)
 			WHERE rn <= ?1
 		),
@@ -435,7 +436,7 @@ func (s *Service) PruneHistoryOlderThan(ctx context.Context, maxAge time.Duratio
 		)
 		SELECT e.rowid, e.room_id, e.event_id,
 		       ` + eventPayloadBytesExpr + `,
-		       EXISTS(SELECT 1 FROM timeline t WHERE t.event_rowid = e.rowid)
+		       EXISTS(SELECT 1 FROM timeline_item ti WHERE ti.event_rowid = e.rowid)
 		FROM event e
 		WHERE e.rowid NOT IN (SELECT rowid FROM keep_ids)`
 
@@ -481,12 +482,7 @@ func (s *Service) PruneHistoryOlderThan(ctx context.Context, maxAge time.Duratio
 		return 0, err
 	}
 	for rid := range affectedTimelineRooms {
-		if _, err := tx.ExecContext(
-			ctx,
-			`UPDATE room SET prev_batch = ?1, mod_timestamp = unixepoch('subsec')*1000 WHERE room_id = ?2`,
-			database.PrevBatchPruned,
-			rid,
-		); err != nil {
+		if err := database.CleanupTimelineChunksAfterPrune(ctx, tx, rid); err != nil {
 			return 0, err
 		}
 	}

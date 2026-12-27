@@ -47,8 +47,16 @@ const (
 	getManyEventsByRowID             = getEventBaseQuery + `WHERE rowid IN (%s)`
 	getEventByID                     = getEventBaseQuery + `WHERE room_id = $1 AND event_id = $2`
 	getEventByTransactionID          = getEventBaseQuery + `WHERE transaction_id = $1`
-	getFailedEventsByMegolmSessionID = getEventBaseQuery + `
-		WHERE room_id = $1 AND megolm_session_id = $2 AND decryption_error IS NOT NULL
+	getFailedEventsByMegolmSessionID = `
+		SELECT event.rowid, COALESCE(c.sort_rank, 0), COALESCE(ti.seq, 0),
+		       event.room_id, event.event_id, event.sender, event.type, event.state_key, event.timestamp, event.content, event.decrypted, event.decrypted_type,
+		       event.unsigned, event.local_content, event.transaction_id, event.redacted_by, event.relates_to, event.relation_type,
+		       event.megolm_session_id, event.decryption_error, event.send_error, event.reactions, event.own_reactions, event.last_edit_rowid,
+		       event.unread_type, event.sticky_duration, event.unknown_top_level
+		FROM event
+		LEFT JOIN timeline_item ti ON ti.event_rowid = event.rowid
+		LEFT JOIN timeline_chunk c ON c.id = ti.chunk_id
+		WHERE event.room_id = $1 AND event.megolm_session_id = $2 AND event.decryption_error IS NOT NULL
 	`
 	getActiveStickyEvents = getEventBaseQuery + `
 		WHERE room_id = $1 AND timestamp > $2 AND sticky_duration IS NOT NULL AND timestamp + sticky_duration > $3

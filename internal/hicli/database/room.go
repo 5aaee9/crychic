@@ -86,8 +86,15 @@ const (
 		    sorting_timestamp = CASE WHEN $3 > sorting_timestamp THEN $3 ELSE sorting_timestamp END,
 		    mod_timestamp = unixepoch('subsec')*1000
 		WHERE room_id = $1
-		  AND COALESCE((SELECT rowid FROM timeline WHERE event_rowid = $2), -1)
-		          > COALESCE((SELECT rowid FROM timeline WHERE event_rowid = preview_event_rowid), 0)
+		  AND EXISTS (
+		      SELECT 1
+		      FROM timeline_item cand
+		      JOIN timeline_chunk cand_c ON cand_c.id = cand.chunk_id
+		      LEFT JOIN timeline_item cur ON cur.event_rowid = room.preview_event_rowid
+		      LEFT JOIN timeline_chunk cur_c ON cur_c.id = cur.chunk_id
+		      WHERE cand.event_rowid = $2
+		        AND (cur.event_rowid IS NULL OR (cand_c.sort_rank, cand.seq) > (cur_c.sort_rank, cur.seq))
+		  )
 		RETURNING preview_event_rowid, sorting_timestamp
 	`
 	recalculateRoomPreviewEventQuery = `

@@ -226,8 +226,10 @@ func latestMainMessageRowID(ctx context.Context, db *sql.DB, roomID id.RoomID, s
 	}
 	var rowID database.EventRowID
 	err := db.QueryRowContext(ctx, `SELECT e.rowid
-		FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-		WHERE t.room_id = ? AND e.state_key IS NULL
+		FROM timeline_chunk c
+		CROSS JOIN timeline_item ti ON ti.chunk_id = c.id
+		JOIN event e ON e.rowid = ti.event_rowid
+		WHERE c.room_id = ? AND c.kind = 0 AND e.state_key IS NULL
 			AND (NOT ? OR e.redacted_by IS NULL)
 			AND COALESCE(e.relation_type, '') NOT IN ('m.thread', 'm.replace', 'm.annotation')
 			AND (COALESCE(e.decrypted_type, e.type) IN ('m.room.message', 'm.sticker', 'm.room.encrypted') OR COALESCE(e.relation_type, '') <> 'm.reference')
@@ -237,7 +239,7 @@ func latestMainMessageRowID(ctx context.Context, db *sql.DB, roomID id.RoomID, s
 				?, ?, ?, ?
 			)
 			AND COALESCE(e.decrypted_type, e.type) NOT LIKE 'm.key.verification.%'
-		ORDER BY t.rowid DESC LIMIT 1`, roomID, skipRedacted,
+		ORDER BY c.sort_rank DESC, ti.seq DESC LIMIT 1`, roomID, skipRedacted,
 		msc.PollResponse.Stable, msc.PollResponse.Unstable, msc.Beacon.Stable, msc.Beacon.Unstable,
 	).Scan(&rowID)
 	if errors.Is(err, sql.ErrNoRows) {

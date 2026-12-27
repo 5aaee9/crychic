@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli"
+	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
@@ -173,7 +174,7 @@ func (s *Service) searchHistory(ctx context.Context, roomID id.RoomID) (finished
 		if err != nil {
 			return false
 		}
-		resp, err := cli.PaginateServer(ctx, roomID, historySearchPage, false)
+		resp, err := cli.PaginateServer(ctx, roomID, database.TimelinePos{}, historySearchPage, false)
 		release()
 		if errors.Is(err, hicli.ErrPaginationAlreadyInProgress) {
 			// The open room is being paginated by the user; that fills the timeline too.
