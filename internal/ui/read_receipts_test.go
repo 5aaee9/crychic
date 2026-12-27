@@ -402,3 +402,88 @@ func TestReadReceiptsDoNotOverlapCards(t *testing.T) {
 		}
 	}
 }
+
+func TestReadReceiptsShareLineWithReactionsAndWrapWhenFull(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+
+	// Case 1: Few reactions + read receipts fit on the same line with breathing
+	// room between them, aligned to the right edge of the reactions row.
+	few := &state.Message{
+		EventID: "$few", Sender: "@alice:example.org", SenderName: "Alice", MsgType: "m.text",
+		Body: "hello world", Timestamp: t0,
+		Reactions: []state.Reaction{
+			{Key: "👍", Count: 2},
+			{Key: "❤️", Count: 1},
+		},
+		Receipts: testReceipts("$few", t0, 2),
+	}
+	_, app := newReadReceiptsLayoutApp(t, 520, few)
+	row := app.Find("id:message-reactions-row").Bounds()
+	lastPill := app.Find("id:message-reactions-row >> text:❤️").Bounds()
+	receipts := app.Find("id:read-receipts").Bounds()
+
+	// Same line: vertical ranges overlap and receipts stay within the single-line reaction row.
+	if receipts.Origin.Y >= boundsBottom(lastPill) || boundsBottom(receipts) <= lastPill.Origin.Y {
+		t.Fatalf("expected receipts (%+v) on same line as reaction pill (%+v)", receipts, lastPill)
+	}
+	// Clear gap between last reaction pill and receipts (no collision).
+	gap := receipts.Origin.X - (lastPill.Origin.X + lastPill.Size.Width)
+	if gap < uiPt(trailingMetaGap) {
+		t.Fatalf("gap between reaction and receipts = %v, want >= %v", gap, uiPt(trailingMetaGap))
+	}
+	// Right-aligned inside the reactions row.
+	if rightDiff := math.Abs(float64((row.Origin.X + row.Size.Width) - (receipts.Origin.X + receipts.Size.Width))); rightDiff > 2 {
+		t.Fatalf("receipts right = %v, reactions row right = %v", receipts.Origin.X+receipts.Size.Width, row.Origin.X+row.Size.Width)
+	}
+
+	// Case 2: Many reactions fill the line so reactions + gap + receipts do not
+	// fit together -> receipts wrap cleanly onto the next line below without collision.
+	var manyReactions []state.Reaction
+	for i, key := range []string{"👍", "❤️", "😂", "🔥", "🎉", "👀", "🙏", "💯", "✨", "🚀"} {
+		manyReactions = append(manyReactions, state.Reaction{Key: key, Count: i + 1})
+	}
+	crowded := &state.Message{
+		EventID: "$crowded", Sender: "@alice:example.org", SenderName: "Alice", MsgType: "m.text",
+		Body: "hello world", Timestamp: t0,
+		Reactions: manyReactions,
+		Receipts:  testReceipts("$crowded", t0, 4),
+	}
+	// Narrow width where the last reaction row leaves less room than receipts + gap.
+	_, narrowApp := newReadReceiptsLayoutApp(t, 420, crowded)
+	narrowRow := narrowApp.Find("id:message-reactions-row").Bounds()
+	narrowReceipts := narrowApp.Find("id:read-receipts").Bounds()
+	for _, r := range manyReactions {
+		pill := narrowApp.Find("id:message-reactions-row >> text:" + r.Key).Bounds()
+		overlapsY := narrowReceipts.Origin.Y < boundsBottom(pill) && boundsBottom(narrowReceipts) > pill.Origin.Y
+		if overlapsY {
+			gap := narrowReceipts.Origin.X - (pill.Origin.X + pill.Size.Width)
+			if gap < uiPt(trailingMetaGap) {
+				t.Fatalf("receipts (%+v) collided with reaction %s (%+v), gap=%v", narrowReceipts, r.Key, pill, gap)
+			}
+		}
+	}
+	// Also test exact overflow: pick a width that fits N reactions on 1 line with
+	// < receipts width remaining, forcing receipts onto line 2.
+	exactFill := &state.Message{
+		EventID: "$fill", Sender: "@alice:example.org", SenderName: "Alice", MsgType: "m.text",
+		Body: "hello world", Timestamp: t0,
+		Reactions: []state.Reaction{
+			{Key: "👍", Count: 10},
+			{Key: "❤️", Count: 10},
+			{Key: "😂", Count: 10},
+			{Key: "🔥", Count: 10},
+			{Key: "🎉", Count: 10},
+			{Key: "👀", Count: 10},
+		},
+		Receipts: testReceipts("$fill", t0, 4),
+	}
+	_, fillApp := newReadReceiptsLayoutApp(t, 380, exactFill)
+	fillReceipts := fillApp.Find("id:read-receipts").Bounds()
+	firstPill := fillApp.Find("id:message-reactions-row >> text:👍").Bounds()
+	if fillReceipts.Origin.Y < boundsBottom(firstPill) {
+		t.Fatalf("expected receipts (%+v) to wrap to a new line below first reaction row (%+v)", fillReceipts, firstPill)
+	}
+	if rightDiff := math.Abs(float64((narrowRow.Origin.X + narrowRow.Size.Width) - (narrowReceipts.Origin.X + narrowReceipts.Size.Width))); rightDiff > 2 {
+		t.Fatalf("wrapped receipts right = %v, row right = %v", narrowReceipts.Origin.X+narrowReceipts.Size.Width, narrowRow.Origin.X+narrowRow.Size.Width)
+	}
+}

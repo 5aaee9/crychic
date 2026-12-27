@@ -927,7 +927,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			},
 		},
 	}
-	receiptsRow := a.readReceiptsPopover(cx, msgAt, receiptsStack)
 	showTrailingMeta := func() bool {
 		m := msgAt()
 		if m == nil {
@@ -949,6 +948,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			return true
 		}
 		return false
+	}
+	showBodyTrailingMeta := func() bool {
+		return showTrailingMeta() && len(reactionsFn()) == 0
 	}
 	trailingMetaSize := core.NewSignal(cx, core.Size{})
 	richEndsInParagraph := core.NewSignal(cx, true)
@@ -972,7 +974,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	}
 	linkPreviewNode, linkPreviewVisible := a.linkPreviewCard(cx, msgAt)
 	metaMode := func() trailingMetaMode {
-		if !showTrailingMeta() {
+		if !showBodyTrailingMeta() {
 			return trailingMetaBeside
 		}
 		m := msgAt()
@@ -999,23 +1001,23 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			}
 		},
 	}
-	trailingMeta := core.Show{
-		When: showTrailingMeta,
-		Then: func(*core.Scope) core.Node {
-			return core.View{
-				OnLayout: func(b core.Bounds) {
-					if b.Size.Width > 0 && b.Size.Height > 0 && trailingMetaSize.GetUntracked() != b.Size {
-						trailingMetaSize.Set(b.Size)
-					}
-				},
-				StyleFunc: func() core.Style {
-					st := core.Style{
-						Direction:     core.Row,
-						AlignItems:    core.AlignEnd,
-						FlexShrink:    core.NoShrink,
-						Gap:           uiPt(trailingMetaGap),
-						PointerEvents: a.messageContentPointerEvents(),
-					}
+	buildTrailingMeta := func(tcx *core.Scope, inReactions bool) core.Node {
+		receiptsRow := a.readReceiptsPopover(tcx, msgAt, receiptsStack)
+		return core.View{
+			OnLayout: func(b core.Bounds) {
+				if b.Size.Width > 0 && b.Size.Height > 0 && trailingMetaSize.GetUntracked() != b.Size {
+					trailingMetaSize.Set(b.Size)
+				}
+			},
+			StyleFunc: func() core.Style {
+				st := core.Style{
+					Direction:     core.Row,
+					AlignItems:    core.AlignEnd,
+					FlexShrink:    core.NoShrink,
+					Gap:           uiPt(trailingMetaGap),
+					PointerEvents: a.messageContentPointerEvents(),
+				}
+				if !inReactions {
 					switch metaMode() {
 					case trailingMetaInline:
 						st.Position = core.Absolute
@@ -1024,44 +1026,50 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					case trailingMetaBelow:
 						st.AlignSelf = core.AlignEnd
 					}
-					return st
+				}
+				return st
+			},
+			Children: []core.Node{
+				core.Show{
+					When: func() bool {
+						m := msgAt()
+						return m != nil && m.IsPending && m.SendError == "" && !m.IsRedacted && isCompact()
+					},
+					Then: func(*core.Scope) core.Node {
+						return sendingBadge(false)
+					},
 				},
-				Children: []core.Node{
-					core.Show{
-						When: func() bool {
-							m := msgAt()
-							return m != nil && m.IsPending && m.SendError == "" && !m.IsRedacted && isCompact()
-						},
-						Then: func(*core.Scope) core.Node {
-							return sendingBadge(false)
-						},
+				core.Show{When: func() bool { return updatingAt() && isCompact() }, Then: updatingBadge},
+				core.Show{
+					When: func() bool {
+						m := msgAt()
+						return m != nil && m.IsEdited && !m.IsRedacted && isCompact()
 					},
-					core.Show{When: func() bool { return updatingAt() && isCompact() }, Then: updatingBadge},
-					core.Show{
-						When: func() bool {
-							m := msgAt()
-							return m != nil && m.IsEdited && !m.IsRedacted && isCompact()
-						},
-						Then: func(*core.Scope) core.Node {
-							return editedBadge()
-						},
+					Then: func(*core.Scope) core.Node {
+						return editedBadge()
 					},
-					sharedKeyBadge(true),
-					core.Show{
-						When: func() bool { return showSenderTrust(true) },
-						Then: func(*core.Scope) core.Node {
-							return senderTrustBadge()
-						},
-					},
-					core.Show{
-						When: func() bool { vis, _ := translatedBadgeState(true); return vis },
-						Then: func(*core.Scope) core.Node {
-							return translatedBadge(true)
-						},
-					},
-					receiptsRow,
 				},
-			}
+				sharedKeyBadge(true),
+				core.Show{
+					When: func() bool { return showSenderTrust(true) },
+					Then: func(*core.Scope) core.Node {
+						return senderTrustBadge()
+					},
+				},
+				core.Show{
+					When: func() bool { vis, _ := translatedBadgeState(true); return vis },
+					Then: func(*core.Scope) core.Node {
+						return translatedBadge(true)
+					},
+				},
+				receiptsRow,
+			},
+		}
+	}
+	trailingMeta := core.Show{
+		When: showBodyTrailingMeta,
+		Then: func(tcx *core.Scope) core.Node {
+			return buildTrailingMeta(tcx, false)
 		},
 	}
 
@@ -1073,12 +1081,15 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		When: func() bool { return len(reactionsFn()) > 0 },
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
+				TestID: "message-reactions-row",
 				StyleFunc: func() core.Style {
 					return core.Style{
 						Direction:     core.Row,
 						Wrap:          core.Wrap,
+						AlignItems:    core.AlignCenter,
 						Gap:           uiPt(6),
 						Margin:        core.Edges{Top: uiPt(5)},
+						Width:         core.Pct(100),
 						MinWidth:      core.Pt(0),
 						MaxWidth:      core.Pct(100),
 						PointerEvents: a.messageContentPointerEvents(),
@@ -1228,6 +1239,22 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						}
 						return a.adwReactionPillContextMenu(cx, pill, msgAt, item)
 					}),
+					core.Show{
+						When: showTrailingMeta,
+						Then: func(tcx *core.Scope) core.Node {
+							return core.View{
+								Style: core.Style{
+									FlexGrow:       1,
+									FlexShrink:     core.NoShrink,
+									Direction:      core.Row,
+									JustifyContent: core.JustifyEnd,
+									AlignItems:     core.AlignEnd,
+									Padding:        core.Edges{Left: uiPt(trailingMetaGap)},
+								},
+								Children: []core.Node{buildTrailingMeta(tcx, true)},
+							}
+						},
+					},
 				},
 			}
 		},
