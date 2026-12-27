@@ -173,3 +173,50 @@ func TestUserDeckPreservesBottomSafeAreaEdgeToEdge(t *testing.T) {
 		t.Fatalf("open user-bar height = %v, expected ~60 without bottom safe area", barOpen.Size.Height)
 	}
 }
+
+func TestUserDeckAndroidBackGestureClosesExpandedPanel(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account = state.AccountState{
+			Initialized: true,
+			LoggedIn:    true,
+			Verified:    true,
+			UserID:      "@alice:example.org",
+			DisplayName: "Alice",
+		}
+		s.Rooms["!r1:example.org"] = &state.Room{ID: "!r1:example.org", Name: "General"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US"}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(380, 800), nsgotest.Environment(env))
+	app.Advance(0)
+
+	// At root room list with deck closed, root back handler does not take back
+	// so Android can run its native back-to-home gesture.
+	if a.canHandleBack(a.rootCx) {
+		t.Fatal("canHandleBack = true at root room list with deck closed, want false")
+	}
+
+	// Expand the bottom deck on the room list.
+	app.Press("id:account-switcher-trigger")
+	app.Advance(300 * time.Millisecond)
+	if got := a.userDeckMode(); got != userDeckAccount {
+		t.Fatalf("userDeckMode = %q, want %q", got, userDeckAccount)
+	}
+	if !a.canHandleBack(a.rootCx) {
+		t.Fatal("canHandleBack = false while bottom deck is expanded, want true")
+	}
+
+	// Completing an Android back gesture dismisses the expanded bottom deck.
+	g := app.StartBack(core.BackEdgeLeft, 0.2)
+	g.Progress(0.8)
+	g.Finish()
+	app.Advance(300 * time.Millisecond)
+
+	if got := a.userDeckMode(); got != userDeckClosed {
+		t.Fatalf("after back gesture userDeckMode = %q, want closed", got)
+	}
+	if a.canHandleBack(a.rootCx) {
+		t.Fatal("canHandleBack = true after bottom deck closed, want false")
+	}
+}

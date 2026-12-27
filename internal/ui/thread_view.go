@@ -56,9 +56,10 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	}
 }
 
-// hasHigherPriorityBack reports whether a transient in-chat state (keyboard,
-// emoji panel, message selection, expanded call stage, thread page, or jump
-// history) should consume back ahead of popping the chat pane to the room list.
+// hasHigherPriorityBack reports whether a transient state (keyboard, pending
+// load, emoji panel, room-list bottom deck, message selection, expanded call
+// stage, thread page, or jump history) should consume back ahead of popping
+// the chat pane or letting Android leave the app.
 func (a *App) hasHigherPriorityBack(cx *core.Scope) bool {
 	if cx != nil && cx.Env().KeyboardHeight() > 0 {
 		return true
@@ -66,7 +67,7 @@ func (a *App) hasHigherPriorityBack(cx *core.Scope) bool {
 	if a.hasPendingLoadCancel() {
 		return true
 	}
-	if a.hasOpenEmojiPanel() || a.hasSelectedMessagesUntracked() {
+	if a.hasOpenEmojiPanel() || a.isUserDeckOpen() || a.hasSelectedMessagesUntracked() {
 		return true
 	}
 	if a.callStage != nil && a.callStage.GetUntracked() == callStageExpanded && a.selectedRoom != nil && a.callStageVisible(a.selectedRoom.GetUntracked()) {
