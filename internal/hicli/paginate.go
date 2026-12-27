@@ -563,10 +563,12 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, before 
 	events := make([]*database.Event, 0, len(resp.Chunk))
 	wakeupSessionRequests := false
 	hasMore := resp.End != ""
+	var rebalancedRanks map[int64]int64
 	paginationTxn := func(ctx context.Context) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		rebalancedRanks = nil
 		var liveGap *database.TimelineChunk
 		if gap != nil {
 			liveGap, err = h.DB.Timeline.GetChunk(ctx, gap.ID)
@@ -618,10 +620,11 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, before 
 		}
 		if liveGap != nil {
 			if len(eventRowIDs) > 0 {
-				target, err := h.DB.Timeline.EnsureItemsAfterGap(ctx, roomID, liveGap)
+				target, rankMap, err := h.DB.Timeline.EnsureItemsAfterGap(ctx, roomID, liveGap)
 				if err != nil {
 					return fmt.Errorf("failed to find chunk after gap: %w", err)
 				}
+				rebalancedRanks = database.ComposeRankMaps(rebalancedRanks, rankMap)
 				tuples, err := h.DB.Timeline.PrependToChunk(ctx, roomID, target, eventRowIDs)
 				if err != nil {
 					return fmt.Errorf("failed to prepend events to timeline chunk: %w", err)
@@ -673,13 +676,22 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, before 
 	err = h.withEventDecryptionLock(ctx, "", false, func(ctx context.Context) error {
 		return h.DB.DoTxn(ctx, nil, paginationTxn)
 	})
-	if err == nil && wakeupSessionRequests {
-		h.WakeupRequestQueue()
+	if err == nil {
+		if len(rebalancedRanks) > 0 && h.EventHandler != nil {
+			h.EventHandler(&jsoncmd.TimelineRebalanced{
+				RoomID:  roomID,
+				RankMap: rebalancedRanks,
+			})
+		}
+		if wakeupSessionRequests {
+			h.WakeupRequestQueue()
+		}
 	}
 	return &jsoncmd.PaginationResponse{
-		Events:     events,
-		HasMore:    hasMore,
-		FromServer: true,
+		Events:          events,
+		RebalancedRanks: rebalancedRanks,
+		HasMore:         hasMore,
+		FromServer:      true,
 	}, err
 }
 

@@ -200,82 +200,101 @@ func (tq *TimelineQuery) SetLeadingGap(ctx context.Context, roomID id.RoomID, pr
 }
 
 // EnsureItemsAfterGap returns the items chunk immediately following gap, creating
-// one if gap is at the tail or followed by another non-items chunk.
-func (tq *TimelineQuery) EnsureItemsAfterGap(ctx context.Context, roomID id.RoomID, gap *TimelineChunk) (*TimelineChunk, error) {
+// one if gap is at the tail or followed by another non-items chunk. When creating
+// a midpoint chunk triggers a room rank rebalance, rankMap maps old chunk ranks
+// to their reassigned values.
+func (tq *TimelineQuery) EnsureItemsAfterGap(ctx context.Context, roomID id.RoomID, gap *TimelineChunk) (*TimelineChunk, map[int64]int64, error) {
 	if gap.NextChunk.Valid {
 		next, err := tq.GetChunk(ctx, gap.NextChunk.Int64)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if next != nil && next.Kind == ChunkKindItems {
-			return next, nil
+			return next, nil, nil
 		}
 		if next != nil {
+			var rankMap map[int64]int64
 			if next.SortRank-gap.SortRank <= 1 {
-				if err = tq.RebalanceRoomChunks(ctx, roomID); err != nil {
-					return nil, err
+				rankMap, err = tq.RebalanceRoomChunks(ctx, roomID)
+				if err != nil {
+					return nil, nil, err
 				}
 				gap, err = tq.GetChunk(ctx, gap.ID)
 				if err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 				if gap == nil {
-					return nil, fmt.Errorf("timeline gap chunk missing after rebalance")
+					return nil, nil, fmt.Errorf("timeline gap chunk missing after rebalance")
 				}
 				next, err = tq.GetChunk(ctx, next.ID)
 				if err != nil {
-					return nil, err
+					return nil, nil, err
 				}
 				if next == nil {
-					return nil, fmt.Errorf("timeline next chunk missing after rebalance")
+					return nil, nil, fmt.Errorf("timeline next chunk missing after rebalance")
 				}
 			}
 			mid := gap.SortRank + (next.SortRank-gap.SortRank)/2
-			return tq.insertChunk(ctx, roomID, sql.NullInt64{Int64: gap.ID, Valid: true}, sql.NullInt64{Int64: next.ID, Valid: true}, ChunkKindItems, "", mid)
+			chunk, err := tq.insertChunk(ctx, roomID, sql.NullInt64{Int64: gap.ID, Valid: true}, sql.NullInt64{Int64: next.ID, Valid: true}, ChunkKindItems, "", mid)
+			return chunk, rankMap, err
 		}
 	}
-	return tq.insertChunk(ctx, roomID, sql.NullInt64{Int64: gap.ID, Valid: true}, sql.NullInt64{}, ChunkKindItems, "", gap.SortRank+chunkRankStep)
+	chunk, err := tq.insertChunk(ctx, roomID, sql.NullInt64{Int64: gap.ID, Valid: true}, sql.NullInt64{}, ChunkKindItems, "", gap.SortRank+chunkRankStep)
+	return chunk, nil, err
 }
 
 // RebalanceRoomChunks reassigns evenly spaced sort_rank values to every chunk
-// of roomID in linked-list order without touching timeline_item rows.
-func (tq *TimelineQuery) RebalanceRoomChunks(ctx context.Context, roomID id.RoomID) error {
+// of roomID in linked-list order without touching timeline_item rows. It
+// returns a map of changed oldRank -> newRank values.
+func (tq *TimelineQuery) RebalanceRoomChunks(ctx context.Context, roomID id.RoomID) (map[int64]int64, error) {
 	rows, err := tq.GetDB().Query(ctx, `SELECT id, sort_rank FROM timeline_chunk WHERE room_id = $1 ORDER BY sort_rank ASC`, roomID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	var ids []int64
+	type chunkRank struct {
+		id   int64
+		rank int64
+	}
+	var chunks []chunkRank
 	var minRank int64
 	for rows.Next() {
-		var cid, rank int64
-		if err = rows.Scan(&cid, &rank); err != nil {
+		var item chunkRank
+		if err = rows.Scan(&item.id, &item.rank); err != nil {
 			_ = rows.Close()
-			return err
+			return nil, err
 		}
-		if len(ids) == 0 || rank < minRank {
-			minRank = rank
+		if len(chunks) == 0 || item.rank < minRank {
+			minRank = item.rank
 		}
-		ids = append(ids, cid)
+		chunks = append(chunks, item)
 	}
 	if err = rows.Close(); err != nil {
-		return err
+		return nil, err
 	}
-	if err = rows.Err(); err != nil || len(ids) == 0 {
-		return err
+	if err = rows.Err(); err != nil || len(chunks) == 0 {
+		return nil, err
 	}
 	// Two-phase update avoids transient UNIQUE (room_id, sort_rank) collisions.
-	tempBase := minRank - int64(len(ids)) - 1
-	for i, cid := range ids {
-		if err = tq.Exec(ctx, `UPDATE timeline_chunk SET sort_rank = $1 WHERE id = $2`, tempBase-int64(i), cid); err != nil {
-			return err
+	tempBase := minRank - int64(len(chunks)) - 1
+	for i, item := range chunks {
+		if err = tq.Exec(ctx, `UPDATE timeline_chunk SET sort_rank = $1 WHERE id = $2`, tempBase-int64(i), item.id); err != nil {
+			return nil, err
 		}
 	}
-	for i, cid := range ids {
-		if err = tq.Exec(ctx, `UPDATE timeline_chunk SET sort_rank = $1 WHERE id = $2`, int64(i)*chunkRankStep, cid); err != nil {
-			return err
+	rankMap := make(map[int64]int64, len(chunks))
+	for i, item := range chunks {
+		newRank := int64(i) * chunkRankStep
+		if err = tq.Exec(ctx, `UPDATE timeline_chunk SET sort_rank = $1 WHERE id = $2`, newRank, item.id); err != nil {
+			return nil, err
+		}
+		if item.rank != newRank {
+			rankMap[item.rank] = newRank
 		}
 	}
-	return nil
+	if len(rankMap) == 0 {
+		return nil, nil
+	}
+	return rankMap, nil
 }
 
 // CleanupTimelineChunksAfterPrune drops emptied items chunks, collapses

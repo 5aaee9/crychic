@@ -111,6 +111,15 @@ func (t *timeline) applySync(roomID id.RoomID, evts []*database.Event, reset boo
 	return t.loaded[roomID]
 }
 
+func (t *timeline) remapRanks(roomID id.RoomID, rankMap map[int64]int64) {
+	if roomID == "" || len(rankMap) == 0 {
+		return
+	}
+	t.lock()
+	defer t.mu.Unlock()
+	t.events.remapRoomRanks(roomID, rankMap)
+}
+
 func (t *timeline) markRedacted(eventID, redactionID id.EventID) {
 	if eventID == "" || redactionID == "" {
 		return

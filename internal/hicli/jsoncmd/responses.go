@@ -41,11 +41,12 @@ type GetOwnDevicesResponse struct {
 }
 
 type PaginationResponse struct {
-	Events        []*database.Event                  `json:"events"`
-	Receipts      map[id.EventID][]*database.Receipt `json:"receipts"`
-	RelatedEvents []*database.Event                  `json:"related_events"`
-	HasMore       bool                               `json:"has_more"`
-	FromServer    bool                               `json:"from_server"`
+	Events          []*database.Event                  `json:"events"`
+	Receipts        map[id.EventID][]*database.Receipt `json:"receipts"`
+	RelatedEvents   []*database.Event                  `json:"related_events"`
+	RebalancedRanks map[int64]int64                    `json:"rebalanced_ranks,omitempty"`
+	HasMore         bool                               `json:"has_more"`
+	FromServer      bool                               `json:"from_server"`
 }
 
 type EventContextResponse struct {

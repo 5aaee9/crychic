@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 )
 
 // timelineJSON is a joined room sync whose timeline has text events with the
@@ -301,5 +302,70 @@ func TestIncrementalSyncPreservesPaginationComplete(t *testing.T) {
 	}
 	if got, want := storedTimeline(t, h, ctx), eventIDs(1, 2, 3); !slices.Equal(got, want) {
 		t.Fatalf("stored timeline = %v, want %v", got, want)
+	}
+}
+
+func TestRebalanceEmitsTimelineRebalancedAndUpdatesRanks(t *testing.T) {
+	h, ctx, _ := leftClient(t)
+	var rebalanced []*jsoncmd.TimelineRebalanced
+	origHandler := h.EventHandler
+	h.EventHandler = func(evt any) {
+		if rb, ok := evt.(*jsoncmd.TimelineRebalanced); ok {
+			rebalanced = append(rebalanced, rb)
+		}
+		if origHandler != nil {
+			origHandler(evt)
+		}
+	}
+
+	syncJoined(t, h, ctx, timelineJSON(false, "p0", 1))
+	syncJoined(t, h, ctx, timelineJSON(true, "p_mid", 10))
+	// Insert an empty second gap right after p_mid with adjacent sort_rank (diff=1)
+	// so EnsureItemsAfterGap must rebalance sort_rank values before inserting an items chunk.
+	gap, err := h.DB.Timeline.GetGapBefore(ctx, sendTestRoom, database.TimelinePos{})
+	if err != nil || gap == nil {
+		t.Fatalf("GetGapBefore = %+v, err=%v", gap, err)
+	}
+	if _, err := h.DB.Exec(ctx, `INSERT INTO timeline_chunk (room_id, prev_chunk, next_chunk, kind, prev_batch, sort_rank) VALUES ($1, $2, $3, 1, 'p_inner', $4)`, sendTestRoom, gap.ID, gap.NextChunk, gap.SortRank+1); err != nil {
+		t.Fatal(err)
+	}
+	var innerID int64
+	if err := h.DB.QueryRow(ctx, `SELECT id FROM timeline_chunk WHERE room_id = $1 AND prev_batch = 'p_inner'`, sendTestRoom).Scan(&innerID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.DB.Exec(ctx, `UPDATE timeline_chunk SET next_chunk = $1 WHERE id = $2`, innerID, gap.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.DB.Exec(ctx, `UPDATE timeline_chunk SET prev_chunk = $1 WHERE id = $2`, innerID, gap.NextChunk.Int64); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"start":"p_mid","end":"p_mid_2","chunk":[
+			{"type":"m.room.message","room_id":"!room:example.org","event_id":"$5","origin_server_ts":5,"sender":"@m:x","content":{"msgtype":"m.text","body":"hi"}}
+		]}`))
+	}))
+	t.Cleanup(srv.Close)
+	u, err := url.Parse(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.Client.HomeserverURL = u
+	h.Client.Client = srv.Client()
+
+	// Paginate specifically against gap p_mid (strictly before p_inner).
+	resp, err := h.PaginateServer(ctx, sendTestRoom, database.TimelinePos{Rank: gap.SortRank + 1, Seq: 1}, 10, false)
+	if err != nil {
+		t.Fatalf("PaginateServer: %v", err)
+	}
+	if len(resp.RebalancedRanks) == 0 {
+		t.Fatalf("expected non-empty RebalancedRanks on PaginationResponse")
+	}
+	if len(rebalanced) != 1 || rebalanced[0].RoomID != sendTestRoom || len(rebalanced[0].RankMap) == 0 {
+		t.Fatalf("emitted TimelineRebalanced = %+v, want 1 event for %s", rebalanced, sendTestRoom)
+	}
+	if len(resp.Events) != 1 || resp.Events[0].ID != "$5" || resp.Events[0].TimelinePos.IsZero() {
+		t.Fatalf("paginated events = %+v, want [$5] with valid TimelinePos", resp.Events)
 	}
 }

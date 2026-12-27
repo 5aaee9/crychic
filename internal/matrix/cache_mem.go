@@ -94,6 +94,22 @@ func (c *eventLRU) GetByID(eventID id.EventID) *database.Event {
 	return ev
 }
 
+func (c *eventLRU) remapRoomRanks(rid id.RoomID, rankMap map[int64]int64) {
+	if len(rankMap) == 0 {
+		return
+	}
+	for rowID, ev := range c.cache.All() {
+		if ev == nil || ev.RoomID != rid || ev.TimelinePos.IsZero() {
+			continue
+		}
+		if newRank, ok := rankMap[ev.TimelinePos.Rank]; ok && newRank != ev.TimelinePos.Rank {
+			cp := *ev
+			cp.TimelinePos.Rank = newRank
+			c.cache.Put(rowID, &cp, 0)
+		}
+	}
+}
+
 func (c *eventLRU) removeRoom(rid id.RoomID) {
 	for rowID, ev := range c.cache.All() {
 		if ev.RoomID == rid {

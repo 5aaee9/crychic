@@ -194,9 +194,12 @@ func TestTimelineChunksGapStitchAndRebalance(t *testing.T) {
 	if err != nil || gap == nil || gap.PrevBatch != "p1" {
 		t.Fatalf("GetGapBefore = %+v, err=%v; want gap p1", gap, err)
 	}
-	target, err := db.Timeline.EnsureItemsAfterGap(ctx, room, gap)
+	target, rankMap, err := db.Timeline.EnsureItemsAfterGap(ctx, room, gap)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(rankMap) != 0 {
+		t.Fatalf("unexpected rebalance rankMap = %v", rankMap)
 	}
 	if _, err := db.Timeline.PrependToChunk(ctx, room, target, []EventRowID{rows[4], rows[3]}); err != nil {
 		t.Fatal(err)
@@ -218,9 +221,17 @@ func TestTimelineChunksGapStitchAndRebalance(t *testing.T) {
 		t.Fatalf("stitched Get = %v, want [$6..$1]", gotIDs)
 	}
 
-	// RebalanceRoomChunks preserves ordering and items without collisions.
-	if err := db.Timeline.RebalanceRoomChunks(ctx, room); err != nil {
+	// RebalanceRoomChunks returns a valid rank remap and preserves ordering.
+	beforeByID := make(map[id.EventID]TimelinePos, len(evts))
+	for _, e := range evts {
+		beforeByID[e.ID] = e.TimelinePos
+	}
+	rebalanceMap, err := db.Timeline.RebalanceRoomChunks(ctx, room)
+	if err != nil {
 		t.Fatalf("RebalanceRoomChunks: %v", err)
+	}
+	if len(rebalanceMap) == 0 {
+		t.Fatal("expected non-empty rankMap from RebalanceRoomChunks")
 	}
 	evts, err = db.Timeline.Get(ctx, room, 10, TimelinePos{})
 	if err != nil {
@@ -232,6 +243,12 @@ func TestTimelineChunksGapStitchAndRebalance(t *testing.T) {
 	}
 	if !slices.Equal(gotIDs, []id.EventID{"$6", "$5", "$4", "$3", "$2", "$1"}) {
 		t.Fatalf("post-rebalance Get = %v, want [$6..$1]", gotIDs)
+	}
+	for _, e := range evts {
+		wantPos := RemapTimelinePos(beforeByID[e.ID], rebalanceMap)
+		if e.TimelinePos != wantPos {
+			t.Fatalf("event %s post-rebalance pos = %+v, want remapped %+v", e.ID, e.TimelinePos, wantPos)
+		}
 	}
 }
 

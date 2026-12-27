@@ -135,15 +135,16 @@ const (
 	ReqPing  Name = "ping"
 	RespPong Name = "pong"
 
-	EventSyncComplete    Name = "sync_complete"
-	EventSyncStatus      Name = "sync_status"
-	EventEventsDecrypted Name = "events_decrypted"
-	EventTyping          Name = "typing"
-	EventSendComplete    Name = "send_complete"
-	EventClientState     Name = "client_state"
-	EventImageAuthToken  Name = "image_auth_token"
-	EventInitComplete    Name = "init_complete"
-	EventRunID           Name = "run_id"
+	EventSyncComplete       Name = "sync_complete"
+	EventSyncStatus         Name = "sync_status"
+	EventEventsDecrypted    Name = "events_decrypted"
+	EventTyping             Name = "typing"
+	EventSendComplete       Name = "send_complete"
+	EventClientState        Name = "client_state"
+	EventImageAuthToken     Name = "image_auth_token"
+	EventInitComplete       Name = "init_complete"
+	EventTimelineRebalanced Name = "timeline_rebalanced"
+	EventRunID              Name = "run_id"
 )
 
 // Frontend -> backend request specs
@@ -410,6 +411,8 @@ var (
 	SpecClientState = &EventSpec[*ClientState]{Name: EventClientState}
 	// SpecInitComplete is emitted after all post-connect payloads have been dispatched.
 	SpecInitComplete = &EventSpec[InitComplete]{Name: EventInitComplete}
+	// SpecTimelineRebalanced is emitted when a room's chunk sort_rank values are reassigned.
+	SpecTimelineRebalanced = &EventSpec[*TimelineRebalanced]{Name: EventTimelineRebalanced}
 )
 
 // Websocket-specific backend -> frontend event specs
@@ -517,5 +520,6 @@ var AllNames = []Name{
 	EventClientState,
 	EventImageAuthToken,
 	EventInitComplete,
+	EventTimelineRebalanced,
 	EventRunID,
 }

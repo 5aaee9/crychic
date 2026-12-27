@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -519,4 +520,48 @@ func TestReloadTimelineReplacesScrambledTimeline(t *testing.T) {
 			t.Fatal("reloaded timeline still detected as out of order")
 		}
 	})
+}
+
+func TestTimelineRebalancedRefreshesInMemoryPositions(t *testing.T) {
+	t.Parallel()
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	base := time.UnixMilli(1700000000000)
+
+	origMsg := &state.Message{
+		EventID:     "$m1",
+		RoomID:      paginateRoom,
+		TimelinePos: state.TimelinePos{Rank: 5, Seq: 1},
+		Timestamp:   base,
+		Body:        "m1",
+	}
+	svc.store.WithLock(func(st *state.Store) {
+		st.Rooms[paginateRoom] = &state.Room{ID: paginateRoom}
+		st.Timelines[paginateRoom] = []*state.Message{origMsg}
+	})
+	svc.timeline.putEvents([]*database.Event{{
+		RowID:       42,
+		RoomID:      paginateRoom,
+		ID:          "$m1",
+		TimelinePos: database.TimelinePos{Rank: 5, Seq: 1},
+	}})
+
+	svc.handleEvent(&jsoncmd.TimelineRebalanced{
+		RoomID:  paginateRoom,
+		RankMap: map[int64]int64{5: 1048576},
+	})
+
+	// Existing snapshot pointer must remain immutable while store holds the updated rank.
+	if origMsg.TimelinePos.Rank != 5 {
+		t.Fatalf("original snapshot mutated in place: %+v", origMsg.TimelinePos)
+	}
+	svc.store.WithRLock(func(st *state.Store) {
+		got := st.Timelines[paginateRoom][0].TimelinePos
+		if want := (state.TimelinePos{Rank: 1048576, Seq: 1}); got != want {
+			t.Fatalf("store TimelinePos = %+v, want %+v", got, want)
+		}
+	})
+	cached := svc.timeline.event(42)
+	if cached == nil || cached.TimelinePos.Rank != 1048576 {
+		t.Fatalf("cached event pos = %+v, want rank 1048576", cached)
+	}
 }

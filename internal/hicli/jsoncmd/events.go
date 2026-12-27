@@ -34,6 +34,8 @@ func EventTypeName(evt any) Name {
 		return EventClientState
 	case *InitComplete:
 		return EventInitComplete
+	case *TimelineRebalanced:
+		return EventTimelineRebalanced
 	default:
 		panic(fmt.Errorf("unknown event type %T", evt))
 	}
@@ -186,6 +188,13 @@ type ClientState struct {
 type ImageAuthToken string
 
 type InitComplete struct{}
+
+// TimelineRebalanced reports reassigned chunk sort_rank values for a room so
+// in-memory timelines and pagination cursors stay aligned with SQLite.
+type TimelineRebalanced struct {
+	RoomID  id.RoomID       `json:"room_id"`
+	RankMap map[int64]int64 `json:"rank_map"`
+}
 
 type RunData struct {
 	// RunID is a random string that changes whenever the backend is restarted.

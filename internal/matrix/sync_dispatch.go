@@ -100,6 +100,9 @@ func (s *Service) handleEvent(raw any) {
 			}
 		}
 
+	case *jsoncmd.TimelineRebalanced:
+		s.applyTimelineRebalanced(evt)
+
 	case *jsoncmd.EventsDecrypted:
 		roots := make(map[id.EventID]struct{})
 		polls := make(map[id.RoomID]map[id.EventID]struct{})

@@ -42,6 +42,51 @@ func (p TimelinePos) Compare(other TimelinePos) int {
 func (p TimelinePos) Before(other TimelinePos) bool { return p.Compare(other) < 0 }
 func (p TimelinePos) After(other TimelinePos) bool  { return p.Compare(other) > 0 }
 
+// RemapTimelinePos updates pos.Rank according to rankMap when pos is non-zero.
+func RemapTimelinePos(pos TimelinePos, rankMap map[int64]int64) TimelinePos {
+	if pos.IsZero() || len(rankMap) == 0 {
+		return pos
+	}
+	if nextRank, ok := rankMap[pos.Rank]; ok {
+		pos.Rank = nextRank
+	}
+	return pos
+}
+
+// ComposeRankMaps folds a sequential rank remap next onto base so callers can
+// translate positions captured before multiple rebalances in one lookup.
+func ComposeRankMaps(base, next map[int64]int64) map[int64]int64 {
+	if len(next) == 0 {
+		return base
+	}
+	if len(base) == 0 {
+		out := make(map[int64]int64, len(next))
+		for k, v := range next {
+			out[k] = v
+		}
+		return out
+	}
+	out := make(map[int64]int64, len(base)+len(next))
+	for oldRank, midRank := range base {
+		if finalRank, ok := next[midRank]; ok {
+			if finalRank != oldRank {
+				out[oldRank] = finalRank
+			}
+		} else {
+			out[oldRank] = midRank
+		}
+	}
+	for k, v := range next {
+		if _, exists := base[k]; !exists && k != v {
+			out[k] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
 // A TimelineRowTuple combines a timeline position with an event row ID.
 // It is used in the `timeline` field of sync payloads.
 type TimelineRowTuple struct {

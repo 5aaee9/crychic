@@ -353,6 +353,10 @@ func (s *Service) PaginateOlder(ctx context.Context, roomID id.RoomID) error {
 			s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("PaginateOlder failed")
 			return err
 		}
+		if len(resp.RebalancedRanks) > 0 {
+			earliest = database.RemapTimelinePos(earliest, resp.RebalancedRanks)
+			cursor = database.RemapTimelinePos(cursor, resp.RebalancedRanks)
+		}
 		s.ingestPagination(roomID, resp)
 		var newEarliest database.TimelinePos
 		var newHasMin bool
@@ -405,6 +409,9 @@ func (s *Service) LoadMessageContext(ctx context.Context, roomID id.RoomID, targ
 		if err != nil {
 			s.log.Warn().Err(err).Stringer("room_id", roomID).Stringer("target_event_id", targetEventID).Msg("Failed to load message context")
 			return false
+		}
+		if len(resp.RebalancedRanks) > 0 {
+			cursor = database.RemapTimelinePos(cursor, resp.RebalancedRanks)
 		}
 		if s.ingestPagination(roomID, resp) {
 			s.notify()

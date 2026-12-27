@@ -553,6 +553,39 @@ func (s *Service) refreshMessageReactions(ctx context.Context, roomID id.RoomID,
 	})
 }
 
+// applyTimelineRebalanced updates persisted timeline positions in memory after
+// a room's chunk sort_rank values are reassigned in SQLite.
+func (s *Service) applyTimelineRebalanced(evt *jsoncmd.TimelineRebalanced) {
+	if evt == nil || evt.RoomID == "" || len(evt.RankMap) == 0 {
+		return
+	}
+	s.timeline.remapRanks(evt.RoomID, evt.RankMap)
+	changed := false
+	s.store.WithLock(func(st *state.Store) {
+		st.ForEachRoomTimelineLocked(evt.RoomID, func(msgs []*state.Message) bool {
+			tlChanged := false
+			for i, msg := range msgs {
+				if msg == nil || msg.TimelinePos.IsZero() {
+					continue
+				}
+				if newRank, ok := evt.RankMap[msg.TimelinePos.Rank]; ok && newRank != msg.TimelinePos.Rank {
+					cp := *msg
+					cp.TimelinePos.Rank = newRank
+					msgs[i] = &cp
+					tlChanged = true
+				}
+			}
+			if tlChanged {
+				changed = true
+			}
+			return tlChanged
+		})
+	})
+	if changed {
+		s.notify()
+	}
+}
+
 func (s *Service) ingestPagination(roomID id.RoomID, resp *jsoncmd.PaginationResponse) bool {
 	return s.ingestRoomPage(roomID, resp, nil)
 }
