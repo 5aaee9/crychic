@@ -704,7 +704,7 @@ func (v *chatView) snapshotRoomAnchor(roomID id.RoomID, queueOnly bool) {
 		v.mu.Unlock()
 		return
 	}
-	if v.isFollowBottomLocked() {
+	if v.isFollowBottomLocked() || (v.hasPlatformScroll && !v.computeAwayFromBottomLocked()) {
 		v.mu.Unlock()
 		v.setScrollAnchor(roomID, "", 0, !queueOnly)
 		return

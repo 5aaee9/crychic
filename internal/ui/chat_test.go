@@ -813,7 +813,7 @@ func TestScrollAnchorRestoredAcrossRoomSwitch(t *testing.T) {
 		s.Account.UserID = "@me:example.org"
 		s.Rooms[roomA] = &state.Room{ID: roomA, Name: "Room A"}
 		s.Rooms[roomB] = &state.Room{ID: roomB, Name: "Room B"}
-		for i := 0; i < 30; i++ {
+		for i := 0; i < 60; i++ {
 			s.Timelines[roomA] = append(s.Timelines[roomA], &state.Message{
 				EventID:    id.EventID(fmt.Sprintf("$a%d", i)),
 				RoomID:     roomA,
@@ -833,8 +833,8 @@ func TestScrollAnchorRestoredAcrossRoomSwitch(t *testing.T) {
 		}}
 		// User had read all of Room A, then scrolled up to $a10.
 		s.ReadPositions[roomA] = state.ReadPosition{
-			EventID:        "$a29",
-			Timestamp:      base.Add(29 * time.Second),
+			EventID:        "$a59",
+			Timestamp:      base.Add(59 * time.Second),
 			ScrollAnchorID: "$a10",
 		}
 	})

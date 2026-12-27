@@ -681,3 +681,84 @@ func TestChatViewOutOfWindowAnchorUsesContextFocusAndHidesScrollbar(t *testing.T
 		t.Fatalf("restored top position = (%q, %.1f, ok=%v), want ($old10, 14, true)", evID, off, ok)
 	}
 }
+
+func TestSnapshotRoomAnchorClearsWithinAwayFromBottomThreshold(t *testing.T) {
+	roomA := id.RoomID("!deadzoneA:example.org")
+	roomB := id.RoomID("!deadzoneB:example.org")
+	st := state.NewStore()
+	t0 := time.Date(2026, 12, 27, 10, 0, 0, 0, time.UTC)
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[roomA] = &state.Room{ID: roomA, Name: "Room A"}
+		s.Rooms[roomB] = &state.Room{ID: roomB, Name: "Room B"}
+		for i := range 60 {
+			s.Timelines[roomA] = append(s.Timelines[roomA], &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$dz%d", i)),
+				RoomID:     roomA,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Timestamp:  t0.Add(time.Duration(i) * time.Minute),
+				Body:       fmt.Sprintf("msg %d", i),
+			})
+		}
+		s.ReadPositions[roomA] = state.ReadPosition{
+			EventID:   "$dz59",
+			Timestamp: t0.Add(59 * time.Minute),
+		}
+		s.Timelines[roomB] = []*state.Message{{
+			EventID:    "$b0",
+			RoomID:     roomB,
+			Sender:     "@bob:example.org",
+			SenderName: "Bob",
+			Timestamp:  t0,
+			Body:       "hello B",
+		}}
+		s.ReadPositions[roomB] = state.ReadPosition{EventID: "$b0", Timestamp: t0}
+		s.TimelineRev[roomA] = 1
+		s.TimelineRev[roomB] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(roomA)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	waitRestored(t, app, a.chatView)
+
+	// Scroll into the dead zone between chatAtBottomThreshold (8pt) and
+	// chatAwayFromBottomThreshold (24pt): mode flips to free-scroll, yet the
+	// "Go to bottom" pill stays hidden.
+	_, contentH, vpH := a.chatView.Metrics()
+	maxY := contentH - vpH
+	if maxY <= chatAwayFromBottomThreshold*2 {
+		t.Fatalf("expected scrollable timeline, got maxY=%v", maxY)
+	}
+	deadZoneY := maxY - (chatAtBottomThreshold+chatAwayFromBottomThreshold)/2
+	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: deadZoneY})
+	app.Settle()
+
+	if a.chatView.IsFollowingBottom() {
+		t.Fatal("expected dead-zone scroll to leave follow-bottom mode")
+	}
+	if a.chatView.IsAwayFromBottom() {
+		t.Fatal("expected dead-zone scroll not to show Go to bottom pill")
+	}
+
+	// Leaving and re-entering roomA must clear the anchor (not persist the
+	// dead-zone crop) and reopen at the bottom.
+	a.selectRoom(roomB)
+	app.Settle()
+	var savedAnchor id.EventID
+	st.WithRLock(func(s *state.Store) {
+		savedAnchor = s.ReadPositions[roomA].ScrollAnchorID
+	})
+	if savedAnchor != "" {
+		t.Fatalf("dead-zone leave persisted ScrollAnchorID = %q, want empty", savedAnchor)
+	}
+
+	a.selectRoom(roomA)
+	waitRestored(t, app, a.chatView)
+	if !a.chatView.IsFollowingBottom() {
+		t.Fatal("expected roomA to reopen at bottom after leaving from within away-from-bottom threshold")
+	}
+}
