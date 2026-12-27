@@ -85,6 +85,12 @@ func (a *App) trailingMetaContentNaturalWidth(m *state.Message, avail core.Point
 	if hasLinkPreview {
 		return min(avail, uiPt(360))
 	}
+	if showMessageBodyText(m) && !m.IsIgnored && !m.IsRedacted {
+		// Bottom content is a full-width non-paragraph text block (e.g. code
+		// block, blockquote, list); drop trailingMeta below rather than
+		// shrinking media above it.
+		return avail
+	}
 	if len(m.Gallery) > 0 {
 		return galleryLayoutMetrics(a.chatImageScaleFactor(), a.chatTextScaleFactor(), avail).width
 	}

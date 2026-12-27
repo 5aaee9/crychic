@@ -949,9 +949,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		}
 		return false
 	}
-	showBodyTrailingMeta := func() bool {
-		return showTrailingMeta() && len(reactionsFn()) == 0
-	}
 	trailingMetaSize := core.NewSignal(cx, core.Size{})
 	richEndsInParagraph := core.NewSignal(cx, true)
 	usesRichBody := func(m *state.Message) bool {
@@ -973,19 +970,35 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		return max(uiPt(21), a.chatTextPt(uiPt(21)))
 	}
 	linkPreviewNode, linkPreviewVisible := a.linkPreviewCard(cx, msgAt)
+	showBodyTrailingMeta := func() bool {
+		return showTrailingMeta() && len(reactionsFn()) == 0 && !linkPreviewVisible()
+	}
+	showLinkPreviewTrailingMeta := func() bool {
+		return showTrailingMeta() && len(reactionsFn()) == 0 && linkPreviewVisible()
+	}
 	metaMode := func() trailingMetaMode {
 		if !showBodyTrailingMeta() {
 			return trailingMetaBeside
 		}
 		m := msgAt()
-		hasPreview := linkPreviewVisible()
-		if m != nil && !hasPreview && showMessageBodyText(m) && !m.IsIgnored && !m.IsRedacted {
+		if m != nil && showMessageBodyText(m) && !m.IsIgnored && !m.IsRedacted {
 			if !usesRichBody(m) || richEndsInParagraph.Get() {
 				return trailingMetaInline
 			}
 		}
 		avail := availableWidth()
-		natW := a.trailingMetaContentNaturalWidth(m, avail, hasPreview)
+		natW := a.trailingMetaContentNaturalWidth(m, avail, false)
+		if !trailingMetaFitsBeside(avail, natW, trailingMetaWidth()+uiPt(trailingMetaGap)) {
+			return trailingMetaBelow
+		}
+		return trailingMetaBeside
+	}
+	linkPreviewMetaMode := func() trailingMetaMode {
+		if !showLinkPreviewTrailingMeta() {
+			return trailingMetaBeside
+		}
+		avail := availableWidth()
+		natW := a.trailingMetaContentNaturalWidth(msgAt(), avail, true)
 		if !trailingMetaFitsBeside(avail, natW, trailingMetaWidth()+uiPt(trailingMetaGap)) {
 			return trailingMetaBelow
 		}
@@ -1001,7 +1014,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			}
 		},
 	}
-	buildTrailingMeta := func(tcx *core.Scope, inReactions bool) core.Node {
+	buildTrailingMeta := func(tcx *core.Scope, modeFn func() trailingMetaMode) core.Node {
 		receiptsRow := a.readReceiptsPopover(tcx, msgAt, receiptsStack)
 		return core.View{
 			OnLayout: func(b core.Bounds) {
@@ -1017,8 +1030,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					Gap:           uiPt(trailingMetaGap),
 					PointerEvents: a.messageContentPointerEvents(),
 				}
-				if !inReactions {
-					switch metaMode() {
+				if modeFn != nil {
+					switch modeFn() {
 					case trailingMetaInline:
 						st.Position = core.Absolute
 						st.Right = core.Pt(0)
@@ -1069,7 +1082,49 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	trailingMeta := core.Show{
 		When: showBodyTrailingMeta,
 		Then: func(tcx *core.Scope) core.Node {
-			return buildTrailingMeta(tcx, false)
+			return buildTrailingMeta(tcx, metaMode)
+		},
+	}
+	linkPreviewRow := core.Show{
+		When: linkPreviewVisible,
+		Then: func(*core.Scope) core.Node {
+			return core.View{
+				StyleFunc: func() core.Style {
+					if linkPreviewMetaMode() == trailingMetaBelow {
+						return core.Style{
+							Direction:  core.Column,
+							AlignItems: core.AlignStretch,
+							Gap:        uiPt(4),
+							Margin:     core.Edges{Top: uiPt(2)},
+						}
+					}
+					st := core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignEnd,
+						Margin:     core.Edges{Top: uiPt(2)},
+					}
+					if showLinkPreviewTrailingMeta() {
+						st.Gap = uiPt(trailingMetaGap)
+					}
+					return st
+				},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{
+							Direction: core.Column,
+							FlexGrow:  1,
+							MinWidth:  core.Pt(0),
+						},
+						Children: []core.Node{linkPreviewNode},
+					},
+					core.Show{
+						When: showLinkPreviewTrailingMeta,
+						Then: func(tcx *core.Scope) core.Node {
+							return buildTrailingMeta(tcx, linkPreviewMetaMode)
+						},
+					},
+				},
+			}
 		},
 	}
 
@@ -1251,7 +1306,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									AlignItems:     core.AlignEnd,
 									Padding:        core.Edges{Left: uiPt(trailingMetaGap)},
 								},
-								Children: []core.Node{buildTrailingMeta(tcx, true)},
+								Children: []core.Node{buildTrailingMeta(tcx, nil)},
 							}
 						},
 					},
@@ -2856,12 +2911,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															}
 														},
 													},
-													linkPreviewNode,
 												},
 											},
 											trailingMeta,
 										},
 									},
+									linkPreviewRow,
 									a.messageTranslationStatusRow(cx, msgAt, transValue),
 									sendErrorBar,
 									decryptRetryBar,

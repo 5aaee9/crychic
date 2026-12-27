@@ -487,3 +487,81 @@ func TestReadReceiptsShareLineWithReactionsAndWrapWhenFull(t *testing.T) {
 		t.Fatalf("wrapped receipts right = %v, row right = %v", narrowReceipts.Origin.X+narrowReceipts.Size.Width, narrowRow.Origin.X+narrowRow.Size.Width)
 	}
 }
+
+func TestReadReceiptsBesideLinkPreviewDoNotNarrowMessageText(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	bodyText := "Check out this longer message describing https://example.org/post across multiple words so it fills the row."
+	lp := &state.LinkPreview{URL: "https://example.org/post", Title: "A post", Description: "About things"}
+	without := &state.Message{
+		EventID: "$lp-no-rcpt", Sender: "@alice:example.org", SenderName: "Alice", MsgType: "m.text",
+		Body: bodyText, Timestamp: t0, LinkPreview: lp,
+	}
+	with := &state.Message{
+		EventID: "$lp-with-rcpt", Sender: "@alice:example.org", SenderName: "Alice", MsgType: "m.text",
+		Body: bodyText, Timestamp: t0.Add(time.Minute), LinkPreview: lp,
+		Receipts: testReceipts("$lp-with-rcpt", t0, 2),
+	}
+	_, app := newReadReceiptsLayoutApp(t, 520, without, with)
+	bodies := app.Query("id:message-body")
+	if len(bodies) != 2 {
+		t.Fatalf("message-body count = %d, want 2", len(bodies))
+	}
+	b0, b1 := bodies[0].Bounds(), bodies[1].Bounds()
+	if b1.Size.Width != b0.Size.Width {
+		t.Fatalf("message text width narrowed by receipts beside link preview: without=%v with=%v", b0.Size.Width, b1.Size.Width)
+	}
+	previews := app.Query("id:link-preview")
+	if len(previews) != 2 {
+		t.Fatalf("link-preview count = %d, want 2", len(previews))
+	}
+	receipts := app.Find("id:read-receipts").Bounds()
+	requireReceiptsAtContentBottom(t, "link preview", previews[1].Bounds(), receipts)
+}
+
+func TestReadReceiptsWithImageDescriptionDoNotNarrowImage(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	// Plain-text caption: receipts sit inline on the caption, image stays full width.
+	imgNoRcpt := &state.Message{
+		EventID: "$img-cap-0", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0,
+		MsgType: string(event.MsgImage), MediaMXC: "mxc://example.org/image", MediaWidth: 800, MediaHeight: 600,
+		Body: "A caption describing the photo", MediaFilename: "photo.jpg",
+	}
+	imgWithRcpt := &state.Message{
+		EventID: "$img-cap-1", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0.Add(time.Minute),
+		MsgType: string(event.MsgImage), MediaMXC: "mxc://example.org/image", MediaWidth: 800, MediaHeight: 600,
+		Body: "A caption describing the photo", MediaFilename: "photo.jpg",
+		Receipts: testReceipts("$img-cap-1", t0, 2),
+	}
+	_, app := newReadReceiptsLayoutApp(t, 420, imgNoRcpt, imgWithRcpt)
+	media := app.Query("id:message-media")
+	if len(media) != 2 {
+		t.Fatalf("message-media count = %d, want 2", len(media))
+	}
+	if media[1].Bounds().Size.Width != media[0].Bounds().Size.Width {
+		t.Fatalf("image with caption narrowed by receipts: without=%v with=%v", media[0].Bounds().Size.Width, media[1].Bounds().Size.Width)
+	}
+
+	// Non-paragraph rich caption (code block): receipts drop below instead of
+	// squeezing the image and caption.
+	codeNoRcpt := &state.Message{
+		EventID: "$img-code-0", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0,
+		MsgType: string(event.MsgImage), MediaMXC: "mxc://example.org/image", MediaWidth: 800, MediaHeight: 600,
+		Body: "fmt.Println()", FormattedBody: "<pre><code>fmt.Println()</code></pre>",
+		MediaFilename: "photo.jpg",
+	}
+	codeWithRcpt := &state.Message{
+		EventID: "$img-code-1", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0.Add(time.Minute),
+		MsgType: string(event.MsgImage), MediaMXC: "mxc://example.org/image", MediaWidth: 800, MediaHeight: 600,
+		Body: "fmt.Println()", FormattedBody: "<pre><code>fmt.Println()</code></pre>",
+		MediaFilename: "photo.jpg",
+		Receipts:      testReceipts("$img-code-1", t0, 2),
+	}
+	_, codeApp := newReadReceiptsLayoutApp(t, 520, codeNoRcpt, codeWithRcpt)
+	codeMedia := codeApp.Query("id:message-media")
+	if len(codeMedia) != 2 {
+		t.Fatalf("code caption message-media count = %d, want 2", len(codeMedia))
+	}
+	if codeMedia[1].Bounds().Size.Width != codeMedia[0].Bounds().Size.Width {
+		t.Fatalf("image with code-block caption narrowed by receipts: without=%v with=%v", codeMedia[0].Bounds().Size.Width, codeMedia[1].Bounds().Size.Width)
+	}
+}
