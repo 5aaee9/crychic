@@ -61,7 +61,9 @@ let
     zlib
   ];
 in
-ffmpeg.overrideAttrs (old: {
-  configureFlags = old.configureFlags ++ [ "--pkg-config-flags=--static" ];
-  postInstall = (old.postInstall or "") + callPackage ./licenses.nix { } linked;
-})
+ffmpeg.overrideAttrs (
+  finalAttrs: old: {
+    configureFlags = old.configureFlags ++ [ "--pkg-config-flags=--static" ];
+    postInstall = (old.postInstall or "") + callPackage ./licenses.nix { } finalAttrs linked;
+  }
+)

@@ -231,7 +231,7 @@ stdenv.mkDerivation (finalAttrs: {
   enableParallelBuilding = true;
 
   postInstall =
-    callPackage ./licenses.nix { } finalAttrs.passthru.libraries
+    callPackage ./licenses.nix { } finalAttrs finalAttrs.passthru.libraries
     + lib.optionalString hostPlatform.isiOS ''
       # An iOS app carries each library as lib<name>.framework/lib<name>, as
       # nsgo-media loads it, and its siblings link it by that name.
