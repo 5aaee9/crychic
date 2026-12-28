@@ -19,6 +19,7 @@ inputs:
       crychic-setup-aarch64-windows
       crychic-dmg-aarch64-darwin
       crychic-apk-aarch64-android
+      crychic-ipa-aarch64-ios
 runs:
   using: composite
   steps:
