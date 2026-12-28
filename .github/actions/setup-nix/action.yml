@@ -44,6 +44,8 @@ runs:
         token: ${{ inputs.attic-token }}
         inputs-from: .
         skip-use: true
+        # Keep excluded Android SDK/NDK paths from being pulled back in as closure dependencies.
+        push-args: --no-closure
         # Google's CDN serves the Android SDK and NDK faster than Attic, and their license forbids redistribution.
         exclude-paths: |
           ${{ steps.version.outputs.version }}
