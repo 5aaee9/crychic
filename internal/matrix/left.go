@@ -57,6 +57,9 @@ func (s *Service) forgetRoomData(rid id.RoomID) {
 		if err := s.cache.DeleteRoomTranslations(string(rid)); err != nil {
 			s.log.Error().Err(err).Msg("Failed to delete room translations")
 		}
+		if err := s.cache.DeleteRoomTranscriptions(string(rid)); err != nil {
+			s.log.Error().Err(err).Msg("Failed to delete room transcriptions")
+		}
 	}
 	if s.sqlDB == nil {
 		return

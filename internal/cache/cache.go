@@ -44,16 +44,17 @@ type Store struct {
 	maxBytes atomic.Int64
 	maxAge   atomic.Int64
 
-	closed               atomic.Bool
-	evictingMedia        atomic.Bool
-	evictMediaPending    atomic.Bool
-	evictMediaForce      atomic.Bool
-	mediaBytesKnown      atomic.Bool
-	approxMediaBytes     atomic.Int64
-	lastTTLCheckMs       atomic.Int64
-	evictingTranslations atomic.Bool
-	asyncMu              sync.Mutex
-	wg                   sync.WaitGroup
+	closed                 atomic.Bool
+	evictingMedia          atomic.Bool
+	evictMediaPending      atomic.Bool
+	evictMediaForce        atomic.Bool
+	mediaBytesKnown        atomic.Bool
+	approxMediaBytes       atomic.Int64
+	lastTTLCheckMs         atomic.Int64
+	evictingTranslations   atomic.Bool
+	evictingTranscriptions atomic.Bool
+	asyncMu                sync.Mutex
+	wg                     sync.WaitGroup
 }
 
 // Stats summarizes current disk media cache usage.
@@ -64,6 +65,7 @@ type Stats struct {
 
 var cacheUpgrades = dbutil.BuildUpgradeTable().
 	With(dbutil.WrapUpgrade(0, 1, 1, "Create cache tables", dbutil.TxnModeOn, upgradeCacheV1)).
+	With(dbutil.WrapUpgrade(1, 2, 2, "Create transcription cache table", dbutil.TxnModeOn, upgradeCacheV2)).
 	Finish()
 
 // CheckFile verifies that the cache database at path is not newer than this build supports.
@@ -197,6 +199,24 @@ func upgradeCacheV1(ctx context.Context, db *dbutil.Database) error {
 		CREATE INDEX IF NOT EXISTS idx_translation_cache_message ON translation_cache(room_id, event_id);
 		CREATE INDEX IF NOT EXISTS idx_translation_cache_accessed ON translation_cache(accessed_at);
 		CREATE INDEX IF NOT EXISTS idx_translation_cache_expires ON translation_cache(expires_at);
+	`
+	_, err := db.Exec(ctx, schema)
+	return err
+}
+
+func upgradeCacheV2(ctx context.Context, db *dbutil.Database) error {
+	const schema = `
+		CREATE TABLE IF NOT EXISTS transcription_cache (
+			key         TEXT PRIMARY KEY,
+			room_id     TEXT NOT NULL,
+			event_id    TEXT NOT NULL,
+			payload     BLOB NOT NULL,
+			expires_at  INTEGER NOT NULL,
+			accessed_at INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_transcription_cache_message ON transcription_cache(room_id, event_id);
+		CREATE INDEX IF NOT EXISTS idx_transcription_cache_accessed ON transcription_cache(accessed_at);
+		CREATE INDEX IF NOT EXISTS idx_transcription_cache_expires ON transcription_cache(expires_at);
 	`
 	_, err := db.Exec(ctx, schema)
 	return err
