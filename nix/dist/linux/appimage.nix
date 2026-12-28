@@ -18,6 +18,7 @@
 stdenvNoCC.mkDerivation (finalAttrs: {
   name = "${finalAttrs.passthru.unwrapped.releasePrefix}.AppImage";
   nativeBuildInputs = [
+    buildPackages.llvmPackages.llvm
     squashfsTools
     pax-utils
     patchelf
@@ -37,8 +38,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     ${(finalAttrs.passthru.unwrapped.linuxFiles finalAttrs.passthru.unwrapped.appID).install}
     libdir=$root/lib
     plugins=$libdir/gstreamer-1.0
-    gio=$libdir/gio/modules
-    mkdir -p "$plugins" "$gio"
+    mkdir -p "$plugins"
     # AppRun starts crychic through the bundled ld.so, which the kernel then
     # reports as the executable, so nsgo-media looks for FFmpeg beside it.
     ${portableFFmpeg.install {
@@ -49,24 +49,21 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       dir = "$libdir";
       licenses = "$root/share/licenses/crychic-tinyasr";
     }}
-    install -m755 ${crychic.gioModulesPath}/libgiognutls.so "$gio/"
     cp -rL ${buildPackages.xkeyboard-config}/share/X11 "$root/share/"
     cp -rL ${crychic.gsettingsPath}/glib-2.0 "$root/share/"
-    # Keep the playback pipeline, not the encoders and capture plug-ins.
+    # Keep only the voice 3A, camera, and screen capture plug-ins; media
+    # playback and decoding run through nsgo-media's bundled FFmpeg.
     for dir in ${
       lib.escapeShellArgs (map (p: "${lib.getLib p}/lib/gstreamer-1.0") crychic.gstPlugins)
     }; do
-      for name in coreelements typefindfunctions playback app autodetect \
-        audioconvert audiofx audiomixer audioparsers audioresample pulseaudio soup volume \
-        pipewire video4linux2 videofilter videoconvertscale videorate videoparsersbad \
-        codecalpha webrtcdsp subparse pbtypes rawparse dav1d \
-        isomp4 matroska ogg opus vorbis vpx wavparse id3demux; do
+      for name in coreelements app audioconvert audioresample pulseaudio \
+        pipewire video4linux2 videoconvertscale videorate webrtcdsp; do
         plugin="$dir/libgst$name.so"
         if [[ -f $plugin ]]; then install -m755 "$plugin" "$plugins/"; fi
       done
     done
-    for name in coreelements playback isomp4 pipewire video4linux2 \
-      audiofx videofilter soup codecalpha webrtcdsp dav1d; do
+    for name in coreelements app audioconvert audioresample pulseaudio \
+      pipewire video4linux2 videoconvertscale videorate webrtcdsp; do
       test -f "$plugins/libgst$name.so"
     done
 
@@ -87,14 +84,14 @@ stdenvNoCC.mkDerivation (finalAttrs: {
           */libva*.so.*) [[ $so == */libva.so.* || $so == */libva-drm.so.* ]] || continue ;;
           # nsgo dlopens libicuuc only.
           */libicu*.so.*) [[ $so == */libicuuc.so.* ]] || continue ;;
-          */libgstapp-*|*/libgstreamer-*|*/libgstvideo-*|*/libgstplay-*) ;;
+          */libgstapp-*|*/libgstreamer-*|*/libgstvideo-*) ;;
           */libgst*.so.*) continue ;;
         esac
         [[ -f $so && ! -L $so ]] && libs+=("$so")
       done
     done
     set -o pipefail
-    lddtree -l "''${libs[@]}" "$plugins"/*.so "$gio"/*.so | sort -u > deps
+    lddtree -l "''${libs[@]}" "$plugins"/*.so | sort -u > deps
     while read -r so; do
       [[ $so == /* ]] || continue
       name=$(patchelf --print-soname "$so")
@@ -108,7 +105,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     done < deps
     libc=$(dirname "$(grep -m1 '/libc.so.6$' deps)")
     install -m755 "$libc"/{ld-linux-*.so.*,libdl.so.2,libpthread.so.0} "$libdir/"
-    for so in "$libdir"/*.so* "$plugins"/*.so "$gio"/*.so; do
+    for so in "$libdir"/*.so* "$plugins"/*.so; do
       fixes=()
       while read -r dep; do
         case "$dep" in
@@ -123,16 +120,17 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       if (( ''${#fixes[@]} )); then patchelf "''${fixes[@]}" "$so"; fi
       patchelf --remove-rpath "$so"
     done
-    patchelf --print-needed "$root/bin/crychic" "$libdir"/*.so* "$plugins"/*.so "$gio"/*.so | sort -u > needed
+    patchelf --print-needed "$root/bin/crychic" "$libdir"/*.so* "$plugins"/*.so | sort -u > needed
     while read -r name; do
       [[ -f $libdir/$name ]] || { echo "Missing dependency: $name" >&2; exit 1; }
     done < needed
-    # nixpkgs hardcodes the store path to libsoup for g_module_open, which nuke-refs breaks.
-    soup_soname=libsoup-3.0.so.0
-    soup_path=$(grep -aoEm1 "/nix/store/[0-9a-z]{32}-libsoup-[^/]+/lib/$soup_soname" "$plugins/libgstsoup.so")
-    soup_pad=$(printf '\\x00%.0s' $(seq 1 $(( ''${#soup_path} - ''${#soup_soname} ))))
-    LC_ALL=C sed -i "s|$soup_path|$soup_soname$soup_pad|g" "$plugins/libgstsoup.so"
-    nuke-refs "$libdir"/*.so* "$plugins"/*.so "$gio"/*.so
+    for so in "$libdir"/*.so* "$plugins"/*.so; do
+      case "$(basename "$so")" in
+        ld-linux-*.so.*) continue ;;
+      esac
+      llvm-strip --strip-unneeded "$so"
+    done
+    nuke-refs "$libdir"/*.so* "$plugins"/*.so
     install -m755 ${./appimage-run.sh} AppDir/AppRun
     ln -s usr/share/applications/${finalAttrs.passthru.unwrapped.appID}.desktop AppDir/${finalAttrs.passthru.unwrapped.appID}.desktop
     ln -s usr/share/icons/hicolor/scalable/apps/${finalAttrs.passthru.unwrapped.appID}.svg AppDir/${finalAttrs.passthru.unwrapped.appID}.svg
