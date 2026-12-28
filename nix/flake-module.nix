@@ -48,7 +48,11 @@
       }
       // lib.concatMapAttrs (
         system: lib.mapAttrs' (format: lib.nameValuePair "crychic-${format}-${system}")
-      ) distribution;
+      ) distribution
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+        # On a Mac, scripts/build-ipa packages with Xcode.
+        crychic-ipa-aarch64-ios = crychicPkgs.callPackage ./dist/ios/ipa.nix { };
+      };
 
       overlayAttrs = { inherit (crychicPkgs) crychic; };
     };

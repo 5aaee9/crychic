@@ -1,0 +1,8 @@
+{
+  "394f22c010ba5c453871aa0116f3170b54f95781388b7ace85a88f279335d30e": "https://github.com/nsgo-dev/nsgo-media/releases/download/ffmpeg-9.1-1/ios-libavutil",
+  "514452e7a78695c36992672319e44f89a3476ab54c0c1841c0f78b273b586afd": "https://github.com/nsgo-dev/nsgo-media/releases/download/ffmpeg-9.1-1/ios-libswresample",
+  "c42e7a1e1f342dd9a2350090c93319855e05f698673d84b24db55e674860f6bd": "https://github.com/nsgo-dev/nsgo-media/releases/download/ffmpeg-9.1-1/ios-libswscale",
+  "2ed224536fafcf4b48292b03cf021305a5c03b686ec7fba11481b402bf2e345a": "https://github.com/nsgo-dev/nsgo-media/releases/download/ffmpeg-9.1-1/ios-libavcodec",
+  "48a1b1f61bdf6acc06fdf31626d5470d26e36ec62ab3d6d6072174ec4fec5b79": "https://github.com/nsgo-dev/nsgo-media/releases/download/ffmpeg-9.1-1/ios-libavformat",
+  "c69f0b8437d4e77bbafca7b390a6bf5f3a992800037fb78dfd505323718d2bd7": "https://github.com/nsgo-dev/nsgo-media/releases/download/ffmpeg-9.1-1/ios-libavfilter"
+}
