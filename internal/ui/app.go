@@ -234,9 +234,9 @@ type App struct {
 	mediaPreviewHook       mediaPreviewPolicy
 	urlPreviewHook         urlPreviewService
 	// mediaMgrFn overrides a.matrix.Media() in tests.
-	mediaMgrFn func() *media.Manager
-	mutualRoomsFn          func(ctx context.Context, userID id.UserID) (*matrix.MutualRoomsResult, error)
-	roomSummaryFn          func(ctx context.Context, target string, via []string) (*state.SpaceChildRoom, error)
+	mediaMgrFn    func() *media.Manager
+	mutualRoomsFn func(ctx context.Context, userID id.UserID) (*matrix.MutualRoomsResult, error)
+	roomSummaryFn func(ctx context.Context, target string, via []string) (*state.SpaceChildRoom, error)
 	// historyPreviewFn replaces matrix.Service.PreviewRoomHistory in tests.
 	historyPreviewFn func(ctx context.Context, roomID id.RoomID, from string) (*matrix.HistoryPreview, error)
 	// eventContextPreviewFn replaces matrix.Service.PreviewRoomEventContext in tests.
