@@ -189,6 +189,9 @@ type App struct {
 	// dismissedTimelineOrder hides the out-of-order timeline banner per room.
 	dismissedTimelineOrder *keyedValues[accountRoomKey, bool]
 	galleryModes           *keyedValues[accountTarget, galleryMode]
+	// composerDrafts holds the unsent text of each composer target whose
+	// composer shows something else.
+	composerDrafts *keyedValues[accountTarget, string]
 
 	mentionCursorRoom id.RoomID
 	mentionCursorID   id.EventID
@@ -826,13 +829,8 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 			a.activePane.Set(paneRooms)
 		}
 	}
-	delete(a.drafts, rid)
-	for target := range a.threadDrafts {
-		if target.Room == rid {
-			delete(a.threadDrafts, target)
-		}
-	}
 	key := a.roomOpKey(rid)
+	a.dropRoomDrafts(key)
 	a.galleryModes.DeleteFunc(func(t accountTarget) bool { return t.accountID == key.accountID && t.Room == rid })
 	a.dismissedPins.Set(key, "")
 	a.invalidateRoomTranslations(rid)
@@ -892,7 +890,7 @@ func (a *App) syncUIOnStateChange() {
 						a.composer.editing.Set(nil)
 					}
 				}
-				delete(a.drafts, rid)
+				a.saveComposerDraft(composerTarget{Room: rid}, "")
 				if a.rightPane != nil {
 					if p := a.rightPane.GetUntracked(); p == emojiRightPane || p == "thread" || p == "threads" {
 						a.rightPane.Set("")
@@ -928,7 +926,7 @@ func (a *App) deselectRoom() {
 	a.prof.Record(uiprof.ActorUser, "user.deselect_room", string(prev), nil)
 	a.closeThread()
 	if !a.isReadOnlyRoom(prev) {
-		a.drafts[prev] = a.composer.text.Get()
+		a.saveComposerDraft(composerTarget{Room: prev}, a.composer.text.Get())
 	}
 	a.chatView.SnapshotAndLeaveRoom(prev, "")
 	a.selectedRoom.Set("")
@@ -972,14 +970,14 @@ func (a *App) showRoom(roomID id.RoomID, preview *roomPreview) {
 	}
 	a.closeThread()
 	if prev != "" && !a.isReadOnlyRoom(prev) {
-		a.drafts[prev] = a.composer.text.Get()
+		a.saveComposerDraft(composerTarget{Room: prev}, a.composer.text.Get())
 	}
 	a.chatView.SnapshotAndLeaveRoom(prev, roomID)
 
 	left := a.isLeftRoom(roomID)
 	nextDraft := ""
 	if !left && preview == nil {
-		nextDraft = a.drafts[roomID]
+		nextDraft = a.composerDraft(composerTarget{Room: roomID})
 		if a.matrix == nil {
 			if svc := a.localMatrix(); svc != nil {
 				svc.MarkRoomEnteredRead(context.Background(), roomID)
@@ -1071,6 +1069,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.dismissedPins = newKeyedValues[accountRoomKey, id.EventID](cx)
 	a.dismissedTimelineOrder = newKeyedValues[accountRoomKey, bool](cx)
 	a.galleryModes = newKeyedValues[accountTarget, galleryMode](cx)
+	a.composerDrafts = newKeyedValues[accountTarget, string](cx)
 	a.netFault = core.NewSignal(cx, netfault.Get())
 	a.logLevel = core.NewSignal(cx, zerolog.GlobalLevel())
 	a.previewURLEnabled = core.NewSignal(cx, a.serverCapabilities().PreviewURLEnabled)

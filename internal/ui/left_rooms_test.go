@@ -74,7 +74,7 @@ func TestLeaveRoomDialogRespectsForgetCapability(t *testing.T) {
 
 	// Toggling the switch on calls LeaveAndForgetRoom and cleans up UI state.
 	a.selectRoom(rid)
-	a.drafts[rid] = "unsent draft"
+	a.saveComposerDraft(composerTarget{Room: rid}, "unsent draft")
 	a.leaveRoomTarget.Set(rid)
 	app.Settle()
 	app.Press("role:dialog >> role:switch")
@@ -84,7 +84,7 @@ func TestLeaveRoomDialogRespectsForgetCapability(t *testing.T) {
 	if a.selectedRoom.Get() != "" {
 		t.Fatalf("selectedRoom = %q after leave+forget, want empty", a.selectedRoom.Get())
 	}
-	if _, ok := a.drafts[rid]; ok {
+	if a.composerDraft(composerTarget{Room: rid}) != "" {
 		t.Fatal("draft was not cleared after leave+forget")
 	}
 

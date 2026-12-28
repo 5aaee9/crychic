@@ -28,6 +28,11 @@ func (m *keyedValues[K, V]) Get(key K) V {
 	return it.value
 }
 
+// GetUntracked returns key's value without following it.
+func (m *keyedValues[K, V]) GetUntracked(key K) V {
+	return core.Untracked(m.cx, func() V { return m.Get(key) })
+}
+
 // Keys returns the held keys, oldest first. The slice must not be changed.
 func (m *keyedValues[K, V]) Keys() []K { return m.items.Keys() }
 
@@ -42,7 +47,7 @@ func (m *keyedValues[K, V]) Set(key K, value V) {
 
 // Update sets key to what fn returns for its value.
 func (m *keyedValues[K, V]) Update(key K, fn func(V) V) {
-	m.Set(key, fn(core.Untracked(m.cx, func() V { return m.Get(key) })))
+	m.Set(key, fn(m.GetUntracked(key)))
 }
 
 // DeleteFunc drops the keys drop reports true for.

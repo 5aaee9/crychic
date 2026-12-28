@@ -19,8 +19,6 @@ import (
 )
 
 type accountWorkspace struct {
-	drafts              map[id.RoomID]string
-	threadDrafts        map[composerTarget]string
 	space, room, invite id.RoomID
 	pane                string
 	translatedRooms     map[id.RoomID]bool
@@ -28,8 +26,6 @@ type accountWorkspace struct {
 
 func newAccountWorkspace() *accountWorkspace {
 	return &accountWorkspace{
-		drafts:          make(map[id.RoomID]string),
-		threadDrafts:    make(map[composerTarget]string),
 		translatedRooms: make(map[id.RoomID]bool),
 	}
 }
@@ -393,7 +389,7 @@ func (a *App) leaveWorkspace(accountID string) {
 	w.translatedRooms = a.roomTranslateSession.GetUntracked()
 	if w.room != "" {
 		if !a.isReadOnlyRoom(w.room) {
-			w.drafts[w.room] = a.composer.text.GetUntracked()
+			a.composerDrafts.Set(accountTarget{accountID: accountID, composerTarget: composerTarget{Room: w.room}}, a.composer.text.GetUntracked())
 		}
 		a.chatView.SnapshotAndLeaveRoom(w.room, "")
 		if a.previewFor(w.room) != nil {
@@ -424,7 +420,7 @@ func (a *App) enterWorkspace(sess *matrix.AccountSession) {
 	a.composer.clearDraftTranslation()
 	draft := ""
 	if w.room != "" && !a.isLeftRoom(w.room) {
-		draft = w.drafts[w.room]
+		draft = a.composerDrafts.GetUntracked(accountTarget{accountID: sess.ID, composerTarget: composerTarget{Room: w.room}})
 	}
 	a.composer.text.Set(draft)
 	a.composer.replyTo.Set(nil)
@@ -586,8 +582,12 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 }
 
 func (a *App) activateSession(sess *matrix.AccountSession) {
-	if prev := a.activeAccountKey(); prev != sess.ID && a.accounts.Session(prev) != nil {
-		a.leaveWorkspace(prev)
+	if prev := a.activeAccountKey(); prev != sess.ID {
+		if a.accounts.Session(prev) != nil {
+			a.leaveWorkspace(prev)
+		} else {
+			a.dropAccountDrafts(prev)
+		}
 	}
 	a.resetAccountView()
 	a.chatView.ResetForAccountSwitch()
@@ -674,6 +674,7 @@ func (a *App) logOutAccount(cx *core.Scope, accountID string, done func()) {
 	}
 	a.loggingOut.Set(true)
 	delete(a.workspaces, accountID)
+	a.dropAccountDrafts(accountID)
 	go func() {
 		_, _ = a.accounts.LogoutAccount(context.Background(), accountID)
 		var pending *matrix.AccountSession

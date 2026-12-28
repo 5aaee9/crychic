@@ -21,22 +21,24 @@ const (
 	gallerySending
 )
 
-// accountTarget is a composer target of one account.
+// accountTarget is a composer target of one account, keying its draft and
+// gallery choice.
 type accountTarget struct {
 	accountID string
 	composerTarget
 }
 
-func (a *App) galleryKey(target composerTarget) accountTarget {
+// accountTargetOf is target in the active account.
+func (a *App) accountTargetOf(target composerTarget) accountTarget {
 	return accountTarget{accountID: a.activeAccountKey(), composerTarget: target}
 }
 
 func (a *App) galleryMode(target composerTarget) galleryMode {
-	return a.galleryModes.Get(a.galleryKey(target))
+	return a.galleryModes.Get(a.accountTargetOf(target))
 }
 
 func (a *App) setGalleryMode(target composerTarget, mode galleryMode) {
-	a.galleryModes.Set(a.galleryKey(target), mode)
+	a.galleryModes.Set(a.accountTargetOf(target), mode)
 }
 
 func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target composerTarget, sender composerSender, gallery matrix.Gallery, onSent func(id.RoomID)) {
@@ -44,7 +46,7 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 	svc := a.matrix
 	draft := cs.text.Get()
 	lastInput := a.activity.last.Load()
-	key := a.galleryKey(target)
+	key := a.accountTargetOf(target)
 	a.galleryModes.Set(key, gallerySending)
 	go func() {
 		err := sender.SendGallery(context.Background(), target.Room, gallery)
@@ -68,12 +70,8 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 			a.recordComposerSend(target.Room, gallery.Caption, len(gallery.Items), gallery.Formatted)
 			recordSentTextEmoji(svc, target.Room, gallery.Caption, gallery.Formatted)
 			if workspace != a.accountWorkspace || a.composerTargetOf(cs) != target {
-				if cs.isMain() {
-					if workspace.drafts[target.Room] == draft {
-						delete(workspace.drafts, target.Room)
-					}
-				} else if workspace.threadDrafts[target] == draft {
-					delete(workspace.threadDrafts, target)
+				if a.composerDrafts.GetUntracked(key) == draft {
+					a.composerDrafts.Set(key, "")
 				}
 				return
 			}

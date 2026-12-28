@@ -166,7 +166,7 @@ func (a *App) applyIncomingShare(cx *core.Scope, to id.RoomID, req *incomingShar
 		}
 		a.composer.clearDraftTranslation()
 		a.composer.text.Set(next)
-		a.drafts[to] = next
+		a.saveComposerDraft(composerTarget{Room: to}, next)
 	}
 	if len(req.Files) > 0 {
 		a.enqueueUploads(composerTarget{Room: to}, req.Files)

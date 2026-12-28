@@ -37,7 +37,7 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	a.closeThread()
 	cs := a.threadComposer
 	cs.clearDraftTranslation()
-	cs.text.Set(a.threadDrafts[composerTarget{Room: roomID, Thread: root}])
+	cs.text.Set(a.composerDraft(composerTarget{Room: roomID, Thread: root}))
 	cs.replyTo.Set(nil)
 	cs.editing.Set(nil)
 	a.threadRoot.Set(root)
@@ -173,11 +173,7 @@ func (a *App) closeThread() {
 	rid := a.selectedRoom.GetUntracked()
 	key := composerTarget{Room: rid, Thread: root}
 	a.threadComposer.clearDraftTranslation()
-	if text := a.threadComposer.text.GetUntracked(); text != "" {
-		a.threadDrafts[key] = text
-	} else {
-		delete(a.threadDrafts, key)
-	}
+	a.saveComposerDraft(key, a.threadComposer.text.GetUntracked())
 	a.threadRoot.Set("")
 	if a.rightPane.GetUntracked() == "thread" {
 		a.rightPane.Set("")

@@ -183,11 +183,11 @@ func TestMultiAccountGalleryCompletesInOriginalWorkspace(t *testing.T) {
 	if !a.switchAccount(bob.ID) {
 		t.Fatal("switch to Bob failed")
 	}
-	a.drafts[target.Room] = "caption"
+	a.saveComposerDraft(composerTarget{Room: target.Room}, "caption")
 	a.setGalleryMode(target, gallerySelected)
 	rec.results <- nil
 	waitUntil(t, drv, "gallery completion", func() bool { return a.galleryModes.Get(accountTarget{alice.ID, target}) == galleryOff })
-	if a.drafts[target.Room] != "caption" || a.galleryMode(target) != gallerySelected {
+	if a.composerDraft(composerTarget{Room: target.Room}) != "caption" || a.galleryMode(target) != gallerySelected {
 		t.Fatal("Alice's send changed Bob's draft or gallery")
 	}
 	if !a.switchAccount(alice.ID) || a.composer.text.GetUntracked() != "" {
@@ -320,15 +320,15 @@ func TestMultiAccountThreadDraftStaysWithWorkspace(t *testing.T) {
 		t.Fatal("switch to Bob failed")
 	}
 	drv.Settle()
-	if a.threadComposer.text.GetUntracked() != "" || a.threadDrafts[target] != "" || a.roomTranslateSession.GetUntracked()[target.Room] || a.rightPane.GetUntracked() == "thread" {
+	if a.threadComposer.text.GetUntracked() != "" || a.composerDraft(target) != "" || a.roomTranslateSession.GetUntracked()[target.Room] || a.rightPane.GetUntracked() == "thread" {
 		t.Fatal("Bob inherited Alice's thread or translation state")
 	}
-	a.threadDrafts[target] = "Bob's reply"
+	a.saveComposerDraft(target, "Bob's reply")
 	if !a.switchAccount(alice.ID) {
 		t.Fatal("switch to Alice failed")
 	}
 	drv.Settle()
-	if a.threadDrafts[target] != "unfinished reply" || !a.roomTranslateSession.GetUntracked()[target.Room] {
+	if a.composerDraft(target) != "unfinished reply" || !a.roomTranslateSession.GetUntracked()[target.Room] {
 		t.Fatal("Alice lost her unfinished thread reply or translation state")
 	}
 }
@@ -413,7 +413,7 @@ func TestMultiAccountLogoutSwitchesToRemainingAndThenLogin(t *testing.T) {
 	})
 	drv.Find("text:Beta Room")
 
-	a.drafts["!beta:example.org"] = "private draft"
+	a.saveComposerDraft(composerTarget{Room: "!beta:example.org"}, "private draft")
 	// Log out Bob (the last account) -> transitions to login view with fresh pending session.
 	drv.Press("id:account-switcher-trigger")
 	drv.Settle()
@@ -425,7 +425,7 @@ func TestMultiAccountLogoutSwitchesToRemainingAndThenLogin(t *testing.T) {
 		return !a.loggingOut.Get() && mgr.AccountCount() == 0 && mgr.PendingSession() != nil
 	})
 	drv.Find("text:Choose a Homeserver")
-	if len(a.drafts) != 0 || len(a.workspaces) != 0 {
+	if len(a.composerDrafts.Keys()) != 0 || len(a.workspaces) != 0 {
 		t.Fatal("login retained signed-out workspaces")
 	}
 }
