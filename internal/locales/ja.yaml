@@ -2690,6 +2690,21 @@ translationWeek: 7 日間
 translationMonth: 30 日間
 translationCacheClear: キャッシュ済みの翻訳
 translationCacheCleared: 翻訳キャッシュをクリアしました
+settingsModelDownload: ダウンロード
+settingsModelCancelDownload: ダウンロードをキャンセル
+settingsModelRemove: 削除
+settingsModelRepair: 修復
+settingsModelDamaged: モデルファイルが破損しています
+settingsModelDownloadSize: "ダウンロード（{size}）"
+settingsModelDownloading: "ダウンロード中… {percent}%"
+settingsModelDownloadFailed: ダウンロードに失敗しました。
+settingsModelRemoveFailed: モデルを削除できませんでした。
+settingsModelSearchLanguages: 言語を検索
+settingsModelProject: プロジェクト
+settingsModelLicense: ライセンス
+settingsModelServer: モデルサーバー
+settingsModelCopyServer: サーバーアドレスをコピー
+settingsModelCopiedServer: サーバーアドレスをコピーしました
 translationOffline: オフライン翻訳
 translationOfflineModels: 言語モデル
 translationOfflineModelsDescription: ブリッジ言語として英語が組み込まれています。言語をインストールすると、オフラインで英語との翻訳ができるようになります。
@@ -2697,31 +2712,16 @@ translationOfflineNoModels: インストール済みの言語はありません
 translationOfflineInstalledSummary: "{count, plural, other {# 件の言語をインストール済み}} · {size}"
 translationOfflineRefresh: 言語リストを更新
 translationOfflineRefreshFailed: 言語リストを更新できませんでした。
-translationOfflineDownload: ダウンロード
-translationOfflineCancel: ダウンロードをキャンセル
-translationOfflineRemove: 削除
-translationOfflineRepair: 修復
-translationOfflineDamaged: モデルファイルが破損しています
-translationOfflineDownloadSize: "ダウンロード（{size}）"
-translationOfflineDownloading: "ダウンロード中… {percent}%"
-translationOfflineInstallFailed: ダウンロードに失敗しました。
-translationOfflineRemoveFailed: モデルを削除できませんでした。
 translationOfflineShowAll: すべての言語を表示
 translationOfflineShowCommon: よく使う言語を表示
-translationOfflineSearchPlaceholder: 言語を検索
 translationOfflineNoMatches: 一致する言語がありません
 translationOfflineUnavailable: オフラインモデルは利用できません。
 translationServiceInfo: 翻訳サービスの情報
 translationServiceDocumentation: ドキュメント
 translationServiceEULA: EULA
 translationOfflineModelSourceSummary: Mozilla Firefox（MPL-2.0）
-translationOfflineModelProject: プロジェクト
 translationOfflineModelProjectName: Mozilla Firefox Translations
-translationOfflineModelLicense: ライセンス
-translationOfflineModelServer: モデルサーバー
 translationOfflineCatalogServer: カタログサーバー
-translationOfflineCopyServer: サーバーアドレスをコピー
-translationOfflineCopiedServer: サーバーアドレスをコピーしました
 translationTestTranslation: 翻訳テスト
 translationOfflineTestPlaceholder: 翻訳するテキストを入力…
 translationOfflineSwapLanguages: 言語を入れ替える

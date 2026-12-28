@@ -6,28 +6,18 @@ package ui
 import (
 	"cmp"
 	"context"
-	"maps"
-	"math"
 	"net/url"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
 	"crychic/internal/translation"
 	"crychic/internal/translation/offline"
 	"crychic/internal/translation/providers"
 )
-
-type offlineDownloadState struct {
-	fraction   float64
-	downloaded int64
-	total      int64
-}
 
 type offlineLanguageMeta struct {
 	autonym string
@@ -156,535 +146,89 @@ func (s *settingsState) translationOfflineModelsSection(cx *core.Scope, inventor
 		)
 	}
 
-	inventorySig := core.NewSignalFunc(cx, cat.Inventory(), nil)
-	refreshingSig := core.NewSignal(cx, false)
-	refreshErrSig := core.NewSignal(cx, "")
-	showAllSig := core.NewSignal(cx, false)
-	searchSig := core.NewSignal(cx, "")
-	downloadsSig := core.NewSignalFunc(cx, map[string]offlineDownloadState{}, nil)
-	rowErrorsSig := core.NewSignalFunc(cx, map[string]string{}, nil)
-
-	cancels := make(map[string]context.CancelFunc)
-	var refreshCancel context.CancelFunc
-	var alive = true
-
-	cx.Cleanup(func() {
-		alive = false
-		if refreshCancel != nil {
-			refreshCancel()
-			refreshCancel = nil
-		}
-		for lang, cancel := range cancels {
-			cancel()
-			delete(cancels, lang)
-		}
-	})
-
-	reloadInventory := func() {
-		inventorySig.Set(cat.Inventory())
-		if inventoryRev != nil {
-			inventoryRev.Set(inventoryRev.GetUntracked() + 1)
-		}
-	}
-
-	setRowError := func(lang, msg string) {
-		next := maps.Clone(rowErrorsSig.GetUntracked())
-		if next == nil {
-			next = make(map[string]string)
-		}
-		if msg == "" {
-			delete(next, lang)
-		} else {
-			next[lang] = msg
-		}
-		rowErrorsSig.Set(next)
-	}
-
-	setDownload := func(lang string, st *offlineDownloadState) {
-		next := maps.Clone(downloadsSig.GetUntracked())
-		if next == nil {
-			next = make(map[string]offlineDownloadState)
-		}
-		if st == nil {
-			delete(next, lang)
-		} else {
-			next[lang] = *st
-		}
-		downloadsSig.Set(next)
-	}
-
-	triggerRefresh := func() {
-		if refreshingSig.GetUntracked() {
-			return
-		}
-		if refreshCancel != nil {
-			refreshCancel()
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		refreshCancel = cancel
-		refreshingSig.Set(true)
-		refreshErrSig.Set("")
-		go func() {
-			defer cancel()
-			err := cat.Refresh(ctx)
-			cx.Post(func() {
-				if !alive {
-					return
-				}
-				refreshCancel = nil
-				refreshingSig.Set(false)
-				if err != nil {
-					if ctx.Err() == nil {
-						refreshErrSig.Set(locales.TranslationOfflineRefreshFailed(cx))
-					}
-					return
-				}
-				reloadInventory()
-			})
-		}()
-	}
-
-	if len(cat.AvailableLanguages()) == 0 {
-		triggerRefresh()
-	}
-
-	startInstall := func(lang string) {
-		if _, busy := cancels[lang]; busy {
-			return
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		cancels[lang] = cancel
-		setRowError(lang, "")
-		setDownload(lang, &offlineDownloadState{})
-
-		go func() {
-			defer cancel()
-			lastPct := -1
-			err := cat.Install(ctx, lang, func(p offline.InstallProgress) {
-				pct := int(math.Round(p.Fraction * 100))
-				if p.TotalBytes > 0 && pct == lastPct && p.Fraction < 1.0 {
-					return
-				}
-				lastPct = pct
-				st := offlineDownloadState{
-					fraction:   p.Fraction,
-					downloaded: p.DownloadedBytes,
-					total:      p.TotalBytes,
-				}
-				cx.Post(func() {
-					if !alive {
-						return
-					}
-					if _, active := cancels[lang]; !active {
-						return
-					}
-					setDownload(lang, &st)
-				})
-			})
-			cx.Post(func() {
-				if !alive {
-					return
-				}
-				delete(cancels, lang)
-				setDownload(lang, nil)
-				reloadInventory()
-				if err != nil && ctx.Err() == nil {
-					setRowError(lang, locales.TranslationOfflineInstallFailed(cx))
-				}
-			})
-		}()
-	}
-
-	cancelInstall := func(lang string) {
-		if cancel, ok := cancels[lang]; ok {
-			cancel()
-			delete(cancels, lang)
-			setDownload(lang, nil)
-		}
-	}
-
-	removeLang := func(lang string) {
-		if _, busy := cancels[lang]; busy {
-			return
-		}
-		setRowError(lang, "")
-		go func() {
-			err := cat.Remove(lang)
-			cx.Post(func() {
-				if !alive {
-					return
-				}
-				reloadInventory()
-				if err != nil {
-					setRowError(lang, locales.TranslationOfflineRemoveFailed(cx))
-				}
-			})
-		}()
-	}
-
-	hairline := func() core.Node {
-		return core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
-			},
-		}
-	}
-
-	summaryTitle := func() string {
-		items := inventorySig.Get()
-		var count int
-		var disk int64
-		for _, info := range items {
-			if info.Status == offline.ModelReady {
-				count++
-			}
-			disk += info.DiskBytes
-		}
-		if count == 0 {
-			return locales.TranslationOfflineNoModels(cx)
-		}
-		return locales.TranslationOfflineInstalledSummary(cx, count, storageSize(disk))
-	}
-
-	summarySuffix := core.Show{
-		When: refreshingSig.Get,
-		Then: func(*core.Scope) core.Node {
-			return adwRowTrailingIcon(nsui.Spinner{
-				Size:      uiPt(14),
-				LineWidth: uiPt(2),
-				Tint:      func() core.Color { return a.roles().Accent },
-			})
-		},
-		Else: func(btnCx *core.Scope) core.Node {
-			return withTestID(
-				a.adwIconButtonFunc(
-					btnCx,
-					lucide.RefreshCw,
-					func() string { return locales.TranslationOfflineRefresh(btnCx) },
-					nil,
-					triggerRefresh,
-				),
-				"offline-models-refresh",
-			)
-		},
-	}
-
 	commonOrder := offlineCommonLanguages()
-	commonIndex := make(map[string]int, len(commonOrder))
-	for i, code := range commonOrder {
-		commonIndex[code] = i
-	}
-
-	hasExtraLanguages := func() bool {
-		for _, info := range inventorySig.Get() {
-			if _, ok := commonIndex[info.Language]; !ok {
-				return true
-			}
-		}
-		return false
-	}
-
-	buildRow := func(rowCx *core.Scope, info offline.LanguageInfo) core.Node {
-		lang := info.Language
-		status := info.Status
-		diskBytes := info.DiskBytes
-		downloadBytes := info.DownloadBytes
-
-		subtitle := func() string {
-			if st, downloading := downloadsSig.Get()[lang]; downloading {
-				pct := int(math.Round(st.fraction * 100))
-				return locales.TranslationOfflineDownloading(rowCx, strconv.Itoa(pct))
-			}
-			if msg := rowErrorsSig.Get()[lang]; msg != "" {
-				return msg
-			}
-			switch status {
-			case offline.ModelReady:
-				return storageSize(diskBytes)
-			case offline.ModelDamaged:
-				return locales.TranslationOfflineDamaged(rowCx)
-			default:
-				if downloadBytes > 0 {
-					return locales.TranslationOfflineDownloadSize(rowCx, storageSize(downloadBytes))
+	return a.modelPackListGroup(cx, modelPackList{
+		TestIDPrefix: "offline",
+		Title:        locales.TranslationOfflineModels,
+		Description:  locales.TranslationOfflineModelsDescription,
+		Summary: func(cx *core.Scope, packs []modelPack) string {
+			var count int
+			var disk int64
+			for _, p := range packs {
+				if p.Status == modelPackReady {
+					count++
 				}
-				return ""
+				disk += p.DiskBytes
 			}
-		}
-
-		suffix := core.Show{
-			When: func() bool {
-				_, downloading := downloadsSig.Get()[lang]
-				return downloading
-			},
-			Then: func(dlCx *core.Scope) core.Node {
-				return core.View{
-					Style: core.Style{
-						Direction:  core.Row,
-						AlignItems: core.AlignCenter,
-						Gap:        uiPt(6),
-						FlexShrink: core.NoShrink,
-					},
-					Children: []core.Node{
-						nsui.ProgressRing{
-							Size:      uiPt(18),
-							LineWidth: uiPt(2),
-							Indeterminate: func() bool {
-								st, ok := downloadsSig.Get()[lang]
-								return !ok || st.total <= 0
-							},
-							Value: func() float32 {
-								st, ok := downloadsSig.Get()[lang]
-								if !ok || st.total <= 0 {
-									return 0
-								}
-								return float32(st.fraction * 100)
-							},
-							LabelFunc: func() string {
-								st := downloadsSig.Get()[lang]
-								return locales.TranslationOfflineDownloading(dlCx, strconv.Itoa(int(math.Round(st.fraction*100))))
-							},
-						},
-						withTestID(
-							a.adwIconButtonFunc(
-								dlCx,
-								lucide.X,
-								func() string { return locales.TranslationOfflineCancel(dlCx) },
-								nil,
-								func() { cancelInstall(lang) },
-							),
-							"offline-model-cancel-"+lang,
-						),
-					},
-				}
-			},
-			Else: func(idleCx *core.Scope) core.Node {
-				switch status {
-				case offline.ModelReady:
-					return withTestID(
-						a.adwIconButtonFunc(
-							idleCx,
-							lucide.Trash,
-							func() string { return locales.TranslationOfflineRemove(idleCx) },
-							nil,
-							func() { removeLang(lang) },
-						),
-						"offline-model-remove-"+lang,
-					)
-				case offline.ModelDamaged:
-					return core.View{
-						Style: core.Style{
-							Direction:  core.Row,
-							AlignItems: core.AlignCenter,
-							Gap:        uiPt(4),
-							FlexShrink: core.NoShrink,
-						},
-						Children: []core.Node{
-							withTestID(
-								a.adwCompactButton(
-									idleCx,
-									func() string { return locales.TranslationOfflineRepair(idleCx) },
-									adwButtonFlat,
-									func() { startInstall(lang) },
-								),
-								"offline-model-repair-"+lang,
-							),
-							withTestID(
-								a.adwIconButtonFunc(
-									idleCx,
-									lucide.Trash,
-									func() string { return locales.TranslationOfflineRemove(idleCx) },
-									nil,
-									func() { removeLang(lang) },
-								),
-								"offline-model-remove-"+lang,
-							),
-						},
-					}
-				default:
-					return withTestID(
-						a.adwIconButtonFunc(
-							idleCx,
-							lucide.Download,
-							func() string { return locales.TranslationOfflineDownload(idleCx) },
-							nil,
-							func() { startInstall(lang) },
-						),
-						"offline-model-download-"+lang,
-					)
-				}
-			},
-		}
-
-		return withTestID(
-			a.adwActionRowFunc(
-				rowCx,
-				func() string { return offlineLanguageLabel(lang) },
-				subtitle,
-				suffix,
-				nil,
-			),
-			"offline-model-row-"+lang,
-		)
-	}
-
-	return a.adwPreferencesGroupFunc(
-		cx,
-		func() string { return locales.TranslationOfflineModels(cx) },
-		func() string { return locales.TranslationOfflineModelsDescription(cx) },
-		core.View{
-			Children: []core.Node{
-				withTestID(
-					a.adwActionRowFunc(cx, summaryTitle, refreshErrSig.Get, summarySuffix, nil),
-					"offline-models-summary",
-				),
-				core.Show{
-					When: showAllSig.Get,
-					Then: func(searchCx *core.Scope) core.Node {
-						return core.Group{
-							hairline(),
-							withTestID(
-								a.adwSearchField(
-									searchCx,
-									searchSig,
-									func() string { return locales.TranslationOfflineSearchPlaceholder(searchCx) },
-									func() string { return locales.TranslationOfflineSearchPlaceholder(searchCx) },
-									false,
-									nil,
-									func(v string) { searchSig.Set(v) },
-									core.Edges{Left: uiPt(12), Top: uiPt(8), Right: uiPt(12), Bottom: uiPt(8)},
-								),
-								"offline-models-search",
-							),
-						}
-					},
-				},
-				core.Dynamic(func(listCx *core.Scope) core.Node {
-					items := inventorySig.Get()
-					showAll := showAllSig.Get()
-					query := ""
-					if showAll {
-						query = searchSig.Get()
-					}
-
-					byLang := make(map[string]offline.LanguageInfo, len(items))
-					for _, info := range items {
-						byLang[info.Language] = info
-					}
-
-					var visible []offline.LanguageInfo
-					seen := make(map[string]struct{}, len(items)+len(commonOrder))
-
-					if showAll {
-						for _, code := range commonOrder {
-							info, ok := byLang[code]
-							if !ok {
-								info = offline.LanguageInfo{Language: code, Status: offline.ModelNotInstalled}
-							}
-							if offlineLanguageMatchesQuery(info.Language, query) {
-								visible = append(visible, info)
-							}
-							seen[code] = struct{}{}
-						}
-						for _, info := range items {
-							if _, dup := seen[info.Language]; dup {
-								continue
-							}
-							if offlineLanguageMatchesQuery(info.Language, query) {
-								visible = append(visible, info)
-							}
-							seen[info.Language] = struct{}{}
-						}
-					} else {
-						for _, code := range commonOrder {
-							info, ok := byLang[code]
-							if !ok {
-								info = offline.LanguageInfo{Language: code, Status: offline.ModelNotInstalled}
-							}
-							visible = append(visible, info)
-							seen[code] = struct{}{}
-						}
-						// Always keep installed or damaged extra languages visible.
-						for _, info := range items {
-							if _, dup := seen[info.Language]; dup {
-								continue
-							}
-							if info.Status != offline.ModelNotInstalled {
-								visible = append(visible, info)
-								seen[info.Language] = struct{}{}
-							}
-						}
-					}
-
-					slices.SortStableFunc(visible, func(x, y offline.LanguageInfo) int {
-						rx := offlineRowSortRank(x.Status)
-						ry := offlineRowSortRank(y.Status)
-						if rx != ry {
-							return cmp.Compare(rx, ry)
-						}
-						ix, okX := commonIndex[x.Language]
-						iy, okY := commonIndex[y.Language]
-						if okX && okY {
-							return cmp.Compare(ix, iy)
-						}
-						if okX != okY {
-							if okX {
-								return -1
-							}
-							return 1
-						}
-						return strings.Compare(x.Language, y.Language)
-					})
-
-					if len(visible) == 0 {
-						return core.Group{
-							hairline(),
-							a.adwActionRowFunc(listCx, func() string { return locales.TranslationOfflineNoMatches(listCx) }, nil, nil, nil),
-						}
-					}
-
-					nodes := make(core.Group, 0, len(visible)*2)
-					for _, info := range visible {
-						nodes = append(nodes, hairline(), buildRow(listCx, info))
-					}
-					return nodes
-				}),
-				core.Show{
-					When: func() bool { return showAllSig.Get() || hasExtraLanguages() },
-					Then: func(toggleCx *core.Scope) core.Node {
-						return core.Group{
-							hairline(),
-							withTestID(
-								a.adwActionRowFunc(
-									toggleCx,
-									func() string {
-										if showAllSig.Get() {
-											return locales.TranslationOfflineShowCommon(toggleCx)
-										}
-										return locales.TranslationOfflineShowAll(toggleCx)
-									},
-									nil,
-									adwRowTrailingIcon(core.Icon{
-										SVG: lucide.ChevronDown(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-										},
-									}),
-									func() {
-										next := !showAllSig.GetUntracked()
-										if !next {
-											searchSig.Set("")
-										}
-										showAllSig.Set(next)
-									},
-								),
-								"offline-models-toggle-all",
-							),
-						}
-					},
-				},
-			},
+			if count == 0 {
+				return locales.TranslationOfflineNoModels(cx)
+			}
+			return locales.TranslationOfflineInstalledSummary(cx, count, storageSize(disk))
 		},
-	)
+		ShowAll:    locales.TranslationOfflineShowAll,
+		ShowCommon: locales.TranslationOfflineShowCommon,
+		NoMatches:  locales.TranslationOfflineNoMatches,
+		Common:     commonOrder,
+		Packs:      func() []modelPack { return offlineModelPacks(cat.Inventory(), commonOrder) },
+		Matches:    offlineLanguageMatchesQuery,
+		Install: func(ctx context.Context, lang string, progress func(modelPackDownload)) error {
+			return cat.Install(ctx, lang, func(p offline.InstallProgress) {
+				progress(modelPackDownload{fraction: p.Fraction, total: p.TotalBytes})
+			})
+		},
+		Remove: cat.Remove,
+		Changed: func() {
+			if inventoryRev != nil {
+				inventoryRev.Set(inventoryRev.GetUntracked() + 1)
+			}
+		},
+		Refresh: &modelPackRefresh{
+			Run:    cat.Refresh,
+			OnOpen: len(cat.AvailableLanguages()) == 0,
+			Label:  locales.TranslationOfflineRefresh,
+			Failed: locales.TranslationOfflineRefreshFailed,
+		},
+	})
+}
+
+// offlineModelPacks lists every common language, installed or not, followed by
+// the other languages the catalog knows.
+func offlineModelPacks(items []offline.LanguageInfo, commonOrder []string) []modelPack {
+	byLang := make(map[string]offline.LanguageInfo, len(items))
+	for _, info := range items {
+		byLang[info.Language] = info
+	}
+	out := make([]modelPack, 0, len(items)+len(commonOrder))
+	add := func(info offline.LanguageInfo) {
+		status := modelPackNotInstalled
+		switch info.Status {
+		case offline.ModelReady:
+			status = modelPackReady
+		case offline.ModelDamaged:
+			status = modelPackDamaged
+		}
+		out = append(out, modelPack{
+			ID:            info.Language,
+			Title:         offlineLanguageLabel(info.Language),
+			Status:        status,
+			DiskBytes:     info.DiskBytes,
+			DownloadBytes: info.DownloadBytes,
+		})
+	}
+	for _, code := range commonOrder {
+		info, ok := byLang[code]
+		if !ok {
+			info = offline.LanguageInfo{Language: code, Status: offline.ModelNotInstalled}
+		}
+		add(info)
+		delete(byLang, code)
+	}
+	for _, info := range items {
+		if _, extra := byLang[info.Language]; extra {
+			add(info)
+		}
+	}
+	return out
 }
 
 var newOfflineTestProvider = func(cat *offline.Catalog, rt *offline.Runtime) translation.Provider {
@@ -774,53 +318,45 @@ func (s *settingsState) translationOfflineServiceInfoDetails(detailCx *core.Scop
 	modelHost := offlineSourceHost(offline.DefaultAttachmentBaseURL)
 	catalogHost := offlineSourceHost(offline.DefaultRecordsURL)
 
-	hairline := func() core.Node {
-		return core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
-			},
-		}
-	}
-
 	copyHost := func(btnCx *core.Scope, host string) {
 		btnCx.SetClipboard(host)
-		a.showToast(locales.TranslationOfflineCopiedServer(btnCx))
+		a.showToast(locales.SettingsModelCopiedServer(btnCx))
 	}
 
 	return core.Group{
-		hairline(),
+		hairline(a),
 		withTestID(
 			a.adwActionRowFunc(
 				detailCx,
-				func() string { return locales.TranslationOfflineModelProject(detailCx) },
+				func() string { return locales.SettingsModelProject(detailCx) },
 				func() string { return locales.TranslationOfflineModelProjectName(detailCx) },
 				a.adwExternalLinkIcon(),
 				func() { detailCx.OpenURL(offlineModelProjectURL, nil) },
 			),
 			"offline-model-source-project",
 		),
-		hairline(),
+		hairline(a),
 		withTestID(
 			a.adwActionRowFunc(
 				detailCx,
-				func() string { return locales.TranslationOfflineModelLicense(detailCx) },
+				func() string { return locales.SettingsModelLicense(detailCx) },
 				func() string { return offlineModelLicenseID },
 				a.adwExternalLinkIcon(),
 				func() { detailCx.OpenURL(offlineModelLicenseURL, nil) },
 			),
 			"offline-model-source-license",
 		),
-		hairline(),
+		hairline(a),
 		withTestID(
 			a.adwMonoActionRowFunc(
 				detailCx,
-				func() string { return locales.TranslationOfflineModelServer(detailCx) },
+				func() string { return locales.SettingsModelServer(detailCx) },
 				func() string { return modelHost },
 				withTestID(
 					a.adwIconButtonFunc(
 						detailCx,
 						lucide.Copy,
-						func() string { return locales.TranslationOfflineCopyServer(detailCx) },
+						func() string { return locales.SettingsModelCopyServer(detailCx) },
 						nil,
 						func() { copyHost(detailCx, modelHost) },
 					),
@@ -830,7 +366,7 @@ func (s *settingsState) translationOfflineServiceInfoDetails(detailCx *core.Scop
 			),
 			"offline-model-source-model-server",
 		),
-		hairline(),
+		hairline(a),
 		withTestID(
 			a.adwMonoActionRowFunc(
 				detailCx,
@@ -840,7 +376,7 @@ func (s *settingsState) translationOfflineServiceInfoDetails(detailCx *core.Scop
 					a.adwIconButtonFunc(
 						detailCx,
 						lucide.Copy,
-						func() string { return locales.TranslationOfflineCopyServer(detailCx) },
+						func() string { return locales.SettingsModelCopyServer(detailCx) },
 						nil,
 						func() { copyHost(detailCx, catalogHost) },
 					),
@@ -850,16 +386,5 @@ func (s *settingsState) translationOfflineServiceInfoDetails(detailCx *core.Scop
 			),
 			"offline-model-source-catalog-server",
 		),
-	}
-}
-
-func offlineRowSortRank(status offline.ModelStatus) int {
-	switch status {
-	case offline.ModelDamaged:
-		return 0
-	case offline.ModelReady:
-		return 1
-	default:
-		return 2
 	}
 }
