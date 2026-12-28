@@ -122,7 +122,7 @@ require (
 
 replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261228044601-d10a60166d98
 
-replace github.com/liustack/sqlite => github.com/crychic-dev/sqlite v0.0.0-20261225215209-ffbe41ed88fa
+replace github.com/liustack/sqlite => github.com/crychic-dev/sqlite v0.0.0-20261228091558-ed7d682619b0
 
 replace maunium.net/go/mautrix => github.com/crychic-dev/mautrix-go v0.0.0-20261223144702-52bf86f3fa6f
 
