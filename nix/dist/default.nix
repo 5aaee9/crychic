@@ -4,23 +4,29 @@
 }:
 
 let
+  # The Android SDK and NDK packages the builds use, and no other unfree package.
+  androidConfig = {
+    android_sdk.accept_license = true;
+    allowUnfreePredicate =
+      p:
+      builtins.elem (pkgs.lib.getName p) [
+        "aarch64-unknown-linux-android-ndk-toolchain"
+        "aarch64-unknown-linux-android-ndk-toolchain-wrapper"
+        "android-sdk-build-tools"
+        "android-sdk-ndk"
+        "android-sdk-platform-tools"
+        "android-sdk-platforms"
+        "android-sdk-tools"
+        "build-tools"
+        "ndk"
+        "platform-tools"
+        "platforms"
+        "tools"
+      ];
+  };
   androidSdkPkgs = import pkgs.path {
     localSystem = { inherit (pkgs.stdenv.buildPlatform) system; };
-    config = {
-      android_sdk.accept_license = true;
-      allowUnfreePredicate =
-        p:
-        builtins.elem (pkgs.lib.getName p) [
-          "android-sdk-build-tools"
-          "android-sdk-platform-tools"
-          "android-sdk-platforms"
-          "android-sdk-tools"
-          "build-tools"
-          "platform-tools"
-          "platforms"
-          "tools"
-        ];
-    };
+    config = androidConfig;
   };
 in
 pkgs.lib.mapAttrs
@@ -90,19 +96,7 @@ pkgs.lib.mapAttrs
         # android.min_sdk in cmd/crychic/nsgo.yaml.
         androidSdkVersion = "29";
       };
-      config = {
-        android_sdk.accept_license = true;
-        allowUnfreePredicate =
-          p:
-          builtins.elem (pkgs.lib.getName p) [
-            "aarch64-unknown-linux-android-ndk-toolchain"
-            "aarch64-unknown-linux-android-ndk-toolchain-wrapper"
-            "android-sdk-ndk"
-            "android-sdk-platform-tools"
-            "ndk"
-            "platform-tools"
-          ];
-      };
+      config = androidConfig;
       inherit (pkgs) overlays;
     };
   }
