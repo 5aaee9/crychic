@@ -50,7 +50,7 @@
         system: lib.mapAttrs' (format: lib.nameValuePair "crychic-${format}-${system}")
       ) distribution
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-        # On a Mac, scripts/build-ipa packages with Xcode.
+        # On a Mac nsgo packages with Xcode, which the sandbox does not have.
         crychic-ipa-aarch64-ios = crychicPkgs.callPackage ./dist/ios/ipa.nix { };
       };
 
