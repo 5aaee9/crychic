@@ -1,6 +1,7 @@
 {
   lib,
   stdenvNoCC,
+  buildPackages,
   crychic-unwrapped,
   crychic-ffmpeg,
   crychic-tinyasr,
@@ -23,6 +24,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   nativeBuildInputs = [
     nsgo
+    buildPackages.llvmPackages.llvm
     patchelf
     nukeReferences
   ];
@@ -66,6 +68,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       done
       [[ -n $file ]] || { echo "missing $name" >&2; exit 1; }
       install -m644 "$file" "$lib"
+      llvm-strip --strip-unneeded "$lib"
       # The app's process is an executable of its own, whose linker looks for a
       # library's dependencies in the system's directories, not beside it.
       patchelf --set-rpath '$ORIGIN' --set-soname "$(basename "$lib")" "$lib"
