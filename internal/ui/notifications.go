@@ -199,10 +199,11 @@ func notificationImages(n matrix.Notification, prefs config.NotificationPrefs) (
 	if !prefs.ShowContent {
 		return media.Ref{}, media.Ref{}
 	}
-	if n.AvatarMXC != "" {
-		icon = avatarMediaRef(n.AvatarMXC)
+	msg := n.Latest()
+	if avatar := cmp.Or(msg.AvatarMXC, n.AvatarMXC); avatar != "" {
+		icon = avatarMediaRef(avatar)
 	}
-	return icon, n.Picture
+	return icon, msg.Picture
 }
 
 // addNotificationImages fetches the sender's avatar and the shared picture
@@ -531,13 +532,13 @@ func notificationText(msgs locales.Messages, n matrix.Notification, showContent 
 	if !showContent {
 		return title, msgs.NotifNewMessage()
 	}
-	sender := n.Sender
-	text := n.Text
-	if n.Preview.Kind != state.PreviewNone {
-		sender, text = formatMessagePreview(msgs, n.Preview)
-	}
+	msg := n.Latest()
+	sender, text := formatMessagePreview(msgs, msg.Preview)
 	switch {
-	case n.Encrypted:
+	case msg.Encrypted:
+		if !n.IsDM {
+			sender = msg.SenderName
+		}
 		body = msgs.NotifEncryptedMessage()
 	case text == "":
 		body = msgs.NotifNewMessage()

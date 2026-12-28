@@ -525,8 +525,7 @@ func TestMultiAccountNotificationRoutingAndBadgeAggregation(t *testing.T) {
 		AccountDisplayName: "Bob",
 		RoomID:             "!beta:example.org",
 		RoomName:           "Beta Room",
-		Sender:             "Other",
-		Text:               "Ping Bob",
+		Messages:           notificationTextMessages("Other", "Ping Bob"),
 	})
 	drv.Settle()
 	if len(drv.Notifications) == 0 {

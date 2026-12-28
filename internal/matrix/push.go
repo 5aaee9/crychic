@@ -18,6 +18,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
 )
 
@@ -146,10 +147,9 @@ func (s *Service) TryNotifyPushEvent(ctx context.Context, target PushTarget) boo
 		// Unattended startup skips hydrating FollowedThreads; let sync decide.
 		return false
 	}
-	n := s.buildNotification(target.RoomID, ev)
+	n := s.buildNotification(target.RoomID, &jsoncmd.SyncNotification{Event: ev, Highlight: highlight, Sound: unread.Is(database.UnreadTypeSound)})
 	n.ThreadRoot = root
-	n.Sound = unread.Is(database.UnreadTypeSound)
-	if n.Encrypted || (!n.Preview.HasContent() && n.Text == "") {
+	if msg := n.Latest(); msg.Encrypted || !msg.Preview.HasContent() {
 		return false
 	}
 	s.notifications.show(n)

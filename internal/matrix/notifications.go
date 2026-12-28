@@ -24,9 +24,8 @@ import (
 // still encrypted waits for its keys before it shows without its text.
 const notificationDecryptWait = 5 * time.Second
 
-// Notification is the newest message in a room or thread that the account's push rules
-// ask this device to announce. Text is empty when the message has nothing to
-// preview; Encrypted tells that it could not be decrypted in time.
+// Notification groups the accepted messages from one sync by room and thread.
+// Calls and invitations have no messages.
 type Notification struct {
 	AccountID          string
 	AccountUserID      id.UserID
@@ -39,16 +38,31 @@ type Notification struct {
 	IsSpace    bool
 	IsInvite   bool
 	// IsCall announces an invite to the room's call.
-	IsCall bool
-	Sender string
-	// AvatarMXC is the sender's avatar, or the inviter's for an invite.
+	IsCall    bool
+	Sender    string // caller or inviter
 	AvatarMXC id.ContentURIString
-	// Picture is the picture the message shares, zero when it has none to show.
-	Picture   media.Ref
-	Text      string
-	Preview   state.MessagePreview
-	Encrypted bool
 	Sound     bool
+	Messages  []NotificationMessage // timeline order, oldest first
+}
+
+type NotificationMessage struct {
+	rowID      database.EventRowID
+	EventID    id.EventID
+	SenderID   id.UserID
+	SenderName string
+	Timestamp  time.Time
+	AvatarMXC  id.ContentURIString
+	Picture    media.Ref
+	Preview    state.MessagePreview
+	Encrypted  bool
+	Highlight  bool
+}
+
+func (n Notification) Latest() NotificationMessage {
+	if len(n.Messages) == 0 {
+		return NotificationMessage{}
+	}
+	return n.Messages[len(n.Messages)-1]
 }
 
 // NotificationHandler receives one-way notification events from sync on
@@ -71,10 +85,8 @@ func (q *notificationQueue) recipient() NotificationHandler {
 	return q.handler
 }
 
-// dispatchNotifications announces the newest notification this device
-// accepts in each room and thread of evt, playing a sound if any accepted one
-// in it asks for it, and dismisses those of rooms that were read. Threads
-// notify only when the user follows them.
+// dispatchNotifications announces each target once, with sound if any
+// accepted event requests it. A read receipt dismisses the whole room.
 func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites []state.Invite, removedInvites []id.RoomID) {
 	handler := s.notifications.recipient()
 	if handler == nil {
@@ -111,12 +123,9 @@ func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites 
 			s.notifications.dismiss(roomID)
 			continue
 		}
-		type pick struct {
-			newest *jsoncmd.SyncNotification
-			sound  bool
-		}
+		seen := make(map[id.EventID]bool)
 		var order []id.EventID
-		picks := make(map[id.EventID]*pick)
+		batches := make(map[id.EventID][]*jsoncmd.SyncNotification)
 		for _, sn := range sr.Notifications {
 			if sn == nil || sn.Event == nil || s.ignored.has(sn.Event.Sender) || !s.prefs.AcceptsNotification(string(roomID), sn.Highlight) {
 				continue
@@ -129,25 +138,22 @@ func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites 
 			if root != "" && !sn.Highlight && !s.followsThread(roomID, root) {
 				continue
 			}
-			p := picks[root]
-			if p == nil {
-				p = &pick{}
-				picks[root] = p
+			if sn.Event.ID != "" {
+				if seen[sn.Event.ID] {
+					continue
+				}
+				seen[sn.Event.ID] = true
+			}
+			if len(batches[root]) == 0 {
 				order = append(order, root)
 			}
-			p.newest = sn
-			p.sound = p.sound || sn.Sound
+			batches[root] = append(batches[root], sn)
 		}
 		for _, root := range order {
-			p := picks[root]
-			if p == nil || p.newest == nil {
-				continue
-			}
-			n := s.buildNotification(roomID, p.newest.Event)
+			n := s.buildNotification(roomID, batches[root]...)
 			n.ThreadRoot = root
-			n.Sound = p.sound
-			if n.Encrypted {
-				s.notifications.hold(p.newest.RowID, n)
+			if latest := n.Latest(); latest.Encrypted {
+				s.notifications.hold(latest.rowID, n)
 			} else {
 				s.notifications.show(n)
 			}
@@ -169,22 +175,31 @@ func (s *Service) followsThread(roomID id.RoomID, root id.EventID) bool {
 // decrypted. One that turns out to have nothing to preview, such as an edit,
 // is dropped.
 func (s *Service) releaseDecryptedNotifications(roomID id.RoomID, evts []*database.Event) {
+	decrypted := make(map[id.EventID]*database.Event, len(evts))
 	for _, ev := range evts {
-		if ev == nil {
-			continue
+		if ev != nil {
+			decrypted[ev.ID] = ev
 		}
+	}
+	for _, ev := range decrypted {
 		s.notifications.release(roomID, ev.RowID, func(n *Notification) bool {
-			if s.ignored.has(ev.Sender) {
-				return false
+			messages := n.Messages[:0]
+			for _, m := range n.Messages {
+				if event := decrypted[m.EventID]; m.Encrypted && event != nil {
+					if s.ignored.has(event.Sender) {
+						continue
+					}
+					sn := event.ToSyncNotification(nil)
+					sn.Highlight = m.Highlight
+					m = s.buildNotification(roomID, sn).Latest()
+					if m.Encrypted || !m.Preview.HasContent() {
+						continue
+					}
+				}
+				messages = append(messages, m)
 			}
-			built := s.buildNotification(roomID, ev)
-			if built.Encrypted || (!built.Preview.HasContent() && built.Text == "") {
-				return false
-			}
-			built.Sound = n.Sound
-			built.ThreadRoot = n.ThreadRoot
-			*n = built
-			return true
+			n.Messages = messages
+			return len(messages) > 0
 		})
 	}
 }
@@ -245,9 +260,11 @@ func (s *Service) ensureRoomForNotification(roomID id.RoomID, sender id.UserID) 
 	}
 }
 
-func (s *Service) buildNotification(roomID id.RoomID, ev *database.Event) Notification {
-	s.ensureRoomForNotification(roomID, ev.Sender)
-	n := Notification{RoomID: roomID}
+func (s *Service) buildNotification(roomID id.RoomID, batch ...*jsoncmd.SyncNotification) Notification {
+	for _, sn := range batch {
+		s.ensureRoomForNotification(roomID, sn.Event.Sender)
+	}
+	n := Notification{RoomID: roomID, Messages: make([]NotificationMessage, 0, len(batch))}
 	var self id.UserID
 	var encrypted bool
 	s.store.WithRLock(func(st *state.Store) {
@@ -258,21 +275,28 @@ func (s *Service) buildNotification(roomID id.RoomID, ev *database.Event) Notifi
 		}
 		self = st.Account.UserID
 	})
-	msg := s.convertEvent(ev)
-	if msg == nil || msg.IsIgnored {
-		return n
-	}
-	n.AvatarMXC = msg.SenderAvatarMXC
-	if (ev.Type == event.EventEncrypted.Type && ev.DecryptedType == "") || msg.DecryptionError != "" {
-		n.Encrypted = true
-		if !n.IsDM {
-			n.Sender = msg.SenderName
+	for _, sn := range batch {
+		ev := sn.Event
+		m := NotificationMessage{
+			rowID:     sn.RowID,
+			EventID:   ev.ID,
+			SenderID:  ev.Sender,
+			Timestamp: ev.Timestamp.Time,
+			Highlight: sn.Highlight,
 		}
-		return n
-	}
-	n.Preview = BuildMessagePreview(msg, self, n.IsDM)
-	if !encrypted {
-		n.Picture = s.notificationPicture(roomID, msg)
+		if msg := s.convertEvent(ev); msg != nil && !msg.IsIgnored {
+			m.SenderName = msg.SenderName
+			m.AvatarMXC = msg.SenderAvatarMXC
+			m.Encrypted = (ev.Type == event.EventEncrypted.Type && ev.DecryptedType == "") || msg.DecryptionError != ""
+			if !m.Encrypted {
+				m.Preview = BuildMessagePreview(msg, self, n.IsDM)
+				if !encrypted {
+					m.Picture = s.notificationPicture(roomID, msg)
+				}
+			}
+		}
+		n.Messages = append(n.Messages, m)
+		n.Sound = n.Sound || sn.Sound
 	}
 	return n
 }

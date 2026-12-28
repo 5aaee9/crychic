@@ -69,12 +69,12 @@ const testRoom = id.RoomID("!a:example.org")
 func TestNotificationQueueShowsHeldNotificationOnDecryption(t *testing.T) {
 	t.Parallel()
 	q, rec := testQueue(time.Hour)
-	q.hold(7, Notification{RoomID: testRoom, Encrypted: true, Sound: true})
+	q.hold(7, Notification{RoomID: testRoom, Messages: []NotificationMessage{{Encrypted: true}}, Sound: true})
 	q.release(testRoom, 7, func(n *Notification) bool {
-		n.Encrypted, n.Text = false, "hello"
+		n.Messages[0] = NotificationMessage{Preview: state.MessagePreview{Kind: state.PreviewText, Text: "hello"}}
 		return true
 	})
-	if n := rec.next(t); n.Text != "hello" || n.Encrypted || !n.Sound {
+	if n := rec.next(t); n.Latest().Preview.Text != "hello" || n.Latest().Encrypted || !n.Sound {
 		t.Fatalf("shown %+v, want decrypted text with sound kept", n)
 	}
 }
@@ -83,8 +83,8 @@ func TestNotificationQueueShowsHeldNotificationAfterWait(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q, rec := testQueue(10 * time.Millisecond)
-		q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
-		if n := rec.next(t); !n.Encrypted {
+		q.hold(7, Notification{RoomID: testRoom, Messages: []NotificationMessage{{Encrypted: true}}})
+		if n := rec.next(t); !n.Latest().Encrypted {
 			t.Fatalf("shown %+v, want the encrypted placeholder", n)
 		}
 		q.release(testRoom, 7, func(*Notification) bool { return true })
@@ -96,9 +96,9 @@ func TestNotificationQueueDropsHeldNotificationForNewerOne(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q, rec := testQueue(10 * time.Millisecond)
-		q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
-		q.show(Notification{RoomID: testRoom, Text: "newer"})
-		if n := rec.next(t); n.Text != "newer" {
+		q.hold(7, Notification{RoomID: testRoom, Messages: []NotificationMessage{{Encrypted: true}}})
+		q.show(Notification{RoomID: testRoom, Messages: []NotificationMessage{{EventID: "$newer"}}})
+		if n := rec.next(t); n.Latest().EventID != "$newer" {
 			t.Fatalf("shown %+v, want the newer notification", n)
 		}
 		q.release(testRoom, 7, func(*Notification) bool { return true })
@@ -110,7 +110,7 @@ func TestNotificationQueueDismissDropsHeldNotification(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		q, rec := testQueue(10 * time.Millisecond)
-		q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
+		q.hold(7, Notification{RoomID: testRoom, Messages: []NotificationMessage{{Encrypted: true}}})
 		q.dismiss(testRoom)
 		if rid := <-rec.dismissed; rid != testRoom {
 			t.Fatalf("dismissed %s, want %s", rid, testRoom)
@@ -122,7 +122,7 @@ func TestNotificationQueueDismissDropsHeldNotification(t *testing.T) {
 func TestNotificationQueueDropsHeldNotificationWithoutPreview(t *testing.T) {
 	t.Parallel()
 	q, rec := testQueue(time.Hour)
-	q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
+	q.hold(7, Notification{RoomID: testRoom, Messages: []NotificationMessage{{Encrypted: true}}})
 	q.release(testRoom, 7, func(*Notification) bool { return false })
 	rec.none(t, 20*time.Millisecond)
 }
@@ -306,7 +306,7 @@ func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 		},
 	}, nil, nil)
 	got := rec.next(t)
-	if got.RoomID != "!mentions:example.org" || !got.Sound || got.AvatarMXC != "mxc://example.org/alice" {
+	if got.RoomID != "!mentions:example.org" || !got.Sound || got.Latest().AvatarMXC != "mxc://example.org/alice" {
 		t.Fatalf("got notification %+v, want !mentions:example.org with sound and Alice's avatar", got)
 	}
 }
@@ -327,14 +327,14 @@ func TestNotificationPictureFollowsEncryptionAndMediaPreviews(t *testing.T) {
 		}
 	}
 
-	if got := svc.buildNotification(plain, photo(plain)).Picture; got.MXC != "mxc://example.org/cat" || got.Size != media.InlineImageMaxEdge {
+	if got := svc.buildNotification(plain, photo(plain).ToSyncNotification(nil)).Latest().Picture; got.MXC != "mxc://example.org/cat" || got.Size != media.InlineImageMaxEdge {
 		t.Fatalf("plain room picture = %+v, want the image at the timeline's size", got)
 	}
-	if got := svc.buildNotification(secret, photo(secret)).Picture; got.MXC != "" {
+	if got := svc.buildNotification(secret, photo(secret).ToSyncNotification(nil)).Latest().Picture; got.MXC != "" {
 		t.Fatalf("encrypted room picture = %+v, want none", got)
 	}
 	st.WithLock(func(s *state.Store) { s.Account.MediaPreview.MediaPreviews = state.MediaPreviewOff })
-	if got := svc.buildNotification(plain, photo(plain)).Picture; got.MXC != "" {
+	if got := svc.buildNotification(plain, photo(plain).ToSyncNotification(nil)).Latest().Picture; got.MXC != "" {
 		t.Fatalf("picture with media previews off = %+v, want none", got)
 	}
 	st.WithLock(func(s *state.Store) { s.Account.MediaPreview.MediaPreviews = state.MediaPreviewUnset })
@@ -349,6 +349,67 @@ func TestNotificationPictureFollowsEncryptionAndMediaPreviews(t *testing.T) {
 	}}
 	if got := svc.notificationPicture(plain, gallery); got.MXC != "mxc://example.org/first" {
 		t.Fatalf("gallery picture = %+v, want its first image", got)
+	}
+}
+
+func TestReleaseDecryptedNotificationBatch(t *testing.T) {
+	t.Parallel()
+	q, rec := testQueue(time.Hour)
+	svc := &Service{roomState: testRoomState(nil), store: state.NewStore(), notifications: q}
+	q.hold(3, Notification{RoomID: testRoom, Sound: true, Messages: []NotificationMessage{
+		{EventID: "$first", Encrypted: true, Highlight: true}, {EventID: "$second", Encrypted: true}, {EventID: "$edit", Encrypted: true},
+	}})
+	decrypted := func(row database.EventRowID, eventID id.EventID) *database.Event {
+		return &database.Event{ID: eventID, RowID: row, RoomID: testRoom, Sender: "@alice:example.org", Type: event.EventEncrypted.Type, DecryptedType: event.EventMessage.Type,
+			Decrypted: []byte(`{"msgtype":"m.text","body":"hello"}`)}
+	}
+	edit := decrypted(3, "$edit")
+	edit.RelationType, edit.RelatesTo = event.RelReplace, "$second"
+	svc.releaseDecryptedNotifications(testRoom, []*database.Event{edit, decrypted(2, "$second"), decrypted(1, "$first")})
+	n := rec.next(t)
+	if len(n.Messages) != 2 || !n.Sound || !n.Messages[0].Highlight || n.Messages[0].Preview.Text != "hello" || n.Latest().EventID != "$second" || n.Latest().Encrypted {
+		t.Fatalf("released batch = %+v", n)
+	}
+}
+
+func TestDispatchNotificationBatches(t *testing.T) {
+	t.Parallel()
+	q, rec := testQueue(time.Hour)
+	svc := &Service{
+		roomState: testRoomState(nil),
+		prefs:     config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences()),
+		store:     state.NewStore(), notifications: q,
+	}
+	message := func(eventID id.EventID, sender id.UserID) *database.Event {
+		return &database.Event{ID: eventID, RoomID: testRoom, Type: event.EventMessage.Type, Sender: sender,
+			Content: []byte(`{"msgtype":"m.text","body":"hi"}`)}
+	}
+	first := message("$first", "@alice:example.org")
+	first.Timestamp.Time = time.Unix(1234, 0)
+	reply := message("$reply", "@alice:example.org")
+	reply.RelationType, reply.RelatesTo = event.RelThread, "$thread"
+	last := message("$last", "@bob:example.org")
+	svc.dispatchNotifications(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
+		testRoom: {Notifications: []*jsoncmd.SyncNotification{
+			{Event: first, Sound: true, Highlight: true}, {Event: reply, Highlight: true}, {Event: first}, {Event: last},
+		}},
+	}}, nil, nil)
+	main := rec.next(t)
+	if main.ThreadRoot != "" || !main.Sound || len(main.Messages) != 2 {
+		t.Fatalf("main = %+v", main)
+	}
+	if m := main.Messages[0]; m.EventID != first.ID || m.SenderID != first.Sender || !m.Timestamp.Equal(first.Timestamp.Time) || !m.Highlight || m.Preview.Text != "hi" {
+		t.Fatalf("first = %+v", m)
+	}
+	if m := main.Latest(); m.EventID != last.ID || m.SenderID != last.Sender || m.Highlight {
+		t.Fatalf("last = %+v", m)
+	}
+	thread := rec.next(t)
+	if thread.ThreadRoot != reply.RelatesTo || thread.Sound || len(thread.Messages) != 1 || thread.Latest().EventID != reply.ID {
+		t.Fatalf("thread = %+v", thread)
+	}
+	if len(rec.shown) != 0 {
+		t.Fatal("more than one notification per target")
 	}
 }
 

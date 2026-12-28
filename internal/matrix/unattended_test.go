@@ -156,7 +156,7 @@ func TestUnattendedAccountNotifiesOfMissedMessages(t *testing.T) {
 	}
 
 	got := run()
-	if len(got) != 1 || got[0].RoomID != "!band:example.org" || got[0].RoomName != "Band" || got[0].AccountID != "a" || !got[0].Preview.HasContent() {
+	if len(got) != 1 || got[0].RoomID != "!band:example.org" || got[0].RoomName != "Band" || got[0].AccountID != "a" || !got[0].Latest().Preview.HasContent() {
 		t.Fatalf("notifications = %+v, want the missed message", got)
 	}
 	if got := run(); len(got) != 0 {
@@ -320,7 +320,7 @@ func TestUnattendedHydratesRoomMetadataOnDemand(t *testing.T) {
 	}
 	m2.FlushAndStop()
 
-	if len(shown.got) != 1 || shown.got[0].RoomName != "Band" || shown.got[0].Preview.SenderName != "Bob" || shown.got[0].Preview.Text != "Bring cables" {
+	if len(shown.got) != 1 || shown.got[0].RoomName != "Band" || shown.got[0].Latest().EventID != "$second" || shown.got[0].Latest().SenderName != "Bob" || shown.got[0].Latest().Preview.Text != "Bring cables" {
 		t.Fatalf("notifications = %+v, want RoomName=Band, SenderName=Bob, Body=Bring cables", shown.got)
 	}
 }

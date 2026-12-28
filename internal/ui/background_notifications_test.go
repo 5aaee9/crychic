@@ -100,7 +100,7 @@ func TestBackgroundNotifier(t *testing.T) {
 	bob.Prefs.SetNotificationsEnabled(false)
 	for _, account := range []string{bob.ID, "removed", alice.ID} {
 		b.OnAccountNotification(matrix.Notification{
-			AccountID: account, AccountDisplayName: "Alice", RoomID: "!band:example.org", RoomName: "Band", Sender: "Bob", Encrypted: true,
+			AccountID: account, AccountDisplayName: "Alice", RoomID: "!band:example.org", RoomName: "Band", Messages: []matrix.NotificationMessage{{SenderName: "Bob", Encrypted: true}},
 		})
 	}
 	b.Wait()

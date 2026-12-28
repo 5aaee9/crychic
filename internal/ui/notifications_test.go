@@ -26,6 +26,10 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
+func notificationTextMessages(sender, body string) []matrix.NotificationMessage {
+	return []matrix.NotificationMessage{{SenderName: sender, Preview: state.MessagePreview{Kind: state.PreviewText, SenderName: sender, Text: body}}}
+}
+
 func TestNotificationShowsSenderAvatarAndPicture(t *testing.T) {
 	cached := id.ContentURIString("mxc://example.org/saki")
 	photo := media.Ref{MXC: "mxc://example.org/cat", Use: media.Inline, Size: media.InlineImageMaxEdge}
@@ -63,7 +67,7 @@ func TestNotificationShowsSenderAvatarAndPicture(t *testing.T) {
 	show := func(room id.RoomID, avatarMXC id.ContentURIString) core.Notification {
 		t.Helper()
 		want := len(app.Notifications) + 1
-		a.OnNotification(matrix.Notification{RoomID: room, RoomName: "Band", Sender: "Saki", AvatarMXC: avatarMXC, Picture: photo, Text: "hi"})
+		a.OnNotification(matrix.Notification{RoomID: room, RoomName: "Band", Messages: []matrix.NotificationMessage{{AvatarMXC: avatarMXC, Picture: photo, Preview: state.MessagePreview{Kind: state.PreviewText, SenderName: "Saki", Text: "hi"}}}})
 		waitUntil(t, app, "notification shown", func() bool { return len(app.Notifications) == want })
 		return app.Notifications[want-1]
 	}
@@ -154,8 +158,8 @@ func TestNotificationsSettingsSurviveSync(t *testing.T) {
 }
 
 func TestNotificationText(t *testing.T) {
-	group := matrix.Notification{RoomID: "!g:example.org", RoomName: "Band", Sender: "Saki", Text: "hello"}
-	dm := matrix.Notification{RoomID: "!d:example.org", RoomName: "Tomori", IsDM: true, Text: "hi"}
+	group := matrix.Notification{RoomID: "!g:example.org", RoomName: "Band", Messages: notificationTextMessages("Saki", "hello")}
+	dm := matrix.Notification{RoomID: "!d:example.org", RoomName: "Tomori", IsDM: true, Messages: notificationTextMessages("", "hi")}
 	groupInvite := matrix.Notification{RoomID: "!ig:example.org", RoomName: "Book Club", IsInvite: true, Sender: "Alice"}
 	dmInvite := matrix.Notification{RoomID: "!id:example.org", RoomName: "Bob", IsDM: true, IsInvite: true, Sender: "Bob"}
 	spaceInvite := matrix.Notification{RoomID: "!is:example.org", RoomName: "Guild", IsSpace: true, IsInvite: true, Sender: "Carol"}
@@ -169,9 +173,9 @@ func TestNotificationText(t *testing.T) {
 		{"group message", group, true, "Band", "Saki: hello"},
 		{"dm message", dm, true, "Tomori", "hi"},
 		{"hidden content", group, false, "Band", "New message"},
-		{"encrypted", matrix.Notification{RoomName: "Band", Sender: "Saki", Encrypted: true}, true, "Band", "Saki: Encrypted message"},
+		{"encrypted", matrix.Notification{RoomName: "Band", Messages: []matrix.NotificationMessage{{SenderName: "Saki", Encrypted: true}}}, true, "Band", "Saki: Encrypted message"},
 		{"nothing to preview", matrix.Notification{RoomName: "Band"}, true, "Band", "New message"},
-		{"unnamed room", matrix.Notification{RoomID: "!x:example.org", Text: "yo"}, true, "!x:example.org", "yo"},
+		{"unnamed room", matrix.Notification{RoomID: "!x:example.org", Messages: notificationTextMessages("", "yo")}, true, "!x:example.org", "yo"},
 		{"group invite", groupInvite, true, "Book Club", "Alice invited you"},
 		{"dm invite", dmInvite, true, "Bob", "Invited you to chat"},
 		{"space invite", spaceInvite, true, "Guild", "Carol invited you to this space"},
@@ -190,7 +194,7 @@ func TestNotificationText(t *testing.T) {
 
 	zh := locales.In("zh-Hans")
 	t.Run("zh-Hans encrypted", func(t *testing.T) {
-		title, body := notificationText(zh, matrix.Notification{RoomName: "Band", Sender: "Saki", Encrypted: true}, true)
+		title, body := notificationText(zh, matrix.Notification{RoomName: "Band", Messages: []matrix.NotificationMessage{{SenderName: "Saki", Encrypted: true}}}, true)
 		if title != "Band" || body != "Saki：加密消息" {
 			t.Fatalf("notificationText = %q, %q; want %q, %q", title, body, "Band", "Saki：加密消息")
 		}
@@ -198,7 +202,7 @@ func TestNotificationText(t *testing.T) {
 	t.Run("structured photo preview en and zh-Hans", func(t *testing.T) {
 		n := matrix.Notification{
 			RoomName: "Band",
-			Preview:  state.MessagePreview{Kind: state.PreviewImage, SenderName: "Saki"},
+			Messages: []matrix.NotificationMessage{{Preview: state.MessagePreview{Kind: state.PreviewImage, SenderName: "Saki"}}},
 		}
 		if _, body := notificationText(en, n, true); body != "Saki: Photo" {
 			t.Fatalf("en photo notification = %q, want %q", body, "Saki: Photo")
@@ -210,7 +214,7 @@ func TestNotificationText(t *testing.T) {
 	t.Run("structured status preview zh-Hans", func(t *testing.T) {
 		n := matrix.Notification{
 			RoomName: "Band",
-			Preview: state.MessagePreview{
+			Messages: []matrix.NotificationMessage{{Preview: state.MessagePreview{
 				Kind: state.PreviewStatus,
 				Status: &state.Message{
 					Sender:           "@alice:example.org",
@@ -220,7 +224,7 @@ func TestNotificationText(t *testing.T) {
 					StatusTarget:     "@bob:example.org",
 					StatusTargetName: "Bob",
 				},
-			},
+			}}},
 		}
 		if _, body := notificationText(zh, n, true); body != "Alice 邀请了 Bob" {
 			t.Fatalf("zh status notification = %q, want %q", body, "Alice 邀请了 Bob")
@@ -306,8 +310,7 @@ func TestInviteSystemNotifications(t *testing.T) {
 	a.OnNotification(matrix.Notification{
 		RoomID:   joinedRoom,
 		RoomName: "General",
-		Sender:   "Alice",
-		Text:     "hello",
+		Messages: notificationTextMessages("Alice", "hello"),
 		Sound:    true,
 	})
 	waitUntil(t, app, "underlying room message notification shown", func() bool {
