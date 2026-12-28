@@ -120,6 +120,74 @@ func motionIndicatorLayoutAnim() core.LayoutAnimation {
 	return core.LayoutAnimation{Update: &tr}
 }
 
+func motionPaneLayoutAnim() core.LayoutAnimation {
+	tr := core.LayoutTransition{
+		Curve:        core.LayoutSpring,
+		Duration:     motionPane,
+		DampingRatio: 1,
+	}
+	return core.LayoutAnimation{Update: &tr}
+}
+
+// animateLayoutOnToggle schedules anim when active() changes with guard()
+// unchanged, avoiding layout animations across room or breakpoint switches.
+func animateLayoutOnToggle[K comparable](cx *core.Scope, active func() bool, guard func() K, anim func() core.LayoutAnimation) {
+	prevActive := core.Untracked(cx, active)
+	prevGuard := core.Untracked(cx, guard)
+	cx.Effect(func() {
+		curActive := active()
+		curGuard := guard()
+		cx.Untrack(func() {
+			changed := curActive != prevActive
+			sameGuard := curGuard == prevGuard
+			prevActive = curActive
+			prevGuard = curGuard
+			if !changed || !sameGuard || cx.Env().ReduceMotion() {
+				return
+			}
+			cx.AnimateLayout(anim())
+		})
+	})
+}
+
+// newRetainedMount delays unmounting by hold when when() turns false so
+// collapsing panes keep their content mounted until the close transition ends.
+func newRetainedMount(cx *core.Scope, when func() bool, hold time.Duration) *core.Signal[bool] {
+	mounted := core.NewSignal(cx, core.Untracked(cx, when))
+	var stop func() bool
+	cancel := func() {
+		if stop != nil {
+			stop()
+			stop = nil
+		}
+	}
+	cx.Cleanup(cancel)
+	cx.Effect(func() {
+		open := when()
+		cx.Untrack(func() {
+			cancel()
+			if open {
+				mounted.Set(true)
+				return
+			}
+			if !mounted.GetUntracked() {
+				return
+			}
+			if cx.Env().ReduceMotion() || hold <= 0 {
+				mounted.Set(false)
+				return
+			}
+			stop = cx.AfterFunc(hold, func() {
+				stop = nil
+				if !core.Untracked(cx, when) {
+					mounted.Set(false)
+				}
+			})
+		})
+	})
+	return mounted
+}
+
 func menuEnterStyle(dir motionDirection) core.Style {
 	return core.Style{
 		Opacity:   core.Alpha(0),

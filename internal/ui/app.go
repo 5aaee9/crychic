@@ -1554,6 +1554,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 	// status bar, a display cutout and the home indicator. Each keeps its own
 	// content clear of them.
 	leftShell := func(cx *core.Scope, fullWidth bool) core.Node {
+		animateLayoutOnToggle(cx, a.isSpaceRailCollapsed, func() struct{} { return struct{}{} }, motionPaneLayoutAnim)
 		return core.View{
 			StyleFunc: func() core.Style {
 				p := a.roles()
@@ -1722,6 +1723,27 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 		// Half & Full: adaptive resizable split panes
 		Else: func(cx *core.Scope) core.Node {
 			rightOpen := a.rightSidebarOpen
+			rightMounted := newRetainedMount(cx, rightOpen, motionPane)
+			type rightSidebarGuard struct {
+				room    id.RoomID
+				invite  id.RoomID
+				allowed bool
+			}
+			animateLayoutOnToggle(cx, rightOpen, func() rightSidebarGuard {
+				var rid, inv id.RoomID
+				if a.selectedRoom != nil {
+					rid = a.selectedRoom.Get()
+				}
+				if a.selectedInvite != nil {
+					inv = a.selectedInvite.Get()
+				}
+				return rightSidebarGuard{room: rid, invite: inv, allowed: a.allowsRightPane()}
+			}, func() core.LayoutAnimation {
+				if rightResizing.GetUntracked() {
+					return core.LayoutAnimation{}
+				}
+				return motionPaneLayoutAnim()
+			})
 			return core.View{
 				Style: core.Style{
 					FlexGrow:  1,
@@ -1775,7 +1797,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 						},
 						Children: []core.Node{
 							core.Show{
-								When: rightOpen,
+								When: rightMounted.Get,
 								Then: func(cx *core.Scope) core.Node {
 									return a.rightSidebar(cx, lastRightPane)
 								},

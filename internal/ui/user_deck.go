@@ -461,8 +461,63 @@ func (a *App) userDeckScrim(cx *core.Scope) core.Node {
 // userDeckPanel is the mobile-mode bottom deck that expands underneath userBar,
 // pushing userBar and the room list upward smoothly.
 func (a *App) userDeckPanel(cx *core.Scope) core.Node {
+	activeMode := func() userDeckMode {
+		if !a.usesUserDeck() {
+			return userDeckClosed
+		}
+		return a.userDeckMode()
+	}
+	initUses := core.Untracked(cx, a.usesUserDeck)
+	initMode := core.Untracked(cx, activeMode)
+	shownMode := core.NewSignal(cx, initMode)
+	prevUses := initUses
+	prevOpen := initMode != userDeckClosed
+	var stopClose func() bool
+	cancelClose := func() {
+		if stopClose != nil {
+			stopClose()
+			stopClose = nil
+		}
+	}
+	cx.Cleanup(cancelClose)
+	cx.Effect(func() {
+		uses := a.usesUserDeck()
+		next := activeMode()
+		cx.Untrack(func() {
+			if !uses {
+				cancelClose()
+				shownMode.Set(userDeckClosed)
+				prevUses = false
+				prevOpen = false
+				return
+			}
+			open := next != userDeckClosed
+			if open {
+				cancelClose()
+				shownMode.Set(next)
+				if prevUses && !prevOpen && !cx.Env().ReduceMotion() {
+					cx.AnimateLayout(motionPaneLayoutAnim())
+				}
+			} else {
+				cancelClose()
+				if prevUses && prevOpen && !cx.Env().ReduceMotion() {
+					cx.AnimateLayout(motionPaneLayoutAnim())
+					stopClose = cx.AfterFunc(motionPane, func() {
+						stopClose = nil
+						if !a.isUserDeckOpen() {
+							shownMode.Set(userDeckClosed)
+						}
+					})
+				} else {
+					shownMode.Set(userDeckClosed)
+				}
+			}
+			prevUses = uses
+			prevOpen = open
+		})
+	})
 	deckHeight := func() core.Points {
-		if !a.usesUserDeck() || a.userDeckMode() == userDeckClosed {
+		if activeMode() == userDeckClosed {
 			return 0
 		}
 		return uiPt(userDeckHeight) + core.Insets(cx).Bottom
@@ -502,7 +557,7 @@ func (a *App) userDeckPanel(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			core.Show{
-				When: func() bool { return a.usesUserDeck() && a.userDeckMode() == userDeckAccount },
+				When: func() bool { return shownMode.Get() == userDeckAccount },
 				Then: func(deckCx *core.Scope) core.Node {
 					return core.Scroll{
 						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -513,13 +568,13 @@ func (a *App) userDeckPanel(cx *core.Scope) core.Node {
 				},
 			},
 			core.Show{
-				When: func() bool { return a.usesUserDeck() && a.userDeckMode() == userDeckConn },
+				When: func() bool { return shownMode.Get() == userDeckConn },
 				Then: func(deckCx *core.Scope) core.Node {
 					return a.userDeckConnBody(deckCx)
 				},
 			},
 			core.Show{
-				When: func() bool { return a.usesUserDeck() && a.userDeckMode() == userDeckTransfers },
+				When: func() bool { return shownMode.Get() == userDeckTransfers },
 				Then: func(deckCx *core.Scope) core.Node {
 					return a.userDeckTransfersBody(deckCx)
 				},
