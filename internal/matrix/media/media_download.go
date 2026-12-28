@@ -683,7 +683,7 @@ func (m *Manager) PrewarmFromDisk(ctx context.Context, mxcs []id.ContentURIStrin
 			sem <- struct{}{}
 			defer func() { <-sem }()
 			if data, _, ok, err := m.cache.GetMedia(ctx, key); err == nil && ok && len(data) > 0 {
-				if mi, err := decodeMedia(ctx, data, size, false, false); err == nil {
+				if mi, err := decodeMedia(ctx, data, size, 0, false); err == nil {
 					m.storeMem(key, mi)
 				}
 			}

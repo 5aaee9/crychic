@@ -83,8 +83,9 @@ type mediaRequest struct {
 	// maxEdge bounds the decoded bitmap and the thumbnail asked for; 0 keeps
 	// the full size.
 	maxEdge int
-	// animated keeps animated images as bytes for native playback.
-	animated bool
+	// maxAnimated keeps an animated image of at most this many bytes as
+	// bytes for native playback; 0 shows every animation still.
+	maxAnimated int64
 	// pixels decodes a still picture to RGBA, for a use that needs its
 	// pixels rather than showing it as an image.
 	pixels bool
@@ -135,7 +136,7 @@ func uploadRequest(mxc id.ContentURIString, encFile *event.EncryptedFileInfo, ma
 	}
 	return mediaRequest{
 		mxc: mxc, encFile: encFile, memKey: mediaMemKey(mxc, maxEdge), diskKey: mediaOrigDiskKey(mxc, encFile != nil),
-		source: sourceOriginal, maxEdge: maxEdge, animated: true, keep: true, maxBytes: MaxImageDownloadBytes, timeout: 30 * time.Second,
+		source: sourceOriginal, maxEdge: maxEdge, maxAnimated: maxAnimatedImageBytes, keep: true, maxBytes: MaxImageDownloadBytes, timeout: 30 * time.Second,
 	}
 }
 
@@ -147,7 +148,7 @@ const maxOriginalEdge = 4096
 func originalRequest(mxc id.ContentURIString, encFile *event.EncryptedFileInfo) mediaRequest {
 	return mediaRequest{
 		mxc: mxc, encFile: encFile, memKey: "img:orig:" + string(mxc), diskKey: mediaOrigDiskKey(mxc, encFile != nil),
-		source: sourceOriginal, maxEdge: maxOriginalEdge, maxBytes: maxAttachmentDownloadBytes, maxDiskBytes: maxAttachmentCacheBytes, timeout: 45 * time.Second,
+		source: sourceOriginal, maxEdge: maxOriginalEdge, maxAnimated: maxViewerAnimatedBytes, maxBytes: maxAttachmentDownloadBytes, maxDiskBytes: maxAttachmentCacheBytes, timeout: 45 * time.Second,
 	}
 }
 
@@ -178,7 +179,7 @@ const (
 	// and not kept in memory, so it does not evict the timeline's pictures.
 	Preview
 	// Original is the upload itself, at most 4096 pixels a side, not
-	// kept in memory.
+	// kept in memory. An animation also keeps its bytes, to play.
 	Original
 )
 

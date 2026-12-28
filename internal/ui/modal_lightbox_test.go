@@ -4,8 +4,10 @@
 package ui
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -438,5 +440,56 @@ func TestLightboxCopyFileName(t *testing.T) {
 			a.lightbox.Set(nil)
 			app.Advance(time.Second)
 		})
+	}
+}
+
+func lightboxTestGIF(t *testing.T, frames int) []byte {
+	t.Helper()
+	pal := color.Palette{color.Black, color.White}
+	g := &gif.GIF{}
+	for i := range frames {
+		img := image.NewPaletted(image.Rect(0, 0, 4, 2), pal)
+		img.SetColorIndex(0, 0, uint8(i%2))
+		g.Image = append(g.Image, img)
+		g.Delay = append(g.Delay, 10)
+	}
+	var buf bytes.Buffer
+	if err := gif.EncodeAll(&buf, g); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestLightboxPlaysAnimatedPicture(t *testing.T) {
+	a, app, _ := newLightboxFullscreenApp(t, core.Environment{OS: core.OSLinux})
+	anim := lightboxTestGIF(t, 3)
+	a.lightbox.Set(&lightboxTarget{Data: anim, DataKey: "anim-test", MIME: "image/gif", Filename: "anim.gif"})
+	picture := func() core.ImageSource { return app.Find("id:lightbox-picture").Image.Source }
+	waitUntil(t, app, "the animation to show", func() bool {
+		return app.Exists("id:lightbox-picture") && len(picture().Data) > 0
+	})
+	if src := picture(); !bytes.Equal(src.Data, anim) || src.Pixels != nil {
+		t.Fatalf("stage shows %d bytes, pixels %v; want the animation's own bytes to play", len(src.Data), src.Pixels)
+	}
+
+	// Editing works on the first frame, and leaving it plays the animation again.
+	waitUntil(t, app, "edit button visible", func() bool { return app.Exists("label:Edit image") })
+	app.Press("label:Edit image")
+	waitUntil(t, app, "the first frame to show for editing", func() bool { return picture().Pixels != nil })
+	if b := picture().Pixels.Bounds(); b.Dx() != 4 || b.Dy() != 2 {
+		t.Fatalf("editing shows a %dx%d frame, want the 4x2 first frame", b.Dx(), b.Dy())
+	}
+	app.Key("escape")
+	waitUntil(t, app, "the animation to play again", func() bool { return len(picture().Data) > 0 })
+}
+
+func TestLightboxShowsStillPictureAsPixels(t *testing.T) {
+	a, app, _ := newLightboxFullscreenApp(t, core.Environment{OS: core.OSLinux})
+	a.lightbox.Set(&lightboxTarget{Data: lightboxTestGIF(t, 1), DataKey: "still-test", MIME: "image/gif"})
+	waitUntil(t, app, "the picture to show", func() bool {
+		return app.Exists("id:lightbox-picture") && app.Find("id:lightbox-picture").Image.Source.Pixels != nil
+	})
+	if src := app.Find("id:lightbox-picture").Image.Source; len(src.Data) > 0 {
+		t.Fatalf("a one-frame GIF shows as %d encoded bytes, want its pixels", len(src.Data))
 	}
 }

@@ -351,7 +351,7 @@ func (m *Manager) loadLocalCopy(ctx context.Context, req mediaRequest) (*Image, 
 // it shows it.
 func (m *Manager) decodeBounded(ctx context.Context, data []byte, req mediaRequest) (*Image, error) {
 	if !req.pixels {
-		return decodeMedia(ctx, data, req.maxEdge, req.animated, false)
+		return decodeMedia(ctx, data, req.maxEdge, req.maxAnimated, false)
 	}
 	if w, h, err := mediacodec.Probe(ctx, data); err == nil && int64(w)*int64(h) >= largeDecodePixels {
 		select {
@@ -367,14 +367,15 @@ func (m *Manager) decodeBounded(ctx context.Context, data []byte, req mediaReque
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	return decodeMedia(ctx, data, req.maxEdge, req.animated, true)
+	return decodeMedia(ctx, data, req.maxEdge, req.maxAnimated, true)
 }
 
 // decodeMedia turns fetched bytes into a Image. An SVG stays a
-// document. With animated set, an animated image stays as bytes for native
-// playback. A still picture stays bytes too, unless pixels is set: then it
-// decodes to a bitmap within maxEdge (0 keeps the full size).
-func decodeMedia(ctx context.Context, data []byte, maxEdge int, animated, pixels bool) (*Image, error) {
+// document. An animated image of at most maxAnimated bytes stays as bytes
+// for native playback (0 plays none). A still picture stays bytes too,
+// unless pixels is set: then it decodes to a bitmap within maxEdge (0 keeps
+// the full size), and an animation kept as bytes adds its first frame.
+func decodeMedia(ctx context.Context, data []byte, maxEdge int, maxAnimated int64, pixels bool) (*Image, error) {
 	if mediacodec.IsSVG(data) {
 		doc, err := mediacodec.SVGSource(data)
 		if err != nil {
@@ -382,8 +383,12 @@ func decodeMedia(ctx context.Context, data []byte, maxEdge int, animated, pixels
 		}
 		return &Image{SVG: doc}, nil
 	}
-	if animated && len(data) <= maxAnimatedImageBytes && mediacodec.IsAnimated(data) {
-		return &Image{Animated: data}, nil
+	var animated []byte
+	if int64(len(data)) <= maxAnimated && mediacodec.IsAnimated(data) {
+		if !pixels {
+			return &Image{Animated: data}, nil
+		}
+		animated = data
 	}
 	if !pixels {
 		return &Image{Still: data}, nil
@@ -392,7 +397,7 @@ func decodeMedia(ctx context.Context, data []byte, maxEdge int, animated, pixels
 	if err != nil {
 		return nil, err
 	}
-	return &Image{RGBA: rgba}, nil
+	return &Image{Animated: animated, RGBA: rgba}, nil
 }
 
 // session returns the homeserver base URL and access token media requests

@@ -32,11 +32,14 @@ import (
 )
 
 // lightboxPixels are a decoded lightbox picture with the image they show,
-// keyed by its MXC URI or local path: pixels, or an SVG document.
+// keyed by its MXC URI or local path: pixels, or an SVG document. An
+// animation also keeps its bytes, which play while its first frame stands
+// in for zooming, editing and copying.
 type lightboxPixels struct {
-	key    string
-	img    *image.RGBA
-	vector *core.SVG
+	key      string
+	img      *image.RGBA
+	animated []byte
+	vector   *core.SVG
 }
 
 // lightboxPicture turns mi into what the lightbox shows, parsing an SVG.
@@ -45,7 +48,7 @@ func (a *App) lightboxPicture(key string, mi *media.Image) lightboxPixels {
 	if mi.SVG != nil {
 		return lightboxPixels{key: key, vector: a.vectors.parse(mi)}
 	}
-	return lightboxPixels{key: key, img: mi.RGBA}
+	return lightboxPixels{key: key, img: mi.RGBA, animated: mi.Animated}
 }
 
 func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
@@ -156,7 +159,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return t.LocalPath, true
 		},
 		func(_ context.Context, path string, _ core.ResourceInfo) (lightboxPixels, error) {
-			mi, err := media.DecodeLocalMedia(path, 0)
+			mi, err := media.DecodeLocalViewer(path)
 			if err != nil {
 				return lightboxPixels{}, err
 			}
@@ -174,7 +177,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return t, true
 		},
 		func(_ context.Context, target *lightboxTarget, _ core.ResourceInfo) (lightboxPixels, error) {
-			mi, err := media.DecodeMediaBytes(target.Data, 0)
+			mi, err := media.DecodeViewerBytes(target.Data)
 			if err != nil {
 				return lightboxPixels{}, err
 			}
@@ -289,6 +292,38 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		return nil
 	}
 
+	// currentAnimation is the encoded animation the lightbox plays; nil for
+	// a still picture. The timeline's copy of an animation is the whole
+	// upload, so it plays at once and goes on playing, without starting
+	// over, when the original's first frame arrives for zooming and editing.
+	currentAnimation := func() []byte {
+		t := a.lightbox.Get()
+		if t == nil || t.IsVideo {
+			return nil
+		}
+		if t.LocalPath != "" {
+			if p, ok := localRes.Get(); ok && p.key == t.LocalPath {
+				return p.animated
+			}
+			return nil
+		}
+		if len(t.Data) > 0 {
+			if p, ok := dataRes.Get(); ok && p.key == t.DataKey {
+				return p.animated
+			}
+			return nil
+		}
+		if a.matrix != nil {
+			if mi := a.matrix.Media().Peek(t.Thumb); mi != nil && len(mi.Animated) > 0 {
+				return mi.Animated
+			}
+		}
+		if p, ok := origRes.Get(); ok && p.key == string(t.MXC) {
+			return p.animated
+		}
+		return nil
+	}
+
 	// pictureErr is why the picture cannot show, once its loads end.
 	pictureErr := func() error {
 		t := a.lightbox.Get()
@@ -382,6 +417,20 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return editImg, editVer.Get()
 		}
 		return basePixels()
+	}
+
+	// stageSource is what the stage's picture shows: the image being
+	// edited, else the animation playing, else the still pixels.
+	stageSource := func() core.ImageSource {
+		if !editing.Get() {
+			if anim := currentAnimation(); len(anim) > 0 {
+				return core.ImageSource{Data: anim}
+			}
+		}
+		if rgba, ver := currentPixels(); rgba != nil {
+			return core.ImageSource{Pixels: rgba, Version: ver}
+		}
+		return core.ImageSource{}
 	}
 
 	zoom := a.newLightboxZoom(cx, stageRef, basePixels,
@@ -1905,19 +1954,11 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 													},
 													Else: func(cx *core.Scope) core.Node {
 														return core.Show{
-															When: func() bool {
-																px, _ := currentPixels()
-																return px != nil
-															},
+															When: func() bool { return !stageSource().Empty() },
 															Then: func(cx *core.Scope) core.Node {
 																return core.Image{
-																	SourceFunc: func() core.ImageSource {
-																		rgba, ver := currentPixels()
-																		if rgba == nil {
-																			return core.ImageSource{}
-																		}
-																		return core.ImageSource{Pixels: rgba, Version: ver}
-																	},
+																	TestID:     "lightbox-picture",
+																	SourceFunc: stageSource,
 																	ResizeMode: core.Contain,
 																	Style: core.Style{
 																		Width:  core.Pct(100),
@@ -1948,13 +1989,13 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 													},
 												},
 												// Determinate progress ring overlay while the original image downloads over a cached thumbnail.
+												// An animation already playing is the whole upload, so it shows no ring.
 												core.Show{
 													When: func() bool {
-														if !origRes.Loading() {
+														if !origRes.Loading() || len(currentAnimation()) > 0 {
 															return false
 														}
-														px, _ := currentPixels()
-														return px != nil || currentVector() != nil
+														return !stageSource().Empty() || currentVector() != nil
 													},
 													Then: func(*core.Scope) core.Node {
 														return core.View{

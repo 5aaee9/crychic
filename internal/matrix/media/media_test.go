@@ -523,23 +523,23 @@ func TestMediaRefChoosesSourceAndRetention(t *testing.T) {
 		name     string
 		ref      Ref
 		source   mediaSource
-		animated bool
+		animated int64
 		keep     bool
 	}{
-		{"static inline", Ref{MXC: mxc, MIME: "image/png", Use: Inline, Size: 720}, sourceThumbnailScale, false, true},
-		{"animated inline", Ref{MXC: mxc, MIME: "image/gif", Use: Inline, Size: 720}, sourceOriginal, true, true},
-		{"static gif per is_animated", Ref{MXC: mxc, MIME: "image/gif", Animated: new(false), Use: Inline, Size: 720}, sourceThumbnailScale, false, true},
-		{"apng per is_animated", Ref{MXC: mxc, MIME: "image/png", Animated: new(true), Use: Inline, Size: 720}, sourceOriginal, true, true},
-		{"encrypted inline", Ref{MXC: mxc, File: &event.EncryptedFileInfo{}, Use: Inline, Size: 720}, sourceOriginal, false, true},
-		{"emoji", Ref{MXC: mxc, MIME: "image/png", Use: Emoji, Size: 64}, sourceOriginal, true, true},
-		{"avatar", Ref{MXC: mxc, Use: Avatar, Size: 96}, sourceThumbnailCrop, false, true},
-		{"preview", Ref{MXC: mxc, Use: Preview, Size: 1600}, sourceThumbnailScale, false, false},
-		{"original", Ref{MXC: mxc, Use: Original}, sourceOriginal, false, false},
+		{"static inline", Ref{MXC: mxc, MIME: "image/png", Use: Inline, Size: 720}, sourceThumbnailScale, 0, true},
+		{"animated inline", Ref{MXC: mxc, MIME: "image/gif", Use: Inline, Size: 720}, sourceOriginal, maxAnimatedImageBytes, true},
+		{"static gif per is_animated", Ref{MXC: mxc, MIME: "image/gif", Animated: new(false), Use: Inline, Size: 720}, sourceThumbnailScale, 0, true},
+		{"apng per is_animated", Ref{MXC: mxc, MIME: "image/png", Animated: new(true), Use: Inline, Size: 720}, sourceOriginal, maxAnimatedImageBytes, true},
+		{"encrypted inline", Ref{MXC: mxc, File: &event.EncryptedFileInfo{}, Use: Inline, Size: 720}, sourceOriginal, 0, true},
+		{"emoji", Ref{MXC: mxc, MIME: "image/png", Use: Emoji, Size: 64}, sourceOriginal, maxAnimatedImageBytes, true},
+		{"avatar", Ref{MXC: mxc, Use: Avatar, Size: 96}, sourceThumbnailCrop, 0, true},
+		{"preview", Ref{MXC: mxc, Use: Preview, Size: 1600}, sourceThumbnailScale, 0, false},
+		{"original", Ref{MXC: mxc, Use: Original}, sourceOriginal, maxViewerAnimatedBytes, false},
 	}
 	for _, tc := range tests {
 		req := tc.ref.request()
-		if req.source != tc.source || req.animated != tc.animated || req.keep != tc.keep {
-			t.Errorf("%s: source=%d animated=%v keep=%v, want %d %v %v", tc.name, req.source, req.animated, req.keep, tc.source, tc.animated, tc.keep)
+		if req.source != tc.source || req.maxAnimated != tc.animated || req.keep != tc.keep {
+			t.Errorf("%s: source=%d maxAnimated=%d keep=%v, want %d %d %v", tc.name, req.source, req.maxAnimated, req.keep, tc.source, tc.animated, tc.keep)
 		}
 	}
 
@@ -1202,5 +1202,67 @@ func TestUploadLimit(t *testing.T) {
 	m.SetUploadSizeLimit(0)
 	if limit := m.UploadLimit(); limit != maxUploadBytes {
 		t.Fatalf("unknown server limit = %d, want %d", limit, maxUploadBytes)
+	}
+}
+
+func TestDecodeMediaKeepsViewerAnimationWithFirstFrame(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	anim := makeTestGIF(t, 3)
+	mi, err := decodeMedia(ctx, anim, 0, maxViewerAnimatedBytes, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(mi.Animated, anim) || mi.RGBA == nil || mi.RGBA.Bounds().Dx() != 2 {
+		t.Fatalf("viewer decode = animated %d bytes, rgba %v; want the bytes and the first frame", len(mi.Animated), mi.RGBA)
+	}
+	if got, want := mi.memBytes(), int64(len(anim)+len(mi.RGBA.Pix)); got != want {
+		t.Fatalf("memBytes = %d, want %d for the bytes and the frame", got, want)
+	}
+	still, err := decodeMedia(ctx, anim, 0, int64(len(anim)-1), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if still.Animated != nil || still.RGBA == nil {
+		t.Fatalf("animation over the cap = %+v, want its first frame alone", still)
+	}
+	oneFrame := makeTestGIF(t, 1)
+	single, err := decodeMedia(ctx, oneFrame, 0, maxViewerAnimatedBytes, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if single.Animated != nil || single.RGBA == nil {
+		t.Fatalf("one-frame GIF = %+v, want a still bitmap", single)
+	}
+}
+
+func TestDecodeLocalViewerPlaysAnimations(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	anim := makeTestGIF(t, 3)
+	animPath := filepath.Join(dir, "anim.gif")
+	if err := os.WriteFile(animPath, anim, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	viewer, err := DecodeLocalViewer(animPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(viewer.Animated, anim) || viewer.RGBA == nil {
+		t.Fatalf("DecodeLocalViewer(gif) = animated %d bytes, rgba %v; want both", len(viewer.Animated), viewer.RGBA)
+	}
+	preview, err := DecodeLocalMedia(animPath, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.Animated != nil || preview.RGBA == nil {
+		t.Fatalf("DecodeLocalMedia(gif) = %+v, want its first frame alone", preview)
+	}
+	fromBytes, err := DecodeViewerBytes(anim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(fromBytes.Animated, anim) || fromBytes.RGBA == nil {
+		t.Fatalf("DecodeViewerBytes(gif) = animated %d bytes, rgba %v; want both", len(fromBytes.Animated), fromBytes.RGBA)
 	}
 }

@@ -119,17 +119,37 @@ func (r *uploadReporter) close() {
 	r.mu.Unlock()
 }
 
-// DecodeLocalMedia decodes a local picture for previews: an SVG stays a
-// document, anything else decodes to a still bitmap within maxEdge (0 keeps
-// the full size).
 // DecodeMediaBytes decodes raw image bytes for previews: an SVG stays a
 // document, anything else decodes to a still bitmap within maxEdge (0 keeps
 // the full size).
 func DecodeMediaBytes(raw []byte, maxEdge int) (*Image, error) {
-	return decodeMedia(context.Background(), raw, maxEdge, false, true)
+	return decodeMedia(context.Background(), raw, maxEdge, 0, true)
 }
 
+// DecodeViewerBytes decodes raw for the image viewer: as DecodeMediaBytes
+// at full size, but an animation also keeps its bytes, to play.
+func DecodeViewerBytes(raw []byte) (*Image, error) {
+	return decodeMedia(context.Background(), raw, 0, maxViewerAnimatedBytes, true)
+}
+
+// DecodeLocalMedia decodes a local picture for previews: an SVG stays a
+// document, anything else decodes to a still bitmap within maxEdge (0 keeps
+// the full size).
 func DecodeLocalMedia(path string, maxEdge int) (*Image, error) {
+	return decodeLocalMedia(path, maxEdge, 0)
+}
+
+// DecodeLocalViewer decodes a local picture for the image viewer: as
+// DecodeLocalMedia at full size, but an animation also keeps its bytes, to
+// play.
+func DecodeLocalViewer(path string) (*Image, error) {
+	return decodeLocalMedia(path, 0, maxViewerAnimatedBytes)
+}
+
+// decodeLocalMedia decodes the picture at path as decodeMedia does. Only an
+// SVG or a picture that may be animated is read whole; any other streams
+// into its decoder.
+func decodeLocalMedia(path string, maxEdge int, maxAnimated int64) (*Image, error) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return nil, err
@@ -144,22 +164,25 @@ func DecodeLocalMedia(path string, maxEdge int) (*Image, error) {
 	var hdr [mediacodec.SniffBytes]byte
 	n, _ := f.Read(hdr[:])
 	_ = f.Close()
-	if n > 0 && mediacodec.IsSVG(hdr[:n]) {
+	head := hdr[:n]
+	if n > 0 && (mediacodec.IsSVG(head) || st.Size() <= maxAnimated && mayBeAnimated(head)) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
-		doc, err := mediacodec.SVGSource(raw)
-		if err != nil {
-			return nil, err
-		}
-		return &Image{SVG: doc}, nil
+		return decodeMedia(context.Background(), raw, maxEdge, maxAnimated, true)
 	}
 	rgba, err := mediacodec.DecodeFile(context.Background(), path, maxEdge)
 	if err != nil {
 		return nil, err
 	}
 	return &Image{RGBA: rgba}, nil
+}
+
+// mayBeAnimated reports whether a file starting with head may hold an
+// animation: a GIF's second frame can lie past head, so every GIF may.
+func mayBeAnimated(head []byte) bool {
+	return mediacodec.IsAnimatableMIME(mediacodec.SniffMIME(head)) || mediacodec.IsAnimated(head)
 }
 
 type progressReadSeekCloser struct {
@@ -708,7 +731,7 @@ func (m *Manager) UploadMedia(
 			shown = uploadedImageThumb.Data
 		}
 		req := ref.request()
-		if mi, err := decodeMedia(context.Background(), shown, req.maxEdge, req.animated, req.pixels); err == nil {
+		if mi, err := decodeMedia(context.Background(), shown, req.maxEdge, req.maxAnimated, req.pixels); err == nil {
 			m.storeMem(req.memKey, mi)
 		}
 	}

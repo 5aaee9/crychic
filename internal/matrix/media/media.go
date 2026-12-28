@@ -27,6 +27,7 @@ const (
 	maxAvatarDownloadBytes     = 4 * 1024 * 1024   // 4 MiB safety cap per avatar download
 	MaxImageDownloadBytes      = 16 * 1024 * 1024  // 16 MiB safety cap per inline image download
 	maxAnimatedImageBytes      = 4 * 1024 * 1024   // 4 MiB cap for in-memory animated GIF/WebP playback
+	maxViewerAnimatedBytes     = 16 * 1024 * 1024  // 16 MiB cap for the one animation the image viewer plays
 	maxAttachmentDownloadBytes = 64 * 1024 * 1024  // 64 MiB safety cap per file attachment download
 	maxAttachmentCacheBytes    = 16 * 1024 * 1024  // Only cache attachments <= 16 MiB in cache.db
 	maxMemoryItems             = 2048              // L1 media entry cap, until preferences set it
@@ -56,6 +57,8 @@ var transientRetryBackoffs = []time.Duration{
 // APNG for native playback, the source of an SVG document for the UI to
 // draw as vectors, the bytes of a still picture, which the UI decodes at
 // the size it shows it, or, for a use that needs them, its RGBA pixels.
+// An animation decoded for a use that needs pixels holds both its bytes,
+// to play, and its first frame.
 type Image struct {
 	Animated []byte
 	SVG      []byte
@@ -65,18 +68,14 @@ type Image struct {
 
 // memBytes is what mi holds in memory, counted against the L1 byte budget.
 func (mi *Image) memBytes() int64 {
-	switch {
-	case mi == nil:
+	if mi == nil {
 		return 0
-	case mi.RGBA != nil:
-		return int64(len(mi.RGBA.Pix))
-	case mi.SVG != nil:
-		return int64(len(mi.SVG))
-	case mi.Still != nil:
-		return int64(len(mi.Still))
-	default:
-		return int64(len(mi.Animated))
 	}
+	n := int64(len(mi.Animated) + len(mi.SVG) + len(mi.Still))
+	if mi.RGBA != nil {
+		n += int64(len(mi.RGBA.Pix))
+	}
+	return n
 }
 
 type failedFetch struct {
