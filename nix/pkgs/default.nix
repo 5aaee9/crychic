@@ -18,6 +18,8 @@ final: prev: {
       final.callPackage ./crychic-tinyasr/darwin.nix { }
     else if final.stdenv.hostPlatform.isWindows then
       final.callPackage ./crychic-tinyasr/windows.nix { }
+    else if final.stdenv.hostPlatform.isAndroid then
+      final.callPackage ./crychic-tinyasr/android.nix { }
     else
       final.callPackage ./crychic-tinyasr/package.nix { };
   crychic-tinyasr-portable = final.callPackage ./crychic-tinyasr/portable.nix { };
