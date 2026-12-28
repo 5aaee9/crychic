@@ -4,14 +4,14 @@
   pkgsZig,
   buildPackages,
   patchelf,
+  checkGlibcFloorHook,
 }:
 
 # crychic-tinyasr for Linux packages (deb, rpm, pacman, tarball, flatpak,
 # AppImage), linked through Zig's glibc stubs so it runs on distributions down
-# to glibcFloor without Nix store references.
+# to checkGlibcFloorHook's glibc without Nix store references.
 let
   llvm = buildPackages.llvmPackages.llvm;
-  glibcFloor = "2.34";
   target = pkgsZig.stdenv.hostPlatform.rust.rustcTargetSpec;
   zigCc = "${pkgsZig.stdenv.cc}/bin/${pkgsZig.stdenv.cc.targetPrefix}cc";
   # rustc passes the Cortex-A53 erratum 843419 workaround on aarch64, and
@@ -34,6 +34,7 @@ in
   nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [
     llvm
     patchelf
+    checkGlibcFloorHook
   ];
 
   # Reuse the cached rustc/cargo/cargoBuildHook and point only the target
@@ -49,11 +50,6 @@ in
     so="$out/lib/libtinyasr.so"
     llvm-strip --strip-unneeded "$so"
     patchelf --set-rpath '$ORIGIN' --set-soname libtinyasr.so "$so"
-    newest=$(llvm-objdump -T "$so" | grep -o 'GLIBC_2\.[0-9]*' | sort -uV | tail -n1 || true)
-    if [[ -n $newest && $(printf '%s\n' "$newest" GLIBC_${glibcFloor} | sort -V | tail -n1) != GLIBC_${glibcFloor} ]]; then
-      echo "$so needs $newest, newer than glibc ${glibcFloor}" >&2
-      exit 1
-    fi
   '';
 
   allowedReferences = [ ];
