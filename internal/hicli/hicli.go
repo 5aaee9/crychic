@@ -22,7 +22,6 @@ import (
 	"github.com/rs/zerolog"
 	"github.com/tidwall/gjson"
 	"go.mau.fi/util/dbutil"
-	_ "go.mau.fi/util/dbutil/litestream"
 	"go.mau.fi/util/exerrors"
 	"go.mau.fi/util/exsync"
 	"go.mau.fi/util/jsontime"
