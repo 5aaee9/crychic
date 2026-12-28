@@ -22,6 +22,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/event/cmdschema"
+	"maunium.net/go/mautrix/event/extev"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -40,12 +41,12 @@ func banCommand() *cmdschema.EventContent {
 	return &cmdschema.EventContent{
 		Command: "ban",
 		Parameters: []*cmdschema.Parameter{
-			{Key: "target_room", Schema: cmdschema.PrimitiveTypeRoomID.Schema(), Description: event.MakeExtensibleText("The room ID")},
+			{Key: "target_room", Schema: cmdschema.PrimitiveTypeRoomID.Schema(), Description: extev.MakeText("The room ID")},
 			{Key: "timeout_seconds", Schema: cmdschema.PrimitiveTypeInteger.Schema()},
 			{Key: "apply_to_policy", Schema: cmdschema.PrimitiveTypeBoolean.Schema(), Optional: true},
 			{Key: "target_users", Schema: cmdschema.Array(cmdschema.PrimitiveTypeUserID.Schema())},
 		},
-		Description: event.MakeExtensibleFormattedText("Ban users", "<b>Ban</b> users"),
+		Description: extev.MakeFormattedText("Ban users", "<b>Ban</b> users"),
 	}
 }
 
@@ -119,10 +120,10 @@ func TestBotCommandsIgnoreHistoricalState(t *testing.T) {
 	s := newBotCommandTestService()
 	s.store = state.NewStore()
 	setTestMembership(s, bot, event.MembershipJoin)
-	cmd := &cmdschema.EventContent{Command: "gif", Description: event.MakeExtensibleText("current")}
+	cmd := &cmdschema.EventContent{Command: "gif", Description: extev.MakeText("current")}
 	key := cmd.StateKey(bot)
 	applyTestState(s, event.StateMSC4391BotCommand, bot, key, botCommandContent(t, cmd))
-	cmd.Description = event.MakeExtensibleText("historical")
+	cmd.Description = extev.MakeText("historical")
 	old := &database.Event{RoomID: testBotRoom, ID: "$old", RowID: 1, Type: event.StateMSC4391BotCommand.Type, Sender: bot, StateKey: &key, Content: botCommandContent(t, cmd)}
 	s.ingestPagination(testBotRoom, &jsoncmd.PaginationResponse{Events: []*database.Event{old}})
 	if got := s.roomState.BotCommands(testBotRoom)[0].Description(); got != "current" {
@@ -289,11 +290,11 @@ func TestBotCommandSyncUsesStateIndex(t *testing.T) {
 	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
 	s := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	cmd := &cmdschema.EventContent{Command: "gif", Description: event.MakeExtensibleText("current")}
+	cmd := &cmdschema.EventContent{Command: "gif", Description: extev.MakeText("current")}
 	key := cmd.StateKey(bot)
 	current := &database.Event{ID: "$current", RowID: 20, RoomID: testBotRoom, Sender: bot, StateKey: &key, Type: event.StateMSC4391BotCommand.Type, Content: botCommandContent(t, cmd)}
 	setTestMembership(s, bot, event.MembershipJoin)
-	cmd.Description = event.MakeExtensibleText("old")
+	cmd.Description = extev.MakeText("old")
 	old := &database.Event{ID: "$old", RowID: 10, RoomID: testBotRoom, Sender: bot, StateKey: &key, Type: event.StateMSC4391BotCommand.Type, Content: botCommandContent(t, cmd)}
 	s.applySyncComplete(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{testBotRoom: {
 		Events: []*database.Event{current, old}, State: map[event.Type]map[string]database.EventRowID{event.StateMSC4391BotCommand: {key: 20}},

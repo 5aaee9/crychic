@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/event/cmdschema"
+	"maunium.net/go/mautrix/event/extev"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -74,7 +74,7 @@ func TestBotCommandSuggestions(t *testing.T) {
 	a.SetInitialRoom(rid)
 	cmds := []roomstate.BotCommand{
 		testBanCommand(alpha),
-		{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "gif", Description: event.MakeExtensibleText("Find a GIF"),
+		{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "gif", Description: extev.MakeText("Find a GIF"),
 			Parameters: []*cmdschema.Parameter{{Key: "search", Schema: cmdschema.PrimitiveTypeString.Schema()}}}},
 		{Bot: beta, EventContent: &cmdschema.EventContent{Command: "gif"}},
 		{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "rooms add"}},

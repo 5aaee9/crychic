@@ -11,8 +11,8 @@ import (
 	"encoding/json/v2"
 	"slices"
 
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/event/cmdschema"
+	"maunium.net/go/mautrix/event/extev"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -34,7 +34,7 @@ func (c BotCommand) Description() string {
 
 func (c BotCommand) IsBuiltin() bool { return c.Bot == cmdspec.FakeGomuksSender }
 
-func extensibleText(c *event.ExtensibleTextContainer) string {
+func extensibleText(c *extev.TextContainer) string {
 	if c == nil {
 		return ""
 	}

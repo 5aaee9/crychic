@@ -12,7 +12,7 @@ import (
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
 	"golang.org/x/net/html"
-	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/event/extev"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/msc"
@@ -71,17 +71,17 @@ func (s *Service) SetOwnBio(ctx context.Context, bio string) error {
 	// user's image packs expand into data-mx-emoticon <img> tags.
 	packs := s.GetCustomEmojiPacks(ctx, "")
 	rendered := BuildTextContentFull(bio, true, packs, nil)
-	container := &event.ExtensibleTextContainer{Text: make([]event.ExtensibleText, 0, 3)}
+	container := &extev.TextContainer{Text: make([]extev.Text, 0, 3)}
 	if rendered.FormattedBody != "" {
-		container.Text = append(container.Text, event.ExtensibleText{
+		container.Text = append(container.Text, extev.Text{
 			Body:     rendered.FormattedBody,
 			MimeType: "text/html",
 		})
 	}
-	container.Text = append(container.Text, event.ExtensibleText{
+	container.Text = append(container.Text, extev.Text{
 		Body:     rendered.Body,
 		MimeType: "text/plain",
-	}, event.ExtensibleText{
+	}, extev.Text{
 		MimeType: "text/x-gomuks-input",
 		Body:     bio,
 	})

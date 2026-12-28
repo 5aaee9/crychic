@@ -9,8 +9,8 @@ import (
 	"encoding/json/v2"
 	"testing"
 
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/event/cmdschema"
+	"maunium.net/go/mautrix/event/extev"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -27,12 +27,12 @@ func banCommand() *cmdschema.EventContent {
 	return &cmdschema.EventContent{
 		Command: "ban",
 		Parameters: []*cmdschema.Parameter{
-			{Key: "target_room", Schema: cmdschema.PrimitiveTypeRoomID.Schema(), Description: event.MakeExtensibleText("The room ID")},
+			{Key: "target_room", Schema: cmdschema.PrimitiveTypeRoomID.Schema(), Description: extev.MakeText("The room ID")},
 			{Key: "timeout_seconds", Schema: cmdschema.PrimitiveTypeInteger.Schema()},
 			{Key: "apply_to_policy", Schema: cmdschema.PrimitiveTypeBoolean.Schema(), Optional: true},
 			{Key: "target_users", Schema: cmdschema.Array(cmdschema.PrimitiveTypeUserID.Schema())},
 		},
-		Description: event.MakeExtensibleFormattedText("Ban users", "<b>Ban</b> users"),
+		Description: extev.MakeFormattedText("Ban users", "<b>Ban</b> users"),
 	}
 }
 

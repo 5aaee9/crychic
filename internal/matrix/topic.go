@@ -10,6 +10,7 @@ import (
 
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/event/extev"
 
 	"crychic/internal/msc"
 	"crychic/internal/state"
@@ -119,14 +120,14 @@ func BuildTopicEventContent(raw string, packs ...state.CustomEmojiPack) *event.T
 		return &event.TopicEventContent{Topic: ""}
 	}
 	rendered := BuildTextContentFull(trimmed, true, packs, nil)
-	var reps []event.ExtensibleText
+	var reps []extev.Text
 	if body := strings.TrimSpace(rendered.FormattedBody); body != "" {
-		reps = append(reps, event.ExtensibleText{
+		reps = append(reps, extev.Text{
 			MimeType: "text/html",
 			Body:     body,
 		})
 	}
-	reps = append(reps, event.ExtensibleText{
+	reps = append(reps, extev.Text{
 		MimeType: "text/plain",
 		Body:     rendered.Body,
 	})

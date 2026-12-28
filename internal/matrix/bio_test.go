@@ -14,7 +14,7 @@ import (
 	"testing"
 
 	"maunium.net/go/mautrix"
-	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/event/extev"
 )
 
 func TestBiographySharesProfileWithTimeZone(t *testing.T) {
@@ -60,7 +60,7 @@ func TestSetAndClearOwnBio(t *testing.T) {
 	t.Parallel()
 	const prefix = "/_matrix/client/v3/profile/@alice:example.org/"
 	var requests []string
-	var profile map[string]event.ExtensibleTextContainer
+	var profile map[string]extev.TextContainer
 	svc, st := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		requests = append(requests, r.Method+" "+strings.TrimPrefix(r.URL.Path, prefix))
 		if r.URL.Path == prefix+"m.biography" {
