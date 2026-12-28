@@ -2,6 +2,7 @@
   lib,
   stdenvNoCC,
   libarchive,
+  zstd,
   crychic-unwrapped,
   tarball,
 }:
@@ -12,7 +13,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   __structuredAttrs = true;
 
-  nativeBuildInputs = [ libarchive ];
+  nativeBuildInputs = [
+    libarchive
+    zstd
+  ];
   allowedReferences = [ ];
 
   inherit (finalAttrs.passthru) pkginfo;
@@ -45,7 +49,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
     mkdir $out
     LANG=C bsdtar -cnf - "''${owner[@]}" .MTREE "''${files[@]}" \
-      | gzip -9 -n > $out/crychic.pkg.tar.gz
+      | zstd -19 -T4 -q > $out/crychic.pkg.tar.zst
   '';
 
   passthru = {

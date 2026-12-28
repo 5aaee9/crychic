@@ -33,9 +33,9 @@ let
           path = "${target.tarball}/crychic.tar.gz";
         }
         {
-          name = "${unwrapped.releasePrefix}.pkg.tar.gz";
+          name = "${unwrapped.releasePrefix}.pkg.tar.zst";
           updateTarget = "${os}_${arch}:pacman";
-          path = "${target.pacman}/crychic.pkg.tar.gz";
+          path = "${target.pacman}/crychic.pkg.tar.zst";
         }
       ];
       windows = [

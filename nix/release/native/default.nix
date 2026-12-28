@@ -76,8 +76,8 @@ writeShellApplication {
     DEB_ARM64 = "${distribution.aarch64-linux.deb}/crychic.deb";
     RPM_X86_64 = "${distribution.x86_64-linux.rpm}/crychic.rpm";
     RPM_AARCH64 = "${distribution.aarch64-linux.rpm}/crychic.rpm";
-    PACMAN_X86_64 = "${distribution.x86_64-linux.pacman}/crychic.pkg.tar.gz";
-    PACMAN_AARCH64 = "${distribution.aarch64-linux.pacman}/crychic.pkg.tar.gz";
+    PACMAN_X86_64 = "${distribution.x86_64-linux.pacman}/crychic.pkg.tar.zst";
+    PACMAN_AARCH64 = "${distribution.aarch64-linux.pacman}/crychic.pkg.tar.zst";
     IMPORT_SIGNING_KEY = "${../../../scripts/release/import-signing-key.sh}";
   };
   text = builtins.readFile ../../../scripts/release/native-release;

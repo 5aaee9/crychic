@@ -44,8 +44,8 @@ cp "$DEB_AMD64" "apt/pool/crychic-$build-amd64.deb"
 cp "$DEB_ARM64" "apt/pool/crychic-$build-arm64.deb"
 install -m644 "$RPM_X86_64" "rpm/packages/crychic-$build.x86_64.rpm"
 install -m644 "$RPM_AARCH64" "rpm/packages/crychic-$build.aarch64.rpm"
-install -m644 "$PACMAN_X86_64" "arch/x86_64/crychic-$ARCH_VERSION-1-x86_64.pkg.tar.gz"
-install -m644 "$PACMAN_AARCH64" "arch/aarch64/crychic-$ARCH_VERSION-1-aarch64.pkg.tar.gz"
+install -m644 "$PACMAN_X86_64" "arch/x86_64/crychic-$ARCH_VERSION-1-x86_64.pkg.tar.zst"
+install -m644 "$PACMAN_AARCH64" "arch/aarch64/crychic-$ARCH_VERSION-1-aarch64.pkg.tar.zst"
 mkdir scoop slackware xbps
 cp "$REPOSITORIES/crychic.json" scoop/
 if [[ $branch == canary ]]; then cp "$REPOSITORIES"/*.exe scoop/; fi
@@ -134,11 +134,11 @@ createrepo_c rpm
 gpg --batch -u "$key" --armor --detach-sign rpm/repodata/repomd.xml
 gpg --verify rpm/repodata/repomd.xml.asc rpm/repodata/repomd.xml
 for cpu in x86_64 aarch64; do
-  for file in "arch/$cpu"/*.pkg.tar.gz; do
+  for file in "arch/$cpu"/*.pkg.tar.zst; do
     gpg --batch -u "$key" --detach-sign -o "$file.sig" "$file"
   done
   # R2 has no symlinks, so the database names repo-add links are uploaded as files.
-  repo-add --sign --key "$key" "arch/$cpu/crychic.db.tar.gz" "arch/$cpu"/*.pkg.tar.gz
+  repo-add --sign --key "$key" "arch/$cpu/crychic.db.tar.gz" "arch/$cpu"/*.pkg.tar.zst
   for db in db files; do
     for ext in '' .sig; do
       rm "arch/$cpu/crychic.$db$ext"
