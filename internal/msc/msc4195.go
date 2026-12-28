@@ -3,14 +3,18 @@
 
 package msc
 
-import "crychic/internal/spec"
+import (
+	"maunium.net/go/mautrix/event"
+
+	"crychic/internal/spec"
+)
 
 var MSC4195 = register(Proposal{Number: 4195, Title: "LiveKit transport for MatrixRTC", Status: Accepted}).amends(spec.MatrixRTC)
 
 var (
 	// LiveKitTransport is the transport type of a LiveKit SFU. Crychic still
 	// reads the unstable form, which compat(element-call) publishes.
-	LiveKitTransport = MSC4195.define(Name{Stable: "m.livekit", Unstable: "livekit", Write: WriteStable})
+	LiveKitTransport = MSC4195.define(Name{Stable: event.RTCTransportLivekit, Unstable: "livekit", Write: WriteStable})
 	// LiveKitEndpoint is the unstable endpoint prefix.
 	LiveKitEndpoint = MSC4195.define(Name{Unstable: "io.element.msc4195"})
 	// LiveKitStableFeature is the /versions flag of the stable endpoints. The
