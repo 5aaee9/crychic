@@ -185,6 +185,56 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	translateMenuOpen := core.NewSignal(cx, false)
 	cx.Cleanup(cs.cancelDraftTranslation)
 	isFileDragging := func() bool { return a.fileDragOver != nil && a.fileDragOver.Get() }
+	composerBannerMask := func() uint16 {
+		var m uint16
+		if isFileDragging() {
+			m |= 1 << 0
+		}
+		if cs.replyTo.Get() != nil {
+			m |= 1 << 1
+		}
+		if cs.editing.Get() != nil {
+			m |= 1 << 2
+		}
+		if cs.commandWarning.Get() != nil {
+			m |= 1 << 3
+		}
+		if cs.emoteChoice.Get() != nil {
+			m |= 1 << 4
+		}
+		if cs.voiceNow().active() {
+			m |= 1 << 5
+		}
+		if orig := cs.translationOriginal.Get(); orig != "" && cs.text.GetUntracked() != "" && cs.text.GetUntracked() != orig {
+			m |= 1 << 6
+		}
+		if len(a.roomUploadIDs(a.composerTargetOf(cs))) > 0 {
+			m |= 1 << 7
+		}
+		if len(a.scheduledFor(a.selectedRoom.Get(), cs.threadRoot())) > 0 {
+			m |= 1 << 8
+		}
+		return m
+	}
+	prevBannerMask := core.Untracked(cx, composerBannerMask)
+	prevBannerRoom := core.Untracked(cx, a.selectedRoom.Get)
+	cx.Effect(func() {
+		mask := composerBannerMask()
+		room := a.selectedRoom.Get()
+		cx.Untrack(func() {
+			changed := mask != prevBannerMask
+			sameRoom := room == prevBannerRoom
+			prevBannerMask = mask
+			prevBannerRoom = room
+			if !changed || !sameRoom || cx.Env().ReduceMotion() {
+				return
+			}
+			if cs.emojiPanel != nil && cs.emojiPanel.closing.GetUntracked() {
+				return
+			}
+			cx.AnimateLayout(motionSurfaceLayoutAnim())
+		})
+	})
 	cx.Effect(func() {
 		if cs.replyTo.Get() != nil || cs.editing.Get() != nil {
 			cx.Post(func() {

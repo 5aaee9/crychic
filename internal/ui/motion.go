@@ -129,6 +129,25 @@ func motionPaneLayoutAnim() core.LayoutAnimation {
 	return core.LayoutAnimation{Update: &tr}
 }
 
+func motionSurfaceLayoutAnim() core.LayoutAnimation {
+	create := core.LayoutTransition{
+		Curve:    core.LayoutEaseOut,
+		Property: core.LayoutOpacity,
+		Duration: motionQuick,
+	}
+	update := motionLayoutSpring(180 * time.Millisecond)
+	del := core.LayoutTransition{
+		Curve:    core.LayoutEaseOut,
+		Property: core.LayoutOpacity,
+		Duration: motionPopover,
+	}
+	return core.LayoutAnimation{
+		Create: &create,
+		Update: &update,
+		Delete: &del,
+	}
+}
+
 // animateLayoutOnToggle schedules anim when active() changes with guard()
 // unchanged, avoiding layout animations across room or breakpoint switches.
 func animateLayoutOnToggle[K comparable](cx *core.Scope, active func() bool, guard func() K, anim func() core.LayoutAnimation) {

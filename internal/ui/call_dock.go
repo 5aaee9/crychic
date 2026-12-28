@@ -30,20 +30,22 @@ func primaryDockStream(st state.ActiveCall) (state.CallStream, bool) {
 // collapsed, or when a call fails.
 func (a *App) callBar(cx *core.Scope) core.Node {
 	failed := func() bool { return a.activeCall.Get().Phase == state.CallFailed }
+	visible := func() bool {
+		st := a.activeCall.Get()
+		if !st.Active() && st.Phase != state.CallFailed {
+			return false
+		}
+		if a.isSinglePane() {
+			return a.activePane.Get() != paneChat
+		}
+		if st.Active() && a.selectedInvite.Get() == "" && a.callStageVisible(a.selectedRoom.Get()) {
+			return false
+		}
+		return true
+	}
+	animateLayoutOnToggle(cx, visible, a.dockLayoutGuard, motionSurfaceLayoutAnim)
 	return core.Show{
-		When: func() bool {
-			st := a.activeCall.Get()
-			if !st.Active() && st.Phase != state.CallFailed {
-				return false
-			}
-			if a.isSinglePane() {
-				return a.activePane.Get() != paneChat
-			}
-			if st.Active() && a.selectedInvite.Get() == "" && a.callStageVisible(a.selectedRoom.Get()) {
-				return false
-			}
-			return true
-		},
+		When: visible,
 		Then: func(cx *core.Scope) core.Node {
 			return core.Show{
 				When: a.isSinglePane,
@@ -58,17 +60,19 @@ func (a *App) callBar(cx *core.Scope) core.Node {
 // browsing another room or when the active room's call stage is collapsed.
 func (a *App) compactChatCallBar(cx *core.Scope) core.Node {
 	failed := func() bool { return a.activeCall.Get().Phase == state.CallFailed }
+	visible := func() bool {
+		if !a.isSinglePane() || a.activePane.Get() != paneChat {
+			return false
+		}
+		st := a.activeCall.Get()
+		if !st.Active() && st.Phase != state.CallFailed {
+			return false
+		}
+		return !a.callStageVisible(a.selectedRoom.Get())
+	}
+	animateLayoutOnToggle(cx, visible, a.dockLayoutGuard, motionSurfaceLayoutAnim)
 	return core.Show{
-		When: func() bool {
-			if !a.isSinglePane() || a.activePane.Get() != paneChat {
-				return false
-			}
-			st := a.activeCall.Get()
-			if !st.Active() && st.Phase != state.CallFailed {
-				return false
-			}
-			return !a.callStageVisible(a.selectedRoom.Get())
-		},
+		When: visible,
 		Then: func(cx *core.Scope) core.Node { return a.compactCallStrip(cx, failed) },
 	}
 }

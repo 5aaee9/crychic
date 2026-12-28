@@ -52,8 +52,10 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Node {
 		return nil
 	}
 	previewAt := func() *state.LinkPreview { return matrix.LinkPreviewState(cs.linkPreview()) }
+	visible := func() bool { return previewAt() != nil }
+	animateLayoutOnToggle(cx, visible, a.selectedRoom.Get, motionSurfaceLayoutAnim)
 	return core.Show{
-		When: func() bool { return previewAt() != nil },
+		When: visible,
 		Then: func(cx *core.Scope) core.Node {
 			summary := a.linkPreviewSummary(previewAt, func() bool { return true }, func(pt core.Points) core.Points { return pt })
 			dismiss := core.View{
