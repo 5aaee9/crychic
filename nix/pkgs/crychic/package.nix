@@ -4,7 +4,7 @@
   runtimeShell,
   crychic-unwrapped,
   crychic-app,
-  makeWrapper,
+  wrapGAppsHook4,
   gtk4,
   libadwaita,
   graphene,
@@ -42,7 +42,20 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   __structuredAttrs = true;
 
-  nativeBuildInputs = lib.optionals stdenvNoCC.hostPlatform.isLinux [ makeWrapper ];
+  nativeBuildInputs = lib.optionals stdenvNoCC.hostPlatform.isLinux [
+    wrapGAppsHook4
+    libglycin.setupHook
+  ];
+
+  # What wrapGAppsHook4 and the hooks of these packages add to the wrapper:
+  # GTK's schemas, glycin's loaders and the GStreamer plug-ins.
+  buildInputs = lib.optionals stdenvNoCC.hostPlatform.isLinux (
+    [
+      gtk4
+      glycin-loaders
+    ]
+    ++ finalAttrs.passthru.gstPlugins
+  );
 
   dontUnpack = true;
   dontConfigure = true;
@@ -56,13 +69,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   ''
   + lib.optionalString stdenvNoCC.hostPlatform.isLinux ''
     ${(finalAttrs.passthru.unwrapped.linuxFiles finalAttrs.passthru.unwrapped.appID).installDesktopFiles "$out"}
-    makeWrapper ${lib.getExe finalAttrs.passthru.unwrapped} $out/bin/crychic \
-      --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath finalAttrs.passthru.runtimeLibs}" \
-      --prefix XDG_DATA_DIRS : "${finalAttrs.passthru.gsettingsPath}" \
-      --prefix XDG_DATA_DIRS : "${finalAttrs.passthru.glycinDataPath}" \
-      --prefix GST_PLUGIN_SYSTEM_PATH_1_0 : "${
-        lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" finalAttrs.passthru.gstPlugins
-      }"
+    mkdir -p $out/bin
+    ln -s ${lib.getExe finalAttrs.passthru.unwrapped} $out/bin/crychic
   ''
   + lib.optionalString stdenvNoCC.hostPlatform.isDarwin ''
     mkdir -p $out/Applications $out/bin
@@ -73,6 +81,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   ''
   + ''
     runHook postInstall
+  '';
+
+  preFixup = lib.optionalString stdenvNoCC.hostPlatform.isLinux ''
+    gappsWrapperArgs+=(--prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath finalAttrs.passthru.runtimeLibs}")
   '';
 
   passthru = {
