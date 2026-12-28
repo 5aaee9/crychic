@@ -271,6 +271,9 @@ func (m *fakeASRModel) Close()                         { m.closed.Store(true) }
 func (m *fakeASRModel) NewFile(lang string, _ uint32) (asrFileBackend, error) {
 	return &fakeFileSession{lang: lang}, nil
 }
+func (m *fakeASRModel) NewSession(lang string, _ uint32, _ bool) (asrSessionBackend, error) {
+	return &fakeLiveSession{lang: lang}, nil
+}
 
 type fakeLIDModel struct {
 	lang   string

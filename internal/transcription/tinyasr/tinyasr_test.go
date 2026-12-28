@@ -88,3 +88,42 @@ func TestNativeLibraryVersionAndErrorHandling(t *testing.T) {
 		t.Fatal("LoadLID accepted invalid file, want error")
 	}
 }
+
+func TestSessionEventsApplyAndFormat(t *testing.T) {
+	t.Parallel()
+	raw := `[
+		{"type":"partial","open":[{"text":"你","start":0.1,"end":0.2}],"tail":[{"text":"好","start":0.2,"end":0.3,"join":true}]},
+		{"type":"commit","words":[{"text":"你好，","start":0.1,"end":0.4}]},
+		{"type":"partial","open":[{"text":"世","start":0.5,"end":0.6,"join":true}],"tail":[{"text":"界","start":0.6,"end":0.7,"join":true}]}
+	]`
+	events, err := parseSessionEvents(raw)
+	if err != nil {
+		t.Fatalf("parseSessionEvents: %v", err)
+	}
+	var committed, partial []Word
+	if !ApplySessionEvents(&committed, &partial, events) {
+		t.Fatal("expected ApplySessionEvents to report change")
+	}
+	if got := FormatWords(committed); got != "你好，" {
+		t.Fatalf("committed = %q, want 你好，", got)
+	}
+	if got := FormatSessionWords(committed, partial); got != "你好，世界" {
+		t.Fatalf("full = %q, want 你好，世界", got)
+	}
+
+	replaceRaw := `[{"type":"replace","words":[{"text":"你好，","start":0.1,"end":0.4},{"text":"\n\n","join":true},{"text":"世界。","start":0.5,"end":0.8}]}]`
+	replaceEvents, err := parseSessionEvents(replaceRaw)
+	if err != nil {
+		t.Fatalf("parseSessionEvents(replace): %v", err)
+	}
+	if !ApplySessionEvents(&committed, &partial, replaceEvents) {
+		t.Fatal("expected replace to report change")
+	}
+	if len(partial) != 0 {
+		t.Fatalf("partial after replace = %v, want empty", partial)
+	}
+	if got := FormatSessionWords(committed, partial); got != "你好，\n\n世界。" {
+		t.Fatalf("replaced = %q, want paragraph text", got)
+	}
+}
+

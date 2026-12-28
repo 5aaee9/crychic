@@ -33,10 +33,19 @@ type asrFileBackend interface {
 	Close()
 }
 
+type asrSessionBackend interface {
+	SetContext(title, description, caption string, score float32)
+	Push(pcm []float32) ([]tinyasr.SessionEvent, error)
+	Finish() ([]tinyasr.SessionEvent, error)
+	Language() string
+	Close()
+}
+
 type asrModelBackend interface {
 	SetThreads(threads int)
 	SetParagraphModel(paraPath string) error
 	NewFile(lang string, beam uint32) (asrFileBackend, error)
+	NewSession(lang string, beam uint32, lowCPU bool) (asrSessionBackend, error)
 	Close()
 }
 
@@ -57,6 +66,9 @@ func (n *nativeASRModel) SetParagraphModel(paraPath string) error {
 func (n *nativeASRModel) Close() { n.m.Close() }
 func (n *nativeASRModel) NewFile(lang string, beam uint32) (asrFileBackend, error) {
 	return n.m.NewFile(lang, beam)
+}
+func (n *nativeASRModel) NewSession(lang string, beam uint32, lowCPU bool) (asrSessionBackend, error) {
+	return n.m.NewSession(lang, beam, lowCPU)
 }
 
 // RuntimeConfig configures the lazy in-process TinyASR Runtime.

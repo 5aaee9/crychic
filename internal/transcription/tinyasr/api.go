@@ -15,9 +15,16 @@ var (
 	fnTinyasrSetParaFile    func(m uintptr, paraPath *byte, errBuf *byte, errLen uintptr) int32
 	fnTinyasrFree           func(m uintptr)
 	fnTinyasrSetThreads     func(m uintptr, threads uint32)
-	fnTinyasrLangCount      func(m uintptr) uint32
-	fnTinyasrLang           func(m uintptr, i uint32) *byte
-	fnTinyasrFileNew        func(m uintptr, lang *byte, beam uint32, errBuf *byte, errLen uintptr) uintptr
+	fnTinyasrChunkMS           func(m uintptr) uint32
+	fnTinyasrLangCount         func(m uintptr) uint32
+	fnTinyasrLang              func(m uintptr, i uint32) *byte
+	fnTinyasrSessionNew        func(m uintptr, lang *byte, clock uintptr, beam uint32, lowCPU int32, errBuf *byte, errLen uintptr) uintptr
+	fnTinyasrSessionPush       func(s uintptr, pcm *float32, n uintptr) *byte
+	fnTinyasrSessionFinish     func(s uintptr) *byte
+	fnTinyasrSessionLang       func(s uintptr) *byte
+	fnTinyasrSessionSetContext func(s uintptr, title, description, caption *byte, score float32)
+	fnTinyasrSessionFree       func(s uintptr)
+	fnTinyasrFileNew           func(m uintptr, lang *byte, beam uint32, errBuf *byte, errLen uintptr) uintptr
 	fnTinyasrFileSetContext func(f uintptr, title, description, caption *byte, score float32)
 	fnTinyasrFilePush       func(f uintptr, pcm *float32, n uintptr)
 	fnTinyasrFileFinish     func(f uintptr)
@@ -42,8 +49,15 @@ var symbols = []symSpec{
 	{"tinyasr_set_para_file", &fnTinyasrSetParaFile},
 	{"tinyasr_free", &fnTinyasrFree},
 	{"tinyasr_set_threads", &fnTinyasrSetThreads},
+	{"tinyasr_chunk_ms", &fnTinyasrChunkMS},
 	{"tinyasr_lang_count", &fnTinyasrLangCount},
 	{"tinyasr_lang", &fnTinyasrLang},
+	{"tinyasr_session_new", &fnTinyasrSessionNew},
+	{"tinyasr_session_push", &fnTinyasrSessionPush},
+	{"tinyasr_session_finish", &fnTinyasrSessionFinish},
+	{"tinyasr_session_lang", &fnTinyasrSessionLang},
+	{"tinyasr_session_set_context", &fnTinyasrSessionSetContext},
+	{"tinyasr_session_free", &fnTinyasrSessionFree},
 	{"tinyasr_file_new", &fnTinyasrFileNew},
 	{"tinyasr_file_set_context", &fnTinyasrFileSetContext},
 	{"tinyasr_file_push", &fnTinyasrFilePush},
