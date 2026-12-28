@@ -296,8 +296,7 @@ func TestServerDetailsOpensImmediatelyWhileLoading(t *testing.T) {
 	if len(app.Query("id:server-details-loading")) != 0 {
 		t.Fatal("server details must not render a blocking loading overlay")
 	}
-	app.Find("role:dialog")
-	requireTexts(t, app, "remote.org")
+	app.Find(`role:dialog >> text:"remote.org"`)
 
 	close(gate)
 	waitUntil(t, app, "remote server details loaded", func() bool {
