@@ -21,6 +21,8 @@ type mediaFetchResult struct {
 	status   int
 	noStore  bool
 	backoff  time.Duration
+	// hasRetryAfter is set when a 429 response carried a valid Retry-After header.
+	hasRetryAfter bool
 	// network is set when the connection failed rather than the server
 	// answering, so the failure may pass once the connection returns.
 	network bool
@@ -57,9 +59,12 @@ func (m *Manager) fetchMediaURL(ctx context.Context, client *http.Client, reqURL
 		defer func() { _ = resp.Body.Close() }()
 
 		if resp.StatusCode != http.StatusOK {
+			ra := resp.Header.Get("Retry-After")
+			_, hasRA := parseRetryAfter(ra)
 			return mediaFetchResult{
-				status:  resp.StatusCode,
-				backoff: backoffForHTTPStatus(resp.StatusCode, resp.Header.Get("Retry-After")),
+				status:        resp.StatusCode,
+				backoff:       backoffForHTTPStatus(resp.StatusCode, ra),
+				hasRetryAfter: resp.StatusCode == http.StatusTooManyRequests && hasRA,
 			}
 		}
 
@@ -137,44 +142,91 @@ func (f failedFetch) error() error {
 	return ErrMediaBackoff
 }
 
+func transientRetryDelay(attempts int) time.Duration {
+	if attempts <= 1 {
+		return transientRetryBackoffs[0]
+	}
+	idx := attempts - 1
+	if idx >= len(transientRetryBackoffs) {
+		idx = len(transientRetryBackoffs) - 1
+	}
+	return transientRetryBackoffs[idx]
+}
+
 func (m *Manager) markFailed(key string, backoff time.Duration) {
-	m.setFailed(key, backoff, nil, false)
+	m.setFailed(key, backoff, nil, false, false)
 }
 
 func (m *Manager) markFailedWithErr(key string, backoff time.Duration, err error) {
-	m.setFailed(key, backoff, err, false)
+	m.setFailed(key, backoff, err, false, false)
 }
 
 // markNetworkFailed records a failure of the connection itself, which
 // ClearTransientFailures drops once the connection returns.
 func (m *Manager) markNetworkFailed(key string, backoff time.Duration) {
-	m.setFailed(key, backoff, nil, true)
+	m.setFailed(key, backoff, nil, true, true)
 }
 
-func (m *Manager) setFailed(key string, backoff time.Duration, err error, transient bool) {
+// recordDownloadFailure classifies an empty media download result and records
+// an escalating backoff for recoverable failures (network errors, 5xx, 429).
+func (m *Manager) recordDownloadFailure(key string, res mediaFetchResult) {
+	switch {
+	case res.network || (res.status >= http.StatusInternalServerError && res.status <= 599):
+		attempts := m.nextFailAttempt(key)
+		m.setFailed(key, transientRetryDelay(attempts), nil, true, true)
+	case res.status == http.StatusTooManyRequests:
+		attempts := m.nextFailAttempt(key)
+		delay := transientRetryDelay(attempts)
+		if res.hasRetryAfter && res.backoff > 0 {
+			delay = res.backoff
+		}
+		m.setFailed(key, delay, nil, false, true)
+	case res.status == http.StatusNotFound || res.status == http.StatusGone || res.status == http.StatusForbidden || res.status == http.StatusBadRequest:
+		m.setFailed(key, permanentBackoff, nil, false, false)
+	default:
+		m.setFailed(key, res.backoff, nil, false, false)
+	}
+}
+
+func (m *Manager) nextFailAttempt(key string) int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.failAttempts == nil {
+		m.failAttempts = make(map[string]int)
+	}
+	if len(m.failAttempts) >= maxFailedEntries {
+		clear(m.failAttempts)
+	}
+	m.failAttempts[key]++
+	return m.failAttempts[key]
+}
+
+func (m *Manager) setFailed(key string, backoff time.Duration, err error, transient, retryable bool) {
 	if backoff <= 0 {
 		backoff = transientBackoff
 	}
 	now := time.Now()
 	m.mu.Lock()
 	if len(m.failed) >= maxFailedEntries {
-		// Prune expired entries first; if still at cap, clear oldest half.
+		// Prune expired entries first; if still at cap, clear the table.
 		for k, v := range m.failed {
 			if now.After(v.retryAfter) {
 				delete(m.failed, k)
+				delete(m.failAttempts, k)
 			}
 		}
 		if len(m.failed) >= maxFailedEntries {
 			clear(m.failed)
+			clear(m.failAttempts)
 		}
 	}
-	m.failed[key] = failedFetch{retryAfter: now.Add(backoff), err: err, transient: transient}
+	m.failed[key] = failedFetch{retryAfter: now.Add(backoff), err: err, transient: transient, retryable: retryable}
 	m.mu.Unlock()
 }
 
 // ClearTransientFailures lets media that failed for a passing reason load
 // again at once. The connection calls it when it recovers, so pictures that
-// failed while offline do not wait out their backoff once it is back.
+// failed while offline or hit a transient 5xx do not wait out their backoff.
 func (m *Manager) ClearTransientFailures() {
 	if m == nil {
 		return
@@ -183,6 +235,7 @@ func (m *Manager) ClearTransientFailures() {
 	for k, v := range m.failed {
 		if v.transient {
 			delete(m.failed, k)
+			delete(m.failAttempts, k)
 		}
 	}
 	m.mu.Unlock()

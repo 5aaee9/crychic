@@ -37,9 +37,20 @@ const (
 	// few large pictures cannot hold several such buffers at once.
 	largeDecodePixels = 4096 * 4096
 
+	thumbnailAttemptTimeout = 10 * time.Second
+
 	transientBackoff = 2 * time.Minute
 	permanentBackoff = 15 * time.Minute
 )
+
+// transientRetryBackoffs escalates the wait after recoverable media fetch
+// failures (connection errors, timeouts, 5xx, and 429 without Retry-After).
+var transientRetryBackoffs = []time.Duration{
+	2 * time.Second,
+	8 * time.Second,
+	30 * time.Second,
+	transientBackoff,
+}
 
 // Image is media ready to show: the bytes of an animated GIF, WebP or
 // APNG for native playback, the source of an SVG document for the UI to
@@ -71,9 +82,11 @@ func (mi *Image) memBytes() int64 {
 type failedFetch struct {
 	retryAfter time.Time
 	err        error
-	// transient is set when the connection failed, so the failure may pass
-	// once it returns. Server answers such as 429 or 5xx keep their backoff.
+	// transient is set when the failure may pass once the connection returns
+	// (connection errors and 5xx server errors).
 	transient bool
+	// retryable allows bounded automatic UI retry once retryAfter expires.
+	retryable bool
 }
 
 // Manager fetches and caches MXC avatars and inline images in a strictly
@@ -116,6 +129,7 @@ type Manager struct {
 	// range requests (servesRanges).
 	rangeSupport sync.Map
 	failed       map[string]failedFetch
+	failAttempts map[string]int
 	extAttempts  map[string]int
 	// watchers hears the download progress of each in-flight key.
 	watchers map[string][]*progressWatcher
@@ -152,6 +166,7 @@ func NewWithRouter(client Session, cacheStore *cache.Store, r *netproxy.Router) 
 		largeDecodeSem: make(chan struct{}, 1),
 		mem:            newMemPool(maxMemoryItems, maxMemoryBytes),
 		failed:         make(map[string]failedFetch),
+		failAttempts:   make(map[string]int),
 		extAttempts:    make(map[string]int),
 		watchers:       make(map[string][]*progressWatcher),
 	}
@@ -175,6 +190,21 @@ func (m *Manager) Clients() []*http.Client {
 type Session interface {
 	Session() (baseURL, token string, ok bool)
 	UploadMedia(ctx context.Context, req *mautrix.ReqUploadMedia) (*mautrix.RespMediaUpload, error)
+}
+
+type staticSession struct{ baseURL, token string }
+
+func (s staticSession) Session() (string, string, bool) {
+	return s.baseURL, s.token, s.baseURL != "" && s.token != ""
+}
+
+func (staticSession) UploadMedia(context.Context, *mautrix.ReqUploadMedia) (*mautrix.RespMediaUpload, error) {
+	return nil, errors.New("uploads unavailable")
+}
+
+// ReadOnlySession returns a Session backed by a fixed homeserver URL and token.
+func ReadOnlySession(baseURL, token string) Session {
+	return staticSession{baseURL: baseURL, token: token}
 }
 
 // TokenRefresher is optionally implemented by Session when access tokens can

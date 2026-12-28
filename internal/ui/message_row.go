@@ -1361,6 +1361,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					if !shown() {
 						return locales.MediaShowHidden(cx)
 					}
+					if picture.Failed() {
+						return locales.CommonRetry(cx)
+					}
 					m := msgAt()
 					switch {
 					case m != nil && m.IsSticker:
@@ -1377,6 +1380,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					}
 					if !a.mediaShown(m) {
 						a.revealMedia(m)
+						return
+					}
+					if picture.Failed() {
+						picture.Retry()
 						return
 					}
 					a.openLightboxFrom(cx, lightboxTargetFromMessage(m), &mediaRef, 0, uiPt(inlineMediaRadius))
@@ -1622,11 +1629,18 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							if !shown() {
 								return locales.MediaShowHidden(cx)
 							}
+							if picture.Failed() {
+								return locales.CommonRetry(cx)
+							}
 							return locales.MsgLocationOpenMapLabel(cx, title())
 						},
 						OnPress: func(core.PressEvent) {
 							if m := msgAt(); !a.mediaShown(m) {
 								a.revealMedia(m)
+								return
+							}
+							if picture.Failed() {
+								picture.Retry()
 								return
 							}
 							openMap()

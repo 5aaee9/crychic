@@ -177,3 +177,69 @@ func TestFetchEncryptedInlineFallsBackToFullImageWhenThumbFails(t *testing.T) {
 		t.Fatalf("Peek(ref) = %v, want cached fallback %v", got, mi)
 	}
 }
+
+func TestEscalatingTransientBackoffAndClearFailure(t *testing.T) {
+	t.Parallel()
+	var status atomic.Int32
+	status.Store(http.StatusBadGateway)
+	var hits atomic.Int32
+	pngBytes := encodeTestPNG(t, 4, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if code := int(status.Load()); code != http.StatusOK {
+			w.WriteHeader(code)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngBytes)
+	}))
+	defer srv.Close()
+
+	sess := &refreshingMediaSession{baseURL: srv.URL}
+	sess.token.Store("token")
+	mm := New(sess, nil)
+	ref := Ref{MXC: "mxc://example.org/flaky", MIME: "image/png", Use: Inline, Size: InlineImageMaxEdge}
+	key := ref.request().memKey
+
+	if _, err := mm.Fetch(context.Background(), ref); err == nil {
+		t.Fatal("expected 502 fetch to fail")
+	}
+	wait1, ok := mm.RetryAfter(ref)
+	if !ok || wait1 <= 0 || wait1 > transientRetryBackoffs[0] {
+		t.Fatalf("first RetryAfter = (%v, %v), want (0, %v]", wait1, ok, transientRetryBackoffs[0])
+	}
+
+	// Expire first backoff -> second failure escalates to transientRetryBackoffs[1].
+	mm.mu.Lock()
+	f := mm.failed[key]
+	f.retryAfter = time.Now().Add(-time.Second)
+	mm.failed[key] = f
+	mm.mu.Unlock()
+	if _, err := mm.Fetch(context.Background(), ref); err == nil {
+		t.Fatal("expected second 502 fetch to fail")
+	}
+	wait2, ok := mm.RetryAfter(ref)
+	if !ok || wait2 <= transientRetryBackoffs[0] || wait2 > transientRetryBackoffs[1] {
+		t.Fatalf("second RetryAfter = (%v, %v), want (%v, %v]", wait2, ok, transientRetryBackoffs[0], transientRetryBackoffs[1])
+	}
+
+	// Connection recovery clears 5xx transient failures and resets attempts.
+	mm.ClearTransientFailures()
+	if _, ok := mm.RetryAfter(ref); ok {
+		t.Fatal("5xx failure survived ClearTransientFailures")
+	}
+	// Permanent 404 is not auto-retried, but explicit ClearFailure retries immediately.
+	status.Store(http.StatusNotFound)
+	if _, err := mm.Fetch(context.Background(), ref); err == nil {
+		t.Fatal("expected 404 fetch to fail")
+	}
+	if _, ok := mm.RetryAfter(ref); ok {
+		t.Fatal("404 should not report retryable")
+	}
+	status.Store(http.StatusOK)
+	mm.ClearFailure(ref)
+	mi, err := mm.Fetch(context.Background(), ref)
+	if err != nil || mi == nil || !bytes.Equal(mi.Still, pngBytes) {
+		t.Fatalf("Fetch after ClearFailure = (%+v, %v), want PNG", mi, err)
+	}
+}

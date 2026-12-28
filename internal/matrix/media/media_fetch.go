@@ -76,6 +76,53 @@ func (m *Manager) fetchWithWatcher(ctx context.Context, req mediaRequest, onProg
 	return m.fetch(ctx, req)
 }
 
+// RetryAfter reports whether ref's last failure is eligible for automatic
+// retry and how long callers should wait before trying again.
+func (m *Manager) RetryAfter(ref Ref) (time.Duration, bool) {
+	if m == nil || ref.MXC == "" {
+		return 0, false
+	}
+	req := ref.request()
+	fb, hasFB := ref.fallbackRequest()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if hasFB {
+		if fail, ok := m.failed[fb.memKey]; ok {
+			if !fail.retryable {
+				return 0, false
+			}
+			return max(time.Duration(0), time.Until(fail.retryAfter)), true
+		}
+	}
+	fail, ok := m.failed[req.memKey]
+	if !ok || !fail.retryable {
+		return 0, false
+	}
+	return max(time.Duration(0), time.Until(fail.retryAfter)), true
+}
+
+// ClearFailure drops any negative-cache backoff and attempt history for ref
+// so an explicit retry fetches from the cache or homeserver at once.
+func (m *Manager) ClearFailure(ref Ref) {
+	if m == nil || ref.MXC == "" {
+		return
+	}
+	req := ref.request()
+	fb, hasFB := ref.fallbackRequest()
+	m.mu.Lock()
+	delete(m.failed, req.memKey)
+	delete(m.failAttempts, req.memKey)
+	if hasFB {
+		delete(m.failed, fb.memKey)
+		delete(m.failAttempts, fb.memKey)
+	}
+	m.mu.Unlock()
+	m.group.Forget(req.memKey)
+	if hasFB {
+		m.group.Forget(fb.memKey)
+	}
+}
+
 // InvalidateOriginal clears any negative-cache backoff, in-flight deduplication,
 // and disk-cached original bytes for mxc so the next Original fetch
 // requests a fresh copy from the homeserver.
@@ -86,6 +133,7 @@ func (m *Manager) InvalidateOriginal(ctx context.Context, mxc id.ContentURIStrin
 	req := originalRequest(mxc, encFile)
 	m.mu.Lock()
 	delete(m.failed, req.memKey)
+	delete(m.failAttempts, req.memKey)
 	m.mu.Unlock()
 	m.group.Forget(req.memKey)
 	if m.cache != nil {
@@ -142,8 +190,15 @@ func (m *Manager) fetch(ctx context.Context, req mediaRequest) (*Image, error) {
 		ctx, cancel := context.WithTimeout(context.Background(), req.timeout)
 		defer cancel()
 		mi, err := m.load(ctx, req)
-		if err == nil && req.keep {
-			m.storeMem(req.memKey, mi)
+		if err == nil {
+			if req.keep {
+				m.storeMem(req.memKey, mi)
+			} else {
+				m.mu.Lock()
+				delete(m.failed, req.memKey)
+				delete(m.failAttempts, req.memKey)
+				m.mu.Unlock()
+			}
 		}
 		return mi, err
 	})
@@ -194,11 +249,7 @@ func (m *Manager) load(ctx context.Context, req mediaRequest) (*Image, error) {
 
 	res := m.download(ctx, baseURL, token, parsed, req)
 	if len(res.data) == 0 {
-		if res.network {
-			m.markNetworkFailed(req.memKey, res.backoff)
-		} else {
-			m.markFailed(req.memKey, res.backoff)
-		}
+		m.recordDownloadFailure(req.memKey, res)
 		return nil, fmt.Errorf("empty media response (HTTP %d)", res.status)
 	}
 	if req.encFile != nil {
@@ -337,11 +388,16 @@ func (m *Manager) download(ctx context.Context, baseURL, token string, parsed id
 		method = "crop"
 	}
 	thumbURL := fmt.Sprintf("%s?width=%d&height=%d&method=%s", mediaEndpoint(baseURL, "thumbnail", parsed), req.maxEdge, req.maxEdge, method)
-	res := m.fetchMediaURL(ctx, client, thumbURL, token, req.maxBytes, 0, progress)
+	thumbCtx, thumbCancel := ctx, func() {}
+	if !req.small {
+		thumbCtx, thumbCancel = context.WithTimeout(ctx, thumbnailAttemptTimeout)
+	}
+	res := m.fetchMediaURL(thumbCtx, client, thumbURL, token, req.maxBytes, 0, progress)
+	thumbCancel()
 	if len(res.data) > 0 {
 		return res
 	}
-	if !downloadAfterThumbnail(res.status) {
+	if ctx.Err() != nil || !downloadAfterThumbnail(res.status) {
 		return res
 	}
 	return m.fetchMediaURL(ctx, client, dlURL, token, req.maxBytes, 0, progress)

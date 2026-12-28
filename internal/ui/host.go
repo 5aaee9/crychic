@@ -146,8 +146,8 @@ func (a *App) NotifyStateChanged() {
 		if a.previewURLEnabled != nil {
 			a.previewURLEnabled.Set(a.serverCapabilities().PreviewURLEnabled)
 		}
-		if a.mediaRetryGen != nil && a.matrix != nil && a.matrix.Media() != nil {
-			if gen := a.matrix.Media().RetryGeneration(); gen != a.mediaRetryGen.GetUntracked() {
+		if mgr := a.mediaManager(); a.mediaRetryGen != nil && mgr != nil {
+			if gen := mgr.RetryGeneration(); gen != a.mediaRetryGen.GetUntracked() {
 				a.mediaRetryGen.Set(gen)
 			}
 		}

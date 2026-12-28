@@ -8,7 +8,6 @@ import (
 	"math"
 	"strings"
 	"sync"
-	"time"
 
 	"crychic/internal/matrix/media"
 
@@ -402,20 +401,6 @@ func (a *App) profileBannerImage(cx *core.Scope, banner func() id.ContentURIStri
 	img := a.trackMediaFor(cx, nil, func() media.Ref {
 		return media.Ref{MXC: banner(), Use: media.Inline, Size: 1024}
 	}, nil)
-	// A just-uploaded banner can fail its first fetch while the server makes
-	// its thumbnail: retry a few times, backing off, before the logo wall stays.
-	retries := 0
-	cx.Effect(func() {
-		_ = banner()
-		retries = 0
-	})
-	cx.Effect(func() {
-		if img.res.Err() == nil || img.Loading() || retries >= 4 {
-			return
-		}
-		retries++
-		cx.AfterFunc(time.Duration(retries)*750*time.Millisecond, img.res.Refetch)
-	})
 	return core.View{
 		Style: fill,
 		Children: []core.Node{

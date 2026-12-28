@@ -4,14 +4,23 @@
 package ui
 
 import (
+	"bytes"
 	"image"
+	"image/color"
+	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"crychic/internal/config"
 	"crychic/internal/matrix/media"
+	"crychic/internal/state"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
 )
 
 const testVectorSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/><text x="2" y="15">Hi</text></svg>`
@@ -194,5 +203,153 @@ func TestDelayedIndicatorRestartsOnRoomSwitch(t *testing.T) {
 	app.Advance(indicatorDelay)
 	if app.Exists("text:loading") {
 		t.Fatal("indicator survived completion")
+	}
+}
+
+func testMediaSession(baseURL string) media.Session {
+	return media.ReadOnlySession(baseURL, "token")
+}
+
+func encodeUITestPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	for y := range h {
+		for x := range w {
+			img.SetRGBA(x, y, color.RGBA{R: 0x33, G: 0x66, B: 0x99, A: 0xff})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func waitUntilUI(t *testing.T, app *nsgotest.App, step time.Duration, timeout time.Duration, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		app.Settle()
+		if cond() {
+			return
+		}
+		app.Advance(step)
+		time.Sleep(5 * time.Millisecond)
+	}
+	app.Settle()
+	if !cond() {
+		t.Fatal("condition not met before timeout")
+	}
+}
+
+func TestFailedInlineMediaPressRetriesInPlaceInsteadOfLightbox(t *testing.T) {
+	pngBytes := encodeUITestPNG(t, 8, 8)
+	var status atomic.Int32
+	status.Store(http.StatusNotFound)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if code := int(status.Load()); code != http.StatusOK {
+			w.WriteHeader(code)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngBytes)
+	}))
+	defer srv.Close()
+
+	mm := media.New(testMediaSession(srv.URL), nil)
+	rid := id.RoomID("!media-retry:example.org")
+	msg := &state.Message{
+		EventID:    "$img-retry",
+		RoomID:     rid,
+		MsgType:    "m.image",
+		MediaMXC:   "mxc://example.org/click-retry",
+		MediaMime:  "image/png",
+		MediaWidth: 80, MediaHeight: 80,
+		Body:       "photo.png",
+		Sender:     "@alice:example.org",
+		SenderName: "Alice",
+		Timestamp:  time.Now(),
+	}
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Room"}
+		s.Timelines[rid] = []*state.Message{msg}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.mediaMgrFn = func() *media.Manager { return mm }
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+
+	waitUntilUI(t, app, 20*time.Millisecond, 3*time.Second, func() bool {
+		return len(app.Query("label:Retry")) == 1
+	})
+	if a.lightbox.GetUntracked() != nil {
+		t.Fatal("lightbox should stay closed before pressing")
+	}
+
+	// Pressing failed inline media retries in place instead of opening lightbox.
+	status.Store(http.StatusOK)
+	app.Press("id:message-media")
+	app.Settle()
+	if a.lightbox.GetUntracked() != nil {
+		t.Fatal("pressing failed media opened lightbox instead of retrying thumbnail")
+	}
+	waitUntilUI(t, app, 20*time.Millisecond, 3*time.Second, func() bool {
+		return mm.Peek(media.MessageMediaRef(msg, inlineImageMaxEdge)) != nil && len(app.Query("label:Retry")) == 0
+	})
+
+	// Once loaded, pressing the image opens the lightbox normally.
+	app.Press("id:message-media")
+	app.Settle()
+	if a.lightbox.GetUntracked() == nil {
+		t.Fatal("pressing loaded media did not open lightbox")
+	}
+}
+
+func TestMediaHandleAutoRetriesTransientFailure(t *testing.T) {
+	pngBytes := encodeUITestPNG(t, 8, 8)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits.Add(1) == 1 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngBytes)
+	}))
+	defer srv.Close()
+
+	mm := media.New(testMediaSession(srv.URL), nil)
+	ref := media.Ref{MXC: "mxc://example.org/auto-retry", MIME: "image/png", Use: media.Inline, Size: inlineImageMaxEdge}
+
+	a := &App{mediaMgrFn: func() *media.Manager { return mm }}
+	var handle *mediaHandle
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.initPrefs(cx)
+		a.initThemeSignals(cx)
+		handle = a.trackMedia(cx, func() media.Ref { return ref }, nil)
+		return handle.View(mediaViewSpec{
+			Style:  core.Style{Width: core.Pt(40), Height: core.Pt(40)},
+			Failed: func(*core.Scope) core.Node { return core.Text{Content: "failed"} },
+		})
+	}, nsgotest.Size(200, 200))
+
+	waitUntilUI(t, app, 20*time.Millisecond, 3*time.Second, func() bool {
+		return handle.Failed()
+	})
+	// Advance real and virtual clocks together past the 2s transient backoff.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && handle.Current() == nil {
+		time.Sleep(250 * time.Millisecond)
+		app.Advance(250 * time.Millisecond)
+		app.Settle()
+	}
+	if handle.Current() == nil {
+		t.Fatalf("media did not auto-retry after transient 502 (hits=%d)", hits.Load())
 	}
 }

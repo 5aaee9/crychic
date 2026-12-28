@@ -36,25 +36,44 @@ type fetchedMedia struct {
 	media *media.Image
 }
 
+const (
+	maxMediaAutoRetries    = 3
+	minMediaAutoRetryDelay = 250 * time.Millisecond
+)
+
 // mediaHandle tracks one picture through the shared media cache: the cached
 // picture at once on the first frame, else a fetch.
 type mediaHandle struct {
-	a        *App
-	svc      func() *matrix.Service
-	ref      func() media.Ref
-	fallback func() media.Ref
-	res      *core.Resource[fetchedMedia]
+	a           *App
+	svc         func() *matrix.Service
+	ref         func() media.Ref
+	fallback    func() media.Ref
+	res         *core.Resource[fetchedMedia]
+	autoRetries int
 	// progress is the running fetch's bytes so far, of total when known.
 	progress *core.Signal[mediaProgress]
 }
 
 type mediaProgress struct{ done, total int64 }
 
-func (h *mediaHandle) service() *matrix.Service {
-	if h.svc != nil {
-		return h.svc()
+func (a *App) mediaManager() *media.Manager {
+	if a.mediaMgrFn != nil {
+		return a.mediaMgrFn()
 	}
-	return h.a.matrix
+	if a.matrix != nil {
+		return a.matrix.Media()
+	}
+	return nil
+}
+
+func (h *mediaHandle) mediaManager() *media.Manager {
+	if h.svc != nil {
+		if s := h.svc(); s != nil {
+			return s.Media()
+		}
+		return nil
+	}
+	return h.a.mediaManager()
 }
 
 // trackMedia tracks the picture ref names. fallback, when set, names an
@@ -70,18 +89,18 @@ func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fal
 		cx,
 		func() (media.Ref, bool) {
 			r := ref()
-			if r.MXC == "" || h.service() == nil || a.vectors.ready(h.cached()) {
+			if r.MXC == "" || h.mediaManager() == nil || a.vectors.ready(h.cached()) {
 				return media.Ref{}, false
 			}
 			return r, true
 		},
 		func(ctx context.Context, r media.Ref, _ core.ResourceInfo) (fetchedMedia, error) {
-			s := h.service()
-			if s == nil {
+			mgr := h.mediaManager()
+			if mgr == nil {
 				return fetchedMedia{ref: r}, nil
 			}
 			cx.Post(func() { h.progress.Set(mediaProgress{}) })
-			mi, err := s.Media().FetchWithProgress(ctx, r, func(done, total int64) {
+			mi, err := mgr.FetchWithProgress(ctx, r, func(done, total int64) {
 				cx.Post(func() { h.progress.Set(mediaProgress{done, total}) })
 			})
 			if err == nil && mi != nil && mi.SVG != nil {
@@ -99,19 +118,55 @@ func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fal
 			}
 			lastGen = gen
 			if h.Failed() {
+				h.autoRetries = 0
 				h.res.Refetch()
 			}
 		})
 	}
+	lastRef := core.Untracked(cx, ref)
+	cx.Effect(func() {
+		cur := ref()
+		if cur != lastRef {
+			lastRef = cur
+			h.autoRetries = 0
+		}
+	})
+	cx.Effect(func() {
+		if h.res.Err() == nil {
+			if !h.Loading() {
+				h.autoRetries = 0
+			}
+			return
+		}
+		if h.Loading() || h.autoRetries >= maxMediaAutoRetries {
+			return
+		}
+		mgr := h.mediaManager()
+		if mgr == nil {
+			return
+		}
+		delay, ok := mgr.RetryAfter(h.ref())
+		if !ok {
+			return
+		}
+		if delay < minMediaAutoRetryDelay {
+			delay = minMediaAutoRetryDelay
+		}
+		h.autoRetries++
+		cx.AfterFunc(delay, func() {
+			if h.Failed() {
+				h.res.Refetch()
+			}
+		})
+	})
 	return h
 }
 
 func (h *mediaHandle) cached() *media.Image {
-	svc := h.service()
-	if svc == nil {
+	media := h.mediaManager()
+	if media == nil {
 		return nil
 	}
-	media := svc.Media()
 	if mi := media.Peek(h.ref()); mi != nil {
 		return mi
 	}
@@ -206,6 +261,19 @@ func delayedIndicator(cx *core.Scope, pending func() bool) func() bool {
 
 // Failed reports whether the last fetch failed and none is running.
 func (h *mediaHandle) Failed() bool { return h.res.Err() != nil && !h.Loading() }
+
+// Retry clears any negative-cache backoff for the current ref and fetches it
+// again immediately.
+func (h *mediaHandle) Retry() {
+	if h == nil || h.Loading() {
+		return
+	}
+	if mgr := h.mediaManager(); mgr != nil {
+		mgr.ClearFailure(h.ref())
+	}
+	h.autoRetries = 0
+	h.res.Refetch()
+}
 
 // Shown reports whether View draws a picture, for a placeholder kept
 // mounted beside it to hide.

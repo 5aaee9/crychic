@@ -380,12 +380,25 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 			tile := core.View{
 				Ref: &tileRef,
 				LabelFunc: func() string {
+					if picture.Failed() {
+						return locales.CommonRetry(cx)
+					}
 					if isVideoMessage(msgAt()) {
 						return locales.AttachPlayVideoLabel(cx)
 					}
 					return locales.AttachViewImageLabel(cx)
 				},
-				OnPress:   func(core.PressEvent) { openLightbox() },
+				OnPress: func(core.PressEvent) {
+					if m := msgAt(); !a.mediaShown(m) {
+						a.revealMedia(m)
+						return
+					}
+					if picture.Failed() {
+						picture.Retry()
+						return
+					}
+					openLightbox()
+				},
 				StyleFunc: tileStyle,
 				Children: []core.Node{
 					picture.View(mediaViewSpec{

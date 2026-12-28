@@ -228,6 +228,8 @@ type App struct {
 	ignoreUserFn           func(ctx context.Context, userID id.UserID) error
 	unignoreUserFn         func(ctx context.Context, userID id.UserID) error
 	mediaPreviewHook       mediaPreviewPolicy
+	// mediaMgrFn overrides a.matrix.Media() in tests.
+	mediaMgrFn func() *media.Manager
 	mutualRoomsFn          func(ctx context.Context, userID id.UserID) (*matrix.MutualRoomsResult, error)
 	roomSummaryFn          func(ctx context.Context, target string, via []string) (*state.SpaceChildRoom, error)
 	// historyPreviewFn replaces matrix.Service.PreviewRoomHistory in tests.

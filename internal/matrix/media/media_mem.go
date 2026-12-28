@@ -42,6 +42,7 @@ func (m *Manager) storeMem(key string, mi *Image) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.failed, key)
+	delete(m.failAttempts, key)
 	m.mem.put(key, mi, size)
 }
 
