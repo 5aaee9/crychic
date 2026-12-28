@@ -93,6 +93,11 @@ func motionTransitionFloatingPill() core.Transition {
 	}
 }
 
+// zeta ≈ 0.975 avoids overshoot on image zoom.
+func motionZoomSpring() core.SpringConfig {
+	return core.SpringConfig{Stiffness: 380, Damping: 38, Mass: 1}
+}
+
 func menuEnterStyle(dir motionDirection) core.Style {
 	return core.Style{
 		Opacity:   core.Alpha(0),

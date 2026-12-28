@@ -829,15 +829,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		zoomScale.Set(scale)
 		panX.Set(x)
 		panY.Set(y)
-		if animated {
-			cfg := core.TimingConfig{
-				Duration: 220 * time.Millisecond,
-				Easing:   core.BezierEasing(core.EaseOut),
-			}
+		if animated && !core.Untracked(cx, cx.Env().ReduceMotion) {
+			cfg := motionZoomSpring()
 			cx.StartAnimation(core.Parallel(
-				core.Timing(animScale, float64(scale), cfg),
-				core.Timing(animPanX, float64(x), cfg),
-				core.Timing(animPanY, float64(y), cfg),
+				core.Spring(animScale, float64(scale), cfg),
+				core.Spring(animPanX, float64(x), cfg),
+				core.Spring(animPanY, float64(y), cfg),
 			), nil)
 		} else {
 			animScale.Set(float64(scale))
