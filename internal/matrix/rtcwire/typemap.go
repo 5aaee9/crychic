@@ -19,15 +19,18 @@ import (
 // registers as raw JSON, over mautrix's own types too.
 func init() {
 	raw := reflect.TypeFor[jsontext.Value]()
-	for class, names := range map[event.TypeClass][]msc.Name{
-		event.MessageEventType:  {msc.RTCMember, msc.RTCInvite, msc.RTCDecline},
-		event.StateEventType:    {msc.RTCSlot},
-		event.ToDeviceEventType: {msc.RTCEncryptionKey},
+	for _, r := range []struct {
+		Type  msc.Name
+		Class event.TypeClass
+	}{
+		{Type: msc.RTCMember, Class: event.MessageEventType},
+		{Type: msc.RTCInvite, Class: event.MessageEventType},
+		{Type: msc.RTCDecline, Class: event.MessageEventType},
+		{Type: msc.RTCSlot, Class: event.StateEventType},
+		{Type: msc.RTCEncryptionKey, Class: event.ToDeviceEventType},
 	} {
-		for _, name := range names {
-			for _, form := range name.Reads() {
-				event.TypeMap[event.Type{Type: form, Class: class}] = raw
-			}
+		for _, form := range r.Type.Reads() {
+			event.TypeMap[event.Type{Type: form, Class: r.Class}] = raw
 		}
 	}
 }
