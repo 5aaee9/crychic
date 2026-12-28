@@ -3,8 +3,7 @@
   linkFarm,
   writeShellApplication,
   writeText,
-  runCommand,
-  librsvg,
+  renderSvgIcons,
   apksigner,
   awscli2,
   coreutils,
@@ -62,9 +61,11 @@ let
       AllowedAPKSigningKeys = apk.certificate;
     }
   );
-  icon = runCommand "crychic-fdroid-icon.png" { nativeBuildInputs = [ librsvg ]; } ''
-    rsvg-convert -w 512 -h 512 ${../../assets/logo/crychic.svg} -o "$out"
-  '';
+  icon = renderSvgIcons {
+    name = "crychic-fdroid-icon";
+    svg = ../../assets/logo/crychic.svg;
+    sizes = [ 512 ];
+  };
 in
 writeShellApplication {
   name = "fdroid-release";
@@ -88,7 +89,7 @@ writeShellApplication {
     APK_SOURCE = if branch == "canary" then "canary/${version}" else "pkg/v${version}";
     FDROID_CONFIGS = configs;
     FDROID_METADATA = metadata;
-    FDROID_ICON = icon;
+    FDROID_ICON = "${icon}/512.png";
   };
   text = builtins.readFile ../../scripts/release/fdroid-release;
 }

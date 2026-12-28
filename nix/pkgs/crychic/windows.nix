@@ -3,7 +3,7 @@
   runCommand,
   replaceVars,
   llvm,
-  librsvg,
+  renderSvgIcons,
   icoutils,
   versionInfo,
   target,
@@ -23,18 +23,25 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   '';
 
   passthru.icon =
-    runCommand "crychic.ico"
-      {
-        nativeBuildInputs = [
-          librsvg
-          icoutils
+    let
+      # nsgo's icon sizes.
+      icons = renderSvgIcons {
+        name = "crychic-windows-icons";
+        svg = ../../../assets/logo/windows/crychic.svg;
+        sizes = [
+          16
+          20
+          24
+          32
+          40
+          48
+          64
+          256
         ];
-      }
-      ''
-        # nsgo's icon sizes; Windows takes PNG only at 256.
-        for size in 16 20 24 32 40 48 64 256; do
-          rsvg-convert -w $size -h $size ${../../../assets/logo/windows/crychic.svg} -o icon-$size.png
-        done
-        icotool -c -o $out icon-{16,20,24,32,40,48,64}.png -r icon-256.png
-      '';
+      };
+    in
+    runCommand "crychic.ico" { nativeBuildInputs = [ icoutils ]; } ''
+      # Windows takes PNG only at 256.
+      icotool -c -o $out ${icons}/{16,20,24,32,40,48,64}.png -r ${icons}/256.png
+    '';
 })

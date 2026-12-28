@@ -2,7 +2,7 @@
   lib,
   stdenvNoCC,
   replaceVars,
-  librsvg,
+  renderSvgIcons,
   libicns,
   rcodesign,
   crychic-unwrapped,
@@ -17,7 +17,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   __structuredAttrs = true;
 
   nativeBuildInputs = [
-    librsvg
     libicns
     rcodesign
   ];
@@ -35,14 +34,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     install -Dm755 ${lib.getExe finalAttrs.passthru.unwrapped} $app/Contents/MacOS/crychic
     install -Dm644 "$infoPlist" $app/Contents/Info.plist
 
-    # The darwin icon carries its own squircle.
-    for size in 16 32 48 128 256 512 1024; do
-      rsvg-convert -w $size -h $size ${../../../assets/logo/darwin/crychic.svg} -o icon-$size.png
-    done
     mkdir -p $app/Contents/Resources
     install -Dm644 ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
       $app/Contents/Resources/THIRD_PARTY_NOTICES.txt
-    png2icns $app/Contents/Resources/AppIcon.icns icon-*.png
+    png2icns $app/Contents/Resources/AppIcon.icns ${finalAttrs.passthru.icons}/*.png
 
     # nsgo-media loads FFmpeg from the bundle's Frameworks, as
     # lib<name>.<major>.dylib.
@@ -60,6 +55,20 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     unwrapped = crychic-unwrapped;
     ffmpeg = crychic-ffmpeg;
     tinyasr = crychic-tinyasr;
+    # The darwin icon carries its own squircle.
+    icons = renderSvgIcons {
+      name = "crychic-darwin-icons";
+      svg = ../../../assets/logo/darwin/crychic.svg;
+      sizes = [
+        16
+        32
+        48
+        128
+        256
+        512
+        1024
+      ];
+    };
     developmentRegion = "en";
     localizations = [
       finalAttrs.passthru.developmentRegion
