@@ -9,10 +9,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"crychic/internal/cache"
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/crypto/attachment"
@@ -241,5 +244,69 @@ func TestEscalatingTransientBackoffAndClearFailure(t *testing.T) {
 	mi, err := mm.Fetch(context.Background(), ref)
 	if err != nil || mi == nil || !bytes.Equal(mi.Still, pngBytes) {
 		t.Fatalf("Fetch after ClearFailure = (%+v, %v), want PNG", mi, err)
+	}
+}
+
+func TestOriginalDownloadHealsFailedThumbnailFromLocalCache(t *testing.T) {
+	t.Parallel()
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 8<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+
+	pngBytes := encodeTestPNG(t, 16, 12)
+	var thumbHits, dlHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/thumbnail/") {
+			thumbHits.Add(1)
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		dlHits.Add(1)
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngBytes)
+	}))
+	defer srv.Close()
+
+	sess := &refreshingMediaSession{baseURL: srv.URL}
+	sess.token.Store("token")
+	mm := New(sess, store)
+	var notified atomic.Int32
+	mm.SetOnRetryAvailable(func() { notified.Add(1) })
+
+	mxc := id.ContentURIString("mxc://example.org/heal-thumb")
+	inlineRef := Ref{MXC: mxc, MIME: "image/png", Use: Inline, Size: InlineImageMaxEdge}
+	origRef := Ref{MXC: mxc, MIME: "image/png", Use: Original}
+
+	if _, err := mm.Fetch(context.Background(), inlineRef); err == nil {
+		t.Fatal("expected thumbnail 502 to fail")
+	}
+	if thumbHits.Load() != 1 {
+		t.Fatalf("thumbHits = %d, want 1", thumbHits.Load())
+	}
+	genBefore := mm.RetryGeneration()
+
+	// Opening lightbox fetches Original -> caches original blob and heals failed thumbnail.
+	if mi, err := mm.Fetch(context.Background(), origRef); err != nil || mi == nil || mi.RGBA == nil {
+		t.Fatalf("Original fetch = (%+v, %v), want decoded RGBA", mi, err)
+	}
+	if mm.RetryGeneration() <= genBefore || notified.Load() == 0 {
+		t.Fatalf("RetryGeneration = %d (before %d), notified = %d; want retry signal", mm.RetryGeneration(), genBefore, notified.Load())
+	}
+	if _, ok := mm.RetryAfter(inlineRef); ok {
+		t.Fatal("failed thumbnail entry was not cleared by original download")
+	}
+
+	// Retrying inline thumbnail now resolves locally from cached original without hitting /thumbnail.
+	mi, err := mm.Fetch(context.Background(), inlineRef)
+	if err != nil || mi == nil {
+		t.Fatalf("Inline fetch after Original = (%+v, %v), want image", mi, err)
+	}
+	if thumbHits.Load() != 1 {
+		t.Fatalf("thumbHits after local heal = %d, want 1 (no extra network call)", thumbHits.Load())
+	}
+	if dlHits.Load() != 1 {
+		t.Fatalf("dlHits = %d, want 1", dlHits.Load())
 	}
 }

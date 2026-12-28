@@ -116,6 +116,7 @@ func (m *Manager) fetchMediaBytes(
 	if m.cache != nil && !res.noStore && int64(len(res.data)) <= maxAttachmentCacheBytes {
 		_ = m.cache.PutMedia(ctx, diskKey, res.mimeType, res.data)
 	}
+	m.clearMXCFailures(mxc)
 	return res.data, res.mimeType, nil
 }
 

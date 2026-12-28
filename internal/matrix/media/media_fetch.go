@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"maunium.net/go/mautrix/event"
@@ -123,6 +124,32 @@ func (m *Manager) ClearFailure(ref Ref) {
 	}
 }
 
+// clearMXCFailures drops negative-cache entries for every cached variant of
+// mxc once its original bytes are available locally, and notifies mounted
+// media views to retry.
+func (m *Manager) clearMXCFailures(mxc id.ContentURIString) {
+	if m == nil || mxc == "" {
+		return
+	}
+	suffix := ":" + string(mxc)
+	var cleared []string
+	m.mu.Lock()
+	for k := range m.failed {
+		if strings.HasSuffix(k, suffix) {
+			delete(m.failed, k)
+			delete(m.failAttempts, k)
+			cleared = append(cleared, k)
+		}
+	}
+	m.mu.Unlock()
+	for _, k := range cleared {
+		m.group.Forget(k)
+	}
+	if len(cleared) > 0 {
+		m.bumpRetryGen()
+	}
+}
+
 // InvalidateOriginal clears any negative-cache backoff, in-flight deduplication,
 // and disk-cached original bytes for mxc so the next Original fetch
 // requests a fresh copy from the homeserver.
@@ -218,6 +245,9 @@ func (m *Manager) load(ctx context.Context, req mediaRequest) (*Image, error) {
 		if data, _, ok, err := m.cache.GetMedia(ctx, req.diskKey); err == nil && ok && len(data) > 0 {
 			mi, err := m.decodeBounded(ctx, data, req)
 			if err == nil {
+				if req.source == sourceOriginal {
+					m.clearMXCFailures(req.mxc)
+				}
 				return mi, nil
 			}
 			if ctx.Err() != nil || errors.Is(err, ErrImageTooLarge) || errors.Is(err, image.ErrFormat) {
@@ -268,28 +298,34 @@ func (m *Manager) load(ctx context.Context, req mediaRequest) (*Image, error) {
 	if m.cache != nil && !res.noStore && (req.maxDiskBytes == 0 || int64(len(res.data)) <= req.maxDiskBytes) {
 		_ = m.cache.PutMedia(ctx, req.diskKey, res.mimeType, res.data)
 	}
+	if req.source == sourceOriginal {
+		m.clearMXCFailures(req.mxc)
+	}
 	return mi, nil
 }
 
-// loadLocalCopy resolves req from the local copy of req.mxc in the media
-// cache, such as a file this client sent, scaling it as the homeserver's
-// thumbnail would be. A scaled picture is cached under req.diskKey; the
-// local copy already holds the original.
+// loadLocalCopy resolves req from an already-cached original of req.mxc on
+// disk (either a media file or the cached original blob from lightbox/copy),
+// scaling it as the homeserver's thumbnail would be. A scaled picture is
+// cached under req.diskKey; the local copy already holds the original.
 func (m *Manager) loadLocalCopy(ctx context.Context, req mediaRequest) (*Image, bool) {
 	if m.cache == nil {
 		return nil, false
 	}
-	path, ok, err := m.cache.MediaFile(ctx, FileKey(req.mxc, req.encFile))
-	if err != nil || !ok {
-		return nil, false
+	var data []byte
+	if path, ok, err := m.cache.MediaFile(ctx, FileKey(req.mxc, req.encFile)); err == nil && ok {
+		// The download cap guards the network; a local copy only has to fit
+		// what a picture may decode from.
+		if st, err := os.Stat(path); err == nil && st.Size() <= MaxImageDownloadBytes {
+			data, _ = os.ReadFile(path)
+		}
 	}
-	// The download cap guards the network; a local copy only has to fit
-	// what a picture may decode from.
-	if st, err := os.Stat(path); err != nil || st.Size() > MaxImageDownloadBytes {
-		return nil, false
+	if len(data) == 0 && req.source != sourceOriginal {
+		if orig, _, ok, err := m.cache.GetMedia(ctx, mediaOrigDiskKey(req.mxc, req.encFile != nil)); err == nil && ok && len(orig) > 0 && int64(len(orig)) <= MaxImageDownloadBytes {
+			data = orig
+		}
 	}
-	data, err := os.ReadFile(path)
-	if err != nil {
+	if len(data) == 0 {
 		return nil, false
 	}
 	scaled := false

@@ -386,6 +386,7 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 		return err
 	}
 	s.media = media.NewWithRouter(&hicliSession{svc: s}, s.cache, netproxy.Default())
+	s.media.SetOnRetryAvailable(s.notify)
 	for _, c := range s.media.Clients() {
 		s.conn.MeterClient(c)
 	}

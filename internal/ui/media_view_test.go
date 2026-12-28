@@ -5,15 +5,19 @@ package ui
 
 import (
 	"bytes"
+	"context"
 	"image"
 	"image/color"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/matrix/media"
 	"crychic/internal/state"
@@ -351,5 +355,63 @@ func TestMediaHandleAutoRetriesTransientFailure(t *testing.T) {
 	}
 	if handle.Current() == nil {
 		t.Fatalf("media did not auto-retry after transient 502 (hits=%d)", hits.Load())
+	}
+}
+
+func TestMediaHandleHealsWhenOriginalCachesLocally(t *testing.T) {
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 8<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = store.Close() }()
+
+	pngBytes := encodeUITestPNG(t, 12, 12)
+	var thumbHits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/thumbnail/") {
+			thumbHits.Add(1)
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(pngBytes)
+	}))
+	defer srv.Close()
+
+	mm := media.New(testMediaSession(srv.URL), store)
+	mxc := id.ContentURIString("mxc://example.org/heal-ui")
+	inlineRef := media.Ref{MXC: mxc, MIME: "image/png", Use: media.Inline, Size: inlineImageMaxEdge}
+
+	st := state.NewStore()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.mediaMgrFn = func() *media.Manager { return mm }
+	mm.SetOnRetryAvailable(a.NotifyStateChanged)
+	var handle *mediaHandle
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.scopeMu.Lock()
+		a.rootCx = cx
+		a.scopeMu.Unlock()
+		a.initPrefs(cx)
+		a.initThemeSignals(cx)
+		a.mediaRetryGen = core.NewSignal(cx, uint64(0))
+		a.rev = core.NewSignal(cx, uint64(1))
+		handle = a.trackMedia(cx, func() media.Ref { return inlineRef }, nil)
+		return handle.View(mediaViewSpec{
+			Style:  core.Style{Width: core.Pt(40), Height: core.Pt(40)},
+			Failed: func(*core.Scope) core.Node { return core.Text{Content: "failed"} },
+		})
+	}, nsgotest.Size(200, 200))
+
+	waitUntilUI(t, app, 20*time.Millisecond, 3*time.Second, func() bool {
+		return handle.Failed()
+	})
+	if _, err := mm.Fetch(context.Background(), media.Ref{MXC: mxc, MIME: "image/png", Use: media.Original}); err != nil {
+		t.Fatalf("Original fetch failed: %v", err)
+	}
+	waitUntilUI(t, app, 20*time.Millisecond, 3*time.Second, func() bool {
+		return handle.Current() != nil
+	})
+	if thumbHits.Load() != 1 {
+		t.Fatalf("thumbHits = %d, want 1 (healed from local original cache)", thumbHits.Load())
 	}
 }

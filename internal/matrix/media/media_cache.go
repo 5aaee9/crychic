@@ -239,5 +239,5 @@ func (m *Manager) ClearTransientFailures() {
 		}
 	}
 	m.mu.Unlock()
-	m.retryGen.Add(1)
+	m.bumpRetryGen()
 }
