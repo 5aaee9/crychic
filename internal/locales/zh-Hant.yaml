@@ -2303,6 +2303,10 @@ globalSearchScopePeople: 使用者
 globalSearchScopeMessages: 訊息
 globalSearchNoPeople: 沒有找到使用者
 globalSearchPeopleFailed: "無法搜尋使用者：{err}"
+globalSearchPeopleThreePIDPlaceholder: 搜尋使用者、郵箱地址或手機號碼
+globalSearchThreePIDConnect: "連線身份伺服器以查詢 {address}"
+globalSearchThreePIDAcceptTerms: "同意身份伺服器條款以查詢 {address}"
+globalSearchThreePIDFailed: "無法查詢 {address}：{err}"
 globalSearchPublic: 公開房間
 globalSearchNoPublic: 沒有找到公開房間
 globalSearchPublicFailed: "無法載入公開房間：{err}"

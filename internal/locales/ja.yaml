@@ -2302,6 +2302,10 @@ globalSearchScopePeople: ユーザー
 globalSearchScopeMessages: メッセージ
 globalSearchNoPeople: ユーザーが見つかりません
 globalSearchPeopleFailed: "ユーザーを検索できませんでした：{err}"
+globalSearchPeopleThreePIDPlaceholder: ユーザー、メールアドレス、電話番号を検索
+globalSearchThreePIDConnect: "アイデンティティサーバーを接続して {address} を照会"
+globalSearchThreePIDAcceptTerms: "アイデンティティサーバーの利用規約に同意して {address} を照会"
+globalSearchThreePIDFailed: "{address} を照会できませんでした：{err}"
 globalSearchPublic: 公開ルーム
 globalSearchNoPublic: 公開ルームが見つかりません
 globalSearchPublicFailed: "公開ルームを読み込めませんでした：{err}"

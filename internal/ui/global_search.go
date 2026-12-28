@@ -395,6 +395,10 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	peopleLoading := core.NewSignal(cx, false)
 	peopleErr := core.NewSignal(cx, "")
 
+	threePID := a.paletteThreePIDLookup(cx, func() bool {
+		return open.Get() && mode.Get() == palettePeople && !blocksHaveKind(blocks.Get(), paletteBlockRoom)
+	}, query.Get)
+
 	targetPreview := core.NewSignal[*state.SpaceChildRoom](cx, nil)
 	targetUser := core.NewSignal[*matrix.DirectoryUser](cx, nil)
 
@@ -756,6 +760,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			local:      localUsers,
 			found:      peopleRes.Get(),
 			people:     paletteStatus{loading: peopleLoading.Get(), err: peopleErr.Get()},
+			threePID:   a.threePIDRows(cx, threePID()),
 			public:     dp.rooms,
 			publicNext: dp.next != "",
 			directory:  paletteStatus{loading: dirLoading.Get(), err: dirErr.Get()},
@@ -914,6 +919,9 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			case palettePublicRooms:
 				return locales.GlobalSearchPublic(cx)
 			case palettePeople:
+				if a.hasIdentityServerConfigured() {
+					return locales.GlobalSearchPeopleThreePIDPlaceholder(cx)
+				}
 				return locales.GlobalSearchPeoplePlaceholder(cx)
 			case paletteCommands:
 				return locales.GlobalSearchCommandsPlaceholder(cx)
@@ -1835,9 +1843,9 @@ func (a *App) paletteItem(cx *core.Scope, r paletteRow) base.CommandItem {
 		}
 	case paletteUserRow:
 		u := r.user
-		item.Label = string(u.UserID)
+		item.Label, item.Description = string(u.UserID), r.address
 		if u.DisplayName != "" {
-			item.Label, item.Description = u.DisplayName, string(u.UserID)
+			item.Label, item.Description = u.DisplayName, join(string(u.UserID), r.address)
 		}
 		item.Leading = avatar(u.AvatarMXC, state.AbbrFor(item.Label), state.ColorIndexFor(string(u.UserID)), false)
 	case paletteHitRow:

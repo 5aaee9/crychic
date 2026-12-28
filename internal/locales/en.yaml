@@ -2572,6 +2572,10 @@ globalSearchScopePeople: People
 globalSearchScopeMessages: Messages
 globalSearchNoPeople: No people found
 globalSearchPeopleFailed: "Couldn't search people: {err}"
+globalSearchPeopleThreePIDPlaceholder: Search people, email addresses or phone numbers
+globalSearchThreePIDConnect: "Connect an identity server to find {address}"
+globalSearchThreePIDAcceptTerms: "Accept the identity server's terms to find {address}"
+globalSearchThreePIDFailed: "Couldn't look up {address}: {err}"
 globalSearchPublic: Public rooms
 globalSearchNoPublic: No public rooms found
 globalSearchPublicFailed: "Couldn't load public rooms: {err}"

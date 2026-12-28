@@ -187,6 +187,8 @@ type paletteRow struct {
 	// preview is the summary of the target room, nil until it loads.
 	preview *state.SpaceChildRoom
 	user    matrix.DirectoryUser
+	// address is the email address or phone number user was found by.
+	address string
 	hit     state.SearchHit
 	action  paletteAction
 	status  paletteStatus
@@ -248,6 +250,7 @@ type paletteInput struct {
 	local      []matrix.DirectoryUser
 	found      []matrix.DirectoryUser
 	people     paletteStatus
+	threePID   paletteThreePIDRows
 	public     []matrix.DirectoryRoom
 	publicNext bool
 	directory  paletteStatus
@@ -390,6 +393,10 @@ func paletteRows(in paletteInput) []paletteRow {
 
 	case palettePeople:
 		addTargetUser()
+		if u := in.threePID.user; u != nil && !listedUsers[u.UserID] {
+			listedUsers[u.UserID] = true
+			rows = append(rows, paletteRow{kind: paletteUserRow, section: paletteSectionPeople, user: *u, address: in.threePID.address})
+		}
 		for i, u := range in.local {
 			if i == paletteJoinedLimit {
 				break
@@ -399,7 +406,15 @@ func paletteRows(in paletteInput) []paletteRow {
 		for _, u := range in.found {
 			addUser(u)
 		}
-		status(paletteSectionPeople, in.people, in.text != "" && len(listedUsers) == 0)
+		people := in.people
+		people.loading = people.loading || in.threePID.status.loading
+		if people.err == "" && len(listedUsers) == 0 {
+			people.err = in.threePID.status.err
+		}
+		status(paletteSectionPeople, people, in.text != "" && len(listedUsers) == 0)
+		if act := in.threePID.action; act != nil {
+			rows = append(rows, paletteRow{kind: paletteActionRow, section: paletteSectionFind, action: *act})
+		}
 		return rows
 	}
 

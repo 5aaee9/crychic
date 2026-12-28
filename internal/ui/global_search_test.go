@@ -594,3 +594,58 @@ func TestGlobalSearchMessageSortOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestPalettePeopleListsThreePIDMatchFirst(t *testing.T) {
+	act := paletteAction{id: "threepid-terms", label: "Accept"}
+	rows := paletteRows(paletteInput{
+		mode:  palettePeople,
+		text:  "alice@example.org",
+		local: []matrix.DirectoryUser{{UserID: "@alice:example.org", DisplayName: "Alice"}},
+		found: []matrix.DirectoryUser{{UserID: "@bob:example.org"}},
+		threePID: paletteThreePIDRows{
+			user:    &matrix.DirectoryUser{UserID: "@alice:example.org", DisplayName: "Alice"},
+			address: "alice@example.org",
+			action:  &act,
+		},
+	})
+	var ids []string
+	for _, r := range rows {
+		ids = append(ids, r.id())
+	}
+	want := []string{"user:@alice:example.org", "user:@bob:example.org", "action:threepid-terms"}
+	if !slices.Equal(ids, want) {
+		t.Fatalf("rows = %v, want %v", ids, want)
+	}
+	if rows[0].address != "alice@example.org" {
+		t.Fatalf("first row address = %q, want the address it was found by", rows[0].address)
+	}
+	if rows[2].section != paletteSectionFind {
+		t.Fatalf("action section = %v, want find", rows[2].section)
+	}
+}
+
+func TestPalettePeopleThreePIDStatusJoinsPeopleStatus(t *testing.T) {
+	statusOf := func(in paletteInput) *paletteRow {
+		for _, r := range paletteRows(in) {
+			if r.kind == paletteStatusRow {
+				return &r
+			}
+		}
+		return nil
+	}
+	loading := statusOf(paletteInput{mode: palettePeople, text: "+81 90 1234 5678",
+		threePID: paletteThreePIDRows{address: "+819012345678", status: paletteStatus{loading: true}}})
+	if loading == nil || !loading.status.loading {
+		t.Fatalf("status = %+v, want loading while the lookup runs", loading)
+	}
+	failed := statusOf(paletteInput{mode: palettePeople, text: "bob@example.org",
+		threePID: paletteThreePIDRows{address: "bob@example.org", status: paletteStatus{err: "boom"}}})
+	if failed == nil || failed.status.err != "boom" {
+		t.Fatalf("status = %+v, want the lookup error when no one is found", failed)
+	}
+	if found := statusOf(paletteInput{mode: palettePeople, text: "bob@example.org",
+		found:    []matrix.DirectoryUser{{UserID: "@bob:example.org"}},
+		threePID: paletteThreePIDRows{address: "bob@example.org", status: paletteStatus{err: "boom"}}}); found != nil {
+		t.Fatalf("status = %+v, want none when the directory found someone", found)
+	}
+}
