@@ -16,6 +16,7 @@ const DefaultTranscriptionCacheRetention = 7 * 24 * time.Hour
 type TranscriptionPrefs struct {
 	Enabled               bool   `json:"enabled,omitzero"`
 	Language              string `json:"language,omitempty"`
+	AttachOnSend          bool   `json:"attach_on_send,omitzero"`
 	CacheEnabled          bool   `json:"cache_enabled,omitzero"`
 	CacheRetentionSeconds int    `json:"cache_retention_seconds,omitzero"`
 }

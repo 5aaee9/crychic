@@ -102,6 +102,7 @@ func deviceSettingList() []Setting {
 
 		boolKey("transcription.enabled", func(p *devPrefs) *bool { return &p.Transcription.Enabled }),
 		stringKey("transcription.language", func(p *devPrefs) *string { return &p.Transcription.Language }, checkTrimmed),
+		boolKey("transcription.attach_on_send", func(p *devPrefs) *bool { return &p.Transcription.AttachOnSend }),
 		boolKey("transcription.cache", func(p *devPrefs) *bool { return &p.Transcription.CacheEnabled }),
 		rangeKey("transcription.cache_retention_seconds", func(p *devPrefs) *int { return &p.Transcription.CacheRetentionSeconds }, 0, 1<<31-1, 1),
 

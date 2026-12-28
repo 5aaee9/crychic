@@ -544,6 +544,7 @@ func DefaultPreferences() Preferences {
 		AutoAwayMinutes:      5,
 		DeveloperMode:        true,
 		Translation:          TranslationPrefs{CacheEnabled: true},
+		Transcription:        TranscriptionPrefs{AttachOnSend: true},
 	}
 }
 
