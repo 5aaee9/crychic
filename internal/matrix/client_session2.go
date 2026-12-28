@@ -125,6 +125,7 @@ func (s *Service) clearMemoryCaches() {
 	s.mediaPreviews.clear()
 	s.linkPreviews.clear()
 	s.profiles.clear()
+	s.mutualRooms.clear()
 	s.imagePacks.clear()
 	s.nfcInvites.clear()
 }

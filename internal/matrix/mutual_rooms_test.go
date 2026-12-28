@@ -505,3 +505,75 @@ func TestGetMutualRoomsDBFallbackAndMetadata(t *testing.T) {
 		}
 	})
 }
+
+func TestGetAndCachedMutualRooms(t *testing.T) {
+	t.Parallel()
+	const alice = id.UserID("@alice:example.org")
+	var hits atomic.Int32
+	spec := &mautrix.RespVersions{
+		Versions: []mautrix.SpecVersion{mautrix.SpecV119},
+	}
+	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		n := hits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		rooms := []id.RoomID{"!r1:example.org"}
+		if n > 1 {
+			rooms = append(rooms, "!r2:example.org")
+		}
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), mautrix.RespMutualRooms{
+			Joined: rooms,
+			Count:  len(rooms),
+		})
+	}, spec, func(s *state.Store) {
+		s.Rooms["!r1:example.org"] = &state.Room{ID: "!r1:example.org", Name: "Alpha"}
+		s.Rooms["!r2:example.org"] = &state.Room{ID: "!r2:example.org", Name: "Beta"}
+	})
+
+	if res, fresh := svc.CachedMutualRooms(alice); res != nil || fresh {
+		t.Fatalf("before fetch: res=%+v fresh=%v, want nil, false", res, fresh)
+	}
+
+	first, err := svc.GetMutualRooms(context.Background(), alice)
+	if err != nil {
+		t.Fatalf("first GetMutualRooms failed: %v", err)
+	}
+	if hits.Load() != 1 || first.TotalCount != 1 {
+		t.Fatalf("first: hits=%d res=%+v", hits.Load(), first)
+	}
+
+	// Cached result is fresh and isolated from caller slice mutations.
+	cached, fresh := svc.CachedMutualRooms(alice)
+	if !fresh || cached == nil || cached.TotalCount != 1 {
+		t.Fatalf("CachedMutualRooms = %+v fresh=%v, want 1 room fresh=true", cached, fresh)
+	}
+	cached.Rooms[0].Name = "Mutated"
+	second, err := svc.GetMutualRooms(context.Background(), alice)
+	if err != nil {
+		t.Fatalf("second GetMutualRooms failed: %v", err)
+	}
+	if hits.Load() != 1 || second.Rooms[0].Name != "Alpha" {
+		t.Fatalf("second: hits=%d rooms=%+v, want cached Alpha with 1 total hit", hits.Load(), second.Rooms)
+	}
+
+	// Simulate TTL expiry: last entry still returned with fresh=false so UI can SWR.
+	svc.mutualRooms.mu.Lock()
+	svc.mutualRooms.fresh.Clear()
+	svc.mutualRooms.mu.Unlock()
+	stale, fresh := svc.CachedMutualRooms(alice)
+	if fresh || stale == nil || stale.TotalCount != 1 {
+		t.Fatalf("stale CachedMutualRooms = %+v fresh=%v, want 1 room fresh=false", stale, fresh)
+	}
+
+	refreshed, err := svc.GetMutualRooms(context.Background(), alice)
+	if err != nil {
+		t.Fatalf("refreshed GetMutualRooms failed: %v", err)
+	}
+	if hits.Load() != 2 || refreshed.TotalCount != 2 {
+		t.Fatalf("refreshed: hits=%d res=%+v, want 2 hits and 2 rooms", hits.Load(), refreshed)
+	}
+
+	svc.mutualRooms.clear()
+	if res, fresh := svc.CachedMutualRooms(alice); res != nil || fresh {
+		t.Fatalf("after clear: res=%+v fresh=%v, want nil, false", res, fresh)
+	}
+}

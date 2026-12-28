@@ -138,6 +138,7 @@ type Service struct {
 	spaceHierarchyInflight map[id.RoomID]bool
 	caps                   capabilities
 	profiles               profileCache
+	mutualRooms            mutualRoomsCache
 	linkPreviews           linkPreviews
 	imagePacks             imagePackCache
 }

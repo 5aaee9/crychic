@@ -11,10 +11,14 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
+	"time"
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/lru"
 	"crychic/internal/matrix/mxerr"
+	"golang.org/x/sync/singleflight"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -26,6 +30,76 @@ import (
 // maxMutualRoomsPages caps pagination so a misbehaving homeserver cannot loop
 // forever when returning next_batch tokens.
 const maxMutualRoomsPages = 20
+
+const (
+	mutualRoomsCacheTTL = 2 * time.Minute
+	mutualRoomsCacheMax = 256
+)
+
+type mutualRoomsCache struct {
+	group singleflight.Group
+	mu    sync.Mutex
+	// fresh holds results within TTL so repeat opens skip network fetches.
+	fresh *lru.Cache[id.UserID, *MutualRoomsResult]
+	// last keeps the previous result past TTL so the card shows it at once
+	// while a background refresh runs.
+	last *lru.Cache[id.UserID, *MutualRoomsResult]
+}
+
+func cloneMutualRoomsResult(r *MutualRoomsResult) *MutualRoomsResult {
+	if r == nil {
+		return nil
+	}
+	return &MutualRoomsResult{
+		Rooms:        slices.Clone(r.Rooms),
+		TotalCount:   r.TotalCount,
+		FromFallback: r.FromFallback,
+	}
+}
+
+func (c *mutualRoomsCache) get(userID id.UserID) (*MutualRoomsResult, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fresh != nil {
+		if res, ok := c.fresh.Get(userID); ok {
+			return cloneMutualRoomsResult(res), true
+		}
+	}
+	if c.last != nil {
+		if res, ok := c.last.Get(userID); ok {
+			return cloneMutualRoomsResult(res), false
+		}
+	}
+	return nil, false
+}
+
+func (c *mutualRoomsCache) put(userID id.UserID, res *MutualRoomsResult) {
+	if res == nil {
+		return
+	}
+	stored := cloneMutualRoomsResult(res)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.fresh == nil {
+		c.fresh = lru.NewTTL[id.UserID, *MutualRoomsResult](mutualRoomsCacheMax, mutualRoomsCacheTTL)
+	}
+	if c.last == nil {
+		c.last = lru.New[id.UserID, *MutualRoomsResult](mutualRoomsCacheMax)
+	}
+	c.fresh.Put(userID, stored, 0)
+	c.last.Put(userID, stored, 0)
+}
+
+func (c *mutualRoomsCache) clear() {
+	c.mu.Lock()
+	if c.fresh != nil {
+		c.fresh.Clear()
+	}
+	if c.last != nil {
+		c.last.Clear()
+	}
+	c.mu.Unlock()
+}
 
 // mutualRoomsDBBatchSize keeps CurrentState.GetMany well below SQLite's
 // 999-parameter bind limit (3 parameters per RoomStateGUID).
@@ -50,6 +124,15 @@ type MutualRoomsResult struct {
 	FromFallback bool
 }
 
+// CachedMutualRooms returns the last known mutual rooms for userID. fresh is
+// true when the entry is within TTL and no network refresh is needed.
+func (s *Service) CachedMutualRooms(userID id.UserID) (*MutualRoomsResult, bool) {
+	if s == nil || userID == "" || s.isSelfUserID(userID) {
+		return &MutualRoomsResult{}, true
+	}
+	return s.mutualRooms.get(userID)
+}
+
 // GetMutualRooms fetches the rooms shared with userID via MSC2666 / Matrix v1.19
 // mutual_rooms pagination, falling back to locally known shared rooms when the
 // homeserver does not implement the endpoint. Spaces are excluded so the list
@@ -61,7 +144,25 @@ func (s *Service) GetMutualRooms(ctx context.Context, userID id.UserID) (*Mutual
 	if s.client == nil || s.client.Client == nil {
 		return nil, mxerr.ErrClientUnavailable
 	}
+	if cached, fresh := s.mutualRooms.get(userID); fresh {
+		return cached, nil
+	}
+	value, err, _ := s.mutualRooms.group.Do(string(userID), func() (any, error) {
+		res, err := s.fetchMutualRooms(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		s.mutualRooms.put(userID, res)
+		return res, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, _ := value.(*MutualRoomsResult)
+	return cloneMutualRoomsResult(res), nil
+}
 
+func (s *Service) fetchMutualRooms(ctx context.Context, userID id.UserID) (*MutualRoomsResult, error) {
 	cli := s.client.Client
 	var roomIDs []id.RoomID
 	seenRooms := make(map[id.RoomID]struct{})

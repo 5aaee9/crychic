@@ -25,6 +25,16 @@ const (
 	userProfileCacheMax = 512
 )
 
+// UserProfile holds the remote profile fields resolved for a user.
+type UserProfile struct {
+	DisplayName string
+	AvatarMXC   id.ContentURIString
+	BannerMXC   id.ContentURIString
+	TimeZone    string
+	Bio         UserBio
+	Pronouns    string
+}
+
 // Nil means unknown; a fetched field may be empty.
 type userProfile struct {
 	displayName *string
@@ -113,6 +123,67 @@ func (s *Service) cachedProfile(userID id.UserID) userProfile {
 		return userProfile{}
 	}
 	return s.profiles.get(userID)
+}
+
+func (s *Service) buildUserProfile(userID id.UserID, roomID id.RoomID, p userProfile) (UserProfile, bool) {
+	var out UserProfile
+	if p.displayName != nil {
+		out.DisplayName = *p.displayName
+	}
+	if p.avatarMXC != nil {
+		out.AvatarMXC = *p.avatarMXC
+	}
+	if p.banner != nil {
+		out.BannerMXC = *p.banner
+	} else if b, ok := s.KnownUserBanner(userID); ok {
+		out.BannerMXC = b
+	}
+	if p.timeZone != nil {
+		out.TimeZone = *p.timeZone
+	}
+	if p.bio != nil {
+		out.Bio = *p.bio
+	}
+	if rp := s.roomMemberPronouns(roomID, userID); rp != "" {
+		out.Pronouns = rp
+	} else if p.pronouns != nil {
+		out.Pronouns = *p.pronouns
+	}
+	fresh := p.displayName != nil &&
+		p.avatarMXC != nil &&
+		p.banner != nil &&
+		p.timeZone != nil &&
+		p.bio != nil &&
+		p.pronouns != nil
+	return out, fresh
+}
+
+// CachedUserProfile returns whatever profile fields are already known in memory
+// for userID (combining the TTL profile cache, long-lived banner cache, and
+// room-level pronouns). fresh reports whether a full profile fetch is still
+// within TTL and no network request is needed.
+func (s *Service) CachedUserProfile(userID id.UserID, roomID id.RoomID) (UserProfile, bool) {
+	if s == nil || userID == "" {
+		return UserProfile{}, false
+	}
+	return s.buildUserProfile(userID, roomID, s.cachedProfile(userID))
+}
+
+// GetUserProfile returns the user's combined profile fields, using the in-memory
+// TTL cache when fresh and otherwise issuing a single deduplicated profile fetch.
+func (s *Service) GetUserProfile(ctx context.Context, userID id.UserID, roomID id.RoomID) (UserProfile, error) {
+	if s == nil || userID == "" {
+		return UserProfile{}, mxerr.ErrClientUnavailable
+	}
+	if cached, fresh := s.CachedUserProfile(userID, roomID); fresh {
+		return cached, nil
+	}
+	p, err := s.fetchProfile(ctx, userID)
+	if err != nil {
+		return UserProfile{}, err
+	}
+	out, _ := s.buildUserProfile(userID, roomID, p)
+	return out, nil
 }
 
 func (s *Service) fetchProfile(ctx context.Context, userID id.UserID) (userProfile, error) {
