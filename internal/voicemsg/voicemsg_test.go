@@ -219,3 +219,68 @@ func TestDecodePCM16kStream(t *testing.T) {
 		t.Fatalf("canceled context = %v, want context.Canceled", err)
 	}
 }
+
+func TestDecimator48To16PassbandStopbandAndChunkInvariance(t *testing.T) {
+	t.Parallel()
+	const n = 4800 // 100 ms at 48 kHz -> 1600 samples at 16 kHz
+
+	// 1. Passband (1 kHz) preserves signal energy; stopband (14 kHz) is attenuated.
+	makeSine := func(freq float64) []int16 {
+		out := make([]int16, n)
+		for i := range out {
+			out[i] = int16(16384 * math.Sin(2*math.Pi*freq*float64(i)/SampleRate))
+		}
+		return out
+	}
+	rmsOf := func(s []float32) float64 {
+		// Skip first/last 20 output samples to avoid edge transients.
+		mid := s[20 : len(s)-20]
+		var sum float64
+		for _, v := range mid {
+			sum += float64(v) * float64(v)
+		}
+		return math.Sqrt(sum / float64(len(mid)))
+	}
+
+	dPass := NewDecimator48To16()
+	passOut := dPass.PushInt16(makeSine(1000), nil)
+	passOut = dPass.Flush(passOut)
+	if len(passOut) != n/decimFactor {
+		t.Fatalf("decimated length = %d, want %d", len(passOut), n/decimFactor)
+	}
+	wantRMS := 0.5 / math.Sqrt2
+	if got := rmsOf(passOut); math.Abs(got-wantRMS) > 0.03 {
+		t.Fatalf("1 kHz RMS = %.4f, want ~%.4f", got, wantRMS)
+	}
+
+	dStop := NewDecimator48To16()
+	stopOut := dStop.PushInt16(makeSine(14000), nil)
+	stopOut = dStop.Flush(stopOut)
+	if got := rmsOf(stopOut); got > 0.02 {
+		t.Fatalf("14 kHz RMS = %.4f, want < 0.02 (aliased stopband)", got)
+	}
+
+	// 2. Arbitrary chunking yields bit-identical output.
+	src := makeSine(880)
+	dOne := NewDecimator48To16()
+	whole := dOne.Flush(dOne.PushInt16(src, nil))
+
+	dChunked := NewDecimator48To16()
+	var chunked []float32
+	sizes := []int{1, 2, 3, 7, 13, 47, 128, 333}
+	for off, step := 0, 0; off < len(src); step++ {
+		k := min(sizes[step%len(sizes)], len(src)-off)
+		chunked = dChunked.PushInt16(src[off:off+k], chunked)
+		off += k
+	}
+	chunked = dChunked.Flush(chunked)
+	if len(chunked) != len(whole) {
+		t.Fatalf("chunked len = %d, whole len = %d", len(chunked), len(whole))
+	}
+	for i := range whole {
+		if chunked[i] != whole[i] {
+			t.Fatalf("sample %d mismatch: chunked=%v whole=%v", i, chunked[i], whole[i])
+		}
+	}
+}
+
