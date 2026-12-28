@@ -150,9 +150,6 @@ type HiClient struct {
 	directChatUsers     event.DirectChatsEventContent
 	directChatRooms     map[id.RoomID]id.UserID
 
-	globalPerMessageProfiles atomic.Pointer[*event.PerMessageProfilesEventContent]
-	roomPerMessageProfiles   *exsync.Map[id.RoomID, *event.PerMessageProfilesEventContent]
-
 	pendingOAuthAutoDeviceCode atomic.Pointer[jsoncmd.OAuthPollDeviceCodeParams]
 
 	lastOwnProfileFetch time.Time
@@ -220,8 +217,6 @@ func New(rawDB, cryptoDB *dbutil.Database, log zerolog.Logger, pickleKey []byte,
 		paginationInterrupter:  make(map[id.RoomID]context.CancelCauseFunc),
 		sendQueue:              make(map[id.RoomID]chan struct{}),
 		sendCancels:            make(map[string]context.CancelCauseFunc),
-
-		roomPerMessageProfiles: exsync.NewMap[id.RoomID, *event.PerMessageProfilesEventContent](),
 
 		Initialized: exsync.NewEvent(),
 

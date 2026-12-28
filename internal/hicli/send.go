@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 
@@ -43,10 +42,7 @@ var baseExtensions = goldmark.WithExtensions(
 	extension.TaskList,
 )
 
-var (
-	defaultNoHTML   = goldmark.New(baseExtensions, format.HTMLOptions, goldmark.WithExtensions(mdext.EscapeHTML))
-	defaultWithHTML = goldmark.New(baseExtensions, format.HTMLOptions)
-)
+var defaultNoHTML = goldmark.New(baseExtensions, format.HTMLOptions, goldmark.WithExtensions(mdext.EscapeHTML))
 
 var htmlToMarkdownForInput = func() *format.HTMLParser {
 	cp := *format.MarkdownHTMLParser
@@ -77,68 +73,6 @@ func init() {
 			return fmt.Sprintf(`![%s](%s)`, alt, src)
 		}
 	}
-}
-
-func (h *HiClient) getPerMessageProfilesForRoom(ctx context.Context, roomID id.RoomID) *event.PerMessageProfilesEventContent {
-	profiles, ok := h.roomPerMessageProfiles.Get(roomID)
-	if ok {
-		return profiles
-	}
-	evt, err := h.DB.AccountData.GetRoom(ctx, h.Account.UserID, roomID, event.AccountDataPerMessageProfiles)
-	if err != nil {
-		zerolog.Ctx(ctx).Err(err).Stringer("room_id", roomID).Msg("Failed to get per-message profiles from room account data")
-		return nil
-	}
-	if evt != nil {
-		if err = json.Unmarshal(evt.Content, &profiles); err != nil {
-			zerolog.Ctx(ctx).Err(err).Stringer("room_id", roomID).Msg("Failed to unmarshal per-message profiles from room account data")
-		}
-	}
-	h.roomPerMessageProfiles.Set(roomID, profiles)
-	return profiles
-}
-
-func (h *HiClient) getPerMessageProfiles(ctx context.Context) *event.PerMessageProfilesEventContent {
-	profilesPtr := h.globalPerMessageProfiles.Load()
-	if profilesPtr != nil {
-		return *profilesPtr
-	}
-	evt, err := h.DB.AccountData.GetGlobal(ctx, h.Account.UserID, event.AccountDataPerMessageProfiles)
-	if err != nil {
-		zerolog.Ctx(ctx).Err(err).Msg("Failed to get per-message profiles from account data")
-		return nil
-	}
-	var profiles *event.PerMessageProfilesEventContent
-	if evt != nil {
-		if err = json.Unmarshal(evt.Content, &profiles); err != nil {
-			zerolog.Ctx(ctx).Err(err).Msg("Failed to unmarshal per-message profiles from account data")
-			return nil
-		}
-	}
-	h.globalPerMessageProfiles.Store(&profiles)
-	return profiles
-}
-
-func parseTextFormatCommand(text string) (event.MessageEventContent, bool) {
-	if strings.HasPrefix(text, "/plain ") {
-		text = strings.TrimPrefix(text, "/plain ")
-		return format.TextToContent(text), true
-	} else if strings.HasPrefix(text, "/html ") {
-		text = strings.TrimPrefix(text, "/html ")
-		html := strings.Replace(text, "\n", "<br>", -1)
-		_, mentions := format.HTMLToMarkdownFull(nil, html)
-		return event.MessageEventContent{
-			MsgType:       event.MsgText,
-			Body:          html,
-			Format:        event.FormatHTML,
-			FormattedBody: html,
-			Mentions:      mentions,
-		}, true
-	} else if strings.HasPrefix(text, "/htmlmd ") {
-		text = strings.TrimPrefix(text, "/htmlmd ")
-		return format.RenderMarkdownCustom(text, defaultWithHTML), true
-	}
-	return event.MessageEventContent{}, false
 }
 
 const gomuksInputMime = "text/x-gomuks-input"
@@ -191,7 +125,7 @@ func (h *HiClient) SendRawMessageAndWait(
 	content any,
 ) (*database.Event, error) {
 	done := make(chan error, 1)
-	evt, err := h.send(ctx, roomID, event.EventMessage, content, "", false, false, 0, done)
+	evt, err := h.send(ctx, roomID, event.EventMessage, content, "", false, false, done)
 	if err != nil {
 		return nil, err
 	}
@@ -219,66 +153,11 @@ func (h *HiClient) sendMessage(
 	if hasCommand && mentions != nil && mentions.Has(cmdspec.FakeGomuksSender) && len(mentions.UserIDs) == 1 {
 		return h.ProcessCommand(ctx, roomID, base.MSC4391BotCommand, base, relatesTo)
 	}
-	var unencrypted bool
-	var ts int64
-	var rawInputBody bool
-	var perMessageProfile *event.BeeperPerMessageProfile
-	globalPMPs := h.getPerMessageProfiles(ctx)
-	roomPMPs := h.getPerMessageProfilesForRoom(ctx, roomID)
-	msgType := event.MsgText
-	origText := text
-Loop:
-	for {
-		if perMessageProfile == nil {
-			text, perMessageProfile = event.PickPerMessageProfile(globalPMPs, roomPMPs, text)
-		}
-		spaceIdx := strings.IndexByte(text, ' ')
-		if spaceIdx < 2 {
-			break
-		}
-		switch strings.ToLower(text[:spaceIdx]) {
-		case "/timestamp":
-			parts := strings.SplitN(text, " ", 3)
-			if len(parts) != 3 {
-				return nil, fmt.Errorf("missing parameters for /timestamp")
-			}
-			var err error
-			ts, err = strconv.ParseInt(parts[1], 10, 64)
-			if err != nil {
-				return nil, fmt.Errorf("malformed timestamp: %w", err)
-			}
-			text = parts[2]
-			continue
-		case "/unencrypted":
-			unencrypted = true
-		case "/rawinputbody":
-			rawInputBody = true
-		case "/me":
-			msgType = event.MsgEmote
-		case "/notice":
-			msgType = event.MsgNotice
-		default:
-			break Loop
-		}
-		text = text[spaceIdx+1:]
-	}
-	content, ok := parseTextFormatCommand(text)
-	if !ok && text != "" {
-		hasUnstructuredCommand := unencrypted || rawInputBody || ts != 0 || msgType != event.MsgText ||
-			content.BeeperPerMessageProfile != nil
-		if !hasCommand && strings.HasPrefix(text, "/") && !hasUnstructuredCommand {
-			if strings.HasPrefix(text, "//") {
-				text = text[1:]
-			} else {
-				return database.MakeFakeEvent(roomID, "Use two slashes to send a non-command message starting with a slash"), nil
-			}
-		}
+	var content event.MessageEventContent
+	if text != "" {
 		content = format.RenderMarkdownCustom(text, defaultNoHTML)
 	}
-	if rawInputBody {
-		content.Body = text
-	}
-	content.MsgType = msgType
+	content.MsgType = event.MsgText
 	if base != nil {
 		if text != "" {
 			base.Body = content.Body
@@ -290,10 +169,6 @@ Loop:
 		if text == "" && content.MsgType.IsText() && content.FormattedBody != "" && content.Body == "" {
 			content.Body, _ = format.HTMLToMarkdownFull(htmlToMarkdownForInput, content.FormattedBody)
 		}
-	}
-	if perMessageProfile != nil {
-		content.BeeperPerMessageProfile = perMessageProfile
-		content.AddPerMessageProfileFallback()
 	}
 	if content.Mentions == nil {
 		content.Mentions = &event.Mentions{}
@@ -335,7 +210,7 @@ Loop:
 		content.MsgType = ""
 		evtType = event.EventSticker
 	}
-	return h.send(ctx, roomID, evtType, &event.Content{Parsed: content, Raw: extra}, origText, unencrypted, false, ts, done)
+	return h.send(ctx, roomID, evtType, &event.Content{Parsed: content, Raw: extra}, text, false, false, done)
 }
 
 func (h *HiClient) MarkRead(ctx context.Context, roomID id.RoomID, eventID id.EventID, receiptType event.ReceiptType, threadID string) error {
@@ -411,7 +286,7 @@ func (h *HiClient) Send(
 	disableEncryption bool,
 	synchronous bool,
 ) (*database.Event, error) {
-	return h.send(ctx, roomID, evtType, content, "", disableEncryption, synchronous, 0, nil)
+	return h.send(ctx, roomID, evtType, content, "", disableEncryption, synchronous, nil)
 }
 
 func (h *HiClient) Resend(ctx context.Context, txnID string) (*database.Event, error) {
@@ -437,7 +312,7 @@ func (h *HiClient) Resend(ctx context.Context, txnID string) (*database.Event, e
 	dbEvt.SendError = ""
 	sendCtx := h.trackSendLocked(ctx, txnID)
 	turn := h.queueSend(room.ID)
-	go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), event.Type{Type: dbEvt.Type, Class: event.MessageEventType}, turn, false, nil)
+	go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), event.Type{Type: dbEvt.Type, Class: event.MessageEventType}, turn, nil)
 	return dbEvt, nil
 }
 
@@ -513,7 +388,6 @@ func (h *HiClient) send(
 	overrideEditSource string,
 	disableEncryption bool,
 	synchronous bool,
-	ts int64,
 	done chan<- error,
 ) (*database.Event, error) {
 	room, err := h.DB.Room.GetJoined(ctx, roomID)
@@ -533,11 +407,6 @@ func (h *HiClient) send(
 		DecryptionError: "",
 		SendError:       "not sent",
 		Reactions:       map[string]int{},
-	}
-	var overrideTimestamp bool
-	if ts > 0 {
-		dbEvt.Timestamp = jsontime.UMInt(ts)
-		overrideTimestamp = true
 	}
 	if room.EncryptionEvent != nil && evtType != event.EventReaction && !disableEncryption {
 		dbEvt.Type = event.EventEncrypted.Type
@@ -588,10 +457,10 @@ func (h *HiClient) send(
 		}
 	}()
 	if synchronous {
-		h.actuallySend(sendCtx, room, dbEvt, evtType, nil, overrideTimestamp, nil)
+		h.actuallySend(sendCtx, room, dbEvt, evtType, nil, nil)
 	} else {
 		turn := h.queueSend(room.ID)
-		go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), evtType, turn, overrideTimestamp, done)
+		go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), evtType, turn, done)
 	}
 	return dbEvt, nil
 }
@@ -634,7 +503,6 @@ func (h *HiClient) actuallySend(
 	dbEvt *database.Event,
 	evtType event.Type,
 	turn *sendTurn,
-	overrideTimestamp bool,
 	done chan<- error,
 ) {
 	// Database writes must still land after CancelSend cancels ctx.
@@ -733,9 +601,6 @@ func (h *HiClient) actuallySend(
 	req := mautrix.ReqSendEvent{
 		TransactionID: dbEvt.TransactionID,
 		DontEncrypt:   true,
-	}
-	if overrideTimestamp {
-		req.Timestamp = dbEvt.Timestamp.UnixMilli()
 	}
 	if ctx.Err() != nil {
 		return

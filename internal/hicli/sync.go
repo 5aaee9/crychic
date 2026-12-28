@@ -366,10 +366,6 @@ func (h *HiClient) processSyncResponse(ctx context.Context, resp *mautrix.RespSy
 			if syncCtx != nil {
 				syncCtx.changedDMs = changes
 			}
-		case event.AccountDataPerMessageProfiles:
-			_ = evt.Content.ParseRaw(evt.Type)
-			content, _ := evt.Content.Parsed.(*event.PerMessageProfilesEventContent)
-			h.globalPerMessageProfiles.Store(&content)
 		}
 	}
 	if syncCtx != nil {
@@ -578,12 +574,6 @@ func (h *HiClient) processSyncJoinedRoom(ctx context.Context, roomID id.RoomID, 
 		accountData[evt.Type], err = h.DB.AccountData.PutRoom(ctx, h.Account.UserID, roomID, evt.Type, evt.Content.VeryRaw)
 		if err != nil {
 			return fmt.Errorf("failed to save account data event %s: %w", evt.Type.Type, err)
-		}
-		switch evt.Type {
-		case event.AccountDataPerMessageProfiles:
-			_ = evt.Content.ParseRaw(evt.Type)
-			content, _ := evt.Content.Parsed.(*event.PerMessageProfilesEventContent)
-			h.roomPerMessageProfiles.Set(roomID, content)
 		}
 	}
 	var receiptsList []*database.Receipt
