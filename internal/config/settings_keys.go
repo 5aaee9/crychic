@@ -100,6 +100,11 @@ func deviceSettingList() []Setting {
 		boolKey("translation.cache", func(p *devPrefs) *bool { return &p.Translation.CacheEnabled }),
 		rangeKey("translation.cache_retention_seconds", func(p *devPrefs) *int { return &p.Translation.CacheRetentionSeconds }, 0, 1<<31-1, 1),
 
+		boolKey("transcription.enabled", func(p *devPrefs) *bool { return &p.Transcription.Enabled }),
+		stringKey("transcription.language", func(p *devPrefs) *string { return &p.Transcription.Language }, checkTrimmed),
+		boolKey("transcription.cache", func(p *devPrefs) *bool { return &p.Transcription.CacheEnabled }),
+		rangeKey("transcription.cache_retention_seconds", func(p *devPrefs) *int { return &p.Transcription.CacheRetentionSeconds }, 0, 1<<31-1, 1),
+
 		notKey("updates.check", func(p *devPrefs) *bool { return &p.NoUpdateChecks }),
 		notKey("privacy.redact_reports", func(p *devPrefs) *bool { return &p.KeepIdentifiersInReports }),
 		notKey("accounts.background_unread_badge", func(p *devPrefs) *bool { return &p.HideBackgroundAccountUnreadBadge }),

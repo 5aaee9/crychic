@@ -519,6 +519,24 @@
       "default": 1024,
       "type": "integer"
     },
+    "transcription.cache": {
+      "default": false,
+      "type": "boolean"
+    },
+    "transcription.cache_retention_seconds": {
+      "default": 0,
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "transcription.enabled": {
+      "default": false,
+      "type": "boolean"
+    },
+    "transcription.language": {
+      "default": "",
+      "type": "string"
+    },
     "translation.cache": {
       "default": true,
       "type": "boolean"
@@ -1041,6 +1059,36 @@
     },
     "storage.media_cache_mb": {
       "$ref": "#/$defs/storage.media_cache_mb"
+    },
+    "transcription": {
+      "additionalProperties": false,
+      "properties": {
+        "cache": {
+          "$ref": "#/$defs/transcription.cache"
+        },
+        "cache_retention_seconds": {
+          "$ref": "#/$defs/transcription.cache_retention_seconds"
+        },
+        "enabled": {
+          "$ref": "#/$defs/transcription.enabled"
+        },
+        "language": {
+          "$ref": "#/$defs/transcription.language"
+        }
+      },
+      "type": "object"
+    },
+    "transcription.cache": {
+      "$ref": "#/$defs/transcription.cache"
+    },
+    "transcription.cache_retention_seconds": {
+      "$ref": "#/$defs/transcription.cache_retention_seconds"
+    },
+    "transcription.enabled": {
+      "$ref": "#/$defs/transcription.enabled"
+    },
+    "transcription.language": {
+      "$ref": "#/$defs/transcription.language"
     },
     "translation": {
       "additionalProperties": false,

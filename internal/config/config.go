@@ -326,9 +326,10 @@ type Preferences struct {
 	DirectoryServers []string `json:"directory_servers,omitempty"`
 	// LastDirectoryServer is the server whose room directory was searched
 	// last, "" for the user's own.
-	LastDirectoryServer string            `json:"last_directory_server,omitempty"`
-	Notifications       NotificationPrefs `json:"notifications"`
-	Translation         TranslationPrefs  `json:"translation"`
+	LastDirectoryServer string             `json:"last_directory_server,omitempty"`
+	Notifications       NotificationPrefs  `json:"notifications"`
+	Translation         TranslationPrefs   `json:"translation"`
+	Transcription       TranscriptionPrefs `json:"transcription"`
 	// DeveloperMode is on by default; tapping Version in About five times toggles it.
 	DeveloperMode              bool         `json:"developer_mode"`
 	ShowProperties             bool         `json:"show_properties,omitzero"`

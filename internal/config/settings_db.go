@@ -52,6 +52,7 @@ var settingsUpgrades = dbutil.BuildUpgradeTable().
 	With(dbutil.WrapUpgrade(5, 6, 6, "Track per-account database encryption", dbutil.TxnModeOn, upgradeSettingsV6)).
 	With(dbutil.WrapUpgrade(6, 7, 7, "Track device database encryption", dbutil.TxnModeOn, func(context.Context, *dbutil.Database) error { return nil })).
 	With(dbutil.WrapUpgrade(7, 8, 8, "Store passphrase vault and wrapped account keys", dbutil.TxnModeOn, upgradeSettingsV8)).
+	With(dbutil.WrapUpgrade(8, 9, 9, "Store voice message transcription preferences", dbutil.TxnModeOn, func(context.Context, *dbutil.Database) error { return nil })).
 	Finish()
 
 func upgradeSettingsV6(ctx context.Context, db *dbutil.Database) error {
