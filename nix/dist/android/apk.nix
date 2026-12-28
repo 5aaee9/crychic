@@ -3,6 +3,7 @@
   stdenvNoCC,
   crychic-unwrapped,
   crychic-ffmpeg,
+  crychic-tinyasr,
   patchelf,
   nukeReferences,
   android-runtime,
@@ -37,7 +38,13 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     # directory: versioned names lose their version, zlib is the system's.
     search=(${
       lib.escapeShellArgs (
-        map (p: "${p}/lib") ([ (lib.getLib crychic-ffmpeg) ] ++ crychic-ffmpeg.libraries)
+        map (p: "${p}/lib") (
+          [
+            (lib.getLib crychic-ffmpeg)
+            (lib.getLib crychic-tinyasr)
+          ]
+          ++ crychic-ffmpeg.libraries
+        )
         # OpenH264 links the NDK's C++ runtime, which an app carries itself.
         ++ [
           "${crychic-ffmpeg.stdenv.cc.cc}/toolchain/sysroot/usr/lib/${stdenvNoCC.hostPlatform.parsed.cpu.name}-linux-android"
@@ -45,7 +52,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       )
     })
     system=" libc.so libm.so libdl.so liblog.so libandroid.so libmediandk.so libz.so "
-    queue=(libavutil.so libswresample.so libswscale.so libavcodec.so libavformat.so libavfilter.so)
+    queue=(libavutil.so libswresample.so libswscale.so libavcodec.so libavformat.so libavfilter.so libtinyasr.so)
     declare -A seen
     while ((''${#queue[@]})); do
       name=''${queue[0]}

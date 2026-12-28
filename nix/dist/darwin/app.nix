@@ -7,6 +7,7 @@
   rcodesign,
   crychic-unwrapped,
   crychic-ffmpeg,
+  crychic-tinyasr,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -48,6 +49,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     find ${lib.getLib crychic-ffmpeg}/lib -regex '.*/lib[a-z]+\.[0-9]+\.dylib' \
       -exec install -Dm644 -t $app/Contents/Frameworks {} +
     cp -r ${crychic-ffmpeg.out}/share/licenses/crychic-ffmpeg $app/Contents/Resources/ffmpeg-licenses
+    install -Dm644 ${lib.getLib crychic-tinyasr}/lib/libtinyasr.dylib $app/Contents/Frameworks/libtinyasr.dylib
+    cp -r ${crychic-tinyasr.out}/share/licenses/crychic-tinyasr $app/Contents/Resources/tinyasr-licenses
 
     # Seal Info.plist and the icon too.
     rcodesign sign $app
@@ -56,6 +59,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     unwrapped = crychic-unwrapped;
     ffmpeg = crychic-ffmpeg;
+    tinyasr = crychic-tinyasr;
     developmentRegion = "en";
     localizations = [
       finalAttrs.passthru.developmentRegion

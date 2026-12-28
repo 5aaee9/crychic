@@ -31,6 +31,7 @@ pkgs.lib.mapAttrs
       callTarget = target.newScope {
         crychic-unwrapped = unwrapped;
         portableFFmpeg = target.callPackage ./linux/ffmpeg.nix { };
+        portableTinyASR = target.callPackage ./linux/tinyasr.nix { };
       };
     in
     {

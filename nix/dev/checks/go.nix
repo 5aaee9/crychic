@@ -4,6 +4,7 @@
   go_latest,
   crychic-unwrapped,
   crychic-ffmpeg,
+  crychic-tinyasr,
 }:
 {
   name,
@@ -20,6 +21,7 @@ stdenvNoCC.mkDerivation {
     GO_TAGS = lib.concatStringsSep "," crychic-unwrapped.tags;
     # Media tests load FFmpeg as the app does.
     NSGO_MEDIA_FFMPEG = "${lib.getLib crychic-ffmpeg}/lib";
+    CRYCHIC_TINYASR = "${lib.getLib crychic-tinyasr}/lib";
   };
 
   buildPhase = ''

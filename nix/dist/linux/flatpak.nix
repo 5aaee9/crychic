@@ -5,6 +5,8 @@
   crychic-unwrapped,
   crychic-ffmpeg-portable,
   portableFFmpeg,
+  crychic-tinyasr-portable,
+  portableTinyASR,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -14,6 +16,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     appID = crychic-unwrapped.metainfoID;
     ffmpeg = crychic-ffmpeg-portable;
+    tinyasr = crychic-tinyasr-portable;
     arch = stdenvNoCC.hostPlatform.parsed.cpu.name;
     metadata = (formats.ini { }).generate "metadata" {
       Application = {
@@ -33,6 +36,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     root="$out/files"
     ${(crychic-unwrapped.linuxFiles finalAttrs.passthru.appID).install}
     ${portableFFmpeg.installBesideLinuxFiles "$root"}
+    ${portableTinyASR.install {
+      dir = "$root/lib/crychic";
+      licenses = "$root/share/licenses/crychic-tinyasr";
+    }}
     info="$root/share/app-info"
     appstreamcli compose --prefix=/ --origin=${finalAttrs.passthru.appID} --image-format=png       --data-dir="$info/xmls" --icons-dir="$info/icons" "$root"
     test -s "$info/xmls/${finalAttrs.passthru.appID}.xml.gz"

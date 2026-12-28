@@ -5,6 +5,8 @@
   crychic-unwrapped,
   crychic-ffmpeg-portable,
   portableFFmpeg,
+  crychic-tinyasr-portable,
+  portableTinyASR,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -23,6 +25,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     root=${finalAttrs.passthru.tarballRoot}
     ${(crychic-unwrapped.linuxFiles crychic-unwrapped.appID).install}
     ${portableFFmpeg.installBesideLinuxFiles "$root"}
+    ${portableTinyASR.install {
+      dir = "$root/lib/crychic";
+      licenses = "$root/share/licenses/crychic-tinyasr";
+    }}
 
     mkdir $out
     TZ=UTC tar --sort=name \
@@ -34,6 +40,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     unwrapped = crychic-unwrapped;
     ffmpeg = crychic-ffmpeg-portable;
+    tinyasr = crychic-tinyasr-portable;
     tarballRoot = "crychic-${finalAttrs.version}-${stdenvNoCC.hostPlatform.parsed.kernel.name}-${stdenvNoCC.hostPlatform.parsed.cpu.name}";
   };
 })

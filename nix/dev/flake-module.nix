@@ -126,6 +126,7 @@
             {
               inherit (config.packages) crychic-unwrapped;
               crychic-ffmpeg = config.packages.crychic.ffmpeg;
+              crychic-tinyasr = config.packages.crychic.tinyasr;
             }
             {
               name = "crychic-go-lint-check";
@@ -144,6 +145,7 @@
             {
               inherit (config.packages) crychic-unwrapped;
               crychic-ffmpeg = config.packages.crychic.ffmpeg;
+              crychic-tinyasr = config.packages.crychic.tinyasr;
             }
             {
               name = "crychic-go-test-ui-check";
@@ -156,6 +158,7 @@
             {
               inherit (config.packages) crychic-unwrapped;
               crychic-ffmpeg = config.packages.crychic.ffmpeg;
+              crychic-tinyasr = config.packages.crychic.tinyasr;
             }
             {
               name = "crychic-go-test-core-check";

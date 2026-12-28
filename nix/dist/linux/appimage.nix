@@ -11,6 +11,8 @@
   crychic-unwrapped,
   crychic-ffmpeg-portable,
   portableFFmpeg,
+  crychic-tinyasr-portable,
+  portableTinyASR,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -27,6 +29,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     unwrapped = crychic-unwrapped;
     runtime = appimage-type2-runtime;
     ffmpeg = crychic-ffmpeg-portable;
+    tinyasr = crychic-tinyasr-portable;
   };
 
   buildCommand = ''
@@ -41,6 +44,10 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     ${portableFFmpeg.install {
       dir = "$libdir";
       licenses = "$root/share/licenses/crychic-ffmpeg";
+    }}
+    ${portableTinyASR.install {
+      dir = "$libdir";
+      licenses = "$root/share/licenses/crychic-tinyasr";
     }}
     install -m755 ${crychic.gioModulesPath}/libgiognutls.so "$gio/"
     cp -rL ${buildPackages.xkeyboard-config}/share/X11 "$root/share/"
@@ -66,7 +73,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     libs=()
     # The portable FFmpeg above replaces the system's crychic-ffmpeg.
     for dir in ${
-      lib.escapeShellArgs (map (p: "${lib.getLib p}/lib") (lib.remove crychic.ffmpeg crychic.runtimeLibs))
+      lib.escapeShellArgs (
+        map (p: "${lib.getLib p}/lib") (
+          lib.subtractLists [ crychic.ffmpeg crychic.tinyasr ] crychic.runtimeLibs
+        )
+      )
     }; do
       for so in "$dir"/*.so.*[0-9]; do
         case "$so" in

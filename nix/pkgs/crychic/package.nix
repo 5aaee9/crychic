@@ -36,6 +36,7 @@
   libglycin,
   glycin-loaders,
   crychic-ffmpeg,
+  crychic-tinyasr,
 }:
 
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -104,6 +105,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     unwrapped = crychic-unwrapped;
     ffmpeg = crychic-ffmpeg;
+    tinyasr = crychic-tinyasr;
     # Loaded with dlopen at runtime because the build has CGO disabled.
     runtimeLibs = lib.optionals stdenvNoCC.hostPlatform.isLinux [
       libopus
@@ -140,6 +142,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       libglycin
       # Media playback, codecs and media files (nsgo-media).
       crychic-ffmpeg
+      # On-device voice message transcription (TinyASR).
+      crychic-tinyasr
     ];
     # GTK's own file chooser, used without a portal, aborts without its schema.
     gsettingsPath = lib.optionalString stdenvNoCC.hostPlatform.isLinux (glib.getSchemaDataDirPath gtk4);

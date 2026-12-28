@@ -13,6 +13,14 @@ final: prev: {
     else
       final.callPackage ./crychic-ffmpeg/package.nix { };
   crychic-ffmpeg-portable = final.callPackage ./crychic-ffmpeg/portable.nix { };
+  crychic-tinyasr =
+    if final.stdenv.hostPlatform.isDarwin then
+      final.callPackage ./crychic-tinyasr/darwin.nix { }
+    else if final.stdenv.hostPlatform.isWindows then
+      final.callPackage ./crychic-tinyasr/windows.nix { }
+    else
+      final.callPackage ./crychic-tinyasr/package.nix { };
+  crychic-tinyasr-portable = final.callPackage ./crychic-tinyasr/portable.nix { };
 
   # image-webp 0.2.4 in glycin 2.2.3 corrupts animated WebP after background
   # disposal before an opaque lossy frame (image-rs/image-webp#178, fixed in
