@@ -60,6 +60,9 @@ jobs:
             gpg: true
           # The repository takes the signed APK from R2.
           - publisher: fdroid-release
+          - publisher: altstore-release
+            packages: dist-ios-*
+            targets: crychic-ipa-aarch64-ios
           - publisher: homebrew-release
             packages: dist-darwin-*
             targets: crychic-dmg-aarch64-darwin

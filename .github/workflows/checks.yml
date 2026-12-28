@@ -36,8 +36,8 @@ jobs:
       - uses: ./.github/actions/setup-nix
         with:
           reclaim-disk: true
-          attic: true
-          attic-token: ${{ github.event_name != 'pull_request' && secrets.ATTIC_TOKEN || '' }}
+          attic-token: ${{ secrets.ATTIC_TOKEN }}
+          attic-push: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
       - if: matrix.check == 'flake'
         run: scripts/ci/flake-checks go-lint go-test-core go-test-ui
       - if: matrix.check != 'flake'

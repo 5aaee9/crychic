@@ -54,8 +54,13 @@ let
       ];
       # sign-android adds the signed APK at release time.
       android = [ ];
-      # The IPA is unsigned, and no release carries it yet.
-      ios = [ ];
+      # Signed ad hoc; AltStore and SideStore sign it again.
+      ios = [
+        {
+          name = "${unwrapped.releasePrefix}.ipa";
+          path = "${target.ipa}/crychic.ipa";
+        }
+      ];
     }
     .${unwrapped.os};
   files = lib.concatMap filesFor (lib.attrValues distribution);

@@ -42,6 +42,9 @@ jobs:
             targets: .#crychic-dmg-aarch64-darwin
           - platform: android-aarch64
             targets: .#crychic-apk-aarch64-android
+          # Against the iPhoneOS SDK, which only the private Attic cache holds.
+          - platform: ios-aarch64
+            targets: .#crychic-ipa-aarch64-ios
     steps:
       - uses: actions/checkout@v7
         with:
@@ -49,8 +52,8 @@ jobs:
       - uses: ./.github/actions/setup-nix
         with:
           reclaim-disk: true
-          attic: true
-          attic-token: ${{ github.event_name != 'pull_request' && secrets.ATTIC_TOKEN || '' }}
+          attic-token: ${{ secrets.ATTIC_TOKEN }}
+          attic-push: ${{ github.event_name != 'pull_request' && github.event_name != 'merge_group' }}
       # Packages change every commit and release, so they travel as artifacts.
       - name: Build packages
         run: |

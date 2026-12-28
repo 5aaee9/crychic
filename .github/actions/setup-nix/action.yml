@@ -4,30 +4,39 @@ inputs:
   reclaim-disk:
     description: Give the Nix store the runner's whole disk, for jobs that build packages.
     default: "false"
-  attic:
-    description: Substitute from the crychic Attic cache. Jobs that hold signing or publishing secrets leave it off.
-    default: "false"
   attic-token:
-    description: Push what the job adds to the store to the Attic cache, except paths named with this build's version, which change with every commit, and the Android SDK and NDK.
+    description: Substitute from the private crychic Attic cache with this token. Jobs that hold signing or publishing secrets leave it empty, and pull requests from forks have none.
     default: ""
+  attic-push:
+    description: Push what the job adds to the store to the Attic cache, except paths named with this build's version, which change with every commit, and the Android SDK and NDK.
+    default: "false"
 runs:
   using: composite
   steps:
     - if: inputs.reclaim-disk == 'true'
       uses: wimpysworld/nothing-but-nix@v12
+    # The Nix daemon reads the token from here for every substitution.
+    - if: inputs.attic-token != ''
+      shell: bash
+      env:
+        ATTIC_TOKEN: ${{ inputs.attic-token }}
+      run: |
+        umask 077
+        printf 'machine nix-cache.qaq.li\npassword %s\n' "$ATTIC_TOKEN" > "$RUNNER_TEMP/attic-netrc"
     - uses: NixOS/nix-installer-action@v1
       with:
         extra-conf: |
           experimental-features = nix-command flakes
           fallback = true
-          ${{ inputs.attic == 'true' && 'extra-substituters = https://nix-cache.qaq.li/crychic' || '' }}
-          ${{ inputs.attic == 'true' && 'extra-trusted-public-keys = crychic:Y6bqx8sFJLgKMZ0GNqWtRxB/5vdIdsjo2IkXy6Aqp1Y=' || '' }}
-    - if: inputs.attic-token != ''
+          ${{ inputs.attic-token != '' && 'extra-substituters = https://nix-cache.qaq.li/crychic' || '' }}
+          ${{ inputs.attic-token != '' && 'extra-trusted-public-keys = crychic:Y6bqx8sFJLgKMZ0GNqWtRxB/5vdIdsjo2IkXy6Aqp1Y=' || '' }}
+          ${{ inputs.attic-token != '' && format('netrc-file = {0}/attic-netrc', runner.temp) || '' }}
+    - if: inputs.attic-token != '' && inputs.attic-push == 'true'
       id: version
       shell: bash
       run: echo "version=$(nix eval --raw .#crychic-unwrapped.version)" >> "$GITHUB_OUTPUT"
     # Pulls go through the substituter above, so an unreachable upload endpoint only skips the push.
-    - if: inputs.attic-token != ''
+    - if: inputs.attic-token != '' && inputs.attic-push == 'true'
       uses: ryanccn/attic-action@v0.5.2
       with:
         endpoint: https://upload.nix-cache.qaq.li
