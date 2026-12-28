@@ -2,6 +2,17 @@ Upstream: https://github.com/gomuks/gomuks
 Upstream base: c6e34f5f84242f649fedf32938e448fd2475f94f
 Fork: https://github.com/crychic-dev/gomuks
 Fork commit: 89c56ff8f79c33291a7243da372de85df1231846
+Synced through: a4b759c839cc51450d21008509075efb249db770
+
+Ported from upstream after the base:
+  581b80d0 hicli/verify: add nil checks for cross-signing private keys
+  d47c38d1 dependencies: update mautrix-go (extev)
+  0f16561c web/timeline: add partial support for MSC4604 buttons
+  952b985a hicli: send identifier with password auth when resetting encryption
+
+Skipped upstream commits:
+  c3245a71 hicli/send: add /encrypted command (Crychic sends no text prefixes)
+  fae260e5 push: add support for APNs (Crychic does not use gomuks push)
 
 Path mapping:
   pkg/hicli/**      -> internal/hicli/**
