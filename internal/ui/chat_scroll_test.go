@@ -168,10 +168,8 @@ func TestStickyAvatarFollowsGroupThenLeavesWithIt(t *testing.T) {
 		return name.Origin.Y - viewportTop + scrollY + messageAvatarMarginTop,
 			last.Origin.Y + last.Size.Height - viewportTop + scrollY
 	}
-	// WindowFrame leaves out the sticky shift the platform applies on scroll.
 	avatarY := func() core.Points {
-		avatar := app.Find("id:sticky-avatar:$a0")
-		return avatar.WindowFrame().Origin.Y + app.Find("id:chat-timeline-scroll").StickyShift(avatar.ID)
+		return app.Find("id:sticky-avatar:$a0").WindowFrame().Origin.Y
 	}
 
 	// Head row in view: the avatar sits at its natural place in the row.
@@ -237,13 +235,12 @@ func TestTimelineStaysAlignedWhenMembersPaneNarrowsIt(t *testing.T) {
 	a.rightPane.Set("")
 	settle()
 
-	scroll := app.Find("id:chat-timeline-scroll")
 	check := func(when string) {
 		t.Helper()
 		for _, g := range []struct{ key, name string }{{"$h0", "Huig"}, {"$m0", "Mine"}} {
 			nameY := app.Find("text:" + g.name).WindowFrame().Origin.Y
 			avatar := app.FindMounted("id:sticky-avatar:" + g.key)
-			y := avatar.WindowFrame().Origin.Y + scroll.StickyShift(avatar.ID)
+			y := avatar.WindowFrame().Origin.Y
 			if want := nameY + messageAvatarMarginTop; math.Abs(float64(y-want)) > 1 {
 				t.Errorf("%s: %s avatar at y=%.1f, want beside its sender name at %.1f", when, g.key, y, want)
 			}

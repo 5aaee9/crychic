@@ -205,7 +205,6 @@ func TestChatMessageGroupGapControlAndLayout(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
 	app.Settle()
 
-	scroll := app.Find("id:chat-timeline-scroll")
 	groupDelta := func() core.Points {
 		return app.Find("text:Bob").WindowFrame().Origin.Y - app.Find("text:Alice").WindowFrame().Origin.Y
 	}
@@ -213,7 +212,7 @@ func TestChatMessageGroupGapControlAndLayout(t *testing.T) {
 		t.Helper()
 		nameY := app.Find("text:Bob").WindowFrame().Origin.Y
 		avatar := app.FindMounted("id:sticky-avatar:$g2")
-		avatarY := avatar.WindowFrame().Origin.Y + scroll.StickyShift(avatar.ID)
+		avatarY := avatar.WindowFrame().Origin.Y
 		if want := nameY + messageAvatarMarginTop; avatarY < want-1 || avatarY > want+1 {
 			t.Fatalf("%s: Bob avatar y=%.1f, want %.1f", when, avatarY, want)
 		}

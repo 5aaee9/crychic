@@ -360,7 +360,6 @@ func TestChatViewEndToEndAsyncAnchorWithCollapsedStatusGroupAvatarAlignment(t *t
 	}
 
 	// Verify sticky avatars sit beside their exact sender names (no K=3 shift, no duplicate avatar).
-	scroll := app.Find("id:chat-timeline-scroll")
 	for _, want := range []struct {
 		key  string
 		name string
@@ -373,7 +372,7 @@ func TestChatViewEndToEndAsyncAnchorWithCollapsedStatusGroupAvatarAlignment(t *t
 		if len(avatarMatches) != 1 {
 			t.Fatalf("expected exactly 1 sticky-avatar:%s, got %d", want.key, len(avatarMatches))
 		}
-		avatarY := avatarMatches[0].WindowFrame().Origin.Y + scroll.StickyShift(avatarMatches[0].ID)
+		avatarY := avatarMatches[0].WindowFrame().Origin.Y
 		wantY := nameFrame.Origin.Y + messageAvatarMarginTop
 		if math.Abs(float64(avatarY-wantY)) > 2 {
 			t.Fatalf("%s avatar at y=%.1f, want beside sender name at %.1f", want.key, avatarY, wantY)
