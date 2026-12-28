@@ -570,7 +570,7 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() connstate.State, bright 
 					}
 					st := core.Style{FontSize: uiPt(16), Color: c}
 					if s == connstate.CatchingUp {
-						st.Animation = core.KeyframeAnimation{Keyframes: core.KeyframesPulse, Duration: 1400 * time.Millisecond}
+						st.Animation = core.KeyframeAnimation{Keyframes: core.KeyframesPulse, Duration: 1400 * time.Millisecond, FrameRate: motionPulseFPS}
 					}
 					return st
 				},
@@ -635,7 +635,7 @@ func (a *App) connRetry(cx *core.Scope, st func() conn.NetStatus, now func() tim
 					StyleFunc: func() core.Style {
 						s := core.Style{FontSize: uiPt(16), Color: a.roles().Text}
 						if left() <= 0 {
-							s.Animation = core.KeyframeAnimation{Keyframes: core.KeyframesSpin}
+							s.Animation = core.KeyframeAnimation{Keyframes: core.KeyframesSpin, FrameRate: motionLoopFPS}
 						}
 						return s
 					},

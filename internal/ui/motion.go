@@ -19,6 +19,11 @@ const (
 	motionPane    = 220 * time.Millisecond
 	motionNav     = 240 * time.Millisecond
 	motionDataBar = 240 * time.Millisecond
+
+	// Frame-rate caps for endless animations so high-refresh displays drop
+	// to low-power pacing when nothing else moves.
+	motionLoopFPS  = 30
+	motionPulseFPS = 20
 )
 
 type motionDirection int8
