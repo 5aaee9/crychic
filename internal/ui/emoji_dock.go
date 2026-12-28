@@ -65,8 +65,8 @@ func (a *App) composerEmojiCardButton(cx *core.Scope, cs *composerState, open *c
 		Offset:        uiPt(8),
 		Margin:        uiPt(8),
 		TestID:        "composer-emoji-hover",
-		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(6)}},
-		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
+		StartingStyle: popoverEnterStyle(motionFromBelow),
+		EndingStyle:   popoverExitStyle(),
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
@@ -77,11 +77,7 @@ func (a *App) composerEmojiCardButton(cx *core.Scope, cs *composerState, open *c
 				BorderColor:  p.Border,
 				Overflow:     core.Hidden,
 				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-				Transition: core.Transition{
-					Duration:   140 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionOpacity | core.TransitionTransform,
-				},
+				Transition:   motionTransitionPopover(),
 			}
 		},
 		Trigger: core.View{

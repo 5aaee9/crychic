@@ -361,7 +361,7 @@ func (s *settingsState) memoryBreakdownBar(mon *memoryMonitor) core.Node {
 		}
 		return float32(float64(bytes) / float64(total) * 1000)
 	}
-	transition := core.Transition{Duration: 240 * time.Millisecond, Easing: snappyCurve, Properties: core.TransitionLayout}
+	transition := motionTransitionDataBar()
 	segments := make([]core.Node, 0, len(memorySegments))
 	for _, seg := range memorySegments {
 		seg := seg

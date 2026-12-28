@@ -8,7 +8,6 @@ import (
 	"mime"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -150,8 +149,8 @@ func (a *App) lightboxDetailsButton(cx *core.Scope, details func() mediaDetails,
 		Offset:        uiPt(6),
 		Margin:        uiPt(8),
 		LabelFunc:     title,
-		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(-4)}},
-		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.98}},
+		StartingStyle: popoverEnterStyle(motionFromAbove),
+		EndingStyle:   popoverExitStyle(),
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
@@ -165,11 +164,7 @@ func (a *App) lightboxDetailsButton(cx *core.Scope, details func() mediaDetails,
 				FontFamily:   a.effectiveUIFontFamilyOverride(),
 				Overflow:     core.Hidden,
 				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-				Transition: core.Transition{
-					Duration:   140 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionOpacity | core.TransitionTransform,
-				},
+				Transition:   motionTransitionPopover(),
 			}
 		},
 		Trigger: trigger,

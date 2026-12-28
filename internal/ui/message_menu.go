@@ -320,8 +320,8 @@ func (a *App) adwMessageContextMenu(
 			Style:         style,
 			Offset:        uiPt(4),
 			Margin:        uiPt(8),
-			StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.94, TranslateY: uiPt(-4)}},
-			EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
+			StartingStyle: menuEnterStyle(motionFromAbove),
+			EndingStyle:   menuExitStyle(),
 			PopupStyleFunc: func() core.Style {
 				p := a.roles()
 				return core.Style{
@@ -337,11 +337,7 @@ func (a *App) adwMessageContextMenu(
 					FontFamily:   a.effectiveUIFontFamilyOverride(),
 					Gap:          uiPt(2),
 					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-					Transition: core.Transition{
-						Duration:   140 * time.Millisecond,
-						Easing:     snappyCurve,
-						Properties: core.TransitionOpacity | core.TransitionTransform,
-					},
+					Transition:   motionTransitionPopover(),
 				}
 			},
 			Trigger: trigger,

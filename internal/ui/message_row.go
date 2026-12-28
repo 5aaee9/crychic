@@ -798,7 +798,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 													Cursor:       core.CursorPointer,
 													Hover:        &core.Style{Background: hoverBG},
 													Transition: core.Transition{
-														Duration:   220 * time.Millisecond,
+														Duration:   motionPane,
 														Easing:     snappyCurve,
 														Properties: core.TransitionBackground,
 													},
@@ -2327,7 +2327,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				Background:  bg,
 				Hover:       &core.Style{Background: hoverBG},
 				Transition: core.Transition{
-					Duration:   220 * time.Millisecond,
+					Duration:   motionPane,
 					Easing:     snappyCurve,
 					Properties: core.TransitionBackground,
 				},

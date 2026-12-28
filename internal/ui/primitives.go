@@ -623,7 +623,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			if spec.FullScreen != nil {
 				props |= core.TransitionBorder | core.TransitionShadow | core.TransitionBackground
 			}
-			dur := 200 * time.Millisecond
+			dur := motionNormal
 			switch {
 			case zoom:
 				dur = popupZoomDuration

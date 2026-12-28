@@ -211,7 +211,7 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 				StyleFunc: func() core.Style {
 					s := core.Style{
 						Transition: core.Transition{
-							Duration:   160 * time.Millisecond,
+							Duration:   motionQuick,
 							Easing:     snappyCurve,
 							Properties: core.TransitionOpacity | core.TransitionTransform,
 						},
@@ -241,8 +241,8 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 						LabelFunc:      dayText,
 						TestID:         "chat-day-pill",
 						Tooltip:        a.tooltipFunc(func() string { return locales.ChatJumpToDate(cx) }),
-						StartingStyle:  jumpDateStartingStyle,
-						EndingStyle:    jumpDateEndingStyle,
+						StartingStyle:  popoverEnterStyle(motionFromAbove),
+						EndingStyle:    popoverExitStyle(),
 						PopupStyleFunc: picker.popupStyle,
 						StyleFunc: func() core.Style {
 							p := a.roles()

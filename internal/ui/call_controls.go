@@ -6,7 +6,6 @@ package ui
 import (
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/base"
@@ -165,8 +164,8 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 				Offset:        uiPt(6),
 				Margin:        uiPt(8),
 				LabelFunc:     label,
-				StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(4)}},
-				EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.98}},
+				StartingStyle: popoverEnterStyle(motionFromBelow),
+				EndingStyle:   popoverExitStyle(),
 				PopupStyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
@@ -181,11 +180,7 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 						Color:        p.Text,
 						FontFamily:   a.effectiveUIFontFamilyOverride(),
 						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-						Transition: core.Transition{
-							Duration:   140 * time.Millisecond,
-							Easing:     snappyCurve,
-							Properties: core.TransitionOpacity | core.TransitionTransform,
-						},
+						Transition:   motionTransitionPopover(),
 					}
 				},
 				Trigger: trigger,
@@ -351,11 +346,7 @@ func (a *App) callLeaveIconButton(cx *core.Scope, testID string) core.Node {
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				Cursor:         core.CursorPointer,
-				Transition: core.Transition{
-					Duration:   120 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionBackground,
-				},
+				Transition:     motionTransitionBg(),
 			}
 		},
 		Children: []core.Node{

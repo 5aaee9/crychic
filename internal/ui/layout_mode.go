@@ -19,7 +19,7 @@ const (
 	// the exact same (8, 8) position.
 	headerBackInset core.Points = 8
 	// navSlideDuration matches single-pane push/pop navigation transitions.
-	navSlideDuration = 240 * time.Millisecond
+	navSlideDuration = motionNav
 )
 
 // layoutMode classifies the window width into four adaptive tiers:

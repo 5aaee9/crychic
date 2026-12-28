@@ -786,11 +786,7 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 				Cursor:         core.CursorPointer,
 				Hover:          &core.Style{Background: pr.FillStrong},
 				Active:         &core.Style{Background: pr.Active},
-				Transition: core.Transition{
-					Duration:   120 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionBackground,
-				},
+				Transition:     motionTransitionBg(),
 			}
 		},
 		Children: []core.Node{
@@ -845,11 +841,7 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 				Cursor:         core.CursorPointer,
 				Hover:          &core.Style{Background: pr.Hover},
 				Active:         &core.Style{Background: pr.Active},
-				Transition: core.Transition{
-					Duration:   120 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionBackground,
-				},
+				Transition:     motionTransitionBg(),
 			}
 		},
 		Children: []core.Node{
@@ -1039,11 +1031,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message, tran
 						Cursor:         core.CursorPointer,
 						Hover:          &core.Style{Background: pr.Hover},
 						Active:         &core.Style{Background: pr.Active},
-						Transition: core.Transition{
-							Duration:   120 * time.Millisecond,
-							Easing:     snappyCurve,
-							Properties: core.TransitionBackground,
-						},
+						Transition:     motionTransitionBg(),
 					}
 				},
 				Children: []core.Node{
@@ -1170,11 +1158,7 @@ func (a *App) audioMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 				Cursor:         core.CursorPointer,
 				Hover:          &core.Style{Background: pr.Hover},
 				Active:         &core.Style{Background: pr.Active},
-				Transition: core.Transition{
-					Duration:   120 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionBackground,
-				},
+				Transition:     motionTransitionBg(),
 			}
 		},
 		Children: []core.Node{

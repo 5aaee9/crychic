@@ -4,8 +4,6 @@
 package ui
 
 import (
-	"time"
-
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -49,11 +47,7 @@ func (p *roomTranslationPopover) popupStyle() core.Style {
 		BorderWidth:  1,
 		BorderColor:  pal.Border,
 		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: pal.Shadow}},
-		Transition: core.Transition{
-			Duration:   140 * time.Millisecond,
-			Easing:     snappyCurve,
-			Properties: core.TransitionOpacity | core.TransitionTransform,
-		},
+		Transition:   motionTransitionPopover(),
 	}
 }
 
@@ -241,8 +235,8 @@ func (a *App) roomTranslationPopoverNode(cx *core.Scope, p *roomTranslationPopov
 		Margin:         uiPt(8),
 		LabelFunc:      func() string { return locales.TranslationRoomAction(cx) },
 		TestID:         "chat-room-translate",
-		StartingStyle:  jumpDateStartingStyle,
-		EndingStyle:    jumpDateEndingStyle,
+		StartingStyle:  popoverEnterStyle(motionFromAbove),
+		EndingStyle:    popoverExitStyle(),
 		PopupStyleFunc: p.popupStyle,
 		Children:       []core.Node{p.content()},
 	}

@@ -1399,18 +1399,14 @@ func (a *App) videoPlayerView(
 		Align:         core.AlignCenter,
 		Offset:        uiPt(8),
 		Margin:        uiPt(8),
-		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.94, TranslateY: uiPt(4)}},
-		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
+		StartingStyle: menuEnterStyle(motionFromBelow),
+		EndingStyle:   menuExitStyle(),
 		PopupStyleFunc: func() core.Style {
 			st := a.mediaOverlaySurfaceStyle(uiPt(10))
 			st.Padding = edgesXY(uiPt(10), uiPt(10))
 			st.Gap = uiPt(6)
 			st.AlignItems = core.AlignCenter
-			st.Transition = core.Transition{
-				Duration:   140 * time.Millisecond,
-				Easing:     snappyCurve,
-				Properties: core.TransitionOpacity | core.TransitionTransform,
-			}
+			st.Transition = motionTransitionPopover()
 			return st
 		},
 		Trigger: volumeTrigger,

@@ -6,7 +6,6 @@ package ui
 import (
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
@@ -252,11 +251,7 @@ func (a *App) composerRichSuggest(
 						BorderColor:  p.Border,
 						Overflow:     core.Hidden,
 						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-						Transition: core.Transition{
-							Duration:   120 * time.Millisecond,
-							Easing:     snappyCurve,
-							Properties: core.TransitionOpacity | core.TransitionTransform,
-						},
+						Transition:   motionTransitionSuggest(),
 					}
 				},
 				Children: []core.Node{

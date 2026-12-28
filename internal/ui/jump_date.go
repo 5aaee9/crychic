@@ -138,11 +138,7 @@ func (j *jumpDatePicker) popupStyle() core.Style {
 		BorderWidth:  1,
 		BorderColor:  p.Border,
 		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-		Transition: core.Transition{
-			Duration:   140 * time.Millisecond,
-			Easing:     snappyCurve,
-			Properties: core.TransitionOpacity | core.TransitionTransform,
-		},
+		Transition:   motionTransitionPopover(),
 	}
 }
 
@@ -163,11 +159,6 @@ func (j *jumpDatePicker) content(testID string) core.Node {
 		},
 	}
 }
-
-var (
-	jumpDateStartingStyle = core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: -6}}
-	jumpDateEndingStyle   = core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}}
-)
 
 // jumpDateButton is the room header's jump-to-date button.
 func (a *App) jumpDateButton(cx *core.Scope, j *jumpDatePicker) core.Node {
@@ -224,8 +215,8 @@ func (a *App) jumpDatePopover(cx *core.Scope, j *jumpDatePicker) base.Popover {
 		Margin:         uiPt(8),
 		LabelFunc:      func() string { return locales.ChatJumpToDate(cx) },
 		TestID:         "chat-jump-date",
-		StartingStyle:  jumpDateStartingStyle,
-		EndingStyle:    jumpDateEndingStyle,
+		StartingStyle:  popoverEnterStyle(motionFromAbove),
+		EndingStyle:    popoverExitStyle(),
 		PopupStyleFunc: j.popupStyle,
 		Children:       []core.Node{j.content("chat-jump-date")},
 	}

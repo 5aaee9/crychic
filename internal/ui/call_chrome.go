@@ -134,8 +134,8 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 		Margin:        uiPt(8),
 		LabelFunc:     func() string { return locales.CallParticipantsTitle(cx) },
 		TestID:        "call-banner-participants",
-		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(-4)}},
-		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.98}},
+		StartingStyle: popoverEnterStyle(motionFromAbove),
+		EndingStyle:   popoverExitStyle(),
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
@@ -150,11 +150,7 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 				Color:        p.Text,
 				FontFamily:   a.effectiveUIFontFamilyOverride(),
 				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-				Transition: core.Transition{
-					Duration:   140 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionOpacity | core.TransitionTransform,
-				},
+				Transition:   motionTransitionPopover(),
 			}
 		},
 		Trigger: trigger,

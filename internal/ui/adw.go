@@ -18,9 +18,6 @@ import (
 	"crychic/internal/locales"
 )
 
-// snappyCurve is a fast-out exponential cubic Bézier (snappy launch, crisp settle).
-var snappyCurve = core.Curve{X1: 0.16, Y1: 1, X2: 0.3, Y2: 1}
-
 // adwTitledToggleRow renders a boxed-list row with a title above a
 // full-width toggle group. Use it when titles or option labels are long.
 func (a *App) adwTitledToggleRow(cx *core.Scope, title func() string, opts []adwToggleOption) core.Node {
@@ -511,11 +508,7 @@ func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				Cursor:         core.CursorPointer,
-				Transition: core.Transition{
-					Duration:   120 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionBackground,
-				},
+				Transition:     motionTransitionBg(),
 			}
 		},
 		Children: []core.Node{
@@ -583,11 +576,7 @@ func (a *App) adwFloatingBackButton(cx *core.Scope, onPress func()) core.Node {
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				Cursor:         core.CursorPointer,
-				Transition: core.Transition{
-					Duration:   120 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionBackground,
-				},
+				Transition:     motionTransitionBg(),
 			}
 		},
 		Children: []core.Node{
@@ -814,11 +803,7 @@ func (a *App) adwMenuPopupStyle() core.Style {
 		FontFamily:   a.effectiveUIFontFamilyOverride(),
 		Gap:          uiPt(2),
 		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-		Transition: core.Transition{
-			Duration:   140 * time.Millisecond,
-			Easing:     snappyCurve,
-			Properties: core.TransitionOpacity | core.TransitionTransform,
-		},
+		Transition:   motionTransitionPopover(),
 	}
 }
 
@@ -834,8 +819,8 @@ func (a *App) adwDropdownMenu(style core.Style, align core.Align, labelFunc func
 		Margin:         uiPt(8),
 		LabelFunc:      labelFunc,
 		TestID:         testID,
-		StartingStyle:  core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.94, TranslateY: uiPt(-4)}},
-		EndingStyle:    core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
+		StartingStyle:  menuEnterStyle(motionFromAbove),
+		EndingStyle:    menuExitStyle(),
 		PopupStyleFunc: a.adwMenuPopupStyle,
 		Trigger:        trigger,
 		Children:       items,
@@ -1011,8 +996,8 @@ func (a *App) adwContextMenu(style core.Style, onOpenChange func(bool, base.Reas
 				onOpenChange(open, reason)
 			}
 		},
-		StartingStyle:  core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.94, TranslateY: uiPt(-4)}},
-		EndingStyle:    core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
+		StartingStyle:  menuEnterStyle(motionFromAbove),
+		EndingStyle:    menuExitStyle(),
 		PopupStyleFunc: a.adwMenuPopupStyle,
 		Trigger:        trigger,
 		Children:       items,
@@ -1795,7 +1780,7 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 			BorderWidth:  1,
 			FlexShrink:   core.NoShrink,
 			Transition: core.Transition{
-				Duration:   120 * time.Millisecond,
+				Duration:   motionMicro,
 				Easing:     core.EaseOut,
 				Properties: core.TransitionBackground | core.TransitionBorder,
 			},

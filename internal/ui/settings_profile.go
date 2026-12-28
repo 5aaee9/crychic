@@ -5,7 +5,6 @@ package ui
 
 import (
 	"strings"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -466,11 +465,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 										BorderColor:  p.Border,
 										Overflow:     core.Hidden,
 										Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-										Transition: core.Transition{
-											Duration:   120 * time.Millisecond,
-											Easing:     snappyCurve,
-											Properties: core.TransitionOpacity | core.TransitionTransform,
-										},
+										Transition:   motionTransitionSuggest(),
 									}
 								},
 								Children: []core.Node{

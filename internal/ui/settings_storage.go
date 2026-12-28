@@ -478,7 +478,7 @@ func (s *settingsState) storageUsageBar() core.Node {
 		}
 		return float32(float64(bytes) / float64(scale) * 1000)
 	}
-	transition := core.Transition{Duration: 240 * time.Millisecond, Easing: snappyCurve, Properties: core.TransitionLayout}
+	transition := motionTransitionDataBar()
 	segments := make([]core.Node, 0, len(storageKinds)+1)
 	for _, k := range storageKinds {
 		segments = append(segments, core.View{

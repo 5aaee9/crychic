@@ -1602,7 +1602,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 									Opacity:       op,
 									PointerEvents: pe,
 									Transition: core.Transition{
-										Duration:   220 * time.Millisecond,
+										Duration:   motionPane,
 										Easing:     snappyCurve,
 										Properties: core.TransitionLayout | core.TransitionOpacity,
 									},
@@ -1755,7 +1755,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 							var tr core.Transition
 							if !rightResizing.Get() {
 								tr = core.Transition{
-									Duration:   220 * time.Millisecond,
+									Duration:   motionPane,
 									Easing:     snappyCurve,
 									Properties: core.TransitionLayout | core.TransitionOpacity | core.TransitionTransform,
 								}

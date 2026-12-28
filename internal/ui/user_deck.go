@@ -5,7 +5,6 @@ package ui
 
 import (
 	"slices"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -450,7 +449,7 @@ func (a *App) userDeckScrim(cx *core.Scope) core.Node {
 				Opacity:       op,
 				PointerEvents: pe,
 				Transition: core.Transition{
-					Duration:   200 * time.Millisecond,
+					Duration:   motionNormal,
 					Easing:     snappyCurve,
 					Properties: core.TransitionOpacity,
 				},
@@ -495,7 +494,7 @@ func (a *App) userDeckPanel(cx *core.Scope) core.Node {
 				Opacity:       op,
 				PointerEvents: pe,
 				Transition: core.Transition{
-					Duration:   220 * time.Millisecond,
+					Duration:   motionPane,
 					Easing:     snappyCurve,
 					Properties: core.TransitionLayout | core.TransitionOpacity,
 				},
