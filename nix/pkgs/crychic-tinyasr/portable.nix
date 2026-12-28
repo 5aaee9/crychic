@@ -13,6 +13,20 @@ let
   llvm = buildPackages.llvmPackages.llvm;
   glibcFloor = "2.34";
   target = pkgsZig.stdenv.hostPlatform.rust.rustcTargetSpec;
+  zigCc = "${pkgsZig.stdenv.cc}/bin/${pkgsZig.stdenv.cc.targetPrefix}cc";
+  # rustc passes the Cortex-A53 erratum 843419 workaround on aarch64, and
+  # zig cc rejects it. cargo-zigbuild drops both spellings the same way
+  # (src/zig/linker_args.rs).
+  linker = buildPackages.writeShellScript "zig-cc-linker" ''
+    args=()
+    for arg in "$@"; do
+      case $arg in
+        -Wl,--fix-cortex-a53-843419 | -mfix-cortex-a53-843419) ;;
+        *) args+=("$arg") ;;
+      esac
+    done
+    exec ${zigCc} "''${args[@]}"
+  '';
 in
 (callPackage ./package.nix { stdenv = pkgsZig.stdenv; }).overrideAttrs (old: {
   pname = "crychic-tinyasr-portable";
@@ -26,7 +40,7 @@ in
   # linker at Zig's glibc-stub wrapper via Cargo --config (highest precedence).
   cargoBuildFlags = (old.cargoBuildFlags or [ ]) ++ [
     "--config"
-    "target.${target}.linker=\"${pkgsZig.stdenv.cc}/bin/${pkgsZig.stdenv.cc.targetPrefix}cc\""
+    "target.${target}.linker=\"${linker}\""
   ];
 
   dontStrip = true;
