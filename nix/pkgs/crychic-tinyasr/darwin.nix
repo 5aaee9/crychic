@@ -4,6 +4,7 @@
   callPackage,
   buildPackages,
   pkgsBuildBuild,
+  cargoBuildStdHook,
 }:
 
 # crychic-tinyasr for macOS app bundles. Cross-builds on Linux using unwrapped
@@ -16,6 +17,9 @@ let
   target = hostPlatform.rust.rustcTargetSpec;
   targetEnv = hostPlatform.rust.cargoEnvVarTarget;
   isCross = !stdenvNoCC.buildPlatform.isDarwin;
+  linker = buildPackages.writeShellScript "cc-darwin" ''
+    exec ${lib.getExe' (lib.getBin llvm.clang-unwrapped) "clang"} -target ${hostPlatform.config} -fuse-ld=lld -isysroot "${sdk}" "$@"
+  '';
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "crychic-tinyasr";
@@ -27,22 +31,26 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   src = callPackage ./source.nix { };
 
   nativeBuildInputs = [
-    pkgsBuildBuild.rustc-unwrapped
-    pkgsBuildBuild.cargo
-    # Cargo build scripts for -Z build-std link for the build machine.
+    # Cargo build scripts link for the build machine.
     buildPackages.stdenv.cc
     (lib.getBin llvm.clang-unwrapped)
     (lib.getBin llvm.lld)
     (lib.getBin llvm.llvm)
-  ];
+  ]
+  ++ (
+    if isCross then
+      [ cargoBuildStdHook ]
+    else
+      [
+        pkgsBuildBuild.rustc-unwrapped
+        pkgsBuildBuild.cargo
+      ]
+  );
 
   env = {
     SDKROOT = sdk;
     ${hostPlatform.darwinMinVersionVariable} = hostPlatform.darwinMinVersion;
-  }
-  // lib.optionalAttrs isCross {
-    RUSTC_BOOTSTRAP = "1";
-    __CARGO_TESTS_ONLY_SRC_ROOT = pkgsBuildBuild.rustPlatform.rustLibSrc;
+    "CARGO_TARGET_${targetEnv}_LINKER" = linker;
   };
 
   postPatch = ''
@@ -50,35 +58,19 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       --replace-fail 'crate-type = ["rlib", "staticlib"]' 'crate-type = ["cdylib"]'
   '';
 
+  cargoBuildFlags = [
+    "--release"
+    "--offline"
+    "--target"
+    target
+    "--features"
+    "std,c-api"
+  ];
+
   buildPhase = ''
     runHook preBuild
-    export HOME="$TMPDIR"
-    export CARGO_HOME="$TMPDIR/cargo"
-    cat > "$TMPDIR/cc-darwin" <<EOF
-    #!/bin/sh
-    exec ${lib.getExe' (lib.getBin llvm.clang-unwrapped) "clang"} -target ${hostPlatform.config} -fuse-ld=lld -isysroot "${sdk}" "\$@"
-    EOF
-    chmod +x "$TMPDIR/cc-darwin"
-    export CARGO_TARGET_${targetEnv}_LINKER="$TMPDIR/cc-darwin"
-    export RUSTFLAGS="--remap-path-prefix=$TMPDIR=/build --remap-path-prefix=$PWD=/src -C link-arg=-Wl,-install_name,@rpath/libtinyasr.dylib -C link-arg=-Wl,-S"
-  ''
-  + lib.optionalString isCross ''
-    mkdir -p "$CARGO_HOME"
-    # build-std compiles std and its vendored crates from the store; remap those
-    # paths so panic locations do not keep them as runtime references.
-    export RUSTFLAGS="$RUSTFLAGS --remap-path-prefix=${pkgsBuildBuild.rustPlatform.rustLibSrc}=/rustlib/src --remap-path-prefix=${pkgsBuildBuild.rustPlatform.rustLibVendorSrc}=/rustlib/vendor"
-    cat > "$CARGO_HOME/config.toml" <<EOF
-    [source.crates-io]
-    replace-with = "vendored-sources"
-    [source.vendored-sources]
-    directory = "${pkgsBuildBuild.rustPlatform.rustLibVendorSrc}"
-    EOF
-    cargo build --release --offline -j "$NIX_BUILD_CORES" -Z build-std=std,panic_abort --target ${target} --features "std,c-api"
-  ''
-  + lib.optionalString (!isCross) ''
-    cargo build --release --offline -j "$NIX_BUILD_CORES" --target ${target} --features "std,c-api"
-  ''
-  + ''
+    export RUSTFLAGS="''${RUSTFLAGS:-} --remap-path-prefix=$TMPDIR=/build --remap-path-prefix=$PWD=/src -C link-arg=-Wl,-install_name,@rpath/libtinyasr.dylib -C link-arg=-Wl,-S"
+    cargo build -j "$NIX_BUILD_CORES" "''${cargoBuildFlags[@]}"
     runHook postBuild
   '';
 

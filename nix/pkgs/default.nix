@@ -58,6 +58,7 @@ final: prev: {
         ];
       });
 
+  cargoBuildStdHook = final.callPackage ./cargo-build-std-hook/package.nix { };
   checkGlibcFloorHook = final.callPackage ./check-glibc-floor-hook/package.nix { };
   libdmg-hfsplus = final.callPackage ./libdmg-hfsplus/package.nix { };
   appimage-type2-runtime = final.callPackage ./appimage-type2-runtime/package.nix { };
