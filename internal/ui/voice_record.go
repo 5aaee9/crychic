@@ -4,11 +4,14 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math"
 	"os"
+	"runtime"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -21,6 +24,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/state"
+	"crychic/internal/transcription"
 	"crychic/internal/voicemsg"
 )
 
@@ -39,8 +44,8 @@ const (
 	// voiceStarting waits for the microphone.
 	voiceStarting
 	voiceRecording
-	// voiceStopped holds a recording the system or the length limit ended,
-	// to send or discard.
+	// voiceStopped holds a recording the user, the system, or the length limit
+	// ended, ready to review, edit transcript, convert to text, send, or discard.
 	voiceStopped
 	voiceSending
 )
@@ -51,6 +56,14 @@ type voiceView struct {
 	elapsed time.Duration
 	// levels are the live waveform's bars, from 0 to 1, newest last.
 	levels []float32
+	// Live transcription state for the recording.
+	transcribing      bool
+	transcript        string
+	transcriptFinal   bool
+	transcriptLoading bool
+	transcriptErr     error
+	attachTranscript  bool
+	convertingToText  bool
 }
 
 func (v voiceView) active() bool { return v.phase != voiceIdle }
@@ -78,6 +91,13 @@ func (cs *composerState) setVoice(v voiceView) {
 	cs.voice.Set(&v)
 }
 
+func (cs *composerState) resetVoiceTranscriptDraft() {
+	cs.voiceTranscriptEdited = false
+	if cs.voiceTranscriptDraft != nil {
+		cs.voiceTranscriptDraft.Set("")
+	}
+}
+
 const (
 	// minVoiceDuration drops a recording too short to hold a word, as a
 	// double press of the microphone button makes.
@@ -88,17 +108,32 @@ const (
 	voiceBars = 240
 	// voiceRefresh is how often the composer shows a recording's progress.
 	voiceRefresh = 50 * time.Millisecond
+	// voiceLiveFinishTimeout bounds waiting for live ASR to drain trailing audio
+	// when sending or converting to text.
+	voiceLiveFinishTimeout = 15 * time.Second
 )
 
 var (
 	errVoiceTooShort = errors.New("voice message too short")
 )
 
+type voiceLiveConfig struct {
+	session          transcription.LiveSession
+	active           bool
+	attachTranscript bool
+	initErr          error
+}
+
 // voiceRecorder is a recording in progress and the file it writes.
 type voiceRecorder struct {
 	target composerTarget
 	path   string
 	enc    *voicemsg.Encoder
+	// decim and pcm16 belong solely to the microphone capture thread until
+	// rec.stop() returns, and afterwards to the single startLiveFinish worker.
+	decim *voicemsg.Decimator48To16
+	pcm16 []float32
+	live  transcription.LiveSession
 	// stopping is set before the app stops the stream, so its end is not
 	// taken for the system's.
 	stopping atomic.Bool
@@ -110,15 +145,35 @@ type voiceRecorder struct {
 	result *voicemsg.Result
 	cancel context.CancelFunc
 	rel    matrix.Relation
+
+	liveActive       bool
+	liveText         string
+	liveErr          error
+	liveFinalized    bool
+	liveFinStarted   bool
+	liveFinDone      chan struct{}
+	liveFinText      string
+	liveFinErr       error
+	attachTranscript bool
+	convertingToText bool
 }
 
 // openVoiceRecorder creates the recording's file with create and starts
 // capturing into it from device, the calls' microphone, or the system's
 // default when that one is gone. It may wait for the user to answer a
 // permission prompt.
-func openVoiceRecorder(target composerTarget, create func() (*os.File, error), device string, onSamples func()) (*voiceRecorder, error) {
+func openVoiceRecorder(
+	target composerTarget,
+	create func() (*os.File, error),
+	device string,
+	liveCfg voiceLiveConfig,
+	onSamples func(),
+) (*voiceRecorder, error) {
 	file, err := create()
 	if err != nil {
+		if liveCfg.session != nil {
+			liveCfg.session.Close()
+		}
 		return nil, err
 	}
 	// The encoder writes beside the path and puts the file there as it
@@ -128,10 +183,33 @@ func openVoiceRecorder(target composerTarget, create func() (*os.File, error), d
 	_ = os.Remove(path)
 	enc, err := voicemsg.NewEncoder(path)
 	if err != nil {
+		if liveCfg.session != nil {
+			liveCfg.session.Close()
+		}
 		return nil, err
 	}
-	rec := &voiceRecorder{target: target, path: path, enc: enc}
+	var decim *voicemsg.Decimator48To16
+	if liveCfg.session != nil {
+		decim = voicemsg.NewDecimator48To16()
+	}
+	rec := &voiceRecorder{
+		target:           target,
+		path:             path,
+		enc:              enc,
+		decim:            decim,
+		live:             liveCfg.session,
+		liveActive:       liveCfg.active,
+		liveErr:          liveCfg.initErr,
+		liveFinalized:    liveCfg.session == nil,
+		attachTranscript: liveCfg.attachTranscript,
+	}
 	capture := func(samples []int16) {
+		if rec.live != nil && rec.decim != nil {
+			rec.pcm16 = rec.decim.PushInt16(samples, rec.pcm16[:0])
+			if len(rec.pcm16) > 0 {
+				_ = rec.live.Push(rec.pcm16)
+			}
+		}
 		if rec.enc.Write(samples) == nil {
 			onSamples()
 		}
@@ -174,6 +252,12 @@ func (r *voiceRecorder) finish() (voicemsg.Result, error) {
 	return res, nil
 }
 
+func (r *voiceRecorder) closeLive() {
+	if r.live != nil {
+		r.live.Close()
+	}
+}
+
 // remove stops everything the recording runs and deletes its file.
 func (r *voiceRecorder) remove() {
 	r.stop()
@@ -186,7 +270,125 @@ func (r *voiceRecorder) remove() {
 		r.enc.Abort()
 	}
 	r.mu.Unlock()
+	r.closeLive()
 	_ = os.Remove(r.path)
+}
+
+func (r *voiceRecorder) applyLiveUpdate(u transcription.LiveUpdate) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if u.Text != "" {
+		r.liveText = u.Text
+		r.liveErr = nil
+	}
+	if u.Err != nil {
+		r.liveErr = u.Err
+	}
+	if u.Final {
+		r.liveFinalized = true
+	}
+}
+
+func (r *voiceRecorder) toggleAttach() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.attachTranscript = !r.attachTranscript
+	return r.attachTranscript
+}
+
+func (r *voiceRecorder) attachEnabled() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.liveActive && r.attachTranscript
+}
+
+func (r *voiceRecorder) setConverting(on bool) {
+	r.mu.Lock()
+	r.convertingToText = on
+	r.mu.Unlock()
+}
+
+// startLiveFinish flushes the decimator tail and finalizes the live ASR
+// session once. Call only after r.stop() has returned.
+func (r *voiceRecorder) startLiveFinish(onDone func(text string, err error)) {
+	r.mu.Lock()
+	if !r.liveActive || r.live == nil {
+		text, err := r.liveText, r.liveErr
+		r.mu.Unlock()
+		if onDone != nil {
+			onDone(text, err)
+		}
+		return
+	}
+	if r.liveFinStarted {
+		doneCh := r.liveFinDone
+		r.mu.Unlock()
+		if onDone != nil && doneCh != nil {
+			go func() {
+				<-doneCh
+				r.mu.Lock()
+				text, err := r.liveFinText, r.liveFinErr
+				r.mu.Unlock()
+				onDone(text, err)
+			}()
+		}
+		return
+	}
+	r.liveFinStarted = true
+	doneCh := make(chan struct{})
+	r.liveFinDone = doneCh
+	r.mu.Unlock()
+
+	go func() {
+		if r.decim != nil {
+			r.pcm16 = r.decim.Flush(r.pcm16[:0])
+			if len(r.pcm16) > 0 {
+				_ = r.live.Push(r.pcm16)
+			}
+		}
+		finCtx, finCancel := context.WithTimeout(context.Background(), voiceLiveFinishTimeout)
+		defer finCancel()
+		res, err := r.live.Finish(finCtx)
+
+		r.mu.Lock()
+		r.liveFinalized = true
+		r.liveFinText = strings.TrimSpace(res.Text)
+		r.liveFinErr = err
+		if r.liveFinText != "" {
+			r.liveText = r.liveFinText
+			r.liveErr = nil
+		} else if err != nil && !errors.Is(err, context.Canceled) {
+			r.liveErr = err
+		}
+		finText, finErr := r.liveFinText, r.liveFinErr
+		r.mu.Unlock()
+		close(doneCh)
+		if onDone != nil {
+			onDone(finText, finErr)
+		}
+	}()
+}
+
+// waitLiveFinish ensures live finalization has started and waits for it or ctx.
+func (r *voiceRecorder) waitLiveFinish(ctx context.Context) (string, error) {
+	r.startLiveFinish(nil)
+	r.mu.Lock()
+	doneCh := r.liveFinDone
+	if doneCh == nil {
+		text, err := r.liveText, r.liveErr
+		r.mu.Unlock()
+		return text, err
+	}
+	r.mu.Unlock()
+
+	select {
+	case <-doneCh:
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		return r.liveFinText, r.liveFinErr
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
 }
 
 // view reads the recording's progress for the composer.
@@ -200,7 +402,21 @@ func (r *voiceRecorder) view(phase voicePhase) voiceView {
 		}
 		bars = append(bars, loudness(peak))
 	}
-	return voiceView{phase: phase, elapsed: r.enc.Duration(), levels: bars}
+	r.mu.Lock()
+	v := voiceView{
+		phase:             phase,
+		elapsed:           r.enc.Duration(),
+		levels:            bars,
+		transcribing:      r.liveActive,
+		transcript:        r.liveText,
+		transcriptFinal:   r.liveFinalized,
+		transcriptLoading: r.liveActive && r.live != nil && !r.liveFinalized && (phase == voiceStopped || phase == voiceSending),
+		transcriptErr:     r.liveErr,
+		attachTranscript:  r.attachTranscript,
+		convertingToText:  r.convertingToText,
+	}
+	r.mu.Unlock()
+	return v
 }
 
 // loudness maps an RMS level to a bar height from 0 to 1 on a 50 dB scale,
@@ -213,6 +429,27 @@ func loudness(rms float32) float32 {
 	return float32(min(max((db+50)/50, 0), 1))
 }
 
+func (a *App) liveTranscriber() transcription.LiveTranscriber {
+	if a == nil || a.transcriptionRuntime == nil || a.transcriptionCatalog == nil {
+		return nil
+	}
+	lt, _ := a.transcriptionRuntime.(transcription.LiveTranscriber)
+	return lt
+}
+
+func (a *App) voiceRoomTitle(roomID id.RoomID) string {
+	if a == nil || a.store == nil || roomID == "" {
+		return ""
+	}
+	var name string
+	a.store.WithRLock(func(st *state.Store) {
+		if r := st.Rooms[roomID]; r != nil {
+			name = strings.TrimSpace(r.Name)
+		}
+	})
+	return name
+}
+
 // startVoice asks for the microphone and starts recording a voice message
 // for cs's room.
 func (a *App) startVoice(cx *core.Scope, cs *composerState) {
@@ -221,6 +458,7 @@ func (a *App) startVoice(cx *core.Scope, cs *composerState) {
 	if target.Room == "" || sender == nil || cs.voiceUntracked().active() {
 		return
 	}
+	cs.resetVoiceTranscriptDraft()
 	cs.setVoice(voiceView{phase: voiceStarting})
 	cx.RequestPermission(core.PermissionMicrophone, func(status core.PermissionStatus) {
 		if cs.voiceUntracked().phase != voiceStarting {
@@ -235,12 +473,44 @@ func (a *App) startVoice(cx *core.Scope, cs *composerState) {
 		if a.callPrefs != nil {
 			device = a.callPrefs.GetUntracked().InputDevice
 		}
-		go a.openVoice(cx, cs, target, sender, device)
+		var liveOpts *voiceLiveStartOptions
+		if a.transcriptionEnabled() {
+			if lt := a.liveTranscriber(); lt != nil && a.transcriptionPrefs != nil {
+				prefs := a.transcriptionPrefs.GetUntracked()
+				liveOpts = &voiceLiveStartOptions{
+					transcriber: lt,
+					catalog:     a.transcriptionCatalog,
+					req: transcription.LiveRequest{
+						Language:        prefs.Language,
+						PreferredScript: preferredTranscriptionScript(cx),
+						ContextTitle:    a.voiceRoomTitle(target.Room),
+						LowCPU:          runtime.GOOS == "android",
+					},
+					attachTranscript: prefs.AttachOnSend,
+				}
+			}
+		}
+		go a.openVoice(cx, cs, target, sender, device, liveOpts)
 	})
 }
 
-func (a *App) openVoice(cx *core.Scope, cs *composerState, target composerTarget, sender voiceSender, device string) {
+type voiceLiveStartOptions struct {
+	transcriber      transcription.LiveTranscriber
+	catalog          *transcription.Catalog
+	req              transcription.LiveRequest
+	attachTranscript bool
+}
+
+func (a *App) openVoice(
+	cx *core.Scope,
+	cs *composerState,
+	target composerTarget,
+	sender voiceSender,
+	device string,
+	liveOpts *voiceLiveStartOptions,
+) {
 	var rec *voiceRecorder
+	var recMu sync.Mutex
 	var posted atomic.Int64
 	refresh := func() {
 		now := time.Now().UnixNano()
@@ -249,18 +519,53 @@ func (a *App) openVoice(cx *core.Scope, cs *composerState, target composerTarget
 			return
 		}
 		cx.Post(func() {
-			if cs.recorder != rec || cs.voiceUntracked().phase != voiceRecording {
+			recMu.Lock()
+			curRec := rec
+			recMu.Unlock()
+			if curRec == nil || cs.recorder != curRec || cs.voiceUntracked().phase != voiceRecording {
 				return
 			}
-			cs.setVoice(rec.view(voiceRecording))
-			if rec.enc.Duration() >= voicemsg.MaxDuration {
-				rec.stop()
-				cs.setVoice(rec.view(voiceStopped))
+			cs.setVoice(curRec.view(voiceRecording))
+			if curRec.enc.Duration() >= voicemsg.MaxDuration {
+				curRec.stop()
+				cs.setVoice(curRec.view(voiceStopped))
+				a.finishVoiceTranscript(cx, cs, curRec)
 				a.showToast(locales.ChatVoiceLimit(cx, strconv.Itoa(int(voicemsg.MaxDuration/time.Minute))))
 			}
 		})
 	}
-	opened, err := openVoiceRecorder(target, sender.CreateVoiceFile, device, refresh)
+
+	var liveCfg voiceLiveConfig
+	if liveOpts != nil {
+		liveCfg.active = true
+		liveCfg.attachTranscript = liveOpts.attachTranscript
+		req := liveOpts.req
+		req.OnUpdate = func(u transcription.LiveUpdate) {
+			cx.Post(func() {
+				recMu.Lock()
+				curRec := rec
+				recMu.Unlock()
+				if curRec == nil || cs.recorder != curRec {
+					return
+				}
+				curRec.applyLiveUpdate(u)
+				if !cs.voiceTranscriptEdited && u.Text != "" && cs.voiceTranscriptDraft != nil {
+					cs.voiceTranscriptDraft.Set(u.Text)
+				}
+				if p := cs.voiceUntracked().phase; p != voiceIdle {
+					cs.setVoice(curRec.view(p))
+				}
+			})
+		}
+		sess, err := liveOpts.transcriber.StartLive(context.Background(), liveOpts.catalog, req)
+		if err != nil {
+			liveCfg.initErr = err
+		} else {
+			liveCfg.session = sess
+		}
+	}
+
+	opened, err := openVoiceRecorder(target, sender.CreateVoiceFile, device, liveCfg, refresh)
 	cx.Post(func() {
 		if err != nil {
 			if cs.voiceUntracked().phase == voiceStarting {
@@ -273,22 +578,129 @@ func (a *App) openVoice(cx *core.Scope, cs *composerState, target composerTarget
 			opened.remove()
 			return
 		}
+		recMu.Lock()
 		rec = opened
-		cs.recorder = rec
-		cs.setVoice(rec.view(voiceRecording))
+		recMu.Unlock()
+		cs.recorder = opened
+		cs.setVoice(opened.view(voiceRecording))
 		go func() {
-			<-rec.stream.Ended()
-			if rec.stopping.Load() {
+			<-opened.stream.Ended()
+			if opened.stopping.Load() {
 				return
 			}
 			cx.Post(func() {
-				if cs.recorder == rec && cs.voiceUntracked().phase == voiceRecording {
-					cs.setVoice(rec.view(voiceStopped))
+				if cs.recorder == opened && cs.voiceUntracked().phase == voiceRecording {
+					cs.setVoice(opened.view(voiceStopped))
+					a.finishVoiceTranscript(cx, cs, opened)
 					a.showToast(locales.ChatVoiceInterrupted(cx))
 				}
 			})
 		}()
 	})
+}
+
+func (a *App) finishVoiceTranscript(cx *core.Scope, cs *composerState, rec *voiceRecorder) {
+	if rec == nil || !rec.liveActive {
+		return
+	}
+	rec.startLiveFinish(func(text string, _ error) {
+		cx.Post(func() {
+			if cs.recorder != rec {
+				return
+			}
+			if !cs.voiceTranscriptEdited && text != "" && cs.voiceTranscriptDraft != nil {
+				cs.voiceTranscriptDraft.Set(text)
+			}
+			if p := cs.voiceUntracked().phase; p != voiceIdle {
+				cs.setVoice(rec.view(p))
+			}
+		})
+	})
+}
+
+// stopVoice ends active microphone capture and keeps the recording in
+// voiceStopped so the user can review or edit the transcript before sending.
+func (a *App) stopVoice(cx *core.Scope, cs *composerState) {
+	rec := cs.recorder
+	if rec == nil || cs.voiceUntracked().phase != voiceRecording {
+		return
+	}
+	rec.stop()
+	cs.setVoice(rec.view(voiceStopped))
+	a.finishVoiceTranscript(cx, cs, rec)
+}
+
+// toggleVoiceAttachTranscript flips whether sending the current voice recording
+// includes its transcript as a Matrix media caption.
+func (a *App) toggleVoiceAttachTranscript(cs *composerState) {
+	rec := cs.recorder
+	v := cs.voiceUntracked()
+	if rec == nil || (v.phase != voiceRecording && v.phase != voiceStopped) {
+		return
+	}
+	rec.toggleAttach()
+	cs.setVoice(rec.view(v.phase))
+}
+
+// convertVoiceToText stops the voice recording, discards the audio, and places
+// the transcript into the composer's text input for editing or sending as text.
+func (a *App) convertVoiceToText(cx *core.Scope, cs *composerState) {
+	rec := cs.recorder
+	v := cs.voiceUntracked()
+	if rec == nil || (v.phase != voiceRecording && v.phase != voiceStopped) || v.convertingToText {
+		return
+	}
+	applyText := func(text string) {
+		cs.discardVoice()
+		cs.text.Set(text)
+		cs.focusEditor()
+	}
+
+	if v.phase == voiceStopped && (v.transcriptFinal || cs.voiceTranscriptEdited) {
+		var draft string
+		if cs.voiceTranscriptDraft != nil {
+			draft = strings.TrimSpace(cs.voiceTranscriptDraft.GetUntracked())
+		}
+		text := cmp.Or(draft, strings.TrimSpace(v.transcript))
+		if text == "" {
+			return
+		}
+		applyText(text)
+		return
+	}
+
+	rec.stop()
+	rec.setConverting(true)
+	cs.setVoice(rec.view(voiceStopped))
+	go func() {
+		finCtx, finCancel := context.WithTimeout(context.Background(), voiceLiveFinishTimeout)
+		defer finCancel()
+		finText, finErr := rec.waitLiveFinish(finCtx)
+		cx.Post(func() {
+			if cs.recorder != rec {
+				return
+			}
+			rec.setConverting(false)
+			var draft string
+			if cs.voiceTranscriptDraft != nil {
+				draft = strings.TrimSpace(cs.voiceTranscriptDraft.GetUntracked())
+			}
+			var text string
+			if cs.voiceTranscriptEdited {
+				text = draft
+			} else {
+				text = cmp.Or(strings.TrimSpace(finText), draft, strings.TrimSpace(rec.view(voiceStopped).transcript))
+			}
+			if text == "" {
+				cs.setVoice(rec.view(voiceStopped))
+				if finErr != nil && !errors.Is(finErr, context.Canceled) {
+					a.showToast(a.transcriptionError(cx, finErr))
+				}
+				return
+			}
+			applyText(text)
+		})
+	}()
 }
 
 // leaveVoice ends cs's recording as the composer leaves its room: a
@@ -297,6 +709,7 @@ func (a *App) openVoice(cx *core.Scope, cs *composerState, target composerTarget
 func (cs *composerState) leaveVoice() {
 	if cs.voiceUntracked().phase == voiceSending {
 		cs.recorder = nil
+		cs.resetVoiceTranscriptDraft()
 		cs.setVoice(voiceView{})
 		return
 	}
@@ -313,11 +726,15 @@ func (a *App) yieldVoiceToCall() {
 		}
 		switch cs.voiceUntracked().phase {
 		case voiceStarting:
+			cs.resetVoiceTranscriptDraft()
 			cs.setVoice(voiceView{})
 		case voiceRecording:
 			if rec := cs.recorder; rec != nil {
 				rec.stop()
 				cs.setVoice(rec.view(voiceStopped))
+				if a.rootCx != nil {
+					a.finishVoiceTranscript(a.rootCx, cs, rec)
+				}
 			}
 		}
 	}
@@ -329,6 +746,7 @@ func (cs *composerState) discardVoice() {
 		cs.recorder = nil
 		go rec.remove()
 	}
+	cs.resetVoiceTranscriptDraft()
 	cs.setVoice(voiceView{})
 }
 
@@ -345,6 +763,13 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 		return
 	}
 	rec.stop()
+	attach := rec.attachEnabled()
+	edited := cs.voiceTranscriptEdited
+	var draft string
+	if cs.voiceTranscriptDraft != nil {
+		draft = strings.TrimSpace(cs.voiceTranscriptDraft.GetUntracked())
+	}
+
 	ctx, cancel := context.WithCancel(context.Background())
 	rec.mu.Lock()
 	rec.cancel = cancel
@@ -363,14 +788,38 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 		if errors.Is(err, voicemsg.ErrEmpty) || err == nil && res.Duration < minVoiceDuration {
 			err = errVoiceTooShort
 		}
-		var media *media.UploadedMedia
+
+		// Finalize live transcript in parallel with upload when attaching.
+		var finCh chan string
+		if err == nil && attach && !edited && rec.live != nil {
+			finCh = make(chan string, 1)
+			go func() {
+				finCtx, finCancel := context.WithTimeout(ctx, voiceLiveFinishTimeout)
+				defer finCancel()
+				text, _ := rec.waitLiveFinish(finCtx)
+				finCh <- strings.TrimSpace(text)
+			}()
+		}
+
+		var uploaded *media.UploadedMedia
 		if err == nil {
-			media, err = sender.UploadVoice(ctx, room, rec.path, res, nil)
+			uploaded, err = sender.UploadVoice(ctx, room, rec.path, res, nil)
+		}
+		caption := ""
+		if err == nil && attach {
+			if edited {
+				caption = draft
+			} else if finCh != nil {
+				caption = cmp.Or(<-finCh, draft)
+			} else {
+				caption = cmp.Or(draft, strings.TrimSpace(rec.view(voiceSending).transcript))
+			}
 		}
 		if err == nil {
-			err = sender.SendMedia(ctx, room, media, "", false, rel)
+			err = sender.SendMedia(ctx, room, uploaded, caption, false, rel)
 		}
 		if err == nil || errors.Is(err, errVoiceTooShort) {
+			rec.closeLive()
 			_ = os.Remove(rec.path)
 		}
 		// Read before the deferred cancel, which would make every send look aborted.
@@ -379,6 +828,7 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 			current := cs.recorder == rec
 			if current && (err == nil || errors.Is(err, errVoiceTooShort)) {
 				cs.recorder = nil
+				cs.resetVoiceTranscriptDraft()
 				cs.setVoice(voiceView{})
 			}
 			switch {
@@ -393,8 +843,7 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 				// A composer that left the room cannot offer the
 				// recording again.
 				if current {
-					view.phase = voiceStopped
-					cs.setVoice(view)
+					cs.setVoice(rec.view(voiceStopped))
 				} else {
 					go rec.remove()
 				}

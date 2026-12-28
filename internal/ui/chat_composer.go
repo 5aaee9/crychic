@@ -42,17 +42,18 @@ const (
 )
 
 type composerHeightState struct {
-	stacked        bool
-	inputHeight    core.Points
-	dragging       bool
-	scheduled      bool
-	replying       bool
-	editing        bool
-	commandWarning bool
-	emoteChoice    bool
-	translation    bool
-	uploadCount    int
-	voice          bool
+	stacked         bool
+	inputHeight     core.Points
+	dragging        bool
+	scheduled       bool
+	replying        bool
+	editing         bool
+	commandWarning  bool
+	emoteChoice     bool
+	translation     bool
+	uploadCount     int
+	voice           bool
+	voiceTranscript bool
 }
 
 // Keep the input in flow at both widths. Only the controls move into the
@@ -229,17 +230,18 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		orig := cs.translationOriginal.Get()
 		cur := cs.text.Get()
 		return composerHeightState{
-			stacked:        barStacked.Get(),
-			inputHeight:    effectiveInputHeight.Get(),
-			dragging:       isFileDragging(),
-			scheduled:      len(a.scheduledFor(rid, target.Thread)) > 0,
-			replying:       cs.replyTo.Get() != nil,
-			editing:        cs.editing.Get() != nil,
-			commandWarning: cs.commandWarning.Get() != nil,
-			emoteChoice:    cs.emoteChoice.Get() != nil,
-			translation:    orig != "" && cur != "" && cur != orig,
-			uploadCount:    len(a.roomUploadIDs(target)),
-			voice:          cs.voiceNow().active(),
+			stacked:         barStacked.Get(),
+			inputHeight:     effectiveInputHeight.Get(),
+			dragging:        isFileDragging(),
+			scheduled:       len(a.scheduledFor(rid, target.Thread)) > 0,
+			replying:        cs.replyTo.Get() != nil,
+			editing:         cs.editing.Get() != nil,
+			commandWarning:  cs.commandWarning.Get() != nil,
+			emoteChoice:     cs.emoteChoice.Get() != nil,
+			translation:     orig != "" && cur != "" && cur != orig,
+			uploadCount:     len(a.roomUploadIDs(target)),
+			voice:           cs.voiceNow().active(),
+			voiceTranscript: showVoiceTranscriptBanner(cs),
 		}
 	})
 	var (
@@ -878,6 +880,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 					a.composerUploadsTray(cx, cs),
 
 					a.composerLinkPreview(cx, cs),
+
+					a.voiceTranscriptBanner(cx, cs),
 
 					core.Show{
 						When: func() bool { return cs.voiceNow().active() },

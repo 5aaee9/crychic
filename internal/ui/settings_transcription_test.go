@@ -174,3 +174,16 @@ func TestTranscriptionLanguageChoicesCoverEveryPack(t *testing.T) {
 		}
 	}
 }
+
+func TestTranscriptionAttachOnSendSettingToggle(t *testing.T) {
+	app, ui, _ := newTranscriptionSettingsTestApp(t)
+	ui.Find("id:transcription-attach-on-send-row")
+	if !app.transcriptionPrefs.GetUntracked().AttachOnSend {
+		t.Fatal("expected AttachOnSend default true")
+	}
+	ui.Press("id:transcription-attach-on-send-row >> role:switch")
+	ui.Settle()
+	if app.transcriptionPrefs.GetUntracked().AttachOnSend {
+		t.Fatal("expected AttachOnSend to toggle false")
+	}
+}

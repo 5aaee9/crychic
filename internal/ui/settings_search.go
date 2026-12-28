@@ -140,6 +140,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "transcription", label: locales.Messages.TranscriptionTitle},
 	{tab: "transcription", label: locales.Messages.TranscriptionEnable, anchor: locales.Messages.TranscriptionEnable},
 	{tab: "transcription", label: locales.Messages.TranscriptionLanguage, anchor: locales.Messages.TranscriptionEnable},
+	{tab: "transcription", label: locales.Messages.TranscriptionAttachOnSend, anchor: locales.Messages.TranscriptionEnable},
 	{tab: "transcription", label: locales.Messages.TranscriptionModels, anchor: locales.Messages.TranscriptionEnable},
 	{tab: "storage", label: locales.Messages.TranscriptionCache, anchor: locales.Messages.TranscriptionCacheGroup},
 

@@ -306,6 +306,17 @@ func (s *settingsState) transcriptionPage(cx *core.Scope) core.Node {
 									),
 									hairline(a),
 									withTestID(
+										a.lockableSwitch(optCx, "transcription.attach_on_send", a.adwSwitchRowFunc(optCx,
+											func() string { return locales.TranscriptionAttachOnSend(optCx) },
+											func() string { return locales.TranscriptionAttachOnSendDescription(optCx) },
+											func() bool { return a.transcriptionPrefs.Get().AttachOnSend },
+											nil,
+											func(on bool) { a.saveTranscriptionPrefs(func(p *config.TranscriptionPrefs) { p.AttachOnSend = on }) },
+										), func() string { return locales.TranscriptionAttachOnSend(optCx) }),
+										"transcription-attach-on-send-row",
+									),
+									hairline(a),
+									withTestID(
 										a.adwActionRowFunc(optCx,
 											func() string { return locales.TranscriptionModels(optCx) },
 											func() string {

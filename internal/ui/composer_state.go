@@ -46,8 +46,10 @@ type composerState struct {
 	translationSeq      uint64
 	// voice is the voice recording the composer shows in place of its
 	// input, and recorder the one running; nil while idle.
-	voice    *core.Signal[*voiceView]
-	recorder *voiceRecorder
+	voice                 *core.Signal[*voiceView]
+	voiceTranscriptDraft  *core.Signal[string]
+	voiceTranscriptEdited bool
+	recorder              *voiceRecorder
 	// emojiPanel is the emoji panel a mobile layout opens below the input.
 	emojiPanel *emojiPanel
 	// editor is the mounted rich editor handle for imperative focus and edits.
@@ -87,14 +89,15 @@ func newComposerState(cx *core.Scope) *composerState {
 		replyTo: core.NewSignal[*state.ReplyRef](cx, nil),
 		editing: core.NewSignal[*state.EditRef](cx, nil),
 
-		dismissedPreview:    core.NewSignal(cx, ""),
-		commandWarning:      core.NewSignal[*commandWarning](cx, nil),
-		emoteChoice:         core.NewSignal[*emoteChoice](cx, nil),
-		translating:         core.NewSignal(cx, false),
-		translationOriginal: core.NewSignal(cx, ""),
-		translationResult:   core.NewSignal(cx, ""),
-		voice:               core.NewSignal[*voiceView](cx, nil),
-		emojiPanel:          newEmojiPanel(cx),
+		dismissedPreview:     core.NewSignal(cx, ""),
+		commandWarning:       core.NewSignal[*commandWarning](cx, nil),
+		emoteChoice:          core.NewSignal[*emoteChoice](cx, nil),
+		translating:          core.NewSignal(cx, false),
+		translationOriginal:  core.NewSignal(cx, ""),
+		translationResult:    core.NewSignal(cx, ""),
+		voice:                core.NewSignal[*voiceView](cx, nil),
+		voiceTranscriptDraft: core.NewSignal(cx, ""),
+		emojiPanel:           newEmojiPanel(cx),
 	}
 }
 

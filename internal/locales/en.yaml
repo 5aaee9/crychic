@@ -2251,7 +2251,12 @@ NSMicrophoneUsageDescription:
   description: Why the app asks for the microphone, shown in the system's permission prompt on macOS and iOS.
 chatVoiceRecord: Record voice message
 chatVoiceDiscard: Discard recording
+chatVoiceStop: Stop recording
 chatVoiceSend: Send voice message
+chatVoiceListening: "Listening…"
+chatVoiceUseText: Use as text
+chatVoiceAttachTranscript: Include transcript
+chatVoiceTranscriptPlaceholder: "Edit transcript…"
 chatVoiceTooShort: Voice message too short
 chatVoiceInterrupted: Recording stopped by the system
 chatVoiceLimit:
@@ -3421,6 +3426,8 @@ transcriptionEnableDescription: "Transcribe voice messages locally on this devic
 transcriptionStatusOff: "Off"
 transcriptionLanguage: "Language"
 transcriptionLanguageAuto: "Auto-detect"
+transcriptionAttachOnSend: "Include transcript when sending"
+transcriptionAttachOnSendDescription: "Transcribe voice recordings live and attach the text so recipients can read it without playing the audio."
 transcriptionLanguagesDownloaded: "Downloaded"
 transcriptionLanguagesNotDownloaded: "Not downloaded"
 transcriptionAction: "Transcribe"

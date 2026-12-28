@@ -2016,7 +2016,12 @@ NSCameraUsageDescription: Crychic はビデオ通話、QR コードのスキャ�
 NSMicrophoneUsageDescription: Crychic は音声通話とボイスメッセージでマイクを使用します。
 chatVoiceRecord: ボイスメッセージを録音
 chatVoiceDiscard: 録音を破棄
+chatVoiceStop: 録音を停止
 chatVoiceSend: ボイスメッセージを送信
+chatVoiceListening: "聞き取り中…"
+chatVoiceUseText: テキストとして入力
+chatVoiceAttachTranscript: 文字起こしを添付
+chatVoiceTranscriptPlaceholder: "文字起こしを編集…"
 chatVoiceTooShort: ボイスメッセージが短すぎます
 chatVoiceInterrupted: システムにより録音が停止されました
 chatVoiceLimit: "録音時間が上限の {minutes} 分に達しました"
@@ -3098,6 +3103,8 @@ transcriptionEnableDescription: "TinyASR モデルを使って、この端末上
 transcriptionStatusOff: "オフ"
 transcriptionLanguage: "言語"
 transcriptionLanguageAuto: "自動検出"
+transcriptionAttachOnSend: "送信時に文字起こしを添付"
+transcriptionAttachOnSendDescription: "録音中にリアルタイムで文字起こしを行い、相手が再生せずに読めるようテキストを添付します。"
 transcriptionLanguagesDownloaded: "ダウンロード済み"
 transcriptionLanguagesNotDownloaded: "未ダウンロード"
 transcriptionAction: "文字起こし"

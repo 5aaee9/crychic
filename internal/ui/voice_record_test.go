@@ -24,6 +24,7 @@ import (
 	"crychic/internal/config/configtest"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+	"crychic/internal/transcription"
 	"crychic/internal/voicemsg"
 )
 
@@ -32,6 +33,7 @@ type voiceSpy struct {
 	header  string
 	result  voicemsg.Result
 	path    string
+	caption string
 	sent    []id.RoomID
 	replyTo *state.ReplyRef
 	dir     string
@@ -53,10 +55,11 @@ func (s *voiceSpy) UploadVoice(_ context.Context, _ id.RoomID, path string, res 
 	return &media.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgAudio}}, nil
 }
 
-func (s *voiceSpy) SendMedia(_ context.Context, rid id.RoomID, _ *media.UploadedMedia, _ string, _ bool, rel matrix.Relation) error {
+func (s *voiceSpy) SendMedia(_ context.Context, rid id.RoomID, _ *media.UploadedMedia, caption string, _ bool, rel matrix.Relation) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sent = append(s.sent, rid)
+	s.caption = caption
 	s.replyTo = rel.ReplyTo
 	return nil
 }
@@ -596,5 +599,221 @@ func TestAudioFileInlinePlayback(t *testing.T) {
 	app.Settle()
 	if got := a.voicePlay.player.player.Rate(); got != 1.5 {
 		t.Fatalf("audio rate = %v, want 1.5", got)
+	}
+}
+
+type testLiveSession struct {
+	mu       sync.Mutex
+	onUpdate func(transcription.LiveUpdate)
+	pushed   int
+	closed   bool
+	liveText string
+	finText  string
+	finErr   error
+	emitted  bool
+}
+
+func (s *testLiveSession) Push(pcm []float32) error {
+	s.mu.Lock()
+	s.pushed += len(pcm)
+	shouldEmit := !s.emitted && s.pushed >= 16000 && s.liveText != ""
+	if shouldEmit {
+		s.emitted = true
+	}
+	onUpdate := s.onUpdate
+	text := s.liveText
+	s.mu.Unlock()
+	if shouldEmit && onUpdate != nil {
+		onUpdate(transcription.LiveUpdate{Text: text, Language: "en", PackID: "en-es-it-pt"})
+	}
+	return nil
+}
+
+func (s *testLiveSession) Finish(context.Context) (transcription.Result, error) {
+	s.mu.Lock()
+	text := s.finText
+	err := s.finErr
+	s.mu.Unlock()
+	if err != nil {
+		return transcription.Result{}, err
+	}
+	return transcription.Result{Text: text, Language: "en", PackID: "en-es-it-pt"}, nil
+}
+
+func (s *testLiveSession) Close() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+}
+
+type testLiveTranscriber struct {
+	mu       sync.Mutex
+	startErr error
+	liveText string
+	finText  string
+	finErr   error
+	lastReq  transcription.LiveRequest
+	sessions []*testLiveSession
+}
+
+func (tr *testLiveTranscriber) TranscribeFile(context.Context, *transcription.Catalog, transcription.Request) (transcription.Result, error) {
+	return transcription.Result{}, nil
+}
+
+func (tr *testLiveTranscriber) StartLive(_ context.Context, _ *transcription.Catalog, req transcription.LiveRequest) (transcription.LiveSession, error) {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	tr.lastReq = req
+	if tr.startErr != nil {
+		return nil, tr.startErr
+	}
+	s := &testLiveSession{
+		onUpdate: req.OnUpdate,
+		liveText: tr.liveText,
+		finText:  tr.finText,
+		finErr:   tr.finErr,
+	}
+	tr.sessions = append(tr.sessions, s)
+	return s, nil
+}
+
+func startVoiceLiveApp(t *testing.T, tr *testLiveTranscriber, attachOnSend bool) (*App, *nsgotest.App, *nsgotest.Microphone, *voiceSpy, id.RoomID) {
+	t.Helper()
+	rid := id.RoomID("!voice:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "VoiceRoom"}
+	})
+	prefs := config.DefaultPreferences()
+	prefs.Transcription.Enabled = true
+	prefs.Transcription.AttachOnSend = attachOnSend
+	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), prefs), st)
+	a.SetTranscription(transcription.NewCatalog(transcription.CatalogConfig{Root: t.TempDir()}), tr)
+	a.SetInitialRoom(rid)
+	spy := &voiceSpy{dir: t.TempDir()}
+	a.voiceSendHook = spy
+	mic := &nsgotest.Microphone{}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.MicrophoneInput(mic))
+	app.Settle()
+	return a, app, mic, spy, rid
+}
+
+func TestVoiceLiveTranscriptionStopEditAndSendCaption(t *testing.T) {
+	tr := &testLiveTranscriber{liveText: "Meet at tree", finText: "Meet at tree."}
+	a, app, mic, spy, _ := startVoiceLiveApp(t, tr, true)
+
+	startRecording(t, a, app, mic)
+	app.Find("id:composer-voice-transcript")
+	mic.Emit(make([]int16, 48000*3/2))
+	app.WaitUntil(5*time.Second, func() bool {
+		return app.Exists("id:composer-voice-transcript-text") && app.Find("id:composer-voice-transcript-text").Text == "Meet at tree"
+	})
+
+	// Stop recording to review and edit the transcript before sending.
+	app.Press("id:composer-voice-stop")
+	app.WaitFor("id:composer-voice-transcript-input", 5*time.Second)
+	if mic.Capturing() {
+		t.Fatal("microphone stayed active after pressing stop")
+	}
+	app.WaitUntil(5*time.Second, func() bool {
+		return a.composer.voiceTranscriptDraft.GetUntracked() == "Meet at tree."
+	})
+
+	// Edit the transcript draft before sending.
+	app.Type("id:composer-voice-transcript-input", " See you there.")
+	app.Settle()
+
+	app.Press("id:composer-voice-send")
+	app.WaitForGone("id:composer-voice", 10*time.Second)
+
+	spy.mu.Lock()
+	defer spy.mu.Unlock()
+	if len(spy.sent) != 1 || spy.caption != "Meet at tree. See you there." {
+		t.Fatalf("sent=%d caption=%q, want 1 send with edited caption", len(spy.sent), spy.caption)
+	}
+	tr.mu.Lock()
+	gotCtx := tr.lastReq.ContextTitle
+	tr.mu.Unlock()
+	if gotCtx != "VoiceRoom" {
+		t.Fatalf("ContextTitle = %q, want VoiceRoom", gotCtx)
+	}
+}
+
+func TestVoiceLiveTranscriptionDirectSendAndAttachToggleOff(t *testing.T) {
+	tr := &testLiveTranscriber{liveText: "Hello", finText: "Hello there."}
+	a, app, mic, spy, _ := startVoiceLiveApp(t, tr, true)
+
+	// Toggle attach off -> voice message sends without caption.
+	startRecording(t, a, app, mic)
+	mic.Emit(make([]int16, 48000*3/2))
+	app.WaitUntil(5*time.Second, func() bool {
+		return app.Exists("id:composer-voice-transcript-text") && app.Find("id:composer-voice-transcript-text").Text == "Hello"
+	})
+	app.Press("id:composer-voice-attach-toggle")
+	app.Settle()
+	app.Press("id:composer-voice-send")
+	app.WaitForGone("id:composer-voice", 10*time.Second)
+
+	spy.mu.Lock()
+	if len(spy.sent) != 1 || spy.caption != "" {
+		spy.mu.Unlock()
+		t.Fatalf("with attach toggled off: sent=%d caption=%q, want empty caption", len(spy.sent), spy.caption)
+	}
+	spy.mu.Unlock()
+
+	// Next recording uses default AttachOnSend=true and sends finalized text directly.
+	startRecording(t, a, app, mic)
+	mic.Emit(make([]int16, 48000*3/2))
+	app.WaitUntil(5*time.Second, func() bool { return app.Find("id:composer-voice-time").Text == "0:02" })
+	app.Press("id:composer-voice-send")
+	app.WaitForGone("id:composer-voice", 10*time.Second)
+
+	spy.mu.Lock()
+	defer spy.mu.Unlock()
+	if len(spy.sent) != 2 || spy.caption != "Hello there." {
+		t.Fatalf("direct send: sent=%d caption=%q, want Hello there.", len(spy.sent), spy.caption)
+	}
+}
+
+func TestVoiceLiveTranscriptionConvertToText(t *testing.T) {
+	tr := &testLiveTranscriber{liveText: "Send as text", finText: "Send as text message."}
+	a, app, mic, spy, _ := startVoiceLiveApp(t, tr, true)
+
+	startRecording(t, a, app, mic)
+	mic.Emit(make([]int16, 48000*3/2))
+	app.WaitFor("id:composer-voice-to-text", 5*time.Second)
+	app.Press("id:composer-voice-to-text")
+	app.WaitForGone("id:composer-voice", 5*time.Second)
+
+	if spy.sentCount() != 0 {
+		t.Fatalf("convert to text sent %d voice messages, want 0", spy.sentCount())
+	}
+	if got := a.composer.text.GetUntracked(); got != "Send as text message." {
+		t.Fatalf("composer text = %q, want Send as text message.", got)
+	}
+}
+
+func TestVoiceLiveTranscriptionMissingModelDoesNotBlockRecording(t *testing.T) {
+	tr := &testLiveTranscriber{
+		startErr: &transcription.Error{Kind: transcription.ErrorModelRequired, PackID: "zh", Language: "zh-Hans"},
+	}
+	a, app, mic, spy, _ := startVoiceLiveApp(t, tr, true)
+
+	startRecording(t, a, app, mic)
+	app.Find("id:composer-voice-transcript-error")
+	app.Find("id:composer-voice-transcript-settings")
+
+	mic.Emit(make([]int16, 48000*3/2))
+	app.WaitUntil(5*time.Second, func() bool { return app.Find("id:composer-voice-time").Text == "0:02" })
+	app.Press("id:composer-voice-send")
+	app.WaitForGone("id:composer-voice", 10*time.Second)
+
+	spy.mu.Lock()
+	defer spy.mu.Unlock()
+	if len(spy.sent) != 1 || spy.caption != "" {
+		t.Fatalf("missing model send: sent=%d caption=%q, want 1 plain voice send", len(spy.sent), spy.caption)
 	}
 }

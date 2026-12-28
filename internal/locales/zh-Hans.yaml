@@ -2014,7 +2014,12 @@ NSCameraUsageDescription: Crychic 使用摄像头进行视频通话、扫描二�
 NSMicrophoneUsageDescription: Crychic 使用麦克风进行语音通话和录制语音消息。
 chatVoiceRecord: 录制语音消息
 chatVoiceDiscard: 丢弃录音
+chatVoiceStop: 停止录音
 chatVoiceSend: 发送语音消息
+chatVoiceListening: "正在聆听…"
+chatVoiceUseText: 转为文字
+chatVoiceAttachTranscript: 附带文字
+chatVoiceTranscriptPlaceholder: "编辑转写文字…"
 chatVoiceTooShort: 语音消息太短
 chatVoiceInterrupted: 录音已被系统停止
 chatVoiceLimit: "录音已达 {minutes} 分钟上限"
@@ -3100,6 +3105,8 @@ transcriptionEnableDescription: "使用 TinyASR 模型在本机离线转录语�
 transcriptionStatusOff: "关闭"
 transcriptionLanguage: "语言"
 transcriptionLanguageAuto: "自动检测"
+transcriptionAttachOnSend: "发送语音时附带文字"
+transcriptionAttachOnSendDescription: "录音时实时转写并附带文字，对方无需播放语音也能直接阅读。"
 transcriptionLanguagesDownloaded: "已下载"
 transcriptionLanguagesNotDownloaded: "未下载"
 transcriptionAction: "转文字"
