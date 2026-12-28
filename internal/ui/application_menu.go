@@ -209,6 +209,13 @@ func (m appMenu) newRoomItem() desktop.MenuItem {
 	}
 }
 
+func (m appMenu) startDirectChatItem() desktop.MenuItem {
+	return desktop.MenuItem{
+		Label: locales.AppMenuStartDirectChat(m.cx), Disabled: !m.s.workspace || m.s.guest,
+		OnSelect: m.run(m.a.openStartDirectChat),
+	}
+}
+
 func (m appMenu) joinItem() desktop.MenuItem {
 	return desktop.MenuItem{Label: locales.AppMenuJoin(m.cx), Disabled: !m.s.workspace, OnSelect: m.run(m.a.openRoomDirectory)}
 }
@@ -229,6 +236,7 @@ func (m appMenu) fileItems() []desktop.MenuItem {
 			Label: locales.AppMenuNewSpace(m.cx), Disabled: !m.s.workspace || m.s.guest,
 			OnSelect: m.run(func() { m.a.openCreateRoom(createRoomTarget{Space: true}) }),
 		},
+		m.startDirectChatItem(),
 		m.joinItem(),
 		{Separator: true},
 	}
@@ -402,7 +410,7 @@ func (m appMenu) helpItems() []desktop.MenuItem {
 // dock is the app icon's menu: the Dock's on macOS, a launcher quicklist
 // on Linux and the Jump List's tasks on Windows.
 func (m appMenu) dock(platform core.OS) []desktop.MenuItem {
-	items := []desktop.MenuItem{m.newRoomItem(), m.joinItem(), {Separator: true}}
+	items := []desktop.MenuItem{m.newRoomItem(), m.startDirectChatItem(), m.joinItem(), {Separator: true}}
 	// A Jump List drops check marks, which would leave the switch's state unsaid.
 	if platform != core.OSWindows {
 		items = append(items, m.notificationsItem(), desktop.MenuItem{Separator: true})

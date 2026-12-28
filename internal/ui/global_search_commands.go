@@ -248,6 +248,9 @@ func (a *App) paletteCommands(cx *core.Scope) []paletteAction {
 			namedAction(cx, "new-room", locales.Messages.CreateRoomTitle, lucide.Plus, func() { a.openCreateRoom(createRoomTarget{}) }),
 			namedAction(cx, "new-space", locales.Messages.CreateSpaceTitle, lucide.LayoutGrid, func() { a.openCreateRoom(createRoomTarget{Space: true}) }),
 		)
+		dm := namedAction(cx, "new-dm", locales.Messages.DetailsStartDirectChat, lucide.MessageCirclePlus, a.openStartDirectChat)
+		dm.keepOpen = true
+		acts = append(acts, dm)
 	}
 	acts = append(acts,
 		namedAction(cx, "join", locales.Messages.SpaceRailJoin, lucide.Compass, a.openRoomDirectory),
@@ -297,3 +300,7 @@ func (a *App) paletteCommands(cx *core.Scope) []paletteAction {
 
 // openRoomDirectory opens the palette directly in public room directory mode.
 func (a *App) openRoomDirectory() { a.openGlobalSearchIn(palettePublicRooms) }
+
+// openStartDirectChat opens the palette in People mode, where picking a
+// person leads to a direct chat with them.
+func (a *App) openStartDirectChat() { a.openGlobalSearchIn(palettePeople) }
