@@ -44,9 +44,12 @@ func Load() error {
 // the system library search path.
 func Dir() string { return loadedAt }
 
-// FileName returns the shared library file name for goos.
+// FileName returns the shared library file name for goos: on iOS the binary of
+// the framework the app carries.
 func FileName(goos string) string {
 	switch goos {
+	case "ios":
+		return "libtinyasr.framework/libtinyasr"
 	case "darwin":
 		return "libtinyasr.dylib"
 	case "windows":
@@ -80,6 +83,14 @@ func searchDirs(goos, envDir, exe string) []string {
 	}
 	if envDir != "" {
 		add(envDir)
+	}
+	if goos == "ios" {
+		// An iOS app's executable is at its bundle's root, beside its
+		// Frameworks, and loads no library from elsewhere.
+		if exe != "" {
+			add(filepath.Join(filepath.Dir(exe), "Frameworks"))
+		}
+		return out
 	}
 	if exe != "" {
 		bin := filepath.Dir(exe)

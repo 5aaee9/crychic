@@ -15,6 +15,7 @@ func TestFileName(t *testing.T) {
 		"linux":   "libtinyasr.so",
 		"android": "libtinyasr.so",
 		"darwin":  "libtinyasr.dylib",
+		"ios":     "libtinyasr.framework/libtinyasr",
 		"windows": "tinyasr.dll",
 	}
 	for goos, want := range cases {
@@ -40,6 +41,15 @@ func TestSearchDirs(t *testing.T) {
 		if dirs[i] != want[i] {
 			t.Errorf("searchDirs[%d] = %q, want %q", i, dirs[i], want[i])
 		}
+	}
+}
+
+func TestSearchDirsIOS(t *testing.T) {
+	t.Parallel()
+	dirs := searchDirs("ios", "/custom/lib", "/private/var/containers/Bundle/Application/X/Crychic.app/Crychic")
+	want := []string{"/custom/lib", "/private/var/containers/Bundle/Application/X/Crychic.app/Frameworks"}
+	if len(dirs) != len(want) || dirs[0] != want[0] || dirs[1] != want[1] {
+		t.Fatalf("searchDirs = %q, want %q", dirs, want)
 	}
 }
 
