@@ -8,7 +8,7 @@
 
 在 Android 设备上打开以下链接，把仓库添加到 F-Droid，再从中安装 Crychic：
 
-[添加 Crychic 仓库](https://fdroid.link/#https://updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![添加 Crychic 仓库](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 <details>
 <summary>手动添加或扫描二维码</summary>
@@ -28,7 +28,7 @@ https://updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B44
 <details>
 <summary>测试版</summary>
 
-[添加 Crychic 测试版仓库](https://fdroid.link/#https://updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![添加 Crychic 测试版仓库](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 在 F-Droid 的添加仓库界面粘贴以下地址：
 
@@ -43,7 +43,7 @@ https://updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419
 <details>
 <summary>Canary</summary>
 
-[添加 Crychic Canary 仓库](https://fdroid.link/#https://updates.crychic.moe/fdroid/canary/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![添加 Crychic Canary 仓库](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/canary/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 在 F-Droid 的添加仓库界面粘贴以下地址：
 

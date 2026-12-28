@@ -8,7 +8,7 @@ Android 10 以降を搭載した 64 ビット ARM デバイスが必要です。
 
 Android デバイスでこのリンクを開いてリポジトリーを F-Droid に追加し、そこから Crychic をインストールしてください。
 
-[Crychic リポジトリーを追加](https://fdroid.link/#https://updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![Crychic リポジトリーを追加](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 <details>
 <summary>手動で追加するか、QR コードをスキャン</summary>
@@ -28,7 +28,7 @@ https://updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B44
 <details>
 <summary>ベータ版</summary>
 
-[Crychic ベータ版リポジトリーを追加](https://fdroid.link/#https://updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![Crychic ベータ版リポジトリーを追加](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 F-Droid のリポジトリー追加画面に次のアドレスをペーストしてください。
 
@@ -43,7 +43,7 @@ https://updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419
 <details>
 <summary>カナリア版</summary>
 
-[Crychic カナリア版リポジトリーを追加](https://fdroid.link/#https://updates.crychic.moe/fdroid/canary/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![Crychic カナリア版リポジトリーを追加](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/canary/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 F-Droid のリポジトリー追加画面に次のアドレスをペーストしてください。
 

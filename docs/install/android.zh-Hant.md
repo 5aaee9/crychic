@@ -8,7 +8,7 @@
 
 在 Android 裝置上開啟以下連結，把儲存庫新增到 F-Droid，再從中安裝 Crychic：
 
-[新增 Crychic 儲存庫](https://fdroid.link/#https://updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![新增 Crychic 儲存庫](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 <details>
 <summary>手動新增或掃描 QR 碼</summary>
@@ -28,7 +28,7 @@ https://updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B44
 <details>
 <summary>測試版</summary>
 
-[新增 Crychic 測試版儲存庫](https://fdroid.link/#https://updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![新增 Crychic 測試版儲存庫](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 在 F-Droid 的新增儲存庫畫面貼上以下位址：
 
@@ -43,7 +43,7 @@ https://updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419
 <details>
 <summary>Canary</summary>
 
-[新增 Crychic Canary 儲存庫](https://fdroid.link/#https://updates.crychic.moe/fdroid/canary/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![新增 Crychic Canary 儲存庫](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/canary/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 在 F-Droid 的新增儲存庫畫面貼上以下位址：
 

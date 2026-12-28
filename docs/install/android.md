@@ -8,7 +8,7 @@ Requires Android 10 or later on a 64-bit ARM device.
 
 Open this link on your Android device to add the repository to F-Droid, then install Crychic from it:
 
-[Add the Crychic repository](https://fdroid.link/#https://updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![Add the Crychic repository](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/stable/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 <details>
 <summary>Add manually or scan a QR code</summary>
@@ -28,7 +28,7 @@ For Beta or Canary, add that repository instead:
 <details>
 <summary>Beta</summary>
 
-[Add the Crychic Beta repository](https://fdroid.link/#https://updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![Add the Crychic Beta repository](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 Paste this address into F-Droid's add repository screen:
 
@@ -43,7 +43,7 @@ https://updates.crychic.moe/fdroid/beta/repo?fingerprint=CD9AB1E2DB893D4822B4419
 <details>
 <summary>Canary</summary>
 
-[Add the Crychic Canary repository](https://fdroid.link/#https://updates.crychic.moe/fdroid/canary/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
+[![Add the Crychic Canary repository](https://img.shields.io/badge/Add_to-F--Droid-1976d2?style=for-the-badge&logo=fdroid&logoColor=white)](https://redirect.crychic.moe/fdroidrepos/updates.crychic.moe/fdroid/canary/repo?fingerprint=CD9AB1E2DB893D4822B4419FB3426B9CA7CBFCF857F0F4CC29C202C274FFA173)
 
 Paste this address into F-Droid's add repository screen:
 
