@@ -23,6 +23,7 @@ final: prev: {
     else
       final.callPackage ./crychic-tinyasr/package.nix { };
   crychic-tinyasr-portable = final.callPackage ./crychic-tinyasr/portable.nix { };
+  iphoneos-sdk = final.callPackage ./iphoneos-sdk/package.nix { };
 
   # image-webp 0.2.4 in glycin 2.2.3 corrupts animated WebP after background
   # disposal before an opaque lossy frame (image-rs/image-webp#178, fixed in
