@@ -10,11 +10,11 @@ import (
 )
 
 var (
-	fnTinyasrVersion        func() uint32
-	fnTinyasrLoadFile       func(asrPath, vadPath *byte, errBuf *byte, errLen uintptr) uintptr
-	fnTinyasrSetParaFile    func(m uintptr, paraPath *byte, errBuf *byte, errLen uintptr) int32
-	fnTinyasrFree           func(m uintptr)
-	fnTinyasrSetThreads     func(m uintptr, threads uint32)
+	fnTinyasrVersion           func() uint32
+	fnTinyasrLoadFile          func(asrPath, vadPath *byte, errBuf *byte, errLen uintptr) uintptr
+	fnTinyasrSetParaFile       func(m uintptr, paraPath *byte, errBuf *byte, errLen uintptr) int32
+	fnTinyasrFree              func(m uintptr)
+	fnTinyasrSetThreads        func(m uintptr, threads uint32)
 	fnTinyasrChunkMS           func(m uintptr) uint32
 	fnTinyasrLangCount         func(m uintptr) uint32
 	fnTinyasrLang              func(m uintptr, i uint32) *byte
@@ -25,14 +25,14 @@ var (
 	fnTinyasrSessionSetContext func(s uintptr, title, description, caption *byte, score float32)
 	fnTinyasrSessionFree       func(s uintptr)
 	fnTinyasrFileNew           func(m uintptr, lang *byte, beam uint32, errBuf *byte, errLen uintptr) uintptr
-	fnTinyasrFileSetContext func(f uintptr, title, description, caption *byte, score float32)
-	fnTinyasrFilePush       func(f uintptr, pcm *float32, n uintptr)
-	fnTinyasrFileFinish     func(f uintptr)
-	fnTinyasrFileLang       func(f uintptr) *byte
-	fnTinyasrFileNext       func(f uintptr) *byte
-	fnTinyasrFileProgress   func(f uintptr) float32
-	fnTinyasrFilePosition   func(f uintptr) float32
-	fnTinyasrFileFree       func(f uintptr)
+	fnTinyasrFileSetContext    func(f uintptr, title, description, caption *byte, score float32)
+	fnTinyasrFilePush          func(f uintptr, pcm *float32, n uintptr)
+	fnTinyasrFileFinish        func(f uintptr)
+	fnTinyasrFileLang          func(f uintptr) *byte
+	fnTinyasrFileNext          func(f uintptr) *byte
+	fnTinyasrFileProgress      func(f uintptr) float32
+	fnTinyasrFilePosition      func(f uintptr) float32
+	fnTinyasrFileFree          func(f uintptr)
 
 	fnTinylidLoad         func(model *byte, length uintptr) uintptr
 	fnTinylidFree         func(m uintptr)

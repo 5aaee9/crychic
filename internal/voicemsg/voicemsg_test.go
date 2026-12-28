@@ -283,4 +283,3 @@ func TestDecimator48To16PassbandStopbandAndChunkInvariance(t *testing.T) {
 		}
 	}
 }
-

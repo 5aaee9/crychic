@@ -126,4 +126,3 @@ func TestSessionEventsApplyAndFormat(t *testing.T) {
 		t.Fatalf("replaced = %q, want paragraph text", got)
 	}
 }
-

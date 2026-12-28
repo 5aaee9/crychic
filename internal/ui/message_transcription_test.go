@@ -199,4 +199,3 @@ func TestCaptionedVoiceMessageHidesInlineTranscribeButton(t *testing.T) {
 		t.Fatal("inline transcribe button should stay hidden when voice message already carries a caption")
 	}
 }
-
