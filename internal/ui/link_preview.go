@@ -114,12 +114,6 @@ func stablePreviewKey(cx *core.Scope, key func() (urlPreviewKey, bool)) func() (
 	}
 }
 
-// linkPreviewCard shows a message's link preview under its body: the one
-// the sender bundled, else one fetched from the homeserver. The second line
-// is the description, else the site name; the last line is the host the
-// card opens, which a preview cannot fake. It also reports reactively whether
-// a preview card is currently shown so trailing message metadata stays clear
-// of it.
 // trackURLPreview fetches a homeserver URL preview for key and retries
 // recoverable failures within bounded limits while mounted or when the
 // connection recovers.
@@ -197,6 +191,12 @@ func (a *App) trackURLPreview(cx *core.Scope, key func() (urlPreviewKey, bool)) 
 	return fetched
 }
 
+// linkPreviewCard shows a message's link preview under its body: the one
+// the sender bundled, else one fetched from the homeserver. The second line
+// is the description, else the site name; the last line is the host the
+// card opens, which a preview cannot fake. It also reports reactively whether
+// a preview card is currently shown so trailing message metadata stays clear
+// of it.
 func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) (core.Node, func() bool) {
 	fetched := a.trackURLPreview(cx, func() (urlPreviewKey, bool) { return a.urlPreviewKey(msgAt()) })
 	// Async fetched previews wait while the user is actively dragging or
