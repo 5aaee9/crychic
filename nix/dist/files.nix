@@ -54,6 +54,8 @@ let
       ];
       # sign-android adds the signed APK at release time.
       android = [ ];
+      # The IPA is unsigned, and no release carries it yet.
+      ios = [ ];
     }
     .${unwrapped.os};
   files = lib.concatMap filesFor (lib.attrValues distribution);
