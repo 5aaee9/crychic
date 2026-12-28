@@ -1,10 +1,10 @@
 {
+  lib,
   stdenvNoCC,
   fetchurl,
   writeShellApplication,
   gh,
   jq,
-  gnused,
   nix,
 }:
 
@@ -27,13 +27,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  passthru.source = {
-    version = "20251108";
-    hashes = {
-      x86_64 = "sha256-L8qLRDySUQ8Ug6iD9gBhrQm0a5eLJjHIB82HOkfsJg0=";
-      aarch64 = "sha256-AMvfz5F8xsD/bTNH1Z4Moff0Wm3xpCig1tinhmTYdEQ=";
-    };
-  };
+  passthru.source = lib.importJSON ./source.json;
 
   passthru.updateScript = writeShellApplication {
     name = "update-appimage-type2-runtime";
@@ -41,7 +35,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     runtimeInputs = [
       gh
       jq
-      gnused
       nix
     ];
     text = ''
@@ -54,9 +47,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       }
       x86_64=$(runtime_hash x86_64)
       aarch64=$(runtime_hash aarch64)
-      sed -i -e "s|^    version = .*|    version = \"$version\";|" \
-        -e "s|^      x86_64 = .*|      x86_64 = \"$x86_64\";|" \
-        -e "s|^      aarch64 = .*|      aarch64 = \"$aarch64\";|" nix/pkgs/appimage-type2-runtime/package.nix
+      jq -n --arg version "$version" --arg x86_64 "$x86_64" --arg aarch64 "$aarch64" \
+        '{version: $version, hashes: {x86_64: $x86_64, aarch64: $aarch64}}' > nix/pkgs/appimage-type2-runtime/source.json
     '';
   };
 
