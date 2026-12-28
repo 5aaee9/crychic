@@ -640,45 +640,76 @@ type adwToggleOption struct {
 // (borderless translucent Active track with a Raised selected segment) whose
 // segments share the full available width.
 func (a *App) adwToggleGroup(cx *core.Scope, options ...adwToggleOption) core.Node {
-	return a.adwToggleGroupNode(nil, false, options)
+	return a.adwToggleGroupNode(cx, nil, false, options)
 }
 
 // adwInlineToggleGroup renders a compact, content-sized toggle group for use
 // inside a row (the inline AdwToggleGroup appearance), e.g. a variant picker
 // in an AdwActionRow suffix.
 func (a *App) adwInlineToggleGroup(cx *core.Scope, label func() string, options ...adwToggleOption) core.Node {
-	return a.adwToggleGroupNode(label, true, options)
+	return a.adwToggleGroupNode(cx, label, true, options)
 }
 
-func (a *App) adwToggleGroupNode(label func() string, inline bool, options []adwToggleOption) core.Node {
+func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline bool, options []adwToggleOption) core.Node {
 	// Track inset and radii stay concentric: segment radius = track radius - inset.
 	segHeight, segPadX, radius := core.Pt(uiPt(30)), uiPt(core.Points(8)), uiPt(core.Points(6))
 	trackPad, trackRadius := uiPt(core.Points(3)), uiPt(core.Points(9))
 	if inline {
 		segHeight, segPadX = core.Pt(uiPt(28)), uiPt(12)
 	}
+	thumbMatchID := nextMotionMatchID("adw-toggle-thumb")
+	activeIndex := func() int {
+		for i, opt := range options {
+			if opt.Active != nil && opt.Active() {
+				return i
+			}
+		}
+		return -1
+	}
+	prevIdx := core.Untracked(cx, activeIndex)
+	cx.Effect(func() {
+		idx := activeIndex()
+		cx.Untrack(func() {
+			if idx == prevIdx {
+				return
+			}
+			prevIdx = idx
+			if idx < 0 || cx.Env().ReduceMotion() {
+				return
+			}
+			cx.AnimateLayout(motionIndicatorLayoutAnim())
+		})
+	})
 	segs := make([]core.Node, 0, len(options))
 	for _, opt := range options {
 		o := opt
+		isActive := func() bool { return o.Active != nil && o.Active() }
 		segs = append(segs, core.View{
 			Role:     core.RoleRadio,
 			Checked:  o.Active,
 			Disabled: o.Disabled,
 			OnPress: func(core.PressEvent) {
-				if o.OnPress != nil {
-					o.OnPress()
+				if o.OnPress == nil {
+					return
 				}
+				if !core.Untracked(cx, isActive) {
+					mobile.PlayHaptic(cx, mobile.HapticSelection)
+				}
+				o.OnPress()
 			},
 			StyleFunc: func() core.Style {
 				p := a.roles()
-				active := o.Active != nil && o.Active()
+				active := isActive()
 				st := core.Style{
+					Position:       core.Relative,
 					Height:         segHeight,
 					Padding:        edgesXY(segPadX, 0),
 					CornerRadius:   radius,
+					Background:     core.Transparent,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Cursor:         core.CursorPointer,
+					Transition:     motionTransitionBg(),
 				}
 				if inline {
 					st.FlexShrink = core.NoShrink
@@ -689,14 +720,8 @@ func (a *App) adwToggleGroupNode(label func() string, inline bool, options []adw
 					st.FlexBasis = core.Pt(0)
 				}
 				disabled := o.Disabled != nil && o.Disabled()
-				if active {
-					st.Background = p.Raised
-					st.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: uiPt(3), Color: p.Shadow}}
-				} else {
-					st.Background = core.Transparent
-					if !disabled {
-						st.Hover = &core.Style{Background: p.Hover}
-					}
+				if !active && !disabled {
+					st.Hover = &core.Style{Background: p.Hover}
 				}
 				if disabled {
 					// Libadwaita's insensitive opacity.
@@ -706,6 +731,28 @@ func (a *App) adwToggleGroupNode(label func() string, inline bool, options []adw
 				return st
 			},
 			Children: []core.Node{
+				core.Show{
+					When: isActive,
+					Then: func(*core.Scope) core.Node {
+						return core.View{
+							MatchID: thumbMatchID,
+							StyleFunc: func() core.Style {
+								p := a.roles()
+								return core.Style{
+									Position:      core.Absolute,
+									Top:           core.Pt(0),
+									Right:         core.Pt(0),
+									Bottom:        core.Pt(0),
+									Left:          core.Pt(0),
+									CornerRadius:  radius,
+									Background:    p.Raised,
+									PointerEvents: core.PointerEventsNone,
+									Shadows:       []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: uiPt(3), Color: p.Shadow}},
+								}
+							},
+						}
+					},
+				},
 				core.Text{
 					Content:     o.Label,
 					ContentFunc: o.LabelFunc,

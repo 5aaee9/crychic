@@ -4,6 +4,8 @@
 package ui
 
 import (
+	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -96,6 +98,26 @@ func motionTransitionFloatingPill() core.Transition {
 // zeta ≈ 0.975 avoids overshoot on image zoom.
 func motionZoomSpring() core.SpringConfig {
 	return core.SpringConfig{Stiffness: 380, Damping: 38, Mass: 1}
+}
+
+var motionMatchSeq atomic.Uint64
+
+// nextMotionMatchID scopes per-instance MatchIDs so sibling controls do not collide.
+func nextMotionMatchID(prefix string) string {
+	return prefix + "-" + strconv.FormatUint(motionMatchSeq.Add(1), 10)
+}
+
+func motionLayoutSpring(response time.Duration) core.LayoutTransition {
+	return core.LayoutTransition{
+		Curve:        core.LayoutSpring,
+		Response:     response,
+		DampingRatio: 0.96,
+	}
+}
+
+func motionIndicatorLayoutAnim() core.LayoutAnimation {
+	tr := motionLayoutSpring(160 * time.Millisecond)
+	return core.LayoutAnimation{Update: &tr}
 }
 
 func menuEnterStyle(dir motionDirection) core.Style {

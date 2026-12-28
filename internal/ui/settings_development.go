@@ -523,7 +523,7 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 						},
 					},
 				},
-				s.app.adwToggleGroupNode(label, false, opts),
+				s.app.adwToggleGroupNode(cx, label, false, opts),
 			},
 		})
 	}

@@ -56,6 +56,20 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 		dragging: core.NewSignal[id.RoomID](cx, ""),
 	}
 	matrixSpacesFn := drag.shown
+	prevSpace := core.Untracked(cx, a.selectedSpace.Get)
+	cx.Effect(func() {
+		cur := a.selectedSpace.Get()
+		cx.Untrack(func() {
+			if cur == prevSpace {
+				return
+			}
+			prevSpace = cur
+			if drag.dragging.GetUntracked() != "" || cx.Env().ReduceMotion() {
+				return
+			}
+			cx.AnimateLayout(motionIndicatorLayoutAnim())
+		})
+	})
 
 	return dragdrop.Area{
 		Children: []core.Node{core.View{
@@ -244,6 +258,8 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 				When: isSelected,
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
+						TestID:  "space-rail-active-indicator",
+						MatchID: "space-rail-active",
 						StyleFunc: func() core.Style {
 							return core.Style{
 								Position:     core.Absolute,
