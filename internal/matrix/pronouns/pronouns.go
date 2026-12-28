@@ -12,7 +12,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/tidwall/gjson"
+
 	"crychic/internal/msc"
+)
+
+var (
+	pronounsSummaryPath = gjson.Escape(msc.Pronouns.Unstable) + ".summary"
+	legacyPronounsPath  = gjson.Escape(msc.LegacyPronouns.Unstable)
 )
 
 // MaxLength is the character limit MSC4592 puts on the summary, both when
@@ -83,6 +90,36 @@ func FromMap(fields map[string]any) string {
 		}
 		parts = append(parts, cleaned)
 	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return Clean(strings.Join(parts, " "))
+}
+
+// FromJSON extracts pronouns directly from raw JSON event content without
+// unmarshaling the full object into a map.
+func FromJSON(raw []byte) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	if summary := gjson.GetBytes(raw, pronounsSummaryPath); summary.Type == gjson.String {
+		if cleaned := Clean(summary.Str); cleaned != "" {
+			return cleaned
+		}
+	}
+	entries := gjson.GetBytes(raw, legacyPronounsPath)
+	if !entries.IsArray() {
+		return ""
+	}
+	var parts []string
+	entries.ForEach(func(_, entry gjson.Result) bool {
+		if summary := entry.Get("summary"); summary.Type == gjson.String {
+			if cleaned := Clean(summary.Str); cleaned != "" && !slices.Contains(parts, cleaned) {
+				parts = append(parts, cleaned)
+			}
+		}
+		return true
+	})
 	if len(parts) == 0 {
 		return ""
 	}

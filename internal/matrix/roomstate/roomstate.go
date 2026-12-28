@@ -203,18 +203,12 @@ func (c *Cache) putLocked(roomID id.RoomID, ev *database.Event) {
 			delete(c.thirdPartyInvites[roomID], tok)
 		}
 		uid := id.UserID(*ev.StateKey)
-		var content map[string]any
-		if err := json.Unmarshal(ev.Content, &content); err != nil {
-			content = nil
-		}
-		membership, _ := content["membership"].(string)
-		displayName, _ := content["displayname"].(string)
-		avatarURL, _ := content["avatar_url"].(string)
+		membership := gjson.GetBytes(ev.Content, "membership").Str
 		prev := c.memberNames[roomID][uid]
 		meta := Member{
-			DisplayName: displayName,
-			AvatarMXC:   id.ContentURIString(avatarURL),
-			Pronouns:    pronouns.FromMap(content),
+			DisplayName: gjson.GetBytes(ev.Content, "displayname").Str,
+			AvatarMXC:   id.ContentURIString(gjson.GetBytes(ev.Content, "avatar_url").Str),
+			Pronouns:    pronouns.FromJSON(ev.Content),
 			Membership:  membership,
 		}
 		// Preserve previous display name and avatar unless an active join event
