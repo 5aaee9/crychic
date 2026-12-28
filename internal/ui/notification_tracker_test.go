@@ -17,31 +17,62 @@ import (
 
 func TestNotificationImagesFinishingOutOfOrderShowNewest(t *testing.T) {
 	tr := newNotificationTracker()
-	first := tr.awaitImages("room:!a:example.org")
-	second := tr.awaitImages("room:!a:example.org")
-	if tr.finishImages("room:!a:example.org", first) {
+	first := &core.Notification{ID: "room:!a:example.org"}
+	tr.awaitImages(first)
+	second := &core.Notification{ID: "room:!a:example.org"}
+	tr.awaitImages(second)
+	if tr.finishImages(first) {
 		t.Error("the replaced notification shows")
 	}
-	if !tr.finishImages("room:!a:example.org", second) {
+	if !tr.finishImages(second) {
 		t.Error("the late images of the replaced notification dropped the newest one")
 	}
 }
 
 func TestNotificationImagesAfterDismissalStayDropped(t *testing.T) {
 	tr := newNotificationTracker()
-	dismissed := tr.awaitImages("room:!a:example.org")
-	other := tr.awaitImages("room:!b:example.org")
+	dismissed := &core.Notification{ID: "room:!a:example.org"}
+	tr.awaitImages(dismissed)
+	other := &core.Notification{ID: "room:!b:example.org"}
+	tr.awaitImages(other)
 	tr.dropPending("room:!a:example.org")
-	if tr.finishImages("room:!a:example.org", dismissed) {
+	if tr.finishImages(dismissed) {
 		t.Error("the dismissed notification shows")
 	}
-	if !tr.finishImages("room:!b:example.org", other) {
+	if !tr.finishImages(other) {
 		t.Error("dismissing one notification dropped another")
 	}
-	// A new wait must not take the tag of the dismissed one.
-	next := tr.awaitImages("room:!a:example.org")
-	if tr.finishImages("room:!a:example.org", dismissed) || !tr.finishImages("room:!a:example.org", next) {
+	// A new wait must not revive the dismissed one.
+	next := &core.Notification{ID: "room:!a:example.org"}
+	tr.awaitImages(next)
+	if tr.finishImages(dismissed) || !tr.finishImages(next) {
 		t.Error("the images of the dismissed notification count for the next one")
+	}
+}
+
+func TestPendingConversationBatchesRespectDismissalAndPrivacy(t *testing.T) {
+	tr := newNotificationTracker()
+	batch := func(id string) *core.Notification {
+		return &core.Notification{ID: "room", Conversation: &core.NotificationConversation{Messages: []core.NotificationMessage{{ID: id}}}}
+	}
+	tr.awaitImages(batch("a"))
+	b := batch("b")
+	b.Silent = true
+	tr.awaitImages(b)
+	if m := b.Conversation.Messages; len(m) != 2 || m[0].ID != "a" || m[1].ID != "b" || b.Silent {
+		t.Fatalf("pending batch = %+v", b)
+	}
+	hidden := &core.Notification{ID: "room", Conversation: &core.NotificationConversation{}}
+	tr.awaitImages(hidden)
+	if len(hidden.Conversation.Messages) != 0 {
+		t.Fatal("revealed hidden previews")
+	}
+	tr.awaitImages(batch("c"))
+	tr.dropPending("room")
+	d := batch("d")
+	tr.awaitImages(d)
+	if len(d.Conversation.Messages) != 1 {
+		t.Fatal("restored dismissed messages")
 	}
 }
 

@@ -32,11 +32,12 @@ type Notification struct {
 	AccountDisplayName string
 	RoomID             id.RoomID
 	// ThreadRoot is the thread the message is in, "" for the main timeline.
-	ThreadRoot id.EventID
-	RoomName   string
-	IsDM       bool
-	IsSpace    bool
-	IsInvite   bool
+	ThreadRoot    id.EventID
+	RoomName      string
+	RoomAvatarMXC id.ContentURIString
+	IsDM          bool
+	IsSpace       bool
+	IsInvite      bool
 	// IsCall announces an invite to the room's call.
 	IsCall    bool
 	Sender    string // caller or inviter
@@ -270,6 +271,7 @@ func (s *Service) buildNotification(roomID id.RoomID, batch ...*jsoncmd.SyncNoti
 	s.store.WithRLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
 			n.RoomName = r.Name
+			n.RoomAvatarMXC = r.AvatarMXC
 			n.IsDM = r.DMUserID != ""
 			encrypted = r.IsEncrypted
 		}

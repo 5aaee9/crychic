@@ -3,7 +3,12 @@
 
 package ui
 
-import "maunium.net/go/mautrix/id"
+import (
+	"slices"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"maunium.net/go/mautrix/id"
+)
 
 // notificationTracker knows which thread notifications are shown and which
 // notifications still wait for their images. It is not safe for concurrent
@@ -12,16 +17,13 @@ type notificationTracker struct {
 	// threads holds the threads with a shown notification, per account and
 	// room.
 	threads map[accountRoomKey]map[id.EventID]bool
-	// pending tags each notification waiting for its images, by ID, so that a
-	// newer one or a dismissal drops it.
-	pending map[string]uint64
-	seq     uint64
+	pending map[string]*core.Notification
 }
 
 func newNotificationTracker() notificationTracker {
 	return notificationTracker{
 		threads: make(map[accountRoomKey]map[id.EventID]bool),
-		pending: make(map[string]uint64),
+		pending: make(map[string]*core.Notification),
 	}
 }
 
@@ -50,21 +52,22 @@ func (t *notificationTracker) takeThreads(key accountRoomKey) map[id.EventID]boo
 	return roots
 }
 
-// awaitImages marks notificationID as waiting for its images, in place of
-// any earlier wait, and returns the tag to pass to finishImages.
-func (t *notificationTracker) awaitImages(notificationID string) uint64 {
-	t.seq++
-	t.pending[notificationID] = t.seq
-	return t.seq
+// A newer batch can overtake a pending avatar fetch before Android has any
+// history to restore. Carry the unsent messages only while previews stay visible.
+func (t *notificationTracker) awaitImages(n *core.Notification) {
+	old := t.pending[n.ID]
+	if old != nil && old.Conversation != nil && n.Conversation != nil && len(n.Conversation.Messages) > 0 && len(old.Conversation.Messages) > 0 {
+		n.Conversation.Messages = slices.Concat(old.Conversation.Messages, n.Conversation.Messages)
+		n.Silent = n.Silent && old.Silent
+	}
+	t.pending[n.ID] = n
 }
 
-// finishImages ends the wait tagged seq and reports whether the notification
-// may still show.
-func (t *notificationTracker) finishImages(notificationID string, seq uint64) bool {
-	if t.pending[notificationID] != seq {
+func (t *notificationTracker) finishImages(n *core.Notification) bool {
+	if t.pending[n.ID] != n {
 		return false
 	}
-	delete(t.pending, notificationID)
+	delete(t.pending, n.ID)
 	return true
 }
 

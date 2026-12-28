@@ -6,6 +6,7 @@ package ui
 import (
 	"cmp"
 	"context"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ type accountRoomKey struct {
 }
 
 const accountNotificationPrefix = "acct:"
+const inboxNotificationPrefix = "inbox:"
 
 // roomNotificationPrefix starts the ID of a room's notification. Each room
 // has one, which its newest message replaces, and a press opens the room,
@@ -151,23 +153,23 @@ func (a *App) OnNotification(n matrix.Notification) {
 		}
 		notif := systemNotification(locales.For(cx), n, prefs, a.accountCount() > 1)
 		svc := a.accountService(n.AccountID)
-		icon, picture := notificationImages(n, prefs)
+		icon, picture := notificationImages(n, prefs, notif.Conversation != nil)
 		if svc == nil || !cx.Env().CanNotificationIcon() {
 			icon = media.Ref{}
 		}
 		if svc == nil || !cx.Env().CanNotificationImage() {
 			picture = media.Ref{}
 		}
+		a.notifications.awaitImages(&notif)
 		if icon.MXC == "" && picture.MXC == "" {
 			a.notifications.dropPending(notif.ID)
 			_ = cx.ShowNotification(notif, nil)
 			return
 		}
-		seq := a.notifications.awaitImages(notif.ID)
 		go func() {
 			addNotificationImages(&notif, svc, icon, picture)
 			cx.Post(func() {
-				if a.notifications.finishImages(notif.ID, seq) {
+				if a.notifications.finishImages(&notif) {
 					_ = cx.ShowNotification(notif, nil)
 				}
 			})
@@ -182,24 +184,55 @@ func systemNotification(msgs locales.Messages, n matrix.Notification, prefs conf
 	if label := cmp.Or(n.AccountDisplayName, string(n.AccountUserID)); severalAccounts && n.AccountID != "" && label != "" {
 		title += " (" + label + ")"
 	}
+	var conversation *core.NotificationConversation
+	if runtime.GOOS == "android" && len(n.Messages) != 0 {
+		conversation = notificationConversation(msgs, n, prefs.ShowContent, title)
+	}
 	return core.Notification{
-		ID:     notificationIDOf(n),
-		Title:  title,
-		Body:   body,
-		Silent: !n.Sound || !prefs.Sound,
+		Conversation: conversation,
+		ID:           notificationIDOf(n),
+		Title:        title,
+		Body:         body,
+		Silent:       !n.Sound || !prefs.Sound,
 		Actions: []core.NotificationAction{
 			{ID: notificationActionMarkRead, Title: msgs.NotifActionMarkRead()},
 		},
 	}
 }
 
-// notificationImages names the images n shows under prefs: its sender's
-// avatar and the picture its message shares, each zero for none.
-func notificationImages(n matrix.Notification, prefs config.NotificationPrefs) (icon, picture media.Ref) {
+func notificationConversation(msgs locales.Messages, n matrix.Notification, showContent bool, title string) *core.NotificationConversation {
+	account := cmp.Or(n.AccountDisplayName, string(n.AccountUserID), "Crychic")
+	chat := &core.NotificationConversation{GroupID: inboxNotificationPrefix + n.AccountID, GroupTitle: account}
+	if !showContent {
+		return chat
+	}
+	chat.User = account
+	if n.ThreadRoot != "" {
+		chat.Title = title + " · " + msgs.ThreadTitle()
+	} else if !n.IsDM {
+		chat.Title = title
+	}
+	for _, m := range n.Messages {
+		_, body := notificationMessageText(msgs, m, n.IsDM)
+		chat.Messages = append(chat.Messages, core.NotificationMessage{
+			ID: string(m.EventID), SenderID: string(m.SenderID), Sender: cmp.Or(m.SenderName, string(m.SenderID), title),
+			Text: body, UnixMilli: m.Timestamp.UnixMilli(),
+		})
+	}
+	return chat
+}
+
+func notificationImages(n matrix.Notification, prefs config.NotificationPrefs, conversation bool) (icon, picture media.Ref) {
 	if !prefs.ShowContent {
 		return media.Ref{}, media.Ref{}
 	}
 	msg := n.Latest()
+	if conversation {
+		if avatar := cmp.Or(n.RoomAvatarMXC, msg.AvatarMXC); avatar != "" {
+			icon = avatarMediaRef(avatar)
+		}
+		return icon, media.Ref{}
+	}
 	if avatar := cmp.Or(msg.AvatarMXC, n.AvatarMXC); avatar != "" {
 		icon = avatarMediaRef(avatar)
 	}
@@ -446,6 +479,12 @@ func (a *App) handleNotificationPresses(cx *core.Scope) {
 		if w := desktop.MainWindow(cx); w != nil {
 			w.Focus()
 		}
+		if accountID, summary := strings.CutPrefix(notificationID, inboxNotificationPrefix); summary {
+			if accountID == "" || accountID == a.activeAccountKey() || a.switchAccount(accountID) {
+				a.navigateSpace(state.SpaceIDHome)
+			}
+			return
+		}
 		if accountID, roomID, root, ok := parseNotificationID(notificationID); ok {
 			if accountID != "" && accountID != a.activeAccountKey() {
 				if !a.switchAccount(accountID) {
@@ -532,11 +571,18 @@ func notificationText(msgs locales.Messages, n matrix.Notification, showContent 
 	if !showContent {
 		return title, msgs.NotifNewMessage()
 	}
-	msg := n.Latest()
+	sender, body := notificationMessageText(msgs, n.Latest(), n.IsDM)
+	if sender != "" {
+		body = msgs.NotifSenderMessage(sender, body)
+	}
+	return title, body
+}
+
+func notificationMessageText(msgs locales.Messages, msg matrix.NotificationMessage, dm bool) (sender, body string) {
 	sender, text := formatMessagePreview(msgs, msg.Preview)
 	switch {
 	case msg.Encrypted:
-		if !n.IsDM {
+		if !dm {
 			sender = msg.SenderName
 		}
 		body = msgs.NotifEncryptedMessage()
@@ -545,10 +591,7 @@ func notificationText(msgs locales.Messages, n matrix.Notification, showContent 
 	default:
 		body = text
 	}
-	if sender != "" {
-		body = msgs.NotifSenderMessage(sender, body)
-	}
-	return title, body
+	return sender, body
 }
 
 // setNotificationPrefs replaces this device's notification settings.

@@ -134,18 +134,18 @@ func (b *BackgroundNotifier) OnAccountNotification(n matrix.Notification) {
 		return
 	}
 	notif := systemNotification(b.msgs, n, prefs, b.accounts.AccountCount() > 1)
-	icon, picture := notificationImages(n, prefs)
+	icon, picture := notificationImages(n, prefs, notif.Conversation != nil)
 	b.mu.Lock()
 	if n.ThreadRoot != "" {
 		b.tracker.addThread(accountRoomKey{accountID: n.AccountID, roomID: n.RoomID}, n.ThreadRoot)
 	}
-	seq := b.tracker.awaitImages(notif.ID)
+	b.tracker.awaitImages(&notif)
 	b.mu.Unlock()
 	b.showing.Go(func() {
 		addNotificationImages(&notif, s.Service, icon, picture)
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		if !b.tracker.finishImages(notif.ID, seq) {
+		if !b.tracker.finishImages(&notif) {
 			return
 		}
 		if _, err := b.show(notif); err != nil {

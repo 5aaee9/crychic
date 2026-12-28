@@ -157,6 +157,40 @@ func TestNotificationsSettingsSurviveSync(t *testing.T) {
 	}
 }
 
+func TestNotificationConversation(t *testing.T) {
+	msgs := locales.In("en")
+	n := matrix.Notification{AccountID: "alice", AccountDisplayName: "Alice", RoomName: "Band", RoomAvatarMXC: "mxc://example.org/band",
+		Messages: []matrix.NotificationMessage{
+			{EventID: "$one", SenderID: "@bob:example.org", SenderName: "Bob", Timestamp: time.UnixMilli(100), Preview: state.MessagePreview{Kind: state.PreviewText, Text: "hi", SenderName: "Bob"}},
+			{EventID: "$two", SenderName: "Carol", Preview: state.MessagePreview{Kind: state.PreviewImage}, Picture: media.Ref{MXC: "mxc://example.org/photo"}},
+		},
+	}
+	chat := notificationConversation(msgs, n, true, n.RoomName)
+	if chat.GroupID != "inbox:alice" || chat.Title != "Band" || chat.User != "Alice" || len(chat.Messages) != 2 {
+		t.Fatalf("chat = %+v", chat)
+	}
+	if m := chat.Messages[0]; m.ID != "$one" || m.Sender != "Bob" || m.SenderID != "@bob:example.org" || m.Text != "hi" || m.UnixMilli != 100 {
+		t.Fatalf("first = %+v", m)
+	}
+	if m := chat.Messages[1]; m.Text != "Photo" || m.Sender != "Carol" {
+		t.Fatalf("second = %+v", m)
+	}
+	if icon, picture := notificationImages(n, config.NotificationPrefs{ShowContent: true}, true); icon.MXC != n.RoomAvatarMXC || picture.MXC != "" {
+		t.Fatalf("images = %+v, %+v", icon, picture)
+	}
+	if hidden := notificationConversation(msgs, n, false, n.RoomName); len(hidden.Messages) != 0 || hidden.Title != "" || hidden.GroupID != chat.GroupID {
+		t.Fatalf("hidden = %+v", hidden)
+	}
+	n.IsDM = true
+	if dm := notificationConversation(msgs, n, true, n.RoomName); dm.Title != "" {
+		t.Fatalf("DM title = %q", dm.Title)
+	}
+	n.ThreadRoot = "$root"
+	if thread := notificationConversation(msgs, n, true, n.RoomName); thread.Title != "Band · Thread" || thread.GroupID != chat.GroupID {
+		t.Fatalf("thread = %+v", thread)
+	}
+}
+
 func TestNotificationText(t *testing.T) {
 	group := matrix.Notification{RoomID: "!g:example.org", RoomName: "Band", Messages: notificationTextMessages("Saki", "hello")}
 	dm := matrix.Notification{RoomID: "!d:example.org", RoomName: "Tomori", IsDM: true, Messages: notificationTextMessages("", "hi")}

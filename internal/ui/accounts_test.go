@@ -481,6 +481,20 @@ func TestSettingsLogoutConfirmsAccountFromThisDevice(t *testing.T) {
 	drv.Find("text:Beta Room")
 }
 
+func TestNotificationSummaryOpensAccountRoomList(t *testing.T) {
+	a, _, _, bob, drv := newMultiAccountTestApp(t)
+	id := inboxNotificationPrefix + bob.ID
+	if err := a.rootCx.ShowNotification(core.Notification{ID: id, Title: "Bob"}, nil); err != nil {
+		t.Fatal(err)
+	}
+	drv.Settle()
+	drv.PressNotification(id)
+	drv.Settle()
+	if a.activeAccountKey() != bob.ID || a.selectedSpace.Get() != state.SpaceIDHome || a.activePane.Get() != paneRooms {
+		t.Fatal("summary did not open Bob's room list")
+	}
+}
+
 func TestMultiAccountNotificationRoutingAndBadgeAggregation(t *testing.T) {
 	a, mgr, sessA, sessB, drv := newMultiAccountTestApp(t)
 
