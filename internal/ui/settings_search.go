@@ -182,12 +182,13 @@ var settingsEntries = []settingsEntry{
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyGroupMedia, anchor: locales.Messages.SettingsPrivacyGroupMedia},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyNeverSendUnverified, anchor: locales.Messages.SettingsPrivacyNeverSendUnverified},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyURLPreviews, anchor: locales.Messages.SettingsPrivacyURLPreviews},
-	{tab: "privacy", label: locales.Messages.SettingsPrivacyURLPreviewsEncrypted, anchor: locales.Messages.SettingsPrivacyURLPreviewsEncrypted},
+	// Previews in Encrypted Rooms shows only while Link Previews is on.
+	{tab: "privacy", label: locales.Messages.SettingsPrivacyURLPreviewsEncrypted, anchor: locales.Messages.SettingsPrivacyURLPreviews},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyGroupDirectCalls, anchor: locales.Messages.SettingsPrivacyGroupDirectCalls},
-	{tab: "privacy", label: locales.Messages.SettingsPrivacyDirectCalls, anchor: locales.Messages.SettingsPrivacyDirectCalls},
-	{tab: "privacy", label: locales.Messages.SettingsPrivacyDirectCallsPrefer, anchor: locales.Messages.SettingsPrivacyDirectCallsPrefer},
-	{tab: "privacy", label: locales.Messages.SettingsPrivacyDirectCallsAlongside, anchor: locales.Messages.SettingsPrivacyDirectCallsAlongside},
-	{tab: "privacy", label: locales.Messages.SettingsPrivacyDirectCallsRelay, anchor: locales.Messages.SettingsPrivacyDirectCallsRelay},
+	// Direct call options show only while Direct Calls is enabled.
+	{tab: "privacy", label: locales.Messages.SettingsPrivacyDirectCallsPrefer, anchor: locales.Messages.SettingsPrivacyGroupDirectCalls},
+	{tab: "privacy", label: locales.Messages.SettingsPrivacyDirectCallsAlongside, anchor: locales.Messages.SettingsPrivacyGroupDirectCalls},
+	{tab: "privacy", label: locales.Messages.SettingsPrivacyDirectCallsRelay, anchor: locales.Messages.SettingsPrivacyGroupDirectCalls},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyBlockInvites, anchor: locales.Messages.SettingsPrivacyBlockInvites},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyGroupIgnored, anchor: locales.Messages.SettingsPrivacyGroupIgnored},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyIgnoredMessages, anchor: locales.Messages.SettingsPrivacyIgnoredMessages},

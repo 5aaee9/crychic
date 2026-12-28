@@ -144,8 +144,8 @@ func TestLinkPreviewSettingsFollowServerAndMasterSwitch(t *testing.T) {
 	if !a.accountPrefs().Get().DisableURLPreviews {
 		t.Fatal("turning link previews off did not save")
 	}
-	if !app.Find(enc).Props.Disabled {
-		t.Fatal("encrypted previews switch stays enabled with link previews off")
+	if app.Exists(enc) {
+		t.Fatal("encrypted previews switch stays visible with link previews off")
 	}
 
 	caps.PreviewURLEnabled = false
@@ -153,6 +153,9 @@ func TestLinkPreviewSettingsFollowServerAndMasterSwitch(t *testing.T) {
 	app.Settle()
 	if sw := app.Find(main); sw.Props.Checked || !sw.Props.Disabled {
 		t.Fatal("link previews switch should be off and disabled when the server has them off")
+	}
+	if app.Exists(enc) {
+		t.Fatal("encrypted previews switch stays visible when server disables previews")
 	}
 	if !slices.Contains(app.Texts(), "Your server does not provide link previews") {
 		t.Fatal("missing server-disabled explanation")
@@ -196,11 +199,10 @@ func TestDirectCallPrivacySettings(t *testing.T) {
 	if got := a.accountPrefs().Get().DirectCalls; got.Policy != config.DirectCallOff {
 		t.Fatalf("policy = %q, want off", got.Policy)
 	}
-	if sw := app.Find(alongside); sw.Props.Checked || !sw.Props.Disabled {
-		t.Fatalf("alongside switch when off = checked %v disabled %v, want unchecked and disabled", sw.Props.Checked, sw.Props.Disabled)
-	}
-	if sw := app.Find(relay); sw.Props.Checked || !sw.Props.Disabled {
-		t.Fatalf("relay switch when off = checked %v disabled %v, want unchecked and disabled", sw.Props.Checked, sw.Props.Disabled)
+	for _, hidden := range []string{prefer, alongside, relay} {
+		if app.Exists(hidden) {
+			t.Fatalf("%s switch stays visible when direct calls are off", hidden)
+		}
 	}
 
 	app.Press("text:All Rooms")

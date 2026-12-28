@@ -111,7 +111,7 @@ func TestRoomDetailsSubpages(t *testing.T) {
 	})
 	app.Settle()
 
-	// Tags, Addresses, and Room Version / Your Role are shown inline on the main page.
+	// Tags, Addresses, and Room Version are shown inline on the main page.
 	app.Find("role:dialog >> text:#d:example.org")
 	app.Find("role:dialog >> text:" + string(room))
 	app.Find("role:dialog >> text:Room Version")
@@ -181,4 +181,57 @@ func TestRoomDetailsTagsPage(t *testing.T) {
 	app.Find("role:dialog >> text:work")
 	app.Find("role:dialog >> text:art")
 	app.Find("role:dialog >> text:New Tag")
+}
+
+func TestRoomDetailsDeduplicatesYourRole(t *testing.T) {
+	const room = id.RoomID("!role:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[room] = &state.Room{ID: room, Name: "Role Room"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+	app.Advance(0)
+
+	details := &matrix.RoomDetails{
+		ID:             room,
+		Name:           "Role Room",
+		Abbr:           "RR",
+		HasYourRole:    true,
+		YourPowerLevel: 50,
+	}
+
+	// Without a Permissions subpage, Your Role still appears in the details metadata.
+	a.postToRoot(func(cx *core.Scope) {
+		a.openDetailsPage(cx, room, detailsPageMain)
+		a.detailsData.Set(details)
+	})
+	app.Settle()
+	app.Find("role:dialog >> text:Your Role")
+	app.Find("role:dialog >> text:Moderator")
+
+	// With a Permissions subpage, Permissions shows the role and Your Role is not repeated.
+	a.roomSettingsHooks = &roomSettingsTestHooks{
+		getPowerLevels: func(id.RoomID) matrix.RoomPowerLevelsSnapshot {
+			return matrix.RoomPowerLevelsSnapshot{}
+		},
+	}
+	a.postToRoot(func(cx *core.Scope) {
+		a.detailsData.Set(&matrix.RoomDetails{
+			ID:             room,
+			Name:           "Role Room",
+			Abbr:           "RR",
+			HasYourRole:    true,
+			YourPowerLevel: 50,
+		})
+	})
+	app.Settle()
+	app.Find("role:dialog >> text:Permissions")
+	app.Find("role:dialog >> text:Moderator")
+	if app.Exists("role:dialog >> text:Your Role") {
+		t.Fatal("Your Role duplicated alongside Permissions row")
+	}
 }

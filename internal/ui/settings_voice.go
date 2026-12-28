@@ -125,13 +125,24 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 				When: func() bool { return hardwareKeyboard(cx) },
 				Then: func(cx *core.Scope) core.Node {
 					return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsVoiceInputMode(cx) }, nil,
-						a.lockable(cx, "calls.push_to_talk", nil, activeToggleLabel(inputModes),
-							a.adwInlineToggleRow(cx, func() string { return locales.SettingsVoiceInputMode(cx) }, inputModes)),
-						core.Show{
-							When: func() bool { return prefs().PushToTalk },
-							Then: func(cx *core.Scope) core.Node {
-								return a.lockable(cx, "calls.push_to_talk_key", func() string { return locales.SettingsVoicePTTKey(cx) },
-									func() string { return a.pushToTalkKey() }, s.pushToTalkKeyRow(cx))
+						core.View{
+							Children: []core.Node{
+								a.lockable(cx, "calls.push_to_talk", nil, activeToggleLabel(inputModes),
+									core.View{
+										Style:    core.Style{Padding: edgesXY(uiPt(14), uiPt(12))},
+										Children: []core.Node{a.adwToggleGroup(cx, inputModes...)},
+									},
+								),
+								core.Show{
+									When: func() bool { return prefs().PushToTalk },
+									Then: func(cx *core.Scope) core.Node {
+										return core.Group{
+											a.adwHairline(),
+											a.lockable(cx, "calls.push_to_talk_key", func() string { return locales.SettingsVoicePTTKey(cx) },
+												func() string { return a.pushToTalkKey() }, s.pushToTalkKeyRow(cx)),
+										}
+									},
+								},
 							},
 						},
 					)

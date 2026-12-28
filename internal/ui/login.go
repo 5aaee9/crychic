@@ -856,7 +856,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 														children = append(children,
 															a.adwBoxedList(cx,
 																a.adwEntryRowFunc(cx, func() string { return locales.LoginUsername(cx) }, func() string { return "alice" }, username, false, doPasswordLogin),
-																a.adwEntryRowFunc(cx, func() string { return locales.LoginPassword(cx) }, func() string { return locales.LoginPassword(cx) }, password, true, doPasswordLogin),
+																a.adwEntryRowFunc(cx, func() string { return locales.LoginPassword(cx) }, nil, password, true, doPasswordLogin),
 															),
 															core.View{
 																Style: core.Style{AlignItems: core.AlignCenter},

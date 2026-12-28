@@ -1202,7 +1202,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 
 				// 8. Technical & Membership Details (with inline Room Version upgrade when permitted)
 				var metaRows []core.Node
-				if d.HasYourRole {
+				if d.HasYourRole && !hasPermissionsPage {
 					pl := d.YourPowerLevel
 					metaRows = append(metaRows, a.adwActionRowFunc(cx, func() string { return locales.DetailsYourRole(cx) }, func() string { return formatPowerLevelRole(locales.For(cx), pl) }, nil, nil))
 				}

@@ -87,6 +87,18 @@ func (k adwButtonKind) variant() nsui.ButtonVariant {
 	return nsui.ButtonSecondary
 }
 
+// adwHairline renders a 1px horizontal divider inside a boxed list.
+func (a *App) adwHairline() core.Node {
+	return core.View{
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Height:     core.Pt(1),
+				Background: a.roles().Hairline,
+			}
+		},
+	}
+}
+
 // adwBoxedList renders a GNOME HIG .boxed-list container with 1px internal hairlines.
 func (a *App) adwBoxedList(cx *core.Scope, rows ...core.Node) core.Node {
 	children := make([]core.Node, 0, len(rows)*2)
@@ -95,14 +107,7 @@ func (a *App) adwBoxedList(cx *core.Scope, rows ...core.Node) core.Node {
 			continue
 		}
 		if len(children) > 0 {
-			children = append(children, core.View{
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Height:     core.Pt(1),
-						Background: a.roles().Hairline,
-					}
-				},
-			})
+			children = append(children, a.adwHairline())
 		}
 		children = append(children, r)
 		_ = i

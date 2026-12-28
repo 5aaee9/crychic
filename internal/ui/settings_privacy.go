@@ -80,70 +80,88 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 				},
 			},
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupLinks(pageCx) }, nil,
-				s.app.lockableSwitch(pageCx, "privacy.url_previews", s.app.adwSwitchRowFunc(
-					pageCx,
-					func() string { return locales.SettingsPrivacyURLPreviews(pageCx) },
-					func() string {
-						if !s.app.previewURLEnabled.Get() {
-							return locales.SettingsPrivacyURLPreviewsUnavailable(pageCx)
-						}
-						return locales.SettingsPrivacyURLPreviewsDesc(pageCx)
+				core.View{
+					Children: []core.Node{
+						s.app.lockableSwitch(pageCx, "privacy.url_previews", s.app.adwSwitchRowFunc(
+							pageCx,
+							func() string { return locales.SettingsPrivacyURLPreviews(pageCx) },
+							func() string {
+								if !s.app.previewURLEnabled.Get() {
+									return locales.SettingsPrivacyURLPreviewsUnavailable(pageCx)
+								}
+								return locales.SettingsPrivacyURLPreviewsDesc(pageCx)
+							},
+							func() bool { return s.app.previewURLEnabled.Get() && !s.app.disableURLPreviews.Get() },
+							func() bool { return !s.app.previewURLEnabled.Get() },
+							s.app.setURLPreviews,
+						), func() string { return locales.SettingsPrivacyURLPreviews(pageCx) }),
+						core.Show{
+							When: func() bool { return s.app.previewURLEnabled.Get() && !s.app.disableURLPreviews.Get() },
+							Then: func(encCx *core.Scope) core.Node {
+								return core.Group{
+									s.app.adwHairline(),
+									s.app.lockableSwitch(encCx, "privacy.url_previews_in_encrypted", s.app.adwSwitchRowFunc(
+										encCx,
+										func() string { return locales.SettingsPrivacyURLPreviewsEncrypted(encCx) },
+										func() string { return locales.SettingsPrivacyURLPreviewsEncryptedDesc(encCx) },
+										s.app.urlPreviewsInEncrypted.Get,
+										nil,
+										s.app.setURLPreviewsInEncrypted,
+									), func() string { return locales.SettingsPrivacyURLPreviewsEncrypted(encCx) }),
+								}
+							},
+						},
 					},
-					func() bool { return s.app.previewURLEnabled.Get() && !s.app.disableURLPreviews.Get() },
-					func() bool { return !s.app.previewURLEnabled.Get() },
-					s.app.setURLPreviews,
-				), func() string { return locales.SettingsPrivacyURLPreviews(pageCx) }),
-				s.app.lockableSwitch(pageCx, "privacy.url_previews_in_encrypted", s.app.adwSwitchRowFunc(
-					pageCx,
-					func() string { return locales.SettingsPrivacyURLPreviewsEncrypted(pageCx) },
-					func() string { return locales.SettingsPrivacyURLPreviewsEncryptedDesc(pageCx) },
-					func() bool {
-						return s.app.previewURLEnabled.Get() && !s.app.disableURLPreviews.Get() && s.app.urlPreviewsInEncrypted.Get()
-					},
-					func() bool { return !s.app.previewURLEnabled.Get() || s.app.disableURLPreviews.Get() },
-					s.app.setURLPreviewsInEncrypted,
-				), func() string { return locales.SettingsPrivacyURLPreviewsEncrypted(pageCx) }),
+				},
 			),
 			s.app.adwPreferencesGroupFunc(
 				pageCx,
 				func() string { return locales.SettingsPrivacyGroupDirectCalls(pageCx) },
 				func() string { return locales.SettingsPrivacyDirectCallsDesc(pageCx) },
-				s.app.lockable(pageCx, "direct_calls.policy", func() string { return locales.SettingsPrivacyDirectCalls(pageCx) }, activeToggleLabel(directCallOptions),
-					s.app.adwTitledToggleRow(pageCx, func() string { return locales.SettingsPrivacyDirectCalls(pageCx) }, directCallOptions),
-				),
-				s.app.lockableSwitch(pageCx, "direct_calls.prefer_direct", s.app.adwSwitchRowFunc(
-					pageCx,
-					func() string { return locales.SettingsPrivacyDirectCallsPrefer(pageCx) },
-					func() string { return locales.SettingsPrivacyDirectCallsPreferDesc(pageCx) },
-					func() bool {
-						p := s.app.directCalls.Get()
-						return p.Policy != config.DirectCallOff && p.PreferDirect
+				core.View{
+					Children: []core.Node{
+						s.app.lockable(pageCx, "direct_calls.policy", nil, activeToggleLabel(directCallOptions),
+							core.View{
+								Style:    core.Style{Padding: edgesXY(uiPt(14), uiPt(12))},
+								Children: []core.Node{s.app.adwToggleGroup(pageCx, directCallOptions...)},
+							},
+						),
+						core.Show{
+							When: func() bool { return s.app.directCalls.Get().Policy != config.DirectCallOff },
+							Then: func(optCx *core.Scope) core.Node {
+								return core.Group{
+									s.app.adwHairline(),
+									s.app.lockableSwitch(optCx, "direct_calls.prefer_direct", s.app.adwSwitchRowFunc(
+										optCx,
+										func() string { return locales.SettingsPrivacyDirectCallsPrefer(optCx) },
+										func() string { return locales.SettingsPrivacyDirectCallsPreferDesc(optCx) },
+										func() bool { return s.app.directCalls.Get().PreferDirect },
+										nil,
+										s.app.setDirectCallPreferDirect,
+									), func() string { return locales.SettingsPrivacyDirectCallsPrefer(optCx) }),
+									s.app.adwHairline(),
+									s.app.lockableSwitch(optCx, "direct_calls.allow_alongside", s.app.adwSwitchRowFunc(
+										optCx,
+										func() string { return locales.SettingsPrivacyDirectCallsAlongside(optCx) },
+										func() string { return locales.SettingsPrivacyDirectCallsAlongsideDesc(optCx) },
+										func() bool { return s.app.directCalls.Get().AllowAlongside },
+										nil,
+										s.app.setDirectCallAlongside,
+									), func() string { return locales.SettingsPrivacyDirectCallsAlongside(optCx) }),
+									s.app.adwHairline(),
+									s.app.lockableSwitch(optCx, "direct_calls.relay_only", s.app.adwSwitchRowFunc(
+										optCx,
+										func() string { return locales.SettingsPrivacyDirectCallsRelay(optCx) },
+										func() string { return locales.SettingsPrivacyDirectCallsRelayDesc(optCx) },
+										func() bool { return s.app.directCalls.Get().RelayOnly },
+										nil,
+										s.app.setDirectCallRelayOnly,
+									), func() string { return locales.SettingsPrivacyDirectCallsRelay(optCx) }),
+								}
+							},
+						},
 					},
-					func() bool { return s.app.directCalls.Get().Policy == config.DirectCallOff },
-					s.app.setDirectCallPreferDirect,
-				), func() string { return locales.SettingsPrivacyDirectCallsPrefer(pageCx) }),
-				s.app.lockableSwitch(pageCx, "direct_calls.allow_alongside", s.app.adwSwitchRowFunc(
-					pageCx,
-					func() string { return locales.SettingsPrivacyDirectCallsAlongside(pageCx) },
-					func() string { return locales.SettingsPrivacyDirectCallsAlongsideDesc(pageCx) },
-					func() bool {
-						p := s.app.directCalls.Get()
-						return p.Policy != config.DirectCallOff && p.AllowAlongside
-					},
-					func() bool { return s.app.directCalls.Get().Policy == config.DirectCallOff },
-					s.app.setDirectCallAlongside,
-				), func() string { return locales.SettingsPrivacyDirectCallsAlongside(pageCx) }),
-				s.app.lockableSwitch(pageCx, "direct_calls.relay_only", s.app.adwSwitchRowFunc(
-					pageCx,
-					func() string { return locales.SettingsPrivacyDirectCallsRelay(pageCx) },
-					func() string { return locales.SettingsPrivacyDirectCallsRelayDesc(pageCx) },
-					func() bool {
-						p := s.app.directCalls.Get()
-						return p.Policy != config.DirectCallOff && p.RelayOnly
-					},
-					func() bool { return s.app.directCalls.Get().Policy == config.DirectCallOff },
-					s.app.setDirectCallRelayOnly,
-				), func() string { return locales.SettingsPrivacyDirectCallsRelay(pageCx) }),
+				},
 			),
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupInvites(pageCx) }, nil,
 				s.app.adwActionRowFunc(
