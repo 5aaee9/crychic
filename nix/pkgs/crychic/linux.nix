@@ -23,16 +23,22 @@ appID: rec {
       inherit (unwrapped.meta) description;
     };
   };
-  install = ''
-    install -Dm755 ${lib.getExe unwrapped} "$root/bin/crychic"
-    install -Dm644 -t "$root/share/applications" \
+  # The desktop entry, AppStream metadata and icons, under root/share.
+  installDesktopFiles = root: ''
+    install -Dm644 -t "${root}/share/applications" \
       ${desktopItem}/share/applications/*.desktop
-    install -Dm644 -t "$root/share/metainfo" \
+    install -Dm644 -t "${root}/share/metainfo" \
       ${metainfo}/share/metainfo/*.metainfo.xml
     install -Dm644 ${../../../assets/logo/linux/hicolor/scalable/apps/crychic.svg} \
-      "$root/share/icons/hicolor/scalable/apps/${appID}.svg"
+      "${root}/share/icons/hicolor/scalable/apps/${appID}.svg"
     install -Dm644 ${../../../assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg} \
-      "$root/share/icons/hicolor/symbolic/apps/${appID}-symbolic.svg"
+      "${root}/share/icons/hicolor/symbolic/apps/${appID}-symbolic.svg"
+  '';
+  install = ''
+    install -Dm755 ${lib.getExe unwrapped} "$root/bin/crychic"
+  ''
+  + installDesktopFiles "$root"
+  + ''
     install -Dm644 ${../../../LICENSE} "$root/share/licenses/crychic/LICENSE"
     install -Dm644 ${unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
       "$root/share/licenses/crychic/THIRD_PARTY_NOTICES.txt"

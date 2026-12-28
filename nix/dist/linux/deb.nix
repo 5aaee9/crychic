@@ -31,14 +31,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     }}
     mkdir -p $root/usr/bin
     ln -s /opt/crychic/crychic $root/usr/bin/crychic
-    install -Dm644 -t $root/usr/share/applications \
-      ${finalAttrs.passthru.unwrapped.desktopItem}/share/applications/*.desktop
-    install -Dm644 -t $root/usr/share/metainfo \
-      ${finalAttrs.passthru.unwrapped.metainfo}/share/metainfo/*.metainfo.xml
-    install -Dm644 ${../../../assets/logo/linux/hicolor/scalable/apps/crychic.svg} \
-      $root/usr/share/icons/hicolor/scalable/apps/${finalAttrs.passthru.unwrapped.appID}.svg
-    install -Dm644 ${../../../assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg} \
-      $root/usr/share/icons/hicolor/symbolic/apps/${finalAttrs.passthru.unwrapped.appID}-symbolic.svg
+    ${(finalAttrs.passthru.unwrapped.linuxFiles finalAttrs.passthru.unwrapped.appID).installDesktopFiles "$root/usr"}
 
     install -d $root/usr/share/doc/crychic
     cat ${../../../LICENSE} ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \

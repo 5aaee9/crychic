@@ -5,7 +5,6 @@
   crychic-unwrapped,
   crychic-app,
   makeWrapper,
-  copyDesktopItems,
   gtk4,
   libadwaita,
   graphene,
@@ -43,21 +42,9 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   __structuredAttrs = true;
 
-  src = lib.fileset.toSource {
-    root = ../../..;
-    fileset = ../../../assets/logo/linux;
-  };
+  nativeBuildInputs = lib.optionals stdenvNoCC.hostPlatform.isLinux [ makeWrapper ];
 
-  nativeBuildInputs = lib.optionals stdenvNoCC.hostPlatform.isLinux [
-    copyDesktopItems
-    makeWrapper
-  ];
-
-  desktopItems = lib.optionals stdenvNoCC.hostPlatform.isLinux [
-    finalAttrs.passthru.unwrapped.desktopItem
-  ];
-
-  dontUnpack = stdenvNoCC.hostPlatform.isDarwin;
+  dontUnpack = true;
   dontConfigure = true;
   dontBuild = true;
 
@@ -68,12 +55,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       $out/share/licenses/crychic/THIRD_PARTY_NOTICES.txt
   ''
   + lib.optionalString stdenvNoCC.hostPlatform.isLinux ''
-    install -Dm644 -t $out/share/metainfo \
-      ${finalAttrs.passthru.unwrapped.metainfo}/share/metainfo/*.metainfo.xml
-    install -Dm644 assets/logo/linux/hicolor/scalable/apps/crychic.svg \
-      $out/share/icons/hicolor/scalable/apps/${finalAttrs.passthru.unwrapped.appID}.svg
-    install -Dm644 assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg \
-      $out/share/icons/hicolor/symbolic/apps/${finalAttrs.passthru.unwrapped.appID}-symbolic.svg
+    ${(finalAttrs.passthru.unwrapped.linuxFiles finalAttrs.passthru.unwrapped.appID).installDesktopFiles "$out"}
     makeWrapper ${lib.getExe finalAttrs.passthru.unwrapped} $out/bin/crychic \
       --prefix LD_LIBRARY_PATH : "${lib.makeLibraryPath finalAttrs.passthru.runtimeLibs}" \
       --prefix XDG_DATA_DIRS : "${finalAttrs.passthru.gsettingsPath}" \
