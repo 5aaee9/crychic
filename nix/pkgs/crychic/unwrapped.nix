@@ -150,10 +150,9 @@ buildGoModule (finalAttrs: {
       cp ${finalAttrs.passthru.windowsResources} cmd/crychic/crychic_windows.syso
     '';
 
-  # Not spliced: removeReferencesTo for a darwin target needs darwin's cctools.
+  # Not spliced: nukeReferences for a darwin target needs darwin's cctools.
   nativeBuildInputs = lib.optionals forDistribution (
-    [ pkgsBuildBuild.removeReferencesTo ]
-    ++ lib.optionals stdenvNoCC.hostPlatform.isDarwin [ rcodesign ]
+    [ pkgsBuildBuild.nukeReferences ] ++ lib.optionals stdenvNoCC.hostPlatform.isDarwin [ rcodesign ]
   );
 
   postInstall = ''
@@ -162,11 +161,7 @@ buildGoModule (finalAttrs: {
 
   postFixup = lib.optionalString forDistribution (
     ''
-      for bin in $out/bin/*; do
-        for ref in $(grep -aoE "$NIX_STORE/[a-z0-9]{32}-" "$bin" | sort -u); do
-          remove-references-to -t "$ref" "$bin"
-        done
-      done
+      nuke-refs $out/bin/*
     ''
     + lib.optionalString stdenvNoCC.hostPlatform.isDarwin ''
       # Rewriting the paths broke the ad-hoc signature.
