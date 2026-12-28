@@ -145,6 +145,7 @@ type App struct {
 	hideBackgroundAccountUnreadBadge *core.Memo[bool]
 	previewURLEnabled                *core.Signal[bool]
 	mediaRetryGen                    *core.Signal[uint64]
+	linkPreviewRetryGen              *core.Signal[uint64]
 	activity                         inputActivity
 	rev                              *core.Signal[uint64]
 	rawWidth                         *core.Signal[float32]
@@ -228,6 +229,7 @@ type App struct {
 	ignoreUserFn           func(ctx context.Context, userID id.UserID) error
 	unignoreUserFn         func(ctx context.Context, userID id.UserID) error
 	mediaPreviewHook       mediaPreviewPolicy
+	urlPreviewHook         urlPreviewService
 	// mediaMgrFn overrides a.matrix.Media() in tests.
 	mediaMgrFn func() *media.Manager
 	mutualRoomsFn          func(ctx context.Context, userID id.UserID) (*matrix.MutualRoomsResult, error)
@@ -1073,6 +1075,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.logLevel = core.NewSignal(cx, zerolog.GlobalLevel())
 	a.previewURLEnabled = core.NewSignal(cx, a.serverCapabilities().PreviewURLEnabled)
 	a.mediaRetryGen = core.NewSignal(cx, uint64(0))
+	a.linkPreviewRetryGen = core.NewSignal(cx, uint64(0))
 	a.rev = core.NewSignal(cx, uint64(1))
 	a.activeAccountID = core.NewSignal(cx, a.activeAccountKey())
 	a.addingAccount = core.NewSignal(cx, false)

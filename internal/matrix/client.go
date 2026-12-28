@@ -217,6 +217,8 @@ type connHost struct{ *Service }
 func (h connHost) Notify() { h.notify() }
 func (h connHost) Recovered() {
 	h.media.ClearTransientFailures()
+	h.linkPreviews.clearTransientFailures()
+	h.requeueFailedLinkPreviews()
 	h.notify()
 }
 func (h connHost) Started(ctx context.Context) {

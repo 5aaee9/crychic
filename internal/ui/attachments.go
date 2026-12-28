@@ -5,7 +5,6 @@ package ui
 
 import (
 	"cmp"
-	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -718,18 +717,13 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 		if lp := linkPreviewOf(item.parent); lp != nil && lp.URL == item.url {
 			return urlPreviewKey{}, false
 		}
-		if a.matrix == nil || !a.matrix.URLPreviewsAllowed(item.parent.RoomID) {
+		if p := a.urlPreviewService(); p == nil || !p.URLPreviewsAllowed(item.parent.RoomID) {
 			return urlPreviewKey{}, false
 		}
 		return urlPreviewKey{room: item.parent.RoomID, url: item.url}, true
 	}
 
-	fetched := core.NewResource(cx,
-		stablePreviewKey(cx, previewKey),
-		func(ctx context.Context, k urlPreviewKey, _ core.ResourceInfo) (*state.LinkPreview, error) {
-			return a.matrix.URLPreview(ctx, k.room, k.url)
-		},
-	)
+	fetched := a.trackURLPreview(cx, previewKey)
 
 	previewAt := func() *state.LinkPreview {
 		item := itemAt()
@@ -749,7 +743,7 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 			}
 			return nil
 		}
-		return a.matrix.PeekURLPreview(k.url)
+		return a.urlPreviewService().PeekURLPreview(k.url)
 	}
 
 	title := func() string {

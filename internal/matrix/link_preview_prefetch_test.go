@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -115,5 +116,63 @@ func TestLinkPreviewPrefetchQueueDropsOldestWhenFull(t *testing.T) {
 	svc.queueLinkPreview(linkPreviewJob{url: "late"})
 	if len(p.queue) != 0 {
 		t.Fatal("a closed prefetch queued a link from the ended session")
+	}
+}
+
+func TestLinkPreviewPrefetchRequeuesOnRecovery(t *testing.T) {
+	t.Parallel()
+	var status atomic.Int32
+	status.Store(http.StatusBadGateway)
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if code := int(status.Load()); code != http.StatusOK {
+			w.WriteHeader(code)
+			return
+		}
+		_, _ = io.WriteString(w, `{"og:title":"Prefetched After Recovery"}`)
+	}))
+	defer hs.Close()
+
+	cli, err := mautrix.NewClient(hs.URL, "@me:example.org", "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := id.RoomID("!plain:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) { s.Rooms[plain] = &state.Room{ID: plain} })
+	svc := &Service{store: st, client: &hicli.HiClient{Client: cli}}
+	svc.caps.value.PreviewURLEnabled = true
+	svc.linkPreviews.prefetch.open()
+	defer svc.linkPreviews.prefetch.reset()
+
+	const u = "https://example.org/recover-prefetch"
+	svc.prefetchURLPreviews([]linkPreviewJob{{room: plain, url: u}})
+
+	waitRetryable := time.Now().Add(5 * time.Second)
+	for {
+		svc.linkPreviews.prefetch.mu.Lock()
+		_, recorded := svc.linkPreviews.prefetch.retryable[u]
+		svc.linkPreviews.prefetch.mu.Unlock()
+		if recorded {
+			break
+		}
+		if time.Now().After(waitRetryable) {
+			t.Fatal("failed prefetch job was not recorded for recovery")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+
+	status.Store(http.StatusOK)
+	svc.linkPreviews.clearTransientFailures()
+	svc.requeueFailedLinkPreviews()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if p := svc.PeekURLPreview(u); p != nil && p.Title == "Prefetched After Recovery" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("PeekURLPreview = %+v, want prefetched preview after recovery", svc.PeekURLPreview(u))
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"sync"
+	"time"
 
 	"maunium.net/go/mautrix/id"
 
@@ -17,6 +18,10 @@ const (
 	// linkPreviewPrefetchQueueMax bounds the backlog of a catch-up sync. The
 	// oldest links give way, and load when their row first shows.
 	linkPreviewPrefetchQueueMax = 256
+	// linkPreviewPrefetchMaxRetries caps background retries per link; rows
+	// still recover on mount or when the connection returns.
+	linkPreviewPrefetchMaxRetries    = 1
+	linkPreviewPrefetchMaxRetryDelay = 30 * time.Second
 )
 
 // linkPreviewJob is a link to preview as posted in a room. formatted is the
@@ -25,6 +30,7 @@ type linkPreviewJob struct {
 	room      id.RoomID
 	url       string
 	formatted string
+	attempt   int
 }
 
 func linkPreviewJobOf(roomID id.RoomID, m *state.Message) (linkPreviewJob, bool) {
@@ -42,6 +48,10 @@ type linkPreviewPrefetch struct {
 	queue   []linkPreviewJob
 	queued  map[string]bool
 	workers int
+	// retryable holds jobs that failed transiently, for connection recovery
+	// to enqueue again without waiting for the user to reopen each room.
+	retryable map[string]linkPreviewJob
+	timers    map[string]*time.Timer
 	// ctx ends the session's prefetching. A fetch in flight finishes on its
 	// own, as one a preview card started would.
 	ctx    context.Context
@@ -62,7 +72,11 @@ func (p *linkPreviewPrefetch) reset() {
 	if p.cancel != nil {
 		p.cancel()
 	}
+	for _, t := range p.timers {
+		t.Stop()
+	}
 	p.queue, p.queued = nil, nil
+	p.retryable, p.timers = nil, nil
 	p.ctx, p.cancel = nil, nil
 	p.workers = 0
 	p.closed = true
@@ -124,8 +138,95 @@ func (s *Service) runLinkPreviewPrefetch(ctx context.Context) {
 		}
 		if _, err := s.URLPreview(ctx, j.room, j.url); err != nil {
 			s.log.Debug().Err(err).Msg("Failed to prefetch link preview")
+			s.scheduleLinkPreviewPrefetchRetry(ctx, j)
+			continue
 		}
+		s.clearLinkPreviewPrefetchRetry(j.url)
 	}
+}
+
+func (s *Service) clearLinkPreviewPrefetchRetry(rawURL string) {
+	p := &s.linkPreviews.prefetch
+	p.mu.Lock()
+	delete(p.retryable, rawURL)
+	if t, ok := p.timers[rawURL]; ok {
+		t.Stop()
+		delete(p.timers, rawURL)
+	}
+	p.mu.Unlock()
+}
+
+func (s *Service) scheduleLinkPreviewPrefetchRetry(ctx context.Context, j linkPreviewJob) {
+	delay, ok := s.URLPreviewRetryAfter(j.url)
+	if !ok {
+		return
+	}
+	p := &s.linkPreviews.prefetch
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed || ctx != p.ctx {
+		return
+	}
+	if p.retryable == nil {
+		p.retryable = make(map[string]linkPreviewJob)
+	}
+	if len(p.retryable) >= linkPreviewPrefetchQueueMax {
+		clear(p.retryable)
+	}
+	p.retryable[j.url] = linkPreviewJob{room: j.room, url: j.url, formatted: j.formatted}
+	if j.attempt >= linkPreviewPrefetchMaxRetries || delay > linkPreviewPrefetchMaxRetryDelay {
+		return
+	}
+	if p.timers == nil {
+		p.timers = make(map[string]*time.Timer)
+	}
+	if prev, exists := p.timers[j.url]; exists {
+		prev.Stop()
+	}
+	nextJob := j
+	nextJob.attempt++
+	if delay < 50*time.Millisecond {
+		delay = 50 * time.Millisecond
+	}
+	p.timers[j.url] = time.AfterFunc(delay, func() {
+		s.requeueLinkPreviewTimer(ctx, nextJob)
+	})
+}
+
+func (s *Service) requeueLinkPreviewTimer(ctx context.Context, j linkPreviewJob) {
+	p := &s.linkPreviews.prefetch
+	p.mu.Lock()
+	delete(p.timers, j.url)
+	if p.closed || ctx != p.ctx {
+		p.mu.Unlock()
+		return
+	}
+	p.mu.Unlock()
+	if _, cached := s.linkPreviews.get(j.url); cached {
+		s.clearLinkPreviewPrefetchRetry(j.url)
+		return
+	}
+	s.queueLinkPreview(j)
+}
+
+func (s *Service) requeueFailedLinkPreviews() {
+	p := &s.linkPreviews.prefetch
+	p.mu.Lock()
+	if p.closed || len(p.retryable) == 0 {
+		p.mu.Unlock()
+		return
+	}
+	jobs := make([]linkPreviewJob, 0, len(p.retryable))
+	for _, j := range p.retryable {
+		jobs = append(jobs, j)
+	}
+	for _, t := range p.timers {
+		t.Stop()
+	}
+	clear(p.retryable)
+	clear(p.timers)
+	p.mu.Unlock()
+	s.prefetchURLPreviews(jobs)
 }
 
 // nextLinkPreview pops the next link, or stops the calling worker when none

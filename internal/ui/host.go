@@ -151,6 +151,11 @@ func (a *App) NotifyStateChanged() {
 				a.mediaRetryGen.Set(gen)
 			}
 		}
+		if p := a.urlPreviewService(); a.linkPreviewRetryGen != nil && p != nil {
+			if gen := p.URLPreviewRetryGeneration(); gen != a.linkPreviewRetryGen.GetUntracked() {
+				a.linkPreviewRetryGen.Set(gen)
+			}
+		}
 		a.syncUIOnStateChange()
 		a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	})

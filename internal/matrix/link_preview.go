@@ -10,8 +10,10 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tidwall/gjson"
@@ -33,19 +35,48 @@ const (
 	linkPreviewCacheTTL     = 7 * 24 * time.Hour
 	linkPreviewMissCacheTTL = 30 * time.Minute
 	linkPreviewTimeout      = 15 * time.Second
+	linkPreviewMaxFailed    = 1024
 )
+
+// linkPreviewRetryBackoffs escalates waits after recoverable homeserver URL
+// preview failures (network errors, timeouts, 5xx, and 429 without Retry-After).
+var linkPreviewRetryBackoffs = []time.Duration{
+	5 * time.Second,
+	30 * time.Second,
+	2 * time.Minute,
+}
+
+// ErrLinkPreviewBackoff is returned while a previously failed URL preview is
+// waiting out its retry backoff.
+var ErrLinkPreviewBackoff = errors.New("link preview fetch in backoff")
 
 type cachedLinkPreview struct {
 	preview   *state.LinkPreview
 	expiresAt time.Time
 }
 
+type linkPreviewFailure struct {
+	retryAfter time.Time
+	err        error
+	transient  bool
+}
+
+func (f linkPreviewFailure) error() error {
+	if f.err != nil {
+		return f.err
+	}
+	return ErrLinkPreviewBackoff
+}
+
 // linkPreviews holds the previews of links and of the images sent with them.
 type linkPreviews struct {
 	mu sync.Mutex
 	// cache holds cachedLinkPreview{preview: nil} for URLs known to have no preview.
-	cache *lru.Cache[string, cachedLinkPreview]
-	group singleflight.Group
+	cache        *lru.Cache[string, cachedLinkPreview]
+	failed       map[string]linkPreviewFailure
+	failAttempts map[string]int
+	retryGen     atomic.Uint64
+	group        singleflight.Group
 	// rehosted maps server preview images to our uploads.
 	rehosted *lru.Cache[rehostKey, rehostedImage]
 	prefetch linkPreviewPrefetch
@@ -94,6 +125,106 @@ func (p *linkPreviews) putAt(rawURL string, preview *state.LinkPreview, at time.
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.cacheLocked().Put(rawURL, cachedLinkPreview{preview: preview, expiresAt: at.Add(ttl)}, 0)
+	delete(p.failed, rawURL)
+	delete(p.failAttempts, rawURL)
+}
+
+func (p *linkPreviews) checkBackoff(rawURL string) (error, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	fail, ok := p.failed[rawURL]
+	if !ok {
+		return nil, false
+	}
+	if time.Now().Before(fail.retryAfter) {
+		return fail.error(), true
+	}
+	delete(p.failed, rawURL)
+	return nil, false
+}
+
+func linkPreviewRetryDelay(attempts int) time.Duration {
+	if attempts <= 1 {
+		return linkPreviewRetryBackoffs[0]
+	}
+	idx := attempts - 1
+	if idx >= len(linkPreviewRetryBackoffs) {
+		idx = len(linkPreviewRetryBackoffs) - 1
+	}
+	return linkPreviewRetryBackoffs[idx]
+}
+
+func parsePreviewRetryAfter(v string) (time.Duration, bool) {
+	v = strings.TrimSpace(v)
+	if secs, err := strconv.Atoi(v); err == nil {
+		if secs <= 0 {
+			return 0, false
+		}
+		return time.Duration(secs) * time.Second, true
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		if d := time.Until(t); d > 0 {
+			return d, true
+		}
+	}
+	return 0, false
+}
+
+func (p *linkPreviews) recordFailure(rawURL string, err error) {
+	now := time.Now()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.failed == nil {
+		p.failed = make(map[string]linkPreviewFailure)
+	}
+	if p.failAttempts == nil {
+		p.failAttempts = make(map[string]int)
+	}
+	if len(p.failed) >= linkPreviewMaxFailed {
+		for k, v := range p.failed {
+			if !now.Before(v.retryAfter) {
+				delete(p.failed, k)
+				delete(p.failAttempts, k)
+			}
+		}
+		if len(p.failed) >= linkPreviewMaxFailed {
+			clear(p.failed)
+			clear(p.failAttempts)
+		}
+	}
+	p.failAttempts[rawURL]++
+	delay := linkPreviewRetryDelay(p.failAttempts[rawURL])
+	transient := true
+	var httpErr mautrix.HTTPError
+	if errors.As(err, &httpErr) && httpErr.Response != nil && httpErr.Response.StatusCode == http.StatusTooManyRequests {
+		transient = false
+		if d, ok := parsePreviewRetryAfter(httpErr.Response.Header.Get("Retry-After")); ok {
+			delay = min(max(d, 5*time.Second), 5*time.Minute)
+		}
+	}
+	p.failed[rawURL] = linkPreviewFailure{retryAfter: now.Add(delay), err: err, transient: transient}
+}
+
+func (p *linkPreviews) retryAfter(rawURL string) (time.Duration, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	fail, ok := p.failed[rawURL]
+	if !ok {
+		return 0, false
+	}
+	return max(time.Duration(0), time.Until(fail.retryAfter)), true
+}
+
+func (p *linkPreviews) clearTransientFailures() {
+	p.mu.Lock()
+	for k, v := range p.failed {
+		if v.transient {
+			delete(p.failed, k)
+			delete(p.failAttempts, k)
+		}
+	}
+	p.mu.Unlock()
+	p.retryGen.Add(1)
 }
 
 func (p *linkPreviews) rehostedImage(key rehostKey) (rehostedImage, bool) {
@@ -114,10 +245,12 @@ func (p *linkPreviews) putRehosted(key rehostKey, img rehostedImage) {
 	p.rehosted.Put(key, img, 0)
 }
 
-// clear drops the previews but keeps the uploaded images.
+// clear drops the previews and retry state but keeps the uploaded images.
 func (p *linkPreviews) clear() {
 	p.mu.Lock()
 	p.cacheLocked().Clear()
+	clear(p.failed)
+	clear(p.failAttempts)
 	p.mu.Unlock()
 }
 
@@ -161,6 +294,24 @@ func (s *Service) PeekURLPreview(rawURL string) *state.LinkPreview {
 	return s.linkPreviews.peek(rawURL)
 }
 
+// URLPreviewRetryAfter reports whether rawURL's last preview failure is
+// eligible for retry and how long callers should wait before trying again.
+func (s *Service) URLPreviewRetryAfter(rawURL string) (time.Duration, bool) {
+	if s == nil || rawURL == "" {
+		return 0, false
+	}
+	return s.linkPreviews.retryAfter(rawURL)
+}
+
+// URLPreviewRetryGeneration increments whenever transient URL preview
+// failures are cleared on connection recovery, so mounted cards retry.
+func (s *Service) URLPreviewRetryGeneration() uint64 {
+	if s == nil {
+		return 0
+	}
+	return s.linkPreviews.retryGen.Load()
+}
+
 // URLPreview returns the homeserver's preview of rawURL as posted in
 // roomID, or nil when the page has none or previews are not allowed there.
 // Results, including misses, are cached and persisted so rows keep their
@@ -172,7 +323,16 @@ func (s *Service) URLPreview(ctx context.Context, roomID id.RoomID, rawURL strin
 	if cached, ok := s.linkPreviews.get(rawURL); ok {
 		return cached, nil
 	}
+	if err, backedOff := s.linkPreviews.checkBackoff(rawURL); backedOff {
+		return nil, err
+	}
 	v, err, _ := s.linkPreviews.group.Do(rawURL, func() (any, error) {
+		if cached, ok := s.linkPreviews.get(rawURL); ok {
+			return cached, nil
+		}
+		if err, backedOff := s.linkPreviews.checkBackoff(rawURL); backedOff {
+			return nil, err
+		}
 		return s.fetchURLPreview(ctx, rawURL)
 	})
 	if err != nil {
@@ -194,6 +354,7 @@ func (s *Service) fetchURLPreview(ctx context.Context, rawURL string) (*state.Li
 	case err == nil:
 		preview = linkPreviewFromEvent(resp, rawURL)
 	case !isPreviewMiss(err):
+		s.linkPreviews.recordFailure(rawURL, err)
 		return nil, err
 	}
 	now := time.Now()

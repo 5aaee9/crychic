@@ -6,15 +6,20 @@ package matrix
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/hicli"
 	"crychic/internal/state"
 )
 
@@ -215,5 +220,89 @@ func TestLinkPreviewFromEvent(t *testing.T) {
 	got := linkPreviewFromEvent(&event.LinkPreview{Title: " T ", SiteName: "S", ImageURL: "mxc://a/b", ImageWidth: 640, ImageHeight: 480}, "https://x")
 	if got == nil || got.Title != "T" || got.URL != "https://x" || got.ImageWidth != 640 || got.ImageHeight != 480 {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestURLPreviewBackoffEscalationAndRecovery(t *testing.T) {
+	t.Parallel()
+	var status atomic.Int32
+	status.Store(http.StatusBadGateway)
+	var hits atomic.Int32
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if r.URL.Query().Get("url") == "https://example.org/rate-limited" {
+			w.Header().Set("Retry-After", "45")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		if code := int(status.Load()); code != http.StatusOK {
+			w.WriteHeader(code)
+			return
+		}
+		_, _ = io.WriteString(w, `{"og:title":"Recovered"}`)
+	}))
+	defer hs.Close()
+
+	cli, err := mautrix.NewClient(hs.URL, "@me:example.org", "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	roomID := id.RoomID("!links:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) { s.Rooms[roomID] = &state.Room{ID: roomID} })
+	svc := &Service{store: st, client: &hicli.HiClient{Client: cli}}
+	svc.caps.value.PreviewURLEnabled = true
+
+	const u = "https://example.org/flaky"
+	if _, err := svc.URLPreview(context.Background(), roomID, u); err == nil {
+		t.Fatal("expected first 502 to fail")
+	}
+	wait1, ok := svc.URLPreviewRetryAfter(u)
+	if !ok || wait1 <= 0 || wait1 > linkPreviewRetryBackoffs[0] {
+		t.Fatalf("first retryAfter = (%v, %v), want (0, %v]", wait1, ok, linkPreviewRetryBackoffs[0])
+	}
+	// Immediate call hits backoff without contacting the server.
+	if _, err := svc.URLPreview(context.Background(), roomID, u); err == nil {
+		t.Fatal("expected backed-off call to fail")
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("hits during backoff = %d, want 1", hits.Load())
+	}
+
+	// Expire backoff -> second failure escalates.
+	svc.linkPreviews.mu.Lock()
+	f := svc.linkPreviews.failed[u]
+	f.retryAfter = time.Now().Add(-time.Second)
+	svc.linkPreviews.failed[u] = f
+	svc.linkPreviews.mu.Unlock()
+	if _, err := svc.URLPreview(context.Background(), roomID, u); err == nil {
+		t.Fatal("expected second 502 to fail")
+	}
+	wait2, ok := svc.URLPreviewRetryAfter(u)
+	if !ok || wait2 <= linkPreviewRetryBackoffs[0] || wait2 > linkPreviewRetryBackoffs[1] {
+		t.Fatalf("second retryAfter = (%v, %v), want (%v, %v]", wait2, ok, linkPreviewRetryBackoffs[0], linkPreviewRetryBackoffs[1])
+	}
+
+	// 429 respects Retry-After and survives transient recovery.
+	const rlURL = "https://example.org/rate-limited"
+	if _, err := svc.URLPreview(context.Background(), roomID, rlURL); err == nil {
+		t.Fatal("expected 429 to fail")
+	}
+	gen0 := svc.URLPreviewRetryGeneration()
+	svc.linkPreviews.clearTransientFailures()
+	if svc.URLPreviewRetryGeneration() <= gen0 {
+		t.Fatal("URLPreviewRetryGeneration did not advance")
+	}
+	if _, ok := svc.URLPreviewRetryAfter(u); ok {
+		t.Fatal("502 failure survived clearTransientFailures")
+	}
+	if rlWait, ok := svc.URLPreviewRetryAfter(rlURL); !ok || rlWait <= 30*time.Second {
+		t.Fatalf("429 Retry-After = (%v, %v), want >30s preserved across recovery", rlWait, ok)
+	}
+
+	status.Store(http.StatusOK)
+	p, err := svc.URLPreview(context.Background(), roomID, u)
+	if err != nil || p == nil || p.Title != "Recovered" {
+		t.Fatalf("URLPreview after recovery = (%+v, %v), want Recovered", p, err)
 	}
 }
