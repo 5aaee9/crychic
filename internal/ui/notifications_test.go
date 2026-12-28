@@ -191,6 +191,57 @@ func TestNotificationConversation(t *testing.T) {
 	}
 }
 
+func TestNotificationChannel(t *testing.T) {
+	en := locales.In("en")
+	zh := locales.In("zh-Hans")
+	dm := matrix.Notification{IsDM: true, Messages: notificationTextMessages("Bob", "hi")}
+	if got := notificationChannel(en, dm, false); got != (core.NotificationChannel{ID: notificationChannelDM, Name: "Direct Messages", High: true}) {
+		t.Fatalf("dm channel = %+v", got)
+	}
+	if got := notificationChannel(zh, dm, false); got != (core.NotificationChannel{ID: notificationChannelDM, Name: "私聊", High: true}) {
+		t.Fatalf("zh dm channel = %+v", got)
+	}
+	if got := notificationChannel(en, dm, true); got != (core.NotificationChannel{}) {
+		t.Fatalf("silent dm channel = %+v, want zero", got)
+	}
+
+	dmMention := matrix.Notification{IsDM: true, Messages: []matrix.NotificationMessage{{EventID: "$1", Highlight: true}}}
+	if got := notificationChannel(en, dmMention, false); got.ID != notificationChannelDM || !got.High {
+		t.Fatalf("dm mention channel = %+v, want dm", got)
+	}
+
+	group := matrix.Notification{Messages: notificationTextMessages("Bob", "hi")}
+	if got := notificationChannel(en, group, false); got != (core.NotificationChannel{}) {
+		t.Fatalf("ordinary group channel = %+v, want zero", got)
+	}
+
+	mention := matrix.Notification{
+		ThreadRoot: "$root",
+		Messages: []matrix.NotificationMessage{
+			{EventID: "$1"},
+			{EventID: "$2", Highlight: true},
+		},
+	}
+	if got := notificationChannel(en, mention, false); got != (core.NotificationChannel{ID: notificationChannelMention, Name: "Mentions", High: true}) {
+		t.Fatalf("mention channel = %+v", got)
+	}
+	if got := notificationChannel(zh, mention, false); got != (core.NotificationChannel{ID: notificationChannelMention, Name: "提及我", High: true}) {
+		t.Fatalf("zh mention channel = %+v", got)
+	}
+	if got := notificationChannel(en, mention, true); got != (core.NotificationChannel{}) {
+		t.Fatalf("silent mention channel = %+v, want zero", got)
+	}
+
+	invite := matrix.Notification{IsDM: true, IsInvite: true}
+	if got := notificationChannel(en, invite, false); got != (core.NotificationChannel{}) {
+		t.Fatalf("invite channel = %+v, want zero", got)
+	}
+	call := matrix.Notification{IsDM: true, IsCall: true}
+	if got := notificationChannel(en, call, false); got != (core.NotificationChannel{}) {
+		t.Fatalf("call channel = %+v, want zero", got)
+	}
+}
+
 func TestNotificationText(t *testing.T) {
 	group := matrix.Notification{RoomID: "!g:example.org", RoomName: "Band", Messages: notificationTextMessages("Saki", "hello")}
 	dm := matrix.Notification{RoomID: "!d:example.org", RoomName: "Tomori", IsDM: true, Messages: notificationTextMessages("", "hi")}

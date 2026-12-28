@@ -59,6 +59,9 @@ func (t *notificationTracker) awaitImages(n *core.Notification) {
 	if old != nil && old.Conversation != nil && n.Conversation != nil && len(n.Conversation.Messages) > 0 && len(old.Conversation.Messages) > 0 {
 		n.Conversation.Messages = slices.Concat(old.Conversation.Messages, n.Conversation.Messages)
 		n.Silent = n.Silent && old.Silent
+		if !n.Silent && old.Channel.ID != "" && (n.Channel.ID == "" || (!n.Channel.High && old.Channel.High)) {
+			n.Channel = old.Channel
+		}
 	}
 	t.pending[n.ID] = n
 }

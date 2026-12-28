@@ -74,6 +74,17 @@ func TestPendingConversationBatchesRespectDismissalAndPrivacy(t *testing.T) {
 	if len(d.Conversation.Messages) != 1 {
 		t.Fatal("restored dismissed messages")
 	}
+
+	mention := core.NotificationChannel{ID: notificationChannelMention, Name: "Mentions", High: true}
+	e := batch("e")
+	e.Channel = mention
+	tr.awaitImages(e)
+	f := batch("f")
+	f.Silent = true
+	tr.awaitImages(f)
+	if f.Silent || f.Channel != mention {
+		t.Fatalf("merged high-priority pending batch = silent:%v channel:%+v, want %+v", f.Silent, f.Channel, mention)
+	}
 }
 
 func TestNotificationsOfOneRoomStayPerAccount(t *testing.T) {

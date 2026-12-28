@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -98,6 +99,11 @@ func roomOfNotification(notificationID string) (id.RoomID, id.EventID, bool) {
 
 const notificationActionMarkRead = "mark-read"
 
+const (
+	notificationChannelDM      = "dm"
+	notificationChannelMention = "mention"
+)
+
 // notificationImageWait bounds how long a notification waits for its
 // sender's avatar and its picture before it shows without them.
 const notificationImageWait = 2 * time.Second
@@ -184,20 +190,45 @@ func systemNotification(msgs locales.Messages, n matrix.Notification, prefs conf
 	if label := cmp.Or(n.AccountDisplayName, string(n.AccountUserID)); severalAccounts && n.AccountID != "" && label != "" {
 		title += " (" + label + ")"
 	}
+	silent := !n.Sound || !prefs.Sound
 	var conversation *core.NotificationConversation
+	var channel core.NotificationChannel
 	if runtime.GOOS == "android" && len(n.Messages) != 0 {
 		conversation = notificationConversation(msgs, n, prefs.ShowContent, title)
+		channel = notificationChannel(msgs, n, silent)
 	}
 	return core.Notification{
 		Conversation: conversation,
+		Channel:      channel,
 		ID:           notificationIDOf(n),
 		Title:        title,
 		Body:         body,
-		Silent:       !n.Sound || !prefs.Sound,
+		Silent:       silent,
 		Actions: []core.NotificationAction{
 			{ID: notificationActionMarkRead, Title: msgs.NotifActionMarkRead()},
 		},
 	}
+}
+
+func notificationChannel(msgs locales.Messages, n matrix.Notification, silent bool) core.NotificationChannel {
+	if silent || len(n.Messages) == 0 {
+		return core.NotificationChannel{}
+	}
+	if n.IsDM {
+		return core.NotificationChannel{
+			ID:   notificationChannelDM,
+			Name: msgs.SettingsNotifDirectMessages(),
+			High: true,
+		}
+	}
+	if slices.ContainsFunc(n.Messages, func(m matrix.NotificationMessage) bool { return m.Highlight }) {
+		return core.NotificationChannel{
+			ID:   notificationChannelMention,
+			Name: msgs.SettingsNotifMentions(),
+			High: true,
+		}
+	}
+	return core.NotificationChannel{}
 }
 
 func notificationConversation(msgs locales.Messages, n matrix.Notification, showContent bool, title string) *core.NotificationConversation {
