@@ -11,7 +11,6 @@
   writeShellApplication,
   gh,
   jq,
-  gnused,
   nix,
 }:
 
@@ -25,18 +24,13 @@ stdenv.mkDerivation (finalAttrs: {
     inherit (finalAttrs.passthru.source) rev hash;
   };
 
-  passthru.source = {
-    date = "2026-12-07";
-    rev = "fa1f1561cad074f5bd75811d3914a4d6191679e1";
-    hash = "sha256-BrPxi3AP0NigDAQO9EdQ01XHzeLHUmS78rMgYqxYdoc=";
-  };
+  passthru.source = lib.importJSON ./source.json;
 
   passthru.updateScript = writeShellApplication {
     name = "update-libdmg-hfsplus";
     runtimeInputs = [
       gh
       jq
-      gnused
       nix
     ];
     text = ''
@@ -46,9 +40,8 @@ stdenv.mkDerivation (finalAttrs: {
       [[ $rev != "${finalAttrs.passthru.source.rev}" ]] || exit 0
       date=$(jq -er '.commit.committer.date[:10] | select(test("^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))' <<< "$commit")
       hash=$(nix store prefetch-file --json --unpack "https://github.com/$repo/archive/$rev.tar.gz" | jq -er .hash)
-      sed -i -e "s|^    date = .*|    date = \"$date\";|" \
-        -e "s|^    rev = .*|    rev = \"$rev\";|" \
-        -e "s|^    hash = .*|    hash = \"$hash\";|" nix/pkgs/libdmg-hfsplus/package.nix
+      jq -n --arg date "$date" --arg rev "$rev" --arg hash "$hash" \
+        '{date: $date, rev: $rev, hash: $hash}' > nix/pkgs/libdmg-hfsplus/source.json
     '';
   };
 
