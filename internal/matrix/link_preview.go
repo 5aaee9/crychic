@@ -29,25 +29,31 @@ import (
 )
 
 const (
-	linkPreviewCacheMax = 2048
-	linkPreviewCacheTTL = 7 * 24 * time.Hour
-	linkPreviewTimeout  = 15 * time.Second
+	linkPreviewCacheMax     = 2048
+	linkPreviewCacheTTL     = 7 * 24 * time.Hour
+	linkPreviewMissCacheTTL = 30 * time.Minute
+	linkPreviewTimeout      = 15 * time.Second
 )
+
+type cachedLinkPreview struct {
+	preview   *state.LinkPreview
+	expiresAt time.Time
+}
 
 // linkPreviews holds the previews of links and of the images sent with them.
 type linkPreviews struct {
 	mu sync.Mutex
-	// cache holds nil for URLs known to have no preview.
-	cache *lru.Cache[string, *state.LinkPreview]
+	// cache holds cachedLinkPreview{preview: nil} for URLs known to have no preview.
+	cache *lru.Cache[string, cachedLinkPreview]
 	group singleflight.Group
 	// rehosted maps server preview images to our uploads.
 	rehosted *lru.Cache[rehostKey, rehostedImage]
 	prefetch linkPreviewPrefetch
 }
 
-func (p *linkPreviews) cacheLocked() *lru.Cache[string, *state.LinkPreview] {
+func (p *linkPreviews) cacheLocked() *lru.Cache[string, cachedLinkPreview] {
 	if p.cache == nil {
-		p.cache = lru.NewTTL[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL)
+		p.cache = lru.New[string, cachedLinkPreview](linkPreviewCacheMax)
 	}
 	return p.cache
 }
@@ -55,13 +61,39 @@ func (p *linkPreviews) cacheLocked() *lru.Cache[string, *state.LinkPreview] {
 func (p *linkPreviews) get(rawURL string) (*state.LinkPreview, bool) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	return p.cacheLocked().Get(rawURL)
+	entry, ok := p.cacheLocked().Get(rawURL)
+	if !ok {
+		return nil, false
+	}
+	if !entry.expiresAt.IsZero() && !time.Now().Before(entry.expiresAt) {
+		p.cacheLocked().Remove(rawURL)
+		return nil, false
+	}
+	return entry.preview, true
+}
+
+func (p *linkPreviews) peek(rawURL string) *state.LinkPreview {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	entry, ok := p.cacheLocked().Peek(rawURL)
+	if !ok || (!entry.expiresAt.IsZero() && !time.Now().Before(entry.expiresAt)) {
+		return nil
+	}
+	return entry.preview
 }
 
 func (p *linkPreviews) put(rawURL string, preview *state.LinkPreview) {
+	p.putAt(rawURL, preview, time.Now())
+}
+
+func (p *linkPreviews) putAt(rawURL string, preview *state.LinkPreview, at time.Time) {
+	ttl := linkPreviewCacheTTL
+	if preview == nil {
+		ttl = linkPreviewMissCacheTTL
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.cacheLocked().Put(rawURL, preview, 0)
+	p.cacheLocked().Put(rawURL, cachedLinkPreview{preview: preview, expiresAt: at.Add(ttl)}, 0)
 }
 
 func (p *linkPreviews) rehostedImage(key rehostKey) (rehostedImage, bool) {
@@ -126,10 +158,7 @@ func urlPreviewsAllowed(caps ServerCapabilities, prefs config.AccountPreferences
 // fetching, so the timeline can reserve its height before the row mounts.
 // Callers check URLPreviewsAllowed first.
 func (s *Service) PeekURLPreview(rawURL string) *state.LinkPreview {
-	s.linkPreviews.mu.Lock()
-	defer s.linkPreviews.mu.Unlock()
-	p, _ := s.linkPreviews.cacheLocked().Peek(rawURL)
-	return p
+	return s.linkPreviews.peek(rawURL)
 }
 
 // URLPreview returns the homeserver's preview of rawURL as posted in
@@ -167,8 +196,9 @@ func (s *Service) fetchURLPreview(ctx context.Context, rawURL string) (*state.Li
 	case !isPreviewMiss(err):
 		return nil, err
 	}
-	s.linkPreviews.put(rawURL, preview)
-	if err := saveURLPreviewDB(ctx, s.sqlDB, rawURL, preview, time.Now()); err != nil {
+	now := time.Now()
+	s.linkPreviews.putAt(rawURL, preview, now)
+	if err := saveURLPreviewDB(ctx, s.sqlDB, rawURL, preview, now); err != nil {
 		s.log.Warn().Err(err).Msg("Failed to persist link preview")
 	}
 	return preview, nil
@@ -199,8 +229,12 @@ func loadURLPreviewsDB(ctx context.Context, db *sql.DB, now time.Time) ([]string
 	if db == nil {
 		return nil, nil, nil
 	}
-	cutoff := now.Add(-linkPreviewCacheTTL).UnixMilli()
-	if _, err := db.ExecContext(ctx, `DELETE FROM crychic_url_previews WHERE fetched_at < ?`, cutoff); err != nil {
+	hitCutoff := now.Add(-linkPreviewCacheTTL).UnixMilli()
+	missCutoff := now.Add(-linkPreviewMissCacheTTL).UnixMilli()
+	if _, err := db.ExecContext(ctx,
+		`DELETE FROM crychic_url_previews WHERE (has_preview = 1 AND fetched_at < ?) OR (has_preview = 0 AND fetched_at < ?)`,
+		hitCutoff, missCutoff,
+	); err != nil {
 		return nil, nil, err
 	}
 	rows, err := db.QueryContext(ctx, `

@@ -83,7 +83,8 @@ func TestURLPreviewsPersist(t *testing.T) {
 		at  time.Time
 	}{
 		{"https://example.org/old", hit, now.Add(-linkPreviewCacheTTL - time.Minute)},
-		{"https://example.org/miss", nil, now.Add(-time.Hour)},
+		{"https://example.org/old-miss", nil, now.Add(-linkPreviewMissCacheTTL - time.Minute)},
+		{"https://example.org/miss", nil, now.Add(-10 * time.Minute)},
 		{"https://example.org/hit", hit, now},
 	} {
 		if err := saveURLPreviewDB(ctx, db, row.url, row.p, row.at); err != nil {
