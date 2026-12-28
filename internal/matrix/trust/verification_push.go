@@ -30,10 +30,11 @@ func (v *verifier) startSecretPush(mach *crypto.OlmMachine, peer id.DeviceID) {
 }
 
 func pushVerificationSecrets(ctx context.Context, mach *crypto.OlmMachine, deviceID id.DeviceID) error {
-	if mach.CrossSigningKeys == nil {
+	cs := mach.GetCrossSigningKeys()
+	if cs == nil {
 		return errors.New("no local cross-signing identity")
 	}
-	keys := mach.CrossSigningKeys.PublicKeys()
+	keys := cs.PublicKeys()
 	var failures []error
 	for _, name := range []id.Secret{id.SecretXSSelfSigning, id.SecretXSUserSigning, id.SecretMegolmBackupV1} {
 		if ctx.Err() != nil {

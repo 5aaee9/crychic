@@ -150,7 +150,7 @@ func (h *HiClient) processPolledToDeviceSync(ctx context.Context, resp *mautrix.
 // HasLoadedPrivateKeys reports whether both cross-signing keys and the Megolm
 // key backup key are currently loaded in memory.
 func (h *HiClient) HasLoadedPrivateKeys() bool {
-	return h.Crypto != nil && h.Crypto.CrossSigningKeys != nil && h.KeyBackupKey != nil
+	return h.Crypto != nil && h.Crypto.GetCrossSigningKeys() != nil && h.KeyBackupKey != nil
 }
 
 // LocalRecoverySecrets returns the currently loaded cross-signing keys and
@@ -159,7 +159,7 @@ func (h *HiClient) LocalRecoverySecrets() (*crypto.CrossSigningKeysCache, *backu
 	if h.Crypto == nil {
 		return nil, nil
 	}
-	return h.Crypto.CrossSigningKeys, h.KeyBackupKey
+	return h.Crypto.GetCrossSigningKeys(), h.KeyBackupKey
 }
 
 // SSSSMachine returns hicli's SSSS machine, or nil when crypto is unavailable.
@@ -255,11 +255,11 @@ func (h *HiClient) ImportVerificationSecrets(pubkeys *crypto.CrossSigningPublicK
 		if err != nil {
 			return fmt.Errorf("decode user-signing key: %w", err)
 		}
-		h.Crypto.CrossSigningKeys = &crypto.CrossSigningKeysCache{
+		h.Crypto.SetCrossSigningKeys(&crypto.CrossSigningKeysCache{
 			MasterKey:      publicOnlySigningKey{pub: pubkeys.MasterKey},
 			SelfSigningKey: ssk,
 			UserSigningKey: usk,
-		}
+		})
 	}
 	if len(backupKeyBytes) > 0 {
 		key, err := backup.MegolmBackupKeyFromBytes(backupKeyBytes)

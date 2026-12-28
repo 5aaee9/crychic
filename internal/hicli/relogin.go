@@ -180,7 +180,7 @@ func (h *HiClient) ensureOwnDeviceKeys(ctx context.Context) error {
 	if err := h.Crypto.ShareKeys(ctx, 0); err != nil {
 		return fmt.Errorf("upload device keys: %w", err)
 	}
-	if h.Crypto.CrossSigningKeys != nil {
+	if h.Crypto.GetCrossSigningKeys() != nil {
 		if err := h.Crypto.SignOwnDevice(ctx, h.Crypto.OwnIdentity()); err != nil {
 			return fmt.Errorf("sign own device: %w", err)
 		}

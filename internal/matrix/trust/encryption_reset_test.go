@@ -84,7 +84,7 @@ func TestPublishIdentityAsksForPassword(t *testing.T) {
 	if !errors.As(err, &uiaErr) || !uiaErr.PasswordFlow || uiaErr.Rejected {
 		t.Fatalf("first attempt: err = %v, want a password request", err)
 	}
-	if mach.CrossSigningKeys != nil {
+	if mach.GetCrossSigningKeys() != nil {
 		t.Fatal("identity imported before the server accepted it")
 	}
 
@@ -99,7 +99,7 @@ func TestPublishIdentityAsksForPassword(t *testing.T) {
 	if auth, _ := bodies[2]["auth"].(map[string]any); auth["session"] != "S" || auth["type"] != string(mautrix.AuthTypePassword) {
 		t.Fatalf("auth = %v, want the password stage in session S", auth)
 	}
-	if mach.CrossSigningKeys == nil || mach.CrossSigningKeys.MasterKey.PublicKey() != r.identity.MasterKey.PublicKey() {
+	if cs := mach.GetCrossSigningKeys(); cs == nil || cs.MasterKey.PublicKey() != r.identity.MasterKey.PublicKey() {
 		t.Fatal("new identity not imported")
 	}
 	pub, err := mach.GetCrossSigningPublicKeys(ctx, resetUserID)
