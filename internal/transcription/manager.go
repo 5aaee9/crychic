@@ -315,8 +315,10 @@ func (m *Manager) joinTask(ctx context.Context, ref MessageRef, req Request) (*t
 }
 
 func (m *Manager) runTask(ref MessageRef, task *transcriptionTask, req Request) {
-	defer close(task.done)
+	// Deferred calls run in reverse: done closes before cancel, so a waiter
+	// woken by task.ctx always sees the finished result.
 	defer task.cancel()
+	defer close(task.done)
 
 	select {
 	case m.slots <- struct{}{}:
