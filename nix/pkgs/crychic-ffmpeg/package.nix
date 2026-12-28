@@ -13,7 +13,7 @@
   withSmallDeps = false;
   withGPL = false;
   withNetwork = false;
-  withHardcodedTables = true;
+  withHardcodedTables = false;
   withSafeBitstreamReader = true;
   withPixelutils = true;
 
@@ -73,17 +73,75 @@
     patches =
       (old.patches or [ ])
       ++ lib.optionals stdenv.hostPlatform.isAndroid [ ./mediacodec-annexb-without-extradata.patch ];
+    # Trim encoders, muxers, filters, devices, protocols, and duplicate external
+    # decoders to what nsgo-media and Crychic use, keeping all decoders, parsers,
+    # and demuxers for playback compatibility.
     # MediaCodec decodes and encodes on Android's hardware. An nsgo app's Go
     # process runs apart from the Java VM, so FFmpeg reaches it through the
     # NDK's AMediaCodec; configure takes MediaCodec only with JNI, and an
     # Android target only by its own name.
     configureFlags =
-      if stdenv.hostPlatform.isAndroid then
-        map (f: if f == "--target_os=linux" then "--target_os=android" else f) old.configureFlags
-        ++ [
-          "--enable-jni"
-          "--enable-mediacodec"
+      let
+        isDesktopLinux = stdenv.hostPlatform.isLinux && !stdenv.hostPlatform.isAndroid;
+        encoders = [
+          "aac"
+          "libopus"
+          "libvpx_vp8"
+          "libvpx_vp9"
         ]
-      else
-        old.configureFlags;
+        ++ lib.optionals (!stdenv.hostPlatform.isDarwin && !stdenv.hostPlatform.isWindows) [
+          "libopenh264"
+        ]
+        ++ lib.optionals isDesktopLinux [
+          "h264_vaapi"
+          "hevc_vaapi"
+          "av1_vaapi"
+          "vp8_vaapi"
+          "vp9_vaapi"
+          "h264_nvenc"
+          "hevc_nvenc"
+          "av1_nvenc"
+        ]
+        ++ lib.optionals stdenv.hostPlatform.isWindows [
+          "h264_mf"
+          "hevc_mf"
+          "av1_mf"
+          "h264_nvenc"
+          "hevc_nvenc"
+          "av1_nvenc"
+        ]
+        ++ lib.optionals stdenv.hostPlatform.isDarwin [
+          "h264_videotoolbox"
+          "hevc_videotoolbox"
+        ]
+        ++ lib.optionals stdenv.hostPlatform.isAndroid [
+          "h264_mediacodec"
+          "hevc_mediacodec"
+          "vp8_mediacodec"
+          "vp9_mediacodec"
+          "av1_mediacodec"
+        ];
+        baseFlags =
+          if stdenv.hostPlatform.isAndroid then
+            map (f: if f == "--target_os=linux" then "--target_os=android" else f) old.configureFlags
+            ++ [
+              "--enable-jni"
+              "--enable-mediacodec"
+            ]
+          else
+            old.configureFlags;
+      in
+      baseFlags
+      ++ [
+        "--disable-devices"
+        "--disable-protocols"
+        "--enable-protocol=file"
+        "--disable-encoders"
+        "--enable-encoder=${lib.concatStringsSep "," encoders}"
+        "--disable-decoder=libvpx_vp8,libvpx_vp9,libopus,libopenh264"
+        "--disable-muxers"
+        "--enable-muxer=spdif,mov,mp4,ipod,webm,matroska,ogg,adts"
+        "--disable-filters"
+        "--enable-filter=abuffer,abuffersink,atempo,aformat,aresample,anull"
+      ];
   })
