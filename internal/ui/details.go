@@ -327,32 +327,18 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		}
 		return ""
 	})
-	detailsPending := core.NewSignal(cx, false)
-	var dmBannerSeq uint64
 	cx.Effect(func() {
 		uid := dmUser.Get()
-		dmBannerSeq++
-		seq := dmBannerSeq
 		dmBanner.Set(a.knownUserBanner(uid))
 		if uid == "" || a.matrix == nil {
-			detailsPending.Set(false)
 			return
 		}
-		detailsPending.Set(true)
-		cx.AfterFunc(cardLoadHoldMax, func() {
-			if dmBannerSeq == seq {
-				detailsPending.Set(false)
-			}
-		})
 		svc := a.matrix
 		go func() {
 			banner, err := getUserBanner(context.Background(), svc, uid)
 			cx.Post(func() {
 				if cur := a.detailsData.GetUntracked(); err == nil && cur != nil && cur.DMUserID == uid {
 					dmBanner.Set(banner)
-				}
-				if dmBannerSeq == seq {
-					detailsPending.Set(false)
 				}
 			})
 		}()
@@ -376,8 +362,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	}
 
 	closePopup := func() {
-		dmBannerSeq++
-		detailsPending.Set(false)
 		a.detailsRoom.Set("")
 	}
 
@@ -457,8 +441,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		},
 	}
 
-	popup := a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.detailsRoom.Get() != "" && !detailsPending.Get() },
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.detailsRoom.Get() != "" },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
 				closePopup()
@@ -1322,11 +1306,5 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				})
 			}),
 		},
-	})
-	return a.modalWithLoading(cx, popup, loadingOverlaySpec{
-		When:     func() bool { return a.detailsRoom.Get() != "" && detailsPending.Get() },
-		Label:    func() string { return locales.ModalLoading(cx) },
-		OnCancel: closePopup,
-		TestID:   "room-details-loading",
 	})
 }

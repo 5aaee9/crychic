@@ -94,6 +94,9 @@ func (a *App) refreshServerInfo(cx *core.Scope, v *serverInfoView) {
 }
 
 func (a *App) serverInfoPage(cx *core.Scope, v *serverInfoView) core.Node {
+	showSpinner := delayedIndicator(cx, func() bool {
+		return v.info.Get() == nil && v.err.Get() == ""
+	})
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}},
 		Children: []core.Node{
@@ -108,10 +111,15 @@ func (a *App) serverInfoPage(cx *core.Scope, v *serverInfoView) core.Node {
 							},
 						}
 					}
-					return core.View{
-						Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
-						Children: []core.Node{
-							nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return a.roles().Accent }},
+					return core.Show{
+						When: showSpinner,
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
+								Children: []core.Node{
+									nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return a.roles().Accent }},
+								},
+							}
 						},
 					}
 				}

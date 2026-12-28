@@ -48,35 +48,20 @@ func (a *App) openServerDetails(serverName string) {
 
 func (a *App) serverDetailsDialog(cx *core.Scope) core.Node {
 	v := newServerInfoView(cx)
-	holdTimedOut := core.NewSignal(cx, false)
-	var loadSeq uint64
 	cx.Effect(func() {
 		serverName := a.serverDetailsName.Get()
 		cx.Untrack(func() {
-			loadSeq++
-			seq := loadSeq
-			holdTimedOut.Set(false)
 			v.reset(serverName)
 			if serverName != "" {
 				a.refreshServerInfo(cx, v)
-				cx.AfterFunc(cardLoadHoldMax, func() {
-					if loadSeq == seq {
-						holdTimedOut.Set(true)
-					}
-				})
 			}
 		})
 	})
 	closePopup := func() {
-		loadSeq++
-		holdTimedOut.Set(false)
 		a.serverDetailsName.Set("")
 	}
-	initialLoading := func() bool {
-		return a.serverDetailsName.Get() != "" && v.loading.Get() && v.info.Get() == nil && v.err.Get() == "" && !holdTimedOut.Get()
-	}
-	popup := a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.serverDetailsName.Get() != "" && !initialLoading() },
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.serverDetailsName.Get() != "" },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
 				closePopup()
@@ -119,11 +104,5 @@ func (a *App) serverDetailsDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{a.serverInfoPage(cx, v)},
 			},
 		},
-	})
-	return a.modalWithLoading(cx, popup, loadingOverlaySpec{
-		When:     initialLoading,
-		Label:    func() string { return locales.ModalLoading(cx) },
-		OnCancel: closePopup,
-		TestID:   "server-details-loading",
 	})
 }

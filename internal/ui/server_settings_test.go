@@ -275,3 +275,32 @@ func TestUserDetailsOpensServerDetails(t *testing.T) {
 		t.Fatalf("remote fetches = %d, want 1", n)
 	}
 }
+
+func TestServerDetailsOpensImmediatelyWhileLoading(t *testing.T) {
+	gate := make(chan struct{})
+	a, app := newServerSettingsTestApp(t, func(ctx context.Context, serverName string) (matrix.ServerInfo, error) {
+		<-gate
+		return matrix.ServerInfo{
+			ServerName:     serverName,
+			HomeserverURL:  "https://matrix." + serverName,
+			Remote:         true,
+			FederationHost: "matrix." + serverName + ":443",
+			Software:       &matrix.ServerSoftware{Name: "Synapse", Version: "1.120"},
+		}, nil
+	})
+
+	a.openServerDetails("remote.org")
+	app.Advance(0)
+
+	// Dialog opens at 0ms with the server title and no blocking loading overlay.
+	if len(app.Query("id:server-details-loading")) != 0 {
+		t.Fatal("server details must not render a blocking loading overlay")
+	}
+	app.Find("role:dialog")
+	requireTexts(t, app, "remote.org")
+
+	close(gate)
+	waitUntil(t, app, "remote server details loaded", func() bool {
+		return slices.Contains(app.Texts(), "Synapse 1.120")
+	})
+}
