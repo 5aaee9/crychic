@@ -5,6 +5,7 @@
   cmake,
   zlib,
   bzip2,
+  xz,
   openssl,
   lzfse,
   writeShellApplication,
@@ -55,6 +56,7 @@ stdenv.mkDerivation (finalAttrs: {
   buildInputs = [
     zlib
     bzip2
+    xz
     openssl
     lzfse
   ];

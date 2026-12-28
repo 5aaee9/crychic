@@ -61,7 +61,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     python3 ${./dmg-layout.py} volume.hfs staging/.DS_Store
     reproducible hfsplus --symlinks clone_link volume.hfs addall staging
     mkdir $out
-    reproducible dmg --compression zlib build volume.hfs $out/Crychic.dmg
+    reproducible dmg --compression lzma build volume.hfs $out/Crychic.dmg
   '';
 
   passthru.app = crychic-app;
