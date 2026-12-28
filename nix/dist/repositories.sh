@@ -20,7 +20,7 @@ for arch in x86_64 aarch64; do
   root=$TMPDIR/$arch
   mkdir -p "$root/usr"
   tar -xzf "$archive" -C "$root/usr" --strip-components=1
-  xbps-create -A "$arch" -n "crychic-${packageVersion}_1" -s 'Matrix client' \
+  xbps-create --compression xz -A "$arch" -n "crychic-${packageVersion}_1" -s 'Matrix client' \
     -H "$repo" -l AGPL-3.0-or-later -D 'glibc>=0 gtk4>=4.14 hicolor-icon-theme>=0' "$root"
 done
 
