@@ -10,16 +10,38 @@
   libvpx,
 }:
 
-# crychic-ffmpeg for a Mac app bundle. The app carries FFmpeg in
-# Contents/Frameworks, so its libraries must name each other by @rpath and
-# link Opus, libvpx and dav1d in statically, where nixpkgs' builds link every
-# library by store path. nixpkgs also has no Darwin toolchain on Linux, so
-# clang, ld64.lld and Apple's SDK build nixpkgs' sources here, on Linux and
-# on a Mac alike, with the flags nixpkgs gives them for this platform.
+# crychic-ffmpeg for a Mac or iOS app bundle. The app carries FFmpeg in its
+# Frameworks, so its libraries must name each other by @rpath and link Opus,
+# libvpx and dav1d in statically, where nixpkgs' builds link every library by
+# store path. nixpkgs also has no Darwin toolchain on Linux, so clang,
+# ld64.lld and Apple's SDK build nixpkgs' sources here, on Linux and on a Mac
+# alike, with the flags nixpkgs gives them for this platform.
 let
   inherit (stdenvNoCC) hostPlatform;
   llvm = buildPackages.llvmPackages;
-  sdk = buildPackages.apple-sdk_15.src;
+  inherit (buildPackages) iphoneos-sdk;
+  # iOS builds against Xcode's SDK, by the name clang reads its platform from.
+  sdk =
+    if hostPlatform.isiOS then
+      "${iphoneos-sdk}/${iphoneos-sdk.sdkName}"
+    else
+      buildPackages.apple-sdk_15.src;
+  sdkPaths =
+    if hostPlatform.isiOS then
+      [
+        iphoneos-sdk
+        iphoneos-sdk.sdk
+      ]
+    else
+      [ sdk ];
+  availabilityLib = "libclang_rt.${if hostPlatform.isiOS then "ios" else "osx"}.a";
+  # clang reads the deployment target from the environment for darwin, and
+  # from the triple for ios.
+  clangTarget =
+    if hostPlatform.isiOS then
+      "${hostPlatform.config}${hostPlatform.darwinMinVersion}"
+    else
+      hostPlatform.config;
 
   # nixpkgs' wrappers expect ld64 on Darwin, so this stdenv runs clang and
   # ld64.lld unwrapped. clang finds the SDK and the deployment target in the
@@ -34,8 +56,8 @@ let
     ]
     ++ prev.nativeBuildInputs or [ ];
     env = {
-      CC = "clang -target ${hostPlatform.config}";
-      CXX = "clang++ -target ${hostPlatform.config}";
+      CC = "clang -target ${clangTarget}";
+      CXX = "clang++ -target ${clangTarget}";
       AR = "llvm-ar";
       NM = "llvm-nm";
       RANLIB = "llvm-ranlib";
@@ -76,10 +98,18 @@ let
       export LD="$CC"
     '';
     configureFlags = [
-      # Darwin's kernel major runs nine ahead of macOS's.
-      "--target=${hostPlatform.darwinArch}-darwin${
-        toString (lib.toInt (lib.versions.major hostPlatform.darwinMinVersion) + 9)
-      }-gcc"
+      (
+        # libvpx's Darwin targets for iOS pick their own compiler and SDK, so
+        # iOS takes its generic arm64 one, which compiles with the compiler as
+        # given, as nsgo-media's own build does.
+        if hostPlatform.isiOS then
+          "--target=arm64-linux-gcc"
+        else
+          # Darwin's kernel major runs nine ahead of macOS's.
+          "--target=${hostPlatform.darwinArch}-darwin${
+            toString (lib.toInt (lib.versions.major hostPlatform.darwinMinVersion) + 9)
+          }-gcc"
+      )
       (lib.enableFeature false "shared")
       (lib.enableFeature true "static")
       (lib.enableFeature true "pic")
@@ -102,9 +132,9 @@ let
     inherit (llvm.compiler-rt) version src;
     buildPhase = ''
       $CC -O2 -c compiler-rt/lib/builtins/os_version_check.c -o os_version_check.o
-      $AR rcs libclang_rt.osx.a os_version_check.o
+      $AR rcs ${availabilityLib} os_version_check.o
     '';
-    installPhase = "install -Dm644 -t $out/lib libclang_rt.osx.a";
+    installPhase = "install -Dm644 -t $out/lib ${availabilityLib}";
   };
 
 in
@@ -155,12 +185,28 @@ stdenv.mkDerivation (finalAttrs: {
         incdir = "${placeholder "dev"}/include";
         pkgconfigdir = "${placeholder "dev"}/lib/pkgconfig";
         datadir = "${placeholder "out"}/share/ffmpeg";
-        # Each library finds its siblings wherever the app puts them; -S
-        # leaves out the debug map, whose paths would keep the sources.
+        # Each library finds its siblings wherever the app puts them: beside
+        # it on a Mac, and on iOS in the frameworks beside its own, whose
+        # longer install names postInstall writes. -S leaves out the debug
+        # map, whose paths would keep the sources.
         install-name-dir = "@rpath";
-        extra-ldflags = "${env.LDFLAGS} -Wl,-rpath,@loader_path -Wl,-S";
-        extra-libs = "${finalAttrs.passthru.availability}/lib/libclang_rt.osx.a";
-      };
+        extra-ldflags = lib.concatStringsSep " " (
+          [ env.LDFLAGS ]
+          ++ (
+            if hostPlatform.isiOS then
+              [
+                "-Wl,-rpath,@loader_path/.."
+                "-Wl,-headerpad_max_install_names"
+              ]
+            else
+              [ "-Wl,-rpath,@loader_path" ]
+          )
+          ++ [ "-Wl,-S" ]
+        );
+        extra-libs = "${finalAttrs.passthru.availability}/lib/${availabilityLib}";
+      }
+      # FFmpeg's configure knows iOS as Darwin.
+      // lib.optionalAttrs hostPlatform.isiOS { target_os = "darwin"; };
     in
     lib.filter (
       flag: !lib.any (name: lib.hasPrefix "--${name}=" flag) (lib.attrNames own)
@@ -184,15 +230,30 @@ stdenv.mkDerivation (finalAttrs: {
 
   enableParallelBuilding = true;
 
-  postInstall = callPackage ./licenses.nix { } finalAttrs.passthru.libraries;
+  postInstall =
+    callPackage ./licenses.nix { } finalAttrs.passthru.libraries
+    + lib.optionalString hostPlatform.isiOS ''
+      # An iOS app carries each library as lib<name>.framework/lib<name>, as
+      # nsgo-media loads it, and its siblings link it by that name.
+      for dylib in $(find $lib/lib -regex '.*/lib[a-z]+\.[0-9]+\.dylib'); do
+        name=$(basename "$dylib")
+        name=''${name%%.*}
+        binary=$lib/Frameworks/$name.framework/$name
+        install -Dm755 "$dylib" "$binary"
+        args=(-id "@rpath/$name.framework/$name")
+        for peer in $(llvm-otool -L "$binary" | grep -o '@rpath/lib[a-z]*\.[0-9]*\.dylib'); do
+          peerName=$(basename "$peer")
+          peerName=''${peerName%%.*}
+          args+=(-change "$peer" "@rpath/$peerName.framework/$peerName")
+        done
+        llvm-install-name-tool "''${args[@]}" "$binary"
+      done
+    '';
 
   # The bundle takes only the libraries; dev keeps linking the static
   # dependencies.
-  outputChecks.lib.disallowedReferences = [
-    sdk
-    finalAttrs.passthru.availability
-  ]
-  ++ finalAttrs.passthru.libraries;
+  outputChecks.lib.disallowedReferences =
+    sdkPaths ++ [ finalAttrs.passthru.availability ] ++ finalAttrs.passthru.libraries;
 
   passthru = {
     # crychic-ffmpeg's configuration for this platform. Only its flags are
@@ -212,7 +273,7 @@ stdenv.mkDerivation (finalAttrs: {
   };
 
   meta = finalAttrs.passthru.reference.meta // {
-    description = "FFmpeg 9 libraries for nsgo-media in a Mac app bundle";
+    description = "FFmpeg 9 libraries for nsgo-media in a Mac or iOS app bundle";
     platforms = lib.platforms.darwin;
   };
 })
