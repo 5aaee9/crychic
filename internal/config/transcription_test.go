@@ -28,6 +28,7 @@ func TestTranscriptionPrefsDefaultsAndPersistence(t *testing.T) {
 		p.Transcription.CacheEnabled = true
 		p.Transcription.CacheRetentionSeconds = 3600
 	})
+	s.Flush()
 
 	reopened := reopenPrefs(t, db).Transcription
 	if !reopened.Enabled || reopened.Language != "zh-Hans" || !reopened.CacheEnabled || reopened.CacheRetention() != time.Hour {
