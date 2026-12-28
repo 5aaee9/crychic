@@ -6,6 +6,7 @@ package ui
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -69,34 +70,59 @@ func TestMotionTransitionsExplicitProperties(t *testing.T) {
 	}
 }
 
-func TestPresenceMotionSpecsAreInterruptSafe(t *testing.T) {
-	cases := []struct {
-		name        string
-		enter, exit core.MotionSpec
+func TestMountedMotionSpecsAndMidExitReentry(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		spec mountedMotionSpec
 	}{
-		{"toast", toastEnterMotion(), toastExitMotion()},
-		{"floating-pill", floatingPillEnterMotion(), floatingPillExitMotion()},
-		{"typing-strip", typingStripEnterMotion(), typingStripExitMotion()},
+		{"toast", toastMountedMotion()},
+		{"floating-pill", floatingPillMountedMotion()},
+		{"typing-strip", typingStripMountedMotion()},
+	} {
+		if tc.spec.enterDur <= 0 || tc.spec.exitDur <= 0 {
+			t.Errorf("%s: durations = (%v, %v), want > 0", tc.name, tc.spec.enterDur, tc.spec.exitDur)
+		}
+		if tc.spec.exitDur > tc.spec.enterDur {
+			t.Errorf("%s: exit duration %v exceeds enter duration %v", tc.name, tc.spec.exitDur, tc.spec.enterDur)
+		}
 	}
-	for _, tc := range cases {
-		if tc.enter.Timing.Duration <= 0 || tc.exit.Timing.Duration <= 0 {
-			t.Errorf("%s: durations = (%v, %v), want > 0", tc.name, tc.enter.Timing.Duration, tc.exit.Timing.Duration)
+	if got := typingStripMountedMotion().enterY; got != 0 {
+		t.Fatalf("typing strip enterY = %v, want 0 so bottom edge stays flush with composer", got)
+	}
+
+	var show *core.Signal[bool]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		show = core.NewSignal(cx, false)
+		m := newMountedMotion(cx, show.Get, floatingPillMountedMotion())
+		return core.Show{
+			When: m.mounted.Get,
+			Then: func(*core.Scope) core.Node {
+				return core.View{TestID: "slot", Style: core.Style{Width: core.Pt(40), Height: core.Pt(20), Animated: m.style}}
+			},
 		}
-		if tc.exit.Timing.Duration > tc.enter.Timing.Duration {
-			t.Errorf("%s: exit duration %v exceeds enter duration %v", tc.name, tc.exit.Timing.Duration, tc.enter.Timing.Duration)
-		}
-		for _, tr := range tc.enter.Tracks {
-			if len(tr.Stops) != 2 {
-				t.Errorf("%s: enter channel %v has %d stops, want 2", tc.name, tr.Channel, len(tr.Stops))
-			}
-		}
-		// Exit tracks use a single target stop so interrupting mid-entrance
-		// animates from the current value without snapping back to rest.
-		for _, tr := range tc.exit.Tracks {
-			if len(tr.Stops) != 1 {
-				t.Errorf("%s: exit channel %v has %d stops, want 1", tc.name, tr.Channel, len(tr.Stops))
-			}
-		}
+	}, nsgotest.Size(300, 200))
+
+	app.Post(func() { show.Set(true) })
+	app.Advance(motionQuick)
+	if got := len(app.Query("id:slot")); got != 1 {
+		t.Fatalf("mounted slots = %d, want 1", got)
+	}
+
+	// Hide and immediately re-show mid-exit: must reuse the single slot and
+	// stay mounted after the original exit duration elapses.
+	app.Post(func() { show.Set(false) })
+	app.Advance(motionPopover / 2)
+	app.Post(func() { show.Set(true) })
+	app.Advance(motionPopover + motionQuick)
+	if got := len(app.Query("id:slot")); got != 1 {
+		t.Fatalf("mounted slots after mid-exit re-entry = %d, want 1", got)
+	}
+
+	// Hiding cleanly unmounts once exitDur completes.
+	app.Post(func() { show.Set(false) })
+	app.Advance(motionPopover + 20*time.Millisecond)
+	if got := len(app.Query("id:slot")); got != 0 {
+		t.Fatalf("mounted slots after exit = %d, want 0", got)
 	}
 }
 

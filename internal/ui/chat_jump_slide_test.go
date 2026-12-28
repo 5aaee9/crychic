@@ -186,7 +186,7 @@ func TestChatJumpSlideGoToBottomPillDisposingScope(t *testing.T) {
 	}
 
 	app.Press("id:chat-new-messages-pill")
-	app.Advance(0)
+	app.Advance(motionPopover + 20*time.Millisecond)
 	if len(app.Query("id:chat-new-messages-pill")) != 0 {
 		t.Fatal("expected Go to bottom pill to hide after press")
 	}

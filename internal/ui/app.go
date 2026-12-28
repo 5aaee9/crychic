@@ -1899,32 +1899,64 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 }
 
 func (a *App) toastOverlay(root *core.Scope) core.Node {
-	pill := func(pointer core.PointerEvents, padding core.Edges, children []core.Node) core.Node {
-		return core.View{
-			PointerEvents: pointer,
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					MaxWidth:    core.Pct(100),
-					Background:  p.Popover,
-					BorderWidth: 1,
-					BorderColor: p.Border,
-					// Round ends on one line, and corners that clear the text
-					// on more.
-					CornerRadius: uiPt(24),
-					Padding:      padding,
-					Direction:    core.Row,
-					AlignItems:   core.AlignCenter,
-					Gap:          uiPt(12),
-					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-				}
-			},
-			Children: children,
-		}
-	}
+	active := func() bool { return a.toastText.Get() != "" || a.exitReport.Get() != nil }
+	motion := newMountedMotion(root, active, toastMountedMotion())
 	return core.Show{
-		When: func() bool { return a.toastText.Get() != "" || a.exitReport.Get() != nil },
+		When: motion.mounted.Get,
 		Then: func(cx *core.Scope) core.Node {
+			// Latch the last shown content so a dismissing toast fades out
+			// with its final text/actions instead of collapsing on frame 0.
+			lastTransient := a.toastText.GetUntracked() != ""
+			lastText := a.toastText.GetUntracked()
+			lastLimit := a.toastLimit.GetUntracked()
+			showTransient := func() bool {
+				if motion.showing.Get() && active() {
+					lastTransient = a.toastText.Get() != ""
+				}
+				return lastTransient
+			}
+			shownText := func() string {
+				if motion.showing.Get() {
+					if t := a.toastText.Get(); t != "" {
+						lastText = t
+					}
+				}
+				return lastText
+			}
+			shownLimit := func() matrix.UserLimit {
+				if motion.showing.Get() && a.toastText.Get() != "" {
+					lastLimit = a.toastLimit.Get()
+				}
+				return lastLimit
+			}
+			pill := func(pointer core.PointerEvents, padding core.Edges, children []core.Node) core.Node {
+				return core.View{
+					StyleFunc: func() core.Style {
+						p := a.roles()
+						pe := pointer
+						if !motion.showing.Get() {
+							pe = core.PointerEventsNone
+						}
+						return core.Style{
+							MaxWidth:    core.Pct(100),
+							Background:  p.Popover,
+							BorderWidth: 1,
+							BorderColor: p.Border,
+							// Round ends on one line, and corners that clear the text
+							// on more.
+							CornerRadius:  uiPt(24),
+							Padding:       padding,
+							Direction:     core.Row,
+							AlignItems:    core.AlignCenter,
+							Gap:           uiPt(12),
+							PointerEvents: pe,
+							Shadows:       []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
+							Animated:      motion.style,
+						}
+					},
+					Children: children,
+				}
+			}
 			return core.Overlay{
 				Topmost:       true,
 				PointerEvents: core.PointerEventsBoxNone,
@@ -1943,13 +1975,13 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.Show{
-						When: func() bool { return a.toastText.Get() != "" },
+						When: showTransient,
 						Then: func(cx *core.Scope) core.Node {
 							return core.Dynamic(func(cx *core.Scope) core.Node {
-								limit := a.toastLimit.Get()
+								limit := shownLimit()
 								children := []core.Node{
 									core.Text{
-										ContentFunc: func() string { return a.toastText.Get() },
+										ContentFunc: shownText,
 										StyleFunc: func() core.Style {
 											p := a.roles()
 											return core.Style{

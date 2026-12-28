@@ -139,7 +139,7 @@ func TestNavigationPillsHideWhileReplyingOrEditingWithKeyboard(t *testing.T) {
 
 	// Replying while the keyboard is open hides the navigation pills.
 	a.startReplyToMessage(a.composer, msgs[5])
-	app.Advance(0)
+	app.Advance(motionPopover + 20*time.Millisecond)
 	if len(app.Query("id:chat-new-messages-pill")) != 0 {
 		t.Fatal("expected navigation pill to hide while replying with keyboard open")
 	}
@@ -157,7 +157,7 @@ func TestNavigationPillsHideWhileReplyingOrEditingWithKeyboard(t *testing.T) {
 	a.composer.editing.Set(&state.EditRef{EventID: msgs[5].EventID, RoomID: msgs[5].RoomID, OrigBody: msgs[5].Body})
 	env.KeyboardHeight = 280
 	app.SetEnvironment(env)
-	app.Advance(0)
+	app.Advance(motionPopover + 20*time.Millisecond)
 	if len(app.Query("id:chat-new-messages-pill")) != 0 {
 		t.Fatal("expected navigation pill to hide while editing with keyboard open")
 	}

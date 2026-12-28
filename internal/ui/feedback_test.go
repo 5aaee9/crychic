@@ -92,3 +92,31 @@ func TestHighlightTimerRestartsWithEachMessage(t *testing.T) {
 		t.Fatalf("highlighted = %q after its time, want none", got)
 	}
 }
+
+func TestToastExitAnimationAndReduceMotion(t *testing.T) {
+	a, app := startFeedbackApp(t)
+	a.showToast("Saved")
+	app.Advance(motionNormal)
+	app.Find("text:Saved")
+
+	// Dismissing keeps the toast text latched during the exit transition,
+	// then unmounts once motionQuick finishes.
+	app.Post(func() { a.toastText.Set("") })
+	app.Advance(0)
+	app.Find("text:Saved")
+	app.Advance(motionQuick + 20*time.Millisecond)
+	if app.Exists("text:Saved") {
+		t.Fatal("toast still mounted after exit motion finished")
+	}
+
+	// Under reduced motion, dismissal unmounts immediately.
+	app.SetEnvironment(core.Environment{OS: core.OSLinux, Locale: "en-US", ReduceMotion: true})
+	a.showToast("Instant")
+	app.Advance(0)
+	app.Find("text:Instant")
+	app.Post(func() { a.toastText.Set("") })
+	app.Advance(0)
+	if app.Exists("text:Instant") {
+		t.Fatal("toast should unmount immediately under reduced motion")
+	}
+}

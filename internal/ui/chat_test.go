@@ -986,7 +986,7 @@ func TestChatMentionsPillLayoutAvatarsAndIteration(t *testing.T) {
 		s.SetUnreadMentionsLocked(rid, nil)
 	})
 	a.NotifyStateChanged()
-	app.Advance(0)
+	app.Advance(motionPopover + 20*time.Millisecond)
 	if len(app.Query("id:chat-mentions-pill")) > 0 {
 		t.Fatal("expected @ pill hidden once mentions clear")
 	}
@@ -1597,12 +1597,16 @@ func TestTypingStripOverlayAndZeroLayoutShift(t *testing.T) {
 		t.Fatalf("new messages pill %+v overlaps typing strip %+v", pill, stripFrame)
 	}
 
-	// Clearing typing unmounts the strip again with zero layout shift.
+	if len(app.Query("id:chat-typing-dots")) != 1 {
+		t.Fatal("expected typing dots inside typing strip")
+	}
+
+	// Clearing typing fades out and unmounts the strip again with zero layout shift.
 	st.WithLock(func(s *state.Store) {
 		delete(s.Typing, rid)
 	})
 	a.NotifyStateChanged()
-	app.Advance(0)
+	app.Advance(motionPopover + 20*time.Millisecond)
 	if len(app.Query("id:chat-typing-strip")) != 0 {
 		t.Fatal("expected typing strip unmounted after typing clears")
 	}

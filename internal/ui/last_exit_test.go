@@ -49,7 +49,7 @@ func TestExitReportToastStaysUnderTransientToasts(t *testing.T) {
 	app.Find(lastExitText)
 
 	app.Press("label:Close")
-	app.Advance(0)
+	app.Advance(motionQuick + 20*time.Millisecond)
 	if app.Exists(lastExitText) {
 		t.Fatal("exit report toast still shown after Close")
 	}

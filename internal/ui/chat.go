@@ -865,10 +865,7 @@ func (a *App) chatTimeline(
 			core.Show{When: func() bool { return a.isSelectedRoomPreview() && a.chatView.IsEmpty() }, Then: func(cx *core.Scope) core.Node {
 				return core.View{Style: core.Style{Position: core.Absolute, Left: core.Pt(0), Right: core.Pt(0), Top: core.Pt(0), Bottom: core.Pt(0)}, Children: []core.Node{a.previewTimelineStatus(cx)}}
 			}},
-			core.Show{
-				When: func() bool { return !a.isSelectedRoomReadOnly() && typingText() != "" },
-				Then: func(*core.Scope) core.Node { return a.chatTypingStrip(typingText) },
-			},
+			a.chatTypingStripOverlay(cx, typingText),
 			a.chatDayPillView(cx),
 			a.chatNewMessagesPill(cx, a.chatView.IsFocused, newMessagesCount, newMessagesNotify, newMsgSenders, unreadMentions),
 		},
@@ -1067,323 +1064,441 @@ func (a *App) chatPillAvatarStack(senders func() []newMsgSender, maxAvatars int)
 func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMessagesCount func() int, newMessagesNotify func() bool, newMsgSenders func() []newMsgSender, unreadMentions func() []state.UnreadMention) core.Node {
 	hasUnread := func() bool { return newMessagesCount() > 0 }
 	hasMentions := func() bool { return len(unreadMentions()) > 0 }
-	mentionSenders := func() []newMsgSender { return unreadMentionSenders(unreadMentions(), maxMentionAvatars) }
-	showMentionCount := func() bool {
-		mentions := unreadMentions()
-		if len(mentions) == 0 {
-			return false
-		}
-		return len(mentions) > len(unreadMentionSenders(mentions, maxMentionAvatars))
-	}
 	showBottomPill := func() bool { return isFocused() || hasUnread() || a.chatView.IsAwayFromBottom() }
 	// Highlight the pill only when the room's notification rules would announce
 	// its new messages, as the room list badge does.
 	bottomUsesAccent := func() bool { return hasUnread() && !hasMentions() && newMessagesNotify() }
-	return core.Show{
-		When: func() bool {
-			if a.hasComposerTarget() && cx.Env().KeyboardHeight() > 0 {
-				return false
-			}
-			return a.chatView.CanJumpBack() || hasMentions() || showBottomPill()
-		},
-		Then: func(pillCx *core.Scope) core.Node {
-			return core.View{
-				StyleFunc: func() core.Style {
-					bottom := uiPt(12)
-					if !a.isSelectedRoomReadOnly() {
-						bottom = uiPt(12 + chatTypingStripHeight)
-					}
-					return core.Style{
-						Position:       core.Absolute,
-						Left:           core.Pt(0),
-						Right:          core.Pt(0),
-						Bottom:         core.Pt(bottom),
-						ZIndex:         10,
-						Direction:      core.Row,
-						JustifyContent: core.JustifyCenter,
-						AlignItems:     core.AlignCenter,
-						Gap:            uiPt(8),
-						PointerEvents:  core.PointerEventsBoxNone,
-					}
-				},
-				Children: []core.Node{
-					core.Show{
-						When: a.chatView.CanJumpBack,
-						Then: func(backCx *core.Scope) core.Node {
-							backTooltip := func() string {
-								return formatJumpBackTooltip(locales.For(cx), a.chatView.JumpBackTop())
-							}
-							return core.View{
-								TestID:    "chat-jump-back-pill",
-								LabelFunc: backTooltip,
-								Tooltip:   a.tooltipFunc(backTooltip),
-								OnPress: func(core.PressEvent) {
-									a.chatView.JumpBack()
-								},
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Height:         core.Pt(uiPt(36)),
-										Padding:        edgesXY(uiPt(13), 0),
-										CornerRadius:   uiPt(999),
-										Background:     p.Popover,
-										BorderWidth:    1,
-										BorderColor:    p.Border,
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										Gap:            uiPt(7),
-										Cursor:         core.CursorPointer,
-										Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
-										Hover:          &core.Style{Background: p.Fill},
-										Active:         &core.Style{Background: p.FillStrong},
-									}
-								},
-								Children: []core.Node{
-									core.Icon{
-										SVG: lucide.CornerUpLeft(),
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize: uiPt(14),
-												Color:    a.roles().TextSecondary,
-											}
-										},
-									},
-									core.Text{
-										ContentFunc: func() string { return locales.ChatJumpBack(cx) },
-										MaxLines:    1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(13),
-												FontWeight: core.FontWeightSemibold,
-												Color:      a.roles().Text,
-											}
-										},
-									},
-								},
-							}
-						},
-					},
-					core.Show{
-						When: hasMentions,
-						Then: func(mentionCx *core.Scope) core.Node {
-							mentionTooltip := func() string {
-								return locales.ChatJumpToMention(cx, len(unreadMentions()))
-							}
-							return core.View{
-								TestID:    "chat-mentions-pill",
-								LabelFunc: mentionTooltip,
-								Tooltip:   a.tooltipFunc(mentionTooltip),
-								OnPress: func(core.PressEvent) {
-									if rid := a.selectedRoom.Get(); rid != "" {
-										a.jumpToNextUnreadMention(rid, unreadMentions())
-									}
-								},
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Height:         core.Pt(uiPt(36)),
-										Padding:        edgesXY(uiPt(13), 0),
-										CornerRadius:   uiPt(999),
-										Background:     p.Accent,
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										Gap:            uiPt(7),
-										Cursor:         core.CursorPointer,
-										Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
-										Hover:          &core.Style{Opacity: core.Alpha(0.92)},
-										Active:         &core.Style{Opacity: core.Alpha(0.84)},
-									}
-								},
-								Children: []core.Node{
-									core.Icon{
-										SVG: lucide.AtSign(),
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize: uiPt(14),
-												Color:    a.roles().OnAccent,
-											}
-										},
-									},
-									core.Show{
-										When: func() bool { return len(mentionSenders()) > 0 },
-										Then: func(*core.Scope) core.Node {
-											return a.chatPillAvatarStack(mentionSenders, maxMentionAvatars)
-										},
-									},
-									core.Show{
-										When: showMentionCount,
-										Then: func(*core.Scope) core.Node {
-											return core.Text{
-												TestID:      "chat-mentions-pill-count",
-												ContentFunc: func() string { return strconv.Itoa(len(unreadMentions())) },
-												MaxLines:    1,
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:   uiPt(13),
-														FontWeight: core.FontWeightBold,
-														Color:      a.roles().OnAccent,
-													}
-												},
-											}
-										},
-									},
-								},
-							}
-						},
-					},
-					core.Show{
-						When: showBottomPill,
-						Then: func(bottomCx *core.Scope) core.Node {
-							return core.View{
-								TestID: "chat-new-messages-pill",
-								LabelFunc: func() string {
-									if hasUnread() {
-										return locales.ChatJumpToNew(cx)
-									}
-									if isFocused() {
-										return locales.ChatJumpToLatest(cx)
-									}
-									return locales.ChatGoToBottom(cx)
-								},
-								Tooltip: a.tooltipFunc(func() string {
-									if hasUnread() || isFocused() {
-										return locales.ChatJumpToLatest(cx)
-									}
-									return locales.ChatGoToBottom(cx)
-								}),
-								OnPress: func(core.PressEvent) {
-									if rid := a.selectedRoom.Get(); rid != "" {
-										a.prof.Record(uiprof.ActorUser, "user.click_new_messages_pill", string(rid), map[string]any{
-											"unread": newMessagesCount(),
-										})
-										a.chatView.ScrollToBottomAndMarkRead(cx, rid, true)
-									}
-								},
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									bg := p.Popover
-									bw := core.Points(1)
-									bc := p.Border
-									hover := &core.Style{Background: p.Fill}
-									active := &core.Style{Background: p.FillStrong}
-									if bottomUsesAccent() {
-										bg = p.Accent
-										bw = 0
-										bc = core.Transparent
-										hover = &core.Style{Opacity: core.Alpha(0.92)}
-										active = &core.Style{Opacity: core.Alpha(0.84)}
-									}
-									return core.Style{
-										Height:         core.Pt(uiPt(36)),
-										Padding:        edgesXY(uiPt(13), 0),
-										CornerRadius:   uiPt(999),
-										Background:     bg,
-										BorderWidth:    bw,
-										BorderColor:    bc,
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										Gap:            uiPt(8),
-										Cursor:         core.CursorPointer,
-										Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
-										Hover:          hover,
-										Active:         active,
-									}
-								},
-								Children: []core.Node{
-									core.Icon{
-										SVG: lucide.ArrowDown(),
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											c := p.TextSecondary
-											if bottomUsesAccent() {
-												c = p.OnAccent
-											}
-											return core.Style{
-												FontSize: uiPt(14),
-												Color:    c,
-											}
-										},
-									},
-									// Half-overlapped avatars of up to 6 recent active users (only when unread > 0 and no @ pill)
-									core.Show{
-										When: func() bool { return bottomUsesAccent() && len(newMsgSenders()) > 0 },
-										Then: func(*core.Scope) core.Node {
-											return core.View{
-												TestID: "chat-new-messages-avatars",
-												Children: []core.Node{
-													a.chatPillAvatarStack(newMsgSenders, maxNewMsgAvatars),
-												},
-											}
-										},
-									},
-									core.Text{
-										ContentFunc: func() string {
-											if hasUnread() {
-												return formatNewMessagesLabel(locales.For(cx), newMessagesCount())
-											}
-											if isFocused() {
-												return locales.ChatJumpToLatest(cx)
-											}
-											return locales.ChatGoToBottom(cx)
-										},
-										MaxLines: 1,
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											if bottomUsesAccent() {
-												return core.Style{
-													FontSize:   uiPt(13),
-													FontWeight: core.FontWeightBold,
-													Color:      p.OnAccent,
-												}
-											}
-											return core.Style{
-												FontSize:   uiPt(13),
-												FontWeight: core.FontWeightSemibold,
-												Color:      p.Text,
-											}
-										},
-									},
-								},
-							}
-						},
-					},
-				},
-			}
-		},
-	}
-}
-
-func (a *App) chatTypingStrip(typingText func() string) core.Node {
-	// Overlaid at the bottom of chatTimeline only while someone is typing, so
-	// the reserved band stays transparent and click-through when idle with zero
-	// layout shift when typing state toggles.
+	pillsSuppressed := func() bool { return a.hasComposerTarget() && cx.Env().KeyboardHeight() > 0 }
+	backMotion := newMountedMotion(cx, func() bool { return !pillsSuppressed() && a.chatView.CanJumpBack() }, floatingPillMountedMotion())
+	mentionMotion := newMountedMotion(cx, func() bool { return !pillsSuppressed() && hasMentions() }, floatingPillMountedMotion())
+	bottomMotion := newMountedMotion(cx, func() bool { return !pillsSuppressed() && showBottomPill() }, floatingPillMountedMotion())
 	return core.View{
-		TestID: "chat-typing-strip",
 		StyleFunc: func() core.Style {
-			side := a.chatComposerSideInset() + uiPt(4)
+			bottom := uiPt(12)
+			if !a.isSelectedRoomReadOnly() {
+				bottom = uiPt(12 + chatTypingStripHeight)
+			}
 			return core.Style{
 				Position:       core.Absolute,
 				Left:           core.Pt(0),
 				Right:          core.Pt(0),
-				Bottom:         core.Pt(0),
-				Height:         core.Pt(uiPt(chatTypingStripHeight)),
-				ZIndex:         9,
-				Background:     a.roles().View,
+				Bottom:         core.Pt(bottom),
+				ZIndex:         10,
+				Direction:      core.Row,
 				JustifyContent: core.JustifyCenter,
-				Padding:        core.Edges{Left: side, Right: side},
+				AlignItems:     core.AlignCenter,
+				Gap:            uiPt(8),
+				PointerEvents:  core.PointerEventsBoxNone,
 			}
 		},
 		Children: []core.Node{
+			core.Show{
+				When: backMotion.mounted.Get,
+				Then: func(backCx *core.Scope) core.Node {
+					backTooltip := func() string {
+						return formatJumpBackTooltip(locales.For(cx), a.chatView.JumpBackTop())
+					}
+					return core.View{
+						TestID:    "chat-jump-back-pill",
+						LabelFunc: backTooltip,
+						Tooltip:   a.tooltipFunc(backTooltip),
+						OnPress: func(core.PressEvent) {
+							if !backMotion.showing.GetUntracked() {
+								return
+							}
+							a.chatView.JumpBack()
+						},
+						StyleFunc: func() core.Style {
+							p := a.roles()
+							pe := core.PointerEventsAuto
+							if !backMotion.showing.Get() {
+								pe = core.PointerEventsNone
+							}
+							return core.Style{
+								Height:         core.Pt(uiPt(36)),
+								Padding:        edgesXY(uiPt(13), 0),
+								CornerRadius:   uiPt(999),
+								Background:     p.Popover,
+								BorderWidth:    1,
+								BorderColor:    p.Border,
+								Direction:      core.Row,
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
+								Gap:            uiPt(7),
+								Cursor:         core.CursorPointer,
+								PointerEvents:  pe,
+								Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
+								Hover:          &core.Style{Background: p.Fill},
+								Active:         &core.Style{Background: p.FillStrong},
+								Transition:     motionTransitionBg(),
+								Animated:       backMotion.style,
+							}
+						},
+						Children: []core.Node{
+							core.Icon{
+								SVG: lucide.CornerUpLeft(),
+								StyleFunc: func() core.Style {
+									return core.Style{
+										FontSize: uiPt(14),
+										Color:    a.roles().TextSecondary,
+									}
+								},
+							},
+							core.Text{
+								ContentFunc: func() string { return locales.ChatJumpBack(cx) },
+								MaxLines:    1,
+								StyleFunc: func() core.Style {
+									return core.Style{
+										FontSize:   uiPt(13),
+										FontWeight: core.FontWeightSemibold,
+										Color:      a.roles().Text,
+									}
+								},
+							},
+						},
+					}
+				},
+			},
+			core.Show{
+				When: mentionMotion.mounted.Get,
+				Then: func(mentionCx *core.Scope) core.Node {
+					lastMentions := core.Untracked(mentionCx, unreadMentions)
+					liveMentions := func() []state.UnreadMention {
+						if mentionMotion.showing.Get() {
+							if cur := unreadMentions(); len(cur) > 0 {
+								lastMentions = cur
+							}
+						}
+						return lastMentions
+					}
+					liveMentionSenders := func() []newMsgSender {
+						return unreadMentionSenders(liveMentions(), maxMentionAvatars)
+					}
+					liveShowMentionCount := func() bool {
+						ms := liveMentions()
+						return len(ms) > 0 && len(ms) > len(unreadMentionSenders(ms, maxMentionAvatars))
+					}
+					mentionTooltip := func() string {
+						return locales.ChatJumpToMention(cx, len(liveMentions()))
+					}
+					return core.View{
+						TestID:    "chat-mentions-pill",
+						LabelFunc: mentionTooltip,
+						Tooltip:   a.tooltipFunc(mentionTooltip),
+						OnPress: func(core.PressEvent) {
+							if !mentionMotion.showing.GetUntracked() {
+								return
+							}
+							if rid := a.selectedRoom.Get(); rid != "" {
+								a.jumpToNextUnreadMention(rid, unreadMentions())
+							}
+						},
+						StyleFunc: func() core.Style {
+							p := a.roles()
+							pe := core.PointerEventsAuto
+							if !mentionMotion.showing.Get() {
+								pe = core.PointerEventsNone
+							}
+							return core.Style{
+								Height:         core.Pt(uiPt(36)),
+								Padding:        edgesXY(uiPt(13), 0),
+								CornerRadius:   uiPt(999),
+								Background:     p.Accent,
+								Direction:      core.Row,
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
+								Gap:            uiPt(7),
+								Cursor:         core.CursorPointer,
+								PointerEvents:  pe,
+								Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
+								Hover:          &core.Style{Background: p.AccentHover},
+								Active:         &core.Style{Background: p.AccentPressed},
+								Transition:     motionTransitionBg(),
+								Animated:       mentionMotion.style,
+							}
+						},
+						Children: []core.Node{
+							core.Icon{
+								SVG: lucide.AtSign(),
+								StyleFunc: func() core.Style {
+									return core.Style{
+										FontSize: uiPt(14),
+										Color:    a.roles().OnAccent,
+									}
+								},
+							},
+							core.Show{
+								When: func() bool { return len(liveMentionSenders()) > 0 },
+								Then: func(*core.Scope) core.Node {
+									return a.chatPillAvatarStack(liveMentionSenders, maxMentionAvatars)
+								},
+							},
+							core.Show{
+								When: liveShowMentionCount,
+								Then: func(*core.Scope) core.Node {
+									return core.Text{
+										TestID:      "chat-mentions-pill-count",
+										ContentFunc: func() string { return strconv.Itoa(len(liveMentions())) },
+										MaxLines:    1,
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize:   uiPt(13),
+												FontWeight: core.FontWeightBold,
+												Color:      a.roles().OnAccent,
+											}
+										},
+									}
+								},
+							},
+						},
+					}
+				},
+			},
+			core.Show{
+				When: bottomMotion.mounted.Get,
+				Then: func(bottomCx *core.Scope) core.Node {
+					type bottomPillSnapshot struct {
+						accent    bool
+						hasUnread bool
+						isFocused bool
+						count     int
+						senders   []newMsgSender
+					}
+					capture := func() bottomPillSnapshot {
+						return bottomPillSnapshot{
+							accent:    bottomUsesAccent(),
+							hasUnread: hasUnread(),
+							isFocused: isFocused(),
+							count:     newMessagesCount(),
+							senders:   newMsgSenders(),
+						}
+					}
+					last := core.Untracked(bottomCx, capture)
+					snap := func() bottomPillSnapshot {
+						if bottomMotion.showing.Get() && showBottomPill() {
+							last = capture()
+						}
+						return last
+					}
+					return core.View{
+						TestID: "chat-new-messages-pill",
+						LabelFunc: func() string {
+							s := snap()
+							if s.hasUnread {
+								return locales.ChatJumpToNew(cx)
+							}
+							if s.isFocused {
+								return locales.ChatJumpToLatest(cx)
+							}
+							return locales.ChatGoToBottom(cx)
+						},
+						Tooltip: a.tooltipFunc(func() string {
+							s := snap()
+							if s.hasUnread || s.isFocused {
+								return locales.ChatJumpToLatest(cx)
+							}
+							return locales.ChatGoToBottom(cx)
+						}),
+						OnPress: func(core.PressEvent) {
+							if !bottomMotion.showing.GetUntracked() {
+								return
+							}
+							if rid := a.selectedRoom.Get(); rid != "" {
+								a.prof.Record(uiprof.ActorUser, "user.click_new_messages_pill", string(rid), map[string]any{
+									"unread": newMessagesCount(),
+								})
+								a.chatView.ScrollToBottomAndMarkRead(cx, rid, true)
+							}
+						},
+						StyleFunc: func() core.Style {
+							p := a.roles()
+							s := snap()
+							bg := p.Popover
+							bw := core.Points(1)
+							bc := p.Border
+							hover := &core.Style{Background: p.Fill}
+							active := &core.Style{Background: p.FillStrong}
+							if s.accent {
+								bg = p.Accent
+								bw = 0
+								bc = core.Transparent
+								hover = &core.Style{Background: p.AccentHover}
+								active = &core.Style{Background: p.AccentPressed}
+							}
+							pe := core.PointerEventsAuto
+							if !bottomMotion.showing.Get() {
+								pe = core.PointerEventsNone
+							}
+							return core.Style{
+								Height:         core.Pt(uiPt(36)),
+								Padding:        edgesXY(uiPt(13), 0),
+								CornerRadius:   uiPt(999),
+								Background:     bg,
+								BorderWidth:    bw,
+								BorderColor:    bc,
+								Direction:      core.Row,
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
+								Gap:            uiPt(8),
+								Cursor:         core.CursorPointer,
+								PointerEvents:  pe,
+								Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
+								Hover:          hover,
+								Active:         active,
+								Transition:     motionTransitionFloatingPill(),
+								Animated:       bottomMotion.style,
+							}
+						},
+						Children: []core.Node{
+							core.Icon{
+								SVG: lucide.ArrowDown(),
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									c := p.TextSecondary
+									if snap().accent {
+										c = p.OnAccent
+									}
+									return core.Style{
+										FontSize: uiPt(14),
+										Color:    c,
+									}
+								},
+							},
+							// Half-overlapped avatars of up to 6 recent active users (only when unread > 0 and no @ pill)
+							core.Show{
+								When: func() bool { s := snap(); return s.accent && len(s.senders) > 0 },
+								Then: func(*core.Scope) core.Node {
+									return core.View{
+										TestID: "chat-new-messages-avatars",
+										Children: []core.Node{
+											a.chatPillAvatarStack(func() []newMsgSender { return snap().senders }, maxNewMsgAvatars),
+										},
+									}
+								},
+							},
+							core.Text{
+								ContentFunc: func() string {
+									s := snap()
+									if s.hasUnread {
+										return formatNewMessagesLabel(locales.For(cx), s.count)
+									}
+									if s.isFocused {
+										return locales.ChatJumpToLatest(cx)
+									}
+									return locales.ChatGoToBottom(cx)
+								},
+								MaxLines: 1,
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									if snap().accent {
+										return core.Style{
+											FontSize:   uiPt(13),
+											FontWeight: core.FontWeightBold,
+											Color:      p.OnAccent,
+										}
+									}
+									return core.Style{
+										FontSize:   uiPt(13),
+										FontWeight: core.FontWeightSemibold,
+										Color:      p.Text,
+									}
+								},
+							},
+						},
+					}
+				},
+			},
+		},
+	}
+}
+
+func (a *App) chatTypingStripOverlay(cx *core.Scope, typingText func() string) core.Node {
+	motion := newMountedMotion(cx, func() bool { return !a.isSelectedRoomReadOnly() && typingText() != "" }, typingStripMountedMotion())
+	return core.Show{
+		When: motion.mounted.Get,
+		Then: func(stripCx *core.Scope) core.Node {
+			return a.chatTypingStrip(stripCx, motion, typingText)
+		},
+	}
+}
+
+func (a *App) chatTypingStrip(cx *core.Scope, motion mountedMotion, typingText func() string) core.Node {
+	// Overlaid at the bottom of chatTimeline only while someone is typing, so
+	// the reserved band stays transparent and click-through when idle with zero
+	// layout shift when typing state toggles.
+	lastText := core.Untracked(cx, typingText)
+	shownText := func() string {
+		if motion.showing.Get() {
+			if t := typingText(); t != "" {
+				lastText = t
+			}
+		}
+		return lastText
+	}
+	dots := make([]core.Node, 3)
+	for i := range dots {
+		delay := time.Duration(i) * 180 * time.Millisecond
+		dots[i] = core.View{
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Width:        core.Pt(uiPt(4)),
+					Height:       core.Pt(uiPt(4)),
+					CornerRadius: uiPt(999),
+					Background:   a.roles().TextMuted,
+					Animation: core.KeyframeAnimation{
+						Keyframes: typingDotKeyframes,
+						Duration:  1200 * time.Millisecond,
+						Delay:     delay,
+						FrameRate: motionPulseFPS,
+						Fill:      core.FillBackwards,
+					},
+				}
+			},
+		}
+	}
+	return core.View{
+		TestID: "chat-typing-strip",
+		StyleFunc: func() core.Style {
+			side := a.chatComposerSideInset() + uiPt(4)
+			pe := core.PointerEventsAuto
+			if !motion.showing.Get() {
+				pe = core.PointerEventsNone
+			}
+			return core.Style{
+				Position:      core.Absolute,
+				Left:          core.Pt(0),
+				Right:         core.Pt(0),
+				Bottom:        core.Pt(0),
+				Height:        core.Pt(uiPt(chatTypingStripHeight)),
+				ZIndex:        9,
+				Background:    a.roles().View,
+				Direction:     core.Row,
+				AlignItems:    core.AlignCenter,
+				Gap:           uiPt(6),
+				Padding:       core.Edges{Left: side, Right: side},
+				PointerEvents: pe,
+				Animated:      motion.style,
+			}
+		},
+		Children: []core.Node{
+			core.View{
+				TestID: "chat-typing-dots",
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        uiPt(2.5),
+					FlexShrink: core.NoShrink,
+				},
+				Children: dots,
+			},
 			core.Text{
-				ContentFunc: typingText,
+				ContentFunc: shownText,
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
 					return core.Style{
-						FontSize: uiPt(12),
-						Color:    a.roles().TextMuted,
+						FlexShrink: core.Shrink(1),
+						FontSize:   uiPt(12),
+						Color:      a.roles().TextMuted,
 					}
 				},
 			},

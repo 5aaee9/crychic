@@ -72,7 +72,7 @@ func TestAboutExportDiagnosticsIncludesInfoLogsTracesAndStartupCrashes(t *testin
 	// Dismiss the startup crash toast first; diagnostics export must still include the crash trace.
 	app.Find(lastExitText)
 	app.Press("label:Close")
-	app.Advance(0)
+	app.Advance(motionQuick + 20*time.Millisecond)
 	if app.Exists(lastExitText) {
 		t.Fatal("exit report toast still shown after Close")
 	}

@@ -116,7 +116,7 @@ func TestJumpBackSingleReplyAndHighlight(t *testing.T) {
 
 	// Click the Back pill to return to B ($jb78).
 	app.Press("id:chat-jump-back-pill")
-	app.Advance(0)
+	app.Advance(motionPopover + 20*time.Millisecond)
 
 	if got := a.highlightedEvent.Get(); got != msgs[78].EventID {
 		t.Fatalf("highlighted after jump back = %q, want %q", got, msgs[78].EventID)
@@ -547,7 +547,7 @@ func TestJumpBackFromOlderToBottomShowsBackPillAlone(t *testing.T) {
 
 	// Jump down to latest message ($jb79).
 	a.jumpToMessageFrom(rid, msgs[79].EventID, msgs[10].EventID)
-	app.Advance(0)
+	app.Advance(motionPopover + 20*time.Millisecond)
 
 	if a.chatView.IsAwayFromBottom() {
 		t.Fatal("expected jumping to latest message not to show Go to bottom pill")
