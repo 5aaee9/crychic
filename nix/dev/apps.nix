@@ -17,4 +17,5 @@ rec {
   update-nsgo = pkgs.nsgo.updateScript;
   update-appimage-type2-runtime = pkgs.appimage-type2-runtime.updateScript;
   update-libdmg-hfsplus = pkgs.libdmg-hfsplus.updateScript;
+  update-crychic-tinyasr = pkgs.crychic-tinyasr.src.updateScript;
 }

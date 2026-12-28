@@ -52,6 +52,7 @@ jobs:
         run: |
           nix run .#update-appimage-type2-runtime
           nix run .#update-libdmg-hfsplus
+          nix run .#update-crychic-tinyasr
       - name: Check the Matrix registry against upstream
         id: matrix-drift
         env:

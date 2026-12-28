@@ -19,7 +19,7 @@ let
 in
 stdenvNoCC.mkDerivation (finalAttrs: {
   pname = "crychic-tinyasr";
-  version = "0.1.0-unstable-2026-12-27";
+  version = "0.1.0-unstable-${finalAttrs.src.date}";
 
   __structuredAttrs = true;
   strictDeps = true;
