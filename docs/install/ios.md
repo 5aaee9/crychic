@@ -8,8 +8,8 @@ Requires iOS or iPadOS 15 or later.
 
 Crychic is not on the App Store. [AltStore](https://altstore.io) Classic and [SideStore](https://sidestore.io) sign it with your Apple ID and install it. On your iPhone or iPad, open the link for the store you use to add the Crychic source, then install Crychic from it:
 
-[![Add to AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/stable.json)
-[![Add to SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/stable.json)
+[![Add to AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://redirect.crychic.moe/altstore/source?url=https://updates.crychic.moe/altstore/stable.json)
+[![Add to SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://redirect.crychic.moe/sidestore/source?url=https://updates.crychic.moe/altstore/stable.json)
 
 <details>
 <summary>Add manually</summary>
@@ -27,8 +27,8 @@ For Beta or Canary, add that source instead:
 <details>
 <summary>Beta</summary>
 
-[![Add to AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/beta.json)
-[![Add to SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/beta.json)
+[![Add to AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://redirect.crychic.moe/altstore/source?url=https://updates.crychic.moe/altstore/beta.json)
+[![Add to SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://redirect.crychic.moe/sidestore/source?url=https://updates.crychic.moe/altstore/beta.json)
 
 ```
 https://updates.crychic.moe/altstore/beta.json
@@ -39,8 +39,8 @@ https://updates.crychic.moe/altstore/beta.json
 <details>
 <summary>Canary</summary>
 
-[![Add to AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/canary.json)
-[![Add to SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/canary.json)
+[![Add to AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://redirect.crychic.moe/altstore/source?url=https://updates.crychic.moe/altstore/canary.json)
+[![Add to SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://redirect.crychic.moe/sidestore/source?url=https://updates.crychic.moe/altstore/canary.json)
 
 ```
 https://updates.crychic.moe/altstore/canary.json

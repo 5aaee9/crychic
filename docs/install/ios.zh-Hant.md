@@ -8,8 +8,8 @@
 
 Crychic 沒有上架 App Store。[AltStore](https://altstore.io) Classic 與 [SideStore](https://sidestore.io) 會用你的 Apple ID 為它簽署並安裝。在 iPhone 或 iPad 上開啟你所用商店對應的連結，加入 Crychic 來源，再從中安裝 Crychic：
 
-[![加入 AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/stable.json)
-[![加入 SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/stable.json)
+[![加入 AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://redirect.crychic.moe/altstore/source?url=https://updates.crychic.moe/altstore/stable.json)
+[![加入 SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://redirect.crychic.moe/sidestore/source?url=https://updates.crychic.moe/altstore/stable.json)
 
 <details>
 <summary>手動加入</summary>
@@ -27,8 +27,8 @@ https://updates.crychic.moe/altstore/stable.json
 <details>
 <summary>Beta</summary>
 
-[![加入 AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/beta.json)
-[![加入 SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/beta.json)
+[![加入 AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://redirect.crychic.moe/altstore/source?url=https://updates.crychic.moe/altstore/beta.json)
+[![加入 SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://redirect.crychic.moe/sidestore/source?url=https://updates.crychic.moe/altstore/beta.json)
 
 ```
 https://updates.crychic.moe/altstore/beta.json
@@ -39,8 +39,8 @@ https://updates.crychic.moe/altstore/beta.json
 <details>
 <summary>Canary</summary>
 
-[![加入 AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/canary.json)
-[![加入 SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/canary.json)
+[![加入 AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://redirect.crychic.moe/altstore/source?url=https://updates.crychic.moe/altstore/canary.json)
+[![加入 SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://redirect.crychic.moe/sidestore/source?url=https://updates.crychic.moe/altstore/canary.json)
 
 ```
 https://updates.crychic.moe/altstore/canary.json
