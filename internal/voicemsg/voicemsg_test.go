@@ -5,6 +5,7 @@ package voicemsg
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"errors"
 	"math"
@@ -165,5 +166,56 @@ func TestWaveform(t *testing.T) {
 	}
 	if got := NormalizeWaveform([]int{0, 128, 256}); got[1] != 0.5 || got[2] != 1 {
 		t.Fatalf("NormalizeWaveform = %v", got)
+	}
+}
+
+func TestSanitizePCM(t *testing.T) {
+	samples := []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)), 2.5, -3.0, 0.25, -0.5}
+	SanitizePCM(samples)
+	want := []float32{0, 0, 0, 1, -1, 0.25, -0.5}
+	for i := range want {
+		if samples[i] != want[i] {
+			t.Fatalf("samples[%d] = %v, want %v", i, samples[i], want[i])
+		}
+	}
+}
+
+func TestDecodePCM16kStream(t *testing.T) {
+	const n = 48000*2 + 24000 // 2.5 s at 48 kHz
+	path, _ := encode(t, tone(n, func(int) float64 { return 0.5 }), 960)
+
+	var total, chunks int
+	err := DecodePCM16kStream(t.Context(), path, 10*time.Second, func(chunk []float32) error {
+		chunks++
+		if len(chunk) == 0 || len(chunk) > transcriptionChunkSamples {
+			t.Fatalf("unexpected chunk size %d", len(chunk))
+		}
+		for _, v := range chunk {
+			if v < -1 || v > 1 || math.IsNaN(float64(v)) {
+				t.Fatalf("unsanitized sample %v", v)
+			}
+		}
+		total += len(chunk)
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("DecodePCM16kStream: %v", err)
+	}
+	if chunks < 3 {
+		t.Fatalf("chunks = %d, want >= 3 for 2.5 s audio", chunks)
+	}
+	wantSamples := 16000*2 + 8000
+	if diff := total - wantSamples; diff < -1600 || diff > 1600 {
+		t.Fatalf("decoded %d samples at 16 kHz, want ~%d", total, wantSamples)
+	}
+
+	if err := DecodePCM16kStream(t.Context(), path, time.Second, func([]float32) error { return nil }); !errors.Is(err, ErrTooLong) {
+		t.Fatalf("short maxDuration = %v, want ErrTooLong", err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := DecodePCM16kStream(ctx, path, 10*time.Second, func([]float32) error { return nil }); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled context = %v, want context.Canceled", err)
 	}
 }
