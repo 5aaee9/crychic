@@ -338,7 +338,7 @@ func TestComposerStackTransitionSkipsRoomSwitchAndReduceMotion(t *testing.T) {
 		card := func() *nsgotest.View { return app.Find("id:chat-composer").Children[0] }
 		compactCardH := card().Frame.Size.Height
 
-		a.drafts[r2] = "one\ntwo"
+		a.saveComposerDraft(composerTarget{Room: r2}, "one\ntwo")
 		app.LayoutAnimation = nil
 		a.selectRoom(r2)
 		app.Advance(0)

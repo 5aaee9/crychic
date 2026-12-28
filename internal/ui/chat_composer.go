@@ -250,6 +250,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		switchingTarget bool
 		switchGen       uint64
 	)
+	cx.Cleanup(func() { switchGen++ })
 	cx.Effect(func() {
 		var target composerTarget
 		if a.selectedRoom != nil {
