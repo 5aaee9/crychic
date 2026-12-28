@@ -8,7 +8,8 @@ iOS または iPadOS 15 以降が必要です。
 
 Crychic は App Store にはありません。[AltStore](https://altstore.io) Classic と [SideStore](https://sidestore.io) が Apple ID で署名してインストールします。iPhone または iPad で使っているストアのリンクを開いて Crychic のソースを追加し、そこから Crychic をインストールしてください：
 
-[AltStore に追加](altstore://source?url=https://updates.crychic.moe/altstore/stable.json) · [SideStore に追加](sidestore://source?url=https://updates.crychic.moe/altstore/stable.json)
+[![AltStore に追加](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/stable.json)
+[![SideStore に追加](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/stable.json)
 
 <details>
 <summary>手動で追加</summary>
@@ -26,7 +27,8 @@ Beta や Canary を使う場合は、代わりにそのソースを追加して�
 <details>
 <summary>Beta</summary>
 
-[AltStore に追加](altstore://source?url=https://updates.crychic.moe/altstore/beta.json) · [SideStore に追加](sidestore://source?url=https://updates.crychic.moe/altstore/beta.json)
+[![AltStore に追加](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/beta.json)
+[![SideStore に追加](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/beta.json)
 
 ```
 https://updates.crychic.moe/altstore/beta.json
@@ -37,7 +39,8 @@ https://updates.crychic.moe/altstore/beta.json
 <details>
 <summary>Canary</summary>
 
-[AltStore に追加](altstore://source?url=https://updates.crychic.moe/altstore/canary.json) · [SideStore に追加](sidestore://source?url=https://updates.crychic.moe/altstore/canary.json)
+[![AltStore に追加](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/canary.json)
+[![SideStore に追加](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/canary.json)
 
 ```
 https://updates.crychic.moe/altstore/canary.json

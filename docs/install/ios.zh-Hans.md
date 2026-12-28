@@ -8,7 +8,8 @@
 
 Crychic 没有上架 App Store。[AltStore](https://altstore.io) Classic 和 [SideStore](https://sidestore.io) 会用你的 Apple ID 为它签名并安装。在 iPhone 或 iPad 上打开你所用商店对应的链接，添加 Crychic 源，再从中安装 Crychic：
 
-[添加到 AltStore](altstore://source?url=https://updates.crychic.moe/altstore/stable.json) · [添加到 SideStore](sidestore://source?url=https://updates.crychic.moe/altstore/stable.json)
+[![添加到 AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/stable.json)
+[![添加到 SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/stable.json)
 
 <details>
 <summary>手动添加</summary>
@@ -26,7 +27,8 @@ https://updates.crychic.moe/altstore/stable.json
 <details>
 <summary>Beta</summary>
 
-[添加到 AltStore](altstore://source?url=https://updates.crychic.moe/altstore/beta.json) · [添加到 SideStore](sidestore://source?url=https://updates.crychic.moe/altstore/beta.json)
+[![添加到 AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/beta.json)
+[![添加到 SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/beta.json)
 
 ```
 https://updates.crychic.moe/altstore/beta.json
@@ -37,7 +39,8 @@ https://updates.crychic.moe/altstore/beta.json
 <details>
 <summary>Canary</summary>
 
-[添加到 AltStore](altstore://source?url=https://updates.crychic.moe/altstore/canary.json) · [添加到 SideStore](sidestore://source?url=https://updates.crychic.moe/altstore/canary.json)
+[![添加到 AltStore](https://img.shields.io/badge/Add_to-AltStore-0f7d83?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=altstore://source?url=https://updates.crychic.moe/altstore/canary.json)
+[![添加到 SideStore](https://img.shields.io/badge/Add_to-SideStore-7c3aed?style=for-the-badge)](https://intradeus.github.io/http-protocol-redirector/?r=sidestore://source?url=https://updates.crychic.moe/altstore/canary.json)
 
 ```
 https://updates.crychic.moe/altstore/canary.json
