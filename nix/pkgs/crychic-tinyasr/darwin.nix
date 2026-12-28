@@ -7,13 +7,23 @@
   cargoBuildStdHook,
 }:
 
-# crychic-tinyasr for macOS app bundles. Cross-builds on Linux using unwrapped
-# clang/lld, Apple's SDK, and pkgsBuildBuild's Rust with build-std (matching
-# crychic-ffmpeg/darwin.nix without pulling nixpkgs' Darwin cctools).
+# crychic-tinyasr for macOS and iOS app bundles. Cross-builds on Linux using
+# unwrapped clang/lld, Apple's SDK, and pkgsBuildBuild's Rust with build-std
+# (matching crychic-ffmpeg/darwin.nix without pulling nixpkgs' Darwin cctools).
 let
   inherit (stdenvNoCC) hostPlatform;
   llvm = buildPackages.llvmPackages;
-  sdk = buildPackages.apple-sdk_15.src;
+  inherit (buildPackages) iphoneos-sdk;
+  # iOS builds against Xcode's SDK, by the name clang reads its platform from.
+  sdk =
+    if hostPlatform.isiOS then
+      "${iphoneos-sdk}/${iphoneos-sdk.sdkName}"
+    else
+      buildPackages.apple-sdk_15.src;
+  # An iOS app carries it as a framework, as internal/transcription/tinyasr
+  # loads it.
+  library = if hostPlatform.isiOS then "libtinyasr.framework/libtinyasr" else "libtinyasr.dylib";
+  libDir = if hostPlatform.isiOS then "Frameworks" else "lib";
   target = hostPlatform.rust.rustcTargetSpec;
   targetEnv = hostPlatform.rust.cargoEnvVarTarget;
   isCross = !stdenvNoCC.buildPlatform.isDarwin;
@@ -69,14 +79,14 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   buildPhase = ''
     runHook preBuild
-    export RUSTFLAGS="''${RUSTFLAGS:-} --remap-path-prefix=$TMPDIR=/build --remap-path-prefix=$PWD=/src -C link-arg=-Wl,-install_name,@rpath/libtinyasr.dylib -C link-arg=-Wl,-S"
+    export RUSTFLAGS="''${RUSTFLAGS:-} --remap-path-prefix=$TMPDIR=/build --remap-path-prefix=$PWD=/src -C link-arg=-Wl,-install_name,@rpath/${library} -C link-arg=-Wl,-S"
     cargo build -j "$NIX_BUILD_CORES" "''${cargoBuildFlags[@]}"
     runHook postBuild
   '';
 
   installPhase = ''
     runHook preInstall
-    install -Dm755 "target/${target}/release/libtinyasr.dylib" "$out/lib/libtinyasr.dylib"
+    install -Dm755 "target/${target}/release/libtinyasr.dylib" "$out/${libDir}/${library}"
     install -Dm644 -t "$out/include" include/tinyasr.h include/tinylid.h
     install -Dm644 LICENSE "$out/share/licenses/crychic-tinyasr/LICENSE"
     runHook postInstall
@@ -86,7 +96,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   allowedReferences = [ ];
 
   meta = {
-    description = "TinyASR speech recognition library for macOS app bundles";
+    description = "TinyASR speech recognition library for macOS and iOS app bundles";
     homepage = "https://github.com/dkaraush/tinyasr";
     license = lib.licenses.gpl3Plus;
     platforms = lib.platforms.darwin;
