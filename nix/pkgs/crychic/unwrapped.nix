@@ -13,7 +13,7 @@
 }:
 
 let
-  inherit (stdenvNoCC.hostPlatform) isAndroid;
+  inherit (stdenvNoCC.hostPlatform) isAndroid isiOS;
   # nixpkgs counts Android as Linux.
   isLinux = stdenvNoCC.hostPlatform.isLinux && !isAndroid;
 
@@ -34,7 +34,8 @@ let
     fileset = moduleFiles;
   };
 
-  # Only Android uses cgo, for purego's loader; the other targets cross-compile without a C toolchain.
+  # Only Android and iOS use cgo: purego's loader on Android, and Go links iOS
+  # only externally. The other targets cross-compile without a C toolchain.
   buildGoModule = buildGoLatestModule.override (
     {
       stdenv = if isAndroid then stdenv else stdenvNoCC;
@@ -42,6 +43,19 @@ let
     # The build platform's Go takes the NDK's clang from CC, so no Go toolchain is built for Android.
     // lib.optionalAttrs isAndroid { go = pkgsBuildBuild.go_latest; }
   );
+
+  # On iOS, clang and ld64.lld link against Xcode's SDK, which nsgo licenses
+  # also finds them by, on PATH and in SDKROOT.
+  iosSDKROOT = "${pkgsBuildBuild.iphoneos-sdk}/${pkgsBuildBuild.iphoneos-sdk.sdkName}";
+  iosCC = lib.concatStringsSep " " [
+    "clang"
+    "-target ${stdenvNoCC.hostPlatform.config}${stdenvNoCC.hostPlatform.darwinMinVersion}"
+    "-isysroot ${iosSDKROOT}"
+    "-fuse-ld=lld"
+    # The linker named is unused where clang only compiles, and runtime/cgo's
+    # -Werror makes that warning an error.
+    "-Qunused-arguments"
+  ];
 
   # The NDK behind stdenv's clang, where nsgo looks up build.cgo's compiler.
   androidNDK =
@@ -106,9 +120,13 @@ buildGoModule (finalAttrs: {
   ]
   ++ lib.optionals stdenvNoCC.hostPlatform.isWindows [ "-H=windowsgui" ];
   env = {
-    CGO_ENABLED = if isAndroid then "1" else "0";
+    CGO_ENABLED = if isAndroid || isiOS then "1" else "0";
   }
-  // lib.optionalAttrs (!isAndroid) {
+  // lib.optionalAttrs isiOS {
+    CC = iosCC;
+    SDKROOT = iosSDKROOT;
+  }
+  // lib.optionalAttrs (!isAndroid && !isiOS) {
     # nixpkgs' cross Go links externally by default, which needs a C toolchain.
     GO_EXTLINK_ENABLED = "0";
   }
@@ -141,7 +159,7 @@ buildGoModule (finalAttrs: {
         printf "\nSQLCipher\n\n" >> "$sqliteNotice"
         cat ${./SQLCIPHER-LICENSE} >> "$sqliteNotice"
         # Notices follow the GOOS and GOARCH being built.
-        ${lib.getExe finalAttrs.passthru.nsgo} licenses ${lib.optionalString isAndroid "-target android_arm64"} -o "$TMPDIR/THIRD_PARTY_NOTICES.txt" -overlay "$TMPDIR/notices"
+        ${lib.getExe finalAttrs.passthru.nsgo} licenses ${lib.optionalString isAndroid "-target android_arm64"}${lib.optionalString isiOS "-target ios"} -o "$TMPDIR/THIRD_PARTY_NOTICES.txt" -overlay "$TMPDIR/notices"
       )
       # Links the notices into core.ThirdPartyNotices for the About page.
       export GOFLAGS="$GOFLAGS -overlay=$TMPDIR/notices/overlay.json"
@@ -151,9 +169,14 @@ buildGoModule (finalAttrs: {
     '';
 
   # Not spliced: nukeReferences for a darwin target needs darwin's cctools.
-  nativeBuildInputs = lib.optionals forDistribution (
-    [ pkgsBuildBuild.nukeReferences ] ++ lib.optionals stdenvNoCC.hostPlatform.isDarwin [ rcodesign ]
-  );
+  nativeBuildInputs =
+    lib.optionals isiOS [
+      pkgsBuildBuild.llvmPackages.clang-unwrapped
+      pkgsBuildBuild.llvmPackages.lld
+    ]
+    ++ lib.optionals forDistribution (
+      [ pkgsBuildBuild.nukeReferences ] ++ lib.optionals stdenvNoCC.hostPlatform.isDarwin [ rcodesign ]
+    );
 
   postInstall = ''
     install -Dm644 "$TMPDIR/THIRD_PARTY_NOTICES.txt" "$out/share/licenses/crychic/THIRD_PARTY_NOTICES.txt"
