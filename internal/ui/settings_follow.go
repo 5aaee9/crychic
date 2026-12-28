@@ -151,6 +151,13 @@ func (a *App) followPrefs(cx *core.Scope) {
 			a.applyTranslationPrefs(want)
 		}
 	})
+	core.Watch(cx, func() config.TranscriptionPrefs { return a.prefs.Get().Transcription }, func(next config.TranscriptionPrefs) {
+		want := next.Normalize()
+		if a.transcriptionPrefs != nil && a.transcriptionPrefs.GetUntracked() == want {
+			return
+		}
+		a.applyTranscriptionPrefs(want)
+	})
 	a.followServicePrefs(cx)
 }
 

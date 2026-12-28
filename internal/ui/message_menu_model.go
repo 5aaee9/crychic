@@ -226,6 +226,7 @@ func (a *App) buildMessageMenuSections(target messageMenuTarget) []messageMenuSe
 		content = []messageMenuEntry{menuItemEntry(a.copyTextMenuAction(target))}
 	}
 	if !snippet {
+		content = append(content, menuItemEntry(a.messageTranscriptionAction(target.Message)))
 		content = append(content, menuItemEntry(a.messageTranslationAction(target.Message)))
 	}
 	content = append(content, a.moreMenuEntry(target))

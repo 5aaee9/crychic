@@ -222,6 +222,14 @@ func (a *App) rebindSessionInPlace(sess *matrix.AccountSession) {
 	for k := range a.translations {
 		delete(a.translations, k)
 	}
+	a.transcriptionCache = sess.Cache
+	a.cancelTranscriptions()
+	if a.transcriptionPrefs != nil {
+		a.configureTranscriptionManager(a.transcriptionPrefs.GetUntracked())
+	}
+	for k := range a.transcriptions {
+		delete(a.transcriptions, k)
+	}
 
 	if a.accountSnapshot != nil {
 		a.subscribeAccountPrefs()

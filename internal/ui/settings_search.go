@@ -136,6 +136,11 @@ var settingsEntries = []settingsEntry{
 	{tab: "translation", label: locales.Messages.TranslationTarget, anchor: locales.Messages.TranslationEnable},
 	{tab: "translation", label: locales.Messages.TranslationService, anchor: locales.Messages.TranslationEnable},
 	{tab: "translation", label: locales.Messages.TranslationCacheRetention, anchor: locales.Messages.TranslationEnable},
+	{tab: "transcription", label: locales.Messages.TranscriptionTitle},
+	{tab: "transcription", label: locales.Messages.TranscriptionEnable, anchor: locales.Messages.TranscriptionEnable},
+	{tab: "transcription", label: locales.Messages.TranscriptionLanguage, anchor: locales.Messages.TranscriptionEnable},
+	{tab: "transcription", label: locales.Messages.TranscriptionModels, anchor: locales.Messages.TranscriptionEnable},
+	{tab: "storage", label: locales.Messages.TranscriptionCache, anchor: locales.Messages.TranscriptionCacheGroup},
 
 	{tab: "account", label: locales.Messages.SettingsTabAccount},
 	{tab: "account", label: locales.Messages.AccountGroupIdentityServer, anchor: locales.Messages.AccountGroupIdentityServer},
@@ -211,6 +216,8 @@ func settingsPlace(msgs locales.Messages, tab string) string {
 	switch tab {
 	case "translation":
 		return msgs.SettingsTabGeneral() + " › " + msgs.TranslationTitle()
+	case "transcription":
+		return msgs.SettingsTabGeneral() + " › " + msgs.TranscriptionTitle()
 	case "devices":
 		return msgs.SettingsTabAccount() + " › " + msgs.SettingsTabDevices()
 	case "server":
@@ -228,6 +235,8 @@ func settingsIcon(tab string) func() *core.SVG {
 	switch tab {
 	case "translation":
 		return lucide.Languages
+	case "transcription":
+		return lucide.AudioLines
 	case "devices":
 		return lucide.MonitorSmartphone
 	case "server":

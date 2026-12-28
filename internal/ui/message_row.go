@@ -60,6 +60,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	}
 	isCompact := func() bool { return snapAt().Compact }
 	transValue := a.bindRowTranslation(cx, msgAt)
+	transcribeValue := a.bindRowTranscription(cx, msgAt)
 	rowReplaceTranslation := func() (messageTranslation, bool) {
 		if a.translationPrefs == nil || !a.translationPrefs.Get().Enabled || a.translationDisplayMode() != config.TranslationDisplayReplace {
 			return messageTranslation{}, false
@@ -2687,8 +2688,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 													attachmentNode,
 													core.Show{
 														When: func() bool { return isVoiceMessage(msgAt()) },
-														Then: func(cx *core.Scope) core.Node { return a.voiceMessageCard(cx, msgAt) },
+														Then: func(cx *core.Scope) core.Node { return a.voiceMessageCard(cx, msgAt, transcribeValue) },
 													},
+													a.messageTranscriptionStatusRow(cx, msgAt, transcribeValue),
 													core.Show{
 														When: func() bool { return isAudioFileMessage(msgAt()) },
 														Then: func(cx *core.Scope) core.Node { return a.audioMessageCard(cx, msgAt) },

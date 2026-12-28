@@ -268,6 +268,19 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 					),
 					"settings-translation-row",
 				),
+				withTestID(
+					s.app.adwActionRowFunc(
+						cx,
+						func() string { return locales.TranscriptionTitle(cx) },
+						func() string { return s.transcriptionSummary(cx) },
+						adwRowTrailingIcon(core.Icon{
+							SVG:       lucide.ChevronRight(),
+							StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary} },
+						}),
+						func() { s.pushSubpage("transcription") },
+					),
+					"settings-transcription-row",
+				),
 			),
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsGroupChat(cx) }, nil,
 				s.app.lockable(cx, "chat.send_key", sendKeyTitle, sendKeyValue,

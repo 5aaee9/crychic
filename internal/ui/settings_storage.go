@@ -380,6 +380,7 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 			),
 			s.historyStorageGroup(cx),
 			s.translationCacheGroup(cx),
+			s.transcriptionCacheGroup(cx),
 			s.app.proxySettingsForm(cx, nil, true),
 		},
 	}

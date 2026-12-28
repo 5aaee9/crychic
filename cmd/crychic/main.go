@@ -32,6 +32,7 @@ import (
 	"crychic/internal/profiling"
 	"crychic/internal/rtc"
 	"crychic/internal/state"
+	"crychic/internal/transcription"
 	"crychic/internal/translation/offline"
 	"crychic/internal/ui"
 	"crychic/internal/uiprof"
@@ -201,6 +202,14 @@ func main() {
 		})
 		cx.Cleanup(offlineRuntime.Close)
 		app.SetOfflineTranslation(offlineCatalog, offlineRuntime)
+		asrModelsDir := filepath.Join(dirs.Data, "asr-models")
+		asrRuntime := transcription.NewRuntime(transcription.RuntimeConfig{})
+		asrCatalog := transcription.NewCatalog(transcription.CatalogConfig{
+			Root:     asrModelsDir,
+			OnChange: asrRuntime.Reset,
+		})
+		cx.Cleanup(asrRuntime.Close)
+		app.SetTranscription(asrCatalog, asrRuntime)
 		startupCtx, cancelStartup := context.WithCancel(context.Background())
 		stopStartup = cancelStartup
 		startupWG.Go(func() { dev.overrides.Run(startupCtx, func(st config.OverridesStatus) { logOverrides(log, st) }) })

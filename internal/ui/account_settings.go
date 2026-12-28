@@ -362,6 +362,10 @@ func (s *settingsState) resolveTarget(tab string) (section, subpage string) {
 		return "general", "translation"
 	case "translation-service":
 		return "general", "translation-service"
+	case "transcription":
+		return "general", "transcription"
+	case "transcription-models":
+		return "general", "transcription-models"
 	case "devices":
 		return "account", "devices"
 	case "server":
@@ -818,6 +822,8 @@ func (s *settingsState) installEffects() {
 			switch sub {
 			case "translation-service":
 				s.subpages.Set([]string{"translation", "translation-service"})
+			case "transcription-models":
+				s.subpages.Set([]string{"transcription", "transcription-models"})
 			case "":
 				s.subpages.Set(nil)
 			default:
@@ -1452,6 +1458,10 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.translationPage(cx)}}
 							}},
 							core.Show{When: s.showTranslationService, Then: s.translationServicePage},
+							core.Show{When: s.showTranscription, Then: func(cx *core.Scope) core.Node {
+								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.transcriptionPage(cx)}}
+							}},
+							core.Show{When: s.showTranscriptionModels, Then: s.transcriptionModelsPage},
 							core.Show{When: s.showDevices, Then: func(cx *core.Scope) core.Node {
 								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.devicesPage(cx)}}
 							}},
@@ -1490,7 +1500,7 @@ func (s *settingsState) currentSubpage() string {
 	top := stack[len(stack)-1]
 	sec := s.activeSection()
 	switch top {
-	case "translation", "translation-service":
+	case "translation", "translation-service", "transcription", "transcription-models":
 		if sec == "general" {
 			return top
 		}
@@ -1573,6 +1583,14 @@ func (s *settingsState) showTranslationService() bool {
 	return s.activeSection() == "general" && s.currentSubpage() == "translation-service"
 }
 
+func (s *settingsState) showTranscription() bool {
+	return s.activeSection() == "general" && s.currentSubpage() == "transcription"
+}
+
+func (s *settingsState) showTranscriptionModels() bool {
+	return s.activeSection() == "general" && s.currentSubpage() == "transcription-models"
+}
+
 func (s *settingsState) showDevices() bool {
 	return s.activeSection() == "account" && s.currentSubpage() == "devices"
 }
@@ -1595,6 +1613,10 @@ func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 		return locales.TranslationTitle(cx)
 	case "translation-service":
 		return locales.TranslationService(cx)
+	case "transcription":
+		return locales.TranscriptionTitle(cx)
+	case "transcription-models":
+		return locales.TranscriptionModels(cx)
 	case "devices":
 		return locales.SettingsTabDevices(cx)
 	case "server":

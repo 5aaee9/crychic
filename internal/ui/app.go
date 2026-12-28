@@ -349,6 +349,7 @@ type App struct {
 	feedbackState
 	callUIState
 	translationState
+	transcriptionState
 	mediaState
 }
 
@@ -834,6 +835,7 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 	a.galleryModes.DeleteFunc(func(t accountTarget) bool { return t.accountID == key.accountID && t.Room == rid })
 	a.dismissedPins.Set(key, "")
 	a.invalidateRoomTranslations(rid)
+	a.invalidateRoomTranscriptions(rid)
 	if a.detailsRoom != nil && a.detailsRoom.GetUntracked() == rid {
 		a.detailsRoom.Set("")
 	}
@@ -1057,6 +1059,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
 	a.initAccountPrefs(cx)
 	a.initTranslation(cx, a.effectiveTranslationPrefs())
+	a.initTranscription(cx, prefs.Transcription)
 	a.clearHistoryConfirm = core.NewSignal(cx, false)
 	a.historyStatsRev = core.NewSignal(cx, uint64(0))
 	applyGoMemoryLimit(prefs.MemoryLimitEnabled, prefs.MemoryLimitMB)
@@ -1162,6 +1165,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.trackKeyboardHeight(cx)
 	a.dismissKeyboardOnNav(cx)
 	a.bindTranslationAccount(cx)
+	a.bindTranscriptionAccount(cx)
 	a.handleNotificationPresses(cx)
 	a.trackNotificationPermission(cx)
 	a.askNotificationPermission(cx)

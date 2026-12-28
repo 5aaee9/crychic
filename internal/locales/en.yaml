@@ -3399,3 +3399,42 @@ inputMenuEditFormula: Edit Formula
 inputMenuInvalidFormula: Invalid TeX formula
 composerModeRichText: Rich text
 composerModeMarkdown: Markdown
+
+# Voice Transcription
+transcriptionTitle: "Voice Transcription"
+transcriptionEnable: "Transcribe voice messages"
+transcriptionEnableDescription: "Transcribe voice messages locally on this device using TinyASR models."
+transcriptionStatusOff: "Off"
+transcriptionLanguage: "Language"
+transcriptionLanguageAuto: "Auto-detect"
+transcriptionLanguagesDownloaded: "Downloaded"
+transcriptionLanguagesNotDownloaded: "Not downloaded"
+transcriptionAction: "Transcribe"
+transcriptionHide: "Hide transcript"
+transcriptionShow: "Show transcript"
+transcriptionLoading: "Transcribing…"
+transcriptionCancel: "Cancel"
+transcriptionFailed: "Could not transcribe voice message"
+transcriptionUnavailable: "Speech recognition engine is unavailable"
+transcriptionNoSpeech: "No speech detected"
+transcriptionAudioTooLong: "Voice message is too long to transcribe"
+transcriptionUnsupportedLanguage: "Speech language is not supported"
+transcriptionModelRequired: "Speech model required ({pack})"
+transcriptionModels: "Speech models"
+transcriptionModelsDescription: "Download language packs to transcribe voice messages locally. Shared voice detection and language identification models are installed automatically."
+transcriptionNoModels: "No speech models installed"
+transcriptionInstalledSummary:
+  message: "{count, plural, one {# pack installed} other {# packs installed}} · {size}"
+  description: Count of installed speech recognition packs and their combined disk usage.
+transcriptionShowAll: "Show all packs"
+transcriptionShowCommon: "Show common packs"
+transcriptionNoMatches: "No matching language packs"
+transcriptionModelsUnavailable: "Speech models are unavailable"
+transcriptionModelInfo: "Model source & license"
+transcriptionModelSourceSummary: "Telegram TinyASR (GPL-3.0-or-later)"
+transcriptionCacheGroup: "Transcription Cache"
+transcriptionCache: "Save transcripts on disk"
+transcriptionCacheDescription: "By default transcripts stay in memory for the current session only."
+transcriptionCacheRetention: "Keep transcripts for"
+transcriptionCacheClear: "Cached transcripts"
+transcriptionCacheCleared: "Transcription cache cleared"

@@ -975,9 +975,9 @@ func (a *App) inlineAudioCardStyle() core.Style {
 }
 
 // voiceMessageCard plays a voice message in the timeline: a circular play
-// button on the left and a two-row stack on the right (scrubbable waveform
-// progress bar above tabular current/total timestamps and speed toggle).
-func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core.Node {
+// button on the left, a two-row waveform and timestamp stack in the middle,
+// and an optional on-device transcription button on the right.
+func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message, transcribeVal func() messageTranscription) core.Node {
 	a.trackAudioCard(cx, msgAt)
 	parts := a.buildInlineAudioParts(cx, msgAt, inlineAudioCardSpec{
 		cardTestID:     "voice-message",
@@ -991,6 +991,85 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 		withWaveform:   true,
 		scrubberHeight: voiceWaveHeight,
 	})
+	transcribeBtn := core.Show{
+		When: a.transcriptionEnabled,
+		Then: func(btnCx *core.Scope) core.Node {
+			label := func() string {
+				if transcribeVal != nil {
+					cur := transcribeVal()
+					if cur.Loading {
+						return locales.TranscriptionCancel(btnCx)
+					}
+					if !cur.Hidden && cur.Text != "" && cur.Err == nil {
+						return locales.TranscriptionHide(btnCx)
+					}
+					if cur.Hidden && cur.Text != "" && cur.Err == nil {
+						return locales.TranscriptionShow(btnCx)
+					}
+				}
+				return locales.TranscriptionAction(btnCx)
+			}
+			isShown := func() bool {
+				if transcribeVal == nil {
+					return false
+				}
+				cur := transcribeVal()
+				return !cur.Hidden && cur.Text != "" && cur.Err == nil
+			}
+			return core.View{
+				TestID:    "voice-message-transcribe",
+				Role:      core.RoleButton,
+				LabelFunc: label,
+				Tooltip:   a.tooltipFunc(label),
+				OnPress:   func(core.PressEvent) { a.toggleMessageTranscription(btnCx, msgAt()) },
+				StyleFunc: func() core.Style {
+					pr := a.roles()
+					bg := core.Transparent
+					if isShown() {
+						bg = pr.Fill
+					}
+					return core.Style{
+						Width:          core.Pt(uiPt(28)),
+						Height:         core.Pt(uiPt(28)),
+						FlexShrink:     core.NoShrink,
+						CornerRadius:   uiPt(7),
+						Background:     bg,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Cursor:         core.CursorPointer,
+						Hover:          &core.Style{Background: pr.Hover},
+						Active:         &core.Style{Background: pr.Active},
+						Transition: core.Transition{
+							Duration:   120 * time.Millisecond,
+							Easing:     snappyCurve,
+							Properties: core.TransitionBackground,
+						},
+					}
+				},
+				Children: []core.Node{
+					core.Show{
+						When: func() bool { return transcribeVal != nil && transcribeVal().Loading },
+						Then: func(*core.Scope) core.Node {
+							return nsui.Spinner{Size: uiPt(13), LineWidth: uiPt(1.75), Tint: func() core.Color { return a.roles().TextSecondary }}
+						},
+						Else: func(*core.Scope) core.Node {
+							return core.Icon{
+								SVG: lucide.FileText(),
+								StyleFunc: func() core.Style {
+									pr := a.roles()
+									c := pr.TextSecondary
+									if isShown() {
+										c = pr.Accent
+									}
+									return core.Style{FontSize: uiPt(14), Color: c}
+								},
+							}
+						},
+					},
+				},
+			}
+		},
+	}
 	return core.View{
 		TestID: "voice-message",
 		StyleFunc: func() core.Style {
@@ -1015,6 +1094,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 					parts.timeAndSpeed,
 				},
 			},
+			transcribeBtn,
 		},
 	}
 }
