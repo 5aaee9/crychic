@@ -53,14 +53,28 @@ type voicePlayState struct {
 	position time.Duration
 	duration time.Duration
 	rate     float64
+	// ended is true once the message played to its end, until it plays or
+	// seeks again.
+	ended bool
 	// waveform is measured from the audio when a voice message carries none.
 	waveform []int
+	// src is where the message came from, for controls shown away from it.
+	src voicePlaySource
+}
+
+// voicePlaySource is the playing message as it was when playback started,
+// so it can still be shown and reopened once its room or account is left.
+type voicePlaySource struct {
+	msg      *state.Message
+	account  string
+	roomName string
 }
 
 func (s voicePlayState) equal(o voicePlayState) bool {
 	return s.key == o.key && s.loading == o.loading && s.playing == o.playing &&
 		s.position == o.position && s.duration == o.duration &&
-		s.rate == o.rate && slices.Equal(s.waveform, o.waveform)
+		s.rate == o.rate && s.ended == o.ended && s.src == o.src &&
+		slices.Equal(s.waveform, o.waveform)
 }
 
 // voicePlayer is the app's one inline audio/voice message player.
@@ -69,6 +83,11 @@ type voicePlayer struct {
 	voiceRate *core.Signal[float64]
 	player    *audioPlayer
 	cancel    context.CancelFunc
+
+	// cards counts the inline cards mounted for each message key; cardsRev
+	// changes when the playing message gains its first card or loses its last.
+	cards    map[string]int
+	cardsRev *core.Signal[uint64]
 }
 
 // voicePlayKey names m while it plays; a message being sent has no event ID
@@ -103,6 +122,8 @@ func (a *App) voicePlayback() *voicePlayer {
 		p := &voicePlayer{
 			state:     core.NewSignalFunc(a.rootCx, voicePlayState{}, voicePlayState.equal),
 			voiceRate: core.NewSignal(a.rootCx, 1.0),
+			cards:     map[string]int{},
+			cardsRev:  core.NewSignal(a.rootCx, uint64(0)),
 		}
 		if a.rootCx != nil {
 			a.rootCx.Cleanup(p.stop)
@@ -123,6 +144,46 @@ func (p *voicePlayer) stop() {
 		p.player = nil
 	}
 	p.state.Set(voicePlayState{})
+}
+
+// showCard counts an inline card for key as mounted until the returned func
+// runs.
+func (p *voicePlayer) showCard(key string) (hide func()) {
+	p.cards[key]++
+	if p.cards[key] == 1 {
+		p.cardsChanged(key)
+	}
+	return func() {
+		if p.cards[key]--; p.cards[key] <= 0 {
+			delete(p.cards, key)
+			p.cardsChanged(key)
+		}
+	}
+}
+
+// cardsChanged wakes readers of cardShown when key is the playing message;
+// cards of other messages come and go while scrolling without waking them.
+func (p *voicePlayer) cardsChanged(key string) {
+	if p.state.GetUntracked().key == key {
+		p.cardsRev.Set(p.cardsRev.GetUntracked() + 1)
+	}
+}
+
+// cardShown reports whether an inline card for key is mounted.
+func (p *voicePlayer) cardShown(key string) bool {
+	p.cardsRev.Get()
+	return p.cards[key] > 0
+}
+
+// trackAudioCard counts the card showing msgAt as mounted, following the
+// message a recycled row shows.
+func (a *App) trackAudioCard(cx *core.Scope, msgAt func() *state.Message) {
+	p := a.voicePlayback()
+	cx.Effect(func() {
+		if m := msgAt(); m != nil {
+			cx.Cleanup(p.showCard(voicePlayKey(m)))
+		}
+	})
 }
 
 func (p *voicePlayer) update(key string, fn func(*voicePlayState)) {
@@ -204,12 +265,12 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 				a.showToast(audioPlayFailedText(a.rootCx, isVoice))
 				return
 			}
-			p.update(key, func(st *voicePlayState) { st.loading, st.playing = false, true })
+			p.update(key, func(st *voicePlayState) { st.loading, st.playing, st.ended = false, true, false })
 		}
 		switch {
 		case at >= 0:
 			p.player.Seek(at)
-			p.update(key, func(st *voicePlayState) { st.position = at })
+			p.update(key, func(st *voicePlayState) { st.position, st.ended = at, false })
 			if play && !s.playing {
 				resume()
 			}
@@ -241,6 +302,7 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 		position: initialPos,
 		duration: m.MediaDuration,
 		rate:     initialRate,
+		src:      a.voicePlaySourceOf(m),
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
@@ -272,6 +334,13 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	}()
 }
 
+// voicePlaySourceOf copies m with where it was found, so the copy stays
+// what was played while the store moves on.
+func (a *App) voicePlaySourceOf(m *state.Message) voicePlaySource {
+	msg := *m
+	return voicePlaySource{msg: &msg, account: a.activeAccountKey(), roomName: a.roomName(m.RoomID)}
+}
+
 func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration, isVoice bool) {
 	cx := a.rootCx
 	var device string
@@ -300,7 +369,7 @@ func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration
 					s.duration = st.Duration
 				}
 				if st.Ended {
-					s.loading, s.playing, s.position = false, false, 0
+					s.loading, s.playing, s.position, s.ended = false, false, 0, true
 					return
 				}
 				s.playing = st.Playing
@@ -909,6 +978,7 @@ func (a *App) inlineAudioCardStyle() core.Style {
 // button on the left and a two-row stack on the right (scrubbable waveform
 // progress bar above tabular current/total timestamps and speed toggle).
 func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core.Node {
+	a.trackAudioCard(cx, msgAt)
 	parts := a.buildInlineAudioParts(cx, msgAt, inlineAudioCardSpec{
 		cardTestID:     "voice-message",
 		playTestID:     "voice-message-play",
@@ -952,6 +1022,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 // audioMessageCard plays a non-voice audio file inline in the timeline while
 // keeping its title, file metadata, and direct download/reveal action.
 func (a *App) audioMessageCard(cx *core.Scope, msgAt func() *state.Message) core.Node {
+	a.trackAudioCard(cx, msgAt)
 	parts := a.buildInlineAudioParts(cx, msgAt, inlineAudioCardSpec{
 		cardTestID:     "audio-message",
 		playTestID:     "audio-message-play",

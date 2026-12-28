@@ -2312,6 +2312,7 @@ msgAudioPlay: Play audio
 msgAudioPause: Pause audio
 msgAudioPlayFailed: Could not play audio
 mediaPlaybackSpeed: Playback speed
+audioDockStop: Stop playback
 msgVideoFile: Video file
 msgFileAttachment: File attachment
 msgOpenTarget: "Open {target}"

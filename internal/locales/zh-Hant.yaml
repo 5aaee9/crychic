@@ -2061,6 +2061,7 @@ msgAudioPlay: 播放音訊
 msgAudioPause: 暫停音訊
 msgAudioPlayFailed: 無法播放音訊
 mediaPlaybackSpeed: 播放速度
+audioDockStop: 停止播放
 msgVideoFile: 影片檔案
 msgFileAttachment: 檔案附件
 msgOpenTarget: "開啟 {target}"

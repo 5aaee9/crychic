@@ -1618,7 +1618,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 							PaddingEnv: core.EnvEdges{Left: core.EnvSafeArea, Right: a.leftPaneRight()},
 						}
 					},
-					Children: []core.Node{a.callBar(cx)},
+					Children: []core.Node{a.audioBar(cx), a.callBar(cx)},
 				},
 				a.userBar(cx),
 				a.userDeckPanel(cx),

@@ -260,6 +260,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			a.chatHeaderBar(cx, currentRoom, enter),
 			a.compactChatCallBar(cx),
+			a.compactChatAudioBar(cx),
 			a.roomCallStage(cx),
 			a.callStageResizeHandle(cx),
 			// Keep chat timeline and composer mounted while the call stage is
