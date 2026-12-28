@@ -1239,6 +1239,7 @@ previewOriginalMessage: 原訊息
 previewSenderColon: "{sender}："
 previewEmote: "* {who} {body}"
 previewSpoiler: "[劇透]"
+previewDraft: "[草稿] "
 
 # Member roles & room metadata
 memberRoleAdmins: 管理員

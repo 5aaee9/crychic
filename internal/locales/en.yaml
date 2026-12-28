@@ -1460,6 +1460,9 @@ previewOriginalMessage: Original message
 previewSenderColon: "{sender}: "
 previewEmote: "* {who} {body}"
 previewSpoiler: "[Spoiler]"
+previewDraft:
+  message: "[Draft] "
+  description: Leads a room's unsent draft in the room list, in place of its last message.
 
 # Member roles & room metadata
 memberRoleAdmins: Admins

@@ -1249,6 +1249,7 @@ previewOriginalMessage: 元のメッセージ
 previewSenderColon: "{sender}："
 previewEmote: "* {who} {body}"
 previewSpoiler: ［ネタバレ］
+previewDraft: ［下書き］
 
 # Member roles & room metadata
 memberRoleAdmins: 管理者

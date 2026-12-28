@@ -1248,6 +1248,15 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 										bodyColor = p.TextSecondary
 									}
 									msgs := locales.For(cx)
+									// The open room's composer shows its draft itself.
+									if !isSelected() {
+										if draft := a.roomListDraft(r.ID); draft != "" {
+											return prependInline(markdownPreviewDocument(draft, p.Sidebar, bodyColor), textview.Custom{
+												Name: "preview_draft",
+												Text: msgs.PreviewDraft(),
+											}), nil
+										}
+									}
 									previewSender, previewText := formatMessagePreview(msgs, r.Preview)
 									if previewText == "" {
 										return textview.Document{Blocks: []textview.Block{textview.Paragraph{

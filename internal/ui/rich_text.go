@@ -874,7 +874,7 @@ func (a *App) previewCustomSpan(c textview.Custom, emojiEdge core.Points, thumbs
 				gapRight: gap,
 			},
 		}
-	case "preview_sender":
+	case "preview_sender", "preview_draft":
 		return core.Span{
 			Content: c.Text,
 			Style: core.Style{

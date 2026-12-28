@@ -1721,6 +1721,70 @@ func TestSidebarRoomRowShowsPreviewSenderAndText(t *testing.T) {
 	}
 }
 
+func TestSidebarRoomRowShowsDraftInPlaceOfPreview(t *testing.T) {
+	rid1 := id.RoomID("!r1:example.org")
+	rid2 := id.RoomID("!r2:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid1] = &state.Room{
+			ID:               rid1,
+			Name:             "General",
+			Abbr:             "GE",
+			Preview:          state.MessagePreview{Kind: state.PreviewText, SenderName: "Alice", Text: "See you at 5pm"},
+			SortingTimestamp: time.Now(),
+		}
+		s.Rooms[rid2] = &state.Room{
+			ID:               rid2,
+			Name:             "Other",
+			Abbr:             "OT",
+			Preview:          state.MessagePreview{Kind: state.PreviewText, SenderName: "Bob", Text: "Hello"},
+			SortingTimestamp: time.Now().Add(-time.Second),
+		}
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid1)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640))
+	app.Advance(0)
+
+	a.composer.text.Set("**Half** written\nreply")
+	app.Advance(0)
+	if len(app.Query("text:Alice: See you at 5pm")) != 1 {
+		t.Fatal("the open room's row should keep its last message while its composer shows the draft")
+	}
+
+	a.selectRoom(rid2)
+	app.Advance(0)
+	if len(app.Query("text:[Draft] Half written reply")) != 1 {
+		t.Fatal("expected the left room's row to show its draft")
+	}
+	if len(app.Query("text:Alice: See you at 5pm")) != 0 {
+		t.Fatal("the draft should take the place of the last message")
+	}
+	if len(app.Query("text:Bob: Hello")) != 1 {
+		t.Fatal("a room without a draft should keep its last message")
+	}
+
+	a.selectRoom(rid1)
+	app.Advance(0)
+	if got := a.composer.text.GetUntracked(); got != "**Half** written\nreply" {
+		t.Fatalf("composer text = %q, want the restored draft", got)
+	}
+	if len(app.Query("text:[Draft] Half written reply")) != 0 || len(app.Query("text:Alice: See you at 5pm")) != 1 {
+		t.Fatal("the reopened room's row should show its last message again")
+	}
+
+	a.composer.text.Set("   ")
+	a.selectRoom(rid2)
+	app.Advance(0)
+	if len(app.Query("text:Alice: See you at 5pm")) != 1 {
+		t.Fatal("a blank draft should not replace the last message")
+	}
+}
+
 func TestRoomContextMenuLeaveRoom(t *testing.T) {
 	rid := id.RoomID("!favtest:example.org")
 	st := state.NewStore()
