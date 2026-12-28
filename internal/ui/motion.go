@@ -45,6 +45,22 @@ func motionTransitionBg() core.Transition {
 	}
 }
 
+func motionTransitionBgOpacity() core.Transition {
+	return core.Transition{
+		Duration:   motionMicro,
+		Easing:     snappyCurve,
+		Properties: core.TransitionBackground | core.TransitionOpacity,
+	}
+}
+
+func motionTransitionSwipeIndicator() core.Transition {
+	return core.Transition{
+		Duration:   motionMicro,
+		Easing:     snappyCurve,
+		Properties: core.TransitionBackground | core.TransitionTransform,
+	}
+}
+
 func motionTransitionPopover() core.Transition {
 	return core.Transition{
 		Duration:   motionPopover,
@@ -65,7 +81,7 @@ func motionTransitionDataBar() core.Transition {
 	return core.Transition{
 		Duration:   motionDataBar,
 		Easing:     snappyCurve,
-		Properties: core.TransitionLayout,
+		Properties: core.TransitionLayout | core.TransitionBackground,
 	}
 }
 

@@ -133,6 +133,7 @@ func (a *App) spaceRailActionButtons(cx *core.Scope) core.Node {
 					Cursor:         core.CursorPointer,
 					Hover:          &core.Style{Background: p.Hover},
 					Active:         &core.Style{Background: p.Active},
+					Transition:     motionTransitionBg(),
 				}
 			},
 			Children: []core.Node{
@@ -281,6 +282,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 						JustifyContent: core.JustifyCenter,
 						Position:       core.Relative,
 						Cursor:         core.CursorPointer,
+						Transition:     motionTransitionBgOpacity(),
 					}
 					if !active {
 						if sp.Kind == state.SpaceMatrix {

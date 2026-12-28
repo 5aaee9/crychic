@@ -5,6 +5,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -135,13 +136,15 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8), Padding: core.Edges{Left: uiPt(4), Right: uiPt(4)}, FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					core.View{
+						TestID: "composer-voice-dot",
 						StyleFunc: func() core.Style {
 							p := a.roles()
-							c := p.TextFaint
+							st := core.Style{Width: core.Pt(uiPt(8)), Height: core.Pt(uiPt(8)), CornerRadius: uiPt(999), Background: p.TextFaint}
 							if phase() == voiceRecording {
-								c = p.Danger
+								st.Background = p.Danger
+								st.Animation = core.KeyframeAnimation{Keyframes: core.KeyframesPulse, Duration: 1200 * time.Millisecond, FrameRate: motionPulseFPS}
 							}
-							return core.Style{Width: core.Pt(uiPt(8)), Height: core.Pt(uiPt(8)), CornerRadius: uiPt(999), Background: c}
+							return st
 						},
 					},
 					core.Text{

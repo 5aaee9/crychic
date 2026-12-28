@@ -250,6 +250,7 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 				Padding:    core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(7), Bottom: uiPt(7)},
 				Gap:        uiPt(8),
 				Hover:      &core.Style{Background: a.roles().Hover},
+				Transition: motionTransitionBg(),
 			}
 		},
 		Children: children,
@@ -325,6 +326,7 @@ func (a *App) adwActionRowWithPrefixFunc(cx *core.Scope, prefix core.Node, title
 			if onPress != nil {
 				st.Cursor = core.CursorPointer
 				st.Hover = &core.Style{Background: a.roles().Hover}
+				st.Transition = motionTransitionBg()
 			}
 			return st
 		},
@@ -357,6 +359,7 @@ func (a *App) adwMonoActionRowFunc(cx *core.Scope, title func() string, subtitle
 			if onPress != nil {
 				st.Cursor = core.CursorPointer
 				st.Hover = &core.Style{Background: a.roles().Hover}
+				st.Transition = motionTransitionBg()
 			}
 			return st
 		},

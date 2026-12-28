@@ -228,28 +228,39 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 										},
 									},
 								},
-								// The bar track stays in place while results are hidden.
+								// The bar track and fill stay mounted at 0% width while results are
+								// hidden so first-vote reveals grow smoothly from zero.
 								core.View{
 									StyleFunc: func() core.Style {
-										st := core.Style{Height: core.Pt(uiPt(4)), CornerRadius: uiPt(2), Overflow: core.Hidden}
+										st := core.Style{
+											Height:       core.Pt(uiPt(4)),
+											CornerRadius: uiPt(2),
+											Overflow:     core.Hidden,
+											Transition:   motionTransitionBg(),
+										}
 										if resultsShown() {
 											st.Background = a.roles().FillStrong
 										}
 										return st
 									},
 									Children: []core.Node{
-										core.Show{
-											When: resultsShown,
-											Then: func(*core.Scope) core.Node {
-												return core.View{
-													StyleFunc: func() core.Style {
-														p := a.roles()
-														fill := p.TextFaint
-														if highlighted() {
-															fill = p.Accent
-														}
-														return core.Style{Width: core.Pct(float32(100 * share())), Height: core.Pct(100), CornerRadius: uiPt(2), Background: fill}
-													},
+										core.View{
+											StyleFunc: func() core.Style {
+												p := a.roles()
+												fill := p.TextFaint
+												if highlighted() {
+													fill = p.Accent
+												}
+												width := float32(0)
+												if resultsShown() {
+													width = float32(100 * share())
+												}
+												return core.Style{
+													Width:        core.Pct(width),
+													Height:       core.Pct(100),
+													CornerRadius: uiPt(2),
+													Background:   fill,
+													Transition:   motionTransitionDataBar(),
 												}
 											},
 										},

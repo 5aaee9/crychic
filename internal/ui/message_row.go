@@ -1214,6 +1214,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									BorderWidth:  1,
 									BorderColor:  p.Border,
 									Hover:        &core.Style{Opacity: core.Alpha(0.88)},
+									Transition:   motionTransitionBgOpacity(),
 								}
 							},
 							Children: []core.Node{
@@ -3008,6 +3009,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										JustifyContent: core.JustifyCenter,
 										Opacity:        core.Alpha(prog),
 										Transform:      core.Transform{Scale: scale},
+										Transition:     motionTransitionSwipeIndicator(),
 									}
 								},
 								Children: []core.Node{
