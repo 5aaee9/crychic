@@ -11,28 +11,16 @@ import (
 	"strings"
 
 	"github.com/tidwall/gjson"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/msc"
 )
 
-// The m.call application from MSC4196 runs in a single slot per room.
-const (
-	ApplicationCall = "m.call"
-	// SpecSlot is the slot ID MSC4196 gives the m.call application.
-	SpecSlot = "m.call#room"
-	// ElementSlot is the slot ID matrix-js-sdk uses instead, which is only read.
-	// compat(element-call)
-	ElementSlot = "m.call#ROOM"
-
-	IntentAudio = "m.audio"
-	IntentVideo = "m.video"
-
-	SlotOpen   = "open"
-	SlotClosed = "closed"
-	Joined     = "join"
-	Left       = "leave"
-)
+// ElementSlot is the slot ID matrix-js-sdk uses instead of
+// event.RTCCallSlotID, which is only read.
+// compat(element-call)
+const ElementSlot = "m.call#ROOM"
 
 // Types are the event and to-device types of one MatrixRTC dialect.
 type Types struct {
@@ -51,7 +39,7 @@ var (
 )
 
 // IsCallSlot reports either spelling of the m.call slot (see ElementSlot).
-func IsCallSlot(s string) bool { return s == ElementSlot || s == SpecSlot }
+func IsCallSlot(s string) bool { return s == ElementSlot || s == event.RTCCallSlotID }
 
 func IsSlot(t string) bool { return t == Stable.Slot || t == Unstable.Slot }
 func IsMember(t string) bool {
@@ -70,26 +58,9 @@ func IsSignaling(t string) bool {
 	return IsMember(t) || t == DeclineType
 }
 
-type Application struct {
-	Type         string   `json:"type"`
-	Intent       string   `json:"intent,omitempty"`
-	Capabilities []string `json:"capabilities,omitempty"`
-}
-
-type SlotEncryption struct {
-	Type string `json:"type"`
-}
-
-// Slot is the content of an m.rtc.slot state event.
-type Slot struct {
-	Status      string          `json:"status"`
-	Application *Application    `json:"application,omitempty"`
-	Encryption  *SlotEncryption `json:"encryption,omitempty"`
-}
-
-// OpenFor treats a slot whose encryption does not match the room as closed.
-func (c Slot) OpenFor(app string, roomEncrypted bool) bool {
-	if c.Status != SlotOpen || c.Application == nil || c.Application.Type != app {
+// SlotOpenFor treats a slot whose encryption does not match the room as closed.
+func SlotOpenFor(c event.RTCSlotEventContent, app string, roomEncrypted bool) bool {
+	if c.Status != event.RTCSlotOpen || c.Application == nil || c.Application.Type != app {
 		return false
 	}
 	if roomEncrypted {
@@ -99,8 +70,8 @@ func (c Slot) OpenFor(app string, roomEncrypted bool) bool {
 }
 
 type IdentityClaim struct {
-	ID         string `json:"id"`
-	Membership string `json:"membership"`
+	ID         string              `json:"id"`
+	Membership event.RTCMembership `json:"membership"`
 	// user_id and device_id are matrix-js-sdk additions that MatrixRTC does not define; they are only read.
 	UserID   id.UserID   `json:"user_id,omitempty"`
 	DeviceID id.DeviceID `json:"device_id,omitempty"`
@@ -119,19 +90,14 @@ type Transports struct {
 	CanSubscribe []string             `json:"can_subscribe,omitempty"`
 }
 
-type LeaveReason struct {
-	Code   string `json:"code"`
-	Reason string `json:"reason,omitempty"`
-}
-
 // Membership is the content of an m.rtc.member sticky event.
 type Membership struct {
-	LegacyTransports []PublishedTransport `json:"rtc_transports,omitempty"`
-	SlotID           string               `json:"slot_id"`
-	Member           IdentityClaim        `json:"member"`
-	Application      *Application         `json:"application,omitempty"`
-	Transports       *Transports          `json:"transports,omitempty"`
-	LeaveReason      *LeaveReason         `json:"leave_reason,omitempty"`
+	LegacyTransports []PublishedTransport  `json:"rtc_transports,omitempty"`
+	SlotID           string                `json:"slot_id"`
+	Member           IdentityClaim         `json:"member"`
+	Application      *event.RTCApplication `json:"application,omitempty"`
+	Transports       *Transports           `json:"transports,omitempty"`
+	LeaveReason      *event.RTCLeaveReason `json:"leave_reason,omitempty"`
 	// StickyKey is also read under MSC4354's unstable name, which matrix-js-sdk writes.
 	StickyKey string `json:"sticky_key"`
 }
@@ -166,14 +132,14 @@ func ParseMember(raw jsontext.Value) (Membership, bool) {
 		}
 		c.Transports = &Transports{Published: c.LegacyTransports, CanSubscribe: []string{LiveKitLegacy}}
 		if c.Member.Membership == "" && c.Application != nil {
-			c.Member.Membership = Joined
+			c.Member.Membership = event.RTCMembershipJoin
 		}
 	}
 
 	switch c.Member.Membership {
-	case Joined:
+	case event.RTCMembershipJoin:
 		return c, c.Application != nil && c.Application.Type != ""
-	case Left:
+	case event.RTCMembershipLeave:
 		return c, true
 	}
 	return c, false
@@ -314,8 +280,8 @@ func Join(slotID, memberID string, deviceID id.DeviceID, url, server string, ful
 	}
 	return Membership{
 		SlotID:      slotID,
-		Member:      IdentityClaim{ID: memberID, Membership: Joined},
-		Application: &Application{Type: ApplicationCall, Intent: IntentAudio, Capabilities: []string{msc.RenderAudio.WriteForm(), msc.RenderVideo.WriteForm()}},
+		Member:      IdentityClaim{ID: memberID, Membership: event.RTCMembershipJoin},
+		Application: &event.RTCApplication{Type: event.RTCApplicationCall, Intent: event.RTCIntentAudio, Capabilities: []string{msc.RenderAudio.WriteForm(), msc.RenderVideo.WriteForm()}},
 		Transports:  t,
 		StickyKey:   memberID,
 	}
@@ -324,8 +290,8 @@ func Join(slotID, memberID string, deviceID id.DeviceID, url, server string, ful
 func Leave(slotID, memberID, code string) Membership {
 	return Membership{
 		SlotID:      slotID,
-		Member:      IdentityClaim{ID: memberID, Membership: Left},
-		LeaveReason: &LeaveReason{Code: code},
+		Member:      IdentityClaim{ID: memberID, Membership: event.RTCMembershipLeave},
+		LeaveReason: &event.RTCLeaveReason{Code: code},
 		StickyKey:   memberID,
 	}
 }

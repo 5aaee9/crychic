@@ -24,7 +24,7 @@ func inviteEvent(evtID id.EventID, sender id.UserID, sent time.Time, mentions ev
 }
 
 func declineEvent(evtID id.EventID, sender id.UserID, invite id.EventID, sent time.Time) sticky.Event {
-	raw, _ := json.Marshal(rtcwire.Decline{RelatesTo: event.RelatesTo{Type: event.RelReference, EventID: invite}, StickyKey: string(invite)})
+	raw, _ := json.Marshal(event.RTCDeclineEventContent{RelatesTo: event.RelatesTo{Type: event.RelReference, EventID: invite}, StickyKey: string(invite)})
 	return sticky.Event{EventID: evtID, Sender: sender, Type: rtcwire.DeclineType, StickyKey: string(invite), Content: raw, Timestamp: sent, Duration: callInviteSticky}
 }
 
@@ -47,18 +47,18 @@ func TestIncomingInvite(t *testing.T) {
 	if _, ok := acts(t0.Add(time.Second), invite, declineEvent("$d", me, "$i", t0.Add(time.Second))).incomingInvite(me, noRoom); ok {
 		t.Fatal("declined invite active")
 	}
-	if _, ok := acts(t0.Add(time.Second), invite, callMemberEvent("$j", me, "m", rtcwire.Joined, t0, false)).incomingInvite(me, noRoom); ok {
+	if _, ok := acts(t0.Add(time.Second), invite, callMemberEvent("$j", me, "m", event.RTCMembershipJoin, t0, false)).incomingInvite(me, noRoom); ok {
 		t.Fatal("joined user still invited")
 	}
 	// A leave from before the invite does not count as acting on it.
-	if _, ok := acts(t0.Add(time.Second), invite, callMemberEvent("$l", me, "m", rtcwire.Left, t0.Add(-time.Minute), false)).incomingInvite(me, noRoom); !ok {
+	if _, ok := acts(t0.Add(time.Second), invite, callMemberEvent("$l", me, "m", event.RTCMembershipLeave, t0.Add(-time.Minute), false)).incomingInvite(me, noRoom); !ok {
 		t.Fatal("earlier leave cancelled the invite")
 	}
 	// Sender leaving at or after the invite dismisses it unless another device stays joined.
-	if _, ok := acts(t0.Add(time.Second), invite, callMemberEvent("$sl", bob, "b1", rtcwire.Left, t0, false)).incomingInvite(me, noRoom); ok {
+	if _, ok := acts(t0.Add(time.Second), invite, callMemberEvent("$sl", bob, "b1", event.RTCMembershipLeave, t0, false)).incomingInvite(me, noRoom); ok {
 		t.Fatal("sender hangup kept invite active")
 	}
-	if _, ok := acts(t0.Add(time.Second), invite, callMemberEvent("$sl", bob, "b1", rtcwire.Left, t0.Add(time.Second), false), callMemberEvent("$sj", bob, "b2", rtcwire.Joined, t0, false)).incomingInvite(me, noRoom); !ok {
+	if _, ok := acts(t0.Add(time.Second), invite, callMemberEvent("$sl", bob, "b1", event.RTCMembershipLeave, t0.Add(time.Second), false), callMemberEvent("$sj", bob, "b2", event.RTCMembershipJoin, t0, false)).incomingInvite(me, noRoom); !ok {
 		t.Fatal("sender second joined device dismissed invite")
 	}
 	if _, ok := acts(t0.Add(time.Second), invite).incomingInvite(bob, noRoom); ok {
@@ -94,11 +94,11 @@ func TestOutgoingInvite(t *testing.T) {
 	if ringing, declined := acts(invite, declineEvent("$d", bob, "$i", t0)).outgoingInvite(me); ringing || !slices.Equal(declined, []id.UserID{bob}) {
 		t.Fatalf("declined: %v %v", ringing, declined)
 	}
-	if ringing, _ := acts(invite, callMemberEvent("$j", bob, "b", rtcwire.Joined, t0, false)).outgoingInvite(me); ringing {
+	if ringing, _ := acts(invite, callMemberEvent("$j", bob, "b", event.RTCMembershipJoin, t0, false)).outgoingInvite(me); ringing {
 		t.Fatal("still ringing after answer")
 	}
 	room := inviteEvent("$r", me, t0, event.Mentions{Room: true})
-	if ringing, _ := acts(room, callMemberEvent("$j", bob, "b", rtcwire.Joined, t0, false)).outgoingInvite(me); ringing {
+	if ringing, _ := acts(room, callMemberEvent("$j", bob, "b", event.RTCMembershipJoin, t0, false)).outgoingInvite(me); ringing {
 		t.Fatal("room invite still ringing after someone joined")
 	}
 }

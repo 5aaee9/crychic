@@ -60,7 +60,7 @@ func collectRTCActs(cur map[sticky.MapKey]sticky.Event, now time.Time, slotID st
 			if !ok || c.SlotID != slotID {
 				continue
 			}
-			if c.Member.Membership == rtcwire.Joined {
+			if c.Member.Membership == event.RTCMembershipJoin {
 				acts.joined[e.Sender] = true
 			} else if e.Timestamp.After(acts.leftAt[e.Sender]) {
 				acts.leftAt[e.Sender] = e.Timestamp

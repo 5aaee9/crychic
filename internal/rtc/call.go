@@ -20,6 +20,7 @@ import (
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
 	"github.com/rs/zerolog"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix/calls"
@@ -237,7 +238,7 @@ func (c *Controller) Leave() {
 	c.call = nil
 	c.mu.Unlock()
 	if k != nil {
-		k.teardown(calls.LeaveReasonLeave)
+		k.teardown(event.RTCLeaveCodeLeave)
 	}
 	c.update(func(st *state.ActiveCall) { *st = state.ActiveCall{} })
 }
@@ -796,7 +797,7 @@ func (k *call) syncState(full bool) {
 	k.removeVideo(func(v *videoFeed) bool { return v.MemberID != "" && v.track != nil && k.videoMember(v) == "" })
 	if endAlone {
 		k.log().Info().Stringer("room_id", k.roomID).Msg("Leaving the direct call: everyone else left")
-		go k.end(calls.LeaveReasonLeave)
+		go k.end(event.RTCLeaveCodeLeave)
 		return
 	}
 	if joined {
@@ -1332,10 +1333,10 @@ func (k *call) statusLoop() {
 		case <-k.ctx.Done():
 			return
 		case <-k.session.SlotClosed:
-			k.end(calls.LeaveReasonSlotClosed)
+			k.end(event.RTCLeaveCodeSlotClosed)
 			return
 		case <-k.session.LoggedOut:
-			k.end(calls.LeaveReasonLeave)
+			k.end(event.RTCLeaveCodeLeave)
 			return
 		case now := <-t.C:
 			eng := k.engine()

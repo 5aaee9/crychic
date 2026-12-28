@@ -146,7 +146,7 @@ func TestStickyMembersNeedASlotStateEvent(t *testing.T) {
 		}
 	}
 	setState("$m1", "@a:x", event.StateMember, "@a:x", `{"membership":"join"}`)
-	join := callMemberEvent("$sticky", "@a:x", "m1", rtcwire.Joined, now, false)
+	join := callMemberEvent("$sticky", "@a:x", "m1", event.RTCMembershipJoin, now, false)
 
 	// MatrixRTC counts a member as left while no slot is open for it.
 	slot, members := s.roomCallSlot(ctx, room, false, []sticky.Event{join})

@@ -20,16 +20,16 @@ import (
 
 func TestSlotOpenFor(t *testing.T) {
 	t.Parallel()
-	open := rtcwire.Slot{Status: rtcwire.SlotOpen, Application: &rtcwire.Application{Type: rtcwire.ApplicationCall}}
+	open := event.RTCSlotEventContent{Status: event.RTCSlotOpen, Application: &event.RTCApplication{Type: event.RTCApplicationCall}}
 	enc := open
-	enc.Encryption = &rtcwire.SlotEncryption{Type: "org.matrix.msc4143.per_member"}
-	if !open.OpenFor(rtcwire.ApplicationCall, false) || open.OpenFor(rtcwire.ApplicationCall, true) {
+	enc.Encryption = &event.RTCEncryption{Type: "org.matrix.msc4143.per_member"}
+	if !rtcwire.SlotOpenFor(open, event.RTCApplicationCall, false) || rtcwire.SlotOpenFor(open, event.RTCApplicationCall, true) {
 		t.Error("unencrypted slot")
 	}
-	if !enc.OpenFor(rtcwire.ApplicationCall, true) || enc.OpenFor(rtcwire.ApplicationCall, false) {
+	if !rtcwire.SlotOpenFor(enc, event.RTCApplicationCall, true) || rtcwire.SlotOpenFor(enc, event.RTCApplicationCall, false) {
 		t.Error("encrypted slot")
 	}
-	if (rtcwire.Slot{Status: rtcwire.SlotClosed, Application: open.Application}).OpenFor(rtcwire.ApplicationCall, false) {
+	if rtcwire.SlotOpenFor(event.RTCSlotEventContent{Status: event.RTCSlotClosed, Application: open.Application}, event.RTCApplicationCall, false) {
 		t.Error("closed slot")
 	}
 }

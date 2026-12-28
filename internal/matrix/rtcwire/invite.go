@@ -78,21 +78,15 @@ func ParseInvite(raw jsontext.Value) (Invite, bool) {
 	return Invite(c), c.StickyKey == "" || c.StickyKey == c.SlotID
 }
 
-// Decline is the content of an MSC4075 decline.
-type Decline struct {
-	RelatesTo event.RelatesTo `json:"m.relates_to"`
-	StickyKey string          `json:"sticky_key"`
-}
-
-func NewDecline(eventID id.EventID) Decline {
-	return Decline{
+func NewDecline(eventID id.EventID) event.RTCDeclineEventContent {
+	return event.RTCDeclineEventContent{
 		RelatesTo: event.RelatesTo{Type: event.RelReference, EventID: eventID},
 		StickyKey: string(eventID),
 	}
 }
 
-func ParseDecline(raw jsontext.Value) (Decline, bool) {
-	var c Decline
+func ParseDecline(raw jsontext.Value) (event.RTCDeclineEventContent, bool) {
+	var c event.RTCDeclineEventContent
 	if json.Unmarshal(raw, &c) != nil || c.RelatesTo.Type != event.RelReference || c.RelatesTo.EventID == "" || !normalizeNotificationKey(&c.StickyKey, unstableStickyKey(raw)) {
 		return c, false
 	}

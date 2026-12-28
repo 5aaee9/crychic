@@ -7,15 +7,16 @@ import (
 	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"maunium.net/go/mautrix/event"
 	"testing"
+
+	"maunium.net/go/mautrix/event"
 )
 
 func TestElementSticky2025(t *testing.T) {
 	// matrix-rust-rtc compat/element_call.rs LEGACY_JOIN
 	c, ok := ParseMember([]byte(`{"application":{"type":"m.call","m.call.intent":"video"},"slot_id":"m.call#ROOM","rtc_transports":[{"type":"livekit","url":"wss://mrtc.example.io"}],"member":{"device_id":"D","user_id":"@alice:example.io","id":"a"},"versions":[],"msc4354_sticky_key":"a"}`))
 	tr, found := c.LiveKitTransport()
-	if !ok || !found || tr.URL != "wss://mrtc.example.io" || !c.CanSubscribeLiveKit() || c.Member.Membership != Joined {
+	if !ok || !found || tr.URL != "wss://mrtc.example.io" || !c.CanSubscribeLiveKit() || c.Member.Membership != event.RTCMembershipJoin {
 		t.Fatalf("legacy join: %+v", c)
 	}
 }
@@ -46,7 +47,7 @@ func TestElementCallMember(t *testing.T) {
 }
 
 func TestJoinWritesOnlyMatrixRTC(t *testing.T) {
-	raw, err := json.Marshal(Join(SpecSlot, "m", "DEV", "wss://sfu", "", false))
+	raw, err := json.Marshal(Join(event.RTCCallSlotID, "m", "DEV", "wss://sfu", "", false))
 	if err != nil {
 		t.Fatal(err)
 	}

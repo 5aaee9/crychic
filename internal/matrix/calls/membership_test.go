@@ -32,15 +32,15 @@ type fakeSignaler struct {
 }
 
 func (f *fakeSignaler) sendMember(_ context.Context, _ id.RoomID, c rtcwire.Membership) error {
-	f.log = append(f.log, "member "+c.Member.Membership)
-	if c.Member.Membership == rtcwire.Left && c.Member.ID != "m1" {
+	f.log = append(f.log, "member "+string(c.Member.Membership))
+	if c.Member.Membership == event.RTCMembershipLeave && c.Member.ID != "m1" {
 		f.log[len(f.log)-1] += " " + c.Member.ID
 		if f.leaveFails[c.Member.ID] {
 			return errors.New("offline")
 		}
 		return nil
 	}
-	if c.Member.Membership == rtcwire.Left {
+	if c.Member.Membership == event.RTCMembershipLeave {
 		return f.sendErr
 	}
 	return nil
@@ -78,7 +78,7 @@ func TestCallMembershipDelegated(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.tickLocked(t.Context())
-	if err := c.Leave(t.Context(), LeaveReasonLeave); err != nil {
+	if err := c.Leave(t.Context(), event.RTCLeaveCodeLeave); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"schedule delayed_leave 1h0m0s", "delegate d1", "member join", "member leave", "cancel d1"}
@@ -138,7 +138,7 @@ func TestCallMembershipWithoutDelayedEvents(t *testing.T) {
 	c.tickLocked(t.Context())
 	now = now.Add(callMemberSticky - callMemberRenewEarly)
 	c.tickLocked(t.Context())
-	if err := c.Leave(t.Context(), LeaveReasonLeave); err != nil {
+	if err := c.Leave(t.Context(), event.RTCLeaveCodeLeave); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{"member join", "member join", "member leave"}
@@ -153,7 +153,7 @@ func TestCallLeaveFallsBackToDelayedLeave(t *testing.T) {
 	sig := &fakeSignaler{sendErr: errors.New("offline")}
 	c := newTestCall(sig, CallSFU{URL: "wss://remote", ServerName: "o"}, &now)
 	_ = c.announceLocked(t.Context())
-	if err := c.Leave(t.Context(), LeaveReasonLeave); err == nil {
+	if err := c.Leave(t.Context(), event.RTCLeaveCodeLeave); err == nil {
 		t.Fatal("leave error swallowed")
 	}
 	if got := sig.log[len(sig.log)-1]; got != "send d1" {
@@ -216,13 +216,13 @@ func mustJSON(t *testing.T, v any) []byte {
 
 func TestCallMemberContent(t *testing.T) {
 	t.Parallel()
-	c := &CallSession{slot: callSlotState{id: rtcwire.SpecSlot}, MemberID: "m1", SFU: CallSFU{URL: "wss://sfu", ServerName: "o.example"}}
+	c := &CallSession{slot: callSlotState{id: event.RTCCallSlotID}, MemberID: "m1", SFU: CallSFU{URL: "wss://sfu", ServerName: "o.example"}}
 	j := c.joinContent()
-	if _, ok := rtcwire.ParseMember(mustJSON(t, j)); !ok || j.SlotID != rtcwire.SpecSlot || j.Transports.Published[0].ServerName != "o.example" {
+	if _, ok := rtcwire.ParseMember(mustJSON(t, j)); !ok || j.SlotID != event.RTCCallSlotID || j.Transports.Published[0].ServerName != "o.example" {
 		t.Fatalf("join content invalid: %+v", j)
 	}
-	l := c.leaveContent(LeaveReasonDelayedLeave)
-	if p, ok := rtcwire.ParseMember(mustJSON(t, l)); !ok || p.SlotID != j.SlotID || p.Member.Membership != rtcwire.Left || p.LeaveReason.Code != "delayed_leave" {
+	l := c.leaveContent(event.RTCLeaveCodeDelayedLeave)
+	if p, ok := rtcwire.ParseMember(mustJSON(t, l)); !ok || p.SlotID != j.SlotID || p.Member.Membership != event.RTCMembershipLeave || p.LeaveReason.Code != "delayed_leave" {
 		t.Fatalf("leave content invalid: %+v", l)
 	}
 	if got := memberSFU("@bob:b.example", rtcwire.PublishedTransport{URL: "wss://b"}); got.ServerName != "b.example" {

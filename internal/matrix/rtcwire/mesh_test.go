@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"crychic/internal/msc"
+
+	"maunium.net/go/mautrix/event"
 )
 
 func TestFullMeshMember(t *testing.T) {
@@ -36,7 +38,7 @@ func TestFullMeshMember(t *testing.T) {
 }
 
 func TestJoinTransports(t *testing.T) {
-	both := Join(SpecSlot, "m", "DEV", "wss://sfu", "x", true)
+	both := Join(event.RTCCallSlotID, "m", "DEV", "wss://sfu", "x", true)
 	raw, err := json.Marshal(both)
 	if err != nil {
 		t.Fatal(err)
@@ -51,11 +53,11 @@ func TestJoinTransports(t *testing.T) {
 		t.Fatalf("published %q, want the unstable type", got)
 	}
 
-	meshOnly := Join(SpecSlot, "m", "DEV", "", "", true)
+	meshOnly := Join(event.RTCCallSlotID, "m", "DEV", "", "", true)
 	if len(meshOnly.Transports.Published) != 1 || !IsFullMesh(meshOnly.Transports.Published[0].Type) {
 		t.Fatalf("mesh only: %+v", meshOnly.Transports)
 	}
-	sfuOnly := Join(SpecSlot, "m", "DEV", "wss://sfu", "x", false)
+	sfuOnly := Join(event.RTCCallSlotID, "m", "DEV", "wss://sfu", "x", false)
 	if _, mesh := sfuOnly.FullMeshDevice(); mesh || sfuOnly.CanSubscribeFullMesh() {
 		t.Fatalf("SFU only advertises full mesh: %+v", sfuOnly.Transports)
 	}

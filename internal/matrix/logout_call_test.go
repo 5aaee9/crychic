@@ -118,7 +118,7 @@ func joinTestCall(t *testing.T, s *Service, server string) *calls.CallSession {
 	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id) VALUES ($1)", room); err != nil {
 		t.Fatal(err)
 	}
-	key := rtcwire.SpecSlot
+	key := event.RTCCallSlotID
 	row, err := db.Event.Upsert(ctx, &database.Event{
 		RoomID: room, ID: "$slot", Sender: "@a:example.org", Type: rtcwire.Stable.Slot, StateKey: &key,
 		Timestamp: jsontime.UM(time.Now()), Content: []byte(`{"status":"open","application":{"type":"m.call"}}`), Unsigned: []byte("{}"),

@@ -111,11 +111,8 @@ type CallSession struct {
 	done         chan struct{}
 }
 
-// Leave reason codes from MatrixRTC and MSC4196.
+// Leave reason codes from MSC4196, beside MatrixRTC's event.RTCLeaveCode*.
 const (
-	LeaveReasonLeave          = "leave"
-	LeaveReasonDelayedLeave   = "delayed_leave"
-	LeaveReasonSlotClosed     = "slot_closed"
 	LeaveReasonTransportError = "transport_error"
 	LeaveReasonMediaError     = "media_error"
 )
@@ -123,7 +120,7 @@ const (
 func (c *CallSession) joinContent() rtcwire.Membership {
 	m := rtcwire.Join(c.slot.id, c.MemberID, c.DeviceID, c.SFU.URL, c.SFU.ServerName, c.FullMesh)
 	if c.video {
-		m.Application.Intent = rtcwire.IntentVideo
+		m.Application.Intent = event.RTCIntentVideo
 	}
 	return m
 }
@@ -161,7 +158,7 @@ func (c *CallSession) armLeave(ctx context.Context) error {
 		if c.maxDelay > 0 {
 			delay = min(delay, c.maxDelay)
 		}
-		delayID, err := c.sig.scheduleLeave(ctx, c.RoomID, c.leaveContent(LeaveReasonDelayedLeave), delay)
+		delayID, err := c.sig.scheduleLeave(ctx, c.RoomID, c.leaveContent(event.RTCLeaveCodeDelayedLeave), delay)
 		if err != nil {
 			return err
 		}
@@ -176,7 +173,7 @@ func (c *CallSession) armLeave(ctx context.Context) error {
 	if c.maxDelay > 0 {
 		delay = min(delay, c.maxDelay)
 	}
-	delayID, err := c.sig.scheduleLeave(ctx, c.RoomID, c.leaveContent(LeaveReasonDelayedLeave), delay)
+	delayID, err := c.sig.scheduleLeave(ctx, c.RoomID, c.leaveContent(event.RTCLeaveCodeDelayedLeave), delay)
 	if err != nil {
 		return err
 	}
@@ -219,7 +216,7 @@ func (c *CallSession) announceLocked(ctx context.Context) error {
 // leaveSupersededLocked ends this device's earlier memberships, keeping the ones that failed for the next tick.
 func (c *CallSession) leaveSupersededLocked(ctx context.Context) {
 	c.superseded = slices.DeleteFunc(c.superseded, func(memberID string) bool {
-		return c.sig.sendMember(ctx, c.RoomID, rtcwire.Leave(c.slot.id, memberID, LeaveReasonDelayedLeave)) == nil
+		return c.sig.sendMember(ctx, c.RoomID, rtcwire.Leave(c.slot.id, memberID, event.RTCLeaveCodeDelayedLeave)) == nil
 	})
 }
 
@@ -417,7 +414,7 @@ func (s *Calls) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, route 
 		}
 	}
 	if !slot.open {
-		slot = callSlotState{id: rtcwire.SpecSlot, eventType: rtcwire.Stable.Slot, exists: true, open: true}
+		slot = callSlotState{id: event.RTCCallSlotID, eventType: rtcwire.Stable.Slot, exists: true, open: true}
 		if err := s.openCallSlot(ctx, roomID, encrypted); err != nil {
 			return nil, err
 		}
@@ -499,7 +496,7 @@ const callTickTimeout = 10 * time.Second
 func (s *Calls) LeaveOnExit() {
 	ctx, cancel := context.WithTimeout(context.Background(), callLeaveOnExitTimeout)
 	defer cancel()
-	if err := s.EndCall(ctx, LeaveReasonLeave); err != nil {
+	if err := s.EndCall(ctx, event.RTCLeaveCodeLeave); err != nil {
 		s.log.Warn().Err(err).Msg("Failed to leave the call on exit")
 	}
 }
@@ -586,11 +583,11 @@ func (s *Calls) openCallSlot(ctx context.Context, roomID id.RoomID, encrypted bo
 	if !s.rooms.CanSend(ctx, roomID, s.SelfUserID(), slotType) {
 		return ErrCallsNotEnabled
 	}
-	content := rtcwire.Slot{Status: rtcwire.SlotOpen, Application: &rtcwire.Application{Type: rtcwire.ApplicationCall}}
+	content := event.RTCSlotEventContent{Status: event.RTCSlotOpen, Application: &event.RTCApplication{Type: event.RTCApplicationCall}}
 	if encrypted {
-		content.Encryption = &rtcwire.SlotEncryption{Type: types.PerMember}
+		content.Encryption = &event.RTCEncryption{Type: types.PerMember}
 	}
-	_, err := s.client().Client.SendStateEvent(ctx, roomID, slotType, rtcwire.SpecSlot, &content)
+	_, err := s.client().Client.SendStateEvent(ctx, roomID, slotType, event.RTCCallSlotID, &content)
 	return err
 }
 

@@ -639,9 +639,9 @@ func (s eventDecoder) convertStateEvent(ev *database.Event) *state.Message {
 		if !rtcwire.IsCallSlot(*ev.StateKey) {
 			return nil
 		}
-		var slot rtcwire.Slot
+		var slot event.RTCSlotEventContent
 		_ = json.Unmarshal(raw, &slot)
-		if slot.Status == rtcwire.SlotOpen && slot.Application != nil && slot.Application.Type == rtcwire.ApplicationCall {
+		if slot.Status == event.RTCSlotOpen && slot.Application != nil && slot.Application.Type == event.RTCApplicationCall {
 			kind = state.StatusCallsEnabled
 		} else {
 			kind = state.StatusCallsDisabled

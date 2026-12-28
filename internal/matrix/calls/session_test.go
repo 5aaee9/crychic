@@ -12,6 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -19,10 +20,10 @@ const stickyRoom = id.RoomID("!sticky:example.org")
 
 var stickyNow = time.UnixMilli(1_757_920_400_000)
 
-func callMemberEvent(evtID id.EventID, sender id.UserID, memberID, membership string, sent time.Time, encrypted bool) sticky.Event {
+func callMemberEvent(evtID id.EventID, sender id.UserID, memberID string, membership event.RTCMembership, sent time.Time, encrypted bool) sticky.Event {
 	c := rtcwire.Membership{SlotID: rtcwire.ElementSlot, Member: rtcwire.IdentityClaim{ID: memberID, Membership: membership}, StickyKey: memberID}
-	if membership == rtcwire.Joined {
-		c.Application = &rtcwire.Application{Type: rtcwire.ApplicationCall}
+	if membership == event.RTCMembershipJoin {
+		c.Application = &event.RTCApplication{Type: event.RTCApplicationCall}
 	}
 	raw, _ := json.Marshal(c)
 	return sticky.Event{
@@ -36,12 +37,12 @@ func TestJoinedCallMembers(t *testing.T) {
 	open := callSlotState{id: rtcwire.ElementSlot, exists: true, open: true}
 	everyone := func(id.UserID) bool { return true }
 	t0 := stickyNow
-	alice := callMemberEvent("$a", "@alice:x", "a1", rtcwire.Joined, t0, false)
-	bob := callMemberEvent("$b", "@bob:x", "b1", rtcwire.Joined, t0.Add(time.Second), false)
-	bobLeft := callMemberEvent("$c", "@bob:x", "b1", rtcwire.Left, t0.Add(2*time.Second), false)
+	alice := callMemberEvent("$a", "@alice:x", "a1", event.RTCMembershipJoin, t0, false)
+	bob := callMemberEvent("$b", "@bob:x", "b1", event.RTCMembershipJoin, t0.Add(time.Second), false)
+	bobLeft := callMemberEvent("$c", "@bob:x", "b1", event.RTCMembershipLeave, t0.Add(2*time.Second), false)
 
 	other := open
-	other.id = rtcwire.SpecSlot
+	other.id = event.RTCCallSlotID
 	if got := joinedCallMembers([]sticky.Event{alice}, other, false, everyone); len(got) != 0 {
 		t.Fatal("membership crossed slot boundary")
 	}
@@ -53,7 +54,7 @@ func TestJoinedCallMembers(t *testing.T) {
 		t.Fatalf("leave: %+v", got)
 	}
 	// A renewal replaces the earlier event for the same member ID.
-	renewed := callMemberEvent("$d", "@alice:x", "a1", rtcwire.Joined, t0.Add(30*time.Minute), false)
+	renewed := callMemberEvent("$d", "@alice:x", "a1", event.RTCMembershipJoin, t0.Add(30*time.Minute), false)
 	if got := joinedCallMembers([]sticky.Event{alice, renewed}, open, false, everyone); len(got) != 1 || got[0].Event.EventID != "$d" {
 		t.Fatalf("renew: %+v", got)
 	}

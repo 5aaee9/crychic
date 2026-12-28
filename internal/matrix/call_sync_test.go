@@ -28,10 +28,10 @@ import (
 	"crychic/internal/state"
 )
 
-func callMemberEvent(evtID id.EventID, sender id.UserID, memberID, membership string, sent time.Time, encrypted bool) sticky.Event {
+func callMemberEvent(evtID id.EventID, sender id.UserID, memberID string, membership event.RTCMembership, sent time.Time, encrypted bool) sticky.Event {
 	c := rtcwire.Membership{SlotID: rtcwire.ElementSlot, Member: rtcwire.IdentityClaim{ID: memberID, Membership: membership}, StickyKey: memberID}
-	if membership == rtcwire.Joined {
-		c.Application = &rtcwire.Application{Type: rtcwire.ApplicationCall}
+	if membership == event.RTCMembershipJoin {
+		c.Application = &event.RTCApplication{Type: event.RTCApplicationCall}
 	}
 	raw, _ := json.Marshal(c)
 	return sticky.Event{
@@ -112,7 +112,7 @@ func TestSyncAcceptsCallKeyWithItsMembership(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	join := callMemberEvent("$call", alice, "a1", rtcwire.Joined, now, true)
+	join := callMemberEvent("$call", alice, "a1", event.RTCMembershipJoin, now, true)
 	keyContent, err := json.Marshal(rtcwire.NewEncryptionKey(room, "a1", rtcwire.MediaKey{Key: base64.RawStdEncoding.EncodeToString(make([]byte, calls.CallKeyLength))}))
 	if err != nil {
 		t.Fatal(err)
@@ -183,7 +183,7 @@ func TestLoadRestoresStickyCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	openCallSlot(t, db, room, false)
-	join := callMemberEvent("$call", "@a:x", "a1", rtcwire.Joined, now.Add(-time.Minute), false)
+	join := callMemberEvent("$call", "@a:x", "a1", event.RTCMembershipJoin, now.Add(-time.Minute), false)
 	if _, err = db.Event.Upsert(ctx, &database.Event{
 		RoomID: room, ID: join.EventID, Sender: join.Sender, Type: join.Type, Timestamp: jsontime.UM(join.Timestamp),
 		Content: join.Content, Unsigned: []byte(`{"msc4354_sticky_duration_ttl_ms":3540000}`), StickyDuration: jsontime.MS(time.Hour),
@@ -208,7 +208,7 @@ func TestMemberJoinAdmitsEarlierStickyCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	openCallSlot(t, db, room, false)
-	join := callMemberEvent("$call", "@a:x", "a1", rtcwire.Joined, now.Add(-time.Minute), false)
+	join := callMemberEvent("$call", "@a:x", "a1", event.RTCMembershipJoin, now.Add(-time.Minute), false)
 	if _, err := db.Event.Upsert(ctx, &database.Event{
 		RoomID: room, ID: join.EventID, Sender: join.Sender, Type: join.Type, Timestamp: jsontime.UM(join.Timestamp),
 		Content: join.Content, Unsigned: []byte(`{"msc4354_sticky_duration_ttl_ms":3540000}`), StickyDuration: jsontime.MS(time.Hour),

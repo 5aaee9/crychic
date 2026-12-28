@@ -58,7 +58,7 @@ func joinedCallMembers(evts []sticky.Event, slot callSlotState, roomEncrypted bo
 			continue
 		}
 		c, ok := rtcwire.ParseMember(e.Content)
-		if !ok || c.Member.Membership != rtcwire.Joined || c.SlotID != slot.id || c.Application.Type != rtcwire.ApplicationCall {
+		if !ok || c.Member.Membership != event.RTCMembershipJoin || c.SlotID != slot.id || c.Application.Type != event.RTCApplicationCall {
 			continue
 		}
 		if (c.Member.UserID != "" && c.Member.UserID != e.Sender) || !inRoom(e.Sender) {
@@ -188,7 +188,7 @@ func (s *Calls) roomCallSlot(ctx context.Context, roomID id.RoomID, encrypted bo
 			selected, members = slot, joined
 		}
 	}
-	for _, slotID := range []string{rtcwire.ElementSlot, rtcwire.SpecSlot} {
+	for _, slotID := range []string{rtcwire.ElementSlot, event.RTCCallSlotID} {
 		if pinned && active.slot.id != slotID {
 			continue
 		}
@@ -200,9 +200,9 @@ func (s *Calls) roomCallSlot(ctx context.Context, roomID id.RoomID, encrypted bo
 			if err != nil || evt == nil {
 				continue
 			}
-			var content rtcwire.Slot
+			var content event.RTCSlotEventContent
 			slot := callSlotState{id: slotID, eventType: typ, exists: true}
-			slot.open = json.Unmarshal(evt.Content, &content) == nil && content.OpenFor(rtcwire.ApplicationCall, encrypted)
+			slot.open = json.Unmarshal(evt.Content, &content) == nil && rtcwire.SlotOpenFor(content, event.RTCApplicationCall, encrypted)
 			consider(slot, joinedCallMembers(evts, slot, encrypted, inRoom))
 			// Stable state supersedes its unstable spelling, including explicit closure.
 			break
@@ -401,7 +401,7 @@ func (s *Calls) publishIncomingCall(roomID id.RoomID, inv callInvite, ok bool) {
 		})
 		ok = ok && !muted && s.prefs().AcceptsNotification(string(roomID), in.IsDM)
 		for _, m := range s.rtc.get(roomID) {
-			if app := m.Content.Application; app != nil && app.Intent == rtcwire.IntentVideo {
+			if app := m.Content.Application; app != nil && app.Intent == event.RTCIntentVideo {
 				in.HasVideo = true
 				break
 			}

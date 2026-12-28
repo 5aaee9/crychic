@@ -103,11 +103,11 @@ func (s *Service) withCallSlot(initial []*event.Event, encrypted bool) []*event.
 	if api == calls.RTCUnsupported {
 		return initial
 	}
-	content := &rtcwire.Slot{Status: rtcwire.SlotOpen, Application: &rtcwire.Application{Type: rtcwire.ApplicationCall}}
+	content := &event.RTCSlotEventContent{Status: event.RTCSlotOpen, Application: &event.RTCApplication{Type: event.RTCApplicationCall}}
 	if encrypted {
-		content.Encryption = &rtcwire.SlotEncryption{Type: rtcwire.Stable.PerMember}
+		content.Encryption = &event.RTCEncryption{Type: rtcwire.Stable.PerMember}
 	}
-	return append(initial, stateEvent(event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType}, rtcwire.SpecSlot, content))
+	return append(initial, stateEvent(event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType}, event.RTCCallSlotID, content))
 }
 
 func stateEvent(typ event.Type, stateKey string, content any) *event.Event {
