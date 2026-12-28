@@ -28,3 +28,4 @@ Follow the [GNOME HIG](https://developer.gnome.org/hig/) and Libadwaita visual l
 - **Zero layout shift**: show loading in place (such as a spinner replacing a trailing chevron) and reserve space for inline errors.
 - **User input wins**: async updates (loading, pagination, incoming messages, read-position restore, auto-follow, focus changes) never override scrolling, dragging, reading, selecting, or typing. User input cancels conflicting automatic transitions.
 - **Stable scrolling**: never jump or stutter while loading. In virtualized lists, avoid `core.Dynamic` around rows; use memoized data sources with fine-grained cell bindings, stable row keys, and `OnLoadMoreAtStart` for older history.
+- **Unified motion**: follow the `crychic-motion` skill and reuse the shared curves, durations, and presets in `internal/ui/motion.go`.
