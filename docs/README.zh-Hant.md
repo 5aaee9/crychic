@@ -25,7 +25,7 @@
 [![Flatpak](https://img.shields.io/badge/Flatpak-454c5a?style=for-the-badge&logo=flatpak&logoColor=white)](install/flatpak.zh-Hant.md)
 [![AppImage](https://img.shields.io/badge/AppImage-454c5a?style=for-the-badge&logo=linux&logoColor=white)](install/linux.zh-Hant.md)
 [![macOS](https://img.shields.io/badge/macOS-454c5a?style=for-the-badge&logo=apple&logoColor=white)](install/macos.zh-Hant.md)
-[![Windows](https://img.shields.io/badge/Windows-454c5a?style=for-the-badge)](install/windows.zh-Hant.md)
+[![Windows](https://img.shields.io/badge/Windows-454c5a?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6bTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6bTEyLjYgMEgyNFYyNEgxMi42eiIvPjwvc3ZnPg%3D%3D)](install/windows.zh-Hant.md)
 [![Android](https://img.shields.io/badge/Android-454c5a?style=for-the-badge&logo=android&logoColor=white)](install/android.zh-Hant.md)
 [![iOS](https://img.shields.io/badge/iOS-454c5a?style=for-the-badge&logo=apple&logoColor=white)](install/ios.zh-Hant.md)
 

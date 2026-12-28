@@ -1,5 +1,7 @@
 # Windows
 
+![Windows](https://img.shields.io/badge/Windows-555?logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGVzbW9rZSIgZD0iTTAgMGgxMS40djExLjRIMHptMTIuNiAwSDI0djExLjRIMTIuNnpNMCAxMi42aDExLjRWMjRIMHptMTIuNiAwSDI0VjI0SDEyLjZ6Ii8%2BPC9zdmc%2B)
+
 从 [Releases](https://github.com/crychic-dev/crychic/releases) 下载。`<ver>` 为版本号，`<arch>` 为 `x86_64` 或 `aarch64`（ARM）。
 
 运行 `crychic-<ver>-windows-<arch>-setup.exe`。
