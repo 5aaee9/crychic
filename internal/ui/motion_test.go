@@ -4,9 +4,14 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"crychic/internal/config"
+	"crychic/internal/state"
 )
 
 func TestMotionPresetsDirectionAndRestraint(t *testing.T) {
@@ -52,6 +57,7 @@ func TestMotionTransitionsExplicitProperties(t *testing.T) {
 		{"popover", motionTransitionPopover(), core.TransitionOpacity | core.TransitionTransform},
 		{"suggest", motionTransitionSuggest(), core.TransitionOpacity | core.TransitionTransform},
 		{"data-bar", motionTransitionDataBar(), core.TransitionLayout | core.TransitionBackground},
+		{"floating-pill", motionTransitionFloatingPill(), core.TransitionBackground | core.TransitionBorder},
 	}
 	for _, tc := range cases {
 		if tc.tr.Duration <= 0 {
@@ -60,5 +66,67 @@ func TestMotionTransitionsExplicitProperties(t *testing.T) {
 		if tc.tr.Properties != tc.want {
 			t.Errorf("%s: Properties = %v, want %v", tc.name, tc.tr.Properties, tc.want)
 		}
+	}
+}
+
+func TestPresenceMotionSpecsAreInterruptSafe(t *testing.T) {
+	cases := []struct {
+		name        string
+		enter, exit core.MotionSpec
+	}{
+		{"toast", toastEnterMotion(), toastExitMotion()},
+		{"floating-pill", floatingPillEnterMotion(), floatingPillExitMotion()},
+		{"typing-strip", typingStripEnterMotion(), typingStripExitMotion()},
+	}
+	for _, tc := range cases {
+		if tc.enter.Timing.Duration <= 0 || tc.exit.Timing.Duration <= 0 {
+			t.Errorf("%s: durations = (%v, %v), want > 0", tc.name, tc.enter.Timing.Duration, tc.exit.Timing.Duration)
+		}
+		if tc.exit.Timing.Duration > tc.enter.Timing.Duration {
+			t.Errorf("%s: exit duration %v exceeds enter duration %v", tc.name, tc.exit.Timing.Duration, tc.enter.Timing.Duration)
+		}
+		for _, tr := range tc.enter.Tracks {
+			if len(tr.Stops) != 2 {
+				t.Errorf("%s: enter channel %v has %d stops, want 2", tc.name, tr.Channel, len(tr.Stops))
+			}
+		}
+		// Exit tracks use a single target stop so interrupting mid-entrance
+		// animates from the current value without snapping back to rest.
+		for _, tr := range tc.exit.Tracks {
+			if len(tr.Stops) != 1 {
+				t.Errorf("%s: exit channel %v has %d stops, want 1", tc.name, tr.Channel, len(tr.Stops))
+			}
+		}
+	}
+}
+
+func TestMobileSelectionHapticsForSwitchAndReaction(t *testing.T) {
+	st := loggedInStoreForI18nTest()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	var toggled bool
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.scopeMu.Lock()
+		a.rootCx = cx
+		a.scopeMu.Unlock()
+		checked := core.NewSignal(cx, false)
+		return a.adwSwitch(cx, func() string { return "Demo toggle" }, checked.Get, nil, func(v bool) {
+			toggled = v
+			checked.Set(v)
+		})
+	}, nsgotest.Size(390, 844), nsgotest.Environment(core.Environment{OS: core.OSAndroid, Locale: "en-US"}))
+
+	app.Press("label:Demo toggle")
+	app.Advance(0)
+	if !toggled {
+		t.Fatal("expected adwSwitch toggle to fire onChange")
+	}
+	app.Post(func() {
+		a.toggleMessageReaction(&state.Message{RoomID: "!r:example.org", EventID: "$e1"}, "👍")
+	})
+	app.Advance(0)
+
+	want := []core.Haptic{core.HapticSelection, core.HapticSelection}
+	if !slices.Equal(app.Haptics, want) {
+		t.Fatalf("haptics = %v, want %v", app.Haptics, want)
 	}
 }

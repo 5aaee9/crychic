@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/mobile"
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
@@ -132,6 +133,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 				if !changed {
 					return
 				}
+				mobile.PlayHaptic(cx, mobile.HapticSelection)
 				if next == nil {
 					next = []string{}
 				}

@@ -1526,11 +1526,18 @@ func (a *App) adwSwitch(cx *core.Scope, label func() string, checked, disabled f
 		}
 	})
 
+	handleChange := onChange
+	if onChange != nil {
+		handleChange = func(v bool) {
+			mobile.PlayHaptic(cx, mobile.HapticSelection)
+			onChange(v)
+		}
+	}
 	return base.Switch{
 		LabelFunc: label,
 		Checked:   checked,
 		Disabled:  disabled,
-		OnChange:  onChange,
+		OnChange:  handleChange,
 		HitSlop:   core.All(uiPt(6)),
 		StyleFunc: func() core.Style {
 			p := a.roles()

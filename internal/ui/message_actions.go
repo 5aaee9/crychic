@@ -13,6 +13,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/mobile"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
@@ -276,6 +277,12 @@ func (a *App) withPendingReactions(evt id.EventID, reactions []state.Reaction) [
 func (a *App) toggleMessageReaction(m *state.Message, key string) {
 	if m == nil || m.IsIgnored || key == "" || a.isReadOnlyRoom(m.RoomID) {
 		return
+	}
+	a.scopeMu.RLock()
+	rootCx := a.rootCx
+	a.scopeMu.RUnlock()
+	if rootCx != nil {
+		mobile.PlayHaptic(rootCx, mobile.HapticSelection)
 	}
 	if !messageHasOwnReaction(m, key) {
 		a.recordRecentReaction(key)
