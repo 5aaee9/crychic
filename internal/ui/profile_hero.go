@@ -420,21 +420,23 @@ func (a *App) profileBannerImage(cx *core.Scope, banner func() id.ContentURIStri
 		return core.View{Style: fill, Children: []core.Node{a.profileLogoWall(seed)}}
 	}
 	// Kept in memory like avatars, so a rebuilt card shows it at once.
-	pos := core.Style{Width: core.Pct(100), Height: core.Pct(100)}
+	pos := core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0)}
 	if bottom {
 		pos.ObjectPosition = core.ObjectPosition{Y: core.PositionAxis{Offset: core.Pct(100)}}
 	}
 	img := a.trackMediaFor(cx, nil, func() media.Ref {
 		return media.Ref{MXC: banner(), Use: media.Inline, Size: 1024}
 	}, nil)
+	// Keep the logo wall mounted underneath while an async banner fades in so
+	// switching from placeholder to photo never flashes the bare Card fill.
+	wallMounted := newRetainedMount(cx, func() bool { return !img.Shown() }, pictureFadeDuration)
 	return core.View{
 		Style: fill,
 		Children: []core.Node{
+			core.Show{When: wallMounted.Get, Then: wall},
 			img.View(mediaViewSpec{
-				Fit:         core.Cover,
-				Style:       pos,
-				Placeholder: wall,
-				Failed:      wall,
+				Fit:   core.Cover,
+				Style: pos,
 			}),
 		},
 	}

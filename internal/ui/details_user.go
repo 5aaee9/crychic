@@ -188,7 +188,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	ps := newProfileScroll(cx)
 	userBanner := core.NewSignal[id.ContentURIString](cx, "")
 	bannerUser := core.NewSignal[id.UserID](cx, "")
-	profilePending := core.NewSignal(cx, false)
+	encSpinnerVisible := delayedIndicator(cx, encLoading.Get)
+	mutualSpinnerVisible := delayedIndicator(cx, mutualLoading.Get)
 	var scrollRef core.Ref
 	var mutualCancel context.CancelFunc
 	var profileCancel context.CancelFunc
@@ -199,7 +200,32 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			profileCancel()
 			profileCancel = nil
 		}
-		profilePending.Set(false)
+	}
+	animateCardUpdate := func(uid id.UserID) {
+		if a.userDetailsID.GetUntracked() != uid || ps.offset.GetUntracked() > 0 || cx.Env().ReduceMotion() {
+			return
+		}
+		cx.AnimateLayout(motionSurfaceLayoutAnim())
+	}
+	mergeRemoteIdentity := func(uid id.UserID, displayName string, avatarMXC id.ContentURIString) {
+		d := a.userDetailsData.GetUntracked()
+		if d == nil || d.UserID != uid {
+			return
+		}
+		next := *d
+		changed := false
+		if displayName != "" && (next.DisplayName == "" || next.DisplayName == string(uid)) && next.DisplayName != displayName {
+			next.DisplayName = displayName
+			next.Abbr = state.AbbrFor(displayName)
+			changed = true
+		}
+		if avatarMXC != "" && next.AvatarMXC == "" {
+			next.AvatarMXC = avatarMXC
+			changed = true
+		}
+		if changed {
+			a.userDetailsData.Set(&next)
+		}
 	}
 
 	getUser := func() *matrix.UserDetails {
@@ -297,128 +323,197 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		} else {
 			fetchCtx = context.Background()
 		}
-		pendingCount := 0
-		finishProfilePart := func() {
-			if profileSeq != fetchSeq || pendingCount <= 0 {
-				return
-			}
-			pendingCount--
-			if pendingCount == 0 {
-				profilePending.Set(false)
-			}
-		}
 
-		if bannerUser.GetUntracked() != uid {
-			bannerUser.Set(uid)
-			initial := a.knownUserBanner(uid)
-			if isSelfUser(uid) && a.store != nil {
-				a.store.WithRLock(func(st *state.Store) { initial = st.Account.BannerMXC })
-			}
-			userBanner.Set(initial)
-			if a.matrix != nil {
-				pendingCount++
-				svc := a.matrix
-				go func() {
-					banner, err := getUserBanner(fetchCtx, svc, uid)
-					cx.Post(func() {
-						if err == nil && a.userDetailsID.GetUntracked() == uid {
-							userBanner.Set(banner)
-						}
-						finishProfilePart()
-					})
-				}()
-			}
+		roomID := id.RoomID("")
+		if d := a.userDetailsData.GetUntracked(); d != nil && d.UserID == uid {
+			roomID = d.RoomID
 		}
-		if tzUser.GetUntracked() != uid {
-			tzUser.Set(uid)
-			initialTZ := ""
-			if d := a.userDetailsData.GetUntracked(); d != nil && d.UserID == uid {
-				if _, ok := matrix.ParseTimeZone(d.TimeZone); ok {
-					initialTZ = d.TimeZone
+		hasProfileHooks := a.getUserTimeZoneFn != nil || a.getUserBioFn != nil || a.getUserPronounsFn != nil
+
+		if a.matrix != nil && !hasProfileHooks {
+			if bannerUser.GetUntracked() != uid || tzUser.GetUntracked() != uid || bioUser.GetUntracked() != uid || pronounsUser.GetUntracked() != uid {
+				bannerUser.Set(uid)
+				tzUser.Set(uid)
+				bioUser.Set(uid)
+				pronounsUser.Set(uid)
+				profileUnavailable.Set(false)
+
+				cached, fresh := a.matrix.CachedUserProfile(uid, roomID)
+				initBanner := cached.BannerMXC
+				initTZ := ""
+				if _, ok := matrix.ParseTimeZone(cached.TimeZone); ok {
+					initTZ = cached.TimeZone
+				} else if d := a.userDetailsData.GetUntracked(); d != nil && d.UserID == uid {
+					if _, ok := matrix.ParseTimeZone(d.TimeZone); ok {
+						initTZ = d.TimeZone
+					}
 				}
-			}
-			userTZ.Set(initialTZ)
-			if a.matrix != nil || a.getUserTimeZoneFn != nil {
-				track := a.matrix != nil
-				if track {
-					pendingCount++
+				initBio := cached.Bio
+				initPronouns := cached.Pronouns
+				if isSelfUser(uid) && a.store != nil {
+					a.store.WithRLock(func(st *state.Store) {
+						if initBanner == "" {
+							initBanner = st.Account.BannerMXC
+						}
+						if strings.TrimSpace(initBio.HTML) == "" && strings.TrimSpace(initBio.PlainText) == "" {
+							initBio = matrix.UserBio{HTML: st.Account.BioHTML, PlainText: st.Account.Bio, EditSource: st.Account.Bio}
+						}
+						if initPronouns == "" {
+							initPronouns = st.Account.Pronouns
+						}
+					})
 				}
-				svc := a.matrix
-				go func() {
-					tz, err := a.getUserTimeZone(fetchCtx, svc, uid)
-					cx.Post(func() {
-						if a.userDetailsID.GetUntracked() == uid && err == nil {
-							if _, ok := matrix.ParseTimeZone(tz); ok {
-								userTZ.Set(tz)
-							} else {
-								userTZ.Set("")
+				userBanner.Set(initBanner)
+				userTZ.Set(initTZ)
+				userBio.Set(initBio)
+				userPronouns.Set(initPronouns)
+				mergeRemoteIdentity(uid, cached.DisplayName, cached.AvatarMXC)
+
+				if !fresh {
+					svc := a.matrix
+					go func() {
+						prof, err := svc.GetUserProfile(fetchCtx, uid, roomID)
+						cx.Post(func() {
+							if profileSeq != fetchSeq || a.userDetailsID.GetUntracked() != uid {
+								return
 							}
-						}
-						if track {
-							finishProfilePart()
-						}
-					})
-				}()
-			}
-		}
-		if bioUser.GetUntracked() != uid {
-			bioUser.Set(uid)
-			profileUnavailable.Set(false)
-			var initialBio matrix.UserBio
-			if isSelfUser(uid) && a.store != nil {
-				a.store.WithRLock(func(st *state.Store) {
-					initialBio = matrix.UserBio{HTML: st.Account.BioHTML, PlainText: st.Account.Bio, EditSource: st.Account.Bio}
-				})
-			}
-			userBio.Set(initialBio)
-			if a.matrix != nil || a.getUserBioFn != nil {
-				track := a.matrix != nil
-				if track {
-					pendingCount++
-				}
-				svc := a.matrix
-				go func() {
-					bio, err := a.getUserBio(fetchCtx, svc, uid)
-					cx.Post(func() {
-						if a.userDetailsID.GetUntracked() == uid {
 							if err != nil {
 								if !errors.Is(err, mxerr.ErrClientUnavailable) {
+									if !profileUnavailable.GetUntracked() {
+										animateCardUpdate(uid)
+									}
+									profileUnavailable.Set(true)
+								}
+								return
+							}
+							nextTZ := ""
+							if _, ok := matrix.ParseTimeZone(prof.TimeZone); ok {
+								nextTZ = prof.TimeZone
+							}
+							prevBio := userBio.GetUntracked()
+							prevTZ := userTZ.GetUntracked()
+							layoutChanged := prevBio.HTML != prof.Bio.HTML ||
+								prevBio.PlainText != prof.Bio.PlainText ||
+								(prevTZ == "") != (nextTZ == "") ||
+								profileUnavailable.GetUntracked()
+							if layoutChanged {
+								animateCardUpdate(uid)
+							}
+							profileUnavailable.Set(false)
+							userBanner.Set(prof.BannerMXC)
+							userTZ.Set(nextTZ)
+							userBio.Set(prof.Bio)
+							userPronouns.Set(prof.Pronouns)
+							mergeRemoteIdentity(uid, prof.DisplayName, prof.AvatarMXC)
+						})
+					}()
+				}
+			}
+		} else {
+			if bannerUser.GetUntracked() != uid {
+				bannerUser.Set(uid)
+				initial := a.knownUserBanner(uid)
+				if isSelfUser(uid) && a.store != nil {
+					a.store.WithRLock(func(st *state.Store) { initial = st.Account.BannerMXC })
+				}
+				userBanner.Set(initial)
+				if a.matrix != nil {
+					svc := a.matrix
+					go func() {
+						banner, err := getUserBanner(fetchCtx, svc, uid)
+						cx.Post(func() {
+							if profileSeq == fetchSeq && err == nil && a.userDetailsID.GetUntracked() == uid {
+								userBanner.Set(banner)
+							}
+						})
+					}()
+				}
+			}
+			if tzUser.GetUntracked() != uid {
+				tzUser.Set(uid)
+				initialTZ := ""
+				if d := a.userDetailsData.GetUntracked(); d != nil && d.UserID == uid {
+					if _, ok := matrix.ParseTimeZone(d.TimeZone); ok {
+						initialTZ = d.TimeZone
+					}
+				}
+				userTZ.Set(initialTZ)
+				if a.matrix != nil || a.getUserTimeZoneFn != nil {
+					svc := a.matrix
+					go func() {
+						tz, err := a.getUserTimeZone(fetchCtx, svc, uid)
+						cx.Post(func() {
+							if profileSeq == fetchSeq && a.userDetailsID.GetUntracked() == uid && err == nil {
+								nextTZ := ""
+								if _, ok := matrix.ParseTimeZone(tz); ok {
+									nextTZ = tz
+								}
+								if (userTZ.GetUntracked() == "") != (nextTZ == "") {
+									animateCardUpdate(uid)
+								}
+								userTZ.Set(nextTZ)
+							}
+						})
+					}()
+				}
+			}
+			if bioUser.GetUntracked() != uid {
+				bioUser.Set(uid)
+				profileUnavailable.Set(false)
+				var initialBio matrix.UserBio
+				if isSelfUser(uid) && a.store != nil {
+					a.store.WithRLock(func(st *state.Store) {
+						initialBio = matrix.UserBio{HTML: st.Account.BioHTML, PlainText: st.Account.Bio, EditSource: st.Account.Bio}
+					})
+				}
+				userBio.Set(initialBio)
+				if a.matrix != nil || a.getUserBioFn != nil {
+					svc := a.matrix
+					go func() {
+						bio, err := a.getUserBio(fetchCtx, svc, uid)
+						cx.Post(func() {
+							if profileSeq != fetchSeq || a.userDetailsID.GetUntracked() != uid {
+								return
+							}
+							if err != nil {
+								if !errors.Is(err, mxerr.ErrClientUnavailable) {
+									if !profileUnavailable.GetUntracked() {
+										animateCardUpdate(uid)
+									}
 									profileUnavailable.Set(true)
 								}
 							} else {
+								prev := userBio.GetUntracked()
+								if prev.HTML != bio.HTML || prev.PlainText != bio.PlainText || profileUnavailable.GetUntracked() {
+									animateCardUpdate(uid)
+								}
 								profileUnavailable.Set(false)
 								userBio.Set(bio)
 							}
-						}
-						if track {
-							finishProfilePart()
-						}
-					})
-				}()
+						})
+					}()
+				}
+			}
+			if pronounsUser.GetUntracked() != uid {
+				pronounsUser.Set(uid)
+				userPronouns.Set("")
+				if a.matrix != nil || a.getUserPronounsFn != nil {
+					svc := a.matrix
+					go func() {
+						p, err := a.getUserPronouns(context.Background(), svc, uid, roomID)
+						cx.Post(func() {
+							if a.userDetailsID.GetUntracked() != uid {
+								return
+							}
+							if err == nil {
+								userPronouns.Set(p)
+							}
+						})
+					}()
+				}
 			}
 		}
-		if pronounsUser.GetUntracked() != uid {
-			pronounsUser.Set(uid)
-			userPronouns.Set("")
-			roomID := id.RoomID("")
-			if d := a.userDetailsData.GetUntracked(); d != nil && d.UserID == uid {
-				roomID = d.RoomID
-			}
-			if a.matrix != nil || a.getUserPronounsFn != nil {
-				svc := a.matrix
-				go func() {
-					p, err := a.getUserPronouns(context.Background(), svc, uid, roomID)
-					cx.Post(func() {
-						if a.userDetailsID.GetUntracked() != uid {
-							return
-						}
-						if err == nil {
-							userPronouns.Set(p)
-						}
-					})
-				}()
-			}
-		}
+
 		if a.matrix == nil {
 			encInfo.Set(nil)
 			encUser.Set("")
@@ -427,19 +522,18 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			encUser.Set(uid)
 			encInfo.Set(nil)
 			encLoading.Set(true)
-			pendingCount++
 			go a.matrix.Presence().FetchUser(context.Background(), uid)
 			svc := a.matrix
 			go func() {
 				info, err := svc.GetUserEncryptionInfo(context.Background(), uid)
 				cx.Post(func() {
 					if a.userDetailsID.GetUntracked() == uid {
-						encLoading.Set(false)
-						if err == nil {
+						if err == nil && info != nil {
+							animateCardUpdate(uid)
 							encInfo.Set(info)
 						}
+						encLoading.Set(false)
 					}
-					finishProfilePart()
 				})
 			}()
 		}
@@ -454,47 +548,59 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		} else if mutualUser.GetUntracked() != uid {
 			cancelMutualFetch()
 			mutualUser.Set(uid)
-			mutualRooms.Set(nil)
 			mutualErr.Set(false)
 			mutualExpanded.Set(false)
-			mutualLoading.Set(true)
-			trackMutual := a.matrix != nil
-			if trackMutual {
-				pendingCount++
-			}
-			reqCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			mutualCancel = cancel
-			go func() {
-				res, err := fetchMutualRooms(reqCtx, uid)
-				cancel()
-				cx.Post(func() {
-					if a.userDetailsID.GetUntracked() == uid && mutualUser.GetUntracked() == uid {
-						mutualLoading.Set(false)
-						if err != nil {
-							mutualErr.Set(true)
-							mutualRooms.Set(nil)
-						} else {
-							if res == nil {
-								res = &matrix.MutualRoomsResult{}
-							}
-							mutualErr.Set(false)
-							mutualRooms.Set(res)
-						}
-					}
-					if trackMutual {
-						finishProfilePart()
-					}
-				})
-			}()
-		}
 
-		if pendingCount > 0 {
-			profilePending.Set(true)
-			cx.AfterFunc(cardLoadHoldMax, func() {
-				if profileSeq == fetchSeq {
-					profilePending.Set(false)
-				}
-			})
+			var cached *matrix.MutualRoomsResult
+			var fresh bool
+			if a.mutualRoomsFn == nil && a.matrix != nil {
+				cached, fresh = a.matrix.CachedMutualRooms(uid)
+			}
+			if cached != nil {
+				mutualRooms.Set(cached)
+				mutualLoading.Set(false)
+			} else {
+				mutualRooms.Set(nil)
+				mutualLoading.Set(true)
+			}
+			if !fresh {
+				hasCached := cached != nil
+				reqCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+				mutualCancel = cancel
+				go func() {
+					res, err := fetchMutualRooms(reqCtx, uid)
+					cancel()
+					cx.Post(func() {
+						if a.userDetailsID.GetUntracked() == uid && mutualUser.GetUntracked() == uid {
+							mutualLoading.Set(false)
+							if err != nil {
+								if !hasCached {
+									mutualErr.Set(true)
+									mutualRooms.Set(nil)
+								}
+							} else {
+								if res == nil {
+									res = &matrix.MutualRoomsResult{}
+								}
+								prev := mutualRooms.GetUntracked()
+								prevRows := 1
+								if prev != nil && len(prev.Rooms) > 1 {
+									prevRows = min(len(prev.Rooms), 5)
+								}
+								nextRows := 1
+								if len(res.Rooms) > 1 {
+									nextRows = min(len(res.Rooms), 5)
+								}
+								if prevRows != nextRows {
+									animateCardUpdate(uid)
+								}
+								mutualErr.Set(false)
+								mutualRooms.Set(res)
+							}
+						}
+					})
+				}()
+			}
 		}
 	})
 
@@ -612,12 +718,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		},
 	}
 
-	showProfileLoading := func() bool {
-		return a.userDetailsID.Get() != "" && profilePending.Get()
-	}
-
 	popup := a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.userDetailsID.Get() != "" && !profilePending.Get() },
+		Open: func() bool { return a.userDetailsID.Get() != "" },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
 				closePopup()
@@ -1006,11 +1108,16 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										nil,
 										statusRow(
 											func() string { return locales.DetailsMutualRoomsLoading(cx) },
-											adwRowTrailingIcon(nsui.Spinner{
-												Size:      uiPt(15),
-												LineWidth: uiPt(2),
-												Tint:      func() core.Color { return a.roles().Accent },
-											}),
+											core.Show{
+												When: mutualSpinnerVisible,
+												Then: func(cx *core.Scope) core.Node {
+													return adwRowTrailingIcon(nsui.Spinner{
+														Size:      uiPt(15),
+														LineWidth: uiPt(2),
+														Tint:      func() core.Color { return a.roles().Accent },
+													})
+												},
+											},
 										),
 									)
 								}
@@ -1323,8 +1430,16 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						if a.matrix != nil {
 							groups = append(groups, core.Dynamic(func(cx *core.Scope) core.Node {
 								if encLoading.Get() {
+									if !encSpinnerVisible() {
+										return core.View{}
+									}
 									return a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsEncryptionSecurity(cx) }, nil,
-										a.adwActionRowFunc(cx, func() string { return locales.DetailsVerificationStatus(cx) }, func() string { return locales.DetailsCheckingDevices(cx) }, nil, nil),
+										a.adwActionRowFunc(cx, func() string { return locales.DetailsVerificationStatus(cx) }, func() string { return locales.DetailsCheckingDevices(cx) },
+											adwRowTrailingIcon(nsui.Spinner{
+												Size:      uiPt(15),
+												LineWidth: uiPt(2),
+												Tint:      func() core.Color { return a.roles().Accent },
+											}), nil),
 									)
 								}
 								enc := encInfo.Get()
@@ -1534,10 +1649,5 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			},
 		},
 	})
-	return a.modalWithLoading(cx, popup, loadingOverlaySpec{
-		When:     showProfileLoading,
-		Label:    func() string { return locales.UserLoadingProfile(cx) },
-		OnCancel: closePopup,
-		TestID:   "user-details-loading",
-	})
+	return popup
 }

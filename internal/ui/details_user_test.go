@@ -223,3 +223,56 @@ func TestDetailsCardsKeepScrollPositionWhileClosing(t *testing.T) {
 		}
 	})
 }
+
+func TestUserDetailsOpensImmediatelyWhileAsyncFetchesPending(t *testing.T) {
+	const uid = id.UserID("@alice:example.org")
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+
+	gate := make(chan struct{})
+	a.getUserBioFn = func(context.Context, id.UserID) (matrix.UserBio, error) {
+		<-gate
+		return matrix.UserBio{PlainText: "Async bio"}, nil
+	}
+	a.getUserTimeZoneFn = func(context.Context, id.UserID) (string, error) {
+		<-gate
+		return "Asia/Tokyo", nil
+	}
+	a.mutualRoomsFn = func(context.Context, id.UserID) (*matrix.MutualRoomsResult, error) {
+		<-gate
+		return &matrix.MutualRoomsResult{
+			TotalCount: 1,
+			Rooms:      []matrix.MutualRoom{{RoomID: "!r1:example.org", Name: "Lounge", Abbr: "L"}},
+		}, nil
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	a.userDetailsData.Set(&matrix.UserDetails{
+		UserID:      uid,
+		DisplayName: "Alice",
+		Abbr:        "A",
+		InRoom:      true,
+	})
+	a.userDetailsID.Set(uid)
+	app.Advance(0)
+
+	// Dialog opens at 0ms with local info; no blocking floating loading overlay.
+	if len(app.Query("id:user-details-loading")) != 0 {
+		t.Fatal("user details must not render a blocking loading overlay")
+	}
+	app.Find("id:user-details-scroll")
+	requireTexts(t, app, "Alice", string(uid))
+
+	// Even past the old overlay delay, the dialog stays open with no overlay.
+	app.Advance(loadingOverlayDelay + 50*time.Millisecond)
+	if len(app.Query("id:user-details-loading")) != 0 {
+		t.Fatal("user details loading overlay appeared while dialog was open")
+	}
+
+	// Releasing async fetches populates bio, local time, and mutual rooms in place.
+	close(gate)
+	waitUntil(t, app, "async user details populated", func() bool {
+		return app.Exists("id:user-details-bio") &&
+			app.Exists("id:user-details-local-time") &&
+			app.Exists("id:mutual-room-row-!r1:example.org")
+	})
+}
