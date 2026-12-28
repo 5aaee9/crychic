@@ -192,7 +192,7 @@ func transcriptionLanguageChoices(cat *transcription.Catalog) (downloaded, other
 		code  string
 		ready bool
 	}
-	var choices []choice
+	choices := make([]choice, 0, len(infos))
 	byLabel := make(map[string]int)
 	for _, info := range infos {
 		ready := info.Status == transcription.PackReady
