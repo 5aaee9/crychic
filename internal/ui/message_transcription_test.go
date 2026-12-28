@@ -159,3 +159,44 @@ func TestTranscriptionCommonPacksExistInCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestCaptionedVoiceMessageHidesInlineTranscribeButton(t *testing.T) {
+	room := id.RoomID("!voice:example.org")
+	msg := &state.Message{
+		RoomID:        room,
+		EventID:       "$voice-captioned",
+		Sender:        "@alice:example.org",
+		SenderName:    "Alice",
+		Body:          "Meet at three today.",
+		MediaFilename: "Voice message.ogg",
+		MsgType:       string(event.MsgAudio),
+		IsVoice:       true,
+		MediaMXC:      "mxc://example.org/voice-captioned",
+		MediaMime:     "audio/ogg",
+		MediaDuration: 5 * time.Second,
+		MediaWaveform: []int{100, 400, 700, 200},
+		Timestamp:     time.Now(),
+	}
+	store := state.NewStore()
+	store.WithLock(func(st *state.Store) {
+		st.Account.LoggedIn = true
+		st.Account.Verified = true
+		st.Account.UserID = "@me:example.org"
+		st.Rooms[room] = &state.Room{ID: room, Name: "Voice room"}
+		st.UpsertMessageLocked(room, msg)
+	})
+	prefs := config.DefaultPreferences()
+	prefs.Transcription.Enabled = true
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
+	app.SetTranscription(transcription.NewCatalog(transcription.CatalogConfig{Root: t.TempDir()}), newTestVoiceTranscriber())
+	app.SetInitialRoom(room)
+	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 700))
+	ui.Settle()
+
+	ui.Find("id:voice-message")
+	ui.Find("text:Meet at three today.")
+	if ui.Exists("id:voice-message-transcribe") {
+		t.Fatal("inline transcribe button should stay hidden when voice message already carries a caption")
+	}
+}
+

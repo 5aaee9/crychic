@@ -55,8 +55,20 @@ func TestApplyMessageMediaReadsVoice(t *testing.T) {
 		t.Fatalf("voice = %v, duration %v, waveform %v", msg.IsVoice, msg.MediaDuration, msg.MediaWaveform)
 	}
 
-	if p := BuildMessagePreview(msg, "", true); p.Kind != state.PreviewVoice {
-		t.Fatalf("voice preview kind = %v", p.Kind)
+	if p := BuildMessagePreview(msg, "", true); p.Kind != state.PreviewVoice || p.Text != "" {
+		t.Fatalf("voice preview = %+v, want PreviewVoice with empty text", p)
+	}
+
+	captioned := &state.Message{MsgType: string(event.MsgAudio), Body: "Meet at three."}
+	applyMessageMedia(captioned, gjson.Parse(`{
+		"msgtype": "m.audio", "body": "Meet at three.", "filename": "Voice message.ogg",
+		"url": "mxc://example.org/voice2",
+		"info": {"mimetype": "audio/ogg", "size": 4000},
+		"org.matrix.msc1767.audio": {"duration": 2100, "waveform": [10, 200]},
+		"org.matrix.msc3245.voice": {}
+	}`))
+	if p := BuildMessagePreview(captioned, "", true); p.Kind != state.PreviewVoice || p.Text != "Meet at three." {
+		t.Fatalf("captioned voice preview = %+v, want PreviewVoice with caption", p)
 	}
 
 	plain := &state.Message{MsgType: string(event.MsgAudio)}

@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"crychic/internal/matrix/media"
@@ -103,6 +104,10 @@ func voicePlayKey(m *state.Message) string {
 // play; one it cannot shows as a file card.
 func isVoiceMessage(m *state.Message) bool {
 	return m != nil && !m.IsRedacted && m.IsVoice && m.MediaMXC != "" && m.MsgType == string(event.MsgAudio) && playsMedia(m)
+}
+
+func hasVoiceCaption(m *state.Message) bool {
+	return isVoiceMessage(m) && m.MediaFilename != "" && strings.TrimSpace(m.Body) != "" && m.Body != m.MediaFilename
 }
 
 // isAudioFileMessage reports whether m is a non-voice audio attachment this
@@ -984,7 +989,21 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message, tran
 		scrubberHeight: voiceWaveHeight,
 	})
 	transcribeBtn := core.Show{
-		When: a.transcriptionEnabled,
+		When: func() bool {
+			if !a.transcriptionEnabled() {
+				return false
+			}
+			if !hasVoiceCaption(msgAt()) {
+				return true
+			}
+			if transcribeVal != nil {
+				cur := transcribeVal()
+				if cur.Loading || cur.Err != nil || cur.Text != "" {
+					return true
+				}
+			}
+			return false
+		},
 		Then: func(btnCx *core.Scope) core.Node {
 			label := func() string {
 				if transcribeVal != nil {

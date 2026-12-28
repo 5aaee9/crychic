@@ -350,6 +350,10 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 		p.Thumbs, p.ThumbCount = state.PreviewThumbsFromMessage(msg)
 	case msg.MsgType == string(event.MsgAudio) && msg.IsVoice:
 		p.Kind = state.PreviewVoice
+		if msg.MediaFilename != "" && strings.TrimSpace(msg.Body) != "" && msg.Body != msg.MediaFilename {
+			p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Body, msg.FormattedBody))
+			p.FormattedBody = msg.FormattedBody
+		}
 	case msg.MsgType == string(event.MsgAudio):
 		p.Kind = state.PreviewAudio
 	case msg.MsgType == string(event.MsgFile):
