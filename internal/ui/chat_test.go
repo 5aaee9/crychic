@@ -16,12 +16,10 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
-	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -220,12 +218,8 @@ func TestLightboxVideoFailureShowsRetryButton(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760))
-	svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), st, store, a.NotifyStateChanged)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(svc.Stop)
-	app.Post(func() { a.BindMatrix(svc) })
+	sess := newSingleAccountTestSession(t, a, store, nil)
+	app.Post(func() { a.bindSession(sess, false) })
 	app.Settle()
 
 	a.lightbox.Set(lightboxTargetFromMessage(vid))

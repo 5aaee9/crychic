@@ -9,11 +9,9 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
-	"crychic/internal/matrix"
 	"crychic/internal/secretstore"
 	"crychic/internal/secretstore/secretstoretest"
 	"crychic/internal/state"
@@ -52,13 +50,9 @@ func TestPrivacySecurityLocalCredentials(t *testing.T) {
 			app.Settle()
 			app.Find("text:Sign-In Credentials")
 
-			service, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), a.store, nil, a.NotifyStateChanged, tt.store)
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(service.Stop)
+			sess := newSingleAccountTestSession(t, a, nil, tt.store)
 			app.Post(func() {
-				a.BindMatrix(service)
+				a.bindSession(sess, false)
 				a.NotifyStateChanged()
 			})
 			app.Settle()
@@ -187,12 +181,7 @@ func TestPrivacyLocalEncryption(t *testing.T) {
 	const toggle = "label:Data Encryption"
 	t.Run("unavailable", func(t *testing.T) {
 		a, app := newMutualRoomsUITestApp(t, "")
-		svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), a.store, nil, a.NotifyStateChanged, nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(svc.Stop)
-		a.BindMatrix(svc)
+		a.bindSession(newSingleAccountTestSession(t, a, nil, nil), false)
 		a.openSettingsTab("privacy")
 		app.Settle()
 		app.Find("text:Data Encryption")
@@ -254,13 +243,9 @@ func TestPrivacySecurityCredentialStorageDetails(t *testing.T) {
 			Available: true,
 		},
 	}
-	svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), a.store, nil, a.NotifyStateChanged, secrets)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(svc.Stop)
+	sess := newSingleAccountTestSession(t, a, nil, secrets)
 	app.Post(func() {
-		a.BindMatrix(svc)
+		a.bindSession(sess, false)
 		a.NotifyStateChanged()
 	})
 	a.openSettingsTab("privacy")

@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
 	"crychic/internal/custody"
@@ -27,6 +28,20 @@ import (
 	"crychic/internal/state"
 	"crychic/internal/theme"
 )
+
+func newSingleAccountTestSession(t *testing.T, a *App, store *cache.Store, secrets secretstore.Store) *matrix.AccountSession {
+	t.Helper()
+	dirs := config.Dirs{Data: t.TempDir()}
+	svc, err := matrix.NewService(dirs, zerolog.Nop(), a.store, store, a.NotifyStateChanged, secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(svc.Stop)
+	prefs := a.accountPrefs()
+	svc.SetAccountPrefsStore(prefs)
+	svc.SetNotificationHandler(a)
+	return &matrix.AccountSession{Dirs: dirs, Store: a.store, Prefs: prefs, Cache: store, Service: svc}
+}
 
 func newMultiAccountTestApp(t *testing.T) (*App, *matrix.AccountManager, *matrix.AccountSession, *matrix.AccountSession, *nsgotest.App) {
 	t.Helper()
@@ -229,7 +244,7 @@ func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 		st.Rooms["!beta:example.org"].UnreadHighlights = 2
 		st.Rooms["!beta:example.org"].UnreadNotifs = 2
 	})
-	a.bumpAccountRev()
+	a.onAccountChanged(sessB.ID)
 	drv.Settle()
 
 	// Alice is active: Alpha Room is visible, unread badge for Bob appears on switcher trigger.
@@ -443,7 +458,7 @@ func TestSettingsLogoutConfirmsAccountFromThisDevice(t *testing.T) {
 	if pillX <= descX {
 		t.Fatal("account pill should stay inline after the leading text")
 	}
-	a.bumpAccountRev()
+	a.onAccountChanged(mgr.ActiveAccountID())
 	drv.Settle()
 	if got := drv.Find("id:logout-account-pill").Bounds().Origin.X; got != pillX {
 		t.Fatalf("account pill moved from %.1f to %.1f after account refresh", pillX, got)
@@ -505,7 +520,8 @@ func TestMultiAccountNotificationRoutingAndBadgeAggregation(t *testing.T) {
 	sessB.Store.WithLock(func(st *state.Store) {
 		st.Rooms["!beta:example.org"].UnreadHighlights = 3
 	})
-	a.bumpAccountRev()
+	a.onAccountChanged(sessA.ID)
+	a.onAccountChanged(sessB.ID)
 	drv.Settle()
 	if got := mgr.TotalBadgeCount(); got != 4 {
 		t.Fatalf("TotalBadgeCount = %d, want 4", got)
@@ -603,7 +619,7 @@ func TestMultiAccountMergedUnreadBadgeAndSettingsToggle(t *testing.T) {
 		st.Rooms["!beta:example.org"].UnreadNotifs = 5
 		st.Invites["!inv:example.org"] = state.Invite{RoomID: "!inv:example.org"}
 	})
-	a.bumpAccountRev()
+	a.onAccountChanged(sessB.ID)
 	drv.Settle()
 
 	if total, hl := a.backgroundAccountsUnread(); total != 10 || !hl {
@@ -625,7 +641,7 @@ func TestMultiAccountMergedUnreadBadgeAndSettingsToggle(t *testing.T) {
 		st.Rooms["!beta:example.org"].UnreadNotifs = 3
 		delete(st.Invites, "!inv:example.org")
 	})
-	a.bumpAccountRev()
+	a.onAccountChanged(sessB.ID)
 	drv.Settle()
 
 	if total, hl := a.backgroundAccountsUnread(); total != 7 || hl {

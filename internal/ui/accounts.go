@@ -107,12 +107,20 @@ func (a *App) authStore() *state.Store {
 	return a.store
 }
 
-func (a *App) bumpAccountRev() {
-	if a.accountRev == nil {
-		return
-	}
-	a.postToRoot(func(*core.Scope) {
-		a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
+func (a *App) onAccountChanged(accountID string) {
+	a.postToRoot(func(cx *core.Scope) {
+		if a.accountRev != nil {
+			a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
+		}
+		if pending := a.accounts.PendingSession(); pending != nil && pending.ID == accountID {
+			a.handlePendingStateChange(cx, pending)
+			a.rev.Update(func(n uint64) uint64 { return n + 1 })
+			return
+		}
+		if accountID == "" || accountID == a.activeAccountKey() {
+			a.syncUIOnStateChange()
+			a.rev.Update(func(n uint64) uint64 { return n + 1 })
+		}
 	})
 }
 
@@ -136,22 +144,7 @@ func (a *App) BindAccountManager(mgr *matrix.AccountManager) {
 			}
 		})
 	})
-	mgr.SetOnChange(func(accountID string) {
-		a.postToRoot(func(cx *core.Scope) {
-			if a.accountRev != nil {
-				a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
-			}
-			if pending := mgr.PendingSession(); pending != nil && pending.ID == accountID {
-				a.handlePendingStateChange(cx, pending)
-				a.rev.Update(func(n uint64) uint64 { return n + 1 })
-				return
-			}
-			if accountID == "" || accountID == a.activeAccountKey() {
-				a.syncUIOnStateChange()
-				a.rev.Update(func(n uint64) uint64 { return n + 1 })
-			}
-		})
-	})
+	mgr.SetOnChange(a.onAccountChanged)
 	mgr.SetOnActiveChanged(func(_, next string) {
 		if next == "" {
 			a.postToRoot(func(*core.Scope) {

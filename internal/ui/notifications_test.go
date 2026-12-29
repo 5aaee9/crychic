@@ -22,7 +22,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -33,7 +32,7 @@ func notificationTextMessages(sender, body string) []matrix.NotificationMessage 
 func TestNotificationShowsSenderAvatarAndPicture(t *testing.T) {
 	cached := id.ContentURIString("mxc://example.org/saki")
 	photo := media.Ref{MXC: "mxc://example.org/cat", Use: media.Inline, Size: media.InlineImageMaxEdge}
-	a, st, app := newInviteTestApp(t, 900, 600, nil)
+	a, _, app := newInviteTestApp(t, 900, 600, nil)
 	app.NotificationPermission = core.NotificationsGranted
 	app.SetEnvironment(core.Environment{NotificationIcon: true, NotificationImage: true})
 
@@ -56,12 +55,8 @@ func TestNotificationShowsSenderAvatarAndPicture(t *testing.T) {
 	if err := store.PutMedia(context.Background(), "img:720:"+string(photo.MXC), "image/png", picture.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), st, store, a.NotifyStateChanged)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(svc.Stop)
-	app.Post(func() { a.BindMatrix(svc) })
+	sess := newSingleAccountTestSession(t, a, store, nil)
+	app.Post(func() { a.bindSession(sess, false) })
 	app.Settle()
 
 	show := func(room id.RoomID, avatarMXC id.ContentURIString) core.Notification {

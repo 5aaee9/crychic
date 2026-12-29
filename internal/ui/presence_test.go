@@ -11,15 +11,19 @@ import (
 )
 
 func TestTrackIdleIgnoresAccountRevChurnAndRespondsToPrefChange(t *testing.T) {
-	a, _, _, _, drv := newMultiAccountTestApp(t)
+	a, _, alice, _, drv := newMultiAccountTestApp(t)
 
 	sentinel := time.Now().Add(-time.Hour).UnixNano()
 	a.activity.last.Store(sentinel)
 	a.activity.idle = true
 
 	// Routine sync/message updates bump accountRev without changing idle targets.
-	a.bumpAccountRev()
+	before := a.accountRev.GetUntracked()
+	a.onAccountChanged(alice.ID)
 	drv.Settle()
+	if a.accountRev.GetUntracked() == before {
+		t.Fatal("account change did not reach the UI")
+	}
 
 	if !a.activity.idle || a.activity.last.Load() != sentinel {
 		t.Fatalf("accountRev reset idle tracking: idle=%v last=%d want %d", a.activity.idle, a.activity.last.Load(), sentinel)

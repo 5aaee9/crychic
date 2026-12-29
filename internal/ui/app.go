@@ -623,30 +623,6 @@ func (a *App) SetStartupReady() {
 	}
 }
 
-// BindMatrix attaches the Matrix service once initialized.
-func (a *App) BindMatrix(svc *matrix.Service) {
-	if a.matrix != svc && a.imagePackUploads != nil {
-		a.imagePackUploads.Set(nil)
-	}
-	a.matrix = svc
-	if a.typingNames != nil {
-		a.bindTypingService(svc)
-	}
-	if svc != nil {
-		svc.SetNotificationHandler(a)
-		if a.prefsStore != nil {
-			p := a.prefsStore.Get()
-			svc.SetMediaMemoryLimits(p.MemoryCacheItems, int64(p.EffectiveMemoryCacheMB())<<20)
-			svc.SetKeepSentMedia(p.KeepSentMedia)
-			svc.SetNameDisambiguation(!p.NoNameDisambiguation)
-			svc.SetPreviewFilters(p.HideJoinLeaves, p.HideDeletedMessages)
-		}
-		if a.selectedSpace != nil {
-			a.selectedSpace.Set(svc.ActiveSpace())
-		}
-	}
-}
-
 const appTitle = "Crychic"
 
 // windowTitle names the app, followed by the room the window shows if any.
