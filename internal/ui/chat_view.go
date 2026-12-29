@@ -211,7 +211,6 @@ type chatView struct {
 	viewableFirst     int
 	viewableLast      int
 
-	mountedRows  map[id.EventID]*core.Ref
 	headBodyYMap map[string]core.Points
 	headBodyYRev *core.Signal[uint64]
 
@@ -263,7 +262,6 @@ func newChatView(host chatHost) *chatView {
 		mode:          chatModeFollowBottom,
 		viewableFirst: -1,
 		viewableLast:  -1,
-		mountedRows:   make(map[id.EventID]*core.Ref),
 		headBodyYMap:  make(map[string]core.Points),
 	}
 }
@@ -305,7 +303,6 @@ func (v *chatView) ResetForAccountSwitch() {
 	v.lastLoadTopKey = ""
 	v.lastLoadEndKey = ""
 	v.jumpBack = nil
-	clear(v.mountedRows)
 	v.mu.Unlock()
 	v.cancelJumpSlide()
 	v.syncJumpLoading()
@@ -371,27 +368,6 @@ func (v *chatView) headBodyY(headKey string, fallback core.Points) core.Points {
 		return fallback
 	}
 	return y
-}
-
-// registerRowRef tracks a mounted message row's Ref for EventIDAtPageY hit testing.
-func (v *chatView) registerRowRef(evID id.EventID, ref *core.Ref) {
-	if evID == "" || ref == nil {
-		return
-	}
-	v.mu.Lock()
-	v.mountedRows[evID] = ref
-	v.mu.Unlock()
-}
-
-func (v *chatView) unregisterRowRef(evID id.EventID, ref *core.Ref) {
-	if evID == "" {
-		return
-	}
-	v.mu.Lock()
-	if v.mountedRows[evID] == ref {
-		delete(v.mountedRows, evID)
-	}
-	v.mu.Unlock()
 }
 
 func (v *chatView) IsEmpty() bool {
@@ -2662,44 +2638,71 @@ func (v *chatView) Metrics() (offsetY, contentH, viewportH core.Points) {
 	return v.scrollY, contentH, v.viewportH
 }
 
+// NudgeScroll updates scrollY before the list commits. Use the same geometry
+// as ListIndexAtPoint when measuring rows relative to the viewport.
+func (v *chatView) committedListPosition() (first int, scrollY core.Points, ok bool) {
+	pos, ok := v.ref.ListPosition()
+	if !ok {
+		return 0, 0, false
+	}
+	start, _, ok := v.ref.ListItemRange(pos.Index)
+	return pos.Index, start + pos.Offset, ok
+}
+
 func (v *chatView) EventIDAtPageY(pageY core.Points) (evID id.EventID, localY, viewportH core.Points, ok bool) {
-	box, hasBox := v.boxRef.Bounds()
-	if !hasBox || box.Size.Height <= 0 {
+	bounds, ok := v.ref.Bounds()
+	if !ok || bounds.Size.Height <= 0 {
 		return "", 0, 0, false
 	}
-	localY = pageY - box.Origin.Y
-	viewportH = box.Size.Height
-	v.mu.Lock()
-	if v.model == nil || v.model.Len() == 0 {
-		v.mu.Unlock()
+	localY = pageY - bounds.Origin.Y
+	viewportH = bounds.Size.Height
+	if v.modelSig == nil {
 		return "", localY, viewportH, true
 	}
-	refs := make(map[id.EventID]*core.Ref, len(v.mountedRows))
-	maps.Copy(refs, v.mountedRows)
-	v.mu.Unlock()
-
-	var bestID id.EventID
-	bestDist := core.Points(math.MaxFloat32)
-	for eid, ref := range refs {
-		b, has := ref.Bounds()
-		if !has || b.Size.Height <= 0 {
-			continue
+	model := v.modelSig.GetUntracked()
+	selectableID := func(index int) id.EventID {
+		if index < 0 || index >= model.Len() {
+			return ""
 		}
-		if pageY >= b.Origin.Y && pageY <= b.Origin.Y+b.Size.Height {
-			return eid, localY, viewportH, true
+		row := &model.Rows[index]
+		if row.Kind != chatRowMessage || row.Msg == nil {
+			return ""
 		}
-		var d core.Points
-		if pageY < b.Origin.Y {
-			d = b.Origin.Y - pageY
-		} else {
-			d = pageY - (b.Origin.Y + b.Size.Height)
-		}
-		if d < bestDist {
-			bestDist = d
-			bestID = eid
+		return row.Msg.EventID
+	}
+	point := core.Point{X: bounds.Origin.X + bounds.Size.Width/2, Y: pageY}
+	if index, hit := v.ref.ListIndexAtPoint(point); hit {
+		if target := selectableID(index); target != "" {
+			return target, localY, viewportH, true
 		}
 	}
-	return bestID, localY, viewportH, true
+
+	// Gaps, dividers and points beyond either edge select the nearest visible
+	// message. Keep localY unbounded for dragEdgeSpeed even without a target.
+	first, scrollY, placed := v.committedListPosition()
+	if !placed {
+		return "", localY, viewportH, true
+	}
+	contentY := scrollY + localY
+	bestDist := core.Points(math.MaxFloat32)
+	for index := first; index < model.Len(); index++ {
+		start, size, found := v.ref.ListItemRange(index)
+		if !found || start >= scrollY+viewportH {
+			break
+		}
+		target := selectableID(index)
+		if target == "" || size <= 0 || start+size <= scrollY {
+			continue
+		}
+		dist := max(start-contentY, contentY-(start+size), 0)
+		if dist < bestDist {
+			evID, bestDist = target, dist
+		}
+		if start+size >= contentY {
+			break
+		}
+	}
+	return evID, localY, viewportH, true
 }
 
 func (v *chatView) IsFollowingBottom() bool {

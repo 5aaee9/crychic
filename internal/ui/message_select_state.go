@@ -16,22 +16,7 @@ import (
 type messageSelection struct {
 	msgs *core.Signal[map[id.EventID]bool]
 	on   *core.Signal[bool]
-
-	anchor id.EventID
-	// downAnchor is the message a left press began on, and pendingAnchor the
-	// same message once the pointer left it with the button held.
-	downAnchor    id.EventID
-	pendingAnchor id.EventID
-
-	dragActive bool
-	// dragValue is whether the drag selects or deselects the rows it crosses,
-	// on top of dragBase, the selection it started from.
-	dragValue bool
-	dragBase  map[id.EventID]bool
-
-	scrollSpeed core.Points
-	// scrollGen invalidates the scheduled ticks of an ended auto-scroll.
-	scrollGen uint64
+	drag DragSelectController[id.EventID]
 }
 
 func newMessageSelection(cx *core.Scope) messageSelection {
@@ -67,9 +52,9 @@ func (s *messageSelection) messagesUntracked() map[id.EventID]bool {
 	return s.msgs.GetUntracked()
 }
 
-func (s *messageSelection) dragging() bool { return s.dragActive }
+func (s *messageSelection) dragging() bool { return s.drag.Dragging() }
 
-func (s *messageSelection) dragAnchor() id.EventID { return s.anchor }
+func (s *messageSelection) dragAnchor() id.EventID { return s.drag.Anchor() }
 
 func (s *messageSelection) set(next map[id.EventID]bool) {
 	s.msgs.Set(next)
@@ -78,12 +63,7 @@ func (s *messageSelection) set(next map[id.EventID]bool) {
 
 // clear drops the selection and ends any press, drag and auto-scroll.
 func (s *messageSelection) clear() {
-	s.anchor = ""
-	s.clearPress()
-	s.dragActive = false
-	s.dragValue = false
-	s.dragBase = nil
-	s.stopScroll()
+	s.drag.reset("")
 	if len(s.messagesUntracked()) > 0 {
 		s.set(nil)
 	} else if s.activeUntracked() {
@@ -94,8 +74,7 @@ func (s *messageSelection) clear() {
 // toggle selects or deselects evID and reports whether any message stays
 // selected; the caller clears the selection when none does.
 func (s *messageSelection) toggle(evID id.EventID) bool {
-	s.dragActive = false
-	s.dragBase = nil
+	anchor := s.dragAnchor()
 	next := maps.Clone(s.messagesUntracked())
 	if next[evID] {
 		delete(next, evID)
@@ -104,8 +83,9 @@ func (s *messageSelection) toggle(evID id.EventID) bool {
 			next = make(map[id.EventID]bool, 1)
 		}
 		next[evID] = true
-		s.anchor = evID
+		anchor = evID
 	}
+	s.drag.reset(anchor)
 	if len(next) == 0 {
 		return false
 	}
@@ -115,69 +95,34 @@ func (s *messageSelection) toggle(evID id.EventID) bool {
 
 // start selects evID alone.
 func (s *messageSelection) start(evID id.EventID) {
-	s.anchor = evID
-	s.dragActive = false
-	s.dragBase = nil
+	s.drag.reset(evID)
 	s.set(map[id.EventID]bool{evID: true})
 }
 
-func (s *messageSelection) press(evID id.EventID) {
-	s.downAnchor = evID
-	s.pendingAnchor = ""
-}
+func (s *messageSelection) press(evID id.EventID) { s.drag.Press(evID) }
 
-func (s *messageSelection) clearPress() {
-	s.downAnchor = ""
-	s.pendingAnchor = ""
-}
+func (s *messageSelection) clearPress() { s.drag.ClearPress() }
 
-// leavePressed arms a drag once the pointer leaves the message it pressed.
-func (s *messageSelection) leavePressed(evID id.EventID) {
-	if s.downAnchor == evID {
-		s.pendingAnchor = evID
-	}
-}
+func (s *messageSelection) leavePressed(evID id.EventID) { s.drag.LeavePressed(evID) }
 
-// armedAnchor returns the message a drag onto evID would start from, or ""
-// when no drag is armed.
 func (s *messageSelection) armedAnchor(evID id.EventID) id.EventID {
-	if s.dragActive || s.downAnchor != s.pendingAnchor || evID == s.pendingAnchor {
+	anchor, ok := s.drag.ArmedAnchor(evID)
+	if !ok {
 		return ""
 	}
-	return s.pendingAnchor
+	return anchor
 }
 
-// startArmedDrag starts the armed drag, which selects the rows it crosses.
 func (s *messageSelection) startArmedDrag() {
-	s.anchor = s.pendingAnchor
-	s.clearPress()
-	s.dragActive = true
-	s.dragValue = true
-	s.dragBase = nil
+	s.drag.beginArmedDrag(s.messagesUntracked())
 }
 
-// beginDrag starts a drag on evID in selection mode, which gives the rows it
-// crosses the state evID turns to.
 func (s *messageSelection) beginDrag(evID id.EventID) {
-	base := maps.Clone(s.messagesUntracked())
-	s.anchor = evID
-	s.dragActive = true
-	s.dragValue = !base[evID]
-	s.dragBase = base
+	s.drag.BeginDrag(evID, s.messagesUntracked())
 }
 
-// dragOver applies the drag to the messages between its anchor and the
-// pointer.
 func (s *messageSelection) dragOver(rangeIDs []id.EventID) {
-	next := make(map[id.EventID]bool, len(s.dragBase)+len(rangeIDs))
-	maps.Copy(next, s.dragBase)
-	for _, eid := range rangeIDs {
-		if s.dragValue {
-			next[eid] = true
-		} else {
-			delete(next, eid)
-		}
-	}
+	next := s.drag.Paint(rangeIDs)
 	if maps.Equal(s.messagesUntracked(), next) {
 		return
 	}
@@ -187,37 +132,14 @@ func (s *messageSelection) dragOver(rangeIDs []id.EventID) {
 	}
 }
 
-// endDrag ends the press, drag and auto-scroll, keeping what is selected.
-func (s *messageSelection) endDrag() {
-	s.clearPress()
-	s.dragActive = false
-	s.dragBase = nil
-	s.stopScroll()
-}
+func (s *messageSelection) endDrag() { s.drag.EndDrag() }
 
-// scrollAt sets the auto-scroll speed. When that starts an auto-scroll, it
-// returns the generation its ticks pass to scrollStep.
 func (s *messageSelection) scrollAt(speed core.Points) (gen uint64, started bool) {
-	started = s.scrollSpeed == 0
-	s.scrollSpeed = speed
-	if started {
-		s.scrollGen++
-	}
-	return s.scrollGen, started
+	return s.drag.scrollAt(speed)
 }
 
-// scrollStep returns how far a tick of auto-scroll gen moves the timeline,
-// and false once that auto-scroll ended.
 func (s *messageSelection) scrollStep(gen uint64) (core.Points, bool) {
-	if s.scrollGen != gen || !s.dragActive || s.scrollSpeed == 0 {
-		return 0, false
-	}
-	return s.scrollSpeed, true
+	return s.drag.scrollStep(gen)
 }
 
-func (s *messageSelection) stopScroll() {
-	if s.scrollSpeed != 0 {
-		s.scrollSpeed = 0
-		s.scrollGen++
-	}
-}
+func (s *messageSelection) stopScroll() { s.drag.stopScroll() }

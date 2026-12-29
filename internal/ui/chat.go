@@ -932,7 +932,6 @@ func (a *App) chatListCell(cx *core.Scope, r core.ListRow, highlighter textview.
 		return a.messageRow(cx, slot, highlighter, nil)
 	}
 
-	rowRef := new(core.Ref)
 	var (
 		hasBodyY     bool
 		lastBodyY    core.Points
@@ -941,20 +940,11 @@ func (a *App) chatListCell(cx *core.Scope, r core.ListRow, highlighter textview.
 	cx.Effect(func() {
 		snap := snapMemo.Get()
 		msg := snap.Msg
-		var evID id.EventID
-		if msg != nil {
-			evID = msg.EventID
-		}
 		if hasBodyY && !snap.Compact && snap.Key != "" && lastHasReply == (msg != nil && msg.ReplyTo != nil) {
 			a.chatView.setHeadBodyY(snap.Key, lastBodyY)
 		}
-		if evID != "" {
-			a.chatView.registerRowRef(evID, rowRef)
-			cx.Cleanup(func() { a.chatView.unregisterRowRef(evID, rowRef) })
-		}
 	})
 	return core.View{
-		Ref: rowRef,
 		Style: core.Style{
 			Width:      core.Pct(100),
 			FlexShrink: core.NoShrink,

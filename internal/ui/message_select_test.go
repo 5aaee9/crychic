@@ -614,6 +614,124 @@ func TestMessageSelectionIndicatorDoesNotShiftLayout(t *testing.T) {
 	}
 }
 
+func TestSelectionHitUsesNearestVisibleMessage(t *testing.T) {
+	view := new(chatView)
+	rows := []chatRow{
+		{Kind: chatRowMessage, Msg: &state.Message{EventID: "$a"}, AnchorEventID: "$anchor", ReadEventID: "$read"},
+		{Kind: chatRowMessage, Msg: &state.Message{EventID: "$b"}},
+		{Kind: chatRowDayDivider},
+		{Kind: chatRowMessage, Msg: &state.Message{EventID: "$c"}},
+		{Kind: chatRowUnreadDivider},
+		{Kind: chatRowStatus, Msg: &state.Message{EventID: "$status"}},
+		{Kind: chatRowMessage, Msg: &state.Message{EventID: "$d"}},
+	}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		view.modelSig = core.NewSignal(cx, &chatTimelineModel{Rows: rows})
+		return core.View{
+			Style: core.Style{Padding: core.Edges{Left: 150, Top: 40}},
+			Children: []core.Node{core.List{
+				Ref:           &view.ref,
+				Alignment:     core.ListAlignEnd,
+				Style:         core.Style{Width: core.Pt(100), Height: core.Pt(330)},
+				Gap:           10,
+				EstimatedSize: 20,
+				Header:        core.View{Style: core.Style{Height: core.Pt(30)}},
+				Footer:        core.View{Style: core.Style{Height: core.Pt(30)}},
+				Count:         func() int { return view.modelSig.Get().Len() },
+				Row: func(*core.Scope, core.ListRow) core.Node {
+					return core.View{Style: core.Style{Height: core.Pt(20)}}
+				},
+			}},
+		}
+	}, nsgotest.Size(400, 450))
+	bounds, ok := view.ref.Bounds()
+	if !ok || bounds.Origin.Y == 0 {
+		t.Fatalf("missing offset list: %+v", bounds)
+	}
+	start := func(index int) core.Points {
+		t.Helper()
+		y, height, ok := view.ref.ListItemRange(index)
+		if !ok || height != 20 {
+			t.Fatalf("row %d: start=%v height=%v ok=%v", index, y, height, ok)
+		}
+		return y
+	}
+	check := func(name string, y core.Points, want id.EventID) {
+		t.Helper()
+		got, localY, height, ok := view.EventIDAtPageY(bounds.Origin.Y + y)
+		if !ok || got != want || localY != y || height != bounds.Size.Height {
+			t.Errorf("%s: got (%q, %v, %v, %v), want (%q, %v, %v, true)", name, got, localY, height, ok, want, y, bounds.Size.Height)
+		}
+	}
+	check("above", -30, "$a")
+	check("leading room", 1, "$a")
+	check("header", start(0)-20, "$a")
+	check("message ID", start(0)+10, "$a")
+	check("gap near previous", start(0)+21, "$a")
+	check("gap near next", start(1)-1, "$b")
+	check("day divider near previous", start(2)+1, "$b")
+	check("day divider near next", start(2)+19, "$c")
+	check("unread divider", start(4)+10, "$c")
+	check("status", start(5)+10, "$d")
+	check("footer", start(6)+40, "$d")
+	check("below", bounds.Size.Height+30, "$d")
+
+	view.modelSig.Set(&chatTimelineModel{Rows: []chatRow{
+		{Kind: chatRowMessage}, {Kind: chatRowMessage, Msg: &state.Message{}}, rows[5],
+	}})
+	app.Advance(0)
+	check("no selectable row", start(1)+10, "")
+	view.modelSig.Set(nil)
+	app.Advance(0)
+	check("empty list still updates edge", -20, "")
+}
+
+func TestOutsideSelectionDragRechecksRecycledRows(t *testing.T) {
+	view := new(chatView)
+	rows := make([]chatRow, 100)
+	for i := range rows {
+		rows[i] = chatRow{Kind: chatRowMessage, Msg: &state.Message{EventID: id.EventID(fmt.Sprintf("$m%d", i))}}
+	}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		view.modelSig = core.NewSignal(cx, &chatTimelineModel{Rows: rows})
+		return core.List{
+			TestID:        "timeline",
+			Ref:           &view.ref,
+			Style:         core.Style{Width: core.Pt(200), Height: core.Pt(100)},
+			EstimatedSize: 20,
+			Count:         func() int { return view.modelSig.Get().Len() },
+			Row: func(*core.Scope, core.ListRow) core.Node {
+				return core.View{Style: core.Style{Height: core.Pt(20)}}
+			},
+		}
+	}, nsgotest.Size(200, 100))
+	var drag DragSelectController[id.EventID]
+	drag.BeginDrag("$m0", nil)
+	var lastY core.Points
+	var target id.EventID
+	var tick func()
+	drag.TouchMove(125, &lastY, view.EventIDAtPageY, func(key id.EventID) { target = key }, func(y, height core.Points, onTick func()) {
+		if dragEdgeSpeed(y, height, 1) <= dragEdgeSpeed(height, height, 1) {
+			t.Errorf("drag beyond viewport did not accelerate: y=%v height=%v", y, height)
+		}
+		tick = onTick
+	})
+	if target != "$m4" || tick == nil {
+		t.Fatalf("below viewport: target=%q edge tick=%v", target, tick != nil)
+	}
+	app.ScrollTo("id:timeline", core.Point{Y: 1009})
+	tick()
+	if target != "$m55" {
+		t.Fatalf("stationary finger after scroll selected %q, want last partially visible row $m55", target)
+	}
+	if got, localY, _, ok := view.EventIDAtPageY(-25); !ok || got != "$m50" || localY != -25 {
+		t.Fatalf("above scrolled viewport: target=%q localY=%v ok=%v", got, localY, ok)
+	}
+	if got, _, _, _ := view.EventIDAtPageY(35); got != "$m52" {
+		t.Fatalf("recycled row selected %q, want $m52", got)
+	}
+}
+
 func TestTouchHoldDragSelectsAndEdgeScrolls(t *testing.T) {
 	rid := id.RoomID("!touchdrag:example.org")
 	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)

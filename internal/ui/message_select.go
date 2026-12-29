@@ -94,11 +94,7 @@ func (a *App) endSelectionDrag() {
 // auto-scrolling when the user holds left-click near the top or bottom margin
 // of the timeline during multi-message drag selection.
 func (a *App) updateSelectionEdgeScroll(cx *core.Scope, localY, viewportH core.Points, pressed core.MouseButton) {
-	if !a.selection.dragging() {
-		a.selection.stopScroll()
-		return
-	}
-	if pressed != core.MouseButtonLeft {
+	if pressed != core.MouseButtonLeft && a.selection.dragging() {
 		a.endSelectionDrag()
 		return
 	}
@@ -106,72 +102,32 @@ func (a *App) updateSelectionEdgeScroll(cx *core.Scope, localY, viewportH core.P
 }
 
 func (a *App) updateSelectionEdgeScrollWith(cx *core.Scope, localY, viewportH core.Points, onTick func()) {
-	if !a.selection.dragging() {
+	if cx == nil {
 		a.selection.stopScroll()
 		return
 	}
-	const (
-		edgeMargin core.Points = 48
-		minStep    core.Points = 4
-		maxStep    core.Points = 18
-	)
-	var speed core.Points
-	if viewportH > 0 {
-		if localY < uiPt(edgeMargin) {
-			ratio := min((uiPt(edgeMargin)-localY)/uiPt(edgeMargin), 1.5)
-			speed = -(uiPt(minStep) + uiPt(maxStep-minStep)*ratio)
-		} else if localY > viewportH-uiPt(edgeMargin) {
-			ratio := min((localY-(viewportH-uiPt(edgeMargin)))/uiPt(edgeMargin), 1.5)
-			speed = uiPt(minStep) + uiPt(maxStep-minStep)*ratio
-		}
-	}
-	if speed == 0 {
-		a.selection.stopScroll()
-		return
-	}
-	gen, started := a.selection.scrollAt(speed)
-	if !started || cx == nil {
-		return
-	}
-	var tick func()
-	tick = func() {
-		step, ok := a.selection.scrollStep(gen)
-		if !ok {
-			return
-		}
+	after := func(delay time.Duration, tick func()) func() bool { return cx.AfterFunc(delay, tick) }
+	a.selection.drag.UpdateEdgeScroll(localY, viewportH, core.Points(uiScale()), after, func(step core.Points) {
 		if a.chatView != nil {
 			a.chatView.NudgeScroll(step)
 		}
-		if onTick != nil {
-			onTick()
-		}
-		cx.AfterFunc(16*time.Millisecond, tick)
-	}
-	cx.AfterFunc(16*time.Millisecond, tick)
+	}, onTick)
 }
 
-// updateTouchSelectionDrag updates the active touch drag-selection range and
-// edge auto-scroll for the finger at pageY.
 func (a *App) updateTouchSelectionDrag(cx *core.Scope, roomID id.RoomID, pageY core.Points, lastPageY *core.Points) {
-	if !a.selection.dragging() || a.chatView == nil {
+	if a.chatView == nil {
 		a.selection.stopScroll()
 		return
 	}
-	*lastPageY = pageY
-	evID, localY, viewportH, ok := a.chatView.EventIDAtPageY(pageY)
-	if !ok {
-		return
-	}
-	if evID != "" {
+	a.selection.drag.TouchMove(pageY, lastPageY, func(y core.Points) (id.EventID, core.Points, core.Points, bool) {
+		if a.chatView == nil {
+			return "", 0, 0, false
+		}
+		return a.chatView.EventIDAtPageY(y)
+	}, func(evID id.EventID) {
 		a.applySelectionDragRange(roomID, evID)
-	}
-	a.updateSelectionEdgeScrollWith(cx, localY, viewportH, func() {
-		if !a.selection.dragging() || a.chatView == nil {
-			return
-		}
-		if nextID, _, _, ok := a.chatView.EventIDAtPageY(*lastPageY); ok && nextID != "" {
-			a.applySelectionDragRange(roomID, nextID)
-		}
+	}, func(localY, viewportH core.Points, onTick func()) {
+		a.updateSelectionEdgeScrollWith(cx, localY, viewportH, onTick)
 	})
 }
 
@@ -188,9 +144,6 @@ func (a *App) handleMessageRowMouseDown(roomID id.RoomID, evID id.EventID, e cor
 	}
 	if a.isProgrammaticTimelineScroll() {
 		a.clearMessageSelectionPress()
-		return
-	}
-	if a.selection.dragging() {
 		return
 	}
 	a.selection.press(evID)
@@ -211,18 +164,13 @@ func (a *App) handleMessageRowMouseUp(e core.MouseButtonEvent) {
 // once the pointer actually crosses into another row so synthetic mouse-leave
 // events (such as clicking an image or link that opens a modal) never trigger it.
 func (a *App) handleMessageRowMouseLeave(roomID id.RoomID, evID id.EventID, e core.MouseEvent) {
-	if e.PressedButton != core.MouseButtonLeft {
+	if e.PressedButton != core.MouseButtonLeft || a.isProgrammaticTimelineScroll() {
 		a.clearMessageSelectionPress()
 		return
 	}
-	if a.isProgrammaticTimelineScroll() {
-		a.clearMessageSelectionPress()
-		return
+	if evID != "" {
+		a.selection.leavePressed(evID)
 	}
-	if evID == "" || a.selection.dragging() {
-		return
-	}
-	a.selection.leavePressed(evID)
 }
 
 func (a *App) handleMessageRowMouseEnter(cx *core.Scope, roomID id.RoomID, evID id.EventID, e core.MouseEvent) {
@@ -240,19 +188,11 @@ func (a *App) handleMessageRowMouseEnter(cx *core.Scope, roomID id.RoomID, evID 
 	if evID == "" {
 		return
 	}
-	if anchor := a.selection.armedAnchor(evID); anchor != "" {
+	if a.selection.armedAnchor(evID) != "" {
 		if cx != nil {
 			cx.ClearTextSelection()
 		}
-		if !a.selection.activeUntracked() {
-			a.selection.startArmedDrag()
-			a.applySelectionDragRange(roomID, evID)
-			return
-		}
-		a.clearMessageSelectionPress()
-		a.selection.beginDrag(anchor)
-		a.applySelectionDragRange(roomID, evID)
-		return
+		a.selection.startArmedDrag()
 	}
 	if a.selection.dragging() {
 		a.applySelectionDragRange(roomID, evID)
@@ -280,37 +220,40 @@ func (a *App) applySelectionDragRange(roomID id.RoomID, toID id.EventID) {
 	}
 	var rangeIDs []id.EventID
 	a.withSelectionTimeline(roomID, func(tl []*state.Message) {
-		fromIdx, toIdx := -1, -1
-		for i, m := range tl {
-			if m == nil || m.EventID == "" {
-				continue
-			}
-			if m.EventID == fromID {
-				fromIdx = i
-			}
-			if m.EventID == toID {
-				toIdx = i
-			}
-		}
-		if fromIdx < 0 || toIdx < 0 {
-			rangeIDs = append(rangeIDs, fromID)
-			if toID != fromID {
-				rangeIDs = append(rangeIDs, toID)
-			}
-			return
-		}
-		if fromIdx > toIdx {
-			fromIdx, toIdx = toIdx, fromIdx
-		}
-		for i := fromIdx; i <= toIdx; i++ {
-			m := tl[i]
-			if m == nil || m.EventID == "" || m.IsStatus {
-				continue
-			}
-			rangeIDs = append(rangeIDs, m.EventID)
-		}
+		rangeIDs = messageDragRange(tl, fromID, toID)
 	})
 	a.selection.dragOver(rangeIDs)
+}
+
+func messageDragRange(tl []*state.Message, fromID, toID id.EventID) []id.EventID {
+	fromIdx, toIdx := -1, -1
+	for i, m := range tl {
+		if m == nil || m.EventID == "" {
+			continue
+		}
+		if m.EventID == fromID {
+			fromIdx = i
+		}
+		if m.EventID == toID {
+			toIdx = i
+		}
+	}
+	if fromIdx < 0 || toIdx < 0 {
+		if fromID == toID {
+			return []id.EventID{fromID}
+		}
+		return []id.EventID{fromID, toID}
+	}
+	if fromIdx > toIdx {
+		fromIdx, toIdx = toIdx, fromIdx
+	}
+	rangeIDs := make([]id.EventID, 0, toIdx-fromIdx+1)
+	for _, m := range tl[fromIdx : toIdx+1] {
+		if m != nil && m.EventID != "" && !m.IsStatus {
+			rangeIDs = append(rangeIDs, m.EventID)
+		}
+	}
+	return rangeIDs
 }
 
 func (a *App) selectedMessagesChronological(roomID id.RoomID) []*state.Message {
