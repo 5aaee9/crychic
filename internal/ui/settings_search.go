@@ -99,7 +99,7 @@ type settingsEntry struct {
 var settingsEntries = []settingsEntry{
 	{tab: "profile", label: locales.Messages.SettingsTabProfile},
 	{tab: "profile", label: locales.Messages.SettingsStatusMessage, anchor: locales.Messages.SettingsStatusMessage},
-	{tab: "profile", label: locales.Messages.SettingsMatrixID, anchor: locales.Messages.SettingsMatrixID},
+	{tab: "profile", label: locales.Messages.SettingsMatrixID},
 	{tab: "profile", label: locales.Messages.SettingsGroupPresence, anchor: locales.Messages.SettingsGroupPresence},
 	{tab: "profile", label: locales.Messages.SettingsPresenceMode, anchor: locales.Messages.SettingsPresenceMode},
 	{tab: "profile", label: locales.Messages.SettingsBio, anchor: locales.Messages.SettingsGroupPresence},

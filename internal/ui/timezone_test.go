@@ -204,16 +204,16 @@ func TestAccountSettingsTimeZoneCapabilitiesAndEditFlow(t *testing.T) {
 		app.Advance(time.Second)
 
 		app.Find("id:settings-timezone-input")
-		matrixIDBefore := app.Find("text:Matrix ID").WindowFrame()
+		belowBefore := app.Find("text:Presence").WindowFrame()
 
 		// Enter invalid time zone and submit -> inline error, no server call, zero layout shift.
 		app.Type("id:settings-timezone-input", "Not/Valid")
 		app.Key("enter")
 		app.Advance(0)
 		app.Find("id:settings-timezone-error")
-		matrixIDAfterErr := app.Find("text:Matrix ID").WindowFrame()
-		if matrixIDBefore.Origin.Y != matrixIDAfterErr.Origin.Y {
-			t.Fatalf("layout shifted when inline timezone error appeared: before=%.1f after=%.1f", matrixIDBefore.Origin.Y, matrixIDAfterErr.Origin.Y)
+		belowAfterErr := app.Find("text:Presence").WindowFrame()
+		if belowBefore.Origin.Y != belowAfterErr.Origin.Y {
+			t.Fatalf("layout shifted when inline timezone error appeared: before=%.1f after=%.1f", belowBefore.Origin.Y, belowAfterErr.Origin.Y)
 		}
 		assertTimeZoneStatusInline(t, app, "id:settings-timezone-error")
 		select {

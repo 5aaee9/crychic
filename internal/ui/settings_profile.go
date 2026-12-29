@@ -27,7 +27,6 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 	var acc state.AccountState
 	s.app.store.WithRLock(func(st *state.Store) { acc = st.Account })
 	uidStr := string(acc.UserID)
-	devStr := string(acc.DeviceID)
 
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
@@ -59,7 +58,11 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							return s.app.tooltipFunc(func() string { return locales.SettingsChangeAvatar(cx) })
 						},
 					},
-					OnPress: func(core.PressEvent) { s.pickAvatar() },
+					OnPress: func(core.PressEvent) {
+						if s.serverCaps().CanSetAvatar {
+							s.pickAvatar()
+						}
+					},
 					StyleFunc: func() core.Style {
 						st := core.Style{Position: core.Relative, FlexShrink: core.NoShrink}
 						if s.serverCaps().CanSetAvatar {
@@ -97,6 +100,66 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							},
 						},
 					},
+				},
+				Trailing: []core.Node{
+					s.app.shareQRButton(cx, func() *shareQR { return s.app.ownShareQR() }),
+					s.app.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SidebarCopyMatrixID(cx) }, nil, func() {
+						s.cx.SetClipboard(uidStr)
+						s.app.showToast(locales.SidebarCopiedMatrixID(cx))
+					}),
+					core.Dynamic(func(cx *core.Scope) core.Node {
+						caps := s.serverCaps()
+						if !caps.CanSetAvatar && !caps.CanSetBanner {
+							return nil
+						}
+						snap := s.accountSnapshot()
+						var items []core.Node
+						if caps.CanSetAvatar {
+							items = append(items, s.app.adwContextMenuItemFunc(lucide.Upload, func() string { return locales.SettingsChangeAvatar(cx) }, s.pickAvatar))
+							if snap.AvatarMXC != "" {
+								items = append(items, s.app.adwContextMenuDestructiveItemFunc(lucide.Trash, func() string { return locales.SettingsRemoveAvatar(cx) }, s.clearAvatar))
+							}
+						}
+						if caps.CanSetAvatar && caps.CanSetBanner {
+							items = append(items, s.app.adwContextMenuSeparator())
+						}
+						if caps.CanSetBanner {
+							items = append(items, s.app.adwContextMenuItemFunc(lucide.Upload, func() string { return locales.SettingsChangeBanner(cx) }, s.pickBanner))
+							if snap.BannerMXC != "" {
+								items = append(items, s.app.adwContextMenuDestructiveItemFunc(lucide.Trash, func() string { return locales.SettingsRemoveBanner(cx) }, s.clearBanner))
+							}
+						}
+						trigger := core.View{
+							StyleFunc: func() core.Style {
+								p := s.app.roles()
+								return core.Style{
+									Width:          core.Pt(uiPt(32)),
+									Height:         core.Pt(uiPt(32)),
+									CornerRadius:   uiPt(8),
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
+									Hover:          &core.Style{Background: p.Hover},
+									Active:         &core.Style{Background: p.Active},
+								}
+							},
+							Children: []core.Node{
+								core.Icon{
+									SVG: lucide.Ellipsis(),
+									StyleFunc: func() core.Style {
+										return core.Style{FontSize: uiPt(16), Color: s.app.roles().TextSecondary}
+									},
+								},
+							},
+						}
+						return s.app.adwDropdownMenu(
+							core.Style{FlexShrink: core.NoShrink},
+							core.AlignEnd,
+							func() string { return locales.SidebarEditProfile(cx) },
+							"profile-media-menu",
+							trigger,
+							items...,
+						)
+					}),
 				},
 				Meta: []core.Node{
 					core.Show{
@@ -247,10 +310,8 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 					s.app.adwProfileStatusLine(s.ownStatus),
 				},
 			}),
-			// Avatar, Time Zone & Identity rows
+			// Profile fields (Bio, Pronouns, Time Zone)
 			core.Func(func(cx *core.Scope) core.Node {
-				canSetAvatar := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetAvatar })
-				canSetBanner := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetBanner })
 				canSetBio := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetBio })
 				hasReadOnlyBio := core.NewMemo(cx, func() bool { return !canSetBio.Get() && strings.TrimSpace(s.ownBio()) != "" })
 				canSetPronouns := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetPronouns })
@@ -871,44 +932,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 					}
 				}
 				return core.Dynamic(func(cx *core.Scope) core.Node {
-					rows := make([]core.Node, 0, 5)
-					if canSetAvatar.Get() {
-						rows = append(rows, s.app.adwActionRowFunc(
-							cx,
-							func() string { return locales.SettingsAvatar(cx) },
-							func() string { return locales.SettingsAvatarDesc(cx) },
-							core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
-								Children: []core.Node{
-									core.Show{
-										When: func() bool { return s.accountSnapshot().AvatarMXC != "" },
-										Then: func(cx *core.Scope) core.Node {
-											return s.app.adwIconButtonFunc(cx, lucide.Trash, func() string { return locales.SettingsRemoveAvatar(cx) }, nil, s.clearAvatar)
-										},
-									},
-									core.Show{
-										When: s.uploadingAvatar.Get,
-										Then: func(cx *core.Scope) core.Node {
-											return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }})
-										},
-										Else: func(cx *core.Scope) core.Node {
-											return s.app.adwIconButtonFunc(cx, lucide.Upload, func() string { return locales.SettingsChangeAvatar(cx) }, nil, s.pickAvatar)
-										},
-									},
-								},
-							},
-							nil,
-						))
-					}
-					if canSetBanner.Get() {
-						rows = append(rows, s.app.adwActionRowFunc(
-							cx,
-							func() string { return locales.SettingsBanner(cx) },
-							func() string { return locales.SettingsBannerDesc(cx) },
-							s.app.bannerRowControls(cx, func() bool { return s.accountSnapshot().BannerMXC != "" }, s.uploadingBanner.Get, s.pickBanner, s.clearBanner),
-							nil,
-						))
-					}
+					rows := make([]core.Node, 0, 3)
 					if canSetBio.Get() {
 						rows = append(rows, bioRow(cx))
 					} else if hasReadOnlyBio.Get() {
@@ -960,34 +984,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							nil,
 						))
 					}
-					rows = append(rows,
-						s.app.adwMonoActionRowFunc(
-							cx,
-							func() string { return locales.SettingsMatrixID(cx) },
-							func() string { return uidStr },
-							core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
-								Children: []core.Node{
-									s.app.shareQRButton(cx, func() *shareQR { return s.app.ownShareQR() }),
-									s.app.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SidebarCopyMatrixID(cx) }, nil, func() {
-										s.cx.SetClipboard(uidStr)
-										s.app.showToast(locales.SidebarCopiedMatrixID(cx))
-									}),
-								},
-							},
-							nil,
-						),
-						s.app.adwMonoActionRowFunc(
-							cx,
-							func() string { return locales.SettingsCurrentDevice(cx) },
-							func() string { return devStr },
-							s.app.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SettingsCopyDeviceID(cx) }, nil, func() {
-								s.cx.SetClipboard(devStr)
-								s.app.showToast(locales.SettingsCopiedDeviceID(cx))
-							}),
-							nil,
-						),
-					)
+					if len(rows) == 0 {
+						return nil
+					}
 					return s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsGroupAccount(cx) }, nil, rows...)
 				})
 			}),

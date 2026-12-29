@@ -208,7 +208,7 @@ func TestAccountSettingsPronounsCapabilitiesAndEditFlow(t *testing.T) {
 		mu.Unlock()
 		app.Type("id:settings-pronouns-input", "retry/retry")
 		app.Advance(0)
-		matrixIDBefore := app.Find("text:Matrix ID").WindowFrame()
+		belowBefore := app.Find("text:Presence").WindowFrame()
 		app.Press("label:Save pronouns")
 		select {
 		case <-doneCh:
@@ -219,9 +219,9 @@ func TestAccountSettingsPronounsCapabilitiesAndEditFlow(t *testing.T) {
 		if got := app.Find("id:settings-pronouns-error").Text; !strings.Contains(got, "does not support profile pronouns") {
 			t.Fatalf("pronouns error text = %q", got)
 		}
-		matrixIDAfter := app.Find("text:Matrix ID").WindowFrame()
-		if matrixIDBefore.Origin.Y != matrixIDAfter.Origin.Y {
-			t.Fatalf("layout shifted when pronouns error appeared: before=%.1f after=%.1f", matrixIDBefore.Origin.Y, matrixIDAfter.Origin.Y)
+		belowAfter := app.Find("text:Presence").WindowFrame()
+		if belowBefore.Origin.Y != belowAfter.Origin.Y {
+			t.Fatalf("layout shifted when pronouns error appeared: before=%.1f after=%.1f", belowBefore.Origin.Y, belowAfter.Origin.Y)
 		}
 
 	})

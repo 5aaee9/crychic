@@ -205,7 +205,7 @@ func TestAccountSettingsBioCapabilitiesAndEditFlow(t *testing.T) {
 		mu.Unlock()
 		app.Type("id:settings-bio-input", "Retry bio")
 		app.Advance(0)
-		matrixIDBeforeErr := app.Find("text:Matrix ID").WindowFrame()
+		belowBeforeErr := app.Find("text:Presence").WindowFrame()
 		app.Press("label:Save bio")
 		select {
 		case <-doneCh:
@@ -216,9 +216,9 @@ func TestAccountSettingsBioCapabilitiesAndEditFlow(t *testing.T) {
 		if got := app.Find("id:settings-bio-error").Text; !strings.Contains(got, "does not support profile bios") {
 			t.Fatalf("bio error text = %q", got)
 		}
-		matrixIDAfterErr := app.Find("text:Matrix ID").WindowFrame()
-		if matrixIDBeforeErr.Origin.Y != matrixIDAfterErr.Origin.Y {
-			t.Fatalf("layout shifted when bio error appeared: before=%.1f after=%.1f", matrixIDBeforeErr.Origin.Y, matrixIDAfterErr.Origin.Y)
+		belowAfterErr := app.Find("text:Presence").WindowFrame()
+		if belowBeforeErr.Origin.Y != belowAfterErr.Origin.Y {
+			t.Fatalf("layout shifted when bio error appeared: before=%.1f after=%.1f", belowBeforeErr.Origin.Y, belowAfterErr.Origin.Y)
 		}
 	})
 }
