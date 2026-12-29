@@ -10,6 +10,7 @@ import (
 	"crychic/internal/state"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -40,8 +41,86 @@ func messageRowHeadSpacing(gap core.Points) (marginTop, padTop core.Points) {
 	return marginTop, padTop
 }
 
-// messageRow builds a reusable virtualized list cell once and binds all fields
-// reactively so scrolling and history pagination never tear down rows or jump.
+type memberPowerIndex struct {
+	rev    uint64
+	levels map[id.UserID]int
+}
+
+type memberPowerCache struct {
+	mu    sync.Mutex
+	store *state.Store
+	rooms map[id.RoomID]*memberPowerIndex
+}
+
+// A room's members and their revision must come from the same store read.
+// Published indexes are immutable, including while a new revision is built.
+func (cache *memberPowerCache) room(store *state.Store, roomID id.RoomID) *memberPowerIndex {
+	var index *memberPowerIndex
+	store.WithRLock(func(st *state.Store) {
+		cache.mu.Lock()
+		defer cache.mu.Unlock()
+		if cache.store != st {
+			cache.store = st
+			cache.rooms = make(map[id.RoomID]*memberPowerIndex)
+		}
+		if room := st.TimelineRoomLocked(roomID); room == nil || room.DMUserID != "" {
+			delete(cache.rooms, roomID)
+			return
+		}
+		rev := st.MembersRev[roomID]
+		index = cache.rooms[roomID]
+		if index != nil && index.rev == rev {
+			return
+		}
+		members := st.Members[roomID]
+		levels := make(map[id.UserID]int)
+		for _, member := range members {
+			if member.PowerLevel != 0 {
+				levels[member.UserID] = member.PowerLevel
+			}
+		}
+		index = &memberPowerIndex{rev: rev, levels: levels}
+		cache.rooms[roomID] = index
+	})
+	return index
+}
+
+var rowMemberPowers = core.NewKey[func(id.RoomID) *memberPowerIndex]("rowMemberPowers", nil)
+
+func (a *App) rowSenderPowerLevel(cx *core.Scope, msgAt func() *state.Message) *core.Memo[int] {
+	powers := rowMemberPowers.Use(cx)
+	if powers == nil {
+		// Share one subscription across the timeline and thread, independent of
+		// which recycled cell first needed the index. Exports can show other rooms.
+		a.rootCx.Run(func() {
+			var cache memberPowerCache
+			read := func(roomID id.RoomID) *memberPowerIndex {
+				_ = a.activeRoomTimelineRev.Get()
+				_ = a.roomListRev.Get() // DM status can change independently of the members.
+				return cache.room(a.store, roomID)
+			}
+			active := core.NewMemo(a.rootCx, func() *memberPowerIndex { return read(a.selectedRoom.Get()) })
+			powers = func(roomID id.RoomID) *memberPowerIndex {
+				if roomID == a.selectedRoom.Get() {
+					return active.Get()
+				}
+				return read(roomID)
+			}
+			rowMemberPowers.Provide(a.rootCx, powers)
+		})
+	}
+	return core.NewMemo(cx, func() int {
+		m := msgAt()
+		if m == nil || m.RoomID == "" || m.Sender == "" {
+			return 0
+		}
+		if index := powers(m.RoomID); index != nil {
+			return index.levels[m.Sender]
+		}
+		return 0
+	})
+}
+
 func (a *App) selfUserID() id.UserID {
 	if a.store == nil {
 		return ""
@@ -251,6 +330,16 @@ func (a *App) beginMessageOp(op messageOp) func() {
 
 func (a *App) messageOpRunning(op messageOp) bool {
 	return a.messageOps.Get(op) > 0
+}
+
+func (a *App) rowReactions(cx *core.Scope, msgAt func() *state.Message) *core.Memo[[]state.Reaction] {
+	return core.NewMemoFunc(cx, func() []state.Reaction {
+		m := msgAt()
+		if m == nil || m.IsIgnored {
+			return nil
+		}
+		return a.withPendingReactions(m.EventID, m.Reactions)
+	}, slices.Equal)
 }
 
 // withPendingReactions appends a placeholder for each reaction being added

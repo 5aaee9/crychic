@@ -40,6 +40,7 @@ type translationState struct {
 	translator           messageTranslator
 	translationInitErr   error
 	translations         map[translation.MessageRef]*core.Signal[messageTranslation]
+	translationAdded     *core.Signal[uint64]
 	translationCancels   map[translation.MessageRef]context.CancelFunc
 	translationSequence  uint64
 }
@@ -71,6 +72,7 @@ func (a *App) initTranslation(cx *core.Scope, prefs config.TranslationPrefs) {
 	a.translationPrefs = core.NewSignalFunc(cx, prefs, nil)
 	a.roomTranslateSession = core.NewSignalFunc(cx, map[id.RoomID]bool{}, nil)
 	a.translations = make(map[translation.MessageRef]*core.Signal[messageTranslation])
+	a.translationAdded = core.NewSignal(cx, uint64(0))
 	a.translationCancels = make(map[translation.MessageRef]context.CancelFunc)
 	if a.translator == nil {
 		a.configureTranslator(prefs)
@@ -222,6 +224,7 @@ func (a *App) translationFor(message *state.Message) *core.Signal[messageTransla
 	if signal == nil {
 		signal = core.NewSignal(a.rootCx, messageTranslation{})
 		a.translations[key] = signal
+		a.translationAdded.Update(func(n uint64) uint64 { return n + 1 })
 	}
 	return signal
 }
@@ -536,51 +539,41 @@ func translatedMarkdown(text string, format translation.TextFormat) string {
 }
 
 func (a *App) bindRowTranslation(cx *core.Scope, msgAt func() *state.Message) func() messageTranslation {
-	sourceValue := func() messageTranslation {
-		message := msgAt()
-		if !translatableMessage(message) || !a.translationPrefs.Get().Enabled {
-			return messageTranslation{Hidden: true}
-		}
-		current := a.translationFor(message).Get()
-		if !translationMatches(current, message, a.translationLanguages(cx, message)) {
-			return messageTranslation{Hidden: true}
-		}
-		return current
-	}
-	displayed := core.NewSignal(cx, messageTranslation{})
-	cx.Effect(func() {
-		current := sourceValue()
-		held := a.chatView != nil && a.chatView.IsMotionHeld()
-		if !held || current.Hidden {
-			displayed.Set(current)
-		}
-	})
 	var mountedRef translation.MessageRef
 	cx.Effect(func() {
 		message := msgAt()
 		if message == nil {
+			mountedRef = translation.MessageRef{}
 			return
 		}
 		mountedRef = translationMessageRef(message)
-		signal := a.translationFor(message)
-		current := signal.Get()
-		if (current.Body != "" || current.FormattedBody != "") &&
-			(!translatableMessage(message) || !translationMatches(current, message, a.translationLanguages(cx, message))) {
-			a.cancelMessageTranslation(message)
-			signal.Set(messageTranslation{})
-		}
-	})
-	cx.Effect(func() {
-		message := msgAt()
-		pair := a.translationLanguages(cx, message)
-		if _, _, ok := translation.RequestForMessage(message, pair); !ok || !a.isRoomTranslationActive(message.RoomID) || a.isOwnMessage(message) {
+		signal := a.translations[mountedRef]
+		eligible := translatableMessage(message) && message.RoomID != ""
+		auto := eligible && a.isRoomTranslationActive(message.RoomID) && !a.isOwnMessage(message)
+		if signal == nil && !auto {
+			if eligible && a.translationPrefs != nil && a.translationPrefs.Get().Enabled {
+				_ = a.translationAdded.Get()
+			}
 			return
 		}
-		current := a.translationFor(message).GetUntracked()
-		if translationMatches(current, message, pair) && (current.Hidden || current.Loading || current.Text != "" || current.Err != nil) {
-			return
+		var current messageTranslation
+		if signal != nil {
+			if auto {
+				// Clearing the cache or cancelling a request must not restart it.
+				current = signal.GetUntracked()
+			} else {
+				current = signal.Get()
+			}
+			if (current.Body != "" || current.FormattedBody != "") &&
+				(!eligible || !translationMatches(current, message, a.translationLanguages(cx, message))) {
+				a.cancelMessageTranslation(message)
+				signal.Set(messageTranslation{})
+				current = messageTranslation{}
+			}
 		}
-		a.translateMessage(cx, message, false)
+		if auto && !current.Hidden && !current.Loading && current.Text == "" && current.Err == nil {
+			a.translateMessage(cx, message, false)
+		}
 	})
 	cx.Cleanup(func() {
 		if mountedRef.EventID == "" {
@@ -601,7 +594,35 @@ func (a *App) bindRowTranslation(cx *core.Scope, msgAt func() *state.Message) fu
 			signal.Set(current)
 		}
 	})
-	return displayed.Get
+	hidden := messageTranslation{Hidden: true}
+	displayed := hidden
+	var displayedRef translation.MessageRef
+	return core.NewMemo(cx, func() messageTranslation {
+		message := msgAt()
+		if !translatableMessage(message) || message.RoomID == "" || a.translationPrefs == nil || !a.translationPrefs.Get().Enabled {
+			displayed = hidden
+			return hidden
+		}
+		ref := translationMessageRef(message)
+		signal := a.translations[ref]
+		if signal == nil {
+			// A menu action can start translation without changing the row snapshot.
+			_ = a.translationAdded.Get()
+			displayed = hidden
+			return hidden
+		}
+		current := signal.Get()
+		if !translationMatches(current, message, a.translationLanguages(cx, message)) {
+			current = hidden
+		}
+		if displayedRef != ref {
+			displayedRef, displayed = ref, hidden
+		}
+		if current.Hidden || a.chatView == nil || !a.chatView.IsMotionHeld() {
+			displayed = current
+		}
+		return displayed
+	}).Get
 }
 
 func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Message, value func() messageTranslation) core.Node {

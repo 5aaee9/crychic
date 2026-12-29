@@ -417,10 +417,10 @@ func isTranscriptionModelRequired(err error) bool {
 
 func (a *App) messageTranscriptionAction(msgAt func() *state.Message) messageMenuAction {
 	isVisible := func() bool {
-		if !a.transcriptionEnabled() {
+		m := msgAt()
+		if !isVoiceMessage(m) || !a.transcriptionEnabled() {
 			return false
 		}
-		m := msgAt()
 		cur := a.transcriptionFor(m).Get()
 		lang := a.transcriptionPrefs.Get().Language
 		return !cur.Hidden && transcriptionMatches(cur, m, lang) && (cur.Text != "" || cur.Loading)
@@ -445,41 +445,39 @@ func (a *App) messageTranscriptionAction(msgAt func() *state.Message) messageMen
 }
 
 func (a *App) bindRowTranscription(cx *core.Scope, msgAt func() *state.Message) func() messageTranscription {
-	sourceValue := func() messageTranscription {
-		m := msgAt()
-		if !isVoiceMessage(m) || !a.transcriptionEnabled() {
-			return messageTranscription{Hidden: true}
-		}
-		cur := a.transcriptionFor(m).Get()
-		if !transcriptionMatches(cur, m, a.transcriptionPrefs.Get().Language) {
-			return messageTranscription{Hidden: true}
-		}
-		return cur
-	}
-	displayed := core.NewSignal(cx, messageTranscription{Hidden: true})
-	cx.Effect(func() {
-		cur := sourceValue()
-		held := a.chatView != nil && a.chatView.IsMotionHeld()
-		if !held || cur.Hidden {
-			displayed.Set(cur)
-		}
-	})
+	hidden := messageTranscription{Hidden: true}
+	displayed := core.NewSignal(cx, hidden)
 	var mountedRef transcription.MessageRef
 	cx.Effect(func() {
 		m := msgAt()
-		if m == nil {
+		ref := transcriptionMessageRef(m)
+		if mountedRef != ref {
+			mountedRef = ref
+			displayed.Set(hidden)
+		}
+		if !isVoiceMessage(m) {
+			if sig := a.transcriptions[ref]; sig != nil {
+				a.cancelMessageTranscription(m)
+				sig.Set(messageTranscription{})
+			}
+			displayed.Set(hidden)
 			return
 		}
-		mountedRef = transcriptionMessageRef(m)
+		if ref.RoomID == "" || ref.EventID == "" || !a.transcriptionEnabled() {
+			displayed.Set(hidden)
+			return
+		}
 		sig := a.transcriptionFor(m)
 		cur := sig.Get()
-		lang := ""
-		if a.transcriptionPrefs != nil {
-			lang = a.transcriptionPrefs.Get().Language
+		if !transcriptionMatches(cur, m, a.transcriptionPrefs.Get().Language) {
+			if cur.FileKey != "" {
+				a.cancelMessageTranscription(m)
+				sig.Set(messageTranscription{})
+			}
+			cur = hidden
 		}
-		if cur.FileKey != "" && (!isVoiceMessage(m) || !transcriptionMatches(cur, m, lang)) {
-			a.cancelMessageTranscription(m)
-			sig.Set(messageTranscription{})
+		if cur.Hidden || a.chatView == nil || !a.chatView.IsMotionHeld() {
+			displayed.Set(cur)
 		}
 	})
 	cx.Cleanup(func() {
@@ -490,7 +488,9 @@ func (a *App) bindRowTranscription(cx *core.Scope, msgAt func() *state.Message) 
 		if sig == nil {
 			return
 		}
-		if cur := sig.GetUntracked(); cur.Loading {
+		// Redaction can unmount the voice branch before its effect observes the edit.
+		m := msgAt()
+		if sig.GetUntracked().Loading || (transcriptionMessageRef(m) == mountedRef && !isVoiceMessage(m)) {
 			if cancel := a.transcriptionCancels[mountedRef]; cancel != nil {
 				cancel()
 				delete(a.transcriptionCancels, mountedRef)

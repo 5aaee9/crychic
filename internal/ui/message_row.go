@@ -60,7 +60,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	}
 	isCompact := func() bool { return snapAt().Compact }
 	transValue := a.bindRowTranslation(cx, msgAt)
-	transcribeValue := a.bindRowTranscription(cx, msgAt)
+
 	rowReplaceTranslation := func() (messageTranslation, bool) {
 		if a.translationPrefs == nil || !a.translationPrefs.Get().Enabled || a.translationDisplayMode() != config.TranslationDisplayReplace {
 			return messageTranslation{}, false
@@ -618,26 +618,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		}
 		return ""
 	}
-	senderPowerLevel := core.NewMemo(cx, func() int {
-		m := msgAt()
-		if m == nil || m.RoomID == "" || m.Sender == "" {
-			return 0
-		}
-		_ = a.rev.Get()
-		var pl int
-		a.store.WithRLock(func(st *state.Store) {
-			if r := st.TimelineRoomLocked(m.RoomID); r == nil || r.DMUserID != "" {
-				return
-			}
-			for _, mem := range st.Members[m.RoomID] {
-				if mem.UserID == m.Sender {
-					pl = mem.PowerLevel
-					return
-				}
-			}
-		})
-		return pl
-	})
+	senderPowerLevel := a.rowSenderPowerLevel(cx, msgAt)
 
 	const maxReceipts = maxVisibleReceipts
 
@@ -652,13 +633,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		return m.Receipts
 	}
 
-	reactionsFn := func() []state.Reaction {
-		m := msgAt()
-		if m == nil || m.IsIgnored {
-			return nil
-		}
-		return a.withPendingReactions(m.EventID, m.Reactions)
-	}
+	reactions := a.rowReactions(cx, msgAt)
+	hasReactions := func() bool { return len(reactions.Get()) > 0 }
 
 	forwardNode := a.forwardAttribution(msgAt)
 	swipe := newHorizontalSwipe(cx, horizontalSwipeConfig{
@@ -1056,10 +1032,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	}
 	linkPreviewNode, linkPreviewVisible := a.linkPreviewCard(cx, msgAt)
 	showBodyTrailingMeta := func() bool {
-		return showTrailingMeta() && len(reactionsFn()) == 0 && !linkPreviewVisible()
+		return showTrailingMeta() && !hasReactions() && !linkPreviewVisible()
 	}
 	showLinkPreviewTrailingMeta := func() bool {
-		return showTrailingMeta() && len(reactionsFn()) == 0 && linkPreviewVisible()
+		return showTrailingMeta() && !hasReactions() && linkPreviewVisible()
 	}
 	metaMode := func() trailingMetaMode {
 		if !showBodyTrailingMeta() {
@@ -1218,7 +1194,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		reactionPillMaxWidth  = core.Points(180)
 	)
 	reactionsRow := core.Show{
-		When: func() bool { return len(reactionsFn()) > 0 },
+		When: hasReactions,
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
 				TestID: "message-reactions-row",
@@ -1236,7 +1212,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					}
 				},
 				Children: []core.Node{
-					core.Each(reactionsFn, func(r state.Reaction) string { return r.Key }, func(cx *core.Scope, item func() state.Reaction, _ func() int) core.Node {
+					core.Each(reactions.Get, func(r state.Reaction) string { return r.Key }, func(cx *core.Scope, item func() state.Reaction, _ func() int) core.Node {
 						isCustom := func() bool { return isMXCReactionKey(item().Key) }
 						emoji := a.trackMedia(cx, func() media.Ref {
 							r := item()
@@ -1401,9 +1377,16 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		},
 	}
 
-	// Inline image, sticker or video thumbnail block (zero layout shift via
-	// precomputed aspect-ratio box)
-	contentWidth := core.NewSignal(cx, core.Points(0))
+	var contentColumn core.Ref
+	mediaWidth := func() core.Points {
+		avail := availableWidth()
+		if box, ok := contentColumn.ContentBox(); ok && box.Size.Width > 0 && (avail == 0 || box.Size.Width < avail) {
+			return box.Size.Width
+		}
+		return avail
+	}
+
+	// Reserve the media's aspect-ratio box before its thumbnail loads.
 	isInlineMedia := func(m *state.Message) bool { return isImageMessage(m) || isVideoMessage(m) }
 	inlineImageNode := core.Show{
 		When: func() bool { return isInlineMedia(msgAt()) },
@@ -1422,11 +1405,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				if m == nil {
 					return uiPt(core.Points(240)), uiPt(core.Points(160))
 				}
-				avail := availableWidth()
-				if colW := contentWidth.Get(); colW > 0 && (avail == 0 || colW < avail) {
-					avail = colW
-				}
-				return inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), avail)
+				return inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), mediaWidth())
 			}
 			// The file size shows until the picture does, so people know
 			// what a hidden or still loading picture will cost to fetch.
@@ -1734,11 +1713,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						StyleFunc: func() core.Style {
 							w, h := uiPt(core.Points(240)), uiPt(core.Points(160))
 							if m := msgAt(); isLocationMessage(m) {
-								avail := availableWidth()
-								if colW := contentWidth.Get(); colW > 0 && (avail == 0 || colW < avail) {
-									avail = colW
-								}
-								w, h = inlineImageBoxSizeScaled(m.Location.ThumbWidth, m.Location.ThumbHeight, false, a.chatImageScaleFactor(), avail)
+								w, h = inlineImageBoxSizeScaled(m.Location.ThumbWidth, m.Location.ThumbHeight, false, a.chatImageScaleFactor(), mediaWidth())
 							}
 							p := a.roles()
 							return core.Style{
@@ -2757,11 +2732,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										},
 										Children: []core.Node{
 											core.View{
-												OnLayout: func(b core.Bounds) {
-													if contentWidth.GetUntracked() != b.Size.Width {
-														contentWidth.Set(b.Size.Width)
-													}
-												},
+												Ref: &contentColumn,
 												Style: core.Style{
 													Direction: core.Column,
 													FlexGrow:  1,
@@ -2775,9 +2746,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 													attachmentNode,
 													core.Show{
 														When: func() bool { return isVoiceMessage(msgAt()) },
-														Then: func(cx *core.Scope) core.Node { return a.voiceMessageCard(cx, msgAt, transcribeValue) },
+														Then: func(cx *core.Scope) core.Node {
+															value := a.bindRowTranscription(cx, msgAt)
+															return core.Group{
+																a.voiceMessageCard(cx, msgAt, value),
+																a.messageTranscriptionStatusRow(cx, msgAt, value),
+															}
+														},
 													},
-													a.messageTranscriptionStatusRow(cx, msgAt, transcribeValue),
 													core.Show{
 														When: func() bool { return isAudioFileMessage(msgAt()) },
 														Then: func(cx *core.Scope) core.Node { return a.audioMessageCard(cx, msgAt) },
