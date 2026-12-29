@@ -63,11 +63,11 @@ func TestLeaveRoomDialogRespectsForgetCapability(t *testing.T) {
 	}
 
 	// Default capability (false): opt-in switch shown, defaults to unchecked -> LeaveRoom.
-	a.leaveRoomTarget.Set(rid)
+	a.openLeaveRoom(rid)
 	app.Settle()
 	requireTexts(t, app, "Leave Room?", "Also forget room")
 	app.Press("role:dialog >> role:button >> text:Leave Room")
-	waitUntil(t, app, "leave completed", func() bool { return leftCalls.Load() == 1 && a.leaveRoomTarget.Get() == "" })
+	waitUntil(t, app, "leave completed", func() bool { return leftCalls.Load() == 1 && !a.hasModal("leave-room") })
 	if leaveForgetCalls.Load() != 0 {
 		t.Fatalf("expected LeaveRoom only, got LeaveAndForgetRoom=%d", leaveForgetCalls.Load())
 	}
@@ -75,12 +75,12 @@ func TestLeaveRoomDialogRespectsForgetCapability(t *testing.T) {
 	// Toggling the switch on calls LeaveAndForgetRoom and cleans up UI state.
 	a.selectRoom(rid)
 	a.saveComposerDraft(composerTarget{Room: rid}, "unsent draft")
-	a.leaveRoomTarget.Set(rid)
+	a.openLeaveRoom(rid)
 	app.Settle()
 	app.Press("role:dialog >> role:switch")
 	app.Settle()
 	app.Press("role:dialog >> role:button >> text:Leave Room")
-	waitUntil(t, app, "leave+forget completed", func() bool { return leaveForgetCalls.Load() == 1 && a.leaveRoomTarget.Get() == "" })
+	waitUntil(t, app, "leave+forget completed", func() bool { return leaveForgetCalls.Load() == 1 && !a.hasModal("leave-room") })
 	if a.selectedRoom.Get() != "" {
 		t.Fatalf("selectedRoom = %q after leave+forget, want empty", a.selectedRoom.Get())
 	}
@@ -91,14 +91,14 @@ func TestLeaveRoomDialogRespectsForgetCapability(t *testing.T) {
 	// Capability true: hide switch, show auto-forget notice, call LeaveRoom (not LeaveAndForgetRoom).
 	forced.Store(true)
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })
-	a.leaveRoomTarget.Set(rid)
+	a.openLeaveRoom(rid)
 	app.Settle()
 	if slices.Contains(app.Texts(), "Also forget room") {
 		t.Fatal("opt-in forget switch must be hidden when m.forget_forced_upon_leave is true")
 	}
 	requireTexts(t, app, "This server forgets rooms automatically when you leave. History cannot be recovered.")
 	app.Press("role:dialog >> role:button >> text:Leave Room")
-	waitUntil(t, app, "forced auto-forget leave completed", func() bool { return leftCalls.Load() == 2 && a.leaveRoomTarget.Get() == "" })
+	waitUntil(t, app, "forced auto-forget leave completed", func() bool { return leftCalls.Load() == 2 && !a.hasModal("leave-room") })
 	if leaveForgetCalls.Load() != 1 {
 		t.Fatalf("redundant LeaveAndForgetRoom call when server auto-forgets: %d", leaveForgetCalls.Load())
 	}

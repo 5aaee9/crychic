@@ -9,7 +9,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -59,7 +58,7 @@ func (a *App) addToSpaceMenuItem(room func() state.Room) core.Node {
 			When: can.Get,
 			Then: func(cx *core.Scope) core.Node {
 				return a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.RoomAddToSpace(cx) }, func() {
-					a.spaceLinkTarget.Set(spaceLinkTarget{Room: core.Untracked(cx, room).ID})
+					a.openSpaceLinkDialog(spaceLinkTarget{Room: core.Untracked(cx, room).ID})
 				})
 			},
 		}
@@ -90,9 +89,18 @@ func (t spaceLinkTarget) linkedLocked(st *state.Store, candidate id.RoomID) bool
 	return slices.Contains(st.SpaceEdges[spaceID], childID)
 }
 
-// spaceLinkDialog lists the candidates of a spaceLinkTarget that are not
+// openSpaceLinkDialog lists the candidates of a spaceLinkTarget that are not
 // linked yet, each with a button that adds the link.
-func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
+func (a *App) openSpaceLinkDialog(initial spaceLinkTarget) {
+	if !initial.open() {
+		return
+	}
+	presentPopup(a, "space-link", initial, func(cx *core.Scope, currentTarget func() spaceLinkTarget, dismiss func()) adwPopupSpec {
+		return a.buildSpaceLinkPopup(cx, currentTarget, dismiss)
+	})
+}
+
+func (a *App) buildSpaceLinkPopup(cx *core.Scope, currentTarget func() spaceLinkTarget, dismiss func()) adwPopupSpec {
 	query := core.NewSignal(cx, "")
 	// listed holds the candidates already linked when the dialog opened.
 	// Those added while it is open stay in the list, marked as added.
@@ -114,7 +122,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 	}
 
 	cx.Effect(func() {
-		target := a.spaceLinkTarget.Get()
+		target := currentTarget()
 		cx.Untrack(func() {
 			gen++
 			query.Set("")
@@ -136,7 +144,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 	roomsMemo := core.NewMemoFunc(cx, func() []state.Room {
 		a.observeRoomList()
 		a.observeService()
-		target := a.spaceLinkTarget.Get()
+		target := currentTarget()
 		skip := listed.Get()
 		var rooms []state.Room
 		a.store.WithRLock(func(st *state.Store) {
@@ -167,7 +175,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			return true
 		}
 		a.observeRoomList()
-		target := a.spaceLinkTarget.Get()
+		target := currentTarget()
 		var linked bool
 		a.store.WithRLock(func(st *state.Store) { linked = target.linkedLocked(st, rid) })
 		return linked
@@ -185,7 +193,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 		sig.Set(next)
 	}
 	add := func(room state.Room) {
-		target := a.spaceLinkTarget.GetUntracked()
+		target := core.Untracked(cx, currentTarget)
 		if !target.open() || pending.GetUntracked()[room.ID] || core.Untracked(cx, func() bool { return isAdded(room.ID) }) {
 			return
 		}
@@ -349,7 +357,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string {
-							if a.spaceLinkTarget.Get().Space != "" {
+							if currentTarget().Space != "" {
 								return locales.SpaceAddRoomsEmpty(cx)
 							}
 							return locales.SpaceAddToSpaceEmpty(cx)
@@ -362,16 +370,9 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 		Else: func(cx *core.Scope) core.Node { return list },
 	}
 
-	closeDialog := func() { a.spaceLinkTarget.Set(spaceLinkTarget{}) }
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.spaceLinkTarget.Get().open() },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
-			}
-		},
+	return adwPopupSpec{
 		TitleFunc: func() string {
-			if a.spaceLinkTarget.Get().Space != "" {
+			if currentTarget().Space != "" {
 				return locales.SpaceAddRoomsTitle(cx)
 			}
 			return locales.SpaceAddToSpaceTitle(cx)
@@ -395,7 +396,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			},
 		},
 		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonRegular, closeDialog),
+			a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonRegular, dismiss),
 		},
-	})
+	}
 }

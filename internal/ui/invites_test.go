@@ -224,8 +224,8 @@ func TestInviteSummaryAndDialog(t *testing.T) {
 
 	app.Press("label:Decline and Ignore >> nth=0")
 	app.Advance(0)
-	if got := a.blockInviteRoom.Get(); got != ids[4] {
-		t.Fatalf("blockInviteRoom = %q, want %q", got, ids[4])
+	if got, ok := modalPayload[id.RoomID](a, "block-inviter"); !ok || got != ids[4] {
+		t.Fatalf("block-inviter = %q, want %q", got, ids[4])
 	}
 	if app.Exists("text:Room Invitations") {
 		t.Fatal("invite list dialog should close before the block confirmation")
@@ -408,8 +408,8 @@ func TestInviteContextMenuActions(t *testing.T) {
 	app.Advance(0)
 	app.Press("label:Decline and Ignore")
 	app.Advance(0)
-	if got := a.blockInviteRoom.Get(); got != invID {
-		t.Fatalf("blockInviteRoom = %q, want %q", got, invID)
+	if got, ok := modalPayload[id.RoomID](a, "block-inviter"); !ok || got != invID {
+		t.Fatalf("block-inviter = %q, want %q", got, invID)
 	}
 	app.Find("id:block-inviter-pill")
 }
@@ -555,7 +555,7 @@ func TestInviteDeclineAndIgnoreConfirmationFlow(t *testing.T) {
 	// Retry confirm: succeeds, closes dialog and invite preview, returns to General.
 	app.Press("text:Decline and Ignore >> nth=1")
 	waitUntil(t, app, "invite closed after block", func() bool {
-		return a.blockInviteRoom.Get() == "" && a.selectedInvite.Get() == ""
+		return !a.hasModal("block-inviter") && a.selectedInvite.Get() == ""
 	})
 	if got := a.selectedRoom.Get(); got != "!joined:example.org" {
 		t.Fatalf("selectedRoom = %q, want !joined:example.org", got)

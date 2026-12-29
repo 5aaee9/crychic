@@ -78,8 +78,8 @@ func newForwardRequest(msgs []*state.Message) *forwardRequest {
 }
 
 func (a *App) openForward(m *state.Message) {
-	if req := newForwardRequest([]*state.Message{m}); req != nil && a.forwardTarget != nil {
-		a.forwardTarget.Set(req)
+	if req := newForwardRequest([]*state.Message{m}); req != nil {
+		a.openForwardDialog(req)
 	}
 }
 
@@ -98,11 +98,11 @@ func (a *App) canForwardSelectedMessages() bool { return a.selectedForwardReques
 // what was selected.
 func (a *App) forwardSelectedMessages() {
 	req := a.selectedForwardRequest()
-	if req == nil || a.forwardTarget == nil {
+	if req == nil {
 		return
 	}
 	a.clearMessageSelection()
-	a.forwardTarget.Set(req)
+	a.openForwardDialog(req)
 }
 
 func (a *App) sendForward(ctx context.Context, svc *matrix.Service, to id.RoomID, req *forwardRequest) error {
@@ -141,153 +141,157 @@ func (a *App) sendForward(ctx context.Context, svc *matrix.Service, to id.RoomID
 	return svc.ForwardMessages(ctx, to, req.From, req.Events)
 }
 
-func (a *App) forwardDialog(cx *core.Scope) core.Node {
-	preview := core.Show{
-		When: func() bool {
-			req := a.forwardTarget.Get()
-			return req != nil && (req.Preview != nil || req.File != nil)
-		},
-		Then: func(cx *core.Scope) core.Node {
-			return core.Show{
-				When: func() bool {
-					req := a.forwardTarget.Get()
-					return req != nil && req.File != nil
-				},
-				Then: func(cx *core.Scope) core.Node {
-					file := func() shareFileRequest {
-						if req := a.forwardTarget.Get(); req != nil && req.File != nil {
-							return *req.File
-						}
-						return shareFileRequest{}
-					}
-					return core.View{
-						StyleFunc: a.roomPickerPreviewCardStyle,
-						Children: []core.Node{
-							core.Icon{
-								SVG:   lucide.Palette(),
-								Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
-							},
-							core.View{
-								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
-								Children: []core.Node{
-									core.Text{
-										ContentFunc:   func() string { return file().Subtitle },
-										MaxLines:      1,
-										EllipsizeMode: core.EllipsizeTail,
-										Style:         core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
-									},
-									core.Text{
-										ContentFunc:   func() string { return file().Name },
-										MaxLines:      1,
-										EllipsizeMode: core.EllipsizeTail,
-										Style:         core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
-									},
-								},
-							},
-						},
-					}
-				},
-				Else: func(cx *core.Scope) core.Node {
-					ref := func() *state.ReplyRef {
-						if req := a.forwardTarget.Get(); req != nil && req.Preview != nil {
-							return req.Preview
-						}
-						return &state.ReplyRef{}
-					}
-					return core.View{
-						StyleFunc: a.roomPickerPreviewCardStyle,
-						Children: []core.Node{
-							a.adwUserPill(cx, adwUserPillOptions{
-								UserID: func() id.UserID { return ref().Sender },
-								RoomID: func() id.RoomID {
-									if req := a.forwardTarget.Get(); req != nil {
-										return req.From
-									}
-									return ""
-								},
-								FallbackName:  func() string { return ref().SenderName },
-								FallbackAbbr:  func() string { return ref().SenderAbbr },
-								FallbackMXC:   func() id.ContentURIString { return ref().SenderAvatarMXC },
-								FallbackColor: func() int { return ref().ColorIndex },
-								TestID:        "forward-sender-pill",
-							}),
-							a.richPreviewTextView(
-								func() (textview.Document, []state.PreviewThumb) {
-									var from id.RoomID
-									if req := a.forwardTarget.Get(); req != nil {
-										from = req.From
-									}
-									p := a.roles()
-									return a.replyPreviewDoc(locales.For(cx), from, ref(), p.Fill, p.TextMuted)
-								},
-								1,
-								func() core.Style {
-									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-								},
-								uiPt(16),
-							),
-						},
-					}
-				},
-			}
-		},
+func (a *App) openForwardDialog(initial *forwardRequest) {
+	if initial == nil {
+		return
 	}
+	presentPopup(a, "forward", initial, func(cx *core.Scope, current func() *forwardRequest, dismiss func()) adwPopupSpec {
+		preview := core.Show{
+			When: func() bool {
+				req := current()
+				return req != nil && (req.Preview != nil || req.File != nil)
+			},
+			Then: func(cx *core.Scope) core.Node {
+				return core.Show{
+					When: func() bool {
+						req := current()
+						return req != nil && req.File != nil
+					},
+					Then: func(cx *core.Scope) core.Node {
+						file := func() shareFileRequest {
+							if req := current(); req != nil && req.File != nil {
+								return *req.File
+							}
+							return shareFileRequest{}
+						}
+						return core.View{
+							StyleFunc: a.roomPickerPreviewCardStyle,
+							Children: []core.Node{
+								core.Icon{
+									SVG:   lucide.Palette(),
+									Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
+								},
+								core.View{
+									Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
+									Children: []core.Node{
+										core.Text{
+											ContentFunc:   func() string { return file().Subtitle },
+											MaxLines:      1,
+											EllipsizeMode: core.EllipsizeTail,
+											Style:         core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
+										},
+										core.Text{
+											ContentFunc:   func() string { return file().Name },
+											MaxLines:      1,
+											EllipsizeMode: core.EllipsizeTail,
+											Style:         core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
+										},
+									},
+								},
+							},
+						}
+					},
+					Else: func(cx *core.Scope) core.Node {
+						ref := func() *state.ReplyRef {
+							if req := current(); req != nil && req.Preview != nil {
+								return req.Preview
+							}
+							return &state.ReplyRef{}
+						}
+						return core.View{
+							StyleFunc: a.roomPickerPreviewCardStyle,
+							Children: []core.Node{
+								a.adwUserPill(cx, adwUserPillOptions{
+									UserID: func() id.UserID { return ref().Sender },
+									RoomID: func() id.RoomID {
+										if req := current(); req != nil {
+											return req.From
+										}
+										return ""
+									},
+									FallbackName:  func() string { return ref().SenderName },
+									FallbackAbbr:  func() string { return ref().SenderAbbr },
+									FallbackMXC:   func() id.ContentURIString { return ref().SenderAvatarMXC },
+									FallbackColor: func() int { return ref().ColorIndex },
+									TestID:        "forward-sender-pill",
+								}),
+								a.richPreviewTextView(
+									func() (textview.Document, []state.PreviewThumb) {
+										var from id.RoomID
+										if req := current(); req != nil {
+											from = req.From
+										}
+										p := a.roles()
+										return a.replyPreviewDoc(locales.For(cx), from, ref(), p.Fill, p.TextMuted)
+									},
+									1,
+									func() core.Style {
+										return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().TextMuted}
+									},
+									uiPt(16),
+								),
+							},
+						}
+					},
+				}
+			},
+		}
 
-	return a.roomPickerDialog(cx, roomPickerSpec{
-		Open:     func() bool { return a.forwardTarget.Get() != nil },
-		ResetKey: func() any { return a.forwardTarget.Get() },
-		EvtTypes: func() []string {
-			if req := a.forwardTarget.GetUntracked(); req != nil {
-				return req.EvtTypes
-			}
-			return nil
-		},
-		TitleFunc: func() string {
-			if req := a.forwardTarget.Get(); req != nil {
-				if req.File != nil {
-					return locales.ModalShareSchemeTitle(cx)
+		return a.roomPickerPopupSpec(cx, roomPickerSpec{
+			ResetKey: func() any { return current() },
+			EvtTypes: func() []string {
+				if req := core.Untracked(cx, current); req != nil {
+					return req.EvtTypes
 				}
-				if len(req.Events) > 1 {
-					return locales.ModalForwardTitleCount(cx, len(req.Events))
-				}
-			}
-			return locales.ModalForwardTitle(cx)
-		},
-		ButtonFunc: func() string {
-			if req := a.forwardTarget.Get(); req != nil && req.File != nil {
-				return locales.ModalShareButton(cx)
-			}
-			return locales.ModalForwardButton(cx)
-		},
-		EmptyTextFunc: func() string {
-			if req := a.forwardTarget.Get(); req != nil && req.File != nil {
-				return locales.ModalShareNoRooms(cx)
-			}
-			return locales.ModalForwardNoRooms(cx)
-		},
-		Preview: preview,
-		OnClose: func() { a.forwardTarget.Set(nil) },
-		OnConfirm: func(room state.Room) func(context.Context) error {
-			req := a.forwardTarget.GetUntracked()
-			if req == nil {
 				return nil
-			}
-			svc := a.matrix
-			return func(ctx context.Context) error {
-				return a.sendForward(ctx, svc, room.ID, req)
-			}
-		},
-		OnConfirmed: func(room state.Room) {
-			req := a.forwardTarget.GetUntracked()
-			a.forwardTarget.Set(nil)
-			if req != nil && req.File != nil {
-				a.showToast(locales.ModalSharedTo(cx, room.Name))
-			} else {
-				a.showToast(locales.ModalForwardedTo(cx, room.Name))
-			}
-		},
-		SearchTestID: "forward-search",
-		ListTestID:   "forward-room-list",
-		ErrorTestID:  "forward-error",
+			},
+			TitleFunc: func() string {
+				if req := current(); req != nil {
+					if req.File != nil {
+						return locales.ModalShareSchemeTitle(cx)
+					}
+					if len(req.Events) > 1 {
+						return locales.ModalForwardTitleCount(cx, len(req.Events))
+					}
+				}
+				return locales.ModalForwardTitle(cx)
+			},
+			ButtonFunc: func() string {
+				if req := current(); req != nil && req.File != nil {
+					return locales.ModalShareButton(cx)
+				}
+				return locales.ModalForwardButton(cx)
+			},
+			EmptyTextFunc: func() string {
+				if req := current(); req != nil && req.File != nil {
+					return locales.ModalShareNoRooms(cx)
+				}
+				return locales.ModalForwardNoRooms(cx)
+			},
+			Preview: preview,
+			OnClose: dismiss,
+			OnConfirm: func(room state.Room) func(context.Context) error {
+				req := core.Untracked(cx, current)
+				if req == nil {
+					return nil
+				}
+				svc := a.matrix
+				return func(ctx context.Context) error {
+					return a.sendForward(ctx, svc, room.ID, req)
+				}
+			},
+			OnConfirmed: func(room state.Room) {
+				req := core.Untracked(cx, current)
+				dismiss()
+				if req != nil && req.File != nil {
+					a.showToast(locales.ModalSharedTo(cx, room.Name))
+				} else {
+					a.showToast(locales.ModalForwardedTo(cx, room.Name))
+				}
+			},
+			SearchTestID: "forward-search",
+			ListTestID:   "forward-room-list",
+			ErrorTestID:  "forward-error",
+		})
 	})
 }

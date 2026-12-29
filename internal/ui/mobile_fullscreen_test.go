@@ -238,7 +238,7 @@ func TestMobileFullScreenFirstBatchDialogs(t *testing.T) {
 		},
 		{
 			name: "create poll",
-			open: func(a *App, _ *state.Message) { a.createPollTarget.Set(&createPollRequest{cs: a.composer, room: rid}) },
+			open: func(a *App, _ *state.Message) { a.openCreatePollDialog(&createPollRequest{cs: a.composer, room: rid}) },
 			find: "id:create-poll-confirm",
 		},
 	}
@@ -322,7 +322,7 @@ func TestMobileFullScreenBackDismissesKeyboardThenSubpageThenCloses(t *testing.T
 func TestMobileFullScreenIsOptInPerDialog(t *testing.T) {
 	env := core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US"}
 	a, app := newMobileFullScreenTestApp(t, env, 390, 844, nil)
-	a.logoutOpen.Set(true)
+	a.openLogoutDialog()
 	settleMobileFullScreenDialog(t, app)
 	frame := app.Find("role:dialog >> role:dialog").WindowFrame()
 	if frame.Size.Width > 390-48 || frame.Origin.X < 24 || frame.Origin.Y < 24 {
@@ -431,7 +431,7 @@ func TestBackButtonPositionsAlignedAcrossViews(t *testing.T) {
 	a.openCreateRoom(createRoomTarget{})
 	settleMobileFullScreenDialog(t, app)
 	checkPos("popup dialog", app.Find(`role:dialog >> label:"Back"`).WindowFrame())
-	a.createRoomOpen.Set(false)
+	a.dismissModal("create-room")
 	settleMobileFullScreenDialog(t, app)
 
 	// Settings root and secondary page back buttons.

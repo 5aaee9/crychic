@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
@@ -136,7 +135,7 @@ type linkConfirm struct {
 // asking when shown is a disguise.
 func (a *App) openMessageLink(cx *core.Scope, shown, rawURL string) {
 	if matrix.DisguisedLink(shown, rawURL) {
-		a.linkConfirmTarget.Set(linkConfirm{Shown: strings.TrimSpace(shown), URL: rawURL})
+		a.openLinkConfirm(linkConfirm{Shown: strings.TrimSpace(shown), URL: rawURL})
 		return
 	}
 	cx.OpenURL(rawURL, nil)
@@ -159,52 +158,50 @@ func linkDestination(rawURL string) string {
 	return rawURL
 }
 
-// linkConfirmDialog asks before opening a disguised link, naming where it
+// openLinkConfirm asks before opening a disguised link, naming where it
 // really goes.
-func (a *App) linkConfirmDialog(cx *core.Scope) core.Node {
-	closeDialog := func() { a.linkConfirmTarget.Set(linkConfirm{}) }
-	open := func() {
-		target := a.linkConfirmTarget.Get()
-		closeDialog()
-		if target.URL != "" {
-			cx.OpenURL(target.URL, nil)
-		}
+func (a *App) openLinkConfirm(initial linkConfirm) {
+	if initial.URL == "" {
+		return
 	}
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.linkConfirmTarget.Get().URL != "" },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
+	presentPopup(a, "link-confirm", initial, func(cx *core.Scope, target func() linkConfirm, dismiss func()) adwPopupSpec {
+		open := func() {
+			t := target()
+			dismiss()
+			if t.URL != "" {
+				cx.OpenURL(t.URL, nil)
 			}
-		},
-		TitleFunc: func() string { return locales.LinkConfirmTitle(cx) },
-		Width:     uiPt(380),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string {
-							t := a.linkConfirmTarget.Get()
-							return locales.LinkConfirmBody(cx, truncateRunes(t.Shown, 64))
+		}
+		return adwPopupSpec{
+			TitleFunc: func() string { return locales.LinkConfirmTitle(cx) },
+			Width:     uiPt(380),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
+					Children: []core.Node{
+						core.Text{
+							ContentFunc: func() string {
+								t := target()
+								return locales.LinkConfirmBody(cx, truncateRunes(t.Shown, 64))
+							},
+							Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
 						},
-						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
-					},
-					core.Text{
-						ContentFunc: func() string { return truncateRunes(a.linkConfirmTarget.Get().URL, 200) },
-						Selectable:  core.SelectableOn,
-						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12.5), LineHeight: uiPt(18), Color: a.roles().TextSecondary}
+						core.Text{
+							ContentFunc: func() string { return truncateRunes(target().URL, 200) },
+							Selectable:  core.SelectableOn,
+							StyleFunc: func() core.Style {
+								return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12.5), LineHeight: uiPt(18), Color: a.roles().TextSecondary}
+							},
 						},
 					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButton(cx, func() string {
-				return locales.MsgOpenTarget(cx, linkDestination(a.linkConfirmTarget.Get().URL))
-			}, adwButtonRegular, open),
-		},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, dismiss),
+				a.adwCompactButton(cx, func() string {
+					return locales.MsgOpenTarget(cx, linkDestination(target().URL))
+				}, adwButtonRegular, open),
+			},
+		}
 	})
 }

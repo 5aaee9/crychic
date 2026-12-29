@@ -117,7 +117,7 @@ func TestScheduledListManagesMessages(t *testing.T) {
 	if r := a.composer.replyTo.Get(); r == nil || r.EventID != "$m" {
 		t.Fatalf("reply after edit = %+v, want $m", r)
 	}
-	waitUntil(t, app, "list closed", func() bool { return a.scheduledListTarget.Get() == nil })
+	waitUntil(t, app, "list closed", func() bool { return !a.hasModal("scheduled-list") })
 	if app.Exists("id:scheduled-bar") {
 		t.Fatal("bar still shown with no scheduled messages in the room")
 	}
@@ -144,7 +144,7 @@ func TestScheduledEditKeepsMessageWhenCancelFails(t *testing.T) {
 	if a.composer.text.Get() != "" {
 		t.Fatalf("draft = %q after a failed cancel, want it left empty", a.composer.text.Get())
 	}
-	if a.scheduledListTarget.Get() == nil {
+	if !a.hasModal("scheduled-list") {
 		t.Fatal("list closed after a failed cancel")
 	}
 }

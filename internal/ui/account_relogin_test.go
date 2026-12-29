@@ -55,7 +55,7 @@ func TestReloginWithPassword(t *testing.T) {
 		err:  matrix.ErrReloginOtherDevice,
 	}
 	a, app := newAccountTestApp(t, func(a *App) { a.reloginOverride = fake })
-	a.reloginOpen.Set(true)
+	a.openReloginDialog()
 	app.Settle()
 	waitUntil(t, app, "methods shown", func() bool { return slices.Contains(app.Texts(), "Continue in Browser") })
 
@@ -64,7 +64,7 @@ func TestReloginWithPassword(t *testing.T) {
 	waitUntil(t, app, "refusal explained", func() bool {
 		return slices.Contains(app.Texts(), "The server opened a new device instead of this one, so this device cannot be restored. Remove the account and add it again.")
 	})
-	if !a.reloginOpen.Get() {
+	if !a.hasModal("relogin") {
 		t.Fatal("dialog closed after a failed sign-in")
 	}
 
@@ -72,7 +72,7 @@ func TestReloginWithPassword(t *testing.T) {
 	fake.err = nil
 	fake.mu.Unlock()
 	app.Press("id:relogin-password")
-	waitUntil(t, app, "signed in", func() bool { return !a.reloginOpen.Get() })
+	waitUntil(t, app, "signed in", func() bool { return !a.hasModal("relogin") })
 	if got := fake.tried(); !slices.Equal(got, []string{"secret", "secret"}) {
 		t.Fatalf("passwords tried = %q", got)
 	}
@@ -84,14 +84,14 @@ func TestReloginWithPassword(t *testing.T) {
 func TestReloginBrowserOnly(t *testing.T) {
 	fake := &fakeRelogin{info: &matrix.LoginInfo{SupportsOAuth: true}}
 	a, app := newAccountTestApp(t, func(a *App) { a.reloginOverride = fake })
-	a.reloginOpen.Set(true)
+	a.openReloginDialog()
 	app.Settle()
 	waitUntil(t, app, "browser offered", func() bool { return slices.Contains(app.Texts(), "Continue in Browser") })
 	if app.Exists("id:relogin-password") || app.Exists(reloginDialogSel+" >> role:textbox") {
 		t.Fatal("password offered by a server that only signs in through the browser")
 	}
 	app.Press("id:relogin-browser")
-	waitUntil(t, app, "signed in", func() bool { return !a.reloginOpen.Get() })
+	waitUntil(t, app, "signed in", func() bool { return !a.hasModal("relogin") })
 }
 
 type endedConn struct{}
@@ -130,7 +130,7 @@ func TestConnPaneOffersSignInAgain(t *testing.T) {
 	}
 	app.Press("id:conn-sign-in-again")
 	app.Settle()
-	if !a.reloginOpen.Get() {
+	if !a.hasModal("relogin") {
 		t.Fatal("Sign In Again did not open the dialog")
 	}
 	if !app.Exists(reloginDialogSel) {

@@ -38,18 +38,17 @@ func TestUserDetailsOpensShareQR(t *testing.T) {
 
 	app.Press(`role:dialog >> label:"Show QR Code"`)
 	app.Settle()
-	got := a.shareQRTarget.Get()
-	if got == nil || got.Name != "Bob" || got.Link != "https://matrix.to/#/"+uid || got.Avatar.MXC != avatar {
-		t.Fatalf("share QR target = %+v", got)
+	if !a.hasModal("share-qr") {
+		t.Fatal("share QR modal did not open")
 	}
-	requireTexts(t, app, "https://matrix.to/#/"+uid, "Copy Link")
+	requireTexts(t, app, "Bob", "https://matrix.to/#/"+uid, "Copy Link")
 	if !app.Exists(`label:"QR code for Bob"`) {
 		t.Fatal("the code should be labeled with whom it leads to")
 	}
 
 	app.Press("id:share-qr-close")
 	app.Settle()
-	if a.shareQRTarget.Get() != nil {
+	if a.hasModal("share-qr") {
 		t.Fatal("Close should close the share QR code")
 	}
 	if a.userDetailsID.Get() != uid {

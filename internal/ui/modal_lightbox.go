@@ -281,7 +281,7 @@ func (a *App) lightboxNavigation(cx *core.Scope) *core.Memo[lightboxNeighbors] {
 	})
 }
 
-func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
+func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 	isVideo := func() bool {
 		t := a.lightbox.Get()
 		return t != nil && t.IsVideo
@@ -973,7 +973,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		MobileFullScreen: true,
 		Zoom:             func() bool { return a.lightboxOrigin != nil && a.lightboxOrigin.Get() != nil },
 		Layer:            []core.Node{zoom.Layer()},
-		OnClosed:         zoom.closed,
+		OnClosed: func() {
+			zoom.closed()
+			if onClosed != nil {
+				onClosed()
+			}
+		},
 		HeaderExtra: []core.Node{
 			core.Show{
 				When: func() bool { return actions.Get().edit },

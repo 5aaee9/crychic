@@ -51,7 +51,7 @@ func TestLoginTokenDialogShowsCodeAndExpiry(t *testing.T) {
 	requireTexts(t, app, "Log In on Another Device", "Get a one-time code for a new device")
 	app.Press("id:devices-login-token")
 	app.Settle()
-	if !a.loginTokenOpen.Get() {
+	if !a.hasModal("login-token") {
 		t.Fatal("dialog did not open")
 	}
 	if len(calls) != 0 {
@@ -100,7 +100,7 @@ func TestLoginTokenDialogShowsCodeAndExpiry(t *testing.T) {
 
 	app.Press("id:login-token-close")
 	app.Settle()
-	if a.loginTokenOpen.Get() {
+	if a.hasModal("login-token") {
 		t.Fatal("Close should close the dialog")
 	}
 	app.Press("id:devices-login-token")

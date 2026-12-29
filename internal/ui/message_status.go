@@ -208,7 +208,7 @@ func (a *App) statusLineNode(cx *core.Scope, kind chatRowPoolKind, msgFn func() 
 				button := rowNode
 				button.Role = core.RoleButton
 				button.LabelFunc = func() string { return locales.StateChangeShow(cx) }
-				button.OnPress = func(core.PressEvent) { a.stateChangeTarget.Set(msgFn()) }
+				button.OnPress = func(core.PressEvent) { a.openStateChange(msgFn()) }
 				button.Style.Cursor = core.CursorPointer
 				button.Style.CornerRadius = uiPt(8)
 				button.Style.Hover = &core.Style{Background: theme.ColorHover}

@@ -10,7 +10,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -86,19 +85,21 @@ func (a *App) memberRoomMembership(roomID id.RoomID, userID id.UserID) event.Mem
 }
 
 func (a *App) openPowerLevelDialog(roomID id.RoomID, userID id.UserID, displayName string, currentLevel, initialLevel int, isSelf bool) {
-	if roomID == "" || userID == "" || a.powerLevelTarget == nil {
+	if roomID == "" || userID == "" {
 		return
 	}
 	if displayName == "" {
 		displayName = string(userID)
 	}
-	a.powerLevelTarget.Set(&powerLevelEditTarget{
+	presentPopup(a, "power-level", &powerLevelEditTarget{
 		RoomID:       roomID,
 		UserID:       userID,
 		DisplayName:  displayName,
 		CurrentLevel: currentLevel,
 		InitialLevel: initialLevel,
 		IsSelf:       isSelf,
+	}, func(cx *core.Scope, current func() *powerLevelEditTarget, dismiss func()) adwPopupSpec {
+		return a.buildPowerLevelPopup(cx, current, dismiss)
 	})
 }
 
@@ -146,32 +147,38 @@ func (a *App) muteOrUnmuteMember(cx *core.Scope, roomID id.RoomID, userID id.Use
 }
 
 func (a *App) openInviteDialog(roomID id.RoomID) {
-	if roomID == "" || a.inviteRoomTarget == nil {
+	if roomID == "" {
 		return
 	}
-	a.inviteRoomTarget.Set(roomID)
+	presentPopup(a, "invite-user", roomID, func(cx *core.Scope, currentRoom func() id.RoomID, dismiss func()) adwPopupSpec {
+		return a.buildInviteUserPopup(cx, currentRoom, dismiss)
+	})
 }
 
 func (a *App) openModerationConfirm(roomID id.RoomID, userID id.UserID, displayName, action string) {
-	if roomID == "" || userID == "" || a.modActionTarget == nil {
+	if roomID == "" || userID == "" {
 		return
 	}
 	if displayName == "" {
 		displayName = string(userID)
 	}
-	a.modActionTarget.Set(&moderationTarget{
+	presentPopup(a, "moderation-confirm", &moderationTarget{
 		RoomID:      roomID,
 		UserID:      userID,
 		DisplayName: displayName,
 		Action:      action,
+	}, func(cx *core.Scope, current func() *moderationTarget, dismiss func()) adwPopupSpec {
+		return a.buildModerationConfirmPopup(cx, current, dismiss)
 	})
 }
 
 func (a *App) openBannedMembersDialog(roomID id.RoomID) {
-	if roomID == "" || a.bannedRoomTarget == nil {
+	if roomID == "" {
 		return
 	}
-	a.bannedRoomTarget.Set(roomID)
+	presentPopup(a, "banned-members", roomID, func(cx *core.Scope, currentRoom func() id.RoomID, _ func()) adwPopupSpec {
+		return a.buildBannedMembersPopup(cx, currentRoom)
+	})
 }
 
 func (a *App) inviteTarget(ctx context.Context, svc *matrix.Service, roomID id.RoomID, target, locale string) (matrix.InviteHistoryNotice, error) {
@@ -190,7 +197,7 @@ type inviteLookupPreview struct {
 	userID    id.UserID
 }
 
-func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
+func (a *App) buildInviteUserPopup(cx *core.Scope, currentRoom func() id.RoomID, dismiss func()) adwPopupSpec {
 	userInput := core.NewSignal(cx, "")
 	busy := core.NewSignal(cx, false)
 	errMsg := core.NewSignal(cx, "")
@@ -207,21 +214,18 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 	cx.Effect(func() {
 		_ = userInput.Get()
 		_ = a.identityServerConfig().BaseURL
-		_ = a.inviteRoomTarget.Get()
+		_ = currentRoom()
 		cx.Untrack(resetLookup)
 	})
 
 	closePopup := func() {
-		userInput.Set("")
-		busy.Set(false)
-		errMsg.Set("")
 		resetLookup()
-		a.inviteRoomTarget.Set("")
+		dismiss()
 	}
 
 	var submit func()
 	submit = func() {
-		rid := a.inviteRoomTarget.Get()
+		rid := currentRoom()
 		target := strings.TrimSpace(userInput.Get())
 		if rid == "" || busy.Get() || (a.matrix == nil && a.inviteTargetFn == nil) {
 			return
@@ -299,13 +303,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 		return identity.LooksLikeEmail(userInput.Get()) && a.hasIdentityServerConfigured() && a.identityDiscoveryBackend() != nil
 	}
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.inviteRoomTarget.Get() != "" },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
-			}
-		},
+	return adwPopupSpec{
 		TitleFunc: func() string { return locales.ModInviteTitle(cx) },
 		Width:     uiPt(420),
 		Body: []core.Node{
@@ -338,7 +336,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 							"invite-target-entry",
 						),
 					),
-					a.inviteHistoryHint(a.inviteRoomTarget.Get, func() string { return locales.ModInviteHistoryShared(cx) }),
+					a.inviteHistoryHint(currentRoom, func() string { return locales.ModInviteHistoryShared(cx) }),
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						p := lookupPreview.Get()
 						if p == nil {
@@ -346,7 +344,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 						}
 						if p.userID != "" {
 							matchedID := p.userID
-							rid := a.inviteRoomTarget.Get()
+							rid := currentRoom()
 							return core.View{
 								Style: core.Style{
 									Direction:    core.Row,
@@ -421,10 +419,10 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 				"invite-submit",
 			),
 		},
-	})
+	}
 }
 
-func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
+func (a *App) buildModerationConfirmPopup(cx *core.Scope, current func() *moderationTarget, dismiss func()) adwPopupSpec {
 	reason := core.NewSignal(cx, "")
 	redactEvents := core.NewSignal(cx, false)
 	busy := core.NewSignal(cx, false)
@@ -436,23 +434,17 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 	var lastTarget *moderationTarget
 
 	cx.Effect(func() {
-		t := a.modActionTarget.Get()
+		t := current()
 		if t != lastTarget || !canRedact(t) {
 			lastTarget = t
 			redactEvents.Set(false)
 		}
 	})
 
-	closePopup := func() {
-		reason.Set("")
-		redactEvents.Set(false)
-		busy.Set(false)
-		errMsg.Set("")
-		a.modActionTarget.Set(nil)
-	}
+	closePopup := dismiss
 
 	confirm := func() {
-		target := a.modActionTarget.Get()
+		target := current()
 		if target == nil || busy.Get() {
 			return
 		}
@@ -496,19 +488,19 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 
 	targetPill := a.adwUserPill(cx, adwUserPillOptions{
 		UserID: func() id.UserID {
-			if t := a.modActionTarget.Get(); t != nil {
+			if t := current(); t != nil {
 				return t.UserID
 			}
 			return ""
 		},
 		RoomID: func() id.RoomID {
-			if t := a.modActionTarget.Get(); t != nil {
+			if t := current(); t != nil {
 				return t.RoomID
 			}
 			return ""
 		},
 		FallbackName: func() string {
-			if t := a.modActionTarget.Get(); t != nil {
+			if t := current(); t != nil {
 				return t.DisplayName
 			}
 			return ""
@@ -516,15 +508,9 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 		TestID: "moderation-user-pill",
 	})
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.modActionTarget.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
-			}
-		},
+	return adwPopupSpec{
 		TitleFunc: func() string {
-			if t := a.modActionTarget.Get(); t != nil && t.Action == "ban" {
+			if t := current(); t != nil && t.Action == "ban" {
 				return locales.ModBanMemberTitle(cx)
 			}
 			return locales.ModKickMemberTitle(cx)
@@ -536,7 +522,7 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						SpansFunc: func() []core.Span {
-							t := a.modActionTarget.Get()
+							t := current()
 							if t == nil {
 								return nil
 							}
@@ -554,7 +540,7 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 					),
 					core.Show{
 						When: func() bool {
-							return canRedact(a.modActionTarget.Get())
+							return canRedact(current())
 						},
 						Then: func(cx *core.Scope) core.Node {
 							return a.adwBoxedList(cx,
@@ -576,23 +562,23 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
 			a.adwCompactButtonBusy(cx, func() string {
-				if t := a.modActionTarget.Get(); t != nil && t.Action == "ban" {
+				if t := current(); t != nil && t.Action == "ban" {
 					return locales.ModBan(cx)
 				}
 				return locales.ModKick(cx)
 			}, adwButtonDestructive, nil, busy.Get, confirm),
 		},
-	})
+	}
 }
 
-func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
+func (a *App) buildPowerLevelPopup(cx *core.Scope, current func() *powerLevelEditTarget, dismiss func()) adwPopupSpec {
 	levelInput := core.NewSignal(cx, "")
 	busy := core.NewSignal(cx, false)
 	errMsg := core.NewSignal(cx, "")
 	var lastTarget *powerLevelEditTarget
 
 	cx.Effect(func() {
-		t := a.powerLevelTarget.Get()
+		t := current()
 		if t != nil && t != lastTarget {
 			lastTarget = t
 			levelInput.Set(strconv.Itoa(t.InitialLevel))
@@ -603,12 +589,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 		}
 	})
 
-	closePopup := func() {
-		levelInput.Set("")
-		busy.Set(false)
-		errMsg.Set("")
-		a.powerLevelTarget.Set(nil)
-	}
+	closePopup := dismiss
 
 	parseLevel := func() (int, bool) {
 		v, err := strconv.Atoi(strings.TrimSpace(levelInput.Get()))
@@ -616,7 +597,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 	}
 
 	submit := func() {
-		t := a.powerLevelTarget.Get()
+		t := current()
 		if t == nil || busy.Get() || a.matrix == nil {
 			return
 		}
@@ -647,19 +628,19 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 
 	targetPill := a.adwUserPill(cx, adwUserPillOptions{
 		UserID: func() id.UserID {
-			if t := a.powerLevelTarget.Get(); t != nil {
+			if t := current(); t != nil {
 				return t.UserID
 			}
 			return ""
 		},
 		RoomID: func() id.RoomID {
-			if t := a.powerLevelTarget.Get(); t != nil {
+			if t := current(); t != nil {
 				return t.RoomID
 			}
 			return ""
 		},
 		FallbackName: func() string {
-			if t := a.powerLevelTarget.Get(); t != nil {
+			if t := current(); t != nil {
 				return t.DisplayName
 			}
 			return ""
@@ -667,13 +648,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 		TestID: "powerlevel-user-pill",
 	})
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.powerLevelTarget.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
-			}
-		},
+	return adwPopupSpec{
 		TitleFunc: func() string { return locales.ModPowerLevelTitle(cx) },
 		Width:     uiPt(420),
 		Body: []core.Node{
@@ -682,7 +657,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						SpansFunc: func() []core.Span {
-							t := a.powerLevelTarget.Get()
+							t := current()
 							if t == nil {
 								return nil
 							}
@@ -692,7 +667,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
 					},
 					core.Dynamic(func(cx *core.Scope) core.Node {
-						t := a.powerLevelTarget.Get()
+						t := current()
 						if t == nil {
 							return nil
 						}
@@ -744,7 +719,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 									if msg := errMsg.Get(); msg != "" {
 										return msg
 									}
-									t := a.powerLevelTarget.Get()
+									t := current()
 									if t == nil {
 										return ""
 									}
@@ -782,24 +757,13 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
 			a.adwCompactButtonBusy(cx, func() string { return locales.ModPowerLevelApply(cx) }, adwButtonSuggested, nil, busy.Get, submit),
 		},
-	})
+	}
 }
 
-func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
+func (a *App) buildBannedMembersPopup(cx *core.Scope, currentRoom func() id.RoomID) adwPopupSpec {
 	unbanning := core.NewSignal[id.UserID](cx, "")
 
-	closePopup := func() {
-		unbanning.Set("")
-		a.bannedRoomTarget.Set("")
-	}
-
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.bannedRoomTarget.Get() != "" },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
-			}
-		},
+	return adwPopupSpec{
 		TitleFunc:        func() string { return locales.ModBannedUsersTitle(cx) },
 		Width:            uiPt(420),
 		Height:           uiPt(460),
@@ -810,7 +774,7 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						a.observeService()
-						rid := a.bannedRoomTarget.Get()
+						rid := currentRoom()
 						if rid == "" || a.matrix == nil {
 							return core.View{}
 						}
@@ -899,5 +863,5 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 				},
 			},
 		},
-	})
+	}
 }

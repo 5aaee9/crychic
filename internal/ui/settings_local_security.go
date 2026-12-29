@@ -207,7 +207,7 @@ func (a *App) credentialPassphraseGroup(cx *core.Scope, d *matrix.LocalSecurityD
 			subtitle = func() string { return locales.SettingsSecurityLocalEncryptionLocked(cx) }
 		} else if !d.Migrating {
 			suffix = chevron()
-			onPress = func() { a.passphraseAction.Set(passphraseActionEnable) }
+			onPress = func() { a.openPassphraseVaultDialog(passphraseActionEnable) }
 		}
 		return a.adwPreferencesGroupFunc(cx,
 			func() string { return locales.SettingsSecurityGroupPassphrase(cx) },
@@ -219,7 +219,7 @@ func (a *App) credentialPassphraseGroup(cx *core.Scope, d *matrix.LocalSecurityD
 	var changePress func()
 	if !d.Migrating {
 		changeSuffix = chevron()
-		changePress = func() { a.passphraseAction.Set(passphraseActionChange) }
+		changePress = func() { a.openPassphraseVaultDialog(passphraseActionChange) }
 	}
 	var disableSubtitle func() string
 	var disableSuffix core.Node
@@ -231,7 +231,7 @@ func (a *App) credentialPassphraseGroup(cx *core.Scope, d *matrix.LocalSecurityD
 		disableSubtitle = func() string { return locales.SettingsSecurityLocalEncryptionLocked(cx) }
 	case !lockedOrBusy:
 		disableSuffix = chevron()
-		disablePress = func() { a.passphraseAction.Set(passphraseActionDisable) }
+		disablePress = func() { a.openPassphraseVaultDialog(passphraseActionDisable) }
 	}
 	return a.adwPreferencesGroupFunc(cx,
 		func() string { return locales.SettingsSecurityGroupPassphrase(cx) },

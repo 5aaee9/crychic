@@ -214,7 +214,7 @@ func TestForwardDialog(t *testing.T) {
 	waitUntil(t, app, "error line", func() bool {
 		return app.Exists("text:This message is too large to forward")
 	})
-	if a.forwardTarget.Get() == nil {
+	if !a.hasModal("forward") {
 		t.Fatal("the dialog must stay open after an error")
 	}
 	if b := app.Find("id:forward-room-list").Bounds(); b != listBounds {
@@ -225,7 +225,7 @@ func TestForwardDialog(t *testing.T) {
 	<-calls
 	results <- nil
 	waitUntil(t, app, "toast", func() bool { return app.Exists("text:Forwarded to There") })
-	if a.forwardTarget.Get() != nil {
+	if a.hasModal("forward") {
 		t.Fatal("the dialog must close after forwarding")
 	}
 	if a.selectedRoom.Get() != "!here:example.org" {
@@ -257,13 +257,13 @@ func TestForwardDialogKeyboardAndSearch(t *testing.T) {
 	if to := <-calls; to != "!here:example.org" {
 		t.Fatalf("forwarded to %q, want the first match", to)
 	}
-	waitUntil(t, app, "dialog closed", func() bool { return a.forwardTarget.Get() == nil })
+	waitUntil(t, app, "dialog closed", func() bool { return !a.hasModal("forward") })
 
 	a.openForward(first)
 	waitUntil(t, app, "room list", func() bool { return app.Exists("id:forward-room-list") })
 	app.Key("escape")
 	app.Advance(0)
-	if a.forwardTarget.Get() != nil {
+	if a.hasModal("forward") {
 		t.Fatal("escape must close the dialog")
 	}
 }

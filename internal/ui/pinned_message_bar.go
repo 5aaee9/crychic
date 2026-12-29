@@ -172,9 +172,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 							return total > 1
 						},
 						Then: func(cx *core.Scope) core.Node {
-							return a.adwIconButtonFunc(cx, lucide.Pin, func() string { return locales.ChatAllPinned(cx) }, nil, func() {
-								a.pinnedOpen.Set(true)
-							})
+							return a.adwIconButtonFunc(cx, lucide.Pin, func() string { return locales.ChatAllPinned(cx) }, nil, a.openPinnedMessages)
 						},
 					},
 					// Dismiss pinned bar locally

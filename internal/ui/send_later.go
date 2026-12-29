@@ -68,7 +68,7 @@ func (a *App) openSendLater(cs *composerState) {
 	if !a.canSendLater(cs) {
 		return
 	}
-	a.sendLaterTarget.Set(&sendLaterRequest{cs: cs, room: a.selectedRoom.Get()})
+	a.openSendLaterDialog(&sendLaterRequest{cs: cs, room: a.selectedRoom.Get()})
 }
 
 // sendButtonMenu wraps the send button so its context menu, from a right
@@ -154,207 +154,206 @@ func sendLaterDayDisabled(day, now time.Time, maxDelay time.Duration) bool {
 	return day.After(time.Date(ly, lm, ld, 0, 0, 0, 0, time.UTC))
 }
 
-func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
-	day := core.NewSignal(cx, base.DateValue{})
-	timeOfDay := core.NewSignal(cx, base.TimeOfDay{})
-	busy := core.NewSignal(cx, false)
-	errText := core.NewSignal(cx, "")
+func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
+	if initial == nil {
+		return
+	}
+	presentPopup(a, "send-later", initial, func(cx *core.Scope, current func() *sendLaterRequest, dismiss func()) adwPopupSpec {
+		day := core.NewSignal(cx, base.DateValue{})
+		timeOfDay := core.NewSignal(cx, base.TimeOfDay{})
+		busy := core.NewSignal(cx, false)
+		errText := core.NewSignal(cx, "")
 
-	support := func() delayed.Support {
-		a.observeService()
-		return a.serverCapabilities().DelayedEvents
-	}
-	picked := func() time.Time {
-		return sendLaterAt(day.Get(), timeOfDay.Get(), cx.WallTime().Location())
-	}
-	encrypted := func() bool {
-		a.observeRoomList()
-		req := a.sendLaterTarget.Get()
-		if req == nil || a.store == nil {
-			return false
+		support := func() delayed.Support {
+			a.observeService()
+			return a.serverCapabilities().DelayedEvents
 		}
-		var enc bool
-		a.store.WithRLock(func(st *state.Store) {
-			if r := st.Rooms[req.room]; r != nil {
-				enc = r.IsEncrypted
+		picked := func() time.Time {
+			return sendLaterAt(day.Get(), timeOfDay.Get(), cx.WallTime().Location())
+		}
+		encrypted := func() bool {
+			a.observeRoomList()
+			req := current()
+			if req == nil || a.store == nil {
+				return false
 			}
-		})
-		return enc
-	}
-	// Each opening starts from the default time.
-	cx.Effect(func() {
-		if a.sendLaterTarget.Get() == nil {
-			return
-		}
-		cx.Untrack(func() {
-			now := cx.WallTime()
-			at := sendLaterDefault(now, support().MaxDelay)
-			day.Set(base.DateValue{Start: base.NewDate(at.Year(), at.Month(), at.Day(), base.TimeOfDay{})})
-			timeOfDay.Set(base.TimeOfDay{Hour: at.Hour(), Minute: at.Minute()})
-			busy.Set(false)
-			errText.Set("")
-		})
-	})
-
-	closeDialog := func() {
-		if busy.Get() {
-			return
-		}
-		a.sendLaterTarget.Set(nil)
-	}
-
-	confirm := func() {
-		req := a.sendLaterTarget.Get()
-		if busy.Get() || req == nil {
-			return
-		}
-		at := picked()
-		if err := checkSendLater(at, cx.WallTime(), support()); err != nil {
-			errText.Set(a.inlineMatrixError(locales.For(cx), err))
-			return
-		}
-		cs := req.cs
-		text := strings.TrimSpace(cs.text.Get())
-		if text == "" {
-			a.sendLaterTarget.Set(nil)
-			return
-		}
-		reply := cs.replyTo.Get()
-		rel := cs.relation(reply)
-		previews := cs.linkPreviews(text)
-		busy.Set(true)
-		errText.Set("")
-		svc := a.matrix
-		go func() {
-			err := a.scheduleText(context.Background(), svc, req.room, text, rel, previews, at)
-			cx.Post(func() {
-				busy.Set(false)
-				if svc != a.matrix {
-					return
+			var enc bool
+			a.store.WithRLock(func(st *state.Store) {
+				if r := st.Rooms[req.room]; r != nil {
+					enc = r.IsEncrypted
 				}
-				if err != nil {
-					errText.Set(locales.ChatScheduleFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
-					return
-				}
-				a.sendLaterTarget.Set(nil)
-				// The draft went out; anything typed meanwhile stays.
-				if a.selectedRoom.Get() == req.room && strings.TrimSpace(cs.text.Get()) == text {
-					cs.clearDraftTranslation()
-					cs.text.Set("")
-					cs.dismissedPreview.Set("")
-					if cs.replyTo.Get() == reply {
-						cs.replyTo.Set(nil)
-					}
-				}
-				recordSentTextEmoji(svc, req.room, text, true)
 			})
-		}()
-	}
-
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.sendLaterTarget.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
+			return enc
+		}
+		// Each opening starts from the default time.
+		cx.Effect(func() {
+			if current() == nil {
+				return
 			}
-		},
-		TitleFunc: func() string { return locales.SendLaterTitle(cx) },
-		Width:     uiPt(320),
-		Body: []core.Node{
-			core.View{
-				TestID: "send-later",
-				Style:  core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12), AlignItems: core.AlignCenter},
-				Children: []core.Node{
-					core.Show{
-						When: func() bool { return a.sendLaterTarget.Get() != nil },
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwCalendar(
-								cx,
-								day.Get,
-								func(d time.Time) bool { return sendLaterDayDisabled(d, cx.WallTime(), support().MaxDelay) },
-								func() bool { return false },
-								func() string { return "" },
-								func(v base.DateValue) {
-									day.Set(v)
-									errText.Set("")
-								},
-								"send-later-calendar",
-							)
-						},
-					},
-					core.View{
-						Style: core.Style{
-							Direction:      core.Row,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifySpaceBetween,
-							Width:          core.Pt(uiPt(adwCalendarWidth)),
-						},
-						Children: []core.Node{
-							core.Text{
-								ContentFunc: func() string { return locales.SendLaterTime(cx) },
-								Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
+			cx.Untrack(func() {
+				now := cx.WallTime()
+				at := sendLaterDefault(now, support().MaxDelay)
+				day.Set(base.DateValue{Start: base.NewDate(at.Year(), at.Month(), at.Day(), base.TimeOfDay{})})
+				timeOfDay.Set(base.TimeOfDay{Hour: at.Hour(), Minute: at.Minute()})
+				busy.Set(false)
+				errText.Set("")
+			})
+		})
+
+		closeDialog := func() {
+			if busy.Get() {
+				return
+			}
+			dismiss()
+		}
+
+		confirm := func() {
+			req := current()
+			if busy.Get() || req == nil {
+				return
+			}
+			at := picked()
+			if err := checkSendLater(at, cx.WallTime(), support()); err != nil {
+				errText.Set(a.inlineMatrixError(locales.For(cx), err))
+				return
+			}
+			cs := req.cs
+			text := strings.TrimSpace(cs.text.Get())
+			if text == "" {
+				dismiss()
+				return
+			}
+			reply := cs.replyTo.Get()
+			rel := cs.relation(reply)
+			previews := cs.linkPreviews(text)
+			busy.Set(true)
+			errText.Set("")
+			svc := a.matrix
+			go func() {
+				err := a.scheduleText(context.Background(), svc, req.room, text, rel, previews, at)
+				cx.Post(func() {
+					busy.Set(false)
+					if svc != a.matrix {
+						return
+					}
+					if err != nil {
+						errText.Set(locales.ChatScheduleFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
+						return
+					}
+					dismiss()
+					// The draft went out; anything typed meanwhile stays.
+					if a.selectedRoom.Get() == req.room && strings.TrimSpace(cs.text.Get()) == text {
+						cs.clearDraftTranslation()
+						cs.text.Set("")
+						cs.dismissedPreview.Set("")
+						if cs.replyTo.Get() == reply {
+							cs.replyTo.Set(nil)
+						}
+					}
+					recordSentTextEmoji(svc, req.room, text, true)
+				})
+			}()
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closeDialog()
+				}
+			},
+			TitleFunc: func() string { return locales.SendLaterTitle(cx) },
+			Width:     uiPt(320),
+			Body: []core.Node{
+				core.View{
+					TestID: "send-later",
+					Style:  core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12), AlignItems: core.AlignCenter},
+					Children: []core.Node{
+						a.adwCalendar(
+							cx,
+							day.Get,
+							func(d time.Time) bool { return sendLaterDayDisabled(d, cx.WallTime(), support().MaxDelay) },
+							func() bool { return false },
+							func() string { return "" },
+							func(v base.DateValue) {
+								day.Set(v)
+								errText.Set("")
 							},
-							nsui.TimeField{
-								Value:     timeOfDay.Get,
-								Precision: base.TimeMinute,
-								OnChange: func(v base.TimeOfDay) {
-									timeOfDay.Set(v)
-									errText.Set("")
+							"send-later-calendar",
+						),
+						core.View{
+							Style: core.Style{
+								Direction:      core.Row,
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifySpaceBetween,
+								Width:          core.Pt(uiPt(adwCalendarWidth)),
+							},
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: func() string { return locales.SendLaterTime(cx) },
+									Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
 								},
-								Label:  locales.SendLaterTime(cx),
-								TestID: "send-later-time",
+								nsui.TimeField{
+									Value:     timeOfDay.Get,
+									Precision: base.TimeMinute,
+									OnChange: func(v base.TimeOfDay) {
+										timeOfDay.Set(v)
+										errText.Set("")
+									},
+									Label:  locales.SendLaterTime(cx),
+									TestID: "send-later-time",
+								},
 							},
 						},
-					},
-					// The line under the pickers says when the message goes,
-					// or why that time cannot be picked; it keeps its height
-					// so the dialog never resizes.
-					core.Text{
-						TestID: "send-later-summary",
-						ContentFunc: func() string {
-							if e := errText.Get(); e != "" {
-								return e
-							}
-							at := picked()
-							if err := checkSendLater(at, cx.WallTime(), support()); err != nil {
-								return formatMatrixError(locales.For(cx), err)
-							}
-							return locales.SendLaterSummary(cx, at)
+						// The line under the pickers says when the message goes,
+						// or why that time cannot be picked; it keeps its height
+						// so the dialog never resizes.
+						core.Text{
+							TestID: "send-later-summary",
+							ContentFunc: func() string {
+								if e := errText.Get(); e != "" {
+									return e
+								}
+								at := picked()
+								if err := checkSendLater(at, cx.WallTime(), support()); err != nil {
+									return formatMatrixError(locales.For(cx), err)
+								}
+								return locales.SendLaterSummary(cx, at)
+							},
+							MaxLines: 2,
+							StyleFunc: func() core.Style {
+								p := a.roles()
+								c := p.TextMuted
+								if errText.Get() != "" || checkSendLater(picked(), cx.WallTime(), support()) != nil {
+									c = p.Danger
+								}
+								return core.Style{
+									Width:     core.Pt(uiPt(adwCalendarWidth)),
+									MinHeight: core.Pt(uiPt(36)),
+									FontSize:  uiPt(12.5),
+									Color:     c,
+								}
+							},
 						},
-						MaxLines: 2,
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							c := p.TextMuted
-							if errText.Get() != "" || checkSendLater(picked(), cx.WallTime(), support()) != nil {
-								c = p.Danger
-							}
-							return core.Style{
-								Width:     core.Pt(uiPt(adwCalendarWidth)),
-								MinHeight: core.Pt(uiPt(36)),
-								FontSize:  uiPt(12.5),
-								Color:     c,
-							}
-						},
-					},
-					core.Show{
-						When: encrypted,
-						Then: func(cx *core.Scope) core.Node {
-							return core.Text{
-								ContentFunc: func() string { return locales.SendLaterEncryptedNote(cx) },
-								Style: core.Style{
-									Width:    core.Pt(uiPt(adwCalendarWidth)),
-									FontSize: uiPt(12.5),
-									Color:    theme.ColorTextMuted,
-								},
-							}
+						core.Show{
+							When: encrypted,
+							Then: func(cx *core.Scope) core.Node {
+								return core.Text{
+									ContentFunc: func() string { return locales.SendLaterEncryptedNote(cx) },
+									Style: core.Style{
+										Width:    core.Pt(uiPt(adwCalendarWidth)),
+										FontSize: uiPt(12.5),
+										Color:    theme.ColorTextMuted,
+									},
+								}
+							},
 						},
 					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButton(cx, func() string { return locales.SendLaterSchedule(cx) }, adwButtonSuggested, confirm),
-		},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+				a.adwCompactButton(cx, func() string { return locales.SendLaterSchedule(cx) }, adwButtonSuggested, confirm),
+			},
+		}
 	})
 }

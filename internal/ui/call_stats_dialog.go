@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -104,25 +103,21 @@ func callAudioDevicesDetail(cx *core.Scope, audio rtc.CallAudioStats) string {
 	return in + " -> " + out
 }
 
-func (a *App) callStatsDialog(cx *core.Scope) core.Node {
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: a.callStatsOpen.Get,
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				a.callStatsOpen.Set(false)
-			}
-		},
-		TitleFunc: func() string { return locales.CallStatsDialogTitle(cx) },
-		Width:     uiPt(560),
-		Height:    uiPt(600),
-		Body: []core.Node{
-			core.Show{
-				When: a.callStatsOpen.Get,
-				Then: func(cx *core.Scope) core.Node {
-					return a.callStatsDialogBody(cx)
+func (a *App) openCallStats() {
+	presentPopup(a, "call-stats", struct{}{}, func(cx *core.Scope, _ func() struct{}, _ func()) adwPopupSpec {
+		return adwPopupSpec{
+			TitleFunc: func() string { return locales.CallStatsDialogTitle(cx) },
+			Width:     uiPt(560),
+			Height:    uiPt(600),
+			Body: []core.Node{
+				core.Show{
+					When: func() bool { return a.hasModal("call-stats") },
+					Then: func(cx *core.Scope) core.Node {
+						return a.callStatsDialogBody(cx)
+					},
 				},
 			},
-		},
+		}
 	})
 }
 

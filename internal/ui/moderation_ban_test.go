@@ -52,7 +52,7 @@ func TestRemovalDialogHideMessagesToggle(t *testing.T) {
 	case <-time.After(uiWaitLimit):
 		t.Fatal("timed out waiting for kick call")
 	}
-	waitUntil(t, app, "kick dialog closed", func() bool { return a.modActionTarget.Get() == nil })
+	waitUntil(t, app, "kick dialog closed", func() bool { return !a.hasModal("moderation-confirm") })
 
 	// Ban dialog shows the toggle, off by default; toggling sends redactEvents=true.
 	a.openModerationConfirm("!room:example.org", "@bob:example.org", "Bob", "ban")
@@ -69,7 +69,7 @@ func TestRemovalDialogHideMessagesToggle(t *testing.T) {
 	case <-time.After(uiWaitLimit):
 		t.Fatal("timed out waiting for ban call")
 	}
-	waitUntil(t, app, "ban dialog closed", func() bool { return a.modActionTarget.Get() == nil })
+	waitUntil(t, app, "ban dialog closed", func() bool { return !a.hasModal("moderation-confirm") })
 
 	// Reopening ban resets the toggle back to off.
 	a.openModerationConfirm("!room:example.org", "@carol:example.org", "Carol", "ban")

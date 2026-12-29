@@ -37,7 +37,34 @@ type roomSourceTarget struct {
 }
 
 func (a *App) openRoomSource(roomID id.RoomID, kind roomSourceKind) {
-	a.roomSourceTarget.Set(&roomSourceTarget{RoomID: roomID, Kind: kind})
+	presentSourceList(a, "room-source", &roomSourceTarget{RoomID: roomID, Kind: kind}, sourceListSpec[roomSourceTarget, matrix.RoomSource]{
+		TestID: "room-source-list",
+		Title: func(cx *core.Scope, target *roomSourceTarget) string {
+			switch target.Kind {
+			case roomSourceState:
+				return locales.DetailsRoomState(cx)
+			case roomSourceSticky:
+				return locales.DetailsStickyEvents(cx)
+			default:
+				return locales.DetailsServers(cx)
+			}
+		},
+		Loader: func(target *roomSourceTarget) func(context.Context) (*matrix.RoomSource, error) {
+			svc := a.matrix
+			return func(ctx context.Context) (*matrix.RoomSource, error) {
+				return a.getRoomSource(ctx, svc, target.RoomID)
+			}
+		},
+		Items: func(cx *core.Scope, target *roomSourceTarget, src *matrix.RoomSource) []sourceListItem {
+			return a.roomSourceItems(cx, target, src)
+		},
+		Empty: func(cx *core.Scope, target *roomSourceTarget) string {
+			if target.Kind == roomSourceSticky {
+				return locales.DetailsStickyNone(cx)
+			}
+			return ""
+		},
+	})
 }
 
 func (a *App) getRoomSource(ctx context.Context, svc *matrix.Service, roomID id.RoomID) (*matrix.RoomSource, error) {
@@ -159,39 +186,6 @@ func (a *App) openStateSource(roomID id.RoomID, eventID id.EventID) {
 		return
 	}
 	if src := a.matrix.GetMessageSource(context.Background(), roomID, eventID); src != nil {
-		a.msgPropsData.Set(src)
+		a.openMessageSource(src)
 	}
-}
-
-func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
-	return sourceListDialog(a, cx, sourceListDialogSpec[roomSourceTarget, matrix.RoomSource]{
-		TestID: "room-source-list",
-		Target: a.roomSourceTarget.Get,
-		Title: func(target *roomSourceTarget) string {
-			switch target.Kind {
-			case roomSourceState:
-				return locales.DetailsRoomState(cx)
-			case roomSourceSticky:
-				return locales.DetailsStickyEvents(cx)
-			default:
-				return locales.DetailsServers(cx)
-			}
-		},
-		Close: func() { a.roomSourceTarget.Set(nil) },
-		Loader: func(target *roomSourceTarget) func(context.Context) (*matrix.RoomSource, error) {
-			svc := a.matrix
-			return func(ctx context.Context) (*matrix.RoomSource, error) {
-				return a.getRoomSource(ctx, svc, target.RoomID)
-			}
-		},
-		Items: func(target *roomSourceTarget, src *matrix.RoomSource) []sourceListItem {
-			return a.roomSourceItems(cx, target, src)
-		},
-		Empty: func(target *roomSourceTarget) string {
-			if target.Kind == roomSourceSticky {
-				return locales.DetailsStickyNone(cx)
-			}
-			return ""
-		},
-	})
 }

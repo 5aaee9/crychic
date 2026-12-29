@@ -379,7 +379,7 @@ func TestCallStatsDialogDetailsAndAutoClose(t *testing.T) {
 		a.activeCall.Set(state.ActiveCall{})
 	})
 	app.Settle()
-	if a.callStatsOpen.GetUntracked() || app.Exists("id:call-stats-dialog") {
+	if a.hasModal("call-stats") || app.Exists("id:call-stats-dialog") {
 		t.Fatal("call stats dialog should close automatically when call ends")
 	}
 }

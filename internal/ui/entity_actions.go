@@ -275,7 +275,7 @@ func (a *App) roomMenuSections(room resolvedRoomPill, eventID id.EventID, open f
 		actionSection("danger", menuAction{
 			ID: "leave", Icon: lucide.LogOut, Label: locales.RoomLeave, Destructive: true,
 			When:     func() bool { return joinedRoom },
-			OnSelect: func(*core.Scope) { a.leaveRoomTarget.Set(room.roomID) },
+			OnSelect: func(*core.Scope) { a.openLeaveRoom(room.roomID) },
 		}),
 	}
 }

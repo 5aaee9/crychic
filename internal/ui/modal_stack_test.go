@@ -28,7 +28,7 @@ func TestModalStackBlocksComposerPaste(t *testing.T) {
 		t.Fatal("expected an uncovered, unfocused composer")
 	}
 
-	a.pinnedOpen.Set(true)
+	a.openPinnedMessages()
 	app.Settle()
 	if !a.hasActiveModal() || !active.Get() {
 		t.Fatal("Pinned Messages did not register as an active modal")
@@ -41,7 +41,7 @@ func TestModalStackBlocksComposerPaste(t *testing.T) {
 
 	app.Key("escape")
 	app.Settle()
-	if a.pinnedOpen.Get() || a.hasActiveModal() || active.Get() || a.selectedRoom.Get() != room {
+	if a.hasModal("pinned-messages") || a.hasActiveModal() || active.Get() || a.selectedRoom.Get() != room {
 		t.Fatal("Escape should close only Pinned Messages and release the composer")
 	}
 
@@ -68,9 +68,9 @@ func TestModalStackBlocksComposerPaste(t *testing.T) {
 
 func TestModalStackBackTakesOneDialog(t *testing.T) {
 	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), nil)
-	a.pinnedOpen.Set(true)
+	a.openPinnedMessages()
 	app.Settle()
-	a.scannedText.Set("first")
+	a.showScannedText("first")
 	app.Settle()
 	if got := len(a.activeModals.Get()); got != 2 {
 		t.Fatalf("modal depth = %d, want 2", got)
@@ -78,14 +78,14 @@ func TestModalStackBackTakesOneDialog(t *testing.T) {
 
 	app.Back()
 	app.Settle()
-	if a.scannedText.Get() != "" || !a.pinnedOpen.Get() || len(a.activeModals.Get()) != 1 {
+	if a.hasModal("scanned-text") || !a.hasModal("pinned-messages") || len(a.activeModals.Get()) != 1 {
 		t.Fatal("platform back should close only the top dialog")
 	}
 	if !a.hasHigherPriorityBack(a.rootCx) || !a.handleBack(a.rootCx) {
 		t.Fatal("root back did not handle the remaining dialog")
 	}
 	app.Settle()
-	if a.pinnedOpen.Get() || a.hasActiveModal() || a.canHandleBack(a.rootCx) {
+	if a.hasModal("pinned-messages") || a.hasActiveModal() || a.canHandleBack(a.rootCx) {
 		t.Fatal("back should be available to Android after the last dialog closes")
 	}
 }
@@ -96,12 +96,12 @@ func TestModalStackPopupBackPriority(t *testing.T) {
 	a, app := newMobileFullScreenTestApp(t, env, 390, 844, func(s *state.Store) {
 		s.Rooms[room] = &state.Room{ID: room, Name: "Lobby"}
 	})
-	a.scannedText.Set("first")
+	a.showScannedText("first")
 	app.Settle()
 	app.Post(func() { a.openDetailsPage(a.rootCx, room, detailsPageAdvanced) })
 	app.Settle()
 	// Replacing the covered dialog's target must not move it above Details.
-	a.scannedText.Set("second")
+	a.showScannedText("second")
 	app.Settle()
 
 	canceled := false
@@ -131,27 +131,27 @@ func TestModalStackPopupBackPriority(t *testing.T) {
 	}
 	app.Back()
 	app.Settle()
-	if a.detailsRoom.Get() != "" || a.scannedText.Get() != "second" || len(a.activeModals.Get()) != 1 {
+	if a.detailsRoom.Get() != "" || !a.hasModal("scanned-text") || !app.Exists("text:second") || len(a.activeModals.Get()) != 1 {
 		t.Fatal("closing Details should uncover the updated dialog")
 	}
 	app.Back()
 	app.Settle()
-	if a.scannedText.Get() != "" || a.hasActiveModal() {
+	if a.hasModal("scanned-text") || a.hasActiveModal() {
 		t.Fatal("last back should close the uncovered dialog")
 	}
 }
 
 func TestModalStackReopenDuringExit(t *testing.T) {
 	a, app, _ := newComposerMotionTestApp(t, core.Environment{Locale: "en-US"})
-	a.scannedText.Set("first")
+	a.showScannedText("first")
 	app.Advance(time.Second)
 	viewID := app.Find("id:scanned-text").ID
-	a.scannedText.Set("")
+	a.dismissModal("scanned-text")
 	app.Advance(0)
 	if a.hasActiveModal() || !app.Exists("role:dialog") {
 		t.Fatal("exiting dialog should remain mounted but inactive")
 	}
-	a.scannedText.Set("second")
+	a.showScannedText("second")
 	app.Advance(time.Second)
 	if app.Find("id:scanned-text").ID != viewID {
 		t.Fatal("reopening during exit remounted the dialog body")
@@ -159,7 +159,7 @@ func TestModalStackReopenDuringExit(t *testing.T) {
 	if got := len(a.activeModals.Get()); got != 1 {
 		t.Fatalf("modal depth after reopening during exit = %d, want 1", got)
 	}
-	a.scannedText.Set("")
+	a.dismissModal("scanned-text")
 	app.Advance(time.Second)
 	if a.hasActiveModal() || app.Exists("id:scanned-text") {
 		t.Fatal("reopened dialog left a stale entry or view")
@@ -168,7 +168,7 @@ func TestModalStackReopenDuringExit(t *testing.T) {
 
 func TestModalStackAccountResetKeepsRootDialog(t *testing.T) {
 	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), nil)
-	a.pinnedOpen.Set(true)
+	a.openPinnedMessages()
 	app.Settle()
 	a.downloadsOpen.Set(true)
 	app.Settle()

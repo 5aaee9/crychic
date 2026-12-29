@@ -59,7 +59,87 @@ func (a *App) openIgnoreUserConfirm(uid id.UserID) {
 	if uid == "" || a.isSelfUser(uid) {
 		return
 	}
-	a.ignoreTarget.Set(uid)
+	presentPopup(a, "ignore-user", uid, func(cx *core.Scope, target func() id.UserID, dismiss func()) adwPopupSpec {
+		busy := core.NewSignal(cx, false)
+		errText := core.NewSignal(cx, "")
+
+		targetPill := a.adwUserPill(cx, adwUserPillOptions{
+			UserID:       target,
+			FallbackName: func() string { return a.userDisplayName(target()) },
+			TestID:       "ignore-user-pill",
+		})
+
+		closeDialog := func() {
+			if busy.Get() {
+				return
+			}
+			dismiss()
+		}
+
+		confirm := func() {
+			u := target()
+			do := a.ignoreUserFunc()
+			if busy.Get() || u == "" || do == nil {
+				return
+			}
+			name := a.userDisplayName(u)
+			busy.Set(true)
+			errText.Set("")
+			go func() {
+				err := do(context.Background(), u)
+				cx.Post(func() {
+					busy.Set(false)
+					if err != nil {
+						errText.Set(a.inlineMatrixError(locales.For(cx), err))
+						return
+					}
+					dismiss()
+					a.showToast(locales.UserIgnoredToast(cx, name))
+				})
+			}()
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closeDialog()
+				}
+			},
+			TitleFunc: func() string { return locales.UserIgnoreTitle(cx) },
+			Width:     uiPt(380),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
+					Children: []core.Node{
+						core.Text{
+							SpansFunc: func() []core.Span {
+								u := target()
+								if u == "" {
+									return nil
+								}
+								msgs := locales.For(cx)
+								return userWithIDSpans(msgs, msgs.UserIgnoreBody, u, a.userDisplayName(u), targetPill)
+							},
+							Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
+						},
+						core.View{
+							Style: core.Style{MinHeight: core.Pt(uiPt(18))},
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: errText.Get,
+									Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
+								},
+							},
+						},
+					},
+				},
+			},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+				a.adwCompactButtonBusy(cx, func() string { return locales.UserIgnore(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
+			},
+		}
+	})
 }
 
 // unignoreUser runs one unignore at a time; a.unignoringUser marks the user
@@ -124,90 +204,6 @@ func (a *App) ignoreActionRow(cx *core.Scope, uid id.UserID) core.Node {
 			a.openIgnoreUserConfirm(uid)
 		},
 	)
-}
-
-func (a *App) ignoreUserConfirmDialog(cx *core.Scope) core.Node {
-	busy := core.NewSignal(cx, false)
-	errText := core.NewSignal(cx, "")
-
-	targetPill := a.adwUserPill(cx, adwUserPillOptions{
-		UserID:       a.ignoreTarget.Get,
-		FallbackName: func() string { return a.userDisplayName(a.ignoreTarget.Get()) },
-		TestID:       "ignore-user-pill",
-	})
-
-	closeDialog := func() {
-		if busy.Get() {
-			return
-		}
-		a.ignoreTarget.Set("")
-		errText.Set("")
-	}
-
-	confirm := func() {
-		uid := a.ignoreTarget.Get()
-		do := a.ignoreUserFunc()
-		if busy.Get() || uid == "" || do == nil {
-			return
-		}
-		name := a.userDisplayName(uid)
-		busy.Set(true)
-		errText.Set("")
-		go func() {
-			err := do(context.Background(), uid)
-			cx.Post(func() {
-				busy.Set(false)
-				if err != nil {
-					errText.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				a.ignoreTarget.Set("")
-				a.showToast(locales.UserIgnoredToast(cx, name))
-			})
-		}()
-	}
-
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.ignoreTarget.Get() != "" },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
-			}
-		},
-		TitleFunc: func() string { return locales.UserIgnoreTitle(cx) },
-		Width:     uiPt(380),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-				Children: []core.Node{
-					core.Text{
-						SpansFunc: func() []core.Span {
-							uid := a.ignoreTarget.Get()
-							if uid == "" {
-								return nil
-							}
-							msgs := locales.For(cx)
-							return userWithIDSpans(msgs, msgs.UserIgnoreBody, uid, a.userDisplayName(uid), targetPill)
-						},
-						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
-					},
-					core.View{
-						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
-						Children: []core.Node{
-							core.Text{
-								ContentFunc: errText.Get,
-								Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
-							},
-						},
-					},
-				},
-			},
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButtonBusy(cx, func() string { return locales.UserIgnore(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
-		},
-	})
 }
 
 // ignoredUsersGroup lists ignored users on the Privacy settings page.

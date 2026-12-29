@@ -184,7 +184,7 @@ func TestAccountThreePIDDiscoveryBindUnbindAndRollback(t *testing.T) {
 	disc.mu.Unlock()
 	app.Press("id:account-bind-threepid-confirm")
 	waitUntil(t, app, "email bound", func() bool {
-		return app.Find(emailSwitch).Props.Checked && a.threePID.binding.Get() == nil
+		return app.Find(emailSwitch).Props.Checked && !a.hasModal("bind-threepid")
 	})
 	if got := a.toastText.Get(); got != "alice@example.org is now discoverable" {
 		t.Fatalf("toast = %q", got)

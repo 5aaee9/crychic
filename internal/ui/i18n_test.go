@@ -699,11 +699,11 @@ func TestStage4ModalsAndPanesLocalized(t *testing.T) {
 	app.Advance(0)
 
 	// Pinned Messages dialog (empty).
-	a.pinnedOpen.Set(true)
+	a.openPinnedMessages()
 	app.Advance(0)
 	requireText("置顶消息")
 	requireText("此房间暂无置顶消息。")
-	a.pinnedOpen.Set(false)
+	a.dismissModal("pinned-messages")
 	app.Advance(0)
 
 	// Message Properties dialog.
@@ -984,10 +984,10 @@ func TestPseudoLocaleCoversInvitesAndNotificationSettings(t *testing.T) {
 	app.Advance(0)
 	audit("invite preview")
 
-	a.blockInviteRoom.Set(roomInv)
+	a.openBlockInviter(roomInv)
 	app.Advance(0)
 	audit("decline and block dialog")
-	a.blockInviteRoom.Set("")
+	a.dismissModal("block-inviter")
 	a.selectedInvite.Set("")
 	app.Advance(0)
 

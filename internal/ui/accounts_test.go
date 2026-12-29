@@ -114,7 +114,7 @@ func newMultiAccountTestAppWith(t *testing.T, secrets secretstore.Store, opts ..
 func TestMultiAccountSwitchDiscardsLinkConfirmation(t *testing.T) {
 	a, _, alice, bob, drv := newMultiAccountTestApp(t)
 	link := linkConfirm{Shown: "https://example.org", URL: "https://other.example.org"}
-	a.linkConfirmTarget.Set(link)
+	a.openLinkConfirm(link)
 	drv.Settle()
 	drv.Find("text:" + link.URL)
 	for _, session := range []*matrix.AccountSession{bob, alice} {
@@ -122,11 +122,11 @@ func TestMultiAccountSwitchDiscardsLinkConfirmation(t *testing.T) {
 			t.Fatal("switch failed")
 		}
 		drv.Settle()
-		if a.linkConfirmTarget.GetUntracked().URL != "" || slices.Contains(drv.Texts(), link.URL) {
+		if a.hasModal("link-confirm") || slices.Contains(drv.Texts(), link.URL) {
 			t.Fatal("link confirmation survived account switch")
 		}
 	}
-	a.linkConfirmTarget.Set(link)
+	a.openLinkConfirm(link)
 	drv.Settle()
 	drv.Find("text:" + link.URL)
 }
@@ -414,7 +414,7 @@ func TestMultiAccountLogoutSwitchesToRemainingAndThenLogin(t *testing.T) {
 	drv.Find("text:Log out \uFFFC from this device?")
 	drv.Press("id:logout-cancel")
 	drv.Settle()
-	if a.logoutOpen.Get() || mgr.AccountCount() != 2 {
+	if a.hasModal("logout") || mgr.AccountCount() != 2 {
 		t.Fatal("cancelling logout should keep the account signed in")
 	}
 	drv.Press("id:account-switcher-trigger")
@@ -480,7 +480,7 @@ func TestSettingsLogoutConfirmsAccountFromThisDevice(t *testing.T) {
 
 	drv.Press("id:logout-cancel")
 	drv.Settle()
-	if a.logoutOpen.Get() || mgr.AccountCount() != 2 {
+	if a.hasModal("logout") || mgr.AccountCount() != 2 {
 		t.Fatal("cancelling logout should keep settings and the account open")
 	}
 
@@ -490,7 +490,7 @@ func TestSettingsLogoutConfirmsAccountFromThisDevice(t *testing.T) {
 	waitUntil(t, drv, "switched to Bob after settings logout", func() bool {
 		return !a.loggingOut.Get() && a.activeAccountKey() == sessB.ID && mgr.AccountCount() == 1
 	})
-	if a.logoutOpen.Get() || a.settingsOpen.Get() {
+	if a.hasModal("logout") || a.settingsOpen.Get() {
 		t.Fatal("logout dialog and settings should close")
 	}
 	drv.Find("text:Beta Room")
@@ -846,9 +846,9 @@ func TestAccountSwitcherLockedRow(t *testing.T) {
 	drv.Find("text:Unlock")
 	drv.Press("id:account-remove-locked-a")
 	drv.Settle()
-	target := a.removeLockedTarget.GetUntracked()
-	if !closed || target == nil || target.ID != "a" || target.Label != "@a:example.org" {
-		t.Fatalf("closed=%v target=%+v", closed, target)
+	target, ok := modalPayload[removeLockedTarget](a, "remove-locked-account")
+	if !closed || !ok || target.ID != "a" || target.Label != "@a:example.org" {
+		t.Fatalf("closed=%v ok=%v target=%+v", closed, ok, target)
 	}
 }
 

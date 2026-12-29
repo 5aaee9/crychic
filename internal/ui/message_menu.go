@@ -827,7 +827,7 @@ func (a *App) adwReactionPillContextMenu(
 					if d := getDetails(); d.SourcePack != nil && d.SourcePack.Shortcode != "" {
 						suggested = d.SourcePack.Shortcode
 					}
-					a.saveEmojiTarget.Set(&saveEmojiTarget{
+					a.openSaveCustomEmojiDialog(&saveEmojiTarget{
 						MXC:                id.ContentURIString(r.Key),
 						SuggestedShortcode: suggested,
 					})

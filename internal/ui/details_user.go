@@ -434,7 +434,7 @@ func (a *App) userModerationGroup(cx *core.Scope, d *matrix.UserDetails) core.No
 	})
 }
 
-func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
+func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 	startingDM := core.NewSignal(cx, false)
 	encInfo := core.NewSignal[*matrix.UserEncryptionInfo](cx, nil)
 	encUser := core.NewSignal[id.UserID](cx, "")
@@ -673,6 +673,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 				closePopup()
 			}
 		},
+		OnClosed:         onClosed,
 		LabelFunc:        func() string { return locales.UserDetails(cx) },
 		Width:            uiPt(420),
 		Height:           uiPt(520),
@@ -867,7 +868,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											if enc == nil {
 												return
 											}
-											a.trustNewKeyTarget.Set(&trustNewKeyRequest{
+											a.openTrustNewKey(&trustNewKeyRequest{
 												userID:      uid,
 												displayName: name,
 												masterKey:   enc.MasterKey,
@@ -1418,141 +1419,144 @@ type trustNewKeyRequest struct {
 	onUpdated   func(*matrix.UserEncryptionInfo)
 }
 
-// trustNewKeyDialog confirms accepting a user's changed identity key (TOFU reset).
-func (a *App) trustNewKeyDialog(cx *core.Scope) core.Node {
-	busy := core.NewSignal(cx, false)
-	errText := core.NewSignal(cx, "")
-
-	cx.Effect(func() {
-		_ = a.trustNewKeyTarget.Get()
-		errText.Set("")
-	})
-
-	closeDialog := func() {
-		if busy.Get() {
-			return
-		}
-		a.trustNewKeyTarget.Set(nil)
-		errText.Set("")
+// openTrustNewKey confirms accepting a user's changed identity key (TOFU reset).
+func (a *App) openTrustNewKey(initial *trustNewKeyRequest) {
+	if initial == nil || initial.userID == "" {
+		return
 	}
+	presentPopup(a, "trust-new-key", initial, func(cx *core.Scope, target func() *trustNewKeyRequest, dismiss func()) adwPopupSpec {
+		busy := core.NewSignal(cx, false)
+		errText := core.NewSignal(cx, "")
 
-	confirm := func() {
-		if busy.Get() {
-			return
-		}
-		req := a.trustNewKeyTarget.Get()
-		if req == nil || req.userID == "" {
-			return
-		}
-		var run func(context.Context, id.UserID, string) (*matrix.UserEncryptionInfo, error)
-		switch {
-		case a.resetUserMasterKeyTOFUFn != nil:
-			run = a.resetUserMasterKeyTOFUFn
-		case a.matrix != nil:
-			run = a.matrix.ResetUserMasterKeyTOFU
-		default:
-			a.trustNewKeyTarget.Set(nil)
-			return
-		}
-		busy.Set(true)
-		errText.Set("")
-		go func() {
-			updated, err := run(context.Background(), req.userID, req.masterKey)
-			cx.Post(func() {
-				busy.Set(false)
-				if err != nil {
-					errText.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				if req.onUpdated != nil {
-					req.onUpdated(updated)
-				}
-				a.trustNewKeyTarget.Set(nil)
-				a.showToast(locales.DetailsTrustedUpdatedKey(cx))
-			})
-		}()
-	}
+		cx.Effect(func() {
+			_ = target()
+			errText.Set("")
+		})
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.trustNewKeyTarget.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
+		closeDialog := func() {
+			if busy.Get() {
+				return
 			}
-		},
-		TitleFunc: func() string { return locales.DetailsTrustNewKeyTitle(cx) },
-		Width:     uiPt(420),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-				Children: []core.Node{
-					a.adwDialogNotice(
-						"trust-new-key-warning",
-						lucide.ShieldAlert,
-						func() bool { return true },
-						func() string {
-							req := a.trustNewKeyTarget.Get()
-							if req == nil {
-								return ""
-							}
-							name := req.displayName
-							if name == "" {
-								name = string(req.userID)
-							}
-							return locales.DetailsTrustNewKeyConfirm(cx, name)
-						},
-					),
-					core.Show{
-						When: func() bool {
-							req := a.trustNewKeyTarget.Get()
-							return req != nil && req.masterKey != ""
-						},
-						Then: func(cx *core.Scope) core.Node {
-							return core.View{
-								Style: core.Style{
-									Padding:      edgesXY(uiPt(12), uiPt(8)),
-									CornerRadius: uiPt(8),
-									Background:   theme.ColorFill,
-									Gap:          uiPt(2),
-								},
-								Children: []core.Node{
-									core.Text{
-										ContentFunc: func() string { return locales.DetailsMasterKey(cx) },
-										Style:       core.Style{FontSize: uiPt(11.5), FontWeight: core.FontWeightMedium, Color: theme.ColorTextMuted},
+			dismiss()
+		}
+
+		confirm := func() {
+			if busy.Get() {
+				return
+			}
+			req := target()
+			if req == nil || req.userID == "" {
+				return
+			}
+			var run func(context.Context, id.UserID, string) (*matrix.UserEncryptionInfo, error)
+			switch {
+			case a.resetUserMasterKeyTOFUFn != nil:
+				run = a.resetUserMasterKeyTOFUFn
+			case a.matrix != nil:
+				run = a.matrix.ResetUserMasterKeyTOFU
+			default:
+				dismiss()
+				return
+			}
+			busy.Set(true)
+			errText.Set("")
+			go func() {
+				updated, err := run(context.Background(), req.userID, req.masterKey)
+				cx.Post(func() {
+					busy.Set(false)
+					if err != nil {
+						errText.Set(a.inlineMatrixError(locales.For(cx), err))
+						return
+					}
+					if req.onUpdated != nil {
+						req.onUpdated(updated)
+					}
+					dismiss()
+					a.showToast(locales.DetailsTrustedUpdatedKey(cx))
+				})
+			}()
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closeDialog()
+				}
+			},
+			TitleFunc: func() string { return locales.DetailsTrustNewKeyTitle(cx) },
+			Width:     uiPt(420),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
+					Children: []core.Node{
+						a.adwDialogNotice(
+							"trust-new-key-warning",
+							lucide.ShieldAlert,
+							func() bool { return true },
+							func() string {
+								req := target()
+								if req == nil {
+									return ""
+								}
+								name := req.displayName
+								if name == "" {
+									name = string(req.userID)
+								}
+								return locales.DetailsTrustNewKeyConfirm(cx, name)
+							},
+						),
+						core.Show{
+							When: func() bool {
+								req := target()
+								return req != nil && req.masterKey != ""
+							},
+							Then: func(cx *core.Scope) core.Node {
+								return core.View{
+									Style: core.Style{
+										Padding:      edgesXY(uiPt(12), uiPt(8)),
+										CornerRadius: uiPt(8),
+										Background:   theme.ColorFill,
+										Gap:          uiPt(2),
 									},
-									core.Text{
-										ContentFunc: func() string {
-											if req := a.trustNewKeyTarget.Get(); req != nil {
-												return req.masterKey
-											}
-											return ""
+									Children: []core.Node{
+										core.Text{
+											ContentFunc: func() string { return locales.DetailsMasterKey(cx) },
+											Style:       core.Style{FontSize: uiPt(11.5), FontWeight: core.FontWeightMedium, Color: theme.ColorTextMuted},
 										},
-										Selectable: core.SelectableOn,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontFamily: a.effectiveMonoFontFamily(),
-												FontSize:   uiPt(12),
-												Color:      theme.ColorText,
-											}
+										core.Text{
+											ContentFunc: func() string {
+												if req := target(); req != nil {
+													return req.masterKey
+												}
+												return ""
+											},
+											Selectable: core.SelectableOn,
+											StyleFunc: func() core.Style {
+												return core.Style{
+													FontFamily: a.effectiveMonoFontFamily(),
+													FontSize:   uiPt(12),
+													Color:      theme.ColorText,
+												}
+											},
 										},
 									},
-								},
-							}
+								}
+							},
 						},
+						a.inlineError(errText),
 					},
-					a.inlineError(errText),
 				},
 			},
-		},
-		Footer: []core.Node{
-			withTestID(
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				"trust-new-key-cancel",
-			),
-			withTestID(
-				a.adwCompactButtonBusy(cx, func() string { return locales.DetailsTrustNewKey(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
-				"trust-new-key-confirm",
-			),
-		},
+			Footer: []core.Node{
+				withTestID(
+					a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+					"trust-new-key-cancel",
+				),
+				withTestID(
+					a.adwCompactButtonBusy(cx, func() string { return locales.DetailsTrustNewKey(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
+					"trust-new-key-confirm",
+				),
+			},
+		}
 	})
 }

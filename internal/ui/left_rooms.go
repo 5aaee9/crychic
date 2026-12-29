@@ -283,7 +283,7 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 			return locales.RoomForget(cx)
 		}, func() {
 			if rid := item().ID; rid != "" {
-				a.forgetRoomTarget.Set(rid)
+				a.openForgetRoom(rid)
 			}
 		}),
 	)
@@ -381,7 +381,7 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 					},
 					a.adwCompactButton(cx, func() string { return locales.RoomForget(cx) }, adwButtonDestructive, func() {
 						if rid := a.selectedRoom.Get(); rid != "" {
-							a.forgetRoomTarget.Set(rid)
+							a.openForgetRoom(rid)
 						}
 					}),
 				},

@@ -154,82 +154,83 @@ func (a *App) adwDialogNotice(testID string, icon func() *core.SVG, danger func(
 	}
 }
 
-// logoutDialog confirms logging the active account out of this device.
-func (a *App) logoutDialog(cx *core.Scope) core.Node {
-	accountPill := a.logoutAccountPill(cx)
-	closeDialog := func() {
-		if a.loggingOut.Get() {
-			return
-		}
-		a.logoutOpen.Set(false)
-	}
-	confirm := func() {
-		if a.loggingOut.Get() {
-			return
-		}
-		a.logOut(cx, func() {
-			a.logoutOpen.Set(false)
-			a.settingsOpen.Set(false)
-		})
-	}
-
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: a.logoutOpen.Get,
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
+// openLogoutDialog confirms logging the active account out of this device.
+func (a *App) openLogoutDialog() {
+	presentPopup(a, "logout", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
+		accountPill := a.logoutAccountPill(cx)
+		closeDialog := func() {
+			if a.loggingOut.Get() {
+				return
 			}
-		},
-		TitleFunc: func() string { return locales.LogoutConfirmTitle(cx) },
-		Width:     uiPt(380),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-				Children: []core.Node{
-					core.Text{
-						SpansFunc: func() []core.Span {
-							return spliceTemplateSpans(
-								locales.LogoutConfirmDesc(cx, pillTokenA),
-								pillSlot{Token: pillTokenA, Text: a.currentLogoutAccount().name, Pill: accountPill},
-							)
+			dismiss()
+		}
+		confirm := func() {
+			if a.loggingOut.Get() {
+				return
+			}
+			a.logOut(cx, func() {
+				dismiss()
+				a.settingsOpen.Set(false)
+			})
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closeDialog()
+				}
+			},
+			TitleFunc: func() string { return locales.LogoutConfirmTitle(cx) },
+			Width:     uiPt(380),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
+					Children: []core.Node{
+						core.Text{
+							SpansFunc: func() []core.Span {
+								return spliceTemplateSpans(
+									locales.LogoutConfirmDesc(cx, pillTokenA),
+									pillSlot{Token: pillTokenA, Text: a.currentLogoutAccount().name, Pill: accountPill},
+								)
+							},
+							Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
 						},
-						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
-					},
-					core.Show{
-						When: func() bool {
-							isGuest, hasRecovery := a.accountEncryptionRecoveryState()
-							if isGuest {
-								return false
-							}
-							return !hasRecovery || a.isOnlyVerifiedDevice()
-						},
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwDialogNotice(
-								"logout-encryption-warning",
-								lucide.TriangleAlert,
-								nil,
-								func() string {
-									_, hasRecovery := a.accountEncryptionRecoveryState()
-									if !hasRecovery {
-										return locales.LogoutEncryptionWarning(cx)
-									}
-									return locales.LogoutLastDeviceWarning(cx)
-								},
-							)
+						core.Show{
+							When: func() bool {
+								isGuest, hasRecovery := a.accountEncryptionRecoveryState()
+								if isGuest {
+									return false
+								}
+								return !hasRecovery || a.isOnlyVerifiedDevice()
+							},
+							Then: func(cx *core.Scope) core.Node {
+								return a.adwDialogNotice(
+									"logout-encryption-warning",
+									lucide.TriangleAlert,
+									nil,
+									func() string {
+										_, hasRecovery := a.accountEncryptionRecoveryState()
+										if !hasRecovery {
+											return locales.LogoutEncryptionWarning(cx)
+										}
+										return locales.LogoutLastDeviceWarning(cx)
+									},
+								)
+							},
 						},
 					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			withTestID(
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				"logout-cancel",
-			),
-			withTestID(
-				a.adwCompactButtonBusy(cx, func() string { return locales.CommonLogOut(cx) }, adwButtonDestructive, nil, a.loggingOut.Get, confirm),
-				"logout-confirm",
-			),
-		},
+			Footer: []core.Node{
+				withTestID(
+					a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+					"logout-cancel",
+				),
+				withTestID(
+					a.adwCompactButtonBusy(cx, func() string { return locales.CommonLogOut(cx) }, adwButtonDestructive, nil, a.loggingOut.Get, confirm),
+					"logout-confirm",
+				),
+			},
+		}
 	})
 }

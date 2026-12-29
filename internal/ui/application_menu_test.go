@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
 	"crychic/internal/secretstore/secretstoretest"
@@ -166,15 +167,15 @@ func TestApplicationMenuRoomActions(t *testing.T) {
 		t.Fatalf("clipboard = %q, want the room ID", app.Clipboard)
 	}
 	app.ChooseMenu("Room", "Leave Room")
-	if a.leaveRoomTarget.GetUntracked() != rid {
+	if got, ok := modalPayload[id.RoomID](a, "leave-room"); !ok || got != rid {
 		t.Fatal("Leave Room did not ask to leave the open room")
 	}
-	a.leaveRoomTarget.Set("")
+	a.dismissModal("leave-room")
 	app.ChooseMenu("File", "New Room…")
-	if !a.createRoomOpen.GetUntracked() {
+	if !a.hasModal("create-room") {
 		t.Fatal("New Room did not open the create room dialog")
 	}
-	a.createRoomOpen.Set(false)
+	a.dismissModal("create-room")
 	app.Advance(0)
 
 	// The palette's own key binding runs before the menu item that shows

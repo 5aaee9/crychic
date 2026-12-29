@@ -174,14 +174,14 @@ func TestMobileBackStepsThroughSettings(t *testing.T) {
 
 func TestMobileBackClosesDialog(t *testing.T) {
 	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), nil)
-	a.pinnedOpen.Set(true)
+	a.openPinnedMessages()
 	app.Settle()
 	app.Find(`role:dialog >> text:"Pinned Messages"`)
 
 	before := app.BackUnhandled
 	app.Back()
 	app.Settle()
-	if a.pinnedOpen.Get() {
+	if a.hasModal("pinned-messages") {
 		t.Fatal("back did not close the dialog")
 	}
 	if app.BackUnhandled != before {

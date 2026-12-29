@@ -851,7 +851,7 @@ func TestCopyMessageLinkAndPropertiesDialog(t *testing.T) {
 	}
 	app.Press("text:Close")
 	app.Advance(0)
-	if a.msgPropsData.Get() != nil {
+	if a.hasModal("message-props") {
 		t.Fatalf("expected Close to dismiss Message Properties dialog")
 	}
 
@@ -1206,7 +1206,7 @@ func TestReplySnippetContextMenuTargetsRepliedMessage(t *testing.T) {
 	app.Advance(0)
 	app.Press("label:Inspect Source")
 	app.Advance(0)
-	if p := a.msgPropsData.Get(); p == nil || p.EventID != "$orig" {
+	if p, _ := modalPayload[*matrix.MessageSource](a, "message-props"); p == nil || p.EventID != "$orig" {
 		t.Fatalf("expected Inspect Source from replied snippet menu to target $orig, got %+v", p)
 	}
 }
@@ -1539,7 +1539,7 @@ func TestReactionPillRightClickMenuAndUserProfile(t *testing.T) {
 	app.Advance(0)
 	app.Press("label:Save to Personal Pack")
 	app.Advance(0)
-	target := a.saveEmojiTarget.Get()
+	target, _ := modalPayload[*saveEmojiTarget](a, "save-emoji")
 	if target == nil || target.MXC != id.ContentURIString(mxcKey) || target.SuggestedShortcode != "blobcat" {
 		t.Fatalf("expected Save to Personal Pack target for blobcat, got %+v", target)
 	}
@@ -1809,8 +1809,8 @@ func TestRoomContextMenuLeaveRoom(t *testing.T) {
 	app.Advance(0)
 	app.Press("label:Leave Room")
 	app.Advance(0)
-	if got := a.leaveRoomTarget.Get(); got != rid {
-		t.Fatalf("expected leaveRoomTarget=%q, got %q", rid, got)
+	if got, ok := modalPayload[id.RoomID](a, "leave-room"); !ok || got != rid {
+		t.Fatalf("expected leave-room target=%q, got %q", rid, got)
 	}
 }
 

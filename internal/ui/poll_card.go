@@ -9,7 +9,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/mobile"
@@ -387,7 +386,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 									return a.adwCompactButton(cx, func() string { return locales.MsgPollEnd(cx) }, adwButtonFlat, func() {
 										if m := msgAt(); isPollMessage(m) {
 											cp := *m
-											a.endPollTarget.Set(&cp)
+											a.openEndPollConfirm(&cp)
 										}
 									})
 								},
@@ -440,47 +439,48 @@ func (a *App) pollIndicator(picked, multiple func() bool) core.Node {
 	}
 }
 
-// endPollDialog asks before ending a poll, since an ended poll cannot be
+// openEndPollConfirm asks before ending a poll, since an ended poll cannot be
 // opened again.
-func (a *App) endPollDialog(cx *core.Scope) core.Node {
-	closeDialog := func() { a.endPollTarget.Set(nil) }
-	confirm := func() {
-		m := a.endPollTarget.Get()
-		closeDialog()
-		if m == nil || a.matrix == nil {
-			return
-		}
-		roomID, pollID := m.RoomID, m.EventID
-		svc := a.matrix
-		go func() {
-			if err := svc.EndPoll(context.Background(), roomID, pollID); err != nil {
-				cx.Post(func() { a.showErrorToast(err, locales.MsgPollEndFailed(cx, formatMatrixError(locales.For(cx), err))) })
-			}
-		}()
+func (a *App) openEndPollConfirm(initial *state.Message) {
+	if initial == nil {
+		return
 	}
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.endPollTarget.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
+	presentPopup(a, "end-poll", initial, func(cx *core.Scope, target func() *state.Message, dismiss func()) adwPopupSpec {
+		confirm := func() {
+			m := target()
+			dismiss()
+			if m == nil || a.matrix == nil {
+				return
 			}
-		},
-		TitleFunc: func() string { return locales.ModalEndPollTitle(cx) },
-		Width:     uiPt(400),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Direction: core.Column, Padding: core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)}},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string { return locales.ModalEndPollDesc(cx) },
-						Style:       core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: theme.ColorTextSecondary},
+			roomID, pollID := m.RoomID, m.EventID
+			svc := a.matrix
+			rootCx := a.rootCx
+			go func() {
+				if err := svc.EndPoll(context.Background(), roomID, pollID); err != nil && rootCx != nil {
+					rootCx.Post(func() {
+						a.showErrorToast(err, locales.MsgPollEndFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
+					})
+				}
+			}()
+		}
+		return adwPopupSpec{
+			TitleFunc: func() string { return locales.ModalEndPollTitle(cx) },
+			Width:     uiPt(400),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{Direction: core.Column, Padding: core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)}},
+					Children: []core.Node{
+						core.Text{
+							ContentFunc: func() string { return locales.ModalEndPollDesc(cx) },
+							Style:       core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: theme.ColorTextSecondary},
+						},
 					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButton(cx, func() string { return locales.MsgPollEnd(cx) }, adwButtonSuggested, confirm),
-		},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, dismiss),
+				a.adwCompactButton(cx, func() string { return locales.MsgPollEnd(cx) }, adwButtonSuggested, confirm),
+			},
+		}
 	})
 }

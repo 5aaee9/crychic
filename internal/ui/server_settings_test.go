@@ -121,14 +121,14 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 	app.Press(`text:"/_matrix/client/versions"`)
 	app.Settle()
 	requireTexts(t, app, "{\n  \"versions\": [\"v1.12\"]\n}")
-	a.sourceDoc.Set(nil)
+	a.dismissModal("source-doc")
 	app.Settle()
 	app.Press(`text:"/_matrix/federation/v1/version"`)
 	app.Settle()
-	if d := a.sourceDoc.Get(); d == nil || d.Body != "connection refused" {
+	if d, _ := modalPayload[*sourceDoc](a, "source-doc"); d == nil || d.Body != "connection refused" {
 		t.Fatalf("source dialog = %+v, want the error of a request without a response", d)
 	}
-	a.sourceDoc.Set(nil)
+	a.dismissModal("source-doc")
 	app.Settle()
 
 	// A refresh keeps expanded lists and refetches.
@@ -175,10 +175,10 @@ func TestServerSettingsFindings(t *testing.T) {
 	requireTexts(t, app, "Possible Issues", "Calls unavailable", "The server does not offer call signaling", "Slower sync")
 	app.Press("text:Calls unavailable")
 	app.Settle()
-	if d := a.sourceDoc.Get(); d == nil || d.Body != versions {
+	if d, _ := modalPayload[*sourceDoc](a, "source-doc"); d == nil || d.Body != versions {
 		t.Fatalf("source dialog = %+v, want the /versions response", d)
 	}
-	a.sourceDoc.Set(nil)
+	a.dismissModal("source-doc")
 	app.Settle()
 
 	healthy.Store(true)
@@ -256,7 +256,7 @@ func TestUserDetailsOpensServerDetails(t *testing.T) {
 	if n := remoteFetches.Load(); n != 1 {
 		t.Fatalf("remote fetches = %d, want 1", n)
 	}
-	a.serverDetailsName.Set("")
+	a.dismissModal("server-details")
 	a.userDetailsID.Set("")
 	app.Settle()
 
@@ -264,8 +264,8 @@ func TestUserDetailsOpensServerDetails(t *testing.T) {
 	openUser("@carol:example.org")
 	app.Press(`role:dialog >> text:"Server"`)
 	app.Settle()
-	if a.userDetailsID.Get() != "" || !a.settingsOpen.Get() || a.settingsTab.Get() != "server" || a.serverDetailsName.Get() != "" {
-		t.Fatalf("own server: details %q, settings %v %q, server dialog %q", a.userDetailsID.Get(), a.settingsOpen.Get(), a.settingsTab.Get(), a.serverDetailsName.Get())
+	if srv, _ := modalPayload[string](a, "server-details"); a.userDetailsID.Get() != "" || !a.settingsOpen.Get() || a.settingsTab.Get() != "server" || srv != "" {
+		t.Fatalf("own server: details %q, settings %v %q, server dialog %q", a.userDetailsID.Get(), a.settingsOpen.Get(), a.settingsTab.Get(), srv)
 	}
 	a.settingsOpen.Set(false)
 	app.Advance(time.Second)

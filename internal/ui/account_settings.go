@@ -1332,9 +1332,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 							core.View{
 								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0)},
 								Children: []core.Node{
-									s.app.adwCompactButtonBusy(s.cx, func() string { return locales.CommonLogOut(s.cx) }, adwButtonDestructive, nil, s.app.loggingOut.Get, func() {
-										s.app.logoutOpen.Set(true)
-									}),
+									s.app.adwCompactButtonBusy(s.cx, func() string { return locales.CommonLogOut(s.cx) }, adwButtonDestructive, nil, s.app.loggingOut.Get, s.app.openLogoutDialog),
 								},
 							},
 						},
@@ -1787,7 +1785,7 @@ func (s *settingsState) selectSection(key string) {
 	s.compactShowPage.Set(true)
 }
 
-func (a *App) settingsDialog(cx *core.Scope) core.Node {
+func (a *App) settingsDialog(cx *core.Scope, onClosed func()) core.Node {
 	s := newSettingsState(cx, a)
 	s.installEffects()
 
@@ -1805,6 +1803,7 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 			s.resetStorageUsage()
 			s.resetSystemFonts()
 		},
+		OnClosed:         onClosed,
 		OnBack:           s.back,
 		LabelFunc:        func() string { return locales.SidebarAccountSettings(cx) },
 		Width:            uiPt(680),

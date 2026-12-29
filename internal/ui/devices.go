@@ -28,10 +28,7 @@ type ownDevicesState struct {
 	list             *core.Signal[*[]matrix.OwnDeviceInfo]
 	loading          *core.Signal[bool]
 	err              *core.Signal[string]
-	detailsID        *core.Signal[id.DeviceID]
 	inactiveExpanded *core.Signal[bool]
-	// signOut lists the devices the sign-out dialog is open for.
-	signOut *core.Signal[*[]id.DeviceID]
 	// signOutVia says how devices are signed out; nil until checked.
 	signOutVia *core.Signal[*deviceSignOutVia]
 }
@@ -52,9 +49,7 @@ func newOwnDevicesState(cx *core.Scope) ownDevicesState {
 		list:             core.NewSignal[*[]matrix.OwnDeviceInfo](cx, nil),
 		loading:          core.NewSignal(cx, false),
 		err:              core.NewSignal(cx, ""),
-		detailsID:        core.NewSignal[id.DeviceID](cx, ""),
 		inactiveExpanded: core.NewSignal(cx, false),
-		signOut:          core.NewSignal[*[]id.DeviceID](cx, nil),
 		signOutVia:       core.NewSignal[*deviceSignOutVia](cx, nil),
 	}
 }
@@ -163,7 +158,7 @@ func (a *App) beginDeviceSignOut(cx *core.Scope, deviceIDs []id.DeviceID) {
 		}
 	}
 	if len(deviceIDs) > 0 {
-		d.signOut.Set(&deviceIDs)
+		a.openDeviceSignOutDialog(deviceIDs)
 	}
 }
 
@@ -206,13 +201,6 @@ func (d ownDevicesState) setOwnDeviceName(deviceID id.DeviceID, name string) {
 		}
 	}
 	d.list.Set(&list)
-}
-
-func (d ownDevicesState) signOutIDs() []id.DeviceID {
-	if p := d.signOut.Get(); p != nil {
-		return *p
-	}
-	return nil
 }
 
 // ownDevice returns the listed device with the given ID.

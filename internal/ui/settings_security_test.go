@@ -205,7 +205,7 @@ func TestPrivacyLocalEncryption(t *testing.T) {
 	}
 	app.Press("text:Cancel")
 	app.Settle()
-	if mgr.DatabaseEncryptionEnabled() || app.Find(toggle).Props.Checked || a.localEncryptionAction.Get() != nil {
+	if mgr.DatabaseEncryptionEnabled() || app.Find(toggle).Props.Checked || a.hasModal("local-encryption") {
 		t.Fatal("cancel changed encryption or left dialog open")
 	}
 	previous := initial
@@ -225,7 +225,7 @@ func TestPrivacyLocalEncryption(t *testing.T) {
 			t.Fatalf("expected encryption enabled=%t", step.enable)
 		}
 		current := mgr.ActiveSession()
-		if current == nil || current == previous || current.ID != initial.ID || a.matrix != current.Service || a.store != current.Store || !a.settingsOpen.Get() || a.localEncryptionAction.Get() != nil {
+		if current == nil || current == previous || current.ID != initial.ID || a.matrix != current.Service || a.store != current.Store || !a.settingsOpen.Get() || a.hasModal("local-encryption") {
 			t.Fatal("session not rebound in settings")
 		}
 		previous = current
@@ -271,7 +271,7 @@ func TestPrivacySecurityDataEncryptionDetails(t *testing.T) {
 	app.ScrollIntoView("text:\"Data Encryption\"")
 	app.Press("text:\"Data Encryption\"")
 	app.WaitFor("text:Encryption Parameters", 5*time.Second)
-	if a.localEncryptionAction.Get() != nil {
+	if a.hasModal("local-encryption") {
 		t.Fatal("opening detail page unexpectedly triggered encryption dialog")
 	}
 	requireTexts(t, app, "Data encryption is turned off", "Key Custody", "Memory", "Messages & Keys (matrix.db)", "Media & Translation Cache (cache.db)")

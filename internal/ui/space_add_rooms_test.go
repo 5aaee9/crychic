@@ -104,7 +104,7 @@ func TestAddExistingRoomsToSpace(t *testing.T) {
 	}
 	driver.Press("role:dialog Add Existing Rooms >> text:Close")
 	driver.Settle()
-	if app.spaceLinkTarget.Get().open() {
+	if app.hasModal("space-link") {
 		t.Fatal("dialog still open")
 	}
 }

@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -27,10 +26,12 @@ type thirdPartyInviteTestHooks struct {
 }
 
 func (a *App) openPendingInvitesDialog(roomID id.RoomID) {
-	if roomID == "" || a.pendingInvitesRoomTarget == nil {
+	if roomID == "" {
 		return
 	}
-	a.pendingInvitesRoomTarget.Set(roomID)
+	presentPopup(a, "pending-invites", roomID, func(cx *core.Scope, currentRoom func() id.RoomID, _ func()) adwPopupSpec {
+		return a.buildPendingInvitesPopup(cx, currentRoom)
+	})
 }
 
 func (a *App) thirdPartyInviteCaps(roomID id.RoomID) matrix.RoomModerationCaps {
@@ -80,15 +81,10 @@ func (a *App) revokeThirdPartyInvite(ctx context.Context, svc *matrix.Service, r
 	return svc.RevokeThirdPartyInvite(ctx, roomID, token)
 }
 
-// pendingInvitesDialog lists active third-party invitations in a room and
+// buildPendingInvitesPopup lists active third-party invitations in a room and
 // allows users with invite permission to revoke them.
-func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
+func (a *App) buildPendingInvitesPopup(cx *core.Scope, currentRoom func() id.RoomID) adwPopupSpec {
 	revoking := core.NewSignal(cx, "")
-
-	closePopup := func() {
-		revoking.Set("")
-		a.pendingInvitesRoomTarget.Set("")
-	}
 
 	revoke := func(rid id.RoomID, inv roomstate.ThirdPartyInvite, label string) {
 		if revoking.Get() != "" {
@@ -110,13 +106,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 		}()
 	}
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.pendingInvitesRoomTarget.Get() != "" },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
-			}
-		},
+	return adwPopupSpec{
 		TitleFunc:        func() string { return locales.ModPendingInvitesTitle(cx) },
 		Width:            uiPt(460),
 		Height:           uiPt(460),
@@ -126,7 +116,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
-						rid := a.pendingInvitesRoomTarget.Get()
+						rid := currentRoom()
 						if rid == "" {
 							return core.View{}
 						}
@@ -229,5 +219,5 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 				},
 			},
 		},
-	})
+	}
 }

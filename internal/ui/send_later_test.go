@@ -159,7 +159,7 @@ func TestSendLaterSchedulesDraft(t *testing.T) {
 	app.Press("text:Schedule")
 	<-calls
 	results <- nil
-	waitUntil(t, app, "dialog closed", func() bool { return a.sendLaterTarget.Get() == nil })
+	waitUntil(t, app, "dialog closed", func() bool { return !a.hasModal("send-later") })
 	if a.composer.text.Get() != "" || a.composer.replyTo.Get() != nil {
 		t.Fatalf("draft = %q reply %v after scheduling, want both cleared", a.composer.text.Get(), a.composer.replyTo.Get())
 	}

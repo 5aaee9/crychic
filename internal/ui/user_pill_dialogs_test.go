@@ -24,7 +24,7 @@ func TestModerationConfirmNamesTargetWithPillAndID(t *testing.T) {
 	} {
 		t.Run(tc.action+"/"+tc.name, func(t *testing.T) {
 			a, app := newReportTestApp(t)
-			a.modActionTarget.Set(&moderationTarget{RoomID: "!r1:example.org", UserID: "@alice:example.org", DisplayName: tc.name, Action: tc.action})
+			a.openModerationConfirm("!r1:example.org", "@alice:example.org", tc.name, tc.action)
 			app.Advance(0)
 			app.Find("id:moderation-user-pill")
 			if texts := app.Texts(); !slices.Contains(texts, tc.desc) {
@@ -36,7 +36,7 @@ func TestModerationConfirmNamesTargetWithPillAndID(t *testing.T) {
 
 func TestIgnoreConfirmNamesTargetWithPill(t *testing.T) {
 	a, app := newReportTestApp(t)
-	a.ignoreTarget.Set("@alice:example.org")
+	a.openIgnoreUserConfirm("@alice:example.org")
 	app.Advance(0)
 	app.Find("id:ignore-user-pill")
 	app.Find("text:You will no longer see messages or invites from \uFFFC.")
@@ -44,7 +44,7 @@ func TestIgnoreConfirmNamesTargetWithPill(t *testing.T) {
 
 func TestDeleteDialogShowsSenderPill(t *testing.T) {
 	a, app := newReportTestApp(t)
-	a.deleteTarget.Set(&state.Message{RoomID: "!r1:example.org", EventID: "$e1", Sender: "@alice:example.org", Body: "hello"})
+	a.openDeleteMessage(&state.Message{RoomID: "!r1:example.org", EventID: "$e1", Sender: "@alice:example.org", Body: "hello"})
 	app.Advance(0)
 	pills := app.Query("id:delete-sender-pill")
 	if len(pills) != 1 {
@@ -74,7 +74,7 @@ func TestDeleteDialogPreviewScrollsAndKeepsActionsReachable(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			a, app := newReportTestApp(t)
 			tc.resize(app)
-			a.deleteTarget.Set(&state.Message{RoomID: "!r1:example.org", EventID: "$e1", Sender: "@alice:example.org", Body: long})
+			a.openDeleteMessage(&state.Message{RoomID: "!r1:example.org", EventID: "$e1", Sender: "@alice:example.org", Body: long})
 			app.Advance(0)
 			preview := app.Find("id:delete-preview").Bounds()
 			if preview.Size.Height > deletePreviewMaxHeight+0.5 {

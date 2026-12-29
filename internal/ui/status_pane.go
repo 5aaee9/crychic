@@ -333,7 +333,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], shownState func
 				Then: func(cx *core.Scope) core.Node {
 					return withTestID(a.adwCompactButton(cx, func() string { return locales.ConnSignInAgain(cx) }, adwButtonSuggested, func() {
 						open.Set(false)
-						a.reloginOpen.Set(true)
+						a.openReloginDialog()
 					}), "conn-sign-in-again")
 				},
 			},

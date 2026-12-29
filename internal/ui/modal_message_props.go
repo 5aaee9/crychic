@@ -12,7 +12,6 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/event"
@@ -96,302 +95,299 @@ func (a *App) openMessageProperties(m *state.Message) {
 		}
 	}
 	src.KeySharedBy = m.KeySharedBy
-	a.msgPropsData.Set(src)
+	a.openMessageSource(src)
 }
 
-func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
-	sourceTab := core.NewSignal(cx, "decrypted") // "decrypted" or "original"
-
-	closeDialog := func() {
-		sourceTab.Set("decrypted")
-		a.msgPropsData.Set(nil)
+func (a *App) openMessageSource(src *matrix.MessageSource) {
+	if src == nil {
+		return
 	}
+	presentPopup(a, "message-props", src, func(cx *core.Scope, data func() *matrix.MessageSource, dismiss func()) adwPopupSpec {
+		sourceTab := core.NewSignal(cx, "decrypted") // "decrypted" or "original"
+		core.Watch(cx, data, func(*matrix.MessageSource) {
+			sourceTab.Set("decrypted")
+		})
 
-	activeJSON := func() string {
-		src := a.msgPropsData.Get()
-		if src == nil {
-			return ""
+		activeJSON := func() string {
+			s := data()
+			if s == nil {
+				return ""
+			}
+			if s.DecryptedJSON != "" && sourceTab.Get() == "decrypted" {
+				return s.DecryptedJSON
+			}
+			return s.OriginalJSON
 		}
-		if src.DecryptedJSON != "" && sourceTab.Get() == "decrypted" {
-			return src.DecryptedJSON
-		}
-		return src.OriginalJSON
-	}
 
-	tabBtn := func(tabID string, label func() string) core.Node {
-		return core.View{
-			LabelFunc: label,
-			Role:      core.RoleTab,
-			OnPress: func(core.PressEvent) {
-				sourceTab.Set(tabID)
-			},
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				bg := core.Transparent
-				if sourceTab.Get() == tabID {
-					bg = p.Active
-				}
-				return core.Style{
-					Padding:      edgesXY(uiPt(10), uiPt(4)),
-					CornerRadius: uiPt(6),
-					Background:   bg,
-					Cursor:       core.CursorPointer,
-					Hover:        &core.Style{Background: p.Hover},
-				}
-			},
-			Children: []core.Node{
-				core.Text{
-					ContentFunc: label,
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						c := p.TextSecondary
-						w := core.FontWeightMedium
-						if sourceTab.Get() == tabID {
-							c = p.Text
-							w = core.FontWeightSemibold
-						}
-						return core.Style{FontSize: uiPt(12), FontWeight: w, Color: c}
+		tabBtn := func(tabID string, label func() string) core.Node {
+			return core.View{
+				LabelFunc: label,
+				Role:      core.RoleTab,
+				OnPress: func(core.PressEvent) {
+					sourceTab.Set(tabID)
+				},
+				StyleFunc: func() core.Style {
+					p := a.roles()
+					bg := core.Transparent
+					if sourceTab.Get() == tabID {
+						bg = p.Active
+					}
+					return core.Style{
+						Padding:      edgesXY(uiPt(10), uiPt(4)),
+						CornerRadius: uiPt(6),
+						Background:   bg,
+						Cursor:       core.CursorPointer,
+						Hover:        &core.Style{Background: p.Hover},
+					}
+				},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: label,
+						StyleFunc: func() core.Style {
+							p := a.roles()
+							c := p.TextSecondary
+							w := core.FontWeightMedium
+							if sourceTab.Get() == tabID {
+								c = p.Text
+								w = core.FontWeightSemibold
+							}
+							return core.Style{FontSize: uiPt(12), FontWeight: w, Color: c}
+						},
 					},
 				},
-			},
-		}
-	}
-
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.msgPropsData.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
 			}
-		},
-		TitleFunc:        func() string { return locales.ModalMsgPropsTitle(cx) },
-		Width:            uiPt(580),
-		Height:           uiPt(560),
-		MobileFullScreen: true,
-		Body: []core.Node{
-			core.Scroll{
-				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{
-							Direction: core.Column,
-							Padding:   core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)},
-							Gap:       uiPt(14),
-						},
-						Children: []core.Node{
-							a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsTitle(cx) }, nil,
-								a.adwActionRowFunc(cx, func() string { return locales.ModalEventID(cx) }, func() string {
-									if s := a.msgPropsData.Get(); s != nil {
-										return string(s.EventID)
-									}
-									return ""
-								}, core.Icon{
-									SVG:   lucide.Copy(),
-									Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextMuted},
-								}, func() {
-									if s := a.msgPropsData.Get(); s != nil && s.EventID != "" {
-										cx.SetClipboard(string(s.EventID))
-										a.showToast(locales.ModalCopiedEventID(cx))
-									}
-								}),
-								a.adwActionRowFunc(cx, func() string { return locales.DetailsRoomID(cx) }, func() string {
-									if s := a.msgPropsData.Get(); s != nil {
-										return string(s.RoomID)
-									}
-									return ""
-								}, core.Icon{
-									SVG:   lucide.Copy(),
-									Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextMuted},
-								}, func() {
-									if s := a.msgPropsData.Get(); s != nil && s.RoomID != "" {
-										cx.SetClipboard(string(s.RoomID))
-										a.showToast(locales.RoomCopiedID(cx))
-									}
-								}),
-								a.adwActionRowFunc(cx, func() string { return locales.ModalSender(cx) }, nil, core.Show{
+		}
+
+		return adwPopupSpec{
+			TitleFunc:        func() string { return locales.ModalMsgPropsTitle(cx) },
+			Width:            uiPt(580),
+			Height:           uiPt(560),
+			MobileFullScreen: true,
+			Body: []core.Node{
+				core.Scroll{
+					Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{
+								Direction: core.Column,
+								Padding:   core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)},
+								Gap:       uiPt(14),
+							},
+							Children: []core.Node{
+								a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsTitle(cx) }, nil,
+									a.adwActionRowFunc(cx, func() string { return locales.ModalEventID(cx) }, func() string {
+										if s := data(); s != nil {
+											return string(s.EventID)
+										}
+										return ""
+									}, core.Icon{
+										SVG:   lucide.Copy(),
+										Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextMuted},
+									}, func() {
+										if s := data(); s != nil && s.EventID != "" {
+											cx.SetClipboard(string(s.EventID))
+											a.showToast(locales.ModalCopiedEventID(cx))
+										}
+									}),
+									a.adwActionRowFunc(cx, func() string { return locales.DetailsRoomID(cx) }, func() string {
+										if s := data(); s != nil {
+											return string(s.RoomID)
+										}
+										return ""
+									}, core.Icon{
+										SVG:   lucide.Copy(),
+										Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextMuted},
+									}, func() {
+										if s := data(); s != nil && s.RoomID != "" {
+											cx.SetClipboard(string(s.RoomID))
+											a.showToast(locales.RoomCopiedID(cx))
+										}
+									}),
+									a.adwActionRowFunc(cx, func() string { return locales.ModalSender(cx) }, nil, core.Show{
+										When: func() bool {
+											s := data()
+											return s != nil && s.Sender != ""
+										},
+										Then: func(cx *core.Scope) core.Node {
+											return a.adwUserPill(cx, adwUserPillOptions{
+												UserID: func() id.UserID {
+													if s := data(); s != nil {
+														return s.Sender
+													}
+													return ""
+												},
+												RoomID: func() id.RoomID {
+													if s := data(); s != nil {
+														return s.RoomID
+													}
+													return a.selectedRoom.Get()
+												},
+												FallbackName: func() string {
+													if s := data(); s != nil {
+														return s.SenderName
+													}
+													return ""
+												},
+												LabelFormat: func(name string) string { return locales.ModalSenderLabel(cx, name) },
+												TestID:      "msg-props-sender-pill",
+											})
+										},
+									}, nil),
+									a.adwActionRowFunc(cx, func() string { return locales.ModalTimestamp(cx) }, func() string {
+										if s := data(); s != nil && !s.Timestamp.IsZero() {
+											return locales.DateTimeSeconds(cx, s.Timestamp.Local())
+										}
+										return ""
+									}, nil, nil),
+									a.adwActionRowFunc(cx, func() string { return locales.ModalType(cx) }, func() string {
+										if s := data(); s != nil {
+											if s.Encrypted {
+												return locales.ModalTypeEncrypted(cx, s.EventType)
+											}
+											return s.EventType
+										}
+										return ""
+									}, nil, nil),
+								),
+								core.Show{
 									When: func() bool {
-										s := a.msgPropsData.Get()
-										return s != nil && s.Sender != ""
+										s := data()
+										return s != nil && s.PrevSender != ""
 									},
 									Then: func(cx *core.Scope) core.Node {
-										return a.adwUserPill(cx, adwUserPillOptions{
+										pill := a.adwUserPill(cx, adwUserPillOptions{
 											UserID: func() id.UserID {
-												if s := a.msgPropsData.Get(); s != nil {
-													return s.Sender
+												if s := data(); s != nil {
+													return s.PrevSender
 												}
 												return ""
 											},
 											RoomID: func() id.RoomID {
-												if s := a.msgPropsData.Get(); s != nil {
+												if s := data(); s != nil {
 													return s.RoomID
-												}
-												return a.selectedRoom.Get()
-											},
-											FallbackName: func() string {
-												if s := a.msgPropsData.Get(); s != nil {
-													return s.SenderName
 												}
 												return ""
 											},
-											LabelFormat: func(name string) string { return locales.ModalSenderLabel(cx, name) },
-											TestID:      "msg-props-sender-pill",
+											FallbackName: func() string {
+												if s := data(); s != nil {
+													return s.PrevSenderName
+												}
+												return ""
+											},
+											TestID: "msg-props-prev-sender-pill",
 										})
-									},
-								}, nil),
-								a.adwActionRowFunc(cx, func() string { return locales.ModalTimestamp(cx) }, func() string {
-									if s := a.msgPropsData.Get(); s != nil && !s.Timestamp.IsZero() {
-										return locales.DateTimeSeconds(cx, s.Timestamp.Local())
-									}
-									return ""
-								}, nil, nil),
-								a.adwActionRowFunc(cx, func() string { return locales.ModalType(cx) }, func() string {
-									if s := a.msgPropsData.Get(); s != nil {
-										if s.Encrypted {
-											return locales.ModalTypeEncrypted(cx, s.EventType)
-										}
-										return s.EventType
-									}
-									return ""
-								}, nil, nil),
-							),
-							core.Show{
-								When: func() bool {
-									s := a.msgPropsData.Get()
-									return s != nil && s.PrevSender != ""
-								},
-								Then: func(cx *core.Scope) core.Node {
-									pill := a.adwUserPill(cx, adwUserPillOptions{
-										UserID: func() id.UserID {
-											if s := a.msgPropsData.Get(); s != nil {
-												return s.PrevSender
-											}
-											return ""
-										},
-										RoomID: func() id.RoomID {
-											if s := a.msgPropsData.Get(); s != nil {
-												return s.RoomID
-											}
-											return ""
-										},
-										FallbackName: func() string {
-											if s := a.msgPropsData.Get(); s != nil {
-												return s.PrevSenderName
-											}
-											return ""
-										},
-										TestID: "msg-props-prev-sender-pill",
-									})
-									return core.Text{
-										SpansFunc: func() []core.Span {
-											s := a.msgPropsData.Get()
-											if s == nil || s.PrevSender == "" {
-												return nil
-											}
-											msgs := locales.For(cx)
-											return userWithIDSpans(msgs, msgs.ModalPreviousSender, s.PrevSender, s.PrevSenderName, pill)
-										},
-										Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
-									}
-								},
-							},
-							core.Show{
-								When: func() bool {
-									s := a.msgPropsData.Get()
-									return s != nil && s.KeySharedBy != ""
-								},
-								Then: func(cx *core.Scope) core.Node {
-									user := func() id.UserID {
-										if s := a.msgPropsData.Get(); s != nil {
-											return s.KeySharedBy
-										}
-										return ""
-									}
-									pill := a.adwUserPill(cx, adwUserPillOptions{
-										UserID: user,
-										RoomID: func() id.RoomID {
-											if s := a.msgPropsData.Get(); s != nil {
-												return s.RoomID
-											}
-											return ""
-										},
-										TestID: "msg-props-key-sharer-pill",
-									})
-									return core.Text{
-										SpansFunc: func() []core.Span {
-											msgs := locales.For(cx)
-											return userWithIDSpans(msgs, msgs.MsgKeysSharedBy, user(), "", pill)
-										},
-										Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
-									}
-								},
-							},
-							// Event Source JSON section
-							core.View{
-								Style: core.Style{Direction: core.Column, Gap: uiPt(8)},
-								Children: []core.Node{
-									core.View{
-										Style: core.Style{
-											Direction:      core.Row,
-											AlignItems:     core.AlignCenter,
-											JustifyContent: core.JustifySpaceBetween,
-											Gap:            uiPt(8),
-										},
-										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string { return locales.ModalEventSource(cx) },
-												Style: core.Style{
-													FontSize:   uiPt(13),
-													FontWeight: core.FontWeightBold,
-													Color:      theme.ColorText,
-												},
+										return core.Text{
+											SpansFunc: func() []core.Span {
+												s := data()
+												if s == nil || s.PrevSender == "" {
+													return nil
+												}
+												msgs := locales.For(cx)
+												return userWithIDSpans(msgs, msgs.ModalPreviousSender, s.PrevSender, s.PrevSenderName, pill)
 											},
-											core.Show{
-												When: func() bool {
-													s := a.msgPropsData.Get()
-													return s != nil && s.DecryptedJSON != ""
+											Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
+										}
+									},
+								},
+								core.Show{
+									When: func() bool {
+										s := data()
+										return s != nil && s.KeySharedBy != ""
+									},
+									Then: func(cx *core.Scope) core.Node {
+										user := func() id.UserID {
+											if s := data(); s != nil {
+												return s.KeySharedBy
+											}
+											return ""
+										}
+										pill := a.adwUserPill(cx, adwUserPillOptions{
+											UserID: user,
+											RoomID: func() id.RoomID {
+												if s := data(); s != nil {
+													return s.RoomID
+												}
+												return ""
+											},
+											TestID: "msg-props-key-sharer-pill",
+										})
+										return core.Text{
+											SpansFunc: func() []core.Span {
+												msgs := locales.For(cx)
+												return userWithIDSpans(msgs, msgs.MsgKeysSharedBy, user(), "", pill)
+											},
+											Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
+										}
+									},
+								},
+								// Event Source JSON section
+								core.View{
+									Style: core.Style{Direction: core.Column, Gap: uiPt(8)},
+									Children: []core.Node{
+										core.View{
+											Style: core.Style{
+												Direction:      core.Row,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifySpaceBetween,
+												Gap:            uiPt(8),
+											},
+											Children: []core.Node{
+												core.Text{
+													ContentFunc: func() string { return locales.ModalEventSource(cx) },
+													Style: core.Style{
+														FontSize:   uiPt(13),
+														FontWeight: core.FontWeightBold,
+														Color:      theme.ColorText,
+													},
 												},
-												Then: func(*core.Scope) core.Node {
-													return core.View{
-														Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
-														Children: []core.Node{
-															tabBtn("decrypted", func() string { return locales.ModalTabDecrypted(cx) }),
-															tabBtn("original", func() string { return locales.ModalTabOriginal(cx) }),
-														},
-													}
+												core.Show{
+													When: func() bool {
+														s := data()
+														return s != nil && s.DecryptedJSON != ""
+													},
+													Then: func(*core.Scope) core.Node {
+														return core.View{
+															Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
+															Children: []core.Node{
+																tabBtn("decrypted", func() string { return locales.ModalTabDecrypted(cx) }),
+																tabBtn("original", func() string { return locales.ModalTabOriginal(cx) }),
+															},
+														}
+													},
 												},
 											},
 										},
+										a.jsonSourceBlock(activeJSON),
 									},
-									a.jsonSourceBlock(activeJSON),
 								},
 							},
 						},
 					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			core.Show{
-				When: func() bool {
-					s := a.msgPropsData.Get()
-					return s != nil && s.MatrixToLink != ""
+			Footer: []core.Node{
+				core.Show{
+					When: func() bool {
+						s := data()
+						return s != nil && s.MatrixToLink != ""
+					},
+					Then: func(*core.Scope) core.Node {
+						return a.adwCompactButton(cx, func() string { return locales.MsgCopyLink(cx) }, adwButtonRegular, func() {
+							if s := data(); s != nil && s.MatrixToLink != "" {
+								cx.SetClipboard(s.MatrixToLink)
+								a.showToast(locales.MsgCopiedMessageLink(cx))
+							}
+						})
+					},
 				},
-				Then: func(*core.Scope) core.Node {
-					return a.adwCompactButton(cx, func() string { return locales.MsgCopyLink(cx) }, adwButtonRegular, func() {
-						if s := a.msgPropsData.Get(); s != nil && s.MatrixToLink != "" {
-							cx.SetClipboard(s.MatrixToLink)
-							a.showToast(locales.MsgCopiedMessageLink(cx))
-						}
-					})
-				},
+				a.adwCompactButton(cx, func() string { return locales.ModalCopySource(cx) }, adwButtonRegular, func() {
+					if j := activeJSON(); j != "" {
+						cx.SetClipboard(j)
+						a.showToast(locales.ModalCopiedSource(cx))
+					}
+				}),
+				a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonSuggested, dismiss),
 			},
-			a.adwCompactButton(cx, func() string { return locales.ModalCopySource(cx) }, adwButtonRegular, func() {
-				if j := activeJSON(); j != "" {
-					cx.SetClipboard(j)
-					a.showToast(locales.ModalCopiedSource(cx))
-				}
-			}),
-			a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonSuggested, closeDialog),
-		},
+		}
 	})
 }

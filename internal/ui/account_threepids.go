@@ -49,12 +49,6 @@ type threePIDState struct {
 	list    *core.Signal[*threePIDList]
 	loading *core.Signal[bool]
 	err     *core.Signal[string]
-	// adding is the kind of address the add dialog is for, or "" when closed.
-	adding *core.Signal[identity.ThreePIDMedium]
-	// removing is the address the remove dialog confirms, or nil.
-	removing *core.Signal[*identity.ThreePID]
-	// binding is the address whose identity-server share dialog is open, or nil.
-	binding *core.Signal[*identity.ThreePID]
 	// discovery holds the last confirmed lookup state for (userID, serverURL).
 	discovery        *core.Signal[*threePIDDiscovery]
 	discoveryLoading *core.Signal[bool]
@@ -79,9 +73,6 @@ func newThreePIDState(cx *core.Scope) threePIDState {
 		list:             core.NewSignal[*threePIDList](cx, nil),
 		loading:          core.NewSignal(cx, false),
 		err:              core.NewSignal(cx, ""),
-		adding:           core.NewSignal[identity.ThreePIDMedium](cx, ""),
-		removing:         core.NewSignal[*identity.ThreePID](cx, nil),
-		binding:          core.NewSignal[*identity.ThreePID](cx, nil),
 		discovery:        core.NewSignal[*threePIDDiscovery](cx, nil),
 		discoveryLoading: core.NewSignal(cx, false),
 		discoveryErr:     core.NewSignal(cx, ""),
@@ -297,7 +288,7 @@ func (a *App) threePIDGroup(cx *core.Scope, medium identity.ThreePIDMedium) core
 				}
 				if canChange {
 					rows = append(rows, withTestID(a.adwActionRowFunc(cx, func() string { return addLabel(cx) }, nil,
-						a.adwChevronIcon(), func() { a.threePID.adding.Set(medium) }), testID))
+						a.adwChevronIcon(), func() { a.openAddThreePIDDialog(medium) }), testID))
 				}
 				return a.adwPreferencesGroupFunc(cx, func() string { return title(cx) }, nil, rows...)
 			})
@@ -313,7 +304,7 @@ func (a *App) threePIDRow(cx *core.Scope, p identity.ThreePID, canRemove bool) c
 			label = locales.AccountRemovePhone
 		}
 		remove = withTestID(a.adwIconButtonFunc(cx, lucide.Trash, func() string { return label(cx) }, nil, func() {
-			a.threePID.removing.Set(&p)
+			a.openRemoveThreePIDDialog(p)
 		}), "account-remove-"+p.Address)
 	}
 	if !a.hasIdentityServerConfigured() {
@@ -366,8 +357,7 @@ func (a *App) threePIDRow(cx *core.Scope, p identity.ThreePID, canRemove bool) c
 			disabled,
 			func(next bool) {
 				if next {
-					target := p
-					st.binding.Set(&target)
+					a.openBindThreePIDDialog(p)
 					return
 				}
 				a.unbindThreePID(cx, p)

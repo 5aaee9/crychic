@@ -507,7 +507,7 @@ func TestSelectionOverflowAtLargeScale(t *testing.T) {
 	app.Settle()
 	app.Press("role:menu >> label:Delete")
 	app.Settle()
-	if target := a.deleteTarget.Get(); target == nil || target.EventID != "$img" || a.hasSelectedMessages() {
+	if !a.hasModal("delete-message") || !app.Exists("id:delete-preview") || a.hasSelectedMessages() {
 		t.Fatal("overflow Delete did not open confirmation for the selected image")
 	}
 }

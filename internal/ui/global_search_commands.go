@@ -142,7 +142,7 @@ func (a *App) paletteRoomCommands(cx *core.Scope, rid id.RoomID, clearCommandPre
 			pane(headerAttachments),
 			namedAction(cx, "room-pinned", locales.Messages.ChatAllPinned, lucide.Pin, func() {
 				a.navigateRoom(rid)
-				a.pinnedOpen.Set(true)
+				a.openPinnedMessages()
 			}),
 			namedAction(cx, "room-details", locales.Messages.RoomDetails, lucide.Info, func() {
 				a.openDetails(cx, rid)
@@ -162,11 +162,11 @@ func (a *App) paletteRoomCommands(cx *core.Scope, rid id.RoomID, clearCommandPre
 	}))
 	if joined {
 		acts = append(acts, namedAction(cx, "room-leave", locales.Messages.RoomLeave, lucide.LogOut, func() {
-			a.leaveRoomTarget.Set(rid)
+			a.openLeaveRoom(rid)
 		}))
 	} else if left {
 		acts = append(acts, namedAction(cx, "room-forget", locales.Messages.RoomForget, lucide.Trash, func() {
-			a.forgetRoomTarget.Set(rid)
+			a.openForgetRoom(rid)
 		}))
 	}
 	return acts
@@ -204,7 +204,7 @@ func (a *App) paletteSpaceCommands(cx *core.Scope, sid id.RoomID) []paletteActio
 			a.showToast(locales.RoomCopiedID(cx))
 		}),
 		namedAction(cx, "space-leave", locales.Messages.DetailsLeaveSpace, lucide.LogOut, func() {
-			a.leaveRoomTarget.Set(sid)
+			a.openLeaveRoom(sid)
 		}),
 	)
 	return acts

@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -90,24 +89,6 @@ type mediaGridRow struct {
 	key     string
 	columns int
 	items   [mediaGridColumns]attachment
-}
-
-// attachmentsDialog presents shared media in a popup dialog when the window is
-// too narrow to show the right sidebar inline.
-func (a *App) attachmentsDialog(cx *core.Scope) core.Node {
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.rightPopup.Get() == "attachments" && !a.allowsRightPane() },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open && a.rightPopup.Get() == "attachments" {
-				a.rightPopup.Set("")
-			}
-		},
-		TitleFunc:        func() string { return locales.AttachTitle(cx) },
-		Width:            uiPt(460),
-		Height:           uiPt(540),
-		MobileFullScreen: true,
-		Body:             a.attachmentsPaneBody(cx, func() core.Points { return uiPt(138) }),
-	})
 }
 
 // attachmentsPaneBody builds the shared Media/Files/Links content used in both the

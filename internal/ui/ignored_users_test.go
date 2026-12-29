@@ -51,7 +51,7 @@ func TestUserDetailsIgnoreConfirmsBeforeIgnoring(t *testing.T) {
 	waitUntil(t, app, "inline error shown", func() bool {
 		return slices.Contains(app.Texts(), "server failed")
 	})
-	if a.ignoreTarget.Get() == "" {
+	if !a.hasModal("ignore-user") {
 		t.Fatal("dialog closed although ignoring failed")
 	}
 
@@ -59,7 +59,7 @@ func TestUserDetailsIgnoreConfirmsBeforeIgnoring(t *testing.T) {
 	app.Settle()
 	release <- nil
 	waitUntil(t, app, "dialog closed and row switched to Unignore", func() bool {
-		return a.ignoreTarget.Get() == "" && slices.Contains(app.Texts(), "Unignore")
+		return !a.hasModal("ignore-user") && slices.Contains(app.Texts(), "Unignore")
 	})
 	if got := a.toastText.Get(); got != "Ignored @alice:example.org" {
 		t.Fatalf("toast = %q", got)

@@ -140,14 +140,14 @@ func (a *App) initIncomingShare(cx *core.Scope) {
 				a.showToast(locales.ModalShareSignInRequired(cx))
 				return
 			}
-			if a.incomingShareTarget == nil {
+			if a.modalHost == nil {
 				cleanupIncomingShare(pending)
 				return
 			}
-			if prev := a.incomingShareTarget.GetUntracked(); prev != nil {
+			if prev, ok := modalPayload[*incomingShareRequest](a, "incoming-share"); ok && prev != nil {
 				cleanupIncomingShare(prev)
 			}
-			a.incomingShareTarget.Set(pending)
+			a.openIncomingShareDialog(pending)
 		})
 	})
 }
@@ -194,120 +194,130 @@ func (req *incomingShareRequest) localImageThumbs() []state.PreviewThumb {
 	return out
 }
 
-func (a *App) incomingShareDialog(cx *core.Scope) core.Node {
-	inc := func() *incomingShareRequest { return a.incomingShareTarget.Get() }
-	fileLabel := func(r *incomingShareRequest) string {
-		if r == nil || len(r.Files) == 0 {
-			return ""
-		}
-		if len(r.Files) == 1 {
-			return r.Files[0].Name
-		}
-		return locales.ModalShareFileCount(cx, len(r.Files))
+func (a *App) openIncomingShareDialog(initial *incomingShareRequest) {
+	if initial == nil {
+		return
 	}
+	presentPopup(a, "incoming-share", initial, func(cx *core.Scope, inc func() *incomingShareRequest, dismiss func()) adwPopupSpec {
+		applied := false
+		cx.Cleanup(func() {
+			if !applied {
+				if req := core.Untracked(cx, inc); req != nil {
+					cleanupIncomingShare(req)
+				}
+			}
+		})
+		fileLabel := func(r *incomingShareRequest) string {
+			if r == nil || len(r.Files) == 0 {
+				return ""
+			}
+			if len(r.Files) == 1 {
+				return r.Files[0].Name
+			}
+			return locales.ModalShareFileCount(cx, len(r.Files))
+		}
 
-	preview := core.Show{
-		When: func() bool { return a.incomingShareTarget.Get() != nil },
-		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				TestID:    "share-incoming-preview",
-				StyleFunc: a.roomPickerPreviewCardStyle,
-				Children: []core.Node{
-					core.Show{
-						When: func() bool {
-							r := inc()
-							return r != nil && len(r.Files) > 0 && len(r.localImageThumbs()) == 0
-						},
-						Then: func(cx *core.Scope) core.Node {
-							return core.Icon{
-								SVG:   lucide.FileText(),
-								Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
-							}
-						},
+		preview := core.View{
+			TestID:    "share-incoming-preview",
+			StyleFunc: a.roomPickerPreviewCardStyle,
+			Children: []core.Node{
+				core.Show{
+					When: func() bool {
+						r := inc()
+						return r != nil && len(r.Files) > 0 && len(r.localImageThumbs()) == 0
 					},
-					core.View{
-						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
-						Children: []core.Node{
-							a.richPreviewTextView(
-								func() (textview.Document, []state.PreviewThumb) {
-									r := inc()
-									if r == nil {
-										return textview.Document{}, nil
+					Then: func(cx *core.Scope) core.Node {
+						return core.Icon{
+							SVG:   lucide.FileText(),
+							Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
+						}
+					},
+				},
+				core.View{
+					Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
+					Children: []core.Node{
+						a.richPreviewTextView(
+							func() (textview.Document, []state.PreviewThumb) {
+								r := inc()
+								if r == nil {
+									return textview.Document{}, nil
+								}
+								p := a.roles()
+								thumbs := r.localImageThumbs()
+								if len(thumbs) > 0 {
+									var doc textview.Document
+									if strings.TrimSpace(r.Text) != "" {
+										doc = markdownPreviewDocument(r.Text, p.Fill, p.Text)
+									} else {
+										doc = richPreviewDocument("", fileLabel(r), p.Fill, p.Text)
 									}
-									p := a.roles()
-									thumbs := r.localImageThumbs()
-									if len(thumbs) > 0 {
-										var doc textview.Document
-										if strings.TrimSpace(r.Text) != "" {
-											doc = markdownPreviewDocument(r.Text, p.Fill, p.Text)
-										} else {
-											doc = richPreviewDocument("", fileLabel(r), p.Fill, p.Text)
+									return prependPreviewThumbs(doc, thumbs), thumbs
+								}
+								if len(r.Files) > 0 {
+									return richPreviewDocument("", fileLabel(r), p.Fill, p.Text), nil
+								}
+								return markdownPreviewDocument(r.Text, p.Fill, p.Text), nil
+							},
+							1,
+							func() core.Style {
+								return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+							},
+							uiPt(16),
+						),
+						core.Show{
+							When: func() bool {
+								r := inc()
+								return r != nil && len(r.Files) > 0 && len(r.localImageThumbs()) == 0 && strings.TrimSpace(r.Text) != ""
+							},
+							Then: func(cx *core.Scope) core.Node {
+								return a.previewTextView(
+									func() textview.Document {
+										r := inc()
+										if r == nil {
+											return textview.Document{}
 										}
-										return prependPreviewThumbs(doc, thumbs), thumbs
-									}
-									if len(r.Files) > 0 {
-										return richPreviewDocument("", fileLabel(r), p.Fill, p.Text), nil
-									}
-									return markdownPreviewDocument(r.Text, p.Fill, p.Text), nil
-								},
-								1,
-								func() core.Style {
-									return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-								},
-								uiPt(16),
-							),
-							core.Show{
-								When: func() bool {
-									r := inc()
-									return r != nil && len(r.Files) > 0 && len(r.localImageThumbs()) == 0 && strings.TrimSpace(r.Text) != ""
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return a.previewTextView(
-										func() textview.Document {
-											r := inc()
-											if r == nil {
-												return textview.Document{}
-											}
-											p := a.roles()
-											return markdownPreviewDocument(r.Text, p.Fill, p.TextMuted)
-										},
-										1,
-										func() core.Style {
-											return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
-										},
-										uiPt(16),
-									)
-								},
+										p := a.roles()
+										return markdownPreviewDocument(r.Text, p.Fill, p.TextMuted)
+									},
+									1,
+									func() core.Style {
+										return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
+									},
+									uiPt(16),
+								)
 							},
 						},
 					},
 				},
-			}
-		},
-	}
+			},
+		}
 
-	return a.roomPickerDialog(cx, roomPickerSpec{
-		Open:          func() bool { return a.incomingShareTarget.Get() != nil },
-		ResetKey:      func() any { return a.incomingShareTarget.Get() },
-		EvtTypes:      func() []string { return []string{event.EventMessage.Type} },
-		TitleFunc:     func() string { return locales.ModalShareToTitle(cx) },
-		ButtonFunc:    func() string { return locales.ModalShareToButton(cx) },
-		EmptyTextFunc: func() string { return locales.ModalShareNoRooms(cx) },
-		Preview:       preview,
-		OnClose: func() {
-			if req := a.incomingShareTarget.GetUntracked(); req != nil {
-				cleanupIncomingShare(req)
-			}
-			a.incomingShareTarget.Set(nil)
-		},
-		OnConfirm: func(room state.Room) func(context.Context) error {
-			req := a.incomingShareTarget.GetUntracked()
-			a.incomingShareTarget.Set(nil)
-			a.applyIncomingShare(cx, room.ID, req)
-			return nil
-		},
-		SearchTestID: "share-search",
-		ListTestID:   "share-room-list",
-		ErrorTestID:  "share-error",
+		return a.roomPickerPopupSpec(cx, roomPickerSpec{
+			ResetKey:      func() any { return inc() },
+			EvtTypes:      func() []string { return []string{event.EventMessage.Type} },
+			TitleFunc:     func() string { return locales.ModalShareToTitle(cx) },
+			ButtonFunc:    func() string { return locales.ModalShareToButton(cx) },
+			EmptyTextFunc: func() string { return locales.ModalShareNoRooms(cx) },
+			Preview:       preview,
+			OnClose: func() {
+				if !applied {
+					if req := core.Untracked(cx, inc); req != nil {
+						cleanupIncomingShare(req)
+						applied = true
+					}
+				}
+				dismiss()
+			},
+			OnConfirm: func(room state.Room) func(context.Context) error {
+				req := core.Untracked(cx, inc)
+				applied = true
+				dismiss()
+				a.applyIncomingShare(cx, room.ID, req)
+				return nil
+			},
+			SearchTestID: "share-search",
+			ListTestID:   "share-room-list",
+			ErrorTestID:  "share-error",
+		})
 	})
 }

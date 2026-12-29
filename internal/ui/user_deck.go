@@ -360,7 +360,7 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 						false, true,
 						func() {
 							closeHub()
-							a.guestUpgradeOpen.Set(true)
+							a.openGuestUpgradeDialog()
 						},
 					)
 				},
@@ -395,7 +395,7 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 				true, false,
 				func() {
 					closeHub()
-					a.logoutOpen.Set(true)
+					a.openLogoutDialog()
 				},
 			),
 		},

@@ -132,7 +132,7 @@ func (a *App) forwardSendable(ctx context.Context, svc *matrix.Service, rooms []
 	return ok
 }
 
-func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
+func (a *App) roomPickerPopupSpec(cx *core.Scope, spec roomPickerSpec) adwPopupSpec {
 	searchTestID := cmp.Or(spec.SearchTestID, "room-picker-search")
 	listTestID := cmp.Or(spec.ListTestID, "room-picker-list")
 	errorTestID := cmp.Or(spec.ErrorTestID, "room-picker-error")
@@ -147,7 +147,6 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 	var gen uint64
 
 	cx.Effect(func() {
-		open := spec.Open()
 		if spec.ResetKey != nil {
 			_ = spec.ResetKey()
 		}
@@ -158,9 +157,6 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 			sendable.Set(nil)
 			busy.Set(false)
 			errText.Set("")
-			if !open {
-				return
-			}
 			var ids []id.RoomID
 			a.store.WithRLock(func(st *state.Store) {
 				for rid, r := range st.Rooms {
@@ -221,7 +217,7 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 		}
 	}
 	submit := func() {
-		if !core.Untracked(cx, spec.Open) || selected.GetUntracked() == "" || busy.GetUntracked() {
+		if (spec.Open != nil && !core.Untracked(cx, spec.Open)) || selected.GetUntracked() == "" || busy.GetUntracked() {
 			return
 		}
 		room, ok := roomAt(core.Untracked(cx, selectedIndex))
@@ -436,15 +432,12 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 		Style:       core.Style{Height: core.Pt(uiPt(18)), FlexShrink: core.NoShrink, FontSize: uiPt(12.5), Color: theme.ColorDanger},
 	}
 
-	keys := core.Show{
-		When: spec.Open,
-		Then: func(cx *core.Scope) core.Node {
-			cx.OnKeyWith("down", core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() { step(1) })
-			cx.OnKeyWith("up", core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() { step(-1) })
-			cx.OnKeyWith("enter", core.KeyOptions{When: core.KeyAlways}, submit)
-			return core.View{}
-		},
-	}
+	keys := core.Func(func(cx *core.Scope) core.Node {
+		cx.OnKeyWith("down", core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() { step(1) })
+		cx.OnKeyWith("up", core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() { step(-1) })
+		cx.OnKeyWith("enter", core.KeyOptions{When: core.KeyAlways}, submit)
+		return core.View{}
+	})
 
 	var topChildren []core.Node
 	if spec.Preview != nil {
@@ -455,8 +448,7 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 	confirmButton := a.adwCompactButtonBusy(cx, spec.ButtonFunc, adwButtonSuggested,
 		func() bool { return selected.Get() == "" }, busy.Get, submit)
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: spec.Open,
+	return adwPopupSpec{
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
 				closeDialog()
@@ -481,7 +473,7 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
 			confirmButton,
 		},
-	})
+	}
 }
 
 func (a *App) roomPickerPreviewCardStyle() core.Style {

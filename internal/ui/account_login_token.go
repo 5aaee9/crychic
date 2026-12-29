@@ -47,7 +47,7 @@ func (a *App) loginTokenGroup(cx *core.Scope) core.Node {
 				withTestID(a.adwActionRowFunc(cx,
 					func() string { return locales.LoginTokenAction(cx) },
 					func() string { return locales.LoginTokenActionDesc(cx) },
-					a.adwChevronIcon(), func() { a.loginTokenOpen.Set(true) }), "devices-login-token"))
+					a.adwChevronIcon(), a.openLoginTokenDialog), "devices-login-token"))
 		},
 	}
 }
@@ -59,191 +59,188 @@ func loginTokenCountdown(left time.Duration) string {
 	return formatMediaDuration(secs * time.Second)
 }
 
-// loginTokenDialog asks the server for a single-use code, after the password
+// openLoginTokenDialog asks the server for a single-use code, after the password
 // or a browser step it asks for each time, and shows the code with the time
 // left until the server stops accepting it.
-func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
-	busy := core.NewSignal(cx, false)
-	errText := core.NewSignal(cx, "")
-	token := core.NewSignal[*matrix.LoginToken](cx, nil)
-	clock := core.NewSignal(cx, time.Time{})
-	prompt := newUIAPrompt(cx)
+func (a *App) openLoginTokenDialog() {
+	presentPopup(a, "login-token", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
+		busy := core.NewSignal(cx, false)
+		errText := core.NewSignal(cx, "")
+		token := core.NewSignal[*matrix.LoginToken](cx, nil)
+		clock := core.NewSignal(cx, time.Time{})
+		prompt := newUIAPrompt(cx)
 
-	// While a code shows, the clock ticks each second until it expires.
-	countdown := newScopeTimer(cx)
-	cx.Effect(func() {
-		countdown.Cancel()
-		tok := token.Get()
-		if tok == nil || !a.loginTokenOpen.Get() {
-			return
-		}
-		var tick func()
-		tick = func() {
-			now := a.now()
-			clock.Set(now)
-			if tok.Expired(now) {
+		// While a code shows, the clock ticks each second until it expires.
+		countdown := newScopeTimer(cx)
+		cx.Effect(func() {
+			countdown.Cancel()
+			tok := token.Get()
+			if tok == nil {
 				return
 			}
-			wait := tok.Remaining(now) % time.Second
-			if wait == 0 {
-				wait = time.Second
-			}
-			countdown.After(wait, tick)
-		}
-		cx.Untrack(tick)
-	})
-
-	expired := func() bool {
-		tok := token.Get()
-		return tok != nil && tok.Expired(clock.Get())
-	}
-	showing := func() bool { return token.Get() != nil }
-
-	reset := func() {
-		errText.Set("")
-		token.Set(nil)
-		prompt.reset()
-	}
-	closeDialog := func() {
-		if busy.Get() {
-			return
-		}
-		a.loginTokenOpen.Set(false)
-		reset()
-	}
-
-	request := func() {
-		if busy.Get() {
-			return
-		}
-		if token.Get() != nil {
-			// A new code needs authentication again.
-			reset()
-		}
-		auth, ok := prompt.auth()
-		if !ok {
-			return
-		}
-		busy.Set(true)
-		errText.Set("")
-		svc := a.matrix
-		go func() {
-			tok, err := a.generateLoginToken(context.Background(), svc, auth)
-			cx.Post(func() {
-				busy.Set(false)
-				switch {
-				case prompt.handle(cx, err, errText):
-				case err != nil:
-					prompt.reset()
-					errText.Set(a.inlineMatrixError(locales.For(cx), err))
-				case !a.loginTokenOpen.Get():
-					// Closed while waiting: the code is not shown, so it is dropped.
-				default:
-					prompt.reset()
-					clock.Set(a.now())
-					token.Set(&tok)
+			var tick func()
+			tick = func() {
+				now := a.now()
+				clock.Set(now)
+				if tok.Expired(now) {
+					return
 				}
-			})
-		}()
-	}
-
-	codeView := func(cx *core.Scope) core.Node {
-		code := func() string {
-			if tok := token.Get(); tok != nil {
-				return tok.Token
+				wait := tok.Remaining(now) % time.Second
+				if wait == 0 {
+					wait = time.Second
+				}
+				countdown.After(wait, tick)
 			}
-			return ""
+			cx.Untrack(tick)
+		})
+
+		expired := func() bool {
+			tok := token.Get()
+			return tok != nil && tok.Expired(clock.Get())
 		}
-		return core.View{
-			Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(8), Padding: core.Edges{Top: uiPt(4), Bottom: uiPt(4)}},
-			Children: []core.Node{
-				core.View{
-					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
-					Children: []core.Node{
-						withTestID(core.Text{
-							ContentFunc: code,
-							Selectable:  core.SelectableOn,
-							StyleFunc: func() core.Style {
-								color := a.roles().Text
-								if expired() {
-									color = a.roles().TextMuted
-								}
-								return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(18), FontWeight: core.FontWeightBold, Color: color, TextAlign: core.TextAlignCenter}
-							},
-						}, "login-token-code"),
-						core.Show{
-							When: func() bool { return !expired() },
-							Then: func(cx *core.Scope) core.Node {
-								return a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.LoginTokenCopy(cx) }, nil, func() {
-									cx.SetClipboard(code())
-									a.showToast(locales.LoginTokenCopied(cx))
-								})
+		showing := func() bool { return token.Get() != nil }
+
+		closeDialog := func() {
+			if busy.Get() {
+				return
+			}
+			dismiss()
+		}
+
+		request := func() {
+			if busy.Get() {
+				return
+			}
+			if token.Get() != nil {
+				// A new code needs authentication again.
+				errText.Set("")
+				token.Set(nil)
+				prompt.reset()
+			}
+			auth, ok := prompt.auth()
+			if !ok {
+				return
+			}
+			busy.Set(true)
+			errText.Set("")
+			svc := a.matrix
+			go func() {
+				tok, err := a.generateLoginToken(context.Background(), svc, auth)
+				cx.Post(func() {
+					busy.Set(false)
+					switch {
+					case prompt.handle(cx, err, errText):
+					case err != nil:
+						prompt.reset()
+						errText.Set(a.inlineMatrixError(locales.For(cx), err))
+					case !a.hasModal("login-token"):
+						// Closed while waiting: the code is not shown, so it is dropped.
+					default:
+						prompt.reset()
+						clock.Set(a.now())
+						token.Set(&tok)
+					}
+				})
+			}()
+		}
+
+		codeView := func(cx *core.Scope) core.Node {
+			code := func() string {
+				if tok := token.Get(); tok != nil {
+					return tok.Token
+				}
+				return ""
+			}
+			return core.View{
+				Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(8), Padding: core.Edges{Top: uiPt(4), Bottom: uiPt(4)}},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
+						Children: []core.Node{
+							withTestID(core.Text{
+								ContentFunc: code,
+								Selectable:  core.SelectableOn,
+								StyleFunc: func() core.Style {
+									color := a.roles().Text
+									if expired() {
+										color = a.roles().TextMuted
+									}
+									return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(18), FontWeight: core.FontWeightBold, Color: color, TextAlign: core.TextAlignCenter}
+								},
+							}, "login-token-code"),
+							core.Show{
+								When: func() bool { return !expired() },
+								Then: func(cx *core.Scope) core.Node {
+									return a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.LoginTokenCopy(cx) }, nil, func() {
+										cx.SetClipboard(code())
+										a.showToast(locales.LoginTokenCopied(cx))
+									})
+								},
 							},
 						},
 					},
+					withTestID(core.Text{
+						ContentFunc: func() string {
+							tok := token.Get()
+							if tok == nil {
+								return ""
+							}
+							now := clock.Get()
+							if tok.Expired(now) {
+								return locales.LoginTokenExpired(cx)
+							}
+							return locales.LoginTokenExpiresIn(cx, loginTokenCountdown(tok.Remaining(now)))
+						},
+						Style: core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
+					}, "login-token-expiry"),
 				},
-				withTestID(core.Text{
-					ContentFunc: func() string {
-						tok := token.Get()
-						if tok == nil {
-							return ""
-						}
-						now := clock.Get()
-						if tok.Expired(now) {
-							return locales.LoginTokenExpired(cx)
-						}
-						return locales.LoginTokenExpiresIn(cx, loginTokenCountdown(tok.Remaining(now)))
+			}
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closeDialog()
+				}
+			},
+			TitleFunc: func() string { return locales.LoginTokenAction(cx) },
+			Width:     uiPt(400),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
+					Children: []core.Node{
+						core.Text{
+							ContentFunc: func() string { return locales.LoginTokenDesc(cx) },
+							Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
+						},
+						core.Show{When: showing, Then: codeView},
+						a.uiaPromptView(cx, prompt, nil, request),
+						a.inlineError(errText),
 					},
-					Style: core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
-				}, "login-token-expiry"),
+				},
+			},
+			Footer: []core.Node{
+				core.Show{
+					When: func() bool { return showing() && !expired() },
+					Then: func(cx *core.Scope) core.Node {
+						return withTestID(a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonSuggested, closeDialog), "login-token-close")
+					},
+					Else: func(cx *core.Scope) core.Node {
+						return core.Group{
+							a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+							withTestID(a.adwCompactButtonBusy(cx, func() string {
+								switch {
+								case prompt.usesBrowser():
+									return locales.CommonContinue(cx)
+								case expired():
+									return locales.LoginTokenGetNew(cx)
+								}
+								return locales.LoginTokenGet(cx)
+							}, adwButtonSuggested, nil, busy.Get, request), "login-token-get"),
+						}
+					},
+				},
 			},
 		}
-	}
-
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: a.loginTokenOpen.Get,
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
-			}
-		},
-		TitleFunc: func() string { return locales.LoginTokenAction(cx) },
-		Width:     uiPt(400),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string { return locales.LoginTokenDesc(cx) },
-						Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
-					},
-					core.Show{When: showing, Then: codeView},
-					a.uiaPromptView(cx, prompt, nil, request),
-					a.inlineError(errText),
-				},
-			},
-		},
-		Footer: []core.Node{
-			core.Show{
-				When: func() bool { return showing() && !expired() },
-				Then: func(cx *core.Scope) core.Node {
-					return withTestID(a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonSuggested, closeDialog), "login-token-close")
-				},
-				Else: func(cx *core.Scope) core.Node {
-					return core.Group{
-						a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-						withTestID(a.adwCompactButtonBusy(cx, func() string {
-							switch {
-							case prompt.usesBrowser():
-								return locales.CommonContinue(cx)
-							case expired():
-								return locales.LoginTokenGetNew(cx)
-							}
-							return locales.LoginTokenGet(cx)
-						}, adwButtonSuggested, nil, busy.Get, request), "login-token-get"),
-					}
-				},
-			},
-		},
 	})
 }

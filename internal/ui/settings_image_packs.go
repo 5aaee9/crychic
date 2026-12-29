@@ -16,7 +16,6 @@ import (
 
 	"crychic/internal/matrix/media"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -230,7 +229,7 @@ func (s *settingsState) pickPersonalImage() {
 		}
 		name := cmp.Or(f.Name, filepath.Base(localPath))
 		baseName := strings.TrimSuffix(name, filepath.Ext(name))
-		s.app.saveEmojiTarget.Set(&saveEmojiTarget{
+		s.app.openSaveCustomEmojiDialog(&saveEmojiTarget{
 			LocalPath:          localPath,
 			LocalCleanup:       cleanup,
 			Filename:           name,
@@ -618,46 +617,41 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 	}
 }
 
-func (a *App) imagePackPreviewDialog(cx *core.Scope) core.Node {
-	target := a.imagePackPreview
-	readItems := func() []state.CustomEmoji {
-		a.observeService()
-		t := target.Get()
-		if t == nil || a.matrix == nil {
-			return nil
+func (a *App) openImagePackPreviewDialog(initial imagePackPreviewTarget) {
+	presentPopup(a, "image-pack-preview", initial, func(cx *core.Scope, current func() imagePackPreviewTarget, _ func()) adwPopupSpec {
+		readItems := func() []state.CustomEmoji {
+			a.observeService()
+			t := current()
+			if a.matrix == nil {
+				return nil
+			}
+			return a.matrix.GetRoomImagePackItems(context.Background(), t.roomID, t.stateKey)
 		}
-		return a.matrix.GetRoomImagePackItems(context.Background(), t.roomID, t.stateKey)
-	}
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return target.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				target.Set(nil)
-			}
-		},
-		TitleFunc: func() string {
-			if t := target.Get(); t != nil && t.name != "" {
-				return t.name
-			}
-			return locales.PickerPackFallback(cx)
-		},
-		Width:            uiPt(460),
-		Height:           uiPt(540),
-		MobileFullScreen: true,
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: uiPt(16), Top: uiPt(4), Right: uiPt(16), Bottom: uiPt(16)}},
-				Children: []core.Node{
-					a.imagePackItemsView(
-						cx,
-						"room-pack-preview-list",
-						func() string { return locales.ImagePackEmpty(cx) },
-						readItems,
-						nil,
-					),
+		return adwPopupSpec{
+			TitleFunc: func() string {
+				if t := current(); t.name != "" {
+					return t.name
+				}
+				return locales.PickerPackFallback(cx)
+			},
+			Width:            uiPt(460),
+			Height:           uiPt(540),
+			MobileFullScreen: true,
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: uiPt(16), Top: uiPt(4), Right: uiPt(16), Bottom: uiPt(16)}},
+					Children: []core.Node{
+						a.imagePackItemsView(
+							cx,
+							"room-pack-preview-list",
+							func() string { return locales.ImagePackEmpty(cx) },
+							readItems,
+							nil,
+						),
+					},
 				},
 			},
-		},
+		}
 	})
 }
 

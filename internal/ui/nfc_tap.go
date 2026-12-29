@@ -43,14 +43,14 @@ func (a *App) nfcSupported(cx *core.Scope) bool {
 }
 
 func (a *App) openNFCTap() {
-	if a.nfcTapOpen != nil {
-		a.nfcTapOpen.Set(true)
-	}
+	presentPopup(a, "nfc-tap", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
+		return a.buildNFCTapPopup(cx, dismiss)
+	})
 }
 
 func (a *App) handleNFCTapResult(cx *core.Scope, res nfcverify.ExchangeResult) {
 	mobile.PlayHaptic(cx, mobile.HapticSuccess)
-	a.nfcTapOpen.Set(false)
+	a.dismissModal("nfc-tap")
 
 	peerUID := id.UserID(res.Peer.UserID)
 	peerDevID := id.DeviceID(res.Peer.DeviceID)
@@ -108,9 +108,8 @@ func (a *App) handleNFCTapResult(cx *core.Scope, res nfcverify.ExchangeResult) {
 	}()
 }
 
-func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
+func (a *App) buildNFCTapPopup(cx *core.Scope, dismiss func()) adwPopupSpec {
 	phase := core.NewSignal(cx, nfcPhaseReady)
-	breatheHigh := core.NewSignal(cx, false)
 	retryTick := core.NewSignal(cx, uint64(0))
 
 	var sessionMu sync.Mutex
@@ -145,7 +144,7 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 		}
 
 		nfc.QueryState(cx, func(info nfc.StateInfo) {
-			if !a.nfcTapOpen.GetUntracked() {
+			if cx.Disposed() || !a.hasModal("nfc-tap") {
 				return
 			}
 			switch info.State {
@@ -161,7 +160,7 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 				localCard, err := svc.NFCLocalIdentity(context.Background())
 				if err != nil {
 					cx.Post(func() {
-						if a.nfcTapOpen.GetUntracked() {
+						if !cx.Disposed() && a.hasModal("nfc-tap") {
 							a.showErrorToast(err, locales.NfcTapFailed(cx, formatMatrixError(locales.For(cx), err)))
 						}
 					})
@@ -175,7 +174,7 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 					Sign:      localCard.Sign,
 				}
 				cx.Post(func() {
-					if !a.nfcTapOpen.GetUntracked() {
+					if cx.Disposed() || !a.hasModal("nfc-tap") {
 						return
 					}
 					a.startNFCAutoAlternation(cx, local, phase, &sessionMu, &stopCurrent)
@@ -184,52 +183,40 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 		})
 	}
 
-	// Start/stop NFC hardware session when the page opens, closes, or retries.
+	// Start/stop NFC hardware session on mount and retry.
 	cx.Effect(func() {
-		open := a.nfcTapOpen.Get()
 		_ = retryTick.Get()
-		if !open {
-			stopSession()
-			return
-		}
 		startSession()
 	})
 
 	// Gentle breathing animation for the NFC icon while waiting for a tap.
-	var breatheStop func()
-	stopBreathe := func() {
-		if breatheStop != nil {
-			breatheStop()
-			breatheStop = nil
-		}
-	}
-	cx.Cleanup(stopBreathe)
+	breathe := core.NewMotion(cx, nil)
+	var breatheRun *core.AnimationRun
 	cx.Effect(func() {
-		active := a.nfcTapOpen.Get() && phase.Get() == nfcPhaseReady
-		stopBreathe()
-		if !active {
-			breatheHigh.Set(false)
-			return
-		}
-		breatheHigh.Set(true)
-		done := make(chan struct{})
-		breatheStop = func() { close(done) }
-		go func() {
-			t := time.NewTicker(1150 * time.Millisecond)
-			defer t.Stop()
-			for {
-				select {
-				case <-done:
-					return
-				case <-t.C:
-					cx.Post(func() {
-						if a.nfcTapOpen.GetUntracked() && phase.GetUntracked() == nfcPhaseReady {
-							breatheHigh.Set(!breatheHigh.GetUntracked())
-						}
-					})
-				}
+		ready := phase.Get() == nfcPhaseReady
+		cx.Untrack(func() {
+			if breatheRun != nil {
+				breatheRun.Stop()
+				breatheRun = nil
 			}
-		}()
+			if !ready {
+				breathe.Value(core.MotionOpacity).Set(1)
+				breathe.Value(core.MotionScale).Set(1.06)
+				return
+			}
+			breatheRun = breathe.Play(core.MotionSpec{
+				Tracks: []core.MotionTrack{
+					{Channel: core.MotionOpacity, Stops: core.Stops(0.45, 1.0)},
+					{Channel: core.MotionScale, Stops: core.Stops(0.94, 1.06)},
+				},
+				Timing: core.KeyframeTiming{
+					Duration:   1150 * time.Millisecond,
+					Easing:     core.BezierEasing(core.EaseInOut),
+					Iterations: core.Forever,
+					Direction:  core.PlayAlternate,
+				},
+			}, nil)
+		})
 	})
 
 	displayName := func() string {
@@ -262,11 +249,10 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 
 	closeDialog := func() {
 		stopSession()
-		a.nfcTapOpen.Set(false)
+		dismiss()
 	}
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: a.nfcTapOpen.Get,
+	return adwPopupSpec{
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
 				closeDialog()
@@ -391,26 +377,12 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 									// Big breathing NFC icon in the near-middle.
 									core.View{
 										TestID: "nfc-tap-icon",
-										StyleFunc: func() core.Style {
-											scale := float32(0.94)
-											opacity := float32(0.45)
-											if exchanging || breatheHigh.Get() {
-												scale = 1.06
-												opacity = 1.0
-											}
-											return core.Style{
-												Width:          core.Pt(uiPt(96)),
-												Height:         core.Pt(uiPt(96)),
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Opacity:        core.Alpha(opacity),
-												Transform:      core.Transform{Scale: scale},
-												Transition: core.Transition{
-													Duration:   1150 * time.Millisecond,
-													Easing:     core.EaseInOut,
-													Properties: core.TransitionOpacity | core.TransitionTransform,
-												},
-											}
+										Style: core.Style{
+											Width:          core.Pt(uiPt(96)),
+											Height:         core.Pt(uiPt(96)),
+											AlignItems:     core.AlignCenter,
+											JustifyContent: core.JustifyCenter,
+											Animated:       breathe.Style(),
 										},
 										Children: []core.Node{
 											core.Icon{
@@ -502,7 +474,7 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 				},
 			},
 		},
-	})
+	}
 }
 
 func (a *App) startNFCAutoAlternation(

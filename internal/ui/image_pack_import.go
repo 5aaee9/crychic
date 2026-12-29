@@ -49,7 +49,7 @@ func (a *App) pickImagePackImport(cx *core.Scope, request imagePackImportRequest
 		}
 		if len(files) > 0 {
 			request.file = files[0]
-			a.imagePackImport.Set(&request)
+			a.openImagePackImportDialog(&request)
 		}
 	})
 }
@@ -82,116 +82,116 @@ func prepareImagePackFile(ctx context.Context, service *matrix.Service, request 
 	return service.PrepareImagePackImport(ctx, tmp.Name(), request.target)
 }
 
-func (a *App) imagePackImportDialog(cx *core.Scope) core.Node {
-	request := a.imagePackImport
-	staged := core.NewSignal[*matrix.ImagePackImport](cx, nil)
-	busy := core.NewSignal(cx, false)
-	problem := core.NewSignal(cx, "")
-	var loadToken int
-
-	closeDialog := func() {
-		loadToken++
-		staged.Set(nil)
-		busy.Set(false)
-		problem.Set("")
-		request.Set(nil)
+func (a *App) openImagePackImportDialog(initial *imagePackImportRequest) {
+	if initial == nil {
+		return
 	}
+	presentPopup(a, "image-pack-import", initial, func(cx *core.Scope, currentReq func() *imagePackImportRequest, dismiss func()) adwPopupSpec {
+		staged := core.NewSignal[*matrix.ImagePackImport](cx, nil)
+		busy := core.NewSignal(cx, false)
+		problem := core.NewSignal(cx, "")
+		var loadToken int
 
-	cx.Effect(func() {
-		current := request.Get()
-		loadToken++
-		token := loadToken
-		staged.Set(nil)
-		problem.Set("")
-		if current == nil {
-			busy.Set(false)
-			return
+		closeDialog := func() {
+			loadToken++
+			dismiss()
 		}
-		service := a.matrix
-		if service == nil {
-			busy.Set(false)
-			problem.Set(formatMatrixError(locales.For(cx), mxerr.ErrClientUnavailable))
-			return
-		}
-		busy.Set(true)
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), imagePackActionTimeout)
-			defer cancel()
-			plan, err := prepareImagePackFile(ctx, service, current)
-			cx.Post(func() {
-				if token != loadToken {
-					return
-				}
+
+		cx.Effect(func() {
+			current := currentReq()
+			loadToken++
+			token := loadToken
+			staged.Set(nil)
+			problem.Set("")
+			if current == nil {
 				busy.Set(false)
-				if err != nil {
-					problem.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				staged.Set(plan)
-			})
-		}()
-	})
+				return
+			}
+			service := a.matrix
+			if service == nil {
+				busy.Set(false)
+				problem.Set(formatMatrixError(locales.For(cx), mxerr.ErrClientUnavailable))
+				return
+			}
+			busy.Set(true)
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), imagePackActionTimeout)
+				defer cancel()
+				plan, err := prepareImagePackFile(ctx, service, current)
+				cx.Post(func() {
+					if token != loadToken {
+						return
+					}
+					busy.Set(false)
+					if err != nil {
+						problem.Set(a.inlineMatrixError(locales.For(cx), err))
+						return
+					}
+					staged.Set(plan)
+				})
+			}()
+		})
 
-	title := func() string {
-		if current := request.Get(); current != nil && current.target.ReplaceKey != nil {
-			return locales.ImagePackReplace(cx)
+		title := func() string {
+			if current := currentReq(); current != nil && current.target.ReplaceKey != nil {
+				return locales.ImagePackReplace(cx)
+			}
+			return locales.ImagePackImport(cx)
 		}
-		return locales.ImagePackImport(cx)
-	}
-	confirm := func() {
-		current, plan := request.Get(), staged.Get()
-		if current == nil || plan == nil || busy.Get() {
-			return
-		}
-		if a.startImagePackUpload(current, plan) {
-			closeDialog()
-		}
-	}
-
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return request.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
+		confirm := func() {
+			current, plan := currentReq(), staged.Get()
+			if current == nil || plan == nil || busy.Get() {
+				return
+			}
+			if a.startImagePackUpload(current, plan) {
 				closeDialog()
 			}
-		},
-		TitleFunc: title,
-		Width:     uiPt(460),
-		Height:    uiPt(540),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-				Children: []core.Node{
-					core.Dynamic(func(cx *core.Scope) core.Node {
-						current, plan := request.Get(), staged.Get()
-						if current == nil {
-							return nil
-						}
-						if plan != nil {
-							return a.imagePackImportPreview(cx, current.roomName, current.packName, plan.Preview())
-						}
-						if busy.Get() {
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closeDialog()
+				}
+			},
+			TitleFunc: title,
+			Width:     uiPt(460),
+			Height:    uiPt(540),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.All(uiPt(16)), Gap: uiPt(10)},
+					Children: []core.Node{
+						core.Dynamic(func(cx *core.Scope) core.Node {
+							current, plan := currentReq(), staged.Get()
+							if current == nil {
+								return nil
+							}
+							if plan != nil {
+								return a.imagePackImportPreview(cx, current.roomName, current.packName, plan.Preview())
+							}
+							if busy.Get() {
+								return core.View{
+									Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+									Children: []core.Node{
+										nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.2), Tint: func() core.Color { return a.roles().Accent }},
+									},
+								}
+							}
 							return core.View{
-								Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+								Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(uiPt(16))},
 								Children: []core.Node{
-									nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.2), Tint: func() core.Color { return a.roles().Accent }},
+									a.inlineError(problem),
 								},
 							}
-						}
-						return core.View{
-							Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(uiPt(16))},
-							Children: []core.Node{
-								a.inlineError(problem),
-							},
-						}
-					}),
+						}),
+					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButtonDisabled(cx, title, adwButtonSuggested, func() bool { return busy.Get() || staged.Get() == nil }, confirm),
-		},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+				a.adwCompactButtonDisabled(cx, title, adwButtonSuggested, func() bool { return busy.Get() || staged.Get() == nil }, confirm),
+			},
+		}
 	})
 }
 

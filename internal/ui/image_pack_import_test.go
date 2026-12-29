@@ -32,7 +32,7 @@ func TestImagePackPreviewOpensLightboxGallery(t *testing.T) {
 					Before: map[string]matrix.ImagePackPreviewImage{"wave": pic},
 					After:  map[string]matrix.ImagePackPreviewImage{"wave": pic},
 				}),
-				a.imageLightboxDialog(cx),
+				a.imageLightboxDialog(cx, nil),
 			},
 		}
 	}, nsgotest.Size(900, 740))

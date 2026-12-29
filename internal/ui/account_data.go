@@ -17,7 +17,20 @@ import (
 type accountDataSourceTarget struct{}
 
 func (a *App) openAccountDataSource() {
-	a.accountDataSourceTarget.Set(&accountDataSourceTarget{})
+	presentSourceList(a, "account-data-source", &accountDataSourceTarget{}, sourceListSpec[accountDataSourceTarget, matrix.AccountDataSource]{
+		TestID: "account-data-source-list",
+		Title:  func(cx *core.Scope, _ *accountDataSourceTarget) string { return locales.SettingsDevAccountData(cx) },
+		Loader: func(*accountDataSourceTarget) func(context.Context) (*matrix.AccountDataSource, error) {
+			svc := a.matrix
+			return func(ctx context.Context) (*matrix.AccountDataSource, error) {
+				return a.getAccountDataSource(ctx, svc)
+			}
+		},
+		Items: func(_ *core.Scope, _ *accountDataSourceTarget, src *matrix.AccountDataSource) []sourceListItem {
+			return a.accountDataSourceItems(src)
+		},
+		Empty: func(cx *core.Scope, _ *accountDataSourceTarget) string { return locales.SettingsDevAccountDataNone(cx) },
+	})
 }
 
 func (a *App) getAccountDataSource(ctx context.Context, svc *matrix.Service) (*matrix.AccountDataSource, error) {
@@ -44,23 +57,4 @@ func (a *App) accountDataSourceItems(src *matrix.AccountDataSource) []sourceList
 		})
 	}
 	return items
-}
-
-func (a *App) accountDataSourceDialog(cx *core.Scope) core.Node {
-	return sourceListDialog(a, cx, sourceListDialogSpec[accountDataSourceTarget, matrix.AccountDataSource]{
-		TestID: "account-data-source-list",
-		Target: a.accountDataSourceTarget.Get,
-		Title:  func(*accountDataSourceTarget) string { return locales.SettingsDevAccountData(cx) },
-		Close:  func() { a.accountDataSourceTarget.Set(nil) },
-		Loader: func(*accountDataSourceTarget) func(context.Context) (*matrix.AccountDataSource, error) {
-			svc := a.matrix
-			return func(ctx context.Context) (*matrix.AccountDataSource, error) {
-				return a.getAccountDataSource(ctx, svc)
-			}
-		},
-		Items: func(_ *accountDataSourceTarget, src *matrix.AccountDataSource) []sourceListItem {
-			return a.accountDataSourceItems(src)
-		},
-		Empty: func(*accountDataSourceTarget) string { return locales.SettingsDevAccountDataNone(cx) },
-	})
 }

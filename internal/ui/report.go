@@ -39,19 +39,19 @@ func (a *App) canReportMessage(m *state.Message) bool {
 
 func (a *App) openReportMessage(m *state.Message) {
 	if a.canReportMessage(m) {
-		a.reportTarget.Set(&reportTarget{Kind: reportKindMessage, RoomID: m.RoomID, EventID: m.EventID, Sender: m.Sender})
+		a.openReportDialog(reportTarget{Kind: reportKindMessage, RoomID: m.RoomID, EventID: m.EventID, Sender: m.Sender})
 	}
 }
 
 func (a *App) openReportRoom(roomID id.RoomID, isSpace bool) {
 	if roomID != "" {
-		a.reportTarget.Set(&reportTarget{Kind: reportKindRoom, RoomID: roomID, IsSpace: isSpace})
+		a.openReportDialog(reportTarget{Kind: reportKindRoom, RoomID: roomID, IsSpace: isSpace})
 	}
 }
 
 func (a *App) openReportUser(userID id.UserID) {
 	if userID != "" && !a.isSelfUser(userID) {
-		a.reportTarget.Set(&reportTarget{Kind: reportKindUser, UserID: userID})
+		a.openReportDialog(reportTarget{Kind: reportKindUser, UserID: userID})
 	}
 }
 
@@ -62,141 +62,131 @@ func reportRoomLabel(cx *core.Scope, isSpace bool) string {
 	return locales.ReportRoom(cx)
 }
 
-func (a *App) reportDialog(cx *core.Scope) core.Node {
-	reason := core.NewSignal(cx, "")
-	busy := core.NewSignal(cx, false)
-	errMsg := core.NewSignal(cx, "")
-	var reqSeq uint64
+func (a *App) openReportDialog(initial reportTarget) {
+	presentPopup(a, "report", initial, func(cx *core.Scope, current func() reportTarget, dismiss func()) adwPopupSpec {
+		reason := core.NewSignal(cx, "")
+		busy := core.NewSignal(cx, false)
+		errMsg := core.NewSignal(cx, "")
+		var reqSeq uint64
 
-	closePopup := func() {
-		reqSeq++
-		reason.Set("")
-		busy.Set(false)
-		errMsg.Set("")
-		a.reportTarget.Set(nil)
-	}
-
-	submit := func() {
-		t := a.reportTarget.Get()
-		if t == nil || busy.Get() || a.matrix == nil {
-			return
+		closePopup := func() {
+			reqSeq++
+			dismiss()
 		}
-		reqSeq++
-		seq := reqSeq
-		busy.Set(true)
-		errMsg.Set("")
-		r := reason.Get()
-		svc := a.matrix
-		go func() {
-			ctx := context.Background()
-			var err error
-			switch t.Kind {
-			case reportKindMessage:
-				err = svc.ReportEvent(ctx, t.RoomID, t.EventID, r)
-			case reportKindRoom:
-				err = svc.ReportRoom(ctx, t.RoomID, r)
-			case reportKindUser:
-				err = svc.ReportUser(ctx, t.UserID, r)
-			}
-			cx.Post(func() {
-				if seq != reqSeq {
-					return
-				}
-				busy.Set(false)
-				if err != nil {
-					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				closePopup()
-				a.showToast(locales.ReportSent(cx))
-			})
-		}()
-	}
 
-	targetUser := func() id.UserID {
-		if t := a.reportTarget.Get(); t != nil {
+		submit := func() {
+			t := current()
+			if busy.Get() || a.matrix == nil {
+				return
+			}
+			reqSeq++
+			seq := reqSeq
+			busy.Set(true)
+			errMsg.Set("")
+			r := reason.Get()
+			svc := a.matrix
+			go func() {
+				ctx := context.Background()
+				var err error
+				switch t.Kind {
+				case reportKindMessage:
+					err = svc.ReportEvent(ctx, t.RoomID, t.EventID, r)
+				case reportKindRoom:
+					err = svc.ReportRoom(ctx, t.RoomID, r)
+				case reportKindUser:
+					err = svc.ReportUser(ctx, t.UserID, r)
+				}
+				cx.Post(func() {
+					if seq != reqSeq {
+						return
+					}
+					busy.Set(false)
+					if err != nil {
+						errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
+						return
+					}
+					closePopup()
+					a.showToast(locales.ReportSent(cx))
+				})
+			}()
+		}
+
+		targetUser := func() id.UserID {
+			t := current()
 			if t.Kind == reportKindMessage {
 				return t.Sender
 			}
 			return t.UserID
 		}
-		return ""
-	}
-	targetRoom := func() id.RoomID {
-		if t := a.reportTarget.Get(); t != nil && t.RoomID != "" {
-			return t.RoomID
+		targetRoom := func() id.RoomID {
+			if t := current(); t.RoomID != "" {
+				return t.RoomID
+			}
+			return a.selectedRoom.Get()
 		}
-		return a.selectedRoom.Get()
-	}
-	userPill := a.adwUserPill(cx, adwUserPillOptions{
-		UserID: targetUser,
-		RoomID: targetRoom,
-		TestID: "report-user-pill",
-	})
-	roomPill := a.adwRoomPill(cx, adwRoomPillOptions{
-		Target: func() string { return string(targetRoom()) },
-		TestID: "report-room-pill",
-	})
+		userPill := a.adwUserPill(cx, adwUserPillOptions{
+			UserID: targetUser,
+			RoomID: targetRoom,
+			TestID: "report-user-pill",
+		})
+		roomPill := a.adwRoomPill(cx, adwRoomPillOptions{
+			Target: func() string { return string(targetRoom()) },
+			TestID: "report-room-pill",
+		})
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.reportTarget.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
-			}
-		},
-		TitleFunc: func() string {
-			t := a.reportTarget.Get()
-			if t == nil {
-				return ""
-			}
-			switch t.Kind {
-			case reportKindRoom:
-				return reportRoomLabel(cx, t.IsSpace)
-			case reportKindUser:
-				return locales.ReportUser(cx)
-			default:
-				return locales.ReportMessage(cx)
-			}
-		},
-		Width: uiPt(400),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
-				Children: []core.Node{
-					core.Text{
-						SpansFunc: func() []core.Span {
-							t := a.reportTarget.Get()
-							if t == nil {
-								return nil
-							}
-							msgs := locales.For(cx)
-							room := pillSlot{Token: pillTokenA, Text: string(t.RoomID), Pill: roomPill}
-							user := pillSlot{Token: pillTokenA, Text: string(targetUser()), Pill: userPill}
-							switch t.Kind {
-							case reportKindRoom:
-								if t.IsSpace {
-									return spliceTemplateSpans(msgs.ReportSpaceDesc(pillTokenA), room)
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closePopup()
+				}
+			},
+			TitleFunc: func() string {
+				t := current()
+				switch t.Kind {
+				case reportKindRoom:
+					return reportRoomLabel(cx, t.IsSpace)
+				case reportKindUser:
+					return locales.ReportUser(cx)
+				default:
+					return locales.ReportMessage(cx)
+				}
+			},
+			Width: uiPt(400),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
+					Children: []core.Node{
+						core.Text{
+							SpansFunc: func() []core.Span {
+								t := current()
+								msgs := locales.For(cx)
+								room := pillSlot{Token: pillTokenA, Text: string(t.RoomID), Pill: roomPill}
+								user := pillSlot{Token: pillTokenA, Text: string(targetUser()), Pill: userPill}
+								switch t.Kind {
+								case reportKindRoom:
+									if t.IsSpace {
+										return spliceTemplateSpans(msgs.ReportSpaceDesc(pillTokenA), room)
+									}
+									return spliceTemplateSpans(msgs.ReportRoomDesc(pillTokenA), room)
+								case reportKindUser:
+									return spliceTemplateSpans(msgs.ReportUserDesc(pillTokenA), user)
+								default:
+									return spliceTemplateSpans(msgs.ReportMessageDesc(pillTokenA), user)
 								}
-								return spliceTemplateSpans(msgs.ReportRoomDesc(pillTokenA), room)
-							case reportKindUser:
-								return spliceTemplateSpans(msgs.ReportUserDesc(pillTokenA), user)
-							default:
-								return spliceTemplateSpans(msgs.ReportMessageDesc(pillTokenA), user)
-							}
+							},
+							Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
 						},
-						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
+						a.adwBoxedList(cx,
+							a.adwEntryRowFunc(cx, func() string { return locales.ModReasonLabel(cx) }, nil, reason, false, submit),
+						),
+						a.inlineError(errMsg),
 					},
-					a.adwBoxedList(cx,
-						a.adwEntryRowFunc(cx, func() string { return locales.ModReasonLabel(cx) }, nil, reason, false, submit),
-					),
-					a.inlineError(errMsg),
 				},
 			},
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
-			a.adwCompactButtonBusy(cx, func() string { return locales.ReportButton(cx) }, adwButtonDestructive, nil, busy.Get, submit),
-		},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
+				a.adwCompactButtonBusy(cx, func() string { return locales.ReportButton(cx) }, adwButtonDestructive, nil, busy.Get, submit),
+			},
+		}
 	})
 }

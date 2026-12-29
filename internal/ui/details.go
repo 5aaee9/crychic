@@ -230,7 +230,7 @@ func (a *App) detailsRichTopic(cx *core.Scope, topic matrix.RoomTopic) core.Node
 	})
 }
 
-func (a *App) detailsDialog(cx *core.Scope) core.Node {
+func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 	// dialogCx outlives the body, which rebuilds whenever the shown details
 	// change, so work started from the body that must outlast it posts here.
 	dialogCx := cx
@@ -386,7 +386,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		}
 		rid := d.ID
 		closePopup()
-		a.leaveRoomTarget.Set(rid)
+		a.openLeaveRoom(rid)
 	}
 	openForget := func() {
 		d := getDetails()
@@ -395,7 +395,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		}
 		rid := d.ID
 		closePopup()
-		a.forgetRoomTarget.Set(rid)
+		a.openForgetRoom(rid)
 	}
 	doRejoin := func() {
 		d := getDetails()
@@ -462,6 +462,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				closePopup()
 			}
 		},
+		OnClosed: onClosed,
 		OnBack: func() bool {
 			return a.popDetailsPage()
 		},
@@ -1173,7 +1174,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 												}),
 												a.adwContextMenuSeparator(),
 												a.adwContextMenuDestructiveItemFunc(lucide.Trash, func() string { return locales.ImagePackDeleteNamed(cx, pack.Name) }, func() {
-													a.imagePackAction.Set(&imagePackAction{room: roomID, pack: pack})
+													a.openImagePackActionDialog(imagePackAction{room: roomID, pack: pack})
 												}),
 											)
 										}))
@@ -1187,7 +1188,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 									return controls
 								}()},
 								func() {
-									a.imagePackPreview.Set(&imagePackPreviewTarget{roomID: roomID, stateKey: pack.StateKey, name: pack.Name})
+									a.openImagePackPreviewDialog(imagePackPreviewTarget{roomID: roomID, stateKey: pack.StateKey, name: pack.Name})
 								},
 							))
 						}

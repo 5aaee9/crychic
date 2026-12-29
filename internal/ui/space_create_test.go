@@ -76,8 +76,8 @@ func TestCreateSpaceFromRail(t *testing.T) {
 			}
 			driver.Press("id:create-room-submit")
 			driver.Settle()
-			if app.selectedSpace.Get() != "!space:example.org" || app.createRoomOpen.Get() {
-				t.Fatalf("open space selected %q, dialog open %v", app.selectedSpace.Get(), app.createRoomOpen.Get())
+			if app.selectedSpace.Get() != "!space:example.org" || app.hasModal("create-room") {
+				t.Fatalf("open space selected %q, dialog open %v", app.selectedSpace.Get(), app.hasModal("create-room"))
 			}
 
 			// The next New Room starts from an empty room form.

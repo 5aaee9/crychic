@@ -913,7 +913,7 @@ func (a *App) subSpaceHeader(cx *core.Scope, space func() state.Room, collapsed 
 		}),
 		a.adwContextMenuSeparator(),
 		a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.DetailsLeaveSpace(cx) }, func() {
-			a.leaveRoomTarget.Set(space().ID)
+			a.openLeaveRoom(space().ID)
 		}),
 		a.spaceChildMenuItems(func() id.RoomID { return space().ID }, func() string { return space().Name }),
 	)
@@ -1420,7 +1420,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bo
 		a.adwContextMenuSeparator(),
 		a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.RoomLeave(cx) }, func() {
 			if rid := item().ID; rid != "" {
-				a.leaveRoomTarget.Set(rid)
+				a.openLeaveRoom(rid)
 			}
 		}),
 	)
@@ -1523,9 +1523,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 					},
 				},
 				a.adwContextMenuSeparator(),
-				a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.CommonLogOut(cx) }, func() {
-					a.logoutOpen.Set(true)
-				}),
+				a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.CommonLogOut(cx) }, a.openLogoutDialog),
 			),
 			// Action buttons: Transfers manager, Settings
 			core.View{

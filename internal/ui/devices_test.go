@@ -150,7 +150,7 @@ func TestDeviceDetailsVerify(t *testing.T) {
 	if slices.Contains(app.Texts(), "Verify Device") {
 		t.Fatal("this device should not offer verification")
 	}
-	a.ownDevices.detailsID.Set("")
+	a.dismissModal("device-details")
 	app.Settle()
 
 	app.Press("label:Unknown")
@@ -158,14 +158,14 @@ func TestDeviceDetailsVerify(t *testing.T) {
 	if slices.Contains(app.Texts(), "Verify Device") {
 		t.Fatal("a device without encryption keys should not offer verification")
 	}
-	a.ownDevices.detailsID.Set("")
+	a.dismissModal("device-details")
 	app.Settle()
 
 	app.Press("label:Phone")
 	app.Settle()
 	app.Press("text:Verify Device")
 	waitUntil(t, app, "verification started", func() bool { return len(started) == 1 })
-	if a.ownDevices.detailsID.Get() != "" {
+	if a.hasModal("device-details") {
 		t.Fatal("device details should close when verification starts")
 	}
 }
@@ -202,11 +202,11 @@ func TestDeviceSignOutWithPassword(t *testing.T) {
 
 	app.Type("role:dialog Sign Out Devices? >> role:textbox", "pw")
 	app.Press(confirm)
-	waitUntil(t, app, "signed out", func() bool { return a.ownDevices.signOut.Get() == nil })
+	waitUntil(t, app, "signed out", func() bool { return !a.hasModal("device-sign-out") })
 	if len(calls) != 3 || calls[2].Session != "S" || calls[2].Password != "pw" || !slices.Equal(gotIDs, []id.DeviceID{"PHONE"}) {
 		t.Fatalf("calls = %+v, ids = %v", calls, gotIDs)
 	}
-	if a.ownDevices.detailsID.Get() != "" {
+	if a.hasModal("device-details") {
 		t.Fatal("device details should close after sign-out")
 	}
 	if got := a.toastText.Get(); got != "Signed out 1 device" {

@@ -577,9 +577,7 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 			}),
 			func() {
 				open.Set(false)
-				if a.callStatsOpen != nil {
-					a.callStatsOpen.Set(true)
-				}
+				a.openCallStats()
 			},
 		),
 		"call-stats-open-details",

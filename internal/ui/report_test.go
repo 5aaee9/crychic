@@ -76,7 +76,7 @@ func TestReportDialogUserPillOpensDetailsAboveDialog(t *testing.T) {
 	}
 	app.Key("escape")
 	app.Advance(0)
-	if a.userDetailsID.Get() != "" || a.reportTarget.Get() == nil {
-		t.Fatalf("escape: details=%q report open=%v, want details closed and report open", a.userDetailsID.Get(), a.reportTarget.Get() != nil)
+	if a.userDetailsID.Get() != "" || !a.hasModal("report") {
+		t.Fatalf("escape: details=%q report open=%v, want details closed and report open", a.userDetailsID.Get(), a.hasModal("report"))
 	}
 }

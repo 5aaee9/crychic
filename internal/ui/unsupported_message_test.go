@@ -16,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -84,18 +85,18 @@ func TestUnsupportedMessageRenderingAndActions(t *testing.T) {
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "zh-Hans"}))
 	a.openMessageProperties(unsup)
-	if src := a.msgPropsData.Get(); src == nil || src.EventType != "m.poll.start" || !strings.Contains(src.OriginalJSON, `"type": "m.poll.start"`) {
+	if src, _ := modalPayload[*matrix.MessageSource](a, "message-props"); src == nil || src.EventType != "m.poll.start" || !strings.Contains(src.OriginalJSON, `"type": "m.poll.start"`) {
 		t.Fatalf("props fallback = %+v, want type m.poll.start", src)
 	}
 	a.openMessageProperties(&state.Message{EventID: "$u2", RoomID: rid, Sender: alice, MsgType: "org.example.card", UnsupportedType: "org.example.card"})
-	if src := a.msgPropsData.Get(); src == nil || src.EventType != "m.room.message" || !strings.Contains(src.OriginalJSON, `"msgtype": "org.example.card"`) {
+	if src, _ := modalPayload[*matrix.MessageSource](a, "message-props"); src == nil || src.EventType != "m.room.message" || !strings.Contains(src.OriginalJSON, `"msgtype": "org.example.card"`) {
 		t.Fatalf("props fallback for unknown msgtype = %+v", src)
 	}
 	a.openMessageProperties(&state.Message{EventID: "$red", RoomID: rid, Sender: alice, MsgType: "m.text", Body: "secret", FormattedBody: "<b>secret</b>", IsRedacted: true})
-	if src := a.msgPropsData.Get(); src == nil || strings.Contains(src.OriginalJSON, "secret") || !strings.Contains(src.OriginalJSON, `"content": {}`) {
+	if src, _ := modalPayload[*matrix.MessageSource](a, "message-props"); src == nil || strings.Contains(src.OriginalJSON, "secret") || !strings.Contains(src.OriginalJSON, `"content": {}`) {
 		t.Fatalf("props fallback for redacted message = %+v", src)
 	}
-	a.msgPropsData.Set(nil)
+	a.dismissModal("message-props")
 	a.selectRoom(rid)
 	app.Advance(0)
 	a.startReplyToMessage(a.composer, unsup)

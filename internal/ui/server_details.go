@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -32,77 +31,69 @@ func (a *App) serverRow(cx *core.Scope, serverName string) core.Node {
 // tab and any other server in its own dialog. Only the latter contacts the
 // server directly from this device.
 func (a *App) openServerDetails(serverName string) {
+	if serverName == "" {
+		return
+	}
 	var own string
 	a.store.WithRLock(func(st *state.Store) { own = st.Account.UserID.Homeserver() })
 	if serverName == own {
 		a.closeMobilePopupInstant(func() {
 			a.userDetailsID.Set("")
 			a.detailsRoom.Set("")
-			a.roomSourceTarget.Set(nil)
+			a.dismissModal("room-source")
 		})
 		a.openSettingsTab("server")
 		return
 	}
-	a.serverDetailsName.Set(serverName)
-}
-
-func (a *App) serverDetailsDialog(cx *core.Scope) core.Node {
-	v := newServerInfoView(cx)
-	cx.Effect(func() {
-		serverName := a.serverDetailsName.Get()
-		cx.Untrack(func() {
-			v.reset(serverName)
-			if serverName != "" {
-				a.refreshServerInfo(cx, v)
-			}
+	presentPopup(a, "server-details", serverName, func(cx *core.Scope, target func() string, _ func()) adwPopupSpec {
+		v := newServerInfoView(cx)
+		cx.Effect(func() {
+			name := target()
+			cx.Untrack(func() {
+				v.reset(name)
+				if name != "" {
+					a.refreshServerInfo(cx, v)
+				}
+			})
 		})
-	})
-	closePopup := func() {
-		a.serverDetailsName.Set("")
-	}
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.serverDetailsName.Get() != "" },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
-			}
-		},
-		TitleFunc:        a.serverDetailsName.Get,
-		Width:            uiPt(560),
-		Height:           uiPt(640),
-		MobileFullScreen: true,
-		HeaderExtra: []core.Node{
-			core.Show{
-				When: v.loading.Get,
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{
-							Width:          core.Pt(uiPt(32)),
-							Height:         core.Pt(uiPt(32)),
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-						},
-						Children: []core.Node{
-							nsui.Spinner{
-								Size:      uiPt(15),
-								LineWidth: uiPt(2),
-								Tint:      func() core.Color { return a.roles().TextSecondary },
+		return adwPopupSpec{
+			TitleFunc:        target,
+			Width:            uiPt(560),
+			Height:           uiPt(640),
+			MobileFullScreen: true,
+			HeaderExtra: []core.Node{
+				core.Show{
+					When: v.loading.Get,
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{
+								Width:          core.Pt(uiPt(32)),
+								Height:         core.Pt(uiPt(32)),
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
 							},
-						},
-					}
-				},
-				Else: func(cx *core.Scope) core.Node {
-					return a.adwIconButtonFunc(cx, lucide.RefreshCw, func() string { return locales.SettingsServerRefresh(cx) }, nil, func() {
-						a.refreshServerInfo(cx, v)
-					})
+							Children: []core.Node{
+								nsui.Spinner{
+									Size:      uiPt(15),
+									LineWidth: uiPt(2),
+									Tint:      func() core.Color { return a.roles().TextSecondary },
+								},
+							},
+						}
+					},
+					Else: func(cx *core.Scope) core.Node {
+						return a.adwIconButtonFunc(cx, lucide.RefreshCw, func() string { return locales.SettingsServerRefresh(cx) }, nil, func() {
+							a.refreshServerInfo(cx, v)
+						})
+					},
 				},
 			},
-		},
-		Body: []core.Node{
-			core.Scroll{
-				Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-				Children: []core.Node{a.serverInfoPage(cx, v)},
+			Body: []core.Node{
+				core.Scroll{
+					Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+					Children: []core.Node{a.serverInfoPage(cx, v)},
+				},
 			},
-		},
+		}
 	})
 }

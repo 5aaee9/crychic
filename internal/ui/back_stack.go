@@ -38,8 +38,9 @@ func (s *backStack) Register(cx *core.Scope, priority backPriority, higherPriori
 	level := &s.entries[priority]
 	*level = append(*level, entry)
 	cx.Cleanup(func() {
-		index := slices.Index(*level, entry)
-		*level = slices.Delete(*level, index, index+1)
+		if index := slices.Index(*level, entry); index >= 0 {
+			*level = slices.Delete(*level, index, index+1)
+		}
 	})
 }
 

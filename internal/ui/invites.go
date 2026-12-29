@@ -225,8 +225,8 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 			return
 		}
 		cx.Untrack(func() {
-			if a.blockInviteRoom.Get() == rid {
-				a.blockInviteRoom.Set("")
+			if cur, ok := modalPayload[id.RoomID](a, "block-inviter"); ok && cur == rid {
+				a.dismissModal("block-inviter")
 			}
 			var joined bool
 			var isSpace bool
@@ -383,7 +383,7 @@ func (a *App) inviteSummaryRow(cx *core.Scope, invites []state.Invite) core.Node
 	return core.View{
 		TestID:    "invites-summary",
 		LabelFunc: count,
-		OnPress:   func(core.PressEvent) { a.inviteListOpen.Set(true) },
+		OnPress:   func(core.PressEvent) { a.openInviteListDialog() },
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
@@ -558,7 +558,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 			Then: func(menuCx *core.Scope) core.Node {
 				return a.adwContextMenuDestructiveItemFunc(lucide.UserX, func() string { return locales.InviteDeclineAndIgnore(menuCx) }, func() {
 					if rid := item().RoomID; rid != "" {
-						a.blockInviteRoom.Set(rid)
+						a.openBlockInviter(rid)
 					}
 				})
 			},
@@ -566,15 +566,17 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 	)
 }
 
-// inviteListDialog lists all pending invites for the sidebar view so many can
-// be handled from one place.
-func (a *App) inviteListDialog(cx *core.Scope) core.Node {
+// openInviteListDialog lists all pending invites for the sidebar view so many
+// can be handled from one place.
+func (a *App) openInviteListDialog() {
+	presentPopup(a, "invite-list", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
+		return a.buildInviteListPopup(cx, dismiss)
+	})
+}
+
+func (a *App) buildInviteListPopup(cx *core.Scope, dismiss func()) adwPopupSpec {
 	pending := core.NewSignalFunc(cx, map[id.RoomID]bool{}, maps.Equal)
-	closePopup := func() {
-		if a.inviteListOpen != nil {
-			a.inviteListOpen.Set(false)
-		}
-	}
+	closePopup := dismiss
 	isPending := func(rid id.RoomID) bool { return pending.Get()[rid] }
 	setPending := func(rid id.RoomID, on bool) {
 		next := maps.Clone(pending.Get())
@@ -597,7 +599,7 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 	}
 	invitesFn := a.pendingRoomInvites
 	cx.Effect(func() {
-		if a.inviteListOpen.Get() && len(invitesFn()) == 0 {
+		if len(invitesFn()) == 0 {
 			cx.Untrack(closePopup)
 		}
 	})
@@ -711,7 +713,7 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 												return
 											}
 											closePopup()
-											a.blockInviteRoom.Set(rid)
+											a.openBlockInviter(rid)
 										})
 									},
 								},
@@ -723,13 +725,7 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 		}
 	}
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.inviteListOpen != nil && a.inviteListOpen.Get() },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
-			}
-		},
+	return adwPopupSpec{
 		TitleFunc:        func() string { return locales.InviteListTitle(cx) },
 		Width:            uiPt(460),
 		MobileFullScreen: true,
@@ -777,7 +773,7 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonRegular, closePopup),
 		},
-	})
+	}
 }
 
 func (a *App) invitePane(cx *core.Scope) core.Node {
@@ -974,7 +970,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 												Then: func(cx *core.Scope) core.Node {
 													return a.adwPillButton(cx, func() string { return locales.InviteDeclineAndIgnore(cx) }, adwButtonDestructive, func() {
 														if busy.Get() == inviteIdle {
-															a.blockInviteRoom.Set(a.selectedInvite.Get())
+															a.openBlockInviter(a.selectedInvite.Get())
 														}
 													})
 												},
@@ -1033,105 +1029,108 @@ func (a *App) inviterLine(cx *core.Scope, invite func() state.Invite) core.Node 
 	}
 }
 
-func (a *App) blockInviterDialog(cx *core.Scope) core.Node {
-	busy := core.NewSignal(cx, false)
-	errText := core.NewSignal(cx, "")
-	cx.Effect(func() {
-		_ = a.blockInviteRoom.Get()
-		cx.Untrack(func() {
-			errText.Set("")
-		})
-	})
-
-	inviter := func() (name string, uid id.UserID) {
-		inv, _ := a.inviteByID(a.blockInviteRoom.Get())
-		return inv.InviterName, inv.Inviter
+func (a *App) openBlockInviter(initial id.RoomID) {
+	if initial == "" {
+		return
 	}
-
-	closeDialog := func() {
-		if busy.Get() {
-			return
-		}
-		a.blockInviteRoom.Set("")
-		errText.Set("")
-	}
-
-	confirm := func() {
-		rid := a.blockInviteRoom.Get()
-		do := a.rejectInviteAndBlockFunc()
-		if busy.Get() || rid == "" || do == nil {
-			return
-		}
-		name, _ := inviter()
-		busy.Set(true)
-		errText.Set("")
-		go func() {
-			err := do(context.Background(), rid)
-			cx.Post(func() {
-				busy.Set(false)
-				if err != nil {
-					errText.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				a.blockInviteRoom.Set("")
-				a.showToast(locales.InviteIgnoredToast(cx, name))
+	presentPopup(a, "block-inviter", initial, func(cx *core.Scope, target func() id.RoomID, dismiss func()) adwPopupSpec {
+		busy := core.NewSignal(cx, false)
+		errText := core.NewSignal(cx, "")
+		cx.Effect(func() {
+			_ = target()
+			cx.Untrack(func() {
+				errText.Set("")
 			})
-		}()
-	}
+		})
 
-	inviterPill := a.adwUserPill(cx, adwUserPillOptions{
-		UserID:       func() id.UserID { _, uid := inviter(); return uid },
-		RoomID:       a.blockInviteRoom.Get,
-		FallbackName: func() string { name, _ := inviter(); return name },
-		FallbackMXC: func() id.ContentURIString {
-			if !a.inviteAvatarsShown() {
-				return ""
-			}
-			inv, _ := a.inviteByID(a.blockInviteRoom.Get())
-			return inv.InviterAvatarMXC
-		},
-		TestID: "block-inviter-pill",
-	})
+		inviter := func() (name string, uid id.UserID) {
+			inv, _ := a.inviteByID(target())
+			return inv.InviterName, inv.Inviter
+		}
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.blockInviteRoom.Get() != "" },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
+		closeDialog := func() {
+			if busy.Get() {
+				return
 			}
-		},
-		TitleFunc: func() string { return locales.InviteIgnoreTitle(cx) },
-		Width:     uiPt(380),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-				Children: []core.Node{
-					core.Text{
-						SpansFunc: func() []core.Span {
-							name, uid := inviter()
-							if uid == "" {
-								return nil
-							}
-							msgs := locales.For(cx)
-							return userWithIDSpans(msgs, msgs.InviteIgnoreBody, uid, name, inviterPill)
+			dismiss()
+		}
+
+		confirm := func() {
+			rid := target()
+			do := a.rejectInviteAndBlockFunc()
+			if busy.Get() || rid == "" || do == nil {
+				return
+			}
+			name, _ := inviter()
+			busy.Set(true)
+			errText.Set("")
+			go func() {
+				err := do(context.Background(), rid)
+				cx.Post(func() {
+					busy.Set(false)
+					if err != nil {
+						errText.Set(a.inlineMatrixError(locales.For(cx), err))
+						return
+					}
+					dismiss()
+					a.showToast(locales.InviteIgnoredToast(cx, name))
+				})
+			}()
+		}
+
+		inviterPill := a.adwUserPill(cx, adwUserPillOptions{
+			UserID:       func() id.UserID { _, uid := inviter(); return uid },
+			RoomID:       target,
+			FallbackName: func() string { name, _ := inviter(); return name },
+			FallbackMXC: func() id.ContentURIString {
+				if !a.inviteAvatarsShown() {
+					return ""
+				}
+				inv, _ := a.inviteByID(target())
+				return inv.InviterAvatarMXC
+			},
+			TestID: "block-inviter-pill",
+		})
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closeDialog()
+				}
+			},
+			TitleFunc: func() string { return locales.InviteIgnoreTitle(cx) },
+			Width:     uiPt(380),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
+					Children: []core.Node{
+						core.Text{
+							SpansFunc: func() []core.Span {
+								name, uid := inviter()
+								if uid == "" {
+									return nil
+								}
+								msgs := locales.For(cx)
+								return userWithIDSpans(msgs, msgs.InviteIgnoreBody, uid, name, inviterPill)
+							},
+							Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
 						},
-						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
-					},
-					core.View{
-						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
-						Children: []core.Node{
-							core.Text{
-								ContentFunc: errText.Get,
-								Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
+						core.View{
+							Style: core.Style{MinHeight: core.Pt(uiPt(18))},
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: errText.Get,
+									Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
+								},
 							},
 						},
 					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButtonBusy(cx, func() string { return locales.InviteDeclineAndIgnore(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
-		},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+				a.adwCompactButtonBusy(cx, func() string { return locales.InviteDeclineAndIgnore(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
+			},
+		}
 	})
 }

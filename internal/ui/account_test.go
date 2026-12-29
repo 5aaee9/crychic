@@ -81,7 +81,7 @@ func TestAccountChangePassword(t *testing.T) {
 
 	app.Type(changePasswordDialog+" >> role:textbox >> nth=2", "old")
 	app.Press(confirm)
-	waitUntil(t, app, "changed", func() bool { return !a.changePasswordOpen.Get() })
+	waitUntil(t, app, "changed", func() bool { return !a.hasModal("change-password") })
 	if len(calls) != 3 {
 		t.Fatalf("calls = %+v", calls)
 	}

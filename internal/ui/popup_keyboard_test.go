@@ -23,7 +23,7 @@ func TestPopupCardClearsKeyboard(t *testing.T) {
 		t.Run(string(os), func(t *testing.T) {
 			env := core.Environment{OS: os, Idiom: core.IdiomPhone, Locale: "en-US", SafeArea: core.Edges{Top: statusBar, Bottom: 34}}
 			a, app := newMobileFullScreenTestApp(t, env, 402, height, nil)
-			a.passphraseAction.Set(passphraseActionEnable)
+			a.openPassphraseVaultDialog(passphraseActionEnable)
 			settleMobileFullScreenDialog(t, app)
 			restTop, restBottom := popupCard(app)
 
@@ -59,7 +59,7 @@ func TestPopupCardScrollsWhenKeyboardLeavesTooLittleRoom(t *testing.T) {
 	const height, statusBar, keyboard = 667, 20, 304
 	env := core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US", SafeArea: core.Edges{Top: statusBar}, KeyboardHeight: keyboard}
 	a, app := newMobileFullScreenTestApp(t, env, 375, height, nil)
-	a.passphraseAction.Set(passphraseActionChange)
+	a.openPassphraseVaultDialog(passphraseActionChange)
 	settleMobileFullScreenDialog(t, app)
 
 	top, bottom := popupCard(app)

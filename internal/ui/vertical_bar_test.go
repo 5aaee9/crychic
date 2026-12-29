@@ -122,11 +122,11 @@ func TestDialogsStayClearOfTheVerticalBar(t *testing.T) {
 			} else {
 				centered("room creation", frame)
 			}
-			a.createRoomOpen.Set(false)
+			a.dismissModal("create-room")
 			settleMobileFullScreenDialog(t, app)
 
 			// A dialog that stays a card at every size.
-			a.leaveRoomTarget.Set(barTestRoom)
+			a.openLeaveRoom(barTestRoom)
 			settleMobileFullScreenDialog(t, app)
 			centered("leaving a room", app.Find(dialog).WindowFrame())
 		})
@@ -248,7 +248,7 @@ func TestVerticalBarHoldsTheBackButtonOfDialogs(t *testing.T) {
 		settleMobileFullScreenDialog(t, app)
 		wantBarBack(t, app, "Back", foldedBack)
 		pressBarBack(t, app)
-		if a.createRoomOpen.Get() || app.Exists(barBack) {
+		if a.hasModal("create-room") || app.Exists(barBack) {
 			t.Fatal("back did not close the dialog")
 		}
 	})

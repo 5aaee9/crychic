@@ -32,7 +32,7 @@ func TestLogoutDialogsDiscloseEncryptionRecoveryRisk(t *testing.T) {
 	app.Advance(0)
 
 	// Single-device logout without recovery warns about key loss.
-	a.logoutOpen.Set(true)
+	a.openLogoutDialog()
 	app.Settle()
 	app.Find("id:logout-encryption-warning")
 	requireTexts(t, app, "Encryption keys on this device will be deleted. Without a recovery key or key backup, encrypted messages may become unreadable.")
@@ -68,11 +68,11 @@ func TestLogoutDialogsDiscloseEncryptionRecoveryRisk(t *testing.T) {
 	a.NotifyStateChanged()
 	app.Settle()
 	requireTexts(t, app, "Encryption keys on this device will be deleted. Without a recovery key or key backup, encrypted messages may become unreadable.")
-	a.logoutOpen.Set(false)
+	a.dismissModal("logout")
 	app.Settle()
 
 	// Logout everywhere without recovery warns history will become unreadable.
-	a.logoutAllOpen.Set(true)
+	a.openLogoutAllDialog()
 	app.Settle()
 	app.Find("id:account-logout-all-encryption-warning")
 	requireTexts(t, app, "No recovery key or key backup is active. Signing out everywhere will make your encrypted message history unreadable.")
@@ -140,7 +140,7 @@ func TestRoomUpgradeRequiresConfirmationDialog(t *testing.T) {
 
 	app.Press("id:room-upgrade-cancel")
 	app.Settle()
-	if calls.Load() != 0 || a.roomUpgradeTarget.Get() != nil {
+	if calls.Load() != 0 || a.hasModal("room-upgrade") {
 		t.Fatal("cancelling upgrade confirmation should not upgrade")
 	}
 
@@ -148,7 +148,7 @@ func TestRoomUpgradeRequiresConfirmationDialog(t *testing.T) {
 	app.Settle()
 	app.Press("id:room-upgrade-confirm")
 	waitUntil(t, app, "room upgrade finished", func() bool {
-		return calls.Load() == 1 && a.roomUpgradeTarget.Get() == nil && a.selectedRoom.Get() == newRoom
+		return calls.Load() == 1 && !a.hasModal("room-upgrade") && a.selectedRoom.Get() == newRoom
 	})
 	if gotTarget != "11" {
 		t.Fatalf("target version = %q, want 11", gotTarget)
@@ -207,7 +207,7 @@ func TestUserDetailsKeyChangedBannerAndTrustConfirmation(t *testing.T) {
 
 	app.Press("id:trust-new-key-cancel")
 	app.Settle()
-	if resetCalls.Load() != 0 || a.trustNewKeyTarget.Get() != nil {
+	if resetCalls.Load() != 0 || a.hasModal("trust-new-key") {
 		t.Fatal("cancelling Trust New Key should not reset trust")
 	}
 
@@ -215,7 +215,7 @@ func TestUserDetailsKeyChangedBannerAndTrustConfirmation(t *testing.T) {
 	app.Settle()
 	app.Press("id:trust-new-key-confirm")
 	waitUntil(t, app, "trust reset applied", func() bool {
-		return resetCalls.Load() == 1 && a.trustNewKeyTarget.Get() == nil && !app.Exists("id:user-details-key-changed-banner")
+		return resetCalls.Load() == 1 && !a.hasModal("trust-new-key") && !app.Exists("id:user-details-key-changed-banner")
 	})
 	requireTexts(t, app, "Trusted (TOFU)")
 }
@@ -277,7 +277,7 @@ func TestCreateRoomEncryptionSubtitle(t *testing.T) {
 	a.openCreateRoom(createRoomTarget{})
 	app.Settle()
 	requireTexts(t, app, "End-to-End Encryption", "Cannot be turned off once enabled.")
-	a.createRoomOpen.Set(false)
+	a.dismissModal("create-room")
 	app.Settle()
 }
 
@@ -300,13 +300,13 @@ func TestLeaveInviteOnlyRoomNotice(t *testing.T) {
 	app.Advance(0)
 
 	// Leave invite-only room warns a new invite is needed to rejoin.
-	a.leaveRoomTarget.Set(inviteRoom)
+	a.openLeaveRoom(inviteRoom)
 	app.Settle()
 	app.Find("id:leave-invite-only-note")
 	requireTexts(t, app, "This room is invite-only. You will need a new invite to rejoin.")
 
 	// Leave public room omits the invite-only warning.
-	a.leaveRoomTarget.Set(publicRoom)
+	a.openLeaveRoom(publicRoom)
 	app.Settle()
 	if app.Exists("id:leave-invite-only-note") {
 		t.Fatal("public room should not show invite-only rejoin warning")

@@ -19,6 +19,16 @@ import (
 func (s *settingsState) devicesPage(cx *core.Scope) core.Node {
 	a := s.app
 	d := a.ownDevices
+	// A finished verification changes some device's trust, so reload the list.
+	verification := a.verificationMemo(cx)
+	wasActive := core.Untracked(cx, func() bool { return verification.Get().Active() })
+	cx.Effect(func() {
+		active := verification.Get().Active()
+		if wasActive && !active && d.list.GetUntracked() != nil {
+			cx.Untrack(func() { a.refreshOwnDevices(cx) })
+		}
+		wasActive = active
+	})
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(14)},
 		Children: []core.Node{
@@ -139,7 +149,7 @@ func (a *App) ownDeviceRow(cx *core.Scope, d matrix.OwnDeviceInfo) core.Node {
 			Padding:    edgesXY(uiPt(14), uiPt(10)),
 			Hover:      &core.Style{Background: theme.ColorHover},
 		},
-		OnPress: func(core.PressEvent) { a.ownDevices.detailsID.Set(d.DeviceID) },
+		OnPress: func(core.PressEvent) { a.openDeviceDetailsDialog(d.DeviceID) },
 		Children: []core.Node{
 			core.View{
 				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Gap: uiPt(2)},

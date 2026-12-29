@@ -74,7 +74,7 @@ func TestCreateRoomWaitsForSyncAndExplicitNavigation(t *testing.T) {
 			}
 			driver.Press("role:dialog New Room >> text:Close")
 			close(release)
-			waitUntil(t, driver, "create response", func() bool { return !app.createRoomOpen.Get() && count.Load() == 1 })
+			waitUntil(t, driver, "create response", func() bool { return !app.hasModal("create-room") && count.Load() == 1 })
 			driver.Press("label:New Room")
 			waitUntil(t, driver, "sync wait", func() bool { return len(driver.Query("text:Room created. Waiting for it to sync…")) == 1 })
 			if driver.Enabled("id:create-room-submit") {
@@ -94,13 +94,13 @@ func TestCreateRoomWaitsForSyncAndExplicitNavigation(t *testing.T) {
 			}
 			driver.Press("id:create-room-submit")
 			driver.Settle()
-			if app.selectedRoom.Get() != "!new:example.org" || app.createRoomOpen.Get() {
+			if app.selectedRoom.Get() != "!new:example.org" || app.hasModal("create-room") {
 				t.Fatal("open room did not navigate and close")
 			}
 			if count.Load() != 1 {
 				t.Fatalf("requests=%d", count.Load())
 			}
-			app.postToRoot(func(*core.Scope) { app.createRoomOpen.Set(true) })
+			app.postToRoot(func(*core.Scope) { app.openCreateRoom(createRoomTarget{}) })
 			driver.Settle()
 			if len(driver.Query("role:dialog New Room >> role:textbox")) != 2 {
 				t.Fatal("next creation form missing")
@@ -135,6 +135,6 @@ func TestCreateRoomUncertainResultKeepsDraft(t *testing.T) {
 	if options := <-requests; options.Name != "General" || !options.Public || options.Encrypted {
 		t.Fatalf("draft lost: %+v", options)
 	}
-	app.postToRoot(func(cx *core.Scope) { app.createRoomOpen.Set(false) })
+	app.postToRoot(func(*core.Scope) { app.dismissModal("create-room") })
 	driver.Settle()
 }

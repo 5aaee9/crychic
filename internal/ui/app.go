@@ -104,7 +104,6 @@ type App struct {
 	mediaCacheMB                     *core.Memo[int]
 	mediaCacheMaxAgeDays             *core.Memo[int]
 	historyMaxAgeDays                *core.Memo[int]
-	clearHistoryConfirm              *core.Signal[bool]
 	historyStatsRev                  *core.Signal[uint64]
 	keepSentMedia                    *core.Memo[bool]
 	memoryCacheMB                    *core.Memo[int]

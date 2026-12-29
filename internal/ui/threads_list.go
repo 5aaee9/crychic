@@ -7,7 +7,6 @@ import (
 	"context"
 	"slices"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -25,24 +24,6 @@ import (
 func (a *App) threadsSupported() bool {
 	a.observeService()
 	return a.matrix != nil && a.matrix.SupportsThreadList()
-}
-
-// threadsDialog presents the thread list in a popup when the window is too
-// narrow for the right sidebar.
-func (a *App) threadsDialog(cx *core.Scope) core.Node {
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.rightPopup.Get() == "threads" && !a.allowsRightPane() },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open && a.rightPopup.Get() == "threads" {
-				a.rightPopup.Set("")
-			}
-		},
-		TitleFunc:        func() string { return locales.ThreadsTitle(cx) },
-		Width:            uiPt(460),
-		Height:           uiPt(540),
-		MobileFullScreen: true,
-		Body:             []core.Node{a.threadsPaneBody(cx)},
-	})
 }
 
 // threadsPaneBody lists the selected room's threads, newest activity first,

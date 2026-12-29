@@ -43,11 +43,11 @@ func TestRoomDetailsShowsRoomAccountData(t *testing.T) {
 
 	app.Press(`id:room-account-data-source-list >> text:"m.fully_read"`)
 	app.Settle()
-	if d := a.sourceDoc.Get(); d == nil || d.Title != "m.fully_read" || d.Body != "{\n  \"event_id\": \"$read\"\n}" {
+	if d, _ := modalPayload[*sourceDoc](a, "source-doc"); d == nil || d.Title != "m.fully_read" || d.Body != "{\n  \"event_id\": \"$read\"\n}" {
 		t.Fatalf("source dialog = %+v", d)
 	}
-	a.sourceDoc.Set(nil)
-	a.roomAccountDataTarget.Set(nil)
+	a.dismissModal("source-doc")
+	a.dismissModal("room-account-data-source")
 	a.detailsRoom.Set("")
 	app.Settle()
 }

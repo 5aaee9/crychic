@@ -324,7 +324,7 @@ func (m appMenu) roomItems() []desktop.MenuItem {
 	items = append(items,
 		pane(headerMembers),
 		pane(headerAttachments),
-		desktop.MenuItem{Label: locales.AppMenuPinned(cx), Disabled: off, OnSelect: m.run(func() { a.pinnedOpen.Set(true) })},
+		desktop.MenuItem{Label: locales.AppMenuPinned(cx), Disabled: off, OnSelect: m.run(a.openPinnedMessages)},
 		desktop.MenuItem{Separator: true},
 		desktop.MenuItem{Label: locales.RoomDetails(cx), Disabled: off, OnSelect: m.run(func() { a.openDetails(cx, rid) })},
 	)
@@ -347,9 +347,9 @@ func (m appMenu) roomItems() []desktop.MenuItem {
 		desktop.MenuItem{Separator: true},
 	)
 	if r.left {
-		return append(items, desktop.MenuItem{Label: locales.RoomForget(cx), OnSelect: m.run(func() { a.forgetRoomTarget.Set(rid) })})
+		return append(items, desktop.MenuItem{Label: locales.RoomForget(cx), OnSelect: m.run(func() { a.openForgetRoom(rid) })})
 	}
-	return append(items, desktop.MenuItem{Label: locales.RoomLeave(cx), Disabled: off, OnSelect: m.run(func() { a.leaveRoomTarget.Set(rid) })})
+	return append(items, desktop.MenuItem{Label: locales.RoomLeave(cx), Disabled: off, OnSelect: m.run(func() { a.openLeaveRoom(rid) })})
 }
 
 func (m appMenu) accountItems() []desktop.MenuItem {

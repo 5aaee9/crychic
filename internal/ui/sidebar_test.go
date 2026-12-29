@@ -117,8 +117,8 @@ func TestSidebarGroupsRoomsBySubSpace(t *testing.T) {
 	app.Find("label:Space Details")
 	app.Press("label:Leave Space")
 	app.Advance(0)
-	if got := a.leaveRoomTarget.Get(); got != empty {
-		t.Fatalf("leaveRoomTarget = %q, want %q", got, empty)
+	if got, ok := modalPayload[id.RoomID](a, "leave-room"); !ok || got != empty {
+		t.Fatalf("leave-room = %q, want %q", got, empty)
 	}
 	app.Find("role:dialog >> text:Leave Space?")
 }
@@ -186,7 +186,7 @@ func TestSidebarRemoveRoomFromSpace(t *testing.T) {
 	waitUntil(t, app, "toast", func() bool {
 		return app.Exists("text:Removed Lobby Chat, but members of Parent Space can still join it")
 	})
-	if a.removeSpaceChildTarget.Get().Room != "" {
+	if a.hasModal("remove-space-child") {
 		t.Fatal("dialog still open")
 	}
 

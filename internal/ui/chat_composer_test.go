@@ -162,7 +162,7 @@ func TestStickerTimelineRightClickPackActions(t *testing.T) {
 
 	app.Press("label:Save to Personal Pack")
 	app.Advance(0)
-	target := a.saveEmojiTarget.Get()
+	target, _ := modalPayload[*saveEmojiTarget](a, "save-emoji")
 	if target == nil || !target.IsSticker || target.MXC != mxc || target.SuggestedShortcode != "wave" {
 		t.Fatalf("expected saveEmojiTarget for sticker wave, got %+v", target)
 	}
@@ -236,10 +236,10 @@ func TestPinnedMessageBarCycleAndHide(t *testing.T) {
 	// Clicking All pinned messages opens the Pinned Messages modal.
 	app.Press("label:All pinned messages")
 	app.Advance(0)
-	if !a.pinnedOpen.Get() {
+	if !a.hasModal("pinned-messages") {
 		t.Fatalf("expected Pinned Messages dialog to open")
 	}
-	a.pinnedOpen.Set(false)
+	a.dismissModal("pinned-messages")
 	app.Advance(0)
 
 	// Clicking Hide pinned message hides the bar locally.

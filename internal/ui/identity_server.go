@@ -68,20 +68,16 @@ type identityTermsPrompt struct {
 }
 
 type identityServerState struct {
-	connectOpen *core.Signal[bool]
 	serverInput *core.Signal[string]
 	busy        *core.Signal[bool]
 	err         *core.Signal[string]
-	termsPrompt *core.Signal[*identityTermsPrompt]
 }
 
 func newIdentityServerState(cx *core.Scope) identityServerState {
 	return identityServerState{
-		connectOpen: core.NewSignal(cx, false),
 		serverInput: core.NewSignal(cx, ""),
 		busy:        core.NewSignal(cx, false),
 		err:         core.NewSignal(cx, ""),
-		termsPrompt: core.NewSignal[*identityTermsPrompt](cx, nil),
 	}
 }
 
@@ -110,10 +106,10 @@ func (a *App) identityServerConfig() state.IdentityServerState {
 }
 
 func (a *App) openIdentityTerms(termsErr *identity.IdentityTermsRequiredError, onAccepted func()) {
-	if termsErr == nil || a.identityServer.termsPrompt == nil {
+	if termsErr == nil {
 		return
 	}
-	a.identityServer.termsPrompt.Set(&identityTermsPrompt{
+	a.presentIdentityTermsDialog(identityTermsPrompt{
 		ServerURL:  termsErr.ServerURL,
 		Policies:   termsErr.Policies,
 		onAccepted: onAccepted,
@@ -150,7 +146,7 @@ func (a *App) connectIdentityServer(cx *core.Scope, rawURL string) {
 				return
 			}
 			st.serverInput.Set("")
-			st.connectOpen.Set(false)
+			a.dismissModal("identity-connect")
 			a.NotifyStateChanged()
 			a.showToast(locales.AccountIdentityConnected(cx, connectedURL))
 		})
@@ -236,7 +232,7 @@ func (a *App) identityServerGroup(cx *core.Scope) core.Node {
 							a.adwChevronIcon(),
 							func() {
 								st.err.Set("")
-								st.connectOpen.Set(true)
+								a.openIdentityConnectDialog()
 							},
 						),
 						"identity-server-open-connect",
@@ -250,171 +246,168 @@ func (a *App) identityServerGroup(cx *core.Scope) core.Node {
 				)
 			}),
 			core.Show{
-				When: func() bool { return !st.connectOpen.Get() && st.err.Get() != "" },
+				When: func() bool { return !a.hasModal("identity-connect") && st.err.Get() != "" },
 				Then: func(cx *core.Scope) core.Node { return a.inlineError(st.err) },
 			},
 		},
 	}
 }
 
-func (a *App) identityConnectDialog(cx *core.Scope) core.Node {
-	st := a.identityServer
+func (a *App) openIdentityConnectDialog() {
+	presentPopup(a, "identity-connect", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
+		st := a.identityServer
 
-	closePopup := func() {
-		if st.busy.Get() {
-			return
-		}
-		st.connectOpen.Set(false)
-		st.serverInput.Set("")
-		st.err.Set("")
-	}
-	submit := func() {
-		a.connectIdentityServer(cx, st.serverInput.GetUntracked())
-	}
-
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: st.connectOpen.Get,
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
+		closePopup := func() {
+			if st.busy.Get() {
+				return
 			}
-		},
-		TitleFunc: func() string { return locales.AccountIdentityConnectTitle(cx) },
-		Width:     uiPt(420),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string { return locales.AccountIdentityServerDesc(cx) },
-						Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
-					},
-					a.adwBoxedList(cx,
-						withTestID(
-							a.adwEntryRowFunc(
-								cx,
-								func() string { return locales.AccountIdentityAddress(cx) },
-								func() string { return "vector.im" },
-								st.serverInput,
-								false,
-								submit,
-							),
-							"identity-server-entry",
-						),
-					),
-					a.inlineError(st.err),
-				},
+			st.serverInput.Set("")
+			st.err.Set("")
+			dismiss()
+		}
+		submit := func() {
+			a.connectIdentityServer(cx, st.serverInput.GetUntracked())
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closePopup()
+				}
 			},
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
-			withTestID(
-				a.adwCompactButtonBusy(
-					cx,
-					func() string { return locales.AccountIdentityConnect(cx) },
-					adwButtonSuggested,
-					func() bool { return strings.TrimSpace(st.serverInput.Get()) == "" },
-					st.busy.Get,
-					submit,
-				),
-				"identity-server-connect",
-			),
-		},
-	})
-}
-
-func (a *App) identityTermsDialog(cx *core.Scope) core.Node {
-	busy := core.NewSignal(cx, false)
-	errMsg := core.NewSignal(cx, "")
-
-	closePopup := func() {
-		busy.Set(false)
-		errMsg.Set("")
-		a.identityServer.termsPrompt.Set(nil)
-	}
-
-	agree := func() {
-		prompt := a.identityServer.termsPrompt.GetUntracked()
-		backend := a.identityServerBackend()
-		if prompt == nil || busy.GetUntracked() || backend == nil {
-			return
-		}
-		urls := make([]string, 0, len(prompt.Policies))
-		for _, p := range prompt.Policies {
-			if p.URL != "" {
-				urls = append(urls, p.URL)
-			}
-		}
-		busy.Set(true)
-		errMsg.Set("")
-		go func() {
-			err := backend.AcceptIdentityTerms(context.Background(), prompt.ServerURL, urls)
-			cx.Post(func() {
-				busy.Set(false)
-				if err != nil {
-					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				onAccepted := prompt.onAccepted
-				closePopup()
-				if onAccepted != nil {
-					onAccepted()
-				}
-			})
-		}()
-	}
-
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.identityServer.termsPrompt.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
-			}
-		},
-		TitleFunc: func() string { return locales.IdentityTermsTitle(cx) },
-		Width:     uiPt(440),
-		Body: []core.Node{
-			core.Dynamic(func(cx *core.Scope) core.Node {
-				prompt := a.identityServer.termsPrompt.Get()
-				if prompt == nil {
-					return core.View{}
-				}
-				serverURL := prompt.ServerURL
-				rows := make([]core.Node, 0, len(prompt.Policies))
-				for _, item := range prompt.Policies {
-					p := item
-					name := p.Name
-					if name == "" {
-						name = p.ID
-					}
-					policyURL := p.URL
-					rows = append(rows, a.adwMonoActionRowFunc(
-						cx,
-						func() string { return name },
-						func() string { return policyURL },
-						a.adwExternalLinkIcon(),
-						func() { cx.OpenURL(policyURL, nil) },
-					))
-				}
-				return core.View{
+			TitleFunc: func() string { return locales.AccountIdentityConnectTitle(cx) },
+			Width:     uiPt(420),
+			Body: []core.Node{
+				core.View{
 					Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
 					Children: []core.Node{
 						core.Text{
-							ContentFunc: func() string { return locales.IdentityTermsDesc(cx, serverURL) },
+							ContentFunc: func() string { return locales.AccountIdentityServerDesc(cx) },
 							Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 						},
-						a.adwBoxedList(cx, rows...),
-						a.inlineError(errMsg),
+						a.adwBoxedList(cx,
+							withTestID(
+								a.adwEntryRowFunc(
+									cx,
+									func() string { return locales.AccountIdentityAddress(cx) },
+									func() string { return "vector.im" },
+									st.serverInput,
+									false,
+									submit,
+								),
+								"identity-server-entry",
+							),
+						),
+						a.inlineError(st.err),
 					},
+				},
+			},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
+				withTestID(
+					a.adwCompactButtonBusy(
+						cx,
+						func() string { return locales.AccountIdentityConnect(cx) },
+						adwButtonSuggested,
+						func() bool { return strings.TrimSpace(st.serverInput.Get()) == "" },
+						st.busy.Get,
+						submit,
+					),
+					"identity-server-connect",
+				),
+			},
+		}
+	})
+}
+
+func (a *App) presentIdentityTermsDialog(initial identityTermsPrompt) {
+	presentPopup(a, "identity-terms", initial, func(cx *core.Scope, current func() identityTermsPrompt, dismiss func()) adwPopupSpec {
+		busy := core.NewSignal(cx, false)
+		errMsg := core.NewSignal(cx, "")
+
+		closePopup := func() {
+			dismiss()
+		}
+
+		agree := func() {
+			prompt := current()
+			backend := a.identityServerBackend()
+			if busy.GetUntracked() || backend == nil {
+				return
+			}
+			urls := make([]string, 0, len(prompt.Policies))
+			for _, p := range prompt.Policies {
+				if p.URL != "" {
+					urls = append(urls, p.URL)
 				}
-			}),
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
-			withTestID(
-				a.adwCompactButtonBusy(cx, func() string { return locales.IdentityTermsAgree(cx) }, adwButtonSuggested, nil, busy.Get, agree),
-				"identity-terms-agree",
-			),
-		},
+			}
+			busy.Set(true)
+			errMsg.Set("")
+			go func() {
+				err := backend.AcceptIdentityTerms(context.Background(), prompt.ServerURL, urls)
+				cx.Post(func() {
+					busy.Set(false)
+					if err != nil {
+						errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
+						return
+					}
+					onAccepted := prompt.onAccepted
+					closePopup()
+					if onAccepted != nil {
+						onAccepted()
+					}
+				})
+			}()
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closePopup()
+				}
+			},
+			TitleFunc: func() string { return locales.IdentityTermsTitle(cx) },
+			Width:     uiPt(440),
+			Body: []core.Node{
+				core.Dynamic(func(cx *core.Scope) core.Node {
+					prompt := current()
+					serverURL := prompt.ServerURL
+					rows := make([]core.Node, 0, len(prompt.Policies))
+					for _, item := range prompt.Policies {
+						p := item
+						name := p.Name
+						if name == "" {
+							name = p.ID
+						}
+						policyURL := p.URL
+						rows = append(rows, a.adwMonoActionRowFunc(
+							cx,
+							func() string { return name },
+							func() string { return policyURL },
+							a.adwExternalLinkIcon(),
+							func() { cx.OpenURL(policyURL, nil) },
+						))
+					}
+					return core.View{
+						Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: func() string { return locales.IdentityTermsDesc(cx, serverURL) },
+								Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
+							},
+							a.adwBoxedList(cx, rows...),
+							a.inlineError(errMsg),
+						},
+					}
+				}),
+			},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
+				withTestID(
+					a.adwCompactButtonBusy(cx, func() string { return locales.IdentityTermsAgree(cx) }, adwButtonSuggested, nil, busy.Get, agree),
+					"identity-terms-agree",
+				),
+			},
+		}
 	})
 }

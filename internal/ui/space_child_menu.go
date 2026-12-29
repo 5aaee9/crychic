@@ -53,104 +53,108 @@ type spaceChildRemoval struct {
 	SpaceName, RoomName string
 }
 
-// removeSpaceChildDialog confirms removing a room from a space. Where the room
+// openRemoveSpaceChild confirms removing a room from a space. Where the room
 // lets the space's members join without an invite, it offers to stop that too.
-func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
-	busy := core.NewSignal(cx, false)
-	errText := core.NewSignal(cx, "")
-	revoke := core.NewSignal(cx, false)
-	canRevoke := core.NewSignal(cx, false)
-	cx.Effect(func() {
-		target := a.removeSpaceChildTarget.Get()
-		cx.Untrack(func() {
-			busy.Set(false)
-			errText.Set("")
-			revoke.Set(false)
-			canRevoke.Set(target.Room != "" && a.canRevokeSpaceMembers(target.Room, target.Space))
-		})
-	})
-
-	closeDialog := func() {
-		if !busy.Get() {
-			a.removeSpaceChildTarget.Set(spaceChildRemoval{})
-		}
+func (a *App) openRemoveSpaceChild(initial spaceChildRemoval) {
+	if initial.Room == "" {
+		return
 	}
-	confirm := func() {
-		target := a.removeSpaceChildTarget.Get()
-		if busy.Get() || target.Room == "" {
-			return
-		}
-		busy.Set(true)
-		errText.Set("")
-		revokeMembers := canRevoke.Get() && revoke.Get()
-		svc := a.matrix
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), spaceChildTimeout)
-			defer cancel()
-			err := a.removeSpaceChild(ctx, svc, target.Space, target.Room, revokeMembers)
-			cx.Post(func() {
+	presentPopup(a, "remove-space-child", initial, func(cx *core.Scope, target func() spaceChildRemoval, dismiss func()) adwPopupSpec {
+		busy := core.NewSignal(cx, false)
+		errText := core.NewSignal(cx, "")
+		revoke := core.NewSignal(cx, false)
+		canRevoke := core.NewSignal(cx, false)
+		cx.Effect(func() {
+			t := target()
+			cx.Untrack(func() {
 				busy.Set(false)
-				switch {
-				case errors.Is(err, matrix.ErrSpaceMembersStillAdmitted):
-					a.showToast(locales.SpaceMembersStillAdmitted(cx, target.RoomName, target.SpaceName))
-				case err != nil:
-					errText.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				default:
-					a.showToast(locales.SpaceRemovedRoom(cx, target.RoomName, target.SpaceName))
-				}
-				a.removeSpaceChildTarget.Set(spaceChildRemoval{})
+				errText.Set("")
+				revoke.Set(false)
+				canRevoke.Set(t.Room != "" && a.canRevokeSpaceMembers(t.Room, t.Space))
 			})
-		}()
-	}
+		})
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.removeSpaceChildTarget.Get().Room != "" },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
+		closeDialog := func() {
+			if !busy.Get() {
+				dismiss()
 			}
-		},
-		TitleFunc: func() string { return locales.SpaceRemoveRoomTitle(cx) },
-		Width:     uiPt(380),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string {
-							t := a.removeSpaceChildTarget.Get()
-							return locales.SpaceRemoveRoomConfirm(cx, t.RoomName, t.SpaceName)
+		}
+		confirm := func() {
+			t := target()
+			if busy.Get() || t.Room == "" {
+				return
+			}
+			busy.Set(true)
+			errText.Set("")
+			revokeMembers := canRevoke.Get() && revoke.Get()
+			svc := a.matrix
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), spaceChildTimeout)
+				defer cancel()
+				err := a.removeSpaceChild(ctx, svc, t.Space, t.Room, revokeMembers)
+				cx.Post(func() {
+					busy.Set(false)
+					switch {
+					case errors.Is(err, matrix.ErrSpaceMembersStillAdmitted):
+						a.showToast(locales.SpaceMembersStillAdmitted(cx, t.RoomName, t.SpaceName))
+					case err != nil:
+						errText.Set(a.inlineMatrixError(locales.For(cx), err))
+						return
+					default:
+						a.showToast(locales.SpaceRemovedRoom(cx, t.RoomName, t.SpaceName))
+					}
+					dismiss()
+				})
+			}()
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closeDialog()
+				}
+			},
+			TitleFunc: func() string { return locales.SpaceRemoveRoomTitle(cx) },
+			Width:     uiPt(380),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
+					Children: []core.Node{
+						core.Text{
+							ContentFunc: func() string {
+								t := target()
+								return locales.SpaceRemoveRoomConfirm(cx, t.RoomName, t.SpaceName)
+							},
+							Style: core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
 						},
-						Style: core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
-					},
-					core.Show{
-						When: canRevoke.Get,
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwBoxedList(cx, a.adwSwitchRowFunc(cx, func() string { return locales.SpaceRemoveRevokeMembers(cx) }, nil, revoke.Get, busy.Get, revoke.Set))
+						core.Show{
+							When: canRevoke.Get,
+							Then: func(cx *core.Scope) core.Node {
+								return a.adwBoxedList(cx, a.adwSwitchRowFunc(cx, func() string { return locales.SpaceRemoveRevokeMembers(cx) }, nil, revoke.Get, busy.Get, revoke.Set))
+							},
 						},
-					},
-					core.View{
-						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
-						Children: []core.Node{
-							core.Show{
-								When: func() bool { return errText.Get() != "" },
-								Then: func(*core.Scope) core.Node {
-									return core.Text{
-										ContentFunc: errText.Get,
-										Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
-									}
+						core.View{
+							Style: core.Style{MinHeight: core.Pt(uiPt(18))},
+							Children: []core.Node{
+								core.Show{
+									When: func() bool { return errText.Get() != "" },
+									Then: func(*core.Scope) core.Node {
+										return core.Text{
+											ContentFunc: errText.Get,
+											Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
+										}
+									},
 								},
 							},
 						},
 					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButtonBusy(cx, func() string { return locales.SpaceRemoveRoomAction(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
-		},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+				a.adwCompactButtonBusy(cx, func() string { return locales.SpaceRemoveRoomAction(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
+			},
+		}
 	})
 }
 
@@ -226,7 +230,7 @@ func (a *App) spaceChildMenuItems(roomID func() id.RoomID, roomName func() strin
 			}
 		}
 		remove := func() {
-			a.removeSpaceChildTarget.Set(spaceChildRemoval{
+			a.openRemoveSpaceChild(spaceChildRemoval{
 				Space:     parent.GetUntracked(),
 				Room:      core.Untracked(cx, roomID),
 				SpaceName: core.Untracked(cx, parentName),

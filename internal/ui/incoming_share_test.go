@@ -103,7 +103,7 @@ func TestIncomingShareTextAndFilePopulatesComposer(t *testing.T) {
 	app.Press("label:Share")
 	app.Advance(0)
 
-	if a.incomingShareTarget.Get() != nil {
+	if a.hasModal("incoming-share") {
 		t.Fatal("dialog must close after confirming Share")
 	}
 	if a.selectedRoom.Get() != "!there:example.org" {
@@ -149,7 +149,7 @@ func TestIncomingShareCancelCleansUpTempFiles(t *testing.T) {
 	app.Press("label:Cancel")
 	app.Advance(0)
 
-	if a.incomingShareTarget.Get() != nil {
+	if a.hasModal("incoming-share") {
 		t.Fatal("Cancel must close the share dialog")
 	}
 	if _, err := os.Stat(tmpPath); !os.IsNotExist(err) {
@@ -175,7 +175,7 @@ func TestIncomingShareDeferredDuringStartup(t *testing.T) {
 
 	app.ReceiveShare(mobile.SharedItem{Text: "hello from cold launch", MIME: "text/plain"})
 	app.Advance(0)
-	if a.incomingShareTarget.Get() != nil {
+	if a.hasModal("incoming-share") {
 		t.Fatal("share dialog must wait while startup is pending")
 	}
 
@@ -202,7 +202,7 @@ func TestIncomingShareSignedOutCleansUpAndToasts(t *testing.T) {
 	)
 	app.Advance(0)
 
-	if a.incomingShareTarget.Get() != nil {
+	if a.hasModal("incoming-share") {
 		t.Fatal("share dialog must not open while signed out")
 	}
 	if _, err := os.Stat(tmpPath); !os.IsNotExist(err) {

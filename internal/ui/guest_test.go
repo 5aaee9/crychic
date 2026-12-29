@@ -113,7 +113,7 @@ func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 	}
 	a.openCreateRoom(createRoomTarget{})
 	app.Settle()
-	if a.createRoomOpen.Get() {
+	if a.hasModal("create-room") {
 		t.Fatal("expected openCreateRoom to be ignored for guest account")
 	}
 
@@ -158,7 +158,7 @@ func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 	app.Type("id:guest-upgrade-token >> role:textbox", "tok-abc")
 	app.Press("id:guest-upgrade-continue")
 	waitUntil(t, app, "upgrade completed", func() bool {
-		return !a.guestUpgradeOpen.Get() && !app.Exists("id:guest-upgrade-banner")
+		return !a.hasModal("guest-upgrade") && !app.Exists("id:guest-upgrade-banner")
 	})
 
 	mu.Lock()

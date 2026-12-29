@@ -136,7 +136,7 @@ func TestPersonalCollectionAddImageFromFileAndErrorFormatting(t *testing.T) {
 	driver.Press("text:Add Image")
 	driver.Settle()
 
-	target := a.saveEmojiTarget.Get()
+	target, _ := modalPayload[*saveEmojiTarget](a, "save-emoji")
 	// The name has no character a shortcode allows, so it only fills the description.
 	if target == nil || target.LocalPath != imgPath || target.SuggestedShortcode != "" || target.Body != "🥺" || !target.SelectableUsage || !target.IsSticker {
 		t.Fatalf("unexpected saveEmojiTarget: %+v", target)

@@ -8,7 +8,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -24,24 +23,6 @@ type memberListItem struct {
 	accent   bool
 	roleTier int
 	member   state.Member
-}
-
-// membersDialog presents the room member list in a popup dialog when the
-// window is too narrow to show the right sidebar inline.
-func (a *App) membersDialog(cx *core.Scope) core.Node {
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.rightPopup.Get() == "members" && !a.allowsRightPane() },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open && a.rightPopup.Get() == "members" {
-				a.rightPopup.Set("")
-			}
-		},
-		TitleFunc:        func() string { return locales.MembersTitle(cx) },
-		Width:            uiPt(340),
-		Height:           uiPt(520),
-		MobileFullScreen: true,
-		Body:             a.memberListChildren(cx, true),
-	})
 }
 
 func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {

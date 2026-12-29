@@ -7,7 +7,6 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -28,10 +27,12 @@ type knockTestHooks struct {
 }
 
 func (a *App) openKnockRequestsDialog(roomID id.RoomID) {
-	if roomID == "" || a.knockRoomTarget == nil {
+	if roomID == "" {
 		return
 	}
-	a.knockRoomTarget.Set(roomID)
+	presentPopup(a, "knock-requests", roomID, func(cx *core.Scope, currentRoom func() id.RoomID, _ func()) adwPopupSpec {
+		return a.buildKnockRequestsPopup(cx, currentRoom)
+	})
 }
 
 func (a *App) knockModerationCaps(roomID id.RoomID) matrix.RoomModerationCaps {
@@ -140,16 +141,11 @@ func (a *App) knockRequestsBanner(cx *core.Scope) core.Node {
 	}
 }
 
-// knockRequestsDialog lists the pending requests to join a room, each with
+// buildKnockRequestsPopup lists the pending requests to join a room, each with
 // the buttons the user's power level allows.
-func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
+func (a *App) buildKnockRequestsPopup(cx *core.Scope, currentRoom func() id.RoomID) adwPopupSpec {
 	// answering holds the user whose request is being answered.
 	answering := core.NewSignal[id.UserID](cx, "")
-
-	closePopup := func() {
-		answering.Set("")
-		a.knockRoomTarget.Set("")
-	}
 
 	answer := func(rid id.RoomID, req matrix.KnockRequest, approve bool) {
 		if answering.Get() != "" {
@@ -175,13 +171,7 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 		}()
 	}
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.knockRoomTarget.Get() != "" },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closePopup()
-			}
-		},
+	return adwPopupSpec{
 		TitleFunc:        func() string { return locales.ModKnockRequestsTitle(cx) },
 		Width:            uiPt(460),
 		Height:           uiPt(460),
@@ -191,7 +181,7 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
-						rid := a.knockRoomTarget.Get()
+						rid := currentRoom()
 						if rid == "" {
 							return core.View{}
 						}
@@ -292,5 +282,5 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 				},
 			},
 		},
-	})
+	}
 }

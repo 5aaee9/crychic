@@ -7,7 +7,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -18,56 +17,50 @@ import (
 	"crychic/internal/theme"
 )
 
-// deviceDetailsDialog shows one of the user's signed-in devices.
-func (a *App) deviceDetailsDialog(cx *core.Scope) core.Node {
-	d := a.ownDevices
-	device := core.NewMemo(cx, func() *matrix.OwnDeviceInfo {
-		dev, ok := d.ownDevice(d.detailsID.Get())
-		if !ok {
-			return nil
-		}
-		return &dev
-	})
-	// A finished verification changes some device's trust, so reload the list.
-	verification := a.verificationMemo(cx)
-	wasActive := false
-	cx.Effect(func() {
-		active := verification.Get().Active()
-		if wasActive && !active && d.list.GetUntracked() != nil {
-			cx.Untrack(func() { a.refreshOwnDevices(cx) })
-		}
-		wasActive = active
-	})
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return device.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				d.detailsID.Set("")
+// openDeviceDetailsDialog shows one of the user's signed-in devices.
+func (a *App) openDeviceDetailsDialog(deviceID id.DeviceID) {
+	if deviceID == "" {
+		return
+	}
+	presentPopup(a, "device-details", deviceID, func(cx *core.Scope, currentID func() id.DeviceID, dismiss func()) adwPopupSpec {
+		d := a.ownDevices
+		device := core.NewMemo(cx, func() *matrix.OwnDeviceInfo {
+			dev, ok := d.ownDevice(currentID())
+			if !ok {
+				return nil
 			}
-		},
-		TitleFunc: func() string {
-			if dev := device.Get(); dev != nil {
-				return dev.DisplayName
+			return &dev
+		})
+		cx.Effect(func() {
+			if device.Get() == nil {
+				dismiss()
 			}
-			return ""
-		},
-		Width: uiPt(420),
-		Body: []core.Node{
-			// Rebuild only when another device opens, so a list refresh keeps the name draft.
-			core.Dynamic(func(cx *core.Scope) core.Node {
-				var dev matrix.OwnDeviceInfo
-				var ok bool
-				deviceID := d.detailsID.Get()
-				cx.Untrack(func() { dev, ok = d.ownDevice(deviceID) })
-				if !ok {
-					return nil
+		})
+		return adwPopupSpec{
+			TitleFunc: func() string {
+				if dev := device.Get(); dev != nil {
+					return dev.DisplayName
 				}
-				return core.View{
-					Style:    core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(12), Bottom: uiPt(20)}, Gap: uiPt(14)},
-					Children: a.deviceDetailsGroups(cx, dev),
-				}
-			}),
-		},
+				return ""
+			},
+			Width: uiPt(420),
+			Body: []core.Node{
+				// Rebuild only when another device opens, so a list refresh keeps the name draft.
+				core.Dynamic(func(cx *core.Scope) core.Node {
+					var dev matrix.OwnDeviceInfo
+					var ok bool
+					id := currentID()
+					cx.Untrack(func() { dev, ok = d.ownDevice(id) })
+					if !ok {
+						return nil
+					}
+					return core.View{
+						Style:    core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(12), Bottom: uiPt(20)}, Gap: uiPt(14)},
+						Children: a.deviceDetailsGroups(cx, dev),
+					}
+				}),
+			},
+		}
 	})
 }
 
@@ -152,7 +145,7 @@ func (a *App) deviceDetailsGroups(cx *core.Scope, dev matrix.OwnDeviceInfo) []co
 	var actions []core.Node
 	if canVerifyOwnDevice(dev) {
 		actions = append(actions, a.adwPillButton(cx, func() string { return locales.DeviceVerify(cx) }, adwButtonSuggested, func() {
-			a.ownDevices.detailsID.Set("")
+			a.dismissModal("device-details")
 			svc := a.matrix
 			go func() {
 				if err := a.startDeviceVerification(context.Background(), svc); err != nil {

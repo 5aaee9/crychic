@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
@@ -24,148 +23,146 @@ type sourceListItem struct {
 	Open     func()
 }
 
-// sourceListDialogSpec describes a developer source list popup. T is the
-// dialog target and D is the loaded data the list is built from.
-type sourceListDialogSpec[T any, D any] struct {
+// sourceListSpec describes a developer source list popup. T is the dialog
+// target and D is the loaded data the list is built from.
+type sourceListSpec[T any, D any] struct {
 	TestID string
-	// Target returns the open target, or nil while the dialog is closed.
-	Target func() *T
 	// Title is the popup title for the open target.
-	Title func(*T) string
-	// Close closes the popup.
-	Close func()
+	Title func(*core.Scope, *T) string
 	// Loader prepares the background load for target. Preparing on the UI
 	// goroutine lets callers capture UI-owned values such as the active
 	// service; the returned function runs off the UI goroutine and must not
 	// touch UI state.
 	Loader func(*T) func(context.Context) (*D, error)
 	// Items turns loaded data into rows on the UI goroutine.
-	Items func(*T, *D) []sourceListItem
+	Items func(*core.Scope, *T, *D) []sourceListItem
 	// Empty is the text shown when loaded data has no rows.
-	Empty func(*T) string
+	Empty func(*core.Scope, *T) string
 }
 
-func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialogSpec[T, D]) core.Node {
-	data := core.NewSignal[*D](cx, nil)
-	loadErr := core.NewSignal(cx, "")
-	cx.Effect(func() {
-		target := spec.Target()
-		cx.Untrack(func() {
-			data.Set(nil)
-			loadErr.Set("")
-			if target == nil {
+func presentSourceList[T any, D any](a *App, key string, initial *T, spec sourceListSpec[T, D]) {
+	if initial == nil {
+		return
+	}
+	presentPopupWithLoading(a, key, initial, func(cx *core.Scope, open func() bool, targetFn func() *T, dismiss func()) (adwPopupSpec, loadingOverlaySpec) {
+		data := core.NewSignal[*D](cx, nil)
+		loadErr := core.NewSignal(cx, "")
+		cx.Effect(func() {
+			if !open() {
 				return
 			}
-			load := spec.Loader(target)
-			go func() {
-				loaded, err := load(context.Background())
-				cx.Post(func() {
-					if spec.Target() != target {
-						return
-					}
-					if err != nil {
-						loadErr.Set(a.inlineMatrixError(locales.For(cx), err))
-						return
-					}
-					data.Set(loaded)
-				})
-			}()
+			target := targetFn()
+			cx.Untrack(func() {
+				data.Set(nil)
+				loadErr.Set("")
+				if target == nil {
+					return
+				}
+				load := spec.Loader(target)
+				go func() {
+					loaded, err := load(context.Background())
+					cx.Post(func() {
+						if !core.Untracked(cx, open) || core.Untracked(cx, targetFn) != target {
+							return
+						}
+						if err != nil {
+							loadErr.Set(a.inlineMatrixError(locales.For(cx), err))
+							return
+						}
+						data.Set(loaded)
+					})
+				}()
+			})
 		})
-	})
-	items := core.NewMemoFunc(cx, func() []sourceListItem {
-		target := spec.Target()
-		loaded := data.Get()
-		if target == nil || loaded == nil {
-			return nil
-		}
-		return spec.Items(target, loaded)
-	}, nil)
-	itemAt := func(i int) (sourceListItem, bool) {
-		list := items.Get()
-		if i < 0 || i >= len(list) {
-			return sourceListItem{}, false
-		}
-		return list[i], true
-	}
-	testID := spec.TestID
-	if testID == "" {
-		testID = "source-list"
-	}
-	loading := func() bool { return spec.Target() != nil && data.Get() == nil && loadErr.Get() == "" }
-	popup := a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return spec.Target() != nil && !loading() },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				spec.Close()
+		items := core.NewMemoFunc(cx, func() []sourceListItem {
+			target := targetFn()
+			loaded := data.Get()
+			if target == nil || loaded == nil {
+				return nil
 			}
-		},
-		TitleFunc: func() string {
-			if target := spec.Target(); target != nil {
-				return spec.Title(target)
+			return spec.Items(cx, target, loaded)
+		}, nil)
+		itemAt := func(i int) (sourceListItem, bool) {
+			list := items.Get()
+			if i < 0 || i >= len(list) {
+				return sourceListItem{}, false
 			}
-			return ""
-		},
-		Width:  uiPt(480),
-		Height: uiPt(560),
-		Body: []core.Node{
-			core.Show{
-				When: func() bool { return data.Get() != nil && len(items.Get()) > 0 },
-				Then: func(cx *core.Scope) core.Node {
-					return core.List{
-						TestID:        testID,
-						Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(uiPt(10), uiPt(8))},
-						EstimatedSize: uiPt(48),
-						Count:         func() int { return len(items.Get()) },
-						Key: func(i int) any {
-							if it, ok := itemAt(i); ok {
-								return it.Key
-							}
-							return i
-						},
-						Row: func(_ *core.Scope, row core.ListRow) core.Node {
-							item := func() sourceListItem {
-								it, _ := itemAt(row.Index())
-								return it
-							}
-							return a.sourceListRow(item)
-						},
-					}
-				},
-				Else: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
-						Children: []core.Node{
-							core.Show{
-								When: func() bool { return loadErr.Get() != "" },
-								Then: func(cx *core.Scope) core.Node {
-									return core.Text{
-										ContentFunc: loadErr.Get,
-										Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorDanger},
-									}
-								},
-								Else: func(cx *core.Scope) core.Node {
-									return core.Text{
-										ContentFunc: func() string {
-											if target := spec.Target(); target != nil && spec.Empty != nil {
-												return spec.Empty(target)
-											}
-											return ""
-										},
-										Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
-									}
+			return list[i], true
+		}
+		testID := spec.TestID
+		if testID == "" {
+			testID = "source-list"
+		}
+		loading := func() bool { return open() && targetFn() != nil && data.Get() == nil && loadErr.Get() == "" }
+		popup := adwPopupSpec{
+			TitleFunc: func() string {
+				if target := targetFn(); target != nil {
+					return spec.Title(cx, target)
+				}
+				return ""
+			},
+			Width:  uiPt(480),
+			Height: uiPt(560),
+			Body: []core.Node{
+				core.Show{
+					When: func() bool { return data.Get() != nil && len(items.Get()) > 0 },
+					Then: func(cx *core.Scope) core.Node {
+						return core.List{
+							TestID:        testID,
+							Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(uiPt(10), uiPt(8))},
+							EstimatedSize: uiPt(48),
+							Count:         func() int { return len(items.Get()) },
+							Key: func(i int) any {
+								if it, ok := itemAt(i); ok {
+									return it.Key
+								}
+								return i
+							},
+							Row: func(_ *core.Scope, row core.ListRow) core.Node {
+								item := func() sourceListItem {
+									it, _ := itemAt(row.Index())
+									return it
+								}
+								return a.sourceListRow(item)
+							},
+						}
+					},
+					Else: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
+							Children: []core.Node{
+								core.Show{
+									When: func() bool { return loadErr.Get() != "" },
+									Then: func(cx *core.Scope) core.Node {
+										return core.Text{
+											ContentFunc: loadErr.Get,
+											Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorDanger},
+										}
+									},
+									Else: func(cx *core.Scope) core.Node {
+										return core.Text{
+											ContentFunc: func() string {
+												if target := targetFn(); target != nil && spec.Empty != nil {
+													return spec.Empty(cx, target)
+												}
+												return ""
+											},
+											Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
+										}
+									},
 								},
 							},
-						},
-					}
+						}
+					},
 				},
 			},
-		},
-	})
-	return a.modalWithLoading(cx, popup, loadingOverlaySpec{
-		When:     loading,
-		Label:    func() string { return locales.ModalLoading(cx) },
-		OnCancel: spec.Close,
-		TestID:   testID + "-loading",
+		}
+		return popup, loadingOverlaySpec{
+			When:     loading,
+			Label:    func() string { return locales.ModalLoading(cx) },
+			OnCancel: dismiss,
+			TestID:   testID + "-loading",
+		}
 	})
 }
 

@@ -63,7 +63,7 @@ func (a *App) openCreatePoll(cs *composerState) {
 	if !a.canCreatePoll(cs) {
 		return
 	}
-	a.createPollTarget.Set(&createPollRequest{cs: cs, room: a.selectedRoom.Get()})
+	a.openCreatePollDialog(&createPollRequest{cs: cs, room: a.selectedRoom.Get()})
 }
 
 // attachMenu renders the composer's "+" menu button for uploading files or
@@ -104,208 +104,212 @@ func (a *App) attachMenu(cx *core.Scope, cs *composerState, button core.Node) co
 	)
 }
 
-func (a *App) createPollDialog(cx *core.Scope) core.Node {
-	question := core.NewSignal(cx, "")
-	answers := core.NewSignalFunc[[]pollAnswerField](cx, nil, slices.Equal)
-	nextKey := 0
-	disclosed := core.NewSignal(cx, true)
-	several := core.NewSignal(cx, false)
-	busy := core.NewSignal(cx, false)
-	errText := core.NewSignal(cx, "")
+func (a *App) openCreatePollDialog(initial *createPollRequest) {
+	if initial == nil {
+		return
+	}
+	presentPopup(a, "create-poll", initial, func(cx *core.Scope, current func() *createPollRequest, dismiss func()) adwPopupSpec {
+		question := core.NewSignal(cx, "")
+		answers := core.NewSignalFunc[[]pollAnswerField](cx, nil, slices.Equal)
+		nextKey := 0
+		disclosed := core.NewSignal(cx, true)
+		several := core.NewSignal(cx, false)
+		busy := core.NewSignal(cx, false)
+		errText := core.NewSignal(cx, "")
 
-	newAnswer := func() pollAnswerField {
-		nextKey++
-		return pollAnswerField{key: nextKey, text: core.NewSignal(cx, "")}
-	}
-	// Each opening starts from an empty poll with two answers.
-	cx.Effect(func() {
-		if a.createPollTarget.Get() == nil {
-			return
+		newAnswer := func() pollAnswerField {
+			nextKey++
+			return pollAnswerField{key: nextKey, text: core.NewSignal(cx, "")}
 		}
-		cx.Untrack(func() {
-			question.Set("")
-			answers.Set([]pollAnswerField{newAnswer(), newAnswer()})
-			disclosed.Set(true)
-			several.Set(false)
-			busy.Set(false)
-			errText.Set("")
-		})
-	})
-
-	draft := func() matrix.PollDraft {
-		d := matrix.PollDraft{Question: question.Get(), Disclosed: disclosed.Get(), MaxSelections: 1}
-		for _, f := range answers.Get() {
-			d.Answers = append(d.Answers, f.text.Get())
-		}
-		if several.Get() {
-			d.MaxSelections = len(d.Answers)
-		}
-		return d
-	}
-	ready := func() bool {
-		_, ok := draft().Clean()
-		return ok && !busy.Get()
-	}
-	closeDialog := func() {
-		if !busy.Get() {
-			a.createPollTarget.Set(nil)
-		}
-	}
-	confirm := func() {
-		req := a.createPollTarget.Get()
-		if req == nil || !ready() {
-			return
-		}
-		d := draft()
-		reply := req.cs.replyTo.Get()
-		rel := req.cs.relation(reply)
-		busy.Set(true)
-		errText.Set("")
-		svc := a.matrix
-		go func() {
-			err := a.sendPoll(context.Background(), svc, req.room, d, rel)
-			cx.Post(func() {
+		// Each opening starts from an empty poll with two answers.
+		cx.Effect(func() {
+			if current() == nil {
+				return
+			}
+			cx.Untrack(func() {
+				question.Set("")
+				answers.Set([]pollAnswerField{newAnswer(), newAnswer()})
+				disclosed.Set(true)
+				several.Set(false)
 				busy.Set(false)
-				if err != nil {
-					errText.Set(locales.PollCreateFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
-					return
-				}
-				a.createPollTarget.Set(nil)
-				if req.cs.replyTo.Get() == reply {
-					req.cs.replyTo.Set(nil)
-				}
+				errText.Set("")
 			})
-		}()
-	}
-	removeAnswer := func(key int) {
-		answers.Set(slices.DeleteFunc(slices.Clone(answers.Get()), func(f pollAnswerField) bool { return f.key == key }))
-	}
+		})
 
-	hairline := func() core.Node {
-		return core.View{Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline}}
-	}
-	answerRow := func(cx *core.Scope, item func() pollAnswerField, index func() int) core.Node {
-		remove := core.Show{
-			When: func() bool { return len(answers.Get()) > matrix.MinPollAnswers },
-			Then: func(cx *core.Scope) core.Node {
-				label := func() string { return locales.PollRemoveAnswer(cx, strconv.Itoa(index()+1)) }
-				return core.View{
-					TestID:    "poll-remove-answer",
-					Role:      core.RoleButton,
-					LabelFunc: label,
-					Tooltip:   a.tooltipFunc(label),
-					OnPress:   func(core.PressEvent) { removeAnswer(item().key) },
-					Style: core.Style{
-						Width:          core.Pt(uiPt(30)),
-						Height:         core.Pt(uiPt(30)),
-						CornerRadius:   uiPt(7),
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: theme.ColorActive},
-					},
-					Children: []core.Node{
-						core.Icon{
-							SVG:   lucide.X(),
-							Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextMuted},
-						},
-					},
-				}
-			},
+		draft := func() matrix.PollDraft {
+			d := matrix.PollDraft{Question: question.Get(), Disclosed: disclosed.Get(), MaxSelections: 1}
+			for _, f := range answers.Get() {
+				d.Answers = append(d.Answers, f.text.Get())
+			}
+			if several.Get() {
+				d.MaxSelections = len(d.Answers)
+			}
+			return d
 		}
-		return core.View{
-			Children: []core.Node{
-				core.Show{When: func() bool { return index() > 0 }, Then: func(*core.Scope) core.Node { return hairline() }},
-				a.adwEntryRowWithSuffixFunc(cx,
-					func() string { return locales.PollAnswerNumber(cx, strconv.Itoa(index()+1)) },
-					nil, item().text, false, func() {}, remove),
-			},
+		ready := func() bool {
+			_, ok := draft().Clean()
+			return ok && !busy.Get()
 		}
-	}
-	addAnswer := core.Show{
-		When: func() bool { return len(answers.Get()) < matrix.MaxPollAnswers },
-		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				Children: []core.Node{
-					hairline(),
-					a.adwActionRowWithPrefixFunc(cx,
-						core.Icon{
-							SVG:   lucide.Plus(),
-							Style: core.Style{FontSize: uiPt(16), Color: theme.ColorText},
+		closeDialog := func() {
+			if !busy.Get() {
+				dismiss()
+			}
+		}
+		confirm := func() {
+			req := current()
+			if req == nil || !ready() {
+				return
+			}
+			d := draft()
+			reply := req.cs.replyTo.Get()
+			rel := req.cs.relation(reply)
+			busy.Set(true)
+			errText.Set("")
+			svc := a.matrix
+			go func() {
+				err := a.sendPoll(context.Background(), svc, req.room, d, rel)
+				cx.Post(func() {
+					busy.Set(false)
+					if err != nil {
+						errText.Set(locales.PollCreateFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
+						return
+					}
+					dismiss()
+					if req.cs.replyTo.Get() == reply {
+						req.cs.replyTo.Set(nil)
+					}
+				})
+			}()
+		}
+		removeAnswer := func(key int) {
+			answers.Set(slices.DeleteFunc(slices.Clone(answers.Get()), func(f pollAnswerField) bool { return f.key == key }))
+		}
+
+		hairline := func() core.Node {
+			return core.View{Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline}}
+		}
+		answerRow := func(cx *core.Scope, item func() pollAnswerField, index func() int) core.Node {
+			remove := core.Show{
+				When: func() bool { return len(answers.Get()) > matrix.MinPollAnswers },
+				Then: func(cx *core.Scope) core.Node {
+					label := func() string { return locales.PollRemoveAnswer(cx, strconv.Itoa(index()+1)) }
+					return core.View{
+						TestID:    "poll-remove-answer",
+						Role:      core.RoleButton,
+						LabelFunc: label,
+						Tooltip:   a.tooltipFunc(label),
+						OnPress:   func(core.PressEvent) { removeAnswer(item().key) },
+						Style: core.Style{
+							Width:          core.Pt(uiPt(30)),
+							Height:         core.Pt(uiPt(30)),
+							CornerRadius:   uiPt(7),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Cursor:         core.CursorPointer,
+							Hover:          &core.Style{Background: theme.ColorActive},
 						},
-						func() string { return locales.PollAddAnswer(cx) }, nil, nil,
-						func() { answers.Set(append(slices.Clone(answers.Get()), newAnswer())) }),
+						Children: []core.Node{
+							core.Icon{
+								SVG:   lucide.X(),
+								Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextMuted},
+							},
+						},
+					}
 				},
 			}
-		},
-	}
-
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.createPollTarget.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
-			}
-		},
-		TitleFunc:        func() string { return locales.PollCreate(cx) },
-		Width:            uiPt(440),
-		Height:           uiPt(560),
-		MobileFullScreen: true,
-		Body: []core.Node{
-			core.Scroll{
-				TestID: "create-poll",
-				Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+			return core.View{
 				Children: []core.Node{
-					core.View{
-						Style: core.Style{Direction: core.Column, Padding: core.All(uiPt(16)), Gap: uiPt(18)},
-						Children: []core.Node{
-							a.adwBoxedList(cx,
-								a.adwEntryRowFunc(cx, func() string { return locales.PollQuestion(cx) }, nil, question, false, func() {}),
-							),
-							core.View{
-								Style: core.Style{Gap: uiPt(6)},
-								Children: []core.Node{
-									core.Text{
-										ContentFunc: func() string { return locales.PollAnswers(cx) },
-										Style:       core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightBold, Color: theme.ColorText, Margin: core.Edges{Left: uiPt(2), Bottom: uiPt(2)}},
-									},
-									core.View{
-										Style: core.Style{Background: theme.ColorCard, CornerRadius: uiPt(12), BorderWidth: 1, BorderColor: theme.ColorBorder, Overflow: core.Hidden},
-										Children: []core.Node{
-											core.Each(answers.Get, func(f pollAnswerField) int { return f.key }, answerRow),
-											addAnswer,
+					core.Show{When: func() bool { return index() > 0 }, Then: func(*core.Scope) core.Node { return hairline() }},
+					a.adwEntryRowWithSuffixFunc(cx,
+						func() string { return locales.PollAnswerNumber(cx, strconv.Itoa(index()+1)) },
+						nil, item().text, false, func() {}, remove),
+				},
+			}
+		}
+		addAnswer := core.Show{
+			When: func() bool { return len(answers.Get()) < matrix.MaxPollAnswers },
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{
+					Children: []core.Node{
+						hairline(),
+						a.adwActionRowWithPrefixFunc(cx,
+							core.Icon{
+								SVG:   lucide.Plus(),
+								Style: core.Style{FontSize: uiPt(16), Color: theme.ColorText},
+							},
+							func() string { return locales.PollAddAnswer(cx) }, nil, nil,
+							func() { answers.Set(append(slices.Clone(answers.Get()), newAnswer())) }),
+					},
+				}
+			},
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closeDialog()
+				}
+			},
+			TitleFunc:        func() string { return locales.PollCreate(cx) },
+			Width:            uiPt(440),
+			Height:           uiPt(560),
+			MobileFullScreen: true,
+			Body: []core.Node{
+				core.Scroll{
+					TestID: "create-poll",
+					Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{Direction: core.Column, Padding: core.All(uiPt(16)), Gap: uiPt(18)},
+							Children: []core.Node{
+								a.adwBoxedList(cx,
+									a.adwEntryRowFunc(cx, func() string { return locales.PollQuestion(cx) }, nil, question, false, func() {}),
+								),
+								core.View{
+									Style: core.Style{Gap: uiPt(6)},
+									Children: []core.Node{
+										core.Text{
+											ContentFunc: func() string { return locales.PollAnswers(cx) },
+											Style:       core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightBold, Color: theme.ColorText, Margin: core.Edges{Left: uiPt(2), Bottom: uiPt(2)}},
+										},
+										core.View{
+											Style: core.Style{Background: theme.ColorCard, CornerRadius: uiPt(12), BorderWidth: 1, BorderColor: theme.ColorBorder, Overflow: core.Hidden},
+											Children: []core.Node{
+												core.Each(answers.Get, func(f pollAnswerField) int { return f.key }, answerRow),
+												addAnswer,
+											},
 										},
 									},
 								},
-							},
-							a.adwBoxedList(cx,
-								a.adwSwitchRowFunc(cx,
-									func() string { return locales.PollShowResults(cx) },
-									func() string { return locales.PollShowResultsDesc(cx) },
-									disclosed.Get, nil, disclosed.Set),
-								a.adwSwitchRowFunc(cx,
-									func() string { return locales.PollSeveralAnswers(cx) },
-									nil,
-									several.Get, nil, several.Set),
-							),
-							core.Show{
-								When: func() bool { return errText.Get() != "" },
-								Then: func(cx *core.Scope) core.Node {
-									return core.Text{
-										ContentFunc: errText.Get,
-										Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorDanger},
-									}
+								a.adwBoxedList(cx,
+									a.adwSwitchRowFunc(cx,
+										func() string { return locales.PollShowResults(cx) },
+										func() string { return locales.PollShowResultsDesc(cx) },
+										disclosed.Get, nil, disclosed.Set),
+									a.adwSwitchRowFunc(cx,
+										func() string { return locales.PollSeveralAnswers(cx) },
+										nil,
+										several.Get, nil, several.Set),
+								),
+								core.Show{
+									When: func() bool { return errText.Get() != "" },
+									Then: func(cx *core.Scope) core.Node {
+										return core.Text{
+											ContentFunc: errText.Get,
+											Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorDanger},
+										}
+									},
 								},
 							},
 						},
 					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			withTestID(a.adwCompactButtonDisabled(cx, func() string { return locales.PollCreateButton(cx) }, adwButtonSuggested,
-				func() bool { return !ready() }, confirm), "create-poll-confirm"),
-		},
+			Footer: []core.Node{
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+				withTestID(a.adwCompactButtonDisabled(cx, func() string { return locales.PollCreateButton(cx) }, adwButtonSuggested,
+					func() bool { return !ready() }, confirm), "create-poll-confirm"),
+			},
+		}
 	})
 }

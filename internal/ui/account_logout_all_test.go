@@ -29,13 +29,13 @@ func TestAccountLogoutAll(t *testing.T) {
 	app.Press("id:account-logout-all-confirm")
 	waitUntil(t, app, "first attempt done", func() bool { return calls == 1 })
 	app.Settle()
-	if !a.logoutAllOpen.GetUntracked() {
+	if !a.hasModal("logout-all") {
 		t.Fatal("a failed attempt should keep the dialog open")
 	}
 
 	app.Press("id:account-logout-all-confirm")
 	waitUntil(t, app, "signed out", func() bool { return a.toastText.GetUntracked() == "Logged out" })
-	if a.logoutAllOpen.GetUntracked() || a.settingsOpen.GetUntracked() {
+	if a.hasModal("logout-all") || a.settingsOpen.GetUntracked() {
 		t.Fatal("the dialog and settings should close")
 	}
 	if calls != 2 {

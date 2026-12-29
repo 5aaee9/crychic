@@ -85,14 +85,14 @@ func TestCreatePollSendsDraft(t *testing.T) {
 	waitUntil(t, app, "error", func() bool {
 		return app.Exists("text:Failed to create the poll: A poll needs a question and at least two answers")
 	})
-	if a.createPollTarget.Get() == nil {
+	if !a.hasModal("create-poll") {
 		t.Fatal("a failed poll closed the dialog")
 	}
 
 	app.Press(createButton)
 	<-calls
 	results <- nil
-	waitUntil(t, app, "dialog closed", func() bool { return a.createPollTarget.Get() == nil })
+	waitUntil(t, app, "dialog closed", func() bool { return !a.hasModal("create-poll") })
 	if a.composer.replyTo.Get() != nil {
 		t.Fatal("the reply stayed after the poll went out")
 	}

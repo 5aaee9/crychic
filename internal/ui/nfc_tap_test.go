@@ -55,8 +55,8 @@ func TestNFCTapOpensDialogAndUserCard(t *testing.T) {
 	})
 	app.Settle()
 
-	if a.nfcTapOpen.Get() {
-		t.Fatal("nfcTapOpen should close after a successful tap")
+	if a.hasModal("nfc-tap") {
+		t.Fatal("nfc-tap modal should close after a successful tap")
 	}
 	if got := a.userDetailsID.Get(); got != id.UserID("@bob:example.org") {
 		t.Fatalf("userDetailsID = %q, want @bob:example.org", got)
@@ -84,8 +84,8 @@ func TestNFCTapSameAccountShowsToastWithoutOpeningCard(t *testing.T) {
 	})
 	app.Settle()
 
-	if a.nfcTapOpen.Get() {
-		t.Fatal("nfcTapOpen should close after tapping same account")
+	if a.hasModal("nfc-tap") {
+		t.Fatal("nfc-tap modal should close after tapping same account")
 	}
 	if got := a.userDetailsID.Get(); got != "" {
 		t.Fatalf("userDetailsID = %q, want empty on same-account tap", got)

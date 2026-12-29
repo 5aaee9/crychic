@@ -119,9 +119,7 @@ func (a *App) initCalls(cx *core.Scope) {
 		a.callStageHeightCustom.Set(false)
 		if !s.active {
 			clock.Cancel()
-			if a.callStatsOpen != nil {
-				a.callStatsOpen.Set(false)
-			}
+			a.dismissModal("call-stats")
 			return
 		}
 		a.yieldVoiceToCall()

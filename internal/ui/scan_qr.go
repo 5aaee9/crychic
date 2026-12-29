@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"context"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
@@ -65,7 +64,7 @@ func (a *App) openScannedText(cx *core.Scope, text string) {
 	target, ok := parsePaletteTarget(text)
 	switch {
 	case !ok:
-		a.scannedText.Set(text)
+		a.showScannedText(text)
 	case target.user != "":
 		a.openUserDetails(cx, target.user, "")
 	default:
@@ -73,46 +72,44 @@ func (a *App) openScannedText(cx *core.Scope, text string) {
 	}
 }
 
-// scannedTextDialog shows a scanned code that names no Matrix user or room,
+// showScannedText presents a scanned code that names no Matrix user or room,
 // for the user to read or copy.
-func (a *App) scannedTextDialog(cx *core.Scope) core.Node {
-	closeDialog := func() { a.scannedText.Set("") }
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.scannedText.Get() != "" },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
-			}
-		},
-		TitleFunc: func() string { return locales.ScanQRNotMatrix(cx) },
-		Width:     uiPt(360),
-		Body: []core.Node{
-			core.Scroll{
-				Style: core.Style{MaxHeight: core.Pt(uiPt(240)), Padding: core.All(uiPt(16))},
-				Children: []core.Node{
-					core.Text{
-						TestID:      "scanned-text",
-						ContentFunc: a.scannedText.Get,
-						Selectable:  core.SelectableOn,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontFamily: a.effectiveMonoFontFamily(),
-								FontSize:   uiPt(12.5),
-								Color:      a.roles().Text,
-							}
+func (a *App) showScannedText(initial string) {
+	if initial == "" {
+		return
+	}
+	presentPopup(a, "scanned-text", initial, func(cx *core.Scope, text func() string, dismiss func()) adwPopupSpec {
+		return adwPopupSpec{
+			TitleFunc: func() string { return locales.ScanQRNotMatrix(cx) },
+			Width:     uiPt(360),
+			Body: []core.Node{
+				core.Scroll{
+					Style: core.Style{MaxHeight: core.Pt(uiPt(240)), Padding: core.All(uiPt(16))},
+					Children: []core.Node{
+						core.Text{
+							TestID:      "scanned-text",
+							ContentFunc: text,
+							Selectable:  core.SelectableOn,
+							StyleFunc: func() core.Style {
+								return core.Style{
+									FontFamily: a.effectiveMonoFontFamily(),
+									FontSize:   uiPt(12.5),
+									Color:      a.roles().Text,
+								}
+							},
 						},
 					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			withTestID(a.adwCompactButton(cx, func() string { return locales.MsgCopyText(cx) }, adwButtonRegular, func() {
-				if text := a.scannedText.Get(); text != "" {
-					cx.SetClipboard(text)
-					a.showToast(locales.MsgCopied(cx))
-				}
-			}), "scanned-text-copy"),
-			withTestID(a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonSuggested, closeDialog), "scanned-text-close"),
-		},
+			Footer: []core.Node{
+				withTestID(a.adwCompactButton(cx, func() string { return locales.MsgCopyText(cx) }, adwButtonRegular, func() {
+					if t := text(); t != "" {
+						cx.SetClipboard(t)
+						a.showToast(locales.MsgCopied(cx))
+					}
+				}), "scanned-text-copy"),
+				withTestID(a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonSuggested, dismiss), "scanned-text-close"),
+			},
+		}
 	})
 }

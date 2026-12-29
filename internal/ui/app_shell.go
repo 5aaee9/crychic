@@ -192,11 +192,11 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 	if a.detailsRoom != nil && a.detailsRoom.GetUntracked() == rid {
 		a.detailsRoom.Set("")
 	}
-	if a.leaveRoomTarget != nil && a.leaveRoomTarget.GetUntracked() == rid {
-		a.leaveRoomTarget.Set("")
+	if cur, ok := modalPayload[id.RoomID](a, "leave-room"); ok && cur == rid {
+		a.dismissModal("leave-room")
 	}
-	if a.forgetRoomTarget != nil && a.forgetRoomTarget.GetUntracked() == rid {
-		a.forgetRoomTarget.Set("")
+	if cur, ok := modalPayload[id.RoomID](a, "forget-room"); ok && cur == rid {
+		a.dismissModal("forget-room")
 	}
 }
 

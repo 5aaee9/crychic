@@ -21,7 +21,23 @@ type roomAccountDataSourceTarget struct {
 }
 
 func (a *App) openRoomAccountDataSource(roomID id.RoomID) {
-	a.roomAccountDataTarget.Set(&roomAccountDataSourceTarget{RoomID: roomID})
+	presentSourceList(a, "room-account-data-source", &roomAccountDataSourceTarget{RoomID: roomID}, sourceListSpec[roomAccountDataSourceTarget, matrix.AccountDataSource]{
+		TestID: "room-account-data-source-list",
+		Title:  func(cx *core.Scope, _ *roomAccountDataSourceTarget) string { return locales.DetailsRoomAccountData(cx) },
+		Loader: func(target *roomAccountDataSourceTarget) func(context.Context) (*matrix.AccountDataSource, error) {
+			svc := a.matrix
+			rid := target.RoomID
+			return func(ctx context.Context) (*matrix.AccountDataSource, error) {
+				return a.getRoomAccountDataSource(ctx, svc, rid)
+			}
+		},
+		Items: func(_ *core.Scope, _ *roomAccountDataSourceTarget, src *matrix.AccountDataSource) []sourceListItem {
+			return a.accountDataSourceItems(src)
+		},
+		Empty: func(cx *core.Scope, _ *roomAccountDataSourceTarget) string {
+			return locales.DetailsRoomAccountDataNone(cx)
+		},
+	})
 }
 
 func (a *App) getRoomAccountDataSource(ctx context.Context, svc *matrix.Service, roomID id.RoomID) (*matrix.AccountDataSource, error) {
@@ -32,24 +48,4 @@ func (a *App) getRoomAccountDataSource(ctx context.Context, svc *matrix.Service,
 		return nil, mxerr.ErrClientUnavailable
 	}
 	return svc.GetRoomAccountDataSource(ctx, roomID)
-}
-
-func (a *App) roomAccountDataSourceDialog(cx *core.Scope) core.Node {
-	return sourceListDialog(a, cx, sourceListDialogSpec[roomAccountDataSourceTarget, matrix.AccountDataSource]{
-		TestID: "room-account-data-source-list",
-		Target: a.roomAccountDataTarget.Get,
-		Title:  func(*roomAccountDataSourceTarget) string { return locales.DetailsRoomAccountData(cx) },
-		Close:  func() { a.roomAccountDataTarget.Set(nil) },
-		Loader: func(target *roomAccountDataSourceTarget) func(context.Context) (*matrix.AccountDataSource, error) {
-			svc := a.matrix
-			roomID := target.RoomID
-			return func(ctx context.Context) (*matrix.AccountDataSource, error) {
-				return a.getRoomAccountDataSource(ctx, svc, roomID)
-			}
-		},
-		Items: func(_ *roomAccountDataSourceTarget, src *matrix.AccountDataSource) []sourceListItem {
-			return a.accountDataSourceItems(src)
-		},
-		Empty: func(*roomAccountDataSourceTarget) string { return locales.DetailsRoomAccountDataNone(cx) },
-	})
 }

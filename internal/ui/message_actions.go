@@ -306,7 +306,7 @@ func (a *App) startDeleteMessage(m *state.Message) {
 		return
 	}
 	cp := *m
-	a.deleteTarget.Set(&cp)
+	a.openDeleteMessage(&cp)
 }
 
 // messageOp names one in-flight change to a message: a pin, a resend, or a

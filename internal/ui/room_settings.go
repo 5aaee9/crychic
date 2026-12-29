@@ -884,7 +884,7 @@ func (a *App) buildRoomSettingsSections(
 			}
 			res.upgradeButton = withTestID(
 				a.adwCompactButton(cx, func() string { return locales.RoomSettingsUpgradeTo(cx, string(targetVersion)) }, adwButtonRegular, func() {
-					a.roomUpgradeTarget.Set(req)
+					a.openRoomUpgrade(req)
 				}),
 				"room-upgrade-open",
 			)
@@ -894,112 +894,115 @@ func (a *App) buildRoomSettingsSections(
 	return res
 }
 
-// roomUpgradeDialog confirms an irreversible Matrix room/space version upgrade.
-func (a *App) roomUpgradeDialog(cx *core.Scope) core.Node {
-	busy := core.NewSignal(cx, false)
-	errText := core.NewSignal(cx, "")
-
-	cx.Effect(func() {
-		_ = a.roomUpgradeTarget.Get()
-		errText.Set("")
-	})
-
-	closeDialog := func() {
-		if busy.Get() {
-			return
-		}
-		a.roomUpgradeTarget.Set(nil)
-		errText.Set("")
+// openRoomUpgrade confirms an irreversible Matrix room/space version upgrade.
+func (a *App) openRoomUpgrade(initial *roomUpgradeRequest) {
+	if initial == nil || initial.roomID == "" {
+		return
 	}
+	presentPopup(a, "room-upgrade", initial, func(cx *core.Scope, target func() *roomUpgradeRequest, dismiss func()) adwPopupSpec {
+		busy := core.NewSignal(cx, false)
+		errText := core.NewSignal(cx, "")
 
-	confirm := func() {
-		if busy.Get() {
-			return
-		}
-		req := a.roomUpgradeTarget.Get()
-		if req == nil || req.roomID == "" {
-			return
-		}
-		var run func(context.Context, id.RoomID, id.RoomVersion) (id.RoomID, error)
-		switch {
-		case a.roomSettingsHooks != nil && a.roomSettingsHooks.upgradeRoomVersion != nil:
-			run = a.roomSettingsHooks.upgradeRoomVersion
-		case a.matrix != nil:
-			run = a.matrix.UpgradeRoomVersion
-		default:
-			a.roomUpgradeTarget.Set(nil)
-			return
-		}
-		busy.Set(true)
-		errText.Set("")
-		go func() {
-			newRoomID, err := run(context.Background(), req.roomID, req.targetVersion)
-			cx.Post(func() {
-				busy.Set(false)
-				if err != nil {
-					errText.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				a.roomUpgradeTarget.Set(nil)
-				a.detailsRoom.Set("")
-				a.showToast(locales.RoomSettingsUpgradedTo(cx, string(req.targetVersion)))
-				if newRoomID != "" {
-					a.navigateRoom(newRoomID)
-				}
-			})
-		}()
-	}
+		cx.Effect(func() {
+			_ = target()
+			errText.Set("")
+		})
 
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.roomUpgradeTarget.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				closeDialog()
+		closeDialog := func() {
+			if busy.Get() {
+				return
 			}
-		},
-		TitleFunc: func() string {
-			req := a.roomUpgradeTarget.Get()
-			if req == nil {
-				return ""
+			dismiss()
+		}
+
+		confirm := func() {
+			if busy.Get() {
+				return
 			}
-			if req.isSpace {
-				return locales.RoomSettingsUpgradeSpaceTitle(cx, string(req.targetVersion))
+			req := target()
+			if req == nil || req.roomID == "" {
+				return
 			}
-			return locales.RoomSettingsUpgradeRoomTitle(cx, string(req.targetVersion))
-		},
-		Width: uiPt(400),
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-				Children: []core.Node{
-					a.adwDialogNotice(
-						"room-upgrade-warning",
-						lucide.TriangleAlert,
-						nil,
-						func() string {
-							req := a.roomUpgradeTarget.Get()
-							if req == nil {
-								return ""
-							}
-							if req.isSpace {
-								return locales.RoomSettingsUpgradeSpaceWarning(cx, string(req.targetVersion))
-							}
-							return locales.RoomSettingsUpgradeRoomWarning(cx, string(req.targetVersion))
-						},
-					),
-					a.inlineError(errText),
+			var run func(context.Context, id.RoomID, id.RoomVersion) (id.RoomID, error)
+			switch {
+			case a.roomSettingsHooks != nil && a.roomSettingsHooks.upgradeRoomVersion != nil:
+				run = a.roomSettingsHooks.upgradeRoomVersion
+			case a.matrix != nil:
+				run = a.matrix.UpgradeRoomVersion
+			default:
+				dismiss()
+				return
+			}
+			busy.Set(true)
+			errText.Set("")
+			go func() {
+				newRoomID, err := run(context.Background(), req.roomID, req.targetVersion)
+				cx.Post(func() {
+					busy.Set(false)
+					if err != nil {
+						errText.Set(a.inlineMatrixError(locales.For(cx), err))
+						return
+					}
+					dismiss()
+					a.detailsRoom.Set("")
+					a.showToast(locales.RoomSettingsUpgradedTo(cx, string(req.targetVersion)))
+					if newRoomID != "" {
+						a.navigateRoom(newRoomID)
+					}
+				})
+			}()
+		}
+
+		return adwPopupSpec{
+			OnOpenChange: func(open bool, _ base.Reason) {
+				if !open {
+					closeDialog()
+				}
+			},
+			TitleFunc: func() string {
+				req := target()
+				if req == nil {
+					return ""
+				}
+				if req.isSpace {
+					return locales.RoomSettingsUpgradeSpaceTitle(cx, string(req.targetVersion))
+				}
+				return locales.RoomSettingsUpgradeRoomTitle(cx, string(req.targetVersion))
+			},
+			Width: uiPt(400),
+			Body: []core.Node{
+				core.View{
+					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
+					Children: []core.Node{
+						a.adwDialogNotice(
+							"room-upgrade-warning",
+							lucide.TriangleAlert,
+							nil,
+							func() string {
+								req := target()
+								if req == nil {
+									return ""
+								}
+								if req.isSpace {
+									return locales.RoomSettingsUpgradeSpaceWarning(cx, string(req.targetVersion))
+								}
+								return locales.RoomSettingsUpgradeRoomWarning(cx, string(req.targetVersion))
+							},
+						),
+						a.inlineError(errText),
+					},
 				},
 			},
-		},
-		Footer: []core.Node{
-			withTestID(
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				"room-upgrade-cancel",
-			),
-			withTestID(
-				a.adwCompactButtonBusy(cx, func() string { return locales.RoomSettingsUpgradeConfirm(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
-				"room-upgrade-confirm",
-			),
-		},
+			Footer: []core.Node{
+				withTestID(
+					a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+					"room-upgrade-cancel",
+				),
+				withTestID(
+					a.adwCompactButtonBusy(cx, func() string { return locales.RoomSettingsUpgradeConfirm(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
+					"room-upgrade-confirm",
+				),
+			},
+		}
 	})
 }

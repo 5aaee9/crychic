@@ -297,7 +297,7 @@ func TestVerifyDeviceScansTheirCode(t *testing.T) {
 	if len(app.Scans) != 1 {
 		t.Fatalf("scans = %d, want 1", len(app.Scans))
 	}
-	if a.scannedText.Get() != "" {
+	if a.hasModal("scanned-text") {
 		t.Fatal("a verification code should not show as scanned text")
 	}
 }

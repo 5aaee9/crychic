@@ -78,7 +78,7 @@ func TestScanQRShowsOtherText(t *testing.T) {
 	}
 	app.Press("id:scanned-text-close")
 	app.Settle()
-	if a.scannedText.Get() != "" {
+	if a.hasModal("scanned-text") {
 		t.Fatal("Close should close the scanned text")
 	}
 }
@@ -88,7 +88,7 @@ func TestScanQRFailureShowsToast(t *testing.T) {
 		return nil, errors.New("camera: camera access denied")
 	})
 	requireTexts(t, app, "Could not use the camera")
-	if a.scannedText.Get() != "" || a.userDetailsID.Get() != "" {
+	if a.hasModal("scanned-text") || a.userDetailsID.Get() != "" {
 		t.Fatal("a failed scan should open nothing")
 	}
 }

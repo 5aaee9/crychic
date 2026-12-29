@@ -54,17 +54,17 @@ func TestRoomDetailsListsServersAndState(t *testing.T) {
 	requireTexts(t, app, "example.org", "2 joined members", "Hosts an alias")
 	app.Press(`id:room-source-list >> text:"alias.org"`)
 	app.Settle()
-	if got := a.serverDetailsName.Get(); got != "alias.org" {
+	if got, _ := modalPayload[string](a, "server-details"); got != "alias.org" {
 		t.Fatalf("server details = %q, want alias.org", got)
 	}
-	a.serverDetailsName.Set("")
+	a.dismissModal("server-details")
 	app.Settle()
 
 	// The account's own server closes the room dialogs for the Server tab.
 	app.Press(`id:room-source-list >> text:"example.org"`)
 	app.Settle()
-	if a.roomSourceTarget.Get() != nil || a.detailsRoom.Get() != "" || a.settingsTab.Get() != "server" {
-		t.Fatalf("own server: list %v, details %q, settings tab %q", a.roomSourceTarget.Get(), a.detailsRoom.Get(), a.settingsTab.Get())
+	if a.hasModal("room-source") || a.detailsRoom.Get() != "" || a.settingsTab.Get() != "server" {
+		t.Fatalf("own server: list %v, details %q, settings tab %q", a.hasModal("room-source"), a.detailsRoom.Get(), a.settingsTab.Get())
 	}
 	a.settingsOpen.Set(false)
 	app.Settle()
@@ -82,8 +82,9 @@ func TestRoomDetailsListsServersAndState(t *testing.T) {
 		t.Fatalf("state rows = %v, want %v", titles, want)
 	}
 	requireTexts(t, app, "3 events", "!child:example.org")
-	a.roomSourceTarget.Set(nil)
+	a.dismissModal("room-source")
 	a.detailsRoom.Set("")
+	app.Advance(time.Second)
 	app.Settle()
 
 	a.setDeveloperMode(false)
@@ -150,8 +151,9 @@ func TestRoomDetailsListsStickyEvents(t *testing.T) {
 		"@bob:example.org · LAPTOP · Expires in 60 minutes",
 		"@carol:example.org · Expires in 1 minute",
 	)
-	a.roomSourceTarget.Set(nil)
+	a.dismissModal("room-source")
 	a.detailsRoom.Set("")
+	app.Advance(time.Second)
 	app.Settle()
 
 	sticky = nil

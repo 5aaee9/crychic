@@ -194,7 +194,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.initAccountPrefs(cx)
 	a.initTranslation(cx, a.effectiveTranslationPrefs())
 	a.initTranscription(cx, prefs.Transcription)
-	a.clearHistoryConfirm = core.NewSignal(cx, false)
 	a.historyStatsRev = core.NewSignal(cx, uint64(0))
 	applyGoMemoryLimit(prefs.MemoryLimitEnabled, prefs.MemoryLimitMB)
 	a.watchIdleReclaim(cx)

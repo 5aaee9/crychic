@@ -451,7 +451,7 @@ func (a *App) stickerPackMenuEntry(msgAt func() *state.Message, details func() m
 				} else if b := strings.TrimSpace(m.Body); b != "" && !strings.Contains(b, "://") {
 					suggested = matrix.SuggestImagePackShortcode(b)
 				}
-				a.saveEmojiTarget.Set(&saveEmojiTarget{
+				a.openSaveCustomEmojiDialog(&saveEmojiTarget{
 					MXC:                m.MediaMXC,
 					SuggestedShortcode: suggested,
 					Body:               m.Body,

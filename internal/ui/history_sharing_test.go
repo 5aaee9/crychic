@@ -24,7 +24,7 @@ func TestInviteDialogHistorySharingHint(t *testing.T) {
 	app.Settle()
 	requireTexts(t, app, "Invite to Room", hint)
 
-	a.inviteRoomTarget.Set("")
+	a.dismissModal("invite-user")
 	app.Settle()
 	a.openInviteDialog("!r2:example.org")
 	app.Settle()

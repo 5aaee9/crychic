@@ -156,8 +156,8 @@ func TestPendingThirdPartyInvitesDialogAndRevoke(t *testing.T) {
 	app.Press("id:members-pending-invites")
 	app.Settle()
 
-	if got := a.pendingInvitesRoomTarget.Get(); got != "!r1:example.org" {
-		t.Fatalf("pendingInvitesRoomTarget = %q, want !r1:example.org", got)
+	if got, _ := modalPayload[id.RoomID](a, "pending-invites"); got != "!r1:example.org" {
+		t.Fatalf("pending-invites room = %q, want !r1:example.org", got)
 	}
 	requireTexts(t, app, "Pending Invitations", "b...@example.org", "c...@example.org", "Invited by Alice", "Revoke")
 
@@ -226,7 +226,7 @@ func TestInviteDialogMatrixIDAndEmailRouting(t *testing.T) {
 	app.Settle()
 	app.Press("id:invite-submit")
 	waitUntil(t, app, "matrix id invited", func() bool {
-		return a.inviteRoomTarget.Get() == "" && a.toastText.Get() == "Invited @bob:example.org"
+		return !a.hasModal("invite-user") && a.toastText.Get() == "Invited @bob:example.org"
 	})
 
 	// 2. Failed email submission preserves input and shows error.
@@ -239,7 +239,7 @@ func TestInviteDialogMatrixIDAndEmailRouting(t *testing.T) {
 	waitUntil(t, app, "error shown", func() bool {
 		return slices.Contains(app.Texts(), "not allowed")
 	})
-	if a.inviteRoomTarget.Get() != "!r1:example.org" {
+	if got, _ := modalPayload[id.RoomID](a, "invite-user"); got != "!r1:example.org" {
 		t.Fatal("invite dialog should stay open on error")
 	}
 
@@ -254,7 +254,7 @@ func TestInviteDialogMatrixIDAndEmailRouting(t *testing.T) {
 	})
 	app.Press("id:identity-terms-agree")
 	waitUntil(t, app, "invite retried after terms", func() bool {
-		return a.inviteRoomTarget.Get() == "" && a.toastText.Get() == "Invited bob@example.org"
+		return !a.hasModal("invite-user") && a.toastText.Get() == "Invited bob@example.org"
 	})
 
 	mu.Lock()
@@ -291,7 +291,7 @@ func TestInviteDialogEmailMissingIdentityServerGuidance(t *testing.T) {
 	if !a.settingsOpen.Get() || a.settingsTab.Get() != "account" {
 		t.Fatalf("settingsOpen=%v tab=%q, want open account", a.settingsOpen.Get(), a.settingsTab.Get())
 	}
-	if a.inviteRoomTarget.Get() != "!r1:example.org" {
+	if got, _ := modalPayload[id.RoomID](a, "invite-user"); got != "!r1:example.org" {
 		t.Fatal("invite dialog should remain ready underneath settings")
 	}
 

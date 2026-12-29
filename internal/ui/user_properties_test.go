@@ -92,8 +92,8 @@ func TestUserPropertiesMenuAndDialog(t *testing.T) {
 	}
 	app.Press("text:Close")
 	app.Advance(0)
-	if a.userPropsID.Get() != "" {
-		t.Fatalf("user properties dialog still open after Close: %q", a.userPropsID.Get())
+	if uid, ok := modalPayload[id.UserID](a, "user-props"); ok {
+		t.Fatalf("user properties dialog still open after Close: %q", uid)
 	}
 
 	a.setDeveloperMode(false)
@@ -167,14 +167,14 @@ func TestUserDetailsPropertiesRow(t *testing.T) {
 	} else if h := dialogs[len(dialogs)-1].Bounds().Size.Height; h >= 400 {
 		t.Fatalf("user properties dialog height = %.1fpt, want collapsed to content", h)
 	}
-	if a.userPropsID.Get() != "@alice:example.org" || a.userDetailsID.Get() != "" {
-		t.Fatalf("properties=%q details=%q, want properties open and details replaced", a.userPropsID.Get(), a.userDetailsID.Get())
+	if uid, _ := modalPayload[id.UserID](a, "user-props"); uid != "@alice:example.org" || a.userDetailsID.Get() != "" {
+		t.Fatalf("properties=%q details=%q, want properties open and details replaced", uid, a.userDetailsID.Get())
 	}
 
 	app.Key("escape")
 	app.Advance(0)
-	if a.userPropsID.Get() != "" || a.userDetailsID.Get() != "" {
-		t.Fatalf("escape: properties=%q details=%q, want both closed", a.userPropsID.Get(), a.userDetailsID.Get())
+	if uid, ok := modalPayload[id.UserID](a, "user-props"); ok || a.userDetailsID.Get() != "" {
+		t.Fatalf("escape: properties=%q details=%q, want both closed", uid, a.userDetailsID.Get())
 	}
 }
 
@@ -213,7 +213,7 @@ func TestUserPropertiesDialogError(t *testing.T) {
 	})
 	app.Press("text:Close")
 	app.Advance(0)
-	if a.userPropsID.Get() != "" {
-		t.Fatalf("user properties dialog still open after Close: %q", a.userPropsID.Get())
+	if uid, ok := modalPayload[id.UserID](a, "user-props"); ok {
+		t.Fatalf("user properties dialog still open after Close: %q", uid)
 	}
 }

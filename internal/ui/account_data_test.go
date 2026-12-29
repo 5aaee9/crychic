@@ -31,12 +31,12 @@ func TestDeveloperShowsAccountData(t *testing.T) {
 
 	app.Press(`id:account-data-source-list >> text:"im.ponies.emote_rooms"`)
 	app.Settle()
-	if d := a.sourceDoc.Get(); d == nil || d.Title != "im.ponies.emote_rooms" || d.Body != "{\n  \"rooms\": {}\n}" {
+	if d, _ := modalPayload[*sourceDoc](a, "source-doc"); d == nil || d.Title != "im.ponies.emote_rooms" || d.Body != "{\n  \"rooms\": {}\n}" {
 		t.Fatalf("source dialog = %+v", d)
 	}
 	requireTexts(t, app, "{\n  \"rooms\": {}\n}")
-	a.sourceDoc.Set(nil)
-	a.accountDataSourceTarget.Set(nil)
+	a.dismissModal("source-doc")
+	a.dismissModal("account-data-source")
 	app.Settle()
 
 	a.getAccountDataSourceFn = func(context.Context) (*matrix.AccountDataSource, error) {

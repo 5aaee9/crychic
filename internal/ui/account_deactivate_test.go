@@ -49,7 +49,7 @@ func TestAccountDeactivate(t *testing.T) {
 	app.Press(confirm)
 	waitUntil(t, app, "deactivated", func() bool { return a.toastText.GetUntracked() == "Account deactivated" })
 
-	if a.deactivateOpen.GetUntracked() || a.settingsOpen.GetUntracked() {
+	if a.hasModal("deactivate") || a.settingsOpen.GetUntracked() {
 		t.Fatal("the dialog and settings should close")
 	}
 	last := calls[len(calls)-1]

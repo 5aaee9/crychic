@@ -140,7 +140,7 @@ func TestKnockRequestsBannerOpensRequests(t *testing.T) {
 
 	app.Press("id:knock-requests-banner")
 	app.Advance(0)
-	if got := a.knockRoomTarget.Get(); got != "!r1:example.org" {
+	if got, _ := modalPayload[id.RoomID](a, "knock-requests"); got != "!r1:example.org" {
 		t.Fatalf("dialog room = %q", got)
 	}
 	requireTexts(t, app, "Requests to Join", "Alice", "@alice:example.org  |  We met at the meetup", "Bob", "@bob:example.org")

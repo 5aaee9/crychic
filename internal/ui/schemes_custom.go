@@ -127,14 +127,11 @@ func (a *App) openShareScheme(cx *core.Scope, family string, selected theme.Vari
 		a.showToast(locales.AppearanceSchemeExportFailed(cx))
 		return
 	}
-	if a.forwardTarget == nil {
-		return
-	}
 	subtitle := strings.TrimSpace(family)
 	if subtitle == "" {
 		subtitle = strings.TrimSpace(selected.Name)
 	}
-	a.forwardTarget.Set(&forwardRequest{
+	a.openForwardDialog(&forwardRequest{
 		EvtTypes: []string{event.EventMessage.Type},
 		File: &shareFileRequest{
 			Name:     name,

@@ -252,7 +252,25 @@ type paletteResults struct {
 	byID  map[string]*paletteRow
 }
 
-func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
+func (a *App) bindGlobalSearchShortcuts(cx *core.Scope) {
+	for _, b := range []struct {
+		key  string
+		mode paletteMode
+	}{
+		{"mod+k", paletteAll},
+		{"mod+p", paletteAll},
+		{"mod+shift+p", paletteCommands},
+	} {
+		cx.OnKeyWith(b.key, core.KeyOptions{When: core.KeyAlways}, func() {
+			a.openGlobalSearchIn(b.mode)
+		})
+	}
+	cx.OnKeyWith("mod+f", core.KeyOptions{When: core.KeyAlways}, func() {
+		a.openRoomMessageSearch(a.selectedRoom.GetUntracked())
+	})
+}
+
+func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 	open := a.globalSearchOpen
 	blocks := a.globalSearchBlocks
 	mode := a.globalSearchMode
@@ -830,8 +848,6 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		}
 		s.OnKeyWith("mod+f", core.KeyOptions{When: core.KeyAlways}, toggleMessageSearch)
 	}
-	bindPaletteKeys(cx)
-
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: open.Get,
 		OnOpenChange: func(isOpen bool, _ base.Reason) {
@@ -839,6 +855,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 		},
+		OnClosed:         onClosed,
 		LabelFunc:        func() string { return locales.GlobalSearchTitle(cx) },
 		Width:            uiPt(620),
 		Height:           uiPt(520),
