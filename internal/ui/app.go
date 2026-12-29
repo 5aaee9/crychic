@@ -91,6 +91,9 @@ type App struct {
 
 	roomOpen roomOpenRequest
 
+	typingService *matrix.Service
+	typingNames   *core.Signal[[]string]
+
 	// Navigation hooks wired by App shell so lower UI modules never depend on shell methods.
 	onSelectSpace  func(id.RoomID)
 	onSelectRoom   func(id.RoomID)
@@ -618,6 +621,9 @@ func (a *App) BindMatrix(svc *matrix.Service) {
 		a.imagePackUploads.Set(nil)
 	}
 	a.matrix = svc
+	if a.typingNames != nil {
+		a.bindTypingService(svc)
+	}
 	if svc != nil {
 		svc.SetNotificationHandler(a)
 		if a.prefsStore != nil {
@@ -1140,6 +1146,15 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 	a.selectedSpace = core.NewSignal(cx, initialSpace)
 	a.selectedRoom = core.NewSignal(cx, initialRoom)
+	a.typingNames = core.NewSignalFunc(cx, []string(nil), slices.Equal)
+	cx.Effect(func() {
+		// Account reloads can replace the service without changing the room ID.
+		_ = a.activeAccountID.Get()
+		_ = a.rev.Get()
+		a.bindTypingService(a.matrix)
+		a.refreshTyping(a.selectedRoom.Get())
+	})
+	cx.Cleanup(func() { a.bindTypingService(nil) })
 	a.previewRoom = core.NewSignal[*roomPreview](cx, nil)
 	a.roomOpen.init(cx)
 	a.selectedInvite = core.NewSignal[id.RoomID](cx, "")

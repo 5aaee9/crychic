@@ -217,12 +217,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 	a.bindChatAutoFollowEffects(cx)
 
 	typingText := func() string {
-		_ = a.rev.Get()
-		rid := a.selectedRoom.Get()
-		var names []string
-		a.store.WithRLock(func(st *state.Store) {
-			names = append(names, st.Typing[rid]...)
-		})
+		names := a.typingNames.Get()
 		switch len(names) {
 		case 0:
 			return ""
@@ -1416,7 +1411,8 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 }
 
 func (a *App) chatTypingStripOverlay(cx *core.Scope, typingText func() string) core.Node {
-	motion := newMountedMotion(cx, func() bool { return !a.isSelectedRoomReadOnly() && typingText() != "" }, typingStripMountedMotion())
+	readOnly := core.NewMemo(cx, a.isSelectedRoomReadOnly)
+	motion := newMountedMotion(cx, func() bool { return typingText() != "" && !readOnly.Get() }, typingStripMountedMotion())
 	return core.Show{
 		When: motion.mounted.Get,
 		Then: func(stripCx *core.Scope) core.Node {

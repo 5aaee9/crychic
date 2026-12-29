@@ -20,6 +20,7 @@ type viewState struct {
 	room      id.RoomID
 	space     id.RoomID
 	preferred id.RoomID
+	onTyping  func(id.RoomID)
 }
 
 func (v *viewState) clear() {
@@ -209,6 +210,22 @@ func (s *Service) isRoomEncrypted(ctx context.Context, roomID id.RoomID) bool {
 		}
 	}
 	return false
+}
+
+// SetTypingHandler routes ephemeral typing changes separately from timeline updates.
+func (s *Service) SetTypingHandler(fn func(id.RoomID)) {
+	s.view.mu.Lock()
+	s.view.onTyping = fn
+	s.view.mu.Unlock()
+}
+
+func (s *Service) notifyTyping(roomID id.RoomID) {
+	s.view.mu.Lock()
+	fn := s.view.onTyping
+	s.view.mu.Unlock()
+	if fn != nil {
+		fn(roomID)
+	}
 }
 
 func (s *Service) notify() {

@@ -135,7 +135,7 @@ func (s *Service) handleEvent(raw any) {
 		s.store.WithLock(func(st *state.Store) {
 			st.Typing[evt.RoomID] = names
 		})
-		s.notify()
+		s.notifyTyping(evt.RoomID)
 
 	case *jsoncmd.SendComplete:
 		if evt.Event != nil && errors.Is(evt.Error, hicli.ErrSendCanceled) {

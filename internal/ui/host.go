@@ -6,6 +6,7 @@ package ui
 import (
 	"net/url"
 	"runtime/debug"
+	"slices"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -132,6 +133,39 @@ func (a *App) navigateInvite(roomID id.RoomID) {
 	if a.onSelectInvite != nil {
 		a.onSelectInvite(roomID)
 	}
+}
+
+func (a *App) bindTypingService(svc *matrix.Service) {
+	if a.typingService == svc {
+		return
+	}
+	if a.typingService != nil {
+		a.typingService.SetTypingHandler(nil)
+	}
+	a.typingService = svc
+	if svc != nil {
+		svc.SetTypingHandler(a.notifyTyping)
+	}
+}
+
+func (a *App) notifyTyping(rid id.RoomID) {
+	a.postToRoot(func(*core.Scope) {
+		if rid == a.selectedRoom.GetUntracked() {
+			a.refreshTyping(rid)
+		}
+	})
+}
+
+// Only the visible room needs a signal. Switching rooms reads the latest store
+// snapshot, including changes received while the room was off screen.
+func (a *App) refreshTyping(rid id.RoomID) {
+	var names []string
+	if rid != "" && a.store != nil {
+		a.store.WithRLock(func(st *state.Store) {
+			names = slices.Clone(st.Typing[rid])
+		})
+	}
+	a.typingNames.Set(names)
 }
 
 // NotifyStateChanged schedules a coalesced UI update on the main thread.
