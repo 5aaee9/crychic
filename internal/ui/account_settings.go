@@ -290,7 +290,6 @@ type settingsState struct {
 	compactShowPage      *core.Signal[bool]
 	target               *core.Memo[settingsSubpageRoute]
 	subpageNav           *base.Nav[settingsSubpageRoute]
-	subpage              *core.Memo[settingsSubpageRoute]
 	matrixEncryptionOpen *core.Signal[bool]
 	stickersTab          *core.Signal[string]
 	stickersQuery        *core.Signal[string]
@@ -304,11 +303,6 @@ type settingsState struct {
 }
 
 func newSettingsState(cx *core.Scope, a *App) *settingsState {
-	nav := base.NewNav(cx, settingsSubpageRoute{})
-	subpage := core.NewMemo(cx, func() settingsSubpageRoute {
-		routes := nav.Routes()
-		return routes[len(routes)-1]
-	})
 	s := &settingsState{
 		app:                    a,
 		cx:                     cx,
@@ -335,8 +329,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		serverView:             newServerInfoView(cx),
 		localSecurity:          newLocalSecurityView(cx),
 		compactShowPage:        a.settingsShowPage,
-		subpageNav:             nav,
-		subpage:                subpage,
+		subpageNav:             base.NewNav(cx, settingsSubpageRoute{}),
 		matrixEncryptionOpen:   core.NewSignal(cx, false),
 		stickersTab:            core.NewSignal(cx, "subscribed"),
 		stickersQuery:          core.NewSignal(cx, ""),
@@ -495,12 +488,12 @@ func (s *settingsState) refreshOwnTimeZone() {
 }
 
 func (s *settingsState) refreshOwnBio() {
-	if s.app.matrix == nil && s.app.getOwnBioFn == nil {
+	svc := s.app.matrix
+	if svc == nil {
 		return
 	}
-	svc := s.app.matrix
 	go func() {
-		bio, err := s.app.getOwnBio(context.Background(), svc)
+		bio, err := svc.GetOwnBio(context.Background())
 		s.cx.Post(func() {
 			if err != nil || !s.app.settingsOpen.GetUntracked() || s.bioDirty || s.savingBio.GetUntracked() {
 				return
@@ -515,12 +508,12 @@ func (s *settingsState) refreshOwnBio() {
 }
 
 func (s *settingsState) refreshOwnPronouns() {
-	if s.app.matrix == nil && s.app.getOwnPronounsFn == nil {
+	svc := s.app.matrix
+	if svc == nil {
 		return
 	}
-	svc := s.app.matrix
 	go func() {
-		p, err := s.app.getOwnPronouns(context.Background(), svc)
+		p, err := svc.GetOwnPronouns(context.Background())
 		s.cx.Post(func() {
 			if err != nil || !s.app.settingsOpen.GetUntracked() || s.pronounsDirty || s.savingPronouns.GetUntracked() {
 				return
@@ -1633,7 +1626,11 @@ func (s *settingsState) installSubpageNavigation() {
 }
 
 func (s *settingsState) currentSubpage() string {
-	route := s.subpage.Get()
+	if s.subpageNav.Depth() == 0 {
+		return ""
+	}
+	routes := s.subpageNav.Routes()
+	route := routes[len(routes)-1]
 	if route.section != s.activeSection() {
 		return ""
 	}
@@ -1642,7 +1639,7 @@ func (s *settingsState) currentSubpage() string {
 
 func (s *settingsState) pushSubpage(key string) {
 	route := settingsSubpage(key)
-	if route.section != s.activeSection() || route == s.subpage.GetUntracked() {
+	if route.section != s.activeSection() || route.key == s.currentSubpage() {
 		return
 	}
 	s.subpageNav.Push(route)

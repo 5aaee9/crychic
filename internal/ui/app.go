@@ -292,15 +292,11 @@ type App struct {
 	getRoomSourceFn          func(ctx context.Context, roomID id.RoomID) (*matrix.RoomSource, error)
 	getAccountDataSourceFn   func(ctx context.Context) (*matrix.AccountDataSource, error)
 	getRoomAccountDataFn     func(ctx context.Context, roomID id.RoomID) (*matrix.AccountDataSource, error)
-	getUserTimeZoneFn        func(ctx context.Context, userID id.UserID) (string, error)
+	getUserProfileFn         func(ctx context.Context, userID id.UserID, roomID id.RoomID) (matrix.UserProfile, error)
 	getOwnTimeZoneFn         func(ctx context.Context) (string, error)
 	setOwnTimeZoneFn         func(ctx context.Context, tz string) error
-	getUserBioFn             func(ctx context.Context, userID id.UserID) (matrix.UserBio, error)
-	getUserPronounsFn        func(ctx context.Context, userID id.UserID, roomID id.RoomID) (string, error)
 	getUserPropertiesFn      func(ctx context.Context, userID id.UserID) (string, error)
-	getOwnBioFn              func(ctx context.Context) (matrix.UserBio, error)
 	setOwnBioFn              func(ctx context.Context, bio string) error
-	getOwnPronounsFn         func(ctx context.Context) (string, error)
 	setOwnPronounsFn         func(ctx context.Context, summary string) error
 	accessTokenFn            func() string
 	detectSystemTimeZoneFn   func() string
@@ -399,16 +395,6 @@ func (a *App) serverCapabilities() matrix.ServerCapabilities {
 	return a.matrix.ServerCapabilities()
 }
 
-func (a *App) getUserTimeZone(ctx context.Context, svc *matrix.Service, userID id.UserID) (string, error) {
-	if a.getUserTimeZoneFn != nil {
-		return a.getUserTimeZoneFn(ctx, userID)
-	}
-	if svc == nil {
-		return "", mxerr.ErrClientUnavailable
-	}
-	return svc.GetUserTimeZone(ctx, userID)
-}
-
 func (a *App) getOwnTimeZone(ctx context.Context, svc *matrix.Service) (string, error) {
 	if a.getOwnTimeZoneFn != nil {
 		return a.getOwnTimeZoneFn(ctx)
@@ -429,36 +415,6 @@ func (a *App) setOwnTimeZone(ctx context.Context, svc *matrix.Service, tz string
 	return svc.SetOwnTimeZone(ctx, tz)
 }
 
-func (a *App) getUserBio(ctx context.Context, svc *matrix.Service, userID id.UserID) (matrix.UserBio, error) {
-	if a.getUserBioFn != nil {
-		return a.getUserBioFn(ctx, userID)
-	}
-	if svc == nil {
-		return matrix.UserBio{}, mxerr.ErrClientUnavailable
-	}
-	return svc.GetUserBio(ctx, userID)
-}
-
-func (a *App) getUserPronouns(ctx context.Context, svc *matrix.Service, userID id.UserID, roomID id.RoomID) (string, error) {
-	if a.getUserPronounsFn != nil {
-		return a.getUserPronounsFn(ctx, userID, roomID)
-	}
-	if svc == nil {
-		return "", mxerr.ErrClientUnavailable
-	}
-	return svc.GetUserPronouns(ctx, userID, roomID)
-}
-
-func (a *App) getOwnPronouns(ctx context.Context, svc *matrix.Service) (string, error) {
-	if a.getOwnPronounsFn != nil {
-		return a.getOwnPronounsFn(ctx)
-	}
-	if svc == nil {
-		return "", mxerr.ErrClientUnavailable
-	}
-	return svc.GetOwnPronouns(ctx)
-}
-
 func (a *App) setOwnPronouns(ctx context.Context, svc *matrix.Service, summary string) error {
 	if a.setOwnPronounsFn != nil {
 		return a.setOwnPronounsFn(ctx, summary)
@@ -477,16 +433,6 @@ func (a *App) getUserProperties(ctx context.Context, svc *matrix.Service, userID
 		return "", mxerr.ErrClientUnavailable
 	}
 	return svc.GetUserProperties(ctx, userID)
-}
-
-func (a *App) getOwnBio(ctx context.Context, svc *matrix.Service) (matrix.UserBio, error) {
-	if a.getOwnBioFn != nil {
-		return a.getOwnBioFn(ctx)
-	}
-	if svc == nil {
-		return matrix.UserBio{}, mxerr.ErrClientUnavailable
-	}
-	return svc.GetOwnBio(ctx)
 }
 
 func (a *App) setOwnBio(ctx context.Context, svc *matrix.Service, bio string) error {

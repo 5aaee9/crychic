@@ -379,9 +379,15 @@ func (a *App) adwUserContextMenuWithOpen(cx *core.Scope, style core.Style, onOpe
 			},
 			Then: func(cx *core.Scope) core.Node {
 				return a.adwContextMenuItemFunc(lucide.MessageCircle, func() string { return locales.UserDirectChat(cx) }, func() {
-					if uid := userID(); uid != "" {
-						a.startDirectChat(cx, uid)
+					uid := userID()
+					if uid == "" || a.matrix == nil {
+						return
 					}
+					d := a.matrix.GetUserDetails(context.Background(), uid, "")
+					a.startDirectChat(uid, directChatAction{
+						existing: d.ExistingDM,
+						onStart:  func() { a.showToast(locales.DetailsStartingDM(cx)) },
+					})
 				})
 			},
 		},
@@ -391,9 +397,7 @@ func (a *App) adwUserContextMenuWithOpen(cx *core.Scope, style core.Style, onOpe
 			},
 			Then: func(cx *core.Scope) core.Node {
 				return a.adwContextMenuItemFunc(lucide.AtSign, func() string { return locales.UserMention(cx) }, func() {
-					if uid := userID(); uid != "" {
-						a.mentionUser(uid)
-					}
+					a.mentionUser(userID())
 				})
 			},
 		},

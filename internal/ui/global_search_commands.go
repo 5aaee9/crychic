@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"context"
 	"slices"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -92,35 +91,7 @@ func (a *App) paletteUserCommands(cx *core.Scope, target paletteBlock, ctxRoom i
 	}
 	if uid != self && !a.isGuestAccount() {
 		acts = append(acts, namedAction(cx, "user-dm", locales.Messages.DetailsDirectMessage, lucide.MessageSquare, func() {
-			var existing id.RoomID
-			a.store.WithRLock(func(st *state.Store) {
-				for rid, r := range st.Rooms {
-					if r != nil && r.IsDirect() && r.DMUserID == uid && !st.HiddenByUpgradeLocked(r) {
-						existing = rid
-						break
-					}
-				}
-			})
-			if existing != "" {
-				a.navigateRoom(existing)
-				return
-			}
-			svc := a.matrix
-			if svc == nil {
-				return
-			}
-			go func() {
-				rid, err := svc.OpenOrCreateDM(context.Background(), uid)
-				a.postToRoot(func(rootCx *core.Scope) {
-					if err != nil {
-						a.showErrorToast(err, formatMatrixError(locales.For(rootCx), err))
-						return
-					}
-					if rid != "" {
-						a.navigateRoom(rid)
-					}
-				})
-			}()
+			a.startDirectChat(uid, directChatAction{})
 		}))
 	}
 	acts = append(acts, namedAction(cx, "user-copy-id", locales.Messages.UserCopyID, lucide.Copy, func() {

@@ -22,17 +22,17 @@ import (
 func TestUserDetailsPronounsDisplayAndLongName(t *testing.T) {
 	st := loggedInStoreForI18nTest()
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
-	a.getUserPronounsFn = func(_ context.Context, userID id.UserID, roomID id.RoomID) (string, error) {
+	a.getUserProfileFn = func(_ context.Context, userID id.UserID, roomID id.RoomID) (matrix.UserProfile, error) {
 		switch userID {
 		case "@long:example.org":
-			return "she/her", nil
+			return matrix.UserProfile{Pronouns: "she/her"}, nil
 		case "@room:example.org":
 			if roomID == "!room:example.org" {
-				return "he/him", nil
+				return matrix.UserProfile{Pronouns: "he/him"}, nil
 			}
-			return "she/her", nil
+			return matrix.UserProfile{Pronouns: "she/her"}, nil
 		default:
-			return "", nil
+			return matrix.UserProfile{}, nil
 		}
 	}
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "en-US"}))
@@ -83,7 +83,6 @@ func TestUserDetailsPronounsDisplayAndLongName(t *testing.T) {
 	})
 
 	// No name and no pronouns hides the pronoun row.
-	a.getUserPronounsFn = func(context.Context, id.UserID, id.RoomID) (string, error) { return "", nil }
 	a.userDetailsData.Set(&matrix.UserDetails{
 		UserID:      "@plain:example.org",
 		DisplayName: "@plain:example.org",

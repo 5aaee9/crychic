@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -175,8 +176,8 @@ func TestDetailsCardsKeepScrollPositionWhileClosing(t *testing.T) {
 		const uid = id.UserID("@scrolluser:example.org")
 		a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 		longBio := strings.Repeat("Long user bio line for scrolling.\n", 25)
-		a.getUserBioFn = func(context.Context, id.UserID) (matrix.UserBio, error) {
-			return matrix.UserBio{PlainText: longBio}, nil
+		a.getUserProfileFn = func(context.Context, id.UserID, id.RoomID) (matrix.UserProfile, error) {
+			return matrix.UserProfile{Bio: matrix.UserBio{PlainText: longBio}, TimeZone: "UTC"}, nil
 		}
 		app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680))
 		a.userDetailsData.Set(&matrix.UserDetails{
@@ -229,13 +230,9 @@ func TestUserDetailsOpensImmediatelyWhileAsyncFetchesPending(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 
 	gate := make(chan struct{})
-	a.getUserBioFn = func(context.Context, id.UserID) (matrix.UserBio, error) {
+	a.getUserProfileFn = func(context.Context, id.UserID, id.RoomID) (matrix.UserProfile, error) {
 		<-gate
-		return matrix.UserBio{PlainText: "Async bio"}, nil
-	}
-	a.getUserTimeZoneFn = func(context.Context, id.UserID) (string, error) {
-		<-gate
-		return "Asia/Tokyo", nil
+		return matrix.UserProfile{Bio: matrix.UserBio{PlainText: "Async bio"}, TimeZone: "Asia/Tokyo"}, nil
 	}
 	a.mutualRoomsFn = func(context.Context, id.UserID) (*matrix.MutualRoomsResult, error) {
 		<-gate
@@ -275,6 +272,33 @@ func TestUserDetailsOpensImmediatelyWhileAsyncFetchesPending(t *testing.T) {
 			app.Exists("id:user-details-local-time") &&
 			app.Exists("id:mutual-room-row-!r1:example.org")
 	})
+}
+
+func TestUserDetailsCancelsProfileOnRoomChangeAndClose(t *testing.T) {
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	loads := make(chan context.Context, 2)
+	a.getUserProfileFn = func(ctx context.Context, _ id.UserID, _ id.RoomID) (matrix.UserProfile, error) {
+		loads <- ctx
+		<-ctx.Done()
+		return matrix.UserProfile{}, ctx.Err()
+	}
+	open := func(roomID id.RoomID) context.Context {
+		t.Helper()
+		openTestUserDetails(a, app, &matrix.UserDetails{UserID: "@bob:example.org", DisplayName: "Bob", RoomID: roomID})
+		waitUntil(t, app, "profile request", func() bool { return len(loads) > 0 })
+		return <-loads
+	}
+
+	first := open("!r1:example.org")
+	second := open("!r2:example.org")
+	if !errors.Is(first.Err(), context.Canceled) || second.Err() != nil {
+		t.Fatalf("profile contexts after room change: first=%v second=%v", first.Err(), second.Err())
+	}
+	a.userDetailsID.Set("")
+	app.Advance(0)
+	if !errors.Is(second.Err(), context.Canceled) {
+		t.Fatalf("profile context after close: %v", second.Err())
+	}
 }
 
 func TestUserDetailsOmitsDuplicateUserIDAndEmptyProfileGroup(t *testing.T) {

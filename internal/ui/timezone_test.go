@@ -82,15 +82,15 @@ func TestUserDetailsDialogTimeZoneDisplay(t *testing.T) {
 	a.nowFn = func() time.Time { return fixedNow }
 
 	ready := make(chan struct{})
-	a.getUserTimeZoneFn = func(_ context.Context, userID id.UserID) (string, error) {
+	a.getUserProfileFn = func(_ context.Context, userID id.UserID, _ id.RoomID) (matrix.UserProfile, error) {
 		switch userID {
 		case "@bob:example.org":
 			defer close(ready)
-			return "Asia/Tokyo", nil
+			return matrix.UserProfile{TimeZone: "Asia/Tokyo"}, nil
 		case "@invalid:example.org":
-			return "Mars/Olympus", nil
+			return matrix.UserProfile{TimeZone: "Mars/Olympus"}, nil
 		default:
-			return "", nil
+			return matrix.UserProfile{}, nil
 		}
 	}
 
@@ -107,7 +107,7 @@ func TestUserDetailsDialogTimeZoneDisplay(t *testing.T) {
 	select {
 	case <-ready:
 	case <-time.After(uiWaitLimit):
-		t.Fatal("timed out waiting for async GetUserTimeZone")
+		t.Fatal("timed out waiting for async GetUserProfile")
 	}
 	// Drain posted UI update.
 	waitUntil(t, app, "local time shown", func() bool { return app.Exists("id:user-details-local-time") })

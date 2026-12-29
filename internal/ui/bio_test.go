@@ -37,16 +37,16 @@ func TestUserDetailsDialogBioDisplay(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 
 	ready := make(chan struct{})
-	a.getUserBioFn = func(_ context.Context, userID id.UserID) (matrix.UserBio, error) {
+	a.getUserProfileFn = func(_ context.Context, userID id.UserID, _ id.RoomID) (matrix.UserProfile, error) {
 		switch userID {
 		case "@bob:example.org":
 			defer close(ready)
-			return matrix.UserBio{
+			return matrix.UserProfile{Bio: matrix.UserBio{
 				HTML:      "<p>Hello <b>Matrix</b></p>",
 				PlainText: "Hello Matrix",
-			}, nil
+			}}, nil
 		default:
-			return matrix.UserBio{}, nil
+			return matrix.UserProfile{}, nil
 		}
 	}
 
@@ -61,7 +61,7 @@ func TestUserDetailsDialogBioDisplay(t *testing.T) {
 	select {
 	case <-ready:
 	case <-time.After(uiWaitLimit):
-		t.Fatal("timed out waiting for async GetUserBio")
+		t.Fatal("timed out waiting for async GetUserProfile")
 	}
 	waitUntil(t, app, "bio shown", func() bool { return app.Exists("id:user-details-bio") })
 	app.Find("id:user-details-bio")
@@ -80,8 +80,8 @@ func TestUserDetailsDialogBioDisplay(t *testing.T) {
 func TestUserDetailsProfileUnavailableNotice(t *testing.T) {
 	st := loggedInStoreForI18nTest()
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
-	a.getUserBioFn = func(_ context.Context, _ id.UserID) (matrix.UserBio, error) {
-		return matrix.UserBio{}, errors.New("M_NOT_FOUND")
+	a.getUserProfileFn = func(context.Context, id.UserID, id.RoomID) (matrix.UserProfile, error) {
+		return matrix.UserProfile{}, errors.New("M_NOT_FOUND")
 	}
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "en-US"}))
