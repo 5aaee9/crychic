@@ -140,6 +140,7 @@ type externalMediaKey struct {
 // trackExternalMedia resolves a public avatar URL from L1 memory, L2 disk
 // cache, or the network, retrying slowly on error until it succeeds.
 func (a *App) trackExternalMedia(cx *core.Scope, rawURL string) func() *media.Image {
+	retry := newScopeTimer(cx)
 	retryTick := core.NewSignal(cx, 0)
 	res := core.NewResource(
 		cx,
@@ -167,7 +168,7 @@ func (a *App) trackExternalMedia(cx *core.Scope, rawURL string) func() *media.Im
 					delay = aboutMinRetryDelay
 				}
 				cx.Post(func() {
-					cx.AfterFunc(delay, func() {
+					retry.After(delay, func() {
 						retryTick.Set(retryTick.GetUntracked() + 1)
 					})
 				})

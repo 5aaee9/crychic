@@ -70,12 +70,13 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 	prompt := newUIAPrompt(cx)
 
 	// While a code shows, the clock ticks each second until it expires.
+	countdown := newScopeTimer(cx)
 	cx.Effect(func() {
+		countdown.Cancel()
 		tok := token.Get()
 		if tok == nil || !a.loginTokenOpen.Get() {
 			return
 		}
-		var stop func() bool
 		var tick func()
 		tick = func() {
 			now := a.now()
@@ -87,14 +88,9 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 			if wait == 0 {
 				wait = time.Second
 			}
-			stop = cx.AfterFunc(wait, tick)
+			countdown.After(wait, tick)
 		}
 		cx.Untrack(tick)
-		cx.Cleanup(func() {
-			if stop != nil {
-				stop()
-			}
-		})
 	})
 
 	expired := func() bool {

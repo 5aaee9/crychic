@@ -131,7 +131,9 @@ func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fal
 			h.autoRetries = 0
 		}
 	})
+	retry := newScopeTimer(cx)
 	cx.Effect(func() {
+		retry.Cancel()
 		if h.res.Err() == nil {
 			if !h.Loading() {
 				h.autoRetries = 0
@@ -153,7 +155,7 @@ func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fal
 			delay = minMediaAutoRetryDelay
 		}
 		h.autoRetries++
-		cx.AfterFunc(delay, func() {
+		retry.After(delay, func() {
 			if h.Failed() {
 				h.res.Refetch()
 			}
@@ -250,10 +252,12 @@ const (
 
 func delayedIndicator(cx *core.Scope, pending func() bool) func() bool {
 	visible := core.NewSignal(cx, false)
+	timer := newScopeTimer(cx)
 	cx.Effect(func() {
+		timer.Cancel()
 		visible.Set(false)
 		if pending() {
-			cx.AfterFunc(indicatorDelay, func() { visible.Set(true) })
+			timer.After(indicatorDelay, func() { visible.Set(true) })
 		}
 	})
 	return visible.Get

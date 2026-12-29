@@ -106,7 +106,19 @@ func (a *App) updateSelectionEdgeScrollWith(cx *core.Scope, localY, viewportH co
 		a.selection.stopScroll()
 		return
 	}
-	after := func(delay time.Duration, tick func()) func() bool { return cx.AfterFunc(delay, tick) }
+	// Only a new edge sweep needs a timer. Pointer moves just change its speed.
+	var timer *scopeTimer
+	after := func(delay time.Duration, tick func()) func() bool {
+		if timer == nil {
+			timer = newScopeTimer(cx)
+		}
+		timer.After(delay, tick)
+		return func() bool {
+			active := timer.Active()
+			timer.Cancel()
+			return active
+		}
+	}
 	a.selection.drag.UpdateEdgeScroll(localY, viewportH, core.Points(uiScale()), after, func(step core.Points) {
 		if a.chatView != nil {
 			a.chatView.NudgeScroll(step)

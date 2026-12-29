@@ -90,6 +90,7 @@ func (a *App) trackIdle(cx *core.Scope) {
 		return nil
 	}, slices.Equal[[]idleTarget])
 
+	timer := newScopeTimer(cx)
 	cx.Effect(func() {
 		entries := targetsMemo.Get()
 		var targets []idleTarget
@@ -125,7 +126,6 @@ func (a *App) trackIdle(cx *core.Scope) {
 				minThreshold = t.threshold
 			}
 		}
-		var stop func() bool
 		var check func()
 		check = func() {
 			since := time.Duration(time.Now().UnixNano() - a.activity.last.Load())
@@ -141,7 +141,7 @@ func (a *App) trackIdle(cx *core.Scope) {
 			}
 			a.activity.idle = anyIdle
 			if nextWait > 0 {
-				stop = cx.AfterFunc(nextWait, check)
+				timer.After(nextWait, check)
 			}
 		}
 		a.activity.wake = func() {
@@ -149,14 +149,12 @@ func (a *App) trackIdle(cx *core.Scope) {
 			for _, t := range targets {
 				t.svc.Presence().SetIdle(false)
 			}
-			stop = cx.AfterFunc(minThreshold, check)
+			timer.After(minThreshold, check)
 		}
 		a.activity.last.Store(time.Now().UnixNano())
-		stop = cx.AfterFunc(minThreshold, check)
+		timer.After(minThreshold, check)
 		cx.Cleanup(func() {
-			if stop != nil {
-				stop()
-			}
+			timer.Cancel()
 			a.activity.idle = false
 			a.activity.wake = nil
 		})

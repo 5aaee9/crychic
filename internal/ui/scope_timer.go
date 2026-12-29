@@ -49,3 +49,18 @@ func (t *scopeTimer) Cancel() {
 }
 
 func (t *scopeTimer) Active() bool { return t.stop != nil }
+
+// newDelayedFlag follows active, delaying only the change to true.
+func newDelayedFlag(cx *core.Scope, delay time.Duration, active func() bool) *core.Signal[bool] {
+	visible := core.NewSignal(cx, false)
+	timer := newScopeTimer(cx)
+	core.Watch(cx, active, func(on bool) {
+		if !on || delay <= 0 {
+			timer.Cancel()
+			visible.Set(on)
+			return
+		}
+		timer.After(delay, func() { visible.Set(true) })
+	})
+	return visible
+}

@@ -162,6 +162,7 @@ func wirePushPopBack(
 ) func() core.Transition {
 	navTransition := navSlideTransition()
 	if back.onBack != nil {
+		reset := newScopeTimer(cx)
 		canPop := func() bool {
 			return active() && (back.canBack == nil || back.canBack())
 		}
@@ -179,7 +180,7 @@ func wirePushPopBack(
 			Previewed: func() {
 				*instant = true
 				back.onBack()
-				cx.AfterFunc(0, func() { *instant = false })
+				reset.After(0, func() { *instant = false })
 			},
 		})
 	}
@@ -318,7 +319,9 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 	var instantPop bool
 	transition := wirePushPopBack(cx, func() bool { return pushed() && mounted.GetUntracked() }, back, pushedRef, baseRef, scrimRef, &instantPop)
 
+	slide := newScopeTimer(cx)
 	cx.Effect(func() {
+		slide.Cancel()
 		want := pushed()
 		cx.Untrack(func() {
 			if want != initPushed && cx.Env().KeyboardHeight() > 0 {
@@ -333,11 +336,12 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 					if !still {
 						enter := func() {
 							if pushed() && !entered.GetUntracked() {
+								slide.Cancel()
 								entered.Set(true)
 							}
 						}
 						cx.RequestAnimationFrame(func(time.Time) { enter() })
-						cx.AfterFunc(16*time.Millisecond, enter)
+						slide.After(16*time.Millisecond, enter)
 					}
 				} else {
 					entered.Set(true)
@@ -353,7 +357,7 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 				return
 			}
 			entered.Set(false)
-			cx.AfterFunc(navSlideDuration, func() {
+			slide.After(navSlideDuration, func() {
 				if !pushed() && !entered.GetUntracked() {
 					mounted.Set(false)
 				}
@@ -383,6 +387,7 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 							InertFunc: func() bool { return !entered.Get() },
 							OnTransitionEnd: func() {
 								if !pushed() {
+									slide.Cancel()
 									mounted.Set(false)
 								}
 							},

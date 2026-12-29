@@ -333,22 +333,12 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 			sliceH := core.NewSignal[core.Points](ovCx, 0)
 			scrollOffset := core.NewSignal[core.Points](ovCx, 0)
 
-			var (
-				cardH      core.Points
-				started    bool
-				cancelled  bool
-				stopSettle func() bool
-			)
-
-			ovCx.Cleanup(func() { cancelled = true })
-			// after runs fn under the overlay, whichever row or callback asks.
-			after := func(d time.Duration, fn func()) (stop func() bool) {
-				ovCx.Run(func() { stop = ovCx.AfterFunc(d, fn) })
-				return stop
-			}
+			var cardH core.Points
+			started := false
+			captureTimer := newScopeTimer(ovCx)
 
 			failExport := func() {
-				if cancelled {
+				if ovCx.Disposed() {
 					return
 				}
 				a.exportJob.Set(nil)
@@ -380,7 +370,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 						return
 					}
 					ovCx.Post(func() {
-						if cancelled {
+						if ovCx.Disposed() {
 							_ = os.Remove(path)
 							return
 						}
@@ -405,7 +395,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 			}
 
 			beginCapture := func(maxH core.Points) {
-				if cancelled || started || cardH <= 0 {
+				if ovCx.Disposed() || started || cardH <= 0 {
 					return
 				}
 				started = true
@@ -428,7 +418,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 				captured := make([][]byte, 0, len(plan))
 				var captureAt func(idx int)
 				captureAt = func(idx int) {
-					if cancelled {
+					if ovCx.Disposed() {
 						return
 					}
 					if idx >= len(plan) {
@@ -438,12 +428,9 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 					s := plan[idx]
 					scrollOffset.Set(s.offset)
 					sliceH.Set(s.height)
-					after(60*time.Millisecond, func() {
-						if cancelled {
-							return
-						}
+					captureTimer.After(60*time.Millisecond, func() {
 						ovCx.Capture(viewportRef, func(pngBytes []byte, err error) {
-							if cancelled {
+							if ovCx.Disposed() {
 								return
 							}
 							if err != nil || len(pngBytes) == 0 {
@@ -611,13 +598,10 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 						return max(h, uiPt(200))
 					}
 					scheduleStart := func() {
-						if cancelled || started || cardH <= 0 {
+						if ovCx.Disposed() || started || cardH <= 0 {
 							return
 						}
-						if stopSettle != nil {
-							stopSettle()
-						}
-						stopSettle = after(120*time.Millisecond, func() {
+						captureTimer.After(120*time.Millisecond, func() {
 							beginCapture(maxSliceHeight())
 						})
 					}

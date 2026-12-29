@@ -360,6 +360,7 @@ func (a *App) interactiveMessageRow(cx *core.Scope, row *messageRowContent) core
 	}
 	selectedText := core.NewLinkedSignal(cx, func() string { _ = snapAt().Key; return "" })
 	selectionBounds := core.NewLinkedSignal(cx, func() core.Bounds { _ = snapAt().Key; return core.Bounds{} })
+	selectionReset := newScopeTimer(cx)
 	selectionJustCleared := false
 	// touchHolding is whether the finger that selected this row is still down.
 	touchHolding := false
@@ -375,8 +376,9 @@ func (a *App) interactiveMessageRow(cx *core.Scope, row *messageRowContent) core
 			}
 			if sel.Text == "" && selectedText.GetUntracked() != "" {
 				selectionJustCleared = true
-				cx.AfterFunc(0, func() { selectionJustCleared = false })
+				selectionReset.After(0, func() { selectionJustCleared = false })
 			} else if sel.Text != "" {
+				selectionReset.Cancel()
 				selectionJustCleared = false
 			}
 			selectedText.Set(sel.Text)
@@ -584,6 +586,7 @@ func (a *App) interactiveMessageRow(cx *core.Scope, row *messageRowContent) core
 			}
 			textClickArmed = false
 			if selectionJustCleared {
+				selectionReset.Cancel()
 				selectionJustCleared = false
 			} else if e.Button == core.MouseButtonLeft && a.hasSelectedMessagesUntracked() {
 				if m := msgAt(); m != nil && m.EventID != "" && a.isMessageSelected(m.EventID) {

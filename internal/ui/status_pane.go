@@ -252,18 +252,13 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], shownState func
 	}
 	// A clock for the retry countdown.
 	now := core.NewSignal(cx, time.Now())
+	timer := newScopeTimer(cx)
 	var tick func()
-	var stop func() bool
 	tick = func() {
 		now.Set(time.Now())
-		stop = cx.AfterFunc(time.Second, tick)
+		timer.After(time.Second, tick)
 	}
-	stop = cx.AfterFunc(time.Second, tick)
-	cx.Cleanup(func() {
-		if stop != nil {
-			stop()
-		}
-	})
+	timer.After(time.Second, tick)
 
 	// One snapshot per update, shared by everything below.
 	status := core.NewMemoFunc(cx, func() conn.NetStatus {

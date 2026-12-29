@@ -361,18 +361,13 @@ func (a *App) callStatsButton(cx *core.Scope, placement core.Placement, align co
 // useLiveCallStats polls Controller.Stats() at 1 Hz only while cx is alive.
 func (a *App) useLiveCallStats(cx *core.Scope) func() rtc.CallStats {
 	snap := core.NewSignalFunc(cx, a.callStatsSnapshot(), func(rtc.CallStats, rtc.CallStats) bool { return false })
+	timer := newScopeTimer(cx)
 	var tick func()
-	var stop func() bool
 	tick = func() {
 		snap.Set(a.callStatsSnapshot())
-		stop = cx.AfterFunc(time.Second, tick)
+		timer.After(time.Second, tick)
 	}
-	stop = cx.AfterFunc(time.Second, tick)
-	cx.Cleanup(func() {
-		if stop != nil {
-			stop()
-		}
-	})
+	timer.After(time.Second, tick)
 	cx.Effect(func() {
 		_ = a.activeCall.Get().Phase
 		cx.Untrack(func() { snap.Set(a.callStatsSnapshot()) })

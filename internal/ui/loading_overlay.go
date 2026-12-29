@@ -84,12 +84,10 @@ func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID st
 				core.Text{
 					ContentFunc: func() string { return locales.CommonCancel(cx) },
 					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize:   uiPt(12.5),
-							FontWeight: core.FontWeightSemibold,
-							Color:      a.roles().Text,
-						}
+					Style: core.Style{
+						FontSize:   uiPt(12.5),
+						FontWeight: core.FontWeightMedium,
+						Color:      theme.ColorText,
 					},
 				},
 			},
@@ -172,34 +170,19 @@ func (a *App) cancelAllPendingLoads() {
 }
 
 func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) core.Node {
-	visible := core.NewSignal(cx, false)
-	var regID uint64
-	unregister := func() {
-		if regID != 0 {
-			a.unregisterPendingLoad(regID)
-			regID = 0
-		}
+	delay := loadingOverlayDelay
+	if spec.Immediate {
+		delay = 0
 	}
-	cx.Cleanup(unregister)
-	cx.Effect(func() {
-		pending := spec.When()
-		cx.Untrack(func() {
-			unregister()
-			if !pending {
-				visible.Set(false)
-				return
+	visible := newDelayedFlag(cx, delay, spec.When)
+	if spec.OnCancel != nil {
+		core.Watch(cx, spec.When, func(pending bool) {
+			if pending {
+				id := a.registerPendingLoad(spec.OnCancel)
+				cx.Cleanup(func() { a.unregisterPendingLoad(id) })
 			}
-			if spec.OnCancel != nil {
-				regID = a.registerPendingLoad(spec.OnCancel)
-			}
-			if spec.Immediate {
-				visible.Set(true)
-				return
-			}
-			visible.Set(false)
-			cx.AfterFunc(loadingOverlayDelay, func() { visible.Set(true) })
 		})
-	})
+	}
 
 	mounted := core.NewSignal(cx, false)
 	progress := core.NewAnimatedValue(cx, 0)

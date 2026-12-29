@@ -62,14 +62,15 @@ func (a *App) initUpdates(cx *core.Scope) {
 	if !a.updatesSelf(cx) {
 		return
 	}
+	timer := newScopeTimer(cx)
 	var scheduled func()
 	scheduled = func() {
 		if a.update.autoCheck.GetUntracked() {
 			a.checkForUpdate(cx, true)
 		}
-		cx.AfterFunc(updateCheckInterval, scheduled)
+		timer.After(updateCheckInterval, scheduled)
 	}
-	cx.AfterFunc(updateFirstCheck, scheduled)
+	timer.After(updateFirstCheck, scheduled)
 }
 
 // updatesSelf reports whether this copy updates itself from its channel's feed.

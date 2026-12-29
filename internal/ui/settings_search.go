@@ -42,6 +42,7 @@ func (a *App) settingsAnchor(cx *core.Scope, title func() string, node core.Node
 		v.Ref = new(core.Ref)
 	}
 	ref := v.Ref
+	var flashTimer *scopeTimer
 	cx.Effect(func() {
 		t := anchors.reveal.Get()
 		if t == "" || title() != t {
@@ -53,7 +54,10 @@ func (a *App) settingsAnchor(cx *core.Scope, title func() string, node core.Node
 			cx.Post(func() { ref.Reveal(core.RevealOptions{Vertical: core.ScrollAlignCenter, Animated: true}) })
 			if mark {
 				anchors.flash.Set(t)
-				cx.AfterFunc(settingsFlashTime, func() {
+				if flashTimer == nil {
+					flashTimer = newScopeTimer(cx)
+				}
+				flashTimer.After(settingsFlashTime, func() {
 					if anchors.flash.GetUntracked() == t {
 						anchors.flash.Set("")
 					}

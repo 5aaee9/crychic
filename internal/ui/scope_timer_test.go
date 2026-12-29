@@ -93,3 +93,51 @@ func TestScopeTimerSurvivesTransientCaller(t *testing.T) {
 		t.Fatalf("after caller disposal: calls=%d active=%v", calls, timer.Active())
 	}
 }
+
+func TestDelayedFlagActivationAndReset(t *testing.T) {
+	var progress *core.Signal[int]
+	var visible *core.Signal[bool]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		progress = core.NewSignal(cx, 1)
+		visible = newDelayedFlag(cx, time.Second, func() bool { return progress.Get() > 0 })
+		return core.View{}
+	})
+	app.Advance(time.Second - time.Millisecond)
+	if visible.Get() {
+		t.Fatal("visible before the delay elapsed")
+	}
+	progress.Set(2)
+	app.Advance(time.Millisecond)
+	if !visible.Get() {
+		t.Fatal("progress while active postponed the deadline")
+	}
+	progress.Set(0)
+	if visible.Get() {
+		t.Fatal("still visible after becoming inactive")
+	}
+}
+
+func TestDelayedFlagEarlyCancel(t *testing.T) {
+	var active, visible *core.Signal[bool]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		active = core.NewSignal(cx, false)
+		visible = newDelayedFlag(cx, time.Second, active.Get)
+		return core.View{}
+	})
+	active.Set(true)
+	app.Advance(time.Second / 2)
+	active.Set(false)
+	app.Advance(time.Second / 2)
+	if visible.Get() {
+		t.Fatal("cancelled activation fired")
+	}
+	active.Set(true)
+	app.Advance(time.Second - time.Millisecond)
+	if visible.Get() {
+		t.Fatal("reactivation did not wait for a full delay")
+	}
+	app.Advance(time.Millisecond)
+	if !visible.Get() {
+		t.Fatal("reactivation never became visible")
+	}
+}

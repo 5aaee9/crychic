@@ -23,13 +23,15 @@ const roomOpenHoldMax = 100 * time.Millisecond
 // UI thread only.
 type roomOpenRequest struct {
 	room *core.Signal[id.RoomID]
-	// seq invalidates the timeout of a request that ended.
-	seq uint64
+	hold *scopeTimer
 	// loadFn replaces Service.EnsureRoomLoaded in tests.
 	loadFn func(context.Context, id.RoomID)
 }
 
-func (r *roomOpenRequest) init(cx *core.Scope) { r.room = core.NewSignal[id.RoomID](cx, "") }
+func (r *roomOpenRequest) init(cx *core.Scope) {
+	r.room = core.NewSignal[id.RoomID](cx, "")
+	r.hold = newScopeTimer(cx)
+}
 
 // target returns the room being opened, or "".
 func (r *roomOpenRequest) target() id.RoomID {
@@ -46,19 +48,14 @@ func (r *roomOpenRequest) targetUntracked() id.RoomID {
 	return r.room.GetUntracked()
 }
 
-// begin replaces any earlier request and returns the tag to pass to current.
-func (r *roomOpenRequest) begin(roomID id.RoomID) uint64 {
-	r.seq++
+func (r *roomOpenRequest) begin(roomID id.RoomID, timeout func()) {
+	r.hold.After(roomOpenHoldMax, timeout)
 	r.room.Set(roomID)
-	return r.seq
 }
 
-// current reports whether the request tagged seq is still the latest one.
-func (r *roomOpenRequest) current(seq uint64) bool { return r.seq == seq }
-
 func (r *roomOpenRequest) cancel() {
-	r.seq++
 	if r.targetUntracked() != "" {
+		r.hold.Cancel()
 		r.room.Set("")
 	}
 }
@@ -90,8 +87,7 @@ func (a *App) openRoom(roomID id.RoomID) {
 		return
 	}
 	load := a.roomLoader()
-	cx := a.chatRootScope()
-	if load == nil || cx == nil ||
+	if load == nil || a.chatRootScope() == nil ||
 		a.selectedInvite.GetUntracked() != "" || a.selectedRoom.GetUntracked() == roomID ||
 		a.roomTimelineReady(roomID) {
 		a.selectRoom(roomID)
@@ -99,13 +95,8 @@ func (a *App) openRoom(roomID id.RoomID) {
 		return
 	}
 	a.prof.Record(uiprof.ActorUI, "room.open_hold", string(roomID), nil)
-	seq := a.roomOpen.begin(roomID)
+	a.roomOpen.begin(roomID, func() { a.finishOpenRoom("timeout") })
 	go load(context.Background(), roomID)
-	cx.AfterFunc(roomOpenHoldMax, func() {
-		if a.roomOpen.current(seq) {
-			a.finishOpenRoom("timeout")
-		}
-	})
 }
 
 // openUpgradeRoom follows a room upgrade, either way, to rep: the

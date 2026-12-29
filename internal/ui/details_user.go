@@ -639,34 +639,26 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		}
 	})
 
+	clockTimer := newScopeTimer(cx)
 	cx.Effect(func() {
+		clockTimer.Cancel()
 		if a.userDetailsID.Get() == "" {
 			return
 		}
 		if _, ok := matrix.ParseTimeZone(effectiveUserTZ()); !ok {
 			return
 		}
-		now := a.now()
-		clockNow.Set(now)
-		var stop func() bool
-		var schedule func(time.Time)
-		schedule = func(cur time.Time) {
-			rem := time.Minute - time.Duration(cur.Second())*time.Second - time.Duration(cur.Nanosecond())
+		var tick func()
+		tick = func() {
+			now := a.now()
+			clockNow.Set(now)
+			rem := time.Minute - time.Duration(now.Second())*time.Second - time.Duration(now.Nanosecond())
 			if rem < time.Second {
 				rem = time.Minute
 			}
-			stop = cx.AfterFunc(rem, func() {
-				next := a.now()
-				clockNow.Set(next)
-				schedule(next)
-			})
+			clockTimer.After(rem, tick)
 		}
-		schedule(now)
-		cx.Cleanup(func() {
-			if stop != nil {
-				stop()
-			}
-		})
+		tick()
 	})
 
 	closePopup := func() {

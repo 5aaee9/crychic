@@ -55,7 +55,6 @@ type idleReclaim struct {
 	lifecycle      core.Lifecycle
 	lifecycleSince time.Time
 	last           time.Time // the last reclaim
-	stop           func() bool
 	// parked waits for input to schedule the next check.
 	parked bool
 	wake   func()
@@ -65,15 +64,9 @@ type idleReclaim struct {
 // the preference allows it.
 func (a *App) watchIdleReclaim(cx *core.Scope) {
 	r := &a.reclaim
-	cancel := func() {
-		if r.stop != nil {
-			r.stop()
-			r.stop = nil
-		}
-	}
+	timer := newScopeTimer(cx)
 	var check func()
 	check = func() {
-		r.stop = nil
 		lastInput := time.Unix(0, a.activity.last.Load())
 		activity := r.lifecycleSince
 		if lastInput.After(activity) {
@@ -89,7 +82,7 @@ func (a *App) watchIdleReclaim(cx *core.Scope) {
 		case !ok:
 			r.parked = true
 		case wait > 0:
-			r.stop = cx.AfterFunc(wait, check)
+			timer.After(wait, check)
 		default:
 			r.last = time.Now()
 			r.parked = true
@@ -100,7 +93,7 @@ func (a *App) watchIdleReclaim(cx *core.Scope) {
 	}
 	r.wake = func() {
 		r.parked = false
-		cancel()
+		timer.Cancel()
 		check()
 	}
 	cx.Effect(func() {
@@ -110,7 +103,7 @@ func (a *App) watchIdleReclaim(cx *core.Scope) {
 			if lifecycle != r.lifecycle || r.lifecycleSince.IsZero() {
 				r.lifecycle, r.lifecycleSince = lifecycle, time.Now()
 			}
-			cancel()
+			timer.Cancel()
 			r.parked = false
 			if enabled {
 				check()
@@ -118,7 +111,6 @@ func (a *App) watchIdleReclaim(cx *core.Scope) {
 		})
 	})
 	cx.Cleanup(func() {
-		cancel()
 		r.parked = false
 		r.wake = nil
 	})

@@ -161,7 +161,9 @@ func (a *App) trackURLPreview(cx *core.Scope, key func() (urlPreviewKey, bool)) 
 			}
 		})
 	}
+	retry := newScopeTimer(cx)
 	cx.Effect(func() {
+		retry.Cancel()
 		if fetched.Err() == nil {
 			if !fetched.Loading() {
 				autoRetries = 0
@@ -184,7 +186,7 @@ func (a *App) trackURLPreview(cx *core.Scope, key func() (urlPreviewKey, bool)) 
 			delay = minMediaAutoRetryDelay
 		}
 		autoRetries++
-		cx.AfterFunc(delay, func() {
+		retry.After(delay, func() {
 			if fetched.Err() != nil && !fetched.Loading() {
 				fetched.Refetch()
 			}

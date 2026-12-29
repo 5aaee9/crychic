@@ -104,6 +104,7 @@ func (a *App) initCalls(cx *core.Scope) {
 		active bool
 		room   id.RoomID
 	}
+	clock := newScopeTimer(cx)
 	// Speaking and stream changes keep the session, so they reset neither the
 	// stage nor the clock.
 	core.Watch(cx, func() callSession {
@@ -117,6 +118,7 @@ func (a *App) initCalls(cx *core.Scope) {
 		a.callLayout.Set(callLayoutAuto)
 		a.callStageHeightCustom.Set(false)
 		if !s.active {
+			clock.Cancel()
 			if a.callStatsOpen != nil {
 				a.callStatsOpen.Set(false)
 			}
@@ -127,7 +129,7 @@ func (a *App) initCalls(cx *core.Scope) {
 		var tick func()
 		tick = func() {
 			a.callTick.Set(time.Now())
-			cx.AfterFunc(time.Second, tick)
+			clock.After(time.Second, tick)
 		}
 		tick()
 	})

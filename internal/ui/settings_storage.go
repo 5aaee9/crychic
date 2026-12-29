@@ -57,11 +57,13 @@ type storageState struct {
 	// A refresh asked for while one loads marks that load stale, and it
 	// loads again instead of showing what it read.
 	loading, stale bool
+	afterEviction  *scopeTimer
 
 	history         *core.Signal[historyStorageUsage]
 	clearingHistory *core.Signal[string]
 	loadingHistory  bool
 	staleHistory    bool
+	afterPrune      *scopeTimer
 }
 
 const storageClearAll = "all"
@@ -70,8 +72,10 @@ func newStorageState(cx *core.Scope) *storageState {
 	return &storageState{
 		usage:           core.NewSignalFunc(cx, storageUsage{}, nil),
 		clearing:        core.NewSignal(cx, ""),
+		afterEviction:   newScopeTimer(cx),
 		history:         core.NewSignalFunc(cx, historyStorageUsage{}, nil),
 		clearingHistory: core.NewSignal(cx, ""),
+		afterPrune:      newScopeTimer(cx),
 	}
 }
 
@@ -284,6 +288,12 @@ func mediaCacheLimitStop(mb int) int {
 	return i
 }
 
+// Lowering the limit or shortening retention evicts in the background.
+func (s *settingsState) refreshAfterEviction() {
+	s.refreshStats()
+	s.storage.afterEviction.After(time.Second, s.refreshStats)
+}
+
 // cacheLimitRow sets the media cache limit with a slider.
 func (s *settingsState) cacheLimitRow(cx *core.Scope) core.Node {
 	a := s.app
@@ -296,11 +306,7 @@ func (s *settingsState) cacheLimitRow(cx *core.Scope) core.Node {
 		stopIndex: mediaCacheLimitStop,
 		settle:    mediaCacheLimitSettle,
 		onCommit:  a.setMediaCacheMB,
-		onSettle: func() {
-			// A lower limit evicts in the background.
-			s.refreshStats()
-			s.cx.AfterFunc(time.Second, s.refreshStats)
-		},
+		onSettle:  s.refreshAfterEviction,
 	}))
 }
 
@@ -327,9 +333,7 @@ func (s *settingsState) cacheRetentionRow(cx *core.Scope) core.Node {
 					return
 				}
 				a.setMediaCacheMaxAgeDays(d)
-				// A shorter retention evicts in the background.
-				s.refreshStats()
-				s.cx.AfterFunc(time.Second, s.refreshStats)
+				s.refreshAfterEviction()
 			},
 		))
 	}
@@ -779,7 +783,7 @@ func (s *settingsState) historyRetentionRow(cx *core.Scope) core.Node {
 				a.setHistoryMaxAgeDays(d)
 				// A shorter retention prunes in the background.
 				s.refreshHistoryStats()
-				s.cx.AfterFunc(time.Second, s.refreshHistoryStats)
+				s.storage.afterPrune.After(time.Second, s.refreshHistoryStats)
 			},
 		))
 	}

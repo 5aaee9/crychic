@@ -161,16 +161,14 @@ func (rc *registerController) scheduleAvailCheck(q usernameQuery) {
 	}
 	check := rc.cx.Child()
 	rc.availCheck = check
-	check.Run(func() {
-		check.AfterFunc(rc.app.usernameCheckDebounce(), func() {
-			rc.availStatus.Set(usernameAvailChecking)
-			ctx, cancel := context.WithTimeout(check.Context(), 10*time.Second)
-			go func() {
-				defer cancel()
-				err := svc.CheckUsernameAvailable(ctx, q.homeserverURL, q.user)
-				check.Post(func() { rc.finishAvailCheck(err) })
-			}()
-		})
+	newScopeTimer(check).After(rc.app.usernameCheckDebounce(), func() {
+		rc.availStatus.Set(usernameAvailChecking)
+		ctx, cancel := context.WithTimeout(check.Context(), 10*time.Second)
+		go func() {
+			defer cancel()
+			err := svc.CheckUsernameAvailable(ctx, q.homeserverURL, q.user)
+			check.Post(func() { rc.finishAvailCheck(err) })
+		}()
 	})
 }
 

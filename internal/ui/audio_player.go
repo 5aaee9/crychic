@@ -160,9 +160,8 @@ type audioPlayer struct {
 	onState     func(playbackState)
 	onInterrupt func(error)
 
-	mu        sync.Mutex
-	stopPoll  func() bool
-	closed    bool
+	pollTimer *scopeTimer
+	closed    atomic.Bool
 	closeOnce sync.Once
 }
 
@@ -180,7 +179,8 @@ func openAudioPlayer(cx *core.Scope, path string, opts audioPlayerOptions) (*aud
 	ap.output = out
 	ap.player = player.New(cx, out.option())
 	ap.player.Open(path)
-	ap.schedulePoll()
+	ap.pollTimer = newScopeTimer(cx)
+	ap.pollTimer.After(audioPollInterval, ap.poll)
 	return ap, nil
 }
 
@@ -218,11 +218,7 @@ func (ap *audioPlayer) SetRate(rate float64) {
 	}
 }
 
-func (ap *audioPlayer) isClosed() bool {
-	ap.mu.Lock()
-	defer ap.mu.Unlock()
-	return ap.closed
-}
+func (ap *audioPlayer) isClosed() bool { return ap.closed.Load() }
 
 // Close stops polling, closes the player, which joins its goroutines, then
 // the output. Safe to call more than once.
@@ -231,14 +227,9 @@ func (ap *audioPlayer) Close() {
 		return
 	}
 	ap.closeOnce.Do(func() {
-		ap.mu.Lock()
-		ap.closed = true
-		stop := ap.stopPoll
-		ap.stopPoll = nil
-		ap.mu.Unlock()
-		if stop != nil {
-			stop()
-		}
+		ap.closed.Store(true)
+		// Only the UI goroutine may cancel the timer. Close can run elsewhere.
+		ap.cx.Post(ap.pollTimer.Cancel)
 		ap.player.Close()
 		ap.output.close()
 	})
@@ -254,35 +245,14 @@ func (ap *audioPlayer) handleInterrupt(err error) {
 	}
 }
 
-func (ap *audioPlayer) schedulePoll() {
-	if ap.isClosed() || ap.cx.Disposed() {
-		return
-	}
-	var stop func() bool
-	ap.cx.Run(func() {
-		stop = ap.cx.AfterFunc(audioPollInterval, ap.poll)
-	})
-	ap.mu.Lock()
-	defer ap.mu.Unlock()
-	if ap.closed {
-		if stop != nil {
-			stop()
-		}
-		return
-	}
-	ap.stopPoll = stop
-}
-
 func (ap *audioPlayer) poll() {
-	ap.mu.Lock()
-	ap.stopPoll = nil
-	closed := ap.closed
-	ap.mu.Unlock()
-	if closed {
+	if ap.isClosed() {
 		return
 	}
 	if ap.onState != nil {
 		ap.onState(ap.State())
 	}
-	ap.schedulePoll()
+	if !ap.isClosed() {
+		ap.pollTimer.After(audioPollInterval, ap.poll)
+	}
 }
