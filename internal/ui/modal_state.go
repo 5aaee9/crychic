@@ -14,7 +14,56 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
+type modalEntry struct {
+	back func()
+}
+
+type modalStack struct {
+	activeModals *core.Signal[[]*modalEntry]
+}
+
+var activeModalHostKey = core.NewKey[*modalStack]("crychic.active-modals", nil)
+
+func (s *modalStack) trackActiveModal(cx *core.Scope, open func() bool, back func()) {
+	if s == nil || open == nil {
+		return
+	}
+	// A dialog can reopen during its exit without remounting. Only a change
+	// in visibility, not a change of target, should move it up the stack.
+	visible := core.NewMemo(cx, open)
+	cx.Effect(func() {
+		if !visible.Get() {
+			return
+		}
+		entry := &modalEntry{back: back}
+		s.activeModals.Set(slices.Concat(s.activeModals.GetUntracked(), []*modalEntry{entry}))
+		cx.Cleanup(func() {
+			stack := s.activeModals.GetUntracked()
+			index := slices.Index(stack, entry)
+			s.activeModals.Set(slices.Concat(stack[:index], stack[index+1:]))
+		})
+	})
+}
+
+func (s *modalStack) hasActiveModal() bool {
+	return s != nil && len(s.activeModals.Get()) > 0
+}
+
+func (s *modalStack) hasActiveModalUntracked() bool {
+	return s != nil && len(s.activeModals.GetUntracked()) > 0
+}
+
+func (s *modalStack) handleActiveModalBack() bool {
+	if !s.hasActiveModalUntracked() {
+		return false
+	}
+	stack := s.activeModals.GetUntracked()
+	stack[len(stack)-1].back()
+	return true
+}
+
 type modalState struct {
+	*modalStack
 	identityServer   identityServerState
 	threePID         threePIDState
 	account          accountState
@@ -120,6 +169,16 @@ type modalState struct {
 
 func newModalState(cx *core.Scope) modalState {
 	var a modalState
+	// Root dialogs survive an account switch; only the account dialogs remount.
+	cx.Run(func() {
+		a.modalStack = activeModalHostKey.Use(cx)
+		if a.modalStack == nil {
+			a.modalStack = &modalStack{
+				activeModals: core.NewSignalFunc(cx, []*modalEntry(nil), slices.Equal[[]*modalEntry]),
+			}
+			activeModalHostKey.Provide(cx, a.modalStack)
+		}
+	})
 	a.createRoomOpen = core.NewSignal(cx, false)
 	a.createRoomTarget = core.NewSignal(cx, createRoomTarget{})
 	a.createRoomPending = core.NewSignal(cx, false)

@@ -56,15 +56,13 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	}
 }
 
-// hasHigherPriorityBack reports whether a transient state (keyboard, pending
-// load, emoji panel, room-list bottom deck, message selection, expanded call
-// stage, thread page, or jump history) should consume back ahead of popping
-// the chat pane or letting Android leave the app.
+// hasHigherPriorityBack reports whether back has something to dismiss or pop
+// before leaving the chat pane or letting Android leave the app.
 func (a *App) hasHigherPriorityBack(cx *core.Scope) bool {
 	if cx != nil && cx.Env().KeyboardHeight() > 0 {
 		return true
 	}
-	if a.hasPendingLoadCancel() {
+	if a.hasActiveModalUntracked() || a.hasPendingLoadCancel() {
 		return true
 	}
 	if a.hasOpenEmojiPanel() || a.isUserDeckOpen() || a.hasSelectedMessagesUntracked() {
@@ -105,15 +103,15 @@ func (a *App) leaveChatOrInvite() {
 	a.leaveChat()
 }
 
-// handleBack routes the platform's back button and Escape: the software
-// keyboard first, then composer emoji panels, message selection, expanded call
-// stage, an open invite, and finally the chat's own back priority.
+// handleBack handles back at the root and Escape forwarded by the composer.
 func (a *App) handleBack(cx *core.Scope) bool {
 	if cx.Env().KeyboardHeight() > 0 {
 		cx.DismissKeyboard()
 		return true
 	}
-	if a.cancelTopPendingLoad() {
+	// core.Modal takes platform back first. For a direct call, use the same
+	// dialog handler so a subpage can take back without closing its dialog.
+	if a.handleActiveModalBack() || a.cancelTopPendingLoad() {
 		return true
 	}
 	if a.closeEmojiPanels(cx) {

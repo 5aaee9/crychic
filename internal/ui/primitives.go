@@ -840,6 +840,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			// downward/shrink/fade progress so EndingStyle continues smoothly
 			// in the same direction.
 			Children: []core.Node{core.Func(func(dlgCx *core.Scope) core.Node {
+				activeModalHostKey.Use(dlgCx).trackActiveModal(dlgCx, spec.Open, handleBack)
 				popupRef := new(core.Ref)
 				if mobileFull {
 					dlgCx.OnBackPressWith(func() bool {
