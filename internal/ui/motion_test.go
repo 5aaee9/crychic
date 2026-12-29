@@ -394,10 +394,22 @@ func TestSpaceRailCollapseAnimatesRoomSidebarAndIndicatorGlides(t *testing.T) {
 	app.Advance(time.Second)
 
 	app.Find("id:space-rail-active-indicator")
-	app.Post(func() { a.selectSpace(state.SpaceIDDMs) })
+	list := app.Find("id:room-sidebar-list")
+	beforeWidth := list.Frame.Size.Width
+	app.Post(func() {
+		a.selectSpace(state.SpaceIDDMs)
+		a.leftRoomWidth.Set(defaultLeftRoomWidth + 40)
+	})
 	app.Advance(40 * time.Millisecond)
 	if app.LayoutAnimation == nil || app.LayoutAnimation.Update == nil || app.LayoutAnimation.Update.Curve != core.LayoutSpring {
 		t.Fatalf("space switch LayoutAnimation = %+v, want LayoutSpring Update", app.LayoutAnimation)
+	}
+	indicator := app.Find("id:space-rail-active-indicator")
+	if indicator.ShownFrame.Origin.Y >= indicator.Frame.Origin.Y {
+		t.Fatalf("rail indicator did not glide down: shown=%v frame=%v", indicator.ShownFrame, indicator.Frame)
+	}
+	if list.Frame.Size.Width == beforeWidth || list.ShownFrame != list.Frame {
+		t.Fatalf("room list did not snap: before=%v shown=%v frame=%v", beforeWidth, list.ShownFrame, list.Frame)
 	}
 	app.Advance(time.Second)
 
@@ -471,10 +483,15 @@ func TestToggleGroupThumbMatchIDAndMobileHaptic(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		src := core.NewSignal(cx, 0)
-		return a.adwToggleGroup(cx,
-			adwToggleOption{Label: "First", Active: func() bool { return src.Get() == 0 }, OnPress: func() { src.Set(0) }},
-			adwToggleOption{Label: "Second", Active: func() bool { return src.Get() == 1 }, OnPress: func() { src.Set(1) }},
-		)
+		return core.Group{
+			a.adwToggleGroup(cx,
+				adwToggleOption{Label: "First", Active: func() bool { return src.Get() == 0 }, OnPress: func() { src.Set(0) }},
+				adwToggleOption{Label: "Second", Active: func() bool { return src.Get() == 1 }, OnPress: func() { src.Set(1) }},
+			),
+			core.View{TestID: "sibling", StyleFunc: func() core.Style {
+				return core.Style{Width: core.Pt(core.Points(40 + 40*src.Get())), Height: core.Pt(8)}
+			}},
+		}
 	}, nsgotest.Size(320, 80), nsgotest.ManualFrames(), nsgotest.Environment(core.Environment{OS: core.OSAndroid, Locale: "en-US"}))
 	app.Advance(time.Second)
 
@@ -482,6 +499,14 @@ func TestToggleGroupThumbMatchIDAndMobileHaptic(t *testing.T) {
 	app.Advance(20 * time.Millisecond)
 	if app.LayoutAnimation == nil || app.LayoutAnimation.Update == nil || app.LayoutAnimation.Update.Curve != core.LayoutSpring {
 		t.Fatalf("toggle group LayoutAnimation = %+v, want LayoutSpring Update", app.LayoutAnimation)
+	}
+	thumb := app.Find("role:radio Second").Children[0]
+	if thumb.ShownFrame.Origin.X >= thumb.Frame.Origin.X {
+		t.Fatalf("toggle thumb did not glide right: shown=%v frame=%v", thumb.ShownFrame, thumb.Frame)
+	}
+	sibling := app.Find("id:sibling")
+	if sibling.Frame.Size.Width != 80 || sibling.ShownFrame != sibling.Frame {
+		t.Fatalf("toggle sibling did not snap: shown=%v frame=%v", sibling.ShownFrame, sibling.Frame)
 	}
 	wantHaptics := []core.Haptic{core.HapticSelection}
 	if !slices.Equal(app.Haptics, wantHaptics) {

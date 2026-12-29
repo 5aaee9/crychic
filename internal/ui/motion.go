@@ -148,16 +148,6 @@ func motionSurfaceLayoutAnim() core.LayoutAnimation {
 	}
 }
 
-// animateLayoutIn animates the next layout change within ref's subtree, or in
-// the whole window when ref is nil.
-func animateLayoutIn(cx *core.Scope, ref *core.Ref, anim core.LayoutAnimation) {
-	if ref == nil {
-		cx.AnimateLayout(anim)
-		return
-	}
-	ref.AnimateLayout(anim)
-}
-
 // animateLayoutOnToggle schedules anim within ref when active() changes with
 // guard() unchanged, avoiding layout animations across room or breakpoint
 // switches.
@@ -172,10 +162,9 @@ func animateLayoutOnToggle[K comparable](cx *core.Scope, ref *core.Ref, active f
 			sameGuard := curGuard == prevGuard
 			prevActive = curActive
 			prevGuard = curGuard
-			if !changed || !sameGuard || cx.Env().ReduceMotion() {
-				return
+			if changed && sameGuard && !cx.Env().ReduceMotion() {
+				ref.AnimateLayout(anim())
 			}
-			animateLayoutIn(cx, ref, anim())
 		})
 	})
 }

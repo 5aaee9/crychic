@@ -291,6 +291,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	panY := core.NewSignal[core.Points](cx, 0)
 	// panning is true while a drag moves a zoomed image, so the stage shows a closed hand.
 	panning := core.NewSignal(cx, false)
+	dialogRef := new(core.Ref)
 	stageRef := &core.Ref{}
 
 	animScale := core.NewAnimatedValue(cx, 1.0)
@@ -705,7 +706,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	const fsResizeRetargetWindow = 400 * time.Millisecond
 	animateFullscreenToggle := func() {
 		retarget.After(fsResizeRetargetWindow, func() {})
-		cx.AnimateLayout(core.LayoutAnimation{
+		dialogRef.AnimateLayout(core.LayoutAnimation{
 			Create: &lightboxFullscreenCreate,
 			Update: &lightboxFullscreenSpring,
 			Delete: &lightboxFullscreenDelete,
@@ -792,7 +793,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		}
 		lastWinSize = win
 		if a.lightbox.GetUntracked() != nil && retarget.Active() {
-			cx.AnimateLayout(core.LayoutAnimation{Update: &lightboxFullscreenSpring})
+			dialogRef.AnimateLayout(core.LayoutAnimation{Update: &lightboxFullscreenSpring})
 		}
 	})
 
@@ -934,7 +935,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		}
 	}
 
-	return a.adwPopup(cx, adwPopupSpec{
+	popup := a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return a.lightbox.Get() != nil },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
@@ -1804,6 +1805,31 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			},
 		},
 	})
+	return withLightboxDialogRef(popup, dialogRef)
+}
+
+// base.Dialog has no popup ref. Bind its card inside the modal so the frame,
+// header and both media stages resize together, including on OS resize.
+func withLightboxDialogRef(node core.Node, ref *core.Ref) core.Node {
+	switch n := node.(type) {
+	case base.Dialog:
+		return core.Func(func(cx *core.Scope) core.Node {
+			return withLightboxDialogRef(n.Render(cx), ref)
+		})
+	case core.Modal:
+		for i, child := range n.Children {
+			if view, ok := child.(core.View); ok && view.Role == core.RoleDialog {
+				view.Ref = ref
+				n.Children[i] = view
+				break
+			}
+		}
+		return n
+	}
+	wrapped, _ := core.WrapRegion(node, func(_ *core.Scope, child core.Node) core.Node {
+		return withLightboxDialogRef(child, ref)
+	})
+	return wrapped
 }
 
 // lightboxSize computes a responsive lightbox size that stays comfortably

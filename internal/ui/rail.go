@@ -58,6 +58,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 		dragging: core.NewSignal[id.RoomID](cx, ""),
 	}
 	matrixSpacesFn := drag.shown
+	railRef := new(core.Ref)
 	prevSpace := core.Untracked(cx, a.selectedSpace.Get)
 	cx.Effect(func() {
 		cur := a.selectedSpace.Get()
@@ -69,25 +70,25 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 			if drag.dragging.GetUntracked() != "" || cx.Env().ReduceMotion() {
 				return
 			}
-			cx.AnimateLayout(motionIndicatorLayoutAnim())
+			railRef.AnimateLayout(motionIndicatorLayoutAnim())
 		})
 	})
 
 	return dragdrop.Area{
 		Children: []core.Node{core.View{
 			StyleFunc: func() core.Style {
-				p := a.roles()
 				return core.Style{
 					Width:       core.Pt(core.Insets(cx).Left + uiPt(spaceRailWidth)),
 					Height:      core.Pct(100),
 					PaddingEnv:  core.EnvEdges{Top: core.EnvSafeArea, Left: core.EnvSafeArea},
-					Background:  p.Rail,
+					Background:  theme.ColorRail,
 					Borders:     core.Edges{Right: 1},
-					BorderColor: p.Hairline,
+					BorderColor: theme.ColorHairline,
 				}
 			},
 			Children: []core.Node{core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
 				core.View{
+					Ref: railRef,
 					Style: core.Style{
 						Padding:    edgesXY(0, uiPt(10)),
 						Gap:        uiPt(8),
@@ -149,10 +150,8 @@ func (a *App) spaceRailActionButtons(cx *core.Scope) core.Node {
 			},
 			Children: []core.Node{
 				core.Icon{
-					SVG: svg(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(18), Color: a.roles().TextMuted}
-					},
+					SVG:   svg(),
+					Style: core.Style{FontSize: uiPt(18), Color: theme.ColorTextMuted},
 				},
 			},
 		}

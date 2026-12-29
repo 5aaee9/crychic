@@ -466,6 +466,20 @@ type adwToggleOption struct {
 	OnPress  func()
 }
 
+type adwToggleTrack struct {
+	base.RadioGroup
+	ref *core.Ref
+}
+
+func (track adwToggleTrack) Render(cx *core.Scope) core.Node {
+	view, ok := track.RadioGroup.Render(cx).(core.View)
+	if !ok {
+		panic("base.RadioGroup must render a core.View")
+	}
+	view.Ref = track.ref
+	return view
+}
+
 // adwToggleGroup renders a Libadwaita-style exclusive segmented toggle group
 // (borderless translucent Active track with a Raised selected segment) whose
 // segments share the full available width.
@@ -489,6 +503,7 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 		}
 		return -1
 	}
+	containerRef := new(core.Ref)
 	previous := core.Untracked(cx, activeIndex)
 	cx.Effect(func() {
 		index := activeIndex()
@@ -497,7 +512,7 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 		}
 		previous = index
 		if index >= 0 && !nsui.ReduceMotion(cx) {
-			cx.AnimateLayout(motionIndicatorLayoutAnim())
+			containerRef.AnimateLayout(motionIndicatorLayoutAnim())
 		}
 	})
 
@@ -506,7 +521,7 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 		Gap:          uiPt(2),
 		Padding:      core.All(uiPt(3)),
 		CornerRadius: uiPt(9),
-		Background:   core.ColorSurfacePressed,
+		Background:   theme.ColorActive,
 	}
 	segment := core.Style{
 		Group:          "adw-segment",
@@ -517,13 +532,13 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 		AlignItems:     core.AlignCenter,
 		JustifyContent: core.JustifyCenter,
 		Cursor:         core.CursorPointer,
-		Hover:          &core.Style{Background: core.ColorSurfaceHover},
+		Hover:          &core.Style{Background: theme.ColorHover},
 		AriaChecked:    &core.Style{Background: core.Transparent},
 		Disabled:       &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault},
 		Transition:     motionTransitionBg(),
 	}
-	text := core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: core.ColorTextMuted}
-	selected := core.Style{Color: core.ColorText, FontWeight: core.FontWeightBold}
+	text := core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: theme.ColorTextMuted}
+	selected := core.Style{Color: theme.ColorText, FontWeight: core.FontWeightBold}
 	if inline {
 		track.FlexShrink = core.NoShrink
 		segment.Height, segment.Padding = core.Pt(uiPt(28)), edgesXY(uiPt(12), 0)
@@ -590,7 +605,10 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 			return view
 		})
 	}
-	return base.RadioGroup{LabelFunc: label, Style: track, Children: segments}
+	return adwToggleTrack{
+		RadioGroup: base.RadioGroup{LabelFunc: label, Style: track, Children: segments},
+		ref:        containerRef,
+	}
 }
 
 // adwStatusPageFunc renders an AdwStatusPage with reactive title and description.
@@ -1333,6 +1351,9 @@ func withTestID(n core.Node, testID string) core.Node {
 		v.TestID = testID
 		return v
 	case base.RadioGroup:
+		v.TestID = testID
+		return v
+	case adwToggleTrack:
 		v.TestID = testID
 		return v
 	case nsui.FormSection:

@@ -476,7 +476,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		if a.userDetailsID.GetUntracked() != uid || ps.offset.GetUntracked() > 0 || cx.Env().ReduceMotion() {
 			return
 		}
-		cx.AnimateLayout(motionSurfaceLayoutAnim())
+		scrollRef.AnimateLayout(motionSurfaceLayoutAnim())
 	}
 	profile := a.watchUserProfile(cx, animateCardUpdate)
 	userBanner := func() id.ContentURIString { return profile.Get().BannerMXC }
