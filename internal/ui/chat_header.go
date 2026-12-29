@@ -313,7 +313,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								When: func() bool { return currentRoom().IsEncrypted },
 								Then: func(cx *core.Scope) core.Node {
 									encState := core.NewMemo(cx, func() accountTrustLevel {
-										_ = a.rev.Get()
+										_ = a.activeRoomTimelineRev.Get()
 										if a.store == nil {
 											return accountTrustOK
 										}

@@ -25,7 +25,10 @@ const (
 // Store holds all client UI state guarded by an RWMutex for thread-safe
 // background sync ingestion and lock-minimal UI reads.
 type Store struct {
-	mu sync.RWMutex
+	mu       sync.RWMutex
+	writeRev uint64
+	// RoomListRev records list invalidations that may accompany changes to the selected timeline.
+	RoomListRev uint64
 
 	Account        AccountState
 	IdentityServer IdentityServerState
@@ -153,6 +156,15 @@ func (s *Store) WithLock(fn func(st *Store)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	fn(s)
+	s.writeRev++
+}
+
+// SetTyping publishes through the typing handler alone. A typing update must
+// not leave a pending room change for the next notification.
+func (s *Store) SetTyping(roomID id.RoomID, names []string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.Typing[roomID] = names
 }
 
 // WithRLock executes fn while holding the read lock.
@@ -160,6 +172,111 @@ func (s *Store) WithRLock(fn func(st *Store)) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	fn(s)
+}
+
+// RoomChanges describes the two room surfaces affected by a store update.
+type RoomChanges struct {
+	RoomList       bool
+	ActiveTimeline bool
+}
+
+// RoomRevisions is a reader's cursor. Only the selected room needs a detailed
+// snapshot; sync marks changes outside it even in a mixed-room batch.
+type RoomRevisions struct {
+	store        *Store
+	writes       uint64
+	roomList     uint64
+	joined, left int
+	room         Room
+	timeline     timelineRevision
+	pins         []PinnedMessage
+	mentions     []UnreadMention
+}
+
+type timelineRevision struct {
+	roomID                     id.RoomID
+	self                       id.UserID
+	live, receipts, threads    uint64
+	members                    uint64
+	messages, receiptCount     int
+	read                       id.EventID
+	readTime                   time.Time
+	history                    HistoryStart
+	loading                    bool
+	focusSession, focusRev     uint64
+	focusMessages              int
+	focusStart, focusEnd       HistoryStart
+	loadingOlder, loadingNewer bool
+	threadSession, threadRev   uint64
+}
+
+func (s *Store) timelineRevisionLocked(rid id.RoomID) timelineRevision {
+	pos := s.ReadPositions[rid]
+	rev := timelineRevision{
+		roomID: rid, self: s.Account.UserID,
+		live: s.TimelineRev[rid], receipts: s.ReceiptsRev[rid], threads: s.ThreadsRev[rid],
+		members: s.MembersRev[rid], messages: len(s.Timelines[rid]), receiptCount: len(s.ReadReceipts[rid]),
+		read: pos.EventID, readTime: pos.Timestamp,
+	}
+	if room := s.TimelineRoomLocked(rid); room != nil {
+		rev.history, rev.loading = room.HistoryStart, room.LoadingOlder
+	}
+	if focus := s.FocusedTimelines[rid]; focus != nil {
+		rev.focusSession, rev.focusRev = focus.Session, focus.Rev
+		rev.focusMessages = len(focus.Messages)
+		rev.focusStart, rev.focusEnd = focus.HistoryStart, focus.HistoryEnd
+		rev.loadingOlder, rev.loadingNewer = focus.LoadingOlder, focus.LoadingNewer
+	}
+	if thread := s.ThreadTimelines[rid]; thread != nil {
+		rev.threadSession, rev.threadRev = thread.Session, thread.Rev
+	}
+	return rev
+}
+
+// SameRoomSummary excludes pagination state, which belongs to the timeline.
+func SameRoomSummary(a, b Room) bool {
+	return a.ID == b.ID && a.Name == b.Name && a.Abbr == b.Abbr && a.CanonicalAlias == b.CanonicalAlias &&
+		a.Topic == b.Topic && a.TopicHTML == b.TopicHTML && a.AvatarMXC == b.AvatarMXC &&
+		a.DMUserID == b.DMUserID && a.IsSpace == b.IsSpace && a.IsPolicy == b.IsPolicy && a.IsEncrypted == b.IsEncrypted &&
+		a.NotifyLevel == b.NotifyLevel && a.Bridge == b.Bridge && a.UnreadMessages == b.UnreadMessages &&
+		a.UnreadNotifs == b.UnreadNotifs && a.UnreadHighlights == b.UnreadHighlights && a.UnreadMentions == b.UnreadMentions &&
+		a.UnreadMainMessages == b.UnreadMainMessages && a.UnreadLowerBound == b.UnreadLowerBound && a.MarkedUnread == b.MarkedUnread &&
+		a.SortingTimestamp == b.SortingTimestamp && a.Preview == b.Preview && a.MemberCount == b.MemberCount &&
+		a.ColorIndex == b.ColorIndex && a.SpaceOrder == b.SpaceOrder && a.HasSpaceOrder == b.HasSpaceOrder &&
+		a.ReplacedBy == b.ReplacedBy && maps.EqualFunc(a.Tags, b.Tags, func(x, y event.TagMetadata) bool { return x.Order == y.Order })
+}
+
+// AdvanceLocked compares one coherent store snapshot with the last delivery.
+func (prev *RoomRevisions) AdvanceLocked(st *Store, rid id.RoomID) RoomChanges {
+	var room Room
+	if selected := st.TimelineRoomLocked(rid); selected != nil {
+		room = *selected
+	}
+	current := st.timelineRevisionLocked(rid)
+	pins, mentions := st.PinnedMessages[rid], st.UnreadMentions[rid]
+	reset := prev.store != st
+	changes := RoomChanges{
+		RoomList: reset || prev.roomList != st.RoomListRev || prev.joined != len(st.Rooms) ||
+			prev.left != len(st.LeftRooms) || !SameRoomSummary(prev.room, room),
+		ActiveTimeline: reset || prev.timeline != current,
+	}
+	if !slices.Equal(prev.pins, pins) {
+		prev.pins = slices.Clone(pins)
+		changes.ActiveTimeline = true
+	}
+	if !slices.Equal(prev.mentions, mentions) {
+		prev.mentions = slices.Clone(mentions)
+		changes.ActiveTimeline = true
+	}
+	// Legacy writers can mutate unselected rooms, tags or space hierarchy
+	// directly. Such writes should not wake the selected timeline.
+	if prev.writes != st.writeRev && !changes.ActiveTimeline {
+		changes.RoomList = true
+	}
+	prev.store, prev.writes, prev.roomList = st, st.writeRev, st.RoomListRev
+	prev.joined, prev.left = len(st.Rooms), len(st.LeftRooms)
+	prev.room, prev.timeline = room, current
+	return changes
 }
 
 // MemorySummary counts rooms and timeline messages currently held in RAM.
@@ -191,6 +308,7 @@ func (s *Store) Clear() {
 	s.mu.Lock()
 	s.IdentityServer = IdentityServerState{}
 	defer s.mu.Unlock()
+	s.RoomListRev++
 	s.Rooms = make(map[id.RoomID]*Room)
 	s.LeftRooms = make(map[id.RoomID]*LeftRoom)
 	s.Invites = make(map[id.RoomID]Invite)
@@ -225,6 +343,7 @@ func (s *Store) Clear() {
 func (s *Store) RebuildSpaces() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.RoomListRev++
 	s.RebuildSpacesLocked()
 }
 
@@ -232,6 +351,7 @@ func (s *Store) RebuildSpaces() {
 func (s *Store) SetHomeHidesSpaceRooms(hide bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.RoomListRev++
 	s.HomeHidesSpaceRooms = hide
 	s.RebuildSpacesLocked()
 }
@@ -290,7 +410,10 @@ func (s *Store) RebuildSpacesLocked() {
 		})
 	}
 
-	s.Spaces = spaces
+	if !slices.Equal(s.Spaces, spaces) {
+		s.RoomListRev++
+		s.Spaces = spaces
+	}
 }
 
 // inHomeLocked reports whether the non-space room r is listed in Home.

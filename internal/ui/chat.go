@@ -124,8 +124,11 @@ func loadChatPage(rid id.RoomID, load func(context.Context, id.RoomID) error, re
 }
 
 func (a *App) chatPane(cx *core.Scope) core.Node {
-	currentRoom := func() state.Room {
-		_ = a.rev.Get()
+	// Metadata-only changes (including unread counters) do not invalidate
+	// the timeline. Filter other rooms before waking the header or pills.
+	currentRoom := core.NewMemoFunc(cx, func() state.Room {
+		_ = a.roomListRev.Get()
+		_ = a.activeRoomTimelineRev.Get()
 		rid := a.selectedRoom.Get()
 		if p := a.previewFor(rid); p != nil {
 			d := p.details.Get()
@@ -138,10 +141,12 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 			}
 		})
 		return out
-	}
+	}, state.SameRoomSummary).Get
+	unreadMain := core.NewMemo(cx, func() int { return currentRoom().UnreadMainMessages })
 
 	newMessagesCount := func() int {
-		_ = a.rev.Get()
+		_ = a.activeRoomTimelineRev.Get()
+		_ = unreadMain.Get()
 		rid := a.selectedRoom.Get()
 		if rid == "" {
 			return 0
@@ -154,7 +159,8 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 	}
 
 	newMsgSenders := func() []newMsgSender {
-		_ = a.rev.Get()
+		_ = a.activeRoomTimelineRev.Get()
+		_ = unreadMain.Get()
 		rid := a.selectedRoom.Get()
 		if rid == "" {
 			return nil
@@ -171,7 +177,8 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 	}
 
 	unreadMentions := func() []state.UnreadMention {
-		_ = a.rev.Get()
+		_ = a.activeRoomTimelineRev.Get()
+		_ = unreadMain.Get()
 		rid := a.selectedRoom.Get()
 		if rid == "" || a.previewFor(rid) != nil {
 			return nil

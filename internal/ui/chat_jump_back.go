@@ -552,8 +552,8 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		if req.highlight {
 			v.host.highlightMessage(target)
 		}
-		if switchedFromFocused && v.host.chatRevSignal() != nil {
-			v.host.chatRevSignal().Update(func(n uint64) uint64 { return n + 1 })
+		if switchedFromFocused {
+			v.host.chatStateChanged()
 		}
 		return true
 	}

@@ -26,7 +26,7 @@ import (
 
 func (a *App) roomSidebar(cx *core.Scope) core.Node {
 	spaceName := func() string {
-		_ = a.rev.Get()
+		_ = a.roomListRev.Get()
 		sid := a.selectedSpace.Get()
 		var found state.Space
 		var ok bool
@@ -63,7 +63,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 	})
 
 	groups := core.NewMemoFunc(cx, func() sidebarGroups {
-		_ = a.rev.Get()
+		_ = a.roomListRev.Get()
 		_ = a.selectedSpace.Get()
 		g := a.store.RoomGroupsForSpace(a.selectedSpace.Get(), stateRoomFilter(a.roomFilter.Get()), roomOrder(a.roomSort.Get()))
 		out := sidebarGroups{
@@ -91,7 +91,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 	hierarchyLoadedFn := func() bool { return groups.Get().hierarchyLoaded }
 	lowPrioFn := func() []state.Room { return groups.Get().lowPriority }
 	leftRooms := core.NewMemoFunc(cx, func() []state.LeftRoom {
-		_ = a.rev.Get()
+		_ = a.roomListRev.Get()
 		if a.store == nil || a.selectedSpace.Get() != state.SpaceIDHome {
 			return nil
 		}
@@ -292,7 +292,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 															if !isHome() || len(roomsFn()) == 0 {
 																return false
 															}
-															_ = a.rev.Get()
+															_ = a.roomListRev.Get()
 															return len(favsFn()) > 0 || len(noticesFn()) > 0 || len(tagsFn()) > 0 || len(a.store.InvitesForSpace(state.SpaceIDHome, stateRoomFilter(a.roomFilter.Get()).Kind)) > 0
 														},
 														Then: func(cx *core.Scope) core.Node {

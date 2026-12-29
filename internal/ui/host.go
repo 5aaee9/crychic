@@ -31,6 +31,7 @@ type chatHost interface {
 	// service is bound; it is never nil when chatStore is non-nil.
 	chatLocalMatrix() *matrix.Service
 	chatRevSignal() *core.Signal[uint64]
+	chatStateChanged()
 	chatSelectedRoomSignal() *core.Signal[id.RoomID]
 	chatInitialRoom() id.RoomID
 	chatActivePaneSignal() *core.Signal[singlePane]
@@ -62,8 +63,20 @@ func (a *App) chatHidesDeletedMessages() bool {
 func (a *App) chatStore() *state.Store     { return a.store }
 func (a *App) chatMatrix() *matrix.Service { return a.matrix }
 
+func (a *App) chatRevSignal() *core.Signal[uint64] {
+	if a.activeRoomTimelineRev == nil {
+		return a.rev
+	}
+	return a.activeRoomTimelineRev
+}
+
+func (a *App) chatStateChanged() {
+	if a.rev != nil {
+		a.rev.Update(func(n uint64) uint64 { return n + 1 })
+	}
+}
+
 func (a *App) chatLocalMatrix() *matrix.Service                { return a.localMatrix() }
-func (a *App) chatRevSignal() *core.Signal[uint64]             { return a.rev }
 func (a *App) chatSelectedRoomSignal() *core.Signal[id.RoomID] { return a.selectedRoom }
 func (a *App) chatInitialRoom() id.RoomID                      { return a.initialRoom }
 func (a *App) chatActivePaneSignal() *core.Signal[singlePane]  { return a.activePane }
@@ -168,6 +181,47 @@ func (a *App) refreshTyping(rid id.RoomID) {
 	a.typingNames.Set(names)
 }
 
+// AccountManager, local edits and NotifyStateChanged all publish through rev.
+// Compare once per reactive batch, including callers that update rev directly.
+func (a *App) followRoomRevisions(cx *core.Scope) {
+	var previous state.RoomRevisions
+	var account string
+	var trust accountTrustLevel
+	cx.Effect(func() {
+		_ = a.rev.Get()
+		nextAccount, rid := a.activeAccountID.Get(), a.selectedRoom.Get()
+		if nextAccount != account {
+			account = nextAccount
+			previous = state.RoomRevisions{}
+			// Root observers survive account switches. Reset their counters in
+			// this same batch before publishing the new store's first snapshot.
+			a.roomListRev.Set(0)
+			a.activeRoomTimelineRev.Set(0)
+		}
+		var changes state.RoomChanges
+		if a.store != nil {
+			a.store.WithRLock(func(st *state.Store) {
+				changes = previous.AdvanceLocked(st, rid)
+				if next := accountEncryptionTrust(st.Account); next != trust {
+					trust = next
+					changes.ActiveTimeline = true
+				}
+			})
+		}
+		// Explicit refreshes can also invalidate inputs outside the store.
+		if a.explicitStateChange && !changes.RoomList && !changes.ActiveTimeline {
+			changes = state.RoomChanges{RoomList: true, ActiveTimeline: true}
+		}
+		a.explicitStateChange = false
+		if changes.RoomList {
+			a.roomListRev.Update(func(n uint64) uint64 { return n + 1 })
+		}
+		if changes.ActiveTimeline {
+			a.activeRoomTimelineRev.Update(func(n uint64) uint64 { return n + 1 })
+		}
+	})
+}
+
 // NotifyStateChanged schedules a coalesced UI update on the main thread.
 func (a *App) NotifyStateChanged() {
 	a.scopeMu.RLock()
@@ -191,6 +245,7 @@ func (a *App) NotifyStateChanged() {
 			}
 		}
 		a.syncUIOnStateChange()
+		a.explicitStateChange = true
 		a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	})
 }

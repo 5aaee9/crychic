@@ -79,7 +79,7 @@ type chatPinTarget struct {
 }
 
 // chatSourceStamp identifies the store state last compiled into chatView.model
-// so unrelated App.rev updates skip model reconstruction in O(1).
+// so unchanged timeline inputs skip model reconstruction in O(1).
 type chatSourceStamp struct {
 	ignoredMode         config.IgnoredMessageMode
 	hideJoinLeaves      bool
@@ -773,13 +773,13 @@ func (src *chatTimelineSource) snapshotLocked(st *state.Store, messages []*state
 }
 
 // SyncFromStore is the single reactive entry point driven by App.selectedRoom
-// and App.rev. Unrelated store updates return in O(1) without rebuilding.
+// and App.activeRoomTimelineRev.
 func (v *chatView) SyncFromStore(cx *core.Scope) {
 	if v.host == nil || v.host.chatStore() == nil {
 		return
 	}
-	if v.host.chatRevSignal() != nil {
-		_ = v.host.chatRevSignal().Get()
+	if rev := v.host.chatRevSignal(); rev != nil {
+		_ = rev.Get()
 	}
 	var rid id.RoomID
 	hasSelectedSig := v.host.chatSelectedRoomSignal() != nil
@@ -2308,9 +2308,7 @@ func (v *chatView) trySeamlessReturnToLive(roomID id.RoomID) bool {
 	}
 	v.syncJumpBackTop()
 	v.syncAwayFromBottom()
-	if v.host.chatRevSignal() != nil {
-		v.host.chatRevSignal().Update(func(n uint64) uint64 { return n + 1 })
-	}
+	v.host.chatStateChanged()
 	return true
 }
 
@@ -2370,9 +2368,7 @@ func (v *chatView) ScrollToBottomAndMarkRead(cx *core.Scope, roomID id.RoomID, a
 		if ghostSnap.Active {
 			v.startJumpSlide(ghostSnap)
 		}
-		if v.host != nil && v.host.chatRevSignal() != nil {
-			v.host.chatRevSignal().Update(func(n uint64) uint64 { return n + 1 })
-		}
+		v.host.chatStateChanged()
 	} else {
 		v.ScrollToEnd(animated, true)
 	}
@@ -2451,7 +2447,7 @@ func (v *chatView) JumpToFirstUnread(cx *core.Scope, rid id.RoomID, animated boo
 	}
 	v.landAtUnread(model, firstUnreadRow(model, last+1), animated && !focused)
 	if focused {
-		v.host.chatRevSignal().Update(func(n uint64) uint64 { return n + 1 })
+		v.host.chatStateChanged()
 	}
 }
 
@@ -2557,11 +2553,7 @@ func (v *chatView) markRoomReadUpTo(roomID id.RoomID, msg *state.Message, atBott
 	if svc == nil || !svc.AdvanceReadPosition(context.Background(), roomID, msg, atBottom) {
 		return
 	}
-	sig := v.host.chatRevSignal()
-	if sig == nil {
-		return
-	}
-	sig.Update(func(n uint64) uint64 { return n + 1 })
+	v.host.chatStateChanged()
 }
 
 func (v *chatView) setScrollAnchor(roomID id.RoomID, anchorID id.EventID, offset float32, immediate bool) bool {

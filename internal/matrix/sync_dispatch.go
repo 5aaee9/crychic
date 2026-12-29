@@ -132,9 +132,7 @@ func (s *Service) handleEvent(raw any) {
 			}
 			names = append(names, s.roomState.MemberName(evt.RoomID, uid))
 		}
-		s.store.WithLock(func(st *state.Store) {
-			st.Typing[evt.RoomID] = names
-		})
+		s.store.SetTyping(evt.RoomID, names)
 		s.notifyTyping(evt.RoomID)
 
 	case *jsoncmd.SendComplete:
@@ -290,6 +288,14 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		}
 		s.trust.ApplyKeyBackupLocked(st, syncEvt.AccountData)
 		addedInvites, removedInvites = applyInvitesLocked(st, syncEvt)
+		// A single sync can update both the active timeline and other rooms.
+		// For an active-only sync the reader compares the actual room summary.
+		_, pushRules := syncEvt.AccountData[event.AccountDataPushRules]
+		if len(rooms) > 1 || (len(rooms) == 1 && rooms[activeRoom] == nil) ||
+			len(syncEvt.SpaceEdges) > 0 || len(syncEvt.LeftRooms) > 0 || len(syncEvt.ArchivedRooms) > 0 ||
+			len(syncEvt.InvitedRooms) > 0 || len(removedInvites) > 0 || pushRules {
+			st.RoomListRev++
+		}
 		st.RebuildSpacesLocked()
 	})
 

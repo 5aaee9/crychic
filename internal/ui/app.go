@@ -152,6 +152,9 @@ type App struct {
 	linkPreviewRetryGen              *core.Signal[uint64]
 	activity                         inputActivity
 	rev                              *core.Signal[uint64]
+	roomListRev                      *core.Signal[uint64]
+	activeRoomTimelineRev            *core.Signal[uint64]
+	explicitStateChange              bool
 	rawWidth                         *core.Signal[float32]
 	verticalBar                      verticalBar
 	activePane                       *core.Signal[singlePane] // paneRooms or paneChat (used in layoutMobile and layoutNarrow)
@@ -1125,6 +1128,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.mediaRetryGen = core.NewSignal(cx, uint64(0))
 	a.linkPreviewRetryGen = core.NewSignal(cx, uint64(0))
 	a.rev = core.NewSignal(cx, uint64(1))
+	a.roomListRev = core.NewSignal(cx, uint64(0))
+	a.activeRoomTimelineRev = core.NewSignal(cx, uint64(0))
 	a.activeAccountID = core.NewSignal(cx, a.activeAccountKey())
 	a.addingAccount = core.NewSignal(cx, false)
 	a.loginSessionErr = core.NewSignalFunc(cx, error(nil), nil)
@@ -1146,6 +1151,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 	a.selectedSpace = core.NewSignal(cx, initialSpace)
 	a.selectedRoom = core.NewSignal(cx, initialRoom)
+	a.followRoomRevisions(cx)
 	a.typingNames = core.NewSignalFunc(cx, []string(nil), slices.Equal)
 	cx.Effect(func() {
 		// Account reloads can replace the service without changing the room ID.
