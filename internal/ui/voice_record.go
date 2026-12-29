@@ -484,7 +484,7 @@ func (a *App) startVoice(cx *core.Scope, cs *composerState) {
 						Language:        prefs.Language,
 						PreferredScript: preferredTranscriptionScript(cx),
 						ContextTitle:    a.voiceRoomTitle(target.Room),
-						LowCPU:          runtime.GOOS == "android",
+						LowCPU:          runtime.GOOS == "android" || runtime.GOOS == "ios",
 					},
 					attachTranscript: prefs.AttachOnSend,
 				}

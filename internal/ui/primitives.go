@@ -727,7 +727,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 						Transform: core.Transform{TranslateX: slideW},
 					}
 				}
-				if core.Untracked(cx, cx.Env().OS) == core.OSAndroid {
+				if isMobilePlatform(cx) {
 					// Continue strictly downward, smaller, and fading out from
 					// the predictive-back preview pose (max TranslateY 24pt,
 					// Scale 0.95, Opacity 0.85) so closing never bounces upward.
