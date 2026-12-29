@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
@@ -42,6 +43,83 @@ func (p detailsPage) title(cx *core.Scope, isSpace bool) string {
 		return locales.DetailsAdvanced(cx)
 	}
 	return ""
+}
+
+func (p detailsPage) testID() string {
+	if p == detailsPageMain {
+		return "details-page-main"
+	}
+	return "details-page-" + string(p)
+}
+
+func (a *App) setDetailsPage(page detailsPage) {
+	if a.detailsNav == nil {
+		return
+	}
+	same := func(x, y detailsPage) bool { return x == y }
+	if page == detailsPageMain {
+		a.detailsNav.SetRoutesKeeping(same, detailsPageMain)
+		return
+	}
+	a.detailsNav.SetRoutesKeeping(same, detailsPageMain, page)
+}
+
+func (a *App) pushDetailsPage(page detailsPage) {
+	if a.detailsNav == nil || page == detailsPageMain {
+		return
+	}
+	if a.detailsPage != nil && a.detailsPage.GetUntracked() == page {
+		return
+	}
+	a.detailsNav.Push(page)
+}
+
+func (a *App) popDetailsPage() bool {
+	if a.detailsNav == nil || a.detailsNav.Depth() == 0 {
+		return false
+	}
+	a.detailsNav.Pop(1)
+	return true
+}
+
+func (a *App) resetDetailsNav() {
+	if a.detailsNav == nil {
+		return
+	}
+	a.detailsNav.PopToRoot()
+}
+
+// detailsNavPage wraps one route of the room details stack. System headers
+// stay hidden because adwPopup and detailsSubpage draw the dialog's desktop
+// and mobile chrome.
+func (a *App) detailsNavPage(cx *core.Scope, page detailsPage, isSpace bool, content core.Node) base.NavPage {
+	var children []core.Node
+	if content != nil {
+		children = []core.Node{content}
+	}
+	return base.NavPage{
+		TestID:       page.testID(),
+		HeaderHidden: true,
+		TitleFunc: func() string {
+			if page == detailsPageMain {
+				return locales.DetailsTitle(cx)
+			}
+			return page.title(cx, isSpace)
+		},
+		StyleFunc: func() core.Style {
+			bg := a.roles().Sidebar
+			if a.isMobileLayout() {
+				bg = a.roles().View
+			}
+			return core.Style{
+				FlexGrow:   1,
+				MinHeight:  core.Pt(0),
+				Direction:  core.Column,
+				Background: bg,
+			}
+		},
+		Children: children,
+	}
 }
 
 // detailsPageContent lays out the groups of one details page.
@@ -86,7 +164,7 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 					When: func() bool { return !a.isMobileLayout() },
 					Then: func(cx *core.Scope) core.Node {
 						return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
-							a.detailsPage.Set(detailsPageMain)
+							a.popDetailsPage()
 						})
 					},
 				},
@@ -123,6 +201,6 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 // detailsNavRow is a main page row that opens a subpage.
 func (a *App) detailsNavRow(cx *core.Scope, page detailsPage, subtitle func() string) core.Node {
 	return a.adwActionRowFunc(cx, func() string { return page.title(cx, false) }, subtitle, a.adwChevronIcon(), func() {
-		a.detailsPage.Set(page)
+		a.pushDetailsPage(page)
 	})
 }

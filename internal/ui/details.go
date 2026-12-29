@@ -40,7 +40,8 @@ func (a *App) openDetailsPage(cx *core.Scope, roomID id.RoomID, page detailsPage
 		details = a.matrix.GetRoomDetails(context.Background(), roomID)
 	}
 	a.detailsData.Set(details)
-	a.detailsPage.Set(page)
+	a.detailsNavRoom = roomID
+	a.setDetailsPage(page)
 	a.detailsRoom.Set(roomID)
 }
 
@@ -99,7 +100,8 @@ func (a *App) openUnjoinedRoomDetails(cx *core.Scope, ch state.SpaceChildRoom) {
 		key = id.RoomID(d.JoinTarget)
 	}
 	a.detailsData.Set(d)
-	a.detailsPage.Set(detailsPageMain)
+	a.detailsNavRoom = key
+	a.setDetailsPage(detailsPageMain)
 	a.detailsRoom.Set(key)
 	if d.Membership == "" && matrix.JoinRuleAllowsKnock(d.JoinRule) {
 		a.loadUnjoinedMembership(key, d.JoinTarget, d.JoinVia)
@@ -308,16 +310,28 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	cx.Effect(func() {
 		rid := a.detailsRoom.Get()
 		if rid == "" {
+			a.detailsNavRoom = ""
 			return
 		}
+		if a.detailsNavRoom != rid {
+			a.resetDetailsNav()
+		}
+		a.detailsNavRoom = rid
 		shownRoom.Set(rid)
 		ps.reset()
+		scrollRef.ScrollTo(core.Point{Y: 0}, false)
 		rejoining.Set(false)
 		dialogJoin.Set(newRoomJoin(cx))
 	})
 	cx.Effect(func() {
-		_ = a.detailsPage.Get()
+		if a.detailsNav == nil {
+			return
+		}
+		routes := a.detailsNav.Routes()
 		ps.reset()
+		if len(routes) == 0 || routes[len(routes)-1] == detailsPageMain {
+			scrollRef.ScrollTo(core.Point{Y: 0}, false)
+		}
 	})
 	// dmUser changes only when the DM partner does, so refreshing the room's
 	// details keeps the banner on screen.
@@ -449,11 +463,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 			}
 		},
 		OnBack: func() bool {
-			if a.detailsPage.GetUntracked() == detailsPageMain {
-				return false
-			}
-			a.detailsPage.Set(detailsPageMain)
-			return true
+			return a.popDetailsPage()
 		},
 		LabelFunc:        func() string { return locales.DetailsTitle(cx) },
 		Width:            uiPt(460),
@@ -695,7 +705,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					isSpace := d.IsSpace
 					cardSpec.Trailing = append(cardSpec.Trailing,
 						a.profileEditButton(cx, func() string { return detailsPageEdit.title(cx, isSpace) }, func() {
-							a.detailsPage.Set(detailsPageEdit)
+							a.pushDetailsPage(detailsPageEdit)
 						}),
 					)
 				}
@@ -1298,32 +1308,100 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					)))
 				}
 
-				return core.Dynamic(func(cx *core.Scope) core.Node {
-					page := a.detailsPage.Get()
-					if page == detailsPageProfile && hasRoomProfilePage {
-						return a.roomProfileSubpage(cx, d.ID, d.IsSpace)
+				if rid := a.detailsRoom.GetUntracked(); rid != "" && a.detailsNavRoom != rid {
+					cx.Untrack(func() {
+						a.resetDetailsNav()
+						a.detailsNavRoom = rid
+					})
+				}
+				hasPage := func(page detailsPage) bool {
+					switch page {
+					case detailsPageMain:
+						return true
+					case detailsPageProfile:
+						return hasRoomProfilePage
+					case detailsPagePermissions:
+						return hasPermissionsPage
+					case detailsPageStickers:
+						return hasStickersSubpage()
+					case detailsPageAdvanced:
+						return hasAdvancedPage()
+					default:
+						_, ok := pages[page]
+						return ok
 					}
-					if page == detailsPagePermissions && hasPermissionsPage {
-						return a.roomPermissionsSubpage(cx, d.ID, d.IsSpace)
+				}
+				pruneInvalidRoutes := func() {
+					if a.detailsNav == nil {
+						return
 					}
-					if page == detailsPageAdvanced && !hasAdvancedPage() {
-						page = detailsPageMain
+					routes := a.detailsNav.Routes()
+					invalid := false
+					for _, r := range routes {
+						if !hasPage(r) {
+							invalid = true
+							break
+						}
 					}
-					if page == detailsPageStickers && !hasStickersSubpage() {
-						page = detailsPageMain
+					if !invalid {
+						return
 					}
-					if content, ok := pages[page]; ok {
-						return a.detailsSubpage(cx, page, d.IsSpace, content)
+					cx.Untrack(func() {
+						a.detailsNav.Remove(func(r detailsPage) bool {
+							return !hasPage(r)
+						})
+						if len(a.detailsNav.Routes()) == 0 {
+							a.detailsNav.SetRoutes(detailsPageMain)
+						}
+					})
+				}
+				cx.Untrack(pruneInvalidRoutes)
+				cx.Effect(pruneInvalidRoutes)
+
+				renderPage := func(pageCx *core.Scope, route detailsPage) core.Node {
+					switch route {
+					case detailsPageMain:
+						return core.Scroll{
+							TestID:   "room-details-scroll",
+							Ref:      &scrollRef,
+							Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+							OnScroll: ps.onScroll,
+							Bar:      appScrollbarMaker(pageCx, uiPt(profileBarHeight)),
+							Children: []core.Node{card, detailsPageContent(sections, uiPt(16))},
+						}
+					case detailsPageProfile:
+						if hasRoomProfilePage {
+							return a.roomProfileSubpage(pageCx, d.ID, d.IsSpace)
+						}
+					case detailsPagePermissions:
+						if hasPermissionsPage {
+							return a.roomPermissionsSubpage(pageCx, d.ID, d.IsSpace)
+						}
+					case detailsPageStickers:
+						if content, ok := pages[detailsPageStickers]; ok && core.Untracked(pageCx, hasStickersSubpage) {
+							return a.detailsSubpage(pageCx, detailsPageStickers, d.IsSpace, content)
+						}
+					case detailsPageAdvanced:
+						if content, ok := pages[detailsPageAdvanced]; ok && core.Untracked(pageCx, hasAdvancedPage) {
+							return a.detailsSubpage(pageCx, detailsPageAdvanced, d.IsSpace, content)
+						}
+					default:
+						if content, ok := pages[route]; ok {
+							return a.detailsSubpage(pageCx, route, d.IsSpace, content)
+						}
 					}
-					return core.Scroll{
-						TestID:   "room-details-scroll",
-						Ref:      &scrollRef,
-						Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-						OnScroll: ps.onScroll,
-						Bar:      appScrollbarMaker(cx, uiPt(profileBarHeight)),
-						Children: []core.Node{card, detailsPageContent(sections, uiPt(16))},
-					}
-				})
+					return nil
+				}
+
+				if a.detailsNav == nil {
+					return nil
+				}
+				return a.detailsNav.Stack(
+					core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Position: core.Relative},
+					func(pageCx *core.Scope, route detailsPage, _ func() int) base.NavPage {
+						return a.detailsNavPage(pageCx, route, d.IsSpace, renderPage(pageCx, route))
+					},
+				)
 			}),
 		},
 	})
