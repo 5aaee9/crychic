@@ -60,8 +60,9 @@ func (a *App) composerRichSuggest(
 	shown := func() bool { return suggest.Open() && len(items.Get()) > 0 }
 
 	list := base.SuggestList{
-		Suggest: suggest,
-		ItemsFunc: func(string) []base.SuggestItem {
+		Suggest:    suggest,
+		TrackItems: true,
+		Items: func(string) []base.SuggestItem {
 			current := items.Get()
 			rows := make([]base.SuggestItem, len(current))
 			for i, it := range current {
