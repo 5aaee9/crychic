@@ -6,6 +6,7 @@ package ui
 import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -79,6 +80,85 @@ func (a *App) logoutAccountPill(cx *core.Scope) core.Node {
 	})
 }
 
+func (a *App) accountEncryptionRecoveryState() (isGuest, hasRecovery bool) {
+	if a.rev != nil {
+		_ = a.rev.Get()
+	}
+	if a.store == nil {
+		return false, false
+	}
+	a.store.WithRLock(func(st *state.Store) {
+		isGuest = st.Account.IsGuest
+		hasRecovery = st.Account.HasSSSS && st.Account.KeyBackup != state.KeyBackupOff
+	})
+	return isGuest, hasRecovery
+}
+
+func (a *App) isOnlyVerifiedDevice() bool {
+	list := a.ownDevices.list.Get()
+	if list == nil {
+		return false
+	}
+	hasCurrent := false
+	for _, dev := range *list {
+		if dev.IsCurrent {
+			hasCurrent = true
+			continue
+		}
+		if dev.Verified {
+			return false
+		}
+	}
+	return hasCurrent
+}
+
+// adwDialogNotice renders a compact warning/danger notice card inside a confirmation dialog.
+func (a *App) adwDialogNotice(testID string, icon func() *core.SVG, danger func() bool, text func() string) core.Node {
+	return core.View{
+		TestID: testID,
+		StyleFunc: func() core.Style {
+			p := a.roles()
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignStart,
+				Gap:          uiPt(8),
+				Padding:      edgesXY(uiPt(12), uiPt(10)),
+				CornerRadius: uiPt(10),
+				Background:   p.Card,
+				BorderWidth:  1,
+				BorderColor:  p.Hairline,
+			}
+		},
+		Children: []core.Node{
+			core.Icon{
+				SVG: icon(),
+				StyleFunc: func() core.Style {
+					p := a.roles()
+					c := p.Warning
+					if danger != nil && danger() {
+						c = p.Danger
+					}
+					return core.Style{FontSize: uiPt(15), Color: c, FlexShrink: core.NoShrink, Margin: core.Edges{Top: uiPt(1.5)}}
+				},
+			},
+			core.Text{
+				ContentFunc: text,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FlexGrow:   1,
+						FlexShrink: core.Shrink(1),
+						FlexBasis:  core.Pt(0),
+						MinWidth:   core.Pt(0),
+						FontSize:   uiPt(12.5),
+						LineHeight: uiPt(18),
+						Color:      a.roles().TextSecondary,
+					}
+				},
+			},
+		},
+	}
+}
+
 // logoutDialog confirms logging the active account out of this device.
 func (a *App) logoutDialog(cx *core.Scope) core.Node {
 	accountPill := a.logoutAccountPill(cx)
@@ -120,6 +200,29 @@ func (a *App) logoutDialog(cx *core.Scope) core.Node {
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().Text}
+						},
+					},
+					core.Show{
+						When: func() bool {
+							isGuest, hasRecovery := a.accountEncryptionRecoveryState()
+							if isGuest {
+								return false
+							}
+							return !hasRecovery || a.isOnlyVerifiedDevice()
+						},
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwDialogNotice(
+								"logout-encryption-warning",
+								lucide.TriangleAlert,
+								nil,
+								func() string {
+									_, hasRecovery := a.accountEncryptionRecoveryState()
+									if !hasRecovery {
+										return locales.LogoutEncryptionWarning(cx)
+									}
+									return locales.LogoutLastDeviceWarning(cx)
+								},
+							)
 						},
 					},
 				},

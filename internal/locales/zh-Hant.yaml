@@ -61,6 +61,8 @@ commonLogOut: 登出
 commonLoggedOut: 已登出
 logoutConfirmTitle: 登出？
 logoutConfirmDesc: "要在這臺裝置上登出 {user} 嗎？"
+logoutEncryptionWarning: 此裝置上的加密金鑰將被刪除。沒有復原金鑰或金鑰備份時，加密訊息可能無法再讀取。
+logoutLastDeviceWarning: 這是你唯一已驗證的裝置。登出前請確認已儲存復原金鑰。
 authPassword: 密碼
 authBrowser: 在瀏覽器中確認
 authBrowserDesc: 完成後返回此處
@@ -816,6 +818,8 @@ accountLogoutAllDesc: 登出所有裝置，包括這臺裝置
 accountLogoutAllTitle: 在所有裝置上登出？
 accountLogoutAllWarning: 登入此帳號的所有裝置都將登出，包括這臺裝置。
 accountLogoutAllConfirm: 在所有裝置上登出
+accountLogoutAllNoRecoveryWarning: 目前未啟用復原金鑰或金鑰備份。在所有裝置上登出後，加密訊息歷史將無法復原。
+accountLogoutAllNeedRecoveryWarning: 請確認已儲存復原金鑰。重新登入後需要用它來復原加密歷史記錄。
 settingsDevicesEmpty: 未找到裝置。
 settingsDevicesThisDevice: 當前裝置
 settingsDevicesOtherGroup: 其他裝置

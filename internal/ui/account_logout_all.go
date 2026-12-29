@@ -8,6 +8,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
@@ -93,6 +94,29 @@ func (a *App) logoutAllDialog(cx *core.Scope) core.Node {
 						ContentFunc: func() string { return locales.AccountLogoutAllWarning(cx) },
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
+						},
+					},
+					core.Show{
+						When: func() bool {
+							isGuest, _ := a.accountEncryptionRecoveryState()
+							return !isGuest
+						},
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwDialogNotice(
+								"account-logout-all-encryption-warning",
+								lucide.TriangleAlert,
+								func() bool {
+									_, hasRecovery := a.accountEncryptionRecoveryState()
+									return !hasRecovery
+								},
+								func() string {
+									_, hasRecovery := a.accountEncryptionRecoveryState()
+									if !hasRecovery {
+										return locales.AccountLogoutAllNoRecoveryWarning(cx)
+									}
+									return locales.AccountLogoutAllNeedRecoveryWarning(cx)
+								},
+							)
 						},
 					},
 					a.inlineError(errText),

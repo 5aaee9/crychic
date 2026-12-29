@@ -136,6 +136,8 @@ commonLogOut: Log Out
 commonLoggedOut: Logged out
 logoutConfirmTitle: Log Out?
 logoutConfirmDesc: "Log out {user} from this device?"
+logoutEncryptionWarning: Encryption keys on this device will be deleted. Without a recovery key or key backup, encrypted messages may become unreadable.
+logoutLastDeviceWarning: This is your only verified device. Make sure you have your recovery key saved before logging out.
 authPassword: Password
 authBrowser: Confirm in Browser
 authBrowserDesc: Return here when done
@@ -1022,6 +1024,8 @@ accountLogoutAllDesc: Sign out every device, including this one
 accountLogoutAllTitle: Sign Out Everywhere?
 accountLogoutAllWarning: Every device signed in to this account will be signed out, including this one.
 accountLogoutAllConfirm: Sign Out Everywhere
+accountLogoutAllNoRecoveryWarning: No recovery key or key backup is active. Signing out everywhere will make your encrypted message history unreadable.
+accountLogoutAllNeedRecoveryWarning: Make sure you have your recovery key saved. You will need it to read encrypted history after signing back in.
 settingsDevicesEmpty: No devices found.
 settingsDevicesThisDevice: This Device
 settingsDevicesOtherGroup: Other Devices

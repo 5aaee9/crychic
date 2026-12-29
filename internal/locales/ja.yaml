@@ -62,6 +62,8 @@ commonLogOut: ログアウト
 commonLoggedOut: ログアウトしました
 logoutConfirmTitle: ログアウトしますか？
 logoutConfirmDesc: "このデバイスから {user} をログアウトしますか？"
+logoutEncryptionWarning: このデバイスの暗号化鍵は削除されます。リカバリーキーや鍵バックアップがない場合、暗号化メッセージを読めなくなる可能性があります。
+logoutLastDeviceWarning: 確認済みのデバイスはこれだけです。ログアウト前にリカバリーキーを保存しているか確認してください。
 authPassword: パスワード
 authBrowser: ブラウザーで確認
 authBrowserDesc: 完了したらここに戻ってください。
@@ -826,6 +828,8 @@ accountLogoutAllDesc: このデバイスを含め、すべてのデバイスか�
 accountLogoutAllTitle: すべてのデバイスからログアウトしますか？
 accountLogoutAllWarning: このデバイスを含め、このアカウントにログインしているすべてのデバイスからログアウトされます。
 accountLogoutAllConfirm: すべてのデバイスからログアウト
+accountLogoutAllNoRecoveryWarning: リカバリーキーまたは鍵バックアップが有効ではありません。すべてのデバイスからログアウトすると、暗号化メッセージ履歴は復号できなくなります。
+accountLogoutAllNeedRecoveryWarning: リカバリーキーを保存しているか確認してください。再ログイン後に暗号化履歴を読むために必要になります。
 settingsDevicesEmpty: デバイスが見つかりません
 settingsDevicesThisDevice: このデバイス
 settingsDevicesOtherGroup: その他のデバイス

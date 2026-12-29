@@ -61,6 +61,8 @@ commonLogOut: 退出登录
 commonLoggedOut: 已退出登录
 logoutConfirmTitle: 退出登录？
 logoutConfirmDesc: "要在这台设备上退出登录 {user} 吗？"
+logoutEncryptionWarning: 此设备上的加密密钥将被删除。没有恢复密钥或密钥备份时，加密消息可能无法再读取。
+logoutLastDeviceWarning: 这是你唯一已验证的设备。退出前请确认已保存恢复密钥。
 authPassword: 密码
 authBrowser: 在浏览器中确认
 authBrowserDesc: 完成后返回此处
@@ -816,6 +818,8 @@ accountLogoutAllDesc: 登出所有设备，包括这台设备
 accountLogoutAllTitle: 在所有设备上登出？
 accountLogoutAllWarning: 登录此账号的所有设备都将登出，包括这台设备。
 accountLogoutAllConfirm: 在所有设备上登出
+accountLogoutAllNoRecoveryWarning: 当前未启用恢复密钥或密钥备份。在所有设备上登出后，加密消息历史将无法恢复。
+accountLogoutAllNeedRecoveryWarning: 请确认已保存恢复密钥。重新登录后需要用它来恢复加密历史记录。
 settingsDevicesEmpty: 未找到设备。
 settingsDevicesThisDevice: 当前设备
 settingsDevicesOtherGroup: 其他设备
