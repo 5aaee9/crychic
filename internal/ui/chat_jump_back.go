@@ -92,10 +92,7 @@ type chatJumpRequest struct {
 }
 
 func (v *chatView) IsJumpLoading() bool {
-	if v == nil || v.jumpLoadingSig == nil {
-		return false
-	}
-	return v.jumpLoadingSig.Get() != jumpSourceNone
+	return v.JumpLoadingSource() != jumpSourceNone
 }
 
 func (v *chatView) JumpLoadingSource() chatJumpSource {
@@ -137,10 +134,7 @@ func (v *chatView) syncJumpLoading() {
 }
 
 func (v *chatView) CanJumpBack() bool {
-	if v.jumpBackTopSig == nil {
-		return false
-	}
-	return v.jumpBackTopSig.Get().Active
+	return v.JumpBackTop().Active
 }
 
 func (v *chatView) JumpBackTop() chatJumpBackTop {
@@ -298,14 +292,7 @@ func (v *chatView) commitJumpOriginLocked(origin chatJumpBackEntry, resolvedTarg
 	v.jumpBack = append(v.jumpBack, origin)
 }
 
-func (v *chatView) pruneJumpBackForViewportLocked() {
-	if len(v.jumpBack) == 0 || v.model == nil {
-		return
-	}
-	first, last, ok := v.viewableRowRangeLocked()
-	if !ok {
-		return
-	}
+func (v *chatView) pruneJumpBackForViewportLocked(first, last int) {
 	for len(v.jumpBack) > 0 {
 		top := v.jumpBack[len(v.jumpBack)-1]
 		idx := v.model.IndexByEventID(top.EventID)
@@ -476,10 +463,7 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		var switchedFromFocused bool
 		if needClearFocused {
 			switchedFromFocused = v.clearFocusedTimeline(roomID)
-			v.host.chatStore().WithRLock(func(st *state.Store) {
-				src, _ = readRoomSourceLocked(st, roomID)
-				src.snapshotLocked(st, st.Timelines[roomID])
-			})
+			src = v.liveSource(roomID)
 		}
 		session := src.FocusedSession
 		v.mu.Lock()
@@ -514,31 +498,14 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		if session == 0 && model.LatestReal != nil {
 			v.lastSeenTailID = model.LatestReal.EventID
 		}
-		if model != currentModel {
-			v.lastStamp = stampFromSource(model.Source)
-		}
 		v.mu.Unlock()
 
+		pin := chatPinTarget{rowIndex: idx, viewPos: req.viewPos, viewOffset: req.viewOffset, followOnSettle: followOnSettle}
 		animated := animateSameContext && sameContext && !reduceMotion
 		if model != currentModel {
-			if !ghostSnap.Active {
-				v.cancelJumpSlide()
-			}
-			v.installModelWith(model, chatInstallOpts{
-				initialPin: &chatPinTarget{
-					rowIndex:       idx,
-					viewPos:        req.viewPos,
-					viewOffset:     req.viewOffset,
-					followOnSettle: followOnSettle,
-				},
-				animated:     animated && !ghostSnap.Active,
-				setUserMoved: true,
-			})
-			if ghostSnap.Active {
-				v.startJumpSlide(ghostSnap)
-			}
+			v.installJump(model, &pin, ghostSnap, animated)
 		} else {
-			v.ScrollToIndexAt(idx, req.viewPos, req.viewOffset, animated, followOnSettle)
+			v.scrollPin(pin, animated)
 		}
 
 		if req.hasOrigin {
@@ -548,7 +515,6 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 			v.syncJumpBackTop()
 		}
 
-		v.syncAwayFromBottom()
 		if req.highlight {
 			v.host.highlightMessage(target)
 		}
@@ -580,38 +546,17 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		return
 	}
 
-	jumpCtx, cancel := context.WithCancel(context.Background())
 	src := req.source
 	if src == jumpSourceNone {
 		src = jumpSourceMessage
 	}
-	v.mu.Lock()
-	if v.jumpSeq != seq {
-		v.mu.Unlock()
-		cancel()
-		return
-	}
-	v.jumpCancel = cancel
-	v.jumpLoading = src
-	v.mu.Unlock()
-	v.syncJumpLoading()
-
-	go func() {
-		defer cancel()
-		resolvedID, err := focusFn(jumpCtx, roomID, req.targetID)
+	v.loadJump(postCx, seq, src, func(ctx context.Context) func() {
+		resolvedID, err := focusFn(ctx, roomID, req.targetID)
 		if postCx == nil {
-			return
+			return nil
 		}
-		postCx.Post(func() {
-			v.mu.Lock()
-			stillCurrent := v.jumpSeq == seq
-			if stillCurrent {
-				v.jumpCancel = nil
-				v.jumpLoading = jumpSourceNone
-			}
-			v.mu.Unlock()
-			v.syncJumpLoading()
-			if !stillCurrent || v.host.chatSelectedRoomSignal() == nil || v.host.chatSelectedRoomSignal().Get() != roomID {
+		return func() {
+			if v.host.chatSelectedRoomSignal() == nil || v.host.chatSelectedRoomSignal().Get() != roomID {
 				return
 			}
 			if _, ignored := mxerr.IgnoredSender(err); ignored {
@@ -635,8 +580,8 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 				}
 			}
 			v.host.showToast(locales.ChatOrigMsgNotFound(postCx))
-		})
-	}()
+		}
+	})
 }
 
 func formatJumpBackTooltip(msgs locales.Messages, top chatJumpBackTop) string {
@@ -662,4 +607,77 @@ func formatJumpBackTooltip(msgs locales.Messages, top chatJumpBackTop) string {
 		summary = string(runes[:maxJumpBackPreviewRunes-1]) + "…"
 	}
 	return msgs.ChatJumpBackToMessage(summary)
+}
+
+// jumpToMessage shows eventID: in its thread when it is a thread event, else
+// in the main timeline.
+func (a *App) jumpToMessage(roomID id.RoomID, eventID id.EventID) {
+	a.jumpToMessageFromWithSource(roomID, eventID, "", jumpSourceMessage)
+}
+
+func (a *App) jumpToMessageWithSource(roomID id.RoomID, eventID id.EventID, source chatJumpSource) {
+	a.jumpToMessageFromWithSource(roomID, eventID, "", source)
+}
+
+// jumpToMessageFrom shows eventID and records fromEventID as the jump-back
+// origin when navigating within the main timeline.
+func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventID) {
+	a.jumpToMessageFromWithSource(roomID, eventID, fromEventID, jumpSourceMessage)
+}
+
+func (a *App) jumpToMessageFromWithSource(roomID id.RoomID, eventID, fromEventID id.EventID, source chatJumpSource) {
+	if roomID == "" || eventID == "" {
+		return
+	}
+	if source == jumpSourceNone {
+		source = jumpSourceMessage
+	}
+	if !a.isKnownRoom(roomID) && a.previewFor(roomID) == nil {
+		a.scopeMu.RLock()
+		cx := a.rootCx
+		a.scopeMu.RUnlock()
+		a.showToast(locales.ChatOrigMsgCannotView(cx))
+		return
+	}
+	if a.matrix == nil || a.previewFor(roomID) != nil {
+		a.chatView.JumpToMessageWithSource(roomID, eventID, fromEventID, source)
+		return
+	}
+	var inOpenThread bool
+	a.store.WithRLock(func(st *state.Store) {
+		if tt := st.ThreadTimelines[roomID]; tt != nil {
+			idx := state.MessageIndexInSlice(tt.Messages, eventID)
+			inOpenThread = idx >= 0 && tt.Messages[idx].ThreadRoot != ""
+		}
+	})
+	if inOpenThread && a.threadRoot.GetUntracked() != "" {
+		a.highlightMessage(eventID)
+		return
+	}
+	a.scopeMu.RLock()
+	cx := a.rootCx
+	a.scopeMu.RUnlock()
+	svc := a.matrix
+	a.chatView.mu.Lock()
+	a.chatView.cancelJumpLocked()
+	seq := a.chatView.jumpSeq
+	a.chatView.mu.Unlock()
+	a.chatView.loadJump(cx, seq, source, func(ctx context.Context) func() {
+		root, err := svc.ThreadRootOf(ctx, roomID, eventID)
+		return func() {
+			if a.matrix != svc {
+				return
+			}
+			if _, ignored := mxerr.IgnoredSender(err); ignored {
+				a.showToast(locales.MsgIgnored(cx))
+				return
+			}
+			if root == "" {
+				a.chatView.JumpToMessageWithSource(roomID, eventID, fromEventID, source)
+				return
+			}
+			a.openThread(roomID, root)
+			a.highlightMessage(eventID)
+		}
+	})
 }
