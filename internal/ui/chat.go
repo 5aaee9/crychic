@@ -570,6 +570,13 @@ func (a *App) chatTimeline(
 		// state shows, the timeline background is blank — show the spinner.
 		return a.chatView.IsEmpty() && !showEmpty() && !a.isSelectedRoomPreview()
 	}
+	rowKey := func(i int) any {
+		m := a.chatView.modelSig.Get()
+		if m == nil || i < 0 || i >= len(m.Rows) {
+			return ""
+		}
+		return m.Rows[i].Key
+	}
 	var timelineH core.Points
 	var touchDragPageY core.Points
 	return core.View{
@@ -683,13 +690,7 @@ func (a *App) chatTimeline(
 									}
 									return a.chatView.modelSig.Get().Len()
 								},
-								Key: func(i int) any {
-									m := a.chatView.modelSig.Get()
-									if m == nil || i < 0 || i >= len(m.Rows) {
-										return ""
-									}
-									return m.Rows[i].Key
-								},
+								Key: rowKey,
 								RowType: func(i int) any {
 									m := a.chatView.modelSig.Get()
 									if m == nil || i < 0 || i >= len(m.Rows) {
@@ -697,8 +698,10 @@ func (a *App) chatTimeline(
 									}
 									return chatRowPoolType(m.Rows[i])
 								},
-								Row: func(rowCx *core.Scope, r core.ListRow) core.Node {
-									return a.chatListCell(rowCx, r, highlighter)
+								Row: func(_ *core.Scope, r core.ListRow) core.Node {
+									return a.catchBoundary("chat row", func() any { return rowKey(r.Index()) }, func(rowCx *core.Scope) core.Node {
+										return a.chatListCell(rowCx, r, highlighter)
+									})
 								},
 								StickySpans: func() []core.ListSpan {
 									if a.chatView.modelSig == nil {

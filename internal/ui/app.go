@@ -1683,7 +1683,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 	conversation := func(cx *core.Scope, insets core.EnvEdges) core.Node {
 		return core.View{
 			Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, PaddingEnv: insets},
-			Children: []core.Node{a.mainPane(cx)},
+			Children: []core.Node{a.catchBoundary("main pane", nil, a.mainPane)},
 		}
 	}
 

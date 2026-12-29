@@ -431,10 +431,13 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		closeDialog()
 	}
 
+	body := a.catchBoundary("dialog body", nil, func(*core.Scope) core.Node {
+		return core.Group(spec.Body)
+	})
 	var children []core.Node
 	if spec.Immersive {
-		stageChildren := make([]core.Node, 0, len(spec.Body)+len(spec.Overlay)+2)
-		stageChildren = append(stageChildren, spec.Body...)
+		stageChildren := make([]core.Node, 0, len(spec.Overlay)+3)
+		stageChildren = append(stageChildren, body)
 		stageChildren = append(stageChildren, spec.Overlay...)
 		stageChildren = append(stageChildren, core.Show{
 			When: func() bool { return !fullScreenMobile() },
@@ -538,7 +541,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				},
 			},
 		}
-		children = make([]core.Node, 0, 1+len(spec.Body)+1)
+		children = make([]core.Node, 0, 3)
 		if spec.FullScreen != nil {
 			children = append(children, core.Show{
 				When: func() bool { return !spec.FullScreen() },
@@ -548,14 +551,14 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			children = append(children, headerBar)
 		}
 		if spec.Height > 0 || spec.SizeFunc != nil || spec.MobileFullScreen {
-			children = append(children, spec.Body...)
+			children = append(children, body)
 		} else {
 			// A card as tall as its content scrolls it where the window is
 			// too short, so the footer stays in reach.
 			children = append(children, core.Scroll{
 				Style:    core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Behavior: core.ScrollBehavior{NoBounces: true, KeyboardShouldPersistTaps: core.KeyboardTapsHandled},
-				Children: spec.Body,
+				Children: []core.Node{body},
 			})
 		}
 	}
