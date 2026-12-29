@@ -214,14 +214,26 @@ func (r paletteRow) id() string {
 	return "status:" + sectionKey(r.section)
 }
 
-func (r paletteRow) committableBlock() (paletteBlock, bool) {
-	switch r.kind {
-	case paletteRoomRow:
-		return paletteBlockFromRoom(r.room), true
-	case paletteUserRow:
-		return paletteBlockFromUser(r.user), true
+func (plan searchPlan) commitTarget(row *paletteRow) *paletteBlock {
+	if row == nil {
+		return nil
 	}
-	return paletteBlock{}, false
+	var block paletteBlock
+	switch row.kind {
+	case paletteRoomRow:
+		if !plan.rooms || plan.room != "" || row.room.IsSpace && plan.space != "" {
+			return nil
+		}
+		block = paletteBlockFromRoom(row.room)
+	case paletteUserRow:
+		if !plan.members || plan.sender != "" {
+			return nil
+		}
+		block = paletteBlockFromUser(row.user)
+	default:
+		return nil
+	}
+	return &block
 }
 
 func sectionKey(s paletteSection) string {
@@ -243,7 +255,6 @@ type paletteInput struct {
 	blocks     []paletteBlock
 	mode       paletteMode
 	text       string
-	target     *paletteTarget
 	preview    *state.SpaceChildRoom
 	targetUser *matrix.DirectoryUser
 	rooms      []state.Room
@@ -262,9 +273,7 @@ type paletteInput struct {
 	publicAct  *paletteAction
 }
 
-// paletteRows lists what the palette shows for in, under their sections in
-// the order they come.
-func paletteRows(in paletteInput) []paletteRow {
+func (plan searchPlan) rows(in paletteInput) []paletteRow {
 	var rows []paletteRow
 	listedRooms := make(map[id.RoomID]bool)
 	listedUsers := make(map[id.UserID]bool)
@@ -296,7 +305,7 @@ func paletteRows(in paletteInput) []paletteRow {
 		}
 	}
 	addTargetRoom := func() {
-		if t := in.target; t != nil && t.room != "" {
+		if t := plan.target; t != nil && t.room != "" {
 			joined, ok := joinedRoomFor(in.rooms, t.room)
 			if !ok && in.preview != nil && in.preview.ID != "" {
 				joined, ok = joinedRoomFor(in.rooms, string(in.preview.ID))
@@ -309,7 +318,7 @@ func paletteRows(in paletteInput) []paletteRow {
 		}
 	}
 	addTargetUser := func() {
-		if t := in.target; t != nil && t.user != "" {
+		if t := plan.target; t != nil && t.user != "" {
 			u := matrix.DirectoryUser{UserID: t.user}
 			if in.targetUser != nil {
 				u = *in.targetUser
@@ -340,69 +349,68 @@ func paletteRows(in paletteInput) []paletteRow {
 		}
 	}
 
-	switch in.mode {
+	addLocal := func(limit int) {
+		for _, user := range in.local[:min(len(in.local), limit)] {
+			addUser(user)
+		}
+	}
+	addRooms := func(roomLimit, spaceLimit int, section paletteSection) {
+		var matched []state.Room
+		if plan.text == "" {
+			matched = roomsMatching(in.rooms, "", func(id.RoomID) bool { return true })
+		} else {
+			matched = matchRooms(slices.Clone(in.rooms), plan.text)
+		}
+		for _, room := range matched {
+			if room.IsSpace && spaceLimit > 0 {
+				addRoom(paletteSectionSpaces, room, paletteTarget{})
+				spaceLimit--
+			} else if !room.IsSpace && roomLimit > 0 {
+				addRoom(section, room, paletteTarget{})
+				roomLimit--
+			}
+			if roomLimit == 0 && spaceLimit == 0 {
+				break
+			}
+		}
+		if section == paletteSectionRooms && len(plan.blocks) == 0 {
+			slices.SortStableFunc(rows, func(x, y paletteRow) int { return int(x.section) - int(y.section) })
+		}
+	}
+
+	switch plan.mode {
 	case paletteCommands:
 		addActions(paletteSectionCommands, in.commands, 0)
-		if len(in.blocks) == 0 {
+		if plan.settings {
 			addActions(paletteSectionSettings, in.settings, 0)
 		}
-		return rows
-
 	case palettePublicRooms:
 		addTargetRoom()
-		n := 0
+		before := len(rows)
 		for _, d := range in.public {
-			if listedRooms[d.RoomID] {
-				continue
+			if !listedRooms[d.RoomID] {
+				listedRooms[d.RoomID] = true
+				rows = append(rows, paletteRow{kind: palettePublicRow, section: paletteSectionPublic, public: d})
 			}
-			listedRooms[d.RoomID] = true
-			rows = append(rows, paletteRow{kind: palettePublicRow, section: paletteSectionPublic, public: d})
-			n++
 		}
+		empty := len(rows) == before
 		if in.publicNext && !in.directory.loading && in.directory.err == "" {
 			rows = append(rows, paletteRow{kind: paletteMoreRow, section: paletteSectionPublic})
 		}
-		status(paletteSectionPublic, in.directory, n == 0)
-		return rows
-
+		status(paletteSectionPublic, in.directory, empty)
 	case paletteRooms:
 		addTargetRoom()
-		var matched []state.Room
-		if in.text != "" {
-			matched = matchRooms(slices.Clone(in.rooms), in.text)
-		} else {
-			matched = roomsMatching(in.rooms, "", func(id.RoomID) bool { return true })
-		}
-		var spaces, rooms int
-		for _, r := range matched {
-			if r.IsSpace {
-				if spaces < paletteJoinedLimit {
-					spaces++
-					addRoom(paletteSectionSpaces, r, paletteTarget{})
-				}
-			} else if rooms < paletteJoinedLimit {
-				rooms++
-				addRoom(paletteSectionRooms, r, paletteTarget{})
-			}
-		}
-		slices.SortStableFunc(rows, func(x, y paletteRow) int { return int(x.section) - int(y.section) })
-		if len(in.blocks) == 0 && in.publicAct != nil {
+		addRooms(paletteJoinedLimit, paletteJoinedLimit, paletteSectionRooms)
+		if plan.offerDirectory && in.publicAct != nil {
 			rows = append(rows, paletteRow{kind: paletteActionRow, section: paletteSectionFind, action: *in.publicAct})
 		}
-		return rows
-
 	case palettePeople:
 		addTargetUser()
 		if u := in.threePID.user; u != nil && !listedUsers[u.UserID] {
 			listedUsers[u.UserID] = true
 			rows = append(rows, paletteRow{kind: paletteUserRow, section: paletteSectionPeople, user: *u, address: in.threePID.address})
 		}
-		for i, u := range in.local {
-			if i == paletteJoinedLimit {
-				break
-			}
-			addUser(u)
-		}
+		addLocal(paletteJoinedLimit)
 		for _, u := range in.found {
 			addUser(u)
 		}
@@ -411,110 +419,32 @@ func paletteRows(in paletteInput) []paletteRow {
 		if people.err == "" && len(listedUsers) == 0 {
 			people.err = in.threePID.status.err
 		}
-		status(paletteSectionPeople, people, in.text != "" && len(listedUsers) == 0)
+		status(paletteSectionPeople, people, plan.text != "" && len(listedUsers) == 0)
 		if act := in.threePID.action; act != nil {
 			rows = append(rows, paletteRow{kind: paletteActionRow, section: paletteSectionFind, action: *act})
 		}
-		return rows
-	}
-
-	// paletteAll (no active prefix): behavior depends on committed context blocks.
-	hasRoom := blocksHaveKind(in.blocks, paletteBlockRoom)
-	hasSpace := blocksHaveKind(in.blocks, paletteBlockSpace)
-	hasUser := blocksHaveKind(in.blocks, paletteBlockUser)
-
-	switch {
-	case hasRoom && hasUser:
-		addMessages(true)
-		return rows
-
-	case hasRoom:
-		if in.text != "" {
-			for i, u := range in.local {
-				if i == palettePeopleLimit {
-					break
-				}
-				addUser(u)
+	case paletteAll:
+		switch {
+		case len(plan.blocks) > 0:
+			if plan.rooms {
+				addRooms(paletteRoomsLimit, 0, paletteSectionRooms)
 			}
-			addMessages(len(listedUsers) == 0)
-		} else {
-			for i, u := range in.local {
-				if i == palettePeopleLimit {
-					break
-				}
-				addUser(u)
+			if plan.members {
+				addLocal(palettePeopleLimit)
 			}
-		}
-		return rows
-
-	case hasUser:
-		var matched []state.Room
-		if in.text != "" {
-			matched = matchRooms(slices.Clone(in.rooms), in.text)
-		} else {
-			matched = roomsMatching(in.rooms, "", func(id.RoomID) bool { return true })
-		}
-		for i, r := range matched {
-			if i == paletteRoomsLimit {
-				break
+			if plan.messages {
+				addMessages(len(rows) == 0)
 			}
-			addRoom(paletteSectionRooms, r, paletteTarget{})
-		}
-		addMessages(len(listedRooms) == 0)
-		return rows
-
-	case hasSpace:
-		var matched []state.Room
-		if in.text != "" {
-			matched = matchRooms(slices.Clone(in.rooms), in.text)
-		} else {
-			matched = roomsMatching(in.rooms, "", func(id.RoomID) bool { return true })
-		}
-		for i, r := range matched {
-			if i == paletteRoomsLimit {
-				break
-			}
-			addRoom(paletteSectionRooms, r, paletteTarget{})
-		}
-		if in.text != "" {
-			addMessages(len(listedRooms) == 0)
-		}
-		return rows
-	}
-
-	// Blank open-ended search (no blocks, no prefix): rooms, spaces, users, commands, settings (NO messages).
-	addTargetRoom()
-	if in.text == "" {
-		n := 0
-		for _, r := range roomsMatching(in.rooms, "", func(id.RoomID) bool { return true }) {
-			if n == paletteRecentLimit {
-				break
-			}
-			addRoom(paletteSectionRecent, r, paletteTarget{})
-			n++
-		}
-		return rows
-	}
-	matched := matchRooms(slices.Clone(in.rooms), in.text)
-	var rooms, spaces int
-	for _, r := range matched {
-		if r.IsSpace && spaces < paletteSpacesLimit {
-			spaces++
-			addRoom(paletteSectionSpaces, r, paletteTarget{})
-		} else if !r.IsSpace && rooms < paletteRoomsLimit {
-			rooms++
-			addRoom(paletteSectionRooms, r, paletteTarget{})
+		case plan.text == "":
+			addRooms(paletteRecentLimit, 0, paletteSectionRecent)
+		default:
+			addTargetRoom()
+			addRooms(paletteRoomsLimit, paletteSpacesLimit, paletteSectionRooms)
+			addTargetUser()
+			addLocal(palettePeopleLimit)
+			addActions(paletteSectionCommands, in.commands, paletteActionsLimit)
+			addActions(paletteSectionSettings, in.settings, paletteActionsLimit)
 		}
 	}
-	slices.SortStableFunc(rows, func(x, y paletteRow) int { return int(x.section) - int(y.section) })
-	addTargetUser()
-	for i, u := range in.local {
-		if i == palettePeopleLimit {
-			break
-		}
-		addUser(u)
-	}
-	addActions(paletteSectionCommands, in.commands, paletteActionsLimit)
-	addActions(paletteSectionSettings, in.settings, paletteActionsLimit)
 	return rows
 }

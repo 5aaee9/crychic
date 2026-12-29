@@ -5,6 +5,7 @@ package ui
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
@@ -107,10 +108,6 @@ func paletteBlockFromUser(u matrix.DirectoryUser) paletteBlock {
 	}
 }
 
-func blocksHaveKind(blocks []paletteBlock, kind paletteBlockKind) bool {
-	return slices.ContainsFunc(blocks, func(b paletteBlock) bool { return b.kind == kind })
-}
-
 func blocksRoom(blocks []paletteBlock) (paletteBlock, bool) {
 	for _, b := range blocks {
 		if b.kind == paletteBlockRoom {
@@ -120,22 +117,107 @@ func blocksRoom(blocks []paletteBlock) (paletteBlock, bool) {
 	return paletteBlock{}, false
 }
 
-func blocksSpace(blocks []paletteBlock) (paletteBlock, bool) {
-	for _, b := range blocks {
-		if b.kind == paletteBlockSpace {
-			return b, true
-		}
-	}
-	return paletteBlock{}, false
+// searchPlan separates the query's sources from results that arrive later.
+type searchPlan struct {
+	mode       paletteMode
+	blocks     []paletteBlock
+	text       string
+	room       id.RoomID
+	space      id.RoomID
+	sender     id.UserID
+	publicRoom id.RoomID
+	target     *paletteTarget
+
+	rooms, members, messages bool
+	commands, settings       bool
+	public, people           bool
+	offerDirectory           bool
 }
 
-func blocksUser(blocks []paletteBlock) (paletteBlock, bool) {
-	for _, b := range blocks {
-		if b.kind == paletteBlockUser {
-			return b, true
+func (in paletteInput) plan() searchPlan {
+	mode, blocks := in.mode, in.blocks
+	plan := searchPlan{mode: mode, blocks: blocks, text: strings.TrimSpace(in.text)}
+	for _, block := range blocks {
+		switch block.kind {
+		case paletteBlockRoom:
+			plan.room = block.roomID
+			if mode == paletteAll && block.isPublic {
+				plan.publicRoom = block.roomID
+			}
+		case paletteBlockSpace:
+			plan.space = block.roomID
+		case paletteBlockUser:
+			plan.sender = block.userID
 		}
 	}
-	return paletteBlock{}, false
+	unscoped := len(blocks) == 0
+	words := plan.text != ""
+	switch mode {
+	case paletteCommands:
+		plan.commands = true
+	case palettePublicRooms:
+		plan.public = true
+	case paletteRooms:
+		plan.rooms = true
+		plan.offerDirectory = unscoped
+	case palettePeople:
+		plan.members = words || plan.room != "" || plan.space != ""
+		plan.people = words && plan.room == ""
+	case paletteAll:
+		plan.rooms = plan.room == ""
+		plan.members = (unscoped && words) || (plan.room != "" && plan.sender == "")
+		plan.messages = plan.sender != "" || (!unscoped && words)
+		plan.commands = unscoped && words
+	}
+	plan.settings = unscoped && plan.commands
+	if unscoped && words && mode != paletteCommands {
+		target, ok := mode.target(plan.text)
+		switch {
+		case ok && target.room != "" && mode != palettePeople:
+			plan.target = &target
+			plan.rooms = true
+		case ok && target.user != "" && (mode == palettePeople || mode == paletteAll):
+			plan.target = &target
+		}
+	}
+	return plan
+}
+
+func (plan searchPlan) allowsPrefix(mode paletteMode) bool {
+	if plan.mode == paletteCommands || plan.mode == palettePublicRooms || plan.mode == mode {
+		return false
+	}
+	switch mode {
+	case paletteRooms:
+		return plan.room == ""
+	case palettePeople:
+		return plan.sender == ""
+	case paletteCommands:
+		return true
+	}
+	return false
+}
+
+// Sender-only matches always use newest-first order.
+func (plan searchPlan) orderedMessages() bool {
+	return plan.messages && plan.text != ""
+}
+
+func (plan searchPlan) serverEligible() bool {
+	return plan.publicRoom != "" && plan.text != ""
+}
+
+// A room narrows a space. An empty space must never expand to all rooms.
+func (plan searchPlan) scope(store *state.Store) messageScope {
+	if plan.room != "" {
+		return messageScope{filtered: true, rooms: []id.RoomID{plan.room}}
+	}
+	if plan.space != "" {
+		ids := store.SpaceRoomIDs(plan.space)
+		slices.Sort(ids)
+		return messageScope{filtered: true, rooms: ids}
+	}
+	return messageScope{}
 }
 
 type messageScope struct {
@@ -145,39 +227,4 @@ type messageScope struct {
 
 func (s messageScope) equal(o messageScope) bool {
 	return s.filtered == o.filtered && slices.Equal(s.rooms, o.rooms)
-}
-
-// resolvePaletteMessageScope computes the room IDs covered by blocks for
-// message search: a specific Room block takes precedence over a Space block;
-// a Space block expands to all descendant non-space rooms; otherwise unfiltered.
-func resolvePaletteMessageScope(st *state.Store, blocks []paletteBlock) messageScope {
-	if rb, ok := blocksRoom(blocks); ok && rb.roomID != "" {
-		return messageScope{filtered: true, rooms: []id.RoomID{rb.roomID}}
-	}
-	if sb, ok := blocksSpace(blocks); ok && sb.roomID != "" {
-		ids := st.SpaceRoomIDs(sb.roomID)
-		slices.Sort(ids)
-		return messageScope{filtered: true, rooms: ids}
-	}
-	return messageScope{}
-}
-
-// publicRoomBlockID returns the room ID when blocks are scoped to a single
-// public (unencrypted, non-DM) room, or "" otherwise.
-func publicRoomBlockID(blocks []paletteBlock) id.RoomID {
-	rb, ok := blocksRoom(blocks)
-	if !ok || !rb.isPublic {
-		return ""
-	}
-	return rb.roomID
-}
-
-// useServerMessageSearch reports whether message search can run on the
-// homeserver: true only when scoped to a single public (unencrypted, non-DM)
-// room with non-empty query text.
-func useServerMessageSearch(blocks []paletteBlock, queryText string) bool {
-	if queryText == "" {
-		return false
-	}
-	return publicRoomBlockID(blocks) != ""
 }

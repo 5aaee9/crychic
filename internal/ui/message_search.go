@@ -5,7 +5,6 @@ package ui
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -14,7 +13,6 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
-
 	"crychic/internal/theme"
 )
 
@@ -23,12 +21,7 @@ const (
 	serverSearchDebounce = 400 * time.Millisecond
 )
 
-// messageSearch searches messages within the rooms returned by scope (or every
-// joined room when scope is unfiltered) as its query or order changes: stored
-// messages after a short pause in typing, server messages after a longer one.
-// Hits from the last query stay until those of the next arrive, so the list
-// does not empty and refill on every key. An empty query lists recent mentions while
-// mentions reports true, and nothing otherwise.
+// messageSearch keeps the last hits visible while the next query debounces.
 type messageSearch struct {
 	hits    *core.Signal[[]state.SearchHit]
 	loading *core.Signal[bool]
@@ -39,98 +32,67 @@ type messageSearch struct {
 	run func(from string)
 }
 
-func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender func() id.UserID, query func() string, server func() bool, order func() matrix.SearchOrder, active func() bool) *messageSearch {
+func (a *App) newMessageSearch(cx *core.Scope, plan func() searchPlan, scope func() messageScope, order func() matrix.SearchOrder) *messageSearch {
 	m := &messageSearch{
 		hits:    core.NewSignalFunc[[]state.SearchHit](cx, nil, nil),
 		loading: core.NewSignal(cx, false),
 		errText: core.NewSignal(cx, ""),
 		next:    core.NewSignal(cx, ""),
 	}
-	debounce := newScopeTimer(cx)
-	var gen uint64
-	var cancel context.CancelFunc
-	cx.Cleanup(func() {
-		if cancel != nil {
-			cancel()
-		}
-	})
-	fetch := func(q string, roomIDs []id.RoomID, fromSender id.UserID, onServer bool, ord matrix.SearchOrder, from string, myGen uint64) {
-		if a.matrix == nil {
-			m.loading.Set(false)
-			return
-		}
-		if cancel != nil {
-			cancel()
-		}
-		ctx, c := context.WithCancel(context.Background())
-		cancel = c
-		m.loading.Set(true)
-		svc := a.matrix
-		go func() {
-			search := svc.SearchLocal
-			if q != "" && onServer {
-				search = svc.SearchServer
-			}
-			page, err := search(ctx, q, roomIDs, fromSender, ord, from)
-			cx.Post(func() {
-				if gen != myGen {
-					return
-				}
-				m.loading.Set(false)
-				if err != nil {
-					m.errText.Set(locales.ModalSearchFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
-					return
-				}
-				m.errText.Set("")
-				hits, next := page.Hits, page.NextBatch
-				if from != "" {
-					hits = append(append([]state.SearchHit(nil), m.hits.GetUntracked()...), hits...)
-				}
-				m.hits.Set(hits)
-				m.next.Set(next)
-			})
-		}()
-	}
+	fetch := &paletteFetch{cx: cx}
+	cx.Cleanup(func() { fetch.start(0, nil) })
 	cx.Effect(func() {
-		isActive := active == nil || active()
-		q := strings.TrimSpace(query())
-		sc := scope()
-		var fromSender id.UserID
-		if sender != nil {
-			fromSender = sender()
+		p := plan()
+		var sc messageScope
+		var ord matrix.SearchOrder
+		var onServer bool
+		if p.messages {
+			sc = scope()
+			ord = order()
+			onServer = p.serverEligible() && a.publicRoomSearchOnServer(p.publicRoom)
 		}
-		onServer := server()
-		ord := order()
 		cx.Untrack(func() {
-			debounce.Cancel()
-			gen++
-			myGen := gen
 			m.next.Set("")
-			if !isActive || (q == "" && fromSender == "") || (sc.filtered && len(sc.rooms) == 0) {
-				if cancel != nil {
-					cancel()
-					cancel = nil
-				}
+			svc := a.matrix
+			if !p.messages || svc == nil || sc.filtered && len(sc.rooms) == 0 {
+				fetch.start(0, nil)
 				m.run = nil
 				m.hits.Set(nil)
 				m.errText.Set("")
 				m.loading.Set(false)
 				return
 			}
-			rooms := sc.rooms
-			m.run = func(from string) { fetch(q, rooms, fromSender, onServer, ord, from, myGen) }
-			if q == "" {
-				m.run("")
-				return
-			}
-			m.loading.Set(true)
+			search := svc.SearchLocal
 			delay := localSearchDebounce
 			if onServer {
+				search = svc.SearchServer
 				delay = serverSearchDebounce
 			}
-			debounce.After(delay, func() {
-				m.run("")
-			})
+			m.run = func(from string) {
+				wait := delay
+				if p.text == "" || from != "" {
+					wait = 0
+				}
+				m.loading.Set(true)
+				fetch.start(wait, func(ctx context.Context, post func(func())) {
+					page, err := search(ctx, p.text, sc.rooms, p.sender, ord, from)
+					post(func() {
+						m.loading.Set(false)
+						if err != nil {
+							m.errText.Set(locales.ModalSearchFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
+							return
+						}
+						m.errText.Set("")
+						hits := page.Hits
+						if from != "" {
+							hits = append(append([]state.SearchHit(nil), m.hits.GetUntracked()...), hits...)
+						}
+						m.hits.Set(hits)
+						m.next.Set(page.NextBatch)
+					})
+				})
+			}
+			m.run("")
 		})
 	})
 	return m
@@ -161,9 +123,7 @@ func (a *App) searchHitSpans(h state.SearchHit) []core.Span {
 	for _, p := range h.Snippet {
 		span := core.Span{Content: p.Text}
 		if p.Hit {
-			span.StyleFunc = func() core.Style {
-				return core.Style{FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-			}
+			span.Style = core.Style{FontWeight: core.FontWeightSemibold, Color: theme.ColorText}
 		}
 		spans = append(spans, span)
 	}

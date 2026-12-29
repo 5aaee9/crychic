@@ -32,27 +32,28 @@ type paletteThreePID struct {
 
 func (p paletteThreePID) address() string { return threePIDDisplay(p.pid) }
 
-// paletteThreePIDLookup looks up the email address or phone number query
-// names on the identity server while active, so People search finds the
+// paletteThreePIDLookup looks up the email address or phone number in
+// People search on the identity server, so the palette finds the
 // person it belongs to. The lookup follows the query and the server; other
 // state changes leave it be.
-func (a *App) paletteThreePIDLookup(cx *core.Scope, active func() bool, query func() string) func() paletteThreePID {
+func (a *App) paletteThreePIDLookup(cx *core.Scope, plan func() searchPlan) func() paletteThreePID {
 	result := core.NewSignalFunc(cx, paletteThreePID{}, nil)
 	fetch := &paletteFetch{cx: cx}
 	cx.Cleanup(func() { fetch.start(0, nil) })
 
+	target := core.NewMemo(cx, func() identity.ThreePID {
+		p := plan()
+		if !p.people {
+			return identity.ThreePID{}
+		}
+		pid, _ := identity.ParseThreePIDQuery(p.text)
+		return pid
+	})
 	server := core.NewMemo(cx, func() string {
-		if !a.hasIdentityServerConfigured() {
+		if target.Get() == (identity.ThreePID{}) || !a.hasIdentityServerConfigured() {
 			return ""
 		}
 		return a.identityServerConfig().BaseURL
-	})
-	target := core.NewMemo(cx, func() identity.ThreePID {
-		if !active() {
-			return identity.ThreePID{}
-		}
-		pid, _ := identity.ParseThreePIDQuery(query())
-		return pid
 	})
 
 	cx.Effect(func() {
