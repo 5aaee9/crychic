@@ -312,7 +312,14 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 										core.Show{
 											When: func() bool { return !isSpace() },
 											Then: func(cx *core.Scope) core.Node {
-												return a.adwSwitchRowFunc(cx, func() string { return locales.CreateRoomEncrypted(cx) }, nil, encrypted.Get, busy.Get, encrypted.Set)
+												return a.adwSwitchRowFunc(
+													cx,
+													func() string { return locales.CreateRoomEncrypted(cx) },
+													func() string { return locales.CreateRoomEncryptedDesc(cx) },
+													encrypted.Get,
+													busy.Get,
+													encrypted.Set,
+												)
 											},
 										},
 									)

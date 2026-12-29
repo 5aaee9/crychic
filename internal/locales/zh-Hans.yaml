@@ -2603,6 +2603,7 @@ createRoomTitle: 新建房间
 createRoomSubmit: 创建房间
 createRoomPublic: 任何人均可加入
 createRoomEncrypted: 端到端加密
+createRoomEncryptedDesc: 开启后无法关闭。
 createRoomNameRequired: 请输入房间名称。
 createRoomUncertain: 创建结果尚未确认。请先检查房间列表，再重试，以免重复创建。
 createRoomWaiting: 房间已创建，正在等待同步…

@@ -262,3 +262,17 @@ func TestChatHeaderEncryptionBadgeStates(t *testing.T) {
 		t.Fatalf("key-changed badge label = %q", got)
 	}
 }
+
+func TestCreateRoomEncryptionSubtitle(t *testing.T) {
+	st := loggedInStoreForI18nTest()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	app.Advance(0)
+
+	// Create room discloses E2EE cannot be turned off.
+	a.openCreateRoom(createRoomTarget{})
+	app.Settle()
+	requireTexts(t, app, "End-to-End Encryption", "Cannot be turned off once enabled.")
+	a.createRoomOpen.Set(false)
+	app.Settle()
+}

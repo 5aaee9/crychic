@@ -2908,6 +2908,7 @@ createRoomTitle: New Room
 createRoomSubmit: Create Room
 createRoomPublic: Anyone Can Join
 createRoomEncrypted: End-to-End Encryption
+createRoomEncryptedDesc: Cannot be turned off once enabled.
 createRoomNameRequired: Enter a room name.
 createRoomUncertain: The creation result is unknown. Check your room list before trying again to avoid creating a duplicate.
 createRoomWaiting: Room created. Waiting for it to sync…

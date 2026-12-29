@@ -2601,6 +2601,7 @@ createRoomTitle: 新しいルーム
 createRoomSubmit: ルームを作成
 createRoomPublic: 誰でも参加可能
 createRoomEncrypted: エンドツーエンド暗号化
+createRoomEncryptedDesc: 有効にすると後から無効にできません。
 createRoomNameRequired: ルーム名を入力してください。
 createRoomUncertain: 作成結果が不明です。重複作成を防ぐため、再試行する前にルーム一覧を確認してください。
 createRoomWaiting: ルームを作成しました。同期を待っています…
