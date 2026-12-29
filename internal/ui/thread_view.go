@@ -58,111 +58,15 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	}
 }
 
-// hasHigherPriorityBack reports whether back has something to dismiss or pop
-// before leaving the chat pane or letting Android leave the app.
-func (a *App) hasHigherPriorityBack(cx *core.Scope) bool {
-	if cx != nil && cx.Env().KeyboardHeight() > 0 {
-		return true
+func (a *App) threadBackHandler() backHandler {
+	return backHandler{
+		higherPriority: true,
+		canHandle:      a.threadPageOpen,
+		handle: func() bool {
+			a.closeThread()
+			return true
+		},
 	}
-	if a.hasActiveModalUntracked() || a.hasPendingLoadCancel() {
-		return true
-	}
-	if a.hasOpenEmojiPanel() || a.isUserDeckOpen() || a.hasSelectedMessagesUntracked() {
-		return true
-	}
-	if a.callStage != nil && a.callStage.GetUntracked() == callStageExpanded && a.selectedRoom != nil && a.callStageVisible(a.selectedRoom.GetUntracked()) {
-		return true
-	}
-	if a.threadPageOpen() {
-		return true
-	}
-	return a.chatView != nil && a.chatView.CanJumpBack()
-}
-
-// canHandleBack reports whether the root back handler has anything to dismiss
-// or pop. Returning false at the root room list lets Android run its native
-// predictive back-to-home preview.
-func (a *App) canHandleBack(cx *core.Scope) bool {
-	if a.hasHigherPriorityBack(cx) {
-		return true
-	}
-	if a.selectedInvite != nil && a.selectedInvite.GetUntracked() != "" {
-		return true
-	}
-	return a.selectedRoom != nil && a.selectedRoom.GetUntracked() != ""
-}
-
-// leaveChatOrInvite closes an open invite or leaves the current room for the
-// room list.
-func (a *App) leaveChatOrInvite() {
-	if a.selectedInvite != nil && a.selectedInvite.GetUntracked() != "" {
-		a.selectedInvite.Set("")
-		if a.isSinglePane() {
-			a.activePane.Set(paneRooms)
-		}
-		return
-	}
-	a.leaveChat()
-}
-
-// handleBack handles back at the root and Escape forwarded by the composer.
-func (a *App) handleBack(cx *core.Scope) bool {
-	if cx.Env().KeyboardHeight() > 0 {
-		cx.DismissKeyboard()
-		return true
-	}
-	// core.Modal takes platform back first. For a direct call, use the same
-	// dialog handler so a subpage can take back without closing its dialog.
-	if a.handleActiveModalBack() || a.cancelTopPendingLoad() {
-		return true
-	}
-	if a.closeEmojiPanels(cx) {
-		return true
-	}
-	if a.closeUserDeck() {
-		return true
-	}
-	if a.hasSelectedMessages() {
-		a.clearMessageSelection()
-		return true
-	}
-	if a.callStage != nil && a.callStage.GetUntracked() == callStageExpanded && a.selectedRoom != nil && a.callStageVisible(a.selectedRoom.GetUntracked()) {
-		a.callStage.Set(callStageDocked)
-		return true
-	}
-	if a.selectedInvite != nil && a.selectedInvite.GetUntracked() != "" {
-		a.selectedInvite.Set("")
-		if a.isSinglePane() {
-			a.activePane.Set(paneRooms)
-		}
-		return true
-	}
-	return a.escapeChat()
-}
-
-// escapeChat closes a narrow-screen thread, else returns to the previous jump
-// position, else leaves the open room for the room list.
-func (a *App) escapeChat() bool {
-	if a.threadPageOpen() {
-		a.closeThread()
-		return true
-	}
-	if a.chatView.JumpBack() {
-		return true
-	}
-	return a.leaveChat()
-}
-
-// leaveChat leaves the open room for the room list.
-func (a *App) leaveChat() bool {
-	if a.selectedRoom.Get() == "" {
-		return false
-	}
-	if a.isSinglePane() {
-		a.activePane.Set(paneRooms)
-	}
-	a.deselectRoom()
-	return true
 }
 
 func (a *App) closeThread() {
@@ -186,12 +90,13 @@ func (a *App) closeThread() {
 // threadPageOpen reports whether the open thread replaces the chat, as it
 // does on windows too narrow for the right sidebar.
 func (a *App) threadPageOpen() bool {
-	return a.threadRoot.Get() != "" && !a.allowsRightPane()
+	return a.threadRoot != nil && a.threadRoot.Get() != "" && !a.allowsRightPane()
 }
 
 // threadPage is the open thread shown in place of the chat, with a header
 // that leads back to it.
 func (a *App) threadPage(cx *core.Scope) core.Node {
+	a.registerBackHandler(cx, backPriorityThread, a.threadBackHandler())
 	return core.View{
 		Style: core.Style{
 			FlexGrow:   1,
@@ -255,7 +160,7 @@ type threadStatus struct {
 }
 
 func (a *App) openThreadStatus() threadStatus {
-	_ = a.rev.Get()
+	a.observeThreads()
 	rid, root := a.selectedRoom.Get(), a.threadRoot.Get()
 	var out threadStatus
 	a.store.WithRLock(func(st *state.Store) {
@@ -360,7 +265,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.threadComposer, formatted, onSent) }
 	sendBlocked := core.NewMemo(cx, a.isSelectedRoomSendBlocked)
 	currentRoom := func() state.Room {
-		_ = a.rev.Get()
+		a.observeRoomList()
 		var out state.Room
 		a.store.WithRLock(func(st *state.Store) {
 			if r, ok := st.Rooms[a.selectedRoom.Get()]; ok {

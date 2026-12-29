@@ -130,7 +130,7 @@ func (a *App) runInviteAction(roomID id.RoomID, do func(context.Context, id.Room
 
 // pendingRoomInvites lists the room invites shown in the current sidebar view.
 func (a *App) pendingRoomInvites() []state.Invite {
-	_ = a.rev.Get()
+	a.observeInvites()
 	if a.store == nil {
 		return nil
 	}
@@ -162,6 +162,32 @@ func (a *App) inviteStackItems(invites []state.Invite) []adwAvatarStackItem {
 	return items
 }
 
+func (a *App) inviteBackHandler() backHandler {
+	return backHandler{canHandle: a.invitePreviewOpen, handle: a.closeInvitePreview}
+}
+
+func (a *App) invitePreviewOpen() bool {
+	return a.selectedInvite != nil && a.selectedInvite.GetUntracked() != ""
+}
+
+func (a *App) closeInvitePreview() bool {
+	if !a.invitePreviewOpen() {
+		return false
+	}
+	a.selectedInvite.Set("")
+	if a.isSinglePane() {
+		a.activePane.Set(paneRooms)
+	}
+	return true
+}
+
+// The pane's predictive pop and header buttons bypass transient actions.
+func (a *App) leaveChatOrInvite() {
+	if !a.closeInvitePreview() {
+		a.leaveChat()
+	}
+}
+
 func (a *App) selectInvite(roomID id.RoomID) {
 	if roomID == "" {
 		return
@@ -174,9 +200,9 @@ func (a *App) selectInvite(roomID id.RoomID) {
 	}
 }
 
-// inviteByID returns the pending invite for roomID, re-read on every store change.
+// inviteByID returns the pending invite for roomID.
 func (a *App) inviteByID(roomID id.RoomID) (state.Invite, bool) {
-	_ = a.rev.Get()
+	a.observeInvites()
 	var inv state.Invite
 	var ok bool
 	a.store.WithRLock(func(st *state.Store) {
@@ -218,10 +244,7 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 				a.navigateRoom(rid)
 				return
 			}
-			a.selectedInvite.Set("")
-			if a.isSinglePane() {
-				a.activePane.Set(paneRooms)
-			}
+			a.closeInvitePreview()
 		})
 	})
 
@@ -764,6 +787,7 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 }
 
 func (a *App) invitePane(cx *core.Scope) core.Node {
+	a.registerBackHandler(cx, backPriorityInvite, a.inviteBackHandler())
 	busy := core.NewSignal(cx, inviteIdle)
 	errText := core.NewSignal(cx, "")
 	cx.Effect(func() {
