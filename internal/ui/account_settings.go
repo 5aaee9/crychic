@@ -1156,8 +1156,9 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 								},
 							},
 							core.Text{
-								ContentFunc: func() string { return locales.SidebarAccountSettings(cx) },
-								MaxLines:    1,
+								ContentFunc:           func() string { return locales.SidebarAccountSettings(cx) },
+								MaxLines:              1,
+								MaxFontSizeMultiplier: chromeMaxFontScale,
 								StyleFunc: func() core.Style {
 									return core.Style{
 										FlexGrow:   1,
@@ -1434,7 +1435,8 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 									}
 									return s.sectionTitle(cx, s.activeSection())
 								},
-								MaxLines: 1,
+								MaxLines:              1,
+								MaxFontSizeMultiplier: chromeMaxFontScale,
 								StyleFunc: func() core.Style {
 									return core.Style{
 										FlexGrow:   1,

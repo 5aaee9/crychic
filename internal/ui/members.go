@@ -403,18 +403,19 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Height:         core.Pt(uiPt(38)),
+				MinHeight:      core.Pt(uiPt(38)),
 				Direction:      core.Row,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifySpaceBetween,
-				Padding:        edgesXY(uiPt(14), 0),
+				Padding:        edgesXY(uiPt(14), uiPt(6)),
 				Borders:        core.Edges{Top: 1},
 				BorderColor:    p.Hairline,
 			}
 		},
 		Children: []core.Node{
 			core.Text{
-				ContentFunc: memberCountLabel,
+				ContentFunc:           memberCountLabel,
+				MaxFontSizeMultiplier: chromeMaxFontScale,
 				StyleFunc: func() core.Style {
 					return core.Style{FlexGrow: 1, FontSize: uiPt(12), Color: a.roles().TextSubtle}
 				},

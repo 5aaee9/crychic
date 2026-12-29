@@ -19,6 +19,10 @@ const (
 	mobileScaleRampEnd    core.Points = 360
 	mobileTabletShortEdge core.Points = 600
 	mobileScaleStepPct    int         = 2
+	// chromeMaxFontScale caps system font scaling on single-line chrome
+	// titles, badges, and fixed-height bars so extreme Dynamic Type sizes
+	// stay legible without clipping.
+	chromeMaxFontScale float32 = 1.35
 )
 
 // interfaceScaleBits holds the interface scale factor as float32 bits; zero

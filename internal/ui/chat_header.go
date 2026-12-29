@@ -293,8 +293,9 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(headerBadgeGap)},
 						Children: []core.Node{
 							core.Text{
-								ContentFunc: name,
-								MaxLines:    1,
+								ContentFunc:           name,
+								MaxLines:              1,
+								MaxFontSizeMultiplier: chromeMaxFontScale,
 								StyleFunc: func() core.Style {
 									return core.Style{FlexShrink: core.Shrink(1), FontSize: uiPt(headerTitleSize), FontWeight: core.FontWeightBold, Color: a.roles().Text}
 								},

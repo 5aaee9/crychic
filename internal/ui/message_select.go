@@ -440,9 +440,10 @@ func (a *App) messageSelectionHeader(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			a.adwIconButtonFunc(cx, lucide.X, func() string { return locales.MsgSelectCancel(cx) }, nil, a.clearMessageSelection),
 			core.Text{
-				ContentFunc:   func() string { return locales.MsgSelectCount(cx, a.selectedMessageCount()) },
-				MaxLines:      1,
-				EllipsizeMode: core.EllipsizeTail,
+				ContentFunc:           func() string { return locales.MsgSelectCount(cx, a.selectedMessageCount()) },
+				MaxLines:              1,
+				MaxFontSizeMultiplier: chromeMaxFontScale,
+				EllipsizeMode:         core.EllipsizeTail,
 				StyleFunc: func() core.Style {
 					return core.Style{FlexShrink: core.Shrink(1), FontSize: uiPt(headerTitleSize), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 				},

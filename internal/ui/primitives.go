@@ -516,9 +516,10 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 							},
 						},
 						core.Text{
-							Content:     spec.Title,
-							ContentFunc: spec.TitleFunc,
-							MaxLines:    1,
+							Content:               spec.Title,
+							ContentFunc:           spec.TitleFunc,
+							MaxLines:              1,
+							MaxFontSizeMultiplier: chromeMaxFontScale,
 							StyleFunc: func() core.Style {
 								return core.Style{
 									FlexGrow:   1,

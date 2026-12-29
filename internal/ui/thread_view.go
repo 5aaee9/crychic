@@ -231,8 +231,9 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 						},
 					},
 					core.Text{
-						ContentFunc: func() string { return locales.ThreadTitle(cx) },
-						MaxLines:    1,
+						ContentFunc:           func() string { return locales.ThreadTitle(cx) },
+						MaxLines:              1,
+						MaxFontSizeMultiplier: chromeMaxFontScale,
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FlexGrow:   1,

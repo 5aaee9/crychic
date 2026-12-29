@@ -91,8 +91,9 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 					},
 				},
 				core.Text{
-					ContentFunc: func() string { return page.title(cx, isSpace) },
-					MaxLines:    1,
+					ContentFunc:           func() string { return page.title(cx, isSpace) },
+					MaxLines:              1,
+					MaxFontSizeMultiplier: chromeMaxFontScale,
 					StyleFunc: func() core.Style {
 						return core.Style{
 							FlexGrow:   1,

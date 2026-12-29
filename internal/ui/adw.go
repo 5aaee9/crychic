@@ -425,7 +425,7 @@ func (a *App) adwPillButtonBusy(cx *core.Scope, label func() string, kind adwBut
 		Variant:   kind.variant(),
 		Size:      nsui.SizeLarge,
 		Busy:      busy,
-		Style:     core.Style{Height: core.Pt(uiPt(38)), MinWidth: core.Pt(uiPt(140)), CornerRadius: uiPt(999), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
+		Style:     core.Style{MinHeight: core.Pt(uiPt(38)), MinWidth: core.Pt(uiPt(140)), CornerRadius: uiPt(999), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
 		OnPress:   onPress,
 	}
 }
@@ -448,7 +448,7 @@ func (a *App) adwCompactButtonBusy(cx *core.Scope, label func() string, kind adw
 		Variant:   kind.variant(),
 		Disabled:  disabled,
 		Busy:      busy,
-		Style:     core.Style{Height: core.Pt(uiPt(34)), CornerRadius: uiPt(8), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
+		Style:     core.Style{MinHeight: core.Pt(uiPt(34)), CornerRadius: uiPt(8), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
 		OnPress:   onPress,
 	}
 }

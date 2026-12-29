@@ -159,8 +159,9 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Column},
 						Children: []core.Node{
 							core.Text{
-								ContentFunc: spaceName,
-								MaxLines:    1,
+								ContentFunc:           spaceName,
+								MaxLines:              1,
+								MaxFontSizeMultiplier: chromeMaxFontScale,
 								StyleFunc: func() core.Style {
 									return core.Style{
 										FontSize:   uiPt(14.5),
@@ -1336,8 +1337,8 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 															}
 															return core.Style{
 																MinWidth:       core.Pt(uiPt(19)),
-																Height:         core.Pt(uiPt(18)),
-																Padding:        edgesXY(uiPt(6), 0),
+																MinHeight:      core.Pt(uiPt(18)),
+																Padding:        edgesXY(uiPt(6), uiPt(1)),
 																CornerRadius:   uiPt(999),
 																Background:     bg,
 																AlignItems:     core.AlignCenter,
@@ -1347,6 +1348,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 														},
 														Children: []core.Node{
 															core.Text{
+																MaxFontSizeMultiplier: chromeMaxFontScale,
 																ContentFunc: func() string {
 																	r := item()
 																	unread := r.UnreadNotifs
