@@ -2,7 +2,7 @@ Name: crychic
 Version: @version@
 Release: 1
 Summary: @description@
-License: AGPL-3.0-or-later
+License: AGPL-3.0-or-later AND GPL-3.0-or-later AND LGPL-2.1-or-later
 Requires: gtk4 >= 4.14
 Requires: libva.so.2()(64bit)
 Requires: libva-drm.so.2()(64bit)
@@ -11,6 +11,7 @@ Requires: ((libva >= 2.21) or (libva2 >= 2.21))
 Recommends: (gstreamer1-plugins-bad-free or gstreamer-plugins-bad)
 Recommends: (gstreamer1-plugins-base or gstreamer-plugins-base)
 Recommends: (gstreamer1-plugins-good or gstreamer-plugins-good)
+Recommends: (pipewire-gstreamer or gstreamer-plugin-pipewire)
 Recommends: xdg-desktop-portal
 Suggests: (opus or libopus0)
 AutoReqProv: no

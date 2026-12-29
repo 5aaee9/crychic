@@ -21,7 +21,8 @@ for arch in x86_64 aarch64; do
   mkdir -p "$root/usr"
   tar -xzf "$archive" -C "$root/usr" --strip-components=1
   xbps-create --compression xz -A "$arch" -n "crychic-${packageVersion}_1" -s 'Matrix client' \
-    -H "$repo" -l AGPL-3.0-or-later -D 'glibc>=0 gtk4>=4.14 hicolor-icon-theme>=0' "$root"
+    -H "$repo" -l 'AGPL-3.0-or-later, GPL-3.0-or-later, LGPL-2.1-or-later' \
+    -D 'glibc>=0 gtk4>=4.14 hicolor-icon-theme>=0 libdrm>=0 libva>=2.21' "$root"
 done
 
 cd "$TMPDIR/x86_64" || exit

@@ -24,7 +24,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   buildCommand = ''
     mkdir -p root/usr
     tar -xzf ${tarball}/crychic.tar.gz -C root/usr --strip-components=1
-    # As in the deb: crychic and its FFmpeg in /opt/crychic.
+    # As in the deb, keep the executable and its private libraries together.
     mkdir root/opt
     mv root/usr/lib/crychic root/opt/crychic
     rmdir root/usr/lib
@@ -72,10 +72,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       optdepends = [
         "alsa-lib: audio output"
         "glycin: sandboxed image decoding"
-        "gst-plugins-bad: GstPlay video playback backend"
-        "gst-plugins-base: core video playback plugins"
-        "gst-plugins-good: common media demuxers and decoders"
-        "gstreamer: video playback and notification sounds"
+        "gst-plugin-pipewire: screen sharing, camera access and QR scanning"
+        "gst-plugins-bad: echo cancellation and noise suppression in calls"
+        "gst-plugins-base: audio and video capture"
+        "gst-plugins-good: PulseAudio and V4L2 capture"
+        "gstreamer: calls and screen sharing"
         "icu: select Chinese and Japanese text word by word"
         "opus: native Opus encoding and decoding"
         "org.freedesktop.secrets: store login credentials in the system keyring"
@@ -99,6 +100,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
         "size = @size@"
         "arch = ${finalAttrs.passthru.arch}"
         "license = AGPL-3.0-or-later"
+        "license = GPL-3.0-or-later"
+        "license = LGPL-2.1-or-later"
       ]
       ++ map (d: "depend = ${d}") finalAttrs.passthru.archDependencies.depends
       ++ map (d: "optdepend = ${d}") finalAttrs.passthru.archDependencies.optdepends
