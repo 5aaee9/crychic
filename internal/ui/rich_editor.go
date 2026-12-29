@@ -29,6 +29,7 @@ type richEditorHandle struct {
 	editorRef *richeditor.Ref
 	boxRef    *core.Ref
 	docRev    *core.Signal[int]
+	suggest   *richeditor.SuggestBinding
 	syncGuard func(md string)
 }
 
@@ -114,16 +115,9 @@ func (h *richEditorHandle) InsertCustomEmote(src id.ContentURIString, shortcode,
 }
 
 func (h *richEditorHandle) DeleteBackward() {
-	if h == nil || h.session == nil || !h.session.Editable() {
-		return
+	if h != nil {
+		h.editorRef.Backspace()
 	}
-	if h.session.HandleKey("Backspace") {
-		return
-	}
-	if h.session.State().Selection.Empty() {
-		h.session.MoveChar(-1, true)
-	}
-	h.session.Run(richeditor.DeleteSelection)
 }
 
 // SetMatrixHTML loads a Matrix HTML body (or plain fallback) directly into the
@@ -190,6 +184,7 @@ type richEditorOptions struct {
 	OnPageScroll         func(dir int) bool
 	OnPaste              func(core.PasteEvent) bool
 	OnContentSizeChange  func(core.Size)
+	OnContentLayout      func(richeditor.ContentLayout)
 	OnFocus              func()
 	OnBlur               func()
 	OnCompositionChange  func(core.Composition)
@@ -348,9 +343,8 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		if sess == nil || !sess.Editable() {
 			return
 		}
-		st := sess.State()
-		href := activeLinkHref(st)
-		pos := st.Selection.From()
+		href := activeLinkHref(sess)
+		pos := sess.State().Selection.From()
 		bounds := handle.PageBounds(pos)
 		if bounds.Size.Height == 0 {
 			if b, ok := handle.boxRef.Bounds(); ok {
@@ -531,6 +525,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 	view := richeditor.View{
 		EditorFunc:        activeSess.Get,
 		Ref:               handle.editorRef,
+		Suggest:           handle.suggest,
 		TestID:            opts.TestID,
 		PlaceholderFunc:   opts.PlaceholderFunc,
 		ReturnKeyTypeFunc: opts.ReturnKeyTypeFunc,
@@ -567,6 +562,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		},
 		OnPaste:             opts.OnPaste,
 		OnContentSizeChange: opts.OnContentSizeChange,
+		OnContentLayout:     opts.OnContentLayout,
 		OnFocus: func() {
 			focused.Set(true)
 			if opts.OnFocus != nil {
@@ -632,7 +628,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		if opts.BubbleMenuSuppressed != nil && opts.BubbleMenuSuppressed() {
 			return nil
 		}
-		_ = docRev.Get()
+		_ = handle.editorRef.Revision()
 		sess := activeSess.Get()
 		if sess == nil || !sess.Editable() {
 			return nil
@@ -653,122 +649,20 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			return nil
 		}
 		leading := a.composerModeToggle(cx, isMarkdown, setMarkdownMode)
-		return a.richEditorBubbleMenu(cx, handle.Session, docRev, leading, bubbleTwoRows(), openLinkEditor, func() {
+		return a.richEditorBubbleMenu(cx, handle, leading, bubbleTwoRows(), openLinkEditor, func() {
 			openMathFromSelection(handle.Session(), openMathEditor)
 		}, openEmojiPicker)
 	}
 
-	var clampedBubble core.Node = core.Group{}
 	if !opts.DisableBubbleMenu {
-		menuWidth := core.NewSignal[core.Points](cx, 0)
-		bubbleShown := core.NewMemo(cx, func() bool { return bubbleContent() != nil })
-		clampedBubble = core.Presence{
-			When: bubbleShown.Get,
-			Then: func(popCx *core.Scope) core.Node {
-				stays := func() bool { return popCx.Present() && bubbleShown.Get() }
-				var content core.Node
-				var lastAnchor core.Bounds
-				return core.Overlay{
-					Placement: core.PlaceTop,
-					Align:     core.AlignStart,
-					Offset:    uiPt(6),
-					Margin:    uiPt(4),
-					TestID:    "rich-editor-bubble-menu",
-					Closing:   func() bool { return !popCx.Present() },
-					AnchorBounds: func() core.Bounds {
-						if !stays() {
-							return lastAnchor
-						}
-						sess := handle.editorRef.Session()
-						if sess == nil {
-							return lastAnchor
-						}
-						_ = docRev.Get()
-						st := sess.State()
-						fromB := handle.PageBounds(st.Selection.From())
-						toB := handle.PageBounds(st.Selection.To())
-						if fromB.Size.Height == 0 && toB.Size.Height == 0 {
-							if b, ok := handle.boxRef.Bounds(); ok {
-								fromB = b
-								toB = b
-							}
-						}
-						topY := fromB.Origin.Y
-						botY := fromB.Origin.Y + fromB.Size.Height
-						if toB.Size.Height > 0 {
-							if toB.Origin.Y < topY || fromB.Size.Height == 0 {
-								topY = toB.Origin.Y
-							}
-							if b := toB.Origin.Y + toB.Size.Height; b > botY {
-								botY = b
-							}
-						}
-						centerX := (fromB.Origin.X + toB.Origin.X + toB.Size.Width) / 2
-						mw := menuWidth.Get()
-						x := centerX - mw/2
-						if clampB, ok := clampRef.Bounds(); ok && clampB.Size.Width > 0 {
-							left := clampB.Origin.X
-							right := clampB.Origin.X + clampB.Size.Width
-							if mw > 0 && clampB.Size.Width > mw {
-								if x < left {
-									x = left
-								}
-								if x+mw > right {
-									x = right - mw
-								}
-							} else {
-								x = left
-							}
-						}
-						lastAnchor = core.Bounds{
-							Origin: core.Point{X: x, Y: topY},
-							Size:   core.Size{Width: mw, Height: max(botY-topY, 0)},
-						}
-						return lastAnchor
-					},
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						st := core.Style{
-							Padding:      core.All(uiPt(4)),
-							CornerRadius: uiPt(10),
-							Background:   p.Popover,
-							BorderWidth:  1,
-							BorderColor:  p.Border,
-							Color:        p.Text,
-							Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-						}
-						if !popCx.Present() {
-							st.Opacity = core.Alpha(0)
-						}
-						return st
-					},
-					Children: []core.Node{
-						core.View{
-							OnLayout: func(b core.Bounds) {
-								// Account for Overlay's Padding(4) + BorderWidth(1) on both sides.
-								total := b.Size.Width + uiPt(8) + 2
-								if b.Size.Width > 0 && total != menuWidth.GetUntracked() {
-									menuWidth.Set(total)
-								}
-							},
-							Children: []core.Node{
-								core.Dynamic(func(*core.Scope) core.Node {
-									if stays() {
-										content = bubbleContent()
-									}
-									return content
-								}),
-							},
-						},
-					},
-				}
-			},
-		}
+		view.BubbleMenu = bubbleContent
+		view.BubbleMenuOffset = uiPt(6)
+		view.BubbleMenuClampRef = clampRef
 	}
 
 	var editorNode core.Node = view
 	if !opts.DisableContextMenu {
-		editorNode = a.adwRichEditorContextMenu(cx, opts.ContextMenuStyle, contextMenuOpen, handle.Session, docRev, view)
+		editorNode = a.adwRichEditorContextMenu(cx, opts.ContextMenuStyle, contextMenuOpen, handle, view)
 	}
 
 	var (
@@ -820,7 +714,6 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		},
 		Children: []core.Node{
 			editorNode,
-			clampedBubble,
 			a.richEditorLinkPopover(cx, handle, linkPopoverOpen, linkPopoverAnchor, linkPopoverHref, linkPopoverErr),
 			a.richEditorMathPopover(cx, handle, mathPopover),
 			a.richEditorEmojiPopover(cx, handle, opts.RoomID, emojiPopoverOpen, emojiPopoverAnchor),
@@ -1005,45 +898,13 @@ func insertChatNewline(st *richeditor.State, d func(*richeditor.Transaction)) bo
 	return true
 }
 
-func activeLinkHref(st *richeditor.State) string {
-	if st == nil {
-		return ""
-	}
-	linkType := st.Schema.Marks["link"]
-	if linkType == nil {
+func activeLinkHref(sess *richeditor.Session) string {
+	st := sess.State()
+	if st.Schema.Marks["link"] == nil {
 		return mxrich.PlainActiveLinkHref(st)
 	}
-	marks := st.StoredMarks
-	if marks == nil {
-		marks = st.Selection.FromPos().MarksHere()
-	}
-	for _, m := range marks {
-		if m.Type == linkType {
-			if href, ok := m.Attrs["href"].(string); ok {
-				return href
-			}
-		}
-	}
-	from, to := st.Selection.From(), st.Selection.To()
-	if from < to {
-		var found string
-		st.Doc.NodesBetween(from, to, func(n *richeditor.Node, _ int, _ *richeditor.Node, _ int) bool {
-			if found != "" {
-				return false
-			}
-			for _, m := range n.Marks {
-				if m.Type == linkType {
-					if href, ok := m.Attrs["href"].(string); ok && href != "" {
-						found = href
-						return false
-					}
-				}
-			}
-			return true
-		}, 0)
-		return found
-	}
-	return ""
+	href, _ := sess.MarkAttributes("link")["href"].(string)
+	return href
 }
 
 func openMathFromSelection(sess *richeditor.Session, open func(pos int, display bool, initial string)) {
@@ -1192,6 +1053,15 @@ func (a *App) richEditorStyles(opts richEditorOptions, scale float32, fontSize, 
 		TableResizeHandle:  core.Style{Background: p.Accent},
 		TableGrip:          core.Style{Background: p.TextMuted, CornerRadius: uiPt(3)},
 		TableDropIndicator: core.Style{Background: p.Accent},
+		BubbleMenu: core.Style{
+			Padding:      core.All(uiPt(4)),
+			CornerRadius: uiPt(10),
+			Background:   theme.ColorPopover,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorBorder,
+			Color:        theme.ColorText,
+			Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: theme.ColorShadow}},
+		},
 	}
 }
 

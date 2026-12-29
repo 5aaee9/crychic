@@ -404,6 +404,48 @@ func TestComposerBubbleMenuTapToggleStoredMarksAndModeSwitch(t *testing.T) {
 	}
 }
 
+func TestComposerEscapeClosesSuggestionsBeforeReply(t *testing.T) {
+	st := state.NewStore()
+	rid := id.RoomID("!escape:example.org")
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "General"}
+		s.Members[rid] = []state.Member{{UserID: "@alice:example.org", DisplayName: "Alice"}}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760), nsgotest.Environment(core.Environment{Locale: "en-US", HardwareKeyboard: true}))
+	app.Settle()
+	a.composer.replyTo.Set(&state.ReplyRef{EventID: "$r1", Sender: "@alice:example.org", SenderName: "Alice", Snippet: "hello"})
+	app.Settle()
+
+	app.Type(composerEditorSel, "@a")
+	app.Settle()
+	app.Find("id:composer-suggest-popup")
+	app.Key("escape")
+	app.Settle()
+	if app.Exists("id:composer-suggest-popup") {
+		t.Fatal("Escape did not close the suggestions")
+	}
+	if a.composer.replyTo.Get() == nil || a.composer.text.Get() != "@a" {
+		t.Fatalf("Escape on the suggestions changed the composer: reply %v, draft %q", a.composer.replyTo.Get(), a.composer.text.Get())
+	}
+
+	// A query without rows leaves Escape to the composer.
+	app.Type(composerEditorSel, " @zzz")
+	app.Settle()
+	if app.Exists("id:composer-suggest-popup") {
+		t.Fatal("suggestions opened without a match")
+	}
+	app.Key("escape")
+	app.Settle()
+	if a.composer.replyTo.Get() != nil {
+		t.Fatal("Escape did not cancel the reply")
+	}
+}
+
 func TestComposerBubbleMenuWrapsOnNarrowScreen(t *testing.T) {
 	st := state.NewStore()
 	rid := id.RoomID("!narrow:example.org")

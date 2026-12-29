@@ -31,8 +31,7 @@ type mathPopoverState struct {
 
 func (a *App) richEditorBubbleMenu(
 	cx *core.Scope,
-	getSess func() *richeditor.Session,
-	docRev *core.Signal[int],
+	handle *richEditorHandle,
 	leading core.Node,
 	twoRows bool,
 	openLink func(),
@@ -91,8 +90,8 @@ func (a *App) richEditorBubbleMenu(
 	}
 	markActive := func(name string) func() bool {
 		return func() bool {
-			_ = docRev.Get()
-			sess := getSess()
+			_ = handle.editorRef.Revision()
+			sess := handle.Session()
 			if sess == nil {
 				return false
 			}
@@ -105,7 +104,7 @@ func (a *App) richEditorBubbleMenu(
 	}
 	runCmd := func(name string) func() {
 		return func() {
-			if sess := getSess(); sess != nil {
+			if sess := handle.Session(); sess != nil {
 				sess.RunNamed(name, nil)
 			}
 		}
@@ -265,44 +264,43 @@ func (a *App) adwRichEditorContextMenu(
 	cx *core.Scope,
 	style core.Style,
 	openSig *core.Signal[bool],
-	getSess func() *richeditor.Session,
-	docRev *core.Signal[int],
+	handle *richEditorHandle,
 	trigger core.Node,
 ) core.Node {
 	hasSelection := func() bool {
-		_ = docRev.Get()
-		sess := getSess()
+		_ = handle.editorRef.Revision()
+		sess := handle.Session()
 		return sess != nil && !sess.State().Selection.Empty()
 	}
 	canNamed := func(cmd string) func() bool {
 		return func() bool {
-			_ = docRev.Get()
-			sess := getSess()
+			_ = handle.editorRef.Revision()
+			sess := handle.Session()
 			return sess == nil || !sess.CanNamed(cmd, nil)
 		}
 	}
 	noSel := func() bool { return !hasSelection() }
 	items := []core.Node{
 		a.adwInputMenuItem(cx, lucide.Undo2, func() string { return locales.InputMenuUndo(cx) }, inputMenuShortcut(cx, false, "Z"), canNamed("undo"), func() {
-			if sess := getSess(); sess != nil {
+			if sess := handle.Session(); sess != nil {
 				sess.RunNamed("undo", nil)
 			}
 		}),
 		a.adwInputMenuItem(cx, lucide.Redo2, func() string { return locales.InputMenuRedo(cx) }, inputMenuShortcut(cx, true, "Z"), canNamed("redo"), func() {
-			if sess := getSess(); sess != nil {
+			if sess := handle.Session(); sess != nil {
 				sess.RunNamed("redo", nil)
 			}
 		}),
 		a.adwContextMenuSeparator(),
 		a.adwInputMenuItem(cx, lucide.Scissors, func() string { return locales.InputMenuCut(cx) }, inputMenuShortcut(cx, false, "X"), noSel, func() {
-			if sess := getSess(); sess != nil {
+			if sess := handle.Session(); sess != nil {
 				if text, html := sess.Cut(); text != "" || html != "" {
 					cx.SetClipboard(text)
 				}
 			}
 		}),
 		a.adwInputMenuItem(cx, lucide.Copy, func() string { return locales.InputMenuCopy(cx) }, inputMenuShortcut(cx, false, "C"), noSel, func() {
-			if sess := getSess(); sess != nil {
+			if sess := handle.Session(); sess != nil {
 				if text, _ := sess.Copy(); text != "" {
 					cx.SetClipboard(text)
 				}
@@ -310,19 +308,19 @@ func (a *App) adwRichEditorContextMenu(
 		}),
 		a.adwInputMenuItem(cx, lucide.ClipboardPaste, func() string { return locales.InputMenuPaste(cx) }, inputMenuShortcut(cx, false, "V"), nil, func() {
 			cx.ReadClipboard(func(text string) {
-				if sess := getSess(); sess != nil && text != "" {
+				if sess := handle.Session(); sess != nil && text != "" {
 					sess.Paste(text, "")
 				}
 			})
 		}),
 		a.adwInputMenuItem(cx, lucide.Trash, func() string { return locales.InputMenuDelete(cx) }, "", noSel, func() {
-			if sess := getSess(); sess != nil {
+			if sess := handle.Session(); sess != nil {
 				sess.HandleKey("Backspace")
 			}
 		}),
 		a.adwContextMenuSeparator(),
 		a.adwInputMenuItem(cx, lucide.TextCursorInput, func() string { return locales.InputMenuSelectAll(cx) }, inputMenuShortcut(cx, false, "A"), nil, func() {
-			if sess := getSess(); sess != nil {
+			if sess := handle.Session(); sess != nil {
 				sess.RunNamed("selectAll", nil)
 			}
 		}),

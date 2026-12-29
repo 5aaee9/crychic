@@ -4,9 +4,9 @@
 package ui
 
 import (
-	"slices"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
 
@@ -14,14 +14,6 @@ import (
 
 	"crychic/internal/theme"
 )
-
-type richSuggestMatch struct {
-	key     string
-	trigger string
-	from    int
-	to      int
-	query   string
-}
 
 type richSuggestSpec struct {
 	key         string
@@ -38,384 +30,176 @@ var composerRichSuggestSpecs = []richSuggestSpec{
 }
 
 // composerRichSuggest wires Crychic's four autocomplete triggers (/, @, #, :)
-// to richeditor.Suggestion plugins and renders the Libadwaita autocomplete
-// popup anchored at the trigger's caret bounds.
+// to a base.SuggestList. It binds handle to the list, so call it before
+// richEditor renders with that handle.
 func (a *App) composerRichSuggest(
 	cx *core.Scope,
 	handle *richEditorHandle,
-	composing *core.Signal[bool],
+	_ *core.Signal[bool],
 	itemsFn func(trigger, query string) []composerSuggestItem,
 ) ([]*richeditor.Plugin, core.Node, func() bool) {
-	rev := core.NewSignal(cx, 0)
-
-	activeMatch := func() (richSuggestMatch, bool) {
-		_ = rev.Get()
-		if handle == nil || handle.session == nil {
-			return richSuggestMatch{}, false
-		}
-		return activeRichSuggestOf(handle.session.State())
+	plugins := make([]*richeditor.Plugin, len(composerRichSuggestSpecs))
+	keys := make([]string, len(composerRichSuggestSpecs))
+	for i, spec := range composerRichSuggestSpecs {
+		plugins[i], keys[i] = richSuggestPlugin(spec), spec.key
 	}
 
-	itemsMemo := core.NewMemoFunc(cx, func() []composerSuggestItem {
-		m, ok := activeMatch()
-		if !ok || itemsFn == nil {
+	var suggest *core.Suggest
+	var accepted composerSuggestItem
+	suggest = core.NewSuggest(cx, core.SuggestOptions{OnAccept: func(from, to int, _ string) {
+		applyRichSuggestItem(handle.editorRef.Session(), suggest.Trigger(), from, to, accepted)
+	}})
+	handle.suggest = &richeditor.SuggestBinding{Suggest: suggest, Keys: keys}
+
+	items := core.NewMemoFunc(cx, func() []composerSuggestItem {
+		if !suggest.Open() {
 			return nil
 		}
-		return itemsFn(m.trigger, m.query)
+		return itemsFn(suggest.Trigger(), suggest.Query())
 	}, nil)
+	shown := func() bool { return suggest.Open() && len(items.Get()) > 0 }
 
-	highlight := core.NewSignal(cx, 0)
-	shown := func() bool {
-		_, ok := activeMatch()
-		return ok && len(itemsMemo.Get()) > 0
-	}
-	shownUntracked := func() bool {
-		if handle == nil || handle.session == nil {
-			return false
-		}
-		if _, ok := activeRichSuggestOf(handle.session.State()); !ok {
-			return false
-		}
-		return len(itemsMemo.GetUntracked()) > 0
-	}
-
-	var previousItems []composerSuggestItem
-	var previousQuery, previousTrigger string
-	cx.Effect(func() {
-		m, _ := activeMatch()
-		items := itemsMemo.Get()
-		cx.Untrack(func() {
-			next := 0
-			index := highlight.GetUntracked()
-			if m.query == previousQuery && m.trigger == previousTrigger && index < len(previousItems) {
-				itemID := previousItems[index].ID
-				if found := slices.IndexFunc(items, func(item composerSuggestItem) bool { return item.ID == itemID }); found >= 0 {
-					next = found
-				}
+	list := base.SuggestList{
+		Suggest: suggest,
+		ItemsFunc: func(string) []base.SuggestItem {
+			current := items.Get()
+			rows := make([]base.SuggestItem, len(current))
+			for i, it := range current {
+				rows[i] = base.SuggestItem{ID: it.ID, Label: it.Label, Insert: it.Insert}
 			}
-			highlight.Set(next)
-		})
-		previousItems, previousQuery, previousTrigger = items, m.query, m.trigger
-	})
-
-	stepHighlight := func(delta int) {
-		items := itemsMemo.GetUntracked()
-		if len(items) == 0 {
-			return
-		}
-		cur := highlight.GetUntracked()
-		next := (cur + delta) % len(items)
-		if next < 0 {
-			next += len(items)
-		}
-		highlight.Set(next)
+			return rows
+		},
+		ItemKey:     func(it base.SuggestItem) string { return it.ID },
+		TabBehavior: base.SuggestTabCycle,
+		OnAccept: func(it base.SuggestItem, index int) string {
+			// Accept closes the query, which empties items, before it edits.
+			accepted = items.GetUntracked()[index]
+			return it.Text()
+		},
+		RenderItem: func(_ base.SuggestItem, index int) core.Node {
+			return a.composerSuggestRow(items.Get()[index])
+		},
+		Placement: core.PlaceTop,
+		Align:     core.AlignStart,
+		Offset:    uiPt(6),
+		Margin:    uiPt(8),
+		TestID:    "composer-suggest-popup",
+		PopupStyle: core.Style{
+			Width:        core.Pt(uiPt(340)),
+			MaxHeight:    core.Pt(uiPt(248)),
+			Padding:      core.All(uiPt(5)),
+			CornerRadius: uiPt(10),
+			Background:   theme.ColorPopover,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorBorder,
+			Overflow:     core.Hidden,
+			Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: theme.ColorShadow}},
+			Transition:   motionTransitionSuggest(),
+		},
+		ItemStyle: core.Style{
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Gap:          uiPt(9),
+			Padding:      edgesXY(uiPt(10), uiPt(6)),
+			CornerRadius: uiPt(7),
+			Cursor:       core.CursorPointer,
+			Hover:        &core.Style{Background: theme.ColorHover},
+			Focus:        &core.Style{Background: theme.ColorActive},
+		},
 	}
-
-	dismiss := func() {
-		if handle == nil || handle.session == nil {
-			return
-		}
-		m, ok := activeRichSuggestOf(handle.session.State())
-		if !ok {
-			return
-		}
-		handle.session.Run(richeditor.ExitSuggestion(m.key))
-	}
-
-	acceptAt := func(idx int) {
-		if handle == nil || handle.session == nil {
-			return
-		}
-		items := itemsMemo.GetUntracked()
-		if idx < 0 || idx >= len(items) {
-			return
-		}
-		m, ok := activeRichSuggestOf(handle.session.State())
-		if !ok {
-			return
-		}
-		applyRichSuggestItem(handle.session, m, items[idx])
-	}
-
-	// Track every session state transition so activeMatch stays reactive.
-	watcher := &richeditor.Plugin{
-		Key: "crychic-suggest-watcher",
-		Apply: func(_ *richeditor.Transaction, _ any, _, _ *richeditor.State) any {
-			rev.Update(func(n int) int { return n + 1 })
+	// The composer binds Escape with FocusWithin, which wins over the list's
+	// own binding, so the list needs a newer focus-local one.
+	escape := core.Show{
+		When: func() bool { return shown() && !suggest.Composing() },
+		Then: func(keyCx *core.Scope) core.Node {
+			keyCx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways, FocusWithin: handle.boxRef}, suggest.Close)
 			return nil
 		},
 	}
+	return plugins, core.Group{list, escape}, shown
+}
 
-	plugins := make([]*richeditor.Plugin, 0, len(composerRichSuggestSpecs)+1)
-	for _, spec := range composerRichSuggestSpecs {
-		sp := spec
-		opts := richeditor.SuggestionOptions{
-			Key:         sp.key,
-			Char:        sp.trigger,
-			AllowSpaces: sp.allowSpaces,
-			Allow: func(s *richeditor.State, from, to int) bool {
-				if sp.atStart {
-					if from != 1 {
-						return false
-					}
-					if strings.HasPrefix(s.Doc.TextBetween(from, to, "", ""), "//") {
-						return false
-					}
-				}
-				if codeMark := s.Schema.Marks["code"]; codeMark != nil && from < to && s.Doc.RangeHasMark(from, to, codeMark) {
-					return false
-				}
-				return true
-			},
-			OnKey: func(key string) bool {
-				if composing != nil && composing.GetUntracked() {
-					return false
-				}
-				if !shownUntracked() {
-					return false
-				}
-				m, ok := activeRichSuggestOf(handle.session.State())
-				if !ok || m.key != sp.key {
-					return false
-				}
-				switch key {
-				case "Tab", "ArrowDown":
-					stepHighlight(1)
-					return true
-				case "Shift-Tab", "ArrowUp":
-					stepHighlight(-1)
-					return true
-				case "Enter":
-					acceptAt(highlight.GetUntracked())
-					return true
-				case "Shift-Enter":
-					return true
-				}
-				return false
-			},
-		}
-		if sp.atStart {
-			opts.AllowedPrefixes = []string{}
-		}
-		p := richeditor.Suggestion(opts)
-		origEsc := p.TakesEscape
-		origKey := p.HandleKeyDown
-		p.TakesEscape = func(s *richeditor.State) bool {
-			return origEsc != nil && origEsc(s) && shownUntracked()
-		}
-		p.HandleKeyDown = func(v *richeditor.Session, key string) bool {
-			if key == "Escape" && !shownUntracked() {
+func richSuggestPlugin(spec richSuggestSpec) *richeditor.Plugin {
+	opts := richeditor.SuggestionOptions{
+		Key:         spec.key,
+		Char:        spec.trigger,
+		AllowSpaces: spec.allowSpaces,
+		Allow: func(s *richeditor.State, from, to int) bool {
+			if spec.atStart && (from != 1 || strings.HasPrefix(s.Doc.TextBetween(from, to, "", ""), "//")) {
 				return false
 			}
-			return origKey != nil && origKey(v, key)
-		}
-		plugins = append(plugins, p)
-	}
-	plugins = append(plugins, watcher)
-
-	anchorBounds := func() core.Bounds {
-		m, ok := activeMatch()
-		if ok {
-			if b := handle.PageBounds(m.from); b.Size.Height > 0 {
-				return b
-			}
-		}
-		if handle != nil && handle.boxRef != nil {
-			if b, ok := handle.boxRef.Bounds(); ok {
-				return b
-			}
-		}
-		return core.Bounds{}
-	}
-
-	popup := core.Show{
-		When: shown,
-		Then: func(popCx *core.Scope) core.Node {
-			return core.Overlay{
-				AnchorBounds: anchorBounds,
-				Placement:    core.PlaceTop,
-				Align:        core.AlignStart,
-				Offset:       uiPt(6),
-				Margin:       uiPt(8),
-				HoldToRoom:   true,
-				OnCancel:     dismiss,
-				TestID:       "composer-suggest-popup",
-				Role:         core.RoleListbox,
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Width:        core.Pt(uiPt(340)),
-						MaxHeight:    core.Pt(uiPt(248)),
-						Padding:      core.All(uiPt(5)),
-						CornerRadius: uiPt(10),
-						Background:   p.Popover,
-						BorderWidth:  1,
-						BorderColor:  p.Border,
-						Overflow:     core.Hidden,
-						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-						Transition:   motionTransitionSuggest(),
-					}
-				},
-				Children: []core.Node{
-					core.Scroll{
-						Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-						Behavior: core.ScrollBehavior{KeyboardShouldPersistTaps: core.KeyboardTapsHandled},
-						Children: []core.Node{
-							core.Each(
-								itemsMemo.Get,
-								func(it composerSuggestItem) string { return it.ID },
-								func(rowCx *core.Scope, itemFn func() composerSuggestItem, idxFn func() int) core.Node {
-									var rowRef core.Ref
-									rowCx.Effect(func() {
-										if highlight.Get() == idxFn() {
-											rowRef.Reveal(core.RevealOptions{Vertical: core.ScrollAlignNearest})
-										}
-									})
-									desktop := !core.Untracked(rowCx, func() bool { return touchInput(rowCx) })
-									downed := false
-									return core.View{
-										Ref:       &rowRef,
-										LabelFunc: func() string { return itemFn().Label },
-										Role:      core.RoleOption,
-										NoFocus:   true,
-										OnPressDown: func(core.PressEvent) {
-											if desktop {
-												downed = true
-												acceptAt(idxFn())
-											}
-										},
-										OnPress: func(core.PressEvent) {
-											if !downed {
-												acceptAt(idxFn())
-											}
-											downed = false
-										},
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											bg := core.Transparent
-											if highlight.Get() == idxFn() {
-												bg = p.Active
-											}
-											return core.Style{
-												Direction:    core.Row,
-												AlignItems:   core.AlignCenter,
-												Gap:          uiPt(9),
-												Padding:      edgesXY(uiPt(10), uiPt(6)),
-												CornerRadius: uiPt(7),
-												Background:   bg,
-												Cursor:       core.CursorPointer,
-												Hover:        &core.Style{Background: p.Hover},
-											}
-										},
-										Children: []core.Node{
-											a.composerSuggestLeading(itemFn),
-											core.View{
-												Style: core.Style{
-													Direction:  core.Column,
-													FlexGrow:   1,
-													FlexShrink: core.Shrink(1),
-													MinWidth:   core.Pt(0),
-													Gap:        1,
-												},
-												Children: []core.Node{
-													core.View{
-														Style: core.Style{
-															Direction:  core.Row,
-															AlignItems: core.AlignCenter,
-															Gap:        uiPt(6),
-														},
-														Children: []core.Node{
-															core.Text{
-																ContentFunc: func() string { return itemFn().Label },
-																MaxLines:    1,
-																Style: core.Style{
-																	FontSize:   uiPt(13),
-																	FontWeight: core.FontWeightSemibold,
-																	Color:      theme.ColorText,
-																	FlexShrink: core.NoShrink,
-																},
-															},
-															core.Show{
-																When: func() bool { return itemFn().Usage != "" },
-																Then: func(*core.Scope) core.Node {
-																	return core.Text{
-																		ContentFunc: func() string { return itemFn().Usage },
-																		MaxLines:    1,
-																		Style: core.Style{
-																			FontSize:   uiPt(12),
-																			Color:      theme.ColorTextMuted,
-																			FlexShrink: core.Shrink(1),
-																			MinWidth:   core.Pt(0),
-																		},
-																	}
-																},
-															},
-														},
-													},
-													core.Show{
-														When: func() bool { return itemFn().Description != "" },
-														Then: func(*core.Scope) core.Node {
-															return core.Text{
-																ContentFunc: func() string { return itemFn().Description },
-																MaxLines:    1,
-																Style: core.Style{
-																	FontSize: uiPt(11.5),
-																	Color:    theme.ColorTextSubtle,
-																},
-															}
-														},
-													},
-												},
-											},
-										},
-									}
-								},
-							),
-						},
-					},
-				},
-			}
+			codeMark := s.Schema.Marks["code"]
+			return codeMark == nil || from >= to || !s.Doc.RangeHasMark(from, to, codeMark)
 		},
 	}
-
-	return plugins, popup, shown
+	if spec.atStart {
+		opts.AllowedPrefixes = []string{}
+	}
+	p := richeditor.Suggestion(opts)
+	// SuggestList takes Escape while it has rows. A match without rows must
+	// leave Escape to the composer, so the plugin claims no keys.
+	p.HandleKeyDown, p.TakesEscape = nil, nil
+	return p
 }
 
-func activeRichSuggestOf(s *richeditor.State) (richSuggestMatch, bool) {
-	if s == nil {
-		return richSuggestMatch{}, false
+func (a *App) composerSuggestRow(it composerSuggestItem) core.Node {
+	title := []core.Node{core.Text{
+		Content:  it.Label,
+		MaxLines: 1,
+		Style: core.Style{
+			FontSize:   uiPt(13),
+			FontWeight: core.FontWeightSemibold,
+			Color:      theme.ColorText,
+			FlexShrink: core.NoShrink,
+		},
+	}}
+	if it.Usage != "" {
+		title = append(title, core.Text{
+			Content:  it.Usage,
+			MaxLines: 1,
+			Style: core.Style{
+				FontSize:   uiPt(12),
+				Color:      theme.ColorTextMuted,
+				FlexShrink: core.Shrink(1),
+				MinWidth:   core.Pt(0),
+			},
+		})
 	}
-	var best richSuggestMatch
-	found := false
-	for _, spec := range composerRichSuggestSpecs {
-		st := richeditor.SuggestionStateOf(s, spec.key)
-		if st == nil || !st.Active {
-			continue
-		}
-		if !found || st.From > best.from {
-			best = richSuggestMatch{
-				key:     spec.key,
-				trigger: spec.trigger,
-				from:    st.From,
-				to:      st.To,
-				query:   st.Query,
-			}
-			found = true
-		}
+	lines := []core.Node{core.View{
+		Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
+		Children: title,
+	}}
+	if it.Description != "" {
+		lines = append(lines, core.Text{
+			Content:  it.Description,
+			MaxLines: 1,
+			Style:    core.Style{FontSize: uiPt(11.5), Color: theme.ColorTextSubtle},
+		})
 	}
-	return best, found
+	return core.Group{
+		a.composerSuggestLeading(func() composerSuggestItem { return it }),
+		core.View{
+			Style: core.Style{
+				Direction:  core.Column,
+				FlexGrow:   1,
+				FlexShrink: core.Shrink(1),
+				MinWidth:   core.Pt(0),
+				Gap:        1,
+			},
+			Children: lines,
+		},
+	}
 }
 
-func applyRichSuggestItem(sess *richeditor.Session, m richSuggestMatch, item composerSuggestItem) {
-	st := sess.State()
-	schema := st.Schema
-	from, to := m.from, m.to
-	if from < 0 || to < from || to > st.Doc.Content.Size {
+func applyRichSuggestItem(sess *richeditor.Session, trigger string, from, to int, item composerSuggestItem) {
+	if sess == nil {
 		return
 	}
+	st := sess.State()
+	schema := st.Schema
 
 	var nodes []*richeditor.Node
-	switch m.trigger {
+	switch trigger {
 	case "@":
 		uid := strings.TrimSpace(item.Insert)
 		if mt := schema.Nodes[mxrich.NodeMention]; mt != nil && strings.HasPrefix(uid, "@") {
@@ -477,5 +261,10 @@ func applyRichSuggestItem(sess *richeditor.Session, m richSuggestMatch, item com
 		tr = st.Tr().InsertText(item.Insert, from, to)
 	}
 	sess.Dispatch(tr.ScrollIntoView())
-	sess.Run(richeditor.ExitSuggestion(m.key))
+	// A slash query may hold spaces, so the inserted command still matches it.
+	for _, spec := range composerRichSuggestSpecs {
+		if spec.trigger == trigger {
+			sess.Run(richeditor.ExitSuggestion(spec.key))
+		}
+	}
 }
