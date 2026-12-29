@@ -235,3 +235,37 @@ func TestRoomDetailsDeduplicatesYourRole(t *testing.T) {
 		t.Fatal("Your Role duplicated alongside Permissions row")
 	}
 }
+
+func TestRoomDetailsDeduplicatesSingleReadOnlyPrimaryAlias(t *testing.T) {
+	const room = id.RoomID("!single-alias:example.org")
+	const alias = id.RoomAlias("#only:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[room] = &state.Room{ID: room, Name: "Only"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+	app.Advance(0)
+
+	a.postToRoot(func(cx *core.Scope) {
+		a.openDetailsPage(cx, room, detailsPageMain)
+		a.detailsData.Set(&matrix.RoomDetails{
+			ID:             room,
+			Name:           "Only",
+			Abbr:           "O",
+			CanonicalAlias: alias,
+		})
+	})
+	app.Settle()
+
+	if got := len(app.Query("role:dialog >> text:" + string(alias))); got != 1 {
+		t.Fatalf("primary alias occurrences = %d, want 1 (hero only)", got)
+	}
+	if app.Exists("role:dialog >> text:Primary") {
+		t.Fatal("Primary badge shown when single read-only alias is in the hero")
+	}
+	app.Find(`role:dialog >> label:"Copy address"`)
+}

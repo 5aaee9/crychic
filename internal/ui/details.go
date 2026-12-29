@@ -544,10 +544,26 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					uiPt(profileAvatarSize), avatarRadius, uiPt(28),
 				)
 
+				hasAliasList := len(d.AltAliases) > 0 || rs.removeAlias != nil || rs.aliasAddRow != nil
 				var primarySub core.Node
 				switch {
 				case d.CanonicalAlias != "":
 					primarySub = a.adwMatrixIDHandle(string(d.CanonicalAlias))
+					if !hasAliasList {
+						canonAlias := d.CanonicalAlias
+						canonStr := string(canonAlias)
+						roomName := d.Name
+						primarySub = core.View{
+							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), MinWidth: core.Pt(0)},
+							Children: []core.Node{
+								primarySub,
+								a.shareQRButton(cx, func() *shareQR { return aliasShareQR(canonAlias, roomName) }),
+								a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyAddress(cx) }, nil, func() {
+									copyValue(locales.RoomCopiedAddress(cx), canonStr)
+								}),
+							},
+						}
+					}
 				case d.DMUserID != "":
 					primarySub = a.adwMatrixIDHandle(string(d.DMUserID))
 				case d.IsSpace:
@@ -759,16 +775,16 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				}
 				if !d.IsSpace && !d.Unjoined && !isLeft {
 					sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabNotifications(cx) }, nil, a.adwRoomNotifyRows(cx, d.ID)...))
-					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, a.roomMediaPreviewRow(cx, d.ID)))
+					sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsPrivacyGroupMedia(cx) }, nil, a.roomMediaPreviewRow(cx, d.ID)))
 				}
 
-				// 5. Addresses & Identity (expressive unified list: Primary badge + all addresses copyable + Room/Space ID)
+				// 5. Addresses & Identity (all aliases when multiple/editable + Room/Space ID)
 				type addressItem struct {
 					alias     id.RoomAlias
 					isPrimary bool
 				}
 				var allAddrs []addressItem
-				if d.CanonicalAlias != "" {
+				if d.CanonicalAlias != "" && hasAliasList {
 					allAddrs = append(allAddrs, addressItem{alias: d.CanonicalAlias, isPrimary: true})
 				}
 				for _, alt := range d.AltAliases {
@@ -1240,9 +1256,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						return locales.DetailsVersionValue(cx, v)
 					}, rs.upgradeButton, nil))
 				}
-				if len(metaRows) > 0 {
-					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, metaRows...))
-				}
 				hasAdvancedPage := func() bool {
 					return d.ID != "" && !d.Unjoined && a.developerMode.Get()
 				}
@@ -1261,6 +1274,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					}
 					return a.adwPreferencesGroupFunc(cx, nil, nil, rows...)
 				}))
+				if len(metaRows) > 0 {
+					sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsTitle(cx) }, nil, metaRows...))
+				}
 				if d.ID != "" && !isLeft {
 					roomID := d.ID
 					isSpace := d.IsSpace
