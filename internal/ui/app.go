@@ -39,6 +39,11 @@ import (
 	"crychic/internal/uiprof"
 )
 
+type windowWidth interface {
+	Get() float32
+	GetUntracked() float32
+}
+
 // App coordinates Crychic's UI with the Matrix backend.
 type App struct {
 	dirs       config.Dirs
@@ -155,7 +160,7 @@ type App struct {
 	roomListRev                      *core.Signal[uint64]
 	activeRoomTimelineRev            *core.Signal[uint64]
 	explicitStateChange              bool
-	rawWidth                         *core.Signal[float32]
+	rawWidth                         windowWidth
 	verticalBar                      verticalBar
 	activePane                       *core.Signal[singlePane] // paneRooms or paneChat (used in layoutMobile and layoutNarrow)
 	selectedSpace                    *core.Signal[id.RoomID]
@@ -1134,7 +1139,13 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.addingAccount = core.NewSignal(cx, false)
 	a.loginSessionErr = core.NewSignalFunc(cx, error(nil), nil)
 	a.accountRev = core.NewSignal(cx, uint64(1))
-	a.rawWidth = core.NewSignal(cx, float32(prefs.WindowWidth))
+	lastWidth := float32(prefs.WindowWidth)
+	a.rawWidth = core.NewMemo(cx, func() float32 {
+		if width := cx.Env().Window().Width; width > 0 {
+			return float32(width)
+		}
+		return lastWidth
+	})
 	a.verticalBar.init(cx)
 	a.effectiveUIScale = core.NewMemo(cx, func() float32 {
 		env := cx.Env()
@@ -1230,6 +1241,19 @@ func (a *App) Root(cx *core.Scope) core.Node {
 		cx.SetImageCacheLimit(imageCacheBytes(a.memoryCacheMB.Get()))
 	})
 	a.trackWindowFrame(cx)
+	core.Watch(cx, a.rawWidth.Get, func(width float32) {
+		if width == lastWidth {
+			return
+		}
+		lastWidth = width
+		a.prof.Record(uiprof.ActorUser, "user.window_resize", string(a.selectedRoom.Get()), map[string]any{
+			"w": width,
+			"h": float32(cx.Env().Window().Height),
+		})
+		if a.allowsRightPane() && a.rightPopup.Get() != "" {
+			a.rightPopup.Set("")
+		}
+	})
 	cx.OnBackPressWith(func() bool { return a.handleBack(cx) }, core.BackOptions{
 		Takes: func() bool { return a.canHandleBack(cx) },
 	})
@@ -1260,18 +1284,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 		OnMouseDown: func(e core.MouseButtonEvent) {
 			if !a.backMouseButton(cx, e) {
 				a.noteInput()
-			}
-		},
-		OnLayout: func(b core.Bounds) {
-			if w := float32(b.Size.Width); w > 0 && w != a.rawWidth.Get() {
-				a.prof.Record(uiprof.ActorUser, "user.window_resize", string(a.selectedRoom.Get()), map[string]any{
-					"w": float32(b.Size.Width),
-					"h": float32(b.Size.Height),
-				})
-				a.rawWidth.Set(w)
-				if a.allowsRightPane() && a.rightPopup != nil && a.rightPopup.Get() != "" {
-					a.rightPopup.Set("")
-				}
 			}
 		},
 		StyleFunc: func() core.Style {
