@@ -328,8 +328,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 			highlighter := highlight.New(ovCx)
 			viewportRef := &core.Ref{}
 
-			winSize := core.NewSignal(ovCx, core.Size{Width: uiPt(960), Height: uiPt(640)})
-			sliceH := core.NewSignal[core.Points](ovCx, uiPt(560))
+			sliceH := core.NewSignal[core.Points](ovCx, 0)
 			scrollOffset := core.NewSignal[core.Points](ovCx, 0)
 
 			var (
@@ -403,17 +402,12 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 				height core.Points
 			}
 
-			beginCapture := func() {
+			beginCapture := func(maxH core.Points) {
 				if cancelled || started || cardH <= 0 {
 					return
 				}
 				started = true
 
-				ws := winSize.GetUntracked()
-				maxH := core.Points(math.Floor(float64(ws.Height - uiPt(exportCardMarginY))))
-				if maxH < uiPt(200) {
-					maxH = uiPt(200)
-				}
 				totalH := core.Points(math.Ceil(float64(cardH)))
 				if totalH > uiPt(exportCardMaxHeight) {
 					totalH = uiPt(exportCardMaxHeight)
@@ -462,18 +456,8 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 				captureAt(0)
 			}
 
-			scheduleStart := func() {
-				if cancelled || started || cardH <= 0 {
-					return
-				}
-				if stopSettle != nil {
-					stopSettle()
-				}
-				stopSettle = after(120*time.Millisecond, beginCapture)
-			}
-
-			cardWidth := func() core.Points {
-				w := core.Points(math.Floor(float64(winSize.Get().Width - uiPt(exportCardMarginX))))
+			cardWidth := func(width core.Points) core.Points {
+				w := core.Points(math.Floor(float64(width - uiPt(exportCardMarginX))))
 				if w > uiPt(exportCardMaxWidth) {
 					w = uiPt(exportCardMaxWidth)
 				}
@@ -619,62 +603,63 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 				},
 			}
 
-			card := core.View{
-				OnLayout: func(b core.Bounds) {
-					if h := core.Points(math.Ceil(float64(b.Size.Height))); h > 0 && h != cardH {
-						cardH = h
-						scheduleStart()
-					}
-				},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Position:   core.Absolute,
-						Left:       core.Pt(0),
-						Right:      core.Pt(0),
-						Top:        core.Pt(-scrollOffset.Get()),
-						Background: a.roles().View,
-						Padding:    core.Edges{Bottom: uiPt(12)},
-					}
-				},
-				Children: append([]core.Node{header}, groupNodes...),
-			}
-
-			return core.View{
+			return core.LayoutBuilder{
 				TestID: "message-export-overlay",
-				OnLayout: func(b core.Bounds) {
-					if b.Size.Width > 0 && b.Size.Height > 0 {
-						prev := winSize.GetUntracked()
-						if prev != b.Size {
-							winSize.Set(b.Size)
-							if !started {
-								maxH := core.Points(math.Floor(float64(b.Size.Height - uiPt(exportCardMarginY))))
-								if maxH < uiPt(200) {
-									maxH = uiPt(200)
-								}
-								sliceH.Set(maxH)
-							}
+				Style: core.Style{
+					Position:   core.Absolute,
+					Top:        core.Pt(0),
+					Left:       core.Pt(0),
+					Right:      core.Pt(0),
+					Bottom:     core.Pt(0),
+					Background: core.RGBA(0x000000, 0.55),
+				},
+				Build: func(_ *core.Scope, box core.LayoutBox) core.Node {
+					maxSliceHeight := func() core.Points {
+						h := core.Points(math.Floor(float64(box.Height() - uiPt(exportCardMarginY))))
+						return max(h, uiPt(200))
+					}
+					scheduleStart := func() {
+						if cancelled || started || cardH <= 0 {
+							return
 						}
+						if stopSettle != nil {
+							stopSettle()
+						}
+						stopSettle = after(120*time.Millisecond, func() {
+							beginCapture(maxSliceHeight())
+						})
 					}
-				},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Position:   core.Absolute,
-						Top:        core.Pt(0),
-						Left:       core.Pt(0),
-						Right:      core.Pt(0),
-						Bottom:     core.Pt(0),
-						Background: core.RGBA(0x000000, 0.55),
+
+					card := core.View{
+						OnLayout: func(b core.Bounds) {
+							if h := core.Points(math.Ceil(float64(b.Size.Height))); h > 0 && h != cardH {
+								cardH = h
+								scheduleStart()
+							}
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Position:   core.Absolute,
+								Left:       core.Pt(0),
+								Right:      core.Pt(0),
+								Top:        core.Pt(-scrollOffset.Get()),
+								Background: a.roles().View,
+								Padding:    core.Edges{Bottom: uiPt(12)},
+							}
+						},
+						Children: append([]core.Node{header}, groupNodes...),
 					}
-				},
-				Children: []core.Node{
-					core.View{
+
+					return core.View{
 						Ref: viewportRef,
 						StyleFunc: func() core.Style {
-							ws := winSize.Get()
-							w := cardWidth()
+							w := cardWidth(box.Width())
 							h := sliceH.Get()
-							left := core.Points(math.Floor(max(float64(ws.Width-w)/2, 0)))
-							top := core.Points(math.Floor(max(float64(ws.Height-h)/2, 0)))
+							if h == 0 {
+								h = maxSliceHeight()
+							}
+							left := core.Points(math.Floor(max(float64(box.Width()-w)/2, 0)))
+							top := core.Points(math.Floor(max(float64(box.Height()-h)/2, 0)))
 							return core.Style{
 								Position:   core.Absolute,
 								Left:       core.Pt(left),
@@ -686,7 +671,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 							}
 						},
 						Children: []core.Node{card},
-					},
+					}
 				},
 			}
 		},

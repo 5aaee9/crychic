@@ -61,16 +61,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	panY := core.NewSignal[core.Points](cx, 0)
 	// panning is true while a drag moves a zoomed image, so the stage shows a closed hand.
 	panning := core.NewSignal(cx, false)
-	stageSize := core.NewSignal(cx, core.Size{Width: uiPt(840), Height: uiPt(520)})
 	stageRef := &core.Ref{}
-	onStageLayout := func(b core.Bounds) {
-		if b.Size.Width > 0 && b.Size.Height > 0 {
-			cur := stageSize.Get()
-			if cur.Width != b.Size.Width || cur.Height != b.Size.Height {
-				stageSize.Set(b.Size)
-			}
-		}
-	}
 
 	animScale := core.NewAnimatedValue(cx, 1.0)
 	animPanX := core.NewAnimatedValue(cx, 0)
@@ -119,6 +110,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	cropRectStage := core.NewSignal(cx, core.Bounds{})
 
 	var (
+		stageSize       core.Size
 		panStartX       core.Points
 		panStartY       core.Points
 		pinchStartScale float32 = 1.0
@@ -490,7 +482,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return
 		}
 		cr := cropRectStage.Get()
-		sz := stageSize.Get()
+		sz := stageSize
 		b := editImg.Bounds()
 		rx, ry, rw, rh := fitImageRect(float32(sz.Width), float32(sz.Height), b.Dx(), b.Dy(), 12)
 		if rw <= 0 || rh <= 0 {
@@ -809,7 +801,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		if scale <= 1.0 {
 			return 0, 0
 		}
-		sz := stageSize.Get()
+		sz := stageSize
 		maxX := sz.Width * core.Points(scale-1) / 2
 		maxY := sz.Height * core.Points(scale-1) / 2
 		if x < -maxX {
@@ -848,7 +840,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		if fromScale <= 0 {
 			fromScale = 1.0
 		}
-		sz := stageSize.Get()
+		sz := stageSize
 		dx := anchor.X - sz.Width/2
 		dy := anchor.Y - sz.Height/2
 		ratio := core.Points(nextScale / fromScale)
@@ -859,7 +851,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	}
 
 	setZoom := func(next float32, center *core.Point, animated bool) {
-		sz := stageSize.Get()
+		sz := stageSize
 		anchor := core.Point{X: sz.Width / 2, Y: sz.Height / 2}
 		if center != nil {
 			anchor = *center
@@ -1040,19 +1032,6 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			sawOSFullScreen = false
 			desktop.SetFullScreen(cx, false)
 		}
-	})
-
-	// Keep zoomed pan offsets within bounds when the stage resizes (e.g. toggling fullscreen).
-	cx.Effect(func() {
-		_ = stageSize.Get()
-		cx.Untrack(func() {
-			if s := zoomScale.GetUntracked(); s > 1.0 {
-				nx, ny := clampPan(s, panX.GetUntracked(), panY.GetUntracked())
-				if nx != panX.GetUntracked() || ny != panY.GetUntracked() {
-					applyTransform(s, nx, ny, false)
-				}
-			}
-		})
 	})
 
 	closeLightbox := func() {
@@ -1708,530 +1687,549 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					MinHeight: core.Pt(0),
 				},
 				nil,
-				core.View{
+				core.LayoutBuilder{
 					Style: core.Style{
 						FlexGrow:  1,
 						MinHeight: core.Pt(0),
 						Position:  core.Relative,
 					},
-					Children: []core.Node{
-						core.Show{
-							When: isVideo,
-							Then: func(cx *core.Scope) core.Node {
-								return a.videoStage(cx, onStageLayout, openExternally, videoCtrl)
-							},
-							Else: func(cx *core.Scope) core.Node {
-								return core.View{
-									Ref:      stageRef,
-									OnLayout: onStageLayout,
-									OnPress: func(ev core.PressEvent) {
-										if editing.Get() {
-											return
-										}
-										if ev.Clicks == 2 {
-											if zoomScale.Get() > 1.05 {
-												setZoom(1.0, nil, true)
-											} else {
-												pos := ev.Position
-												setZoom(2.5, &pos, true)
-											}
-										}
-									},
-									OnPan: func(ev core.PanEvent) {
-										if editing.Get() && editImg != nil {
-											sz := stageSize.Get()
-											sx, sy := float32(ev.Position.X), float32(ev.Position.Y)
-											if sb, ok := stageRef.Bounds(); ok && sb.Size.Width > 0 && sb.Size.Height > 0 {
-												sz = sb.Size
-												sx = float32(ev.PagePosition.X - sb.Origin.X)
-												sy = float32(ev.PagePosition.Y - sb.Origin.Y)
-											}
-											// Invert current zoom/pan transform so drawing and cropping
-											// follow the cursor accurately at any zoom level.
-											ux, uy := unzoomStagePoint(
-												sx, sy,
-												float32(sz.Width), float32(sz.Height),
-												zoomScale.Get(), float32(panX.Get()), float32(panY.Get()),
-											)
-											b := editImg.Bounds()
-											rx, ry, rw, rh := fitImageRect(float32(sz.Width), float32(sz.Height), b.Dx(), b.Dy(), 12)
-											if rw <= 0 || rh <= 0 {
+					Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
+						stageBox := func() core.Size {
+							return core.Size{Width: box.Width(), Height: box.Height()}
+						}
+						// Keep zoomed pan offsets within bounds when the stage resizes (e.g. toggling fullscreen).
+						cx.Effect(func() {
+							sz := stageBox()
+							if sz.Width <= 0 || sz.Height <= 0 {
+								return
+							}
+							stageSize = sz
+							if s := zoomScale.GetUntracked(); s > 1.0 {
+								nx, ny := clampPan(s, panX.GetUntracked(), panY.GetUntracked())
+								if nx != panX.GetUntracked() || ny != panY.GetUntracked() {
+									applyTransform(s, nx, ny, false)
+								}
+							}
+						})
+
+						return core.Group{
+							core.Show{
+								When: isVideo,
+								Then: func(cx *core.Scope) core.Node {
+									return a.videoStage(cx, stageBox, openExternally, videoCtrl)
+								},
+								Else: func(cx *core.Scope) core.Node {
+									return core.View{
+										Ref: stageRef,
+										OnPress: func(ev core.PressEvent) {
+											if editing.Get() {
 												return
 											}
-											switch activeTool.Get() {
-											case editorToolDraw, editorToolBlur, editorToolMosaic:
-												tool := activeTool.Get()
-												px, py := stagePointToImagePixel(ux, uy, rx, ry, rw, rh, b.Dx(), b.Dy())
-												col := editorColorSwatches[colorIdx.Get()].RGBA
-												rad := brushRadiusForImage(editImg)
-												applyStroke := func(x0, y0, x1, y1 int) {
-													switch tool {
-													case editorToolDraw:
-														drawBrushSegment(editImg, x0, y0, x1, y1, col, rad)
-													case editorToolBlur:
-														effRad := max(6, rad*3)
-														blurK := min(28, max(3, effRad/2))
-														drawBlurSegment(editImg, strokeSrc, x0, y0, x1, y1, effRad, blurK)
-													case editorToolMosaic:
-														effRad := max(6, rad*3)
-														blockSize := max(4, effRad/2)
-														drawMosaicSegment(editImg, strokeSrc, x0, y0, x1, y1, effRad, blockSize, mosaicCache)
-													}
+											if ev.Clicks == 2 {
+												if zoomScale.Get() > 1.05 {
+													setZoom(1.0, nil, true)
+												} else {
+													pos := ev.Position
+													setZoom(2.5, &pos, true)
 												}
-												switch ev.Phase {
-												case core.GestureBegan:
-													pushUndo()
-													if len(undoStack) > 0 {
-														strokeSrc = undoStack[len(undoStack)-1]
+											}
+										},
+										OnPan: func(ev core.PanEvent) {
+											if editing.Get() && editImg != nil {
+												sz := stageSize
+												sx, sy := float32(ev.Position.X), float32(ev.Position.Y)
+												if sb, ok := stageRef.Bounds(); ok && sb.Size.Width > 0 && sb.Size.Height > 0 {
+													sz = sb.Size
+													sx = float32(ev.PagePosition.X - sb.Origin.X)
+													sy = float32(ev.PagePosition.Y - sb.Origin.Y)
+												}
+												// Invert current zoom/pan transform so drawing and cropping
+												// follow the cursor accurately at any zoom level.
+												ux, uy := unzoomStagePoint(
+													sx, sy,
+													float32(sz.Width), float32(sz.Height),
+													zoomScale.Get(), float32(panX.Get()), float32(panY.Get()),
+												)
+												b := editImg.Bounds()
+												rx, ry, rw, rh := fitImageRect(float32(sz.Width), float32(sz.Height), b.Dx(), b.Dy(), 12)
+												if rw <= 0 || rh <= 0 {
+													return
+												}
+												switch activeTool.Get() {
+												case editorToolDraw, editorToolBlur, editorToolMosaic:
+													tool := activeTool.Get()
+													px, py := stagePointToImagePixel(ux, uy, rx, ry, rw, rh, b.Dx(), b.Dy())
+													col := editorColorSwatches[colorIdx.Get()].RGBA
+													rad := brushRadiusForImage(editImg)
+													applyStroke := func(x0, y0, x1, y1 int) {
+														switch tool {
+														case editorToolDraw:
+															drawBrushSegment(editImg, x0, y0, x1, y1, col, rad)
+														case editorToolBlur:
+															effRad := max(6, rad*3)
+															blurK := min(28, max(3, effRad/2))
+															drawBlurSegment(editImg, strokeSrc, x0, y0, x1, y1, effRad, blurK)
+														case editorToolMosaic:
+															effRad := max(6, rad*3)
+															blockSize := max(4, effRad/2)
+															drawMosaicSegment(editImg, strokeSrc, x0, y0, x1, y1, effRad, blockSize, mosaicCache)
+														}
 													}
-													if tool == editorToolMosaic {
-														mosaicCache = make(map[image.Point]color.RGBA)
-													} else {
+													switch ev.Phase {
+													case core.GestureBegan:
+														pushUndo()
+														if len(undoStack) > 0 {
+															strokeSrc = undoStack[len(undoStack)-1]
+														}
+														if tool == editorToolMosaic {
+															mosaicCache = make(map[image.Point]color.RGBA)
+														} else {
+															mosaicCache = nil
+														}
+														applyStroke(px, py, px, py)
+														drawPrevX, drawPrevY, drawHasPrev = px, py, true
+														editVer.Update(func(v uint64) uint64 { return v + 1 })
+													case core.GestureChanged:
+														if !drawHasPrev {
+															drawPrevX, drawPrevY, drawHasPrev = px, py, true
+														}
+														applyStroke(drawPrevX, drawPrevY, px, py)
+														drawPrevX, drawPrevY = px, py
+														editVer.Update(func(v uint64) uint64 { return v + 1 })
+													case core.GestureEnded:
+														if drawHasPrev {
+															applyStroke(drawPrevX, drawPrevY, px, py)
+															editVer.Update(func(v uint64) uint64 { return v + 1 })
+														}
+														drawHasPrev = false
+														strokeSrc = nil
 														mosaicCache = nil
 													}
-													applyStroke(px, py, px, py)
-													drawPrevX, drawPrevY, drawHasPrev = px, py, true
-													editVer.Update(func(v uint64) uint64 { return v + 1 })
-												case core.GestureChanged:
-													if !drawHasPrev {
-														drawPrevX, drawPrevY, drawHasPrev = px, py, true
+												case editorToolCrop:
+													clampPt := func(x, y float32) core.Point {
+														if x < rx {
+															x = rx
+														} else if x > rx+rw {
+															x = rx + rw
+														}
+														if y < ry {
+															y = ry
+														} else if y > ry+rh {
+															y = ry + rh
+														}
+														return core.Point{X: core.Points(x), Y: core.Points(y)}
 													}
-													applyStroke(drawPrevX, drawPrevY, px, py)
-													drawPrevX, drawPrevY = px, py
-													editVer.Update(func(v uint64) uint64 { return v + 1 })
-												case core.GestureEnded:
-													if drawHasPrev {
-														applyStroke(drawPrevX, drawPrevY, px, py)
-														editVer.Update(func(v uint64) uint64 { return v + 1 })
+													p := clampPt(ux, uy)
+													switch ev.Phase {
+													case core.GestureBegan:
+														cropAnchor = p
+														cropActive.Set(true)
+														cropRectStage.Set(core.Bounds{Origin: p})
+													case core.GestureChanged, core.GestureEnded:
+														x0, y0 := cropAnchor.X, cropAnchor.Y
+														x1, y1 := p.X, p.Y
+														if x1 < x0 {
+															x0, x1 = x1, x0
+														}
+														if y1 < y0 {
+															y0, y1 = y1, y0
+														}
+														cropRectStage.Set(core.Bounds{
+															Origin: core.Point{X: x0, Y: y0},
+															Size:   core.Size{Width: x1 - x0, Height: y1 - y0},
+														})
 													}
-													drawHasPrev = false
-													strokeSrc = nil
-													mosaicCache = nil
 												}
-											case editorToolCrop:
-												clampPt := func(x, y float32) core.Point {
-													if x < rx {
-														x = rx
-													} else if x > rx+rw {
-														x = rx + rw
-													}
-													if y < ry {
-														y = ry
-													} else if y > ry+rh {
-														y = ry + rh
-													}
-													return core.Point{X: core.Points(x), Y: core.Points(y)}
-												}
-												p := clampPt(ux, uy)
-												switch ev.Phase {
-												case core.GestureBegan:
-													cropAnchor = p
-													cropActive.Set(true)
-													cropRectStage.Set(core.Bounds{Origin: p})
-												case core.GestureChanged, core.GestureEnded:
-													x0, y0 := cropAnchor.X, cropAnchor.Y
-													x1, y1 := p.X, p.Y
-													if x1 < x0 {
-														x0, x1 = x1, x0
-													}
-													if y1 < y0 {
-														y0, y1 = y1, y0
-													}
-													cropRectStage.Set(core.Bounds{
-														Origin: core.Point{X: x0, Y: y0},
-														Size:   core.Size{Width: x1 - x0, Height: y1 - y0},
-													})
-												}
+												return
 											}
-											return
-										}
-										switch ev.Phase {
-										case core.GestureBegan:
-											panStartX = panX.Get()
-											panStartY = panY.Get()
-											panning.Set(zoomScale.Get() > 1.0)
-										case core.GestureChanged, core.GestureEnded:
-											s := zoomScale.Get()
-											if s > 1.0 {
-												nx, ny := clampPan(s, panStartX+ev.Translation.X, panStartY+ev.Translation.Y)
-												applyTransform(s, nx, ny, false)
-											}
-											if ev.Phase == core.GestureEnded {
+											switch ev.Phase {
+											case core.GestureBegan:
+												panStartX = panX.Get()
+												panStartY = panY.Get()
+												panning.Set(zoomScale.Get() > 1.0)
+											case core.GestureChanged, core.GestureEnded:
+												s := zoomScale.Get()
+												if s > 1.0 {
+													nx, ny := clampPan(s, panStartX+ev.Translation.X, panStartY+ev.Translation.Y)
+													applyTransform(s, nx, ny, false)
+												}
+												if ev.Phase == core.GestureEnded {
+													panning.Set(false)
+												}
+											case core.GestureCancelled:
 												panning.Set(false)
 											}
-										case core.GestureCancelled:
-											panning.Set(false)
-										}
-									},
-									OnPinch: func(ev core.GestureEvent) {
-										switch ev.Phase {
-										case core.GestureBegan:
-											pinchStartScale = zoomScale.Get()
-											pinchStartX = panX.Get()
-											pinchStartY = panY.Get()
-										case core.GestureChanged, core.GestureEnded:
-											if ev.Value > 0 {
-												zoomAround(pinchStartScale, pinchStartX, pinchStartY, pinchStartScale*ev.Value, ev.Position, false)
+										},
+										OnPinch: func(ev core.GestureEvent) {
+											switch ev.Phase {
+											case core.GestureBegan:
+												pinchStartScale = zoomScale.Get()
+												pinchStartX = panX.Get()
+												pinchStartY = panY.Get()
+											case core.GestureChanged, core.GestureEnded:
+												if ev.Value > 0 {
+													zoomAround(pinchStartScale, pinchStartX, pinchStartY, pinchStartScale*ev.Value, ev.Position, false)
+												}
 											}
-										}
-									},
-									OnWheel: func(ev core.WheelEvent) bool {
-										if ev.Modifiers.Control || !ev.Touchpad {
-											factor := float32(math.Exp(float64(ev.Delta.Y) * 0.004))
-											zoomAround(zoomScale.Get(), panX.Get(), panY.Get(), zoomScale.Get()*factor, ev.Position, false)
+										},
+										OnWheel: func(ev core.WheelEvent) bool {
+											if ev.Modifiers.Control || !ev.Touchpad {
+												factor := float32(math.Exp(float64(ev.Delta.Y) * 0.004))
+												zoomAround(zoomScale.Get(), panX.Get(), panY.Get(), zoomScale.Get()*factor, ev.Position, false)
+												return true
+											}
+											if s := zoomScale.Get(); s > 1.0 {
+												nx, ny := clampPan(s, panX.Get()+ev.Delta.X, panY.Get()+ev.Delta.Y)
+												applyTransform(s, nx, ny, false)
+											}
 											return true
-										}
-										if s := zoomScale.Get(); s > 1.0 {
-											nx, ny := clampPan(s, panX.Get()+ev.Delta.X, panY.Get()+ev.Delta.Y)
-											applyTransform(s, nx, ny, false)
-										}
-										return true
-									},
-									StyleFunc: func() core.Style {
-										return core.Style{
-											Width:          core.Pct(100),
-											Height:         core.Pct(100),
-											Position:       core.Relative,
-											Overflow:       core.Hidden,
-											Background:     a.roles().Rail,
-											AlignItems:     core.AlignCenter,
-											JustifyContent: core.JustifyCenter,
-											Cursor:         stageCursor.Get(),
-										}
-									},
-									Children: []core.Node{
-										core.View{
-											StyleFunc: func() core.Style {
-												pad := core.All(uiPt(lightboxStagePad))
-												if fullscreen.Get() {
-													pad = core.All(0)
-												}
-												opacity := core.Alpha(1)
-												if zoom.hidden.Get() {
-													opacity = core.Alpha(0)
-												}
-												return core.Style{
-													Opacity:        opacity,
-													Width:          core.Pct(100),
-													Height:         core.Pct(100),
-													Position:       core.Relative,
-													Padding:        pad,
-													AlignItems:     core.AlignCenter,
-													JustifyContent: core.JustifyCenter,
-													Animated: &core.AnimatedStyle{
-														TranslateX: animPanX,
-														TranslateY: animPanY,
-														Scale:      animScale,
-													},
-												}
-											},
-											Children: []core.Node{
-												core.Show{
-													When: func() bool { return currentVector() != nil },
-													Then: func(cx *core.Scope) core.Node {
-														return a.vectorView(currentVector, mediaViewSpec{
-															Fit:   core.Contain,
-															Style: fillBox,
-															Backdrop: func() bool {
-																t := a.lightbox.Get()
-																return t != nil && !t.IsSticker
-															},
-														})
-													},
-													Else: func(cx *core.Scope) core.Node {
-														return core.Show{
-															When: func() bool { return !stageSource().Empty() },
-															Then: func(cx *core.Scope) core.Node {
-																return core.Image{
-																	TestID:     "lightbox-picture",
-																	SourceFunc: stageSource,
-																	ResizeMode: core.Contain,
-																	Style: core.Style{
-																		Width:  core.Pct(100),
-																		Height: core.Pct(100),
-																	},
-																}
-															},
-															Else: func(cx *core.Scope) core.Node {
-																return core.Show{
-																	When: func() bool { return pictureErr() != nil },
-																	Then: func(cx *core.Scope) core.Node {
-																		return core.View{
-																			Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(12), Padding: core.All(uiPt(24))},
-																			Children: []core.Node{
-																				a.adwStatusPageFunc(cx, lucide.ImageOff, func() string { return locales.ModalImageFailed(cx) }, func() string {
-																					return formatMatrixError(locales.For(cx), pictureErr())
-																				}),
-																				a.adwCompactButton(cx, func() string { return locales.CommonRetry(cx) }, adwButtonRegular, refreshMedia),
-																			},
-																		}
-																	},
-																	Else: func(*core.Scope) core.Node {
-																		return a.mediaProgressRing(origProgress.Get, uiPt(28), uiPt(2.5), func() core.Color { return a.roles().Accent })
-																	},
-																}
-															},
-														}
-													},
+										},
+										StyleFunc: func() core.Style {
+											return core.Style{
+												Width:          core.Pct(100),
+												Height:         core.Pct(100),
+												Position:       core.Relative,
+												Overflow:       core.Hidden,
+												Background:     a.roles().Rail,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												Cursor:         stageCursor.Get(),
+											}
+										},
+										Children: []core.Node{
+											core.View{
+												StyleFunc: func() core.Style {
+													pad := core.All(uiPt(lightboxStagePad))
+													if fullscreen.Get() {
+														pad = core.All(0)
+													}
+													opacity := core.Alpha(1)
+													if zoom.hidden.Get() {
+														opacity = core.Alpha(0)
+													}
+													return core.Style{
+														Opacity:        opacity,
+														Width:          core.Pct(100),
+														Height:         core.Pct(100),
+														Position:       core.Relative,
+														Padding:        pad,
+														AlignItems:     core.AlignCenter,
+														JustifyContent: core.JustifyCenter,
+														Animated: &core.AnimatedStyle{
+															TranslateX: animPanX,
+															TranslateY: animPanY,
+															Scale:      animScale,
+														},
+													}
 												},
-												// Determinate progress ring overlay while the original image downloads over a cached thumbnail.
-												// An animation already playing is the whole upload, so it shows no ring.
-												core.Show{
-													When: func() bool {
-														if !origRes.Loading() || len(currentAnimation()) > 0 {
-															return false
-														}
-														return !stageSource().Empty() || currentVector() != nil
+												Children: []core.Node{
+													core.Show{
+														When: func() bool { return currentVector() != nil },
+														Then: func(cx *core.Scope) core.Node {
+															return a.vectorView(currentVector, mediaViewSpec{
+																Fit:   core.Contain,
+																Style: fillBox,
+																Backdrop: func() bool {
+																	t := a.lightbox.Get()
+																	return t != nil && !t.IsSticker
+																},
+															})
+														},
+														Else: func(cx *core.Scope) core.Node {
+															return core.Show{
+																When: func() bool { return !stageSource().Empty() },
+																Then: func(cx *core.Scope) core.Node {
+																	return core.Image{
+																		TestID:     "lightbox-picture",
+																		SourceFunc: stageSource,
+																		ResizeMode: core.Contain,
+																		Style: core.Style{
+																			Width:  core.Pct(100),
+																			Height: core.Pct(100),
+																		},
+																	}
+																},
+																Else: func(cx *core.Scope) core.Node {
+																	return core.Show{
+																		When: func() bool { return pictureErr() != nil },
+																		Then: func(cx *core.Scope) core.Node {
+																			return core.View{
+																				Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(12), Padding: core.All(uiPt(24))},
+																				Children: []core.Node{
+																					a.adwStatusPageFunc(cx, lucide.ImageOff, func() string { return locales.ModalImageFailed(cx) }, func() string {
+																						return formatMatrixError(locales.For(cx), pictureErr())
+																					}),
+																					a.adwCompactButton(cx, func() string { return locales.CommonRetry(cx) }, adwButtonRegular, refreshMedia),
+																				},
+																			}
+																		},
+																		Else: func(*core.Scope) core.Node {
+																			return a.mediaProgressRing(origProgress.Get, uiPt(28), uiPt(2.5), func() core.Color { return a.roles().Accent })
+																		},
+																	}
+																},
+															}
+														},
 													},
-													Then: func(*core.Scope) core.Node {
-														return core.View{
-															TestID: "lightbox-original-progress",
-															StyleFunc: func() core.Style {
-																p := a.roles()
-																return core.Style{
-																	Position:       core.Absolute,
-																	Width:          core.Pt(uiPt(44)),
-																	Height:         core.Pt(uiPt(44)),
-																	CornerRadius:   uiPt(999),
-																	Background:     p.Popover,
-																	BorderWidth:    1,
-																	BorderColor:    p.Border,
-																	AlignItems:     core.AlignCenter,
-																	JustifyContent: core.JustifyCenter,
-																	PointerEvents:  core.PointerEventsNone,
-																}
-															},
-															Children: []core.Node{
-																a.mediaProgressRing(origProgress.Get, uiPt(24), uiPt(2.5), func() core.Color { return a.roles().Accent }),
-															},
-														}
+													// Determinate progress ring overlay while the original image downloads over a cached thumbnail.
+													// An animation already playing is the whole upload, so it shows no ring.
+													core.Show{
+														When: func() bool {
+															if !origRes.Loading() || len(currentAnimation()) > 0 {
+																return false
+															}
+															return !stageSource().Empty() || currentVector() != nil
+														},
+														Then: func(*core.Scope) core.Node {
+															return core.View{
+																TestID: "lightbox-original-progress",
+																StyleFunc: func() core.Style {
+																	p := a.roles()
+																	return core.Style{
+																		Position:       core.Absolute,
+																		Width:          core.Pt(uiPt(44)),
+																		Height:         core.Pt(uiPt(44)),
+																		CornerRadius:   uiPt(999),
+																		Background:     p.Popover,
+																		BorderWidth:    1,
+																		BorderColor:    p.Border,
+																		AlignItems:     core.AlignCenter,
+																		JustifyContent: core.JustifyCenter,
+																		PointerEvents:  core.PointerEventsNone,
+																	}
+																},
+																Children: []core.Node{
+																	a.mediaProgressRing(origProgress.Get, uiPt(24), uiPt(2.5), func() core.Color { return a.roles().Accent }),
+																},
+															}
+														},
 													},
-												},
-												// Crop selection frame overlay (inside transformed container so it zooms/pans with the image)
-												core.Show{
-													When: func() bool { return editing.Get() && activeTool.Get() == editorToolCrop && cropActive.Get() },
-													Then: func(cx *core.Scope) core.Node {
-														return core.View{
-															PointerEvents: core.PointerEventsNone,
-															StyleFunc: func() core.Style {
-																cr := cropRectStage.Get()
-																accent := a.palette(cx).Accent
-																return core.Style{
-																	Position:    core.Absolute,
-																	Left:        core.Pt(cr.Origin.X),
-																	Top:         core.Pt(cr.Origin.Y),
-																	Width:       core.Pt(cr.Size.Width),
-																	Height:      core.Pt(cr.Size.Height),
-																	BorderWidth: uiPt(2),
-																	BorderColor: accent,
-																	Background:  accent.Faded(0.14),
-																}
-															},
-														}
+													// Crop selection frame overlay (inside transformed container so it zooms/pans with the image)
+													core.Show{
+														When: func() bool { return editing.Get() && activeTool.Get() == editorToolCrop && cropActive.Get() },
+														Then: func(cx *core.Scope) core.Node {
+															return core.View{
+																PointerEvents: core.PointerEventsNone,
+																StyleFunc: func() core.Style {
+																	cr := cropRectStage.Get()
+																	accent := a.palette(cx).Accent
+																	return core.Style{
+																		Position:    core.Absolute,
+																		Left:        core.Pt(cr.Origin.X),
+																		Top:         core.Pt(cr.Origin.Y),
+																		Width:       core.Pt(cr.Size.Width),
+																		Height:      core.Pt(cr.Size.Height),
+																		BorderWidth: uiPt(2),
+																		BorderColor: accent,
+																		Background:  accent.Faded(0.14),
+																	}
+																},
+															}
+														},
 													},
 												},
 											},
 										},
-									},
-								}
+									}
+								},
 							},
-						},
-						// Left middle edge navigation button (Previous item)
-						core.Show{
-							When: func() bool {
-								prev, _ := lightboxNav()
-								return prev != nil
-							},
-							Then: func(cx *core.Scope) core.Node {
-								return core.View{
-									LabelFunc:    func() string { return locales.ModalPrevMedia(cx) },
-									Tooltip:      a.tooltipFunc(func() string { return locales.ModalPrevMedia(cx) }),
-									OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
-									OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
-									OnPress: func(core.PressEvent) {
-										if prev, _ := lightboxNav(); prev != nil {
-											jumpToTarget(prev)
-										}
-									},
-									StyleFunc: func() core.Style {
-										p := a.roles()
-										op := core.Alpha(1)
-										pe := core.PointerEventsAuto
-										if !floatingChromeVisible() {
-											op = core.Alpha(0)
-											pe = core.PointerEventsNone
-										}
-										return core.Style{
-											Position:       core.Absolute,
-											Left:           core.Pt(uiPt(12)),
-											Top:            core.Pct(50),
-											Transform:      core.Transform{TranslateY: uiPt(-18)},
-											ZIndex:         10,
-											Width:          core.Pt(uiPt(36)),
-											Height:         core.Pt(uiPt(36)),
-											CornerRadius:   uiPt(999),
-											Background:     p.Popover,
-											BorderWidth:    1,
-											BorderColor:    p.Border,
-											Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow}},
-											AlignItems:     core.AlignCenter,
-											JustifyContent: core.JustifyCenter,
-											Opacity:        op,
-											PointerEvents:  pe,
-											Hover:          &core.Style{Background: p.Fill},
-											Transition: core.Transition{
-												Duration:   180 * time.Millisecond,
-												Easing:     snappyCurve,
-												Properties: core.TransitionOpacity | core.TransitionBackground,
-											},
-										}
-									},
-									Children: []core.Node{
-										core.Icon{
-											SVG: lucide.ChevronLeft(),
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(18), Color: a.palette(cx).Text}
-											},
+							// Left middle edge navigation button (Previous item)
+							core.Show{
+								When: func() bool {
+									prev, _ := lightboxNav()
+									return prev != nil
+								},
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										LabelFunc:    func() string { return locales.ModalPrevMedia(cx) },
+										Tooltip:      a.tooltipFunc(func() string { return locales.ModalPrevMedia(cx) }),
+										OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
+										OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
+										OnPress: func(core.PressEvent) {
+											if prev, _ := lightboxNav(); prev != nil {
+												jumpToTarget(prev)
+											}
 										},
-									},
-								}
-							},
-						},
-						// Right middle edge navigation button (Next item)
-						core.Show{
-							When: func() bool {
-								_, next := lightboxNav()
-								return next != nil
-							},
-							Then: func(cx *core.Scope) core.Node {
-								return core.View{
-									LabelFunc:    func() string { return locales.ModalNextMedia(cx) },
-									Tooltip:      a.tooltipFunc(func() string { return locales.ModalNextMedia(cx) }),
-									OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
-									OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
-									OnPress: func(core.PressEvent) {
-										if _, next := lightboxNav(); next != nil {
-											jumpToTarget(next)
-										}
-									},
-									StyleFunc: func() core.Style {
-										p := a.roles()
-										op := core.Alpha(1)
-										pe := core.PointerEventsAuto
-										if !floatingChromeVisible() {
-											op = core.Alpha(0)
-											pe = core.PointerEventsNone
-										}
-										return core.Style{
-											Position:       core.Absolute,
-											Right:          core.Pt(uiPt(12)),
-											Top:            core.Pct(50),
-											Transform:      core.Transform{TranslateY: uiPt(-18)},
-											ZIndex:         10,
-											Width:          core.Pt(uiPt(36)),
-											Height:         core.Pt(uiPt(36)),
-											CornerRadius:   uiPt(999),
-											Background:     p.Popover,
-											BorderWidth:    1,
-											BorderColor:    p.Border,
-											Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow}},
-											AlignItems:     core.AlignCenter,
-											JustifyContent: core.JustifyCenter,
-											Opacity:        op,
-											PointerEvents:  pe,
-											Hover:          &core.Style{Background: p.Fill},
-											Transition: core.Transition{
-												Duration:   180 * time.Millisecond,
-												Easing:     snappyCurve,
-												Properties: core.TransitionOpacity | core.TransitionBackground,
-											},
-										}
-									},
-									Children: []core.Node{
-										core.Icon{
-											SVG: lucide.ChevronRight(),
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(18), Color: a.palette(cx).Text}
-											},
+										StyleFunc: func() core.Style {
+											p := a.roles()
+											op := core.Alpha(1)
+											pe := core.PointerEventsAuto
+											if !floatingChromeVisible() {
+												op = core.Alpha(0)
+												pe = core.PointerEventsNone
+											}
+											return core.Style{
+												Position:       core.Absolute,
+												Left:           core.Pt(uiPt(12)),
+												Top:            core.Pct(50),
+												Transform:      core.Transform{TranslateY: uiPt(-18)},
+												ZIndex:         10,
+												Width:          core.Pt(uiPt(36)),
+												Height:         core.Pt(uiPt(36)),
+												CornerRadius:   uiPt(999),
+												Background:     p.Popover,
+												BorderWidth:    1,
+												BorderColor:    p.Border,
+												Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow}},
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												Opacity:        op,
+												PointerEvents:  pe,
+												Hover:          &core.Style{Background: p.Fill},
+												Transition: core.Transition{
+													Duration:   180 * time.Millisecond,
+													Easing:     snappyCurve,
+													Properties: core.TransitionOpacity | core.TransitionBackground,
+												},
+											}
 										},
-									},
-								}
-							},
-						},
-						// Top-right floating controls in fullscreen mode
-						core.Show{
-							When: fullscreen.Get,
-							Then: func(cx *core.Scope) core.Node {
-								return core.View{
-									TestID:       "lightbox-fullscreen-controls",
-									OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
-									OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
-									StyleFunc: func() core.Style {
-										op := core.Alpha(1)
-										ty := core.Points(0)
-										pe := core.PointerEventsAuto
-										if !floatingChromeVisible() {
-											op = core.Alpha(0)
-											ty = uiPt(-6)
-											pe = core.PointerEventsNone
-										}
-										st := core.Style{
-											Position:      core.Absolute,
-											Top:           core.Pt(uiPt(12)),
-											Right:         core.Pt(uiPt(12)),
-											ZIndex:        20,
-											Direction:     core.Row,
-											AlignItems:    core.AlignCenter,
-											Gap:           uiPt(8),
-											Opacity:       op,
-											Transform:     core.Transform{TranslateY: ty},
-											PointerEvents: pe,
-											Transition: core.Transition{
-												Duration:   180 * time.Millisecond,
-												Easing:     snappyCurve,
-												Properties: core.TransitionOpacity | core.TransitionTransform,
-											},
-										}
-										// A phone page is clear of the vertical bar already.
-										if a.verticalBar.taken() > 0 && !a.isMobileLayout() {
-											st.MarginEnv.Right = core.EnvSafeArea
-										}
-										return st
-									},
-									Children: []core.Node{
-										core.View{
-											TestID:    "lightbox-exit-fullscreen",
-											HitSlop:   rowTouchHitSlop(cx, 32, 8),
-											Role:      core.RoleButton,
-											LabelFunc: func() string { return locales.ModalExitFullscreen(cx) },
-											Tooltip:   a.tooltipFunc(func() string { return locales.ModalExitFullscreen(cx) }),
-											OnPress:   func(core.PressEvent) { exitFullscreen() },
-											StyleFunc: func() core.Style {
-												p := a.roles()
-												st := a.mediaOverlaySurfaceStyle(uiPt(8))
-												st.Width = core.Pt(uiPt(32))
-												st.Height = core.Pt(uiPt(32))
-												st.FlexShrink = core.NoShrink
-												st.AlignItems = core.AlignCenter
-												st.JustifyContent = core.JustifyCenter
-												st.Hover = &core.Style{Background: p.Fill}
-												st.Active = &core.Style{Background: p.Active}
-												return st
-											},
-											Children: []core.Node{
-												core.Icon{
-													SVG: lucide.Minimize2(),
-													StyleFunc: func() core.Style {
-														return core.Style{FontSize: uiPt(15), Color: a.palette(cx).Text}
-													},
+										Children: []core.Node{
+											core.Icon{
+												SVG: lucide.ChevronLeft(),
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: uiPt(18), Color: a.palette(cx).Text}
 												},
 											},
 										},
-										a.adwCloseButton(cx, closeLightbox),
-									},
-								}
+									}
+								},
 							},
-						},
+							// Right middle edge navigation button (Next item)
+							core.Show{
+								When: func() bool {
+									_, next := lightboxNav()
+									return next != nil
+								},
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										LabelFunc:    func() string { return locales.ModalNextMedia(cx) },
+										Tooltip:      a.tooltipFunc(func() string { return locales.ModalNextMedia(cx) }),
+										OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
+										OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
+										OnPress: func(core.PressEvent) {
+											if _, next := lightboxNav(); next != nil {
+												jumpToTarget(next)
+											}
+										},
+										StyleFunc: func() core.Style {
+											p := a.roles()
+											op := core.Alpha(1)
+											pe := core.PointerEventsAuto
+											if !floatingChromeVisible() {
+												op = core.Alpha(0)
+												pe = core.PointerEventsNone
+											}
+											return core.Style{
+												Position:       core.Absolute,
+												Right:          core.Pt(uiPt(12)),
+												Top:            core.Pct(50),
+												Transform:      core.Transform{TranslateY: uiPt(-18)},
+												ZIndex:         10,
+												Width:          core.Pt(uiPt(36)),
+												Height:         core.Pt(uiPt(36)),
+												CornerRadius:   uiPt(999),
+												Background:     p.Popover,
+												BorderWidth:    1,
+												BorderColor:    p.Border,
+												Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow}},
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												Opacity:        op,
+												PointerEvents:  pe,
+												Hover:          &core.Style{Background: p.Fill},
+												Transition: core.Transition{
+													Duration:   180 * time.Millisecond,
+													Easing:     snappyCurve,
+													Properties: core.TransitionOpacity | core.TransitionBackground,
+												},
+											}
+										},
+										Children: []core.Node{
+											core.Icon{
+												SVG: lucide.ChevronRight(),
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: uiPt(18), Color: a.palette(cx).Text}
+												},
+											},
+										},
+									}
+								},
+							},
+							// Top-right floating controls in fullscreen mode
+							core.Show{
+								When: fullscreen.Get,
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										TestID:       "lightbox-fullscreen-controls",
+										OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
+										OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
+										StyleFunc: func() core.Style {
+											op := core.Alpha(1)
+											ty := core.Points(0)
+											pe := core.PointerEventsAuto
+											if !floatingChromeVisible() {
+												op = core.Alpha(0)
+												ty = uiPt(-6)
+												pe = core.PointerEventsNone
+											}
+											st := core.Style{
+												Position:      core.Absolute,
+												Top:           core.Pt(uiPt(12)),
+												Right:         core.Pt(uiPt(12)),
+												ZIndex:        20,
+												Direction:     core.Row,
+												AlignItems:    core.AlignCenter,
+												Gap:           uiPt(8),
+												Opacity:       op,
+												Transform:     core.Transform{TranslateY: ty},
+												PointerEvents: pe,
+												Transition: core.Transition{
+													Duration:   180 * time.Millisecond,
+													Easing:     snappyCurve,
+													Properties: core.TransitionOpacity | core.TransitionTransform,
+												},
+											}
+											// A phone page is clear of the vertical bar already.
+											if a.verticalBar.taken() > 0 && !a.isMobileLayout() {
+												st.MarginEnv.Right = core.EnvSafeArea
+											}
+											return st
+										},
+										Children: []core.Node{
+											core.View{
+												TestID:    "lightbox-exit-fullscreen",
+												HitSlop:   rowTouchHitSlop(cx, 32, 8),
+												Role:      core.RoleButton,
+												LabelFunc: func() string { return locales.ModalExitFullscreen(cx) },
+												Tooltip:   a.tooltipFunc(func() string { return locales.ModalExitFullscreen(cx) }),
+												OnPress:   func(core.PressEvent) { exitFullscreen() },
+												StyleFunc: func() core.Style {
+													p := a.roles()
+													st := a.mediaOverlaySurfaceStyle(uiPt(8))
+													st.Width = core.Pt(uiPt(32))
+													st.Height = core.Pt(uiPt(32))
+													st.FlexShrink = core.NoShrink
+													st.AlignItems = core.AlignCenter
+													st.JustifyContent = core.JustifyCenter
+													st.Hover = &core.Style{Background: p.Fill}
+													st.Active = &core.Style{Background: p.Active}
+													return st
+												},
+												Children: []core.Node{
+													core.Icon{
+														SVG: lucide.Minimize2(),
+														StyleFunc: func() core.Style {
+															return core.Style{FontSize: uiPt(15), Color: a.palette(cx).Text}
+														},
+													},
+												},
+											},
+											a.adwCloseButton(cx, closeLightbox),
+										},
+									}
+								},
+							},
+						}
 					},
 				},
 				core.Show{

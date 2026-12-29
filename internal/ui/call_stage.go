@@ -793,7 +793,6 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 // roomCallStage renders the active call's interactive stage inside its room.
 func (a *App) roomCallStage(cx *core.Scope) core.Node {
 	roomID := a.selectedRoom.Get
-	canvasSize := core.NewSignal(cx, core.Size{Width: uiPt(640), Height: uiPt(120)})
 
 	return core.Show{
 		When: func() bool { return a.callStageVisible(roomID()) },
@@ -841,13 +840,6 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 				return out
 			}, slices.Equal[[]callTile])
 
-			type callGridSize struct{ w, h core.Points }
-			gridDims := core.NewMemo(cx, func() callGridSize {
-				sz := canvasSize.Get()
-				_, w, h := computeCallGrid(len(tilesMemo.Get()), sz.Width, sz.Height, a.activeCall.Get().HasVideoStreams())
-				return callGridSize{w: w, h: h}
-			})
-
 			hasVideo := func() bool { return a.activeCall.Get().HasVideoStreams() }
 			denseAudio := func() bool { return len(tilesMemo.Get()) > 4 }
 
@@ -875,23 +867,21 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					a.callStageHeader(cx, roomID, tilesMemo.Get),
 					// Stage canvas: Spotlight+Filmstrip, Video Grid, or Light Audio Presence.
-					core.View{
-						OnLayout: func(b core.Bounds) {
-							if b.Size.Width > 0 && b.Size.Height > 0 {
-								cur := canvasSize.GetUntracked()
-								if math.Abs(float64(cur.Width-b.Size.Width)) >= 1 || math.Abs(float64(cur.Height-b.Size.Height)) >= 1 {
-									canvasSize.Set(b.Size)
-								}
-							}
-						},
+					core.LayoutBuilder{
 						Style: core.Style{
 							FlexGrow:  1,
 							MinHeight: core.Pt(0),
 							Direction: core.Column,
 							Overflow:  core.Hidden,
 						},
-						Children: []core.Node{
-							core.Show{
+						Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
+							type callGridSize struct{ w, h core.Points }
+							gridDims := core.NewMemo(cx, func() callGridSize {
+								_, w, h := computeCallGrid(len(tilesMemo.Get()), box.Width(), box.Height(), hasVideo())
+								return callGridSize{w: w, h: h}
+							})
+
+							return core.Show{
 								When: func() bool { return spotlightID.Get() != "" },
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
@@ -1013,7 +1003,7 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 										},
 									}
 								},
-							},
+							}
 						},
 					},
 					// Integrated flat control bar at the bottom of the stage.

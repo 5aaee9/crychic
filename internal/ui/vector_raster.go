@@ -142,63 +142,56 @@ func (v *vectorRasters) rasterize(doc *core.SVG, k vectorRasterKey) (*image.RGBA
 // and an image shows it as spec.Fit says. Until the first bitmap is ready
 // the box shows empty; when the box grows the last bitmap stays until the
 // sharper one replaces it, so nothing flickers or moves.
-func (a *App) vectorPixelsView(cx *core.Scope, current func() *media.Image, doc func() *core.SVG, spec mediaViewSpec) core.Node {
-	box := core.NewSignal(cx, core.Size{})
+func (a *App) vectorPixelsView(_ *core.Scope, current func() *media.Image, doc func() *core.SVG, spec mediaViewSpec) core.Node {
 	backdrop := func() bool { return spec.Backdrop != nil && spec.Backdrop() }
-	key := func() (vectorRasterKey, bool) {
-		mi, b := current(), box.Get()
-		if mi == nil || doc() == nil {
-			return vectorRasterKey{}, false
-		}
-		target := vectorRasterTarget(b.Width, b.Height, cx.Env().PixelRatio())
-		if target <= 0 {
-			return vectorRasterKey{}, false
-		}
-		ink := a.roles().Text
-		if backdrop() {
-			ink = vectorInk
-		}
-		return vectorRasterKey{media: mi, target: target, cover: spec.Fit == core.Cover, ink: ink}, true
-	}
-	pixels := core.NewResource(cx, key, func(_ context.Context, k vectorRasterKey, _ core.ResourceInfo) (*image.RGBA, error) {
-		d, _ := a.vectors.peek(k.media)
-		if d == nil {
-			return nil, nil
-		}
-		return a.rasters.rasterize(d, k)
-	})
-	source := func() core.ImageSource {
-		// A bitmap drawn before shows at once, with no frame of empty box.
-		if k, ok := key(); ok {
-			if img := a.rasters.peek(k); img != nil {
-				return core.ImageSource{Pixels: img, Version: 1, Frozen: true}
+	return core.LayoutBuilder{
+		StyleFunc: func() core.Style {
+			st := spec.Style
+			if backdrop() {
+				st.Background = vectorBoard
 			}
-		}
-		if img, ok := pixels.Get(); ok && img != nil {
-			return core.ImageSource{Pixels: img, Version: 1, Frozen: true}
-		}
-		return core.ImageSource{}
-	}
-	style := func() core.Style {
-		st := spec.Style
-		if backdrop() {
-			st.Background = vectorBoard
-		}
-		return st
-	}
-	return core.View{
-		StyleFunc: style,
-		OnLayout: func(b core.Bounds) {
-			if b.Size != box.GetUntracked() {
-				box.Set(b.Size)
-			}
+			return st
 		},
-		Children: []core.Node{
-			core.Image{
+		Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
+			key := func() (vectorRasterKey, bool) {
+				mi := current()
+				if mi == nil || doc() == nil {
+					return vectorRasterKey{}, false
+				}
+				target := vectorRasterTarget(box.Width(), box.Height(), cx.Env().PixelRatio())
+				if target <= 0 {
+					return vectorRasterKey{}, false
+				}
+				ink := a.roles().Text
+				if backdrop() {
+					ink = vectorInk
+				}
+				return vectorRasterKey{media: mi, target: target, cover: spec.Fit == core.Cover, ink: ink}, true
+			}
+			pixels := core.NewResource(cx, key, func(_ context.Context, k vectorRasterKey, _ core.ResourceInfo) (*image.RGBA, error) {
+				d, _ := a.vectors.peek(k.media)
+				if d == nil {
+					return nil, nil
+				}
+				return a.rasters.rasterize(d, k)
+			})
+			source := func() core.ImageSource {
+				// A bitmap drawn before shows at once, with no frame of empty box.
+				if k, ok := key(); ok {
+					if img := a.rasters.peek(k); img != nil {
+						return core.ImageSource{Pixels: img, Version: 1, Frozen: true}
+					}
+				}
+				if img, ok := pixels.Get(); ok && img != nil {
+					return core.ImageSource{Pixels: img, Version: 1, Frozen: true}
+				}
+				return core.ImageSource{}
+			}
+			return core.Image{
 				SourceFunc: source,
 				ResizeMode: spec.Fit,
 				Style:      fillBox,
-			},
+			}
 		},
 	}
 }
