@@ -1226,6 +1226,12 @@ msgUnableToDecryptDetail: "无法解密消息（{err}）"
 msgRerequestKey: 重新请求密钥
 msgKeyRerequested: 已重新请求密钥
 msgRerequestKeyFailed: "无法请求密钥：{err}"
+msgDecryptErrNoSession: 此设备没有对应的加密密钥
+msgDecryptErrHistory: 发送于此设备获得房间密钥之前
+msgDecryptErrUnverified: 发送者未向未验证设备共享密钥
+msgDecryptErrWithheld: 发送者未共享此消息的密钥
+msgDecryptErrKeyMismatch: 发送者设备密钥不匹配
+msgDecryptKeyRecovery: 密钥恢复
 msgUnsupported: 不支持的消息
 msgUnsupportedType: "不支持的消息（{type}）"
 msgUnableToLoad: 无法加载消息

@@ -490,7 +490,7 @@ func formatMessageBodyText(msgs locales.Messages, m *state.Message) string {
 		return formatRedactedMessage(msgs, m)
 	}
 	if m.DecryptionError != "" {
-		return msgs.MsgUnableToDecryptDetail(m.DecryptionError)
+		return msgs.MsgUnableToDecryptDetail(formatDecryptionError(msgs, m.DecryptionError))
 	}
 	if m.UnsupportedType != "" {
 		return msgs.MsgUnsupportedType(m.UnsupportedType)
@@ -499,6 +499,30 @@ func formatMessageBodyText(msgs locales.Messages, m *state.Message) string {
 		return msgs.MsgUnableToLoad()
 	}
 	return m.Body
+}
+
+// formatDecryptionError maps known raw Matrix crypto error strings to
+// localized, human-readable explanations, keeping unknown errors intact.
+func formatDecryptionError(msgs locales.Messages, raw string) string {
+	lower := strings.ToLower(raw)
+	switch {
+	case strings.Contains(lower, "no session with given id found"):
+		return msgs.MsgDecryptErrNoSession()
+	case strings.Contains(lower, "earlier than our earliest known session key"):
+		return msgs.MsgDecryptErrHistory()
+	case strings.Contains(lower, "m.unverified"):
+		return msgs.MsgDecryptErrUnverified()
+	case strings.Contains(lower, "withheld") ||
+		strings.Contains(lower, "m.blacklisted") ||
+		strings.Contains(lower, "m.unauthorised") ||
+		strings.Contains(lower, "m.no_olm") ||
+		strings.Contains(lower, "m.unavailable"):
+		return msgs.MsgDecryptErrWithheld()
+	case strings.Contains(lower, "device keys in event and verified device info do not match"):
+		return msgs.MsgDecryptErrKeyMismatch()
+	default:
+		return raw
+	}
 }
 
 // localizePreviewText replaces spoiler markers in preview text with the

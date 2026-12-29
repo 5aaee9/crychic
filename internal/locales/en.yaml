@@ -1449,6 +1449,12 @@ msgUnableToDecryptDetail: "Unable to decrypt message ({err})"
 msgRerequestKey: Request key
 msgKeyRerequested: Key requested
 msgRerequestKeyFailed: "Failed to request key: {err}"
+msgDecryptErrNoSession: encryption key not available on this device
+msgDecryptErrHistory: sent before this device received the room key
+msgDecryptErrUnverified: sender did not share the key with unverified devices
+msgDecryptErrWithheld: sender did not share the key for this message
+msgDecryptErrKeyMismatch: sender device key does not match
+msgDecryptKeyRecovery: Key recovery
 msgUnsupported: Unsupported message
 msgUnsupportedType: "Unsupported message ({type})"
 msgUnableToLoad: Unable to load message

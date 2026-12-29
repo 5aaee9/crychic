@@ -1236,6 +1236,12 @@ msgUnableToDecryptDetail: "メッセージを復号できません（{err}）"
 msgRerequestKey: 鍵をリクエスト
 msgKeyRerequested: 鍵をリクエストしました
 msgRerequestKeyFailed: "鍵のリクエストに失敗しました：{err}"
+msgDecryptErrNoSession: このデバイスに暗号化鍵がありません
+msgDecryptErrHistory: このデバイスがルーム鍵を受け取る前に送信されました
+msgDecryptErrUnverified: 送信者が未確認デバイスへ鍵を共有していません
+msgDecryptErrWithheld: 送信者がこのメッセージの鍵を共有していません
+msgDecryptErrKeyMismatch: 送信者のデバイス鍵が一致しません
+msgDecryptKeyRecovery: 鍵の復元
 msgUnsupported: 未対応のメッセージ
 msgUnsupportedType: "未対応のメッセージ（{type}）"
 msgUnableToLoad: メッセージを読み込めません

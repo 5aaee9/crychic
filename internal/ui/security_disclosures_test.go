@@ -5,8 +5,10 @@ package ui
 
 import (
 	"context"
+	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -14,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
@@ -307,5 +310,83 @@ func TestLeaveInviteOnlyRoomNotice(t *testing.T) {
 	app.Settle()
 	if app.Exists("id:leave-invite-only-note") {
 		t.Fatal("public room should not show invite-only rejoin warning")
+	}
+}
+
+func TestDecryptionErrorReasonsAndRecoveryGuidance(t *testing.T) {
+	en := locales.In("en")
+	zh := locales.In("zh-Hans")
+
+	cases := []struct {
+		raw  string
+		want string
+	}{
+		{"failed to decrypt megolm event: no session with given ID found", "Unable to decrypt message (encryption key not available on this device)"},
+		{"attempt to decode a message whose index is earlier than our earliest known session key", "Unable to decrypt message (sent before this device received the room key)"},
+		{"withheld: m.unverified", "Unable to decrypt message (sender did not share the key with unverified devices)"},
+		{"withheld: m.blacklisted", "Unable to decrypt message (sender did not share the key for this message)"},
+		{"device keys in event and verified device info do not match", "Unable to decrypt message (sender device key does not match)"},
+		{"custom error", "Unable to decrypt message (custom error)"},
+	}
+	for _, tc := range cases {
+		if got := formatMessageBodyText(en, &state.Message{DecryptionError: tc.raw}); got != tc.want {
+			t.Errorf("en format(%q) = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+	if got := formatMessageBodyText(zh, &state.Message{DecryptionError: "failed to decrypt megolm event: no session with given ID found"}); got != "无法解密消息（此设备没有对应的加密密钥）" {
+		t.Errorf("zh no-session = %q", got)
+	}
+
+	const rid = id.RoomID("!enc:example.org")
+	now := time.Now()
+	st := loggedInStoreForI18nTest()
+	st.WithLock(func(s *state.Store) {
+		s.Account.VerificationChecked = true
+		s.Account.Verified = true
+		s.Account.HasCrossSigning = true
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Enc", Abbr: "E", IsEncrypted: true, SortingTimestamp: now}
+		s.Timelines[rid] = []*state.Message{
+			{
+				EventID:         "$undec",
+				RoomID:          rid,
+				Sender:          "@bob:example.org",
+				SenderName:      "Bob",
+				SenderAbbr:      "B",
+				Timestamp:       now,
+				DecryptionError: "failed to decrypt megolm event: no session with given ID found",
+			},
+		}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	app.Advance(0)
+
+	requireTexts(t, app, "Unable to decrypt message (encryption key not available on this device)")
+	app.Find("id:message-decrypt-recovery")
+
+	// Pressing Key recovery opens Privacy & Security settings.
+	app.Press("id:message-decrypt-recovery")
+	app.Settle()
+	if !a.settingsOpen.Get() || a.settingsTab.Get() != "privacy" {
+		t.Fatalf("settingsOpen=%v tab=%q, want open on privacy", a.settingsOpen.Get(), a.settingsTab.Get())
+	}
+	a.settingsOpen.Set(false)
+	app.Settle()
+
+	// Unverified device offers Verify This Device instead.
+	st.WithLock(func(s *state.Store) {
+		s.Account.TrustChain = state.MatrixTrustChain{
+			Loaded:               true,
+			DeviceKey:            "DEVKEY",
+			SelfSigningSignature: state.SignatureValid,
+			DeviceSignature:      state.SignatureMissing,
+		}
+	})
+	a.NotifyStateChanged()
+	app.Settle()
+	app.Find("id:message-decrypt-verify")
+	if !slices.Contains(app.Texts(), "Verify This Device") {
+		t.Fatalf("expected Verify This Device chip in texts %v", app.Texts())
 	}
 }

@@ -313,59 +313,143 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	decryptRetryBar := core.Show{
 		When: func() bool {
-			return canRerequestKey(msgAt())
+			m := msgAt()
+			return m != nil && !m.IsRedacted && m.DecryptionError != "" && (canRerequestKey(m) || !a.isGuestAccount())
 		},
 		Then: func(decCx *core.Scope) core.Node {
+			unverifiedDevice := func() bool {
+				if a.rev != nil {
+					_ = a.rev.Get()
+				}
+				if a.store == nil {
+					return false
+				}
+				var unverified bool
+				a.store.WithRLock(func(st *state.Store) {
+					unverified = accountEncryptionTrust(st.Account) != accountTrustOK
+				})
+				return unverified
+			}
+			chipStyle := func() core.Style {
+				p := a.roles()
+				return core.Style{
+					Direction:    core.Row,
+					AlignItems:   core.AlignCenter,
+					Gap:          uiPt(4),
+					Padding:      edgesXY(uiPt(8), uiPt(3)),
+					CornerRadius: uiPt(6),
+					Background:   p.Fill,
+					Cursor:       core.CursorPointer,
+					Hover:        &core.Style{Background: p.FillStrong},
+				}
+			}
 			return core.View{
 				Style: core.Style{
 					Direction:  core.Row,
+					Wrap:       core.Wrap,
 					AlignItems: core.AlignCenter,
+					Gap:        uiPt(6),
 					Margin:     core.Edges{Top: uiPt(4)},
 				},
 				Children: []core.Node{
-					core.View{
-						TestID:    "message-rerequest-key",
-						LabelFunc: func() string { return locales.MsgRerequestKey(decCx) },
-						Role:      core.RoleButton,
-						OnPress:   func(core.PressEvent) { rerequestKeyAction() },
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Direction:    core.Row,
-								AlignItems:   core.AlignCenter,
-								Gap:          uiPt(4),
-								Padding:      edgesXY(uiPt(8), uiPt(3)),
-								CornerRadius: uiPt(6),
-								Background:   p.Fill,
-								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: p.FillStrong},
+					core.Show{
+						When: func() bool { return canRerequestKey(msgAt()) },
+						Then: func(decCx *core.Scope) core.Node {
+							return core.View{
+								TestID:    "message-rerequest-key",
+								LabelFunc: func() string { return locales.MsgRerequestKey(decCx) },
+								Role:      core.RoleButton,
+								OnPress:   func(core.PressEvent) { rerequestKeyAction() },
+								StyleFunc: chipStyle,
+								Children: []core.Node{
+									core.Show{
+										When: func() bool {
+											m := msgAt()
+											return m != nil && a.messageOpRunning(rerequestKeyOp(m.EventID))
+										},
+										Then: func(*core.Scope) core.Node {
+											return nsui.Spinner{Size: uiPt(11.5), LineWidth: uiPt(1.5), Tint: func() core.Color { return a.roles().Text }}
+										},
+										Else: func(*core.Scope) core.Node {
+											return core.Icon{
+												SVG: lucide.RotateCw(),
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), Color: a.roles().Text, FlexShrink: core.NoShrink}
+												},
+											}
+										},
+									},
+									core.Text{
+										ContentFunc: func() string { return locales.MsgRerequestKey(decCx) },
+										MaxLines:    1,
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+										},
+									},
+								},
 							}
 						},
-						Children: []core.Node{
-							core.Show{
-								When: func() bool {
-									m := msgAt()
-									return m != nil && a.messageOpRunning(rerequestKeyOp(m.EventID))
-								},
-								Then: func(*core.Scope) core.Node {
-									return nsui.Spinner{Size: uiPt(11.5), LineWidth: uiPt(1.5), Tint: func() core.Color { return a.roles().Text }}
-								},
-								Else: func(*core.Scope) core.Node {
-									return core.Icon{
-										SVG: lucide.RotateCw(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), Color: a.roles().Text, FlexShrink: core.NoShrink}
+					},
+					core.Show{
+						When: func() bool { return !a.isGuestAccount() },
+						Then: func(decCx *core.Scope) core.Node {
+							return core.Show{
+								When: unverifiedDevice,
+								Then: func(decCx *core.Scope) core.Node {
+									return core.View{
+										TestID:    "message-decrypt-verify",
+										LabelFunc: func() string { return locales.VerifyThisDeviceTitle(decCx) },
+										Role:      core.RoleButton,
+										OnPress: func(core.PressEvent) {
+											a.settingsReveal.Set(locales.SettingsSecurityMatrixEncryption(decCx))
+											a.openSettingsTab("privacy")
+										},
+										StyleFunc: chipStyle,
+										Children: []core.Node{
+											core.Icon{
+												SVG: lucide.Shield(),
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), Color: a.roles().Text, FlexShrink: core.NoShrink}
+												},
+											},
+											core.Text{
+												ContentFunc: func() string { return locales.VerifyThisDeviceTitle(decCx) },
+												MaxLines:    1,
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+												},
+											},
 										},
 									}
 								},
-							},
-							core.Text{
-								ContentFunc: func() string { return locales.MsgRerequestKey(decCx) },
-								MaxLines:    1,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+								Else: func(decCx *core.Scope) core.Node {
+									return core.View{
+										TestID:    "message-decrypt-recovery",
+										LabelFunc: func() string { return locales.MsgDecryptKeyRecovery(decCx) },
+										Role:      core.RoleButton,
+										OnPress: func(core.PressEvent) {
+											a.settingsReveal.Set(locales.SettingsSecurityGroupRecovery(decCx))
+											a.openSettingsTab("privacy")
+										},
+										StyleFunc: chipStyle,
+										Children: []core.Node{
+											core.Icon{
+												SVG: lucide.KeyRound(),
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), Color: a.roles().Text, FlexShrink: core.NoShrink}
+												},
+											},
+											core.Text{
+												ContentFunc: func() string { return locales.MsgDecryptKeyRecovery(decCx) },
+												MaxLines:    1,
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+												},
+											},
+										},
+									}
 								},
-							},
+							}
 						},
 					},
 				},

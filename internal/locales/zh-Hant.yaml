@@ -1226,6 +1226,12 @@ msgUnableToDecryptDetail: "無法解密訊息（{err}）"
 msgRerequestKey: 重新請求金鑰
 msgKeyRerequested: 已重新請求金鑰
 msgRerequestKeyFailed: "無法請求金鑰：{err}"
+msgDecryptErrNoSession: 此裝置沒有對應的加密金鑰
+msgDecryptErrHistory: 傳送於此裝置取得房間金鑰之前
+msgDecryptErrUnverified: 傳送者未向未驗證裝置共享金鑰
+msgDecryptErrWithheld: 傳送者未共享此訊息的金鑰
+msgDecryptErrKeyMismatch: 傳送者裝置金鑰不符
+msgDecryptKeyRecovery: 金鑰復原
 msgUnsupported: 不支援的訊息
 msgUnsupportedType: "不支援的訊息（{type}）"
 msgUnableToLoad: 無法載入訊息
