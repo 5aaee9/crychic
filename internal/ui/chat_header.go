@@ -166,35 +166,41 @@ func (act headerAction) labelIn(msgs locales.Messages) string {
 	}
 }
 
-func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room, enter roomEnterMotion) core.Node {
-	width := core.NewSignal[core.Points](cx, 0)
-	return core.View{
-		OnLayout: func(b core.Bounds) { width.Set(b.Size.Width) },
+func (a *App) chatHeaderBar(_ *core.Scope, currentRoom func() state.Room, enter roomEnterMotion) core.Node {
+	return core.LayoutBuilder{
 		StyleFunc: func() core.Style {
-			padLeft, padRight, gap := uiPt(headerPadStart), uiPt(headerPadEnd), uiPt(headerGap)
-			if a.isSinglePane() {
-				padLeft, padRight, gap = uiPt(headerBackPadStart), uiPt(headerSinglePanePadEnd), uiPt(headerSinglePaneGap)
-			}
-			return core.Style{
-				Height:      core.Pt(uiPt(headerBarHeight)),
-				FlexShrink:  core.NoShrink,
-				Direction:   core.Row,
-				AlignItems:  core.AlignCenter,
-				Padding:     core.Edges{Left: padLeft, Right: padRight},
-				Gap:         gap,
-				Borders:     core.Edges{Bottom: 1},
-				BorderColor: a.roles().Hairline,
-			}
+			return core.Style{Height: core.Pt(uiPt(headerBarHeight)), FlexShrink: core.NoShrink}
 		},
-		Children: []core.Node{
-			core.Show{
-				When: a.hasSelectedMessages,
-				Then: a.messageSelectionHeader,
-				Else: func(cx *core.Scope) core.Node {
-					return a.roomHeaderContents(cx, currentRoom, enter, width.Get)
+		Build: func(_ *core.Scope, box core.LayoutBox) core.Node {
+			return core.View{
+				StyleFunc: a.chatHeaderStyle,
+				Children: []core.Node{
+					core.Show{
+						When: a.hasSelectedMessages,
+						Then: a.messageSelectionHeader,
+						Else: func(cx *core.Scope) core.Node {
+							return a.roomHeaderContents(cx, currentRoom, enter, box.Width)
+						},
+					},
 				},
-			},
+			}
 		},
+	}
+}
+
+func (a *App) chatHeaderStyle() core.Style {
+	padLeft, padRight, gap := uiPt(headerPadStart), uiPt(headerPadEnd), uiPt(headerGap)
+	if a.isSinglePane() {
+		padLeft, padRight, gap = uiPt(headerBackPadStart), uiPt(headerSinglePanePadEnd), uiPt(headerSinglePaneGap)
+	}
+	return core.Style{
+		Height:      core.Pct(100),
+		Direction:   core.Row,
+		AlignItems:  core.AlignCenter,
+		Padding:     core.Edges{Left: padLeft, Right: padRight},
+		Gap:         gap,
+		Borders:     core.Edges{Bottom: 1},
+		BorderColor: a.roles().Hairline,
 	}
 }
 
