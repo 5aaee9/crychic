@@ -571,8 +571,9 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 	})
 	// The panes reach the window's edges, so their colors run on under the
 	// status bar, a display cutout and the home indicator. Each keeps its own
-	// content clear of them.
-	leftShell := func(cx *core.Scope, fullWidth bool) core.Node {
+	// content clear of them. Both panes live in core.Holders so resizing across
+	// the single-pane breakpoint preserves scroll position, drafts, and focus.
+	leftShellHolder := core.NewHolder(cx, func(cx *core.Scope) core.Node {
 		leftShellRef := new(core.Ref)
 		animateLayoutOnToggle(cx, leftShellRef, a.isSpaceRailCollapsed, func() struct{} { return struct{}{} }, motionPaneLayoutAnim)
 		return core.View{
@@ -583,7 +584,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 					Direction:  core.Column,
 					Background: p.Sidebar,
 				}
-				if fullWidth {
+				if a.isSinglePane() {
 					st.FlexGrow = 1
 					st.Width = core.Pct(100)
 				} else {
@@ -602,27 +603,25 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 					},
 					Children: []core.Node{
 						core.View{
-							TestID: "space-rail-container",
+							TestID:    "space-rail-container",
+							InertFunc: a.isSpaceRailCollapsed,
 							StyleFunc: func() core.Style {
 								collapsed := a.isSpaceRailCollapsed()
 								w := uiPt(spaceRailWidth)
 								op := core.Alpha(1)
-								pe := core.PointerEventsAuto
 								if collapsed {
 									w = 0
 									op = core.Alpha(0)
-									pe = core.PointerEventsNone
 								}
 								return core.Style{
 									Direction: core.Row,
 									// Collapsed, it still keeps the room list
 									// clear of a display cutout.
-									Width:         core.Pt(core.Insets(cx).Left + w),
-									FlexShrink:    core.NoShrink,
-									Height:        core.Pct(100),
-									Overflow:      core.Hidden,
-									Opacity:       op,
-									PointerEvents: pe,
+									Width:      core.Pt(core.Insets(cx).Left + w),
+									FlexShrink: core.NoShrink,
+									Height:     core.Pct(100),
+									Overflow:   core.Hidden,
+									Opacity:    op,
 									Transition: core.Transition{
 										Duration:   motionPane,
 										Easing:     snappyCurve,
@@ -649,7 +648,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				a.userDeckPanel(cx, leftShellRef),
 			},
 		}
-	}
+	})
 	mainPaneHolder := core.NewHolder(cx, func(cx *core.Scope) core.Node {
 		return a.catchBoundary("main pane", nil, a.mainPane)
 	})
@@ -734,7 +733,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 			return a.pushPopStack(
 				cx,
 				func() bool { return a.activePane.Get() == paneChat },
-				leftShell(cx, true),
+				leftShellHolder.Place(),
 				conversation(core.EnvAll(core.EnvSafeArea)),
 				pushPopBack{
 					onBack: a.leaveChatOrInvite,
@@ -776,59 +775,71 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 					Height:    core.Pct(100),
 				},
 				Children: []core.Node{
-					leftShell(cx, false),
+					leftShellHolder.Place(),
 					leftHandle,
-					// leftShell stays outside, so toggling the right sidebar never
-					// animates it.
+					// leftShell stays outside, and rightSplitRef is positioned
+					// absolutely inside a flex slot so Ref.AnimateLayout cannot
+					// propagate upward into outerRow siblings when leftShell
+					// resizes in the same commit.
 					core.View{
-						Ref:   rightSplitRef,
-						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row},
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Position: core.Relative},
 						Children: []core.Node{
-							conversation(core.EnvEdges{Top: core.EnvSafeArea, Bottom: core.EnvSafeArea}),
-							core.Show{
-								When: rightOpen,
-								Then: func(cx *core.Scope) core.Node {
-									return rightHandle
-								},
-							},
 							core.View{
-								StyleFunc: func() core.Style {
-									open := rightOpen()
-									w := core.Points(0)
-									tx := uiPt(core.Points(24))
-									op := core.Alpha(0)
-									pe := core.PointerEventsNone
-									if open {
-										w = a.clampedRightSidebarWidth()
-										tx = 0
-										op = core.Alpha(1)
-										pe = core.PointerEventsAuto
-									}
-									var tr core.Transition
-									if !rightResizing.Get() {
-										tr = core.Transition{
-											Duration:   motionPane,
-											Easing:     snappyCurve,
-											Properties: core.TransitionLayout | core.TransitionOpacity | core.TransitionTransform,
-										}
-									}
-									return core.Style{
-										// Closed, it still keeps the conversation
-										// clear of a display cutout.
-										Width:         core.Pt(w + core.Insets(cx).Right),
-										FlexShrink:    core.NoShrink,
-										Height:        core.Pct(100),
-										Overflow:      core.Hidden,
-										Opacity:       op,
-										PointerEvents: pe,
-										Transform:     core.Transform{TranslateX: tx},
-										Transition:    tr,
-									}
+								Ref: rightSplitRef,
+								Style: core.Style{
+									Position:  core.Absolute,
+									Top:       core.Pt(0),
+									Right:     core.Pt(0),
+									Bottom:    core.Pt(0),
+									Left:      core.Pt(0),
+									Direction: core.Row,
 								},
 								Children: []core.Node{
-									retainedPresence(rightOpen, motionPane, func(cx *core.Scope) core.Node {
-										return a.rightSidebar(cx, lastRightPane)
-									}),
+									conversation(core.EnvEdges{Top: core.EnvSafeArea, Bottom: core.EnvSafeArea}),
+									core.Show{
+										When: rightOpen,
+										Then: func(cx *core.Scope) core.Node {
+											return rightHandle
+										},
+									},
+									core.View{
+										InertFunc: func() bool { return !rightOpen() },
+										StyleFunc: func() core.Style {
+											open := rightOpen()
+											w := core.Points(0)
+											tx := uiPt(core.Points(24))
+											op := core.Alpha(0)
+											if open {
+												w = a.clampedRightSidebarWidth()
+												tx = 0
+												op = core.Alpha(1)
+											}
+											var tr core.Transition
+											if !rightResizing.Get() {
+												tr = core.Transition{
+													Duration:   motionPane,
+													Easing:     snappyCurve,
+													Properties: core.TransitionLayout | core.TransitionOpacity | core.TransitionTransform,
+												}
+											}
+											return core.Style{
+												// Closed, it still keeps the conversation
+												// clear of a display cutout.
+												Width:      core.Pt(w + core.Insets(cx).Right),
+												FlexShrink: core.NoShrink,
+												Height:     core.Pct(100),
+												Overflow:   core.Hidden,
+												Opacity:    op,
+												Transform:  core.Transform{TranslateX: tx},
+												Transition: tr,
+											}
+										},
+										Children: []core.Node{
+											retainedPresence(rightOpen, motionPane, func(cx *core.Scope) core.Node {
+												return a.rightSidebar(cx, lastRightPane)
+											}),
+										},
+									},
 								},
 							},
 						},
