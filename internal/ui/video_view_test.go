@@ -190,10 +190,11 @@ func TestVideoStageNoAudioTrackDisablesMute(t *testing.T) {
 		return app.Exists(`label:"No audio track"`)
 	})
 
-	app.Press("id:video-mute-toggle")
-	app.Advance(40 * time.Millisecond)
+	if !app.Find("id:video-mute-toggle").Props.Disabled {
+		t.Fatal("expected mute button to be disabled when video has no audio track")
+	}
 	if !app.Exists(`label:"No audio track"`) {
-		t.Fatal("expected mute button to remain disabled with No audio track label")
+		t.Fatal("expected mute button to keep No audio track label")
 	}
 }
 

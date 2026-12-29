@@ -1058,6 +1058,43 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		editVer.Update(func(v uint64) uint64 { return v + 1 })
 	}
 
+	actionStyle := func() core.Style {
+		p := a.palette(cx)
+		st := mediaIconButtonStyle(32, 7)
+		st.Cursor = core.CursorPointer
+		st.Hover = &core.Style{Background: p.SurfaceHover}
+		st.Active = &core.Style{Background: p.SurfacePressed}
+		return st
+	}
+	imageAction := func(testID string, icon *core.SVG, label func() string, busy func() bool, press func()) core.Node {
+		return base.Button{
+			TestID:    testID,
+			LabelFunc: label,
+			Tooltip:   a.tooltipFunc(label),
+			Busy:      busy,
+			OnPress:   func(core.PressEvent) { press() },
+			StyleFunc: actionStyle,
+			Children: []core.Node{core.Show{
+				When: busy,
+				Then: func(*core.Scope) core.Node {
+					return nsui.Spinner{
+						Size:      uiPt(15),
+						LineWidth: uiPt(2),
+						Tint:      func() core.Color { return a.roles().Accent },
+					}
+				},
+				Else: func(*core.Scope) core.Node {
+					return core.Icon{
+						SVG: icon,
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
+						},
+					}
+				},
+			}},
+		}
+	}
+
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return a.lightbox.Get() != nil },
 		OnOpenChange: func(open bool, _ base.Reason) {
@@ -1190,41 +1227,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					return !editing.Get() && t != nil && (t.LocalPath != "" || t.MXC != "" || len(t.Data) > 0)
 				},
 				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						LabelFunc: func() string { return locales.AttachCopyImage(cx) },
-						Tooltip:   a.tooltipFunc(func() string { return locales.AttachCopyImage(cx) }),
-						OnPress:   func(core.PressEvent) { copyImage() },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:          core.Pt(uiPt(32)),
-								Height:         core.Pt(uiPt(32)),
-								CornerRadius:   uiPt(7),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.palette(cx).SurfaceHover},
-							}
-						},
-						Children: []core.Node{
-							core.Show{
-								When: copyingImage.Get,
-								Then: func(cx *core.Scope) core.Node {
-									return nsui.Spinner{
-										Size:      uiPt(15),
-										LineWidth: uiPt(2),
-										Tint:      func() core.Color { return a.roles().Accent },
-									}
-								},
-								Else: func(cx *core.Scope) core.Node {
-									return core.Icon{
-										SVG: lucide.Copy(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-										},
-									}
-								},
-							},
-						},
-					}
+					return imageAction("", lucide.Copy(), func() string { return locales.AttachCopyImage(cx) }, copyingImage.Get, copyImage)
 				},
 			},
 			// Save / Show in folder button (hidden while editing or previewing a pending upload)
@@ -1234,55 +1237,45 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					return !editing.Get() && t != nil && (t.MXC != "" || ((t.LocalPath != "" || len(t.Data) > 0) && t.UploadID == 0))
 				},
 				Then: func(cx *core.Scope) core.Node {
-					return core.View{
+					saving := func() bool {
+						dl, ok := dlState()
+						return ok && dl.Status == downloadActive
+					}
+					canReveal := func() bool {
+						dl, ok := dlState()
+						return ok && dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx)
+					}
+					label := func() string {
+						if canReveal() {
+							return locales.DlShowInFolderLower(cx)
+						}
+						if isVideo() {
+							return locales.ModalSaveVideo(cx)
+						}
+						return locales.ModalSaveImage(cx)
+					}
+					return base.Button{
 						LabelFunc: func() string {
-							if dl, ok := dlState(); ok {
-								if dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx) {
-									return locales.DlShowInFolderLower(cx)
-								}
-								if dl.Status == downloadActive {
-									if isVideo() {
-										return locales.ModalSavingVideo(cx)
-									}
-									return locales.ModalSavingImage(cx)
-								}
+							if !saving() {
+								return label()
 							}
 							if isVideo() {
-								return locales.ModalSaveVideo(cx)
+								return locales.ModalSavingVideo(cx)
 							}
-							return locales.ModalSaveImage(cx)
+							return locales.ModalSavingImage(cx)
 						},
 						Tooltip: a.tooltipFunc(func() string {
-							if dl, ok := dlState(); ok {
-								if dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx) {
-									return locales.DlShowInFolderLower(cx)
-								}
-								if dl.Status == downloadActive {
-									return locales.AttachDownloading(cx)
-								}
+							if saving() {
+								return locales.AttachDownloading(cx)
 							}
-							if isVideo() {
-								return locales.ModalSaveVideo(cx)
-							}
-							return locales.ModalSaveImage(cx)
+							return label()
 						}),
-						OnPress: func(core.PressEvent) { saveOrReveal() },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:          core.Pt(uiPt(32)),
-								Height:         core.Pt(uiPt(32)),
-								CornerRadius:   uiPt(7),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.palette(cx).SurfaceHover},
-							}
-						},
+						Busy:      saving,
+						OnPress:   func(core.PressEvent) { saveOrReveal() },
+						StyleFunc: actionStyle,
 						Children: []core.Node{
 							core.Show{
-								When: func() bool {
-									dl, ok := dlState()
-									return ok && dl.Status == downloadActive
-								},
+								When: saving,
 								Then: func(cx *core.Scope) core.Node {
 									return nsui.ProgressRing{
 										Value: func() float32 {
@@ -1301,7 +1294,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								Else: func(cx *core.Scope) core.Node {
 									return core.Icon{
 										SVGFunc: func() *core.SVG {
-											if dl, ok := dlState(); ok && dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx) {
+											if canReveal() {
 												return lucide.Check()
 											}
 											return lucide.Download()
@@ -1309,7 +1302,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										StyleFunc: func() core.Style {
 											p := a.roles()
 											c := p.TextSecondary
-											if dl, ok := dlState(); ok && dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx) {
+											if canReveal() {
 												c = p.Success
 											}
 											return core.Style{FontSize: uiPt(16), Color: c}
@@ -1338,42 +1331,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					return len(t.Data) > 0 || t.LocalPath != "" || t.MXC != ""
 				},
 				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						TestID:    "lightbox-send-image",
-						LabelFunc: func() string { return locales.ModalSendImage(cx) },
-						Tooltip:   a.tooltipFunc(func() string { return locales.ModalSendImage(cx) }),
-						OnPress:   func(core.PressEvent) { sendImageToComposer() },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:          core.Pt(uiPt(32)),
-								Height:         core.Pt(uiPt(32)),
-								CornerRadius:   uiPt(7),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.palette(cx).SurfaceHover},
-							}
-						},
-						Children: []core.Node{
-							core.Show{
-								When: sendingImage.Get,
-								Then: func(cx *core.Scope) core.Node {
-									return nsui.Spinner{
-										Size:      uiPt(15),
-										LineWidth: uiPt(2),
-										Tint:      func() core.Color { return a.roles().Accent },
-									}
-								},
-								Else: func(cx *core.Scope) core.Node {
-									return core.Icon{
-										SVG: lucide.Send(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-										},
-									}
-								},
-							},
-						},
-					}
+					return imageAction("lightbox-send-image", lucide.Send(), func() string { return locales.ModalSendImage(cx) }, sendingImage.Get, sendImageToComposer)
 				},
 			},
 			// File details popover: name, size, resolution and format (hidden while editing)

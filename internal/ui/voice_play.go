@@ -22,7 +22,6 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
-	"crychic/internal/theme"
 	"crychic/internal/voicemsg"
 )
 
@@ -460,90 +459,32 @@ func drawVoiceBarPath(d *core.Drawing, w, h float32, levels []float32, step floa
 
 // drawVoiceProgress renders either the clipped waveform or the shared linear
 // rail fallback, with hover preview and playhead indicator.
-func drawVoiceProgress(d *core.Drawing, w, h float32, levels []float32, playedFrac, hoverFrac float32, showPlayhead, scrubbing bool, pr theme.Roles) {
+func drawVoiceProgress(d *core.Drawing, w, h float32, levels []float32, rail mediaScrubRailSpec) {
 	if w <= 0 || h <= 0 {
 		return
 	}
 	if len(levels) == 0 {
-		drawMediaScrubRail(d, w, h, mediaScrubRailSpec{
-			PlayedFrac: playedFrac,
-			HoverFrac:  hoverFrac,
-			Scrubbing:  scrubbing,
-			ShowThumb:  showPlayhead,
-			SurfaceBG:  pr.Card,
-			Roles:      pr,
-		})
+		drawMediaScrubRail(d, w, h, rail)
 		return
 	}
 
-	playedFrac = clampFrac(playedFrac)
-	playedX := playedFrac * w
-	hovering := hoverFrac >= 0 && !scrubbing
-	var hoverX float32
-	if hovering {
-		hoverX = clampFrac(hoverFrac) * w
-	}
-
-	unplayed := pr.FillStronger
-	played := pr.Accent
 	_, step := voiceBarLayout(w)
-
-	fillShape := func(color core.Color) {
+	markHeight := max(h-4, mediaRailRestHeight+4)
+	playedX := rail.drawTrack(d, w, h, markHeight, rail.Roles.FillStronger, func(color core.Color) {
 		d.SetFillColor(color)
 		drawVoiceBarPath(d, w, h, levels, step)
 		d.Fill()
-	}
-	fillClipped := func(x0, x1 float32, color core.Color) {
-		if x1 <= x0 {
-			return
-		}
-		d.Save()
-		d.BeginPath().Rect(x0, 0, x1-x0, h).Clip()
-		fillShape(color)
-		d.Restore()
-	}
-
-	// Base unplayed waveform.
-	fillShape(unplayed)
-
-	// Played & hover-preview ranges via sub-pixel horizontal clipping.
-	switch {
-	case hovering && hoverX < playedX:
-		fillClipped(0, hoverX, played)
-		fillClipped(hoverX, playedX, nsui.Mix(unplayed, played, 0.54))
-	case hovering && hoverX > playedX:
-		fillClipped(0, playedX, played)
-		fillClipped(playedX, hoverX, nsui.Mix(unplayed, played, 0.36))
-	default:
-		fillClipped(0, playedX, played)
-	}
-
-	// Subtle hover cursor cue before pointer press.
-	if hovering {
-		const cursorW float32 = 1.5
-		cx := min(max(hoverX-cursorW/2, 0), max(w-cursorW, 0))
-		ch := max(h-4, mediaRailRestHeight+4)
-		d.SetFillColor(nsui.Mix(pr.TextMuted, played, 0.45)).BeginPath().
-			RoundRect(cx, (h-ch)/2, cursorW, ch, cursorW/2).Fill()
-	}
-
-	// Active playhead bar.
-	if showPlayhead || scrubbing {
+	})
+	if rail.ShowThumb || rail.Scrubbing {
 		pw := mediaPlayheadWidth
 		ph := max(h-2, voiceBarMinH)
-		if scrubbing {
+		if rail.Scrubbing {
 			pw = 2.5
 			ph = h
 		}
 		px := min(max(playedX-pw/2, 0), max(w-pw, 0))
-		d.SetFillColor(played).BeginPath().RoundRect(px, (h-ph)/2, pw, ph, pw/2).Fill()
+		d.SetFillColor(rail.Roles.Accent).BeginPath().RoundRect(px, (h-ph)/2, pw, ph, pw/2).Fill()
 	}
-}
-
-type voiceScrubState struct {
-	key    string
-	active bool
-	frac   float64
 }
 
 type inlineAudioCardSpec struct {
@@ -563,8 +504,6 @@ type inlineAudioBindings struct {
 	current      func() (voicePlayState, bool)
 	duration     func() time.Duration
 	rate         func() float64
-	scrubForRow  func() (float64, bool)
-	hoverForRow  func() (float64, bool)
 	playButton   core.Node
 	scrubber     core.Node
 	timeAndSpeed core.Node
@@ -572,8 +511,6 @@ type inlineAudioBindings struct {
 
 func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message, spec inlineAudioCardSpec) inlineAudioBindings {
 	p := a.voicePlayback()
-	scrub := core.NewSignal(cx, voiceScrubState{})
-	hover := core.NewSignal(cx, voiceScrubState{})
 
 	rowKey := func() string {
 		if m := msgAt(); m != nil {
@@ -609,167 +546,59 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 		}
 		return 1
 	}
-	scrubForRow := func() (float64, bool) {
-		st := scrub.Get()
-		if !st.active || st.key == "" || st.key != rowKey() {
-			return 0, false
-		}
-		return st.frac, true
-	}
-	hoverForRow := func() (float64, bool) {
-		st := hover.Get()
-		if !st.active || st.key == "" || st.key != rowKey() {
-			return 0, false
-		}
-		return st.frac, true
-	}
 
-	scrubberRef := new(core.Ref)
-	var dragStartX float32
-	var dragKey string
-	var dragMoved bool
-	var dragWasPlaying bool
-
-	fracAtX := func(x float32) (float64, bool) {
-		frame, ok := scrubberRef.Frame()
-		if !ok || frame.Size.Width <= 0 {
-			return 0, false
-		}
-		return min(max(float64(x)/float64(frame.Size.Width), 0), 1), true
+	scrubber := newMediaScrubBar(cx, spec.scrubberTestID, rowKey)
+	scrubber.style = func() core.Style {
+		return core.Style{Width: core.Pct(100), Height: core.Pt(uiPt(spec.scrubberHeight))}
 	}
-	previewScrub := func(x float32) {
-		frac, _ := fracAtX(x)
-		scrub.Set(voiceScrubState{key: dragKey, active: true, frac: frac})
+	var wasPlaying bool
+	scrubber.onStart = func() {
+		s, isCurrent := current()
+		wasPlaying = isCurrent && s.playing
 	}
-	clearScrub := func() {
-		dragKey = ""
-		dragMoved = false
-		scrub.Set(voiceScrubState{})
-	}
-	commitScrub := func(x float32, moved bool) {
+	scrubber.onCommit = func(frac float64, dragged bool) {
 		m := msgAt()
 		if m == nil {
 			return
 		}
-		frac, ok := fracAtX(x)
 		d := duration()
-		if !ok || d <= 0 {
+		if frac < 0 || d <= 0 {
 			a.toggleVoice(m, -1)
 			return
 		}
-		target := time.Duration(float64(d) * frac)
-		// Clicking a paused or idle card plays from the clicked spot; dragging
-		// on a loaded paused card scrubs silently without forcing playback.
-		s, isCur := current()
-		play := !moved || dragWasPlaying || !isCur || p.player == nil
-		if isCur && s.playing {
-			play = true
-		}
-		a.seekVoice(m, target, play)
+		// A click starts playback. A drag on a loaded, paused card stays silent.
+		s, isCurrent := current()
+		play := !dragged || wasPlaying || !isCurrent || s.playing || p.player == nil
+		a.seekVoice(m, time.Duration(float64(d)*frac), play)
 	}
-
-	scrubber := core.View{
-		TestID: spec.scrubberTestID,
-		Ref:    scrubberRef,
-		OnMouseMove: func(e core.MouseEvent) {
-			k := rowKey()
-			frac, ok := fracAtX(float32(e.Position.X))
-			if k == "" || !ok {
-				return
+	scrubber.rail = func() mediaScrubRailSpec {
+		pr := a.roles()
+		rail := mediaScrubRailSpec{Roles: pr, SurfaceBG: pr.Card}
+		if s, ok := current(); ok && s.duration > 0 {
+			rail.PlayedFrac = float32(float64(s.position) / float64(s.duration))
+			rail.ShowThumb = s.playing || s.position > 0
+		}
+		return rail
+	}
+	scrubber.draw = func(d *core.Drawing, w, h float32, rail mediaScrubRailSpec) {
+		m := msgAt()
+		if m == nil {
+			return
+		}
+		if rail.HoverFrac >= 0 && duration() <= 0 {
+			rail.HoverFrac = -1
+		}
+		var levels []float32
+		if spec.withWaveform {
+			points := m.MediaWaveform
+			if len(points) == 0 {
+				s, _ := current()
+				points = s.waveform
 			}
-			hover.Set(voiceScrubState{key: k, active: true, frac: frac})
-		},
-		OnMouseLeave: func(core.MouseEvent) {
-			hover.Set(voiceScrubState{})
-		},
-		Responder: &core.Responder{
-			Keep: true,
-			Claims: []core.TouchClaim{{Ask: func(core.ResponderEvent) bool {
-				return msgAt() != nil
-			}}},
-			OnGrant: func(e core.ResponderEvent) {
-				k := rowKey()
-				if k == "" {
-					return
-				}
-				s, isCur := current()
-				dragKey = k
-				dragStartX = float32(e.Position.X)
-				dragMoved = false
-				dragWasPlaying = isCur && s.playing
-				previewScrub(dragStartX)
-			},
-			OnMove: func(e core.ResponderEvent) {
-				if dragKey == "" || dragKey != rowKey() {
-					return
-				}
-				dx := float32(e.Gesture.Delta.X)
-				if !dragMoved && float32(math.Abs(float64(dx))) >= mediaScrubDragThreshold {
-					dragMoved = true
-				}
-				previewScrub(dragStartX + dx)
-			},
-			OnRelease: func(e core.ResponderEvent) {
-				if dragKey == "" || dragKey != rowKey() {
-					clearScrub()
-					return
-				}
-				dx := float32(e.Gesture.Delta.X)
-				moved := dragMoved || float32(math.Abs(float64(dx))) >= mediaScrubDragThreshold
-				clearScrub()
-				commitScrub(dragStartX+dx, moved)
-			},
-			OnTerminate: func(core.ResponderEvent) {
-				clearScrub()
-			},
-		},
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Width:  core.Pct(100),
-				Height: core.Pt(uiPt(spec.scrubberHeight)),
-				Cursor: core.CursorPointer,
-			}
-		},
-		Children: []core.Node{
-			core.Canvas{
-				Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)},
-				Draw: func(d *core.Drawing, size core.Size) {
-					m := msgAt()
-					if m == nil {
-						return
-					}
-					s, isCurrent := current()
-					w, h := float32(size.Width), float32(size.Height)
-					var levels []float32
-					if spec.withWaveform {
-						points := m.MediaWaveform
-						if len(points) == 0 && isCurrent {
-							points = s.waveform
-						}
-						n, _ := voiceBarLayout(w)
-						levels = voiceBarLevels(points, n)
-					}
-
-					var playedFrac float32
-					showPlayhead := false
-					if sf, scrubbing := scrubForRow(); scrubbing {
-						playedFrac = float32(sf)
-						showPlayhead = true
-						drawVoiceProgress(d, w, h, levels, playedFrac, -1, showPlayhead, true, a.roles())
-						return
-					}
-					if isCurrent && s.duration > 0 {
-						playedFrac = float32(float64(s.position) / float64(s.duration))
-						showPlayhead = s.playing || s.position > 0
-					}
-					hoverFrac := float32(-1)
-					if hf, ok := hoverForRow(); ok && duration() > 0 {
-						hoverFrac = float32(hf)
-					}
-					drawVoiceProgress(d, w, h, levels, playedFrac, hoverFrac, showPlayhead, false, a.roles())
-				},
-			},
-		},
+			n, _ := voiceBarLayout(w)
+			levels = voiceBarLevels(points, n)
+		}
+		drawVoiceProgress(d, w, h, levels, rail)
 	}
 
 	playButton := core.View{
@@ -888,11 +717,8 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 				TestID: spec.timeTestID,
 				ContentFunc: func() string {
 					d := duration()
-					if sf, ok := scrubForRow(); ok && d > 0 {
-						return formatMediaDuration(time.Duration(float64(d) * sf))
-					}
-					if hf, ok := hoverForRow(); ok && d > 0 {
-						return formatMediaDuration(time.Duration(float64(d) * hf))
+					if frac, _ := scrubber.preview(); frac >= 0 && d > 0 {
+						return formatMediaDuration(time.Duration(float64(d) * frac))
 					}
 					if s, ok := current(); ok && (s.playing || s.position > 0) {
 						return formatMediaDuration(s.position)
@@ -902,9 +728,9 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 				StyleFunc: func() core.Style {
 					pr := a.roles()
 					c := pr.TextMuted
-					if _, ok := scrubForRow(); ok {
+					if frac, dragging := scrubber.preview(); dragging {
 						c = pr.Accent
-					} else if _, ok := hoverForRow(); ok && duration() > 0 {
+					} else if frac >= 0 && duration() > 0 {
 						c = pr.TextSecondary
 					} else if s, ok := current(); ok && (s.playing || s.position > 0) {
 						c = pr.TextSecondary
@@ -952,8 +778,6 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 		current:      current,
 		duration:     duration,
 		rate:         rate,
-		scrubForRow:  scrubForRow,
-		hoverForRow:  hoverForRow,
 		playButton:   playButton,
 		scrubber:     scrubber,
 		timeAndSpeed: timeAndSpeed,

@@ -22,7 +22,6 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix/media"
-	"crychic/internal/theme"
 )
 
 const (
@@ -153,11 +152,6 @@ type videoStageControl struct {
 	chromeHovered    *core.Signal[bool]
 	toggleFullscreen func()
 	refresh          func()
-}
-
-type videoScrubState struct {
-	active bool
-	frac   float64
 }
 
 type videoFeedbackIcon uint8
@@ -492,8 +486,7 @@ func (a *App) videoPlayerView(
 	initVol, initMuted := a.initialVideoVolume()
 	volume := core.NewSignal(cx, initVol)
 	muted := core.NewSignal(cx, initMuted)
-	scrub := core.NewSignal(cx, videoScrubState{})
-	hover := core.NewSignal(cx, videoScrubState{})
+	scrubber := newMediaScrubBar(cx, "video-scrubber", nil)
 	controlsVisible := core.NewSignal(cx, true)
 	controlsHovered := core.NewSignal(cx, false)
 	volumeOpen := core.NewSignal(cx, false)
@@ -610,7 +603,7 @@ func (a *App) videoPlayerView(
 
 	isPlaying := core.NewMemo(cx, func() bool { return playState.Get().Playing }).Get
 	hudPinned := core.NewMemo(cx, func() bool {
-		if !isPlaying() || scrub.Get().active || controlsHovered.Get() || volumeOpen.Get() || menuOpen.Get() {
+		if !isPlaying() || scrubber.drag.Get().active || controlsHovered.Get() || volumeOpen.Get() || menuOpen.Get() {
 			return true
 		}
 		if ctrl != nil && ctrl.chromeHovered != nil && ctrl.chromeHovered.Get() {
@@ -619,7 +612,7 @@ func (a *App) videoPlayerView(
 		return false
 	}).Get
 	hudPinnedUntracked := func() bool {
-		if !playState.GetUntracked().Playing || scrub.GetUntracked().active || controlsHovered.GetUntracked() || volumeOpen.GetUntracked() || menuOpen.GetUntracked() {
+		if !playState.GetUntracked().Playing || scrubber.drag.GetUntracked().active || controlsHovered.GetUntracked() || volumeOpen.GetUntracked() || menuOpen.GetUntracked() {
 			return true
 		}
 		if ctrl != nil && ctrl.chromeHovered != nil && ctrl.chromeHovered.GetUntracked() {
@@ -1074,178 +1067,71 @@ func (a *App) videoPlayerView(
 		},
 	}
 
-	scrubber := core.LayoutBuilder{
-		Style: core.Style{
-			FlexGrow: 1,
-			MinWidth: core.Pt(uiPt(64)),
-			Height:   core.Pt(uiPt(videoScrubBarHeight)),
-		},
-		Build: func(_ *core.Scope, box core.LayoutBox) core.Node {
-			var dragStartX float32
-			var dragActive bool
-			fracAtX := func(x float32) float64 {
-				bw := box.Width()
-				if bw <= 0 {
-					return 0
-				}
-				return min(max(float64(x)/float64(bw), 0), 1)
-			}
-
-			return core.View{
-				TestID: "video-scrubber",
-				OnMouseMove: func(e core.MouseEvent) {
-					showControls()
-					if box.Width() <= 0 {
-						return
-					}
-					hover.Set(videoScrubState{active: true, frac: fracAtX(float32(e.Position.X))})
-				},
-				OnMouseLeave: func(core.MouseEvent) {
-					hover.Set(videoScrubState{})
-				},
-				Responder: &core.Responder{
-					Keep: true,
-					Claims: []core.TouchClaim{{Ask: func(core.ResponderEvent) bool {
-						return playState.GetUntracked().Duration > 0
-					}}},
-					OnGrant: func(e core.ResponderEvent) {
-						dragActive = true
-						dragStartX = float32(e.Position.X)
-						frac := fracAtX(dragStartX)
-						scrub.Set(videoScrubState{active: true, frac: frac})
-						showControls()
+	scrubber.style = func() core.Style {
+		return core.Style{FlexGrow: 1, MinWidth: core.Pt(uiPt(64)), Height: core.Pt(uiPt(videoScrubBarHeight))}
+	}
+	scrubber.canStart = func() bool { return playState.Get().Duration > 0 }
+	scrubber.onHover = showControls
+	scrubber.onStart = showControls
+	scrubber.onMove = func(frac float64) {
+		if time.Since(lastScrubSeekAt) >= videoScrubSeekInterval {
+			lastScrubSeekAt = time.Now()
+			seekToFrac(frac, player.Fast)
+		}
+	}
+	scrubber.onCommit = func(frac float64, _ bool) { seekToFrac(frac, player.Exact) }
+	scrubber.onCancel = scheduleControlsHide
+	scrubber.rail = func() mediaScrubRailSpec {
+		st := playState.Get()
+		rail := mediaScrubRailSpec{ShowThumb: true, Roles: a.roles()}
+		if st.Duration > 0 {
+			rail.PlayedFrac = float32(float64(st.Position) / float64(st.Duration))
+			rail.BufferedFrac = float32(float64(p.Buffered()) / float64(st.Duration))
+		}
+		return rail
+	}
+	scrubber.overlay = func(box core.LayoutBox, previewFrac func() float64) core.Node {
+		return core.View{
+			TestID:        "video-scrub-preview",
+			PointerEvents: core.PointerEventsNone,
+			StyleFunc: func() core.Style {
+				bw := float32(box.Width())
+				const estBubbleW = float32(50)
+				centerX := float32(previewFrac()) * bw
+				left := min(max(centerX-estBubbleW/2, 0), max(bw-estBubbleW, 0))
+				st := a.mediaOverlaySurfaceStyle(uiPt(6))
+				st.Position = core.Absolute
+				st.Left = core.Pt(core.Points(left))
+				st.Bottom = core.Pt(uiPt(28))
+				st.MinWidth = core.Pt(core.Points(estBubbleW))
+				st.Padding = edgesXY(uiPt(7), uiPt(3))
+				st.AlignItems = core.AlignCenter
+				st.JustifyContent = core.JustifyCenter
+				return st
+			},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: func() string {
+						dur := playState.Get().Duration
+						return formatMediaDuration(time.Duration(float64(dur) * previewFrac()))
 					},
-					OnMove: func(e core.ResponderEvent) {
-						if !dragActive {
-							return
+					StyleFunc: func() core.Style {
+						return core.Style{
+							FontSize:    uiPt(11.5),
+							FontWeight:  core.FontWeightMedium,
+							FontVariant: core.FontTabularNums,
+							Color:       a.roles().Text,
 						}
-						dx := float32(e.Gesture.Delta.X)
-						frac := fracAtX(dragStartX + dx)
-						scrub.Set(videoScrubState{active: true, frac: frac})
-						if time.Since(lastScrubSeekAt) >= videoScrubSeekInterval {
-							lastScrubSeekAt = time.Now()
-							seekToFrac(frac, player.Fast)
-						}
-					},
-					OnRelease: func(e core.ResponderEvent) {
-						if !dragActive {
-							return
-						}
-						dragActive = false
-						dx := float32(e.Gesture.Delta.X)
-						frac := fracAtX(dragStartX + dx)
-						scrub.Set(videoScrubState{})
-						seekToFrac(frac, player.Exact)
-					},
-					OnTerminate: func(core.ResponderEvent) {
-						dragActive = false
-						scrub.Set(videoScrubState{})
-						scheduleControlsHide()
 					},
 				},
-				Style: core.Style{
-					Width:    core.Pct(100),
-					Height:   core.Pct(100),
-					Position: core.Relative,
-					Cursor:   core.CursorPointer,
-				},
-				Children: []core.Node{
-					core.Canvas{
-						Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)},
-						Draw: func(d *core.Drawing, size core.Size) {
-							st := playState.Get()
-							sc := scrub.Get()
-							hv := hover.Get()
-							var playedFrac float32
-							switch {
-							case sc.active:
-								playedFrac = float32(sc.frac)
-							case st.Duration > 0:
-								playedFrac = float32(float64(st.Position) / float64(st.Duration))
-							}
-							hoverFrac := float32(-1)
-							if hv.active && !sc.active {
-								hoverFrac = float32(hv.frac)
-							}
-							var bufferedFrac float32
-							if st.Duration > 0 {
-								bufferedFrac = float32(float64(p.Buffered()) / float64(st.Duration))
-							}
-							drawVideoScrubber(d, float32(size.Width), float32(size.Height), playedFrac, bufferedFrac, hoverFrac, sc.active, a.roles())
-						},
-					},
-					// Hover / drag timestamp preview bubble above the rail.
-					core.Show{
-						When: func() bool {
-							if playState.Get().Duration <= 0 || box.Width() <= 0 {
-								return false
-							}
-							return scrub.Get().active || hover.Get().active
-						},
-						Then: func(*core.Scope) core.Node {
-							previewFrac := func() float64 {
-								if sc := scrub.Get(); sc.active {
-									return sc.frac
-								}
-								return hover.Get().frac
-							}
-							return core.View{
-								TestID:        "video-scrub-preview",
-								PointerEvents: core.PointerEventsNone,
-								StyleFunc: func() core.Style {
-									bw := float32(box.Width())
-									const estBubbleW = float32(50)
-									centerX := float32(previewFrac()) * bw
-									left := min(max(centerX-estBubbleW/2, 0), max(bw-estBubbleW, 0))
-									st := a.mediaOverlaySurfaceStyle(uiPt(6))
-									st.Position = core.Absolute
-									st.Left = core.Pt(core.Points(left))
-									st.Bottom = core.Pt(uiPt(28))
-									st.MinWidth = core.Pt(core.Points(estBubbleW))
-									st.Padding = edgesXY(uiPt(7), uiPt(3))
-									st.AlignItems = core.AlignCenter
-									st.JustifyContent = core.JustifyCenter
-									return st
-								},
-								Children: []core.Node{
-									core.Text{
-										ContentFunc: func() string {
-											dur := playState.Get().Duration
-											return formatMediaDuration(time.Duration(float64(dur) * previewFrac()))
-										},
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:    uiPt(11.5),
-												FontWeight:  core.FontWeightMedium,
-												FontVariant: core.FontTabularNums,
-												Color:       a.roles().Text,
-											}
-										},
-									},
-								},
-							}
-						},
-					},
-				},
-			}
-		},
+			},
+		}
 	}
 
 	hudIconBtnStyle := func(disabled, active bool) core.Style {
 		p := a.roles()
-		st := core.Style{
-			Width:          core.Pt(uiPt(30)),
-			Height:         core.Pt(uiPt(30)),
-			FlexShrink:     core.NoShrink,
-			CornerRadius:   uiPt(6),
-			AlignItems:     core.AlignCenter,
-			JustifyContent: core.JustifyCenter,
-			Transition: core.Transition{
-				Duration:   120 * time.Millisecond,
-				Easing:     snappyCurve,
-				Properties: core.TransitionBackground,
-			},
-		}
+		st := mediaIconButtonStyle(30, 6)
+		st.FlexShrink = core.NoShrink
 		if active {
 			st.Background = p.Active
 		}
@@ -1257,33 +1143,22 @@ func (a *App) videoPlayerView(
 		return st
 	}
 
-	playToggle := core.View{
-		TestID: "video-play-toggle",
-		Role:   core.RoleButton,
-		LabelFunc: func() string {
-			st := playState.Get()
-			if st.Playing {
-				return locales.ModalVideoPause(cx)
-			}
-			if st.Ended {
-				return locales.ModalVideoReplay(cx)
-			}
-			return locales.AttachPlayVideoLabel(cx)
-		},
-		Tooltip: a.tooltipFunc(func() string {
-			st := playState.Get()
-			if st.Playing {
-				return locales.ModalVideoPause(cx)
-			}
-			if st.Ended {
-				return locales.ModalVideoReplay(cx)
-			}
-			return locales.AttachPlayVideoLabel(cx)
-		}),
-		OnPress: func(core.PressEvent) { togglePlayPause(false) },
-		StyleFunc: func() core.Style {
-			return hudIconBtnStyle(false, false)
-		},
+	playLabel := func() string {
+		st := playState.Get()
+		if st.Playing {
+			return locales.ModalVideoPause(cx)
+		}
+		if st.Ended {
+			return locales.ModalVideoReplay(cx)
+		}
+		return locales.AttachPlayVideoLabel(cx)
+	}
+	playToggle := base.Button{
+		TestID:    "video-play-toggle",
+		LabelFunc: playLabel,
+		Tooltip:   a.tooltipFunc(playLabel),
+		OnPress:   func(core.PressEvent) { togglePlayPause(false) },
+		StyleFunc: func() core.Style { return hudIconBtnStyle(false, false) },
 		Children: []core.Node{
 			core.Icon{
 				SVGFunc: func() *core.SVG {
@@ -1309,28 +1184,21 @@ func (a *App) videoPlayerView(
 		},
 	}
 
-	volumeTrigger := core.View{
-		TestID: "video-mute-toggle",
-		Role:   core.RoleButton,
-		LabelFunc: func() string {
-			if !hasAudio() {
-				return locales.ModalVideoNoAudio(cx)
-			}
-			if muted.Get() || volume.Get() <= 0.001 {
-				return locales.CallUnmute(cx)
-			}
-			return locales.CallMute(cx)
-		},
-		Tooltip: a.tooltipFunc(func() string {
-			if !hasAudio() {
-				return locales.ModalVideoNoAudio(cx)
-			}
-			if muted.Get() || volume.Get() <= 0.001 {
-				return locales.CallUnmute(cx)
-			}
-			return locales.CallMute(cx)
-		}),
-		OnPress: func(core.PressEvent) { toggleMute(false) },
+	volumeLabel := func() string {
+		if !hasAudio() {
+			return locales.ModalVideoNoAudio(cx)
+		}
+		if muted.Get() || volume.Get() <= 0.001 {
+			return locales.CallUnmute(cx)
+		}
+		return locales.CallMute(cx)
+	}
+	volumeTrigger := base.Button{
+		TestID:    "video-mute-toggle",
+		LabelFunc: volumeLabel,
+		Tooltip:   a.tooltipFunc(volumeLabel),
+		Disabled:  func() bool { return !hasAudio() },
+		OnPress:   func(core.PressEvent) { toggleMute(false) },
 		StyleFunc: func() core.Style {
 			return hudIconBtnStyle(!hasAudio(), volumeOpen.Get() && hasAudio())
 		},
@@ -1663,7 +1531,7 @@ func (a *App) videoPlayerView(
 						ContentFunc: func() string {
 							st := playState.Get()
 							pos := st.Position
-							if sc := scrub.Get(); sc.active && st.Duration > 0 {
+							if sc := scrubber.drag.Get(); sc.active && st.Duration > 0 {
 								pos = time.Duration(float64(st.Duration) * sc.frac)
 							}
 							return formatMediaDuration(pos)
@@ -1721,16 +1589,4 @@ func (a *App) videoPlayerView(
 		},
 		Children: []core.Node{surface},
 	}
-}
-
-func drawVideoScrubber(d *core.Drawing, w, h, playedFrac, bufferedFrac, hoverFrac float32, scrubbing bool, pr theme.Roles) {
-	drawMediaScrubRail(d, w, h, mediaScrubRailSpec{
-		PlayedFrac:   playedFrac,
-		BufferedFrac: bufferedFrac,
-		HoverFrac:    hoverFrac,
-		Scrubbing:    scrubbing,
-		ShowThumb:    true,
-		SurfaceBG:    pr.Popover,
-		Roles:        pr,
-	})
 }
