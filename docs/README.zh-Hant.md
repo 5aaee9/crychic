@@ -22,23 +22,23 @@
 
 <div align="center">
 
-[![Flatpak](https://img.shields.io/badge/Flatpak-454c5a?style=for-the-badge&logo=flatpak&logoColor=white)](install/flatpak.zh-Hant.md)
-[![AppImage](https://img.shields.io/badge/AppImage-454c5a?style=for-the-badge&logo=linux&logoColor=white)](install/linux.zh-Hant.md)
-[![macOS](https://img.shields.io/badge/macOS-454c5a?style=for-the-badge&logo=apple&logoColor=white)](install/macos.zh-Hant.md)
-[![Windows](https://img.shields.io/badge/Windows-454c5a?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6bTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6bTEyLjYgMEgyNFYyNEgxMi42eiIvPjwvc3ZnPg%3D%3D)](install/windows.zh-Hant.md)
-[![Android](https://img.shields.io/badge/Android-454c5a?style=for-the-badge&logo=android&logoColor=white)](install/android.zh-Hant.md)
-[![iOS](https://img.shields.io/badge/iOS-454c5a?style=for-the-badge&logo=apple&logoColor=white)](install/ios.zh-Hant.md)
+[![Flatpak](https://img.shields.io/badge/Flatpak-454c5a?style=for-the-badge&logo=flatpak&logoColor=white)](https://crychic.moe/zh-hant/download/?method=flatpak)
+[![AppImage](https://img.shields.io/badge/AppImage-454c5a?style=for-the-badge&logo=linux&logoColor=white)](https://crychic.moe/zh-hant/download/?method=appimage)
+[![macOS](https://img.shields.io/badge/macOS-454c5a?style=for-the-badge&logo=apple&logoColor=white)](https://crychic.moe/zh-hant/download/?method=dmg)
+[![Windows](https://img.shields.io/badge/Windows-454c5a?style=for-the-badge&logo=data:image/svg%2Bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI%2BPHBhdGggZmlsbD0id2hpdGUiIGQ9Ik0wIDBoMTEuNHYxMS40SDB6bTEyLjYgMEgyNHYxMS40SDEyLjZ6TTAgMTIuNmgxMS40VjI0SDB6bTEyLjYgMEgyNFYyNEgxMi42eiIvPjwvc3ZnPg%3D%3D)](https://crychic.moe/zh-hant/download/?method=setup)
+[![Android](https://img.shields.io/badge/Android-454c5a?style=for-the-badge&logo=android&logoColor=white)](https://crychic.moe/zh-hant/download/?method=fdroid)
+[![iOS](https://img.shields.io/badge/iOS-454c5a?style=for-the-badge&logo=apple&logoColor=white)](https://crychic.moe/zh-hant/download/?method=altstore)
 
-[![Nix](https://img.shields.io/badge/Nix-5277C3?style=flat-square&logo=nixos&logoColor=white)](install/nixos.zh-Hant.md)
-[![Debian](https://img.shields.io/badge/Debian-A81D33?style=flat-square&logo=debian&logoColor=white)](install/debian.zh-Hant.md)
-[![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=flat-square&logo=ubuntu&logoColor=white)](install/debian.zh-Hant.md)
-[![Arch Linux](https://img.shields.io/badge/Arch_Linux-1793D1?style=flat-square&logo=archlinux&logoColor=white)](install/arch.zh-Hant.md)
-[![Fedora](https://img.shields.io/badge/Fedora-51A2DA?style=flat-square&logo=fedora&logoColor=white)](install/rpm.zh-Hant.md)
-[![RHEL](https://img.shields.io/badge/RHEL-EE0000?style=flat-square&logo=redhat&logoColor=white)](install/rpm.zh-Hant.md)
-[![openSUSE](https://img.shields.io/badge/openSUSE-73BA25?style=flat-square&logo=opensuse&logoColor=white)](install/rpm.zh-Hant.md)
-[![Gentoo](https://img.shields.io/badge/Gentoo-54487A?style=flat-square&logo=gentoo&logoColor=white)](install/gentoo.zh-Hant.md)
-[![Void Linux](https://img.shields.io/badge/Void_Linux-478061?style=flat-square&logo=voidlinux&logoColor=white)](install/void.zh-Hant.md)
-[![Slackware](https://img.shields.io/badge/Slackware-454c5a?style=flat-square&logo=slackware&logoColor=white)](install/slackware.zh-Hant.md)
+[![Nix](https://img.shields.io/badge/Nix-5277C3?style=flat-square&logo=nixos&logoColor=white)](https://crychic.moe/zh-hant/download/?method=nixos)
+[![Debian](https://img.shields.io/badge/Debian-A81D33?style=flat-square&logo=debian&logoColor=white)](https://crychic.moe/zh-hant/download/?method=debian)
+[![Ubuntu](https://img.shields.io/badge/Ubuntu-E95420?style=flat-square&logo=ubuntu&logoColor=white)](https://crychic.moe/zh-hant/download/?method=debian)
+[![Arch Linux](https://img.shields.io/badge/Arch_Linux-1793D1?style=flat-square&logo=archlinux&logoColor=white)](https://crychic.moe/zh-hant/download/?method=arch)
+[![Fedora](https://img.shields.io/badge/Fedora-51A2DA?style=flat-square&logo=fedora&logoColor=white)](https://crychic.moe/zh-hant/download/?method=rpm-dnf)
+[![RHEL](https://img.shields.io/badge/RHEL-EE0000?style=flat-square&logo=redhat&logoColor=white)](https://crychic.moe/zh-hant/download/?method=rpm-dnf)
+[![openSUSE](https://img.shields.io/badge/openSUSE-73BA25?style=flat-square&logo=opensuse&logoColor=white)](https://crychic.moe/zh-hant/download/?method=rpm-zypper)
+[![Gentoo](https://img.shields.io/badge/Gentoo-54487A?style=flat-square&logo=gentoo&logoColor=white)](https://crychic.moe/zh-hant/download/?method=gentoo)
+[![Void Linux](https://img.shields.io/badge/Void_Linux-478061?style=flat-square&logo=voidlinux&logoColor=white)](https://crychic.moe/zh-hant/download/?method=void)
+[![Slackware](https://img.shields.io/badge/Slackware-454c5a?style=flat-square&logo=slackware&logoColor=white)](https://crychic.moe/zh-hant/download/?method=slackware)
 
 </div>
 
