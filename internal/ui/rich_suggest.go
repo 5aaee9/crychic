@@ -46,7 +46,12 @@ func (a *App) composerRichSuggest(
 
 	var suggest *core.Suggest
 	var accepted composerSuggestItem
+	var hasAccepted bool
 	suggest = core.NewSuggest(cx, core.SuggestOptions{OnAccept: func(from, to int, _ string) {
+		if !hasAccepted {
+			return
+		}
+		hasAccepted = false
 		applyRichSuggestItem(handle.editorRef.Session(), suggest.Trigger(), from, to, accepted)
 	}})
 	handle.suggest = &richeditor.SuggestBinding{Suggest: suggest, Keys: keys}
@@ -74,11 +79,21 @@ func (a *App) composerRichSuggest(
 		TabBehavior: base.SuggestTabCycle,
 		OnAccept: func(it base.SuggestItem, index int) string {
 			// Accept closes the query, which empties items, before it edits.
-			accepted = items.GetUntracked()[index]
+			cur := items.GetUntracked()
+			if index < 0 || index >= len(cur) {
+				hasAccepted = false
+				return ""
+			}
+			accepted = cur[index]
+			hasAccepted = true
 			return it.Text()
 		},
 		RenderItem: func(_ base.SuggestItem, index int) core.Node {
-			return a.composerSuggestRow(items.Get()[index])
+			cur := items.Get()
+			if index < 0 || index >= len(cur) {
+				return core.Group{}
+			}
+			return a.composerSuggestRow(cur[index])
 		},
 		Placement: core.PlaceTop,
 		Align:     core.AlignStart,
