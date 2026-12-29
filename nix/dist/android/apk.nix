@@ -14,6 +14,16 @@
 
 let
   nsgo = crychic-unwrapped.nsgo.override { androidRuntime = android-runtime; };
+  ndk = "${crychic-ffmpeg.stdenv.cc.cc}/toolchain";
+  # Android supplies zlib. The APK carries the other codec libraries.
+  codecs = lib.filter (dep: dep.pname != "zlib") crychic-ffmpeg.libraries;
+  installLicenses = buildPackages.callPackage ../../pkgs/crychic-ffmpeg/licenses.nix { };
+  nativeLicenses = buildPackages.runCommand "crychic-android-licenses" { } ''
+    cd ${buildPackages.srcOnly crychic-ffmpeg}
+    ${installLicenses crychic-ffmpeg codecs}
+    install -Dm644 ${crychic-tinyasr.src}/LICENSE $out/share/licenses/crychic-tinyasr/LICENSE
+    install -Dm644 ${ndk}/NOTICE $out/share/licenses/libc++/NOTICE
+  '';
 in
 # Unsigned: the signing key never enters a derivation.
 stdenvNoCC.mkDerivation (finalAttrs: {
@@ -34,7 +44,15 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   buildCommand = ''
     mkdir -p payload "$out"
     ln -s ${lib.getExe finalAttrs.passthru.unwrapped} payload/crychic
-    ln -s ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt payload/
+    (
+      cat ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt
+      cd ${nativeLicenses}/share/licenses
+      for file in */* */*/*; do
+        [[ -f $file ]] || continue
+        printf '\n%s\n\n' "$file"
+        cat "$file"
+      done
+    ) > payload/THIRD_PARTY_NOTICES.txt
 
     # FFmpeg and the libraries it links, which an APK holds as lib*.so in one
     # directory: versioned names lose their version, zlib is the system's.
@@ -45,11 +63,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
             (lib.getLib crychic-ffmpeg)
             (lib.getLib crychic-tinyasr)
           ]
-          ++ crychic-ffmpeg.libraries
+          ++ codecs
         )
         # OpenH264 links the NDK's C++ runtime, which an app carries itself.
         ++ [
-          "${crychic-ffmpeg.stdenv.cc.cc}/toolchain/sysroot/usr/lib/${stdenvNoCC.hostPlatform.parsed.cpu.name}-linux-android"
+          "${ndk}/sysroot/usr/lib/${stdenvNoCC.hostPlatform.parsed.cpu.name}-linux-android"
         ]
       )
     })
