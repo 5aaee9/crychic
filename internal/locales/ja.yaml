@@ -1752,8 +1752,12 @@ roomSettingsRemovedAlias: "{alias} を削除しました"
 roomSettingsAddAliasFailed: "アドレスを追加できませんでした：{err}"
 roomSettingsAddedAlias: "{alias} を追加しました"
 roomSettingsAdd: 追加
-roomSettingsConfirmUpgrade: "確認（v{version}）"
 roomSettingsUpgradeTo: "v{version} にアップグレード"
+roomSettingsUpgradeRoomTitle: "ルームを v{version} にアップグレードしますか？"
+roomSettingsUpgradeSpaceTitle: "スペースを v{version} にアップグレードしますか？"
+roomSettingsUpgradeRoomWarning: "バージョン {version} の新しいルームを作成し、現在のルームを完全に閉じます。この操作は取り消せません。"
+roomSettingsUpgradeSpaceWarning: "バージョン {version} の新しいスペースを作成し、現在のスペースを完全に閉じます。この操作は取り消せません。"
+roomSettingsUpgradeConfirm: アップグレード
 roomSettingsUpgradeFailed: "ルームをアップグレードできませんでした：{err}"
 roomSettingsUpgradedTo: "バージョン {version} にアップグレードしました"
 

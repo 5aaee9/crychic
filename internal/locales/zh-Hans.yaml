@@ -1742,8 +1742,12 @@ roomSettingsRemovedAlias: "已移除 {alias}"
 roomSettingsAddAliasFailed: "无法添加地址：{err}"
 roomSettingsAddedAlias: "已添加 {alias}"
 roomSettingsAdd: 添加
-roomSettingsConfirmUpgrade: "确认升级到 v{version}"
 roomSettingsUpgradeTo: "升级到 v{version}"
+roomSettingsUpgradeRoomTitle: "将房间升级到 v{version}？"
+roomSettingsUpgradeSpaceTitle: "将空间升级到 v{version}？"
+roomSettingsUpgradeRoomWarning: "这会创建一个版本为 {version} 的新房间，并永久关闭当前房间。此操作无法撤销。"
+roomSettingsUpgradeSpaceWarning: "这会创建一个版本为 {version} 的新空间，并永久关闭当前空间。此操作无法撤销。"
+roomSettingsUpgradeConfirm: 升级
 roomSettingsUpgradeFailed: "无法升级房间：{err}"
 roomSettingsUpgradedTo: "已升级到版本 {version}"
 

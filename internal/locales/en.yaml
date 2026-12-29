@@ -1973,8 +1973,12 @@ roomSettingsRemovedAlias: "Removed {alias}"
 roomSettingsAddAliasFailed: "Could not add address: {err}"
 roomSettingsAddedAlias: "Added {alias}"
 roomSettingsAdd: Add
-roomSettingsConfirmUpgrade: "Confirm v{version}"
 roomSettingsUpgradeTo: "Upgrade to v{version}"
+roomSettingsUpgradeRoomTitle: "Upgrade Room to v{version}?"
+roomSettingsUpgradeSpaceTitle: "Upgrade Space to v{version}?"
+roomSettingsUpgradeRoomWarning: "This creates a new room on version {version} and permanently closes this room. This cannot be undone."
+roomSettingsUpgradeSpaceWarning: "This creates a new space on version {version} and permanently closes this space. This cannot be undone."
+roomSettingsUpgradeConfirm: Upgrade
 roomSettingsUpgradeFailed: "Could not upgrade room: {err}"
 roomSettingsUpgradedTo: "Upgraded to version {version}"
 

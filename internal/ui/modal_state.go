@@ -57,6 +57,7 @@ type modalState struct {
 	forwardTarget       *core.Signal[*forwardRequest]
 	incomingShareTarget *core.Signal[*incomingShareRequest]
 	leaveRoomTarget     *core.Signal[id.RoomID]
+	roomUpgradeTarget   *core.Signal[*roomUpgradeRequest]
 	forgetRoomTarget    *core.Signal[id.RoomID]
 	// removeSpaceChildTarget is the room the Remove from Space dialog asks about.
 	removeSpaceChildTarget *core.Signal[spaceChildRemoval]
@@ -132,6 +133,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.forwardTarget = core.NewSignal[*forwardRequest](cx, nil)
 	a.incomingShareTarget = core.NewSignal[*incomingShareRequest](cx, nil)
 	a.leaveRoomTarget = core.NewSignal[id.RoomID](cx, "")
+	a.roomUpgradeTarget = core.NewSignal[*roomUpgradeRequest](cx, nil)
 	a.forgetRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.removeSpaceChildTarget = core.NewSignal(cx, spaceChildRemoval{})
 	a.sendLaterTarget = core.NewSignal[*sendLaterRequest](cx, nil)
@@ -218,6 +220,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.roomAccountDataSourceDialog(cx),
 		a.pinnedMessagesDialog(cx),
 		a.leaveRoomDialog(cx),
+		a.roomUpgradeDialog(cx),
 		a.forgetRoomDialog(cx),
 		a.removeSpaceChildDialog(cx),
 		a.blockInviterDialog(cx),
