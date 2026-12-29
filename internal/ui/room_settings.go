@@ -51,6 +51,7 @@ type roomSettingsSections struct {
 	caps            matrix.RoomSettingsCaps
 	editRows        []core.Node
 	joinRuleRow     core.Node
+	joinRuleLabel   func() string
 	guestAccessRow  core.Node
 	directoryRow    core.Node
 	aliasAddRow     core.Node
@@ -63,6 +64,9 @@ type roomSettingsTestHooks struct {
 	caps               func(id.RoomID) matrix.RoomSettingsCaps
 	setRoomName        func(ctx context.Context, roomID id.RoomID, name string) error
 	setRoomTopic       func(ctx context.Context, roomID id.RoomID, topic string) error
+	setRoomBanner      func(id.RoomID, core.File) (id.ContentURIString, error)
+	clearRoomBanner    func(id.RoomID) error
+	setJoinRule        func(id.RoomID, event.JoinRule) error
 	getPowerLevels     func(id.RoomID) matrix.RoomPowerLevelsSnapshot
 	updatePowerLevels  func(ctx context.Context, roomID id.RoomID, patch matrix.RoomPowerLevelsPatch) error
 	setPolicyServer    func(ctx context.Context, roomID id.RoomID, server string) (matrix.RoomPolicyServer, error)
@@ -99,6 +103,7 @@ func (a *App) buildRoomSettingsSections(
 	cx *core.Scope,
 	d *matrix.RoomDetails,
 	privateChat bool,
+	banner *core.LinkedSignal[id.ContentURIString],
 	refreshDetails func(),
 ) roomSettingsSections {
 	if d == nil || (a.matrix == nil && a.roomSettingsHooks == nil) {
@@ -133,7 +138,7 @@ func (a *App) buildRoomSettingsSections(
 	savingTopic := core.NewSignal(cx, false)
 	hasAvatar := core.NewSignal(cx, d.AvatarMXC != "")
 	uploadingAvatar := core.NewSignal(cx, false)
-	hasBanner := core.NewSignal(cx, d.BannerMXC != "")
+	hasBanner := func() bool { return banner.Get() != "" }
 	uploadingBanner := core.NewSignal(cx, false)
 
 	initialJoinRule := event.JoinRuleInvite
@@ -307,6 +312,12 @@ func (a *App) buildRoomSettingsSections(
 		})
 	}
 
+	hooks := a.roomSettingsHooks
+	bannerSaved := func(mxc id.ContentURIString, message string) {
+		d.BannerMXC = mxc
+		banner.Set(mxc)
+		a.showToast(message)
+	}
 	pickBanner := func() {
 		if uploadingBanner.Get() || a.matrix == nil {
 			return
@@ -320,13 +331,14 @@ func (a *App) buildRoomSettingsSections(
 				Busy: uploadingBanner,
 				Work: func(ctx context.Context, svc *matrix.Service) (id.ContentURIString, error) {
 					defer removePickedFile(f)
+					if hooks != nil && hooks.setRoomBanner != nil {
+						return hooks.setRoomBanner(rid, f)
+					}
 					return svc.SetRoomBanner(ctx, rid, f.Path, f.Name, f.MIME)
 				},
 				ErrToast: locales.RoomSettingsBannerUpdateFailed,
 				OnOK: func(mxc id.ContentURIString) {
-					hasBanner.Set(true)
-					d.BannerMXC = mxc
-					notifyAndRefresh(locales.RoomSettingsBannerUpdated(cx))
+					bannerSaved(mxc, locales.RoomSettingsBannerUpdated(cx))
 				},
 			})
 		})
@@ -335,13 +347,16 @@ func (a *App) buildRoomSettingsSections(
 
 	clearBanner := func() {
 		a.runMatrixOp(cx, matrixOp{
-			Busy:     uploadingBanner,
-			Work:     func(ctx context.Context, svc *matrix.Service) error { return svc.ClearRoomBanner(ctx, rid) },
+			Busy: uploadingBanner,
+			Work: func(ctx context.Context, svc *matrix.Service) error {
+				if hooks != nil && hooks.clearRoomBanner != nil {
+					return hooks.clearRoomBanner(rid)
+				}
+				return svc.ClearRoomBanner(ctx, rid)
+			},
 			ErrToast: locales.RoomSettingsBannerRemoveFailed,
 			OnOK: func() {
-				hasBanner.Set(false)
-				d.BannerMXC = ""
-				notifyAndRefresh(locales.RoomSettingsBannerRemoved(cx))
+				bannerSaved("", locales.RoomSettingsBannerRemoved(cx))
 			},
 		})
 	}
@@ -390,7 +405,7 @@ func (a *App) buildRoomSettingsSections(
 			cx,
 			func() string { return locales.SettingsBanner(cx) },
 			func() string { return locales.RoomSettingsBannerSubtitle(cx) },
-			a.bannerRowControls(cx, hasBanner.Get, uploadingBanner.Get, pickBanner, clearBanner),
+			a.bannerRowControls(cx, hasBanner, uploadingBanner.Get, pickBanner, clearBanner),
 			nil,
 		))
 	}
@@ -521,6 +536,9 @@ func (a *App) buildRoomSettingsSections(
 					a.runMatrixOp(cx, matrixOp{
 						Busy: savingRule,
 						Work: func(ctx context.Context, svc *matrix.Service) error {
+							if hooks != nil && hooks.setJoinRule != nil {
+								return hooks.setJoinRule(rid, choice.rule)
+							}
 							return svc.SetRoomJoinRule(ctx, rid, choice.rule)
 						},
 						ErrToast: locales.RoomSettingsJoinRuleFailed,
@@ -533,6 +551,7 @@ func (a *App) buildRoomSettingsSections(
 				},
 			})
 		}
+		res.joinRuleLabel = func() string { return formatJoinRuleLabel(locales.For(cx), joinRule.Get()) }
 		res.joinRuleRow = core.View{
 			Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(12)), Gap: uiPt(8)},
 			Children: []core.Node{

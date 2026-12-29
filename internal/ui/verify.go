@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"slices"
 	"strconv"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -128,9 +129,11 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 		}}
 	}
 
-	return core.Dynamic(func(cx *core.Scope) core.Node {
-		switch phase.Get() {
-		case state.VerificationIncoming:
+	showPhase := func(p state.VerificationPhase, step func(*core.Scope) core.Node) core.Node {
+		return core.Show{When: func() bool { return phase.Get() == p }, Then: step}
+	}
+	return core.Group{
+		showPhase(state.VerificationIncoming, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, func() string { return locales.VerifyRequestTitle(cx) }, headingSize,
 				perPeer(cx, locales.VerifyUserRequestDesc, locales.VerifyRequestDesc),
 				nil,
@@ -139,7 +142,8 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				}),
 				a.adwCompactButton(cx, func() string { return locales.VerifyDecline(cx) }, adwButtonFlat, cancel(false)),
 			)
-		case state.VerificationWaiting:
+		}),
+		showPhase(state.VerificationWaiting, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, waitingTitle(cx), headingSize,
 				func() string {
 					v := verification.Get()
@@ -157,17 +161,25 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				a.verificationSpinner(),
 				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)),
 			)
-		case state.VerificationShowQR:
+		}),
+		showPhase(state.VerificationShowQR, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, func() string { return locales.VerifyScanTitle(cx) }, headingSize,
 				perPeer(cx, locales.VerifyUserScanDesc, locales.VerifyScanDesc),
-				a.qrCodeView(cx, verification.GetUntracked().QRCode, func() string { return locales.VerifyQRLabel(cx) }, uiPt(240), nil),
+				core.Each(
+					func() [][]byte { return [][]byte{verification.Get().QRCode} },
+					func(data []byte) string { return string(data) },
+					func(cx *core.Scope, data func() []byte, _ func() int) core.Node {
+						return a.qrCodeView(cx, core.Untracked(cx, data), func() string { return locales.VerifyQRLabel(cx) }, uiPt(240), nil)
+					},
+				),
 				core.Show{When: canScan, Then: func(cx *core.Scope) core.Node {
 					return a.adwCompactButton(cx, func() string { return locales.VerifyScanOtherTitle(cx) }, adwButtonRegular, scan)
 				}},
 				emojiInstead(cx),
 				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)),
 			)
-		case state.VerificationScanQR:
+		}),
+		showPhase(state.VerificationScanQR, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, func() string { return locales.VerifyScanOtherTitle(cx) }, headingSize,
 				perPeer(cx, locales.VerifyUserScanOtherDesc, locales.VerifyScanOtherDesc),
 				nil,
@@ -177,13 +189,15 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				emojiInstead(cx),
 				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)),
 			)
-		case state.VerificationScanned:
+		}),
+		showPhase(state.VerificationScanned, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, waitingTitle(cx), headingSize,
 				perPeer(cx, locales.VerifyUserScannedDesc, locales.VerifyScannedDesc),
 				a.verificationSpinner(),
 				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)),
 			)
-		case state.VerificationConfirmScan:
+		}),
+		showPhase(state.VerificationConfirmScan, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, func() string { return locales.VerifyConfirmScanTitle(cx) }, headingSize,
 				perPeer(cx, locales.VerifyUserConfirmScanDesc, locales.VerifyConfirmScanDesc),
 				nil,
@@ -192,7 +206,8 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				}),
 				a.adwCompactButton(cx, func() string { return locales.CommonNo(cx) }, adwButtonFlat, cancel(true)),
 			)
-		case state.VerificationCompare:
+		}),
+		showPhase(state.VerificationCompare, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, func() string { return locales.VerifyCompareTitle(cx) }, headingSize,
 				func() string {
 					if len(verification.Get().Emojis) == 0 {
@@ -206,13 +221,15 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				}),
 				a.adwCompactButton(cx, func() string { return locales.VerifyTheyDontMatch(cx) }, adwButtonFlat, cancel(true)),
 			)
-		case state.VerificationConfirmed:
+		}),
+		showPhase(state.VerificationConfirmed, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, waitingTitle(cx), headingSize,
 				perPeer(cx, locales.VerifyUserConfirmMatchDesc, locales.VerifyConfirmMatchDesc),
 				a.verificationSpinner(),
 				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)),
 			)
-		case state.VerificationFinishing:
+		}),
+		showPhase(state.VerificationFinishing, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, func() string { return locales.VerifyGettingKeysTitle(cx) }, headingSize,
 				func() string {
 					if verification.Get().DeviceID == "" {
@@ -222,21 +239,22 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 				},
 				a.verificationSpinner(),
 			)
-		case state.VerificationCancelled:
+		}),
+		showPhase(state.VerificationCancelled, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, func() string { return locales.VerifyCancelledTitle(cx) }, headingSize,
 				func() string { return formatVerificationCancelReason(locales.For(cx), verification.Get().CancelKind) },
 				nil,
 				a.adwPillButton(cx, dismissLabel, adwButtonRegular, dismiss),
 			)
-		case state.VerificationVerified:
+		}),
+		showPhase(state.VerificationVerified, func(cx *core.Scope) core.Node {
 			return a.verificationStep(cx, func() string { return locales.VerifyUserDoneTitle(cx) }, headingSize,
 				func() string { return locales.VerifyUserDoneDesc(cx, userName()) },
 				nil,
 				a.adwPillButton(cx, dismissLabel, adwButtonSuggested, dismiss),
 			)
-		}
-		return core.View{}
-	})
+		}),
+	}
 }
 
 // verificationStep lays out one verification step: heading, optional body and
@@ -283,32 +301,49 @@ func (a *App) verificationSpinner() core.Node {
 // sasView shows the short authentication string: emoji with their names, or
 // three numbers when the other device does not support emoji.
 func (a *App) sasView(cx *core.Scope, verification *core.Memo[state.Verification]) core.Node {
-	v := verification.GetUntracked()
-	cells := make([]core.Node, 0, max(len(v.Emojis), len(v.Decimals)))
-	for _, e := range v.Emojis {
-		specName := e.Description
-		cells = append(cells, core.View{
+	type position struct {
+		index int
+		emoji bool
+	}
+	type sasCell struct {
+		slot              position
+		text, description string
+	}
+	cells := core.NewMemoFunc(cx, func() []sasCell {
+		v := verification.Get()
+		if len(v.Emojis) > 0 {
+			out := make([]sasCell, len(v.Emojis))
+			for i, e := range v.Emojis {
+				out[i] = sasCell{slot: position{index: i, emoji: true}, text: e.Emoji, description: e.Description}
+			}
+			return out
+		}
+		out := make([]sasCell, len(v.Decimals))
+		for i, d := range v.Decimals {
+			out[i] = sasCell{slot: position{index: i}, text: strconv.Itoa(d)}
+		}
+		return out
+	}, slices.Equal)
+	cell := func(cx *core.Scope, item func() sasCell, _ func() int) core.Node {
+		text := func() string { return item().text }
+		if !core.Untracked(cx, item).slot.emoji {
+			return core.Text{
+				ContentFunc: text,
+				StyleFunc: func() core.Style {
+					return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(28), FontWeight: core.FontWeightBold, Color: theme.ColorText}
+				},
+			}
+		}
+		return core.View{
 			Style: core.Style{Width: core.Pt(uiPt(76)), AlignItems: core.AlignCenter, Gap: uiPt(4)},
 			Children: []core.Node{
-				core.Text{Content: e.Emoji, Style: core.Style{FontSize: uiPt(36)}},
+				core.Text{ContentFunc: text, Style: core.Style{FontSize: uiPt(36)}},
 				core.Text{
-					ContentFunc: func() string {
-						return formatSASEmojiName(locales.For(cx), specName)
-					},
-					MaxLines: 2,
-					Style:    core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, TextAlign: core.TextAlignCenter},
+					ContentFunc: func() string { return formatSASEmojiName(locales.For(cx), item().description) },
+					MaxLines:    2,
+					Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, TextAlign: core.TextAlignCenter},
 				},
 			},
-		})
-	}
-	if len(v.Emojis) == 0 {
-		for _, d := range v.Decimals {
-			cells = append(cells, core.Text{
-				Content: strconv.Itoa(d),
-				StyleFunc: func() core.Style {
-					return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(28), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-				},
-			})
 		}
 	}
 	return core.View{
@@ -318,7 +353,7 @@ func (a *App) sasView(cx *core.Scope, verification *core.Memo[state.Verification
 			JustifyContent: core.JustifyCenter,
 			Gap:            uiPt(12),
 		},
-		Children: cells,
+		Children: []core.Node{core.Each(cells.Get, func(c sasCell) position { return c.slot }, cell)},
 	}
 }
 
@@ -399,86 +434,101 @@ func (a *App) verifyDeviceStep(
 		}
 	}
 
+	setup := func(cx *core.Scope) core.Node {
+		return a.recoverySetupPanel(cx, recoverySetupSpec{
+			Intro: recoveryIntro{
+				Title:       func() string { return locales.RecoverySetUpTitle(cx) },
+				Description: func() string { return locales.RecoverySetUpDesc(cx) },
+				Action:      func() string { return locales.RecoverySetUpAction(cx) },
+			},
+			NewPlan:     a.authResetEncryptionPlan,
+			HeadingSize: uiPt(24),
+			ErrMsg:      errMsg,
+			CancelLabel: exitLabel,
+			OnCancel:    logOut,
+		})
+	}
+	reset := func(cx *core.Scope) core.Node {
+		back := func() {
+			errMsg.Set("")
+			mode.Set(verifyChoose)
+		}
+		return a.recoverySetupPanel(cx, recoverySetupSpec{
+			Intro: recoveryIntro{
+				Title:       func() string { return locales.RecoveryResetTitle(cx) },
+				Description: func() string { return locales.RecoveryResetDesc(cx) },
+				Action:      func() string { return locales.RecoveryResetAction(cx) },
+				Destructive: true,
+			},
+			NewPlan:     a.authResetEncryptionPlan,
+			HeadingSize: uiPt(24),
+			ErrMsg:      errMsg,
+			CancelLabel: func() string { return locales.CommonCancel(cx) },
+			OnCancel:    back,
+		})
+	}
+	enterRecoveryKey := func(cx *core.Scope) core.Node {
+		return a.verificationStep(cx, func() string { return locales.VerifyEnterRecoveryTitle(cx) }, uiPt(24),
+			func() string { return locales.VerifyEnterRecoveryDesc(cx) },
+			a.adwBoxedList(cx,
+				a.adwEntryRowFunc(cx, func() string { return locales.VerifyRecoveryKeyLabel(cx) }, func() string { return "EsT..." }, recoveryKey, false, submitRecoveryKey),
+			),
+			a.adwPillButtonBusy(cx, func() string { return locales.VerifyAction(cx) }, adwButtonSuggested, busy.Get, submitRecoveryKey),
+		)
+	}
+	choose := func(cx *core.Scope) core.Node {
+		devices := core.View{Children: []core.Node{
+			a.adwActionRowFunc(cx, func() string { return locales.VerifyUseAnotherDevice(cx) },
+				func() string { return locales.VerifyUseAnotherDeviceDesc(cx) },
+				chevron(busy.Get), startSelfVerification),
+			core.Show{
+				When: func() bool { return enc.Get().recoveryKey },
+				Then: func(cx *core.Scope) core.Node {
+					return core.Group{
+						a.adwHairline(),
+						a.adwActionRowFunc(cx, func() string { return locales.VerifyUseRecoveryKey(cx) },
+							func() string { return locales.VerifyUseRecoveryKeyDesc(cx) },
+							chevron(func() bool { return false }), func() {
+								errMsg.Set("")
+								mode.Set(verifyRecoveryKey)
+							}),
+					}
+				},
+			},
+		}}
+		resetRow := a.adwActionRowFunc(cx, func() string { return locales.VerifyResetEncryption(cx) },
+			func() string { return locales.VerifyResetEncryptionDesc(cx) },
+			chevron(func() bool { return false }), func() {
+				errMsg.Set("")
+				mode.Set(verifyReset)
+			})
+		return a.verificationStep(cx, func() string { return locales.VerifyThisDeviceTitle(cx) }, uiPt(24),
+			func() string { return locales.VerifyThisDeviceDesc(cx) },
+			a.adwBoxedList(cx, devices, resetRow),
+			a.adwCompactButtonBusy(cx, exitLabel, adwButtonFlat, nil, a.loggingOut.Get, logOut),
+		)
+	}
+	selectMode := func(cx *core.Scope) core.Node {
+		return core.Group{
+			core.Show{When: func() bool { return mode.Get() == verifyChoose }, Then: choose},
+			core.Show{When: func() bool { return mode.Get() == verifyRecoveryKey }, Then: enterRecoveryKey},
+			core.Show{When: func() bool { return mode.Get() == verifyReset }, Then: reset},
+		}
+	}
+
 	return core.Show{
 		When: func() bool { return verification.Get().Phase != state.VerificationIdle },
 		Then: func(cx *core.Scope) core.Node {
 			return a.verificationPanelFor(cx, a.authService, verification, func() string { return locales.CommonBack(cx) }, uiPt(24), errMsg)
 		},
 		Else: func(cx *core.Scope) core.Node {
-			return core.Dynamic(func(cx *core.Scope) core.Node {
-				e := enc.Get()
-				switch {
-				case !e.checked:
-					return a.verificationSpinner()
-				case !e.crossSigning:
-					return a.recoverySetupPanel(cx, recoverySetupSpec{
-						Intro: recoveryIntro{
-							Title:       func() string { return locales.RecoverySetUpTitle(cx) },
-							Description: func() string { return locales.RecoverySetUpDesc(cx) },
-							Action:      func() string { return locales.RecoverySetUpAction(cx) },
-						},
-						NewPlan:     a.authResetEncryptionPlan,
-						HeadingSize: uiPt(24),
-						ErrMsg:      errMsg,
-						CancelLabel: exitLabel,
-						OnCancel:    logOut,
-					})
-				}
-				return core.Dynamic(func(cx *core.Scope) core.Node {
-					switch mode.Get() {
-					case verifyReset:
-						back := func() {
-							errMsg.Set("")
-							mode.Set(verifyChoose)
-						}
-						return a.recoverySetupPanel(cx, recoverySetupSpec{
-							Intro: recoveryIntro{
-								Title:       func() string { return locales.RecoveryResetTitle(cx) },
-								Description: func() string { return locales.RecoveryResetDesc(cx) },
-								Action:      func() string { return locales.RecoveryResetAction(cx) },
-								Destructive: true,
-							},
-							NewPlan:     a.authResetEncryptionPlan,
-							HeadingSize: uiPt(24),
-							ErrMsg:      errMsg,
-							CancelLabel: func() string { return locales.CommonCancel(cx) },
-							OnCancel:    back,
-						})
-					case verifyRecoveryKey:
-						return a.verificationStep(cx, func() string { return locales.VerifyEnterRecoveryTitle(cx) }, uiPt(24),
-							func() string { return locales.VerifyEnterRecoveryDesc(cx) },
-							a.adwBoxedList(cx,
-								a.adwEntryRowFunc(cx, func() string { return locales.VerifyRecoveryKeyLabel(cx) }, func() string { return "EsT..." }, recoveryKey, false, submitRecoveryKey),
-							),
-							a.adwPillButtonBusy(cx, func() string { return locales.VerifyAction(cx) }, adwButtonSuggested, busy.Get, submitRecoveryKey),
-						)
-					}
-					rows := []core.Node{
-						a.adwActionRowFunc(cx, func() string { return locales.VerifyUseAnotherDevice(cx) },
-							func() string { return locales.VerifyUseAnotherDeviceDesc(cx) },
-							chevron(busy.Get), startSelfVerification),
-					}
-					if e.recoveryKey {
-						rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.VerifyUseRecoveryKey(cx) },
-							func() string { return locales.VerifyUseRecoveryKeyDesc(cx) },
-							chevron(func() bool { return false }), func() {
-								errMsg.Set("")
-								mode.Set(verifyRecoveryKey)
-							}))
-					}
-					rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.VerifyResetEncryption(cx) },
-						func() string { return locales.VerifyResetEncryptionDesc(cx) },
-						chevron(func() bool { return false }), func() {
-							errMsg.Set("")
-							mode.Set(verifyReset)
-						}))
-					return a.verificationStep(cx, func() string { return locales.VerifyThisDeviceTitle(cx) }, uiPt(24),
-						func() string { return locales.VerifyThisDeviceDesc(cx) },
-						a.adwBoxedList(cx, rows...),
-						a.adwCompactButtonBusy(cx, exitLabel, adwButtonFlat, nil, a.loggingOut.Get, logOut),
-					)
-				})
-			})
+			return core.Show{
+				When: func() bool { return enc.Get().checked },
+				Then: func(cx *core.Scope) core.Node {
+					return core.Show{When: func() bool { return enc.Get().crossSigning }, Then: selectMode, Else: setup}
+				},
+				Else: func(*core.Scope) core.Node { return a.verificationSpinner() },
+			}
 		},
 	}
 }

@@ -52,10 +52,6 @@ type imagePackPreviewTarget struct {
 	name     string
 }
 
-func (s *settingsState) showStickersRoot() bool {
-	return s.activeSection() == "stickers" && s.previewPack.Get() == nil
-}
-
 func (s *settingsState) showPackPreview() bool {
 	return s.activeSection() == "stickers" && s.previewPack.Get() != nil
 }
@@ -137,7 +133,8 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 				Then: func(cx *core.Scope) core.Node {
 					subs := imagePackList(cx, s.app.imagePackSource, (*matrix.Service).ImagePackSubscriptions)
 					return core.Scroll{
-						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+						TestID: "settings-scroll-stickers-subscribed",
+						Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 						Children: []core.Node{
 							core.Dynamic(func(cx *core.Scope) core.Node {
 								packs := subs()
@@ -341,7 +338,8 @@ func (s *settingsState) discoverPacksPage(cx *core.Scope) core.Node {
 			a.adwSearchField(cx, query, func() string { return locales.ImagePackSearchPacks(cx) },
 				func() string { return locales.ImagePackSearchPacks(cx) }, false, nil, func(value string) { query.Set(value) }, core.Edges{}),
 			core.Scroll{
-				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+				TestID: "settings-scroll-stickers-discover",
+				Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						all := packs()

@@ -216,7 +216,18 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 	a := s.app
 	activeProvider := core.NewMemo(cx, a.defaultTranslationProvider)
-	offlineInventoryRev := core.NewSignal(cx, 0)
+
+	// Saving a draft updates the preferences, but only switching providers
+	// should dispose the editor and cancel its test request.
+	providerSlot := func(build func(*core.Scope, config.TranslationProviderPrefs) core.Node) core.Node {
+		return core.Each(
+			func() []string { return []string{activeProvider.Get()} },
+			func(id string) string { return id },
+			func(cx *core.Scope, id func() string, _ func() int) core.Node {
+				return build(cx, a.savedTranslationProviderPrefs(id()))
+			},
+		)
+	}
 
 	providerItems := make([]core.Node, 0, 12)
 	for groupIdx, group := range availableTranslationProviderGroups() {
@@ -281,38 +292,26 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 									},
 									providerItems...,
 								),
-								core.Dynamic(func(rowCx *core.Scope) core.Node {
-									id := activeProvider.Get()
-									kind := a.savedTranslationProviderPrefs(id).Kind
+								providerSlot(func(cx *core.Scope, prefs config.TranslationProviderPrefs) core.Node {
+									kind := prefs.Kind
 									if kind == "" {
-										kind = id
+										kind = prefs.ID
 									}
-									if !hasTranslationServiceInfo(kind) {
-										return core.Group{}
-									}
-									return core.Group{
-										core.View{
-											Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline},
-										},
-										s.translationServiceInfoRows(rowCx, kind),
-									}
+									return s.translationServiceInfoRows(cx, kind)
 								}),
 							},
 						},
 					),
-					core.Dynamic(func(testCx *core.Scope) core.Node {
-						return s.translationTestSection(testCx, activeProvider.Get(), offlineInventoryRev)
-					}),
-					core.Dynamic(func(cfgCx *core.Scope) core.Node {
-						id := activeProvider.Get()
-						prefs := a.savedTranslationProviderPrefs(id)
+					providerSlot(func(cx *core.Scope, prefs config.TranslationProviderPrefs) core.Node {
+						inventoryRev := core.NewSignal(cx, 0)
+						test := s.translationTestSection(cx, prefs.ID, inventoryRev)
 						if prefs.Kind == providers.OfflineID {
-							return s.translationOfflineModelsSection(cfgCx, offlineInventoryRev)
+							return core.Group{test, s.translationOfflineModelsSection(cx, inventoryRev)}
 						}
-						if !isConfigurableTranslationProvider(prefs.Kind) {
-							return core.Group{}
+						if isConfigurableTranslationProvider(prefs.Kind) {
+							return core.Group{test, s.translationProviderConfig(cx, prefs)}
 						}
-						return s.translationProviderConfig(cfgCx, prefs)
+						return test
 					}),
 				},
 			},
@@ -384,6 +383,7 @@ func (s *settingsState) translationServiceInfoRows(cx *core.Scope, kind string) 
 	}
 
 	return core.Group{
+		hairline(),
 		withTestID(
 			a.adwActionRowFunc(
 				cx,
@@ -524,16 +524,6 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 		}
 	})
 
-	installedTracked := func() []string {
-		if inventoryRev != nil {
-			_ = inventoryRev.Get()
-		}
-		return offlineInstalledLanguages(a.offlineCatalog)
-	}
-	installedUntracked := func() []string {
-		return offlineInstalledLanguages(a.offlineCatalog)
-	}
-
 	effectiveOfflineTarget := func(installed []string, raw string) string {
 		if raw != "" && slices.Contains(installed, raw) {
 			return raw
@@ -583,7 +573,7 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 
 		var src, tgt string
 		if isOffline {
-			installed := installedUntracked()
+			installed := offlineInstalledLanguages(a.offlineCatalog)
 			tgt = effectiveOfflineTarget(installed, targetSig.GetUntracked())
 			src = effectiveOfflineSource(installed, sourceSig.GetUntracked(), tgt)
 		} else {
@@ -718,6 +708,65 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 		)
 	}
 
+	source := sourceSig.Get
+	target := func() string { return effectiveOnlineTarget(targetSig.Get()) }
+	label := translationLanguageLabel
+	var sourceItems, targetItems []core.Node
+	if isOffline {
+		installed := core.NewMemoFunc(cx, func() []string {
+			if inventoryRev != nil {
+				_ = inventoryRev.Get()
+			}
+			return offlineInstalledLanguages(a.offlineCatalog)
+		}, slices.Equal)
+		target = func() string { return effectiveOfflineTarget(installed.Get(), targetSig.Get()) }
+		source = func() string { return effectiveOfflineSource(installed.Get(), sourceSig.Get(), target()) }
+		label = offlineLanguageLabel
+		items := func(selected func() string, selectCode func(string)) []core.Node {
+			return []core.Node{core.Each(installed.Get, func(code string) string { return code },
+				func(_ *core.Scope, code func() string, _ func() int) core.Node {
+					return a.adwContextMenuRadioItemFunc(nil,
+						func() string { return offlineLanguageLabel(code()) },
+						func() bool { return selected() == code() },
+						func() { selectCode(code()) },
+					)
+				},
+			)}
+		}
+		sourceItems = items(source, sourceSig.Set)
+		targetItems = items(target, targetSig.Set)
+	} else {
+		sourceItems = a.translationLanguageMenuItems(source, func() string { return locales.TranslationAutoDetect(cx) }, sourceSig.Set)
+		list := make([]core.Node, 0, len(translationLanguageOptions))
+		for _, opt := range translationLanguageOptions {
+			list = append(list, a.adwContextMenuRadioItemFunc(nil,
+				func() string { return opt.Label },
+				func() bool { return target() == opt.Code },
+				func() { targetSig.Set(opt.Code) },
+			))
+		}
+		targetItems = []core.Node{core.Scroll{
+			Style:    core.Style{MaxHeight: core.Pt(uiPt(240))},
+			Children: list,
+		}}
+	}
+
+	swapBtn := a.adwIconButtonFunc(cx, lucide.ArrowLeftRight,
+		func() string { return locales.TranslationOfflineSwapLanguages(cx) }, nil,
+		func() {
+			src, tgt := source(), target()
+			if src == "" || src == tgt {
+				return
+			}
+			sourceSig.Set(tgt)
+			targetSig.Set(src)
+		},
+	)
+	swapBtn.Disabled = func() bool {
+		src := source()
+		return src == "" || src == target()
+	}
+
 	panel := core.View{
 		TestID: "translation-test-panel",
 		Style: core.Style{
@@ -725,166 +774,35 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 			Gap:     uiPt(10),
 		},
 		Children: []core.Node{
-			core.Dynamic(func(barCx *core.Scope) core.Node {
-				if isOffline {
-					installed := installedTracked()
-
-					sourceItems := make([]core.Node, 0, len(installed))
-					for _, code := range installed {
-						c := code
-						sourceItems = append(sourceItems, a.adwContextMenuRadioItemFunc(
-							nil,
-							func() string { return offlineLanguageLabel(c) },
-							func() bool {
-								tgt := effectiveOfflineTarget(installed, targetSig.Get())
-								return effectiveOfflineSource(installed, sourceSig.Get(), tgt) == c
-							},
-							func() { sourceSig.Set(c) },
-						))
-					}
-
-					targetItems := make([]core.Node, 0, len(installed))
-					for _, code := range installed {
-						c := code
-						targetItems = append(targetItems, a.adwContextMenuRadioItemFunc(
-							nil,
-							func() string { return offlineLanguageLabel(c) },
-							func() bool { return effectiveOfflineTarget(installed, targetSig.Get()) == c },
-							func() { targetSig.Set(c) },
-						))
-					}
-
-					swapDisabled := func() bool {
-						tgt := effectiveOfflineTarget(installed, targetSig.Get())
-						src := effectiveOfflineSource(installed, sourceSig.Get(), tgt)
-						return src == tgt
-					}
-					swapBtn := a.adwIconButtonFunc(
-						barCx,
-						lucide.ArrowLeftRight,
-						func() string { return locales.TranslationOfflineSwapLanguages(barCx) },
-						nil,
-						func() {
-							tgt := effectiveOfflineTarget(installed, targetSig.GetUntracked())
-							src := effectiveOfflineSource(installed, sourceSig.GetUntracked(), tgt)
-							if src == tgt {
-								return
+			core.View{
+				Style: core.Style{
+					Direction:  core.Row,
+					Wrap:       core.Wrap,
+					AlignItems: core.AlignCenter,
+					ColumnGap:  uiPt(6),
+					RowGap:     uiPt(6),
+				},
+				Children: []core.Node{
+					langChip(
+						"translation-test-source",
+						func() string { return locales.TranslationSource(cx) },
+						func() string {
+							if src := source(); src != "" {
+								return label(src)
 							}
-							sourceSig.Set(tgt)
-							targetSig.Set(src)
+							return locales.TranslationAutoDetect(cx)
 						},
-					)
-					swapBtn.Disabled = swapDisabled
-
-					return core.View{
-						Style: core.Style{
-							Direction:  core.Row,
-							Wrap:       core.Wrap,
-							AlignItems: core.AlignCenter,
-							ColumnGap:  uiPt(6),
-							RowGap:     uiPt(6),
-						},
-						Children: []core.Node{
-							langChip(
-								"translation-test-source",
-								func() string { return locales.TranslationSource(barCx) },
-								func() string {
-									tgt := effectiveOfflineTarget(installed, targetSig.Get())
-									return offlineLanguageLabel(effectiveOfflineSource(installed, sourceSig.Get(), tgt))
-								},
-								sourceItems...,
-							),
-							withTestID(swapBtn, "translation-test-swap"),
-							langChip(
-								"translation-test-target",
-								func() string { return locales.TranslationTarget(barCx) },
-								func() string {
-									return offlineLanguageLabel(effectiveOfflineTarget(installed, targetSig.Get()))
-								},
-								targetItems...,
-							),
-						},
-					}
-				}
-
-				sourceItems := a.translationLanguageMenuItems(
-					sourceSig.Get,
-					func() string { return locales.TranslationAutoDetect(barCx) },
-					func(code string) { sourceSig.Set(code) },
-				)
-
-				targetList := make([]core.Node, 0, len(translationLanguageOptions))
-				for _, opt := range translationLanguageOptions {
-					code := opt.Code
-					label := opt.Label
-					targetList = append(targetList, a.adwContextMenuRadioItemFunc(
-						nil,
-						func() string { return label },
-						func() bool { return effectiveOnlineTarget(targetSig.Get()) == code },
-						func() { targetSig.Set(code) },
-					))
-				}
-				targetItems := []core.Node{
-					core.Scroll{
-						Style:    core.Style{MaxHeight: core.Pt(uiPt(240))},
-						Children: targetList,
-					},
-				}
-
-				swapDisabled := func() bool {
-					src := sourceSig.Get()
-					tgt := effectiveOnlineTarget(targetSig.Get())
-					return src == "" || src == tgt
-				}
-				swapBtn := a.adwIconButtonFunc(
-					barCx,
-					lucide.ArrowLeftRight,
-					func() string { return locales.TranslationOfflineSwapLanguages(barCx) },
-					nil,
-					func() {
-						src := sourceSig.GetUntracked()
-						tgt := effectiveOnlineTarget(targetSig.GetUntracked())
-						if src == "" || src == tgt {
-							return
-						}
-						sourceSig.Set(tgt)
-						targetSig.Set(src)
-					},
-				)
-				swapBtn.Disabled = swapDisabled
-
-				return core.View{
-					Style: core.Style{
-						Direction:  core.Row,
-						Wrap:       core.Wrap,
-						AlignItems: core.AlignCenter,
-						ColumnGap:  uiPt(6),
-						RowGap:     uiPt(6),
-					},
-					Children: []core.Node{
-						langChip(
-							"translation-test-source",
-							func() string { return locales.TranslationSource(barCx) },
-							func() string {
-								if src := sourceSig.Get(); src != "" {
-									return translationLanguageLabel(src)
-								}
-								return locales.TranslationAutoDetect(barCx)
-							},
-							sourceItems...,
-						),
-						withTestID(swapBtn, "translation-test-swap"),
-						langChip(
-							"translation-test-target",
-							func() string { return locales.TranslationTarget(barCx) },
-							func() string {
-								return translationLanguageLabel(effectiveOnlineTarget(targetSig.Get()))
-							},
-							targetItems...,
-						),
-					},
-				}
-			}),
+						sourceItems...,
+					),
+					withTestID(swapBtn, "translation-test-swap"),
+					langChip(
+						"translation-test-target",
+						func() string { return locales.TranslationTarget(cx) },
+						func() string { return label(target()) },
+						targetItems...,
+					),
+				},
+			},
 			core.View{
 				Style: core.Style{
 					Direction:    core.Row,

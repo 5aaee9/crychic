@@ -231,7 +231,8 @@ type profileCard struct {
 	// OnAvatar runs when the avatar is pressed: nil keeps it inert. It
 	// receives the avatar's view and how far inside it the picture sits,
 	// with its corner radius, for the image viewer to grow it out of.
-	OnAvatar func(ref *core.Ref, inset, radius core.Points)
+	OnAvatar      func(ref *core.Ref, inset, radius core.Points)
+	AvatarEnabled func() bool
 	// AvatarTooltip names what pressing the avatar does.
 	AvatarTooltip func() string
 	// BannerBusy shows a spinner over the banner, e.g. while uploading.
@@ -329,22 +330,11 @@ func (a *App) profileCardBody(cx *core.Scope, c profileCard, box core.LayoutBox)
 	}
 
 	avatarBox := uiPt(profileAvatarSize + 2*profileAvatarRing)
-	avatarRole := core.RoleNone
-	if c.OnAvatar != nil {
-		avatarRole = core.RoleButton
+	avatarEnabled := func() bool {
+		return c.OnAvatar != nil && (c.AvatarEnabled == nil || c.AvatarEnabled())
 	}
-	avatarRef := &core.Ref{}
 	avatar := core.View{
-		TestID:    "profile-avatar",
-		Ref:       avatarRef,
-		Role:      avatarRole,
-		LabelFunc: c.AvatarTooltip,
-		Tooltip:   a.profileCardTooltip(c.AvatarTooltip),
-		OnPress: func(core.PressEvent) {
-			if c.OnAvatar != nil {
-				c.OnAvatar(avatarRef, uiPt(profileAvatarRing), c.AvatarRadius)
-			}
-		},
+		TestID: "profile-avatar",
 		StyleFunc: func() core.Style {
 			// The avatar shrinks toward its bottom edge as the banner condenses;
 			// past that the pinned bar covers it as it scrolls on.
@@ -360,7 +350,7 @@ func (a *App) profileCardBody(cx *core.Scope, c profileCard, box core.LayoutBox)
 				TransformOrigin: core.ObjectPosition{X: core.PositionAxis{Offset: core.Pct(0)}, Y: core.PositionAxis{Offset: core.Pct(100)}},
 				Transform:       core.Transform{Scale: 1 - 0.45*t},
 			}
-			if c.OnAvatar != nil {
+			if avatarEnabled() {
 				st.Cursor = core.CursorPointer
 				st.Hover = &core.Style{Opacity: core.Alpha(0.85)}
 			}
@@ -378,7 +368,21 @@ func (a *App) profileCardBody(cx *core.Scope, c profileCard, box core.LayoutBox)
 			MinHeight:  core.Pt(avatarBox),
 		},
 		Children: append([]core.Node{
-			avatar,
+			core.Show{
+				When: avatarEnabled,
+				Then: func(*core.Scope) core.Node {
+					button := avatar
+					button.Ref = &core.Ref{}
+					button.Role = core.RoleButton
+					button.LabelFunc = c.AvatarTooltip
+					button.Tooltip = a.profileCardTooltip(c.AvatarTooltip)
+					button.OnPress = func(core.PressEvent) {
+						c.OnAvatar(button.Ref, uiPt(profileAvatarRing), c.AvatarRadius)
+					}
+					return button
+				},
+				Else: func(*core.Scope) core.Node { return avatar },
+			},
 			core.View{Style: core.Style{FlexGrow: 1}},
 		}, c.Trailing...),
 	}
@@ -698,16 +702,15 @@ func detailsUsesUserBanner(d *matrix.RoomDetails) bool {
 }
 
 // detailsBannerCard is the banner part of a room or space's profile card.
-func detailsBannerCard(d *matrix.RoomDetails, dmBanner func() id.ContentURIString) profileCard {
+func detailsBannerCard(d *matrix.RoomDetails, roomBanner, dmBanner func() id.ContentURIString) profileCard {
 	if detailsUsesUserBanner(d) {
 		return profileCard{Banner: dmBanner, Seed: string(d.DMUserID)}
 	}
-	banner := d.BannerMXC
 	seed := string(d.ID)
 	if seed == "" {
 		seed = d.JoinTarget
 	}
-	return profileCard{Banner: func() id.ContentURIString { return banner }, Seed: seed, Room: true}
+	return profileCard{Banner: roomBanner, Seed: seed, Room: true}
 }
 
 // profileEditButton renders the edit icon button in a profile card's action

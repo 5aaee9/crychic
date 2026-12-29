@@ -133,15 +133,20 @@ func (a *App) adwPreferencesGroupFunc(cx *core.Scope, title, description func() 
 	}, false)
 }
 
+type entryValue interface {
+	Get() string
+	Set(string)
+}
+
 // adwEntryRowFunc renders an AdwEntryRow with reactive title and placeholder.
-func (a *App) adwEntryRowFunc(cx *core.Scope, title, placeholder func() string, sig *core.Signal[string], password bool, onSubmit func()) core.Node {
+func (a *App) adwEntryRowFunc(cx *core.Scope, title, placeholder func() string, sig entryValue, password bool, onSubmit func()) core.Node {
 	return a.adwEntryRowWithSuffixFunc(cx, title, placeholder, sig, password, onSubmit, nil)
 }
 
 // adwEntryRowWithSuffixFunc renders a GNOME HIG AdwEntryRow with reactive title,
 // placeholder, and an optional trailing widget (such as a submit button or
 // in-place spinner). Clicking anywhere on the row focuses the input.
-func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func() string, sig *core.Signal[string], password bool, onSubmit func(), suffix core.Node) core.Node {
+func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func() string, sig entryValue, password bool, onSubmit func(), suffix core.Node) core.Node {
 	revealed := core.NewSignal(cx, false)
 	inputRef := new(core.Ref)
 

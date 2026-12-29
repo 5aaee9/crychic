@@ -15,6 +15,42 @@ import (
 	"crychic/internal/config"
 )
 
+func TestRemovalDialogReopenedDuringExit(t *testing.T) {
+	a, app, _ := newComposerMotionTestApp(t, core.Environment{Locale: "en-US"})
+	const room = id.RoomID("!r1:example.org")
+	type removal struct {
+		user   id.UserID
+		reason string
+		redact bool
+	}
+	calls := make(chan removal, 1)
+	a.banUserFn = func(_ context.Context, _ id.RoomID, uid id.UserID, reason string, redact bool) error {
+		calls <- removal{uid, reason, redact}
+		return nil
+	}
+	a.openModerationConfirm(room, "@alice:example.org", "Alice", "kick")
+	app.Advance(time.Second)
+	app.Type("role:dialog >> role:textbox", "old reason")
+	app.Press("label:Delete messages")
+	entry := a.modalHost.findByKey("moderation-confirm")
+	a.dismissModal("moderation-confirm")
+	app.Advance(0)
+	a.openModerationConfirm(room, "@bob:example.org", "Bob", "ban")
+	app.Advance(time.Second)
+	if entry == nil || a.modalHost.findByKey("moderation-confirm") != entry {
+		t.Fatal("expected the exiting moderation popup to be reused")
+	}
+	app.Press("label:Ban")
+	select {
+	case got := <-calls:
+		if got != (removal{user: "@bob:example.org"}) {
+			t.Fatalf("ban after reopening = %+v", got)
+		}
+	case <-time.After(uiWaitLimit):
+		t.Fatal("timed out waiting for ban")
+	}
+}
+
 func TestRemovalDialogHideMessagesToggle(t *testing.T) {
 	st := loggedInStoreForI18nTest()
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
