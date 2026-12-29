@@ -151,7 +151,7 @@ func (a *App) threadUnreadDot(unreadAt func() state.UnreadCounts) core.Node {
 // selectedRoomThreadsUnread sums the unread counts of the selected room's
 // threads.
 func (a *App) selectedRoomThreadsUnread() state.UnreadCounts {
-	_ = a.rev.Get()
+	a.observeThreads()
 	rid := a.selectedRoom.Get()
 	var sum state.UnreadCounts
 	a.store.WithRLock(func(st *state.Store) {

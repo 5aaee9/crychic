@@ -63,15 +63,12 @@ var roomUnreadToggle = roomToggle{
 	failed: locales.RoomReadUpdateFailed,
 }
 
-// roomFlag reads one field of a room and tracks the store revision so
-// reactive callers update when it changes.
+// roomFlag tracks a room field for reactive callers.
 func (a *App) roomFlag(roomID id.RoomID, get func(*state.Room) bool) bool {
 	if roomID == "" || a.store == nil {
 		return false
 	}
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observeRoomList()
 	var v bool
 	a.store.WithRLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
@@ -159,9 +156,7 @@ func (a *App) roomDMUser(roomID id.RoomID) id.UserID {
 	if roomID == "" || a.store == nil {
 		return ""
 	}
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observeRoomList()
 	var dm id.UserID
 	a.store.WithRLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
@@ -216,9 +211,7 @@ func (a *App) roomNotifyLevel(roomID id.RoomID) state.RoomNotifyLevel {
 	if pending, ok := a.pendingRoomNotifyLevel(roomID); ok {
 		return pending
 	}
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observeRoomList()
 	level := state.RoomNotifyDefault
 	a.store.WithRLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
@@ -521,9 +514,9 @@ type resolvedUserPill struct {
 
 func (a *App) userPillDisplay(cx *core.Scope, opts adwUserPillOptions) *core.Memo[resolvedUserPill] {
 	return core.NewMemo(cx, func() resolvedUserPill {
-		if a.rev != nil {
-			_ = a.rev.Get()
-		}
+		a.observeMembers()
+		a.observeActiveTimeline()
+		a.observeAccountState()
 		var user resolvedUserPill
 		if opts.UserID != nil {
 			user.userID = opts.UserID()
@@ -571,14 +564,15 @@ func (user *resolvedUserPill) resolveLocked(st *state.Store) {
 				return
 			}
 		}
-		timeline := st.Timelines[user.roomID]
-		for i := len(timeline) - 1; i >= 0; i-- {
-			if msg := timeline[i]; msg != nil && msg.Sender == user.userID {
-				user.name = cmp.Or(msg.SenderName, user.name)
-				user.mxc = cmp.Or(msg.SenderAvatarMXC, user.mxc)
-				user.abbr = cmp.Or(msg.SenderAbbr, user.abbr)
-				user.colorIdx = msg.SenderColorIdx
-				return
+		if timeline := st.Timelines[user.roomID]; timeline != nil {
+			for i := len(timeline) - 1; i >= 0; i-- {
+				if msg := timeline[i]; msg != nil && msg.Sender == user.userID {
+					user.name = cmp.Or(msg.SenderName, user.name)
+					user.mxc = cmp.Or(msg.SenderAvatarMXC, user.mxc)
+					user.abbr = cmp.Or(msg.SenderAbbr, user.abbr)
+					user.colorIdx = msg.SenderColorIdx
+					return
+				}
 			}
 		}
 	}
@@ -688,9 +682,7 @@ type resolvedRoomPill struct {
 // resolveRoomTarget looks up target, a room alias or ID, among the rooms the
 // user is in or has left, and names it fallbackName when it is unknown.
 func (a *App) resolveRoomTarget(target, fallbackName string) resolvedRoomPill {
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observeRoomList()
 	target = strings.TrimSpace(target)
 	res := resolvedRoomPill{
 		target:   target,
@@ -1227,9 +1219,7 @@ func (a *App) roomPinnedMessages(roomID id.RoomID) []state.PinnedMessage {
 	if roomID == "" || a.store == nil {
 		return nil
 	}
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observeActiveTimeline()
 	var out []state.PinnedMessage
 	a.store.WithRLock(func(st *state.Store) {
 		if ps := st.PinnedMessages[roomID]; len(ps) > 0 {

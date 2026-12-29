@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"crychic/internal/config"
@@ -36,23 +37,33 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 	// allInlinePacks includes packs hidden from the picker: a draft's
 	// :shortcode: still resolves against them when it is sent.
 	allInlinePacks := core.NewMemoFunc(cx, func() []state.CustomEmojiPack {
-		_ = a.rev.Get()
 		if !opts.AllowCustomPacks {
 			return nil
 		}
+		a.observeRoomList()
+		a.observeService()
 		return a.customEmojiPacks(roomID())
 	}, equalPickerPacks)
+	hiddenPacks := core.NewMemoFunc(cx, func() []config.HiddenStickerPack {
+		if a.accountSnapshot == nil {
+			return nil
+		}
+		return a.accountSnapshot.Get().HiddenStickerPacks
+	}, slices.Equal)
 	inlinePacks := core.NewMemoFunc(cx, func() []state.CustomEmojiPack {
+		_ = hiddenPacks.Get()
 		return a.visiblePickerPacks(allInlinePacks.Get())
 	}, equalPickerPacks)
 	inlineIndex := core.NewMemoFunc(cx, func() *matrix.EmoteIndex {
 		return matrix.NewEmoteIndex(allInlinePacks.Get())
 	}, nil)
 	stickerPacks := core.NewMemoFunc(cx, func() []state.CustomEmojiPack {
-		_ = a.rev.Get()
 		if !opts.AllowStickers {
 			return nil
 		}
+		a.observeRoomList()
+		a.observeService()
+		_ = hiddenPacks.Get()
 		return a.visiblePickerPacks(a.stickerPacks(roomID()))
 	}, equalPickerPacks)
 	showStickerTab := opts.AllowStickers

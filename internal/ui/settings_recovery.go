@@ -30,7 +30,7 @@ func (a *App) hasRecoveryKey() bool {
 // recoveryGroup is the Recovery group of the Security settings.
 func (s *settingsState) recoveryGroup(cx *core.Scope) core.Node {
 	hasKey := core.NewMemo(cx, func() bool {
-		_ = s.app.rev.Get()
+		s.app.observeAccountState()
 		return s.app.hasRecoveryKey()
 	})
 	return s.app.adwPreferencesGroupFunc(cx,

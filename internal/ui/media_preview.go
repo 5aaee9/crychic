@@ -43,7 +43,8 @@ func (a *App) mediaShown(m *state.Message) bool {
 	if m == nil {
 		return false
 	}
-	_ = a.rev.Get()
+	a.observeAccountState()
+	a.observeService()
 	p := a.mediaPreviewPolicy()
 	return p == nil || p.ShouldShowMedia(m.RoomID, m.EventID)
 }
@@ -58,7 +59,7 @@ func (a *App) revealMedia(m *state.Message) {
 }
 
 func (a *App) inviteAvatarsShown() bool {
-	_ = a.rev.Get()
+	a.observeAccountState()
 	p := a.mediaPreviewPolicy()
 	return p == nil || p.ShouldShowInviteAvatars()
 }
@@ -183,7 +184,7 @@ func (a *App) roomMediaPreviewRow(cx *core.Scope, roomID id.RoomID) core.Node {
 		if p := pending.Get(); p != nil {
 			return *p
 		}
-		_ = a.rev.Get()
+		a.observeService()
 		if p := a.mediaPreviewPolicy(); p != nil {
 			return p.RoomMediaPreview(roomID).MediaPreviews
 		}

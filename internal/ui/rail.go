@@ -24,7 +24,7 @@ import (
 
 func (a *App) spaceRail(cx *core.Scope) core.Node {
 	spacesFn := func() []state.Space {
-		_ = a.rev.Get()
+		a.observeRoomList()
 		var out []state.Space
 		a.store.WithRLock(func(st *state.Store) {
 			out = append(out, st.Spaces...)
@@ -32,7 +32,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 		return out
 	}
 	spaceInvitesFn := func() []state.Invite {
-		_ = a.rev.Get()
+		a.observeInvites()
 		return a.store.SpaceInvites()
 	}
 	virtualSpacesFn := func() []state.Space {

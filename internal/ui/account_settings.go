@@ -344,7 +344,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 }
 
 func (s *settingsState) accountSnapshot() state.AccountState {
-	_ = s.app.rev.Get()
+	s.app.observeAccountState()
 	var acc state.AccountState
 	s.app.store.WithRLock(func(st *state.Store) { acc = st.Account })
 	return acc
@@ -384,7 +384,7 @@ func (s *settingsState) setBlockInvites(on bool) {
 }
 
 func (s *settingsState) serverCaps() matrix.ServerCapabilities {
-	_ = s.app.rev.Get()
+	s.app.observeService()
 	caps := s.app.serverCapabilities()
 	if s.app.isGuestAccount() {
 		caps.CanSetDisplayName = false
@@ -422,7 +422,8 @@ func (s *settingsState) activeSection() string {
 }
 
 func (s *settingsState) ownStatus() string {
-	_ = s.app.rev.Get()
+	s.app.observeAccountState()
+	s.app.observePresence()
 	var msg string
 	s.app.store.WithRLock(func(st *state.Store) { msg = st.StatusMessages[st.Account.UserID] })
 	return msg
@@ -962,7 +963,7 @@ func (s *settingsState) installEffects() {
 		migrating  bool
 	}
 	localSecurityKey := core.NewMemo(s.cx, func() localSecurityTrigger {
-		_ = s.app.rev.Get()
+		s.app.observeService()
 		return localSecurityTrigger{
 			open:       s.app.settingsOpen.Get(),
 			active:     s.activeSection() == "privacy" || s.showLocalSecuritySubpage(),

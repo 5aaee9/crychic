@@ -594,9 +594,7 @@ func (a *App) messageFailureBar(msgAt func() *state.Message) core.Node {
 		},
 		Then: func(cx *core.Scope) core.Node {
 			unverifiedDevice := func() bool {
-				if a.rev != nil {
-					_ = a.rev.Get()
-				}
+				a.observeAccountState()
 				if a.store == nil {
 					return false
 				}

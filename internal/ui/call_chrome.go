@@ -371,7 +371,7 @@ func (a *App) roomCallIndicator(cx *core.Scope, roomID func() id.RoomID) core.No
 
 // incomingCalls lists the active account's incoming calls.
 func (a *App) incomingCalls() []state.IncomingCall {
-	_ = a.rev.Get()
+	a.observeCalls()
 	var out []state.IncomingCall
 	if a.store == nil {
 		return nil

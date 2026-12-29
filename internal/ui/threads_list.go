@@ -23,7 +23,7 @@ import (
 
 // threadsSupported reports whether the server can list the room's threads.
 func (a *App) threadsSupported() bool {
-	_ = a.rev.Get()
+	a.observeService()
 	return a.matrix != nil && a.matrix.SupportsThreadList()
 }
 
@@ -105,7 +105,7 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 		load(a.selectedRoom.GetUntracked(), participated.GetUntracked(), nextBatch)
 	}
 	unreadOf := func(root id.EventID) state.UnreadCounts {
-		_ = a.rev.Get()
+		a.observeThreads()
 		var c state.UnreadCounts
 		a.store.WithRLock(func(st *state.Store) {
 			c = st.ThreadUnread[a.selectedRoom.Get()][root]
@@ -127,7 +127,7 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 		if !unreadOnly.Get() || loading.Get() {
 			return
 		}
-		_ = a.rev.Get()
+		a.observeThreads()
 		listed := make(map[id.EventID]bool)
 		for _, it := range items.Get() {
 			listed[it.Root.EventID] = true

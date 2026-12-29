@@ -57,7 +57,7 @@ func (s *settingsState) showPackPreview() bool {
 }
 
 func (s *settingsState) personalStickers() []state.CustomEmoji {
-	_ = s.app.rev.Get()
+	s.app.observeService()
 	return s.app.matrix.PersonalImages(context.Background())
 }
 
@@ -68,7 +68,7 @@ type imagePackSource struct {
 
 func (s *settingsState) imagePackSource(cx *core.Scope) func() imagePackSource {
 	current := core.NewMemo(cx, func() imagePackSource {
-		_ = s.app.rev.Get()
+		s.app.observeService()
 		return imagePackSource{s.app.matrix, s.app.matrix.ImagePackDiscoveryRevision()}
 	})
 	return current.Get
@@ -373,8 +373,10 @@ func (s *settingsState) subscribeDiscoveredPack(pack matrix.ImagePackSubscriptio
 func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscription, onOpen func()) core.Node {
 	busy := core.NewSignal(cx, false)
 	hidden := func() bool {
-		_ = a.rev.Get()
-		return isStickerPackHidden(a.accountPrefs().Get().HiddenStickerPacks, pack.RoomID, pack.StateKey)
+		if a.accountSnapshot == nil {
+			return false
+		}
+		return isStickerPackHidden(a.accountSnapshot.Get().HiddenStickerPacks, pack.RoomID, pack.StateKey)
 	}
 	thumb := a.imagePackRowThumb(cx, pack)
 	unsubscribe := func() {
@@ -486,15 +488,17 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 		return source().service.IsImagePackWatched(context.Background(), p.RoomID, p.StateKey)
 	}, func(a, b bool) bool { return a == b })
 	hidden := func() bool {
-		_ = a.rev.Get()
 		p := current()
 		if p == nil {
 			return false
 		}
-		return isStickerPackHidden(a.accountPrefs().Get().HiddenStickerPacks, p.RoomID, p.StateKey)
+		if a.accountSnapshot == nil {
+			return false
+		}
+		return isStickerPackHidden(a.accountSnapshot.Get().HiddenStickerPacks, p.RoomID, p.StateKey)
 	}
 	readItems := func() []state.CustomEmoji {
-		_ = a.rev.Get()
+		a.observeService()
 		p := current()
 		if p == nil || a.matrix == nil {
 			return nil
@@ -617,7 +621,7 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 func (a *App) imagePackPreviewDialog(cx *core.Scope) core.Node {
 	target := a.imagePackPreview
 	readItems := func() []state.CustomEmoji {
-		_ = a.rev.Get()
+		a.observeService()
 		t := target.Get()
 		if t == nil || a.matrix == nil {
 			return nil

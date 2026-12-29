@@ -28,7 +28,7 @@ func (a *App) timelineOrderBanner(cx *core.Scope) core.Node {
 	reloading := newKeyedValues[accountRoomKey, bool](cx)
 
 	isOutOfOrder := func() bool {
-		_ = a.rev.Get()
+		a.observeActiveTimeline()
 		rid := a.selectedRoom.Get()
 		if rid == "" || a.isSelectedRoomPreview() {
 			return false

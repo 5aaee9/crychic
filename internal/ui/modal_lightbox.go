@@ -214,7 +214,11 @@ func (a *App) lightboxNavigation(cx *core.Scope) *core.Memo[lightboxNeighbors] {
 		if t.RoomID == "" || resolveLightboxMedia(t).source != lightboxMXC {
 			return galleryKey{}
 		}
-		_ = a.rev.Get()
+		if a.selectedRoom != nil && a.selectedRoom.Get() == t.RoomID {
+			a.observeActiveTimeline()
+		} else {
+			a.observeService()
+		}
 		result := galleryKey{target: t}
 		a.store.WithRLock(func(st *state.Store) {
 			if focused := st.FocusedTimelines[t.RoomID]; focused != nil {

@@ -47,7 +47,7 @@ func (a *App) keepNotifyingInBackground(cx *core.Scope) {
 		asking sync.Mutex
 	)
 	cx.Effect(func() {
-		_ = a.rev.Get()
+		a.observeService()
 		if a.accountRev != nil {
 			_ = a.accountRev.Get()
 		}

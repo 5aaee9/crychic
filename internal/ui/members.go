@@ -53,7 +53,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 	}
 
 	itemsMemo := core.NewMemoFunc(cx, func() memberSnapshot {
-		_ = a.rev.Get()
+		a.observeMembers()
 		rid := a.selectedRoom.Get()
 		q := strings.ToLower(strings.TrimSpace(a.memberQuery.Get()))
 
@@ -90,7 +90,8 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 	}
 
 	memberCountLabel := func() string {
-		_ = a.rev.Get()
+		a.observeRoomList()
+		a.observeMembers()
 		rid := a.selectedRoom.Get()
 		var count int
 		a.store.WithRLock(func(st *state.Store) {
@@ -432,7 +433,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string {
-									_ = a.rev.Get()
+									a.observeService()
 									rid := a.selectedRoom.Get()
 									if rid == "" || a.matrix == nil {
 										return ""

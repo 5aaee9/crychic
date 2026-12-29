@@ -30,7 +30,7 @@ func (a *App) changePassword(ctx context.Context, svc *matrix.Service, newPasswo
 // canChangePassword reports whether the Account tab offers the password
 // dialog: the server must let Crychic manage the account and allow changes.
 func (a *App) canChangePassword() bool {
-	_ = a.rev.Get()
+	a.observeService()
 	return a.accountVia().clientServer() && a.serverCapabilities().CanChangePassword
 }
 

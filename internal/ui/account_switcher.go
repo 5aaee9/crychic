@@ -93,7 +93,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 	}
 
 	displayName := func() string {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		var s string
 		if a.store != nil {
 			a.store.WithRLock(func(st *state.Store) { s = st.Account.DisplayName })
@@ -104,7 +104,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 		return s
 	}
 	avatarMXC := func() id.ContentURIString {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		var u id.ContentURIString
 		if a.store != nil {
 			a.store.WithRLock(func(st *state.Store) { u = st.Account.AvatarMXC })
@@ -112,7 +112,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 		return u
 	}
 	userID := func() string {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		var s string
 		if a.store != nil {
 			a.store.WithRLock(func(st *state.Store) { s = string(st.Account.UserID) })

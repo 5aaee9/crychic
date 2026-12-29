@@ -48,7 +48,7 @@ func (a *App) sendPoll(ctx context.Context, svc *matrix.Service, roomID id.RoomI
 // canCreatePoll reports whether cs may start a poll in the open room: not
 // while editing a message, and only where the user may post polls.
 func (a *App) canCreatePoll(cs *composerState) bool {
-	_ = a.rev.Get()
+	a.observeService()
 	rid := a.selectedRoom.Get()
 	if rid == "" || cs.editing.Get() != nil {
 		return false

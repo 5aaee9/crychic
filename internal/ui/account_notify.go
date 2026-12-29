@@ -24,7 +24,7 @@ func (a *App) accountNotifyGroups(cx *core.Scope) []core.Node {
 		if p := pending.Get(); p != nil {
 			return *p
 		}
-		_ = a.rev.Get()
+		a.observeService()
 		if a.matrix == nil {
 			return matrix.AccountNotifySettings{}
 		}

@@ -22,6 +22,7 @@ func (a *App) leftActorLabel(lr state.LeftRoom) string {
 		return ""
 	}
 	if a.store != nil {
+		a.observeMembers()
 		var name string
 		a.store.WithRLock(func(st *state.Store) {
 			for _, mem := range st.Members[lr.ID] {
@@ -42,6 +43,7 @@ func (a *App) leftRoomWasKicked(lr state.LeftRoom) bool {
 	if lr.Membership != event.MembershipLeave || lr.Sender == "" {
 		return false
 	}
+	a.observeAccountState()
 	selfID := a.selfUserID()
 	return selfID != "" && lr.Sender != selfID
 }
@@ -292,7 +294,7 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 	rejoining := core.NewSignal(cx, false)
 
 	currentLeft := func() (state.LeftRoom, bool) {
-		_ = a.rev.Get()
+		a.observeRoomList()
 		return a.leftRoomCopy(a.selectedRoom.Get())
 	}
 

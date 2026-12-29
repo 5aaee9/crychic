@@ -101,7 +101,7 @@ func (a *App) keepPushRegistered(cx *core.Scope) {
 			again = away && a.push.refused
 			away = false
 		}
-		_ = a.rev.Get()
+		a.observeService()
 		if a.accountRev != nil {
 			_ = a.accountRev.Get()
 		}

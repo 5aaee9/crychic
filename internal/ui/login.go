@@ -352,7 +352,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 	}
 
 	isVerifying := func() bool {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		if a.loginSessionErr.Get() != nil {
 			return false
 		}

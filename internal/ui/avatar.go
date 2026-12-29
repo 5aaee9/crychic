@@ -95,9 +95,7 @@ func (a *App) userPresence(uid id.UserID) state.PresenceState {
 	if uid == "" {
 		return state.PresenceUnknown
 	}
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observePresence()
 	var st state.PresenceState
 	a.store.WithRLock(func(s *state.Store) {
 		st = s.Presence[uid]
@@ -107,9 +105,7 @@ func (a *App) userPresence(uid id.UserID) state.PresenceState {
 
 // userStatusMessage returns the presence status message uid has set, if any.
 func (a *App) userStatusMessage(uid id.UserID) string {
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observePresence()
 	var msg string
 	a.store.WithRLock(func(s *state.Store) {
 		msg = s.StatusMessages[uid]

@@ -17,7 +17,7 @@ import (
 // roomListProgress reports the room list loading of sliding sync, which
 // fetches rooms in batches after the first ones are shown.
 func (a *App) roomListProgress() (loaded, total int, loading bool) {
-	_ = a.rev.Get()
+	a.observeService()
 	if a.matrix == nil {
 		return 0, 0, false
 	}

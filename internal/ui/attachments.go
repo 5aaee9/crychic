@@ -124,7 +124,7 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 	}
 
 	snapMemo := core.NewMemoFunc(cx, func() attachSnap {
-		_ = a.rev.Get()
+		a.observeActiveTimeline()
 		rid := a.selectedRoom.Get()
 		var out attachSnap
 		out.roomID = rid
@@ -856,7 +856,7 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 	parentAt := func() *state.Message { return itemAt().parent }
 
 	previewKey := func() (urlPreviewKey, bool) {
-		_ = a.rev.Get()
+		a.observeURLPreviewPolicy()
 		item := itemAt()
 		if item.url == "" || item.parent == nil || hidesLinkPreview(item.parent) {
 			return urlPreviewKey{}, false

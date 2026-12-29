@@ -266,9 +266,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		if d.Unjoined || d.ID == "" || a.store == nil {
 			return name, abbr, avatarMXC
 		}
-		if a.rev != nil {
-			_ = a.rev.Get()
-		}
+		a.observeRoomList()
 		a.store.WithRLock(func(st *state.Store) {
 			if r := st.TimelineRoomLocked(d.ID); r != nil {
 				if r.Name != "" {
@@ -290,7 +288,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 			HTML:  strings.TrimSpace(d.TopicHTML),
 		}
 		if !d.Unjoined && d.ID != "" && a.store != nil {
-			_ = a.rev.Get()
+			a.observeRoomList()
 			a.store.WithRLock(func(st *state.Store) {
 				if r := st.TimelineRoomLocked(d.ID); r != nil {
 					storePlain := strings.TrimSpace(r.Topic)
@@ -979,7 +977,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				if hasRoomProfilePage {
 					roomID := d.ID
 					staticNavRows = append(staticNavRows, a.detailsNavRow(cx, detailsPageProfile, func() string {
-						_ = a.rev.Get()
+						a.observeAccountState()
+						a.observeMembers()
+						a.observeService()
 						return a.ownRoomProfile(roomID).EffectiveDisplayName()
 					}))
 				}
@@ -1049,11 +1049,13 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				if a.matrix != nil && !d.Unjoined && !isLeft {
 					service := a.matrix
 					packList := core.NewMemoFunc(cx, func() []matrix.RoomEmotePackStatus {
-						_ = a.rev.Get()
+						a.observeRoomList()
+						a.observeService()
 						return service.GetRoomEmotePacks(context.Background(), d.ID)
 					}, slices.Equal)
 					canWrite := core.NewMemo(cx, func() bool {
-						_ = a.rev.Get()
+						a.observeRoomList()
+						a.observeService()
 						return service.CanImportImagePack(context.Background(), d.ID)
 					})
 					hasStickersSubpage = func() bool { return len(packList.Get()) > inlineStickerPackLimit }

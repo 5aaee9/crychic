@@ -54,7 +54,7 @@ func (a *App) ownUserID() id.UserID {
 // accountVia returns where the signed-in account is managed, or nil until
 // that has been checked.
 func (a *App) accountVia() *accountManagedVia {
-	_ = a.rev.Get()
+	a.observeAccountState()
 	via := a.account.via.Get()
 	if via == nil || via.userID != a.ownUserID() {
 		return nil

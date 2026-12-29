@@ -18,10 +18,9 @@ import (
 	"crychic/internal/state"
 )
 
-// roomUserTags returns the user-defined tags on roomID, sorted, and tracks
-// the store revision.
+// roomUserTags returns the user-defined tags on roomID, sorted.
 func (a *App) roomUserTags(roomID id.RoomID) []event.RoomTag {
-	_ = a.rev.Get()
+	a.observeRoomList()
 	var tags []event.RoomTag
 	a.store.WithRLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
@@ -55,7 +54,7 @@ func (a *App) setRoomTag(cx *core.Scope, roomID id.RoomID, tag event.RoomTag, on
 // by an entry that adds a new tag to it.
 func (a *App) roomTagsGroup(cx *core.Scope, roomID id.RoomID) core.Node {
 	known := core.NewMemoFunc(cx, func() []event.RoomTag {
-		_ = a.rev.Get()
+		a.observeRoomList()
 		return a.store.UserTags()
 	}, slices.Equal)
 	newTag := core.NewSignal(cx, "")

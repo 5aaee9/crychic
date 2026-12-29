@@ -143,7 +143,7 @@ func formatLatency(ms float64) string {
 func (a *App) connStatusButton(cx *core.Scope) core.Node {
 	open := core.NewSignal(cx, false)
 	raw := core.NewMemo(cx, func() connstate.State {
-		_ = a.rev.Get()
+		a.observeService()
 		c := a.conn()
 		if c == nil {
 			return connstate.Initializing
@@ -262,7 +262,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], shownState func
 
 	// One snapshot per update, shared by everything below.
 	status := core.NewMemoFunc(cx, func() conn.NetStatus {
-		_ = a.rev.Get()
+		a.observeService()
 		c := a.conn()
 		if c == nil {
 			return conn.NetStatus{}

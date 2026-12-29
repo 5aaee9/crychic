@@ -296,7 +296,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			return messageScope{}
 		}
 		if p.space != "" && p.room == "" {
-			_ = a.rev.Get()
+			a.observeRoomList()
 		}
 		return p.scope(a.store)
 	}, messageScope.equal)
@@ -434,7 +434,9 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		p := plan.Get()
 		var in paletteInput
 		if p.rooms || p.members {
-			_ = a.rev.Get()
+			a.observeRoomList()
+			a.observeMembers()
+			a.observeAccountState()
 			sc := scope.Get()
 			a.store.WithRLock(func(st *state.Store) { p.collectLocal(st, sc, &in) })
 		}

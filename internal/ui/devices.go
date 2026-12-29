@@ -73,7 +73,7 @@ func (a *App) ownDeviceTrust(device matrix.OwnDeviceInfo) id.TrustState {
 	if !device.IsCurrent || a.matrix == nil {
 		return device.TrustState
 	}
-	_ = a.rev.Get()
+	a.observeAccountState()
 	trust := id.TrustStateUnknownDevice
 	a.store.WithRLock(func(st *state.Store) {
 		if st.Account.DeviceID == device.DeviceID {

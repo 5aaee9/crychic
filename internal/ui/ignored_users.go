@@ -20,7 +20,7 @@ import (
 )
 
 func (a *App) ignoredUsers() []id.UserID {
-	_ = a.rev.Get()
+	a.observeAccountState()
 	var users []id.UserID
 	a.store.WithRLock(func(st *state.Store) { users = st.Account.IgnoredUsers })
 	return users

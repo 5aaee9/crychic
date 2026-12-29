@@ -173,7 +173,8 @@ func (a *App) moveSpaceChild(ctx context.Context, svc *matrix.Service, spaceID, 
 func (a *App) spaceChildMenuItems(roomID func() id.RoomID, roomName func() string) core.Node {
 	return core.Func(func(cx *core.Scope) core.Node {
 		parent := core.NewMemo(cx, func() id.RoomID {
-			_ = a.rev.Get()
+			a.observeRoomList()
+			a.observeService()
 			sid := a.selectedSpace.Get()
 			if sid == "" || sid == state.SpaceIDHome || sid == state.SpaceIDDMs {
 				return ""
@@ -186,7 +187,7 @@ func (a *App) spaceChildMenuItems(roomID func() id.RoomID, roomName func() strin
 			return ""
 		})
 		parentName := func() string {
-			_ = a.rev.Get()
+			a.observeRoomList()
 			sid := parent.Get()
 			name := string(sid)
 			a.store.WithRLock(func(st *state.Store) {
@@ -198,7 +199,7 @@ func (a *App) spaceChildMenuItems(roomID func() id.RoomID, roomName func() strin
 		}
 		// position is the room's index among its siblings and their count.
 		position := core.NewMemo(cx, func() [2]int {
-			_ = a.rev.Get()
+			a.observeRoomList()
 			if a.roomSort.Get() != config.RoomSortSpace || parent.Get() == "" {
 				return [2]int{-1, 0}
 			}

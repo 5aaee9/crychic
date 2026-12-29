@@ -108,7 +108,7 @@ func (s *settingsState) localProtectionGroup(cx *core.Scope) core.Node {
 	a := s.app
 	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsSecurityGroupDevice(cx) }, nil,
 		a.adwActionRowFunc(cx, func() string { return locales.SettingsSecurityLocalCredentials(cx) }, func() string {
-			_ = a.rev.Get()
+			a.observeService()
 			_ = a.accountRev.Get()
 			switch a.localCredentialProtection() {
 			case custody.LocalCredentialProtectionPassphrase:
@@ -138,7 +138,7 @@ type localEncryptionAction struct{ Enable bool }
 func (s *settingsState) localEncryptionRow(cx *core.Scope) core.Node {
 	a := s.app
 	checked := func() bool {
-		_ = a.rev.Get()
+		a.observeService()
 		_ = a.accountRev.Get()
 		return a.localEncryptionEnabled()
 	}

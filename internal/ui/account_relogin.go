@@ -33,7 +33,7 @@ func (a *App) reloginService() reloginService {
 // sessionEnded reports whether the server ended the active account's
 // session, which keeps its data until the user signs in again.
 func (a *App) sessionEnded() bool {
-	_ = a.rev.Get()
+	a.observeService()
 	c := a.conn()
 	return c != nil && c.SessionEnded()
 }

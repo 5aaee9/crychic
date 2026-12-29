@@ -44,7 +44,7 @@ func (a *App) knockModerationCaps(roomID id.RoomID) matrix.RoomModerationCaps {
 // roomKnockRequests lists the pending requests to join roomID that the user
 // can answer, by approving or by denying them, and none otherwise.
 func (a *App) roomKnockRequests(roomID id.RoomID) []matrix.KnockRequest {
-	_ = a.rev.Get()
+	a.observeService()
 	if roomID == "" {
 		return nil
 	}
@@ -64,7 +64,8 @@ func (a *App) roomKnockRequests(roomID id.RoomID) []matrix.KnockRequest {
 // roomKnockRequestCount counts the pending requests to join roomID that the
 // user can answer, cheaply enough to run on every state change.
 func (a *App) roomKnockRequestCount(roomID id.RoomID) int {
-	_ = a.rev.Get()
+	a.observeRoomList()
+	a.observeService()
 	if roomID == "" || a.isReadOnlyRoom(roomID) {
 		return 0
 	}

@@ -27,7 +27,7 @@ func (a *App) verificationMemo(cx *core.Scope) *core.Memo[state.Verification] {
 
 func (a *App) verificationMemoFor(cx *core.Scope, storeFn func() *state.Store) *core.Memo[state.Verification] {
 	return core.NewMemoFunc(cx, func() state.Verification {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		st := storeFn()
 		if st == nil {
 			return state.Verification{}
@@ -341,7 +341,7 @@ func (a *App) verifyDeviceStep(
 ) core.Node {
 	type encryptionState struct{ checked, crossSigning, recoveryKey bool }
 	enc := core.NewMemo(cx, func() encryptionState {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		st := a.authStore()
 		if st == nil {
 			return encryptionState{}
@@ -485,7 +485,7 @@ func (a *App) verifyDeviceStep(
 // request while this user can still answer it.
 func (a *App) verificationRequestRow(cx *core.Scope, row core.View, eventID id.EventID) core.View {
 	canAnswer := core.NewMemo(cx, func() bool {
-		_ = a.rev.Get()
+		a.observeService()
 		return a.matrix != nil && a.matrix.Trust().CanAnswerRequest(eventID)
 	})
 	row.Style.Direction = core.Row
@@ -512,7 +512,7 @@ func (a *App) verificationRequestRow(cx *core.Scope, row core.View, eventID id.E
 func (a *App) verificationDialog(cx *core.Scope) core.Node {
 	verification := a.verificationMemo(cx)
 	inWorkspace := core.NewMemo(cx, func() bool {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		var ok bool
 		a.store.WithRLock(func(st *state.Store) { ok = st.Account.LoggedIn && st.Account.Verified })
 		return ok

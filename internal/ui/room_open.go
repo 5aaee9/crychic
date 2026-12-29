@@ -115,8 +115,11 @@ func (a *App) openUpgradeRoom(cx *core.Scope, rep id.RoomID, via []string) {
 func (a *App) bindRoomOpen(cx *core.Scope) {
 	cx.Effect(func() {
 		rid := a.roomOpen.target()
-		_ = a.rev.Get()
-		if rid != "" && a.roomTimelineReady(rid) {
+		if rid == "" {
+			return
+		}
+		a.observeService()
+		if a.roomTimelineReady(rid) {
 			cx.Untrack(func() { a.finishOpenRoom("loaded") })
 		}
 	})

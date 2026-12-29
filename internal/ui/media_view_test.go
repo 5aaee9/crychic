@@ -331,7 +331,8 @@ func TestMediaHandleAutoRetriesTransientFailure(t *testing.T) {
 	mm := media.New(testMediaSession(srv.URL), nil)
 	ref := media.Ref{MXC: "mxc://example.org/auto-retry", MIME: "image/png", Use: media.Inline, Size: inlineImageMaxEdge}
 
-	a := &App{mediaMgrFn: func() *media.Manager { return mm }}
+	a := &App{}
+	a.mediaMgrFn = func() *media.Manager { return mm }
 	var handle *mediaHandle
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a.initPrefs(cx)

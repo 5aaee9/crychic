@@ -26,9 +26,7 @@ func (a *App) spaceHasUnread(spaceID id.RoomID) bool {
 	if a.store == nil {
 		return false
 	}
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observeRoomList()
 	unread := false
 	a.store.WithRLock(func(st *state.Store) {
 		for _, sp := range st.Spaces {

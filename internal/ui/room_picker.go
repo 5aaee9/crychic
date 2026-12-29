@@ -187,7 +187,7 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 	})
 
 	roomsMemo := core.NewMemoFunc(cx, func() []state.Room {
-		_ = a.rev.Get()
+		a.observeRoomList()
 		set := sendable.Get()
 		if set == nil {
 			return nil

@@ -5,6 +5,7 @@ package ui
 
 import (
 	"net/url"
+	"reflect"
 	"runtime/debug"
 	"slices"
 	"time"
@@ -181,22 +182,48 @@ func (a *App) refreshTyping(rid id.RoomID) {
 	a.typingNames.Set(names)
 }
 
+// serviceRevision holds the service state that is cheap to compare, for
+// changes that share a batch with a store change.
+type serviceRevision struct {
+	service                              *matrix.Service
+	caps                                 matrix.ServerCapabilities
+	mediaRetry, previewRetry, imagePacks uint64
+}
+
+func (r serviceRevision) same(o serviceRevision) bool {
+	return r.service == o.service && r.mediaRetry == o.mediaRetry && r.previewRetry == o.previewRetry &&
+		r.imagePacks == o.imagePacks && reflect.DeepEqual(r.caps, o.caps)
+}
+
+func (a *App) currentService() serviceRevision {
+	rev := serviceRevision{
+		service:    a.matrix,
+		caps:       a.serverCapabilities(),
+		mediaRetry: a.mediaManager().RetryGeneration(),
+		imagePacks: a.matrix.ImagePackDiscoveryRevision(),
+	}
+	if p := a.urlPreviewService(); p != nil {
+		rev.previewRetry = p.URLPreviewRetryGeneration()
+	}
+	return rev
+}
+
 // AccountManager, local edits and NotifyStateChanged all publish through rev.
 // Compare once per reactive batch, including callers that update rev directly.
 func (a *App) followRoomRevisions(cx *core.Scope) {
-	var previous state.RoomRevisions
+	var previous, previousAuth state.RoomRevisions
 	var account string
 	var trust accountTrustLevel
+	var authStore *state.Store
+	var service serviceRevision
+	var published uint64
 	cx.Effect(func() {
-		_ = a.rev.Get()
+		rev := a.rev.Get()
 		nextAccount, rid := a.activeAccountID.Get(), a.selectedRoom.Get()
-		if nextAccount != account {
+		switched := nextAccount != account
+		if switched {
 			account = nextAccount
 			previous = state.RoomRevisions{}
-			// Root observers survive account switches. Reset their counters in
-			// this same batch before publishing the new store's first snapshot.
-			a.roomListRev.Set(0)
-			a.activeRoomTimelineRev.Set(0)
 		}
 		var changes state.RoomChanges
 		if a.store != nil {
@@ -208,19 +235,89 @@ func (a *App) followRoomRevisions(cx *core.Scope) {
 				}
 			})
 		}
-		// Explicit refreshes can also invalidate inputs outside the store.
-		if a.explicitStateChange && !changes.RoomList && !changes.ActiveTimeline {
-			changes = state.RoomChanges{RoomList: true, ActiveTimeline: true}
+		// Sign-in reads the pending account, whose store is not a.store while
+		// an account is being added.
+		if next := a.authStore(); next != authStore {
+			authStore = next
+			changes.Account = true
 		}
+		if authStore != nil && authStore != a.store {
+			authStore.WithRLock(func(st *state.Store) {
+				if previousAuth.AdvanceLocked(st, "").Account {
+					changes.Account = true
+				}
+			})
+		}
+
+		notices := rev - published
+		published = rev
+		explicit := a.explicitStateChange
 		a.explicitStateChange = false
-		if changes.RoomList {
-			a.roomListRev.Update(func(n uint64) uint64 { return n + 1 })
+		unchanged := changes == (state.RoomChanges{})
+		nextService := core.Untracked(cx, a.currentService)
+		// Service state has no revision of its own. A notice the store does not
+		// explain is about the service, and so may be one of several in a batch.
+		serviceChanged := switched || explicit || changes.Unattributed || !nextService.same(service) ||
+			notices > 1 || (notices == 1 && unchanged)
+		service = nextService
+		// Explicit refreshes can also invalidate inputs outside the store.
+		if explicit && unchanged {
+			changes = state.AllRoomChanges()
 		}
-		if changes.ActiveTimeline {
-			a.activeRoomTimelineRev.Update(func(n uint64) uint64 { return n + 1 })
+
+		for _, domain := range []struct {
+			changed bool
+			rev     *core.Signal[uint64]
+		}{
+			{changes.RoomList, a.roomListRev},
+			{changes.ActiveTimeline, a.activeRoomTimelineRev},
+			{changes.Account, a.accountStateRev},
+			{changes.Members, a.membersRev},
+			{changes.Presence, a.presenceRev},
+			{changes.Calls, a.callsRev},
+			{changes.Threads, a.threadsRev},
+			{changes.Invites, a.invitesRev},
+			{changes.Scheduled, a.scheduledRev},
+			{serviceChanged, a.serviceRev},
+		} {
+			// Root observers survive account switches. Reset their counters in
+			// this same batch before publishing the new store's first snapshot.
+			if switched {
+				domain.rev.Set(0)
+			}
+			if domain.changed {
+				domain.rev.Update(func(n uint64) uint64 { return n + 1 })
+			}
 		}
 	})
 }
+
+// observeDomain subscribes to domain, or to every change before Root has
+// created the domain signals.
+func (a *App) observeDomain(domain *core.Signal[uint64]) {
+	if domain == nil {
+		domain = a.rev
+	}
+	if domain != nil {
+		_ = domain.Get()
+	}
+}
+
+func (a *App) observeRoomList()       { a.observeDomain(a.roomListRev) }
+func (a *App) observeActiveTimeline() { a.observeDomain(a.activeRoomTimelineRev) }
+
+// observeAccountState also follows the account being signed in to.
+func (a *App) observeAccountState() { a.observeDomain(a.accountStateRev) }
+func (a *App) observeMembers()      { a.observeDomain(a.membersRev) }
+func (a *App) observePresence()     { a.observeDomain(a.presenceRev) }
+func (a *App) observeCalls()        { a.observeDomain(a.callsRev) }
+func (a *App) observeThreads()      { a.observeDomain(a.threadsRev) }
+func (a *App) observeInvites()      { a.observeDomain(a.invitesRev) }
+func (a *App) observeScheduled()    { a.observeDomain(a.scheduledRev) }
+
+// observeService follows state read from the Matrix service, such as server
+// capabilities, push and devices, and refreshes requested without a store change.
+func (a *App) observeService() { a.observeDomain(a.serviceRev) }
 
 // NotifyStateChanged schedules a coalesced UI update on the main thread.
 func (a *App) NotifyStateChanged() {

@@ -28,7 +28,7 @@ const composerLinkPreviewDelay = 600 * time.Millisecond
 // root is the composer, whose layout animates as the preview comes and goes.
 func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState, root *core.Ref) core.Node {
 	key := stablePreviewKey(cx, func() (urlPreviewKey, bool) {
-		_ = a.rev.Get()
+		a.observeURLPreviewPolicy()
 		rid := a.selectedRoom.Get()
 		u := matrix.LinkPreviewCandidate(cs.text.Get())
 		if rid == "" || u == "" || u == cs.dismissedPreview.Get() || a.matrix == nil || !a.matrix.URLPreviewsAllowed(rid) {

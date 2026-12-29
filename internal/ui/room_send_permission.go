@@ -18,12 +18,11 @@ import (
 // isRoomSendBlocked reports whether the user is in rid but below its
 // send-message power level, so the composer would only produce failed sends.
 func (a *App) isRoomSendBlocked(rid id.RoomID) bool {
+	a.observeRoomList()
 	if rid == "" || a.isReadOnlyRoom(rid) {
 		return false
 	}
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observeService()
 	if a.canSendInRoomFn != nil {
 		return !a.canSendInRoomFn(rid)
 	}

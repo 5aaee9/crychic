@@ -121,7 +121,7 @@ func (a *App) initIncomingShare(cx *core.Scope) {
 	cx.Effect(func() {
 		pending := a.pendingIncomingShare.Get()
 		mode := a.startupState.Get()
-		_ = a.rev.Get()
+		a.observeAccountState()
 		if pending == nil || mode == startupPending || mode == "loading" {
 			return
 		}

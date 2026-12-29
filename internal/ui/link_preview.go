@@ -87,9 +87,20 @@ func previewURLOf(m *state.Message) string {
 	return m.PreviewURL
 }
 
+func (a *App) observeURLPreviewPolicy() {
+	a.observeRoomList()
+	a.observeService()
+	if a.disableURLPreviews != nil {
+		_ = a.disableURLPreviews.Get()
+	}
+	if a.urlPreviewsInEncrypted != nil {
+		_ = a.urlPreviewsInEncrypted.Get()
+	}
+}
+
 // urlPreviewKey names the homeserver preview to fetch for m, if any.
 func (a *App) urlPreviewKey(m *state.Message) (urlPreviewKey, bool) {
-	_ = a.rev.Get()
+	a.observeURLPreviewPolicy()
 	u := previewURLOf(m)
 	p := a.urlPreviewService()
 	if u == "" || p == nil || !p.URLPreviewsAllowed(m.RoomID) {

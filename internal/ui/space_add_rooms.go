@@ -39,7 +39,8 @@ func (a *App) addSpaceChild(ctx context.Context, svc *matrix.Service, spaceID, c
 func (a *App) addToSpaceMenuItem(room func() state.Room) core.Node {
 	return core.Func(func(cx *core.Scope) core.Node {
 		can := core.NewMemo(cx, func() bool {
-			_ = a.rev.Get()
+			a.observeRoomList()
+			a.observeService()
 			r := room()
 			if r.ID == "" || r.DMUserID != "" || r.IsServerNotice() {
 				return false
@@ -133,7 +134,8 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 	})
 
 	roomsMemo := core.NewMemoFunc(cx, func() []state.Room {
-		_ = a.rev.Get()
+		a.observeRoomList()
+		a.observeService()
 		target := a.spaceLinkTarget.Get()
 		skip := listed.Get()
 		var rooms []state.Room
@@ -164,7 +166,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 		if added.Get()[rid] {
 			return true
 		}
-		_ = a.rev.Get()
+		a.observeRoomList()
 		target := a.spaceLinkTarget.Get()
 		var linked bool
 		a.store.WithRLock(func(st *state.Store) { linked = target.linkedLocked(st, rid) })

@@ -33,7 +33,7 @@ func (a *App) generateLoginToken(ctx context.Context, svc *matrix.Service, auth 
 // canGetLoginToken reports whether the server lets this account create
 // codes that log another device in (m.get_login_token).
 func (a *App) canGetLoginToken() bool {
-	_ = a.rev.Get()
+	a.observeService()
 	return a.serverCapabilities().CanGetLoginToken
 }
 

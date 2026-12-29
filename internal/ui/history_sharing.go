@@ -17,9 +17,8 @@ import (
 // messages sent there now (MSC4268). It tracks sync, so the hints follow
 // history visibility changes.
 func (a *App) roomHistorySharing(roomID id.RoomID) matrix.HistorySharing {
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observeRoomList()
+	a.observeService()
 	if roomID == "" {
 		return matrix.HistorySharing{}
 	}

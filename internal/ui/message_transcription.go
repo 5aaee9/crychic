@@ -128,7 +128,7 @@ func (a *App) clearTranscriptionCache() {
 func (a *App) bindTranscriptionAccount(cx *core.Scope) {
 	var account string
 	cx.Effect(func() {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		// Multi-account mode switches per-account cache DBs in bindSession so
 		// switching accounts never wipes another account's persisted transcripts.
 		if a.accounts != nil {

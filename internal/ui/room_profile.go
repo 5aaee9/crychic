@@ -119,7 +119,9 @@ func (a *App) roomProfileSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool)
 	bumpLocal := func() { localRev.Set(localRev.GetUntracked() + 1) }
 
 	profile := core.NewMemo(cx, func() matrix.OwnRoomProfile {
-		_ = a.rev.Get()
+		a.observeAccountState()
+		a.observeMembers()
+		a.observeService()
 		_ = localRev.Get()
 		return a.ownRoomProfile(roomID)
 	})

@@ -45,7 +45,7 @@ func (a *App) scheduleText(ctx context.Context, svc *matrix.Service, roomID id.R
 // supports it, and the draft is text alone, not an edit, an upload or a
 // slash command, which only make sense now.
 func (a *App) canSendLater(cs *composerState) bool {
-	_ = a.rev.Get()
+	a.observeService()
 	rid := a.selectedRoom.Get()
 	if rid == "" || cs.editing.Get() != nil || !a.serverCapabilities().DelayedEvents.Available() {
 		return false
@@ -161,14 +161,14 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 	errText := core.NewSignal(cx, "")
 
 	support := func() delayed.Support {
-		_ = a.rev.Get()
+		a.observeService()
 		return a.serverCapabilities().DelayedEvents
 	}
 	picked := func() time.Time {
 		return sendLaterAt(day.Get(), timeOfDay.Get(), cx.WallTime().Location())
 	}
 	encrypted := func() bool {
-		_ = a.rev.Get()
+		a.observeRoomList()
 		req := a.sendLaterTarget.Get()
 		if req == nil || a.store == nil {
 			return false

@@ -64,9 +64,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 	}
 
 	autoForget := func() bool {
-		if a.rev != nil {
-			_ = a.rev.Get()
-		}
+		a.observeService()
 		return a.serverCapabilities().ForgetForcedUponLeave
 	}
 

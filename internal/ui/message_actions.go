@@ -403,11 +403,17 @@ func (a *App) resolveReplyTargetMessage(roomID id.RoomID, ref *state.ReplyRef) (
 	if ref == nil || ref.EventID == "" {
 		return nil, false
 	}
-	if a.rev != nil {
-		_ = a.rev.Get()
+	var selected id.RoomID
+	if a.selectedRoom != nil {
+		selected = a.selectedRoom.Get()
 	}
-	if roomID == "" && a.selectedRoom != nil {
-		roomID = a.selectedRoom.Get()
+	if roomID == "" {
+		roomID = selected
+	}
+	if roomID == selected {
+		a.observeActiveTimeline()
+	} else {
+		a.observeService()
 	}
 	if a.store != nil && roomID != "" {
 		var found *state.Message

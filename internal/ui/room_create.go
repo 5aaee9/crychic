@@ -60,7 +60,6 @@ func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
 		sidebarAddSpace
 	)
 	mode := core.NewMemo(cx, func() sidebarAddKind {
-		_ = a.rev.Get()
 		if a.isGuestAccount() {
 			return sidebarAddHidden
 		}
@@ -71,6 +70,8 @@ func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
 		case state.SpaceIDDMs:
 			return sidebarAddHidden
 		default:
+			a.observeRoomList()
+			a.observeService()
 			if a.canEditSpaceChildren(sid) {
 				return sidebarAddSpace
 			}
@@ -122,7 +123,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 	isSpace := func() bool { return a.createRoomTarget.Get().Space }
 	parent := func() id.RoomID { return a.createRoomTarget.Get().Parent }
 	parentName := func() string {
-		_ = a.rev.Get()
+		a.observeRoomList()
 		pid := parent()
 		name := string(pid)
 		a.store.WithRLock(func(store *state.Store) {
@@ -161,7 +162,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 	submitText := text(locales.CreateRoomSubmit, locales.CreateSpaceSubmit)
 	openText := text(locales.CreateRoomOpen, locales.CreateSpaceOpen)
 	ready := func() bool {
-		_ = a.rev.Get()
+		a.observeRoomList()
 		roomID := createdRoom.Get()
 		var joined bool
 		a.store.WithRLock(func(store *state.Store) {

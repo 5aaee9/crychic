@@ -83,9 +83,7 @@ func (a *App) logoutAccountPill(cx *core.Scope) core.Node {
 }
 
 func (a *App) accountEncryptionRecoveryState() (isGuest, hasRecovery bool) {
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observeAccountState()
 	if a.store == nil {
 		return false, false
 	}

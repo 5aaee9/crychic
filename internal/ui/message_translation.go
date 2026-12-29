@@ -115,7 +115,7 @@ func (a *App) clearTranslationCache() {
 func (a *App) bindTranslationAccount(cx *core.Scope) {
 	var account string
 	cx.Effect(func() {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		// Multi-account mode switches per-account cache DBs in bindSession and
 		// removes cache dirs only on logout, so switching accounts must never
 		// wipe another account's persisted translations.

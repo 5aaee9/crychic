@@ -280,7 +280,7 @@ func (a *App) serverOverviewGroup(cx *core.Scope, info *matrix.ServerInfo) core.
 	}
 	if !info.Remote {
 		rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.SettingsServerConnection(cx) }, func() string {
-			_ = a.rev.Get()
+			a.observeService()
 			switch a.matrix.Conn().HomeserverConnectionStatus(homeserver) {
 			case conn.HomeserverPlainHTTP:
 				return locales.SettingsServerConnectionPlain(cx)

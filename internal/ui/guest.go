@@ -29,7 +29,7 @@ func (a *App) isGuestAccount() bool {
 	if a == nil || a.store == nil {
 		return false
 	}
-	_ = a.rev.Get()
+	a.observeAccountState()
 	var guest bool
 	a.store.WithRLock(func(st *state.Store) {
 		guest = st.Account.LoggedIn && st.Account.IsGuest

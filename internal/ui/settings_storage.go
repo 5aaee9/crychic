@@ -649,7 +649,7 @@ func (s *settingsState) storageRoomRow(cx *core.Scope, item func() storageRoom, 
 }
 
 func (s *settingsState) storageRooms() []storageRoom {
-	_ = s.app.rev.Get()
+	s.app.observeRoomList()
 	usage := s.storage.usage.Get()
 	if usage.status != storageReady {
 		return nil
@@ -890,7 +890,7 @@ func (s *settingsState) showStorageHistoryChats() bool {
 }
 
 func (s *settingsState) historyRooms() []storageRoom {
-	_ = s.app.rev.Get()
+	s.app.observeRoomList()
 	h := s.storage.history.Get()
 	if h.status != storageReady {
 		return nil

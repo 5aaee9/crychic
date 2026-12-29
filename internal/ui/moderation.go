@@ -42,42 +42,46 @@ type powerLevelEditTarget struct {
 }
 
 func (a *App) roomModerationCaps(roomID id.RoomID) matrix.RoomModerationCaps {
+	a.observeRoomList()
+	a.observeService()
 	if a.matrix == nil || roomID == "" || a.isReadOnlyRoom(roomID) {
 		return matrix.RoomModerationCaps{}
 	}
-	_ = a.rev.Get()
+	a.observeAccountState()
 	return a.matrix.GetRoomModerationCaps(context.Background(), roomID)
 }
 
 func (a *App) memberPowerLevel(roomID id.RoomID, userID id.UserID) int {
+	a.observeService()
 	if a.matrix == nil || roomID == "" || userID == "" {
 		return 0
 	}
-	_ = a.rev.Get()
 	return a.matrix.GetMemberPowerLevel(context.Background(), roomID, userID)
 }
 
 func (a *App) memberIsMuted(roomID id.RoomID, userID id.UserID) bool {
+	a.observeService()
 	if a.matrix == nil || roomID == "" || userID == "" {
 		return false
 	}
-	_ = a.rev.Get()
+	a.observeRoomList()
 	return a.matrix.IsMemberMuted(context.Background(), roomID, userID)
 }
 
 func (a *App) memberIsCreator(roomID id.RoomID, userID id.UserID) bool {
+	a.observeService()
 	if a.matrix == nil || roomID == "" || userID == "" {
 		return false
 	}
-	_ = a.rev.Get()
 	return a.matrix.IsRoomCreator(context.Background(), roomID, userID)
 }
 
 func (a *App) memberRoomMembership(roomID id.RoomID, userID id.UserID) event.Membership {
+	a.observeService()
 	if a.matrix == nil || roomID == "" || userID == "" {
 		return ""
 	}
-	_ = a.rev.Get()
+	a.observeMembers()
 	return a.matrix.RoomMembership(roomID, userID)
 }
 
@@ -811,7 +815,7 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
-						_ = a.rev.Get()
+						a.observeService()
 						rid := a.bannedRoomTarget.Get()
 						if rid == "" || a.matrix == nil {
 							return core.View{}

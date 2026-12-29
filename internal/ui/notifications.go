@@ -415,7 +415,7 @@ func (a *App) switchNotifications(cx *core.Scope, on bool) {
 func (a *App) askNotificationPermission(cx *core.Scope) {
 	asked := false
 	cx.Effect(func() {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		if asked || !a.notifyPrefs.Get().Enabled {
 			return
 		}
@@ -466,7 +466,8 @@ func (a *App) syncDeviceNotifications(cx *core.Scope) {
 		go func() { _ = svc.SetDeviceNotificationsSilenced(context.Background(), !enabled) }()
 	}
 	cx.Effect(func() {
-		_ = a.rev.Get()
+		a.observeAccountState()
+		a.observeService()
 		if a.accountRev != nil {
 			_ = a.accountRev.Get()
 		}
@@ -697,7 +698,8 @@ func (a *App) unreadBadge(r state.Room) unreadBadge {
 func (a *App) showBadge(cx *core.Scope) {
 	shown := -1
 	cx.Effect(func() {
-		_ = a.rev.Get()
+		a.observeRoomList()
+		a.observeService()
 		if a.accountRev != nil {
 			_ = a.accountRev.Get()
 		}

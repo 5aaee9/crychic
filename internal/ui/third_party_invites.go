@@ -41,7 +41,8 @@ func (a *App) thirdPartyInviteCaps(roomID id.RoomID) matrix.RoomModerationCaps {
 }
 
 func (a *App) roomPendingThirdPartyInvites(roomID id.RoomID) []roomstate.ThirdPartyInvite {
-	_ = a.rev.Get()
+	a.observeRoomList()
+	a.observeService()
 	if roomID == "" || a.isReadOnlyRoom(roomID) {
 		return nil
 	}
@@ -55,7 +56,8 @@ func (a *App) roomPendingThirdPartyInvites(roomID id.RoomID) []roomstate.ThirdPa
 }
 
 func (a *App) roomPendingThirdPartyInviteCount(roomID id.RoomID) int {
-	_ = a.rev.Get()
+	a.observeRoomList()
+	a.observeService()
 	if roomID == "" || a.isReadOnlyRoom(roomID) {
 		return 0
 	}

@@ -98,7 +98,7 @@ func (a *App) openIdentityServerSettings(cx *core.Scope) {
 }
 
 func (a *App) identityServerConfig() state.IdentityServerState {
-	_ = a.rev.Get()
+	a.observeAccountState()
 	if a.identityServerAPI != nil {
 		return a.identityServerAPI.IdentityServerState()
 	}

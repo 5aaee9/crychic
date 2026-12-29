@@ -63,7 +63,8 @@ func botCommandInsert(cmd roomstate.BotCommand, shared bool) string {
 // the bot's avatar and name so a bot cannot pass its command off as a
 // built-in one or another bot's.
 func (a *App) botCommandSuggestItems(roomID id.RoomID, q string) (prefix, other []composerSuggestItem) {
-	_ = a.rev.Get()
+	a.observeMembers()
+	a.observeService()
 	cmds := a.botCommands(roomID)
 	if len(cmds) == 0 {
 		return nil, nil

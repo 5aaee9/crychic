@@ -29,9 +29,7 @@ import (
 func (a *App) SetProxySecrets(store secretstore.Store) { a.proxySecrets = store }
 
 func (a *App) effectiveProxyRoute() netproxy.EffectiveRoute {
-	if a.rev != nil {
-		_ = a.rev.Get()
-	}
+	a.observeAccountState()
 	if a.proxyRouteRev != nil {
 		_ = a.proxyRouteRev.Get()
 	}

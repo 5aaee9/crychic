@@ -92,7 +92,7 @@ func newThreePIDState(cx *core.Scope) threePIDState {
 
 // threePIDs returns the signed-in account's addresses, or nil until loaded.
 func (a *App) threePIDs() []identity.ThreePID {
-	_ = a.rev.Get()
+	a.observeAccountState()
 	l := a.threePID.list.Get()
 	if l == nil || l.userID != a.ownUserID() {
 		return nil
@@ -101,7 +101,7 @@ func (a *App) threePIDs() []identity.ThreePID {
 }
 
 func (a *App) threePIDsLoaded() bool {
-	_ = a.rev.Get()
+	a.observeAccountState()
 	l := a.threePID.list.Get()
 	return l != nil && l.userID == a.ownUserID()
 }
@@ -130,7 +130,6 @@ func (a *App) refreshThreePIDs(cx *core.Scope) {
 }
 
 func (a *App) threePIDDiscovery() *threePIDDiscovery {
-	_ = a.rev.Get()
 	if !a.hasIdentityServerConfigured() {
 		return nil
 	}
@@ -224,7 +223,7 @@ func (a *App) unbindThreePID(cx *core.Scope, p identity.ThreePID) {
 // canChangeThreePIDs reports whether addresses can be added and removed:
 // Crychic must manage the account and the server must allow changes.
 func (a *App) canChangeThreePIDs() bool {
-	_ = a.rev.Get()
+	a.observeService()
 	return a.accountVia().clientServer() && a.serverCapabilities().CanChangeThreePIDs
 }
 

@@ -1428,7 +1428,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bo
 
 func (a *App) userBar(cx *core.Scope) core.Node {
 	userID := func() string {
-		_ = a.rev.Get()
+		a.observeAccountState()
 		var s string
 		if a.store != nil {
 			a.store.WithRLock(func(st *state.Store) { s = string(st.Account.UserID) })

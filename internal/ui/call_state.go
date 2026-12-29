@@ -195,7 +195,7 @@ func (a *App) audioPrefs() rtc.AudioPrefs {
 
 // roomCall is the call state of roomID on the active account.
 func (a *App) roomCall(roomID id.RoomID) state.RoomCall {
-	_ = a.rev.Get()
+	a.observeCalls()
 	var c state.RoomCall
 	if a.store != nil {
 		a.store.WithRLock(func(st *state.Store) { c = st.Calls[roomID] })
@@ -211,7 +211,7 @@ func (a *App) inCallHere(roomID id.RoomID) bool {
 
 // callsSupported reports whether the homeserver advertises what calls need.
 func (a *App) callsSupported() bool {
-	_ = a.rev.Get()
+	a.observeService()
 	if a.rtcSupportFn != nil {
 		return a.rtcSupportFn().Available()
 	}

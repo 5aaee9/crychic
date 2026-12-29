@@ -87,7 +87,8 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 		if a.accounts != nil {
 			return a.accountSummaries()
 		}
-		_ = a.rev.Get()
+		a.observeAccountState()
+		a.observePresence()
 		var acc state.AccountState
 		var pres state.PresenceState
 		if a.store != nil {
@@ -570,7 +571,7 @@ func (a *App) userDeckConnBody(cx *core.Scope) core.Node {
 		}
 	})
 	raw := core.NewMemo(cx, func() connstate.State {
-		_ = a.rev.Get()
+		a.observeService()
 		c := a.conn()
 		if c == nil {
 			return connstate.Initializing
