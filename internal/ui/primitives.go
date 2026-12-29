@@ -309,47 +309,41 @@ func formatSidebarTimestampAt(msgs locales.Messages, t, now time.Time) string {
 }
 
 func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func() string, active func() bool, onPress func()) core.View {
-	var press func(core.PressEvent)
+	// Menus and popovers own their trigger's press. Even an actionless Button would intercept it.
+	var view core.View
 	if onPress != nil {
-		press = func(core.PressEvent) { onPress() }
+		button := base.Button{OnPress: func(core.PressEvent) { onPress() }}
+		if cx == nil {
+			view.OnPress = button.OnPress
+		} else if rendered, ok := button.Render(cx).(core.View); ok {
+			view = rendered
+		} else {
+			panic("base.Button.Render must return core.View")
+		}
 	}
-	return core.View{
-		LabelFunc: tip,
-		Tooltip:   a.tooltipFunc(tip),
-		HitSlop:   rowTouchHitSlop(cx, 32, 4),
-		OnPress:   press,
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			bg := core.Transparent
-			if active != nil && active() {
-				bg = p.Active
-			}
-			return core.Style{
-				Width:          core.Pt(uiPt(32)),
-				Height:         core.Pt(uiPt(32)),
-				CornerRadius:   uiPt(7),
-				Background:     bg,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: p.Hover},
-				Disabled:       &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault},
-			}
-		},
-		Children: []core.Node{
-			core.Icon{
-				SVGFunc: svg,
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					c := p.TextSecondary
-					if active != nil && active() {
-						c = p.Text
-					}
-					return core.Style{FontSize: uiPt(16), Color: c}
-				},
-			},
-		},
+	view.LabelFunc = tip
+	view.Tooltip = a.tooltipFunc(tip)
+	view.HitSlop = rowTouchHitSlop(cx, 32, 4)
+	view.Selected = active
+	view.StyleFunc = func() core.Style {
+		p := a.roles()
+		return core.Style{
+			Width:          core.Pt(uiPt(32)),
+			Height:         core.Pt(uiPt(32)),
+			CornerRadius:   uiPt(7),
+			Background:     core.Transparent,
+			Color:          p.TextSecondary,
+			FontSize:       uiPt(16),
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Cursor:         core.CursorPointer,
+			Selected:       &core.Style{Background: p.Active, Color: p.Text},
+			Hover:          &core.Style{Background: p.Hover},
+			Disabled:       &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault},
+		}
 	}
+	view.Children = []core.Node{core.Icon{SVGFunc: svg}}
+	return view
 }
 
 type adwPopupSpec struct {
@@ -1572,56 +1566,33 @@ func formatLinkMenuOpenLabel(msgs locales.Messages, rawURL string) string {
 }
 
 func inlinePlainText(inlines []textview.Inline) string {
-	var b strings.Builder
-	var walk func(items []textview.Inline)
-	walk = func(items []textview.Inline) {
-		for _, item := range items {
-			switch v := item.(type) {
-			case textview.Text:
-				b.WriteString(v.Text)
-			case textview.Code:
-				b.WriteString(v.Code)
-			case textview.Keyboard:
-				b.WriteString(v.Text)
-			case textview.Math:
-				b.WriteString(v.TeX)
-			case textview.Break:
-				b.WriteByte(' ')
-			case textview.Image:
-				b.WriteString(v.Alt)
-			case textview.Strong:
-				walk(v.Content)
-			case textview.Emphasis:
-				walk(v.Content)
-			case textview.Strikethrough:
-				walk(v.Content)
-			case textview.Underline:
-				walk(v.Content)
-			case textview.Mark:
-				walk(v.Content)
-			case textview.Span:
-				walk(v.Content)
-			case textview.Spoiler:
-				walk(v.Content)
-			case textview.Superscript:
-				walk(v.Content)
-			case textview.Subscript:
-				walk(v.Content)
-			case textview.Small:
-				walk(v.Content)
-			case textview.Link:
-				walk(v.Content)
-			case textview.Custom:
-				if len(v.Content) > 0 {
-					walk(v.Content)
-				} else {
-					b.WriteString(v.Text)
-				}
-			}
+	// Bare URLs already have a single text label.
+	if len(inlines) == 1 {
+		if label, ok := inlines[0].(textview.Text); ok {
+			return label.Text
 		}
 	}
-	walk(inlines)
-	return b.String()
+	label := mapInlineTree(inlines, func(in textview.Inline, recurse func([]textview.Inline) []textview.Inline) []textview.Inline {
+		switch v := in.(type) {
+		case textview.Break:
+			in = textview.Text{Text: " "}
+		case textview.FootnoteReference:
+			return nil
+		case textview.Span:
+			return recurse(v.Content)
+		case textview.Spoiler:
+			return recurse(v.Content)
+		case textview.Link:
+			return recurse(v.Content)
+		case textview.Custom:
+			if len(v.Content) > 0 {
+				return recurse(v.Content)
+			}
+			in = textview.Text{Text: v.Text}
+		}
+		return []textview.Inline{in}
+	})
+	return textview.PlainText(label)
 }
 
 func mapDocumentInlines(doc textview.Document, mapInlines func([]textview.Inline) []textview.Inline) textview.Document {
