@@ -214,6 +214,42 @@ var settingsSections = []settingsSection{
 	{key: "about", label: locales.Messages.SettingsTabAbout, icon: lucide.Info, page: func(s *settingsState, cx *core.Scope) core.Node { return s.aboutPage(cx) }},
 }
 
+const (
+	subpageMatrixEncryption = "matrix-encryption"
+	subpagePackPreview      = "pack-preview"
+)
+
+// The zero route stays mounted and follows the selected sidebar section.
+type settingsSubpageRoute struct {
+	section string
+	key     string
+}
+
+func settingsSubpage(key string) settingsSubpageRoute {
+	var section string
+	switch key {
+	case "translation", "translation-service", "transcription", "transcription-models":
+		section = "general"
+	case "devices", "server":
+		section = "account"
+	case "licenses", "license-detail":
+		section = "about"
+	case subpageFontInterface, subpageFontChat, subpageFontMonospace:
+		section = "interface"
+	case "storage-chats", "storage-history-chats":
+		section = "storage"
+	case subpageMatrixEncryption, subpageCredentialStorage, subpageDataEncryption:
+		section = "privacy"
+	case subpagePackPreview:
+		section = "stickers"
+	case subpageMediaFormats:
+		section = "development"
+	default:
+		return settingsSubpageRoute{}
+	}
+	return settingsSubpageRoute{section: section, key: key}
+}
+
 // settingsState holds the signals and helpers shared by every settings tab.
 // One instance is created per settingsDialog call, so closing and reopening
 // the dialog resets all tab-local editing state.
@@ -252,7 +288,9 @@ type settingsState struct {
 	serverView           *serverInfoView
 	localSecurity        *localSecurityView
 	compactShowPage      *core.Signal[bool]
-	subpages             *core.Signal[[]string]
+	target               *core.Memo[settingsSubpageRoute]
+	subpageNav           *base.Nav[settingsSubpageRoute]
+	subpage              *core.Memo[settingsSubpageRoute]
 	matrixEncryptionOpen *core.Signal[bool]
 	stickersTab          *core.Signal[string]
 	stickersQuery        *core.Signal[string]
@@ -265,6 +303,11 @@ type settingsState struct {
 }
 
 func newSettingsState(cx *core.Scope, a *App) *settingsState {
+	nav := base.NewNav(cx, settingsSubpageRoute{})
+	subpage := core.NewMemo(cx, func() settingsSubpageRoute {
+		routes := nav.Routes()
+		return routes[len(routes)-1]
+	})
 	s := &settingsState{
 		app:                  a,
 		cx:                   cx,
@@ -291,7 +334,8 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		serverView:           newServerInfoView(cx),
 		localSecurity:        newLocalSecurityView(cx),
 		compactShowPage:      a.settingsShowPage,
-		subpages:             core.NewSignalFunc(cx, []string(nil), nil),
+		subpageNav:           nav,
+		subpage:              subpage,
 		matrixEncryptionOpen: core.NewSignal(cx, false),
 		stickersTab:          core.NewSignal(cx, "subscribed"),
 		stickersQuery:        core.NewSignal(cx, ""),
@@ -300,6 +344,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		flash:                core.NewSignal(cx, ""),
 		nativePassedOpen:     core.NewSignal(cx, false),
 	}
+	s.target = core.NewMemo(cx, func() settingsSubpageRoute { return s.resolveTarget(a.settingsTab.Get()) })
 	return s
 }
 
@@ -360,38 +405,25 @@ func (s *settingsState) serverCaps() matrix.ServerCapabilities {
 	return caps
 }
 
-func (s *settingsState) resolveTarget(tab string) (section, subpage string) {
+func (s *settingsState) resolveTarget(tab string) settingsSubpageRoute {
 	switch tab {
-	case "", "profile":
-		return "profile", ""
 	case "appearance":
-		return "interface", ""
+		tab = "interface"
 	case "network":
-		return "storage", ""
-	case "translation":
-		return "general", "translation"
-	case "translation-service":
-		return "general", "translation-service"
-	case "transcription":
-		return "general", "transcription"
-	case "transcription-models":
-		return "general", "transcription-models"
-	case "devices":
-		return "account", "devices"
-	case "server":
-		return "account", "server"
+		tab = "storage"
+	case "translation", "translation-service", "transcription", "transcription-models", "devices", "server":
+		return settingsSubpage(tab)
 	}
 	for _, def := range settingsSections {
 		if def.key == tab && (!def.developer || s.app.developerMode.Get()) {
-			return tab, ""
+			return settingsSubpageRoute{section: tab}
 		}
 	}
-	return "profile", ""
+	return settingsSubpageRoute{section: "profile"}
 }
 
 func (s *settingsState) activeSection() string {
-	sec, _ := s.resolveTarget(s.app.settingsTab.Get())
-	return sec
+	return s.target.Get().section
 }
 
 func (s *settingsState) ownStatus() string {
@@ -883,28 +915,7 @@ func (s *settingsState) installEffects() {
 		})
 	})
 
-	s.cx.Effect(func() {
-		if !s.app.settingsOpen.Get() {
-			s.cx.Untrack(s.clearSubpages)
-			return
-		}
-		_, sub := s.resolveTarget(s.app.settingsTab.Get())
-		s.cx.Untrack(func() {
-			s.matrixEncryptionOpen.Set(false)
-			s.previewPack.Set(nil)
-			s.selectedLicense.Set(nil)
-			switch sub {
-			case "translation-service":
-				s.subpages.Set([]string{"translation", "translation-service"})
-			case "transcription-models":
-				s.subpages.Set([]string{"transcription", "transcription-models"})
-			case "":
-				s.subpages.Set(nil)
-			default:
-				s.subpages.Set([]string{sub})
-			}
-		})
-	})
+	s.installSubpageNavigation()
 
 	s.cx.Effect(func() {
 		if s.app.settingsOpen.Get() && s.showDevices() && s.app.ownDevices.list.GetUntracked() == nil {
@@ -1408,32 +1419,11 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 							core.Show{
 								When: arrow,
 								Then: func(cx *core.Scope) core.Node {
-									return s.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
-										if s.showPackPreview() {
-											s.previewPack.Set(nil)
-										} else if s.showMatrixEncryption() {
-											s.matrixEncryptionOpen.Set(false)
-										} else if s.currentSubpage() != "" {
-											s.popSubpage()
-										} else {
-											s.compactShowPage.Set(false)
-										}
-									})
+									return s.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() { s.back() })
 								},
 							},
 							core.Text{
-								ContentFunc: func() string {
-									if p := s.previewPack.Get(); s.showPackPreview() && p != nil {
-										return p.Name
-									}
-									if s.showMatrixEncryption() {
-										return locales.SettingsSecurityMatrixEncryption(cx)
-									}
-									if sub := s.currentSubpage(); sub != "" {
-										return s.subpageTitle(cx, sub)
-									}
-									return s.sectionTitle(cx, s.activeSection())
-								},
+								ContentFunc:           func() string { return s.subpageTitle(cx, s.currentSubpage()) },
 								MaxLines:              1,
 								MaxFontSizeMultiplier: chromeMaxFontScale,
 								StyleFunc: func() core.Style {
@@ -1505,201 +1495,198 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 					},
 				},
 			},
-			s.app.pushPopOverlay(
-				cx,
-				s.showSettingsSubpage,
-				core.View{
-					Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
-					Children: []core.Node{
-						core.Dynamic(func(cx *core.Scope) core.Node {
-							sec := s.activeSection()
-							var page core.Node
-							cx.Untrack(func() {
-								for _, secDef := range settingsSections {
-									if secDef.key == sec {
-										if secDef.page != nil {
-											page = secDef.page(s, cx)
-										}
-										return
-									}
-								}
-								page = s.profilePage(cx)
-							})
-							if page == nil {
-								return nil
-							}
-							return core.Scroll{
-								// An ID per section keeps its scroll offset from passing to the next.
-								TestID:   "settings-scroll-" + sec,
-								Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-								Children: []core.Node{page},
-							}
-						}),
-						core.Show{When: s.showStickersRoot, Then: s.stickersPage},
-					},
-				},
-				func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
-						Children: []core.Node{
-							core.Show{When: s.showMatrixEncryption, Then: s.matrixEncryptionPage},
-							core.Show{When: s.showCredentialStorage, Then: s.credentialStoragePage},
-							core.Show{When: s.showDataEncryption, Then: s.dataEncryptionPage},
-							core.Show{When: s.showTranslation, Then: func(cx *core.Scope) core.Node {
-								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.translationPage(cx)}}
-							}},
-							core.Show{When: s.showTranslationService, Then: s.translationServicePage},
-							core.Show{When: s.showTranscription, Then: func(cx *core.Scope) core.Node {
-								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.transcriptionPage(cx)}}
-							}},
-							core.Show{When: s.showTranscriptionModels, Then: s.transcriptionModelsPage},
-							core.Show{When: s.showDevices, Then: func(cx *core.Scope) core.Node {
-								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.devicesPage(cx)}}
-							}},
-							core.Show{When: s.showServer, Then: func(cx *core.Scope) core.Node {
-								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.app.serverInfoPage(cx, s.serverView)}}
-							}},
-							core.Show{When: s.showPackPreview, Then: s.packPreviewPage},
-							core.Show{When: s.showLicenses, Then: func(cx *core.Scope) core.Node {
-								return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.licensesPage(cx)}}
-							}},
-							core.Show{When: s.showFontPicker, Then: s.fontPickerPage},
-							core.Show{When: s.showLicenseDetail, Then: s.licenseDetailPage},
-							core.Show{When: s.showStorageChats, Then: s.storageChatsPage},
-							core.Show{When: s.showStorageHistoryChats, Then: s.storageHistoryChatsPage},
-							core.Show{When: s.showMediaFormats, Then: s.mediaFormatsPage},
-						},
-					}
-				},
-				pushPopBack{
-					onBack:  func() { s.back() },
-					canBack: func() bool { return cx.Env().KeyboardHeight() == 0 },
-				},
+			s.subpageNav.Stack(
+				core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Position: core.Relative},
+				s.settingsNavPage,
 			),
 		},
 	}
 }
 
-func (s *settingsState) currentSubpage() string {
-	if s.subpages == nil {
-		return ""
+func (s *settingsState) settingsNavPage(cx *core.Scope, route settingsSubpageRoute, _ func() int) base.NavPage {
+	key := route.key
+	if key == "" {
+		key = "root"
 	}
-	stack := s.subpages.Get()
-	if len(stack) == 0 {
-		return ""
+	return base.NavPage{
+		TestID:       "settings-page-" + key,
+		HeaderHidden: true,
+		TitleFunc:    func() string { return s.subpageTitle(cx, route.key) },
+		OnDismiss:    s.resetSubpageState,
+		StyleFunc: func() core.Style {
+			return core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column, Background: s.app.roles().View}
+		},
+		Children: []core.Node{s.subpageContent(cx, route.key)},
 	}
-	top := stack[len(stack)-1]
-	sec := s.activeSection()
-	switch top {
-	case "translation", "translation-service", "transcription", "transcription-models":
-		if sec == "general" {
-			return top
+}
+
+func (s *settingsState) sectionPage(cx *core.Scope) core.Node {
+	section := s.activeSection()
+	if section == "stickers" {
+		return core.Show{When: s.showStickersRoot, Then: s.stickersPage}
+	}
+	for _, def := range settingsSections {
+		if def.key == section {
+			page := core.Untracked(cx, func() core.Node { return def.page(s, cx) })
+			// An ID per section keeps its scroll offset from passing to the next.
+			return core.Scroll{
+				TestID:   "settings-scroll-" + section,
+				Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+				Children: []core.Node{page},
+			}
 		}
-	case "devices", "server":
-		if sec == "account" {
-			return top
-		}
-	case "licenses", "license-detail":
-		if sec == "about" {
-			return top
-		}
+	}
+	return nil
+}
+
+func (s *settingsState) subpageContent(cx *core.Scope, key string) core.Node {
+	scroll := func(page core.Node) core.Node {
+		return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{page}}
+	}
+	switch key {
+	case "":
+		return core.Dynamic(s.sectionPage)
+	case subpageMatrixEncryption:
+		return s.matrixEncryptionPage(cx)
+	case subpageCredentialStorage:
+		return s.credentialStoragePage(cx)
+	case subpageDataEncryption:
+		return s.dataEncryptionPage(cx)
+	case "translation":
+		return scroll(s.translationPage(cx))
+	case "translation-service":
+		return s.translationServicePage(cx)
+	case "transcription":
+		return scroll(s.transcriptionPage(cx))
+	case "transcription-models":
+		return s.transcriptionModelsPage(cx)
+	case "devices":
+		return scroll(s.devicesPage(cx))
+	case "server":
+		return scroll(s.app.serverInfoPage(cx, s.serverView))
+	case subpagePackPreview:
+		return s.packPreviewPage(cx)
+	case "licenses":
+		return scroll(s.licensesPage(cx))
 	case subpageFontInterface, subpageFontChat, subpageFontMonospace:
-		if sec == "interface" {
-			return top
-		}
-	case "storage-chats", "storage-history-chats":
-		if sec == "storage" {
-			return top
-		}
-	case subpageCredentialStorage, subpageDataEncryption:
-		if sec == "privacy" {
-			return top
-		}
+		return s.fontPickerPage(cx)
+	case "license-detail":
+		return s.licenseDetailPage(cx)
+	case "storage-chats":
+		return s.storageChatsPage(cx)
+	case "storage-history-chats":
+		return s.storageHistoryChatsPage(cx)
 	case subpageMediaFormats:
-		if sec == "development" {
-			return top
-		}
+		return s.mediaFormatsPage(cx)
 	}
-	return ""
+	return nil
+}
+
+func (s *settingsState) installSubpageNavigation() {
+	s.cx.Effect(func() {
+		var target settingsSubpageRoute
+		if s.app.settingsOpen.Get() {
+			target = s.target.Get()
+		}
+		s.cx.Untrack(func() {
+			if target.key == "" {
+				s.clearSubpages()
+				return
+			}
+			s.resetSubpageState()
+			same := func(a, b settingsSubpageRoute) bool { return a == b }
+			root := settingsSubpageRoute{}
+			switch target.key {
+			case "translation-service":
+				s.subpageNav.SetRoutesKeeping(same, root, settingsSubpage("translation"), target)
+			case "transcription-models":
+				s.subpageNav.SetRoutesKeeping(same, root, settingsSubpage("transcription"), target)
+			default:
+				s.subpageNav.SetRoutesKeeping(same, root, target)
+			}
+		})
+	})
+
+	// These pages open from their own signals. Unsubscribing from a pack can
+	// also close its preview without a Back action.
+	s.cx.Effect(func() {
+		if !s.app.settingsOpen.Get() {
+			return
+		}
+		var key string
+		switch {
+		case s.showMatrixEncryption():
+			key = subpageMatrixEncryption
+		case s.showPackPreview():
+			key = subpagePackPreview
+		}
+		s.cx.Untrack(func() {
+			if key != "" {
+				s.pushSubpage(key)
+			} else if current := s.currentSubpage(); current == subpageMatrixEncryption || current == subpagePackPreview {
+				s.popSubpage()
+			}
+		})
+	})
+}
+
+func (s *settingsState) currentSubpage() string {
+	route := s.subpage.Get()
+	if route.section != s.activeSection() {
+		return ""
+	}
+	return route.key
 }
 
 func (s *settingsState) pushSubpage(key string) {
-	if s.subpages == nil || key == "" {
+	route := settingsSubpage(key)
+	if route.section != s.activeSection() || route == s.subpage.GetUntracked() {
 		return
 	}
-	stack := s.subpages.GetUntracked()
-	if len(stack) > 0 && stack[len(stack)-1] == key {
-		return
-	}
-	next := make([]string, len(stack)+1)
-	copy(next, stack)
-	next[len(stack)] = key
-	s.subpages.Set(next)
+	s.subpageNav.Push(route)
 }
 
-func (s *settingsState) popSubpage() {
-	if s.subpages == nil {
-		return
+func (s *settingsState) popSubpage() bool {
+	if s.subpageNav.Depth() == 0 {
+		return false
 	}
-	stack := s.subpages.GetUntracked()
-	if len(stack) == 0 {
-		return
-	}
-	if stack[len(stack)-1] == "license-detail" {
-		s.selectedLicense.Set(nil)
-	}
-	if len(stack) == 1 {
-		s.subpages.Set(nil)
-		return
-	}
-	next := make([]string, len(stack)-1)
-	copy(next, stack[:len(stack)-1])
-	s.subpages.Set(next)
+	s.subpageNav.Pop(1)
+	s.resetSubpageState()
+	return true
 }
 
 func (s *settingsState) clearSubpages() {
-	if s.subpages != nil {
-		s.subpages.Set(nil)
-	}
+	s.subpageNav.PopToRoot()
+	s.resetSubpageState()
+}
+
+func (s *settingsState) resetSubpageState() {
 	s.matrixEncryptionOpen.Set(false)
 	s.previewPack.Set(nil)
 	s.selectedLicense.Set(nil)
 }
 
-func (s *settingsState) showTranslation() bool {
-	return s.activeSection() == "general" && s.currentSubpage() == "translation"
-}
-
-func (s *settingsState) showTranslationService() bool {
-	return s.activeSection() == "general" && s.currentSubpage() == "translation-service"
-}
-
-func (s *settingsState) showTranscription() bool {
-	return s.activeSection() == "general" && s.currentSubpage() == "transcription"
-}
-
-func (s *settingsState) showTranscriptionModels() bool {
-	return s.activeSection() == "general" && s.currentSubpage() == "transcription-models"
-}
-
 func (s *settingsState) showDevices() bool {
-	return s.activeSection() == "account" && s.currentSubpage() == "devices"
+	return s.currentSubpage() == "devices"
 }
 
 func (s *settingsState) showServer() bool {
-	return s.activeSection() == "account" && s.currentSubpage() == "server"
-}
-
-func (s *settingsState) showLicenses() bool {
-	return s.activeSection() == "about" && s.currentSubpage() == "licenses"
+	return s.currentSubpage() == "server"
 }
 
 func (s *settingsState) showLicenseDetail() bool {
-	return s.activeSection() == "about" && s.currentSubpage() == "license-detail" && s.selectedLicense.Get() != nil
+	return s.currentSubpage() == "license-detail" && s.selectedLicense.Get() != nil
 }
 
 func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 	switch key {
+	case subpageMatrixEncryption:
+		return locales.SettingsSecurityMatrixEncryption(cx)
+	case subpagePackPreview:
+		if pack := s.previewPack.Get(); pack != nil {
+			return pack.Name
+		}
+		return ""
 	case "translation":
 		return locales.TranslationTitle(cx)
 	case "translation-service":
@@ -1738,7 +1725,7 @@ func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 }
 
 func (s *settingsState) showSettingsSubpage() bool {
-	return s.showMatrixEncryption() || s.showPackPreview() || s.currentSubpage() != ""
+	return s.currentSubpage() != ""
 }
 
 func (s *settingsState) sectionTitle(cx *core.Scope, sec string) string {
@@ -1794,19 +1781,14 @@ func (s *settingsState) singlePaneLayout() bool {
 // subpages first, then a single-pane section's content back to the section
 // list. It returns false at the dialog's root, where back closes it.
 func (s *settingsState) back() bool {
-	switch {
-	case s.showPackPreview():
-		s.previewPack.Set(nil)
-	case s.showMatrixEncryption():
-		s.matrixEncryptionOpen.Set(false)
-	case s.currentSubpage() != "":
-		s.popSubpage()
-	case s.compactShowPage.GetUntracked() && s.singlePaneLayout():
-		s.compactShowPage.Set(false)
-	default:
-		return false
+	if s.popSubpage() {
+		return true
 	}
-	return true
+	if s.compactShowPage.GetUntracked() && s.singlePaneLayout() {
+		s.compactShowPage.Set(false)
+		return true
+	}
+	return false
 }
 
 func (s *settingsState) selectSection(key string) {
