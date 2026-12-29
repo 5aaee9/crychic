@@ -273,6 +273,167 @@ func (a *App) watchUserProfile(cx *core.Scope, animateCardUpdate func(id.UserID)
 	return profile
 }
 
+func (a *App) userDetailsButtons(d *matrix.UserDetails, actions userActions, startingDM *core.Signal[bool], closePopup func()) []core.Node {
+	return []core.Node{
+		core.Show{
+			When: actions.mention.When,
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwCompactButton(cx, func() string { return actions.mention.Label(cx) }, adwButtonRegular, func() {
+					actions.mention.OnSelect(cx)
+				})
+			},
+		},
+		core.Show{
+			When: actions.directChat.When,
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwCompactButtonBusy(cx, func() string {
+					if d.ExistingDM != "" {
+						return locales.DetailsDirectMessage(cx)
+					}
+					return locales.DetailsStartDirectChat(cx)
+				}, adwButtonSuggested, nil, startingDM.Get, func() {
+					if !startingDM.Get() {
+						actions.directChat.OnSelect(cx)
+					}
+				})
+			},
+		},
+		core.Show{
+			When: func() bool { return d.IsSelf },
+			Then: func(cx *core.Scope) core.Node {
+				return a.profileEditButton(cx, func() string { return locales.SidebarEditProfile(cx) }, func() {
+					closePopup()
+					a.openSettingsTab("profile")
+				})
+			},
+		},
+	}
+}
+
+func (a *App) userRoleRow(cx *core.Scope, d *matrix.UserDetails, mod userModeration) core.Node {
+	caps := mod.caps
+	roleBusy := core.NewSignal(cx, false)
+	applyLevel := func(newLevel int, roleLabel string) {
+		if roleBusy.Get() || a.matrix == nil || newLevel == mod.level {
+			return
+		}
+		if !caps.OwnIsCreator && newLevel == caps.OwnPowerLevel {
+			a.openPowerLevelDialog(d.RoomID, d.UserID, d.DisplayName, mod.level, newLevel, false)
+			return
+		}
+		roleBusy.Set(true)
+		rid, uid, name := d.RoomID, d.UserID, d.DisplayName
+		svc := a.matrix
+		go func() {
+			err := svc.SetMemberPowerLevel(context.Background(), rid, uid, newLevel)
+			cx.Post(func() {
+				roleBusy.Set(false)
+				if err != nil {
+					a.showErrorToast(err, locales.DetailsRoleUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+					return
+				}
+				if roleLabel != "" {
+					a.showToast(locales.DetailsRoleUpdated(cx, name, roleLabel))
+				} else {
+					a.showToast(locales.DetailsPowerLevelUpdated(cx, name, strconv.Itoa(newLevel)))
+				}
+				a.userDetailsData.Set(a.matrix.GetUserDetails(context.Background(), uid, rid))
+			})
+		}()
+	}
+
+	type roleChoice struct {
+		label func(*core.Scope) string
+		level int
+	}
+	choices := []roleChoice{
+		{label: locales.DetailsRoleMember, level: 0},
+		{label: locales.DetailsRoleModerator, level: 50},
+		{label: locales.DetailsRoleAdmin, level: 100},
+	}
+	opts := make([]adwToggleOption, 0, len(choices))
+	for _, ch := range choices {
+		choice := ch
+		if !caps.OwnIsCreator && choice.level > caps.OwnPowerLevel {
+			continue
+		}
+		opts = append(opts, adwToggleOption{
+			LabelFunc: func() string { return choice.label(cx) },
+			Active:    func() bool { return mod.level == choice.level },
+			OnPress:   func() { applyLevel(choice.level, choice.label(cx)) },
+		})
+	}
+	label := func() string { return locales.DetailsRoleLabel(cx) }
+	return a.adwActionRowFunc(cx, label, nil, a.adwInlineToggleGroup(cx, label, opts...), nil)
+}
+
+func (a *App) userModerationGroup(cx *core.Scope, d *matrix.UserDetails) core.Node {
+	permissions := core.NewMemo(cx, func() userModeration {
+		return a.userModeration(d.RoomID, d.UserID, d.IsSelf)
+	})
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		mod := permissions.Get()
+		muteBusy := core.NewSignal(cx, false)
+		actions := a.moderationActions(d.RoomID, d.UserID, mod, func() string { return d.DisplayName }, func() { muteBusy.Set(false) })
+		var rows []core.Node
+		if actionVisible(actions.permissions) {
+			rows = append(rows, a.userRoleRow(cx, d, mod), a.adwActionRowFunc(
+				cx,
+				func() string { return locales.DetailsPowerLevelLabel(cx) },
+				func() string { return strconv.Itoa(mod.level) },
+				a.adwChevronIcon(),
+				func() { actions.permissions.OnSelect(cx) },
+			))
+		}
+		if actionVisible(actions.mute) {
+			rows = append(rows, a.adwActionRowFunc(
+				cx,
+				func() string { return actions.mute.Label(cx) },
+				func() string {
+					if mod.muted {
+						return locales.DetailsUnmuteDesc(cx)
+					}
+					return locales.DetailsMuteDesc(cx)
+				},
+				core.View{
+					Style: core.Style{Width: core.Pt(uiPt(24)), Height: core.Pt(uiPt(24)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+					Children: []core.Node{core.Show{
+						When: muteBusy.Get,
+						Then: func(cx *core.Scope) core.Node {
+							return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
+						},
+						Else: func(cx *core.Scope) core.Node {
+							return core.Icon{SVG: actions.mute.Icon(), Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted}}
+						},
+					}},
+				},
+				func() {
+					if !muteBusy.Get() {
+						muteBusy.Set(true)
+						actions.mute.OnSelect(cx)
+					}
+				},
+			))
+		}
+		removalRow := func(action menuAction, description func(*core.Scope) string) {
+			if actionVisible(action) {
+				rows = append(rows, a.adwActionRowFunc(cx,
+					func() string { return action.Label(cx) },
+					func() string { return description(cx) },
+					adwRowTrailingIcon(core.Icon{SVG: action.Icon(), Style: core.Style{FontSize: uiPt(16), Color: theme.ColorDanger}}),
+					func() { action.OnSelect(cx) },
+				))
+			}
+		}
+		removalRow(actions.kick, locales.DetailsKickDesc)
+		removalRow(actions.ban, locales.DetailsBanDesc)
+		if len(rows) == 0 {
+			return core.Group{}
+		}
+		return a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsModeration(cx) }, nil, rows...)
+	})
+}
+
 func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	startingDM := core.NewSignal(cx, false)
 	encInfo := core.NewSignal[*matrix.UserEncryptionInfo](cx, nil)
@@ -513,68 +674,6 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		a.userDetailsID.Set("")
 	}
 
-	mentionUser := func() {
-		d := getUser()
-		if d == nil {
-			return
-		}
-		a.mentionUser(d.UserID)
-		closePopup()
-	}
-
-	openDM := func() {
-		d := getUser()
-		if d == nil || d.IsSelf || startingDM.Get() {
-			return
-		}
-		a.startDirectChat(d.UserID, directChatAction{
-			existing: d.ExistingDM,
-			onStart:  func() { startingDM.Set(true) },
-			onFinish: func(opened bool) {
-				startingDM.Set(false)
-				if opened && a.userDetailsID.GetUntracked() == d.UserID {
-					closePopup()
-				}
-			},
-		})
-	}
-
-	// Actions sit right of the avatar, below the banner.
-	userActions := []core.Node{
-		core.Show{
-			When: func() bool { return a.selectedRoom.Get() != "" },
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwCompactButton(cx, func() string { return locales.UserMention(cx) }, adwButtonRegular, mentionUser)
-			},
-		},
-		core.Show{
-			When: func() bool {
-				d := getUser()
-				return d != nil && !d.IsSelf
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwCompactButtonBusy(cx, func() string {
-					if d := getUser(); d != nil && d.ExistingDM != "" {
-						return locales.DetailsDirectMessage(cx)
-					}
-					return locales.DetailsStartDirectChat(cx)
-				}, adwButtonSuggested, nil, startingDM.Get, openDM)
-			},
-		},
-		core.Show{
-			When: func() bool {
-				d := getUser()
-				return d != nil && d.IsSelf
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.profileEditButton(cx, func() string { return locales.SidebarEditProfile(cx) }, func() {
-					closePopup()
-					a.openSettingsTab("profile")
-				})
-			},
-		},
-	}
-
 	popup := a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return a.userDetailsID.Get() != "" },
 		OnOpenChange: func(open bool, _ base.Reason) {
@@ -622,6 +721,18 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						}
 
 						uid := d.UserID
+						actions := a.userActions(uid, d.IsSelf, func() directChatAction {
+							return directChatAction{
+								existing: d.ExistingDM,
+								onStart:  func() { startingDM.Set(true) },
+								onFinish: func(opened bool) {
+									startingDM.Set(false)
+									if opened && a.userDetailsID.GetUntracked() == uid {
+										closePopup()
+									}
+								},
+							}
+						}, closePopup)
 						name := state.NameBesideUserID(d.DisplayName, uid)
 						nameShown := func() bool { return name != "" && name != string(uid) }
 						heroMeta := []core.Node{
@@ -665,9 +776,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										a.shareQRButton(cx, func() *shareQR {
 											return userShareQR(uid, name, shareQRAvatar{MXC: d.AvatarMXC, Abbr: d.Abbr, ColorIndex: d.ColorIndex})
 										}),
-										a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyUserID(cx) }, nil, func() {
-											cx.SetClipboard(string(uid))
-											a.showToast(locales.UserCopiedID(cx))
+										a.adwIconButtonFunc(cx, actions.copyID.Icon, func() string { return locales.DetailsCopyUserID(cx) }, nil, func() {
+											actions.copyID.OnSelect(cx)
 										}),
 									},
 								},
@@ -720,7 +830,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 							AvatarRadius: uiPt(profileAvatarSize / 2),
 							Meta:         heroMeta,
 							Inset:        uiPt(16),
-							Trailing:     userActions,
+							Trailing:     a.userDetailsButtons(d, actions, startingDM, closePopup),
 							OnBanner: func(has bool) {
 								if has {
 									a.openBannerViewer(profile.GetUntracked().BannerMXC, displayName)
@@ -793,24 +903,18 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)},
 												Children: []core.Node{
 													core.Icon{
-														SVG: lucide.ShieldAlert(),
-														StyleFunc: func() core.Style {
-															return core.Style{FontSize: uiPt(16), Color: a.roles().Danger, FlexShrink: core.NoShrink}
-														},
+														SVG:   lucide.ShieldAlert(),
+														Style: core.Style{FontSize: uiPt(16), Color: theme.ColorDanger, FlexShrink: core.NoShrink},
 													},
 													core.Text{
 														ContentFunc: func() string { return locales.DetailsIdentityKeyChangedTitle(cx) },
-														StyleFunc: func() core.Style {
-															return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-														},
+														Style:       core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 													},
 												},
 											},
 											core.Text{
 												ContentFunc: func() string { return locales.DetailsIdentityKeyChangedDesc(cx) },
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(12.5), LineHeight: uiPt(18), Color: a.roles().TextSecondary}
-												},
+												Style:       core.Style{FontSize: uiPt(12.5), LineHeight: uiPt(18), Color: theme.ColorTextSecondary},
 											},
 											core.View{
 												Style:    core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: uiPt(8)},
@@ -822,7 +926,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 							})
 						}
 						if manageDMRoomID != "" {
-							dmRoom := manageDMRoomID
+							details := a.roomDetailsAction(manageDMRoomID, false)
 							dmUserName := displayName
 							manageRow := withTestID(
 								a.adwActionRowFunc(cx,
@@ -831,7 +935,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									a.adwChevronIcon(),
 									func() {
 										closePopup()
-										a.openDetails(cx, dmRoom)
+										details.OnSelect(cx)
 									},
 								),
 								"user-details-manage-dm-room",
@@ -875,15 +979,15 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									nil,
 								))
 							}
-							if a.canShowProperties() {
+							if actionVisible(actions.properties) {
 								profileRows = append(profileRows, a.adwActionRowFunc(
 									cx,
-									func() string { return locales.UserProperties(cx) },
+									func() string { return actions.properties.Label(cx) },
 									nil,
 									a.adwChevronIcon(),
 									func() {
 										closePopup()
-										a.openUserProperties(uid)
+										actions.properties.OnSelect(cx)
 									},
 								))
 							}
@@ -1022,23 +1126,19 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											core.Text{
 												Content:  roomName,
 												MaxLines: 1,
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FlexGrow:   1,
-														FlexShrink: core.Shrink(1),
-														FlexBasis:  core.Pt(0),
-														MinWidth:   core.Pt(0),
-														FontSize:   uiPt(14),
-														FontWeight: core.FontWeightMedium,
-														Color:      a.roles().Text,
-													}
+												Style: core.Style{
+													FlexGrow:   1,
+													FlexShrink: core.Shrink(1),
+													FlexBasis:  core.Pt(0),
+													MinWidth:   core.Pt(0),
+													FontSize:   uiPt(14),
+													FontWeight: core.FontWeightMedium,
+													Color:      theme.ColorText,
 												},
 											},
 											adwRowTrailingIcon(core.Icon{
-												SVG: lucide.ChevronRight(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(15), Color: a.roles().TextMuted}
-												},
+												SVG:   lucide.ChevronRight(),
+												Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextMuted},
 											}),
 										},
 									})
@@ -1074,15 +1174,11 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										Children: []core.Node{
 											core.Text{
 												ContentFunc: toggleTitle,
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: a.roles().TextMuted}
-												},
+												Style:       core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: theme.ColorTextMuted},
 											},
 											adwRowTrailingIcon(core.Icon{
-												SVG: chevron,
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(15), Color: a.roles().TextMuted}
-												},
+												SVG:   chevron,
+												Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextMuted},
 											}),
 										},
 									})
@@ -1098,156 +1194,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 							}))
 						}
 
-						// Power-level gated moderation controls when viewing another user in a room context.
-						if d.RoomID != "" && !d.IsSelf && a.matrix != nil {
-							caps := a.roomModerationCaps(d.RoomID)
-							var modRows []core.Node
-							if d.InRoom && !d.IsCreator && caps.CanChangeUserLevel(d.PowerLevel) {
-								roleBusy := core.NewSignal(cx, false)
-								muteBusy := core.NewSignal(cx, false)
-
-								applyLevel := func(newLevel int, roleLabel string) {
-									if roleBusy.Get() || a.matrix == nil || newLevel == d.PowerLevel {
-										return
-									}
-									if !caps.OwnIsCreator && newLevel == caps.OwnPowerLevel {
-										a.openPowerLevelDialog(d.RoomID, d.UserID, d.DisplayName, d.PowerLevel, newLevel, false)
-										return
-									}
-									roleBusy.Set(true)
-									rid, uid, name := d.RoomID, d.UserID, d.DisplayName
-									svc := a.matrix
-									go func() {
-										err := svc.SetMemberPowerLevel(context.Background(), rid, uid, newLevel)
-										cx.Post(func() {
-											roleBusy.Set(false)
-											if err != nil {
-												a.showErrorToast(err, locales.DetailsRoleUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
-												return
-											}
-											if roleLabel != "" {
-												a.showToast(locales.DetailsRoleUpdated(cx, name, roleLabel))
-											} else {
-												a.showToast(locales.DetailsPowerLevelUpdated(cx, name, strconv.Itoa(newLevel)))
-											}
-											a.userDetailsData.Set(a.matrix.GetUserDetails(context.Background(), uid, rid))
-										})
-									}()
-								}
-
-								type roleChoice struct {
-									label func(*core.Scope) string
-									level int
-								}
-								choices := []roleChoice{
-									{label: locales.DetailsRoleMember, level: 0},
-									{label: locales.DetailsRoleModerator, level: 50},
-									{label: locales.DetailsRoleAdmin, level: 100},
-								}
-								opts := make([]adwToggleOption, 0, len(choices))
-								for _, ch := range choices {
-									choice := ch
-									if !caps.OwnIsCreator && choice.level > caps.OwnPowerLevel {
-										continue
-									}
-									opts = append(opts, adwToggleOption{
-										LabelFunc: func() string { return choice.label(cx) },
-										Active:    func() bool { return d.PowerLevel == choice.level },
-										OnPress:   func() { applyLevel(choice.level, choice.label(cx)) },
-									})
-								}
-								modRows = append(modRows, a.adwActionRowFunc(
-									cx,
-									func() string { return locales.DetailsRoleLabel(cx) },
-									nil,
-									a.adwInlineToggleGroup(cx, func() string { return locales.DetailsRoleLabel(cx) }, opts...),
-									nil,
-								))
-
-								curLvl := d.PowerLevel
-								modRows = append(modRows, a.adwActionRowFunc(
-									cx,
-									func() string { return locales.DetailsPowerLevelLabel(cx) },
-									func() string { return strconv.Itoa(curLvl) },
-									a.adwChevronIcon(),
-									func() {
-										a.openPowerLevelDialog(d.RoomID, d.UserID, d.DisplayName, d.PowerLevel, d.PowerLevel, false)
-									},
-								))
-
-								muted := d.IsMuted
-								modRows = append(modRows, a.adwActionRowFunc(
-									cx,
-									func() string {
-										if muted {
-											return locales.UserUnmuteInRoom(cx)
-										}
-										return locales.UserMuteInRoom(cx)
-									},
-									func() string {
-										if muted {
-											return locales.DetailsUnmuteDesc(cx)
-										}
-										return locales.DetailsMuteDesc(cx)
-									},
-									core.View{
-										Style: core.Style{Width: core.Pt(uiPt(24)), Height: core.Pt(uiPt(24)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-										Children: []core.Node{
-											core.Show{
-												When: muteBusy.Get,
-												Then: func(cx *core.Scope) core.Node {
-													return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
-												},
-												Else: func(cx *core.Scope) core.Node {
-													svg := lucide.MessageSquareOff()
-													if muted {
-														svg = lucide.MessageSquare()
-													}
-													return core.Icon{
-														SVG:   svg,
-														Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
-													}
-												},
-											},
-										},
-									},
-									func() {
-										if muteBusy.Get() {
-											return
-										}
-										muteBusy.Set(true)
-										a.muteOrUnmuteMember(cx, d.RoomID, d.UserID, d.DisplayName, !muted, func() { muteBusy.Set(false) })
-									},
-								))
-							}
-							if d.InRoom && caps.CanKickUser(d.PowerLevel) {
-								modRows = append(modRows, a.adwActionRowFunc(
-									cx,
-									func() string { return locales.UserKickFromRoom(cx) },
-									func() string { return locales.DetailsKickDesc(cx) },
-									adwRowTrailingIcon(core.Icon{
-										SVG:   lucide.UserMinus(),
-										Style: core.Style{FontSize: uiPt(16), Color: theme.ColorDanger},
-									}),
-									func() { a.openModerationConfirm(d.RoomID, d.UserID, d.DisplayName, "kick") },
-								))
-							}
-							if !d.IsBanned && caps.CanBanUser(d.PowerLevel) {
-								modRows = append(modRows, a.adwActionRowFunc(
-									cx,
-									func() string { return locales.UserBanFromRoom(cx) },
-									func() string { return locales.DetailsBanDesc(cx) },
-									adwRowTrailingIcon(core.Icon{
-										SVG:   lucide.Ban(),
-										Style: core.Style{FontSize: uiPt(16), Color: theme.ColorDanger},
-									}),
-									func() { a.openModerationConfirm(d.RoomID, d.UserID, d.DisplayName, "ban") },
-								))
-							}
-							if len(modRows) > 0 {
-								groups = append(groups, a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsModeration(cx) }, nil, modRows...))
-							}
-						}
+						groups = append(groups, a.userModerationGroup(cx, d))
 
 						// Encryption & TOFU security section
 						if a.matrix != nil || a.getUserEncryptionInfoFn != nil {
@@ -1268,6 +1215,15 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 								enc := encInfo.Get()
 								if enc == nil {
 									return core.View{}
+								}
+								identityColor := theme.ColorTextMuted
+								switch {
+								case enc.KeyChanged:
+									identityColor = theme.ColorDanger
+								case enc.UserTrusted:
+									identityColor = theme.ColorSuccess
+								case enc.MasterKey != "":
+									identityColor = theme.ColorTextSecondary
 								}
 								var secRows []core.Node
 								secRows = append(secRows, a.adwActionRowFunc(
@@ -1296,18 +1252,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											}
 											return lucide.Shield()
 										}(),
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											c := p.TextMuted
-											if enc.KeyChanged {
-												c = p.Danger
-											} else if enc.UserTrusted {
-												c = p.Success
-											} else if enc.MasterKey != "" {
-												c = p.TextSecondary
-											}
-											return core.Style{FontSize: uiPt(16), Color: c}
-										},
+										Style: core.Style{FontSize: uiPt(16), Color: identityColor},
 									}),
 									nil,
 								))
@@ -1359,7 +1304,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 															MinWidth:   core.Pt(0),
 															FontFamily: a.effectiveMonoFontFamily(),
 															FontSize:   uiPt(12),
-															Color:      a.roles().TextMuted,
+															Color:      theme.ColorTextMuted,
 														}
 													},
 												},
@@ -1402,6 +1347,10 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									if expanded {
 										for _, dev := range enc.Devices {
 											d := dev
+											icon, color := lucide.ShieldAlert(), theme.ColorTextSubtle
+											if dev.Verified {
+												icon, color = lucide.ShieldCheck(), theme.ColorSuccess
+											}
 											secRows = append(secRows, a.adwMonoActionRow(
 												cx,
 												d.Name,
@@ -1409,20 +1358,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 													return locales.DetailsDeviceSub(cx, string(d.DeviceID), formatTrustStateLabel(locales.For(cx), d.TrustState))
 												},
 												adwRowTrailingIcon(core.Icon{
-													SVG: func() *core.SVG {
-														if dev.Verified {
-															return lucide.ShieldCheck()
-														}
-														return lucide.ShieldAlert()
-													}(),
-													StyleFunc: func() core.Style {
-														p := a.roles()
-														c := p.TextSubtle
-														if dev.Verified {
-															c = p.Success
-														}
-														return core.Style{FontSize: uiPt(15), Color: c}
-													},
+													SVG:   icon,
+													Style: core.Style{FontSize: uiPt(15), Color: color},
 												}),
 												nil,
 											))
@@ -1444,19 +1381,18 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 								return a.adwPreferencesGroupFunc(cx, nil, nil, a.serverRow(cx, userServer))
 							},
 						})
-						if !d.IsSelf {
-							userID := d.UserID
+						if actionVisible(actions.report) {
 							groups = append(groups, a.adwPreferencesGroupFunc(cx, nil, nil,
-								a.ignoreActionRow(cx, userID),
+								a.ignoreActionRow(cx, uid),
 								a.adwActionRowFunc(
 									cx,
-									func() string { return locales.ReportUser(cx) },
+									func() string { return actions.report.Label(cx) },
 									nil,
 									adwRowTrailingIcon(core.Icon{
-										SVG:   lucide.Flag(),
+										SVG:   actions.report.Icon(),
 										Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 									}),
-									func() { a.openReportUser(userID) },
+									func() { actions.report.OnSelect(cx) },
 								),
 							))
 						}
@@ -1590,9 +1526,7 @@ func (a *App) trustNewKeyDialog(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.DetailsMasterKey(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(11.5), FontWeight: core.FontWeightMedium, Color: a.roles().TextMuted}
-										},
+										Style:       core.Style{FontSize: uiPt(11.5), FontWeight: core.FontWeightMedium, Color: theme.ColorTextMuted},
 									},
 									core.Text{
 										ContentFunc: func() string {
@@ -1606,7 +1540,7 @@ func (a *App) trustNewKeyDialog(cx *core.Scope) core.Node {
 											return core.Style{
 												FontFamily: a.effectiveMonoFontFamily(),
 												FontSize:   uiPt(12),
-												Color:      a.roles().Text,
+												Color:      theme.ColorText,
 											}
 										},
 									},

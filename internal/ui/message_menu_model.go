@@ -13,14 +13,7 @@ import (
 	"crychic/internal/state"
 )
 
-type messageMenuAction struct {
-	ID          string
-	Icon        func() *core.SVG
-	Label       func(*core.Scope) string
-	When        func() bool
-	OnSelect    func(*core.Scope)
-	Destructive bool
-}
+type messageMenuAction = menuAction
 
 type messageMenuEntryKind uint8
 
@@ -40,10 +33,7 @@ type messageMenuEntry struct {
 	Items              []messageMenuAction
 }
 
-type messageMenuSection struct {
-	ID      string
-	Entries []messageMenuEntry
-}
+type messageMenuSection = menuSection
 
 func menuItemEntry(action messageMenuAction) messageMenuEntry {
 	return messageMenuEntry{Kind: messageMenuItem, Action: action}

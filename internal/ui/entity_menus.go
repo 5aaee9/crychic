@@ -4,26 +4,23 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"strconv"
 	"strings"
-
-	"crychic/internal/matrix/media"
-
-	"crychic/internal/config"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/media"
 	"crychic/internal/matrix/mxlink"
 	"crychic/internal/state"
-
 	"crychic/internal/theme"
 )
 
@@ -141,14 +138,10 @@ func (a *App) adwRoomToggleMenuItem(cx *core.Scope, roomID func() id.RoomID, t r
 	return core.Show{
 		When: func() bool { return a.roomFlag(roomID(), t.get) },
 		Then: func(cx *core.Scope) core.Node {
-			return a.adwContextMenuItemFunc(t.offIcon, func() string { return t.offLabel(cx) }, func() {
-				a.toggleRoom(roomID(), t)
-			})
+			return a.renderMessageMenuAction(cx, a.roomToggleAction(roomID, t, true))
 		},
 		Else: func(cx *core.Scope) core.Node {
-			return a.adwContextMenuItemFunc(t.onIcon, func() string { return t.onLabel(cx) }, func() {
-				a.toggleRoom(roomID(), t)
-			})
+			return a.renderMessageMenuAction(cx, a.roomToggleAction(roomID, t, false))
 		},
 	}
 }
@@ -349,138 +342,29 @@ func (a *App) adwUserContextMenu(cx *core.Scope, style core.Style, userID func()
 }
 
 func (a *App) adwUserContextMenuWithOpen(cx *core.Scope, style core.Style, onOpenChange func(bool, base.Reason), userID func() id.UserID, roomID func() id.RoomID, trigger core.Node) core.Node {
-	return a.adwContextMenu(
-		style,
-		onOpenChange,
-		trigger,
-		a.adwContextMenuItemFunc(lucide.User, func() string { return locales.UserDetails(cx) }, func() {
-			if uid := userID(); uid != "" {
-				rid := id.RoomID("")
-				if roomID != nil {
-					rid = roomID()
-				}
-				a.openUserDetails(cx, uid, rid)
-			}
-		}),
-		core.Show{
-			When: func() bool {
-				return a.canShowProperties() && userID() != ""
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.UserProperties(cx) }, func() {
-					if uid := userID(); uid != "" {
-						a.openUserProperties(uid)
+	return a.adwContextMenu(style, onOpenChange, trigger, core.Dynamic(func(menuCx *core.Scope) core.Node {
+		uid := userID()
+		if uid == "" {
+			return core.Group{}
+		}
+		var rid id.RoomID
+		if roomID != nil {
+			rid = roomID()
+		}
+		self := a.isSelfUser(uid)
+		return core.Group{
+			a.renderMessageMenuSections(menuCx, a.userMenuSections(cx, uid, rid, self)),
+			core.Dynamic(func(*core.Scope) core.Node {
+				mod := a.userModeration(rid, uid, self)
+				return a.adwUserModerationMenuItems(cx, rid, uid, mod.canEditPL, mod.canKick, mod.canBan, mod.muted, func() string {
+					if a.matrix == nil {
+						return string(uid)
 					}
+					return a.matrix.GetUserDetails(context.Background(), uid, rid).DisplayName
 				})
-			},
-		},
-		core.Show{
-			When: func() bool {
-				uid := userID()
-				return uid != "" && !a.isSelfUser(uid)
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.MessageCircle, func() string { return locales.UserDirectChat(cx) }, func() {
-					uid := userID()
-					if uid == "" || a.matrix == nil {
-						return
-					}
-					d := a.matrix.GetUserDetails(context.Background(), uid, "")
-					a.startDirectChat(uid, directChatAction{
-						existing: d.ExistingDM,
-						onStart:  func() { a.showToast(locales.DetailsStartingDM(cx)) },
-					})
-				})
-			},
-		},
-		core.Show{
-			When: func() bool {
-				return userID() != "" && a.selectedRoom.Get() != ""
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.AtSign, func() string { return locales.UserMention(cx) }, func() {
-					a.mentionUser(userID())
-				})
-			},
-		},
-		a.adwContextMenuSeparator(),
-		a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.UserCopyID(cx) }, func() {
-			if uid := userID(); uid != "" {
-				cx.SetClipboard(string(uid))
-				a.showToast(locales.UserCopiedID(cx))
-			}
-		}),
-		core.Show{
-			When: func() bool {
-				uid := userID()
-				return uid != "" && !a.isSelfUser(uid)
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.Flag, func() string { return locales.ReportUser(cx) }, func() {
-					a.openReportUser(userID())
-				})
-			},
-		},
-		core.Show{
-			When: func() bool {
-				uid := userID()
-				return uid != "" && !a.isSelfUser(uid)
-			},
-			Then: func(cx *core.Scope) core.Node {
-				ignored := func() bool { return a.isUserIgnored(userID()) }
-				icon := func() *core.SVG {
-					if ignored() {
-						return lucide.Eye()
-					}
-					return lucide.EyeOff()
-				}
-				return a.adwContextMenuItemFunc(icon, func() string {
-					if ignored() {
-						return locales.UserUnignore(cx)
-					}
-					return locales.UserIgnore(cx)
-				}, func() {
-					uid := userID()
-					if a.isUserIgnored(uid) {
-						a.unignoreUser(cx, uid)
-						return
-					}
-					a.openIgnoreUserConfirm(uid)
-				})
-			},
-		},
-		core.Dynamic(func(cx *core.Scope) core.Node {
-			uid := userID()
-			if uid == "" || a.isSelfUser(uid) || roomID == nil {
-				return core.Group{}
-			}
-			rid := roomID()
-			if rid == "" {
-				return core.Group{}
-			}
-			membership := a.memberRoomMembership(rid, uid)
-			inRoom := membership == event.MembershipJoin
-			isBanned := membership == event.MembershipBan
-			caps := a.roomModerationCaps(rid)
-			targetLvl := a.memberPowerLevel(rid, uid)
-			canEditPL := inRoom && !a.memberIsCreator(rid, uid) && caps.CanChangeUserLevel(targetLvl)
-			canKick := inRoom && caps.CanKickUser(targetLvl)
-			canBan := !isBanned && caps.CanBanUser(targetLvl)
-			if !canEditPL && !canKick && !canBan {
-				return core.Group{}
-			}
-			resolveName := func() string {
-				name := string(uid)
-				if a.matrix != nil {
-					if ud := a.matrix.GetUserDetails(context.Background(), uid, rid); ud != nil && ud.DisplayName != "" {
-						name = ud.DisplayName
-					}
-				}
-				return name
-			}
-			return a.adwUserModerationMenuItems(cx, rid, uid, canEditPL, canKick, canBan, a.memberIsMuted(rid, uid), resolveName)
-		}),
-	)
+			}),
+		}
+	}))
 }
 
 func (a *App) adwUserModerationMenuItems(
@@ -490,57 +374,26 @@ func (a *App) adwUserModerationMenuItems(
 	canEditPL, canKick, canBan, muted bool,
 	resolveName func() string,
 ) core.Node {
-	var regular []core.Node
-	if canEditPL {
-		if muted {
-			regular = append(regular, a.adwContextMenuItemFunc(lucide.MessageSquare, func() string { return locales.UserUnmuteInRoom(cx) }, func() {
-				a.muteOrUnmuteMember(cx, rid, uid, resolveName(), false, nil)
-			}))
-		} else {
-			regular = append(regular, a.adwContextMenuItemFunc(lucide.MessageSquareOff, func() string { return locales.UserMuteInRoom(cx) }, func() {
-				a.muteOrUnmuteMember(cx, rid, uid, resolveName(), true, nil)
-			}))
-		}
-		regular = append(regular, a.adwContextMenuItemFunc(lucide.ShieldCog, func() string { return locales.UserChangePowerLevel(cx) }, func() {
-			lvl := a.memberPowerLevel(rid, uid)
-			a.openPowerLevelDialog(rid, uid, resolveName(), lvl, lvl, false)
-		}))
-	}
-	var destructive []core.Node
-	if canKick {
-		destructive = append(destructive, a.adwContextMenuDestructiveItemFunc(lucide.UserMinus, func() string { return locales.UserKickFromRoom(cx) }, func() {
-			a.openModerationConfirm(rid, uid, resolveName(), "kick")
-		}))
-	}
-	if canBan {
-		destructive = append(destructive, a.adwContextMenuDestructiveItemFunc(lucide.Ban, func() string { return locales.UserBanFromRoom(cx) }, func() {
-			a.openModerationConfirm(rid, uid, resolveName(), "ban")
-		}))
-	}
-	if len(regular)+len(destructive) == 0 {
+	if !canEditPL && !canKick && !canBan {
 		return core.Group{}
 	}
-	if len(regular)+len(destructive) == 1 {
-		items := core.Group{a.adwContextMenuSeparator()}
-		items = append(items, regular...)
-		items = append(items, destructive...)
-		return items
+	mod := userModeration{canEditPL: canEditPL, canKick: canKick, canBan: canBan, muted: muted}
+	actions := a.moderationActions(rid, uid, mod, resolveName, nil)
+	var items []core.Node
+	for _, section := range resolveMessageMenuSections(actions.sections()) {
+		if len(items) > 0 {
+			items = append(items, a.adwContextMenuSeparator())
+		}
+		for _, entry := range section.Entries {
+			items = append(items, a.renderMessageMenuAction(cx, entry.Action))
+		}
 	}
-	subItems := make([]core.Node, 0, len(regular)+len(destructive)+1)
-	subItems = append(subItems, regular...)
-	if len(regular) > 0 && len(destructive) > 0 {
-		subItems = append(subItems, a.adwContextMenuSeparator())
+	if len(items) == 1 {
+		return core.Group{a.adwContextMenuSeparator(), items[0]}
 	}
-	subItems = append(subItems, destructive...)
 	return core.Group{
 		a.adwContextMenuSeparator(),
-		a.adwContextMenuSubmenuFunc(
-			cx,
-			"user-manage",
-			lucide.Shield,
-			func() string { return locales.UserManageMenu(cx) },
-			subItems...,
-		),
+		a.adwContextMenuSubmenuFunc(cx, "user-manage", lucide.Shield, func() string { return locales.UserManageMenu(cx) }, items...),
 	}
 }
 
@@ -596,17 +449,16 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 			}
 		},
 		StyleFunc: func() core.Style {
-			p := a.roles()
 			radius := uiPt(entityPillCapsuleRadius)
 			if opts.RoundedRect != nil && opts.RoundedRect() {
 				radius = uiPt(entityPillSpaceRadius)
 			}
 			active := opts.Active != nil && opts.Active()
-			bg := p.Fill
+			bg := theme.ColorFill
 			if active {
-				bg = p.FillStrong
+				bg = theme.ColorFillStrong
 			}
-			hover := core.Style{Background: p.FillStrong}
+			hover := core.Style{Background: theme.ColorFillStrong}
 			st := core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
@@ -649,7 +501,7 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 						FontSize:   scalePt(uiPt(13), scale),
 						LineHeight: max(uiPt(16), scalePt(uiPt(16), scale)),
 						FontWeight: core.FontWeightSemibold,
-						Color:      a.roles().Text,
+						Color:      theme.ColorText,
 					}
 				},
 			},
@@ -658,118 +510,107 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 	}
 }
 
+type resolvedUserPill struct {
+	roomID   id.RoomID
+	userID   id.UserID
+	name     string
+	abbr     string
+	mxc      id.ContentURIString
+	colorIdx int
+}
+
+func (a *App) userPillDisplay(cx *core.Scope, opts adwUserPillOptions) *core.Memo[resolvedUserPill] {
+	return core.NewMemo(cx, func() resolvedUserPill {
+		if a.rev != nil {
+			_ = a.rev.Get()
+		}
+		var user resolvedUserPill
+		if opts.UserID != nil {
+			user.userID = opts.UserID()
+		}
+		if opts.RoomID != nil {
+			user.roomID = opts.RoomID()
+		} else if a.selectedRoom != nil {
+			user.roomID = a.selectedRoom.Get()
+		}
+		if opts.FallbackName != nil {
+			user.name = opts.FallbackName()
+		}
+		if opts.FallbackAbbr != nil {
+			user.abbr = opts.FallbackAbbr()
+		}
+		if opts.FallbackMXC != nil {
+			user.mxc = opts.FallbackMXC()
+		}
+		if opts.FallbackColor != nil {
+			user.colorIdx = opts.FallbackColor()
+		} else {
+			user.colorIdx = state.ColorIndexFor(string(user.userID))
+		}
+		if a.store != nil && user.userID != "" {
+			a.store.WithRLock(user.resolveLocked)
+		}
+		if user.name == "" {
+			user.name = string(user.userID)
+		}
+		if user.abbr == "" {
+			user.abbr = state.AbbrFor(user.name)
+		}
+		return user
+	})
+}
+
+func (user *resolvedUserPill) resolveLocked(st *state.Store) {
+	if user.roomID != "" {
+		for _, member := range st.Members[user.roomID] {
+			if member.UserID == user.userID {
+				user.name = cmp.Or(member.DisplayName, user.name)
+				user.mxc = cmp.Or(member.AvatarMXC, user.mxc)
+				user.abbr = cmp.Or(member.Abbr, user.abbr)
+				user.colorIdx = member.ColorIndex
+				return
+			}
+		}
+		timeline := st.Timelines[user.roomID]
+		for i := len(timeline) - 1; i >= 0; i-- {
+			if msg := timeline[i]; msg != nil && msg.Sender == user.userID {
+				user.name = cmp.Or(msg.SenderName, user.name)
+				user.mxc = cmp.Or(msg.SenderAvatarMXC, user.mxc)
+				user.abbr = cmp.Or(msg.SenderAbbr, user.abbr)
+				user.colorIdx = msg.SenderColorIdx
+				return
+			}
+		}
+	}
+	needsName := func() bool { return user.name == "" || user.name == string(user.userID) }
+	if st.Account.UserID == user.userID {
+		if needsName() {
+			user.name = cmp.Or(st.Account.DisplayName, user.name)
+		}
+		user.mxc = cmp.Or(user.mxc, st.Account.AvatarMXC)
+	}
+	if !needsName() && user.mxc != "" {
+		return
+	}
+	for _, members := range st.Members {
+		for _, member := range members {
+			if member.UserID == user.userID {
+				if needsName() {
+					user.name = cmp.Or(member.DisplayName, user.name)
+				}
+				user.mxc = cmp.Or(user.mxc, member.AvatarMXC)
+				user.abbr = cmp.Or(user.abbr, member.Abbr)
+				return
+			}
+		}
+	}
+}
+
 // adwUserPill renders a unified interactive user pill with a 16pt avatar and
 // display name. Left-click opens User Details; right-click opens the shared
 // user context menu (User Details, Direct Chat, Mention, Copy User ID).
 func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
-	userIDFn := opts.UserID
-	if userIDFn == nil {
-		userIDFn = func() id.UserID { return "" }
-	}
-	roomIDFn := opts.RoomID
-	if roomIDFn == nil {
-		roomIDFn = func() id.RoomID {
-			if a.selectedRoom != nil {
-				return a.selectedRoom.Get()
-			}
-			return ""
-		}
-	}
-
-	resolveUser := func() (uid id.UserID, name, abbr string, mxc id.ContentURIString, colorIdx int) {
-		if a.rev != nil {
-			_ = a.rev.Get()
-		}
-		uid = userIDFn()
-		rid := roomIDFn()
-		if opts.FallbackName != nil {
-			name = opts.FallbackName()
-		}
-		if opts.FallbackAbbr != nil {
-			abbr = opts.FallbackAbbr()
-		}
-		if opts.FallbackMXC != nil {
-			mxc = opts.FallbackMXC()
-		}
-		if opts.FallbackColor != nil {
-			colorIdx = opts.FallbackColor()
-		} else {
-			colorIdx = state.ColorIndexFor(string(uid))
-		}
-
-		if a.store != nil && uid != "" {
-			a.store.WithRLock(func(st *state.Store) {
-				if rid != "" {
-					for _, m := range st.Members[rid] {
-						if m.UserID == uid {
-							if m.DisplayName != "" {
-								name = m.DisplayName
-							}
-							if m.AvatarMXC != "" {
-								mxc = m.AvatarMXC
-							}
-							colorIdx = m.ColorIndex
-							if m.Abbr != "" {
-								abbr = m.Abbr
-							}
-							return
-						}
-					}
-					tl := st.Timelines[rid]
-					for i := len(tl) - 1; i >= 0; i-- {
-						if msg := tl[i]; msg != nil && msg.Sender == uid {
-							if msg.SenderName != "" {
-								name = msg.SenderName
-							}
-							if msg.SenderAvatarMXC != "" {
-								mxc = msg.SenderAvatarMXC
-							}
-							colorIdx = msg.SenderColorIdx
-							if msg.SenderAbbr != "" {
-								abbr = msg.SenderAbbr
-							}
-							return
-						}
-					}
-				}
-				if st.Account.UserID == uid {
-					if (name == "" || name == string(uid)) && st.Account.DisplayName != "" {
-						name = st.Account.DisplayName
-					}
-					if mxc == "" && st.Account.AvatarMXC != "" {
-						mxc = st.Account.AvatarMXC
-					}
-				}
-				if name == "" || name == string(uid) || mxc == "" {
-					for _, members := range st.Members {
-						for _, m := range members {
-							if m.UserID == uid {
-								if (name == "" || name == string(uid)) && m.DisplayName != "" {
-									name = m.DisplayName
-								}
-								if mxc == "" && m.AvatarMXC != "" {
-									mxc = m.AvatarMXC
-								}
-								if abbr == "" && m.Abbr != "" {
-									abbr = m.Abbr
-								}
-								return
-							}
-						}
-					}
-				}
-			})
-		}
-
-		if name == "" {
-			name = string(uid)
-		}
-		if abbr == "" {
-			abbr = state.AbbrFor(name)
-		}
-		return uid, name, abbr, mxc, colorIdx
-	}
-
+	display := a.userPillDisplay(cx, opts)
 	menuOpen := core.NewSignal(cx, false)
 	pill := a.adwEntityPill(adwEntityPillOptions{
 		TextScale: opts.TextScale,
@@ -777,33 +618,29 @@ func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
 		Opacity:   opts.Opacity,
 		Active:    menuOpen.Get,
 		LabelFunc: func() string {
-			_, name, _, _, _ := resolveUser()
+			name := display.Get().name
 			if opts.LabelFormat != nil {
 				return opts.LabelFormat(name)
 			}
 			return name
 		},
 		Tooltip: func() string {
-			uid, name, _, _, _ := resolveUser()
-			if name != "" && uid != "" && name != string(uid) {
-				return name + "\n" + string(uid)
+			user := display.Get()
+			if user.name != "" && user.userID != "" && user.name != string(user.userID) {
+				return user.name + "\n" + string(user.userID)
 			}
-			return string(uid)
+			return string(user.userID)
 		},
 		OnPress: func() {
-			if uid := userIDFn(); uid != "" {
-				a.openUserDetails(cx, uid, roomIDFn())
-			}
+			user := display.Get()
+			a.openUserDetails(cx, user.userID, user.roomID)
 		},
-		TextFunc: func() string {
-			_, name, _, _, _ := resolveUser()
-			return name
-		},
+		TextFunc: func() string { return display.Get().name },
 		Leading: a.adwAvatar(
 			cx,
-			func() id.ContentURIString { _, _, _, mxc, _ := resolveUser(); return mxc },
-			func() string { _, _, abbr, _, _ := resolveUser(); return abbr },
-			func() int { _, _, _, _, idx := resolveUser(); return idx },
+			func() id.ContentURIString { return display.Get().mxc },
+			func() string { return display.Get().abbr },
+			func() int { return display.Get().colorIdx },
 			uiPt(entityPillAvatarSize),
 			uiPt(entityPillCapsuleRadius),
 			uiPt(8),
@@ -812,11 +649,9 @@ func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
 	return a.adwUserContextMenuWithOpen(
 		cx,
 		core.Style{MaxWidth: core.Pt(uiPt(entityPillMaxWidth)), FlexShrink: core.NoShrink},
-		func(open bool, _ base.Reason) {
-			menuOpen.Set(open)
-		},
-		userIDFn,
-		roomIDFn,
+		func(open bool, _ base.Reason) { menuOpen.Set(open) },
+		func() id.UserID { return display.Get().userID },
+		func() id.RoomID { return display.Get().roomID },
 		pill,
 	)
 }
@@ -837,16 +672,17 @@ type adwRoomPillOptions struct {
 }
 
 type resolvedRoomPill struct {
-	known    bool
-	left     bool
-	roomID   id.RoomID
-	alias    id.RoomAlias
-	isSpace  bool
-	name     string
-	abbr     string
-	mxc      id.ContentURIString
-	colorIdx int
-	target   string
+	known     bool
+	left      bool
+	roomID    id.RoomID
+	alias     id.RoomAlias
+	isSpace   bool
+	favourite bool
+	name      string
+	abbr      string
+	mxc       id.ContentURIString
+	colorIdx  int
+	target    string
 }
 
 // resolveRoomTarget looks up target, a room alias or ID, among the rooms the
@@ -891,6 +727,7 @@ func (a *App) resolveRoomTarget(target, fallbackName string) resolvedRoomPill {
 			}
 			res.known = true
 			res.left = st.LeftRooms[r.ID] != nil
+			res.favourite = r.IsFavourite()
 			res.roomID = r.ID
 			res.alias = r.CanonicalAlias
 			res.isSpace = r.IsSpace
@@ -913,7 +750,10 @@ func (a *App) resolveRoomTarget(target, fallbackName string) resolvedRoomPill {
 // openRoomTarget opens target, a room alias or ID: a known room or space
 // directly, at eventID when set, else a preview that joins through via.
 func (a *App) openRoomTarget(cx *core.Scope, target string, eventID id.EventID, via []string) {
-	r := a.resolveRoomTarget(target, "")
+	a.openResolvedRoomTarget(cx, a.resolveRoomTarget(target, ""), eventID, via)
+}
+
+func (a *App) openResolvedRoomTarget(cx *core.Scope, r resolvedRoomPill, eventID id.EventID, via []string) {
 	if a.detailsRoom != nil && a.detailsRoom.Get() != "" {
 		a.detailsRoom.Set("")
 	}
@@ -933,27 +773,28 @@ func (a *App) openRoomTarget(cx *core.Scope, target string, eventID id.EventID, 
 	}
 }
 
+func (a *App) roomPillDisplay(cx *core.Scope, opts adwRoomPillOptions) *core.Memo[resolvedRoomPill] {
+	return core.NewMemo(cx, func() resolvedRoomPill {
+		var target, fallback string
+		if opts.Target != nil {
+			target = opts.Target()
+		}
+		if opts.FallbackLabel != nil {
+			fallback = opts.FallbackLabel()
+		}
+		return a.resolveRoomTarget(target, fallback)
+	})
+}
+
 // adwRoomPill renders a unified interactive room or space pill matching
 // adwUserPill (16pt avatar or neutral # badge + truncated name, 160pt max).
 // Left-click opens a known room/space (jumping to EventID when set) or opens
 // Join Room pre-filled for an unjoined target; right-click opens the
 // room/space context menu.
 func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
-	targetFn := opts.Target
-	if targetFn == nil {
-		targetFn = func() string { return "" }
-	}
-
-	resolveRoom := func() resolvedRoomPill {
-		fallbackName := ""
-		if opts.FallbackLabel != nil {
-			fallbackName = opts.FallbackLabel()
-		}
-		return a.resolveRoomTarget(targetFn(), fallbackName)
-	}
-
+	display := a.roomPillDisplay(cx, opts)
 	openTarget := func(jump bool) {
-		target := targetFn()
+		room := display.Get()
 		if opts.BeforeOpen != nil {
 			opts.BeforeOpen()
 		}
@@ -961,9 +802,17 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 		if jump {
 			eventID = opts.EventID
 		}
-		a.openRoomTarget(cx, target, eventID, opts.Via)
+		a.openResolvedRoomTarget(cx, room, eventID, opts.Via)
 	}
-	openRoom := func() { openTarget(false) }
+	avatar := func(cx *core.Scope, radius core.Points) core.Node {
+		return a.adwAvatar(
+			cx,
+			func() id.ContentURIString { return display.Get().mxc },
+			func() string { return display.Get().abbr },
+			func() int { return display.Get().colorIdx },
+			uiPt(entityPillAvatarSize), uiPt(radius), uiPt(8),
+		)
+	}
 
 	// displayName is the visible pill text: an explicit LabelFormat wins,
 	// otherwise the room name, or "Message in <room>" for message links.
@@ -979,7 +828,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 
 	var trailing core.Node
 	if opts.OnRemove != nil {
-		label := func() string { return locales.RoomPillRemove(cx, displayName(resolveRoom())) }
+		label := func() string { return locales.RoomPillRemove(cx, displayName(display.Get())) }
 		trailing = core.View{
 			Role:      core.RoleButton,
 			LabelFunc: label,
@@ -991,8 +840,8 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 				Hover: &core.Style{Background: theme.ColorHover},
 			},
 			Children: []core.Node{core.Icon{
-				SVG:       lucide.X(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary} },
+				SVG:   lucide.X(),
+				Style: core.Style{FontSize: uiPt(12), Color: theme.ColorTextSecondary},
 			}},
 		}
 	}
@@ -1001,7 +850,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 		TextScale: opts.TextScale,
 		TestID:    opts.TestID,
 		LabelFunc: func() string {
-			r := resolveRoom()
+			r := display.Get()
 			if opts.LabelFormat != nil {
 				return opts.LabelFormat(r.name)
 			}
@@ -1014,7 +863,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 			return locales.RoomLabel(cx, r.name)
 		},
 		Tooltip: func() string {
-			r := resolveRoom()
+			r := display.Get()
 			if r.known {
 				idLine := string(r.alias)
 				if idLine == "" {
@@ -1035,38 +884,18 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 			return r.name
 		},
 		OnPress:  func() { openTarget(true) },
-		TextFunc: func() string { return displayName(resolveRoom()) },
+		TextFunc: func() string { return displayName(display.Get()) },
 		RoundedRect: func() bool {
-			r := resolveRoom()
+			r := display.Get()
 			return r.known && r.isSpace
 		},
 		Leading: core.Show{
-			When: func() bool { return resolveRoom().known },
+			When: func() bool { return display.Get().known },
 			Then: func(cx *core.Scope) core.Node {
 				return core.Show{
-					When: func() bool { return resolveRoom().isSpace },
-					Then: func(cx *core.Scope) core.Node {
-						return a.adwAvatar(
-							cx,
-							func() id.ContentURIString { return resolveRoom().mxc },
-							func() string { return resolveRoom().abbr },
-							func() int { return resolveRoom().colorIdx },
-							uiPt(entityPillAvatarSize),
-							uiPt(spacePillAvatarRadius),
-							uiPt(8),
-						)
-					},
-					Else: func(cx *core.Scope) core.Node {
-						return a.adwAvatar(
-							cx,
-							func() id.ContentURIString { return resolveRoom().mxc },
-							func() string { return resolveRoom().abbr },
-							func() int { return resolveRoom().colorIdx },
-							uiPt(entityPillAvatarSize),
-							uiPt(entityPillCapsuleRadius),
-							uiPt(8),
-						)
-					},
+					When: func() bool { return display.Get().isSpace },
+					Then: func(cx *core.Scope) core.Node { return avatar(cx, spacePillAvatarRadius) },
+					Else: func(cx *core.Scope) core.Node { return avatar(cx, entityPillCapsuleRadius) },
 				}
 			},
 			Else: func(*core.Scope) core.Node {
@@ -1081,10 +910,8 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 					},
 					Children: []core.Node{
 						core.Icon{
-							SVG: lucide.Hash(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(10), Color: a.roles().TextSecondary}
-							},
+							SVG:   lucide.Hash(),
+							Style: core.Style{FontSize: uiPt(10), Color: theme.ColorTextSecondary},
 						},
 					},
 				}
@@ -1096,122 +923,9 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 		core.Style{MaxWidth: core.Pt(uiPt(entityPillMaxWidth)), FlexShrink: core.NoShrink},
 		nil,
 		pill,
-		core.Show{
-			When: func() bool { return resolveRoom().known },
-			Then: func(cx *core.Scope) core.Node {
-				return core.Group{
-					core.Show{
-						When: func() bool { return opts.EventID != "" && !resolveRoom().isSpace },
-						Then: func(menuCx *core.Scope) core.Node {
-							return a.adwContextMenuItemFunc(lucide.ArrowUpRight, func() string { return locales.MsgJumpToMessage(menuCx) }, func() { openTarget(true) })
-						},
-					},
-					a.adwContextMenuItemFunc(
-						lucide.ArrowUpRight,
-						func() string {
-							if resolveRoom().isSpace {
-								return locales.SpaceOpen(cx)
-							}
-							return locales.RoomOpen(cx)
-						},
-						openRoom,
-					),
-					a.adwContextMenuItemFunc(
-						lucide.Info,
-						func() string {
-							if resolveRoom().isSpace {
-								return locales.SpaceDetails(cx)
-							}
-							return locales.RoomDetails(cx)
-						},
-						func() {
-							if r := resolveRoom(); r.roomID != "" {
-								a.openDetails(cx, r.roomID)
-							}
-						},
-					),
-					core.Show{
-						When: func() bool { r := resolveRoom(); return !r.isSpace && !r.left },
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwRoomToggleMenuItem(cx, func() id.RoomID { return resolveRoom().roomID }, roomFavouriteToggle)
-						},
-					},
-					a.adwContextMenuSeparator(),
-					core.Show{
-						When: func() bool { return resolveRoom().alias != "" },
-						Then: func(menuCx *core.Scope) core.Node {
-							return a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.RoomCopyAddress(menuCx) }, func() {
-								if r := resolveRoom(); r.alias != "" {
-									menuCx.SetClipboard(string(r.alias))
-									a.showToast(locales.RoomCopiedAddress(menuCx))
-								}
-							})
-						},
-					},
-					a.adwContextMenuItemFunc(
-						lucide.Copy,
-						func() string {
-							if resolveRoom().isSpace {
-								return locales.SpaceCopyID(cx)
-							}
-							return locales.RoomCopyID(cx)
-						},
-						func() {
-							if r := resolveRoom(); r.roomID != "" {
-								cx.SetClipboard(string(r.roomID))
-								if r.isSpace {
-									a.showToast(locales.SpaceCopiedID(cx))
-								} else {
-									a.showToast(locales.RoomCopiedID(cx))
-								}
-							}
-						},
-					),
-					a.adwContextMenuItemFunc(lucide.Flag, func() string { return reportRoomLabel(cx, resolveRoom().isSpace) }, func() {
-						r := resolveRoom()
-						a.openReportRoom(r.roomID, r.isSpace)
-					}),
-					core.Show{
-						When: func() bool { r := resolveRoom(); return !r.isSpace && !r.left },
-						Then: func(menuCx *core.Scope) core.Node {
-							return core.Group{
-								a.adwContextMenuSeparator(),
-								a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.RoomLeave(menuCx) }, func() {
-									if r := resolveRoom(); r.roomID != "" {
-										a.leaveRoomTarget.Set(r.roomID)
-									}
-								}),
-							}
-						},
-					},
-				}
-			},
-			Else: func(menuCx *core.Scope) core.Node {
-				return core.Group{
-					a.adwContextMenuItemFunc(lucide.ArrowUpRight, func() string { return locales.RoomOpen(menuCx) }, openRoom),
-					a.adwContextMenuSeparator(),
-					a.adwContextMenuItemFunc(
-						lucide.Copy,
-						func() string {
-							if strings.HasPrefix(resolveRoom().target, "#") {
-								return locales.RoomCopyAddress(menuCx)
-							}
-							return locales.RoomCopyID(menuCx)
-						},
-						func() {
-							if r := resolveRoom(); r.target != "" {
-								menuCx.SetClipboard(r.target)
-								if strings.HasPrefix(r.target, "#") {
-									a.showToast(locales.RoomCopiedAddress(menuCx))
-								} else {
-									a.showToast(locales.RoomCopiedID(menuCx))
-								}
-							}
-						},
-					),
-				}
-			},
-		},
+		core.Dynamic(func(menuCx *core.Scope) core.Node {
+			return a.renderMessageMenuSections(menuCx, a.roomMenuSections(display.Get(), opts.EventID, openTarget))
+		}),
 	)
 }
 
@@ -1318,26 +1032,22 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 	opens := isSafeExternalURL(rawURL)
 	span := core.Span{
 		Content: label,
-		StyleFunc: func() core.Style {
-			if !opens {
-				// An invalid link keeps the text's color and only a dotted
-				// underline, so it does not look like it opens.
-				return core.Style{
-					TextDecoration:      core.TextDecorationUnderline,
-					TextDecorationStyle: core.DecorationDotted,
-					TextDecorationColor: a.roles().TextSecondary,
-				}
-			}
-			return core.Style{
-				Color:          a.roles().Accent,
-				TextDecoration: core.TextDecorationUnderline,
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Opacity: core.Alpha(0.82)},
-			}
-		},
 		Tooltip: a.tooltipFunc(func() string { return formatLinkHoverTooltip(locales.For(cx), rawURL) }),
 	}
-	if opens {
+	if !opens {
+		// Invalid links keep the text color and only a dotted underline.
+		span.Style = core.Style{
+			TextDecoration:      core.TextDecorationUnderline,
+			TextDecorationStyle: core.DecorationDotted,
+			TextDecorationColor: theme.ColorTextSecondary,
+		}
+	} else {
+		span.Style = core.Style{
+			Color:          theme.ColorAccent,
+			TextDecoration: core.TextDecorationUnderline,
+			Cursor:         core.CursorPointer,
+			Hover:          &core.Style{Opacity: core.Alpha(0.82)},
+		}
 		span.OnPress = func(e core.PressEvent) {
 			if a.hasSelectedMessagesUntracked() {
 				if e.Pointer == core.PointerTouch {
@@ -1399,7 +1109,7 @@ func (a *App) inlineImageSpan(cx *core.Scope, c textview.Custom, msgAt func() *s
 		return core.Icon{
 			SVG: svg,
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: iconSize(), Color: a.roles().TextMuted}
+				return core.Style{FontSize: iconSize(), Color: theme.ColorTextMuted}
 			},
 		}
 	}
