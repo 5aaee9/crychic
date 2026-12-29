@@ -18,6 +18,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 const roomPreviewTimeout = 15 * time.Second
@@ -446,9 +448,7 @@ func (a *App) previewTimelineStatus(cx *core.Scope) core.Node {
 			return a.adwStatusPageFunc(cx, lucide.Lock, func() string { return locales.PreviewHistoryMembersOnly(cx) }, blank)
 		case h.err != nil:
 			return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: uiPt(12)}, Children: []core.Node{
-				core.Text{ContentFunc: func() string { return locales.PreviewHistoryLoadFailed(cx) }, StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(18), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-				}},
+				core.Text{ContentFunc: func() string { return locales.PreviewHistoryLoadFailed(cx) }, Style: core.Style{FontSize: uiPt(18), FontWeight: core.FontWeightBold, Color: theme.ColorText}},
 				a.adwCompactButton(cx, func() string { return locales.CommonRetry(cx) }, adwButtonRegular, func() {
 					if p.details.GetUntracked().ID == "" {
 						a.resolvePreview(p, "")
@@ -476,10 +476,7 @@ func (a *App) previewRoomBanner(cx *core.Scope) core.Node {
 		if p == nil {
 			return nil
 		}
-		return core.View{TestID: "preview-room-banner", StyleFunc: func() core.Style {
-			r := a.roles()
-			return core.Style{FlexShrink: core.NoShrink, Gap: uiPt(8), Padding: edgesXY(uiPt(16), uiPt(12)), Background: r.Fill, Borders: core.Edges{Top: 1}, BorderColor: r.Hairline}
-		}, Children: []core.Node{
+		return core.View{TestID: "preview-room-banner", Style: core.Style{FlexShrink: core.NoShrink, Gap: uiPt(8), Padding: edgesXY(uiPt(16), uiPt(12)), Background: theme.ColorFill, Borders: core.Edges{Top: 1}, BorderColor: theme.ColorHairline}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: uiPt(10)}, Children: []core.Node{
 				core.Text{ContentFunc: func() string { return locales.PreviewBannerNotJoined(cx) }, StyleFunc: func() core.Style { return core.Style{FlexGrow: 1, FontSize: uiPt(13.5), Color: a.roles().Text} }},
 				a.roomJoinButton(cx, p.join, p.details.Get),

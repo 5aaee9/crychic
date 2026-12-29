@@ -9,6 +9,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // hasStateChangeDetails reports whether m's status line opens a change list.
@@ -51,9 +53,7 @@ func (a *App) stateChangeDialog(cx *core.Scope) core.Node {
 						if len(groups) == 0 {
 							groups = []core.Node{core.Text{
 								ContentFunc: func() string { return locales.StateChangeNoChanges(cx) },
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted, AlignSelf: core.AlignCenter}
-								},
+								Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextMuted, AlignSelf: core.AlignCenter},
 							}}
 						}
 						return core.View{
@@ -158,8 +158,6 @@ func (a *App) powerLevelChangeGroups(cx *core.Scope, m *state.Message) []core.No
 func (a *App) stateChangeValue(text func() string) core.Node {
 	return core.Text{
 		ContentFunc: text,
-		StyleFunc: func() core.Style {
-			return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-		},
+		Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 	}
 }

@@ -12,6 +12,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 type statusGroupActor struct {
@@ -180,12 +182,10 @@ func (a *App) statusLineNode(cx *core.Scope, msgFn func() *state.Message, roomID
 						core.Icon{
 							TestID: "status-call-icon",
 							SVG:    iconSVG,
-							StyleFunc: func() core.Style {
-								return core.Style{
-									FontSize:   uiPt(13.5),
-									Color:      a.roles().TextMuted,
-									FlexShrink: core.NoShrink,
-								}
+							Style: core.Style{
+								FontSize:   uiPt(13.5),
+								Color:      theme.ColorTextMuted,
+								FlexShrink: core.NoShrink,
 							},
 						},
 						textNode,
@@ -366,14 +366,12 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 	}
 	hairline := func() core.Node {
 		return core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Height:     core.Pt(1),
-					FlexGrow:   1,
-					MaxWidth:   core.Pt(uiPt(72)),
-					Background: a.roles().FillStrong,
-					Opacity:    core.Alpha(0.7),
-				}
+			Style: core.Style{
+				Height:     core.Pt(1),
+				FlexGrow:   1,
+				MaxWidth:   core.Pt(uiPt(72)),
+				Background: theme.ColorFillStrong,
+				Opacity:    core.Alpha(0.7),
 			},
 		}
 	}
@@ -410,18 +408,15 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 									}
 									expanded.Set(true)
 								},
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Direction:    core.Row,
-										AlignItems:   core.AlignCenter,
-										Gap:          uiPt(6),
-										Padding:      edgesXY(uiPt(10), uiPt(4)),
-										CornerRadius: uiPt(999),
-										Background:   p.Fill,
-										Cursor:       core.CursorPointer,
-										Hover:        &core.Style{Background: p.FillStrong},
-									}
+								Style: core.Style{
+									Direction:    core.Row,
+									AlignItems:   core.AlignCenter,
+									Gap:          uiPt(6),
+									Padding:      edgesXY(uiPt(10), uiPt(4)),
+									CornerRadius: uiPt(999),
+									Background:   theme.ColorFill,
+									Cursor:       core.CursorPointer,
+									Hover:        &core.Style{Background: theme.ColorFillStrong},
 								},
 								Children: []core.Node{
 									avatarStack(cCx),
@@ -453,15 +448,13 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 				},
 				Else: func(eCx *core.Scope) core.Node {
 					return core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:        core.Pct(100),
-								MaxWidth:     core.Pt(uiPt(560)),
-								CornerRadius: uiPt(12),
-								Background:   a.roles().Fill,
-								Padding:      core.Edges{Left: uiPt(8), Right: uiPt(8), Top: uiPt(6), Bottom: uiPt(8)},
-								Gap:          uiPt(2),
-							}
+						Style: core.Style{
+							Width:        core.Pct(100),
+							MaxWidth:     core.Pt(uiPt(560)),
+							CornerRadius: uiPt(12),
+							Background:   theme.ColorFill,
+							Padding:      core.Edges{Left: uiPt(8), Right: uiPt(8), Top: uiPt(6), Bottom: uiPt(8)},
+							Gap:          uiPt(2),
 						},
 						Children: []core.Node{
 							core.View{
@@ -551,9 +544,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 // unreadDividerRow marks where the room's unread messages began.
 func (a *App) unreadDividerRow(cx *core.Scope) core.Node {
 	rule := func() core.Node {
-		return core.View{StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Accent}
-		}}
+		return core.View{Style: core.Style{FlexGrow: 1, Height: core.Pt(1), Background: theme.ColorAccent}}
 	}
 	return core.View{
 		StyleFunc: func() core.Style {
@@ -666,9 +657,7 @@ func (a *App) ignoredMessageRow(cx *core.Scope, snapAt func() chatRowSnapshot) c
 // it (Today, Yesterday, or the date).
 func (a *App) dayDividerRow(cx *core.Scope, dayUnix func() int64) core.Node {
 	rule := func() core.Node {
-		return core.View{StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().FillStrong}
-		}}
+		return core.View{Style: core.Style{FlexGrow: 1, Height: core.Pt(1), Background: theme.ColorFillStrong}}
 	}
 	return core.View{
 		StyleFunc: func() core.Style {

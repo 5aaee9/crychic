@@ -20,6 +20,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/state"
 	"crychic/internal/uiprof"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -247,13 +249,11 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 	chatPaneRef := new(core.Ref)
 	return core.View{
 		Ref: chatPaneRef,
-		StyleFunc: func() core.Style {
-			return core.Style{
-				FlexGrow:   1,
-				MinWidth:   core.Pt(0),
-				Direction:  core.Column,
-				Background: a.roles().View,
-			}
+		Style: core.Style{
+			FlexGrow:   1,
+			MinWidth:   core.Pt(0),
+			Direction:  core.Column,
+			Background: theme.ColorView,
 		},
 		Children: []core.Node{
 			a.chatHeaderBar(cx, currentRoom, enter),
@@ -371,18 +371,15 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
 				TestID: "pinned-message-bar",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						FlexShrink:  core.NoShrink,
-						Direction:   core.Row,
-						AlignItems:  core.AlignCenter,
-						Padding:     core.Edges{Left: uiPt(16), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(6)},
-						Gap:         uiPt(10),
-						Background:  p.View,
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: p.Hairline,
-					}
+				Style: core.Style{
+					FlexShrink:  core.NoShrink,
+					Direction:   core.Row,
+					AlignItems:  core.AlignCenter,
+					Padding:     core.Edges{Left: uiPt(16), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(6)},
+					Gap:         uiPt(10),
+					Background:  theme.ColorView,
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: theme.ColorHairline,
 				},
 				Children: []core.Node{
 					// Left Telegram-style vertical accent indicator (segmented when multiple pins)
@@ -1090,26 +1087,23 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 					OnPress: func(core.PressEvent) {
 						a.chatView.JumpBack()
 					},
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						return core.Style{
-							Height:         core.Pt(uiPt(36)),
-							Padding:        edgesXY(uiPt(13), 0),
-							CornerRadius:   uiPt(999),
-							Background:     p.Popover,
-							BorderWidth:    1,
-							BorderColor:    p.Border,
-							Direction:      core.Row,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-							Gap:            uiPt(7),
-							Cursor:         core.CursorPointer,
-							Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
-							Hover:          &core.Style{Background: p.Fill},
-							Active:         &core.Style{Background: p.FillStrong},
-							Transition:     motionTransitionBg(),
-							Animated:       animated,
-						}
+					Style: core.Style{
+						Height:         core.Pt(uiPt(36)),
+						Padding:        edgesXY(uiPt(13), 0),
+						CornerRadius:   uiPt(999),
+						Background:     theme.ColorPopover,
+						BorderWidth:    1,
+						BorderColor:    theme.ColorBorder,
+						Direction:      core.Row,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Gap:            uiPt(7),
+						Cursor:         core.CursorPointer,
+						Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: theme.ColorShadow}},
+						Hover:          &core.Style{Background: theme.ColorFill},
+						Active:         &core.Style{Background: theme.ColorFillStrong},
+						Transition:     motionTransitionBg(),
+						Animated:       animated,
 					},
 					Children: []core.Node{
 						core.Icon{
@@ -1165,24 +1159,21 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 							a.jumpToNextUnreadMention(rid, unreadMentions())
 						}
 					},
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						return core.Style{
-							Height:         core.Pt(uiPt(36)),
-							Padding:        edgesXY(uiPt(13), 0),
-							CornerRadius:   uiPt(999),
-							Background:     p.Accent,
-							Direction:      core.Row,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-							Gap:            uiPt(7),
-							Cursor:         core.CursorPointer,
-							Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
-							Hover:          &core.Style{Background: p.AccentHover},
-							Active:         &core.Style{Background: p.AccentPressed},
-							Transition:     motionTransitionBg(),
-							Animated:       animated,
-						}
+					Style: core.Style{
+						Height:         core.Pt(uiPt(36)),
+						Padding:        edgesXY(uiPt(13), 0),
+						CornerRadius:   uiPt(999),
+						Background:     theme.ColorAccent,
+						Direction:      core.Row,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Gap:            uiPt(7),
+						Cursor:         core.CursorPointer,
+						Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: theme.ColorShadow}},
+						Hover:          &core.Style{Background: theme.ColorAccentHover},
+						Active:         &core.Style{Background: theme.ColorAccentPressed},
+						Transition:     motionTransitionBg(),
+						Animated:       animated,
 					},
 					Children: []core.Node{
 						core.Icon{
@@ -1392,20 +1383,18 @@ func (a *App) chatTypingStrip(cx *core.Scope, animated *core.AnimatedStyle, typi
 	for i := range dots {
 		delay := time.Duration(i) * 180 * time.Millisecond
 		dots[i] = core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Width:        core.Pt(uiPt(4)),
-					Height:       core.Pt(uiPt(4)),
-					CornerRadius: uiPt(999),
-					Background:   a.roles().TextMuted,
-					Animation: core.KeyframeAnimation{
-						Keyframes: typingDotKeyframes,
-						Duration:  1200 * time.Millisecond,
-						Delay:     delay,
-						FrameRate: motionPulseFPS,
-						Fill:      core.FillBackwards,
-					},
-				}
+			Style: core.Style{
+				Width:        core.Pt(uiPt(4)),
+				Height:       core.Pt(uiPt(4)),
+				CornerRadius: uiPt(999),
+				Background:   theme.ColorTextMuted,
+				Animation: core.KeyframeAnimation{
+					Keyframes: typingDotKeyframes,
+					Duration:  1200 * time.Millisecond,
+					Delay:     delay,
+					FrameRate: motionPulseFPS,
+					Fill:      core.FillBackwards,
+				},
 			},
 		}
 	}
@@ -1443,12 +1432,10 @@ func (a *App) chatTypingStrip(cx *core.Scope, animated *core.AnimatedStyle, typi
 			core.Text{
 				ContentFunc: shownText,
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FlexShrink: core.Shrink(1),
-						FontSize:   uiPt(12),
-						Color:      a.roles().TextMuted,
-					}
+				Style: core.Style{
+					FlexShrink: core.Shrink(1),
+					FontSize:   uiPt(12),
+					Color:      theme.ColorTextMuted,
 				},
 			},
 		},

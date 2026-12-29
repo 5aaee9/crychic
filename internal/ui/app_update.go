@@ -20,6 +20,8 @@ import (
 	"crychic/assets"
 	"crychic/internal/config"
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -243,17 +245,13 @@ func (a *App) updateRow(cx *core.Scope) core.Node {
 						ContentFunc:   title,
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-						},
+						Style:         core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 					},
 					core.Text{
 						ContentFunc:   subtitle,
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(11.5), Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
-						},
+						Style:         core.Style{FontSize: uiPt(11.5), Color: theme.ColorTextMuted, FontVariant: core.FontTabularNums},
 					},
 				},
 			},
@@ -525,15 +523,11 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 								MaxLines:      2,
 								EllipsizeMode: core.EllipsizeTail,
 								Selectable:    core.SelectableOn,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(16.5), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-								},
+								Style:         core.Style{FontSize: uiPt(16.5), FontWeight: core.FontWeightBold, Color: theme.ColorText},
 							},
 							core.Text{
 								ContentFunc: metaLine,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
-								},
+								Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, FontVariant: core.FontTabularNums},
 							},
 						},
 					},
@@ -547,16 +541,13 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 						Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Bottom: uiPt(16)}, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 						Children: []core.Node{
 							core.View{
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Background:   p.Card,
-										BorderWidth:  1,
-										BorderColor:  p.Border,
-										CornerRadius: uiPt(10),
-										Overflow:     core.Hidden,
-										MinHeight:    core.Pt(uiPt(56)),
-									}
+								Style: core.Style{
+									Background:   theme.ColorCard,
+									BorderWidth:  1,
+									BorderColor:  theme.ColorBorder,
+									CornerRadius: uiPt(10),
+									Overflow:     core.Hidden,
+									MinHeight:    core.Pt(uiPt(56)),
 								},
 								Children: []core.Node{
 									core.Show{
@@ -744,9 +735,7 @@ func (a *App) updateRestartDialog(cx *core.Scope) core.Node {
 										ContentFunc:   func() string { return a.updateVersion(cx) },
 										MaxLines:      2,
 										EllipsizeMode: core.EllipsizeTail,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(15), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-										},
+										Style:         core.Style{FontSize: uiPt(15), FontWeight: core.FontWeightBold, Color: theme.ColorText},
 									}
 								},
 							},

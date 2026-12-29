@@ -26,6 +26,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 const imagePackActionTimeout = 30 * time.Second
@@ -147,8 +149,8 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 									func() string { return locales.PersonalImageAdd(cx) },
 									nil,
 									adwRowTrailingIcon(core.Icon{
-										SVG:       lucide.Plus(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(16), Color: s.app.roles().TextSecondary} },
+										SVG:   lucide.Plus(),
+										Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 									}),
 									s.pickPersonalImage,
 								),
@@ -268,8 +270,8 @@ func (a *App) imagePackRowThumb(cx *core.Scope, pack matrix.ImagePackSubscriptio
 				Failed: a.mediaFailedIcon(uiPt(18)),
 				Placeholder: func(*core.Scope) core.Node {
 					return core.Icon{
-						SVG:       lucide.Sticker(),
-						StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(18), Color: a.roles().TextMuted} },
+						SVG:   lucide.Sticker(),
+						Style: core.Style{FontSize: uiPt(18), Color: theme.ColorTextMuted},
 					}
 				},
 			}),
@@ -320,9 +322,7 @@ func (s *settingsState) discoverPacksPage(cx *core.Scope) core.Node {
 							p := pack.ImagePackSubscription
 							busy := func() bool { return s.discoveredPackBusy(p) }
 							rows = append(rows, a.adwActionRowWithPrefixFunc(cx,
-								core.Icon{SVG: lucide.Sticker(), StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(24), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-								}},
+								core.Icon{SVG: lucide.Sticker(), Style: core.Style{FontSize: uiPt(24), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink}},
 								func() string { return p.Name },
 								func() string { return p.RoomName + " · " + locales.DetailsPackItems(cx, p.Count) },
 								a.adwCompactButtonBusy(cx, func() string {
@@ -413,19 +413,16 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		Role:      core.RoleButton,
 		Disabled:  busy.Get,
 		OnPress:   func(core.PressEvent) { a.setStickerPackHidden(pack.RoomID, pack.StateKey, !hidden()) },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Width:          core.Pt(uiPt(32)),
-				Height:         core.Pt(uiPt(32)),
-				CornerRadius:   uiPt(7),
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				FlexShrink:     core.NoShrink,
-				Hover:          &core.Style{Background: p.Hover},
-				Active:         &core.Style{Background: p.Active},
-				Disabled:       &core.Style{Opacity: core.Alpha(0.5)},
-			}
+		Style: core.Style{
+			Width:          core.Pt(uiPt(32)),
+			Height:         core.Pt(uiPt(32)),
+			CornerRadius:   uiPt(7),
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			FlexShrink:     core.NoShrink,
+			Hover:          &core.Style{Background: theme.ColorHover},
+			Active:         &core.Style{Background: theme.ColorActive},
+			Disabled:       &core.Style{Opacity: core.Alpha(0.5)},
 		},
 		Children: []core.Node{
 			core.Icon{
@@ -898,8 +895,8 @@ func (a *App) imagePackGridTile(
 								Failed: a.mediaFailedIcon(uiPt(22)),
 								Placeholder: func(*core.Scope) core.Node {
 									return core.Icon{
-										SVG:       lucide.Sticker(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(22), Color: a.roles().TextMuted} },
+										SVG:   lucide.Sticker(),
+										Style: core.Style{FontSize: uiPt(22), Color: theme.ColorTextMuted},
 									}
 								},
 							}),
@@ -914,13 +911,11 @@ func (a *App) imagePackGridTile(
 							return ":" + em.Shortcode + ":"
 						},
 						MaxLines: 1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:  uiPt(11),
-								Color:     a.roles().TextMuted,
-								TextAlign: core.TextAlignCenter,
-								MaxWidth:  core.Pct(100),
-							}
+						Style: core.Style{
+							FontSize:  uiPt(11),
+							Color:     theme.ColorTextMuted,
+							TextAlign: core.TextAlignCenter,
+							MaxWidth:  core.Pct(100),
 						},
 					},
 				},
@@ -965,22 +960,19 @@ func (a *App) imagePackGridTile(
 						Role:      core.RoleButton,
 						Disabled:  busy.Get,
 						OnPress:   func(core.PressEvent) { doRemove() },
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Position:       core.Absolute,
-								Top:            core.Pt(uiPt(4)),
-								Right:          core.Pt(uiPt(4)),
-								Width:          core.Pt(uiPt(24)),
-								Height:         core.Pt(uiPt(24)),
-								CornerRadius:   uiPt(12),
-								Background:     p.Fill,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: p.FillStrong},
-								Active:         &core.Style{Background: p.Active},
-							}
+						Style: core.Style{
+							Position:       core.Absolute,
+							Top:            core.Pt(uiPt(4)),
+							Right:          core.Pt(uiPt(4)),
+							Width:          core.Pt(uiPt(24)),
+							Height:         core.Pt(uiPt(24)),
+							CornerRadius:   uiPt(12),
+							Background:     theme.ColorFill,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Cursor:         core.CursorPointer,
+							Hover:          &core.Style{Background: theme.ColorFillStrong},
+							Active:         &core.Style{Background: theme.ColorActive},
 						},
 						Children: []core.Node{
 							core.Show{

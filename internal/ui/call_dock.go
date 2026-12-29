@@ -8,6 +8,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func primaryDockStream(st state.ActiveCall) (state.CallStream, bool) {
@@ -82,16 +84,13 @@ func (a *App) compactChatCallBar(cx *core.Scope, layoutScope *core.Ref) core.Nod
 func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 	return core.View{
 		TestID: "call-bar",
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				FlexShrink:  core.NoShrink,
-				Padding:     edgesXY(uiPt(12), uiPt(10)),
-				Gap:         uiPt(8),
-				Borders:     core.Edges{Top: 1},
-				BorderColor: p.Hairline,
-				Background:  p.Sidebar,
-			}
+		Style: core.Style{
+			FlexShrink:  core.NoShrink,
+			Padding:     edgesXY(uiPt(12), uiPt(10)),
+			Gap:         uiPt(8),
+			Borders:     core.Edges{Top: 1},
+			BorderColor: theme.ColorHairline,
+			Background:  theme.ColorSidebar,
 		},
 		Children: []core.Node{
 			// Top row: signal status trigger + room/status summary + quiet notices trigger.
@@ -194,18 +193,15 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 func (a *App) compactCallStrip(cx *core.Scope, failed func() bool) core.Node {
 	return core.View{
 		TestID: "call-bar",
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				FlexShrink:  core.NoShrink,
-				Direction:   core.Row,
-				AlignItems:  core.AlignCenter,
-				Gap:         uiPt(6),
-				Padding:     edgesXY(uiPt(12), uiPt(8)),
-				Borders:     core.Edges{Bottom: 1},
-				BorderColor: p.Hairline,
-				Background:  p.Sidebar,
-			}
+		Style: core.Style{
+			FlexShrink:  core.NoShrink,
+			Direction:   core.Row,
+			AlignItems:  core.AlignCenter,
+			Gap:         uiPt(6),
+			Padding:     edgesXY(uiPt(12), uiPt(8)),
+			Borders:     core.Edges{Bottom: 1},
+			BorderColor: theme.ColorHairline,
+			Background:  theme.ColorSidebar,
 		},
 		Children: []core.Node{
 			a.callStatsButton(cx, core.PlaceBottom, core.AlignStart, "call-compact-stats"),

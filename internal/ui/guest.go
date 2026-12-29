@@ -20,6 +20,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // isGuestAccount reports whether the active account is a Matrix guest session.
@@ -39,13 +41,11 @@ func (a *App) isGuestAccount() bool {
 func (a *App) guestBadgePill(cx *core.Scope) core.Node {
 	return core.View{
 		TestID: "guest-badge",
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Padding:      edgesXY(uiPt(6), 1),
-				CornerRadius: uiPt(999),
-				Background:   a.roles().Fill,
-				FlexShrink:   core.NoShrink,
-			}
+		Style: core.Style{
+			Padding:      edgesXY(uiPt(6), 1),
+			CornerRadius: uiPt(999),
+			Background:   theme.ColorFill,
+			FlexShrink:   core.NoShrink,
 		},
 		Children: []core.Node{
 			core.Text{
@@ -71,18 +71,15 @@ func (a *App) guestUpgradeBanner(cx *core.Scope) core.Node {
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
 				TestID: "guest-upgrade-banner",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:   core.Row,
-						AlignItems:  core.AlignCenter,
-						Gap:         uiPt(10),
-						Padding:     edgesXY(uiPt(14), uiPt(8)),
-						FlexShrink:  core.NoShrink,
-						Background:  p.Card,
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: p.Hairline,
-					}
+				Style: core.Style{
+					Direction:   core.Row,
+					AlignItems:  core.AlignCenter,
+					Gap:         uiPt(10),
+					Padding:     edgesXY(uiPt(14), uiPt(8)),
+					FlexShrink:  core.NoShrink,
+					Background:  theme.ColorCard,
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: theme.ColorHairline,
 				},
 				Children: []core.Node{
 					core.Icon{
@@ -389,7 +386,7 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 							step, total := strconv.Itoa(stage.StageIndex), strconv.Itoa(stage.StageCount)
 							children = append(children, core.Text{
 								ContentFunc: func() string { return locales.RegisterStepProgress(cx, step, total) },
-								StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted} },
+								Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 							})
 						}
 						if stageBody != nil {

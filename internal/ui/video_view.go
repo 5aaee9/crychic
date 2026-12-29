@@ -22,6 +22,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix/media"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -77,13 +79,11 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 					Children: []core.Node{
 						core.Icon{
 							SVG: lucide.Play(),
-							StyleFunc: func() core.Style {
-								return core.Style{
-									FontSize: playSize * 0.44,
-									Color:    a.roles().Text,
-									// Optical centering for the right-pointing play triangle.
-									Margin: core.Edges{Left: playSize * 0.06},
-								}
+							Style: core.Style{
+								FontSize: playSize * 0.44,
+								Color:    theme.ColorText,
+								// Optical centering for the right-pointing play triangle.
+								Margin: core.Edges{Left: playSize * 0.06},
 							},
 						},
 					},
@@ -106,13 +106,11 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 					Children: []core.Node{
 						core.Text{
 							ContentFunc: func() string { return formatMediaDuration(duration()) },
-							StyleFunc: func() core.Style {
-								return core.Style{
-									FontSize:    uiPt(11.5),
-									FontWeight:  core.FontWeightMedium,
-									FontVariant: core.FontTabularNums,
-									Color:       a.roles().Text,
-								}
+							Style: core.Style{
+								FontSize:    uiPt(11.5),
+								FontWeight:  core.FontWeightMedium,
+								FontVariant: core.FontTabularNums,
+								Color:       theme.ColorText,
 							},
 						},
 					},
@@ -384,16 +382,14 @@ func (a *App) videoStage(cx *core.Scope, stageBox func() core.Size, openExternal
 	}, nil)
 
 	return core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Width:          core.Pct(100),
-				Height:         core.Pct(100),
-				Position:       core.Relative,
-				Overflow:       core.Hidden,
-				Background:     a.roles().Rail,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-			}
+		Style: core.Style{
+			Width:          core.Pct(100),
+			Height:         core.Pct(100),
+			Position:       core.Relative,
+			Overflow:       core.Hidden,
+			Background:     theme.ColorRail,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
 		},
 		Children: []core.Node{
 			core.Show{
@@ -944,13 +940,11 @@ func (a *App) videoPlayerView(
 								Then: func(*core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: func() string { return feedback.Get().text },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:    uiPt(14),
-												FontWeight:  core.FontWeightSemibold,
-												FontVariant: core.FontTabularNums,
-												Color:       a.roles().Text,
-											}
+										Style: core.Style{
+											FontSize:    uiPt(14),
+											FontWeight:  core.FontWeightSemibold,
+											FontVariant: core.FontTabularNums,
+											Color:       theme.ColorText,
 										},
 									}
 								},
@@ -1035,13 +1029,11 @@ func (a *App) videoPlayerView(
 								Children: []core.Node{
 									core.Text{
 										Content: joined,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(15),
-												FontWeight: core.FontWeightMedium,
-												TextAlign:  core.TextAlignCenter,
-												Color:      a.roles().Text,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(15),
+											FontWeight: core.FontWeightMedium,
+											TextAlign:  core.TextAlignCenter,
+											Color:      theme.ColorText,
 										},
 									},
 								},
@@ -1115,13 +1107,11 @@ func (a *App) videoPlayerView(
 						dur := playState.Get().Duration
 						return formatMediaDuration(time.Duration(float64(dur) * previewFrac()))
 					},
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize:    uiPt(11.5),
-							FontWeight:  core.FontWeightMedium,
-							FontVariant: core.FontTabularNums,
-							Color:       a.roles().Text,
-						}
+					Style: core.Style{
+						FontSize:    uiPt(11.5),
+						FontWeight:  core.FontWeightMedium,
+						FontVariant: core.FontTabularNums,
+						Color:       theme.ColorText,
 					},
 				},
 			},
@@ -1255,13 +1245,11 @@ func (a *App) videoPlayerView(
 					}
 					return fmt.Sprintf("%d%%", int(math.Round(volume.Get()*100)))
 				},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:    uiPt(11),
-						FontWeight:  core.FontWeightMedium,
-						FontVariant: core.FontTabularNums,
-						Color:       a.roles().TextSecondary,
-					}
+				Style: core.Style{
+					FontSize:    uiPt(11),
+					FontWeight:  core.FontWeightMedium,
+					FontVariant: core.FontTabularNums,
+					Color:       theme.ColorTextSecondary,
 				},
 			},
 			nsui.Slider{
@@ -1411,22 +1399,18 @@ func (a *App) videoPlayerView(
 					Then: func(*core.Scope) core.Node {
 						return core.Text{
 							ContentFunc: func() string { return formatPlaybackRate(p.Rate()) },
-							StyleFunc: func() core.Style {
-								return core.Style{
-									FontSize:    uiPt(11.5),
-									FontWeight:  core.FontWeightMedium,
-									FontVariant: core.FontTabularNums,
-									Color:       a.roles().Text,
-								}
+							Style: core.Style{
+								FontSize:    uiPt(11.5),
+								FontWeight:  core.FontWeightMedium,
+								FontVariant: core.FontTabularNums,
+								Color:       theme.ColorText,
 							},
 						}
 					},
 				},
 				core.Icon{
-					SVG: lucide.Ellipsis(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(16), Color: a.roles().Text}
-					},
+					SVG:   lucide.Ellipsis(),
+					Style: core.Style{FontSize: uiPt(16), Color: theme.ColorText},
 				},
 			},
 		},
@@ -1536,14 +1520,12 @@ func (a *App) videoPlayerView(
 							}
 							return formatMediaDuration(pos)
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FlexShrink:  core.NoShrink,
-								FontSize:    uiPt(12),
-								FontVariant: core.FontTabularNums,
-								Color:       a.roles().Text,
-								Margin:      core.Edges{Left: uiPt(2), Right: uiPt(2)},
-							}
+						Style: core.Style{
+							FlexShrink:  core.NoShrink,
+							FontSize:    uiPt(12),
+							FontVariant: core.FontTabularNums,
+							Color:       theme.ColorText,
+							Margin:      core.Edges{Left: uiPt(2), Right: uiPt(2)},
 						},
 					},
 					scrubber,
@@ -1552,14 +1534,12 @@ func (a *App) videoPlayerView(
 						ContentFunc: func() string {
 							return formatMediaDuration(playState.Get().Duration)
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FlexShrink:  core.NoShrink,
-								FontSize:    uiPt(12),
-								FontVariant: core.FontTabularNums,
-								Color:       a.roles().TextSecondary,
-								Margin:      core.Edges{Left: uiPt(2), Right: uiPt(2)},
-							}
+						Style: core.Style{
+							FlexShrink:  core.NoShrink,
+							FontSize:    uiPt(12),
+							FontVariant: core.FontTabularNums,
+							Color:       theme.ColorTextSecondary,
+							Margin:      core.Edges{Left: uiPt(2), Right: uiPt(2)},
 						},
 					},
 					volumeControl,

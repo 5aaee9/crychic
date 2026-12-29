@@ -10,6 +10,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+
+	"crychic/internal/theme"
 )
 
 // deviceCodeStep shows the code the user approves on another device while the
@@ -44,9 +46,7 @@ func (a *App) deviceCodeStep(cx *core.Scope, code matrix.DeviceCode, onCancel fu
 					Children: []core.Node{
 						core.Text{
 							Content: code.VerificationURI,
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(13.5), Color: a.roles().Accent, TextDecoration: core.TextDecorationUnderline, TextAlign: core.TextAlignCenter}
-							},
+							Style:   core.Style{FontSize: uiPt(13.5), Color: theme.ColorAccent, TextDecoration: core.TextDecorationUnderline, TextAlign: core.TextAlignCenter},
 						},
 					},
 				},
@@ -56,9 +56,7 @@ func (a *App) deviceCodeStep(cx *core.Scope, code matrix.DeviceCode, onCancel fu
 						nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }},
 						core.Text{
 							ContentFunc: func() string { return locales.LoginWaitingApproval(cx) },
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-							},
+							Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 						},
 					},
 				},

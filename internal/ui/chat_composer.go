@@ -19,6 +19,8 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 func composerEditorTestID(cs *composerState) string {
@@ -484,18 +486,15 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 						Then: func(*core.Scope) core.Node {
 							return core.View{
 								TestID: "composer-drop-zone",
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										MinHeight:      core.Pt(uiPt(144)),
-										Padding:        edgesXY(uiPt(20), uiPt(24)),
-										Gap:            uiPt(8),
-										Background:     p.Sidebar,
-										Borders:        core.Edges{Bottom: 1},
-										BorderColor:    p.Hairline,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-									}
+								Style: core.Style{
+									MinHeight:      core.Pt(uiPt(144)),
+									Padding:        edgesXY(uiPt(20), uiPt(24)),
+									Gap:            uiPt(8),
+									Background:     theme.ColorSidebar,
+									Borders:        core.Edges{Bottom: 1},
+									BorderColor:    theme.ColorHairline,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
 								},
 								Children: []core.Node{
 									core.Icon{
@@ -534,17 +533,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 						When: func() bool { return cs.replyTo.Get() != nil },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifySpaceBetween,
-										Padding:        edgesXY(uiPt(12), uiPt(7)),
-										Background:     p.Sidebar,
-										Borders:        core.Edges{Bottom: 1},
-										BorderColor:    p.Hairline,
-									}
+								Style: core.Style{
+									Direction:      core.Row,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifySpaceBetween,
+									Padding:        edgesXY(uiPt(12), uiPt(7)),
+									Background:     theme.ColorSidebar,
+									Borders:        core.Edges{Bottom: 1},
+									BorderColor:    theme.ColorHairline,
 								},
 								Children: []core.Node{
 									core.View{
@@ -706,17 +702,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 						When: func() bool { return cs.editing.Get() != nil },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifySpaceBetween,
-										Padding:        edgesXY(uiPt(12), uiPt(7)),
-										Background:     p.Sidebar,
-										Borders:        core.Edges{Bottom: 1},
-										BorderColor:    p.Hairline,
-									}
+								Style: core.Style{
+									Direction:      core.Row,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifySpaceBetween,
+									Padding:        edgesXY(uiPt(12), uiPt(7)),
+									Background:     theme.ColorSidebar,
+									Borders:        core.Edges{Bottom: 1},
+									BorderColor:    theme.ColorHairline,
 								},
 								Children: []core.Node{
 									core.View{
@@ -804,17 +797,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								TestID: "composer-command-warning",
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Direction:   core.Row,
-										AlignItems:  core.AlignCenter,
-										Gap:         uiPt(8),
-										Padding:     edgesXY(uiPt(12), uiPt(7)),
-										Background:  p.Sidebar,
-										Borders:     core.Edges{Bottom: 1},
-										BorderColor: p.Hairline,
-									}
+								Style: core.Style{
+									Direction:   core.Row,
+									AlignItems:  core.AlignCenter,
+									Gap:         uiPt(8),
+									Padding:     edgesXY(uiPt(12), uiPt(7)),
+									Background:  theme.ColorSidebar,
+									Borders:     core.Edges{Bottom: 1},
+									BorderColor: theme.ColorHairline,
 								},
 								Children: []core.Node{
 									core.Icon{
@@ -892,18 +882,15 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 								a.attachMenu(cx, cs, core.View{
 									Tooltip: a.tooltipFunc(func() string { return locales.ChatAttachTooltip(cx) }),
 									HitSlop: touchHitSlop(cx, composerButtonSize),
-									StyleFunc: func() core.Style {
-										p := a.roles()
-										return core.Style{
-											Width:          core.Pt(uiPt(composerButtonSize)),
-											Height:         core.Pt(uiPt(composerButtonSize)),
-											FlexShrink:     core.NoShrink,
-											CornerRadius:   uiPt(999),
-											AlignItems:     core.AlignCenter,
-											JustifyContent: core.JustifyCenter,
-											Cursor:         core.CursorPointer,
-											Hover:          &core.Style{Background: p.Hover},
-										}
+									Style: core.Style{
+										Width:          core.Pt(uiPt(composerButtonSize)),
+										Height:         core.Pt(uiPt(composerButtonSize)),
+										FlexShrink:     core.NoShrink,
+										CornerRadius:   uiPt(999),
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifyCenter,
+										Cursor:         core.CursorPointer,
+										Hover:          &core.Style{Background: theme.ColorHover},
 									},
 									Children: []core.Node{
 										core.Icon{

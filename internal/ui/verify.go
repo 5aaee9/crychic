@@ -16,6 +16,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // verificationMemo tracks the active store's interactive verification.
@@ -257,15 +259,11 @@ func (a *App) pageHeadingSized(title func() string, titleSize core.Points, descr
 		Children: []core.Node{
 			core.Text{
 				ContentFunc: title,
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: titleSize, FontWeight: core.FontWeightBold, Color: a.roles().Text, TextAlign: core.TextAlignCenter}
-				},
+				Style:       core.Style{FontSize: titleSize, FontWeight: core.FontWeightBold, Color: theme.ColorText, TextAlign: core.TextAlignCenter},
 			},
 			core.Text{
 				ContentFunc: description,
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
-				},
+				Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextMuted, TextAlign: core.TextAlignCenter},
 			},
 		},
 	}
@@ -296,9 +294,7 @@ func (a *App) sasView(cx *core.Scope, verification *core.Memo[state.Verification
 						return formatSASEmojiName(locales.For(cx), specName)
 					},
 					MaxLines: 2,
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
-					},
+					Style:    core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, TextAlign: core.TextAlignCenter},
 				},
 			},
 		})
@@ -392,10 +388,8 @@ func (a *App) verifyDeviceStep(
 					},
 					Else: func(cx *core.Scope) core.Node {
 						return core.Icon{
-							SVG: lucide.ChevronRight(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(16), Color: a.roles().TextSubtle}
-							},
+							SVG:   lucide.ChevronRight(),
+							Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSubtle},
 						}
 					},
 				},

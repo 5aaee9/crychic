@@ -23,6 +23,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/mediacodec"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 type messageExportGroup struct {
@@ -484,12 +486,10 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 							core.Text{
 								Content:  dateText,
 								MaxLines: 1,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontSize:   uiPt(11.5),
-										FontWeight: core.FontWeightMedium,
-										Color:      a.roles().TextSubtle,
-									}
+								Style: core.Style{
+									FontSize:   uiPt(11.5),
+									FontWeight: core.FontWeightMedium,
+									Color:      theme.ColorTextSubtle,
 								},
 							},
 						},
@@ -562,15 +562,13 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 								Content:       job.RoomName,
 								MaxLines:      1,
 								EllipsizeMode: core.EllipsizeTail,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontSize:   uiPt(14),
-										FontWeight: core.FontWeightSemibold,
-										Color:      a.roles().Text,
-										FlexGrow:   1,
-										FlexShrink: core.Shrink(1),
-										MinWidth:   core.Pt(0),
-									}
+								Style: core.Style{
+									FontSize:   uiPt(14),
+									FontWeight: core.FontWeightSemibold,
+									Color:      theme.ColorText,
+									FlexGrow:   1,
+									FlexShrink: core.Shrink(1),
+									MinWidth:   core.Pt(0),
 								},
 							},
 							core.Show{
@@ -579,12 +577,10 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 									return core.Text{
 										Content:  job.DateSummary,
 										MaxLines: 1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(11.5),
-												Color:      a.roles().TextSubtle,
-												FlexShrink: core.NoShrink,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(11.5),
+											Color:      theme.ColorTextSubtle,
+											FlexShrink: core.NoShrink,
 										},
 									}
 								},
@@ -592,12 +588,10 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 						},
 					},
 					core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:      core.Pct(100),
-								Height:     core.Pt(1),
-								Background: a.roles().Fill,
-							}
+						Style: core.Style{
+							Width:      core.Pct(100),
+							Height:     core.Pt(1),
+							Background: theme.ColorFill,
 						},
 					},
 				},

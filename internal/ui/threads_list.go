@@ -17,6 +17,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // threadsSupported reports whether the server can list the room's threads.
@@ -150,9 +152,7 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 			Children: []core.Node{
 				core.Text{
 					ContentFunc: text,
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-					},
+					Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 				},
 			},
 		}
@@ -276,16 +276,13 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 			}
 			a.openThread(m.RoomID, m.EventID)
 		},
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Direction:    core.Row,
-				Gap:          uiPt(10),
-				Padding:      edgesXY(uiPt(8), uiPt(8)),
-				CornerRadius: uiPt(8),
-				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: p.Hover},
-			}
+		Style: core.Style{
+			Direction:    core.Row,
+			Gap:          uiPt(10),
+			Padding:      edgesXY(uiPt(8), uiPt(8)),
+			CornerRadius: uiPt(8),
+			Cursor:       core.CursorPointer,
+			Hover:        &core.Style{Background: theme.ColorHover},
 		},
 		Children: []core.Node{
 			a.adwAvatar(cx,

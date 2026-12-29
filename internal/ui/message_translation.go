@@ -22,6 +22,8 @@ import (
 	"crychic/internal/translation"
 	"crychic/internal/translation/offline"
 	"crychic/internal/translation/providers"
+
+	"crychic/internal/theme"
 )
 
 type messageTranslator interface {
@@ -647,13 +649,11 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 			},
 			Children: []core.Node{
 				core.View{
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Width:        core.Pt(uiPt(2)),
-							CornerRadius: 1,
-							Background:   a.roles().FillStronger,
-							FlexShrink:   core.NoShrink,
-						}
+					Style: core.Style{
+						Width:        core.Pt(uiPt(2)),
+						CornerRadius: 1,
+						Background:   theme.ColorFillStronger,
+						FlexShrink:   core.NoShrink,
 					},
 				},
 				core.View{

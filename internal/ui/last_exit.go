@@ -12,6 +12,8 @@ import (
 
 	"crychic/internal/applog"
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 // SetExitReport offers r in a toast that stays until the user saves or
@@ -61,10 +63,7 @@ func (a *App) exitReportToast(root *core.Scope) []core.Node {
 	return []core.Node{
 		core.Text{
 			ContentFunc: func() string { return locales.LastExitToast(root) },
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{FlexShrink: core.Shrink(1), Color: p.Text, FontSize: uiPt(13), FontWeight: core.FontWeightMedium}
-			},
+			Style:       core.Style{FlexShrink: core.Shrink(1), Color: theme.ColorText, FontSize: uiPt(13), FontWeight: core.FontWeightMedium},
 		},
 		a.adwCompactButton(root, func() string { return locales.LastExitSave(root) }, adwButtonRegular, func() {
 			a.saveExitReport(root)

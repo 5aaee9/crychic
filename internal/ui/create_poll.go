@@ -17,6 +17,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+
+	"crychic/internal/theme"
 )
 
 // createPollRequest is where the poll being written goes: the composer it
@@ -180,7 +182,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 	}
 
 	hairline := func() core.Node {
-		return core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.roles().Hairline} }}
+		return core.View{Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline}}
 	}
 	answerRow := func(cx *core.Scope, item func() pollAnswerField, index func() int) core.Node {
 		remove := core.Show{
@@ -193,16 +195,14 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 					LabelFunc: label,
 					Tooltip:   a.tooltipFunc(label),
 					OnPress:   func(core.PressEvent) { removeAnswer(item().key) },
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Width:          core.Pt(uiPt(30)),
-							Height:         core.Pt(uiPt(30)),
-							CornerRadius:   uiPt(7),
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-							Cursor:         core.CursorPointer,
-							Hover:          &core.Style{Background: a.roles().Active},
-						}
+					Style: core.Style{
+						Width:          core.Pt(uiPt(30)),
+						Height:         core.Pt(uiPt(30)),
+						CornerRadius:   uiPt(7),
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Cursor:         core.CursorPointer,
+						Hover:          &core.Style{Background: theme.ColorActive},
 					},
 					Children: []core.Node{
 						core.Icon{
@@ -232,10 +232,8 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 					hairline(),
 					a.adwActionRowWithPrefixFunc(cx,
 						core.Icon{
-							SVG: lucide.Plus(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(16), Color: a.roles().Text}
-							},
+							SVG:   lucide.Plus(),
+							Style: core.Style{FontSize: uiPt(16), Color: theme.ColorText},
 						},
 						func() string { return locales.PollAddAnswer(cx) }, nil, nil,
 						func() { answers.Set(append(slices.Clone(answers.Get()), newAnswer())) }),
@@ -271,15 +269,10 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.PollAnswers(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightBold, Color: a.roles().Text, Margin: core.Edges{Left: uiPt(2), Bottom: uiPt(2)}}
-										},
+										Style:       core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightBold, Color: theme.ColorText, Margin: core.Edges{Left: uiPt(2), Bottom: uiPt(2)}},
 									},
 									core.View{
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											return core.Style{Background: p.Card, CornerRadius: uiPt(12), BorderWidth: 1, BorderColor: p.Border, Overflow: core.Hidden}
-										},
+										Style: core.Style{Background: theme.ColorCard, CornerRadius: uiPt(12), BorderWidth: 1, BorderColor: theme.ColorBorder, Overflow: core.Hidden},
 										Children: []core.Node{
 											core.Each(answers.Get, func(f pollAnswerField) int { return f.key }, answerRow),
 											addAnswer,
@@ -302,9 +295,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 								Then: func(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12.5), Color: a.roles().Danger}
-										},
+										Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorDanger},
 									}
 								},
 							},

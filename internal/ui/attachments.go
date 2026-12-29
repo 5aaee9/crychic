@@ -25,6 +25,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/mxhtml"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 const mediaGridColumns = 3
@@ -262,15 +264,13 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 
 	return []core.Node{
 		core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{
-					FlexShrink:  core.NoShrink,
-					Direction:   core.Row,
-					Gap:         uiPt(4),
-					Padding:     core.Edges{Left: uiPt(12), Top: uiPt(10), Right: uiPt(12), Bottom: uiPt(10)},
-					Borders:     core.Edges{Bottom: 1},
-					BorderColor: a.roles().Hairline,
-				}
+			Style: core.Style{
+				FlexShrink:  core.NoShrink,
+				Direction:   core.Row,
+				Gap:         uiPt(4),
+				Padding:     core.Edges{Left: uiPt(12), Top: uiPt(10), Right: uiPt(12), Bottom: uiPt(10)},
+				Borders:     core.Edges{Bottom: 1},
+				BorderColor: theme.ColorHairline,
 			},
 			Children: []core.Node{
 				tabButton(attachTabMedia, func() string { return locales.AttachTabMedia(cx) }, mediaCount),
@@ -451,10 +451,8 @@ func (a *App) mediaPlaceholder(msgAt func() *state.Message) func(*core.Scope) co
 			return core.Group{}
 		}
 		return core.Icon{
-			SVG: lucide.Image(),
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(22), Color: a.roles().TextFaint}
-			},
+			SVG:   lucide.Image(),
+			Style: core.Style{FontSize: uiPt(22), Color: theme.ColorTextFaint},
 		}
 	}
 }
@@ -530,16 +528,14 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 		Children: []core.Node{
 			// Leading 36x36 neutral file-type icon
 			core.View{
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:          core.Pt(uiPt(36)),
-						Height:         core.Pt(uiPt(36)),
-						FlexShrink:     core.NoShrink,
-						CornerRadius:   uiPt(8),
-						Background:     a.roles().Hover,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-					}
+				Style: core.Style{
+					Width:          core.Pt(uiPt(36)),
+					Height:         core.Pt(uiPt(36)),
+					FlexShrink:     core.NoShrink,
+					CornerRadius:   uiPt(8),
+					Background:     theme.ColorHover,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
 				},
 				Children: []core.Node{
 					core.Icon{
@@ -638,17 +634,13 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 											dl, _ := dlState()
 											return a.savedDownloadIcon(cx, dl)
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(15), Color: a.roles().Text}
-										},
+										Style: core.Style{FontSize: uiPt(15), Color: theme.ColorText},
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
 									return core.Icon{
-										SVG: lucide.Download(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-										},
+										SVG:   lucide.Download(),
+										Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 									}
 								},
 							}
@@ -782,10 +774,8 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 	}
 	fallbackIcon := func(*core.Scope) core.Node {
 		return core.Icon{
-			SVG: lucide.Link(),
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(18), Color: a.roles().TextSecondary}
-			},
+			SVG:   lucide.Link(),
+			Style: core.Style{FontSize: uiPt(18), Color: theme.ColorTextSecondary},
 		}
 	}
 
@@ -794,21 +784,18 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 		LabelFunc: func() string { return formatLinkMenuOpenLabel(locales.For(cx), urlAt()) },
 		Tooltip:   a.tooltipFunc(func() string { return formatLinkHoverTooltip(locales.For(cx), urlAt()) }),
 		OnPress:   func(core.PressEvent) { cx.OpenURL(urlAt(), nil) },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(10),
-				Padding:      edgesXY(uiPt(10), uiPt(9)),
-				CornerRadius: uiPt(10),
-				Overflow:     core.Hidden,
-				Cursor:       core.CursorPointer,
-				Background:   p.Card,
-				BorderWidth:  1,
-				BorderColor:  p.Border,
-				Hover:        &core.Style{Background: p.Hover},
-			}
+		Style: core.Style{
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Gap:          uiPt(10),
+			Padding:      edgesXY(uiPt(10), uiPt(9)),
+			CornerRadius: uiPt(10),
+			Overflow:     core.Hidden,
+			Cursor:       core.CursorPointer,
+			Background:   theme.ColorCard,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorBorder,
+			Hover:        &core.Style{Background: theme.ColorHover},
 		},
 		Children: []core.Node{
 			core.View{

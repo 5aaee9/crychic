@@ -20,6 +20,8 @@ import (
 	"crychic/internal/secretstore"
 	"crychic/internal/translation"
 	"crychic/internal/translation/providers"
+
+	"crychic/internal/theme"
 )
 
 type draftSecretStore struct {
@@ -359,9 +361,9 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						When: func() bool { return apiVersion.Get() == "v3" },
 						Then: func(v3Cx *core.Scope) core.Node {
 							return core.Group{
-								core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.roles().Hairline} }},
+								core.View{Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline}},
 								a.adwEntryRowFunc(v3Cx, func() string { return locales.TranslationProjectID(v3Cx) }, nil, projectID, false, save),
-								core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.roles().Hairline} }},
+								core.View{Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline}},
 								a.adwEntryRowFunc(v3Cx, func() string { return locales.TranslationRegion(v3Cx) }, func() string { return "global" }, region, false, save),
 							}
 						},
@@ -403,16 +405,14 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 					}
 					trigger := core.View{
 						Tooltip: a.tooltipFunc(func() string { return locales.TranslationSelectModel(dropCx) }),
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:          core.Pt(uiPt(30)),
-								Height:         core.Pt(uiPt(30)),
-								CornerRadius:   uiPt(7),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: a.roles().Active},
-							}
+						Style: core.Style{
+							Width:          core.Pt(uiPt(30)),
+							Height:         core.Pt(uiPt(30)),
+							CornerRadius:   uiPt(7),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Cursor:         core.CursorPointer,
+							Hover:          &core.Style{Background: theme.ColorActive},
 						},
 						Children: []core.Node{
 							core.Icon{
@@ -464,9 +464,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 												if len(items) == 0 {
 													return core.Text{
 														ContentFunc: func() string { return locales.TranslationNoMatchingModels(listCx) },
-														StyleFunc: func() core.Style {
-															return core.Style{Padding: core.All(uiPt(8)), FontSize: uiPt(13), Color: a.roles().TextMuted}
-														},
+														Style:       core.Style{Padding: core.All(uiPt(8)), FontSize: uiPt(13), Color: theme.ColorTextMuted},
 													}
 												}
 												return core.Group(items)

@@ -11,6 +11,8 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) openUserProperties(userID id.UserID) {
@@ -78,9 +80,7 @@ func (a *App) userPropertiesDialog(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return loadErr.Get() },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
-										},
+										Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorDanger},
 									},
 								},
 							}

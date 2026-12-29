@@ -11,6 +11,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // serverRow names the server of a user or room and opens its details.
@@ -19,10 +21,8 @@ func (a *App) serverRow(cx *core.Scope, serverName string) core.Node {
 		func() string { return locales.DetailsServer(cx) },
 		func() string { return serverName },
 		adwRowTrailingIcon(core.Icon{
-			SVG: lucide.ChevronRight(),
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-			},
+			SVG:   lucide.ChevronRight(),
+			Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 		}),
 		func() { a.openServerDetails(serverName) },
 	)

@@ -17,6 +17,8 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 func fallbackStatusEventType(kind state.StatusKind) string {
@@ -184,8 +186,8 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 									}
 									return ""
 								}, core.Icon{
-									SVG:       lucide.Copy(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted} },
+									SVG:   lucide.Copy(),
+									Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextMuted},
 								}, func() {
 									if s := a.msgPropsData.Get(); s != nil && s.EventID != "" {
 										cx.SetClipboard(string(s.EventID))
@@ -198,8 +200,8 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 									}
 									return ""
 								}, core.Icon{
-									SVG:       lucide.Copy(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted} },
+									SVG:   lucide.Copy(),
+									Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextMuted},
 								}, func() {
 									if s := a.msgPropsData.Get(); s != nil && s.RoomID != "" {
 										cx.SetClipboard(string(s.RoomID))
@@ -288,9 +290,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 											msgs := locales.For(cx)
 											return userWithIDSpans(msgs, msgs.ModalPreviousSender, s.PrevSender, s.PrevSenderName, pill)
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
-										},
+										Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
 									}
 								},
 							},
@@ -321,9 +321,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 											msgs := locales.For(cx)
 											return userWithIDSpans(msgs, msgs.MsgKeysSharedBy, user(), "", pill)
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
-										},
+										Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
 									}
 								},
 							},
@@ -341,12 +339,10 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 										Children: []core.Node{
 											core.Text{
 												ContentFunc: func() string { return locales.ModalEventSource(cx) },
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:   uiPt(13),
-														FontWeight: core.FontWeightBold,
-														Color:      a.roles().Text,
-													}
+												Style: core.Style{
+													FontSize:   uiPt(13),
+													FontWeight: core.FontWeightBold,
+													Color:      theme.ColorText,
 												},
 											},
 											core.Show{

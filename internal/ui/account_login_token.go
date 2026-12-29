@@ -16,6 +16,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) generateLoginToken(ctx context.Context, svc *matrix.Service, auth *uia.Auth) (matrix.LoginToken, error) {
@@ -196,9 +198,7 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 						}
 						return locales.LoginTokenExpiresIn(cx, loginTokenCountdown(tok.Remaining(now)))
 					},
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-					},
+					Style: core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 				}, "login-token-expiry"),
 			},
 		}
@@ -219,9 +219,7 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.LoginTokenDesc(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
-						},
+						Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 					},
 					core.Show{When: showing, Then: codeView},
 					a.uiaPromptView(cx, prompt, nil, request),

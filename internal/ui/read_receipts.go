@@ -14,6 +14,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -193,13 +195,11 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 			Children: []core.Node{
 				core.Text{
 					ContentFunc: title,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize:   uiPt(11.5),
-							FontWeight: core.FontWeightSemibold,
-							Color:      a.roles().TextMuted,
-							Padding:    edgesXY(uiPt(10), uiPt(4)),
-						}
+					Style: core.Style{
+						FontSize:   uiPt(11.5),
+						FontWeight: core.FontWeightSemibold,
+						Color:      theme.ColorTextMuted,
+						Padding:    edgesXY(uiPt(10), uiPt(4)),
 					},
 				},
 				core.Scroll{
@@ -229,19 +229,16 @@ func (a *App) readReceiptRow(cx *core.Scope, item func() state.Receipt, onPress 
 		TestID:    "read-receipt-" + string(item().UserID),
 		LabelFunc: name,
 		OnPress:   func(core.PressEvent) { onPress() },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				MinHeight:    core.Pt(uiPt(32)),
-				Padding:      edgesXY(uiPt(8), uiPt(3)),
-				Gap:          uiPt(8),
-				CornerRadius: uiPt(7),
-				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: p.Hover},
-				Active:       &core.Style{Background: p.Active},
-			}
+		Style: core.Style{
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			MinHeight:    core.Pt(uiPt(32)),
+			Padding:      edgesXY(uiPt(8), uiPt(3)),
+			Gap:          uiPt(8),
+			CornerRadius: uiPt(7),
+			Cursor:       core.CursorPointer,
+			Hover:        &core.Style{Background: theme.ColorHover},
+			Active:       &core.Style{Background: theme.ColorActive},
 		},
 		Children: []core.Node{
 			core.View{

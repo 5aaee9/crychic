@@ -14,6 +14,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix/identity"
+
+	"crychic/internal/theme"
 )
 
 // addThreePIDDialog adds an email address or phone number in two steps:
@@ -189,9 +191,7 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 									}
 									return locales.AccountEmailSent(cx, sentTo.Get())
 								},
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
-								},
+								Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 							}
 						},
 					},
@@ -288,9 +288,7 @@ func (a *App) removeThreePIDDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.AccountRemoveConfirm(cx, display()) },
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
-						},
+						Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 					},
 					a.inlineError(errText),
 				},
@@ -452,9 +450,7 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 									}
 									return locales.AccountDiscoveryBindEmailDesc(cx, display())
 								},
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
-								},
+								Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 							}
 						},
 					},
@@ -468,9 +464,7 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 									}
 									return locales.AccountEmailSent(cx, display())
 								},
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
-								},
+								Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 							}
 						},
 					},

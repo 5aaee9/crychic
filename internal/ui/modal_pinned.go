@@ -12,6 +12,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
@@ -41,9 +43,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.ModalNoPinned(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted}
-										},
+										Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextMuted},
 									},
 								},
 							}
@@ -59,14 +59,12 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 								})
 							}
 							rows = append(rows, core.View{
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Direction:  core.Row,
-										AlignItems: core.AlignCenter,
-										Padding:    edgesXY(uiPt(14), uiPt(10)),
-										Gap:        uiPt(10),
-										Hover:      &core.Style{Background: a.roles().Hover},
-									}
+								Style: core.Style{
+									Direction:  core.Row,
+									AlignItems: core.AlignCenter,
+									Padding:    edgesXY(uiPt(14), uiPt(10)),
+									Gap:        uiPt(10),
+									Hover:      &core.Style{Background: theme.ColorHover},
 								},
 								Children: []core.Node{
 									core.View{

@@ -18,6 +18,8 @@ import (
 	"crychic/assets"
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) spaceRail(cx *core.Scope) core.Node {
@@ -100,13 +102,11 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 							When: func() bool { return len(spaceInvitesFn()) > 0 || len(matrixSpacesFn()) > 0 },
 							Then: func(cx *core.Scope) core.Node {
 								return core.View{
-									StyleFunc: func() core.Style {
-										return core.Style{
-											Width:      core.Pt(uiPt(24)),
-											Height:     core.Pt(1),
-											Background: a.roles().Border,
-											Margin:     edgesXY(0, uiPt(2)),
-										}
+									Style: core.Style{
+										Width:      core.Pt(uiPt(24)),
+										Height:     core.Pt(1),
+										Background: theme.ColorBorder,
+										Margin:     edgesXY(0, uiPt(2)),
 									},
 								}
 							},
@@ -135,20 +135,17 @@ func (a *App) spaceRailActionButtons(cx *core.Scope) core.Node {
 			LabelFunc: label,
 			Tooltip:   a.tooltipFunc(label),
 			OnPress:   func(core.PressEvent) { onPress() },
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					Width:          core.Pt(uiPt(40)),
-					Height:         core.Pt(uiPt(40)),
-					CornerRadius:   uiPt(10),
-					Background:     core.Transparent,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.Hover},
-					Active:         &core.Style{Background: p.Active},
-					Transition:     motionTransitionBg(),
-				}
+			Style: core.Style{
+				Width:          core.Pt(uiPt(40)),
+				Height:         core.Pt(uiPt(40)),
+				CornerRadius:   uiPt(10),
+				Background:     core.Transparent,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: theme.ColorHover},
+				Active:         &core.Style{Background: theme.ColorActive},
+				Transition:     motionTransitionBg(),
 			},
 			Children: []core.Node{
 				core.Icon{
@@ -260,15 +257,13 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 					return core.View{
 						TestID:  "space-rail-active-indicator",
 						MatchID: "space-rail-active",
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Position:     core.Absolute,
-								Left:         core.Pt(0),
-								Width:        core.Pt(uiPt(3)),
-								Height:       core.Pt(uiPt(22)),
-								CornerRadius: uiPt(3),
-								Background:   a.roles().Accent,
-							}
+						Style: core.Style{
+							Position:     core.Absolute,
+							Left:         core.Pt(0),
+							Width:        core.Pt(uiPt(3)),
+							Height:       core.Pt(uiPt(22)),
+							CornerRadius: uiPt(3),
+							Background:   theme.ColorAccent,
 						},
 					}
 				},
@@ -316,19 +311,16 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 						When: func() bool { return item().HasUnread && !isSelected() && !a.spaceReadBusy(item().ID) },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Position:     core.Absolute,
-										Right:        core.Pt(uiPt(-2)),
-										Bottom:       core.Pt(uiPt(-2)),
-										Width:        core.Pt(uiPt(10)),
-										Height:       core.Pt(uiPt(10)),
-										CornerRadius: uiPt(999),
-										Background:   p.Accent,
-										BorderWidth:  uiPt(2),
-										BorderColor:  p.Rail,
-									}
+								Style: core.Style{
+									Position:     core.Absolute,
+									Right:        core.Pt(uiPt(-2)),
+									Bottom:       core.Pt(uiPt(-2)),
+									Width:        core.Pt(uiPt(10)),
+									Height:       core.Pt(uiPt(10)),
+									CornerRadius: uiPt(999),
+									Background:   theme.ColorAccent,
+									BorderWidth:  uiPt(2),
+									BorderColor:  theme.ColorRail,
 								},
 							}
 						},
@@ -339,19 +331,16 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								TestID: "space-read-progress",
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Position:       core.Absolute,
-										Right:          core.Pt(uiPt(-3)),
-										Bottom:         core.Pt(uiPt(-3)),
-										Width:          core.Pt(uiPt(16)),
-										Height:         core.Pt(uiPt(16)),
-										CornerRadius:   uiPt(999),
-										Background:     p.Rail,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-									}
+								Style: core.Style{
+									Position:       core.Absolute,
+									Right:          core.Pt(uiPt(-3)),
+									Bottom:         core.Pt(uiPt(-3)),
+									Width:          core.Pt(uiPt(16)),
+									Height:         core.Pt(uiPt(16)),
+									CornerRadius:   uiPt(999),
+									Background:     theme.ColorRail,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
 								},
 								Children: []core.Node{
 									nsui.Spinner{Size: uiPt(12), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }},
@@ -640,15 +629,13 @@ func (a *App) spaceInviteRailButton(cx *core.Scope, item func() state.Invite) co
 				When: isSelected,
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Position:     core.Absolute,
-								Left:         core.Pt(0),
-								Width:        core.Pt(uiPt(3)),
-								Height:       core.Pt(uiPt(22)),
-								CornerRadius: uiPt(3),
-								Background:   a.roles().Accent,
-							}
+						Style: core.Style{
+							Position:     core.Absolute,
+							Left:         core.Pt(0),
+							Width:        core.Pt(uiPt(3)),
+							Height:       core.Pt(uiPt(22)),
+							CornerRadius: uiPt(3),
+							Background:   theme.ColorAccent,
 						},
 					}
 				},
@@ -683,19 +670,16 @@ func (a *App) spaceInviteRailButton(cx *core.Scope, item func() state.Invite) co
 						When: func() bool { return !isSelected() },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Position:     core.Absolute,
-										Right:        core.Pt(uiPt(-2)),
-										Bottom:       core.Pt(uiPt(-2)),
-										Width:        core.Pt(uiPt(10)),
-										Height:       core.Pt(uiPt(10)),
-										CornerRadius: uiPt(999),
-										Background:   p.Accent,
-										BorderWidth:  uiPt(2),
-										BorderColor:  p.Rail,
-									}
+								Style: core.Style{
+									Position:     core.Absolute,
+									Right:        core.Pt(uiPt(-2)),
+									Bottom:       core.Pt(uiPt(-2)),
+									Width:        core.Pt(uiPt(10)),
+									Height:       core.Pt(uiPt(10)),
+									CornerRadius: uiPt(999),
+									Background:   theme.ColorAccent,
+									BorderWidth:  uiPt(2),
+									BorderColor:  theme.ColorRail,
 								},
 							}
 						},

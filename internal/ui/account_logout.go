@@ -11,6 +11,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 type logoutAccountInfo struct {
@@ -116,18 +118,15 @@ func (a *App) isOnlyVerifiedDevice() bool {
 func (a *App) adwDialogNotice(testID string, icon func() *core.SVG, danger func() bool, text func() string) core.Node {
 	return core.View{
 		TestID: testID,
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignStart,
-				Gap:          uiPt(8),
-				Padding:      edgesXY(uiPt(12), uiPt(10)),
-				CornerRadius: uiPt(10),
-				Background:   p.Card,
-				BorderWidth:  1,
-				BorderColor:  p.Hairline,
-			}
+		Style: core.Style{
+			Direction:    core.Row,
+			AlignItems:   core.AlignStart,
+			Gap:          uiPt(8),
+			Padding:      edgesXY(uiPt(12), uiPt(10)),
+			CornerRadius: uiPt(10),
+			Background:   theme.ColorCard,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorHairline,
 		},
 		Children: []core.Node{
 			core.Icon{
@@ -198,9 +197,7 @@ func (a *App) logoutDialog(cx *core.Scope) core.Node {
 								pillSlot{Token: pillTokenA, Text: a.currentLogoutAccount().name, Pill: accountPill},
 							)
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().Text}
-						},
+						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
 					},
 					core.Show{
 						When: func() bool {

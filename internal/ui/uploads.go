@@ -25,6 +25,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/mediacodec"
+
+	"crychic/internal/theme"
 )
 
 type uploadStatus int
@@ -671,11 +673,9 @@ func (a *App) composerUploadsTray(cx *core.Scope, cs *composerState) core.Node {
 					},
 					// Subtle hairline separator between uploads tray and text input
 					core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Height:     core.Pt(1),
-								Background: a.roles().Hairline,
-							}
+						Style: core.Style{
+							Height:     core.Pt(1),
+							Background: theme.ColorHairline,
 						},
 					},
 				},
@@ -749,17 +749,15 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 				Children: []core.Node{
 					// Leading 36x36 preview thumbnail or progress/status icon
 					core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:          core.Pt(uiPt(36)),
-								Height:         core.Pt(uiPt(36)),
-								FlexShrink:     core.NoShrink,
-								CornerRadius:   uiPt(7),
-								Overflow:       core.Hidden,
-								Background:     a.roles().Hover,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-							}
+						Style: core.Style{
+							Width:          core.Pt(uiPt(36)),
+							Height:         core.Pt(uiPt(36)),
+							FlexShrink:     core.NoShrink,
+							CornerRadius:   uiPt(7),
+							Overflow:       core.Hidden,
+							Background:     theme.ColorHover,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
 						},
 						Children: []core.Node{
 							a.pictureView(func() *media.Image { return snap().Thumb }, mediaViewSpec{
@@ -899,12 +897,10 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 							core.Text{
 								ContentFunc: func() string { return snap().Filename },
 								MaxLines:    1,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontSize:   uiPt(12.5),
-										FontWeight: core.FontWeightSemibold,
-										Color:      a.roles().Text,
-									}
+								Style: core.Style{
+									FontSize:   uiPt(12.5),
+									FontWeight: core.FontWeightSemibold,
+									Color:      theme.ColorText,
 								},
 							},
 							core.Text{
@@ -961,16 +957,14 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 						LabelFunc: func() string { return locales.UploadRetry(cx) },
 						Tooltip:   a.tooltipFunc(func() string { return locales.UploadRetry(cx) }),
 						OnPress:   func(core.PressEvent) { a.startUpload(idAt()) },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:          core.Pt(uiPt(24)),
-								Height:         core.Pt(uiPt(24)),
-								FlexShrink:     core.NoShrink,
-								CornerRadius:   uiPt(6),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.roles().Hover},
-							}
+						Style: core.Style{
+							Width:          core.Pt(uiPt(24)),
+							Height:         core.Pt(uiPt(24)),
+							FlexShrink:     core.NoShrink,
+							CornerRadius:   uiPt(6),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Hover:          &core.Style{Background: theme.ColorHover},
 						},
 						Children: []core.Node{
 							core.Icon{
@@ -988,16 +982,14 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 				LabelFunc: func() string { return locales.UploadRemove(cx) },
 				Tooltip:   a.tooltipFunc(func() string { return locales.UploadRemove(cx) }),
 				OnPress:   func(core.PressEvent) { a.removeUpload(idAt()) },
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:          core.Pt(uiPt(24)),
-						Height:         core.Pt(uiPt(24)),
-						FlexShrink:     core.NoShrink,
-						CornerRadius:   uiPt(6),
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Hover:          &core.Style{Background: a.roles().Hover},
-					}
+				Style: core.Style{
+					Width:          core.Pt(uiPt(24)),
+					Height:         core.Pt(uiPt(24)),
+					FlexShrink:     core.NoShrink,
+					CornerRadius:   uiPt(6),
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Hover:          &core.Style{Background: theme.ColorHover},
 				},
 				Children: []core.Node{
 					core.Icon{

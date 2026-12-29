@@ -15,6 +15,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func (s *settingsState) profilePage(cx *core.Scope) core.Node {
@@ -130,17 +132,14 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							}
 						}
 						trigger := core.View{
-							StyleFunc: func() core.Style {
-								p := s.app.roles()
-								return core.Style{
-									Width:          core.Pt(uiPt(32)),
-									Height:         core.Pt(uiPt(32)),
-									CornerRadius:   uiPt(8),
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifyCenter,
-									Hover:          &core.Style{Background: p.Hover},
-									Active:         &core.Style{Background: p.Active},
-								}
+							Style: core.Style{
+								Width:          core.Pt(uiPt(32)),
+								Height:         core.Pt(uiPt(32)),
+								CornerRadius:   uiPt(8),
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
+								Hover:          &core.Style{Background: theme.ColorHover},
+								Active:         &core.Style{Background: theme.ColorActive},
 							},
 							Children: []core.Node{
 								core.Icon{
@@ -173,21 +172,18 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 										return core.View{
 											NoFocus: true,
 											OnPress: func(core.PressEvent) { nameInputRef.Focus() },
-											StyleFunc: func() core.Style {
-												p := s.app.roles()
-												return core.Style{
-													FlexGrow:       1,
-													FlexShrink:     core.Shrink(1),
-													FlexBasis:      core.Pt(0),
-													MinWidth:       core.Pt(0),
-													Height:         core.Pt(uiPt(32)),
-													Padding:        edgesXY(uiPt(10), 0),
-													CornerRadius:   uiPt(7),
-													Background:     p.Field,
-													BorderWidth:    1,
-													BorderColor:    p.Focus,
-													JustifyContent: core.JustifyCenter,
-												}
+											Style: core.Style{
+												FlexGrow:       1,
+												FlexShrink:     core.Shrink(1),
+												FlexBasis:      core.Pt(0),
+												MinWidth:       core.Pt(0),
+												Height:         core.Pt(uiPt(32)),
+												Padding:        edgesXY(uiPt(10), 0),
+												CornerRadius:   uiPt(7),
+												Background:     theme.ColorField,
+												BorderWidth:    1,
+												BorderColor:    theme.ColorFocus,
+												JustifyContent: core.JustifyCenter,
 											},
 											Children: []core.Node{
 												s.app.adwTextInputMenu(cx, textInputMenuOptions{
@@ -267,9 +263,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													return locales.CommonUser(cx)
 												},
 												MaxLines: 1,
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(17), FontWeight: core.FontWeightBold, Color: s.app.roles().Text}
-												},
+												Style:    core.Style{FontSize: uiPt(17), FontWeight: core.FontWeightBold, Color: theme.ColorText},
 											},
 										},
 									},
@@ -280,16 +274,14 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												LabelFunc: func() string { return locales.SettingsEditDisplayName(cx) },
 												Tooltip:   s.app.tooltipFunc(func() string { return locales.SettingsEditDisplayName(cx) }),
 												OnPress:   func(core.PressEvent) { s.startEditName() },
-												StyleFunc: func() core.Style {
-													return core.Style{
-														Width:          core.Pt(uiPt(26)),
-														Height:         core.Pt(uiPt(26)),
-														CornerRadius:   uiPt(6),
-														FlexShrink:     core.NoShrink,
-														AlignItems:     core.AlignCenter,
-														JustifyContent: core.JustifyCenter,
-														Hover:          &core.Style{Background: s.app.roles().Hover},
-													}
+												Style: core.Style{
+													Width:          core.Pt(uiPt(26)),
+													Height:         core.Pt(uiPt(26)),
+													CornerRadius:   uiPt(6),
+													FlexShrink:     core.NoShrink,
+													AlignItems:     core.AlignCenter,
+													JustifyContent: core.JustifyCenter,
+													Hover:          &core.Style{Background: theme.ColorHover},
 												},
 												Children: []core.Node{
 													core.Icon{
@@ -323,12 +315,10 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 					return core.View{
 						NoFocus: true,
 						OnPress: func(core.PressEvent) { bioHandle.Focus() },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
-								Gap:     uiPt(4),
-								Hover:   &core.Style{Background: s.app.roles().Hover},
-							}
+						Style: core.Style{
+							Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
+							Gap:     uiPt(4),
+							Hover:   &core.Style{Background: theme.ColorHover},
 						},
 						Children: []core.Node{
 							core.View{
@@ -441,12 +431,10 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 					return core.View{
 						NoFocus: true,
 						OnPress: func(core.PressEvent) { inputRef.Focus() },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
-								Gap:     uiPt(4),
-								Hover:   &core.Style{Background: s.app.roles().Hover},
-							}
+						Style: core.Style{
+							Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
+							Gap:     uiPt(4),
+							Hover:   &core.Style{Background: theme.ColorHover},
 						},
 						Children: []core.Node{
 							core.View{
@@ -709,24 +697,20 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 															core.Text{
 																ContentFunc: func() string { return itemFn().Name },
 																MaxLines:    1,
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize:   uiPt(13),
-																		FontWeight: core.FontWeightMedium,
-																		Color:      s.app.roles().Text,
-																		FlexShrink: core.Shrink(1),
-																	}
+																Style: core.Style{
+																	FontSize:   uiPt(13),
+																	FontWeight: core.FontWeightMedium,
+																	Color:      theme.ColorText,
+																	FlexShrink: core.Shrink(1),
 																},
 															},
 															core.Text{
 																ContentFunc: func() string { return itemFn().Offset },
 																MaxLines:    1,
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize:   uiPt(12),
-																		Color:      s.app.roles().TextMuted,
-																		FlexShrink: core.NoShrink,
-																	}
+																Style: core.Style{
+																	FontSize:   uiPt(12),
+																	Color:      theme.ColorTextMuted,
+																	FlexShrink: core.NoShrink,
 																},
 															},
 														},
@@ -743,11 +727,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 						Ref:     rowRef,
 						NoFocus: true,
 						OnPress: func(core.PressEvent) { inputRef.Focus() },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
-								Hover:   &core.Style{Background: s.app.roles().Hover},
-							}
+						Style: core.Style{
+							Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
+							Hover:   &core.Style{Background: theme.ColorHover},
 						},
 						Children: []core.Node{
 							tzKeys,
@@ -977,9 +959,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									return clockText
 								},
 								MaxLines: 1,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: s.app.roles().Text, FlexShrink: core.NoShrink}
-								},
+								Style:    core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: theme.ColorText, FlexShrink: core.NoShrink},
 							},
 							nil,
 						))
@@ -1042,18 +1022,15 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									))
 								}
 								trigger := core.View{
-									StyleFunc: func() core.Style {
-										p := s.app.roles()
-										return core.Style{
-											Direction:  core.Row,
-											AlignItems: core.AlignCenter,
-											Width:      core.Pct(100),
-											MinHeight:  core.Pt(uiPt(48)),
-											Padding:    edgesXY(uiPt(14), uiPt(10)),
-											Gap:        uiPt(12),
-											Hover:      &core.Style{Background: p.Hover},
-											Active:     &core.Style{Background: p.Active},
-										}
+									Style: core.Style{
+										Direction:  core.Row,
+										AlignItems: core.AlignCenter,
+										Width:      core.Pct(100),
+										MinHeight:  core.Pt(uiPt(48)),
+										Padding:    edgesXY(uiPt(14), uiPt(10)),
+										Gap:        uiPt(12),
+										Hover:      &core.Style{Background: theme.ColorHover},
+										Active:     &core.Style{Background: theme.ColorActive},
 									},
 									Children: []core.Node{
 										core.Text{
@@ -1085,9 +1062,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 								}
 								return core.Group{
 									core.View{
-										StyleFunc: func() core.Style {
-											return core.Style{Height: core.Pt(1), Background: s.app.roles().Hairline}
-										},
+										Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline},
 									},
 									s.app.lockable(cx, "presence.auto_away_minutes", func() string { return locales.SettingsAutoAway(cx) },
 										func() string { return choiceLabel(s.app.autoAwayMinutes.Get()) },

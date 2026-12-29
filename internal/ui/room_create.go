@@ -18,6 +18,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // createRoomTarget says what the create dialog makes, and the space it goes in.
@@ -261,9 +263,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 												return a.adwActionRowFunc(cx, func() string { return locales.CreateRoomParent(cx) }, nil, core.Text{
 													ContentFunc: parentName,
 													MaxLines:    1,
-													StyleFunc: func() core.Style {
-														return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextSecondary, FlexShrink: core.Shrink(1)}
-													},
+													Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextSecondary, FlexShrink: core.Shrink(1)},
 												}, nil)
 											},
 										},
@@ -273,12 +273,10 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 											return core.View{
 												NoFocus: true,
 												OnPress: func(core.PressEvent) { topicHandle.Focus() },
-												StyleFunc: func() core.Style {
-													return core.Style{
-														Padding: core.Edges{Left: uiPt(14), Right: uiPt(14), Top: uiPt(8), Bottom: uiPt(8)},
-														Gap:     uiPt(4),
-														Hover:   &core.Style{Background: a.roles().Hover},
-													}
+												Style: core.Style{
+													Padding: core.Edges{Left: uiPt(14), Right: uiPt(14), Top: uiPt(8), Bottom: uiPt(8)},
+													Gap:     uiPt(4),
+													Hover:   &core.Style{Background: theme.ColorHover},
 												},
 												Children: []core.Node{
 													core.Text{
@@ -332,7 +330,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 											}
 											return text(locales.CreateRoomWaiting, locales.CreateSpaceWaiting)()
 										},
-										StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().Text} },
+										Style: core.Style{FontSize: uiPt(14), Color: theme.ColorText},
 									}
 								},
 							},
@@ -341,7 +339,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: errText.Get,
-										StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(12.5), Color: a.roles().Danger} },
+										Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorDanger},
 									},
 								},
 							},
@@ -362,14 +360,12 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 				},
 				Disabled: func() bool { return busy.Get() || (createdRoom.Get() != "" && !ready()) },
 				OnPress:  func(core.PressEvent) { submit() },
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Height: core.Pt(uiPt(submitHeight)), Padding: edgesXY(uiPt(spinnerInset+spinnerSize+spinnerGap), 0), CornerRadius: uiPt(8),
-						Position: core.Relative, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-						Background: a.roles().Accent,
-						Hover:      &core.Style{Opacity: core.Alpha(0.9)},
-						Disabled:   &core.Style{Opacity: core.Alpha(0.5)},
-					}
+				Style: core.Style{
+					Height: core.Pt(uiPt(submitHeight)), Padding: edgesXY(uiPt(spinnerInset+spinnerSize+spinnerGap), 0), CornerRadius: uiPt(8),
+					Position: core.Relative, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+					Background: theme.ColorAccent,
+					Hover:      &core.Style{Opacity: core.Alpha(0.9)},
+					Disabled:   &core.Style{Opacity: core.Alpha(0.5)},
 				},
 				Children: []core.Node{
 					core.Show{

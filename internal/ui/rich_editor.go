@@ -17,6 +17,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/mxrich"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // richEditorHandle exposes imperative controls over a mounted Crychic rich
@@ -1218,9 +1220,7 @@ func (a *App) richEditorDetailsMarker(cx *core.Scope, open func() bool) core.Nod
 					}
 					return lucide.ChevronRight()
 				},
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted}
-				},
+				Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextMuted},
 			},
 		},
 	}
@@ -1231,10 +1231,8 @@ func (a *App) richEditorTaskCheckbox(_ *core.Scope, checked func() bool) core.No
 		When: checked,
 		Then: func(*core.Scope) core.Node {
 			return core.Icon{
-				SVG: lucide.Check(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(11), Color: a.roles().OnAccent}
-				},
+				SVG:   lucide.Check(),
+				Style: core.Style{FontSize: uiPt(11), Color: theme.ColorOnAccent},
 			}
 		},
 	}
@@ -1246,17 +1244,14 @@ func (a *App) richEditorLinkHint(h base.LinkHint) core.Node {
 		return nil
 	}
 	return core.View{
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Padding:      core.Symmetric(uiPt(4), uiPt(8)),
-				CornerRadius: uiPt(6),
-				Background:   p.Popover,
-				BorderWidth:  1,
-				BorderColor:  p.Border,
-				MaxWidth:     core.Pt(uiPt(320)),
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(12), Color: p.Shadow}},
-			}
+		Style: core.Style{
+			Padding:      core.Symmetric(uiPt(4), uiPt(8)),
+			CornerRadius: uiPt(6),
+			Background:   theme.ColorPopover,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorBorder,
+			MaxWidth:     core.Pt(uiPt(320)),
+			Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(12), Color: theme.ColorShadow}},
 		},
 		Children: []core.Node{
 			core.Text{

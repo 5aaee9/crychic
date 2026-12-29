@@ -29,6 +29,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/mediacodec"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // lightboxPixels are a decoded lightbox picture with the image they show,
@@ -1085,10 +1087,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 				},
 				Else: func(*core.Scope) core.Node {
 					return core.Icon{
-						SVG: icon,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-						},
+						SVG:   icon,
+						Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 					}
 				},
 			}},
@@ -1181,12 +1181,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										}
 										return fmt.Sprintf("%d%%", pct)
 									},
-									StyleFunc: func() core.Style {
-										return core.Style{
-											FontSize:   uiPt(12),
-											FontWeight: core.FontWeightMedium,
-											Color:      a.roles().TextSecondary,
-										}
+									Style: core.Style{
+										FontSize:   uiPt(12),
+										FontWeight: core.FontWeightMedium,
+										Color:      theme.ColorTextSecondary,
 									},
 								},
 							},
@@ -1544,18 +1542,15 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 
 					return core.View{
 						TestID: "image-editor-toolbar",
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Direction:   core.Row,
-								Wrap:        core.Wrap,
-								AlignItems:  core.AlignCenter,
-								Padding:     edgesXY(uiPt(12), uiPt(8)),
-								Gap:         uiPt(6),
-								Background:  p.Sidebar,
-								Borders:     core.Edges{Bottom: 1},
-								BorderColor: p.Hairline,
-							}
+						Style: core.Style{
+							Direction:   core.Row,
+							Wrap:        core.Wrap,
+							AlignItems:  core.AlignCenter,
+							Padding:     edgesXY(uiPt(12), uiPt(8)),
+							Gap:         uiPt(6),
+							Background:  theme.ColorSidebar,
+							Borders:     core.Edges{Bottom: 1},
+							BorderColor: theme.ColorHairline,
 						},
 						Children: []core.Node{
 							toolBtn(lucide.Pencil, func() string { return locales.EditorToolDraw(cx) }, func() bool { return activeTool.Get() == editorToolDraw }, func() {
@@ -1941,20 +1936,17 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 														Then: func(*core.Scope) core.Node {
 															return core.View{
 																TestID: "lightbox-original-progress",
-																StyleFunc: func() core.Style {
-																	p := a.roles()
-																	return core.Style{
-																		Position:       core.Absolute,
-																		Width:          core.Pt(uiPt(44)),
-																		Height:         core.Pt(uiPt(44)),
-																		CornerRadius:   uiPt(999),
-																		Background:     p.Popover,
-																		BorderWidth:    1,
-																		BorderColor:    p.Border,
-																		AlignItems:     core.AlignCenter,
-																		JustifyContent: core.JustifyCenter,
-																		PointerEvents:  core.PointerEventsNone,
-																	}
+																Style: core.Style{
+																	Position:       core.Absolute,
+																	Width:          core.Pt(uiPt(44)),
+																	Height:         core.Pt(uiPt(44)),
+																	CornerRadius:   uiPt(999),
+																	Background:     theme.ColorPopover,
+																	BorderWidth:    1,
+																	BorderColor:    theme.ColorBorder,
+																	AlignItems:     core.AlignCenter,
+																	JustifyContent: core.JustifyCenter,
+																	PointerEvents:  core.PointerEventsNone,
 																},
 																Children: []core.Node{
 																	a.mediaProgressRing(origProgress.Get, uiPt(24), uiPt(2.5), func() core.Color { return a.roles().Accent }),
@@ -2347,14 +2339,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 													return ""
 												},
 												OnPress: func(core.PressEvent) { openSenderDetails() },
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FlexShrink:   core.Shrink(1),
-														MinWidth:     core.Pt(0),
-														CornerRadius: uiPt(4),
-														Cursor:       core.CursorPointer,
-														Hover:        &core.Style{Opacity: core.Alpha(0.82)},
-													}
+												Style: core.Style{
+													FlexShrink:   core.Shrink(1),
+													MinWidth:     core.Pt(0),
+													CornerRadius: uiPt(4),
+													Cursor:       core.CursorPointer,
+													Hover:        &core.Style{Opacity: core.Alpha(0.82)},
 												},
 												Children: []core.Node{
 													core.Text{

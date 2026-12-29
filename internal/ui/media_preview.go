@@ -12,6 +12,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // mediaPreviewPolicy is the part of matrix.Service that decides and stores
@@ -67,17 +69,13 @@ func (a *App) hiddenMediaPlaceholder(cx *core.Scope) core.Node {
 		Style: core.Style{AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: uiPt(6), Padding: core.All(uiPt(8))},
 		Children: []core.Node{
 			core.Icon{
-				SVG: lucide.EyeOff(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(20), Color: a.roles().TextSecondary}
-				},
+				SVG:   lucide.EyeOff(),
+				Style: core.Style{FontSize: uiPt(20), Color: theme.ColorTextSecondary},
 			},
 			core.Text{
 				ContentFunc: func() string { return locales.MediaShowHidden(cx) },
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextSecondary}
-				},
+				Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextSecondary},
 			},
 		},
 	}

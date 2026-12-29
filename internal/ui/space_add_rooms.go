@@ -19,6 +19,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // addSpaceChild lists the joined room childID in spaceID. With admitMembers,
@@ -223,19 +225,16 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 	searchBox := core.View{
 		NoFocus: true,
 		OnPress: func(core.PressEvent) { searchRef.Focus() },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Height:       core.Pt(uiPt(32)),
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(7),
-				Padding:      edgesXY(uiPt(10), 0),
-				CornerRadius: uiPt(8),
-				Background:   p.Field,
-				BorderWidth:  1,
-				BorderColor:  p.Hairline,
-			}
+		Style: core.Style{
+			Height:       core.Pt(uiPt(32)),
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Gap:          uiPt(7),
+			Padding:      edgesXY(uiPt(10), 0),
+			CornerRadius: uiPt(8),
+			Background:   theme.ColorField,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorHairline,
 		},
 		Children: []core.Node{
 			core.Icon{
@@ -306,9 +305,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 						ContentFunc:   func() string { return item().Name },
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
-						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-						},
+						Style:         core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 					},
 					// The action keeps one width so the row does not move as it changes.
 					core.View{
@@ -320,10 +317,10 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 									return core.View{
 										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
 										Children: []core.Node{
-											core.Icon{SVG: lucide.Check(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().TextSecondary} }},
+											core.Icon{SVG: lucide.Check(), Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextSecondary}},
 											core.Text{
 												ContentFunc: func() string { return locales.SpaceAddRoomsAdded(cx) },
-												StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} },
+												Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 											},
 										},
 									}
@@ -365,7 +362,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 							}
 							return locales.SpaceAddToSpaceEmpty(cx)
 						},
-						StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSubtle} },
+						Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSubtle},
 					},
 				},
 			}

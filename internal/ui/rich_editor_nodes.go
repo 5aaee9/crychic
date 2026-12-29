@@ -18,6 +18,8 @@ import (
 	"crychic/internal/matrix/media"
 	"crychic/internal/mxrich"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) richEditorNodeViews(
@@ -229,17 +231,14 @@ func (a *App) richCodeBlockNodeView(textScale func() float32) richeditor.NodeVie
 			return src != "" && drawableDiagram(src)
 		})
 		return core.View{
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					Direction:    core.Column,
-					Background:   p.Fill,
-					BorderWidth:  1,
-					BorderColor:  p.Hairline,
-					CornerRadius: uiPt(8),
-					Padding:      core.Symmetric(uiPt(8), uiPt(10)),
-					Gap:          uiPt(6),
-				}
+			Style: core.Style{
+				Direction:    core.Column,
+				Background:   theme.ColorFill,
+				BorderWidth:  1,
+				BorderColor:  theme.ColorHairline,
+				CornerRadius: uiPt(8),
+				Padding:      core.Symmetric(uiPt(8), uiPt(10)),
+				Gap:          uiPt(6),
 			},
 			Children: []core.Node{
 				core.Show{
@@ -472,15 +471,13 @@ func (a *App) richRoomMentionNodeView(textScale func() float32) richeditor.NodeV
 					},
 					Else: func(*core.Scope) core.Node {
 						return core.View{
-							StyleFunc: func() core.Style {
-								return core.Style{
-									Width:          core.Pt(uiPt(entityPillAvatarSize)),
-									Height:         core.Pt(uiPt(entityPillAvatarSize)),
-									CornerRadius:   uiPt(entityPillCapsuleRadius),
-									Background:     a.roles().FillStrong,
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifyCenter,
-								}
+							Style: core.Style{
+								Width:          core.Pt(uiPt(entityPillAvatarSize)),
+								Height:         core.Pt(uiPt(entityPillAvatarSize)),
+								CornerRadius:   uiPt(entityPillCapsuleRadius),
+								Background:     theme.ColorFillStrong,
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
 							},
 							Children: []core.Node{
 								core.Icon{

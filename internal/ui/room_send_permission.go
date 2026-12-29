@@ -11,6 +11,8 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 // isRoomSendBlocked reports whether the user is in rid but below its
@@ -51,18 +53,15 @@ func (a *App) sendBlockedBanner(testID string) func(*core.Scope) core.Node {
 	return func(cx *core.Scope) core.Node {
 		return core.View{
 			TestID: testID,
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					FlexShrink:  core.NoShrink,
-					Direction:   core.Row,
-					AlignItems:  core.AlignCenter,
-					Gap:         uiPt(10),
-					Padding:     edgesXY(uiPt(16), uiPt(12)),
-					Background:  p.Fill,
-					Borders:     core.Edges{Top: 1},
-					BorderColor: p.Hairline,
-				}
+			Style: core.Style{
+				FlexShrink:  core.NoShrink,
+				Direction:   core.Row,
+				AlignItems:  core.AlignCenter,
+				Gap:         uiPt(10),
+				Padding:     edgesXY(uiPt(16), uiPt(12)),
+				Background:  theme.ColorFill,
+				Borders:     core.Edges{Top: 1},
+				BorderColor: theme.ColorHairline,
 			},
 			Children: []core.Node{
 				core.Icon{

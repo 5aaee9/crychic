@@ -16,6 +16,8 @@ import (
 
 	"crychic"
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -343,10 +345,8 @@ func (s *settingsState) licenseEntryTitle(cx *core.Scope, entry *licenseEntry) s
 func (s *settingsState) licensesPage(cx *core.Scope) core.Node {
 	chevron := func() core.Node {
 		return adwRowTrailingIcon(core.Icon{
-			SVG: lucide.ChevronRight(),
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
-			},
+			SVG:   lucide.ChevronRight(),
+			Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 		})
 	}
 

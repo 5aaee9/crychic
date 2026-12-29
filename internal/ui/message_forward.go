@@ -13,6 +13,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // forwardRowHeight estimates the attribution line of a forward, with the gap
@@ -149,18 +151,15 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 						}
 						a.jumpToForwardMessage(fw.RoomID, fw.RoomName, matrix.ForwardVia(&m), fw.EventID, from)
 					},
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						return core.Style{
-							Width:          core.Pt(uiPt(22)),
-							Height:         core.Pt(uiPt(22)),
-							FlexShrink:     core.NoShrink,
-							CornerRadius:   uiPt(6),
-							Cursor:         core.CursorPointer,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-							Hover:          &core.Style{Background: p.Hover},
-						}
+					Style: core.Style{
+						Width:          core.Pt(uiPt(22)),
+						Height:         core.Pt(uiPt(22)),
+						FlexShrink:     core.NoShrink,
+						CornerRadius:   uiPt(6),
+						Cursor:         core.CursorPointer,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Hover:          &core.Style{Background: theme.ColorHover},
 					},
 					Children: []core.Node{
 						core.Icon{

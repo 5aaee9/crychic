@@ -9,6 +9,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // The audio dock keeps the playing voice or audio message in reach once
@@ -170,13 +172,10 @@ func (a *App) audioDockInfo(cx *core.Scope, titleSize, roomSize core.Points) cor
 		LabelFunc: label,
 		Tooltip:   a.tooltipFunc(label),
 		OnPress:   func(core.PressEvent) { a.openPlayingAudio() },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				FlexGrow: 1, MinWidth: core.Pt(0), Gap: 1,
-				Padding: edgesXY(uiPt(6), uiPt(4)), CornerRadius: uiPt(7), Cursor: core.CursorPointer,
-				Hover: &core.Style{Background: p.Hover}, Active: &core.Style{Background: p.Active},
-			}
+		Style: core.Style{
+			FlexGrow: 1, MinWidth: core.Pt(0), Gap: 1,
+			Padding: edgesXY(uiPt(6), uiPt(4)), CornerRadius: uiPt(7), Cursor: core.CursorPointer,
+			Hover: &core.Style{Background: theme.ColorHover}, Active: &core.Style{Background: theme.ColorActive},
 		},
 		Children: []core.Node{
 			core.Text{
@@ -218,16 +217,13 @@ func (a *App) sidebarAudioDock(cx *core.Scope) core.Node {
 	parts := a.audioDockParts(cx)
 	return core.View{
 		TestID: "audio-dock",
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				FlexShrink:  core.NoShrink,
-				Padding:     edgesXY(uiPt(12), uiPt(10)),
-				Gap:         uiPt(6),
-				Borders:     core.Edges{Top: 1},
-				BorderColor: p.Hairline,
-				Background:  p.Sidebar,
-			}
+		Style: core.Style{
+			FlexShrink:  core.NoShrink,
+			Padding:     edgesXY(uiPt(12), uiPt(10)),
+			Gap:         uiPt(6),
+			Borders:     core.Edges{Top: 1},
+			BorderColor: theme.ColorHairline,
+			Background:  theme.ColorSidebar,
 		},
 		Children: []core.Node{
 			core.View{
@@ -252,18 +248,15 @@ func (a *App) compactAudioStrip(cx *core.Scope, border core.Edges) core.Node {
 	parts := a.audioDockParts(cx)
 	return core.View{
 		TestID: "audio-dock",
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				FlexShrink:  core.NoShrink,
-				Direction:   core.Row,
-				AlignItems:  core.AlignCenter,
-				Gap:         uiPt(4),
-				Padding:     edgesXY(uiPt(12), uiPt(8)),
-				Borders:     border,
-				BorderColor: p.Hairline,
-				Background:  p.Sidebar,
-			}
+		Style: core.Style{
+			FlexShrink:  core.NoShrink,
+			Direction:   core.Row,
+			AlignItems:  core.AlignCenter,
+			Gap:         uiPt(4),
+			Padding:     edgesXY(uiPt(12), uiPt(8)),
+			Borders:     border,
+			BorderColor: theme.ColorHairline,
+			Background:  theme.ColorSidebar,
 		},
 		Children: []core.Node{
 			parts.playButton,

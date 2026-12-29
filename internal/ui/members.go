@@ -15,6 +15,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 type memberListItem struct {
@@ -105,20 +107,17 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 	searchBox := core.View{
 		NoFocus: true,
 		OnPress: func(core.PressEvent) { memberSearchRef.Focus() },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				FlexGrow:     1,
-				Height:       core.Pt(uiPt(32)),
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(7),
-				Padding:      edgesXY(uiPt(10), 0),
-				CornerRadius: uiPt(8),
-				Background:   p.Field,
-				BorderWidth:  1,
-				BorderColor:  p.Hairline,
-			}
+		Style: core.Style{
+			FlexGrow:     1,
+			Height:       core.Pt(uiPt(32)),
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Gap:          uiPt(7),
+			Padding:      edgesXY(uiPt(10), 0),
+			CornerRadius: uiPt(8),
+			Background:   theme.ColorField,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorHairline,
 		},
 		Children: []core.Node{
 			core.Icon{
@@ -177,17 +176,14 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 		topNodes = append(topNodes,
 			// Top search bar (AdwSearchEntry) aligned with header bar height
 			core.View{
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Height:      core.Pt(uiPt(48)),
-						Direction:   core.Row,
-						AlignItems:  core.AlignCenter,
-						Gap:         uiPt(6),
-						Padding:     edgesXY(uiPt(10), 0),
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: p.Hairline,
-					}
+				Style: core.Style{
+					Height:      core.Pt(uiPt(48)),
+					Direction:   core.Row,
+					AlignItems:  core.AlignCenter,
+					Gap:         uiPt(6),
+					Padding:     edgesXY(uiPt(10), 0),
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: theme.ColorHairline,
 				},
 				Children: []core.Node{searchBox, inviteBtn},
 			},
@@ -278,15 +274,13 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									a.openUserDetails(cx, it.member.UserID, a.selectedRoom.Get())
 								}
 							},
-							StyleFunc: func() core.Style {
-								return core.Style{
-									Direction:    core.Row,
-									AlignItems:   core.AlignCenter,
-									Gap:          uiPt(10),
-									Padding:      edgesXY(uiPt(8), uiPt(5)),
-									CornerRadius: uiPt(8),
-									Hover:        &core.Style{Background: a.roles().Hover},
-								}
+							Style: core.Style{
+								Direction:    core.Row,
+								AlignItems:   core.AlignCenter,
+								Gap:          uiPt(10),
+								Padding:      edgesXY(uiPt(8), uiPt(5)),
+								CornerRadius: uiPt(8),
+								Hover:        &core.Style{Background: theme.ColorHover},
 							},
 							Children: []core.Node{
 								a.adwAvatarWithPresence(
@@ -400,17 +394,14 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 	}
 
 	footerNode := core.View{
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				MinHeight:      core.Pt(uiPt(38)),
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifySpaceBetween,
-				Padding:        edgesXY(uiPt(14), uiPt(6)),
-				Borders:        core.Edges{Top: 1},
-				BorderColor:    p.Hairline,
-			}
+		Style: core.Style{
+			MinHeight:      core.Pt(uiPt(38)),
+			Direction:      core.Row,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifySpaceBetween,
+			Padding:        edgesXY(uiPt(14), uiPt(6)),
+			Borders:        core.Edges{Top: 1},
+			BorderColor:    theme.ColorHairline,
 		},
 		Children: []core.Node{
 			core.Text{

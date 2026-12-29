@@ -11,6 +11,8 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -70,26 +72,21 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.ModalDeleteDesc(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   uiPt(13),
-								LineHeight: uiPt(19),
-								Color:      a.roles().TextSecondary,
-							}
+						Style: core.Style{
+							FontSize:   uiPt(13),
+							LineHeight: uiPt(19),
+							Color:      theme.ColorTextSecondary,
 						},
 					},
 					core.View{
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Direction:    core.Column,
-								Gap:          uiPt(6),
-								Padding:      edgesXY(uiPt(12), uiPt(9)),
-								CornerRadius: uiPt(10),
-								Background:   p.Card,
-								BorderWidth:  1,
-								BorderColor:  p.Border,
-							}
+						Style: core.Style{
+							Direction:    core.Column,
+							Gap:          uiPt(6),
+							Padding:      edgesXY(uiPt(12), uiPt(9)),
+							CornerRadius: uiPt(10),
+							Background:   theme.ColorCard,
+							BorderWidth:  1,
+							BorderColor:  theme.ColorBorder,
 						},
 						Children: []core.Node{
 							core.View{

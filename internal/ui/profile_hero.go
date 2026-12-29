@@ -34,8 +34,8 @@ func (a *App) adwMatrixIDHandle(uid string) core.Node {
 	spans := []core.Span{{Content: localpart}}
 	if server != "" {
 		spans = append(spans, core.Span{
-			Content:   server,
-			StyleFunc: func() core.Style { return core.Style{Color: a.roles().TextSubtle} },
+			Content: server,
+			Style:   core.Style{Color: theme.ColorTextSubtle},
 		})
 	}
 	return core.Text{
@@ -43,9 +43,7 @@ func (a *App) adwMatrixIDHandle(uid string) core.Node {
 		Spans:      spans,
 		Selectable: core.SelectableOn,
 		MaxLines:   1,
-		StyleFunc: func() core.Style {
-			return core.Style{MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().TextMuted}
-		},
+		Style:      core.Style{MinWidth: core.Pt(0), FontSize: uiPt(13), Color: theme.ColorTextMuted},
 	}
 }
 
@@ -77,9 +75,7 @@ func (a *App) adwProfileStatusLine(status func() string, trailing ...core.Node) 
 							ContentFunc: func() string { return strings.TrimSpace(status()) },
 							Selectable:  core.SelectableOn,
 							MaxLines:    1,
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary}
-							},
+							Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextSecondary},
 						},
 					},
 				}
@@ -140,9 +136,7 @@ func (a *App) userPresenceDot(uid id.UserID) func(theme.Roles) core.Color {
 func (a *App) adwMetaSeparator() core.Node {
 	return core.Text{
 		Content: "·",
-		StyleFunc: func() core.Style {
-			return core.Style{FontSize: uiPt(12), Color: a.roles().TextSubtle, FlexShrink: core.NoShrink}
-		},
+		Style:   core.Style{FontSize: uiPt(12), Color: theme.ColorTextSubtle, FlexShrink: core.NoShrink},
 	}
 }
 
@@ -151,9 +145,7 @@ func (a *App) adwMetaText(text string) core.Node {
 	return core.Text{
 		Content:  text,
 		MaxLines: 1,
-		StyleFunc: func() core.Style {
-			return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-		},
+		Style:    core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 	}
 }
 
@@ -164,9 +156,7 @@ func (a *App) adwProfileName(name func() string) core.Node {
 		ContentFunc: name,
 		Selectable:  core.SelectableOn,
 		MaxLines:    2,
-		StyleFunc: func() core.Style {
-			return core.Style{FontSize: uiPt(17), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-		},
+		Style:       core.Style{FontSize: uiPt(17), FontWeight: core.FontWeightBold, Color: theme.ColorText},
 	}
 }
 
@@ -182,14 +172,12 @@ func (a *App) adwProfilePronouns(pronouns func() string) core.Node {
 				Selectable:    core.SelectableOn,
 				MaxLines:      1,
 				EllipsizeMode: core.EllipsizeTail,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   uiPt(14),
-						FontWeight: core.FontWeightMedium,
-						Color:      a.roles().TextMuted,
-						FlexShrink: core.Shrink(1),
-						MinWidth:   core.Pt(0),
-					}
+				Style: core.Style{
+					FontSize:   uiPt(14),
+					FontWeight: core.FontWeightMedium,
+					Color:      theme.ColorTextMuted,
+					FlexShrink: core.Shrink(1),
+					MinWidth:   core.Pt(0),
 				},
 			}
 		},
@@ -486,11 +474,9 @@ func (a *App) profileLogoWall(seed string) core.Node {
 		}
 	}
 	return core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
-				Overflow: core.Hidden, Background: a.roles().Card, PointerEvents: core.PointerEventsNone,
-			}
+		Style: core.Style{
+			Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
+			Overflow: core.Hidden, Background: theme.ColorCard, PointerEvents: core.PointerEventsNone,
 		},
 		Children: icons,
 	}
@@ -642,9 +628,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 					core.Text{
 						ContentFunc: name,
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(14), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-						},
+						Style:       core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(14), FontWeight: core.FontWeightBold, Color: theme.ColorText},
 					},
 				},
 			},
@@ -739,20 +723,17 @@ func (a *App) profileEditButton(cx *core.Scope, tip func() string, onPress func(
 		LabelFunc: tip,
 		Tooltip:   a.tooltipFunc(tip),
 		OnPress:   func(core.PressEvent) { onPress() },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Width:          core.Pt(uiPt(34)),
-				Height:         core.Pt(uiPt(34)),
-				CornerRadius:   uiPt(8),
-				Background:     p.Fill,
-				FlexShrink:     core.NoShrink,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: p.Hover.Over(p.Fill)},
-				Active:         &core.Style{Background: p.Active.Over(p.Fill)},
-			}
+		Style: core.Style{
+			Width:          core.Pt(uiPt(34)),
+			Height:         core.Pt(uiPt(34)),
+			CornerRadius:   uiPt(8),
+			Background:     theme.ColorFill,
+			FlexShrink:     core.NoShrink,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Cursor:         core.CursorPointer,
+			Hover:          &core.Style{Background: theme.ColorHover.Over(theme.ColorFill)},
+			Active:         &core.Style{Background: theme.ColorActive.Over(theme.ColorFill)},
 		},
 		Children: []core.Node{
 			core.Icon{
@@ -824,9 +805,7 @@ func (a *App) adwProfilePresence(label func() string, dot func(theme.Roles) core
 					core.Text{
 						ContentFunc: label,
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-						},
+						Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 					},
 				},
 			}

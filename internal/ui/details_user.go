@@ -21,6 +21,8 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 // detailsBio renders a user's biography using the same rich-text pipeline as
@@ -613,9 +615,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.DetailsUserUnavailable(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted}
-										},
+										Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextMuted},
 									},
 								},
 							}
@@ -681,9 +681,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										TestID:      "user-details-profile-unavailable",
 										ContentFunc: func() string { return locales.DetailsProfileUnavailable(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-										},
+										Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 									}
 								},
 							},
@@ -782,16 +780,13 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									))
 									return core.View{
 										TestID: "user-details-key-changed-banner",
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											return core.Style{
-												Padding:      edgesXY(uiPt(12), uiPt(10)),
-												CornerRadius: uiPt(10),
-												Background:   p.Card,
-												BorderWidth:  1,
-												BorderColor:  p.Danger,
-												Gap:          uiPt(8),
-											}
+										Style: core.Style{
+											Padding:      edgesXY(uiPt(12), uiPt(10)),
+											CornerRadius: uiPt(10),
+											Background:   theme.ColorCard,
+											BorderWidth:  1,
+											BorderColor:  theme.ColorDanger,
+											Gap:          uiPt(8),
 										},
 										Children: []core.Node{
 											core.View{
@@ -870,13 +865,11 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											return clockText
 										},
 										MaxLines: 1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(14),
-												FontWeight: core.FontWeightSemibold,
-												Color:      a.roles().Text,
-												FlexShrink: core.NoShrink,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(14),
+											FontWeight: core.FontWeightSemibold,
+											Color:      theme.ColorText,
+											FlexShrink: core.NoShrink,
 										},
 									},
 									nil,
@@ -915,15 +908,13 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										core.Text{
 											ContentFunc: label,
 											MaxLines:    1,
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FlexGrow:   1,
-													FlexShrink: core.Shrink(1),
-													FlexBasis:  core.Pt(0),
-													MinWidth:   core.Pt(0),
-													FontSize:   uiPt(13),
-													Color:      a.roles().TextMuted,
-												}
+											Style: core.Style{
+												FlexGrow:   1,
+												FlexShrink: core.Shrink(1),
+												FlexBasis:  core.Pt(0),
+												MinWidth:   core.Pt(0),
+												FontSize:   uiPt(13),
+												Color:      theme.ColorTextMuted,
 											},
 										},
 									}
@@ -1005,17 +996,15 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											closePopup()
 											a.openRoom(rid)
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{
-												Direction:      core.Row,
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifySpaceBetween,
-												MinHeight:      core.Pt(uiPt(52)),
-												Padding:        edgesXY(uiPt(14), uiPt(10)),
-												Gap:            uiPt(12),
-												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: a.roles().Hover},
-											}
+										Style: core.Style{
+											Direction:      core.Row,
+											AlignItems:     core.AlignCenter,
+											JustifyContent: core.JustifySpaceBetween,
+											MinHeight:      core.Pt(uiPt(52)),
+											Padding:        edgesXY(uiPt(14), uiPt(10)),
+											Gap:            uiPt(12),
+											Cursor:         core.CursorPointer,
+											Hover:          &core.Style{Background: theme.ColorHover},
 										},
 										Children: []core.Node{
 											core.View{
@@ -1073,16 +1062,14 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										OnPress: func(core.PressEvent) {
 											mutualExpanded.Set(!mutualExpanded.GetUntracked())
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{
-												Direction:      core.Row,
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifySpaceBetween,
-												Height:         core.Pt(uiPt(40)),
-												Padding:        edgesXY(uiPt(14), 0),
-												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: a.roles().Hover},
-											}
+										Style: core.Style{
+											Direction:      core.Row,
+											AlignItems:     core.AlignCenter,
+											JustifyContent: core.JustifySpaceBetween,
+											Height:         core.Pt(uiPt(40)),
+											Padding:        edgesXY(uiPt(14), 0),
+											Cursor:         core.CursorPointer,
+											Hover:          &core.Style{Background: theme.ColorHover},
 										},
 										Children: []core.Node{
 											core.Text{
@@ -1217,10 +1204,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 														svg = lucide.MessageSquare()
 													}
 													return core.Icon{
-														SVG: svg,
-														StyleFunc: func() core.Style {
-															return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
-														},
+														SVG:   svg,
+														Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 													}
 												},
 											},
@@ -1241,10 +1226,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									func() string { return locales.UserKickFromRoom(cx) },
 									func() string { return locales.DetailsKickDesc(cx) },
 									adwRowTrailingIcon(core.Icon{
-										SVG: lucide.UserMinus(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(16), Color: a.roles().Danger}
-										},
+										SVG:   lucide.UserMinus(),
+										Style: core.Style{FontSize: uiPt(16), Color: theme.ColorDanger},
 									}),
 									func() { a.openModerationConfirm(d.RoomID, d.UserID, d.DisplayName, "kick") },
 								))
@@ -1255,10 +1238,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									func() string { return locales.UserBanFromRoom(cx) },
 									func() string { return locales.DetailsBanDesc(cx) },
 									adwRowTrailingIcon(core.Icon{
-										SVG: lucide.Ban(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(16), Color: a.roles().Danger}
-										},
+										SVG:   lucide.Ban(),
+										Style: core.Style{FontSize: uiPt(16), Color: theme.ColorDanger},
 									}),
 									func() { a.openModerationConfirm(d.RoomID, d.UserID, d.DisplayName, "ban") },
 								))
@@ -1352,10 +1333,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										func() string { return locales.DetailsMasterKey(cx) },
 										nil,
 										adwRowTrailingIcon(core.Icon{
-											SVG: chevronSVG,
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
-											},
+											SVG:   chevronSVG,
+											Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 										}),
 										func() { masterKeyExpanded.Set(!masterKeyExpanded.GetUntracked()) },
 									))
@@ -1413,10 +1392,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											return locales.DetailsDevicesVerifiedSummary(cx, totalDevices, strconv.Itoa(verifiedCount))
 										},
 										adwRowTrailingIcon(core.Icon{
-											SVG: chevronSVG,
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
-											},
+											SVG:   chevronSVG,
+											Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 										}),
 										func() {
 											devicesExpanded.Set(!devicesExpanded.GetUntracked())
@@ -1476,10 +1453,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									func() string { return locales.ReportUser(cx) },
 									nil,
 									adwRowTrailingIcon(core.Icon{
-										SVG: lucide.Flag(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
-										},
+										SVG:   lucide.Flag(),
+										Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 									}),
 									func() { a.openReportUser(userID) },
 								),
@@ -1606,14 +1581,11 @@ func (a *App) trustNewKeyDialog(cx *core.Scope) core.Node {
 						},
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Padding:      edgesXY(uiPt(12), uiPt(8)),
-										CornerRadius: uiPt(8),
-										Background:   p.Fill,
-										Gap:          uiPt(2),
-									}
+								Style: core.Style{
+									Padding:      edgesXY(uiPt(12), uiPt(8)),
+									CornerRadius: uiPt(8),
+									Background:   theme.ColorFill,
+									Gap:          uiPt(2),
 								},
 								Children: []core.Node{
 									core.Text{

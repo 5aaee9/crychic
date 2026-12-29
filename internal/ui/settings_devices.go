@@ -12,6 +12,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+
+	"crychic/internal/theme"
 )
 
 func (s *settingsState) devicesPage(cx *core.Scope) core.Node {
@@ -34,9 +36,7 @@ func (s *settingsState) devicesPage(cx *core.Scope) core.Node {
 				if errStr := d.err.Get(); errStr != "" {
 					return core.Text{
 						Content: errStr,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
-						},
+						Style:   core.Style{FontSize: uiPt(13), Color: theme.ColorDanger},
 					}
 				}
 				var list []matrix.OwnDeviceInfo
@@ -46,9 +46,7 @@ func (s *settingsState) devicesPage(cx *core.Scope) core.Node {
 				if len(list) == 0 {
 					return core.Text{
 						ContentFunc: func() string { return locales.SettingsDevicesEmpty(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-						},
+						Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 					}
 				}
 				groups := groupOwnDevices(list, a.now())
@@ -103,7 +101,7 @@ func (a *App) inactiveDevicesGroup(cx *core.Scope, inactive []matrix.OwnDeviceIn
 				}
 				return lucide.ChevronDown()
 			},
-			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary} },
+			Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 		}),
 		func() { expanded.Set(!expanded.GetUntracked()) },
 	)
@@ -134,14 +132,12 @@ func (a *App) ownDeviceRow(cx *core.Scope, d matrix.OwnDeviceInfo) core.Node {
 	}
 	return core.View{
 		LabelFunc: func() string { return d.DisplayName },
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Direction:  core.Row,
-				AlignItems: core.AlignCenter,
-				Gap:        uiPt(10),
-				Padding:    edgesXY(uiPt(14), uiPt(10)),
-				Hover:      &core.Style{Background: a.roles().Hover},
-			}
+		Style: core.Style{
+			Direction:  core.Row,
+			AlignItems: core.AlignCenter,
+			Gap:        uiPt(10),
+			Padding:    edgesXY(uiPt(14), uiPt(10)),
+			Hover:      &core.Style{Background: theme.ColorHover},
 		},
 		OnPress: func(core.PressEvent) { a.ownDevices.detailsID.Set(d.DeviceID) },
 		Children: []core.Node{

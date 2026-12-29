@@ -15,6 +15,8 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) ignoredUsers() []id.UserID {
@@ -110,9 +112,7 @@ func (a *App) ignoreActionRow(cx *core.Scope, uid id.UserID) core.Node {
 						}
 						return lucide.EyeOff()
 					},
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
-					},
+					Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 				}
 			},
 		}),
@@ -189,18 +189,14 @@ func (a *App) ignoreUserConfirmDialog(cx *core.Scope) core.Node {
 							msgs := locales.For(cx)
 							return userWithIDSpans(msgs, msgs.UserIgnoreBody, uid, a.userDisplayName(uid), targetPill)
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().Text}
-						},
+						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
 					},
 					core.View{
 						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: errText.Get,
-								StyleFunc: func() core.Style {
-									return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)}
-								},
+								Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
 							},
 						},
 					},

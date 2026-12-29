@@ -10,6 +10,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 // qrQuietZone is the light border, in modules, that scanners need around a code.
@@ -58,9 +60,7 @@ func (a *App) qrCodeView(cx *core.Scope, data []byte, label func() string, maxSi
 	if err != nil {
 		return core.Text{
 			ContentFunc: func() string { return locales.QrCodeUnavailable(cx) },
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(13.5), Color: a.roles().Danger, TextAlign: core.TextAlignCenter}
-			},
+			Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorDanger, TextAlign: core.TextAlignCenter},
 		}
 	}
 	n := code.GetWidth()
@@ -107,15 +107,13 @@ func (a *App) qrCodeView(cx *core.Scope, data []byte, label func() string, maxSi
 		})
 	}
 	return core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{
-				AlignSelf:    core.AlignCenter,
-				Padding:      core.All(core.Points(cell * qrQuietZone)),
-				CornerRadius: uiPt(12),
-				Background:   core.RGBA(0xffffff, 1),
-				BorderWidth:  1,
-				BorderColor:  a.roles().Border,
-			}
+		Style: core.Style{
+			AlignSelf:    core.AlignCenter,
+			Padding:      core.All(core.Points(cell * qrQuietZone)),
+			CornerRadius: uiPt(12),
+			Background:   core.RGBA(0xffffff, 1),
+			BorderWidth:  1,
+			BorderColor:  theme.ColorBorder,
 		},
 		Children: []core.Node{
 			core.View{

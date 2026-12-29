@@ -18,6 +18,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // spaceChildTimeout bounds one change to a space's rooms, which may write
@@ -120,7 +122,7 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 							t := a.removeSpaceChildTarget.Get()
 							return locales.SpaceRemoveRoomConfirm(cx, t.RoomName, t.SpaceName)
 						},
-						StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text} },
+						Style: core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
 					},
 					core.Show{
 						When: canRevoke.Get,
@@ -136,7 +138,7 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 								Then: func(*core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
-										StyleFunc:   func() core.Style { return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)} },
+										Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
 									}
 								},
 							},

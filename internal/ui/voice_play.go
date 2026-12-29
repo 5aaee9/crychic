@@ -23,6 +23,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/state"
 	"crychic/internal/voicemsg"
+
+	"crychic/internal/theme"
 )
 
 var audioPlaybackRates = []float64{1, 1.5, 2}
@@ -611,21 +613,18 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 			return spec.playLabel(cx)
 		},
 		OnPress: func(core.PressEvent) { a.toggleVoice(msgAt(), -1) },
-		StyleFunc: func() core.Style {
-			pr := a.roles()
-			return core.Style{
-				Width:          core.Pt(uiPt(36)),
-				Height:         core.Pt(uiPt(36)),
-				FlexShrink:     core.NoShrink,
-				CornerRadius:   uiPt(999),
-				Background:     pr.Fill,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: pr.FillStrong},
-				Active:         &core.Style{Background: pr.Active},
-				Transition:     motionTransitionBg(),
-			}
+		Style: core.Style{
+			Width:          core.Pt(uiPt(36)),
+			Height:         core.Pt(uiPt(36)),
+			FlexShrink:     core.NoShrink,
+			CornerRadius:   uiPt(999),
+			Background:     theme.ColorFill,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Cursor:         core.CursorPointer,
+			Hover:          &core.Style{Background: theme.ColorFillStrong},
+			Active:         &core.Style{Background: theme.ColorActive},
+			Transition:     motionTransitionBg(),
 		},
 		Children: []core.Node{
 			core.Show{
@@ -993,20 +992,17 @@ func (a *App) audioMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 			return locales.AttachDownload(cx)
 		}),
 		OnPress: func(core.PressEvent) { a.downloadOrRevealAttachment(cx, msgAt()) },
-		StyleFunc: func() core.Style {
-			pr := a.roles()
-			return core.Style{
-				Width:          core.Pt(uiPt(28)),
-				Height:         core.Pt(uiPt(28)),
-				FlexShrink:     core.NoShrink,
-				CornerRadius:   uiPt(7),
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: pr.Hover},
-				Active:         &core.Style{Background: pr.Active},
-				Transition:     motionTransitionBg(),
-			}
+		Style: core.Style{
+			Width:          core.Pt(uiPt(28)),
+			Height:         core.Pt(uiPt(28)),
+			FlexShrink:     core.NoShrink,
+			CornerRadius:   uiPt(7),
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Cursor:         core.CursorPointer,
+			Hover:          &core.Style{Background: theme.ColorHover},
+			Active:         &core.Style{Background: theme.ColorActive},
+			Transition:     motionTransitionBg(),
 		},
 		Children: []core.Node{
 			core.Show{

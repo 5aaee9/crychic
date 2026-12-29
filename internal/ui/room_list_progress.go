@@ -10,6 +10,8 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 // roomListProgress reports the room list loading of sliding sync, which
@@ -65,20 +67,16 @@ func (a *App) roomListSyncPage(cx *core.Scope) core.Node {
 			},
 			core.Text{
 				ContentFunc: func() string { return locales.RoomListSyncing(cx) },
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   uiPt(20),
-						FontWeight: core.FontWeightBold,
-						Color:      a.roles().Text,
-						Margin:     core.Edges{Top: uiPt(6)},
-					}
+				Style: core.Style{
+					FontSize:   uiPt(20),
+					FontWeight: core.FontWeightBold,
+					Color:      theme.ColorText,
+					Margin:     core.Edges{Top: uiPt(6)},
 				},
 			},
 			core.Text{
 				ContentFunc: func() string { return a.roomListProgressCount(cx) },
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(14), Color: a.roles().TextSecondary}
-				},
+				Style:       core.Style{FontSize: uiPt(14), Color: theme.ColorTextSecondary},
 			},
 		},
 	}

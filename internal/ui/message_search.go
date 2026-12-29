@@ -14,6 +14,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -175,18 +177,14 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 		core.Text{
 			ContentFunc: func() string { return item().SenderName },
 			MaxLines:    1,
-			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-			},
+			Style:       core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 		},
 	}
 	header = append(header, core.Show{When: withRoom, Then: func(*core.Scope) core.Node {
 		return core.Text{
 			ContentFunc: func() string { return item().RoomName },
 			MaxLines:    1,
-			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(12), Color: a.roles().TextMuted}
-			},
+			Style:       core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(12), Color: theme.ColorTextMuted},
 		}
 	}})
 	header = append(header,
@@ -194,9 +192,7 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 		core.Text{
 			ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().Timestamp) },
 			MaxLines:    1,
-			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(11.5), Color: a.roles().TextMuted}
-			},
+			Style:       core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(11.5), Color: theme.ColorTextMuted},
 		},
 	)
 	return core.View{
@@ -218,9 +214,7 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 						SpansFunc:     func() []core.Span { return a.searchHitSpans(item()) },
 						MaxLines:      8,
 						EllipsizeMode: core.EllipsizeTail,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
-						},
+						Style:         core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 					},
 				},
 			},

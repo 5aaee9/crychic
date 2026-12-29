@@ -200,9 +200,7 @@ func (a *App) linkConfirmDialog(cx *core.Scope) core.Node {
 							t := a.linkConfirmTarget.Get()
 							return locales.LinkConfirmBody(cx, truncateRunes(t.Shown, 64))
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().Text}
-						},
+						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
 					},
 					core.Text{
 						ContentFunc: func() string { return truncateRunes(a.linkConfirmTarget.Get().URL, 200) },

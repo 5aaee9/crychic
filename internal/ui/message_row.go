@@ -24,6 +24,8 @@ import (
 	"github.com/nsgo-dev/nsgo/mobile"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 // inlineMediaRadius is the corner radius of a picture in the timeline.
@@ -222,18 +224,15 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					LabelFunc: label,
 					Role:      core.RoleButton,
 					OnPress:   func(core.PressEvent) { onPress() },
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						return core.Style{
-							Direction:    core.Row,
-							AlignItems:   core.AlignCenter,
-							Gap:          uiPt(4),
-							Padding:      edgesXY(uiPt(8), uiPt(3)),
-							CornerRadius: uiPt(6),
-							Background:   p.Fill,
-							Cursor:       core.CursorPointer,
-							Hover:        &core.Style{Background: p.FillStrong},
-						}
+					Style: core.Style{
+						Direction:    core.Row,
+						AlignItems:   core.AlignCenter,
+						Gap:          uiPt(4),
+						Padding:      edgesXY(uiPt(8), uiPt(3)),
+						CornerRadius: uiPt(6),
+						Background:   theme.ColorFill,
+						Cursor:       core.CursorPointer,
+						Hover:        &core.Style{Background: theme.ColorFillStrong},
 					},
 					Children: []core.Node{
 						lead,
@@ -713,17 +712,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				Children: []core.Node{
 					// Curved reply spine stays anchored above the stationary avatar gutter.
 					core.View{
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Width:       core.Pt(uiPt(22)),
-								Height:      core.Pt(uiPt(10)),
-								Borders:     core.Edges{Left: uiPt(2), Top: uiPt(2)},
-								BorderColor: p.FillStrong,
-								CornerRadii: core.Corners{TopLeft: uiPt(7)},
-								Margin:      core.Edges{Top: uiPt(5)},
-								FlexShrink:  core.NoShrink,
-							}
+						Style: core.Style{
+							Width:       core.Pt(uiPt(22)),
+							Height:      core.Pt(uiPt(10)),
+							Borders:     core.Edges{Left: uiPt(2), Top: uiPt(2)},
+							BorderColor: theme.ColorFillStrong,
+							CornerRadii: core.Corners{TopLeft: uiPt(7)},
+							Margin:      core.Edges{Top: uiPt(5)},
+							FlexShrink:  core.NoShrink,
 						},
 					},
 					core.View{
@@ -1567,10 +1563,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(10), Padding: edgesXY(uiPt(7), uiPt(7))},
 								Children: []core.Node{
 									core.Icon{
-										SVG: lucide.TriangleAlert(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-										},
+										SVG:   lucide.TriangleAlert(),
+										Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 									},
 									core.Text{
 										ContentFunc: serverNoticeLimit,
@@ -1594,17 +1588,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										cx.OpenURL(u, nil)
 									}
 								},
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Direction:    core.Row,
-										AlignItems:   core.AlignCenter,
-										Gap:          uiPt(10),
-										Padding:      edgesXY(uiPt(7), uiPt(7)),
-										CornerRadius: uiPt(7),
-										Cursor:       core.CursorPointer,
-										Hover:        &core.Style{Background: p.Hover},
-									}
+								Style: core.Style{
+									Direction:    core.Row,
+									AlignItems:   core.AlignCenter,
+									Gap:          uiPt(10),
+									Padding:      edgesXY(uiPt(7), uiPt(7)),
+									CornerRadius: uiPt(7),
+									Cursor:       core.CursorPointer,
+									Hover:        &core.Style{Background: theme.ColorHover},
 								},
 								Children: []core.Node{
 									core.Icon{
@@ -1742,10 +1733,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										Failed: a.mediaFailedIcon(uiPt(22)),
 										Placeholder: func(*core.Scope) core.Node {
 											return core.Icon{
-												SVG: lucide.MapPin(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(22), Color: a.roles().TextFaint}
-												},
+												SVG:   lucide.MapPin(),
+												Style: core.Style{FontSize: uiPt(22), Color: theme.ColorTextFaint},
 											}
 										},
 									})
@@ -1816,15 +1805,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						},
 						Else: func(cx *core.Scope) core.Node {
 							return core.View{
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Width:          core.Pt(uiPt(36)),
-										Height:         core.Pt(uiPt(36)),
-										CornerRadius:   uiPt(8),
-										Background:     a.roles().Hover,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-									}
+								Style: core.Style{
+									Width:          core.Pt(uiPt(36)),
+									Height:         core.Pt(uiPt(36)),
+									CornerRadius:   uiPt(8),
+									Background:     theme.ColorHover,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
 								},
 								Children: []core.Node{
 									core.Icon{
@@ -1875,10 +1862,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						},
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.FolderOpen(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-								},
+								SVG:   lucide.FolderOpen(),
+								Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 							},
 						},
 					},
@@ -1932,14 +1917,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				OnPress: func(core.PressEvent) {
 					a.downloadOrRevealAttachment(cx, msgAt())
 				},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Direction:  core.Row,
-						AlignItems: core.AlignCenter,
-						Gap:        uiPt(10),
-						Padding:    edgesXY(uiPt(11), uiPt(9)),
-						Hover:      &core.Style{Background: a.roles().Hover},
-					}
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        uiPt(10),
+					Padding:    edgesXY(uiPt(11), uiPt(9)),
+					Hover:      &core.Style{Background: theme.ColorHover},
 				},
 				Children: []core.Node{
 					// Leading file-type icon
@@ -2066,7 +2049,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						When: func() bool { return isSchemeAttachment(msgAt()) },
 						Then: func(cx *core.Scope) core.Node {
 							return core.Group{
-								core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.roles().Hairline} }},
+								core.View{Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline}},
 								a.schemeImportRow(cx, msgAt, a.chatTextScaleFactor, false),
 							}
 						},
@@ -3104,19 +3087,16 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						Align:        core.AlignCenter,
 						Offset:       uiPt(8),
 						Margin:       uiPt(8),
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Direction:    core.Row,
-								AlignItems:   core.AlignCenter,
-								Gap:          uiPt(2),
-								Padding:      edgesXY(uiPt(4), uiPt(4)),
-								CornerRadius: uiPt(10),
-								Background:   p.Popover,
-								BorderWidth:  1,
-								BorderColor:  p.Border,
-								Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
-							}
+						Style: core.Style{
+							Direction:    core.Row,
+							AlignItems:   core.AlignCenter,
+							Gap:          uiPt(2),
+							Padding:      edgesXY(uiPt(4), uiPt(4)),
+							CornerRadius: uiPt(10),
+							Background:   theme.ColorPopover,
+							BorderWidth:  1,
+							BorderColor:  theme.ColorBorder,
+							Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: theme.ColorShadow}},
 						},
 						Children: []core.Node{
 							core.View{

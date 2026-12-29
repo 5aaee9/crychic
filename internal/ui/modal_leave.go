@@ -12,6 +12,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
@@ -171,9 +173,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 						ContentFunc: func() string {
 							return locales.ModalLeaveRoomConfirm(cx, roomName())
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
-						},
+						Style: core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
 					},
 					core.Show{
 						When: isInviteOnly,
@@ -186,9 +186,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 									}
 									return locales.ModalLeaveInviteOnlyRoom(cx)
 								},
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-								},
+								Style: core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 							}
 						},
 					},
@@ -202,9 +200,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 									}
 									return locales.ModalLeaveAutoForgetRoom(cx)
 								},
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-								},
+								Style: core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 							}
 						},
 						Else: func(cx *core.Scope) core.Node {
@@ -231,9 +227,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 								Then: func(*core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
-										StyleFunc: func() core.Style {
-											return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)}
-										},
+										Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
 									}
 								},
 							},
@@ -345,9 +339,7 @@ func (a *App) forgetRoomDialog(cx *core.Scope) core.Node {
 						ContentFunc: func() string {
 							return locales.ModalForgetRoomConfirm(cx, roomName())
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
-						},
+						Style: core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
 					},
 					core.View{
 						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
@@ -357,9 +349,7 @@ func (a *App) forgetRoomDialog(cx *core.Scope) core.Node {
 								Then: func(*core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
-										StyleFunc: func() core.Style {
-											return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)}
-										},
+										Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
 									}
 								},
 							},

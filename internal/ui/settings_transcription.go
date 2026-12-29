@@ -16,6 +16,8 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/transcription"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -442,7 +444,7 @@ func (s *settingsState) transcriptionModelSourceGroup(cx *core.Scope) core.Node 
 								}
 								return lucide.ChevronDown()
 							},
-							StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} },
+							Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 						}),
 						func() { expanded.Set(!expanded.GetUntracked()) },
 					),

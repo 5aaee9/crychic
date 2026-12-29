@@ -16,6 +16,8 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/netfault"
+
+	"crychic/internal/theme"
 )
 
 var logLevelChoices = []zerolog.Level{zerolog.TraceLevel, zerolog.DebugLevel, zerolog.InfoLevel, zerolog.WarnLevel, zerolog.ErrorLevel}
@@ -104,10 +106,8 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				func() string { return locales.SettingsDevAccountData(pageCx) },
 				func() string { return locales.SettingsDevAccountDataDesc(pageCx) },
 				adwRowTrailingIcon(core.Icon{
-					SVG: lucide.ChevronRight(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
-					},
+					SVG:   lucide.ChevronRight(),
+					Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 				}),
 				func() { s.app.openAccountDataSource() },
 			), "settings-dev-account-data"),
@@ -116,10 +116,8 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				func() string { return locales.SettingsDevAccessToken(pageCx) },
 				func() string { return locales.SettingsDevAccessTokenDesc(pageCx) },
 				adwRowTrailingIcon(core.Icon{
-					SVG: lucide.Copy(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
-					},
+					SVG:   lucide.Copy(),
+					Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 				}),
 				func() { s.app.copyAccessToken(s.cx) },
 			), "settings-dev-access-token"),
@@ -156,10 +154,8 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 					},
 					Else: func(pageCx *core.Scope) core.Node {
 						return adwRowTrailingIcon(core.Icon{
-							SVG: lucide.RotateCw(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
-							},
+							SVG:   lucide.RotateCw(),
+							Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 						})
 					},
 				},
@@ -176,10 +172,8 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				func() string { return locales.SettingsAboutCopyEnvironment(pageCx) },
 				func() string { return locales.SettingsAboutCopyEnvironmentDesc(pageCx) },
 				adwRowTrailingIcon(core.Icon{
-					SVG: lucide.Copy(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
-					},
+					SVG:   lucide.Copy(),
+					Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 				}),
 				func() { s.app.copyEnvironmentInfo(s.cx) },
 			),
@@ -195,10 +189,8 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 					},
 					Else: func(pageCx *core.Scope) core.Node {
 						return adwRowTrailingIcon(core.Icon{
-							SVG: lucide.ChevronRight(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
-							},
+							SVG:   lucide.ChevronRight(),
+							Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 						})
 					},
 				},
@@ -209,10 +201,8 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				func() string { return locales.SettingsAboutOpenLogs(pageCx) },
 				func() string { return locales.SettingsAboutOpenLogsDesc(pageCx) },
 				adwRowTrailingIcon(core.Icon{
-					SVG: lucide.FolderOpen(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
-					},
+					SVG:   lucide.FolderOpen(),
+					Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 				}),
 				func() { s.app.openLogsFolder(s.cx) },
 			)),
@@ -409,18 +399,15 @@ func (a *App) simulationPill(icon *core.SVG, text func() string) core.Node {
 	return core.View{
 		OnPress:       func(core.PressEvent) { a.openSettingsTab("development") },
 		PointerEvents: core.PointerEventsOn,
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Background:   p.Accent,
-				Cursor:       core.CursorPointer,
-				CornerRadius: uiPt(999),
-				Padding:      edgesXY(uiPt(14), uiPt(6)),
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(8),
-				Hover:        &core.Style{Background: p.AccentHover},
-			}
+		Style: core.Style{
+			Background:   theme.ColorAccent,
+			Cursor:       core.CursorPointer,
+			CornerRadius: uiPt(999),
+			Padding:      edgesXY(uiPt(14), uiPt(6)),
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Gap:          uiPt(8),
+			Hover:        &core.Style{Background: theme.ColorAccentHover},
 		},
 		Children: []core.Node{
 			core.Icon{

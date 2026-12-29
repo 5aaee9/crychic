@@ -14,6 +14,8 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -89,10 +91,8 @@ func (a *App) voiceMicButton(cx *core.Scope, cs *composerState) core.Node {
 		},
 		Children: []core.Node{
 			core.Icon{
-				SVG: lucide.Mic(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-				},
+				SVG:   lucide.Mic(),
+				Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 			},
 		},
 	}
@@ -124,18 +124,15 @@ func (a *App) voiceTranscriptBanner(cx *core.Scope, cs *composerState) core.Node
 		Then: func(bannerCx *core.Scope) core.Node {
 			return core.View{
 				TestID: "composer-voice-transcript",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifySpaceBetween,
-						Gap:            uiPt(8),
-						Padding:        edgesXY(uiPt(12), uiPt(7)),
-						Background:     p.Sidebar,
-						Borders:        core.Edges{Bottom: 1},
-						BorderColor:    p.Hairline,
-					}
+				Style: core.Style{
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					Gap:            uiPt(8),
+					Padding:        edgesXY(uiPt(12), uiPt(7)),
+					Background:     theme.ColorSidebar,
+					Borders:        core.Edges{Bottom: 1},
+					BorderColor:    theme.ColorHairline,
 				},
 				Children: []core.Node{
 					core.View{
@@ -373,10 +370,8 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVG: lucide.Trash(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-						},
+						SVG:   lucide.Trash(),
+						Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 					},
 				},
 			},
@@ -415,9 +410,7 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 				},
 			},
 			core.Canvas{
-				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Height: core.Pt(uiPt(voiceWaveHeight))}
-				},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Height: core.Pt(uiPt(voiceWaveHeight))},
 				Draw: func(d *core.Drawing, size core.Size) {
 					v := cs.voiceNow()
 					pr := a.roles()
@@ -480,10 +473,8 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 						},
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.Square(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
-								},
+								SVG:   lucide.Square(),
+								Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 							},
 						},
 					}
@@ -514,10 +505,8 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 						},
 						Else: func(*core.Scope) core.Node {
 							return core.Icon{
-								SVG: lucide.SendHorizontal(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(15), Color: a.roles().OnAccent}
-								},
+								SVG:   lucide.SendHorizontal(),
+								Style: core.Style{FontSize: uiPt(15), Color: theme.ColorOnAccent},
 							}
 						},
 					},

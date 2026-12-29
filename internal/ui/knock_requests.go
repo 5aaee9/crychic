@@ -15,6 +15,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+
+	"crychic/internal/theme"
 )
 
 // knockTestHooks stands in for the Matrix service in tests.
@@ -109,19 +111,16 @@ func (a *App) knockRequestsBanner(cx *core.Scope) core.Node {
 				TestID:    "knock-requests-banner",
 				LabelFunc: func() string { return locales.ChatKnockRequests(cx, count()) },
 				OnPress:   func(core.PressEvent) { review() },
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						FlexShrink:  core.NoShrink,
-						Direction:   core.Row,
-						AlignItems:  core.AlignCenter,
-						Padding:     core.Edges{Left: uiPt(18), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(6)},
-						Gap:         uiPt(10),
-						Background:  p.Fill,
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: p.Hairline,
-						Cursor:      core.CursorPointer,
-					}
+				Style: core.Style{
+					FlexShrink:  core.NoShrink,
+					Direction:   core.Row,
+					AlignItems:  core.AlignCenter,
+					Padding:     core.Edges{Left: uiPt(18), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(6)},
+					Gap:         uiPt(10),
+					Background:  theme.ColorFill,
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: theme.ColorHairline,
+					Cursor:      core.CursorPointer,
 				},
 				Children: []core.Node{
 					core.Icon{
@@ -205,16 +204,12 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 								Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter, Gap: uiPt(8)},
 								Children: []core.Node{
 									core.Icon{
-										SVG: lucide.UserCheck(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(28), Color: a.roles().TextSubtle}
-										},
+										SVG:   lucide.UserCheck(),
+										Style: core.Style{FontSize: uiPt(28), Color: theme.ColorTextSubtle},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ModNoKnockRequests(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted}
-										},
+										Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextMuted},
 									},
 								},
 							}
@@ -247,19 +242,17 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 									core.View{
 										Role:    core.RoleButton,
 										OnPress: func(core.PressEvent) { a.openUserDetails(cx, req.UserID, rid) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FlexGrow:     1,
-												MinWidth:     core.Pt(0),
-												Direction:    core.Row,
-												AlignItems:   core.AlignCenter,
-												Gap:          uiPt(10),
-												Margin:       core.Edges{Left: uiPt(-6)},
-												Padding:      edgesXY(uiPt(6), uiPt(4)),
-												CornerRadius: uiPt(8),
-												Cursor:       core.CursorPointer,
-												Hover:        &core.Style{Background: a.roles().Hover},
-											}
+										Style: core.Style{
+											FlexGrow:     1,
+											MinWidth:     core.Pt(0),
+											Direction:    core.Row,
+											AlignItems:   core.AlignCenter,
+											Gap:          uiPt(10),
+											Margin:       core.Edges{Left: uiPt(-6)},
+											Padding:      edgesXY(uiPt(6), uiPt(4)),
+											CornerRadius: uiPt(8),
+											Cursor:       core.CursorPointer,
+											Hover:        &core.Style{Background: theme.ColorHover},
 										},
 										Children: []core.Node{
 											a.adwAvatar(

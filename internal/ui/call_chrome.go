@@ -18,6 +18,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func speakingRing(cx *core.Scope, speaking func() bool) *core.AnimatedValue {
@@ -94,17 +96,14 @@ func (a *App) callAvatarRow(cx *core.Scope, roomID func() id.RoomID) core.Node {
 				Then: func(*core.Scope) core.Node {
 					return core.View{
 						TestID: "call-banner-overflow",
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Height:         core.Pt(uiPt(callAvatarSize)),
-								MinWidth:       core.Pt(uiPt(callAvatarSize)),
-								Padding:        edgesXY(uiPt(6), 0),
-								CornerRadius:   uiPt(999),
-								Background:     p.Fill,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-							}
+						Style: core.Style{
+							Height:         core.Pt(uiPt(callAvatarSize)),
+							MinWidth:       core.Pt(uiPt(callAvatarSize)),
+							Padding:        edgesXY(uiPt(6), 0),
+							CornerRadius:   uiPt(999),
+							Background:     theme.ColorFill,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
 						},
 						Children: []core.Node{
 							core.Text{
@@ -157,13 +156,11 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 		Children: []core.Node{
 			core.Text{
 				ContentFunc: func() string { return locales.CallMembers(cx, len(members())) },
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   uiPt(12),
-						FontWeight: core.FontWeightSemibold,
-						Color:      a.roles().TextMuted,
-						Padding:    edgesXY(uiPt(4), uiPt(2)),
-					}
+				Style: core.Style{
+					FontSize:   uiPt(12),
+					FontWeight: core.FontWeightSemibold,
+					Color:      theme.ColorTextMuted,
+					Padding:    edgesXY(uiPt(4), uiPt(2)),
 				},
 			},
 			core.Scroll{
@@ -209,26 +206,24 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 													return p.Name
 												},
 												MaxLines: 1,
-												StyleFunc: func() core.Style {
-													return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().Text}
-												},
+												Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), Color: theme.ColorText},
 											},
 											core.Show{
 												When: func() bool { return item().ScreenSharing },
 												Then: func(*core.Scope) core.Node {
-													return core.Icon{SVG: lucide.Monitor(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} }}
+													return core.Icon{SVG: lucide.Monitor(), Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary}}
 												},
 											},
 											core.Show{
 												When: func() bool { return item().VideoOn },
 												Then: func(*core.Scope) core.Node {
-													return core.Icon{SVG: lucide.Video(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} }}
+													return core.Icon{SVG: lucide.Video(), Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary}}
 												},
 											},
 											core.Show{
 												When: func() bool { return item().AudioMuted },
 												Then: func(*core.Scope) core.Node {
-													return core.Icon{SVG: lucide.MicOff(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} }}
+													return core.Icon{SVG: lucide.MicOff(), Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary}}
 												},
 											},
 											a.callPeerMutedIcon(cx, user, uiPt(13)),
@@ -266,18 +261,16 @@ func (a *App) roomCallBanner(cx *core.Scope) core.Node {
 			participantsTrigger := core.View{
 				TestID:    "call-banner-summary",
 				LabelFunc: func() string { return locales.CallParticipantsTitle(cx) },
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FlexGrow:     1,
-						MinWidth:     core.Pt(0),
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Gap:          uiPt(10),
-						Padding:      edgesXY(uiPt(6), uiPt(4)),
-						CornerRadius: uiPt(8),
-						Cursor:       core.CursorPointer,
-						Hover:        &core.Style{Background: a.roles().Hover},
-					}
+				Style: core.Style{
+					FlexGrow:     1,
+					MinWidth:     core.Pt(0),
+					Direction:    core.Row,
+					AlignItems:   core.AlignCenter,
+					Gap:          uiPt(10),
+					Padding:      edgesXY(uiPt(6), uiPt(4)),
+					CornerRadius: uiPt(8),
+					Cursor:       core.CursorPointer,
+					Hover:        &core.Style{Background: theme.ColorHover},
 				},
 				Children: []core.Node{
 					core.Icon{SVG: lucide.PhoneCall(), StyleFunc: func() core.Style {
@@ -301,12 +294,9 @@ func (a *App) roomCallBanner(cx *core.Scope) core.Node {
 			}
 			return core.View{
 				TestID: "room-call-banner",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(10),
-						Padding: edgesXY(uiPt(12), uiPt(6)), Borders: core.Edges{Bottom: 1}, BorderColor: p.Hairline,
-					}
+				Style: core.Style{
+					FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(10),
+					Padding: edgesXY(uiPt(12), uiPt(6)), Borders: core.Edges{Bottom: 1}, BorderColor: theme.ColorHairline,
 				},
 				Children: []core.Node{
 					a.callParticipantsPopover(cx, roomID, participantsTrigger),
@@ -465,13 +455,10 @@ func (a *App) incomingCallCard(cx *core.Scope, item func() state.IncomingCall, _
 		TestID:    "incoming-call",
 		LabelFunc: func() string { return title() + ", " + subtitle() },
 		OnPress:   func(core.PressEvent) { a.selectRoom(item().RoomID) },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Background: p.Popover, BorderWidth: 1, BorderColor: p.Border, CornerRadius: uiPt(12),
-				Padding: core.All(uiPt(12)), Gap: uiPt(12), Cursor: core.CursorPointer,
-				Shadows: []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-			}
+		Style: core.Style{
+			Background: theme.ColorPopover, BorderWidth: 1, BorderColor: theme.ColorBorder, CornerRadius: uiPt(12),
+			Padding: core.All(uiPt(12)), Gap: uiPt(12), Cursor: core.CursorPointer,
+			Shadows: []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: theme.ColorShadow}},
 		},
 		Children: []core.Node{
 			core.View{
@@ -566,7 +553,7 @@ func (a *App) callSwitchDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.CallSwitchBody(cx, a.activeCall.Get().RoomName) },
-						StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text} },
+						Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
 					},
 				},
 			},

@@ -14,6 +14,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // composerLinkPreviewDelay lets typing settle before a draft's link goes to
@@ -77,17 +79,15 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState, root *core.
 						cs.dismissedPreview.Set(p.URL)
 					}
 				},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:          core.Pt(uiPt(24)),
-						Height:         core.Pt(uiPt(24)),
-						FlexShrink:     core.NoShrink,
-						CornerRadius:   uiPt(999),
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: a.roles().Hover},
-					}
+				Style: core.Style{
+					Width:          core.Pt(uiPt(24)),
+					Height:         core.Pt(uiPt(24)),
+					FlexShrink:     core.NoShrink,
+					CornerRadius:   uiPt(999),
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Cursor:         core.CursorPointer,
+					Hover:          &core.Style{Background: theme.ColorHover},
 				},
 				Children: []core.Node{
 					core.Icon{
@@ -100,18 +100,15 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState, root *core.
 			}
 			return core.View{
 				TestID: "composer-link-preview",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Height:      core.Pt(uiPt(linkPreviewCardHeight)),
-						Direction:   core.Row,
-						AlignItems:  core.AlignCenter,
-						Gap:         uiPt(10),
-						Padding:     edgesXY(uiPt(12), uiPt(7)),
-						Background:  p.Sidebar,
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: p.Hairline,
-					}
+				Style: core.Style{
+					Height:      core.Pt(uiPt(linkPreviewCardHeight)),
+					Direction:   core.Row,
+					AlignItems:  core.AlignCenter,
+					Gap:         uiPt(10),
+					Padding:     edgesXY(uiPt(12), uiPt(7)),
+					Background:  theme.ColorSidebar,
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: theme.ColorHairline,
 				},
 				Children: append(summary, dismiss),
 			}

@@ -19,6 +19,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/conn"
+
+	"crychic/internal/theme"
 )
 
 // connService is what the connection indicator needs from the active
@@ -490,7 +492,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], shownState func
 }
 
 func hairline(a *App) core.Node {
-	return core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.roles().Hairline} }}
+	return core.View{Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline}}
 }
 
 // connMetric is a label and live figure over a minute-long sparkline.
@@ -604,9 +606,7 @@ func (a *App) connRetry(cx *core.Scope, st func() conn.NetStatus, now func() tim
 				Then: func(cx *core.Scope) core.Node {
 					return core.Text{
 						ContentFunc: func() string { return locales.ConnRetryIn(cx, left()) },
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
-						},
+						Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted, FontVariant: core.FontTabularNums},
 					}
 				},
 			},
@@ -619,16 +619,14 @@ func (a *App) connRetry(cx *core.Scope, st func() conn.NetStatus, now func() tim
 						go c.RetryNow()
 					}
 				},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:          core.Pt(uiPt(32)),
-						Height:         core.Pt(uiPt(32)),
-						CornerRadius:   uiPt(7),
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: a.roles().Hover},
-					}
+				Style: core.Style{
+					Width:          core.Pt(uiPt(32)),
+					Height:         core.Pt(uiPt(32)),
+					CornerRadius:   uiPt(7),
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Cursor:         core.CursorPointer,
+					Hover:          &core.Style{Background: theme.ColorHover},
 				},
 				Children: []core.Node{core.Icon{
 					SVG: lucide.RotateCw(),

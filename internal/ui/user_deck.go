@@ -14,6 +14,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 type userDeckMode string
@@ -110,11 +112,9 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 
 	divider := func() core.Node {
 		return core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Height:     core.Pt(1),
-					Background: a.roles().Hairline,
-				}
+			Style: core.Style{
+				Height:     core.Pt(1),
+				Background: theme.ColorHairline,
 			},
 		}
 	}
@@ -125,22 +125,19 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 			LabelFunc: label,
 			Tooltip:   a.tooltipFunc(tooltip),
 			OnPress:   func(core.PressEvent) { onPress() },
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					FlexGrow:       1,
-					FlexBasis:      core.Pt(0),
-					MinWidth:       core.Pt(0),
-					Direction:      core.Column,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Gap:            uiPt(4),
-					Padding:        edgesXY(uiPt(6), uiPt(9)),
-					CornerRadius:   uiPt(10),
-					Background:     p.Hover,
-					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.Active},
-				}
+			Style: core.Style{
+				FlexGrow:       1,
+				FlexBasis:      core.Pt(0),
+				MinWidth:       core.Pt(0),
+				Direction:      core.Column,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Gap:            uiPt(4),
+				Padding:        edgesXY(uiPt(6), uiPt(9)),
+				CornerRadius:   uiPt(10),
+				Background:     theme.ColorHover,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: theme.ColorActive},
 			},
 			Children: []core.Node{
 				core.Icon{
@@ -251,27 +248,22 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 		}
 		if chevron {
 			children = append(children, core.Icon{
-				SVG: lucide.ChevronRight(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-				},
+				SVG:   lucide.ChevronRight(),
+				Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 			})
 		}
 		return core.View{
 			TestID:    testID,
 			LabelFunc: label,
 			OnPress:   func(core.PressEvent) { onPress() },
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					Direction:  core.Row,
-					AlignItems: core.AlignCenter,
-					Gap:        uiPt(12),
-					Height:     core.Pt(uiPt(42)),
-					Padding:    edgesXY(uiPt(16), 0),
-					Cursor:     core.CursorPointer,
-					Hover:      &core.Style{Background: p.Hover},
-				}
+			Style: core.Style{
+				Direction:  core.Row,
+				AlignItems: core.AlignCenter,
+				Gap:        uiPt(12),
+				Height:     core.Pt(uiPt(42)),
+				Padding:    edgesXY(uiPt(16), 0),
+				Cursor:     core.CursorPointer,
+				Hover:      &core.Style{Background: theme.ColorHover},
 			},
 			Children: children,
 		}
@@ -287,17 +279,14 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 					closeHub()
 					a.startAddAccount(cx)
 				},
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Gap:          uiPt(10),
-						Padding:      edgesXY(uiPt(8), uiPt(7)),
-						CornerRadius: uiPt(8),
-						Cursor:       core.CursorPointer,
-						Hover:        &core.Style{Background: p.Hover},
-					}
+				Style: core.Style{
+					Direction:    core.Row,
+					AlignItems:   core.AlignCenter,
+					Gap:          uiPt(10),
+					Padding:      edgesXY(uiPt(8), uiPt(7)),
+					CornerRadius: uiPt(8),
+					Cursor:       core.CursorPointer,
+					Hover:        &core.Style{Background: theme.ColorHover},
 				},
 				Children: []core.Node{
 					core.View{
@@ -607,14 +596,12 @@ func (a *App) userDeckTransfersBody(cx *core.Scope) core.Node {
 		Style:  core.Style{Direction: core.Column, FlexGrow: 1, MinHeight: core.Pt(0)},
 		Children: []core.Node{
 			core.View{
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifySpaceBetween,
-						Padding:        core.Edges{Left: uiPt(14), Top: uiPt(10), Right: uiPt(12), Bottom: uiPt(4)},
-						FlexShrink:     core.NoShrink,
-					}
+				Style: core.Style{
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					Padding:        core.Edges{Left: uiPt(14), Top: uiPt(10), Right: uiPt(12), Bottom: uiPt(4)},
+					FlexShrink:     core.NoShrink,
 				},
 				Children: []core.Node{
 					core.Text{

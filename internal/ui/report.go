@@ -12,6 +12,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 type reportKind uint8
@@ -183,9 +185,7 @@ func (a *App) reportDialog(cx *core.Scope) core.Node {
 								return spliceTemplateSpans(msgs.ReportMessageDesc(pillTokenA), user)
 							}
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
-						},
+						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
 					},
 					a.adwBoxedList(cx,
 						a.adwEntryRowFunc(cx, func() string { return locales.ModReasonLabel(cx) }, nil, reason, false, submit),

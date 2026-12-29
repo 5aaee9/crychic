@@ -226,9 +226,7 @@ func (a *App) startupView(cx *core.Scope) core.Node {
 							}
 							return locales.StartupUnlockFailed(cx)
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(18), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-						},
+						Style: core.Style{FontSize: uiPt(18), FontWeight: core.FontWeightBold, Color: theme.ColorText},
 					},
 					core.View{
 						Style: core.Style{MinHeight: core.Pt(uiPt(80)), AlignItems: core.AlignCenter, Gap: uiPt(14)},
@@ -239,7 +237,7 @@ func (a *App) startupView(cx *core.Scope) core.Node {
 									return core.Group{
 										core.Text{
 											ContentFunc: func() string { return locales.StartupUnlockFailedDesc(cx) },
-											StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted} },
+											Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextMuted},
 										},
 										nsui.Button{
 											TextFunc: func() string { return locales.CommonRetry(cx) },

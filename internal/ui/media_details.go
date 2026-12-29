@@ -14,6 +14,8 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 // mediaSizeBadgeMinHeight is the shortest inline media box that still has
@@ -101,15 +103,13 @@ func (a *App) mediaSizeBadge(size func() int64) core.Node {
 	return core.View{
 		TestID:        "message-media-size",
 		PointerEvents: core.PointerEventsNone,
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Position:     core.Absolute,
-				Right:        core.Pt(uiPt(6)),
-				Bottom:       core.Pt(uiPt(6)),
-				Padding:      edgesXY(uiPt(6), uiPt(2)),
-				CornerRadius: uiPt(6),
-				Background:   a.roles().Popover,
-			}
+		Style: core.Style{
+			Position:     core.Absolute,
+			Right:        core.Pt(uiPt(6)),
+			Bottom:       core.Pt(uiPt(6)),
+			Padding:      edgesXY(uiPt(6), uiPt(2)),
+			CornerRadius: uiPt(6),
+			Background:   theme.ColorPopover,
 		},
 		Children: []core.Node{
 			core.Text{
@@ -188,17 +188,13 @@ func (a *App) lightboxDetailsContent(cx *core.Scope, details func() mediaDetails
 						core.Text{
 							ContentFunc: label,
 							MaxLines:    1,
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightMedium, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-							},
+							Style:       core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightMedium, Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 						},
 						core.Text{
 							ContentFunc: value,
 							MaxLines:    1,
 							Selectable:  core.SelectableOn,
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text, FontVariant: core.FontTabularNums, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
-							},
+							Style:       core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightSemibold, Color: theme.ColorText, FontVariant: core.FontTabularNums, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 						},
 					},
 				}
@@ -215,9 +211,7 @@ func (a *App) lightboxDetailsContent(cx *core.Scope, details func() mediaDetails
 					core.Text{
 						ContentFunc: title,
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(14.5), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-						},
+						Style:       core.Style{FontSize: uiPt(14.5), FontWeight: core.FontWeightBold, Color: theme.ColorText},
 					},
 					core.Show{
 						When: func() bool { return details().Name != "" },
@@ -227,9 +221,7 @@ func (a *App) lightboxDetailsContent(cx *core.Scope, details func() mediaDetails
 								MaxLines:      2,
 								EllipsizeMode: core.EllipsizeMiddle,
 								Selectable:    core.SelectableOn,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
-								},
+								Style:         core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 							}
 						},
 					},

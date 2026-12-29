@@ -20,6 +20,8 @@ import (
 	"crychic/internal/netproxy"
 	"crychic/internal/translation"
 	"crychic/internal/translation/providers"
+
+	"crychic/internal/theme"
 )
 
 var appleTranslateAvailable = providers.AppleTranslateAvailable
@@ -114,9 +116,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 	a := s.app
 	hairline := func() core.Node {
 		return core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
-			},
+			Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline},
 		}
 	}
 
@@ -196,8 +196,8 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 											func() string { return locales.TranslationService(optCx) },
 											func() string { return a.translationServiceSummary(optCx) },
 											adwRowTrailingIcon(core.Icon{
-												SVG:       lucide.ChevronRight(),
-												StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} },
+												SVG:   lucide.ChevronRight(),
+												Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 											}),
 											func() { s.pushSubpage("translation-service") },
 										),
@@ -249,20 +249,17 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 									func() string { return locales.TranslationService(cx) },
 									"translation-default-provider",
 									core.View{
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											return core.Style{
-												Direction:      core.Row,
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifySpaceBetween,
-												Width:          core.Pct(100),
-												MinHeight:      core.Pt(uiPt(48)),
-												Padding:        edgesXY(uiPt(14), uiPt(10)),
-												Gap:            uiPt(12),
-												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: p.Hover},
-												Active:         &core.Style{Background: p.Active},
-											}
+										Style: core.Style{
+											Direction:      core.Row,
+											AlignItems:     core.AlignCenter,
+											JustifyContent: core.JustifySpaceBetween,
+											Width:          core.Pct(100),
+											MinHeight:      core.Pt(uiPt(48)),
+											Padding:        edgesXY(uiPt(14), uiPt(10)),
+											Gap:            uiPt(12),
+											Cursor:         core.CursorPointer,
+											Hover:          &core.Style{Background: theme.ColorHover},
+											Active:         &core.Style{Background: theme.ColorActive},
 										},
 										Children: []core.Node{
 											core.Text{
@@ -299,9 +296,7 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 									}
 									return core.Group{
 										core.View{
-											StyleFunc: func() core.Style {
-												return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
-											},
+											Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline},
 										},
 										s.translationServiceInfoRows(rowCx, kind),
 									}
@@ -388,9 +383,7 @@ func (s *settingsState) translationServiceInfoRows(cx *core.Scope, kind string) 
 
 	hairline := func() core.Node {
 		return core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
-			},
+			Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline},
 		}
 	}
 
@@ -407,9 +400,7 @@ func (s *settingsState) translationServiceInfoRows(cx *core.Scope, kind string) 
 						}
 						return lucide.ChevronDown()
 					},
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-					},
+					Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 				}),
 				func() { expanded.Set(!expanded.GetUntracked()) },
 			),
@@ -698,21 +689,18 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 			a11yLabel,
 			testID,
 			core.View{
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifySpaceBetween,
-						MinHeight:      core.Pt(uiPt(32)),
-						Padding:        edgesXY(uiPt(10), uiPt(5)),
-						Gap:            uiPt(6),
-						CornerRadius:   uiPt(8),
-						Background:     p.Fill,
-						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: p.Hover},
-						Active:         &core.Style{Background: p.Active},
-					}
+				Style: core.Style{
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					MinHeight:      core.Pt(uiPt(32)),
+					Padding:        edgesXY(uiPt(10), uiPt(5)),
+					Gap:            uiPt(6),
+					CornerRadius:   uiPt(8),
+					Background:     theme.ColorFill,
+					Cursor:         core.CursorPointer,
+					Hover:          &core.Style{Background: theme.ColorHover},
+					Active:         &core.Style{Background: theme.ColorActive},
 				},
 				Children: []core.Node{
 					core.Text{
@@ -906,18 +894,15 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 				}
 			}),
 			core.View{
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Background:   p.Fill,
-						CornerRadius: uiPt(8),
-						BorderWidth:  1,
-						BorderColor:  p.Border,
-						Padding:      core.Edges{Left: uiPt(10), Right: uiPt(6), Top: uiPt(4), Bottom: uiPt(4)},
-						Gap:          uiPt(4),
-					}
+				Style: core.Style{
+					Direction:    core.Row,
+					AlignItems:   core.AlignCenter,
+					Background:   theme.ColorFill,
+					CornerRadius: uiPt(8),
+					BorderWidth:  1,
+					BorderColor:  theme.ColorBorder,
+					Padding:      core.Edges{Left: uiPt(10), Right: uiPt(6), Top: uiPt(4), Bottom: uiPt(4)},
+					Gap:          uiPt(4),
 				},
 				Children: []core.Node{
 					func() core.Node {
@@ -1053,15 +1038,13 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 				When: func() bool { return resultSig.Get() != "" || errMsgSig.Get() != "" },
 				Then: func(outCx *core.Scope) core.Node {
 					return core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Direction:    core.Row,
-								AlignItems:   core.AlignCenter,
-								Background:   a.roles().Fill,
-								CornerRadius: uiPt(8),
-								Padding:      core.Edges{Left: uiPt(12), Right: uiPt(8), Top: uiPt(8), Bottom: uiPt(8)},
-								Gap:          uiPt(8),
-							}
+						Style: core.Style{
+							Direction:    core.Row,
+							AlignItems:   core.AlignCenter,
+							Background:   theme.ColorFill,
+							CornerRadius: uiPt(8),
+							Padding:      core.Edges{Left: uiPt(12), Right: uiPt(8), Top: uiPt(8), Bottom: uiPt(8)},
+							Gap:          uiPt(8),
 						},
 						Children: []core.Node{
 							core.View{

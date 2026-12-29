@@ -18,6 +18,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/mxrich"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 type mathPopoverState struct {
@@ -79,13 +81,11 @@ func (a *App) richEditorBubbleMenu(
 	}
 	sep := func() core.Node {
 		return core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Width:      core.Pt(1),
-					Height:     core.Pt(uiPt(16)),
-					Margin:     core.Symmetric(0, uiPt(2)),
-					Background: a.roles().Hairline,
-				}
+			Style: core.Style{
+				Width:      core.Pt(1),
+				Height:     core.Pt(uiPt(16)),
+				Margin:     core.Symmetric(0, uiPt(2)),
+				Background: theme.ColorHairline,
 			},
 		}
 	}
@@ -233,16 +233,14 @@ func (a *App) composerModeToggle(
 	}
 	return core.View{
 		TestID: "composer-mode-toggle",
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				FlexShrink:   core.NoShrink,
-				Padding:      core.All(uiPt(2)),
-				Gap:          uiPt(2),
-				CornerRadius: uiPt(6),
-				Background:   a.roles().Fill,
-			}
+		Style: core.Style{
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			FlexShrink:   core.NoShrink,
+			Padding:      core.All(uiPt(2)),
+			Gap:          uiPt(2),
+			CornerRadius: uiPt(6),
+			Background:   theme.ColorFill,
 		},
 		Children: []core.Node{
 			segment(
@@ -394,18 +392,15 @@ func (a *App) richEditorLinkPopover(
 				HoldToRoom:   true,
 				OnCancel:     closePopover,
 				TestID:       "rich-editor-link-popover",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Width:        core.Pt(uiPt(300)),
-						Padding:      core.All(uiPt(10)),
-						Gap:          uiPt(8),
-						CornerRadius: uiPt(10),
-						Background:   p.Popover,
-						BorderWidth:  1,
-						BorderColor:  p.Border,
-						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-					}
+				Style: core.Style{
+					Width:        core.Pt(uiPt(300)),
+					Padding:      core.All(uiPt(10)),
+					Gap:          uiPt(8),
+					CornerRadius: uiPt(10),
+					Background:   theme.ColorPopover,
+					BorderWidth:  1,
+					BorderColor:  theme.ColorBorder,
+					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: theme.ColorShadow}},
 				},
 				Children: []core.Node{
 					core.Input{
@@ -538,18 +533,15 @@ func (a *App) richEditorMathPopover(
 				HoldToRoom:   true,
 				OnCancel:     closePopover,
 				TestID:       "rich-editor-math-popover",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Width:        core.Pt(uiPt(320)),
-						Padding:      core.All(uiPt(10)),
-						Gap:          uiPt(8),
-						CornerRadius: uiPt(10),
-						Background:   p.Popover,
-						BorderWidth:  1,
-						BorderColor:  p.Border,
-						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-					}
+				Style: core.Style{
+					Width:        core.Pt(uiPt(320)),
+					Padding:      core.All(uiPt(10)),
+					Gap:          uiPt(8),
+					CornerRadius: uiPt(10),
+					Background:   theme.ColorPopover,
+					BorderWidth:  1,
+					BorderColor:  theme.ColorBorder,
+					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: theme.ColorShadow}},
 				},
 				Children: []core.Node{
 					core.Input{
@@ -666,16 +658,13 @@ func (a *App) richEditorEmojiPopover(
 				OnCancel:       closePopover,
 				OnPressOutside: func(core.Point) { open.Set(false) },
 				TestID:         "rich-editor-emoji-popover",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						CornerRadius: uiPt(12),
-						Background:   p.Popover,
-						BorderWidth:  1,
-						BorderColor:  p.Border,
-						Overflow:     core.Hidden,
-						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-					}
+				Style: core.Style{
+					CornerRadius: uiPt(12),
+					Background:   theme.ColorPopover,
+					BorderWidth:  1,
+					BorderColor:  theme.ColorBorder,
+					Overflow:     core.Hidden,
+					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: theme.ColorShadow}},
 				},
 				Children: []core.Node{
 					a.emojiPickerPanel(popCx, emojiPickerOptions{

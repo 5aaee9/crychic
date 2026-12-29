@@ -20,6 +20,8 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+
+	"crychic/internal/theme"
 )
 
 const defaultRegisterAvailDebounce = 350 * time.Millisecond
@@ -356,22 +358,18 @@ func (a *App) registerStepView(
 			Children: []core.Node{
 				core.Text{
 					ContentFunc: func() string { return locales.RegisterCreateAccountOn(cx, info.ServerName) },
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize:   uiPt(24),
-							FontWeight: core.FontWeightBold,
-							Color:      a.roles().Text,
-							TextAlign:  core.TextAlignCenter,
-						}
+					Style: core.Style{
+						FontSize:   uiPt(24),
+						FontWeight: core.FontWeightBold,
+						Color:      theme.ColorText,
+						TextAlign:  core.TextAlignCenter,
 					},
 				},
 				core.Text{
 					Content: info.HomeserverURL,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize: uiPt(12.5),
-							Color:    a.roles().TextMuted,
-						}
+					Style: core.Style{
+						FontSize: uiPt(12.5),
+						Color:    theme.ColorTextMuted,
 					},
 				},
 			},
@@ -420,18 +418,12 @@ func (a *App) registerStepView(
 					Gap:        uiPt(12),
 				},
 				Children: []core.Node{
-					core.View{StyleFunc: func() core.Style {
-						return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Hairline}
-					}},
+					core.View{Style: core.Style{FlexGrow: 1, Height: core.Pt(1), Background: theme.ColorHairline}},
 					core.Text{
 						ContentFunc: func() string { return locales.CommonOr(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(12), Color: a.roles().TextSubtle}
-						},
+						Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextSubtle},
 					},
-					core.View{StyleFunc: func() core.Style {
-						return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Hairline}
-					}},
+					core.View{Style: core.Style{FlexGrow: 1, Height: core.Pt(1), Background: theme.ColorHairline}},
 				},
 			})
 		}
@@ -522,10 +514,8 @@ func (a *App) registerUsernameSuffix(cx *core.Scope, rc *registerController) cor
 						Tooltip: a.tooltipFunc(func() string { return locales.RegisterUsernameAvailable(cx) }),
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.Check(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(16), Color: a.roles().Success}
-								},
+								SVG:   lucide.Check(),
+								Style: core.Style{FontSize: uiPt(16), Color: theme.ColorSuccess},
 							},
 						},
 					}
@@ -535,10 +525,8 @@ func (a *App) registerUsernameSuffix(cx *core.Scope, rc *registerController) cor
 						Tooltip: a.tooltipFunc(rc.availErr.Get),
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.CircleAlert(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(16), Color: a.roles().Danger}
-								},
+								SVG:   lucide.CircleAlert(),
+								Style: core.Style{FontSize: uiPt(16), Color: theme.ColorDanger},
 							},
 						},
 					}
@@ -626,24 +614,20 @@ func (a *App) registerUIAView(
 	headerChildren := []core.Node{
 		core.Text{
 			ContentFunc: titleFn,
-			StyleFunc: func() core.Style {
-				return core.Style{
-					FontSize:   uiPt(24),
-					FontWeight: core.FontWeightBold,
-					Color:      a.roles().Text,
-					TextAlign:  core.TextAlignCenter,
-				}
+			Style: core.Style{
+				FontSize:   uiPt(24),
+				FontWeight: core.FontWeightBold,
+				Color:      theme.ColorText,
+				TextAlign:  core.TextAlignCenter,
 			},
 		},
 		core.Text{
 			ContentFunc: descFn,
-			StyleFunc: func() core.Style {
-				return core.Style{
-					FontSize:   uiPt(13.5),
-					LineHeight: uiPt(20),
-					Color:      a.roles().TextMuted,
-					TextAlign:  core.TextAlignCenter,
-				}
+			Style: core.Style{
+				FontSize:   uiPt(13.5),
+				LineHeight: uiPt(20),
+				Color:      theme.ColorTextMuted,
+				TextAlign:  core.TextAlignCenter,
 			},
 		},
 	}
@@ -651,11 +635,9 @@ func (a *App) registerUIAView(
 		step, total := strconv.Itoa(stage.StageIndex), strconv.Itoa(stage.StageCount)
 		headerChildren = append(headerChildren, core.Text{
 			ContentFunc: func() string { return locales.RegisterStepProgress(cx, step, total) },
-			StyleFunc: func() core.Style {
-				return core.Style{
-					FontSize: uiPt(12),
-					Color:    a.roles().TextSubtle,
-				}
+			Style: core.Style{
+				FontSize: uiPt(12),
+				Color:    theme.ColorTextSubtle,
 			},
 		})
 	}

@@ -13,6 +13,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) logoutAll(ctx context.Context, svc *matrix.Service) error {
@@ -92,9 +94,7 @@ func (a *App) logoutAllDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.AccountLogoutAllWarning(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
-						},
+						Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 					},
 					core.Show{
 						When: func() bool {

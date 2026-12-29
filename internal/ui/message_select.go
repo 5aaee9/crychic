@@ -387,9 +387,7 @@ func (a *App) messageSelectionHeader(cx *core.Scope) core.Node {
 				MaxLines:              1,
 				MaxFontSizeMultiplier: chromeMaxFontScale,
 				EllipsizeMode:         core.EllipsizeTail,
-				StyleFunc: func() core.Style {
-					return core.Style{FlexShrink: core.Shrink(1), FontSize: uiPt(headerTitleSize), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-				},
+				Style:                 core.Style{FlexShrink: core.Shrink(1), FontSize: uiPt(headerTitleSize), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 			},
 			// Deletion can start in the overflow menu, which closes immediately.
 			core.Show{
@@ -436,12 +434,10 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			core.LayoutBuilder{
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Height: core.Pt(uiPt(46)), Direction: core.Row, Gap: uiPt(gap),
-						AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-						Borders: core.Edges{Top: 1}, BorderColor: a.roles().Hairline,
-					}
+				Style: core.Style{
+					Height: core.Pt(uiPt(46)), Direction: core.Row, Gap: uiPt(gap),
+					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+					Borders: core.Edges{Top: 1}, BorderColor: theme.ColorHairline,
 				},
 				Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
 					slots := core.NewMemo(cx, func() int {
@@ -482,9 +478,7 @@ func (a *App) selectionButtons(cx *core.Scope, actions []selectionAction, slots 
 		}
 	}
 	icon := func(svg func() *core.SVG) core.Node {
-		return core.Icon{SVG: svg(), StyleFunc: func() core.Style {
-			return core.Style{FontSize: uiPt(18), Color: a.roles().Text}
-		}}
+		return core.Icon{SVG: svg(), Style: core.Style{FontSize: uiPt(18), Color: theme.ColorText}}
 	}
 	shown := len(actions)
 	if shown > slots {

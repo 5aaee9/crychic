@@ -16,6 +16,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix/identity"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // identityServerBackend is the Matrix side of Identity Server settings and terms.
@@ -285,9 +287,7 @@ func (a *App) identityConnectDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.AccountIdentityServerDesc(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-						},
+						Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 					},
 					a.adwBoxedList(cx,
 						withTestID(
@@ -401,9 +401,7 @@ func (a *App) identityTermsDialog(cx *core.Scope) core.Node {
 					Children: []core.Node{
 						core.Text{
 							ContentFunc: func() string { return locales.IdentityTermsDesc(cx, serverURL) },
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-							},
+							Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 						},
 						a.adwBoxedList(cx, rows...),
 						a.inlineError(errMsg),

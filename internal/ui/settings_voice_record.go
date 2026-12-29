@@ -16,6 +16,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/mediacodec/pcm"
+
+	"crychic/internal/theme"
 )
 
 // voiceRecordingTest records the processed microphone signal for local playback.
@@ -222,9 +224,7 @@ func (s *settingsState) micRecordingTestRow(cx *core.Scope) core.Node {
 	}
 
 	meter := core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{Width: core.Pt(uiPt(micMeterWidth)), Height: core.Pt(uiPt(6)), CornerRadius: uiPt(3), Background: a.roles().Fill, Overflow: core.Hidden}
-		},
+		Style: core.Style{Width: core.Pt(uiPt(micMeterWidth)), Height: core.Pt(uiPt(6)), CornerRadius: uiPt(3), Background: theme.ColorFill, Overflow: core.Hidden},
 		Children: []core.Node{core.View{StyleFunc: func() core.Style {
 			fill := min(1, float64(level.Get())*8)
 			return core.Style{Width: core.Pt(uiPt(micMeterWidth) * core.Points(fill)), Height: core.Pct(100), Background: a.roles().TextSecondary}

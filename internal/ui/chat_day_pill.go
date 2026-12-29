@@ -10,6 +10,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -224,9 +226,7 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 						Trigger: core.Text{
 							ContentFunc: dayText,
 							MaxLines:    1,
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-							},
+							Style:       core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 						},
 						Children: []core.Node{picker.content("chat-day-pill")},
 					},

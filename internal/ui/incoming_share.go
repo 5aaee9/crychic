@@ -18,6 +18,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // incomingShareRequest holds normalized content shared into Crychic from
@@ -218,10 +220,8 @@ func (a *App) incomingShareDialog(cx *core.Scope) core.Node {
 						},
 						Then: func(cx *core.Scope) core.Node {
 							return core.Icon{
-								SVG: lucide.FileText(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
-								},
+								SVG:   lucide.FileText(),
+								Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
 							}
 						},
 					},

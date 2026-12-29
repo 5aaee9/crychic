@@ -10,6 +10,8 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 type roomTranslationPopover struct {
@@ -154,9 +156,7 @@ func (p *roomTranslationPopover) content() core.Node {
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return locales.TranslationDisabledHint(offCx) },
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: a.roles().TextMuted}
-								},
+								Style:       core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: theme.ColorTextMuted},
 							},
 							withTestID(
 								a.adwCompactButton(offCx, func() string { return locales.TranslationOpenSettings(offCx) }, adwButtonSuggested, func() {

@@ -16,6 +16,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -312,10 +314,8 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 						},
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.ChartBar(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted}
-								},
+								SVG:   lucide.ChartBar(),
+								Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextMuted},
 							},
 							core.Text{
 								ContentFunc: func() string {
@@ -431,10 +431,8 @@ func (a *App) pollIndicator(picked, multiple func() bool) core.Node {
 				When: picked,
 				Then: func(*core.Scope) core.Node {
 					return core.Icon{
-						SVG: lucide.Check(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(12), Color: a.roles().OnAccent}
-						},
+						SVG:   lucide.Check(),
+						Style: core.Style{FontSize: uiPt(12), Color: theme.ColorOnAccent},
 					}
 				},
 			},
@@ -475,9 +473,7 @@ func (a *App) endPollDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.ModalEndPollDesc(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: a.roles().TextSecondary}
-						},
+						Style:       core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: theme.ColorTextSecondary},
 					},
 				},
 			},

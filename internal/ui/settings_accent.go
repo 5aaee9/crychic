@@ -197,9 +197,7 @@ func (s *settingsState) customAccentSwatch(cx *core.Scope, accentOf func(config.
 				}}
 			},
 			Else: func(cx *core.Scope) core.Node {
-				return core.Icon{SVG: lucide.Plus(), StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(14), Color: a.roles().TextSecondary}
-				}}
+				return core.Icon{SVG: lucide.Plus(), Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextSecondary}}
 			},
 		},
 		Children: []core.Node{

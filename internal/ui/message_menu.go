@@ -18,6 +18,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 // messageReactionMenuBar renders the 2x5 quick-reaction grid at the top of a
@@ -98,10 +100,8 @@ func (a *App) messageReactionMenuBar(
 									Failed: a.mediaFailedIcon(uiPt(13)),
 									Placeholder: func(*core.Scope) core.Node {
 										return core.Icon{
-											SVG: lucide.Image(),
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(13), Color: a.roles().TextFaint}
-											},
+											SVG:   lucide.Image(),
+											Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextFaint},
 										}
 									},
 								}),
@@ -141,19 +141,16 @@ func (a *App) messageReactionMenuBar(
 		LabelFunc:       func() string { return locales.ReactionMore(cx) },
 		NoCloseOnSelect: true,
 		OnSelect:        openMore,
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Width:          core.Pt(uiPt(quickTileSize)),
-				Height:         core.Pt(uiPt(quickTileSize)),
-				CornerRadius:   uiPt(6),
-				Background:     p.Fill,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				FlexShrink:     core.NoShrink,
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: p.FillStrong},
-			}
+		Style: core.Style{
+			Width:          core.Pt(uiPt(quickTileSize)),
+			Height:         core.Pt(uiPt(quickTileSize)),
+			CornerRadius:   uiPt(6),
+			Background:     theme.ColorFill,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			FlexShrink:     core.NoShrink,
+			Cursor:         core.CursorPointer,
+			Hover:          &core.Style{Background: theme.ColorFillStrong},
 		},
 		Children: []core.Node{
 			core.Icon{
@@ -722,13 +719,11 @@ func (a *App) adwReactionPillContextMenu(
 							n := len(getDetails().Senders)
 							return locales.ReactionReactedBy(cx, strconv.Itoa(n))
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   uiPt(11.5),
-								FontWeight: core.FontWeightSemibold,
-								Color:      a.roles().TextMuted,
-								Padding:    edgesXY(uiPt(10), uiPt(4)),
-							}
+						Style: core.Style{
+							FontSize:   uiPt(11.5),
+							FontWeight: core.FontWeightSemibold,
+							Color:      theme.ColorTextMuted,
+							Padding:    edgesXY(uiPt(10), uiPt(4)),
 						},
 					},
 					core.Scroll{
@@ -757,19 +752,16 @@ func (a *App) adwReactionPillContextMenu(
 											}
 											a.openUserDetails(cx, s.UserID, rid)
 										},
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											return core.Style{
-												Direction:    core.Row,
-												AlignItems:   core.AlignCenter,
-												MinHeight:    core.Pt(uiPt(30)),
-												Padding:      edgesXY(uiPt(8), uiPt(3)),
-												Gap:          uiPt(8),
-												CornerRadius: uiPt(7),
-												Cursor:       core.CursorPointer,
-												Hover:        &core.Style{Background: p.Hover},
-												Active:       &core.Style{Background: p.Active},
-											}
+										Style: core.Style{
+											Direction:    core.Row,
+											AlignItems:   core.AlignCenter,
+											MinHeight:    core.Pt(uiPt(30)),
+											Padding:      edgesXY(uiPt(8), uiPt(3)),
+											Gap:          uiPt(8),
+											CornerRadius: uiPt(7),
+											Cursor:       core.CursorPointer,
+											Hover:        &core.Style{Background: theme.ColorHover},
+											Active:       &core.Style{Background: theme.ColorActive},
 										},
 										Children: []core.Node{
 											core.View{

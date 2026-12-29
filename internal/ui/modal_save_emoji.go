@@ -15,6 +15,8 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+
+	"crychic/internal/theme"
 )
 
 type personalUsageMode uint8
@@ -192,10 +194,8 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 
 	placeholder := func(*core.Scope) core.Node {
 		return core.Icon{
-			SVG: lucide.Image(),
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(18), Color: a.roles().TextSecondary}
-			},
+			SVG:   lucide.Image(),
+			Style: core.Style{FontSize: uiPt(18), Color: theme.ColorTextSecondary},
 		}
 	}
 	localPic := a.pictureView(
@@ -245,16 +245,14 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 						},
 						Children: []core.Node{
 							core.View{
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Width:          core.Pt(uiPt(40)),
-										Height:         core.Pt(uiPt(40)),
-										CornerRadius:   uiPt(10),
-										Background:     a.roles().Fill,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										FlexShrink:     core.NoShrink,
-									}
+								Style: core.Style{
+									Width:          core.Pt(uiPt(40)),
+									Height:         core.Pt(uiPt(40)),
+									CornerRadius:   uiPt(10),
+									Background:     theme.ColorFill,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
+									FlexShrink:     core.NoShrink,
 								},
 								Children: []core.Node{
 									core.Show{
@@ -271,14 +269,12 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 									}
 									return locales.ModalSaveEmojiDesc(cx)
 								},
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FlexGrow:   1,
-										FlexShrink: core.Shrink(1),
-										MinWidth:   core.Pt(0),
-										FontSize:   uiPt(13),
-										Color:      a.roles().TextMuted,
-									}
+								Style: core.Style{
+									FlexGrow:   1,
+									FlexShrink: core.Shrink(1),
+									MinWidth:   core.Pt(0),
+									FontSize:   uiPt(13),
+									Color:      theme.ColorTextMuted,
 								},
 							},
 						},
@@ -317,9 +313,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 								Then: func(*core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: shownError,
-										StyleFunc: func() core.Style {
-											return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)}
-										},
+										Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
 									}
 								},
 							},

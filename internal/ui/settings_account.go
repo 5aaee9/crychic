@@ -9,6 +9,8 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 // accountLoading reports whether anything on the Account tab is loading.
@@ -56,8 +58,8 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 								func() string { return locales.SettingsTabServer(cx) },
 								func() string { return s.accountSnapshot().UserID.Homeserver() },
 								adwRowTrailingIcon(core.Icon{
-									SVG:       lucide.ChevronRight(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} },
+									SVG:   lucide.ChevronRight(),
+									Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 								}),
 								func() { s.pushSubpage("server") },
 							),
@@ -88,9 +90,7 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 						Then: func(cx *core.Scope) core.Node {
 							return core.Text{
 								ContentFunc: acc.err.Get,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
-								},
+								Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorDanger},
 							}
 						},
 					},
@@ -106,8 +106,8 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 									return ""
 								},
 								adwRowTrailingIcon(core.Icon{
-									SVG:       lucide.ChevronRight(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} },
+									SVG:   lucide.ChevronRight(),
+									Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 								}),
 								func() { s.pushSubpage("devices") },
 							),
@@ -119,8 +119,8 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 								func() string { return locales.SettingsTabServer(cx) },
 								func() string { return s.accountSnapshot().UserID.Homeserver() },
 								adwRowTrailingIcon(core.Icon{
-									SVG:       lucide.ChevronRight(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} },
+									SVG:   lucide.ChevronRight(),
+									Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 								}),
 								func() { s.pushSubpage("server") },
 							),

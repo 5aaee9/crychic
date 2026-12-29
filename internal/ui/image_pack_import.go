@@ -21,6 +21,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+
+	"crychic/internal/theme"
 )
 
 const imagePackImportTimeout = 3 * time.Minute
@@ -290,9 +292,7 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 		core.View{
 			Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(10)), Gap: uiPt(2)},
 			Children: []core.Node{
-				core.Text{Content: name, StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-				}},
+				core.Text{Content: name, Style: core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightBold, Color: theme.ColorText}},
 				a.imagePackImportText(func() string { return roomName }, true),
 				core.Show{
 					When: func() bool { return preview.Replace && oldName != "" },
@@ -307,15 +307,13 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 	children := []core.Node{a.adwBoxedList(cx, summaryRows...)}
 	if preview.Encrypted {
 		children = append(children, core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Direction:    core.Row,
-					AlignItems:   core.AlignCenter,
-					Gap:          uiPt(10),
-					Padding:      edgesXY(uiPt(12), uiPt(9)),
-					CornerRadius: uiPt(10),
-					Background:   a.roles().Hover,
-				}
+			Style: core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          uiPt(10),
+				Padding:      edgesXY(uiPt(12), uiPt(9)),
+				CornerRadius: uiPt(10),
+				Background:   theme.ColorHover,
 			},
 			Children: []core.Node{
 				core.Icon{
@@ -377,9 +375,7 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 						}
 						return fmt.Sprintf("%s (%d)", name, row.count)
 					},
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightSemibold, Color: a.roles().TextMuted}
-					},
+					Style: core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightSemibold, Color: theme.ColorTextMuted},
 				},
 			},
 		}
@@ -410,10 +406,8 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 				func() { openGallery(get().beforeIdx) },
 			),
 			core.Icon{
-				SVG: lucide.ArrowRight(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-				},
+				SVG:   lucide.ArrowRight(),
+				Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 			},
 			a.imagePackPreviewThumb(
 				cx,
@@ -435,9 +429,7 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 			core.Text{
 				ContentFunc: func() string { return ":" + get().code + ":" },
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().Text}
-				},
+				Style:       core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), Color: theme.ColorText},
 			},
 		),
 	}
@@ -458,25 +450,23 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 		return m, nil
 	})
 	placeholder := func(*core.Scope) core.Node {
-		return core.Icon{SVG: lucide.Sticker(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(18), Color: a.roles().TextMuted} }}
+		return core.Icon{SVG: lucide.Sticker(), Style: core.Style{FontSize: uiPt(18), Color: theme.ColorTextMuted}}
 	}
 	return core.View{
 		LabelFunc: label,
 		Tooltip:   a.tooltipFunc(label),
 		Role:      core.RoleButton,
 		OnPress:   func(core.PressEvent) { onPress() },
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Width:          core.Pt(uiPt(44)),
-				Height:         core.Pt(uiPt(44)),
-				CornerRadius:   uiPt(8),
-				Background:     a.roles().Hover,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				FlexShrink:     core.NoShrink,
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: a.roles().Active},
-			}
+		Style: core.Style{
+			Width:          core.Pt(uiPt(44)),
+			Height:         core.Pt(uiPt(44)),
+			CornerRadius:   uiPt(8),
+			Background:     theme.ColorHover,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			FlexShrink:     core.NoShrink,
+			Cursor:         core.CursorPointer,
+			Hover:          &core.Style{Background: theme.ColorActive},
 		},
 		Children: []core.Node{
 			core.Show{

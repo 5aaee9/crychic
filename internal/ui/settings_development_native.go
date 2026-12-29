@@ -10,6 +10,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/nativecomponents"
+
+	"crychic/internal/theme"
 )
 
 // nativeComponentsProbe lists the platform's native component checks, and
@@ -53,9 +55,7 @@ func (s *settingsState) nativeComponentsGroup(cx *core.Scope) core.Node {
 						}
 						return lucide.ChevronDown()
 					},
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(16), Color: s.app.roles().TextSecondary}
-					},
+					Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 				}),
 				func() { s.nativePassedOpen.Set(!s.nativePassedOpen.GetUntracked()) },
 			)

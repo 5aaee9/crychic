@@ -24,6 +24,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 type downloadStatus uint8
@@ -896,18 +898,15 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 	}
 
 	row := core.View{
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(10),
-				Padding:      edgesXY(uiPt(12), uiPt(10)),
-				CornerRadius: uiPt(10),
-				Background:   p.Card,
-				BorderWidth:  1,
-				BorderColor:  p.Border,
-			}
+		Style: core.Style{
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Gap:          uiPt(10),
+			Padding:      edgesXY(uiPt(12), uiPt(10)),
+			CornerRadius: uiPt(10),
+			Background:   theme.ColorCard,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorBorder,
 		},
 		Children: []core.Node{
 			// File icon

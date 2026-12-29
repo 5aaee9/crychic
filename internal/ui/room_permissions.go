@@ -19,6 +19,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 var commonPowerLevelEventTypes = []string{
@@ -319,9 +321,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 		if !editable {
 			return core.Text{
 				ContentFunc: func() string { return formatPowerLevelRole(locales.For(cx), readOnlyLevel) },
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-				},
+				Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 			}
 		}
 		presetItems := make([]core.Node, 0, 4)
@@ -353,16 +353,14 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 
 		// Unified neutral container: compact numeric input + preset dropdown chevron.
 		pill := core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Direction:    core.Row,
-					AlignItems:   core.AlignCenter,
-					Height:       core.Pt(uiPt(30)),
-					CornerRadius: uiPt(7),
-					Background:   a.roles().Hover,
-					Padding:      core.Edges{Left: uiPt(8), Right: uiPt(2)},
-					FlexShrink:   core.NoShrink,
-				}
+			Style: core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Height:       core.Pt(uiPt(30)),
+				CornerRadius: uiPt(7),
+				Background:   theme.ColorHover,
+				Padding:      core.Edges{Left: uiPt(8), Right: uiPt(2)},
+				FlexShrink:   core.NoShrink,
 			},
 			Children: []core.Node{
 				func() core.Node {
@@ -525,20 +523,18 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 			Children: []core.Node{
 				core.View{
 					OnPress: func(core.PressEvent) { a.openUserDetails(cx, uid, roomID) },
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FlexGrow:     1,
-							FlexShrink:   core.Shrink(1),
-							MinWidth:     core.Pt(0),
-							Direction:    core.Row,
-							AlignItems:   core.AlignCenter,
-							Gap:          uiPt(10),
-							Padding:      edgesXY(uiPt(4), uiPt(4)),
-							CornerRadius: uiPt(8),
-							Cursor:       core.CursorPointer,
-							Hover:        &core.Style{Background: a.roles().Hover},
-							Active:       &core.Style{Background: a.roles().Active},
-						}
+					Style: core.Style{
+						FlexGrow:     1,
+						FlexShrink:   core.Shrink(1),
+						MinWidth:     core.Pt(0),
+						Direction:    core.Row,
+						AlignItems:   core.AlignCenter,
+						Gap:          uiPt(10),
+						Padding:      edgesXY(uiPt(4), uiPt(4)),
+						CornerRadius: uiPt(8),
+						Cursor:       core.CursorPointer,
+						Hover:        &core.Style{Background: theme.ColorHover},
+						Active:       &core.Style{Background: theme.ColorActive},
 					},
 					Children: []core.Node{
 						a.adwAvatar(
@@ -686,9 +682,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					func() string { return string(cid) },
 					core.Text{
 						ContentFunc: func() string { return locales.RoleCreator(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-						},
+						Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 					},
 				))
 			}
@@ -793,14 +787,12 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 	var footer core.Node
 	if snap.CanEdit {
 		footer = core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{
-					FlexShrink:  core.NoShrink,
-					Borders:     core.Edges{Top: 1},
-					BorderColor: a.roles().Hairline,
-					Padding:     core.Edges{Left: uiPt(16), Right: uiPt(16), Top: uiPt(10), Bottom: uiPt(12)},
-					Gap:         uiPt(8),
-				}
+			Style: core.Style{
+				FlexShrink:  core.NoShrink,
+				Borders:     core.Edges{Top: 1},
+				BorderColor: theme.ColorHairline,
+				Padding:     core.Edges{Left: uiPt(16), Right: uiPt(16), Top: uiPt(10), Bottom: uiPt(12)},
+				Gap:         uiPt(8),
 			},
 			Children: []core.Node{
 				core.View{

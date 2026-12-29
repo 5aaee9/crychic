@@ -20,6 +20,8 @@ import (
 	"crychic/assets"
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // devModeTaps is how many taps in a row on Version toggle developer mode.
@@ -213,13 +215,11 @@ func (a *App) aboutEntityPill(cx *core.Scope, ent aboutEntity) core.Node {
 			Children: []core.Node{
 				core.Text{
 					Content: abbr,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Color:      a.roles().OnIdentity,
-							FontSize:   uiPt(8),
-							LineHeight: uiPt(10),
-							FontWeight: core.FontWeightBold,
-						}
+					Style: core.Style{
+						Color:      theme.ColorOnIdentity,
+						FontSize:   uiPt(8),
+						LineHeight: uiPt(10),
+						FontWeight: core.FontWeightBold,
 					},
 				},
 			},
@@ -493,12 +493,10 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 			core.Text{
 				TestID:      "about-app-name",
 				ContentFunc: func() string { return locales.AppName(pageCx) },
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   uiPt(22),
-						FontWeight: core.FontWeightBold,
-						Color:      s.app.roles().Text,
-					}
+				Style: core.Style{
+					FontSize:   uiPt(22),
+					FontWeight: core.FontWeightBold,
+					Color:      theme.ColorText,
 				},
 			},
 		},
@@ -561,10 +559,8 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 		func() string { return locales.SettingsAboutLicense(pageCx) },
 		func() string { return crychic.LicenseSPDX },
 		adwRowTrailingIcon(core.Icon{
-			SVG: lucide.ChevronRight(),
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
-			},
+			SVG:   lucide.ChevronRight(),
+			Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 		}),
 		func() { s.pushSubpage("licenses") },
 	)

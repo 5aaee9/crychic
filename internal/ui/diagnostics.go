@@ -22,6 +22,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/profiling"
 	"crychic/internal/uiprof"
+
+	"crychic/internal/theme"
 )
 
 // exportDiagnostics collects app metadata, startup crash traces, recent log
@@ -310,19 +312,16 @@ func (a *App) diagnosticBanner(cx *core.Scope) core.Node {
 					core.View{
 						OnPress:       func(core.PressEvent) { a.openSettingsTab("development") },
 						PointerEvents: core.PointerEventsOn,
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Background:   p.Accent,
-								Cursor:       core.CursorPointer,
-								CornerRadius: uiPt(999),
-								Padding:      edgesXY(uiPt(14), uiPt(6)),
-								Margin:       core.Edges{Top: uiPt(12)},
-								Direction:    core.Row,
-								AlignItems:   core.AlignCenter,
-								Gap:          uiPt(8),
-								Hover:        &core.Style{Background: p.AccentHover},
-							}
+						Style: core.Style{
+							Background:   theme.ColorAccent,
+							Cursor:       core.CursorPointer,
+							CornerRadius: uiPt(999),
+							Padding:      edgesXY(uiPt(14), uiPt(6)),
+							Margin:       core.Edges{Top: uiPt(12)},
+							Direction:    core.Row,
+							AlignItems:   core.AlignCenter,
+							Gap:          uiPt(8),
+							Hover:        &core.Style{Background: theme.ColorAccentHover},
 						},
 						Children: []core.Node{
 							core.Icon{

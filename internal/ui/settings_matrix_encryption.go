@@ -10,6 +10,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func (s *settingsState) showMatrixEncryption() bool {
@@ -76,8 +78,8 @@ func (a *App) matrixTrustLink(cx *core.Scope, status func() state.SignatureStatu
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8), Height: core.Pt(uiPt(28)), Padding: core.Edges{Left: uiPt(14)}},
 		Children: []core.Node{
 			core.Icon{
-				SVG:       lucide.ArrowDown(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().TextSecondary} },
+				SVG:   lucide.ArrowDown(),
+				Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextSecondary},
 			},
 			core.Text{
 				ContentFunc: func() string {
@@ -90,7 +92,7 @@ func (a *App) matrixTrustLink(cx *core.Scope, status func() state.SignatureStatu
 						return locales.SettingsSecurityPending(cx)
 					}
 				},
-				StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted} },
+				Style: core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 			},
 		},
 	}

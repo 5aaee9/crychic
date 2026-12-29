@@ -9,6 +9,8 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 type textInputMenuOptions struct {
@@ -42,13 +44,11 @@ func (a *App) adwInputMenuItem(
 		children = append(children, core.Text{
 			Content:  shortcut,
 			MaxLines: 1,
-			StyleFunc: func() core.Style {
-				return core.Style{
-					FontSize:   uiPt(12),
-					Color:      a.roles().TextMuted,
-					FlexShrink: core.NoShrink,
-					Margin:     core.Edges{Left: uiPt(12)},
-				}
+			Style: core.Style{
+				FontSize:   uiPt(12),
+				Color:      theme.ColorTextMuted,
+				FlexShrink: core.NoShrink,
+				Margin:     core.Edges{Left: uiPt(12)},
 			},
 		})
 	}

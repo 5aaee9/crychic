@@ -18,6 +18,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // scheduledAction is what the user asks of a scheduled message.
@@ -120,19 +122,16 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 						a.scheduledListTarget.Set(&scheduledListRequest{cs: cs, room: rid})
 					}
 				},
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:   core.Row,
-						AlignItems:  core.AlignCenter,
-						Gap:         uiPt(8),
-						Padding:     edgesXY(uiPt(12), uiPt(7)),
-						Background:  p.Sidebar,
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: p.Hairline,
-						Cursor:      core.CursorPointer,
-						Hover:       &core.Style{Background: p.Hover},
-					}
+				Style: core.Style{
+					Direction:   core.Row,
+					AlignItems:  core.AlignCenter,
+					Gap:         uiPt(8),
+					Padding:     edgesXY(uiPt(12), uiPt(7)),
+					Background:  theme.ColorSidebar,
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: theme.ColorHairline,
+					Cursor:      core.CursorPointer,
+					Hover:       &core.Style{Background: theme.ColorHover},
 				},
 				Children: []core.Node{
 					core.Icon{
@@ -330,9 +329,7 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 						core.Text{
 							ContentFunc: func() string { return formatRoomSubtitle(msgAt().Text) },
 							MaxLines:    2,
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
-							},
+							Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
 						},
 					},
 				},

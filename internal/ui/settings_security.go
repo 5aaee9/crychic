@@ -20,6 +20,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // roomKeysAction is the open room key dialog: an export, or an import of
@@ -74,8 +76,8 @@ func (s *settingsState) securityStatusGroup(cx *core.Scope) core.Node {
 				return locales.SettingsSecurityPending(cx)
 			}
 		}, adwRowTrailingIcon(core.Icon{
-			SVG:       lucide.ChevronRight(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary} },
+			SVG:   lucide.ChevronRight(),
+			Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 		}), func() { s.matrixEncryptionOpen.Set(true) }),
 	)
 }
@@ -124,8 +126,8 @@ func (s *settingsState) localProtectionGroup(cx *core.Scope) core.Node {
 				return locales.SettingsSecurityPending(cx)
 			}
 		}, adwRowTrailingIcon(core.Icon{
-			SVG:       lucide.ChevronRight(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} },
+			SVG:   lucide.ChevronRight(),
+			Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 		}), func() { s.pushSubpage(subpageCredentialStorage) }),
 		s.localEncryptionRow(cx),
 	)
@@ -476,10 +478,8 @@ func (a *App) passphraseVaultDialog(cx *core.Scope) core.Node {
 func (s *settingsState) roomKeysGroup(cx *core.Scope) core.Node {
 	chevron := func() core.Node {
 		return adwRowTrailingIcon(core.Icon{
-			SVG: lucide.ChevronRight(),
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSubtle}
-			},
+			SVG:   lucide.ChevronRight(),
+			Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSubtle},
 		})
 	}
 	return s.app.adwPreferencesGroupFunc(cx,
@@ -630,9 +630,7 @@ func (a *App) roomKeysDialog(cx *core.Scope) core.Node {
 								return locales.RoomKeysExportDesc(cx)
 							}
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
-						},
+						Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
 					},
 					a.adwBoxedList(cx,
 						a.adwEntryRowFunc(cx, func() string { return locales.RoomKeysPassphrase(cx) }, nil, pass, true, submit),

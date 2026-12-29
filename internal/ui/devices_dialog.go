@@ -14,6 +14,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+
+	"crychic/internal/theme"
 )
 
 // deviceDetailsDialog shows one of the user's signed-in devices.
@@ -190,8 +192,8 @@ func (a *App) deviceShieldIcon(device matrix.OwnDeviceInfo) core.Node {
 			svg = lucide.ShieldCheck()
 		}
 		return core.Icon{
-			SVG:       svg,
-			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary} },
+			SVG:   svg,
+			Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 		}
 	}))
 }

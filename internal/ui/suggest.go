@@ -17,6 +17,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/media"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // composerSuggestItem represents a single entry in the reusable composer
@@ -443,9 +445,7 @@ func (a *App) composerSuggestLeading(itemFn func() composerSuggestItem) core.Nod
 					Children: []core.Node{
 						core.Text{
 							ContentFunc: func() string { return itemFn().EmojiGlyph },
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(18), LineHeight: uiPt(22)}
-							},
+							Style:       core.Style{FontSize: uiPt(18), LineHeight: uiPt(22)},
 						},
 					},
 				}
@@ -464,10 +464,8 @@ func (a *App) composerSuggestLeading(itemFn func() composerSuggestItem) core.Nod
 					Failed: a.mediaFailedIcon(uiPt(14)),
 					Placeholder: func(*core.Scope) core.Node {
 						return core.Icon{
-							SVG: lucide.Image(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted}
-							},
+							SVG:   lucide.Image(),
+							Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextMuted},
 						}
 					},
 				})
@@ -481,12 +479,10 @@ func (a *App) composerSuggestLeading(itemFn func() composerSuggestItem) core.Nod
 			Then: func(*core.Scope) core.Node {
 				return core.Icon{
 					SVG: itemFn().Icon(),
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize:   uiPt(14),
-							Color:      a.roles().TextSecondary,
-							FlexShrink: core.NoShrink,
-						}
+					Style: core.Style{
+						FontSize:   uiPt(14),
+						Color:      theme.ColorTextSecondary,
+						FlexShrink: core.NoShrink,
 					},
 				}
 			},

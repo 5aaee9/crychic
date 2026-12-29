@@ -16,6 +16,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -313,15 +315,13 @@ func (a *App) renderCallStreamSurface(cx *core.Scope, stream state.CallStream) c
 	}
 	return core.View{
 		TestID: "call-stream-surface-" + stream.ID,
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Width:          core.Pct(100),
-				Height:         core.Pct(100),
-				Background:     a.roles().Rail,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Gap:            uiPt(6),
-			}
+		Style: core.Style{
+			Width:          core.Pct(100),
+			Height:         core.Pct(100),
+			Background:     theme.ColorRail,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Gap:            uiPt(6),
 		},
 		Children: []core.Node{
 			core.Icon{
@@ -348,16 +348,14 @@ func (a *App) callStageHeader(cx *core.Scope, roomID func() id.RoomID, tiles fun
 		return len(tiles()) > 1 && (a.activeCall.Get().HasVideoStreams() || a.callPinnedTile.Get() != "" || a.callLayout.Get() == callLayoutSpotlight)
 	}
 	return core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Height:         core.Pt(uiPt(34)),
-				FlexShrink:     core.NoShrink,
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifySpaceBetween,
-				Padding:        edgesXY(uiPt(14), 0),
-				Gap:            uiPt(8),
-			}
+		Style: core.Style{
+			Height:         core.Pt(uiPt(34)),
+			FlexShrink:     core.NoShrink,
+			Direction:      core.Row,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifySpaceBetween,
+			Padding:        edgesXY(uiPt(14), 0),
+			Gap:            uiPt(8),
 		},
 		Children: []core.Node{
 			// Quiet status line: permanent signal button + duration + member count + optional notices.
@@ -488,17 +486,15 @@ func (a *App) callAudioParticipantView(cx *core.Scope, item func() callTile, den
 			}
 			a.togglePinCallTile(t.ID)
 		},
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Direction:      core.Column,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Gap:            uiPt(6),
-				Padding:        edgesXY(uiPt(10), uiPt(6)),
-				CornerRadius:   uiPt(10),
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: a.roles().Hover},
-			}
+		Style: core.Style{
+			Direction:      core.Column,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Gap:            uiPt(6),
+			Padding:        edgesXY(uiPt(10), uiPt(6)),
+			CornerRadius:   uiPt(10),
+			Cursor:         core.CursorPointer,
+			Hover:          &core.Style{Background: theme.ColorHover},
 		},
 		Children: []core.Node{
 			core.View{
@@ -679,17 +675,15 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 				},
 				Children: []core.Node{
 					core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Direction:    core.Row,
-								AlignItems:   core.AlignCenter,
-								Gap:          uiPt(5),
-								Padding:      edgesXY(uiPt(8), uiPt(3)),
-								CornerRadius: uiPt(6),
-								Background:   a.roles().Popover,
-								FlexShrink:   core.Shrink(1),
-								MinWidth:     core.Pt(0),
-							}
+						Style: core.Style{
+							Direction:    core.Row,
+							AlignItems:   core.AlignCenter,
+							Gap:          uiPt(5),
+							Padding:      edgesXY(uiPt(8), uiPt(3)),
+							CornerRadius: uiPt(6),
+							Background:   theme.ColorPopover,
+							FlexShrink:   core.Shrink(1),
+							MinWidth:     core.Pt(0),
 						},
 						Children: []core.Node{
 							core.Show{
@@ -778,7 +772,7 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 											}
 											return lucide.Pin()
 										},
-										StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary} },
+										Style: core.Style{FontSize: uiPt(12), Color: theme.ColorTextSecondary},
 									},
 								},
 							}

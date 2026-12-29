@@ -22,6 +22,8 @@ import (
 	"crychic/internal/matrix/trust"
 	"crychic/internal/nfcverify"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 type nfcTapPhase uint8
@@ -298,33 +300,27 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									core.Icon{
 										SVG: lucide.Nfc(),
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize: uiPt(68),
-												Color:    a.roles().TextSubtle,
-											}
+										Style: core.Style{
+											FontSize: uiPt(68),
+											Color:    theme.ColorTextSubtle,
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.NfcTapDisabledTitle(bodyCx) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(18),
-												FontWeight: core.FontWeightBold,
-												Color:      a.roles().Text,
-												TextAlign:  core.TextAlignCenter,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(18),
+											FontWeight: core.FontWeightBold,
+											Color:      theme.ColorText,
+											TextAlign:  core.TextAlignCenter,
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.NfcTapDisabledDesc(bodyCx) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(13.5),
-												LineHeight: uiPt(20),
-												Color:      a.roles().TextSecondary,
-												TextAlign:  core.TextAlignCenter,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(13.5),
+											LineHeight: uiPt(20),
+											Color:      theme.ColorTextSecondary,
+											TextAlign:  core.TextAlignCenter,
 										},
 									},
 									core.View{
@@ -356,33 +352,27 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									core.Icon{
 										SVG: lucide.Nfc(),
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize: uiPt(68),
-												Color:    a.roles().TextSubtle,
-											}
+										Style: core.Style{
+											FontSize: uiPt(68),
+											Color:    theme.ColorTextSubtle,
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.NfcTapUnsupportedTitle(bodyCx) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(18),
-												FontWeight: core.FontWeightBold,
-												Color:      a.roles().Text,
-												TextAlign:  core.TextAlignCenter,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(18),
+											FontWeight: core.FontWeightBold,
+											Color:      theme.ColorText,
+											TextAlign:  core.TextAlignCenter,
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.NfcTapUnsupportedDesc(bodyCx) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(13.5),
-												LineHeight: uiPt(20),
-												Color:      a.roles().TextSecondary,
-												TextAlign:  core.TextAlignCenter,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(13.5),
+											LineHeight: uiPt(20),
+											Color:      theme.ColorTextSecondary,
+											TextAlign:  core.TextAlignCenter,
 										},
 									},
 								},
@@ -425,11 +415,9 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 										Children: []core.Node{
 											core.Icon{
 												SVG: lucide.Nfc(),
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize: uiPt(84),
-														Color:    a.roles().Text,
-													}
+												Style: core.Style{
+													FontSize: uiPt(84),
+													Color:    theme.ColorText,
 												},
 											},
 										},
@@ -453,25 +441,21 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 												ContentFunc:   displayName,
 												MaxLines:      1,
 												EllipsizeMode: core.EllipsizeTail,
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:   uiPt(16),
-														FontWeight: core.FontWeightBold,
-														Color:      a.roles().Text,
-														TextAlign:  core.TextAlignCenter,
-													}
+												Style: core.Style{
+													FontSize:   uiPt(16),
+													FontWeight: core.FontWeightBold,
+													Color:      theme.ColorText,
+													TextAlign:  core.TextAlignCenter,
 												},
 											},
 											core.Text{
 												ContentFunc:   userID,
 												MaxLines:      1,
 												EllipsizeMode: core.EllipsizeTail,
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:  uiPt(13),
-														Color:     a.roles().TextSubtle,
-														TextAlign: core.TextAlignCenter,
-													}
+												Style: core.Style{
+													FontSize:  uiPt(13),
+													Color:     theme.ColorTextSubtle,
+													TextAlign: core.TextAlignCenter,
 												},
 											},
 										},
@@ -490,11 +474,9 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 													nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }},
 													core.Text{
 														ContentFunc: func() string { return locales.NfcTapExchanging(exCx) },
-														StyleFunc: func() core.Style {
-															return core.Style{
-																FontSize: uiPt(13.5),
-																Color:    a.roles().TextSecondary,
-															}
+														Style: core.Style{
+															FontSize: uiPt(13.5),
+															Color:    theme.ColorTextSecondary,
 														},
 													},
 												},
@@ -504,13 +486,11 @@ func (a *App) nfcTapDialog(cx *core.Scope) core.Node {
 											return core.Text{
 												TestID:      "nfc-tap-prompt",
 												ContentFunc: func() string { return locales.NfcTapPrompt(prCx) },
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:   uiPt(13.5),
-														LineHeight: uiPt(20),
-														Color:      a.roles().TextSecondary,
-														TextAlign:  core.TextAlignCenter,
-													}
+												Style: core.Style{
+													FontSize:   uiPt(13.5),
+													LineHeight: uiPt(20),
+													Color:      theme.ColorTextSecondary,
+													TextAlign:  core.TextAlignCenter,
 												},
 											}
 										},

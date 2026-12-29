@@ -20,6 +20,8 @@ import (
 	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // sendLaterRequest is a draft the send-later dialog is scheduling: the
@@ -290,9 +292,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return locales.SendLaterTime(cx) },
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
-								},
+								Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
 							},
 							nsui.TimeField{
 								Value:     timeOfDay.Get,
@@ -341,12 +341,10 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 						Then: func(cx *core.Scope) core.Node {
 							return core.Text{
 								ContentFunc: func() string { return locales.SendLaterEncryptedNote(cx) },
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Width:    core.Pt(uiPt(adwCalendarWidth)),
-										FontSize: uiPt(12.5),
-										Color:    a.roles().TextMuted,
-									}
+								Style: core.Style{
+									Width:    core.Pt(uiPt(adwCalendarWidth)),
+									FontSize: uiPt(12.5),
+									Color:    theme.ColorTextMuted,
 								},
 							}
 						},

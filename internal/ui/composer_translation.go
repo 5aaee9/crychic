@@ -16,6 +16,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/translation"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) sendTranslationTarget(roomID id.RoomID) (effective, explicit, roomSource string) {
@@ -173,18 +175,15 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
 				TestID: "composer-translation-banner",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifySpaceBetween,
-						Gap:            uiPt(8),
-						Padding:        edgesXY(uiPt(12), uiPt(6)),
-						Background:     p.Sidebar,
-						Borders:        core.Edges{Bottom: 1},
-						BorderColor:    p.Hairline,
-					}
+				Style: core.Style{
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					Gap:            uiPt(8),
+					Padding:        edgesXY(uiPt(12), uiPt(6)),
+					Background:     theme.ColorSidebar,
+					Borders:        core.Edges{Bottom: 1},
+					BorderColor:    theme.ColorHairline,
 				},
 				Children: []core.Node{
 					core.View{

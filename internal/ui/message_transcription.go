@@ -18,6 +18,8 @@ import (
 	"crychic/internal/matrix/media"
 	"crychic/internal/state"
 	"crychic/internal/transcription"
+
+	"crychic/internal/theme"
 )
 
 type transcriptionState struct {
@@ -519,13 +521,11 @@ func (a *App) messageTranscriptionStatusRow(cx *core.Scope, msgAt func() *state.
 			},
 			Children: []core.Node{
 				core.View{
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Width:        core.Pt(uiPt(2)),
-							CornerRadius: 1,
-							Background:   a.roles().FillStronger,
-							FlexShrink:   core.NoShrink,
-						}
+					Style: core.Style{
+						Width:        core.Pt(uiPt(2)),
+						CornerRadius: 1,
+						Background:   theme.ColorFillStronger,
+						FlexShrink:   core.NoShrink,
 					},
 				},
 				core.View{

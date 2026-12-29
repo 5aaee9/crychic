@@ -12,6 +12,8 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -160,10 +162,8 @@ func (s *settingsState) fontsSection(cx *core.Scope) core.Node {
 	a := s.app
 	chevron := func() core.Node {
 		return adwRowTrailingIcon(core.Icon{
-			SVG: lucide.ChevronRight(),
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-			},
+			SVG:   lucide.ChevronRight(),
+			Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 		})
 	}
 	row := func(testID, target string, title func(*core.Scope) string) core.Node {
@@ -286,17 +286,14 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 
 	previewCard := core.View{
 		TestID: "settings-font-preview",
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Background:   p.Card,
-				CornerRadius: uiPt(12),
-				BorderWidth:  1,
-				BorderColor:  p.Border,
-				Padding:      edgesXY(uiPt(14), uiPt(12)),
-				Gap:          uiPt(4),
-				FlexShrink:   core.NoShrink,
-			}
+		Style: core.Style{
+			Background:   theme.ColorCard,
+			CornerRadius: uiPt(12),
+			BorderWidth:  1,
+			BorderColor:  theme.ColorBorder,
+			Padding:      edgesXY(uiPt(14), uiPt(12)),
+			Gap:          uiPt(4),
+			FlexShrink:   core.NoShrink,
 		},
 		Children: []core.Node{
 			core.Text{
@@ -427,19 +424,16 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 						},
 					},
 					core.View{
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Direction:      core.Row,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifySpaceBetween,
-								MinHeight:      core.Pt(uiPt(42)),
-								Padding:        edgesXY(uiPt(14), uiPt(8)),
-								Gap:            uiPt(12),
-								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: p.Hover},
-								Active:         &core.Style{Background: p.Active},
-							}
+						Style: core.Style{
+							Direction:      core.Row,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifySpaceBetween,
+							MinHeight:      core.Pt(uiPt(42)),
+							Padding:        edgesXY(uiPt(14), uiPt(8)),
+							Gap:            uiPt(12),
+							Cursor:         core.CursorPointer,
+							Hover:          &core.Style{Background: theme.ColorHover},
+							Active:         &core.Style{Background: theme.ColorActive},
 						},
 						Children: []core.Node{
 							core.View{
@@ -501,18 +495,15 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 	}
 
 	listBody := core.View{
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				FlexGrow:     1,
-				FlexShrink:   core.Shrink(1),
-				MinHeight:    core.Pt(0),
-				Background:   p.Card,
-				CornerRadius: uiPt(12),
-				BorderWidth:  1,
-				BorderColor:  p.Border,
-				Overflow:     core.Hidden,
-			}
+		Style: core.Style{
+			FlexGrow:     1,
+			FlexShrink:   core.Shrink(1),
+			MinHeight:    core.Pt(0),
+			Background:   theme.ColorCard,
+			CornerRadius: uiPt(12),
+			BorderWidth:  1,
+			BorderColor:  theme.ColorBorder,
+			Overflow:     core.Hidden,
 		},
 		Children: []core.Node{
 			core.Show{

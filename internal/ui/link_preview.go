@@ -17,6 +17,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -345,10 +347,8 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 							Failed: a.mediaFailedIcon(uiPt(18)),
 							Placeholder: func(*core.Scope) core.Node {
 								return core.Icon{
-									SVG: lucide.Link(),
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(18), Color: a.roles().TextFaint}
-									},
+									SVG:   lucide.Link(),
+									Style: core.Style{FontSize: uiPt(18), Color: theme.ColorTextFaint},
 								}
 							},
 						}),

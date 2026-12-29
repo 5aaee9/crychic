@@ -18,6 +18,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 type presetHomeserver struct {
@@ -500,9 +502,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 								Then: func(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: func() string { return locales.LoginAddAccountTitle(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-										},
+										Style:       core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 									}
 								},
 							},
@@ -589,10 +589,8 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																	},
 																	Else: func(cx *core.Scope) core.Node {
 																		return core.Icon{
-																			SVG: lucide.ChevronRight(),
-																			StyleFunc: func() core.Style {
-																				return core.Style{FontSize: uiPt(16), Color: a.roles().TextSubtle}
-																			},
+																			SVG:   lucide.ChevronRight(),
+																			Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSubtle},
 																		}
 																	},
 																},
@@ -645,28 +643,23 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 															Children: []core.Node{
 																core.Text{
 																	ContentFunc: func() string { return locales.LoginChooseHomeserver(cx) },
-																	StyleFunc: func() core.Style {
-																		return core.Style{
-																			FontSize:   uiPt(24),
-																			FontWeight: core.FontWeightBold,
-																			Color:      a.roles().Text,
-																		}
+																	Style: core.Style{
+																		FontSize:   uiPt(24),
+																		FontWeight: core.FontWeightBold,
+																		Color:      theme.ColorText,
 																	},
 																},
 																// Structural Matrix ID visual: @user : [ example.org ]
 																core.View{
-																	StyleFunc: func() core.Style {
-																		p := a.roles()
-																		return core.Style{
-																			Direction:    core.Row,
-																			AlignItems:   core.AlignCenter,
-																			Gap:          uiPt(2),
-																			Padding:      core.Edges{Left: uiPt(12), Right: uiPt(6), Top: uiPt(5), Bottom: uiPt(5)},
-																			CornerRadius: uiPt(999),
-																			Background:   p.Card,
-																			BorderWidth:  1,
-																			BorderColor:  p.Hairline,
-																		}
+																	Style: core.Style{
+																		Direction:    core.Row,
+																		AlignItems:   core.AlignCenter,
+																		Gap:          uiPt(2),
+																		Padding:      core.Edges{Left: uiPt(12), Right: uiPt(6), Top: uiPt(5), Bottom: uiPt(5)},
+																		CornerRadius: uiPt(999),
+																		Background:   theme.ColorCard,
+																		BorderWidth:  1,
+																		BorderColor:  theme.ColorHairline,
 																	},
 																	Children: []core.Node{
 																		core.Text{
@@ -767,21 +760,17 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 														Children: []core.Node{
 															core.Text{
 																ContentFunc: func() string { return locales.LoginLogInTo(cx, info.ServerName) },
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize:   uiPt(24),
-																		FontWeight: core.FontWeightBold,
-																		Color:      a.roles().Text,
-																	}
+																Style: core.Style{
+																	FontSize:   uiPt(24),
+																	FontWeight: core.FontWeightBold,
+																	Color:      theme.ColorText,
 																},
 															},
 															core.Text{
 																Content: info.HomeserverURL,
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize: uiPt(12.5),
-																		Color:    a.roles().TextMuted,
-																	}
+																Style: core.Style{
+																	FontSize: uiPt(12.5),
+																	Color:    theme.ColorTextMuted,
 																},
 															},
 														},
@@ -832,18 +821,12 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																Gap:        uiPt(12),
 															},
 															Children: []core.Node{
-																core.View{StyleFunc: func() core.Style {
-																	return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Hairline}
-																}},
+																core.View{Style: core.Style{FlexGrow: 1, Height: core.Pt(1), Background: theme.ColorHairline}},
 																core.Text{
 																	ContentFunc: func() string { return locales.CommonOr(cx) },
-																	StyleFunc: func() core.Style {
-																		return core.Style{FontSize: uiPt(12), Color: a.roles().TextSubtle}
-																	},
+																	Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextSubtle},
 																},
-																core.View{StyleFunc: func() core.Style {
-																	return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Hairline}
-																}},
+																core.View{Style: core.Style{FlexGrow: 1, Height: core.Pt(1), Background: theme.ColorHairline}},
 															},
 														})
 													}

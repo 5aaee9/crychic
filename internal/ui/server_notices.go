@@ -12,6 +12,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // serverNoticeBanner shows the active notices of the selected server notices
@@ -38,18 +40,15 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 		}
 		return core.View{
 			TestID: "server-notice-banner",
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					FlexShrink:  core.NoShrink,
-					Direction:   core.Row,
-					AlignItems:  core.AlignCenter,
-					Padding:     core.Edges{Left: uiPt(12), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(6)},
-					Gap:         uiPt(8),
-					Background:  p.Fill,
-					Borders:     core.Edges{Bottom: 1},
-					BorderColor: p.Hairline,
-				}
+			Style: core.Style{
+				FlexShrink:  core.NoShrink,
+				Direction:   core.Row,
+				AlignItems:  core.AlignCenter,
+				Padding:     core.Edges{Left: uiPt(12), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(6)},
+				Gap:         uiPt(8),
+				Background:  theme.ColorFill,
+				Borders:     core.Edges{Bottom: 1},
+				BorderColor: theme.ColorHairline,
 			},
 			Children: []core.Node{
 				core.View{

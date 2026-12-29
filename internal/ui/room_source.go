@@ -18,6 +18,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/matrix/sticky"
+
+	"crychic/internal/theme"
 )
 
 type roomSourceKind uint8
@@ -53,10 +55,8 @@ func (a *App) roomSourceRows(cx *core.Scope, roomID id.RoomID) core.Node {
 	row := func(title func(*core.Scope) string, onPress func()) core.Node {
 		return a.adwActionRowFunc(cx, func() string { return title(cx) }, nil,
 			adwRowTrailingIcon(core.Icon{
-				SVG: lucide.ChevronRight(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-				},
+				SVG:   lucide.ChevronRight(),
+				Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 			}),
 			onPress,
 		)

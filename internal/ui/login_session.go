@@ -12,6 +12,8 @@ import (
 	"crychic/internal/custody"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+
+	"crychic/internal/theme"
 )
 
 // ensureLoginSession returns the session to sign in with, or nil after telling
@@ -66,9 +68,7 @@ func (a *App) loginUnavailableView(cx *core.Scope) core.Node {
 					}
 					return locales.LoginUnavailableTitle(cx)
 				},
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(20), FontWeight: core.FontWeightBold, TextAlign: core.TextAlignCenter, Color: a.roles().Text}
-				},
+				Style: core.Style{FontSize: uiPt(20), FontWeight: core.FontWeightBold, TextAlign: core.TextAlignCenter, Color: theme.ColorText},
 			},
 			core.Text{
 				ContentFunc: func() string {
@@ -80,9 +80,7 @@ func (a *App) loginUnavailableView(cx *core.Scope) core.Node {
 					}
 					return ""
 				},
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), TextAlign: core.TextAlignCenter, Color: a.roles().TextSecondary}
-				},
+				Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), TextAlign: core.TextAlignCenter, Color: theme.ColorTextSecondary},
 			},
 			a.inlineError(errMsg),
 			a.adwPillButtonBusy(cx, func() string { return locales.CommonRetry(cx) }, adwButtonSuggested, retrying.Get, func() {

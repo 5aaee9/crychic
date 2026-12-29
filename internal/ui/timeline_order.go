@@ -12,6 +12,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // timelineOrderBanner warns when the homeserver is delivering older messages
@@ -105,18 +107,15 @@ func (a *App) timelineOrderBanner(cx *core.Scope) core.Node {
 			dismissBtn.TestID = "timeline-order-dismiss"
 			return core.View{
 				TestID: "timeline-order-banner",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						FlexShrink:  core.NoShrink,
-						Direction:   core.Row,
-						AlignItems:  core.AlignCenter,
-						Padding:     core.Edges{Left: uiPt(18), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(6)},
-						Gap:         uiPt(10),
-						Background:  p.Fill,
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: p.Hairline,
-					}
+				Style: core.Style{
+					FlexShrink:  core.NoShrink,
+					Direction:   core.Row,
+					AlignItems:  core.AlignCenter,
+					Padding:     core.Edges{Left: uiPt(18), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(6)},
+					Gap:         uiPt(10),
+					Background:  theme.ColorFill,
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: theme.ColorHairline,
 				},
 				Children: []core.Node{
 					core.Icon{

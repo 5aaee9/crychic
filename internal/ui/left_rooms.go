@@ -13,6 +13,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) leftActorLabel(lr state.LeftRoom) string {
@@ -200,12 +202,10 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 											return formatSidebarTimestamp(locales.For(cx), ts)
 										},
 										MaxLines: 1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FlexShrink: core.NoShrink,
-												FontSize:   uiPt(11),
-												Color:      a.roles().TextSubtle,
-											}
+										Style: core.Style{
+											FlexShrink: core.NoShrink,
+											FontSize:   uiPt(11),
+											Color:      theme.ColorTextSubtle,
 										},
 									}
 								},
@@ -298,20 +298,17 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 
 	return core.View{
 		TestID: "left-room-banner",
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				FlexShrink:     core.NoShrink,
-				Direction:      core.Row,
-				Wrap:           core.Wrap,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifySpaceBetween,
-				Gap:            uiPt(12),
-				Padding:        edgesXY(uiPt(16), uiPt(12)),
-				Background:     p.Fill,
-				Borders:        core.Edges{Top: 1},
-				BorderColor:    p.Hairline,
-			}
+		Style: core.Style{
+			FlexShrink:     core.NoShrink,
+			Direction:      core.Row,
+			Wrap:           core.Wrap,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifySpaceBetween,
+			Gap:            uiPt(12),
+			Padding:        edgesXY(uiPt(16), uiPt(12)),
+			Background:     theme.ColorFill,
+			Borders:        core.Edges{Top: 1},
+			BorderColor:    theme.ColorHairline,
 		},
 		Children: []core.Node{
 			core.View{

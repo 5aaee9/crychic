@@ -15,6 +15,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/matrix/roomstate"
+
+	"crychic/internal/theme"
 )
 
 // thirdPartyInviteTestHooks stands in for the Matrix service in tests.
@@ -132,16 +134,12 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 								Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter, Gap: uiPt(8)},
 								Children: []core.Node{
 									core.Icon{
-										SVG: lucide.Mail(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(28), Color: a.roles().TextSubtle}
-										},
+										SVG:   lucide.Mail(),
+										Style: core.Style{FontSize: uiPt(28), Color: theme.ColorTextSubtle},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ModNoPendingInvites(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted}
-										},
+										Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextMuted},
 									},
 								},
 							}
@@ -163,18 +161,14 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 								subNode = core.Text{
 									ContentFunc: func() string { return locales.ModPendingInviteBy(cx, senderName) },
 									MaxLines:    1,
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
-									},
+									Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 								}
 							}
 							infoChildren := []core.Node{
 								core.Text{
 									ContentFunc: label,
 									MaxLines:    1,
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-									},
+									Style:       core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 								},
 							}
 							if subNode != nil {
@@ -182,16 +176,14 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 							}
 							rowChildren := []core.Node{
 								core.View{
-									StyleFunc: func() core.Style {
-										return core.Style{
-											Width:          core.Pt(uiPt(34)),
-											Height:         core.Pt(uiPt(34)),
-											CornerRadius:   uiPt(999),
-											Background:     a.roles().Hover,
-											AlignItems:     core.AlignCenter,
-											JustifyContent: core.JustifyCenter,
-											FlexShrink:     core.NoShrink,
-										}
+									Style: core.Style{
+										Width:          core.Pt(uiPt(34)),
+										Height:         core.Pt(uiPt(34)),
+										CornerRadius:   uiPt(999),
+										Background:     theme.ColorHover,
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifyCenter,
+										FlexShrink:     core.NoShrink,
 									},
 									Children: []core.Node{
 										core.Icon{

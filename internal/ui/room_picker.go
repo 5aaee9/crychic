@@ -18,6 +18,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // roomPickerSpec configures a modal dialog that lets the user search and pick
@@ -279,19 +281,16 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 	searchBox := core.View{
 		NoFocus: true,
 		OnPress: func(core.PressEvent) { searchRef.Focus() },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Height:       core.Pt(uiPt(32)),
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(7),
-				Padding:      edgesXY(uiPt(10), 0),
-				CornerRadius: uiPt(8),
-				Background:   p.Field,
-				BorderWidth:  1,
-				BorderColor:  p.Hairline,
-			}
+		Style: core.Style{
+			Height:       core.Pt(uiPt(32)),
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Gap:          uiPt(7),
+			Padding:      edgesXY(uiPt(10), 0),
+			CornerRadius: uiPt(8),
+			Background:   theme.ColorField,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorHairline,
 		},
 		Children: []core.Node{
 			core.Icon{
@@ -344,19 +343,16 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 				Selected:  isSelected,
 				Disabled:  busy.Get,
 				OnPress:   func(core.PressEvent) { selected.Set(item().ID) },
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Gap:          uiPt(10),
-						Padding:      edgesXY(uiPt(8), uiPt(6)),
-						CornerRadius: uiPt(8),
-						Cursor:       core.CursorPointer,
-						Hover:        &core.Style{Background: p.Hover},
-						Selected:     &core.Style{Background: p.Active, Hover: &core.Style{Background: p.Active}},
-						Disabled:     &core.Style{Cursor: core.CursorDefault},
-					}
+				Style: core.Style{
+					Direction:    core.Row,
+					AlignItems:   core.AlignCenter,
+					Gap:          uiPt(10),
+					Padding:      edgesXY(uiPt(8), uiPt(6)),
+					CornerRadius: uiPt(8),
+					Cursor:       core.CursorPointer,
+					Hover:        &core.Style{Background: theme.ColorHover},
+					Selected:     &core.Style{Background: theme.ColorActive, Hover: &core.Style{Background: theme.ColorActive}},
+					Disabled:     &core.Style{Cursor: core.CursorDefault},
 				},
 				Children: []core.Node{
 					a.adwAvatar(cx,
@@ -429,7 +425,7 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: spec.EmptyTextFunc,
-								StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSubtle} },
+								Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSubtle},
 							},
 						},
 					}
@@ -445,9 +441,7 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 		ContentFunc: errText.Get,
 		MaxLines:    1,
 		TestID:      errorTestID,
-		StyleFunc: func() core.Style {
-			return core.Style{Height: core.Pt(uiPt(18)), FlexShrink: core.NoShrink, FontSize: uiPt(12.5), Color: a.roles().Danger}
-		},
+		Style:       core.Style{Height: core.Pt(uiPt(18)), FlexShrink: core.NoShrink, FontSize: uiPt(12.5), Color: theme.ColorDanger},
 	}
 
 	keys := core.Show{

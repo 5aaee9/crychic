@@ -10,6 +10,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 // deviceSignOutDialog confirms signing devices out through the client-server
@@ -90,9 +92,7 @@ func (a *App) deviceSignOutDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: prompt,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
-						},
+						Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
 					},
 					a.uiaPromptView(cx, uia, nil, confirm),
 					a.inlineError(errText),

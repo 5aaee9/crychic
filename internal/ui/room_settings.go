@@ -17,6 +17,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // ownHomeserver returns the signed-in account's homeserver name, or "".
@@ -432,12 +434,10 @@ func (a *App) buildRoomSettingsSections(
 		res.editRows = append(res.editRows, core.View{
 			NoFocus: true,
 			OnPress: func(core.PressEvent) { topicHandle.Focus() },
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
-					Gap:     uiPt(4),
-					Hover:   &core.Style{Background: a.roles().Hover},
-				}
+			Style: core.Style{
+				Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
+				Gap:     uiPt(4),
+				Hover:   &core.Style{Background: theme.ColorHover},
 			},
 			Children: []core.Node{
 				core.Text{
@@ -567,9 +567,7 @@ func (a *App) buildRoomSettingsSections(
 					Children: []core.Node{
 						core.Text{
 							ContentFunc: func() string { return locales.RoomSettingsWhoCanJoin(cx) },
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-							},
+							Style:       core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 						},
 						core.Show{
 							When: savingRule.Get,
@@ -638,9 +636,7 @@ func (a *App) buildRoomSettingsSections(
 					Children: []core.Node{
 						core.Text{
 							ContentFunc: func() string { return locales.DetailsGuestAccess(cx) },
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-							},
+							Style:       core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 						},
 						core.Show{
 							When: savingGuestAccess.Get,
@@ -822,15 +818,13 @@ func (a *App) buildRoomSettingsSections(
 			fieldChildren = append(fieldChildren, core.View{
 				TestID:  "room-alias-server-suffix",
 				Tooltip: a.tooltip(serverSuffix),
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FlexShrink:   core.Shrink(1),
-						MinWidth:     core.Pt(0),
-						Padding:      edgesXY(uiPt(6), uiPt(3)),
-						CornerRadius: uiPt(6),
-						Background:   a.roles().Hover,
-						Overflow:     core.Hidden,
-					}
+				Style: core.Style{
+					FlexShrink:   core.Shrink(1),
+					MinWidth:     core.Pt(0),
+					Padding:      edgesXY(uiPt(6), uiPt(3)),
+					CornerRadius: uiPt(6),
+					Background:   theme.ColorHover,
+					Overflow:     core.Hidden,
 				},
 				Children: []core.Node{
 					core.Text{
@@ -852,14 +846,12 @@ func (a *App) buildRoomSettingsSections(
 		res.aliasAddRow = core.View{
 			NoFocus: true,
 			OnPress: func(core.PressEvent) { aliasInputRef.Focus() },
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Direction:  core.Row,
-					AlignItems: core.AlignCenter,
-					Gap:        uiPt(8),
-					Padding:    core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(6), Bottom: uiPt(6)},
-					Hover:      &core.Style{Background: a.roles().Hover},
-				}
+			Style: core.Style{
+				Direction:  core.Row,
+				AlignItems: core.AlignCenter,
+				Gap:        uiPt(8),
+				Padding:    core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(6), Bottom: uiPt(6)},
+				Hover:      &core.Style{Background: theme.ColorHover},
 			},
 			Children: []core.Node{
 				core.View{

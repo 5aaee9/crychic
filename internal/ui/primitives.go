@@ -228,13 +228,10 @@ func (a *App) tooltipBubble(text string, textFunc func() string) core.Node {
 			core.Text{
 				Content:     text,
 				ContentFunc: textFunc,
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Color:      p.Text,
-						FontSize:   uiPt(12),
-						FontWeight: core.FontWeightMedium,
-					}
+				Style: core.Style{
+					Color:      theme.ColorText,
+					FontSize:   uiPt(12),
+					FontWeight: core.FontWeightMedium,
 				},
 			},
 		},
@@ -255,12 +252,10 @@ func (a *App) sectionHeader(cx *core.Scope, title func() string, collapsed func(
 		Children: []core.Node{
 			core.Text{
 				ContentFunc: title,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   uiPt(12),
-						FontWeight: core.FontWeightBold,
-						Color:      a.roles().TextSubtle,
-					}
+				Style: core.Style{
+					FontSize:   uiPt(12),
+					FontWeight: core.FontWeightBold,
+					Color:      theme.ColorTextSubtle,
 				},
 			},
 			core.Dynamic(func(cx *core.Scope) core.Node {
@@ -269,10 +264,8 @@ func (a *App) sectionHeader(cx *core.Scope, title func() string, collapsed func(
 					ic = lucide.ChevronRight()
 				}
 				return core.Icon{
-					SVG: ic,
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(13), Color: a.roles().TextSubtle}
-					},
+					SVG:   ic,
+					Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSubtle},
 				}
 			}),
 		},
@@ -517,14 +510,12 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 							ContentFunc:           spec.TitleFunc,
 							MaxLines:              1,
 							MaxFontSizeMultiplier: chromeMaxFontScale,
-							StyleFunc: func() core.Style {
-								return core.Style{
-									FlexGrow:   1,
-									MinWidth:   core.Pt(0),
-									FontSize:   uiPt(14.5),
-									FontWeight: core.FontWeightBold,
-									Color:      a.roles().Text,
-								}
+							Style: core.Style{
+								FlexGrow:   1,
+								MinWidth:   core.Pt(0),
+								FontSize:   uiPt(14.5),
+								FontWeight: core.FontWeightBold,
+								Color:      theme.ColorText,
 							},
 						},
 					},
@@ -558,17 +549,15 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	}
 	if len(spec.Footer) > 0 {
 		footerBar := core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{
-					FlexShrink:     core.NoShrink,
-					Direction:      core.Row,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyEnd,
-					Gap:            uiPt(8),
-					Padding:        core.Edges{Left: uiPt(16), Top: uiPt(10), Right: uiPt(16), Bottom: uiPt(12)},
-					Borders:        core.Edges{Top: 1},
-					BorderColor:    a.roles().Hairline,
-				}
+			Style: core.Style{
+				FlexShrink:     core.NoShrink,
+				Direction:      core.Row,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyEnd,
+				Gap:            uiPt(8),
+				Padding:        core.Edges{Left: uiPt(16), Top: uiPt(10), Right: uiPt(16), Bottom: uiPt(12)},
+				Borders:        core.Edges{Top: 1},
+				BorderColor:    theme.ColorHairline,
 			},
 			Children: spec.Footer,
 		}

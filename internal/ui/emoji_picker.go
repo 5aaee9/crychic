@@ -17,6 +17,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -151,9 +153,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 			Children: []core.Node{
 				core.Text{
 					ContentFunc: label,
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-					},
+					Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 				},
 			},
 		}
@@ -172,12 +172,10 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				core.Text{
 					ContentFunc: label,
 					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize:   uiPt(11.5),
-							FontWeight: core.FontWeightSemibold,
-							Color:      a.roles().TextMuted,
-						}
+					Style: core.Style{
+						FontSize:   uiPt(11.5),
+						FontWeight: core.FontWeightSemibold,
+						Color:      theme.ColorTextMuted,
 					},
 				},
 			},
@@ -344,32 +342,27 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 
 		catNodes = append(catNodes,
 			core.View{
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:      core.Pt(1),
-						Height:     core.Pt(uiPt(16)),
-						Margin:     edgesXY(uiPt(2), 0),
-						Background: a.roles().Hairline,
-						FlexShrink: core.NoShrink,
-					}
+				Style: core.Style{
+					Width:      core.Pt(1),
+					Height:     core.Pt(uiPt(16)),
+					Margin:     edgesXY(uiPt(2), 0),
+					Background: theme.ColorHairline,
+					FlexShrink: core.NoShrink,
 				},
 			},
 			skinToneButton(tabCx),
 		)
 
 		categoryBar := core.View{
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					Direction:    core.Row,
-					AlignItems:   core.AlignCenter,
-					Gap:          uiPt(2),
-					Padding:      edgesXY(uiPt(8), uiPt(4)),
-					Height:       core.Pt(uiPt(36)),
-					Borders:      core.Edges{Bottom: 1},
-					BorderColors: core.EdgeColors{Bottom: p.Hairline},
-					FlexShrink:   core.NoShrink,
-				}
+			Style: core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          uiPt(2),
+				Padding:      edgesXY(uiPt(8), uiPt(4)),
+				Height:       core.Pt(uiPt(36)),
+				Borders:      core.Edges{Bottom: 1},
+				BorderColors: core.EdgeColors{Bottom: theme.ColorHairline},
+				FlexShrink:   core.NoShrink,
 			},
 			Children: catNodes,
 		}
@@ -437,11 +430,9 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 							}
 							return em.WithSkinTone(skinTone.Get()).Emoji
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:  uiPt(21),
-								TextAlign: core.TextAlignCenter,
-							}
+						Style: core.Style{
+							FontSize:  uiPt(21),
+							TextAlign: core.TextAlignCenter,
 						},
 					},
 				},
@@ -555,14 +546,11 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					},
 					Then: func(*core.Scope) core.Node {
 						return core.View{
-							StyleFunc: func() core.Style {
-								p := a.roles()
-								return core.Style{
-									Padding:      edgesXY(uiPt(8), uiPt(6)),
-									Borders:      core.Edges{Top: 1},
-									BorderColors: core.EdgeColors{Top: p.Border},
-									FlexShrink:   core.NoShrink,
-								}
+							Style: core.Style{
+								Padding:      edgesXY(uiPt(8), uiPt(6)),
+								Borders:      core.Edges{Top: 1},
+								BorderColors: core.EdgeColors{Top: theme.ColorBorder},
+								FlexShrink:   core.NoShrink,
 							},
 							Children: []core.Node{
 								core.View{
@@ -682,10 +670,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					Failed: a.mediaFailedIcon(uiPt(16)),
 					Placeholder: func(*core.Scope) core.Node {
 						return core.Icon{
-							SVG: lucide.Image(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
-							},
+							SVG:   lucide.Image(),
+							Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 						}
 					},
 				}),
@@ -803,10 +789,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 										Failed: a.mediaFailedIcon(uiPt(16)),
 										Placeholder: func(*core.Scope) core.Node {
 											return core.Icon{
-												SVG: lucide.Image(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
-												},
+												SVG:   lucide.Image(),
+												Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 											}
 										},
 									}),
@@ -831,15 +815,12 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 			})
 		}
 		return core.View{
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					Direction:    core.Row,
-					AlignItems:   core.AlignCenter,
-					Borders:      core.Edges{Bottom: 1},
-					BorderColors: core.EdgeColors{Bottom: p.Hairline},
-					FlexShrink:   core.NoShrink,
-				}
+			Style: core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Borders:      core.Edges{Bottom: 1},
+				BorderColors: core.EdgeColors{Bottom: theme.ColorHairline},
+				FlexShrink:   core.NoShrink,
 			},
 			Children: barChildren,
 		}
@@ -1479,19 +1460,16 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				Children: []core.Node{
 					core.View{
 						OnPress: func(core.PressEvent) {},
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Direction:    core.Row,
-								AlignItems:   core.AlignCenter,
-								Gap:          uiPt(4),
-								Padding:      core.All(uiPt(5)),
-								CornerRadius: uiPt(999),
-								Background:   p.Popover,
-								BorderWidth:  1,
-								BorderColor:  p.Border,
-								Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
-							}
+						Style: core.Style{
+							Direction:    core.Row,
+							AlignItems:   core.AlignCenter,
+							Gap:          uiPt(4),
+							Padding:      core.All(uiPt(5)),
+							CornerRadius: uiPt(999),
+							Background:   theme.ColorPopover,
+							BorderWidth:  1,
+							BorderColor:  theme.ColorBorder,
+							Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: theme.ColorShadow}},
 						},
 						Children: toneButtons,
 					},
@@ -1598,10 +1576,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					},
 					Children: []core.Node{
 						core.Icon{
-							SVG: lucide.Delete(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-							},
+							SVG:   lucide.Delete(),
+							Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 						},
 					},
 				}

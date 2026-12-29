@@ -18,6 +18,8 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) applyCallDevices(cx *core.Scope, fn func(p *config.CallPrefs)) {
@@ -90,9 +92,7 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 				},
 				core.Text{
 					ContentFunc: text,
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(12.5), Color: a.roles().Text, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
-					},
+					Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorText, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 				},
 			},
 		}

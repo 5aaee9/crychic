@@ -20,6 +20,8 @@ import (
 	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/conn"
 	"crychic/internal/matrix/mxerr"
+
+	"crychic/internal/theme"
 )
 
 // serverInfoView holds the server page state. The expanded flags outlive a
@@ -109,9 +111,7 @@ func (a *App) serverInfoPage(cx *core.Scope, v *serverInfoView) core.Node {
 					if errStr := v.err.Get(); errStr != "" {
 						return core.Text{
 							Content: errStr,
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
-							},
+							Style:   core.Style{FontSize: uiPt(13), Color: theme.ColorDanger},
 						}
 					}
 					return core.Show{
@@ -170,10 +170,8 @@ func (a *App) serverFindingsGroup(cx *core.Scope, info *matrix.ServerInfo) core.
 			e := info.Endpoints[i]
 			source := cmp.Or(e.Body, e.Err)
 			suffix = adwRowTrailingIcon(core.Icon{
-				SVG: lucide.ChevronRight(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-				},
+				SVG:   lucide.ChevronRight(),
+				Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 			})
 			onPress = func() { a.openSource(e.Path, source) }
 		}
@@ -343,10 +341,8 @@ func (a *App) serverExpanderRows(cx *core.Scope, title, summary func() string, b
 	}
 	rows := []core.Node{a.adwActionRowFunc(cx, title, summary,
 		adwRowTrailingIcon(core.Icon{
-			SVG: chevron,
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
-			},
+			SVG:   chevron,
+			Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 		}),
 		func() { expanded.Set(!expanded.GetUntracked()) },
 	)}
@@ -372,9 +368,7 @@ func (a *App) serverValueRow(cx *core.Scope, title, value func() string) core.No
 	return a.adwActionRowFunc(cx, title, nil, core.Text{
 		ContentFunc: value,
 		MaxLines:    1,
-		StyleFunc: func() core.Style {
-			return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-		},
+		Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 	}, nil)
 }
 
@@ -573,10 +567,8 @@ func (a *App) serverSupportGroup(cx *core.Scope, support *matrix.ServerSupport) 
 			email := c.Email
 			rows = append(rows, a.adwMonoActionRowFunc(cx, label, func() string { return email },
 				adwRowTrailingIcon(core.Icon{
-					SVG: lucide.Mail(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-					},
+					SVG:   lucide.Mail(),
+					Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 				}),
 				func() { cx.OpenURL("mailto:"+email, nil) },
 			))
@@ -610,10 +602,8 @@ func (a *App) serverEndpointsGroup(cx *core.Scope, endpoints []matrix.ServerEndp
 		func() string { return locales.SettingsServerEndpointCount(cx, count) },
 		nil,
 		adwRowTrailingIcon(core.Icon{
-			SVG: chevron,
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
-			},
+			SVG:   chevron,
+			Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 		}),
 		func() { v.endpointsExpanded.Set(!v.endpointsExpanded.GetUntracked()) },
 	))
@@ -628,10 +618,8 @@ func (a *App) serverEndpointsGroup(cx *core.Scope, endpoints []matrix.ServerEndp
 			var onPress func()
 			if source != "" {
 				suffix = adwRowTrailingIcon(core.Icon{
-					SVG: lucide.ChevronRight(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-					},
+					SVG:   lucide.ChevronRight(),
+					Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 				})
 				onPress = func() { a.openSource(e.Path, source) }
 			}

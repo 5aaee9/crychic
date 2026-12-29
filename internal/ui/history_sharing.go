@@ -9,6 +9,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/theme"
 )
 
 // roomHistorySharing reports whether members invited to roomID later may read
@@ -45,16 +47,12 @@ func (a *App) inviteHistoryHint(roomID func() id.RoomID, text func() string) cor
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVG: lucide.Eye(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-						},
+						SVG:   lucide.Eye(),
+						Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 					},
 					core.Text{
 						ContentFunc: text,
-						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-						},
+						Style:       core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 					},
 				},
 			}

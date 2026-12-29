@@ -11,6 +11,8 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 // sourceListItem is one row of a developer source list. Open is nil for a
@@ -138,9 +140,7 @@ func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialo
 								Then: func(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: loadErr.Get,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
-										},
+										Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorDanger},
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
@@ -151,9 +151,7 @@ func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialo
 											}
 											return ""
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-										},
+										Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 									}
 								},
 							},
@@ -222,10 +220,8 @@ func (a *App) sourceListRow(cx *core.Scope, item func() sourceListItem) core.Nod
 				When: opens,
 				Then: func(cx *core.Scope) core.Node {
 					return core.Icon{
-						SVG: lucide.ChevronRight(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-						},
+						SVG:   lucide.ChevronRight(),
+						Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 					}
 				},
 			},

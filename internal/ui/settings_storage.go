@@ -438,16 +438,12 @@ func (s *settingsState) storageOverviewRow(cx *core.Scope) core.Node {
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: title,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: s.app.roles().Text}
-								},
+								Style:       core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 							},
 							core.Text{
 								TestID:      "storage-summary",
 								ContentFunc: summary,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(12), Color: s.app.roles().TextMuted}
-								},
+								Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 							},
 						},
 					},
@@ -508,15 +504,13 @@ func (s *settingsState) storageUsageBar() core.Node {
 	})
 	return core.View{
 		TestID: "storage-usage-bar",
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Direction:    core.Row,
-				Height:       core.Pt(uiPt(6)),
-				Gap:          uiPt(2),
-				CornerRadius: uiPt(3),
-				Overflow:     core.Hidden,
-				Background:   s.app.roles().Fill,
-			}
+		Style: core.Style{
+			Direction:    core.Row,
+			Height:       core.Pt(uiPt(6)),
+			Gap:          uiPt(2),
+			CornerRadius: uiPt(3),
+			Overflow:     core.Hidden,
+			Background:   theme.ColorFill,
 		},
 		Children: segments,
 	}
@@ -689,9 +683,7 @@ func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return item().name },
 										MaxLines:    1,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: s.app.roles().Text}
-										},
+										Style:       core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 									},
 									core.Text{
 										ContentFunc: func() string {
@@ -699,9 +691,7 @@ func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 											return locales.SettingsStorageUsage(cx, storageSize(u.Bytes), u.Count)
 										},
 										MaxLines: 1,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12), Color: s.app.roles().TextMuted}
-										},
+										Style:    core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 									},
 								},
 							},
@@ -721,17 +711,14 @@ func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 				When: func() bool { return len(rooms.Get()) > 0 },
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
-						StyleFunc: func() core.Style {
-							p := s.app.roles()
-							return core.Style{
-								FlexShrink:   core.Shrink(1),
-								MinHeight:    core.Pt(0),
-								Background:   p.Card,
-								CornerRadius: uiPt(12),
-								BorderWidth:  1,
-								BorderColor:  p.Border,
-								Overflow:     core.Hidden,
-							}
+						Style: core.Style{
+							FlexShrink:   core.Shrink(1),
+							MinHeight:    core.Pt(0),
+							Background:   theme.ColorCard,
+							CornerRadius: uiPt(12),
+							BorderWidth:  1,
+							BorderColor:  theme.ColorBorder,
+							Overflow:     core.Hidden,
 						},
 						Children: []core.Node{list},
 					}
@@ -848,16 +835,12 @@ func (s *settingsState) historyOverviewRow(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: title,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: s.app.roles().Text}
-						},
+						Style:       core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 					},
 					core.Text{
 						TestID:      "storage-history-summary",
 						ContentFunc: summary,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(12), Color: s.app.roles().TextMuted}
-						},
+						Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 					},
 				},
 			},
@@ -1010,9 +993,7 @@ func (s *settingsState) storageHistoryChatsPage(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return item().name },
 										MaxLines:    1,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: s.app.roles().Text}
-										},
+										Style:       core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 									},
 									core.Text{
 										ContentFunc: func() string {
@@ -1020,9 +1001,7 @@ func (s *settingsState) storageHistoryChatsPage(cx *core.Scope) core.Node {
 											return locales.SettingsStorageHistoryUsage(cx, storageSize(u.Bytes), u.Count)
 										},
 										MaxLines: 1,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12), Color: s.app.roles().TextMuted}
-										},
+										Style:    core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 									},
 								},
 							},
@@ -1042,17 +1021,14 @@ func (s *settingsState) storageHistoryChatsPage(cx *core.Scope) core.Node {
 				When: func() bool { return len(rooms.Get()) > 0 },
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
-						StyleFunc: func() core.Style {
-							p := s.app.roles()
-							return core.Style{
-								FlexShrink:   core.Shrink(1),
-								MinHeight:    core.Pt(0),
-								Background:   p.Card,
-								CornerRadius: uiPt(12),
-								BorderWidth:  1,
-								BorderColor:  p.Border,
-								Overflow:     core.Hidden,
-							}
+						Style: core.Style{
+							FlexShrink:   core.Shrink(1),
+							MinHeight:    core.Pt(0),
+							Background:   theme.ColorCard,
+							CornerRadius: uiPt(12),
+							BorderWidth:  1,
+							BorderColor:  theme.ColorBorder,
+							Overflow:     core.Hidden,
 						},
 						Children: []core.Node{list},
 					}
@@ -1132,18 +1108,14 @@ func (a *App) clearHistoryConfirmDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.SettingsStorageHistoryClearConfirmBody(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().Text}
-						},
+						Style:       core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
 					},
 					core.View{
 						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: errText.Get,
-								StyleFunc: func() core.Style {
-									return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)}
-								},
+								Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
 							},
 						},
 					},

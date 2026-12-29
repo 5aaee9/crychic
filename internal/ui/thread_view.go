@@ -18,6 +18,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // openThread shows the thread at root in roomID: in the right sidebar on wide
@@ -191,13 +193,11 @@ func (a *App) threadPageOpen() bool {
 // that leads back to it.
 func (a *App) threadPage(cx *core.Scope) core.Node {
 	return core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{
-				FlexGrow:   1,
-				MinWidth:   core.Pt(0),
-				Direction:  core.Column,
-				Background: a.roles().View,
-			}
+		Style: core.Style{
+			FlexGrow:   1,
+			MinWidth:   core.Pt(0),
+			Direction:  core.Column,
+			Background: theme.ColorView,
 		},
 		Children: []core.Node{
 			core.View{

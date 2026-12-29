@@ -15,6 +15,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+
+	"crychic/internal/theme"
 )
 
 const recoveryKeyFileName = "recovery-key.txt"
@@ -280,16 +282,13 @@ func (a *App) recoveryKeyView(cx *core.Scope, key string, copyKey, saveKey func(
 		Children: []core.Node{
 			core.View{
 				TestID: "recovery-key",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Background:   p.Card,
-						CornerRadius: uiPt(12),
-						BorderWidth:  1,
-						BorderColor:  p.Border,
-						Padding:      core.All(uiPt(14)),
-						AlignItems:   core.AlignCenter,
-					}
+				Style: core.Style{
+					Background:   theme.ColorCard,
+					CornerRadius: uiPt(12),
+					BorderWidth:  1,
+					BorderColor:  theme.ColorBorder,
+					Padding:      core.All(uiPt(14)),
+					AlignItems:   core.AlignCenter,
 				},
 				Children: []core.Node{
 					core.Text{

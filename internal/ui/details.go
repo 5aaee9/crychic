@@ -22,6 +22,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) openDetails(cx *core.Scope, roomID id.RoomID) {
@@ -500,9 +502,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return locales.DetailsUnavailable(cx) },
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted}
-								},
+								Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextMuted},
 							},
 						},
 					}
@@ -722,9 +722,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								}
 								return locales.DetailsRoomUpgraded(cx)
 							},
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(13), Color: a.roles().Text}
-							},
+							Style: core.Style{FontSize: uiPt(13), Color: theme.ColorText},
 						},
 					}
 					if d.TombstoneReplacement != "" {
@@ -736,17 +734,14 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						}))
 					}
 					sections = append(sections, core.View{
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								Padding:      edgesXY(uiPt(12), uiPt(10)),
-								CornerRadius: uiPt(10),
-								Background:   p.Card,
-								BorderWidth:  1,
-								BorderColor:  p.Warning,
-								Gap:          uiPt(8),
-								AlignItems:   core.AlignStart,
-							}
+						Style: core.Style{
+							Padding:      edgesXY(uiPt(12), uiPt(10)),
+							CornerRadius: uiPt(10),
+							Background:   theme.ColorCard,
+							BorderWidth:  1,
+							BorderColor:  theme.ColorWarning,
+							Gap:          uiPt(8),
+							AlignItems:   core.AlignStart,
 						},
 						Children: tombChildren,
 					})
@@ -757,14 +752,12 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					pred := d.Predecessor
 					via := slices.Clone(d.PredecessorVia)
 					sections = append(sections, core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Padding:      edgesXY(uiPt(12), uiPt(10)),
-								CornerRadius: uiPt(10),
-								Background:   a.roles().Card,
-								Gap:          uiPt(8),
-								AlignItems:   core.AlignStart,
-							}
+						Style: core.Style{
+							Padding:      edgesXY(uiPt(12), uiPt(10)),
+							CornerRadius: uiPt(10),
+							Background:   theme.ColorCard,
+							Gap:          uiPt(8),
+							AlignItems:   core.AlignStart,
 						},
 						Children: []core.Node{
 							core.Text{
@@ -839,13 +832,11 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					}
 					if item.isPrimary {
 						labelNodes = append(labelNodes, core.View{
-							StyleFunc: func() core.Style {
-								return core.Style{
-									Padding:      edgesXY(uiPt(6), 1),
-									CornerRadius: uiPt(999),
-									Background:   a.roles().Active,
-									FlexShrink:   core.NoShrink,
-								}
+							Style: core.Style{
+								Padding:      edgesXY(uiPt(6), 1),
+								CornerRadius: uiPt(999),
+								Background:   theme.ColorActive,
+								FlexShrink:   core.NoShrink,
 							},
 							Children: []core.Node{
 								core.Text{
@@ -1078,8 +1069,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							request := imagePackImportRequest{target: matrix.ImagePackImportTarget{RoomID: roomID}, roomName: d.Name}
 							indicator := a.imagePackUploadIndicator(cx, request.target, func(*core.Scope) core.Node {
 								return adwRowTrailingIcon(core.Icon{
-									SVG:       lucide.Upload(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary} },
+									SVG:   lucide.Upload(),
+									Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 								})
 							})
 							packRows = append(packRows, a.adwActionRowFunc(cx, importLabel, nil, indicator, func() { a.pickImagePackImport(cx, request) }))
@@ -1122,10 +1113,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 										Failed: a.mediaFailedIcon(uiPt(18)),
 										Placeholder: func(*core.Scope) core.Node {
 											return core.Icon{
-												SVG: lucide.Sticker(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(18), Color: a.roles().TextMuted}
-												},
+												SVG:   lucide.Sticker(),
+												Style: core.Style{FontSize: uiPt(18), Color: theme.ColorTextMuted},
 											}
 										},
 									}),
@@ -1299,10 +1288,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						func() string { return reportRoomLabel(cx, isSpace) },
 						nil,
 						adwRowTrailingIcon(core.Icon{
-							SVG: lucide.Flag(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
-							},
+							SVG:   lucide.Flag(),
+							Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 						}),
 						func() { a.openReportRoom(roomID, isSpace) },
 					)))

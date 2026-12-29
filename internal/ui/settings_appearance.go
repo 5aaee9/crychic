@@ -17,6 +17,8 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
@@ -103,19 +105,16 @@ func (s *settingsState) interfaceScaleSection(cx *core.Scope) core.Node {
 	title := func() string { return locales.SettingsInterfaceScale(cx) }
 	value := func() string { return label(a.interfaceScalePct()) }
 	trigger := core.View{
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifySpaceBetween,
-				Width:          core.Pct(100),
-				MinHeight:      core.Pt(uiPt(48)),
-				Padding:        edgesXY(uiPt(14), uiPt(10)),
-				Gap:            uiPt(12),
-				Hover:          &core.Style{Background: p.Hover},
-				Active:         &core.Style{Background: p.Active},
-			}
+		Style: core.Style{
+			Direction:      core.Row,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifySpaceBetween,
+			Width:          core.Pct(100),
+			MinHeight:      core.Pt(uiPt(48)),
+			Padding:        edgesXY(uiPt(14), uiPt(10)),
+			Gap:            uiPt(12),
+			Hover:          &core.Style{Background: theme.ColorHover},
+			Active:         &core.Style{Background: theme.ColorActive},
 		},
 		Children: []core.Node{
 			core.Text{
@@ -154,19 +153,16 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 		langItems = append(langItems, langItem(lang))
 	}
 	langTrigger := core.View{
-		StyleFunc: func() core.Style {
-			p := s.app.roles()
-			return core.Style{
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifySpaceBetween,
-				Width:          core.Pct(100),
-				MinHeight:      core.Pt(uiPt(48)),
-				Padding:        edgesXY(uiPt(14), uiPt(10)),
-				Gap:            uiPt(12),
-				Hover:          &core.Style{Background: p.Hover},
-				Active:         &core.Style{Background: p.Active},
-			}
+		Style: core.Style{
+			Direction:      core.Row,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifySpaceBetween,
+			Width:          core.Pct(100),
+			MinHeight:      core.Pt(uiPt(48)),
+			Padding:        edgesXY(uiPt(14), uiPt(10)),
+			Gap:            uiPt(12),
+			Hover:          &core.Style{Background: theme.ColorHover},
+			Active:         &core.Style{Background: theme.ColorActive},
 		},
 		Children: []core.Node{
 			core.Text{
@@ -261,8 +257,8 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 						func() string { return locales.TranslationTitle(cx) },
 						func() string { return s.translationSummary(cx) },
 						adwRowTrailingIcon(core.Icon{
-							SVG:       lucide.ChevronRight(),
-							StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary} },
+							SVG:   lucide.ChevronRight(),
+							Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 						}),
 						func() { s.pushSubpage("translation") },
 					),
@@ -274,8 +270,8 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 						func() string { return locales.TranscriptionTitle(cx) },
 						func() string { return s.transcriptionSummary(cx) },
 						adwRowTrailingIcon(core.Icon{
-							SVG:       lucide.ChevronRight(),
-							StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary} },
+							SVG:   lucide.ChevronRight(),
+							Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 						}),
 						func() { s.pushSubpage("transcription") },
 					),
@@ -509,12 +505,8 @@ func (s *settingsState) chatSliderRow(
 		Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(8))},
 		Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)}, Children: []core.Node{
-				core.Text{ContentFunc: title, StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-				}},
-				core.Text{ContentFunc: func() string { return format(float64(value())) }, StyleFunc: func() core.Style {
-					return core.Style{MinWidth: core.Pt(uiPt(44)), TextAlign: core.TextAlignRight, FontSize: uiPt(13.5), FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary}
-				}},
+				core.Text{ContentFunc: title, Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: theme.ColorText}},
+				core.Text{ContentFunc: func() string { return format(float64(value())) }, Style: core.Style{MinWidth: core.Pt(uiPt(44)), TextAlign: core.TextAlignRight, FontSize: uiPt(13.5), FontVariant: core.FontTabularNums, Color: theme.ColorTextSecondary}},
 				reset,
 			}},
 			nsui.Slider{

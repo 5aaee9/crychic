@@ -13,6 +13,8 @@ import (
 
 	"crychic"
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 // updateChannels are the updater channels in order of stability; "" is the
@@ -205,10 +207,8 @@ func (s *settingsState) updateChannelGroup(cx *core.Scope) core.Node {
 								Then: func(cx *core.Scope) core.Node { return a.adwChevronIcon() },
 								Else: func(cx *core.Scope) core.Node {
 									return adwRowTrailingIcon(core.Icon{
-										SVG: lucide.RotateCw(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-										},
+										SVG:   lucide.RotateCw(),
+										Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 									})
 								},
 							}

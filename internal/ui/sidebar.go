@@ -22,6 +22,8 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) roomSidebar(cx *core.Scope) core.Node {
@@ -162,12 +164,10 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 								ContentFunc:           spaceName,
 								MaxLines:              1,
 								MaxFontSizeMultiplier: chromeMaxFontScale,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontSize:   uiPt(14.5),
-										FontWeight: core.FontWeightBold,
-										Color:      a.roles().Text,
-									}
+								Style: core.Style{
+									FontSize:   uiPt(14.5),
+									FontWeight: core.FontWeightBold,
+									Color:      theme.ColorText,
 								},
 							},
 							// Single-pane layouts hide the chat pane that shows
@@ -183,9 +183,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 											return locales.RoomListSyncing(cx)
 										},
 										MaxLines: 1,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(11.5), Color: a.roles().TextSecondary}
-										},
+										Style:    core.Style{FontSize: uiPt(11.5), Color: theme.ColorTextSecondary},
 									}
 								},
 							},
@@ -377,9 +375,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 																					nsui.Spinner{Size: uiPt(13), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().TextMuted }},
 																					core.Text{
 																						ContentFunc: func() string { return locales.ModalLoading(cx) },
-																						StyleFunc: func() core.Style {
-																							return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextSubtle}
-																						},
+																						Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextSubtle},
 																					},
 																				},
 																			}
@@ -387,12 +383,10 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 																		Else: func(cx *core.Scope) core.Node {
 																			return core.Text{
 																				ContentFunc: func() string { return locales.SidebarNotJoinedEmpty(cx) },
-																				StyleFunc: func() core.Style {
-																					return core.Style{
-																						Padding:  edgesXY(uiPt(10), uiPt(6)),
-																						FontSize: uiPt(12.5),
-																						Color:    a.roles().TextSubtle,
-																					}
+																				Style: core.Style{
+																					Padding:  edgesXY(uiPt(10), uiPt(6)),
+																					FontSize: uiPt(12.5),
+																					Color:    theme.ColorTextSubtle,
 																				},
 																			}
 																		},
@@ -841,16 +835,13 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 func (a *App) sidebarMenuTrigger(svg func() *core.SVG, label func() string) core.Node {
 	return core.View{
 		Tooltip: a.tooltipFunc(label),
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Width:          core.Pt(uiPt(32)),
-				Height:         core.Pt(uiPt(32)),
-				CornerRadius:   uiPt(7),
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Hover:          &core.Style{Background: p.Hover},
-			}
+		Style: core.Style{
+			Width:          core.Pt(uiPt(32)),
+			Height:         core.Pt(uiPt(32)),
+			CornerRadius:   uiPt(7),
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Hover:          &core.Style{Background: theme.ColorHover},
 		},
 		Children: []core.Node{
 			core.Icon{
@@ -1014,15 +1005,13 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 			core.Text{
 				ContentFunc: func() string { return item().Name },
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FlexGrow:   1,
-						FlexShrink: core.Shrink(1),
-						MinWidth:   core.Pt(0),
-						FontSize:   uiPt(13),
-						FontWeight: core.FontWeightMedium,
-						Color:      a.roles().TextSecondary,
-					}
+				Style: core.Style{
+					FlexGrow:   1,
+					FlexShrink: core.Shrink(1),
+					MinWidth:   core.Pt(0),
+					FontSize:   uiPt(13),
+					FontWeight: core.FontWeightMedium,
+					Color:      theme.ColorTextSecondary,
 				},
 			},
 		},
@@ -1072,7 +1061,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 func (a *App) policyRoomBadge(visible func() bool) core.Node {
 	return core.Show{When: visible, Then: func(cx *core.Scope) core.Node {
 		label := func() string { return locales.SidebarPolicyRoom(cx) }
-		return core.View{LabelFunc: label, Tooltip: a.tooltipFunc(label), Children: []core.Node{core.Icon{SVG: lucide.Shield(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().TextSecondary} }}}}
+		return core.View{LabelFunc: label, Tooltip: a.tooltipFunc(label), Children: []core.Node{core.Icon{SVG: lucide.Shield(), Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextSecondary}}}}
 	}}
 }
 
@@ -1206,12 +1195,10 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 									return core.Text{
 										ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().SortingTimestamp) },
 										MaxLines:    1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FlexShrink: core.NoShrink,
-												FontSize:   uiPt(11),
-												Color:      a.roles().TextSubtle,
-											}
+										Style: core.Style{
+											FlexShrink: core.NoShrink,
+											FontSize:   uiPt(11),
+											Color:      theme.ColorTextSubtle,
 										},
 									}
 								},
@@ -1301,12 +1288,10 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 															return core.Icon{
 																TestID: "room-mention-icon",
 																SVG:    lucide.AtSign(),
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize:   uiPt(15),
-																		Color:      a.roles().Accent,
-																		FlexShrink: core.NoShrink,
-																	}
+																Style: core.Style{
+																	FontSize:   uiPt(15),
+																	Color:      theme.ColorAccent,
+																	FlexShrink: core.NoShrink,
 																},
 															}
 														},
@@ -1369,14 +1354,12 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 												When: func() bool { return item().MarkedUnread },
 												Then: func(*core.Scope) core.Node {
 													return core.View{
-														StyleFunc: func() core.Style {
-															return core.Style{
-																Width:        core.Pt(uiPt(8)),
-																Height:       core.Pt(uiPt(8)),
-																CornerRadius: uiPt(999),
-																Background:   a.roles().Accent,
-																FlexShrink:   core.NoShrink,
-															}
+														Style: core.Style{
+															Width:        core.Pt(uiPt(8)),
+															Height:       core.Pt(uiPt(8)),
+															CornerRadius: uiPt(999),
+															Background:   theme.ColorAccent,
+															FlexShrink:   core.NoShrink,
 														},
 													}
 												},
@@ -1386,13 +1369,11 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 														Then: func(*core.Scope) core.Node {
 															return core.Icon{
 																SVG: lucide.BellOff(),
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize:   uiPt(12.5),
-																		Color:      a.roles().TextSubtle,
-																		Opacity:    core.Alpha(0.6),
-																		FlexShrink: core.NoShrink,
-																	}
+																Style: core.Style{
+																	FontSize:   uiPt(12.5),
+																	Color:      theme.ColorTextSubtle,
+																	Opacity:    core.Alpha(0.6),
+																	FlexShrink: core.NoShrink,
 																},
 															}
 														},
@@ -1665,20 +1646,17 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 								},
 								Then: func(cx *core.Scope) core.Node {
 									return withTestID(core.View{
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											return core.Style{
-												Position:      core.Absolute,
-												Top:           core.Pt(uiPt(4)),
-												Right:         core.Pt(uiPt(4)),
-												Width:         core.Pt(uiPt(8)),
-												Height:        core.Pt(uiPt(8)),
-												CornerRadius:  uiPt(4),
-												Background:    p.Accent,
-												BorderWidth:   uiPt(1.5),
-												BorderColor:   p.Rail,
-												PointerEvents: core.PointerEventsNone,
-											}
+										Style: core.Style{
+											Position:      core.Absolute,
+											Top:           core.Pt(uiPt(4)),
+											Right:         core.Pt(uiPt(4)),
+											Width:         core.Pt(uiPt(8)),
+											Height:        core.Pt(uiPt(8)),
+											CornerRadius:  uiPt(4),
+											Background:    theme.ColorAccent,
+											BorderWidth:   uiPt(1.5),
+											BorderColor:   theme.ColorRail,
+											PointerEvents: core.PointerEventsNone,
 										},
 									}, "sidebar-update-badge")
 								},

@@ -11,6 +11,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/mxrich"
+
+	"crychic/internal/theme"
 )
 
 type richSuggestMatch struct {
@@ -326,13 +328,11 @@ func (a *App) composerRichSuggest(
 															core.Text{
 																ContentFunc: func() string { return itemFn().Label },
 																MaxLines:    1,
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize:   uiPt(13),
-																		FontWeight: core.FontWeightSemibold,
-																		Color:      a.roles().Text,
-																		FlexShrink: core.NoShrink,
-																	}
+																Style: core.Style{
+																	FontSize:   uiPt(13),
+																	FontWeight: core.FontWeightSemibold,
+																	Color:      theme.ColorText,
+																	FlexShrink: core.NoShrink,
 																},
 															},
 															core.Show{
@@ -341,13 +341,11 @@ func (a *App) composerRichSuggest(
 																	return core.Text{
 																		ContentFunc: func() string { return itemFn().Usage },
 																		MaxLines:    1,
-																		StyleFunc: func() core.Style {
-																			return core.Style{
-																				FontSize:   uiPt(12),
-																				Color:      a.roles().TextMuted,
-																				FlexShrink: core.Shrink(1),
-																				MinWidth:   core.Pt(0),
-																			}
+																		Style: core.Style{
+																			FontSize:   uiPt(12),
+																			Color:      theme.ColorTextMuted,
+																			FlexShrink: core.Shrink(1),
+																			MinWidth:   core.Pt(0),
 																		},
 																	}
 																},
@@ -360,11 +358,9 @@ func (a *App) composerRichSuggest(
 															return core.Text{
 																ContentFunc: func() string { return itemFn().Description },
 																MaxLines:    1,
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize: uiPt(11.5),
-																		Color:    a.roles().TextSubtle,
-																	}
+																Style: core.Style{
+																	FontSize: uiPt(11.5),
+																	Color:    theme.ColorTextSubtle,
 																},
 															}
 														},

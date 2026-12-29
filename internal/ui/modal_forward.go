@@ -164,10 +164,8 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						StyleFunc: a.roomPickerPreviewCardStyle,
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.Palette(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
-								},
+								SVG:   lucide.Palette(),
+								Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
 							},
 							core.View{
 								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
@@ -176,17 +174,13 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 										ContentFunc:   func() string { return file().Subtitle },
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-										},
+										Style:         core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 									},
 									core.Text{
 										ContentFunc:   func() string { return file().Name },
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
-										},
+										Style:         core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 									},
 								},
 							},

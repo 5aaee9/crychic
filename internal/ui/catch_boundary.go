@@ -9,6 +9,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 func (a *App) catchBoundary(name string, key func() any, build func(*core.Scope) core.Node) core.Node {
@@ -36,9 +38,7 @@ func (a *App) catchBoundary(name string, key func() any, build func(*core.Scope)
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.CommonUnavailable(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{Color: a.roles().TextSecondary, FontSize: uiPt(13)}
-						},
+						Style:       core.Style{Color: theme.ColorTextSecondary, FontSize: uiPt(13)},
 					},
 					a.adwCompactButton(cx, func() string { return locales.CommonRetry(cx) }, adwButtonRegular, reset),
 				},

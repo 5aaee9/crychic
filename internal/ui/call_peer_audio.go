@@ -16,6 +16,8 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 const maxPeerVolume = 2
@@ -90,12 +92,8 @@ func (a *App) callPeerAudioMenu(cx *core.Scope, user func() id.UserID, own bool,
 			Style: core.Style{Padding: edgesXY(uiPt(10), uiPt(6)), Gap: uiPt(4), MinWidth: core.Pt(uiPt(220))},
 			Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter}, Children: []core.Node{
-					core.Text{ContentFunc: func() string { return locales.CallPeerVolume(cx) }, StyleFunc: func() core.Style {
-						return core.Style{FlexGrow: 1, FontSize: uiPt(13), Color: a.roles().Text}
-					}},
-					core.Text{ContentFunc: func() string { return percent(float64(audio().Volume) * 100) }, StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(13), FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary}
-					}},
+					core.Text{ContentFunc: func() string { return locales.CallPeerVolume(cx) }, Style: core.Style{FlexGrow: 1, FontSize: uiPt(13), Color: theme.ColorText}},
+					core.Text{ContentFunc: func() string { return percent(float64(audio().Volume) * 100) }, Style: core.Style{FontSize: uiPt(13), FontVariant: core.FontTabularNums, Color: theme.ColorTextSecondary}},
 				}},
 				nsui.Slider{
 					TestID:    "call-peer-volume",
@@ -127,9 +125,7 @@ func (a *App) callPeerMutedIcon(cx *core.Scope, user func() id.UserID, size core
 			return core.Icon{
 				SVG:       lucide.VolumeX(),
 				LabelFunc: func() string { return locales.CallPeerMuted(cx) },
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: size, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-				},
+				Style:     core.Style{FontSize: size, Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 			}
 		},
 	}
@@ -164,9 +160,7 @@ func (a *App) callReceiveHealthIcon(cx *core.Scope, memberID func() string, size
 					core.Icon{
 						SVG:       lucide.TriangleAlert(),
 						LabelFunc: text,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: size, Color: a.roles().Warning}
-						},
+						Style:     core.Style{FontSize: size, Color: theme.ColorWarning},
 					},
 				},
 			}

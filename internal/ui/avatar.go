@@ -11,6 +11,8 @@ import (
 
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // avatarMediaRef names mxc at one size for every avatar, so each is fetched,
@@ -74,12 +76,10 @@ func (a *App) adwAvatarForService(
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: abbr,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Color:      a.roles().OnIdentity,
-										FontSize:   fontSize,
-										FontWeight: core.FontWeightBold,
-									}
+								Style: core.Style{
+									Color:      theme.ColorOnIdentity,
+									FontSize:   fontSize,
+									FontWeight: core.FontWeightBold,
 								},
 							},
 						},

@@ -381,15 +381,13 @@ func (s *settingsState) memoryBreakdownBar(mon *memoryMonitor) core.Node {
 	}
 	return core.View{
 		TestID: "dev-memory-bar",
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Direction:    core.Row,
-				Height:       core.Pt(uiPt(6)),
-				Gap:          uiPt(2),
-				CornerRadius: uiPt(3),
-				Overflow:     core.Hidden,
-				Background:   s.app.roles().Fill,
-			}
+		Style: core.Style{
+			Direction:    core.Row,
+			Height:       core.Pt(uiPt(6)),
+			Gap:          uiPt(2),
+			CornerRadius: uiPt(3),
+			Overflow:     core.Hidden,
+			Background:   theme.ColorFill,
 		},
 		Children: segments,
 	}

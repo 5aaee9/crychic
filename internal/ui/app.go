@@ -1208,15 +1208,12 @@ func (a *App) Root(cx *core.Scope) core.Node {
 				a.noteInput()
 			}
 		},
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				FlexGrow:   1,
-				Width:      core.Pct(100),
-				Height:     core.Pct(100),
-				Overflow:   core.Hidden,
-				Background: p.View,
-			}
+		Style: core.Style{
+			FlexGrow:   1,
+			Width:      core.Pct(100),
+			Height:     core.Pct(100),
+			Overflow:   core.Hidden,
+			Background: theme.ColorView,
 		},
 		Children: []core.Node{
 			// Root application surface (1:1 pixel coordinates for crisp Pango
@@ -1851,18 +1848,15 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 		Children: []core.Node{
 			// Unified 48pt sidebar header aligned with the chat header
 			core.View{
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Height:         core.Pt(uiPt(48)),
-						FlexShrink:     core.NoShrink,
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifySpaceBetween,
-						Padding:        core.Edges{Left: uiPt(16), Right: uiPt(8)},
-						Borders:        core.Edges{Bottom: 1},
-						BorderColor:    p.Hairline,
-					}
+				Style: core.Style{
+					Height:         core.Pt(uiPt(48)),
+					FlexShrink:     core.NoShrink,
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					Padding:        core.Edges{Left: uiPt(16), Right: uiPt(8)},
+					Borders:        core.Edges{Bottom: 1},
+					BorderColor:    theme.ColorHairline,
 				},
 				Children: []core.Node{
 					core.Text{
@@ -1968,24 +1962,21 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 		pill := func(pointer core.PointerEvents, padding core.Edges, children []core.Node) core.Node {
 			return core.View{
 				InertFunc: func() bool { return !cx.Present() },
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						MaxWidth:    core.Pct(100),
-						Background:  p.Popover,
-						BorderWidth: 1,
-						BorderColor: p.Border,
-						// Round ends on one line, and corners that clear the text
-						// on more.
-						CornerRadius:  uiPt(24),
-						Padding:       padding,
-						Direction:     core.Row,
-						AlignItems:    core.AlignCenter,
-						Gap:           uiPt(12),
-						PointerEvents: pointer,
-						Shadows:       []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-						Animated:      animated,
-					}
+				Style: core.Style{
+					MaxWidth:    core.Pct(100),
+					Background:  theme.ColorPopover,
+					BorderWidth: 1,
+					BorderColor: theme.ColorBorder,
+					// Round ends on one line, and corners that clear the text
+					// on more.
+					CornerRadius:  uiPt(24),
+					Padding:       padding,
+					Direction:     core.Row,
+					AlignItems:    core.AlignCenter,
+					Gap:           uiPt(12),
+					PointerEvents: pointer,
+					Shadows:       []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: theme.ColorShadow}},
+					Animated:      animated,
 				},
 				Children: children,
 			}
@@ -2015,14 +2006,11 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 							children := []core.Node{
 								core.Text{
 									ContentFunc: shownText,
-									StyleFunc: func() core.Style {
-										p := a.roles()
-										return core.Style{
-											FlexShrink: core.Shrink(1),
-											Color:      p.Text,
-											FontSize:   uiPt(13),
-											FontWeight: core.FontWeightMedium,
-										}
+									Style: core.Style{
+										FlexShrink: core.Shrink(1),
+										Color:      theme.ColorText,
+										FontSize:   uiPt(13),
+										FontWeight: core.FontWeightMedium,
 									},
 								},
 							}

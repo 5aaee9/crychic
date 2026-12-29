@@ -12,6 +12,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+
+	"crychic/internal/theme"
 )
 
 // emoteCandidateLabels names each candidate by its pack, adding the pack's
@@ -66,16 +68,13 @@ func (a *App) composerEmoteChoiceBar(cx *core.Scope, cs *composerState) core.Nod
 			}, nil)
 			return core.View{
 				TestID: "composer-emote-choice",
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:   core.Column,
-						Gap:         uiPt(6),
-						Padding:     edgesXY(uiPt(12), uiPt(7)),
-						Background:  p.Sidebar,
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: p.Hairline,
-					}
+				Style: core.Style{
+					Direction:   core.Column,
+					Gap:         uiPt(6),
+					Padding:     edgesXY(uiPt(12), uiPt(7)),
+					Background:  theme.ColorSidebar,
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: theme.ColorHairline,
 				},
 				Children: []core.Node{
 					core.View{
@@ -214,18 +213,15 @@ func (a *App) emoteChoiceButton(cx *core.Scope, cs *composerState, itemAt func()
 		Role:      core.RoleButton,
 		TestID:    "composer-emote-choice-option",
 		OnPress:   func(core.PressEvent) { a.chooseEmote(cx, cs, itemAt().cand) },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(6),
-				Padding:      edgesXY(uiPt(8), uiPt(4)),
-				CornerRadius: uiPt(7),
-				MinWidth:     core.Pt(0),
-				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: p.Hover},
-			}
+		Style: core.Style{
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Gap:          uiPt(6),
+			Padding:      edgesXY(uiPt(8), uiPt(4)),
+			CornerRadius: uiPt(7),
+			MinWidth:     core.Pt(0),
+			Cursor:       core.CursorPointer,
+			Hover:        &core.Style{Background: theme.ColorHover},
 		},
 		Children: []core.Node{
 			core.Show{

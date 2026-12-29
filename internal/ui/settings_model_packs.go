@@ -17,6 +17,8 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 type modelPackStatus int
@@ -461,9 +463,7 @@ func (a *App) modelPackListGroup(cx *core.Scope, cfg modelPackList) core.Node {
 											}
 											return lucide.ChevronDown()
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-										},
+										Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 									}),
 									func() {
 										next := !showAllSig.GetUntracked()

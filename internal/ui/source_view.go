@@ -8,6 +8,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 // sourceDoc is raw protocol data shown in the source dialog.
@@ -67,15 +69,12 @@ func (a *App) sourceDialog(cx *core.Scope) core.Node {
 // that scrolls sideways instead of wrapping long lines.
 func (a *App) jsonSourceBlock(content func() string) core.Node {
 	return core.View{
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				CornerRadius: uiPt(10),
-				Background:   p.Card,
-				BorderWidth:  1,
-				BorderColor:  p.Border,
-				Overflow:     core.Hidden,
-			}
+		Style: core.Style{
+			CornerRadius: uiPt(10),
+			Background:   theme.ColorCard,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorBorder,
+			Overflow:     core.Hidden,
 		},
 		Children: []core.Node{
 			core.Scroll{

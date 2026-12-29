@@ -10,6 +10,8 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -53,12 +55,10 @@ func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID st
 				core.Text{
 					ContentFunc: label,
 					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize:   uiPt(13.5),
-							FontWeight: core.FontWeightMedium,
-							Color:      a.roles().Text,
-						}
+					Style: core.Style{
+						FontSize:   uiPt(13.5),
+						FontWeight: core.FontWeightMedium,
+						Color:      theme.ColorText,
 					},
 				},
 			},
@@ -69,19 +69,16 @@ func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID st
 			TestID:  testID + "-cancel",
 			Role:    core.RoleButton,
 			OnPress: func(core.PressEvent) { onCancel() },
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					Height:         core.Pt(uiPt(28)),
-					Padding:        edgesXY(uiPt(14), 0),
-					CornerRadius:   uiPt(7),
-					Background:     p.Fill,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.FillStrong},
-					Active:         &core.Style{Background: p.FillStronger},
-				}
+			Style: core.Style{
+				Height:         core.Pt(uiPt(28)),
+				Padding:        edgesXY(uiPt(14), 0),
+				CornerRadius:   uiPt(7),
+				Background:     theme.ColorFill,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: theme.ColorFillStrong},
+				Active:         &core.Style{Background: theme.ColorFillStronger},
 			},
 			Children: []core.Node{
 				core.Text{
@@ -103,21 +100,18 @@ func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID st
 		TestID: testID,
 		// Swallow presses inside the card so only outside presses cancel.
 		OnPress: func(core.PressEvent) {},
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Direction:    core.Column,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(10),
-				Padding:      edgesXY(uiPt(16), uiPt(12)),
-				CornerRadius: uiPt(10),
-				BorderCurve:  core.BorderCurveContinuous,
-				Background:   p.Popover,
-				BorderWidth:  1,
-				BorderColor:  p.Border,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow}},
-				Animated:     anim,
-			}
+		Style: core.Style{
+			Direction:    core.Column,
+			AlignItems:   core.AlignCenter,
+			Gap:          uiPt(10),
+			Padding:      edgesXY(uiPt(16), uiPt(12)),
+			CornerRadius: uiPt(10),
+			BorderCurve:  core.BorderCurveContinuous,
+			Background:   theme.ColorPopover,
+			BorderWidth:  1,
+			BorderColor:  theme.ColorBorder,
+			Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: theme.ColorShadow}},
+			Animated:     anim,
 		},
 		Children: cardChildren,
 	}

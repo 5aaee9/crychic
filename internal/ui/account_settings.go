@@ -1164,14 +1164,12 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 								ContentFunc:           func() string { return locales.SidebarAccountSettings(cx) },
 								MaxLines:              1,
 								MaxFontSizeMultiplier: chromeMaxFontScale,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FlexGrow:   1,
-										MinWidth:   core.Pt(0),
-										FontSize:   uiPt(15),
-										FontWeight: core.FontWeightBold,
-										Color:      s.app.roles().Text,
-									}
+								Style: core.Style{
+									FlexGrow:   1,
+									MinWidth:   core.Pt(0),
+									FontSize:   uiPt(15),
+									FontWeight: core.FontWeightBold,
+									Color:      theme.ColorText,
 								},
 							},
 						},
@@ -1303,10 +1301,8 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 								When: mobile,
 								Then: func(cx *core.Scope) core.Node {
 									return core.Icon{
-										SVG: lucide.ChevronRight(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(17), Color: s.app.roles().TextSubtle, FlexShrink: core.NoShrink}
-										},
+										SVG:   lucide.ChevronRight(),
+										Style: core.Style{FontSize: uiPt(17), Color: theme.ColorTextSubtle, FlexShrink: core.NoShrink},
 									}
 								},
 							},
@@ -1374,16 +1370,14 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 	}
 	settingsAnchorsKey.Provide(cx, &settingsAnchors{reveal: s.app.settingsReveal, flash: s.flash})
 	return core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{
-				FlexGrow:   1,
-				FlexShrink: core.Shrink(1),
-				FlexBasis:  core.Pt(0),
-				MinWidth:   core.Pt(0),
-				MinHeight:  core.Pt(0),
-				Direction:  core.Column,
-				Background: s.app.roles().View,
-			}
+		Style: core.Style{
+			FlexGrow:   1,
+			FlexShrink: core.Shrink(1),
+			FlexBasis:  core.Pt(0),
+			MinWidth:   core.Pt(0),
+			MinHeight:  core.Pt(0),
+			Direction:  core.Column,
+			Background: theme.ColorView,
 		},
 		Children: []core.Node{
 			// Right-pane header bar (48pt; clears floating close button on right when not in mobile mode)
@@ -1508,10 +1502,8 @@ func (s *settingsState) settingsNavPage(cx *core.Scope, route settingsSubpageRou
 		HeaderHidden: true,
 		TitleFunc:    func() string { return s.subpageTitle(cx, route.key) },
 		OnDismiss:    s.resetSubpageState,
-		StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column, Background: s.app.roles().View}
-		},
-		Children: []core.Node{s.subpageContent(cx, route.key)},
+		Style:        core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column, Background: theme.ColorView},
+		Children:     []core.Node{s.subpageContent(cx, route.key)},
 	}
 }
 

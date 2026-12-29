@@ -12,6 +12,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/mediacodec"
+
+	"crychic/internal/theme"
 )
 
 const subpageMediaFormats = "media-formats"
@@ -79,10 +81,8 @@ func (s *settingsState) mediaFormatsRow(cx *core.Scope) core.Node {
 		func() string { return locales.SettingsDevMediaFormats(cx) },
 		nil,
 		adwRowTrailingIcon(core.Icon{
-			SVG: lucide.ChevronRight(),
-			StyleFunc: func() core.Style {
-				return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
-			},
+			SVG:   lucide.ChevronRight(),
+			Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 		}),
 		func() { s.pushSubpage(subpageMediaFormats) },
 	), "settings-dev-media-formats")

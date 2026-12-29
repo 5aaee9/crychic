@@ -608,14 +608,12 @@ func (a *App) composerEmojiPanel(cx *core.Scope, cs *composerState, sideInset fu
 								animateTo(0, nil)
 							}
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Height:         core.Pt(uiPt(emojiPanelGrabberHitH)),
-								FlexShrink:     core.NoShrink,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Cursor:         core.CursorPointer,
-							}
+						Style: core.Style{
+							Height:         core.Pt(uiPt(emojiPanelGrabberHitH)),
+							FlexShrink:     core.NoShrink,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Cursor:         core.CursorPointer,
 						},
 						Children: []core.Node{
 							core.View{

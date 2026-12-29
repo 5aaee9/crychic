@@ -168,9 +168,7 @@ func (act headerAction) labelIn(msgs locales.Messages) string {
 
 func (a *App) chatHeaderBar(_ *core.Scope, currentRoom func() state.Room, enter roomEnterMotion) core.Node {
 	return core.LayoutBuilder{
-		StyleFunc: func() core.Style {
-			return core.Style{Height: core.Pt(uiPt(headerBarHeight)), FlexShrink: core.NoShrink}
-		},
+		Style: core.Style{Height: core.Pt(uiPt(headerBarHeight)), FlexShrink: core.NoShrink},
 		Build: func(_ *core.Scope, box core.LayoutBox) core.Node {
 			return core.View{
 				StyleFunc: a.chatHeaderStyle,
@@ -302,9 +300,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								ContentFunc:           name,
 								MaxLines:              1,
 								MaxFontSizeMultiplier: chromeMaxFontScale,
-								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.Shrink(1), FontSize: uiPt(headerTitleSize), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-								},
+								Style:                 core.Style{FlexShrink: core.Shrink(1), FontSize: uiPt(headerTitleSize), FontWeight: core.FontWeightBold, Color: theme.ColorText},
 							},
 							core.Show{
 								When: func() bool { return currentRoom().IsServerNotice() },
@@ -681,15 +677,13 @@ func (t *headerToolbar) dropLine(act headerAction, inMenu bool) core.Node {
 func (a *App) headerActionPreview(act headerAction) core.Node {
 	return core.View{
 		TestID: "chat-header-drag-preview",
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Width:          core.Pt(uiPt(headerButtonSize)),
-				Height:         core.Pt(uiPt(headerButtonSize)),
-				CornerRadius:   uiPt(7),
-				Background:     a.roles().Fill,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-			}
+		Style: core.Style{
+			Width:          core.Pt(uiPt(headerButtonSize)),
+			Height:         core.Pt(uiPt(headerButtonSize)),
+			CornerRadius:   uiPt(7),
+			Background:     theme.ColorFill,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
 		},
 		Children: []core.Node{core.Icon{
 			SVG:       act.icon(),

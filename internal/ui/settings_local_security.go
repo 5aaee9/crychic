@@ -16,6 +16,8 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/secretstore"
+
+	"crychic/internal/theme"
 )
 
 const (
@@ -84,18 +86,16 @@ func (s *settingsState) refreshLocalSecurity() {
 // detail page while the trailing switch toggles the setting independently.
 func (a *App) adwSwitchDetailRow(cx *core.Scope, title, subtitle func() string, checked, disabled func() bool, onChange func(bool), onOpen func()) core.Node {
 	left := core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{
-				FlexGrow:       1,
-				MinWidth:       core.Pt(0),
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifySpaceBetween,
-				MinHeight:      core.Pt(uiPt(52)),
-				Padding:        core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(10), Bottom: uiPt(10)},
-				Gap:            uiPt(8),
-				Hover:          &core.Style{Background: a.roles().Hover},
-			}
+		Style: core.Style{
+			FlexGrow:       1,
+			MinWidth:       core.Pt(0),
+			Direction:      core.Row,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifySpaceBetween,
+			MinHeight:      core.Pt(uiPt(52)),
+			Padding:        core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(10), Bottom: uiPt(10)},
+			Gap:            uiPt(8),
+			Hover:          &core.Style{Background: theme.ColorHover},
 		},
 		OnPress: func(core.PressEvent) { onOpen() },
 		Children: []core.Node{
@@ -137,13 +137,11 @@ func (a *App) adwSwitchDetailRow(cx *core.Scope, title, subtitle func() string, 
 		},
 	}
 	divider := core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Width:      core.Pt(1),
-				Height:     core.Pt(uiPt(24)),
-				Background: a.roles().Border,
-				FlexShrink: core.NoShrink,
-			}
+		Style: core.Style{
+			Width:      core.Pt(1),
+			Height:     core.Pt(uiPt(24)),
+			Background: theme.ColorBorder,
+			FlexShrink: core.NoShrink,
 		},
 	}
 	right := core.View{
@@ -202,8 +200,8 @@ func (s *settingsState) credentialStoragePage(cx *core.Scope) core.Node {
 func (a *App) credentialPassphraseGroup(cx *core.Scope, d *matrix.LocalSecurityDetails) core.Node {
 	chevron := func() core.Node {
 		return adwRowTrailingIcon(core.Icon{
-			SVG:       lucide.ChevronRight(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} },
+			SVG:   lucide.ChevronRight(),
+			Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 		})
 	}
 	lockedOrBusy := d.HasLockedAccounts || d.Migrating

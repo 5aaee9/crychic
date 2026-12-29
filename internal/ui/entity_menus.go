@@ -23,6 +23,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxlink"
 	"crychic/internal/state"
+
+	"crychic/internal/theme"
 )
 
 // roomToggle is one boolean room state shown as a context menu item that
@@ -983,12 +985,10 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 			LabelFunc: label,
 			Tooltip:   a.tooltipFunc(label),
 			OnPress:   func(core.PressEvent) { opts.OnRemove() },
-			StyleFunc: func() core.Style {
-				return core.Style{
-					Width: core.Pt(uiPt(16)), Height: core.Pt(uiPt(16)), FlexShrink: core.NoShrink,
-					CornerRadius: uiPt(entityPillCapsuleRadius), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-					Hover: &core.Style{Background: a.roles().Hover},
-				}
+			Style: core.Style{
+				Width: core.Pt(uiPt(16)), Height: core.Pt(uiPt(16)), FlexShrink: core.NoShrink,
+				CornerRadius: uiPt(entityPillCapsuleRadius), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+				Hover: &core.Style{Background: theme.ColorHover},
 			},
 			Children: []core.Node{core.Icon{
 				SVG:       lucide.X(),
@@ -1071,15 +1071,13 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 			},
 			Else: func(*core.Scope) core.Node {
 				return core.View{
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Width:          core.Pt(uiPt(entityPillAvatarSize)),
-							Height:         core.Pt(uiPt(entityPillAvatarSize)),
-							CornerRadius:   uiPt(entityPillCapsuleRadius),
-							Background:     a.roles().FillStrong,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-						}
+					Style: core.Style{
+						Width:          core.Pt(uiPt(entityPillAvatarSize)),
+						Height:         core.Pt(uiPt(entityPillAvatarSize)),
+						CornerRadius:   uiPt(entityPillCapsuleRadius),
+						Background:     theme.ColorFillStrong,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
 					},
 					Children: []core.Node{
 						core.Icon{
