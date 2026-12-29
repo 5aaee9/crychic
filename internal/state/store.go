@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"hash/fnv"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -53,6 +54,9 @@ type Store struct {
 	Typing           map[id.RoomID][]string
 	Presence         map[id.UserID]PresenceState
 	StatusMessages   map[id.UserID]string
+	// PresenceRev lets a writer announce a presence change. RoomRevisions also
+	// compares Presence and StatusMessages, so a plain map write needs no bump.
+	PresenceRev uint64
 
 	// Per-room persisted last read position
 	ReadPositions map[id.RoomID]ReadPosition
@@ -174,23 +178,172 @@ func (s *Store) WithRLock(fn func(st *Store)) {
 	fn(s)
 }
 
-// RoomChanges describes the two room surfaces affected by a store update.
+// RoomChanges names the domains affected by a store update.
 type RoomChanges struct {
-	RoomList       bool
+	// RoomList covers joined and left rooms, spaces, and which rooms the user
+	// is invited to, since an invite hides the room from its space's listing.
+	RoomList bool
+	// ActiveTimeline covers what the selected room's timeline shows.
 	ActiveTimeline bool
+	// Account covers the account, its identity server and its verification.
+	Account bool
+	// Members covers the member lists of every room.
+	Members bool
+	// Presence covers presence and status messages.
+	Presence bool
+	// Calls covers room calls and incoming calls.
+	Calls bool
+	// Threads covers the selected room's threads and every room's thread unreads.
+	Threads bool
+	// Invites covers pending invites and left rooms.
+	Invites bool
+	// Scheduled covers messages held to send later.
+	Scheduled bool
+	// Unattributed reports a write that no domain accounts for. RoomList is
+	// set with it.
+	Unattributed bool
 }
 
-// RoomRevisions is a reader's cursor. Only the selected room needs a detailed
-// snapshot; sync marks changes outside it even in a mixed-room batch.
+// AllRoomChanges marks every domain as changed.
+func AllRoomChanges() RoomChanges {
+	return RoomChanges{
+		RoomList: true, ActiveTimeline: true, Account: true, Members: true, Presence: true,
+		Calls: true, Threads: true, Invites: true, Scheduled: true,
+	}
+}
+
+// RoomRevisions is a reader's cursor. It keeps a snapshot of each domain, so
+// writers that change the store without bumping a revision are still seen.
 type RoomRevisions struct {
-	store        *Store
-	writes       uint64
-	roomList     uint64
-	joined, left int
-	room         Room
-	timeline     timelineRevision
-	pins         []PinnedMessage
-	mentions     []UnreadMention
+	store    *Store
+	writes   uint64
+	roomList uint64
+	self     id.UserID
+	room     Room
+
+	homeHidesSpaceRooms bool
+	rooms               map[id.RoomID]Room
+	leftRooms           map[id.RoomID]LeftRoom
+	spaces              []Space
+	spaceEdges          map[id.RoomID][]id.RoomID
+	spaceChildOrders    map[id.RoomID]map[id.RoomID]string
+	spaceHierarchy      map[id.RoomID]listMark[SpaceChildRoom]
+
+	timeline timelineRevision
+	pins     []PinnedMessage
+	mentions []UnreadMention
+
+	account        AccountState
+	identityServer IdentityServerState
+	verification   Verification
+
+	members    map[id.RoomID]listMark[Member]
+	membersRev map[id.RoomID]uint64
+
+	presenceRev    uint64
+	presence       map[id.UserID]PresenceState
+	statusMessages map[id.UserID]string
+
+	callsRev      uint64
+	calls         map[id.RoomID]RoomCall
+	incomingCalls map[id.RoomID]IncomingCall
+
+	thread          threadRevision
+	threadUnread    map[id.RoomID]map[id.EventID]UnreadCounts
+	followedThreads map[id.RoomID]map[id.EventID]bool
+
+	invites   map[id.RoomID]Invite
+	scheduled map[id.RoomID][]ScheduledMessage
+}
+
+// listMark identifies a stored list without copying it. Holding the first
+// element keeps the list alive, so a replacement never reuses its address.
+type listMark[E any] struct {
+	first *E
+	n     int
+}
+
+func markList[E any](list []E) listMark[E] {
+	if len(list) == 0 {
+		return listMark[E]{}
+	}
+	return listMark[E]{&list[0], len(list)}
+}
+
+// track replaces the snapshot *prev when next differs from it and reports
+// whether it did.
+func track[K comparable, P, V any](prev *map[K]P, next map[K]V, same func(P, V) bool, keep func(V) P) bool {
+	if maps.EqualFunc(*prev, next, same) {
+		return false
+	}
+	snapshot := make(map[K]P, len(next))
+	for k, v := range next {
+		snapshot[k] = keep(v)
+	}
+	*prev = snapshot
+	return true
+}
+
+func trackValues[K, V comparable](prev *map[K]V, next map[K]V) bool {
+	if maps.Equal(*prev, next) {
+		return false
+	}
+	*prev = maps.Clone(next)
+	return true
+}
+
+func trackLists[K, E comparable](prev *map[K][]E, next map[K][]E) bool {
+	return track(prev, next, slices.Equal[[]E], slices.Clone[[]E])
+}
+
+func trackMaps[K, K2, V comparable](prev *map[K]map[K2]V, next map[K]map[K2]V) bool {
+	return track(prev, next, maps.Equal[map[K2]V, map[K2]V], maps.Clone[map[K2]V])
+}
+
+func trackMarks[K comparable, E any](prev *map[K]listMark[E], next map[K][]E) bool {
+	return track(prev, next, func(mark listMark[E], list []E) bool { return mark == markList(list) }, markList[E])
+}
+
+func valueOf[T any](p *T) T {
+	if p == nil {
+		var zero T
+		return zero
+	}
+	return *p
+}
+
+func sameLeftRoom(a LeftRoom, b *LeftRoom) bool {
+	next := valueOf(b)
+	return SameRoomSummary(a.Room, next.Room) && a.Membership == next.Membership &&
+		a.Sender == next.Sender && a.Reason == next.Reason && a.LeftAt.Equal(next.LeftAt)
+}
+
+func sameCall(a, b RoomCall) bool {
+	return a.Slot == b.Slot && a.Ringing == b.Ringing &&
+		slices.Equal(a.Participants, b.Participants) && slices.Equal(a.DeclinedBy, b.DeclinedBy)
+}
+
+func cloneCall(c RoomCall) RoomCall {
+	c.Participants = slices.Clone(c.Participants)
+	c.DeclinedBy = slices.Clone(c.DeclinedBy)
+	return c
+}
+
+type threadRevision struct {
+	roomID                    id.RoomID
+	rev, session, timelineRev uint64
+	messages                  int
+	history                   HistoryStart
+	loading                   bool
+}
+
+func (s *Store) threadRevisionLocked(rid id.RoomID) threadRevision {
+	rev := threadRevision{roomID: rid, rev: s.ThreadsRev[rid]}
+	if thread := s.ThreadTimelines[rid]; thread != nil {
+		rev.session, rev.timelineRev = thread.Session, thread.Rev
+		rev.messages, rev.history, rev.loading = len(thread.Messages), thread.HistoryStart, thread.LoadingOlder
+	}
+	return rev
 }
 
 type timelineRevision struct {
@@ -198,6 +351,7 @@ type timelineRevision struct {
 	self                       id.UserID
 	live, receipts, threads    uint64
 	members                    uint64
+	memberList                 listMark[Member]
 	messages, receiptCount     int
 	read                       id.EventID
 	readTime                   time.Time
@@ -215,7 +369,8 @@ func (s *Store) timelineRevisionLocked(rid id.RoomID) timelineRevision {
 	rev := timelineRevision{
 		roomID: rid, self: s.Account.UserID,
 		live: s.TimelineRev[rid], receipts: s.ReceiptsRev[rid], threads: s.ThreadsRev[rid],
-		members: s.MembersRev[rid], messages: len(s.Timelines[rid]), receiptCount: len(s.ReadReceipts[rid]),
+		members: s.MembersRev[rid], memberList: markList(s.Members[rid]),
+		messages: len(s.Timelines[rid]), receiptCount: len(s.ReadReceipts[rid]),
 		read: pos.EventID, readTime: pos.Timestamp,
 	}
 	if room := s.TimelineRoomLocked(rid); room != nil {
@@ -248,35 +403,107 @@ func SameRoomSummary(a, b Room) bool {
 
 // AdvanceLocked compares one coherent store snapshot with the last delivery.
 func (prev *RoomRevisions) AdvanceLocked(st *Store, rid id.RoomID) RoomChanges {
-	var room Room
-	if selected := st.TimelineRoomLocked(rid); selected != nil {
-		room = *selected
-	}
-	current := st.timelineRevisionLocked(rid)
-	pins, mentions := st.PinnedMessages[rid], st.UnreadMentions[rid]
 	reset := prev.store != st
+	if reset {
+		*prev = RoomRevisions{store: st}
+	}
+	leftRooms := track(&prev.leftRooms, st.LeftRooms, sameLeftRoom, valueOf[LeftRoom])
+	sameInvited := maps.EqualFunc(prev.invites, st.Invites, func(Invite, Invite) bool { return true })
 	changes := RoomChanges{
-		RoomList: reset || prev.roomList != st.RoomListRev || prev.joined != len(st.Rooms) ||
-			prev.left != len(st.LeftRooms) || !SameRoomSummary(prev.room, room),
-		ActiveTimeline: reset || prev.timeline != current,
+		RoomList:       prev.advanceRoomList(st, rid) || leftRooms || !sameInvited,
+		ActiveTimeline: prev.advanceTimeline(st, rid),
+		Account:        prev.advanceAccount(st),
+		Members:        prev.advanceMembers(st),
+		Presence:       prev.advancePresence(st),
+		Calls:          prev.advanceCalls(st),
+		Threads:        prev.advanceThreads(st, rid),
+		Invites:        trackValues(&prev.invites, st.Invites) || leftRooms,
+		Scheduled:      trackLists(&prev.scheduled, st.Scheduled),
 	}
-	if !slices.Equal(prev.pins, pins) {
-		prev.pins = slices.Clone(pins)
-		changes.ActiveTimeline = true
+	wrote := prev.writes != st.writeRev
+	prev.writes = st.writeRev
+	switch {
+	case reset:
+		return AllRoomChanges()
+	case wrote && changes == (RoomChanges{}):
+		// Such as another room's timeline. It must not wake the selected one.
+		changes.RoomList, changes.Unattributed = true, true
 	}
-	if !slices.Equal(prev.mentions, mentions) {
-		prev.mentions = slices.Clone(mentions)
-		changes.ActiveTimeline = true
-	}
-	// Legacy writers can mutate unselected rooms, tags or space hierarchy
-	// directly. Such writes should not wake the selected timeline.
-	if prev.writes != st.writeRev && !changes.ActiveTimeline {
-		changes.RoomList = true
-	}
-	prev.store, prev.writes, prev.roomList = st, st.writeRev, st.RoomListRev
-	prev.joined, prev.left = len(st.Rooms), len(st.LeftRooms)
-	prev.room, prev.timeline = room, current
 	return changes
+}
+
+// The advance methods refresh every snapshot they compare, so a change is
+// reported once even when several arrive together.
+
+func (prev *RoomRevisions) advanceRoomList(st *Store, rid id.RoomID) bool {
+	room := valueOf(st.TimelineRoomLocked(rid))
+	changed := prev.roomList != st.RoomListRev || prev.self != st.Account.UserID ||
+		prev.homeHidesSpaceRooms != st.HomeHidesSpaceRooms || !SameRoomSummary(prev.room, room)
+	prev.roomList, prev.self, prev.homeHidesSpaceRooms, prev.room = st.RoomListRev, st.Account.UserID, st.HomeHidesSpaceRooms, room
+	sameRoom := func(a Room, b *Room) bool { return SameRoomSummary(a, valueOf(b)) }
+	changed = track(&prev.rooms, st.Rooms, sameRoom, valueOf[Room]) || changed
+	changed = trackLists(&prev.spaceEdges, st.SpaceEdges) || changed
+	changed = trackMaps(&prev.spaceChildOrders, st.SpaceChildOrders) || changed
+	changed = trackMarks(&prev.spaceHierarchy, st.SpaceHierarchy) || changed
+	if !slices.Equal(prev.spaces, st.Spaces) {
+		prev.spaces = slices.Clone(st.Spaces)
+		changed = true
+	}
+	return changed
+}
+
+func (prev *RoomRevisions) advanceTimeline(st *Store, rid id.RoomID) bool {
+	current := st.timelineRevisionLocked(rid)
+	changed := prev.timeline != current
+	prev.timeline = current
+	if pins := st.PinnedMessages[rid]; !slices.Equal(prev.pins, pins) {
+		prev.pins = slices.Clone(pins)
+		changed = true
+	}
+	if mentions := st.UnreadMentions[rid]; !slices.Equal(prev.mentions, mentions) {
+		prev.mentions = slices.Clone(mentions)
+		changed = true
+	}
+	return changed
+}
+
+func (prev *RoomRevisions) advanceAccount(st *Store) bool {
+	// DeepEqual keeps fields added to AccountState covered.
+	if reflect.DeepEqual(prev.account, st.Account) && prev.identityServer == st.IdentityServer &&
+		prev.verification.Equal(st.Verification) {
+		return false
+	}
+	prev.account, prev.identityServer, prev.verification = st.Account, st.IdentityServer, st.Verification
+	prev.account.IgnoredUsers = slices.Clone(st.Account.IgnoredUsers)
+	prev.account.RecentEmoji = slices.Clone(st.Account.RecentEmoji)
+	return true
+}
+
+func (prev *RoomRevisions) advanceMembers(st *Store) bool {
+	changed := trackMarks(&prev.members, st.Members)
+	return trackValues(&prev.membersRev, st.MembersRev) || changed
+}
+
+func (prev *RoomRevisions) advancePresence(st *Store) bool {
+	changed := prev.presenceRev != st.PresenceRev
+	prev.presenceRev = st.PresenceRev
+	changed = trackValues(&prev.presence, st.Presence) || changed
+	return trackValues(&prev.statusMessages, st.StatusMessages) || changed
+}
+
+func (prev *RoomRevisions) advanceCalls(st *Store) bool {
+	changed := prev.callsRev != st.CallsRev
+	prev.callsRev = st.CallsRev
+	changed = track(&prev.calls, st.Calls, sameCall, cloneCall) || changed
+	return trackValues(&prev.incomingCalls, st.IncomingCalls) || changed
+}
+
+func (prev *RoomRevisions) advanceThreads(st *Store, rid id.RoomID) bool {
+	current := st.threadRevisionLocked(rid)
+	changed := prev.thread != current
+	prev.thread = current
+	changed = trackMaps(&prev.threadUnread, st.ThreadUnread) || changed
+	return trackMaps(&prev.followedThreads, st.FollowedThreads) || changed
 }
 
 // MemorySummary counts rooms and timeline messages currently held in RAM.
