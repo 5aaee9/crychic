@@ -352,18 +352,20 @@ func (a *App) dismissKeyboardOnNav(cx *core.Scope) {
 // workspaceShown reports whether the root shows a signed-in account's
 // workspace rather than startup, sign-in or unlock.
 func (a *App) workspaceShown() bool {
-	a.observeAccountState()
 	if a.startupState.Get() != "ready" || a.onlyLockedAccounts() {
 		return false
 	}
-	var loggedIn, verified bool
-	if a.store != nil {
-		a.store.WithRLock(func(st *state.Store) {
-			loggedIn = st.Account.LoggedIn
-			verified = st.Account.Verified
-		})
-	}
-	return loggedIn && verified
+	return readAccount(a, loggedInAndVerified)
+}
+
+func (a *App) rootDialogs(cx *core.Scope) core.Node {
+	bindLazyRootModal(a, cx, "login-proxy", a.loginProxyOpen.Get, a.loginProxyDialog)
+	bindLazyRootModal(a, cx, "downloads", a.downloadsOpen.Get, a.downloadsDialog)
+	bindLazyRootModal(a, cx, "update-details", a.updateDetailsOpen, a.updateDetailsDialog)
+	bindLazyRootModal(a, cx, "update-restart", a.updateRestartOpen, a.updateRestartDialog)
+	bindLazyRootModal(a, cx, "verification", a.verificationDialogOpen, a.verificationDialog)
+	bindLazyRootModal(a, cx, "call-switch", a.callSwitchOpen, a.callSwitchDialog)
+	return a.rootModalHost.Node(cx)
 }
 
 func (a *App) rootContent(cx *core.Scope) core.Node {
@@ -421,15 +423,10 @@ func (a *App) rootContent(cx *core.Scope) core.Node {
 					_ = a.modalRev.Get()
 					return core.Untracked(cx, func() core.Node { return a.accountDialogs(cx) })
 				}),
-				a.loginProxyDialog(cx),
-				a.downloadsDialog(cx),
-				a.updateDetailsDialog(cx),
-				a.updateRestartDialog(cx),
-				a.verificationDialog(cx),
+				a.rootDialogs(cx),
 				a.messageExportOverlay(cx),
 				a.toastOverlay(cx),
 				a.incomingCallOverlay(cx),
-				a.callSwitchDialog(cx),
 				a.diagnosticBanner(cx),
 				a.simulationBanner(cx),
 			}

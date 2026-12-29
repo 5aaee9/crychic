@@ -519,11 +519,16 @@ func (a *App) incomingCallCard(cx *core.Scope, item func() state.IncomingCall, _
 	}
 }
 
+func (a *App) callSwitchOpen() bool {
+	return a.callSwitch.Get() != ""
+}
+
 // callSwitchDialog asks before leaving one call for another.
-func (a *App) callSwitchDialog(cx *core.Scope) core.Node {
+func (a *App) callSwitchDialog(cx *core.Scope, onClosed func()) core.Node {
 	closeDialog := func() { a.callSwitch.Set("") }
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.callSwitch.Get() != "" },
+		Open:     a.callSwitchOpen,
+		OnClosed: onClosed,
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
 				closeDialog()

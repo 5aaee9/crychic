@@ -787,13 +787,14 @@ func (a *App) deleteDownloadLabel(cx *core.Scope) string {
 	return locales.DlMoveToTrash(cx)
 }
 
-func (a *App) downloadsDialog(cx *core.Scope) core.Node {
+func (a *App) downloadsDialog(cx *core.Scope, onClosed func()) core.Node {
 	hasFinished := func() bool {
 		return slices.ContainsFunc(a.downloads.Items(), func(it downloadItem) bool { return it.Status.finished() })
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: a.downloadsOpen.Get,
+		Open:     a.downloadsOpen.Get,
+		OnClosed: onClosed,
 		OnOpenChange: func(open bool, _ base.Reason) {
 			a.downloadsOpen.Set(open)
 		},

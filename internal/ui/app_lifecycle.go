@@ -314,6 +314,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.modalRev = core.NewSignal[uint64](cx, 0)
 	a.imagePackUploads = core.NewSignalFunc[map[imagePackUploadKey]*imagePackUpload](cx, nil, nil)
 	a.imagePackSubscriptionsPending = newKeyedValues[imagePackPendingKey, bool](cx)
+	a.rootModalHost = newModalHost(cx)
+	modalHostKey.Provide(cx, a.rootModalHost)
 	a.modalState = newModalState(cx)
 	a.initIncomingShare(cx)
 	a.initUserDeck(cx)

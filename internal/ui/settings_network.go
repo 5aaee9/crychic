@@ -175,9 +175,17 @@ func formatProxyTestLatency(d time.Duration) string {
 	return formatLatency(ms)
 }
 
-func (a *App) loginProxyDialog(cx *core.Scope) core.Node {
+func (a *App) loginProxyDialog(cx *core.Scope, onClosed func()) core.Node {
+	// Reopening during exit reuses the popup, but must discard the previous credential draft.
+	formRev := core.NewSignal(cx, uint64(0))
+	core.Watch(cx, a.loginProxyOpen.Get, func(open bool) {
+		if open {
+			formRev.Update(func(n uint64) uint64 { return n + 1 })
+		}
+	})
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: a.loginProxyOpen.Get,
+		Open:     a.loginProxyOpen.Get,
+		OnClosed: onClosed,
 		OnOpenChange: func(open bool, _ base.Reason) {
 			a.loginProxyOpen.Set(open)
 		},
@@ -185,25 +193,18 @@ func (a *App) loginProxyDialog(cx *core.Scope) core.Node {
 		Width:     uiPt(480),
 		Height:    uiPt(520),
 		Body: []core.Node{
-			core.Show{
-				When: a.loginProxyOpen.Get,
-				Then: func(dialogCx *core.Scope) core.Node {
-					return core.Scroll{
-						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+			core.Scroll{
+				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(14), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 						Children: []core.Node{
-							core.View{
-								Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(14), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
-								Children: []core.Node{
-									a.proxySettingsForm(dialogCx, func() string {
-										if a.loginProxyTarget == nil {
-											return ""
-										}
-										return a.loginProxyTarget.GetUntracked()
-									}, false),
-								},
-							},
+							core.Dynamic(func(cx *core.Scope) core.Node {
+								_ = formRev.Get()
+								return a.proxySettingsForm(cx, a.loginProxyTarget.GetUntracked, false)
+							}),
 						},
-					}
+					},
 				},
 			},
 		},

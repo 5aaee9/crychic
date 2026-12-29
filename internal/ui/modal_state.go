@@ -138,6 +138,7 @@ func newModalState(cx *core.Scope) modalState {
 // accountDialogs hosts all account-scoped dialogs dynamically on modalHost so
 // zero dialog controllers mount at startup and each disposes its scope on close.
 func (a *App) accountDialogs(cx *core.Scope) core.Node {
+	modalHostKey.Provide(cx, a.modalHost)
 	a.bindGlobalSearchShortcuts(cx)
 	a.bindRightPanePopups(cx)
 	bindLazyModal(a, cx, "global-search", a.globalSearchOpen.Get, a.globalSearchDialog)

@@ -450,8 +450,12 @@ func (a *App) updateNotesTextViewStyle(part textview.Part) core.Style {
 	}
 }
 
+func (a *App) updateDetailsOpen() bool {
+	return a.update.detailOpen.Get() && a.update.offer.Get() != nil
+}
+
 // updateDetailsDialog shows what an update brings: the new version first, then its metadata and notes.
-func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
+func (a *App) updateDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 	closeDialog := func() { a.update.detailOpen.Set(false) }
 	offer := func() updater.Update {
 		if u := a.update.offer.Get(); u != nil {
@@ -490,7 +494,8 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 	notesHighlighter := highlight.New(cx)
 
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.update.detailOpen.Get() && a.update.offer.Get() != nil },
+		Open:     a.updateDetailsOpen,
+		OnClosed: onClosed,
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
 				closeDialog()
@@ -699,11 +704,16 @@ func (a *App) restartToUpdate(cx *core.Scope) {
 	})
 }
 
+func (a *App) updateRestartOpen() bool {
+	return a.update.restartAsk.Get() && !a.activeCall.Get().Active()
+}
+
 // updateRestartDialog asks to restart once the update downloaded; a call in progress defers it until it ends.
-func (a *App) updateRestartDialog(cx *core.Scope) core.Node {
+func (a *App) updateRestartDialog(cx *core.Scope, onClosed func()) core.Node {
 	installing := func() bool { return a.updatePhase(cx) == updater.PhaseInstalling }
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.update.restartAsk.Get() && !a.activeCall.Get().Active() },
+		Open:     a.updateRestartOpen,
+		OnClosed: onClosed,
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open && !installing() {
 				a.update.restartAsk.Set(false)

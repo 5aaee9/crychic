@@ -22,10 +22,7 @@ type presentedModal struct {
 	render  func(cx *core.Scope, open func() bool, payload func() any, dismiss func(), onClosed func()) core.Node
 }
 
-// modalHost owns dynamically presented account-scoped modals so each dialog
-// mounts only while open (plus its closing transition), disposes its scope and
-// local signals automatically on close, and requires no dedicated signal field
-// on App.
+// modalHost keeps each dialog mounted until its closing transition finishes.
 type modalHost struct {
 	cx      *core.Scope
 	nextID  uint64
@@ -35,12 +32,10 @@ type modalHost struct {
 var modalHostKey = core.NewKey[*modalHost]("crychic.modal-host", nil)
 
 func newModalHost(cx *core.Scope) *modalHost {
-	h := &modalHost{
+	return &modalHost{
 		cx:      cx,
 		entries: core.NewSignalFunc(cx, []*presentedModal(nil), slices.Equal[[]*presentedModal]),
 	}
-	modalHostKey.Provide(cx, h)
-	return h
 }
 
 func (h *modalHost) Node(cx *core.Scope) core.Node {
@@ -106,7 +101,10 @@ func (h *modalHost) remove(id uint64) {
 }
 
 func presentModal[T any](a *App, key string, initial T, build func(cx *core.Scope, open func() bool, value func() T, dismiss func(), onClosed func()) core.Node) {
-	h := a.modalHost
+	presentModalOn(a.modalHost, key, initial, build)
+}
+
+func presentModalOn[T any](h *modalHost, key string, initial T, build func(cx *core.Scope, open func() bool, value func() T, dismiss func(), onClosed func()) core.Node) {
 	if h == nil || h.cx == nil || h.cx.Disposed() {
 		return
 	}
@@ -214,24 +212,32 @@ func presentPopupWithLoading[T any](
 }
 
 func (a *App) hasModal(key string) bool {
-	return a.modalHost.hasOpen(key)
+	return a.modalHost.hasOpen(key) || a.rootModalHost.hasOpen(key)
 }
 
 func (a *App) dismissModal(key string) {
 	a.modalHost.dismiss(key)
+	a.rootModalHost.dismiss(key)
 }
 
-// bindLazyModal mounts a dialog controller inside modalHost only while open()
-// is true (plus its closing transition), disposing its entire scope (signals,
-// effects, timers, highlighters, and fetchers) once onClosed fires.
 func bindLazyModal(a *App, cx *core.Scope, key string, open func() bool, build func(cx *core.Scope, onClosed func()) core.Node) {
+	bindLazyModalOn(a.modalHost, cx, key, open, build)
+}
+
+func bindLazyRootModal(a *App, cx *core.Scope, key string, open func() bool, build func(cx *core.Scope, onClosed func()) core.Node) {
+	bindLazyModalOn(a.rootModalHost, cx, key, open, build)
+}
+
+// The dialog owns its open signal. Keep its scope alive through exit until
+// onClosed fires, so a reversal can reuse the same controller.
+func bindLazyModalOn(h *modalHost, cx *core.Scope, key string, open func() bool, build func(cx *core.Scope, onClosed func()) core.Node) {
 	cx.Effect(func() {
 		if !open() {
-			cx.Untrack(func() { a.dismissModal(key) })
+			cx.Untrack(func() { h.dismiss(key) })
 			return
 		}
 		cx.Untrack(func() {
-			presentModal(a, key, struct{}{}, func(modalCx *core.Scope, _ func() bool, _ func() struct{}, _ func(), onClosed func()) core.Node {
+			presentModalOn(h, key, struct{}{}, func(modalCx *core.Scope, _ func() bool, _ func() struct{}, _ func(), onClosed func()) core.Node {
 				return build(modalCx, onClosed)
 			})
 		})

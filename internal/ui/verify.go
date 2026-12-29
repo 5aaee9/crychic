@@ -509,21 +509,20 @@ func (a *App) verificationRequestRow(cx *core.Scope, row core.View, eventID id.E
 	return row
 }
 
+func (a *App) verificationDialogOpen() bool {
+	return readAccount(a, func(st *state.Store) bool {
+		return loggedInAndVerified(st) && st.Verification.Phase != state.VerificationIdle
+	})
+}
+
 // verificationDialog shows verifications while the workspace is open, such as
 // requests from the user's other devices or from other users.
-func (a *App) verificationDialog(cx *core.Scope) core.Node {
+func (a *App) verificationDialog(cx *core.Scope, onClosed func()) core.Node {
 	verification := a.verificationMemo(cx)
-	inWorkspace := core.NewMemo(cx, func() bool {
-		a.observeAccountState()
-		var ok bool
-		a.store.WithRLock(func(st *state.Store) { ok = st.Account.LoggedIn && st.Account.Verified })
-		return ok
-	})
 	errMsg := core.NewSignal(cx, "")
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool {
-			return inWorkspace.Get() && verification.Get().Phase != state.VerificationIdle
-		},
+		Open:     a.verificationDialogOpen,
+		OnClosed: onClosed,
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if open || a.matrix == nil {
 				return

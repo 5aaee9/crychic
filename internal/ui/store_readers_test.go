@@ -6,11 +6,13 @@ package ui
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/state"
 )
 
@@ -119,5 +121,125 @@ func TestStoreRoomReaders(t *testing.T) {
 	}
 	if got := readTimelineRoom(a, "!missing:example.org", name); got != "" {
 		t.Fatalf("missing room = %q", got)
+	}
+}
+
+func TestLazyRootModal(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
+	var open *core.Signal[bool]
+	var mounts, disposals int
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		root := a.Root(cx).(core.View)
+		open = core.NewSignal(cx, false)
+		bindLazyRootModal(a, cx, "root-test", open.Get, func(cx *core.Scope, onClosed func()) core.Node {
+			mounts++
+			cx.Cleanup(func() { disposals++ })
+			if modalHostKey.Use(cx) != a.rootModalHost {
+				t.Error("root dialog inherited the account host")
+			}
+			return a.adwPopup(cx, adwPopupSpec{
+				Open:     open.Get,
+				OnClosed: onClosed,
+				Width:    uiPt(320),
+				Body:     []core.Node{core.Text{TestID: "root-body", Content: "Root"}},
+			})
+		})
+		root.Children = []core.Node{a.rootModalHost.Node(cx)}
+		return root
+	}, nsgotest.ManualFrames())
+	ui.Advance(time.Second)
+	if mounts != 0 || a.hasModal("root-test") {
+		t.Fatal("closed root dialog mounted at startup")
+	}
+	open.Set(true)
+	ui.Advance(time.Second)
+	body := ui.Find("id:root-body").ID
+	if !a.hasModal("root-test") || a.modalHost.hasOpen("root-test") {
+		t.Fatal("open dialog should belong only to the root host")
+	}
+	open.Set(false)
+	ui.Advance(0)
+	if a.hasModal("root-test") || !ui.Exists("id:root-body") || disposals != 0 {
+		t.Fatal("exiting root dialog should be inactive but still mounted")
+	}
+	open.Set(true)
+	ui.Advance(time.Second)
+	if !a.hasModal("root-test") || ui.Find("id:root-body").ID != body || mounts != 1 || disposals != 0 {
+		t.Fatal("reopening during exit should reuse the mounted dialog")
+	}
+	open.Set(false)
+	ui.Advance(time.Second)
+	if disposals != 1 || ui.Exists("id:root-body") || a.rootModalHost.findByKey("root-test") != nil {
+		t.Fatal("finished exit left a root dialog scope, view or entry")
+	}
+}
+
+func TestRootDialogsMountOnDemand(t *testing.T) {
+	st := loggedInStoreForI18nTest()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	ui := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.ManualFrames())
+	ui.Advance(time.Second)
+	host := a.rootModalHost
+	if host.nextID != 0 || len(host.entries.Get()) != 0 || ui.Exists("role:dialog") {
+		t.Fatal("root dialogs mounted at startup")
+	}
+
+	setVerification := func(v state.Verification) {
+		st.WithDomainLock(state.DomainAccount, func(st *state.Store) { st.Verification = v })
+		a.NotifyStateChanged()
+	}
+	for _, tc := range []struct {
+		key   string
+		open  func()
+		close func()
+	}{
+		{"login-proxy", func() { a.loginProxyOpen.Set(true) }, func() { a.loginProxyOpen.Set(false) }},
+		{"downloads", func() { a.downloadsOpen.Set(true) }, func() { a.downloadsOpen.Set(false) }},
+		{"update-details", func() { offerUpdate(a); a.openUpdateDetails(a.rootCx) }, func() { a.update.detailOpen.Set(false) }},
+		{"update-restart", func() { a.update.restartAsk.Set(true) }, func() { a.update.restartAsk.Set(false) }},
+		{"verification", func() {
+			setVerification(state.Verification{Phase: state.VerificationIncoming, Incoming: true, TxnID: "txn"})
+		}, func() { setVerification(state.Verification{}) }},
+		{"call-switch", func() { a.callSwitch.Set("!other:example.org") }, func() { a.callSwitch.Set("") }},
+	} {
+		tc.open()
+		ui.Advance(time.Second)
+		if len(host.entries.Get()) != 1 || !host.hasOpen(tc.key) || len(a.activeModals.Get()) != 1 || !ui.Exists("role:dialog") {
+			t.Fatalf("%s did not mount as the only root dialog", tc.key)
+		}
+		tc.close()
+		ui.Advance(time.Second)
+		if len(host.entries.Get()) != 0 || a.hasActiveModal() || ui.Exists("role:dialog") {
+			t.Fatalf("%s left a host entry, active modal or view after exit", tc.key)
+		}
+	}
+}
+
+func TestRootModalHostAccountReset(t *testing.T) {
+	a, _, ui := newMobileBackTestApp(t, mobileTestEnv(), nil)
+	root, account := a.rootModalHost, a.modalHost
+	build := func(cx *core.Scope, open func() bool, value func() string, dismiss func(), onClosed func()) core.Node {
+		if value() == "account" && modalHostKey.Use(cx) != account {
+			t.Error("account dialog did not inherit the account host")
+		}
+		return core.Text{TestID: value()}
+	}
+	presentModalOn(root, "root", "root", build)
+	presentModal(a, "account", "account", build)
+	ui.Settle()
+	if !a.hasModal("root") || !a.hasModal("account") || !ui.Exists("id:account") {
+		t.Fatal("expected both hosts to have an open dialog")
+	}
+	ui.Post(a.resetAccountView)
+	ui.Settle()
+	if a.rootModalHost != root || modalHostKey.Use(a.rootCx) != root || a.modalHost == account {
+		t.Fatal("account reset must replace only the account host")
+	}
+	if !a.hasModal("root") || a.hasModal("account") || ui.Exists("id:account") {
+		t.Fatal("account reset should keep only the root dialog")
+	}
+	a.dismissModal("root")
+	if a.hasModal("root") {
+		t.Fatal("dismissModal missed the root host")
 	}
 }

@@ -218,7 +218,8 @@ type App struct {
 	imagePackSubscriptionsPending *keyedValues[imagePackPendingKey, bool]
 
 	modalState
-	modalRev *core.Signal[uint64]
+	modalRev      *core.Signal[uint64]
+	rootModalHost *modalHost
 	transferState
 	diagState
 	feedbackState
