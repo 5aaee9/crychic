@@ -1982,6 +1982,9 @@ chatTimelineOrderDismiss: 隱藏提示
 chatBackToRooms: 返回房間列表
 chatRoomDetails: 房間詳情
 chatServerNoticesRoom: 來自你的主伺服器的官方通知
+chatEncryptedTooltip: 端到端加密
+chatEncryptedUnverifiedTooltip: 端到端加密，但此裝置尚未驗證。
+chatEncryptedKeyChangedTooltip: 端到端加密，但你的身份金鑰已更改。
 chatSearchMessages: 搜尋此房間
 chatJumpToDate: 跳轉到日期
 chatMoreActions: 更多操作

@@ -13,6 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/custody"
 	"crychic/internal/keywrap"
@@ -29,6 +30,33 @@ type roomKeysAction struct {
 }
 
 const roomKeysFileName = "crychic-keys.txt"
+
+type accountTrustLevel uint8
+
+const (
+	accountTrustOK accountTrustLevel = iota
+	accountTrustUnverified
+	accountTrustKeyChanged
+)
+
+func accountEncryptionTrust(account state.AccountState) accountTrustLevel {
+	if account.IsGuest {
+		return accountTrustOK
+	}
+	chain := account.TrustChain
+	switch {
+	case chain.MasterKeyChanged() && chain.MasterKeyDeviceSignature != state.SignatureValid:
+		return accountTrustKeyChanged
+	case chain.Loaded && chain.DeviceTrust() == id.TrustStateUnset:
+		return accountTrustUnverified
+	case account.VerificationChecked && !account.HasCrossSigning && chain.MasterKey == "":
+		return accountTrustUnverified
+	case account.VerificationChecked && !account.Verified:
+		return accountTrustUnverified
+	default:
+		return accountTrustOK
+	}
+}
 
 func (s *settingsState) securityStatusGroup(cx *core.Scope) core.Node {
 	return s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsSecurityGroupStatus(cx) }, nil,

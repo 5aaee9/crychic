@@ -215,3 +215,50 @@ func TestUserDetailsKeyChangedBannerAndTrustConfirmation(t *testing.T) {
 	})
 	requireTexts(t, app, "Trusted (TOFU)")
 }
+
+func TestChatHeaderEncryptionBadgeStates(t *testing.T) {
+	const rid = id.RoomID("!enc:example.org")
+	st := loggedInStoreForI18nTest()
+	st.WithLock(func(s *state.Store) {
+		s.Account.VerificationChecked = true
+		s.Account.Verified = true
+		s.Account.HasCrossSigning = true
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Secret", Abbr: "S", IsEncrypted: true}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	app.Advance(0)
+
+	if got := app.Find("id:chat-header-encryption-badge").Props.Label; got != "End-to-end encrypted" {
+		t.Fatalf("verified badge label = %q, want End-to-end encrypted", got)
+	}
+
+	st.WithLock(func(s *state.Store) {
+		s.Account.TrustChain = state.MatrixTrustChain{
+			Loaded:               true,
+			DeviceKey:            "DEVKEY",
+			SelfSigningSignature: state.SignatureValid,
+			DeviceSignature:      state.SignatureMissing,
+		}
+	})
+	a.NotifyStateChanged()
+	app.Settle()
+	if got := app.Find("id:chat-header-encryption-badge").Props.Label; got != "End-to-end encrypted. This device is not verified." {
+		t.Fatalf("unverified badge label = %q", got)
+	}
+
+	st.WithLock(func(s *state.Store) {
+		s.Account.Verified = true
+		s.Account.TrustChain = state.MatrixTrustChain{
+			Loaded:         true,
+			FirstMasterKey: "OLDKEY",
+			MasterKey:      "NEWKEY",
+		}
+	})
+	a.NotifyStateChanged()
+	app.Settle()
+	if got := app.Find("id:chat-header-encryption-badge").Props.Label; got != "End-to-end encrypted. Your identity key changed." {
+		t.Fatalf("key-changed badge label = %q", got)
+	}
+}

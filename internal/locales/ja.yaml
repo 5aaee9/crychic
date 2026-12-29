@@ -1985,6 +1985,9 @@ chatTimelineOrderDismiss: 通知を非表示
 chatBackToRooms: ルーム一覧に戻る
 chatRoomDetails: ルームの詳細
 chatServerNoticesRoom: ホームサーバーからの公式のお知らせ
+chatEncryptedTooltip: エンドツーエンド暗号化
+chatEncryptedUnverifiedTooltip: エンドツーエンド暗号化されていますが、このデバイスは未確認です。
+chatEncryptedKeyChangedTooltip: エンドツーエンド暗号化されていますが、アイデンティティ鍵が変更されています。
 chatSearchMessages: このルームを検索
 chatJumpToDate: 日付へ移動
 chatMoreActions: その他の操作

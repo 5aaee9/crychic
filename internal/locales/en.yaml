@@ -2219,6 +2219,9 @@ chatTimelineOrderDismiss: Hide notice
 chatBackToRooms: Back to rooms
 chatRoomDetails: Room details
 chatServerNoticesRoom: Official notices from your homeserver
+chatEncryptedTooltip: End-to-end encrypted
+chatEncryptedUnverifiedTooltip: End-to-end encrypted. This device is not verified.
+chatEncryptedKeyChangedTooltip: End-to-end encrypted. Your identity key changed.
 chatSearchMessages: Search this room
 chatJumpToDate: Jump to date
 chatMoreActions: More actions

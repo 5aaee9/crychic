@@ -301,7 +301,53 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 							core.Show{
 								When: func() bool { return currentRoom().IsEncrypted },
 								Then: func(cx *core.Scope) core.Node {
-									return badge(lucide.Lock, func(p theme.Roles) core.Color { return p.Success })
+									encState := core.NewMemo(cx, func() accountTrustLevel {
+										_ = a.rev.Get()
+										if a.store == nil {
+											return accountTrustOK
+										}
+										var lvl accountTrustLevel
+										a.store.WithRLock(func(st *state.Store) {
+											lvl = accountEncryptionTrust(st.Account)
+										})
+										return lvl
+									})
+									badgeText := func() string {
+										switch encState.Get() {
+										case accountTrustKeyChanged:
+											return locales.ChatEncryptedKeyChangedTooltip(cx)
+										case accountTrustUnverified:
+											return locales.ChatEncryptedUnverifiedTooltip(cx)
+										default:
+											return locales.ChatEncryptedTooltip(cx)
+										}
+									}
+									return core.View{
+										TestID:    "chat-header-encryption-badge",
+										LabelFunc: badgeText,
+										Tooltip:   a.tooltipFunc(badgeText),
+										Children: []core.Node{
+											core.Icon{
+												SVGFunc: func() *core.SVG {
+													if encState.Get() != accountTrustOK {
+														return lucide.ShieldAlert()
+													}
+													return lucide.Lock()
+												},
+												StyleFunc: func() core.Style {
+													p := a.roles()
+													c := p.Success
+													switch encState.Get() {
+													case accountTrustKeyChanged:
+														c = p.Danger
+													case accountTrustUnverified:
+														c = p.Warning
+													}
+													return core.Style{FontSize: uiPt(headerBadgeSize), Color: c}
+												},
+											},
+										},
+									}
 								},
 							},
 						},
