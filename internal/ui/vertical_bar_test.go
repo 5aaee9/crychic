@@ -195,6 +195,15 @@ func TestVerticalBarHoldsTheBackButtonOfPages(t *testing.T) {
 	settleMobileFullScreenDialog(t, app)
 	wantBarBack(t, app, "Back to rooms", foldedBack)
 
+	a.toggleMessageSelection("$m0")
+	settleMobileFullScreenDialog(t, app)
+	if app.Exists(barBack) {
+		t.Fatal("selection still offers Back to rooms in the vertical bar")
+	}
+	app.Press("id:message-selection-header >> label:Cancel Selection")
+	settleMobileFullScreenDialog(t, app)
+	wantBarBack(t, app, "Back to rooms", foldedBack)
+
 	a.openThread(barTestRoom, openTestMessages(barTestRoom, 1)[0].EventID)
 	settleMobileFullScreenDialog(t, app)
 	wantBarBack(t, app, "Back to chat", foldedBack)

@@ -193,7 +193,7 @@ func (a *App) pageInFront() workspacePage {
 		}
 	case a.threadPageOpen():
 		return workspaceThread
-	case single:
+	case single && !a.hasSelectedMessages():
 		return workspaceChat
 	}
 	return workspaceRoot
