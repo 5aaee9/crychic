@@ -1695,10 +1695,13 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 			},
 		}
 	}
-	conversation := func(cx *core.Scope, insets core.EnvEdges) core.Node {
+	mainPaneHolder := core.NewHolder(cx, func(cx *core.Scope) core.Node {
+		return a.catchBoundary("main pane", nil, a.mainPane)
+	})
+	conversation := func(insets core.EnvEdges) core.Node {
 		return core.View{
 			Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, PaddingEnv: insets},
-			Children: []core.Node{a.catchBoundary("main pane", nil, a.mainPane)},
+			Children: []core.Node{mainPaneHolder.Place()},
 		}
 	}
 
@@ -1777,7 +1780,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				cx,
 				func() bool { return a.activePane.Get() == paneChat },
 				leftShell(cx, true),
-				conversation(cx, core.EnvAll(core.EnvSafeArea)),
+				conversation(core.EnvAll(core.EnvSafeArea)),
 				pushPopBack{
 					onBack: a.leaveChatOrInvite,
 					canBack: func() bool {
@@ -1820,7 +1823,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					leftShell(cx, false),
 					leftHandle,
-					conversation(cx, core.EnvEdges{Top: core.EnvSafeArea, Bottom: core.EnvSafeArea}),
+					conversation(core.EnvEdges{Top: core.EnvSafeArea, Bottom: core.EnvSafeArea}),
 					core.Show{
 						When: rightOpen,
 						Then: func(cx *core.Scope) core.Node {
