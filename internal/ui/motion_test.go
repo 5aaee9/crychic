@@ -395,9 +395,6 @@ func TestComposerReplyBannerAnimatesLayout(t *testing.T) {
 		a.composer.replyTo.Set(&state.ReplyRef{EventID: "$m1", Sender: "@alice:example.org"})
 	})
 	app.Advance(40 * time.Millisecond)
-	if app.LayoutAnimation == nil || app.LayoutAnimation.Update == nil || app.LayoutAnimation.Update.Curve != core.LayoutSpring {
-		t.Fatalf("composer banner LayoutAnimation = %+v, want LayoutSpring Update", app.LayoutAnimation)
-	}
 	mid := app.Find("id:chat-composer")
 	if mid.ShownFrame.Size.Height <= before || mid.ShownFrame.Size.Height >= mid.Frame.Size.Height {
 		t.Fatalf("composer height did not animate mid-open: before=%v mid=%v final=%v",

@@ -23,7 +23,8 @@ const composerLinkPreviewDelay = 600 * time.Millisecond
 // composerLinkPreview fetches the preview for the draft's first link and
 // shows it above the input with a button to leave it out. A send bundles
 // it only once it has loaded; a slow page never holds a message back.
-func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Node {
+// root is the composer, whose layout animates as the preview comes and goes.
+func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState, root *core.Ref) core.Node {
 	key := stablePreviewKey(cx, func() (urlPreviewKey, bool) {
 		_ = a.rev.Get()
 		rid := a.selectedRoom.Get()
@@ -53,7 +54,17 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Node {
 	}
 	previewAt := func() *state.LinkPreview { return matrix.LinkPreviewState(cs.linkPreview()) }
 	visible := func() bool { return previewAt() != nil }
-	animateLayoutOnToggle(cx, visible, a.selectedRoom.Get, motionSurfaceLayoutAnim)
+	wasVisible, prevRoom := core.Untracked(cx, visible), core.Untracked(cx, a.selectedRoom.Get)
+	cx.Effect(func() {
+		now, room := visible(), a.selectedRoom.Get()
+		cx.Untrack(func() {
+			toggled := now != wasVisible && room == prevRoom
+			wasVisible, prevRoom = now, room
+			if toggled {
+				cs.animateLayout(cx, root)
+			}
+		})
+	})
 	return core.Show{
 		When: visible,
 		Then: func(cx *core.Scope) core.Node {

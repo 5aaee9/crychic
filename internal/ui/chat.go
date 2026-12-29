@@ -306,7 +306,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 							return st
 						},
 						Children: []core.Node{
-							a.chatComposer(cx, a.composer, currentRoom, canSend, sendCurrent, onSent),
+							a.chatComposer(cx, a.composer, &a.chatView.columnRef, currentRoom, canSend, sendCurrent, onSent),
 						},
 					},
 				},

@@ -41,8 +41,13 @@ func (a *App) saveRoomSendTargetLanguage(roomID id.RoomID, code string) {
 	a.saveRoomTranslationPrefs(roomID, cfg)
 }
 
+// composerTranslateShown reports whether the composer has a translation button.
+func (a *App) composerTranslateShown() bool {
+	return a.translationPrefs != nil && a.translationPrefs.Get().Enabled
+}
+
 func (a *App) canTranslateComposerDraft(cs *composerState) bool {
-	if a.translationPrefs == nil || !a.translationPrefs.Get().Enabled {
+	if !a.composerTranslateShown() {
 		return false
 	}
 	trimmed := strings.TrimSpace(cs.text.Get())
@@ -351,7 +356,7 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 	}
 
 	return core.Show{
-		When: func() bool { return a.translationPrefs != nil && a.translationPrefs.Get().Enabled },
+		When: a.composerTranslateShown,
 		Then: func(btnCx *core.Scope) core.Node {
 			menu := a.adwDropdownMenu(
 				core.Style{FlexShrink: core.NoShrink},
@@ -398,8 +403,8 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 					bg = p.Active
 				}
 				return core.Style{
-					Width:          core.Pt(uiPt(32)),
-					Height:         core.Pt(uiPt(32)),
+					Width:          core.Pt(uiPt(composerButtonSize)),
+					Height:         core.Pt(uiPt(composerButtonSize)),
 					FlexShrink:     core.NoShrink,
 					CornerRadius:   uiPt(999),
 					Background:     bg,

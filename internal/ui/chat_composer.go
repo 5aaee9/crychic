@@ -33,6 +33,7 @@ const composerSideInset core.Points = 18
 
 const (
 	composerButtonSize = 32
+	composerButtonGap  = 4
 	composerInputPadX  = 4
 )
 
@@ -51,139 +52,157 @@ type composerHeightState struct {
 	voiceTranscript bool
 }
 
-// Keep the input in flow at both widths. Only the controls move into the
-// extra bottom padding, so the native field keeps its selection and IME.
-func (a *App) composerBar(cx *core.Scope, cs *composerState, handle *richEditorHandle, composing *core.Signal[bool], contentHeight *core.Signal[core.Points], stackedOut *core.Signal[bool], attach, input core.Node, actions ...core.Node) core.Node {
-	side, vertical, gap := uiPt(8), uiPt(6), uiPt(4)
-	buttonSize := uiPt(composerButtonSize)
-	barWidth := core.NewSignal(cx, core.Points(0))
-	actionsWidth := core.NewSignal(cx, core.Points(0))
-	barReady := core.NewMemo(cx, func() bool {
-		return barWidth.Get() > 0 && actionsWidth.Get() > 0
-	})
-	stacked := core.NewMemo(cx, func() bool {
-		text := cs.text.Get()
-		isComposing := composing != nil && composing.Get()
-		if handle != nil && handle.docRev != nil {
-			_ = handle.docRev.Get()
-		}
-		// Use the view's mounted session (handle.editorRef.Session()) so
-		// document positions always match the session PageBounds resolves
-		// against during Rich Text <-> Markdown swaps.
-		var singlePara *richeditor.Node
-		var docSize int
-		if handle != nil && handle.editorRef != nil {
-			if sess := handle.editorRef.Session(); sess != nil {
-				if doc := sess.State().Doc; doc != nil {
-					docSize = doc.Content.Size
-					if doc.ChildCount() > 1 {
-						return true
-					}
-					if doc.ChildCount() == 1 {
-						child := doc.Child(0)
-						if child.Type.Name != "paragraph" {
-							return true
-						}
-						for i := range child.ChildCount() {
-							if child.Child(i).Type.Name == "hardBreak" {
-								return true
-							}
-						}
-						singlePara = child
-					}
-				}
-			}
-		}
-		if text == "" && !isComposing {
-			return false
-		}
-		if strings.Contains(text, "\n") {
-			return true
-		}
-		_, lineH, _, _ := composerMetrics(a.chatTextScaleFactor())
-		if contentHeight != nil && contentHeight.Get() > lineH*1.45 {
-			return true
-		}
-		width, controls := barWidth.Get(), actionsWidth.Get()
-		if width == 0 || controls == 0 {
-			return false
-		}
-		// Always compare against the compact row width, even when the editor
-		// has the whole row to itself and fits back onto one line.
-		compactWidth := width - buttonSize - controls - 2*(side+gap+uiPt(composerInputPadX))
-		if compactWidth <= 0 {
-			return true
-		}
-		if singlePara != nil && handle != nil {
-			endPos := 1 + singlePara.Content.Size
-			if endPos > docSize {
-				endPos = docSize
-			}
-			start := handle.PageBounds(1)
-			end := handle.PageBounds(endPos)
-			if start.Size.Height > 0 && end.Size.Height > 0 {
-				if math.Abs(float64(end.Origin.Y-start.Origin.Y)) > float64(lineH)*0.5 {
-					return true
-				}
-				usedWidth := core.Points(math.Abs(float64(end.Origin.X - start.Origin.X)))
-				return usedWidth > compactWidth
-			}
-		}
-		fontSize, _, _, _ := composerMetrics(a.chatTextScaleFactor())
-		font := core.Font{Family: a.effectiveChatFontFamily(), Size: fontSize}
-		return core.Points(cx.MeasureText(text, font).Width) > compactWidth
-	})
-
-	if stackedOut != nil {
-		cx.Effect(func() {
-			if !barReady.Get() {
-				return
-			}
-			stackedOut.Set(stacked.Get())
-		})
+// composerActionsWidth is the width of the buttons after the input: emoji,
+// send or microphone, and translation while it is on.
+func (a *App) composerActionsWidth() core.Points {
+	n := core.Points(2)
+	if a.composerTranslateShown() {
+		n++
 	}
-
-	return core.View{
-		OnLayout: func(b core.Bounds) { barWidth.Set(b.Size.Width) },
-		StyleFunc: func() core.Style {
-			padding := edgesXY(side, vertical)
-			if stacked.Get() {
-				padding.Bottom += buttonSize + gap
-			}
-			return core.Style{Direction: core.Row, AlignItems: core.AlignEnd, Padding: padding, Gap: gap}
-		},
-		Children: []core.Node{
-			core.View{
-				StyleFunc: func() core.Style {
-					s := core.Style{FlexShrink: core.NoShrink}
-					if stacked.Get() {
-						s.Position, s.Left, s.Bottom = core.Absolute, core.Pt(side), core.Pt(vertical)
-					}
-					return s
-				},
-				Children: []core.Node{attach},
-			},
-			input,
-			core.View{
-				OnLayout: func(b core.Bounds) { actionsWidth.Set(b.Size.Width) },
-				StyleFunc: func() core.Style {
-					s := core.Style{Direction: core.Row, AlignItems: core.AlignEnd, Gap: gap, FlexShrink: core.NoShrink}
-					if stacked.Get() {
-						s.Position, s.Right, s.Bottom = core.Absolute, core.Pt(side), core.Pt(vertical)
-					}
-					return s
-				},
-				Children: actions,
-			},
-		},
-	}
+	return n*uiPt(composerButtonSize) + (n-1)*uiPt(composerButtonGap)
 }
 
-func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func() state.Room, canSend func() bool, sendCurrent func(formatted bool), onSent func(id.RoomID)) core.Node {
+// Keep the input in flow at both widths. Only the controls move into the
+// extra bottom padding, so the native field keeps its selection and IME.
+func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing *core.Signal[bool], contentHeight *core.Signal[core.Points], stackedOut *core.Signal[bool], attach, input, translate, emoji, send core.Node) core.Node {
+	side, vertical, gap := uiPt(8), uiPt(6), uiPt(composerButtonGap)
+	buttonSize := uiPt(composerButtonSize)
+	return core.LayoutBuilder{Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
+		stacked := core.NewMemo(cx, func() bool {
+			text := cs.text.Get()
+			isComposing := composing != nil && composing.Get()
+			if handle != nil && handle.docRev != nil {
+				_ = handle.docRev.Get()
+			}
+			// Use the view's mounted session (handle.editorRef.Session()) so
+			// document positions always match the session PageBounds resolves
+			// against during Rich Text <-> Markdown swaps.
+			var singlePara *richeditor.Node
+			var docSize int
+			if handle != nil && handle.editorRef != nil {
+				if sess := handle.editorRef.Session(); sess != nil {
+					if doc := sess.State().Doc; doc != nil {
+						docSize = doc.Content.Size
+						if doc.ChildCount() > 1 {
+							return true
+						}
+						if doc.ChildCount() == 1 {
+							child := doc.Child(0)
+							if child.Type.Name != "paragraph" {
+								return true
+							}
+							for i := range child.ChildCount() {
+								if child.Child(i).Type.Name == "hardBreak" {
+									return true
+								}
+							}
+							singlePara = child
+						}
+					}
+				}
+			}
+			if text == "" && !isComposing {
+				return false
+			}
+			if strings.Contains(text, "\n") {
+				return true
+			}
+			_, lineH, _, _ := composerMetrics(a.chatTextScaleFactor())
+			if contentHeight != nil && contentHeight.Get() > lineH*1.45 {
+				return true
+			}
+			width := box.Width()
+			if width == 0 {
+				return false
+			}
+			// Always compare against the compact row width, even when the editor
+			// has the whole row to itself and fits back onto one line.
+			compactWidth := width - buttonSize - a.composerActionsWidth() - 2*(side+gap+uiPt(composerInputPadX))
+			if compactWidth <= 0 {
+				return true
+			}
+			if singlePara != nil && handle != nil {
+				endPos := 1 + singlePara.Content.Size
+				if endPos > docSize {
+					endPos = docSize
+				}
+				start := handle.PageBounds(1)
+				end := handle.PageBounds(endPos)
+				if start.Size.Height > 0 && end.Size.Height > 0 {
+					if math.Abs(float64(end.Origin.Y-start.Origin.Y)) > float64(lineH)*0.5 {
+						return true
+					}
+					usedWidth := core.Points(math.Abs(float64(end.Origin.X - start.Origin.X)))
+					return usedWidth > compactWidth
+				}
+			}
+			fontSize, _, _, _ := composerMetrics(a.chatTextScaleFactor())
+			font := core.Font{Family: a.effectiveChatFontFamily(), Size: fontSize}
+			return core.Points(cx.MeasureText(text, font).Width) > compactWidth
+		})
+
+		if stackedOut != nil {
+			cx.Effect(func() {
+				if box.Width() <= 0 {
+					return
+				}
+				stackedOut.Set(stacked.Get())
+			})
+		}
+
+		return core.View{
+			StyleFunc: func() core.Style {
+				padding := edgesXY(side, vertical)
+				if stacked.Get() {
+					padding.Bottom += buttonSize + gap
+				}
+				return core.Style{Direction: core.Row, AlignItems: core.AlignEnd, Padding: padding, Gap: gap}
+			},
+			Children: []core.Node{
+				core.View{
+					StyleFunc: func() core.Style {
+						s := core.Style{FlexShrink: core.NoShrink}
+						if stacked.Get() {
+							s.Position, s.Left, s.Bottom = core.Absolute, core.Pt(side), core.Pt(vertical)
+						}
+						return s
+					},
+					Children: []core.Node{attach},
+				},
+				input,
+				core.View{
+					StyleFunc: func() core.Style {
+						s := core.Style{Direction: core.Row, AlignItems: core.AlignEnd, Gap: gap, FlexShrink: core.NoShrink}
+						if stacked.Get() {
+							s.Position, s.Right, s.Bottom = core.Absolute, core.Pt(side), core.Pt(vertical)
+						}
+						return s
+					},
+					Children: []core.Node{translate, emoji, send},
+				},
+			},
+		}
+	}}
+}
+
+// animateLayout animates the composer at root through its next height change.
+// A scoped animation outranks the keyboard curve the emoji panel closes on, so
+// it stays out of the way while the panel closes.
+func (cs *composerState) animateLayout(cx *core.Scope, root *core.Ref) {
+	if cx.Env().ReduceMotion() || cs.emojiPanel != nil && cs.emojiPanel.closing.GetUntracked() {
+		return
+	}
+	root.AnimateLayout(motionSurfaceLayoutAnim())
+}
+
+func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.Ref, currentRoom func() state.Room, canSend func() bool, sendCurrent func(formatted bool), onSent func(id.RoomID)) core.Node {
 	cs.onSent = onSent
 	composerHandle := newRichEditorHandle()
 	cs.editor = composerHandle
-	composerCardRef := new(core.Ref)
+	composerRootRef, composerCardRef := new(core.Ref), new(core.Ref)
+	if layoutScope == nil {
+		layoutScope = composerRootRef
+	}
 	composerFocused := core.NewSignal(cx, false)
 	composing := core.NewSignal(cx, false)
 	composerHeight := core.NewSignal(cx, uiPt(composerMinH))
@@ -264,8 +283,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 				switchingTarget = true
 				switchGen++
 				gen := switchGen
-				// Wait two post ticks so a restored draft's initial Measure /
-				// OnContentSizeChange settles without triggering a motion on room switch.
+				// LayoutResetKey covers only the commit that switches. Wait two post
+				// ticks so a restored draft's later Measure / OnContentSizeChange
+				// settles without triggering a motion.
 				cx.Post(func() {
 					if switchGen != gen {
 						return
@@ -291,13 +311,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			}
 			if now != prevHeightState {
 				prevHeightState = now
-				if cx.Env().ReduceMotion() {
-					return
-				}
-				if cs.emojiPanel != nil && cs.emojiPanel.closing.GetUntracked() {
-					return
-				}
-				cx.AnimateLayout(motionSurfaceLayoutAnim())
+				cs.animateLayout(cx, layoutScope)
 			}
 		})
 	})
@@ -421,7 +435,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		return uiPt(composerSideInset)
 	}
 	return core.View{
-		TestID: "chat-composer",
+		TestID:         "chat-composer",
+		Ref:            composerRootRef,
+		LayoutResetKey: func() any { return a.composerTargetOf(cs) },
 		StyleFunc: func() core.Style {
 			metrics := a.composerBottomMetrics(cx, cs.emojiPanel)
 			side := composerSide()
@@ -861,7 +877,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 
 					a.composerUploadsTray(cx, cs),
 
-					a.composerLinkPreview(cx, cs),
+					a.composerLinkPreview(cx, cs, layoutScope),
 
 					a.voiceTranscriptBanner(cx, cs),
 
@@ -870,8 +886,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 						// The composer's scope outlives the bar, so a recording's
 						// callbacks still land once the bar goes.
 						Then: func(*core.Scope) core.Node { return a.voiceRecordingBar(cx, cs, onSent) },
-						Else: func(barCx *core.Scope) core.Node {
-							return a.composerBar(barCx, cs, composerHandle, composing, composerContentH, barStacked,
+						Else: func(*core.Scope) core.Node {
+							return a.composerBar(cs, composerHandle, composing, composerContentH, barStacked,
 								// Add menu (.flat circular) for uploading files or creating a poll.
 								a.attachMenu(cx, cs, core.View{
 									Tooltip: a.tooltipFunc(func() string { return locales.ChatAttachTooltip(cx) }),

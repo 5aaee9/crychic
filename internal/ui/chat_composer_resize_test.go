@@ -215,12 +215,8 @@ func TestComposerStackTransitionAnimatesExpandAndCollapse(t *testing.T) {
 	font := core.Font{Family: a.effectiveChatFontFamily(), Size: uiPt(14)}
 	advance := core.Points(a.rootCx.MeasureText("M", font).Width)
 	oneLineOverflow := strings.Repeat("M", int((compactInputW-uiPt(8))/advance)+1)
-	app.LayoutAnimation = nil
 	a.composer.text.Set(oneLineOverflow)
 	app.Advance(0)
-	if app.LayoutAnimation == nil || app.LayoutAnimation.Update == nil {
-		t.Fatal("expanding composer did not attach a layout animation")
-	}
 	stackedCardH := card().Frame.Size.Height
 	stackedInputW := input().Frame.Size.Width
 	if stackedCardH <= compactCardH || stackedInputW <= compactInputW {
@@ -281,9 +277,6 @@ func TestComposerStackTransitionAnimatesExpandAndCollapse(t *testing.T) {
 	threeLineTargetH := card().Frame.Size.Height
 	if threeLineTargetH <= twoLineTargetH {
 		t.Fatalf("expected 3-line height > 2-line height: %v vs %v", threeLineTargetH, twoLineTargetH)
-	}
-	if app.LayoutAnimation == nil || app.LayoutAnimation.Update == nil {
-		t.Fatal("growing from 2 lines to 3 lines did not attach a layout animation")
 	}
 	if got := card().ShownFrame.Size.Height; got <= twoLineTargetH || got >= threeLineTargetH {
 		t.Fatalf("2->3 line growth skipped intermediate height: shown=%v twoLine=%v threeLine=%v", got, twoLineTargetH, threeLineTargetH)
@@ -352,11 +345,11 @@ func TestComposerStackTransitionSkipsRoomSwitchAndReduceMotion(t *testing.T) {
 
 		// Subsequent edits in the new room animate normally.
 		app.Advance(time.Second)
-		app.LayoutAnimation = nil
+		draftH := card().Frame.Size.Height
 		a.composer.text.Set("")
 		app.Advance(50 * time.Millisecond)
-		if app.LayoutAnimation == nil || card().ShownFrame.Size.Height <= compactCardH {
-			t.Fatalf("clearing draft after room switch did not animate: anim=%+v shownH=%v compact=%v", app.LayoutAnimation, card().ShownFrame.Size.Height, compactCardH)
+		if shown := card().ShownFrame.Size.Height; shown <= compactCardH || shown >= draftH {
+			t.Fatalf("clearing draft after room switch did not animate: shownH=%v compact=%v draft=%v", shown, compactCardH, draftH)
 		}
 	})
 

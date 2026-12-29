@@ -412,7 +412,9 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		return out
 	}
 
+	threadColRef := new(core.Ref)
 	return core.View{
+		Ref:   threadColRef,
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
 		Children: []core.Node{
 			core.View{
@@ -490,7 +492,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 					return st
 				},
 				Children: []core.Node{
-					a.chatComposer(cx, a.threadComposer, currentRoom, func() bool { return a.composerCanSend(a.threadComposer) }, sendCurrent, onSent),
+					a.chatComposer(cx, a.threadComposer, threadColRef, currentRoom, func() bool { return a.composerCanSend(a.threadComposer) }, sendCurrent, onSent),
 				},
 			},
 		},
