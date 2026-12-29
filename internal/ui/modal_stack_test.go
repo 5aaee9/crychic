@@ -11,6 +11,9 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/state"
 )
 
 func TestModalStackBlocksComposerPaste(t *testing.T) {
@@ -87,10 +90,62 @@ func TestModalStackBackTakesOneDialog(t *testing.T) {
 	}
 }
 
+func TestModalStackPopupBackPriority(t *testing.T) {
+	const room = id.RoomID("!lobby:example.org")
+	env := mobileTestEnv()
+	a, app := newMobileFullScreenTestApp(t, env, 390, 844, func(s *state.Store) {
+		s.Rooms[room] = &state.Room{ID: room, Name: "Lobby"}
+	})
+	a.scannedText.Set("first")
+	app.Settle()
+	app.Post(func() { a.openDetailsPage(a.rootCx, room, detailsPageAdvanced) })
+	app.Settle()
+	// Replacing the covered dialog's target must not move it above Details.
+	a.scannedText.Set("second")
+	app.Settle()
+
+	canceled := false
+	a.registerPendingLoad(func() { canceled = true })
+	env.KeyboardHeight = 300
+	app.SetEnvironment(env)
+	app.Settle()
+	app.Back()
+	app.Settle()
+	if canceled || a.currentDetailsPage() != detailsPageAdvanced || len(a.activeModals.Get()) != 2 {
+		t.Fatal("keyboard back reached the load or a dialog")
+	}
+	env.KeyboardHeight = 0
+	app.SetEnvironment(env)
+	app.Settle()
+	app.Back()
+	app.Settle()
+	if !canceled || a.currentDetailsPage() != detailsPageAdvanced || len(a.activeModals.Get()) != 2 {
+		t.Fatal("back should cancel only the pending load")
+	}
+	if !a.handleBack(a.rootCx) {
+		t.Fatal("root back missed the top dialog")
+	}
+	app.Settle()
+	if a.currentDetailsPage() != detailsPageMain || a.detailsRoom.Get() != room {
+		t.Fatal("root back should pop the top dialog's subpage")
+	}
+	app.Back()
+	app.Settle()
+	if a.detailsRoom.Get() != "" || a.scannedText.Get() != "second" || len(a.activeModals.Get()) != 1 {
+		t.Fatal("closing Details should uncover the updated dialog")
+	}
+	app.Back()
+	app.Settle()
+	if a.scannedText.Get() != "" || a.hasActiveModal() {
+		t.Fatal("last back should close the uncovered dialog")
+	}
+}
+
 func TestModalStackReopenDuringExit(t *testing.T) {
 	a, app, _ := newComposerMotionTestApp(t, core.Environment{Locale: "en-US"})
 	a.scannedText.Set("first")
 	app.Advance(time.Second)
+	viewID := app.Find("id:scanned-text").ID
 	a.scannedText.Set("")
 	app.Advance(0)
 	if a.hasActiveModal() || !app.Exists("role:dialog") {
@@ -98,13 +153,16 @@ func TestModalStackReopenDuringExit(t *testing.T) {
 	}
 	a.scannedText.Set("second")
 	app.Advance(time.Second)
+	if app.Find("id:scanned-text").ID != viewID {
+		t.Fatal("reopening during exit remounted the dialog body")
+	}
 	if got := len(a.activeModals.Get()); got != 1 {
 		t.Fatalf("modal depth after reopening during exit = %d, want 1", got)
 	}
 	a.scannedText.Set("")
 	app.Advance(time.Second)
-	if a.hasActiveModal() {
-		t.Fatal("reopened dialog left a stale entry")
+	if a.hasActiveModal() || app.Exists("id:scanned-text") {
+		t.Fatal("reopened dialog left a stale entry or view")
 	}
 }
 

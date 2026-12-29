@@ -30,12 +30,12 @@ func (s *modalStack) trackActiveModal(cx *core.Scope, open func() bool, back fun
 	}
 	// A dialog can reopen during its exit without remounting. Only a change
 	// in visibility, not a change of target, should move it up the stack.
+	entry := &modalEntry{back: back}
 	visible := core.NewMemo(cx, open)
 	cx.Effect(func() {
 		if !visible.Get() {
 			return
 		}
-		entry := &modalEntry{back: back}
 		s.activeModals.Set(slices.Concat(s.activeModals.GetUntracked(), []*modalEntry{entry}))
 		cx.Cleanup(func() {
 			stack := s.activeModals.GetUntracked()
@@ -54,10 +54,13 @@ func (s *modalStack) hasActiveModalUntracked() bool {
 }
 
 func (s *modalStack) handleActiveModalBack() bool {
-	if !s.hasActiveModalUntracked() {
+	if s == nil {
 		return false
 	}
 	stack := s.activeModals.GetUntracked()
+	if len(stack) == 0 {
+		return false
+	}
 	stack[len(stack)-1].back()
 	return true
 }
@@ -258,6 +261,8 @@ func newModalState(cx *core.Scope) modalState {
 	return a
 }
 
+// Dialog controllers keep their drafts and effects for the account's lifetime.
+// adwPopup mounts their chrome and back handlers only for an opening and its exit.
 func (a *App) accountDialogs(cx *core.Scope) core.Node {
 	return core.Group{
 		a.globalSearchDialog(cx),
