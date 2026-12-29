@@ -327,9 +327,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		if a.detailsNav == nil {
 			return
 		}
-		routes := a.detailsNav.Routes()
+		page := a.currentDetailsPage()
 		ps.reset()
-		if len(routes) == 0 || routes[len(routes)-1] == detailsPageMain {
+		if page == detailsPageMain {
 			scrollRef.ScrollTo(core.Point{Y: 0}, false)
 		}
 	})
@@ -477,7 +477,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					return nil
 				}
 				return core.Show{
-					When: func() bool { return a.detailsPage.Get() == detailsPageMain },
+					When: func() bool { return a.currentDetailsPage() == detailsPageMain },
 					Then: func(cx *core.Scope) core.Node {
 						return a.adwProfileBar(cx, ps.card(detailsBannerCard(d, dmBanner.Get)),
 							a.adwAvatar(cx,

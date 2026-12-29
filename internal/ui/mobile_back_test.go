@@ -244,7 +244,7 @@ func TestMobileBackStepsOutOfDetailsSubpage(t *testing.T) {
 	if got := a.detailsRoom.Get(); got != rid {
 		t.Fatalf("first back closed details dialog (detailsRoom = %q)", got)
 	}
-	if got := a.detailsPage.Get(); got != detailsPageMain {
+	if got := a.currentDetailsPage(); got != detailsPageMain {
 		t.Fatalf("detailsPage = %v after first back, want %v", got, detailsPageMain)
 	}
 	if app.BackUnhandled != before {

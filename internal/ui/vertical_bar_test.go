@@ -276,8 +276,8 @@ func TestVerticalBarHoldsTheBackButtonOfDialogs(t *testing.T) {
 		settleMobileFullScreenDialog(t, app)
 		wantBarBack(t, app, "Back", foldedBack)
 		pressBarBack(t, app)
-		if a.detailsRoom.Get() != barTestRoom || a.detailsPage.Get() != detailsPageMain {
-			t.Fatalf("back from a details page: room = %q, page = %v", a.detailsRoom.Get(), a.detailsPage.Get())
+		if page := a.currentDetailsPage(); a.detailsRoom.Get() != barTestRoom || page != detailsPageMain {
+			t.Fatalf("back from a details page: room = %q, page = %v", a.detailsRoom.Get(), page)
 		}
 		pressBarBack(t, app)
 		if a.detailsRoom.Get() != "" || app.Exists(barBack) {

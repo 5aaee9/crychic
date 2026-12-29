@@ -134,7 +134,6 @@ type modalState struct {
 	detailsData              *core.Signal[*matrix.RoomDetails]
 	detailsNav               *base.Nav[detailsPage]
 	detailsNavRoom           id.RoomID
-	detailsPage              *core.Memo[detailsPage]
 	imagePackImport          *core.Signal[*imagePackImportRequest]
 	imagePackAction          *core.Signal[*imagePackAction]
 	imagePackPreview         *core.Signal[*imagePackPreviewTarget]
@@ -221,15 +220,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.imagePackAction = core.NewSignal[*imagePackAction](cx, nil)
 	a.imagePackPreview = core.NewSignal[*imagePackPreviewTarget](cx, nil)
 	a.detailsData = core.NewSignal[*matrix.RoomDetails](cx, nil)
-	detailsNav := base.NewNav(cx, detailsPageMain)
-	a.detailsNav = detailsNav
-	a.detailsPage = core.NewMemo(cx, func() detailsPage {
-		routes := detailsNav.Routes()
-		if len(routes) == 0 {
-			return detailsPageMain
-		}
-		return routes[len(routes)-1]
-	})
+	a.detailsNav = base.NewNav(cx, detailsPageMain)
 	a.userDetailsID = core.NewSignal[id.UserID](cx, "")
 	a.userDetailsData = core.NewSignal[*matrix.UserDetails](cx, nil)
 	a.saveEmojiTarget = core.NewSignal[*saveEmojiTarget](cx, nil)

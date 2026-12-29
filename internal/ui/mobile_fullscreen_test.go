@@ -296,8 +296,8 @@ func TestMobileFullScreenBackDismissesKeyboardThenSubpageThenCloses(t *testing.T
 	before := app.BackUnhandled
 	app.Back()
 	app.Settle()
-	if a.detailsPage.Get() != detailsPageAdvanced || a.detailsRoom.Get() != rid {
-		t.Fatalf("first back with keyboard: page=%v room=%q, want advanced page kept", a.detailsPage.Get(), a.detailsRoom.Get())
+	if page := a.currentDetailsPage(); page != detailsPageAdvanced || a.detailsRoom.Get() != rid {
+		t.Fatalf("first back with keyboard: page=%v room=%q, want advanced page kept", page, a.detailsRoom.Get())
 	}
 	if app.BackUnhandled != before {
 		t.Fatal("back dismissing the keyboard was unhandled")
@@ -308,8 +308,8 @@ func TestMobileFullScreenBackDismissesKeyboardThenSubpageThenCloses(t *testing.T
 	app.Settle()
 	app.Back()
 	app.Settle()
-	if a.detailsPage.Get() != detailsPageMain || a.detailsRoom.Get() != rid {
-		t.Fatalf("second back: page=%v room=%q, want main page kept", a.detailsPage.Get(), a.detailsRoom.Get())
+	if page := a.currentDetailsPage(); page != detailsPageMain || a.detailsRoom.Get() != rid {
+		t.Fatalf("second back: page=%v room=%q, want main page kept", page, a.detailsRoom.Get())
 	}
 
 	app.Back()

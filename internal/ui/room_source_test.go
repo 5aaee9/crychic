@@ -103,8 +103,8 @@ func TestRoomDetailsListsServersAndState(t *testing.T) {
 	app.Settle()
 	app.Press(`role:dialog >> label:Back`)
 	app.Settle()
-	if a.detailsPage.Get() != detailsPageMain || !app.Exists(`role:dialog >> text:"Advanced"`) {
-		t.Fatalf("after Back: page %q", a.detailsPage.Get())
+	if page := a.currentDetailsPage(); page != detailsPageMain || !app.Exists(`role:dialog >> text:"Advanced"`) {
+		t.Fatalf("after Back: page %q", page)
 	}
 	app.Press(`role:dialog >> text:"Advanced"`)
 	app.Settle()
@@ -112,8 +112,8 @@ func TestRoomDetailsListsServersAndState(t *testing.T) {
 	app.Settle()
 	a.postToRoot(func(cx *core.Scope) { a.openDetails(cx, room) })
 	app.Settle()
-	if a.detailsPage.Get() != detailsPageMain {
-		t.Fatalf("reopened details on page %q, want main", a.detailsPage.Get())
+	if page := a.currentDetailsPage(); page != detailsPageMain {
+		t.Fatalf("reopened details on page %q, want main", page)
 	}
 }
 

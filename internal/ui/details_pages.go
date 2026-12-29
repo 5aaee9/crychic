@@ -52,6 +52,14 @@ func (p detailsPage) testID() string {
 	return "details-page-" + string(p)
 }
 
+func (a *App) currentDetailsPage() detailsPage {
+	routes := a.detailsNav.Routes()
+	if len(routes) == 0 {
+		return detailsPageMain
+	}
+	return routes[len(routes)-1]
+}
+
 func (a *App) setDetailsPage(page detailsPage) {
 	if a.detailsNav == nil {
 		return
@@ -65,10 +73,7 @@ func (a *App) setDetailsPage(page detailsPage) {
 }
 
 func (a *App) pushDetailsPage(page detailsPage) {
-	if a.detailsNav == nil || page == detailsPageMain {
-		return
-	}
-	if a.detailsPage != nil && a.detailsPage.GetUntracked() == page {
+	if a.detailsNav == nil || page == detailsPageMain || a.currentDetailsPage() == page {
 		return
 	}
 	a.detailsNav.Push(page)

@@ -60,8 +60,8 @@ func TestDetailsNavPushAndBackPopToMain(t *testing.T) {
 	if got := a.detailsNav.Routes(); !slices.Equal(got, []detailsPage{detailsPageMain}) {
 		t.Fatalf("initial routes = %v, want [main]", got)
 	}
-	if a.detailsPage.Get() != detailsPageMain {
-		t.Fatalf("initial detailsPage = %q, want main", a.detailsPage.Get())
+	if page := a.currentDetailsPage(); page != detailsPageMain {
+		t.Fatalf("initial detailsPage = %q, want main", page)
 	}
 	app.Find("id:details-page-main")
 
@@ -76,8 +76,8 @@ func TestDetailsNavPushAndBackPopToMain(t *testing.T) {
 	if got := a.detailsNav.Routes(); !slices.Equal(got, []detailsPage{detailsPageMain, detailsPageAccess}) {
 		t.Fatalf("routes after push = %v, want [main access]", got)
 	}
-	if a.detailsPage.Get() != detailsPageAccess {
-		t.Fatalf("detailsPage after push = %q, want access", a.detailsPage.Get())
+	if page := a.currentDetailsPage(); page != detailsPageAccess {
+		t.Fatalf("detailsPage after push = %q, want access", page)
 	}
 	app.Find("id:details-page-access")
 	app.Find("role:dialog >> text:History Visibility")
@@ -87,8 +87,8 @@ func TestDetailsNavPushAndBackPopToMain(t *testing.T) {
 	if got := a.detailsNav.Routes(); !slices.Equal(got, []detailsPage{detailsPageMain}) {
 		t.Fatalf("routes after header Back = %v, want [main]", got)
 	}
-	if a.detailsPage.Get() != detailsPageMain || a.detailsRoom.Get() != room {
-		t.Fatalf("after header Back: page=%q room=%q, want main on %q", a.detailsPage.Get(), a.detailsRoom.Get(), room)
+	if page := a.currentDetailsPage(); page != detailsPageMain || a.detailsRoom.Get() != room {
+		t.Fatalf("after header Back: page=%q room=%q, want main on %q", page, a.detailsRoom.Get(), room)
 	}
 	app.Find("role:dialog >> text:Room Version")
 	if y := app.Find("id:room-details-scroll").Offset.Y; y != 0 {
@@ -144,8 +144,8 @@ func TestDetailsNavRoomSwitchResetsToMain(t *testing.T) {
 	app.Settle()
 	app.Press("role:dialog >> text:Access & Privacy")
 	app.Settle()
-	if a.detailsPage.Get() != detailsPageAccess {
-		t.Fatalf("detailsPage before switch = %q, want access", a.detailsPage.Get())
+	if page := a.currentDetailsPage(); page != detailsPageAccess {
+		t.Fatalf("detailsPage before switch = %q, want access", page)
 	}
 
 	// Switching detailsRoom directly resets the nav stack to root.
@@ -157,8 +157,8 @@ func TestDetailsNavRoomSwitchResetsToMain(t *testing.T) {
 	if got := a.detailsNav.Routes(); !slices.Equal(got, []detailsPage{detailsPageMain}) {
 		t.Fatalf("routes after direct room switch = %v, want [main]", got)
 	}
-	if a.detailsPage.Get() != detailsPageMain || a.detailsRoom.Get() != roomB {
-		t.Fatalf("after room switch: page=%q room=%q, want main on %q", a.detailsPage.Get(), a.detailsRoom.Get(), roomB)
+	if page := a.currentDetailsPage(); page != detailsPageMain || a.detailsRoom.Get() != roomB {
+		t.Fatalf("after room switch: page=%q room=%q, want main on %q", page, a.detailsRoom.Get(), roomB)
 	}
 	app.Find("id:details-page-main >> text:Beta")
 	if app.Exists("role:dialog >> text:History Visibility") {
@@ -192,8 +192,8 @@ func TestDetailsNavDisappearingPermissionSubpageRecoversToMain(t *testing.T) {
 	if got := a.detailsNav.Routes(); !slices.Equal(got, []detailsPage{detailsPageMain, detailsPagePermissions}) {
 		t.Fatalf("routes on permissions = %v, want [main permissions]", got)
 	}
-	if a.detailsPage.Get() != detailsPagePermissions {
-		t.Fatalf("detailsPage = %q, want permissions", a.detailsPage.Get())
+	if page := a.currentDetailsPage(); page != detailsPagePermissions {
+		t.Fatalf("detailsPage = %q, want permissions", page)
 	}
 	app.Find("id:details-page-permissions")
 
@@ -213,8 +213,8 @@ func TestDetailsNavDisappearingPermissionSubpageRecoversToMain(t *testing.T) {
 	if got := a.detailsNav.Routes(); !slices.Equal(got, []detailsPage{detailsPageMain}) {
 		t.Fatalf("routes after permissions disappeared = %v, want [main]", got)
 	}
-	if a.detailsPage.Get() != detailsPageMain || a.detailsRoom.Get() != room {
-		t.Fatalf("after permissions disappeared: page=%q room=%q, want main on %q", a.detailsPage.Get(), a.detailsRoom.Get(), room)
+	if page := a.currentDetailsPage(); page != detailsPageMain || a.detailsRoom.Get() != room {
+		t.Fatalf("after permissions disappeared: page=%q room=%q, want main on %q", page, a.detailsRoom.Get(), room)
 	}
 	app.Find("id:details-page-main")
 	if app.Exists("id:details-page-permissions") {
@@ -250,8 +250,8 @@ func TestDetailsNavDisappearingAdvancedSubpageRecoversToMain(t *testing.T) {
 	if got := a.detailsNav.Routes(); !slices.Equal(got, []detailsPage{detailsPageMain}) {
 		t.Fatalf("routes after developer mode off = %v, want [main]", got)
 	}
-	if a.detailsPage.Get() != detailsPageMain {
-		t.Fatalf("detailsPage after developer mode off = %q, want main", a.detailsPage.Get())
+	if page := a.currentDetailsPage(); page != detailsPageMain {
+		t.Fatalf("detailsPage after developer mode off = %q, want main", page)
 	}
 	app.Find("id:details-page-main")
 	app.Find("role:dialog >> text:Room Version")
