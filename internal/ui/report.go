@@ -6,13 +6,11 @@ package ui
 import (
 	"context"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
-
 	"crychic/internal/theme"
 )
 
@@ -63,85 +61,28 @@ func reportRoomLabel(cx *core.Scope, isSpace bool) string {
 }
 
 func (a *App) openReportDialog(initial reportTarget) {
-	presentPopup(a, "report", initial, func(cx *core.Scope, current func() reportTarget, dismiss func()) adwPopupSpec {
+	presentActionPopup(a, "report", initial, func(ctl *actionPopupCtl[reportTarget]) actionPopupSpec {
+		cx := ctl.Cx
 		reason := core.NewSignal(cx, "")
-		busy := core.NewSignal(cx, false)
-		errMsg := core.NewSignal(cx, "")
-		var reqSeq uint64
-
-		closePopup := func() {
-			reqSeq++
-			dismiss()
-		}
-
-		submit := func() {
-			t := current()
-			if busy.Get() || a.matrix == nil {
-				return
-			}
-			reqSeq++
-			seq := reqSeq
-			busy.Set(true)
-			errMsg.Set("")
-			r := reason.Get()
-			svc := a.matrix
-			go func() {
-				ctx := context.Background()
-				var err error
-				switch t.Kind {
-				case reportKindMessage:
-					err = svc.ReportEvent(ctx, t.RoomID, t.EventID, r)
-				case reportKindRoom:
-					err = svc.ReportRoom(ctx, t.RoomID, r)
-				case reportKindUser:
-					err = svc.ReportUser(ctx, t.UserID, r)
-				}
-				cx.Post(func() {
-					if seq != reqSeq {
-						return
-					}
-					busy.Set(false)
-					if err != nil {
-						errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
-						return
-					}
-					closePopup()
-					a.showToast(locales.ReportSent(cx))
-				})
-			}()
-		}
-
 		targetUser := func() id.UserID {
-			t := current()
+			t := ctl.Target()
 			if t.Kind == reportKindMessage {
 				return t.Sender
 			}
 			return t.UserID
 		}
 		targetRoom := func() id.RoomID {
-			if t := current(); t.RoomID != "" {
+			if t := ctl.Target(); t.RoomID != "" {
 				return t.RoomID
 			}
 			return a.selectedRoom.Get()
 		}
-		userPill := a.adwUserPill(cx, adwUserPillOptions{
-			UserID: targetUser,
-			RoomID: targetRoom,
-			TestID: "report-user-pill",
-		})
-		roomPill := a.adwRoomPill(cx, adwRoomPillOptions{
-			Target: func() string { return string(targetRoom()) },
-			TestID: "report-room-pill",
-		})
+		userPill := a.adwUserPill(cx, adwUserPillOptions{UserID: targetUser, RoomID: targetRoom, TestID: "report-user-pill"})
+		roomPill := a.adwRoomPill(cx, adwRoomPillOptions{Target: func() string { return string(targetRoom()) }, TestID: "report-room-pill"})
 
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closePopup()
-				}
-			},
-			TitleFunc: func() string {
-				t := current()
+		return actionPopupSpec{
+			Title: func() string {
+				t := ctl.Target()
 				switch t.Kind {
 				case reportKindRoom:
 					return reportRoomLabel(cx, t.IsSpace)
@@ -151,41 +92,51 @@ func (a *App) openReportDialog(initial reportTarget) {
 					return locales.ReportMessage(cx)
 				}
 			},
-			Width: uiPt(400),
+			Padding:        core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)},
+			Gap:            uiPt(12),
+			AllowCloseBusy: true,
 			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
-					Children: []core.Node{
-						core.Text{
-							SpansFunc: func() []core.Span {
-								t := current()
-								msgs := locales.For(cx)
-								room := pillSlot{Token: pillTokenA, Text: string(t.RoomID), Pill: roomPill}
-								user := pillSlot{Token: pillTokenA, Text: string(targetUser()), Pill: userPill}
-								switch t.Kind {
-								case reportKindRoom:
-									if t.IsSpace {
-										return spliceTemplateSpans(msgs.ReportSpaceDesc(pillTokenA), room)
-									}
-									return spliceTemplateSpans(msgs.ReportRoomDesc(pillTokenA), room)
-								case reportKindUser:
-									return spliceTemplateSpans(msgs.ReportUserDesc(pillTokenA), user)
-								default:
-									return spliceTemplateSpans(msgs.ReportMessageDesc(pillTokenA), user)
-								}
-							},
-							Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
-						},
-						a.adwBoxedList(cx,
-							a.adwEntryRowFunc(cx, func() string { return locales.ModReasonLabel(cx) }, nil, reason, false, submit),
-						),
-						a.inlineError(errMsg),
+				core.Text{
+					SpansFunc: func() []core.Span {
+						t, msgs := ctl.Target(), locales.For(cx)
+						room := pillSlot{Token: pillTokenA, Text: string(t.RoomID), Pill: roomPill}
+						user := pillSlot{Token: pillTokenA, Text: string(targetUser()), Pill: userPill}
+						switch t.Kind {
+						case reportKindRoom:
+							if t.IsSpace {
+								return spliceTemplateSpans(msgs.ReportSpaceDesc(pillTokenA), room)
+							}
+							return spliceTemplateSpans(msgs.ReportRoomDesc(pillTokenA), room)
+						case reportKindUser:
+							return spliceTemplateSpans(msgs.ReportUserDesc(pillTokenA), user)
+						default:
+							return spliceTemplateSpans(msgs.ReportMessageDesc(pillTokenA), user)
+						}
 					},
+					Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
 				},
+				a.adwBoxedList(cx,
+					a.adwEntryRowFunc(cx, func() string { return locales.ModReasonLabel(cx) }, nil, reason, false, ctl.Submit),
+				),
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
-				a.adwCompactButtonBusy(cx, func() string { return locales.ReportButton(cx) }, adwButtonDestructive, nil, busy.Get, submit),
+			ConfirmLabel: func() string { return locales.ReportButton(cx) },
+			ConfirmStyle: adwButtonDestructive,
+			Prepare: func() (func(context.Context) error, func()) {
+				t, svc := ctl.Target(), a.matrix
+				if svc == nil {
+					return nil, nil
+				}
+				r := reason.Get()
+				return func(ctx context.Context) error {
+					switch t.Kind {
+					case reportKindMessage:
+						return svc.ReportEvent(ctx, t.RoomID, t.EventID, r)
+					case reportKindRoom:
+						return svc.ReportRoom(ctx, t.RoomID, r)
+					default:
+						return svc.ReportUser(ctx, t.UserID, r)
+					}
+				}, func() { a.showToast(locales.ReportSent(cx)) }
 			},
 		}
 	})

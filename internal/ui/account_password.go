@@ -9,7 +9,6 @@ import (
 
 	"crychic/internal/matrix/uia"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
@@ -50,9 +49,8 @@ func (a *App) passwordGroup(cx *core.Scope) core.Node {
 // openChangePasswordDialog presents the dialog to set a new password, asking
 // for the current one or a browser step when the server wants it.
 func (a *App) openChangePasswordDialog() {
-	presentPopup(a, "change-password", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
+	presentActionPopup(a, "change-password", struct{}{}, func(ctl *actionPopupCtl[struct{}]) actionPopupSpec {
+		cx := ctl.Cx
 		newPassword := core.NewSignal(cx, "")
 		confirmPassword := core.NewSignal(cx, "")
 		logoutDevices := core.NewSignal(cx, true)
@@ -65,93 +63,66 @@ func (a *App) openChangePasswordDialog() {
 			cx.Untrack(prompt.reset)
 		})
 
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-
-		confirm := func() {
-			if busy.Get() {
-				return
-			}
-			next := newPassword.Get()
-			switch {
-			case next == "":
-				return
-			case next != confirmPassword.Get():
-				errText.Set(locales.AccountPasswordMismatch(cx))
-				return
-			}
-			auth, ok := prompt.auth()
-			if !ok {
-				return
-			}
-			logout := logoutDevices.Get()
-			busy.Set(true)
-			errText.Set("")
-			svc := a.matrix
-			go func() {
-				err := a.changePassword(context.Background(), svc, next, logout, auth)
-				cx.Post(func() {
-					busy.Set(false)
-					var weak *uia.WeakPasswordError
-					switch {
-					case prompt.handle(cx, err, errText):
-					case errors.As(err, &weak):
-						prompt.reset()
-						if weak.Reason == "" {
-							errText.Set(locales.AccountPasswordWeak(cx))
-						} else {
-							errText.Set(locales.AccountPasswordWeakReason(cx, weak.Reason))
-						}
-					case err != nil:
-						errText.Set(a.inlineMatrixError(locales.For(cx), err))
-					default:
-						dismiss()
+		return actionPopupSpec{
+			Title: func() string { return locales.AccountChangePassword(cx) },
+			Body: []core.Node{
+				a.adwBoxedList(cx,
+					a.adwEntryRowFunc(cx, func() string { return locales.AccountNewPassword(cx) }, nil, newPassword, true, ctl.Submit),
+					a.adwEntryRowFunc(cx, func() string { return locales.AccountConfirmPassword(cx) }, nil, confirmPassword, true, ctl.Submit),
+				),
+				a.adwBoxedList(cx,
+					a.adwSwitchRowFunc(cx, func() string { return locales.AccountSignOutOtherDevices(cx) }, nil,
+						logoutDevices.Get, ctl.Busy.Get, logoutDevices.Set),
+				),
+				a.uiaPromptView(cx, prompt, func() string { return locales.AccountCurrentPassword(cx) }, ctl.Submit),
+			},
+			ConfirmLabel: func() string {
+				if prompt.usesBrowser() {
+					return locales.CommonContinue(cx)
+				}
+				return locales.AccountChangePassword(cx)
+			},
+			ConfirmStyle:  adwButtonSuggested,
+			ConfirmTestID: "account-change-password-confirm",
+			Prepare: func() (func(context.Context) error, func()) {
+				next := newPassword.Get()
+				switch {
+				case next == "":
+					return nil, nil
+				case next != confirmPassword.Get():
+					ctl.ErrText.Set(locales.AccountPasswordMismatch(cx))
+					return nil, nil
+				}
+				auth, ok := prompt.auth()
+				if !ok {
+					return nil, nil
+				}
+				logout, svc := logoutDevices.Get(), a.matrix
+				return func(ctx context.Context) error {
+						return a.changePassword(ctx, svc, next, logout, auth)
+					}, func() {
 						a.showToast(locales.AccountPasswordChanged(cx))
 						if logout && a.ownDevices.list.GetUntracked() != nil {
 							a.refreshOwnDevices(cx)
 						}
 					}
-				})
-			}()
-		}
-
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
 			},
-			TitleFunc: func() string { return locales.AccountChangePassword(cx) },
-			Width:     uiPt(400),
-			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-					Children: []core.Node{
-						a.adwBoxedList(cx,
-							a.adwEntryRowFunc(cx, func() string { return locales.AccountNewPassword(cx) }, nil, newPassword, true, confirm),
-							a.adwEntryRowFunc(cx, func() string { return locales.AccountConfirmPassword(cx) }, nil, confirmPassword, true, confirm),
-						),
-						a.adwBoxedList(cx,
-							a.adwSwitchRowFunc(cx, func() string { return locales.AccountSignOutOtherDevices(cx) }, nil,
-								logoutDevices.Get, busy.Get, logoutDevices.Set),
-						),
-						a.uiaPromptView(cx, prompt, func() string { return locales.AccountCurrentPassword(cx) }, confirm),
-						a.inlineError(errText),
-					},
-				},
-			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				withTestID(a.adwCompactButtonBusy(cx, func() string {
-					if prompt.usesBrowser() {
-						return locales.CommonContinue(cx)
+			OnError: func(err error) bool {
+				var weak *uia.WeakPasswordError
+				switch {
+				case prompt.handle(cx, err, ctl.ErrText):
+					return true
+				case errors.As(err, &weak):
+					prompt.reset()
+					if weak.Reason == "" {
+						ctl.ErrText.Set(locales.AccountPasswordWeak(cx))
+					} else {
+						ctl.ErrText.Set(locales.AccountPasswordWeakReason(cx, weak.Reason))
 					}
-					return locales.AccountChangePassword(cx)
-				}, adwButtonSuggested, nil, busy.Get, confirm), "account-change-password-confirm"),
+					return true
+				default:
+					return false
+				}
 			},
 		}
 	})

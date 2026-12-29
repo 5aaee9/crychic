@@ -6,12 +6,10 @@ package ui
 import (
 	"context"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-
 	"crychic/internal/theme"
 )
 
@@ -21,51 +19,13 @@ func (a *App) openDeviceSignOutDialog(deviceIDs []id.DeviceID) {
 	if len(deviceIDs) == 0 {
 		return
 	}
-	presentPopup(a, "device-sign-out", deviceIDs, func(cx *core.Scope, currentIDs func() []id.DeviceID, dismiss func()) adwPopupSpec {
+	presentActionPopup(a, "device-sign-out", deviceIDs, func(ctl *actionPopupCtl[[]id.DeviceID]) actionPopupSpec {
+		cx := ctl.Cx
 		d := a.ownDevices
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
 		uia := newUIAPrompt(cx)
 
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-
-		confirm := func() {
-			ids := currentIDs()
-			if busy.Get() || len(ids) == 0 {
-				return
-			}
-			auth, ok := uia.auth()
-			if !ok {
-				return
-			}
-			busy.Set(true)
-			errText.Set("")
-			svc := a.matrix
-			go func() {
-				err := a.deleteOwnDevices(context.Background(), svc, ids, auth)
-				cx.Post(func() {
-					busy.Set(false)
-					switch {
-					case uia.handle(cx, err, errText):
-					case err != nil:
-						errText.Set(a.inlineMatrixError(locales.For(cx), err))
-					default:
-						dismiss()
-						a.dismissModal("device-details")
-						a.showToast(locales.DeviceSignedOut(cx, len(ids)))
-						a.refreshOwnDevices(cx)
-					}
-				})
-			}()
-		}
-
 		prompt := func() string {
-			ids := currentIDs()
+			ids := ctl.Target()
 			if len(ids) == 1 {
 				if dev, ok := d.ownDevice(ids[0]); ok {
 					return locales.DeviceSignOutConfirmOne(cx, dev.DisplayName)
@@ -74,36 +34,36 @@ func (a *App) openDeviceSignOutDialog(deviceIDs []id.DeviceID) {
 			return locales.DeviceSignOutConfirmMany(cx, len(ids))
 		}
 
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string { return locales.DeviceSignOutTitle(cx) },
-			Width:     uiPt(400),
+		return actionPopupSpec{
+			Title: func() string { return locales.DeviceSignOutTitle(cx) },
 			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-					Children: []core.Node{
-						core.Text{
-							ContentFunc: prompt,
-							Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
-						},
-						a.uiaPromptView(cx, uia, nil, confirm),
-						a.inlineError(errText),
-					},
-				},
+				core.Text{ContentFunc: prompt, Style: core.Style{FontSize: uiPt(13.5), Color: theme.ColorText}},
+				a.uiaPromptView(cx, uia, nil, ctl.Submit),
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				withTestID(a.adwCompactButtonBusy(cx, func() string {
-					if uia.usesBrowser() {
-						return locales.CommonContinue(cx)
+			ConfirmLabel: func() string {
+				if uia.usesBrowser() {
+					return locales.CommonContinue(cx)
+				}
+				return locales.DeviceSignOut(cx)
+			},
+			ConfirmStyle:  adwButtonDestructive,
+			ConfirmTestID: "device-sign-out-confirm",
+			Prepare: func() (func(context.Context) error, func()) {
+				ids := ctl.Target()
+				auth, ok := uia.auth()
+				if len(ids) == 0 || !ok {
+					return nil, nil
+				}
+				svc := a.matrix
+				return func(ctx context.Context) error {
+						return a.deleteOwnDevices(ctx, svc, ids, auth)
+					}, func() {
+						a.dismissModal("device-details")
+						a.showToast(locales.DeviceSignedOut(cx, len(ids)))
+						a.refreshOwnDevices(cx)
 					}
-					return locales.DeviceSignOut(cx)
-				}, adwButtonDestructive, nil, busy.Get, confirm), "device-sign-out-confirm"),
 			},
+			OnError: func(err error) bool { return uia.handle(cx, err, ctl.ErrText) },
 		}
 	})
 }

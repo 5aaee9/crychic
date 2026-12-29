@@ -445,41 +445,35 @@ func (a *App) openEndPollConfirm(initial *state.Message) {
 	if initial == nil {
 		return
 	}
-	presentPopup(a, "end-poll", initial, func(cx *core.Scope, target func() *state.Message, dismiss func()) adwPopupSpec {
-		confirm := func() {
-			m := target()
-			dismiss()
-			if m == nil || a.matrix == nil {
-				return
-			}
-			roomID, pollID := m.RoomID, m.EventID
-			svc := a.matrix
-			rootCx := a.rootCx
-			go func() {
-				if err := svc.EndPoll(context.Background(), roomID, pollID); err != nil && rootCx != nil {
-					rootCx.Post(func() {
-						a.showErrorToast(err, locales.MsgPollEndFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
-					})
-				}
-			}()
-		}
-		return adwPopupSpec{
-			TitleFunc: func() string { return locales.ModalEndPollTitle(cx) },
-			Width:     uiPt(400),
+	presentActionPopup(a, "end-poll", initial, func(ctl *actionPopupCtl[*state.Message]) actionPopupSpec {
+		cx := ctl.Cx
+		return actionPopupSpec{
+			Title:    func() string { return locales.ModalEndPollTitle(cx) },
+			Padding:  core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)},
+			OwnError: true,
 			Body: []core.Node{
-				core.View{
-					Style: core.Style{Direction: core.Column, Padding: core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)}},
-					Children: []core.Node{
-						core.Text{
-							ContentFunc: func() string { return locales.ModalEndPollDesc(cx) },
-							Style:       core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: theme.ColorTextSecondary},
-						},
-					},
+				core.Text{
+					ContentFunc: func() string { return locales.ModalEndPollDesc(cx) },
+					Style:       core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: theme.ColorTextSecondary},
 				},
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, dismiss),
-				a.adwCompactButton(cx, func() string { return locales.MsgPollEnd(cx) }, adwButtonSuggested, confirm),
+			ConfirmLabel: func() string { return locales.MsgPollEnd(cx) },
+			ConfirmStyle: adwButtonSuggested,
+			Prepare: func() (func(context.Context) error, func()) {
+				m, svc, rootCx := ctl.Target(), a.matrix, a.rootCx
+				ctl.Dismiss()
+				if m == nil || svc == nil {
+					return nil, nil
+				}
+				roomID, pollID := m.RoomID, m.EventID
+				go func() {
+					if err := svc.EndPoll(context.Background(), roomID, pollID); err != nil && rootCx != nil {
+						rootCx.Post(func() {
+							a.showErrorToast(err, locales.MsgPollEndFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
+						})
+					}
+				}()
+				return nil, nil
 			},
 		}
 	})

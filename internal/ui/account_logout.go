@@ -4,7 +4,8 @@
 package ui
 
 import (
-	"github.com/nsgo-dev/nsgo/base"
+	"context"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -156,80 +157,55 @@ func (a *App) adwDialogNotice(testID string, icon func() *core.SVG, danger func(
 
 // openLogoutDialog confirms logging the active account out of this device.
 func (a *App) openLogoutDialog() {
-	presentPopup(a, "logout", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
+	presentActionPopup(a, "logout", struct{}{}, func(ctl *actionPopupCtl[struct{}]) actionPopupSpec {
+		cx := ctl.Cx
 		accountPill := a.logoutAccountPill(cx)
-		closeDialog := func() {
-			if a.loggingOut.Get() {
-				return
-			}
-			dismiss()
-		}
-		confirm := func() {
-			if a.loggingOut.Get() {
-				return
-			}
-			a.logOut(cx, func() {
-				dismiss()
-				a.settingsOpen.Set(false)
-			})
-		}
-
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string { return locales.LogoutConfirmTitle(cx) },
-			Width:     uiPt(380),
+		return actionPopupSpec{
+			Title:         func() string { return locales.LogoutConfirmTitle(cx) },
+			Width:         uiPt(380),
+			OwnError:      true,
+			CancelTestID:  "logout-cancel",
+			ConfirmLabel:  func() string { return locales.CommonLogOut(cx) },
+			ConfirmStyle:  adwButtonDestructive,
+			ConfirmTestID: "logout-confirm",
+			ConfirmBusy:   a.loggingOut.Get,
 			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-					Children: []core.Node{
-						core.Text{
-							SpansFunc: func() []core.Span {
-								return spliceTemplateSpans(
-									locales.LogoutConfirmDesc(cx, pillTokenA),
-									pillSlot{Token: pillTokenA, Text: a.currentLogoutAccount().name, Pill: accountPill},
-								)
-							},
-							Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
-						},
-						core.Show{
-							When: func() bool {
-								isGuest, hasRecovery := a.accountEncryptionRecoveryState()
-								if isGuest {
-									return false
+				core.Text{
+					SpansFunc: func() []core.Span {
+						return spliceTemplateSpans(
+							locales.LogoutConfirmDesc(cx, pillTokenA),
+							pillSlot{Token: pillTokenA, Text: a.currentLogoutAccount().name, Pill: accountPill},
+						)
+					},
+					Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
+				},
+				core.Show{
+					When: func() bool {
+						isGuest, hasRecovery := a.accountEncryptionRecoveryState()
+						return !isGuest && (!hasRecovery || a.isOnlyVerifiedDevice())
+					},
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwDialogNotice(
+							"logout-encryption-warning",
+							lucide.TriangleAlert,
+							nil,
+							func() string {
+								_, hasRecovery := a.accountEncryptionRecoveryState()
+								if !hasRecovery {
+									return locales.LogoutEncryptionWarning(cx)
 								}
-								return !hasRecovery || a.isOnlyVerifiedDevice()
+								return locales.LogoutLastDeviceWarning(cx)
 							},
-							Then: func(cx *core.Scope) core.Node {
-								return a.adwDialogNotice(
-									"logout-encryption-warning",
-									lucide.TriangleAlert,
-									nil,
-									func() string {
-										_, hasRecovery := a.accountEncryptionRecoveryState()
-										if !hasRecovery {
-											return locales.LogoutEncryptionWarning(cx)
-										}
-										return locales.LogoutLastDeviceWarning(cx)
-									},
-								)
-							},
-						},
+						)
 					},
 				},
 			},
-			Footer: []core.Node{
-				withTestID(
-					a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-					"logout-cancel",
-				),
-				withTestID(
-					a.adwCompactButtonBusy(cx, func() string { return locales.CommonLogOut(cx) }, adwButtonDestructive, nil, a.loggingOut.Get, confirm),
-					"logout-confirm",
-				),
+			Prepare: func() (func(context.Context) error, func()) {
+				a.logOut(cx, func() {
+					a.dismissModal("logout")
+					a.settingsOpen.Set(false)
+				})
+				return nil, nil
 			},
 		}
 	})

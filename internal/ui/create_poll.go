@@ -110,31 +110,16 @@ func (a *App) openCreatePollDialog(initial *createPollRequest) {
 	}
 	presentPopup(a, "create-poll", initial, func(cx *core.Scope, current func() *createPollRequest, dismiss func()) adwPopupSpec {
 		question := core.NewSignal(cx, "")
-		answers := core.NewSignalFunc[[]pollAnswerField](cx, nil, slices.Equal)
 		nextKey := 0
-		disclosed := core.NewSignal(cx, true)
-		several := core.NewSignal(cx, false)
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
-
 		newAnswer := func() pollAnswerField {
 			nextKey++
 			return pollAnswerField{key: nextKey, text: core.NewSignal(cx, "")}
 		}
-		// Each opening starts from an empty poll with two answers.
-		cx.Effect(func() {
-			if current() == nil {
-				return
-			}
-			cx.Untrack(func() {
-				question.Set("")
-				answers.Set([]pollAnswerField{newAnswer(), newAnswer()})
-				disclosed.Set(true)
-				several.Set(false)
-				busy.Set(false)
-				errText.Set("")
-			})
-		})
+		answers := core.NewSignalFunc(cx, []pollAnswerField{newAnswer(), newAnswer()}, slices.Equal)
+		disclosed := core.NewSignal(cx, true)
+		several := core.NewSignal(cx, false)
+		busy := core.NewSignal(cx, false)
+		errText := core.NewSignal(cx, "")
 
 		draft := func() matrix.PollDraft {
 			d := matrix.PollDraft{Question: question.Get(), Disclosed: disclosed.Get(), MaxSelections: 1}
@@ -156,10 +141,10 @@ func (a *App) openCreatePollDialog(initial *createPollRequest) {
 			}
 		}
 		confirm := func() {
-			req := current()
-			if req == nil || !ready() {
+			if !ready() {
 				return
 			}
+			req := current()
 			d := draft()
 			reply := req.cs.replyTo.Get()
 			rel := req.cs.relation(reply)

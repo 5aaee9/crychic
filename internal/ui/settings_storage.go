@@ -8,7 +8,6 @@ import (
 	"slices"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -985,73 +984,35 @@ func (s *settingsState) storageHistoryChatsPage(cx *core.Scope) core.Node {
 }
 
 func (a *App) openClearHistoryConfirmDialog() {
-	presentPopup(a, "clear-history-confirm", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
-
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-
-		confirm := func() {
-			svc := a.matrix
-			if busy.Get() || svc == nil {
-				return
-			}
-			busy.Set(true)
-			errText.Set("")
-			go func() {
-				_, err := svc.ClearAllHistory(context.Background())
-				cx.Post(func() {
-					busy.Set(false)
-					if err != nil {
-						errText.Set(locales.SettingsStorageHistoryClearFailed(cx))
-						return
-					}
-					dismiss()
-					a.historyStatsRev.Set(a.historyStatsRev.GetUntracked() + 1)
-					a.showToast(locales.SettingsStorageHistoryCleared(cx))
-				})
-			}()
-		}
-
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string { return locales.SettingsStorageHistoryClearConfirmTitle(cx) },
-			Width:     uiPt(400),
+	presentActionPopup(a, "clear-history-confirm", struct{}{}, func(ctl *actionPopupCtl[struct{}]) actionPopupSpec {
+		cx := ctl.Cx
+		return actionPopupSpec{
+			Title: func() string { return locales.SettingsStorageHistoryClearConfirmTitle(cx) },
 			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-					Children: []core.Node{
-						core.Text{
-							ContentFunc: func() string { return locales.SettingsStorageHistoryClearConfirmBody(cx) },
-							Style:       core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
-						},
-						core.View{
-							Style: core.Style{MinHeight: core.Pt(uiPt(18))},
-							Children: []core.Node{
-								core.Text{
-									ContentFunc: errText.Get,
-									Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
-								},
-							},
-						},
-					},
+				core.Text{
+					ContentFunc: func() string { return locales.SettingsStorageHistoryClearConfirmBody(cx) },
+					Style:       core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
 				},
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				withTestID(
-					a.adwCompactButtonBusy(cx, func() string { return locales.SettingsStorageClearAll(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
-					"storage-history-confirm-clear",
-				),
+			ConfirmLabel:  func() string { return locales.SettingsStorageClearAll(cx) },
+			ConfirmStyle:  adwButtonDestructive,
+			ConfirmTestID: "storage-history-confirm-clear",
+			Prepare: func() (func(context.Context) error, func()) {
+				svc := a.matrix
+				if svc == nil {
+					return nil, nil
+				}
+				return func(ctx context.Context) error {
+						_, err := svc.ClearAllHistory(ctx)
+						return err
+					}, func() {
+						a.historyStatsRev.Set(a.historyStatsRev.GetUntracked() + 1)
+						a.showToast(locales.SettingsStorageHistoryCleared(cx))
+					}
+			},
+			OnError: func(error) bool {
+				ctl.ErrText.Set(locales.SettingsStorageHistoryClearFailed(cx))
+				return true
 			},
 		}
 	})

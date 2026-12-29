@@ -158,115 +158,41 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 	if initial == nil {
 		return
 	}
-	presentPopup(a, "send-later", initial, func(cx *core.Scope, current func() *sendLaterRequest, dismiss func()) adwPopupSpec {
-		day := core.NewSignal(cx, base.DateValue{})
-		timeOfDay := core.NewSignal(cx, base.TimeOfDay{})
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
-
+	presentActionPopup(a, "send-later", initial, func(ctl *actionPopupCtl[*sendLaterRequest]) actionPopupSpec {
+		cx := ctl.Cx
 		support := func() delayed.Support {
 			a.observeService()
 			return a.serverCapabilities().DelayedEvents
 		}
+		at0 := sendLaterDefault(cx.WallTime(), core.Untracked(cx, func() time.Duration { return support().MaxDelay }))
+		day := core.NewSignal(cx, base.DateValue{Start: base.NewDate(at0.Year(), at0.Month(), at0.Day(), base.TimeOfDay{})})
+		timeOfDay := core.NewSignal(cx, base.TimeOfDay{Hour: at0.Hour(), Minute: at0.Minute()})
+
 		picked := func() time.Time {
 			return sendLaterAt(day.Get(), timeOfDay.Get(), cx.WallTime().Location())
 		}
 		encrypted := func() bool {
 			a.observeRoomList()
-			req := current()
-			if req == nil || a.store == nil {
+			if a.store == nil {
 				return false
 			}
 			var enc bool
 			a.store.WithRLock(func(st *state.Store) {
-				if r := st.Rooms[req.room]; r != nil {
+				if r := st.Rooms[ctl.Target().room]; r != nil {
 					enc = r.IsEncrypted
 				}
 			})
 			return enc
 		}
-		// Each opening starts from the default time.
-		cx.Effect(func() {
-			if current() == nil {
-				return
-			}
-			cx.Untrack(func() {
-				now := cx.WallTime()
-				at := sendLaterDefault(now, support().MaxDelay)
-				day.Set(base.DateValue{Start: base.NewDate(at.Year(), at.Month(), at.Day(), base.TimeOfDay{})})
-				timeOfDay.Set(base.TimeOfDay{Hour: at.Hour(), Minute: at.Minute()})
-				busy.Set(false)
-				errText.Set("")
-			})
-		})
 
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-
-		confirm := func() {
-			req := current()
-			if busy.Get() || req == nil {
-				return
-			}
-			at := picked()
-			if err := checkSendLater(at, cx.WallTime(), support()); err != nil {
-				errText.Set(a.inlineMatrixError(locales.For(cx), err))
-				return
-			}
-			cs := req.cs
-			text := strings.TrimSpace(cs.text.Get())
-			if text == "" {
-				dismiss()
-				return
-			}
-			reply := cs.replyTo.Get()
-			rel := cs.relation(reply)
-			previews := cs.linkPreviews(text)
-			busy.Set(true)
-			errText.Set("")
-			svc := a.matrix
-			go func() {
-				err := a.scheduleText(context.Background(), svc, req.room, text, rel, previews, at)
-				cx.Post(func() {
-					busy.Set(false)
-					if svc != a.matrix {
-						return
-					}
-					if err != nil {
-						errText.Set(locales.ChatScheduleFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
-						return
-					}
-					dismiss()
-					// The draft went out; anything typed meanwhile stays.
-					if a.selectedRoom.Get() == req.room && strings.TrimSpace(cs.text.Get()) == text {
-						cs.clearDraftTranslation()
-						cs.text.Set("")
-						cs.dismissedPreview.Set("")
-						if cs.replyTo.Get() == reply {
-							cs.replyTo.Set(nil)
-						}
-					}
-					recordSentTextEmoji(svc, req.room, text, true)
-				})
-			}()
-		}
-
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string { return locales.SendLaterTitle(cx) },
-			Width:     uiPt(320),
+		return actionPopupSpec{
+			Title:    func() string { return locales.SendLaterTitle(cx) },
+			Width:    uiPt(320),
+			OwnError: true,
 			Body: []core.Node{
 				core.View{
 					TestID: "send-later",
-					Style:  core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12), AlignItems: core.AlignCenter},
+					Style:  core.Style{Gap: uiPt(12), AlignItems: core.AlignCenter},
 					Children: []core.Node{
 						a.adwCalendar(
 							cx,
@@ -276,7 +202,7 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 							func() string { return "" },
 							func(v base.DateValue) {
 								day.Set(v)
-								errText.Set("")
+								ctl.ErrText.Set("")
 							},
 							"send-later-calendar",
 						),
@@ -297,7 +223,7 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 									Precision: base.TimeMinute,
 									OnChange: func(v base.TimeOfDay) {
 										timeOfDay.Set(v)
-										errText.Set("")
+										ctl.ErrText.Set("")
 									},
 									Label:  locales.SendLaterTime(cx),
 									TestID: "send-later-time",
@@ -310,7 +236,7 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 						core.Text{
 							TestID: "send-later-summary",
 							ContentFunc: func() string {
-								if e := errText.Get(); e != "" {
+								if e := ctl.ErrText.Get(); e != "" {
 									return e
 								}
 								at := picked()
@@ -323,7 +249,7 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 							StyleFunc: func() core.Style {
 								p := a.roles()
 								c := p.TextMuted
-								if errText.Get() != "" || checkSendLater(picked(), cx.WallTime(), support()) != nil {
+								if ctl.ErrText.Get() != "" || checkSendLater(picked(), cx.WallTime(), support()) != nil {
 									c = p.Danger
 								}
 								return core.Style{
@@ -350,9 +276,46 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 					},
 				},
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				a.adwCompactButton(cx, func() string { return locales.SendLaterSchedule(cx) }, adwButtonSuggested, confirm),
+			ConfirmLabel: func() string { return locales.SendLaterSchedule(cx) },
+			ConfirmStyle: adwButtonSuggested,
+			Prepare: func() (func(context.Context) error, func()) {
+				req := ctl.Target()
+				at := picked()
+				if err := checkSendLater(at, cx.WallTime(), support()); err != nil {
+					ctl.ErrText.Set(a.inlineMatrixError(locales.For(cx), err))
+					return nil, nil
+				}
+				cs := req.cs
+				text := strings.TrimSpace(cs.text.Get())
+				if text == "" {
+					ctl.Dismiss()
+					return nil, nil
+				}
+				reply := cs.replyTo.Get()
+				rel := cs.relation(reply)
+				previews := cs.linkPreviews(text)
+				svc := a.matrix
+				return func(ctx context.Context) error {
+						return a.scheduleText(ctx, svc, req.room, text, rel, previews, at)
+					}, func() {
+						if svc != a.matrix {
+							return
+						}
+						// The draft went out; anything typed meanwhile stays.
+						if a.selectedRoom.Get() == req.room && strings.TrimSpace(cs.text.Get()) == text {
+							cs.clearDraftTranslation()
+							cs.text.Set("")
+							cs.dismissedPreview.Set("")
+							if cs.replyTo.Get() == reply {
+								cs.replyTo.Set(nil)
+							}
+						}
+						recordSentTextEmoji(svc, req.room, text, true)
+					}
+			},
+			OnError: func(err error) bool {
+				ctl.ErrText.Set(locales.ChatScheduleFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
+				return true
 			},
 		}
 	})

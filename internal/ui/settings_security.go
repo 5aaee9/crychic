@@ -166,54 +166,16 @@ func (s *settingsState) localEncryptionRow(cx *core.Scope) core.Node {
 }
 
 func (a *App) openLocalEncryptionDialog(initial localEncryptionAction) {
-	presentPopup(a, "local-encryption", initial, func(cx *core.Scope, current func() localEncryptionAction, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errMsg := core.NewSignal(cx, "")
-		enabling := func() bool { return current().Enable }
+	presentActionPopup(a, "local-encryption", initial, func(ctl *actionPopupCtl[localEncryptionAction]) actionPopupSpec {
+		cx := ctl.Cx
+		enabling := func() bool { return ctl.Target().Enable }
 		inCall := func() bool { return a.activeCall != nil && a.activeCall.Get().Active() }
-		disabled := func() bool { return busy.Get() || inCall() }
-		closeDialog := func() {
-			if !busy.Get() {
-				dismiss()
-			}
-		}
-		submit := func() {
-			if disabled() {
-				return
-			}
-			enable := enabling()
-			mgr := a.accounts
-			busy.Set(true)
-			errMsg.Set("")
-			go func() {
-				err := mgr.SetDatabaseEncryption(context.Background(), enable)
-				cx.Post(func() {
-					busy.Set(false)
-					switch {
-					case err == nil:
-						closeDialog()
-						if enable {
-							a.showToast(locales.SettingsSecurityLocalEncryptionEnabledToast(cx))
-						} else {
-							a.showToast(locales.SettingsSecurityLocalEncryptionDisabledToast(cx))
-						}
-					case errors.Is(err, custody.ErrDatabaseEncryptionSpace):
-						errMsg.Set(locales.SettingsSecurityLocalEncryptionErrSpace(cx))
-					case errors.Is(err, custody.ErrDatabaseEncryptionUnavailable):
-						errMsg.Set(locales.SettingsSecurityLocalEncryptionErrStorage(cx))
-					case errors.Is(err, matrix.ErrLockedAccountsPresent):
-						errMsg.Set(locales.SettingsSecurityLocalEncryptionLocked(cx))
-					default:
-						errMsg.Set(locales.SettingsSecurityLocalEncryptionErrGeneric(cx))
-					}
-				})
-			}()
-		}
+		disabled := func() bool { return ctl.Busy.Get() || inCall() }
 		textStyle := func() core.Style {
 			return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
 		}
 		status := core.View{Style: core.Style{MinHeight: core.Pt(uiPt(40)), JustifyContent: core.JustifyCenter}, Children: []core.Node{
-			core.Show{When: busy.Get, Then: func(cx *core.Scope) core.Node {
+			core.Show{When: ctl.Busy.Get, Then: func(cx *core.Scope) core.Node {
 				return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)}, Children: []core.Node{
 					nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }},
 					core.Text{ContentFunc: func() string {
@@ -226,45 +188,67 @@ func (a *App) openLocalEncryptionDialog(initial localEncryptionAction) {
 			}, Else: func(cx *core.Scope) core.Node {
 				return core.Show{When: inCall, Then: func(cx *core.Scope) core.Node {
 					return a.inlineError(core.NewSignal(cx, locales.SettingsSecurityLocalEncryptionInCall(cx)))
-				}, Else: func(*core.Scope) core.Node { return a.inlineError(errMsg) }}
+				}, Else: func(*core.Scope) core.Node { return a.inlineError(ctl.ErrText) }}
 			}},
 		}}
-
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string {
+		return actionPopupSpec{
+			Title: func() string {
 				if enabling() {
 					return locales.SettingsSecurityLocalEncryptionEnableTitle(cx)
 				}
 				return locales.SettingsSecurityLocalEncryptionDisableTitle(cx)
 			},
-			Width: uiPt(400),
-			Body: []core.Node{core.View{
-				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
-				Children: []core.Node{
-					core.Text{ContentFunc: func() string {
-						if enabling() {
-							if a.localCredentialProtection() == custody.LocalCredentialProtectionPassphrase {
-								return locales.SettingsSecurityLocalEncryptionEnableDescPassphrase(cx)
-							}
-							return locales.SettingsSecurityLocalEncryptionEnableDesc(cx)
+			Padding:  core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)},
+			Gap:      uiPt(12),
+			OwnError: true,
+			Body: []core.Node{
+				core.Text{ContentFunc: func() string {
+					if enabling() {
+						if a.localCredentialProtection() == custody.LocalCredentialProtectionPassphrase {
+							return locales.SettingsSecurityLocalEncryptionEnableDescPassphrase(cx)
 						}
-						return locales.SettingsSecurityLocalEncryptionDisableDesc(cx)
-					}, StyleFunc: textStyle},
-					status,
-				}}},
+						return locales.SettingsSecurityLocalEncryptionEnableDesc(cx)
+					}
+					return locales.SettingsSecurityLocalEncryptionDisableDesc(cx)
+				}, StyleFunc: textStyle},
+				status,
+			},
 			Footer: []core.Node{
-				a.adwCompactButtonDisabled(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, busy.Get, closeDialog),
-				core.Show{When: enabling, Then: func(cx *core.Scope) core.Node {
-					return a.adwCompactButtonBusy(cx, func() string { return locales.SettingsSecurityLocalEncryptionEnableAction(cx) }, adwButtonSuggested, disabled, busy.Get, submit)
-				}, Else: func(cx *core.Scope) core.Node {
-					return a.adwCompactButtonBusy(cx, func() string { return locales.SettingsSecurityLocalEncryptionDisableAction(cx) }, adwButtonRegular, disabled, busy.Get, submit)
-				}},
-			}}
+				a.adwCompactButtonDisabled(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, ctl.Busy.Get, ctl.Dismiss),
+				a.adwCompactButtonToggle(cx, func() string {
+					if enabling() {
+						return locales.SettingsSecurityLocalEncryptionEnableAction(cx)
+					}
+					return locales.SettingsSecurityLocalEncryptionDisableAction(cx)
+				}, enabling, adwButtonSuggested, adwButtonRegular, disabled, ctl.Busy.Get, ctl.Submit),
+			},
+			Prepare: func() (func(context.Context) error, func()) {
+				if inCall() {
+					return nil, nil
+				}
+				enable, mgr := enabling(), a.accounts
+				return func(ctx context.Context) error { return mgr.SetDatabaseEncryption(ctx, enable) }, func() {
+					if enable {
+						a.showToast(locales.SettingsSecurityLocalEncryptionEnabledToast(cx))
+					} else {
+						a.showToast(locales.SettingsSecurityLocalEncryptionDisabledToast(cx))
+					}
+				}
+			},
+			OnError: func(err error) bool {
+				switch {
+				case errors.Is(err, custody.ErrDatabaseEncryptionSpace):
+					ctl.ErrText.Set(locales.SettingsSecurityLocalEncryptionErrSpace(cx))
+				case errors.Is(err, custody.ErrDatabaseEncryptionUnavailable):
+					ctl.ErrText.Set(locales.SettingsSecurityLocalEncryptionErrStorage(cx))
+				case errors.Is(err, matrix.ErrLockedAccountsPresent):
+					ctl.ErrText.Set(locales.SettingsSecurityLocalEncryptionLocked(cx))
+				default:
+					ctl.ErrText.Set(locales.SettingsSecurityLocalEncryptionErrGeneric(cx))
+				}
+				return true
+			},
+		}
 	})
 }
 
@@ -280,104 +264,25 @@ func (a *App) openPassphraseVaultDialog(initial passphraseVaultActionKind) {
 	if initial == 0 {
 		return
 	}
-	presentPopup(a, "passphrase-vault", initial, func(cx *core.Scope, kind func() passphraseVaultActionKind, dismiss func()) adwPopupSpec {
+	presentActionPopup(a, "passphrase-vault", initial, func(ctl *actionPopupCtl[passphraseVaultActionKind]) actionPopupSpec {
+		cx := ctl.Cx
 		current := core.NewSignal(cx, "")
 		pass := core.NewSignal(cx, "")
 		confirm := core.NewSignal(cx, "")
-		busy := core.NewSignal(cx, false)
-		errMsg := core.NewSignal(cx, "")
 
 		inCallBlocked := func() bool {
-			return kind() != passphraseActionChange && a.activeCall != nil && a.activeCall.Get().Active()
+			return ctl.Target() != passphraseActionChange && a.activeCall != nil && a.activeCall.Get().Active()
 		}
-		disabled := func() bool { return busy.Get() || inCallBlocked() }
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-		submit := func() {
-			k := kind()
-			if k == 0 || disabled() {
-				return
-			}
-			mgr := a.accounts
-			if mgr == nil {
-				return
-			}
-			cur, next, conf := current.Get(), pass.Get(), confirm.Get()
-			switch k {
-			case passphraseActionEnable:
-				if next == "" {
-					errMsg.Set(locales.SettingsSecurityPassphraseEmpty(cx))
-					return
-				}
-				if next != conf {
-					errMsg.Set(locales.SettingsSecurityPassphraseMismatch(cx))
-					return
-				}
-			case passphraseActionChange:
-				if cur == "" || next == "" {
-					errMsg.Set(locales.SettingsSecurityPassphraseEmpty(cx))
-					return
-				}
-				if next != conf {
-					errMsg.Set(locales.SettingsSecurityPassphraseMismatch(cx))
-					return
-				}
-			case passphraseActionDisable:
-				if cur == "" {
-					errMsg.Set(locales.SettingsSecurityPassphraseEmpty(cx))
-					return
-				}
-			}
-			busy.Set(true)
-			errMsg.Set("")
-			go func() {
-				var err error
-				switch k {
-				case passphraseActionEnable:
-					err = mgr.EnablePassphrase(context.Background(), next)
-				case passphraseActionChange:
-					err = mgr.ChangePassphrase(context.Background(), cur, next)
-				case passphraseActionDisable:
-					err = mgr.DisablePassphrase(context.Background(), cur)
-				}
-				cx.Post(func() {
-					busy.Set(false)
-					switch {
-					case err == nil:
-						closeDialog()
-						switch k {
-						case passphraseActionEnable:
-							a.showToast(locales.SettingsSecurityPassphraseEnabledToast(cx))
-						case passphraseActionChange:
-							a.showToast(locales.SettingsSecurityPassphraseChangedToast(cx))
-						case passphraseActionDisable:
-							a.showToast(locales.SettingsSecurityPassphraseDisabledToast(cx))
-						}
-					case errors.Is(err, keywrap.ErrWrongPassphrase):
-						errMsg.Set(locales.SettingsSecurityPassphraseWrong(cx))
-					case errors.Is(err, custody.ErrDatabaseEncryptionUnavailable):
-						errMsg.Set(locales.SettingsSecurityLocalEncryptionErrStorage(cx))
-					case errors.Is(err, matrix.ErrLockedAccountsPresent):
-						errMsg.Set(locales.SettingsSecurityLocalEncryptionLocked(cx))
-					default:
-						errMsg.Set(locales.SettingsSecurityPassphraseErrGeneric(cx))
-					}
-				})
-			}()
-		}
+		disabled := func() bool { return ctl.Busy.Get() || inCallBlocked() }
 		textStyle := func() core.Style {
 			return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
 		}
 		status := core.View{Style: core.Style{MinHeight: core.Pt(uiPt(36)), JustifyContent: core.JustifyCenter}, Children: []core.Node{
-			core.Show{When: busy.Get, Then: func(cx *core.Scope) core.Node {
+			core.Show{When: ctl.Busy.Get, Then: func(cx *core.Scope) core.Node {
 				return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)}, Children: []core.Node{
 					nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }},
 					core.Text{ContentFunc: func() string {
-						switch kind() {
+						switch ctl.Target() {
 						case passphraseActionChange:
 							return locales.SettingsSecurityPassphraseChanging(cx)
 						case passphraseActionDisable:
@@ -390,18 +295,13 @@ func (a *App) openPassphraseVaultDialog(initial passphraseVaultActionKind) {
 			}, Else: func(cx *core.Scope) core.Node {
 				return core.Show{When: inCallBlocked, Then: func(cx *core.Scope) core.Node {
 					return a.inlineError(core.NewSignal(cx, locales.SettingsSecurityPassphraseInCall(cx)))
-				}, Else: func(*core.Scope) core.Node { return a.inlineError(errMsg) }}
+				}, Else: func(*core.Scope) core.Node { return a.inlineError(ctl.ErrText) }}
 			}},
 		}}
 
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string {
-				switch kind() {
+		return actionPopupSpec{
+			Title: func() string {
+				switch ctl.Target() {
 				case passphraseActionChange:
 					return locales.SettingsSecurityPassphraseChangeTitle(cx)
 				case passphraseActionDisable:
@@ -410,62 +310,122 @@ func (a *App) openPassphraseVaultDialog(initial passphraseVaultActionKind) {
 					return locales.SettingsSecurityPassphraseSetupTitle(cx)
 				}
 			},
-			Width: uiPt(420),
-			Body: []core.Node{core.View{
-				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
-				Children: []core.Node{
-					core.Text{ContentFunc: func() string {
-						switch kind() {
-						case passphraseActionChange:
-							return locales.SettingsSecurityPassphraseChangeDesc(cx)
-						case passphraseActionDisable:
-							return locales.SettingsSecurityPassphraseDisableDesc(cx)
-						default:
-							return locales.SettingsSecurityPassphraseSetupDesc(cx)
+			Width:    uiPt(420),
+			Padding:  core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)},
+			Gap:      uiPt(12),
+			OwnError: true,
+			Body: []core.Node{
+				core.Text{ContentFunc: func() string {
+					switch ctl.Target() {
+					case passphraseActionChange:
+						return locales.SettingsSecurityPassphraseChangeDesc(cx)
+					case passphraseActionDisable:
+						return locales.SettingsSecurityPassphraseDisableDesc(cx)
+					default:
+						return locales.SettingsSecurityPassphraseSetupDesc(cx)
+					}
+				}, StyleFunc: textStyle},
+				core.Dynamic(func(cx *core.Scope) core.Node {
+					var fields []core.Node
+					switch ctl.Target() {
+					case passphraseActionEnable:
+						fields = []core.Node{
+							withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseField(cx) }, nil, pass, true, ctl.Submit), "passphrase-new"),
+							withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseConfirm(cx) }, nil, confirm, true, ctl.Submit), "passphrase-confirm"),
 						}
-					}, StyleFunc: textStyle},
-					core.Dynamic(func(cx *core.Scope) core.Node {
-						var fields []core.Node
-						switch kind() {
-						case passphraseActionEnable:
-							fields = []core.Node{
-								withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseField(cx) }, nil, pass, true, submit), "passphrase-new"),
-								withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseConfirm(cx) }, nil, confirm, true, submit), "passphrase-confirm"),
-							}
-						case passphraseActionChange:
-							fields = []core.Node{
-								withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseCurrent(cx) }, nil, current, true, submit), "passphrase-current"),
-								withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseNew(cx) }, nil, pass, true, submit), "passphrase-new"),
-								withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseConfirm(cx) }, nil, confirm, true, submit), "passphrase-confirm"),
-							}
-						case passphraseActionDisable:
-							fields = []core.Node{
-								withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseCurrent(cx) }, nil, current, true, submit), "passphrase-current"),
-							}
-						default:
-							return core.Group{}
+					case passphraseActionChange:
+						fields = []core.Node{
+							withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseCurrent(cx) }, nil, current, true, ctl.Submit), "passphrase-current"),
+							withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseNew(cx) }, nil, pass, true, ctl.Submit), "passphrase-new"),
+							withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseConfirm(cx) }, nil, confirm, true, ctl.Submit), "passphrase-confirm"),
 						}
-						return a.adwBoxedList(cx, fields...)
-					}),
-					status,
-				},
-			}},
+					case passphraseActionDisable:
+						fields = []core.Node{
+							withTestID(a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseCurrent(cx) }, nil, current, true, ctl.Submit), "passphrase-current"),
+						}
+					default:
+						return core.Group{}
+					}
+					return a.adwBoxedList(cx, fields...)
+				}),
+				status,
+			},
 			Footer: []core.Node{
-				a.adwCompactButtonDisabled(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, busy.Get, closeDialog),
-				core.Show{
-					When: func() bool { return kind() == passphraseActionDisable },
-					Then: func(cx *core.Scope) core.Node {
-						return withTestID(a.adwCompactButtonBusy(cx, func() string { return locales.SettingsSecurityPassphraseDisableAction(cx) }, adwButtonRegular, disabled, busy.Get, submit), "passphrase-submit")
-					},
-					Else: func(cx *core.Scope) core.Node {
-						return withTestID(a.adwCompactButtonBusy(cx, func() string {
-							if kind() == passphraseActionChange {
-								return locales.SettingsSecurityPassphraseChangeAction(cx)
-							}
-							return locales.SettingsSecurityPassphraseSetupAction(cx)
-						}, adwButtonSuggested, disabled, busy.Get, submit), "passphrase-submit")
-					},
-				},
+				a.adwCompactButtonDisabled(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, ctl.Busy.Get, ctl.Dismiss),
+				withTestID(a.adwCompactButtonToggle(cx, func() string {
+					switch ctl.Target() {
+					case passphraseActionDisable:
+						return locales.SettingsSecurityPassphraseDisableAction(cx)
+					case passphraseActionChange:
+						return locales.SettingsSecurityPassphraseChangeAction(cx)
+					default:
+						return locales.SettingsSecurityPassphraseSetupAction(cx)
+					}
+				}, func() bool { return ctl.Target() == passphraseActionDisable }, adwButtonRegular, adwButtonSuggested, disabled, ctl.Busy.Get, ctl.Submit), "passphrase-submit"),
+			},
+			Prepare: func() (func(context.Context) error, func()) {
+				k, mgr := ctl.Target(), a.accounts
+				if k == 0 || inCallBlocked() || mgr == nil {
+					return nil, nil
+				}
+				cur, next, conf := current.Get(), pass.Get(), confirm.Get()
+				switch k {
+				case passphraseActionEnable:
+					if next == "" {
+						ctl.ErrText.Set(locales.SettingsSecurityPassphraseEmpty(cx))
+						return nil, nil
+					}
+					if next != conf {
+						ctl.ErrText.Set(locales.SettingsSecurityPassphraseMismatch(cx))
+						return nil, nil
+					}
+				case passphraseActionChange:
+					if cur == "" || next == "" {
+						ctl.ErrText.Set(locales.SettingsSecurityPassphraseEmpty(cx))
+						return nil, nil
+					}
+					if next != conf {
+						ctl.ErrText.Set(locales.SettingsSecurityPassphraseMismatch(cx))
+						return nil, nil
+					}
+				case passphraseActionDisable:
+					if cur == "" {
+						ctl.ErrText.Set(locales.SettingsSecurityPassphraseEmpty(cx))
+						return nil, nil
+					}
+				}
+				return func(ctx context.Context) error {
+						switch k {
+						case passphraseActionEnable:
+							return mgr.EnablePassphrase(ctx, next)
+						case passphraseActionChange:
+							return mgr.ChangePassphrase(ctx, cur, next)
+						default:
+							return mgr.DisablePassphrase(ctx, cur)
+						}
+					}, func() {
+						switch k {
+						case passphraseActionEnable:
+							a.showToast(locales.SettingsSecurityPassphraseEnabledToast(cx))
+						case passphraseActionChange:
+							a.showToast(locales.SettingsSecurityPassphraseChangedToast(cx))
+						case passphraseActionDisable:
+							a.showToast(locales.SettingsSecurityPassphraseDisabledToast(cx))
+						}
+					}
+			},
+			OnError: func(err error) bool {
+				switch {
+				case errors.Is(err, keywrap.ErrWrongPassphrase):
+					ctl.ErrText.Set(locales.SettingsSecurityPassphraseWrong(cx))
+				case errors.Is(err, custody.ErrDatabaseEncryptionUnavailable):
+					ctl.ErrText.Set(locales.SettingsSecurityLocalEncryptionErrStorage(cx))
+				case errors.Is(err, matrix.ErrLockedAccountsPresent):
+					ctl.ErrText.Set(locales.SettingsSecurityLocalEncryptionLocked(cx))
+				default:
+					ctl.ErrText.Set(locales.SettingsSecurityPassphraseErrGeneric(cx))
+				}
+				return true
 			},
 		}
 	})

@@ -25,131 +25,88 @@ func (a *App) openDeleteMessage(initial *state.Message) {
 	if initial == nil {
 		return
 	}
-	presentPopup(a, "delete-message", initial, func(cx *core.Scope, target func() *state.Message, dismiss func()) adwPopupSpec {
+	presentActionPopup(a, "delete-message", initial, func(ctl *actionPopupCtl[*state.Message]) actionPopupSpec {
+		cx := ctl.Cx
 		reason := core.NewSignal(cx, "")
-		busy := core.NewSignal(cx, false)
-		errMsg := core.NewSignal(cx, "")
 
-		confirmDelete := func() {
-			m := target()
-			if m == nil || busy.Get() || a.matrix == nil {
-				return
-			}
-			r := strings.TrimSpace(reason.Get())
-			roomID, evtID := m.RoomID, m.EventID
-			busy.Set(true)
-			errMsg.Set("")
-			svc := a.matrix
-			go func() {
-				err := svc.RedactMessage(context.Background(), roomID, evtID, r)
-				cx.Post(func() {
-					busy.Set(false)
-					if err != nil {
-						errMsg.Set(locales.ModalDeleteFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
-						return
-					}
-					dismiss()
-				})
-			}()
-		}
-
-		return adwPopupSpec{
-			TitleFunc: func() string { return locales.ModalDeleteTitle(cx) },
-			Width:     uiPt(420),
+		return actionPopupSpec{
+			Title:   func() string { return locales.ModalDeleteTitle(cx) },
+			Width:   uiPt(420),
+			Padding: core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)},
+			Gap:     uiPt(12),
 			Body: []core.Node{
+				core.Text{
+					ContentFunc: func() string { return locales.ModalDeleteDesc(cx) },
+					Style:       core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: theme.ColorTextSecondary},
+				},
 				core.View{
 					Style: core.Style{
-						Direction: core.Column,
-						Padding:   core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)},
-						Gap:       uiPt(12),
+						Direction:    core.Column,
+						Gap:          uiPt(6),
+						Padding:      edgesXY(uiPt(12), uiPt(9)),
+						CornerRadius: uiPt(10),
+						Background:   theme.ColorCard,
+						BorderWidth:  1,
+						BorderColor:  theme.ColorBorder,
 					},
 					Children: []core.Node{
-						core.Text{
-							ContentFunc: func() string { return locales.ModalDeleteDesc(cx) },
-							Style: core.Style{
-								FontSize:   uiPt(13),
-								LineHeight: uiPt(19),
-								Color:      theme.ColorTextSecondary,
-							},
-						},
 						core.View{
-							Style: core.Style{
-								Direction:    core.Column,
-								Gap:          uiPt(6),
-								Padding:      edgesXY(uiPt(12), uiPt(9)),
-								CornerRadius: uiPt(10),
-								Background:   theme.ColorCard,
-								BorderWidth:  1,
-								BorderColor:  theme.ColorBorder,
-							},
+							Style: core.Style{Direction: core.Row},
 							Children: []core.Node{
-								core.View{
-									Style: core.Style{Direction: core.Row},
-									Children: []core.Node{
-										a.adwUserPill(cx, adwUserPillOptions{
-											UserID: func() id.UserID {
-												if m := target(); m != nil {
-													return m.Sender
-												}
-												return ""
-											},
-											RoomID: func() id.RoomID {
-												if m := target(); m != nil {
-													return m.RoomID
-												}
-												return ""
-											},
-											FallbackName: func() string {
-												if m := target(); m != nil {
-													return m.SenderName
-												}
-												return ""
-											},
-											TestID: "delete-sender-pill",
-										}),
+								a.adwUserPill(cx, adwUserPillOptions{
+									UserID:       func() id.UserID { return ctl.Target().Sender },
+									RoomID:       func() id.RoomID { return ctl.Target().RoomID },
+									FallbackName: func() string { return ctl.Target().SenderName },
+									TestID:       "delete-sender-pill",
+								}),
+							},
+						},
+						// The whole message wraps and scrolls past
+						// deletePreviewMaxHeight; a short window shrinks it
+						// first, so the actions stay reachable.
+						core.Scroll{
+							TestID: "delete-preview",
+							Style:  core.Style{MaxHeight: core.Pt(uiPt(deletePreviewMaxHeight)), MinHeight: core.Pt(uiPt(deletePreviewLineHeight))},
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: func() string {
+										m := ctl.Target()
+										if strings.TrimSpace(m.Body) != "" {
+											return m.Body
+										}
+										return m.MediaFilename
 									},
-								},
-								// The whole message wraps and scrolls past
-								// deletePreviewMaxHeight; a short window shrinks it
-								// first, so the actions stay reachable.
-								core.Scroll{
-									TestID: "delete-preview",
-									Style:  core.Style{MaxHeight: core.Pt(uiPt(deletePreviewMaxHeight)), MinHeight: core.Pt(uiPt(deletePreviewLineHeight))},
-									Children: []core.Node{
-										core.Text{
-											ContentFunc: func() string {
-												if m := target(); m != nil {
-													if strings.TrimSpace(m.Body) != "" {
-														return m.Body
-													}
-													if m.MediaFilename != "" {
-														return m.MediaFilename
-													}
-												}
-												return ""
-											},
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FontSize:   uiPt(13),
-													LineHeight: uiPt(deletePreviewLineHeight),
-													Color:      a.roles().TextMuted,
-												}
-											},
-										},
+									StyleFunc: func() core.Style {
+										return core.Style{
+											FontSize:   uiPt(13),
+											LineHeight: uiPt(deletePreviewLineHeight),
+											Color:      a.roles().TextMuted,
+										}
 									},
 								},
 							},
 						},
-						a.adwBoxedList(cx,
-							a.adwEntryRowFunc(cx, func() string { return locales.ModReasonLabel(cx) }, func() string { return locales.ModalDeleteReasonPlaceholder(cx) }, reason, false, confirmDelete),
-						),
-						a.inlineError(errMsg),
 					},
 				},
+				a.adwBoxedList(cx,
+					a.adwEntryRowFunc(cx, func() string { return locales.ModReasonLabel(cx) }, func() string { return locales.ModalDeleteReasonPlaceholder(cx) }, reason, false, ctl.Submit),
+				),
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, dismiss),
-				a.adwCompactButtonBusy(cx, func() string { return locales.MsgDelete(cx) }, adwButtonDestructive, nil, busy.Get, confirmDelete),
+			ConfirmLabel: func() string { return locales.MsgDelete(cx) },
+			ConfirmStyle: adwButtonDestructive,
+			Prepare: func() (func(context.Context) error, func()) {
+				m, svc := ctl.Target(), a.matrix
+				if m == nil || svc == nil {
+					return nil, nil
+				}
+				roomID, evtID, r := m.RoomID, m.EventID, strings.TrimSpace(reason.Get())
+				return func(ctx context.Context) error {
+					return svc.RedactMessage(ctx, roomID, evtID, r)
+				}, nil
+			},
+			OnError: func(err error) bool {
+				ctl.ErrText.Set(locales.ModalDeleteFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
+				return true
 			},
 		}
 	})

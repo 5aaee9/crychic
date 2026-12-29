@@ -1424,138 +1424,83 @@ func (a *App) openTrustNewKey(initial *trustNewKeyRequest) {
 	if initial == nil || initial.userID == "" {
 		return
 	}
-	presentPopup(a, "trust-new-key", initial, func(cx *core.Scope, target func() *trustNewKeyRequest, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
-
-		cx.Effect(func() {
-			_ = target()
-			errText.Set("")
-		})
-
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-
-		confirm := func() {
-			if busy.Get() {
-				return
-			}
-			req := target()
-			if req == nil || req.userID == "" {
-				return
-			}
-			var run func(context.Context, id.UserID, string) (*matrix.UserEncryptionInfo, error)
-			switch {
-			case a.resetUserMasterKeyTOFUFn != nil:
-				run = a.resetUserMasterKeyTOFUFn
-			case a.matrix != nil:
-				run = a.matrix.ResetUserMasterKeyTOFU
-			default:
-				dismiss()
-				return
-			}
-			busy.Set(true)
-			errText.Set("")
-			go func() {
-				updated, err := run(context.Background(), req.userID, req.masterKey)
-				cx.Post(func() {
-					busy.Set(false)
-					if err != nil {
-						errText.Set(a.inlineMatrixError(locales.For(cx), err))
-						return
-					}
-					if req.onUpdated != nil {
-						req.onUpdated(updated)
-					}
-					dismiss()
-					a.showToast(locales.DetailsTrustedUpdatedKey(cx))
-				})
-			}()
-		}
-
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string { return locales.DetailsTrustNewKeyTitle(cx) },
-			Width:     uiPt(420),
+	presentActionPopup(a, "trust-new-key", initial, func(ctl *actionPopupCtl[*trustNewKeyRequest]) actionPopupSpec {
+		cx := ctl.Cx
+		return actionPopupSpec{
+			Title: func() string { return locales.DetailsTrustNewKeyTitle(cx) },
+			Width: uiPt(420),
 			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-					Children: []core.Node{
-						a.adwDialogNotice(
-							"trust-new-key-warning",
-							lucide.ShieldAlert,
-							func() bool { return true },
-							func() string {
-								req := target()
-								if req == nil {
-									return ""
-								}
-								name := req.displayName
-								if name == "" {
-									name = string(req.userID)
-								}
-								return locales.DetailsTrustNewKeyConfirm(cx, name)
+				a.adwDialogNotice(
+					"trust-new-key-warning",
+					lucide.ShieldAlert,
+					func() bool { return true },
+					func() string {
+						req := ctl.Target()
+						name := req.displayName
+						if name == "" {
+							name = string(req.userID)
+						}
+						return locales.DetailsTrustNewKeyConfirm(cx, name)
+					},
+				),
+				core.Show{
+					When: func() bool { return ctl.Target().masterKey != "" },
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{
+								Padding:      edgesXY(uiPt(12), uiPt(8)),
+								CornerRadius: uiPt(8),
+								Background:   theme.ColorFill,
+								Gap:          uiPt(2),
 							},
-						),
-						core.Show{
-							When: func() bool {
-								req := target()
-								return req != nil && req.masterKey != ""
-							},
-							Then: func(cx *core.Scope) core.Node {
-								return core.View{
-									Style: core.Style{
-										Padding:      edgesXY(uiPt(12), uiPt(8)),
-										CornerRadius: uiPt(8),
-										Background:   theme.ColorFill,
-										Gap:          uiPt(2),
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: func() string { return locales.DetailsMasterKey(cx) },
+									Style:       core.Style{FontSize: uiPt(11.5), FontWeight: core.FontWeightMedium, Color: theme.ColorTextMuted},
+								},
+								core.Text{
+									ContentFunc: func() string { return ctl.Target().masterKey },
+									Selectable:  core.SelectableOn,
+									StyleFunc: func() core.Style {
+										return core.Style{
+											FontFamily: a.effectiveMonoFontFamily(),
+											FontSize:   uiPt(12),
+											Color:      theme.ColorText,
+										}
 									},
-									Children: []core.Node{
-										core.Text{
-											ContentFunc: func() string { return locales.DetailsMasterKey(cx) },
-											Style:       core.Style{FontSize: uiPt(11.5), FontWeight: core.FontWeightMedium, Color: theme.ColorTextMuted},
-										},
-										core.Text{
-											ContentFunc: func() string {
-												if req := target(); req != nil {
-													return req.masterKey
-												}
-												return ""
-											},
-											Selectable: core.SelectableOn,
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FontFamily: a.effectiveMonoFontFamily(),
-													FontSize:   uiPt(12),
-													Color:      theme.ColorText,
-												}
-											},
-										},
-									},
-								}
+								},
 							},
-						},
-						a.inlineError(errText),
+						}
 					},
 				},
 			},
-			Footer: []core.Node{
-				withTestID(
-					a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-					"trust-new-key-cancel",
-				),
-				withTestID(
-					a.adwCompactButtonBusy(cx, func() string { return locales.DetailsTrustNewKey(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
-					"trust-new-key-confirm",
-				),
+			CancelTestID:  "trust-new-key-cancel",
+			ConfirmLabel:  func() string { return locales.DetailsTrustNewKey(cx) },
+			ConfirmStyle:  adwButtonDestructive,
+			ConfirmTestID: "trust-new-key-confirm",
+			Prepare: func() (func(context.Context) error, func()) {
+				req := ctl.Target()
+				var run func(context.Context, id.UserID, string) (*matrix.UserEncryptionInfo, error)
+				switch {
+				case a.resetUserMasterKeyTOFUFn != nil:
+					run = a.resetUserMasterKeyTOFUFn
+				case a.matrix != nil:
+					run = a.matrix.ResetUserMasterKeyTOFU
+				default:
+					ctl.Dismiss()
+					return nil, nil
+				}
+				var updated *matrix.UserEncryptionInfo
+				return func(ctx context.Context) error {
+						var err error
+						updated, err = run(ctx, req.userID, req.masterKey)
+						return err
+					}, func() {
+						if req.onUpdated != nil {
+							req.onUpdated(updated)
+						}
+						a.showToast(locales.DetailsTrustedUpdatedKey(cx))
+					}
 			},
 		}
 	})

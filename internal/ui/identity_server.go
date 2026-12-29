@@ -321,57 +321,17 @@ func (a *App) openIdentityConnectDialog() {
 }
 
 func (a *App) presentIdentityTermsDialog(initial identityTermsPrompt) {
-	presentPopup(a, "identity-terms", initial, func(cx *core.Scope, current func() identityTermsPrompt, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errMsg := core.NewSignal(cx, "")
-
-		closePopup := func() {
-			dismiss()
-		}
-
-		agree := func() {
-			prompt := current()
-			backend := a.identityServerBackend()
-			if busy.GetUntracked() || backend == nil {
-				return
-			}
-			urls := make([]string, 0, len(prompt.Policies))
-			for _, p := range prompt.Policies {
-				if p.URL != "" {
-					urls = append(urls, p.URL)
-				}
-			}
-			busy.Set(true)
-			errMsg.Set("")
-			go func() {
-				err := backend.AcceptIdentityTerms(context.Background(), prompt.ServerURL, urls)
-				cx.Post(func() {
-					busy.Set(false)
-					if err != nil {
-						errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
-						return
-					}
-					onAccepted := prompt.onAccepted
-					closePopup()
-					if onAccepted != nil {
-						onAccepted()
-					}
-				})
-			}()
-		}
-
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closePopup()
-				}
-			},
-			TitleFunc: func() string { return locales.IdentityTermsTitle(cx) },
-			Width:     uiPt(440),
+	presentActionPopup(a, "identity-terms", initial, func(ctl *actionPopupCtl[identityTermsPrompt]) actionPopupSpec {
+		cx := ctl.Cx
+		return actionPopupSpec{
+			Title:          func() string { return locales.IdentityTermsTitle(cx) },
+			Width:          uiPt(440),
+			Padding:        core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)},
+			Gap:            uiPt(12),
+			AllowCloseBusy: true,
 			Body: []core.Node{
 				core.Dynamic(func(cx *core.Scope) core.Node {
-					prompt := current()
-					serverURL := prompt.ServerURL
+					prompt := ctl.Target()
 					rows := make([]core.Node, 0, len(prompt.Policies))
 					for _, item := range prompt.Policies {
 						p := item
@@ -389,24 +349,38 @@ func (a *App) presentIdentityTermsDialog(initial identityTermsPrompt) {
 						))
 					}
 					return core.View{
-						Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
+						Style: core.Style{Gap: uiPt(12)},
 						Children: []core.Node{
 							core.Text{
-								ContentFunc: func() string { return locales.IdentityTermsDesc(cx, serverURL) },
+								ContentFunc: func() string { return locales.IdentityTermsDesc(cx, prompt.ServerURL) },
 								Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 							},
 							a.adwBoxedList(cx, rows...),
-							a.inlineError(errMsg),
 						},
 					}
 				}),
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
-				withTestID(
-					a.adwCompactButtonBusy(cx, func() string { return locales.IdentityTermsAgree(cx) }, adwButtonSuggested, nil, busy.Get, agree),
-					"identity-terms-agree",
-				),
+			ConfirmLabel:  func() string { return locales.IdentityTermsAgree(cx) },
+			ConfirmStyle:  adwButtonSuggested,
+			ConfirmTestID: "identity-terms-agree",
+			Prepare: func() (func(context.Context) error, func()) {
+				prompt, backend := ctl.Target(), a.identityServerBackend()
+				if backend == nil {
+					return nil, nil
+				}
+				urls := make([]string, 0, len(prompt.Policies))
+				for _, p := range prompt.Policies {
+					if p.URL != "" {
+						urls = append(urls, p.URL)
+					}
+				}
+				return func(ctx context.Context) error {
+						return backend.AcceptIdentityTerms(ctx, prompt.ServerURL, urls)
+					}, func() {
+						if prompt.onAccepted != nil {
+							prompt.onAccepted()
+						}
+					}
 			},
 		}
 	})

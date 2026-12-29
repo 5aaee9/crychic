@@ -808,58 +808,36 @@ func (a *App) lockedAccountsView(cx *core.Scope) core.Node {
 type removeLockedTarget struct{ ID, Label string }
 
 func (a *App) openRemoveLockedAccountDialog(target removeLockedTarget) {
-	presentPopup(a, "remove-locked-account", target, func(cx *core.Scope, current func() removeLockedTarget, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errMsg := core.NewSignal(cx, "")
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-		submit := func() {
-			t := current()
-			busy.Set(true)
-			errMsg.Set("")
-			mgr := a.accounts
-			go func() {
-				err := mgr.RemoveLockedAccount(context.Background(), t.ID)
-				cx.Post(func() {
-					busy.Set(false)
-					if err != nil {
-						errMsg.Set(locales.LockedAccountRemoveFailed(cx))
-						return
-					}
-					dismiss()
-					a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
-					a.notifyServiceChanged()
-					if mgr.AccountCount() == 0 {
-						a.reconcileActiveSession()
-					}
-				})
-			}()
-		}
-		return adwPopupSpec{
-			Width: uiPt(400),
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string { return locales.LockedAccountRemoveTitle(cx) },
-			Body: []core.Node{core.View{
-				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string { return locales.LockedAccountRemoveDesc(cx, current().Label) },
-						Style:       core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
-					},
-					a.inlineError(errMsg),
+	presentActionPopup(a, "remove-locked-account", target, func(ctl *actionPopupCtl[removeLockedTarget]) actionPopupSpec {
+		cx := ctl.Cx
+		return actionPopupSpec{
+			Title:         func() string { return locales.LockedAccountRemoveTitle(cx) },
+			Padding:       core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)},
+			Gap:           uiPt(12),
+			DisableCancel: true,
+			Body: []core.Node{
+				core.Text{
+					ContentFunc: func() string { return locales.LockedAccountRemoveDesc(cx, ctl.Target().Label) },
+					Style:       core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorTextSecondary},
 				},
-			}},
-			Footer: []core.Node{
-				a.adwCompactButtonDisabled(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, busy.Get, closeDialog),
-				a.adwCompactButtonBusy(cx, func() string { return locales.LockedAccountRemoveConfirm(cx) }, adwButtonDestructive, busy.Get, busy.Get, submit),
+			},
+			ConfirmLabel: func() string { return locales.LockedAccountRemoveConfirm(cx) },
+			ConfirmStyle: adwButtonDestructive,
+			Prepare: func() (func(context.Context) error, func()) {
+				t, mgr := ctl.Target(), a.accounts
+				return func(ctx context.Context) error {
+						return mgr.RemoveLockedAccount(ctx, t.ID)
+					}, func() {
+						a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
+						a.notifyServiceChanged()
+						if mgr.AccountCount() == 0 {
+							a.reconcileActiveSession()
+						}
+					}
+			},
+			OnError: func(error) bool {
+				ctl.ErrText.Set(locales.LockedAccountRemoveFailed(cx))
+				return true
 			},
 		}
 	})

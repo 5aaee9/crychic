@@ -8,13 +8,11 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix/identity"
-
 	"crychic/internal/theme"
 )
 
@@ -26,261 +24,174 @@ func (a *App) openAddThreePIDDialog(initial identity.ThreePIDMedium) {
 	if initial == "" {
 		return
 	}
-	presentPopup(a, "add-threepid", initial, func(cx *core.Scope, medium func() identity.ThreePIDMedium, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
+	presentActionPopup(a, "add-threepid", initial, func(ctl *actionPopupCtl[identity.ThreePIDMedium]) actionPopupSpec {
+		cx := ctl.Cx
 		address := core.NewSignal(cx, "")
 		code := core.NewSignal(cx, "")
-		// validation is the confirmation the server started; nil on the first step.
 		validation := core.NewSignal[*identity.ThreePIDValidation](cx, nil)
-		// sentTo is the address the link or code went to.
 		sentTo := core.NewSignal(cx, "")
-		// codeAccepted keeps a phone code from being sent twice when adding the
-		// number then needs authentication.
 		codeAccepted := core.NewSignal(cx, false)
 		uia := newUIAPrompt(cx)
 
-		phone := func() bool { return medium() == identity.ThreePIDPhone }
-
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-		run := func(work func() error, done func(err error)) {
-			busy.Set(true)
-			errText.Set("")
-			go func() {
-				err := work()
-				cx.Post(func() {
-					busy.Set(false)
-					done(err)
-				})
-			}()
-		}
-
-		send := func(backend threePIDBackend) {
-			addr := strings.TrimSpace(address.Get())
-			if addr == "" {
-				return
-			}
-			isPhone := phone()
-			var v *identity.ThreePIDValidation
-			run(func() (err error) {
-				if isPhone {
-					v, err = backend.RequestPhoneValidation(context.Background(), addr)
-				} else {
-					v, err = backend.RequestEmailValidation(context.Background(), addr)
-				}
-				return err
-			}, func(err error) {
-				if err != nil {
-					errText.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				validation.Set(v)
-				sentTo.Set(addr)
-			})
-		}
-
-		add := func(backend threePIDBackend, v *identity.ThreePIDValidation) {
-			auth, ok := uia.auth()
-			if !ok {
-				return
-			}
-			isPhone := phone()
-			needCode := isPhone && !codeAccepted.Get()
-			otp := strings.TrimSpace(code.Get())
-			if needCode && otp == "" {
-				return
-			}
-			run(func() error {
-				if needCode {
-					if err := backend.SubmitPhoneCode(context.Background(), v, otp); err != nil {
-						return err
-					}
-					cx.Post(func() { codeAccepted.Set(true) })
-				}
-				return backend.AddThreePID(context.Background(), v, auth)
-			}, func(err error) {
-				switch {
-				case uia.handle(cx, err, errText):
-				case err != nil:
-					errText.Set(a.inlineMatrixError(locales.For(cx), err))
-				default:
-					dismiss()
-					if isPhone {
-						a.showToast(locales.AccountPhoneAdded(cx))
-					} else {
-						a.showToast(locales.AccountEmailAdded(cx))
-					}
-					a.refreshThreePIDs(cx)
-				}
-			})
-		}
-
-		confirm := func() {
-			backend := a.threePIDBackend()
-			if busy.Get() || backend == nil {
-				return
-			}
-			if v := validation.Get(); v != nil {
-				add(backend, v)
-			} else {
-				send(backend)
-			}
-		}
-
+		phone := func() bool { return ctl.Target() == identity.ThreePIDPhone }
 		sent := func() bool { return validation.Get() != nil }
 
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string {
+		return actionPopupSpec{
+			Title: func() string {
 				if phone() {
 					return locales.AccountAddPhone(cx)
 				}
 				return locales.AccountAddEmail(cx)
 			},
-			Width: uiPt(400),
 			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-					Children: []core.Node{
-						core.Show{
-							When: func() bool { return !sent() },
-							Then: func(cx *core.Scope) core.Node {
-								return a.adwBoxedList(cx,
-									a.adwEntryRowFunc(cx,
-										func() string {
-											if phone() {
-												return locales.AccountPhoneNumber(cx)
-											}
-											return locales.AccountEmailAddress(cx)
-										},
-										func() string {
-											if phone() {
-												return locales.AccountPhoneHint(cx)
-											}
-											return ""
-										},
-										address, false, confirm),
-								)
-							},
-						},
-						core.Show{
-							When: sent,
-							Then: func(cx *core.Scope) core.Node {
-								return core.Text{
-									ContentFunc: func() string {
-										if phone() {
-											return locales.AccountCodeSent(cx, sentTo.Get())
-										}
-										return locales.AccountEmailSent(cx, sentTo.Get())
-									},
-									Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
-								}
-							},
-						},
-						core.Show{
-							When: func() bool { return sent() && phone() && !codeAccepted.Get() },
-							Then: func(cx *core.Scope) core.Node {
-								return a.adwBoxedList(cx,
-									a.adwEntryRowFunc(cx, func() string { return locales.AccountCode(cx) }, nil, code, false, confirm))
-							},
-						},
-						a.uiaPromptView(cx, uia, nil, confirm),
-						a.inlineError(errText),
+				core.Show{
+					When: func() bool { return !sent() },
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwBoxedList(cx,
+							a.adwEntryRowFunc(cx,
+								func() string {
+									if phone() {
+										return locales.AccountPhoneNumber(cx)
+									}
+									return locales.AccountEmailAddress(cx)
+								},
+								func() string {
+									if phone() {
+										return locales.AccountPhoneHint(cx)
+									}
+									return ""
+								},
+								address, false, ctl.Submit),
+						)
 					},
 				},
+				core.Show{
+					When: sent,
+					Then: func(cx *core.Scope) core.Node {
+						return core.Text{
+							ContentFunc: func() string {
+								if phone() {
+									return locales.AccountCodeSent(cx, sentTo.Get())
+								}
+								return locales.AccountEmailSent(cx, sentTo.Get())
+							},
+							Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
+						}
+					},
+				},
+				core.Show{
+					When: func() bool { return sent() && phone() && !codeAccepted.Get() },
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwBoxedList(cx,
+							a.adwEntryRowFunc(cx, func() string { return locales.AccountCode(cx) }, nil, code, false, ctl.Submit))
+					},
+				},
+				a.uiaPromptView(cx, uia, nil, ctl.Submit),
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				withTestID(a.adwCompactButtonBusy(cx, func() string {
-					switch {
-					case !sent() && phone():
-						return locales.AccountSendCode(cx)
-					case !sent():
-						return locales.AccountSendLink(cx)
-					case phone():
-						return locales.AccountAdd(cx)
-					default:
-						return locales.CommonContinue(cx)
+			ConfirmLabel: func() string {
+				switch {
+				case !sent() && phone():
+					return locales.AccountSendCode(cx)
+				case !sent():
+					return locales.AccountSendLink(cx)
+				case phone():
+					return locales.AccountAdd(cx)
+				default:
+					return locales.CommonContinue(cx)
+				}
+			},
+			ConfirmStyle:  adwButtonSuggested,
+			ConfirmTestID: "account-add-threepid-confirm",
+			Prepare: func() (func(context.Context) error, func()) {
+				backend := a.threePIDBackend()
+				if backend == nil {
+					return nil, nil
+				}
+				isPhone := phone()
+				if v := validation.Get(); v != nil {
+					auth, ok := uia.auth()
+					if !ok {
+						return nil, nil
 					}
-				}, adwButtonSuggested, nil, busy.Get, confirm), "account-add-threepid-confirm"),
+					needCode := isPhone && !codeAccepted.Get()
+					otp := strings.TrimSpace(code.Get())
+					if needCode && otp == "" {
+						return nil, nil
+					}
+					return func(ctx context.Context) error {
+							if needCode {
+								if err := backend.SubmitPhoneCode(ctx, v, otp); err != nil {
+									return err
+								}
+								cx.Post(func() { codeAccepted.Set(true) })
+							}
+							return backend.AddThreePID(ctx, v, auth)
+						}, func() {
+							if isPhone {
+								a.showToast(locales.AccountPhoneAdded(cx))
+							} else {
+								a.showToast(locales.AccountEmailAdded(cx))
+							}
+							a.refreshThreePIDs(cx)
+						}
+				}
+				addr := strings.TrimSpace(address.Get())
+				if addr == "" {
+					return nil, nil
+				}
+				var v *identity.ThreePIDValidation
+				ctl.Run(0, func(ctx context.Context) (err error) {
+					if isPhone {
+						v, err = backend.RequestPhoneValidation(ctx, addr)
+					} else {
+						v, err = backend.RequestEmailValidation(ctx, addr)
+					}
+					return err
+				}, func(err error) {
+					if err != nil {
+						ctl.ErrText.Set(a.inlineMatrixError(locales.For(cx), err))
+						return
+					}
+					validation.Set(v)
+					sentTo.Set(addr)
+				})
+				return nil, nil
 			},
+			OnError: func(err error) bool { return uia.handle(cx, err, ctl.ErrText) },
 		}
 	})
 }
 
 // openRemoveThreePIDDialog confirms removing an address from the account.
 func (a *App) openRemoveThreePIDDialog(initial identity.ThreePID) {
-	presentPopup(a, "remove-threepid", initial, func(cx *core.Scope, target func() identity.ThreePID, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
-
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-		confirm := func() {
-			backend := a.threePIDBackend()
-			if busy.Get() || backend == nil {
-				return
-			}
-			p := target()
-			busy.Set(true)
-			errText.Set("")
-			go func() {
-				err := backend.DeleteThreePID(context.Background(), p)
-				cx.Post(func() {
-					busy.Set(false)
-					if err != nil {
-						errText.Set(a.inlineMatrixError(locales.For(cx), err))
-						return
-					}
-					dismiss()
-					a.showToast(locales.AccountRemoved(cx, threePIDDisplay(p)))
-					a.refreshThreePIDs(cx)
-				})
-			}()
-		}
-		display := func() string { return threePIDDisplay(target()) }
-
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string {
-				if target().Medium == identity.ThreePIDPhone {
+	presentActionPopup(a, "remove-threepid", initial, func(ctl *actionPopupCtl[identity.ThreePID]) actionPopupSpec {
+		cx := ctl.Cx
+		return actionPopupSpec{
+			Title: func() string {
+				if ctl.Target().Medium == identity.ThreePIDPhone {
 					return locales.AccountRemovePhone(cx)
 				}
 				return locales.AccountRemoveEmail(cx)
 			},
-			Width: uiPt(400),
 			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-					Children: []core.Node{
-						core.Text{
-							ContentFunc: func() string { return locales.AccountRemoveConfirm(cx, display()) },
-							Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
-						},
-						a.inlineError(errText),
-					},
+				core.Text{
+					ContentFunc: func() string { return locales.AccountRemoveConfirm(cx, threePIDDisplay(ctl.Target())) },
+					Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 				},
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				withTestID(a.adwCompactButtonBusy(cx, func() string { return locales.AccountRemove(cx) }, adwButtonDestructive, nil, busy.Get, confirm), "account-remove-threepid-confirm"),
+			ConfirmLabel:  func() string { return locales.AccountRemove(cx) },
+			ConfirmStyle:  adwButtonDestructive,
+			ConfirmTestID: "account-remove-threepid-confirm",
+			Prepare: func() (func(context.Context) error, func()) {
+				backend := a.threePIDBackend()
+				if backend == nil {
+					return nil, nil
+				}
+				p := ctl.Target()
+				return func(ctx context.Context) error { return backend.DeleteThreePID(ctx, p) }, func() {
+					a.showToast(locales.AccountRemoved(cx, threePIDDisplay(p)))
+					a.refreshThreePIDs(cx)
+				}
 			},
 		}
 	})
@@ -289,177 +200,123 @@ func (a *App) openRemoveThreePIDDialog(initial identity.ThreePID) {
 // openBindThreePIDDialog verifies ownership of an account address with the
 // configured identity server and publishes it for discovery.
 func (a *App) openBindThreePIDDialog(initial identity.ThreePID) {
-	presentPopup(a, "bind-threepid", initial, func(cx *core.Scope, target func() identity.ThreePID, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
+	presentActionPopup(a, "bind-threepid", initial, func(ctl *actionPopupCtl[identity.ThreePID]) actionPopupSpec {
+		cx := ctl.Cx
 		code := core.NewSignal(cx, "")
 		validation := core.NewSignal[*identity.ThreePIDValidation](cx, nil)
 		codeAccepted := core.NewSignal(cx, false)
 
-		phone := func() bool { return target().Medium == identity.ThreePIDPhone }
-		display := func() string { return threePIDDisplay(target()) }
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-
-		var send func()
-		send = func() {
-			backend := a.identityDiscoveryBackend()
-			if busy.Get() || backend == nil {
-				return
-			}
-			p := target()
-			locale := i18n.Language(cx)
-			busy.Set(true)
-			errText.Set("")
-			go func() {
-				var v *identity.ThreePIDValidation
-				var err error
-				if p.Medium == identity.ThreePIDPhone {
-					v, err = backend.RequestIdentityPhoneValidation(context.Background(), threePIDDisplay(p), locale)
-				} else {
-					v, err = backend.RequestIdentityEmailValidation(context.Background(), p.Address, locale)
-				}
-				cx.Post(func() {
-					busy.Set(false)
-					if err != nil {
-						var termsErr *identity.IdentityTermsRequiredError
-						if errors.As(err, &termsErr) {
-							a.openIdentityTerms(termsErr, send)
-							return
-						}
-						errText.Set(a.inlineMatrixError(locales.For(cx), err))
-						return
-					}
-					validation.Set(v)
-				})
-			}()
-		}
-
-		var bind func()
-		bind = func() {
-			v := validation.Get()
-			backend := a.identityDiscoveryBackend()
-			if busy.Get() || v == nil || backend == nil {
-				return
-			}
-			p := target()
-			isPhone := p.Medium == identity.ThreePIDPhone
-			needCode := isPhone && !codeAccepted.Get()
-			otp := strings.TrimSpace(code.Get())
-			if needCode && otp == "" {
-				return
-			}
-			locale := i18n.Language(cx)
-			busy.Set(true)
-			errText.Set("")
-			go func() {
-				var err error
-				if needCode {
-					err = backend.SubmitIdentityPhoneCode(context.Background(), v, otp, locale)
-					if err == nil {
-						cx.Post(func() { codeAccepted.Set(true) })
-					}
-				}
-				if err == nil {
-					err = backend.BindThreePID(context.Background(), v, locale)
-				}
-				cx.Post(func() {
-					busy.Set(false)
-					if err != nil {
-						var termsErr *identity.IdentityTermsRequiredError
-						if errors.As(err, &termsErr) {
-							a.openIdentityTerms(termsErr, bind)
-							return
-						}
-						errText.Set(a.inlineMatrixError(locales.For(cx), err))
-						return
-					}
-					dismiss()
-					a.setThreePIDDiscoveryBound(p, true)
-					a.showToast(locales.AccountDiscoveryBound(cx, threePIDDisplay(p)))
-				})
-			}()
-		}
-
-		confirm := func() {
-			if validation.Get() != nil {
-				bind()
-			} else {
-				send()
-			}
-		}
+		phone := func() bool { return ctl.Target().Medium == identity.ThreePIDPhone }
+		display := func() string { return threePIDDisplay(ctl.Target()) }
 		sent := func() bool { return validation.Get() != nil }
 
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string { return locales.AccountDiscoveryBindTitle(cx) },
-			Width:     uiPt(400),
+		handleTerms := func(err error) bool {
+			var termsErr *identity.IdentityTermsRequiredError
+			if errors.As(err, &termsErr) {
+				a.openIdentityTerms(termsErr, ctl.Submit)
+				return true
+			}
+			return false
+		}
+
+		return actionPopupSpec{
+			Title: func() string { return locales.AccountDiscoveryBindTitle(cx) },
 			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-					Children: []core.Node{
-						core.Show{
-							When: func() bool { return !sent() },
-							Then: func(cx *core.Scope) core.Node {
-								return core.Text{
-									ContentFunc: func() string {
-										if phone() {
-											return locales.AccountDiscoveryBindPhoneDesc(cx, display())
-										}
-										return locales.AccountDiscoveryBindEmailDesc(cx, display())
-									},
-									Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
+				core.Show{
+					When: func() bool { return !sent() },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Text{
+							ContentFunc: func() string {
+								if phone() {
+									return locales.AccountDiscoveryBindPhoneDesc(cx, display())
 								}
+								return locales.AccountDiscoveryBindEmailDesc(cx, display())
 							},
-						},
-						core.Show{
-							When: sent,
-							Then: func(cx *core.Scope) core.Node {
-								return core.Text{
-									ContentFunc: func() string {
-										if phone() {
-											return locales.AccountCodeSent(cx, display())
-										}
-										return locales.AccountEmailSent(cx, display())
-									},
-									Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
+							Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
+						}
+					},
+				},
+				core.Show{
+					When: sent,
+					Then: func(cx *core.Scope) core.Node {
+						return core.Text{
+							ContentFunc: func() string {
+								if phone() {
+									return locales.AccountCodeSent(cx, display())
 								}
+								return locales.AccountEmailSent(cx, display())
 							},
-						},
-						core.Show{
-							When: func() bool { return sent() && phone() && !codeAccepted.Get() },
-							Then: func(cx *core.Scope) core.Node {
-								return a.adwBoxedList(cx,
-									a.adwEntryRowFunc(cx, func() string { return locales.AccountCode(cx) }, nil, code, false, confirm))
-							},
-						},
-						a.inlineError(errText),
+							Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
+						}
+					},
+				},
+				core.Show{
+					When: func() bool { return sent() && phone() && !codeAccepted.Get() },
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwBoxedList(cx,
+							a.adwEntryRowFunc(cx, func() string { return locales.AccountCode(cx) }, nil, code, false, ctl.Submit))
 					},
 				},
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				withTestID(a.adwCompactButtonBusy(cx, func() string {
-					switch {
-					case !sent() && phone():
-						return locales.AccountSendCode(cx)
-					case !sent():
-						return locales.AccountSendLink(cx)
-					case phone():
-						return locales.AccountDiscoveryShare(cx)
-					default:
-						return locales.CommonContinue(cx)
-					}
-				}, adwButtonSuggested, nil, busy.Get, confirm), "account-bind-threepid-confirm"),
+			ConfirmLabel: func() string {
+				switch {
+				case !sent() && phone():
+					return locales.AccountSendCode(cx)
+				case !sent():
+					return locales.AccountSendLink(cx)
+				case phone():
+					return locales.AccountDiscoveryShare(cx)
+				default:
+					return locales.CommonContinue(cx)
+				}
 			},
+			ConfirmStyle:  adwButtonSuggested,
+			ConfirmTestID: "account-bind-threepid-confirm",
+			Prepare: func() (func(context.Context) error, func()) {
+				backend := a.identityDiscoveryBackend()
+				if backend == nil {
+					return nil, nil
+				}
+				p, locale := ctl.Target(), i18n.Language(cx)
+				if v := validation.Get(); v != nil {
+					needCode := p.Medium == identity.ThreePIDPhone && !codeAccepted.Get()
+					otp := strings.TrimSpace(code.Get())
+					if needCode && otp == "" {
+						return nil, nil
+					}
+					return func(ctx context.Context) error {
+							if needCode {
+								if err := backend.SubmitIdentityPhoneCode(ctx, v, otp, locale); err != nil {
+									return err
+								}
+								cx.Post(func() { codeAccepted.Set(true) })
+							}
+							return backend.BindThreePID(ctx, v, locale)
+						}, func() {
+							a.setThreePIDDiscoveryBound(p, true)
+							a.showToast(locales.AccountDiscoveryBound(cx, threePIDDisplay(p)))
+						}
+				}
+				var v *identity.ThreePIDValidation
+				ctl.Run(0, func(ctx context.Context) (err error) {
+					if p.Medium == identity.ThreePIDPhone {
+						v, err = backend.RequestIdentityPhoneValidation(ctx, threePIDDisplay(p), locale)
+					} else {
+						v, err = backend.RequestIdentityEmailValidation(ctx, p.Address, locale)
+					}
+					return err
+				}, func(err error) {
+					switch {
+					case err == nil:
+						validation.Set(v)
+					case handleTerms(err):
+					default:
+						ctl.ErrText.Set(a.inlineMatrixError(locales.For(cx), err))
+					}
+				})
+				return nil, nil
+			},
+			OnError: handleTerms,
 		}
 	})
 }

@@ -105,10 +105,19 @@ func (a *App) buildSpaceLinkPopup(cx *core.Scope, currentTarget func() spaceLink
 	// listed holds the candidates already linked when the dialog opened.
 	// Those added while it is open stay in the list, marked as added.
 	// Each update stores a new map, so every update notifies.
-	newSet := func() *core.Signal[map[id.RoomID]bool] {
-		return core.NewSignalFunc(cx, map[id.RoomID]bool{}, func(x, y map[id.RoomID]bool) bool { return false })
+	newSet := func(init map[id.RoomID]bool) *core.Signal[map[id.RoomID]bool] {
+		return core.NewSignalFunc(cx, init, func(x, y map[id.RoomID]bool) bool { return false })
 	}
-	listed, added, pending := newSet(), newSet(), newSet()
+	initTarget := core.Untracked(cx, currentTarget)
+	initListed := map[id.RoomID]bool{}
+	a.store.WithRLock(func(st *state.Store) {
+		for rid := range st.Rooms {
+			if initTarget.linkedLocked(st, rid) {
+				initListed[rid] = true
+			}
+		}
+	})
+	listed, added, pending := newSet(initListed), newSet(map[id.RoomID]bool{}), newSet(map[id.RoomID]bool{})
 	admitMembers := core.NewSignal(cx, false)
 	var gen uint64
 	nameOf := func(rid id.RoomID) string {
@@ -120,26 +129,6 @@ func (a *App) buildSpaceLinkPopup(cx *core.Scope, currentTarget func() spaceLink
 		})
 		return name
 	}
-
-	cx.Effect(func() {
-		target := currentTarget()
-		cx.Untrack(func() {
-			gen++
-			query.Set("")
-			admitMembers.Set(false)
-			added.Set(map[id.RoomID]bool{})
-			pending.Set(map[id.RoomID]bool{})
-			current := map[id.RoomID]bool{}
-			a.store.WithRLock(func(st *state.Store) {
-				for rid := range st.Rooms {
-					if target.linkedLocked(st, rid) {
-						current[rid] = true
-					}
-				}
-			})
-			listed.Set(current)
-		})
-	})
 
 	roomsMemo := core.NewMemoFunc(cx, func() []state.Room {
 		a.observeRoomList()

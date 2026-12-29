@@ -13,7 +13,6 @@ import (
 
 	"crychic/internal/matrix/media"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -90,36 +89,16 @@ func (a *App) openImagePackImportDialog(initial *imagePackImportRequest) {
 		staged := core.NewSignal[*matrix.ImagePackImport](cx, nil)
 		busy := core.NewSignal(cx, false)
 		problem := core.NewSignal(cx, "")
-		var loadToken int
-
-		closeDialog := func() {
-			loadToken++
-			dismiss()
-		}
-
-		cx.Effect(func() {
-			current := currentReq()
-			loadToken++
-			token := loadToken
-			staged.Set(nil)
-			problem.Set("")
-			if current == nil {
-				busy.Set(false)
-				return
-			}
-			service := a.matrix
-			if service == nil {
-				busy.Set(false)
-				problem.Set(formatMatrixError(locales.For(cx), mxerr.ErrClientUnavailable))
-				return
-			}
+		if service := a.matrix; service == nil {
+			problem.Set(formatMatrixError(locales.For(cx), mxerr.ErrClientUnavailable))
+		} else {
 			busy.Set(true)
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), imagePackActionTimeout)
 				defer cancel()
-				plan, err := prepareImagePackFile(ctx, service, current)
+				plan, err := prepareImagePackFile(ctx, service, initial)
 				cx.Post(func() {
-					if token != loadToken {
+					if cx.Disposed() {
 						return
 					}
 					busy.Set(false)
@@ -130,30 +109,25 @@ func (a *App) openImagePackImportDialog(initial *imagePackImportRequest) {
 					staged.Set(plan)
 				})
 			}()
-		})
+		}
 
 		title := func() string {
-			if current := currentReq(); current != nil && current.target.ReplaceKey != nil {
+			if currentReq().target.ReplaceKey != nil {
 				return locales.ImagePackReplace(cx)
 			}
 			return locales.ImagePackImport(cx)
 		}
 		confirm := func() {
-			current, plan := currentReq(), staged.Get()
-			if current == nil || plan == nil || busy.Get() {
+			plan := staged.Get()
+			if plan == nil || busy.Get() {
 				return
 			}
-			if a.startImagePackUpload(current, plan) {
-				closeDialog()
+			if a.startImagePackUpload(currentReq(), plan) {
+				dismiss()
 			}
 		}
 
 		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
 			TitleFunc: title,
 			Width:     uiPt(460),
 			Height:    uiPt(540),
@@ -163,9 +137,6 @@ func (a *App) openImagePackImportDialog(initial *imagePackImportRequest) {
 					Children: []core.Node{
 						core.Dynamic(func(cx *core.Scope) core.Node {
 							current, plan := currentReq(), staged.Get()
-							if current == nil {
-								return nil
-							}
 							if plan != nil {
 								return a.imagePackImportPreview(cx, current.roomName, current.packName, plan.Preview())
 							}
@@ -188,7 +159,7 @@ func (a *App) openImagePackImportDialog(initial *imagePackImportRequest) {
 				},
 			},
 			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, dismiss),
 				a.adwCompactButtonDisabled(cx, title, adwButtonSuggested, func() bool { return busy.Get() || staged.Get() == nil }, confirm),
 			},
 		}

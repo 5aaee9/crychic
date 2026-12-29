@@ -8,7 +8,6 @@ import (
 
 	"crychic/internal/matrix/uia"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
@@ -47,9 +46,8 @@ func (a *App) deactivateGroup(cx *core.Scope) core.Node {
 // openDeactivateDialog closes the account for good after the user confirms,
 // asking for the password or a browser step when the server wants it.
 func (a *App) openDeactivateDialog() {
-	presentPopup(a, "deactivate", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
+	presentActionPopup(a, "deactivate", struct{}{}, func(ctl *actionPopupCtl[struct{}]) actionPopupSpec {
+		cx := ctl.Cx
 		erase := core.NewSignal(cx, false)
 		prompt := newUIAPrompt(cx)
 
@@ -60,78 +58,43 @@ func (a *App) openDeactivateDialog() {
 			cx.Untrack(prompt.reset)
 		})
 
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-
-		confirm := func() {
-			if busy.Get() {
-				return
-			}
-			auth, ok := prompt.auth()
-			if !ok {
-				return
-			}
-			eraseData := erase.Get()
-			busy.Set(true)
-			errText.Set("")
-			svc := a.matrix
-			go func() {
-				err := a.deactivateAccount(context.Background(), svc, eraseData, auth)
-				cx.Post(func() {
-					busy.Set(false)
-					switch {
-					case prompt.handle(cx, err, errText):
-					case err != nil:
-						errText.Set(a.inlineMatrixError(locales.For(cx), err))
-					default:
-						dismiss()
+		return actionPopupSpec{
+			Title: func() string { return locales.AccountDeactivate(cx) },
+			Body: []core.Node{
+				core.Text{
+					ContentFunc: func() string { return locales.AccountDeactivateWarning(cx) },
+					Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
+				},
+				a.adwBoxedList(cx,
+					a.adwSwitchRowFunc(cx,
+						func() string { return locales.AccountDeactivateErase(cx) },
+						func() string { return locales.AccountDeactivateEraseDesc(cx) },
+						erase.Get, ctl.Busy.Get, erase.Set),
+				),
+				a.uiaPromptView(cx, prompt, func() string { return locales.AccountCurrentPassword(cx) }, ctl.Submit),
+			},
+			ConfirmLabel: func() string {
+				if prompt.usesBrowser() {
+					return locales.CommonContinue(cx)
+				}
+				return locales.AccountDeactivateConfirm(cx)
+			},
+			ConfirmStyle:  adwButtonDestructive,
+			ConfirmTestID: "account-deactivate-confirm",
+			Prepare: func() (func(context.Context) error, func()) {
+				auth, ok := prompt.auth()
+				if !ok {
+					return nil, nil
+				}
+				eraseData, svc := erase.Get(), a.matrix
+				return func(ctx context.Context) error {
+						return a.deactivateAccount(ctx, svc, eraseData, auth)
+					}, func() {
 						a.settingsOpen.Set(false)
 						a.showToast(locales.AccountDeactivated(cx))
 					}
-				})
-			}()
-		}
-
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
 			},
-			TitleFunc: func() string { return locales.AccountDeactivate(cx) },
-			Width:     uiPt(400),
-			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-					Children: []core.Node{
-						core.Text{
-							ContentFunc: func() string { return locales.AccountDeactivateWarning(cx) },
-							Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
-						},
-						a.adwBoxedList(cx,
-							a.adwSwitchRowFunc(cx,
-								func() string { return locales.AccountDeactivateErase(cx) },
-								func() string { return locales.AccountDeactivateEraseDesc(cx) },
-								erase.Get, busy.Get, erase.Set),
-						),
-						a.uiaPromptView(cx, prompt, func() string { return locales.AccountCurrentPassword(cx) }, confirm),
-						a.inlineError(errText),
-					},
-				},
-			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				withTestID(a.adwCompactButtonBusy(cx, func() string {
-					if prompt.usesBrowser() {
-						return locales.CommonContinue(cx)
-					}
-					return locales.AccountDeactivateConfirm(cx)
-				}, adwButtonDestructive, nil, busy.Get, confirm), "account-deactivate-confirm"),
-			},
+			OnError: func(err error) bool { return prompt.handle(cx, err, ctl.ErrText) },
 		}
 	})
 }

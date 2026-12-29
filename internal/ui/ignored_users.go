@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -59,84 +58,37 @@ func (a *App) openIgnoreUserConfirm(uid id.UserID) {
 	if uid == "" || a.isSelfUser(uid) {
 		return
 	}
-	presentPopup(a, "ignore-user", uid, func(cx *core.Scope, target func() id.UserID, dismiss func()) adwPopupSpec {
-		busy := core.NewSignal(cx, false)
-		errText := core.NewSignal(cx, "")
-
+	presentActionPopup(a, "ignore-user", uid, func(ctl *actionPopupCtl[id.UserID]) actionPopupSpec {
+		cx := ctl.Cx
 		targetPill := a.adwUserPill(cx, adwUserPillOptions{
-			UserID:       target,
-			FallbackName: func() string { return a.userDisplayName(target()) },
+			UserID:       ctl.Target,
+			FallbackName: func() string { return a.userDisplayName(ctl.Target()) },
 			TestID:       "ignore-user-pill",
 		})
-
-		closeDialog := func() {
-			if busy.Get() {
-				return
-			}
-			dismiss()
-		}
-
-		confirm := func() {
-			u := target()
-			do := a.ignoreUserFunc()
-			if busy.Get() || u == "" || do == nil {
-				return
-			}
-			name := a.userDisplayName(u)
-			busy.Set(true)
-			errText.Set("")
-			go func() {
-				err := do(context.Background(), u)
-				cx.Post(func() {
-					busy.Set(false)
-					if err != nil {
-						errText.Set(a.inlineMatrixError(locales.For(cx), err))
-						return
-					}
-					dismiss()
-					a.showToast(locales.UserIgnoredToast(cx, name))
-				})
-			}()
-		}
-
-		return adwPopupSpec{
-			OnOpenChange: func(open bool, _ base.Reason) {
-				if !open {
-					closeDialog()
-				}
-			},
-			TitleFunc: func() string { return locales.UserIgnoreTitle(cx) },
-			Width:     uiPt(380),
+		return actionPopupSpec{
+			Title: func() string { return locales.UserIgnoreTitle(cx) },
+			Width: uiPt(380),
 			Body: []core.Node{
-				core.View{
-					Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
-					Children: []core.Node{
-						core.Text{
-							SpansFunc: func() []core.Span {
-								u := target()
-								if u == "" {
-									return nil
-								}
-								msgs := locales.For(cx)
-								return userWithIDSpans(msgs, msgs.UserIgnoreBody, u, a.userDisplayName(u), targetPill)
-							},
-							Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
-						},
-						core.View{
-							Style: core.Style{MinHeight: core.Pt(uiPt(18))},
-							Children: []core.Node{
-								core.Text{
-									ContentFunc: errText.Get,
-									Style:       core.Style{Color: theme.ColorDanger, FontSize: uiPt(12.5)},
-								},
-							},
-						},
+				core.Text{
+					SpansFunc: func() []core.Span {
+						u := ctl.Target()
+						msgs := locales.For(cx)
+						return userWithIDSpans(msgs, msgs.UserIgnoreBody, u, a.userDisplayName(u), targetPill)
 					},
+					Style: core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: theme.ColorText},
 				},
 			},
-			Footer: []core.Node{
-				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-				a.adwCompactButtonBusy(cx, func() string { return locales.UserIgnore(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
+			ConfirmLabel: func() string { return locales.UserIgnore(cx) },
+			ConfirmStyle: adwButtonDestructive,
+			Prepare: func() (func(context.Context) error, func()) {
+				u, do := ctl.Target(), a.ignoreUserFunc()
+				if u == "" || do == nil {
+					return nil, nil
+				}
+				name := a.userDisplayName(u)
+				return func(ctx context.Context) error { return do(ctx, u) }, func() {
+					a.showToast(locales.UserIgnoredToast(cx, name))
+				}
 			},
 		}
 	})
