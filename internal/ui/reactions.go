@@ -116,13 +116,15 @@ type emojiPickerOptions struct {
 	OnCancel           func()
 }
 
-// emojiPickerPanel renders Crychic's unified picker inside a popover:
-//   - "Emoji": standard Unicode emojis (plus optional freeform reaction action)
-//   - "Sticker": MSC2545 sticker packs (in the composer)
-//   - "Inline": MSC2545 inline custom emoji packs
-//
-// The outer popover owns the single card border so there is never a double edge.
-type pickerGridRow struct {
+type pickerGridItem struct {
+	key      string
+	packKey  string
+	isHeader bool
+	pack     *state.CustomEmojiPack
+	emoji    *state.CustomEmoji
+}
+
+type pickerPackSection struct {
 	key       string
 	packKey   string
 	header    string
@@ -130,6 +132,9 @@ type pickerGridRow struct {
 	items     []state.CustomEmoji
 	itemPacks []state.CustomEmojiPack
 }
+
+// The subscription comparator operates on whole packs, independent of the grid width.
+type pickerGridRow = pickerPackSection
 
 func pickerPackKey(pack state.CustomEmojiPack) string {
 	if pack.ID != "" {
@@ -183,67 +188,70 @@ func pickerItemMatchesTokens(packName string, em state.CustomEmoji, tokens []str
 	return true
 }
 
-func buildPickerGridRows(packs []state.CustomEmojiPack, recent []config.RecentCustomItem, query string, cols int, matchPackName bool) []pickerGridRow {
+func pickerGridSections(packs []state.CustomEmojiPack, recent []config.RecentCustomItem, query string, matchPackName bool) []pickerPackSection {
 	tokens := pickerQueryTokens(query)
-	q := strings.Join(tokens, " ")
-	if cols <= 0 {
-		cols = 1
-	}
-	var rows []pickerGridRow
+	sections := make([]pickerPackSection, 0, len(packs)+1)
 	if len(tokens) == 0 && len(recent) > 0 {
-		recentPack := state.CustomEmojiPack{ID: pickerRecentPackKey, Name: "Recent"}
-		rows = append(rows, pickerGridRow{
-			key:     "hdr:recent",
-			packKey: pickerRecentPackKey,
-			header:  "Recent",
-			pack:    recentPack,
-		})
-		for start := 0; start < len(recent); start += cols {
-			end := min(start+cols, len(recent))
-			chunk := make([]state.CustomEmoji, 0, end-start)
-			chunkPacks := make([]state.CustomEmojiPack, 0, end-start)
-			for _, rec := range recent[start:end] {
-				chunk = append(chunk, recentItemToCustomEmoji(rec))
-				chunkPacks = append(chunkPacks, recentItemToPack(rec))
+		section := pickerPackSection{
+			key:       "hdr:recent",
+			packKey:   pickerRecentPackKey,
+			items:     make([]state.CustomEmoji, len(recent)),
+			itemPacks: make([]state.CustomEmojiPack, len(recent)),
+		}
+		for i, rec := range recent {
+			section.items[i] = recentItemToCustomEmoji(rec)
+			section.itemPacks[i] = recentItemToPack(rec)
+		}
+		sections = append(sections, section)
+	}
+	for _, pack := range packs {
+		matched := pack.Emojis
+		if len(tokens) != 0 {
+			matched = nil
+			for _, em := range pack.Emojis {
+				if pickerItemMatchesTokens(pack.Name, em, tokens, matchPackName) {
+					matched = append(matched, em)
+				}
 			}
-			rows = append(rows, pickerGridRow{
-				key:       fmt.Sprintf("row:recent:%d:%s:%s", start, chunk[0].Shortcode, chunk[0].URL),
-				packKey:   pickerRecentPackKey,
-				pack:      recentPack,
-				items:     chunk,
-				itemPacks: chunkPacks,
+		}
+		if len(matched) != 0 {
+			pk := pickerPackKey(pack)
+			sections = append(sections, pickerPackSection{
+				key: "hdr:pack:" + pk, packKey: pk, header: pack.Name, pack: pack, items: matched,
 			})
 		}
 	}
-	for pi, pack := range packs {
-		pk := pickerPackKey(pack)
-		var matched []state.CustomEmoji
-		for _, em := range pack.Emojis {
-			if pickerItemMatchesTokens(pack.Name, em, tokens, matchPackName) {
-				matched = append(matched, em)
+	return sections
+}
+
+func buildPickerGridItems(sections []pickerPackSection) []pickerGridItem {
+	count := len(sections)
+	for i := range sections {
+		count += len(sections[i].items)
+	}
+	items := make([]pickerGridItem, 0, count)
+	for i := range sections {
+		section := &sections[i]
+		items = append(items, pickerGridItem{key: section.key, packKey: section.packKey, isHeader: true, pack: &section.pack})
+		for j := range section.items {
+			pack, em := &section.pack, &section.items[j]
+			if section.itemPacks != nil {
+				pack = &section.itemPacks[j]
 			}
-		}
-		if len(matched) == 0 {
-			continue
-		}
-		rows = append(rows, pickerGridRow{
-			key:     fmt.Sprintf("hdr:%d:%s:%s", pi, pack.RoomID, pack.StateKey),
-			packKey: pk,
-			header:  pack.Name,
-			pack:    pack,
-		})
-		for start := 0; start < len(matched); start += cols {
-			end := min(start+cols, len(matched))
-			chunk := matched[start:end]
-			rows = append(rows, pickerGridRow{
-				key:     fmt.Sprintf("row:%d:%s:%d:%s", pi, q, start, chunk[0].Shortcode),
-				packKey: pk,
-				pack:    pack,
-				items:   chunk,
-			})
+			key := fmt.Sprintf("tile:%q:%q:%q:%q", section.packKey, pickerPackKey(*pack), em.Shortcode, em.URL)
+			items = append(items, pickerGridItem{key: key, packKey: section.packKey, pack: pack, emoji: em})
 		}
 	}
-	return rows
+	return items
+}
+
+func headerIndexForPack(items []pickerGridItem, packKey string) int {
+	for i := range items {
+		if items[i].isHeader && items[i].packKey == packKey {
+			return i
+		}
+	}
+	return -1
 }
 
 func recentItemToCustomEmoji(r config.RecentCustomItem) state.CustomEmoji {

@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -661,25 +660,18 @@ func (a *App) imagePackPreviewDialog(cx *core.Scope) core.Node {
 	})
 }
 
-type packGridRow struct {
-	key   string
-	start int
-	items []state.CustomEmoji
-}
+const (
+	packGridPadding core.Points = 10
+	packGridGap     core.Points = 8
+)
 
 func packGridFor(width core.Points) pickerGrid {
-	const (
-		pad  core.Points = 10
-		gap  core.Points = 8
-		base core.Points = 96
-	)
-	inner := width - uiPt(2*pad)
-	if inner <= 0 {
-		return pickerGrid{cols: 4, tile: uiPt(92)}
+	const base core.Points = 96
+	metrics := gridMetrics{
+		Padding: uiPt(2 * packGridPadding), Gap: uiPt(packGridGap), Pitch: uiPt(base + packGridGap),
+		MinCols: 3, MaxCols: 6, Fallback: pickerGrid{cols: 4, tile: uiPt(92)},
 	}
-	cols := max(3, min(int((inner+uiPt(gap))/uiPt(base+gap)), 6))
-	tile := (inner - uiPt(gap)*core.Points(cols-1)) / core.Points(cols)
-	return pickerGrid{cols: cols, tile: tile}
+	return metrics.Fit(width)
 }
 
 func (a *App) imagePackItemsView(
@@ -690,10 +682,6 @@ func (a *App) imagePackItemsView(
 	remove func(state.CustomEmoji, func(error)),
 ) core.Node {
 	query := core.NewSignal(cx, "")
-	gridWidth := core.NewSignal(cx, core.Points(0))
-	grid := core.NewMemoFunc(cx, func() pickerGrid {
-		return packGridFor(gridWidth.Get())
-	}, func(a, b pickerGrid) bool { return a == b })
 	all := core.NewMemoFunc(cx, read, slices.Equal)
 	filtered := core.NewMemoFunc(cx, func() []state.CustomEmoji {
 		text := strings.TrimSpace(query.Get())
@@ -711,27 +699,6 @@ func (a *App) imagePackItemsView(
 		}
 		return result
 	}, slices.Equal)
-	rowsMemo := core.NewMemoFunc(cx, func() []packGridRow {
-		items := filtered.Get()
-		cols := grid.Get().cols
-		if len(items) == 0 || cols <= 0 {
-			return nil
-		}
-		rows := make([]packGridRow, 0, (len(items)+cols-1)/cols)
-		for i := 0; i < len(items); i += cols {
-			end := min(i+cols, len(items))
-			rows = append(rows, packGridRow{
-				key:   fmt.Sprintf("%d:%s", cols, items[i].Shortcode),
-				start: i,
-				items: items[i:end],
-			})
-		}
-		return rows
-	}, func(a, b []packGridRow) bool {
-		return slices.EqualFunc(a, b, func(x, y packGridRow) bool {
-			return x.key == y.key && x.start == y.start && slices.Equal(x.items, y.items)
-		})
-	})
 	openGalleryAt := func(index int) {
 		items := filtered.GetUntracked()
 		if index < 0 || index >= len(items) || a.lightbox == nil {
@@ -768,7 +735,6 @@ func (a *App) imagePackItemsView(
 		}
 		a.lightbox.Set(gallery[selectedIdx])
 	}
-	tileEdge := func() core.Points { return grid.Get().tile }
 	var list core.Ref
 	return core.View{
 		Style: core.Style{
@@ -781,12 +747,7 @@ func (a *App) imagePackItemsView(
 				query.Set(value)
 				list.ScrollTo(core.Point{}, false)
 			}, core.Edges{}),
-			core.View{
-				OnLayout: func(b core.Bounds) {
-					if b.Size.Width > 0 && b.Size.Width != gridWidth.GetUntracked() {
-						gridWidth.Set(b.Size.Width)
-					}
-				},
+			core.LayoutBuilder{
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					if len(filtered.Get()) == 0 {
@@ -802,15 +763,22 @@ func (a *App) imagePackItemsView(
 						Overflow:     core.Hidden,
 					}
 				},
-				Children: []core.Node{
-					core.List{
+				Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
+					grid := core.NewMemo(cx, func() pickerGrid { return packGridFor(box.Width()) })
+					columns := core.NewMemo(cx, func() int { return grid.Get().cols })
+					tileEdge := func() core.Points { return grid.Get().tile }
+					return core.List{
 						Ref: &list, TestID: testID, EstimatedSize: uiPt(118), MaxCells: 14,
-						Count: func() int { return len(rowsMemo.Get()) },
-						Key:   func(index int) any { return rowsMemo.GetUntracked()[index].key },
-						RowType: func(int) any {
-							return grid.GetUntracked().cols
+						Count:          func() int { return len(filtered.Get()) },
+						Key:            func(index int) any { return filtered.GetUntracked()[index].Shortcode },
+						NumColumnsFunc: columns.Get,
+						ColumnGap:      uiPt(packGridGap),
+						Gap:            uiPt(packGridGap),
+						Style: core.Style{
+							FlexGrow:  1,
+							MinHeight: core.Pt(0),
+							Padding:   edgesXY(uiPt(packGridPadding), uiPt(packGridPadding)),
 						},
-						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 						Empty: a.adwStatusPageFunc(cx, lucide.Sticker, func() string {
 							if len(all.Get()) == 0 {
 								return emptyText()
@@ -818,39 +786,16 @@ func (a *App) imagePackItemsView(
 							return locales.PickerNoMatchingStickers(cx)
 						}, nil),
 						Row: func(cx *core.Scope, row core.ListRow) core.Node {
-							cols := grid.GetUntracked().cols
-							tiles := make([]core.Node, cols)
-							for c := range cols {
-								col := c
-								itemAt := func() (state.CustomEmoji, int, bool) {
-									rows, rIdx := rowsMemo.Get(), row.Index()
-									if rIdx < 0 || rIdx >= len(rows) || col >= len(rows[rIdx].items) {
-										return state.CustomEmoji{}, -1, false
-									}
-									return rows[rIdx].items[col], rows[rIdx].start + col, true
+							itemAt := func() (state.CustomEmoji, int, bool) {
+								items, index := filtered.Get(), row.Index()
+								if index < 0 || index >= len(items) {
+									return state.CustomEmoji{}, -1, false
 								}
-								tiles[col] = a.imagePackGridTile(cx, tileEdge, itemAt, openGalleryAt, remove)
+								return items[index], index, true
 							}
-							return core.View{
-								StyleFunc: func() core.Style {
-									topPad := uiPt(core.Points(4))
-									if row.Index() == 0 {
-										topPad = uiPt(10)
-									}
-									bottomPad := uiPt(core.Points(4))
-									if row.Index()+1 == len(rowsMemo.Get()) {
-										bottomPad = uiPt(10)
-									}
-									return core.Style{
-										Direction: core.Row,
-										Gap:       uiPt(8),
-										Padding:   core.Edges{Left: uiPt(10), Right: uiPt(10), Top: topPad, Bottom: bottomPad},
-									}
-								},
-								Children: tiles,
-							}
+							return a.imagePackGridTile(cx, tileEdge, itemAt, openGalleryAt, remove)
 						},
-					},
+					}
 				},
 			},
 		},

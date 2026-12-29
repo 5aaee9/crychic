@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,11 +13,11 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 )
 
-type unicodeEmojiRow struct {
+type unicodeEmojiItem struct {
 	key      string
 	category base.EmojiCategory
 	isHeader bool
-	items    []base.Emoji
+	emoji    base.Emoji
 }
 
 func filterRecentUnicodeEmojis(recent []string, langs []string) []base.Emoji {
@@ -45,87 +44,43 @@ func filterRecentUnicodeEmojis(recent []string, langs []string) []base.Emoji {
 	return out
 }
 
-func buildUnicodeEmojiRows(recent []string, query string, langs []string, cols int) []unicodeEmojiRow {
-	if cols < 1 {
-		cols = 8
+func buildUnicodeEmojiItems(recent []string, query string, langs []string) []unicodeEmojiItem {
+	tile := func(em base.Emoji) unicodeEmojiItem {
+		key := em.Emoji
+		if em.Category == base.EmojiRecent {
+			key = "recent:" + key
+		}
+		return unicodeEmojiItem{key: key, category: em.Category, emoji: em}
 	}
-	trimmed := strings.TrimSpace(query)
-	if trimmed != "" {
-		found := base.SearchEmojis(trimmed, langs...)
-		if len(found) == 0 {
-			return nil
+	if query = strings.TrimSpace(query); query != "" {
+		found := base.SearchEmojis(query, langs...)
+		items := make([]unicodeEmojiItem, len(found))
+		for i, em := range found {
+			items[i] = tile(em)
 		}
-		rows := make([]unicodeEmojiRow, 0, (len(found)+cols-1)/cols)
-		for i := 0; i < len(found); i += cols {
-			end := min(i+cols, len(found))
-			rows = append(rows, unicodeEmojiRow{
-				key:   "search:" + strconv.Itoa(i/cols) + ":" + found[i].Emoji,
-				items: found[i:end],
-			})
-		}
-		return rows
+		return items
 	}
 
-	var rows []unicodeEmojiRow
-	if recentItems := filterRecentUnicodeEmojis(recent, langs); len(recentItems) > 0 {
-		rows = append(rows, unicodeEmojiRow{
-			key:      "hdr:recent",
-			category: base.EmojiRecent,
-			isHeader: true,
-		})
-		for i := 0; i < len(recentItems); i += cols {
-			end := min(i+cols, len(recentItems))
-			rows = append(rows, unicodeEmojiRow{
-				key:      "recent:" + strconv.Itoa(i/cols),
-				category: base.EmojiRecent,
-				items:    recentItems[i:end],
-			})
+	var items []unicodeEmojiItem
+	addCategory := func(category base.EmojiCategory, emojis []base.Emoji) {
+		if len(emojis) == 0 {
+			return
+		}
+		items = append(items, unicodeEmojiItem{key: "hdr:" + emojiCategoryName(category), category: category, isHeader: true})
+		for _, em := range emojis {
+			items = append(items, tile(em))
 		}
 	}
-
-	for _, cat := range base.EmojiCategories() {
-		items := base.EmojisInCategory(cat, langs...)
-		if len(items) == 0 {
-			continue
-		}
-		catKey := emojiCategoryName(cat)
-		rows = append(rows, unicodeEmojiRow{
-			key:      "hdr:" + catKey,
-			category: cat,
-			isHeader: true,
-		})
-		for i := 0; i < len(items); i += cols {
-			end := min(i+cols, len(items))
-			rows = append(rows, unicodeEmojiRow{
-				key:      catKey + ":" + strconv.Itoa(i/cols),
-				category: cat,
-				items:    items[i:end],
-			})
-		}
+	addCategory(base.EmojiRecent, filterRecentUnicodeEmojis(recent, langs))
+	for _, category := range base.EmojiCategories() {
+		addCategory(category, base.EmojisInCategory(category, langs...))
 	}
-	return rows
+	return items
 }
 
-func equalUnicodeEmojiRows(a, b []unicodeEmojiRow) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i].key != b[i].key || a[i].category != b[i].category || a[i].isHeader != b[i].isHeader || len(a[i].items) != len(b[i].items) {
-			return false
-		}
-		for j := range a[i].items {
-			if a[i].items[j].Emoji != b[i].items[j].Emoji {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-func headerIndexForUnicodeCategory(rows []unicodeEmojiRow, cat base.EmojiCategory) int {
-	for i, r := range rows {
-		if r.isHeader && r.category == cat {
+func headerIndexForUnicodeCategory(items []unicodeEmojiItem, category base.EmojiCategory) int {
+	for i := range items {
+		if items[i].isHeader && items[i].category == category {
 			return i
 		}
 	}
