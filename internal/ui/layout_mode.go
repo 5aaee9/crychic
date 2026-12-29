@@ -5,7 +5,6 @@ package ui
 
 import (
 	"math"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 )
@@ -310,60 +309,25 @@ func (a *App) closeMobilePopupInstant(closeFn func()) {
 
 // pushPopOverlay slides pushedNode in from the right edge over baseNode when
 // pushed() becomes true, and slides it back out to the right before unmounting
-// it once the exit transition finishes.
+// it once the exit motion finishes.
 func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.Node, pushedNode func(*core.Scope) core.Node, back pushPopBack) core.Node {
-	initPushed := pushed()
-	mounted := core.NewSignal(cx, initPushed)
-	entered := core.NewSignal(cx, initPushed)
 	baseRef, scrimRef, pushedRef := new(core.Ref), new(core.Ref), new(core.Ref)
 	var instantPop bool
-	transition := wirePushPopBack(cx, func() bool { return pushed() && mounted.GetUntracked() }, back, pushedRef, baseRef, scrimRef, &instantPop)
+	transition := wirePushPopBack(cx, pushed, back, pushedRef, baseRef, scrimRef, &instantPop)
 
-	slide := newScopeTimer(cx)
+	prevPushed := core.Untracked(cx, pushed)
+	startedPushed := prevPushed
 	cx.Effect(func() {
-		slide.Cancel()
 		want := pushed()
 		cx.Untrack(func() {
-			if want != initPushed && cx.Env().KeyboardHeight() > 0 {
+			if want != prevPushed && cx.Env().KeyboardHeight() > 0 {
 				cx.DismissKeyboard()
 			}
-			initPushed = want
-			still := cx.Env().ReduceMotion()
-			if want {
-				if !mounted.GetUntracked() {
-					entered.Set(still)
-					mounted.Set(true)
-					if !still {
-						enter := func() {
-							if pushed() && !entered.GetUntracked() {
-								slide.Cancel()
-								entered.Set(true)
-							}
-						}
-						cx.RequestAnimationFrame(func(time.Time) { enter() })
-						slide.After(16*time.Millisecond, enter)
-					}
-				} else {
-					entered.Set(true)
-				}
-				return
-			}
-			if !mounted.GetUntracked() {
-				return
-			}
-			if still || instantPop || !entered.GetUntracked() {
-				entered.Set(false)
-				mounted.Set(false)
-				return
-			}
-			entered.Set(false)
-			slide.After(navSlideDuration, func() {
-				if !pushed() && !entered.GetUntracked() {
-					mounted.Set(false)
-				}
-			})
+			prevPushed = want
 		})
 	})
+
+	navTiming := core.KeyframeTiming{Duration: navSlideDuration, Easing: core.BezierEasing(snappyCurve)}
 
 	return core.LayoutBuilder{
 		Style: core.Style{
@@ -375,27 +339,48 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 			Overflow:  core.Hidden,
 		},
 		Build: func(_ *core.Scope, box core.LayoutBox) core.Node {
-			baseLayer, scrimLayer := pushPopBaseAndScrim(box, entered.Get, baseRef, scrimRef, transition, baseNode)
+			baseLayer, scrimLayer := pushPopBaseAndScrim(box, pushed, baseRef, scrimRef, transition, baseNode)
 			return core.Group{
 				baseLayer,
 				scrimLayer,
-				core.Show{
-					When: mounted.Get,
-					Then: func(cx *core.Scope) core.Node {
+				core.Presence{
+					When:       pushed,
+					Reversible: true,
+					Then: func(overlayCx *core.Scope) core.Node {
+						skipEnter := startedPushed
+						startedPushed = false
+						var enter *core.MotionSpec
+						if !skipEnter && !core.Untracked(overlayCx, overlayCx.Env().ReduceMotion) {
+							w := float64(core.Untracked(overlayCx, box.Width))
+							enter = &core.MotionSpec{
+								Tracks: []core.MotionTrack{{Channel: core.MotionTranslateX, Stops: core.Stops(w, 0)}},
+								Timing: navTiming,
+							}
+						}
+						m := core.NewMotion(overlayCx, enter)
+						overlayCx.OnExit(func(done func()) {
+							if instantPop || core.Untracked(overlayCx, overlayCx.Env().ReduceMotion) {
+								done()
+								return
+							}
+							w := float64(core.Untracked(overlayCx, box.Width))
+							m.Play(core.MotionSpec{
+								Tracks: []core.MotionTrack{{Channel: core.MotionTranslateX, Stops: core.Stops(w)}},
+								Timing: navTiming,
+							}, func(bool) { done() })
+						})
+						overlayCx.OnReturn(func() {
+							m.Play(core.MotionSpec{
+								Tracks: []core.MotionTrack{{Channel: core.MotionTranslateX, Stops: core.Stops(0)}},
+								Timing: navTiming,
+							}, nil)
+						})
 						return core.View{
 							Ref:       pushedRef,
-							InertFunc: func() bool { return !entered.Get() },
-							OnTransitionEnd: func() {
-								if !pushed() {
-									slide.Cancel()
-									mounted.Set(false)
-								}
-							},
+							InertFunc: func() bool { return !overlayCx.Present() },
 							StyleFunc: func() core.Style {
-								tx := core.Points(0)
 								pe := core.PointerEventsAuto
-								if !entered.Get() {
-									tx = box.Width()
+								if !overlayCx.Present() {
 									pe = core.PointerEventsNone
 								}
 								return core.Style{
@@ -406,11 +391,10 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 									Height:        core.Pct(100),
 									PointerEvents: pe,
 									Background:    a.roles().View,
-									Transform:     core.Transform{TranslateX: tx},
-									Transition:    transition(),
+									Animated:      m.Style(),
 								}
 							},
-							Children: []core.Node{pushedNode(cx)},
+							Children: []core.Node{pushedNode(overlayCx)},
 						}
 					},
 				},
