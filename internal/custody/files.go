@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -212,10 +211,12 @@ func prepareDatabase(ctx context.Context, path, tmp string, key []byte, enabled 
 	return true, errors.Join(out.Sync(), out.Close())
 }
 
+func migrationDSN(path string) string {
+	return dbguard.FileURI(path, "mode=rw&_pragma=journal_mode(DELETE)")
+}
+
 func openMigrationDB(path string, key []byte) (*sql.DB, error) {
-	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
-	dsn := uri.String() + "?mode=rw&_pragma=journal_mode(DELETE)"
-	return OpenMatrixDB(dsn, key)
+	return OpenMatrixDB(migrationDSN(path), key)
 }
 
 // OpenMatrixDB opens a Matrix SQLite database. A nil key opens a plaintext

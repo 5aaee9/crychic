@@ -1233,7 +1233,12 @@ func (m *AccountManager) detachSessions(ctx context.Context, sessions []*Account
 	return true
 }
 
-func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool) error {
+func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool) (err error) {
+	defer func() {
+		if err != nil {
+			m.log.Warn().Err(err).Bool("enabled", enabled).Msg("Failed to update database encryption")
+		}
+	}()
 	sessions, err := m.beginEncryptionChange(ctx)
 	if err != nil {
 		return err

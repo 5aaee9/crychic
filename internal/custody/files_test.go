@@ -294,3 +294,35 @@ func TestDatabaseModeRecovery(t *testing.T) {
 		t.Fatal("lost mode allowed plaintext startup")
 	}
 }
+
+func TestMigrationDSN(t *testing.T) {
+	winPath := "C:/Users/alice/AppData/Local/crychic.moe/matrix.db"
+	got := migrationDSN(winPath)
+	want := "file:" + winPath + "?mode=rw&_pragma=journal_mode(DELETE)"
+	if got != want {
+		t.Fatalf("migrationDSN(%q) = %q, want %q", winPath, got, want)
+	}
+	if db, err := OpenMatrixDB(got, nil); err == nil {
+		db.Close()
+		t.Fatalf("opened nonexistent Windows path %q", got)
+	} else if strings.Contains(err.Error(), "invalid uri authority") {
+		t.Fatalf("SQLite rejected Windows drive URI authority: %v", err)
+	}
+
+	specialDir := filepath.Join(t.TempDir(), "a #?% b")
+	if err := os.MkdirAll(specialDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(specialDir, "matrix.db")
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := openMigrationDB(path, nil)
+	if err != nil {
+		t.Fatalf("openMigrationDB(%q): %v", path, err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(t.Context(), "CREATE TABLE t(x INT); INSERT INTO t VALUES (1)"); err != nil {
+		t.Fatal(err)
+	}
+}
