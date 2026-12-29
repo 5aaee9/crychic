@@ -77,6 +77,7 @@ func showVoiceTranscriptBanner(cs *composerState) bool {
 func (a *App) voiceMicButton(cx *core.Scope, cs *composerState) core.Node {
 	return core.View{
 		TestID:    "composer-voice-record",
+		HitSlop:   rowTouchHitSlop(cx, composerButtonSize, 4),
 		LabelFunc: func() string { return locales.ChatVoiceRecord(cx) },
 		Tooltip:   a.tooltipFunc(func() string { return locales.ChatVoiceRecord(cx) }),
 		OnPress:   func(core.PressEvent) { a.startVoice(cx, cs) },

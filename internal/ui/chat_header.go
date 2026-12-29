@@ -731,6 +731,7 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 	}
 	trigger := core.View{
 		Tooltip: a.tooltipFunc(label),
+		HitSlop: rowTouchHitSlop(cx, headerButtonSize, headerActionGap),
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			bg := core.Transparent

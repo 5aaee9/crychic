@@ -336,8 +336,9 @@ func (a *App) composerEmojiPanelButton(cx *core.Scope, cs *composerState) core.N
 			}
 			return locales.ChatEmojisStickers(cx)
 		},
-		TestID: "composer-emoji-button",
-		Role:   core.RoleButton,
+		TestID:  "composer-emoji-button",
+		Role:    core.RoleButton,
+		HitSlop: rowTouchHitSlop(cx, composerButtonSize, 4),
 		OnPress: func(core.PressEvent) {
 			if ep.open.GetUntracked() && !ep.closing.GetUntracked() {
 				if !swaps() {

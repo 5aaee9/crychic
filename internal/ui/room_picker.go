@@ -320,6 +320,7 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 	list := core.List{
 		Ref:           listRef,
 		TestID:        listTestID,
+		Behavior:      listDismissScrollBehavior(),
 		Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(uiPt(10), uiPt(4))},
 		EstimatedSize: uiPt(44),
 		Count:         func() int { return len(roomsMemo.Get()) },

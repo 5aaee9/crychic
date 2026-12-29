@@ -657,6 +657,7 @@ func (a *App) chatTimeline(
 						Children: []core.Node{
 							core.List{
 								TestID:    "chat-timeline-scroll",
+								Behavior:  timelineScrollBehavior(cx),
 								Ref:       &a.chatView.ref,
 								Alignment: core.ListAlignEnd,
 								MaintainVisibleContentPosition: &core.VisibleContentPosition{

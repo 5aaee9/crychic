@@ -893,6 +893,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 								// Add menu (.flat circular) for uploading files or creating a poll.
 								a.attachMenu(cx, cs, core.View{
 									Tooltip: a.tooltipFunc(func() string { return locales.ChatAttachTooltip(cx) }),
+									HitSlop: touchHitSlop(cx, composerButtonSize),
 									StyleFunc: func() core.Style {
 										p := a.roles()
 										return core.Style{
@@ -1061,6 +1062,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												}
 												return locales.ChatSendTooltip(cx)
 											}),
+											HitSlop: rowTouchHitSlop(cx, composerButtonSize, 4),
 											OnPress: func(core.PressEvent) { sendCurrent(true) },
 											StyleFunc: func() core.Style {
 												p := a.roles()

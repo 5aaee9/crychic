@@ -265,6 +265,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 	const actionWidth, actionHeight = 76, 34
 	list := core.List{
 		TestID:        "space-add-rooms-list",
+		Behavior:      listDismissScrollBehavior(),
 		Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(uiPt(10), uiPt(4))},
 		EstimatedSize: uiPt(44),
 		Count:         func() int { return len(roomsMemo.Get()) },

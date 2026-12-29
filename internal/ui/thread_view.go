@@ -421,6 +421,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Scroll{
 						TestID:        "thread-timeline-scroll",
+						Behavior:      timelineScrollBehavior(cx),
 						Ref:           scrollRef,
 						AnchorContent: true,
 						OnLayout: func(b core.Bounds) {

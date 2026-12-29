@@ -2211,6 +2211,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									Children: []core.Node{
 										core.View{
 											TestID:    "lightbox-exit-fullscreen",
+											HitSlop:   rowTouchHitSlop(cx, 32, 8),
 											Role:      core.RoleButton,
 											LabelFunc: func() string { return locales.ModalExitFullscreen(cx) },
 											Tooltip:   a.tooltipFunc(func() string { return locales.ModalExitFullscreen(cx) }),

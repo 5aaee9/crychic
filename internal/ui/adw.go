@@ -476,6 +476,7 @@ func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
 	return core.View{
 		LabelFunc: closeLabel,
 		Tooltip:   a.tooltipFunc(closeLabel),
+		HitSlop:   touchHitSlop(cx, 32),
 		OnMouseEnter: func(core.MouseEvent) {
 			hovered.Set(true)
 		},
@@ -544,6 +545,7 @@ func (a *App) adwFloatingBackButton(cx *core.Scope, onPress func()) core.Node {
 	return core.View{
 		LabelFunc: backLabel,
 		Tooltip:   a.tooltipFunc(backLabel),
+		HitSlop:   touchHitSlop(cx, 32),
 		OnMouseEnter: func(core.MouseEvent) {
 			hovered.Set(true)
 		},

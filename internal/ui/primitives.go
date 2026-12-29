@@ -316,6 +316,7 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 	return core.View{
 		LabelFunc: tip,
 		Tooltip:   a.tooltipFunc(tip),
+		HitSlop:   rowTouchHitSlop(cx, 32, 4),
 		OnPress:   press,
 		StyleFunc: func() core.Style {
 			p := a.roles()

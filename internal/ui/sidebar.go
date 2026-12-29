@@ -225,7 +225,8 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 				Children: []core.Node{
 
 					core.Scroll{
-						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+						Behavior: listDismissScrollBehavior(),
+						Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 						Children: []core.Node{
 							core.View{
 								StyleFunc: func() core.Style {

@@ -196,6 +196,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 
 	listNode := core.List{
 		TestID:        "member-list",
+		Behavior:      listDismissScrollBehavior(),
 		Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(uiPt(10), uiPt(8))},
 		EstimatedSize: uiPt(40),
 		Count:         func() int { return len(itemsFn()) },
