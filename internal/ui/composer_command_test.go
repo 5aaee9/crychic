@@ -106,7 +106,7 @@ func TestCommandResultToastAndUpgradeRoom(t *testing.T) {
 	if got := a.detailsRoom.Get(); got != rid {
 		t.Fatalf("detailsRoom = %q, want %q", got, rid)
 	}
-	if got := a.detailsPage.Get(); got != detailsPageMain {
+	if got := a.currentDetailsPage(); got != detailsPageMain {
 		t.Fatalf("detailsPage = %v, want detailsPageMain", got)
 	}
 

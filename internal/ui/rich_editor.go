@@ -27,8 +27,6 @@ type richEditorHandle struct {
 	editorRef *richeditor.Ref
 	boxRef    *core.Ref
 	docRev    *core.Signal[int]
-	openLink  func()
-	openMath  func(pos int, display bool, initial string)
 	syncGuard func(md string)
 }
 
@@ -75,48 +73,11 @@ func (h *richEditorHandle) Markdown() string {
 	return mxrich.EncodeMarkdown(h.session.State().Doc)
 }
 
-func (h *richEditorHandle) RunCommand(name string, args richeditor.Attrs) bool {
-	if h == nil || h.session == nil {
-		return false
-	}
-	return h.session.RunNamed(name, args)
-}
-
 func (h *richEditorHandle) InsertText(s string) {
 	if h == nil || h.session == nil || s == "" {
 		return
 	}
 	h.session.TypeText(s, nil)
-}
-
-func (h *richEditorHandle) InsertMention(uid, label string) bool {
-	if h == nil || h.session == nil {
-		return false
-	}
-	if h.profile == mxrich.ProfilePlain {
-		h.session.TypeText(uid+" ", nil)
-		return true
-	}
-	ok := h.session.RunNamed(mxrich.CmdInsertMention, richeditor.Attrs{"id": uid, "label": label})
-	if ok {
-		h.session.TypeText(" ", nil)
-	}
-	return ok
-}
-
-func (h *richEditorHandle) InsertRoomMention(target, label string) bool {
-	if h == nil || h.session == nil {
-		return false
-	}
-	if h.profile == mxrich.ProfilePlain {
-		h.session.TypeText(target+" ", nil)
-		return true
-	}
-	ok := h.session.RunNamed(mxrich.CmdInsertRoomMention, richeditor.Attrs{"target": target, "label": label})
-	if ok {
-		h.session.TypeText(" ", nil)
-	}
-	return ok
 }
 
 func (h *richEditorHandle) InsertCustomEmote(src id.ContentURIString, shortcode, alt string) bool {
@@ -399,7 +360,6 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		linkPopoverAnchor.Set(bounds)
 		linkPopoverOpen.Set(true)
 	}
-	handle.openLink = openLinkEditor
 
 	openMathEditor := func(pos int, display bool, initial string) {
 		sess := handle.session
@@ -423,7 +383,6 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			Anchor:  bounds,
 		})
 	}
-	handle.openMath = openMathEditor
 
 	decodeOpts := a.richEditorDecodeOptions(opts.RoomID)
 	buildSession := func(profile mxrich.Profile) *richeditor.Session {
