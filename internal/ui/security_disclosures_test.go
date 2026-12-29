@@ -150,3 +150,68 @@ func TestRoomUpgradeRequiresConfirmationDialog(t *testing.T) {
 		t.Fatalf("target version = %q, want 11", gotTarget)
 	}
 }
+
+func TestUserDetailsKeyChangedBannerAndTrustConfirmation(t *testing.T) {
+	const uid = id.UserID("@bob:example.org")
+	const newMK = "NEWMASTERKEY1234567890"
+
+	st := loggedInStoreForI18nTest()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.getUserEncryptionInfoFn = func(context.Context, id.UserID) (*matrix.UserEncryptionInfo, error) {
+		return &matrix.UserEncryptionInfo{
+			MasterKey:  newMK,
+			KeyChanged: true,
+		}, nil
+	}
+	var resetCalls atomic.Int32
+	a.resetUserMasterKeyTOFUFn = func(_ context.Context, userID id.UserID, masterKey string) (*matrix.UserEncryptionInfo, error) {
+		if userID != uid || masterKey != newMK {
+			t.Errorf("reset args = (%q, %q), want (%q, %q)", userID, masterKey, uid, newMK)
+		}
+		resetCalls.Add(1)
+		return &matrix.UserEncryptionInfo{
+			MasterKey:  newMK,
+			KeyChanged: false,
+		}, nil
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	a.userDetailsData.Set(&matrix.UserDetails{
+		UserID:      uid,
+		DisplayName: "Bob",
+		Abbr:        "B",
+		InRoom:      true,
+	})
+	a.userDetailsID.Set(uid)
+	waitUntil(t, app, "key-changed banner loaded", func() bool {
+		return app.Exists("id:user-details-key-changed-banner")
+	})
+
+	bannerY := app.Find("id:user-details-key-changed-banner").WindowFrame().Origin.Y
+	encGroupY := app.Find("text:\"Encryption & Security\"").WindowFrame().Origin.Y
+	if bannerY >= encGroupY {
+		t.Fatalf("key-changed banner Y=%.1f should appear above Encryption & Security Y=%.1f", bannerY, encGroupY)
+	}
+
+	// Pressing Trust New Key opens a confirmation dialog instead of resetting immediately.
+	app.Press("id:user-details-trust-new-key")
+	app.Settle()
+	if resetCalls.Load() != 0 {
+		t.Fatal("pressing Trust New Key must ask for confirmation first")
+	}
+	requireTexts(t, app, "Trust New Identity Key?", newMK)
+
+	app.Press("id:trust-new-key-cancel")
+	app.Settle()
+	if resetCalls.Load() != 0 || a.trustNewKeyTarget.Get() != nil {
+		t.Fatal("cancelling Trust New Key should not reset trust")
+	}
+
+	app.Press("id:user-details-trust-new-key")
+	app.Settle()
+	app.Press("id:trust-new-key-confirm")
+	waitUntil(t, app, "trust reset applied", func() bool {
+		return resetCalls.Load() == 1 && a.trustNewKeyTarget.Get() == nil && !app.Exists("id:user-details-key-changed-banner")
+	})
+	requireTexts(t, app, "Trusted (TOFU)")
+}

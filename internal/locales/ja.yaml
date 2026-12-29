@@ -1938,8 +1938,10 @@ detailsMasterKey: マスター鍵
 detailsCopyMasterKey: マスター鍵をコピー
 detailsCopiedMasterKey: マスター鍵をコピーしました
 detailsIdentityKeyChangedTitle: アイデンティティ鍵の変更
-detailsIdentityKeyChangedDesc: このユーザーの新しい鍵を検証した場合は、信頼をリセットしてください。
+detailsIdentityKeyChangedDesc: このユーザーの暗号化アイデンティティが変更されました。暗号化のリセットまたは通信の傍受の可能性があるため、信頼する前に新しい鍵を検証してください。
 detailsTrustNewKey: 新しい鍵を信頼
+detailsTrustNewKeyTitle: 新しいアイデンティティ鍵を信頼しますか？
+detailsTrustNewKeyConfirm: "{user} が暗号化をリセットしたことを確認した場合のみ新しい鍵を信頼してください。予期しない鍵の変更を受け入れると、メッセージが傍受される恐れがあります。"
 detailsVerifyUser: ユーザーを検証
 detailsVerifyUserDesc: ダイレクトメッセージで検証リクエストを送信します。
 detailsResetTrustFailed: "鍵の信頼をリセットできませんでした：{err}"

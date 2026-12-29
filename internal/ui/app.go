@@ -263,41 +263,43 @@ type App struct {
 	// canSendInRoomFn stands in for the room's send-message power level in tests.
 	canSendInRoomFn func(roomID id.RoomID) bool
 	// sendPollFn and canCreatePollFn stand in for the homeserver in tests.
-	sendPollFn             func(ctx context.Context, roomID id.RoomID, draft matrix.PollDraft, rel matrix.Relation) error
-	canCreatePollFn        func(roomID id.RoomID) bool
-	scheduleTextFn         func(ctx context.Context, roomID id.RoomID, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error
-	scheduledActionFn      func(ctx context.Context, action scheduledAction, roomID id.RoomID, delayID id.DelayID) error
-	serverCapsFn           func() matrix.ServerCapabilities
-	rtcSupportFn           func() calls.RTCSupport
-	leaveRoomFn            func(ctx context.Context, roomID id.RoomID) error
-	leaveAndForgetRoomFn   func(ctx context.Context, roomID id.RoomID) error
-	forgetRoomFn           func(ctx context.Context, roomID id.RoomID) error
-	joinRoomFn             func(ctx context.Context, target string, via []string) (id.RoomID, error)
-	fetchServerInfoFn      func(ctx context.Context, serverName string) (matrix.ServerInfo, error)
-	getRoomSourceFn        func(ctx context.Context, roomID id.RoomID) (*matrix.RoomSource, error)
-	getAccountDataSourceFn func(ctx context.Context) (*matrix.AccountDataSource, error)
-	getRoomAccountDataFn   func(ctx context.Context, roomID id.RoomID) (*matrix.AccountDataSource, error)
-	getUserTimeZoneFn      func(ctx context.Context, userID id.UserID) (string, error)
-	getOwnTimeZoneFn       func(ctx context.Context) (string, error)
-	setOwnTimeZoneFn       func(ctx context.Context, tz string) error
-	getUserBioFn           func(ctx context.Context, userID id.UserID) (matrix.UserBio, error)
-	getUserPronounsFn      func(ctx context.Context, userID id.UserID, roomID id.RoomID) (string, error)
-	getUserPropertiesFn    func(ctx context.Context, userID id.UserID) (string, error)
-	getOwnBioFn            func(ctx context.Context) (matrix.UserBio, error)
-	setOwnBioFn            func(ctx context.Context, bio string) error
-	getOwnPronounsFn       func(ctx context.Context) (string, error)
-	setOwnPronounsFn       func(ctx context.Context, summary string) error
-	accessTokenFn          func() string
-	detectSystemTimeZoneFn func() string
-	nowFn                  func() time.Time
-	forwardSendableFn      func(ctx context.Context, roomID id.RoomID, evtTypes []string) bool
-	forwardMessagesFn      func(ctx context.Context, to, from id.RoomID, events []id.EventID) error
-	sendSharedFileFn       func(ctx context.Context, to id.RoomID, file *shareFileRequest) error
-	fetchSchemeBytesFn     func(ctx context.Context, mxc id.ContentURIString, encFile *event.EncryptedFileInfo, maxBytes int64) ([]byte, error)
-	reorderTopLevelSpaceFn func(ctx context.Context, spaceID id.RoomID, toIndex int) error
-	rerequestSessionFn     func(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error
-	kickUserFn             func(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error
-	banUserFn              func(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error
+	sendPollFn               func(ctx context.Context, roomID id.RoomID, draft matrix.PollDraft, rel matrix.Relation) error
+	canCreatePollFn          func(roomID id.RoomID) bool
+	scheduleTextFn           func(ctx context.Context, roomID id.RoomID, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error
+	scheduledActionFn        func(ctx context.Context, action scheduledAction, roomID id.RoomID, delayID id.DelayID) error
+	serverCapsFn             func() matrix.ServerCapabilities
+	rtcSupportFn             func() calls.RTCSupport
+	getUserEncryptionInfoFn  func(ctx context.Context, userID id.UserID) (*matrix.UserEncryptionInfo, error)
+	resetUserMasterKeyTOFUFn func(ctx context.Context, userID id.UserID, masterKey string) (*matrix.UserEncryptionInfo, error)
+	leaveRoomFn              func(ctx context.Context, roomID id.RoomID) error
+	leaveAndForgetRoomFn     func(ctx context.Context, roomID id.RoomID) error
+	forgetRoomFn             func(ctx context.Context, roomID id.RoomID) error
+	joinRoomFn               func(ctx context.Context, target string, via []string) (id.RoomID, error)
+	fetchServerInfoFn        func(ctx context.Context, serverName string) (matrix.ServerInfo, error)
+	getRoomSourceFn          func(ctx context.Context, roomID id.RoomID) (*matrix.RoomSource, error)
+	getAccountDataSourceFn   func(ctx context.Context) (*matrix.AccountDataSource, error)
+	getRoomAccountDataFn     func(ctx context.Context, roomID id.RoomID) (*matrix.AccountDataSource, error)
+	getUserTimeZoneFn        func(ctx context.Context, userID id.UserID) (string, error)
+	getOwnTimeZoneFn         func(ctx context.Context) (string, error)
+	setOwnTimeZoneFn         func(ctx context.Context, tz string) error
+	getUserBioFn             func(ctx context.Context, userID id.UserID) (matrix.UserBio, error)
+	getUserPronounsFn        func(ctx context.Context, userID id.UserID, roomID id.RoomID) (string, error)
+	getUserPropertiesFn      func(ctx context.Context, userID id.UserID) (string, error)
+	getOwnBioFn              func(ctx context.Context) (matrix.UserBio, error)
+	setOwnBioFn              func(ctx context.Context, bio string) error
+	getOwnPronounsFn         func(ctx context.Context) (string, error)
+	setOwnPronounsFn         func(ctx context.Context, summary string) error
+	accessTokenFn            func() string
+	detectSystemTimeZoneFn   func() string
+	nowFn                    func() time.Time
+	forwardSendableFn        func(ctx context.Context, roomID id.RoomID, evtTypes []string) bool
+	forwardMessagesFn        func(ctx context.Context, to, from id.RoomID, events []id.EventID) error
+	sendSharedFileFn         func(ctx context.Context, to id.RoomID, file *shareFileRequest) error
+	fetchSchemeBytesFn       func(ctx context.Context, mxc id.ContentURIString, encFile *event.EncryptedFileInfo, maxBytes int64) ([]byte, error)
+	reorderTopLevelSpaceFn   func(ctx context.Context, spaceID id.RoomID, toIndex int) error
+	rerequestSessionFn       func(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error
+	kickUserFn               func(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error
+	banUserFn                func(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error
 
 	chatView *chatView
 

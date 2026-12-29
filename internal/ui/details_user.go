@@ -163,7 +163,6 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	pronounsUser := core.NewSignal[id.UserID](cx, "")
 	profileUnavailable := core.NewSignal(cx, false)
 	clockNow := core.NewSignal(cx, a.now())
-	resettingTOFU := core.NewSignal(cx, false)
 	verifyingUser := core.NewSignal(cx, false)
 	a.refreshVerifiedUser(cx, a.verificationMemo(cx), encInfo)
 	// Uses the dialog's scope: the encryption section is rebuilt, dropping its
@@ -302,7 +301,6 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		if needsFresh {
 			needsFresh = false
 			startingDM.Set(false)
-			resettingTOFU.Set(false)
 			mutualExpanded.Set(false)
 			encUser.Set("")
 			tzUser.Set("")
@@ -516,7 +514,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			}
 		}
 
-		if a.matrix == nil {
+		if a.matrix == nil && a.getUserEncryptionInfoFn == nil {
 			encInfo.Set(nil)
 			encUser.Set("")
 			encLoading.Set(false)
@@ -524,10 +522,16 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			encUser.Set(uid)
 			encInfo.Set(nil)
 			encLoading.Set(true)
-			go a.matrix.Presence().FetchUser(context.Background(), uid)
-			svc := a.matrix
+			if a.matrix != nil {
+				go a.matrix.Presence().FetchUser(context.Background(), uid)
+			}
+			fetchEnc := a.getUserEncryptionInfoFn
+			if fetchEnc == nil && a.matrix != nil {
+				svc := a.matrix
+				fetchEnc = svc.GetUserEncryptionInfo
+			}
 			go func() {
-				info, err := svc.GetUserEncryptionInfo(context.Background(), uid)
+				info, err := fetchEnc(context.Background(), uid)
 				cx.Post(func() {
 					if a.userDetailsID.GetUntracked() == uid {
 						if err == nil && info != nil {
@@ -891,6 +895,86 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						}
 
 						var groups []core.Node
+						if a.matrix != nil || a.getUserEncryptionInfoFn != nil {
+							groups = append(groups, core.Show{
+								When: func() bool {
+									enc := encInfo.Get()
+									return enc != nil && enc.KeyChanged
+								},
+								Then: func(cx *core.Scope) core.Node {
+									uid := d.UserID
+									name := displayName
+									actions := make([]core.Node, 0, 2)
+									if !a.isSelfUser(uid) && a.matrix != nil {
+										actions = append(actions, a.adwCompactButtonBusy(cx, func() string { return locales.DetailsVerifyUser(cx) }, adwButtonRegular, nil, verifyingUser.Get, func() {
+											verifyUser(uid)
+										}))
+									}
+									actions = append(actions, withTestID(
+										a.adwCompactButton(cx, func() string { return locales.DetailsTrustNewKey(cx) }, adwButtonDestructive, func() {
+											enc := encInfo.GetUntracked()
+											if enc == nil {
+												return
+											}
+											a.trustNewKeyTarget.Set(&trustNewKeyRequest{
+												userID:      uid,
+												displayName: name,
+												masterKey:   enc.MasterKey,
+												onUpdated: func(updated *matrix.UserEncryptionInfo) {
+													if a.userDetailsID.GetUntracked() == uid {
+														encInfo.Set(updated)
+													}
+												},
+											})
+										}),
+										"user-details-trust-new-key",
+									))
+									return core.View{
+										TestID: "user-details-key-changed-banner",
+										StyleFunc: func() core.Style {
+											p := a.roles()
+											return core.Style{
+												Padding:      edgesXY(uiPt(12), uiPt(10)),
+												CornerRadius: uiPt(10),
+												Background:   p.Card,
+												BorderWidth:  1,
+												BorderColor:  p.Danger,
+												Gap:          uiPt(8),
+											}
+										},
+										Children: []core.Node{
+											core.View{
+												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)},
+												Children: []core.Node{
+													core.Icon{
+														SVG: lucide.ShieldAlert(),
+														StyleFunc: func() core.Style {
+															return core.Style{FontSize: uiPt(16), Color: a.roles().Danger, FlexShrink: core.NoShrink}
+														},
+													},
+													core.Text{
+														ContentFunc: func() string { return locales.DetailsIdentityKeyChangedTitle(cx) },
+														StyleFunc: func() core.Style {
+															return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+														},
+													},
+												},
+											},
+											core.Text{
+												ContentFunc: func() string { return locales.DetailsIdentityKeyChangedDesc(cx) },
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: uiPt(12.5), LineHeight: uiPt(18), Color: a.roles().TextSecondary}
+												},
+											},
+											core.View{
+												Style:    core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: uiPt(8)},
+												Children: actions,
+											},
+										},
+									}
+								},
+							})
+						}
 						if manageDMRoomID != "" {
 							dmRoom := manageDMRoomID
 							dmUserName := displayName
@@ -1334,7 +1418,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						}
 
 						// Encryption & TOFU security section
-						if a.matrix != nil {
+						if a.matrix != nil || a.getUserEncryptionInfoFn != nil {
 							groups = append(groups, core.Dynamic(func(cx *core.Scope) core.Node {
 								if encLoading.Get() {
 									if !encSpinnerVisible() {
@@ -1370,11 +1454,12 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										}
 									},
 									adwRowTrailingIcon(core.Icon{
+										TestID: "user-details-identity-icon",
 										SVG: func() *core.SVG {
 											if enc.KeyChanged {
 												return lucide.ShieldAlert()
 											}
-											if enc.UserTrusted || enc.MasterKey != "" {
+											if enc.UserTrusted {
 												return lucide.ShieldCheck()
 											}
 											return lucide.Shield()
@@ -1386,6 +1471,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 												c = p.Danger
 											} else if enc.UserTrusted {
 												c = p.Success
+											} else if enc.MasterKey != "" {
+												c = p.TextSecondary
 											}
 											return core.Style{FontSize: uiPt(16), Color: c}
 										},
@@ -1454,35 +1541,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										})
 									}
 								}
-								if enc.KeyChanged {
-									uid := d.UserID
-									mk := enc.MasterKey
-									secRows = append(secRows, a.adwActionRowFunc(
-										cx,
-										func() string { return locales.DetailsIdentityKeyChangedTitle(cx) },
-										func() string { return locales.DetailsIdentityKeyChangedDesc(cx) },
-										a.adwCompactButtonBusy(cx, func() string { return locales.DetailsTrustNewKey(cx) }, adwButtonDestructive, nil, resettingTOFU.Get, func() {
-											if resettingTOFU.Get() || a.matrix == nil {
-												return
-											}
-											resettingTOFU.Set(true)
-											svc := a.matrix
-											go func() {
-												updated, err := svc.ResetUserMasterKeyTOFU(context.Background(), uid, mk)
-												cx.Post(func() {
-													resettingTOFU.Set(false)
-													if err != nil {
-														a.showErrorToast(err, locales.DetailsResetTrustFailed(cx, formatMatrixError(locales.For(cx), err)))
-														return
-													}
-													encInfo.Set(updated)
-													a.showToast(locales.DetailsTrustedUpdatedKey(cx))
-												})
-											}()
-										}),
-										nil,
-									))
-								}
+
 								if len(enc.Devices) > 0 {
 									verifiedCount := 0
 									for _, dev := range enc.Devices {
@@ -1596,4 +1655,155 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		},
 	})
 	return popup
+}
+
+type trustNewKeyRequest struct {
+	userID      id.UserID
+	displayName string
+	masterKey   string
+	onUpdated   func(*matrix.UserEncryptionInfo)
+}
+
+// trustNewKeyDialog confirms accepting a user's changed identity key (TOFU reset).
+func (a *App) trustNewKeyDialog(cx *core.Scope) core.Node {
+	busy := core.NewSignal(cx, false)
+	errText := core.NewSignal(cx, "")
+
+	cx.Effect(func() {
+		_ = a.trustNewKeyTarget.Get()
+		errText.Set("")
+	})
+
+	closeDialog := func() {
+		if busy.Get() {
+			return
+		}
+		a.trustNewKeyTarget.Set(nil)
+		errText.Set("")
+	}
+
+	confirm := func() {
+		if busy.Get() {
+			return
+		}
+		req := a.trustNewKeyTarget.Get()
+		if req == nil || req.userID == "" {
+			return
+		}
+		var run func(context.Context, id.UserID, string) (*matrix.UserEncryptionInfo, error)
+		switch {
+		case a.resetUserMasterKeyTOFUFn != nil:
+			run = a.resetUserMasterKeyTOFUFn
+		case a.matrix != nil:
+			run = a.matrix.ResetUserMasterKeyTOFU
+		default:
+			a.trustNewKeyTarget.Set(nil)
+			return
+		}
+		busy.Set(true)
+		errText.Set("")
+		go func() {
+			updated, err := run(context.Background(), req.userID, req.masterKey)
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
+					return
+				}
+				if req.onUpdated != nil {
+					req.onUpdated(updated)
+				}
+				a.trustNewKeyTarget.Set(nil)
+				a.showToast(locales.DetailsTrustedUpdatedKey(cx))
+			})
+		}()
+	}
+
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.trustNewKeyTarget.Get() != nil },
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				closeDialog()
+			}
+		},
+		TitleFunc: func() string { return locales.DetailsTrustNewKeyTitle(cx) },
+		Width:     uiPt(420),
+		Body: []core.Node{
+			core.View{
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
+				Children: []core.Node{
+					a.adwDialogNotice(
+						"trust-new-key-warning",
+						lucide.ShieldAlert,
+						func() bool { return true },
+						func() string {
+							req := a.trustNewKeyTarget.Get()
+							if req == nil {
+								return ""
+							}
+							name := req.displayName
+							if name == "" {
+								name = string(req.userID)
+							}
+							return locales.DetailsTrustNewKeyConfirm(cx, name)
+						},
+					),
+					core.Show{
+						When: func() bool {
+							req := a.trustNewKeyTarget.Get()
+							return req != nil && req.masterKey != ""
+						},
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									return core.Style{
+										Padding:      edgesXY(uiPt(12), uiPt(8)),
+										CornerRadius: uiPt(8),
+										Background:   p.Fill,
+										Gap:          uiPt(2),
+									}
+								},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string { return locales.DetailsMasterKey(cx) },
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: uiPt(11.5), FontWeight: core.FontWeightMedium, Color: a.roles().TextMuted}
+										},
+									},
+									core.Text{
+										ContentFunc: func() string {
+											if req := a.trustNewKeyTarget.Get(); req != nil {
+												return req.masterKey
+											}
+											return ""
+										},
+										Selectable: core.SelectableOn,
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontFamily: a.effectiveMonoFontFamily(),
+												FontSize:   uiPt(12),
+												Color:      a.roles().Text,
+											}
+										},
+									},
+								},
+							}
+						},
+					},
+					a.inlineError(errText),
+				},
+			},
+		},
+		Footer: []core.Node{
+			withTestID(
+				a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+				"trust-new-key-cancel",
+			),
+			withTestID(
+				a.adwCompactButtonBusy(cx, func() string { return locales.DetailsTrustNewKey(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
+				"trust-new-key-confirm",
+			),
+		},
+	})
 }

@@ -1933,8 +1933,10 @@ detailsMasterKey: 主密钥
 detailsCopyMasterKey: 复制主密钥
 detailsCopiedMasterKey: 已复制主密钥
 detailsIdentityKeyChangedTitle: 身份密钥已更改
-detailsIdentityKeyChangedDesc: 若已验证该用户的新密钥，请重置信任状态
+detailsIdentityKeyChangedDesc: 该用户的加密身份已更改。请在信任前验证其新密钥，这可能是对方重置了加密，也可能意味着连接遭到拦截。
 detailsTrustNewKey: 信任新密钥
+detailsTrustNewKeyTitle: 信任新的身份密钥？
+detailsTrustNewKeyConfirm: "仅在确认 {user} 重置了加密时再信任其新密钥。接受异常密钥变更可能导致消息遭到拦截。"
 detailsVerifyUser: 验证用户
 detailsVerifyUserDesc: 在你们的私聊中发送请求
 detailsResetTrustFailed: "无法重置密钥信任状态：{err}"

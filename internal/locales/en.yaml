@@ -2168,8 +2168,10 @@ detailsMasterKey: Master Key
 detailsCopyMasterKey: Copy master key
 detailsCopiedMasterKey: Copied master key
 detailsIdentityKeyChangedTitle: Identity Key Changed
-detailsIdentityKeyChangedDesc: Reset trust if you verified this user's new key
+detailsIdentityKeyChangedDesc: This user's encryption identity changed. Verify their new key before trusting it, as this can happen if they reset encryption or if someone intercepted the connection.
 detailsTrustNewKey: Trust New Key
+detailsTrustNewKeyTitle: Trust New Identity Key?
+detailsTrustNewKeyConfirm: "Only trust {user}'s new key if you confirmed they reset encryption. Accepting an unexpected key change could let someone intercept messages."
 detailsVerifyUser: Verify User
 detailsVerifyUserDesc: Sends a request in your direct chat
 detailsResetTrustFailed: "Could not reset key trust: {err}"
