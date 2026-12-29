@@ -1147,14 +1147,13 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							Tooltip:   a.tooltipFunc(func() string { return locales.ModalResetZoom(cx) }),
 							OnPress:   func(core.PressEvent) { setZoom(1.0, nil, true) },
 							StyleFunc: func() core.Style {
-								p := a.roles()
 								return core.Style{
 									Height:         core.Pt(uiPt(28)),
 									Padding:        edgesXY(uiPt(8), 0),
 									CornerRadius:   uiPt(7),
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifyCenter,
-									Hover:          &core.Style{Background: p.Hover},
+									Hover:          &core.Style{Background: a.palette(cx).SurfaceHover},
 								}
 							},
 							Children: []core.Node{
@@ -1223,7 +1222,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								CornerRadius:   uiPt(7),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.roles().Hover},
+								Hover:          &core.Style{Background: a.palette(cx).SurfaceHover},
 							}
 						},
 						Children: []core.Node{
@@ -1296,7 +1295,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								CornerRadius:   uiPt(7),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.roles().Hover},
+								Hover:          &core.Style{Background: a.palette(cx).SurfaceHover},
 							}
 						},
 						Children: []core.Node{
@@ -1372,7 +1371,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								CornerRadius:   uiPt(7),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.roles().Hover},
+								Hover:          &core.Style{Background: a.palette(cx).SurfaceHover},
 							}
 						},
 						Children: []core.Node{
@@ -1457,10 +1456,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							Tooltip:   a.tooltipFunc(label),
 							OnPress:   func(core.PressEvent) { onPress() },
 							StyleFunc: func() core.Style {
-								p := a.roles()
+								p := a.palette(cx)
 								bg := core.Transparent
 								if active != nil && active() {
-									bg = p.Active
+									bg = p.SurfacePressed
 								}
 								return core.Style{
 									Height:       core.Pt(uiPt(30)),
@@ -1471,7 +1470,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									Gap:          uiPt(6),
 									Background:   bg,
 									Cursor:       core.CursorPointer,
-									Hover:        &core.Style{Background: p.Hover},
+									Hover:        &core.Style{Background: p.SurfaceHover},
 								}
 							},
 							Children: []core.Node{
@@ -1532,7 +1531,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								colorIdx.Set(idx)
 							},
 							StyleFunc: func() core.Style {
-								p := a.roles()
+								p := a.palette(cx)
 								bw := core.Points(1)
 								bc := p.Border
 								if colorIdx.Get() == idx {
@@ -1575,10 +1574,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								brushIdx.Set(idx)
 							},
 							StyleFunc: func() core.Style {
-								p := a.roles()
+								p := a.palette(cx)
 								bg := core.Transparent
 								if brushIdx.Get() == idx {
-									bg = p.Active
+									bg = p.SurfacePressed
 								}
 								return core.Style{
 									Width:          core.Pt(uiPt(24)),
@@ -1588,7 +1587,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifyCenter,
 									Cursor:         core.CursorPointer,
-									Hover:          &core.Style{Background: p.Hover},
+									Hover:          &core.Style{Background: p.SurfaceHover},
 								}
 							},
 							Children: []core.Node{
@@ -1598,7 +1597,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											Width:        core.Pt(dot),
 											Height:       core.Pt(dot),
 											CornerRadius: uiPt(999),
-											Background:   a.roles().Text,
+											Background:   a.palette(cx).Text,
 										}
 									},
 								},
@@ -2011,11 +2010,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 												// Crop selection frame overlay (inside transformed container so it zooms/pans with the image)
 												core.Show{
 													When: func() bool { return editing.Get() && activeTool.Get() == editorToolCrop && cropActive.Get() },
-													Then: func(*core.Scope) core.Node {
+													Then: func(cx *core.Scope) core.Node {
 														return core.View{
 															PointerEvents: core.PointerEventsNone,
 															StyleFunc: func() core.Style {
 																cr := cropRectStage.Get()
+																accent := a.palette(cx).Accent
 																return core.Style{
 																	Position:    core.Absolute,
 																	Left:        core.Pt(cr.Origin.X),
@@ -2023,8 +2023,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																	Width:       core.Pt(cr.Size.Width),
 																	Height:      core.Pt(cr.Size.Height),
 																	BorderWidth: uiPt(2),
-																	BorderColor: a.roles().Accent,
-																	Background:  a.roles().Accent.Faded(0.14),
+																	BorderColor: accent,
+																	Background:  accent.Faded(0.14),
 																}
 															},
 														}
@@ -2090,7 +2090,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										core.Icon{
 											SVG: lucide.ChevronLeft(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(18), Color: a.roles().Text}
+												return core.Style{FontSize: uiPt(18), Color: a.palette(cx).Text}
 											},
 										},
 									},
@@ -2151,7 +2151,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										core.Icon{
 											SVG: lucide.ChevronRight(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(18), Color: a.roles().Text}
+												return core.Style{FontSize: uiPt(18), Color: a.palette(cx).Text}
 											},
 										},
 									},
@@ -2222,7 +2222,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 												core.Icon{
 													SVG: lucide.Minimize2(),
 													StyleFunc: func() core.Style {
-														return core.Style{FontSize: uiPt(15), Color: a.roles().Text}
+														return core.Style{FontSize: uiPt(15), Color: a.palette(cx).Text}
 													},
 												},
 											},
@@ -2435,7 +2435,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FontSize:   a.chatTextPt(uiPt(11.5)),
-														Color:      a.roles().TextSubtle,
+														Color:      a.palette(cx).Scrollbar,
 														AutoMargin: core.SideLeft,
 														FlexShrink: core.NoShrink,
 													}

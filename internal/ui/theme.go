@@ -17,3 +17,21 @@ func edgesXY(x, y core.Points) core.Edges {
 func BuildThemeFor(light, dark theme.Variant, l theme.Look) *core.Theme {
 	return theme.Theme(theme.Derive(light, l), theme.Derive(dark, l))
 }
+
+func paletteFor(cx *core.Scope) core.Palette {
+	if cx == nil {
+		return core.DefaultTheme().Dark
+	}
+	return cx.Palette()
+}
+
+// palette returns the active core.Palette for cx, falling back to the app's
+// root scope when cx is nil.
+func (a *App) palette(cx *core.Scope) core.Palette {
+	if cx == nil && a != nil {
+		a.scopeMu.RLock()
+		cx = a.rootCx
+		a.scopeMu.RUnlock()
+	}
+	return paletteFor(cx)
+}

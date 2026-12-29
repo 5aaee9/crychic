@@ -167,6 +167,85 @@ func TestDeriveRoleOverrides(t *testing.T) {
 	}
 }
 
+func TestThemeColorsResolveAgainstScope(t *testing.T) {
+	light := Builtin.Lookup("catppuccin-latte", false)
+	dark := Builtin.Lookup("catppuccin-mocha", true)
+	highContrast := Look{HighContrast: true}
+
+	// Give each slot a distinct override, even when roles share a scheme color.
+	customLight, customDark := light, dark
+	for slot := RoleRail; slot < RoleIdentity0; slot++ {
+		customLight.Overrides.Set(slot, core.RGB(0xf0f0c0+uint32(slot)))
+		customDark.Overrides.Set(slot, core.RGB(0x102030+uint32(slot)))
+	}
+
+	cx := core.NewRoot(core.RootOptions{})
+	t.Cleanup(cx.Dispose)
+	for _, tc := range []struct {
+		name        string
+		light, dark Roles
+	}{
+		{"standard", Derive(light, Look{}), Derive(dark, Look{})},
+		{"high contrast", Derive(light, highContrast), Derive(dark, highContrast)},
+		{"custom", Derive(customLight, Look{}), Derive(customDark, Look{})},
+	} {
+		cx.SetTheme(Theme(tc.light, tc.dark))
+		cx.SetSubtreeAppearance(core.AppearanceLight)
+		assertThemeColors(t, tc.name+"/light", cx, tc.light)
+		cx.SetSubtreeAppearance(core.AppearanceDark)
+		assertThemeColors(t, tc.name+"/dark", cx, tc.dark)
+	}
+}
+
+func assertThemeColors(t *testing.T, label string, cx *core.Scope, r Roles) {
+	t.Helper()
+	for _, c := range []struct {
+		name        string
+		token, want core.Color
+	}{
+		{"Rail", ColorRail, r.Rail},
+		{"Sidebar", ColorSidebar, r.Sidebar},
+		{"View", ColorView, r.View},
+		{"Card", ColorCard, r.Card},
+		{"Popover", ColorPopover, r.Popover},
+		{"Field", ColorField, r.Field},
+		{"Fill", ColorFill, r.Fill},
+		{"FillStrong", ColorFillStrong, r.FillStrong},
+		{"FillStronger", ColorFillStronger, r.FillStronger},
+		{"Hover", ColorHover, r.Hover},
+		{"Active", ColorActive, r.Active},
+		{"Hairline", ColorHairline, r.Hairline},
+		{"Border", ColorBorder, r.Border},
+		{"Raised", ColorRaised, r.Raised},
+		{"Text", ColorText, r.Text},
+		{"TextSecondary", ColorTextSecondary, r.TextSecondary},
+		{"TextMuted", ColorTextMuted, r.TextMuted},
+		{"TextSubtle", ColorTextSubtle, r.TextSubtle},
+		{"TextFaint", ColorTextFaint, r.TextFaint},
+		{"Accent", ColorAccent, r.Accent},
+		{"AccentHover", ColorAccentHover, r.AccentHover},
+		{"AccentPressed", ColorAccentPressed, r.AccentPressed},
+		{"OnAccent", ColorOnAccent, r.OnAccent},
+		{"Focus", ColorFocus, r.Focus},
+		{"Selection", ColorSelection, r.Selection},
+		{"Danger", ColorDanger, r.Danger},
+		{"Warning", ColorWarning, r.Warning},
+		{"Success", ColorSuccess, r.Success},
+		{"Info", ColorInfo, r.Info},
+		{"Shadow", ColorShadow, r.Shadow},
+		{"OnIdentity", ColorOnIdentity, r.OnIdentity},
+		{"Inset", ColorInset, r.Hover.Over(r.Card)},
+		{"Knob", ColorKnob, core.RGB(0xffffff)},
+	} {
+		if !c.token.IsDeferred() {
+			t.Errorf("%s: Color%s is not deferred", label, c.name)
+		}
+		if got := cx.ResolveColor(c.token); got != c.want {
+			t.Errorf("%s: Color%s = %#08x, want %#08x", label, c.name, uint32(got), uint32(c.want))
+		}
+	}
+}
+
 func TestRegistryWithCustomOverridesAndInserts(t *testing.T) {
 	mocha := Builtin.Lookup("catppuccin-mocha", true)
 	mocha.Ramp[Blue] = core.RGB(0x123456)

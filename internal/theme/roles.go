@@ -206,6 +206,14 @@ func (o RoleOverrides) applyRange(r *Roles, slots ...RoleSlot) {
 	}
 }
 
+// Color returns the color for s in r, or 0 when s is out of range.
+func (r Roles) Color(s RoleSlot) core.Color {
+	if s < 0 || s >= roleSlotCount {
+		return 0
+	}
+	return *roleSpecs[s].ptr(&r)
+}
+
 // IdentityColor is the identity color for a user or room's color index.
 func (r Roles) IdentityColor(idx int) core.Color {
 	if idx < 0 {
@@ -382,50 +390,119 @@ func raised(r Roles) core.Color {
 	return nsui.Mix(track, r.Text, 0.08)
 }
 
+// These deferred colors follow the active subtree palette. Use Roles for
+// calculations that need concrete colors.
+var (
+	ColorRail          = core.ThemeColor("rail")
+	ColorSidebar       = core.ThemeColor("sidebar")
+	ColorView          = core.ColorBackground
+	ColorCard          = core.ColorSurface
+	ColorPopover       = core.ThemeColor("popover")
+	ColorField         = core.ThemeColor("field")
+	ColorFill          = core.ThemeColor("fill")
+	ColorFillStrong    = core.ThemeColor("track")
+	ColorFillStronger  = core.ThemeColor("fill_stronger")
+	ColorHover         = core.ColorSurfaceHover
+	ColorActive        = core.ColorSurfacePressed
+	ColorHairline      = core.ThemeColor("line")
+	ColorBorder        = core.ColorBorder
+	ColorRaised        = core.ThemeColor("raised")
+	ColorText          = core.ColorText
+	ColorTextSecondary = core.ThemeColor("text_secondary")
+	ColorTextMuted     = core.ColorTextMuted
+	ColorTextSubtle    = core.ColorScrollbar
+	ColorTextFaint     = core.ThemeColor("text_faint")
+	ColorAccent        = core.ColorAccent
+	ColorAccentHover   = core.ColorAccentHover
+	ColorAccentPressed = core.ColorAccentPressed
+	ColorOnAccent      = core.ColorAccentText
+	ColorFocus         = core.ColorFocus
+	ColorSelection     = core.ColorSelection
+	ColorDanger        = core.ColorDanger
+	ColorWarning       = core.ColorWarning
+	ColorSuccess       = core.ColorSuccess
+	ColorInfo          = core.ThemeColor("info")
+	ColorShadow        = core.ThemeColor("shadow")
+	ColorOnIdentity    = core.ThemeColor("on_identity")
+	ColorInset         = core.ThemeColor("inset")
+	ColorKnob          = core.ThemeColor("knob")
+)
+
+// PaletteBridge maps a RoleSlot onto a core.Palette field and/or named
+// core.Palette.Colors entries read by nsgo components.
+type PaletteBridge struct {
+	Slot   RoleSlot
+	Field  func(*core.Palette) *core.Color
+	Colors []string
+}
+
+// PaletteBridges lists every RoleSlot bridged into core.Palette by Theme.
+var PaletteBridges = []PaletteBridge{
+	{Slot: RoleView, Field: func(p *core.Palette) *core.Color { return &p.Background }, Colors: []string{"onLight"}},
+	{Slot: RoleCard, Field: func(p *core.Palette) *core.Color { return &p.Surface }},
+	{Slot: RoleHover, Field: func(p *core.Palette) *core.Color { return &p.SurfaceHover }},
+	{Slot: RoleActive, Field: func(p *core.Palette) *core.Color { return &p.SurfacePressed }},
+	{Slot: RoleText, Field: func(p *core.Palette) *core.Color { return &p.Text }, Colors: []string{"light", "code"}},
+	{Slot: RoleTextMuted, Field: func(p *core.Palette) *core.Color { return &p.TextMuted }},
+	{Slot: RoleBorder, Field: func(p *core.Palette) *core.Color { return &p.Border }, Colors: []string{"fieldBorder"}},
+	{Slot: RoleAccent, Field: func(p *core.Palette) *core.Color { return &p.Accent }, Colors: []string{"accentFill"}},
+	{Slot: RoleAccentHover, Field: func(p *core.Palette) *core.Color { return &p.AccentHover }},
+	{Slot: RoleAccentPressed, Field: func(p *core.Palette) *core.Color { return &p.AccentPressed }},
+	{Slot: RoleOnAccent, Field: func(p *core.Palette) *core.Color { return &p.AccentText }},
+	{Slot: RoleDanger, Field: func(p *core.Palette) *core.Color { return &p.Danger }, Colors: []string{"down"}},
+	{Slot: RoleWarning, Field: func(p *core.Palette) *core.Color { return &p.Warning }},
+	{Slot: RoleSuccess, Field: func(p *core.Palette) *core.Color { return &p.Success }},
+	{Slot: RoleSelection, Field: func(p *core.Palette) *core.Color { return &p.Selection }},
+	{Slot: RoleFocus, Field: func(p *core.Palette) *core.Color { return &p.Focus }},
+	{Slot: RoleTextSubtle, Field: func(p *core.Palette) *core.Color { return &p.Scrollbar }, Colors: []string{"faint"}},
+	{Slot: RoleRaised, Colors: []string{"raised"}},
+	{Slot: RoleField, Colors: []string{"field"}},
+	{Slot: RoleHairline, Colors: []string{"line"}},
+	{Slot: RoleFillStrong, Colors: []string{"track"}},
+	{Slot: RoleInfo, Colors: []string{"info"}},
+	{Slot: RoleRail, Colors: []string{"rail"}},
+	{Slot: RoleSidebar, Colors: []string{"sidebar"}},
+	{Slot: RolePopover, Colors: []string{"popover"}},
+	{Slot: RoleFill, Colors: []string{"fill"}},
+	{Slot: RoleFillStronger, Colors: []string{"fill_stronger"}},
+	{Slot: RoleTextSecondary, Colors: []string{"text_secondary"}},
+	{Slot: RoleTextFaint, Colors: []string{"text_faint"}},
+	{Slot: RoleShadow, Colors: []string{"shadow"}},
+	{Slot: RoleOnIdentity, Colors: []string{"on_identity"}},
+}
+
+type paletteNamedColor struct {
+	name  string
+	color func(Roles) core.Color
+}
+
+var paletteNamedColors = []paletteNamedColor{
+	{name: "inset", color: func(r Roles) core.Color { return r.Hover.Over(r.Card) }},
+	{name: "knob", color: func(Roles) core.Color { return core.RGB(0xffffff) }},
+}
+
+func applyPalette(dst *core.Palette, r Roles) {
+	for _, b := range PaletteBridges {
+		c := r.Color(b.Slot)
+		if b.Field != nil {
+			*b.Field(dst) = c
+		}
+		for _, name := range b.Colors {
+			dst.SetColor(name, c)
+		}
+	}
+	for _, extra := range paletteNamedColors {
+		dst.SetColor(extra.name, extra.color(r))
+	}
+}
+
 // Theme is the nsgo theme showing light and dark: its roles, and the ones
 // package ui's components read by name, which would otherwise keep nsgo's
 // neutral grays and blue accent fill.
 func Theme(light, dark Roles) *core.Theme {
 	t := core.DefaultTheme()
 	t.Radius = 8
-	apply := func(dst *core.Palette, r Roles) {
-		dst.Background = r.View
-		dst.Surface = r.Card
-		dst.SurfaceHover = r.Hover
-		dst.SurfacePressed = r.Active
-		dst.Text = r.Text
-		dst.TextMuted = r.TextMuted
-		dst.Border = r.Border
-		dst.Accent = r.Accent
-		dst.AccentHover = r.AccentHover
-		dst.AccentPressed = r.AccentPressed
-		dst.AccentText = r.OnAccent
-		dst.Danger = r.Danger
-		dst.Warning = r.Warning
-		dst.Success = r.Success
-		dst.Selection = r.Selection
-		dst.Focus = r.Focus
-		dst.Scrollbar = r.TextSubtle
-		for name, c := range map[string]core.Color{
-			"inset":       r.Hover.Over(r.Card),
-			"raised":      r.Raised,
-			"field":       r.Field,
-			"fieldBorder": r.Border,
-			"line":        r.Hairline,
-			"faint":       r.TextSubtle,
-			"accentFill":  r.Accent,
-			"light":       r.Text,
-			"onLight":     r.View,
-			"track":       r.FillStrong,
-			"knob":        core.RGB(0xffffff),
-			"code":        r.Text,
-			"info":        r.Info,
-			"down":        r.Danger,
-		} {
-			dst.SetColor(name, c)
-		}
-	}
-	apply(&t.Light, light)
-	apply(&t.Dark, dark)
+	applyPalette(&t.Light, light)
+	applyPalette(&t.Dark, dark)
 	return t
 }

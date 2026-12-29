@@ -921,3 +921,175 @@ func TestAndroidSystemDynamicSchemeDefaultAndAMOLED(t *testing.T) {
 		t.Fatalf("Linux should not expose System dynamic scheme, got %+v", got)
 	}
 }
+
+func assertPaletteMatchesRoles(t *testing.T, label string, got core.Palette, want theme.Roles) {
+	t.Helper()
+
+	native := []struct {
+		name      string
+		got, want core.Color
+	}{
+		{"Background", got.Background, want.View},
+		{"Surface", got.Surface, want.Card},
+		{"SurfaceHover", got.SurfaceHover, want.Hover},
+		{"SurfacePressed", got.SurfacePressed, want.Active},
+		{"Text", got.Text, want.Text},
+		{"TextMuted", got.TextMuted, want.TextMuted},
+		{"Border", got.Border, want.Border},
+		{"Accent", got.Accent, want.Accent},
+		{"AccentHover", got.AccentHover, want.AccentHover},
+		{"AccentPressed", got.AccentPressed, want.AccentPressed},
+		{"AccentText", got.AccentText, want.OnAccent},
+		{"Danger", got.Danger, want.Danger},
+		{"Warning", got.Warning, want.Warning},
+		{"Success", got.Success, want.Success},
+		{"Selection", got.Selection, want.Selection},
+		{"Focus", got.Focus, want.Focus},
+		{"Scrollbar", got.Scrollbar, want.TextSubtle},
+	}
+	for _, f := range native {
+		if f.got != f.want {
+			t.Errorf("%s: Palette.%s = %#08x, want %#08x", label, f.name, uint32(f.got), uint32(f.want))
+		}
+	}
+
+	for _, b := range theme.PaletteBridges {
+		expected := want.Color(b.Slot)
+		if b.Field != nil {
+			if c := *b.Field(&got); c != expected {
+				t.Errorf("%s: bridged field for %s = %#08x, want %#08x", label, theme.RoleSlotName(b.Slot), uint32(c), uint32(expected))
+			}
+		}
+		for _, name := range b.Colors {
+			c, ok := got.Color(name)
+			if !ok || c != expected {
+				t.Errorf("%s: Palette.Color(%q) for %s = (%#08x, %v), want (%#08x, true)",
+					label, name, theme.RoleSlotName(b.Slot), uint32(c), ok, uint32(expected))
+			}
+		}
+	}
+
+	for _, extra := range []struct {
+		name string
+		want core.Color
+	}{
+		{"inset", want.Hover.Over(want.Card)},
+		{"knob", core.RGB(0xffffff)},
+	} {
+		c, ok := got.Color(extra.name)
+		if !ok || c != extra.want {
+			t.Errorf("%s: Palette.Color(%q) = (%#08x, %v), want (%#08x, true)",
+				label, extra.name, uint32(c), ok, uint32(extra.want))
+		}
+	}
+}
+
+func TestPaletteForMatchesBridgedSlotsAcrossSwitches(t *testing.T) {
+	if got, want := paletteFor(nil), core.DefaultTheme().Dark; got.Background != want.Background || got.Accent != want.Accent {
+		t.Fatalf("paletteFor(nil) = (%#08x, %#08x), want DefaultTheme().Dark (%#08x, %#08x)",
+			uint32(got.Background), uint32(got.Accent), uint32(want.Background), uint32(want.Accent))
+	}
+
+	prefs := config.DefaultPreferences()
+	prefs.Appearance = config.AppearanceSystem
+	prefs.LightScheme, prefs.DarkScheme = "nord-light", "nord"
+	prefs.Accent = config.AccentGreen
+
+	ps := config.NewPrefsStore(nil, prefs)
+	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 700), nsgotest.Environment(core.Environment{Dark: false}))
+	app.Settle()
+
+	a.scopeMu.RLock()
+	rcx := a.rootCx
+	a.scopeMu.RUnlock()
+
+	nordLight := schemeRoles("Nord", false, config.AccentGreen)
+	assertPaletteMatchesRoles(t, "initial light", paletteFor(rcx), nordLight)
+	assertPaletteMatchesRoles(t, "App.palette light", a.palette(rcx), nordLight)
+	assertPaletteMatchesRoles(t, "App.palette nil-scope fallback", a.palette(nil), nordLight)
+
+	app.SetEnvironment(core.Environment{Dark: true})
+	app.Settle()
+	nordDark := schemeRoles("Nord", true, config.AccentGreen)
+	assertPaletteMatchesRoles(t, "env dark", paletteFor(rcx), nordDark)
+	assertPaletteMatchesRoles(t, "App.palette dark", a.palette(rcx), nordDark)
+
+	a.setScheme(true, "rose-pine")
+	a.setAccentColor(config.AccentMauve)
+	a.setContrast(config.ContrastHard)
+	app.Settle()
+	rosePineDark := RolesFor(theme.Builtin.Lookup("rose-pine", true), theme.Look{
+		Contrast: config.ContrastHard,
+		Accent:   config.AccentMauve,
+	})
+	assertPaletteMatchesRoles(t, "rose-pine dark hard mauve", paletteFor(rcx), rosePineDark)
+
+	a.toggleTheme(rcx)
+	a.setScheme(false, "rose-pine-dawn")
+	app.Settle()
+	rosePineLight := RolesFor(theme.Builtin.Lookup("rose-pine-dawn", false), theme.Look{
+		Contrast: config.ContrastHard,
+		Accent:   config.AccentMauve,
+	})
+	assertPaletteMatchesRoles(t, "rose-pine-dawn light hard mauve", paletteFor(rcx), rosePineLight)
+
+	a.setAppearance(config.AppearanceDark)
+	a.setScheme(true, "tokyo-night-storm")
+	app.Settle()
+	tokyoDark := RolesFor(theme.Builtin.Lookup("tokyo-night-storm", true), theme.Look{
+		Contrast: config.ContrastHard,
+		Accent:   config.AccentMauve,
+	})
+	assertPaletteMatchesRoles(t, "tokyo-night-storm dark", paletteFor(rcx), tokyoDark)
+}
+
+func TestPaletteForReactsToScopeThemeAndAppearance(t *testing.T) {
+	lightA := theme.Builtin.Lookup("catppuccin-latte", false)
+	darkA := theme.Builtin.Lookup("catppuccin-mocha", true)
+	darkA.Overrides.Set(theme.RoleCard, core.RGB(0x191c2b))
+	darkA.Overrides.Set(theme.RoleField, core.RGB(0x121420))
+	darkA.Overrides.Set(theme.RoleHairline, core.RGBA(0x8899aa, 0.25))
+
+	lightB := theme.Builtin.Lookup("gruvbox-light", false)
+	darkB := theme.Builtin.Lookup("gruvbox-dark", true)
+
+	lookA := theme.Look{Accent: config.AccentTeal}
+	lookB := theme.Look{Contrast: config.ContrastSoft, Accent: config.AccentPeach}
+
+	var (
+		rootCx   *core.Scope
+		observed core.Palette
+	)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		rootCx = cx
+		cx.SetTheme(BuildThemeFor(lightA, darkA, lookA))
+		cx.SetAppearance(core.AppearanceLight)
+		return core.View{
+			StyleFunc: func() core.Style {
+				p := paletteFor(cx)
+				observed = p
+				return core.Style{
+					Width:      core.Pt(20),
+					Height:     core.Pt(20),
+					Background: p.Background,
+				}
+			},
+		}
+	}, nsgotest.Size(200, 200))
+	app.Settle()
+
+	assertPaletteMatchesRoles(t, "scope light A", observed, theme.Derive(lightA, lookA))
+
+	app.Post(func() { rootCx.SetAppearance(core.AppearanceDark) })
+	app.Settle()
+	assertPaletteMatchesRoles(t, "scope dark A with overrides", observed, theme.Derive(darkA, lookA))
+
+	app.Post(func() { rootCx.SetTheme(BuildThemeFor(lightB, darkB, lookB)) })
+	app.Settle()
+	assertPaletteMatchesRoles(t, "scope dark B", observed, theme.Derive(darkB, lookB))
+
+	app.Post(func() { rootCx.SetAppearance(core.AppearanceLight) })
+	app.Settle()
+	assertPaletteMatchesRoles(t, "scope light B", observed, theme.Derive(lightB, lookB))
+}
