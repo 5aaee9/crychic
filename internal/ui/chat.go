@@ -6,11 +6,9 @@ package ui
 import (
 	"context"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -19,101 +17,8 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
-	"crychic/internal/uiprof"
-
 	"crychic/internal/theme"
 )
-
-const (
-	maxNewMsgAvatars  = 6
-	maxMentionAvatars = 4
-)
-
-type newMsgSender struct {
-	UserID     id.UserID
-	Abbr       string
-	AvatarMXC  id.ContentURIString
-	ColorIndex int
-}
-
-func unreadMentionSenders(mentions []state.UnreadMention, limit int) []newMsgSender {
-	if len(mentions) == 0 || limit <= 0 {
-		return nil
-	}
-	seen := make(map[id.UserID]struct{}, limit)
-	out := make([]newMsgSender, 0, min(len(mentions), limit))
-	for _, m := range mentions {
-		if m.Sender == "" {
-			continue
-		}
-		if _, dup := seen[m.Sender]; dup {
-			continue
-		}
-		seen[m.Sender] = struct{}{}
-		abbr := m.SenderAbbr
-		if abbr == "" {
-			name := m.SenderName
-			if name == "" {
-				name = string(m.Sender)
-			}
-			abbr = state.AbbrFor(name)
-		}
-		colorIdx := m.SenderColorIdx
-		if colorIdx == 0 && m.SenderName == "" && m.SenderAbbr == "" {
-			colorIdx = state.ColorIndexFor(string(m.Sender))
-		}
-		out = append(out, newMsgSender{
-			UserID:     m.Sender,
-			Abbr:       abbr,
-			AvatarMXC:  m.SenderAvatarMXC,
-			ColorIndex: colorIdx,
-		})
-		if len(out) >= limit {
-			break
-		}
-	}
-	return out
-}
-
-func recentUnreadSenders(msgs []*state.Message, lastReadIdx int, selfID id.UserID, limit int) []newMsgSender {
-	if len(msgs) == 0 || limit <= 0 {
-		return nil
-	}
-	start := lastReadIdx + 1
-	if start < 0 {
-		start = 0
-	}
-	if start >= len(msgs) {
-		return nil
-	}
-	seen := make(map[id.UserID]struct{}, limit)
-	out := make([]newMsgSender, 0, limit)
-	for i := len(msgs) - 1; i >= start && len(out) < limit; i-- {
-		m := msgs[i]
-		if m == nil || m.IsPending || m.Sender == "" || (selfID != "" && m.Sender == selfID) {
-			continue
-		}
-		if _, dup := seen[m.Sender]; dup {
-			continue
-		}
-		seen[m.Sender] = struct{}{}
-		abbr := m.SenderAbbr
-		if abbr == "" {
-			abbr = state.AbbrFor(m.SenderName)
-		}
-		out = append(out, newMsgSender{
-			UserID:     m.Sender,
-			Abbr:       abbr,
-			AvatarMXC:  m.SenderAvatarMXC,
-			ColorIndex: m.SenderColorIdx,
-		})
-	}
-	return out
-}
-
-func formatNewMessagesLabel(msgs locales.Messages, count int) string {
-	return msgs.ChatNewMessages(count)
-}
 
 // Rate-limit failed attempts without delaying successful pages or adding
 // another second after a slow network failure.
@@ -144,53 +49,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		})
 		return out
 	}, state.SameRoomSummary).Get
-	unreadMain := core.NewMemo(cx, func() int { return currentRoom().UnreadMainMessages })
-
-	newMessagesCount := func() int {
-		_ = a.activeRoomTimelineRev.Get()
-		_ = unreadMain.Get()
-		rid := a.selectedRoom.Get()
-		if rid == "" {
-			return 0
-		}
-		var count int
-		a.store.WithRLock(func(st *state.Store) {
-			count, _ = st.UnreadCountAfterReadLocked(rid)
-		})
-		return count
-	}
-
-	newMsgSenders := func() []newMsgSender {
-		_ = a.activeRoomTimelineRev.Get()
-		_ = unreadMain.Get()
-		rid := a.selectedRoom.Get()
-		if rid == "" {
-			return nil
-		}
-		var out []newMsgSender
-		a.store.WithRLock(func(st *state.Store) {
-			count, lastReadIdx := st.UnreadCountAfterReadLocked(rid)
-			if count <= 0 {
-				return
-			}
-			out = recentUnreadSenders(st.Timelines[rid], lastReadIdx, st.Account.UserID, maxNewMsgAvatars)
-		})
-		return out
-	}
-
-	unreadMentions := func() []state.UnreadMention {
-		_ = a.activeRoomTimelineRev.Get()
-		_ = unreadMain.Get()
-		rid := a.selectedRoom.Get()
-		if rid == "" || a.previewFor(rid) != nil {
-			return nil
-		}
-		var out []state.UnreadMention
-		a.store.WithRLock(func(st *state.Store) {
-			out = st.UnreadMentionsLocked(rid)
-		})
-		return out
-	}
+	unread := a.chatUnreadPresentation(cx, currentRoom)
 
 	newMessagesNotify := func() bool {
 		return a.unreadBadge(currentRoom()) != unreadBadgeQuiet
@@ -282,7 +141,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 					a.knockRequestsBanner(cx),
 					a.pinnedMessageBar(cx),
 					a.timelineOrderBanner(cx),
-					a.chatTimeline(cx, newMessagesCount, newMessagesNotify, newMsgSenders, unreadMentions, typingText, enter),
+					a.chatTimeline(cx, unread, newMessagesNotify, typingText, enter),
 					core.Show{
 						When: a.hasSelectedMessages,
 						Then: a.messageSelectionBar,
@@ -328,223 +187,72 @@ func (a *App) bindChatAutoFollowEffects(cx *core.Scope) {
 	})
 }
 
-// pinnedMessageBar renders a Telegram-style pinned message strip directly below
-// the room header bar. Clicking jumps to the displayed pinned message (and
-// cycles through multiple pins); the Pin button opens the full list dialog;
-// the X button hides the bar locally until a new message is pinned.
-func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
-	pinIdx := core.NewSignal(cx, 0)
-
-	cx.Effect(func() {
-		_ = a.selectedRoom.Get()
-		cx.Untrack(func() {
-			pinIdx.Set(0)
-		})
-	})
-
-	visiblePins := func() []state.PinnedMessage {
-		rid := a.selectedRoom.Get()
-		pins, _ := a.splitRoomPins(rid)
-		if len(pins) == 0 {
-			return nil
-		}
-		if a.dismissedPins.Get(a.roomOpKey(rid)) == pins[0].EventID {
-			return nil
-		}
-		return pins
+func (a *App) chatHistoryEdge(cx *core.Scope, older bool) core.Node {
+	visible := a.chatView.HasEndFooter
+	if older {
+		visible = func() bool { return !a.chatView.IsEmpty() }
 	}
-
-	currentPin := func() (state.PinnedMessage, int, int) {
-		pins := visiblePins()
-		if len(pins) == 0 {
-			return state.PinnedMessage{}, 0, 0
-		}
-		idx := pinIdx.Get()
-		if idx < 0 || idx >= len(pins) {
-			idx = 0
-		}
-		return pins[idx], idx, len(pins)
-	}
-
-	return core.Show{
-		When: func() bool { return len(visiblePins()) > 0 },
-		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				TestID: "pinned-message-bar",
-				Style: core.Style{
-					FlexShrink:  core.NoShrink,
-					Direction:   core.Row,
-					AlignItems:  core.AlignCenter,
-					Padding:     core.Edges{Left: uiPt(16), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(6)},
-					Gap:         uiPt(10),
-					Background:  theme.ColorView,
-					Borders:     core.Edges{Bottom: 1},
-					BorderColor: theme.ColorHairline,
-				},
-				Children: []core.Node{
-					// Left Telegram-style vertical accent indicator (segmented when multiple pins)
-					core.Dynamic(func(*core.Scope) core.Node {
-						_, idx, total := currentPin()
-						segs := total
-						if segs < 1 {
-							segs = 1
+	return core.Show{When: visible, Then: func(edgeCx *core.Scope) core.Node {
+		loading := visible
+		label := func() string { return locales.ChatLoadingNewer(cx) }
+		var retry core.Node
+		if older {
+			failed := func() bool {
+				p := a.previewFor(a.selectedRoom.Get())
+				return p != nil && p.history.Get().err != nil
+			}
+			hasMore := a.chatView.HasMoreOlder
+			loading = delayedIndicator(edgeCx, func() bool {
+				if p := a.previewFor(a.selectedRoom.Get()); p != nil {
+					return p.history.Get().loading
+				}
+				return hasMore()
+			})
+			label = func() string {
+				if hasMore() {
+					if !loading() {
+						return ""
+					}
+					return locales.ChatLoadingEarlier(cx)
+				}
+				if failed() {
+					return ""
+				}
+				return locales.ChatNoEarlier(cx)
+			}
+			retry = core.Show{
+				When: failed,
+				Then: func(cx *core.Scope) core.Node {
+					return a.adwCompactButton(cx, func() string { return locales.PreviewHistoryRetryEarlier(cx) }, adwButtonRegular, func() {
+						if p := a.previewFor(a.selectedRoom.Get()); p != nil {
+							a.loadPreviewPage(p)
 						}
-						if segs > 4 {
-							segs = 4
-						}
-						activeSeg := idx % segs
-						bars := make([]core.Node, 0, segs)
-						for i := 0; i < segs; i++ {
-							isActive := i == activeSeg
-							bars = append(bars, core.View{
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									bg := p.FillStronger
-									if isActive {
-										bg = p.Accent
-									}
-									return core.Style{
-										Width:        core.Pt(uiPt(3)),
-										FlexGrow:     1,
-										CornerRadius: uiPt(999),
-										Background:   bg,
-									}
-								},
-							})
-						}
-						return core.View{
-							Style: core.Style{
-								Width:      core.Pt(uiPt(3)),
-								Height:     core.Pt(uiPt(32)),
-								Gap:        uiPt(2),
-								FlexShrink: core.NoShrink,
-							},
-							Children: bars,
-						}
-					}),
-					// Clickable title + snippet area
-					core.View{
-						LabelFunc: func() string { return locales.ChatJumpToPinned(cx) },
-						Tooltip:   a.tooltipFunc(func() string { return locales.ChatJumpToPinned(cx) }),
-						OnPress: func(core.PressEvent) {
-							pm, idx, total := currentPin()
-							if pm.EventID == "" {
-								return
-							}
-							a.jumpToMessageWithSource(a.selectedRoom.Get(), pm.EventID, jumpSourcePinned)
-							if total > 1 {
-								pinIdx.Set((idx + 1) % total)
-							}
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FlexGrow:     1,
-								FlexShrink:   core.Shrink(1),
-								MinWidth:     core.Pt(0),
-								Gap:          1,
-								Padding:      edgesXY(uiPt(4), uiPt(2)),
-								CornerRadius: uiPt(6),
-								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: a.roles().Hover},
-							}
-						},
-						Children: []core.Node{
-							core.Text{
-								ContentFunc: func() string {
-									_, idx, total := currentPin()
-									if total > 1 {
-										return locales.ChatPinnedTitleOf(cx, strconv.Itoa(idx+1), strconv.Itoa(total))
-									}
-									return locales.ChatPinnedTitle(cx)
-								},
-								MaxLines: 1,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontSize:   uiPt(12.5),
-										FontWeight: core.FontWeightBold,
-										Color:      a.roles().Text,
-									}
-								},
-							},
-							a.richPreviewTextView(
-								func() (textview.Document, []state.PreviewThumb) {
-									pm, _, _ := currentPin()
-									msgs := locales.For(cx)
-									p := a.roles()
-									snippet := formatPinnedSnippet(msgs, pm)
-									doc, thumbs := a.messagePreviewDoc(a.selectedRoom.Get(), pm.EventID, pm.Preview, snippet, p.Sidebar, p.TextMuted)
-									if pm.SenderName != "" && snippet != "" {
-										doc = prependInline(doc, textview.Text{Text: msgs.PreviewSenderColon(pm.SenderName)})
-									}
-									return doc, thumbs
-								},
-								1,
-								func() core.Style {
-									return core.Style{
-										FontSize: uiPt(12.5),
-										Color:    a.roles().TextMuted,
-									}
-								},
-								uiPt(16),
-							),
-						},
-					},
-					// View all pinned messages button (when > 1 pinned)
-					core.Show{
-						When: func() bool {
-							_, _, total := currentPin()
-							return total > 1
-						},
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwIconButtonFunc(cx, lucide.Pin, func() string { return locales.ChatAllPinned(cx) }, nil, func() {
-								a.pinnedOpen.Set(true)
-							})
-						},
-					},
-					// Dismiss pinned bar locally
-					core.View{
-						LabelFunc: func() string { return locales.ChatHidePinned(cx) },
-						Tooltip:   a.tooltipFunc(func() string { return locales.ChatHidePinned(cx) }),
-						OnPress: func(core.PressEvent) {
-							rid := a.selectedRoom.Get()
-							pins, _ := a.splitRoomPins(rid)
-							if rid != "" && len(pins) > 0 {
-								a.dismissedPins.Set(a.roomOpKey(rid), pins[0].EventID)
-							}
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:          core.Pt(uiPt(28)),
-								Height:         core.Pt(uiPt(28)),
-								FlexShrink:     core.NoShrink,
-								CornerRadius:   uiPt(7),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: a.roles().Hover},
-							}
-						},
-						Children: []core.Node{
-							core.Icon{
-								SVG: lucide.X(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(15), Color: a.roles().TextMuted}
-								},
-							},
-						},
-					},
+					})
 				},
 			}
-		},
-	}
+		}
+		return core.View{
+			Style: core.Style{
+				Width: core.Pct(100), Height: core.Pt(uiPt(chatPadTop)), FlexShrink: core.NoShrink,
+				Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: uiPt(8),
+			},
+			Children: []core.Node{
+				retry,
+				core.Show{When: loading, Then: func(*core.Scope) core.Node {
+					return nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().TextMuted }}
+				}},
+				core.Text{ContentFunc: label, StyleFunc: func() core.Style {
+					return core.Style{FontSize: a.chatTextPt(uiPt(12.5)), Color: theme.ColorTextMuted}
+				}},
+			},
+		}
+	}}
 }
 
 func (a *App) chatTimeline(
 	cx *core.Scope,
-	newMessagesCount func() int,
+	unread func() unreadPresentation,
 	newMessagesNotify func() bool,
-	newMsgSenders func() []newMsgSender,
-	unreadMentions func() []state.UnreadMention,
 	typingText func() string,
 	enter roomEnterMotion,
 ) core.Node {
@@ -661,7 +369,7 @@ func (a *App) chatTimeline(
 								AnimateFollowEnd:         true,
 								FollowEnd:                func() bool { return a.chatView.ShouldFollowEnd() && !a.hasComposerTarget() },
 								EstimatedSize:            uiPt(56),
-								MaxCells:                 48,
+								MaxCells:                 chatSpareCells,
 								LoadMoreAtStartThreshold: float32(chatLoadMoreScreens),
 								LoadMoreThreshold:        float32(chatLoadMoreScreens),
 								Style: core.Style{
@@ -682,7 +390,7 @@ func (a *App) chatTimeline(
 								RowType: func(i int) any {
 									m := a.chatView.modelSig.Get()
 									if m == nil || i < 0 || i >= len(m.Rows) {
-										return chatRowPoolHead
+										return chatRowPool{}
 									}
 									return chatRowPoolType(m.Rows[i])
 								},
@@ -700,106 +408,9 @@ func (a *App) chatTimeline(
 									}
 									return nil
 								},
-								StickyAccessory: func(accCx *core.Scope, r core.ListRow) core.Node {
-									return a.chatAvatarAccessory(accCx, r)
-								},
-								Header: core.Show{
-									When: func() bool { return !a.chatView.IsEmpty() },
-									Then: func(hdrCx *core.Scope) core.Node {
-										failed := func() bool { p := a.previewFor(a.selectedRoom.Get()); return p != nil && p.history.Get().err != nil }
-										hasMore := a.chatView.HasMoreOlder
-										showLoading := roomDelay(hdrCx, func() bool {
-											if p := a.previewFor(a.selectedRoom.Get()); p != nil {
-												return p.history.Get().loading
-											}
-											return hasMore()
-										})
-										return core.View{
-											Style: core.Style{
-												Width:          core.Pct(100),
-												Height:         core.Pt(uiPt(chatPadTop)),
-												Direction:      core.Row,
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Gap:            uiPt(8),
-												FlexShrink:     core.NoShrink,
-											},
-											Children: []core.Node{
-												core.Show{
-													When: failed,
-													Then: func(cx *core.Scope) core.Node {
-														return a.adwCompactButton(cx, func() string { return locales.PreviewHistoryRetryEarlier(cx) }, adwButtonRegular, func() {
-															if p := a.previewFor(a.selectedRoom.Get()); p != nil {
-																a.loadPreviewPage(p)
-															}
-														})
-													},
-												},
-												core.Show{
-													When: showLoading,
-													Then: func(*core.Scope) core.Node {
-														return nsui.Spinner{
-															Size:      uiPt(14),
-															LineWidth: uiPt(1.8),
-															Tint:      func() core.Color { return a.roles().TextMuted },
-														}
-													},
-												},
-												core.Text{
-													ContentFunc: func() string {
-														if hasMore() {
-															if !showLoading() {
-																return ""
-															}
-															return locales.ChatLoadingEarlier(cx)
-														}
-														if failed() {
-															return ""
-														}
-														return locales.ChatNoEarlier(cx)
-													},
-													StyleFunc: func() core.Style {
-														return core.Style{
-															FontSize: a.chatTextPt(uiPt(12.5)),
-															Color:    a.roles().TextMuted,
-														}
-													},
-												},
-											},
-										}
-									},
-								},
-								Footer: core.Show{
-									When: a.chatView.HasEndFooter,
-									Then: func(ftrCx *core.Scope) core.Node {
-										return core.View{
-											Style: core.Style{
-												Width:          core.Pct(100),
-												Height:         core.Pt(uiPt(chatPadTop)),
-												Direction:      core.Row,
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Gap:            uiPt(8),
-											},
-											Children: []core.Node{
-												nsui.Spinner{
-													Size:      uiPt(14),
-													LineWidth: uiPt(1.8),
-													Tint:      func() core.Color { return a.roles().TextMuted },
-												},
-												core.Text{
-													ContentFunc: func() string { return locales.ChatLoadingNewer(cx) },
-													StyleFunc: func() core.Style {
-														return core.Style{
-															FontSize: a.chatTextPt(uiPt(12.5)),
-															Color:    a.roles().TextMuted,
-														}
-													},
-												},
-											},
-										}
-									},
-								},
+								StickyAccessory: a.chatAvatarAccessory,
+								Header:          a.chatHistoryEdge(cx, true),
+								Footer:          a.chatHistoryEdge(cx, false),
 								Empty: core.Show{
 									When: func() bool { return !a.isSelectedRoomPreview() && showEmpty() },
 									Then: func(emptyCx *core.Scope) core.Node {
@@ -812,30 +423,18 @@ func (a *App) chatTimeline(
 								OnScroll: func(ev core.ScrollEvent) {
 									a.chatView.OnScroll(cx, ev)
 								},
-								OnViewableItemsChange: func(vi core.ViewableItems) {
-									a.chatView.OnViewableItemsChange(vi)
-								},
-								OnLoadMoreAtStart: func() {
-									a.chatView.OnLoadMoreAtStart()
-								},
-								OnLoadMore: func() {
-									a.chatView.OnLoadMoreAtEnd()
-								},
+								OnViewableItemsChange: a.chatView.OnViewableItemsChange,
+								OnLoadMoreAtStart:     a.chatView.OnLoadMoreAtStart,
+								OnLoadMore:            a.chatView.OnLoadMoreAtEnd,
 								OnScrollDragStart: func(core.ScrollEvent) {
 									a.chatView.OnDragStart(a.selectedRoom.Get())
 								},
 								OnScrollDragEnd: func(ev core.ScrollEvent) {
 									a.chatView.OnDragEnd(a.selectedRoom.Get(), ev)
 								},
-								OnMomentumStart: func(core.ScrollEvent) {
-									a.chatView.OnMomentumStart()
-								},
-								OnMomentumEnd: func(core.ScrollEvent) {
-									a.chatView.OnMomentumEnd()
-								},
-								OnScrollEnd: func(core.ScrollEvent) {
-									a.chatView.OnScrollEnd()
-								},
+								OnMomentumStart: func(core.ScrollEvent) { a.chatView.OnMomentumStart() },
+								OnMomentumEnd:   func(core.ScrollEvent) { a.chatView.OnMomentumEnd() },
+								OnScrollEnd:     func(core.ScrollEvent) { a.chatView.OnScrollEnd() },
 							},
 						},
 					},
@@ -859,585 +458,7 @@ func (a *App) chatTimeline(
 			}},
 			a.chatTypingStripOverlay(cx, typingText),
 			a.chatDayPillView(cx),
-			a.chatNewMessagesPill(cx, a.chatView.IsFocused, newMessagesCount, newMessagesNotify, newMsgSenders, unreadMentions),
-		},
-	}
-}
-
-type chatRowPoolKind uint8
-
-const (
-	chatRowPoolHead chatRowPoolKind = iota
-	chatRowPoolCompact
-	chatRowPoolStatus
-	chatRowPoolStatusGroup
-	chatRowPoolIgnored
-	chatRowPoolUnreadDivider
-	chatRowPoolDayDivider
-)
-
-func chatRowPoolType(r chatRow) chatRowPoolKind {
-	switch r.Kind {
-	case chatRowMessage:
-		if r.Compact {
-			return chatRowPoolCompact
-		}
-		return chatRowPoolHead
-	case chatRowStatus:
-		return chatRowPoolStatus
-	case chatRowStatusGroup:
-		return chatRowPoolStatusGroup
-	case chatRowIgnored:
-		return chatRowPoolIgnored
-	case chatRowUnreadDivider:
-		return chatRowPoolUnreadDivider
-	case chatRowDayDivider:
-		return chatRowPoolDayDivider
-	default:
-		return chatRowPoolHead
-	}
-}
-
-// chatListCell renders one flat recycled core.List cell pooled by chatRowPoolKind.
-func (a *App) chatListCell(cx *core.Scope, r core.ListRow, highlighter textview.Highlighter) core.Node {
-	snapMemo := core.NewMemoFunc(cx, func() chatRowSnapshot {
-		if a.chatView.modelSig == nil {
-			return chatRowSnapshot{}
-		}
-		m := a.chatView.modelSig.Get()
-		idx := r.Index()
-		if m == nil || idx < 0 || idx >= len(m.Rows) {
-			return chatRowSnapshot{}
-		}
-		return snapshotChatRow(m.Rows[idx])
-	}, chatRowSnapshotEqual)
-
-	slot := &chatRowSlot{viewportW: a.chatView.viewportWidth, memo: snapMemo}
-	kind, _ := r.Type().(chatRowPoolKind)
-	if kind != chatRowPoolHead && kind != chatRowPoolCompact {
-		return a.messageRow(cx, slot, highlighter, nil)
-	}
-
-	var (
-		hasBodyY     bool
-		lastBodyY    core.Points
-		lastHasReply bool
-	)
-	cx.Effect(func() {
-		snap := snapMemo.Get()
-		msg := snap.Msg
-		if hasBodyY && !snap.Compact && snap.Key != "" && lastHasReply == (msg != nil && msg.ReplyTo != nil) {
-			a.chatView.setHeadBodyY(snap.Key, lastBodyY)
-		}
-	})
-	return core.View{
-		Style: core.Style{
-			Width:      core.Pct(100),
-			FlexShrink: core.NoShrink,
-		},
-		Children: []core.Node{
-			a.messageRow(cx, slot, highlighter, func(y core.Points) {
-				snap := snapMemo.GetUntracked()
-				if !snap.Compact && snap.Key != "" {
-					hasBodyY = true
-					lastBodyY = y
-					lastHasReply = snap.Msg != nil && snap.Msg.ReplyTo != nil
-					a.chatView.setHeadBodyY(snap.Key, y)
-				}
-			}),
-		},
-	}
-}
-
-// chatAvatarAccessory renders the sticky sender avatar overlay spanning a
-// message group's rows via core.List.StickySpans / StickyAccessory.
-func (a *App) chatAvatarAccessory(cx *core.Scope, r core.ListRow) core.Node {
-	headMemo := core.NewMemo(cx, func() chatHeadSnapshot {
-		if a.chatView.modelSig == nil {
-			return chatHeadSnapshot{}
-		}
-		m := a.chatView.modelSig.Get()
-		idx := r.Index()
-		if m == nil || idx < 0 || idx >= len(m.Rows) {
-			return chatHeadSnapshot{}
-		}
-		return snapshotChatHead(m.Rows[idx])
-	})
-	avatarTop := func() core.Points {
-		marginTop, defaultPadTop := a.messageRowHeadSpacing()
-		bodyY := a.chatView.headBodyY(headMemo.Get().HeadKey, defaultPadTop)
-		return marginTop + bodyY + uiPt(messageAvatarMarginTop)
-	}
-	return a.messageGroupAvatarGutter(cx, avatarTop, a.chatTimelinePadLeft, true, headMemo.Get)
-}
-
-func (a *App) jumpToNextUnreadMention(rid id.RoomID, mentions []state.UnreadMention) {
-	if rid == "" || len(mentions) == 0 {
-		return
-	}
-	targetIdx := 0
-	if a.mentionCursorRoom == rid && a.mentionCursorID != "" {
-		for i, m := range mentions {
-			if m.EventID == a.mentionCursorID {
-				targetIdx = (i + 1) % len(mentions)
-				break
-			}
-		}
-	}
-	target := mentions[targetIdx]
-	a.mentionCursorRoom = rid
-	a.mentionCursorID = target.EventID
-	a.prof.Record(uiprof.ActorUser, "user.click_mentions_pill", string(rid), map[string]any{
-		"event_id":    string(target.EventID),
-		"thread_root": string(target.ThreadRoot),
-		"unread":      len(mentions),
-	})
-	if target.ThreadRoot != "" {
-		a.openThread(rid, target.ThreadRoot)
-		a.highlightMessage(target.EventID)
-		return
-	}
-	a.chatView.JumpToMessageWithSource(rid, target.EventID, "", jumpSourceMention)
-}
-
-func (a *App) chatPillAvatarStack(senders func() []newMsgSender, maxAvatars int) core.Node {
-	return core.View{
-		Style: core.Style{
-			Direction:  core.Row,
-			AlignItems: core.AlignCenter,
-		},
-		Children: []core.Node{
-			core.Each(senders, func(s newMsgSender) id.UserID { return s.UserID }, func(itemCx *core.Scope, item func() newMsgSender, idxFn func() int) core.Node {
-				return core.View{
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						idx := idxFn()
-						marginLeft := core.Points(0)
-						if idx > 0 {
-							marginLeft = uiPt(-10)
-						}
-						return core.Style{
-							Position:     core.Relative,
-							ZIndex:       maxAvatars - idx,
-							Width:        core.Pt(uiPt(23)),
-							Height:       core.Pt(uiPt(23)),
-							CornerRadius: uiPt(999),
-							BorderWidth:  uiPt(1.5),
-							BorderColor:  p.Accent,
-							Margin:       core.Edges{Left: marginLeft},
-							Overflow:     core.Hidden,
-						}
-					},
-					Children: []core.Node{
-						a.adwAvatar(
-							itemCx,
-							func() id.ContentURIString { return item().AvatarMXC },
-							func() string { return item().Abbr },
-							func() int { return item().ColorIndex },
-							uiPt(20), uiPt(999), uiPt(10),
-						),
-					},
-				}
-			}),
-		},
-	}
-}
-
-func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMessagesCount func() int, newMessagesNotify func() bool, newMsgSenders func() []newMsgSender, unreadMentions func() []state.UnreadMention) core.Node {
-	showUnreadMode := func() bool { return newMessagesCount() > 0 && !a.chatView.HasJumpedToUnread() }
-	hasMentions := func() bool { return len(unreadMentions()) > 0 }
-	// Highlight the pill only when the room's notification rules would announce
-	// its new messages, as the room list badge does.
-	bottomUsesAccent := func() bool { return showUnreadMode() && !hasMentions() && newMessagesNotify() }
-	pillsSuppressed := func() bool { return a.hasComposerTarget() && cx.Env().KeyboardHeight() > 0 }
-	showBack := func() bool { return !pillsSuppressed() && a.chatView.CanJumpBack() }
-	showMentions := func() bool { return !pillsSuppressed() && hasMentions() }
-	showBottom := func() bool {
-		return !pillsSuppressed() && (isFocused() || showUnreadMode() || a.chatView.IsAwayFromBottom())
-	}
-	return core.View{
-		StyleFunc: func() core.Style {
-			bottom := uiPt(12)
-			if !a.isSelectedRoomReadOnly() {
-				bottom = uiPt(12 + chatTypingStripHeight)
-			}
-			return core.Style{
-				Position:       core.Absolute,
-				Left:           core.Pt(0),
-				Right:          core.Pt(0),
-				Bottom:         core.Pt(bottom),
-				ZIndex:         10,
-				Direction:      core.Row,
-				JustifyContent: core.JustifyCenter,
-				AlignItems:     core.AlignCenter,
-				Gap:            uiPt(8),
-				PointerEvents:  core.PointerEventsBoxNone,
-			}
-		},
-		Children: []core.Node{
-			animatedPresence(cx, showBack, floatingPillMotion(), func(backCx *core.Scope, animated *core.AnimatedStyle) core.Node {
-				backTooltip := func() string {
-					return formatJumpBackTooltip(locales.For(cx), a.chatView.JumpBackTop())
-				}
-				return core.View{
-					TestID:    "chat-jump-back-pill",
-					InertFunc: func() bool { return !backCx.Present() },
-					LabelFunc: backTooltip,
-					Tooltip:   a.tooltipFunc(backTooltip),
-					OnPress: func(core.PressEvent) {
-						a.chatView.JumpBack()
-					},
-					Style: core.Style{
-						Height:         core.Pt(uiPt(36)),
-						Padding:        edgesXY(uiPt(13), 0),
-						CornerRadius:   uiPt(999),
-						Background:     theme.ColorPopover,
-						BorderWidth:    1,
-						BorderColor:    theme.ColorBorder,
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Gap:            uiPt(7),
-						Cursor:         core.CursorPointer,
-						Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: theme.ColorShadow}},
-						Hover:          &core.Style{Background: theme.ColorFill},
-						Active:         &core.Style{Background: theme.ColorFillStrong},
-						Transition:     motionTransitionBg(),
-						Animated:       animated,
-					},
-					Children: []core.Node{
-						core.Icon{
-							SVG: lucide.CornerUpLeft(),
-							StyleFunc: func() core.Style {
-								return core.Style{
-									FontSize: uiPt(14),
-									Color:    a.roles().TextSecondary,
-								}
-							},
-						},
-						core.Text{
-							ContentFunc: func() string { return locales.ChatJumpBack(cx) },
-							MaxLines:    1,
-							StyleFunc: func() core.Style {
-								return core.Style{
-									FontSize:   uiPt(13),
-									FontWeight: core.FontWeightSemibold,
-									Color:      a.roles().Text,
-								}
-							},
-						},
-					},
-				}
-			}),
-			animatedPresence(cx, showMentions, floatingPillMotion(), func(mentionCx *core.Scope, animated *core.AnimatedStyle) core.Node {
-				lastMentions := core.Untracked(mentionCx, unreadMentions)
-				liveMentions := func() []state.UnreadMention {
-					if mentionCx.Present() {
-						if cur := unreadMentions(); len(cur) > 0 {
-							lastMentions = cur
-						}
-					}
-					return lastMentions
-				}
-				liveMentionSenders := func() []newMsgSender {
-					return unreadMentionSenders(liveMentions(), maxMentionAvatars)
-				}
-				liveShowMentionCount := func() bool {
-					ms := liveMentions()
-					return len(ms) > 0 && len(ms) > len(unreadMentionSenders(ms, maxMentionAvatars))
-				}
-				mentionTooltip := func() string {
-					return locales.ChatJumpToMention(cx, len(liveMentions()))
-				}
-				return core.View{
-					TestID:    "chat-mentions-pill",
-					InertFunc: func() bool { return !mentionCx.Present() },
-					LabelFunc: mentionTooltip,
-					Tooltip:   a.tooltipFunc(mentionTooltip),
-					OnPress: func(core.PressEvent) {
-						if rid := a.selectedRoom.Get(); rid != "" {
-							a.jumpToNextUnreadMention(rid, unreadMentions())
-						}
-					},
-					Style: core.Style{
-						Height:         core.Pt(uiPt(36)),
-						Padding:        edgesXY(uiPt(13), 0),
-						CornerRadius:   uiPt(999),
-						Background:     theme.ColorAccent,
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Gap:            uiPt(7),
-						Cursor:         core.CursorPointer,
-						Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: theme.ColorShadow}},
-						Hover:          &core.Style{Background: theme.ColorAccentHover},
-						Active:         &core.Style{Background: theme.ColorAccentPressed},
-						Transition:     motionTransitionBg(),
-						Animated:       animated,
-					},
-					Children: []core.Node{
-						core.Icon{
-							SVG: lucide.AtSign(),
-							StyleFunc: func() core.Style {
-								return core.Style{
-									FontSize: uiPt(14),
-									Color:    a.roles().OnAccent,
-								}
-							},
-						},
-						core.Show{
-							When: func() bool { return len(liveMentionSenders()) > 0 },
-							Then: func(*core.Scope) core.Node {
-								return a.chatPillAvatarStack(liveMentionSenders, maxMentionAvatars)
-							},
-						},
-						core.Show{
-							When: liveShowMentionCount,
-							Then: func(*core.Scope) core.Node {
-								return core.Text{
-									TestID:      "chat-mentions-pill-count",
-									ContentFunc: func() string { return strconv.Itoa(len(liveMentions())) },
-									MaxLines:    1,
-									StyleFunc: func() core.Style {
-										return core.Style{
-											FontSize:   uiPt(13),
-											FontWeight: core.FontWeightBold,
-											Color:      a.roles().OnAccent,
-										}
-									},
-								}
-							},
-						},
-					},
-				}
-			}),
-			animatedPresence(cx, showBottom, floatingPillMotion(), func(bottomCx *core.Scope, animated *core.AnimatedStyle) core.Node {
-				type bottomPillSnapshot struct {
-					accent     bool
-					unreadMode bool
-					isFocused  bool
-					count      int
-					senders    []newMsgSender
-				}
-				capture := func() bottomPillSnapshot {
-					return bottomPillSnapshot{
-						accent:     bottomUsesAccent(),
-						unreadMode: showUnreadMode(),
-						isFocused:  isFocused(),
-						count:      newMessagesCount(),
-						senders:    newMsgSenders(),
-					}
-				}
-				last := core.Untracked(bottomCx, capture)
-				snap := func() bottomPillSnapshot {
-					if bottomCx.Present() && showBottom() {
-						last = capture()
-					}
-					return last
-				}
-				bottomLabel := func() string {
-					s := snap()
-					if s.unreadMode {
-						return locales.ChatJumpToUnread(cx)
-					}
-					if s.isFocused {
-						return locales.ChatJumpToLatest(cx)
-					}
-					return locales.ChatGoToBottom(cx)
-				}
-				return core.View{
-					TestID:    "chat-new-messages-pill",
-					InertFunc: func() bool { return !bottomCx.Present() },
-					LabelFunc: bottomLabel,
-					Tooltip:   a.tooltipFunc(bottomLabel),
-					OnPress: func(core.PressEvent) {
-						if rid := a.selectedRoom.Get(); rid != "" {
-							a.prof.Record(uiprof.ActorUser, "user.click_new_messages_pill", string(rid), map[string]any{
-								"unread": newMessagesCount(),
-							})
-							if showUnreadMode() {
-								a.chatView.JumpToFirstUnread(cx, rid, true)
-							} else {
-								a.chatView.ScrollToBottomAndMarkRead(cx, rid, true)
-							}
-						}
-					},
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						s := snap()
-						bg := p.Popover
-						bw := core.Points(1)
-						bc := p.Border
-						hover := &core.Style{Background: p.Fill}
-						active := &core.Style{Background: p.FillStrong}
-						if s.accent {
-							bg = p.Accent
-							bw = 0
-							bc = core.Transparent
-							hover = &core.Style{Background: p.AccentHover}
-							active = &core.Style{Background: p.AccentPressed}
-						}
-						return core.Style{
-							Height:         core.Pt(uiPt(36)),
-							Padding:        edgesXY(uiPt(13), 0),
-							CornerRadius:   uiPt(999),
-							Background:     bg,
-							BorderWidth:    bw,
-							BorderColor:    bc,
-							Direction:      core.Row,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-							Gap:            uiPt(8),
-							Cursor:         core.CursorPointer,
-							Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
-							Hover:          hover,
-							Active:         active,
-							Transition:     motionTransitionFloatingPill(),
-							Animated:       animated,
-						}
-					},
-					Children: []core.Node{
-						core.Icon{
-							SVG: lucide.ArrowDown(),
-							StyleFunc: func() core.Style {
-								p := a.roles()
-								c := p.TextSecondary
-								if snap().accent {
-									c = p.OnAccent
-								}
-								return core.Style{
-									FontSize: uiPt(14),
-									Color:    c,
-								}
-							},
-						},
-						// Half-overlapped avatars of up to 6 recent active users (only when unread > 0 and no @ pill)
-						core.Show{
-							When: func() bool { s := snap(); return s.accent && len(s.senders) > 0 },
-							Then: func(*core.Scope) core.Node {
-								return core.View{
-									TestID: "chat-new-messages-avatars",
-									Children: []core.Node{
-										a.chatPillAvatarStack(func() []newMsgSender { return snap().senders }, maxNewMsgAvatars),
-									},
-								}
-							},
-						},
-						core.Text{
-							ContentFunc: func() string {
-								s := snap()
-								if s.unreadMode {
-									return formatNewMessagesLabel(locales.For(cx), s.count)
-								}
-								if s.isFocused {
-									return locales.ChatJumpToLatest(cx)
-								}
-								return locales.ChatGoToBottom(cx)
-							},
-							MaxLines: 1,
-							StyleFunc: func() core.Style {
-								p := a.roles()
-								if snap().accent {
-									return core.Style{
-										FontSize:   uiPt(13),
-										FontWeight: core.FontWeightBold,
-										Color:      p.OnAccent,
-									}
-								}
-								return core.Style{
-									FontSize:   uiPt(13),
-									FontWeight: core.FontWeightSemibold,
-									Color:      p.Text,
-								}
-							},
-						},
-					},
-				}
-			}),
-		},
-	}
-}
-
-func (a *App) chatTypingStripOverlay(cx *core.Scope, typingText func() string) core.Node {
-	readOnly := core.NewMemo(cx, a.isSelectedRoomReadOnly)
-	show := func() bool { return typingText() != "" && !readOnly.Get() }
-	return animatedPresence(cx, show, typingStripMotion(), func(stripCx *core.Scope, animated *core.AnimatedStyle) core.Node {
-		return a.chatTypingStrip(stripCx, animated, typingText)
-	})
-}
-
-func (a *App) chatTypingStrip(cx *core.Scope, animated *core.AnimatedStyle, typingText func() string) core.Node {
-	// Overlaid at the bottom of chatTimeline only while someone is typing, so
-	// the reserved band stays transparent and click-through when idle with zero
-	// layout shift when typing state toggles.
-	lastText := core.Untracked(cx, typingText)
-	shownText := func() string {
-		if cx.Present() {
-			if t := typingText(); t != "" {
-				lastText = t
-			}
-		}
-		return lastText
-	}
-	dots := make([]core.Node, 3)
-	for i := range dots {
-		delay := time.Duration(i) * 180 * time.Millisecond
-		dots[i] = core.View{
-			Style: core.Style{
-				Width:        core.Pt(uiPt(4)),
-				Height:       core.Pt(uiPt(4)),
-				CornerRadius: uiPt(999),
-				Background:   theme.ColorTextMuted,
-				Animation: core.KeyframeAnimation{
-					Keyframes: typingDotKeyframes,
-					Duration:  1200 * time.Millisecond,
-					Delay:     delay,
-					FrameRate: motionPulseFPS,
-					Fill:      core.FillBackwards,
-				},
-			},
-		}
-	}
-	return core.View{
-		TestID:    "chat-typing-strip",
-		InertFunc: func() bool { return !cx.Present() },
-		StyleFunc: func() core.Style {
-			side := a.chatComposerSideInset() + uiPt(4)
-			return core.Style{
-				Position:   core.Absolute,
-				Left:       core.Pt(0),
-				Right:      core.Pt(0),
-				Bottom:     core.Pt(0),
-				Height:     core.Pt(uiPt(chatTypingStripHeight)),
-				ZIndex:     9,
-				Background: a.roles().View,
-				Direction:  core.Row,
-				AlignItems: core.AlignCenter,
-				Gap:        uiPt(6),
-				Padding:    core.Edges{Left: side, Right: side},
-				Animated:   animated,
-			}
-		},
-		Children: []core.Node{
-			core.View{
-				TestID: "chat-typing-dots",
-				Style: core.Style{
-					Direction:  core.Row,
-					AlignItems: core.AlignCenter,
-					Gap:        uiPt(2.5),
-					FlexShrink: core.NoShrink,
-				},
-				Children: dots,
-			},
-			core.Text{
-				ContentFunc: shownText,
-				MaxLines:    1,
-				Style: core.Style{
-					FlexShrink: core.Shrink(1),
-					FontSize:   uiPt(12),
-					Color:      theme.ColorTextMuted,
-				},
-			},
+			a.chatNewMessagesPill(cx, a.chatView.IsFocused, unread, newMessagesNotify),
 		},
 	}
 }

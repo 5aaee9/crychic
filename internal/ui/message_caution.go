@@ -52,21 +52,6 @@ func messageCautions(m *state.Message) matrix.Caution {
 	return c
 }
 
-// cautionTexts returns the lines c shows, most dangerous first.
-func cautionTexts(msgs locales.Messages, c matrix.Caution) []string {
-	var out []string
-	if c&matrix.CautionDisguisedLink != 0 {
-		out = append(out, msgs.MsgCautionDisguisedLink())
-	}
-	if c&matrix.CautionFakeMention != 0 {
-		out = append(out, msgs.MsgCautionFakeMention())
-	}
-	if c&matrix.CautionExternalImage != 0 {
-		out = append(out, msgs.MsgCautionExternalImage())
-	}
-	return out
-}
-
 // cautionsHeight is the height the cautions of m take above its text.
 func cautionsHeight(m *state.Message, textScale float32) core.Points {
 	c := messageCautions(m)
@@ -100,40 +85,43 @@ func (a *App) messageCautionsNode(cx *core.Scope, msgAt func() *state.Message) c
 		}
 		return 0
 	})
-	return core.Show{
-		When: func() bool { return cautions.Get() != 0 },
-		Then: func(cx *core.Scope) core.Node {
-			return core.Dynamic(func(cx *core.Scope) core.Node {
-				texts := cautionTexts(locales.For(cx), cautions.Get())
-				lines := make([]core.Node, 0, len(texts))
-				for _, text := range texts {
-					lines = append(lines, core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), MinHeight: core.Pt(a.chatTextPt(uiPt(cautionLineHeight)))}
-						},
-						Children: []core.Node{
-							core.Icon{
-								SVG: lucide.TriangleAlert(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.cautionColor(), FlexShrink: core.NoShrink}
-								},
-							},
-							core.Text{
-								Content: text,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: a.chatTextPt(uiPt(12.5)), LineHeight: a.chatTextPt(uiPt(cautionLineHeight)), Color: a.cautionColor(),
-										FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
-								},
-							},
-						},
-					})
+	line := func(kind matrix.Caution, label func() string) core.Node {
+		return core.View{
+			StyleFunc: func() core.Style {
+				if cautions.Get()&kind == 0 {
+					return core.Style{Display: core.DisplayNone}
 				}
-				return core.View{
-					TestID:   "message-cautions",
-					Style:    core.Style{Margin: core.Edges{Bottom: uiPt(cautionGap)}},
-					Children: lines,
-				}
-			})
+				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), MinHeight: core.Pt(a.chatTextPt(uiPt(cautionLineHeight)))}
+			},
+			Children: []core.Node{
+				core.Icon{
+					SVG: lucide.TriangleAlert(),
+					StyleFunc: func() core.Style {
+						return core.Style{FontSize: uiPt(13), Color: a.cautionColor(), FlexShrink: core.NoShrink}
+					},
+				},
+				core.Text{
+					ContentFunc: label,
+					StyleFunc: func() core.Style {
+						return core.Style{FontSize: a.chatTextPt(uiPt(12.5)), LineHeight: a.chatTextPt(uiPt(cautionLineHeight)), Color: a.cautionColor(),
+							FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
+					},
+				},
+			},
+		}
+	}
+	return core.View{
+		TestID: "message-cautions",
+		StyleFunc: func() core.Style {
+			if cautions.Get() == 0 {
+				return core.Style{Display: core.DisplayNone}
+			}
+			return core.Style{Margin: core.Edges{Bottom: uiPt(cautionGap)}}
+		},
+		Children: []core.Node{
+			line(matrix.CautionDisguisedLink, func() string { return locales.For(cx).MsgCautionDisguisedLink() }),
+			line(matrix.CautionFakeMention, func() string { return locales.For(cx).MsgCautionFakeMention() }),
+			line(matrix.CautionExternalImage, func() string { return locales.For(cx).MsgCautionExternalImage() }),
 		},
 	}
 }

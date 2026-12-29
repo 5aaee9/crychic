@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -44,6 +45,89 @@ const (
 	chatRowUnreadDivider
 	chatRowDayDivider
 )
+
+// A pool describes a cell's fixed layout. Event identity belongs to Key.
+type chatRowPool struct {
+	kind    chatRowPoolKind
+	compact bool
+}
+
+type chatRowPoolKind uint8
+
+const (
+	chatRowPoolPlainText chatRowPoolKind = iota
+	chatRowPoolRichText
+	chatRowPoolVisualMedia
+	chatRowPoolGallery
+	chatRowPoolFile
+	chatRowPoolVoiceAudio
+	chatRowPoolLocation
+	chatRowPoolPoll
+	chatRowPoolNotice
+	chatRowPoolStatus
+	chatRowPoolCallStatus
+	chatRowPoolVerificationStatus
+	chatRowPoolStatusGroup
+	chatRowPoolIgnored
+	chatRowPoolUnreadDivider
+	chatRowPoolDayDivider
+)
+
+func chatRowPoolType(r chatRow) chatRowPool {
+	switch r.Kind {
+	case chatRowStatus:
+		if r.Msg != nil {
+			if r.Msg.StatusKind.IsCall() {
+				return chatRowPool{kind: chatRowPoolCallStatus}
+			}
+			if r.Msg.StatusKind == state.StatusVerificationRequest {
+				return chatRowPool{kind: chatRowPoolVerificationStatus}
+			}
+		}
+		return chatRowPool{kind: chatRowPoolStatus}
+	case chatRowStatusGroup:
+		return chatRowPool{kind: chatRowPoolStatusGroup}
+	case chatRowIgnored:
+		return chatRowPool{kind: chatRowPoolIgnored}
+	case chatRowUnreadDivider:
+		return chatRowPool{kind: chatRowPoolUnreadDivider}
+	case chatRowDayDivider:
+		return chatRowPool{kind: chatRowPoolDayDivider}
+	default:
+		return chatRowPool{kind: messageBodyKind(r.Msg), compact: r.Compact}
+	}
+}
+
+func (s chatRowSnapshot) pool() chatRowPool {
+	return chatRowPoolType(chatRow{Kind: s.Kind, Msg: s.Msg, Compact: s.Compact})
+}
+
+func messageBodyKind(m *state.Message) chatRowPoolKind {
+	switch {
+	case m == nil:
+		return chatRowPoolPlainText
+	case m.IsIgnored || m.IsRedacted || m.ServerNotice != nil:
+		return chatRowPoolNotice
+	case len(m.Gallery) > 0:
+		return chatRowPoolGallery
+	case isLocationMessage(m):
+		return chatRowPoolLocation
+	case isPollMessage(m):
+		return chatRowPoolPoll
+	case isImageMessage(m) || isVideoMessage(m):
+		return chatRowPoolVisualMedia
+	case isInlineAudioMessage(m):
+		return chatRowPoolVoiceAudio
+	case isAttachmentMessage(m):
+		return chatRowPoolFile
+	case m.MsgType == string(event.MsgNotice):
+		return chatRowPoolNotice
+	case usesRichMessageBody(m):
+		return chatRowPoolRichText
+	default:
+		return chatRowPoolPlainText
+	}
+}
 
 // chatUnreadDivider marks where the room's unread messages began when the
 // user entered it: after AfterID, or, when AfterID is outside the loaded

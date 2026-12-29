@@ -319,14 +319,9 @@ func (a *App) chatGhostMessageGroup(
 		return natural
 	}
 	head := g.Head
-	headFn := func() chatHeadSnapshot { return head }
 	rowNodes := make([]core.Node, len(g.Rows))
 	for i, rowSnap := range g.Rows {
 		snap := rowSnap
-		rowSlot := &chatRowSlot{
-			viewportW: a.chatView.viewportWidth,
-			sig:       core.NewSignalFunc(cx, snap, chatRowSnapshotEqual),
-		}
 		onHeadBodyLayout := func(y core.Points) {
 			if snap.Key != head.HeadKey {
 				return
@@ -341,13 +336,13 @@ func (a *App) chatGhostMessageGroup(
 				FlexShrink: core.NoShrink,
 			},
 			Children: []core.Node{
-				a.messageRow(cx, rowSlot, highlighter, onHeadBodyLayout),
+				a.messageDisplayRow(cx, snap, a.chatView.viewportWidth, highlighter, onHeadBodyLayout),
 			},
 		}
 	}
 	children := rowNodes
 	if g.HasAvatar {
-		children = append(children, a.messageGroupAvatarGutter(cx, avatarTop, a.chatTimelinePadLeft, false, headFn))
+		children = append(children, a.messageDisplayAvatar(cx, avatarTop, a.chatTimelinePadLeft, head))
 	}
 	return core.View{
 		Style: core.Style{

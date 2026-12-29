@@ -11,8 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"crychic/internal/matrix/media"
-
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
@@ -23,9 +21,9 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/media"
 	"crychic/internal/mxhtml"
 	"crychic/internal/state"
-
 	"crychic/internal/theme"
 )
 
@@ -323,6 +321,10 @@ const attachmentTileMaxEdge = 320
 const attachmentTileRadius core.Points = 8
 
 func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tileHeight func() core.Points, inMessage, inThread bool) core.Node {
+	return a.attachmentPictureTile(cx, itemAt, tileHeight, inMessage, inThread, false)
+}
+
+func (a *App) attachmentPictureTile(cx *core.Scope, itemAt func() attachment, tileHeight func() core.Points, inMessage, inThread, displayOnly bool) core.Node {
 	msgAt := core.NewMemo(cx, func() *state.Message { return itemAt().message() }).Get
 	shown := core.NewMemo(cx, func() bool { return a.mediaShown(msgAt()) }).Get
 	style := core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0)}
@@ -333,7 +335,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 			Position:       core.Relative,
 			CornerRadius:   uiPt(attachmentTileRadius),
 			Overflow:       core.Hidden,
-			Background:     a.roles().Card,
+			Background:     theme.ColorCard,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 			Hover:          &core.Style{Opacity: core.Alpha(0.88)},
@@ -376,52 +378,12 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 				}
 				a.openLightboxFrom(cx, target, &tileRef, 0, uiPt(attachmentTileRadius))
 			}
-			tile := core.View{
-				Ref: &tileRef,
-				LabelFunc: func() string {
-					if picture.Failed() {
-						return locales.CommonRetry(cx)
-					}
-					if isVideoMessage(msgAt()) {
-						return locales.AttachPlayVideoLabel(cx)
-					}
-					return locales.AttachViewImageLabel(cx)
-				},
-				OnPress: func(core.PressEvent) {
-					if m := msgAt(); !a.mediaShown(m) {
-						a.revealMedia(m)
-						return
-					}
-					if picture.Failed() {
-						picture.Retry()
-						return
-					}
-					openLightbox()
-				},
-				StyleFunc: tileStyle,
-				Children: []core.Node{
-					picture.View(mediaViewSpec{
-						Fit:         core.Cover,
-						Style:       fillBox,
-						Backdrop:    func() bool { return true },
-						Failed:      a.mediaFailedIcon(uiPt(16)),
-						Placeholder: a.mediaPlaceholder(msgAt),
-						Loading: func(*core.Scope) core.Node {
-							return picture.LoadingRing(uiPt(18), uiPt(2), func() core.Color { return a.roles().TextSubtle })
-						},
-					}),
-					core.Show{
-						When: func() bool { return isVideoMessage(msgAt()) },
-						Then: func(*core.Scope) core.Node {
-							return a.videoBadges(func() time.Duration {
-								if m := msgAt(); m != nil {
-									return m.MediaDuration
-								}
-								return 0
-							}, uiPt(32))
-						},
-					},
-				},
+			tile := a.attachmentPicture(cx, msgAt, picture, openLightbox, nil, true)
+			tile.Ref = &tileRef
+			tile.StyleFunc = tileStyle
+			if displayOnly {
+				tile.OnPress = nil
+				return core.View{Style: style, Children: []core.Node{tile}}
 			}
 			parentAt := func() *state.Message { return itemAt().parent }
 			if inMessage {
@@ -442,6 +404,166 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 			})
 		},
 	}
+}
+
+// attachmentPicture keeps reveal, retry and open in the same order on tiles,
+// inline pictures and map thumbnails. The caller owns the box and media ref.
+func (a *App) attachmentPicture(cx *core.Scope, msgAt func() *state.Message, picture *mediaHandle, open func(), mapLabel func() string, tile bool) core.View {
+	shown := func() bool { return a.mediaShown(msgAt()) }
+	fit, spinner, badge := core.Contain, uiPt(20), uiPt(44)
+	if tile {
+		fit, spinner, badge = core.Cover, uiPt(18), uiPt(32)
+	}
+	placeholder := a.mediaPlaceholder(msgAt)
+	failed := a.mediaFailedIcon(uiPt(16))
+	if mapLabel != nil {
+		failed = a.mediaFailedIcon(uiPt(22))
+		placeholder = func(*core.Scope) core.Node {
+			return core.Icon{SVG: lucide.MapPin(), Style: core.Style{FontSize: uiPt(22), Color: theme.ColorTextFaint}}
+		}
+	}
+	return core.View{
+		LabelFunc: func() string {
+			if !shown() {
+				return locales.MediaShowHidden(cx)
+			}
+			if picture.Failed() {
+				return locales.CommonRetry(cx)
+			}
+			if mapLabel != nil {
+				return mapLabel()
+			}
+			m := msgAt()
+			switch {
+			case m != nil && m.IsSticker:
+				return locales.MsgViewStickerLabel(cx)
+			case isVideoMessage(m):
+				return locales.AttachPlayVideoLabel(cx)
+			}
+			return locales.AttachViewImageLabel(cx)
+		},
+		OnPress: func(core.PressEvent) {
+			m := msgAt()
+			if m == nil {
+				return
+			}
+			if !a.mediaShown(m) {
+				a.revealMedia(m)
+				return
+			}
+			if picture.Failed() {
+				picture.Retry()
+				return
+			}
+			open()
+		},
+		Children: []core.Node{
+			core.Show{
+				When: shown,
+				Then: func(*core.Scope) core.Node {
+					return picture.View(mediaViewSpec{
+						Fit: fit, Style: fillBox,
+						Backdrop: func() bool { m := msgAt(); return mapLabel == nil && m != nil && !m.IsSticker },
+						Loading: func(*core.Scope) core.Node {
+							return picture.LoadingRing(spinner, uiPt(2), func() core.Color { return a.roles().TextSubtle })
+						},
+						Failed: failed, Placeholder: placeholder,
+					})
+				},
+				Else: a.hiddenMediaPlaceholder,
+			},
+			core.Show{
+				When: func() bool { return shown() && isVideoMessage(msgAt()) },
+				Then: func(*core.Scope) core.Node {
+					return a.videoBadges(func() time.Duration {
+						if m := msgAt(); m != nil {
+							return m.MediaDuration
+						}
+						return 0
+					}, badge)
+				},
+			},
+		},
+	}
+}
+
+// inlineMediaRadius is the corner radius of a picture in the timeline.
+const inlineMediaRadius core.Points = 10
+
+func (a *App) timelinePicture(cx *core.Scope, msgAt func() *state.Message, mediaWidth func() core.Points, pointerEvents func() core.PointerEvents) core.Node {
+	shown := func() bool { return a.mediaShown(msgAt()) }
+	picture := a.trackMedia(cx, func() media.Ref {
+		m := msgAt()
+		if m == nil || !a.mediaShown(m) {
+			return media.Ref{}
+		}
+		return media.MessageMediaRef(m, inlineImageMaxEdge)
+	}, nil)
+
+	boxSize := func() (core.Points, core.Points) {
+		m := msgAt()
+		if m == nil {
+			return uiPt(core.Points(240)), uiPt(core.Points(160))
+		}
+		return inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), mediaWidth())
+	}
+	// The file size shows until the picture does, so people know
+	// what a hidden or still loading picture will cost to fetch.
+	showSize := func() bool {
+		m := msgAt()
+		if m == nil || m.IsSticker || m.MediaSize <= 0 || picture.Shown() {
+			return false
+		}
+		_, h := boxSize()
+		return h >= uiPt(core.Points(mediaSizeBadgeMinHeight))
+	}
+
+	var mediaRef core.Ref
+	view := a.attachmentPicture(cx, msgAt, picture, func() {
+		if m := msgAt(); m != nil {
+			a.openLightboxFrom(cx, lightboxTargetFromMessage(m), &mediaRef, 0, uiPt(inlineMediaRadius))
+		}
+	}, nil, false)
+	view.TestID = "message-media"
+	view.Ref = &mediaRef
+	view.StyleFunc = func() core.Style {
+		p := a.roles()
+		m := msgAt()
+		w, h := boxSize()
+		bg := p.Card
+		bw := core.Points(1)
+		if m != nil && m.IsSticker && shown() {
+			bg = core.Transparent
+			bw = 0
+		}
+		return core.Style{
+			AlignSelf:      core.AlignStart,
+			Width:          core.Pt(w),
+			Height:         core.Pt(h),
+			Margin:         core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
+			Position:       core.Relative,
+			CornerRadius:   uiPt(inlineMediaRadius),
+			Overflow:       core.Hidden,
+			Background:     bg,
+			BorderWidth:    bw,
+			BorderColor:    p.Border,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			PointerEvents:  pointerEvents(),
+		}
+	}
+	view.Children = append(view.Children, core.Show{
+		When: showSize,
+		Then: func(*core.Scope) core.Node {
+			return a.mediaSizeBadge(func() int64 {
+				if m := msgAt(); m != nil {
+					return m.MediaSize
+				}
+				return 0
+			})
+		},
+	})
+	return view
 }
 
 func (a *App) mediaPlaceholder(msgAt func() *state.Message) func(*core.Scope) core.Node {
@@ -467,6 +589,25 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 		return 1
 	}
 	msgAt := core.NewMemo(cx, func() *state.Message { return itemAt().message() }).Get
+	trigger := a.attachmentFileContent(cx, msgAt, textScale, inMessage, false)
+	parentAt := func() *state.Message { return itemAt().parent }
+	if inMessage {
+		return a.adwUnifiedMessageContextMenu(cx, core.Style{}, nil, trigger, messageMenuTarget{
+			Kind:     messageMenuFile,
+			Message:  parentAt,
+			Media:    msgAt,
+			InThread: inThread,
+		})
+	}
+	return a.adwAttachmentPaneContextMenu(core.Style{}, nil, trigger, messageMenuTarget{
+		Kind:            messageMenuAttachmentPane,
+		Message:         parentAt,
+		Media:           msgAt,
+		OnJumpToMessage: a.attachmentPaneJump(parentAt),
+	})
+}
+
+func (a *App) attachmentFileContent(cx *core.Scope, msgAt func() *state.Message, textScale func() float32, inMessage, standalone bool) core.View {
 	dlState := func() (downloadItem, bool) {
 		m := msgAt()
 		if m == nil {
@@ -485,6 +626,9 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 
 	savedLabel := func() string {
 		dl, _ := dlState()
+		if standalone {
+			return locales.DlShowInFolderLower(cx)
+		}
 		return a.savedDownloadLabel(cx, dl)
 	}
 	row := core.View{
@@ -518,9 +662,13 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 				Padding:      edgesXY(uiPt(10), uiPt(9)),
 				CornerRadius: uiPt(10),
 				Background:   core.Transparent,
-				Hover:        &core.Style{Background: a.roles().Hover},
+				Hover:        &core.Style{Background: theme.ColorHover},
 			}
-			if inMessage {
+			if standalone {
+				st.Padding = edgesXY(uiPt(11), uiPt(9))
+				st.Gap = uiPt(10)
+				st.CornerRadius = 0
+			} else if inMessage {
 				st.MinHeight = core.Pt(galleryFileRowHeight(textScale()))
 			}
 			return st
@@ -542,9 +690,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 						SVGFunc: func() *core.SVG {
 							return attachmentIcon(msgAt())
 						},
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(17), Color: a.roles().TextSecondary}
-						},
+						Style: core.Style{FontSize: uiPt(17), Color: theme.ColorTextSecondary},
 					},
 				},
 			},
@@ -559,7 +705,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 							return core.Style{
 								FontSize:   scalePt(uiPt(13.5), textScale()),
 								FontWeight: core.FontWeightSemibold,
-								Color:      a.roles().Text,
+								Color:      theme.ColorText,
 							}
 						},
 					},
@@ -650,33 +796,42 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 			},
 		},
 	}
-
-	trigger := core.View{
+	return core.View{
 		Children: []core.Node{
 			row,
 			core.Show{
 				When: func() bool { return isSchemeAttachment(msgAt()) },
 				Then: func(cx *core.Scope) core.Node {
+					if standalone {
+						return core.Group{
+							core.View{Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline}},
+							a.schemeImportRow(cx, msgAt, textScale, false),
+						}
+					}
 					return a.schemeImportRow(cx, msgAt, textScale, true)
 				},
 			},
 		},
 	}
-	parentAt := func() *state.Message { return itemAt().parent }
-	if inMessage {
-		return a.adwUnifiedMessageContextMenu(cx, core.Style{}, nil, trigger, messageMenuTarget{
-			Kind:     messageMenuFile,
-			Message:  parentAt,
-			Media:    msgAt,
-			InThread: inThread,
-		})
+}
+
+func (a *App) timelineFileCard(cx *core.Scope, msgAt func() *state.Message, pointerEvents func() core.PointerEvents) core.Node {
+	card := a.attachmentFileContent(cx, msgAt, a.chatTextScaleFactor, true, true)
+	card.TestID = "message-attachment"
+	card.StyleFunc = func() core.Style {
+		return core.Style{
+			AlignSelf:     core.AlignStart,
+			MaxWidth:      core.Pt(uiPt(360)),
+			Margin:        core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
+			CornerRadius:  uiPt(10),
+			Overflow:      core.Hidden,
+			Background:    theme.ColorCard,
+			BorderWidth:   1,
+			BorderColor:   theme.ColorBorder,
+			PointerEvents: pointerEvents(),
+		}
 	}
-	return a.adwAttachmentPaneContextMenu(core.Style{}, nil, trigger, messageMenuTarget{
-		Kind:            messageMenuAttachmentPane,
-		Message:         parentAt,
-		Media:           msgAt,
-		OnJumpToMessage: a.attachmentPaneJump(parentAt),
-	})
+	return card
 }
 
 // attachmentPaneJump closes the narrow-window popup and jumps to the
@@ -799,17 +954,15 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 		},
 		Children: []core.Node{
 			core.View{
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:          core.Pt(uiPt(linkPreviewThumbSize)),
-						Height:         core.Pt(uiPt(linkPreviewThumbSize)),
-						FlexShrink:     core.NoShrink,
-						CornerRadius:   uiPt(8),
-						Overflow:       core.Hidden,
-						Background:     a.roles().Hover,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-					}
+				Style: core.Style{
+					Width:          core.Pt(uiPt(linkPreviewThumbSize)),
+					Height:         core.Pt(uiPt(linkPreviewThumbSize)),
+					FlexShrink:     core.NoShrink,
+					CornerRadius:   uiPt(8),
+					Overflow:       core.Hidden,
+					Background:     theme.ColorHover,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
 				},
 				Children: []core.Node{
 					core.Show{
@@ -833,23 +986,17 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 					core.Text{
 						ContentFunc: title,
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-						},
+						Style:       core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 					},
 					core.Text{
 						ContentFunc: detail,
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary}
-						},
+						Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextSecondary},
 					},
 					core.Text{
 						ContentFunc: meta,
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(11.5), Color: a.roles().TextMuted}
-						},
+						Style:       core.Style{FontSize: uiPt(11.5), Color: theme.ColorTextMuted},
 					},
 				},
 			},

@@ -6,13 +6,12 @@ package ui
 import (
 	"time"
 
-	"crychic/internal/locales"
-	"crychic/internal/state"
-
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/locales"
+	"crychic/internal/state"
 	"crychic/internal/theme"
 )
 
@@ -64,48 +63,10 @@ func callStatusIcon(kind state.StatusKind) *core.SVG {
 	}
 }
 
-type statusLineShape struct {
-	hasMsg        bool
-	isCall        bool
-	callKind      state.StatusKind
-	hasDetails    bool
-	isCallStarted bool
-	verifyEventID id.EventID
-	hasEventID    bool
-}
-
-func (a *App) statusLineNode(cx *core.Scope, msgFn func() *state.Message, roomIDFn func() id.RoomID) core.Node {
-	shapeMemo := core.NewMemo(cx, func() statusLineShape {
-		m := msgFn()
-		if m == nil {
-			return statusLineShape{}
-		}
-		isCall := m.StatusKind.IsCall()
-		var callKind state.StatusKind
-		if isCall {
-			callKind = m.StatusKind
-		}
-		var verifyEventID id.EventID
-		if m.StatusKind == state.StatusVerificationRequest {
-			verifyEventID = m.EventID
-		}
-		return statusLineShape{
-			hasMsg:        true,
-			isCall:        isCall,
-			callKind:      callKind,
-			hasDetails:    hasStateChangeDetails(m),
-			isCallStarted: m.StatusKind == state.StatusCallStarted,
-			verifyEventID: verifyEventID,
-			hasEventID:    m.EventID != "",
-		}
-	})
-
-	return core.Dynamic(func(dCx *core.Scope) core.Node {
-		shape := shapeMemo.Get()
-		if !shape.hasMsg {
-			return core.View{}
-		}
-		actorPill := a.adwUserPill(dCx, adwUserPillOptions{
+func (a *App) statusLineNode(cx *core.Scope, kind chatRowPoolKind, msgFn func() *state.Message, roomIDFn func() id.RoomID, displayOnly bool) core.Node {
+	var actorPill, targetPill core.Node
+	if !displayOnly {
+		actorPill = a.adwUserPill(cx, adwUserPillOptions{
 			TextScale: a.chatTextScaleFactor,
 			UserID: func() id.UserID {
 				if cur := msgFn(); cur != nil {
@@ -121,7 +82,7 @@ func (a *App) statusLineNode(cx *core.Scope, msgFn func() *state.Message, roomID
 				return ""
 			},
 		})
-		targetPill := a.adwUserPill(dCx, adwUserPillOptions{
+		targetPill = a.adwUserPill(cx, adwUserPillOptions{
 			TextScale: a.chatTextScaleFactor,
 			UserID: func() id.UserID {
 				if cur := msgFn(); cur != nil {
@@ -137,173 +98,197 @@ func (a *App) statusLineNode(cx *core.Scope, msgFn func() *state.Message, roomID
 				return ""
 			},
 		})
-
-		tip := a.tooltipFunc(func() string {
-			cur := msgFn()
-			if cur == nil || cur.Timestamp.IsZero() {
-				return ""
-			}
-			return locales.DateTimeFull(dCx, cur.Timestamp.Local())
-		})
-
-		textNode := core.Text{
-			SpansFunc: func() []core.Span {
-				return buildStatusSpans(locales.For(dCx), msgFn(), actorPill, targetPill)
-			},
-			StyleFunc: func() core.Style {
-				st := core.Style{
-					MaxWidth:   core.Pct(100),
-					FontSize:   a.chatTextPt(uiPt(12.5)),
-					LineHeight: a.chatTextPt(uiPt(20)),
-					Color:      a.roles().TextMuted,
-					TextAlign:  core.TextAlignCenter,
-				}
-				if shape.isCall {
-					st.FlexShrink = core.Shrink(1)
-					st.MinWidth = core.Pt(0)
-				}
-				return st
-			},
+	}
+	tip := a.tooltipFunc(func() string {
+		cur := msgFn()
+		if cur == nil || cur.Timestamp.IsZero() {
+			return ""
 		}
+		return locales.DateTimeFull(cx, cur.Timestamp.Local())
+	})
 
-		var rowChildren []core.Node
-		if shape.isCall {
-			iconSVG := callStatusIcon(shape.callKind)
-			rowChildren = []core.Node{
-				core.View{
-					Style: core.Style{
-						MaxWidth:       core.Pct(100),
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Gap:            uiPt(6),
-					},
-					Children: []core.Node{
-						core.Icon{
-							TestID: "status-call-icon",
-							SVG:    iconSVG,
-							Style: core.Style{
-								FontSize:   uiPt(13.5),
-								Color:      theme.ColorTextMuted,
-								FlexShrink: core.NoShrink,
-							},
+	textNode := core.Text{
+		SpansFunc: func() []core.Span {
+			return buildStatusSpans(locales.For(cx), msgFn(), actorPill, targetPill)
+		},
+		StyleFunc: func() core.Style {
+			st := core.Style{
+				MaxWidth:   core.Pct(100),
+				FontSize:   a.chatTextPt(uiPt(12.5)),
+				LineHeight: a.chatTextPt(uiPt(20)),
+				Color:      a.roles().TextMuted,
+				TextAlign:  core.TextAlignCenter,
+			}
+			if kind == chatRowPoolCallStatus {
+				st.FlexShrink = core.Shrink(1)
+				st.MinWidth = core.Pt(0)
+			}
+			return st
+		},
+	}
+
+	var rowChildren []core.Node
+	if kind == chatRowPoolCallStatus {
+		rowChildren = []core.Node{
+			core.View{
+				Style: core.Style{
+					MaxWidth:       core.Pct(100),
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Gap:            uiPt(6),
+				},
+				Children: []core.Node{
+					core.Icon{
+						TestID: "status-call-icon",
+						SVGFunc: func() *core.SVG {
+							if m := msgFn(); m != nil {
+								return callStatusIcon(m.StatusKind)
+							}
+							return lucide.PhoneOff()
 						},
-						textNode,
+						Style: core.Style{
+							FontSize:   uiPt(13.5),
+							Color:      theme.ColorTextMuted,
+							FlexShrink: core.NoShrink,
+						},
 					},
+					textNode,
 				},
-			}
-		} else {
-			rowChildren = []core.Node{textNode}
-		}
-
-		rowNode := core.View{
-			TestID:  "status-message-row",
-			Tooltip: tip,
-			Style: core.Style{
-				Width:          core.Pct(100),
-				Padding:        core.Edges{Left: uiPt(12), Right: uiPt(12), Top: uiPt(4), Bottom: uiPt(4)},
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
 			},
-			Children: rowChildren,
 		}
-		if shape.hasDetails {
-			rowNode.Role = core.RoleButton
-			rowNode.LabelFunc = func() string { return locales.StateChangeShow(dCx) }
-			rowNode.OnPress = func(core.PressEvent) {
-				if cur := msgFn(); cur != nil {
-					a.stateChangeTarget.Set(cur)
-				}
+	} else {
+		rowChildren = []core.Node{textNode}
+	}
+
+	rowNode := core.View{
+		TestID:  "status-message-row",
+		Tooltip: tip,
+		Style: core.Style{
+			Width:          core.Pct(100),
+			Padding:        core.Edges{Left: uiPt(12), Right: uiPt(12), Top: uiPt(4), Bottom: uiPt(4)},
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+		},
+		Children: rowChildren,
+	}
+	if displayOnly {
+		return rowNode
+	}
+	eventID := core.NewMemo(cx, func() id.EventID {
+		if m := msgFn(); m != nil {
+			return m.EventID
+		}
+		return ""
+	}).Get
+	var trigger core.Node = rowNode
+	switch kind {
+	case chatRowPoolVerificationStatus:
+		// Only the answer button owns an individual verification request.
+		rowNode.Style.Direction = core.Row
+		rowNode.Style.Gap = uiPt(8)
+		rowNode.Style.MinHeight = core.Pt(uiPt(40))
+		rowNode.Children = append(rowNode.Children, core.Dynamic(func(buttonCx *core.Scope) core.Node {
+			if request := eventID(); request != "" {
+				return core.Group(a.verificationRequestRow(buttonCx, core.View{}, request).Children)
 			}
-			base := rowNode.Style
-			rowNode.Style = core.Style{}
-			rowNode.StyleFunc = func() core.Style {
-				st := base
-				st.Cursor = core.CursorPointer
-				st.CornerRadius = uiPt(8)
-				st.Hover = &core.Style{Background: a.roles().Hover}
-				return st
-			}
+			return nil
+		}))
+		trigger = rowNode
+	case chatRowPoolCallStatus:
+		trigger = core.Show{
+			When: func() bool { m := msgFn(); return m != nil && m.StatusKind == state.StatusCallStarted },
+			Then: func(cx *core.Scope) core.Node { return a.callStartedRow(cx, rowNode, roomIDFn) },
+			Else: func(*core.Scope) core.Node { return rowNode },
 		}
-
-		if shape.isCallStarted {
-			rowNode = a.callStartedRow(dCx, rowNode, roomIDFn)
+	default:
+		trigger = core.Show{
+			When: func() bool { return hasStateChangeDetails(msgFn()) },
+			Then: func(cx *core.Scope) core.Node {
+				button := rowNode
+				button.Role = core.RoleButton
+				button.LabelFunc = func() string { return locales.StateChangeShow(cx) }
+				button.OnPress = func(core.PressEvent) { a.stateChangeTarget.Set(msgFn()) }
+				button.Style.Cursor = core.CursorPointer
+				button.Style.CornerRadius = uiPt(8)
+				button.Style.Hover = &core.Style{Background: theme.ColorHover}
+				return button
+			},
+			Else: func(*core.Scope) core.Node { return rowNode },
 		}
-		if shape.verifyEventID != "" {
-			rowNode = a.verificationRequestRow(dCx, rowNode, shape.verifyEventID)
-		}
-
-		if !shape.hasEventID {
-			return rowNode
-		}
-
-		return a.adwContextMenu(
-			core.Style{Width: core.Pct(100)},
-			nil,
-			rowNode,
-			a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.MsgCopyText(dCx) }, func() {
-				cur := msgFn()
-				if cur == nil {
-					return
-				}
-				if txt := formatStatusPlainText(locales.For(dCx), cur); txt != "" {
-					dCx.SetClipboard(txt)
-					a.showToast(locales.MsgCopiedMessage(dCx))
-				}
-			}),
-			core.Show{
-				When: func() bool {
+	}
+	return core.Show{
+		When: func() bool { return eventID() != "" },
+		Else: func(*core.Scope) core.Node { return trigger },
+		Then: func(dCx *core.Scope) core.Node {
+			return a.adwContextMenu(
+				core.Style{Width: core.Pct(100)},
+				nil,
+				trigger,
+				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.MsgCopyText(dCx) }, func() {
 					cur := msgFn()
-					if cur == nil || cur.EventID == "" {
-						return false
+					if cur == nil {
+						return
 					}
-					rid := cur.RoomID
-					if rid == "" {
-						rid = roomIDFn()
+					if txt := formatStatusPlainText(locales.For(dCx), cur); txt != "" {
+						dCx.SetClipboard(txt)
+						a.showToast(locales.MsgCopiedMessage(dCx))
 					}
-					return a.matrix.MessageLink(rid, cur.EventID, cur.Sender) != ""
-				},
-				Then: func(menuCx *core.Scope) core.Node {
-					return a.adwContextMenuItemFunc(lucide.Link, func() string { return locales.MsgCopyMessageLink(menuCx) }, func() {
+				}),
+				core.Show{
+					When: func() bool {
 						cur := msgFn()
 						if cur == nil || cur.EventID == "" {
-							return
+							return false
 						}
 						rid := cur.RoomID
 						if rid == "" {
 							rid = roomIDFn()
 						}
-						if link := a.matrix.MessageLink(rid, cur.EventID, cur.Sender); link != "" {
-							menuCx.SetClipboard(link)
-							a.showToast(locales.MsgCopiedMessageLink(menuCx))
-						}
-					})
+						return a.matrix.MessageLink(rid, cur.EventID, cur.Sender) != ""
+					},
+					Then: func(menuCx *core.Scope) core.Node {
+						return a.adwContextMenuItemFunc(lucide.Link, func() string { return locales.MsgCopyMessageLink(menuCx) }, func() {
+							cur := msgFn()
+							if cur == nil || cur.EventID == "" {
+								return
+							}
+							rid := cur.RoomID
+							if rid == "" {
+								rid = roomIDFn()
+							}
+							if link := a.matrix.MessageLink(rid, cur.EventID, cur.Sender); link != "" {
+								menuCx.SetClipboard(link)
+								a.showToast(locales.MsgCopiedMessageLink(menuCx))
+							}
+						})
+					},
 				},
-			},
-			core.Show{
-				When: func() bool {
-					cur := msgFn()
-					return a.canShowProperties() && cur != nil && cur.EventID != ""
-				},
-				Then: func(menuCx *core.Scope) core.Node {
-					return a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.MsgProperties(menuCx) }, func() {
+				core.Show{
+					When: func() bool {
 						cur := msgFn()
-						if cur == nil || cur.EventID == "" {
-							return
-						}
-						target := *cur
-						if target.RoomID == "" {
-							target.RoomID = roomIDFn()
-						}
-						a.openMessageProperties(&target)
-					})
+						return a.canShowProperties() && cur != nil && cur.EventID != ""
+					},
+					Then: func(menuCx *core.Scope) core.Node {
+						return a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.MsgProperties(menuCx) }, func() {
+							cur := msgFn()
+							if cur == nil || cur.EventID == "" {
+								return
+							}
+							target := *cur
+							if target.RoomID == "" {
+								target.RoomID = roomIDFn()
+							}
+							a.openMessageProperties(&target)
+						})
+					},
 				},
-			},
-		)
-	})
+			)
+		},
+	}
 }
 
-func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core.Node {
+func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot, displayOnly bool) core.Node {
 	expanded := core.NewSignal(cx, false)
 	var lastKey string
 	cx.Effect(func() {
@@ -462,18 +447,15 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 								Role:      core.RoleButton,
 								LabelFunc: func() string { return locales.MsgCollapseRoomUpdates(eCx) },
 								OnPress:   func(core.PressEvent) { expanded.Set(false) },
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Width:          core.Pct(100),
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifySpaceBetween,
-										Padding:        edgesXY(uiPt(8), uiPt(4)),
-										CornerRadius:   uiPt(8),
-										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: p.Hover},
-									}
+								Style: core.Style{
+									Width:          core.Pct(100),
+									Direction:      core.Row,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifySpaceBetween,
+									Padding:        edgesXY(uiPt(8), uiPt(4)),
+									CornerRadius:   uiPt(8),
+									Cursor:         core.CursorPointer,
+									Hover:          &core.Style{Background: theme.ColorHover},
 								},
 								Children: []core.Node{
 									core.View{
@@ -520,18 +502,16 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 								},
 							},
 							core.View{
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Width:      core.Pct(100),
-										Height:     core.Pt(1),
-										Background: a.roles().FillStrong,
-										Margin:     core.Edges{Top: uiPt(2), Bottom: uiPt(4)},
-										Opacity:    core.Alpha(0.7),
-									}
+								Style: core.Style{
+									Width:      core.Pct(100),
+									Height:     core.Pt(1),
+									Background: theme.ColorFillStrong,
+									Margin:     core.Edges{Top: uiPt(2), Bottom: uiPt(4)},
+									Opacity:    core.Alpha(0.7),
 								},
 							},
 							core.Each(groupItemsFn, func(it *state.Message) id.EventID { return it.EventID }, func(rowCx *core.Scope, itemFn func() *state.Message, _ func() int) core.Node {
-								return a.statusLineNode(rowCx, itemFn, roomIDFn)
+								return a.statusLineNode(rowCx, chatRowPoolStatus, itemFn, roomIDFn, displayOnly)
 							}),
 						},
 					}
@@ -571,10 +551,7 @@ func (a *App) unreadDividerRow(cx *core.Scope) core.Node {
 	}
 }
 
-func (a *App) statusMessageRow(cx *core.Scope, snapAt func() chatRowSnapshot) core.Node {
-	if snapAt().Kind == chatRowStatusGroup {
-		return a.statusGroupRow(cx, snapAt)
-	}
+func (a *App) statusMessageRow(cx *core.Scope, kind chatRowPoolKind, snapAt func() chatRowSnapshot, displayOnly bool) core.Node {
 	msgFn := func() *state.Message {
 		return snapAt().Msg
 	}
@@ -590,7 +567,7 @@ func (a *App) statusMessageRow(cx *core.Scope, snapAt func() chatRowSnapshot) co
 			Padding: core.Edges{Left: uiPt(12), Right: uiPt(12), Top: 1, Bottom: 1},
 		},
 		Children: []core.Node{
-			a.statusLineNode(cx, msgFn, roomIDFn),
+			a.statusLineNode(cx, kind, msgFn, roomIDFn, displayOnly),
 		},
 	}
 }

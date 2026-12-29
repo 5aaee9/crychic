@@ -503,12 +503,10 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 					return marginTop + headBodyY.Get() + uiPt(messageAvatarMarginTop)
 				}
 				head := g.Head
-				headFn := func() chatHeadSnapshot { return head }
 
 				rowNodes := make([]core.Node, 0, len(g.Rows))
 				for _, rowSnap := range g.Rows {
 					rs := rowSnap
-					rowSlot := &chatRowSlot{sig: core.NewSignalFunc(ovCx, rs, chatRowSnapshotEqual)}
 					rowKey := rs.Key
 					onHeadBodyLayout := func(y core.Points) {
 						if rowKey != head.HeadKey {
@@ -518,12 +516,12 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 							headBodyY.Set(y)
 						}
 					}
-					rowNodes = append(rowNodes, a.messageRow(ovCx, rowSlot, highlighter, onHeadBodyLayout))
+					rowNodes = append(rowNodes, a.messageDisplayRow(ovCx, rs, nil, highlighter, onHeadBodyLayout))
 				}
 
 				groupChildren := rowNodes
 				if g.HasAvatar {
-					groupChildren = append(groupChildren, a.messageGroupAvatarGutter(ovCx, avatarTop, nil, false, headFn))
+					groupChildren = append(groupChildren, a.messageDisplayAvatar(ovCx, avatarTop, nil, head))
 				}
 
 				groupNodes = append(groupNodes, core.View{

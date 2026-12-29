@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 
@@ -14,7 +15,6 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
-
 	"crychic/internal/theme"
 )
 
@@ -269,4 +269,87 @@ func (a *App) readReceiptRow(cx *core.Scope, item func() state.Receipt, onPress 
 			},
 		},
 	}
+}
+
+func (a *App) inlineReadReceipts(cx *core.Scope, msgAt func() *state.Message) core.Node {
+	children := make([]core.Node, 0, maxVisibleReceipts+1)
+	for i := range maxVisibleReceipts {
+		item := func() state.Receipt {
+			if m := msgAt(); m != nil && i < len(m.Receipts) {
+				return m.Receipts[i]
+			}
+			return state.Receipt{}
+		}
+		children = append(children, core.View{
+			StyleFunc: func() core.Style {
+				if m := msgAt(); m == nil || i >= len(m.Receipts) {
+					return core.Style{Display: core.DisplayNone}
+				}
+				marginLeft := core.Points(0)
+				if i > 0 {
+					marginLeft = uiPt(-4)
+				}
+				return core.Style{
+					Width:        core.Pt(uiPt(17)),
+					Height:       core.Pt(uiPt(17)),
+					CornerRadius: uiPt(999),
+					BorderWidth:  uiPt(1.5),
+					BorderColor:  theme.ColorView,
+					Margin:       core.Edges{Left: marginLeft},
+					Overflow:     core.Hidden,
+				}
+			},
+			Children: []core.Node{
+				a.adwAvatar(
+					cx,
+					func() id.ContentURIString { return item().AvatarMXC },
+					func() string { return item().Abbr },
+					func() int { return item().ColorIndex },
+					uiPt(14), uiPt(999), uiPt(8.5),
+				),
+			},
+		})
+	}
+	children = append(children, core.Show{
+		When: func() bool {
+			m := msgAt()
+			return m != nil && len(m.Receipts) > maxVisibleReceipts
+		},
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				StyleFunc: func() core.Style {
+					p := a.roles()
+					return core.Style{
+						Height:         core.Pt(max(uiPt(17), a.chatTextPt(uiPt(17)))),
+						Padding:        edgesXY(uiPt(5), 0),
+						Margin:         core.Edges{Left: uiPt(3)},
+						CornerRadius:   uiPt(999),
+						Background:     p.Card,
+						BorderWidth:    1,
+						BorderColor:    p.Border,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					}
+				},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: func() string {
+							if m := msgAt(); m != nil && len(m.Receipts) > maxVisibleReceipts {
+								return fmt.Sprintf("+%d", len(m.Receipts)-maxVisibleReceipts)
+							}
+							return ""
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Color:      a.roles().TextMuted,
+								FontSize:   a.chatTextPt(uiPt(10)),
+								FontWeight: core.FontWeightSemibold,
+							}
+						},
+					},
+				},
+			}
+		},
+	})
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter}, Children: children}
 }

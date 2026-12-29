@@ -635,7 +635,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 														}
 													},
 													Children: []core.Node{
-														a.richPreviewTextView(
+														a.replySnippet(
 															func() (textview.Document, []state.PreviewThumb) {
 																r := cs.replyTo.Get()
 																if r == nil {
@@ -648,16 +648,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 																p := a.roles()
 																return a.replyPreviewDoc(locales.For(cx), rid, r, p.Sidebar, p.TextMuted)
 															},
-															1,
-															func() core.Style {
-																return core.Style{
-																	FlexGrow: 1,
-																	MinWidth: core.Pt(0),
-																	FontSize: uiPt(12.5),
-																	Color:    a.roles().TextMuted,
-																}
-															},
-															uiPt(16),
+															snippetComposer,
 														),
 													},
 												},
