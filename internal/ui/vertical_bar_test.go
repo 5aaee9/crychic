@@ -370,15 +370,15 @@ func TestVerticalBarBackButtonBesideTheRoomList(t *testing.T) {
 func TestFullScreenViewerButtonsStayClearOfTheVerticalBar(t *testing.T) {
 	resetUIScale(t)
 	for _, tc := range []struct {
-		name string
-		size core.Size
-		edge core.VerticalBarEdge
-		want core.Points
+		name  string
+		size  core.Size
+		edge  core.VerticalBarEdge
+		right core.Points
 	}{
-		{"folded", duoFolded, core.VerticalBarTrailing, 466 - 84 - 12},
-		{"unfolded", duoUnfolded, core.VerticalBarTrailing, 951 - 84 - 12},
-		{"unfolded, bar on the left", duoUnfolded, core.VerticalBarLeading, 951 - 12},
-		{"unfolded upright", duoUpright, core.VerticalBarUnspecified, 669 - 12},
+		{"folded", duoFolded, core.VerticalBarTrailing, 466 - 84},
+		{"unfolded", duoUnfolded, core.VerticalBarTrailing, 951 - 84},
+		{"unfolded, bar on the left", duoUnfolded, core.VerticalBarLeading, 951},
+		{"unfolded upright", duoUpright, core.VerticalBarUnspecified, 669},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, app := newMobileFullScreenTestApp(t, duoEnv(tc.edge), tc.size.Width, tc.size.Height, seedBarTest)
@@ -387,8 +387,8 @@ func TestFullScreenViewerButtonsStayClearOfTheVerticalBar(t *testing.T) {
 			app.Key("f")
 			settleMobileFullScreenDialog(t, app)
 			f := app.Find("id:lightbox-fullscreen-controls").WindowFrame()
-			if got := f.Origin.X + f.Size.Width; got != tc.want {
-				t.Errorf("the buttons end at %v, want %v", got, tc.want)
+			if got, want := f.Origin.X+f.Size.Width, tc.right-uiPt(12); !near(got, want) {
+				t.Errorf("the buttons end at %v, want %v", got, want)
 			}
 		})
 	}
@@ -517,14 +517,22 @@ func TestVerticalBarBackButtonFollowsTheSystem(t *testing.T) {
 func TestArrowsStayWithoutAPlaceInTheVerticalBar(t *testing.T) {
 	resetUIScale(t)
 	a, app := newMobileFullScreenTestApp(t, duoEnv(core.VerticalBarTrailing), duoFolded.Width, duoFolded.Height, seedBarTest)
+	var firstOrigin core.Point
 	want := func(name, arrow string) {
 		t.Helper()
 		settleMobileFullScreenDialog(t, app)
 		if app.Exists(barBack) {
 			t.Errorf("%s has a button in the strip", name)
 		}
-		if got := app.Find(arrow).WindowFrame().Origin; got != (core.Point{X: headerBackInset, Y: headerBackInset}) {
-			t.Errorf("%s has its arrow at %v", name, got)
+		got := app.Find(arrow).WindowFrame().Origin
+		inset := uiPt(headerBackInset)
+		if !near(got.X, inset) || got.Y < inset-1 || got.Y > inset+1 {
+			t.Errorf("%s has its arrow at %v, want near (%v, %v)", name, got, inset, inset)
+		}
+		if firstOrigin == (core.Point{}) {
+			firstOrigin = got
+		} else if got != firstOrigin {
+			t.Errorf("%s has its arrow at %v, want same as %v", name, got, firstOrigin)
 		}
 	}
 	a.selectRoom(barTestRoom)

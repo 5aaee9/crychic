@@ -553,7 +553,7 @@ func TestReplyKeyboardDoesNotPushUnoccludedMessage(t *testing.T) {
 
 	a.composer.replyTo.Set(nil)
 	app.Settle()
-	if gap := chatBottomGap(a); gap != 0 || !a.chatView.IsFollowingBottom() {
+	if gap := chatBottomGap(a); gap < -0.01 || gap > 0.01 || !a.chatView.IsFollowingBottom() {
 		t.Fatalf("back at the end without the reply: gap %v, following %v", gap, a.chatView.IsFollowingBottom())
 	}
 }
@@ -634,7 +634,7 @@ func TestReplyKeyboardRaisesLastMessageAtBottom(t *testing.T) {
 	app.Settle()
 	a.composer.replyTo.Set(nil)
 	app.Settle()
-	if gap := chatBottomGap(a); gap != 0 || !a.chatView.IsFollowingBottom() {
+	if gap := chatBottomGap(a); gap < -0.01 || gap > 0.01 || !a.chatView.IsFollowingBottom() {
 		t.Fatalf("expected timeline back at bottom after closing keyboard and reply: gap=%v following=%v", gap, a.chatView.IsFollowingBottom())
 	}
 }

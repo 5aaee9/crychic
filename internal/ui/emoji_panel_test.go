@@ -156,8 +156,8 @@ func TestMobileEmojiPanelClosesOnInputTapAndBack(t *testing.T) {
 	env.KeyboardHeight = 300
 	app.SetEnvironment(env)
 	app.Settle()
-	if h := app.Find("id:composer-emoji-panel").WindowFrame().Size.Height; h != emojiPanelSearchH {
-		t.Fatalf("panel height while searching = %v, want %v", h, emojiPanelSearchH)
+	if h, want := app.Find("id:composer-emoji-panel").WindowFrame().Size.Height, uiPt(emojiPanelSearchH); !near(h, want) {
+		t.Fatalf("panel height while searching = %v, want %v", h, want)
 	}
 	app.Back()
 	app.Settle()

@@ -122,6 +122,9 @@ func (a *App) logicalWidth() float32 {
 }
 
 func (a *App) layoutMode() layoutMode {
+	if a.effectiveUIScale != nil {
+		_ = a.effectiveUIScale.Get()
+	}
 	return layoutModeForWidth(core.Points(a.logicalWidth()))
 }
 

@@ -18,6 +18,7 @@ import (
 )
 
 func TestChatScaleMedia(t *testing.T) {
+	resetUIScale(t)
 	for _, tc := range []struct {
 		scale       float32
 		sticker     bool
@@ -48,6 +49,7 @@ func TestChatScaleMedia(t *testing.T) {
 }
 
 func TestChatScaleComposer(t *testing.T) {
+	resetUIScale(t)
 	for _, tc := range []struct {
 		scale                       float32
 		line, single, double, limit core.Points

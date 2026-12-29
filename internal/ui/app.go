@@ -113,6 +113,7 @@ type App struct {
 	showJoinLeaves                   *core.Memo[bool]
 	showDeletedMessages              *core.Memo[bool]
 	interfaceScale                   *core.Memo[int]
+	effectiveUIScale                 *core.Memo[float32]
 	chatTextScale                    *core.Memo[int]
 	chatImageScale                   *core.Memo[int]
 	chatMessageGroupGap              *core.Memo[int]
@@ -1095,7 +1096,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 		initialSpace = a.matrix.ActiveSpace()
 	}
 
-	setUIScale(prefs.InterfaceScale)
 	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
 	a.initAccountPrefs(cx)
 	a.initTranslation(cx, a.effectiveTranslationPrefs())
@@ -1125,6 +1125,14 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.accountRev = core.NewSignal(cx, uint64(1))
 	a.rawWidth = core.NewSignal(cx, float32(prefs.WindowWidth))
 	a.verticalBar.init(cx)
+	a.effectiveUIScale = core.NewMemo(cx, func() float32 {
+		env := cx.Env()
+		scale := uiScaleForEnv(env.OS(), env.Idiom(), env.Window(), a.verticalBar.taken(), a.interfaceScalePct())
+		setEffectiveUIScale(scale)
+		return scale
+	})
+	setEffectiveUIScale(a.effectiveUIScale.GetUntracked())
+	cx.Cleanup(func() { setEffectiveUIScale(0) })
 	a.activePane = core.NewSignal(cx, paneRooms)
 	initialRightPane := ""
 	if prefs.ShowMembers {
@@ -1281,14 +1289,14 @@ func (a *App) Root(cx *core.Scope) core.Node {
 						Background: p.View,
 						Color:      p.Text,
 						FontFamily: a.effectiveUIFontFamily(),
-						FontSize:   core.Points(a.interfaceScalePct()) / 100 * 14,
+						FontSize:   core.Points(a.effectiveUIScale.Get()) * 14,
 					}
 				},
 				Children: []core.Node{
 					// A new interface scale builds everything again, since
 					// sizes are read once where the interface writes them.
 					core.Dynamic(func(cx *core.Scope) core.Node {
-						_ = a.interfaceScalePct()
+						setEffectiveUIScale(a.effectiveUIScale.Get())
 						return core.Untracked(cx, func() core.Node { return a.rootContent(cx) })
 					}),
 				},

@@ -91,11 +91,12 @@ func (a *App) savePrefs(change func(*config.Preferences)) {
 }
 
 func (a *App) publishPrefs(next config.Preferences) {
-	if next.InterfaceScale != a.prefs.GetUntracked().InterfaceScale {
+	changed := next.InterfaceScale != a.prefs.GetUntracked().InterfaceScale
+	a.prefs.Set(next)
+	if changed {
 		// The interface reads the scale as it builds, which the signal starts.
 		a.applyInterfaceScale(next.InterfaceScale, next.ChatMessageGroupGap)
 	}
-	a.prefs.Set(next)
 }
 
 // followPrefs shows preferences that settings.json or another part of the app

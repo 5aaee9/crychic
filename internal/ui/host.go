@@ -526,7 +526,11 @@ func (a *App) setInterfaceScale(pct int) {
 }
 
 func (a *App) applyInterfaceScale(pct, groupGap int) {
-	setUIScale(pct)
+	if a.effectiveUIScale != nil {
+		setEffectiveUIScale(a.effectiveUIScale.GetUntracked())
+	} else {
+		setUIScale(pct)
+	}
 	_ = groupGap
 }
 

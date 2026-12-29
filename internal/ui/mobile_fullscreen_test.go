@@ -105,8 +105,8 @@ func TestMobileFullScreenDialogLayout(t *testing.T) {
 			env:    core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US"},
 			width:  500,
 			height: 844,
-			wantW:  420,
-			wantX:  40,
+			wantW:  448,
+			wantX:  26,
 		},
 		{
 			name:   "half tablet stays centered",
@@ -178,8 +178,10 @@ func TestMobileFullScreenDialogRespectsSafeAreaKeyboardAndRotation(t *testing.T)
 
 			app.Resize(844, 390)
 			frame := app.Find("role:dialog >> role:dialog").WindowFrame()
-			if frame.Size.Width != 420 || frame.Origin.X != 212 {
-				t.Fatalf("rotated half-mode dialog frame = %+v, want centered card width 420 at x 212", frame)
+			wantW := uiPt(420)
+			wantX := (844 - wantW) / 2
+			if !near(frame.Size.Width, wantW) || !near(frame.Origin.X, wantX) {
+				t.Fatalf("rotated half-mode dialog frame = %+v, want centered card width %v at x %v", frame, wantW, wantX)
 			}
 			if !app.Find(nameInput).Focused || app.Find(nameInput).Text != "Draft" {
 				t.Fatalf("input after rotation: focused=%v text=%q", app.Find(nameInput).Focused, app.Find(nameInput).Text)

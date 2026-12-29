@@ -106,14 +106,97 @@ func TestInterfaceScaleKeepsDraftAndNarrowsLayout(t *testing.T) {
 	}
 }
 
-func TestAndroidBaseInterfaceScale(t *testing.T) {
+func TestMobileBaseInterfaceScale(t *testing.T) {
+	cases := []struct {
+		name   string
+		os     core.OS
+		idiom  core.Idiom
+		window core.Size
+		bar    core.Points
+		pct    int
+		want   float32
+	}{
+		{"ios phone standard", core.OSIOS, core.IdiomPhone, core.Size{Width: 393, Height: 852}, 0, 100, 1.1},
+		{"ios phone landscape", core.OSIOS, core.IdiomPhone, core.Size{Width: 852, Height: 393}, 0, 100, 1.1},
+		{"android phone standard", core.OSAndroid, core.IdiomPhone, core.Size{Width: 412, Height: 915}, 0, 100, 1.1},
+		{"ios phone display zoom", core.OSIOS, core.IdiomPhone, core.Size{Width: 320, Height: 693}, 0, 100, 1.0},
+		{"android phone narrow", core.OSAndroid, core.IdiomPhone, core.Size{Width: 320, Height: 700}, 0, 100, 1.0},
+		{"phone ramp 328", core.OSIOS, core.IdiomPhone, core.Size{Width: 328, Height: 700}, 0, 100, 1.02},
+		{"phone ramp 340", core.OSAndroid, core.IdiomPhone, core.Size{Width: 340, Height: 700}, 0, 100, 1.06},
+		{"phone ramp 352", core.OSIOS, core.IdiomPhone, core.Size{Width: 352, Height: 700}, 0, 100, 1.08},
+		{"phone ramp 360", core.OSIOS, core.IdiomPhone, core.Size{Width: 360, Height: 780}, 0, 100, 1.1},
+		{"ipad tablet", core.OSIOS, core.IdiomTablet, core.Size{Width: 820, Height: 1180}, 0, 100, 1.0},
+		{"android tablet", core.OSAndroid, core.IdiomTablet, core.Size{Width: 800, Height: 1280}, 0, 100, 1.0},
+		{"foldable folded with vertical bar", core.OSIOS, core.IdiomPhone, core.Size{Width: 466, Height: 678}, 84, 100, 1.1},
+		{"foldable narrow with vertical bar", core.OSIOS, core.IdiomPhone, core.Size{Width: 404, Height: 678}, 84, 100, 1.0},
+		{"foldable unfolded", core.OSIOS, core.IdiomPhone, core.Size{Width: 951, Height: 669}, 84, 100, 1.0},
+		{"desktop linux", core.OSLinux, core.IdiomDesktop, core.Size{Width: 390, Height: 844}, 0, 100, 1.0},
+		{"ios phone 120pct", core.OSIOS, core.IdiomPhone, core.Size{Width: 393, Height: 852}, 0, 120, 1.1 * 1.2},
+		{"android phone 120pct", core.OSAndroid, core.IdiomPhone, core.Size{Width: 412, Height: 915}, 0, 120, 1.1 * 1.2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := uiScaleForEnv(tc.os, tc.idiom, tc.window, tc.bar, tc.pct); got != tc.want {
+				t.Fatalf("uiScaleForEnv = %v, want %v", got, tc.want)
+			}
+		})
+	}
+
 	if got := uiScaleForOS("android", 100); got != 1.1 {
 		t.Fatalf("android 100%% = %v, want 1.1", got)
+	}
+	if got := uiScaleForOS("ios", 100); got != 1.1 {
+		t.Fatalf("ios 100%% = %v, want 1.1", got)
 	}
 	if got := uiScaleForOS("android", 120); got != 1.1*1.2 {
 		t.Fatalf("android 120%% = %v, want %v", got, float32(1.1*1.2))
 	}
 	if got := uiScaleForOS("linux", 100); got != 1 {
 		t.Fatalf("linux 100%% = %v, want 1", got)
+	}
+}
+
+func TestMobileAdaptiveScaleInRoot(t *testing.T) {
+	resetUIScale(t)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	env := core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US"}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(393, 852), nsgotest.Environment(env))
+	app.Settle()
+
+	if got := uiScale(); got != 1.1 {
+		t.Fatalf("ios phone 393x852 scale = %v, want 1.1", got)
+	}
+	if got := a.effectiveUIScale.GetUntracked(); got != 1.1 {
+		t.Fatalf("effectiveUIScale = %v, want 1.1", got)
+	}
+
+	// Rotation keeps the same short edge and scale.
+	app.Resize(852, 393)
+	app.Settle()
+	if got := uiScale(); got != 1.1 {
+		t.Fatalf("ios phone landscape 852x393 scale = %v, want 1.1", got)
+	}
+
+	// Display Zoom / compact phone drops base scale back to 1.0.
+	app.Resize(320, 693)
+	app.Settle()
+	if got := uiScale(); got != 1.0 {
+		t.Fatalf("ios phone display zoom 320x693 scale = %v, want 1.0", got)
+	}
+
+	// Tablet-sized unfolded state drops base scale to 1.0.
+	app.Resize(951, 669)
+	app.Settle()
+	if got := uiScale(); got != 1.0 {
+		t.Fatalf("ios phone unfolded 951x669 scale = %v, want 1.0", got)
+	}
+
+	// Tablet idiom stays at 1.0 regardless of size.
+	env.Idiom = core.IdiomTablet
+	app.SetEnvironment(env)
+	app.Resize(393, 852)
+	app.Settle()
+	if got := uiScale(); got != 1.0 {
+		t.Fatalf("ios tablet scale = %v, want 1.0", got)
 	}
 }

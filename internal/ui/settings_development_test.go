@@ -155,7 +155,7 @@ func TestDeveloperSimulationControls(t *testing.T) {
 func TestSimulationBannerClearsSafeArea(t *testing.T) {
 	t.Cleanup(func() { netfault.Set(netfault.Config{}) })
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844))
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSAndroid}))
 	app.Post(func() { a.setNetFault(netfault.Config{Connection: netfault.ConnectionSlow}) })
 	app.Settle()
 	top := func() core.Points { return app.Find("text:Simulating network faults").WindowFrame().Origin.Y }
