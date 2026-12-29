@@ -38,7 +38,12 @@ type imagePackPendingKey struct {
 }
 
 func (s *settingsState) discoveredPackBusy(pack matrix.ImagePackSubscription) bool {
-	return s.app.imagePackSubscriptionsPending.Get(imagePackPendingKey{s.app.matrix, pack.RoomID, pack.StateKey})
+	return s.app.imagePackSubscriptionBusy(pack)
+}
+
+func (a *App) imagePackSubscriptionBusy(pack matrix.ImagePackSubscription) bool {
+	pending := a.imagePackSubscriptionsPending
+	return pending != nil && pending.Get(imagePackPendingKey{a.matrix, pack.RoomID, pack.StateKey})
 }
 
 type imagePackPreviewTarget struct {
@@ -55,29 +60,49 @@ func (s *settingsState) showPackPreview() bool {
 	return s.activeSection() == "stickers" && s.previewPack.Get() != nil
 }
 
-func (s *settingsState) personalStickers() []state.CustomEmoji {
-	s.app.observeService()
-	return s.app.matrix.PersonalImages(context.Background())
-}
-
 type imagePackSource struct {
 	service  *matrix.Service
 	revision uint64
 }
 
-func (s *settingsState) imagePackSource(cx *core.Scope) func() imagePackSource {
-	current := core.NewMemo(cx, func() imagePackSource {
-		s.app.observeService()
-		return imagePackSource{s.app.matrix, s.app.matrix.ImagePackDiscoveryRevision()}
+func (a *App) imagePackSource() imagePackSource {
+	a.observeService()
+	if a.matrix == nil {
+		return imagePackSource{}
+	}
+	return imagePackSource{a.matrix, a.matrix.ImagePackDiscoveryRevision()}
+}
+
+func imagePackList[T comparable](cx *core.Scope, source func() imagePackSource, load func(*matrix.Service, context.Context) []T) func() []T {
+	key := core.NewMemo(cx, source)
+	type result struct {
+		service *matrix.Service
+		items   []T
+	}
+	list := core.NewResource(cx, func() (imagePackSource, bool) {
+		k := key.Get()
+		return k, k.service != nil
+	}, func(ctx context.Context, k imagePackSource, _ core.ResourceInfo) (result, error) {
+		return result{k.service, load(k.service, ctx)}, nil
 	})
-	return current.Get
+	return core.NewMemoFunc(cx, func() []T {
+		r, ok := list.Get()
+		if !ok || r.service != key.Get().service {
+			return nil
+		}
+		return r.items
+	}, slices.Equal).Get
+}
+
+func (a *App) personalImageSource() imagePackSource {
+	// Personal account data can change without a room pack discovery revision.
+	if a.serviceRev == nil {
+		return a.imagePackSource()
+	}
+	return imagePackSource{a.matrix, a.serviceRev.Get()}
 }
 
 func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
-	source := s.imagePackSource(cx)
-	subs := core.NewMemoFunc(cx, func() []matrix.ImagePackSubscription {
-		return source().service.ImagePackSubscriptions(context.Background())
-	}, slices.Equal)
 	tab := s.stickersTab
 	return core.View{
 		Style: core.Style{
@@ -110,11 +135,12 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 			core.Show{
 				When: func() bool { return tab.Get() == "subscribed" },
 				Then: func(cx *core.Scope) core.Node {
+					subs := imagePackList(cx, s.app.imagePackSource, (*matrix.Service).ImagePackSubscriptions)
 					return core.Scroll{
 						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 						Children: []core.Node{
 							core.Dynamic(func(cx *core.Scope) core.Node {
-								packs := subs.Get()
+								packs := subs()
 								if len(packs) == 0 {
 									return s.app.adwStatusPageFunc(cx, lucide.Sticker, func() string { return locales.StickerSubscriptionsEmpty(cx) }, func() string { return locales.StickerSubscriptionsHint(cx) })
 								}
@@ -158,19 +184,9 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 								cx,
 								"personal-sticker-list",
 								func() string { return locales.ImagePackPersonalEmpty(cx) },
-								s.personalStickers,
+								imagePackList(cx, s.app.personalImageSource, (*matrix.Service).PersonalImages),
 								func(item state.CustomEmoji, done func(error)) {
-									service := s.app.matrix
-									if service == nil {
-										done(mxerr.ErrClientUnavailable)
-										return
-									}
-									go func() {
-										ctx, cancel := context.WithTimeout(context.Background(), imagePackActionTimeout)
-										defer cancel()
-										err := service.RemovePersonalImage(ctx, item.Shortcode)
-										cx.Post(func() { done(err) })
-									}()
+									s.app.removePersonalImage(cx, item.Shortcode, done)
 								},
 							),
 						},
@@ -179,6 +195,29 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 			},
 		},
 	}
+}
+
+func (a *App) removePersonalImage(cx *core.Scope, code string, done func(error)) {
+	if done == nil || cx == nil || cx.Disposed() {
+		return
+	}
+	svc := a.matrix
+	if svc == nil {
+		done(mxerr.ErrClientUnavailable)
+		return
+	}
+	a.runMatrixOp(cx, matrixOp{
+		Timeout: imagePackActionTimeout,
+		Work: func(ctx context.Context, svc *matrix.Service) error {
+			return svc.RemovePersonalImage(ctx, code)
+		},
+		Finally: func() {
+			if a.matrix != svc {
+				done(nil)
+			}
+		},
+		OnDone: done,
+	})
 }
 
 func stagePickedImageFile(file core.File) (string, func(), error) {
@@ -295,10 +334,7 @@ func filterDiscoveredPacks(packs []matrix.DiscoverableImagePack, query string) [
 func (s *settingsState) discoverPacksPage(cx *core.Scope) core.Node {
 	a := s.app
 	query := s.stickersQuery
-	current := s.imagePackSource(cx)
-	packs := core.NewMemoFunc(cx, func() []matrix.DiscoverableImagePack {
-		return current().service.DiscoverImagePacks(context.Background())
-	}, slices.Equal)
+	packs := imagePackList(cx, a.imagePackSource, (*matrix.Service).DiscoverImagePacks)
 	return core.View{
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Gap: uiPt(10)},
 		Children: []core.Node{
@@ -308,7 +344,7 @@ func (s *settingsState) discoverPacksPage(cx *core.Scope) core.Node {
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
-						all := packs.Get()
+						all := packs()
 						if len(all) == 0 {
 							return a.adwStatusPageFunc(cx, lucide.Sticker, func() string { return locales.ImagePackDiscoveryEmpty(cx) }, func() string { return locales.ImagePackDiscoveryEmptyHint(cx) })
 						}
@@ -330,7 +366,7 @@ func (s *settingsState) discoverPacksPage(cx *core.Scope) core.Node {
 									}
 									return locales.DetailsPackLoad(cx)
 								}, adwButtonRegular, func() bool { return pack.Watched }, busy, func() {
-									s.subscribeDiscoveredPack(p)
+									a.setImagePackSubscription(p, true, nil)
 								}),
 								func() { s.previewPack.Set(&p) },
 							))
@@ -343,34 +379,47 @@ func (s *settingsState) discoverPacksPage(cx *core.Scope) core.Node {
 	}
 }
 
-func (s *settingsState) subscribeDiscoveredPack(pack matrix.ImagePackSubscription) {
-	a := s.app
-	service := a.matrix
-	key := imagePackPendingKey{service, pack.RoomID, pack.StateKey}
-	if service == nil || a.imagePackSubscriptionsPending.Get(key) || service.IsImagePackWatched(context.Background(), pack.RoomID, pack.StateKey) {
+func (a *App) setImagePackSubscription(pack matrix.ImagePackSubscription, watched bool, onOK func()) {
+	key := imagePackPendingKey{a.matrix, pack.RoomID, pack.StateKey}
+	pending := a.imagePackSubscriptionsPending
+	if key.service == nil || pending == nil || pending.GetUntracked(key) {
 		return
 	}
-	a.imagePackSubscriptionsPending.Set(key, true)
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), imagePackActionTimeout)
-		defer cancel()
-		err := service.SubscribeToDiscoveredPack(ctx, pack.RoomID, pack.StateKey)
-		a.postToRoot(func(cx *core.Scope) {
-			a.imagePackSubscriptionsPending.Set(key, false)
-			if a.matrix != service {
+	root := a.chatRootScope()
+	if runMatrixOpResult(a, root, matrixOpResult[bool]{
+		Timeout: imagePackActionTimeout,
+		Work: func(ctx context.Context, svc *matrix.Service) (bool, error) {
+			if !watched {
+				return true, svc.SetRoomPackWatched(ctx, pack.RoomID, pack.StateKey, false)
+			}
+			if svc.IsImagePackWatched(ctx, pack.RoomID, pack.StateKey) {
+				return false, nil
+			}
+			return true, svc.SubscribeToDiscoveredPack(ctx, pack.RoomID, pack.StateKey)
+		},
+		Finally:  func() { pending.Set(key, false) },
+		ErrToast: func(_ *core.Scope, reason string) string { return reason },
+		OnOK: func(changed bool) {
+			if !changed {
 				return
 			}
-			if err != nil {
-				a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
-				return
+			if watched {
+				a.showToast(locales.DetailsPackLoadedToast(root, pack.Name))
+			} else {
+				a.setStickerPackHidden(pack.RoomID, pack.StateKey, false)
+				a.showToast(locales.DetailsPackUnloadedToast(root, pack.Name))
 			}
-			a.showToast(locales.DetailsPackLoadedToast(cx, pack.Name))
-		})
-	}()
+			if onOK != nil {
+				onOK()
+			}
+		},
+	}) {
+		pending.Set(key, true)
+	}
 }
 
 func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscription, onOpen func()) core.Node {
-	busy := core.NewSignal(cx, false)
+	busy := func() bool { return a.imagePackSubscriptionBusy(pack) }
 	hidden := func() bool {
 		if a.accountSnapshot == nil {
 			return false
@@ -378,30 +427,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		return isStickerPackHidden(a.accountSnapshot.Get().HiddenStickerPacks, pack.RoomID, pack.StateKey)
 	}
 	thumb := a.imagePackRowThumb(cx, pack)
-	unsubscribe := func() {
-		service := a.matrix
-		if service == nil || busy.Get() {
-			return
-		}
-		busy.Set(true)
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), imagePackActionTimeout)
-			defer cancel()
-			err := service.SetRoomPackWatched(ctx, pack.RoomID, pack.StateKey, false)
-			a.postToRoot(func(cx *core.Scope) {
-				if a.matrix != service {
-					return
-				}
-				busy.Set(false)
-				if err != nil {
-					a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
-					return
-				}
-				a.setStickerPackHidden(pack.RoomID, pack.StateKey, false)
-				a.showToast(locales.DetailsPackUnloadedToast(cx, pack.Name))
-			})
-		}()
-	}
+	unsubscribe := func() { a.setImagePackSubscription(pack, false, nil) }
 	visLabel := func() string {
 		if hidden() {
 			return locales.ImagePackShow(cx)
@@ -412,7 +438,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		LabelFunc: visLabel,
 		Tooltip:   a.tooltipFunc(visLabel),
 		Role:      core.RoleButton,
-		Disabled:  busy.Get,
+		Disabled:  busy,
 		OnPress:   func(core.PressEvent) { a.setStickerPackHidden(pack.RoomID, pack.StateKey, !hidden()) },
 		Style: core.Style{
 			Width:          core.Pt(uiPt(32)),
@@ -443,7 +469,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 			},
 		},
 	}
-	unsubBtn := a.adwCompactButtonBusy(cx, func() string { return locales.DetailsPackUnload(cx) }, adwButtonDestructive, nil, busy.Get, unsubscribe)
+	unsubBtn := a.adwCompactButtonBusy(cx, func() string { return locales.DetailsPackUnload(cx) }, adwButtonDestructive, nil, busy, unsubscribe)
 	subtitle := func() string {
 		if !pack.Available {
 			return locales.StickerSubscriptionUnavailable(cx, pack.RoomName)
@@ -456,7 +482,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 	var onPress func()
 	if pack.Available && onOpen != nil {
 		onPress = func() {
-			if !busy.Get() {
+			if !busy() {
 				onOpen()
 			}
 		}
@@ -474,18 +500,55 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 	)
 }
 
+type imagePackPreview struct {
+	key     imagePackPendingKey
+	items   []state.CustomEmoji
+	watched bool
+}
+
+func (a *App) imagePackPreview(cx *core.Scope, current func() imagePackPreviewTarget, checkWatched bool) func() imagePackPreview {
+	type source struct {
+		key      imagePackPendingKey
+		revision uint64
+	}
+	key := core.NewMemo(cx, func() source {
+		packs, target := a.imagePackSource(), current()
+		return source{imagePackPendingKey{packs.service, target.roomID, target.stateKey}, packs.revision}
+	})
+	preview := core.NewResource(cx, func() (source, bool) {
+		s := key.Get()
+		return s, s.key.service != nil && s.key.roomID != ""
+	}, func(ctx context.Context, s source, _ core.ResourceInfo) (imagePackPreview, error) {
+		k := s.key
+		return imagePackPreview{
+			key:     k,
+			items:   k.service.GetRoomImagePackItems(ctx, k.roomID, k.stateKey),
+			watched: checkWatched && k.service.IsImagePackWatched(ctx, k.roomID, k.stateKey),
+		}, nil
+	})
+	return func() imagePackPreview {
+		p, ok := preview.Get()
+		if !ok || p.key != key.Get().key {
+			return imagePackPreview{}
+		}
+		return p
+	}
+}
+
 func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 	a := s.app
-	busy := core.NewSignal(cx, false)
 	current := func() *matrix.ImagePackSubscription { return s.previewPack.Get() }
-	source := s.imagePackSource(cx)
-	watched := core.NewMemoFunc(cx, func() bool {
+	busy := func() bool {
 		p := current()
-		if p == nil {
-			return false
+		return p != nil && s.discoveredPackBusy(*p)
+	}
+	preview := a.imagePackPreview(cx, func() imagePackPreviewTarget {
+		if p := current(); p != nil {
+			return imagePackPreviewTarget{roomID: p.RoomID, stateKey: p.StateKey}
 		}
-		return source().service.IsImagePackWatched(context.Background(), p.RoomID, p.StateKey)
-	}, func(a, b bool) bool { return a == b })
+		return imagePackPreviewTarget{}
+	}, true)
+	watched := core.NewMemo(cx, func() bool { return preview().watched })
 	hidden := func() bool {
 		p := current()
 		if p == nil {
@@ -496,38 +559,14 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 		}
 		return isStickerPackHidden(a.accountSnapshot.Get().HiddenStickerPacks, p.RoomID, p.StateKey)
 	}
-	readItems := func() []state.CustomEmoji {
-		a.observeService()
-		p := current()
-		if p == nil || a.matrix == nil {
-			return nil
-		}
-		return a.matrix.GetRoomImagePackItems(context.Background(), p.RoomID, p.StateKey)
-	}
 	unsubscribe := func() {
-		p, service := current(), a.matrix
-		if p == nil || service == nil || busy.Get() {
-			return
-		}
-		busy.Set(true)
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), imagePackActionTimeout)
-			defer cancel()
-			err := service.SetRoomPackWatched(ctx, p.RoomID, p.StateKey, false)
-			a.postToRoot(func(cx *core.Scope) {
-				if a.matrix != service {
-					return
+		if p := current(); p != nil {
+			a.setImagePackSubscription(*p, false, func() {
+				if !cx.Disposed() && s.previewPack.GetUntracked() == p {
+					s.previewPack.Set(nil)
 				}
-				busy.Set(false)
-				if err != nil {
-					a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
-					return
-				}
-				a.setStickerPackHidden(p.RoomID, p.StateKey, false)
-				a.showToast(locales.DetailsPackUnloadedToast(cx, p.Name))
-				s.previewPack.Set(nil)
 			})
-		}()
+		}
 	}
 	return core.View{
 		Style: core.Style{
@@ -590,15 +629,12 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 						},
 						core.Show{When: watched.Get,
 							Then: func(cx *core.Scope) core.Node {
-								return a.adwCompactButtonBusy(cx, func() string { return locales.DetailsPackUnload(cx) }, adwButtonDestructive, nil, busy.Get, unsubscribe)
+								return a.adwCompactButtonBusy(cx, func() string { return locales.DetailsPackUnload(cx) }, adwButtonDestructive, nil, busy, unsubscribe)
 							},
 							Else: func(cx *core.Scope) core.Node {
-								return a.adwCompactButtonBusy(cx, func() string { return locales.DetailsPackLoad(cx) }, adwButtonRegular, nil, func() bool {
-									p := current()
-									return busy.Get() || (p != nil && s.discoveredPackBusy(*p))
-								}, func() {
-									if p := current(); p != nil && !busy.Get() {
-										s.subscribeDiscoveredPack(*p)
+								return a.adwCompactButtonBusy(cx, func() string { return locales.DetailsPackLoad(cx) }, adwButtonRegular, func() bool { return preview().key.service == nil }, busy, func() {
+									if p := current(); p != nil {
+										a.setImagePackSubscription(*p, true, nil)
 									}
 								})
 							},
@@ -610,7 +646,7 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 				cx,
 				"pack-preview-list",
 				func() string { return locales.ImagePackEmpty(cx) },
-				readItems,
+				func() []state.CustomEmoji { return preview().items },
 				nil,
 			),
 		},
@@ -619,14 +655,7 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 
 func (a *App) openImagePackPreviewDialog(initial imagePackPreviewTarget) {
 	presentPopup(a, "image-pack-preview", initial, func(cx *core.Scope, current func() imagePackPreviewTarget, _ func()) adwPopupSpec {
-		readItems := func() []state.CustomEmoji {
-			a.observeService()
-			t := current()
-			if a.matrix == nil {
-				return nil
-			}
-			return a.matrix.GetRoomImagePackItems(context.Background(), t.roomID, t.stateKey)
-		}
+		preview := a.imagePackPreview(cx, current, false)
 		return adwPopupSpec{
 			TitleFunc: func() string {
 				if t := current(); t.name != "" {
@@ -645,7 +674,7 @@ func (a *App) openImagePackPreviewDialog(initial imagePackPreviewTarget) {
 							cx,
 							"room-pack-preview-list",
 							func() string { return locales.ImagePackEmpty(cx) },
-							readItems,
+							func() []state.CustomEmoji { return preview().items },
 							nil,
 						),
 					},

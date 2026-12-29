@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"strings"
@@ -38,12 +39,17 @@ func (a *App) threePIDBackend() threePIDBackend {
 	if a.matrix == nil {
 		return nil
 	}
-	return a.matrix.Identity()
+	backend := a.matrix.Identity()
+	if backend == nil {
+		return nil
+	}
+	return backend
 }
 
 // threePIDState is the account's email addresses and phone numbers and the
 // dialogs that change them.
 type threePIDState struct {
+	settingsCx *core.Scope
 	// list is nil until loaded; read it through App.threePIDs, which drops a
 	// list loaded for another account.
 	list    *core.Signal[*threePIDList]
@@ -81,6 +87,26 @@ func newThreePIDState(cx *core.Scope) threePIDState {
 	}
 }
 
+// Add and remove dialogs dismiss before refreshing the shared list. Keep reads
+// on the settings scope so closing a child dialog doesn't drop the result.
+func (st *threePIDState) bindSettings(cx *core.Scope) {
+	st.settingsCx = cx
+	cx.Cleanup(func() {
+		if st.settingsCx != cx {
+			return
+		}
+		st.settingsCx = nil
+		if st.loading.GetUntracked() {
+			st.loading.Set(false)
+			st.list.Set(nil)
+		}
+		if st.discoveryLoading.GetUntracked() {
+			st.discoveryLoading.Set(false)
+			st.discoveryTried.Set("")
+		}
+	})
+}
+
 // threePIDs returns the signed-in account's addresses, or nil until loaded.
 func (a *App) threePIDs() []identity.ThreePID {
 	a.observeAccountState()
@@ -100,24 +126,30 @@ func (a *App) threePIDsLoaded() bool {
 func (a *App) refreshThreePIDs(cx *core.Scope) {
 	st := a.threePID
 	backend := a.threePIDBackend()
-	if st.loading.GetUntracked() || backend == nil {
+	if backend == nil || cx == nil || cx.Disposed() {
 		return
 	}
+	cx = cmp.Or(st.settingsCx, cx)
 	userID := a.ownUserID()
-	st.loading.Set(true)
-	st.err.Set("")
-	go func() {
-		items, err := backend.ThreePIDs(context.Background())
-		cx.Post(func() {
-			st.loading.Set(false)
+	if runScopedOpResult(cx, scopedOpResultOptions[[]identity.ThreePID]{
+		Busy:            st.loading,
+		CancelOnDispose: true,
+		Guard:           a.sameMatrix(a.matrix),
+		Work:            backend.ThreePIDs,
+		OnDone: func(items []identity.ThreePID, err error) {
+			if a.ownUserID() != userID {
+				return
+			}
 			if err != nil {
 				st.err.Set(a.inlineMatrixError(locales.For(cx), err))
 				return
 			}
 			st.list.Set(&threePIDList{userID: userID, items: items})
 			st.discoveryTried.Set("")
-		})
-	}()
+		},
+	}) {
+		st.err.Set("")
+	}
 }
 
 func (a *App) threePIDDiscovery() *threePIDDiscovery {
@@ -155,24 +187,25 @@ func (a *App) setThreePIDDiscoveryBound(p identity.ThreePID, bound bool) {
 func (a *App) refreshThreePIDDiscovery(cx *core.Scope) {
 	st := a.threePID
 	backend := a.identityDiscoveryBackend()
-	if st.discoveryLoading.GetUntracked() || backend == nil || !a.hasIdentityServerConfigured() {
+	if backend == nil || cx == nil || cx.Disposed() || !a.hasIdentityServerConfigured() {
 		return
 	}
 	items := a.threePIDs()
 	if len(items) == 0 {
 		return
 	}
+	cx = cmp.Or(st.settingsCx, cx)
 	uid := a.ownUserID()
 	serverURL := a.identityServerConfig().BaseURL
-	key := string(uid) + "|" + serverURL
-	st.discoveryTried.Set(key)
-	st.discoveryLoading.Set(true)
-	st.discoveryErr.Set("")
 	locale := i18n.Language(cx)
-	go func() {
-		mappings, err := backend.LookupThreePIDs(context.Background(), items, locale)
-		cx.Post(func() {
-			st.discoveryLoading.Set(false)
+	if runScopedOpResult(cx, scopedOpResultOptions[map[identity.ThreePID]id.UserID]{
+		Busy:            st.discoveryLoading,
+		CancelOnDispose: true,
+		Guard:           a.sameMatrix(a.matrix),
+		Work: func(ctx context.Context) (map[identity.ThreePID]id.UserID, error) {
+			return backend.LookupThreePIDs(ctx, items, locale)
+		},
+		OnDone: func(mappings map[identity.ThreePID]id.UserID, err error) {
 			if a.ownUserID() != uid || a.identityServerConfig().BaseURL != serverURL {
 				return
 			}
@@ -186,29 +219,44 @@ func (a *App) refreshThreePIDDiscovery(cx *core.Scope) {
 				bound[p] = mappings[p] == uid
 			}
 			st.discovery.Set(&threePIDDiscovery{userID: uid, serverURL: serverURL, bound: bound})
-		})
-	}()
+		},
+	}) {
+		st.discoveryTried.Set(string(uid) + "|" + serverURL)
+		st.discoveryErr.Set("")
+	}
 }
 
 func (a *App) unbindThreePID(cx *core.Scope, p identity.ThreePID) {
 	st := a.threePID
 	backend := a.identityDiscoveryBackend()
-	if backend == nil || st.discoveryBusy.GetUntracked() != (identity.ThreePID{}) {
+	if backend == nil || cx == nil || cx.Disposed() || st.discoveryBusy.GetUntracked() != (identity.ThreePID{}) {
 		return
 	}
-	st.discoveryBusy.Set(p)
-	go func() {
-		err := backend.UnbindThreePID(context.Background(), p)
-		cx.Post(func() {
-			st.discoveryBusy.Set(identity.ThreePID{})
+	uid := a.ownUserID()
+	serverURL := a.identityServerConfig().BaseURL
+	if a.runRootOp(scopedOpOptions{
+		Guard:   a.sameMatrix(a.matrix),
+		Finally: func() { st.discoveryBusy.Set(identity.ThreePID{}) },
+		Work:    func(ctx context.Context) error { return backend.UnbindThreePID(ctx, p) },
+		OnDone: func(err error) {
+			if a.ownUserID() != uid || a.identityServerConfig().BaseURL != serverURL {
+				return
+			}
+			if err == nil {
+				a.setThreePIDDiscoveryBound(p, false)
+			}
+			if cx.Disposed() {
+				return
+			}
 			if err != nil {
 				a.showErrorToast(err, locales.AccountDiscoveryUnbindFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
-			a.setThreePIDDiscoveryBound(p, false)
 			a.showToast(locales.AccountDiscoveryUnbound(cx, threePIDDisplay(p)))
-		})
-	}()
+		},
+	}) {
+		st.discoveryBusy.Set(p)
+	}
 }
 
 // canChangeThreePIDs reports whether addresses can be added and removed:
@@ -243,7 +291,7 @@ func (a *App) threePIDGroups(cx *core.Scope) core.Node {
 			return
 		}
 		key := string(a.ownUserID()) + "|" + a.identityServerConfig().BaseURL
-		if a.threePID.discoveryTried.Get() != key {
+		if a.threePID.discoveryTried.Get() != key && !a.threePID.discoveryLoading.Get() {
 			cx.Untrack(func() { a.refreshThreePIDDiscovery(cx) })
 		}
 	})

@@ -160,6 +160,36 @@ func TestRoomPreviewOlderRetryKeepsMessages(t *testing.T) {
 	app.Find("id:chat-timeline-scroll >> text:Recent message")
 }
 
+func TestSpaceMembershipFollowsDetailsTarget(t *testing.T) {
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	started := make(chan context.Context, 1)
+	a.roomSummaryFn = func(ctx context.Context, _ string, _ []string) (*state.SpaceChildRoom, error) {
+		started <- ctx
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	open := func(rid id.RoomID) context.Context {
+		t.Helper()
+		a.openUnjoinedRoom(a.rootCx, state.SpaceChildRoom{ID: rid, IsSpace: true, JoinRule: event.JoinRuleKnock})
+		waitUntil(t, app, "space membership request", func() bool { return len(started) > 0 })
+		ctx := <-started
+		if err := ctx.Err(); err != nil {
+			t.Fatalf("request for %s ended while details were open: %v", rid, err)
+		}
+		return ctx
+	}
+	first := open("!first:example.org")
+	second := open("!second:example.org")
+	if !errors.Is(first.Err(), context.Canceled) {
+		t.Fatal("membership request survived switching spaces")
+	}
+	a.detailsRoom.Set("")
+	app.Advance(0)
+	if !errors.Is(second.Err(), context.Canceled) {
+		t.Fatal("membership request survived closing details")
+	}
+}
+
 func TestRoomPreviewCancelsLookupOnNavigation(t *testing.T) {
 	a, app := newMutualRoomsUITestApp(t, "en-US")
 	canceled := make(chan struct{})

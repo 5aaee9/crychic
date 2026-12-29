@@ -42,19 +42,15 @@ func (a *App) retryFailedMessage(m *state.Message) {
 		return
 	}
 	end := a.beginMessageOp(op)
-	svc := a.matrix
-	go func() {
-		err := svc.ResendMessage(context.Background(), roomID, txnID)
-		a.postToRoot(func(rootCx *core.Scope) {
-			end()
-			if svc != a.matrix {
-				return
-			}
-			if err != nil {
-				a.showErrorToast(err, locales.MsgRetryFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
-			}
-		})
-	}()
+	if !a.runMatrixOp(a.chatRootScope(), matrixOp{
+		Finally: end,
+		Work: func(ctx context.Context, svc *matrix.Service) error {
+			return svc.ResendMessage(ctx, roomID, txnID)
+		},
+		ErrToast: locales.MsgRetryFailed,
+	}) {
+		end()
+	}
 }
 
 func (a *App) rerequestKeyMenuEntry(msgAt func() *state.Message) messageMenuEntry {
@@ -66,7 +62,17 @@ func (a *App) rerequestKeyMenuEntry(msgAt func() *state.Message) messageMenuEntr
 }
 
 func (a *App) rerequestMessageKey(m *state.Message) {
-	if !canRerequestKey(m) || (a.matrix == nil && a.rerequestSessionFn == nil) {
+	if !canRerequestKey(m) {
+		return
+	}
+	svc := a.matrix
+	request := a.rerequestSessionFn
+	if request == nil && svc != nil {
+		if trust := svc.Trust(); trust != nil {
+			request = trust.RerequestSession
+		}
+	}
+	if request == nil {
 		return
 	}
 	roomID, sessionID, sender := m.RoomID, m.MegolmSessionID, m.Sender
@@ -74,22 +80,24 @@ func (a *App) rerequestMessageKey(m *state.Message) {
 	if a.messageOpRunning(op) {
 		return
 	}
+	rootCx := a.chatRootScope()
 	end := a.beginMessageOp(op)
-	svc := a.matrix
-	go func() {
-		err := a.rerequestSession(context.Background(), svc, roomID, sessionID, sender)
-		a.postToRoot(func(rootCx *core.Scope) {
-			end()
-			if svc != a.matrix {
-				return
-			}
+	if !runScopedOp(rootCx, scopedOpOptions{
+		Finally: end,
+		Guard:   a.sameMatrix(svc),
+		Work: func(ctx context.Context) error {
+			return request(ctx, roomID, sessionID, sender)
+		},
+		OnDone: func(err error) {
 			if err != nil {
 				a.showErrorToast(err, locales.MsgRerequestKeyFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 				return
 			}
 			a.showToast(locales.MsgKeyRerequested(rootCx))
-		})
-	}()
+		},
+	}) {
+		end()
+	}
 }
 
 func canCancelSending(m *state.Message) bool {
@@ -97,21 +105,16 @@ func canCancelSending(m *state.Message) bool {
 }
 
 func (a *App) cancelSending(m *state.Message) {
-	if !canCancelSending(m) || a.matrix == nil {
+	if !canCancelSending(m) {
 		return
 	}
 	txnID := m.TransactionID
-	svc := a.matrix
-	go func() {
-		if err := svc.CancelSending(context.Background(), txnID); err != nil {
-			a.postToRoot(func(rootCx *core.Scope) {
-				if svc != a.matrix {
-					return
-				}
-				a.showErrorToast(err, locales.MsgCancelFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
-			})
-		}
-	}()
+	a.runMatrixOp(a.chatRootScope(), matrixOp{
+		Work: func(ctx context.Context, svc *matrix.Service) error {
+			return svc.CancelSending(ctx, txnID)
+		},
+		ErrToast: locales.MsgCancelFailed,
+	})
 }
 
 func (a *App) linkMenuEntry(link func() string) messageMenuEntry {
@@ -469,22 +472,20 @@ func (a *App) stickerPackMenuEntry(msgAt func() *state.Message, details func() m
 			When: func() bool { return hasPack() && !details().Subscribed },
 			OnSelect: func(cx *core.Scope) {
 				d := details()
-				if d.SourcePack == nil || d.SourcePack.RoomID == "" || a.matrix == nil {
+				if d.SourcePack == nil || d.SourcePack.RoomID == "" {
 					return
 				}
 				ref := *d.SourcePack
-				a.showToast(locales.MsgAddingStickerPack(cx))
-				svc := a.matrix
-				go func() {
-					err := svc.SubscribeToRoomPack(context.Background(), ref)
-					cx.Post(func() {
-						if err != nil {
-							a.showErrorToast(err, locales.ReactionAddPackFailed(cx, formatMatrixError(locales.For(cx), err)))
-							return
-						}
-						a.showToast(locales.MsgAddedStickerPack(cx))
-					})
-				}()
+				rootCx := a.chatRootScope()
+				if a.runMatrixOp(rootCx, matrixOp{
+					Work: func(ctx context.Context, svc *matrix.Service) error {
+						return svc.SubscribeToRoomPack(ctx, ref)
+					},
+					ErrToast: locales.ReactionAddPackFailed,
+					OnOK:     func() { a.showToast(locales.MsgAddedStickerPack(rootCx)) },
+				}) {
+					a.showToast(locales.MsgAddingStickerPack(cx))
+				}
 			},
 		},
 		messageMenuAction{

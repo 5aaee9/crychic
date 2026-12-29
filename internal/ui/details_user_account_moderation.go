@@ -39,40 +39,50 @@ func (a *App) accountModerationGroup(cx *core.Scope, userID id.UserID) core.Node
 	if api == nil || userID.Homeserver() != a.ownUserID().Homeserver() {
 		return nil
 	}
-	status := core.NewSignal[*matrix.AccountModeration](cx, nil)
+	type accountStatus struct {
+		matrix.AccountModeration
+		allowed bool
+	}
+	status := core.NewSignal(cx, accountStatus{})
 	busy := core.NewSignal(cx, false)
-	go func() {
-		st, ok, err := api.GetAccountModeration(context.Background(), userID)
-		cx.Post(func() {
-			if err == nil && ok {
-				status.Set(&st)
+	sameAccount := a.sameMatrix(a.matrix)
+	runScopedOpResult(cx, scopedOpResultOptions[accountStatus]{
+		CancelOnDispose: true,
+		Guard:           sameAccount,
+		Work: func(ctx context.Context) (accountStatus, error) {
+			st, ok, err := api.GetAccountModeration(ctx, userID)
+			return accountStatus{AccountModeration: st, allowed: ok}, err
+		},
+		OnDone: func(st accountStatus, err error) {
+			if err == nil && st.allowed {
+				status.Set(st)
 			}
-		})
-	}()
+		},
+	})
 
 	set := func(apply func(context.Context) error, update func(*matrix.AccountModeration), done func(*core.Scope) string) {
-		if busy.Get() {
+		if !sameAccount() {
 			return
 		}
-		busy.Set(true)
-		go func() {
-			err := apply(context.Background())
-			cx.Post(func() {
-				busy.Set(false)
+		runScopedOp(cx, scopedOpOptions{
+			Busy:  busy,
+			Guard: sameAccount,
+			Work:  apply,
+			OnDone: func(err error) {
 				if err != nil {
 					a.showErrorToast(err, locales.DetailsAccountModerationFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
-				next := *status.GetUntracked()
-				update(&next)
-				status.Set(&next)
+				next := status.GetUntracked()
+				update(&next.AccountModeration)
+				status.Set(next)
 				a.showToast(done(cx))
-			})
-		}()
+			},
+		})
 	}
 
 	return core.Show{
-		When: func() bool { return status.Get() != nil },
+		When: func() bool { return status.Get().allowed },
 		Then: func(cx *core.Scope) core.Node {
 			return a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsServerAdmin(cx) }, nil,
 				withTestID(a.adwSwitchRowFunc(cx,

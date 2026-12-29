@@ -8,7 +8,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"sync"
 
 	"crychic/internal/matrix/uia"
 
@@ -101,7 +100,8 @@ func (a *App) guestUpgradeBanner(cx *core.Scope) core.Node {
 // openGuestUpgradeDialog upgrades the active guest session to a registered
 // account on the same homeserver, handling UIAA stages when required.
 func (a *App) openGuestUpgradeDialog() {
-	presentPopup(a, "guest-upgrade", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
+	const key = "guest-upgrade"
+	presentPopup(a, key, struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
 		password := core.NewSignal(cx, "")
 		confirmPassword := core.NewSignal(cx, "")
 		token := core.NewSignal(cx, "")
@@ -109,27 +109,14 @@ func (a *App) openGuestUpgradeDialog() {
 		busy := core.NewSignal(cx, false)
 		errText := core.NewSignal(cx, "")
 
-		var cancelMu sync.Mutex
-		var cancelReq context.CancelFunc
-		attempt := 0
-
-		stopReq := func() {
-			cancelMu.Lock()
-			if cancelReq != nil {
-				cancelReq()
-				cancelReq = nil
-			}
-			cancelMu.Unlock()
-		}
+		sameAccount := a.sameMatrix(a.matrix)
+		current := func() bool { return sameAccount() && a.hasModal(key) }
 		closeDialog := func() {
 			if busy.Get() {
 				return
 			}
-			attempt++
-			stopReq()
 			dismiss()
 		}
-		cx.Cleanup(stopReq)
 
 		serverName := func() string {
 			if srv := a.ownHomeserver(); srv != "" {
@@ -142,18 +129,53 @@ func (a *App) openGuestUpgradeDialog() {
 			return hs
 		}
 
+		finish := func(err error) {
+			var need *matrix.RegisterUIARequiredError
+			if errors.As(err, &need) && need != nil {
+				prompt.Set(need)
+				if need.NextStage != matrix.AuthTypeRegistrationToken {
+					token.Set("")
+				}
+				if need.Rejected {
+					if need.ErrorMsg != "" {
+						errText.Set(need.ErrorMsg)
+					} else {
+						errText.Set(locales.RegisterStageRejected(cx))
+					}
+				} else {
+					errText.Set("")
+				}
+				return
+			}
+			if err != nil {
+				if errors.Is(err, context.Canceled) {
+					return
+				}
+				var weak *uia.WeakPasswordError
+				if errors.Is(err, matrix.ErrUsernameInUse) ||
+					errors.Is(err, matrix.ErrUsernameInvalid) ||
+					errors.Is(err, matrix.ErrUsernameExclusive) ||
+					errors.As(err, &weak) {
+					prompt.Set(nil)
+					token.Set("")
+				}
+				errText.Set(a.inlineMatrixError(locales.For(cx), err))
+				return
+			}
+			dismiss()
+			a.showToast(locales.GuestUpgradeSuccess(cx))
+		}
+
 		submit := func() {
-			if busy.Get() {
+			if busy.Get() || !current() {
 				return
 			}
-			var upgradeFn func(context.Context, matrix.RegisterRequest) error
-			if a.upgradeGuestFn != nil {
-				upgradeFn = a.upgradeGuestFn
-			} else if a.matrix != nil {
-				upgradeFn = a.matrix.UpgradeGuest
-			}
+			upgradeFn := a.upgradeGuestFn
 			if upgradeFn == nil {
-				return
+				if a.matrix == nil {
+					return
+				}
+				upgradeFn = a.matrix.UpgradeGuest
 			}
 
 			pass := password.Get()
@@ -176,64 +198,15 @@ func (a *App) openGuestUpgradeDialog() {
 				auth = stage.Answer(token.Get())
 			}
 
-			stopReq()
-			ctx, cancel := context.WithCancel(context.Background())
-			cancelMu.Lock()
-			cancelReq = cancel
-			cancelMu.Unlock()
-			attempt++
-			n := attempt
-			busy.Set(true)
 			errText.Set("")
-
-			req := matrix.RegisterRequest{
-				Password: pass,
-				Auth:     auth,
-			}
-			go func() {
-				defer cancel()
-				err := upgradeFn(ctx, req)
-				cx.Post(func() {
-					if n != attempt {
-						return
-					}
-					busy.Set(false)
-					var need *matrix.RegisterUIARequiredError
-					if errors.As(err, &need) && need != nil {
-						prompt.Set(need)
-						if need.NextStage != matrix.AuthTypeRegistrationToken {
-							token.Set("")
-						}
-						if need.Rejected {
-							if need.ErrorMsg != "" {
-								errText.Set(need.ErrorMsg)
-							} else {
-								errText.Set(locales.RegisterStageRejected(cx))
-							}
-						} else {
-							errText.Set("")
-						}
-						return
-					}
-					if err != nil {
-						if errors.Is(err, context.Canceled) {
-							return
-						}
-						var weak *uia.WeakPasswordError
-						if errors.Is(err, matrix.ErrUsernameInUse) ||
-							errors.Is(err, matrix.ErrUsernameInvalid) ||
-							errors.Is(err, matrix.ErrUsernameExclusive) ||
-							errors.As(err, &weak) {
-							prompt.Set(nil)
-							token.Set("")
-						}
-						errText.Set(a.inlineMatrixError(locales.For(cx), err))
-						return
-					}
-					dismiss()
-					a.showToast(locales.GuestUpgradeSuccess(cx))
-				})
-			}()
+			req := matrix.RegisterRequest{Password: pass, Auth: auth}
+			// Registration and the local login write must survive an account switch.
+			runScopedOp(cx, scopedOpOptions{
+				Busy:   busy,
+				Guard:  current,
+				Work:   func(ctx context.Context) error { return upgradeFn(ctx, req) },
+				OnDone: finish,
+			})
 		}
 
 		secondary := func() core.Style {

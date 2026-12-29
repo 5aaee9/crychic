@@ -191,6 +191,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 
 	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
+	a.proxySaving = core.NewSignal(cx, false)
 	a.initAccountPrefs(cx)
 	a.initTranslation(cx, a.effectiveTranslationPrefs())
 	a.initTranscription(cx, prefs.Transcription)

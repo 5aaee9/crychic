@@ -4,10 +4,10 @@
 package ui
 
 import (
+	"context"
 	"math"
 	"slices"
 	"strconv"
-	"sync/atomic"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base/plot"
@@ -89,8 +89,7 @@ type memoryMonitor struct {
 	history     *core.Signal[memoryHistory]
 	freeing     *core.Signal[bool]
 	detailsOpen *core.Signal[bool]
-	disposed    atomic.Bool
-	sampling    atomic.Bool
+	sampleOp    *scopedOp
 	sampleTimer *scopeTimer
 	flushTimer  *scopeTimer
 }
@@ -106,89 +105,69 @@ func newMemoryMonitor(cx *core.Scope, a *App) *memoryMonitor {
 		history:     core.NewSignalFunc(cx, newMemoryHistory(initial), nil),
 		freeing:     core.NewSignal(cx, false),
 		detailsOpen: core.NewSignal(cx, false),
+		sampleOp:    newScopedOp(cx),
 		sampleTimer: newScopeTimer(cx),
 		flushTimer:  newScopeTimer(cx),
 	}
-	cx.Cleanup(func() {
-		m.disposed.Store(true)
-	})
 	m.scheduleNext()
 	return m
 }
 
 func (m *memoryMonitor) scheduleNext() {
-	if m.disposed.Load() {
-		return
-	}
 	m.sampleTimer.After(memorySampleInterval, func() {
-		m.sampleAsync(true)
+		m.sampleAsync()
+		m.scheduleNext()
 	})
 }
 
-func (m *memoryMonitor) sampleAsync(reschedule bool) {
-	if m.disposed.Load() || !m.sampling.CompareAndSwap(false, true) {
-		if reschedule && !m.disposed.Load() {
-			m.scheduleNext()
-		}
+func (m *memoryMonitor) recordSample(next memstat.Snapshot) {
+	m.snap.Set(next)
+	m.history.Update(func(h memoryHistory) memoryHistory { return h.withSample(next) })
+}
+
+func (m *memoryMonitor) sampleAsync() {
+	if m.cx.Disposed() || m.sampleOp.Active() || m.freeing.GetUntracked() {
 		return
 	}
 	appMem := m.app.collectAppMemory()
-	go func() {
-		defer m.sampling.Store(false)
-		next := m.sampler.Sample(appMem)
-		if m.disposed.Load() {
-			return
-		}
-		m.cx.Post(func() {
-			if m.disposed.Load() {
-				return
-			}
-			m.snap.Set(next)
-			m.history.Update(func(h memoryHistory) memoryHistory { return h.withSample(next) })
-			if reschedule {
-				m.scheduleNext()
-			}
-		})
-	}()
+	startScopedOp(m.sampleOp, 0, func(context.Context) (memstat.Snapshot, error) {
+		return m.sampler.Sample(appMem), nil
+	}, func(next memstat.Snapshot, _ error) {
+		m.recordSample(next)
+	})
 }
 
 func (m *memoryMonitor) freeMemory() {
-	if m.freeing.GetUntracked() {
+	if m.cx.Disposed() || m.freeing.GetUntracked() {
 		return
 	}
-	m.freeing.Set(true)
+	m.sampleOp.Cancel()
 	appMem := m.app.collectAppMemory()
-	go func() {
-		memstat.Reclaim()
-		next := m.sampler.Sample(appMem)
-		if m.disposed.Load() {
-			return
-		}
-		m.cx.Post(func() {
-			if m.disposed.Load() {
-				return
-			}
-			m.freeing.Set(false)
-			m.snap.Set(next)
-			m.history.Update(func(h memoryHistory) memoryHistory { return h.withSample(next) })
+	runScopedOpResult(m.cx, scopedOpResultOptions[memstat.Snapshot]{
+		Busy: m.freeing,
+		Work: func(context.Context) (memstat.Snapshot, error) {
+			memstat.Reclaim()
+			return m.sampler.Sample(appMem), nil
+		},
+		OnDone: func(next memstat.Snapshot, _ error) {
+			m.recordSample(next)
 			m.app.showToast(locales.SettingsDevMemoryFreed(m.cx))
-		})
-	}()
+		},
+	})
 }
 
 func (m *memoryMonitor) clearMediaCache() {
-	if m.freeing.GetUntracked() {
+	if m.cx.Disposed() || m.freeing.GetUntracked() {
 		return
 	}
 	m.app.clearRebuildableCaches()
 	m.app.flushPlatformImageCache(m.cx)
 	m.app.showToast(locales.SettingsDevMemoryCacheCleared(m.cx))
-	m.sampleAsync(false)
+	m.sampleOp.Cancel()
+	m.sampleAsync()
 	// Platform image cache eviction runs on the main thread when this frame
 	// commits; re-sample shortly after so the native drop shows up promptly.
-	m.flushTimer.After(memoryPostFlushSampleDelay, func() {
-		m.sampleAsync(false)
-	})
+	m.flushTimer.After(memoryPostFlushSampleDelay, m.sampleAsync)
 }
 
 func (a *App) collectAppMemory() memstat.AppMemory {
@@ -251,8 +230,11 @@ func imageCacheBytes(mb int) int64 { return int64(mb) << 20 }
 
 func (a *App) handleMemoryPressure(level core.MemoryPressure) {
 	a.clearRebuildableCaches()
-	if level == core.MemoryPressureCritical && a.offlineRuntime != nil {
-		go a.offlineRuntime.Reset()
+	if rt := a.offlineRuntime; level == core.MemoryPressureCritical && rt != nil {
+		a.runRootOp(scopedOpOptions{Work: func(context.Context) error {
+			rt.Reset()
+			return nil
+		}})
 	}
 }
 

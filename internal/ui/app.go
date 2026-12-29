@@ -100,6 +100,7 @@ type App struct {
 	monoFontFamily                   *core.Memo[string]
 	proxyPrefs                       *core.Memo[config.ProxyPrefs]
 	proxyRouteRev                    *core.Signal[uint64]
+	proxySaving                      *core.Signal[bool]
 	proxySecrets                     secretstore.Store
 	mediaCacheMB                     *core.Memo[int]
 	mediaCacheMaxAgeDays             *core.Memo[int]
@@ -259,36 +260,6 @@ func (a *App) serverCapabilities() matrix.ServerCapabilities {
 	return a.matrix.ServerCapabilities()
 }
 
-func (a *App) getOwnTimeZone(ctx context.Context, svc *matrix.Service) (string, error) {
-	if a.getOwnTimeZoneFn != nil {
-		return a.getOwnTimeZoneFn(ctx)
-	}
-	if svc == nil {
-		return "", mxerr.ErrClientUnavailable
-	}
-	return svc.GetOwnTimeZone(ctx)
-}
-
-func (a *App) setOwnTimeZone(ctx context.Context, svc *matrix.Service, tz string) error {
-	if a.setOwnTimeZoneFn != nil {
-		return a.setOwnTimeZoneFn(ctx, tz)
-	}
-	if svc == nil {
-		return mxerr.ErrClientUnavailable
-	}
-	return svc.SetOwnTimeZone(ctx, tz)
-}
-
-func (a *App) setOwnPronouns(ctx context.Context, svc *matrix.Service, summary string) error {
-	if a.setOwnPronounsFn != nil {
-		return a.setOwnPronounsFn(ctx, summary)
-	}
-	if svc == nil {
-		return mxerr.ErrClientUnavailable
-	}
-	return svc.SetOwnPronouns(ctx, summary)
-}
-
 func (a *App) getUserProperties(ctx context.Context, svc *matrix.Service, userID id.UserID) (string, error) {
 	if a.getUserPropertiesFn != nil {
 		return a.getUserPropertiesFn(ctx, userID)
@@ -297,26 +268,6 @@ func (a *App) getUserProperties(ctx context.Context, svc *matrix.Service, userID
 		return "", mxerr.ErrClientUnavailable
 	}
 	return svc.GetUserProperties(ctx, userID)
-}
-
-func (a *App) setOwnBio(ctx context.Context, svc *matrix.Service, bio string) error {
-	if a.setOwnBioFn != nil {
-		return a.setOwnBioFn(ctx, bio)
-	}
-	if svc == nil {
-		return mxerr.ErrClientUnavailable
-	}
-	return svc.SetOwnBio(ctx, bio)
-}
-
-func (a *App) rerequestSession(ctx context.Context, svc *matrix.Service, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error {
-	if a.rerequestSessionFn != nil {
-		return a.rerequestSessionFn(ctx, roomID, sessionID, sender)
-	}
-	if svc == nil {
-		return mxerr.ErrClientUnavailable
-	}
-	return svc.Trust().RerequestSession(ctx, roomID, sessionID, sender)
 }
 
 // NewApp constructs the UI controller. prefsStore is the single owner of

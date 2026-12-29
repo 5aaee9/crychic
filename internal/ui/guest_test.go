@@ -66,6 +66,38 @@ func TestLoginContinueAsGuestFlow(t *testing.T) {
 	})
 }
 
+func TestGuestUpgradeSurvivesAccountSwitch(t *testing.T) {
+	a, _, alice, bob, app := newMultiAccountTestApp(t)
+	alice.Store.WithLock(func(st *state.Store) { st.Account.IsGuest = true })
+	a.NotifyStateChanged()
+	app.Settle()
+	started := make(chan context.Context, 1)
+	release := make(chan struct{})
+	defer close(release)
+	a.upgradeGuestFn = func(ctx context.Context, _ matrix.RegisterRequest) error {
+		started <- ctx
+		<-release
+		return ctx.Err()
+	}
+	app.Press("id:guest-banner-upgrade")
+	app.Settle()
+	app.Type("id:guest-upgrade-password >> role:textbox", "secret-123")
+	app.Type("id:guest-upgrade-confirm >> role:textbox", "secret-123")
+	app.Press("id:guest-upgrade-submit")
+	waitUntil(t, app, "submitted guest upgrade", func() bool { return len(started) > 0 })
+	ctx := <-started
+	if !a.switchAccount(bob.ID) {
+		t.Fatal("switch to Bob failed")
+	}
+	app.Settle()
+	if a.hasModal("guest-upgrade") || app.Exists("id:guest-upgrade-password") {
+		t.Fatal("guest upgrade dialog survived the switch")
+	}
+	if err := ctx.Err(); err != nil {
+		t.Fatalf("switch interrupted the submitted upgrade: %v", err)
+	}
+}
+
 func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {

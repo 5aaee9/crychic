@@ -52,16 +52,13 @@ type storageState struct {
 	usage *core.Signal[storageUsage]
 	// clearing names what is being cleared: storageClearAll, a kind's key
 	// or a room ID. One clear runs at a time.
-	clearing *core.Signal[string]
-	// A refresh asked for while one loads marks that load stale, and it
-	// loads again instead of showing what it read.
-	loading, stale bool
-	afterEviction  *scopeTimer
+	clearing      *core.Signal[string]
+	loadMedia     *scopedOp
+	afterEviction *scopeTimer
 
 	history         *core.Signal[historyStorageUsage]
 	clearingHistory *core.Signal[string]
-	loadingHistory  bool
-	staleHistory    bool
+	loadHistory     *scopedOp
 	afterPrune      *scopeTimer
 }
 
@@ -71,9 +68,11 @@ func newStorageState(cx *core.Scope) *storageState {
 	return &storageState{
 		usage:           core.NewSignalFunc(cx, storageUsage{}, nil),
 		clearing:        core.NewSignal(cx, ""),
+		loadMedia:       newScopedOp(cx),
 		afterEviction:   newScopeTimer(cx),
 		history:         core.NewSignalFunc(cx, historyStorageUsage{}, nil),
 		clearingHistory: core.NewSignal(cx, ""),
+		loadHistory:     newScopedOp(cx),
 		afterPrune:      newScopeTimer(cx),
 	}
 }
@@ -100,6 +99,10 @@ var storageKinds = []storageKind{
 // resetStorageUsage forgets the breakdowns as Settings opens, so old sizes
 // never show, and reloads them when the Storage page is up.
 func (s *settingsState) resetStorageUsage() {
+	s.storage.loadMedia.Cancel()
+	s.storage.loadHistory.Cancel()
+	s.storage.afterEviction.Cancel()
+	s.storage.afterPrune.Cancel()
 	s.storage.usage.Set(storageUsage{})
 	s.storage.history.Set(historyStorageUsage{})
 	if s.activeSection() == "storage" {
@@ -113,55 +116,45 @@ func (s *settingsState) refreshHistoryStats() {
 	st := s.storage
 	svc := s.app.matrix
 	if svc == nil {
+		st.loadHistory.Cancel()
 		st.history.Set(historyStorageUsage{status: storageUnavailable})
 		return
 	}
-	if st.loadingHistory {
-		st.staleHistory = true
-		return
-	}
-	st.loadingHistory = true
 	mgr := s.app.accounts
-	go func() {
-		ctx := context.Background()
-		next := historyStorageUsage{status: storageUnavailable}
-		if usage, err := svc.HistoryCacheUsage(ctx); err == nil {
-			next = historyStorageUsage{status: storageReady, usage: usage, accountCount: 1}
-			if mgr != nil {
-				if n := mgr.AccountCount(); n > 1 {
-					next.accountCount = n
-					next.allAccountsBytes = usage.Total.Bytes
-					if total, err := mgr.TotalHistoryStats(ctx); err == nil {
-						next.allAccountsBytes = total.Bytes
-					}
+	startScopedOp(st.loadHistory, 0, func(ctx context.Context) (historyStorageUsage, error) {
+		usage, err := svc.HistoryCacheUsage(ctx)
+		if err != nil {
+			return historyStorageUsage{status: storageUnavailable}, err
+		}
+		next := historyStorageUsage{status: storageReady, usage: usage, accountCount: 1}
+		if mgr != nil {
+			if n := mgr.AccountCount(); n > 1 {
+				next.accountCount = n
+				next.allAccountsBytes = usage.Total.Bytes
+				if total, err := mgr.TotalHistoryStats(ctx); err == nil {
+					next.allAccountsBytes = total.Bytes
 				}
 			}
 		}
-		s.cx.Post(func() {
-			st.loadingHistory = false
-			if st.staleHistory {
-				st.staleHistory = false
-				s.refreshHistoryStats()
-				return
-			}
+		return next, nil
+	}, func(next historyStorageUsage, _ error) {
+		if s.app.matrix == svc {
 			st.history.Set(next)
-		})
-	}()
+		}
+	})
 }
 
 // clearHistory runs one history clear in the background, then reloads the
 // history breakdown and announces what was freed.
 func (s *settingsState) clearHistory(key string, clear func(context.Context, *matrix.Service) (int64, error)) {
 	st := s.storage
-	svc := s.app.matrix
-	if svc == nil || st.clearingHistory.GetUntracked() != "" {
+	if st.clearingHistory.GetUntracked() != "" {
 		return
 	}
-	st.clearingHistory.Set(key)
-	go func() {
-		freed, err := clear(context.Background(), svc)
-		s.cx.Post(func() {
-			st.clearingHistory.Set("")
+	if runMatrixOpResult(s.app, s.cx, matrixOpResult[int64]{
+		Work:    clear,
+		Finally: func() { st.clearingHistory.Set("") },
+		OnDone: func(freed int64, err error) {
 			s.refreshHistoryStats()
 			switch {
 			case err != nil:
@@ -171,8 +164,10 @@ func (s *settingsState) clearHistory(key string, clear func(context.Context, *ma
 			default:
 				s.app.showToast(locales.SettingsStorageFreed(s.cx, storageSize(freed)))
 			}
-		})
-	}()
+		},
+	}) {
+		st.clearingHistory.Set(key)
+	}
 }
 
 // refreshStats reloads the media cache breakdown in the background. The
@@ -181,55 +176,45 @@ func (s *settingsState) refreshStats() {
 	st := s.storage
 	svc := s.app.matrix
 	if svc == nil {
+		st.loadMedia.Cancel()
 		st.usage.Set(storageUsage{status: storageUnavailable})
 		return
 	}
-	if st.loading {
-		st.stale = true
-		return
-	}
-	st.loading = true
 	mgr := s.app.accounts
-	go func() {
-		ctx := context.Background()
-		next := storageUsage{status: storageUnavailable}
-		if usage, err := svc.MediaCacheUsage(ctx); err == nil {
-			next = storageUsage{status: storageReady, usage: usage, accountCount: 1}
-			if mgr != nil {
-				if n := mgr.AccountCount(); n > 1 {
-					next.accountCount = n
-					next.allAccountsBytes = usage.Total.Bytes
-					if total, err := mgr.TotalMediaCacheStats(ctx); err == nil {
-						next.allAccountsBytes = total.MediaBytes
-					}
+	startScopedOp(st.loadMedia, 0, func(ctx context.Context) (storageUsage, error) {
+		usage, err := svc.MediaCacheUsage(ctx)
+		if err != nil {
+			return storageUsage{status: storageUnavailable}, err
+		}
+		next := storageUsage{status: storageReady, usage: usage, accountCount: 1}
+		if mgr != nil {
+			if n := mgr.AccountCount(); n > 1 {
+				next.accountCount = n
+				next.allAccountsBytes = usage.Total.Bytes
+				if total, err := mgr.TotalMediaCacheStats(ctx); err == nil {
+					next.allAccountsBytes = total.MediaBytes
 				}
 			}
 		}
-		s.cx.Post(func() {
-			st.loading = false
-			if st.stale {
-				st.stale = false
-				s.refreshStats()
-				return
-			}
+		return next, nil
+	}, func(next storageUsage, _ error) {
+		if s.app.matrix == svc {
 			st.usage.Set(next)
-		})
-	}()
+		}
+	})
 }
 
 // clearStorage runs one clear in the background, then reloads the
 // breakdown and says how much it freed.
 func (s *settingsState) clearStorage(key string, clear func(context.Context, *matrix.Service) (int64, error)) {
 	st := s.storage
-	svc := s.app.matrix
-	if svc == nil || st.clearing.GetUntracked() != "" {
+	if st.clearing.GetUntracked() != "" {
 		return
 	}
-	st.clearing.Set(key)
-	go func() {
-		freed, err := clear(context.Background(), svc)
-		s.cx.Post(func() {
-			st.clearing.Set("")
+	if runMatrixOpResult(s.app, s.cx, matrixOpResult[int64]{
+		Work:    clear,
+		Finally: func() { st.clearing.Set("") },
+		OnDone: func(freed int64, err error) {
 			s.refreshStats()
 			switch {
 			case err != nil:
@@ -239,8 +224,10 @@ func (s *settingsState) clearStorage(key string, clear func(context.Context, *ma
 			default:
 				s.app.showToast(locales.SettingsStorageFreed(s.cx, storageSize(freed)))
 			}
-		})
-	}()
+		},
+	}) {
+		st.clearing.Set(key)
+	}
 }
 
 // storageSize formats a byte count, as 0 B for nothing.
@@ -984,6 +971,7 @@ func (s *settingsState) storageHistoryChatsPage(cx *core.Scope) core.Node {
 }
 
 func (a *App) openClearHistoryConfirmDialog() {
+	svc := a.matrix
 	presentActionPopup(a, "clear-history-confirm", struct{}{}, func(ctl *actionPopupCtl[struct{}]) actionPopupSpec {
 		cx := ctl.Cx
 		return actionPopupSpec{
@@ -998,20 +986,23 @@ func (a *App) openClearHistoryConfirmDialog() {
 			ConfirmStyle:  adwButtonDestructive,
 			ConfirmTestID: "storage-history-confirm-clear",
 			Prepare: func() (func(context.Context) error, func()) {
-				svc := a.matrix
-				if svc == nil {
+				if svc == nil || a.matrix != svc {
 					return nil, nil
 				}
 				return func(ctx context.Context) error {
 						_, err := svc.ClearAllHistory(ctx)
 						return err
 					}, func() {
-						a.historyStatsRev.Set(a.historyStatsRev.GetUntracked() + 1)
-						a.showToast(locales.SettingsStorageHistoryCleared(cx))
+						if a.matrix == svc {
+							a.historyStatsRev.Set(a.historyStatsRev.GetUntracked() + 1)
+							a.showToast(locales.SettingsStorageHistoryCleared(cx))
+						}
 					}
 			},
 			OnError: func(error) bool {
-				ctl.ErrText.Set(locales.SettingsStorageHistoryClearFailed(cx))
+				if a.matrix == svc {
+					ctl.ErrText.Set(locales.SettingsStorageHistoryClearFailed(cx))
+				}
 				return true
 			},
 		}

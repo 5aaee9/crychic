@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"sync"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
@@ -68,22 +68,18 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 	errMsg := core.NewSignal(cx, "")
 	reg := newRegisterController(cx, a, loginInfo, registerMode, busy, errMsg)
 
-	var cancelMu sync.Mutex
-	var loginCancel context.CancelFunc
-	cancelLoginWait := func() {
-		cancelMu.Lock()
-		fn := loginCancel
-		loginCancel = nil
-		cancelMu.Unlock()
-		if fn != nil {
-			fn()
+	// An added account authenticates through its own pending session.
+	loginService := func() (loginAuthService, func() bool) {
+		svc := a.loginAuthService()
+		if a.loginAuthOverride != nil {
+			return svc, a.sameMatrix(a.matrix)
 		}
+		return svc, func() bool { return a.authService() == svc }
 	}
-	cx.Cleanup(cancelLoginWait)
 
 	pendingHTTP := core.NewSignal(cx, "")
 	discover := func(slotKey, target string) {
-		svc := a.loginAuthService()
+		svc, current := loginService()
 		if busy.Get() || svc == nil {
 			return
 		}
@@ -91,18 +87,23 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			errMsg.Set(locales.LoginErrEnterHomeserver(cx))
 			return
 		}
-		busy.Set(true)
 		checkingTarget.Set(slotKey)
 		errMsg.Set("")
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 15_000_000_000)
-			defer cancel()
-			info, err := svc.DiscoverAndGetFlows(ctx, target)
-			cx.Post(func() {
-				busy.Set(false)
-				checkingTarget.Set("")
+		runScopedOpResult(cx, scopedOpResultOptions[*matrix.LoginInfo]{
+			Busy:            busy,
+			Timeout:         15 * time.Second,
+			CancelOnDispose: true,
+			Guard:           current,
+			Finally:         func() { checkingTarget.Set("") },
+			Work: func(ctx context.Context) (*matrix.LoginInfo, error) {
+				return svc.DiscoverAndGetFlows(ctx, target)
+			},
+			OnDone: func(info *matrix.LoginInfo, err error) {
 				if err != nil {
 					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
+					return
+				}
+				if info == nil {
 					return
 				}
 				registerMode.Set(false)
@@ -115,8 +116,8 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 				}
 				password.Set("")
 				errMsg.Set("")
-			})
-		}()
+			},
+		})
 	}
 
 	checkServer := func(slotKey, target string) {
@@ -129,98 +130,86 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		discover(slotKey, target)
 	}
 
-	// loginAttempt identifies the current browser or device login, so results
-	// from a cancelled attempt never touch the state of a newer one.
-	loginAttempt := 0
+	showError := func(err error) { errMsg.Set(a.inlineMatrixError(locales.For(cx), err)) }
+	signedIn := func(info *matrix.LoginInfo, message string) {
+		if info != nil && a.prefsStore != nil {
+			a.prefsStore.Update(func(p *config.Preferences) {
+				p.LastHomeserver = info.HomeserverURL
+			})
+		}
+		a.showToast(message)
+	}
+	loginWait := newScopedOp(cx)
 	isWaiting := func() bool { return waitingBrowser.Get() || waitingDevice.Get() }
 	stopLoginWait := func() {
-		cancelLoginWait()
-		loginAttempt++
+		loginWait.Cancel()
 		waitingBrowser.Set(false)
 		waitingDevice.Set(false)
 		deviceCode.Set(nil)
 	}
-	// startLoginWait runs login or browser registration in the background and
-	// reports its result on the UI thread unless the user cancelled it first.
-	startLoginWait := func(waiting *core.Signal[bool], login func(ctx context.Context, attempt int) error, onSuccess func(), onError func(error)) {
+	startLoginWait := func(
+		waiting *core.Signal[bool], current func() bool, login func(context.Context) error,
+		success func(*core.Scope) string, onError func(error),
+	) {
 		info := loginInfo.Get()
-		ctx, cancel := context.WithCancel(context.Background())
-		cancelMu.Lock()
-		loginCancel = cancel
-		cancelMu.Unlock()
-		loginAttempt++
-		attempt := loginAttempt
-
 		waiting.Set(true)
 		errMsg.Set("")
-		go func() {
-			defer cancel()
-			err := login(ctx, attempt)
-			cx.Post(func() {
-				if attempt != loginAttempt {
-					return
-				}
-				stopLoginWait()
-				if err != nil {
-					if !errors.Is(err, context.Canceled) {
-						onError(err)
-					}
-					return
-				}
-				if info != nil && a.prefsStore != nil {
-					a.prefsStore.Update(func(p *config.Preferences) {
-						p.LastHomeserver = info.HomeserverURL
-					})
-				}
-				onSuccess()
-			})
-		}()
+		loginWait.Start(0, login, func(err error) {
+			stopLoginWait()
+			if !current() || errors.Is(err, context.Canceled) {
+				return
+			}
+			if err != nil {
+				onError(err)
+				return
+			}
+			signedIn(info, success(cx))
+		})
 	}
-	showError := func(err error) { errMsg.Set(a.inlineMatrixError(locales.For(cx), err)) }
 
 	doBrowserLogin := func() {
 		info := loginInfo.Get()
-		svc := a.loginAuthService()
+		svc, current := loginService()
 		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
 		lang, browser := i18n.Language(cx), a.authBrowser(cx)
-		startLoginWait(waitingBrowser, func(ctx context.Context, _ int) error {
+		startLoginWait(waitingBrowser, current, func(ctx context.Context) error {
 			return svc.LoginBrowser(ctx, info, func(acceptLang string) matrix.AuthCallbackCopy {
 				return authCallbackCopyFor(lang, acceptLang)
 			}, browser)
-		}, func() { a.showToast(locales.LoginSignedIn(cx)) }, showError)
+		}, locales.LoginSignedIn, showError)
 	}
 
 	doBrowserRegister := func() {
 		info := loginInfo.Get()
-		svc := a.loginAuthService()
+		svc, current := loginService()
 		if info == nil || !info.SupportsOAuthRegister || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
 		lang, browser := i18n.Language(cx), a.authBrowser(cx)
-		startLoginWait(waitingBrowser, func(ctx context.Context, _ int) error {
+		startLoginWait(waitingBrowser, current, func(ctx context.Context) error {
 			return svc.RegisterBrowser(ctx, info, func(acceptLang string) matrix.AuthCallbackCopy {
 				return authCallbackCopyFor(lang, acceptLang)
 			}, browser)
-		}, func() { a.showToast(locales.RegisterAccountCreated(cx)) }, showError)
+		}, locales.RegisterAccountCreated, showError)
 	}
 
 	doDeviceLogin := func() {
 		info := loginInfo.Get()
-		svc := a.loginAuthService()
+		svc, current := loginService()
 		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
-		startLoginWait(waitingDevice, func(ctx context.Context, attempt int) error {
+		startLoginWait(waitingDevice, current, func(ctx context.Context) error {
 			return svc.LoginDeviceCode(ctx, info, func(code matrix.DeviceCode) {
 				cx.Post(func() {
-					if attempt == loginAttempt {
+					if ctx.Err() == nil && current() {
 						deviceCode.Set(&code)
 					}
 				})
 			})
-		}, func() { a.showToast(locales.LoginSignedIn(cx)) }, func(err error) {
+		}, locales.LoginSignedIn, func(err error) {
 			switch {
 			case errors.Is(err, matrix.ErrDeviceCodeExpired):
 				errMsg.Set(locales.LoginDeviceCodeExpired(cx))
@@ -232,9 +221,24 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		})
 	}
 
+	runAuth := func(current func() bool, work func(context.Context) error, onSuccess func()) {
+		errMsg.Set("")
+		runScopedOp(cx, scopedOpOptions{
+			Busy:  busy,
+			Guard: current,
+			Work:  work,
+			OnDone: func(err error) {
+				if err != nil {
+					showError(err)
+					return
+				}
+				onSuccess()
+			},
+		})
+	}
 	doPasswordLogin := func() {
 		info := loginInfo.Get()
-		svc := a.loginAuthService()
+		svc, current := loginService()
 		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
@@ -244,55 +248,25 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			errMsg.Set(locales.LoginErrEnterCredentials(cx))
 			return
 		}
-		busy.Set(true)
-		errMsg.Set("")
-		go func() {
-			err := svc.Login(context.Background(), info.HomeserverURL, user, pass)
-			cx.Post(func() {
-				busy.Set(false)
-				if err != nil {
-					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				if a.prefsStore != nil {
-					a.prefsStore.Update(func(p *config.Preferences) {
-						p.LastHomeserver = info.HomeserverURL
-					})
-				}
-				a.showToast(locales.LoginSignedIn(cx))
-			})
-		}()
+		runAuth(current, func(ctx context.Context) error {
+			return svc.Login(ctx, info.HomeserverURL, user, pass)
+		}, func() { signedIn(info, locales.LoginSignedIn(cx)) })
 	}
 
 	doGuestLogin := func() {
 		info := loginInfo.Get()
-		svc := a.loginAuthService()
+		svc, current := loginService()
 		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
-		busy.Set(true)
-		errMsg.Set("")
-		go func() {
-			err := svc.RegisterGuest(context.Background(), info.HomeserverURL)
-			cx.Post(func() {
-				busy.Set(false)
-				if err != nil {
-					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				if a.prefsStore != nil {
-					a.prefsStore.Update(func(p *config.Preferences) {
-						p.LastHomeserver = info.HomeserverURL
-					})
-				}
-				a.showToast(locales.LoginGuestSignedIn(cx))
-			})
-		}()
+		runAuth(current, func(ctx context.Context) error {
+			return svc.RegisterGuest(ctx, info.HomeserverURL)
+		}, func() { signedIn(info, locales.LoginGuestSignedIn(cx)) })
 	}
 
 	doTokenLogin := func() {
 		info := loginInfo.Get()
-		svc := a.loginAuthService()
+		svc, current := loginService()
 		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
@@ -301,28 +275,13 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			errMsg.Set(locales.ErrLoginTokenEmpty(cx))
 			return
 		}
-		busy.Set(true)
-		errMsg.Set("")
-		go func() {
-			err := svc.LoginWithToken(context.Background(), info, code)
-			cx.Post(func() {
-				busy.Set(false)
-				if err != nil {
-					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				if a.prefsStore != nil {
-					a.prefsStore.Update(func(p *config.Preferences) {
-						p.LastHomeserver = info.HomeserverURL
-					})
-				}
-				a.showToast(locales.LoginSignedIn(cx))
-			})
-		}()
+		runAuth(current, func(ctx context.Context) error {
+			return svc.LoginWithToken(ctx, info, code)
+		}, func() { signedIn(info, locales.LoginSignedIn(cx)) })
 	}
 
 	doVerify := func() {
-		svc := a.loginAuthService()
+		svc, current := loginService()
 		if busy.Get() || svc == nil {
 			return
 		}
@@ -331,19 +290,9 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			errMsg.Set(locales.LoginErrEnterRecoveryKey(cx))
 			return
 		}
-		busy.Set(true)
-		errMsg.Set("")
-		go func() {
-			err := svc.Verify(context.Background(), key)
-			cx.Post(func() {
-				busy.Set(false)
-				if err != nil {
-					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				a.showToast(locales.LoginDeviceVerified(cx))
-			})
-		}()
+		runAuth(current, func(ctx context.Context) error {
+			return svc.Verify(ctx, key)
+		}, func() { a.showToast(locales.LoginDeviceVerified(cx)) })
 	}
 
 	openedForAdd := a.addingAccount != nil && a.addingAccount.GetUntracked()

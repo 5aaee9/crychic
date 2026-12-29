@@ -86,47 +86,63 @@ func (a *App) beginRoomOp(key accountRoomKey) {
 	a.pendingOps.Update(key, func(n int) int { return n + 1 })
 }
 
+func (a *App) releaseRoomOp(key accountRoomKey) {
+	a.pendingOps.Update(key, func(n int) int { return n - 1 })
+}
+
+func (a *App) roomOpGuard(key accountRoomKey, svc *matrix.Service) func() bool {
+	sameMatrix := a.sameMatrix(svc)
+	return func() bool { return sameMatrix() && a.activeAccountKey() == key.accountID }
+}
+
 // finishRoomOp posts done to the root scope after clearing key from the
 // pending count. It skips done when its account is no longer active.
 func (a *App) finishRoomOp(key accountRoomKey, done func(*core.Scope)) {
 	a.postToRoot(func(rootCx *core.Scope) {
-		a.pendingOps.Update(key, func(n int) int { return n - 1 })
-		if a.activeAccountKey() == key.accountID {
+		a.releaseRoomOp(key)
+		if done != nil && a.activeAccountKey() == key.accountID {
 			done(rootCx)
 		}
 	})
 }
 
 func (a *App) toggleRoom(roomID id.RoomID, t roomToggle) {
-	if roomID == "" || a.store == nil {
+	if roomID == "" || a.store == nil || t.get == nil {
 		return
 	}
 	next := !a.roomFlag(roomID, t.get)
-	remote := a.roomToggleRemoteFn
 	svc := a.matrix
-	if svc == nil && remote == nil {
+	var work func(context.Context) error
+	if remote := a.roomToggleRemoteFn; remote != nil {
+		work = func(ctx context.Context) error { return remote(ctx, roomID, t, next) }
+	} else if svc != nil && t.remote != nil {
+		work = func(ctx context.Context) error { return t.remote(svc, ctx, roomID, next) }
+	} else {
 		return
 	}
+	rootCx := a.chatRootScope()
 	key := a.roomOpKey(roomID)
 	a.beginRoomOp(key)
-	go func() {
-		var err error
-		if remote != nil {
-			err = remote(context.Background(), roomID, t, next)
-		} else {
-			err = t.remote(svc, context.Background(), roomID, next)
-		}
-		a.finishRoomOp(key, func(rootCx *core.Scope) {
+	end := func() { a.releaseRoomOp(key) }
+	if !runScopedOp(rootCx, scopedOpOptions{
+		Finally: end,
+		Guard:   a.roomOpGuard(key, svc),
+		Work:    work,
+		OnDone: func(err error) {
 			switch {
 			case err != nil:
-				a.showErrorToast(err, t.failed(rootCx, formatMatrixError(locales.For(rootCx), err)))
-			case next:
+				if t.failed != nil {
+					a.showErrorToast(err, t.failed(rootCx, formatMatrixError(locales.For(rootCx), err)))
+				}
+			case next && t.onToast != nil:
 				a.showToast(t.onToast(rootCx))
-			default:
+			case !next && t.offToast != nil:
 				a.showToast(t.offToast(rootCx))
 			}
-		})
-	}()
+		},
+	}) {
+		end()
+	}
 }
 
 // adwRoomToggleMenuItem shows the action that sets the flag when it is off
@@ -225,9 +241,10 @@ func (a *App) setRoomNotifyLevel(cx *core.Scope, roomID id.RoomID, choice roomNo
 	if roomID == "" || a.store == nil || a.roomNotifyLevel(roomID) == choice.level {
 		return
 	}
+	svc := a.matrix
 	applyFn := a.setRoomNotifyLevelFn
-	if applyFn == nil && a.matrix != nil {
-		applyFn = a.matrix.SetRoomNotifyLevel
+	if applyFn == nil && svc != nil {
+		applyFn = svc.SetRoomNotifyLevel
 	}
 	if applyFn == nil {
 		return
@@ -236,25 +253,33 @@ func (a *App) setRoomNotifyLevel(cx *core.Scope, roomID id.RoomID, choice roomNo
 	a.roomNotifyPending.Update(key, func(p pendingRoomNotify) pendingRoomNotify {
 		return pendingRoomNotify{level: choice.level, inflight: p.inflight + 1}
 	})
-	go func() {
-		err := applyFn(context.Background(), roomID, choice.level)
-		a.postToRoot(func(rootCx *core.Scope) {
-			a.roomNotifyPending.Update(key, func(p pendingRoomNotify) pendingRoomNotify {
-				if p.inflight--; p.inflight == 0 {
-					return pendingRoomNotify{}
-				}
-				return p
-			})
-			if a.activeAccountKey() != key.accountID {
-				return
+	end := func() {
+		a.roomNotifyPending.Update(key, func(p pendingRoomNotify) pendingRoomNotify {
+			if p.inflight--; p.inflight == 0 {
+				return pendingRoomNotify{}
 			}
+			return p
+		})
+	}
+	rootCx := a.chatRootScope()
+	if !runScopedOp(rootCx, scopedOpOptions{
+		Finally: end,
+		Guard:   a.roomOpGuard(key, svc),
+		Work: func(ctx context.Context) error {
+			return applyFn(ctx, roomID, choice.level)
+		},
+		OnDone: func(err error) {
 			if err != nil {
 				a.showErrorToast(err, locales.RoomNotifyUpdateFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 				return
 			}
-			a.showToast(locales.RoomNotifyToast(rootCx, choice.menu(rootCx)))
-		})
-	}()
+			if choice.menu != nil {
+				a.showToast(locales.RoomNotifyToast(rootCx, choice.menu(rootCx)))
+			}
+		},
+	}) {
+		end()
+	}
 }
 
 func (a *App) currentRoomNotifyChoice(roomID id.RoomID) roomNotifyChoice {
@@ -1273,26 +1298,30 @@ func (a *App) togglePinMessage(roomID id.RoomID, eventID id.EventID) {
 		return
 	}
 	pinned := a.isMessagePinned(roomID, eventID)
-	remote := a.pinMessageFn
 	svc := a.matrix
-	if (svc == nil && remote == nil) || a.messageOpRunning(pinOp(eventID)) {
+	var work func(context.Context) error
+	if remote := a.pinMessageFn; remote != nil {
+		work = func(ctx context.Context) error { return remote(ctx, roomID, eventID, !pinned) }
+	} else if svc != nil {
+		apply := svc.PinMessage
+		if pinned {
+			apply = svc.UnpinMessage
+		}
+		work = func(ctx context.Context) error { return apply(ctx, roomID, eventID) }
+	} else {
 		return
 	}
-	end := a.beginMessageOp(pinOp(eventID))
-	go func() {
-		var err error
-		if remote != nil {
-			err = remote(context.Background(), roomID, eventID, !pinned)
-		} else if pinned {
-			err = svc.UnpinMessage(context.Background(), roomID, eventID)
-		} else {
-			err = svc.PinMessage(context.Background(), roomID, eventID)
-		}
-		a.postToRoot(func(rootCx *core.Scope) {
-			end()
-			if svc != a.matrix {
-				return
-			}
+	op := pinOp(eventID)
+	if a.messageOpRunning(op) {
+		return
+	}
+	rootCx := a.chatRootScope()
+	end := a.beginMessageOp(op)
+	if !runScopedOp(rootCx, scopedOpOptions{
+		Finally: end,
+		Guard:   a.sameMatrix(svc),
+		Work:    work,
+		OnDone: func(err error) {
 			if err != nil {
 				a.showErrorToast(err, locales.ChatPinUpdateFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 				return
@@ -1302,6 +1331,8 @@ func (a *App) togglePinMessage(roomID id.RoomID, eventID id.EventID) {
 			} else {
 				a.showToast(locales.ChatMessagePinned(rootCx))
 			}
-		})
-	}()
+		},
+	}) {
+		end()
+	}
 }

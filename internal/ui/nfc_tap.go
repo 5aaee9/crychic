@@ -19,6 +19,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/matrix/trust"
 	"crychic/internal/nfcverify"
 	"crychic/internal/state"
@@ -49,6 +50,9 @@ func (a *App) openNFCTap() {
 }
 
 func (a *App) handleNFCTapResult(cx *core.Scope, res nfcverify.ExchangeResult) {
+	if cx == nil || cx.Disposed() {
+		return
+	}
 	mobile.PlayHaptic(cx, mobile.HapticSuccess)
 	a.dismissModal("nfc-tap")
 
@@ -65,68 +69,61 @@ func (a *App) handleNFCTapResult(cx *core.Scope, res nfcverify.ExchangeResult) {
 	// Open the peer's user card immediately without waiting for network calls.
 	a.openUserDetails(cx, peerUID, "")
 
-	svc := a.matrix
-	if svc == nil {
+	// The tap dialog is already closing. Both operations outlive it and keep
+	// the peer's card open while the reader starts a DM and the host accepts.
+	root := a.chatRootScope()
+	if root == nil {
 		return
 	}
-
-	// 1. Ensure direct chat in the background (Reader initiates, HCE accepts)
-	// without navigating away from the user card.
 	initiateDM := res.Role == nfcverify.RoleReader
-	go func() {
-		if err := svc.EnsureNFCDM(context.Background(), peerUID, initiateDM); err != nil {
-			cx.Post(func() {
-				a.showErrorToast(err, locales.DetailsStartDMFailed(cx, formatMatrixError(locales.For(cx), err)))
-			})
-		}
-	}()
-
-	// 2. Cross-sign the peer's master key in parallel in the background.
-	go func() {
-		err := svc.VerifyUserByNFC(context.Background(), peerUID, peerDevID, res.Peer.DeviceKey, res.Peer.MasterKey)
-		cx.Post(func() {
+	a.runMatrixOp(root, matrixOp{
+		Work: func(ctx context.Context, svc *matrix.Service) error {
+			return svc.EnsureNFCDM(ctx, peerUID, initiateDM)
+		},
+		ErrToast: locales.DetailsStartDMFailed,
+	})
+	a.runMatrixOp(root, matrixOp{
+		Work: func(ctx context.Context, svc *matrix.Service) error {
+			return svc.VerifyUserByNFC(ctx, peerUID, peerDevID, res.Peer.DeviceKey, res.Peer.MasterKey)
+		},
+		OnDone: func(err error) {
 			switch {
 			case err == nil:
 				if a.userEncRefresh != nil {
 					a.userEncRefresh.Set(a.userEncRefresh.GetUntracked() + 1)
 				}
-				a.showToast(locales.NfcTapVerified(cx, string(peerUID)))
+				a.showToast(locales.NfcTapVerified(root, string(peerUID)))
 			case errors.Is(err, trust.ErrNFCSelfTap):
-				a.showToast(locales.NfcTapSameAccount(cx))
+				a.showToast(locales.NfcTapSameAccount(root))
 			case errors.Is(err, trust.ErrVerifyOwnDeviceFirst):
-				a.showToast(locales.NfcTapVerifyOwnFirst(cx, string(peerUID)))
+				a.showToast(locales.NfcTapVerifyOwnFirst(root, string(peerUID)))
 			case errors.Is(err, trust.ErrVerifyNoIdentity):
-				a.showToast(locales.NfcTapPeerNoCrossSigning(cx, string(peerUID)))
+				a.showToast(locales.NfcTapPeerNoCrossSigning(root, string(peerUID)))
 			case errors.Is(err, trust.ErrNFCPeerDeviceUnverified):
-				a.showToast(locales.NfcTapPeerUnverified(cx, string(peerUID)))
+				a.showToast(locales.NfcTapPeerUnverified(root, string(peerUID)))
 			case errors.Is(err, trust.ErrNFCKeyMismatch):
-				a.showToast(locales.NfcTapKeyMismatch(cx))
+				a.showToast(locales.NfcTapKeyMismatch(root))
 			default:
-				a.showErrorToast(err, locales.NfcTapVerifyFailed(cx, string(peerUID), formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.NfcTapVerifyFailed(root, string(peerUID), formatMatrixError(locales.For(root), err)))
 			}
-		})
-	}()
+		},
+	})
 }
 
 func (a *App) buildNFCTapPopup(cx *core.Scope, dismiss func()) adwPopupSpec {
 	phase := core.NewSignal(cx, nfcPhaseReady)
 	retryTick := core.NewSignal(cx, uint64(0))
 
-	var sessionMu sync.Mutex
 	var stopCurrent func()
-
 	stopSession := func() {
-		sessionMu.Lock()
-		fn := stopCurrent
-		stopCurrent = nil
-		sessionMu.Unlock()
-		if fn != nil {
-			fn()
+		if stopCurrent != nil {
+			stopCurrent()
+			stopCurrent = nil
 		}
 	}
 	cx.Cleanup(stopSession)
 
-	startSession := func() {
+	startSession := func(retry uint64) {
 		stopSession()
 		phase.Set(nfcPhaseReady)
 
@@ -143,50 +140,50 @@ func (a *App) buildNFCTapPopup(cx *core.Scope, dismiss func()) adwPopupSpec {
 			return
 		}
 
-		nfc.QueryState(cx, func(info nfc.StateInfo) {
-			if cx.Disposed() || !a.hasModal("nfc-tap") {
-				return
-			}
-			switch info.State {
-			case nfc.StateUnsupported:
-				phase.Set(nfcPhaseUnsupported)
-				return
-			case nfc.StateDisabled:
-				phase.Set(nfcPhaseDisabled)
-				return
-			}
-
-			go func() {
-				localCard, err := svc.NFCLocalIdentity(context.Background())
-				if err != nil {
-					cx.Post(func() {
-						if !cx.Disposed() && a.hasModal("nfc-tap") {
-							a.showErrorToast(err, locales.NfcTapFailed(cx, formatMatrixError(locales.For(cx), err)))
-						}
-					})
-					return
-				}
-				local := nfcverify.LocalIdentity{
-					UserID:    string(localCard.UserID),
-					DeviceID:  string(localCard.DeviceID),
-					MasterKey: localCard.MasterKey,
-					DeviceKey: localCard.DeviceKey,
-					Sign:      localCard.Sign,
-				}
-				cx.Post(func() {
-					if cx.Disposed() || !a.hasModal("nfc-tap") {
+		sameAccount := a.sameMatrix(svc)
+		current := func() bool {
+			return !cx.Disposed() && retryTick.GetUntracked() == retry && sameAccount() && a.hasModal("nfc-tap")
+		}
+		loadIdentity := func() {
+			runScopedOpResult(cx, scopedOpResultOptions[trust.NFCLocalCard]{
+				CancelOnDispose: true,
+				Guard:           current,
+				Work:            svc.NFCLocalIdentity,
+				OnDone: func(card trust.NFCLocalCard, err error) {
+					if err != nil {
+						a.showErrorToast(err, locales.NfcTapFailed(cx, formatMatrixError(locales.For(cx), err)))
 						return
 					}
-					a.startNFCAutoAlternation(cx, local, phase, &sessionMu, &stopCurrent)
-				})
-			}()
+					local := nfcverify.LocalIdentity{
+						UserID:    string(card.UserID),
+						DeviceID:  string(card.DeviceID),
+						MasterKey: card.MasterKey,
+						DeviceKey: card.DeviceKey,
+						Sign:      card.Sign,
+					}
+					stopCurrent = a.startNFCAutoAlternation(cx, local, phase, current)
+				},
+			})
+		}
+		nfc.QueryState(cx, func(info nfc.StateInfo) {
+			cx.Post(func() {
+				if !current() {
+					return
+				}
+				switch info.State {
+				case nfc.StateUnsupported:
+					phase.Set(nfcPhaseUnsupported)
+				case nfc.StateDisabled:
+					phase.Set(nfcPhaseDisabled)
+				default:
+					loadIdentity()
+				}
+			})
 		})
 	}
 
-	// Start/stop NFC hardware session on mount and retry.
 	cx.Effect(func() {
-		_ = retryTick.Get()
-		startSession()
+		startSession(retryTick.Get())
 	})
 
 	// Gentle breathing animation for the NFC icon while waiting for a tap.
@@ -481,9 +478,15 @@ func (a *App) startNFCAutoAlternation(
 	cx *core.Scope,
 	local nfcverify.LocalIdentity,
 	phase *core.Signal[nfcTapPhase],
-	sessionMu *sync.Mutex,
-	stopCurrent *func(),
-) {
+	current func() bool,
+) func() {
+	post := func(fn func()) {
+		cx.Post(func() {
+			if current() {
+				fn()
+			}
+		})
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	var (
 		mu         sync.Mutex
@@ -493,49 +496,42 @@ func (a *App) startNFCAutoAlternation(
 		hceSess    *nfc.HostSession
 	)
 
-	cleanup := func() {
-		cancel()
+	// Both hardware callbacks and the UI can finish the exchange. Only the
+	// first caller tears down the sessions and reports an outcome.
+	stop := func() bool {
 		mu.Lock()
+		if done {
+			mu.Unlock()
+			return false
+		}
+		done = true
 		r, h := readerSess, hceSess
 		readerSess, hceSess = nil, nil
-		done = true
 		mu.Unlock()
+		cancel()
 		if r != nil {
 			r.Close()
 		}
 		if h != nil {
 			h.Close()
 		}
+		return true
 	}
 
-	sessionMu.Lock()
-	*stopCurrent = cleanup
-	sessionMu.Unlock()
-
 	finishOK := func(res nfcverify.ExchangeResult) {
-		mu.Lock()
-		if done {
-			mu.Unlock()
+		if !stop() {
 			return
 		}
-		done = true
-		mu.Unlock()
-		cleanup()
-		cx.Post(func() {
+		post(func() {
 			a.handleNFCTapResult(cx, res)
 		})
 	}
 
 	finishErr := func(err error) {
-		mu.Lock()
-		if done {
-			mu.Unlock()
+		if !stop() {
 			return
 		}
-		done = true
-		mu.Unlock()
-		cleanup()
-		cx.Post(func() {
+		post(func() {
 			mobile.PlayHaptic(cx, mobile.HapticError)
 			switch {
 			case errors.Is(err, nfc.ErrDisabled):
@@ -555,11 +551,9 @@ func (a *App) startNFCAutoAlternation(
 			mu.Lock()
 			locked = true
 			mu.Unlock()
-			cx.Post(func() { phase.Set(nfcPhaseExchanging) })
+			post(func() { phase.Set(nfcPhaseExchanging) })
 		},
-		func(err error) {
-			finishErr(err)
-		},
+		finishErr,
 	)
 
 	enableReader := func() {
@@ -577,6 +571,9 @@ func (a *App) startNFCAutoAlternation(
 
 		sess, err := nfc.StartReader(cx, nfc.ReaderOptions{
 			OnTag: func(tag *nfc.IsoDepTag) {
+				if tag == nil {
+					return
+				}
 				mu.Lock()
 				if done || locked {
 					mu.Unlock()
@@ -585,25 +582,24 @@ func (a *App) startNFCAutoAlternation(
 				}
 				locked = true
 				mu.Unlock()
-				phase.Set(nfcPhaseExchanging)
+				post(func() { phase.Set(nfcPhaseExchanging) })
 
 				go func() {
 					defer tag.Close()
 					opCtx, opCancel := context.WithTimeout(ctx, 5*time.Second)
 					defer opCancel()
 					res, err := nfcverify.RunReaderExchange(opCtx, tag, local)
-					if err != nil {
-						// On stray tap or brief link loss, unlock and resume alternating.
-						if ctx.Err() == nil {
-							mu.Lock()
-							locked = false
-							mu.Unlock()
-							cx.Post(func() { phase.Set(nfcPhaseReady) })
-							return
-						}
+					if err == nil {
+						finishOK(res)
 						return
 					}
-					finishOK(res)
+					// On stray tap or brief link loss, unlock and resume alternating.
+					if ctx.Err() == nil {
+						mu.Lock()
+						locked = false
+						mu.Unlock()
+						post(func() { phase.Set(nfcPhaseReady) })
+					}
 				}()
 			},
 			OnError: finishErr,
@@ -622,6 +618,7 @@ func (a *App) startNFCAutoAlternation(
 		mu.Unlock()
 	}
 
+	flush := newScopeTimer(cx)
 	enableHCE := func() {
 		mu.Lock()
 		if done || locked {
@@ -644,11 +641,10 @@ func (a *App) startNFCAutoAlternation(
 				reply(resp)
 				if completed != nil {
 					res := *completed
-					go func() {
-						// Brief grace period so Android flushes the final 90 00 RF frame.
-						time.Sleep(120 * time.Millisecond)
-						finishOK(res)
-					}()
+					// Let Android flush the final 90 00 RF frame before stopping HCE.
+					post(func() {
+						flush.After(120*time.Millisecond, func() { finishOK(res) })
+					})
 				}
 			},
 			OnDeactivated: func(_ nfc.DeactivateReason) {
@@ -660,7 +656,7 @@ func (a *App) startNFCAutoAlternation(
 				mu.Unlock()
 				if wasLocked {
 					hceHandler.Reset()
-					phase.Set(nfcPhaseReady)
+					post(func() { phase.Set(nfcPhaseReady) })
 				}
 			},
 			OnError: finishErr,
@@ -681,31 +677,28 @@ func (a *App) startNFCAutoAlternation(
 
 	// Randomized time-sliced alternation so two phones on this screen converge
 	// to complementary (Reader, HCE) roles within ~0.5s.
-	go func() {
-		startAsReader := rand.IntN(2) == 0
-		for isReader := startAsReader; ; isReader = !isReader {
-			if ctx.Err() != nil {
-				return
-			}
-			mu.Lock()
-			busy := done || locked
-			mu.Unlock()
-			if !busy {
-				r := isReader
-				cx.Post(func() {
-					if r {
-						enableReader()
-					} else {
-						enableHCE()
-					}
-				})
-			}
-			wait := time.Duration(420+rand.IntN(330)) * time.Millisecond
-			select {
-			case <-time.After(wait):
-			case <-ctx.Done():
-				return
-			}
+	timer := newScopeTimer(cx)
+	reader := rand.IntN(2) == 0
+	var alternate func()
+	alternate = func() {
+		if !current() {
+			stop()
+			return
 		}
-	}()
+		if reader {
+			enableReader()
+		} else {
+			enableHCE()
+		}
+		if ctx.Err() == nil {
+			reader = !reader
+			timer.After(time.Duration(420+rand.IntN(330))*time.Millisecond, alternate)
+		}
+	}
+	alternate()
+	return func() {
+		timer.Cancel()
+		flush.Cancel()
+		stop()
+	}
 }

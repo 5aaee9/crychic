@@ -111,20 +111,21 @@ func (a *App) runInviteAction(roomID id.RoomID, do func(context.Context, id.Room
 	if roomID == "" || do == nil {
 		return
 	}
-	go func() {
-		err := do(context.Background(), roomID)
-		if err == nil && done == nil {
-			return
-		}
-		a.postToRoot(func(cx *core.Scope) {
+	cx := a.chatRootScope()
+	if !runScopedOp(cx, scopedOpOptions{
+		Finally: done,
+		Guard:   a.sameMatrix(a.matrix),
+		Work: func(ctx context.Context) error {
+			return do(ctx, roomID)
+		},
+		OnDone: func(err error) {
 			if err != nil {
 				a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
 			}
-			if done != nil {
-				done()
-			}
-		})
-	}()
+		},
+	}) && done != nil {
+		done()
+	}
 }
 
 // pendingRoomInvites lists the room invites shown in the current sidebar view.
@@ -594,7 +595,11 @@ func (a *App) buildInviteListPopup(cx *core.Scope, dismiss func()) adwPopupSpec 
 			return
 		}
 		setPending(rid, true)
-		a.runInviteAction(rid, do, func() { setPending(rid, false) })
+		a.runInviteAction(rid, do, func() {
+			if !cx.Disposed() {
+				setPending(rid, false)
+			}
+		})
 	}
 	invitesFn := a.pendingRoomInvites
 	cx.Effect(func() {
@@ -797,11 +802,12 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 		if busy.Get() != inviteIdle || rid == "" || do == nil {
 			return
 		}
-		busy.Set(action)
-		errText.Set("")
-		go func() {
-			err := do(context.Background(), rid)
-			cx.Post(func() {
+		if runScopedOp(cx, scopedOpOptions{
+			Guard: a.sameMatrix(a.matrix),
+			Work: func(ctx context.Context) error {
+				return do(ctx, rid)
+			},
+			OnDone: func(err error) {
 				if a.selectedInvite.Get() != rid {
 					return
 				}
@@ -813,8 +819,11 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 				if err != nil {
 					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 				}
-			})
-		}()
+			},
+		}) {
+			busy.Set(action)
+			errText.Set("")
+		}
 	}
 
 	return core.View{

@@ -231,6 +231,55 @@ func TestNetworkSettingsValidationAndTestError(t *testing.T) {
 	settleNetworkUI(t, ui, "text:Proxy authentication failed")
 }
 
+type blockedProxyStore struct {
+	secretstoretest.Memory
+	release chan struct{}
+}
+
+func (s *blockedProxyStore) Set(account, value string) error {
+	<-s.release
+	return s.Memory.Set(account, value)
+}
+
+func TestProxySaveSurvivesFormReopen(t *testing.T) {
+	secrets := &blockedProxyStore{release: make(chan struct{})}
+	unblock := sync.OnceFunc(func() { close(secrets.release) })
+	defer unblock()
+	router := netproxy.NewRouter(
+		netproxy.WithGetenv(func(string) string { return "" }),
+		netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy { return netproxy.SystemProxy{} }),
+	)
+	installTestProxyRouter(t, router)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) { s.Account.Initialized = true })
+	prefs := config.DefaultPreferences()
+	prefs.Proxy = config.ProxyPrefs{Mode: config.ProxyModeManual, Scheme: config.ProxySchemeHTTP, Host: "127.0.0.1", Port: 7890}
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
+	a.SetProxySecrets(secrets)
+	ui := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680))
+	a.openLoginProxy("")
+	ui.Settle()
+	ui.Type("id:network-proxy-password >> role:textbox", "synthetic-proxy-secret")
+	ui.Settle()
+	ui.Press("id:network-proxy-apply")
+	a.loginProxyOpen.Set(false)
+	ui.Settle()
+	a.openLoginProxy("")
+	ui.Settle()
+	ui.Type("id:network-proxy-username >> role:textbox", "alice")
+	ui.Settle()
+	if !ui.Find("id:network-proxy-apply").Props.Disabled || !ui.Find("id:network-proxy-test").Props.Disabled {
+		t.Fatal("reopened form allowed another request during the credential write")
+	}
+	unblock()
+	settleNetworkUI(t, ui, "id:network-proxy-clear-password")
+	ui.Press("id:network-proxy-apply")
+	settleNetworkUI(t, ui, "text:Proxy settings applied")
+	if got := a.prefsStore.Get().Proxy; got.Username != "alice" || got.CredentialID != config.ProxyCredentialID {
+		t.Fatalf("reopened form lost the new draft or the saved credential: %+v", got)
+	}
+}
+
 func TestLoginProxyDialogAndTarget(t *testing.T) {
 	router := netproxy.NewRouter(
 		netproxy.WithGetenv(func(string) string { return "" }),

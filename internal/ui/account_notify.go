@@ -37,21 +37,21 @@ func (a *App) accountNotifyGroups(cx *core.Scope) []core.Node {
 		}
 		next := current()
 		edit(&next)
-		pending.Set(&next)
-		inflight++
-		svc := a.matrix
-		go func() {
-			err := svc.SetAccountNotifySettings(context.Background(), next)
-			cx.Post(func() {
+		if a.runMatrixOp(cx, matrixOp{
+			Work: func(ctx context.Context, svc *matrix.Service) error {
+				return svc.SetAccountNotifySettings(ctx, next)
+			},
+			Finally: func() {
 				inflight--
 				if inflight == 0 {
 					pending.Set(nil)
 				}
-				if err != nil {
-					a.showErrorToast(err, locales.RoomNotifyUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
-				}
-			})
-		}()
+			},
+			ErrToast: locales.RoomNotifyUpdateFailed,
+		}) {
+			inflight++
+			pending.Set(&next)
+		}
 	}
 	switchRow := func(title func() string, checked func() bool, disabled func() bool, onChange func(bool)) core.Node {
 		return a.adwSwitchRowFunc(cx, title, nil, checked, disabled, onChange)
@@ -122,29 +122,25 @@ func (a *App) accountNotifyGroups(cx *core.Scope) []core.Node {
 			a.showToast(locales.SettingsNotifKeywordSlash(cx))
 			return
 		}
-		svc := a.matrix
-		go func() {
-			err := svc.AddNotifyKeyword(context.Background(), kw)
-			cx.Post(func() {
-				if err != nil {
-					a.showErrorToast(err, locales.SettingsNotifKeywordAddFailed(cx, formatMatrixError(locales.For(cx), err)))
-					return
-				}
+		a.runMatrixOp(cx, matrixOp{
+			Work: func(ctx context.Context, svc *matrix.Service) error {
+				return svc.AddNotifyKeyword(ctx, kw)
+			},
+			ErrToast: locales.SettingsNotifKeywordAddFailed,
+			OnOK: func() {
 				if strings.TrimSpace(newKeyword.Get()) == kw {
 					newKeyword.Set("")
 				}
-			})
-		}()
+			},
+		})
 	}
 	removeKeyword := func(kw string) {
-		svc := a.matrix
-		go func() {
-			if err := svc.RemoveNotifyKeyword(context.Background(), kw); err != nil {
-				cx.Post(func() {
-					a.showErrorToast(err, locales.SettingsNotifKeywordRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
-				})
-			}
-		}()
+		a.runMatrixOp(cx, matrixOp{
+			Work: func(ctx context.Context, svc *matrix.Service) error {
+				return svc.RemoveNotifyKeyword(ctx, kw)
+			},
+			ErrToast: locales.SettingsNotifKeywordRemoveFailed,
+		})
 	}
 	keywordList := core.NewMemo(cx, func() string { return strings.Join(current().Keywords, "\x00") })
 	keywords := core.Dynamic(func(cx *core.Scope) core.Node {

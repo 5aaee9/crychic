@@ -72,8 +72,7 @@ type directChatAction struct {
 }
 
 func (a *App) startDirectChat(uid id.UserID, action directChatAction) {
-	svc := a.matrix
-	if uid == "" || svc == nil || a.isSelfUser(uid) {
+	if uid == "" || a.matrix == nil || a.isSelfUser(uid) {
 		return
 	}
 	if action.existing != "" {
@@ -83,15 +82,12 @@ func (a *App) startDirectChat(uid id.UserID, action directChatAction) {
 		a.openRoom(action.existing)
 		return
 	}
-	if action.onStart != nil {
-		action.onStart()
-	}
-	go func() {
-		rid, err := svc.OpenOrCreateDM(context.Background(), uid)
-		a.postToRoot(func(cx *core.Scope) {
-			if a.matrix != svc {
-				return
-			}
+	cx := a.chatRootScope()
+	started := runMatrixOpResult(a, cx, matrixOpResult[id.RoomID]{
+		Work: func(ctx context.Context, svc *matrix.Service) (id.RoomID, error) {
+			return svc.OpenOrCreateDM(ctx, uid)
+		},
+		OnDone: func(rid id.RoomID, err error) {
 			if action.onFinish != nil {
 				action.onFinish(err == nil && rid != "")
 			}
@@ -104,8 +100,11 @@ func (a *App) startDirectChat(uid id.UserID, action directChatAction) {
 			} else if rid != "" {
 				a.navigateRoom(rid)
 			}
-		})
-	}()
+		},
+	})
+	if started && action.onStart != nil {
+		action.onStart()
+	}
 }
 
 func (a *App) openUserDetails(cx *core.Scope, userID id.UserID, roomID id.RoomID) {
@@ -124,23 +123,57 @@ func (a *App) openUserDetails(cx *core.Scope, userID id.UserID, roomID id.RoomID
 	a.userDetailsData.Set(d)
 }
 
-// refreshVerifiedUser reloads the encryption details of the open user once
-// they were verified.
-func (a *App) refreshVerifiedUser(cx *core.Scope, verification *core.Memo[state.Verification], encInfo *core.Signal[*matrix.UserEncryptionInfo]) {
+func (a *App) refreshUserDetails(uid id.UserID, rid id.RoomID) {
+	if a.matrix == nil || a.userDetailsID == nil || a.userDetailsID.GetUntracked() != uid || a.userDetailsData == nil {
+		return
+	}
+	if d := a.userDetailsData.GetUntracked(); d != nil && d.UserID == uid && d.RoomID == rid {
+		a.userDetailsData.Set(a.matrix.GetUserDetails(context.Background(), uid, rid))
+	}
+}
+
+// Initial loads and verification refreshes share one request so a late device
+// list cannot overwrite a newer trust decision.
+func (a *App) watchUserEncryption(cx *core.Scope, animateCardUpdate func(id.UserID)) (*core.Signal[*matrix.UserEncryptionInfo], *core.Signal[bool]) {
+	info := core.NewSignal[*matrix.UserEncryptionInfo](cx, nil)
+	loading := core.NewSignal(cx, false)
+	op := newScopedOp(cx)
 	reload := func(uid id.UserID) {
-		if a.matrix == nil || uid == "" || a.userDetailsID.GetUntracked() != uid {
+		if uid == "" || a.userDetailsID.GetUntracked() != uid {
 			return
 		}
-		svc := a.matrix
-		go func() {
-			info, err := svc.GetUserEncryptionInfo(context.Background(), uid)
-			cx.Post(func() {
-				if err == nil && a.userDetailsID.GetUntracked() == uid {
-					encInfo.Set(info)
+		svc, fetch := a.matrix, a.getUserEncryptionInfoFn
+		if fetch == nil && svc != nil {
+			fetch = svc.GetUserEncryptionInfo
+		}
+		if fetch == nil {
+			return
+		}
+		loading.Set(info.GetUntracked() == nil)
+		startScopedOp(op, 0, func(ctx context.Context) (*matrix.UserEncryptionInfo, error) {
+			return fetch(ctx, uid)
+		}, func(next *matrix.UserEncryptionInfo, err error) {
+			if a.userDetailsID.GetUntracked() != uid {
+				return
+			}
+			if a.matrix == svc && err == nil && next != nil {
+				if loading.GetUntracked() {
+					animateCardUpdate(uid)
 				}
-			})
-		}()
+				info.Set(next)
+			}
+			loading.Set(false)
+		})
 	}
+	core.Watch(cx, a.userDetailsID.Get, func(uid id.UserID) {
+		op.Cancel()
+		if uid != "" {
+			info.Set(nil)
+			loading.Set(false)
+			reload(uid)
+		}
+	})
+	verification := a.verificationMemo(cx)
 	cx.Effect(func() {
 		v := verification.Get()
 		if v.Phase != state.VerificationVerified {
@@ -154,6 +187,7 @@ func (a *App) refreshVerifiedUser(cx *core.Scope, verification *core.Memo[state.
 		}
 		reload(a.userDetailsID.GetUntracked())
 	})
+	return info, loading
 }
 
 type userProfileSnapshot struct {
@@ -196,6 +230,7 @@ func (a *App) watchUserProfile(cx *core.Scope, animateCardUpdate func(id.UserID)
 		userID id.UserID
 		roomID id.RoomID
 	}
+	op := newScopedOp(cx)
 	core.Watch(cx, func() target {
 		uid := a.userDetailsID.Get()
 		if d := a.userDetailsData.Get(); d != nil && d.UserID == uid {
@@ -203,11 +238,17 @@ func (a *App) watchUserProfile(cx *core.Scope, animateCardUpdate func(id.UserID)
 		}
 		return target{}
 	}, func(t target) {
+		op.Cancel()
 		uid := t.userID
 		if uid == "" {
 			return
 		}
-		cached, fresh := a.matrix.CachedUserProfile(uid, t.roomID)
+		svc := a.matrix
+		var cached matrix.UserProfile
+		var fresh bool
+		if svc != nil {
+			cached, fresh = svc.CachedUserProfile(uid, t.roomID)
+		}
 		if _, ok := matrix.ParseTimeZone(cached.TimeZone); !ok {
 			cached.TimeZone = ""
 			if d := a.userDetailsData.GetUntracked(); d != nil && d.UserID == uid {
@@ -233,42 +274,37 @@ func (a *App) watchUserProfile(cx *core.Scope, animateCardUpdate func(id.UserID)
 		mergeRemoteIdentity(uid, cached.DisplayName, cached.AvatarMXC)
 
 		fetch := a.getUserProfileFn
-		if fetch == nil && a.matrix != nil {
-			fetch = a.matrix.GetUserProfile
+		if fetch == nil && svc != nil {
+			fetch = svc.GetUserProfile
 		}
 		if fresh || fetch == nil {
 			return
 		}
-		// Watch cancels this generation even when the same user is reopened.
-		generation := cx.Context()
-		ctx, cancel := context.WithTimeout(generation, 3*time.Second)
-		go func() {
-			defer cancel()
-			next, err := fetch(ctx, uid, t.roomID)
-			cx.Post(func() {
-				if generation.Err() != nil || a.userDetailsID.GetUntracked() != uid {
-					return
-				}
-				prev := profile.GetUntracked()
-				if err != nil {
-					if !errors.Is(err, mxerr.ErrClientUnavailable) {
-						animateCardUpdate(uid)
-						prev.unavailable = true
-						profile.Set(prev)
-					}
-					return
-				}
-				if _, ok := matrix.ParseTimeZone(next.TimeZone); !ok {
-					next.TimeZone = ""
-				}
-				if prev.Bio.HTML != next.Bio.HTML || prev.Bio.PlainText != next.Bio.PlainText ||
-					(prev.TimeZone == "") != (next.TimeZone == "") {
+		startScopedOp(op, 3*time.Second, func(ctx context.Context) (matrix.UserProfile, error) {
+			return fetch(ctx, uid, t.roomID)
+		}, func(next matrix.UserProfile, err error) {
+			if a.matrix != svc || a.userDetailsID.GetUntracked() != uid {
+				return
+			}
+			prev := profile.GetUntracked()
+			if err != nil {
+				if !errors.Is(err, mxerr.ErrClientUnavailable) {
 					animateCardUpdate(uid)
+					prev.unavailable = true
+					profile.Set(prev)
 				}
-				profile.Set(userProfileSnapshot{UserProfile: next, userID: uid})
-				mergeRemoteIdentity(uid, next.DisplayName, next.AvatarMXC)
-			})
-		}()
+				return
+			}
+			if _, ok := matrix.ParseTimeZone(next.TimeZone); !ok {
+				next.TimeZone = ""
+			}
+			if prev.Bio.HTML != next.Bio.HTML || prev.Bio.PlainText != next.Bio.PlainText ||
+				(prev.TimeZone == "") != (next.TimeZone == "") {
+				animateCardUpdate(uid)
+			}
+			profile.Set(userProfileSnapshot{UserProfile: next, userID: uid})
+			mergeRemoteIdentity(uid, next.DisplayName, next.AvatarMXC)
+		})
 	})
 	return profile
 }
@@ -314,32 +350,29 @@ func (a *App) userRoleRow(cx *core.Scope, d *matrix.UserDetails, mod userModerat
 	caps := mod.caps
 	roleBusy := core.NewSignal(cx, false)
 	applyLevel := func(newLevel int, roleLabel string) {
-		if roleBusy.Get() || a.matrix == nil || newLevel == mod.level {
+		if roleBusy.GetUntracked() || a.matrix == nil || newLevel == mod.level {
 			return
 		}
 		if !caps.OwnIsCreator && newLevel == caps.OwnPowerLevel {
 			a.openPowerLevelDialog(d.RoomID, d.UserID, d.DisplayName, mod.level, newLevel, false)
 			return
 		}
-		roleBusy.Set(true)
 		rid, uid, name := d.RoomID, d.UserID, d.DisplayName
-		svc := a.matrix
-		go func() {
-			err := svc.SetMemberPowerLevel(context.Background(), rid, uid, newLevel)
-			cx.Post(func() {
-				roleBusy.Set(false)
-				if err != nil {
-					a.showErrorToast(err, locales.DetailsRoleUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
-					return
-				}
+		a.runMatrixOp(cx, matrixOp{
+			Busy: roleBusy,
+			Work: func(ctx context.Context, svc *matrix.Service) error {
+				return svc.SetMemberPowerLevel(ctx, rid, uid, newLevel)
+			},
+			ErrToast: locales.DetailsRoleUpdateFailed,
+			OnOK: func() {
 				if roleLabel != "" {
 					a.showToast(locales.DetailsRoleUpdated(cx, name, roleLabel))
 				} else {
 					a.showToast(locales.DetailsPowerLevelUpdated(cx, name, strconv.Itoa(newLevel)))
 				}
-				a.userDetailsData.Set(a.matrix.GetUserDetails(context.Background(), uid, rid))
-			})
-		}()
+				a.refreshUserDetails(uid, rid)
+			},
+		})
 	}
 
 	type roleChoice struct {
@@ -435,49 +468,40 @@ func (a *App) userModerationGroup(cx *core.Scope, d *matrix.UserDetails) core.No
 }
 
 func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
+	const maxVisibleMutualRooms = 5
 	startingDM := core.NewSignal(cx, false)
-	encInfo := core.NewSignal[*matrix.UserEncryptionInfo](cx, nil)
-	encUser := core.NewSignal[id.UserID](cx, "")
-	encLoading := core.NewSignal(cx, false)
 	mutualRooms := core.NewSignal[*matrix.MutualRoomsResult](cx, nil)
-	mutualUser := core.NewSignal[id.UserID](cx, "")
 	mutualLoading := core.NewSignal(cx, false)
 	mutualErr := core.NewSignal(cx, false)
 	mutualExpanded := core.NewSignal(cx, false)
 	clockNow := core.NewSignal(cx, a.now())
 	verifyingUser := core.NewSignal(cx, false)
-	a.refreshVerifiedUser(cx, a.verificationMemo(cx), encInfo)
 	// Uses the dialog's scope: the encryption section is rebuilt, dropping its
 	// posts, whenever the user's details reload.
 	verifyUser := func(uid id.UserID) {
-		if verifyingUser.Get() || a.matrix == nil {
-			return
-		}
-		verifyingUser.Set(true)
-		svc := a.matrix
-		go func() {
-			err := svc.VerifyUser(context.Background(), uid)
-			cx.Post(func() {
-				verifyingUser.Set(false)
-				if err != nil {
-					a.showErrorToast(err, locales.DeviceVerifyFailed(cx, formatMatrixError(locales.For(cx), err)))
-				}
-			})
-		}()
+		a.runMatrixOp(cx, matrixOp{
+			Busy: verifyingUser,
+			Work: func(ctx context.Context, svc *matrix.Service) error {
+				return svc.VerifyUser(ctx, uid)
+			},
+			ErrToast: locales.DeviceVerifyFailed,
+		})
 	}
 	masterKeyExpanded := core.NewSignal(cx, false)
 	devicesExpanded := core.NewSignal(cx, false)
 	ps := newProfileScroll(cx)
-	encSpinnerVisible := delayedIndicator(cx, encLoading.Get)
 	mutualSpinnerVisible := delayedIndicator(cx, mutualLoading.Get)
 	var scrollRef core.Ref
-	var mutualCancel context.CancelFunc
+	mutualFetch := newScopedOp(cx)
+	presenceFetch := newScopedOp(cx)
 	animateCardUpdate := func(uid id.UserID) {
 		if a.userDetailsID.GetUntracked() != uid || ps.offset.GetUntracked() > 0 || cx.Env().ReduceMotion() {
 			return
 		}
 		scrollRef.AnimateLayout(motionSurfaceLayoutAnim())
 	}
+	encInfo, encLoading := a.watchUserEncryption(cx, animateCardUpdate)
+	encSpinnerVisible := delayedIndicator(cx, encLoading.Get)
 	profile := a.watchUserProfile(cx, animateCardUpdate)
 	userBanner := func() id.ContentURIString { return profile.Get().BannerMXC }
 
@@ -489,21 +513,11 @@ func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 		return a.mutualRoomsFn != nil || a.matrix != nil
 	}
 
-	fetchMutualRooms := func(ctx context.Context, uid id.UserID) (*matrix.MutualRoomsResult, error) {
-		if a.mutualRoomsFn != nil {
-			return a.mutualRoomsFn(ctx, uid)
+	mutualRowsShown := func(res *matrix.MutualRoomsResult) int {
+		if res == nil {
+			return 1
 		}
-		if a.matrix != nil {
-			return a.matrix.GetMutualRooms(ctx, uid)
-		}
-		return nil, nil
-	}
-
-	cancelMutualFetch := func() {
-		if mutualCancel != nil {
-			mutualCancel()
-			mutualCancel = nil
-		}
+		return min(max(len(res.Rooms), 1), maxVisibleMutualRooms)
 	}
 
 	effectiveUserTZ := func() string {
@@ -522,121 +536,70 @@ func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 		return matrix.CleanPronounsSummary(snapshot.Pronouns)
 	}
 
-	needsFresh := false
-	cx.Effect(func() {
-		uid := a.userDetailsID.Get()
+	core.Watch(cx, a.userDetailsID.Get, func(uid id.UserID) {
+		mutualFetch.Cancel()
+		presenceFetch.Cancel()
 		if uid == "" {
-			// Keep displayed state intact while the dialog fades out; reset on
-			// next open so the scrolled card does not jump back to the top.
-			cancelMutualFetch()
-			needsFresh = true
+			// Keep the scrolled card intact during the close transition.
 			return
 		}
-		if needsFresh {
-			needsFresh = false
-			startingDM.Set(false)
-			mutualExpanded.Set(false)
-			encUser.Set("")
-			mutualUser.Set("")
-		}
+		startingDM.Set(false)
 		ps.reset()
 		masterKeyExpanded.Set(false)
 		devicesExpanded.Set(false)
+		mutualExpanded.Set(false)
+		mutualErr.Set(false)
 
-		if a.matrix == nil && a.getUserEncryptionInfoFn == nil {
-			encInfo.Set(nil)
-			encUser.Set("")
-			encLoading.Set(false)
-		} else if encUser.GetUntracked() != uid {
-			encUser.Set(uid)
-			encInfo.Set(nil)
-			encLoading.Set(true)
-			if a.matrix != nil {
-				go a.matrix.Presence().FetchUser(context.Background(), uid)
+		svc := a.matrix
+		if svc != nil {
+			if presence := svc.Presence(); presence != nil {
+				presenceFetch.Start(0, func(ctx context.Context) error {
+					presence.FetchUser(ctx, uid)
+					return nil
+				}, nil)
 			}
-			fetchEnc := a.getUserEncryptionInfoFn
-			if fetchEnc == nil && a.matrix != nil {
-				svc := a.matrix
-				fetchEnc = svc.GetUserEncryptionInfo
-			}
-			go func() {
-				info, err := fetchEnc(context.Background(), uid)
-				cx.Post(func() {
-					if a.userDetailsID.GetUntracked() == uid {
-						if err == nil && info != nil {
-							animateCardUpdate(uid)
-							encInfo.Set(info)
-						}
-						encLoading.Set(false)
-					}
-				})
-			}()
 		}
 
 		if !hasMutualRoomsSource() || a.detailsUserIsSelf(uid) {
-			cancelMutualFetch()
 			mutualRooms.Set(nil)
-			mutualUser.Set("")
 			mutualLoading.Set(false)
-			mutualErr.Set(false)
-			mutualExpanded.Set(false)
-		} else if mutualUser.GetUntracked() != uid {
-			cancelMutualFetch()
-			mutualUser.Set(uid)
-			mutualErr.Set(false)
-			mutualExpanded.Set(false)
-
-			var cached *matrix.MutualRoomsResult
-			var fresh bool
-			if a.mutualRoomsFn == nil && a.matrix != nil {
-				cached, fresh = a.matrix.CachedMutualRooms(uid)
-			}
-			if cached != nil {
-				mutualRooms.Set(cached)
-				mutualLoading.Set(false)
-			} else {
-				mutualRooms.Set(nil)
-				mutualLoading.Set(true)
-			}
-			if !fresh {
-				hasCached := cached != nil
-				reqCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-				mutualCancel = cancel
-				go func() {
-					res, err := fetchMutualRooms(reqCtx, uid)
-					cancel()
-					cx.Post(func() {
-						if a.userDetailsID.GetUntracked() == uid && mutualUser.GetUntracked() == uid {
-							mutualLoading.Set(false)
-							if err != nil {
-								if !hasCached {
-									mutualErr.Set(true)
-									mutualRooms.Set(nil)
-								}
-							} else {
-								if res == nil {
-									res = &matrix.MutualRoomsResult{}
-								}
-								prev := mutualRooms.GetUntracked()
-								prevRows := 1
-								if prev != nil && len(prev.Rooms) > 1 {
-									prevRows = min(len(prev.Rooms), 5)
-								}
-								nextRows := 1
-								if len(res.Rooms) > 1 {
-									nextRows = min(len(res.Rooms), 5)
-								}
-								if prevRows != nextRows {
-									animateCardUpdate(uid)
-								}
-								mutualErr.Set(false)
-								mutualRooms.Set(res)
-							}
-						}
-					})
-				}()
-			}
+			return
 		}
+		fetch := a.mutualRoomsFn
+		var cached *matrix.MutualRoomsResult
+		var fresh bool
+		if fetch == nil && svc != nil {
+			cached, fresh = svc.CachedMutualRooms(uid)
+			fetch = svc.GetMutualRooms
+		}
+		mutualRooms.Set(cached)
+		if fresh || fetch == nil {
+			mutualLoading.Set(false)
+			return
+		}
+		mutualLoading.Set(cached == nil)
+		startScopedOp(mutualFetch, 15*time.Second, func(ctx context.Context) (*matrix.MutualRoomsResult, error) {
+			return fetch(ctx, uid)
+		}, func(res *matrix.MutualRoomsResult, err error) {
+			if a.userDetailsID.GetUntracked() != uid {
+				return
+			}
+			mutualLoading.Set(false)
+			if a.matrix != svc {
+				return
+			}
+			if err != nil {
+				mutualErr.Set(cached == nil)
+				return
+			}
+			if res == nil {
+				res = &matrix.MutualRoomsResult{}
+			}
+			if mutualRowsShown(cached) != mutualRowsShown(res) {
+				animateCardUpdate(uid)
+			}
+			mutualRooms.Set(res)
+		})
 	})
 
 	clockTimer := newScopeTimer(cx)
@@ -662,7 +625,7 @@ func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 	})
 
 	closePopup := func() {
-		cancelMutualFetch()
+		mutualFetch.Cancel()
 		a.userDetailsID.Set("")
 	}
 
@@ -992,7 +955,6 @@ func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 
 						// Mutual rooms section (MSC2666 / Matrix v1.19) for non-self users.
 						if !d.IsSelf && hasMutualRoomsSource() {
-							const maxVisibleMutualRooms = 5
 							groups = append(groups, core.Dynamic(func(cx *core.Scope) core.Node {
 								loading := mutualLoading.Get()
 								hasErr := mutualErr.Get()

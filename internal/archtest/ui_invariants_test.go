@@ -297,6 +297,7 @@ func TestUIPrimitivesStayDomainFree(t *testing.T) {
 	}
 
 	primitives := []string{
+		"async_op.go",
 		"back_stack.go",
 		"catch_boundary.go",
 		"chat_bottom_metrics.go",

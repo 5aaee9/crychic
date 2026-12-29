@@ -129,18 +129,8 @@ func (a *App) modelPackListGroup(cx *core.Scope, cfg modelPackList) core.Node {
 	downloadsSig := core.NewSignalFunc(cx, map[string]modelPackDownload{}, nil)
 	rowErrorsSig := core.NewSignalFunc(cx, map[string]string{}, nil)
 
-	cancels := make(map[string]context.CancelFunc)
-	var refreshCancel context.CancelFunc
-	alive := true
-	cx.Cleanup(func() {
-		alive = false
-		if refreshCancel != nil {
-			refreshCancel()
-		}
-		for _, cancel := range cancels {
-			cancel()
-		}
-	})
+	installs := make(map[string]*scopedOp)
+	removing := newKeyedValues[string, bool](cx)
 
 	reload := func() {
 		packsSig.Set(cfg.Packs())
@@ -170,102 +160,93 @@ func (a *App) modelPackListGroup(cx *core.Scope, cfg modelPackList) core.Node {
 	}
 
 	triggerRefresh := func() {
-		if refreshingSig.GetUntracked() {
+		refresh := cfg.Refresh
+		if refresh == nil {
 			return
 		}
-		ctx, cancel := context.WithCancel(context.Background())
-		refreshCancel = cancel
-		refreshingSig.Set(true)
-		refreshErrSig.Set("")
-		go func() {
-			defer cancel()
-			err := cfg.Refresh.Run(ctx)
-			cx.Post(func() {
-				if !alive {
-					return
-				}
-				refreshCancel = nil
-				refreshingSig.Set(false)
+		if runScopedOp(cx, scopedOpOptions{
+			Busy:            refreshingSig,
+			CancelOnDispose: true,
+			Work:            refresh.Run,
+			OnDone: func(err error) {
 				if err != nil {
-					if ctx.Err() == nil {
-						refreshErrSig.Set(cfg.Refresh.Failed(cx))
+					if refresh.Failed != nil {
+						refreshErrSig.Set(refresh.Failed(cx))
 					}
 					return
 				}
 				reload()
-			})
-		}()
+			},
+		}) {
+			refreshErrSig.Set("")
+		}
 	}
 	if cfg.Refresh != nil && cfg.Refresh.OnOpen {
 		triggerRefresh()
 	}
 
 	startInstall := func(id string) {
-		if _, busy := cancels[id]; busy {
+		op := installs[id]
+		install := cfg.Install
+		if cx.Disposed() || install == nil || op.Active() || removing.GetUntracked(id) {
 			return
 		}
-		ctx, cancel := context.WithCancel(context.Background())
-		cancels[id] = cancel
+		if op == nil {
+			op = newScopedOp(cx)
+			installs[id] = op
+		}
 		setRowError(id, "")
 		setDownload(id, &modelPackDownload{})
-		go func() {
-			defer cancel()
+		op.Start(0, func(ctx context.Context) error {
 			lastPct := -1
-			err := cfg.Install(ctx, id, func(p modelPackDownload) {
+			return install(ctx, id, func(p modelPackDownload) {
 				pct := int(math.Round(p.fraction * 100))
 				if p.total > 0 && pct == lastPct && p.fraction < 1.0 {
 					return
 				}
 				lastPct = pct
 				cx.Post(func() {
-					if !alive {
-						return
+					// A retry can already own this row when progress arrives.
+					if ctx.Err() == nil {
+						setDownload(id, &p)
 					}
-					if _, active := cancels[id]; !active {
-						return
-					}
-					setDownload(id, &p)
 				})
 			})
-			cx.Post(func() {
-				if !alive {
-					return
-				}
-				delete(cancels, id)
-				setDownload(id, nil)
-				reload()
-				if err != nil && ctx.Err() == nil {
-					setRowError(id, locales.SettingsModelDownloadFailed(cx))
-				}
-			})
-		}()
+		}, func(err error) {
+			setDownload(id, nil)
+			reload()
+			if err != nil {
+				setRowError(id, locales.SettingsModelDownloadFailed(cx))
+			}
+		})
 	}
 
 	cancelInstall := func(id string) {
-		if cancel, ok := cancels[id]; ok {
-			cancel()
-			delete(cancels, id)
+		if op := installs[id]; op.Active() {
+			op.Cancel()
 			setDownload(id, nil)
+			reload()
 		}
 	}
 
 	removePack := func(id string) {
-		if _, busy := cancels[id]; busy {
+		remove := cfg.Remove
+		if remove == nil || installs[id].Active() || removing.GetUntracked(id) {
 			return
 		}
-		setRowError(id, "")
-		go func() {
-			err := cfg.Remove(id)
-			cx.Post(func() {
-				if !alive {
-					return
-				}
+		if runScopedOp(cx, scopedOpOptions{
+			Work:    func(context.Context) error { return remove(id) },
+			Finally: func() { removing.Set(id, false) },
+			OnDone: func(err error) {
 				reload()
 				if err != nil {
 					setRowError(id, locales.SettingsModelRemoveFailed(cx))
 				}
-			})
-		}()
+			},
+		}) {
+			removing.Set(id, true)
+			setRowError(id, "")
+		}
 	}
 
 	commonIndex := make(map[string]int, len(cfg.Common))
@@ -285,10 +266,9 @@ func (a *App) modelPackListGroup(cx *core.Scope, cfg modelPackList) core.Node {
 	listTestID := func(kind string) string { return cfg.TestIDPrefix + "-models-" + kind }
 
 	removeButton := func(btnCx *core.Scope, id string) core.Node {
-		return withTestID(
-			a.adwIconButtonFunc(btnCx, lucide.Trash, func() string { return locales.SettingsModelRemove(btnCx) }, nil, func() { removePack(id) }),
-			modelTestID("remove", id),
-		)
+		button := a.adwIconButtonFunc(btnCx, lucide.Trash, func() string { return locales.SettingsModelRemove(btnCx) }, nil, func() { removePack(id) })
+		button.Disabled = func() bool { return removing.Get(id) }
+		return withTestID(button, modelTestID("remove", id))
 	}
 
 	downloadingLabel := func(rowCx *core.Scope, id string) string {
@@ -351,7 +331,7 @@ func (a *App) modelPackListGroup(cx *core.Scope, cfg modelPackList) core.Node {
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 						Children: []core.Node{
 							withTestID(
-								a.adwCompactButton(idleCx, func() string { return locales.SettingsModelRepair(idleCx) }, adwButtonFlat, func() { startInstall(id) }),
+								a.adwCompactButtonDisabled(idleCx, func() string { return locales.SettingsModelRepair(idleCx) }, adwButtonFlat, func() bool { return removing.Get(id) }, func() { startInstall(id) }),
 								modelTestID("repair", id),
 							),
 							removeButton(idleCx, id),
@@ -372,7 +352,7 @@ func (a *App) modelPackListGroup(cx *core.Scope, cfg modelPackList) core.Node {
 	}
 
 	var summarySuffix core.Node
-	if cfg.Refresh != nil {
+	if refresh := cfg.Refresh; refresh != nil && refresh.Run != nil && refresh.Label != nil {
 		summarySuffix = core.Show{
 			When: refreshingSig.Get,
 			Then: func(*core.Scope) core.Node {
@@ -384,7 +364,7 @@ func (a *App) modelPackListGroup(cx *core.Scope, cfg modelPackList) core.Node {
 			},
 			Else: func(btnCx *core.Scope) core.Node {
 				return withTestID(
-					a.adwIconButtonFunc(btnCx, lucide.RefreshCw, func() string { return cfg.Refresh.Label(btnCx) }, nil, triggerRefresh),
+					a.adwIconButtonFunc(btnCx, lucide.RefreshCw, func() string { return refresh.Label(btnCx) }, nil, triggerRefresh),
 					listTestID("refresh"),
 				)
 			},

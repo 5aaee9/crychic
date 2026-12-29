@@ -102,7 +102,7 @@ func (a *App) openPowerLevelDialog(roomID id.RoomID, userID id.UserID, displayNa
 }
 
 func (a *App) muteOrUnmuteMember(cx *core.Scope, roomID id.RoomID, userID id.UserID, displayName string, mute bool, onDone func()) {
-	if a.matrix == nil || roomID == "" || userID == "" {
+	if roomID == "" || userID == "" {
 		if onDone != nil {
 			onDone()
 		}
@@ -111,37 +111,31 @@ func (a *App) muteOrUnmuteMember(cx *core.Scope, roomID id.RoomID, userID id.Use
 	if displayName == "" {
 		displayName = string(userID)
 	}
-	svc := a.matrix
-	go func() {
-		var err error
-		if mute {
-			err = svc.MuteMember(context.Background(), roomID, userID)
-		} else {
-			err = svc.UnmuteMember(context.Background(), roomID, userID)
-		}
-		cx.Post(func() {
-			if onDone != nil {
-				onDone()
+	errToast := locales.DetailsMuteFailed
+	if !mute {
+		errToast = locales.DetailsUnmuteFailed
+	}
+	started := a.runMatrixOp(cx, matrixOp{
+		Finally: onDone,
+		Work: func(ctx context.Context, svc *matrix.Service) error {
+			if mute {
+				return svc.MuteMember(ctx, roomID, userID)
 			}
-			if err != nil {
-				formatted := formatMatrixError(locales.For(cx), err)
-				if mute {
-					a.showErrorToast(err, locales.DetailsMuteFailed(cx, formatted))
-				} else {
-					a.showErrorToast(err, locales.DetailsUnmuteFailed(cx, formatted))
-				}
-				return
-			}
+			return svc.UnmuteMember(ctx, roomID, userID)
+		},
+		ErrToast: errToast,
+		OnOK: func() {
 			if mute {
 				a.showToast(locales.DetailsMutedToast(cx, displayName))
 			} else {
 				a.showToast(locales.DetailsUnmutedToast(cx, displayName))
 			}
-			if a.userDetailsID != nil && a.userDetailsID.Get() == userID && a.userDetailsData != nil {
-				a.userDetailsData.Set(a.matrix.GetUserDetails(context.Background(), userID, roomID))
-			}
-		})
-	}()
+			a.refreshUserDetails(userID, roomID)
+		},
+	})
+	if !started && onDone != nil {
+		onDone()
+	}
 }
 
 func (a *App) openInviteDialog(roomID id.RoomID) {
@@ -177,16 +171,6 @@ func (a *App) openBannedMembersDialog(roomID id.RoomID) {
 	})
 }
 
-func (a *App) inviteTarget(ctx context.Context, svc *matrix.Service, roomID id.RoomID, target, locale string) (matrix.InviteHistoryNotice, error) {
-	if a.inviteTargetFn != nil {
-		return "", a.inviteTargetFn(ctx, roomID, target, locale)
-	}
-	if svc == nil {
-		return "", mxerr.ErrClientUnavailable
-	}
-	return svc.InviteTarget(ctx, roomID, target, locale)
-}
-
 type inviteLookupPreview struct {
 	email     string
 	serverURL string
@@ -199,10 +183,10 @@ func (a *App) buildInviteUserPopup(cx *core.Scope, currentRoom func() id.RoomID,
 	errMsg := core.NewSignal(cx, "")
 	lookupBusy := core.NewSignal(cx, false)
 	lookupPreview := core.NewSignal[*inviteLookupPreview](cx, nil)
-	var lookupSeq uint64
+	lookup := newScopedOp(cx)
 
 	resetLookup := func() {
-		lookupSeq++
+		lookup.Cancel()
 		lookupBusy.Set(false)
 		lookupPreview.Set(nil)
 	}
@@ -223,7 +207,8 @@ func (a *App) buildInviteUserPopup(cx *core.Scope, currentRoom func() id.RoomID,
 	submit = func() {
 		rid := currentRoom()
 		target := strings.TrimSpace(userInput.Get())
-		if rid == "" || busy.Get() || (a.matrix == nil && a.inviteTargetFn == nil) {
+		svc, invite := a.matrix, a.inviteTargetFn
+		if rid == "" || busy.GetUntracked() || (svc == nil && invite == nil) {
 			return
 		}
 		if target == "" {
@@ -231,13 +216,20 @@ func (a *App) buildInviteUserPopup(cx *core.Scope, currentRoom func() id.RoomID,
 			return
 		}
 		locale := i18n.Language(cx)
-		busy.Set(true)
 		errMsg.Set("")
-		svc := a.matrix
-		go func() {
-			notice, err := a.inviteTarget(context.Background(), svc, rid, target, locale)
-			cx.Post(func() {
-				busy.Set(false)
+		runScopedOpResult(cx, scopedOpResultOptions[matrix.InviteHistoryNotice]{
+			Busy:  busy,
+			Guard: a.sameMatrix(svc),
+			Work: func(ctx context.Context) (matrix.InviteHistoryNotice, error) {
+				if invite != nil {
+					return "", invite(ctx, rid, target, locale)
+				}
+				if svc == nil {
+					return "", mxerr.ErrClientUnavailable
+				}
+				return svc.InviteTarget(ctx, rid, target, locale)
+			},
+			OnDone: func(notice matrix.InviteHistoryNotice, err error) {
 				if err != nil {
 					var termsErr *identity.IdentityTermsRequiredError
 					if errors.As(err, &termsErr) {
@@ -253,8 +245,8 @@ func (a *App) buildInviteUserPopup(cx *core.Scope, currentRoom func() id.RoomID,
 				}
 				closePopup()
 				a.showToast(inviteFeedback(locales.For(cx), target, notice, locales.CmdFeedbackInvited(cx, target)))
-			})
-		}()
+			},
+		})
 	}
 
 	var doLookup func()
@@ -265,31 +257,29 @@ func (a *App) buildInviteUserPopup(cx *core.Scope, currentRoom func() id.RoomID,
 		if !ok || !a.hasIdentityServerConfigured() || backend == nil || lookupBusy.GetUntracked() {
 			return
 		}
-		lookupSeq++
-		seq := lookupSeq
+		svc := a.matrix
 		locale := i18n.Language(cx)
-		lookupBusy.Set(true)
 		lookupPreview.Set(nil)
 		errMsg.Set("")
-		go func() {
-			uid, err := backend.LookupThreePID(context.Background(), identity.ThreePIDEmail, addr, locale)
-			cx.Post(func() {
-				if seq != lookupSeq {
+		startScopedOp(lookup, 0, func(ctx context.Context) (id.UserID, error) {
+			return backend.LookupThreePID(ctx, identity.ThreePIDEmail, addr, locale)
+		}, func(uid id.UserID, err error) {
+			lookupBusy.Set(false)
+			if a.matrix != svc {
+				return
+			}
+			if err != nil {
+				var termsErr *identity.IdentityTermsRequiredError
+				if errors.As(err, &termsErr) {
+					a.openIdentityTerms(termsErr, doLookup)
 					return
 				}
-				lookupBusy.Set(false)
-				if err != nil {
-					var termsErr *identity.IdentityTermsRequiredError
-					if errors.As(err, &termsErr) {
-						a.openIdentityTerms(termsErr, doLookup)
-						return
-					}
-					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
-					return
-				}
-				lookupPreview.Set(&inviteLookupPreview{email: addr, serverURL: serverURL, userID: uid})
-			})
-		}()
+				errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
+				return
+			}
+			lookupPreview.Set(&inviteLookupPreview{email: addr, serverURL: serverURL, userID: uid})
+		})
+		lookupBusy.Set(lookup.Active())
 	}
 
 	needsIdentityServer := func() bool {
@@ -637,9 +627,7 @@ func (a *App) buildPowerLevelPopup(ctl *actionPopupCtl[*powerLevelEditTarget]) a
 					return svc.SetMemberPowerLevel(ctx, t.RoomID, t.UserID, lvl)
 				}, func() {
 					a.showToast(locales.DetailsPowerLevelUpdated(cx, t.DisplayName, strconv.Itoa(lvl)))
-					if a.userDetailsID != nil && a.userDetailsID.Get() == t.UserID && a.userDetailsData != nil {
-						a.userDetailsData.Set(a.matrix.GetUserDetails(context.Background(), t.UserID, t.RoomID))
-					}
+					a.refreshUserDetails(t.UserID, t.RoomID)
 				}
 		},
 	}
@@ -647,6 +635,25 @@ func (a *App) buildPowerLevelPopup(ctl *actionPopupCtl[*powerLevelEditTarget]) a
 
 func (a *App) buildBannedMembersPopup(cx *core.Scope, currentRoom func() id.RoomID) adwPopupSpec {
 	unbanning := core.NewSignal[id.UserID](cx, "")
+	unban := func(rid id.RoomID, member matrix.BannedMember) {
+		if unbanning.GetUntracked() != "" {
+			return
+		}
+		started := a.runMatrixOp(cx, matrixOp{
+			Finally: func() { unbanning.Set("") },
+			Work: func(ctx context.Context, svc *matrix.Service) error {
+				return svc.UnbanUser(ctx, rid, member.UserID)
+			},
+			ErrToast: locales.ModUnbanFailed,
+			OnOK: func() {
+				a.showToast(locales.CmdFeedbackUnbanned(cx, member.DisplayName))
+				a.NotifyStateChanged()
+			},
+		})
+		if started {
+			unbanning.Set(member.UserID)
+		}
+	}
 
 	return adwPopupSpec{
 		TitleFunc:        func() string { return locales.ModBannedUsersTitle(cx) },
@@ -718,23 +725,7 @@ func (a *App) buildBannedMembersPopup(cx *core.Scope, currentRoom func() id.Room
 										},
 									},
 									a.adwCompactButtonBusy(cx, func() string { return locales.ModUnban(cx) }, adwButtonRegular, nil, func() bool { return unbanning.Get() == member.UserID }, func() {
-										if unbanning.Get() != "" || a.matrix == nil {
-											return
-										}
-										unbanning.Set(member.UserID)
-										svc := a.matrix
-										go func() {
-											err := svc.UnbanUser(context.Background(), rid, member.UserID)
-											cx.Post(func() {
-												unbanning.Set("")
-												if err != nil {
-													a.showErrorToast(err, locales.ModUnbanFailed(cx, formatMatrixError(locales.For(cx), err)))
-													return
-												}
-												a.showToast(locales.CmdFeedbackUnbanned(cx, member.DisplayName))
-												a.NotifyStateChanged()
-											})
-										}()
+										unban(rid, member)
 									}),
 								},
 							})

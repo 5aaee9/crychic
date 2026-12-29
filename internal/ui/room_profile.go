@@ -65,7 +65,7 @@ func (a *App) ownRoomProfile(roomID id.RoomID) matrix.OwnRoomProfile {
 // the current user's avatar in roomID. Used by both the room profile subpage
 // and /myroomavatar with no arguments.
 func (a *App) pickOwnRoomAvatar(cx *core.Scope, roomID id.RoomID, busy *core.Signal[bool], onUpdated func(id.ContentURIString)) {
-	if roomID == "" || (busy != nil && busy.Get()) {
+	if cx == nil || cx.Disposed() || roomID == "" || (busy != nil && busy.GetUntracked()) {
 		return
 	}
 	var setAvatarFn func(context.Context, id.RoomID, string, string, string) (id.ContentURIString, error)
@@ -77,36 +77,26 @@ func (a *App) pickOwnRoomAvatar(cx *core.Scope, roomID id.RoomID, busy *core.Sig
 	if setAvatarFn == nil {
 		return
 	}
-	handleFiles := func(files []core.File, err error) {
-		if err != nil {
-			a.showErrorToast(err, locales.RoomProfileAvatarUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
-			return
-		}
-		if len(files) == 0 || files[0].Path == "" {
-			return
-		}
-		f := files[0]
-		if busy != nil {
-			busy.Set(true)
-		}
-		go func() {
-			defer removePickedFile(f)
-			mxc, uErr := setAvatarFn(context.Background(), roomID, f.Path, f.Name, f.MIME)
-			cx.Post(func() {
-				if busy != nil {
-					busy.Set(false)
-				}
-				if uErr != nil {
-					a.showErrorToast(uErr, locales.RoomProfileAvatarUpdateFailed(cx, formatMatrixError(locales.For(cx), uErr)))
+	handleFiles := a.roomImagePickHandler(cx, locales.RoomProfileAvatarUpdateFailed, func(f core.File) bool {
+		return runScopedOpResult(cx, scopedOpResultOptions[id.ContentURIString]{
+			Busy:  busy,
+			Guard: a.sameMatrix(a.matrix),
+			Work: func(ctx context.Context) (id.ContentURIString, error) {
+				defer removePickedFile(f)
+				return setAvatarFn(ctx, roomID, f.Path, f.Name, f.MIME)
+			},
+			OnDone: func(mxc id.ContentURIString, err error) {
+				if err != nil {
+					a.showErrorToast(err, locales.RoomProfileAvatarUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				if onUpdated != nil {
 					onUpdated(mxc)
 				}
 				a.showToast(locales.CmdFeedbackRoomAvatarUpdated(cx))
-			})
-		}()
-	}
+			},
+		})
+	})
 	if a.roomProfileHooks != nil && a.roomProfileHooks.pickFile != nil {
 		a.roomProfileHooks.pickFile(handleFiles)
 		return
@@ -127,11 +117,19 @@ func (a *App) roomProfileSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool)
 	})
 	initial := profile.Get()
 	if svc := a.matrix; svc != nil && a.roomProfileHooks == nil {
-		go func() {
-			if _, err := svc.RefreshOwnAccountProfile(context.Background()); err != nil {
-				cx.Post(func() { a.showErrorToast(err, formatMatrixError(locales.For(cx), err)) })
-			}
-		}()
+		runScopedOp(cx, scopedOpOptions{
+			CancelOnDispose: true,
+			Guard:           a.sameMatrix(svc),
+			Work: func(ctx context.Context) error {
+				_, err := svc.RefreshOwnAccountProfile(ctx)
+				return err
+			},
+			OnDone: func(err error) {
+				if err != nil {
+					a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
+				}
+			},
+		})
 	}
 
 	nameInput := core.NewSignal(cx, initial.DisplayName)
@@ -145,7 +143,7 @@ func (a *App) roomProfileSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool)
 	}
 
 	saveName := func() {
-		if savingName.Get() || !hasNameChanges() {
+		if !hasNameChanges() {
 			return
 		}
 		var setNameFn func(context.Context, id.RoomID, string) error
@@ -158,11 +156,11 @@ func (a *App) roomProfileSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool)
 			return
 		}
 		newName := strings.TrimSpace(nameInput.Get())
-		savingName.Set(true)
-		go func() {
-			err := setNameFn(context.Background(), roomID, newName)
-			cx.Post(func() {
-				savingName.Set(false)
+		runScopedOp(cx, scopedOpOptions{
+			Busy:  savingName,
+			Guard: a.sameMatrix(a.matrix),
+			Work:  func(ctx context.Context) error { return setNameFn(ctx, roomID, newName) },
+			OnDone: func(err error) {
 				if err != nil {
 					a.showErrorToast(err, locales.RoomProfileNameUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
@@ -171,8 +169,8 @@ func (a *App) roomProfileSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool)
 				nameInput.Set(newName)
 				bumpLocal()
 				a.showToast(locales.CmdFeedbackRoomDisplayNameUpdated(cx))
-			})
-		}()
+			},
+		})
 	}
 
 	pickAvatar := func() {
@@ -182,9 +180,6 @@ func (a *App) roomProfileSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool)
 	}
 
 	clearAvatar := func() {
-		if uploadingAvatar.Get() {
-			return
-		}
 		var clearAvatarFn func(context.Context, id.RoomID) error
 		if a.roomProfileHooks != nil && a.roomProfileHooks.clearAvatar != nil {
 			clearAvatarFn = a.roomProfileHooks.clearAvatar
@@ -194,25 +189,22 @@ func (a *App) roomProfileSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool)
 		if clearAvatarFn == nil {
 			return
 		}
-		uploadingAvatar.Set(true)
-		go func() {
-			err := clearAvatarFn(context.Background(), roomID)
-			cx.Post(func() {
-				uploadingAvatar.Set(false)
+		runScopedOp(cx, scopedOpOptions{
+			Busy:  uploadingAvatar,
+			Guard: a.sameMatrix(a.matrix),
+			Work:  func(ctx context.Context) error { return clearAvatarFn(ctx, roomID) },
+			OnDone: func(err error) {
 				if err != nil {
 					a.showErrorToast(err, locales.RoomProfileAvatarRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				bumpLocal()
 				a.showToast(locales.RoomProfileAvatarRemoved(cx))
-			})
-		}()
+			},
+		})
 	}
 
 	resetToAccount := func() {
-		if resetting.Get() {
-			return
-		}
 		var resetFn func(context.Context, id.RoomID) (matrix.OwnRoomProfile, error)
 		if a.roomProfileHooks != nil && a.roomProfileHooks.resetProfile != nil {
 			resetFn = a.roomProfileHooks.resetProfile
@@ -222,11 +214,11 @@ func (a *App) roomProfileSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool)
 		if resetFn == nil {
 			return
 		}
-		resetting.Set(true)
-		go func() {
-			updated, err := resetFn(context.Background(), roomID)
-			cx.Post(func() {
-				resetting.Set(false)
+		runScopedOpResult(cx, scopedOpResultOptions[matrix.OwnRoomProfile]{
+			Busy:  resetting,
+			Guard: a.sameMatrix(a.matrix),
+			Work:  func(ctx context.Context) (matrix.OwnRoomProfile, error) { return resetFn(ctx, roomID) },
+			OnDone: func(updated matrix.OwnRoomProfile, err error) {
 				if err != nil {
 					a.showErrorToast(err, locales.RoomProfileResetFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
@@ -235,8 +227,8 @@ func (a *App) roomProfileSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool)
 				nameInput.Set(updated.DisplayName)
 				bumpLocal()
 				a.showToast(locales.RoomProfileResetToast(cx))
-			})
-		}()
+			},
+		})
 	}
 
 	avatarRow := a.adwActionRowWithPrefixFunc(

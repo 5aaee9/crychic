@@ -31,8 +31,9 @@ type roomPreview struct {
 	details *core.Signal[*matrix.RoomDetails]
 	history *core.Signal[*previewHistory]
 	join    *roomJoin
+	cx      *core.Scope
 	ctx     context.Context
-	cancel  context.CancelFunc
+	summary *scopedOp
 }
 
 type previewHistory struct {
@@ -71,7 +72,7 @@ func (a *App) setPreview(next *roomPreview) {
 		return
 	}
 	if old := a.previewRoom.GetUntracked(); old != nil && old != next {
-		old.cancel()
+		old.cx.Dispose()
 		if a.detailsRoom.GetUntracked() == old.key {
 			a.detailsRoom.Set("")
 		}
@@ -139,6 +140,29 @@ func (a *App) openKnownRoom(rid id.RoomID) bool {
 	return true
 }
 
+func (a *App) showRoomPreview(key id.RoomID, d *matrix.RoomDetails, history *previewHistory) (*roomPreview, id.RoomID) {
+	cx := newOpScope(a.chatRootScope())
+	if cx == nil {
+		return nil, ""
+	}
+	p := &roomPreview{
+		key:     key,
+		cx:      cx,
+		summary: newScopedOp(cx),
+		details: core.NewSignal(cx, d),
+		history: core.NewSignal(cx, history),
+		join:    newRoomJoin(cx),
+	}
+	// Membership and join callbacks also check the lifetime of this selection.
+	cx.Run(func() { p.ctx = cx.Context() })
+	prev := a.selectedRoom.GetUntracked()
+	if a.previewFor(prev) != nil {
+		prev = ""
+	}
+	a.showRoom(key, p)
+	return p, prev
+}
+
 func (a *App) startRoomPreview(ch state.SpaceChildRoom, resolve bool) {
 	d := roomDetailsFromSpaceChild(ch)
 	if d.JoinTarget == "" || a.openKnownRoom(d.ID) {
@@ -152,32 +176,24 @@ func (a *App) startRoomPreview(ch state.SpaceChildRoom, resolve bool) {
 		a.showRoom(p.key, p)
 		return
 	}
-	cx := a.chatRootScope()
-	ctx, cancel := context.WithCancel(context.Background())
-	p := &roomPreview{
-		key: key, ctx: ctx, cancel: cancel,
-		details: core.NewSignal(cx, d),
-		history: core.NewSignal(cx, &previewHistory{}),
-		join:    newRoomJoin(cx),
+	p, prev := a.showRoomPreview(key, d, &previewHistory{})
+	if p == nil {
+		return
 	}
-	prev := a.selectedRoom.GetUntracked()
-	if a.previewFor(prev) != nil {
-		prev = ""
-	}
-	a.showRoom(key, p)
 	if resolve {
 		a.resolvePreview(p, prev)
 		return
 	}
-	if d.Membership == "" && matrix.JoinRuleAllowsKnock(d.JoinRule) {
-		a.loadUnjoinedMembership(key, d.JoinTarget, d.JoinVia)
-	}
+	a.loadUnjoinedMembership(p.summary, key, d)
 	a.loadPreviewPage(p)
 }
 
 // Resolve aliases and room types before requesting history. A missing summary
 // endpoint need not prevent a direct room-ID preview.
 func (a *App) resolvePreview(p *roomPreview, prev id.RoomID) {
+	if p == nil || p.cx.Disposed() {
+		return
+	}
 	get := a.roomSummaryFunc()
 	d := p.details.GetUntracked()
 	preloaded := len(p.history.GetUntracked().messages) > 0
@@ -190,66 +206,65 @@ func (a *App) resolvePreview(p *roomPreview, prev id.RoomID) {
 	if !preloaded {
 		p.history.Set(&previewHistory{loading: true})
 	}
-	go func() {
-		ctx, cancel := context.WithTimeout(p.ctx, roomPreviewTimeout)
-		defer cancel()
-		ch, err := get(ctx, d.JoinTarget, d.JoinVia)
-		a.postToRoot(func(cx *core.Scope) {
-			if p.ctx.Err() != nil {
-				return
-			}
-			hasMessages := len(p.history.GetUntracked().messages) > 0
-			if p.details.GetUntracked() != d {
-				// A membership request finished before the summary.
-				if !hasMessages {
-					p.history.Set(&previewHistory{})
-					a.loadPreviewPage(p)
-				}
-				return
-			}
-			if err != nil || ch == nil || ch.ID == "" {
-				if d.ID == "" && !hasMessages {
-					if matrix.IsForbidden(err) {
-						err = matrix.ErrHistoryPreviewDenied
-					} else if err == nil {
-						err = mxerr.ErrNotLoggedIn
-					}
-					p.history.Set(&previewHistory{err: err})
-					return
-				}
-			} else {
-				if len(ch.Via) == 0 {
-					ch.Via = slices.Clone(d.JoinVia)
-				}
-				canNavigate := a.selectedInvite.GetUntracked() == "" && a.roomOpen.targetUntracked() == ""
-				if ch.IsSpace {
-					if !canNavigate {
-						if !hasMessages {
-							p.history.Set(&previewHistory{err: matrix.ErrHistoryPreviewDenied})
-						}
-						return
-					}
-					if prev != "" {
-						a.selectRoom(prev)
-					} else {
-						a.deselectRoom()
-					}
-					a.openUnjoinedRoomDetails(cx, *ch)
-					return
-				}
-				if canNavigate && a.openKnownRoom(ch.ID) {
-					return
-				}
-				next := roomDetailsFromSpaceChild(*ch)
-				next.JoinTarget = d.JoinTarget
-				p.details.Set(next)
-			}
+	current := a.sameMatrix(a.matrix)
+	target, via := d.JoinTarget, d.JoinVia
+	startScopedOp(p.summary, roomPreviewTimeout, func(ctx context.Context) (*state.SpaceChildRoom, error) {
+		return get(ctx, target, via)
+	}, func(ch *state.SpaceChildRoom, err error) {
+		if !current() {
+			return
+		}
+		hasMessages := len(p.history.GetUntracked().messages) > 0
+		if p.details.GetUntracked() != d {
+			// A membership request finished before the summary.
 			if !hasMessages {
 				p.history.Set(&previewHistory{})
 				a.loadPreviewPage(p)
 			}
-		})
-	}()
+			return
+		}
+		if err != nil || ch == nil || ch.ID == "" {
+			if d.ID == "" && !hasMessages {
+				if matrix.IsForbidden(err) {
+					err = matrix.ErrHistoryPreviewDenied
+				} else if err == nil {
+					err = mxerr.ErrNotLoggedIn
+				}
+				p.history.Set(&previewHistory{err: err})
+				return
+			}
+		} else {
+			if len(ch.Via) == 0 {
+				ch.Via = slices.Clone(via)
+			}
+			canNavigate := a.selectedInvite.GetUntracked() == "" && a.roomOpen.targetUntracked() == ""
+			if ch.IsSpace {
+				if !canNavigate {
+					if !hasMessages {
+						p.history.Set(&previewHistory{err: matrix.ErrHistoryPreviewDenied})
+					}
+					return
+				}
+				if prev != "" {
+					a.selectRoom(prev)
+				} else {
+					a.deselectRoom()
+				}
+				a.openUnjoinedRoomDetails(a.chatRootScope(), *ch)
+				return
+			}
+			if canNavigate && a.openKnownRoom(ch.ID) {
+				return
+			}
+			next := roomDetailsFromSpaceChild(*ch)
+			next.JoinTarget = target
+			p.details.Set(next)
+		}
+		if !hasMessages {
+			p.history.Set(&previewHistory{})
+			a.loadPreviewPage(p)
+		}
+	})
 }
 
 func (a *App) eventContextPreviewFunc() func(context.Context, id.RoomID, id.EventID) (*matrix.HistoryPreview, error) {
@@ -275,27 +290,43 @@ func (a *App) jumpToForwardMessage(roomID id.RoomID, roomName string, via []stri
 		a.jumpToMessageFrom(roomID, eventID, fromEventID)
 		return
 	}
-	fetch := a.eventContextPreviewFunc()
-	if fetch == nil {
-		a.showToast(locales.ChatOrigMsgCannotView(a.chatRootScope()))
+	cx := a.chatRootScope()
+	v := a.chatView
+	if cx == nil || cx.Disposed() || v == nil {
 		return
 	}
-	svc := a.matrix
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), roomPreviewTimeout)
-		defer cancel()
-		page, err := fetch(ctx, roomID, eventID)
-		a.postToRoot(func(cx *core.Scope) {
-			if a.matrix != svc {
-				return
-			}
-			if err != nil || page == nil || state.MessageIndexInSlice(page.Messages, eventID) < 0 {
-				a.showToast(locales.ChatOrigMsgCannotView(cx))
-				return
-			}
-			a.openRoomPreviewAtEvent(roomID, roomName, via, page, eventID)
-		})
-	}()
+	fetch := a.eventContextPreviewFunc()
+	if fetch == nil {
+		a.showToast(locales.ChatOrigMsgCannotView(cx))
+		return
+	}
+	// A new jump or room reset supersedes the probe even before it opens a preview.
+	owner := newOpScope(cx)
+	if owner == nil {
+		return
+	}
+	current := a.sameMatrix(a.matrix)
+	v.mu.Lock()
+	v.cancelJumpLocked()
+	v.jumpCancel = owner.Dispose
+	v.mu.Unlock()
+	v.syncJumpLoading()
+	startScopedOp(newScopedOp(owner), roomPreviewTimeout, func(ctx context.Context) (*matrix.HistoryPreview, error) {
+		return fetch(ctx, roomID, eventID)
+	}, func(page *matrix.HistoryPreview, err error) {
+		v.mu.Lock()
+		v.jumpCancel = nil
+		v.mu.Unlock()
+		owner.Dispose()
+		if !current() || a.selectedInvite.GetUntracked() != "" || a.roomOpen.targetUntracked() != "" {
+			return
+		}
+		if err != nil || page == nil || state.MessageIndexInSlice(page.Messages, eventID) < 0 {
+			a.showToast(locales.ChatOrigMsgCannotView(cx))
+			return
+		}
+		a.openRoomPreviewAtEvent(roomID, roomName, via, page, eventID)
+	})
 }
 
 func (a *App) openRoomPreviewAtEvent(roomID id.RoomID, roomName string, via []string, page *matrix.HistoryPreview, eventID id.EventID) {
@@ -326,25 +357,14 @@ func (a *App) openRoomPreviewAtEvent(roomID id.RoomID, roomName string, via []st
 	if key == "" {
 		key = roomID
 	}
-	cx := a.chatRootScope()
-	ctx, cancel := context.WithCancel(context.Background())
-	p := &roomPreview{
-		key:     key,
-		ctx:     ctx,
-		cancel:  cancel,
-		details: core.NewSignal(cx, d),
-		history: core.NewSignal(cx, &previewHistory{
-			messages: page.Messages,
-			older:    page.Older,
-			rev:      1,
-		}),
-		join: newRoomJoin(cx),
+	p, prev := a.showRoomPreview(key, d, &previewHistory{
+		messages: page.Messages,
+		older:    page.Older,
+		rev:      1,
+	})
+	if p == nil {
+		return
 	}
-	prev := a.selectedRoom.GetUntracked()
-	if a.previewFor(prev) != nil {
-		prev = ""
-	}
-	a.showRoom(key, p)
 	a.chatView.JumpToMessage(key, eventID)
 	a.resolvePreview(p, prev)
 }
@@ -383,6 +403,9 @@ func (a *App) historyPreviewFunc() func(context.Context, id.RoomID, string) (*ma
 }
 
 func (a *App) loadPreviewPage(p *roomPreview) {
+	if p == nil || p.cx.Disposed() {
+		return
+	}
 	h := p.history.GetUntracked()
 	if h.loading {
 		return
@@ -405,14 +428,15 @@ func (a *App) loadPreviewPage(p *roomPreview) {
 	next.loading = true
 	next.err = nil
 	p.history.Set(&next)
-	go func() {
-		ctx, cancel := context.WithTimeout(p.ctx, roomPreviewTimeout)
-		defer cancel()
-		page, err := fetch(ctx, d.ID, h.older)
-		a.postToRoot(func(*core.Scope) {
-			if p.ctx.Err() != nil {
-				return
-			}
+	rid, from := d.ID, h.older
+	runScopedOpResult(p.cx, scopedOpResultOptions[*matrix.HistoryPreview]{
+		Timeout:         roomPreviewTimeout,
+		CancelOnDispose: true,
+		Guard:           a.sameMatrix(a.matrix),
+		Work: func(ctx context.Context) (*matrix.HistoryPreview, error) {
+			return fetch(ctx, rid, from)
+		},
+		OnDone: func(page *matrix.HistoryPreview, err error) {
 			result := *h
 			result.err = err
 			if err == nil {
@@ -431,8 +455,8 @@ func (a *App) loadPreviewPage(p *roomPreview) {
 				}
 			}
 			p.history.Set(&result)
-		})
-	}()
+		},
+	})
 }
 
 func (a *App) previewTimelineStatus(cx *core.Scope) core.Node {

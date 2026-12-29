@@ -82,25 +82,27 @@ func (a *App) policyServerRow(cx *core.Scope, d *matrix.RoomDetails, canSet bool
 	}
 	remove := func() {
 		removeFn := a.unsetPolicyServerFn()
-		if busy.Get() || saved.Get() == "" || removeFn == nil {
+		if saved.Get() == "" || removeFn == nil {
 			return
 		}
-		busy.Set(true)
-		go func() {
-			err := removeFn(context.Background(), rid)
-			cx.Post(func() {
-				busy.Set(false)
+		runScopedOp(cx, scopedOpOptions{
+			Busy:  busy,
+			Guard: a.sameMatrix(a.matrix),
+			Work: func(ctx context.Context) error {
+				return removeFn(ctx, rid)
+			},
+			OnDone: func(err error) {
 				if err != nil {
 					a.showErrorToast(err, locales.PolicyServerRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				finish("")
 				a.showToast(locales.PolicyServerRemoved(cx))
-			})
-		}()
+			},
+		})
 	}
 	save := func() {
-		if busy.Get() || !hasChanges() {
+		if !hasChanges() {
 			return
 		}
 		server := strings.TrimSpace(input.Get())
@@ -112,19 +114,21 @@ func (a *App) policyServerRow(cx *core.Scope, d *matrix.RoomDetails, canSet bool
 		if setFn == nil {
 			return
 		}
-		busy.Set(true)
-		go func() {
-			policy, err := setFn(context.Background(), rid, server)
-			cx.Post(func() {
-				busy.Set(false)
+		runScopedOpResult(cx, scopedOpResultOptions[matrix.RoomPolicyServer]{
+			Busy:  busy,
+			Guard: a.sameMatrix(a.matrix),
+			Work: func(ctx context.Context) (matrix.RoomPolicyServer, error) {
+				return setFn(ctx, rid, server)
+			},
+			OnDone: func(policy matrix.RoomPolicyServer, err error) {
 				if err != nil {
 					a.showErrorToast(err, formatPolicyServerError(locales.For(cx), server, err))
 					return
 				}
 				finish(policy.Server)
 				a.showToast(locales.PolicyServerSet(cx, policy.Server))
-			})
-		}()
+			},
+		})
 	}
 
 	// One fixed slot holds the spinner, the save button or the remove

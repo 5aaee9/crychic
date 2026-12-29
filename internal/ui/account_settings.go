@@ -21,6 +21,7 @@ import (
 	"crychic/internal/custody"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"crychic/internal/theme"
 )
@@ -273,14 +274,17 @@ type settingsState struct {
 	savingTimeZone       *core.Signal[bool]
 	timeZoneErr          *core.Signal[string]
 	timeZoneDirty        bool
+	timeZoneRefresh      *scopedOp
 	bioInput             *core.Signal[string]
 	savingBio            *core.Signal[bool]
 	bioErr               *core.Signal[string]
 	bioDirty             bool
+	bioRefresh           *scopedOp
 	pronounsInput        *core.Signal[string]
 	savingPronouns       *core.Signal[bool]
 	pronounsErr          *core.Signal[string]
 	pronounsDirty        bool
+	pronounsRefresh      *scopedOp
 	uploadingAvatar      *core.Signal[bool]
 	uploadingBanner      *core.Signal[bool]
 	savingBlockInvites   *core.Signal[bool]
@@ -316,12 +320,15 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		timeZoneInput:          core.NewSignal(cx, ""),
 		savingTimeZone:         core.NewSignal(cx, false),
 		timeZoneErr:            core.NewSignal(cx, ""),
+		timeZoneRefresh:        newScopedOp(cx),
 		bioInput:               core.NewSignal(cx, ""),
 		savingBio:              core.NewSignal(cx, false),
 		bioErr:                 core.NewSignal(cx, ""),
+		bioRefresh:             newScopedOp(cx),
 		pronounsInput:          core.NewSignal(cx, ""),
 		savingPronouns:         core.NewSignal(cx, false),
 		pronounsErr:            core.NewSignal(cx, ""),
+		pronounsRefresh:        newScopedOp(cx),
 		uploadingAvatar:        core.NewSignal(cx, false),
 		uploadingBanner:        core.NewSignal(cx, false),
 		savingBlockInvites:     core.NewSignal(cx, false),
@@ -358,29 +365,27 @@ func (s *settingsState) blockInvitesValue() bool {
 }
 
 func (s *settingsState) setBlockInvites(on bool) {
-	if s.savingBlockInvites.Get() {
+	svc := s.app.matrix
+	set := s.app.setBlockInvitesFn
+	if set == nil && svc != nil {
+		set = svc.SetBlockInvites
+	}
+	if set == nil {
 		return
 	}
-	fn := s.app.setBlockInvitesFn
-	if fn == nil {
-		if s.app.matrix == nil {
-			return
-		}
-		fn = s.app.matrix.SetBlockInvites
-	}
-	want := on
-	s.pendingBlockInvites.Set(&want)
-	s.savingBlockInvites.Set(true)
-	go func() {
-		err := fn(context.Background(), want)
-		s.cx.Post(func() {
-			s.savingBlockInvites.Set(false)
-			s.pendingBlockInvites.Set(nil)
+	if runScopedOp(s.cx, scopedOpOptions{
+		Busy:    s.savingBlockInvites,
+		Guard:   s.app.sameMatrix(svc),
+		Finally: func() { s.pendingBlockInvites.Set(nil) },
+		Work:    func(ctx context.Context) error { return set(ctx, on) },
+		OnDone: func(err error) {
 			if err != nil {
 				s.app.showErrorToast(err, locales.SettingsPrivacyBlockInvitesFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
 			}
-		})
-	}()
+		},
+	}) {
+		s.pendingBlockInvites.Set(&on)
+	}
 }
 
 func (s *settingsState) serverCaps() matrix.ServerCapabilities {
@@ -470,22 +475,21 @@ func (s *settingsState) syncProfileInputs() {
 }
 
 func (s *settingsState) refreshOwnTimeZone() {
-	if s.app.matrix == nil && s.app.getOwnTimeZoneFn == nil {
-		return
-	}
 	svc := s.app.matrix
-	go func() {
-		tz, err := s.app.getOwnTimeZone(context.Background(), svc)
-		s.cx.Post(func() {
-			if err != nil || !s.app.settingsOpen.GetUntracked() || s.timeZoneDirty || s.savingTimeZone.GetUntracked() {
-				return
-			}
-			if _, ok := matrix.ParseTimeZone(tz); !ok {
-				tz = ""
-			}
-			s.timeZoneInput.Set(tz)
-		})
-	}()
+	get := s.app.getOwnTimeZoneFn
+	if get == nil && svc != nil {
+		get = svc.GetOwnTimeZone
+	}
+	current := s.app.sameMatrix(svc)
+	startScopedOp(s.timeZoneRefresh, 0, get, func(tz string, err error) {
+		if err != nil || !current() || !s.app.settingsOpen.GetUntracked() || s.timeZoneDirty || s.savingTimeZone.GetUntracked() {
+			return
+		}
+		if _, ok := matrix.ParseTimeZone(tz); !ok {
+			tz = ""
+		}
+		s.timeZoneInput.Set(tz)
+	})
 }
 
 func (s *settingsState) refreshOwnBio() {
@@ -493,19 +497,17 @@ func (s *settingsState) refreshOwnBio() {
 	if svc == nil {
 		return
 	}
-	go func() {
-		bio, err := svc.GetOwnBio(context.Background())
-		s.cx.Post(func() {
-			if err != nil || !s.app.settingsOpen.GetUntracked() || s.bioDirty || s.savingBio.GetUntracked() {
-				return
-			}
-			src := bio.EditSource
-			if src == "" {
-				src = bio.PlainText
-			}
-			s.bioInput.Set(src)
-		})
-	}()
+	current := s.app.sameMatrix(svc)
+	startScopedOp(s.bioRefresh, 0, svc.GetOwnBio, func(bio matrix.UserBio, err error) {
+		if err != nil || !current() || !s.app.settingsOpen.GetUntracked() || s.bioDirty || s.savingBio.GetUntracked() {
+			return
+		}
+		src := bio.EditSource
+		if src == "" {
+			src = bio.PlainText
+		}
+		s.bioInput.Set(src)
+	})
 }
 
 func (s *settingsState) refreshOwnPronouns() {
@@ -513,15 +515,13 @@ func (s *settingsState) refreshOwnPronouns() {
 	if svc == nil {
 		return
 	}
-	go func() {
-		p, err := svc.GetOwnPronouns(context.Background())
-		s.cx.Post(func() {
-			if err != nil || !s.app.settingsOpen.GetUntracked() || s.pronounsDirty || s.savingPronouns.GetUntracked() {
-				return
-			}
-			s.pronounsInput.Set(matrix.CleanPronounsSummary(p))
-		})
-	}()
+	current := s.app.sameMatrix(svc)
+	startScopedOp(s.pronounsRefresh, 0, svc.GetOwnPronouns, func(pronouns string, err error) {
+		if err != nil || !current() || !s.app.settingsOpen.GetUntracked() || s.pronounsDirty || s.savingPronouns.GetUntracked() {
+			return
+		}
+		s.pronounsInput.Set(matrix.CleanPronounsSummary(pronouns))
+	})
 }
 
 func (s *settingsState) refreshDevices() {
@@ -556,20 +556,17 @@ func (s *settingsState) saveDisplayName() {
 		s.editingName.Set(false)
 		return
 	}
-	s.savingName.Set(true)
-	svc := s.app.matrix
-	go func() {
-		err := svc.SetOwnDisplayName(context.Background(), next)
-		s.cx.Post(func() {
-			s.savingName.Set(false)
-			if err != nil {
-				s.app.showErrorToast(err, locales.SettingsUpdateNameFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
-				return
-			}
+	s.app.runMatrixOp(s.cx, matrixOp{
+		Busy: s.savingName,
+		Work: func(ctx context.Context, svc *matrix.Service) error {
+			return svc.SetOwnDisplayName(ctx, next)
+		},
+		ErrToast: locales.SettingsUpdateNameFailed,
+		OnOK: func() {
 			s.editingName.Set(false)
 			s.app.showToast(locales.SettingsNameUpdated(s.cx))
-		})
-	}()
+		},
+	})
 }
 
 func (s *settingsState) saveStatus(next string) {
@@ -581,28 +578,34 @@ func (s *settingsState) saveStatus(next string) {
 		s.statusInput.Set(next)
 		return
 	}
-	s.savingStatus.Set(true)
-	svc := s.app.matrix
-	go func() {
-		err := svc.Presence().SetStatusMessage(context.Background(), next)
-		s.cx.Post(func() {
-			s.savingStatus.Set(false)
-			if err != nil {
-				s.app.showErrorToast(err, locales.SettingsUpdateStatusFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
-				return
+	s.app.runMatrixOp(s.cx, matrixOp{
+		Busy: s.savingStatus,
+		Work: func(ctx context.Context, svc *matrix.Service) error {
+			presence := svc.Presence()
+			if presence == nil {
+				return mxerr.ErrClientUnavailable
 			}
+			return presence.SetStatusMessage(ctx, next)
+		},
+		ErrToast: locales.SettingsUpdateStatusFailed,
+		OnOK: func() {
 			s.statusInput.Set(next)
 			if next == "" {
 				s.app.showToast(locales.SettingsStatusCleared(s.cx))
 			} else {
 				s.app.showToast(locales.SettingsStatusUpdated(s.cx))
 			}
-		})
-	}()
+		},
+	})
 }
 
 func (s *settingsState) saveTimeZone(raw string) {
-	if s.savingTimeZone.Get() || (s.app.matrix == nil && s.app.setOwnTimeZoneFn == nil) {
+	svc := s.app.matrix
+	set := s.app.setOwnTimeZoneFn
+	if set == nil && svc != nil {
+		set = svc.SetOwnTimeZone
+	}
+	if set == nil || s.savingTimeZone.GetUntracked() {
 		return
 	}
 	next := strings.TrimSpace(raw)
@@ -618,16 +621,16 @@ func (s *settingsState) saveTimeZone(raw string) {
 		s.timeZoneDirty = false
 		return
 	}
-	s.savingTimeZone.Set(true)
-	svc := s.app.matrix
-	go func() {
-		err := s.app.setOwnTimeZone(context.Background(), svc, next)
-		s.cx.Post(func() {
-			s.savingTimeZone.Set(false)
+	runScopedOp(s.cx, scopedOpOptions{
+		Busy:  s.savingTimeZone,
+		Guard: s.app.sameMatrix(svc),
+		Work:  func(ctx context.Context) error { return set(ctx, next) },
+		OnDone: func(err error) {
 			if err != nil {
 				s.timeZoneErr.Set(s.app.inlineMatrixError(locales.For(s.cx), err))
 				return
 			}
+			s.timeZoneRefresh.Cancel()
 			s.timeZoneInput.Set(next)
 			s.timeZoneErr.Set("")
 			s.timeZoneDirty = false
@@ -636,12 +639,17 @@ func (s *settingsState) saveTimeZone(raw string) {
 			} else {
 				s.app.showToast(locales.SettingsTimeZoneUpdated(s.cx))
 			}
-		})
-	}()
+		},
+	})
 }
 
 func (s *settingsState) saveBio(raw string) {
-	if s.savingBio.Get() || (s.app.matrix == nil && s.app.setOwnBioFn == nil) {
+	svc := s.app.matrix
+	set := s.app.setOwnBioFn
+	if set == nil && svc != nil {
+		set = svc.SetOwnBio
+	}
+	if set == nil || s.savingBio.GetUntracked() {
 		return
 	}
 	next := strings.TrimSpace(raw)
@@ -651,16 +659,16 @@ func (s *settingsState) saveBio(raw string) {
 		s.bioDirty = false
 		return
 	}
-	s.savingBio.Set(true)
-	svc := s.app.matrix
-	go func() {
-		err := s.app.setOwnBio(context.Background(), svc, next)
-		s.cx.Post(func() {
-			s.savingBio.Set(false)
+	runScopedOp(s.cx, scopedOpOptions{
+		Busy:  s.savingBio,
+		Guard: s.app.sameMatrix(svc),
+		Work:  func(ctx context.Context) error { return set(ctx, next) },
+		OnDone: func(err error) {
 			if err != nil {
 				s.bioErr.Set(s.app.inlineMatrixError(locales.For(s.cx), err))
 				return
 			}
+			s.bioRefresh.Cancel()
 			s.bioInput.Set(next)
 			s.bioErr.Set("")
 			s.bioDirty = false
@@ -669,12 +677,17 @@ func (s *settingsState) saveBio(raw string) {
 			} else {
 				s.app.showToast(locales.SettingsBioUpdated(s.cx))
 			}
-		})
-	}()
+		},
+	})
 }
 
 func (s *settingsState) savePronouns(raw string) {
-	if s.savingPronouns.Get() || (s.app.matrix == nil && s.app.setOwnPronounsFn == nil) {
+	svc := s.app.matrix
+	set := s.app.setOwnPronounsFn
+	if set == nil && svc != nil {
+		set = svc.SetOwnPronouns
+	}
+	if set == nil || s.savingPronouns.GetUntracked() {
 		return
 	}
 	next := strings.TrimSpace(raw)
@@ -691,16 +704,16 @@ func (s *settingsState) savePronouns(raw string) {
 		s.pronounsDirty = false
 		return
 	}
-	s.savingPronouns.Set(true)
-	svc := s.app.matrix
-	go func() {
-		err := s.app.setOwnPronouns(context.Background(), svc, next)
-		s.cx.Post(func() {
-			s.savingPronouns.Set(false)
+	runScopedOp(s.cx, scopedOpOptions{
+		Busy:  s.savingPronouns,
+		Guard: s.app.sameMatrix(svc),
+		Work:  func(ctx context.Context) error { return set(ctx, next) },
+		OnDone: func(err error) {
 			if err != nil {
 				s.pronounsErr.Set(s.app.inlineMatrixError(locales.For(s.cx), err))
 				return
 			}
+			s.pronounsRefresh.Cancel()
 			s.pronounsInput.Set(next)
 			s.pronounsErr.Set("")
 			s.pronounsDirty = false
@@ -709,8 +722,8 @@ func (s *settingsState) savePronouns(raw string) {
 			} else {
 				s.app.showToast(locales.SettingsPronounsUpdated(s.cx))
 			}
-		})
-	}()
+		},
+	})
 }
 
 func (s *settingsState) useSystemTimeZone() {
@@ -732,52 +745,51 @@ func (s *settingsState) presenceModeOption(label func() string, mode config.Pres
 }
 
 func (s *settingsState) pickAvatar() {
-	if s.uploadingAvatar.Get() || !s.serverCaps().CanSetAvatar {
+	if s.serverCaps().CanSetAvatar {
+		s.pickProfileImage(s.uploadingAvatar, locales.SettingsChooseAvatarTitle(s.cx),
+			(*matrix.Service).SetOwnAvatar, locales.SettingsUpdateAvatarFailed, locales.SettingsAvatarUpdated)
+	}
+}
+
+func (s *settingsState) pickProfileImage(
+	busy *core.Signal[bool], title string,
+	upload func(*matrix.Service, context.Context, string, string, string) error,
+	failed func(*core.Scope, string) string, updated func(*core.Scope) string,
+) {
+	if s.app.matrix == nil || busy.GetUntracked() || s.cx.Disposed() {
 		return
 	}
-	pickImageFiles(s.cx, locales.SettingsChooseAvatarTitle(s.cx), locales.CommonSelect(s.cx), func(files []core.File, err error) {
-		if err != nil {
-			s.app.showErrorToast(err, locales.SettingsUpdateAvatarFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
-			return
+	current := s.app.sameMatrix(s.app.matrix)
+	pickImageFiles(s.cx, title, locales.CommonSelect(s.cx), func(files []core.File, err error) {
+		active := !s.cx.Disposed() && current()
+		if err != nil && active {
+			s.app.showErrorToast(err, failed(s.cx, formatMatrixError(locales.For(s.cx), err)))
 		}
 		if len(files) == 0 || files[0].Path == "" {
 			return
 		}
-		f := files[0]
-		s.uploadingAvatar.Set(true)
-		svc := s.app.matrix
-		go func() {
-			defer removePickedFile(f)
-			uErr := svc.SetOwnAvatar(context.Background(), f.Path, f.Name, f.MIME)
-			s.cx.Post(func() {
-				s.uploadingAvatar.Set(false)
-				if uErr != nil {
-					s.app.showErrorToast(uErr, locales.SettingsUpdateAvatarFailed(s.cx, formatMatrixError(locales.For(s.cx), uErr)))
-					return
-				}
-				s.app.showToast(locales.SettingsAvatarUpdated(s.cx))
-			})
-		}()
+		file := files[0]
+		if err != nil || !active || !s.app.runMatrixOp(s.cx, matrixOp{
+			Busy: busy,
+			Work: func(ctx context.Context, svc *matrix.Service) error {
+				defer removePickedFile(file)
+				return upload(svc, ctx, file.Path, file.Name, file.MIME)
+			},
+			ErrToast: failed,
+			OnOK:     func() { s.app.showToast(updated(s.cx)) },
+		}) {
+			removePickedFile(file)
+		}
 	})
 }
 
 func (s *settingsState) clearAvatar() {
-	if s.uploadingAvatar.Get() || s.app.matrix == nil {
-		return
-	}
-	s.uploadingAvatar.Set(true)
-	svc := s.app.matrix
-	go func() {
-		err := svc.ClearOwnAvatar(context.Background())
-		s.cx.Post(func() {
-			s.uploadingAvatar.Set(false)
-			if err != nil {
-				s.app.showErrorToast(err, locales.SettingsRemoveAvatarFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
-				return
-			}
-			s.app.showToast(locales.SettingsAvatarRemoved(s.cx))
-		})
-	}()
+	s.app.runMatrixOp(s.cx, matrixOp{
+		Busy:     s.uploadingAvatar,
+		Work:     func(ctx context.Context, svc *matrix.Service) error { return svc.ClearOwnAvatar(ctx) },
+		ErrToast: locales.SettingsRemoveAvatarFailed,
+		OnOK:     func() { s.app.showToast(locales.SettingsAvatarRemoved(s.cx)) },
+	})
 }
 
 func (s *settingsState) formatCacheLimit(mb int) string {
@@ -1732,21 +1744,23 @@ func (a *App) logOut(cx *core.Scope, done func()) {
 }
 
 func (a *App) logOutSingle(cx *core.Scope, done func()) {
-	if a.matrix == nil || a.loggingOut.Get() {
+	if cx == nil || cx.Disposed() {
 		return
 	}
-	a.loggingOut.Set(true)
-	svc := a.matrix
-	go func() {
-		_ = svc.Logout(context.Background())
-		cx.Post(func() {
-			a.loggingOut.Set(false)
+	a.runMatrixOp(a.chatRootScope(), matrixOp{
+		Busy: a.loggingOut,
+		Work: func(ctx context.Context, svc *matrix.Service) error { return svc.Logout(ctx) },
+		OnDone: func(error) {
+			if cx.Disposed() {
+				return
+			}
+			message := locales.CommonLoggedOut(cx)
 			if done != nil {
 				done()
 			}
-			a.showToast(locales.CommonLoggedOut(cx))
-		})
-	}()
+			a.showToast(message)
+		},
+	})
 }
 
 func (s *settingsState) closePopup() {
@@ -1786,6 +1800,7 @@ func (s *settingsState) selectSection(key string) {
 }
 
 func (a *App) settingsDialog(cx *core.Scope, onClosed func()) core.Node {
+	a.threePID.bindSettings(cx)
 	s := newSettingsState(cx, a)
 	s.installEffects()
 
@@ -1853,54 +1868,27 @@ func (s *settingsState) refreshOwnBanner() {
 		return
 	}
 	uid := s.accountSnapshot().UserID
-	go s.app.matrix.GetUserBanner(context.Background(), uid)
-}
-
-func (s *settingsState) pickBanner() {
-	if s.uploadingBanner.Get() || s.app.matrix == nil || !s.serverCaps().CanSetBanner {
-		return
-	}
-	pickImageFiles(s.cx, locales.SettingsChooseBannerTitle(s.cx), locales.CommonSelect(s.cx), func(files []core.File, err error) {
-		if err != nil {
-			s.app.showErrorToast(err, locales.SettingsUpdateBannerFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
-			return
-		}
-		if len(files) == 0 || files[0].Path == "" {
-			return
-		}
-		f := files[0]
-		s.uploadingBanner.Set(true)
-		svc := s.app.matrix
-		go func() {
-			defer removePickedFile(f)
-			uErr := svc.SetOwnBanner(context.Background(), f.Path, f.Name, f.MIME)
-			s.cx.Post(func() {
-				s.uploadingBanner.Set(false)
-				if uErr != nil {
-					s.app.showErrorToast(uErr, locales.SettingsUpdateBannerFailed(s.cx, formatMatrixError(locales.For(s.cx), uErr)))
-					return
-				}
-				s.app.showToast(locales.SettingsBannerUpdated(s.cx))
-			})
-		}()
+	s.app.runMatrixOp(s.cx, matrixOp{
+		CancelOnDispose: true,
+		Work: func(ctx context.Context, svc *matrix.Service) error {
+			_, err := svc.GetUserBanner(ctx, uid)
+			return err
+		},
 	})
 }
 
-func (s *settingsState) clearBanner() {
-	if s.uploadingBanner.Get() || s.app.matrix == nil {
-		return
+func (s *settingsState) pickBanner() {
+	if s.serverCaps().CanSetBanner {
+		s.pickProfileImage(s.uploadingBanner, locales.SettingsChooseBannerTitle(s.cx),
+			(*matrix.Service).SetOwnBanner, locales.SettingsUpdateBannerFailed, locales.SettingsBannerUpdated)
 	}
-	s.uploadingBanner.Set(true)
-	svc := s.app.matrix
-	go func() {
-		err := svc.ClearOwnBanner(context.Background())
-		s.cx.Post(func() {
-			s.uploadingBanner.Set(false)
-			if err != nil {
-				s.app.showErrorToast(err, locales.SettingsRemoveBannerFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
-				return
-			}
-			s.app.showToast(locales.SettingsBannerRemoved(s.cx))
-		})
-	}()
+}
+
+func (s *settingsState) clearBanner() {
+	s.app.runMatrixOp(s.cx, matrixOp{
+		Busy:     s.uploadingBanner,
+		Work:     func(ctx context.Context, svc *matrix.Service) error { return svc.ClearOwnBanner(ctx) },
+		ErrToast: locales.SettingsRemoveBannerFailed,
+		OnOK:     func() { s.app.showToast(locales.SettingsBannerRemoved(s.cx)) },
+	})
 }

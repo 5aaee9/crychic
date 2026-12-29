@@ -466,63 +466,47 @@ func (a *App) openRoomKeysDialog(initial roomKeysAction) {
 		confirm := core.NewSignal(cx, "")
 		busy := core.NewSignal(cx, false)
 		errMsg := core.NewSignal(cx, "")
-		var reqSeq uint64
 
 		isImport := func() bool { return current().Import }
+		// The native picker can outlive the popup's closing transition. Dispose
+		// its owner on dismissal so a late result cannot close a reopened popup.
+		var request *core.Scope
+		endRequest := func() {
+			if request != nil {
+				request.Dispose()
+				request = nil
+			}
+		}
 		closeDialog := func() {
-			reqSeq++
+			endRequest()
+			busy.Set(false)
 			dismiss()
 		}
-		fail := func(err error) {
-			busy.Set(false)
-			errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
-		}
-
-		exportKeys := func(seq uint64, passphrase string) {
-			data, err := a.matrix.Trust().ExportRoomKeys(context.Background(), passphrase)
-			cx.Post(func() {
-				if seq != reqSeq {
+		saveKeys := func(owner *core.Scope, data []byte, sameAccount func() bool) {
+			busy.Set(true)
+			opts := core.SaveOptions{Name: roomKeysFileName, MIME: "text/plain", Data: data}
+			owner.SaveFile(opts, func(saved bool, path string, err error) {
+				if owner.Disposed() {
 					return
 				}
-				if err != nil {
-					fail(err)
+				busy.Set(false)
+				if !sameAccount() {
 					return
 				}
-				cx.SaveFile(core.SaveOptions{Name: roomKeysFileName, MIME: "text/plain", Data: data}, func(saved bool, path string, err error) {
-					if seq != reqSeq {
-						return
-					}
-					switch {
-					case err != nil:
-						fail(err)
-					case saved:
-						closeDialog()
-						a.showToast(locales.DlSavedToast(cx, savedToastName(path, roomKeysFileName)))
-					default:
-						busy.Set(false)
-					}
-				})
-			})
-		}
-		importKeys := func(seq uint64, passphrase string, file core.File) {
-			var imported, total int
-			data, err := os.ReadFile(file.Path)
-			if err == nil {
-				imported, total, err = a.matrix.Trust().ImportRoomKeys(context.Background(), passphrase, data)
-			}
-			cx.Post(func() {
-				if seq != reqSeq {
-					return
+				switch {
+				case err != nil:
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
+				case saved:
+					closeDialog()
+					a.showToast(locales.DlSavedToast(cx, savedToastName(path, roomKeysFileName)))
 				}
-				if err != nil {
-					fail(err)
-					return
-				}
-				closeDialog()
-				a.showToast(locales.RoomKeysImported(cx, strconv.Itoa(imported), total))
 			})
 		}
 
+		type keyResult struct {
+			data            []byte
+			imported, total int
+		}
 		submit := func() {
 			t := current()
 			if busy.Get() {
@@ -536,18 +520,52 @@ func (a *App) openRoomKeysDialog(initial roomKeysAction) {
 			case !t.Import && p != confirm.Get():
 				errMsg.Set(locales.RoomKeysPassphraseMismatch(cx))
 				return
-			case a.matrix == nil:
+			}
+			svc := a.matrix
+			if svc == nil {
 				return
 			}
-			reqSeq++
-			seq := reqSeq
-			busy.Set(true)
-			errMsg.Set("")
-			if t.Import {
-				go importKeys(seq, p, t.File)
-			} else {
-				go exportKeys(seq, p)
+			keys := svc.Trust()
+			if keys == nil {
+				return
 			}
+			endRequest()
+			owner := newOpScope(cx)
+			if owner == nil {
+				return
+			}
+			request = owner
+			sameAccount := a.sameMatrix(svc)
+			errMsg.Set("")
+			runScopedOpResult(owner, scopedOpResultOptions[keyResult]{
+				Busy:            busy,
+				CancelOnDispose: !t.Import,
+				Guard:           sameAccount,
+				Work: func(ctx context.Context) (keyResult, error) {
+					if !t.Import {
+						data, err := keys.ExportRoomKeys(ctx, p)
+						return keyResult{data: data}, err
+					}
+					data, err := os.ReadFile(t.File.Path)
+					if err != nil {
+						return keyResult{}, err
+					}
+					imported, total, err := keys.ImportRoomKeys(ctx, p, data)
+					return keyResult{imported: imported, total: total}, err
+				},
+				OnDone: func(result keyResult, err error) {
+					if err != nil {
+						errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
+						return
+					}
+					if t.Import {
+						closeDialog()
+						a.showToast(locales.RoomKeysImported(cx, strconv.Itoa(result.imported), result.total))
+						return
+					}
+					saveKeys(owner, result.data, sameAccount)
+				},
+			})
 		}
 
 		return adwPopupSpec{

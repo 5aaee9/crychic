@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"math"
 	"net/url"
 	"slices"
@@ -215,6 +216,45 @@ func (a *App) loginProxyDialog(cx *core.Scope) core.Node {
 	})
 }
 
+type proxyRequest struct {
+	prefs         config.ProxyPrefs
+	password      string
+	clearPassword bool
+}
+
+// Testing a draft can read a saved password, but only Apply may change it.
+func (r proxyRequest) resolvePassword(store secretstore.Store, save bool) (proxyRequest, error) {
+	if r.prefs.Mode != config.ProxyModeManual {
+		return r, nil
+	}
+	if strings.ContainsAny(r.password, "\r\n") {
+		return proxyRequest{}, errors.New("invalid proxy password")
+	}
+	if !save && (r.password != "" || r.clearPassword) {
+		return r, nil
+	}
+	if r.password == "" && r.prefs.CredentialID == "" {
+		return r, nil
+	}
+	if store == nil {
+		return proxyRequest{}, errors.New("proxy credential store unavailable")
+	}
+	var err error
+	switch {
+	case r.password != "":
+		if r.prefs.CredentialID == "" {
+			r.prefs.CredentialID = config.ProxyCredentialID
+		}
+		err = store.Set(r.prefs.CredentialID, r.password)
+	case r.clearPassword:
+		err = store.Delete(r.prefs.CredentialID)
+		r.prefs.CredentialID = ""
+	default:
+		r.password, _, err = store.Get(r.prefs.CredentialID)
+	}
+	return r, err
+}
+
 func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGroupTitle bool) core.Node {
 	initial := config.ProxyPrefs{}
 	if a.proxyPrefs != nil {
@@ -247,80 +287,45 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 	statusKind := core.NewSignal(cx, "")
 	statusLatency := core.NewSignal(cx, "")
 
-	var testCancel context.CancelFunc
-	var testVersion uint64
-	var refreshCancel context.CancelFunc
-	var refreshVersion uint64
-
-	cancelTest := func() {
-		testVersion++
-		if testCancel != nil {
-			testCancel()
-			testCancel = nil
-		}
-		testing.Set(false)
-	}
-	cx.Cleanup(func() {
-		cancelTest()
-		refreshVersion++
-		if refreshCancel != nil {
-			refreshCancel()
-			refreshCancel = nil
-		}
-	})
-
+	testOp := newScopedOp(cx)
+	saving := a.proxySaving
+	busy := func() bool { return testing.Get() || saving.Get() }
 	invalidate := func() {
-		cancelTest()
+		testOp.Cancel()
+		testing.Set(false)
 		statusKind.Set("")
 		statusLatency.Set("")
 	}
 
 	type proxyDraft struct {
-		mode                         config.ProxyMode
-		scheme                       config.ProxyScheme
-		host, port, username, bypass string
-		clearSavedPassword           bool
+		mode                                   config.ProxyMode
+		scheme                                 config.ProxyScheme
+		host, port, username, password, bypass string
+		clearSavedPassword                     bool
 	}
-	core.Watch(cx, func() proxyDraft {
+	readDraft := func() proxyDraft {
 		return proxyDraft{
 			mode: mode.Get(), scheme: scheme.Get(), host: host.Get(), port: port.Get(),
-			username: username.Get(), bypass: bypass.Get(), clearSavedPassword: clearSavedPassword.Get(),
+			username: username.Get(), password: password.Get(), bypass: bypass.Get(), clearSavedPassword: clearSavedPassword.Get(),
 		}
-	}, func(proxyDraft) { invalidate() })
-	core.Watch(cx, password.Get, func(pw string) {
-		if pw != "" {
+	}
+	core.Watch(cx, readDraft, func(d proxyDraft) {
+		if d.password != "" {
 			clearSavedPassword.Set(false)
 		}
 		invalidate()
 	})
 
 	refreshSystem := func() {
-		if refreshingSystem.GetUntracked() {
-			return
-		}
-		refreshVersion++
-		mine := refreshVersion
-		if refreshCancel != nil {
-			refreshCancel()
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		refreshCancel = cancel
-		refreshingSystem.Set(true)
 		router := netproxy.Default()
-		go func() {
-			defer cancel()
-			changed := router.RefreshSystem(ctx)
-			cx.Post(func() {
-				if mine != refreshVersion {
-					return
-				}
-				refreshingSystem.Set(false)
+		runScopedOpResult(cx, scopedOpResultOptions[bool]{
+			Busy:            refreshingSystem,
+			Timeout:         3 * time.Second,
+			CancelOnDispose: true,
+			Work:            func(ctx context.Context) (bool, error) { return router.RefreshSystem(ctx), nil },
+			OnDone: func(changed bool, _ error) {
 				if changed && saved.GetUntracked().Mode == config.ProxyModeSystem {
-					if a.accounts != nil {
-						go a.accounts.ApplyNetworkProxy()
-					} else if a.matrix != nil {
-						go a.matrix.ApplyNetworkProxy()
-					}
+					a.reconnectForProxy()
 				}
 				if a.proxyRouteRev != nil {
 					a.proxyRouteRev.Update(func(n uint64) uint64 { return n + 1 })
@@ -328,8 +333,8 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 				if changed {
 					a.notifyServiceChanged()
 				}
-			})
-		}()
+			},
+		})
 	}
 
 	// Refresh detected OS/env proxy once when opening the form.
@@ -366,211 +371,176 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 		return !slices.Equal(config.ParseBypassList(bypass.Get()), base.Bypass)
 	}
 
-	buildManualDraft := func(base config.ProxyPrefs) (config.ProxyPrefs, bool) {
-		p := base.Clone()
-		p.Mode = config.ProxyModeManual
-		p.Scheme = scheme.GetUntracked()
-		p.Host = strings.TrimSpace(host.GetUntracked())
-		portStr := strings.TrimSpace(port.GetUntracked())
-		portNum, err := strconv.Atoi(portStr)
-		if err != nil {
-			return config.ProxyPrefs{}, false
-		}
-		p.Port = portNum
-		p.Username = strings.TrimSpace(username.GetUntracked())
-		p.Bypass = config.ParseBypassList(bypass.GetUntracked())
-		if err := p.Validate(); err != nil {
-			return config.ProxyPrefs{}, false
-		}
-		return p, true
-	}
-
-	resolveTestPassword := func(base config.ProxyPrefs) (string, bool) {
-		if pw := password.GetUntracked(); pw != "" {
-			if strings.ContainsAny(pw, "\r\n") {
-				return "", false
-			}
-			return pw, true
-		}
-		if clearSavedPassword.GetUntracked() || base.CredentialID == "" {
-			return "", true
-		}
-		secrets := a.proxySecretStore()
-		if secrets == nil {
-			return "", false
-		}
-		pw, _, err := secrets.Get(base.CredentialID)
-		if err != nil {
-			return "", false
-		}
-		return pw, true
-	}
-
-	apply := func() {
-		if testing.GetUntracked() {
+	setSaved := func(next config.ProxyPrefs, updateDraft bool) {
+		saved.Set(next.Clone())
+		hasSavedPassword.Set(next.CredentialID != "")
+		if !updateDraft {
 			return
 		}
-		cancelTest()
-		base := saved.GetUntracked()
-		curMode := mode.GetUntracked()
-
-		var next config.ProxyPrefs
-		var activePassword string
-
-		if curMode == config.ProxyModeManual {
-			draft, ok := buildManualDraft(base)
-			if !ok {
-				statusKind.Set("invalid")
-				return
-			}
-			if pw := password.GetUntracked(); pw != "" {
-				secrets := a.proxySecretStore()
-				if strings.ContainsAny(pw, "\r\n") || secrets == nil {
-					statusKind.Set("credential")
-					return
-				}
-				credID := draft.CredentialID
-				if credID == "" {
-					credID = config.ProxyCredentialID
-				}
-				if err := secrets.Set(credID, pw); err != nil {
-					statusKind.Set("credential")
-					return
-				}
-				draft.CredentialID = credID
-				activePassword = pw
-			} else if clearSavedPassword.GetUntracked() {
-				if draft.CredentialID != "" {
-					if secrets := a.proxySecretStore(); secrets != nil {
-						_ = secrets.Delete(draft.CredentialID)
-					}
-					draft.CredentialID = ""
-				}
-			} else if draft.CredentialID != "" {
-				secrets := a.proxySecretStore()
-				if secrets == nil {
-					statusKind.Set("credential")
-					return
-				}
-				pw, _, err := secrets.Get(draft.CredentialID)
-				if err != nil {
-					statusKind.Set("credential")
-					return
-				}
-				activePassword = pw
-			}
-			next = draft
-		} else {
-			// Preserve saved manual fields when switching to system or off so returning keeps them.
-			next = base.Clone()
-			next.Mode = curMode
-			if next.Validate() != nil {
-				next = config.ProxyPrefs{Mode: curMode}
-			}
-		}
-
-		// Applied first, so that following the saved proxy finds it in place.
-		a.applyProxy(next, activePassword)
-		a.savePrefs(func(p *config.Preferences) { p.Proxy = next.Clone() })
-
-		saved.Set(next.Clone())
+		mode.Set(next.Mode)
 		if next.Mode == config.ProxyModeManual {
+			scheme.Set(next.Scheme)
 			host.Set(next.Host)
 			port.Set(strconv.Itoa(next.Port))
 			username.Set(next.Username)
 			bypass.Set(config.FormatBypassList(next.Bypass))
 		}
-		hasSavedPassword.Set(next.CredentialID != "")
 		clearSavedPassword.Set(false)
 		password.Set("")
-		cx.Post(func() {
-			statusKind.Set("applied")
-			statusLatency.Set("")
+	}
+	// A save started in another form can finish after this one opens.
+	if a.proxyPrefs != nil {
+		core.WatchFunc(cx, a.proxyPrefs.Get, config.ProxyPrefs.Equal, func(next config.ProxyPrefs) {
+			if !next.Equal(saved.GetUntracked()) {
+				setSaved(next, !hasChanges())
+			}
 		})
 	}
 
+	request := func(d proxyDraft) (proxyRequest, bool) {
+		if d.mode != config.ProxyModeManual {
+			return proxyRequest{prefs: config.ProxyPrefs{Mode: d.mode}}, true
+		}
+		p := saved.GetUntracked().Clone()
+		p.Mode = d.mode
+		p.Scheme = d.scheme
+		p.Host = strings.TrimSpace(d.host)
+		portNum, err := strconv.Atoi(strings.TrimSpace(d.port))
+		p.Port = portNum
+		p.Username = strings.TrimSpace(d.username)
+		p.Bypass = config.ParseBypassList(d.bypass)
+		if err != nil || p.Validate() != nil {
+			statusKind.Set("invalid")
+			return proxyRequest{}, false
+		}
+		return proxyRequest{prefs: p, password: d.password, clearPassword: d.clearSavedPassword}, true
+	}
+
+	apply := func() {
+		if cx.Disposed() || testing.GetUntracked() || saving.GetUntracked() {
+			return
+		}
+		draft := core.Untracked(cx, readDraft)
+		req, ok := request(draft)
+		if !ok {
+			return
+		}
+		if draft.mode != config.ProxyModeManual {
+			// Preserve manual fields when switching to system or off.
+			base := saved.GetUntracked().Clone()
+			base.Mode = draft.mode
+			if base.Validate() == nil {
+				req.prefs = base
+			}
+		}
+		secrets := a.proxySecretStore()
+		if runScopedOpResult(a.chatRootScope(), scopedOpResultOptions[proxyRequest]{
+			Work: func(context.Context) (proxyRequest, error) { return req.resolvePassword(secrets, true) },
+			OnDone: func(res proxyRequest, err error) {
+				defer saving.Set(false)
+				if err != nil {
+					if !cx.Disposed() && core.Untracked(cx, readDraft) == draft {
+						statusKind.Set("credential")
+					}
+					return
+				}
+				next := res.prefs
+				// Apply first so the preference watcher sees the new route in place.
+				a.applyProxy(next, res.password)
+				a.savePrefs(func(p *config.Preferences) { p.Proxy = next.Clone() })
+				if cx.Disposed() {
+					return
+				}
+				unchanged := core.Untracked(cx, readDraft) == draft
+				setSaved(next, unchanged)
+				if !unchanged {
+					return
+				}
+				applied := core.Untracked(cx, readDraft)
+				cx.Post(func() {
+					if !busy() && core.Untracked(cx, readDraft) == applied {
+						statusKind.Set("applied")
+						statusLatency.Set("")
+					}
+				})
+			},
+		}) {
+			saving.Set(true)
+			statusKind.Set("")
+		}
+	}
+
 	submitManual := func() {
-		if !testing.GetUntracked() && hasChanges() {
+		if hasChanges() {
 			apply()
 		}
 	}
 
 	runTest := func() {
-		if testing.GetUntracked() {
+		if cx.Disposed() || testing.GetUntracked() || saving.GetUntracked() {
 			return
 		}
-		cancelTest()
-		base := saved.GetUntracked()
-		curMode := mode.GetUntracked()
-
-		var testPrefs config.ProxyPrefs
-		var testPassword string
-		if curMode == config.ProxyModeManual {
-			draft, ok := buildManualDraft(base)
-			if !ok {
-				statusKind.Set("invalid")
-				return
-			}
-			pw, ok := resolveTestPassword(draft)
-			if !ok {
-				statusKind.Set("credential")
-				return
-			}
-			testPrefs = draft
-			testPassword = pw
-		} else {
-			testPrefs = config.ProxyPrefs{Mode: curMode}
+		req, ok := request(core.Untracked(cx, readDraft))
+		if !ok {
+			return
 		}
-
 		explicitTarget := ""
 		if targetURL != nil {
 			explicitTarget = targetURL()
 		}
 		probeTarget := a.proxyTestTargetURL(explicitTarget)
 
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		testCancel = cancel
-		mine := testVersion
 		testing.Set(true)
 		statusKind.Set("")
 		statusLatency.Set("")
-
+		secrets := a.proxySecretStore()
 		testFn := a.testProxyConnFn
-		if testFn == nil {
-			testFn = func(ctx context.Context, prefs config.ProxyPrefs, pw, target string) netproxy.TestResult {
-				return netproxy.TestConnection(ctx, prefs, pw, target)
+		sameAccount := a.sameMatrix(a.matrix)
+		startScopedOp(testOp, 12*time.Second, func(ctx context.Context) (netproxy.TestResult, error) {
+			resolved, err := req.resolvePassword(secrets, false)
+			if err != nil {
+				return netproxy.TestResult{}, err
 			}
-		}
-
-		go func() {
-			defer cancel()
-			res := testFn(ctx, testPrefs, testPassword, probeTarget)
-			cx.Post(func() {
-				if mine != testVersion {
-					return
-				}
-				testing.Set(false)
-				if res.OK {
-					statusLatency.Set(formatProxyTestLatency(res.Latency))
-					statusKind.Set("connected")
-					return
-				}
-				switch res.ErrKind {
-				case netproxy.TestErrInvalidConfig:
-					statusKind.Set("invalid")
-				case netproxy.TestErrProxyAuth:
-					statusKind.Set("auth")
-				case netproxy.TestErrProxyConnect:
-					statusKind.Set("connect")
-				case netproxy.TestErrTimeout:
-					statusKind.Set("timeout")
-				case netproxy.TestErrTLS:
-					statusKind.Set("tls")
-				default:
-					statusKind.Set("unreachable")
-				}
-			})
-		}()
+			if err := ctx.Err(); err != nil {
+				return netproxy.TestResult{}, err
+			}
+			if testFn != nil {
+				return testFn(ctx, resolved.prefs, resolved.password, probeTarget), nil
+			}
+			return netproxy.TestConnection(ctx, resolved.prefs, resolved.password, probeTarget), nil
+		}, func(res netproxy.TestResult, err error) {
+			testing.Set(false)
+			if !sameAccount() {
+				return
+			}
+			if errors.Is(err, context.DeadlineExceeded) {
+				statusKind.Set("timeout")
+				return
+			}
+			if err != nil {
+				statusKind.Set("credential")
+				return
+			}
+			if res.OK {
+				statusLatency.Set(formatProxyTestLatency(res.Latency))
+				statusKind.Set("connected")
+				return
+			}
+			switch res.ErrKind {
+			case netproxy.TestErrInvalidConfig:
+				statusKind.Set("invalid")
+			case netproxy.TestErrProxyAuth:
+				statusKind.Set("auth")
+			case netproxy.TestErrProxyConnect:
+				statusKind.Set("connect")
+			case netproxy.TestErrTimeout:
+				statusKind.Set("timeout")
+			case netproxy.TestErrTLS:
+				statusKind.Set("tls")
+			default:
+				statusKind.Set("unreachable")
+			}
+		})
 	}
 
 	selectMode := func(next config.ProxyMode) {
@@ -760,12 +730,12 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8), FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					withTestID(
-						a.adwCompactButtonDisabled(cx, func() string { return locales.NetworkProxyTest(cx) }, adwButtonFlat, testing.Get, runTest),
+						a.adwCompactButtonDisabled(cx, func() string { return locales.NetworkProxyTest(cx) }, adwButtonFlat, busy, runTest),
 						"network-proxy-test",
 					),
 					withTestID(
 						a.adwCompactButtonDisabled(cx, func() string { return locales.NetworkProxyApply(cx) }, adwButtonSuggested, func() bool {
-							return testing.Get() || !hasChanges()
+							return busy() || !hasChanges()
 						}, apply),
 						"network-proxy-apply",
 					),
@@ -898,14 +868,25 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 	}
 }
 
+func (a *App) reconnectForProxy() {
+	var apply func()
+	if a.accounts != nil {
+		apply = a.accounts.ApplyNetworkProxy
+	} else if a.matrix != nil {
+		apply = a.matrix.ApplyNetworkProxy
+	} else {
+		return
+	}
+	a.runRootOp(scopedOpOptions{Work: func(context.Context) error {
+		apply()
+		return nil
+	}})
+}
+
 func (a *App) applyProxy(next config.ProxyPrefs, activePassword string) {
 	a.proxyApplied = next.Clone()
 	netproxy.Default().Apply(next, activePassword)
-	if a.accounts != nil {
-		go a.accounts.ApplyNetworkProxy()
-	} else if a.matrix != nil {
-		go a.matrix.ApplyNetworkProxy()
-	}
+	a.reconnectForProxy()
 	if a.proxyRouteRev != nil {
 		a.proxyRouteRev.Update(func(n uint64) uint64 { return n + 1 })
 	}

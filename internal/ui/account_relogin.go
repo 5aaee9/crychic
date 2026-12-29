@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 	"errors"
-	"sync"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -26,6 +25,9 @@ type reloginService interface {
 func (a *App) reloginService() reloginService {
 	if a.reloginOverride != nil {
 		return a.reloginOverride
+	}
+	if a.matrix == nil {
+		return nil
 	}
 	return a.matrix
 }
@@ -53,61 +55,43 @@ func (a *App) reloginErrorText(cx *core.Scope, err error) string {
 // has, with its password or in the browser, whichever the server offers.
 func (a *App) openReloginDialog() {
 	presentPopup(a, "relogin", struct{}{}, func(cx *core.Scope, _ func() struct{}, dismiss func()) adwPopupSpec {
+		svc := a.reloginService()
+		sameAccount := a.sameMatrix(a.matrix)
+		op := newScopedOp(cx)
 		info := core.NewSignal[*matrix.LoginInfo](cx, nil)
-		loading := core.NewSignal(cx, true)
+		loading := core.NewSignal(cx, svc != nil)
 		busy := core.NewSignal(cx, false)
 		waitingBrowser := core.NewSignal(cx, false)
 		errText := core.NewSignal(cx, "")
 		password := core.NewSignal(cx, "")
 
-		var cancelMu sync.Mutex
-		var cancelWait context.CancelFunc
-		// attempt identifies the current request, so a result that arrives after
-		// the dialog closed or a newer request started is dropped.
-		attempt := 1
-
 		working := func() bool { return busy.Get() || waitingBrowser.Get() }
-		stopWait := func() {
-			cancelMu.Lock()
-			if cancelWait != nil {
-				cancelWait()
-				cancelWait = nil
-			}
-			cancelMu.Unlock()
-		}
 		closeDialog := func() {
 			if busy.Get() {
 				return
 			}
-			attempt++
-			stopWait()
+			op.Cancel()
+			waitingBrowser.Set(false)
 			dismiss()
 		}
-		cx.Cleanup(stopWait)
 
-		// Ask the server how to sign in on open.
-		svc := a.reloginService()
-		go func(n int) {
-			got, err := svc.ReloginInfo(context.Background())
-			cx.Post(func() {
-				if n != attempt {
+		if svc == nil {
+			errText.Set(a.reloginErrorText(cx, matrix.ErrReloginUnavailable))
+		} else {
+			startScopedOp(op, 0, svc.ReloginInfo, func(got *matrix.LoginInfo, err error) {
+				loading.Set(false)
+				if !sameAccount() {
 					return
 				}
-				loading.Set(false)
 				if err != nil {
 					errText.Set(a.reloginErrorText(cx, err))
 					return
 				}
 				info.Set(got)
 			})
-		}(attempt)
+		}
 
-		finished := func(n int, err error) {
-			if n != attempt {
-				return
-			}
-			busy.Set(false)
-			waitingBrowser.Set(false)
+		finished := func(err error) {
 			switch {
 			case errors.Is(err, context.Canceled):
 			case err != nil:
@@ -120,46 +104,47 @@ func (a *App) openReloginDialog() {
 
 		signInPassword := func() {
 			pw := password.Get()
-			if pw == "" || working() || info.Get() == nil || !info.Get().SupportsPassword {
+			got := info.Get()
+			if pw == "" || working() || got == nil || !got.SupportsPassword || svc == nil || !sameAccount() {
 				return
 			}
-			svc := a.reloginService()
-			attempt++
-			n := attempt
-			busy.Set(true)
 			errText.Set("")
-			go func() {
-				err := svc.ReloginPassword(context.Background(), pw)
-				cx.Post(func() { finished(n, err) })
-			}()
+			runScopedOp(cx, scopedOpOptions{
+				Busy:   busy,
+				Guard:  sameAccount,
+				Work:   func(ctx context.Context) error { return svc.ReloginPassword(ctx, pw) },
+				OnDone: finished,
+			})
 		}
 
 		signInBrowser := func() {
 			got := info.Get()
-			if got == nil || working() {
+			if got == nil || working() || svc == nil || !sameAccount() {
 				return
 			}
-			svc := a.reloginService()
 			lang, browser := i18n.Language(cx), a.authBrowser(cx)
-			ctx, cancel := context.WithCancel(context.Background())
-			cancelMu.Lock()
-			cancelWait = cancel
-			cancelMu.Unlock()
-			attempt++
-			n := attempt
 			waitingBrowser.Set(true)
 			errText.Set("")
-			go func() {
-				defer cancel()
-				err := svc.ReloginBrowser(ctx, got, func(acceptLang string) matrix.AuthCallbackCopy {
+			op.Start(0, func(ctx context.Context) error {
+				return svc.ReloginBrowser(ctx, got, func(acceptLang string) matrix.AuthCallbackCopy {
 					return authCallbackCopyFor(lang, acceptLang)
 				}, browser)
-				cx.Post(func() { finished(n, err) })
-			}()
+			}, func(err error) {
+				waitingBrowser.Set(false)
+				if sameAccount() {
+					finished(err)
+				}
+			})
 		}
 
-		supportsPassword := func() bool { return info.Get() != nil && info.Get().SupportsPassword }
-		supportsBrowser := func() bool { return info.Get() != nil && info.Get().SupportsBrowser() }
+		supportsPassword := func() bool {
+			got := info.Get()
+			return got != nil && got.SupportsPassword
+		}
+		supportsBrowser := func() bool {
+			got := info.Get()
+			return got != nil && got.SupportsBrowser()
+		}
 		secondary := func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} }
 
 		return adwPopupSpec{

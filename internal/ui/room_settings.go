@@ -86,6 +86,23 @@ type roomUpgradeRequest struct {
 	targetVersion id.RoomVersion
 }
 
+// The picker can outlive the view or account. Only a started upload owns the temporary file.
+func (a *App) roomImagePickHandler(cx *core.Scope, failed func(*core.Scope, string) string, start func(core.File) bool) func([]core.File, error) {
+	current := a.sameMatrix(a.matrix)
+	return func(files []core.File, err error) {
+		active := cx != nil && !cx.Disposed() && current()
+		if err != nil && active {
+			a.showErrorToast(err, failed(cx, formatMatrixError(locales.For(cx), err)))
+		}
+		if len(files) == 0 || files[0].Path == "" {
+			return
+		}
+		if err != nil || !active || !start(files[0]) {
+			removePickedFile(files[0])
+		}
+	}
+}
+
 func (a *App) buildRoomSettingsSections(
 	cx *core.Scope,
 	d *matrix.RoomDetails,
@@ -158,17 +175,26 @@ func (a *App) buildRoomSettingsSections(
 	aliasInput := core.NewSignal(cx, "")
 	aliasBusy := core.NewSignal(cx, false)
 
-	if caps.CanEditVisibility && a.matrix != nil {
-		svc := a.matrix
-		go func() {
-			pub, err := svc.GetRoomDirectoryVisibility(context.Background(), rid)
-			cx.Post(func() {
-				dirLoaded.Set(true)
+	if caps.CanEditVisibility {
+		runMatrixOpResult(a, cx, matrixOpResult[bool]{
+			CancelOnDispose: true,
+			Work: func(ctx context.Context, svc *matrix.Service) (bool, error) {
+				return svc.GetRoomDirectoryVisibility(ctx, rid)
+			},
+			OnDone: func(pub bool, err error) {
 				if err == nil {
 					dirPublic.Set(pub)
 				}
-			})
-		}()
+				dirLoaded.Set(true)
+			},
+		})
+	}
+
+	notifyAndRefresh := func(msg string) {
+		a.showToast(msg)
+		if refreshDetails != nil {
+			refreshDetails()
+		}
 	}
 
 	hasNameChanges := func() bool {
@@ -177,7 +203,7 @@ func (a *App) buildRoomSettingsSections(
 	}
 
 	saveName := func() {
-		if savingName.Get() || !hasNameChanges() {
+		if !hasNameChanges() {
 			return
 		}
 		var setNameFn func(context.Context, id.RoomID, string) error
@@ -190,11 +216,11 @@ func (a *App) buildRoomSettingsSections(
 			return
 		}
 		newName := strings.TrimSpace(nameInput.Get())
-		savingName.Set(true)
-		go func() {
-			err := setNameFn(context.Background(), rid, newName)
-			cx.Post(func() {
-				savingName.Set(false)
+		runScopedOp(cx, scopedOpOptions{
+			Busy:  savingName,
+			Guard: a.sameMatrix(a.matrix),
+			Work:  func(ctx context.Context) error { return setNameFn(ctx, rid, newName) },
+			OnDone: func(err error) {
 				if err != nil {
 					a.showErrorToast(err, locales.RoomSettingsSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
@@ -203,8 +229,8 @@ func (a *App) buildRoomSettingsSections(
 				nameInput.Set(newName)
 				d.Name = newName
 				a.showToast(locales.RoomSettingsSaved(cx))
-			})
-		}()
+			},
+		})
 	}
 
 	hasTopicChanges := func() bool {
@@ -229,11 +255,11 @@ func (a *App) buildRoomSettingsSections(
 		if setTopicFn == nil {
 			return
 		}
-		savingTopic.Set(true)
-		go func() {
-			err := setTopicFn(context.Background(), rid, newTopic)
-			cx.Post(func() {
-				savingTopic.Set(false)
+		runScopedOp(cx, scopedOpOptions{
+			Busy:  savingTopic,
+			Guard: a.sameMatrix(a.matrix),
+			Work:  func(ctx context.Context) error { return setTopicFn(ctx, rid, newTopic) },
+			OnDone: func(err error) {
 				if err != nil {
 					a.showErrorToast(err, locales.RoomSettingsSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
@@ -244,8 +270,8 @@ func (a *App) buildRoomSettingsSections(
 				d.Topic = preview.Plain
 				d.TopicHTML = preview.HTML
 				a.showToast(locales.RoomSettingsSaved(cx))
-			})
-		}()
+			},
+		})
 	}
 
 	saveTopic := func() { saveTopicValue(topicInput.Get()) }
@@ -259,52 +285,34 @@ func (a *App) buildRoomSettingsSections(
 		if isSpace {
 			pickerTitle = locales.RoomSettingsChooseSpaceAvatar(cx)
 		}
-		pickImageFiles(cx, pickerTitle, locales.RoomSettingsSelect(cx), func(files []core.File, err error) {
-			if err != nil {
-				a.showErrorToast(err, locales.RoomSettingsAvatarUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
-				return
-			}
-			if len(files) == 0 || files[0].Path == "" {
-				return
-			}
-			f := files[0]
-			uploadingAvatar.Set(true)
-			svc := a.matrix
-			go func() {
-				defer removePickedFile(f)
-				uErr := svc.SetRoomAvatar(context.Background(), rid, f.Path, f.Name, f.MIME)
-				cx.Post(func() {
-					uploadingAvatar.Set(false)
-					if uErr != nil {
-						a.showErrorToast(uErr, locales.RoomSettingsAvatarUpdateFailed(cx, formatMatrixError(locales.For(cx), uErr)))
-						return
-					}
+		handleFiles := a.roomImagePickHandler(cx, locales.RoomSettingsAvatarUpdateFailed, func(f core.File) bool {
+			return a.runMatrixOp(cx, matrixOp{
+				Busy: uploadingAvatar,
+				Work: func(ctx context.Context, svc *matrix.Service) error {
+					defer removePickedFile(f)
+					return svc.SetRoomAvatar(ctx, rid, f.Path, f.Name, f.MIME)
+				},
+				ErrToast: locales.RoomSettingsAvatarUpdateFailed,
+				OnOK: func() {
 					hasAvatar.Set(true)
 					a.showToast(locales.RoomSettingsAvatarUpdated(cx))
-				})
-			}()
+				},
+			})
 		})
+		pickImageFiles(cx, pickerTitle, locales.RoomSettingsSelect(cx), handleFiles)
 	}
 
 	clearAvatar := func() {
-		if uploadingAvatar.Get() || a.matrix == nil {
-			return
-		}
-		uploadingAvatar.Set(true)
-		svc := a.matrix
-		go func() {
-			err := svc.ClearRoomAvatar(context.Background(), rid)
-			cx.Post(func() {
-				uploadingAvatar.Set(false)
-				if err != nil {
-					a.showErrorToast(err, locales.RoomSettingsAvatarRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
-					return
-				}
+		a.runMatrixOp(cx, matrixOp{
+			Busy:     uploadingAvatar,
+			Work:     func(ctx context.Context, svc *matrix.Service) error { return svc.ClearRoomAvatar(ctx, rid) },
+			ErrToast: locales.RoomSettingsAvatarRemoveFailed,
+			OnOK: func() {
 				hasAvatar.Set(false)
 				d.AvatarMXC = ""
 				a.showToast(locales.RoomSettingsAvatarRemoved(cx))
-			})
-		}()
+			},
+		})
 	}
 
 	pickBanner := func() {
@@ -315,55 +323,35 @@ func (a *App) buildRoomSettingsSections(
 		if isSpace {
 			pickerTitle = locales.RoomSettingsChooseSpaceBanner(cx)
 		}
-		pickImageFiles(cx, pickerTitle, locales.RoomSettingsSelect(cx), func(files []core.File, err error) {
-			if err != nil {
-				a.showErrorToast(err, locales.RoomSettingsBannerUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
-				return
-			}
-			if len(files) == 0 || files[0].Path == "" {
-				return
-			}
-			f := files[0]
-			uploadingBanner.Set(true)
-			svc := a.matrix
-			go func() {
-				defer removePickedFile(f)
-				mxc, uErr := svc.SetRoomBanner(context.Background(), rid, f.Path, f.Name, f.MIME)
-				cx.Post(func() {
-					uploadingBanner.Set(false)
-					if uErr != nil {
-						a.showErrorToast(uErr, locales.RoomSettingsBannerUpdateFailed(cx, formatMatrixError(locales.For(cx), uErr)))
-						return
-					}
+		handleFiles := a.roomImagePickHandler(cx, locales.RoomSettingsBannerUpdateFailed, func(f core.File) bool {
+			return runMatrixOpResult(a, cx, matrixOpResult[id.ContentURIString]{
+				Busy: uploadingBanner,
+				Work: func(ctx context.Context, svc *matrix.Service) (id.ContentURIString, error) {
+					defer removePickedFile(f)
+					return svc.SetRoomBanner(ctx, rid, f.Path, f.Name, f.MIME)
+				},
+				ErrToast: locales.RoomSettingsBannerUpdateFailed,
+				OnOK: func(mxc id.ContentURIString) {
 					hasBanner.Set(true)
 					d.BannerMXC = mxc
-					refreshDetails()
-					a.showToast(locales.RoomSettingsBannerUpdated(cx))
-				})
-			}()
+					notifyAndRefresh(locales.RoomSettingsBannerUpdated(cx))
+				},
+			})
 		})
+		pickImageFiles(cx, pickerTitle, locales.RoomSettingsSelect(cx), handleFiles)
 	}
 
 	clearBanner := func() {
-		if uploadingBanner.Get() || a.matrix == nil {
-			return
-		}
-		uploadingBanner.Set(true)
-		svc := a.matrix
-		go func() {
-			err := svc.ClearRoomBanner(context.Background(), rid)
-			cx.Post(func() {
-				uploadingBanner.Set(false)
-				if err != nil {
-					a.showErrorToast(err, locales.RoomSettingsBannerRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
-					return
-				}
+		a.runMatrixOp(cx, matrixOp{
+			Busy:     uploadingBanner,
+			Work:     func(ctx context.Context, svc *matrix.Service) error { return svc.ClearRoomBanner(ctx, rid) },
+			ErrToast: locales.RoomSettingsBannerRemoveFailed,
+			OnOK: func() {
 				hasBanner.Set(false)
 				d.BannerMXC = ""
-				refreshDetails()
-				a.showToast(locales.RoomSettingsBannerRemoved(cx))
-			})
-		}()
+				notifyAndRefresh(locales.RoomSettingsBannerRemoved(cx))
+			},
+		})
 	}
 
 	// 1. Avatar, name, and topic; each row saves in place.
@@ -535,24 +523,21 @@ func (a *App) buildRoomSettingsSections(
 				LabelFunc: func() string { return choice.label(cx) },
 				Active:    func() bool { return joinRule.Get() == choice.rule },
 				OnPress: func() {
-					if savingRule.Get() || joinRule.Get() == choice.rule {
+					if joinRule.Get() == choice.rule {
 						return
 					}
-					savingRule.Set(true)
-					svc := a.matrix
-					go func() {
-						err := svc.SetRoomJoinRule(context.Background(), rid, choice.rule)
-						cx.Post(func() {
-							savingRule.Set(false)
-							if err != nil {
-								a.showErrorToast(err, locales.RoomSettingsJoinRuleFailed(cx, formatMatrixError(locales.For(cx), err)))
-								return
-							}
+					a.runMatrixOp(cx, matrixOp{
+						Busy: savingRule,
+						Work: func(ctx context.Context, svc *matrix.Service) error {
+							return svc.SetRoomJoinRule(ctx, rid, choice.rule)
+						},
+						ErrToast: locales.RoomSettingsJoinRuleFailed,
+						OnOK: func() {
 							joinRule.Set(choice.rule)
 							d.JoinRule = choice.rule
 							a.showToast(locales.RoomSettingsJoinRuleSet(cx, choice.label(cx)))
-						})
-					}()
+						},
+					})
 				},
 			})
 		}
@@ -595,7 +580,7 @@ func (a *App) buildRoomSettingsSections(
 				LabelFunc: func() string { return choice.label(cx) },
 				Active:    func() bool { return guestAccess.Get() == choice.access },
 				OnPress: func() {
-					if savingGuestAccess.Get() || guestAccess.Get() == choice.access {
+					if guestAccess.Get() == choice.access {
 						return
 					}
 					var setFn func(context.Context, id.RoomID, event.GuestAccess) error
@@ -607,11 +592,11 @@ func (a *App) buildRoomSettingsSections(
 					if setFn == nil {
 						return
 					}
-					savingGuestAccess.Set(true)
-					go func() {
-						err := setFn(context.Background(), rid, choice.access)
-						cx.Post(func() {
-							savingGuestAccess.Set(false)
+					runScopedOp(cx, scopedOpOptions{
+						Busy:  savingGuestAccess,
+						Guard: a.sameMatrix(a.matrix),
+						Work:  func(ctx context.Context) error { return setFn(ctx, rid, choice.access) },
+						OnDone: func(err error) {
 							if err != nil {
 								a.showErrorToast(err, locales.RoomSettingsGuestAccessFailed(cx, formatMatrixError(locales.For(cx), err)))
 								return
@@ -619,8 +604,8 @@ func (a *App) buildRoomSettingsSections(
 							guestAccess.Set(choice.access)
 							d.GuestAccess = choice.access
 							a.showToast(locales.RoomSettingsGuestAccessSet(cx, choice.label(cx)))
-						})
-					}()
+						},
+					})
 				},
 			})
 		}
@@ -668,28 +653,25 @@ func (a *App) buildRoomSettingsSections(
 				}
 				return locales.RoomSettingsPublish(cx)
 			}, adwButtonRegular, nil, func() bool { return savingDir.Get() || !dirLoaded.Get() }, func() {
-				if savingDir.Get() || !dirLoaded.Get() {
+				if !dirLoaded.Get() {
 					return
 				}
 				next := !dirPublic.Get()
-				savingDir.Set(true)
-				svc := a.matrix
-				go func() {
-					err := svc.SetRoomDirectoryVisibility(context.Background(), rid, next)
-					cx.Post(func() {
-						savingDir.Set(false)
-						if err != nil {
-							a.showErrorToast(err, locales.RoomSettingsDirFailed(cx, formatMatrixError(locales.For(cx), err)))
-							return
-						}
+				a.runMatrixOp(cx, matrixOp{
+					Busy: savingDir,
+					Work: func(ctx context.Context, svc *matrix.Service) error {
+						return svc.SetRoomDirectoryVisibility(ctx, rid, next)
+					},
+					ErrToast: locales.RoomSettingsDirFailed,
+					OnOK: func() {
 						dirPublic.Set(next)
 						if next {
 							a.showToast(locales.RoomSettingsDirPublished(cx))
 						} else {
 							a.showToast(locales.RoomSettingsDirRemoved(cx))
 						}
-					})
-				}()
+					},
+				})
 			}),
 			nil,
 		)
@@ -698,68 +680,40 @@ func (a *App) buildRoomSettingsSections(
 	// 4. Editable alias actions + Add row (merged into the unified Addresses block in details.go)
 	if caps.CanEditAliases {
 		res.setPrimaryAlias = func(al id.RoomAlias) {
-			if aliasBusy.Get() {
-				return
-			}
-			aliasBusy.Set(true)
-			alStr := string(al)
-			svc := a.matrix
-			go func() {
-				err := svc.SetRoomCanonicalAlias(context.Background(), rid, al)
-				cx.Post(func() {
-					aliasBusy.Set(false)
-					if err != nil {
-						a.showErrorToast(err, locales.RoomSettingsPrimaryAliasFailed(cx, formatMatrixError(locales.For(cx), err)))
-						return
-					}
-					a.showToast(locales.RoomSettingsPrimaryAliasSet(cx, alStr))
-					refreshDetails()
-				})
-			}()
+			a.runMatrixOp(cx, matrixOp{
+				Busy:     aliasBusy,
+				Work:     func(ctx context.Context, svc *matrix.Service) error { return svc.SetRoomCanonicalAlias(ctx, rid, al) },
+				ErrToast: locales.RoomSettingsPrimaryAliasFailed,
+				OnOK:     func() { notifyAndRefresh(locales.RoomSettingsPrimaryAliasSet(cx, string(al))) },
+			})
 		}
 		res.removeAlias = func(al id.RoomAlias) {
-			if aliasBusy.Get() {
-				return
-			}
-			aliasBusy.Set(true)
-			alStr := string(al)
-			svc := a.matrix
-			go func() {
-				err := svc.RemoveRoomAlias(context.Background(), rid, al)
-				cx.Post(func() {
-					aliasBusy.Set(false)
-					if err != nil {
-						a.showErrorToast(err, locales.RoomSettingsRemoveAliasFailed(cx, formatMatrixError(locales.For(cx), err)))
-						return
-					}
-					a.showToast(locales.RoomSettingsRemovedAlias(cx, alStr))
-					refreshDetails()
-				})
-			}()
+			a.runMatrixOp(cx, matrixOp{
+				Busy:     aliasBusy,
+				Work:     func(ctx context.Context, svc *matrix.Service) error { return svc.RemoveRoomAlias(ctx, rid, al) },
+				ErrToast: locales.RoomSettingsRemoveAliasFailed,
+				OnOK:     func() { notifyAndRefresh(locales.RoomSettingsRemovedAlias(cx, string(al))) },
+			})
 		}
 
 		ownServer := a.ownHomeserver()
 		addAlias := func() {
 			alias := buildRoomAlias(aliasInput.Get(), ownServer)
-			if alias == "" || aliasBusy.Get() {
+			if alias == "" {
 				return
 			}
-			aliasStr := string(alias)
-			aliasBusy.Set(true)
-			svc := a.matrix
-			go func() {
-				err := svc.AddRoomAlias(context.Background(), rid, alias, d.CanonicalAlias == "")
-				cx.Post(func() {
-					aliasBusy.Set(false)
-					if err != nil {
-						a.showErrorToast(err, locales.RoomSettingsAddAliasFailed(cx, formatMatrixError(locales.For(cx), err)))
-						return
-					}
+			setCanonical := d.CanonicalAlias == ""
+			a.runMatrixOp(cx, matrixOp{
+				Busy: aliasBusy,
+				Work: func(ctx context.Context, svc *matrix.Service) error {
+					return svc.AddRoomAlias(ctx, rid, alias, setCanonical)
+				},
+				ErrToast: locales.RoomSettingsAddAliasFailed,
+				OnOK: func() {
 					aliasInput.Set("")
-					a.showToast(locales.RoomSettingsAddedAlias(cx, aliasStr))
-					refreshDetails()
-				})
-			}()
+					notifyAndRefresh(locales.RoomSettingsAddedAlias(cx, string(alias)))
+				},
+			})
 		}
 
 		aliasInputRef := new(core.Ref)

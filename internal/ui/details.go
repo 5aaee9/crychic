@@ -41,10 +41,20 @@ func (a *App) openDetailsPage(cx *core.Scope, roomID id.RoomID, page detailsPage
 	} else if a.matrix != nil {
 		details = a.matrix.GetRoomDetails(context.Background(), roomID)
 	}
-	a.detailsData.Set(details)
-	a.detailsNavRoom = roomID
-	a.setDetailsPage(page)
-	a.detailsRoom.Set(roomID)
+	a.showRoomDetails(cx, roomID, page, details)
+}
+
+func (a *App) showRoomDetails(cx *core.Scope, key id.RoomID, page detailsPage, details *matrix.RoomDetails) {
+	if cx == nil {
+		return
+	}
+	// Membership lookups must never see a new target under the previous key.
+	cx.Batch(func() {
+		a.detailsData.Set(details)
+		a.detailsNavRoom = key
+		a.setDetailsPage(page)
+		a.detailsRoom.Set(key)
+	})
 }
 
 func roomDetailsFromSpaceChild(ch state.SpaceChildRoom) *matrix.RoomDetails {
@@ -101,46 +111,37 @@ func (a *App) openUnjoinedRoomDetails(cx *core.Scope, ch state.SpaceChildRoom) {
 	if key == "" {
 		key = id.RoomID(d.JoinTarget)
 	}
-	a.detailsData.Set(d)
-	a.detailsNavRoom = key
-	a.setDetailsPage(detailsPageMain)
-	a.detailsRoom.Set(key)
-	if d.Membership == "" && matrix.JoinRuleAllowsKnock(d.JoinRule) {
-		a.loadUnjoinedMembership(key, d.JoinTarget, d.JoinVia)
-	}
+	a.showRoomDetails(cx, key, detailsPageMain, d)
 }
 
 // loadUnjoinedMembership fills in the user's own membership of the unjoined
 // room shown under key, so a pending request to join shows as such. Space
 // hierarchy metadata does not carry it.
-func (a *App) loadUnjoinedMembership(key id.RoomID, target string, via []string) {
+func (a *App) loadUnjoinedMembership(op *scopedOp, key id.RoomID, d *matrix.RoomDetails) {
+	if d == nil || !d.Unjoined || d.Membership != "" || !matrix.JoinRuleAllowsKnock(d.JoinRule) {
+		return
+	}
 	get := a.roomSummaryFunc()
 	if get == nil {
 		return
 	}
-	p := a.previewFor(key)
-	original := a.detailsData.GetUntracked()
-	if p != nil {
-		original = p.details.GetUntracked()
-	}
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		summary, err := get(ctx, target, via)
-		if err != nil || summary == nil || summary.Membership == "" {
+	current := a.sameMatrix(a.matrix)
+	target, via := d.JoinTarget, d.JoinVia
+	startScopedOp(op, 10*time.Second, func(ctx context.Context) (*state.SpaceChildRoom, error) {
+		return get(ctx, target, via)
+	}, func(summary *state.SpaceChildRoom, err error) {
+		if !current() || err != nil || summary == nil || summary.Membership == "" {
 			return
 		}
-		a.postToRoot(func(*core.Scope) {
-			if p != nil {
-				if p.ctx.Err() != nil || p.details.GetUntracked() != original || p.join.busy.GetUntracked() {
-					return
-				}
-			} else if a.detailsData.GetUntracked() != original {
+		if p := a.previewFor(key); p != nil {
+			if p.details.GetUntracked() != d || p.join.busy.GetUntracked() {
 				return
 			}
-			a.setUnjoinedMembership(key, summary.ID, summary.Membership)
-		})
-	}()
+		} else if a.detailsData.GetUntracked() != d {
+			return
+		}
+		a.setUnjoinedMembership(key, summary.ID, summary.Membership)
+	})
 }
 
 // setUnjoinedMembership records the user's own membership of the unjoined
@@ -247,8 +248,6 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 		return dialogJoin.Get()
 	}
 	ps := newProfileScroll(cx)
-	// dmBanner is the other person's profile banner in a one-to-one DM.
-	dmBanner := core.NewSignal[id.ContentURIString](cx, "")
 	var scrollRef core.Ref
 
 	getDetails := func() *matrix.RoomDetails {
@@ -307,6 +306,13 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 		return out
 	}
 
+	membership := newScopedOp(cx)
+	cx.Effect(func() {
+		membership.Cancel()
+		if key := a.detailsRoom.Get(); key != "" && a.previewFor(key) == nil {
+			a.loadUnjoinedMembership(membership, key, a.detailsData.Get())
+		}
+	})
 	cx.Effect(func() {
 		rid := a.detailsRoom.Get()
 		if rid == "" {
@@ -333,29 +339,37 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 			scrollRef.ScrollTo(core.Point{Y: 0}, false)
 		}
 	})
-	// dmUser changes only when the DM partner does, so refreshing the room's
-	// details keeps the banner on screen.
-	dmUser := core.NewMemo(cx, func() id.UserID {
-		if d := a.detailsData.Get(); detailsUsesUserBanner(d) {
-			return d.DMUserID
+	// Keep the banner when the room's details refresh for the same DM partner.
+	type bannerKey struct {
+		svc *matrix.Service
+		uid id.UserID
+	}
+	type userBanner struct {
+		key bannerKey
+		mxc id.ContentURIString
+	}
+	dmUser := core.NewMemo(cx, func() bannerKey {
+		if d := a.detailsData.Get(); d != nil && detailsUsesUserBanner(d) {
+			return bannerKey{svc: a.matrix, uid: d.DMUserID}
 		}
-		return ""
+		return bannerKey{}
 	})
-	cx.Effect(func() {
-		uid := dmUser.Get()
-		dmBanner.Set(a.knownUserBanner(uid))
-		if uid == "" || a.matrix == nil {
-			return
+	fetched := core.NewResource(cx, func() (bannerKey, bool) {
+		key := dmUser.Get()
+		return key, key.svc != nil && key.uid != ""
+	}, func(ctx context.Context, key bannerKey, _ core.ResourceInfo) (userBanner, error) {
+		mxc, err := getUserBanner(ctx, key.svc, key.uid)
+		return userBanner{key: key, mxc: mxc}, err
+	})
+	dmBanner := core.NewMemo(cx, func() id.ContentURIString {
+		key := dmUser.Get()
+		if key.uid == "" || key.svc != a.matrix {
+			return ""
 		}
-		svc := a.matrix
-		go func() {
-			banner, err := getUserBanner(context.Background(), svc, uid)
-			cx.Post(func() {
-				if cur := a.detailsData.GetUntracked(); err == nil && cur != nil && cur.DMUserID == uid {
-					dmBanner.Set(banner)
-				}
-			})
-		}()
+		if banner, ok := fetched.Get(); ok && banner.key == key {
+			return banner.mxc
+		}
+		return a.knownUserBanner(key.uid)
 	})
 
 	refreshDetails := func() {
@@ -1116,28 +1130,22 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 								},
 							}
 							togglePack := func() {
-								if toggling.Get() || a.matrix == nil {
-									return
-								}
-								next := !watched.Get()
-								toggling.Set(true)
-								svc := a.matrix
-								go func() {
-									err := svc.SetRoomPackWatched(context.Background(), roomID, pack.StateKey, next)
-									cx.Post(func() {
-										toggling.Set(false)
-										if err != nil {
-											a.showErrorToast(err, locales.DetailsPackUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
-											return
-										}
+								next := !watched.GetUntracked()
+								a.runMatrixOp(cx, matrixOp{
+									Busy: toggling,
+									Work: func(ctx context.Context, svc *matrix.Service) error {
+										return svc.SetRoomPackWatched(ctx, roomID, pack.StateKey, next)
+									},
+									ErrToast: locales.DetailsPackUpdateFailed,
+									OnOK: func() {
 										watched.Set(next)
 										if next {
 											a.showToast(locales.DetailsPackLoadedToast(cx, pack.Name))
 										} else {
 											a.showToast(locales.DetailsPackUnloadedToast(cx, pack.Name))
 										}
-									})
-								}()
+									},
+								})
 							}
 							packRows = append(packRows, a.adwActionRowWithPrefix(
 								cx,
