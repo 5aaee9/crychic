@@ -276,3 +276,29 @@ func TestUserDetailsOpensImmediatelyWhileAsyncFetchesPending(t *testing.T) {
 			app.Exists("id:mutual-room-row-!r1:example.org")
 	})
 }
+
+func TestUserDetailsOmitsDuplicateUserIDAndEmptyProfileGroup(t *testing.T) {
+	const uid = id.UserID("@bob:example.org")
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	a.userDetailsData.Set(&matrix.UserDetails{
+		UserID:      uid,
+		DisplayName: "Bob",
+		Abbr:        "B",
+		InRoom:      true,
+	})
+	a.userDetailsID.Set(uid)
+	app.Settle()
+
+	if got := len(app.Query("role:dialog >> text:" + string(uid))); got != 1 {
+		t.Fatalf("user ID occurrences = %d, want 1 (hero only)", got)
+	}
+	if app.Exists(`role:dialog >> text:"User ID"`) {
+		t.Fatal("duplicate User ID row still rendered")
+	}
+	if app.Exists(`role:dialog >> text:"Profile"`) {
+		t.Fatal("empty Profile group still rendered")
+	}
+	app.Find(`role:dialog >> label:"Copy user ID"`)
+	app.Find(`role:dialog >> label:"Show QR Code"`)
+}

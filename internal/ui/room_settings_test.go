@@ -444,6 +444,7 @@ func TestPrivateMessageHeaderOpensUserCardWithManageRoomEntry(t *testing.T) {
 			RoomID:      dm,
 			DisplayName: "Bob",
 			Abbr:        "B",
+			HasRoomRole: true,
 		})
 	})
 	app.Settle()

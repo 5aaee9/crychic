@@ -184,6 +184,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			})
 		}()
 	}
+	masterKeyExpanded := core.NewSignal(cx, false)
 	devicesExpanded := core.NewSignal(cx, false)
 	ps := newProfileScroll(cx)
 	userBanner := core.NewSignal[id.ContentURIString](cx, "")
@@ -311,6 +312,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			mutualUser.Set("")
 		}
 		ps.reset()
+		masterKeyExpanded.Set(false)
 		devicesExpanded.Set(false)
 
 		cancelProfileFetch()
@@ -802,7 +804,20 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									}
 								},
 							},
-							a.adwProfileAddressLine(a.adwMatrixIDHandle(string(uid)), a.adwProfilePresence(a.userPresenceLabel(cx, uid), a.userPresenceDot(uid))),
+							a.adwProfileAddressLine(
+								core.View{
+									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), MinWidth: core.Pt(0)},
+									Children: []core.Node{
+										a.adwMatrixIDHandle(string(uid)),
+										a.shareQRButton(cx, func() *shareQR { return userShareQR(uid, name) }),
+										a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyUserID(cx) }, nil, func() {
+											cx.SetClipboard(string(uid))
+											a.showToast(locales.UserCopiedID(cx))
+										}),
+									},
+								},
+								a.adwProfilePresence(a.userPresenceLabel(cx, uid), a.userPresenceDot(uid)),
+							),
 							core.Show{
 								When: func() bool {
 									return profileUnavailable.Get() && !d.InRoom && d.DisplayName == string(d.UserID) && d.AvatarMXC == ""
@@ -833,90 +848,10 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 							),
 						}
 
-						uidStr := string(d.UserID)
-						rows := []core.Node{
-							a.adwMonoActionRowFunc(
-								cx,
-								func() string { return locales.DetailsUserID(cx) },
-								func() string { return uidStr },
-								core.View{
-									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
-									Children: []core.Node{
-										a.shareQRButton(cx, func() *shareQR { return userShareQR(uid, name) }),
-										a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyUserID(cx) }, nil, func() {
-											cx.SetClipboard(uidStr)
-											a.showToast(locales.UserCopiedID(cx))
-										}),
-									},
-								},
-								nil,
-							),
-						}
-						if d.HasRoomRole {
-							pl, isCreator, isMuted := d.PowerLevel, d.IsCreator, d.IsMuted
-							rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.DetailsRoleInRoom(cx) }, func() string { return formatUserRoomRole(locales.For(cx), pl, isCreator, isMuted) }, nil, nil))
-						}
-						tzRow := core.Show{
-							When: func() bool {
-								_, ok := matrix.ParseTimeZone(effectiveUserTZ())
-								return ok
-							},
-							Then: func(cx *core.Scope) core.Node {
-								return core.Group{
-									core.View{
-										StyleFunc: func() core.Style {
-											return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
-										},
-									},
-									a.adwActionRowFunc(
-										cx,
-										func() string { return locales.DetailsLocalTime(cx) },
-										func() string {
-											_, zoneText, ok := formatUserLocalTime(locales.For(cx), effectiveUserTZ(), clockNow.Get())
-											if !ok {
-												return ""
-											}
-											return zoneText
-										},
-										core.Text{
-											TestID: "user-details-local-time",
-											ContentFunc: func() string {
-												clockText, _, ok := formatUserLocalTime(locales.For(cx), effectiveUserTZ(), clockNow.Get())
-												if !ok {
-													return ""
-												}
-												return clockText
-											},
-											MaxLines: 1,
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FontSize:   uiPt(14),
-													FontWeight: core.FontWeightSemibold,
-													Color:      a.roles().Text,
-													FlexShrink: core.NoShrink,
-												}
-											},
-										},
-										nil,
-									),
-								}
-							},
-						}
-						rows[len(rows)-1] = core.View{
-							Children: []core.Node{rows[len(rows)-1], tzRow},
-						}
-						if a.canShowProperties() {
-							rows = append(rows, a.adwActionRowFunc(
-								cx,
-								func() string { return locales.UserProperties(cx) },
-								nil,
-								a.adwChevronIcon(),
-								func() {
-									closePopup()
-									a.openUserProperties(uid)
-								},
-							))
-						}
+						hasValidTZ := core.NewMemo(cx, func() bool {
+							_, ok := matrix.ParseTimeZone(effectiveUserTZ())
+							return ok
+						})
 
 						displayName := d.DisplayName
 						cardSpec := profileCard{
@@ -959,104 +894,76 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						if manageDMRoomID != "" {
 							dmRoom := manageDMRoomID
 							dmUserName := displayName
-							dmUserAbbr := d.Abbr
-							dmUserMXC := d.AvatarMXC
-							dmUserColor := d.ColorIndex
-							pillVisual := core.View{
-								Style: core.Style{
-									PointerEvents: core.PointerEventsNone,
-									FlexShrink:    core.Shrink(1),
-								},
-								Children: []core.Node{
-									a.adwEntityPill(adwEntityPillOptions{
-										TextFunc: func() string { return dmUserName },
-										Leading: a.adwAvatar(
-											cx,
-											func() id.ContentURIString { return dmUserMXC },
-											func() string { return dmUserAbbr },
-											func() int { return dmUserColor },
-											uiPt(entityPillAvatarSize),
-											uiPt(entityPillCapsuleRadius),
-											uiPt(8),
-										),
-									}),
-								},
-							}
-							manageRow := core.View{
-								TestID:    "user-details-manage-dm-room",
-								Role:      core.RoleButton,
-								LabelFunc: func() string { return locales.DetailsManageRoomWith(cx, dmUserName) },
-								OnPress: func(core.PressEvent) {
-									closePopup()
-									a.openDetails(cx, dmRoom)
-								},
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifySpaceBetween,
-										MinHeight:      core.Pt(uiPt(48)),
-										Padding:        edgesXY(uiPt(14), uiPt(10)),
-										Gap:            uiPt(10),
-										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: p.Hover},
-										Active:         &core.Style{Background: p.Active},
-									}
-								},
-								Children: []core.Node{
-									core.Dynamic(func(cx *core.Scope) core.Node {
-										tmpl := locales.DetailsManageRoomWith(cx, pillTokenA)
-										before, after, found := strings.Cut(tmpl, pillTokenA)
-										textNode := func(s string) core.Node {
-											return core.Text{
-												Content: s,
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:   uiPt(14),
-														FontWeight: core.FontWeightMedium,
-														Color:      a.roles().Text,
-													}
-												},
-											}
-										}
-										var inline []core.Node
-										if s := strings.TrimSpace(before); s != "" {
-											inline = append(inline, textNode(s))
-										}
-										if found {
-											inline = append(inline, pillVisual)
-										}
-										if s := strings.TrimSpace(after); s != "" {
-											inline = append(inline, textNode(s))
-										}
-										return core.View{
-											Style: core.Style{
-												Direction:  core.Row,
-												Wrap:       core.Wrap,
-												AlignItems: core.AlignCenter,
-												FlexGrow:   1,
-												FlexShrink: core.Shrink(1),
-												MinWidth:   core.Pt(0),
-												ColumnGap:  uiPt(6),
-												RowGap:     uiPt(4),
-											},
-											Children: inline,
-										}
-									}),
-									adwRowTrailingIcon(core.Icon{
-										SVG: lucide.ChevronRight(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-										},
-									}),
-								},
-							}
+							manageRow := withTestID(
+								a.adwActionRowFunc(cx,
+									func() string { return locales.DetailsManageRoomWith(cx, dmUserName) },
+									nil,
+									a.adwChevronIcon(),
+									func() {
+										closePopup()
+										a.openDetails(cx, dmRoom)
+									},
+								),
+								"user-details-manage-dm-room",
+							)
 							groups = append(groups, a.adwPreferencesGroupFunc(cx, nil, nil, manageRow))
 						}
-						groups = append(groups,
-							a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabProfile(cx) }, nil, rows...),
-						)
+						groups = append(groups, core.Dynamic(func(cx *core.Scope) core.Node {
+							var profileRows []core.Node
+							if d.HasRoomRole {
+								pl, isCreator, isMuted := d.PowerLevel, d.IsCreator, d.IsMuted
+								profileRows = append(profileRows, a.adwActionRowFunc(cx, func() string { return locales.DetailsRoleInRoom(cx) }, func() string { return formatUserRoomRole(locales.For(cx), pl, isCreator, isMuted) }, nil, nil))
+							}
+							if hasValidTZ.Get() {
+								profileRows = append(profileRows, a.adwActionRowFunc(
+									cx,
+									func() string { return locales.DetailsLocalTime(cx) },
+									func() string {
+										_, zoneText, ok := formatUserLocalTime(locales.For(cx), effectiveUserTZ(), clockNow.Get())
+										if !ok {
+											return ""
+										}
+										return zoneText
+									},
+									core.Text{
+										TestID: "user-details-local-time",
+										ContentFunc: func() string {
+											clockText, _, ok := formatUserLocalTime(locales.For(cx), effectiveUserTZ(), clockNow.Get())
+											if !ok {
+												return ""
+											}
+											return clockText
+										},
+										MaxLines: 1,
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize:   uiPt(14),
+												FontWeight: core.FontWeightSemibold,
+												Color:      a.roles().Text,
+												FlexShrink: core.NoShrink,
+											}
+										},
+									},
+									nil,
+								))
+							}
+							if a.canShowProperties() {
+								profileRows = append(profileRows, a.adwActionRowFunc(
+									cx,
+									func() string { return locales.UserProperties(cx) },
+									nil,
+									a.adwChevronIcon(),
+									func() {
+										closePopup()
+										a.openUserProperties(uid)
+									},
+								))
+							}
+							if len(profileRows) == 0 {
+								return nil
+							}
+							return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabProfile(cx) }, nil, profileRows...)
+						}))
 
 						// Mutual rooms section (MSC2666 / Matrix v1.19) for non-self users.
 						if !d.IsSelf && hasMutualRoomsSource() {
@@ -1497,16 +1404,55 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 								}
 								if enc.MasterKey != "" {
 									mk := enc.MasterKey
-									secRows = append(secRows, a.adwMonoActionRowFunc(
+									expanded := masterKeyExpanded.Get()
+									chevronSVG := lucide.ChevronDown()
+									if expanded {
+										chevronSVG = lucide.ChevronUp()
+									}
+									secRows = append(secRows, a.adwActionRowFunc(
 										cx,
 										func() string { return locales.DetailsMasterKey(cx) },
-										func() string { return mk },
-										a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyMasterKey(cx) }, nil, func() {
-											cx.SetClipboard(mk)
-											a.showToast(locales.DetailsCopiedMasterKey(cx))
-										}),
 										nil,
+										adwRowTrailingIcon(core.Icon{
+											SVG: chevronSVG,
+											StyleFunc: func() core.Style {
+												return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
+											},
+										}),
+										func() { masterKeyExpanded.Set(!masterKeyExpanded.GetUntracked()) },
 									))
+									if expanded {
+										secRows = append(secRows, core.View{
+											Style: core.Style{
+												Direction:      core.Row,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifySpaceBetween,
+												Padding:        edgesXY(uiPt(14), uiPt(10)),
+												Gap:            uiPt(8),
+											},
+											Children: []core.Node{
+												core.Text{
+													Content:    mk,
+													Selectable: core.SelectableOn,
+													StyleFunc: func() core.Style {
+														return core.Style{
+															FlexGrow:   1,
+															FlexShrink: core.Shrink(1),
+															FlexBasis:  core.Pt(0),
+															MinWidth:   core.Pt(0),
+															FontFamily: a.effectiveMonoFontFamily(),
+															FontSize:   uiPt(12),
+															Color:      a.roles().TextMuted,
+														}
+													},
+												},
+												a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyMasterKey(cx) }, nil, func() {
+													cx.SetClipboard(mk)
+													a.showToast(locales.DetailsCopiedMasterKey(cx))
+												}),
+											},
+										})
+									}
 								}
 								if enc.KeyChanged {
 									uid := d.UserID
