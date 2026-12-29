@@ -176,6 +176,7 @@ func TestMobileImagePickerUsesPhotoPickerAndStagesFile(t *testing.T) {
 		{name: "empty_data", picked: []core.PickedFile{{Name: "broken.png"}}, wantErr: "Could not read the selected image"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			a, app, _ := newMobileFileTestApp(t)
 			app.PickImages = func(nsgotest.ImagePick) []core.PickedFile { return tc.picked }
 			var files []core.File
 			var err error
