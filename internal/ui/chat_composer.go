@@ -28,13 +28,8 @@ func composerEditorTestID(cs *composerState) string {
 	return "composer-editor"
 }
 
-const (
-	// composerSideInset is the composer's margin from the conversation's sides.
-	composerSideInset core.Points = 18
-	// composerKeyboardGap separates the composer card from the keyboard, or
-	// from the emoji panel standing in its place.
-	composerKeyboardGap core.Points = 8
-)
+// composerSideInset is the composer's margin from the conversation's sides.
+const composerSideInset core.Points = 18
 
 const (
 	composerButtonSize = 32
@@ -428,25 +423,12 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	return core.View{
 		TestID: "chat-composer",
 		StyleFunc: func() core.Style {
-			kb := cx.Env().KeyboardHeight()
-			searchingWithKB := cs.emojiPanel != nil && cs.emojiPanel.searchOpen.Get() && kb > 0
-			panelStandsIn := a.usesEmojiPanel() && cs.emojiPanel != nil && cs.emojiPanel.open.Get() && !cs.emojiPanel.closing.Get() && !searchingWithKB
-			bottom := uiPt(core.Points(16))
-			paddingEnv := core.EnvEdges{Bottom: core.EnvKeyboard}
-			if panelStandsIn {
-				// The open emoji panel sits flush with the window bottom
-				// (and on mobile SetKeyboardFloor keeps root EnvSafeArea.Bottom
-				// at 0 and suppresses LayoutKeyboard across swaps).
-				bottom = 0
-				paddingEnv = core.EnvEdges{}
-			} else if isMobilePlatform(cx) || kb > 0 {
-				bottom = uiPt(composerKeyboardGap)
-			}
+			metrics := a.composerBottomMetrics(cx, cs.emojiPanel)
 			side := composerSide()
 			st := core.Style{
 				FlexShrink: core.NoShrink,
-				Padding:    core.Edges{Left: side, Top: uiPt(6), Right: side, Bottom: bottom},
-				PaddingEnv: paddingEnv,
+				Padding:    core.Edges{Left: side, Top: uiPt(6), Right: side, Bottom: metrics.composerBottomPadding()},
+				PaddingEnv: metrics.composerPaddingEnv(),
 			}
 			if cs.emojiPanel != nil {
 				if cs.emojiPanel.open.Get() {
