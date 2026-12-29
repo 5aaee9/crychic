@@ -8,14 +8,10 @@ import (
 	"context"
 	"fmt"
 	"image"
-	"image/color"
 	"math"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
-
-	"crychic/internal/matrix/media"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
@@ -27,30 +23,258 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-	"crychic/internal/mediacodec"
+	"crychic/internal/matrix/media"
 	"crychic/internal/state"
-
 	"crychic/internal/theme"
 )
 
-// lightboxPixels are a decoded lightbox picture with the image they show,
-// keyed by its MXC URI or local path: pixels, or an SVG document. An
-// animation also keeps its bytes, which play while its first frame stands
-// in for zooming, editing and copying.
-type lightboxPixels struct {
-	key      string
-	img      *image.RGBA
-	animated []byte
+type lightboxSource uint8
+
+const (
+	lightboxEmpty lightboxSource = iota
+	lightboxFile
+	lightboxData
+	lightboxMXC
+)
+
+// Only a decoded original can start an edit. A preview may stand in for
+// display and zoom, even if fetching the original fails.
+type lightboxMedia struct {
+	target   *lightboxTarget
+	source   lightboxSource
+	original *image.RGBA
+	preview  *image.RGBA
 	vector   *core.SVG
+	animated []byte
+	loading  bool
+	err      error
 }
 
-// lightboxPicture turns mi into what the lightbox shows, parsing an SVG.
-// It blocks, so callers run it off the UI thread.
-func (a *App) lightboxPicture(key string, mi *media.Image) lightboxPixels {
-	if mi.SVG != nil {
-		return lightboxPixels{key: key, vector: a.vectors.parse(mi)}
+func resolveLightboxMedia(t *lightboxTarget) lightboxMedia {
+	m := lightboxMedia{target: t}
+	switch {
+	case t == nil:
+	case t.LocalPath != "":
+		m.source = lightboxFile
+	case len(t.Data) > 0:
+		m.source = lightboxData
+	case t.MXC != "":
+		m.source = lightboxMXC
 	}
-	return lightboxPixels{key: key, img: mi.RGBA, animated: mi.Animated}
+	return m
+}
+
+func (m lightboxMedia) pixels() (*image.RGBA, uint64) {
+	if m.original != nil {
+		return m.original, 2
+	}
+	if m.preview != nil {
+		return m.preview, 1
+	}
+	return nil, 0
+}
+
+func (m lightboxMedia) editable() bool {
+	return m.source != lightboxEmpty && !m.target.IsVideo && !m.target.ReadOnly && !m.loading && m.err == nil &&
+		m.original != nil && !m.original.Bounds().Empty()
+}
+
+func (a *App) lightboxPicture(cx *core.Scope, progress *core.Signal[mediaProgress]) *core.Resource[lightboxMedia] {
+	return core.NewResource(cx, func() (lightboxMedia, bool) {
+		m := resolveLightboxMedia(a.lightbox.Get())
+		return m, m.source != lightboxEmpty && !m.target.IsVideo && (m.source != lightboxMXC || a.matrix != nil)
+	}, func(ctx context.Context, m lightboxMedia, info core.ResourceInfo) (lightboxMedia, error) {
+		t := m.target
+		var picture *media.Image
+		var err error
+		switch m.source {
+		case lightboxFile:
+			picture, err = media.DecodeLocalViewer(t.LocalPath)
+		case lightboxData:
+			picture, err = media.DecodeViewerBytes(t.Data)
+		case lightboxMXC:
+			ref := media.Ref{MXC: t.MXC, File: t.EncFile, MIME: t.MIME, Use: media.Original}
+			if info.Refetching {
+				a.matrix.Media().InvalidateOriginal(ctx, ref.MXC, ref.File)
+			}
+			picture, err = a.matrix.Media().FetchWithProgress(ctx, ref, func(done, total int64) {
+				if total <= 0 {
+					total = t.Size
+				}
+				cx.Post(func() {
+					if ctx.Err() == nil && a.lightbox.GetUntracked() == t {
+						progress.Set(mediaProgress{done, total})
+					}
+				})
+			})
+		}
+		if err != nil || picture == nil {
+			return m, err
+		}
+		if picture.SVG != nil {
+			m.vector = a.vectors.parse(picture)
+		} else {
+			m.original, m.animated = picture.RGBA, picture.Animated
+		}
+		return m, nil
+	})
+}
+
+func (a *App) displayedMedia(res *core.Resource[lightboxMedia]) lightboxMedia {
+	t := a.lightbox.Get()
+	m, ok := res.Get()
+	// Resources keep their previous result across source changes and errors.
+	if !ok || m.target != t || res.State() == core.ResourceErrored {
+		m = resolveLightboxMedia(t)
+	}
+	if t == nil || t.IsVideo {
+		return m
+	}
+	m.loading = res.Loading()
+	if res.State() == core.ResourceErrored {
+		m.err = res.Err()
+	}
+	switch m.source {
+	case lightboxFile:
+		if m.original == nil && m.vector == nil && t.UploadID > 0 {
+			if upload, ok := a.uploads.Get(t.UploadID); ok && upload.Thumb != nil {
+				m.preview = upload.Thumb.RGBA
+			}
+		}
+	case lightboxMXC:
+		if a.matrix == nil {
+			return m
+		}
+		if thumb := a.matrix.Media().Peek(t.Thumb); thumb != nil {
+			// The timeline already has the entire animation. Keep playing
+			// those bytes when the editor's first frame arrives.
+			if len(thumb.Animated) > 0 {
+				m.animated = thumb.Animated
+			}
+			if m.original == nil && m.vector == nil {
+				m.preview = thumb.RGBA
+				if thumb.SVG != nil {
+					m.vector, _ = a.vectors.peek(thumb)
+				}
+			}
+		}
+	}
+	return m
+}
+
+type lightboxActions struct {
+	edit, zoom, refresh, copyImage, save, fullscreen bool
+	sendTo                                           id.RoomID
+	copyName                                         string
+	details                                          mediaDetails
+}
+
+func (a *App) lightboxActions(m lightboxMedia, editing bool) lightboxActions {
+	t := m.target
+	if t == nil {
+		return lightboxActions{}
+	}
+	actions := lightboxActions{zoom: !t.IsVideo}
+	if editing {
+		return actions
+	}
+	actions.fullscreen = true
+	actions.edit = m.editable()
+	actions.refresh = m.source == lightboxFile || m.source == lightboxMXC
+	actions.copyImage = !t.IsVideo && m.source != lightboxEmpty
+	actions.copyName = lightboxCopyName(t)
+	actions.save = m.source == lightboxMXC || (m.source != lightboxEmpty && t.UploadID == 0)
+	actions.details = m.details()
+	if actions.copyImage && !t.ReadOnly && t.UploadID == 0 {
+		room := t.RoomID
+		if room == "" {
+			room = a.selectedRoom.Get()
+		}
+		if room != "" && a.canComposeIn(room) {
+			actions.sendTo = room
+		}
+	}
+	return actions
+}
+
+type lightboxNeighbors struct {
+	prev, next *lightboxTarget
+}
+
+func (a *App) lightboxNavigation(cx *core.Scope) *core.Memo[lightboxNeighbors] {
+	type galleryKey struct {
+		target                 *lightboxTarget
+		timelineRev, focusedID uint64
+	}
+	key := core.NewMemo(cx, func() galleryKey {
+		t := a.lightbox.Get()
+		if t == nil || len(t.Gallery) > 0 {
+			return galleryKey{target: t}
+		}
+		if t.RoomID == "" || resolveLightboxMedia(t).source != lightboxMXC {
+			return galleryKey{}
+		}
+		_ = a.rev.Get()
+		result := galleryKey{target: t}
+		a.store.WithRLock(func(st *state.Store) {
+			if focused := st.FocusedTimelines[t.RoomID]; focused != nil {
+				result.timelineRev, result.focusedID = focused.Rev, focused.Session
+			} else {
+				result.timelineRev = st.TimelineRev[t.RoomID]
+			}
+		})
+		return result
+	})
+	return core.NewMemo(cx, func() lightboxNeighbors {
+		t := key.Get().target
+		var pair lightboxNeighbors
+		if t == nil {
+			return pair
+		}
+		if len(t.Gallery) > 0 {
+			if index := t.GalleryIndex; index >= 0 && index < len(t.Gallery) {
+				if index > 0 {
+					pair.prev = t.Gallery[index-1]
+				}
+				if index+1 < len(t.Gallery) {
+					pair.next = t.Gallery[index+1]
+				}
+			}
+			return pair
+		}
+		a.store.WithRLock(func(st *state.Store) {
+			timeline := st.ActiveTimelineLocked(t.RoomID)
+			index := -1
+			for i, msg := range timeline {
+				if msg == nil {
+					continue
+				}
+				if t.EventID != "" && msg.EventID == t.EventID && isViewerMessage(msg) {
+					index = i
+					break
+				}
+				if index < 0 && msg.MediaMXC == t.MXC && isViewerMessage(msg) {
+					index = i
+					if t.EventID == "" {
+						break
+					}
+				}
+			}
+			if index < 0 {
+				return
+			}
+			neighbor := func(step int) *lightboxTarget {
+				for i := index + step; i >= 0 && i < len(timeline); i += step {
+					if timeline[i] != nil && isViewerMessage(timeline[i]) {
+						return lightboxTargetFromMessage(timeline[i])
+					}
+				}
+				return nil
+			}
+			pair.prev, pair.next = neighbor(-1), neighbor(1)
+		})
+		return pair
+	})
 }
 
 func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
@@ -98,507 +322,167 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		captionCachedDoc                                                 textview.Document
 	)
 
-	// Image editor state (crop, draw with colors, rotate 90°, undo)
-	editing := core.NewSignal(cx, false)
+	editor := core.NewSignalFunc(cx, imageEditor{brush: 1, version: 100}, nil)
+	editing := core.NewMemo(cx, func() bool { return editor.Get().pixels != nil })
+	resetEditor := func() {
+		e := editor.GetUntracked()
+		editor.Set(imageEditor{color: e.color, brush: e.brush, version: e.version})
+	}
 	stageCursor := core.NewMemo(cx, func() core.Cursor {
 		return lightboxStageCursor(editing.Get(), zoomScale.Get(), panning.Get())
 	})
-	activeTool := core.NewSignal(cx, editorToolDraw)
-	colorIdx := core.NewSignal(cx, 0)
-	brushIdx := core.NewSignal(cx, 1) // 0=small, 1=medium, 2=large
-	editVer := core.NewSignal[uint64](cx, 100)
-	undoCount := core.NewSignal(cx, 0)
-	cropActive := core.NewSignal(cx, false)
-	cropRectStage := core.NewSignal(cx, core.Bounds{})
 
 	var (
 		stageSize       core.Size
+		displaySize     core.Size
 		panStartX       core.Points
 		panStartY       core.Points
 		pinchStartScale float32 = 1.0
 		pinchStartX     core.Points
 		pinchStartY     core.Points
-		editImg         *image.RGBA
-		undoStack       []*image.RGBA
-		strokeSrc       *image.RGBA
-		mosaicCache     map[image.Point]color.RGBA
-		drawPrevX       int
-		drawPrevY       int
-		drawHasPrev     bool
-		cropAnchor      core.Point
 	)
-
 	var applyTransform func(scale float32, x, y core.Points, animated bool)
-
-	resetEditor := func() {
-		editing.Set(false)
-		activeTool.Set(editorToolDraw)
-		cropActive.Set(false)
-		cropRectStage.Set(core.Bounds{})
-		editImg = nil
-		undoStack = nil
-		strokeSrc = nil
-		mosaicCache = nil
-		undoCount.Set(0)
-		drawHasPrev = false
-	}
-
-	localRes := core.NewResource(
-		cx,
-		func() (string, bool) {
-			t := a.lightbox.Get()
-			if t == nil || t.LocalPath == "" {
-				return "", false
-			}
-			return t.LocalPath, true
-		},
-		func(_ context.Context, path string, _ core.ResourceInfo) (lightboxPixels, error) {
-			mi, err := media.DecodeLocalViewer(path)
-			if err != nil {
-				return lightboxPixels{}, err
-			}
-			return a.lightboxPicture(path, mi), nil
-		},
-	)
-
-	dataRes := core.NewResource(
-		cx,
-		func() (*lightboxTarget, bool) {
-			t := a.lightbox.Get()
-			if t == nil || len(t.Data) == 0 {
-				return nil, false
-			}
-			return t, true
-		},
-		func(_ context.Context, target *lightboxTarget, _ core.ResourceInfo) (lightboxPixels, error) {
-			mi, err := media.DecodeViewerBytes(target.Data)
-			if err != nil {
-				return lightboxPixels{}, err
-			}
-			return a.lightboxPicture(target.DataKey, mi), nil
-		},
-	)
-
-	lightboxRef := func(use media.Use, size int) (media.Ref, bool) {
-		t := a.lightbox.Get()
-		if t == nil || t.IsVideo || t.LocalPath != "" || len(t.Data) > 0 || t.MXC == "" || a.matrix == nil {
-			return media.Ref{}, false
-		}
-		return media.Ref{MXC: t.MXC, File: t.EncFile, MIME: t.MIME, Use: use, Size: size}, true
-	}
-	origProgress := core.NewSignal(cx, mediaProgress{})
-	origRes := core.NewResource(cx, func() (media.Ref, bool) {
-		return lightboxRef(media.Original, 0)
-	}, func(ctx context.Context, ref media.Ref, info core.ResourceInfo) (lightboxPixels, error) {
-		if info.Refetching {
-			a.matrix.Media().InvalidateOriginal(ctx, ref.MXC, ref.File)
-		}
-		var expectedSize int64
-		if t := a.lightbox.GetUntracked(); t != nil && t.MXC == ref.MXC {
-			expectedSize = t.Size
-		}
-		cx.Post(func() { origProgress.Set(mediaProgress{total: expectedSize}) })
-		mi, err := a.matrix.Media().FetchWithProgress(ctx, ref, func(done, total int64) {
-			if total <= 0 && expectedSize > 0 {
-				total = expectedSize
-			}
-			cx.Post(func() { origProgress.Set(mediaProgress{done, total}) })
-		})
-		if err != nil || mi == nil {
-			return lightboxPixels{}, err
-		}
-		return a.lightboxPicture(string(ref.MXC), mi), nil
-	})
-	// A resource keeps its last value after its source goes away, and these
-	// pixels are kept nowhere else: drop them once the lightbox closes.
-	cx.Effect(func() {
-		if a.lightbox.Get() == nil {
-			dataRes.Mutate(lightboxPixels{})
-			origRes.Mutate(lightboxPixels{})
-			origProgress.Set(mediaProgress{})
-		}
-	})
-
-	basePixels := func() (*image.RGBA, uint64) {
-		t := a.lightbox.Get()
-		if t == nil || t.IsVideo {
-			return nil, 0
-		}
-		if t.LocalPath != "" {
-			if p, ok := localRes.Get(); ok && p.key == t.LocalPath && p.img != nil {
-				return p.img, 3
-			}
-			if t.UploadID > 0 {
-				if u, ok := a.uploads.Get(t.UploadID); ok && u.Thumb != nil && u.Thumb.RGBA != nil {
-					return u.Thumb.RGBA, 1
-				}
-			}
-			return nil, 0
-		}
-		if len(t.Data) > 0 {
-			if p, ok := dataRes.Get(); ok && p.key == t.DataKey && p.img != nil {
-				return p.img, 4
-			}
-			return nil, 0
-		}
-		if t.MXC == "" || a.matrix == nil {
-			return nil, 0
-		}
-		if p, ok := origRes.Get(); ok && p.key == string(t.MXC) && p.img != nil {
-			return p.img, 2
-		}
-		// Fallback to already-decoded inline preview while the original loads.
-		if mi := a.matrix.Media().Peek(t.Thumb); mi != nil && mi.RGBA != nil {
-			return mi.RGBA, 1
-		}
-		return nil, 0
-	}
-
-	// currentVector is the SVG document the lightbox shows, drawn as
-	// vectors so it stays sharp at every zoom; nil for other pictures.
-	currentVector := func() *core.SVG {
-		t := a.lightbox.Get()
-		if t == nil {
-			return nil
-		}
-		if t.LocalPath != "" {
-			if p, ok := localRes.Get(); ok && p.key == t.LocalPath {
-				return p.vector
-			}
-			return nil
-		}
-		if len(t.Data) > 0 {
-			if p, ok := dataRes.Get(); ok && p.key == t.DataKey {
-				return p.vector
-			}
-			return nil
-		}
-		if p, ok := origRes.Get(); ok && p.key == string(t.MXC) && p.vector != nil {
-			return p.vector
-		}
-		if a.matrix == nil {
-			return nil
-		}
-		if mi := a.matrix.Media().Peek(t.Thumb); mi != nil && mi.SVG != nil {
-			doc, _ := a.vectors.peek(mi)
-			return doc
-		}
-		return nil
-	}
-
-	// currentAnimation is the encoded animation the lightbox plays; nil for
-	// a still picture. The timeline's copy of an animation is the whole
-	// upload, so it plays at once and goes on playing, without starting
-	// over, when the original's first frame arrives for zooming and editing.
-	currentAnimation := func() []byte {
-		t := a.lightbox.Get()
-		if t == nil || t.IsVideo {
-			return nil
-		}
-		if t.LocalPath != "" {
-			if p, ok := localRes.Get(); ok && p.key == t.LocalPath {
-				return p.animated
-			}
-			return nil
-		}
-		if len(t.Data) > 0 {
-			if p, ok := dataRes.Get(); ok && p.key == t.DataKey {
-				return p.animated
-			}
-			return nil
-		}
-		if a.matrix != nil {
-			if mi := a.matrix.Media().Peek(t.Thumb); mi != nil && len(mi.Animated) > 0 {
-				return mi.Animated
-			}
-		}
-		if p, ok := origRes.Get(); ok && p.key == string(t.MXC) {
-			return p.animated
-		}
-		return nil
-	}
-
-	// pictureErr is why the picture cannot show, once its loads end.
-	pictureErr := func() error {
-		t := a.lightbox.Get()
-		switch {
-		case t == nil || t.IsVideo:
-			return nil
-		case t.LocalPath != "":
-			if localRes.Loading() {
-				return nil
-			}
-			return localRes.Err()
-		case len(t.Data) > 0:
-			if dataRes.Loading() {
-				return nil
-			}
-			return dataRes.Err()
-		case origRes.Loading():
-			return nil
-		}
-		return origRes.Err()
-	}
 
 	videoCtrl := &videoStageControl{
 		loading:         core.NewSignal(cx, false),
 		controlsVisible: core.NewSignal(cx, true),
 		chromeHovered:   core.NewSignal(cx, false),
 	}
-
-	isMediaLoading := func() bool {
+	origProgress := core.NewSignal(cx, mediaProgress{})
+	picture := a.lightboxPicture(cx, origProgress)
+	current := core.NewMemoFunc(cx, func() lightboxMedia { return a.displayedMedia(picture) }, nil)
+	cx.Effect(func() {
 		t := a.lightbox.Get()
-		if t == nil {
-			return false
+		resetEditor()
+		if t == nil || t.IsVideo {
+			picture.Mutate(lightboxMedia{})
 		}
-		if t.IsVideo {
+		progress := mediaProgress{}
+		if t != nil {
+			progress.total = t.Size
+		}
+		origProgress.Set(progress)
+	})
+	isMediaLoading := func() bool {
+		if isVideo() {
 			return videoCtrl.loading.Get()
 		}
-		switch {
-		case t.LocalPath != "":
-			return localRes.Loading()
-		case len(t.Data) > 0:
-			return dataRes.Loading()
-		case t.MXC != "":
-			return origRes.Loading()
-		default:
-			return false
-		}
+		return current.Get().loading
 	}
-
 	refreshMedia := func() {
-		t := a.lightbox.Get()
-		if t == nil {
+		m := current.Get()
+		if m.target == nil || editing.Get() {
 			return
 		}
-		if t.IsVideo {
+		if m.target.IsVideo {
 			if videoCtrl.refresh != nil {
 				videoCtrl.refresh()
 			}
-			return
-		}
-		switch {
-		case t.LocalPath != "":
-			if localRes.Loading() {
-				return
-			}
+		} else if !m.loading {
 			cx.Batch(func() {
-				localRes.Mutate(lightboxPixels{})
-				localRes.Refetch()
-			})
-		case len(t.Data) > 0:
-			if dataRes.Loading() {
-				return
-			}
-			cx.Batch(func() {
-				dataRes.Mutate(lightboxPixels{})
-				dataRes.Refetch()
-			})
-		case t.MXC != "":
-			if origRes.Loading() {
-				return
-			}
-			cx.Batch(func() {
-				origProgress.Set(mediaProgress{total: t.Size})
-				origRes.Mutate(lightboxPixels{})
-				origRes.Refetch()
+				origProgress.Set(mediaProgress{total: m.target.Size})
+				picture.Mutate(lightboxMedia{})
+				picture.Refetch()
 			})
 		}
 	}
-
-	currentPixels := func() (*image.RGBA, uint64) {
-		if editing.Get() && editImg != nil {
-			return editImg, editVer.Get()
-		}
-		return basePixels()
-	}
-
-	// stageSource is what the stage's picture shows: the image being
-	// edited, else the animation playing, else the still pixels.
 	stageSource := func() core.ImageSource {
-		if !editing.Get() {
-			if anim := currentAnimation(); len(anim) > 0 {
-				return core.ImageSource{Data: anim}
-			}
+		if e := editor.Get(); e.pixels != nil {
+			return core.ImageSource{Pixels: e.pixels, Version: e.version}
 		}
-		if rgba, ver := currentPixels(); rgba != nil {
-			return core.ImageSource{Pixels: rgba, Version: ver}
+		m := current.Get()
+		if len(m.animated) > 0 {
+			return core.ImageSource{Data: m.animated}
+		}
+		if rgba, version := m.pixels(); rgba != nil {
+			return core.ImageSource{Pixels: rgba, Version: version}
 		}
 		return core.ImageSource{}
 	}
-
-	zoom := a.newLightboxZoom(cx, stageRef, basePixels,
-		func() core.Points {
-			if fullscreen.GetUntracked() {
-				return 0
-			}
-			return uiPt(lightboxStagePad)
-		},
+	currentVector := func() *core.SVG { return current.Get().vector }
+	zoom := a.newLightboxZoom(cx, stageRef,
+		func() (*image.RGBA, uint64) { return current.Get().pixels() },
+		func() core.Points { return lightboxPadding(fullscreen.GetUntracked()) },
 		func() bool {
 			return !editing.GetUntracked() && !fullscreen.GetUntracked() && zoomScale.GetUntracked() <= 1.001 &&
 				panX.GetUntracked() == 0 && panY.GetUntracked() == 0
 		},
 	)
 
-	pushUndo := func() {
-		if editImg == nil {
-			return
-		}
-		const maxUndo = 20
-		if len(undoStack) >= maxUndo {
-			undoStack = undoStack[1:]
-		}
-		undoStack = append(undoStack, cloneRGBA(editImg))
-		undoCount.Set(len(undoStack))
-	}
-
-	doUndo := func() {
-		if len(undoStack) == 0 {
-			return
-		}
-		editImg = undoStack[len(undoStack)-1]
-		undoStack = undoStack[:len(undoStack)-1]
-		undoCount.Set(len(undoStack))
-		cropActive.Set(false)
-		cropRectStage.Set(core.Bounds{})
-		editVer.Update(func(v uint64) uint64 { return v + 1 })
-	}
-
-	doRotate := func(cw bool) {
-		if editImg == nil {
-			return
-		}
-		pushUndo()
-		if cw {
-			editImg = rotateRGBA90CW(editImg)
-		} else {
-			editImg = rotateRGBA90CCW(editImg)
-		}
-		cropActive.Set(false)
-		cropRectStage.Set(core.Bounds{})
-		editVer.Update(func(v uint64) uint64 { return v + 1 })
-	}
-
-	doApplyCrop := func() {
-		if editImg == nil || !cropActive.Get() {
-			return
-		}
-		cr := cropRectStage.Get()
-		sz := stageSize
-		b := editImg.Bounds()
-		rx, ry, rw, rh := fitImageRect(float32(sz.Width), float32(sz.Height), b.Dx(), b.Dy(), 12)
-		if rw <= 0 || rh <= 0 {
-			return
-		}
-		x0, y0 := stagePointToImagePixel(float32(cr.Origin.X), float32(cr.Origin.Y), rx, ry, rw, rh, b.Dx(), b.Dy())
-		x1, y1 := stagePointToImagePixel(float32(cr.Origin.X+cr.Size.Width), float32(cr.Origin.Y+cr.Size.Height), rx, ry, rw, rh, b.Dx(), b.Dy())
-		rect := image.Rect(x0, y0, x1, y1).Canon()
-		if rect.Dx() < 4 || rect.Dy() < 4 {
-			cropActive.Set(false)
-			cropRectStage.Set(core.Bounds{})
-			return
-		}
-		pushUndo()
-		editImg = cropRGBA(editImg, rect)
-		cropActive.Set(false)
-		cropRectStage.Set(core.Bounds{})
-		editVer.Update(func(v uint64) uint64 { return v + 1 })
-	}
-
-	brushRadiusForImage := func(img *image.RGBA) int {
-		if img == nil {
-			return 4
-		}
-		edge := max(img.Bounds().Dx(), img.Bounds().Dy())
-		scale := float64(edge) / 800.0
-		if scale < 0.6 {
-			scale = 0.6
-		}
-		baseR := []float64{3.0, 7.0, 14.0}[brushIdx.Get()]
-		r := int(math.Round(baseR * scale))
-		if r < 2 {
-			r = 2
-		}
-		return r
-	}
-
 	saveEditedImage := func() {
-		if editImg == nil {
-			resetEditor()
+		e := editor.GetUntracked()
+		t := a.lightbox.GetUntracked()
+		if e.pixels == nil || t == nil {
 			return
 		}
-		t := a.lightbox.Get()
-		if t == nil {
-			resetEditor()
-			return
-		}
+		var next *lightboxTarget
 		if t.UploadID > 0 {
-			newPath, err := a.replaceUploadWithEditedImage(t.UploadID, editImg)
+			path, err := a.replaceUploadWithEditedImage(t.UploadID, e.pixels)
 			if err != nil {
 				a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
-			next := *t
-			next.LocalPath = newPath
-			resetEditor()
-			a.lightbox.Set(&next)
+			upload, ok := a.uploads.Get(t.UploadID)
+			if !ok {
+				return
+			}
+			next = e.editedTarget(t, upload.MIME, upload.Size)
+			next.LocalPath, next.Caption = path, upload.Filename
 			a.showToast(locales.ModalUpdatedImage(cx))
-			return
+		} else {
+			var err error
+			next, err = e.export(t)
+			if err != nil {
+				a.showToast(locales.ModalEncodeImageFailed(cx))
+				return
+			}
 		}
-		editedBytes, editedMIME, err := mediacodec.Encode(editImg, mediacodec.PurposeEdited)
-		if err != nil {
-			a.showToast(locales.ModalEncodeImageFailed(cx))
-			return
-		}
-		editedExt := mediacodec.ExtFor(editedMIME)
-		name := t.Filename
-		if name == "" {
-			name = "edited-image" + editedExt
-		} else if ext := filepath.Ext(name); strings.ToLower(ext) != editedExt {
-			name = strings.TrimSuffix(name, ext) + editedExt
-		}
-		editedRGBA := cloneRGBA(editImg)
-		editVer.Update(func(v uint64) uint64 { return v + 1 })
-		dataKey := fmt.Sprintf("edited-%d", editVer.GetUntracked())
-		next := *t
-		next.MXC = ""
-		next.Thumb = media.Ref{}
-		next.EncFile = nil
-		next.LocalPath = ""
-		next.Data = editedBytes
-		next.DataKey = dataKey
-		next.MIME = editedMIME
-		next.Filename = name
-		next.EventID = ""
-		next.SenderName = ""
-		next.SenderAbbr = ""
-		next.SenderAvatarMXC = ""
-		next.SenderColorIdx = 0
-		next.Timestamp = time.Time{}
-		next.Caption = ""
-		next.FormattedCaption = ""
-		dataRes.Mutate(lightboxPixels{key: dataKey, img: editedRGBA})
-		resetEditor()
-		applyTransform(1.0, 0, 0, false)
-		a.lightbox.Set(&next)
+		cx.Batch(func() {
+			applyTransform(1, 0, 0, false)
+			loaded := resolveLightboxMedia(next)
+			loaded.original = e.pixels
+			picture.Mutate(loaded)
+			a.lightbox.Set(next)
+		})
 	}
+	actions := core.NewMemo(cx, func() lightboxActions { return a.lightboxActions(current.Get(), editing.Get()) })
 
 	dlState := func() (downloadItem, bool) {
-		t := a.lightbox.Get()
-		if t == nil || t.MXC == "" {
+		m := current.Get()
+		t := m.target
+		if m.source != lightboxMXC {
 			return downloadItem{}, false
 		}
 		return a.downloadForMXC(t.MXC)
 	}
 
+	saving := func() bool {
+		dl, ok := dlState()
+		return ok && dl.Status == downloadActive
+	}
+	canReveal := func() bool {
+		dl, ok := dlState()
+		return ok && dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx)
+	}
+	saveLabel := func() string {
+		if canReveal() {
+			return locales.DlShowInFolderLower(cx)
+		}
+		if isVideo() {
+			return locales.ModalSaveVideo(cx)
+		}
+		return locales.ModalSaveImage(cx)
+	}
+
 	copyingImage := core.NewSignal(cx, false)
 
 	copyImage := func() {
-		t := a.lightbox.Get()
-		if t == nil || copyingImage.GetUntracked() {
+		m := current.GetUntracked()
+		t := m.target
+		if !actions.GetUntracked().copyImage || copyingImage.GetUntracked() {
 			return
 		}
-		if len(t.Data) > 0 {
+		if m.source == lightboxData {
 			imgBytes, isSVG, err := normalizeClipboardImageBytes(t.Data, t.MIME)
 			if err != nil {
 				a.showErrorToast(err, locales.AttachCopyImageFailed(cx, formatMatrixError(locales.For(cx), err)))
@@ -617,9 +501,6 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			a.showToast(locales.AttachCopiedImage(cx))
 			return
 		}
-		if t.LocalPath == "" && t.MXC == "" {
-			return
-		}
 		a.copyImageToClipboard(
 			cx,
 			t.LocalPath,
@@ -634,25 +515,14 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	sendingImage := core.NewSignal(cx, false)
 
 	sendImageToComposer := func() {
-		t := a.lightbox.Get()
-		if t == nil || t.IsVideo || t.UploadID != 0 || t.ReadOnly || sendingImage.GetUntracked() {
+		m := current.GetUntracked()
+		t := m.target
+		rid := actions.GetUntracked().sendTo
+		if rid == "" || sendingImage.GetUntracked() {
 			return
 		}
-		rid := t.RoomID
-		if rid == "" {
-			rid = a.selectedRoom.Get()
-		}
-		if rid == "" || !a.canComposeIn(rid) {
-			return
-		}
-		name := t.Filename
-		if name == "" {
-			name = "image.png"
-		}
-		mime := t.MIME
-		if mime == "" {
-			mime = "image/png"
-		}
+		name := cmp.Or(t.Filename, "image.png")
+		mime := cmp.Or(t.MIME, "image/png")
 		stageBytes := func(data []byte, fileName, fileMIME string) {
 			if len(data) == 0 {
 				return
@@ -670,11 +540,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			}})
 			a.showToast(locales.ModalAddedImageToComposer(cx))
 		}
-		if len(t.Data) > 0 {
+		switch m.source {
+		case lightboxData:
 			stageBytes(t.Data, name, mime)
-			return
-		}
-		if t.LocalPath != "" {
+		case lightboxFile:
 			localPath := t.LocalPath
 			sendingImage.Set(true)
 			go func() {
@@ -688,9 +557,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					stageBytes(data, name, mime)
 				})
 			}()
-			return
-		}
-		if t.MXC != "" && a.matrix != nil {
+		case lightboxMXC:
+			if a.matrix == nil {
+				return
+			}
 			mxc, encFile := t.MXC, t.EncFile
 			svc := a.matrix
 			sendingImage.Set(true)
@@ -710,21 +580,13 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					stageBytes(raw, name, fetchedMIME)
 				})
 			}()
-			return
-		}
-		if px, _ := basePixels(); px != nil {
-			data, mimeType, err := mediacodec.Encode(px, mediacodec.PurposeClipboard)
-			if err != nil {
-				a.showToast(locales.ModalEncodeImageFailed(cx))
-				return
-			}
-			stageBytes(data, name, mimeType)
 		}
 	}
 
 	saveOrReveal := func() {
-		t := a.lightbox.Get()
-		if t == nil {
+		m := current.GetUntracked()
+		t := m.target
+		if !actions.GetUntracked().save {
 			return
 		}
 		name := t.Filename
@@ -740,39 +602,25 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			a.saveLightboxMobile(cx, t, name)
 			return
 		}
-		if t.MXC == "" {
-			if len(t.Data) > 0 {
-				cx.SaveFile(core.SaveOptions{Name: name, Data: t.Data}, func(saved bool, path string, err error) {
-					a.showSaveResult(cx, saved, path, name, err)
-				})
-				return
-			}
-			if t.LocalPath == "" {
-				return
-			}
-			localPath := t.LocalPath
-			go func() {
-				data, err := os.ReadFile(localPath)
-				if err != nil {
-					cx.Post(func() {
-						a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
-					})
-					return
-				}
-				cx.Post(func() {
-					cx.SaveFile(core.SaveOptions{Name: name, Data: data}, func(saved bool, path string, err error) {
-						a.showSaveResult(cx, saved, path, name, err)
-					})
-				})
-			}()
+		if m.source == lightboxMXC {
+			a.downloadOrRevealAttachment(cx, lightboxMessage(t, name))
 			return
 		}
-		a.downloadOrRevealAttachment(cx, lightboxMessage(t, name))
+		opts := core.SaveOptions{Name: name}
+		if m.source == lightboxData {
+			opts.Data = t.Data
+		} else {
+			opts.Path = t.LocalPath
+		}
+		cx.SaveFile(opts, func(saved bool, path string, err error) {
+			a.showSaveResult(cx, saved, path, name, err)
+		})
 	}
 
 	lightboxMsg := func() *state.Message {
-		t := a.lightbox.Get()
-		if t == nil || t.MXC == "" {
+		m := current.Get()
+		t := m.target
+		if m.source != lightboxMXC {
 			return nil
 		}
 		return lightboxMessage(t, t.Filename)
@@ -803,27 +651,16 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		if scale <= 1.0 {
 			return 0, 0
 		}
-		sz := stageSize
-		maxX := sz.Width * core.Points(scale-1) / 2
-		maxY := sz.Height * core.Points(scale-1) / 2
-		if x < -maxX {
-			x = -maxX
-		} else if x > maxX {
-			x = maxX
-		}
-		if y < -maxY {
-			y = -maxY
-		} else if y > maxY {
-			y = maxY
-		}
-		return x, y
+		maxX := max(0, (displaySize.Width*core.Points(scale)-stageSize.Width)/2)
+		maxY := max(0, (displaySize.Height*core.Points(scale)-stageSize.Height)/2)
+		return min(max(x, -maxX), maxX), min(max(y, -maxY), maxY)
 	}
 
 	applyTransform = func(scale float32, x, y core.Points, animated bool) {
 		zoomScale.Set(scale)
 		panX.Set(x)
 		panY.Set(y)
-		if animated && !core.Untracked(cx, cx.Env().ReduceMotion) {
+		if animated && !editing.GetUntracked() && !core.Untracked(cx, cx.Env().ReduceMotion) {
 			cfg := motionZoomSpring()
 			cx.StartAnimation(core.Parallel(
 				core.Spring(animScale, float64(scale), cfg),
@@ -859,69 +696,6 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			anchor = *center
 		}
 		zoomAround(zoomScale.Get(), panX.Get(), panY.Get(), next, anchor, animated)
-	}
-
-	// Resolve previous/next items from either a custom gallery or the room timeline.
-	lightboxNav := func() (prev, next *lightboxTarget) {
-		t := a.lightbox.Get()
-		if t == nil || editing.Get() {
-			return nil, nil
-		}
-		if len(t.Gallery) > 0 {
-			if t.GalleryIndex > 0 {
-				prev = t.Gallery[t.GalleryIndex-1]
-			}
-			if t.GalleryIndex+1 < len(t.Gallery) {
-				next = t.Gallery[t.GalleryIndex+1]
-			}
-			return prev, next
-		}
-		if t.LocalPath != "" || len(t.Data) > 0 || t.RoomID == "" {
-			return nil, nil
-		}
-		_ = a.rev.Get()
-		var imgs []*state.Message
-		a.store.WithRLock(func(st *state.Store) {
-			for _, m := range st.ActiveTimelineLocked(t.RoomID) {
-				if isViewerMessage(m) {
-					imgs = append(imgs, m)
-				}
-			}
-		})
-		idx := -1
-		for i, m := range imgs {
-			if t.EventID != "" && m.EventID == t.EventID {
-				idx = i
-				break
-			}
-		}
-		if idx < 0 {
-			for i, m := range imgs {
-				if m.MediaMXC == t.MXC {
-					idx = i
-					break
-				}
-			}
-		}
-		if idx < 0 {
-			return nil, nil
-		}
-		if idx > 0 {
-			prev = lightboxTargetFromMessage(imgs[idx-1])
-		}
-		if idx+1 < len(imgs) {
-			next = lightboxTargetFromMessage(imgs[idx+1])
-		}
-		return prev, next
-	}
-
-	jumpToTarget := func(target *lightboxTarget) {
-		if target == nil {
-			return
-		}
-		resetEditor()
-		applyTransform(1.0, 0, 0, false)
-		a.lightbox.Set(target)
 	}
 
 	const fsResizeRetargetWindow = 400 * time.Millisecond
@@ -1044,30 +818,91 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		a.lightbox.Set(nil)
 	}
 
-	enterEditMode := func() {
-		px, _ := basePixels()
-		if px == nil {
-			return
+	neighbors := a.lightboxNavigation(cx)
+	navigationButton := func(forward bool) core.Node {
+		label, icon := locales.ModalPrevMedia, lucide.ChevronLeft
+		if forward {
+			label, icon = locales.ModalNextMedia, lucide.ChevronRight
 		}
-		applyTransform(1.0, 0, 0, false)
-		editImg = cloneRGBA(px)
-		undoStack = nil
-		undoCount.Set(0)
-		cropActive.Set(false)
-		cropRectStage.Set(core.Bounds{})
-		activeTool.Set(editorToolDraw)
-		editing.Set(true)
-		editVer.Update(func(v uint64) uint64 { return v + 1 })
+		target := func() *lightboxTarget {
+			if editing.Get() {
+				return nil
+			}
+			if forward {
+				return neighbors.Get().next
+			}
+			return neighbors.Get().prev
+		}
+		return core.Show{
+			When: func() bool { return target() != nil },
+			Then: func(cx *core.Scope) core.Node {
+				title := func() string { return label(cx) }
+				return core.View{
+					LabelFunc:    title,
+					Tooltip:      a.tooltipFunc(title),
+					OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
+					OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
+					OnPress: func(core.PressEvent) {
+						if next := target(); next != nil {
+							applyTransform(1, 0, 0, false)
+							a.lightbox.Set(next)
+						}
+					},
+					StyleFunc: func() core.Style {
+						style := core.Style{
+							Position:       core.Absolute,
+							Top:            core.Pct(50),
+							Transform:      core.Transform{TranslateY: uiPt(-18)},
+							ZIndex:         10,
+							Width:          core.Pt(uiPt(36)),
+							Height:         core.Pt(uiPt(36)),
+							CornerRadius:   uiPt(999),
+							Background:     theme.ColorPopover,
+							BorderWidth:    1,
+							BorderColor:    theme.ColorBorder,
+							Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: theme.ColorShadow}},
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Hover:          &core.Style{Background: theme.ColorFill},
+							Transition: core.Transition{
+								Duration:   motionQuick,
+								Easing:     snappyCurve,
+								Properties: core.TransitionOpacity | core.TransitionBackground,
+							},
+						}
+						if forward {
+							style.Right = core.Pt(uiPt(12))
+						} else {
+							style.Left = core.Pt(uiPt(12))
+						}
+						if !floatingChromeVisible() {
+							style.Opacity = core.Alpha(0)
+							style.PointerEvents = core.PointerEventsNone
+						}
+						return style
+					},
+					Children: []core.Node{core.Icon{SVG: icon(), Style: core.Style{FontSize: uiPt(18), Color: theme.ColorText}}},
+				}
+			},
+		}
 	}
 
-	actionStyle := func() core.Style {
-		p := a.palette(cx)
-		st := mediaIconButtonStyle(32, 7)
-		st.Cursor = core.CursorPointer
-		st.Hover = &core.Style{Background: p.SurfaceHover}
-		st.Active = &core.Style{Background: p.SurfacePressed}
-		return st
+	enterEditMode := func() {
+		m := current.GetUntracked()
+		if !actions.GetUntracked().edit || m.target != a.lightbox.GetUntracked() {
+			return
+		}
+		applyTransform(1, 0, 0, false)
+		previous := editor.GetUntracked()
+		e := newImageEditor(m.original)
+		e.color, e.brush, e.version = previous.color, previous.brush, previous.version+1
+		editor.Set(e)
 	}
+
+	actionStyle := mediaIconButtonStyle(32, 7)
+	actionStyle.Cursor = core.CursorPointer
+	actionStyle.Hover = &core.Style{Background: theme.ColorHover}
+	actionStyle.Active = &core.Style{Background: theme.ColorActive}
 	imageAction := func(testID string, icon *core.SVG, label func() string, busy func() bool, press func()) core.Node {
 		return base.Button{
 			TestID:    testID,
@@ -1075,7 +910,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			Tooltip:   a.tooltipFunc(label),
 			Busy:      busy,
 			OnPress:   func(core.PressEvent) { press() },
-			StyleFunc: actionStyle,
+			Style:     actionStyle,
 			Children: []core.Node{core.Show{
 				When: busy,
 				Then: func(*core.Scope) core.Node {
@@ -1135,23 +970,15 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		Layer:            []core.Node{zoom.Layer()},
 		OnClosed:         zoom.closed,
 		HeaderExtra: []core.Node{
-			// Edit button (enters crop / draw / rotate editor)
 			core.Show{
-				When: func() bool {
-					t := a.lightbox.Get()
-					if editing.Get() || t == nil || t.ReadOnly {
-						return false
-					}
-					px, _ := basePixels()
-					return px != nil
-				},
+				When: func() bool { return actions.Get().edit },
 				Then: func(cx *core.Scope) core.Node {
 					return a.adwIconButtonFunc(cx, lucide.Pencil, func() string { return locales.ModalEditImage(cx) }, nil, enterEditMode)
 				},
 			},
 			// Mobile uses the stage's pinch gesture instead of toolbar zoom controls.
 			core.Show{
-				When: func() bool { return !isVideo() && !isMobilePlatform(cx) },
+				When: func() bool { return actions.Get().zoom && !isMobilePlatform(cx) },
 				Then: func(cx *core.Scope) core.Node {
 					return core.Group{
 						a.adwIconButtonFunc(cx, lucide.ZoomOut, func() string { return locales.ModalZoomOut(cx) }, nil, func() {
@@ -1162,15 +989,13 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							LabelFunc: func() string { return locales.ModalResetZoom(cx) },
 							Tooltip:   a.tooltipFunc(func() string { return locales.ModalResetZoom(cx) }),
 							OnPress:   func(core.PressEvent) { setZoom(1.0, nil, true) },
-							StyleFunc: func() core.Style {
-								return core.Style{
-									Height:         core.Pt(uiPt(28)),
-									Padding:        edgesXY(uiPt(8), 0),
-									CornerRadius:   uiPt(7),
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifyCenter,
-									Hover:          &core.Style{Background: a.palette(cx).SurfaceHover},
-								}
+							Style: core.Style{
+								Height:         core.Pt(uiPt(28)),
+								Padding:        edgesXY(uiPt(8), 0),
+								CornerRadius:   uiPt(7),
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
+								Hover:          &core.Style{Background: theme.ColorHover},
 							},
 							Children: []core.Node{
 								core.Text{
@@ -1196,12 +1021,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					}
 				},
 			},
-			// Refresh / retry media button (hidden while editing or for in-memory bytes)
 			core.Show{
-				When: func() bool {
-					t := a.lightbox.Get()
-					return !editing.Get() && t != nil && (t.LocalPath != "" || t.MXC != "")
-				},
+				When: func() bool { return actions.Get().refresh },
 				Then: func(cx *core.Scope) core.Node {
 					return core.Show{
 						When: isMediaLoading,
@@ -1218,44 +1039,19 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					}
 				},
 			},
-			// Copy image to clipboard button (hidden while editing)
 			core.Show{
-				When: func() bool {
-					t := a.lightbox.Get()
-					return !editing.Get() && t != nil && (t.LocalPath != "" || t.MXC != "" || len(t.Data) > 0)
-				},
+				When: func() bool { return actions.Get().copyImage },
 				Then: func(cx *core.Scope) core.Node {
 					return imageAction("", lucide.Copy(), func() string { return locales.AttachCopyImage(cx) }, copyingImage.Get, copyImage)
 				},
 			},
-			// Save / Show in folder button (hidden while editing or previewing a pending upload)
 			core.Show{
-				When: func() bool {
-					t := a.lightbox.Get()
-					return !editing.Get() && t != nil && (t.MXC != "" || ((t.LocalPath != "" || len(t.Data) > 0) && t.UploadID == 0))
-				},
+				When: func() bool { return actions.Get().save },
 				Then: func(cx *core.Scope) core.Node {
-					saving := func() bool {
-						dl, ok := dlState()
-						return ok && dl.Status == downloadActive
-					}
-					canReveal := func() bool {
-						dl, ok := dlState()
-						return ok && dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx)
-					}
-					label := func() string {
-						if canReveal() {
-							return locales.DlShowInFolderLower(cx)
-						}
-						if isVideo() {
-							return locales.ModalSaveVideo(cx)
-						}
-						return locales.ModalSaveImage(cx)
-					}
 					return base.Button{
 						LabelFunc: func() string {
 							if !saving() {
-								return label()
+								return saveLabel()
 							}
 							if isVideo() {
 								return locales.ModalSavingVideo(cx)
@@ -1266,11 +1062,11 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							if saving() {
 								return locales.AttachDownloading(cx)
 							}
-							return label()
+							return saveLabel()
 						}),
-						Busy:      saving,
-						OnPress:   func(core.PressEvent) { saveOrReveal() },
-						StyleFunc: actionStyle,
+						Busy:    saving,
+						OnPress: func(core.PressEvent) { saveOrReveal() },
+						Style:   actionStyle,
 						Children: []core.Node{
 							core.Show{
 								When: saving,
@@ -1298,10 +1094,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											return lucide.Download()
 										},
 										StyleFunc: func() core.Style {
-											p := a.roles()
-											c := p.TextSecondary
+											c := theme.ColorTextSecondary
 											if canReveal() {
-												c = p.Success
+												c = theme.ColorSuccess
 											}
 											return core.Style{FontSize: uiPt(16), Color: c}
 										},
@@ -1312,45 +1107,24 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					}
 				},
 			},
-			// Send image to composer button (hidden while editing, for videos, pending uploads, or read-only rooms)
 			core.Show{
-				When: func() bool {
-					t := a.lightbox.Get()
-					if editing.Get() || isVideo() || t == nil || t.UploadID != 0 || t.ReadOnly {
-						return false
-					}
-					rid := t.RoomID
-					if rid == "" {
-						rid = a.selectedRoom.Get()
-					}
-					if rid == "" || !a.canComposeIn(rid) {
-						return false
-					}
-					return len(t.Data) > 0 || t.LocalPath != "" || t.MXC != ""
-				},
+				When: func() bool { return actions.Get().sendTo != "" },
 				Then: func(cx *core.Scope) core.Node {
 					return imageAction("lightbox-send-image", lucide.Send(), func() string { return locales.ModalSendImage(cx) }, sendingImage.Get, sendImageToComposer)
 				},
 			},
-			// File details popover: name, size, resolution and format (hidden while editing)
 			core.Show{
-				When: func() bool {
-					return !editing.Get() && !lightboxMediaDetails(a.lightbox.Get()).empty()
-				},
+				When: func() bool { return !actions.Get().details.empty() },
 				Then: func(cx *core.Scope) core.Node {
-					return a.lightboxDetailsButton(cx, func() mediaDetails { return lightboxMediaDetails(a.lightbox.Get()) }, isVideo)
+					return a.lightboxDetailsButton(cx, func() mediaDetails { return actions.Get().details }, isVideo)
 				},
 			},
-			// Fullscreen toggle button (hidden while editing)
 			core.Show{
-				When: func() bool {
-					return !editing.Get() && a.lightbox.Get() != nil
-				},
+				When: func() bool { return actions.Get().fullscreen },
 				Then: func(cx *core.Scope) core.Node {
 					return a.adwIconButtonFunc(cx, lucide.Maximize2, func() string { return locales.ModalEnterFullscreen(cx) }, nil, enterFullscreen)
 				},
 			},
-			// Cancel / Done actions in edit mode (sits in the title bar to the left of Close)
 			core.Show{
 				When: editing.Get,
 				Then: func(cx *core.Scope) core.Node {
@@ -1381,259 +1155,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					},
 				}
 			}),
-			// Image Editor Toolbar (visible when editing: Draw, Crop, Rotate, Colors, Undo, Cancel, Done)
 			core.Show{
 				When: editing.Get,
-				Then: func(cx *core.Scope) core.Node {
-					toolBtn := func(icon func() *core.SVG, label func() string, active func() bool, onPress func()) core.Node {
-						return core.View{
-							LabelFunc: label,
-							Tooltip:   a.tooltipFunc(label),
-							OnPress:   func(core.PressEvent) { onPress() },
-							StyleFunc: func() core.Style {
-								p := a.palette(cx)
-								bg := core.Transparent
-								if active != nil && active() {
-									bg = p.SurfacePressed
-								}
-								return core.Style{
-									Height:       core.Pt(uiPt(30)),
-									Padding:      edgesXY(uiPt(10), 0),
-									CornerRadius: uiPt(7),
-									Direction:    core.Row,
-									AlignItems:   core.AlignCenter,
-									Gap:          uiPt(6),
-									Background:   bg,
-									Cursor:       core.CursorPointer,
-									Hover:        &core.Style{Background: p.SurfaceHover},
-								}
-							},
-							Children: []core.Node{
-								core.Icon{
-									SVG: icon(),
-									StyleFunc: func() core.Style {
-										p := a.roles()
-										c := p.TextSecondary
-										if active != nil && active() {
-											c = p.Text
-										}
-										return core.Style{FontSize: uiPt(14), Color: c}
-									},
-								},
-								core.Text{
-									ContentFunc: label,
-									StyleFunc: func() core.Style {
-										p := a.roles()
-										c := p.TextSecondary
-										if active != nil && active() {
-											c = p.Text
-										}
-										return core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: c}
-									},
-								},
-							},
-						}
-					}
-
-					localizedColorName := func(raw string) string {
-						switch raw {
-						case "Red":
-							return locales.EditorColorRed(cx)
-						case "Yellow":
-							return locales.EditorColorYellow(cx)
-						case "Green":
-							return locales.EditorColorGreen(cx)
-						case "Blue":
-							return locales.EditorColorBlue(cx)
-						case "White":
-							return locales.EditorColorWhite(cx)
-						case "Black":
-							return locales.EditorColorBlack(cx)
-						default:
-							return raw
-						}
-					}
-					swatches := make([]core.Node, 0, len(editorColorSwatches))
-					for i, sw := range editorColorSwatches {
-						idx := i
-						hex := sw.Hex
-						name := sw.Name
-						swatches = append(swatches, core.View{
-							LabelFunc: func() string { return locales.ModalColorLabel(cx, localizedColorName(name)) },
-							Tooltip:   a.tooltipFunc(func() string { return localizedColorName(name) }),
-							OnPress: func(core.PressEvent) {
-								activeTool.Set(editorToolDraw)
-								colorIdx.Set(idx)
-							},
-							StyleFunc: func() core.Style {
-								p := a.palette(cx)
-								bw := core.Points(1)
-								bc := p.Border
-								if colorIdx.Get() == idx {
-									bw = uiPt(2)
-									bc = p.Text
-								}
-								return core.Style{
-									Width:        core.Pt(uiPt(20)),
-									Height:       core.Pt(uiPt(20)),
-									CornerRadius: uiPt(999),
-									Background:   core.RGB(hex),
-									BorderWidth:  bw,
-									BorderColor:  bc,
-									Cursor:       core.CursorPointer,
-								}
-							},
-						})
-					}
-
-					brushSizes := []struct {
-						label func(*core.Scope) string
-						dot   core.Points
-					}{
-						{locales.EditorBrushSmall, uiPt(5)},
-						{locales.EditorBrushMedium, uiPt(8)},
-						{locales.EditorBrushLarge, uiPt(12)},
-					}
-					brushBtns := make([]core.Node, 0, len(brushSizes))
-					for i, bs := range brushSizes {
-						idx := i
-						dot := bs.dot
-						lblFn := bs.label
-						brushBtns = append(brushBtns, core.View{
-							LabelFunc: func() string { return lblFn(cx) },
-							Tooltip:   a.tooltipFunc(func() string { return lblFn(cx) }),
-							OnPress: func(core.PressEvent) {
-								if t := activeTool.Get(); t != editorToolDraw && t != editorToolBlur && t != editorToolMosaic {
-									activeTool.Set(editorToolDraw)
-								}
-								brushIdx.Set(idx)
-							},
-							StyleFunc: func() core.Style {
-								p := a.palette(cx)
-								bg := core.Transparent
-								if brushIdx.Get() == idx {
-									bg = p.SurfacePressed
-								}
-								return core.Style{
-									Width:          core.Pt(uiPt(24)),
-									Height:         core.Pt(uiPt(24)),
-									CornerRadius:   uiPt(999),
-									Background:     bg,
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifyCenter,
-									Cursor:         core.CursorPointer,
-									Hover:          &core.Style{Background: p.SurfaceHover},
-								}
-							},
-							Children: []core.Node{
-								core.View{
-									StyleFunc: func() core.Style {
-										return core.Style{
-											Width:        core.Pt(dot),
-											Height:       core.Pt(dot),
-											CornerRadius: uiPt(999),
-											Background:   a.palette(cx).Text,
-										}
-									},
-								},
-							},
-						})
-					}
-
-					return core.View{
-						TestID: "image-editor-toolbar",
-						Style: core.Style{
-							Direction:   core.Row,
-							Wrap:        core.Wrap,
-							AlignItems:  core.AlignCenter,
-							Padding:     edgesXY(uiPt(12), uiPt(8)),
-							Gap:         uiPt(6),
-							Background:  theme.ColorSidebar,
-							Borders:     core.Edges{Bottom: 1},
-							BorderColor: theme.ColorHairline,
-						},
-						Children: []core.Node{
-							toolBtn(lucide.Pencil, func() string { return locales.EditorToolDraw(cx) }, func() bool { return activeTool.Get() == editorToolDraw }, func() {
-								activeTool.Set(editorToolDraw)
-								cropActive.Set(false)
-								cropRectStage.Set(core.Bounds{})
-							}),
-							toolBtn(lucide.Droplet, func() string { return locales.EditorToolBlur(cx) }, func() bool { return activeTool.Get() == editorToolBlur }, func() {
-								activeTool.Set(editorToolBlur)
-								cropActive.Set(false)
-								cropRectStage.Set(core.Bounds{})
-							}),
-							toolBtn(lucide.Grid3x3, func() string { return locales.EditorToolMosaic(cx) }, func() bool { return activeTool.Get() == editorToolMosaic }, func() {
-								activeTool.Set(editorToolMosaic)
-								cropActive.Set(false)
-								cropRectStage.Set(core.Bounds{})
-							}),
-							toolBtn(lucide.Crop, func() string { return locales.EditorToolCrop(cx) }, func() bool { return activeTool.Get() == editorToolCrop }, func() {
-								activeTool.Set(editorToolCrop)
-							}),
-							a.adwIconButtonFunc(cx, lucide.RotateCcw, func() string { return locales.EditorRotateLeft(cx) }, nil, func() { doRotate(false) }),
-							a.adwIconButtonFunc(cx, lucide.RotateCw, func() string { return locales.EditorRotateRight(cx) }, nil, func() { doRotate(true) }),
-							core.Show{
-								When: func() bool { return undoCount.Get() > 0 },
-								Then: func(cx *core.Scope) core.Node {
-									return a.adwIconButtonFunc(cx, lucide.Undo2, func() string { return locales.EditorUndo(cx) }, nil, doUndo)
-								},
-							},
-							core.Show{
-								When: func() bool { return activeTool.Get() == editorToolDraw },
-								Then: func(*core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{
-											Direction:  core.Row,
-											AlignItems: core.AlignCenter,
-											Gap:        uiPt(6),
-											Margin:     core.Edges{Left: uiPt(6)},
-										},
-										Children: swatches,
-									}
-								},
-							},
-							core.Show{
-								When: func() bool {
-									t := activeTool.Get()
-									return t == editorToolDraw || t == editorToolBlur || t == editorToolMosaic
-								},
-								Then: func(*core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{
-											Direction:  core.Row,
-											AlignItems: core.AlignCenter,
-											Gap:        uiPt(6),
-											Margin:     core.Edges{Left: uiPt(6)},
-										},
-										Children: brushBtns,
-									}
-								},
-							},
-							core.Show{
-								When: func() bool { return activeTool.Get() == editorToolCrop && cropActive.Get() },
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), Margin: core.Edges{Left: uiPt(6)}},
-										Children: []core.Node{
-											a.adwCompactButton(cx, func() string { return locales.EditorApplyCrop(cx) }, adwButtonSuggested, doApplyCrop),
-											a.adwCompactButton(cx, func() string { return locales.CommonClear(cx) }, adwButtonRegular, func() {
-												cropActive.Set(false)
-												cropRectStage.Set(core.Bounds{})
-											}),
-										},
-									}
-								},
-							},
-						},
-					}
-				},
+				Then: func(cx *core.Scope) core.Node { return a.imageEditorToolbar(cx, editor) },
 			},
-			// Interactive GPU-transformed image stage with Left/Right edge navigation:
-			// - Two-finger touchpad & touchscreen pinch zoom (OnPinch)
-			// - Mouse drag & touch drag panning when zoomed (OnPan)
-			// - Mouse wheel / Ctrl+wheel zoom & two-finger touchpad pan (OnWheel)
-			// - Animated double-click to zoom in (2.5x at pointer) / zoom out (1x fit)
 			a.adwContextMenu(
 				core.Style{
 					FlexGrow:  1,
@@ -1650,13 +1175,31 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						stageBox := func() core.Size {
 							return core.Size{Width: box.Width(), Height: box.Height()}
 						}
-						// Keep zoomed pan offsets within bounds when the stage resizes (e.g. toggling fullscreen).
+						display := core.NewMemo(cx, func() imageDisplay {
+							pixels := editor.Get().pixels
+							if pixels == nil {
+								m := current.Get()
+								if m.vector != nil || len(m.animated) > 0 {
+									return imageDisplay{}
+								}
+								pixels, _ = m.pixels()
+							}
+							if pixels == nil {
+								return imageDisplay{}
+							}
+							return lightboxDisplay(stageBox(), pixels.Bounds().Size(), fullscreen.Get())
+						})
+						// Re-clamp when a crop or rotation changes the fitted frame, too.
 						cx.Effect(func() {
 							sz := stageBox()
 							if sz.Width <= 0 || sz.Height <= 0 {
 								return
 							}
 							stageSize = sz
+							displaySize = display.Get().frame.Size
+							if displaySize.Width <= 0 || displaySize.Height <= 0 {
+								displaySize = sz
+							}
 							if s := zoomScale.GetUntracked(); s > 1.0 {
 								nx, ny := clampPan(s, panX.GetUntracked(), panY.GetUntracked())
 								if nx != panX.GetUntracked() || ny != panY.GetUntracked() {
@@ -1688,111 +1231,19 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											}
 										},
 										OnPan: func(ev core.PanEvent) {
-											if editing.Get() && editImg != nil {
-												sz := stageSize
-												sx, sy := float32(ev.Position.X), float32(ev.Position.Y)
-												if sb, ok := stageRef.Bounds(); ok && sb.Size.Width > 0 && sb.Size.Height > 0 {
-													sz = sb.Size
-													sx = float32(ev.PagePosition.X - sb.Origin.X)
-													sy = float32(ev.PagePosition.Y - sb.Origin.Y)
+											if e := editor.GetUntracked(); e.pixels != nil {
+												point := ev.Position
+												if frame, ok := stageRef.Bounds(); ok && frame.Size.Width > 0 && frame.Size.Height > 0 {
+													point.X = ev.PagePosition.X - frame.Origin.X
+													point.Y = ev.PagePosition.Y - frame.Origin.Y
 												}
-												// Invert current zoom/pan transform so drawing and cropping
-												// follow the cursor accurately at any zoom level.
-												ux, uy := unzoomStagePoint(
-													sx, sy,
-													float32(sz.Width), float32(sz.Height),
+												size := stageBox()
+												x, y := unzoomStagePoint(
+													float32(point.X), float32(point.Y), float32(size.Width), float32(size.Height),
 													zoomScale.Get(), float32(panX.Get()), float32(panY.Get()),
 												)
-												b := editImg.Bounds()
-												rx, ry, rw, rh := fitImageRect(float32(sz.Width), float32(sz.Height), b.Dx(), b.Dy(), 12)
-												if rw <= 0 || rh <= 0 {
-													return
-												}
-												switch activeTool.Get() {
-												case editorToolDraw, editorToolBlur, editorToolMosaic:
-													tool := activeTool.Get()
-													px, py := stagePointToImagePixel(ux, uy, rx, ry, rw, rh, b.Dx(), b.Dy())
-													col := editorColorSwatches[colorIdx.Get()].RGBA
-													rad := brushRadiusForImage(editImg)
-													applyStroke := func(x0, y0, x1, y1 int) {
-														switch tool {
-														case editorToolDraw:
-															drawBrushSegment(editImg, x0, y0, x1, y1, col, rad)
-														case editorToolBlur:
-															effRad := max(6, rad*3)
-															blurK := min(28, max(3, effRad/2))
-															drawBlurSegment(editImg, strokeSrc, x0, y0, x1, y1, effRad, blurK)
-														case editorToolMosaic:
-															effRad := max(6, rad*3)
-															blockSize := max(4, effRad/2)
-															drawMosaicSegment(editImg, strokeSrc, x0, y0, x1, y1, effRad, blockSize, mosaicCache)
-														}
-													}
-													switch ev.Phase {
-													case core.GestureBegan:
-														pushUndo()
-														if len(undoStack) > 0 {
-															strokeSrc = undoStack[len(undoStack)-1]
-														}
-														if tool == editorToolMosaic {
-															mosaicCache = make(map[image.Point]color.RGBA)
-														} else {
-															mosaicCache = nil
-														}
-														applyStroke(px, py, px, py)
-														drawPrevX, drawPrevY, drawHasPrev = px, py, true
-														editVer.Update(func(v uint64) uint64 { return v + 1 })
-													case core.GestureChanged:
-														if !drawHasPrev {
-															drawPrevX, drawPrevY, drawHasPrev = px, py, true
-														}
-														applyStroke(drawPrevX, drawPrevY, px, py)
-														drawPrevX, drawPrevY = px, py
-														editVer.Update(func(v uint64) uint64 { return v + 1 })
-													case core.GestureEnded:
-														if drawHasPrev {
-															applyStroke(drawPrevX, drawPrevY, px, py)
-															editVer.Update(func(v uint64) uint64 { return v + 1 })
-														}
-														drawHasPrev = false
-														strokeSrc = nil
-														mosaicCache = nil
-													}
-												case editorToolCrop:
-													clampPt := func(x, y float32) core.Point {
-														if x < rx {
-															x = rx
-														} else if x > rx+rw {
-															x = rx + rw
-														}
-														if y < ry {
-															y = ry
-														} else if y > ry+rh {
-															y = ry + rh
-														}
-														return core.Point{X: core.Points(x), Y: core.Points(y)}
-													}
-													p := clampPt(ux, uy)
-													switch ev.Phase {
-													case core.GestureBegan:
-														cropAnchor = p
-														cropActive.Set(true)
-														cropRectStage.Set(core.Bounds{Origin: p})
-													case core.GestureChanged, core.GestureEnded:
-														x0, y0 := cropAnchor.X, cropAnchor.Y
-														x1, y1 := p.X, p.Y
-														if x1 < x0 {
-															x0, x1 = x1, x0
-														}
-														if y1 < y0 {
-															y0, y1 = y1, y0
-														}
-														cropRectStage.Set(core.Bounds{
-															Origin: core.Point{X: x0, Y: y0},
-															Size:   core.Size{Width: x1 - x0, Height: y1 - y0},
-														})
-													}
-												}
+												e.pan(ev.Phase, core.Point{X: core.Points(x), Y: core.Points(y)}, display.Get())
+												editor.Set(e)
 												return
 											}
 											switch ev.Phase {
@@ -1843,7 +1294,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 												Height:         core.Pct(100),
 												Position:       core.Relative,
 												Overflow:       core.Hidden,
-												Background:     a.roles().Rail,
+												Background:     theme.ColorRail,
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifyCenter,
 												Cursor:         stageCursor.Get(),
@@ -1852,8 +1303,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										Children: []core.Node{
 											core.View{
 												StyleFunc: func() core.Style {
-													pad := core.All(uiPt(lightboxStagePad))
-													if fullscreen.Get() {
+													pad := core.All(lightboxPadding(fullscreen.Get()))
+													if display.Get().frame.Size.Width > 0 {
 														pad = core.All(0)
 													}
 													opacity := core.Alpha(1)
@@ -1896,21 +1347,29 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																		TestID:     "lightbox-picture",
 																		SourceFunc: stageSource,
 																		ResizeMode: core.Contain,
-																		Style: core.Style{
-																			Width:  core.Pct(100),
-																			Height: core.Pct(100),
+																		StyleFunc: func() core.Style {
+																			if frame := display.Get().frame; frame.Size.Width > 0 && frame.Size.Height > 0 {
+																				return core.Style{
+																					Position: core.Absolute,
+																					Left:     core.Pt(frame.Origin.X),
+																					Top:      core.Pt(frame.Origin.Y),
+																					Width:    core.Pt(frame.Size.Width),
+																					Height:   core.Pt(frame.Size.Height),
+																				}
+																			}
+																			return core.Style{Width: core.Pct(100), Height: core.Pct(100)}
 																		},
 																	}
 																},
 																Else: func(cx *core.Scope) core.Node {
 																	return core.Show{
-																		When: func() bool { return pictureErr() != nil },
+																		When: func() bool { return current.Get().err != nil },
 																		Then: func(cx *core.Scope) core.Node {
 																			return core.View{
 																				Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(12), Padding: core.All(uiPt(24))},
 																				Children: []core.Node{
 																					a.adwStatusPageFunc(cx, lucide.ImageOff, func() string { return locales.ModalImageFailed(cx) }, func() string {
-																						return formatMatrixError(locales.For(cx), pictureErr())
+																						return formatMatrixError(locales.For(cx), current.Get().err)
 																					}),
 																					a.adwCompactButton(cx, func() string { return locales.CommonRetry(cx) }, adwButtonRegular, refreshMedia),
 																				},
@@ -1928,10 +1387,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 													// An animation already playing is the whole upload, so it shows no ring.
 													core.Show{
 														When: func() bool {
-															if !origRes.Loading() || len(currentAnimation()) > 0 {
-																return false
-															}
-															return !stageSource().Empty() || currentVector() != nil
+															m := current.Get()
+															return m.source == lightboxMXC && m.loading && len(m.animated) == 0 && (m.preview != nil || m.vector != nil)
 														},
 														Then: func(*core.Scope) core.Node {
 															return core.View{
@@ -1956,13 +1413,13 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 													},
 													// Crop selection frame overlay (inside transformed container so it zooms/pans with the image)
 													core.Show{
-														When: func() bool { return editing.Get() && activeTool.Get() == editorToolCrop && cropActive.Get() },
+														When: func() bool { return !editor.Get().crop.Empty() },
 														Then: func(cx *core.Scope) core.Node {
 															return core.View{
 																PointerEvents: core.PointerEventsNone,
 																StyleFunc: func() core.Style {
-																	cr := cropRectStage.Get()
-																	accent := a.palette(cx).Accent
+																	cr := display.Get().cropFrame(editor.Get().crop)
+																	accent := a.roles().Accent
 																	return core.Style{
 																		Position:    core.Absolute,
 																		Left:        core.Pt(cr.Origin.X),
@@ -1983,128 +1440,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									}
 								},
 							},
-							// Left middle edge navigation button (Previous item)
-							core.Show{
-								When: func() bool {
-									prev, _ := lightboxNav()
-									return prev != nil
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										LabelFunc:    func() string { return locales.ModalPrevMedia(cx) },
-										Tooltip:      a.tooltipFunc(func() string { return locales.ModalPrevMedia(cx) }),
-										OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
-										OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
-										OnPress: func(core.PressEvent) {
-											if prev, _ := lightboxNav(); prev != nil {
-												jumpToTarget(prev)
-											}
-										},
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											op := core.Alpha(1)
-											pe := core.PointerEventsAuto
-											if !floatingChromeVisible() {
-												op = core.Alpha(0)
-												pe = core.PointerEventsNone
-											}
-											return core.Style{
-												Position:       core.Absolute,
-												Left:           core.Pt(uiPt(12)),
-												Top:            core.Pct(50),
-												Transform:      core.Transform{TranslateY: uiPt(-18)},
-												ZIndex:         10,
-												Width:          core.Pt(uiPt(36)),
-												Height:         core.Pt(uiPt(36)),
-												CornerRadius:   uiPt(999),
-												Background:     p.Popover,
-												BorderWidth:    1,
-												BorderColor:    p.Border,
-												Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow}},
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Opacity:        op,
-												PointerEvents:  pe,
-												Hover:          &core.Style{Background: p.Fill},
-												Transition: core.Transition{
-													Duration:   180 * time.Millisecond,
-													Easing:     snappyCurve,
-													Properties: core.TransitionOpacity | core.TransitionBackground,
-												},
-											}
-										},
-										Children: []core.Node{
-											core.Icon{
-												SVG: lucide.ChevronLeft(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(18), Color: a.palette(cx).Text}
-												},
-											},
-										},
-									}
-								},
-							},
-							// Right middle edge navigation button (Next item)
-							core.Show{
-								When: func() bool {
-									_, next := lightboxNav()
-									return next != nil
-								},
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										LabelFunc:    func() string { return locales.ModalNextMedia(cx) },
-										Tooltip:      a.tooltipFunc(func() string { return locales.ModalNextMedia(cx) }),
-										OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
-										OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
-										OnPress: func(core.PressEvent) {
-											if _, next := lightboxNav(); next != nil {
-												jumpToTarget(next)
-											}
-										},
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											op := core.Alpha(1)
-											pe := core.PointerEventsAuto
-											if !floatingChromeVisible() {
-												op = core.Alpha(0)
-												pe = core.PointerEventsNone
-											}
-											return core.Style{
-												Position:       core.Absolute,
-												Right:          core.Pt(uiPt(12)),
-												Top:            core.Pct(50),
-												Transform:      core.Transform{TranslateY: uiPt(-18)},
-												ZIndex:         10,
-												Width:          core.Pt(uiPt(36)),
-												Height:         core.Pt(uiPt(36)),
-												CornerRadius:   uiPt(999),
-												Background:     p.Popover,
-												BorderWidth:    1,
-												BorderColor:    p.Border,
-												Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow}},
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Opacity:        op,
-												PointerEvents:  pe,
-												Hover:          &core.Style{Background: p.Fill},
-												Transition: core.Transition{
-													Duration:   180 * time.Millisecond,
-													Easing:     snappyCurve,
-													Properties: core.TransitionOpacity | core.TransitionBackground,
-												},
-											}
-										},
-										Children: []core.Node{
-											core.Icon{
-												SVG: lucide.ChevronRight(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(18), Color: a.palette(cx).Text}
-												},
-											},
-										},
-									}
-								},
-							},
+							navigationButton(false),
+							navigationButton(true),
 							// Top-right floating controls in fullscreen mode
 							core.Show{
 								When: fullscreen.Get,
@@ -2153,25 +1490,22 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 												LabelFunc: func() string { return locales.ModalExitFullscreen(cx) },
 												Tooltip:   a.tooltipFunc(func() string { return locales.ModalExitFullscreen(cx) }),
 												OnPress:   func(core.PressEvent) { exitFullscreen() },
-												StyleFunc: func() core.Style {
-													p := a.roles()
-													st := a.mediaOverlaySurfaceStyle(uiPt(8))
-													st.Width = core.Pt(uiPt(32))
-													st.Height = core.Pt(uiPt(32))
-													st.FlexShrink = core.NoShrink
-													st.AlignItems = core.AlignCenter
-													st.JustifyContent = core.JustifyCenter
-													st.Hover = &core.Style{Background: p.Fill}
-													st.Active = &core.Style{Background: p.Active}
-													return st
+												Style: core.Style{
+													Width:          core.Pt(uiPt(32)),
+													Height:         core.Pt(uiPt(32)),
+													FlexShrink:     core.NoShrink,
+													AlignItems:     core.AlignCenter,
+													JustifyContent: core.JustifyCenter,
+													CornerRadius:   uiPt(8),
+													Background:     theme.ColorPopover,
+													BorderWidth:    1,
+													BorderColor:    theme.ColorBorder,
+													Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(10), Color: theme.ColorShadow}},
+													Hover:          &core.Style{Background: theme.ColorFill},
+													Active:         &core.Style{Background: theme.ColorActive},
 												},
 												Children: []core.Node{
-													core.Icon{
-														SVG: lucide.Minimize2(),
-														StyleFunc: func() core.Style {
-															return core.Style{FontSize: uiPt(15), Color: a.palette(cx).Text}
-														},
-													},
+													core.Icon{SVG: lucide.Minimize2(), Style: core.Style{FontSize: uiPt(15), Color: theme.ColorText}},
 												},
 											},
 											a.adwCloseButton(cx, closeLightbox),
@@ -2183,7 +1517,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					},
 				},
 				core.Show{
-					When: func() bool { return !editing.Get() },
+					When: func() bool { return actions.Get().fullscreen },
 					Then: func(cx *core.Scope) core.Node {
 						return core.Show{
 							When: fullscreen.Get,
@@ -2196,10 +1530,26 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						}
 					},
 				},
-				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyImage(cx) }, copyImage),
-				a.attachmentMenuItems(cx, lightboxMsg),
 				core.Show{
-					When: func() bool { return zoomScale.Get() > 1.05 },
+					When: func() bool { return actions.Get().copyImage },
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwContextMenuItemDisabledFunc(lucide.Copy, func() string { return locales.AttachCopyImage(cx) }, copyingImage.Get, copyImage)
+					},
+				},
+				core.Show{
+					When: func() bool { return actions.Get().save },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Show{
+							When: func() bool { return current.Get().source == lightboxMXC },
+							Then: func(cx *core.Scope) core.Node { return a.attachmentMenuItems(cx, lightboxMsg) },
+							Else: func(cx *core.Scope) core.Node {
+								return a.adwContextMenuItemFunc(lucide.Download, saveLabel, saveOrReveal)
+							},
+						}
+					},
+				},
+				core.Show{
+					When: func() bool { return actions.Get().zoom && zoomScale.Get() > 1.05 },
 					Then: func(cx *core.Scope) core.Node {
 						return a.adwContextMenuItemFunc(lucide.RotateCcw, func() string { return locales.ModalResetZoomTitle(cx) }, func() {
 							setZoom(1.0, nil, true)
@@ -2207,10 +1557,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					},
 				},
 				core.Show{
-					When: func() bool { return lightboxCopyName(a.lightbox.Get()) != "" },
+					When: func() bool { return actions.Get().copyName != "" },
 					Then: func(cx *core.Scope) core.Node {
 						return a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyFileName(cx) }, func() {
-							if name := lightboxCopyName(a.lightbox.Get()); name != "" {
+							if name := actions.Get().copyName; name != "" {
 								cx.SetClipboard(name)
 								a.showToast(locales.AttachCopiedFileName(cx))
 							}
@@ -2222,7 +1572,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			core.Show{
 				When: func() bool {
 					t := a.lightbox.Get()
-					return !fullscreen.Get() && t != nil && !t.ReadOnly && t.LocalPath == "" && len(t.Data) == 0 && (t.SenderName != "" || strings.TrimSpace(t.Caption) != "" || strings.TrimSpace(t.FormattedCaption) != "")
+					return !fullscreen.Get() && t != nil && !t.ReadOnly && current.Get().source == lightboxMXC && (t.SenderName != "" || strings.TrimSpace(t.Caption) != "" || strings.TrimSpace(t.FormattedCaption) != "")
 				},
 				Then: func(cx *core.Scope) core.Node {
 					hoveredLink := core.NewSignal(cx, "")
@@ -2268,7 +1618,6 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					}
 					return core.View{
 						StyleFunc: func() core.Style {
-							p := a.roles()
 							align := core.AlignCenter
 							if hasCaption() {
 								align = core.AlignStart
@@ -2279,9 +1628,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								AlignItems:  align,
 								Gap:         uiPt(12),
 								Padding:     edgesXY(uiPt(16), uiPt(10)),
-								Background:  p.Sidebar,
+								Background:  theme.ColorSidebar,
 								Borders:     core.Edges{Top: 1},
-								BorderColor: p.Hairline,
+								BorderColor: theme.ColorHairline,
 							}
 						},
 						Children: []core.Node{
@@ -2381,7 +1730,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FontSize:   a.chatTextPt(uiPt(11.5)),
-														Color:      a.palette(cx).Scrollbar,
+														Color:      theme.ColorTextSubtle,
 														AutoMargin: core.SideLeft,
 														FlexShrink: core.NoShrink,
 													}

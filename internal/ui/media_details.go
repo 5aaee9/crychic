@@ -14,7 +14,6 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
-
 	"crychic/internal/theme"
 )
 
@@ -36,8 +35,12 @@ func (d mediaDetails) empty() bool {
 	return d.Size <= 0 && (d.Width <= 0 || d.Height <= 0) && d.Format == ""
 }
 
-// lightboxMediaDetails reads the details the viewer can list from t.
 func lightboxMediaDetails(t *lightboxTarget) mediaDetails {
+	return resolveLightboxMedia(t).details()
+}
+
+func (m lightboxMedia) details() mediaDetails {
+	t := m.target
 	if t == nil {
 		return mediaDetails{}
 	}
@@ -48,7 +51,7 @@ func lightboxMediaDetails(t *lightboxTarget) mediaDetails {
 		Height: t.Height,
 		Format: mediaFormatName(t.MIME, t.Filename),
 	}
-	if d.Size <= 0 && len(t.Data) > 0 {
+	if m.source == lightboxData {
 		d.Size = int64(len(t.Data))
 	}
 	return d
@@ -115,13 +118,11 @@ func (a *App) mediaSizeBadge(size func() int64) core.Node {
 			core.Text{
 				ContentFunc: func() string { return formatByteSize(size()) },
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:    uiPt(11.5),
-						FontWeight:  core.FontWeightMedium,
-						FontVariant: core.FontTabularNums,
-						Color:       a.roles().Text,
-					}
+				Style: core.Style{
+					FontSize:    uiPt(11.5),
+					FontWeight:  core.FontWeightMedium,
+					FontVariant: core.FontTabularNums,
+					Color:       theme.ColorText,
 				},
 			},
 		},
@@ -152,18 +153,17 @@ func (a *App) lightboxDetailsButton(cx *core.Scope, details func() mediaDetails,
 		StartingStyle: popoverEnterStyle(motionFromAbove),
 		EndingStyle:   popoverExitStyle(),
 		PopupStyleFunc: func() core.Style {
-			p := a.roles()
 			return core.Style{
 				Width:        core.Pt(uiPt(280)),
 				MaxWidth:     core.Pct(92),
 				CornerRadius: uiPt(12),
-				Background:   p.Popover,
+				Background:   theme.ColorPopover,
 				BorderWidth:  1,
-				BorderColor:  p.Border,
-				Color:        p.Text,
+				BorderColor:  theme.ColorBorder,
+				Color:        theme.ColorText,
 				FontFamily:   a.effectiveUIFontFamilyOverride(),
 				Overflow:     core.Hidden,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: theme.ColorShadow}},
 				Transition:   motionTransitionPopover(),
 			}
 		},
