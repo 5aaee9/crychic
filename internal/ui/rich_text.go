@@ -165,10 +165,15 @@ func (a *App) renderFormula(cx *core.Scope, m textview.Math) core.Node {
 // source asks for: following them would open unchecked URLs and tell their
 // hosts who reads the message.
 func (a *App) renderDiagram(cx *core.Scope, code textview.CodeBlock) core.Node {
-	height := core.NewSignal(cx, core.Points(0))
+	inner := new(core.Ref)
 	expanded := core.NewSignal(cx, false)
-	// A slightly taller one shows whole, as the button would take the room saved.
-	tall := func() bool { return height.Get() > uiPt(diagramCollapsedHeight*4/3) }
+	tall := core.NewSignal(cx, false)
+	// The outer style first runs before the inner ref is mounted.
+	cx.Effect(func() {
+		box, ok := inner.ContentBox()
+		// A slightly taller one shows whole, as the button would take the room saved.
+		tall.Set(ok && box.Size.Height > uiPt(diagramCollapsedHeight*4/3))
+	})
 	return startAligned(cx, core.View{
 		Style: core.Style{AlignItems: core.AlignStart, Gap: uiPt(4)},
 		Children: []core.Node{
@@ -176,14 +181,14 @@ func (a *App) renderDiagram(cx *core.Scope, code textview.CodeBlock) core.Node {
 				// A press goes to the message, as on its text.
 				PointerEvents: core.PointerEventsNone,
 				StyleFunc: func() core.Style {
-					if !tall() || expanded.Get() {
+					if !tall.Get() || expanded.Get() {
 						return core.Style{}
 					}
 					return core.Style{Height: core.Pt(uiPt(diagramCollapsedHeight)), Overflow: core.Hidden}
 				},
 				Children: []core.Node{core.View{
-					Style:    core.Style{FlexShrink: core.NoShrink},
-					OnLayout: func(b core.Bounds) { height.Set(b.Size.Height) },
+					Ref:   inner,
+					Style: core.Style{FlexShrink: core.NoShrink},
 					Children: []core.Node{core.Dynamic(func(*core.Scope) core.Node {
 						return diagram.View{
 							Source:     code.Code,
@@ -197,7 +202,7 @@ func (a *App) renderDiagram(cx *core.Scope, code textview.CodeBlock) core.Node {
 					})},
 				}},
 			},
-			core.Show{When: tall, Then: func(cx *core.Scope) core.Node {
+			core.Show{When: tall.Get, Then: func(cx *core.Scope) core.Node {
 				return a.adwCompactButton(cx, func() string {
 					if expanded.Get() {
 						return locales.MsgDiagramShowLess(cx)

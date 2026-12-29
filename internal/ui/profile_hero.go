@@ -250,10 +250,8 @@ type profileCard struct {
 	BannerBusy func() bool
 	// Offset is the scroll view's vertical offset; nil keeps the card still.
 	Offset func() core.Points
-	// Width is the card's laid-out width, fed back by OnWidth.
-	Width func() core.Points
-	// OnWidth reports the card's width after layout.
-	OnWidth func(core.Points)
+	// The pinned bar lives outside the scroll view and follows the mounted card's box.
+	Box *core.Signal[*core.LayoutBox]
 	// Inset is the horizontal padding of the content under the banner.
 	Inset core.Points
 	// Rounded rounds the banner's corners, for cards inside padded pages.
@@ -271,20 +269,31 @@ func profileCollapse(offset, bannerH core.Points) float32 {
 }
 
 // adwProfileCard renders c. See profileCard.
-func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
+func (a *App) adwProfileCard(_ *core.Scope, c profileCard) core.Node {
+	return core.LayoutBuilder{
+		Style: core.Style{MinWidth: core.Pt(0)},
+		Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
+			if c.Box != nil {
+				c.Box.Set(&box)
+				cx.Cleanup(func() {
+					if c.Box.GetUntracked() == &box {
+						c.Box.Set(nil)
+					}
+				})
+			}
+			return a.profileCardBody(cx, c, box)
+		},
+	}
+}
+
+func (a *App) profileCardBody(cx *core.Scope, c profileCard, box core.LayoutBox) core.Node {
 	offset := func() core.Points {
 		if c.Offset == nil {
 			return 0
 		}
 		return max(0, c.Offset())
 	}
-	bannerH := func() core.Points {
-		w := uiPt(core.Points(420))
-		if c.Width != nil && c.Width() > 0 {
-			w = c.Width()
-		}
-		return profileBannerHeight(w)
-	}
+	bannerH := func() core.Points { return profileBannerHeight(box.Width()) }
 	hasBanner := func() bool { return c.Banner != nil && c.Banner() != "" }
 
 	bannerChildren := []core.Node{
@@ -392,15 +401,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 		Children: c.Meta,
 	}
 
-	return core.View{
-		OnLayout: func(b core.Bounds) {
-			if c.OnWidth != nil {
-				c.OnWidth(b.Size.Width)
-			}
-		},
-		Style:    core.Style{MinWidth: core.Pt(0)},
-		Children: []core.Node{banner, avatarRow, meta},
-	}
+	return core.Group{banner, avatarRow, meta}
 }
 
 // profileCardTooltip shows tip over a profile card part while it says something.
@@ -543,20 +544,20 @@ func profileWallSVGs(p theme.Roles) []*core.SVG {
 // bottom strip behind a small name, pinned over the dialog's top. It stays
 // out of the way (transparent, no pointer events) while the card is open.
 func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, name func() string, onPress func()) core.Node {
-	offset := func() core.Points {
-		if c.Offset == nil {
-			return 0
-		}
-		return max(0, c.Offset())
+	if c.Box == nil || c.Offset == nil {
+		return nil
 	}
+	offset := func() core.Points { return max(0, c.Offset()) }
 	bannerH := func() core.Points {
-		w := uiPt(core.Points(420))
-		if c.Width != nil && c.Width() > 0 {
-			w = c.Width()
+		if box := c.Box.Get(); box != nil {
+			return profileBannerHeight(box.Width())
 		}
-		return profileBannerHeight(w)
+		return 0
 	}
-	shown := func() bool { return profileCollapse(offset(), bannerH()) >= 1 }
+	shown := func() bool {
+		height := bannerH()
+		return height > 0 && profileCollapse(offset(), height) >= 1
+	}
 	// past is how far (0..1) the card's avatar and name have gone under the
 	// bar: the large avatar's bottom passes it about 8pt before the banner's
 	// own height has scrolled, the name about 20pt after. The bar's scrim,
@@ -678,12 +679,15 @@ func (a *App) openAvatarViewer(cx *core.Scope, mxc id.ContentURIString, caption 
 
 // profileScroll is the scroll state a profile card follows.
 type profileScroll struct {
-	offset *core.Signal[core.Points]
-	width  *core.Signal[core.Points]
+	offset  *core.Signal[core.Points]
+	cardBox *core.Signal[*core.LayoutBox]
 }
 
 func newProfileScroll(cx *core.Scope) profileScroll {
-	return profileScroll{offset: core.NewSignal[core.Points](cx, 0), width: core.NewSignal[core.Points](cx, 0)}
+	return profileScroll{
+		offset:  core.NewSignal[core.Points](cx, 0),
+		cardBox: core.NewSignal[*core.LayoutBox](cx, nil),
+	}
 }
 
 // onScroll records a scroll offset. Past the collapse point only whole
@@ -703,12 +707,7 @@ func (ps profileScroll) reset() { ps.offset.Set(0) }
 // card fills in c's scroll fields.
 func (ps profileScroll) card(c profileCard) profileCard {
 	c.Offset = ps.offset.Get
-	c.Width = ps.width.Get
-	c.OnWidth = func(w core.Points) {
-		if w > 0 && w != ps.width.GetUntracked() {
-			ps.width.Set(w)
-		}
-	}
+	c.Box = ps.cardBox
 	return c
 }
 

@@ -507,9 +507,13 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 	var beforeOrder []string
 	var dragFrom int
 
-	scrollX := core.NewSignal[core.Points](cx, 0)
-	viewportW := core.NewSignal[core.Points](cx, 0)
-	contentW := core.NewSignal[core.Points](cx, 0)
+	scrollRef := new(core.Ref)
+	fadeLeft := core.NewSignal(cx, false)
+	fadeRight := core.NewSignal(cx, false)
+	cx.WatchScroll(func() *core.Ref { return scrollRef }, func(e core.ScrollEvent) {
+		fadeLeft.Set(e.Offset.X > 1)
+		fadeRight.Set(e.Size.Width > 0 && e.ContentSize.Width > e.Size.Width+e.Offset.X+1)
+	})
 
 	allPills := func() []sidebarFilterPill {
 		out := []sidebarFilterPill{
@@ -731,24 +735,10 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 				Horizontal:    true,
 				HideIndicator: true,
 				NoShrink:      true,
-				OnLayout: func(b core.Bounds) {
-					viewportW.Set(b.Size.Width)
-				},
-				OnScroll: func(e core.ScrollEvent) {
-					scrollX.Set(e.Offset.X)
-					if e.Size.Width > 0 {
-						viewportW.Set(e.Size.Width)
-					}
-					if e.ContentSize.Width > 0 {
-						contentW.Set(e.ContentSize.Width)
-					}
-				},
-				Style: core.Style{FlexShrink: core.NoShrink},
+				Ref:           scrollRef,
+				Style:         core.Style{FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					core.View{
-						OnLayout: func(b core.Bounds) {
-							contentW.Set(b.Size.Width)
-						},
 						Style: core.Style{
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
@@ -806,7 +796,7 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 				},
 			},
 			core.Show{
-				When: func() bool { return scrollX.Get() > 1 },
+				When: fadeLeft.Get,
 				Then: func(*core.Scope) core.Node {
 					return core.View{
 						StyleFunc: func() core.Style {
@@ -825,11 +815,7 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 				},
 			},
 			core.Show{
-				When: func() bool {
-					vw := viewportW.Get()
-					cw := contentW.Get()
-					return vw > 0 && cw > vw+scrollX.Get()+1
-				},
+				When: fadeRight.Get,
 				Then: func(*core.Scope) core.Node {
 					return core.View{
 						StyleFunc: func() core.Style {

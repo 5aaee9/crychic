@@ -624,30 +624,36 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 		return st.frac, true
 	}
 
-	var waveWidth float32
+	scrubberRef := new(core.Ref)
 	var dragStartX float32
 	var dragKey string
 	var dragMoved bool
 	var dragWasPlaying bool
 
-	fracAtX := func(x float32) float64 {
-		if waveWidth <= 0 {
-			return 0
+	fracAtX := func(x float32) (float64, bool) {
+		frame, ok := scrubberRef.Frame()
+		if !ok || frame.Size.Width <= 0 {
+			return 0, false
 		}
-		return min(max(float64(x)/float64(waveWidth), 0), 1)
+		return min(max(float64(x)/float64(frame.Size.Width), 0), 1), true
+	}
+	previewScrub := func(x float32) {
+		frac, _ := fracAtX(x)
+		scrub.Set(voiceScrubState{key: dragKey, active: true, frac: frac})
 	}
 	clearScrub := func() {
 		dragKey = ""
 		dragMoved = false
 		scrub.Set(voiceScrubState{})
 	}
-	commitScrub := func(frac float64, moved bool) {
+	commitScrub := func(x float32, moved bool) {
 		m := msgAt()
 		if m == nil {
 			return
 		}
+		frac, ok := fracAtX(x)
 		d := duration()
-		if waveWidth <= 0 || d <= 0 {
+		if !ok || d <= 0 {
 			a.toggleVoice(m, -1)
 			return
 		}
@@ -664,15 +670,14 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 
 	scrubber := core.View{
 		TestID: spec.scrubberTestID,
-		OnLayout: func(b core.Bounds) {
-			waveWidth = float32(b.Size.Width)
-		},
+		Ref:    scrubberRef,
 		OnMouseMove: func(e core.MouseEvent) {
 			k := rowKey()
-			if k == "" || waveWidth <= 0 {
+			frac, ok := fracAtX(float32(e.Position.X))
+			if k == "" || !ok {
 				return
 			}
-			hover.Set(voiceScrubState{key: k, active: true, frac: fracAtX(float32(e.Position.X))})
+			hover.Set(voiceScrubState{key: k, active: true, frac: frac})
 		},
 		OnMouseLeave: func(core.MouseEvent) {
 			hover.Set(voiceScrubState{})
@@ -692,7 +697,7 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 				dragStartX = float32(e.Position.X)
 				dragMoved = false
 				dragWasPlaying = isCur && s.playing
-				scrub.Set(voiceScrubState{key: k, active: true, frac: fracAtX(dragStartX)})
+				previewScrub(dragStartX)
 			},
 			OnMove: func(e core.ResponderEvent) {
 				if dragKey == "" || dragKey != rowKey() {
@@ -702,7 +707,7 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 				if !dragMoved && float32(math.Abs(float64(dx))) >= mediaScrubDragThreshold {
 					dragMoved = true
 				}
-				scrub.Set(voiceScrubState{key: dragKey, active: true, frac: fracAtX(dragStartX + dx)})
+				previewScrub(dragStartX + dx)
 			},
 			OnRelease: func(e core.ResponderEvent) {
 				if dragKey == "" || dragKey != rowKey() {
@@ -710,10 +715,9 @@ func (a *App) buildInlineAudioParts(cx *core.Scope, msgAt func() *state.Message,
 					return
 				}
 				dx := float32(e.Gesture.Delta.X)
-				frac := fracAtX(dragStartX + dx)
 				moved := dragMoved || float32(math.Abs(float64(dx))) >= mediaScrubDragThreshold
 				clearScrub()
-				commitScrub(frac, moved)
+				commitScrub(dragStartX+dx, moved)
 			},
 			OnTerminate: func(core.ResponderEvent) {
 				clearScrub()

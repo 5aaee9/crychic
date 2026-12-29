@@ -302,13 +302,19 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		followScale = !firstScale && nearBottom && !dragging
 		firstScale = false
 	})
-	// AnchorContent preserves a reading position, not the bottom edge of a growing thread.
-	finishScale := func() {
+	var viewportSize, contentSize core.Size
+	cx.WatchScroll(func() *core.Ref { return scrollRef }, func(e core.ScrollEvent) {
+		if e.Size == viewportSize && e.ContentSize == contentSize {
+			return
+		}
+		viewportSize, contentSize = e.Size, e.ContentSize
+		threadViewportW.Set(e.Size.Width)
+		// AnchorContent preserves a reading position, not the bottom edge of a growing thread.
 		if followScale {
 			followScale = false
 			scrollRef.ScrollToEnd(false)
 		}
-	}
+	})
 	var lastSession uint64
 	var lastRead id.EventID
 	// markRead sends a thread receipt for the newest reply while the user is
@@ -425,10 +431,6 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 						Behavior:      timelineScrollBehavior(cx),
 						Ref:           scrollRef,
 						AnchorContent: true,
-						OnLayout: func(b core.Bounds) {
-							threadViewportW.Set(b.Size.Width)
-							finishScale()
-						},
 						OnScrollDragStart: func(core.ScrollEvent) {
 							dragging = true
 							followScale = false
@@ -447,7 +449,6 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 						},
 						Children: []core.Node{
 							core.View{
-								OnLayout: func(core.Bounds) { finishScale() },
 								StyleFunc: func() core.Style {
 									return core.Style{
 										Width:      core.Pct(100),

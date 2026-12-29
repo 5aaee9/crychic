@@ -425,16 +425,6 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 		{icon: lucide.Image, label: locales.MsgSelectGenerateImage, run: func() { a.startExportSelectedMessagesImage(cx) }},
 		{icon: lucide.Trash, label: locales.MsgDelete, run: func() { a.deleteSelectedMessages(cx) }, available: core.NewMemo(cx, a.canDeleteSelectedMessages).Get, destructive: true},
 	}
-	slots := core.NewSignal(cx, 1)
-	buttons := core.Dynamic(func(cx *core.Scope) core.Node {
-		var available []selectionAction
-		for _, action := range actions {
-			if action.available == nil || action.available() {
-				available = append(available, action)
-			}
-		}
-		return a.selectionButtons(cx, available, slots.Get())
-	})
 	return core.View{
 		TestID: "message-selection-bar",
 		StyleFunc: func() core.Style {
@@ -445,11 +435,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			core.View{
-				OnLayout: func(bounds core.Bounds) {
-					capacity := int((bounds.Size.Width + uiPt(gap)) / uiPt(minActionWidth+gap))
-					slots.Set(min(len(actions), max(1, capacity)))
-				},
+			core.LayoutBuilder{
 				StyleFunc: func() core.Style {
 					return core.Style{
 						Height: core.Pt(uiPt(46)), Direction: core.Row, Gap: uiPt(gap),
@@ -457,7 +443,21 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 						Borders: core.Edges{Top: 1}, BorderColor: a.roles().Hairline,
 					}
 				},
-				Children: []core.Node{buttons},
+				Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
+					slots := core.NewMemo(cx, func() int {
+						capacity := int((box.Width() + uiPt(gap)) / uiPt(minActionWidth+gap))
+						return min(len(actions), max(1, capacity))
+					})
+					return core.Dynamic(func(cx *core.Scope) core.Node {
+						var available []selectionAction
+						for _, action := range actions {
+							if action.available == nil || action.available() {
+								available = append(available, action)
+							}
+						}
+						return a.selectionButtons(cx, available, slots.Get())
+					})
+				},
 			},
 		},
 	}

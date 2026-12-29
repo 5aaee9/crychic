@@ -142,18 +142,6 @@ func navSlideTransition() core.Transition {
 	}
 }
 
-func (a *App) pushPopSlideWidth(cx *core.Scope, measured *core.Signal[core.Points]) core.Points {
-	if measured != nil {
-		if w := measured.Get(); w > 0 {
-			return w
-		}
-	}
-	if w := cx.Env().Window().Width; w > 0 {
-		return w
-	}
-	return uiPt(480)
-}
-
 // pushPopBack wires Android 14+ predictive back into pushPopStack and
 // pushPopOverlay so swiping back smoothly previews the moving layer over the
 // uncovered layer and pops without double-animating on completion.
@@ -203,10 +191,9 @@ func wirePushPopBack(
 	}
 }
 
-func (a *App) pushPopBaseAndScrim(
-	cx *core.Scope,
+func pushPopBaseAndScrim(
+	box core.LayoutBox,
 	covered func() bool,
-	width *core.Signal[core.Points],
 	baseRef, scrimRef *core.Ref,
 	transition func() core.Transition,
 	baseNode core.Node,
@@ -218,7 +205,7 @@ func (a *App) pushPopBaseAndScrim(
 			tx := core.Points(0)
 			pe := core.PointerEventsAuto
 			if covered() {
-				tx = -a.pushPopSlideWidth(cx, width) * 0.28
+				tx = -box.Width() * 0.28
 				pe = core.PointerEventsNone
 			}
 			return core.Style{
@@ -261,18 +248,11 @@ func (a *App) pushPopBaseAndScrim(
 // push/pop navigation (both layers stay mounted, as in single-pane room list
 // and conversation navigation).
 func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedNode core.Node, back pushPopBack) core.Node {
-	width := core.NewSignal[core.Points](cx, 0)
 	baseRef, scrimRef, pushedRef := new(core.Ref), new(core.Ref), new(core.Ref)
 	var skipTransition bool
 	transition := wirePushPopBack(cx, pushed, back, pushedRef, baseRef, scrimRef, &skipTransition)
-	baseLayer, scrimLayer := a.pushPopBaseAndScrim(cx, pushed, width, baseRef, scrimRef, transition, baseNode)
 
-	return core.View{
-		OnLayout: func(b core.Bounds) {
-			if b.Size.Width > 0 {
-				width.Set(b.Size.Width)
-			}
-		},
+	return core.LayoutBuilder{
 		Style: core.Style{
 			FlexGrow:  1,
 			Width:     core.Pct(100),
@@ -281,33 +261,36 @@ func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedN
 			Position:  core.Relative,
 			Overflow:  core.Hidden,
 		},
-		Children: []core.Node{
-			baseLayer,
-			scrimLayer,
-			core.View{
-				Ref:       pushedRef,
-				InertFunc: func() bool { return !pushed() },
-				StyleFunc: func() core.Style {
-					tx := core.Points(0)
-					pe := core.PointerEventsAuto
-					if !pushed() {
-						tx = a.pushPopSlideWidth(cx, width)
-						pe = core.PointerEventsNone
-					}
-					return core.Style{
-						Position:      core.Absolute,
-						Left:          core.Pt(0),
-						Top:           core.Pt(0),
-						Width:         core.Pct(100),
-						Height:        core.Pct(100),
-						PointerEvents: pe,
-						Background:    a.roles().View,
-						Transform:     core.Transform{TranslateX: tx},
-						Transition:    transition(),
-					}
+		Build: func(_ *core.Scope, box core.LayoutBox) core.Node {
+			baseLayer, scrimLayer := pushPopBaseAndScrim(box, pushed, baseRef, scrimRef, transition, baseNode)
+			return core.Group{
+				baseLayer,
+				scrimLayer,
+				core.View{
+					Ref:       pushedRef,
+					InertFunc: func() bool { return !pushed() },
+					StyleFunc: func() core.Style {
+						tx := core.Points(0)
+						pe := core.PointerEventsAuto
+						if !pushed() {
+							tx = box.Width()
+							pe = core.PointerEventsNone
+						}
+						return core.Style{
+							Position:      core.Absolute,
+							Left:          core.Pt(0),
+							Top:           core.Pt(0),
+							Width:         core.Pct(100),
+							Height:        core.Pct(100),
+							PointerEvents: pe,
+							Background:    a.roles().View,
+							Transform:     core.Transform{TranslateX: tx},
+							Transition:    transition(),
+						}
+					},
+					Children: []core.Node{pushedNode},
 				},
-				Children: []core.Node{pushedNode},
-			},
+			}
 		},
 	}
 }
@@ -328,7 +311,6 @@ func (a *App) closeMobilePopupInstant(closeFn func()) {
 // pushed() becomes true, and slides it back out to the right before unmounting
 // it once the exit transition finishes.
 func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.Node, pushedNode func(*core.Scope) core.Node, back pushPopBack) core.Node {
-	width := core.NewSignal[core.Points](cx, 0)
 	initPushed := pushed()
 	mounted := core.NewSignal(cx, initPushed)
 	entered := core.NewSignal(cx, initPushed)
@@ -379,13 +361,7 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 		})
 	})
 
-	baseLayer, scrimLayer := a.pushPopBaseAndScrim(cx, entered.Get, width, baseRef, scrimRef, transition, baseNode)
-	return core.View{
-		OnLayout: func(b core.Bounds) {
-			if b.Size.Width > 0 {
-				width.Set(b.Size.Width)
-			}
-		},
+	return core.LayoutBuilder{
 		Style: core.Style{
 			FlexGrow:  1,
 			Width:     core.Pct(100),
@@ -394,43 +370,46 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 			Position:  core.Relative,
 			Overflow:  core.Hidden,
 		},
-		Children: []core.Node{
-			baseLayer,
-			scrimLayer,
-			core.Show{
-				When: mounted.Get,
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						Ref:       pushedRef,
-						InertFunc: func() bool { return !entered.Get() },
-						OnTransitionEnd: func() {
-							if !pushed() {
-								mounted.Set(false)
-							}
-						},
-						StyleFunc: func() core.Style {
-							tx := core.Points(0)
-							pe := core.PointerEventsAuto
-							if !entered.Get() {
-								tx = a.pushPopSlideWidth(cx, width)
-								pe = core.PointerEventsNone
-							}
-							return core.Style{
-								Position:      core.Absolute,
-								Left:          core.Pt(0),
-								Top:           core.Pt(0),
-								Width:         core.Pct(100),
-								Height:        core.Pct(100),
-								PointerEvents: pe,
-								Background:    a.roles().View,
-								Transform:     core.Transform{TranslateX: tx},
-								Transition:    transition(),
-							}
-						},
-						Children: []core.Node{pushedNode(cx)},
-					}
+		Build: func(_ *core.Scope, box core.LayoutBox) core.Node {
+			baseLayer, scrimLayer := pushPopBaseAndScrim(box, entered.Get, baseRef, scrimRef, transition, baseNode)
+			return core.Group{
+				baseLayer,
+				scrimLayer,
+				core.Show{
+					When: mounted.Get,
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							Ref:       pushedRef,
+							InertFunc: func() bool { return !entered.Get() },
+							OnTransitionEnd: func() {
+								if !pushed() {
+									mounted.Set(false)
+								}
+							},
+							StyleFunc: func() core.Style {
+								tx := core.Points(0)
+								pe := core.PointerEventsAuto
+								if !entered.Get() {
+									tx = box.Width()
+									pe = core.PointerEventsNone
+								}
+								return core.Style{
+									Position:      core.Absolute,
+									Left:          core.Pt(0),
+									Top:           core.Pt(0),
+									Width:         core.Pct(100),
+									Height:        core.Pct(100),
+									PointerEvents: pe,
+									Background:    a.roles().View,
+									Transform:     core.Transform{TranslateX: tx},
+									Transition:    transition(),
+								}
+							},
+							Children: []core.Node{pushedNode(cx)},
+						}
+					},
 				},
-			},
+			}
 		},
 	}
 }
