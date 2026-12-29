@@ -67,6 +67,7 @@ type chatTimelineSource struct {
 	HasEndFooter        bool
 	Raw                 []*state.Message
 	UnreadDivider       chatUnreadDivider
+	ThreadsRev          uint64
 	// Threads holds the summaries of thread roots, keyed by root event ID.
 	Threads map[id.EventID]state.ThreadSummary
 	// ThreadUnread holds the unread counts of threads, keyed by root event ID.
@@ -78,8 +79,6 @@ type chatTimelineSource struct {
 	ReadReceipts    map[id.UserID]state.Receipt
 	// Loc is the time zone days are split in; time.Local when nil.
 	Loc *time.Location
-	// URLPreviews reports whether the room shows homeserver link previews.
-	URLPreviews bool
 }
 
 // chatRow is a single immutable display entry inside a chatTimelineModel.
@@ -112,7 +111,6 @@ type chatTimelineModel struct {
 	Source           chatTimelineSource
 	Rows             []chatRow
 	AvatarSpans      []core.ListSpan
-	KeyToRow         map[string]int
 	EventToRow       map[id.EventID]int
 	LatestReal       *state.Message
 	UnreadDividerRow int // -1 when the window shows no unread divider
@@ -215,7 +213,6 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 	}
 	raw := src.Raw
 	if len(raw) == 0 {
-		m.KeyToRow = make(map[string]int)
 		m.EventToRow = make(map[id.EventID]int)
 		return m
 	}
@@ -230,7 +227,6 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 	}
 
 	rows := make([]chatRow, 0, len(raw))
-	keyToRow := make(map[string]int, len(raw))
 	eventToRow := make(map[id.EventID]int, len(raw))
 	replyTargets := loadedReplyTargets(m.Source.Raw)
 
@@ -252,14 +248,12 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			day := time.Unix(dayMarks[0].Day, 0)
 			dayMarks = dayMarks[1:]
 			key := chatDayDividerKeyPrefix + strconv.FormatInt(day.Unix(), 10)
-			keyToRow[key] = len(rows)
 			rows = append(rows, chatRow{Key: key, Kind: chatRowDayDivider, GroupHead: -1})
 			prevSender, prevProfile, prevTS, headIdx = "", "", time.Time{}, -1
 		}
 		if i == dividerAt && m.UnreadDividerRow < 0 {
 			m.UnreadDividerRow = len(rows)
 			rows = append(rows, chatRow{Key: chatUnreadDividerKey, Kind: chatRowUnreadDivider, GroupHead: -1})
-			keyToRow[chatUnreadDividerKey] = m.UnreadDividerRow
 			prevSender, prevProfile, prevTS, headIdx = "", "", time.Time{}, -1
 		}
 		cur := raw[i]
@@ -297,9 +291,6 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 					ReadMsg:       readMsg,
 				}
 				rows = append(rows, row)
-				if row.Key != "" {
-					keyToRow[row.Key] = rowIdx
-				}
 				if cur.EventID != "" {
 					eventToRow[cur.EventID] = rowIdx
 				}
@@ -346,9 +337,6 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 					ReadMsg:       readMsg,
 				}
 				rows = append(rows, row)
-				if row.Key != "" {
-					keyToRow[row.Key] = rowIdx
-				}
 				for _, it := range items {
 					if it != nil && it.EventID != "" {
 						eventToRow[it.EventID] = rowIdx
@@ -377,9 +365,6 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 						ReadMsg:       readMsg,
 					}
 					rows = append(rows, row)
-					if row.Key != "" {
-						keyToRow[row.Key] = rowIdx
-					}
 					if it.EventID != "" {
 						eventToRow[it.EventID] = rowIdx
 					}
@@ -412,9 +397,6 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 				ReadMsg:       readMsg,
 			}
 			rows = append(rows, row)
-			if row.Key != "" {
-				keyToRow[row.Key] = rowIdx
-			}
 			if cur.EventID != "" {
 				eventToRow[cur.EventID] = rowIdx
 			}
@@ -486,9 +468,6 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			}
 		}
 		rows = append(rows, row)
-		if row.Key != "" {
-			keyToRow[row.Key] = rowIdx
-		}
 		if cur.EventID != "" {
 			eventToRow[cur.EventID] = rowIdx
 		}
@@ -497,7 +476,6 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 
 	projectChatReceipts(src, rawUnfiltered, rows)
 	m.Rows = rows
-	m.KeyToRow = keyToRow
 	m.EventToRow = eventToRow
 	m.AvatarSpans = buildChatAvatarSpans(rows)
 	return m
@@ -700,15 +678,13 @@ func (m *chatTimelineModel) Len() int {
 	return len(m.Rows)
 }
 
-// IndexByKey returns the display row index for a stable row key, or -1.
-func (m *chatTimelineModel) IndexByKey(key string) int {
-	if m == nil || key == "" {
-		return -1
+func (m *chatTimelineModel) lastReadMessage(first, last int) *state.Message {
+	for i := last; i >= first; i-- {
+		if msg := m.Rows[i].ReadMsg; msg != nil {
+			return msg
+		}
 	}
-	if idx, ok := m.KeyToRow[key]; ok {
-		return idx
-	}
-	return -1
+	return nil
 }
 
 // normalizeAnchorEventID strips any legacy persisted "status-group:" prefix so
@@ -741,15 +717,23 @@ func (m *chatTimelineModel) IndexByEventID(eventID id.EventID) int {
 	return -1
 }
 
+func cloneSnapshotField[T any](src *T) *T {
+	if src == nil {
+		return nil
+	}
+	return new(*src)
+}
+
 func cloneMessageSnapshot(src *state.Message) *state.Message {
 	if src == nil {
 		return nil
 	}
 	cp := *src
-	if src.ReplyTo != nil {
-		rcp := *src.ReplyTo
-		cp.ReplyTo = &rcp
-	}
+	cp.MediaAnimated = cloneSnapshotField(src.MediaAnimated)
+	cp.Location = cloneSnapshotField(src.Location)
+	cp.LinkPreview = cloneSnapshotField(src.LinkPreview)
+	cp.ServerNotice = cloneSnapshotField(src.ServerNotice)
+	cp.ReplyTo = cloneSnapshotField(src.ReplyTo)
 	if len(src.Reactions) > 0 {
 		cp.Reactions = slices.Clone(src.Reactions)
 	} else {
@@ -822,6 +806,10 @@ func snapshotChatHead(r chatRow) chatHeadSnapshot {
 	return h
 }
 
+func snapshotFieldEqual[T comparable](a, b *T) bool {
+	return a == b || a != nil && b != nil && *a == *b
+}
+
 func messageSnapshotsEqual(a, b *state.Message) bool {
 	if a == b {
 		return true
@@ -839,8 +827,7 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		a.Abbr() != b.Abbr() ||
 		a.Avatar() != b.Avatar() ||
 		a.SenderColorIdx != b.SenderColorIdx ||
-		(a.PerMessageProfile == nil) != (b.PerMessageProfile == nil) ||
-		(a.PerMessageProfile != nil && *a.PerMessageProfile != *b.PerMessageProfile) ||
+		!snapshotFieldEqual(a.PerMessageProfile, b.PerMessageProfile) ||
 		!a.Timestamp.Equal(b.Timestamp) ||
 		a.SenderTrustWarning != b.SenderTrustWarning || a.KeySharedBy != b.KeySharedBy ||
 		a.Body != b.Body ||
@@ -854,6 +841,10 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		a.MediaHeight != b.MediaHeight ||
 		a.MediaSize != b.MediaSize ||
 		a.MediaFile != b.MediaFile ||
+		!snapshotFieldEqual(a.MediaAnimated, b.MediaAnimated) ||
+		!snapshotFieldEqual(a.Location, b.Location) ||
+		!snapshotFieldEqual(a.LinkPreview, b.LinkPreview) ||
+		!snapshotFieldEqual(a.ServerNotice, b.ServerNotice) ||
 		a.MediaThumbMXC != b.MediaThumbMXC ||
 		a.MediaThumbFile != b.MediaThumbFile ||
 		a.MediaThumbMime != b.MediaThumbMime ||
@@ -888,13 +879,7 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		!a.PolicyRule.Equal(b.PolicyRule) {
 		return false
 	}
-	if (a.Forward == nil) != (b.Forward == nil) || (a.Forward != nil && *a.Forward != *b.Forward) {
-		return false
-	}
-	if (a.ReplyTo == nil) != (b.ReplyTo == nil) {
-		return false
-	}
-	if a.ReplyTo != nil && *a.ReplyTo != *b.ReplyTo {
+	if !snapshotFieldEqual(a.Forward, b.Forward) || !snapshotFieldEqual(a.ReplyTo, b.ReplyTo) {
 		return false
 	}
 	if !slices.Equal(a.Reactions, b.Reactions) {
@@ -925,6 +910,19 @@ func chatRowSnapshotEqual(a, b chatRowSnapshot) bool {
 		}
 	}
 	return true
+}
+
+func chatRowTimestamp(r chatRow) time.Time {
+	if r.Msg != nil {
+		return r.Msg.Timestamp
+	}
+	if r.ReadMsg != nil {
+		return r.ReadMsg.Timestamp
+	}
+	if len(r.StatusItems) > 0 && r.StatusItems[0] != nil {
+		return r.StatusItems[0].Timestamp
+	}
+	return time.Time{}
 }
 
 // dayDividerUnix is a day divider row's local midnight in Unix seconds, read

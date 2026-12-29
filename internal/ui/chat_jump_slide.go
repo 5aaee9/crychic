@@ -192,19 +192,6 @@ func (v *chatView) captureJumpGhostLocked(dir int) chatGhostSnapshot {
 	}
 }
 
-func chatRowTimestamp(r chatRow) time.Time {
-	if r.Msg != nil {
-		return r.Msg.Timestamp
-	}
-	if r.ReadMsg != nil {
-		return r.ReadMsg.Timestamp
-	}
-	if len(r.StatusItems) > 0 && r.StatusItems[0] != nil {
-		return r.StatusItems[0].Timestamp
-	}
-	return time.Time{}
-}
-
 // jumpDirectionToRowLocked returns +1 when target lies chronologically after
 // the current viewport (slide down) or -1 when it lies before (slide up).
 func (v *chatView) jumpDirectionToRowLocked(target chatRow) int {

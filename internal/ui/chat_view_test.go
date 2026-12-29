@@ -18,6 +18,117 @@ import (
 	"crychic/internal/state"
 )
 
+func TestChatViewSyncSkipsUnchangedThreadsRev(t *testing.T) {
+	for _, focused := range []bool{false, true} {
+		t.Run(fmt.Sprintf("focused=%t", focused), func(t *testing.T) {
+			rid := id.RoomID("!threads:example.org")
+			st := state.NewStore()
+			st.WithLock(func(s *state.Store) {
+				s.Rooms[rid] = &state.Room{ID: rid}
+				s.Timelines[rid] = []*state.Message{{EventID: "$root", RoomID: rid}}
+				s.ThreadsRev[rid] = 7
+				if focused {
+					s.SetFocusedTimelineLocked(rid, &state.FocusedTimeline{Messages: s.Timelines[rid]})
+				}
+			})
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+			a.SetInitialRoom(rid)
+			cv := newChatView(a)
+			cv.SyncFromStore(nil)
+			initial := cv.model
+			if initial == nil || initial.Source.ThreadsRev != 7 {
+				t.Fatal("initial model lost the thread revision")
+			}
+			for range 3 {
+				cv.SyncFromStore(nil)
+				if cv.model != initial {
+					t.Fatal("unchanged thread revision rebuilt the model")
+				}
+			}
+			st.WithLock(func(s *state.Store) { s.ThreadsRev[rid]++ })
+			cv.SyncFromStore(nil)
+			if cv.model == initial || cv.model.Source.ThreadsRev != 8 {
+				t.Fatal("thread revision change did not rebuild the model")
+			}
+		})
+	}
+}
+
+func TestMessageSnapshotsEqualOptionalFields(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		change func(*state.Message)
+	}{
+		{"animation", func(m *state.Message) { *m.MediaAnimated = true }},
+		{"animation unset", func(m *state.Message) { m.MediaAnimated = nil }},
+		{"location", func(m *state.Message) { m.Location.Latitude = 42 }},
+		{"location removed", func(m *state.Message) { m.Location = nil }},
+		{"preview", func(m *state.Message) { m.LinkPreview.Title = "Updated" }},
+		{"preview removed", func(m *state.Message) { m.LinkPreview = nil }},
+		{"notice", func(m *state.Message) { m.ServerNotice.AdminContact = "mailto:alice@example.org" }},
+		{"notice removed", func(m *state.Message) { m.ServerNotice = nil }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			msg := &state.Message{
+				MediaAnimated: new(bool),
+				Location:      &state.Location{},
+				LinkPreview:   &state.LinkPreview{},
+				ServerNotice:  &state.ServerNotice{},
+			}
+			before := cloneMessageSnapshot(msg)
+			if !messageSnapshotsEqual(before, msg) {
+				t.Fatal("equal values at different addresses compared unequal")
+			}
+			tc.change(msg)
+			if messageSnapshotsEqual(before, msg) || messageSnapshotsEqual(msg, before) {
+				t.Fatal("snapshot missed an in-place change")
+			}
+		})
+	}
+}
+
+func TestChatViewFocusedReadOnlyAdvancesToReportedRows(t *testing.T) {
+	a, st, rid, t0 := newMarkerOutsideWindowApp(t)
+	st.WithLock(func(s *state.Store) {
+		s.SetFocusedTimelineLocked(rid, &state.FocusedTimeline{
+			TargetEventID: "$f9",
+			Messages:      unreadTestMessages(rid, "f", t0, 0, 40),
+			HistoryStart:  state.HistoryReached,
+			HistoryEnd:    state.HistoryMore,
+		})
+	})
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	cv := a.chatView
+	waitRestored(t, app, cv)
+	if _, ok := cv.ref.ListPosition(); !ok {
+		t.Fatal("expected a mounted list with a committed position")
+	}
+	assertRead := func(want id.EventID) {
+		t.Helper()
+		st.WithRLock(func(s *state.Store) {
+			if got := s.ReadPositions[rid].EventID; got != want {
+				t.Fatalf("read position = %q, want %q", got, want)
+			}
+		})
+	}
+	// The scroll metrics put the average-height estimate well past $f12.
+	ev := core.ScrollEvent{
+		Offset:      core.Point{Y: 1500},
+		ContentSize: core.Size{Width: 900, Height: 2400},
+		Size:        core.Size{Width: 900, Height: 600},
+	}
+	cv.OnViewableItemsChange(core.ViewableItems{})
+	cv.OnScroll(nil, ev)
+	assertRead("$f9")
+	last := cv.model.IndexByEventID("$f12")
+	cv.OnViewableItemsChange(core.ViewableItems{Viewable: []core.ViewToken{
+		{Index: last - 1, IsViewable: true},
+		{Index: last, IsViewable: true},
+	}})
+	cv.OnScroll(nil, ev)
+	assertRead("$f12")
+}
+
 func TestChatViewAsyncAnchorRestoreWithCollapsedStatusGroupStaysAligned(t *testing.T) {
 	t0 := time.Date(2026, 12, 9, 11, 50, 0, 0, time.UTC)
 	rid := id.RoomID("!collapsed-anchor:example.org")
@@ -43,9 +154,9 @@ func TestChatViewAsyncAnchorRestoreWithCollapsedStatusGroupStaysAligned(t *testi
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	cv := newChatView(a)
-	cv.loadMessageContextFn = func(_ context.Context, roomID id.RoomID, target id.EventID) bool {
+	cv.focusReadMarkerFn = func(_ context.Context, roomID id.RoomID, target id.EventID) (id.EventID, bool) {
 		if target != "$target" {
-			return false
+			return "", false
 		}
 		st.WithLock(func(s *state.Store) {
 			// Prepend 4 consecutive status events (collapses 4 -> 1, delta K=3)
@@ -74,7 +185,7 @@ func TestChatViewAsyncAnchorRestoreWithCollapsedStatusGroupStaysAligned(t *testi
 			s.Timelines[roomID] = append(loaded, s.Timelines[roomID]...)
 			s.TimelineRev[roomID]++
 		})
-		return true
+		return target, true
 	}
 
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
@@ -216,7 +327,7 @@ func TestChatViewLegacySyntheticAnchorNormalizesAndReadWatermarkUsesRealEventID(
 	a.SetInitialRoom(rid)
 	cv := newChatView(a)
 	var requestedTarget id.EventID
-	cv.loadMessageContextFn = func(_ context.Context, roomID id.RoomID, target id.EventID) bool {
+	cv.focusReadMarkerFn = func(_ context.Context, roomID id.RoomID, target id.EventID) (id.EventID, bool) {
 		requestedTarget = target
 		st.WithLock(func(s *state.Store) {
 			older := []*state.Message{
@@ -228,7 +339,7 @@ func TestChatViewLegacySyntheticAnchorNormalizesAndReadWatermarkUsesRealEventID(
 			s.Timelines[roomID] = append(older, s.Timelines[roomID]...)
 			s.TimelineRev[roomID]++
 		})
-		return true
+		return target, true
 	}
 
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
@@ -248,8 +359,11 @@ func TestChatViewLegacySyntheticAnchorNormalizesAndReadWatermarkUsesRealEventID(
 		app.Advance(10 * time.Millisecond)
 		time.Sleep(5 * time.Millisecond)
 	}
+	if !cv.IsRestored() {
+		t.Fatal("expected chatView to finish async anchor restore")
+	}
 	if requestedTarget != "$s1" {
-		t.Fatalf("loadMessageContext target = %q, want normalized real EventID $s1", requestedTarget)
+		t.Fatalf("FocusReadMarker target = %q, want normalized real EventID $s1", requestedTarget)
 	}
 
 	// Scrolling over a collapsed status group must advance ReadPosition to the real last status event ($s4), never "status-group:$s1".
@@ -260,13 +374,24 @@ func TestChatViewLegacySyntheticAnchorNormalizesAndReadWatermarkUsesRealEventID(
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	app.Advance(0)
 	_, contentH, vpH := cv.Metrics()
-	// First event delivers the platform echo of the restore ScrollTo(0); second is user scroll.
+	statusIdx := cv.model.IndexByEventID("$s4")
+	if statusIdx < 0 {
+		t.Fatal("expected collapsed status group row for $s4")
+	}
+	cv.OnViewableItemsChange(core.ViewableItems{Viewable: []core.ViewToken{{Index: statusIdx, IsViewable: true}}})
 	ev := core.ScrollEvent{
-		Offset:      core.Point{Y: 0},
-		ContentSize: core.Size{Width: 800, Height: contentH},
-		Size:        core.Size{Width: 800, Height: vpH},
+		Offset:       core.Point{Y: 0},
+		ContentSize:  core.Size{Width: 800, Height: contentH},
+		Size:         core.Size{Width: 800, Height: vpH},
+		Programmatic: true,
 	}
 	cv.OnScroll(nil, ev)
+	st.WithRLock(func(s *state.Store) {
+		if got := s.ReadPositions[rid].EventID; got != "$s1" {
+			t.Fatalf("programmatic restore advanced the read position to %q", got)
+		}
+	})
+	ev.Programmatic = false
 	cv.OnScroll(nil, ev)
 	st.WithRLock(func(s *state.Store) {
 		if got := s.ReadPositions[rid].EventID; got != "$s4" {
@@ -307,9 +432,9 @@ func TestChatViewEndToEndAsyncAnchorWithCollapsedStatusGroupAvatarAlignment(t *t
 
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	a.chatView.loadMessageContextFn = func(_ context.Context, roomID id.RoomID, target id.EventID) bool {
+	a.chatView.focusReadMarkerFn = func(_ context.Context, roomID id.RoomID, target id.EventID) (id.EventID, bool) {
 		if target != "$aleksana0" {
-			return false
+			return "", false
 		}
 		st.WithLock(func(s *state.Store) {
 			// 4 consecutive status events collapse 4 -> 1 (K=3 index delta vs raw slice),
@@ -337,7 +462,7 @@ func TestChatViewEndToEndAsyncAnchorWithCollapsedStatusGroupAvatarAlignment(t *t
 			s.Timelines[roomID] = append(loaded, s.Timelines[roomID]...)
 			s.TimelineRev[roomID]++
 		})
-		return true
+		return target, true
 	}
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 700))

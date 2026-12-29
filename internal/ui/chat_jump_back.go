@@ -526,7 +526,7 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 			}
 			v.installModelWith(model, chatInstallOpts{
 				initialPin: &chatPinTarget{
-					rowHint:        idx,
+					rowIndex:       idx,
 					viewPos:        req.viewPos,
 					viewOffset:     req.viewOffset,
 					followOnSettle: followOnSettle,

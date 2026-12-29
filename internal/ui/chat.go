@@ -244,12 +244,6 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 
 	enter := a.newRoomEnterMotion(cx)
 
-	cx.Effect(func() {
-		if cx.Env().KeyboardHeight() > 0 || a.composer.emojiPanel.open.Get() {
-			a.chatView.ReleaseReadingPosition()
-		}
-	})
-
 	chatPaneRef := new(core.Ref)
 	return core.View{
 		Ref: chatPaneRef,
@@ -581,11 +575,18 @@ func (a *App) chatTimeline(
 		}
 		return m.Rows[i].Key
 	}
-	var timelineH core.Points
 	var touchDragPageY core.Points
+	onSelectionMove := func(e core.MouseEvent) {
+		if e.PressedButton != core.MouseButtonLeft {
+			a.clearMessageSelectionPress()
+		}
+		if a.selection.dragging() {
+			frame, _ := a.chatView.boxRef.Frame()
+			a.updateSelectionEdgeScroll(cx, e.Position.Y, frame.Size.Height, e.PressedButton)
+		}
+	}
 	return core.View{
-		Ref:      &a.chatView.boxRef,
-		OnLayout: func(b core.Bounds) { timelineH = b.Size.Height },
+		Ref: &a.chatView.boxRef,
 		Responder: &core.Responder{
 			Keep: true,
 			Claims: []core.TouchClaim{{
@@ -608,25 +609,11 @@ func (a *App) chatTimeline(
 				a.endSelectionDrag()
 			},
 		},
-		OnMouseMove: func(e core.MouseEvent) {
-			if e.PressedButton != core.MouseButtonLeft {
-				a.clearMessageSelectionPress()
-			}
-			if a.selection.dragging() {
-				a.updateSelectionEdgeScroll(cx, e.Position.Y, timelineH, e.PressedButton)
-			}
-		},
-		OnMouseDown: func(e core.MouseButtonEvent) { a.backMouseButton(cx, e) },
+		OnMouseMove:  onSelectionMove,
+		OnMouseLeave: onSelectionMove,
+		OnMouseDown:  func(e core.MouseButtonEvent) { a.backMouseButton(cx, e) },
 		OnMouseUp: func(e core.MouseButtonEvent) {
 			a.handleMessageRowMouseUp(e)
-		},
-		OnMouseLeave: func(e core.MouseEvent) {
-			if e.PressedButton != core.MouseButtonLeft {
-				a.clearMessageSelectionPress()
-			}
-			if a.selection.dragging() {
-				a.updateSelectionEdgeScroll(cx, e.Position.Y, timelineH, e.PressedButton)
-			}
 		},
 		Style: core.Style{
 			FlexGrow:   1,

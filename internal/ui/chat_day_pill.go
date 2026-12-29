@@ -14,10 +14,9 @@ import (
 
 const (
 	// chatDayPillHold is how long the date pill stays after the last scroll.
-	chatDayPillHold                  = 1500 * time.Millisecond
-	chatDayPillTop       core.Points = 8
-	chatDayPillHeight    core.Points = 28
-	chatDayPillProbeRows             = 8
+	chatDayPillHold               = 1500 * time.Millisecond
+	chatDayPillTop    core.Points = 8
+	chatDayPillHeight core.Points = 28
 )
 
 // chatDayPill is the floating date pill's state. A user scroll shows it with
@@ -105,39 +104,6 @@ func (p *chatDayPill) expire() {
 		return
 	}
 	p.shown.Set(false)
-}
-
-// chatRowTime is when a row's message, or its status run's first event, was
-// sent.
-func chatRowTime(r chatRow) time.Time {
-	if r.Msg != nil {
-		return r.Msg.Timestamp
-	}
-	for _, it := range r.StatusItems {
-		if it != nil && !it.Timestamp.IsZero() {
-			return it.Timestamp
-		}
-	}
-	return time.Time{}
-}
-
-// dayUnderPillLocked is the local day of the row under the pill's bottom
-// edge, or zero when no nearby row has a time.
-func (v *chatView) dayUnderPillLocked(loc *time.Location) time.Time {
-	if v.model == nil {
-		return time.Time{}
-	}
-	idx, _, _, ok := v.topPositionLocked()
-	if !ok || idx < 0 {
-		return time.Time{}
-	}
-	for i := idx; i < v.model.Len() && i < idx+chatDayPillProbeRows; i++ {
-		if t := chatRowTime(v.model.Rows[i]); !t.IsZero() {
-			y, m, d := t.In(loc).Date()
-			return time.Date(y, m, d, 0, 0, 0, 0, loc)
-		}
-	}
-	return time.Time{}
 }
 
 // formatDayPill names day relative to now in day's time zone.

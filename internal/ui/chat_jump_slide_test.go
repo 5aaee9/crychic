@@ -68,8 +68,8 @@ func TestChatJumpSlideFarScrollToEnd(t *testing.T) {
 	})
 
 	cv.ScrollToEnd(true, true)
-	if cv.Mode() == chatModeAnimatingJump {
-		t.Fatalf("far ScrollToEnd should teleport scroll view instead of AnimatingJump")
+	if got := cv.Mode(); got != chatModeFollowBottom {
+		t.Fatalf("mode during far ScrollToEnd = %v, want follow bottom", got)
 	}
 	if !cv.jumpSlide.active() {
 		t.Fatalf("expected far ScrollToEnd to activate ghost jump slide")
