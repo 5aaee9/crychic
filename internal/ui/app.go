@@ -1798,7 +1798,6 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 		// Half & Full: adaptive resizable split panes
 		Else: func(cx *core.Scope) core.Node {
 			rightOpen := a.rightSidebarOpen
-			rightMounted := newRetainedMount(cx, rightOpen, motionPane)
 			type rightSidebarGuard struct {
 				room    id.RoomID
 				invite  id.RoomID
@@ -1871,12 +1870,9 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 							}
 						},
 						Children: []core.Node{
-							core.Show{
-								When: rightMounted.Get,
-								Then: func(cx *core.Scope) core.Node {
-									return a.rightSidebar(cx, lastRightPane)
-								},
-							},
+							retainedPresence(rightOpen, motionPane, func(cx *core.Scope) core.Node {
+								return a.rightSidebar(cx, lastRightPane)
+							}),
 						},
 					},
 				},
@@ -1894,7 +1890,8 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 		return activePane.Get()
 	}
 	return core.View{
-		TestID: "right-sidebar",
+		TestID:    "right-sidebar",
+		InertFunc: func() bool { return !cx.Present() },
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
@@ -1997,117 +1994,110 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 
 func (a *App) toastOverlay(root *core.Scope) core.Node {
 	active := func() bool { return a.toastText.Get() != "" || a.exitReport.Get() != nil }
-	motion := newMountedMotion(root, active, toastMountedMotion())
-	return core.Show{
-		When: motion.mounted.Get,
-		Then: func(cx *core.Scope) core.Node {
-			// Latch the last shown content so a dismissing toast fades out
-			// with its final text/actions instead of collapsing on frame 0.
-			lastTransient := a.toastText.GetUntracked() != ""
-			lastText := a.toastText.GetUntracked()
-			lastLimit := a.toastLimit.GetUntracked()
-			showTransient := func() bool {
-				if motion.showing.Get() && active() {
-					lastTransient = a.toastText.Get() != ""
-				}
-				return lastTransient
+	return animatedPresence(root, active, toastMotion(), func(cx *core.Scope, animated *core.AnimatedStyle) core.Node {
+		// Latch the last shown content so a dismissing toast fades out
+		// with its final text/actions instead of collapsing on frame 0.
+		lastTransient := a.toastText.GetUntracked() != ""
+		lastText := a.toastText.GetUntracked()
+		lastLimit := a.toastLimit.GetUntracked()
+		showTransient := func() bool {
+			if cx.Present() && active() {
+				lastTransient = a.toastText.Get() != ""
 			}
-			shownText := func() string {
-				if motion.showing.Get() {
-					if t := a.toastText.Get(); t != "" {
-						lastText = t
-					}
-				}
-				return lastText
-			}
-			shownLimit := func() matrix.UserLimit {
-				if motion.showing.Get() && a.toastText.Get() != "" {
-					lastLimit = a.toastLimit.Get()
-				}
-				return lastLimit
-			}
-			pill := func(pointer core.PointerEvents, padding core.Edges, children []core.Node) core.Node {
-				return core.View{
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						pe := pointer
-						if !motion.showing.Get() {
-							pe = core.PointerEventsNone
-						}
-						return core.Style{
-							MaxWidth:    core.Pct(100),
-							Background:  p.Popover,
-							BorderWidth: 1,
-							BorderColor: p.Border,
-							// Round ends on one line, and corners that clear the text
-							// on more.
-							CornerRadius:  uiPt(24),
-							Padding:       padding,
-							Direction:     core.Row,
-							AlignItems:    core.AlignCenter,
-							Gap:           uiPt(12),
-							PointerEvents: pe,
-							Shadows:       []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
-							Animated:      motion.style,
-						}
-					},
-					Children: children,
+			return lastTransient
+		}
+		shownText := func() string {
+			if cx.Present() {
+				if t := a.toastText.Get(); t != "" {
+					lastText = t
 				}
 			}
-			return core.Overlay{
-				Topmost:       true,
-				PointerEvents: core.PointerEventsBoxNone,
+			return lastText
+		}
+		shownLimit := core.NewMemo(cx, func() matrix.UserLimit {
+			if cx.Present() && a.toastText.Get() != "" {
+				lastLimit = a.toastLimit.Get()
+			}
+			return lastLimit
+		})
+		pill := func(pointer core.PointerEvents, padding core.Edges, children []core.Node) core.Node {
+			return core.View{
+				InertFunc: func() bool { return !cx.Present() },
 				StyleFunc: func() core.Style {
-					// An overlay's place is in the whole window, behind the
-					// software keyboard too.
-					safe := core.Insets(cx)
+					p := a.roles()
 					return core.Style{
-						Bottom:         core.Pt(safe.Bottom + cx.Env().KeyboardHeight() + uiPt(28)),
-						Left:           core.Pt(0),
-						Width:          core.Pct(100),
-						Padding:        core.Edges{Left: safe.Left + uiPt(12), Right: safe.Right + uiPt(12)},
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
+						MaxWidth:    core.Pct(100),
+						Background:  p.Popover,
+						BorderWidth: 1,
+						BorderColor: p.Border,
+						// Round ends on one line, and corners that clear the text
+						// on more.
+						CornerRadius:  uiPt(24),
+						Padding:       padding,
+						Direction:     core.Row,
+						AlignItems:    core.AlignCenter,
+						Gap:           uiPt(12),
+						PointerEvents: pointer,
+						Shadows:       []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
+						Animated:      animated,
 					}
 				},
-				Children: []core.Node{
-					core.Show{
-						When: showTransient,
-						Then: func(cx *core.Scope) core.Node {
-							return core.Dynamic(func(cx *core.Scope) core.Node {
-								limit := shownLimit()
-								children := []core.Node{
-									core.Text{
-										ContentFunc: shownText,
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											return core.Style{
-												FlexShrink: core.Shrink(1),
-												Color:      p.Text,
-												FontSize:   uiPt(13),
-												FontWeight: core.FontWeightMedium,
-											}
-										},
+				Children: children,
+			}
+		}
+		return core.Overlay{
+			Topmost:       true,
+			PointerEvents: core.PointerEventsBoxNone,
+			StyleFunc: func() core.Style {
+				// An overlay's place is in the whole window, behind the
+				// software keyboard too.
+				safe := core.Insets(cx)
+				return core.Style{
+					Bottom:         core.Pt(safe.Bottom + cx.Env().KeyboardHeight() + uiPt(28)),
+					Left:           core.Pt(0),
+					Width:          core.Pct(100),
+					Padding:        core.Edges{Left: safe.Left + uiPt(12), Right: safe.Right + uiPt(12)},
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+				}
+			},
+			Children: []core.Node{
+				core.Show{
+					When: showTransient,
+					Then: func(cx *core.Scope) core.Node {
+						return core.Dynamic(func(cx *core.Scope) core.Node {
+							limit := shownLimit.Get()
+							children := []core.Node{
+								core.Text{
+									ContentFunc: shownText,
+									StyleFunc: func() core.Style {
+										p := a.roles()
+										return core.Style{
+											FlexShrink: core.Shrink(1),
+											Color:      p.Text,
+											FontSize:   uiPt(13),
+											FontWeight: core.FontWeightMedium,
+										}
 									},
+								},
+							}
+							if !matrix.IsWebURL(limit.InfoURI) {
+								return pill(core.PointerEventsNone, edgesXY(uiPt(18), uiPt(8)), children)
+							}
+							children = append(children, a.adwCompactButton(cx, func() string {
+								if limit.CanUpgrade {
+									return locales.UserLimitUpgrade(cx)
 								}
-								if !matrix.IsWebURL(limit.InfoURI) {
-									return pill(core.PointerEventsNone, edgesXY(uiPt(18), uiPt(8)), children)
-								}
-								children = append(children, a.adwCompactButton(cx, func() string {
-									if limit.CanUpgrade {
-										return locales.UserLimitUpgrade(cx)
-									}
-									return locales.UserLimitLearnMore(cx)
-								}, adwButtonRegular, func() { cx.OpenURL(limit.InfoURI, nil) }))
-								return pill(core.PointerEventsOn, edgesXY(uiPt(12), uiPt(6)), children)
-							})
-						},
-						Else: func(cx *core.Scope) core.Node {
-							return pill(core.PointerEventsOn, core.Edges{Left: uiPt(18), Right: uiPt(6), Top: uiPt(6), Bottom: uiPt(6)}, a.exitReportToast(root))
-						},
+								return locales.UserLimitLearnMore(cx)
+							}, adwButtonRegular, func() { cx.OpenURL(limit.InfoURI, nil) }))
+							return pill(core.PointerEventsOn, edgesXY(uiPt(12), uiPt(6)), children)
+						})
+					},
+					Else: func(cx *core.Scope) core.Node {
+						return pill(core.PointerEventsOn, core.Edges{Left: uiPt(18), Right: uiPt(6), Top: uiPt(6), Bottom: uiPt(6)}, a.exitReportToast(root))
 					},
 				},
-			}
-		},
-	}
+			},
+		}
+	})
 }

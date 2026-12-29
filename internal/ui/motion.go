@@ -169,34 +169,25 @@ func animateLayoutOnToggle[K comparable](cx *core.Scope, active func() bool, gua
 	})
 }
 
-// newRetainedMount delays unmounting by hold when when() turns false so
-// collapsing panes keep their content mounted until the close transition ends.
-func newRetainedMount(cx *core.Scope, when func() bool, hold time.Duration) *core.Signal[bool] {
-	mounted := core.NewSignal(cx, core.Untracked(cx, when))
-	unmount := newScopeTimer(cx)
-	cx.Effect(func() {
-		open := when()
-		cx.Untrack(func() {
-			unmount.Cancel()
-			if open {
-				mounted.Set(true)
-				return
-			}
-			if !mounted.GetUntracked() {
-				return
-			}
-			if cx.Env().ReduceMotion() || hold <= 0 {
-				mounted.Set(false)
-				return
-			}
-			unmount.After(hold, func() {
-				if !core.Untracked(cx, when) {
-					mounted.Set(false)
+// retainedPresence keeps the content beneath a separately animated surface
+// until that surface finishes closing or fading in.
+func retainedPresence(when func() bool, hold time.Duration, content func(*core.Scope) core.Node) core.Presence {
+	return core.Presence{
+		When:       when,
+		Reversible: true,
+		Then: func(cx *core.Scope) core.Node {
+			timer := newScopeTimer(cx)
+			cx.OnExit(func(done func()) {
+				if hold <= 0 || cx.Env().ReduceMotion() {
+					done()
+					return
 				}
+				timer.After(hold, done)
 			})
-		})
-	})
-	return mounted
+			cx.OnReturn(timer.Cancel)
+			return content(cx)
+		},
+	}
 }
 
 func menuEnterStyle(dir motionDirection) core.Style {
@@ -227,30 +218,14 @@ func popoverExitStyle() core.Style {
 	}
 }
 
-type mountedMotionSpec struct {
+type presenceMotionSpec struct {
 	enterDur   time.Duration
 	exitDur    time.Duration
 	enterY     core.Points // unscaled; scaled through uiPt when building the style
 	enterScale float64     // 0 or 1 omits scale animation
 }
 
-// mountedMotion drives a single-slot mount/unmount animation that reverses in
-// place on mid-exit re-entry instead of spawning a duplicate sibling.
-type mountedMotion struct {
-	mounted *core.Signal[bool]
-	showing *core.Signal[bool]
-	style   *core.AnimatedStyle
-}
-
-func newMountedMotion(cx *core.Scope, when func() bool, spec mountedMotionSpec) mountedMotion {
-	initShown := core.Untracked(cx, when)
-	mounted := core.NewSignal(cx, initShown)
-	showing := core.NewSignal(cx, initShown)
-	startVal := 0.0
-	if initShown {
-		startVal = 1
-	}
-	progress := core.NewAnimatedValue(cx, startVal)
+func (spec presenceMotionSpec) style(progress *core.AnimatedValue) *core.AnimatedStyle {
 	style := &core.AnimatedStyle{Opacity: progress}
 	if spec.enterY != 0 {
 		style.TranslateY = core.Interpolate(progress, core.Interpolation{
@@ -264,70 +239,58 @@ func newMountedMotion(cx *core.Scope, when func() bool, spec mountedMotionSpec) 
 			Output: []float64{spec.enterScale, 1},
 		})
 	}
+	return style
+}
 
-	var run *core.AnimationRun
-	cx.Effect(func() {
-		show := when()
-		cx.Untrack(func() {
-			reduce := cx.Env().ReduceMotion()
-			if show {
-				wasMounted := mounted.GetUntracked()
-				wasShowing := showing.GetUntracked()
-				showing.Set(true)
-				mounted.Set(true)
-				if wasMounted && wasShowing {
-					return
-				}
-				if run != nil {
-					run.Stop()
-					run = nil
-				}
-				if reduce || spec.enterDur <= 0 {
+// Starting another timing on the same value reverses from the current pose.
+// Re-entry uses the quicker-settling entrance curve, even halfway through an exit.
+func animatedPresence(cx *core.Scope, when func() bool, spec presenceMotionSpec, content func(*core.Scope, *core.AnimatedStyle) core.Node) core.Presence {
+	var initial float64
+	if core.Untracked(cx, when) {
+		initial = 1
+	}
+	return core.Presence{
+		When:       when,
+		Reversible: true,
+		Then: func(cx *core.Scope) core.Node {
+			progress := core.NewAnimatedValue(cx, initial)
+			enter := func() {
+				if spec.enterDur <= 0 || cx.Env().ReduceMotion() {
 					progress.Set(1)
 					return
 				}
-				if !wasMounted {
-					progress.Set(0)
-				}
-				run = cx.StartAnimation(core.Timing(progress, 1, core.TimingConfig{
+				cx.StartAnimation(core.Timing(progress, 1, core.TimingConfig{
 					Duration: spec.enterDur,
 					Easing:   core.BezierEasing(snappyCurve),
 				}), nil)
-				return
 			}
-			showing.Set(false)
-			if !mounted.GetUntracked() {
-				return
+			if initial == 0 {
+				enter()
 			}
-			if run != nil {
-				run.Stop()
-				run = nil
-			}
-			if reduce || spec.exitDur <= 0 {
-				progress.Set(0)
-				mounted.Set(false)
-				return
-			}
-			run = cx.StartAnimation(core.Timing(progress, 0, core.TimingConfig{
-				Duration: spec.exitDur,
-				Easing:   core.BezierEasing(core.EaseOut),
-			}), func(finished bool) {
-				if finished && !showing.GetUntracked() {
-					mounted.Set(false)
+			initial = 0
+			cx.OnReturn(enter)
+			cx.OnExit(func(done func()) {
+				if spec.exitDur <= 0 || cx.Env().ReduceMotion() {
+					progress.Set(0)
+					done()
+					return
 				}
+				cx.StartAnimation(core.Timing(progress, 0, core.TimingConfig{
+					Duration: spec.exitDur,
+					Easing:   core.BezierEasing(core.EaseOut),
+				}), func(finished bool) {
+					if finished {
+						done()
+					}
+				})
 			})
-		})
-	})
-
-	return mountedMotion{
-		mounted: mounted,
-		showing: showing,
-		style:   style,
+			return content(cx, spec.style(progress))
+		},
 	}
 }
 
-func toastMountedMotion() mountedMotionSpec {
-	return mountedMotionSpec{
+func toastMotion() presenceMotionSpec {
+	return presenceMotionSpec{
 		enterDur:   motionNormal,
 		exitDur:    motionQuick,
 		enterY:     8,
@@ -335,8 +298,8 @@ func toastMountedMotion() mountedMotionSpec {
 	}
 }
 
-func floatingPillMountedMotion() mountedMotionSpec {
-	return mountedMotionSpec{
+func floatingPillMotion() presenceMotionSpec {
+	return presenceMotionSpec{
 		enterDur:   motionQuick,
 		exitDur:    motionPopover,
 		enterY:     6,
@@ -344,8 +307,8 @@ func floatingPillMountedMotion() mountedMotionSpec {
 	}
 }
 
-func typingStripMountedMotion() mountedMotionSpec {
-	return mountedMotionSpec{
+func typingStripMotion() presenceMotionSpec {
+	return presenceMotionSpec{
 		enterDur: motionQuick,
 		exitDur:  motionPopover,
 	}

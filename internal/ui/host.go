@@ -569,8 +569,8 @@ func (a *App) toastWithLimit(msg string, limit matrix.UserLimit) {
 		a.toastLimit.Set(limit)
 		a.toastText.Set(msg)
 		a.toastTimer.After(duration, func() {
-			a.toastLimit.Set(matrix.UserLimit{})
 			a.toastText.Set("")
+			a.toastLimit.Set(matrix.UserLimit{})
 		})
 	})
 }

@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -72,59 +73,138 @@ func TestMotionTransitionsExplicitProperties(t *testing.T) {
 	}
 }
 
-func TestMountedMotionSpecsAndMidExitReentry(t *testing.T) {
+func TestAnimatedPresenceReversesInPlace(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		spec mountedMotionSpec
+		spec presenceMotionSpec
+		want presenceMotionSpec
 	}{
-		{"toast", toastMountedMotion()},
-		{"floating-pill", floatingPillMountedMotion()},
-		{"typing-strip", typingStripMountedMotion()},
+		{"toast", toastMotion(), presenceMotionSpec{enterDur: motionNormal, exitDur: motionQuick, enterY: 8, enterScale: 0.96}},
+		{"floating-pill", floatingPillMotion(), presenceMotionSpec{enterDur: motionQuick, exitDur: motionPopover, enterY: 6, enterScale: 0.94}},
+		{"typing-strip", typingStripMotion(), presenceMotionSpec{enterDur: motionQuick, exitDur: motionPopover}},
 	} {
-		if tc.spec.enterDur <= 0 || tc.spec.exitDur <= 0 {
-			t.Errorf("%s: durations = (%v, %v), want > 0", tc.name, tc.spec.enterDur, tc.spec.exitDur)
-		}
-		if tc.spec.exitDur > tc.spec.enterDur {
-			t.Errorf("%s: exit duration %v exceeds enter duration %v", tc.name, tc.spec.exitDur, tc.spec.enterDur)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.spec != tc.want {
+				t.Fatalf("motion = %+v, want %+v", tc.spec, tc.want)
+			}
+			var show *core.Signal[bool]
+			var progressID uint32
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				show = core.NewSignal(cx, true)
+				return animatedPresence(cx, show.Get, tc.spec, func(cx *core.Scope, animated *core.AnimatedStyle) core.Node {
+					progressID = animated.Opacity.AnimatedNodeID()
+					return core.View{
+						TestID:    "slot",
+						InertFunc: func() bool { return !cx.Present() },
+						Style:     core.Style{Width: core.Pt(40), Height: core.Pt(20), Animated: animated},
+					}
+				})
+			}, nsgotest.Size(300, 200), nsgotest.ManualFrames())
+			setShown := func(shown bool) {
+				app.Post(func() { show.Set(shown) })
+				app.Advance(0)
+			}
+			progress := func() float64 { return app.AnimatedValue(progressID) }
+			initialID := app.FindMounted("id:slot").ID
+			if got := progress(); got != 1 {
+				t.Fatalf("initially visible progress = %v, want 1", got)
+			}
+
+			setShown(false)
+			if !app.FindMounted("id:slot").Props.Disabled {
+				t.Fatal("slot took input on the first exit frame")
+			}
+			app.Advance(tc.spec.exitDur / 2)
+			mid := progress()
+			if mid <= 0 || mid >= 1 {
+				t.Fatalf("mid-exit progress = %v", mid)
+			}
+			setShown(true)
+			if slot := app.FindMounted("id:slot"); slot.ID != initialID || slot.Props.Disabled {
+				t.Fatalf("return replaced or disabled the slot: id=%v, disabled=%v", slot.ID, slot.Props.Disabled)
+			}
+			if got := progress(); math.Abs(got-mid) > 0.001 {
+				t.Fatalf("return jumped from %v to %v", mid, got)
+			}
+			app.Advance(tc.spec.enterDur / 2)
+			if got := progress(); got <= mid || got >= 1 {
+				t.Fatalf("return progress = %v, want between %v and 1", got, mid)
+			}
+			app.Advance(tc.spec.enterDur)
+			if got := progress(); got != 1 || app.FindMounted("id:slot").ID != initialID {
+				t.Fatalf("slot did not survive its old exit at full opacity: %v", got)
+			}
+
+			setShown(false)
+			app.Advance(tc.spec.exitDur + 20*time.Millisecond)
+			if len(app.QueryMounted("id:slot")) != 0 {
+				t.Fatal("slot remained mounted after exit")
+			}
+			setShown(true)
+			if got := progress(); got != 0 {
+				t.Fatalf("new entrance started at %v, want 0", got)
+			}
+			app.Advance(tc.spec.enterDur / 2)
+			if got := progress(); got <= 0.5 || got >= 1 {
+				t.Fatalf("expected a fast start, mid-entrance progress = %v", got)
+			}
+		})
 	}
-	if got := typingStripMountedMotion().enterY; got != 0 {
-		t.Fatalf("typing strip enterY = %v, want 0 so bottom edge stays flush with composer", got)
+}
+
+func TestAnimatedPresenceInstant(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		spec   presenceMotionSpec
+		reduce bool
+	}{
+		{"reduced-motion", toastMotion(), true},
+		{"zero-duration", presenceMotionSpec{}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var show *core.Signal[bool]
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				show = core.NewSignal(cx, false)
+				return animatedPresence(cx, show.Get, tc.spec, func(_ *core.Scope, animated *core.AnimatedStyle) core.Node {
+					return core.View{TestID: "slot", Style: core.Style{Width: core.Pt(40), Height: core.Pt(20), Animated: animated}}
+				})
+			}, nsgotest.Size(300, 200), nsgotest.ManualFrames(), nsgotest.Environment(core.Environment{ReduceMotion: tc.reduce}))
+			app.Post(func() { show.Set(true) })
+			app.Advance(0)
+			if got := app.Animated("id:slot").Opacity; got != 1 {
+				t.Fatalf("instant entrance opacity = %v, want 1", got)
+			}
+			app.Post(func() { show.Set(false) })
+			app.Advance(0)
+			if len(app.QueryMounted("id:slot")) != 0 {
+				t.Fatal("instant exit left the slot mounted")
+			}
+		})
+	}
+}
+
+func TestToastRetainsInertActionUntilReturn(t *testing.T) {
+	a, app := startFeedbackApp(t)
+	limit := matrix.UserLimit{InfoURI: "https://example.org/quota", CanUpgrade: true}
+	a.toastWithLimit("Limit reached", limit)
+	app.Advance(motionNormal + 20*time.Millisecond)
+	app.Find("text:Upgrade")
+
+	app.Post(func() {
+		a.toastText.Set("")
+		a.toastLimit.Set(matrix.UserLimit{})
+	})
+	app.Advance(motionQuick / 2)
+	app.FindMounted("text:Limit reached")
+	if !app.FindMounted("text:Upgrade").Props.Disabled {
+		t.Fatal("toast action still active during exit")
 	}
 
-	var show *core.Signal[bool]
-	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		show = core.NewSignal(cx, false)
-		m := newMountedMotion(cx, show.Get, floatingPillMountedMotion())
-		return core.Show{
-			When: m.mounted.Get,
-			Then: func(*core.Scope) core.Node {
-				return core.View{TestID: "slot", Style: core.Style{Width: core.Pt(40), Height: core.Pt(20), Animated: m.style}}
-			},
-		}
-	}, nsgotest.Size(300, 200))
-
-	app.Post(func() { show.Set(true) })
-	app.Advance(motionQuick)
-	if got := len(app.Query("id:slot")); got != 1 {
-		t.Fatalf("mounted slots = %d, want 1", got)
-	}
-
-	// Hide and immediately re-show mid-exit: must reuse the single slot and
-	// stay mounted after the original exit duration elapses.
-	app.Post(func() { show.Set(false) })
-	app.Advance(motionPopover / 2)
-	app.Post(func() { show.Set(true) })
-	app.Advance(motionPopover + motionQuick)
-	if got := len(app.Query("id:slot")); got != 1 {
-		t.Fatalf("mounted slots after mid-exit re-entry = %d, want 1", got)
-	}
-
-	// Hiding cleanly unmounts once exitDur completes.
-	app.Post(func() { show.Set(false) })
-	app.Advance(motionPopover + 20*time.Millisecond)
-	if got := len(app.Query("id:slot")); got != 0 {
-		t.Fatalf("mounted slots after exit = %d, want 0", got)
+	a.toastWithLimit("Try again", limit)
+	app.Advance(0)
+	app.FindMounted("text:Try again")
+	if app.FindMounted("text:Upgrade").Props.Disabled {
+		t.Fatal("toast action still inert after return")
 	}
 }
 
@@ -198,61 +278,40 @@ func TestMotionLayoutAndSpringPresets(t *testing.T) {
 	}
 }
 
-func TestRetainedMountHoldsOnCloseCancelsOnReopenAndRespectsReducedMotion(t *testing.T) {
+func TestRetainedPresenceCancelsPendingExit(t *testing.T) {
 	var open *core.Signal[bool]
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		open = core.NewSignal(cx, true)
-		mounted := newRetainedMount(cx, open.Get, motionPane)
-		return core.Show{
-			When: mounted.Get,
-			Then: func(*core.Scope) core.Node {
-				return core.View{TestID: "retained", Style: core.Style{Width: core.Pt(40), Height: core.Pt(40)}}
-			},
-		}
-	}, nsgotest.Size(200, 200))
-
-	if len(app.QueryMounted("id:retained")) != 1 {
-		t.Fatal("expected retained view to start mounted")
+		return retainedPresence(open.Get, pictureFadeDuration, func(*core.Scope) core.Node {
+			return core.View{TestID: "retained", Style: core.Style{Width: core.Pt(40), Height: core.Pt(40)}}
+		})
+	}, nsgotest.Size(200, 200), nsgotest.ManualFrames())
+	setOpen := func(value bool) {
+		app.Post(func() { open.Set(value) })
+		app.Advance(0)
 	}
-
-	// Closing holds content during the close transition, then unmounts.
-	app.Post(func() { open.Set(false) })
-	app.Advance(motionPane / 2)
-	if len(app.QueryMounted("id:retained")) != 1 {
-		t.Fatal("expected retained view to stay mounted mid-close")
+	initialID := app.FindMounted("id:retained").ID
+	setOpen(false)
+	app.Advance(pictureFadeDuration / 2)
+	if app.FindMounted("id:retained").ID != initialID {
+		t.Fatal("closing replaced the retained view")
 	}
-
-	// Re-opening mid-close cancels the pending unmount.
-	app.Post(func() { open.Set(true) })
-	app.Advance(motionPane + 20*time.Millisecond)
-	if len(app.QueryMounted("id:retained")) != 1 {
-		t.Fatal("re-opening mid-close must cancel pending unmount")
+	setOpen(true)
+	app.Advance(pictureFadeDuration)
+	if app.FindMounted("id:retained").ID != initialID {
+		t.Fatal("reopening lost the retained view")
 	}
-
-	// Closing to completion unmounts cleanly.
-	app.Post(func() { open.Set(false) })
-	app.Advance(motionPane + 20*time.Millisecond)
+	setOpen(false)
+	app.Advance(pictureFadeDuration)
 	if len(app.QueryMounted("id:retained")) != 0 {
-		t.Fatal("expected retained view to unmount after hold duration")
+		t.Fatal("retained view remained mounted after the hold")
 	}
-
-	// Under ReduceMotion, closing unmounts immediately.
-	var openRM *core.Signal[bool]
-	appRM := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		openRM = core.NewSignal(cx, true)
-		mounted := newRetainedMount(cx, openRM.Get, motionPane)
-		return core.Show{
-			When: mounted.Get,
-			Then: func(*core.Scope) core.Node {
-				return core.View{TestID: "retained-rm", Style: core.Style{Width: core.Pt(40), Height: core.Pt(40)}}
-			},
-		}
-	}, nsgotest.Size(200, 200), nsgotest.Environment(core.Environment{OS: core.OSLinux, Locale: "en-US", ReduceMotion: true}))
-
-	appRM.Post(func() { openRM.Set(false) })
-	appRM.Advance(0)
-	if len(appRM.QueryMounted("id:retained-rm")) != 0 {
-		t.Fatal("expected ReduceMotion to unmount retained view immediately")
+	app.SetEnvironment(core.Environment{OS: core.OSLinux, Locale: "en-US", ReduceMotion: true})
+	setOpen(true)
+	app.FindMounted("id:retained")
+	setOpen(false)
+	if len(app.QueryMounted("id:retained")) != 0 {
+		t.Fatal("reduced motion did not unmount the retained view immediately")
 	}
 }
 
@@ -273,8 +332,8 @@ func TestRightSidebarRetainsContentAndAnimatesConversationOnClose(t *testing.T) 
 
 	app.Post(func() { a.rightPane.Set("") })
 	app.Advance(motionPane / 2)
-	if len(app.QueryMounted("id:right-sidebar")) != 1 {
-		t.Fatal("expected right-sidebar content to stay mounted mid-close")
+	if !app.FindMounted("id:right-sidebar").Props.Disabled {
+		t.Fatal("right-sidebar content must be inert while closing")
 	}
 	midTimeline := app.Find("id:chat-timeline-scroll")
 	if midTimeline.ShownFrame.Size.Width <= openTimelineW || midTimeline.ShownFrame.Size.Width >= midTimeline.Frame.Size.Width {

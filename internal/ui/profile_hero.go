@@ -429,11 +429,10 @@ func (a *App) profileBannerImage(cx *core.Scope, banner func() id.ContentURIStri
 	}, nil)
 	// Keep the logo wall mounted underneath while an async banner fades in so
 	// switching from placeholder to photo never flashes the bare Card fill.
-	wallMounted := newRetainedMount(cx, func() bool { return !img.Shown() }, pictureFadeDuration)
 	return core.View{
 		Style: fill,
 		Children: []core.Node{
-			core.Show{When: wallMounted.Get, Then: wall},
+			retainedPresence(func() bool { return !img.Shown() }, pictureFadeDuration, wall),
 			img.View(mediaViewSpec{
 				Fit:   core.Cover,
 				Style: pos,
