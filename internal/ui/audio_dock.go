@@ -62,15 +62,16 @@ func (a *App) dockLayoutGuard() dockLayoutGuard {
 	return dockLayoutGuard{single: a.isSinglePane(), pane: pane}
 }
 
-// audioBar is the audio dock in leftShell, above the Call Dock.
-func (a *App) audioBar(cx *core.Scope) core.Node {
+// audioBar is the audio dock in leftShell, above the Call Dock. Showing or
+// hiding it animates the layout within layoutScope.
+func (a *App) audioBar(cx *core.Scope, layoutScope *core.Ref) core.Node {
 	visible := func() bool {
 		if a.isSinglePane() && a.activePane.Get() == paneChat {
 			return false
 		}
 		return a.audioDockVisible()
 	}
-	animateLayoutOnToggle(cx, visible, a.dockLayoutGuard, motionSurfaceLayoutAnim)
+	animateLayoutOnToggle(cx, layoutScope, visible, a.dockLayoutGuard, motionSurfaceLayoutAnim)
 	return core.Show{
 		When: visible,
 		Then: func(cx *core.Scope) core.Node {
@@ -84,11 +85,12 @@ func (a *App) audioBar(cx *core.Scope) core.Node {
 }
 
 // compactChatAudioBar is the audio dock under the chat header on phones.
-func (a *App) compactChatAudioBar(cx *core.Scope) core.Node {
+// Showing or hiding it animates the layout within layoutScope.
+func (a *App) compactChatAudioBar(cx *core.Scope, layoutScope *core.Ref) core.Node {
 	visible := func() bool {
 		return a.isSinglePane() && a.activePane.Get() == paneChat && a.audioDockVisible()
 	}
-	animateLayoutOnToggle(cx, visible, a.dockLayoutGuard, motionSurfaceLayoutAnim)
+	animateLayoutOnToggle(cx, layoutScope, visible, a.dockLayoutGuard, motionSurfaceLayoutAnim)
 	return core.Show{
 		When: visible,
 		Then: func(cx *core.Scope) core.Node { return a.compactAudioStrip(cx, core.Edges{Bottom: 1}) },

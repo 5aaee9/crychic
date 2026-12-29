@@ -27,8 +27,9 @@ func primaryDockStream(st state.ActiveCall) (state.CallStream, bool) {
 // callBar is the Call Dock in leftShell. On desktop/medium windows it stays
 // hidden while the room's call stage is open so there is only one control bar
 // on screen at a time; it appears when viewing another room, when the stage is
-// collapsed, or when a call fails.
-func (a *App) callBar(cx *core.Scope) core.Node {
+// collapsed, or when a call fails. Showing or hiding it animates the layout
+// within layoutScope.
+func (a *App) callBar(cx *core.Scope, layoutScope *core.Ref) core.Node {
 	failed := func() bool { return a.activeCall.Get().Phase == state.CallFailed }
 	visible := func() bool {
 		st := a.activeCall.Get()
@@ -43,7 +44,7 @@ func (a *App) callBar(cx *core.Scope) core.Node {
 		}
 		return true
 	}
-	animateLayoutOnToggle(cx, visible, a.dockLayoutGuard, motionSurfaceLayoutAnim)
+	animateLayoutOnToggle(cx, layoutScope, visible, a.dockLayoutGuard, motionSurfaceLayoutAnim)
 	return core.Show{
 		When: visible,
 		Then: func(cx *core.Scope) core.Node {
@@ -58,7 +59,8 @@ func (a *App) callBar(cx *core.Scope) core.Node {
 
 // compactChatCallBar renders the compact call strip inside chatPane when
 // browsing another room or when the active room's call stage is collapsed.
-func (a *App) compactChatCallBar(cx *core.Scope) core.Node {
+// Showing or hiding it animates the layout within layoutScope.
+func (a *App) compactChatCallBar(cx *core.Scope, layoutScope *core.Ref) core.Node {
 	failed := func() bool { return a.activeCall.Get().Phase == state.CallFailed }
 	visible := func() bool {
 		if !a.isSinglePane() || a.activePane.Get() != paneChat {
@@ -70,7 +72,7 @@ func (a *App) compactChatCallBar(cx *core.Scope) core.Node {
 		}
 		return !a.callStageVisible(a.selectedRoom.Get())
 	}
-	animateLayoutOnToggle(cx, visible, a.dockLayoutGuard, motionSurfaceLayoutAnim)
+	animateLayoutOnToggle(cx, layoutScope, visible, a.dockLayoutGuard, motionSurfaceLayoutAnim)
 	return core.Show{
 		When: visible,
 		Then: func(cx *core.Scope) core.Node { return a.compactCallStrip(cx, failed) },

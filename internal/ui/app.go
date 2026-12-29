@@ -1626,8 +1626,10 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 	// status bar, a display cutout and the home indicator. Each keeps its own
 	// content clear of them.
 	leftShell := func(cx *core.Scope, fullWidth bool) core.Node {
-		animateLayoutOnToggle(cx, a.isSpaceRailCollapsed, func() struct{} { return struct{}{} }, motionPaneLayoutAnim)
+		leftShellRef := new(core.Ref)
+		animateLayoutOnToggle(cx, leftShellRef, a.isSpaceRailCollapsed, func() struct{} { return struct{}{} }, motionPaneLayoutAnim)
 		return core.View{
+			Ref: leftShellRef,
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				st := core.Style{
@@ -1694,10 +1696,10 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 							PaddingEnv: core.EnvEdges{Left: core.EnvSafeArea, Right: a.leftPaneRight()},
 						}
 					},
-					Children: []core.Node{a.audioBar(cx), a.callBar(cx)},
+					Children: []core.Node{a.audioBar(cx, leftShellRef), a.callBar(cx, leftShellRef)},
 				},
 				a.userBar(cx),
-				a.userDeckPanel(cx),
+				a.userDeckPanel(cx, leftShellRef),
 			},
 		}
 	}
@@ -1803,7 +1805,8 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				invite  id.RoomID
 				allowed bool
 			}
-			animateLayoutOnToggle(cx, rightOpen, func() rightSidebarGuard {
+			rightSplitRef := new(core.Ref)
+			animateLayoutOnToggle(cx, rightSplitRef, rightOpen, func() rightSidebarGuard {
 				var rid, inv id.RoomID
 				if a.selectedRoom != nil {
 					rid = a.selectedRoom.Get()
@@ -1828,51 +1831,59 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					leftShell(cx, false),
 					leftHandle,
-					conversation(core.EnvEdges{Top: core.EnvSafeArea, Bottom: core.EnvSafeArea}),
-					core.Show{
-						When: rightOpen,
-						Then: func(cx *core.Scope) core.Node {
-							return rightHandle
-						},
-					},
+					// leftShell stays outside, so toggling the right sidebar never
+					// animates it.
 					core.View{
-						StyleFunc: func() core.Style {
-							open := rightOpen()
-							w := core.Points(0)
-							tx := uiPt(core.Points(24))
-							op := core.Alpha(0)
-							pe := core.PointerEventsNone
-							if open {
-								w = a.clampedRightSidebarWidth()
-								tx = 0
-								op = core.Alpha(1)
-								pe = core.PointerEventsAuto
-							}
-							var tr core.Transition
-							if !rightResizing.Get() {
-								tr = core.Transition{
-									Duration:   motionPane,
-									Easing:     snappyCurve,
-									Properties: core.TransitionLayout | core.TransitionOpacity | core.TransitionTransform,
-								}
-							}
-							return core.Style{
-								// Closed, it still keeps the conversation
-								// clear of a display cutout.
-								Width:         core.Pt(w + core.Insets(cx).Right),
-								FlexShrink:    core.NoShrink,
-								Height:        core.Pct(100),
-								Overflow:      core.Hidden,
-								Opacity:       op,
-								PointerEvents: pe,
-								Transform:     core.Transform{TranslateX: tx},
-								Transition:    tr,
-							}
-						},
+						Ref:   rightSplitRef,
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row},
 						Children: []core.Node{
-							retainedPresence(rightOpen, motionPane, func(cx *core.Scope) core.Node {
-								return a.rightSidebar(cx, lastRightPane)
-							}),
+							conversation(core.EnvEdges{Top: core.EnvSafeArea, Bottom: core.EnvSafeArea}),
+							core.Show{
+								When: rightOpen,
+								Then: func(cx *core.Scope) core.Node {
+									return rightHandle
+								},
+							},
+							core.View{
+								StyleFunc: func() core.Style {
+									open := rightOpen()
+									w := core.Points(0)
+									tx := uiPt(core.Points(24))
+									op := core.Alpha(0)
+									pe := core.PointerEventsNone
+									if open {
+										w = a.clampedRightSidebarWidth()
+										tx = 0
+										op = core.Alpha(1)
+										pe = core.PointerEventsAuto
+									}
+									var tr core.Transition
+									if !rightResizing.Get() {
+										tr = core.Transition{
+											Duration:   motionPane,
+											Easing:     snappyCurve,
+											Properties: core.TransitionLayout | core.TransitionOpacity | core.TransitionTransform,
+										}
+									}
+									return core.Style{
+										// Closed, it still keeps the conversation
+										// clear of a display cutout.
+										Width:         core.Pt(w + core.Insets(cx).Right),
+										FlexShrink:    core.NoShrink,
+										Height:        core.Pct(100),
+										Overflow:      core.Hidden,
+										Opacity:       op,
+										PointerEvents: pe,
+										Transform:     core.Transform{TranslateX: tx},
+										Transition:    tr,
+									}
+								},
+								Children: []core.Node{
+									retainedPresence(rightOpen, motionPane, func(cx *core.Scope) core.Node {
+										return a.rightSidebar(cx, lastRightPane)
+									}),
+								},
+							},
 						},
 					},
 				},

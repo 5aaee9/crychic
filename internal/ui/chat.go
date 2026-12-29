@@ -250,7 +250,9 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		}
 	})
 
+	chatPaneRef := new(core.Ref)
 	return core.View{
+		Ref: chatPaneRef,
 		StyleFunc: func() core.Style {
 			return core.Style{
 				FlexGrow:   1,
@@ -261,8 +263,8 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			a.chatHeaderBar(cx, currentRoom, enter),
-			a.compactChatCallBar(cx),
-			a.compactChatAudioBar(cx),
+			a.compactChatCallBar(cx, chatPaneRef),
+			a.compactChatAudioBar(cx, chatPaneRef),
 			a.roomCallStage(cx),
 			a.callStageResizeHandle(cx),
 			// Keep chat timeline and composer mounted while the call stage is

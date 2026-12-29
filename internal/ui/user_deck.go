@@ -459,8 +459,8 @@ func (a *App) userDeckScrim(cx *core.Scope) core.Node {
 }
 
 // userDeckPanel is the mobile-mode bottom deck that expands underneath userBar,
-// pushing userBar and the room list upward smoothly.
-func (a *App) userDeckPanel(cx *core.Scope) core.Node {
+// pushing userBar and the room list upward smoothly within layoutScope.
+func (a *App) userDeckPanel(cx *core.Scope, layoutScope *core.Ref) core.Node {
 	activeMode := func() userDeckMode {
 		if !a.usesUserDeck() {
 			return userDeckClosed
@@ -488,11 +488,11 @@ func (a *App) userDeckPanel(cx *core.Scope) core.Node {
 			if open {
 				shownMode.Set(next)
 				if prevUses && !prevOpen && !cx.Env().ReduceMotion() {
-					cx.AnimateLayout(motionPaneLayoutAnim())
+					animateLayoutIn(cx, layoutScope, motionPaneLayoutAnim())
 				}
 			} else {
 				if prevUses && prevOpen && !cx.Env().ReduceMotion() {
-					cx.AnimateLayout(motionPaneLayoutAnim())
+					animateLayoutIn(cx, layoutScope, motionPaneLayoutAnim())
 					closeTimer.After(motionPane, func() {
 						if !a.isUserDeckOpen() {
 							shownMode.Set(userDeckClosed)

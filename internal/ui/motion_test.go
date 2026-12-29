@@ -415,6 +415,57 @@ func TestSpaceRailCollapseAnimatesRoomSidebarAndIndicatorGlides(t *testing.T) {
 	}
 }
 
+func TestPaneToggleAnimationsStayInTheirPane(t *testing.T) {
+	const timeline, roomList = "id:chat-timeline-scroll", "id:room-sidebar-list"
+	for _, tc := range []struct {
+		name     string
+		toggle   func(*App)
+		animated string
+		still    string
+	}{
+		// Each toggle also resizes the other pane, which must snap.
+		{"right sidebar", func(a *App) {
+			a.rightPane.Set("")
+			a.leftRoomWidth.Set(defaultLeftRoomWidth + 40)
+		}, timeline, roomList},
+		{"space rail", func(a *App) {
+			a.toggleSpaceRailCollapsed()
+			a.rightSidebarWidth.Set(defaultRightSidebarW + 40)
+		}, roomList, timeline},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rid := id.RoomID("!pane-scope:example.org")
+			st := loggedInStoreForI18nTest()
+			st.WithLock(func(s *state.Store) {
+				s.Rooms[rid] = &state.Room{ID: rid, Name: "General"}
+			})
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+			a.SetInitialRoom(rid)
+			app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 760), nsgotest.ManualFrames())
+			app.Advance(time.Second)
+			app.Post(func() { a.rightPane.Set("members") })
+			app.Advance(time.Second)
+			animatedW := app.Find(tc.animated).Frame.Size.Width
+			stillW := app.Find(tc.still).Frame.Size.Width
+
+			app.Post(func() { tc.toggle(a) })
+			app.Advance(motionPane / 2)
+
+			animated := app.Find(tc.animated)
+			if shown := animated.ShownFrame.Size.Width; shown <= animatedW || shown >= animated.Frame.Size.Width {
+				t.Fatalf("%s width did not animate: before=%v shown=%v final=%v", tc.animated, animatedW, shown, animated.Frame.Size.Width)
+			}
+			still := app.Find(tc.still)
+			if still.Frame.Size.Width == stillW {
+				t.Fatalf("%s width did not change: %v", tc.still, stillW)
+			}
+			if still.ShownFrame != still.Frame {
+				t.Fatalf("animation leaked to %s: shown=%v frame=%v", tc.still, still.ShownFrame, still.Frame)
+			}
+		})
+	}
+}
+
 func TestToggleGroupThumbMatchIDAndMobileHaptic(t *testing.T) {
 	st := loggedInStoreForI18nTest()
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
