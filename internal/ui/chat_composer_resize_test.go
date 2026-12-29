@@ -592,11 +592,33 @@ func TestReplyKeyboardKeepsOccludedMessageVisible(t *testing.T) {
 	}
 }
 
+func TestEditKeyboardRestoresHistory(t *testing.T) {
+	a, app, msgs, env := newMobileReplyResizeApp(t)
+	target := msgs[len(msgs)/2]
+	index := a.chatView.modelSig.GetUntracked().IndexByEventID(target.EventID)
+	a.chatView.ScrollToIndexAt(index, 0.7, 0, false, false)
+	app.Settle()
+	y0, _, height := a.chatView.Metrics()
+
+	a.composer.editing.Set(&state.EditRef{EventID: target.EventID, RoomID: target.RoomID, OrigBody: target.Body})
+	env.KeyboardHeight = 350
+	app.SetEnvironment(env)
+	y1, _, reduced := a.chatView.Metrics()
+	if top, bottom, ok := rowScreenSpan(a, target.EventID); !ok || top < 0 || math.Abs(float64(bottom-(reduced-uiPt(8)))) > 0.01 || y1 <= y0 {
+		t.Fatalf("edit target span=[%v,%v] viewport=%v scrollY=%v -> %v", top, bottom, reduced, y0, y1)
+	}
+
+	a.composer.editing.Set(nil)
+	env.KeyboardHeight = 0
+	app.SetEnvironment(env)
+	if y2, _, restored := a.chatView.Metrics(); math.Abs(float64(y2-y0)) > 0.01 || math.Abs(float64(restored-height)) > 0.01 || a.chatView.IsFollowingBottom() {
+		t.Fatalf("closing edit changed reading position: scrollY=%v -> %v viewport=%v -> %v", y0, y2, height, restored)
+	}
+}
+
 func TestReplyKeyboardRaisesLastMessageAtBottom(t *testing.T) {
 	a, app, msgs, env := newMobileReplyResizeApp(t)
-	// Use a phone-height viewport where opening the keyboard shrinks the list
-	// viewport past core.List's overscan and recycles the last row before
-	// OnLayout computes the reply nudge.
+	// Opening the keyboard here shrinks the viewport past the list's overscan.
 	app.Resize(390, 740)
 	app.Settle()
 	last := msgs[len(msgs)-1]
@@ -639,19 +661,11 @@ func TestKeyboardPushesRestoredReadingPosition(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
 		saved state.ReadPosition
-		raise func(app *nsgotest.App, env core.Environment)
+		panel bool
 	}{
-		{"keyboard near the end", nearEnd, func(app *nsgotest.App, env core.Environment) {
-			env.KeyboardHeight = 350
-			app.SetEnvironment(env)
-		}},
-		{"keyboard in the history", inHistory, func(app *nsgotest.App, env core.Environment) {
-			env.KeyboardHeight = 350
-			app.SetEnvironment(env)
-		}},
-		{"emoji panel in the history", inHistory, func(app *nsgotest.App, _ core.Environment) {
-			app.Press("id:composer-emoji-button")
-		}},
+		{"keyboard near the end", nearEnd, false},
+		{"keyboard in the history", inHistory, false},
+		{"emoji panel in the history", inHistory, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, app, _, env := newMobileReplyResizeApp(t, tc.saved)
@@ -663,7 +677,12 @@ func TestKeyboardPushesRestoredReadingPosition(t *testing.T) {
 				t.Fatal("expected the saved reading position to be restored")
 			}
 
-			tc.raise(app, env)
+			if tc.panel {
+				app.Press("id:composer-emoji-button")
+			} else {
+				env.KeyboardHeight = 350
+				app.SetEnvironment(env)
+			}
 			app.Settle()
 			y1, _, vpH1 := a.chatView.Metrics()
 			if vpH1 >= vpH0-200 {
@@ -671,6 +690,17 @@ func TestKeyboardPushesRestoredReadingPosition(t *testing.T) {
 			}
 			if y1+vpH1 != y0+vpH0 {
 				t.Fatalf("rising composer covered %v of the messages above it", y0+vpH0-y1-vpH1)
+			}
+
+			if tc.panel {
+				app.Back()
+			} else {
+				env.KeyboardHeight = 0
+				app.SetEnvironment(env)
+			}
+			app.Settle()
+			if y2, _, vpH2 := a.chatView.Metrics(); y2 != y0 || vpH2 != vpH0 {
+				t.Fatalf("closing composer changed reading position: scrollY=%v -> %v viewport=%v -> %v", y0, y2, vpH0, vpH2)
 			}
 		})
 	}

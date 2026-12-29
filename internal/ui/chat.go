@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"strings"
@@ -279,6 +280,36 @@ func (a *App) chatHistoryEdge(cx *core.Scope, older bool) core.Node {
 	}}
 }
 
+func (a *App) chatTimelineResizePolicy(cx *core.Scope) func() core.ListResizePolicy {
+	var lastTarget id.EventID
+	var inputOpen, openedAtBottom bool
+	return func() core.ListResizePolicy {
+		policy := core.ListResizePolicy{Anchor: core.ListResizeKeepEnd, Within: &a.chatView.columnRef}
+		// An input surface opened at the live end can reveal it again on
+		// dismissal, even if the reader has since scrolled up.
+		open := cx.Env().KeyboardHeight() > 0 || a.hasOpenEmojiPanel()
+		closingFromBottom := inputOpen && !open && openedAtBottom
+		if open && !inputOpen {
+			openedAtBottom = a.chatView.IsFollowingBottom()
+		}
+		inputOpen = open
+
+		// Keep the row through the layout that removes its banner. A row
+		// that needed no shift on opening needs no shift on closing either.
+		event := a.chatComposerTargetEvent()
+		event, lastTarget = cmp.Or(event, lastTarget), event
+		if event != "" {
+			model := a.chatView.modelSig.GetUntracked()
+			if index := model.IndexByEventID(event); index >= 0 {
+				policy.Target = &core.ListResizeTarget{Index: index, Margin: uiPt(8)}
+			}
+		} else if closingFromBottom && !a.chatView.IsFollowingBottom() {
+			policy.Anchor = core.ListResizeAuto
+		}
+		return policy
+	}
+}
+
 func (a *App) chatTimeline(
 	cx *core.Scope,
 	unread func() unreadPresentation,
@@ -398,6 +429,7 @@ func (a *App) chatTimeline(
 								},
 								AnimateFollowEnd:         true,
 								FollowEnd:                func() bool { return a.chatView.ShouldFollowEnd() && !a.hasComposerTarget() },
+								ResizePolicy:             a.chatTimelineResizePolicy(cx),
 								EstimatedSize:            uiPt(56),
 								MaxCells:                 chatSpareCells,
 								LoadMoreAtStartThreshold: float32(chatLoadMoreScreens),

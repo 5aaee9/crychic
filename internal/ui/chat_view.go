@@ -10,9 +10,8 @@ package ui
 //     pinned across incoming messages, resizes, and row measurements.
 //  2. Anchored reading ("free"): everywhere else, core.List's ItemScrollBy
 //     anchoring keeps the visible rows fixed across prepends, edits, and
-//     measurements. When views stacked under the timeline (composer, banners)
-//     grow or shrink while scrolled up, OnLayout applies ScrollBy so what sat
-//     above the composer stays in view.
+//     measurements. ResizePolicy keeps the bottom edge above the composer
+//     stable, or uncovers just the reply/edit target.
 //  3. User motion wins: while dragging or coasting in momentum (motion != 0),
 //     defer store splices until motion settles, then flush in one batch.
 //  4. Persistence across room switches, focus changes, and restarts: anchored
@@ -140,12 +139,10 @@ type chatView struct {
 	motionSeq uint64
 	jumpSeq   uint64
 
-	// Layout survives a room switch. Only the pending composer push is room-local.
+	// Layout survives a room switch.
 	viewportReady bool
 	viewportH     core.Points
 	viewportW     core.Points
-	belowH        core.Points
-	hasBelowH     bool
 
 	onLoadMoreAtStart func(id.RoomID)
 	onLoadMoreAtEnd   func(id.RoomID)
@@ -181,7 +178,6 @@ type chatScrollState struct {
 	scrollY           core.Points
 	contentH          core.Points
 	hasPlatformScroll bool
-	belowPushed       core.Points
 	viewableFirst     int
 	viewableLast      int
 	lastPin           *chatPinTarget
@@ -232,19 +228,12 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 }
 
 func (v *chatView) ResetForAccountSwitch() {
-	v.resetSession("", true)
+	v.ResetForRoom("")
 }
 
 func (v *chatView) ResetForRoom(nextRoomID id.RoomID) {
-	v.resetSession(nextRoomID, false)
-}
-
-func (v *chatView) resetSession(roomID id.RoomID, accountSwitch bool) {
 	v.mu.Lock()
-	v.resetRoomStateLocked(roomID)
-	if accountSwitch {
-		v.belowH, v.hasBelowH = 0, false
-	}
+	v.resetRoomStateLocked(nextRoomID)
 	v.mu.Unlock()
 	v.cancelJumpSlide()
 	v.syncJumpLoading()
@@ -823,103 +812,37 @@ func (v *chatView) OnLoadMoreAtEnd() {
 	fn(rid)
 }
 
-// OnLayout records viewport dimensions, kicks off any deferred restore, and
-// shifts scrolled-up timelines when views stacked under the timeline grow/shrink.
 func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	if b.Size.Height <= 0 {
 		return
 	}
-	below, hasBelow := v.belowTimelineHeight()
-	var targetEvent id.EventID
+	var target id.EventID
 	if v.host != nil {
-		targetEvent = v.host.chatComposerTargetEvent()
+		target = v.host.chatComposerTargetEvent()
 	}
 
 	v.mu.Lock()
-	prevViewportH := v.viewportH
-	v.viewportW = b.Size.Width
-	v.viewportH = b.Size.Height
+	prevHeight := v.viewportH
+	v.viewportW, v.viewportH = b.Size.Width, b.Size.Height
 	v.viewportReady = true
 	vwSig := v.viewportWidth
-	var composerShift core.Points
-	var modeChanged bool
-	if hasBelow {
-		if v.hasBelowH && v.restored && v.motion == 0 {
-			delta := below - v.belowH
-			if math.Abs(float64(delta)) > 0.5 {
-				if delta > 0 && targetEvent != "" {
-					// When replying/editing a target message, only nudge enough to uncover
-					// the target if the growing composer/keyboard would occlude it; leave
-					// unoccluded targets untouched. Use ListItemRange rather than mounted
-					// cell Bounds so a large keyboard shrink that recycles the bottom row
-					// still knows its exact content geometry.
-					if v.model != nil {
-						if idx := v.model.IndexByEventID(targetEvent); idx >= 0 {
-							if start, size, ok := v.ref.ListItemRange(idx); ok && size > 0 {
-								rowTop := start - v.scrollY
-								rowBottom := start + size - v.scrollY
-								newBottom := b.Size.Height
-								nudge := core.Points(0)
-								if rowBottom > newBottom {
-									pad := min(uiPt(8), max(core.Points(0), b.Size.Height-size))
-									nudge = (rowBottom + pad) - newBottom
-									if rowTop > 0 && nudge > rowTop {
-										nudge = rowTop
-									}
-									if nudge < 0 {
-										nudge = 0
-									}
-								}
-								if v.contentH > 0 {
-									if maxNudge := max(core.Points(0), v.contentH-b.Size.Height-v.scrollY); nudge > maxNudge {
-										nudge = maxNudge
-									}
-								}
-								composerShift = nudge
-								v.belowPushed += nudge
-								if v.mode != chatModeFreeScroll {
-									v.mode = chatModeFreeScroll
-									modeChanged = true
-								}
-							}
-						}
-					}
-				} else if !v.isFollowBottomLocked() {
-					if delta > 0 {
-						composerShift = delta
-						v.belowPushed += delta
-					} else if v.belowPushed > 0 {
-						undo := min(v.belowPushed, -delta)
-						composerShift = -undo
-						v.belowPushed -= undo
-					}
-				}
+	pendingRestore := v.pendingRestore && !v.restored && v.model.Len() > 0
+	gen, rid, model := v.roomGen, v.roomID, v.model
+	wasFollowing := v.isFollowBottomLocked()
+	if v.restored && v.motion == 0 && v.focusedSession == 0 && prevHeight > 0 {
+		switch {
+		case wasFollowing && v.viewportH < prevHeight && target != "" && model.IndexByEventID(target) >= 0:
+			v.mode = chatModeFreeScroll
+		case !wasFollowing && v.viewportH > prevHeight && v.hasPlatformScroll && v.contentH > 0:
+			// Layout already includes the list's resize anchor. The platform's
+			// scroll event still describes the previous viewport.
+			if _, y, ok := v.committedListPosition(); ok && v.contentH-v.viewportH-y <= chatAtBottomThreshold {
+				v.mode = chatModeFollowBottom
+				v.clearJumpBackLocked()
 			}
 		}
-		v.belowH = below
-		v.hasBelowH = true
 	}
-	pendingRestore := v.pendingRestore && !v.restored && v.model.Len() > 0
-	gen := v.roomGen
-	rid := v.roomID
-	model := v.model
-	var reachedBottom bool
-	if !pendingRestore && v.restored && v.hasPlatformScroll && prevViewportH > 0 && b.Size.Height > prevViewportH+0.5 &&
-		v.mode == chatModeFreeScroll && v.focusedSession == 0 && v.motion == 0 && v.contentH > 0 {
-		nextY := v.scrollY + composerShift
-		if nextY < 0 {
-			nextY = 0
-		}
-		if maxY := max(core.Points(0), v.contentH-b.Size.Height); nextY > maxY {
-			nextY = maxY
-		}
-		if v.contentH-b.Size.Height-nextY <= chatAtBottomThreshold {
-			v.mode = chatModeFollowBottom
-			v.belowPushed = 0
-			v.clearJumpBackLocked()
-			reachedBottom = true
-		}
-	}
+	following := v.isFollowBottomLocked()
 	v.mu.Unlock()
 
 	if vwSig != nil && vwSig.GetUntracked() != b.Size.Width {
@@ -929,14 +852,11 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 		v.installAndRestore(cx, gen, rid, model)
 		return
 	}
-	if composerShift != 0 {
-		v.ref.ScrollBy(core.Point{Y: composerShift})
-	}
-	if modeChanged || reachedBottom {
+	if following != wasFollowing {
 		v.syncAwayFromBottom()
-	}
-	if reachedBottom {
-		v.markReadAtBottom(cx, rid)
+		if following {
+			v.markReadAtBottom(cx, rid)
+		}
 	}
 }
 
@@ -954,19 +874,6 @@ func (v *chatView) markReadAtBottom(cx *core.Scope, roomID id.RoomID) {
 	}
 	v.mu.Unlock()
 	v.markRoomReadUpTo(roomID, latest, true)
-}
-
-func (v *chatView) belowTimelineHeight() (core.Points, bool) {
-	col, okCol := v.columnRef.Bounds()
-	box, okBox := v.boxRef.Bounds()
-	if !okCol || !okBox || col.Size.Height <= 0 || box.Size.Height <= 0 {
-		return 0, false
-	}
-	below := (col.Origin.Y + col.Size.Height) - (box.Origin.Y + box.Size.Height)
-	if below < 0 {
-		below = 0
-	}
-	return below, true
 }
 
 func (v *chatView) OnViewableItemsChange(vi core.ViewableItems) {
