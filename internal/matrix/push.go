@@ -5,12 +5,15 @@ package matrix
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"maunium.net/go/mautrix"
@@ -31,6 +34,9 @@ const (
 	pushGatewayPath = "/_matrix/push/v1/notify"
 	// publicPushGateway serves the endpoints whose own server is no gateway.
 	publicPushGateway = "https://matrix.gateway.unifiedpush.org" + pushGatewayPath
+	crychicPushOrigin = "https://push.crychic.moe"
+	crychicWebPush    = crychicPushOrigin + "/webpush/"
+	pushReceiptKey    = "moe.crychic.push_receipt"
 	// maxPushEndpoint is the longest key a pusher may have.
 	maxPushEndpoint = 512
 	// pushGatewayWait is how long an endpoint's server has to tell whether it
@@ -46,39 +52,28 @@ const (
 
 // PushTarget identifies the room and optional event named by a Matrix push payload.
 type PushTarget struct {
-	RoomID  id.RoomID
-	EventID id.EventID
+	RoomID  id.RoomID  `json:"room_id"`
+	EventID id.EventID `json:"event_id"`
 }
 
-// ParsePushMessage extracts the Matrix notification target from a UnifiedPush
-// payload. The second return value is false when message is not a Matrix push
-// notification payload.
-func ParsePushMessage(message []byte) (PushTarget, bool) {
+// ParsePushMessage keeps optional gateway metadata separate from the sync target.
+func ParsePushMessage(message []byte) (PushTarget, string, bool) {
 	var push struct {
-		Notification *struct {
-			RoomID  id.RoomID  `json:"room_id"`
-			EventID id.EventID `json:"event_id"`
-		} `json:"notification"`
+		Notification *PushTarget `json:"notification"`
+		Receipt      any         `json:"moe.crychic.push_receipt"`
 	}
 	if json.Unmarshal(message, &push) != nil || push.Notification == nil {
-		return PushTarget{}, false
+		return PushTarget{}, "", false
 	}
-	return PushTarget{
-		RoomID:  push.Notification.RoomID,
-		EventID: push.Notification.EventID,
-	}, true
+	receipt, _ := push.Receipt.(string)
+	return *push.Notification, receipt, true
 }
 
 // CaughtUpWith reports whether the account needs no wait for a sync after the
 // push message: it has the event the message tells of, or keeps syncing while
 // the message only tells how much is unread. Waiting for nothing would use up
 // the little time a day Android has for push messages of idle devices.
-func (s *Service) CaughtUpWith(ctx context.Context, message []byte) bool {
-	n, ok := ParsePushMessage(message)
-	if !ok {
-		// Not from a homeserver.
-		return true
-	}
+func (s *Service) CaughtUpWith(ctx context.Context, n PushTarget) bool {
 	if n.EventID != "" {
 		if s.client == nil || s.client.DB == nil {
 			return false
@@ -212,7 +207,15 @@ func setPushEndpoint(ctx context.Context, cli *mautrix.Client, prefs *config.Acc
 		}
 	}
 	// On record first, so that what the homeserver takes can be taken back.
-	prefs.Save(func(p *config.AccountPreferences) { p.PushEndpoint = endpoint })
+	p := prefs.Save(func(p *config.AccountPreferences) { p.PushEndpoint = endpoint })
+	return registerPusher(ctx, cli, endpoint, gateway, p.PushReceipt)
+}
+
+func registerPusher(ctx context.Context, cli *mautrix.Client, endpoint, gateway, receipt string) error {
+	data := mautrix.PusherData{"url": gateway, "format": "event_id_only"}
+	if receipt != "" && gateway == crychicPushOrigin+pushGatewayPath && matchesPushReceipt(endpoint, receipt) {
+		data[pushReceiptKey] = receipt
+	}
 	kind := mautrix.PusherKindHTTP
 	return cli.SetPusher(ctx, &mautrix.Pusher{
 		AppID:             pushAppID,
@@ -221,8 +224,49 @@ func setPushEndpoint(ctx context.Context, cli *mautrix.Client, prefs *config.Acc
 		Kind:              &kind,
 		Language:          "en",
 		PushKey:           endpoint,
-		Data:              mautrix.PusherData{"url": gateway, "format": "event_id_only"},
+		Data:              data,
 	})
+}
+
+// Only the gateway can authenticate the MAC. Check the fingerprint locally to
+// discard delayed messages for the previous subscription before updating the HS.
+func matchesPushReceipt(endpoint, receipt string) bool {
+	encoded, ok := strings.CutPrefix(endpoint, crychicWebPush)
+	if !ok || encoded == "" || strings.ContainsAny(encoded, "/?#") {
+		return false
+	}
+	token, err := url.PathUnescape(encoded)
+	if err != nil {
+		return false
+	}
+	digest := sha256.Sum256([]byte(token))
+	mac, ok := strings.CutPrefix(receipt, "v1."+base64.RawURLEncoding.EncodeToString(digest[:])+".")
+	if !ok || len(mac) != base64.RawURLEncoding.EncodedLen(sha256.Size) {
+		return false
+	}
+	_, err = base64.RawURLEncoding.Strict().DecodeString(mac)
+	return err == nil
+}
+
+// AcceptPushReceipt updates the existing pusher once. On failure the gateway
+// will include the receipt again with the next ordinary notification.
+func (s *Service) AcceptPushReceipt(ctx context.Context, receipt string) error {
+	s.pushMu.Lock()
+	defer s.pushMu.Unlock()
+	p := s.prefs.Get()
+	if receipt == p.PushReceipt || !matchesPushReceipt(p.PushEndpoint, receipt) {
+		return nil
+	}
+	if s.client == nil || s.client.Client == nil {
+		return mxerr.ErrClientUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, pushGatewayWait)
+	defer cancel()
+	if err := registerPusher(ctx, s.client.Client, p.PushEndpoint, crychicPushOrigin+pushGatewayPath, receipt); err != nil {
+		return err
+	}
+	s.prefs.Save(func(p *config.AccountPreferences) { p.PushReceipt = receipt })
+	return nil
 }
 
 func dropPushEndpoint(ctx context.Context, cli *mautrix.Client, prefs *config.AccountPrefsStore, endpoint string) error {
@@ -230,7 +274,10 @@ func dropPushEndpoint(ctx context.Context, cli *mautrix.Client, prefs *config.Ac
 	if err := cli.SetPusher(ctx, &mautrix.Pusher{AppID: pushAppID, PushKey: endpoint}); err != nil {
 		return err
 	}
-	prefs.Save(func(p *config.AccountPreferences) { p.PushEndpoint = "" })
+	prefs.Save(func(p *config.AccountPreferences) {
+		p.PushEndpoint = ""
+		p.PushReceipt = ""
+	})
 	return nil
 }
 
@@ -238,6 +285,10 @@ func dropPushEndpoint(ctx context.Context, cli *mautrix.Client, prefs *config.Ac
 // server if that is one, else the public one. It fails if that server does not
 // answer, as the public gateway may then not reach it either.
 func pushGateway(ctx context.Context, hc *http.Client, endpoint *url.URL) (string, error) {
+	// Keep Crychic subscriptions on their issuing gateway even during a discovery outage.
+	if strings.HasPrefix(endpoint.String(), crychicWebPush) {
+		return crychicPushOrigin + pushGatewayPath, nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, pushGatewayWait)
 	defer cancel()
 	own := endpoint.Scheme + "://" + endpoint.Host + pushGatewayPath

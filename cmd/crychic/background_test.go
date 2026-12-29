@@ -316,8 +316,13 @@ func TestPushFastLaneNotifiesWithoutSync(t *testing.T) {
 
 func TestPushMessageOfTheKnownEndsAtOnce(t *testing.T) {
 	app, bg, secrets, dirs := newBackgroundTest(t)
-	server, _ := guestServer(t)
+	guests, _ := guestServer(t)
+	server, told := recordPushers(t, guests)
 	account := signInGuest(t, dirs, secrets, server)
+	const endpoint = "https://push.crychic.moe/webpush/dev1ce%3AAPA91b-x_y"
+	if err := app.DeliverPush(t.Context(), mobile.PushEvent{Kind: mobile.PushRegistered, Instance: account, Endpoint: endpoint}); err != nil {
+		t.Fatal(err)
+	}
 	<-bg.takeOver()
 	accounts, closeAll := openWindowAccounts(t, dirs, secrets)
 	defer closeAll()
@@ -333,10 +338,15 @@ func TestPushMessageOfTheKnownEndsAtOnce(t *testing.T) {
 	defer cancel()
 	unread := mobile.PushEvent{Kind: mobile.PushMessage, Instance: account, Message: []byte(`{"notification":{"counts":{"unread":0}}}`)}
 	junk := mobile.PushEvent{Kind: mobile.PushMessage, Instance: account, Message: []byte("hello")}
-	for _, e := range []mobile.PushEvent{pushMessage(account), unread, junk} {
+	withReceipt := pushMessage(account)
+	withReceipt.Message = []byte(`{"notification":{"room_id":"!band:example.org","event_id":"$missed"},"moe.crychic.push_receipt":"v1.12K1JctgefosNbdHWRbBGKSC1CIKnE2Pj8_5fL65BQE.aIpXvk7OjvY1sN6ehHxUT7WTv8LTe-_6uSrllS9yeWo"}`)
+	for _, e := range []mobile.PushEvent{pushMessage(account), unread, junk, withReceipt, withReceipt} {
 		if err := app.DeliverPush(ctx, e); err != nil {
 			t.Errorf("push message %s: %v", e.Message, err)
 		}
+	}
+	if got := told(); !slices.Equal(got, []string{endpoint, endpoint}) {
+		t.Fatalf("homeserver was told %v, want registration and one update", got)
 	}
 }
 

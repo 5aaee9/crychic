@@ -187,6 +187,7 @@ func accountSettingList() []Setting {
 		entryMapKey("state.sidebar.sections", func(p *accPrefs) *map[string]SpaceSectionPrefs { return &p.SpaceSections }, nil, state),
 		entryMapKey("state.search.public_rooms", func(p *accPrefs) *map[string]RoomSearchOverride { return &p.PublicRoomSearchRooms }, checkRoomSearchOverride, state),
 		stringKey("state.push_endpoint", func(p *accPrefs) *string { return &p.PushEndpoint }, nil, state),
+		stringKey("state.push_receipt", func(p *accPrefs) *string { return &p.PushReceipt }, nil, state),
 		stringKey("state.last_space", func(p *accPrefs) *string { return &p.LastSpace }, nil, state),
 		stringKey("state.directory.last_server", func(p *accPrefs) *string { return &p.LastDirectoryServer }, nil, state),
 		stringKey("state.stickers.last_pack", func(p *accPrefs) *string { return &p.LastStickerPack }, nil, state),

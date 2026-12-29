@@ -124,6 +124,7 @@ type AccountPreferences struct {
 	// PushEndpoint is where the homeserver sends this device's push messages,
 	// kept until it confirms that it stopped.
 	PushEndpoint string `json:"push_endpoint,omitempty"`
+	PushReceipt  string `json:"push_receipt,omitempty"`
 }
 
 func DefaultAccountPreferences() AccountPreferences {

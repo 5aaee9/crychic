@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix"
 
 	"crychic/internal/config"
+	"crychic/internal/hicli"
 )
 
 func TestPushGateway(t *testing.T) {
@@ -164,6 +165,99 @@ func TestPushEndpointMovesAndStops(t *testing.T) {
 		t.Fatalf("stopping: %v", err)
 	}
 	onRecord("")
+}
+
+func TestPushReceiptFollowsSubscription(t *testing.T) {
+	t.Parallel()
+	const endpoint = "https://push.crychic.moe/webpush/dev1ce%3AAPA91b-x_y"
+	const receipt = "v1.12K1JctgefosNbdHWRbBGKSC1CIKnE2Pj8_5fL65BQE.aIpXvk7OjvY1sN6ehHxUT7WTv8LTe-_6uSrllS9yeWo"
+	const key = "moe.crychic.push_receipt"
+	ctx := t.Context()
+	db, err := config.OpenSettingsDB(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	open := func() *config.AccountPrefsStore {
+		t.Helper()
+		prefs, err := config.OpenAccountPrefsStore(ctx, db, "alice", nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return prefs
+	}
+	var sets []mautrix.Pusher
+	refuse := false
+	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/_matrix/client/v3/pushers/set" {
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+		}
+		var pusher mautrix.Pusher
+		if err := json.UnmarshalRead(r.Body, &pusher); err != nil {
+			t.Error(err)
+		}
+		sets = append(sets, pusher)
+		w.Header().Set("Content-Type", "application/json")
+		if refuse {
+			w.WriteHeader(http.StatusForbidden)
+		}
+		_, _ = w.Write([]byte("{}"))
+	}))
+	defer hs.Close()
+	cli, err := mautrix.NewClient(hs.URL, "@alice:example.org", "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Service{client: &hicli.HiClient{Client: cli}, prefs: open()}
+	defer func() { s.prefs.Flush() }()
+	if err := s.SetPushEndpoint(ctx, endpoint); err != nil {
+		t.Fatal(err)
+	}
+	if len(sets) != 1 || sets[0].Data[key] != nil {
+		t.Fatal("expected initial unsigned pusher")
+	}
+	for _, bad := range []string{"bad", receipt[:len(receipt)-1], receipt + "x", "v2" + receipt[2:]} {
+		if err := s.AcceptPushReceipt(ctx, bad); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(sets) != 1 || matchesPushReceipt(strings.Replace(endpoint, "push.crychic.moe", "other.example.org", 1), receipt) {
+		t.Fatal("accepted malformed or foreign receipt")
+	}
+	refuse = true
+	if err := s.AcceptPushReceipt(ctx, receipt); err == nil || s.prefs.Get().PushReceipt != "" {
+		t.Fatal("stored a receipt the homeserver refused")
+	}
+	refuse = false
+	if err := s.AcceptPushReceipt(ctx, receipt); err != nil {
+		t.Fatal(err)
+	}
+	s.prefs.Flush()
+	s.prefs = open()
+	if s.prefs.Get().PushReceipt != receipt {
+		t.Fatal("receipt missing after reopening settings")
+	}
+	if err := s.AcceptPushReceipt(ctx, receipt); err != nil || len(sets) != 3 {
+		t.Fatalf("duplicate receipt: %d requests, %v", len(sets), err)
+	}
+	if err := s.SetPushEndpoint(ctx, endpoint); err != nil || len(sets) != 4 {
+		t.Fatalf("refresh: %d requests, %v", len(sets), err)
+	}
+	for _, p := range sets[1:] {
+		if p.Kind == nil || *p.Kind != mautrix.PusherKindHTTP || p.PushKey != endpoint || p.Data[key] != receipt ||
+			p.Data["format"] != "event_id_only" || p.Data["url"] != "https://push.crychic.moe/_matrix/push/v1/notify" {
+			t.Fatal("expected in-place upgrade with the original pushkey and gateway")
+		}
+	}
+	if err := s.SetPushEndpoint(ctx, endpoint+"2"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AcceptPushReceipt(ctx, receipt); err != nil {
+		t.Fatal(err)
+	}
+	if len(sets) != 6 || sets[4].Kind != nil || sets[5].Data[key] != nil || s.prefs.Get().PushReceipt != "" {
+		t.Fatal("receipt followed a rotated endpoint")
+	}
 }
 
 func TestPushAppIDMatchesBuildTarget(t *testing.T) {

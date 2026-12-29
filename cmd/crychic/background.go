@@ -97,6 +97,7 @@ func (b *background) push(r *mobile.PushRun) error {
 func (b *background) handlePush(ctx context.Context, accounts *matrix.AccountManager, events []mobile.PushEvent, since time.Time) error {
 	var errs []error
 	targets := map[string][]matrix.PushTarget{}
+	receipts := map[string]string{}
 	for _, e := range events {
 		s := accounts.Session(e.Instance)
 		if s == nil {
@@ -105,10 +106,16 @@ func (b *background) handlePush(ctx context.Context, accounts *matrix.AccountMan
 		}
 		switch e.Kind {
 		case mobile.PushMessage:
-			if s.Service.CaughtUpWith(ctx, e.Message) {
+			target, receipt, ok := matrix.ParsePushMessage(e.Message)
+			if !ok {
 				continue
 			}
-			target, _ := matrix.ParsePushMessage(e.Message)
+			if receipt != "" {
+				receipts[e.Instance] = receipt
+			}
+			if s.Service.CaughtUpWith(ctx, target) {
+				continue
+			}
 			if s.Service.TryNotifyPushEvent(ctx, target) {
 				continue
 			}
@@ -147,6 +154,14 @@ func (b *background) handlePush(ctx context.Context, accounts *matrix.AccountMan
 	if len(targets) > 0 {
 		accounts.Start(ctx)
 		errs = append(errs, accounts.CatchUpForPush(ctx, since, targets))
+	}
+	// Finish notification work before spending background time on registration.
+	for id, receipt := range receipts {
+		if s := accounts.Session(id); s != nil {
+			if err := s.Service.AcceptPushReceipt(ctx, receipt); err != nil {
+				b.log.Warn().Msg("Failed to update push subscription receipt")
+			}
+		}
 	}
 	return errors.Join(errs...)
 }
