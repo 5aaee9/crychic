@@ -252,6 +252,7 @@ func TestHeaderCallButtonHiddenWithoutServerSupport(t *testing.T) {
 	a.rtcSupportFn = func() calls.RTCSupport { return support }
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(500, 700), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
+	a.activePane.Set(paneChat)
 	app.Settle()
 
 	if app.Exists("id:chat-header-call") {

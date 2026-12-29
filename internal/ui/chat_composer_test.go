@@ -436,6 +436,7 @@ func TestStatusPillContextMenuTextStartAligned(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(640, 600))
+	a.activePane.Set(paneChat)
 	app.Advance(0)
 
 	if got := len(app.Query("id:status-message-row")); got != 1 {
@@ -475,6 +476,7 @@ func TestStatusGroupCollapsesMoreThanThreeAndToggles(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(640, 600))
+	a.activePane.Set(paneChat)
 	app.Advance(0)
 
 	// 5 consecutive status events collapse into 1 group row with 0 expanded status lines.

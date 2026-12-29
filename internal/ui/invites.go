@@ -227,14 +227,16 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 	// the chat keeps its state, scroll position, and layout underneath. The
 	// covered pane is hidden while the invite is open so it does not take
 	// pointer, keyboard, or accessibility focus.
+	inviteOpen := func() bool { return a.selectedInvite.Get() != "" }
 	return core.View{
 		Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Column, Position: core.Relative},
 		Children: []core.Node{
 			a.guestUpgradeBanner(cx),
 			core.View{
+				InertFunc: inviteOpen,
 				StyleFunc: func() core.Style {
 					vis := core.VisibilityVisible
-					if a.selectedInvite.Get() != "" {
+					if inviteOpen() {
 						vis = core.VisibilityHidden
 					}
 					return core.Style{
@@ -288,7 +290,7 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 				},
 			},
 			core.Show{
-				When: func() bool { return a.selectedInvite.Get() != "" },
+				When: inviteOpen,
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
 						Style: core.Style{

@@ -212,7 +212,8 @@ func (a *App) pushPopBaseAndScrim(
 	baseNode core.Node,
 ) (core.Node, core.Node) {
 	base := core.View{
-		Ref: baseRef,
+		Ref:       baseRef,
+		InertFunc: covered,
 		StyleFunc: func() core.Style {
 			tx := core.Points(0)
 			pe := core.PointerEventsAuto
@@ -284,7 +285,8 @@ func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedN
 			baseLayer,
 			scrimLayer,
 			core.View{
-				Ref: pushedRef,
+				Ref:       pushedRef,
+				InertFunc: func() bool { return !pushed() },
 				StyleFunc: func() core.Style {
 					tx := core.Points(0)
 					pe := core.PointerEventsAuto
@@ -399,7 +401,8 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 				When: mounted.Get,
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
-						Ref: pushedRef,
+						Ref:       pushedRef,
+						InertFunc: func() bool { return !entered.Get() },
 						OnTransitionEnd: func() {
 							if !pushed() {
 								mounted.Set(false)

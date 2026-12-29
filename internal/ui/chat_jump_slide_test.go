@@ -178,6 +178,8 @@ func TestChatJumpSlideFarScrollToEnd(t *testing.T) {
 // ghost overlay without freezing the timeline.
 func TestChatJumpSlideGoToBottomPillDisposingScope(t *testing.T) {
 	a, app, _, _, _ := newJumpBackTestApp(t, 80, 600, 600, nil)
+	a.activePane.Set(paneChat)
+	app.Advance(0)
 	// Scroll to the very top (> 2 viewports above bottom) so the Go-to-bottom pill shows.
 	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: 0})
 	app.Advance(0)
