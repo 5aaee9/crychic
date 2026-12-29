@@ -56,17 +56,7 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState, root *core.
 	}
 	previewAt := func() *state.LinkPreview { return matrix.LinkPreviewState(cs.linkPreview()) }
 	visible := func() bool { return previewAt() != nil }
-	wasVisible, prevRoom := core.Untracked(cx, visible), core.Untracked(cx, a.selectedRoom.Get)
-	cx.Effect(func() {
-		now, room := visible(), a.selectedRoom.Get()
-		cx.Untrack(func() {
-			toggled := now != wasVisible && room == prevRoom
-			wasVisible, prevRoom = now, room
-			if toggled {
-				cs.animateLayout(cx, root)
-			}
-		})
-	})
+	animateLayoutOnToggle(cx, root, visible, a.selectedRoom.Get, motionSurfaceLayoutAnim)
 	return core.Show{
 		When: visible,
 		Then: func(cx *core.Scope) core.Node {

@@ -263,9 +263,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 		laidOutText     string
 		prevHeightState composerHeightState
 	)
-	// LayoutResetKey covers only the commit that switches targets. A restored
-	// draft can still change the height in later ones, so nothing animates
-	// until the editor reports that draft's final layout.
+	// A restored draft can change the editor height after the room-switch
+	// commit, so layout animations stay suppressed until the editor reports
+	// that draft's layout for the current target.
 	draftLaidOut := func(richeditor.ContentLayout) {
 		laidOut = true
 		laidOutTarget, laidOutText = a.composerTargetOf(cs), cs.text.GetUntracked()
@@ -793,7 +793,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 
 					a.composerUploadsTray(cx, cs),
 
-					a.composerLinkPreview(cx, cs, layoutScope),
+					a.composerLinkPreview(cx, cs, composerRootRef),
 
 					a.voiceTranscriptBanner(cx, cs),
 
