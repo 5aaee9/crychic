@@ -22,9 +22,13 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/state"
-
 	"crychic/internal/theme"
 )
+
+func (a *App) sidebarMatrixSpace() bool {
+	sid := a.selectedSpace.Get()
+	return sid != "" && sid != state.SpaceIDHome && sid != state.SpaceIDDMs
+}
 
 func (a *App) roomSidebar(cx *core.Scope) core.Node {
 	spaceName := func() string {
@@ -52,57 +56,14 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 		return locales.SpaceHome(cx)
 	}
 
-	isMatrixSpace := func() bool {
-		sid := a.selectedSpace.Get()
-		return sid != "" && sid != state.SpaceIDHome && sid != state.SpaceIDDMs
-	}
-
 	cx.Effect(func() {
-		sid := a.selectedSpace.Get()
-		if a.matrix != nil && !a.unjoinedCollapsed.Get() && sid != "" && sid != state.SpaceIDHome && sid != state.SpaceIDDMs {
-			a.matrix.EnsureSpaceHierarchy(sid)
+		if a.sidebarMatrixSpace() && a.matrix != nil && !a.unjoinedCollapsed.Get() {
+			a.matrix.EnsureSpaceHierarchy(a.selectedSpace.Get())
 		}
 	})
 
-	groups := core.NewMemoFunc(cx, func() sidebarGroups {
-		_ = a.roomListRev.Get()
-		_ = a.selectedSpace.Get()
-		g := a.store.RoomGroupsForSpace(a.selectedSpace.Get(), stateRoomFilter(a.roomFilter.Get()), roomOrder(a.roomSort.Get()))
-		out := sidebarGroups{
-			serverNotices:   sidebarRoomList(g.ServerNotices),
-			favourites:      sidebarRoomList(g.Favourites),
-			rooms:           sidebarRoomList(g.Rooms),
-			unjoined:        g.UnjoinedRooms,
-			hierarchyLoaded: g.HierarchyLoaded,
-			lowPriority:     sidebarRoomList(g.LowPriority),
-		}
-		for _, tg := range g.Tags {
-			out.tags = append(out.tags, sidebarTagGroup{tag: tg.Tag, rooms: sidebarRoomList(tg.Rooms)})
-		}
-		for _, sg := range g.SubSpaces {
-			out.subSpaces = append(out.subSpaces, sidebarSubSpace{space: sg.Space, rooms: sidebarRoomList(sg.Rooms)})
-		}
-		return out
-	}, nil)
-	noticesFn := func() []state.Room { return groups.Get().serverNotices }
-	favsFn := func() []state.Room { return groups.Get().favourites }
-	tagsFn := func() []sidebarTagGroup { return groups.Get().tags }
-	roomsFn := func() []state.Room { return groups.Get().rooms }
-	subSpacesFn := func() []sidebarSubSpace { return groups.Get().subSpaces }
-	unjoinedFn := func() []state.SpaceChildRoom { return groups.Get().unjoined }
-	hierarchyLoadedFn := func() bool { return groups.Get().hierarchyLoaded }
-	lowPrioFn := func() []state.Room { return groups.Get().lowPriority }
-	leftRooms := core.NewMemoFunc(cx, func() []state.LeftRoom {
-		_ = a.roomListRev.Get()
-		if a.store == nil || a.selectedSpace.Get() != state.SpaceIDHome {
-			return nil
-		}
-		return a.store.LeftRoomList()
-	}, nil)
-	leftRoomsFn := leftRooms.Get
-
 	showRailToggle := func() bool {
-		return !isMatrixSpace() || a.isSpaceRailCollapsed()
+		return !a.sidebarMatrixSpace() || a.isSpaceRailCollapsed()
 	}
 
 	return core.View{
@@ -112,14 +73,13 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 				MinWidth:   core.Pt(0),
 				Direction:  core.Column,
 				PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea, Right: a.leftPaneRight()},
-				Background: a.roles().Sidebar,
+				Background: theme.ColorSidebar,
 			}
 		},
 		Children: []core.Node{
 			// AdwHeaderBar for Space
 			core.View{
 				StyleFunc: func() core.Style {
-					p := a.roles()
 					padLeft := uiPt(core.Points(14))
 					if showRailToggle() {
 						padLeft = uiPt(8)
@@ -132,7 +92,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 						Padding:        core.Edges{Left: padLeft, Right: uiPt(8)},
 						Gap:            uiPt(6),
 						Borders:        core.Edges{Bottom: 1},
-						BorderColor:    p.Hairline,
+						BorderColor:    theme.ColorHairline,
 						Position:       core.Relative,
 					}
 				},
@@ -199,10 +159,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 							),
 							a.sidebarViewMenu(cx),
 							core.Show{
-								When: func() bool {
-									sid := a.selectedSpace.Get()
-									return sid != "" && sid != state.SpaceIDHome && sid != state.SpaceIDDMs
-								},
+								When: a.sidebarMatrixSpace,
 								Then: func(cx *core.Scope) core.Node {
 									return a.adwIconButtonFunc(cx, lucide.EllipsisVertical, func() string { return locales.SpaceDetailsTooltip(cx) }, nil, func() {
 										a.openDetails(cx, a.selectedSpace.Get())
@@ -216,240 +173,306 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 			},
 
 			a.sidebarFilterPillRow(cx),
-
-			// Scrollable room sections.
-			core.View{
-				TestID: "room-sidebar-list",
-				Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-				Children: []core.Node{
-
-					core.Scroll{
-						Behavior: listDismissScrollBehavior(),
-						Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-						Children: []core.Node{
-							core.View{
-								StyleFunc: func() core.Style {
-									padX := uiPt(core.Points(10))
-									if a.isSinglePane() {
-										padX = 0
-									}
-									return core.Style{
-										Padding: core.Edges{Left: padX, Top: uiPt(6), Right: padX, Bottom: uiPt(12)},
-										Gap:     a.sidebarListGap(),
-									}
-								},
-								Children: []core.Node{
-									a.inviteSidebarSection(cx),
-
-									// Pinned rows: server notices, then favourites. They stay visible, so they have no header to collapse.
-									core.Each(noticesFn, func(r state.Room) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.Room, _ func() int) core.Node {
-										return a.roomRow(cx, item)
-									}),
-									core.Each(favsFn, func(r state.Room) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.Room, _ func() int) core.Node {
-										return a.roomRow(cx, item)
-									}),
-
-									// One section per user-defined tag
-									core.Each(tagsFn, func(g sidebarTagGroup) event.RoomTag { return g.tag }, func(cx *core.Scope, item func() sidebarTagGroup, _ func() int) core.Node {
-										tag := item().tag
-										collapsed := func() bool { return slices.Contains(a.collapsedTags.Get(), string(tag)) }
-										return core.View{
-											StyleFunc: a.sidebarSectionStyle,
-											Children: []core.Node{
-												a.sectionHeader(cx, tag.Name, collapsed, func(c bool) { a.setTagCollapsed(tag, c) }),
-												core.Show{
-													When: func() bool { return !collapsed() },
-													Then: func(cx *core.Scope) core.Node {
-														return core.Each(func() []state.Room { return item().rooms }, func(r state.Room) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.Room, _ func() int) core.Node {
-															return a.roomRow(cx, item)
-														})
-													},
-												},
-											},
-										}
-									}),
-
-									// Rooms section, left out when every room of the space sits in a sub-space group.
-									// Home lists them as one timeline without a header.
-									core.Show{
-										When: func() bool { return len(roomsFn()) > 0 || len(subSpacesFn()) == 0 },
-										Then: func(cx *core.Scope) core.Node {
-											isHome := func() bool { return a.selectedSpace.Get() == state.SpaceIDHome }
-											return core.View{
-												StyleFunc: a.sidebarSectionStyle,
-												Children: []core.Node{
-													core.Show{
-														When: func() bool { return !isHome() },
-														Then: func(cx *core.Scope) core.Node {
-															return a.sectionHeader(cx, func() string { return locales.SidebarRooms(cx) }, a.roomCollapsed.Get, a.setRoomsCollapsed)
-														},
-													},
-													// Without a header, a divider ends the sections above.
-													core.Show{
-														When: func() bool {
-															if !isHome() || len(roomsFn()) == 0 {
-																return false
-															}
-															_ = a.roomListRev.Get()
-															return len(favsFn()) > 0 || len(noticesFn()) > 0 || len(tagsFn()) > 0 || len(a.store.InvitesForSpace(state.SpaceIDHome, stateRoomFilter(a.roomFilter.Get()).Kind)) > 0
-														},
-														Then: func(cx *core.Scope) core.Node {
-															return core.View{
-																TestID: "home-timeline-divider",
-																StyleFunc: func() core.Style {
-																	marginX := uiPt(core.Points(6))
-																	if a.isSinglePane() {
-																		marginX = uiPt(10)
-																	}
-																	return core.Style{
-																		Height:     core.Pt(1),
-																		Background: a.roles().Hairline,
-																		Margin:     edgesXY(marginX, uiPt(6)),
-																	}
-																},
-															}
-														},
-													},
-													core.Show{
-														When: func() bool { return isHome() || !a.roomCollapsed.Get() },
-														Then: func(cx *core.Scope) core.Node {
-															return core.Each(roomsFn, func(r state.Room) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.Room, _ func() int) core.Node {
-																return a.roomRow(cx, item)
-															})
-														},
-													},
-												},
-											}
-										},
-									},
-
-									// One section per first-level sub-space
-									core.Each(subSpacesFn, func(g sidebarSubSpace) id.RoomID { return g.space.ID }, func(cx *core.Scope, item func() sidebarSubSpace, _ func() int) core.Node {
-										collapsed := func() bool { return slices.Contains(a.collapsedSubSpaces.Get(), string(item().space.ID)) }
-										return core.View{
-											StyleFunc: a.sidebarSectionStyle,
-											Children: []core.Node{
-												a.subSpaceHeader(cx, func() state.Room { return item().space }, collapsed),
-												core.Show{
-													When: func() bool { return !collapsed() },
-													Then: func(cx *core.Scope) core.Node {
-														return core.Each(func() []state.Room { return item().rooms }, func(r state.Room) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.Room, _ func() int) core.Node {
-															return a.roomRow(cx, item)
-														})
-													},
-												},
-											},
-										}
-									}),
-
-									// Not Joined section (always visible in Matrix spaces; hierarchy loads lazily on expand)
-									core.Show{
-										When: func() bool { f := a.roomFilter.Get(); return isMatrixSpace() && !f.UnreadOnly && !f.MentionsOnly },
-										Then: func(cx *core.Scope) core.Node {
-											return core.View{
-												StyleFunc: a.sidebarSectionStyle,
-												Children: []core.Node{
-													a.sectionHeader(cx, func() string { return locales.SidebarNotJoined(cx) }, a.unjoinedCollapsed.Get, a.setNotJoinedCollapsed),
-													core.Show{
-														When: func() bool { return !a.unjoinedCollapsed.Get() },
-														Then: func(cx *core.Scope) core.Node {
-															return core.Show{
-																When: func() bool { return len(unjoinedFn()) > 0 },
-																Then: func(cx *core.Scope) core.Node {
-																	return core.Each(unjoinedFn, func(r state.SpaceChildRoom) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.SpaceChildRoom, _ func() int) core.Node {
-																		return a.unjoinedRoomRow(cx, item)
-																	})
-																},
-																Else: func(cx *core.Scope) core.Node {
-																	return core.Show{
-																		When: func() bool { return !hierarchyLoadedFn() && a.matrix != nil },
-																		Then: func(cx *core.Scope) core.Node {
-																			return core.View{
-																				Style: core.Style{
-																					Direction:  core.Row,
-																					AlignItems: core.AlignCenter,
-																					Gap:        uiPt(8),
-																					Padding:    edgesXY(uiPt(10), uiPt(6)),
-																				},
-																				Children: []core.Node{
-																					nsui.Spinner{Size: uiPt(13), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().TextMuted }},
-																					core.Text{
-																						ContentFunc: func() string { return locales.ModalLoading(cx) },
-																						Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextSubtle},
-																					},
-																				},
-																			}
-																		},
-																		Else: func(cx *core.Scope) core.Node {
-																			return core.Text{
-																				ContentFunc: func() string { return locales.SidebarNotJoinedEmpty(cx) },
-																				Style: core.Style{
-																					Padding:  edgesXY(uiPt(10), uiPt(6)),
-																					FontSize: uiPt(12.5),
-																					Color:    theme.ColorTextSubtle,
-																				},
-																			}
-																		},
-																	}
-																},
-															}
-														},
-													},
-												},
-											}
-										},
-									},
-
-									// Low Priority section
-									core.Show{
-										When: func() bool { return len(lowPrioFn()) > 0 },
-										Then: func(cx *core.Scope) core.Node {
-											return core.View{
-												StyleFunc: a.sidebarSectionStyle,
-												Children: []core.Node{
-													a.sectionHeader(cx, func() string { return locales.SidebarLowPriority(cx) }, a.lowPrioCollapsed.Get, a.setLowPriorityCollapsed),
-													core.Show{
-														When: func() bool { return !a.lowPrioCollapsed.Get() },
-														Then: func(cx *core.Scope) core.Node {
-															return core.Each(lowPrioFn, func(r state.Room) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.Room, _ func() int) core.Node {
-																return a.roomRow(cx, item)
-															})
-														},
-													},
-												},
-											}
-										},
-									},
-
-									// Left Rooms archive section (Home only)
-									core.Show{
-										When: func() bool { return len(leftRoomsFn()) > 0 },
-										Then: func(cx *core.Scope) core.Node {
-											return core.View{
-												TestID:    "sidebar-left-rooms",
-												StyleFunc: a.sidebarSectionStyle,
-												Children: []core.Node{
-													a.sectionHeader(cx, func() string { return locales.SidebarLeftRooms(cx) }, a.leftRoomsCollapsed.Get, a.setLeftRoomsCollapsed),
-													core.Show{
-														When: func() bool { return !a.leftRoomsCollapsed.Get() },
-														Then: func(cx *core.Scope) core.Node {
-															return core.Each(leftRoomsFn, func(r state.LeftRoom) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.LeftRoom, _ func() int) core.Node {
-																return a.leftRoomRow(cx, item)
-															})
-														},
-													},
-												},
-											}
-										},
-									},
-								},
-							},
-						},
-					},
-				},
-			},
+			a.sidebarList(cx),
 		},
 	}
+}
+
+type sidebarRowKind uint8
+
+const (
+	sidebarRoom sidebarRowKind = iota + 1
+	sidebarInviteHeader
+	sidebarInvite
+	sidebarInviteSummary
+	sidebarTagHeader
+	sidebarRoomsHeader
+	sidebarHomeDivider
+	sidebarSubSpaceHeader
+	sidebarUnjoinedHeader
+	sidebarUnjoinedRoom
+	sidebarUnjoinedSpace
+	sidebarUnjoinedLoading
+	sidebarUnjoinedEmpty
+	sidebarLowPriorityHeader
+	sidebarLeftHeader
+	sidebarLeftRoom
+	sidebarLeftSpace
+)
+
+type sidebarRowKey struct {
+	kind   sidebarRowKind
+	group  string
+	roomID id.RoomID
+}
+
+// The store already copies the rooms under its lock. Keep those snapshots
+// shared even when a room appears under several tags or sub-spaces.
+type sidebarRow struct {
+	kind     sidebarRowKind
+	group    string
+	room     *state.Room
+	invite   *state.Invite
+	unjoined *state.SpaceChildRoom
+	left     *state.LeftRoom
+}
+
+func (row sidebarRow) key() sidebarRowKey {
+	key := sidebarRowKey{kind: row.kind, group: row.group}
+	switch {
+	case row.room != nil:
+		key.roomID = row.room.ID
+	case row.invite != nil:
+		key.roomID = row.invite.RoomID
+	case row.unjoined != nil:
+		key.roomID = row.unjoined.ID
+	case row.left != nil:
+		key.roomID = row.left.ID
+	}
+	return key
+}
+
+func (a *App) sidebarRows(groups state.RoomGroups, invites []state.Invite, left []state.LeftRoom) []sidebarRow {
+	rows := make([]sidebarRow, 0, len(groups.Rooms)+len(groups.ServerNotices)+len(groups.Favourites))
+	add := func(kind sidebarRowKind) { rows = append(rows, sidebarRow{kind: kind}) }
+	addRooms := func(group string, rooms []*state.Room) {
+		for _, room := range rooms {
+			rows = append(rows, sidebarRow{kind: sidebarRoom, group: group, room: room})
+		}
+	}
+	switch {
+	case len(invites) > 2:
+		add(sidebarInviteSummary)
+	case len(invites) > 0:
+		add(sidebarInviteHeader)
+		if !a.inviteCollapsed.Get() {
+			for i := range invites {
+				rows = append(rows, sidebarRow{kind: sidebarInvite, invite: &invites[i]})
+			}
+		}
+	}
+	addRooms("notices", groups.ServerNotices)
+	addRooms("favourites", groups.Favourites)
+	for _, group := range groups.Tags {
+		tag := string(group.Tag)
+		rows = append(rows, sidebarRow{kind: sidebarTagHeader, group: tag})
+		if !slices.Contains(a.collapsedTags.Get(), tag) {
+			addRooms("tag:"+tag, group.Rooms)
+		}
+	}
+	if a.selectedSpace.Get() == state.SpaceIDHome {
+		if len(rows) > 0 && len(groups.Rooms) > 0 {
+			add(sidebarHomeDivider)
+		}
+		addRooms("rooms", groups.Rooms)
+	} else if len(groups.Rooms) > 0 || len(groups.SubSpaces) == 0 {
+		add(sidebarRoomsHeader)
+		if !a.roomCollapsed.Get() {
+			addRooms("rooms", groups.Rooms)
+		}
+	}
+	for i := range groups.SubSpaces {
+		group := &groups.SubSpaces[i]
+		rows = append(rows, sidebarRow{kind: sidebarSubSpaceHeader, room: &group.Space})
+		if !slices.Contains(a.collapsedSubSpaces.Get(), string(group.Space.ID)) {
+			addRooms("space:"+string(group.Space.ID), group.Rooms)
+		}
+	}
+	if filter := a.roomFilter.Get(); a.sidebarMatrixSpace() && !filter.UnreadOnly && !filter.MentionsOnly {
+		add(sidebarUnjoinedHeader)
+		if !a.unjoinedCollapsed.Get() {
+			if len(groups.UnjoinedRooms) == 0 {
+				if !groups.HierarchyLoaded && a.matrix != nil {
+					add(sidebarUnjoinedLoading)
+				} else {
+					add(sidebarUnjoinedEmpty)
+				}
+			}
+			for i := range groups.UnjoinedRooms {
+				child := &groups.UnjoinedRooms[i]
+				kind := sidebarUnjoinedRoom
+				if child.IsSpace {
+					kind = sidebarUnjoinedSpace
+				}
+				rows = append(rows, sidebarRow{kind: kind, unjoined: child})
+			}
+		}
+	}
+	if len(groups.LowPriority) > 0 {
+		add(sidebarLowPriorityHeader)
+		if !a.lowPrioCollapsed.Get() {
+			addRooms("low-priority", groups.LowPriority)
+		}
+	}
+	if len(left) > 0 {
+		add(sidebarLeftHeader)
+		if !a.leftRoomsCollapsed.Get() {
+			for i := range left {
+				kind := sidebarLeftRoom
+				if left[i].IsSpace {
+					kind = sidebarLeftSpace
+				}
+				rows = append(rows, sidebarRow{kind: kind, left: &left[i]})
+			}
+		}
+	}
+	return rows
+}
+
+func (a *App) sidebarList(cx *core.Scope) core.List {
+	groups := core.NewMemoFunc(cx, func() state.RoomGroups {
+		_ = a.roomListRev.Get()
+		return a.store.RoomGroupsForSpace(a.selectedSpace.Get(), stateRoomFilter(a.roomFilter.Get()), roomOrder(a.roomSort.Get()))
+	}, nil)
+	invites := core.NewMemoFunc(cx, a.pendingRoomInvites, slices.Equal)
+	left := core.NewMemoFunc(cx, func() []state.LeftRoom {
+		if a.selectedSpace.Get() != state.SpaceIDHome {
+			return nil
+		}
+		_ = a.roomListRev.Get()
+		return a.store.LeftRoomList()
+	}, nil)
+	rows := core.NewMemoFunc(cx, func() []sidebarRow {
+		return a.sidebarRows(groups.Get(), invites.Get(), left.Get())
+	}, nil)
+	rowAt := func(index int) sidebarRow {
+		snapshot := rows.Get()
+		if index < 0 || index >= len(snapshot) {
+			return sidebarRow{}
+		}
+		return snapshot[index]
+	}
+	// A context menu belongs to the occurrence that opened it, not its recycled cell.
+	openMenu := core.NewSignal(cx, sidebarRowKey{})
+	return core.List{
+		TestID:        "room-sidebar-list",
+		Behavior:      listDismissScrollBehavior(),
+		EstimatedSize: uiPt(60),
+		StyleFunc: func() core.Style {
+			padX := uiPt(core.Points(10))
+			if a.isSinglePane() {
+				padX = 0
+			}
+			return core.Style{
+				FlexGrow:  1,
+				MinHeight: core.Pt(0),
+				Padding:   core.Edges{Left: padX, Top: uiPt(6), Right: padX, Bottom: uiPt(12)},
+			}
+		},
+		Separator: func(*core.Scope) core.Node {
+			return core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(a.sidebarListGap())} }}
+		},
+		Count:   func() int { return len(rows.Get()) },
+		Key:     func(i int) any { return rowAt(i).key() },
+		RowType: func(i int) any { return rowAt(i).kind },
+		Row: func(cx *core.Scope, slot core.ListRow) core.Node {
+			kind, _ := slot.Type().(sidebarRowKind)
+			row := core.NewMemoFunc(cx, func() sidebarRow { return rowAt(slot.Index()) }, sameSidebarRow)
+			menuOpen := func() bool {
+				key := openMenu.Get()
+				return key.kind != 0 && key == row.Get().key()
+			}
+			content := a.sidebarCell(cx, kind, row.Get, menuOpen)
+			menu, ok := content.(base.ContextMenu)
+			if !ok {
+				return content
+			}
+			onChange := menu.OnOpenChange
+			menu.Open = menuOpen
+			menu.OnOpenChange = func(open bool, reason base.Reason) {
+				if open {
+					openMenu.Set(row.Get().key())
+				} else if menuOpen() {
+					openMenu.Set(sidebarRowKey{})
+				}
+				onChange(open, reason)
+			}
+			return menu
+		},
+		OnViewableItemsChange: func(items core.ViewableItems) {
+			key := openMenu.GetUntracked()
+			if key.kind != 0 && !slices.ContainsFunc(items.Viewable, func(item core.ViewToken) bool { return item.Key == key }) {
+				openMenu.Set(sidebarRowKey{})
+			}
+		},
+	}
+}
+
+func sameSidebarRow(x, y sidebarRow) bool {
+	if x == y {
+		return true
+	}
+	return x.room != nil && y.room != nil && x.kind == y.kind && x.group == y.group && state.SameRoomSummary(*x.room, *y.room)
+}
+
+func sidebarValue[T any](item *T) T {
+	if item != nil {
+		return *item
+	}
+	var zero T
+	return zero
+}
+
+func (a *App) sidebarCell(cx *core.Scope, kind sidebarRowKind, row func() sidebarRow, menuOpen func() bool) core.Node {
+	switch kind {
+	case sidebarRoom:
+		return a.roomRow(cx, func() state.Room { return sidebarValue(row().room) }, menuOpen)
+	case sidebarInviteHeader:
+		return a.sectionHeader(cx, func() string { return locales.SidebarInvites(cx) }, a.inviteCollapsed.Get, a.inviteCollapsed.Set)
+	case sidebarInvite:
+		return a.inviteRow(cx, func() state.Invite { return sidebarValue(row().invite) })
+	case sidebarInviteSummary:
+		return a.inviteSidebarSection(cx)
+	case sidebarTagHeader:
+		collapsed := func() bool { return slices.Contains(a.collapsedTags.Get(), row().group) }
+		return a.sectionHeader(cx, func() string { return event.RoomTag(row().group).Name() }, collapsed, func(c bool) {
+			a.setTagCollapsed(event.RoomTag(row().group), c)
+		})
+	case sidebarRoomsHeader:
+		return a.sectionHeader(cx, func() string { return locales.SidebarRooms(cx) }, a.roomCollapsed.Get, a.setRoomsCollapsed)
+	case sidebarHomeDivider:
+		return core.View{
+			TestID: "home-timeline-divider",
+			StyleFunc: func() core.Style {
+				marginX := uiPt(core.Points(6))
+				if a.isSinglePane() {
+					marginX = uiPt(10)
+				}
+				return core.Style{Height: core.Pt(1), Background: theme.ColorHairline, Margin: edgesXY(marginX, uiPt(6))}
+			},
+		}
+	case sidebarSubSpaceHeader:
+		space := func() state.Room { return sidebarValue(row().room) }
+		return a.subSpaceHeader(cx, space, func() bool { return slices.Contains(a.collapsedSubSpaces.Get(), string(space().ID)) })
+	case sidebarUnjoinedHeader:
+		return a.sectionHeader(cx, func() string { return locales.SidebarNotJoined(cx) }, a.unjoinedCollapsed.Get, a.setNotJoinedCollapsed)
+	case sidebarUnjoinedRoom, sidebarUnjoinedSpace:
+		return a.unjoinedRoomRow(cx, func() state.SpaceChildRoom { return sidebarValue(row().unjoined) }, kind == sidebarUnjoinedSpace, menuOpen)
+	case sidebarUnjoinedLoading:
+		return core.View{
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8), Padding: edgesXY(uiPt(10), uiPt(6))},
+			Children: []core.Node{
+				nsui.Spinner{Size: uiPt(13), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().TextMuted }},
+				core.Text{
+					ContentFunc: func() string { return locales.ModalLoading(cx) },
+					Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextSubtle},
+				},
+			},
+		}
+	case sidebarUnjoinedEmpty:
+		return core.Text{
+			ContentFunc: func() string { return locales.SidebarNotJoinedEmpty(cx) },
+			Style:       core.Style{Padding: edgesXY(uiPt(10), uiPt(6)), FontSize: uiPt(12.5), Color: theme.ColorTextSubtle},
+		}
+	case sidebarLowPriorityHeader:
+		return a.sectionHeader(cx, func() string { return locales.SidebarLowPriority(cx) }, a.lowPrioCollapsed.Get, a.setLowPriorityCollapsed)
+	case sidebarLeftHeader:
+		header := a.sectionHeader(cx, func() string { return locales.SidebarLeftRooms(cx) }, a.leftRoomsCollapsed.Get, a.setLeftRoomsCollapsed)
+		return withTestID(header, "sidebar-left-rooms")
+	case sidebarLeftRoom, sidebarLeftSpace:
+		return a.leftRoomRow(cx, func() state.LeftRoom { return sidebarValue(row().left) })
+	}
+	return nil
 }
 
 // sidebarViewMenu holds the room sort order options.
@@ -792,39 +815,29 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 			core.Show{
 				When: fadeLeft.Get,
 				Then: func(*core.Scope) core.Node {
-					return core.View{
-						StyleFunc: func() core.Style {
-							bg := a.roles().Sidebar
-							return core.Style{
-								Position:      core.Absolute,
-								Left:          core.Pt(0),
-								Top:           core.Pt(0),
-								Bottom:        core.Pt(0),
-								Width:         core.Pt(uiPt(20)),
-								PointerEvents: core.PointerEventsNone,
-								Gradients:     []core.Gradient{core.LinearGradient(90, bg, core.Transparent)},
-							}
-						},
-					}
+					return core.View{Style: core.Style{
+						Position:      core.Absolute,
+						Left:          core.Pt(0),
+						Top:           core.Pt(0),
+						Bottom:        core.Pt(0),
+						Width:         core.Pt(uiPt(20)),
+						PointerEvents: core.PointerEventsNone,
+						Gradients:     []core.Gradient{core.LinearGradient(90, theme.ColorSidebar, core.Transparent)},
+					}}
 				},
 			},
 			core.Show{
 				When: fadeRight.Get,
 				Then: func(*core.Scope) core.Node {
-					return core.View{
-						StyleFunc: func() core.Style {
-							bg := a.roles().Sidebar
-							return core.Style{
-								Position:      core.Absolute,
-								Right:         core.Pt(0),
-								Top:           core.Pt(0),
-								Bottom:        core.Pt(0),
-								Width:         core.Pt(uiPt(24)),
-								PointerEvents: core.PointerEventsNone,
-								Gradients:     []core.Gradient{core.LinearGradient(90, core.Transparent, bg)},
-							}
-						},
-					}
+					return core.View{Style: core.Style{
+						Position:      core.Absolute,
+						Right:         core.Pt(0),
+						Top:           core.Pt(0),
+						Bottom:        core.Pt(0),
+						Width:         core.Pt(uiPt(24)),
+						PointerEvents: core.PointerEventsNone,
+						Gradients:     []core.Gradient{core.LinearGradient(90, core.Transparent, theme.ColorSidebar)},
+					}}
 				},
 			},
 		},
@@ -844,36 +857,9 @@ func (a *App) sidebarMenuTrigger(svg func() *core.SVG, label func() string) core
 			Hover:          &core.Style{Background: theme.ColorHover},
 		},
 		Children: []core.Node{
-			core.Icon{
-				SVG: svg(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-				},
-			},
+			core.Icon{SVG: svg(), Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary}},
 		},
 	}
-}
-
-// sidebarGroups holds the room sidebar sections of the selected rail entry.
-type sidebarGroups struct {
-	serverNotices   []state.Room
-	favourites      []state.Room
-	tags            []sidebarTagGroup
-	rooms           []state.Room
-	subSpaces       []sidebarSubSpace
-	unjoined        []state.SpaceChildRoom
-	hierarchyLoaded bool
-	lowPriority     []state.Room
-}
-
-type sidebarTagGroup struct {
-	tag   event.RoomTag
-	rooms []state.Room
-}
-
-type sidebarSubSpace struct {
-	space state.Room
-	rooms []state.Room
 }
 
 func (a *App) roomSortItem(cx *core.Scope, sort config.RoomSort, label func() string) core.Node {
@@ -911,15 +897,6 @@ func roomOrder(sort config.RoomSort) state.RoomOrder {
 	return state.RoomOrderActivity
 }
 
-// sidebarRoomList copies rooms in the store's order.
-func sidebarRoomList(rooms []*state.Room) []state.Room {
-	out := make([]state.Room, len(rooms))
-	for i, r := range rooms {
-		out[i] = *r
-	}
-	return out
-}
-
 // subSpaceHeader folds a sub-space group, and its context menu opens or
 // leaves the sub-space.
 func (a *App) subSpaceHeader(cx *core.Scope, space func() state.Room, collapsed func() bool) core.Node {
@@ -942,26 +919,22 @@ func (a *App) subSpaceHeader(cx *core.Scope, space func() state.Room, collapsed 
 	)
 }
 
-func (a *App) sidebarRowColors(selected, menuOpen bool) (bg, hoverBG, activeBG core.Color) {
-	p := a.roles()
+func sidebarRowColors(selected, menuOpen bool) (bg, hoverBG, activeBG core.Color) {
 	bg = core.Transparent
-	hoverBG = p.Hover
+	hoverBG = theme.ColorHover
 	if selected || menuOpen {
-		bg = p.Active
+		bg = theme.ColorActive
 	}
 	if menuOpen {
-		hoverBG = p.Active
+		hoverBG = theme.ColorActive
 	}
-	return bg, hoverBG, p.Active
+	return bg, hoverBG, theme.ColorActive
 }
 
-func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) core.Node {
+func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom, isSpace bool, menuOpen func() bool) core.Node {
 	openPreview := func() {
 		a.openUnjoinedRoom(cx, item())
 	}
-	// Rows are keyed by room ID, so the room stays a space or not.
-	isSpace := core.Untracked(cx, func() bool { return item().IsSpace })
-	menuOpen := core.NewSignal(cx, false)
 	avatarRadius := uiPt(core.Points(999))
 	if isSpace {
 		avatarRadius = uiPt(6)
@@ -981,7 +954,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 		}),
 		OnPress: func(core.PressEvent) { openPreview() },
 		StyleFunc: func() core.Style {
-			bg, hoverBG, activeBG := a.sidebarRowColors(a.listSelectedRoom() == item().ID, menuOpen.Get())
+			bg, hoverBG, activeBG := sidebarRowColors(a.listSelectedRoom() == item().ID, menuOpen())
 			return core.Style{
 				Background:   bg,
 				Direction:    core.Row,
@@ -1019,7 +992,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 
 	return a.adwContextMenu(
 		core.Style{},
-		func(open bool, _ base.Reason) { menuOpen.Set(open) },
+		nil,
 		row,
 		a.adwContextMenuItemFunc(lucide.ArrowUpRight, func() string {
 			if isSpace {
@@ -1083,9 +1056,8 @@ func (a *App) sidebarSectionStyle() core.Style {
 	return core.Style{Gap: a.sidebarListGap()}
 }
 
-func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
+func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bool) core.Node {
 	isSelected := func() bool { return a.listSelectedRoom() == item().ID }
-	menuOpen := core.NewSignal(cx, false)
 
 	// Mixed-script text can measure differently when bold changes where it
 	// truncates. Reserve each line independently of the visible glyphs.
@@ -1102,7 +1074,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 	row := core.View{
 		OnPress: func(core.PressEvent) { a.openRoom(item().ID) },
 		StyleFunc: func() core.Style {
-			bg, hoverBG, activeBG := a.sidebarRowColors(isSelected(), menuOpen.Get())
+			bg, hoverBG, activeBG := sidebarRowColors(isSelected(), menuOpen())
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
@@ -1180,7 +1152,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
 									s := textStyle(uiPt(14.5), uiPt(22))
-									s.Color = a.roles().Text
+									s.Color = theme.ColorText
 									s.FontWeight = core.FontWeightSemibold
 									if r := item(); isSelected() || r.IsUnread() {
 										s.FontWeight = core.FontWeightBold
@@ -1254,9 +1226,9 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 								func() core.Style {
 									s := textStyle(uiPt(12.5), uiPt(19))
 									if r := item(); r.IsUnread() {
-										s.Color = a.roles().TextSecondary
+										s.Color = theme.ColorTextSecondary
 									} else {
-										s.Color = a.roles().TextMuted
+										s.Color = theme.ColorTextMuted
 									}
 									return s
 								},
@@ -1394,7 +1366,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 	roomIDFn := func() id.RoomID { return item().ID }
 	return a.adwContextMenu(
 		core.Style{},
-		func(open bool, _ base.Reason) { menuOpen.Set(open) },
+		nil,
 		row,
 		a.adwRoomToggleMenuItem(cx, roomIDFn, roomUnreadToggle),
 		a.adwRoomToggleMenuItem(cx, roomIDFn, roomFavouriteToggle),
