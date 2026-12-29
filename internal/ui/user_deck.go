@@ -6,6 +6,7 @@ package ui
 import (
 	"slices"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -449,117 +450,83 @@ func (a *App) userDeckScrim(cx *core.Scope) core.Node {
 }
 
 // userDeckPanel is the mobile-mode bottom deck that expands underneath userBar,
-// pushing userBar and the room list upward smoothly within layoutScope.
-func (a *App) userDeckPanel(cx *core.Scope, layoutScope *core.Ref) core.Node {
-	activeMode := func() userDeckMode {
-		if !a.usesUserDeck() {
-			return userDeckClosed
-		}
-		return a.userDeckMode()
-	}
-	initUses := core.Untracked(cx, a.usesUserDeck)
-	initMode := core.Untracked(cx, activeMode)
-	shownMode := core.NewSignal(cx, initMode)
-	prevUses := initUses
-	prevOpen := initMode != userDeckClosed
-	closeTimer := newScopeTimer(cx)
-	cx.Effect(func() {
-		uses := a.usesUserDeck()
-		next := activeMode()
-		cx.Untrack(func() {
-			closeTimer.Cancel()
-			if !uses {
-				shownMode.Set(userDeckClosed)
-				prevUses = false
-				prevOpen = false
-				return
-			}
-			open := next != userDeckClosed
-			if open {
-				shownMode.Set(next)
-				if prevUses && !prevOpen && !cx.Env().ReduceMotion() {
-					animateLayoutIn(cx, layoutScope, motionPaneLayoutAnim())
-				}
-			} else {
-				if prevUses && prevOpen && !cx.Env().ReduceMotion() {
-					animateLayoutIn(cx, layoutScope, motionPaneLayoutAnim())
-					closeTimer.After(motionPane, func() {
-						if !a.isUserDeckOpen() {
-							shownMode.Set(userDeckClosed)
-						}
-					})
-				} else {
-					shownMode.Set(userDeckClosed)
-				}
-			}
-			prevUses = uses
-			prevOpen = open
-		})
+// pushing userBar and the room list upward.
+func (a *App) userDeckPanel(cx *core.Scope, _ *core.Ref) core.Node {
+	a.registerBackHandler(cx, backPriorityDrawer, backHandler{
+		higherPriority: true,
+		canHandle:      a.isUserDeckOpen,
+		handle:         a.closeUserDeck,
 	})
-	deckHeight := func() core.Points {
-		if activeMode() == userDeckClosed {
-			return 0
+	// The deck shows its last mode until it has slid out.
+	var last userDeckMode
+	shown := core.NewMemo(cx, func() userDeckMode {
+		if mode := a.userDeckMode(); mode != userDeckClosed {
+			last = mode
 		}
-		return uiPt(userDeckHeight) + core.Insets(cx).Bottom
-	}
-
-	return core.View{
-		TestID: "user-deck-panel",
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			h := deckHeight()
-			op := core.Alpha(0)
-			pe := core.PointerEventsNone
-			borderTop := core.Points(0)
-			var padEnv core.EnvEdges
-			if h > 0 {
-				op = core.Alpha(1)
-				pe = core.PointerEventsAuto
-				borderTop = 1
-				padEnv = core.EnvEdges{Left: core.EnvSafeArea, Right: a.leftPaneRight(), Bottom: core.EnvSafeArea}
-			}
-			return core.Style{
-				Height:        core.Pt(h),
-				FlexShrink:    core.NoShrink,
-				Overflow:      core.Hidden,
-				Background:    p.Rail,
-				Borders:       core.Edges{Top: borderTop},
-				BorderColor:   p.Hairline,
-				PaddingEnv:    padEnv,
-				Opacity:       op,
-				PointerEvents: pe,
-				Transition: core.Transition{
-					Duration:   motionPane,
-					Easing:     snappyCurve,
-					Properties: core.TransitionLayout | core.TransitionOpacity,
-				},
+		return last
+	})
+	return core.Show{
+		// A dock animates the whole window with the keyboard even while closed,
+		// so there is none beside a conversation.
+		When: func() bool { return a.usesUserDeck() && a.activePane.Get() == paneRooms },
+		Then: func(cx *core.Scope) core.Node {
+			return core.Group{
+				core.Dynamic(func(cx *core.Scope) core.Node {
+					return a.userDeckSheet(cx, uiPt(userDeckHeight)+cx.Env().SafeArea().Bottom, shown.Get)
+				}),
+				// The closed dock still reserves the keyboard's height. Give it
+				// back, so the keyboard covers userBar instead of raising it.
+				core.View{StyleFunc: func() core.Style {
+					if a.isUserDeckOpen() {
+						return core.Style{}
+					}
+					return core.Style{FlexShrink: core.NoShrink, Margin: core.Edges{Top: -cx.Env().KeyboardHeight()}}
+				}},
 			}
 		},
-		Children: []core.Node{
-			core.Show{
-				When: func() bool { return shownMode.Get() == userDeckAccount },
-				Then: func(deckCx *core.Scope) core.Node {
+	}
+}
+
+func (a *App) userDeckSheet(cx *core.Scope, height core.Points, mode func() userDeckMode) core.Node {
+	return base.DockedSheet{
+		TestID: "user-deck-panel",
+		Open:   a.isUserDeckOpen,
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				a.closeUserDeck()
+			}
+		},
+		CloseOnSwipe: true,
+		Mode:         base.DockedSheetPush,
+		Detents:      []base.SheetDetent{base.DetentHeight(height)},
+		Style: core.Style{
+			Direction:   core.Column,
+			Overflow:    core.Hidden,
+			Background:  theme.ColorRail,
+			Borders:     core.Edges{Top: 1},
+			BorderColor: theme.ColorHairline,
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{PaddingEnv: core.EnvEdges{Left: core.EnvSafeArea, Right: a.leftPaneRight(), Bottom: core.EnvSafeArea}}
+		},
+		Children: []core.Node{core.Dynamic(func(deckCx *core.Scope) core.Node {
+			shown := mode()
+			return core.Untracked(deckCx, func() core.Node {
+				switch shown {
+				case userDeckConn:
+					return a.userDeckConnBody(deckCx)
+				case userDeckTransfers:
+					return a.userDeckTransfersBody(deckCx)
+				default:
 					return core.Scroll{
 						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 						Children: []core.Node{
 							a.accountHubContent(deckCx, func() { a.closeUserDeck() }, true),
 						},
 					}
-				},
-			},
-			core.Show{
-				When: func() bool { return shownMode.Get() == userDeckConn },
-				Then: func(deckCx *core.Scope) core.Node {
-					return a.userDeckConnBody(deckCx)
-				},
-			},
-			core.Show{
-				When: func() bool { return shownMode.Get() == userDeckTransfers },
-				Then: func(deckCx *core.Scope) core.Node {
-					return a.userDeckTransfersBody(deckCx)
-				},
-			},
-		},
+				}
+			})
+		})},
 	}
 }
 

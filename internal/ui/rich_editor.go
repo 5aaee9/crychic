@@ -28,7 +28,6 @@ type richEditorHandle struct {
 	profile   mxrich.Profile
 	editorRef *richeditor.Ref
 	boxRef    *core.Ref
-	docRev    *core.Signal[int]
 	suggest   *richeditor.SuggestBinding
 	syncGuard func(md string)
 }
@@ -302,8 +301,6 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		}
 	}
 
-	docRev := core.NewSignal(cx, 0)
-	handle.docRev = docRev
 	composing := core.NewSignal(cx, false)
 	focused := core.NewSignal(cx, false)
 	contextMenuOpen := core.NewSignal(cx, false)
@@ -437,24 +434,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 	activeSess := core.NewSignal(cx, initialSess)
 	handle.session = initialSess
 	handle.profile = activeProfile
-	var unsub func()
-	bindSub := func(s *richeditor.Session) {
-		if unsub != nil {
-			unsub()
-			unsub = nil
-		}
-		if s != nil {
-			unsub = s.Subscribe(func(*richeditor.State, []*richeditor.Transaction) {
-				docRev.Update(func(n int) int { return n + 1 })
-			})
-		}
-	}
-	bindSub(initialSess)
 	cx.Cleanup(func() {
-		if unsub != nil {
-			unsub()
-			unsub = nil
-		}
 		handle.session = nil
 	})
 
@@ -488,9 +468,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			activeProfile = wantProfile
 			handle.profile = wantProfile
 			handle.session = nextSess
-			bindSub(nextSess)
 			activeSess.Set(nextSess)
-			docRev.Update(func(n int) int { return n + 1 })
 		})
 	})
 
@@ -505,7 +483,6 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			syncing = true
 			decodeInto(sess, activeProfile, next)
 			syncing = false
-			docRev.Update(func(n int) int { return n + 1 })
 		})
 	}
 

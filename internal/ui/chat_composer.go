@@ -73,8 +73,8 @@ func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing
 		stacked := core.NewMemo(cx, func() bool {
 			text := cs.text.Get()
 			isComposing := composing != nil && composing.Get()
-			if handle != nil && handle.docRev != nil {
-				_ = handle.docRev.Get()
+			if handle != nil && handle.editorRef != nil {
+				_ = handle.editorRef.Revision()
 			}
 			// Use the view's mounted session (handle.editorRef.Session()) so
 			// document positions always match the session PageBounds resolves
@@ -188,10 +188,8 @@ func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing
 }
 
 // animateLayout animates the composer at root through its next height change.
-// A scoped animation outranks the keyboard curve the emoji panel closes on, so
-// it stays out of the way while the panel closes.
 func (cs *composerState) animateLayout(cx *core.Scope, root *core.Ref) {
-	if cx.Env().ReduceMotion() || cs.emojiPanel != nil && cs.emojiPanel.closing.GetUntracked() {
+	if cx.Env().ReduceMotion() {
 		return
 	}
 	root.AnimateLayout(motionSurfaceLayoutAnim())
@@ -210,7 +208,6 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 	composerHeight := core.NewSignal(cx, uiPt(composerMinH))
 	composerContentH := core.NewSignal(cx, core.Points(0))
 	barStacked := core.NewSignal(cx, false)
-	cardReady := core.NewSignal(cx, false)
 	replyMenuOpen := core.NewSignal(cx, false)
 
 	// Reuse the last line count until the input reports wrapping at the new scale.
@@ -261,58 +258,30 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 		}
 	})
 	var (
-		hasTarget       bool
-		prevTarget      composerTarget
-		wasReady        bool
+		laidOut         bool
+		laidOutTarget   composerTarget
+		laidOutText     string
 		prevHeightState composerHeightState
-		switchingTarget bool
-		switchGen       uint64
 	)
-	cx.Cleanup(func() { switchGen++ })
+	// LayoutResetKey covers only the commit that switches targets. A restored
+	// draft can still change the height in later ones, so nothing animates
+	// until the editor reports that draft's final layout.
+	draftLaidOut := func(richeditor.ContentLayout) {
+		laidOut = true
+		laidOutTarget, laidOutText = a.composerTargetOf(cs), cs.text.GetUntracked()
+		prevHeightState = heightState.GetUntracked()
+	}
 	cx.Effect(func() {
-		var target composerTarget
-		if a.selectedRoom != nil {
-			target = a.composerTargetOf(cs)
-		}
-		ready := cardReady.Get()
-		now := heightState.Get()
+		target, now := a.composerTargetOf(cs), heightState.Get()
 		cx.Untrack(func() {
-			if !hasTarget || target != prevTarget {
-				hasTarget = true
-				prevTarget = target
-				prevHeightState = now
-				wasReady = ready
-				switchingTarget = true
-				switchGen++
-				gen := switchGen
-				// LayoutResetKey covers only the commit that switches. Wait two post
-				// ticks so a restored draft's later Measure / OnContentSizeChange
-				// settles without triggering a motion.
-				cx.Post(func() {
-					if switchGen != gen {
-						return
-					}
-					cx.Post(func() {
-						if switchGen == gen {
-							switchingTarget = false
-							prevHeightState = heightState.GetUntracked()
-						}
-					})
-				})
-				return
+			settled := laidOut && target == laidOutTarget
+			if laidOut && !settled && cs.text.Get() == laidOutText {
+				// The editor keeps an equal draft and reports no new layout.
+				laidOutTarget = target
 			}
-			if !ready {
-				wasReady = false
-				prevHeightState = now
-				return
-			}
-			if !wasReady || switchingTarget {
-				wasReady = true
-				prevHeightState = now
-				return
-			}
-			if now != prevHeightState {
-				prevHeightState = now
+			changed := now != prevHeightState
+			prevHeightState = now
+			if settled && changed {
 				cs.animateLayout(cx, layoutScope)
 			}
 		})
@@ -436,34 +405,28 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 		}
 		return uiPt(composerSideInset)
 	}
-	return core.View{
-		TestID:         "chat-composer",
-		Ref:            composerRootRef,
-		LayoutResetKey: func() any { return a.composerTargetOf(cs) },
+	composer := core.View{
+		TestID: "chat-composer",
+		Ref:    composerRootRef,
 		StyleFunc: func() core.Style {
-			metrics := a.composerBottomMetrics(cx, cs.emojiPanel)
-			side := composerSide()
+			side, bottom := composerSide(), uiPt(composerRestGap)
+			panelOpen := cs.emojiPanel.open.Get()
+			if panelOpen || isMobilePlatform(cx) || cx.Env().KeyboardHeight() > 0 {
+				bottom = uiPt(composerKeyboardGap)
+			}
 			st := core.Style{
 				FlexShrink: core.NoShrink,
-				Padding:    core.Edges{Left: side, Top: uiPt(6), Right: side, Bottom: metrics.composerBottomPadding()},
-				PaddingEnv: metrics.composerPaddingEnv(),
+				Padding:    core.Edges{Left: side, Top: uiPt(6), Right: side, Bottom: bottom},
 			}
-			if cs.emojiPanel != nil {
-				if cs.emojiPanel.open.Get() {
-					st.Background = a.roles().View
-				}
-				if m := cs.emojiPanel.composerTopMargin(); m != 0 {
-					st.Margin.Top = m
-				}
-				st.Animated = &core.AnimatedStyle{TranslateY: cs.emojiPanel.composerY()}
+			if panelOpen {
+				st.Background = theme.ColorView
 			}
 			return st
 		},
 		Children: []core.Node{
 			// Unified Libadwaita composer card (Drop zone + Reply/Edit banner + uploads + single-row bar)
 			core.View{
-				Ref:      composerCardRef,
-				OnLayout: func(b core.Bounds) { cardReady.Set(b.Size.Width > 0 && b.Size.Height > 0) },
+				Ref: composerCardRef,
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					bc := p.Border
@@ -963,6 +926,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 										}
 										updateHeight()
 									},
+									OnContentLayout: draftLaidOut,
 									OnFocus: func() {
 										composerFocused.Set(true)
 										cs.emojiPanel.yieldToKeyboard(cx)
@@ -1093,9 +1057,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 					},
 				},
 			},
-			// Emojis & stickers below the card on mobile, in the keyboard's place.
-			a.composerEmojiPanel(cx, cs, composerSide),
 			suggestPopup,
 		},
 	}
+	return a.composerDock(cx, cs, layoutScope, composer)
 }

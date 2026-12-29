@@ -1240,6 +1240,22 @@ func TestVideoMessageOpensInMediaViewer(t *testing.T) {
 	}
 }
 
+// Switching between equal drafts reports no new editor layout to wait for.
+func TestComposerAnimatesFirstEditAfterEmptyDraftSwitch(t *testing.T) {
+	other := id.RoomID("!composer-motion-2:example.org")
+	a, app, _ := newComposerMotionTestApp(t, core.Environment{Locale: "en-US"}, other)
+	a.selectRoom(other)
+	app.Advance(time.Second)
+	card := func() *nsgotest.View { return app.Find("id:chat-composer").Children[0] }
+	compact := card().Frame.Size.Height
+
+	a.composer.text.Set("one\ntwo")
+	app.Advance(50 * time.Millisecond)
+	if c := card(); c.ShownFrame.Size.Height <= compact || c.ShownFrame.Size.Height >= c.Frame.Size.Height {
+		t.Fatalf("first edit did not animate: compact=%v shown=%v final=%v", compact, c.ShownFrame.Size.Height, c.Frame.Size.Height)
+	}
+}
+
 func TestFormatVideoDuration(t *testing.T) {
 	for d, want := range map[time.Duration]string{
 		0:                                    "0:00",

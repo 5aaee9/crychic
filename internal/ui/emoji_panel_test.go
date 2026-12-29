@@ -60,7 +60,7 @@ func TestMobileEmojiPanelTradesPlacesWithKeyboard(t *testing.T) {
 				t.Fatal("mobile emoji button opened the card above the input")
 			}
 			// Across every intermediate IME close frame the composer stays put
-			// and SetKeyboardFloor prevents a tree-wide LayoutKeyboard bounce.
+			// and the dock's keyboard floor prevents a tree-wide LayoutKeyboard bounce.
 			for _, kb := range []core.Points{336, 240, 120, 40, 0} {
 				app.LayoutAnimation = nil
 				env.KeyboardHeight = kb
@@ -74,6 +74,7 @@ func TestMobileEmojiPanelTradesPlacesWithKeyboard(t *testing.T) {
 					t.Fatalf("input bottom while keyboard closes (kb=%v) = %v, want %v", kb, got, withKeyboard)
 				}
 			}
+			app.Advance(time.Second)
 
 			panel := app.Find("id:composer-emoji-panel").WindowFrame()
 			if panel.Origin.X != 0 || panel.Size.Width != 390 {
@@ -119,6 +120,10 @@ func TestMobileEmojiPanelTradesPlacesWithKeyboard(t *testing.T) {
 					t.Fatalf("input bottom while keyboard opens (kb=%v) = %v, want %v", kb, got, withKeyboard)
 				}
 			}
+			app.Advance(time.Second)
+			if got := composerCardBottom(t, app); math.Abs(float64(got-withKeyboard)) > 0.5 {
+				t.Fatalf("input bottom once the keyboard took over = %v, want %v", got, withKeyboard)
+			}
 			if len(app.Query("id:composer-emoji-panel")) != 0 {
 				t.Fatal("panel stayed open under the keyboard")
 			}
@@ -139,7 +144,7 @@ func TestMobileEmojiPanelClosesOnInputTapAndBack(t *testing.T) {
 	app.Press(input)
 	env.KeyboardHeight = 300
 	app.SetEnvironment(env)
-	app.Settle()
+	app.Advance(time.Second)
 	if len(app.Query("id:composer-emoji-panel")) != 0 {
 		t.Fatal("tapping the input left the panel open")
 	}
@@ -208,7 +213,7 @@ func TestNarrowDesktopEmojiPanelKeepsInputFocus(t *testing.T) {
 	app.Press("id:composer-emoji-button")
 	app.Settle()
 	app.Resize(1280, 720)
-	app.Settle()
+	app.Advance(time.Second)
 	if len(app.Query("id:composer-emoji-panel")) != 0 {
 		t.Fatal("panel stayed open after the window widened")
 	}
@@ -239,11 +244,11 @@ func TestMobileEmojiPanelIgnoresClosingKeyboardAnimationAndPersistsHeight(t *tes
 	}
 
 	// Opening the emoji panel without the keyboard up must still match the
-	// settled keyboard height (336 - 34 + 4 = 306), not a shrunken closing frame.
+	// settled keyboard height (336 - 34 = 302), not a shrunken closing frame.
 	app.Press("id:composer-emoji-button")
 	app.Settle()
-	if got := visibleEmojiPanelHeight(t, app, 844-34); math.Abs(float64(got-306)) > 0.5 {
-		t.Fatalf("visible panel height opened without keyboard = %v, want 306", got)
+	if got := visibleEmojiPanelHeight(t, app, 844-34); math.Abs(float64(got-302)) > 0.5 {
+		t.Fatalf("visible panel height opened without keyboard = %v, want 302", got)
 	}
 	if got := composerCardBottom(t, app); math.Abs(float64(got-withKeyboard)) > 0.5 {
 		t.Fatalf("input bottom without keyboard = %v, want %v", got, withKeyboard)
@@ -256,8 +261,8 @@ func TestMobileEmojiPanelIgnoresClosingKeyboardAnimationAndPersistsHeight(t *tes
 	a2.keyboardHeightPortrait = 336
 	app2.Press("id:composer-emoji-button")
 	app2.Settle()
-	if got := visibleEmojiPanelHeight(t, app2, 844-34); math.Abs(float64(got-306)) > 0.5 {
-		t.Fatalf("cold-start visible panel height = %v, want 306", got)
+	if got := visibleEmojiPanelHeight(t, app2, 844-34); math.Abs(float64(got-302)) > 0.5 {
+		t.Fatalf("cold-start visible panel height = %v, want 302", got)
 	}
 }
 
@@ -271,8 +276,8 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	app.Settle()
 
 	collapsedH := visibleEmojiPanelHeight(t, app, safeBottomY)
-	if math.Abs(float64(collapsedH-306)) > 0.5 {
-		t.Fatalf("initial collapsed visible height = %v, want 306", collapsedH)
+	if math.Abs(float64(collapsedH-302)) > 0.5 {
+		t.Fatalf("initial collapsed visible height = %v, want 302", collapsedH)
 	}
 
 	// Bottom bar fills to the window bottom with safe-area padding keeping
@@ -285,8 +290,8 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	if searchBtn.Origin.Y+searchBtn.Size.Height > safeBottomY+0.5 {
 		t.Fatalf("bottom bar search button bottom = %v, want <= %v", searchBtn.Origin.Y+searchBtn.Size.Height, safeBottomY)
 	}
-	if !app.Find("id:composer-emoji-panel-body").Props.PanScrollHandoffUp {
-		t.Fatal("collapsed panel body should enable PanScrollHandoffUp")
+	if !app.Find("id:composer-emoji-panel").Props.PanScrollHandoffUp {
+		t.Fatal("collapsed panel should enable PanScrollHandoffUp")
 	}
 
 	// Pick an emoji, then remove it with the bottom-bar Backspace button.
@@ -335,10 +340,17 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	if grabber.Origin.Y < composerCardBottom(t, app) {
 		t.Fatalf("grabber top %v above composer bottom %v", grabber.Origin.Y, composerCardBottom(t, app))
 	}
+	timelineH := app.Find("id:chat-timeline-scroll").Frame.Size.Height
 	app.Press("id:composer-emoji-panel-grabber")
-	app.Advance(emojiPanelMotionTime + 40*time.Millisecond)
+	app.Advance(time.Second)
 	app.Settle()
 	expandedH := visibleEmojiPanelHeight(t, app, safeBottomY)
+	if got := app.Find("id:chat-timeline-scroll").Frame.Size.Height; got != timelineH {
+		t.Fatalf("expanding the panel resized the timeline: %v -> %v", timelineH, got)
+	}
+	if top, bottom := app.Find("id:composer-emoji-panel").WindowFrame().Origin.Y, composerCardBottom(t, app); bottom > top {
+		t.Fatalf("expanded panel top %v covers the input's bottom %v", top, bottom)
+	}
 	if expandedH <= collapsedH+150 {
 		t.Fatalf("expanded visible height = %v, want significantly taller than %v", expandedH, collapsedH)
 	}
@@ -346,8 +358,8 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	if math.Abs(float64(expandedBar.Origin.Y+expandedBar.Size.Height-844)) > 0.5 {
 		t.Fatalf("expanded bottom bar bottom = %v, want 844", expandedBar.Origin.Y+expandedBar.Size.Height)
 	}
-	if app.Find("id:composer-emoji-panel-body").Props.PanScrollHandoffUp {
-		t.Fatal("expanded panel body should disable PanScrollHandoffUp so upward drags scroll the list")
+	if app.Find("id:composer-emoji-panel").Props.PanScrollHandoffUp {
+		t.Fatal("expanded panel should disable PanScrollHandoffUp so upward drags scroll the list")
 	}
 
 	// Searching while expanded keeps the panel expanded above the keyboard
@@ -363,14 +375,14 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	app.Press("id:emoji-picker-search-button")
 	env.KeyboardHeight = 0
 	app.SetEnvironment(env)
-	app.Settle()
+	app.Advance(time.Second)
 	if got := visibleEmojiPanelHeight(t, app, safeBottomY); math.Abs(float64(got-expandedH)) > 1 {
 		t.Fatalf("visible height after closing expanded search = %v, want %v", got, expandedH)
 	}
 
 	// Tapping again collapses back to keyboard height.
 	app.Press("id:composer-emoji-panel-grabber")
-	app.Advance(emojiPanelMotionTime + 40*time.Millisecond)
+	app.Advance(time.Second)
 	app.Settle()
 	if got := visibleEmojiPanelHeight(t, app, safeBottomY); math.Abs(float64(got-collapsedH)) > 0.5 {
 		t.Fatalf("collapsed visible height after tap = %v, want %v", got, collapsedH)
@@ -382,7 +394,7 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	f.Move(core.Point{X: body.Size.Width / 2, Y: 80})
 	f.Move(core.Point{X: body.Size.Width / 2, Y: -120})
 	f.Lift()
-	app.Advance(emojiPanelMotionTime + 40*time.Millisecond)
+	app.Advance(time.Second)
 	app.Settle()
 	if got := visibleEmojiPanelHeight(t, app, safeBottomY); math.Abs(float64(got-expandedH)) > 1 {
 		t.Fatalf("visible height after upward body drag = %v, want %v", got, expandedH)
@@ -393,7 +405,7 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	f.Move(core.Point{X: 195, Y: 30})
 	f.Move(core.Point{X: 195, Y: 230})
 	f.Lift()
-	app.Advance(emojiPanelMotionTime + 40*time.Millisecond)
+	app.Advance(time.Second)
 	app.Settle()
 	if got := visibleEmojiPanelHeight(t, app, safeBottomY); math.Abs(float64(got-collapsedH)) > 0.5 {
 		t.Fatalf("visible height after downward grabber drag = %v, want %v", got, collapsedH)
@@ -404,10 +416,30 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	f.Move(core.Point{X: 195, Y: 30})
 	f.Move(core.Point{X: 195, Y: 180})
 	f.Lift()
-	app.Advance(emojiPanelMotionTime + 40*time.Millisecond)
+	app.Advance(time.Second)
 	app.Settle()
 	if len(app.Query("id:composer-emoji-panel")) != 0 {
 		t.Fatal("downward drag from collapsed did not dismiss the panel")
+	}
+}
+
+// Closing the panel gives up only its own keyboard floor.
+func TestMobileEmojiPanelKeepsOtherKeyboardFloors(t *testing.T) {
+	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US", SafeArea: core.Edges{Top: 47, Bottom: 34}}
+	a, app := newEmojiPanelTestApp(t, env, 390, 844)
+	a.keyboardHeightPortrait = 336
+	app.Post(func() { a.rootCx.ReserveKeyboardFloor(80) })
+	app.Settle()
+
+	app.Press("id:composer-emoji-button")
+	app.Settle()
+	if got := a.rootCx.Env().KeyboardFloor(); !near(got, 336) {
+		t.Fatalf("keyboard floor with the panel open = %v, want 336", got)
+	}
+	app.Back()
+	app.Settle()
+	if got := a.rootCx.Env().KeyboardFloor(); !near(got, 80) {
+		t.Fatalf("keyboard floor after closing the panel = %v, want the other reservation's 80", got)
 	}
 }
 

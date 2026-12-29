@@ -220,3 +220,36 @@ func TestUserDeckAndroidBackGestureClosesExpandedPanel(t *testing.T) {
 		t.Fatal("canHandleBack = true after bottom deck closed, want false")
 	}
 }
+
+func TestUserDeckSwipeDownDismisses(t *testing.T) {
+	a, app := newUserDeckTestApp(t, 380, 800)
+	before := app.Find("id:user-bar").Bounds()
+	app.Press("id:account-switcher-trigger")
+	app.Advance(time.Second)
+
+	app.Pan("id:user-deck-panel", core.Point{Y: 60}, core.Point{Y: 260})
+	app.Advance(time.Second)
+	if got := a.userDeckMode(); got != userDeckClosed {
+		t.Fatalf("userDeckMode after swiping down = %q, want closed", got)
+	}
+	if app.Exists("id:user-deck-panel") {
+		t.Fatal("user-deck-panel stayed mounted after the swipe")
+	}
+	if got := app.Find("id:user-bar").Bounds(); got != before {
+		t.Fatalf("user-bar after the swipe = %+v, want %+v", got, before)
+	}
+}
+
+func TestKeyboardCoversUserBar(t *testing.T) {
+	_, app := newUserDeckTestApp(t, 380, 800)
+	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US"}
+	app.SetEnvironment(env)
+	app.Advance(time.Second)
+	before := app.Find("id:user-bar").Bounds()
+	env.KeyboardHeight = 300
+	app.SetEnvironment(env)
+	app.Advance(time.Second)
+	if got := app.Find("id:user-bar").Bounds(); got.Origin.Y != before.Origin.Y {
+		t.Fatalf("keyboard moved user-bar from Y=%v to Y=%v", before.Origin.Y, got.Origin.Y)
+	}
+}
