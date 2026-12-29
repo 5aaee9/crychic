@@ -60,7 +60,7 @@ func (s *Service) EditMediaCaption(
 		return err
 	}
 	now := time.Now()
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 			changed := false
 			for _, msg := range msgs {

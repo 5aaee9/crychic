@@ -79,7 +79,7 @@ func (s *Trust) RecoverMissingSecrets(ctx context.Context) {
 	hasSSSS := s.client().MarkAwaitingSecrets(ctx)
 	s.host.StoreLocalAccount(s.client().Account)
 	chain := s.OwnTrustChain(ctx, s.client().Account.UserID)
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		st.Account.Verified = false
 		st.Account.TrustChain = chain
 		st.Account.VerificationChecked = true

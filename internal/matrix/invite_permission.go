@@ -103,7 +103,7 @@ func (s *Service) loadInvitePermissionConfig(ctx context.Context) {
 	}
 	blocked := ad != nil && parseInvitePermissionConfig(ad.Content)
 	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 			st.Account.BlockInvites = blocked
 		})
 	}
@@ -125,7 +125,7 @@ func (s *Service) SetBlockInvites(ctx context.Context, block bool) error {
 		return err
 	}
 	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 			st.Account.BlockInvites = block
 		})
 	}

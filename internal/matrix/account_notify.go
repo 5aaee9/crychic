@@ -291,7 +291,7 @@ func (s *Service) reloadPushRules(ctx context.Context) {
 	before := s.client.PushRules.Load()
 	s.client.LoadPushRules(ctx)
 	if rs := s.client.PushRules.Load(); rs != nil && rs != before {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithDomainLock(state.DomainRoomList, func(st *state.Store) {
 			for roomID, r := range st.Rooms {
 				r.NotifyLevel = roomNotifyLevel(rs, roomID)
 			}

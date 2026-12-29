@@ -129,7 +129,7 @@ func (s *Service) EnsureSpaceHierarchy(spaceID id.RoomID) {
 			})
 		}
 
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithDomainLock(state.DomainRoomList, func(st *state.Store) {
 			st.SpaceHierarchy[spaceID] = out
 		})
 		s.notify()

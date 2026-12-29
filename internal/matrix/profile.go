@@ -289,7 +289,7 @@ func (s *Service) storeProfile(userID id.UserID, update userProfile) {
 		return
 	}
 	changed := false
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if tz := update.timeZone; tz != nil && st.Account.TimeZone != *tz {
 			st.Account.TimeZone = *tz
 			changed = true
@@ -305,6 +305,9 @@ func (s *Service) storeProfile(userID id.UserID, update userProfile) {
 		if p := update.pronouns; p != nil && st.Account.Pronouns != *p {
 			st.Account.Pronouns = *p
 			changed = true
+		}
+		if changed {
+			st.MarkDirtyLocked(state.DomainAccount)
 		}
 	})
 	if changed {

@@ -171,7 +171,7 @@ func (s *Service) refreshThreadSummaries(ctx context.Context, roomID id.RoomID, 
 		return false
 	}
 	var changed bool
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		changed = st.SetThreadSummariesLocked(roomID, roots, sums)
 	})
 	return changed

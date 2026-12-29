@@ -236,7 +236,7 @@ func (s *Service) markRoomsRead(ctx context.Context, roomIDs []id.RoomID) (rooms
 		}
 	}
 	if len(clearFlags) > 0 {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			for _, roomID := range clearFlags {
 				if st.ClearMarkedUnreadLocked(roomID) {
 					flagsChanged = true
@@ -317,7 +317,7 @@ func (s *Service) recordLocalRoomReceipt(ctx context.Context, target roomReadTar
 		advanced bool
 		pos      state.ReadPosition
 	)
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		advanced = st.AdvanceReadPositionLocked(target.roomID, &state.Message{
 			EventID:   target.event.id,
 			RoomID:    target.roomID,

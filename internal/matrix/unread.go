@@ -381,7 +381,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 		}
 		results = append(results, res)
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for _, res := range results {
 			if r := st.Rooms[res.room]; r != nil {
 				r.UnreadMessages = res.total.Messages

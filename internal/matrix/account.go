@@ -65,7 +65,7 @@ func (s *Service) SetOwnDisplayName(ctx context.Context, name string) error {
 	if err := s.client.Client.SetDisplayName(ctx, trimmed); err != nil {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		if trimmed != "" {
 			st.Account.DisplayName = trimmed
 		} else {
@@ -95,7 +95,7 @@ func (s *Service) SetOwnAvatar(ctx context.Context, filePath, filename, mimeHint
 	if err := s.client.Client.SetAvatarURL(ctx, parsed); err != nil {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		st.Account.AvatarMXC = uploaded.MXC
 	})
 	mxc := uploaded.MXC
@@ -114,7 +114,7 @@ func (s *Service) ClearOwnAvatar(ctx context.Context) error {
 	if err := s.client.Client.SetAvatarURL(ctx, id.ContentURI{}); err != nil {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		st.Account.AvatarMXC = ""
 	})
 	empty := id.ContentURIString("")

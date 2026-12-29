@@ -180,7 +180,7 @@ func (s *Trust) RefreshSenders(ctx context.Context, users []id.UserID) {
 		next[ev.RowID] = s.MessageTrust(ev)
 	}
 	changed := false
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for roomID := range rooms {
 			if st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 				return applySessionTrust(msgs, next)

@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"hash/fnv"
 	"maps"
-	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -23,11 +22,50 @@ const (
 	SpaceIDDMs  id.RoomID = "__crychic_dms__"
 )
 
+// ChangeDomain identifies one or more reactive state domains mutated under the
+// store write lock.
+type ChangeDomain uint16
+
+const (
+	DomainRoomList ChangeDomain = 1 << iota
+	DomainTimeline
+	DomainAccount
+	DomainMembers
+	DomainPresence
+	DomainCalls
+	DomainThreads
+	DomainInvites
+	DomainScheduled
+	DomainAll = DomainRoomList | DomainTimeline | DomainAccount | DomainMembers | DomainPresence | DomainCalls | DomainThreads | DomainInvites | DomainScheduled
+)
+
+const (
+	domainIdxRoomList = iota
+	domainIdxTimeline
+	domainIdxAccount
+	domainIdxMembers
+	domainIdxPresence
+	domainIdxCalls
+	domainIdxThreads
+	domainIdxInvites
+	domainIdxScheduled
+	domainCount
+)
+
 // Store holds all client UI state guarded by an RWMutex for thread-safe
 // background sync ingestion and lock-minimal UI reads.
 type Store struct {
 	mu       sync.RWMutex
 	writeRev uint64
+	// Per-domain monotonic write counters bumped in O(1) by MarkDirtyLocked /
+	// MarkRoomDirtyLocked so UI domain observers never scan or clone maps.
+	domainRev       [domainCount]uint64
+	allTimelinesRev uint64
+	allThreadsRev   uint64
+	roomTimelineRev map[id.RoomID]uint64
+	roomThreadRev   map[id.RoomID]uint64
+	unattributedRev uint64
+	dirtyInLock     bool
 	// RoomListRev records list invalidations that may accompany changes to the selected timeline.
 	RoomListRev uint64
 
@@ -129,6 +167,8 @@ func NewStore() *Store {
 		Scheduled:        make(map[id.RoomID][]ScheduledMessage),
 		Calls:            make(map[id.RoomID]RoomCall),
 		IncomingCalls:    make(map[id.RoomID]IncomingCall),
+		roomTimelineRev:  make(map[id.RoomID]uint64),
+		roomThreadRev:    make(map[id.RoomID]uint64),
 	}
 	s.RebuildSpacesLocked()
 	return s
@@ -155,12 +195,138 @@ func AbbrFor(name string) string {
 	return strings.ToUpper(string(r))
 }
 
-// WithLock executes fn while holding the write lock.
+// WithLock executes fn while holding the write lock. Because raw callers may
+// mutate fields directly without tagging domains, WithLock conservatively marks
+// the write unattributed so all UI domain observers refresh. Production writers
+// should use WithTrackedLock, WithDomainLock, or WithRoomLock.
 func (s *Store) WithLock(fn func(st *Store)) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.dirtyInLock = false
 	fn(s)
 	s.writeRev++
+	s.unattributedRev++
+}
+
+// WithTrackedLock executes fn while holding the write lock and publishes only
+// the domains explicitly marked by Store mutators, MarkDirtyLocked, or
+// MarkRoomDirtyLocked. Returning without marking anything leaves all revisions
+// unchanged.
+func (s *Store) WithTrackedLock(fn func(st *Store)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dirtyInLock = false
+	fn(s)
+	if s.dirtyInLock {
+		s.writeRev++
+	}
+}
+
+// WithDomainLock executes fn while holding the write lock and marks domains
+// dirty in O(1).
+func (s *Store) WithDomainLock(domains ChangeDomain, fn func(st *Store)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dirtyInLock = false
+	fn(s)
+	s.MarkDirtyLocked(domains)
+	if s.dirtyInLock {
+		s.writeRev++
+	}
+}
+
+// WithRoomLock executes fn while holding the write lock and marks roomID dirty
+// for domains in O(1).
+func (s *Store) WithRoomLock(roomID id.RoomID, domains ChangeDomain, fn func(st *Store)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dirtyInLock = false
+	fn(s)
+	s.MarkRoomDirtyLocked(roomID, domains)
+	if s.dirtyInLock {
+		s.writeRev++
+	}
+}
+
+// MarkDirtyLocked records that global domains changed while holding s.mu.
+func (s *Store) MarkDirtyLocked(domains ChangeDomain) {
+	if domains == 0 {
+		return
+	}
+	s.dirtyInLock = true
+	if domains&DomainRoomList != 0 {
+		s.domainRev[domainIdxRoomList]++
+	}
+	if domains&DomainTimeline != 0 {
+		s.domainRev[domainIdxTimeline]++
+		s.allTimelinesRev++
+	}
+	if domains&DomainAccount != 0 {
+		s.domainRev[domainIdxAccount]++
+	}
+	if domains&DomainMembers != 0 {
+		s.domainRev[domainIdxMembers]++
+		s.allTimelinesRev++
+	}
+	if domains&DomainPresence != 0 {
+		s.domainRev[domainIdxPresence]++
+	}
+	if domains&DomainCalls != 0 {
+		s.domainRev[domainIdxCalls]++
+	}
+	if domains&DomainThreads != 0 {
+		s.domainRev[domainIdxThreads]++
+		s.allThreadsRev++
+		s.allTimelinesRev++
+	}
+	if domains&DomainInvites != 0 {
+		s.domainRev[domainIdxInvites]++
+	}
+	if domains&DomainScheduled != 0 {
+		s.domainRev[domainIdxScheduled]++
+	}
+}
+
+// MarkRoomDirtyLocked records that roomID changed for domains while holding
+// s.mu. Per-room domains (DomainTimeline, DomainMembers, DomainThreads) update
+// only roomID's timeline/thread counters so background rooms do not wake the
+// selected room's timeline.
+func (s *Store) MarkRoomDirtyLocked(roomID id.RoomID, domains ChangeDomain) {
+	if domains == 0 {
+		return
+	}
+	if roomID == "" {
+		s.MarkDirtyLocked(domains)
+		return
+	}
+	s.dirtyInLock = true
+	if domains&DomainTimeline != 0 {
+		if s.roomTimelineRev == nil {
+			s.roomTimelineRev = make(map[id.RoomID]uint64)
+		}
+		s.roomTimelineRev[roomID]++
+	}
+	if domains&DomainMembers != 0 {
+		s.domainRev[domainIdxMembers]++
+		if s.roomTimelineRev == nil {
+			s.roomTimelineRev = make(map[id.RoomID]uint64)
+		}
+		s.roomTimelineRev[roomID]++
+	}
+	if domains&DomainThreads != 0 {
+		s.domainRev[domainIdxThreads]++
+		if s.roomThreadRev == nil {
+			s.roomThreadRev = make(map[id.RoomID]uint64)
+		}
+		s.roomThreadRev[roomID]++
+		if s.roomTimelineRev == nil {
+			s.roomTimelineRev = make(map[id.RoomID]uint64)
+		}
+		s.roomTimelineRev[roomID]++
+	}
+	if global := domains &^ (DomainTimeline | DomainMembers | DomainThreads); global != 0 {
+		s.MarkDirtyLocked(global)
+	}
 }
 
 // SetTyping publishes through the typing handler alone. A typing update must
@@ -199,8 +365,11 @@ type RoomChanges struct {
 	Invites bool
 	// Scheduled covers messages held to send later.
 	Scheduled bool
-	// Unattributed reports a write that no domain accounts for. RoomList is
-	// set with it.
+	// BackgroundWrite reports a tracked store write that did not affect any
+	// domain observed for the selected room (for example, a message upserted in
+	// a non-selected room without changing its summary).
+	BackgroundWrite bool
+	// Unattributed reports an untagged WithLock write.
 	Unattributed bool
 }
 
@@ -212,180 +381,15 @@ func AllRoomChanges() RoomChanges {
 	}
 }
 
-// RoomRevisions is a reader's cursor. It keeps a snapshot of each domain, so
-// writers that change the store without bumping a revision are still seen.
+// RoomRevisions is an O(1) cursor over Store's domain and per-room counters.
 type RoomRevisions struct {
-	store    *Store
-	writes   uint64
-	roomList uint64
-	self     id.UserID
-	room     Room
-
-	homeHidesSpaceRooms bool
-	rooms               map[id.RoomID]Room
-	leftRooms           map[id.RoomID]LeftRoom
-	spaces              []Space
-	spaceEdges          map[id.RoomID][]id.RoomID
-	spaceChildOrders    map[id.RoomID]map[id.RoomID]string
-	spaceHierarchy      map[id.RoomID]listMark[SpaceChildRoom]
-
-	timeline timelineRevision
-	pins     []PinnedMessage
-	mentions []UnreadMention
-
-	account        AccountState
-	identityServer IdentityServerState
-	verification   Verification
-
-	members    map[id.RoomID]listMark[Member]
-	membersRev map[id.RoomID]uint64
-
-	presenceRev    uint64
-	presence       map[id.UserID]PresenceState
-	statusMessages map[id.UserID]string
-
-	callsRev      uint64
-	calls         map[id.RoomID]RoomCall
-	incomingCalls map[id.RoomID]IncomingCall
-
-	thread          threadRevision
-	threadUnread    map[id.RoomID]map[id.EventID]UnreadCounts
-	followedThreads map[id.RoomID]map[id.EventID]bool
-
-	invites   map[id.RoomID]Invite
-	scheduled map[id.RoomID][]ScheduledMessage
-}
-
-// listMark identifies a stored list without copying it. Holding the first
-// element keeps the list alive, so a replacement never reuses its address.
-type listMark[E any] struct {
-	first *E
-	n     int
-}
-
-func markList[E any](list []E) listMark[E] {
-	if len(list) == 0 {
-		return listMark[E]{}
-	}
-	return listMark[E]{&list[0], len(list)}
-}
-
-// track replaces the snapshot *prev when next differs from it and reports
-// whether it did.
-func track[K comparable, P, V any](prev *map[K]P, next map[K]V, same func(P, V) bool, keep func(V) P) bool {
-	if maps.EqualFunc(*prev, next, same) {
-		return false
-	}
-	snapshot := make(map[K]P, len(next))
-	for k, v := range next {
-		snapshot[k] = keep(v)
-	}
-	*prev = snapshot
-	return true
-}
-
-func trackValues[K, V comparable](prev *map[K]V, next map[K]V) bool {
-	if maps.Equal(*prev, next) {
-		return false
-	}
-	*prev = maps.Clone(next)
-	return true
-}
-
-func trackLists[K, E comparable](prev *map[K][]E, next map[K][]E) bool {
-	return track(prev, next, slices.Equal[[]E], slices.Clone[[]E])
-}
-
-func trackMaps[K, K2, V comparable](prev *map[K]map[K2]V, next map[K]map[K2]V) bool {
-	return track(prev, next, maps.Equal[map[K2]V, map[K2]V], maps.Clone[map[K2]V])
-}
-
-func trackMarks[K comparable, E any](prev *map[K]listMark[E], next map[K][]E) bool {
-	return track(prev, next, func(mark listMark[E], list []E) bool { return mark == markList(list) }, markList[E])
-}
-
-func valueOf[T any](p *T) T {
-	if p == nil {
-		var zero T
-		return zero
-	}
-	return *p
-}
-
-func sameLeftRoom(a LeftRoom, b *LeftRoom) bool {
-	next := valueOf(b)
-	return SameRoomSummary(a.Room, next.Room) && a.Membership == next.Membership &&
-		a.Sender == next.Sender && a.Reason == next.Reason && a.LeftAt.Equal(next.LeftAt)
-}
-
-func sameCall(a, b RoomCall) bool {
-	return a.Slot == b.Slot && a.Ringing == b.Ringing &&
-		slices.Equal(a.Participants, b.Participants) && slices.Equal(a.DeclinedBy, b.DeclinedBy)
-}
-
-func cloneCall(c RoomCall) RoomCall {
-	c.Participants = slices.Clone(c.Participants)
-	c.DeclinedBy = slices.Clone(c.DeclinedBy)
-	return c
-}
-
-type threadRevision struct {
-	roomID                    id.RoomID
-	rev, session, timelineRev uint64
-	messages                  int
-	history                   HistoryStart
-	loading                   bool
-}
-
-func (s *Store) threadRevisionLocked(rid id.RoomID) threadRevision {
-	rev := threadRevision{roomID: rid, rev: s.ThreadsRev[rid]}
-	if thread := s.ThreadTimelines[rid]; thread != nil {
-		rev.session, rev.timelineRev = thread.Session, thread.Rev
-		rev.messages, rev.history, rev.loading = len(thread.Messages), thread.HistoryStart, thread.LoadingOlder
-	}
-	return rev
-}
-
-type timelineRevision struct {
-	roomID                     id.RoomID
-	self                       id.UserID
-	live, receipts, threads    uint64
-	members                    uint64
-	memberList                 listMark[Member]
-	messages, receiptCount     int
-	read                       id.EventID
-	readTime                   time.Time
-	history                    HistoryStart
-	loading                    bool
-	focusSession, focusRev     uint64
-	focusMessages              int
-	focusStart, focusEnd       HistoryStart
-	loadingOlder, loadingNewer bool
-	threadSession, threadRev   uint64
-}
-
-func (s *Store) timelineRevisionLocked(rid id.RoomID) timelineRevision {
-	pos := s.ReadPositions[rid]
-	rev := timelineRevision{
-		roomID: rid, self: s.Account.UserID,
-		live: s.TimelineRev[rid], receipts: s.ReceiptsRev[rid], threads: s.ThreadsRev[rid],
-		members: s.MembersRev[rid], memberList: markList(s.Members[rid]),
-		messages: len(s.Timelines[rid]), receiptCount: len(s.ReadReceipts[rid]),
-		read: pos.EventID, readTime: pos.Timestamp,
-	}
-	if room := s.TimelineRoomLocked(rid); room != nil {
-		rev.history, rev.loading = room.HistoryStart, room.LoadingOlder
-	}
-	if focus := s.FocusedTimelines[rid]; focus != nil {
-		rev.focusSession, rev.focusRev = focus.Session, focus.Rev
-		rev.focusMessages = len(focus.Messages)
-		rev.focusStart, rev.focusEnd = focus.HistoryStart, focus.HistoryEnd
-		rev.loadingOlder, rev.loadingNewer = focus.LoadingOlder, focus.LoadingNewer
-	}
-	if thread := s.ThreadTimelines[rid]; thread != nil {
-		rev.threadSession, rev.threadRev = thread.Session, thread.Rev
-	}
-	return rev
+	store           *Store
+	activeRoom      id.RoomID
+	writes          uint64
+	domainRev       [domainCount]uint64
+	activeTimeline  uint64
+	activeThread    uint64
+	unattributedRev uint64
 }
 
 // SameRoomSummary excludes pagination state, which belongs to the timeline.
@@ -401,109 +405,56 @@ func SameRoomSummary(a, b Room) bool {
 		a.ReplacedBy == b.ReplacedBy && maps.EqualFunc(a.Tags, b.Tags, func(x, y event.TagMetadata) bool { return x.Order == y.Order })
 }
 
-// AdvanceLocked compares one coherent store snapshot with the last delivery.
+// AdvanceLocked compares Store's O(1) domain and per-room revision counters
+// against the last delivery.
 func (prev *RoomRevisions) AdvanceLocked(st *Store, rid id.RoomID) RoomChanges {
-	reset := prev.store != st
-	if reset {
-		*prev = RoomRevisions{store: st}
-	}
-	leftRooms := track(&prev.leftRooms, st.LeftRooms, sameLeftRoom, valueOf[LeftRoom])
-	sameInvited := maps.EqualFunc(prev.invites, st.Invites, func(Invite, Invite) bool { return true })
-	changes := RoomChanges{
-		RoomList:       prev.advanceRoomList(st, rid) || leftRooms || !sameInvited,
-		ActiveTimeline: prev.advanceTimeline(st, rid),
-		Account:        prev.advanceAccount(st),
-		Members:        prev.advanceMembers(st),
-		Presence:       prev.advancePresence(st),
-		Calls:          prev.advanceCalls(st),
-		Threads:        prev.advanceThreads(st, rid),
-		Invites:        trackValues(&prev.invites, st.Invites) || leftRooms,
-		Scheduled:      trackLists(&prev.scheduled, st.Scheduled),
-	}
-	wrote := prev.writes != st.writeRev
-	prev.writes = st.writeRev
-	switch {
-	case reset:
+	curTimeline := st.allTimelinesRev + st.roomTimelineRev[rid]
+	curThread := st.allThreadsRev + st.roomThreadRev[rid]
+	if prev.store != st {
+		*prev = RoomRevisions{
+			store:           st,
+			activeRoom:      rid,
+			writes:          st.writeRev,
+			domainRev:       st.domainRev,
+			activeTimeline:  curTimeline,
+			activeThread:    curThread,
+			unattributedRev: st.unattributedRev,
+		}
 		return AllRoomChanges()
-	case wrote && changes == (RoomChanges{}):
-		// Such as another room's timeline. It must not wake the selected one.
-		changes.RoomList, changes.Unattributed = true, true
+	}
+
+	roomSwitched := prev.activeRoom != rid
+	unattributed := prev.unattributedRev != st.unattributedRev
+	wrote := prev.writes != st.writeRev
+
+	changes := RoomChanges{
+		RoomList:       prev.domainRev[domainIdxRoomList] != st.domainRev[domainIdxRoomList],
+		ActiveTimeline: roomSwitched || prev.activeTimeline != curTimeline,
+		Account:        prev.domainRev[domainIdxAccount] != st.domainRev[domainIdxAccount],
+		Members:        prev.domainRev[domainIdxMembers] != st.domainRev[domainIdxMembers],
+		Presence:       prev.domainRev[domainIdxPresence] != st.domainRev[domainIdxPresence],
+		Calls:          prev.domainRev[domainIdxCalls] != st.domainRev[domainIdxCalls],
+		Threads:        roomSwitched || prev.domainRev[domainIdxThreads] != st.domainRev[domainIdxThreads] || prev.activeThread != curThread,
+		Invites:        prev.domainRev[domainIdxInvites] != st.domainRev[domainIdxInvites],
+		Scheduled:      prev.domainRev[domainIdxScheduled] != st.domainRev[domainIdxScheduled],
+	}
+
+	prev.activeRoom = rid
+	prev.writes = st.writeRev
+	prev.domainRev = st.domainRev
+	prev.activeTimeline = curTimeline
+	prev.activeThread = curThread
+	prev.unattributedRev = st.unattributedRev
+
+	if unattributed {
+		all := AllRoomChanges()
+		all.Unattributed = true
+		return all
+	}
+	if wrote && changes == (RoomChanges{}) {
+		changes.BackgroundWrite = true
 	}
 	return changes
-}
-
-// The advance methods refresh every snapshot they compare, so a change is
-// reported once even when several arrive together.
-
-func (prev *RoomRevisions) advanceRoomList(st *Store, rid id.RoomID) bool {
-	room := valueOf(st.TimelineRoomLocked(rid))
-	changed := prev.roomList != st.RoomListRev || prev.self != st.Account.UserID ||
-		prev.homeHidesSpaceRooms != st.HomeHidesSpaceRooms || !SameRoomSummary(prev.room, room)
-	prev.roomList, prev.self, prev.homeHidesSpaceRooms, prev.room = st.RoomListRev, st.Account.UserID, st.HomeHidesSpaceRooms, room
-	sameRoom := func(a Room, b *Room) bool { return SameRoomSummary(a, valueOf(b)) }
-	changed = track(&prev.rooms, st.Rooms, sameRoom, valueOf[Room]) || changed
-	changed = trackLists(&prev.spaceEdges, st.SpaceEdges) || changed
-	changed = trackMaps(&prev.spaceChildOrders, st.SpaceChildOrders) || changed
-	changed = trackMarks(&prev.spaceHierarchy, st.SpaceHierarchy) || changed
-	if !slices.Equal(prev.spaces, st.Spaces) {
-		prev.spaces = slices.Clone(st.Spaces)
-		changed = true
-	}
-	return changed
-}
-
-func (prev *RoomRevisions) advanceTimeline(st *Store, rid id.RoomID) bool {
-	current := st.timelineRevisionLocked(rid)
-	changed := prev.timeline != current
-	prev.timeline = current
-	if pins := st.PinnedMessages[rid]; !slices.Equal(prev.pins, pins) {
-		prev.pins = slices.Clone(pins)
-		changed = true
-	}
-	if mentions := st.UnreadMentions[rid]; !slices.Equal(prev.mentions, mentions) {
-		prev.mentions = slices.Clone(mentions)
-		changed = true
-	}
-	return changed
-}
-
-func (prev *RoomRevisions) advanceAccount(st *Store) bool {
-	// DeepEqual keeps fields added to AccountState covered.
-	if reflect.DeepEqual(prev.account, st.Account) && prev.identityServer == st.IdentityServer &&
-		prev.verification.Equal(st.Verification) {
-		return false
-	}
-	prev.account, prev.identityServer, prev.verification = st.Account, st.IdentityServer, st.Verification
-	prev.account.IgnoredUsers = slices.Clone(st.Account.IgnoredUsers)
-	prev.account.RecentEmoji = slices.Clone(st.Account.RecentEmoji)
-	return true
-}
-
-func (prev *RoomRevisions) advanceMembers(st *Store) bool {
-	changed := trackMarks(&prev.members, st.Members)
-	return trackValues(&prev.membersRev, st.MembersRev) || changed
-}
-
-func (prev *RoomRevisions) advancePresence(st *Store) bool {
-	changed := prev.presenceRev != st.PresenceRev
-	prev.presenceRev = st.PresenceRev
-	changed = trackValues(&prev.presence, st.Presence) || changed
-	return trackValues(&prev.statusMessages, st.StatusMessages) || changed
-}
-
-func (prev *RoomRevisions) advanceCalls(st *Store) bool {
-	changed := prev.callsRev != st.CallsRev
-	prev.callsRev = st.CallsRev
-	changed = track(&prev.calls, st.Calls, sameCall, cloneCall) || changed
-	return trackValues(&prev.incomingCalls, st.IncomingCalls) || changed
-}
-
-func (prev *RoomRevisions) advanceThreads(st *Store, rid id.RoomID) bool {
-	current := st.threadRevisionLocked(rid)
-	changed := prev.thread != current
-	prev.thread = current
-	changed = trackMaps(&prev.threadUnread, st.ThreadUnread) || changed
-	return trackMaps(&prev.followedThreads, st.FollowedThreads) || changed
 }
 
 // MemorySummary counts rooms and timeline messages currently held in RAM.
@@ -533,8 +484,9 @@ func (s *Store) MemorySummary() MemorySummary {
 // Clear resets all Matrix data (e.g. on logout or ClearState sync).
 func (s *Store) Clear() {
 	s.mu.Lock()
-	s.IdentityServer = IdentityServerState{}
 	defer s.mu.Unlock()
+	hadIdentity := s.IdentityServer != (IdentityServerState{})
+	s.IdentityServer = IdentityServerState{}
 	s.RoomListRev++
 	s.Rooms = make(map[id.RoomID]*Room)
 	s.LeftRooms = make(map[id.RoomID]*LeftRoom)
@@ -563,7 +515,15 @@ func (s *Store) Clear() {
 	s.Scheduled = make(map[id.RoomID][]ScheduledMessage)
 	s.Calls = make(map[id.RoomID]RoomCall)
 	s.IncomingCalls = make(map[id.RoomID]IncomingCall)
+	s.roomTimelineRev = make(map[id.RoomID]uint64)
+	s.roomThreadRev = make(map[id.RoomID]uint64)
 	s.RebuildSpacesLocked()
+	domains := DomainAll &^ DomainAccount
+	if hadIdentity {
+		domains |= DomainAccount
+	}
+	s.MarkDirtyLocked(domains)
+	s.writeRev++
 }
 
 // RebuildSpaces recomputes the far-left Space Rail entries from Rooms and SpaceEdges.
@@ -572,6 +532,7 @@ func (s *Store) RebuildSpaces() {
 	defer s.mu.Unlock()
 	s.RoomListRev++
 	s.RebuildSpacesLocked()
+	s.writeRev++
 }
 
 // SetHomeHidesSpaceRooms sets whether Home leaves out rooms listed in a joined space.
@@ -581,10 +542,12 @@ func (s *Store) SetHomeHidesSpaceRooms(hide bool) {
 	s.RoomListRev++
 	s.HomeHidesSpaceRooms = hide
 	s.RebuildSpacesLocked()
+	s.writeRev++
 }
 
 // RebuildSpacesLocked recomputes Space Rail entries while the caller holds s.mu.
 func (s *Store) RebuildSpacesLocked() {
+	s.MarkDirtyLocked(DomainRoomList)
 	var spaces []Space
 
 	homeUnread := false
@@ -1206,6 +1169,7 @@ func (s *Store) UpsertMessageLocked(roomID id.RoomID, msg *Message) {
 	}
 	s.Timelines[roomID] = upsertSorted(s.Timelines[roomID], msg, compareTimelineMessages)
 	s.TimelineRev[roomID]++
+	s.MarkRoomDirtyLocked(roomID, DomainTimeline)
 }
 
 // RemoveLocalEchoLocked removes the unsent local echo with txnID from the
@@ -1215,10 +1179,12 @@ func (s *Store) RemoveLocalEchoLocked(roomID id.RoomID, txnID string) {
 	if tl := s.Timelines[roomID]; slices.ContainsFunc(tl, isEcho) {
 		s.Timelines[roomID] = slices.DeleteFunc(slices.Clone(tl), isEcho)
 		s.TimelineRev[roomID]++
+		s.MarkRoomDirtyLocked(roomID, DomainTimeline)
 	}
 	if tt := s.ThreadTimelines[roomID]; tt != nil && slices.ContainsFunc(tt.Messages, isEcho) {
 		tt.Messages = slices.DeleteFunc(slices.Clone(tt.Messages), isEcho)
 		tt.Rev++
+		s.MarkRoomDirtyLocked(roomID, DomainThreads)
 	}
 }
 
@@ -1327,6 +1293,7 @@ func (s *Store) OpenThreadLocked(roomID id.RoomID, rootID id.EventID) *ThreadTim
 		}
 	}
 	s.ThreadTimelines[roomID] = tt
+	s.MarkRoomDirtyLocked(roomID, DomainThreads)
 	return tt
 }
 
@@ -1339,6 +1306,7 @@ func (s *Store) UpsertThreadMessageLocked(roomID id.RoomID, msg *Message) {
 	}
 	tt.Messages = upsertSorted(tt.Messages, detachedCopy(msg), compareThreadMessages)
 	tt.Rev++
+	s.MarkRoomDirtyLocked(roomID, DomainThreads)
 }
 
 // CloseThreadLocked drops roomID's open thread, returning true if one was open.
@@ -1347,6 +1315,7 @@ func (s *Store) CloseThreadLocked(roomID id.RoomID) bool {
 		return false
 	}
 	delete(s.ThreadTimelines, roomID)
+	s.MarkRoomDirtyLocked(roomID, DomainThreads)
 	return true
 }
 
@@ -1373,6 +1342,7 @@ func (s *Store) SetThreadSummariesLocked(roomID id.RoomID, roots []id.EventID, s
 	}
 	if changed {
 		s.ThreadsRev[roomID]++
+		s.MarkRoomDirtyLocked(roomID, DomainThreads)
 	}
 	return changed
 }
@@ -1380,20 +1350,24 @@ func (s *Store) SetThreadSummariesLocked(roomID id.RoomID, roots []id.EventID, s
 // SetThreadUnreadLocked replaces the unread counts of roomID's threads and
 // which of them the room's counts include.
 func (s *Store) SetThreadUnreadLocked(roomID id.RoomID, counts map[id.EventID]UnreadCounts, followed map[id.EventID]bool) {
+	followedChanged := !maps.Equal(s.FollowedThreads[roomID], followed)
 	if len(followed) == 0 {
 		delete(s.FollowedThreads, roomID)
 	} else {
 		s.FollowedThreads[roomID] = followed
 	}
-	if maps.Equal(s.ThreadUnread[roomID], counts) {
-		return
+	countsChanged := !maps.Equal(s.ThreadUnread[roomID], counts)
+	if countsChanged {
+		if len(counts) == 0 {
+			delete(s.ThreadUnread, roomID)
+		} else {
+			s.ThreadUnread[roomID] = counts
+		}
+		s.ThreadsRev[roomID]++
 	}
-	if len(counts) == 0 {
-		delete(s.ThreadUnread, roomID)
-	} else {
-		s.ThreadUnread[roomID] = counts
+	if followedChanged || countsChanged {
+		s.MarkRoomDirtyLocked(roomID, DomainThreads)
 	}
-	s.ThreadsRev[roomID]++
 }
 
 // FollowedThreadUnreadLocked sums the unread counts of roomID's followed
@@ -1410,11 +1384,15 @@ func (s *Store) FollowedThreadUnreadLocked(roomID id.RoomID) UnreadCounts {
 
 // SetUnreadMentionsLocked replaces the unread mention list of roomID.
 func (s *Store) SetUnreadMentionsLocked(roomID id.RoomID, mentions []UnreadMention) {
-	if len(mentions) == 0 {
-		delete(s.UnreadMentions, roomID)
+	if slices.Equal(s.UnreadMentions[roomID], mentions) {
 		return
 	}
-	s.UnreadMentions[roomID] = mentions
+	if len(mentions) == 0 {
+		delete(s.UnreadMentions, roomID)
+	} else {
+		s.UnreadMentions[roomID] = mentions
+	}
+	s.MarkRoomDirtyLocked(roomID, DomainTimeline)
 }
 
 // UnreadMentionsLocked returns roomID's unread mentions in chronological order,
@@ -1489,6 +1467,10 @@ func (s *Store) ReadMainTimelineLocked(roomID id.RoomID) bool {
 	r.UnreadMentions = threads.Mentions
 	r.UnreadMainMessages = 0
 	r.UnreadLowerBound = false
+	s.MarkDirtyLocked(DomainRoomList)
+	if prunedMentions {
+		s.MarkRoomDirtyLocked(roomID, DomainTimeline)
+	}
 	return true
 }
 
@@ -1500,6 +1482,7 @@ func (s *Store) ClearMarkedUnreadLocked(roomID id.RoomID) bool {
 		return false
 	}
 	r.MarkedUnread = false
+	s.MarkDirtyLocked(DomainRoomList)
 	return true
 }
 
@@ -1510,6 +1493,7 @@ func (s *Store) DropThreadsLocked(roomID id.RoomID) {
 	}
 	delete(s.Threads, roomID)
 	s.ThreadsRev[roomID]++
+	s.MarkRoomDirtyLocked(roomID, DomainThreads)
 }
 
 // MessageIndexInSlice returns the index of eventID in msgs, or -1 if absent.
@@ -1545,6 +1529,7 @@ func (s *Store) SetFocusedTimelineLocked(roomID id.RoomID, ft *FocusedTimeline) 
 		ft.Rev = 1
 	}
 	s.FocusedTimelines[roomID] = ft
+	s.MarkRoomDirtyLocked(roomID, DomainTimeline)
 	return ft.Session
 }
 
@@ -1557,6 +1542,7 @@ func (s *Store) ClearFocusedTimelineLocked(roomID id.RoomID) bool {
 		return false
 	}
 	delete(s.FocusedTimelines, roomID)
+	s.MarkRoomDirtyLocked(roomID, DomainTimeline)
 	return true
 }
 
@@ -1574,14 +1560,17 @@ func (s *Store) ForEachRoomTimelineLocked(roomID id.RoomID, fn func([]*Message) 
 	anyChanged := false
 	if tl := s.Timelines[roomID]; len(tl) > 0 && fn(tl) {
 		s.TimelineRev[roomID]++
+		s.MarkRoomDirtyLocked(roomID, DomainTimeline)
 		anyChanged = true
 	}
 	if ft := s.FocusedTimelines[roomID]; ft != nil && len(ft.Messages) > 0 && fn(ft.Messages) {
 		ft.Rev++
+		s.MarkRoomDirtyLocked(roomID, DomainTimeline)
 		anyChanged = true
 	}
 	if tt := s.ThreadTimelines[roomID]; tt != nil && len(tt.Messages) > 0 && fn(tt.Messages) {
 		tt.Rev++
+		s.MarkRoomDirtyLocked(roomID, DomainThreads)
 		anyChanged = true
 	}
 	return anyChanged
@@ -1717,6 +1706,7 @@ func (s *Store) AdvanceReadPositionLocked(roomID id.RoomID, msg *Message) bool {
 	cur.EventID = msg.EventID
 	cur.Timestamp = msg.Timestamp
 	s.ReadPositions[roomID] = cur
+	s.MarkRoomDirtyLocked(roomID, DomainTimeline)
 	return true
 }
 
@@ -1750,6 +1740,7 @@ func (s *Store) AdoptReadMarkerLocked(roomID id.RoomID, eventID id.EventID, ts t
 		}
 	}
 	s.ReadPositions[roomID] = ReadPosition{EventID: eventID, Timestamp: ts}
+	s.MarkRoomDirtyLocked(roomID, DomainTimeline)
 	return true
 }
 
@@ -1879,6 +1870,7 @@ func (s *Store) ApplyReceiptsLocked(roomID id.RoomID, incoming []Receipt) {
 	}
 	if changed {
 		s.ReceiptsRev[roomID]++
+		s.MarkRoomDirtyLocked(roomID, DomainTimeline)
 	}
 }
 

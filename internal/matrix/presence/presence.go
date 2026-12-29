@@ -335,7 +335,7 @@ func (s *Presence) Refresh() {
 // showOwn shows this device's presence before the homeserver echoes it.
 func (s *Presence) showOwn(p event.Presence) {
 	changed := false
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if self := st.Account.UserID; self != "" {
 			changed = applyLocked(st, self, p, st.StatusMessages[self])
 		}
@@ -384,6 +384,10 @@ func applyLocked(st *state.Store, uid id.UserID, p event.Presence, statusMsg str
 			st.StatusMessages[uid] = statusMsg
 		}
 		changed = true
+	}
+	if changed {
+		st.PresenceRev++
+		st.MarkDirtyLocked(state.DomainPresence)
 	}
 	return changed
 }

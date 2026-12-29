@@ -27,7 +27,8 @@ func (s *Service) handleEvent(raw any) {
 	switch evt := raw.(type) {
 	case *jsoncmd.ClientState:
 		chain := s.trust.OwnTrustChain(context.Background(), evt.UserID)
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
+			prevUserID := st.Account.UserID
 			st.Account.Initialized = evt.Initialized
 			st.Account.LoggedIn = evt.IsLoggedIn
 			verified := evt.IsVerified
@@ -51,6 +52,11 @@ func (s *Service) handleEvent(raw any) {
 				st.Account.DisplayName = string(evt.UserID)
 			}
 			st.Account.AvatarMXC = evt.AvatarURL
+			domains := state.DomainAccount
+			if prevUserID != evt.UserID {
+				domains |= state.DomainRoomList | state.DomainTimeline
+			}
+			st.MarkDirtyLocked(domains)
 		})
 		if evt.UserID != "" && (evt.Displayname != "" || evt.AvatarURL != "") {
 			var upd userProfile
@@ -66,7 +72,7 @@ func (s *Service) handleEvent(raw any) {
 		s.trust.SyncPollState()
 
 	case *jsoncmd.SyncStatus:
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 			st.Account.SyncStatus = syncStatus(evt.Type)
 			st.Account.SyncError = evt.Error
 			st.Account.SyncFailure = evt.Failure
@@ -137,7 +143,7 @@ func (s *Service) handleEvent(raw any) {
 
 	case *jsoncmd.SendComplete:
 		if evt.Event != nil && errors.Is(evt.Error, hicli.ErrSendCanceled) {
-			s.store.WithLock(func(st *state.Store) {
+			s.store.WithTrackedLock(func(st *state.Store) {
 				st.RemoveLocalEchoLocked(evt.Event.RoomID, evt.Event.TransactionID)
 			})
 			s.notify()
@@ -201,21 +207,53 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 	}
 	var forgotten []id.RoomID
 	var scheduled []state.ScheduledMessage
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
+		roomListDirty := false
 		unignored = applyIgnoredUserListLocked(s, st, syncEvt.AccountData)
 		scheduled = s.applyArchivedRoomsLocked(st, syncEvt.ArchivedRooms)
-		applySpaceEdgesLocked(st, syncEvt.SpaceEdges)
+		if len(syncEvt.ArchivedRooms) > 0 {
+			roomListDirty = true
+			domains := state.DomainRoomList | state.DomainInvites
+			if len(scheduled) > 0 {
+				domains |= state.DomainScheduled
+			}
+			st.MarkDirtyLocked(domains)
+		}
+		if len(syncEvt.SpaceEdges) > 0 {
+			applySpaceEdgesLocked(st, syncEvt.SpaceEdges)
+			roomListDirty = true
+			st.MarkDirtyLocked(state.DomainRoomList)
+		}
 		if len(syncEvt.LeftRooms) > 0 {
 			var dropped []state.ScheduledMessage
 			forgotten, dropped = s.dropLeftRoomsLocked(st, syncEvt)
 			scheduled = append(scheduled, dropped...)
+			roomListDirty = true
+			domains := state.DomainRoomList | state.DomainInvites | state.DomainMembers
+			if len(dropped) > 0 {
+				domains |= state.DomainScheduled
+			}
+			st.MarkDirtyLocked(domains)
+			for _, rid := range syncEvt.LeftRooms {
+				st.MarkRoomDirtyLocked(rid, state.DomainTimeline)
+			}
 		}
 		for roomID, sr := range rooms {
 			if sr == nil {
 				continue
 			}
+			var prevSummary state.Room
+			hadPrev := false
+			if r := st.Rooms[roomID]; r != nil {
+				prevSummary = *r
+				hadPrev = true
+			}
 			if sr.Meta != nil {
-				delete(st.LeftRooms, roomID)
+				if _, wasLeft := st.LeftRooms[roomID]; wasLeft {
+					delete(st.LeftRooms, roomID)
+					st.MarkDirtyLocked(state.DomainInvites | state.DomainRoomList)
+					roomListDirty = true
+				}
 				previous := st.Rooms[roomID]
 				current := s.convertRoom(sr.Meta, previous)
 				if previous == nil || previous.Name != current.Name || previous.AvatarMXC != current.AvatarMXC {
@@ -246,6 +284,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 					r.MemberCount = len(members)
 				}
 				s.backfillTimelineProfilesLocked(st, roomID)
+				st.MarkRoomDirtyLocked(roomID, state.DomainMembers)
 			}
 
 			applyRoomTagsLocked(st, roomID, sr.AccountData)
@@ -270,14 +309,21 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				limit = maxActiveTimelineMsgs
 			}
 			s.applySyncTimelineLocked(st, roomID, sr, decoders[roomID], limit, timelines)
+			if cur := st.Rooms[roomID]; cur != nil && (!hadPrev || !state.SameRoomSummary(prevSummary, *cur)) {
+				roomListDirty = true
+				st.MarkDirtyLocked(state.DomainRoomList)
+			}
 		}
 
 		// A push rule change can move the level of rooms outside this batch.
-		if _, ok := syncEvt.AccountData[event.AccountDataPushRules]; ok && s.client != nil {
+		_, pushRules := syncEvt.AccountData[event.AccountDataPushRules]
+		if pushRules && s.client != nil {
 			rs := s.client.PushRules.Load()
 			for roomID, r := range st.Rooms {
 				r.NotifyLevel = roomNotifyLevel(rs, roomID)
 			}
+			roomListDirty = true
+			st.MarkDirtyLocked(state.DomainRoomList)
 		}
 
 		applyInvitePermissionConfigLocked(st, syncEvt.AccountData)
@@ -285,18 +331,26 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		s.applyRecentEmojiLocked(st, syncEvt.AccountData)
 		if hasGlobalPreview {
 			st.Account.MediaPreview = globalPreview
+			st.MarkDirtyLocked(state.DomainAccount)
+		}
+		if len(syncEvt.AccountData) > 0 {
+			st.MarkDirtyLocked(state.DomainAccount)
 		}
 		s.trust.ApplyKeyBackupLocked(st, syncEvt.AccountData)
 		addedInvites, removedInvites = applyInvitesLocked(st, syncEvt)
-		// A single sync can update both the active timeline and other rooms.
-		// For an active-only sync the reader compares the actual room summary.
-		_, pushRules := syncEvt.AccountData[event.AccountDataPushRules]
+		if len(addedInvites) > 0 || len(removedInvites) > 0 {
+			roomListDirty = true
+			st.MarkDirtyLocked(state.DomainRoomList)
+		}
 		if len(rooms) > 1 || (len(rooms) == 1 && rooms[activeRoom] == nil) ||
 			len(syncEvt.SpaceEdges) > 0 || len(syncEvt.LeftRooms) > 0 || len(syncEvt.ArchivedRooms) > 0 ||
 			len(syncEvt.InvitedRooms) > 0 || len(removedInvites) > 0 || pushRules {
 			st.RoomListRev++
+			roomListDirty = true
 		}
-		st.RebuildSpacesLocked()
+		if roomListDirty {
+			st.RebuildSpacesLocked()
+		}
 	})
 
 	if len(syncEvt.LeftRooms) > 0 {
@@ -338,7 +392,7 @@ func (s *Service) clearForSync() {
 		s.media.Clear()
 	}
 	s.store.Clear()
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainPresence|state.DomainAccount, func(st *state.Store) {
 		maps.Copy(st.Presence, savedPresence)
 		maps.Copy(st.StatusMessages, savedStatuses)
 		st.Account.BlockInvites = false

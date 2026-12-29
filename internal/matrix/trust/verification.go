@@ -426,16 +426,17 @@ func (s *Trust) currentVerification() state.Verification {
 }
 
 func (s *Trust) setVerification(v state.Verification) {
-	s.store.WithLock(func(st *state.Store) { st.Verification = v })
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) { st.Verification = v })
 	s.host.Notify()
 }
 
 // updateVerification applies fn only if txnID is still the shown verification.
 func (s *Trust) updateVerification(txnID id.VerificationTransactionID, fn func(v *state.Verification)) {
 	matched := false
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if st.Verification.TxnID == txnID {
 			fn(&st.Verification)
+			st.MarkDirtyLocked(state.DomainAccount)
 			matched = true
 		}
 	})

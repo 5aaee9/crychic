@@ -53,14 +53,18 @@ type roomPins struct {
 }
 
 func (p roomPins) apply(st *state.Store, roomID id.RoomID) {
+	if slices.Equal(st.PinnedMessages[roomID], p.messages) {
+		return
+	}
 	if len(p.messages) == 0 {
 		delete(st.PinnedMessages, roomID)
 	} else {
 		st.PinnedMessages[roomID] = p.messages
 	}
+	st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 }
 func (s *Service) publishPins(roomID id.RoomID, pins roomPins) {
-	s.store.WithLock(func(st *state.Store) { pins.apply(st, roomID) })
+	s.store.WithTrackedLock(func(st *state.Store) { pins.apply(st, roomID) })
 	s.notify()
 	if len(pins.missing) > 0 {
 		go s.resolveMissingPinnedEvents(roomID, pins.missing)
@@ -178,12 +182,13 @@ func (s *Service) resolveMissingPinnedEvents(roomID id.RoomID, ids []id.EventID)
 			continue
 		}
 		pm := pinnedFromMessage(m)
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			list := st.PinnedMessages[roomID]
 			for i := range list {
 				if list[i].EventID == eid {
 					list[i] = pm
 					changed = true
+					st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 				}
 			}
 		})

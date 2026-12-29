@@ -65,7 +65,7 @@ func (i *ignoredSet) has(userID id.UserID) bool {
 
 // storeLocalAccount shows the stored account as logged in.
 func (s *Service) storeLocalAccount(acc *database.Account) {
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount|state.DomainRoomList|state.DomainTimeline, func(st *state.Store) {
 		st.Account.Initialized = true
 		st.Account.LoggedIn = true
 		st.Account.UserID = acc.UserID

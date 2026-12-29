@@ -80,16 +80,17 @@ func (s *Service) OpenThread(ctx context.Context, roomID id.RoomID, rootID id.Ev
 		return mxerr.ErrClientUnavailable
 	}
 	var session uint64
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		tt := st.OpenThreadLocked(roomID, rootID)
 		tt.LoadingOlder = true
 		session = tt.Session
 	})
 	s.notify()
 	defer func() {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			if tt := st.ThreadTimelines[roomID]; tt != nil && tt.Session == session {
 				tt.LoadingOlder = false
+				st.MarkRoomDirtyLocked(roomID, state.DomainThreads)
 			}
 		})
 		s.notify()
@@ -127,22 +128,24 @@ func (s *Service) PaginateThreadOlder(ctx context.Context, roomID id.RoomID) err
 	var session uint64
 	var rootID id.EventID
 	var token string
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		tt := st.ThreadTimelines[roomID]
 		if tt == nil || tt.LoadingOlder || tt.HistoryStart == state.HistoryReached || tt.NextBatch == "" {
 			return
 		}
 		tt.LoadingOlder = true
 		session, rootID, token = tt.Session, tt.RootID, tt.NextBatch
+		st.MarkRoomDirtyLocked(roomID, state.DomainThreads)
 	})
 	if session == 0 {
 		return nil
 	}
 	s.notify()
 	defer func() {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			if tt := st.ThreadTimelines[roomID]; tt != nil && tt.Session == session {
 				tt.LoadingOlder = false
+				st.MarkRoomDirtyLocked(roomID, state.DomainThreads)
 			}
 		})
 		s.notify()
@@ -172,7 +175,7 @@ func (s *Service) applyThreadPage(roomID id.RoomID, session uint64, evts []*data
 		}
 	}
 	var missing []id.EventID
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		tt := st.ThreadTimelines[roomID]
 		if tt == nil || tt.Session != session {
 			return
@@ -188,6 +191,7 @@ func (s *Service) applyThreadPage(roomID id.RoomID, session uint64, evts []*data
 			if nextBatch == "" {
 				tt.HistoryStart = state.HistoryReached
 			}
+			st.MarkRoomDirtyLocked(roomID, state.DomainThreads)
 		}
 		tt.Rev++
 		missing = s.resolveSliceRepliesLocked(tt.Messages, nil)
@@ -214,7 +218,7 @@ func (s *Service) CloseThread(roomID id.RoomID) {
 		return
 	}
 	var closed bool
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		closed = st.CloseThreadLocked(roomID)
 	})
 	if closed {

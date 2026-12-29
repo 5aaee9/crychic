@@ -29,15 +29,15 @@ func TestRoomDomainRevisions(t *testing.T) {
 		{
 			name: "background timeline",
 			change: func(a *App, store *state.Store) {
-				store.WithLock(func(st *state.Store) { st.UpsertMessageLocked(other, openTestMessages(other, 1)[0]) })
+				store.WithTrackedLock(func(st *state.Store) { st.UpsertMessageLocked(other, openTestMessages(other, 1)[0]) })
 				a.NotifyStateChanged()
 			},
-			want: revisions{1, 1, 0},
+			want: revisions{1, 0, 0},
 		},
 		{
 			name: "room metadata",
 			change: func(a *App, store *state.Store) {
-				store.WithLock(func(st *state.Store) { st.Rooms[active].Name = "Renamed lobby" })
+				store.WithDomainLock(state.DomainRoomList, func(st *state.Store) { st.Rooms[active].Name = "Renamed lobby" })
 				a.NotifyStateChanged()
 			},
 			want: revisions{1, 1, 0},
@@ -46,7 +46,7 @@ func TestRoomDomainRevisions(t *testing.T) {
 		{
 			name: "active timeline edit with unchanged summary",
 			change: func(a *App, store *state.Store) {
-				store.WithLock(func(st *state.Store) {
+				store.WithTrackedLock(func(st *state.Store) {
 					edited := *st.Timelines[active][0]
 					edited.Body = "Updated message"
 					st.UpsertMessageLocked(active, &edited)
@@ -59,7 +59,7 @@ func TestRoomDomainRevisions(t *testing.T) {
 		{
 			name: "active receipt",
 			change: func(a *App, store *state.Store) {
-				store.WithLock(func(st *state.Store) {
+				store.WithTrackedLock(func(st *state.Store) {
 					st.ApplyReceiptsLocked(active, []state.Receipt{{UserID: "@alice:example.org", EventID: st.Timelines[active][0].EventID}})
 				})
 				a.NotifyStateChanged()
@@ -69,7 +69,7 @@ func TestRoomDomainRevisions(t *testing.T) {
 		{
 			name: "active pin",
 			change: func(a *App, store *state.Store) {
-				store.WithLock(func(st *state.Store) {
+				store.WithRoomLock(active, state.DomainTimeline, func(st *state.Store) {
 					st.PinnedMessages[active] = []state.PinnedMessage{{EventID: st.Timelines[active][0].EventID}}
 				})
 				a.NotifyStateChanged()
@@ -79,7 +79,7 @@ func TestRoomDomainRevisions(t *testing.T) {
 		{
 			name: "direct legacy update",
 			change: func(a *App, store *state.Store) {
-				store.WithLock(func(st *state.Store) { st.ThreadsRev[active]++ })
+				store.WithRoomLock(active, state.DomainThreads, func(st *state.Store) { st.ThreadsRev[active]++ })
 				a.rev.Update(func(n uint64) uint64 { return n + 1 })
 			},
 			want: revisions{1, 0, 1},
@@ -87,7 +87,7 @@ func TestRoomDomainRevisions(t *testing.T) {
 		{
 			name: "both domains",
 			change: func(a *App, store *state.Store) {
-				store.WithLock(func(st *state.Store) {
+				store.WithRoomLock(active, state.DomainRoomList|state.DomainTimeline, func(st *state.Store) {
 					st.Rooms[active].UnreadNotifs++
 					st.TimelineRev[active]++
 				})
@@ -168,10 +168,16 @@ func TestDomainRevisionIsolation(t *testing.T) {
 		alice  = id.UserID("@alice:example.org")
 	)
 	// The account manager publishes syncs through rev alone.
-	publish := func(a *App) { a.rev.Update(func(n uint64) uint64 { return n + 1 }) }
-	write := func(change func(*state.Store)) func(*App, *state.Store) {
+	publish := func(a *App) { a.notifyStoreChange() }
+	writeDomain := func(domains state.ChangeDomain, change func(*state.Store)) func(*App, *state.Store) {
 		return func(a *App, store *state.Store) {
-			store.WithLock(change)
+			store.WithDomainLock(domains, change)
+			publish(a)
+		}
+	}
+	writeTracked := func(change func(*state.Store)) func(*App, *state.Store) {
+		return func(a *App, store *state.Store) {
+			store.WithTrackedLock(change)
 			publish(a)
 		}
 	}
@@ -181,18 +187,21 @@ func TestDomainRevisionIsolation(t *testing.T) {
 		change func(*App, *state.Store)
 		want   domainCounts
 	}{
-		{"account", write(func(st *state.Store) { st.Account.DisplayName = "Me" }), domainCounts{account: 1}},
-		{"background members", write(func(st *state.Store) { st.Members[other] = []state.Member{{UserID: alice}} }), domainCounts{members: 1}},
-		{"presence", write(presence), domainCounts{presence: 1}},
-		{"calls", write(func(st *state.Store) { st.Calls[other] = state.RoomCall{Slot: state.CallSlotOpen} }), domainCounts{calls: 1}},
-		{"threads", write(func(st *state.Store) {
-			st.ThreadUnread[other] = map[id.EventID]state.UnreadCounts{"$root": {Messages: 1}}
+		{"account", writeDomain(state.DomainAccount, func(st *state.Store) { st.Account.DisplayName = "Me" }), domainCounts{account: 1}},
+		{"background members", func(a *App, store *state.Store) {
+			store.WithRoomLock(other, state.DomainMembers, func(st *state.Store) { st.Members[other] = []state.Member{{UserID: alice}} })
+			publish(a)
+		}, domainCounts{members: 1}},
+		{"presence", writeDomain(state.DomainPresence, presence), domainCounts{presence: 1}},
+		{"calls", writeDomain(state.DomainCalls, func(st *state.Store) { st.Calls[other] = state.RoomCall{Slot: state.CallSlotOpen} }), domainCounts{calls: 1}},
+		{"threads", writeTracked(func(st *state.Store) {
+			st.SetThreadUnreadLocked(other, map[id.EventID]state.UnreadCounts{"$root": {Messages: 1}}, nil)
 		}), domainCounts{threads: 1}},
-		{"invite", write(func(st *state.Store) { st.Invites["!invite:example.org"] = state.Invite{RoomID: "!invite:example.org"} }), domainCounts{invites: 1, list: 1}},
-		{"scheduled", write(func(st *state.Store) {
+		{"invite", writeDomain(state.DomainInvites|state.DomainRoomList, func(st *state.Store) { st.Invites["!invite:example.org"] = state.Invite{RoomID: "!invite:example.org"} }), domainCounts{invites: 1, list: 1}},
+		{"scheduled", writeTracked(func(st *state.Store) {
 			st.PutScheduledLocked(state.ScheduledMessage{DelayID: "delay", RoomID: other})
 		}), domainCounts{scheduled: 1}},
-		{"synced edit", write(func(st *state.Store) {
+		{"synced edit", writeTracked(func(st *state.Store) {
 			edited := *st.Timelines[active][0]
 			edited.Body = "Updated message"
 			st.UpsertMessageLocked(active, &edited)
@@ -200,21 +209,21 @@ func TestDomainRevisionIsolation(t *testing.T) {
 
 		{"service notice without store change", func(a *App, _ *state.Store) { publish(a) }, domainCounts{service: 1}},
 		{"explicit refresh with store change", func(a *App, store *state.Store) {
-			store.WithLock(presence)
+			store.WithDomainLock(state.DomainPresence, presence)
 			a.NotifyStateChanged()
 		}, domainCounts{presence: 1, service: 1}},
 		{"explicit refresh without store change", func(a *App, _ *state.Store) { a.NotifyStateChanged() },
 			domainCounts{1, 1, 1, 1, 1, 1, 1, 1, 1, 1}},
 		{"service bound with store change", func(a *App, store *state.Store) {
 			a.matrix = matrix.NewLocalService(store)
-			write(presence)(a, store)
+			writeDomain(state.DomainPresence, presence)(a, store)
 		}, domainCounts{presence: 1, service: 1}},
 		{"capabilities loaded with store change", func(a *App, store *state.Store) {
 			a.serverCapsFn = func() matrix.ServerCapabilities { return matrix.ServerCapabilities{Loaded: true} }
-			write(presence)(a, store)
+			writeDomain(state.DomainPresence, presence)(a, store)
 		}, domainCounts{presence: 1, service: 1}},
 		{"service notice batched with a sync", func(a *App, store *state.Store) {
-			store.WithLock(presence)
+			store.WithDomainLock(state.DomainPresence, presence)
 			a.rootCx.Batch(func() {
 				publish(a)
 				publish(a)

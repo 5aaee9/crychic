@@ -832,7 +832,7 @@ func (a *App) openRemoveLockedAccountDialog(target removeLockedTarget) {
 					}
 					dismiss()
 					a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
-					a.rev.Update(func(n uint64) uint64 { return n + 1 })
+					a.notifyServiceChanged()
 					if mgr.AccountCount() == 0 {
 						a.reconcileActiveSession()
 					}

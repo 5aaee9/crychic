@@ -264,7 +264,7 @@ func (s *Service) MoveSpaceChild(ctx context.Context, spaceID, childID id.RoomID
 		return nil
 	}
 	prev := make(map[id.RoomID]string, len(updates))
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainRoomList, func(st *state.Store) {
 		orders := st.SpaceChildOrders[spaceID]
 		if orders == nil {
 			orders = make(map[id.RoomID]string)
@@ -303,7 +303,7 @@ func (s *Service) setSpaceChildOrder(ctx context.Context, spaceID, childID id.Ro
 // undoSpaceChildOrders restores the child orders the server did not accept,
 // unless a sync has replaced them since.
 func (s *Service) undoSpaceChildOrders(spaceID id.RoomID, undo []state.SpaceOrderUpdate, prev map[id.RoomID]string) {
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainRoomList, func(st *state.Store) {
 		orders := st.SpaceChildOrders[spaceID]
 		for _, u := range undo {
 			if orders[u.RoomID] != u.Order {

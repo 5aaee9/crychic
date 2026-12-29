@@ -72,9 +72,21 @@ func (a *App) chatRevSignal() *core.Signal[uint64] {
 }
 
 func (a *App) chatStateChanged() {
+	a.notifyStoreChange()
+}
+
+func (a *App) notifyStoreChange() {
 	if a.rev != nil {
 		a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	}
+}
+
+func (a *App) notifyServiceChanged() {
+	if a.serviceRev != nil {
+		a.serviceRev.Update(func(n uint64) uint64 { return n + 1 })
+		return
+	}
+	a.notifyStoreChange()
 }
 
 func (a *App) chatLocalMatrix() *matrix.Service                { return a.localMatrix() }
@@ -343,7 +355,7 @@ func (a *App) NotifyStateChanged() {
 		}
 		a.syncUIOnStateChange()
 		a.explicitStateChange = true
-		a.rev.Update(func(n uint64) uint64 { return n + 1 })
+		a.notifyStoreChange()
 	})
 }
 

@@ -189,7 +189,10 @@ func (s *Client) ApplyLocked(st *state.Store, accountData map[event.Type]*databa
 				s.hash = nil
 				s.mu.Unlock()
 			}
-			st.IdentityServer.Mode, st.IdentityServer.BaseURL = mode, base
+			if st.IdentityServer.Mode != mode || st.IdentityServer.BaseURL != base {
+				st.IdentityServer.Mode, st.IdentityServer.BaseURL = mode, base
+				st.MarkDirtyLocked(state.DomainAccount)
+			}
 		case accountDataAcceptedTerms.Type:
 			s.mu.Lock()
 			s.setAcceptedTermsLocked(parseAcceptedTermsAccountData(raw))
@@ -216,7 +219,7 @@ func (s *Client) Load(ctx context.Context) {
 		}
 		data[typ] = ad
 	}
-	s.store.WithLock(func(st *state.Store) { s.ApplyLocked(st, data) })
+	s.store.WithTrackedLock(func(st *state.Store) { s.ApplyLocked(st, data) })
 	go s.discoverIdentityServer(context.WithoutCancel(ctx), uid)
 }
 
@@ -244,9 +247,10 @@ func (s *Client) discoverIdentityServer(ctx context.Context, uid id.UserID) {
 		return
 	}
 	changed := false
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if st.Account.UserID == uid && st.IdentityServer.SuggestedURL != base {
 			st.IdentityServer.SuggestedURL = base
+			st.MarkDirtyLocked(state.DomainAccount)
 			changed = true
 		}
 	})
@@ -535,7 +539,7 @@ func (s *Client) saveIdentityServer(ctx context.Context, base *string) error {
 	if err != nil {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		if base == nil {
 			st.IdentityServer.Mode, st.IdentityServer.BaseURL = state.IdentityServerDisabled, ""
 		} else {

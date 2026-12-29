@@ -82,7 +82,7 @@ func (s *Service) ListThreads(ctx context.Context, roomID id.RoomID, participate
 // synced.
 func (s *Service) adoptServerThreadSummaries(roomID id.RoomID, items []ThreadListItem) {
 	changed := false
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if len(st.Timelines[roomID]) == 0 && st.Threads[roomID] == nil {
 			return
 		}

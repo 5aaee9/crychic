@@ -255,7 +255,7 @@ func (s *Service) refreshPolls(ctx context.Context, roomID id.RoomID, pollIDs []
 	if len(polls) == 0 {
 		return
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 			changed := false
 			for _, msg := range msgs {

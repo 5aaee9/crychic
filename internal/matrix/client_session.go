@@ -75,7 +75,7 @@ func (s *Service) LoadLocal(ctx context.Context) error {
 		return fmt.Errorf("query stored account: %w", err)
 	}
 	if userID == "" {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 			st.Account.Initialized = true
 			st.Account.LoggedIn = false
 		})
@@ -104,7 +104,7 @@ func (s *Service) LoadLocal(ctx context.Context) error {
 	if acc := s.client.Account; acc != nil {
 		s.storeLocalAccount(acc)
 		chain := s.trust.OwnTrustChain(ctx, acc.UserID)
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 			st.Account.TrustChain = chain
 			// If we already have a sync token or local verification secrets, open straight into the workspace.
 			st.Account.Verified = s.client.VerificationState.IsVerified || acc.NextBatch != "" || s.client.HasLocalVerificationSecrets(ctx)

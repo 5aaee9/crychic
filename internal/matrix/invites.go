@@ -29,23 +29,28 @@ func applyInvitesLocked(st *state.Store, syncEvt *jsoncmd.SyncComplete) (added [
 		if ir == nil {
 			continue
 		}
-		_, existed := st.Invites[ir.ID]
+		prev, existed := st.Invites[ir.ID]
 		inv := convertInvite(ir, st.Account.UserID)
 		st.Invites[ir.ID] = inv
 		if !existed {
 			added = append(added, inv)
+			st.MarkDirtyLocked(state.DomainInvites | state.DomainRoomList)
+		} else if prev != inv {
+			st.MarkDirtyLocked(state.DomainInvites)
 		}
 	}
 	for roomID := range syncEvt.Rooms {
 		if _, existed := st.Invites[roomID]; existed {
 			delete(st.Invites, roomID)
 			removed = append(removed, roomID)
+			st.MarkDirtyLocked(state.DomainInvites | state.DomainRoomList)
 		}
 	}
 	for _, roomID := range syncEvt.LeftRooms {
 		if _, existed := st.Invites[roomID]; existed {
 			delete(st.Invites, roomID)
 			removed = append(removed, roomID)
+			st.MarkDirtyLocked(state.DomainInvites | state.DomainRoomList)
 		}
 	}
 	return added, removed
@@ -75,7 +80,7 @@ func (s *Service) RejectInvite(ctx context.Context, roomID id.RoomID) error {
 	if err != nil && !inviteAlreadyGone(err) {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainInvites|state.DomainRoomList, func(st *state.Store) {
 		delete(st.Invites, roomID)
 		st.RebuildSpacesLocked()
 	})

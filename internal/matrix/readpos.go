@@ -94,9 +94,10 @@ func (s *Service) loadReadPositions(ctx context.Context) {
 	if len(positions) == 0 {
 		return
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for rid, pos := range positions {
 			st.ReadPositions[rid] = pos
+			st.MarkRoomDirtyLocked(rid, state.DomainTimeline)
 		}
 	})
 }
@@ -263,7 +264,7 @@ func (s *Service) adoptReadMarkers(markers map[id.RoomID]id.EventID) {
 		cancel()
 	}
 	adopted := make(map[id.RoomID]state.ReadPosition)
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for _, m := range todo {
 			if st.AdoptReadMarkerLocked(m.roomID, m.eventID, m.ts) {
 				adopted[m.roomID] = st.ReadPositions[m.roomID]
@@ -283,7 +284,7 @@ func (s *Service) SetScrollAnchor(roomID id.RoomID, anchorID id.EventID, offset 
 	}
 	var pos state.ReadPosition
 	var changed bool
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if st.SetScrollAnchorLocked(roomID, anchorID, offset) {
 			pos, changed = st.ReadPositions[roomID], true
 		}
@@ -304,7 +305,7 @@ func (s *Service) AdvanceReadPosition(ctx context.Context, roomID id.RoomID, msg
 	}
 	var advanced, anchorCleared, clearedUnread bool
 	var pos state.ReadPosition
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		advanced = st.AdvanceReadPositionLocked(roomID, msg)
 		if atBottom {
 			anchorCleared = st.SetScrollAnchorLocked(roomID, "", 0)
@@ -336,7 +337,7 @@ func (s *Service) MarkRoomEnteredRead(ctx context.Context, roomID id.RoomID) {
 	}
 	var latestEvtID id.EventID
 	var cleared bool
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		hasScrollAnchor := st.ReadPositions[roomID].ScrollAnchorID != ""
 		unreadAfterRead, _ := st.UnreadCountAfterReadLocked(roomID)
 		if unreadAfterRead == 0 && !hasScrollAnchor {

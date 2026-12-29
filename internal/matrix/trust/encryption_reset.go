@@ -107,7 +107,7 @@ func (s *Trust) ResetEncryption(ctx context.Context, r *EncryptionReset, auth *u
 	cli.KeyBackupVersion = r.backupVersion
 	if cli.VerificationState.IsVerified {
 		cli.VerificationState.HasCrossSigning = true
-		s.store.WithLock(func(st *state.Store) { st.Account.HasCrossSigning = true })
+		s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) { st.Account.HasCrossSigning = true })
 		s.recordRecoveryKeySet()
 		return nil
 	}

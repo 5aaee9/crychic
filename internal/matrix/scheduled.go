@@ -92,7 +92,7 @@ func (s *Service) loadScheduledMessages(ctx context.Context) {
 	if len(msgs) == 0 {
 		return
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for _, msg := range msgs {
 			st.PutScheduledLocked(msg)
 		}
@@ -156,7 +156,7 @@ func (s *Service) scheduleMessage(ctx context.Context, api delayed.API, msg stat
 		// this run.
 		s.log.Warn().Err(err).Str("delay_id", string(delayID)).Msg("Failed to save scheduled message")
 	}
-	s.store.WithLock(func(st *state.Store) { st.PutScheduledLocked(msg) })
+	s.store.WithTrackedLock(func(st *state.Store) { st.PutScheduledLocked(msg) })
 	s.notify()
 	s.armScheduledCheck(0)
 	return nil

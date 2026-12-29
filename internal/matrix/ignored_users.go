@@ -111,6 +111,7 @@ func (s *Service) setIgnoredUsersLocked(st *state.Store, users []id.UserID) (uni
 	}
 	s.ignored.users.Store(&next)
 	st.Account.IgnoredUsers = users
+	st.MarkDirtyLocked(state.DomainAccount)
 	if len(added) > 0 {
 		hideIgnoredMessagesLocked(st, added)
 	}
@@ -244,7 +245,7 @@ func (s *Service) revealUsers(ctx context.Context, users []id.UserID) {
 				restored[eid] = m
 			}
 		}
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			for eid, m := range restored {
 				if s.ignored.has(m.Sender) {
 					delete(restored, eid)
@@ -276,11 +277,13 @@ func (s *Service) revealUsers(ctx context.Context, users []id.UserID) {
 					sum.Latest = *state.ReplyRefFromMessage(m)
 					st.Threads[rid][root] = sum
 					st.ThreadsRev[rid]++
+					st.MarkRoomDirtyLocked(rid, state.DomainThreads)
 				}
 			}
 			for i, p := range st.PinnedMessages[rid] {
 				if m := restored[p.EventID]; p.Preview.Kind == state.PreviewIgnored && m != nil {
 					st.PinnedMessages[rid][i] = pinnedFromMessage(m)
+					st.MarkRoomDirtyLocked(rid, state.DomainTimeline)
 				}
 			}
 			s.backfillTimelineProfilesLocked(st, rid)
@@ -320,7 +323,7 @@ func (s *Service) loadIgnoredUserList(ctx context.Context) {
 	if ad != nil {
 		users = parseIgnoredUsers(ad.Content)
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		s.setIgnoredUsersLocked(st, users)
 	})
 }
@@ -359,7 +362,7 @@ func (s *Service) setUserIgnored(ctx context.Context, userID id.UserID, ignore b
 		return err
 	}
 	var unignored []id.UserID
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		unignored = s.setIgnoredUsersLocked(st, users)
 	})
 	s.notify()

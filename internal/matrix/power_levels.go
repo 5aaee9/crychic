@@ -242,7 +242,7 @@ func (s *Service) applyPowerLevelsOptimistic(ctx context.Context, roomID id.Room
 	rebuilt, hasMeta := s.roomState.SetPowerLevels(roomID, updated.Clone(), encrypted)
 
 	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithRoomLock(roomID, state.DomainMembers, func(st *state.Store) {
 			if hasMeta {
 				st.Members[roomID] = rebuilt
 			}

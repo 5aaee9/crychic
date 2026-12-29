@@ -397,17 +397,27 @@ func updateRoomPreviewFromTimelineLocked(st *state.Store, roomID id.RoomID) bool
 	if r == nil || r.IsSpace {
 		return false
 	}
+	prev := r.Preview
 	if len(st.Timelines[roomID]) == 0 {
 		if st.HideDeletedMessages && r.Preview.Kind == state.PreviewRedacted {
 			r.Preview = state.MessagePreview{}
+		}
+		if r.Preview != prev {
+			st.MarkDirtyLocked(state.DomainRoomList)
 		}
 		return false
 	}
 	if last := lastPreviewableLocked(st, roomID); last != nil {
 		r.Preview = BuildMessagePreview(last, st.Account.UserID, r.DMUserID != "")
+		if r.Preview != prev {
+			st.MarkDirtyLocked(state.DomainRoomList)
+		}
 		return r.Preview.HasContent()
 	}
 	r.Preview = state.MessagePreview{}
+	if r.Preview != prev {
+		st.MarkDirtyLocked(state.DomainRoomList)
+	}
 	return false
 }
 
@@ -1338,7 +1348,7 @@ func (s *Service) upsertSingleEvent(roomID id.RoomID, ev *database.Event) (state
 	}
 	var savePos state.ReadPosition
 	var saveRead bool
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		st.UpsertMessageLocked(roomID, msg)
 		updateRoomPreviewFromTimelineLocked(st, roomID)
 		if !msg.IsPending && msg.ThreadRoot == "" && st.Account.UserID != "" && msg.Sender == st.Account.UserID {

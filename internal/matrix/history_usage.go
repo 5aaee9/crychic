@@ -275,7 +275,7 @@ func (s *Service) ClearRoomHistory(ctx context.Context, roomID id.RoomID) (int64
 	active := s.ActiveRoom()
 
 	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithRoomLock(roomID, state.DomainTimeline|state.DomainRoomList, func(st *state.Store) {
 			delete(st.Timelines, roomID)
 			st.TimelineRev[roomID]++
 			st.DropThreadsLocked(roomID)
@@ -344,7 +344,7 @@ func (s *Service) ClearAllHistory(ctx context.Context) (int64, error) {
 	active := s.ActiveRoom()
 
 	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithDomainLock(state.DomainTimeline|state.DomainRoomList, func(st *state.Store) {
 			for rid := range st.Timelines {
 				delete(st.Timelines, rid)
 				st.TimelineRev[rid]++
@@ -493,7 +493,7 @@ func (s *Service) PruneHistoryOlderThan(ctx context.Context, maxAge time.Duratio
 	s.timeline.removeEvents(slices.Collect(maps.Keys(deletedByRoom)))
 
 	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			for rid, evIDs := range deletedByRoom {
 				if tl := st.Timelines[rid]; len(tl) > 0 {
 					kept := slices.DeleteFunc(slices.Clone(tl), func(m *state.Message) bool {
@@ -506,6 +506,7 @@ func (s *Service) PruneHistoryOlderThan(ctx context.Context, maxAge time.Duratio
 					if len(kept) != len(tl) {
 						st.Timelines[rid] = kept
 						st.TimelineRev[rid]++
+						st.MarkRoomDirtyLocked(rid, state.DomainTimeline)
 					}
 				}
 			}

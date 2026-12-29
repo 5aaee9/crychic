@@ -158,7 +158,7 @@ func (s *Trust) LoadKeyBackup(ctx context.Context) {
 		s.log.Debug().Err(err).Msg("Failed to load key backup choice")
 		return
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		s.keyBackupPrefs = prefs
 		st.Account.KeyBackup = prefs.resolve()
 	})
@@ -206,7 +206,7 @@ func (s *Trust) SetKeyBackupPref(ctx context.Context, enabled bool) error {
 		})
 	}
 	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 			for i, form := range forms {
 				if errs[i] == nil {
 					raw, _ := json.Marshal(written[i])

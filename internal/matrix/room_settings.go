@@ -121,10 +121,11 @@ func (s *Service) SetRoomName(ctx context.Context, roomID id.RoomID, name string
 	}); err != nil {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil && trimmed != "" {
 			r.Name = trimmed
 			r.Abbr = state.AbbrFor(trimmed)
+			st.MarkDirtyLocked(state.DomainRoomList)
 		}
 	})
 	s.notify()
@@ -143,10 +144,11 @@ func (s *Service) SetRoomTopic(ctx context.Context, roomID id.RoomID, topic stri
 		return err
 	}
 	preview := RoomTopicFromInput(topic, packs...)
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
 			r.Topic = preview.Plain
 			r.TopicHTML = preview.HTML
+			st.MarkDirtyLocked(state.DomainRoomList)
 		}
 	})
 	s.notify()
@@ -167,9 +169,10 @@ func (s *Service) SetRoomAvatar(ctx context.Context, roomID id.RoomID, filePath,
 	}); err != nil {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
 			r.AvatarMXC = uploaded.MXC
+			st.MarkDirtyLocked(state.DomainRoomList)
 		}
 	})
 	s.notify()
@@ -184,9 +187,10 @@ func (s *Service) ClearRoomAvatar(ctx context.Context, roomID id.RoomID) error {
 	if _, err := s.client.Client.SendStateEvent(ctx, roomID, event.StateRoomAvatar, "", &event.RoomAvatarEventContent{}); err != nil {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
 			r.AvatarMXC = ""
+			st.MarkDirtyLocked(state.DomainRoomList)
 		}
 	})
 	s.notify()
@@ -329,9 +333,10 @@ func (s *Service) recordCanonicalAlias(roomID id.RoomID, cur event.CanonicalAlia
 	}
 	s.roomState.SetCanonicalAlias(roomID, saved)
 	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			if r := st.Rooms[roomID]; r != nil {
 				r.CanonicalAlias = saved.Alias
+				st.MarkDirtyLocked(state.DomainRoomList)
 			}
 		})
 	}

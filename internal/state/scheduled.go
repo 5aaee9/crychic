@@ -44,6 +44,7 @@ func (s *Store) PutScheduledLocked(msg ScheduledMessage) {
 		return cmp.Compare(a.DelayID, b.DelayID)
 	})
 	s.Scheduled[msg.RoomID] = list
+	s.MarkDirtyLocked(DomainScheduled)
 }
 
 // RemoveScheduledLocked drops the scheduled message delayID from roomID and
@@ -60,5 +61,6 @@ func (s *Store) RemoveScheduledLocked(roomID id.RoomID, delayID id.DelayID) bool
 	} else {
 		s.Scheduled[roomID] = list
 	}
+	s.MarkDirtyLocked(DomainScheduled)
 	return true
 }

@@ -82,9 +82,10 @@ func (s *Service) SetRoomNotifyLevel(ctx context.Context, roomID id.RoomID, leve
 	if err != nil {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
 			r.NotifyLevel = level
+			st.MarkDirtyLocked(state.DomainRoomList)
 		}
 	})
 	s.reloadPushRules(ctx)

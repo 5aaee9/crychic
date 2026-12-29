@@ -153,7 +153,7 @@ func (s *Service) applyScheduledStatus(msg state.ScheduledMessage, status delaye
 // record is still there.
 func (s *Service) updateScheduled(ctx context.Context, msg state.ScheduledMessage) {
 	var exists bool
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for _, m := range st.Scheduled[msg.RoomID] {
 			if m.DelayID == msg.DelayID {
 				exists = true

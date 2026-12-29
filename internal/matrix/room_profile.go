@@ -185,7 +185,7 @@ func (s *Service) RefreshOwnAccountProfile(ctx context.Context) (OwnRoomProfile,
 	}
 
 	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			if st.Account.UserID != self || ctx.Err() != nil {
 				return
 			}
@@ -195,6 +195,7 @@ func (s *Service) RefreshOwnAccountProfile(ctx context.Context) (OwnRoomProfile,
 				st.Account.DisplayName = string(self)
 			}
 			st.Account.AvatarMXC = accAvatar
+			st.MarkDirtyLocked(state.DomainAccount)
 		})
 	}
 
@@ -305,11 +306,12 @@ func (s *Service) applyOwnRoomProfileLocal(roomID id.RoomID, self id.UserID, dis
 	}, storeEncrypted)
 
 	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			if hadMembers {
 				st.Members[roomID] = rebuilt
-				if r, ok := st.Rooms[roomID]; ok && len(rebuilt) > 0 {
+				if r, ok := st.Rooms[roomID]; ok && len(rebuilt) > 0 && r.MemberCount != len(rebuilt) {
 					r.MemberCount = len(rebuilt)
+					st.MarkDirtyLocked(state.DomainRoomList)
 				}
 			} else if existing := st.Members[roomID]; len(existing) > 0 {
 				effName := displayName
@@ -334,6 +336,7 @@ func (s *Service) applyOwnRoomProfileLocal(roomID id.RoomID, self id.UserID, dis
 			}
 			st.MembersRev[roomID]++
 			s.backfillTimelineProfilesLocked(st, roomID)
+			st.MarkRoomDirtyLocked(roomID, state.DomainMembers)
 		})
 	}
 	s.notify()

@@ -144,7 +144,7 @@ func (s *Service) ReorderTopLevelSpace(ctx context.Context, spaceID id.RoomID, t
 	var updates []state.SpaceOrderUpdate
 	var undo []spaceOrderUndo
 	var planErr error
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		var items []state.SpaceOrderItem
 		for _, sp := range st.Spaces {
 			if sp.Kind != state.SpaceMatrix {
@@ -207,7 +207,7 @@ func (s *Service) ReorderTopLevelSpace(ctx context.Context, spaceID id.RoomID, t
 // undoSpaceOrders restores the orders of writes the server did not accept,
 // so the rail matches what other devices will see.
 func (s *Service) undoSpaceOrders(undo []spaceOrderUndo) {
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for _, u := range undo {
 			cur := s.spaceOrders[u.roomID]
 			next := cur

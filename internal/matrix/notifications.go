@@ -247,9 +247,10 @@ func (s *Service) ensureRoomForNotification(roomID id.RoomID, sender id.UserID) 
 		if dbRoom, err := s.client.DB.Room.Get(ctx, roomID); err == nil && dbRoom != nil {
 			converted := s.convertRoom(dbRoom, nil)
 			encrypted = converted.IsEncrypted
-			s.store.WithLock(func(st *state.Store) {
+			s.store.WithTrackedLock(func(st *state.Store) {
 				if st.Rooms[roomID] == nil {
 					st.Rooms[roomID] = converted
+					st.MarkDirtyLocked(state.DomainRoomList)
 				}
 			})
 		}

@@ -210,6 +210,7 @@ func (s *Service) applySyncTimelineLocked(st *state.Store, roomID id.RoomID, sr 
 		if r := st.Rooms[roomID]; r != nil {
 			r.HistoryStart = state.HistoryUnknown
 		}
+		st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 	}
 
 	// Ingest timeline events
@@ -417,7 +418,7 @@ func (s *Service) resolveMissingRoomPreviews(missingPreviewRows map[database.Eve
 	if len(updates) == 0 {
 		return
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for _, u := range updates {
 			r := st.Rooms[u.roomID]
 			if r == nil || r.IsSpace || (st.HideDeletedMessages && u.msg.IsRedacted) {
@@ -426,7 +427,11 @@ func (s *Service) resolveMissingRoomPreviews(missingPreviewRows map[database.Eve
 			if last := lastPreviewableLocked(st, u.roomID); last != nil && last.Timestamp.After(u.msg.Timestamp) {
 				continue
 			}
-			r.Preview = BuildMessagePreview(u.msg, st.Account.UserID, r.DMUserID != "")
+			next := BuildMessagePreview(u.msg, st.Account.UserID, r.DMUserID != "")
+			if r.Preview != next {
+				r.Preview = next
+				st.MarkDirtyLocked(state.DomainRoomList)
+			}
 		}
 	})
 }
@@ -476,7 +481,7 @@ func (s *Service) applySyncReactionAndRedactionUpdates(
 	}
 
 	if len(redactedMessages) > 0 {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			for roomID, ids := range redactedMessages {
 				liveChanged := false
 				st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
@@ -533,7 +538,7 @@ func (s *Service) refreshMessageReactions(ctx context.Context, roomID id.RoomID,
 	for _, ev := range evts {
 		byID[ev.ID] = convertEventReactions(ev)
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 			changed := false
 			for _, msg := range msgs {
@@ -566,7 +571,7 @@ func (s *Service) applyTimelineRebalanced(evt *jsoncmd.TimelineRebalanced) {
 	}
 	s.timeline.remapRanks(evt.RoomID, evt.RankMap)
 	changed := false
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		st.ForEachRoomTimelineLocked(evt.RoomID, func(msgs []*state.Message) bool {
 			tlChanged := false
 			for i, msg := range msgs {
@@ -728,7 +733,7 @@ func (s *Service) ingestPagination(roomID id.RoomID, resp *jsoncmd.PaginationRes
 
 func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationResponse, applyState func(*state.Store)) bool {
 	if resp == nil && applyState != nil {
-		s.store.WithLock(applyState)
+		s.store.WithTrackedLock(applyState)
 		return true
 	}
 	if resp == nil {
@@ -745,7 +750,7 @@ func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationRespo
 	unsent := s.unsentMessages(roomID)
 	changed := false
 	var missingReplies []id.EventID
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if applyState != nil {
 			applyState(st)
 		}
@@ -768,6 +773,7 @@ func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationRespo
 			if r.HistoryStart != next {
 				r.HistoryStart = next
 				historyChanged = true
+				st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 			}
 		}
 		changed = historyChanged || st.TimelineRev[roomID] != beforeRev || st.ReceiptsRev[roomID] != beforeReceiptsRev
@@ -781,7 +787,7 @@ func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationRespo
 }
 
 func (s *Service) ingestRoomState(roomID id.RoomID, evts []*database.Event) {
-	s.store.WithLock(s.prepareRoomState(roomID, evts))
+	s.store.WithTrackedLock(s.prepareRoomState(roomID, evts))
 }
 
 func (s *Service) prepareRoomState(roomID id.RoomID, evts []*database.Event) func(*state.Store) {
@@ -798,11 +804,13 @@ func (s *Service) prepareRoomState(roomID id.RoomID, evts []*database.Event) fun
 	return func(st *state.Store) {
 		st.Members[roomID] = members
 		st.MembersRev[roomID]++
-		if r, ok := st.Rooms[roomID]; ok && len(members) > 0 {
+		if r, ok := st.Rooms[roomID]; ok && len(members) > 0 && r.MemberCount != len(members) {
 			r.MemberCount = len(members)
+			st.MarkDirtyLocked(state.DomainRoomList)
 		}
 		// Backfill sender display names and avatars on already-loaded timeline messages.
 		s.backfillTimelineProfilesLocked(st, roomID)
+		st.MarkRoomDirtyLocked(roomID, state.DomainMembers)
 	}
 }
 
@@ -818,12 +826,13 @@ func (s *Service) SetNameDisambiguation(on bool) {
 	if len(rooms) == 0 {
 		return
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for _, roomID := range rooms {
 			r := st.Rooms[roomID]
 			st.Members[roomID] = s.roomState.Members(roomID, r != nil && r.IsEncrypted)
 			st.MembersRev[roomID]++
 			s.backfillTimelineProfilesLocked(st, roomID)
+			st.MarkRoomDirtyLocked(roomID, state.DomainMembers)
 		}
 	})
 	s.notify()
@@ -845,7 +854,7 @@ func (s *Service) SetPreviewFilters(hideJoinLeaves, hideDeleted bool) {
 	}
 	var reload []id.RoomID
 	changed := false
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if st.HideJoinLeaves == hideJoinLeaves && st.HideDeletedMessages == hideDeleted {
 			return
 		}
@@ -1007,23 +1016,26 @@ func (s *Service) ingestDecryptedEvent(roomID id.RoomID, ev *database.Event) {
 		if ev.ID == "" {
 			return
 		}
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			if ft := st.FocusedTimelines[roomID]; ft != nil {
 				if idx := state.MessageIndexInSlice(ft.Messages, ev.ID); idx >= 0 {
 					ft.Messages = append(ft.Messages[:idx], ft.Messages[idx+1:]...)
 					ft.Rev++
+					st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 				}
 			}
 			if tt := st.ThreadTimelines[roomID]; tt != nil {
 				if idx := state.MessageIndexInSlice(tt.Messages, ev.ID); idx >= 0 {
 					tt.Messages = append(tt.Messages[:idx], tt.Messages[idx+1:]...)
 					tt.Rev++
+					st.MarkRoomDirtyLocked(roomID, state.DomainThreads)
 				}
 			}
 			if idx := st.MessageIndexLocked(roomID, ev.ID); idx >= 0 {
 				tl := st.Timelines[roomID]
 				st.Timelines[roomID] = append(tl[:idx], tl[idx+1:]...)
 				st.TimelineRev[roomID]++
+				st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 				updateRoomPreviewFromTimelineLocked(st, roomID)
 			}
 		})
@@ -1032,13 +1044,14 @@ func (s *Service) ingestDecryptedEvent(roomID id.RoomID, ev *database.Event) {
 	var savePos state.ReadPosition
 	var saveRead bool
 	var previewJobs []linkPreviewJob
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if ft := st.FocusedTimelines[roomID]; ft != nil {
 			if idx := state.MessageIndexInSlice(ft.Messages, msg.EventID); idx >= 0 {
 				cp := cloneMessage(msg)
 				state.PreserveResolvedMessageFields(ft.Messages[idx], cp)
 				ft.Messages[idx] = cp
 				ft.Rev++
+				st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 			}
 		}
 		if tt := st.ThreadTimelines[roomID]; tt != nil {
@@ -1047,6 +1060,7 @@ func (s *Service) ingestDecryptedEvent(roomID id.RoomID, ev *database.Event) {
 				state.PreserveResolvedMessageFields(tt.Messages[idx], cp)
 				tt.Messages[idx] = cp
 				tt.Rev++
+				st.MarkRoomDirtyLocked(roomID, state.DomainThreads)
 			}
 		}
 		if ev.TimelinePos.IsZero() && st.MessageIndexLocked(roomID, msg.EventID) < 0 {
@@ -1246,7 +1260,7 @@ func (s *Service) resolvePendingRepliesAsync(roomID id.RoomID, eventIDs []id.Eve
 		}
 
 		updated := false
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			updated = st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 				changed := false
 				for _, m := range msgs {

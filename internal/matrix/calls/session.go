@@ -362,7 +362,7 @@ func (s *Calls) publishRoomCall(roomID id.RoomID, call state.RoomCall) {
 			s.callChanged(roomID)
 		}
 	}()
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		prev, had := st.Calls[roomID]
 		if call.Slot == state.CallSlotAbsent && !call.Ongoing() {
 			if !had {
@@ -376,6 +376,7 @@ func (s *Calls) publishRoomCall(roomID id.RoomID, call state.RoomCall) {
 			st.Calls[roomID] = call
 		}
 		st.CallsRev++
+		st.MarkDirtyLocked(state.DomainCalls)
 		changed = true
 	})
 }
@@ -411,7 +412,7 @@ func (s *Calls) publishIncomingCall(roomID id.RoomID, inv callInvite, ok bool) {
 		in.Ring = in.IsDM && (inv.Content.NotificationType == "" || inv.Content.NotificationType == rtcwire.Ring)
 	}
 	var announce, dismiss bool
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		prev, had := st.IncomingCalls[roomID]
 		switch {
 		case ok && had && prev == in:
@@ -426,6 +427,7 @@ func (s *Calls) publishIncomingCall(roomID id.RoomID, inv callInvite, ok bool) {
 			return
 		}
 		st.CallsRev++
+		st.MarkDirtyLocked(state.DomainCalls)
 	})
 	if announce {
 		s.host.IncomingCall(in)
@@ -438,7 +440,7 @@ func (s *Calls) publishIncomingCall(roomID id.RoomID, inv callInvite, ok bool) {
 func (s *Calls) AfterSync(ctx context.Context, syncEvt *jsoncmd.SyncComplete) {
 	if syncEvt.ClearState {
 		s.rtc.clear()
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithDomainLock(state.DomainCalls, func(st *state.Store) {
 			clear(st.Calls)
 			st.CallsRev++
 		})

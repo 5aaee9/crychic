@@ -56,7 +56,7 @@ func (s *Service) forgetScheduled(ctx context.Context, roomID id.RoomID, delayID
 		s.log.Warn().Err(err).Str("delay_id", string(delayID)).Msg("Failed to delete scheduled message")
 	}
 	var removed bool
-	s.store.WithLock(func(st *state.Store) { removed = st.RemoveScheduledLocked(roomID, delayID) })
+	s.store.WithTrackedLock(func(st *state.Store) { removed = st.RemoveScheduledLocked(roomID, delayID) })
 	if removed {
 		s.notify()
 	}

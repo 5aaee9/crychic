@@ -89,10 +89,11 @@ func (s *Trust) refreshOwnTrustChain(ctx context.Context, client *hicli.HiClient
 		return
 	}
 	changed := false
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if !s.host.LoggingOut() && st.Account.UserID == userID &&
 			st.Account.TrustChain.DeviceKey == chain.DeviceKey && st.Account.TrustChain != chain {
 			st.Account.TrustChain = chain
+			st.MarkDirtyLocked(state.DomainAccount)
 			changed = true
 		}
 	})

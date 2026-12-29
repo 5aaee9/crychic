@@ -223,7 +223,6 @@ func (a *App) deselectRoom() {
 	if a.rightPopup != nil && a.rightPopup.Get() != "" {
 		a.rightPopup.Set("")
 	}
-	a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	if a.matrix != nil {
 		a.matrix.SetActiveRoom("")
 	}
@@ -287,7 +286,6 @@ func (a *App) showRoom(roomID id.RoomID, preview *roomPreview) {
 		if a.isSinglePane() {
 			a.activePane.Set(paneChat)
 		}
-		a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	}
 	if cx := a.chatRootScope(); cx != nil {
 		cx.Batch(applySignals)

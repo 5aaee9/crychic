@@ -42,13 +42,16 @@ func (s *Service) evictInactiveRooms(roomIDs []id.RoomID) {
 	s.roomState.Evict(roomIDs)
 
 	active := s.ActiveRoom()
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for _, rid := range roomIDs {
 			if rid == active {
 				continue
 			}
-			delete(st.Members, rid)
-			st.MembersRev[rid]++
+			if _, had := st.Members[rid]; had {
+				delete(st.Members, rid)
+				st.MembersRev[rid]++
+				st.MarkRoomDirtyLocked(rid, state.DomainMembers)
+			}
 			trimTimelineHeadLocked(st, rid, maxInactiveTimelineMsgs)
 			st.ClearFocusedTimelineLocked(rid)
 			st.DropThreadsLocked(rid)
@@ -133,7 +136,7 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 	}
 	if left {
 		if members != nil {
-			s.store.WithLock(members)
+			s.store.WithTrackedLock(members)
 			s.notify()
 		}
 		if err := s.PaginateOlder(ctx, roomID); err != nil {
@@ -366,17 +369,19 @@ func (s *Service) PaginateOlder(ctx context.Context, roomID id.RoomID) error {
 		return nil
 	}
 
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if r := st.TimelineRoomLocked(roomID); r != nil {
 			r.LoadingOlder = true
+			st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 		}
 	})
 	s.notify()
 
 	defer func() {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			if r := st.TimelineRoomLocked(roomID); r != nil {
 				r.LoadingOlder = false
+				st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 			}
 		})
 		s.notify()

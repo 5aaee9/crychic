@@ -227,6 +227,7 @@ func (r *recentEmoji) discard() {
 func (s *Service) setRecentEmojiSyncedLocked(st *state.Store, raw []byte) {
 	s.recentEmoji.setSynced(parseRecentEmoji(raw))
 	st.Account.RecentEmoji = s.recentEmoji.view()
+	st.MarkDirtyLocked(state.DomainAccount)
 }
 
 func (s *Service) applyRecentEmojiLocked(st *state.Store, accountData map[event.Type]*database.AccountData) {
@@ -256,7 +257,7 @@ func (s *Service) loadRecentEmoji(ctx context.Context) {
 	if ad != nil {
 		raw = ad.Content
 	}
-	s.store.WithLock(func(st *state.Store) { s.setRecentEmojiSyncedLocked(st, raw) })
+	s.store.WithTrackedLock(func(st *state.Store) { s.setRecentEmojiSyncedLocked(st, raw) })
 }
 
 // RecordEmojiUse records emoji uses (in usage order) in the account's recent
@@ -272,7 +273,7 @@ func (s *Service) RecordEmojiUse(emojis ...string) {
 	if s == nil || s.store == nil || len(uses) == 0 {
 		return
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		s.recentEmoji.queue(uses, func() { _ = s.FlushRecentEmoji(context.Background()) })
 		st.Account.RecentEmoji = s.recentEmoji.view()
 	})
@@ -299,7 +300,7 @@ func (s *Service) FlushRecentEmoji(ctx context.Context) error {
 		s.recentEmoji.requeue(uses)
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		s.recentEmoji.confirm(updated)
 		st.Account.RecentEmoji = s.recentEmoji.view()
 	})

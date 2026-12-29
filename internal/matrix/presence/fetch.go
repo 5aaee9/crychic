@@ -43,7 +43,7 @@ func (s *Presence) Ingest(evts []*event.Event) {
 	}
 	changed := false
 	var stamped []id.UserID
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for _, evt := range evts {
 			if evt == nil || evt.Sender == "" {
 				continue
@@ -265,7 +265,7 @@ func (s *Presence) fetchUsersWithTTL(ctx context.Context, users []id.UserID, ttl
 	}
 	changed := false
 	ownSelf, desired := s.slidingKeepaliveOwnsSelfPresence(), s.Desired()
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for u, p := range updates {
 			presence := p.Presence
 			if ownSelf && u == st.Account.UserID {

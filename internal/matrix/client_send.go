@@ -309,7 +309,7 @@ func (s *Service) ToggleReaction(ctx context.Context, roomID id.RoomID, eventID 
 		if _, err := s.client.Client.RedactEvent(ctx, roomID, ownReactionID); err != nil {
 			return err
 		}
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			applyLocalReactionDeltaLocked(st, roomID, eventID, emoji, "", -1)
 		})
 		s.notify()
@@ -347,7 +347,7 @@ func (s *Service) ToggleReaction(ctx context.Context, roomID id.RoomID, eventID 
 	if sentEvt != nil {
 		ownID = sentEvt.ID
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		applyLocalReactionDeltaLocked(st, roomID, eventID, emoji, ownID, +1)
 	})
 	s.notify()
@@ -404,7 +404,7 @@ func (s *Service) RedactMessage(ctx context.Context, roomID id.RoomID, eventID i
 	if self != "" {
 		selfName = s.roomState.MemberName(roomID, self)
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 			changed := false
 			for _, msg := range msgs {
@@ -444,7 +444,7 @@ func (s *Service) EditMessage(ctx context.Context, roomID id.RoomID, targetEvent
 		edit.LinkPreview = LinkPreviewState(previews[0])
 	}
 	now := time.Now()
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 			changed := false
 			for _, msg := range msgs {
@@ -468,13 +468,14 @@ func (s *Service) ResendMessage(ctx context.Context, roomID id.RoomID, txnID str
 	if roomID == "" || txnID == "" || s.client == nil {
 		return nil
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		for _, msg := range st.Timelines[roomID] {
 			if msg != nil && msg.TransactionID == txnID {
 				msg.SendError = ""
 				msg.SendAborted = false
 				msg.IsPending = true
 				st.TimelineRev[roomID]++
+				st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 				break
 			}
 		}
@@ -482,12 +483,13 @@ func (s *Service) ResendMessage(ctx context.Context, roomID id.RoomID, txnID str
 	s.notify()
 
 	if _, err := s.client.Resend(ctx, txnID); err != nil {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			for _, msg := range st.Timelines[roomID] {
 				if msg != nil && msg.TransactionID == txnID {
 					msg.SendError = err.Error()
 					msg.IsPending = true
 					st.TimelineRev[roomID]++
+					st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 					break
 				}
 			}

@@ -325,8 +325,8 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 				if a.proxyRouteRev != nil {
 					a.proxyRouteRev.Update(func(n uint64) uint64 { return n + 1 })
 				}
-				if changed && a.rev != nil {
-					a.rev.Update(func(n uint64) uint64 { return n + 1 })
+				if changed {
+					a.notifyServiceChanged()
 				}
 			})
 		}()
@@ -909,7 +909,5 @@ func (a *App) applyProxy(next config.ProxyPrefs, activePassword string) {
 	if a.proxyRouteRev != nil {
 		a.proxyRouteRev.Update(func(n uint64) uint64 { return n + 1 })
 	}
-	if a.rev != nil {
-		a.rev.Update(func(n uint64) uint64 { return n + 1 })
-	}
+	a.notifyServiceChanged()
 }

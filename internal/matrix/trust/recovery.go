@@ -122,7 +122,7 @@ func localRecoverySecrets(keys *crypto.CrossSigningKeysCache, backupKey *backup.
 // recordRecoveryKeySet tells the UI that the account now has a recovery key.
 func (s *Trust) recordRecoveryKeySet() {
 	s.client().MarkHasRecoveryKey()
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		st.Account.HasSSSS = true
 	})
 	s.host.Notify()

@@ -132,7 +132,7 @@ func (s *Service) clearMemoryCaches() {
 
 func (s *Service) clearSessionState() {
 	s.store.Clear()
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		st.Account = state.AccountState{Initialized: true}
 		st.Verification = state.Verification{}
 	})

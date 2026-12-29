@@ -173,7 +173,7 @@ func (s *Service) loadMediaPreviewConfig(ctx context.Context) {
 	if ad != nil {
 		cfg = parseMediaPreviewConfig(ad.Content)
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
 		st.Account.MediaPreview = cfg
 	})
 }
@@ -421,7 +421,7 @@ func (s *Service) setMediaPreview(ctx context.Context, roomID id.RoomID, key str
 	if roomID != "" {
 		s.mediaPreviews.setRoom(roomID, cfg)
 	} else if s.store != nil {
-		s.store.WithLock(func(st *state.Store) { st.Account.MediaPreview = cfg })
+		s.store.WithDomainLock(state.DomainAccount, func(st *state.Store) { st.Account.MediaPreview = cfg })
 	}
 	s.notify()
 	return nil

@@ -205,13 +205,13 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 		}
 		st.ClearFocusedTimelineLocked(roomID)
 	}
-	s.store.WithLock(focusLive)
+	s.store.WithTrackedLock(focusLive)
 	if !inLive && s.client.DB != nil {
 		// Hydrate nearby cached targets within the live segment before falling
 		// back to local chunks or /context.
 		if page, found, pageErr := s.client.PaginateCachedToEvent(ctx, roomID, targetEventID, cachedRestoreTailLimit, cachedRestoreExtraBefore, cachedRestoreMaxEvents); pageErr == nil && found && page != nil {
 			s.ingestRoomPage(roomID, page, nil)
-			s.store.WithLock(focusLive)
+			s.store.WithTrackedLock(focusLive)
 		}
 	}
 	if err != nil {
@@ -333,7 +333,7 @@ func (s *Service) focusEvent(ctx context.Context, roomID id.RoomID, targetEventI
 	}
 
 	var missingReplies []id.EventID
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if err = ctx.Err(); err != nil {
 			return
 		}
@@ -389,7 +389,7 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 	var token string
 	var cursor database.TimelinePos
 	var reached bool
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		ft := st.FocusedTimelines[roomID]
 		if ft == nil {
 			reached = true
@@ -403,15 +403,17 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 			return
 		}
 		ft.LoadingOlder = true
+		st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 	})
 	if reached {
 		return nil
 	}
 	s.notify()
 	defer func() {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			if ft := st.FocusedTimelines[roomID]; ft != nil && ft.Session == session {
 				ft.LoadingOlder = false
+				st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 			}
 		})
 		s.notify()
@@ -471,7 +473,7 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 		var added int
 		var done bool
 		var missingReplies []id.EventID
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			ft := st.FocusedTimelines[roomID]
 			if ft == nil || ft.Session != session {
 				done = true
@@ -512,6 +514,7 @@ func (s *Service) PaginateFocusedOlder(ctx context.Context, roomID id.RoomID) er
 			}
 			if added > 0 || done {
 				ft.Rev++
+				st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 			}
 			missingReplies = s.resolveSliceRepliesLocked(ft.Messages, nil)
 		})
@@ -540,7 +543,7 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 	var token string
 	var cursor database.TimelinePos
 	var reached bool
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		ft := st.FocusedTimelines[roomID]
 		if ft == nil {
 			reached = true
@@ -554,15 +557,17 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 			return
 		}
 		ft.LoadingNewer = true
+		st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 	})
 	if reached {
 		return nil
 	}
 	s.notify()
 	defer func() {
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			if ft := st.FocusedTimelines[roomID]; ft != nil && ft.Session == session {
 				ft.LoadingNewer = false
+				st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 			}
 		})
 		s.notify()
@@ -622,7 +627,7 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 		var added int
 		var done bool
 		var missingReplies []id.EventID
-		s.store.WithLock(func(st *state.Store) {
+		s.store.WithTrackedLock(func(st *state.Store) {
 			ft := st.FocusedTimelines[roomID]
 			if ft == nil || ft.Session != session {
 				done = true
@@ -663,6 +668,7 @@ func (s *Service) PaginateFocusedNewer(ctx context.Context, roomID id.RoomID) er
 			}
 			if added > 0 || done {
 				ft.Rev++
+				st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 			}
 			missingReplies = s.resolveSliceRepliesLocked(ft.Messages, nil)
 		})
@@ -682,7 +688,7 @@ func (s *Service) ClearFocusedTimeline(roomID id.RoomID) bool {
 		return false
 	}
 	var cleared bool
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		cleared = st.ClearFocusedTimelineLocked(roomID)
 	})
 	return cleared
@@ -694,7 +700,7 @@ func (s *Service) PromoteFocusedToLive(roomID id.RoomID, topID id.EventID) (swit
 	if s == nil || s.store == nil || roomID == "" || topID == "" {
 		return false, false
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		ft := st.FocusedTimelines[roomID]
 		if ft == nil || ft.HistoryEnd != state.HistoryReached {
 			return

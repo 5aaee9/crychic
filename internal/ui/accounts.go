@@ -114,12 +114,12 @@ func (a *App) onAccountChanged(accountID string) {
 		}
 		if pending := a.accounts.PendingSession(); pending != nil && pending.ID == accountID {
 			a.handlePendingStateChange(cx, pending)
-			a.rev.Update(func(n uint64) uint64 { return n + 1 })
+			a.notifyStoreChange()
 			return
 		}
 		if accountID == "" || accountID == a.activeAccountKey() {
 			a.syncUIOnStateChange()
-			a.rev.Update(func(n uint64) uint64 { return n + 1 })
+			a.notifyStoreChange()
 		}
 	})
 }
@@ -139,9 +139,7 @@ func (a *App) BindAccountManager(mgr *matrix.AccountManager) {
 			if a.accountRev != nil {
 				a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
 			}
-			if a.rev != nil {
-				a.rev.Update(func(n uint64) uint64 { return n + 1 })
-			}
+			a.notifyStoreChange()
 		})
 	})
 	mgr.SetOnChange(a.onAccountChanged)
@@ -151,7 +149,7 @@ func (a *App) BindAccountManager(mgr *matrix.AccountManager) {
 				if mgr.ActiveSession() == nil && mgr.AccountCount() > 0 {
 					a.resetAccountView()
 					a.activeAccountID.Set("")
-					a.rev.Update(func(n uint64) uint64 { return n + 1 })
+					a.notifyStoreChange()
 				}
 			})
 			return
@@ -165,7 +163,7 @@ func (a *App) BindAccountManager(mgr *matrix.AccountManager) {
 	mgr.SetOnSessionExpired(func(_ string, userID id.UserID) {
 		// The account stays with its data; the status pane offers to sign in again.
 		a.postToRoot(func(cx *core.Scope) {
-			a.rev.Update(func(n uint64) uint64 { return n + 1 })
+			a.notifyStoreChange()
 			label := string(userID)
 			if label == "" {
 				label = locales.CommonUser(cx)
@@ -375,7 +373,7 @@ func (a *App) publishAccountPrefs(next config.AccountPreferences) {
 	prev := a.accountSnapshot.GetUntracked()
 	a.accountSnapshot.Set(next)
 	if prev.DisableURLPreviews != next.DisableURLPreviews || prev.URLPreviewsInEncrypted != next.URLPreviewsInEncrypted {
-		a.rev.Update(func(n uint64) uint64 { return n + 1 })
+		a.notifyStoreChange()
 	}
 }
 
@@ -495,7 +493,7 @@ func (a *App) startAddAccount(cx *core.Scope) {
 			a.SetLoginSessionError(nil)
 			a.addingAccount.Set(true)
 			a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
-			a.rev.Update(func(n uint64) uint64 { return n + 1 })
+			a.notifyStoreChange()
 		})
 	}()
 }
@@ -518,9 +516,7 @@ func (a *App) cancelAddAccount(done func()) {
 			if a.accountRev != nil {
 				a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
 			}
-			if a.rev != nil {
-				a.rev.Update(func(n uint64) uint64 { return n + 1 })
-			}
+			a.notifyStoreChange()
 			if done != nil {
 				done()
 			}
@@ -554,9 +550,7 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 				if a.accountRev != nil {
 					a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
 				}
-				if a.rev != nil {
-					a.rev.Update(func(n uint64) uint64 { return n + 1 })
-				}
+				a.notifyStoreChange()
 			})
 		}()
 		return
@@ -596,9 +590,7 @@ func (a *App) activateSession(sess *matrix.AccountSession) {
 	if a.accountRev != nil {
 		a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
 	}
-	if a.rev != nil {
-		a.rev.Update(func(n uint64) uint64 { return n + 1 })
-	}
+	a.notifyStoreChange()
 }
 
 func (a *App) reconcileActiveSession() {
@@ -667,7 +659,7 @@ func (a *App) logOutAccount(cx *core.Scope, accountID string, done func()) {
 				if done != nil {
 					done()
 				}
-				a.rev.Update(func(n uint64) uint64 { return n + 1 })
+				a.notifyStoreChange()
 				a.showToast(locales.CommonLoggedOut(rootCx))
 			})
 		}()

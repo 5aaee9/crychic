@@ -428,9 +428,10 @@ func (s *Service) SetRoomTag(ctx context.Context, roomID id.RoomID, tag event.Ro
 	if err != nil {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
 			r.SetTag(tag, meta, on)
+			st.MarkDirtyLocked(state.DomainRoomList)
 		}
 	})
 	s.notify()
@@ -452,9 +453,10 @@ func (s *Service) SetRoomMarkedUnread(ctx context.Context, roomID id.RoomID, unr
 	}); err != nil {
 		return err
 	}
-	s.store.WithLock(func(st *state.Store) {
+	s.store.WithTrackedLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
 			r.SetMarkedUnread(true)
+			st.MarkDirtyLocked(state.DomainRoomList)
 		}
 	})
 	s.notify()
