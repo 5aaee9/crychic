@@ -184,104 +184,63 @@ func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) co
 		})
 	}
 
-	mounted := core.NewSignal(cx, false)
-	progress := core.NewAnimatedValue(cx, 0)
-	cardAnim := &core.AnimatedStyle{
-		Opacity: progress,
-		Scale: core.Interpolate(progress, core.Interpolation{
-			Input:  []float64{0, 1},
-			Output: []float64{0.94, 1},
-		}),
-		TranslateY: core.Interpolate(progress, core.Interpolation{
-			Input:  []float64{0, 1},
-			Output: []float64{float64(uiPt(6)), 0},
-		}),
+	motion := presenceMotionSpec{
+		enterDur:   loadingOverlayEnterDur,
+		exitDur:    loadingOverlayExitDur,
+		enterY:     6,
+		enterScale: 0.94,
+	}
+	if spec.Immediate {
+		motion.enterDur = 0
 	}
 
-	cx.Effect(func() {
-		show := visible.Get()
-		cx.Untrack(func() {
-			reduce := cx.Env().ReduceMotion()
-			if show {
-				mounted.Set(true)
-				if reduce || spec.Immediate {
-					progress.Set(1)
-					return
+	return animatedPresence(cx, visible.Get, motion, func(overlayCx *core.Scope, cardAnim *core.AnimatedStyle) core.Node {
+		children := []core.Node{
+			a.floatingLoadingCard(overlayCx, spec.Label, spec.TestID, spec.OnCancel, cardAnim),
+		}
+		backdrop := core.View{
+			TestID:    spec.TestID + "-backdrop",
+			InertFunc: func() bool { return !overlayCx.Present() },
+			StyleFunc: func() core.Style {
+				st := core.Style{
+					Position:       core.Absolute,
+					Top:            core.Pt(0),
+					Right:          core.Pt(0),
+					Bottom:         core.Pt(0),
+					Left:           core.Pt(0),
+					ZIndex:         20,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
 				}
-				cx.StartAnimation(core.Timing(progress, 1, core.TimingConfig{
-					Duration: loadingOverlayEnterDur,
-					Easing:   core.BezierEasing(snappyCurve),
-				}), nil)
-				return
-			}
-			if !mounted.GetUntracked() {
-				return
-			}
-			if reduce {
-				progress.Set(0)
-				mounted.Set(false)
-				return
-			}
-			cx.StartAnimation(core.Timing(progress, 0, core.TimingConfig{
-				Duration: loadingOverlayExitDur,
-				Easing:   core.BezierEasing(core.EaseOut),
-			}), func(finished bool) {
-				if finished {
-					mounted.Set(false)
+				if spec.OnCancel == nil {
+					st.PointerEvents = core.PointerEventsNone
 				}
-			})
-		})
-	})
-
-	return core.Show{
-		When: mounted.Get,
-		Then: func(overlayCx *core.Scope) core.Node {
-			children := []core.Node{
-				a.floatingLoadingCard(overlayCx, spec.Label, spec.TestID, spec.OnCancel, cardAnim),
+				return st
+			},
+			Children: children,
+		}
+		if spec.OnCancel != nil {
+			backdrop.OnPress = func(core.PressEvent) {
+				if visible.GetUntracked() {
+					spec.OnCancel()
+				}
 			}
-			backdrop := core.View{
-				TestID: spec.TestID + "-backdrop",
-				StyleFunc: func() core.Style {
-					st := core.Style{
-						Position:       core.Absolute,
-						Top:            core.Pt(0),
-						Right:          core.Pt(0),
-						Bottom:         core.Pt(0),
-						Left:           core.Pt(0),
-						ZIndex:         20,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-					}
-					if spec.OnCancel == nil || !visible.Get() {
-						st.PointerEvents = core.PointerEventsNone
-					}
-					return st
+		}
+		if spec.Topmost {
+			return core.Overlay{
+				Topmost:       true,
+				PointerEvents: core.PointerEventsBoxNone,
+				Style: core.Style{
+					Top:    core.Pt(0),
+					Right:  core.Pt(0),
+					Bottom: core.Pt(0),
+					Left:   core.Pt(0),
 				},
-				Children: children,
+				Children: []core.Node{backdrop},
 			}
-			if spec.OnCancel != nil {
-				backdrop.OnPress = func(core.PressEvent) {
-					if visible.GetUntracked() {
-						spec.OnCancel()
-					}
-				}
-			}
-			if spec.Topmost {
-				return core.Overlay{
-					Topmost:       true,
-					PointerEvents: core.PointerEventsBoxNone,
-					Style: core.Style{
-						Top:    core.Pt(0),
-						Right:  core.Pt(0),
-						Bottom: core.Pt(0),
-						Left:   core.Pt(0),
-					},
-					Children: []core.Node{backdrop},
-				}
-			}
-			return backdrop
-		},
-	}
+		}
+		return backdrop
+	})
 }
 
 // modalWithLoading pairs a popup modal with a delayed topmost centered

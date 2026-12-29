@@ -22,19 +22,11 @@ const roomEnterRise core.Points = 8
 // layouts slide the whole chat in instead, so they skip it, as does reduced
 // motion.
 type roomEnterMotion struct {
-	opacity core.AnimatedNode
-	rise    core.AnimatedNode
+	motion *core.Motion
 }
 
 func (a *App) newRoomEnterMotion(cx *core.Scope) roomEnterMotion {
-	t := core.NewAnimatedValue(cx, 1)
-	m := roomEnterMotion{
-		opacity: t,
-		rise: core.Interpolate(t, core.Interpolation{
-			Input:  []float64{0, 1},
-			Output: []float64{float64(uiPt(roomEnterRise)), 0},
-		}),
-	}
+	m := core.NewMotion(cx, nil)
 	prev := core.Untracked(cx, a.selectedRoom.Get)
 	var run *core.AnimationRun
 	cx.Effect(func() {
@@ -48,26 +40,38 @@ func (a *App) newRoomEnterMotion(cx *core.Scope) roomEnterMotion {
 				run.Stop()
 				run = nil
 			}
-			if rid == "" || a.isSinglePane() || cx.Env().ReduceMotion() {
-				t.Set(1)
+			if rid == "" || a.isSinglePane() {
+				m.Value(core.MotionOpacity).Set(1)
+				m.Value(core.MotionTranslateY).Set(0)
 				return
 			}
-			t.Set(0)
-			run = cx.StartAnimation(core.Timing(t, 1, core.TimingConfig{
-				Duration: roomEnterDuration,
-				Easing:   core.BezierEasing(snappyCurve),
-			}), nil)
+			run = m.Play(core.MotionSpec{
+				Tracks: []core.MotionTrack{
+					{Channel: core.MotionOpacity, Stops: core.Stops(0, 1)},
+					{Channel: core.MotionTranslateY, Stops: core.Stops(float64(uiPt(roomEnterRise)), 0)},
+				},
+				Timing: core.KeyframeTiming{
+					Duration: roomEnterDuration,
+					Easing:   core.BezierEasing(snappyCurve),
+				},
+			}, nil)
 		})
 	})
-	return m
+	return roomEnterMotion{motion: m}
 }
 
 // titleStyle is the animated style of the header's title.
 func (m roomEnterMotion) titleStyle() *core.AnimatedStyle {
-	return &core.AnimatedStyle{Opacity: m.opacity}
+	if m.motion == nil {
+		return nil
+	}
+	return &core.AnimatedStyle{Opacity: m.motion.Value(core.MotionOpacity)}
 }
 
 // timelineStyle is the animated style of the timeline's scroll view.
 func (m roomEnterMotion) timelineStyle() *core.AnimatedStyle {
-	return &core.AnimatedStyle{Opacity: m.opacity, TranslateY: m.rise}
+	if m.motion == nil {
+		return nil
+	}
+	return m.motion.Style()
 }

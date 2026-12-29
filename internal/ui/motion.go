@@ -225,66 +225,76 @@ type presenceMotionSpec struct {
 	enterScale float64     // 0 or 1 omits scale animation
 }
 
-func (spec presenceMotionSpec) style(progress *core.AnimatedValue) *core.AnimatedStyle {
-	style := &core.AnimatedStyle{Opacity: progress}
+func (spec presenceMotionSpec) enterSpec() core.MotionSpec {
+	tracks := []core.MotionTrack{
+		{Channel: core.MotionOpacity, Stops: core.Stops(0, 1)},
+	}
 	if spec.enterY != 0 {
-		style.TranslateY = core.Interpolate(progress, core.Interpolation{
-			Input:  []float64{0, 1},
-			Output: []float64{float64(uiPt(spec.enterY)), 0},
+		tracks = append(tracks, core.MotionTrack{
+			Channel: core.MotionTranslateY,
+			Stops:   core.Stops(float64(uiPt(spec.enterY)), 0),
 		})
 	}
 	if spec.enterScale > 0 && spec.enterScale != 1 {
-		style.Scale = core.Interpolate(progress, core.Interpolation{
-			Input:  []float64{0, 1},
-			Output: []float64{spec.enterScale, 1},
+		tracks = append(tracks, core.MotionTrack{
+			Channel: core.MotionScale,
+			Stops:   core.Stops(spec.enterScale, 1),
 		})
 	}
-	return style
+	return core.MotionSpec{
+		Tracks: tracks,
+		Timing: core.KeyframeTiming{
+			Duration: spec.enterDur,
+			Easing:   core.BezierEasing(snappyCurve),
+		},
+	}
 }
 
-// Starting another timing on the same value reverses from the current pose.
-// Re-entry uses the quicker-settling entrance curve, even halfway through an exit.
-func animatedPresence(cx *core.Scope, when func() bool, spec presenceMotionSpec, content func(*core.Scope, *core.AnimatedStyle) core.Node) core.Presence {
-	var initial float64
-	if core.Untracked(cx, when) {
-		initial = 1
+func (spec presenceMotionSpec) exitSpec() core.MotionSpec {
+	tracks := []core.MotionTrack{
+		{Channel: core.MotionOpacity, Stops: core.Stops(0)},
 	}
+	if spec.enterY != 0 {
+		tracks = append(tracks, core.MotionTrack{
+			Channel: core.MotionTranslateY,
+			Stops:   core.Stops(float64(uiPt(spec.enterY))),
+		})
+	}
+	if spec.enterScale > 0 && spec.enterScale != 1 {
+		tracks = append(tracks, core.MotionTrack{
+			Channel: core.MotionScale,
+			Stops:   core.Stops(spec.enterScale),
+		})
+	}
+	return core.MotionSpec{
+		Tracks: tracks,
+		Timing: core.KeyframeTiming{
+			Duration: spec.exitDur,
+			Easing:   core.BezierEasing(core.EaseOut),
+		},
+	}
+}
+
+// animatedPresence drives a reversible enter/exit Presence branch using
+// core.Motion so reduced-motion, exit deferral, and mid-exit reversal all run
+// through nsgo's native motion primitive.
+func animatedPresence(cx *core.Scope, when func() bool, spec presenceMotionSpec, content func(*core.Scope, *core.AnimatedStyle) core.Node) core.Presence {
+	initiallyShown := core.Untracked(cx, when)
 	return core.Presence{
 		When:       when,
 		Reversible: true,
 		Then: func(cx *core.Scope) core.Node {
-			progress := core.NewAnimatedValue(cx, initial)
-			enter := func() {
-				if spec.enterDur <= 0 || cx.Env().ReduceMotion() {
-					progress.Set(1)
-					return
-				}
-				cx.StartAnimation(core.Timing(progress, 1, core.TimingConfig{
-					Duration: spec.enterDur,
-					Easing:   core.BezierEasing(snappyCurve),
-				}), nil)
+			var enter *core.MotionSpec
+			if !initiallyShown && spec.enterDur > 0 {
+				s := spec.enterSpec()
+				enter = &s
 			}
-			if initial == 0 {
-				enter()
+			initiallyShown = false
+			m := core.NewMotion(cx, enter)
+			if spec.exitDur > 0 {
+				m.Exit(spec.exitSpec())
 			}
-			initial = 0
-			cx.OnReturn(enter)
-			cx.OnExit(func(done func()) {
-				if spec.exitDur <= 0 || cx.Env().ReduceMotion() {
-					progress.Set(0)
-					done()
-					return
-				}
-				cx.StartAnimation(core.Timing(progress, 0, core.TimingConfig{
-					Duration: spec.exitDur,
-					Easing:   core.BezierEasing(core.EaseOut),
-				}), func(finished bool) {
-					if finished {
-						done()
-					}
-				})
-			})
-			return content(cx, spec.style(progress))
+			return content(cx, m.Style())
 		},
 	}
 }
