@@ -630,6 +630,7 @@ func TestSelectionHitUsesNearestVisibleMessage(t *testing.T) {
 		return core.View{
 			Style: core.Style{Padding: core.Edges{Left: 150, Top: 40}},
 			Children: []core.Node{core.List{
+				TestID:        "selection-hit-list",
 				Ref:           &view.ref,
 				Alignment:     core.ListAlignEnd,
 				Style:         core.Style{Width: core.Pt(100), Height: core.Pt(330)},

@@ -157,8 +157,10 @@ func TestChatScaleThread(t *testing.T) {
 		last := app.Find("text:Reply 39").WindowFrame()
 		return frame.Origin.Y + frame.Size.Height - last.Origin.Y - last.Size.Height
 	}
-	app.Scroll(scroll, 5000)
-	app.Settle()
+	if !app.Exists("text:Reply 39") || gap() > 20 {
+		app.Scroll(scroll, 5000)
+		app.Settle()
+	}
 	before := gap()
 	a.setChatTextScale(150)
 	app.Settle()

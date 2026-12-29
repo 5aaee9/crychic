@@ -214,7 +214,7 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 						Gap:         uiPt(8),
 						Padding:     core.Edges{Left: padLeft, Right: uiPt(16)},
 						Borders:     core.Edges{Bottom: 1},
-						BorderColor: a.roles().Hairline,
+						BorderColor: theme.ColorHairline,
 					}
 				},
 				Children: []core.Node{
@@ -232,14 +232,12 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 						ContentFunc:           func() string { return locales.ThreadTitle(cx) },
 						MaxLines:              1,
 						MaxFontSizeMultiplier: chromeMaxFontScale,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FlexGrow:   1,
-								MinWidth:   core.Pt(0),
-								FontSize:   uiPt(14.5),
-								FontWeight: core.FontWeightBold,
-								Color:      a.roles().Text,
-							}
+						Style: core.Style{
+							FlexGrow:   1,
+							MinWidth:   core.Pt(0),
+							FontSize:   uiPt(14.5),
+							FontWeight: core.FontWeightBold,
+							Color:      theme.ColorText,
 						},
 					},
 				},
@@ -247,19 +245,6 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 			a.threadPaneBody(cx),
 		},
 	}
-}
-
-// threadGroup is one sender group of the thread view.
-type threadGroup struct {
-	Key       string
-	RowKeys   []string
-	HasAvatar bool
-}
-
-func threadGroupsEqual(a, b []threadGroup) bool {
-	return slices.EqualFunc(a, b, func(x, y threadGroup) bool {
-		return x.Key == y.Key && x.HasAvatar == y.HasAvatar && slices.Equal(x.RowKeys, y.RowKeys)
-	})
 }
 
 // threadStatus is what the thread pane follows of the open thread; it is zero
@@ -286,33 +271,21 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	highlighter := highlight.New(cx)
 	scrollRef := new(core.Ref)
 	threadViewportW := core.NewSignal(cx, core.Points(0))
-	groups := core.NewSignalFunc(cx, []threadGroup(nil), threadGroupsEqual)
-	thread := core.NewMemo(cx, a.openThreadStatus)
-	rowSlots := make(map[string]*chatRowSlot)
-	heads := make(map[string]*core.Signal[chatHeadSnapshot])
-	nearBottom := true
-	var dragging, followScale bool
-	firstScale := true
-	cx.Effect(func() {
-		_ = a.chatTextScalePct()
-		_ = a.chatImageScalePct()
-		_ = a.uiFontFamilyName()
-		_ = a.chatFontFamilyName()
-		_ = a.monoFontFamilyName()
-		followScale = !firstScale && nearBottom && !dragging
-		firstScale = false
-	})
-	var viewportSize, contentSize core.Size
-	cx.WatchScroll(func() *core.Ref { return scrollRef }, func(e core.ScrollEvent) {
-		if e.Size == viewportSize && e.ContentSize == contentSize {
-			return
+	timeline := core.NewSignal(cx, &chatTimelineModel{})
+	rowAt := func(i int) chatRow {
+		rows := timeline.Get().Rows
+		if i < 0 || i >= len(rows) {
+			return chatRow{}
 		}
-		viewportSize, contentSize = e.Size, e.ContentSize
-		threadViewportW.Set(e.Size.Width)
-		// AnchorContent preserves a reading position, not the bottom edge of a growing thread.
-		if followScale {
-			followScale = false
-			scrollRef.ScrollToEnd(false)
+		return rows[i]
+	}
+	thread := core.NewMemo(cx, a.openThreadStatus)
+	bottomThreshold := uiPt(48)
+	nearBottom := core.NewSignal(cx, true)
+	dragging := core.NewSignal(cx, false)
+	cx.WatchScroll(func() *core.Ref { return scrollRef }, func(e core.ScrollEvent) {
+		if e.Size.Width > 0 && threadViewportW.GetUntracked() != e.Size.Width {
+			threadViewportW.Set(e.Size.Width)
 		}
 	})
 	var lastSession uint64
@@ -320,7 +293,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	// markRead sends a thread receipt for the newest reply while the user is
 	// at the end of the thread.
 	markRead := func(rid id.RoomID, root id.EventID, msgs []*state.Message) {
-		if !nearBottom || a.matrix == nil {
+		if !nearBottom.GetUntracked() || a.matrix == nil {
 			return
 		}
 		for i := len(msgs) - 1; i >= 0; i-- {
@@ -335,7 +308,6 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 			return
 		}
 	}
-	var lastMsgs []*state.Message
 
 	type threadContent struct {
 		session, rev uint64
@@ -356,39 +328,19 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		fresh := c.session != lastSession
 		lastSession = c.session
 		if fresh {
-			clear(rowSlots)
-			clear(heads)
 			lastRead = ""
+			nearBottom.Set(true)
 		}
-		model := buildChatTimelineModel(chatTimelineSource{RoomID: rid, ThreadRootID: root, Raw: msgs, IgnoredMode: c.ignored, HideDeletedMessages: c.hideDeleted})
-		var next []threadGroup
-		for i, row := range model.Rows {
-			snap := snapshotChatRow(row)
-			if slot := rowSlots[row.Key]; slot != nil {
-				slot.sig.Set(snap)
-			} else {
-				rowSlots[row.Key] = &chatRowSlot{sig: core.NewSignalFunc(cx, snap, chatRowSnapshotEqual), inThread: true, viewportW: threadViewportW}
-			}
-			if row.Kind == chatRowMessage && row.GroupHead >= 0 && row.GroupHead != i && len(next) > 0 {
-				last := &next[len(next)-1]
-				last.RowKeys = append(last.RowKeys, row.Key)
-				continue
-			}
-			g := threadGroup{Key: row.Key, RowKeys: []string{row.Key}, HasAvatar: row.Kind == chatRowMessage}
-			if g.HasAvatar {
-				head := snapshotChatHead(row)
-				if sig := heads[row.Key]; sig != nil {
-					sig.Set(head)
-				} else {
-					heads[row.Key] = core.NewSignal(cx, head)
+		timeline.Set(buildChatTimelineModel(chatTimelineSource{
+			RoomID: rid, ThreadRootID: root, Raw: msgs,
+			IgnoredMode: c.ignored, HideDeletedMessages: c.hideDeleted,
+		}))
+		if nearBottom.GetUntracked() {
+			cx.Post(func() {
+				if !dragging.GetUntracked() && nearBottom.GetUntracked() {
+					scrollRef.ScrollToEnd(false)
 				}
-			}
-			next = append(next, g)
-		}
-		groups.Set(next)
-		lastMsgs = msgs
-		if fresh || nearBottom {
-			cx.Post(func() { scrollRef.ScrollToEnd(false) })
+			})
 		}
 		markRead(rid, root, msgs)
 	})
@@ -402,7 +354,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	}
 
 	onSent := func(id.RoomID) {
-		nearBottom = true
+		nearBottom.Set(true)
 		scrollRef.ScrollToEnd(true)
 	}
 	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.threadComposer, formatted, onSent) }
@@ -426,57 +378,53 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Position: core.Relative},
 				Children: []core.Node{
-					core.Scroll{
+					core.List{
 						TestID:        "thread-timeline-scroll",
 						Behavior:      timelineScrollBehavior(cx),
 						Ref:           scrollRef,
-						AnchorContent: true,
-						OnScrollDragStart: func(core.ScrollEvent) {
-							dragging = true
-							followScale = false
+						EstimatedSize: uiPt(56),
+						MaxCells:      chatSpareCells,
+						Count:         func() int { return timeline.Get().Len() },
+						Key:           func(i int) any { return rowAt(i).Key },
+						RowType:       func(i int) any { return chatRowPoolType(rowAt(i)) },
+						Row: func(cx *core.Scope, row core.ListRow) core.Node {
+							return a.threadListCell(cx, row, rowAt, threadViewportW, highlighter)
 						},
-						OnScrollDragEnd: func(core.ScrollEvent) { dragging = false },
-						Style:           core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-						OnScroll: func(ev core.ScrollEvent) {
-							nearBottom = ev.ContentSize.Height-ev.Offset.Y-ev.Size.Height < uiPt(48)
-							if !ev.Stale {
-								followScale = false
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FlexGrow:   1,
+								FlexShrink: core.Shrink(1),
+								FlexBasis:  core.Pt(0),
+								MinHeight:  core.Pt(0),
+								Padding:    core.Edges{Top: uiPt(8), Bottom: uiPt(8)},
+								FontFamily: a.effectiveChatFontFamily(),
 							}
-							markRead(a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked(), lastMsgs)
+						},
+						Header: core.Show{
+							When: func() bool { return thread.Get().loadingOlder },
+							Then: func(cx *core.Scope) core.Node {
+								return core.View{
+									Style:    core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, uiPt(8))},
+									Children: []core.Node{nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextMuted }}},
+								}
+							},
+						},
+						// Keep the bottom through font and media remeasurement only while reading the end.
+						MaintainVisibleContentPosition: &core.VisibleContentPosition{AutoscrollToBottomThreshold: bottomThreshold},
+						FollowEnd:                      func() bool { return nearBottom.Get() && !dragging.Get() },
+						OnScrollDragStart:              func(core.ScrollEvent) { dragging.Set(true) },
+						OnScrollDragEnd:                func(core.ScrollEvent) { dragging.Set(false) },
+						OnScroll: func(ev core.ScrollEvent) {
+							nearBottom.Set(ev.ContentSize.Height-ev.Offset.Y-ev.Size.Height < bottomThreshold)
+							markRead(a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked(), timeline.GetUntracked().Source.Raw)
 							if ev.Offset.Y < uiPt(200) {
 								loadOlder()
 							}
 						},
-						Children: []core.Node{
-							core.View{
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Width:      core.Pct(100),
-										Padding:    core.Edges{Top: uiPt(8), Bottom: uiPt(8)},
-										FontFamily: a.effectiveChatFontFamily(),
-									}
-								},
-								Children: []core.Node{
-									core.Show{
-										When: func() bool { return thread.Get().loadingOlder },
-										Then: func(cx *core.Scope) core.Node {
-											return core.View{
-												Style:    core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, uiPt(8))},
-												Children: []core.Node{nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextMuted }}},
-											}
-										},
-									},
-									core.Each(groups.Get, func(g threadGroup) string { return g.Key },
-										func(gcx *core.Scope, item func() threadGroup, _ func() int) core.Node {
-											return a.threadMessageGroup(gcx, item, rowSlots, heads, highlighter)
-										}),
-								},
-							},
-						},
 					},
 					a.floatingLoadingOverlay(cx, loadingOverlaySpec{
 						When: func() bool {
-							return a.threadRoot.Get() != "" && thread.Get().session == 0 && len(groups.Get()) == 0
+							return a.threadRoot.Get() != "" && thread.Get().session == 0 && timeline.Get().Len() == 0
 						},
 						Label:  func() string { return locales.ChatJumpingToDate(cx) },
 						TestID: "thread-loading",
@@ -500,54 +448,37 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	}
 }
 
-func (a *App) threadMessageGroup(
+func (a *App) threadListCell(
 	cx *core.Scope,
-	item func() threadGroup,
-	rowSlots map[string]*chatRowSlot,
-	heads map[string]*core.Signal[chatHeadSnapshot],
+	row core.ListRow,
+	rowAt func(int) chatRow,
+	viewportW *core.Signal[core.Points],
 	highlighter textview.Highlighter,
 ) core.Node {
-	groupKey := item().Key
-	_, initPadTop := messageRowHeadSpacing(a.chatMessageGroupGapPt())
-	headBodyY := core.NewSignal(cx, initPadTop)
+	snap := core.NewMemoFunc(cx, func() chatRowSnapshot {
+		return snapshotChatRow(rowAt(row.Index()))
+	}, chatRowSnapshotEqual)
+	slot := &chatRowSlot{memo: snap, inThread: true, viewportW: viewportW}
+	if initial := slot.getUntracked(); initial.Kind != chatRowMessage || initial.Compact {
+		return a.messageRow(cx, slot, highlighter, func(core.Points) {})
+	}
+
+	head := core.NewMemo(cx, func() chatHeadSnapshot { return snapshotChatHead(rowAt(row.Index())) })
+	_, padTop := a.messageRowHeadSpacing()
+	bodyY := core.NewSignal(cx, padTop)
 	avatarTop := func() core.Points {
 		marginTop, _ := a.messageRowHeadSpacing()
-		return marginTop + headBodyY.Get() + uiPt(messageAvatarMarginTop)
+		return marginTop + bodyY.Get() + uiPt(messageAvatarMarginTop)
 	}
-	headFn := func() chatHeadSnapshot {
-		if sig := heads[groupKey]; sig != nil {
-			return sig.Get()
-		}
-		return chatHeadSnapshot{HeadKey: groupKey, Abbr: "?"}
-	}
-	children := []core.Node{
-		core.Each(func() []string { return item().RowKeys }, func(k string) string { return k },
-			func(rowCx *core.Scope, keyFn func() string, _ func() int) core.Node {
-				rowKey := keyFn()
-				slot := rowSlots[rowKey]
-				if slot == nil {
-					return nil
-				}
-				return a.messageRow(rowCx, slot, highlighter, func(y core.Points) {
-					if rowKey != groupKey {
-						return
-					}
-					if headBodyY.GetUntracked() != y {
-						headBodyY.Set(y)
-					}
-				})
-			}),
-	}
-	if item().HasAvatar {
-		var leftInset func() core.Points
-		if slot := rowSlots[groupKey]; slot != nil && slot.viewportW != nil {
-			vw := slot.viewportW
-			leftInset = func() core.Points { l, _ := chatTimelinePad(vw.Get()); return l }
-		}
-		children = append(children, a.messageGroupAvatarGutter(cx, avatarTop, leftInset, false, headFn))
+	leftInset := func() core.Points {
+		left, _ := chatTimelinePad(viewportW.Get())
+		return left
 	}
 	return core.View{
-		Style:    core.Style{Width: core.Pct(100), FlexShrink: core.NoShrink, Position: core.Relative},
-		Children: children,
+		Style: core.Style{Width: core.Pct(100), FlexShrink: core.NoShrink, Position: core.Relative},
+		Children: []core.Node{
+			a.messageRow(cx, slot, highlighter, func(y core.Points) { bodyY.Set(y) }),
+			a.messageGroupAvatarGutter(cx, avatarTop, leftInset, false, head.Get),
+		},
 	}
 }
