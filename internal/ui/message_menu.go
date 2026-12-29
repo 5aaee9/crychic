@@ -870,22 +870,7 @@ func (a *App) adwReactionPillContextMenu(
 			},
 			Then: func(*core.Scope) core.Node {
 				return a.adwAnchoredMenuItemFunc(open, lucide.ArrowUpRight, func() string { return locales.ReactionOpenPackRoom(cx) }, func() {
-					d := getDetails()
-					if d.SourcePack == nil || d.SourcePack.RoomID == "" {
-						return
-					}
-					rid := d.SourcePack.RoomID
-					var joined bool
-					if a.store != nil {
-						a.store.WithRLock(func(st *state.Store) {
-							_, joined = st.Rooms[rid]
-						})
-					}
-					if joined {
-						a.openRoom(rid)
-					} else {
-						a.openUnjoinedTarget(cx, string(rid), d.SourcePack.Via)
-					}
+					a.openPackRoom(cx, getDetails().SourcePack)
 				})
 			},
 		},

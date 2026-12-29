@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"slices"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -18,20 +19,10 @@ import (
 	"crychic/internal/theme"
 )
 
-func (a *App) ignoredUsers() []id.UserID {
-	a.observeAccountState()
-	var users []id.UserID
-	a.store.WithRLock(func(st *state.Store) { users = st.Account.IgnoredUsers })
-	return users
-}
-
 func (a *App) isUserIgnored(uid id.UserID) bool {
-	for _, u := range a.ignoredUsers() {
-		if u == uid {
-			return true
-		}
-	}
-	return false
+	return readAccount(a, func(st *state.Store) bool {
+		return slices.Contains(st.Account.IgnoredUsers, uid)
+	})
 }
 
 // userDisplayName returns the best locally known name for uid, or uid itself.
@@ -161,7 +152,10 @@ func (a *App) ignoreActionRow(cx *core.Scope, uid id.UserID) core.Node {
 // ignoredUsersGroup lists ignored users on the Privacy settings page.
 func (a *App) ignoredUsersGroup(cx *core.Scope) core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
-		users := a.ignoredUsers()
+		// Row construction can read the store again through GetUserDetails.
+		users := readAccount(a, func(st *state.Store) []id.UserID {
+			return slices.Clone(st.Account.IgnoredUsers)
+		})
 		title := func() string { return locales.SettingsPrivacyGroupIgnored(cx) }
 		ignoredOptions := []adwToggleOption{
 			{

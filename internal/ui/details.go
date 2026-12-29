@@ -262,11 +262,10 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 			return "", "", ""
 		}
 		name, abbr, avatarMXC = d.Name, d.Abbr, d.AvatarMXC
-		if d.Unjoined || d.ID == "" || a.store == nil {
+		if d.Unjoined || d.ID == "" {
 			return name, abbr, avatarMXC
 		}
-		a.observeRoomList()
-		a.store.WithRLock(func(st *state.Store) {
+		withRoomListStore(a, func(st *state.Store) {
 			if r := st.TimelineRoomLocked(d.ID); r != nil {
 				if r.Name != "" {
 					name = r.Name
@@ -286,25 +285,46 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 			Plain: strings.TrimSpace(d.Topic),
 			HTML:  strings.TrimSpace(d.TopicHTML),
 		}
-		if !d.Unjoined && d.ID != "" && a.store != nil {
-			a.observeRoomList()
-			a.store.WithRLock(func(st *state.Store) {
-				if r := st.TimelineRoomLocked(d.ID); r != nil {
-					storePlain := strings.TrimSpace(r.Topic)
-					storeHTML := strings.TrimSpace(r.TopicHTML)
-					if storePlain != "" || storeHTML != "" {
-						if storePlain != out.Plain {
-							out.Plain = storePlain
-							out.HTML = storeHTML
-						} else if storeHTML != "" {
-							out.HTML = storeHTML
-						}
-					}
-				}
-			})
+		if d.Unjoined || d.ID == "" {
+			return out
 		}
-		return out
+		live := readTimelineRoom(a, d.ID, func(room *state.Room) matrix.RoomTopic {
+			return matrix.RoomTopic{
+				Plain: strings.TrimSpace(room.Topic),
+				HTML:  strings.TrimSpace(room.TopicHTML),
+			}
+		})
+		if live.Empty() || (live.Plain == out.Plain && live.HTML == "") {
+			return out
+		}
+		return live
 	}
+
+	const maxMemberAvatars = 10
+	type memberStack struct {
+		count   int
+		avatars [maxMemberAvatars]adwAvatarStackItem
+	}
+	// Keep the details body mounted when another room's members change.
+	members := core.NewMemo(cx, func() memberStack {
+		d := getDetails()
+		if d == nil || d.ID == "" {
+			return memberStack{}
+		}
+		return readMembers(a, func(st *state.Store) memberStack {
+			list := st.Members[d.ID]
+			stack := memberStack{count: len(list)}
+			for i, m := range list[:min(len(list), maxMemberAvatars)] {
+				stack.avatars[i] = adwAvatarStackItem{
+					Key:        string(m.UserID),
+					AvatarMXC:  m.AvatarMXC,
+					Abbr:       m.Abbr,
+					ColorIndex: m.ColorIndex,
+				}
+			}
+			return stack
+		})
+	})
 
 	membership := newScopedOp(cx)
 	cx.Effect(func() {
@@ -521,25 +541,14 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 					}
 				}
 
-				var memberItems []adwAvatarStackItem
-				if a.store != nil {
-					a.store.WithRLock(func(st *state.Store) {
-						for _, m := range st.Members[d.ID] {
-							memberItems = append(memberItems, adwAvatarStackItem{
-								Key:        string(m.UserID),
-								AvatarMXC:  m.AvatarMXC,
-								Abbr:       m.Abbr,
-								ColorIndex: m.ColorIndex,
-							})
-						}
-					})
-				}
+				stack := members.Get()
+				memberItems := stack.avatars[:min(stack.count, maxMemberAvatars)]
 
 				// A one-to-one DM represents the other person rather than a named
 				// room, so it omits the member stack, member count, and room editing.
 				memberCount := d.JoinedMembers
 				if memberCount == 0 {
-					memberCount = len(memberItems)
+					memberCount = stack.count
 				}
 				privateChat := d.DMUserID != "" && memberCount <= 2
 
@@ -654,7 +663,7 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 							Hover:        &core.Style{Background: theme.ColorHover},
 						},
 						Children: []core.Node{
-							a.adwAvatarStack(cx, memberItems, d.JoinedMembers, 10, func() core.Color {
+							a.adwAvatarStack(cx, memberItems, max(d.JoinedMembers, stack.count), maxMemberAvatars, func() core.Color {
 								return a.roles().Sidebar
 							}),
 						},

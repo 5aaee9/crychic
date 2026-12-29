@@ -64,15 +64,10 @@ func (a *App) roomShareQR(roomID id.RoomID, name string, avatar shareQRAvatar) *
 
 // ownShareQR is the share QR code for the signed-in account.
 func (a *App) ownShareQR() *shareQR {
-	if a.store == nil {
-		return nil
-	}
-	var target *shareQR
-	a.store.WithRLock(func(st *state.Store) {
+	return readAccount(a, func(st *state.Store) *shareQR {
 		me := st.Account.DisplayAccount()
-		target = userShareQR(me.UserID(), me.DisplayName(), shareQRAvatar{MXC: me.Avatar(), Abbr: me.Abbr(), ColorIndex: me.ColorIndex()})
+		return userShareQR(me.UserID(), me.DisplayName(), shareQRAvatar{MXC: me.Avatar(), Abbr: me.Abbr(), ColorIndex: me.ColorIndex()})
 	})
-	return target
 }
 
 // showShareQR opens the share QR code dialog for target.

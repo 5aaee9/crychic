@@ -201,14 +201,8 @@ func (a *App) selectInvite(roomID id.RoomID) {
 }
 
 // inviteByID returns the pending invite for roomID.
-func (a *App) inviteByID(roomID id.RoomID) (state.Invite, bool) {
-	a.observeInvites()
-	var inv state.Invite
-	var ok bool
-	a.store.WithRLock(func(st *state.Store) {
-		inv, ok = st.Invites[roomID]
-	})
-	return inv, ok
+func (a *App) inviteByID(roomID id.RoomID) state.Invite {
+	return readInvites(a, func(st *state.Store) state.Invite { return st.Invites[roomID] })
 }
 
 // mainPane shows the selected invite over the selected room.
@@ -221,21 +215,23 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 		if rid == "" {
 			return
 		}
-		if _, pending := a.inviteByID(rid); pending {
+		var joined, isSpace bool
+		resolved := readInvites(a, func(st *state.Store) bool {
+			if _, pending := st.Invites[rid]; pending {
+				return false
+			}
+			if room := st.Rooms[rid]; room != nil {
+				joined, isSpace = true, room.IsSpace
+			}
+			return true
+		})
+		if !resolved {
 			return
 		}
 		cx.Untrack(func() {
 			if cur, ok := modalPayload[id.RoomID](a, "block-inviter"); ok && cur == rid {
 				a.dismissModal("block-inviter")
 			}
-			var joined bool
-			var isSpace bool
-			a.store.WithRLock(func(st *state.Store) {
-				if r, ok := st.Rooms[rid]; ok && r != nil {
-					joined = true
-					isSpace = r.IsSpace
-				}
-			})
 			if joined {
 				if isSpace {
 					a.navigateSpace(rid)
@@ -793,8 +789,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 	})
 
 	invite := func() state.Invite {
-		inv, _ := a.inviteByID(a.selectedInvite.Get())
-		return inv
+		return a.inviteByID(a.selectedInvite.Get())
 	}
 
 	run := func(action inviteAction, do func(context.Context, id.RoomID) error) {
@@ -1044,7 +1039,7 @@ func (a *App) openBlockInviter(initial id.RoomID) {
 	presentActionPopup(a, "block-inviter", initial, func(ctl *actionPopupCtl[id.RoomID]) actionPopupSpec {
 		cx := ctl.Cx
 		inviter := func() (name string, uid id.UserID) {
-			inv, _ := a.inviteByID(ctl.Target())
+			inv := a.inviteByID(ctl.Target())
 			return inv.InviterName, inv.Inviter
 		}
 		inviterPill := a.adwUserPill(cx, adwUserPillOptions{
@@ -1055,8 +1050,7 @@ func (a *App) openBlockInviter(initial id.RoomID) {
 				if !a.inviteAvatarsShown() {
 					return ""
 				}
-				inv, _ := a.inviteByID(ctl.Target())
-				return inv.InviterAvatarMXC
+				return a.inviteByID(ctl.Target()).InviterAvatarMXC
 			},
 			TestID: "block-inviter-pill",
 		})

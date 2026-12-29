@@ -241,25 +241,23 @@ func (a *App) richEditorDecodeOptions(roomIDFn func() id.RoomID) mxrich.DecodeOp
 }
 
 func (a *App) resolveRichUserName(uid id.UserID, rid id.RoomID) string {
-	if a.store == nil || uid == "" {
+	if uid == "" {
 		return ""
 	}
-	var name string
-	a.store.WithRLock(func(st *state.Store) {
+	a.observeAccountState()
+	return readMembers(a, func(st *state.Store) string {
 		if rid != "" {
 			for _, m := range st.Members[rid] {
 				if m.UserID == uid && m.DisplayName != "" {
-					name = m.DisplayName
-					return
+					return m.DisplayName
 				}
 			}
 		}
-		if st.Account.UserID == uid && st.Account.DisplayName != "" {
-			name = st.Account.DisplayName
-			return
+		if st.Account.UserID == uid {
+			return st.Account.DisplayName
 		}
+		return ""
 	})
-	return name
 }
 
 // richEditor renders Crychic's unified Matrix rich-text editor over

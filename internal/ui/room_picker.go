@@ -183,21 +183,20 @@ func (a *App) roomPickerPopupSpec(cx *core.Scope, spec roomPickerSpec) adwPopupS
 	})
 
 	roomsMemo := core.NewMemoFunc(cx, func() []state.Room {
-		a.observeRoomList()
 		set := sendable.Get()
 		if set == nil {
 			return nil
 		}
 		ok := *set
 		var rooms []state.Room
-		a.store.WithRLock(func(st *state.Store) {
+		withRoomListStore(a, func(st *state.Store) {
 			for _, r := range st.Rooms {
-				if r != nil {
+				if r != nil && !r.IsSpace && ok[r.ID] {
 					rooms = append(rooms, *r)
 				}
 			}
 		})
-		return roomsMatching(rooms, query.Get(), func(rid id.RoomID) bool { return ok[rid] })
+		return matchRooms(rooms, query.Get())
 	}, nil)
 	roomAt := func(i int) (state.Room, bool) {
 		rooms := roomsMemo.Get()

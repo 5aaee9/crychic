@@ -381,6 +381,33 @@ func TestCallDevicesMenuListsCameras(t *testing.T) {
 	}
 }
 
+func TestConnectingCallTileFollowsAccountProfile(t *testing.T) {
+	const roomID = id.RoomID("!call:example.org")
+	a := &App{store: state.NewStore()}
+	a.store.Account.UserID = "@alice:example.org"
+	var tiles []callTile
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.callsRev = core.NewSignal(cx, uint64(0))
+		a.accountStateRev = core.NewSignal(cx, uint64(0))
+		a.activeCall = core.NewSignalFunc(cx, state.ActiveCall{RoomID: roomID, Phase: state.CallConnecting}, activeCallEqual)
+		cx.Effect(func() { tiles = a.activeRoomCallTiles(roomID) })
+		return core.View{}
+	})
+	ui.Settle()
+	if len(tiles) != 1 || !tiles[0].Own || tiles[0].Name != "@alice:example.org" {
+		t.Fatalf("connecting tiles = %+v", tiles)
+	}
+	a.store.WithDomainLock(state.DomainAccount, func(st *state.Store) {
+		st.Account.DisplayName = "Alice"
+		st.Account.AvatarMXC = "mxc://example.org/alice"
+	})
+	a.accountStateRev.Set(1)
+	ui.Settle()
+	if len(tiles) != 1 || tiles[0].Name != "Alice" || tiles[0].AvatarMXC != "mxc://example.org/alice" {
+		t.Fatalf("tiles after profile change = %+v", tiles)
+	}
+}
+
 func TestCallStageGridSpotlightPinAndExpand(t *testing.T) {
 	a, app := newCallTestApp(t, func(s *state.Store) {
 		s.Calls["!call:example.org"] = state.RoomCall{Slot: state.CallSlotOpen, Participants: []state.CallParticipant{

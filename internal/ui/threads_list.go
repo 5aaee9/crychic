@@ -86,20 +86,26 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 		load(a.selectedRoom.GetUntracked(), participated.GetUntracked(), nextBatch)
 	}
 	unreadOf := func(root id.EventID) state.UnreadCounts {
-		a.observeThreads()
-		var c state.UnreadCounts
-		a.store.WithRLock(func(st *state.Store) {
-			c = st.ThreadUnread[a.selectedRoom.Get()][root]
+		rid := a.selectedRoom.Get()
+		return readThreads(a, func(st *state.Store) state.UnreadCounts {
+			return st.ThreadUnread[rid][root]
 		})
-		return c
 	}
 	shown := func() []matrix.ThreadListItem {
 		all := items.Get()
 		if !unreadOnly.Get() {
 			return all
 		}
-		return slices.DeleteFunc(slices.Clone(all), func(it matrix.ThreadListItem) bool {
-			return unreadOf(it.Root.EventID).Messages == 0
+		rid := a.selectedRoom.Get()
+		return readThreads(a, func(st *state.Store) []matrix.ThreadListItem {
+			unread := st.ThreadUnread[rid]
+			filtered := make([]matrix.ThreadListItem, 0, min(len(all), len(unread)))
+			for _, it := range all {
+				if unread[it.Root.EventID].Messages != 0 {
+					filtered = append(filtered, it)
+				}
+			}
+			return filtered
 		})
 	}
 	// The server cannot filter by unread, so the unread filter pages on
@@ -108,19 +114,18 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 		if !unreadOnly.Get() || loading.Get() {
 			return
 		}
-		a.observeThreads()
+		rid := a.selectedRoom.Get()
 		listed := make(map[id.EventID]bool)
 		for _, it := range items.Get() {
 			listed[it.Root.EventID] = true
 		}
-		missing := false
-		a.store.WithRLock(func(st *state.Store) {
-			for root, c := range st.ThreadUnread[a.selectedRoom.Get()] {
+		missing := readThreads(a, func(st *state.Store) bool {
+			for root, c := range st.ThreadUnread[rid] {
 				if c.Messages > 0 && !listed[root] {
-					missing = true
-					return
+					return true
 				}
 			}
+			return false
 		})
 		if missing {
 			cx.Untrack(loadMore)

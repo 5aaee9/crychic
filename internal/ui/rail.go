@@ -23,20 +23,20 @@ import (
 )
 
 func (a *App) spaceRail(cx *core.Scope) core.Node {
-	spacesFn := func() []state.Space {
-		a.observeRoomList()
-		var out []state.Space
-		a.store.WithRLock(func(st *state.Store) {
-			out = append(out, st.Spaces...)
+	spaces := core.NewMemoFunc(cx, func() []state.Space {
+		return readRoomList(a, func(st *state.Store) []state.Space {
+			return slices.Clone(st.Spaces)
 		})
-		return out
-	}
-	spaceInvitesFn := func() []state.Invite {
+	}, slices.Equal)
+	spaceInvites := core.NewMemoFunc(cx, func() []state.Invite {
 		a.observeInvites()
+		if a.store == nil {
+			return nil
+		}
 		return a.store.SpaceInvites()
-	}
+	}, slices.Equal)
 	virtualSpacesFn := func() []state.Space {
-		sp := spacesFn()
+		sp := spaces.Get()
 		if len(sp) > 2 {
 			return sp[:2]
 		}
@@ -46,7 +46,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 		a:  a,
 		cx: cx,
 		spaces: func() []state.Space {
-			sp := spacesFn()
+			sp := spaces.Get()
 			if len(sp) > 2 {
 				return sp[2:]
 			}
@@ -100,7 +100,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 						}),
 						// Subtle divider after Home + DMs when spaces or space invites follow
 						core.Show{
-							When: func() bool { return len(spaceInvitesFn()) > 0 || len(matrixSpacesFn()) > 0 },
+							When: func() bool { return len(spaceInvites.Get()) > 0 || len(matrixSpacesFn()) > 0 },
 							Then: func(cx *core.Scope) core.Node {
 								return core.View{
 									Style: core.Style{
@@ -112,7 +112,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 								}
 							},
 						},
-						core.Each(spaceInvitesFn, func(inv state.Invite) id.RoomID { return inv.RoomID }, func(cx *core.Scope, item func() state.Invite, _ func() int) core.Node {
+						core.Each(spaceInvites.Get, func(inv state.Invite) id.RoomID { return inv.RoomID }, func(cx *core.Scope, item func() state.Invite, _ func() int) core.Node {
 							return a.spaceInviteRailButton(cx, item)
 						}),
 						core.Show{

@@ -94,15 +94,11 @@ func (a *App) openIdentityServerSettings(cx *core.Scope) {
 }
 
 func (a *App) identityServerConfig() state.IdentityServerState {
-	a.observeAccountState()
 	if a.identityServerAPI != nil {
+		a.observeAccountState()
 		return a.identityServerAPI.IdentityServerState()
 	}
-	var cfg state.IdentityServerState
-	a.store.WithRLock(func(st *state.Store) {
-		cfg = st.IdentityServer
-	})
-	return cfg
+	return readAccount(a, func(st *state.Store) state.IdentityServerState { return st.IdentityServer })
 }
 
 func (a *App) openIdentityTerms(termsErr *identity.IdentityTermsRequiredError, onAccepted func()) {

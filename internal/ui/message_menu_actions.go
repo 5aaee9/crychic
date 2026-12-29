@@ -430,6 +430,19 @@ func (a *App) captionMenuAction(target messageMenuTarget) messageMenuAction {
 	return a.copyTextMenuAction(target)
 }
 
+func (a *App) openPackRoom(cx *core.Scope, pack *matrix.ImageSourcePackRef) {
+	if pack == nil || pack.RoomID == "" || a.store == nil {
+		return
+	}
+	var joined bool
+	a.store.WithRLock(func(st *state.Store) { _, joined = st.Rooms[pack.RoomID] })
+	if joined {
+		a.openRoom(pack.RoomID)
+	} else {
+		a.openUnjoinedTarget(cx, string(pack.RoomID), pack.Via)
+	}
+}
+
 func (a *App) stickerPackMenuEntry(msgAt func() *state.Message, details func() matrix.ReactionDetails) messageMenuEntry {
 	if details == nil {
 		details = func() matrix.ReactionDetails { return matrix.ReactionDetails{} }
@@ -491,22 +504,7 @@ func (a *App) stickerPackMenuEntry(msgAt func() *state.Message, details func() m
 		messageMenuAction{
 			ID: "open-pack-room", Icon: lucide.ArrowUpRight, Label: locales.ReactionOpenPackRoom, When: hasPack,
 			OnSelect: func(cx *core.Scope) {
-				d := details()
-				if d.SourcePack == nil || d.SourcePack.RoomID == "" {
-					return
-				}
-				rid := d.SourcePack.RoomID
-				var joined bool
-				if a.store != nil {
-					a.store.WithRLock(func(st *state.Store) {
-						_, joined = st.Rooms[rid]
-					})
-				}
-				if joined {
-					a.openRoom(rid)
-				} else {
-					a.openUnjoinedTarget(cx, string(rid), d.SourcePack.Via)
-				}
+				a.openPackRoom(cx, details().SourcePack)
 			},
 		})
 }

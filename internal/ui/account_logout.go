@@ -25,18 +25,15 @@ type logoutAccountInfo struct {
 }
 
 func (a *App) currentLogoutAccount() logoutAccountInfo {
-	var acc logoutAccountInfo
-	if a.store != nil {
-		a.store.WithRLock(func(st *state.Store) {
-			account := st.Account
-			acc = logoutAccountInfo{
-				userID:    account.UserID,
-				name:      account.DisplayName,
-				avatarMXC: account.AvatarMXC,
-				colorIdx:  state.ColorIndexFor(string(account.UserID)),
-			}
-		})
-	}
+	acc := readAccount(a, func(st *state.Store) logoutAccountInfo {
+		account := st.Account
+		return logoutAccountInfo{
+			userID:    account.UserID,
+			name:      account.DisplayName,
+			avatarMXC: account.AvatarMXC,
+			colorIdx:  state.ColorIndexFor(string(account.UserID)),
+		}
+	})
 	if acc.name == "" {
 		acc.name = string(acc.userID)
 	}
@@ -84,11 +81,7 @@ func (a *App) logoutAccountPill(cx *core.Scope) core.Node {
 }
 
 func (a *App) accountEncryptionRecoveryState() (isGuest, hasRecovery bool) {
-	a.observeAccountState()
-	if a.store == nil {
-		return false, false
-	}
-	a.store.WithRLock(func(st *state.Store) {
+	withAccountStore(a, func(st *state.Store) {
 		isGuest = st.Account.IsGuest
 		hasRecovery = st.Account.HasSSSS && st.Account.KeyBackup != state.KeyBackupOff
 	})

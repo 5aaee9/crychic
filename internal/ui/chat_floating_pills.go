@@ -117,25 +117,23 @@ type unreadPresentation struct {
 
 func (a *App) chatUnreadPresentation(cx *core.Scope, currentRoom func() state.Room) func() unreadPresentation {
 	return core.NewMemoFunc(cx, func() unreadPresentation {
-		_ = a.activeRoomTimelineRev.Get()
 		_ = currentRoom().UnreadMainMessages
 		rid := a.selectedRoom.Get()
-		var out unreadPresentation
 		if rid == "" {
-			return out
+			return unreadPresentation{}
 		}
 		preview := a.previewFor(rid) != nil
-		a.store.WithRLock(func(st *state.Store) {
+		return readActiveTimeline(a, func(st *state.Store) unreadPresentation {
 			count, lastRead := st.UnreadCountAfterReadLocked(rid)
-			out.count = count
+			out := unreadPresentation{count: count}
 			if count > 0 {
 				out.senders = recentUnreadSenders(st.Timelines[rid], lastRead, st.Account.UserID, maxNewMsgAvatars)
 			}
 			if !preview {
 				out.mentions = st.UnreadMentionsLocked(rid)
 			}
+			return out
 		})
-		return out
 	}, func(prev, next unreadPresentation) bool {
 		return prev.count == next.count && slices.Equal(prev.senders, next.senders) && slices.Equal(prev.mentions, next.mentions)
 	}).Get

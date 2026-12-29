@@ -23,20 +23,14 @@ func (a *App) spaceReadBusy(spaceID id.RoomID) bool {
 
 // spaceHasUnread reports whether the rail entry has any unread room.
 func (a *App) spaceHasUnread(spaceID id.RoomID) bool {
-	if a.store == nil {
-		return false
-	}
-	a.observeRoomList()
-	unread := false
-	a.store.WithRLock(func(st *state.Store) {
+	return readRoomList(a, func(st *state.Store) bool {
 		for _, sp := range st.Spaces {
 			if sp.ID == spaceID {
-				unread = sp.HasUnread
-				return
+				return sp.HasUnread
 			}
 		}
+		return false
 	})
-	return unread
 }
 
 // spaceMarkReadMenu renders Mark as Read for a rail entry. It stays visible

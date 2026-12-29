@@ -110,14 +110,7 @@ func (a *App) openUnjoinedRoom(cx *core.Scope, ch state.SpaceChildRoom) {
 }
 
 func (a *App) isKnownRoom(rid id.RoomID) bool {
-	if rid == "" || a.store == nil {
-		return false
-	}
-	var known bool
-	a.store.WithRLock(func(st *state.Store) {
-		known = st.TimelineRoomLocked(rid) != nil
-	})
-	return known
+	return rid != "" && readTimelineRoom(a, rid, func(*state.Room) bool { return true })
 }
 
 func (a *App) openKnownRoom(rid id.RoomID) bool {

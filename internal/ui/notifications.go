@@ -415,13 +415,11 @@ func (a *App) switchNotifications(cx *core.Scope, on bool) {
 func (a *App) askNotificationPermission(cx *core.Scope) {
 	asked := false
 	cx.Effect(func() {
-		a.observeAccountState()
 		if asked || !a.notifyPrefs.Get().Enabled {
 			return
 		}
-		var ready bool
-		a.store.WithRLock(func(st *state.Store) {
-			ready = st.Account.LoggedIn && st.Account.SyncStatus == state.SyncOK
+		ready := readAccount(a, func(st *state.Store) bool {
+			return st.Account.LoggedIn && st.Account.SyncStatus == state.SyncOK
 		})
 		if !ready {
 			return
@@ -529,11 +527,9 @@ func (a *App) handleNotificationPresses(cx *core.Scope) {
 			}
 			var inv state.Invite
 			var isInvite bool
-			if a.store != nil {
-				a.store.WithRLock(func(st *state.Store) {
-					inv, isInvite = st.Invites[roomID]
-				})
-			}
+			withInvitesStore(a, func(st *state.Store) {
+				inv, isInvite = st.Invites[roomID]
+			})
 			if isInvite {
 				if !inv.IsSpace {
 					cur := a.selectedSpace.Get()
@@ -698,7 +694,6 @@ func (a *App) unreadBadge(r state.Room) unreadBadge {
 func (a *App) showBadge(cx *core.Scope) {
 	shown := -1
 	cx.Effect(func() {
-		a.observeRoomList()
 		a.observeService()
 		if a.accountRev != nil {
 			_ = a.accountRev.Get()
@@ -706,15 +701,16 @@ func (a *App) showBadge(cx *core.Scope) {
 		prefs := a.notifyPrefs.Get()
 		count := 0
 		if a.accounts != nil {
+			a.observeRoomList()
 			count = a.accounts.TotalBadgeCount()
-		} else if prefs.Enabled && a.store != nil {
+		} else if prefs.Enabled {
 			if a.roomNotifyRev != nil {
 				_ = a.roomNotifyRev.Get()
 			}
 			rooms := a.accountPrefs().RoomNotifyOverrides()
-			a.store.WithRLock(func(st *state.Store) {
+			withRoomListStore(a, func(st *state.Store) {
 				for roomID, r := range st.Rooms {
-					if !r.IsSpace && !st.HiddenByUpgradeLocked(r) && rooms[string(roomID)] != config.RoomNotifyOff {
+					if r != nil && !r.IsSpace && !st.HiddenByUpgradeLocked(r) && rooms[string(roomID)] != config.RoomNotifyOff {
 						count += r.UnreadHighlights
 					}
 				}

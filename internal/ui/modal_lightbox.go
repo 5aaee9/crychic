@@ -214,13 +214,12 @@ func (a *App) lightboxNavigation(cx *core.Scope) *core.Memo[lightboxNeighbors] {
 		if t.RoomID == "" || resolveLightboxMedia(t).source != lightboxMXC {
 			return galleryKey{}
 		}
+		observe := a.observeService
 		if a.selectedRoom != nil && a.selectedRoom.Get() == t.RoomID {
-			a.observeActiveTimeline()
-		} else {
-			a.observeService()
+			observe = a.observeActiveTimeline
 		}
 		result := galleryKey{target: t}
-		a.store.WithRLock(func(st *state.Store) {
+		withStore(a, observe, func(st *state.Store) {
 			if focused := st.FocusedTimelines[t.RoomID]; focused != nil {
 				result.timelineRev, result.focusedID = focused.Rev, focused.Session
 			} else {
@@ -246,39 +245,43 @@ func (a *App) lightboxNavigation(cx *core.Scope) *core.Memo[lightboxNeighbors] {
 			}
 			return pair
 		}
-		a.store.WithRLock(func(st *state.Store) {
-			timeline := st.ActiveTimelineLocked(t.RoomID)
-			index := -1
-			for i, msg := range timeline {
-				if msg == nil {
-					continue
-				}
-				if t.EventID != "" && msg.EventID == t.EventID && isViewerMessage(msg) {
-					index = i
-					break
-				}
-				if index < 0 && msg.MediaMXC == t.MXC && isViewerMessage(msg) {
-					index = i
-					if t.EventID == "" {
-						break
-					}
-				}
-			}
-			if index < 0 {
-				return
-			}
-			neighbor := func(step int) *lightboxTarget {
-				for i := index + step; i >= 0 && i < len(timeline); i += step {
-					if timeline[i] != nil && isViewerMessage(timeline[i]) {
-						return lightboxTargetFromMessage(timeline[i])
-					}
-				}
-				return nil
-			}
-			pair.prev, pair.next = neighbor(-1), neighbor(1)
+		// Only galleryKey changes should trigger a timeline scan.
+		return core.Untracked(cx, func() lightboxNeighbors {
+			return readActiveTimeline(a, t.timelineNeighbors)
 		})
-		return pair
 	})
+}
+
+func (t *lightboxTarget) timelineNeighbors(st *state.Store) lightboxNeighbors {
+	timeline := st.ActiveTimelineLocked(t.RoomID)
+	index := -1
+	for i, msg := range timeline {
+		if msg == nil {
+			continue
+		}
+		if t.EventID != "" && msg.EventID == t.EventID && isViewerMessage(msg) {
+			index = i
+			break
+		}
+		if index < 0 && msg.MediaMXC == t.MXC && isViewerMessage(msg) {
+			index = i
+			if t.EventID == "" {
+				break
+			}
+		}
+	}
+	if index < 0 {
+		return lightboxNeighbors{}
+	}
+	neighbor := func(step int) *lightboxTarget {
+		for i := index + step; i >= 0 && i < len(timeline); i += step {
+			if msg := timeline[i]; msg != nil && isViewerMessage(msg) {
+				return lightboxTargetFromMessage(msg)
+			}
+		}
+		return nil
+	}
+	return lightboxNeighbors{prev: neighbor(-1), next: neighbor(1)}
 }
 
 func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {

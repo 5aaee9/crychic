@@ -92,33 +92,8 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 		open.Set(false)
 	}
 
-	displayName := func() string {
-		a.observeAccountState()
-		var s string
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) { s = st.Account.DisplayName })
-		}
-		if s == "" {
-			return locales.CommonUser(cx)
-		}
-		return s
-	}
-	avatarMXC := func() id.ContentURIString {
-		a.observeAccountState()
-		var u id.ContentURIString
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) { u = st.Account.AvatarMXC })
-		}
-		return u
-	}
-	userID := func() string {
-		a.observeAccountState()
-		var s string
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) { s = string(st.Account.UserID) })
-		}
-		return s
-	}
+	displayName := func() string { return a.ownDisplayName(cx) }
+	userID := func() string { return string(a.ownUserID()) }
 
 	trigger := core.View{
 		Style: core.Style{
@@ -141,7 +116,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					a.adwAvatar(
 						cx,
-						avatarMXC,
+						a.ownAvatarMXC,
 						func() string { return state.AbbrFor(displayName()) },
 						func() int { return state.ColorIndexFor(userID()) },
 						uiPt(34), uiPt(999), uiPt(13.5),
@@ -162,7 +137,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 					},
 					// Presence dot at bottom-right when known.
 					core.Show{
-						When: func() bool { return a.userPresence(id.UserID(userID())) != state.PresenceUnknown },
+						When: func() bool { return a.userPresence(a.ownUserID()) != state.PresenceUnknown },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								StyleFunc: func() core.Style {
@@ -174,7 +149,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 										Width:        core.Pt(uiPt(10)),
 										Height:       core.Pt(uiPt(10)),
 										CornerRadius: uiPt(999),
-										Background:   presenceColor(p, a.userPresence(id.UserID(userID()))),
+										Background:   presenceColor(p, a.userPresence(a.ownUserID())),
 										BorderWidth:  uiPt(2),
 										BorderColor:  p.Rail,
 									}

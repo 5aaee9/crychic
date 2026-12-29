@@ -10,7 +10,6 @@ import (
 	"crychic/internal/state"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -46,42 +45,34 @@ type memberPowerIndex struct {
 	levels map[id.UserID]int
 }
 
+// Only the UI's sender-power memos access this cache. Published indexes are immutable.
 type memberPowerCache struct {
-	mu    sync.Mutex
 	store *state.Store
 	rooms map[id.RoomID]*memberPowerIndex
 }
 
-// A room's members and their revision must come from the same store read.
-// Published indexes are immutable, including while a new revision is built.
-func (cache *memberPowerCache) room(store *state.Store, roomID id.RoomID) *memberPowerIndex {
-	var index *memberPowerIndex
-	store.WithRLock(func(st *state.Store) {
-		cache.mu.Lock()
-		defer cache.mu.Unlock()
-		if cache.store != st {
-			cache.store = st
-			cache.rooms = make(map[id.RoomID]*memberPowerIndex)
+// The caller holds st's read lock so members and their revision agree.
+func (cache *memberPowerCache) room(st *state.Store, roomID id.RoomID) *memberPowerIndex {
+	if cache.store != st {
+		cache.store = st
+		cache.rooms = make(map[id.RoomID]*memberPowerIndex)
+	}
+	if room := st.TimelineRoomLocked(roomID); room == nil || room.DMUserID != "" {
+		delete(cache.rooms, roomID)
+		return nil
+	}
+	rev := st.MembersRev[roomID]
+	if index := cache.rooms[roomID]; index != nil && index.rev == rev {
+		return index
+	}
+	levels := make(map[id.UserID]int)
+	for _, member := range st.Members[roomID] {
+		if member.PowerLevel != 0 {
+			levels[member.UserID] = member.PowerLevel
 		}
-		if room := st.TimelineRoomLocked(roomID); room == nil || room.DMUserID != "" {
-			delete(cache.rooms, roomID)
-			return
-		}
-		rev := st.MembersRev[roomID]
-		index = cache.rooms[roomID]
-		if index != nil && index.rev == rev {
-			return
-		}
-		members := st.Members[roomID]
-		levels := make(map[id.UserID]int)
-		for _, member := range members {
-			if member.PowerLevel != 0 {
-				levels[member.UserID] = member.PowerLevel
-			}
-		}
-		index = &memberPowerIndex{rev: rev, levels: levels}
-		cache.rooms[roomID] = index
-	})
+	}
+	index := &memberPowerIndex{rev: rev, levels: levels}
+	cache.rooms[roomID] = index
 	return index
 }
 
@@ -95,9 +86,10 @@ func (a *App) rowSenderPowerLevel(cx *core.Scope, msgAt func() *state.Message) *
 		a.rootCx.Run(func() {
 			var cache memberPowerCache
 			read := func(roomID id.RoomID) *memberPowerIndex {
-				_ = a.activeRoomTimelineRev.Get()
-				_ = a.roomListRev.Get() // DM status can change independently of the members.
-				return cache.room(a.store, roomID)
+				a.observeRoomList() // DM status can change independently of the members.
+				return readActiveTimeline(a, func(st *state.Store) *memberPowerIndex {
+					return cache.room(st, roomID)
+				})
 			}
 			active := core.NewMemo(a.rootCx, func() *memberPowerIndex { return read(a.selectedRoom.Get()) })
 			powers = func(roomID id.RoomID) *memberPowerIndex {
@@ -122,14 +114,14 @@ func (a *App) rowSenderPowerLevel(cx *core.Scope, msgAt func() *state.Message) *
 }
 
 func (a *App) selfUserID() id.UserID {
-	if a.store == nil {
+	return a.ownUserID()
+}
+
+func loggedInUserIDLocked(st *state.Store) id.UserID {
+	if !st.Account.LoggedIn {
 		return ""
 	}
-	var uid id.UserID
-	a.store.WithRLock(func(st *state.Store) {
-		uid = st.Account.UserID
-	})
-	return uid
+	return st.Account.UserID
 }
 
 func (a *App) canEditMessage(m *state.Message) bool {
@@ -396,6 +388,35 @@ func (a *App) toggleMessageReaction(m *state.Message, key string) {
 	}
 }
 
+func replyTargetLocked(st *state.Store, roomID id.RoomID, eventID id.EventID) *state.Message {
+	if roomID == "" {
+		return nil
+	}
+	if ft := st.FocusedTimelines[roomID]; ft != nil {
+		if i := state.MessageIndexInSlice(ft.Messages, eventID); i >= 0 {
+			return ft.Messages[i]
+		}
+	}
+	if timeline := st.Timelines[roomID]; timeline != nil {
+		if i := state.MessageIndexInSlice(timeline, eventID); i >= 0 {
+			return timeline[i]
+		}
+	}
+	return nil
+}
+
+func (a *App) composerReplyRef(roomID id.RoomID, ref *state.ReplyRef) *state.ReplyRef {
+	if ref == nil || ref.EventID == "" {
+		return ref
+	}
+	withActiveTimelineStore(a, func(st *state.Store) {
+		if target := replyTargetLocked(st, roomID, ref.EventID); target != nil {
+			ref = state.ReplyRefFromMessage(target)
+		}
+	})
+	return ref
+}
+
 // resolveReplyTargetMessage resolves the replied-to message from the room's
 // timeline when loaded, or synthesizes a lightweight fallback from ref.
 // The second return value reports whether the full timeline message was found.
@@ -410,26 +431,17 @@ func (a *App) resolveReplyTargetMessage(roomID id.RoomID, ref *state.ReplyRef) (
 	if roomID == "" {
 		roomID = selected
 	}
-	if roomID == selected {
-		a.observeActiveTimeline()
-	} else {
-		a.observeService()
+	var found *state.Message
+	lookup := func(st *state.Store) {
+		found = cloneMessageSnapshot(replyTargetLocked(st, roomID, ref.EventID))
 	}
-	if a.store != nil && roomID != "" {
-		var found *state.Message
-		a.store.WithRLock(func(st *state.Store) {
-			for _, tl := range [][]*state.Message{st.ActiveTimelineLocked(roomID), st.Timelines[roomID]} {
-				for i := len(tl) - 1; i >= 0; i-- {
-					if tl[i] != nil && tl[i].EventID == ref.EventID {
-						found = tl[i]
-						return
-					}
-				}
-			}
-		})
-		if found != nil {
-			return found, true
-		}
+	if roomID == selected {
+		withActiveTimelineStore(a, lookup)
+	} else {
+		withStore(a, a.observeService, lookup)
+	}
+	if found != nil {
+		return found, true
 	}
 	return &state.Message{
 		EventID:         ref.EventID,

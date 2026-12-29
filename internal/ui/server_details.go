@@ -9,7 +9,6 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
-	"crychic/internal/state"
 
 	"crychic/internal/theme"
 )
@@ -34,9 +33,7 @@ func (a *App) openServerDetails(serverName string) {
 	if serverName == "" {
 		return
 	}
-	var own string
-	a.store.WithRLock(func(st *state.Store) { own = st.Account.UserID.Homeserver() })
-	if serverName == own {
+	if serverName == a.ownUserID().Homeserver() {
 		a.closeMobilePopupInstant(func() {
 			a.userDetailsID.Set("")
 			a.detailsRoom.Set("")

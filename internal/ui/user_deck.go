@@ -87,28 +87,19 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 		if a.accounts != nil {
 			return a.accountSummaries()
 		}
-		a.observeAccountState()
 		a.observePresence()
-		var acc state.AccountState
-		var pres state.PresenceState
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) {
-				acc = st.Account
-				pres = st.Presence[acc.UserID]
-			})
-		}
-		return []matrix.AccountSummary{{
-			ID:            "local",
-			UserID:        acc.UserID,
-			HomeserverURL: acc.HomeserverURL,
-			DisplayName:   acc.DisplayName,
-			AvatarMXC:     acc.AvatarMXC,
-			LoggedIn:      acc.LoggedIn,
-			Verified:      acc.Verified,
-			SyncStatus:    acc.SyncStatus,
-			Presence:      pres,
-			Active:        true,
-		}}
+		local := matrix.AccountSummary{ID: "local", Active: true}
+		withAccountStore(a, func(st *state.Store) {
+			local.UserID = st.Account.UserID
+			local.HomeserverURL = st.Account.HomeserverURL
+			local.DisplayName = st.Account.DisplayName
+			local.AvatarMXC = st.Account.AvatarMXC
+			local.LoggedIn = st.Account.LoggedIn
+			local.Verified = st.Account.Verified
+			local.SyncStatus = st.Account.SyncStatus
+			local.Presence = st.Presence[local.UserID]
+		})
+		return []matrix.AccountSummary{local}
 	}
 
 	divider := func() core.Node {

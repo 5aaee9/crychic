@@ -308,10 +308,9 @@ func (a *App) richMentionNodeView(roomIDFn func() id.RoomID, textScale func() fl
 			if roomIDFn != nil {
 				rid = roomIDFn()
 			}
-			a.observeMembers()
-			a.observeAccountState()
-			if a.store != nil && uid != "" {
-				a.store.WithRLock(func(st *state.Store) {
+			if uid != "" {
+				a.observeAccountState()
+				withMembersStore(a, func(st *state.Store) {
 					if rid != "" {
 						for _, m := range st.Members[rid] {
 							if m.UserID == uid {

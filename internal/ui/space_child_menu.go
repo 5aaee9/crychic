@@ -134,7 +134,7 @@ func (a *App) spaceChildMenuItems(roomID func() id.RoomID, roomName func() strin
 			a.observeRoomList()
 			a.observeService()
 			sid := a.selectedSpace.Get()
-			if sid == "" || sid == state.SpaceIDHome || sid == state.SpaceIDDMs {
+			if sid == "" || sid == state.SpaceIDHome || sid == state.SpaceIDDMs || a.store == nil {
 				return ""
 			}
 			for _, p := range a.store.DirectParentsWithin(sid, roomID()) {
@@ -144,21 +144,11 @@ func (a *App) spaceChildMenuItems(roomID func() id.RoomID, roomName func() strin
 			}
 			return ""
 		})
-		parentName := func() string {
-			a.observeRoomList()
-			sid := parent.Get()
-			name := string(sid)
-			a.store.WithRLock(func(st *state.Store) {
-				if r := st.Rooms[sid]; r != nil && r.Name != "" {
-					name = r.Name
-				}
-			})
-			return name
-		}
+		parentName := func() string { return a.roomName(parent.Get()) }
 		// position is the room's index among its siblings and their count.
 		position := core.NewMemo(cx, func() [2]int {
 			a.observeRoomList()
-			if a.roomSort.Get() != config.RoomSortSpace || parent.Get() == "" {
+			if a.roomSort.Get() != config.RoomSortSpace || parent.Get() == "" || a.store == nil {
 				return [2]int{-1, 0}
 			}
 			items, index := a.store.SpaceChildSiblings(parent.Get(), roomID())

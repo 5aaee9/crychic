@@ -65,20 +65,13 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 	// Metadata-only changes (including unread counters) do not invalidate
 	// the timeline. Filter other rooms before waking the header or pills.
 	currentRoom := core.NewMemoFunc(cx, func() state.Room {
-		_ = a.roomListRev.Get()
-		_ = a.activeRoomTimelineRev.Get()
+		a.observeActiveTimeline()
 		rid := a.selectedRoom.Get()
 		if p := a.previewFor(rid); p != nil {
 			d := p.details.Get()
 			return state.Room{ID: rid, Name: d.Name, Abbr: d.Abbr, ColorIndex: d.ColorIndex, AvatarMXC: d.AvatarMXC, Topic: d.Topic, TopicHTML: d.TopicHTML, IsEncrypted: d.IsEncrypted, CanonicalAlias: d.CanonicalAlias}
 		}
-		var out state.Room
-		a.store.WithRLock(func(st *state.Store) {
-			if r := st.TimelineRoomLocked(rid); r != nil {
-				out = *r
-			}
-		})
-		return out
+		return readTimelineRoom(a, rid, func(r *state.Room) state.Room { return *r })
 	}, state.SameRoomSummary).Get
 	unread := a.chatUnreadPresentation(cx, currentRoom)
 

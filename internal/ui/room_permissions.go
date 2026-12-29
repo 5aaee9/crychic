@@ -479,19 +479,17 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 
 	resolveMember := func(uid id.UserID) (name, abbr string, mxc id.ContentURIString, colorIdx int) {
 		colorIdx = state.ColorIndexFor(string(uid))
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) {
-				for _, m := range st.Members[roomID] {
-					if m.UserID == uid {
-						name = m.DisplayName
-						abbr = m.Abbr
-						mxc = m.AvatarMXC
-						colorIdx = m.ColorIndex
-						return
-					}
+		withMembersStore(a, func(st *state.Store) {
+			for _, m := range st.Members[roomID] {
+				if m.UserID == uid {
+					name = m.DisplayName
+					abbr = m.Abbr
+					mxc = m.AvatarMXC
+					colorIdx = m.ColorIndex
+					return
 				}
-			})
-		}
+			}
+		})
 		if name == "" {
 			name = string(uid)
 		}
@@ -713,32 +711,30 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 				rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.PermNoUserOverrides(cx) }, nil, nil, nil))
 			}
 			if snap.CanEdit {
-				var memberItems []core.Node
-				if a.store != nil {
-					var candidates []state.Member
-					a.store.WithRLock(func(st *state.Store) {
-						for _, m := range st.Members[roomID] {
-							if snap.IsCreator(m.UserID) {
-								continue
-							}
-							if _, exists := userSigs[m.UserID]; exists {
-								continue
-							}
-							if !snap.OwnIsCreator && m.UserID != snap.OwnUserID && m.PowerLevel >= snap.OwnPowerLevel {
-								continue
-							}
-							candidates = append(candidates, m)
+				var candidates []state.Member
+				withMembersStore(a, func(st *state.Store) {
+					for _, m := range st.Members[roomID] {
+						if snap.IsCreator(m.UserID) {
+							continue
 						}
-					})
-					for _, cand := range candidates {
-						m := cand
-						memberItems = append(memberItems, a.adwContextMenuItemFunc(nil, func() string {
-							if name := state.NameBesideUserID(m.DisplayName, m.UserID); name != "" && name != string(m.UserID) {
-								return name + " (" + string(m.UserID) + ")"
-							}
-							return string(m.UserID)
-						}, func() { addUserOverride(m.UserID, m.PowerLevel) }))
+						if _, exists := userSigs[m.UserID]; exists {
+							continue
+						}
+						if !snap.OwnIsCreator && m.UserID != snap.OwnUserID && m.PowerLevel >= snap.OwnPowerLevel {
+							continue
+						}
+						candidates = append(candidates, m)
 					}
+				})
+				memberItems := make([]core.Node, 0, len(candidates))
+				for _, cand := range candidates {
+					m := cand
+					memberItems = append(memberItems, a.adwContextMenuItemFunc(nil, func() string {
+						if name := state.NameBesideUserID(m.DisplayName, m.UserID); name != "" && name != string(m.UserID) {
+							return name + " (" + string(m.UserID) + ")"
+						}
+						return string(m.UserID)
+					}, func() { addUserOverride(m.UserID, m.PowerLevel) }))
 				}
 				var suffixChildren []core.Node
 				if len(memberItems) > 0 {

@@ -51,18 +51,13 @@ func (a *App) activeAccountKey() string {
 }
 
 func (a *App) accountCount() int {
-	if a.accounts == nil {
-		if a.store == nil {
-			return 0
-		}
-		var ok bool
-		a.store.WithRLock(func(st *state.Store) { ok = st.Account.LoggedIn })
-		if ok {
-			return 1
-		}
-		return 0
+	if a.accounts != nil {
+		return a.accounts.AccountCount()
 	}
-	return a.accounts.AccountCount()
+	if readAccount(a, func(st *state.Store) bool { return st.Account.LoggedIn }) {
+		return 1
+	}
+	return 0
 }
 
 func (a *App) onlyLockedAccounts() bool {

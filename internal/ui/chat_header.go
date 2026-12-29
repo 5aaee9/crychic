@@ -315,15 +315,9 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								When: func() bool { return currentRoom().IsEncrypted },
 								Then: func(cx *core.Scope) core.Node {
 									encState := core.NewMemo(cx, func() accountTrustLevel {
-										_ = a.activeRoomTimelineRev.Get()
-										if a.store == nil {
-											return accountTrustOK
-										}
-										var lvl accountTrustLevel
-										a.store.WithRLock(func(st *state.Store) {
-											lvl = accountEncryptionTrust(st.Account)
+										return readActiveTimeline(a, func(st *state.Store) accountTrustLevel {
+											return accountEncryptionTrust(st.Account)
 										})
-										return lvl
 									})
 									badgeText := func() string {
 										switch encState.Get() {

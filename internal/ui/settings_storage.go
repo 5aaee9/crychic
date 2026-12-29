@@ -635,18 +635,17 @@ func (s *settingsState) storageRoomRow(cx *core.Scope, item func() storageRoom, 
 }
 
 func (s *settingsState) storageRooms() []storageRoom {
-	s.app.observeRoomList()
 	usage := s.storage.usage.Get()
 	if usage.status != storageReady {
 		return nil
 	}
-	out := make([]storageRoom, 0, len(usage.usage.Rooms))
-	s.app.store.WithRLock(func(store *state.Store) {
+	return readRoomList(s.app, func(store *state.Store) []storageRoom {
+		out := make([]storageRoom, 0, len(usage.usage.Rooms))
 		for _, ru := range usage.usage.Rooms {
 			out = append(out, storageRoomLocked(store, ru.RoomID, ru.Count, ru.Bytes))
 		}
+		return out
 	})
-	return out
 }
 
 // storageChatsPage lists the chats whose messages hold cached media,
@@ -876,18 +875,17 @@ func (s *settingsState) showStorageHistoryChats() bool {
 }
 
 func (s *settingsState) historyRooms() []storageRoom {
-	s.app.observeRoomList()
 	h := s.storage.history.Get()
 	if h.status != storageReady {
 		return nil
 	}
-	out := make([]storageRoom, 0, len(h.usage.Rooms))
-	s.app.store.WithRLock(func(store *state.Store) {
+	return readRoomList(s.app, func(store *state.Store) []storageRoom {
+		out := make([]storageRoom, 0, len(h.usage.Rooms))
 		for _, ru := range h.usage.Rooms {
 			out = append(out, storageRoomLocked(store, ru.RoomID, ru.Count, ru.Bytes))
 		}
+		return out
 	})
-	return out
 }
 
 func (s *settingsState) storageHistoryChatsPage(cx *core.Scope) core.Node {

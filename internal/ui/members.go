@@ -34,33 +34,34 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 	}
 
 	itemsMemo := core.NewMemoFunc(cx, func() memberSnapshot {
-		a.observeMembers()
 		rid := a.selectedRoom.Get()
 		q := strings.ToLower(strings.TrimSpace(a.memberQuery.Get()))
 
 		snap := memberSnapshot{roomID: rid, query: q}
-		var raw []state.Member
-		a.store.WithRLock(func(st *state.Store) {
+		withMembersStore(a, func(st *state.Store) {
 			snap.rev = st.MembersRev[rid]
-			raw = append(raw, st.Members[rid]...)
+			members := st.Members[rid]
+			if q == "" && len(members) > 0 {
+				const maxRoleHeaders = 3
+				snap.items = make([]memberListItem, 0, len(members)+maxRoleHeaders)
+			}
+			lastTier := -1
+			for _, m := range members {
+				if q != "" && !strings.Contains(strings.ToLower(m.DisplayName), q) && !strings.Contains(strings.ToLower(string(m.UserID)), q) {
+					continue
+				}
+				tier := memberRoleTier(m.PowerLevel)
+				if tier != lastTier {
+					lastTier = tier
+					snap.items = append(snap.items, memberListItem{
+						isHeader: true,
+						accent:   m.PowerLevel >= 50,
+						roleTier: tier,
+					})
+				}
+				snap.items = append(snap.items, memberListItem{member: m})
+			}
 		})
-
-		lastTier := -1
-		for _, m := range raw {
-			if q != "" && !strings.Contains(strings.ToLower(m.DisplayName), q) && !strings.Contains(strings.ToLower(string(m.UserID)), q) {
-				continue
-			}
-			tier := memberRoleTier(m.PowerLevel)
-			if tier != lastTier {
-				lastTier = tier
-				snap.items = append(snap.items, memberListItem{
-					isHeader: true,
-					accent:   m.PowerLevel >= 50,
-					roleTier: tier,
-				})
-			}
-			snap.items = append(snap.items, memberListItem{member: m})
-		}
 		return snap
 	}, func(x, y memberSnapshot) bool {
 		return x.roomID == y.roomID && x.rev == y.rev && x.query == y.query
@@ -72,15 +73,12 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 
 	memberCountLabel := func() string {
 		a.observeRoomList()
-		a.observeMembers()
 		rid := a.selectedRoom.Get()
-		var count int
-		a.store.WithRLock(func(st *state.Store) {
+		count := readMembers(a, func(st *state.Store) int {
 			if r := st.TimelineRoomLocked(rid); r != nil && r.MemberCount > 0 {
-				count = r.MemberCount
-			} else {
-				count = len(st.Members[rid])
+				return r.MemberCount
 			}
+			return len(st.Members[rid])
 		})
 		return locales.MembersCount(cx, count)
 	}
@@ -283,13 +281,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 												return 0
 											}
 											rid := a.selectedRoom.Get()
-											var isDM bool
-											a.store.WithRLock(func(st *state.Store) {
-												if r := st.TimelineRoomLocked(rid); r != nil {
-													isDM = r.DMUserID != ""
-												}
-											})
-											if isDM {
+											if readTimelineRoom(a, rid, func(r *state.Room) bool { return r.DMUserID != "" }) {
 												return 0
 											}
 											return level
@@ -299,13 +291,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 												return false
 											}
 											rid := a.selectedRoom.Get()
-											var isDM bool
-											a.store.WithRLock(func(st *state.Store) {
-												if r := st.Rooms[rid]; r != nil {
-													isDM = r.DMUserID != ""
-												}
-											})
-											return !isDM
+											return !readRoom(a, rid, func(r *state.Room) bool { return r.DMUserID != "" })
 										}),
 									},
 								},

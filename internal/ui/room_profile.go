@@ -37,11 +37,8 @@ func (a *App) ownRoomProfile(roomID id.RoomID) matrix.OwnRoomProfile {
 	if a.matrix != nil {
 		return a.matrix.GetOwnRoomProfile(context.Background(), roomID)
 	}
-	if a.store == nil {
-		return matrix.OwnRoomProfile{}
-	}
-	var p matrix.OwnRoomProfile
-	a.store.WithRLock(func(st *state.Store) {
+	return readMembers(a, func(st *state.Store) matrix.OwnRoomProfile {
+		var p matrix.OwnRoomProfile
 		self := st.Account.UserID
 		p.UserID = self
 		if st.Account.DisplayName != "" && st.Account.DisplayName != string(self) {
@@ -57,8 +54,8 @@ func (a *App) ownRoomProfile(roomID id.RoomID) matrix.OwnRoomProfile {
 				break
 			}
 		}
+		return p
 	})
-	return p
 }
 
 // pickOwnRoomAvatar opens the file picker and uploads an unencrypted image as

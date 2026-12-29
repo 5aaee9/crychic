@@ -351,10 +351,12 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 }
 
 func (s *settingsState) accountSnapshot() state.AccountState {
-	s.app.observeAccountState()
-	var acc state.AccountState
-	s.app.store.WithRLock(func(st *state.Store) { acc = st.Account })
-	return acc
+	return readAccount(s.app, func(st *state.Store) state.AccountState {
+		acc := st.Account
+		acc.IgnoredUsers = nil
+		acc.RecentEmoji = nil
+		return acc
+	})
 }
 
 func (s *settingsState) blockInvitesValue() bool {
@@ -428,10 +430,7 @@ func (s *settingsState) activeSection() string {
 
 func (s *settingsState) ownStatus() string {
 	s.app.observeAccountState()
-	s.app.observePresence()
-	var msg string
-	s.app.store.WithRLock(func(st *state.Store) { msg = st.StatusMessages[st.Account.UserID] })
-	return msg
+	return readPresence(s.app, func(st *state.Store) string { return st.StatusMessages[st.Account.UserID] })
 }
 
 func (s *settingsState) ownTimeZone() string {
@@ -452,7 +451,8 @@ func (s *settingsState) ownPronouns() string {
 
 func (s *settingsState) syncProfileInputs() {
 	var name, status, tz, bio, pronouns string
-	s.app.store.WithRLock(func(st *state.Store) {
+	s.app.observePresence()
+	withAccountStore(s.app, func(st *state.Store) {
 		name = st.Account.DisplayName
 		status = st.StatusMessages[st.Account.UserID]
 		if _, ok := matrix.ParseTimeZone(st.Account.TimeZone); ok {

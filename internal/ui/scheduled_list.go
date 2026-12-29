@@ -61,12 +61,11 @@ func (a *App) actOnScheduled(ctx context.Context, svc *matrix.Service, action sc
 // scheduledFor returns the messages scheduled in room that a composer for
 // thread posts, in send order.
 func (a *App) scheduledFor(room id.RoomID, thread id.EventID) []state.ScheduledMessage {
-	a.observeScheduled()
-	if room == "" || a.store == nil {
+	if room == "" {
 		return nil
 	}
 	var out []state.ScheduledMessage
-	a.store.WithRLock(func(st *state.Store) {
+	withScheduledStore(a, func(st *state.Store) {
 		for _, m := range st.Scheduled[room] {
 			if m.ThreadRoot == thread {
 				out = append(out, m)

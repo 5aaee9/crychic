@@ -56,6 +56,56 @@ func TestReplyPreviewFollowsLoadedTarget(t *testing.T) {
 	}
 }
 
+func TestComposerReplyPreviewFollowsActiveTimeline(t *testing.T) {
+	const roomID = id.RoomID("!room:example.org")
+	a := &App{store: state.NewStore()}
+	ref := &state.ReplyRef{EventID: "$target", Snippet: "stored"}
+	var preview *state.ReplyRef
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.activeRoomTimelineRev = core.NewSignal(cx, uint64(0))
+		cx.Effect(func() { preview = a.composerReplyRef(roomID, ref) })
+		return core.View{}
+	})
+	ui.Settle()
+	if preview != ref {
+		t.Fatalf("missing target did not keep the stored reply: %+v", preview)
+	}
+	a.store.WithRoomLock(roomID, state.DomainTimeline, func(st *state.Store) {
+		st.Timelines[roomID] = []*state.Message{{EventID: ref.EventID, Body: "live"}}
+		st.SetFocusedTimelineLocked(roomID, &state.FocusedTimeline{Messages: []*state.Message{{EventID: ref.EventID, Body: "focused"}}})
+	})
+	a.activeRoomTimelineRev.Set(1)
+	ui.Settle()
+	if preview.Snippet != "focused" {
+		t.Fatalf("focused preview = %+v", preview)
+	}
+	a.store.WithRoomLock(roomID, state.DomainTimeline, func(st *state.Store) { st.ClearFocusedTimelineLocked(roomID) })
+	a.activeRoomTimelineRev.Set(2)
+	ui.Settle()
+	if preview.Snippet != "live" || ref.Snippet != "stored" {
+		t.Fatalf("live preview = %+v, stored reply = %+v", preview, ref)
+	}
+}
+
+func TestComposerReplyPreviewSkipsReactionAndReceiptCopies(t *testing.T) {
+	const roomID = id.RoomID("!room:example.org")
+	a := &App{store: state.NewStore()}
+	ref := &state.ReplyRef{EventID: "$target", Snippet: "stored"}
+	target := &state.Message{RoomID: roomID, EventID: ref.EventID, Body: "live"}
+	a.store.Timelines[roomID] = []*state.Message{target}
+	preview := func() {
+		if got := a.composerReplyRef(roomID, ref); got.Snippet != "live" {
+			t.Fatalf("reply preview = %+v", got)
+		}
+	}
+	plain := testing.AllocsPerRun(100, preview)
+	target.Reactions = []state.Reaction{{Key: "x", Count: 1}}
+	target.Receipts = []state.Receipt{{UserID: "@alice:example.org"}}
+	if got := testing.AllocsPerRun(100, preview); got > plain {
+		t.Fatalf("allocations with reactions and receipts = %v, plain = %v", got, plain)
+	}
+}
+
 func TestReplyAndEditIndicatorsRenderRichText(t *testing.T) {
 	rid := id.RoomID("!richreply:example.org")
 	now := time.Now()

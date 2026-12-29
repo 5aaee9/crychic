@@ -506,34 +506,25 @@ func (a *App) attachmentMenuItems(cx *core.Scope, msgAt func() *state.Message) c
 }
 
 func (a *App) makeDownloadItem(roomID id.RoomID, name, mime string) downloadItem {
-	var roomName, roomAbbr string
-	var roomAvatar id.ContentURIString
-	var roomColor int
-	a.store.WithRLock(func(st *state.Store) {
-		if r := st.TimelineRoomLocked(roomID); r != nil {
-			roomName = r.Name
-			roomAbbr = r.Abbr
-			roomAvatar = r.AvatarMXC
-			roomColor = r.ColorIndex
+	item := readTimelineRoom(a, roomID, func(room *state.Room) downloadItem {
+		return downloadItem{
+			RoomName:      room.Name,
+			RoomAbbr:      room.Abbr,
+			RoomAvatarMXC: room.AvatarMXC,
+			RoomColorIdx:  room.ColorIndex,
 		}
 	})
-	if roomName == "" {
-		roomName = string(roomID)
-		roomAbbr = state.AbbrFor(roomName)
-		roomColor = state.ColorIndexFor(roomName)
+	if item.RoomName == "" {
+		item.RoomName = string(roomID)
+		item.RoomAbbr = state.AbbrFor(item.RoomName)
+		item.RoomColorIdx = state.ColorIndexFor(item.RoomName)
 	}
-
-	return downloadItem{
-		AccountID:     a.activeAccountKey(),
-		Filename:      name,
-		MIME:          mime,
-		RoomID:        roomID,
-		RoomName:      roomName,
-		RoomAbbr:      roomAbbr,
-		RoomAvatarMXC: roomAvatar,
-		RoomColorIdx:  roomColor,
-		Status:        downloadActive,
-	}
+	item.AccountID = a.activeAccountKey()
+	item.Filename = name
+	item.MIME = mime
+	item.RoomID = roomID
+	item.Status = downloadActive
+	return item
 }
 
 // runDownload shows item in Transfers and runs save off the engine goroutine,

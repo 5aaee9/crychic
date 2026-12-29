@@ -160,15 +160,14 @@ type threadStatus struct {
 }
 
 func (a *App) openThreadStatus() threadStatus {
-	a.observeThreads()
 	rid, root := a.selectedRoom.Get(), a.threadRoot.Get()
-	var out threadStatus
-	a.store.WithRLock(func(st *state.Store) {
-		if tt := st.ThreadTimelines[rid]; tt != nil && tt.RootID == root {
-			out = threadStatus{session: tt.Session, rev: tt.Rev, loadingOlder: tt.LoadingOlder, hasOlder: tt.HistoryStart != state.HistoryReached}
+	return readThreads(a, func(st *state.Store) threadStatus {
+		tt := st.ThreadTimelines[rid]
+		if tt == nil || tt.RootID != root {
+			return threadStatus{}
 		}
+		return threadStatus{session: tt.Session, rev: tt.Rev, loadingOlder: tt.LoadingOlder, hasOlder: tt.HistoryStart != state.HistoryReached}
 	})
-	return out
 }
 
 // threadPaneBody lists the open thread's root and replies above its composer.
@@ -224,11 +223,11 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		return threadContent{session: t.session, rev: t.rev, ignored: a.chatIgnoredMessagesMode(), hideDeleted: a.chatHidesDeletedMessages()}
 	}, func(c threadContent) {
 		rid, root := a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked()
-		var msgs []*state.Message
-		a.store.WithRLock(func(st *state.Store) {
+		msgs := readThreads(a, func(st *state.Store) []*state.Message {
 			if tt := st.ThreadTimelines[rid]; tt != nil && tt.RootID == root {
-				msgs = slices.Clone(tt.Messages)
+				return slices.Clone(tt.Messages)
 			}
+			return nil
 		})
 		fresh := c.session != lastSession
 		lastSession = c.session
@@ -265,14 +264,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.threadComposer, formatted, onSent) }
 	sendBlocked := core.NewMemo(cx, a.isSelectedRoomSendBlocked)
 	currentRoom := func() state.Room {
-		a.observeRoomList()
-		var out state.Room
-		a.store.WithRLock(func(st *state.Store) {
-			if r, ok := st.Rooms[a.selectedRoom.Get()]; ok {
-				out = *r
-			}
-		})
-		return out
+		return readRoom(a, a.selectedRoom.Get(), func(r *state.Room) state.Room { return *r })
 	}
 
 	threadColRef := new(core.Ref)

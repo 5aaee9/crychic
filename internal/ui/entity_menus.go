@@ -65,17 +65,7 @@ var roomUnreadToggle = roomToggle{
 
 // roomFlag tracks a room field for reactive callers.
 func (a *App) roomFlag(roomID id.RoomID, get func(*state.Room) bool) bool {
-	if roomID == "" || a.store == nil {
-		return false
-	}
-	a.observeRoomList()
-	var v bool
-	a.store.WithRLock(func(st *state.Store) {
-		if r := st.Rooms[roomID]; r != nil {
-			v = get(r)
-		}
-	})
-	return v
+	return roomID != "" && readRoom(a, roomID, get)
 }
 
 func (a *App) roomOpKey(roomID id.RoomID) accountRoomKey {
@@ -169,17 +159,10 @@ func (a *App) joinedRoomOr(roomID, fallback id.RoomID) id.RoomID {
 
 // roomDMUser returns the other member of a direct room, or "".
 func (a *App) roomDMUser(roomID id.RoomID) id.UserID {
-	if roomID == "" || a.store == nil {
+	if roomID == "" {
 		return ""
 	}
-	a.observeRoomList()
-	var dm id.UserID
-	a.store.WithRLock(func(st *state.Store) {
-		if r := st.Rooms[roomID]; r != nil {
-			dm = r.DMUserID
-		}
-	})
-	return dm
+	return readRoom(a, roomID, func(r *state.Room) id.UserID { return r.DMUserID })
 }
 
 func (a *App) isServerNoticeRoom(roomID id.RoomID) bool {
@@ -221,20 +204,15 @@ func (a *App) roomUpdating(roomID id.RoomID) bool {
 }
 
 func (a *App) roomNotifyLevel(roomID id.RoomID) state.RoomNotifyLevel {
-	if roomID == "" || a.store == nil {
+	if roomID == "" {
 		return state.RoomNotifyDefault
 	}
-	if pending, ok := a.pendingRoomNotifyLevel(roomID); ok {
-		return pending
-	}
-	a.observeRoomList()
-	level := state.RoomNotifyDefault
-	a.store.WithRLock(func(st *state.Store) {
-		if r := st.Rooms[roomID]; r != nil {
-			level = r.NotifyLevel
+	if a.store != nil {
+		if pending, ok := a.pendingRoomNotifyLevel(roomID); ok {
+			return pending
 		}
-	})
-	return level
+	}
+	return readRoom(a, roomID, func(r *state.Room) state.RoomNotifyLevel { return r.NotifyLevel })
 }
 
 func (a *App) setRoomNotifyLevel(cx *core.Scope, roomID id.RoomID, choice roomNotifyChoice) {
@@ -539,7 +517,6 @@ type resolvedUserPill struct {
 
 func (a *App) userPillDisplay(cx *core.Scope, opts adwUserPillOptions) *core.Memo[resolvedUserPill] {
 	return core.NewMemo(cx, func() resolvedUserPill {
-		a.observeMembers()
 		a.observeActiveTimeline()
 		a.observeAccountState()
 		var user resolvedUserPill
@@ -565,8 +542,8 @@ func (a *App) userPillDisplay(cx *core.Scope, opts adwUserPillOptions) *core.Mem
 		} else {
 			user.colorIdx = state.ColorIndexFor(string(user.userID))
 		}
-		if a.store != nil && user.userID != "" {
-			a.store.WithRLock(user.resolveLocked)
+		if user.userID != "" {
+			withMembersStore(a, user.resolveLocked)
 		}
 		if user.name == "" {
 			user.name = string(user.userID)
@@ -707,7 +684,6 @@ type resolvedRoomPill struct {
 // resolveRoomTarget looks up target, a room alias or ID, among the rooms the
 // user is in or has left, and names it fallbackName when it is unknown.
 func (a *App) resolveRoomTarget(target, fallbackName string) resolvedRoomPill {
-	a.observeRoomList()
 	target = strings.TrimSpace(target)
 	res := resolvedRoomPill{
 		target:   target,
@@ -720,8 +696,8 @@ func (a *App) resolveRoomTarget(target, fallbackName string) resolvedRoomPill {
 		res.roomID = id.RoomID(target)
 	}
 
-	if a.store != nil && target != "" {
-		a.store.WithRLock(func(st *state.Store) {
+	if target != "" {
+		withRoomListStore(a, func(st *state.Store) {
 			r := st.TimelineRoomLocked(res.roomID)
 			if r == nil && res.alias != "" {
 				for _, candidate := range st.Rooms {
@@ -1240,34 +1216,27 @@ func (a *App) adwLinkContextMenu(cx *core.Scope, trigger core.Node, hoveredLink 
 	return menu
 }
 
-func (a *App) roomPinnedMessages(roomID id.RoomID) []state.PinnedMessage {
-	if roomID == "" || a.store == nil {
-		return nil
-	}
-	a.observeActiveTimeline()
-	var out []state.PinnedMessage
-	a.store.WithRLock(func(st *state.Store) {
-		if ps := st.PinnedMessages[roomID]; len(ps) > 0 {
-			out = append([]state.PinnedMessage(nil), ps...)
-		}
-	})
-	return out
-}
-
 // splitRoomPins separates the active server notices of the server notices room
 // from the pins the normal pinned bar shows.
 func (a *App) splitRoomPins(roomID id.RoomID) (pinned, notices []state.PinnedMessage) {
-	pins := a.roomPinnedMessages(roomID)
-	if !a.isServerNoticeRoom(roomID) {
-		return pins, nil
+	if roomID == "" {
+		return nil, nil
 	}
-	for _, p := range pins {
-		if p.ServerNotice != nil {
-			notices = append(notices, p)
-		} else {
-			pinned = append(pinned, p)
+	a.observeRoomList()
+	withActiveTimelineStore(a, func(st *state.Store) {
+		pins := st.PinnedMessages[roomID]
+		if room := st.Rooms[roomID]; room == nil || !room.IsServerNotice() {
+			pinned = append(pinned, pins...)
+			return
 		}
-	}
+		for _, p := range pins {
+			if p.ServerNotice != nil {
+				notices = append(notices, p)
+			} else {
+				pinned = append(pinned, p)
+			}
+		}
+	})
 	return pinned, notices
 }
 
@@ -1275,12 +1244,15 @@ func (a *App) isMessagePinned(roomID id.RoomID, eventID id.EventID) bool {
 	if roomID == "" || eventID == "" {
 		return false
 	}
-	for _, p := range a.roomPinnedMessages(roomID) {
-		if p.EventID == eventID {
-			return true
+	return readActiveTimeline(a, func(st *state.Store) bool {
+		pins := st.PinnedMessages[roomID]
+		for i := range pins {
+			if pins[i].EventID == eventID {
+				return true
+			}
 		}
-	}
-	return false
+		return false
+	})
 }
 
 func (a *App) canPinInRoom(roomID id.RoomID) bool {

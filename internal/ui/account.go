@@ -46,15 +46,23 @@ func newAccountState(cx *core.Scope) accountState {
 }
 
 func (a *App) ownUserID() id.UserID {
-	var userID id.UserID
-	a.store.WithRLock(func(st *state.Store) { userID = st.Account.UserID })
-	return userID
+	return readAccount(a, func(st *state.Store) id.UserID { return st.Account.UserID })
+}
+
+func (a *App) ownDisplayName(cx *core.Scope) string {
+	if name := readAccount(a, func(st *state.Store) string { return st.Account.DisplayName }); name != "" {
+		return name
+	}
+	return locales.CommonUser(cx)
+}
+
+func (a *App) ownAvatarMXC() id.ContentURIString {
+	return readAccount(a, func(st *state.Store) id.ContentURIString { return st.Account.AvatarMXC })
 }
 
 // accountVia returns where the signed-in account is managed, or nil until
 // that has been checked.
 func (a *App) accountVia() *accountManagedVia {
-	a.observeAccountState()
 	via := a.account.via.Get()
 	if via == nil || via.userID != a.ownUserID() {
 		return nil

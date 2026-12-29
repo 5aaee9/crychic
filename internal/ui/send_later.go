@@ -172,17 +172,7 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 			return sendLaterAt(day.Get(), timeOfDay.Get(), cx.WallTime().Location())
 		}
 		encrypted := func() bool {
-			a.observeRoomList()
-			if a.store == nil {
-				return false
-			}
-			var enc bool
-			a.store.WithRLock(func(st *state.Store) {
-				if r := st.Rooms[ctl.Target().room]; r != nil {
-					enc = r.IsEncrypted
-				}
-			})
-			return enc
+			return readRoom(a, ctl.Target().room, func(r *state.Room) bool { return r.IsEncrypted })
 		}
 
 		return actionPopupSpec{

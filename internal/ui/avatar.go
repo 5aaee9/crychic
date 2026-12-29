@@ -95,22 +95,12 @@ func (a *App) userPresence(uid id.UserID) state.PresenceState {
 	if uid == "" {
 		return state.PresenceUnknown
 	}
-	a.observePresence()
-	var st state.PresenceState
-	a.store.WithRLock(func(s *state.Store) {
-		st = s.Presence[uid]
-	})
-	return st
+	return readPresence(a, func(st *state.Store) state.PresenceState { return st.Presence[uid] })
 }
 
 // userStatusMessage returns the presence status message uid has set, if any.
 func (a *App) userStatusMessage(uid id.UserID) string {
-	a.observePresence()
-	var msg string
-	a.store.WithRLock(func(s *state.Store) {
-		msg = s.StatusMessages[uid]
-	})
-	return msg
+	return readPresence(a, func(st *state.Store) string { return st.StatusMessages[uid] })
 }
 
 // adwAvatarBadge renders a small circular avatar overlapping the bottom-right

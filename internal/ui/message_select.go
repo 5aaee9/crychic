@@ -216,12 +216,8 @@ func (a *App) withSelectionTimeline(roomID id.RoomID, read func([]*state.Message
 		read(p.history.GetUntracked().messages)
 		return
 	}
-	a.store.WithRLock(func(st *state.Store) {
-		if ft := st.FocusedTimelines[roomID]; ft != nil {
-			read(ft.Messages)
-		} else {
-			read(st.Timelines[roomID])
-		}
+	withActiveTimelineStore(a, func(st *state.Store) {
+		read(st.ActiveTimelineLocked(roomID))
 	})
 }
 

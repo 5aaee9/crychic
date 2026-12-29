@@ -79,11 +79,11 @@ func (a *App) readAppMenuState(cx *core.Scope) appMenuState {
 }
 
 func (a *App) readAppMenuRoom(rid id.RoomID) appMenuRoom {
-	if rid == "" || a.store == nil {
+	if rid == "" {
 		return appMenuRoom{}
 	}
 	r := appMenuRoom{id: rid}
-	a.store.WithRLock(func(st *state.Store) {
+	withRoomListStore(a, func(st *state.Store) {
 		if room := st.Rooms[rid]; room != nil {
 			r.joined = true
 			r.alias = string(room.CanonicalAlias)

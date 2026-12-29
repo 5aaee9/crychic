@@ -162,17 +162,7 @@ func (a *App) presentCreateRoom(s *createRoomSession) {
 	presentPopup(a, "create-room", s, func(cx *core.Scope, _ func() *createRoomSession, dismiss func()) adwPopupSpec {
 		isSpace := func() bool { return s.target.Get().Space }
 		parent := func() id.RoomID { return s.target.Get().Parent }
-		parentName := func() string {
-			a.observeRoomList()
-			pid := parent()
-			name := string(pid)
-			a.store.WithRLock(func(store *state.Store) {
-				if r := store.Rooms[pid]; r != nil && r.Name != "" {
-					name = r.Name
-				}
-			})
-			return name
-		}
+		parentName := func() string { return a.roomName(parent()) }
 		text := func(room, space func(*core.Scope) string) func() string {
 			return func() string {
 				if isSpace() {
@@ -185,13 +175,7 @@ func (a *App) presentCreateRoom(s *createRoomSession) {
 		submitText := text(locales.CreateRoomSubmit, locales.CreateSpaceSubmit)
 		openText := text(locales.CreateRoomOpen, locales.CreateSpaceOpen)
 		ready := func() bool {
-			a.observeRoomList()
-			roomID := s.created.Get()
-			var joined bool
-			a.store.WithRLock(func(store *state.Store) {
-				joined = store.Rooms[roomID] != nil
-			})
-			return roomID != "" && joined
+			return a.joinedRoomOr(s.created.Get(), "") != ""
 		}
 		submit := func() {
 			if s.busy.Get() {

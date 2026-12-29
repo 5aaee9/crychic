@@ -216,33 +216,8 @@ func (a *App) buildNFCTapPopup(cx *core.Scope, dismiss func()) adwPopupSpec {
 		})
 	})
 
-	displayName := func() string {
-		a.observeAccountState()
-		var s string
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) { s = st.Account.DisplayName })
-		}
-		if s == "" {
-			return locales.CommonUser(cx)
-		}
-		return s
-	}
-	userID := func() string {
-		a.observeAccountState()
-		var s string
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) { s = string(st.Account.UserID) })
-		}
-		return s
-	}
-	avatarMXC := func() id.ContentURIString {
-		a.observeAccountState()
-		var u id.ContentURIString
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) { u = st.Account.AvatarMXC })
-		}
-		return u
-	}
+	displayName := func() string { return a.ownDisplayName(cx) }
+	userID := func() string { return string(a.ownUserID()) }
 
 	closeDialog := func() {
 		stopSession()
@@ -401,7 +376,7 @@ func (a *App) buildNFCTapPopup(cx *core.Scope, dismiss func()) adwPopupSpec {
 										Children: []core.Node{
 											a.adwAvatar(
 												bodyCx,
-												avatarMXC,
+												a.ownAvatarMXC,
 												func() string { return state.AbbrFor(displayName()) },
 												func() int { return state.ColorIndexFor(userID()) },
 												uiPt(48), uiPt(999), uiPt(18),

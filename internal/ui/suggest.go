@@ -120,13 +120,30 @@ func (a *App) mentionSuggestItems(cx *core.Scope, roomID id.RoomID, query string
 			Icon:        lucide.Users,
 		})
 	}
-	var members []state.Member
-	a.store.WithRLock(func(st *state.Store) {
-		if ms := st.Members[roomID]; len(ms) > 0 {
-			members = append([]state.Member(nil), ms...)
+	var prefix, other []state.Member
+	match := func(m state.Member) {
+		if q == "" {
+			prefix = append(prefix, m)
 			return
 		}
-		// Fallback to recent senders in the timeline if full member list hasn't loaded yet.
+		name := strings.ToLower(m.DisplayName)
+		uid := strings.ToLower(string(m.UserID))
+		local := strings.TrimPrefix(uid, "@")
+		if strings.HasPrefix(name, q) || strings.HasPrefix(local, q) || strings.HasPrefix(uid, q) {
+			prefix = append(prefix, m)
+		} else if strings.Contains(name, q) || strings.Contains(uid, q) {
+			other = append(other, m)
+		}
+	}
+	withMembersStore(a, func(st *state.Store) {
+		if ms := st.Members[roomID]; len(ms) > 0 {
+			for _, m := range ms {
+				match(m)
+			}
+			return
+		}
+		// Fall back to recent senders until the member list loads.
+		a.observeActiveTimeline()
 		seen := make(map[id.UserID]struct{})
 		tl := st.Timelines[roomID]
 		for i := len(tl) - 1; i >= 0; i-- {
@@ -142,7 +159,7 @@ func (a *App) mentionSuggestItems(cx *core.Scope, roomID id.RoomID, query string
 			if name == "" {
 				name = string(m.Sender)
 			}
-			members = append(members, state.Member{
+			match(state.Member{
 				UserID:      m.Sender,
 				DisplayName: name,
 				Abbr:        state.AbbrFor(name),
@@ -151,32 +168,18 @@ func (a *App) mentionSuggestItems(cx *core.Scope, roomID id.RoomID, query string
 			})
 		}
 	})
-	slices.SortFunc(members, func(a, b state.Member) int {
+	byName := func(a, b state.Member) int {
 		if c := strings.Compare(strings.ToLower(a.DisplayName), strings.ToLower(b.DisplayName)); c != 0 {
 			return c
 		}
 		return cmp.Compare(a.UserID, b.UserID)
-	})
-
-	var prefix, other []state.Member
-	for _, m := range members {
-		name := strings.ToLower(m.DisplayName)
-		uid := strings.ToLower(string(m.UserID))
-		local := strings.TrimPrefix(uid, "@")
-		if q == "" {
-			prefix = append(prefix, m)
-			continue
-		}
-		if strings.HasPrefix(name, q) || strings.HasPrefix(local, q) || strings.HasPrefix(uid, q) {
-			prefix = append(prefix, m)
-		} else if strings.Contains(name, q) || strings.Contains(uid, q) {
-			other = append(other, m)
-		}
 	}
-	matched := append(prefix, other...)
 	const maxMentionResults = 25
-	if len(matched) > maxMentionResults {
-		matched = matched[:maxMentionResults]
+	slices.SortFunc(prefix, byName)
+	matched := prefix[:min(len(prefix), maxMentionResults)]
+	if remaining := maxMentionResults - len(matched); remaining > 0 {
+		slices.SortFunc(other, byName)
+		matched = append(matched, other[:min(len(other), remaining)]...)
 	}
 	for _, m := range matched {
 		// The user ID shows beneath the name.
@@ -203,53 +206,58 @@ func (a *App) mentionSuggestItems(cx *core.Scope, roomID id.RoomID, query string
 }
 
 func (a *App) roomSuggestItems(cx *core.Scope, query string) []composerSuggestItem {
-	if a.store == nil {
-		return nil
+	type roomMatch struct {
+		ID             id.RoomID
+		CanonicalAlias id.RoomAlias
+		Name, Abbr     string
+		AvatarMXC      id.ContentURIString
+		ColorIndex     int
+		IsSpace        bool
+		prefix         bool
+		lowerName      string
 	}
-	var rooms []*state.Room
-	a.store.WithRLock(func(st *state.Store) {
+	q := strings.ToLower(strings.TrimSpace(query))
+	var matched []roomMatch
+	withRoomListStore(a, func(st *state.Store) {
 		for _, r := range st.Rooms {
 			if r == nil || r.DMUserID != "" || st.HiddenByUpgradeLocked(r) {
 				continue
 			}
-			rooms = append(rooms, r)
+			name := strings.ToLower(r.Name)
+			alias := strings.ToLower(string(r.CanonicalAlias))
+			prefix := strings.HasPrefix(name, q) || strings.HasPrefix(alias, q) || strings.HasPrefix(strings.TrimPrefix(alias, "#"), q)
+			if !prefix && !strings.Contains(name, q) && !strings.Contains(alias, q) &&
+				!strings.Contains(strings.ToLower(string(r.ID)), q) {
+				continue
+			}
+			matched = append(matched, roomMatch{
+				ID: r.ID, CanonicalAlias: r.CanonicalAlias, Name: r.Name, Abbr: r.Abbr,
+				AvatarMXC: r.AvatarMXC, ColorIndex: r.ColorIndex, IsSpace: r.IsSpace,
+				prefix: prefix, lowerName: name,
+			})
 		}
 	})
-	if len(rooms) == 0 {
+	if len(matched) == 0 {
 		return nil
 	}
-
-	slices.SortFunc(rooms, func(a, b *state.Room) int {
+	slices.SortFunc(matched, func(a, b roomMatch) int {
+		if a.prefix != b.prefix {
+			if a.prefix {
+				return -1
+			}
+			return 1
+		}
 		if a.IsSpace != b.IsSpace {
 			if a.IsSpace {
 				return 1 // rooms first, then spaces
 			}
 			return -1
 		}
-		if c := strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)); c != 0 {
+		if c := strings.Compare(a.lowerName, b.lowerName); c != 0 {
 			return c
 		}
 		return cmp.Compare(a.ID, b.ID)
 	})
-
-	q := strings.ToLower(strings.TrimSpace(query))
-	var prefix, other []*state.Room
-	for _, r := range rooms {
-		name := strings.ToLower(r.Name)
-		alias := strings.ToLower(string(r.CanonicalAlias))
-		localAlias := strings.TrimPrefix(alias, "#")
-		rid := strings.ToLower(string(r.ID))
-		if q == "" {
-			prefix = append(prefix, r)
-			continue
-		}
-		if strings.HasPrefix(name, q) || (alias != "" && (strings.HasPrefix(localAlias, q) || strings.HasPrefix(alias, q))) {
-			prefix = append(prefix, r)
-		} else if strings.Contains(name, q) || (alias != "" && strings.Contains(alias, q)) || strings.Contains(rid, q) {
-			other = append(other, r)
-		}
-	}
-	matched := append(prefix, other...)
 	const maxRoomResults = 25
 	if len(matched) > maxRoomResults {
 		matched = matched[:maxRoomResults]

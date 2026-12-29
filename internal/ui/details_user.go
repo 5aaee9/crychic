@@ -43,14 +43,7 @@ func (a *App) detailsBio(cx *core.Scope, bio matrix.UserBio) core.Node {
 
 // isSelfUser reports whether uid matches the currently signed-in account.
 func (a *App) isSelfUser(uid id.UserID) bool {
-	if uid == "" || a.store == nil {
-		return false
-	}
-	var self id.UserID
-	a.store.WithRLock(func(st *state.Store) {
-		self = st.Account.UserID
-	})
-	return self != "" && self == uid
+	return uid != "" && uid == a.ownUserID()
 }
 
 // mentionUser inserts a Matrix user ID mention into the active composer.
@@ -257,8 +250,8 @@ func (a *App) watchUserProfile(cx *core.Scope, animateCardUpdate func(id.UserID)
 				}
 			}
 		}
-		if a.detailsUserIsSelf(uid) && a.store != nil {
-			a.store.WithRLock(func(st *state.Store) {
+		if a.detailsUserIsSelf(uid) {
+			withAccountStore(a, func(st *state.Store) {
 				if cached.BannerMXC == "" {
 					cached.BannerMXC = st.Account.BannerMXC
 				}
@@ -508,6 +501,18 @@ func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 	getUser := func() *matrix.UserDetails {
 		return a.userDetailsData.Get()
 	}
+	manageDMRoom := core.NewMemo(cx, func() id.RoomID {
+		d := getUser()
+		if d == nil || d.RoomID == "" || d.IsSelf {
+			return ""
+		}
+		return readTimelineRoom(a, d.RoomID, func(room *state.Room) id.RoomID {
+			if room.IsDirect() && room.DMUserID == d.UserID {
+				return room.ID
+			}
+			return ""
+		})
+	})
 
 	hasMutualRoomsSource := func() bool {
 		return a.mutualRoomsFn != nil || a.matrix != nil
@@ -800,15 +805,6 @@ func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 							cardSpec.AvatarTooltip = func() string { return locales.DetailsViewAvatar(cx) }
 						}
 						card := a.adwProfileCard(cx, ps.card(cardSpec))
-						var manageDMRoomID id.RoomID
-						if d.RoomID != "" && !d.IsSelf && a.store != nil {
-							a.store.WithRLock(func(st *state.Store) {
-								if r := st.TimelineRoomLocked(d.RoomID); r != nil && r.IsDirect() && r.DMUserID == d.UserID {
-									manageDMRoomID = r.ID
-								}
-							})
-						}
-
 						var groups []core.Node
 						if a.matrix != nil || a.getUserEncryptionInfoFn != nil {
 							groups = append(groups, core.Show{
@@ -881,8 +877,8 @@ func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 								},
 							})
 						}
-						if manageDMRoomID != "" {
-							details := a.roomDetailsAction(manageDMRoomID, false)
+						if roomID := manageDMRoom.Get(); roomID != "" {
+							details := a.roomDetailsAction(roomID, false)
 							dmUserName := displayName
 							manageRow := withTestID(
 								a.adwActionRowFunc(cx,

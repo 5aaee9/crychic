@@ -38,14 +38,13 @@ func (a *App) addSpaceChild(ctx context.Context, svc *matrix.Service, spaceID, c
 func (a *App) addToSpaceMenuItem(room func() state.Room) core.Node {
 	return core.Func(func(cx *core.Scope) core.Node {
 		can := core.NewMemo(cx, func() bool {
-			a.observeRoomList()
 			a.observeService()
 			r := room()
 			if r.ID == "" || r.DMUserID != "" || r.IsServerNotice() {
 				return false
 			}
 			var spaces []id.RoomID
-			a.store.WithRLock(func(st *state.Store) {
+			withRoomListStore(a, func(st *state.Store) {
 				for sid, sr := range st.Rooms {
 					if sr != nil && sr.IsSpace && sid != r.ID {
 						spaces = append(spaces, sid)
@@ -120,36 +119,27 @@ func (a *App) buildSpaceLinkPopup(cx *core.Scope, currentTarget func() spaceLink
 	listed, added, pending := newSet(initListed), newSet(map[id.RoomID]bool{}), newSet(map[id.RoomID]bool{})
 	admitMembers := core.NewSignal(cx, false)
 	var gen uint64
-	nameOf := func(rid id.RoomID) string {
-		name := string(rid)
-		a.store.WithRLock(func(st *state.Store) {
-			if r := st.Rooms[rid]; r != nil && r.Name != "" {
-				name = r.Name
-			}
-		})
-		return name
-	}
 
 	roomsMemo := core.NewMemoFunc(cx, func() []state.Room {
-		a.observeRoomList()
 		a.observeService()
 		target := currentTarget()
 		skip := listed.Get()
+		wantSpaces := target.Space == ""
 		var rooms []state.Room
-		a.store.WithRLock(func(st *state.Store) {
+		withRoomListStore(a, func(st *state.Store) {
 			for _, r := range st.Rooms {
-				if r != nil && r.DMUserID == "" && !r.IsServerNotice() {
+				if r == nil || r.IsSpace != wantSpaces || r.DMUserID != "" || r.IsServerNotice() {
+					continue
+				}
+				if r.ID != target.Space && r.ID != target.Room && !skip[r.ID] {
 					rooms = append(rooms, *r)
 				}
 			}
 		})
-		if target.Space != "" {
-			return roomsMatching(rooms, query.Get(), func(rid id.RoomID) bool { return rid != target.Space && !skip[rid] })
+		if wantSpaces {
+			// The permission check reads the store, so it runs outside the lock.
+			rooms = slices.DeleteFunc(rooms, func(r state.Room) bool { return !a.canEditSpaceChildren(r.ID) })
 		}
-		// The permission check reads the store, so it runs outside the lock.
-		rooms = slices.DeleteFunc(rooms, func(r state.Room) bool {
-			return !r.IsSpace || r.ID == target.Room || skip[r.ID] || !a.canEditSpaceChildren(r.ID)
-		})
 		return matchRooms(rooms, query.Get())
 	}, nil)
 	roomAt := func(i int) (state.Room, bool) {
@@ -163,11 +153,8 @@ func (a *App) buildSpaceLinkPopup(cx *core.Scope, currentTarget func() spaceLink
 		if added.Get()[rid] {
 			return true
 		}
-		a.observeRoomList()
 		target := currentTarget()
-		var linked bool
-		a.store.WithRLock(func(st *state.Store) { linked = target.linkedLocked(st, rid) })
-		return linked
+		return readRoomList(a, func(st *state.Store) bool { return target.linkedLocked(st, rid) })
 	}
 	setIn := func(sig *core.Signal[map[id.RoomID]bool], rid id.RoomID, on bool) {
 		next := make(map[id.RoomID]bool, len(sig.GetUntracked())+1)
@@ -202,7 +189,7 @@ func (a *App) buildSpaceLinkPopup(cx *core.Scope, currentTarget func() spaceLink
 				setIn(pending, room.ID, false)
 				if errors.Is(err, matrix.ErrSpaceMembersNotAdmitted) {
 					setIn(added, room.ID, true)
-					a.showToast(locales.SpaceMembersNotAdmitted(cx, nameOf(childID), nameOf(spaceID)))
+					a.showToast(locales.SpaceMembersNotAdmitted(cx, a.roomName(childID), a.roomName(spaceID)))
 					return
 				}
 				if err != nil {

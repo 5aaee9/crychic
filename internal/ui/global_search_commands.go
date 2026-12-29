@@ -112,13 +112,13 @@ func (a *App) paletteUserCommands(cx *core.Scope, target paletteBlock, ctxRoom i
 }
 
 func (a *App) paletteRoomCommands(cx *core.Scope, rid id.RoomID, clearCommandPrefix func()) []paletteAction {
-	var room state.Room
+	var alias string
 	var joined, left bool
-	a.store.WithRLock(func(st *state.Store) {
+	withRoomListStore(a, func(st *state.Store) {
 		if r := st.Rooms[rid]; r != nil {
-			room, joined = *r, true
+			alias, joined = string(r.CanonicalAlias), true
 		} else if lr := st.LeftRooms[rid]; lr != nil {
-			room, left = lr.Room, true
+			alias, left = string(lr.Room.CanonicalAlias), true
 		}
 	})
 	var acts []paletteAction
@@ -149,8 +149,7 @@ func (a *App) paletteRoomCommands(cx *core.Scope, rid id.RoomID, clearCommandPre
 			}),
 		)
 	}
-	if room.CanonicalAlias != "" {
-		alias := string(room.CanonicalAlias)
+	if alias != "" {
 		acts = append(acts, namedAction(cx, "room-copy-alias", locales.Messages.RoomCopyAddress, lucide.Link, func() {
 			cx.SetClipboard(alias)
 			a.showToast(locales.RoomCopiedAddress(cx))
@@ -173,12 +172,7 @@ func (a *App) paletteRoomCommands(cx *core.Scope, rid id.RoomID, clearCommandPre
 }
 
 func (a *App) paletteSpaceCommands(cx *core.Scope, sid id.RoomID) []paletteAction {
-	var sp state.Room
-	a.store.WithRLock(func(st *state.Store) {
-		if r := st.Rooms[sid]; r != nil {
-			sp = *r
-		}
-	})
+	alias := readRoom(a, sid, func(r *state.Room) string { return string(r.CanonicalAlias) })
 	var acts []paletteAction
 	acts = append(acts, namedAction(cx, "space-details", locales.Messages.SpaceDetails, lucide.Info, func() {
 		a.openDetails(cx, sid)
@@ -191,8 +185,7 @@ func (a *App) paletteSpaceCommands(cx *core.Scope, sid id.RoomID) []paletteActio
 	acts = append(acts, namedAction(cx, "space-mark-read", locales.Messages.RoomMarkRead, lucide.CheckCheck, func() {
 		a.markSpaceRead(sid)
 	}))
-	if sp.CanonicalAlias != "" {
-		alias := string(sp.CanonicalAlias)
+	if alias != "" {
 		acts = append(acts, namedAction(cx, "space-copy-alias", locales.Messages.RoomCopyAddress, lucide.Link, func() {
 			cx.SetClipboard(alias)
 			a.showToast(locales.RoomCopiedAddress(cx))
@@ -243,7 +236,7 @@ func (a *App) paletteCommands(cx *core.Scope) []paletteAction {
 	}
 	rid := a.selectedRoom.Get()
 	var joined, left bool
-	a.store.WithRLock(func(st *state.Store) {
+	withRoomListStore(a, func(st *state.Store) {
 		_, joined = st.Rooms[rid]
 		_, left = st.LeftRooms[rid]
 	})

@@ -121,20 +121,19 @@ func (a *App) initIncomingShare(cx *core.Scope) {
 	cx.Effect(func() {
 		pending := a.pendingIncomingShare.Get()
 		mode := a.startupState.Get()
-		a.observeAccountState()
 		if pending == nil || mode == startupPending || mode == "loading" {
 			return
 		}
+		blocked := mode == startupDowngrade || mode == "error"
+		ready := !blocked && readAccount(a, func(st *state.Store) bool {
+			return st.Account.LoggedIn && st.Account.Verified
+		})
 		cx.Untrack(func() {
 			a.pendingIncomingShare.Set(nil)
-			if mode == startupDowngrade || mode == "error" {
+			if blocked {
 				cleanupIncomingShare(pending)
 				return
 			}
-			var ready bool
-			a.store.WithRLock(func(st *state.Store) {
-				ready = st.Account.LoggedIn && st.Account.Verified
-			})
 			if !ready {
 				cleanupIncomingShare(pending)
 				a.showToast(locales.ModalShareSignInRequired(cx))

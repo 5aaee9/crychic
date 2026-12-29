@@ -32,28 +32,20 @@ func (a *App) sidebarMatrixSpace() bool {
 
 func (a *App) roomSidebar(cx *core.Scope) core.Node {
 	spaceName := func() string {
-		_ = a.roomListRev.Get()
 		sid := a.selectedSpace.Get()
-		var found state.Space
-		var ok bool
-		a.store.WithRLock(func(st *state.Store) {
+		space := readRoomList(a, func(st *state.Store) state.Space {
 			for _, sp := range st.Spaces {
 				if sp.ID == sid {
-					found = sp
-					ok = true
-					break
+					return sp
 				}
 			}
 			// The selected space can become a sub-space and leave the rail while selected.
-			if r, joined := st.Rooms[sid]; !ok && joined && r.IsSpace {
-				found = state.Space{ID: sid, Kind: state.SpaceMatrix, Name: r.Name}
-				ok = true
+			if r := st.Rooms[sid]; r != nil && r.IsSpace {
+				return state.Space{ID: sid, Kind: state.SpaceMatrix, Name: r.Name}
 			}
+			return state.Space{Kind: state.SpaceHome}
 		})
-		if ok {
-			return a.spaceDisplayName(cx, found)
-		}
-		return locales.SpaceHome(cx)
+		return a.spaceDisplayName(cx, space)
 	}
 
 	cx.Effect(func() {
@@ -321,7 +313,10 @@ func (a *App) sidebarRows(groups state.RoomGroups, invites []state.Invite, left 
 
 func (a *App) sidebarList(cx *core.Scope) core.List {
 	groups := core.NewMemoFunc(cx, func() state.RoomGroups {
-		_ = a.roomListRev.Get()
+		a.observeRoomList()
+		if a.store == nil {
+			return state.RoomGroups{}
+		}
 		return a.store.RoomGroupsForSpace(a.selectedSpace.Get(), stateRoomFilter(a.roomFilter.Get()), roomOrder(a.roomSort.Get()))
 	}, nil)
 	invites := core.NewMemoFunc(cx, a.pendingRoomInvites, slices.Equal)
@@ -329,7 +324,10 @@ func (a *App) sidebarList(cx *core.Scope) core.List {
 		if a.selectedSpace.Get() != state.SpaceIDHome {
 			return nil
 		}
-		_ = a.roomListRev.Get()
+		a.observeRoomList()
+		if a.store == nil {
+			return nil
+		}
 		return a.store.LeftRoomList()
 	}, nil)
 	rows := core.NewMemoFunc(cx, func() []sidebarRow {
@@ -1428,12 +1426,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bo
 
 func (a *App) userBar(cx *core.Scope) core.Node {
 	userID := func() string {
-		a.observeAccountState()
-		var s string
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) { s = string(st.Account.UserID) })
-		}
-		return s
+		return string(a.ownUserID())
 	}
 
 	return core.View{

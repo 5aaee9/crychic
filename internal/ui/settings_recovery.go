@@ -22,17 +22,12 @@ const (
 )
 
 func (a *App) hasRecoveryKey() bool {
-	var has bool
-	a.store.WithRLock(func(st *state.Store) { has = st.Account.HasSSSS })
-	return has
+	return readAccount(a, func(st *state.Store) bool { return st.Account.HasSSSS })
 }
 
 // recoveryGroup is the Recovery group of the Security settings.
 func (s *settingsState) recoveryGroup(cx *core.Scope) core.Node {
-	hasKey := core.NewMemo(cx, func() bool {
-		s.app.observeAccountState()
-		return s.app.hasRecoveryKey()
-	})
+	hasKey := core.NewMemo(cx, s.app.hasRecoveryKey)
 	return s.app.adwPreferencesGroupFunc(cx,
 		func() string { return locales.SettingsSecurityGroupRecovery(cx) },
 		func() string { return locales.SettingsSecurityRecoveryDesc(cx) },

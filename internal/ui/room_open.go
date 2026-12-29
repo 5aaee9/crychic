@@ -118,7 +118,6 @@ func (a *App) bindRoomOpen(cx *core.Scope) {
 		if rid == "" {
 			return
 		}
-		a.observeService()
 		if a.roomTimelineReady(rid) {
 			cx.Untrack(func() { a.finishOpenRoom("loaded") })
 		}
@@ -166,11 +165,9 @@ func (a *App) roomLoader() func(context.Context, id.RoomID) {
 // roomTimelineReady reports whether rid's timeline holds enough to restore
 // its reading position: chatMinHydrationMsgCount messages, or all it has.
 func (a *App) roomTimelineReady(rid id.RoomID) bool {
-	if a.store == nil {
-		return true
-	}
-	ready := false
-	a.store.WithRLock(func(st *state.Store) {
+	// The pending room is not the active timeline yet. Follow its loader's service notification.
+	ready := a.store == nil
+	withStore(a, a.observeService, func(st *state.Store) {
 		if len(st.Timelines[rid]) >= chatMinHydrationMsgCount {
 			ready = true
 			return

@@ -571,11 +571,15 @@ func (src *chatTimelineSource) snapshotLocked(st *state.Store, messages []*state
 // SyncFromStore is the single reactive entry point driven by App.selectedRoom
 // and App.activeRoomTimelineRev.
 func (v *chatView) SyncFromStore(cx *core.Scope) {
-	if v.host == nil || v.host.chatStore() == nil {
+	if v.host == nil {
 		return
 	}
 	if rev := v.host.chatRevSignal(); rev != nil {
 		_ = rev.Get()
+	}
+	store := v.host.chatStore()
+	if store == nil {
+		return
 	}
 	var rid id.RoomID
 	if selected := v.host.chatSelectedRoomSignal(); selected != nil {
@@ -613,7 +617,7 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 	unchanged := false
 	jumped := v.unreadJumpedSig != nil && v.unreadJumpedSig.GetUntracked()
 	var unread int
-	v.host.chatStore().WithRLock(func(st *state.Store) {
+	store.WithRLock(func(st *state.Store) {
 		if jumped && !switchedRoom {
 			unread, _ = st.UnreadCountAfterReadLocked(rid)
 		}
@@ -628,11 +632,7 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 			unchanged = true
 			return
 		}
-		messages := st.Timelines[rid]
-		if ft := st.FocusedTimelines[rid]; ft != nil {
-			messages = ft.Messages
-		}
-		src.snapshotLocked(st, messages)
+		src.snapshotLocked(st, st.ActiveTimelineLocked(rid))
 	})
 	if jumped && unread == 0 {
 		v.unreadJumpedSig.Set(false)

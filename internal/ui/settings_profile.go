@@ -26,9 +26,8 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 		s.presenceModeOption(func() string { return locales.SettingsPresenceAway(cx) }, config.PresenceAway),
 		s.presenceModeOption(func() string { return locales.DetailsPresenceOffline(cx) }, config.PresenceOffline),
 	}
-	var acc state.AccountState
-	s.app.store.WithRLock(func(st *state.Store) { acc = st.Account })
-	uidStr := string(acc.UserID)
+	uid := s.app.ownUserID()
+	uidStr := string(uid)
 
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
@@ -292,7 +291,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							}
 						},
 					},
-					s.app.adwProfileAddressLine(s.app.adwMatrixIDHandle(uidStr), s.app.adwProfilePresence(s.app.userPresenceLabel(cx, acc.UserID), s.app.userPresenceDot(acc.UserID))),
+					s.app.adwProfileAddressLine(s.app.adwMatrixIDHandle(uidStr), s.app.adwProfilePresence(s.app.userPresenceLabel(cx, uid), s.app.userPresenceDot(uid))),
 					s.app.adwProfileStatusLine(s.ownStatus),
 				},
 			}),

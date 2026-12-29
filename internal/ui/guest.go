@@ -25,15 +25,12 @@ import (
 
 // isGuestAccount reports whether the active account is a Matrix guest session.
 func (a *App) isGuestAccount() bool {
-	if a == nil || a.store == nil {
+	if a == nil {
 		return false
 	}
-	a.observeAccountState()
-	var guest bool
-	a.store.WithRLock(func(st *state.Store) {
-		guest = st.Account.LoggedIn && st.Account.IsGuest
+	return readAccount(a, func(st *state.Store) bool {
+		return st.Account.LoggedIn && st.Account.IsGuest
 	})
-	return guest
 }
 
 // guestBadgePill renders a neutral monochrome pill identifying a guest account.
@@ -119,14 +116,12 @@ func (a *App) openGuestUpgradeDialog() {
 		}
 
 		serverName := func() string {
-			if srv := a.ownHomeserver(); srv != "" {
-				return srv
-			}
-			var hs string
-			if a.store != nil {
-				a.store.WithRLock(func(st *state.Store) { hs = st.Account.HomeserverURL })
-			}
-			return hs
+			return readAccount(a, func(st *state.Store) string {
+				if server := st.Account.UserID.Homeserver(); server != "" {
+					return server
+				}
+				return st.Account.HomeserverURL
+			})
 		}
 
 		finish := func(err error) {

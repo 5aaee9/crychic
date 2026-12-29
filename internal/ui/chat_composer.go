@@ -597,9 +597,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 																	return textview.Document{}, nil
 																}
 																rid := a.selectedRoom.Get()
-																if target, ok := a.resolveReplyTargetMessage(rid, r); ok {
-																	r = state.ReplyRefFromMessage(target)
-																}
+																r = a.composerReplyRef(rid, r)
 																p := a.roles()
 																return a.replyPreviewDoc(locales.For(cx), rid, r, p.Sidebar, p.TextMuted)
 															},

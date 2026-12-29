@@ -204,7 +204,7 @@ func sanitizeExportFilename(name, fallback string) string {
 }
 
 func (a *App) startExportSelectedMessagesImage(cx *core.Scope) {
-	if a.exportJob == nil || a.exportJob.GetUntracked() != nil {
+	if a.exportJob == nil || a.exportJob.GetUntracked() != nil || a.store == nil {
 		return
 	}
 	rid := a.selectedRoom.GetUntracked()
@@ -217,14 +217,14 @@ func (a *App) startExportSelectedMessagesImage(cx *core.Scope) {
 	}
 
 	var (
-		tl        []*state.Message
+		groups    []messageExportGroup
 		roomName  string
 		roomAbbr  string
 		roomMXC   id.ContentURIString
 		roomColor int
 	)
 	a.store.WithRLock(func(st *state.Store) {
-		tl = append([]*state.Message(nil), st.Timelines[rid]...)
+		groups = buildExportMessageGroups(st.Timelines[rid], sel)
 		if r := st.TimelineRoomLocked(rid); r != nil {
 			roomName = r.Name
 			roomAbbr = r.Abbr
@@ -241,12 +241,11 @@ func (a *App) startExportSelectedMessagesImage(cx *core.Scope) {
 		}
 	}
 
-	groups := buildExportMessageGroups(tl, sel)
 	if len(groups) == 0 {
 		return
 	}
 
-	var selectedList []*state.Message
+	selectedList := make([]*state.Message, 0, len(sel))
 	for _, g := range groups {
 		for _, r := range g.Rows {
 			if r.Msg != nil {

@@ -105,14 +105,13 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 	}
 
 	snapMemo := core.NewMemoFunc(cx, func() attachSnap {
-		a.observeActiveTimeline()
 		rid := a.selectedRoom.Get()
 		var out attachSnap
 		out.roomID = rid
 		if rid == "" {
 			return out
 		}
-		a.store.WithRLock(func(st *state.Store) {
+		withActiveTimelineStore(a, func(st *state.Store) {
 			out.rev = st.TimelineRev[rid]
 			tl := st.Timelines[rid]
 			for i := len(tl) - 1; i >= 0; i-- {

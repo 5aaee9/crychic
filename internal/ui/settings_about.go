@@ -257,28 +257,24 @@ func (a *App) aboutEntityPill(cx *core.Scope, ent aboutEntity) core.Node {
 
 // internalTestersRoomID returns the joined internal test room, when the user is
 // in it.
-func (s *settingsState) internalTestersRoomID() (id.RoomID, bool) {
-	if s.app.store == nil {
-		return "", false
-	}
-	var rid id.RoomID
-	s.app.store.WithRLock(func(st *state.Store) {
+func (s *settingsState) internalTestersRoomID() id.RoomID {
+	return readRoomList(s.app, func(st *state.Store) id.RoomID {
 		for _, r := range st.Rooms {
 			if r == nil {
 				continue
 			}
 			for _, alias := range aboutInternalTestersAliases {
 				if strings.EqualFold(string(r.CanonicalAlias), alias) {
-					rid = r.ID
-					return
+					return r.ID
 				}
 			}
 		}
+		return ""
 	})
-	return rid, rid != ""
 }
 
 type aboutUser struct {
+	roomID    id.RoomID
 	userID    id.UserID
 	name      string
 	abbr      string
@@ -287,58 +283,55 @@ type aboutUser struct {
 }
 
 func (s *settingsState) currentUser(roomID id.RoomID) aboutUser {
-	var info aboutUser
-	if s.app.store != nil {
-		s.app.store.WithRLock(func(st *state.Store) {
-			acc := st.Account
-			info = aboutUser{
-				userID:    acc.UserID,
-				name:      acc.DisplayName,
-				avatarMXC: acc.AvatarMXC,
-				colorIdx:  state.ColorIndexFor(string(acc.UserID)),
-			}
-			if acc.UserID == "" {
+	info := aboutUser{roomID: roomID}
+	s.app.observeAccountState()
+	withMembersStore(s.app, func(st *state.Store) {
+		acc := st.Account
+		info.userID = acc.UserID
+		info.name = acc.DisplayName
+		info.avatarMXC = acc.AvatarMXC
+		info.colorIdx = state.ColorIndexFor(string(acc.UserID))
+		if acc.UserID == "" {
+			return
+		}
+		if roomID != "" {
+			for _, m := range st.Members[roomID] {
+				if m.UserID != acc.UserID {
+					continue
+				}
+				if m.DisplayName != "" {
+					info.name = m.DisplayName
+				}
+				if m.AvatarMXC != "" {
+					info.avatarMXC = m.AvatarMXC
+				}
+				info.colorIdx = m.ColorIndex
+				if m.Abbr != "" {
+					info.abbr = m.Abbr
+				}
 				return
 			}
-			if roomID != "" {
-				for _, m := range st.Members[roomID] {
+		}
+		if info.name == "" || info.name == string(acc.UserID) || info.avatarMXC == "" {
+			for _, members := range st.Members {
+				for _, m := range members {
 					if m.UserID != acc.UserID {
 						continue
 					}
-					if m.DisplayName != "" {
+					if (info.name == "" || info.name == string(acc.UserID)) && m.DisplayName != "" {
 						info.name = m.DisplayName
 					}
-					if m.AvatarMXC != "" {
+					if info.avatarMXC == "" && m.AvatarMXC != "" {
 						info.avatarMXC = m.AvatarMXC
 					}
-					info.colorIdx = m.ColorIndex
-					if m.Abbr != "" {
+					if info.abbr == "" && m.Abbr != "" {
 						info.abbr = m.Abbr
 					}
 					return
 				}
 			}
-			if info.name == "" || info.name == string(acc.UserID) || info.avatarMXC == "" {
-				for _, members := range st.Members {
-					for _, m := range members {
-						if m.UserID != acc.UserID {
-							continue
-						}
-						if (info.name == "" || info.name == string(acc.UserID)) && m.DisplayName != "" {
-							info.name = m.DisplayName
-						}
-						if info.avatarMXC == "" && m.AvatarMXC != "" {
-							info.avatarMXC = m.AvatarMXC
-						}
-						if info.abbr == "" && m.Abbr != "" {
-							info.abbr = m.Abbr
-						}
-						return
-					}
-				}
-			}
-		})
-	}
+		}
+	})
 	if info.name == "" {
 		info.name = string(info.userID)
 	}
@@ -352,14 +345,7 @@ func (s *settingsState) currentUser(roomID id.RoomID) aboutUser {
 // other About acknowledgments. It is created directly rather than through
 // adwUserPill so the inline attachment keeps the plain View layout that the
 // surrounding acknowledgment paragraphs use.
-func (s *settingsState) aboutUserPill(cx *core.Scope, testID string, roomID func() id.RoomID) core.Node {
-	resolve := func() aboutUser {
-		var rid id.RoomID
-		if roomID != nil {
-			rid = roomID()
-		}
-		return s.currentUser(rid)
-	}
+func (s *settingsState) aboutUserPill(cx *core.Scope, testID string, resolve func() aboutUser) core.Node {
 	leading := s.app.adwAvatar(
 		cx,
 		func() id.ContentURIString { return resolve().avatarMXC },
@@ -384,11 +370,7 @@ func (s *settingsState) aboutUserPill(cx *core.Scope, testID string, roomID func
 			if u.userID == "" {
 				return
 			}
-			var rid id.RoomID
-			if roomID != nil {
-				rid = roomID()
-			}
-			s.app.openUserDetails(cx, u.userID, rid)
+			s.app.openUserDetails(cx, u.userID, u.roomID)
 		},
 		TextFunc: func() string { return resolve().name },
 		Leading:  leading,
@@ -503,6 +485,9 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 		},
 	}
 
+	testerRoom := core.NewMemo(pageCx, s.internalTestersRoomID)
+	currentUser := core.NewMemo(pageCx, func() aboutUser { return s.currentUser(testerRoom.Get()) })
+	userPill := s.aboutUserPill(pageCx, "about-ack-user-pill", currentUser.Get)
 	acknowledgments := core.View{
 		TestID: "about-acknowledgments",
 		Style: core.Style{
@@ -535,18 +520,14 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 					telegramSlot, sableSlot, fractalSlot, elementSlot,
 				)
 			}),
-			func() core.Node {
-				const tok = "\x00p1\x00"
-				roomID, internalTester := s.internalTestersRoomID()
-				pill := s.aboutUserPill(pageCx, "about-ack-user-pill", func() id.RoomID { return roomID })
-				templated := locales.SettingsAboutAckUser(pageCx, tok)
-				if internalTester {
-					templated = locales.SettingsAboutAckInternalTester(pageCx, tok)
+			ackParagraph("about-ack-user", func() []core.Span {
+				user := currentUser.Get()
+				templated := locales.SettingsAboutAckUser(pageCx, tok1)
+				if user.roomID != "" {
+					templated = locales.SettingsAboutAckInternalTester(pageCx, tok1)
 				}
-				slot := pillSlot{Token: tok, Text: s.currentUser(roomID).name, Pill: pill}
-				spans := spliceTemplateSpans(templated, slot)
-				return ackParagraph("about-ack-user", func() []core.Span { return spans })
-			}(),
+				return spliceTemplateSpans(templated, pillSlot{Token: tok1, Text: user.name, Pill: userPill})
+			}),
 			core.Text{
 				TestID:      "about-ack-thanks",
 				ContentFunc: func() string { return locales.SettingsAboutAckThanks(pageCx) },

@@ -29,8 +29,9 @@ import (
 // SetProxySecrets binds the protected secret store used for proxy credentials.
 func (a *App) SetProxySecrets(store secretstore.Store) { a.proxySecrets = store }
 
+func accountHomeserverURL(st *state.Store) string { return st.Account.HomeserverURL }
+
 func (a *App) effectiveProxyRoute() netproxy.EffectiveRoute {
-	a.observeAccountState()
 	if a.proxyRouteRev != nil {
 		_ = a.proxyRouteRev.Get()
 	}
@@ -38,15 +39,10 @@ func (a *App) effectiveProxyRoute() netproxy.EffectiveRoute {
 		_ = a.proxyPrefs.Get()
 	}
 	if a.matrix != nil {
+		a.observeAccountState()
 		return a.matrix.EffectiveProxyRoute()
 	}
-	var target string
-	if a.store != nil {
-		a.store.WithRLock(func(st *state.Store) {
-			target = st.Account.HomeserverURL
-		})
-	}
-	return netproxy.Default().EffectiveRoute(target)
+	return netproxy.Default().EffectiveRoute(readAccount(a, accountHomeserverURL))
 }
 
 func (a *App) proxySecretStore() secretstore.Store {
@@ -67,10 +63,8 @@ func (a *App) openLoginProxy(target string) {
 
 func (a *App) proxyTestTargetURL(explicit string) string {
 	raw := strings.TrimSpace(explicit)
-	if raw == "" && a.store != nil {
-		a.store.WithRLock(func(st *state.Store) {
-			raw = strings.TrimSpace(st.Account.HomeserverURL)
-		})
+	if raw == "" {
+		raw = strings.TrimSpace(readAccount(a, accountHomeserverURL))
 	}
 	if raw == "" {
 		return "https://matrix.org/_matrix/client/versions"

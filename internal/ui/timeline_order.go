@@ -28,7 +28,6 @@ func (a *App) timelineOrderBanner(cx *core.Scope) core.Node {
 	reloading := newKeyedValues[accountRoomKey, bool](cx)
 
 	isOutOfOrder := func() bool {
-		a.observeActiveTimeline()
 		rid := a.selectedRoom.Get()
 		if rid == "" || a.isSelectedRoomPreview() {
 			return false
@@ -36,27 +35,18 @@ func (a *App) timelineOrderBanner(cx *core.Scope) core.Node {
 		if a.dismissedTimelineOrder.Get(a.roomOpKey(rid)) {
 			return false
 		}
-		var (
-			rev     uint64
-			focused bool
-			out     bool
-		)
-		a.store.WithRLock(func(st *state.Store) {
-			focused = st.FocusedTimelines[rid] != nil
-			if focused {
-				return
+		return readActiveTimeline(a, func(st *state.Store) bool {
+			if st.FocusedTimelines[rid] != nil {
+				return false
 			}
-			rev = st.TimelineRev[rid]
-			if rid == cachedRoom && rev == cachedRev {
-				out = cachedOut
-				return
+			rev := st.TimelineRev[rid]
+			if rid != cachedRoom || rev != cachedRev {
+				cachedOut = state.HasOutOfOrderTimeline(st.Timelines[rid])
+				cachedRoom = rid
+				cachedRev = rev
 			}
-			out = state.HasOutOfOrderTimeline(st.Timelines[rid])
-			cachedRoom = rid
-			cachedRev = rev
-			cachedOut = out
+			return cachedOut
 		})
-		return !focused && out
 	}
 
 	reloadCurrent := func() {

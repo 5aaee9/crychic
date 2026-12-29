@@ -63,10 +63,10 @@ func botCommandInsert(cmd roomstate.BotCommand, shared bool) string {
 // the bot's avatar and name so a bot cannot pass its command off as a
 // built-in one or another bot's.
 func (a *App) botCommandSuggestItems(roomID id.RoomID, q string) (prefix, other []composerSuggestItem) {
-	a.observeMembers()
 	a.observeService()
 	cmds := a.botCommands(roomID)
 	if len(cmds) == 0 {
+		a.observeMembers()
 		return nil, nil
 	}
 	offers := make(map[string]int, len(cmds))
@@ -76,7 +76,7 @@ func (a *App) botCommandSuggestItems(roomID id.RoomID, q string) (prefix, other 
 		}
 	}
 	bots := make(map[id.UserID]state.Member)
-	a.store.WithRLock(func(st *state.Store) {
+	withMembersStore(a, func(st *state.Store) {
 		for _, m := range st.Members[roomID] {
 			bots[m.UserID] = m
 		}

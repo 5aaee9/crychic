@@ -438,16 +438,10 @@ func (a *App) liveTranscriber() transcription.LiveTranscriber {
 }
 
 func (a *App) voiceRoomTitle(roomID id.RoomID) string {
-	if a == nil || a.store == nil || roomID == "" {
+	if a == nil || roomID == "" {
 		return ""
 	}
-	var name string
-	a.store.WithRLock(func(st *state.Store) {
-		if r := st.Rooms[roomID]; r != nil {
-			name = strings.TrimSpace(r.Name)
-		}
-	})
-	return name
+	return readRoom(a, roomID, func(r *state.Room) string { return strings.TrimSpace(r.Name) })
 }
 
 // startVoice asks for the microphone and starts recording a voice message

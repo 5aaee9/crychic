@@ -15,21 +15,13 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
-	"crychic/internal/state"
 
 	"crychic/internal/theme"
 )
 
 // ownHomeserver returns the signed-in account's homeserver name, or "".
 func (a *App) ownHomeserver() string {
-	if a.store == nil {
-		return ""
-	}
-	var server string
-	a.store.WithRLock(func(st *state.Store) {
-		server = st.Account.UserID.Homeserver()
-	})
-	return server
+	return a.ownUserID().Homeserver()
 }
 
 // buildRoomAlias resolves a localpart (or pasted alias) against ownServer.

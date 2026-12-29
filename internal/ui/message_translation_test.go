@@ -217,6 +217,35 @@ func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
 	}
 }
 
+func TestRoomTranslationStaysClearedAfterProfileChange(t *testing.T) {
+	app, ui, translator, message := newTranslationTestApp(t)
+	app.startRoomTranslation(message.RoomID)
+	ui.Settle()
+	translator.nextCall(t)
+	translator.results <- "Bonjour"
+	settleTranslation(t, ui, "text:Bonjour")
+
+	app.clearTranslationCache()
+	ui.Settle()
+	app.store.WithDomainLock(state.DomainAccount, func(st *state.Store) { st.Account.DisplayName = "Bob" })
+	app.NotifyStateChanged()
+	ui.Settle()
+	if current := app.translationFor(message).GetUntracked(); current.Version != 0 {
+		t.Fatalf("profile change restarted translation: %+v", current)
+	}
+
+	edited := *message
+	edited.Body = "Updated message"
+	app.store.WithRoomLock(message.RoomID, state.DomainTimeline, func(st *state.Store) {
+		st.UpsertMessageLocked(message.RoomID, &edited)
+	})
+	app.NotifyStateChanged()
+	ui.Settle()
+	if call := translator.nextCall(t); call.request.Segments[0].Text != edited.Body {
+		t.Fatalf("translation after edit = %+v", call.request)
+	}
+}
+
 func TestMessageTranslationEditInvalidatesLateResult(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		app, ui, translator, message := newTranslationTestApp(t)

@@ -21,20 +21,16 @@ func (a *App) leftActorLabel(lr state.LeftRoom) string {
 	if lr.Sender == "" {
 		return ""
 	}
-	if a.store != nil {
-		a.observeMembers()
-		var name string
-		a.store.WithRLock(func(st *state.Store) {
-			for _, mem := range st.Members[lr.ID] {
-				if mem.UserID == lr.Sender && mem.DisplayName != "" {
-					name = mem.DisplayName
-					return
-				}
+	name := readMembers(a, func(st *state.Store) string {
+		for _, mem := range st.Members[lr.ID] {
+			if mem.UserID == lr.Sender && mem.DisplayName != "" {
+				return mem.DisplayName
 			}
-		})
-		if name != "" {
-			return name
 		}
+		return ""
+	})
+	if name != "" {
+		return name
 	}
 	return string(lr.Sender)
 }
@@ -43,8 +39,7 @@ func (a *App) leftRoomWasKicked(lr state.LeftRoom) bool {
 	if lr.Membership != event.MembershipLeave || lr.Sender == "" {
 		return false
 	}
-	a.observeAccountState()
-	selfID := a.selfUserID()
+	selfID := a.ownUserID()
 	return selfID != "" && lr.Sender != selfID
 }
 

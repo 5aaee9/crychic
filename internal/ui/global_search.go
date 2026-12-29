@@ -179,7 +179,7 @@ func (a *App) openRoomMessageSearch(roomID id.RoomID) {
 	}
 	var blocks []paletteBlock
 	if roomID != "" {
-		a.store.WithRLock(func(st *state.Store) {
+		withRoomListStore(a, func(st *state.Store) {
 			if r := st.Rooms[roomID]; r != nil {
 				blocks = []paletteBlock{paletteBlockFromRoom(*r)}
 			} else if lr := st.LeftRooms[roomID]; lr != nil {
@@ -452,11 +452,10 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 		p := plan.Get()
 		var in paletteInput
 		if p.rooms || p.members {
-			a.observeRoomList()
 			a.observeMembers()
 			a.observeAccountState()
 			sc := scope.Get()
-			a.store.WithRLock(func(st *state.Store) { p.collectLocal(st, sc, &in) })
+			withRoomListStore(a, func(st *state.Store) { p.collectLocal(st, sc, &in) })
 		}
 		return in
 	}, nil)

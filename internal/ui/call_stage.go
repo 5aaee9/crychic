@@ -267,18 +267,18 @@ func computeCallGrid(count int, width, height core.Points, hasVideo bool) (cols 
 }
 
 func (a *App) activeRoomCallTiles(roomID id.RoomID) []callTile {
-	rc := a.roomCall(roomID)
-	st := a.activeCall.Get()
+	a.observeAccountState()
+	var rc state.RoomCall
 	var selfUser id.UserID
 	var selfName string
 	var selfAvatar id.ContentURIString
-	if a.store != nil {
-		a.store.WithRLock(func(s *state.Store) {
-			selfUser = s.Account.UserID
-			selfName = s.Account.DisplayName
-			selfAvatar = s.Account.AvatarMXC
-		})
-	}
+	withCallsStore(a, func(s *state.Store) {
+		rc = s.Calls[roomID]
+		selfUser = s.Account.UserID
+		selfName = s.Account.DisplayName
+		selfAvatar = s.Account.AvatarMXC
+	})
+	st := a.activeCall.Get()
 	return buildCallTiles(rc, st, selfUser, selfName, selfAvatar)
 }
 

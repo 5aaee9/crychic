@@ -193,12 +193,7 @@ func (a *App) audioPrefs() rtc.AudioPrefs {
 
 // roomCall is the call state of roomID on the active account.
 func (a *App) roomCall(roomID id.RoomID) state.RoomCall {
-	a.observeCalls()
-	var c state.RoomCall
-	if a.store != nil {
-		a.store.WithRLock(func(st *state.Store) { c = st.Calls[roomID] })
-	}
-	return c
+	return readCalls(a, func(st *state.Store) state.RoomCall { return st.Calls[roomID] })
 }
 
 // inCallHere reports whether this device is in roomID's call on the active account.
@@ -334,14 +329,7 @@ func (a *App) resetCallStageHeight() {
 }
 
 func (a *App) roomName(roomID id.RoomID) string {
-	var name string
-	if a.store != nil {
-		a.store.WithRLock(func(st *state.Store) {
-			if r := st.Rooms[roomID]; r != nil {
-				name = r.Name
-			}
-		})
-	}
+	name := readRoom(a, roomID, func(r *state.Room) string { return r.Name })
 	if name == "" {
 		return string(roomID)
 	}

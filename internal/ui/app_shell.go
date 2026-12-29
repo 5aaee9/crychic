@@ -27,16 +27,19 @@ type windowWidth interface {
 
 const appTitle = "Crychic"
 
+func loggedInAndVerified(st *state.Store) bool {
+	return st.Account.LoggedIn && st.Account.Verified
+}
+
 // windowTitle names the app, followed by the room the window shows if any.
 func (a *App) windowTitle() string {
 	roomID := a.selectedRoom.Get()
 	if a.isSinglePane() && a.activePane.Get() != paneChat {
 		return appTitle
 	}
-	a.observeAccountState()
 	title := appTitle
-	a.store.WithRLock(func(st *state.Store) {
-		if !st.Account.LoggedIn || !st.Account.Verified {
+	withAccountStore(a, func(st *state.Store) {
+		if !loggedInAndVerified(st) {
 			return
 		}
 		a.observeInvites()
@@ -152,12 +155,12 @@ func (a *App) isSelectedRoomLeft() bool {
 }
 
 func (a *App) leftRoomCopy(roomID id.RoomID) (state.LeftRoom, bool) {
-	if roomID == "" || a.store == nil {
+	if roomID == "" {
 		return state.LeftRoom{}, false
 	}
 	var out state.LeftRoom
 	var ok bool
-	a.store.WithRLock(func(st *state.Store) {
+	withInvitesStore(a, func(st *state.Store) {
 		if lr := st.LeftRooms[roomID]; lr != nil {
 			out = *lr
 			ok = true
@@ -560,11 +563,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 		if a.addingAccount != nil && a.addingAccount.GetUntracked() {
 			return
 		}
-		var loggedIn bool
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) { loggedIn = st.Account.LoggedIn && st.Account.Verified })
-		}
-		if !loggedIn {
+		if !readAccount(a, loggedInAndVerified) {
 			a.deselectRoom()
 			a.selectedInvite.Set("")
 		}

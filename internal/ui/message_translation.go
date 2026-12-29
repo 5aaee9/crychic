@@ -113,23 +113,15 @@ func (a *App) clearTranslationCache() {
 }
 
 func (a *App) bindTranslationAccount(cx *core.Scope) {
-	var account string
+	var account id.UserID
 	cx.Effect(func() {
-		a.observeAccountState()
 		// Multi-account mode switches per-account cache DBs in bindSession and
 		// removes cache dirs only on logout, so switching accounts must never
 		// wipe another account's persisted translations.
 		if a.accounts != nil {
 			return
 		}
-		var next string
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) {
-				if st.Account.LoggedIn {
-					next = string(st.Account.UserID)
-				}
-			})
-		}
+		next := readAccount(a, loggedInUserIDLocked)
 		if account != "" && account != next {
 			a.clearTranslationCache()
 			if a.translator != nil {
@@ -243,14 +235,7 @@ func (a *App) translationTarget(cx *core.Scope) translation.Language {
 }
 
 func (a *App) isOwnMessage(message *state.Message) bool {
-	if message == nil || message.Sender == "" || a.store == nil {
-		return false
-	}
-	var own id.UserID
-	a.store.WithRLock(func(st *state.Store) {
-		own = st.Account.UserID
-	})
-	return own != "" && message.Sender == own
+	return message != nil && message.Sender != "" && message.Sender == a.selfUserID()
 }
 
 func (a *App) roomTranslationPrefs(roomID id.RoomID) config.RoomTranslationPrefs {
@@ -551,7 +536,8 @@ func (a *App) bindRowTranslation(cx *core.Scope, msgAt func() *state.Message) fu
 		mountedRef = translationMessageRef(message)
 		signal := a.translations[mountedRef]
 		eligible := translatableMessage(message) && message.RoomID != ""
-		auto := eligible && a.isRoomTranslationActive(message.RoomID) && !a.isOwnMessage(message)
+		auto := eligible && a.isRoomTranslationActive(message.RoomID) &&
+			!core.Untracked(cx, func() bool { return a.isOwnMessage(message) })
 		if signal == nil && !auto {
 			if eligible && a.translationPrefs != nil && a.translationPrefs.Get().Enabled {
 				_ = a.translationAdded.Get()

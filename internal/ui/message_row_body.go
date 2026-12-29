@@ -496,15 +496,18 @@ func (a *App) messageBadges(cx *core.Scope, row *messageRowContent, inBody bool)
 	sharedKeyBadge := func(cx *core.Scope) core.Node {
 		return trustBadge(lucide.Lock(), func() string {
 			if m := msgAt(); m != nil {
-				name := string(m.KeySharedBy)
-				a.store.WithRLock(func(st *state.Store) {
+				displayName := readMembers(a, func(st *state.Store) string {
 					for _, member := range st.Members[m.RoomID] {
 						if member.UserID == m.KeySharedBy && member.DisplayName != "" {
-							name = locales.UserNameWithID(cx, state.NameBesideUserID(member.DisplayName, member.UserID), name)
-							break
+							return member.DisplayName
 						}
 					}
+					return ""
 				})
+				name := string(m.KeySharedBy)
+				if displayName != "" {
+					name = locales.UserNameWithID(cx, state.NameBesideUserID(displayName, m.KeySharedBy), name)
+				}
 				return locales.MsgKeysSharedBy(cx, name)
 			}
 			return ""
@@ -594,15 +597,9 @@ func (a *App) messageFailureBar(msgAt func() *state.Message) core.Node {
 		},
 		Then: func(cx *core.Scope) core.Node {
 			unverifiedDevice := func() bool {
-				a.observeAccountState()
-				if a.store == nil {
-					return false
-				}
-				var unverified bool
-				a.store.WithRLock(func(st *state.Store) {
-					unverified = accountEncryptionTrust(st.Account) != accountTrustOK
+				return readAccount(a, func(st *state.Store) bool {
+					return accountEncryptionTrust(st.Account) != accountTrustOK
 				})
-				return unverified
 			}
 			failedSend := func() bool {
 				m := msgAt()

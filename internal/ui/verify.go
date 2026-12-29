@@ -22,7 +22,9 @@ import (
 
 // verificationMemo tracks the active store's interactive verification.
 func (a *App) verificationMemo(cx *core.Scope) *core.Memo[state.Verification] {
-	return a.verificationMemoFor(cx, func() *state.Store { return a.store })
+	return core.NewMemoFunc(cx, func() state.Verification {
+		return readAccount(a, func(st *state.Store) state.Verification { return st.Verification })
+	}, state.Verification.Equal)
 }
 
 func (a *App) verificationMemoFor(cx *core.Scope, storeFn func() *state.Store) *core.Memo[state.Verification] {

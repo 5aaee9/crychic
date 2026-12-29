@@ -46,40 +46,17 @@ func (a *App) openLeaveRoom(initial id.RoomID) {
 			if rule == event.JoinRuleInvite || rule == event.JoinRulePrivate {
 				return true
 			}
-			if rule != "" || a.store == nil {
-				return false
-			}
-			var dm bool
-			a.store.WithRLock(func(st *state.Store) {
-				dm = st.Rooms[rid] != nil && st.Rooms[rid].IsDirect()
-			})
-			return dm
+			return rule == "" && readRoom(a, rid, (*state.Room).IsDirect)
 		}
 		autoForget := func() bool {
 			a.observeService()
 			return a.serverCapabilities().ForgetForcedUponLeave
 		}
 		isSpace := func() bool {
-			var space bool
-			if a.store != nil {
-				a.store.WithRLock(func(st *state.Store) { space = st.Rooms[ctl.Target()] != nil && st.Rooms[ctl.Target()].IsSpace })
-			}
-			return space
+			return readRoom(a, ctl.Target(), func(r *state.Room) bool { return r.IsSpace })
 		}
 		roomName := func() string {
-			rid := ctl.Target()
-			var name string
-			if a.store != nil {
-				a.store.WithRLock(func(st *state.Store) {
-					if r := st.Rooms[rid]; r != nil && r.Name != "" {
-						name = r.Name
-					}
-				})
-			}
-			if name == "" {
-				return string(rid)
-			}
-			return name
+			return a.roomName(ctl.Target())
 		}
 
 		return actionPopupSpec{
