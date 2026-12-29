@@ -84,8 +84,8 @@ func TestMultiMessageSelectionToolbarAndCopy(t *testing.T) {
 	}
 	app.Find("id:message-selection-bar")
 	app.Find("text:2 selected")
-	app.Find("id:message-selection-bar >> text:Generate")
-	app.Find("id:message-selection-bar >> text:Copy")
+	app.Find("id:message-selection-bar >> label:Generate Image")
+	app.Find("id:message-selection-bar >> label:Copy")
 	if app.Exists("id:message-selection-bar >> label:Delete") {
 		t.Fatal("expected Delete button hidden when non-deletable messages are selected")
 	}
@@ -140,7 +140,7 @@ func TestMultiMessageSelectionToolbarAndCopy(t *testing.T) {
 	app.Find("id:message-selection-bar >> label:Delete")
 
 	// Close button (X) exits selection mode.
-	app.Press("id:message-selection-bar >> label:Close")
+	app.Press("id:message-selection-header >> label:Cancel Selection")
 	app.Advance(0)
 	if a.hasSelectedMessages() {
 		t.Fatal("expected Close button to exit selection mode")
@@ -409,44 +409,126 @@ func TestMessageSelectionPressTogglesWhileTimelineScrollsItself(t *testing.T) {
 	}
 }
 
-func TestMobileSelectionBarShowsCountOnly(t *testing.T) {
-	rid := id.RoomID("!mobilesel:example.org")
+func newSelectionBarTestApp(t *testing.T, scale int, fontScale float32) (*App, *nsgotest.App) {
+	t.Helper()
+	resetUIScale(t)
+	const rid = id.RoomID("!selection:example.org")
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
 		s.Account.LoggedIn = true
 		s.Account.Verified = true
-		s.Account.UserID = "@me:example.org"
-		s.Rooms[rid] = &state.Room{ID: rid, Name: "MobileSelect"}
+		s.Account.UserID = "@alice:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Selection"}
 		s.UpsertMessageLocked(rid, &state.Message{
-			EventID:    "$m1",
-			RoomID:     rid,
-			Sender:     "@alice:example.org",
-			SenderName: "Alice",
-			MsgType:    "m.text",
-			Body:       "First",
+			EventID: "$img", RoomID: rid, Sender: s.Account.UserID, SenderName: "Alice",
+			MsgType: "m.image", Body: "photo.png", MediaMXC: "mxc://example.org/photo",
 		})
 		s.UpsertMessageLocked(rid, &state.Message{
-			EventID:    "$m2",
-			RoomID:     rid,
-			Sender:     "@bob:example.org",
-			SenderName: "Bob",
-			MsgType:    "m.text",
-			Body:       "Second",
+			EventID: "$text", RoomID: rid, Sender: s.Account.UserID, SenderName: "Alice",
+			MsgType: "m.text", Body: "Second",
 		})
 	})
-
-	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	prefs := config.DefaultPreferences()
+	prefs.InterfaceScale = scale
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 780))
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(320, 780), nsgotest.Environment(core.Environment{Locale: "en-US", FontScale: fontScale}))
 	app.Advance(0)
 	a.activePane.Set(paneChat)
-	a.startMessageSelection(nil, "$m1")
-	a.toggleMessageSelection("$m2")
-	app.Advance(0)
+	app.Settle()
+	return a, app
+}
 
-	app.Find("id:message-selection-bar >> text:2")
-	if app.Exists("id:message-selection-bar >> text:2 selected") {
-		t.Fatal("expected mobile selection bar to show only the number, not '2 selected'")
+func TestSelectionActionsFitChatPane(t *testing.T) {
+	a, app := newSelectionBarTestApp(t, 100, 1)
+	app.Find("label:Back to rooms")
+	a.startMessageSelection(nil, "$img")
+	app.Settle()
+	app.Find("id:message-selection-header >> text:1 selected")
+	if app.Exists("label:Back to rooms") || app.Exists("label:Room details") {
+		t.Fatal("room header is still visible during selection")
+	}
+	for _, width := range []core.Points{320, 360, 390, 412, 440, 480, 720, 960} {
+		app.Resize(width, 780)
+		app.Settle()
+		bar := app.Find("id:message-selection-bar").Bounds()
+		right := bar.Origin.X + bar.Size.Width
+		if right > width || (width == 720 && bar.Size.Width >= width) {
+			t.Fatalf("width %v: unexpected chat pane bounds %+v", width, bar)
+		}
+		prev := bar.Origin.X
+		for _, label := range []string{"Copy", "Forward", "Generate Image", "Delete"} {
+			button := app.Find("id:message-selection-bar >> label:" + label).Bounds()
+			if button.Origin.X < prev || button.Origin.X+button.Size.Width > right || button.Size.Width < uiPt(44) || button.Size.Height < uiPt(44) {
+				t.Fatalf("width %v: %s bounds %+v, previous right %v, bar %+v", width, label, button, prev, bar)
+			}
+			prev = button.Origin.X + button.Size.Width
+		}
+	}
+	a.toggleMessageSelection("$text")
+	app.Settle()
+	app.Find("id:message-selection-header >> text:2 selected")
+	app.Press("id:message-selection-bar >> label:Copy")
+	app.Settle()
+	if a.hasSelectedMessages() || !strings.Contains(app.Clipboard, "Second") {
+		t.Fatalf("copy did not finish selection: clipboard %q", app.Clipboard)
+	}
+	app.Find("label:Room details")
+}
+
+func TestSelectionOverflowAtLargeScale(t *testing.T) {
+	a, app := newSelectionBarTestApp(t, 150, 1)
+	a.startMessageSelection(nil, "$img")
+	app.Settle()
+	const more = "id:message-selection-more"
+	bar := app.Find("id:message-selection-bar").Bounds()
+	copyButton := app.Find("id:message-selection-bar >> label:Copy").Bounds()
+	menu := app.Find(more).Bounds()
+	if menu.Origin.X < copyButton.Origin.X+copyButton.Size.Width || menu.Origin.X+menu.Size.Width > bar.Origin.X+bar.Size.Width || menu.Size.Width < uiPt(44) {
+		t.Fatalf("copy %+v and overflow %+v must fit inside %+v", copyButton, menu, bar)
+	}
+	app.Press(more)
+	app.Settle()
+	app.Find("role:menu >> label:Forward")
+	app.Find("role:menu >> label:Generate Image")
+	app.Find("role:menu >> label:Delete")
+	app.Resize(480, 780)
+	app.Settle()
+	if app.Exists(more) || app.Exists("role:menu >> label:Delete") {
+		t.Fatal("overflow remained open after the actions fit")
+	}
+	app.Find("id:message-selection-bar >> label:Delete")
+	if got := app.Find("id:message-selection-bar").Bounds().Size.Height; got != bar.Size.Height {
+		t.Fatalf("bar height changed from %v to %v when actions unfolded", bar.Size.Height, got)
+	}
+	app.Resize(320, 780)
+	app.Settle()
+	app.Press(more)
+	app.Settle()
+	app.Press("role:menu >> label:Delete")
+	app.Settle()
+	if target := a.deleteTarget.Get(); target == nil || target.EventID != "$img" || a.hasSelectedMessages() {
+		t.Fatal("overflow Delete did not open confirmation for the selected image")
+	}
+}
+
+func TestSelectionDeleteProgressSurvivesOverflow(t *testing.T) {
+	a, app := newSelectionBarTestApp(t, 150, 2)
+	a.startMessageSelection(nil, "$img")
+	a.toggleMessageSelection("$text")
+	app.Settle()
+	a.batchDelete.Set(batchDeleteProgress{done: 1, total: 2})
+	app.Settle()
+	progress := app.Find("id:message-selection-header >> id:message-selection-delete-progress").Bounds()
+	bar := app.Find("id:message-selection-bar").Bounds()
+	if progress.Origin.X+progress.Size.Width > bar.Origin.X+bar.Size.Width {
+		t.Fatalf("delete progress %+v outside chat at double font size", progress)
+	}
+	app.Press("id:message-selection-more")
+	app.Settle()
+	app.Find("role:menu >> label:Generate Image")
+	if app.Exists("role:menu >> label:Delete") {
+		t.Fatal("Delete is still offered during batch deletion")
 	}
 }
 

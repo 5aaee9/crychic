@@ -166,16 +166,8 @@ func (act headerAction) labelIn(msgs locales.Messages) string {
 	}
 }
 
-// chatHeaderBar shows the room's identity, which opens Room Details, and
-// its toolbar.
 func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room, enter roomEnterMotion) core.Node {
 	width := core.NewSignal[core.Points](cx, 0)
-	name := func() string {
-		if r := currentRoom(); r.Name != "" {
-			return r.Name
-		}
-		return string(a.selectedRoom.Get())
-	}
 	return core.View{
 		OnLayout: func(b core.Bounds) { width.Set(b.Size.Width) },
 		StyleFunc: func() core.Style {
@@ -195,26 +187,44 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room, enter
 			}
 		},
 		Children: []core.Node{
-			core.View{
-				StyleFunc: func() core.Style {
-					gap := uiPt(headerTitleGap)
-					if a.isSinglePane() {
-						gap = uiPt(headerSinglePaneBackGap)
-					}
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: gap, Animated: enter.titleStyle()}
-				},
-				Children: []core.Node{
-					core.Show{
-						When: func() bool { return a.isSinglePane() && !a.verticalBar.holdsBack() },
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.ChatBackToRooms(cx) }, nil, func() { a.leaveChat() })
-						},
-					},
-					a.chatHeaderTitle(cx, currentRoom, name),
+			core.Show{
+				When: a.hasSelectedMessages,
+				Then: a.messageSelectionHeader,
+				Else: func(cx *core.Scope) core.Node {
+					return a.roomHeaderContents(cx, currentRoom, enter, width.Get)
 				},
 			},
-			a.chatHeaderActions(cx, width.Get),
 		},
+	}
+}
+
+func (a *App) roomHeaderContents(cx *core.Scope, currentRoom func() state.Room, enter roomEnterMotion, width func() core.Points) core.Node {
+	name := func() string {
+		if r := currentRoom(); r.Name != "" {
+			return r.Name
+		}
+		return string(a.selectedRoom.Get())
+	}
+	return core.Group{
+		core.View{
+			StyleFunc: func() core.Style {
+				gap := uiPt(headerTitleGap)
+				if a.isSinglePane() {
+					gap = uiPt(headerSinglePaneBackGap)
+				}
+				return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: gap, Animated: enter.titleStyle()}
+			},
+			Children: []core.Node{
+				core.Show{
+					When: func() bool { return a.isSinglePane() && !a.verticalBar.holdsBack() },
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.ChatBackToRooms(cx) }, nil, func() { a.leaveChat() })
+					},
+				},
+				a.chatHeaderTitle(cx, currentRoom, name),
+			},
+		},
+		a.chatHeaderActions(cx, width),
 	}
 }
 

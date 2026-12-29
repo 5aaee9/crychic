@@ -2440,7 +2440,6 @@ msgSelectCount:
   message: "{count, plural, one {# selected} other {# selected}}"
 msgSelectCopy: Copy
 msgSelectCopyConversation: Copy Conversation
-msgSelectExportImage: Generate
 msgSelectGenerateImage: Generate Image
 msgSelectCancel: Cancel Selection
 msgSelectExportFailed: Couldn't export image

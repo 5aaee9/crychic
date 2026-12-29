@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -335,7 +334,7 @@ func (a *App) selectedMessagesChronological(roomID id.RoomID) []*state.Message {
 }
 
 func (a *App) canDeleteSelectedMessages() bool {
-	if a.store == nil || a.selectedMessageCount() == 0 {
+	if a.store == nil || a.selectedMessageCount() == 0 || a.batchDelete.Get().running() {
 		return false
 	}
 	msgs := a.selectedMessagesChronological(a.selectedRoom.Get())
@@ -434,91 +433,64 @@ func messageSelectedHoverBG(p theme.Roles) core.Color {
 	return p.Accent.Faded(0.19)
 }
 
-// messageSelectionBar replaces the chat composer with an accent-colored
-// action bar while one or more messages are selected.
+func (a *App) messageSelectionHeader(cx *core.Scope) core.Node {
+	return core.View{
+		TestID: "message-selection-header",
+		Style:  core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexGrow: 1, Gap: uiPt(headerTitleGap)},
+		Children: []core.Node{
+			a.adwIconButtonFunc(cx, lucide.X, func() string { return locales.MsgSelectCancel(cx) }, nil, a.clearMessageSelection),
+			core.Text{
+				ContentFunc:   func() string { return locales.MsgSelectCount(cx, a.selectedMessageCount()) },
+				MaxLines:      1,
+				EllipsizeMode: core.EllipsizeTail,
+				StyleFunc: func() core.Style {
+					return core.Style{FlexShrink: core.Shrink(1), FontSize: uiPt(headerTitleSize), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+				},
+			},
+			// Deletion can start in the overflow menu, which closes immediately.
+			core.Show{
+				When: func() bool { return a.batchDelete.Get().running() },
+				Then: func(*core.Scope) core.Node {
+					return core.View{
+						TestID: "message-selection-delete-progress",
+						Children: []core.Node{nsui.ProgressRing{
+							Value: func() float32 {
+								progress := a.batchDelete.Get()
+								return float32(progress.done) * 100 / float32(progress.total)
+							},
+							Size: uiPt(18), LineWidth: uiPt(2.2),
+							Tint: func() core.Color { return a.roles().Accent },
+						}},
+					}
+				},
+			},
+		},
+	}
+}
+
 func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 	cx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways}, a.clearMessageSelection)
 	cx.OnKeyWith("mod+c", core.KeyOptions{When: core.KeyAlways}, func() {
 		a.copySelectedConversation(cx)
 	})
 
-	barHover := func(p theme.Roles) core.Color {
-		if p.Accent.Dark() {
-			return core.RGBA(0xffffff, 0.18)
-		}
-		return core.RGBA(0x000000, 0.14)
+	const minActionWidth, gap = 60, 4
+	actions := []selectionAction{
+		{icon: lucide.Copy, label: locales.MsgSelectCopy, run: func() { a.copySelectedConversation(cx) }},
+		{icon: lucide.Forward, label: locales.MsgForward, run: a.forwardSelectedMessages, available: core.NewMemo(cx, a.canForwardSelectedMessages).Get},
+		{icon: lucide.Image, label: locales.MsgSelectGenerateImage, run: func() { a.startExportSelectedMessagesImage(cx) }},
+		{icon: lucide.Trash, label: locales.MsgDelete, run: func() { a.deleteSelectedMessages(cx) }, available: core.NewMemo(cx, a.canDeleteSelectedMessages).Get, destructive: true},
 	}
-
-	barIconButton := func(icon func() *core.SVG, label func() string, onPress func()) core.Node {
-		return core.View{
-			LabelFunc: label,
-			Tooltip:   a.tooltipFunc(label),
-			Role:      core.RoleButton,
-			OnPress:   func(core.PressEvent) { onPress() },
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					Width:          core.Pt(uiPt(32)),
-					Height:         core.Pt(uiPt(32)),
-					CornerRadius:   uiPt(8),
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: barHover(p)},
-				}
-			},
-			Children: []core.Node{
-				core.Icon{
-					SVG: icon(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(15), Color: a.roles().OnAccent}
-					},
-				},
-			},
+	slots := core.NewSignal(cx, 1)
+	buttons := core.Dynamic(func(cx *core.Scope) core.Node {
+		var available []selectionAction
+		for _, action := range actions {
+			if action.available == nil || action.available() {
+				available = append(available, action)
+			}
 		}
-	}
-
-	barActionButton := func(icon func() *core.SVG, label func() string, onPress func()) core.Node {
-		return core.View{
-			LabelFunc: label,
-			Role:      core.RoleButton,
-			OnPress:   func(core.PressEvent) { onPress() },
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				return core.Style{
-					Height:         core.Pt(uiPt(32)),
-					Padding:        edgesXY(uiPt(10), 0),
-					CornerRadius:   uiPt(8),
-					Direction:      core.Row,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Gap:            uiPt(6),
-					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: barHover(p)},
-				}
-			},
-			Children: []core.Node{
-				core.Icon{
-					SVG: icon(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(14), Color: a.roles().OnAccent}
-					},
-				},
-				core.Text{
-					ContentFunc: label,
-					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize:   uiPt(13.5),
-							FontWeight: core.FontWeightBold,
-							Color:      a.roles().OnAccent,
-						}
-					},
-				},
-			},
-		}
-	}
-
+		return a.selectionButtons(cx, available, slots.Get())
+	})
 	return core.View{
 		TestID: "message-selection-bar",
 		StyleFunc: func() core.Style {
@@ -530,93 +502,77 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			core.View{
+				OnLayout: func(bounds core.Bounds) {
+					capacity := int((bounds.Size.Width + uiPt(gap)) / uiPt(minActionWidth+gap))
+					slots.Set(min(len(actions), max(1, capacity)))
+				},
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Height:         core.Pt(uiPt(46)),
-						CornerRadius:   uiPt(12),
-						Background:     a.roles().Accent,
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifySpaceBetween,
-						Padding:        edgesXY(uiPt(8), 0),
-						Gap:            uiPt(8),
+						Height: core.Pt(uiPt(46)), Direction: core.Row, Gap: uiPt(gap),
+						AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+						Borders: core.Edges{Top: 1}, BorderColor: a.roles().Hairline,
 					}
 				},
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
-						Children: []core.Node{
-							barIconButton(lucide.X, func() string { return locales.CommonClose(cx) }, a.clearMessageSelection),
-							core.Text{
-								ContentFunc: func() string {
-									n := a.selectedMessageCount()
-									if a.isMobileLayout() {
-										return strconv.Itoa(n)
-									}
-									return locales.MsgSelectCount(cx, n)
-								},
-								MaxLines: 1,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontSize:   uiPt(13.5),
-										FontWeight: core.FontWeightSemibold,
-										Color:      a.roles().OnAccent,
-									}
-								},
-							},
-						},
-					},
-					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
-						Children: []core.Node{
-							core.Show{
-								When: a.canDeleteSelectedMessages,
-								Then: func(delCx *core.Scope) core.Node {
-									return core.Show{
-										When: func() bool { return a.batchDelete.Get().running() },
-										Then: func(*core.Scope) core.Node {
-											return core.View{
-												TestID: "message-selection-delete-progress",
-												Style:  core.Style{Width: core.Pt(uiPt(32)), Height: core.Pt(uiPt(32)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-												Children: []core.Node{
-													nsui.ProgressRing{
-														Value: func() float32 {
-															p := a.batchDelete.Get()
-															return float32(p.done) * 100 / float32(p.total)
-														},
-														Size:      uiPt(18),
-														LineWidth: uiPt(2.2),
-														Tint:      func() core.Color { return a.roles().OnAccent },
-													},
-												},
-											}
-										},
-										Else: func(*core.Scope) core.Node {
-											return barIconButton(lucide.Trash, func() string { return locales.MsgDelete(delCx) }, func() {
-												a.deleteSelectedMessages(delCx)
-											})
-										},
-									}
-								},
-							},
-							barActionButton(lucide.Image, func() string { return locales.MsgSelectExportImage(cx) }, func() {
-								a.startExportSelectedMessagesImage(cx)
-							}),
-							core.Show{
-								When: a.canForwardSelectedMessages,
-								Then: func(fwdCx *core.Scope) core.Node {
-									return barActionButton(lucide.Forward, func() string { return locales.MsgForward(fwdCx) }, a.forwardSelectedMessages)
-								},
-							},
-							barActionButton(lucide.Copy, func() string { return locales.MsgSelectCopy(cx) }, func() {
-								a.copySelectedConversation(cx)
-							}),
-						},
-					},
-				},
+				Children: []core.Node{buttons},
 			},
 		},
 	}
+}
+
+type selectionAction struct {
+	icon        func() *core.SVG
+	label       func(*core.Scope) string
+	run         func()
+	available   func() bool
+	destructive bool
+}
+
+func (a *App) selectionButtons(cx *core.Scope, actions []selectionAction, slots int) core.Node {
+	style := func() core.Style {
+		p := a.roles()
+		return core.Style{
+			FlexGrow: 1, FlexBasis: core.Pt(0), MaxWidth: core.Pt(uiPt(88)), Height: core.Pt(uiPt(44)),
+			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+			CornerRadius: uiPt(8), Cursor: core.CursorPointer,
+			Hover: &core.Style{Background: p.Hover}, Active: &core.Style{Background: p.Active},
+		}
+	}
+	icon := func(svg func() *core.SVG) core.Node {
+		return core.Icon{SVG: svg(), StyleFunc: func() core.Style {
+			return core.Style{FontSize: uiPt(18), Color: a.roles().Text}
+		}}
+	}
+	shown := len(actions)
+	if shown > slots {
+		shown = slots - 1
+	}
+	var buttons core.Group
+	for _, action := range actions[:shown] {
+		label := func() string { return action.label(cx) }
+		buttons = append(buttons, core.View{
+			Role: core.RoleButton, LabelFunc: label, Tooltip: a.tooltipFunc(label),
+			OnPress: func(core.PressEvent) { action.run() }, StyleFunc: style,
+			Children: []core.Node{icon(action.icon)},
+		})
+	}
+	if shown < len(actions) {
+		var items []core.Node
+		for _, action := range actions[shown:] {
+			item := a.adwContextMenuItemFunc
+			if action.destructive {
+				item = a.adwContextMenuDestructiveItemFunc
+			}
+			items = append(items, item(action.icon, func() string { return action.label(cx) }, action.run))
+		}
+		label := func() string { return locales.ChatMoreActions(cx) }
+		menu := a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "message-selection-more", icon(lucide.EllipsisVertical), items...)
+		menu.StyleFunc = style
+		menu.Tooltip = a.tooltipFunc(label)
+		menu.Placement = core.PlaceTop
+		menu.StartingStyle = menuEnterStyle(motionFromBelow)
+		buttons = append(buttons, menu)
+	}
+	return buttons
 }
 
 const (

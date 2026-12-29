@@ -2170,7 +2170,6 @@ msgSelect: 選択
 msgSelectCount: "{count, plural, other {# 件選択中}}"
 msgSelectCopy: コピー
 msgSelectCopyConversation: 会話をコピー
-msgSelectExportImage: 生成
 msgSelectGenerateImage: 画像を生成
 msgSelectCancel: 選択をキャンセル
 msgSelectExportFailed: 画像をエクスポートできませんでした
