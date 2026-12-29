@@ -6,7 +6,6 @@ package ui
 import (
 	"slices"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -456,67 +455,45 @@ func (a *App) userDeckPanel(cx *core.Scope, _ *core.Ref) core.Node {
 		return last
 	})
 	return core.Show{
-		// A dock animates the whole window with the keyboard even while closed,
-		// so there is none beside a conversation.
 		When: func() bool { return a.usesUserDeck() && a.activePane.Get() == paneRooms },
 		Then: func(cx *core.Scope) core.Node {
-			return core.Group{
-				core.Dynamic(func(cx *core.Scope) core.Node {
-					return a.userDeckSheet(cx, uiPt(userDeckHeight)+cx.Env().SafeArea().Bottom, shown.Get)
-				}),
-				// The closed dock still reserves the keyboard's height. Give it
-				// back, so the keyboard covers userBar instead of raising it.
-				core.View{StyleFunc: func() core.Style {
-					if a.isUserDeckOpen() {
-						return core.Style{}
-					}
-					return core.Style{FlexShrink: core.NoShrink, Margin: core.Edges{Top: -cx.Env().KeyboardHeight()}}
-				}},
+			return dockedSheet{
+				TestID:       "user-deck-panel",
+				Open:         a.isUserDeckOpen,
+				OnClose:      func() { a.closeUserDeck() },
+				PeekHeight:   func() core.Points { return uiPt(userDeckHeight) + cx.Env().SafeArea().Bottom },
+				CloseOnSwipe: true,
+				CloseHold:    motionPane,
+				Style: core.Style{
+					Direction:   core.Column,
+					Overflow:    core.Hidden,
+					Background:  theme.ColorRail,
+					Borders:     core.Edges{Top: 1},
+					BorderColor: theme.ColorHairline,
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{PaddingEnv: core.EnvEdges{Left: core.EnvSafeArea, Right: a.leftPaneRight(), Bottom: core.EnvSafeArea}}
+				},
+				Children: []core.Node{core.Dynamic(func(deckCx *core.Scope) core.Node {
+					mode := shown.Get()
+					return core.Untracked(deckCx, func() core.Node {
+						switch mode {
+						case userDeckConn:
+							return a.userDeckConnBody(deckCx)
+						case userDeckTransfers:
+							return a.userDeckTransfersBody(deckCx)
+						default:
+							return core.Scroll{
+								Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+								Children: []core.Node{
+									a.accountHubContent(deckCx, func() { a.closeUserDeck() }, true),
+								},
+							}
+						}
+					})
+				})},
 			}
 		},
-	}
-}
-
-func (a *App) userDeckSheet(cx *core.Scope, height core.Points, mode func() userDeckMode) core.Node {
-	return base.DockedSheet{
-		TestID: "user-deck-panel",
-		Open:   a.isUserDeckOpen,
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				a.closeUserDeck()
-			}
-		},
-		CloseOnSwipe: true,
-		Mode:         base.DockedSheetPush,
-		Detents:      []base.SheetDetent{base.DetentHeight(height)},
-		Style: core.Style{
-			Direction:   core.Column,
-			Overflow:    core.Hidden,
-			Background:  theme.ColorRail,
-			Borders:     core.Edges{Top: 1},
-			BorderColor: theme.ColorHairline,
-		},
-		StyleFunc: func() core.Style {
-			return core.Style{PaddingEnv: core.EnvEdges{Left: core.EnvSafeArea, Right: a.leftPaneRight(), Bottom: core.EnvSafeArea}}
-		},
-		Children: []core.Node{core.Dynamic(func(deckCx *core.Scope) core.Node {
-			shown := mode()
-			return core.Untracked(deckCx, func() core.Node {
-				switch shown {
-				case userDeckConn:
-					return a.userDeckConnBody(deckCx)
-				case userDeckTransfers:
-					return a.userDeckTransfersBody(deckCx)
-				default:
-					return core.Scroll{
-						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-						Children: []core.Node{
-							a.accountHubContent(deckCx, func() { a.closeUserDeck() }, true),
-						},
-					}
-				}
-			})
-		})},
 	}
 }
 

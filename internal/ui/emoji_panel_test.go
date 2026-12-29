@@ -428,7 +428,7 @@ func TestMobileEmojiPanelKeepsOtherKeyboardFloors(t *testing.T) {
 	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US", SafeArea: core.Edges{Top: 47, Bottom: 34}}
 	a, app := newEmojiPanelTestApp(t, env, 390, 844)
 	a.keyboardHeightPortrait = 336
-	app.Post(func() { a.rootCx.ReserveKeyboardFloor(80) })
+	app.Post(func() { reserveKeyboardFloor(a.rootCx, 80) })
 	app.Settle()
 
 	app.Press("id:composer-emoji-button")

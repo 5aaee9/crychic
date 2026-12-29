@@ -146,12 +146,22 @@ func newComposerScopeTestApp(t *testing.T) (a *App, app *nsgotest.App, other id.
 
 func TestComposerAnimationScopedToChatColumn(t *testing.T) {
 	a, app, _ := newComposerScopeTestApp(t)
+	spaceID := id.RoomID("!space:example.org")
+	a.store.WithLock(func(s *state.Store) {
+		s.Spaces = []state.Space{{ID: spaceID, Kind: state.SpaceMatrix, Name: "Work"}}
+	})
+	a.NotifyStateChanged()
+	app.Advance(time.Second)
+
 	composerH := app.Find("id:chat-composer").Frame.Size.Height
 	timelineH := app.Find("id:chat-timeline-scroll").Frame.Size.Height
-	sidebarW := app.Find("id:room-sidebar-list").Frame.Size.Width
+	searchX := app.Find("id:sidebar-search").Frame.Origin.X
 
+	// Under upstream Ref.AnimateLayout (553f14bcc), views that physically push
+	// each other share one curve, while unrelated layout changes in another
+	// fixed-size pane must not inherit the composer's layout animation.
 	app.Post(func() {
-		a.leftRoomWidth.Set(sidebarW + 40)
+		a.selectSpace(spaceID)
 		a.composer.replyTo.Set(&state.ReplyRef{EventID: "$r1", Sender: "@alice:example.org", SenderName: "Alice", Snippet: "hello"})
 	})
 	app.Advance(40 * time.Millisecond)
@@ -164,12 +174,12 @@ func TestComposerAnimationScopedToChatColumn(t *testing.T) {
 	if shown := timeline.ShownFrame.Size.Height; shown >= timelineH || shown <= timeline.Frame.Size.Height {
 		t.Fatalf("timeline height did not animate with composer: before=%v shown=%v final=%v", timelineH, shown, timeline.Frame.Size.Height)
 	}
-	sidebar := app.Find("id:room-sidebar-list")
-	if sidebar.Frame.Size.Width == sidebarW {
-		t.Fatalf("sidebar width did not change: %v", sidebarW)
+	search := app.Find("id:sidebar-search")
+	if search.Frame.Origin.X == searchX {
+		t.Fatalf("sidebar search button did not move: %v", searchX)
 	}
-	if sidebar.ShownFrame != sidebar.Frame {
-		t.Fatalf("composer animation leaked to sidebar: shown=%v frame=%v", sidebar.ShownFrame, sidebar.Frame)
+	if search.ShownFrame != search.Frame {
+		t.Fatalf("composer animation leaked to sidebar: shown=%v frame=%v", search.ShownFrame, search.Frame)
 	}
 }
 
@@ -179,8 +189,7 @@ func TestComposerRoomSwitchResetsLayoutMotion(t *testing.T) {
 	beforeID, beforeH := before.ID, before.Frame.Size.Height
 	a.saveComposerDraft(composerTarget{Room: other}, strings.Repeat("line\n", 2)+"end")
 
-	// Even an animation of the whole window must not reach the new room's draft.
-	a.rootCx.AnimateLayout(motionSurfaceLayoutAnim())
+	// Switching rooms must snap the restored draft without animating.
 	a.selectRoom(other)
 	app.Advance(0)
 	composer := app.Find("id:chat-composer")

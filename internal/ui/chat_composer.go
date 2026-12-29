@@ -282,7 +282,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 			changed := now != prevHeightState
 			prevHeightState = now
 			if settled && changed {
-				cs.animateLayout(cx, layoutScope)
+				cs.animateLayout(cx, composerRootRef)
 			}
 		})
 	})

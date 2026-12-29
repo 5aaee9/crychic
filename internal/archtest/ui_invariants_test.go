@@ -231,9 +231,11 @@ func TestUINoGlobalAnimateLayout(t *testing.T) {
 }
 
 // TestUINoDirectSetKeyboardFloor forbids raw surface-wide SetKeyboardFloor
-// writes; use scope-bound ReserveKeyboardFloor or base.DockedSheet instead.
+// writes outside keyboard_floor.go; use scope-bound reserveKeyboardFloor instead.
 func TestUINoDirectSetKeyboardFloor(t *testing.T) {
 	fset, files := parseProductionUIFiles(t)
+	counts := make(map[string]int)
+	sites := make(map[string][]string)
 	for _, pf := range files {
 		ast.Inspect(pf.file, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
@@ -241,12 +243,16 @@ func TestUINoDirectSetKeyboardFloor(t *testing.T) {
 				return true
 			}
 			if _, ok := isSelectorCall(call, "SetKeyboardFloor"); ok {
+				counts[pf.name]++
 				pos := fset.Position(call.Pos())
-				t.Errorf("direct SetKeyboardFloor forbidden at %s:%d; use ReserveKeyboardFloor or base.DockedSheet", pf.name, pos.Line)
+				sites[pf.name] = append(sites[pf.name], fmt.Sprintf("%s:%d", pf.name, pos.Line))
 			}
 			return true
 		})
 	}
+	checkExactAllowlist(t, "direct SetKeyboardFloor()", counts, sites, map[string]int{
+		"keyboard_floor.go": 1, // underlying reserveKeyboardFloor implementation
+	})
 }
 
 // TestUIOnLayoutAllowlist locks down every remaining OnLayout callback in
