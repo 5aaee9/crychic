@@ -22,7 +22,6 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix/media"
-
 	"crychic/internal/theme"
 )
 
@@ -50,32 +49,44 @@ func formatMediaDuration(d time.Duration) string {
 	return fmt.Sprintf("%d:%02d", s/60, s%60)
 }
 
+func videoOverlayStyle(radius core.Points) core.Style {
+	return core.Style{
+		CornerRadius: radius,
+		Background:   theme.ColorPopover,
+		BorderWidth:  1,
+		BorderColor:  theme.ColorBorder,
+		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(10), Color: theme.ColorShadow}},
+	}
+}
+
+func videoCenteredOverlay() core.Style {
+	return core.Style{
+		Position:       core.Absolute,
+		Top:            core.Pt(0),
+		Left:           core.Pt(0),
+		Width:          core.Pct(100),
+		Height:         core.Pct(100),
+		AlignItems:     core.AlignCenter,
+		JustifyContent: core.JustifyCenter,
+	}
+}
+
 // videoBadges marks a video's thumbnail with a play button in its middle
 // and, when known, its length in a corner. Presses reach the thumbnail.
 // The thumbnail's box must be positioned.
 func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) core.Node {
+	play := videoOverlayStyle(uiPt(999))
+	play.Width = core.Pt(playSize)
+	play.Height = core.Pt(playSize)
+	play.AlignItems = core.AlignCenter
+	play.JustifyContent = core.JustifyCenter
 	return core.Group{
 		core.View{
 			PointerEvents: core.PointerEventsNone,
-			Style: core.Style{
-				Position:       core.Absolute,
-				Top:            core.Pt(0),
-				Left:           core.Pt(0),
-				Width:          core.Pct(100),
-				Height:         core.Pct(100),
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-			},
+			Style:         videoCenteredOverlay(),
 			Children: []core.Node{
 				core.View{
-					StyleFunc: func() core.Style {
-						st := a.mediaOverlaySurfaceStyle(uiPt(999))
-						st.Width = core.Pt(playSize)
-						st.Height = core.Pt(playSize)
-						st.AlignItems = core.AlignCenter
-						st.JustifyContent = core.JustifyCenter
-						return st
-					},
+					Style: play,
 					Children: []core.Node{
 						core.Icon{
 							SVG: lucide.Play(),
@@ -93,16 +104,14 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 		core.Show{
 			When: func() bool { return duration() > 0 },
 			Then: func(*core.Scope) core.Node {
+				badge := videoOverlayStyle(uiPt(6))
+				badge.Position = core.Absolute
+				badge.Right = core.Pt(uiPt(6))
+				badge.Bottom = core.Pt(uiPt(6))
+				badge.Padding = edgesXY(uiPt(6), uiPt(2.5))
 				return core.View{
 					PointerEvents: core.PointerEventsNone,
-					StyleFunc: func() core.Style {
-						st := a.mediaOverlaySurfaceStyle(uiPt(6))
-						st.Position = core.Absolute
-						st.Right = core.Pt(uiPt(6))
-						st.Bottom = core.Pt(uiPt(6))
-						st.Padding = edgesXY(uiPt(6), uiPt(2.5))
-						return st
-					},
+					Style:         badge,
 					Children: []core.Node{
 						core.Text{
 							ContentFunc: func() string { return formatMediaDuration(duration()) },
@@ -214,13 +223,7 @@ func (a *App) saveVideoVolume(vol float64, muted bool) {
 }
 
 func videoVolumeIcon(vol float64, muted, hasAudio bool) *core.SVG {
-	if !hasAudio || muted || vol <= 0.001 {
-		return lucide.VolumeX()
-	}
-	if vol < 0.5 {
-		return lucide.Volume1()
-	}
-	return lucide.Volume2()
+	return volumeFeedbackIcon(vol, muted || !hasAudio).svg()
 }
 
 func formatMediaTrackLabel(cx *core.Scope, t player.Track, index int) string {
@@ -399,22 +402,8 @@ func (a *App) videoStage(cx *core.Scope, stageBox func() core.Size, openExternal
 				},
 				Then: func(playerCx *core.Scope) core.Node {
 					src, _ := source()
-					return a.videoPlayerView(
-						playerCx,
-						src,
-						stageBox,
-						ctrl,
-						func() {
-							if t := target(); t != nil {
-								streamFailed.Set(t.MXC)
-							}
-						},
-						func() {
-							if t := target(); t != nil {
-								playFailed.Set(t.MXC)
-							}
-						},
-					)
+					session := a.openVideoSession(playerCx, src, streamFailed, playFailed)
+					return a.videoPlayerView(playerCx, session, stageBox, ctrl)
 				},
 				Else: func(*core.Scope) core.Node {
 					if ctrl != nil && ctrl.controlsVisible != nil {
@@ -447,15 +436,7 @@ func (a *App) videoStage(cx *core.Scope, stageBox func() core.Size, openExternal
 								}),
 								core.View{
 									PointerEvents: core.PointerEventsNone,
-									Style: core.Style{
-										Position:       core.Absolute,
-										Top:            core.Pt(0),
-										Left:           core.Pt(0),
-										Width:          core.Pct(100),
-										Height:         core.Pct(100),
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-									},
+									Style:         videoCenteredOverlay(),
 									Children: []core.Node{
 										a.mediaProgressBadge(
 											func() float32 { pct, _ := progress(); return pct },
@@ -472,45 +453,50 @@ func (a *App) videoStage(cx *core.Scope, stageBox func() core.Size, openExternal
 	}
 }
 
-func (a *App) videoPlayerView(
-	cx *core.Scope,
-	src videoSource,
-	stageBox func() core.Size,
-	ctrl *videoStageControl,
-	onStreamFailed, onPlayFailed func(),
-) core.Node {
-	initVol, initMuted := a.initialVideoVolume()
-	volume := core.NewSignal(cx, initVol)
-	muted := core.NewSignal(cx, initMuted)
-	scrubber := newMediaScrubBar(cx, "video-scrubber", nil)
-	controlsVisible := core.NewSignal(cx, true)
-	controlsHovered := core.NewSignal(cx, false)
-	volumeOpen := core.NewSignal(cx, false)
-	menuOpen := core.NewSignal(cx, false)
-	feedback := core.NewSignal(cx, videoFeedback{})
+type videoTracks struct {
+	audio, subtitles []player.Track
+}
 
-	hideTimer := newScopeTimer(cx)
-	feedbackTimer := newScopeTimer(cx)
-	var (
-		disposed         bool
-		reportedFail     bool
-		lastScrubSeekAt  time.Time
-		lastSurfaceClick time.Time
-		lastClickToggled bool
-	)
-
-	reportFailure := func() {
-		if disposed || reportedFail {
-			return
-		}
-		reportedFail = true
-		if src.stream != nil {
-			onStreamFailed()
-		} else {
-			onPlayFailed()
+func classifyVideoTracks(info *player.Info) *videoTracks {
+	if info == nil {
+		return nil
+	}
+	tracks := &videoTracks{}
+	for _, track := range info.Tracks {
+		switch track.Kind {
+		case player.Audio:
+			tracks.audio = append(tracks.audio, track)
+		case player.Subtitle:
+			tracks.subtitles = append(tracks.subtitles, track)
 		}
 	}
+	return tracks
+}
 
+type videoPlaybackSettings struct {
+	tracks                    *videoTracks
+	audioTrack, subtitleTrack int
+	rate, volume              float64
+	loop, muted               bool
+}
+
+func (settings videoPlaybackSettings) hasAudio() bool {
+	return settings.tracks == nil || len(settings.tracks.audio) > 0
+}
+
+type videoPlayback struct {
+	playbackState
+	videoPlaybackSettings
+	buffered time.Duration
+}
+
+type videoSession struct {
+	player     *player.Player
+	snapshot   *core.Signal[videoPlayback]
+	saveVolume func(float64, bool)
+}
+
+func (a *App) openVideoSession(cx *core.Scope, src videoSource, streamFailed, playFailed *core.Signal[id.ContentURIString]) *videoSession {
 	// The player's sound goes through an nsgo output on the calls' output
 	// device; without one it plays on the system's default.
 	var device string
@@ -518,9 +504,8 @@ func (a *App) videoPlayerView(
 		device = a.callPrefs.GetUntracked().OutputDevice
 	}
 	var opts []player.Option
-	var output *mediaOutput
 	var p *player.Player
-	out, err := openMediaOutput(cx, a.audioOutputFn, device, func(error) {
+	output, err := openMediaOutput(cx, a.audioOutputFn, device, func(error) {
 		if p != nil {
 			p.Pause()
 		}
@@ -528,160 +513,11 @@ func (a *App) videoPlayerView(
 	if err != nil {
 		log.Warn().Err(err).Msg("Failed to open video audio output; using the system's default")
 	} else {
-		output = out
-		opts = append(opts, out.option())
+		opts = append(opts, output.option())
 	}
 	p = player.New(cx, opts...)
-	p.SetVolume(initVol)
-	p.SetMuted(initMuted)
-	if src.stream != nil {
-		p.OpenStream(io.NewSectionReader(src.stream, 0, src.stream.Size()))
-	} else {
-		p.Open(src.path)
-	}
-	p.Play()
-
-	playState := core.NewSignal(cx, playbackState{})
-	cx.Effect(func() {
-		st := playbackStateOf(p)
-		if st.Err != nil {
-			log.Warn().Err(st.Err).Msg("Video playback error")
-			cx.Post(reportFailure)
-			return
-		}
-		prev := playState.GetUntracked()
-		playState.Set(st)
-		if prev.Playing && !st.Playing {
-			controlsVisible.Set(true)
-		}
-	})
-
-	hasAudio := core.NewMemo(cx, func() bool {
-		info := p.Info()
-		if info == nil {
-			return true
-		}
-		for _, tr := range info.Tracks {
-			if tr.Kind == player.Audio {
-				return true
-			}
-		}
-		return false
-	}).Get
-
-	audioTracks := func() []player.Track {
-		info := p.Info()
-		if info == nil {
-			return nil
-		}
-		var out []player.Track
-		for _, tr := range info.Tracks {
-			if tr.Kind == player.Audio {
-				out = append(out, tr)
-			}
-		}
-		return out
-	}
-
-	subtitleTracks := func() []player.Track {
-		info := p.Info()
-		if info == nil {
-			return nil
-		}
-		var out []player.Track
-		for _, tr := range info.Tracks {
-			if tr.Kind == player.Subtitle {
-				out = append(out, tr)
-			}
-		}
-		return out
-	}
-
-	isPlaying := core.NewMemo(cx, func() bool { return playState.Get().Playing }).Get
-	hudPinned := core.NewMemo(cx, func() bool {
-		if !isPlaying() || scrubber.drag.Get().active || controlsHovered.Get() || volumeOpen.Get() || menuOpen.Get() {
-			return true
-		}
-		if ctrl != nil && ctrl.chromeHovered != nil && ctrl.chromeHovered.Get() {
-			return true
-		}
-		return false
-	}).Get
-	hudPinnedUntracked := func() bool {
-		if !playState.GetUntracked().Playing || scrubber.drag.GetUntracked().active || controlsHovered.GetUntracked() || volumeOpen.GetUntracked() || menuOpen.GetUntracked() {
-			return true
-		}
-		if ctrl != nil && ctrl.chromeHovered != nil && ctrl.chromeHovered.GetUntracked() {
-			return true
-		}
-		return false
-	}
-	hudShown := core.NewMemo(cx, func() bool {
-		return hudPinned() || controlsVisible.Get()
-	}).Get
-
-	if ctrl != nil && ctrl.controlsVisible != nil {
-		cx.Effect(func() {
-			ctrl.controlsVisible.Set(hudShown())
-		})
-	}
-
-	scheduleControlsHide := func() {
-		hideTimer.Cancel()
-		if disposed || cx.Disposed() {
-			return
-		}
-		if hudPinnedUntracked() {
-			controlsVisible.Set(true)
-			return
-		}
-		hideTimer.After(videoControlsHideDelay, func() {
-			if disposed || cx.Disposed() {
-				return
-			}
-			if !hudPinnedUntracked() {
-				controlsVisible.Set(false)
-			}
-		})
-	}
-	scheduleControlsHide()
-
-	// Reschedule auto-hide whenever interactive overlays close or hover leaves.
-	cx.Effect(func() {
-		pinned := hudPinned()
-		if pinned {
-			hideTimer.Cancel()
-		} else if controlsVisible.GetUntracked() {
-			scheduleControlsHide()
-		}
-	})
-
-	showControls := func() {
-		if disposed || cx.Disposed() {
-			return
-		}
-		controlsVisible.Set(true)
-		scheduleControlsHide()
-	}
-
-	flashFeedback := func(icon videoFeedbackIcon, text string) {
-		if disposed || cx.Disposed() {
-			return
-		}
-		feedback.Set(videoFeedback{visible: true, icon: icon, text: text})
-		feedbackTimer.After(videoFeedbackDuration, func() {
-			if disposed || cx.Disposed() {
-				return
-			}
-			feedback.Update(func(f videoFeedback) videoFeedback {
-				f.visible = false
-				return f
-			})
-		})
-	}
-
 	cx.Cleanup(func() {
-		disposed = true
+		// Unblock range reads before Close joins the decoder goroutines.
 		if src.stream != nil {
 			src.stream.Cancel()
 		}
@@ -694,175 +530,310 @@ func (a *App) videoPlayerView(
 		}
 	})
 
-	togglePlayPause := func(withFeedback bool) {
-		st := playState.GetUntracked()
-		switch {
-		case st.Playing:
-			p.Pause()
-			if withFeedback {
-				flashFeedback(fbIconPause, "")
+	volume, muted := a.initialVideoVolume()
+	p.SetVolume(volume)
+	p.SetMuted(muted)
+	failed := playFailed
+	if src.stream != nil {
+		failed = streamFailed // Reload the full file before showing a playback error.
+		p.OpenStream(io.NewSectionReader(src.stream, 0, src.stream.Size()))
+	} else {
+		p.Open(src.path)
+	}
+	p.Play()
+
+	tracks := core.NewMemo(cx, func() *videoTracks { return classifyVideoTracks(p.Info()) })
+	snapshot := core.NewSignal(cx, videoPlayback{
+		videoPlaybackSettings: videoPlaybackSettings{volume: volume, muted: muted, rate: 1},
+	})
+	var reported bool
+	cx.Effect(func() {
+		st := playbackStateOf(p)
+		if st.Err != nil {
+			if !reported {
+				reported = true
+				log.Warn().Err(st.Err).Msg("Video playback error")
+				cx.Post(func() { failed.Set(src.mxc) })
 			}
-		case st.Ended:
-			p.Seek(0, player.Exact)
-			p.Play()
-			if withFeedback {
-				flashFeedback(fbIconReplay, "")
+			return
+		}
+		snapshot.Set(videoPlayback{
+			playbackState: st,
+			buffered:      p.Buffered(),
+			videoPlaybackSettings: videoPlaybackSettings{
+				tracks:        tracks.Get(),
+				audioTrack:    p.AudioTrack(),
+				subtitleTrack: p.SubtitleTrack(),
+				rate:          p.Rate(),
+				volume:        p.Volume(),
+				loop:          p.Loop(),
+				muted:         p.Muted(),
+			},
+		})
+	})
+	return &videoSession{player: p, snapshot: snapshot, saveVolume: a.saveVideoVolume}
+}
+
+func (session *videoSession) togglePlayback() {
+	st := session.snapshot.GetUntracked()
+	if st.Playing {
+		session.player.Pause()
+		return
+	}
+	if st.Ended {
+		session.player.Seek(0, player.Exact)
+	}
+	session.player.Play()
+}
+
+func (session *videoSession) setVolume(volume float64, muted bool) {
+	session.player.SetVolume(volume)
+	session.player.SetMuted(muted)
+	session.saveVolume(volume, muted)
+}
+
+type videoHUD struct {
+	app      *App
+	cx       *core.Scope
+	session  *videoSession
+	settings func() videoPlaybackSettings
+	scrubber *mediaScrubBar
+
+	visible, hovered, volumeOpen, menuOpen *core.Signal[bool]
+	pinned, shown                          func() bool
+	hideTimer, feedbackTimer               *scopeTimer
+	feedback                               *core.Signal[videoFeedback]
+}
+
+func (a *App) videoPlayerView(cx *core.Scope, session *videoSession, stageBox func() core.Size, ctrl *videoStageControl) core.Node {
+	hud := &videoHUD{
+		app:           a,
+		cx:            cx,
+		session:       session,
+		scrubber:      newMediaScrubBar(cx, "video-scrubber", nil),
+		visible:       core.NewSignal(cx, true),
+		hovered:       core.NewSignal(cx, false),
+		volumeOpen:    core.NewSignal(cx, false),
+		menuOpen:      core.NewSignal(cx, false),
+		feedback:      core.NewSignal(cx, videoFeedback{}),
+		hideTimer:     newScopeTimer(cx),
+		feedbackTimer: newScopeTimer(cx),
+	}
+	// Keep position updates out of the menus and the auto-hide timer.
+	hud.settings = core.NewMemo(cx, func() videoPlaybackSettings { return session.snapshot.Get().videoPlaybackSettings }).Get
+	hud.bindVisibility(ctrl)
+	hud.bindShortcuts()
+	hud.bindScrubber()
+
+	surface := core.View{
+		Style:   fillBox,
+		OnPress: hud.surfacePress(ctrl),
+		Children: []core.Node{
+			player.View{Player: session.player, Fit: player.Contain, Style: fillBox, TestID: "video-surface"},
+			videoSubtitles(session.player, stageBox, hud.shown),
+			hud.bufferingOverlay(),
+			hud.feedbackBadge(),
+			hud.bottomScrim(),
+			hud.controls(),
+		},
+	}
+	return core.View{
+		Style:       fillBox,
+		OnMouseMove: func(core.MouseEvent) { hud.show() },
+		Children:    []core.Node{surface},
+	}
+}
+
+func (hud *videoHUD) bindVisibility(ctrl *videoStageControl) {
+	cx := hud.cx
+	playing := core.NewMemo(cx, func() bool { return hud.session.snapshot.Get().Playing }).Get
+	hud.pinned = core.NewMemo(cx, func() bool {
+		return !playing() || hud.scrubber.drag.Get().active || hud.hovered.Get() || hud.volumeOpen.Get() || hud.menuOpen.Get() ||
+			(ctrl != nil && ctrl.chromeHovered != nil && ctrl.chromeHovered.Get())
+	}).Get
+	hud.shown = core.NewMemo(cx, func() bool { return hud.pinned() || hud.visible.Get() }).Get
+	if ctrl != nil && ctrl.controlsVisible != nil {
+		cx.Effect(func() { ctrl.controlsVisible.Set(hud.shown()) })
+	}
+	cx.Effect(func() {
+		if hud.pinned() {
+			hud.hideTimer.Cancel()
+			if !playing() {
+				hud.visible.Set(true)
 			}
-		default:
-			p.Play()
-			if withFeedback {
-				flashFeedback(fbIconPlay, "")
-			}
-		}
-		showControls()
-	}
-
-	setVolume := func(v float64, withFeedback bool) {
-		if !hasAudio() {
-			return
-		}
-		v = min(max(v, 0), 1)
-		m := v <= 0.001
-		volume.Set(v)
-		muted.Set(m)
-		p.SetVolume(v)
-		p.SetMuted(m)
-		a.saveVideoVolume(v, m)
-		if withFeedback {
-			pct := fmt.Sprintf("%d%%", int(math.Round(v*100)))
-			flashFeedback(volumeFeedbackIcon(v, m), pct)
-		}
-		showControls()
-	}
-
-	toggleMute := func(withFeedback bool) {
-		if !hasAudio() {
-			return
-		}
-		next := !muted.GetUntracked()
-		vol := volume.GetUntracked()
-		if !next && vol <= 0.001 {
-			vol = 0.5
-			volume.Set(vol)
-			p.SetVolume(vol)
-		}
-		muted.Set(next)
-		p.SetMuted(next)
-		a.saveVideoVolume(vol, next)
-		if withFeedback {
-			label := ""
-			if !next {
-				label = fmt.Sprintf("%d%%", int(math.Round(vol*100)))
-			}
-			flashFeedback(volumeFeedbackIcon(vol, next), label)
-		}
-		showControls()
-	}
-
-	seekTo := func(at time.Duration, mode player.SeekMode) {
-		dur := playState.GetUntracked().Duration
-		if dur <= 0 {
-			return
-		}
-		clamped := min(max(at, 0), dur)
-		p.Seek(clamped, mode)
-		showControls()
-	}
-
-	seekToFrac := func(frac float64, mode player.SeekMode) {
-		dur := playState.GetUntracked().Duration
-		if dur <= 0 {
-			return
-		}
-		seekTo(time.Duration(float64(dur)*min(max(frac, 0), 1)), mode)
-	}
-
-	seekBy := func(delta time.Duration) {
-		st := playState.GetUntracked()
-		if st.Duration <= 0 {
-			return
-		}
-		seekTo(st.Position+delta, player.Exact)
-		secs := int(delta / time.Second)
-		if secs >= 0 {
-			flashFeedback(fbIconNone, fmt.Sprintf("+%ds", secs))
-		} else {
-			flashFeedback(fbIconNone, fmt.Sprintf("%ds", secs))
-		}
-	}
-
-	// Keyboard shortcuts scoped to the mounted video player.
-	cx.OnKey("space", func() { togglePlayPause(true) })
-	cx.OnKey("m", func() { toggleMute(true) })
-	cx.OnKeyWith("left", core.KeyOptions{Repeat: true}, func() { seekBy(-videoSeekStep) })
-	cx.OnKeyWith("right", core.KeyOptions{Repeat: true}, func() { seekBy(videoSeekStep) })
-	cx.OnKeyWith("up", core.KeyOptions{Repeat: true}, func() { setVolume(volume.GetUntracked()+videoVolumeStep, true) })
-	cx.OnKeyWith("down", core.KeyOptions{Repeat: true}, func() { setVolume(volume.GetUntracked()-videoVolumeStep, true) })
-	cx.OnKey(",", func() {
-		if !playState.GetUntracked().Playing {
-			p.StepBackward()
-			showControls()
+		} else if hud.visible.GetUntracked() {
+			hud.scheduleHide()
 		}
 	})
-	cx.OnKey(".", func() {
-		if !playState.GetUntracked().Playing {
-			p.StepForward()
-			showControls()
+}
+
+func (hud *videoHUD) scheduleHide() {
+	if hud.cx.Disposed() {
+		return
+	}
+	if core.Untracked(hud.cx, hud.pinned) {
+		hud.hideTimer.Cancel()
+		hud.visible.Set(true)
+		return
+	}
+	hud.hideTimer.After(videoControlsHideDelay, func() {
+		if !core.Untracked(hud.cx, hud.pinned) {
+			hud.visible.Set(false)
 		}
 	})
+}
 
-	onSurfacePress := func(ev core.PressEvent) {
-		if isMobilePlatform(cx) {
-			if hudShown() && !hudPinnedUntracked() {
-				hideTimer.Cancel()
-				controlsVisible.Set(false)
+func (hud *videoHUD) show() {
+	if !hud.cx.Disposed() {
+		hud.visible.Set(true)
+		hud.scheduleHide()
+	}
+}
+
+func (hud *videoHUD) flash(icon videoFeedbackIcon, text string) {
+	if hud.cx.Disposed() {
+		return
+	}
+	hud.feedback.Set(videoFeedback{visible: true, icon: icon, text: text})
+	hud.feedbackTimer.After(videoFeedbackDuration, func() {
+		hud.feedback.Update(func(f videoFeedback) videoFeedback {
+			f.visible = false
+			return f
+		})
+	})
+}
+
+func (st videoPlayback) playIcon() videoFeedbackIcon {
+	if st.Playing {
+		return fbIconPause
+	}
+	if st.Ended {
+		return fbIconReplay
+	}
+	return fbIconPlay
+}
+
+func (hud *videoHUD) togglePlayPause(withFeedback bool) {
+	if withFeedback {
+		hud.flash(hud.session.snapshot.GetUntracked().playIcon(), "")
+	}
+	hud.session.togglePlayback()
+	hud.show()
+}
+
+func (hud *videoHUD) setVolume(volume float64, withFeedback bool) {
+	if !hud.session.snapshot.GetUntracked().hasAudio() {
+		return
+	}
+	volume = min(max(volume, 0), 1)
+	muted := volume <= 0.001
+	hud.session.setVolume(volume, muted)
+	if withFeedback {
+		hud.flash(volumeFeedbackIcon(volume, muted), fmt.Sprintf("%d%%", int(math.Round(volume*100))))
+	}
+	hud.show()
+}
+
+func (hud *videoHUD) toggleMute(withFeedback bool) {
+	st := hud.session.snapshot.GetUntracked()
+	if !st.hasAudio() {
+		return
+	}
+	volume, muted := st.volume, !st.muted
+	if !muted && volume <= 0.001 {
+		volume = 0.5
+	}
+	hud.session.setVolume(volume, muted)
+	if withFeedback {
+		label := ""
+		if !muted {
+			label = fmt.Sprintf("%d%%", int(math.Round(volume*100)))
+		}
+		hud.flash(volumeFeedbackIcon(volume, muted), label)
+	}
+	hud.show()
+}
+
+func (hud *videoHUD) seekBy(delta time.Duration) {
+	st := hud.session.snapshot.GetUntracked()
+	if st.Duration <= 0 {
+		return
+	}
+	hud.session.player.Seek(min(max(st.Position+delta, 0), st.Duration), player.Exact)
+	hud.show()
+	hud.flash(fbIconNone, fmt.Sprintf("%+ds", int(delta/time.Second)))
+}
+
+func (hud *videoHUD) bindShortcuts() {
+	cx := hud.cx
+	step := func(move func()) {
+		if !hud.session.snapshot.GetUntracked().Playing {
+			move()
+			hud.show()
+		}
+	}
+	adjustVolume := func(delta float64) {
+		hud.setVolume(hud.session.snapshot.GetUntracked().volume+delta, true)
+	}
+	cx.OnKey("space", func() { hud.togglePlayPause(true) })
+	cx.OnKey("m", func() { hud.toggleMute(true) })
+	cx.OnKeyWith("left", core.KeyOptions{Repeat: true}, func() { hud.seekBy(-videoSeekStep) })
+	cx.OnKeyWith("right", core.KeyOptions{Repeat: true}, func() { hud.seekBy(videoSeekStep) })
+	cx.OnKeyWith("up", core.KeyOptions{Repeat: true}, func() { adjustVolume(videoVolumeStep) })
+	cx.OnKeyWith("down", core.KeyOptions{Repeat: true}, func() { adjustVolume(-videoVolumeStep) })
+	cx.OnKey(",", func() { step(hud.session.player.StepBackward) })
+	cx.OnKey(".", func() { step(hud.session.player.StepForward) })
+}
+
+func (hud *videoHUD) surfacePress(ctrl *videoStageControl) func(core.PressEvent) {
+	var lastSurfaceClick time.Time
+	return func(ev core.PressEvent) {
+		if isMobilePlatform(hud.cx) {
+			if hud.shown() && !core.Untracked(hud.cx, hud.pinned) {
+				hud.hideTimer.Cancel()
+				hud.visible.Set(false)
 			} else {
-				showControls()
+				hud.show()
 			}
 			return
 		}
 		if ev.Clicks >= 2 && ctrl != nil && ctrl.toggleFullscreen != nil {
-			if lastClickToggled && time.Since(lastSurfaceClick) < 500*time.Millisecond {
-				lastClickToggled = false
-				feedbackTimer.Cancel()
-				feedback.Set(videoFeedback{})
-				togglePlayPause(false)
+			if time.Since(lastSurfaceClick) < 500*time.Millisecond {
+				lastSurfaceClick = time.Time{}
+				hud.feedbackTimer.Cancel()
+				hud.feedback.Set(videoFeedback{})
+				hud.togglePlayPause(false)
 			}
 			ctrl.toggleFullscreen()
-			showControls()
+			hud.show()
 			return
 		}
 		lastSurfaceClick = time.Now()
-		lastClickToggled = true
-		togglePlayPause(true)
+		hud.togglePlayPause(true)
 	}
+}
 
-	bufferingOverlay := core.Show{
+func (hud *videoHUD) bufferingOverlay() core.Node {
+	return core.Show{
 		When: func() bool {
-			st := playState.Get()
+			st := hud.session.snapshot.Get()
 			return st.Buffering && st.Playing
 		},
 		Then: func(*core.Scope) core.Node {
 			return core.View{
 				PointerEvents: core.PointerEventsNone,
-				Style: core.Style{
-					Position:       core.Absolute,
-					Top:            core.Pt(0),
-					Left:           core.Pt(0),
-					Width:          core.Pct(100),
-					Height:         core.Pct(100),
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-				},
+				Style:         videoCenteredOverlay(),
 				Children: []core.Node{
-					a.mediaProgressBadge(nil, func() bool { return true }),
+					hud.app.mediaProgressBadge(nil, func() bool { return true }),
 				},
 			}
 		},
 	}
+}
 
-	// Center transient status feedback badge (play/pause/seek/volume).
-	feedbackOverlay := core.View{
+func (hud *videoHUD) feedbackBadge() core.Node {
+	feedback := hud.feedback
+	return core.View{
 		TestID:        "video-feedback-badge",
 		PointerEvents: core.PointerEventsNone,
 		StyleFunc: func() core.Style {
@@ -873,22 +844,15 @@ func (a *App) videoPlayerView(
 				op = core.Alpha(1)
 				scale = 1
 			}
-			return core.Style{
-				Position:       core.Absolute,
-				Top:            core.Pt(0),
-				Left:           core.Pt(0),
-				Width:          core.Pct(100),
-				Height:         core.Pct(100),
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Opacity:        op,
-				Transform:      core.Transform{Scale: scale},
-				Transition: core.Transition{
-					Duration:   150 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionOpacity | core.TransitionTransform,
-				},
+			st := videoCenteredOverlay()
+			st.Opacity = op
+			st.Transform = core.Transform{Scale: scale}
+			st.Transition = core.Transition{
+				Duration:   150 * time.Millisecond,
+				Easing:     snappyCurve,
+				Properties: core.TransitionOpacity | core.TransitionTransform,
 			}
+			return st
 		},
 		Children: []core.Node{
 			core.Show{
@@ -900,7 +864,7 @@ func (a *App) videoPlayerView(
 					return core.View{
 						StyleFunc: func() core.Style {
 							fb := feedback.Get()
-							st := a.mediaOverlaySurfaceStyle(uiPt(999))
+							st := videoOverlayStyle(uiPt(999))
 							st.Direction = core.Row
 							st.AlignItems = core.AlignCenter
 							st.JustifyContent = core.JustifyCenter
@@ -924,7 +888,7 @@ func (a *App) videoPlayerView(
 										},
 										StyleFunc: func() core.Style {
 											fb := feedback.Get()
-											st := core.Style{FontSize: uiPt(22), Color: a.roles().Text}
+											st := core.Style{FontSize: uiPt(22), Color: theme.ColorText}
 											if fb.text != "" {
 												st.FontSize = uiPt(18)
 											} else if fb.icon == fbIconPlay {
@@ -955,116 +919,127 @@ func (a *App) videoPlayerView(
 			},
 		},
 	}
+}
 
-	// Subtitle overlay (text cues and bitmap cues placed inside PictureBounds).
-	subtitleOverlay := core.Show{
-		When: func() bool { return len(p.Cues()) > 0 },
-		Then: func(*core.Scope) core.Node {
-			return core.Dynamic(func(*core.Scope) core.Node {
-				cues := p.Cues()
-				if len(cues) == 0 {
-					return nil
+func videoSubtitles(p *player.Player, stageBox func() core.Size, hudShown func() bool) core.Node {
+	return core.Dynamic(func(*core.Scope) core.Node {
+		cues := p.Cues()
+		if len(cues) == 0 {
+			return nil
+		}
+		box := stageBox()
+		pic := p.PictureBounds(box, player.Contain)
+		var nodes []core.Node
+		var textLines []string
+		for _, cue := range cues {
+			if t := strings.TrimSpace(cue.Text); t != "" {
+				textLines = append(textLines, t)
+			}
+			for _, bm := range cue.Bitmaps {
+				if bm.Image == nil {
+					continue
 				}
-				box := stageBox()
-				pic := p.PictureBounds(box, player.Contain)
-				var nodes []core.Node
-				var textLines []string
-				for _, cue := range cues {
-					if t := strings.TrimSpace(cue.Text); t != "" {
-						textLines = append(textLines, t)
-					}
-					for _, bm := range cue.Bitmaps {
-						if bm.Image == nil {
-							continue
-						}
-						r := cue.Place(bm, pic)
-						if r.Size.Width <= 0 || r.Size.Height <= 0 {
-							continue
-						}
-						nodes = append(nodes, core.Image{
-							Source:     core.ImageSource{Pixels: bm.Image, Version: cue.Generation + 1},
-							ResizeMode: core.Stretch,
-							Style: core.Style{
-								Position: core.Absolute,
-								Left:     core.Pt(r.Origin.X),
-								Top:      core.Pt(r.Origin.Y),
-								Width:    core.Pt(r.Size.Width),
-								Height:   core.Pt(r.Size.Height),
-							},
-						})
-					}
+				r := cue.Place(bm, pic)
+				if r.Size.Width <= 0 || r.Size.Height <= 0 {
+					continue
 				}
-				if len(textLines) > 0 {
-					joined := strings.Join(textLines, "\n")
-					nodes = append(nodes, core.View{
-						TestID:        "video-subtitle-text",
-						PointerEvents: core.PointerEventsNone,
-						StyleFunc: func() core.Style {
-							bottomInset := uiPt(22)
-							if hudShown() {
-								bottomInset = uiPt(72)
-							}
-							return core.Style{
-								Position:       core.Absolute,
-								Left:           core.Pt(uiPt(20)),
-								Right:          core.Pt(uiPt(20)),
-								Bottom:         core.Pt(bottomInset),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyEnd,
-								Transition: core.Transition{
-									Duration:   180 * time.Millisecond,
-									Easing:     snappyCurve,
-									Properties: core.TransitionLayout,
-								},
-							}
-						},
-						Children: []core.Node{
-							core.View{
-								StyleFunc: func() core.Style {
-									st := a.mediaOverlaySurfaceStyle(uiPt(8))
-									st.MaxWidth = core.Pct(85)
-									st.Padding = edgesXY(uiPt(12), uiPt(6))
-									return st
-								},
-								Children: []core.Node{
-									core.Text{
-										Content: joined,
-										Style: core.Style{
-											FontSize:   uiPt(15),
-											FontWeight: core.FontWeightMedium,
-											TextAlign:  core.TextAlignCenter,
-											Color:      theme.ColorText,
-										},
-									},
-								},
-							},
-						},
-					})
-				}
-				if len(nodes) == 0 {
-					return nil
-				}
-				return core.View{
-					PointerEvents: core.PointerEventsNone,
+				nodes = append(nodes, core.Image{
+					Source:     core.ImageSource{Pixels: bm.Image, Version: cue.Generation + 1},
+					ResizeMode: core.Stretch,
 					Style: core.Style{
 						Position: core.Absolute,
-						Top:      core.Pt(0),
-						Left:     core.Pt(0),
-						Width:    core.Pct(100),
-						Height:   core.Pct(100),
+						Left:     core.Pt(r.Origin.X),
+						Top:      core.Pt(r.Origin.Y),
+						Width:    core.Pt(r.Size.Width),
+						Height:   core.Pt(r.Size.Height),
 					},
-					Children: nodes,
-				}
-			})
+				})
+			}
+		}
+		if len(textLines) > 0 {
+			joined := strings.Join(textLines, "\n")
+			nodes = append(nodes, videoSubtitleText(joined, hudShown))
+		}
+		if len(nodes) == 0 {
+			return nil
+		}
+		return core.View{
+			PointerEvents: core.PointerEventsNone,
+			Style: core.Style{
+				Position: core.Absolute,
+				Top:      core.Pt(0),
+				Left:     core.Pt(0),
+				Width:    core.Pct(100),
+				Height:   core.Pct(100),
+			},
+			Children: nodes,
+		}
+	})
+}
+
+func videoSubtitleText(joined string, hudShown func() bool) core.Node {
+	bubble := videoOverlayStyle(uiPt(8))
+	bubble.MaxWidth = core.Pct(85)
+	bubble.Padding = edgesXY(uiPt(12), uiPt(6))
+	return core.View{
+		TestID:        "video-subtitle-text",
+		PointerEvents: core.PointerEventsNone,
+		StyleFunc: func() core.Style {
+			bottomInset := uiPt(22)
+			if hudShown() {
+				bottomInset = uiPt(72)
+			}
+			return core.Style{
+				Position:       core.Absolute,
+				Left:           core.Pt(uiPt(20)),
+				Right:          core.Pt(uiPt(20)),
+				Bottom:         core.Pt(bottomInset),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyEnd,
+				Transition: core.Transition{
+					Duration:   180 * time.Millisecond,
+					Easing:     snappyCurve,
+					Properties: core.TransitionLayout,
+				},
+			}
+		},
+		Children: []core.Node{
+			core.View{
+				Style: bubble,
+				Children: []core.Node{
+					core.Text{
+						Content: joined,
+						Style: core.Style{
+							FontSize:   uiPt(15),
+							FontWeight: core.FontWeightMedium,
+							TextAlign:  core.TextAlignCenter,
+							Color:      theme.ColorText,
+						},
+					},
+				},
+			},
 		},
 	}
+}
 
+func (hud *videoHUD) bindScrubber() {
+	scrubber := hud.scrubber
+	snapshot := hud.session.snapshot
+	var lastScrubSeekAt time.Time
+	seekToFrac := func(frac float64, mode player.SeekMode) {
+		duration := snapshot.GetUntracked().Duration
+		if duration > 0 {
+			at := time.Duration(float64(duration) * min(max(frac, 0), 1))
+			hud.session.player.Seek(min(max(at, 0), duration), mode)
+			hud.show()
+		}
+	}
 	scrubber.style = func() core.Style {
 		return core.Style{FlexGrow: 1, MinWidth: core.Pt(uiPt(64)), Height: core.Pt(uiPt(videoScrubBarHeight))}
 	}
-	scrubber.canStart = func() bool { return playState.Get().Duration > 0 }
-	scrubber.onHover = showControls
-	scrubber.onStart = showControls
+	scrubber.canStart = func() bool { return snapshot.Get().Duration > 0 }
+	scrubber.onHover = hud.show
+	scrubber.onStart = hud.show
 	scrubber.onMove = func(frac float64) {
 		if time.Since(lastScrubSeekAt) >= videoScrubSeekInterval {
 			lastScrubSeekAt = time.Now()
@@ -1072,13 +1047,13 @@ func (a *App) videoPlayerView(
 		}
 	}
 	scrubber.onCommit = func(frac float64, _ bool) { seekToFrac(frac, player.Exact) }
-	scrubber.onCancel = scheduleControlsHide
+	scrubber.onCancel = hud.scheduleHide
 	scrubber.rail = func() mediaScrubRailSpec {
-		st := playState.Get()
-		rail := mediaScrubRailSpec{ShowThumb: true, Roles: a.roles()}
+		st := snapshot.Get()
+		rail := mediaScrubRailSpec{ShowThumb: true, Roles: hud.app.roles()}
 		if st.Duration > 0 {
 			rail.PlayedFrac = float32(float64(st.Position) / float64(st.Duration))
-			rail.BufferedFrac = float32(float64(p.Buffered()) / float64(st.Duration))
+			rail.BufferedFrac = float32(float64(st.buffered) / float64(st.Duration))
 		}
 		return rail
 	}
@@ -1091,7 +1066,7 @@ func (a *App) videoPlayerView(
 				const estBubbleW = float32(50)
 				centerX := float32(previewFrac()) * bw
 				left := min(max(centerX-estBubbleW/2, 0), max(bw-estBubbleW, 0))
-				st := a.mediaOverlaySurfaceStyle(uiPt(6))
+				st := videoOverlayStyle(uiPt(6))
 				st.Position = core.Absolute
 				st.Left = core.Pt(core.Points(left))
 				st.Bottom = core.Pt(uiPt(28))
@@ -1104,7 +1079,7 @@ func (a *App) videoPlayerView(
 			Children: []core.Node{
 				core.Text{
 					ContentFunc: func() string {
-						dur := playState.Get().Duration
+						dur := snapshot.Get().Duration
 						return formatMediaDuration(time.Duration(float64(dur) * previewFrac()))
 					},
 					Style: core.Style{
@@ -1117,106 +1092,115 @@ func (a *App) videoPlayerView(
 			},
 		}
 	}
+}
 
-	hudIconBtnStyle := func(disabled, active bool) core.Style {
-		p := a.roles()
-		st := mediaIconButtonStyle(30, 6)
-		st.FlexShrink = core.NoShrink
-		if active {
-			st.Background = p.Active
-		}
-		if !disabled {
-			st.Cursor = core.CursorPointer
-			st.Hover = &core.Style{Background: p.Hover}
-			st.Active = &core.Style{Background: p.Active}
-		}
-		return st
+func videoHUDButtonStyle(disabled, active bool) core.Style {
+	st := mediaIconButtonStyle(30, 6)
+	st.FlexShrink = core.NoShrink
+	if active {
+		st.Background = theme.ColorActive
 	}
+	if !disabled {
+		st.Cursor = core.CursorPointer
+		st.Hover = &core.Style{Background: theme.ColorHover}
+		st.Active = &core.Style{Background: theme.ColorActive}
+	}
+	return st
+}
 
-	playLabel := func() string {
-		st := playState.Get()
-		if st.Playing {
+func (hud *videoHUD) playToggle() core.Node {
+	cx := hud.cx
+	icon := core.NewMemo(cx, func() videoFeedbackIcon { return hud.session.snapshot.Get().playIcon() }).Get
+	label := func() string {
+		switch icon() {
+		case fbIconPause:
 			return locales.ModalVideoPause(cx)
-		}
-		if st.Ended {
+		case fbIconReplay:
 			return locales.ModalVideoReplay(cx)
+		default:
+			return locales.AttachPlayVideoLabel(cx)
 		}
-		return locales.AttachPlayVideoLabel(cx)
 	}
-	playToggle := base.Button{
+	return base.Button{
 		TestID:    "video-play-toggle",
-		LabelFunc: playLabel,
-		Tooltip:   a.tooltipFunc(playLabel),
-		OnPress:   func(core.PressEvent) { togglePlayPause(false) },
-		StyleFunc: func() core.Style { return hudIconBtnStyle(false, false) },
+		LabelFunc: label,
+		Tooltip:   hud.app.tooltipFunc(label),
+		OnPress:   func(core.PressEvent) { hud.togglePlayPause(false) },
+		Style:     videoHUDButtonStyle(false, false),
 		Children: []core.Node{
 			core.Icon{
-				SVGFunc: func() *core.SVG {
-					st := playState.Get()
-					if st.Playing {
-						return lucide.Pause()
-					}
-					if st.Ended {
-						return lucide.RotateCcw()
-					}
-					return lucide.Play()
-				},
+				SVGFunc: func() *core.SVG { return icon().svg() },
 				StyleFunc: func() core.Style {
-					st := playState.Get()
-					s := core.Style{FontSize: uiPt(16), Color: a.roles().Text}
-					if !st.Playing && !st.Ended {
+					st := core.Style{FontSize: uiPt(16), Color: theme.ColorText}
+					if icon() == fbIconPlay {
 						// Optical centering for the right-pointing play triangle.
-						s.Margin = core.Edges{Left: uiPt(1.5)}
+						st.Margin = core.Edges{Left: uiPt(1.5)}
 					}
-					return s
+					return st
 				},
 			},
 		},
 	}
+}
 
-	volumeLabel := func() string {
-		if !hasAudio() {
+func (hud *videoHUD) volumeControl() core.Node {
+	cx := hud.cx
+	label := func() string {
+		st := hud.settings()
+		if !st.hasAudio() {
 			return locales.ModalVideoNoAudio(cx)
 		}
-		if muted.Get() || volume.Get() <= 0.001 {
+		if st.muted || st.volume <= 0.001 {
 			return locales.CallUnmute(cx)
 		}
 		return locales.CallMute(cx)
 	}
-	volumeTrigger := base.Button{
+	open := func() bool { return hud.volumeOpen.Get() && hud.settings().hasAudio() }
+	trigger := base.Button{
 		TestID:    "video-mute-toggle",
-		LabelFunc: volumeLabel,
-		Tooltip:   a.tooltipFunc(volumeLabel),
-		Disabled:  func() bool { return !hasAudio() },
-		OnPress:   func(core.PressEvent) { toggleMute(false) },
-		StyleFunc: func() core.Style {
-			return hudIconBtnStyle(!hasAudio(), volumeOpen.Get() && hasAudio())
-		},
+		LabelFunc: label,
+		Tooltip:   hud.app.tooltipFunc(label),
+		Disabled:  func() bool { return !hud.settings().hasAudio() },
+		OnPress:   func(core.PressEvent) { hud.toggleMute(false) },
+		StyleFunc: func() core.Style { return videoHUDButtonStyle(!hud.settings().hasAudio(), open()) },
 		Children: []core.Node{
 			core.Icon{
 				SVGFunc: func() *core.SVG {
-					return videoVolumeIcon(volume.Get(), muted.Get(), hasAudio())
+					st := hud.settings()
+					return videoVolumeIcon(st.volume, st.muted, st.hasAudio())
 				},
 				StyleFunc: func() core.Style {
-					c := a.roles().Text
-					if !hasAudio() {
-						c = a.roles().TextFaint
+					color := theme.ColorText
+					if !hud.settings().hasAudio() {
+						color = theme.ColorTextFaint
 					}
-					return core.Style{FontSize: uiPt(16), Color: c}
+					return core.Style{FontSize: uiPt(16), Color: color}
 				},
 			},
 		},
 	}
-
-	volumeControl := base.HoverCard{
-		Open: func() bool { return volumeOpen.Get() && hasAudio() },
+	percent := func() float64 {
+		st := hud.settings()
+		if st.muted {
+			return 0
+		}
+		return math.Round(st.volume * 100)
+	}
+	percentText := func(v float64) string { return fmt.Sprintf("%d%%", int(math.Round(v))) }
+	popup := videoOverlayStyle(uiPt(10))
+	popup.Padding = core.All(uiPt(10))
+	popup.Gap = uiPt(6)
+	popup.AlignItems = core.AlignCenter
+	popup.Transition = motionTransitionPopover()
+	return base.HoverCard{
+		Open: open,
 		OnOpenChange: func(open bool, _ base.Reason) {
-			if open && !hasAudio() {
+			if open && !hud.settings().hasAudio() {
 				return
 			}
-			volumeOpen.Set(open)
+			hud.volumeOpen.Set(open)
 			if open {
-				showControls()
+				hud.show()
 			}
 		},
 		OpenDelay:     160 * time.Millisecond,
@@ -1227,24 +1211,12 @@ func (a *App) videoPlayerView(
 		Margin:        uiPt(8),
 		StartingStyle: menuEnterStyle(motionFromBelow),
 		EndingStyle:   menuExitStyle(),
-		PopupStyleFunc: func() core.Style {
-			st := a.mediaOverlaySurfaceStyle(uiPt(10))
-			st.Padding = edgesXY(uiPt(10), uiPt(10))
-			st.Gap = uiPt(6)
-			st.AlignItems = core.AlignCenter
-			st.Transition = motionTransitionPopover()
-			return st
-		},
-		Trigger: volumeTrigger,
+		PopupStyle:    popup,
+		Trigger:       trigger,
 		Children: []core.Node{
 			core.Text{
-				TestID: "video-volume-percent",
-				ContentFunc: func() string {
-					if muted.Get() {
-						return "0%"
-					}
-					return fmt.Sprintf("%d%%", int(math.Round(volume.Get()*100)))
-				},
+				TestID:      "video-volume-percent",
+				ContentFunc: func() string { return percentText(percent()) },
 				Style: core.Style{
 					FontSize:    uiPt(11),
 					FontWeight:  core.FontWeightMedium,
@@ -1259,180 +1231,138 @@ func (a *App) videoPlayerView(
 				Max:       100,
 				Step:      5,
 				LabelFunc: func() string { return locales.ModalVideoVolume(cx) },
-				ValueText: func(v float64) string { return fmt.Sprintf("%d%%", int(math.Round(v))) },
-				Value: func() float64 {
-					if muted.Get() {
-						return 0
-					}
-					return math.Round(volume.Get() * 100)
-				},
-				OnChange: func(v float64) {
-					setVolume(v/100, false)
-				},
-				Style: core.Style{Height: core.Pt(uiPt(96))},
+				ValueText: percentText,
+				Value:     percent,
+				OnChange:  func(v float64) { hud.setVolume(v/100, false) },
+				Style:     core.Style{Height: core.Pt(uiPt(96))},
 			},
 		},
 	}
+}
 
-	buildOptionsItems := func() []core.Node {
-		items := make([]core.Node, 0, len(videoPlaybackRates)+8)
-		items = append(items, a.adwContextMenuHeading(func() string { return locales.MediaPlaybackSpeed(cx) }))
-		for _, r := range videoPlaybackRates {
-			rate := r
-			items = append(items, a.adwContextMenuRadioItemFunc(
-				nil,
-				func() string { return formatPlaybackRate(rate) },
-				func() bool { return math.Abs(p.Rate()-rate) < 0.01 },
-				func() {
-					p.SetRate(rate)
-					showControls()
-				},
-			))
+func (hud *videoHUD) trackOptions() core.Node {
+	tracks := core.NewMemo(hud.cx, func() *videoTracks { return hud.settings().tracks })
+	return core.Dynamic(func(cx *core.Scope) core.Node {
+		available := tracks.Get()
+		if available == nil {
+			return nil
 		}
-		items = append(items,
-			a.adwContextMenuSeparator(),
-			a.adwContextMenuCheckItemFunc(
-				func() string { return locales.ModalVideoLoop(cx) },
-				p.Loop,
-				func() {
-					p.SetLoop(!p.Loop())
-					showControls()
-				},
-			),
-			core.Show{
-				When: func() bool { return len(audioTracks()) > 1 },
-				Then: func(trCx *core.Scope) core.Node {
-					return core.Dynamic(func(dynCx *core.Scope) core.Node {
-						tracks := audioTracks()
-						if len(tracks) <= 1 {
-							return nil
-						}
-						nodes := make([]core.Node, 0, len(tracks)+2)
-						nodes = append(nodes,
-							a.adwContextMenuSeparator(),
-							a.adwContextMenuHeading(func() string { return locales.ModalVideoAudioTrack(dynCx) }),
-						)
-						for i, tr := range tracks {
-							track := tr
-							idx := i
-							nodes = append(nodes, a.adwContextMenuRadioItemFunc(
-								nil,
-								func() string { return formatMediaTrackLabel(dynCx, track, idx) },
-								func() bool { return p.AudioTrack() == track.ID },
-								func() {
-									_ = p.SelectAudio(track.ID)
-									showControls()
-								},
-							))
-						}
-						return core.Group(nodes)
-					})
-				},
-			},
-			core.Show{
-				When: func() bool { return len(subtitleTracks()) > 0 },
-				Then: func(trCx *core.Scope) core.Node {
-					return core.Dynamic(func(dynCx *core.Scope) core.Node {
-						tracks := subtitleTracks()
-						if len(tracks) == 0 {
-							return nil
-						}
-						nodes := make([]core.Node, 0, len(tracks)+3)
-						nodes = append(nodes,
-							a.adwContextMenuSeparator(),
-							a.adwContextMenuHeading(func() string { return locales.ModalVideoSubtitles(dynCx) }),
-							a.adwContextMenuRadioItemFunc(
-								nil,
-								func() string { return locales.ModalVideoSubtitlesOff(dynCx) },
-								func() bool { return p.SubtitleTrack() < 0 },
-								func() {
-									_ = p.SelectSubtitle(-1)
-									showControls()
-								},
-							),
-						)
-						for i, tr := range tracks {
-							track := tr
-							idx := i
-							nodes = append(nodes, a.adwContextMenuRadioItemFunc(
-								nil,
-								func() string { return formatMediaTrackLabel(dynCx, track, idx) },
-								func() bool { return p.SubtitleTrack() == track.ID },
-								func() {
-									_ = p.SelectSubtitle(track.ID)
-									showControls()
-								},
-							))
-						}
-						return core.Group(nodes)
-					})
-				},
-			},
-		)
+		var items core.Group
+		addGroup := func(list []player.Track, heading, off func() string, selected func() int, choose func(int) error) {
+			items = append(items, hud.app.adwContextMenuSeparator(), hud.app.adwContextMenuHeading(heading))
+			addItem := func(trackID int, label func() string) {
+				items = append(items, hud.app.adwContextMenuRadioItemFunc(nil, label, func() bool {
+					if trackID < 0 {
+						return selected() < 0
+					}
+					return selected() == trackID
+				}, func() {
+					_ = choose(trackID)
+					hud.show()
+				}))
+			}
+			if off != nil {
+				addItem(-1, off)
+			}
+			for index, track := range list {
+				addItem(track.ID, func() string { return formatMediaTrackLabel(cx, track, index) })
+			}
+		}
+		if len(available.audio) > 1 {
+			addGroup(available.audio, func() string { return locales.ModalVideoAudioTrack(cx) }, nil,
+				func() int { return hud.settings().audioTrack }, hud.session.player.SelectAudio)
+		}
+		if len(available.subtitles) > 0 {
+			addGroup(available.subtitles, func() string { return locales.ModalVideoSubtitles(cx) },
+				func() string { return locales.ModalVideoSubtitlesOff(cx) },
+				func() int { return hud.settings().subtitleTrack }, hud.session.player.SelectSubtitle)
+		}
 		return items
-	}
+	})
+}
 
-	optionsMenu := a.adwDropdownMenu(
-		core.Style{},
-		core.AlignEnd,
-		func() string { return locales.ModalVideoOptions(cx) },
-		"video-options-toggle",
-		core.View{
-			StyleFunc: func() core.Style {
-				pRole := a.roles()
-				rateNonDefault := math.Abs(p.Rate()-1) >= 0.01
-				st := hudIconBtnStyle(false, menuOpen.Get())
-				if rateNonDefault {
-					st.Width = core.Length{}
-					st.Padding = edgesXY(uiPt(8), 0)
-					st.Direction = core.Row
-					st.Gap = uiPt(4)
-					if !menuOpen.Get() {
-						st.Background = pRole.Fill
-					}
-				}
-				return st
+func (hud *videoHUD) optionsMenu() core.Node {
+	a, cx := hud.app, hud.cx
+	items := []core.Node{a.adwContextMenuHeading(func() string { return locales.MediaPlaybackSpeed(cx) })}
+	for _, rate := range videoPlaybackRates {
+		items = append(items, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return formatPlaybackRate(rate) },
+			func() bool { return math.Abs(hud.settings().rate-rate) < 0.01 },
+			func() {
+				hud.session.player.SetRate(rate)
+				hud.show()
 			},
-			Children: []core.Node{
-				core.Show{
-					When: func() bool { return math.Abs(p.Rate()-1) >= 0.01 },
-					Then: func(*core.Scope) core.Node {
-						return core.Text{
-							ContentFunc: func() string { return formatPlaybackRate(p.Rate()) },
-							Style: core.Style{
-								FontSize:    uiPt(11.5),
-								FontWeight:  core.FontWeightMedium,
-								FontVariant: core.FontTabularNums,
-								Color:       theme.ColorText,
-							},
-						}
-					},
+		))
+	}
+	items = append(items,
+		a.adwContextMenuSeparator(),
+		a.adwContextMenuCheckItemFunc(
+			func() string { return locales.ModalVideoLoop(cx) },
+			func() bool { return hud.settings().loop },
+			func() {
+				hud.session.player.SetLoop(!hud.settings().loop)
+				hud.show()
+			},
+		),
+		hud.trackOptions(),
+	)
+	label := func() string { return locales.ModalVideoOptions(cx) }
+	showRate := func() bool { return math.Abs(hud.settings().rate-1) >= 0.01 }
+	menu := a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "video-options-toggle", core.View{
+		StyleFunc: func() core.Style {
+			st := videoHUDButtonStyle(false, hud.menuOpen.Get())
+			if showRate() {
+				st.Width = core.Length{}
+				st.Padding = edgesXY(uiPt(8), 0)
+				st.Direction = core.Row
+				st.Gap = uiPt(4)
+				if !hud.menuOpen.Get() {
+					st.Background = theme.ColorFill
+				}
+			}
+			return st
+		},
+		Children: []core.Node{
+			core.Show{
+				When: showRate,
+				Then: func(*core.Scope) core.Node {
+					return core.Text{
+						ContentFunc: func() string { return formatPlaybackRate(hud.settings().rate) },
+						Style: core.Style{
+							FontSize:    uiPt(11.5),
+							FontWeight:  core.FontWeightMedium,
+							FontVariant: core.FontTabularNums,
+							Color:       theme.ColorText,
+						},
+					}
 				},
-				core.Icon{
-					SVG:   lucide.Ellipsis(),
-					Style: core.Style{FontSize: uiPt(16), Color: theme.ColorText},
-				},
+			},
+			core.Icon{
+				SVG:   lucide.Ellipsis(),
+				Style: core.Style{FontSize: uiPt(16), Color: theme.ColorText},
 			},
 		},
-		buildOptionsItems()...,
-	)
-	optionsMenu.Placement = core.PlaceTop
-	optionsMenu.Offset = uiPt(8)
-	optionsMenu.Open = menuOpen.Get
-	optionsMenu.Tooltip = a.tooltipFunc(func() string { return locales.ModalVideoOptions(cx) })
-	optionsMenu.OnOpenChange = func(open bool, _ base.Reason) {
-		menuOpen.Set(open)
+	}, items...)
+	menu.Placement = core.PlaceTop
+	menu.Offset = uiPt(8)
+	menu.Open = hud.menuOpen.Get
+	menu.Tooltip = a.tooltipFunc(label)
+	menu.OnOpenChange = func(open bool, _ base.Reason) {
+		hud.menuOpen.Set(open)
 		if open {
-			showControls()
+			hud.show()
 		}
 	}
+	return menu
+}
 
-	// Subtle bottom gradient scrim behind the floating HUD capsule.
-	bottomScrim := core.View{
+func (hud *videoHUD) bottomScrim() core.Node {
+	return core.View{
 		PointerEvents: core.PointerEventsNone,
 		StyleFunc: func() core.Style {
 			op := core.Alpha(0)
-			if hudShown() {
+			if hud.shown() {
 				op = core.Alpha(1)
 			}
 			return core.Style{
@@ -1446,22 +1376,40 @@ func (a *App) videoPlayerView(
 					Angle: 180,
 					Stops: []core.ColorStop{
 						{Color: core.Transparent},
-						{Color: nsui.Alpha(a.roles().Shadow, 0.55)},
+						{Color: nsui.Alpha(hud.app.roles().Shadow, 0.55)},
 					},
 				}},
 				Transition: core.Transition{
-					Duration:   200 * time.Millisecond,
+					Duration:   motionNormal,
 					Easing:     snappyCurve,
 					Properties: core.TransitionOpacity,
 				},
 			}
 		},
 	}
+}
 
-	controlsOverlay := core.View{
+func (hud *videoHUD) controls() core.Node {
+	bar := videoOverlayStyle(uiPt(12))
+	bar.Width = core.Pct(100)
+	bar.MaxWidth = core.Pt(uiPt(680))
+	bar.Direction = core.Row
+	bar.AlignItems = core.AlignCenter
+	bar.Gap = uiPt(6)
+	bar.Padding = edgesXY(uiPt(10), uiPt(6))
+	timeStyle := core.Style{
+		FlexShrink:  core.NoShrink,
+		FontSize:    uiPt(12),
+		FontVariant: core.FontTabularNums,
+		Color:       theme.ColorText,
+		Margin:      core.Edges{Left: uiPt(2), Right: uiPt(2)},
+	}
+	durationStyle := timeStyle
+	durationStyle.Color = theme.ColorTextSecondary
+	return core.View{
 		TestID: "video-controls-overlay",
 		StyleFunc: func() core.Style {
-			visible := hudShown()
+			visible := hud.shown()
 			op := core.Alpha(0)
 			ty := uiPt(8)
 			pe := core.PointerEventsNone
@@ -1490,83 +1438,41 @@ func (a *App) videoPlayerView(
 		},
 		Children: []core.Node{
 			core.View{
-				OnPress: func(core.PressEvent) { showControls() },
+				OnPress: func(core.PressEvent) { hud.show() },
 				OnMouseEnter: func(core.MouseEvent) {
-					controlsHovered.Set(true)
-					showControls()
+					hud.hovered.Set(true)
+					hud.show()
 				},
 				OnMouseLeave: func(core.MouseEvent) {
-					controlsHovered.Set(false)
+					hud.hovered.Set(false)
 				},
-				StyleFunc: func() core.Style {
-					st := a.mediaOverlaySurfaceStyle(uiPt(12))
-					st.Width = core.Pct(100)
-					st.MaxWidth = core.Pt(uiPt(680))
-					st.Direction = core.Row
-					st.AlignItems = core.AlignCenter
-					st.Gap = uiPt(6)
-					st.Padding = edgesXY(uiPt(10), uiPt(6))
-					return st
-				},
+				Style: bar,
 				Children: []core.Node{
-					playToggle,
+					hud.playToggle(),
 					core.Text{
 						TestID: "video-current-time",
 						ContentFunc: func() string {
-							st := playState.Get()
+							st := hud.session.snapshot.Get()
 							pos := st.Position
-							if sc := scrubber.drag.Get(); sc.active && st.Duration > 0 {
+							if sc := hud.scrubber.drag.Get(); sc.active && st.Duration > 0 {
 								pos = time.Duration(float64(st.Duration) * sc.frac)
 							}
 							return formatMediaDuration(pos)
 						},
-						Style: core.Style{
-							FlexShrink:  core.NoShrink,
-							FontSize:    uiPt(12),
-							FontVariant: core.FontTabularNums,
-							Color:       theme.ColorText,
-							Margin:      core.Edges{Left: uiPt(2), Right: uiPt(2)},
-						},
+						Style: timeStyle,
 					},
-					scrubber,
+					hud.scrubber,
 					core.Text{
 						TestID: "video-duration",
 						ContentFunc: func() string {
-							return formatMediaDuration(playState.Get().Duration)
+							return formatMediaDuration(hud.session.snapshot.Get().Duration)
 						},
-						Style: core.Style{
-							FlexShrink:  core.NoShrink,
-							FontSize:    uiPt(12),
-							FontVariant: core.FontTabularNums,
-							Color:       theme.ColorTextSecondary,
-							Margin:      core.Edges{Left: uiPt(2), Right: uiPt(2)},
-						},
+						Style: durationStyle,
 					},
-					volumeControl,
-					optionsMenu,
+					hud.volumeControl(),
+					hud.optionsMenu(),
 				},
 			},
 		},
-	}
-
-	surface := core.View{
-		Style:   fillBox,
-		OnPress: onSurfacePress,
-		Children: []core.Node{
-			player.View{Player: p, Fit: player.Contain, Style: fillBox, TestID: "video-surface"},
-			subtitleOverlay,
-			bufferingOverlay,
-			feedbackOverlay,
-			bottomScrim,
-			controlsOverlay,
-		},
-	}
-
-	return core.View{
-		Style: fillBox,
-		OnMouseMove: func(core.MouseEvent) {
-			showControls()
-		},
-		Children: []core.Node{surface},
 	}
 }
