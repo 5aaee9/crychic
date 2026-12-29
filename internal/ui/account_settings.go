@@ -299,7 +299,8 @@ type settingsState struct {
 	// flash is the title of the row a search found.
 	flash *core.Signal[string]
 	// nativePassedOpen expands the passed native component checks.
-	nativePassedOpen *core.Signal[bool]
+	nativePassedOpen       *core.Signal[bool]
+	transcriptionModelsRev *core.Signal[uint64]
 }
 
 func newSettingsState(cx *core.Scope, a *App) *settingsState {
@@ -309,40 +310,41 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		return routes[len(routes)-1]
 	})
 	s := &settingsState{
-		app:                  a,
-		cx:                   cx,
-		storage:              newStorageState(cx),
-		fonts:                newFontPickerState(cx),
-		editingName:          core.NewSignal(cx, false),
-		displayNameInput:     core.NewSignal(cx, ""),
-		savingName:           core.NewSignal(cx, false),
-		statusInput:          core.NewSignal(cx, ""),
-		savingStatus:         core.NewSignal(cx, false),
-		timeZoneInput:        core.NewSignal(cx, ""),
-		savingTimeZone:       core.NewSignal(cx, false),
-		timeZoneErr:          core.NewSignal(cx, ""),
-		bioInput:             core.NewSignal(cx, ""),
-		savingBio:            core.NewSignal(cx, false),
-		bioErr:               core.NewSignal(cx, ""),
-		pronounsInput:        core.NewSignal(cx, ""),
-		savingPronouns:       core.NewSignal(cx, false),
-		pronounsErr:          core.NewSignal(cx, ""),
-		uploadingAvatar:      core.NewSignal(cx, false),
-		uploadingBanner:      core.NewSignal(cx, false),
-		savingBlockInvites:   core.NewSignal(cx, false),
-		pendingBlockInvites:  core.NewSignal[*bool](cx, nil),
-		serverView:           newServerInfoView(cx),
-		localSecurity:        newLocalSecurityView(cx),
-		compactShowPage:      a.settingsShowPage,
-		subpageNav:           nav,
-		subpage:              subpage,
-		matrixEncryptionOpen: core.NewSignal(cx, false),
-		stickersTab:          core.NewSignal(cx, "subscribed"),
-		stickersQuery:        core.NewSignal(cx, ""),
-		previewPack:          core.NewSignal[*matrix.ImagePackSubscription](cx, nil),
-		selectedLicense:      core.NewSignal[*licenseEntry](cx, nil),
-		flash:                core.NewSignal(cx, ""),
-		nativePassedOpen:     core.NewSignal(cx, false),
+		app:                    a,
+		cx:                     cx,
+		storage:                newStorageState(cx),
+		fonts:                  newFontPickerState(cx),
+		editingName:            core.NewSignal(cx, false),
+		displayNameInput:       core.NewSignal(cx, ""),
+		savingName:             core.NewSignal(cx, false),
+		statusInput:            core.NewSignal(cx, ""),
+		savingStatus:           core.NewSignal(cx, false),
+		timeZoneInput:          core.NewSignal(cx, ""),
+		savingTimeZone:         core.NewSignal(cx, false),
+		timeZoneErr:            core.NewSignal(cx, ""),
+		bioInput:               core.NewSignal(cx, ""),
+		savingBio:              core.NewSignal(cx, false),
+		bioErr:                 core.NewSignal(cx, ""),
+		pronounsInput:          core.NewSignal(cx, ""),
+		savingPronouns:         core.NewSignal(cx, false),
+		pronounsErr:            core.NewSignal(cx, ""),
+		uploadingAvatar:        core.NewSignal(cx, false),
+		uploadingBanner:        core.NewSignal(cx, false),
+		savingBlockInvites:     core.NewSignal(cx, false),
+		pendingBlockInvites:    core.NewSignal[*bool](cx, nil),
+		serverView:             newServerInfoView(cx),
+		localSecurity:          newLocalSecurityView(cx),
+		compactShowPage:        a.settingsShowPage,
+		subpageNav:             nav,
+		subpage:                subpage,
+		matrixEncryptionOpen:   core.NewSignal(cx, false),
+		stickersTab:            core.NewSignal(cx, "subscribed"),
+		stickersQuery:          core.NewSignal(cx, ""),
+		previewPack:            core.NewSignal[*matrix.ImagePackSubscription](cx, nil),
+		selectedLicense:        core.NewSignal[*licenseEntry](cx, nil),
+		flash:                  core.NewSignal(cx, ""),
+		nativePassedOpen:       core.NewSignal(cx, false),
+		transcriptionModelsRev: core.NewSignal(cx, uint64(0)),
 	}
 	s.target = core.NewMemo(cx, func() settingsSubpageRoute { return s.resolveTarget(a.settingsTab.Get()) })
 	return s

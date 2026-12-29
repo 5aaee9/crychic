@@ -302,7 +302,10 @@ func (s *settingsState) transcriptionPage(cx *core.Scope) core.Node {
 										},
 										nil,
 										"transcription-language",
-										a.transcriptionLanguageMenuItems(optCx)...,
+										core.Dynamic(func(menuCx *core.Scope) core.Node {
+											_ = s.transcriptionModelsRev.Get()
+											return core.Group(a.transcriptionLanguageMenuItems(menuCx))
+										}),
 									),
 									hairline(a),
 									withTestID(
@@ -320,6 +323,7 @@ func (s *settingsState) transcriptionPage(cx *core.Scope) core.Node {
 										a.adwActionRowFunc(optCx,
 											func() string { return locales.TranscriptionModels(optCx) },
 											func() string {
+												_ = s.transcriptionModelsRev.Get()
 												cat := a.transcriptionCatalog
 												if cat == nil {
 													return locales.TranscriptionModelsUnavailable(optCx)
@@ -390,6 +394,9 @@ func (s *settingsState) transcriptionModelsSection(cx *core.Scope) core.Node {
 			})
 		},
 		Remove: cat.RemovePack,
+		Changed: func() {
+			s.transcriptionModelsRev.Update(func(n uint64) uint64 { return n + 1 })
+		},
 	})
 }
 
