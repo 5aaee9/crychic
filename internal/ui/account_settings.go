@@ -783,10 +783,10 @@ func (s *settingsState) settledSliderRow(cx *core.Scope, cfg settledSliderRowCon
 	pending := lastCommitted
 	dirty := false
 	shown := core.NewSignal(cx, pending)
-	stopTimer := func() bool { return false }
+	settle := newScopeTimer(cx)
 
 	commit := func() bool {
-		stopTimer()
+		settle.Cancel()
 		if !dirty {
 			return false
 		}
@@ -807,7 +807,7 @@ func (s *settingsState) settledSliderRow(cx *core.Scope, cfg settledSliderRowCon
 			return
 		}
 		lastCommitted = v
-		stopTimer()
+		settle.Cancel()
 		dirty = false
 		pending = v
 		shown.Set(v)
@@ -853,8 +853,7 @@ func (s *settingsState) settledSliderRow(cx *core.Scope, cfg settledSliderRowCon
 					pending = mb
 					dirty = true
 					shown.Set(mb)
-					stopTimer()
-					stopTimer = cx.AfterFunc(cfg.settle, func() {
+					settle.After(cfg.settle, func() {
 						if commit() && cfg.onSettle != nil {
 							cfg.onSettle()
 						}

@@ -511,14 +511,14 @@ func (a *App) videoPlayerView(
 	menuOpen := core.NewSignal(cx, false)
 	feedback := core.NewSignal(cx, videoFeedback{})
 
+	hideTimer := newScopeTimer(cx)
+	feedbackTimer := newScopeTimer(cx)
 	var (
-		disposed          bool
-		reportedFail      bool
-		stopHideTimer     func() bool
-		stopFeedbackTimer func() bool
-		lastScrubSeekAt   time.Time
-		lastSurfaceClick  time.Time
-		lastClickToggled  bool
+		disposed         bool
+		reportedFail     bool
+		lastScrubSeekAt  time.Time
+		lastSurfaceClick time.Time
+		lastClickToggled bool
 	)
 
 	reportFailure := func() {
@@ -648,21 +648,8 @@ func (a *App) videoPlayerView(
 		})
 	}
 
-	cancelHideTimer := func() {
-		if stopHideTimer != nil {
-			stopHideTimer()
-			stopHideTimer = nil
-		}
-	}
-	cancelFeedbackTimer := func() {
-		if stopFeedbackTimer != nil {
-			stopFeedbackTimer()
-			stopFeedbackTimer = nil
-		}
-	}
-
 	scheduleControlsHide := func() {
-		cancelHideTimer()
+		hideTimer.Cancel()
 		if disposed || cx.Disposed() {
 			return
 		}
@@ -670,16 +657,13 @@ func (a *App) videoPlayerView(
 			controlsVisible.Set(true)
 			return
 		}
-		cx.Run(func() {
-			stopHideTimer = cx.AfterFunc(videoControlsHideDelay, func() {
-				stopHideTimer = nil
-				if disposed || cx.Disposed() {
-					return
-				}
-				if !hudPinnedUntracked() {
-					controlsVisible.Set(false)
-				}
-			})
+		hideTimer.After(videoControlsHideDelay, func() {
+			if disposed || cx.Disposed() {
+				return
+			}
+			if !hudPinnedUntracked() {
+				controlsVisible.Set(false)
+			}
 		})
 	}
 	scheduleControlsHide()
@@ -688,7 +672,7 @@ func (a *App) videoPlayerView(
 	cx.Effect(func() {
 		pinned := hudPinned()
 		if pinned {
-			cancelHideTimer()
+			hideTimer.Cancel()
 		} else if controlsVisible.GetUntracked() {
 			scheduleControlsHide()
 		}
@@ -706,26 +690,20 @@ func (a *App) videoPlayerView(
 		if disposed || cx.Disposed() {
 			return
 		}
-		cancelFeedbackTimer()
 		feedback.Set(videoFeedback{visible: true, icon: icon, text: text})
-		cx.Run(func() {
-			stopFeedbackTimer = cx.AfterFunc(videoFeedbackDuration, func() {
-				stopFeedbackTimer = nil
-				if disposed || cx.Disposed() {
-					return
-				}
-				feedback.Update(func(f videoFeedback) videoFeedback {
-					f.visible = false
-					return f
-				})
+		feedbackTimer.After(videoFeedbackDuration, func() {
+			if disposed || cx.Disposed() {
+				return
+			}
+			feedback.Update(func(f videoFeedback) videoFeedback {
+				f.visible = false
+				return f
 			})
 		})
 	}
 
 	cx.Cleanup(func() {
 		disposed = true
-		cancelHideTimer()
-		cancelFeedbackTimer()
 		if src.stream != nil {
 			src.stream.Cancel()
 		}
@@ -858,7 +836,7 @@ func (a *App) videoPlayerView(
 	onSurfacePress := func(ev core.PressEvent) {
 		if isMobilePlatform(cx) {
 			if hudShown() && !hudPinnedUntracked() {
-				cancelHideTimer()
+				hideTimer.Cancel()
 				controlsVisible.Set(false)
 			} else {
 				showControls()
@@ -868,7 +846,7 @@ func (a *App) videoPlayerView(
 		if ev.Clicks >= 2 && ctrl != nil && ctrl.toggleFullscreen != nil {
 			if lastClickToggled && time.Since(lastSurfaceClick) < 500*time.Millisecond {
 				lastClickToggled = false
-				cancelFeedbackTimer()
+				feedbackTimer.Cancel()
 				feedback.Set(videoFeedback{})
 				togglePlayPause(false)
 			}

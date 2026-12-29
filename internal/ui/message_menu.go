@@ -708,14 +708,8 @@ func (a *App) adwReactionPillContextMenu(
 		open.Set(true)
 	}
 
-	var stopHold func() bool
+	hold := newScopeTimer(cx)
 	var holdAt core.Point
-	endHold := func() {
-		if stopHold != nil {
-			stopHold()
-			stopHold = nil
-		}
-	}
 
 	items := []core.Node{
 		// Bounded scrollable "Reacted by" list
@@ -942,37 +936,36 @@ func (a *App) adwReactionPillContextMenu(
 			OnTouch: func(e core.TouchEvent) {
 				if len(e.Touches) == 0 {
 					a.reactionPillTouchActive = false
-					endHold()
+					hold.Cancel()
 					return
 				}
 				isTouch := e.Touches[0].Pointer == core.PointerTouch || core.Untracked(cx, func() bool { return touchInput(cx) })
 				if !isTouch {
 					a.reactionPillTouchActive = false
-					endHold()
+					hold.Cancel()
 					return
 				}
 				at := e.Touches[0].PagePosition
 				switch e.Phase {
 				case core.TouchStart:
-					endHold()
+					hold.Cancel()
 					a.reactionPillTouchActive = true
 					if len(e.Touches) != 1 {
 						return
 					}
 					holdAt = at
-					stopHold = cx.AfterFunc(reactionMenuHold, func() {
-						stopHold = nil
+					hold.After(reactionMenuHold, func() {
 						cx.ClearTextSelection()
 						anchor.CancelPress()
 						openMenu()
 					})
 				case core.TouchMove:
 					if dx, dy := at.X-holdAt.X, at.Y-holdAt.Y; dx*dx+dy*dy > uiPt(reactionMenuSlopSquared) {
-						endHold()
+						hold.Cancel()
 					}
 				default:
 					a.reactionPillTouchActive = false
-					endHold()
+					hold.Cancel()
 				}
 			},
 			Children: []core.Node{trigger},

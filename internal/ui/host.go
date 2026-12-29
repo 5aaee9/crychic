@@ -471,12 +471,15 @@ func (a *App) toastWithLimit(msg string, limit matrix.UserLimit) {
 		duration = 10 * time.Second
 	}
 	cx.Post(func() {
-		if a.stopToast != nil {
-			a.stopToast()
+		if a.toastTimer != nil {
+			a.toastTimer.Cancel()
+		}
+		if a.toastTimer == nil || a.toastTimer.cx != cx {
+			a.toastTimer = newScopeTimer(cx)
 		}
 		a.toastLimit.Set(limit)
 		a.toastText.Set(msg)
-		a.stopToast = cx.AfterFunc(duration, func() {
+		a.toastTimer.After(duration, func() {
 			a.toastLimit.Set(matrix.UserLimit{})
 			a.toastText.Set("")
 		})
@@ -492,25 +495,25 @@ func (a *App) highlightMessage(eventID id.EventID) {
 	a.scopeMu.RUnlock()
 
 	a.highlightedEvent.Set(eventID)
-	if a.stopHighlight != nil {
-		a.stopHighlight()
+	if a.highlightTimer != nil {
+		a.highlightTimer.Cancel()
 	}
 	if cx == nil {
 		return
 	}
-	// Under the root scope, so the row or button that asked for it can go.
-	cx.Run(func() {
-		a.stopHighlight = cx.AfterFunc(1800*time.Millisecond, func() { a.highlightedEvent.Set("") })
-	})
+	if a.highlightTimer == nil || a.highlightTimer.cx != cx {
+		a.highlightTimer = newScopeTimer(cx)
+	}
+	a.highlightTimer.After(1800*time.Millisecond, func() { a.highlightedEvent.Set("") })
 }
 
 // feedbackState holds the transient toast and message highlight.
 type feedbackState struct {
 	toastText        *core.Signal[string]
 	toastLimit       *core.Signal[matrix.UserLimit]
-	stopToast        func() bool
+	toastTimer       *scopeTimer
 	highlightedEvent *core.Signal[id.EventID]
-	stopHighlight    func() bool
+	highlightTimer   *scopeTimer
 }
 
 func (a *App) interfaceScalePct() int {

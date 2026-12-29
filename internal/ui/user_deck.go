@@ -472,20 +472,13 @@ func (a *App) userDeckPanel(cx *core.Scope) core.Node {
 	shownMode := core.NewSignal(cx, initMode)
 	prevUses := initUses
 	prevOpen := initMode != userDeckClosed
-	var stopClose func() bool
-	cancelClose := func() {
-		if stopClose != nil {
-			stopClose()
-			stopClose = nil
-		}
-	}
-	cx.Cleanup(cancelClose)
+	closeTimer := newScopeTimer(cx)
 	cx.Effect(func() {
 		uses := a.usesUserDeck()
 		next := activeMode()
 		cx.Untrack(func() {
+			closeTimer.Cancel()
 			if !uses {
-				cancelClose()
 				shownMode.Set(userDeckClosed)
 				prevUses = false
 				prevOpen = false
@@ -493,17 +486,14 @@ func (a *App) userDeckPanel(cx *core.Scope) core.Node {
 			}
 			open := next != userDeckClosed
 			if open {
-				cancelClose()
 				shownMode.Set(next)
 				if prevUses && !prevOpen && !cx.Env().ReduceMotion() {
 					cx.AnimateLayout(motionPaneLayoutAnim())
 				}
 			} else {
-				cancelClose()
 				if prevUses && prevOpen && !cx.Env().ReduceMotion() {
 					cx.AnimateLayout(motionPaneLayoutAnim())
-					stopClose = cx.AfterFunc(motionPane, func() {
-						stopClose = nil
+					closeTimer.After(motionPane, func() {
 						if !a.isUserDeckOpen() {
 							shownMode.Set(userDeckClosed)
 						}

@@ -31,7 +31,7 @@ type chatDayPill struct {
 	hovered    bool
 	opened     bool
 	lastActive time.Time
-	stop       func() bool
+	timer      *scopeTimer
 }
 
 func newChatDayPill(cx *core.Scope) *chatDayPill {
@@ -39,6 +39,7 @@ func newChatDayPill(cx *core.Scope) *chatDayPill {
 		cx:    cx,
 		day:   core.NewSignalFunc(cx, time.Time{}, time.Time.Equal),
 		shown: core.NewSignal(cx, false),
+		timer: newScopeTimer(cx),
 	}
 }
 
@@ -81,10 +82,7 @@ func (p *chatDayPill) selected() base.DateValue {
 }
 
 func (p *chatDayPill) Hide() {
-	if p.stop != nil {
-		p.stop()
-		p.stop = nil
-	}
+	p.timer.Cancel()
 	p.shown.Set(false)
 }
 
@@ -93,25 +91,17 @@ func (p *chatDayPill) Hide() {
 func (p *chatDayPill) keep() {
 	p.lastActive = p.cx.Now()
 	p.shown.Set(true)
-	if p.stop == nil {
-		p.arm(chatDayPillHold)
+	if !p.timer.Active() {
+		p.timer.After(chatDayPillHold, p.expire)
 	}
 }
 
-// arm starts the hold timer under the pill's own scope. AfterFunc belongs to
-// whichever owner runs now, and the calendar popup's owner, which closes the
-// popover, is disposed with it.
-func (p *chatDayPill) arm(d time.Duration) {
-	p.cx.Run(func() { p.stop = p.cx.AfterFunc(d, p.expire) })
-}
-
 func (p *chatDayPill) expire() {
-	p.stop = nil
 	if p.hovered || p.opened {
 		return
 	}
 	if left := chatDayPillHold - p.cx.Now().Sub(p.lastActive); left > 0 {
-		p.arm(left)
+		p.timer.After(left, p.expire)
 		return
 	}
 	p.shown.Set(false)

@@ -2179,18 +2179,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		touchSelectHoldMobile  = 350 * time.Millisecond
 		touchSelectSlopSquared = core.Points(64) // 8pt
 	)
+	touchHold := newScopeTimer(cx)
 	var (
-		touchHoldStop  func() bool
 		touchHoldAt    core.Point
 		touchHoldFired bool
 	)
-	cancelTouchHold := func() {
-		if touchHoldStop != nil {
-			touchHoldStop()
-			touchHoldStop = nil
-		}
-	}
-	cx.Cleanup(cancelTouchHold)
 
 	// Per-press interaction flags for rowView:
 	//   selDragged:       mouse OnPressDown already toggled & started drag-paint.
@@ -2219,14 +2212,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		TestID: "message-row",
 		OnTouch: func(e core.TouchEvent) {
 			if len(e.Touches) == 0 || e.Touches[0].Pointer != core.PointerTouch {
-				cancelTouchHold()
+				touchHold.Cancel()
 				touchHolding = false
 				return
 			}
 			at := e.Touches[0].PagePosition
 			switch e.Phase {
 			case core.TouchStart:
-				cancelTouchHold()
+				touchHold.Cancel()
 				touchHoldFired, touchHolding = false, false
 				if len(e.Touches) != 1 || a.reactionPillTouchActive {
 					return
@@ -2245,8 +2238,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				if isMobilePlatform(cx) {
 					holdDelay = touchSelectHoldMobile
 				}
-				touchHoldStop = cx.AfterFunc(holdDelay, func() {
-					touchHoldStop = nil
+				touchHold.After(holdDelay, func() {
 					cur := msgAt()
 					if cur == nil || cur.EventID == "" {
 						return
@@ -2271,10 +2263,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				})
 			case core.TouchMove:
 				if dx, dy := at.X-touchHoldAt.X, at.Y-touchHoldAt.Y; dx*dx+dy*dy > uiPt(touchSelectSlopSquared) {
-					cancelTouchHold()
+					touchHold.Cancel()
 				}
 			default:
-				cancelTouchHold()
+				touchHold.Cancel()
 				touchHolding = false
 				if touchHoldFired && a.selection.dragging() {
 					a.endSelectionDrag()

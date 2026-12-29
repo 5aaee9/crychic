@@ -173,18 +173,11 @@ func animateLayoutOnToggle[K comparable](cx *core.Scope, active func() bool, gua
 // collapsing panes keep their content mounted until the close transition ends.
 func newRetainedMount(cx *core.Scope, when func() bool, hold time.Duration) *core.Signal[bool] {
 	mounted := core.NewSignal(cx, core.Untracked(cx, when))
-	var stop func() bool
-	cancel := func() {
-		if stop != nil {
-			stop()
-			stop = nil
-		}
-	}
-	cx.Cleanup(cancel)
+	unmount := newScopeTimer(cx)
 	cx.Effect(func() {
 		open := when()
 		cx.Untrack(func() {
-			cancel()
+			unmount.Cancel()
 			if open {
 				mounted.Set(true)
 				return
@@ -196,8 +189,7 @@ func newRetainedMount(cx *core.Scope, when func() bool, hold time.Duration) *cor
 				mounted.Set(false)
 				return
 			}
-			stop = cx.AfterFunc(hold, func() {
-				stop = nil
+			unmount.After(hold, func() {
 				if !core.Untracked(cx, when) {
 					mounted.Set(false)
 				}

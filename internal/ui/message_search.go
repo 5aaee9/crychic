@@ -34,8 +34,7 @@ type messageSearch struct {
 	// next continues the server's results, "" when there are no more.
 	next *core.Signal[string]
 
-	run  func(from string)
-	stop func() bool
+	run func(from string)
 }
 
 func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender func() id.UserID, query func() string, server func() bool, order func() matrix.SearchOrder, active func() bool) *messageSearch {
@@ -45,12 +44,10 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 		errText: core.NewSignal(cx, ""),
 		next:    core.NewSignal(cx, ""),
 	}
+	debounce := newScopeTimer(cx)
 	var gen uint64
 	var cancel context.CancelFunc
 	cx.Cleanup(func() {
-		if m.stop != nil {
-			m.stop()
-		}
 		if cancel != nil {
 			cancel()
 		}
@@ -103,10 +100,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 		onServer := server()
 		ord := order()
 		cx.Untrack(func() {
-			if m.stop != nil {
-				m.stop()
-				m.stop = nil
-			}
+			debounce.Cancel()
 			gen++
 			myGen := gen
 			m.next.Set("")
@@ -132,8 +126,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 			if onServer {
 				delay = serverSearchDebounce
 			}
-			m.stop = cx.AfterFunc(delay, func() {
-				m.stop = nil
+			debounce.After(delay, func() {
 				m.run("")
 			})
 		})

@@ -134,16 +134,15 @@ type globalSearchPage struct {
 // paletteFetch runs one kind of remote search of the palette, which a newer
 // one replaces.
 type paletteFetch struct {
-	cx     *core.Scope
-	gen    uint64
-	stop   func() bool
-	cancel context.CancelFunc
+	cx       *core.Scope
+	gen      uint64
+	debounce *scopeTimer
+	cancel   context.CancelFunc
 }
 
 func (f *paletteFetch) start(delay time.Duration, run func(ctx context.Context, post func(func()))) {
-	if f.stop != nil {
-		f.stop()
-		f.stop = nil
+	if f.debounce != nil {
+		f.debounce.Cancel()
 	}
 	if f.cancel != nil {
 		f.cancel()
@@ -163,8 +162,10 @@ func (f *paletteFetch) start(delay time.Duration, run func(ctx context.Context, 
 			}
 		})
 	}
-	f.stop = f.cx.AfterFunc(delay, func() {
-		f.stop = nil
+	if f.debounce == nil {
+		f.debounce = newScopeTimer(f.cx)
+	}
+	f.debounce.After(delay, func() {
 		go run(ctx, post)
 	})
 }

@@ -82,37 +82,35 @@ var memorySegments = []memorySegment{
 }
 
 type memoryMonitor struct {
-	app           *App
-	cx            *core.Scope
-	sampler       *memstat.Sampler
-	snap          *core.Signal[memstat.Snapshot]
-	history       *core.Signal[memoryHistory]
-	freeing       *core.Signal[bool]
-	detailsOpen   *core.Signal[bool]
-	disposed      atomic.Bool
-	sampling      atomic.Bool
-	stopTimer     func() bool
-	stopPostFlush func() bool
+	app         *App
+	cx          *core.Scope
+	sampler     *memstat.Sampler
+	snap        *core.Signal[memstat.Snapshot]
+	history     *core.Signal[memoryHistory]
+	freeing     *core.Signal[bool]
+	detailsOpen *core.Signal[bool]
+	disposed    atomic.Bool
+	sampling    atomic.Bool
+	sampleTimer *scopeTimer
+	flushTimer  *scopeTimer
 }
 
 func newMemoryMonitor(cx *core.Scope, a *App) *memoryMonitor {
 	sampler := memstat.NewSampler()
 	initial := sampler.Sample(a.collectAppMemory())
 	m := &memoryMonitor{
-		app:           a,
-		cx:            cx,
-		sampler:       sampler,
-		snap:          core.NewSignal(cx, initial),
-		history:       core.NewSignalFunc(cx, newMemoryHistory(initial), nil),
-		freeing:       core.NewSignal(cx, false),
-		detailsOpen:   core.NewSignal(cx, false),
-		stopTimer:     func() bool { return false },
-		stopPostFlush: func() bool { return false },
+		app:         a,
+		cx:          cx,
+		sampler:     sampler,
+		snap:        core.NewSignal(cx, initial),
+		history:     core.NewSignalFunc(cx, newMemoryHistory(initial), nil),
+		freeing:     core.NewSignal(cx, false),
+		detailsOpen: core.NewSignal(cx, false),
+		sampleTimer: newScopeTimer(cx),
+		flushTimer:  newScopeTimer(cx),
 	}
 	cx.Cleanup(func() {
 		m.disposed.Store(true)
-		m.stopTimer()
-		m.stopPostFlush()
 	})
 	m.scheduleNext()
 	return m
@@ -122,8 +120,7 @@ func (m *memoryMonitor) scheduleNext() {
 	if m.disposed.Load() {
 		return
 	}
-	m.stopTimer()
-	m.stopTimer = m.cx.AfterFunc(memorySampleInterval, func() {
+	m.sampleTimer.After(memorySampleInterval, func() {
 		m.sampleAsync(true)
 	})
 }
@@ -189,8 +186,7 @@ func (m *memoryMonitor) clearMediaCache() {
 	m.sampleAsync(false)
 	// Platform image cache eviction runs on the main thread when this frame
 	// commits; re-sample shortly after so the native drop shows up promptly.
-	m.stopPostFlush()
-	m.stopPostFlush = m.cx.AfterFunc(memoryPostFlushSampleDelay, func() {
+	m.flushTimer.After(memoryPostFlushSampleDelay, func() {
 		m.sampleAsync(false)
 	})
 }

@@ -998,36 +998,28 @@ func attachTouchDragArmHaptic(cx *core.Scope, view *core.View, delay time.Durati
 	}
 	const slop = core.Points(4)
 	var origin core.Point
-	var stopHold func() bool
-	stop := func() {
-		if stopHold != nil {
-			stopHold()
-			stopHold = nil
-		}
-	}
-	cx.Cleanup(stop)
+	hold := newScopeTimer(cx)
 	prev := view.OnTouchCapture
 	view.OnTouchCapture = func(e core.TouchEvent) {
 		switch e.Phase {
 		case core.TouchStart:
-			stop()
+			hold.Cancel()
 			if len(e.Touches) == 1 {
 				origin = e.Touches[0].PagePosition
-				stopHold = cx.AfterFunc(delay, func() {
-					stopHold = nil
+				hold.After(delay, func() {
 					mobile.PlayHaptic(cx, mobile.HapticHeavy)
 				})
 			}
 		case core.TouchMove:
-			if stopHold != nil && len(e.Touches) == 1 {
+			if hold.Active() && len(e.Touches) == 1 {
 				at := e.Touches[0].PagePosition
 				dx, dy := at.X-origin.X, at.Y-origin.Y
 				if dx*dx+dy*dy >= slop*slop {
-					stop()
+					hold.Cancel()
 				}
 			}
 		case core.TouchEnd, core.TouchCancel:
-			stop()
+			hold.Cancel()
 		}
 		if prev != nil {
 			prev(e)

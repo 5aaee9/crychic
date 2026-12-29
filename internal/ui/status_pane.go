@@ -661,17 +661,9 @@ const (
 // flicker.
 func (a *App) connShown(cx *core.Scope, raw func() connstate.State) func() connstate.State {
 	shown := core.NewSignal(cx, connstate.Connecting)
-	var stop func() bool
-	cancel := func() {
-		if stop != nil {
-			stop()
-			stop = nil
-		}
-	}
-	cx.Cleanup(cancel)
-	var settle func()
-	settle = func() {
-		cancel()
+	grace := newScopeTimer(cx)
+	settle := func() {
+		grace.Cancel()
 		next, cur := core.Untracked(cx, raw), core.Untracked(cx, shown.Get)
 		hold := time.Duration(0)
 		switch {
@@ -682,8 +674,7 @@ func (a *App) connShown(cx *core.Scope, raw func() connstate.State) func() conns
 		}
 		shown.Set(next)
 		if hold > 0 {
-			stop = cx.AfterFunc(hold, func() {
-				stop = nil
+			grace.After(hold, func() {
 				shown.Set(core.Untracked(cx, raw))
 			})
 		}

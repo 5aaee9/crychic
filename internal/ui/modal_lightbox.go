@@ -80,8 +80,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	var (
 		enteredOSFullScreen bool
 		sawOSFullScreen     bool
-		stopRetarget        func() bool
 	)
+	retarget := newScopeTimer(cx)
 	lightboxFullscreenSpring := core.LayoutTransition{
 		Curve:        core.LayoutSpring,
 		Response:     260 * time.Millisecond,
@@ -931,18 +931,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	}
 
 	const fsResizeRetargetWindow = 400 * time.Millisecond
-	stopResizeAnimation := func() {
-		if stopRetarget != nil {
-			stopRetarget()
-			stopRetarget = nil
-		}
-	}
 	animateFullscreenToggle := func() {
-		stopResizeAnimation()
-		// The button or shortcut scope disappears as soon as the layout switches.
-		cx.Run(func() {
-			stopRetarget = cx.AfterFunc(fsResizeRetargetWindow, func() { stopRetarget = nil })
-		})
+		retarget.After(fsResizeRetargetWindow, func() {})
 		cx.AnimateLayout(core.LayoutAnimation{
 			Create: &lightboxFullscreenCreate,
 			Update: &lightboxFullscreenSpring,
@@ -967,7 +957,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		if animate && fullscreen.GetUntracked() {
 			animateFullscreenToggle()
 		} else {
-			stopResizeAnimation()
+			retarget.Cancel()
 		}
 		fullscreen.Set(false)
 		if enteredOSFullScreen {
@@ -1029,7 +1019,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return
 		}
 		lastWinSize = win
-		if a.lightbox.GetUntracked() != nil && stopRetarget != nil {
+		if a.lightbox.GetUntracked() != nil && retarget.Active() {
 			cx.AnimateLayout(core.LayoutAnimation{Update: &lightboxFullscreenSpring})
 		}
 	})
