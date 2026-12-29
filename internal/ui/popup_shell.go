@@ -68,8 +68,8 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	if spec.Open == nil {
 		return nil
 	}
-	wasOpen := core.Untracked(cx, spec.Open)
-	mounted := core.NewSignal(cx, wasOpen)
+	mounted := core.NewSignal(cx, core.Untracked(cx, spec.Open))
+	wasOpen := false
 	lastInstant := a.popupInstantCloseGen
 	finish := func() {
 		if !mounted.GetUntracked() || core.Untracked(cx, spec.Open) {
