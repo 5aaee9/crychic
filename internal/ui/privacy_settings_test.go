@@ -217,3 +217,20 @@ func TestDirectCallPrivacySettings(t *testing.T) {
 		t.Fatalf("relay switch when all = checked %v disabled %v, want checked and enabled", sw.Props.Checked, sw.Props.Disabled)
 	}
 }
+
+func TestPrivacySecurityGroupOrder(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 1200))
+	a.openSettingsTab("privacy")
+	app.Settle()
+
+	statusY := app.Find(`text:"Matrix Encryption"`).WindowFrame().Origin.Y
+	recoveryY := app.Find(`text:"Recovery"`).WindowFrame().Origin.Y
+	neverSendY := app.Find(`text:"Never send encrypted messages to unverified sessions"`).WindowFrame().Origin.Y
+	roomKeysY := app.Find(`text:"Export Room Keys"`).WindowFrame().Origin.Y
+
+	if !(statusY < recoveryY && recoveryY < neverSendY && neverSendY < roomKeysY) {
+		t.Fatalf("security order Y = status:%.1f recovery:%.1f neverSend:%.1f roomKeys:%.1f, want ascending",
+			statusY, recoveryY, neverSendY, roomKeysY)
+	}
+}

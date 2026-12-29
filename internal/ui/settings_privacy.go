@@ -36,10 +36,20 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 				When: func() bool { return !s.app.isGuestAccount() },
 				Then: func(cx *core.Scope) core.Node {
 					return core.Group{
-						s.roomKeysGroup(cx),
-						s.recoveryGroup(cx),
 						s.securityStatusGroup(cx),
+						s.recoveryGroup(cx),
+						s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsPrivacyGroupEncryption(cx) }, nil,
+							s.app.lockableSwitch(cx, "security.never_send_to_unverified", s.app.adwSwitchRowFunc(
+								cx,
+								func() string { return locales.SettingsPrivacyNeverSendUnverified(cx) },
+								func() string { return locales.SettingsPrivacyNeverSendUnverifiedDesc(cx) },
+								s.app.neverSendUnverified.Get,
+								nil,
+								s.app.setNeverSendToUnverified,
+							), func() string { return locales.SettingsPrivacyNeverSendUnverified(cx) }),
+						),
 						s.localProtectionGroup(cx),
+						s.roomKeysGroup(cx),
 					}
 				},
 			},
@@ -64,21 +74,6 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupMedia(pageCx) }, nil,
 				s.app.mediaPreviewSettingRows(pageCx, s.accountSnapshot)...,
 			),
-			core.Show{
-				When: func() bool { return !s.app.isGuestAccount() },
-				Then: func(cx *core.Scope) core.Node {
-					return s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsPrivacyGroupEncryption(cx) }, nil,
-						s.app.lockableSwitch(cx, "security.never_send_to_unverified", s.app.adwSwitchRowFunc(
-							cx,
-							func() string { return locales.SettingsPrivacyNeverSendUnverified(cx) },
-							func() string { return locales.SettingsPrivacyNeverSendUnverifiedDesc(cx) },
-							s.app.neverSendUnverified.Get,
-							nil,
-							s.app.setNeverSendToUnverified,
-						), func() string { return locales.SettingsPrivacyNeverSendUnverified(cx) }),
-					)
-				},
-			},
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupLinks(pageCx) }, nil,
 				core.View{
 					Children: []core.Node{
