@@ -16,6 +16,42 @@ import (
 	"crychic/internal/state"
 )
 
+func TestDetailsAvatarFollowsRoomList(t *testing.T) {
+	const room = id.RoomID("!avatar:example.org")
+	a, app := newDetailsNavTestApp(t, &state.Room{ID: room, Name: "Lounge"})
+	a.showRoomDetails(a.rootCx, room, detailsPageMain, &matrix.RoomDetails{ID: room, Name: "Lounge"})
+	app.Settle()
+	update := func(mxc id.ContentURIString) {
+		a.store.WithLock(func(st *state.Store) { st.Rooms[room].AvatarMXC = mxc })
+		a.NotifyStateChanged()
+		app.Settle()
+	}
+	page := app.Find("id:room-details-scroll").ID
+	if app.Find("id:profile-avatar").Props.Role == core.RoleButton {
+		t.Fatal("placeholder avatar has a button role")
+	}
+	update("mxc://example.org/first")
+	avatar := app.Find("id:profile-avatar")
+	if avatar.Props.Role != core.RoleButton {
+		t.Fatal("uploaded avatar is not a button")
+	}
+	update("mxc://example.org/second")
+	if app.Find("id:profile-avatar").ID != avatar.ID {
+		t.Fatal("replacing an image remounted the avatar button")
+	}
+	app.Press("id:profile-avatar")
+	app.Settle()
+	if target := a.lightbox.Get(); target == nil || target.MXC != "mxc://example.org/second" {
+		t.Fatalf("avatar preview = %+v", target)
+	}
+	app.Key("escape")
+	app.Settle()
+	update("")
+	if app.Find("id:profile-avatar").Props.Role == core.RoleButton || app.Find("id:room-details-scroll").ID != page {
+		t.Fatal("clearing the avatar kept a button or remounted the page")
+	}
+}
+
 func TestDetailsAvatarOpensReadOnlyLightbox(t *testing.T) {
 	for _, tc := range []struct {
 		name    string

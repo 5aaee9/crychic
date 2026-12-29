@@ -19,6 +19,94 @@ import (
 	"crychic/internal/state"
 )
 
+func TestRoomDetailsBannerKeepsDrafts(t *testing.T) {
+	const room = id.RoomID("!banner:example.org")
+	const banner = id.ContentURIString("mxc://example.org/banner")
+	a, app := newDetailsNavTestApp(t, &state.Room{ID: room, Name: "Room"})
+	a.matrix = matrix.NewLocalService(a.store)
+	t.Cleanup(func() { a.matrix = nil })
+	a.roomSettingsHooks = &roomSettingsTestHooks{
+		caps: func(id.RoomID) matrix.RoomSettingsCaps {
+			return matrix.RoomSettingsCaps{CanEditBanner: true, CanEditName: true, CanEditTopic: true}
+		},
+		setRoomBanner:   func(id.RoomID, core.File) (id.ContentURIString, error) { return banner, nil },
+		clearRoomBanner: func(id.RoomID) error { return nil },
+	}
+	app.PickFiles = func(nsgotest.FilePick) []core.File {
+		return []core.File{{Path: "banner.png", Name: "banner.png", MIME: "image/png"}}
+	}
+	a.showRoomDetails(a.rootCx, room, detailsPageEdit, &matrix.RoomDetails{ID: room, Name: "Room", Topic: "Topic"})
+	app.Settle()
+	const name = "role:dialog Details >> role:textbox >> nth=0"
+	const topic = "role:dialog Details >> role:textbox >> nth=1"
+	app.Type(name, " draft")
+	app.Type(topic, " draft")
+	app.Settle()
+	page := app.Find("id:details-page-edit").ID
+	checkDrafts := func(wantTopic string) {
+		t.Helper()
+		current, nameDraft, topicDraft := app.Find("id:details-page-edit").ID, app.Find(name).Text, app.Find(topic).Text
+		if current != page || nameDraft != "Room draft" || topicDraft != wantTopic {
+			t.Fatalf("edit page %v -> %v, name %q, topic %q", page, current, nameDraft, topicDraft)
+		}
+	}
+	checkDrafts("Topic draft")
+	app.Press("label:Change banner")
+	waitUntil(t, app, "banner set", func() bool { return app.Exists("label:Remove banner") })
+	checkDrafts("Topic draft")
+	app.Back()
+	app.Settle()
+	app.Press("id:profile-banner")
+	app.Settle()
+	if target := a.lightbox.Get(); target == nil || target.MXC != banner {
+		t.Fatalf("banner preview = %+v", target)
+	}
+	app.Key("escape")
+	app.Settle()
+	app.Press("id:profile-edit-button")
+	app.Settle()
+	page = app.Find("id:details-page-edit").ID
+	app.Type(topic, " 2")
+	app.Settle()
+	checkDrafts("Topic draft 2")
+	app.Press("label:Remove banner")
+	waitUntil(t, app, "banner removed", func() bool { return app.Exists("label:Change banner") && !app.Exists("label:Remove banner") })
+	checkDrafts("Topic draft 2")
+	app.Back()
+	app.Settle()
+	app.Press("id:profile-banner")
+	app.Settle()
+	if a.lightbox.Get() != nil {
+		t.Fatal("cleared banner still opens the image viewer")
+	}
+}
+
+func TestRoomDetailsJoinRuleUpdatesSummary(t *testing.T) {
+	const room = id.RoomID("!access:example.org")
+	a, app := newDetailsNavTestApp(t, &state.Room{ID: room, Name: "Room"})
+	a.matrix = matrix.NewLocalService(a.store)
+	t.Cleanup(func() { a.matrix = nil })
+	a.roomSettingsHooks = &roomSettingsTestHooks{
+		caps:        func(id.RoomID) matrix.RoomSettingsCaps { return matrix.RoomSettingsCaps{CanEditJoinRule: true} },
+		setJoinRule: func(id.RoomID, event.JoinRule) error { return nil },
+	}
+	details := &matrix.RoomDetails{ID: room, Name: "Room", JoinRule: event.JoinRuleInvite}
+	a.showRoomDetails(a.rootCx, room, detailsPageMain, details)
+	app.Settle()
+	app.Find("id:details-page-main >> text:Invite only")
+	page := app.Find("id:room-details-scroll").ID
+	app.Press("role:dialog >> text:Access & Privacy")
+	app.Settle()
+	app.Press(`role:dialog >> text:"Public"`)
+	waitUntil(t, app, "public join rule saved", func() bool { return details.JoinRule == event.JoinRulePublic })
+	app.Back()
+	app.Settle()
+	if app.Find("id:room-details-scroll").ID != page {
+		t.Fatal("changing access remounted the main page")
+	}
+	app.Find("id:details-page-main >> text:Public (anyone can join)")
+}
+
 func TestRoomDetailsNameAndTopicSaveInPlaceWithoutFooterButton(t *testing.T) {
 	const room = id.RoomID("!room:example.org")
 	st := state.NewStore()

@@ -114,6 +114,53 @@ func TestSettingsNavReselectAndChangeTab(t *testing.T) {
 	}
 }
 
+func TestSettingsNavNarrowAfterDefaultGeneralPush(t *testing.T) {
+	a, app := newSettingsSearchTestApp(t)
+	a.openSettings()
+	app.Settle()
+	app.Press("id:settings-translation-row")
+	app.Settle()
+	app.Find("id:translation-enable-row")
+	app.Resize(390, 720)
+	app.Settle()
+	app.Find("id:translation-enable-row")
+	app.Key("escape")
+	app.Settle()
+	app.Find("id:settings-translation-row")
+	app.Back()
+	app.Settle()
+	if !a.settingsOpen.Get() || a.settingsShowPage.Get() || app.Exists("id:settings-translation-row") {
+		t.Fatal("Back from General did not return to the section list")
+	}
+}
+
+func TestSettingsNavPackPreviewRetainsScroll(t *testing.T) {
+	var s *settingsState
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a := &App{modalState: newModalState(cx)}
+		a.openSettingsTab("stickers")
+		s = newSettingsState(cx, a)
+		s.installSubpageNavigation()
+		return s.subpageNav.View(s.settingsNavPage)
+	})
+	for _, tab := range []string{"subscribed", "discover"} {
+		s.stickersTab.Set(tab)
+		app.Settle()
+		selector := "id:settings-scroll-stickers-" + tab
+		scroll := app.Find(selector).ID
+		s.previewPack.Set(&matrix.ImagePackSubscription{Name: "Cats"})
+		app.Settle()
+		app.Find("id:settings-page-pack-preview")
+		if !s.back() {
+			t.Fatal("Back did not pop the preview")
+		}
+		app.Settle()
+		if app.Find(selector).ID != scroll {
+			t.Fatalf("preview replaced the %s scroll view", tab)
+		}
+	}
+}
+
 func TestSettingsNavDesktopSidebarAndBack(t *testing.T) {
 	a, app := newSettingsSearchTestApp(t)
 	a.openSettingsTab("translation-service")

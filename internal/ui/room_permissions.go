@@ -79,6 +79,23 @@ func formatEventOverrideLabel(msgs locales.Messages, evType string) (title, subt
 	return evType, ""
 }
 
+// Retained editors keep their signal even when Discard or Save leaves the keys unchanged.
+func resetOverrideInputs[K comparable](cx *core.Scope, inputs map[K]*core.Signal[string], levels map[K]int) {
+	for key := range inputs {
+		if _, ok := levels[key]; !ok {
+			delete(inputs, key)
+		}
+	}
+	for key, level := range levels {
+		value := strconv.Itoa(level)
+		if sig := inputs[key]; sig != nil {
+			sig.Set(value)
+		} else {
+			inputs[key] = core.NewSignal(cx, value)
+		}
+	}
+}
+
 func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool) core.Node {
 	snap := a.roomPowerLevelsSnapshot(roomID)
 	saving := core.NewSignal(cx, false)
@@ -96,15 +113,11 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 
 	eventSigs := map[string]*core.Signal[string]{}
 	eventKeys := core.NewSignalFunc(cx, sortedEventKeys(snap.Events), slices.Equal)
-	for k, v := range snap.Events {
-		eventSigs[k] = core.NewSignal(cx, strconv.Itoa(v))
-	}
+	resetOverrideInputs(cx, eventSigs, snap.Events)
 
 	userSigs := map[id.UserID]*core.Signal[string]{}
 	userKeys := core.NewSignalFunc(cx, sortedUserKeys(snap.Users), slices.Equal)
-	for uid, v := range snap.Users {
-		userSigs[uid] = core.NewSignal(cx, strconv.Itoa(v))
-	}
+	resetOverrideInputs(cx, userSigs, snap.Users)
 
 	newEventInput := core.NewSignal(cx, "")
 	newUserInput := core.NewSignal(cx, "")
@@ -125,16 +138,10 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 		eventsDefSig.Set(strconv.Itoa(s.EventsDefault))
 		stateDefSig.Set(strconv.Itoa(s.StateDefault))
 
-		clear(eventSigs)
-		for k, v := range s.Events {
-			eventSigs[k] = core.NewSignal(cx, strconv.Itoa(v))
-		}
+		resetOverrideInputs(cx, eventSigs, s.Events)
 		eventKeys.Set(sortedEventKeys(s.Events))
 
-		clear(userSigs)
-		for uid, v := range s.Users {
-			userSigs[uid] = core.NewSignal(cx, strconv.Itoa(v))
-		}
+		resetOverrideInputs(cx, userSigs, s.Users)
 		userKeys.Set(sortedUserKeys(s.Users))
 		newEventInput.Set("")
 		newUserInput.Set("")
@@ -311,6 +318,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 	}
 
 	levelEditor := func(
+		cx *core.Scope,
 		sig *core.Signal[string],
 		testID string,
 		editable bool,
@@ -425,7 +433,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 
 	scalarRow := func(title func() string, sig *core.Signal[string], testID string, oldVal int) core.Node {
 		editable := snap.CanEdit && (snap.OwnIsCreator || oldVal <= snap.OwnPowerLevel)
-		return a.adwActionRowFunc(cx, title, nil, levelEditor(sig, testID, editable, oldVal, false, nil), nil)
+		return a.adwActionRowFunc(cx, title, nil, levelEditor(cx, sig, testID, editable, oldVal, false, nil), nil)
 	}
 
 	addEventType := func(evType string) {
@@ -477,32 +485,27 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 		bumpDraft()
 	}
 
-	resolveMember := func(uid id.UserID) (name, abbr string, mxc id.ContentURIString, colorIdx int) {
-		colorIdx = state.ColorIndexFor(string(uid))
-		withMembersStore(a, func(st *state.Store) {
-			for _, m := range st.Members[roomID] {
-				if m.UserID == uid {
-					name = m.DisplayName
-					abbr = m.Abbr
-					mxc = m.AvatarMXC
-					colorIdx = m.ColorIndex
-					return
-				}
-			}
-		})
-		if name == "" {
-			name = string(uid)
-		}
-		if abbr == "" {
-			abbr = state.AbbrFor(name)
-		}
-		return
-	}
-
 	// userOverrideRow renders a clickable member identity on the left (avatar + name + MXID)
 	// and an independent trailing control on the right so clicking the input never opens the profile.
 	userOverrideRow := func(cx *core.Scope, uid id.UserID, subtitle func() string, trailing core.Node) core.Node {
-		name, abbr, mxc, colorIdx := resolveMember(uid)
+		member := core.NewMemo(cx, func() state.Member {
+			m := state.Member{ColorIndex: state.ColorIndexFor(string(uid))}
+			withMembersStore(a, func(st *state.Store) {
+				for _, candidate := range st.Members[roomID] {
+					if candidate.UserID == uid {
+						m = candidate
+						break
+					}
+				}
+			})
+			if m.DisplayName == "" {
+				m.DisplayName = string(uid)
+			}
+			if m.Abbr == "" {
+				m.Abbr = state.AbbrFor(m.DisplayName)
+			}
+			return m
+		})
 		return core.View{
 			Style: core.Style{
 				Direction:      core.Row,
@@ -531,16 +534,16 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					Children: []core.Node{
 						a.adwAvatar(
 							cx,
-							func() id.ContentURIString { return mxc },
-							func() string { return abbr },
-							func() int { return colorIdx },
+							func() id.ContentURIString { return member.Get().AvatarMXC },
+							func() string { return member.Get().Abbr },
+							func() int { return member.Get().ColorIndex },
 							uiPt(30), uiPt(15), uiPt(12),
 						),
 						core.View{
 							Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
 							Children: []core.Node{
 								core.Text{
-									Content:       name,
+									ContentFunc:   func() string { return member.Get().DisplayName },
 									MaxLines:      1,
 									EllipsizeMode: core.EllipsizeTail,
 									Style:         core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
@@ -558,6 +561,116 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 				trailing,
 			},
 		}
+	}
+
+	userRows := core.Group{}
+	for i, uid := range snap.Creators {
+		if i > 0 {
+			userRows = append(userRows, a.adwHairline())
+		}
+		userRows = append(userRows, userOverrideRow(cx, uid, func() string { return string(uid) }, core.Text{
+			ContentFunc: func() string { return locales.RoleCreator(cx) },
+			Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
+		}))
+	}
+	overrideRow := func(cx *core.Scope, item func() id.UserID, index func() int) core.Node {
+		uid := core.Untracked(cx, item)
+		sig := userSigs[uid]
+		if sig == nil {
+			return nil
+		}
+		origVal, existed := snap.Users[uid]
+		if !existed {
+			origVal = snap.UsersDefault
+		}
+		editable := snap.CanEdit && !snap.IsCreator(uid) && (snap.OwnIsCreator || uid == snap.OwnUserID || origVal < snap.OwnPowerLevel)
+		var onRemove func()
+		if editable {
+			onRemove = func() {
+				delete(userSigs, uid)
+				userKeys.Set(slices.DeleteFunc(slices.Clone(userKeys.GetUntracked()), func(x id.UserID) bool { return x == uid }))
+				bumpDraft()
+			}
+		}
+		subtitle := func() string {
+			_ = draftRev.Get()
+			v, err := strconv.Atoi(strings.TrimSpace(sig.Get()))
+			if err == nil && v < effectiveSendThreshold() {
+				return string(uid) + " · " + locales.RoleMuted(cx)
+			}
+			return string(uid)
+		}
+		editor := levelEditor(cx, sig, "perm-user-"+string(uid), editable, origVal, uid != snap.OwnUserID, onRemove)
+		return core.Group{
+			core.Show{
+				When: func() bool { return index() > 0 || len(snap.Creators) > 0 },
+				Then: func(*core.Scope) core.Node { return a.adwHairline() },
+			},
+			userOverrideRow(cx, uid, subtitle, editor),
+		}
+	}
+	userRows = append(userRows, core.Each(userKeys.Get, func(uid id.UserID) id.UserID { return uid }, overrideRow))
+	if snap.CanEdit {
+		memberPicker := core.Dynamic(func(cx *core.Scope) core.Node {
+			_ = userKeys.Get()
+			var candidates []state.Member
+			withMembersStore(a, func(st *state.Store) {
+				for _, m := range st.Members[roomID] {
+					if snap.IsCreator(m.UserID) {
+						continue
+					}
+					if _, exists := userSigs[m.UserID]; exists {
+						continue
+					}
+					if !snap.OwnIsCreator && m.UserID != snap.OwnUserID && m.PowerLevel >= snap.OwnPowerLevel {
+						continue
+					}
+					candidates = append(candidates, m)
+				}
+			})
+			memberItems := make([]core.Node, 0, len(candidates))
+			for _, m := range candidates {
+				memberItems = append(memberItems, a.adwContextMenuItemFunc(nil, func() string {
+					if name := state.NameBesideUserID(m.DisplayName, m.UserID); name != "" && name != string(m.UserID) {
+						return name + " (" + string(m.UserID) + ")"
+					}
+					return string(m.UserID)
+				}, func() { addUserOverride(m.UserID, m.PowerLevel) }))
+			}
+			if len(memberItems) == 0 {
+				return nil
+			}
+			return a.adwDropdownMenu(
+				core.Style{FlexShrink: core.NoShrink},
+				core.AlignEnd,
+				func() string { return locales.PermPickMember(cx) },
+				"perm-pick-member",
+				a.adwIconButtonFunc(cx, lucide.UserPlus, func() string { return locales.PermPickMember(cx) }, nil, nil),
+				memberItems...,
+			)
+		})
+		add := func() { addUserOverride(id.UserID(newUserInput.GetUntracked()), snap.UsersDefault) }
+		userRows = append(userRows,
+			core.Show{
+				When: func() bool { return len(snap.Creators) > 0 || len(userKeys.Get()) > 0 },
+				Then: func(*core.Scope) core.Node { return a.adwHairline() },
+			},
+			a.adwEntryRowWithSuffixFunc(
+				cx,
+				func() string { return locales.PermAddUser(cx) },
+				func() string { return locales.PermUserIDPlaceholder(cx) },
+				newUserInput, false, add,
+				core.View{
+					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
+					Children: []core.Node{
+						memberPicker,
+						withTestID(a.adwCompactButton(cx, func() string { return locales.PermAdd(cx) }, adwButtonRegular, add), "perm-add-user-btn"),
+					},
+				},
+			),
+		)
+	} else if len(snap.Creators) == 0 && len(snap.Users) == 0 {
+		userRows = append(userRows, a.adwActionRowFunc(cx, func() string { return locales.PermNoUserOverrides(cx) }, nil, nil, nil))
 	}
 
 	sections := []core.Node{
@@ -608,7 +721,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 						_, sub := formatEventOverrideLabel(locales.For(cx), evType)
 						return sub
 					},
-					levelEditor(sig, "perm-event-"+evType, editable, origVal, false, onRemove),
+					levelEditor(cx, sig, "perm-event-"+evType, editable, origVal, false, onRemove),
 					nil,
 				))
 			}
@@ -659,115 +772,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 			}
 			return a.adwPreferencesGroupFunc(cx, func() string { return locales.PermGroupEvents(cx) }, nil, rows...)
 		}),
-		core.Dynamic(func(cx *core.Scope) core.Node {
-			keys := userKeys.Get()
-			var rows []core.Node
-			for _, creatorID := range snap.Creators {
-				cid := creatorID
-				rows = append(rows, userOverrideRow(
-					cx,
-					cid,
-					func() string { return string(cid) },
-					core.Text{
-						ContentFunc: func() string { return locales.RoleCreator(cx) },
-						Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
-					},
-				))
-			}
-			for _, u := range keys {
-				uid := u
-				sig := userSigs[uid]
-				if sig == nil {
-					continue
-				}
-				origVal, existed := snap.Users[uid]
-				if !existed {
-					origVal = snap.UsersDefault
-				}
-				editable := snap.CanEdit && !snap.IsCreator(uid) && (snap.OwnIsCreator || uid == snap.OwnUserID || origVal < snap.OwnPowerLevel)
-				var onRemove func()
-				if editable {
-					onRemove = func() {
-						delete(userSigs, uid)
-						userKeys.Set(slices.DeleteFunc(slices.Clone(userKeys.GetUntracked()), func(x id.UserID) bool { return x == uid }))
-						bumpDraft()
-					}
-				}
-				rows = append(rows, userOverrideRow(
-					cx,
-					uid,
-					func() string {
-						_ = draftRev.Get()
-						v, err := strconv.Atoi(strings.TrimSpace(sig.Get()))
-						if err == nil && v < effectiveSendThreshold() {
-							return string(uid) + " · " + locales.RoleMuted(cx)
-						}
-						return string(uid)
-					},
-					levelEditor(sig, "perm-user-"+string(uid), editable, origVal, uid != snap.OwnUserID, onRemove),
-				))
-			}
-			if len(rows) == 0 && !snap.CanEdit {
-				rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.PermNoUserOverrides(cx) }, nil, nil, nil))
-			}
-			if snap.CanEdit {
-				var candidates []state.Member
-				withMembersStore(a, func(st *state.Store) {
-					for _, m := range st.Members[roomID] {
-						if snap.IsCreator(m.UserID) {
-							continue
-						}
-						if _, exists := userSigs[m.UserID]; exists {
-							continue
-						}
-						if !snap.OwnIsCreator && m.UserID != snap.OwnUserID && m.PowerLevel >= snap.OwnPowerLevel {
-							continue
-						}
-						candidates = append(candidates, m)
-					}
-				})
-				memberItems := make([]core.Node, 0, len(candidates))
-				for _, cand := range candidates {
-					m := cand
-					memberItems = append(memberItems, a.adwContextMenuItemFunc(nil, func() string {
-						if name := state.NameBesideUserID(m.DisplayName, m.UserID); name != "" && name != string(m.UserID) {
-							return name + " (" + string(m.UserID) + ")"
-						}
-						return string(m.UserID)
-					}, func() { addUserOverride(m.UserID, m.PowerLevel) }))
-				}
-				var suffixChildren []core.Node
-				if len(memberItems) > 0 {
-					suffixChildren = append(suffixChildren, a.adwDropdownMenu(
-						core.Style{FlexShrink: core.NoShrink},
-						core.AlignEnd,
-						func() string { return locales.PermPickMember(cx) },
-						"perm-pick-member",
-						a.adwIconButtonFunc(cx, lucide.UserPlus, func() string { return locales.PermPickMember(cx) }, nil, nil),
-						memberItems...,
-					))
-				}
-				suffixChildren = append(suffixChildren, withTestID(
-					a.adwCompactButton(cx, func() string { return locales.PermAdd(cx) }, adwButtonRegular, func() {
-						addUserOverride(id.UserID(newUserInput.GetUntracked()), snap.UsersDefault)
-					}),
-					"perm-add-user-btn",
-				))
-				rows = append(rows, a.adwEntryRowWithSuffixFunc(
-					cx,
-					func() string { return locales.PermAddUser(cx) },
-					func() string { return locales.PermUserIDPlaceholder(cx) },
-					newUserInput,
-					false,
-					func() { addUserOverride(id.UserID(newUserInput.GetUntracked()), snap.UsersDefault) },
-					core.View{
-						Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
-						Children: suffixChildren,
-					},
-				))
-			}
-			return a.adwPreferencesGroupFunc(cx, func() string { return locales.PermGroupUsers(cx) }, nil, rows...)
-		}),
+		a.adwPreferencesGroupFunc(cx, func() string { return locales.PermGroupUsers(cx) }, nil, userRows),
 	}
 
 	var footer core.Node

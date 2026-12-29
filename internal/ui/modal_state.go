@@ -88,7 +88,8 @@ type modalState struct {
 	lightboxOrigin  *core.Signal[*lightboxOrigin] // thumbnail the open lightbox grew out of
 	detailsRoom     *core.Signal[id.RoomID]
 	detailsData     *core.Signal[*matrix.RoomDetails]
-	detailsNav      *base.Nav[detailsPage]
+	roomDetailsNav  *dialogNav[detailsPage]
+	detailsNav      *base.Nav[detailsPage] // Same stack for the page actions in details_pages.go.
 	detailsNavRoom  id.RoomID
 	userDetailsID   *core.Signal[id.UserID]
 	userDetailsData *core.Signal[*matrix.UserDetails]
@@ -123,7 +124,9 @@ func newModalState(cx *core.Scope) modalState {
 	a.lightboxOrigin = core.NewSignal[*lightboxOrigin](cx, nil)
 	a.detailsRoom = core.NewSignal[id.RoomID](cx, "")
 	a.detailsData = core.NewSignal[*matrix.RoomDetails](cx, nil)
-	a.detailsNav = base.NewNav(cx, detailsPageMain)
+	// The caller can select a subpage before the lazy dialog mounts.
+	a.roomDetailsNav = newDialogNav(cx, detailsPageMain)
+	a.detailsNav = a.roomDetailsNav.stack
 	a.userDetailsID = core.NewSignal[id.UserID](cx, "")
 	a.userDetailsData = core.NewSignal[*matrix.UserDetails](cx, nil)
 	a.userEncRefresh = core.NewSignal(cx, uint64(0))

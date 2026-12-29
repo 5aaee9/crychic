@@ -98,112 +98,143 @@ func (a *App) refreshServerInfo(cx *core.Scope, v *serverInfoView) {
 	}()
 }
 
+// Bindings may run once more while reset removes the details from the page.
+func (v *serverInfoView) current() *matrix.ServerInfo {
+	if info := v.info.Get(); info != nil {
+		return info
+	}
+	return &matrix.ServerInfo{}
+}
+
+func (v *serverInfoView) local() bool {
+	info := v.info.Get()
+	return info != nil && !info.Remote
+}
+
 func (a *App) serverInfoPage(cx *core.Scope, v *serverInfoView) core.Node {
+	ready := core.NewMemo(cx, func() bool { return v.info.Get() != nil })
 	showSpinner := delayedIndicator(cx, func() bool {
-		return v.info.Get() == nil && v.err.Get() == ""
+		return !ready.Get() && v.err.Get() == ""
 	})
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}},
 		Children: []core.Node{
-			core.Dynamic(func(cx *core.Scope) core.Node {
-				info := v.info.Get()
-				if info == nil {
-					if errStr := v.err.Get(); errStr != "" {
-						return core.Text{
-							Content: errStr,
-							Style:   core.Style{FontSize: uiPt(13), Color: theme.ColorDanger},
-						}
-					}
-					return core.Show{
-						When: showSpinner,
-						Then: func(cx *core.Scope) core.Node {
-							return core.View{
-								Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
-								Children: []core.Node{
-									nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return a.roles().Accent }},
-								},
-							}
+			core.Show{
+				When: ready.Get,
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{Gap: uiPt(18)},
+						Children: []core.Node{
+							a.serverFindingsGroup(cx, v),
+							a.serverOverviewGroup(cx, v),
+							a.serverAuthGroup(cx, v),
+							a.serverSupportGroup(cx, v),
+							a.serverRTCGroup(cx, v),
+							core.Show{
+								When: v.local,
+								Then: func(cx *core.Scope) core.Node { return a.serverCapabilitiesGroup(cx, v) },
+							},
+							a.serverProtocolGroup(cx, v),
+							a.serverEndpointsGroup(cx, v),
 						},
 					}
-				}
-				return core.View{
-					Style: core.Style{Gap: uiPt(18)},
-					Children: []core.Node{
-						a.serverFindingsGroup(cx, info),
-						a.serverOverviewGroup(cx, info),
-						a.serverAuthGroup(cx, info.Auth),
-						a.serverSupportGroup(cx, info.Support),
-						a.serverRTCGroup(cx, info),
-						a.serverCapabilitiesGroup(cx, info),
-						core.Dynamic(func(cx *core.Scope) core.Node { return a.serverProtocolGroup(cx, info.Versions, v) }),
-						core.Dynamic(func(cx *core.Scope) core.Node { return a.serverEndpointsGroup(cx, info.Endpoints, v) }),
-					},
-				}
-			}),
+				},
+			},
+			core.Show{
+				When: func() bool { return !ready.Get() && v.err.Get() != "" },
+				Then: func(*core.Scope) core.Node {
+					return core.Text{
+						ContentFunc: v.err.Get,
+						Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorDanger},
+					}
+				},
+			},
+			core.Show{
+				When: showSpinner,
+				Then: func(*core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
+						Children: []core.Node{
+							nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return a.roles().Accent }},
+						},
+					}
+				},
+			},
 		},
 	}
+}
+
+// Keep the optional row and its divider in the preceding FormSection slot.
+func (a *App) serverRowWithExtra(row core.Node, when func() bool, extra func(*core.Scope) core.Node) core.Node {
+	return core.View{Children: []core.Node{
+		row,
+		core.Show{
+			When: when,
+			Then: func(cx *core.Scope) core.Node { return core.Group{a.adwHairline(), extra(cx)} },
+		},
+	}}
 }
 
 // serverFindingsGroup lists what the server's answers suggest will be
 // missing or unreliable, one row per affected feature. A healthy server
 // shows nothing, since the groups below already describe it.
-func (a *App) serverFindingsGroup(cx *core.Scope, info *matrix.ServerInfo) core.Node {
-	findings := matrix.DiagnoseServer(info)
-	if len(findings) == 0 {
-		return core.Group{}
+func (a *App) serverFindingsGroup(cx *core.Scope, v *serverInfoView) core.Node {
+	type issue struct {
+		first    matrix.ServerFinding
+		detail   string
+		endpoint matrix.ServerEndpoint
 	}
-	var rows []core.Node
-	for len(findings) > 0 {
-		n := 1
-		for n < len(findings) && findings[n].Feature == findings[0].Feature && findings[n].Severity == findings[0].Severity {
-			n++
+	issues := core.NewMemoFunc(cx, func() []issue {
+		info := v.current()
+		findings := matrix.DiagnoseServer(info)
+		var rows []issue
+		for len(findings) > 0 {
+			first := findings[0]
+			var causes []string
+			for len(findings) > 0 && findings[0].Feature == first.Feature && findings[0].Severity == first.Severity {
+				causes = append(causes, serverFindingCause(cx, findings[0].Cause))
+				findings = findings[1:]
+			}
+			row := issue{first: first, detail: strings.Join(causes, "\n")}
+			if first.Endpoint >= 0 {
+				row.endpoint = info.Endpoints[first.Endpoint]
+			}
+			rows = append(rows, row)
 		}
-		group := findings[:n]
-		findings = findings[n:]
-		causes := make([]matrix.ServerFindingCause, len(group))
-		for i, f := range group {
-			causes[i] = f.Cause
-		}
+		return rows
+	}, slices.Equal)
+	row := func(cx *core.Scope, item func() issue, index func() int) core.Node {
+		first := item().first
 		var suffix core.Node
 		var onPress func()
-		if i := group[0].Endpoint; i >= 0 {
-			e := info.Endpoints[i]
-			source := cmp.Or(e.Body, e.Err)
-			suffix = adwRowTrailingIcon(core.Icon{
-				SVG:   lucide.ChevronRight(),
-				Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
-			})
-			onPress = func() { a.openSource(e.Path, source) }
+		if first.Endpoint >= 0 {
+			suffix, onPress = a.serverSourceAction(func() matrix.ServerEndpoint { return item().endpoint })
 		}
-		first := group[0]
-		severity := first.Severity
+		icon, color := lucide.TriangleAlert(), theme.ColorWarning
+		if first.Severity == matrix.ServerFindingUnavailable {
+			icon, color = lucide.CircleAlert(), theme.ColorDanger
+		}
 		prefix := core.Icon{
-			SVG: func() *core.SVG {
-				if severity == matrix.ServerFindingUnavailable {
-					return lucide.CircleAlert()
-				}
-				return lucide.TriangleAlert()
-			}(),
-			StyleFunc: func() core.Style {
-				c := a.roles().Warning
-				if severity == matrix.ServerFindingUnavailable {
-					c = a.roles().Danger
-				}
-				return core.Style{FontSize: uiPt(17), Color: c, FlexShrink: core.NoShrink}
-			},
+			SVG:   icon,
+			Style: core.Style{FontSize: uiPt(17), Color: color, FlexShrink: core.NoShrink},
 		}
-		rows = append(rows, a.adwActionRowWithPrefixFunc(cx, prefix,
-			func() string { return serverFindingTitle(cx, first) },
-			func() string {
-				lines := make([]string, len(causes))
-				for i, c := range causes {
-					lines[i] = serverFindingCause(cx, c)
-				}
-				return strings.Join(lines, "\n")
+		return core.Group{
+			core.Show{
+				When: func() bool { return index() > 0 },
+				Then: func(*core.Scope) core.Node { return a.adwHairline() },
 			},
-			suffix, onPress))
+			a.adwActionRowWithPrefixFunc(cx, prefix,
+				func() string { return serverFindingTitle(cx, first) },
+				func() string { return item().detail }, suffix, onPress),
+		}
 	}
-	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupFindings(cx) }, nil, rows...)
+	return core.Show{
+		When: func() bool { return len(issues.Get()) > 0 },
+		Then: func(cx *core.Scope) core.Node {
+			return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupFindings(cx) }, nil,
+				core.Each(issues.Get, func(i issue) matrix.ServerFinding { return i.first }, row))
+		},
+	}
 }
 
 func serverFindingTitle(cx *core.Scope, f matrix.ServerFinding) string {
@@ -235,132 +266,143 @@ func serverFindingCause(cx *core.Scope, c matrix.ServerFindingCause) string {
 	return ""
 }
 
-func (a *App) serverOverviewGroup(cx *core.Scope, info *matrix.ServerInfo) core.Node {
-	serverName, homeserver := info.ServerName, info.HomeserverURL
+func (a *App) serverOverviewGroup(cx *core.Scope, v *serverInfoView) core.Node {
+	serverName := func() string { return v.current().ServerName }
+	homeserver := func() string { return v.current().HomeserverURL }
 	software := func() string {
-		if info.Software == nil {
+		sw := v.current().Software
+		if sw == nil {
 			return locales.SettingsServerUnknown(cx)
 		}
-		return strings.TrimSpace(info.Software.Name + " " + info.Software.Version)
+		return strings.TrimSpace(sw.Name + " " + sw.Version)
 	}
 	federationHost := func() string {
-		if info.FederationHost == "" {
-			return locales.SettingsServerUnknown(cx)
+		if host := v.current().FederationHost; host != "" {
+			return host
 		}
-		return info.FederationHost
+		return locales.SettingsServerUnknown(cx)
 	}
 	identityServer := func() string {
+		discovery := v.current().Discovery
 		switch {
-		case info.Discovery == nil:
+		case discovery == nil:
 			return locales.SettingsServerUnknown(cx)
-		case info.Discovery.IdentityServer == "":
+		case discovery.IdentityServer == "":
 			return locales.SettingsServerNone(cx)
 		}
-		return info.Discovery.IdentityServer
+		return discovery.IdentityServer
 	}
-	rows := []core.Node{
+	connection := func() string {
+		a.observeService()
+		switch a.matrix.Conn().HomeserverConnectionStatus(homeserver()) {
+		case conn.HomeserverPlainHTTP:
+			return locales.SettingsServerConnectionPlain(cx)
+		case conn.HomeserverTLSUnconfirmed:
+			return locales.SettingsServerCertificatePending(cx)
+		case conn.HomeserverTLSVerified:
+			return locales.SettingsServerConnectionEncrypted(cx)
+		case conn.HomeserverTLSCertificateError:
+			return locales.SettingsServerCertificateError(cx)
+		default:
+			return locales.SettingsServerUnknown(cx)
+		}
+	}
+	hostRow := a.adwMonoActionRowFunc(cx,
+		func() string { return locales.SettingsHomeserver(cx) }, homeserver,
+		a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SettingsCopyHomeserver(cx) }, nil, func() {
+			cx.SetClipboard(homeserver())
+			a.showToast(locales.SettingsCopiedHomeserver(cx))
+		}), nil,
+	)
+	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupOverview(cx) }, nil,
 		a.adwMonoActionRowFunc(cx,
-			func() string { return locales.SettingsServerName(cx) },
-			func() string { return serverName },
+			func() string { return locales.SettingsServerName(cx) }, serverName,
 			a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SettingsServerCopyName(cx) }, nil, func() {
-				cx.SetClipboard(serverName)
+				cx.SetClipboard(serverName())
 				a.showToast(locales.SettingsServerCopiedName(cx))
-			}),
-			nil,
+			}), nil,
 		),
-		a.adwMonoActionRowFunc(cx,
-			func() string { return locales.SettingsHomeserver(cx) },
-			func() string { return homeserver },
-			a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SettingsCopyHomeserver(cx) }, nil, func() {
-				cx.SetClipboard(homeserver)
-				a.showToast(locales.SettingsCopiedHomeserver(cx))
-			}),
-			nil,
-		),
-	}
-	if !info.Remote {
-		rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.SettingsServerConnection(cx) }, func() string {
-			a.observeService()
-			switch a.matrix.Conn().HomeserverConnectionStatus(homeserver) {
-			case conn.HomeserverPlainHTTP:
-				return locales.SettingsServerConnectionPlain(cx)
-			case conn.HomeserverTLSUnconfirmed:
-				return locales.SettingsServerCertificatePending(cx)
-			case conn.HomeserverTLSVerified:
-				return locales.SettingsServerConnectionEncrypted(cx)
-			case conn.HomeserverTLSCertificateError:
-				return locales.SettingsServerCertificateError(cx)
-			default:
-				return locales.SettingsServerUnknown(cx)
-			}
-		}, nil, nil))
-	}
-	rows = append(rows,
+		a.serverRowWithExtra(hostRow, v.local, func(cx *core.Scope) core.Node {
+			return a.adwActionRowFunc(cx, func() string { return locales.SettingsServerConnection(cx) }, connection, nil, nil)
+		}),
 		a.adwMonoActionRowFunc(cx, func() string { return locales.SettingsServerFederationHost(cx) }, federationHost, nil, nil),
 		a.adwMonoActionRowFunc(cx, func() string { return locales.SettingsServerSoftware(cx) }, software, nil, nil),
 		a.adwMonoActionRowFunc(cx, func() string { return locales.SettingsServerIdentityServer(cx) }, identityServer, nil, nil),
 	)
-	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupOverview(cx) }, nil, rows...)
 }
 
-func (a *App) serverProtocolGroup(cx *core.Scope, versions *matrix.ServerVersions, v *serverInfoView) core.Node {
-	var spec, features []string
-	if versions != nil {
-		spec, features = versions.Spec, versions.UnstableFeatures
-	}
+func (a *App) serverProtocolGroup(cx *core.Scope, v *serverInfoView) core.Node {
 	specSummary := func() string {
+		versions := v.current().Versions
 		if versions == nil {
 			return locales.SettingsServerUnknown(cx)
 		}
-		if len(spec) == 0 {
+		if len(versions.Spec) == 0 {
 			return locales.SettingsServerNone(cx)
 		}
-		return spec[0]
+		return versions.Spec[0]
 	}
 	featureSummary := func() string {
+		versions := v.current().Versions
 		if versions == nil {
 			return locales.SettingsServerUnknown(cx)
 		}
-		return locales.SettingsServerFeatureCount(cx, len(features))
+		return locales.SettingsServerFeatureCount(cx, len(versions.UnstableFeatures))
 	}
-	rows := a.serverExpanderRows(cx, func() string { return locales.SettingsServerSpecVersions(cx) }, specSummary, strings.Join(spec, ", "), len(spec) > 1, v.specExpanded)
-	rows = append(rows, a.serverExpanderRows(cx, func() string { return locales.SettingsServerUnstableFeatures(cx) }, featureSummary, strings.Join(features, "\n"), len(features) > 0, v.featuresExpanded)...)
-	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupProtocol(cx) }, nil, rows...)
+	spec := func() []string {
+		if versions := v.current().Versions; versions != nil {
+			return versions.Spec
+		}
+		return nil
+	}
+	features := func() []string {
+		if versions := v.current().Versions; versions != nil {
+			return versions.UnstableFeatures
+		}
+		return nil
+	}
+	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupProtocol(cx) }, nil,
+		a.serverExpanderRow(func() string { return locales.SettingsServerSpecVersions(cx) }, specSummary,
+			func() bool { return len(spec()) > 1 }, func() string { return strings.Join(spec(), ", ") }, v.specExpanded),
+		a.serverExpanderRow(func() string { return locales.SettingsServerUnstableFeatures(cx) }, featureSummary,
+			func() bool { return len(features()) > 0 }, func() string { return strings.Join(features(), "\n") }, v.featuresExpanded),
+	)
 }
 
-// serverExpanderRows renders a summary row that reveals the full list below
-// it. Lists with nothing more to show stay a plain row.
-func (a *App) serverExpanderRows(cx *core.Scope, title, summary func() string, body string, expandable bool, expanded *core.Signal[bool]) []core.Node {
-	if !expandable {
-		return []core.Node{a.adwActionRowFunc(cx, title, summary, nil, nil)}
-	}
-	open := expanded.Get()
-	chevron := lucide.ChevronDown()
-	if open {
-		chevron = lucide.ChevronUp()
-	}
-	rows := []core.Node{a.adwActionRowFunc(cx, title, summary,
+func (a *App) serverToggleRow(cx *core.Scope, title, summary func() string, expanded *core.Signal[bool]) core.Node {
+	return a.adwActionRowFunc(cx, title, summary,
 		adwRowTrailingIcon(core.Icon{
-			SVG:   chevron,
+			SVGFunc: func() *core.SVG {
+				if expanded.Get() {
+					return lucide.ChevronUp()
+				}
+				return lucide.ChevronDown()
+			},
 			Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
 		}),
 		func() { expanded.Set(!expanded.GetUntracked()) },
-	)}
-	if open {
-		rows = append(rows, core.View{
-			Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(10))},
-			Children: []core.Node{
-				core.Text{
-					Content:    body,
-					Selectable: core.SelectableOn,
-					StyleFunc: func() core.Style {
-						return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12), Color: a.roles().TextMuted}
-					},
-				},
-			},
-		})
+	)
+}
+
+func (a *App) serverExpanderRow(title, summary func() string, expandable func() bool, body func() string, expanded *core.Signal[bool]) core.Node {
+	return core.Show{
+		When: expandable,
+		Then: func(cx *core.Scope) core.Node {
+			row := a.serverToggleRow(cx, title, summary, expanded)
+			return a.serverRowWithExtra(row, expanded.Get, func(*core.Scope) core.Node {
+				return core.View{
+					Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(10))},
+					Children: []core.Node{core.Text{
+						ContentFunc: body,
+						Selectable:  core.SelectableOn,
+						Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
+						StyleFunc:   func() core.Style { return core.Style{FontFamily: a.effectiveMonoFontFamily()} },
+					}},
+				}
+			})
+		},
+		Else: func(cx *core.Scope) core.Node { return a.adwActionRowFunc(cx, title, summary, nil, nil) },
 	}
-	return rows
 }
 
 // serverValueRow renders a row with a short value trailing the title.
@@ -372,39 +414,51 @@ func (a *App) serverValueRow(cx *core.Scope, title, value func() string) core.No
 	}, nil)
 }
 
-// serverCapabilitiesGroup is empty for a remote server, which only tells
-// its own accounts what they may do.
-func (a *App) serverCapabilitiesGroup(cx *core.Scope, info *matrix.ServerInfo) core.Node {
-	if info.Remote {
-		return core.Group{}
-	}
-	caps := info.Capabilities
-	unknown := func() string { return locales.SettingsServerUnknown(cx) }
+func (a *App) serverCapabilitiesGroup(cx *core.Scope, v *serverInfoView) core.Node {
 	allowed := func(get func(*matrix.ServerCapabilityInfo) bool) func() string {
-		if caps == nil {
-			return unknown
-		}
 		return func() string {
+			caps := v.current().Capabilities
+			if caps == nil {
+				return locales.SettingsServerUnknown(cx)
+			}
 			if get(caps) {
 				return locales.SettingsServerAllowed(cx)
 			}
 			return locales.SettingsServerNotAllowed(cx)
 		}
 	}
-	enabled := func(get func(*matrix.ServerCapabilityInfo) bool) func() string {
+	forget := func() string {
+		caps := v.current().Capabilities
 		if caps == nil {
-			return unknown
+			return locales.SettingsServerUnknown(cx)
 		}
-		return func() string {
-			if get(caps) {
-				return locales.SettingsServerEnabled(cx)
-			}
-			return locales.SettingsServerDisabled(cx)
+		if caps.ForgetForcedUponLeave {
+			return locales.SettingsServerEnabled(cx)
 		}
+		return locales.SettingsServerDisabled(cx)
 	}
-	defaultVersion, uploadLimit := unknown, unknown
-	stableVersions, unstableVersions := unknown, func() string { return "" }
-	if caps != nil {
+	defaultVersion := func() string {
+		caps := v.current().Capabilities
+		if caps == nil {
+			return locales.SettingsServerUnknown(cx)
+		}
+		if caps.DefaultRoomVersion == "" {
+			return locales.SettingsServerNone(cx)
+		}
+		return caps.DefaultRoomVersion
+	}
+	uploadLimit := func() string {
+		if caps := v.current().Capabilities; caps != nil && caps.UploadSizeLimit > 0 {
+			return formatByteSize(caps.UploadSizeLimit)
+		}
+		return locales.SettingsServerUnknown(cx)
+	}
+	type versionLists struct{ stable, unstable string }
+	versions := core.NewMemo(cx, func() versionLists {
+		caps := v.current().Capabilities
+		if caps == nil {
+			return versionLists{stable: locales.SettingsServerUnknown(cx)}
+		}
 		var stable, unstable []string
 		for _, rv := range caps.RoomVersions {
 			if rv.Stable {
@@ -413,57 +467,45 @@ func (a *App) serverCapabilitiesGroup(cx *core.Scope, info *matrix.ServerInfo) c
 				unstable = append(unstable, rv.Version)
 			}
 		}
-		orNone := func(s string) func() string {
-			return func() string {
-				if s == "" {
-					return locales.SettingsServerNone(cx)
-				}
-				return s
-			}
+		lists := versionLists{stable: strings.Join(stable, ", "), unstable: strings.Join(unstable, ", ")}
+		if lists.stable == "" {
+			lists.stable = locales.SettingsServerNone(cx)
 		}
-		defaultVersion = orNone(caps.DefaultRoomVersion)
-		stableVersions = orNone(strings.Join(stable, ", "))
-		unstableVersions = func() string { return strings.Join(unstable, ", ") }
-		if caps.UploadSizeLimit > 0 {
-			limit := formatByteSize(caps.UploadSizeLimit)
-			uploadLimit = func() string { return limit }
-		}
-	}
-	var unstableRow core.Node
-	if unstableVersions() != "" {
-		unstableRow = a.adwActionRowFunc(cx, func() string { return locales.SettingsServerUnstableRoomVersions(cx) }, unstableVersions, nil, nil)
-	}
+		return lists
+	})
+	stableRow := a.adwActionRowFunc(cx, func() string { return locales.SettingsServerStableRoomVersions(cx) },
+		func() string { return versions.Get().stable }, nil, nil)
 	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupCapabilities(cx) }, nil,
 		a.serverValueRow(cx, func() string { return locales.SettingsServerDefaultRoomVersion(cx) }, defaultVersion),
-		a.adwActionRowFunc(cx, func() string { return locales.SettingsServerStableRoomVersions(cx) }, stableVersions, nil, nil),
-		unstableRow,
+		a.serverRowWithExtra(stableRow, func() bool { return versions.Get().unstable != "" }, func(cx *core.Scope) core.Node {
+			return a.adwActionRowFunc(cx, func() string { return locales.SettingsServerUnstableRoomVersions(cx) },
+				func() string { return versions.Get().unstable }, nil, nil)
+		}),
 		a.serverValueRow(cx, func() string { return locales.SettingsServerUploadLimit(cx) }, uploadLimit),
 		a.serverValueRow(cx, func() string { return locales.SettingsServerChangePassword(cx) }, allowed(func(c *matrix.ServerCapabilityInfo) bool { return c.ChangePassword })),
 		a.serverValueRow(cx, func() string { return locales.SettingsServerChangeDisplayName(cx) }, allowed(func(c *matrix.ServerCapabilityInfo) bool { return c.SetDisplayName })),
 		a.serverValueRow(cx, func() string { return locales.SettingsServerChangeAvatar(cx) }, allowed(func(c *matrix.ServerCapabilityInfo) bool { return c.SetAvatar })),
 		a.serverValueRow(cx, func() string { return locales.SettingsServerChangeThreePID(cx) }, allowed(func(c *matrix.ServerCapabilityInfo) bool { return c.ThreePIDChanges })),
-		a.serverValueRow(cx, func() string { return locales.SettingsServerAutoForgetOnLeave(cx) }, enabled(func(c *matrix.ServerCapabilityInfo) bool { return c.ForgetForcedUponLeave })),
+		a.serverValueRow(cx, func() string { return locales.SettingsServerAutoForgetOnLeave(cx) }, forget),
 	)
 }
 
-func (a *App) serverRTCGroup(cx *core.Scope, info *matrix.ServerInfo) core.Node {
-	rtc := info.RTC
-	status := func(known, enabled bool) func() string {
-		return func() string {
-			if !known {
-				return locales.SettingsServerUnknown(cx)
-			}
-			if enabled {
-				return locales.SettingsServerEnabled(cx)
-			}
-			return locales.SettingsServerNotAdvertised(cx)
+func (a *App) serverRTCGroup(cx *core.Scope, v *serverInfoView) core.Node {
+	status := func(known, enabled bool) string {
+		if !known {
+			return locales.SettingsServerUnknown(cx)
 		}
+		if enabled {
+			return locales.SettingsServerEnabled(cx)
+		}
+		return locales.SettingsServerNotAdvertised(cx)
 	}
 	signaling := func() string {
+		info := v.current()
 		if info.Versions == nil {
 			return locales.SettingsServerUnknown(cx)
 		}
-		switch rtc.Support.API {
+		switch info.RTC.Support.API {
 		case calls.RTCStable:
 			return locales.SettingsServerStandard(cx)
 		case calls.RTCUnstable:
@@ -472,29 +514,39 @@ func (a *App) serverRTCGroup(cx *core.Scope, info *matrix.ServerInfo) core.Node 
 			return locales.SettingsServerNotAdvertised(cx)
 		}
 	}
-	rows := []core.Node{
-		a.serverValueRow(cx, func() string { return locales.SettingsServerSignaling(cx) }, signaling),
-		a.serverValueRow(cx, func() string { return locales.DetailsStickyEvents(cx) }, status(info.Versions != nil, !slices.Contains(rtc.Support.Missing, calls.RTCFeatureStickyEvents))),
+	sticky := func() string {
+		info := v.current()
+		return status(info.Versions != nil, !slices.Contains(info.RTC.Support.Missing, calls.RTCFeatureStickyEvents))
 	}
-	if !info.Remote {
-		rows = append(rows, a.serverValueRow(cx, func() string { return locales.SettingsServerDelayed(cx) }, status(info.Capabilities != nil && info.Versions != nil, rtc.Support.Delayed.Available())))
-		if rtc.Support.API != calls.RTCUnsupported {
-			rows = append(rows, a.serverValueRow(cx, func() string { return locales.SettingsServerCallMedia(cx) }, func() string {
-				if !rtc.MediaChecked {
-					return locales.SettingsServerUnknown(cx)
-				}
-				if len(rtc.Media) == 0 {
-					return locales.SettingsServerNone(cx)
-				}
-				return locales.SettingsServerDiscovered(cx)
-			}))
+	delayed := func() string {
+		info := v.current()
+		return status(info.Capabilities != nil && info.Versions != nil, info.RTC.Support.Delayed.Available())
+	}
+	media := func() string {
+		rtc := v.current().RTC
+		if !rtc.MediaChecked {
+			return locales.SettingsServerUnknown(cx)
 		}
+		if len(rtc.Media) == 0 {
+			return locales.SettingsServerNone(cx)
+		}
+		return locales.SettingsServerDiscovered(cx)
 	}
-	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupCalls(cx) }, nil, rows...)
+	stickyRow := a.serverValueRow(cx, func() string { return locales.DetailsStickyEvents(cx) }, sticky)
+	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupCalls(cx) }, nil,
+		a.serverValueRow(cx, func() string { return locales.SettingsServerSignaling(cx) }, signaling),
+		a.serverRowWithExtra(stickyRow, v.local, func(cx *core.Scope) core.Node {
+			delayedRow := a.serverValueRow(cx, func() string { return locales.SettingsServerDelayed(cx) }, delayed)
+			return a.serverRowWithExtra(delayedRow, func() bool { return v.current().RTC.Support.API != calls.RTCUnsupported }, func(cx *core.Scope) core.Node {
+				return a.serverValueRow(cx, func() string { return locales.SettingsServerCallMedia(cx) }, media)
+			})
+		}),
+	)
 }
 
-func (a *App) serverAuthGroup(cx *core.Scope, auth *matrix.ServerAuth) core.Node {
+func (a *App) serverAuthGroup(cx *core.Scope, v *serverInfoView) core.Node {
 	methods := func() string {
+		auth := v.current().Auth
 		if auth == nil {
 			return locales.SettingsServerUnknown(cx)
 		}
@@ -513,19 +565,18 @@ func (a *App) serverAuthGroup(cx *core.Scope, auth *matrix.ServerAuth) core.Node
 		}
 		return strings.Join(names, " · ")
 	}
-	var manageRow core.Node
-	if auth != nil && auth.AccountManagementURL != "" {
-		u := auth.AccountManagementURL
-		manageRow = a.adwMonoActionRowFunc(cx,
-			func() string { return locales.SettingsServerManageAccount(cx) },
-			func() string { return u },
-			a.adwExternalLinkIcon(),
-			func() { cx.OpenURL(u, nil) },
-		)
+	manageURL := func() string {
+		if auth := v.current().Auth; auth != nil {
+			return auth.AccountManagementURL
+		}
+		return ""
 	}
+	login := a.adwActionRowFunc(cx, func() string { return locales.SettingsServerLoginMethods(cx) }, methods, nil, nil)
 	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupAuth(cx) }, nil,
-		a.adwActionRowFunc(cx, func() string { return locales.SettingsServerLoginMethods(cx) }, methods, nil, nil),
-		manageRow,
+		a.serverRowWithExtra(login, func() bool { return manageURL() != "" }, func(cx *core.Scope) core.Node {
+			return a.adwMonoActionRowFunc(cx, func() string { return locales.SettingsServerManageAccount(cx) },
+				manageURL, a.adwExternalLinkIcon(), func() { cx.OpenURL(manageURL(), nil) })
+		}),
 	)
 }
 
@@ -539,94 +590,125 @@ func serverContactRoleLabel(cx *core.Scope, role string) string {
 	return role
 }
 
-func (a *App) serverSupportGroup(cx *core.Scope, support *matrix.ServerSupport) core.Node {
-	title := func() string { return locales.SettingsServerGroupSupport(cx) }
-	if support == nil || (len(support.Contacts) == 0 && support.SupportPage == "") {
-		value := func() string { return locales.SettingsServerNone(cx) }
-		if support == nil {
-			value = func() string { return locales.SettingsServerUnknown(cx) }
-		}
-		return a.adwPreferencesGroupFunc(cx, title, nil, a.serverValueRow(cx, func() string { return locales.SettingsServerContacts(cx) }, value))
+func (a *App) serverSupportGroup(cx *core.Scope, v *serverInfoView) core.Node {
+	// A contact can have two actions, and the document may repeat a contact.
+	type entry struct {
+		index       int
+		role        string
+		user        id.UserID
+		email, page string
 	}
-	var rows []core.Node
-	for _, c := range support.Contacts {
-		role := c.Role
-		label := func() string { return serverContactRoleLabel(cx, role) }
-		if c.MatrixID != "" {
-			uid := c.MatrixID
-			rows = append(rows, a.adwActionRowFunc(cx, label, nil,
+	entries := func() []entry {
+		var rows []entry
+		if support := v.current().Support; support != nil {
+			for _, c := range support.Contacts {
+				if c.MatrixID != "" {
+					rows = append(rows, entry{index: len(rows), role: c.Role, user: c.MatrixID})
+				}
+				if c.Email != "" {
+					rows = append(rows, entry{index: len(rows), role: c.Role, email: c.Email})
+				}
+			}
+			if support.SupportPage != "" {
+				rows = append(rows, entry{index: len(rows), page: support.SupportPage})
+			}
+		}
+		return rows
+	}
+	items := core.NewMemoFunc(cx, entries, slices.Equal)
+	row := func(cx *core.Scope, item func() entry, _ func() int) core.Node {
+		e := item()
+		label := func() string { return serverContactRoleLabel(cx, e.role) }
+		var action core.Node
+		switch {
+		case e.user != "":
+			action = a.adwActionRowFunc(cx, label, nil,
 				a.adwUserPill(cx, adwUserPillOptions{
-					UserID: func() id.UserID { return uid },
+					UserID: func() id.UserID { return e.user },
 					RoomID: func() id.RoomID { return "" },
 					TestID: "server-contact-pill",
-				}),
-				nil,
-			))
-		}
-		if c.Email != "" {
-			email := c.Email
-			rows = append(rows, a.adwMonoActionRowFunc(cx, label, func() string { return email },
+				}), nil)
+		case e.email != "":
+			action = a.adwMonoActionRowFunc(cx, label, func() string { return e.email },
 				adwRowTrailingIcon(core.Icon{
 					SVG:   lucide.Mail(),
 					Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 				}),
-				func() { cx.OpenURL("mailto:"+email, nil) },
-			))
+				func() { cx.OpenURL("mailto:"+e.email, nil) })
+		default:
+			action = a.adwMonoActionRowFunc(cx, func() string { return locales.SettingsServerSupportPage(cx) },
+				func() string { return e.page }, a.adwExternalLinkIcon(), func() { cx.OpenURL(e.page, nil) })
 		}
+		if e.index == 0 {
+			return action
+		}
+		return core.Group{a.adwHairline(), action}
 	}
-	if page := support.SupportPage; page != "" {
-		rows = append(rows, a.adwMonoActionRowFunc(cx,
-			func() string { return locales.SettingsServerSupportPage(cx) },
-			func() string { return page },
-			a.adwExternalLinkIcon(),
-			func() { cx.OpenURL(page, nil) },
-		))
-	}
-	return a.adwPreferencesGroupFunc(cx, title, nil, rows...)
+	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupSupport(cx) }, nil,
+		core.Show{
+			When: func() bool { return len(items.Get()) > 0 },
+			Then: func(*core.Scope) core.Node { return core.Each(items.Get, func(e entry) entry { return e }, row) },
+			Else: func(cx *core.Scope) core.Node {
+				return a.serverValueRow(cx, func() string { return locales.SettingsServerContacts(cx) }, func() string {
+					if v.current().Support == nil {
+						return locales.SettingsServerUnknown(cx)
+					}
+					return locales.SettingsServerNone(cx)
+				})
+			},
+		},
+	)
 }
 
-// serverEndpointsGroup lists the responses behind the page behind a collapsed
-// toggle row. Each row opens the body as received, or the error when nothing came back.
-func (a *App) serverEndpointsGroup(cx *core.Scope, endpoints []matrix.ServerEndpoint, v *serverInfoView) core.Node {
-	if len(endpoints) == 0 {
-		return core.Group{}
+func (a *App) serverSourceAction(endpoint func() matrix.ServerEndpoint) (core.Node, func()) {
+	suffix := adwRowTrailingIcon(core.Icon{
+		SVG:   lucide.ChevronRight(),
+		Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
+	})
+	return suffix, func() {
+		e := endpoint()
+		a.openSource(e.Path, cmp.Or(e.Body, e.Err))
 	}
-	open := v.endpointsExpanded.Get()
-	chevron := lucide.ChevronDown()
-	if open {
-		chevron = lucide.ChevronUp()
+}
+
+func (a *App) serverEndpointsGroup(cx *core.Scope, v *serverInfoView) core.Node {
+	type endpointKey struct {
+		path    string
+		canOpen bool
 	}
-	count := len(endpoints)
-	rows := make([]core.Node, 0, 1+len(endpoints))
-	rows = append(rows, a.adwActionRowFunc(cx,
-		func() string { return locales.SettingsServerEndpointCount(cx, count) },
-		nil,
-		adwRowTrailingIcon(core.Icon{
-			SVG:   chevron,
-			Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextMuted},
-		}),
-		func() { v.endpointsExpanded.Set(!v.endpointsExpanded.GetUntracked()) },
-	))
-	if open {
-		for _, e := range endpoints {
-			status := serverEndpointStatus(e)
-			source := e.Body
-			if source == "" {
-				source = e.Err
-			}
-			var suffix core.Node
-			var onPress func()
-			if source != "" {
-				suffix = adwRowTrailingIcon(core.Icon{
-					SVG:   lucide.ChevronRight(),
-					Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
-				})
-				onPress = func() { a.openSource(e.Path, source) }
-			}
-			rows = append(rows, a.adwMonoActionRowFunc(cx, func() string { return e.Path }, func() string { return status }, suffix, onPress))
+	key := func(e matrix.ServerEndpoint) endpointKey {
+		return endpointKey{path: e.Path, canOpen: e.Body != "" || e.Err != ""}
+	}
+	endpoints := func() []matrix.ServerEndpoint {
+		if !v.endpointsExpanded.Get() {
+			return nil
+		}
+		return v.current().Endpoints
+	}
+	row := func(cx *core.Scope, item func() matrix.ServerEndpoint, _ func() int) core.Node {
+		var suffix core.Node
+		var onPress func()
+		if key(item()).canOpen {
+			suffix, onPress = a.serverSourceAction(item)
+		}
+		return core.Group{
+			a.adwHairline(),
+			a.adwMonoActionRowFunc(cx, func() string { return item().Path },
+				func() string { return serverEndpointStatus(item()) }, suffix, onPress),
 		}
 	}
-	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupEndpoints(cx) }, nil, rows...)
+	return core.Show{
+		When: func() bool { return len(v.current().Endpoints) > 0 },
+		Then: func(cx *core.Scope) core.Node {
+			count := func() string { return locales.SettingsServerEndpointCount(cx, len(v.current().Endpoints)) }
+			return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupEndpoints(cx) }, nil,
+				core.View{Children: []core.Node{
+					a.serverToggleRow(cx, count, nil, v.endpointsExpanded),
+					core.Each(endpoints, key, row),
+				}},
+			)
+		},
+	}
 }
 
 func serverEndpointStatus(e matrix.ServerEndpoint) string {

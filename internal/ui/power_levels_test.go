@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -34,6 +35,26 @@ func TestFormatUserRoomRole(t *testing.T) {
 	}
 	if got := formatUserRoomRole(msgs, 100, false, false); got != "Admin (100)" {
 		t.Fatalf("admin role = %q, want Admin (100)", got)
+	}
+}
+
+func TestPowerLevelDialogReopenedDuringExit(t *testing.T) {
+	a, app, _ := newComposerMotionTestApp(t, core.Environment{Locale: "en-US"})
+	const room = id.RoomID("!r1:example.org")
+	a.openPowerLevelDialog(room, "@alice:example.org", "Alice", 0, 50, false)
+	app.Advance(time.Second)
+	app.Clear("role:dialog >> role:textbox")
+	app.Type("role:dialog >> role:textbox", "37")
+	entry := a.modalHost.findByKey("power-level")
+	a.dismissModal("power-level")
+	app.Advance(0)
+	a.openPowerLevelDialog(room, "@bob:example.org", "Bob", 0, -1, false)
+	app.Advance(time.Second)
+	if entry == nil || a.modalHost.findByKey("power-level") != entry {
+		t.Fatal("expected the exiting power level popup to be reused")
+	}
+	if got := app.Find("role:dialog >> role:textbox").Text; got != "-1" {
+		t.Fatalf("reopened power level = %q, want -1", got)
 	}
 }
 
@@ -222,12 +243,31 @@ func TestRoomPermissionsSubpageDraftDiscardAndAtomicSave(t *testing.T) {
 	app.Type("id:perm-invite", "50")
 	app.Settle()
 
-	// Discard restores original value.
+	const eventField = "id:perm-event-m.room.name"
+	const userField = "id:perm-user-@admin:example.org"
+	app.Clear(eventField)
+	app.Type(eventField, "17")
+	app.Clear(userField)
+	app.Type(userField, "42")
+	app.Settle()
+
+	// Discard restores original values without replacing the editors' signals.
 	app.Press("id:perm-discard-btn")
 	app.Settle()
 	if got := app.Find("id:perm-invite").Text; got != "0" {
 		t.Fatalf("invite after discard = %q, want 0", got)
 	}
+
+	if got := app.Find(eventField).Text; got != "50" {
+		t.Errorf("event after discard = %q, want 50", got)
+	}
+	if got := app.Find(userField).Text; got != "100" {
+		t.Errorf("user after discard = %q, want 100", got)
+	}
+	app.Clear(eventField)
+	app.Type(eventField, "45")
+	app.Clear(userField)
+	app.Type(userField, "90")
 
 	// Edit Invite to 25 and EventsDefault to 10, then Save atomically.
 	app.Focus("id:perm-invite")
@@ -248,10 +288,57 @@ func TestRoomPermissionsSubpageDraftDiscardAndAtomicSave(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	got := savedPatches[0]
-	if got.Invite != 25 || got.EventsDefault != 10 || got.Kick != 50 || got.Events["m.room.name"] != 50 || got.Users["@admin:example.org"] != 100 {
+	if got.Invite != 25 || got.EventsDefault != 10 || got.Kick != 50 || got.Events["m.room.name"] != 45 || got.Users["@admin:example.org"] != 90 {
 		t.Fatalf("unexpected saved patch: %+v", got)
 	}
 }
+
+func TestRoomPermissionsMemberUpdatesKeepEditors(t *testing.T) {
+	const room = id.RoomID("!perms:example.org")
+	const bob = id.UserID("@bob:example.org")
+	a, app := newDetailsNavTestApp(t, &state.Room{ID: room, Name: "Room"})
+	a.roomSettingsHooks = &roomSettingsTestHooks{
+		getPowerLevels: func(id.RoomID) matrix.RoomPowerLevelsSnapshot {
+			return matrix.RoomPowerLevelsSnapshot{
+				Users: map[id.UserID]int{bob: 5}, OwnPowerLevel: 100, CanEdit: true,
+			}
+		},
+	}
+	a.showRoomDetails(a.rootCx, room, detailsPagePermissions, &matrix.RoomDetails{ID: room, Name: "Room"})
+	app.Settle()
+	const field = "id:perm-user-@bob:example.org"
+	add := "role:dialog >> role:textbox >> nth=" + strconv.Itoa(len(app.Query("role:dialog >> role:textbox"))-1)
+	updateMember := func(name string) {
+		a.store.WithLock(func(st *state.Store) {
+			st.Members[room] = []state.Member{{UserID: bob, DisplayName: name}, {UserID: "@alice:example.org"}}
+			st.MembersRev[room]++
+		})
+		a.NotifyStateChanged()
+		app.Settle()
+		app.Find("role:dialog >> text:" + name)
+	}
+	fieldID := app.Find(field).ID
+	app.Focus(field)
+	updateMember("Bob")
+	app.Key("1")
+	if got := app.Find(field); got.ID != fieldID || got.Text != "51" {
+		t.Fatalf("override after member change = %q, id %v (was %v)", got.Text, got.ID, fieldID)
+	}
+	addID := app.Find(add).ID
+	app.Type(add, "@alice:example.or")
+	updateMember("Robert")
+	app.Key("g")
+	if got := app.Find(add); got.ID != addID || got.Text != "@alice:example.org" {
+		t.Fatalf("add field after member change = %q, id %v (was %v)", got.Text, got.ID, addID)
+	}
+	app.Press("id:perm-add-user-btn")
+	app.Settle()
+	app.Find("id:perm-user-@alice:example.org")
+	if app.Find(field).ID != fieldID {
+		t.Fatal("adding another override replaced Bob's editor")
+	}
+}
+
 func TestRoomPermissionsSubpageEventAndUserOverridesAndLocale(t *testing.T) {
 	const room = id.RoomID("!perm-overrides:example.org")
 	st := state.NewStore()
