@@ -104,12 +104,10 @@ func (a *App) adwSwitchDetailRow(cx *core.Scope, title, subtitle func() string, 
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: title,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   uiPt(14),
-								FontWeight: core.FontWeightMedium,
-								Color:      a.roles().Text,
-							}
+						Style: core.Style{
+							FontSize:   uiPt(14),
+							FontWeight: core.FontWeightMedium,
+							Color:      theme.ColorText,
 						},
 					},
 					core.Show{
@@ -117,11 +115,9 @@ func (a *App) adwSwitchDetailRow(cx *core.Scope, title, subtitle func() string, 
 						Then: func(cx *core.Scope) core.Node {
 							return core.Text{
 								ContentFunc: subtitle,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontSize: uiPt(12),
-										Color:    a.roles().TextMuted,
-									}
+								Style: core.Style{
+									FontSize: uiPt(12),
+									Color:    theme.ColorTextMuted,
 								},
 							}
 						},
@@ -129,10 +125,8 @@ func (a *App) adwSwitchDetailRow(cx *core.Scope, title, subtitle func() string, 
 				},
 			},
 			adwRowTrailingIcon(core.Icon{
-				SVG: lucide.ChevronRight(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-				},
+				SVG:   lucide.ChevronRight(),
+				Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 			}),
 		},
 	}

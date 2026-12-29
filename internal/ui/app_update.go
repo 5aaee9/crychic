@@ -563,7 +563,7 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 													nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextMuted }},
 													core.Text{
 														ContentFunc: func() string { return locales.ModalLoading(cx) },
-														StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted} },
+														Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 													},
 												},
 											}
@@ -611,13 +611,11 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 																				Children: []core.Node{
 																					core.Text{
 																						ContentFunc: func() string { return locales.UpdateShowAll(cx) },
-																						StyleFunc: func() core.Style {
-																							return core.Style{
-																								FontSize:   uiPt(12.5),
-																								FontWeight: core.FontWeightSemibold,
-																								Color:      a.roles().Accent,
-																								Hover:      &core.Style{TextDecoration: core.TextDecorationUnderline},
-																							}
+																						Style: core.Style{
+																							FontSize:   uiPt(12.5),
+																							FontWeight: core.FontWeightSemibold,
+																							Color:      theme.ColorAccent,
+																							Hover:      &core.Style{TextDecoration: core.TextDecorationUnderline},
 																						},
 																					},
 																				},

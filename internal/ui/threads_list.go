@@ -299,16 +299,12 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 							core.Text{
 								ContentFunc: func() string { return root().SenderName },
 								MaxLines:    1,
-								StyleFunc: func() core.Style {
-									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-								},
+								Style:       core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 							},
 							core.Text{
 								ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().Summary.LatestAt) },
 								MaxLines:    1,
-								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(11.5), Color: a.roles().TextMuted}
-								},
+								Style:       core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(11.5), Color: theme.ColorTextMuted},
 							},
 						},
 					},
@@ -340,9 +336,7 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 									return threadReplyCountText(cx, &sum)
 								},
 								MaxLines: 1,
-								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(12), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-								},
+								Style:    core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(12), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 							},
 							core.Text{
 								ContentFunc: func() string {
@@ -353,9 +347,7 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 									return formatReplySenderName(locales.For(cx), &ref)
 								},
 								MaxLines: 1,
-								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.NoShrink, MaxWidth: core.Pt(uiPt(120)), FontSize: uiPt(12), Color: a.roles().TextSecondary}
-								},
+								Style:    core.Style{FlexShrink: core.NoShrink, MaxWidth: core.Pt(uiPt(120)), FontSize: uiPt(12), Color: theme.ColorTextSecondary},
 							},
 							core.Text{
 								ContentFunc: func() string {
@@ -366,9 +358,7 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 									return formatReplyRefSnippet(locales.For(cx), &ref)
 								},
 								MaxLines: 1,
-								StyleFunc: func() core.Style {
-									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12), Color: a.roles().TextMuted}
-								},
+								Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12), Color: theme.ColorTextMuted},
 							},
 						},
 					},

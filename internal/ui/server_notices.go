@@ -59,26 +59,22 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 							a.jumpToMessage(a.selectedRoom.Get(), eid)
 						}
 					},
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FlexGrow:     1,
-							FlexShrink:   core.Shrink(1),
-							MinWidth:     core.Pt(0),
-							Direction:    core.Row,
-							AlignItems:   core.AlignCenter,
-							Gap:          uiPt(10),
-							Padding:      edgesXY(uiPt(6), uiPt(3)),
-							CornerRadius: uiPt(6),
-							Cursor:       core.CursorPointer,
-							Hover:        &core.Style{Background: a.roles().Hover},
-						}
+					Style: core.Style{
+						FlexGrow:     1,
+						FlexShrink:   core.Shrink(1),
+						MinWidth:     core.Pt(0),
+						Direction:    core.Row,
+						AlignItems:   core.AlignCenter,
+						Gap:          uiPt(10),
+						Padding:      edgesXY(uiPt(6), uiPt(3)),
+						CornerRadius: uiPt(6),
+						Cursor:       core.CursorPointer,
+						Hover:        &core.Style{Background: theme.ColorHover},
 					},
 					Children: []core.Node{
 						core.Icon{
-							SVG: lucide.TriangleAlert(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
-							},
+							SVG:   lucide.TriangleAlert(),
+							Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
 						},
 						core.View{
 							Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
@@ -86,9 +82,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 								core.Text{
 									ContentFunc: title,
 									MaxLines:    1,
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-									},
+									Style:       core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 								},
 								core.Show{
 									When: func() bool { return limit() != "" && item().Body != "" },
@@ -96,9 +90,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 										return core.Text{
 											ContentFunc: func() string { return strings.Join(strings.Fields(item().Body), " ") },
 											MaxLines:    1,
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
-											},
+											Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 										}
 									},
 								},
@@ -118,17 +110,15 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 									cx.OpenURL(u, nil)
 								}
 							},
-							StyleFunc: func() core.Style {
-								return core.Style{
-									FlexShrink:   core.NoShrink,
-									Direction:    core.Row,
-									AlignItems:   core.AlignCenter,
-									Gap:          uiPt(6),
-									Padding:      edgesXY(uiPt(8), uiPt(5)),
-									CornerRadius: uiPt(6),
-									Cursor:       core.CursorPointer,
-									Hover:        &core.Style{Background: a.roles().Hover},
-								}
+							Style: core.Style{
+								FlexShrink:   core.NoShrink,
+								Direction:    core.Row,
+								AlignItems:   core.AlignCenter,
+								Gap:          uiPt(6),
+								Padding:      edgesXY(uiPt(8), uiPt(5)),
+								CornerRadius: uiPt(6),
+								Cursor:       core.CursorPointer,
+								Hover:        &core.Style{Background: theme.ColorHover},
 							},
 							Children: []core.Node{
 								core.Icon{
@@ -138,16 +128,12 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 										}
 										return lucide.ExternalLink()
 									},
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(14), Color: a.roles().TextSecondary}
-									},
+									Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextSecondary},
 								},
 								core.Text{
 									ContentFunc: func() string { return locales.MsgServerNoticeContactAdmin(cx) },
 									MaxLines:    1,
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(12.5), Color: a.roles().Accent}
-									},
+									Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorAccent},
 								},
 							},
 						}

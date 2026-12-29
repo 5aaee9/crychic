@@ -480,10 +480,8 @@ func (a *App) richRoomMentionNodeView(textScale func() float32) richeditor.NodeV
 							},
 							Children: []core.Node{
 								core.Icon{
-									SVG: lucide.Hash(),
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(10), Color: a.roles().TextSecondary}
-									},
+									SVG:   lucide.Hash(),
+									Style: core.Style{FontSize: uiPt(10), Color: theme.ColorTextSecondary},
 								},
 							},
 						}

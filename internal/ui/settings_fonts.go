@@ -442,12 +442,10 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return item().label },
 										MaxLines:    1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(14),
-												FontWeight: core.FontWeightMedium,
-												Color:      a.roles().Text,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(14),
+											FontWeight: core.FontWeightMedium,
+											Color:      theme.ColorText,
 										},
 									},
 									core.Text{
@@ -536,9 +534,7 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 												Children: []core.Node{
 													core.Text{
 														ContentFunc: func() string { return locales.SettingsFontEmpty(cx) },
-														StyleFunc: func() core.Style {
-															return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-														},
+														Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 													},
 												},
 											}

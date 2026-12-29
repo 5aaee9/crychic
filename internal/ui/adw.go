@@ -194,10 +194,8 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 						ic = lucide.EyeOff()
 					}
 					return core.Icon{
-						SVG: ic,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(15), Color: a.roles().TextMuted}
-						},
+						SVG:   ic,
+						Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextMuted},
 					}
 				}),
 			},
@@ -1198,12 +1196,10 @@ func (a *App) adwAvatarStack(
 			Children: []core.Node{
 				core.Text{
 					Content: overflowText,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Color:      a.roles().TextMuted,
-							FontSize:   uiPt(10.5),
-							FontWeight: core.FontWeightSemibold,
-						}
+					Style: core.Style{
+						Color:      theme.ColorTextMuted,
+						FontSize:   uiPt(10.5),
+						FontWeight: core.FontWeightSemibold,
 					},
 				},
 			},

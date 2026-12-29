@@ -135,10 +135,8 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVG: lucide.Clock(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-						},
+						SVG:   lucide.Clock(),
+						Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 					},
 					core.Text{
 						ContentFunc: func() string {
@@ -146,9 +144,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 							return locales.ChatScheduledCount(cx, total)
 						},
 						MaxLines: 1,
-						StyleFunc: func() core.Style {
-							return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-						},
+						Style:    core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 					},
 					core.Show{
 						When: func() bool {
@@ -159,9 +155,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 							return core.Group{
 								core.Text{
 									Content: "·",
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-									},
+									Style:   core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 								},
 								core.Text{
 									TestID: "scheduled-bar-failed",
@@ -170,19 +164,15 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 										return locales.ChatScheduledFailedCount(cx, failed)
 									},
 									MaxLines: 1,
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(12.5), Color: a.roles().Danger}
-									},
+									Style:    core.Style{FontSize: uiPt(12.5), Color: theme.ColorDanger},
 								},
 							}
 						},
 					},
 					core.View{Style: core.Style{FlexGrow: 1}},
 					core.Icon{
-						SVG: lucide.ChevronRight(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-						},
+						SVG:   lucide.ChevronRight(),
+						Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 					},
 				},
 			}

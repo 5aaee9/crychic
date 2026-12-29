@@ -1416,14 +1416,12 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 								ContentFunc:           func() string { return s.subpageTitle(cx, s.currentSubpage()) },
 								MaxLines:              1,
 								MaxFontSizeMultiplier: chromeMaxFontScale,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FlexGrow:   1,
-										MinWidth:   core.Pt(0),
-										FontSize:   uiPt(15),
-										FontWeight: core.FontWeightBold,
-										Color:      s.app.roles().Text,
-									}
+								Style: core.Style{
+									FlexGrow:   1,
+									MinWidth:   core.Pt(0),
+									FontSize:   uiPt(15),
+									FontWeight: core.FontWeightBold,
+									Color:      theme.ColorText,
 								},
 							},
 						},

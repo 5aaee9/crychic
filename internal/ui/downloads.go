@@ -911,22 +911,18 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 		Children: []core.Node{
 			// File icon
 			core.View{
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:          core.Pt(uiPt(34)),
-						Height:         core.Pt(uiPt(34)),
-						CornerRadius:   uiPt(8),
-						Background:     a.roles().Hover,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-					}
+				Style: core.Style{
+					Width:          core.Pt(uiPt(34)),
+					Height:         core.Pt(uiPt(34)),
+					CornerRadius:   uiPt(8),
+					Background:     theme.ColorHover,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVG: lucide.FileText(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-						},
+						SVG:   lucide.FileText(),
+						Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 					},
 				},
 			},
@@ -937,12 +933,10 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 					core.Text{
 						ContentFunc: func() string { return item().Filename },
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   uiPt(13.5),
-								FontWeight: core.FontWeightSemibold,
-								Color:      a.roles().Text,
-							}
+						Style: core.Style{
+							FontSize:   uiPt(13.5),
+							FontWeight: core.FontWeightSemibold,
+							Color:      theme.ColorText,
 						},
 					},
 					core.Show{
@@ -975,9 +969,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 											}
 											return locales.DlFrom(cx)
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(11.5), Color: a.roles().TextSubtle}
-										},
+										Style: core.Style{FontSize: uiPt(11.5), Color: theme.ColorTextSubtle},
 									},
 									a.adwAvatar(
 										cx,
@@ -989,14 +981,12 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 									core.Text{
 										ContentFunc: func() string { return item().RoomName },
 										MaxLines:    1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FlexGrow:   1,
-												MinWidth:   core.Pt(0),
-												FontSize:   uiPt(11.5),
-												FontWeight: core.FontWeightMedium,
-												Color:      a.roles().TextSecondary,
-											}
+										Style: core.Style{
+											FlexGrow:   1,
+											MinWidth:   core.Pt(0),
+											FontSize:   uiPt(11.5),
+											FontWeight: core.FontWeightMedium,
+											Color:      theme.ColorTextSecondary,
 										},
 									},
 								},

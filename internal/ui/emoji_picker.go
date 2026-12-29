@@ -571,28 +571,23 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 									OnPress: func(core.PressEvent) {
 										selectKey(strings.TrimSpace(searchQuery.Get()))
 									},
-									StyleFunc: func() core.Style {
-										p := a.roles()
-										return core.Style{
-											Direction:    core.Row,
-											AlignItems:   core.AlignCenter,
-											Gap:          uiPt(8),
-											Padding:      edgesXY(uiPt(10), uiPt(7)),
-											CornerRadius: uiPt(7),
-											Background:   p.Fill,
-											Cursor:       core.CursorPointer,
-											Hover:        &core.Style{Background: p.FillStrong},
-										}
+									Style: core.Style{
+										Direction:    core.Row,
+										AlignItems:   core.AlignCenter,
+										Gap:          uiPt(8),
+										Padding:      edgesXY(uiPt(10), uiPt(7)),
+										CornerRadius: uiPt(7),
+										Background:   theme.ColorFill,
+										Cursor:       core.CursorPointer,
+										Hover:        &core.Style{Background: theme.ColorFillStrong},
 									},
 									Children: []core.Node{
 										core.Icon{
 											SVG: lucide.Plus(),
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FontSize:   uiPt(14),
-													Color:      a.roles().TextSecondary,
-													FlexShrink: core.NoShrink,
-												}
+											Style: core.Style{
+												FontSize:   uiPt(14),
+												Color:      theme.ColorTextSecondary,
+												FlexShrink: core.NoShrink,
 											},
 										},
 										core.Text{
@@ -600,15 +595,13 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 												return locales.PickerReactWith(cx, strings.TrimSpace(searchQuery.Get()))
 											},
 											MaxLines: 1,
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FlexGrow:   1,
-													FlexShrink: core.Shrink(1),
-													MinWidth:   core.Pt(0),
-													FontSize:   uiPt(13),
-													FontWeight: core.FontWeightMedium,
-													Color:      a.roles().Text,
-												}
+											Style: core.Style{
+												FlexGrow:   1,
+												FlexShrink: core.Shrink(1),
+												MinWidth:   core.Pt(0),
+												FontSize:   uiPt(13),
+												FontWeight: core.FontWeightMedium,
+												Color:      theme.ColorText,
 											},
 										},
 									},

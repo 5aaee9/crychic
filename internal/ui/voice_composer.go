@@ -154,10 +154,8 @@ func (a *App) voiceTranscriptBanner(cx *core.Scope, cs *composerState) core.Node
 								},
 								Else: func(*core.Scope) core.Node {
 									return core.Icon{
-										SVG: lucide.AudioLines(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-										},
+										SVG:   lucide.AudioLines(),
+										Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 									}
 								},
 							},
@@ -213,9 +211,7 @@ func (a *App) voiceTranscriptBanner(cx *core.Scope, cs *composerState) core.Node
 													core.Text{
 														TestID:      "composer-voice-transcript-error",
 														ContentFunc: func() string { return a.transcriptionError(errCx, cs.voiceNow().transcriptErr) },
-														StyleFunc: func() core.Style {
-															return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextSecondary}
-														},
+														Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextSecondary},
 													},
 													core.Show{
 														When: func() bool { return isTranscriptionModelRequired(cs.voiceNow().transcriptErr) },

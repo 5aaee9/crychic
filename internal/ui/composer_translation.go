@@ -196,10 +196,8 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 						},
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.Languages(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-								},
+								SVG:   lucide.Languages(),
+								Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 							},
 							core.Text{
 								ContentFunc: func() string {
@@ -208,13 +206,11 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 								},
 								MaxLines:      1,
 								EllipsizeMode: core.EllipsizeTail,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FlexGrow: 1,
-										MinWidth: core.Pt(0),
-										FontSize: uiPt(12.5),
-										Color:    a.roles().TextMuted,
-									}
+								Style: core.Style{
+									FlexGrow: 1,
+									MinWidth: core.Pt(0),
+									FontSize: uiPt(12.5),
+									Color:    theme.ColorTextMuted,
 								},
 							},
 						},
@@ -241,23 +237,19 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 									cs.translationOriginal.Set("")
 									cs.translationResult.Set("")
 								},
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Width:          core.Pt(uiPt(24)),
-										Height:         core.Pt(uiPt(24)),
-										CornerRadius:   uiPt(999),
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: a.roles().Hover},
-									}
+								Style: core.Style{
+									Width:          core.Pt(uiPt(24)),
+									Height:         core.Pt(uiPt(24)),
+									CornerRadius:   uiPt(999),
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
+									Cursor:         core.CursorPointer,
+									Hover:          &core.Style{Background: theme.ColorHover},
 								},
 								Children: []core.Node{
 									core.Icon{
-										SVG: lucide.X(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-										},
+										SVG:   lucide.X(),
+										Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 									},
 								},
 							},

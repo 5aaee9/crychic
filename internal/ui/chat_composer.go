@@ -461,28 +461,22 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 								},
 								Children: []core.Node{
 									core.Icon{
-										SVG: lucide.Upload(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(26), Color: a.roles().TextSecondary}
-										},
+										SVG:   lucide.Upload(),
+										Style: core.Style{FontSize: uiPt(26), Color: theme.ColorTextSecondary},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ChatDropTitle(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(15),
-												FontWeight: core.FontWeightSemibold,
-												Color:      a.roles().Text,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(15),
+											FontWeight: core.FontWeightSemibold,
+											Color:      theme.ColorText,
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ChatDropDesc(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize: uiPt(12.5),
-												Color:    a.roles().TextMuted,
-											}
+										Style: core.Style{
+											FontSize: uiPt(12.5),
+											Color:    theme.ColorTextMuted,
 										},
 									},
 								},
@@ -517,12 +511,10 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 										Children: []core.Node{
 											core.Icon{
 												SVG: lucide.Reply(),
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FlexShrink: core.NoShrink,
-														FontSize:   uiPt(13),
-														Color:      a.roles().TextMuted,
-													}
+												Style: core.Style{
+													FlexShrink: core.NoShrink,
+													FontSize:   uiPt(13),
+													Color:      theme.ColorTextMuted,
 												},
 											},
 											core.Show{
@@ -626,23 +618,19 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 										LabelFunc: func() string { return locales.ChatCancelReply(cx) },
 										Tooltip:   a.tooltipFunc(func() string { return locales.ChatCancelReply(cx) }),
 										OnPress:   func(core.PressEvent) { cs.replyTo.Set(nil) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												Width:          core.Pt(uiPt(24)),
-												Height:         core.Pt(uiPt(24)),
-												CornerRadius:   uiPt(999),
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: a.roles().Hover},
-											}
+										Style: core.Style{
+											Width:          core.Pt(uiPt(24)),
+											Height:         core.Pt(uiPt(24)),
+											CornerRadius:   uiPt(999),
+											AlignItems:     core.AlignCenter,
+											JustifyContent: core.JustifyCenter,
+											Cursor:         core.CursorPointer,
+											Hover:          &core.Style{Background: theme.ColorHover},
 										},
 										Children: []core.Node{
 											core.Icon{
-												SVG: lucide.X(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-												},
+												SVG:   lucide.X(),
+												Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 											},
 										},
 									},
@@ -674,25 +662,21 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 												a.jumpToMessage(a.selectedRoom.Get(), e.EventID)
 											}
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FlexGrow:     1,
-												MinWidth:     core.Pt(0),
-												Direction:    core.Row,
-												AlignItems:   core.AlignCenter,
-												Gap:          uiPt(6),
-												Padding:      edgesXY(uiPt(6), uiPt(2)),
-												CornerRadius: uiPt(6),
-												Cursor:       core.CursorPointer,
-												Hover:        &core.Style{Background: a.roles().Hover},
-											}
+										Style: core.Style{
+											FlexGrow:     1,
+											MinWidth:     core.Pt(0),
+											Direction:    core.Row,
+											AlignItems:   core.AlignCenter,
+											Gap:          uiPt(6),
+											Padding:      edgesXY(uiPt(6), uiPt(2)),
+											CornerRadius: uiPt(6),
+											Cursor:       core.CursorPointer,
+											Hover:        &core.Style{Background: theme.ColorHover},
 										},
 										Children: []core.Node{
 											core.Icon{
-												SVG: lucide.Pencil(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-												},
+												SVG:   lucide.Pencil(),
+												Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 											},
 											a.richPreviewTextView(
 												func() (textview.Document, []state.PreviewThumb) {
@@ -720,23 +704,19 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 											cs.clearDraftTranslation()
 											cs.text.Set("")
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{
-												Width:          core.Pt(uiPt(24)),
-												Height:         core.Pt(uiPt(24)),
-												CornerRadius:   uiPt(999),
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: a.roles().Hover},
-											}
+										Style: core.Style{
+											Width:          core.Pt(uiPt(24)),
+											Height:         core.Pt(uiPt(24)),
+											CornerRadius:   uiPt(999),
+											AlignItems:     core.AlignCenter,
+											JustifyContent: core.JustifyCenter,
+											Cursor:         core.CursorPointer,
+											Hover:          &core.Style{Background: theme.ColorHover},
 										},
 										Children: []core.Node{
 											core.Icon{
-												SVG: lucide.X(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-												},
+												SVG:   lucide.X(),
+												Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 											},
 										},
 									},
@@ -762,10 +742,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 								},
 								Children: []core.Node{
 									core.Icon{
-										SVG: lucide.CircleAlert(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-										},
+										SVG:   lucide.CircleAlert(),
+										Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 									},
 									core.Text{
 										ContentFunc: func() string {
@@ -774,37 +752,31 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 											}
 											return ""
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FlexGrow: 1,
-												MinWidth: core.Pt(0),
-												FontSize: uiPt(12.5),
-												Color:    a.roles().Text,
-											}
+										Style: core.Style{
+											FlexGrow: 1,
+											MinWidth: core.Pt(0),
+											FontSize: uiPt(12.5),
+											Color:    theme.ColorText,
 										},
 									},
 									core.View{
 										LabelFunc: func() string { return locales.ChatDismissWarning(cx) },
 										Tooltip:   a.tooltipFunc(func() string { return locales.ChatDismissWarning(cx) }),
 										OnPress:   func(core.PressEvent) { cs.commandWarning.Set(nil) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												Width:          core.Pt(uiPt(24)),
-												Height:         core.Pt(uiPt(24)),
-												FlexShrink:     core.NoShrink,
-												CornerRadius:   uiPt(999),
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: a.roles().Hover},
-											}
+										Style: core.Style{
+											Width:          core.Pt(uiPt(24)),
+											Height:         core.Pt(uiPt(24)),
+											FlexShrink:     core.NoShrink,
+											CornerRadius:   uiPt(999),
+											AlignItems:     core.AlignCenter,
+											JustifyContent: core.JustifyCenter,
+											Cursor:         core.CursorPointer,
+											Hover:          &core.Style{Background: theme.ColorHover},
 										},
 										Children: []core.Node{
 											core.Icon{
-												SVG: lucide.X(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-												},
+												SVG:   lucide.X(),
+												Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 											},
 										},
 									},
@@ -848,10 +820,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 									},
 									Children: []core.Node{
 										core.Icon{
-											SVG: lucide.Plus(),
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-											},
+											SVG:   lucide.Plus(),
+											Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 										},
 									},
 								}),

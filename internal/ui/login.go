@@ -684,12 +684,10 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																			},
 																		},
 																		core.View{
-																			StyleFunc: func() core.Style {
-																				return core.Style{
-																					Padding:      edgesXY(uiPt(9), uiPt(2)),
-																					CornerRadius: uiPt(999),
-																					Background:   a.roles().Active,
-																				}
+																			Style: core.Style{
+																				Padding:      edgesXY(uiPt(9), uiPt(2)),
+																				CornerRadius: uiPt(999),
+																				Background:   theme.ColorActive,
 																			},
 																			Children: []core.Node{
 																				core.Text{

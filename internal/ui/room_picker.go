@@ -294,10 +294,8 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 		},
 		Children: []core.Node{
 			core.Icon{
-				SVG: lucide.Search(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextFaint}
-				},
+				SVG:   lucide.Search(),
+				Style: core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextFaint},
 			},
 			a.adwTextInputMenu(cx, textInputMenuOptions{
 				Ref:   searchRef,
@@ -309,9 +307,7 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 				Value:           query.Get,
 				PlaceholderFunc: func() string { return locales.ModalForwardSearchPlaceholder(cx) },
 				OnChange:        func(s string) { query.Set(s) },
-				StyleFunc: func() core.Style {
-					return core.Style{MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().Text}
-				},
+				Style:           core.Style{MinWidth: core.Pt(0), FontSize: uiPt(13), Color: theme.ColorText},
 			}),
 		},
 	}
@@ -367,9 +363,7 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 								ContentFunc:   func() string { return item().Name },
 								MaxLines:      1,
 								EllipsizeMode: core.EllipsizeTail,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-								},
+								Style:         core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 							},
 							core.Show{
 								When: func() bool { return forwardRoomSubtitle(item()) != "" },
@@ -378,9 +372,7 @@ func (a *App) roomPickerDialog(cx *core.Scope, spec roomPickerSpec) core.Node {
 										ContentFunc:   func() string { return forwardRoomSubtitle(item()) },
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12), Color: a.roles().TextSubtle}
-										},
+										Style:         core.Style{FontSize: uiPt(12), Color: theme.ColorTextSubtle},
 									}
 								},
 							},

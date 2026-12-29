@@ -325,19 +325,15 @@ func (a *App) diagnosticBanner(cx *core.Scope) core.Node {
 						},
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.CircleDot(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().OnAccent}
-								},
+								SVG:   lucide.CircleDot(),
+								Style: core.Style{FontSize: uiPt(13), Color: theme.ColorOnAccent},
 							},
 							core.Text{
 								ContentFunc: func() string { return locales.DiagnosticBanner(cx) },
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Color:      a.roles().OnAccent,
-										FontSize:   uiPt(13),
-										FontWeight: core.FontWeightMedium,
-									}
+								Style: core.Style{
+									Color:      theme.ColorOnAccent,
+									FontSize:   uiPt(13),
+									FontWeight: core.FontWeightMedium,
 								},
 							},
 						},

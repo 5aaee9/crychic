@@ -359,9 +359,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.ModInviteLookupMatched(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-										},
+										Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 									},
 									a.adwUserPill(cx, adwUserPillOptions{
 										UserID: func() id.UserID { return matchedID },
@@ -380,9 +378,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 							Children: []core.Node{
 								core.Text{
 									ContentFunc: func() string { return locales.ModInviteLookupNotFound(cx) },
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-									},
+									Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 								},
 							},
 						}
@@ -402,9 +398,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.ModInviteNeedsIdentityServer(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-										},
+										Style:       core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 									},
 									withTestID(
 										a.adwCompactButton(cx, func() string { return locales.ModInviteOpenAccount(cx) }, adwButtonRegular, func() {

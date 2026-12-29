@@ -893,14 +893,12 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 							}
 						},
 						MaxLines: 1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FlexGrow:   1,
-								MinWidth:   core.Pt(0),
-								FontSize:   uiPt(14.5),
-								FontWeight: core.FontWeightBold,
-								Color:      a.roles().Text,
-							}
+						Style: core.Style{
+							FlexGrow:   1,
+							MinWidth:   core.Pt(0),
+							FontSize:   uiPt(14.5),
+							FontWeight: core.FontWeightBold,
+							Color:      theme.ColorText,
 						},
 					},
 					a.adwCloseButton(cx, func() {

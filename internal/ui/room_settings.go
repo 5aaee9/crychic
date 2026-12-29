@@ -443,12 +443,10 @@ func (a *App) buildRoomSettingsSections(
 				core.Text{
 					ContentFunc: func() string { return locales.RoomSettingsTopicLabel(cx) },
 					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FontSize:   uiPt(11.5),
-							FontWeight: core.FontWeightMedium,
-							Color:      a.roles().TextMuted,
-						}
+					Style: core.Style{
+						FontSize:   uiPt(11.5),
+						FontWeight: core.FontWeightMedium,
+						Color:      theme.ColorTextMuted,
 					},
 				},
 				core.View{

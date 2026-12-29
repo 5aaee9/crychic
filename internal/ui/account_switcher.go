@@ -501,10 +501,8 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 								},
 								Children: []core.Node{
 									core.Icon{
-										SVG: lucide.Copy(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), Color: a.roles().TextSubtle}
-										},
+										SVG:   lucide.Copy(),
+										Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSubtle},
 									},
 								},
 							},
@@ -614,7 +612,7 @@ func (a *App) lockedAccountRow(cx *core.Scope, item func() matrix.AccountSummary
 				core.Show{When: unlocking, Then: func(*core.Scope) core.Node {
 					return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextSecondary }}
 				}, Else: func(*core.Scope) core.Node {
-					return core.Icon{SVG: lucide.Lock(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} }}
+					return core.Icon{SVG: lucide.Lock(), Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary}}
 				}},
 			},
 		},

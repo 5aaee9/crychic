@@ -629,18 +629,14 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						Tooltip:   a.tooltipFunc(func() string { return locales.DetailsViewMembers(cx) }),
 						Role:      core.RoleButton,
 						OnPress:   func(core.PressEvent) { openMembers() },
-						StyleFunc: func() core.Style {
-							// The hover pill bleeds 3pt past the text edge so the
-							// stack's first avatar lines up with the text above.
-							return core.Style{
-								Direction:    core.Row,
-								AlignItems:   core.AlignCenter,
-								Margin:       core.Edges{Left: uiPt(-3), Right: uiPt(-3)},
-								Padding:      edgesXY(uiPt(3), uiPt(2)),
-								CornerRadius: uiPt(999),
-								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: a.roles().Hover},
-							}
+						Style: core.Style{
+							Direction:    core.Row,
+							AlignItems:   core.AlignCenter,
+							Margin:       core.Edges{Left: uiPt(-3), Right: uiPt(-3)},
+							Padding:      edgesXY(uiPt(3), uiPt(2)),
+							CornerRadius: uiPt(999),
+							Cursor:       core.CursorPointer,
+							Hover:        &core.Style{Background: theme.ColorHover},
 						},
 						Children: []core.Node{
 							a.adwAvatarStack(cx, memberItems, d.JoinedMembers, 10, func() core.Color {
@@ -760,9 +756,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return locales.DetailsRoomContinues(cx) },
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().Text}
-								},
+								Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorText},
 							},
 							a.adwCompactButton(cx, func() string { return locales.DetailsOpenPreviousRoom(cx) }, adwButtonRegular, func() {
 								closePopup()
@@ -839,12 +833,10 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							Children: []core.Node{
 								core.Text{
 									ContentFunc: func() string { return locales.DetailsPrimaryBadge(cx) },
-									StyleFunc: func() core.Style {
-										return core.Style{
-											FontSize:   uiPt(10.5),
-											FontWeight: core.FontWeightSemibold,
-											Color:      a.roles().TextSecondary,
-										}
+									Style: core.Style{
+										FontSize:   uiPt(10.5),
+										FontWeight: core.FontWeightSemibold,
+										Color:      theme.ColorTextSecondary,
 									},
 								},
 							},

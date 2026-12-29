@@ -411,19 +411,15 @@ func (a *App) simulationPill(icon *core.SVG, text func() string) core.Node {
 		},
 		Children: []core.Node{
 			core.Icon{
-				SVG: icon,
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(13), Color: a.roles().OnAccent}
-				},
+				SVG:   icon,
+				Style: core.Style{FontSize: uiPt(13), Color: theme.ColorOnAccent},
 			},
 			core.Text{
 				ContentFunc: text,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Color:      a.roles().OnAccent,
-						FontSize:   uiPt(13),
-						FontWeight: core.FontWeightMedium,
-					}
+				Style: core.Style{
+					Color:      theme.ColorOnAccent,
+					FontSize:   uiPt(13),
+					FontWeight: core.FontWeightMedium,
 				},
 			},
 		},

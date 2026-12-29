@@ -326,10 +326,8 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						lr, _ := currentLeft()
 						return core.Icon{
-							SVG: a.leftBannerIcon(lr),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
-							},
+							SVG:   a.leftBannerIcon(lr),
+							Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
 						}
 					}),
 					core.View{
@@ -343,9 +341,7 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 									}
 									return a.leftBannerHeading(cx, lr)
 								},
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-								},
+								Style: core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 							},
 							core.Show{
 								When: func() bool {
@@ -358,9 +354,7 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 											lr, _ := currentLeft()
 											return locales.LeftBannerReason(cx, strings.TrimSpace(lr.Reason))
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-										},
+										Style: core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 									}
 								},
 							},

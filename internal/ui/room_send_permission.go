@@ -64,16 +64,12 @@ func (a *App) sendBlockedBanner(testID string) func(*core.Scope) core.Node {
 			},
 			Children: []core.Node{
 				core.Icon{
-					SVG: lucide.MessageSquareOff(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
-					},
+					SVG:   lucide.MessageSquareOff(),
+					Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
 				},
 				core.Text{
 					ContentFunc: func() string { return locales.ChatSendNotPermitted(cx) },
-					StyleFunc: func() core.Style {
-						return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13.5), Color: a.roles().Text}
-					},
+					Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13.5), Color: theme.ColorText},
 				},
 			},
 		}

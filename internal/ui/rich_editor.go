@@ -1104,9 +1104,7 @@ func (a *App) richEditorLinkHint(h base.LinkHint) core.Node {
 			core.Text{
 				Content:  label,
 				MaxLines: 1,
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(11.5), Color: a.roles().TextSecondary}
-				},
+				Style:    core.Style{FontSize: uiPt(11.5), Color: theme.ColorTextSecondary},
 			},
 		},
 	}

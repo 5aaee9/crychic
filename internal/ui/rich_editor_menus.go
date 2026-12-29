@@ -434,9 +434,7 @@ func (a *App) richEditorLinkPopover(
 						Then: func(*core.Scope) core.Node {
 							return core.Text{
 								ContentFunc: func() string { return locales.InputMenuInvalidURL(popCx) },
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(11.5), Color: a.roles().Danger}
-								},
+								Style:       core.Style{FontSize: uiPt(11.5), Color: theme.ColorDanger},
 							}
 						},
 					},
@@ -573,16 +571,13 @@ func (a *App) richEditorMathPopover(
 						When: func() bool { return strings.TrimSpace(src.Get()) != "" },
 						Then: func(*core.Scope) core.Node {
 							return core.View{
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Padding:      core.Symmetric(uiPt(8), uiPt(10)),
-										CornerRadius: uiPt(6),
-										Background:   p.Fill,
-										AlignItems:   core.AlignCenter,
-										Color:        p.Text,
-										FontSize:     uiPt(14),
-									}
+								Style: core.Style{
+									Padding:      core.Symmetric(uiPt(8), uiPt(10)),
+									CornerRadius: uiPt(6),
+									Background:   theme.ColorFill,
+									AlignItems:   core.AlignCenter,
+									Color:        theme.ColorText,
+									FontSize:     uiPt(14),
 								},
 								Children: []core.Node{
 									core.Show{
@@ -598,9 +593,7 @@ func (a *App) richEditorMathPopover(
 										Else: func(*core.Scope) core.Node {
 											return core.Text{
 												ContentFunc: func() string { return locales.InputMenuInvalidFormula(popCx) },
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(12), Color: a.roles().Danger}
-												},
+												Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorDanger},
 											}
 										},
 									},

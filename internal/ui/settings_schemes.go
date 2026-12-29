@@ -284,11 +284,11 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 			core.Text{
 				ContentFunc: func() string { return flavorLabel(variant()) },
 				MaxLines:    1,
-				StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted} },
+				Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 			},
 			core.Icon{
-				SVG:       lucide.ChevronDown(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted} },
+				SVG:   lucide.ChevronDown(),
+				Style: core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 			},
 		},
 	}
@@ -325,13 +325,11 @@ func (s *settingsState) schemeExampleHint(cx *core.Scope) core.Node {
 			core.Text{
 				ContentFunc: linkLabel,
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:       uiPt(12),
-						LineHeight:     uiPt(18),
-						Color:          a.roles().Accent,
-						TextDecoration: core.TextDecorationUnderline,
-					}
+				Style: core.Style{
+					FontSize:       uiPt(12),
+					LineHeight:     uiPt(18),
+					Color:          theme.ColorAccent,
+					TextDecoration: core.TextDecorationUnderline,
 				},
 			},
 		},
@@ -389,9 +387,7 @@ func (s *settingsState) importSchemeCard(cx *core.Scope, dark bool) core.Node {
 					Hover:          &core.Style{Background: theme.ColorActive},
 					FocusVisible:   &core.Style{OutlineWidth: uiPt(2), OutlineColor: theme.ColorFocus, OutlineOffset: uiPt(2)},
 				},
-				Children: []core.Node{core.Icon{SVG: lucide.Plus(), StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(20), Color: a.roles().TextSecondary}
-				}}},
+				Children: []core.Node{core.Icon{SVG: lucide.Plus(), Style: core.Style{FontSize: uiPt(20), Color: theme.ColorTextSecondary}}},
 			},
 			core.View{
 				Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(uiPt(24)), Padding: core.Edges{Left: uiPt(2)}},

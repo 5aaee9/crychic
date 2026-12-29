@@ -119,10 +119,8 @@ func (a *App) timelineOrderBanner(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVG: lucide.TriangleAlert(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
-						},
+						SVG:   lucide.TriangleAlert(),
+						Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
 					},
 					core.View{
 						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
@@ -130,16 +128,12 @@ func (a *App) timelineOrderBanner(cx *core.Scope) core.Node {
 							core.Text{
 								ContentFunc: func() string { return locales.ChatTimelineOrderTitle(cx) },
 								MaxLines:    1,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-								},
+								Style:       core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 							},
 							core.Text{
 								ContentFunc: func() string { return locales.ChatTimelineOrderSubtitle(cx) },
 								MaxLines:    2,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
-								},
+								Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 							},
 						},
 					},

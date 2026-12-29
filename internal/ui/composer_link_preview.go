@@ -91,10 +91,8 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState, root *core.
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVG: lucide.X(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-						},
+						SVG:   lucide.X(),
+						Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 					},
 				},
 			}

@@ -108,9 +108,7 @@ func (a *App) callAvatarRow(cx *core.Scope, roomID func() id.RoomID) core.Node {
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return fmt.Sprintf("+%d", extra()) },
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(11), FontWeight: core.FontWeightSemibold, Color: a.roles().TextSecondary}
-								},
+								Style:       core.Style{FontSize: uiPt(11), FontWeight: core.FontWeightSemibold, Color: theme.ColorTextSecondary},
 							},
 						},
 					}
@@ -273,9 +271,7 @@ func (a *App) roomCallBanner(cx *core.Scope) core.Node {
 					Hover:        &core.Style{Background: theme.ColorHover},
 				},
 				Children: []core.Node{
-					core.Icon{SVG: lucide.PhoneCall(), StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-					}},
+					core.Icon{SVG: lucide.PhoneCall(), Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink}},
 					a.callAvatarRow(cx, roomID),
 					core.Text{
 						ContentFunc: func() string {
@@ -286,9 +282,7 @@ func (a *App) roomCallBanner(cx *core.Scope) core.Node {
 							return locales.CallMembers(cx, len(rc.Participants))
 						},
 						MaxLines: 1,
-						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().TextSecondary}
-						},
+						Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 					},
 				},
 			}
@@ -472,9 +466,7 @@ func (a *App) incomingCallCard(cx *core.Scope, item func() state.IncomingCall, _
 					core.View{
 						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 						Children: []core.Node{
-							core.Text{ContentFunc: title, MaxLines: 1, StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-							}},
+							core.Text{ContentFunc: title, MaxLines: 1, Style: core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: theme.ColorText}},
 							core.View{
 								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(5)},
 								Children: []core.Node{
@@ -485,13 +477,9 @@ func (a *App) incomingCallCard(cx *core.Scope, item func() state.IncomingCall, _
 											}
 											return lucide.PhoneIncoming()
 										},
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-										},
+										Style: core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 									},
-									core.Text{ContentFunc: subtitle, MaxLines: 1, StyleFunc: func() core.Style {
-										return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-									}},
+									core.Text{ContentFunc: subtitle, MaxLines: 1, Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: theme.ColorTextMuted}},
 								},
 							},
 						},

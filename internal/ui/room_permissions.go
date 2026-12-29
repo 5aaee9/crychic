@@ -376,13 +376,11 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							bumpDraft()
 						},
 						OnSubmit: func(string) { saveDraft() },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:    core.Pt(uiPt(46)),
-								Height:   core.Pt(uiPt(22)),
-								FontSize: uiPt(13),
-								Color:    a.roles().Text,
-							}
+						Style: core.Style{
+							Width:    core.Pt(uiPt(46)),
+							Height:   core.Pt(uiPt(22)),
+							FontSize: uiPt(13),
+							Color:    theme.ColorText,
 						},
 					})
 				}(),
@@ -392,23 +390,19 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					func() string { return locales.PermPresets(cx) },
 					"",
 					core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:          core.Pt(uiPt(24)),
-								Height:         core.Pt(uiPt(26)),
-								CornerRadius:   uiPt(5),
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: a.roles().Active},
-							}
+						Style: core.Style{
+							Width:          core.Pt(uiPt(24)),
+							Height:         core.Pt(uiPt(26)),
+							CornerRadius:   uiPt(5),
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							Cursor:         core.CursorPointer,
+							Hover:          &core.Style{Background: theme.ColorActive},
 						},
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.ChevronDown(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-								},
+								SVG:   lucide.ChevronDown(),
+								Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 							},
 						},
 					},
@@ -551,17 +545,13 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 									Content:       name,
 									MaxLines:      1,
 									EllipsizeMode: core.EllipsizeTail,
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-									},
+									Style:         core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 								},
 								core.Text{
 									ContentFunc:   subtitle,
 									MaxLines:      1,
 									EllipsizeMode: core.EllipsizeTail,
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
-									},
+									Style:         core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 								},
 							},
 						},

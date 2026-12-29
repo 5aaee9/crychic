@@ -416,10 +416,8 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						},
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.ChevronDown(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(15), Color: a.roles().TextMuted}
-								},
+								SVG:   lucide.ChevronDown(),
+								Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextMuted},
 							},
 						},
 					}

@@ -325,17 +325,15 @@ func (a *App) renderCallStreamSurface(cx *core.Scope, stream state.CallStream) c
 		},
 		Children: []core.Node{
 			core.Icon{
-				SVG:       icon(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(26), Color: a.roles().TextSecondary} },
+				SVG:   icon(),
+				Style: core.Style{FontSize: uiPt(26), Color: theme.ColorTextSecondary},
 			},
 			core.Show{
 				When: func() bool { return stream.Width > 0 && stream.Height > 0 },
 				Then: func(*core.Scope) core.Node {
 					return core.Text{
 						Content: fmt.Sprintf("%dx%d", stream.Width, stream.Height),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(11.5), Color: a.roles().TextMuted}
-						},
+						Style:   core.Style{FontSize: uiPt(11.5), Color: theme.ColorTextMuted},
 					}
 				},
 			},
@@ -367,9 +365,7 @@ func (a *App) callStageHeader(cx *core.Scope, roomID func() id.RoomID, tiles fun
 						TestID:      "call-stage-status",
 						ContentFunc: func() string { return a.callStatusText(locales.For(cx)) },
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-						},
+						Style:       core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 					},
 					core.Text{
 						ContentFunc: func() string {
@@ -380,9 +376,7 @@ func (a *App) callStageHeader(cx *core.Scope, roomID func() id.RoomID, tiles fun
 							return locales.CallMembers(cx, n)
 						},
 						MaxLines: 1,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
-						},
+						Style:    core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 					},
 					a.callNoticesButton(cx, "call-stage-notices"),
 				},
@@ -542,24 +536,20 @@ func (a *App) callAudioParticipantView(cx *core.Scope, item func() callTile, den
 					core.Text{
 						ContentFunc: tileLabel,
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   uiPt(12.5),
-								FontWeight: core.FontWeightMedium,
-								Color:      a.roles().Text,
-								FlexShrink: core.Shrink(1),
-								MinWidth:   core.Pt(0),
-							}
+						Style: core.Style{
+							FontSize:   uiPt(12.5),
+							FontWeight: core.FontWeightMedium,
+							Color:      theme.ColorText,
+							FlexShrink: core.Shrink(1),
+							MinWidth:   core.Pt(0),
 						},
 					},
 					core.Show{
 						When: func() bool { return item().AudioMuted },
 						Then: func(*core.Scope) core.Node {
 							return core.Icon{
-								SVG: lucide.MicOff(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-								},
+								SVG:   lucide.MicOff(),
+								Style: core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 							}
 						},
 					},
@@ -690,34 +680,28 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 								When: func() bool { return item().Kind == callTileScreen },
 								Then: func(*core.Scope) core.Node {
 									return core.Icon{
-										SVG: lucide.Monitor(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-										},
+										SVG:   lucide.Monitor(),
+										Style: core.Style{FontSize: uiPt(12), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 									}
 								},
 							},
 							core.Text{
 								ContentFunc: tileLabel,
 								MaxLines:    1,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontSize:   uiPt(12),
-										FontWeight: core.FontWeightMedium,
-										Color:      a.roles().Text,
-										FlexShrink: core.Shrink(1),
-										MinWidth:   core.Pt(0),
-									}
+								Style: core.Style{
+									FontSize:   uiPt(12),
+									FontWeight: core.FontWeightMedium,
+									Color:      theme.ColorText,
+									FlexShrink: core.Shrink(1),
+									MinWidth:   core.Pt(0),
 								},
 							},
 							core.Show{
 								When: func() bool { return item().AudioMuted && item().Kind != callTileScreen },
 								Then: func(*core.Scope) core.Node {
 									return core.Icon{
-										SVG: lucide.MicOff(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-										},
+										SVG:   lucide.MicOff(),
+										Style: core.Style{FontSize: uiPt(12), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 									}
 								},
 							},

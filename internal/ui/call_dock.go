@@ -102,14 +102,11 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 						LabelFunc: func() string { return locales.CallOpenRoom(cx) },
 						Tooltip:   a.tooltipFunc(func() string { return locales.CallOpenRoom(cx) }),
 						OnPress:   func(core.PressEvent) { a.openCallRoom() },
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								FlexGrow: 1, MinWidth: core.Pt(0),
-								Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8),
-								Padding: edgesXY(uiPt(6), uiPt(4)), CornerRadius: uiPt(7), Cursor: core.CursorPointer,
-								Hover: &core.Style{Background: p.Hover}, Active: &core.Style{Background: p.Active},
-							}
+						Style: core.Style{
+							FlexGrow: 1, MinWidth: core.Pt(0),
+							Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8),
+							Padding: edgesXY(uiPt(6), uiPt(4)), CornerRadius: uiPt(7), Cursor: core.CursorPointer,
+							Hover: &core.Style{Background: theme.ColorHover}, Active: &core.Style{Background: theme.ColorActive},
 						},
 						Children: []core.Node{
 							core.View{
@@ -118,9 +115,7 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 									core.Text{
 										ContentFunc: func() string { return a.activeCall.Get().RoomName },
 										MaxLines:    1,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-										},
+										Style:       core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 									},
 									core.Text{
 										TestID:      "call-bar-status",
@@ -153,14 +148,12 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 						TestID:    "call-dock-preview",
 						LabelFunc: func() string { return locales.CallShowStage(cx) },
 						OnPress:   func(core.PressEvent) { a.openCallRoom() },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Height:       core.Pt(uiPt(112)),
-								CornerRadius: uiPt(8),
-								Overflow:     core.Hidden,
-								Background:   a.roles().Rail,
-								Cursor:       core.CursorPointer,
-							}
+						Style: core.Style{
+							Height:       core.Pt(uiPt(112)),
+							CornerRadius: uiPt(8),
+							Overflow:     core.Hidden,
+							Background:   theme.ColorRail,
+							Cursor:       core.CursorPointer,
 						},
 						Children: []core.Node{
 							core.Dynamic(func(cx *core.Scope) core.Node {
@@ -208,14 +201,11 @@ func (a *App) compactCallStrip(cx *core.Scope, failed func() bool) core.Node {
 			core.View{
 				LabelFunc: func() string { return locales.CallOpenRoom(cx) },
 				OnPress:   func(core.PressEvent) { a.openCallRoom() },
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						FlexGrow: 1, MinWidth: core.Pt(0),
-						Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8),
-						Padding: edgesXY(uiPt(4), uiPt(2)), CornerRadius: uiPt(7), Cursor: core.CursorPointer,
-						Hover: &core.Style{Background: p.Hover},
-					}
+				Style: core.Style{
+					FlexGrow: 1, MinWidth: core.Pt(0),
+					Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8),
+					Padding: edgesXY(uiPt(4), uiPt(2)), CornerRadius: uiPt(7), Cursor: core.CursorPointer,
+					Hover: &core.Style{Background: theme.ColorHover},
 				},
 				Children: []core.Node{
 					core.View{
@@ -224,9 +214,7 @@ func (a *App) compactCallStrip(cx *core.Scope, failed func() bool) core.Node {
 							core.Text{
 								ContentFunc: func() string { return a.activeCall.Get().RoomName },
 								MaxLines:    1,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-								},
+								Style:       core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 							},
 							core.Text{
 								TestID:      "call-bar-status",

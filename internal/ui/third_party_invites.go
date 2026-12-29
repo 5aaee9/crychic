@@ -189,10 +189,8 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 									},
 									Children: []core.Node{
 										core.Icon{
-											SVG: lucide.Mail(),
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-											},
+											SVG:   lucide.Mail(),
+											Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 										},
 									},
 								},

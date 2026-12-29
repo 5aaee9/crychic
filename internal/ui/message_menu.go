@@ -155,11 +155,9 @@ func (a *App) messageReactionMenuBar(
 		Children: []core.Node{
 			core.Icon{
 				SVG: lucide.Ellipsis(),
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize: uiPt(14),
-						Color:    a.roles().Text,
-					}
+				Style: core.Style{
+					FontSize: uiPt(14),
+					Color:    theme.ColorText,
 				},
 			},
 		},
@@ -781,14 +779,12 @@ func (a *App) adwReactionPillContextMenu(
 											core.Text{
 												ContentFunc: func() string { return itemFn().DisplayName },
 												MaxLines:    1,
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FlexGrow:   1,
-														FlexShrink: core.Shrink(1),
-														MinWidth:   core.Pt(0),
-														FontSize:   uiPt(13),
-														Color:      a.roles().Text,
-													}
+												Style: core.Style{
+													FlexGrow:   1,
+													FlexShrink: core.Shrink(1),
+													MinWidth:   core.Pt(0),
+													FontSize:   uiPt(13),
+													Color:      theme.ColorText,
 												},
 											},
 										},

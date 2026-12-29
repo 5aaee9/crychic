@@ -737,10 +737,8 @@ func (a *App) profileEditButton(cx *core.Scope, tip func() string, onPress func(
 		},
 		Children: []core.Node{
 			core.Icon{
-				SVG: lucide.Pencil(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(15), Color: a.roles().Text}
-				},
+				SVG:   lucide.Pencil(),
+				Style: core.Style{FontSize: uiPt(15), Color: theme.ColorText},
 			},
 		},
 	}

@@ -478,7 +478,7 @@ func (a *App) previewRoomBanner(cx *core.Scope) core.Node {
 		}
 		return core.View{TestID: "preview-room-banner", Style: core.Style{FlexShrink: core.NoShrink, Gap: uiPt(8), Padding: edgesXY(uiPt(16), uiPt(12)), Background: theme.ColorFill, Borders: core.Edges{Top: 1}, BorderColor: theme.ColorHairline}, Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: uiPt(10)}, Children: []core.Node{
-				core.Text{ContentFunc: func() string { return locales.PreviewBannerNotJoined(cx) }, StyleFunc: func() core.Style { return core.Style{FlexGrow: 1, FontSize: uiPt(13.5), Color: a.roles().Text} }},
+				core.Text{ContentFunc: func() string { return locales.PreviewBannerNotJoined(cx) }, Style: core.Style{FlexGrow: 1, FontSize: uiPt(13.5), Color: theme.ColorText}},
 				a.roomJoinButton(cx, p.join, p.details.Get),
 			}},
 			core.Show{When: func() bool { return p.join.knockMode(p.details.Get()) }, Then: func(cx *core.Scope) core.Node { return a.knockEntry(cx, p.join, p.details.Get) }},

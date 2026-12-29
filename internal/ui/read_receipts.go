@@ -256,16 +256,12 @@ func (a *App) readReceiptRow(cx *core.Scope, item func() state.Receipt, onPress 
 			core.Text{
 				ContentFunc: name,
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().Text}
-				},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13), Color: theme.ColorText},
 			},
 			core.Text{
 				ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().Timestamp) },
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(11.5), Color: a.roles().TextSubtle}
-				},
+				Style:       core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(11.5), Color: theme.ColorTextSubtle},
 			},
 		},
 	}

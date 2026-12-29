@@ -206,10 +206,8 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 					},
 					Children: []core.Node{
 						core.Icon{
-							SVG: lucide.X(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: uiPt(15), Color: a.roles().TextMuted}
-							},
+							SVG:   lucide.X(),
+							Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextMuted},
 						},
 					},
 				}

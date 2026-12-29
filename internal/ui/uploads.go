@@ -968,10 +968,8 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 						},
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.RotateCw(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(13), Color: a.roles().Accent}
-								},
+								SVG:   lucide.RotateCw(),
+								Style: core.Style{FontSize: uiPt(13), Color: theme.ColorAccent},
 							},
 						},
 					}
@@ -993,10 +991,8 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVG: lucide.X(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-						},
+						SVG:   lucide.X(),
+						Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
 					},
 				},
 			},

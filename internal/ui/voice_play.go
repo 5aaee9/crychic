@@ -1031,17 +1031,13 @@ func (a *App) audioMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 									dl, _ := dlState()
 									return a.savedDownloadIcon(cx, dl)
 								},
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(15), Color: a.roles().Text}
-								},
+								Style: core.Style{FontSize: uiPt(15), Color: theme.ColorText},
 							}
 						},
 						Else: func(*core.Scope) core.Node {
 							return core.Icon{
-								SVG: lucide.Download(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-								},
+								SVG:   lucide.Download(),
+								Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 							}
 						},
 					}

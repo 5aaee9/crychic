@@ -140,16 +140,14 @@ func (a *App) adwDialogNotice(testID string, icon func() *core.SVG, danger func(
 			},
 			core.Text{
 				ContentFunc: text,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FlexGrow:   1,
-						FlexShrink: core.Shrink(1),
-						FlexBasis:  core.Pt(0),
-						MinWidth:   core.Pt(0),
-						FontSize:   uiPt(12.5),
-						LineHeight: uiPt(18),
-						Color:      a.roles().TextSecondary,
-					}
+				Style: core.Style{
+					FlexGrow:   1,
+					FlexShrink: core.Shrink(1),
+					FlexBasis:  core.Pt(0),
+					MinWidth:   core.Pt(0),
+					FontSize:   uiPt(12.5),
+					LineHeight: uiPt(18),
+					Color:      theme.ColorTextSecondary,
 				},
 			},
 		},

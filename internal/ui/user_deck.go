@@ -143,18 +143,14 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 			},
 			Children: []core.Node{
 				core.Icon{
-					SVG: icon(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(16), Color: a.roles().Text, FlexShrink: core.NoShrink}
-					},
+					SVG:   icon(),
+					Style: core.Style{FontSize: uiPt(16), Color: theme.ColorText, FlexShrink: core.NoShrink},
 				},
 				core.Text{
 					ContentFunc:   label,
 					MaxLines:      1,
 					EllipsizeMode: core.EllipsizeTail,
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-					},
+					Style:         core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
 				},
 			},
 		}
@@ -292,23 +288,19 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 				},
 				Children: []core.Node{
 					core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{
-								Width:          core.Pt(uiPt(32)),
-								Height:         core.Pt(uiPt(32)),
-								CornerRadius:   uiPt(999),
-								Background:     a.roles().Hover,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								FlexShrink:     core.NoShrink,
-							}
+						Style: core.Style{
+							Width:          core.Pt(uiPt(32)),
+							Height:         core.Pt(uiPt(32)),
+							CornerRadius:   uiPt(999),
+							Background:     theme.ColorHover,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifyCenter,
+							FlexShrink:     core.NoShrink,
 						},
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.UserPlus(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-								},
+								SVG:   lucide.UserPlus(),
+								Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 							},
 						},
 					},
@@ -316,9 +308,7 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 						ContentFunc:   func() string { return locales.AccountSwitcherAdd(addCx) },
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text, MinWidth: core.Pt(0)}
-						},
+						Style:         core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: theme.ColorText, MinWidth: core.Pt(0)},
 					},
 				},
 			}
@@ -575,9 +565,7 @@ func (a *App) userDeckTransfersBody(cx *core.Scope) core.Node {
 					core.Text{
 						ContentFunc: func() string { return locales.DlTitle(cx) },
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightBold, Color: a.roles().Text}
-						},
+						Style:       core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightBold, Color: theme.ColorText},
 					},
 					core.Show{
 						When: hasFinished,

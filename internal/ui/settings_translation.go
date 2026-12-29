@@ -265,21 +265,17 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 											core.Text{
 												ContentFunc: func() string { return a.translationProviderName(cx, activeProvider.Get()) },
 												MaxLines:    1,
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FlexGrow:   1,
-														FlexShrink: core.Shrink(1),
-														FontSize:   uiPt(14),
-														FontWeight: core.FontWeightMedium,
-														Color:      a.roles().Text,
-													}
+												Style: core.Style{
+													FlexGrow:   1,
+													FlexShrink: core.Shrink(1),
+													FontSize:   uiPt(14),
+													FontWeight: core.FontWeightMedium,
+													Color:      theme.ColorText,
 												},
 											},
 											adwRowTrailingIcon(core.Icon{
-												SVG: lucide.ChevronDown(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-												},
+												SVG:   lucide.ChevronDown(),
+												Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 											}),
 										},
 									},
@@ -706,19 +702,15 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 					core.Text{
 						ContentFunc: valueLabel,
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   uiPt(13),
-								FontWeight: core.FontWeightMedium,
-								Color:      a.roles().Text,
-							}
+						Style: core.Style{
+							FontSize:   uiPt(13),
+							FontWeight: core.FontWeightMedium,
+							Color:      theme.ColorText,
 						},
 					},
 					core.Icon{
-						SVG: lucide.ChevronDown(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-						},
+						SVG:   lucide.ChevronDown(),
+						Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 					},
 				},
 			},
@@ -928,13 +920,11 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 							OnSubmit: func(v string) {
 								runTranslate(v)
 							},
-							StyleFunc: func() core.Style {
-								return core.Style{
-									MinWidth: core.Pt(0),
-									Height:   core.Pt(uiPt(26)),
-									FontSize: uiPt(13.5),
-									Color:    a.roles().Text,
-								}
+							Style: core.Style{
+								MinWidth: core.Pt(0),
+								Height:   core.Pt(uiPt(26)),
+								FontSize: uiPt(13.5),
+								Color:    theme.ColorText,
 							},
 						})
 					}(),
@@ -949,26 +939,21 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 									inputSig.Set("")
 									clearOutput()
 								},
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Width:          core.Pt(uiPt(26)),
-										Height:         core.Pt(uiPt(26)),
-										CornerRadius:   uiPt(6),
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										FlexShrink:     core.NoShrink,
-										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: p.Hover},
-										Active:         &core.Style{Background: p.Active},
-									}
+								Style: core.Style{
+									Width:          core.Pt(uiPt(26)),
+									Height:         core.Pt(uiPt(26)),
+									CornerRadius:   uiPt(6),
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
+									FlexShrink:     core.NoShrink,
+									Cursor:         core.CursorPointer,
+									Hover:          &core.Style{Background: theme.ColorHover},
+									Active:         &core.Style{Background: theme.ColorActive},
 								},
 								Children: []core.Node{
 									core.Icon{
-										SVG: lucide.X(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
-										},
+										SVG:   lucide.X(),
+										Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 									},
 								},
 							}
@@ -1005,26 +990,21 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 											}
 											runTranslate(inputSig.GetUntracked())
 										},
-										StyleFunc: func() core.Style {
-											p := a.roles()
-											return core.Style{
-												Width:          core.Pt(uiPt(28)),
-												Height:         core.Pt(uiPt(28)),
-												CornerRadius:   uiPt(6),
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: p.Hover},
-												Active:         &core.Style{Background: p.Active},
-												Disabled:       &core.Style{Opacity: core.Alpha(0.45)},
-											}
+										Style: core.Style{
+											Width:          core.Pt(uiPt(28)),
+											Height:         core.Pt(uiPt(28)),
+											CornerRadius:   uiPt(6),
+											AlignItems:     core.AlignCenter,
+											JustifyContent: core.JustifyCenter,
+											Cursor:         core.CursorPointer,
+											Hover:          &core.Style{Background: theme.ColorHover},
+											Active:         &core.Style{Background: theme.ColorActive},
+											Disabled:       &core.Style{Opacity: core.Alpha(0.45)},
 										},
 										Children: []core.Node{
 											core.Icon{
-												SVG: lucide.Languages(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-												},
+												SVG:   lucide.Languages(),
+												Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
 											},
 										},
 									}
@@ -1056,9 +1036,7 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 											return core.Text{
 												TestID:      "translation-test-error",
 												ContentFunc: errMsgSig.Get,
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
-												},
+												Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 											}
 										},
 										Else: func(*core.Scope) core.Node {
@@ -1066,9 +1044,7 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 												TestID:      "translation-test-output",
 												ContentFunc: resultSig.Get,
 												Selectable:  core.SelectableOn,
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(14), Color: a.roles().Text}
-												},
+												Style:       core.Style{FontSize: uiPt(14), Color: theme.ColorText},
 											}
 										},
 									},
@@ -1091,9 +1067,7 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 													return core.Text{
 														TestID:      "translation-test-latency",
 														ContentFunc: latencySig.Get,
-														StyleFunc: func() core.Style {
-															return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary}
-														},
+														Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextSecondary},
 													}
 												},
 											},

@@ -125,17 +125,13 @@ func (a *App) knockRequestsBanner(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVG: lucide.UserPlus(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
-						},
+						SVG:   lucide.UserPlus(),
+						Style: core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
 					},
 					core.Text{
 						ContentFunc: func() string { return locales.ChatKnockRequests(cx, count()) },
 						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-						},
+						Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 					},
 					a.adwCompactButton(cx, func() string { return locales.ChatReviewKnockRequests(cx) }, adwButtonRegular, review),
 				},
@@ -269,16 +265,12 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 													core.Text{
 														Content:  req.DisplayName,
 														MaxLines: 1,
-														StyleFunc: func() core.Style {
-															return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
-														},
+														Style:    core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 													},
 													core.Text{
 														Content:  sub,
 														MaxLines: 1,
-														StyleFunc: func() core.Style {
-															return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
-														},
+														Style:    core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
 													},
 												},
 											},

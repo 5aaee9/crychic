@@ -686,8 +686,8 @@ func (a *App) headerActionPreview(act headerAction) core.Node {
 			JustifyContent: core.JustifyCenter,
 		},
 		Children: []core.Node{core.Icon{
-			SVG:       act.icon(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(16), Color: a.roles().Text} },
+			SVG:   act.icon(),
+			Style: core.Style{FontSize: uiPt(16), Color: theme.ColorText},
 		}},
 	}
 }

@@ -147,12 +147,10 @@ func (a *App) ownDeviceRow(cx *core.Scope, d matrix.OwnDeviceInfo) core.Node {
 					core.Text{
 						Content:  d.DisplayName,
 						MaxLines: 1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   uiPt(13.5),
-								FontWeight: core.FontWeightSemibold,
-								Color:      a.roles().Text,
-							}
+						Style: core.Style{
+							FontSize:   uiPt(13.5),
+							FontWeight: core.FontWeightSemibold,
+							Color:      theme.ColorText,
 						},
 					},
 					core.Text{
@@ -166,10 +164,8 @@ func (a *App) ownDeviceRow(cx *core.Scope, d matrix.OwnDeviceInfo) core.Node {
 			},
 			a.deviceShieldIcon(d),
 			adwRowTrailingIcon(core.Icon{
-				SVG: lucide.ChevronRight(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
-				},
+				SVG:   lucide.ChevronRight(),
+				Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 			}),
 		},
 	}

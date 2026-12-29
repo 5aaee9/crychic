@@ -51,12 +51,10 @@ func (a *App) guestBadgePill(cx *core.Scope) core.Node {
 			core.Text{
 				ContentFunc: func() string { return locales.GuestBadge(cx) },
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   uiPt(10.5),
-						FontWeight: core.FontWeightSemibold,
-						Color:      a.roles().TextSecondary,
-					}
+				Style: core.Style{
+					FontSize:   uiPt(10.5),
+					FontWeight: core.FontWeightSemibold,
+					Color:      theme.ColorTextSecondary,
 				},
 			},
 		},
@@ -83,16 +81,12 @@ func (a *App) guestUpgradeBanner(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVG: lucide.User(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-						},
+						SVG:   lucide.User(),
+						Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 					},
 					core.Text{
 						ContentFunc: func() string { return locales.GuestBannerMessage(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().Text}
-						},
+						Style:       core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: theme.ColorText},
 					},
 					withTestID(
 						a.adwCompactButton(cx, func() string { return locales.GuestUpgradeAction(cx) }, adwButtonSuggested, func() {

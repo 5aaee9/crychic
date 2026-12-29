@@ -120,15 +120,11 @@ func (s *settingsState) interfaceScaleSection(cx *core.Scope) core.Node {
 			core.Text{
 				ContentFunc: value,
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FontSize: uiPt(14), FontWeight: core.FontWeightMedium, FontVariant: core.FontTabularNums, Color: a.roles().Text}
-				},
+				Style:       core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FontSize: uiPt(14), FontWeight: core.FontWeightMedium, FontVariant: core.FontTabularNums, Color: theme.ColorText},
 			},
 			core.Icon{
-				SVG: lucide.ChevronDown(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-				},
+				SVG:   lucide.ChevronDown(),
+				Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 			},
 		},
 	}
@@ -168,21 +164,17 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 			core.Text{
 				ContentFunc: func() string { return s.app.languageDisplayName(cx, s.app.language.Get()) },
 				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FlexGrow:   1,
-						FlexShrink: core.Shrink(1),
-						FontSize:   uiPt(14),
-						FontWeight: core.FontWeightMedium,
-						Color:      s.app.roles().Text,
-					}
+				Style: core.Style{
+					FlexGrow:   1,
+					FlexShrink: core.Shrink(1),
+					FontSize:   uiPt(14),
+					FontWeight: core.FontWeightMedium,
+					Color:      theme.ColorText,
 				},
 			},
 			core.Icon{
-				SVG: lucide.ChevronDown(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary, FlexShrink: core.NoShrink}
-				},
+				SVG:   lucide.ChevronDown(),
+				Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 			},
 		},
 	}

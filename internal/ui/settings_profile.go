@@ -143,10 +143,8 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							},
 							Children: []core.Node{
 								core.Icon{
-									SVG: lucide.Ellipsis(),
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: uiPt(16), Color: s.app.roles().TextSecondary}
-									},
+									SVG:   lucide.Ellipsis(),
+									Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary},
 								},
 							},
 						}
@@ -194,9 +192,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													PlaceholderFunc: func() string { return locales.SettingsDisplayName(cx) },
 													OnChange:        func(v string) { s.displayNameInput.Set(v) },
 													OnSubmit:        func(string) { s.saveDisplayName() },
-													StyleFunc: func() core.Style {
-														return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: s.app.roles().Text}
-													},
+													Style:           core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
 												}),
 											},
 										}
@@ -285,10 +281,8 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												},
 												Children: []core.Node{
 													core.Icon{
-														SVG: lucide.Pencil(),
-														StyleFunc: func() core.Style {
-															return core.Style{FontSize: uiPt(13.5), Color: s.app.roles().TextMuted}
-														},
+														SVG:   lucide.Pencil(),
+														Style: core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextMuted},
 													},
 												},
 											}
@@ -332,13 +326,11 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return locales.SettingsBio(cx) },
 										MaxLines:    1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(11.5),
-												FontWeight: core.FontWeightMedium,
-												Color:      s.app.roles().TextMuted,
-												FlexShrink: core.NoShrink,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(11.5),
+											FontWeight: core.FontWeightMedium,
+											Color:      theme.ColorTextMuted,
+											FlexShrink: core.NoShrink,
 										},
 									},
 									core.Show{
@@ -352,12 +344,10 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 														TestID:      "settings-bio-error",
 														ContentFunc: s.bioErr.Get,
 														MaxLines:    1,
-														StyleFunc: func() core.Style {
-															return core.Style{
-																FontSize:   uiPt(11.5),
-																FontWeight: core.FontWeightMedium,
-																Color:      s.app.roles().Danger,
-															}
+														Style: core.Style{
+															FontSize:   uiPt(11.5),
+															FontWeight: core.FontWeightMedium,
+															Color:      theme.ColorDanger,
 														},
 													},
 												},
@@ -448,13 +438,11 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return locales.SettingsPronouns(cx) },
 										MaxLines:    1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   uiPt(11.5),
-												FontWeight: core.FontWeightMedium,
-												Color:      s.app.roles().TextMuted,
-												FlexShrink: core.NoShrink,
-											}
+										Style: core.Style{
+											FontSize:   uiPt(11.5),
+											FontWeight: core.FontWeightMedium,
+											Color:      theme.ColorTextMuted,
+											FlexShrink: core.NoShrink,
 										},
 									},
 									core.Show{
@@ -468,12 +456,10 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 														TestID:      "settings-pronouns-error",
 														ContentFunc: s.pronounsErr.Get,
 														MaxLines:    1,
-														StyleFunc: func() core.Style {
-															return core.Style{
-																FontSize:   uiPt(11.5),
-																FontWeight: core.FontWeightMedium,
-																Color:      s.app.roles().Danger,
-															}
+														Style: core.Style{
+															FontSize:   uiPt(11.5),
+															FontWeight: core.FontWeightMedium,
+															Color:      theme.ColorDanger,
 														},
 													},
 												},
@@ -508,12 +494,10 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 											s.pronounsInput.Set(v)
 										},
 										OnSubmit: func(string) { s.savePronouns(s.pronounsInput.Get()) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												Height:   core.Pt(uiPt(24)),
-												FontSize: uiPt(14),
-												Color:    s.app.roles().Text,
-											}
+										Style: core.Style{
+											Height:   core.Pt(uiPt(24)),
+											FontSize: uiPt(14),
+											Color:    theme.ColorText,
 										},
 									}),
 									core.Show{
@@ -746,12 +730,10 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 										Children: []core.Node{
 											core.Text{
 												ContentFunc: func() string { return locales.SettingsTimeZone(cx) },
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:   uiPt(11.5),
-														FontWeight: core.FontWeightMedium,
-														Color:      s.app.roles().TextMuted,
-													}
+												Style: core.Style{
+													FontSize:   uiPt(11.5),
+													FontWeight: core.FontWeightMedium,
+													Color:      theme.ColorTextMuted,
 												},
 											},
 											s.app.adwTextInputMenu(cx, textInputMenuOptions{
@@ -778,12 +760,10 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													s.timeZoneInput.Set(v)
 												},
 												OnSubmit: func(string) { s.saveTimeZone(s.timeZoneInput.Get()) },
-												StyleFunc: func() core.Style {
-													return core.Style{
-														Height:   core.Pt(uiPt(24)),
-														FontSize: uiPt(14),
-														Color:    s.app.roles().Text,
-													}
+												Style: core.Style{
+													Height:   core.Pt(uiPt(24)),
+													FontSize: uiPt(14),
+													Color:    theme.ColorText,
 												},
 											}),
 										},
@@ -808,12 +788,10 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																TestID:      "settings-timezone-error",
 																ContentFunc: s.timeZoneErr.Get,
 																MaxLines:    1,
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize:   uiPt(11.5),
-																		FontWeight: core.FontWeightMedium,
-																		Color:      s.app.roles().Danger,
-																	}
+																Style: core.Style{
+																	FontSize:   uiPt(11.5),
+																	FontWeight: core.FontWeightMedium,
+																	Color:      theme.ColorDanger,
 																},
 															},
 														},
@@ -842,13 +820,11 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																	)
 																},
 																MaxLines: 1,
-																StyleFunc: func() core.Style {
-																	return core.Style{
-																		FontSize:   uiPt(11.5),
-																		Color:      s.app.roles().TextMuted,
-																		FlexShrink: core.Shrink(1),
-																		MinWidth:   core.Pt(0),
-																	}
+																Style: core.Style{
+																	FontSize:   uiPt(11.5),
+																	Color:      theme.ColorTextMuted,
+																	FlexShrink: core.Shrink(1),
+																	MinWidth:   core.Pt(0),
 																},
 															}
 														},
@@ -1035,28 +1011,22 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									Children: []core.Node{
 										core.Text{
 											ContentFunc: func() string { return locales.SettingsAutoAway(cx) },
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FlexGrow:   1,
-													FlexShrink: core.Shrink(1),
-													FontSize:   uiPt(13.5),
-													FontWeight: core.FontWeightMedium,
-													Color:      s.app.roles().Text,
-												}
+											Style: core.Style{
+												FlexGrow:   1,
+												FlexShrink: core.Shrink(1),
+												FontSize:   uiPt(13.5),
+												FontWeight: core.FontWeightMedium,
+												Color:      theme.ColorText,
 											},
 										},
 										core.Text{
 											ContentFunc: func() string { return choiceLabel(s.app.autoAwayMinutes.Get()) },
 											MaxLines:    1,
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(13.5), Color: s.app.roles().TextSecondary, FlexShrink: core.NoShrink}
-											},
+											Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 										},
 										core.Icon{
-											SVG: lucide.ChevronDown(),
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary, FlexShrink: core.NoShrink}
-											},
+											SVG:   lucide.ChevronDown(),
+											Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 										},
 									},
 								}

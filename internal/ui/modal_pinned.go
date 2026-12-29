@@ -106,9 +106,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 															ts := item.Timestamp.Local()
 															return core.Text{
 																ContentFunc: func() string { return locales.DateMonthDayTime(tsCx, ts) },
-																StyleFunc: func() core.Style {
-																	return core.Style{FontSize: uiPt(11.5), Color: a.roles().TextSubtle}
-																},
+																Style:       core.Style{FontSize: uiPt(11.5), Color: theme.ColorTextSubtle},
 															}
 														},
 													},
