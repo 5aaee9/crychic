@@ -406,28 +406,25 @@ func (a *App) accountHubContent(cx *core.Scope, closeHub func(), inDeck bool) co
 // dismisses the deck on tap.
 func (a *App) userDeckScrim(cx *core.Scope) core.Node {
 	return core.View{
-		TestID: "user-deck-scrim",
+		TestID:    "user-deck-scrim",
+		InertFunc: func() bool { return !a.isUserDeckOpen() },
 		OnPress: func(core.PressEvent) {
 			a.closeUserDeck()
 		},
 		StyleFunc: func() core.Style {
-			open := a.isUserDeckOpen()
 			op := core.Alpha(0)
-			pe := core.PointerEventsNone
-			if open {
+			if a.isUserDeckOpen() {
 				op = core.Alpha(1)
-				pe = core.PointerEventsAuto
 			}
 			return core.Style{
-				Position:      core.Absolute,
-				Top:           core.Pt(0),
-				Left:          core.Pt(0),
-				Right:         core.Pt(0),
-				Bottom:        core.Pt(0),
-				ZIndex:        20,
-				Background:    a.roles().Shadow,
-				Opacity:       op,
-				PointerEvents: pe,
+				Position:   core.Absolute,
+				Top:        core.Pt(0),
+				Left:       core.Pt(0),
+				Right:      core.Pt(0),
+				Bottom:     core.Pt(0),
+				ZIndex:     20,
+				Background: a.roles().Shadow,
+				Opacity:    op,
 				Transition: core.Transition{
 					Duration:   motionNormal,
 					Easing:     snappyCurve,

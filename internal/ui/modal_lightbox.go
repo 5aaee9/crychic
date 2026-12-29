@@ -845,6 +845,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 				return core.View{
 					LabelFunc:    title,
 					Tooltip:      a.tooltipFunc(title),
+					InertFunc:    func() bool { return !floatingChromeVisible() },
 					OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
 					OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
 					OnPress: func(core.PressEvent) {
@@ -882,7 +883,6 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 						}
 						if !floatingChromeVisible() {
 							style.Opacity = core.Alpha(0)
-							style.PointerEvents = core.PointerEventsNone
 						}
 						return style
 					},
@@ -1458,28 +1458,26 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										TestID:       "lightbox-fullscreen-controls",
+										InertFunc:    func() bool { return !floatingChromeVisible() },
 										OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
 										OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
 										StyleFunc: func() core.Style {
 											op := core.Alpha(1)
 											ty := core.Points(0)
-											pe := core.PointerEventsAuto
 											if !floatingChromeVisible() {
 												op = core.Alpha(0)
 												ty = uiPt(-6)
-												pe = core.PointerEventsNone
 											}
 											st := core.Style{
-												Position:      core.Absolute,
-												Top:           core.Pt(uiPt(12)),
-												Right:         core.Pt(uiPt(12)),
-												ZIndex:        20,
-												Direction:     core.Row,
-												AlignItems:    core.AlignCenter,
-												Gap:           uiPt(8),
-												Opacity:       op,
-												Transform:     core.Transform{TranslateY: ty},
-												PointerEvents: pe,
+												Position:   core.Absolute,
+												Top:        core.Pt(uiPt(12)),
+												Right:      core.Pt(uiPt(12)),
+												ZIndex:     20,
+												Direction:  core.Row,
+												AlignItems: core.AlignCenter,
+												Gap:        uiPt(8),
+												Opacity:    op,
+												Transform:  core.Transform{TranslateY: ty},
 												Transition: core.Transition{
 													Duration:   180 * time.Millisecond,
 													Easing:     snappyCurve,

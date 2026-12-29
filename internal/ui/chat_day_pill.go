@@ -163,9 +163,9 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			core.View{
-				AccessibilityElementsHidden: hidden,
-				OnMouseEnter:                func(core.MouseEvent) { pill.SetHovered(true) },
-				OnMouseLeave:                func(core.MouseEvent) { pill.SetHovered(false) },
+				InertFunc:    hidden,
+				OnMouseEnter: func(core.MouseEvent) { pill.SetHovered(true) },
+				OnMouseLeave: func(core.MouseEvent) { pill.SetHovered(false) },
 				StyleFunc: func() core.Style {
 					s := core.Style{
 						Transition: core.Transition{
@@ -177,7 +177,6 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 					if hidden() {
 						s.Opacity = core.Alpha(0)
 						s.Transform = core.Transform{TranslateY: uiPt(-4)}
-						s.PointerEvents = core.PointerEventsNone
 					}
 					return s
 				},

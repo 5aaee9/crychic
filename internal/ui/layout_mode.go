@@ -203,20 +203,17 @@ func pushPopBaseAndScrim(
 		InertFunc: covered,
 		StyleFunc: func() core.Style {
 			tx := core.Points(0)
-			pe := core.PointerEventsAuto
 			if covered() {
 				tx = -box.Width() * 0.28
-				pe = core.PointerEventsNone
 			}
 			return core.Style{
-				Position:      core.Absolute,
-				Left:          core.Pt(0),
-				Top:           core.Pt(0),
-				Width:         core.Pct(100),
-				Height:        core.Pct(100),
-				PointerEvents: pe,
-				Transform:     core.Transform{TranslateX: tx},
-				Transition:    transition(),
+				Position:   core.Absolute,
+				Left:       core.Pt(0),
+				Top:        core.Pt(0),
+				Width:      core.Pct(100),
+				Height:     core.Pct(100),
+				Transform:  core.Transform{TranslateX: tx},
+				Transition: transition(),
 			}
 		},
 		Children: []core.Node{baseNode},
@@ -271,21 +268,18 @@ func (a *App) pushPopStack(cx *core.Scope, pushed func() bool, baseNode, pushedN
 					InertFunc: func() bool { return !pushed() },
 					StyleFunc: func() core.Style {
 						tx := core.Points(0)
-						pe := core.PointerEventsAuto
 						if !pushed() {
 							tx = box.Width()
-							pe = core.PointerEventsNone
 						}
 						return core.Style{
-							Position:      core.Absolute,
-							Left:          core.Pt(0),
-							Top:           core.Pt(0),
-							Width:         core.Pct(100),
-							Height:        core.Pct(100),
-							PointerEvents: pe,
-							Background:    a.roles().View,
-							Transform:     core.Transform{TranslateX: tx},
-							Transition:    transition(),
+							Position:   core.Absolute,
+							Left:       core.Pt(0),
+							Top:        core.Pt(0),
+							Width:      core.Pct(100),
+							Height:     core.Pct(100),
+							Background: a.roles().View,
+							Transform:  core.Transform{TranslateX: tx},
+							Transition: transition(),
 						}
 					},
 					Children: []core.Node{pushedNode},
@@ -379,19 +373,14 @@ func (a *App) pushPopOverlay(cx *core.Scope, pushed func() bool, baseNode core.N
 							Ref:       pushedRef,
 							InertFunc: func() bool { return !overlayCx.Present() },
 							StyleFunc: func() core.Style {
-								pe := core.PointerEventsAuto
-								if !overlayCx.Present() {
-									pe = core.PointerEventsNone
-								}
 								return core.Style{
-									Position:      core.Absolute,
-									Left:          core.Pt(0),
-									Top:           core.Pt(0),
-									Width:         core.Pct(100),
-									Height:        core.Pct(100),
-									PointerEvents: pe,
-									Background:    a.roles().View,
-									Animated:      m.Style(),
+									Position:   core.Absolute,
+									Left:       core.Pt(0),
+									Top:        core.Pt(0),
+									Width:      core.Pct(100),
+									Height:     core.Pct(100),
+									Background: a.roles().View,
+									Animated:   m.Style(),
 								}
 							},
 							Children: []core.Node{pushedNode(overlayCx)},

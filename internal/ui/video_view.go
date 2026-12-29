@@ -1407,16 +1407,14 @@ func (hud *videoHUD) controls() core.Node {
 	durationStyle := timeStyle
 	durationStyle.Color = theme.ColorTextSecondary
 	return core.View{
-		TestID: "video-controls-overlay",
+		TestID:    "video-controls-overlay",
+		InertFunc: func() bool { return !hud.shown() },
 		StyleFunc: func() core.Style {
-			visible := hud.shown()
 			op := core.Alpha(0)
 			ty := uiPt(8)
-			pe := core.PointerEventsNone
-			if visible {
+			if hud.shown() {
 				op = core.Alpha(1)
 				ty = 0
-				pe = core.PointerEventsBoxNone
 			}
 			return core.Style{
 				Position:       core.Absolute,
@@ -1428,7 +1426,7 @@ func (hud *videoHUD) controls() core.Node {
 				JustifyContent: core.JustifyEnd,
 				Opacity:        op,
 				Transform:      core.Transform{TranslateY: ty},
-				PointerEvents:  pe,
+				PointerEvents:  core.PointerEventsBoxNone,
 				Transition: core.Transition{
 					Duration:   180 * time.Millisecond,
 					Easing:     snappyCurve,

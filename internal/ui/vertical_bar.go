@@ -91,14 +91,9 @@ func (a *App) barBack(when func() bool, label func() string, back func()) core.N
 			fade := core.NewMotion(cx, &enter)
 			fade.Exit(leave)
 			return core.View{
-				StyleFunc: func() core.Style {
-					st := core.Style{Animated: fade.Style()}
-					if !cx.Present() {
-						st.PointerEvents = core.PointerEventsNone
-					}
-					return st
-				},
-				Children: []core.Node{a.barBackButton(cx, label, back)},
+				InertFunc: func() bool { return !cx.Present() },
+				Style:     core.Style{Animated: fade.Style()},
+				Children:  []core.Node{a.barBackButton(cx, label, back)},
 			}
 		},
 	}

@@ -550,31 +550,27 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 	// small avatar, name and hairline fade in over that stretch.
 	past := func() float32 { return clamp01(float32(offset()-(bannerH()-uiPt(16))) / 36) }
 	return core.View{
+		InertFunc: func() bool { return !shown() },
 		OnPress: func(core.PressEvent) {
 			if shown() && onPress != nil {
 				onPress()
 			}
 		},
 		StyleFunc: func() core.Style {
-			pe := core.PointerEventsNone
-			if shown() {
-				pe = core.PointerEventsAuto
-			}
 			op := float32(0)
 			if shown() {
 				op = 1
 			}
 			return core.Style{
-				Position:      core.Absolute,
-				Top:           core.Pt(0),
-				Left:          core.Pt(0),
-				Right:         core.Pt(0),
-				Height:        core.Pt(uiPt(profileBarHeight)),
-				Overflow:      core.Hidden,
-				Opacity:       core.Alpha(op),
-				PointerEvents: pe,
-				Borders:       core.Edges{Bottom: 1},
-				BorderColor:   a.roles().Hairline.Faded(past()),
+				Position:    core.Absolute,
+				Top:         core.Pt(0),
+				Left:        core.Pt(0),
+				Right:       core.Pt(0),
+				Height:      core.Pt(uiPt(profileBarHeight)),
+				Overflow:    core.Hidden,
+				Opacity:     core.Alpha(op),
+				Borders:     core.Edges{Bottom: 1},
+				BorderColor: a.roles().Hairline.Faded(past()),
 			}
 		},
 		Children: []core.Node{
