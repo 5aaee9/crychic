@@ -813,7 +813,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), MinWidth: core.Pt(0)},
 									Children: []core.Node{
 										a.adwMatrixIDHandle(string(uid)),
-										a.shareQRButton(cx, func() *shareQR { return userShareQR(uid, name) }),
+										a.shareQRButton(cx, func() *shareQR {
+											return userShareQR(uid, name, shareQRAvatar{MXC: d.AvatarMXC, Abbr: d.Abbr, ColorIndex: d.ColorIndex})
+										}),
 										a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyUserID(cx) }, nil, func() {
 											cx.SetClipboard(string(uid))
 											a.showToast(locales.UserCopiedID(cx))

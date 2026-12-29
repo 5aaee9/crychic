@@ -543,6 +543,10 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					func() int { return d.ColorIndex },
 					uiPt(profileAvatarSize), avatarRadius, uiPt(28),
 				)
+				qrAvatar := func() shareQRAvatar {
+					_, abbr, mxc := liveIdentity(d)
+					return shareQRAvatar{MXC: mxc, Abbr: abbr, ColorIndex: d.ColorIndex}
+				}
 
 				hasAliasList := len(d.AltAliases) > 0 || rs.removeAlias != nil || rs.aliasAddRow != nil
 				var primarySub core.Node
@@ -557,7 +561,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), MinWidth: core.Pt(0)},
 							Children: []core.Node{
 								primarySub,
-								a.shareQRButton(cx, func() *shareQR { return aliasShareQR(canonAlias, roomName) }),
+								a.shareQRButton(cx, func() *shareQR { return aliasShareQR(canonAlias, roomName, qrAvatar()) }),
 								a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyAddress(cx) }, nil, func() {
 									copyValue(locales.RoomCopiedAddress(cx), canonStr)
 								}),
@@ -856,7 +860,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						}))
 					}
 					qrAlias := item.alias
-					actions = append(actions, a.shareQRButton(cx, func() *shareQR { return aliasShareQR(qrAlias, roomName) }))
+					actions = append(actions, a.shareQRButton(cx, func() *shareQR { return aliasShareQR(qrAlias, roomName, qrAvatar()) }))
 					actions = append(actions, a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyAddress(cx) }, nil, func() {
 						copyValue(locales.RoomCopiedAddress(cx), alStr)
 					}))
@@ -914,7 +918,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						core.View{
 							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
 							Children: []core.Node{
-								a.shareQRButton(cx, func() *shareQR { return a.roomShareQR(id.RoomID(idStr), roomName) }),
+								a.shareQRButton(cx, func() *shareQR { return a.roomShareQR(id.RoomID(idStr), roomName, qrAvatar()) }),
 								a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyID(cx) }, nil, func() {
 									copyValue(locales.DetailsCopiedID(cx), idStr)
 								}),

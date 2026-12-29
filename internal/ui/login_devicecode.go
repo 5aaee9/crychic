@@ -20,7 +20,7 @@ func (a *App) deviceCodeStep(cx *core.Scope, code matrix.DeviceCode, onCancel fu
 		core.View{
 			Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(12)},
 			Children: []core.Node{
-				a.qrCodeView(cx, []byte(code.ApprovalURL), func() string { return locales.LoginDeviceCodeQRLabel(cx) }, uiPt(200)),
+				a.qrCodeView(cx, []byte(code.ApprovalURL), func() string { return locales.LoginDeviceCodeQRLabel(cx) }, uiPt(200), nil),
 				core.View{
 					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
 					Children: []core.Node{

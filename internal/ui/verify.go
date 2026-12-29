@@ -156,7 +156,7 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 		case state.VerificationShowQR:
 			return a.verificationStep(cx, func() string { return locales.VerifyScanTitle(cx) }, headingSize,
 				perPeer(cx, locales.VerifyUserScanDesc, locales.VerifyScanDesc),
-				a.qrCodeView(cx, verification.GetUntracked().QRCode, func() string { return locales.VerifyQRLabel(cx) }, uiPt(240)),
+				a.qrCodeView(cx, verification.GetUntracked().QRCode, func() string { return locales.VerifyQRLabel(cx) }, uiPt(240), nil),
 				core.Show{When: canScan, Then: func(cx *core.Scope) core.Node {
 					return a.adwCompactButton(cx, func() string { return locales.VerifyScanOtherTitle(cx) }, adwButtonRegular, scan)
 				}},

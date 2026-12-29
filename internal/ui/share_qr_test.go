@@ -13,16 +13,16 @@ import (
 )
 
 func TestShareQRLinks(t *testing.T) {
-	if got := userShareQR("@bob:example.org", ""); got == nil || got.Link != "https://matrix.to/#/@bob:example.org" || got.Name != "@bob:example.org" {
+	if got := userShareQR("@bob:example.org", "", shareQRAvatar{}); got == nil || got.Link != "https://matrix.to/#/@bob:example.org" || got.Name != "@bob:example.org" {
 		t.Fatalf("userShareQR = %+v", got)
 	}
-	if got := userShareQR("@bob:example.org", "Bob"); got == nil || got.Name != "Bob" {
+	if got := userShareQR("@bob:example.org", "Bob", shareQRAvatar{}); got == nil || got.Name != "Bob" {
 		t.Fatalf("userShareQR with name = %+v", got)
 	}
-	if got := aliasShareQR("#room:example.org", "Room"); got == nil || got.Link != "https://matrix.to/#/%23room:example.org" || got.Name != "Room" {
+	if got := aliasShareQR("#room:example.org", "Room", shareQRAvatar{}); got == nil || got.Link != "https://matrix.to/#/%23room:example.org" || got.Name != "Room" {
 		t.Fatalf("aliasShareQR = %+v", got)
 	}
-	if userShareQR("", "Bob") != nil || aliasShareQR("", "Room") != nil {
+	if userShareQR("", "Bob", shareQRAvatar{}) != nil || aliasShareQR("", "Room", shareQRAvatar{}) != nil {
 		t.Fatal("an empty ID has no share QR code")
 	}
 }
@@ -31,14 +31,15 @@ func TestUserDetailsOpensShareQR(t *testing.T) {
 	const uid = "@bob:example.org"
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680))
-	a.userDetailsData.Set(&matrix.UserDetails{UserID: uid, DisplayName: "Bob", InRoom: true})
+	const avatar = "mxc://example.org/bob"
+	a.userDetailsData.Set(&matrix.UserDetails{UserID: uid, DisplayName: "Bob", AvatarMXC: avatar, Abbr: "B", InRoom: true})
 	a.userDetailsID.Set(uid)
 	app.Advance(0)
 
 	app.Press(`role:dialog >> label:"Show QR Code"`)
 	app.Settle()
 	got := a.shareQRTarget.Get()
-	if got == nil || got.Name != "Bob" || got.Link != "https://matrix.to/#/"+uid {
+	if got == nil || got.Name != "Bob" || got.Link != "https://matrix.to/#/"+uid || got.Avatar.MXC != avatar {
 		t.Fatalf("share QR target = %+v", got)
 	}
 	requireTexts(t, app, "https://matrix.to/#/"+uid, "Copy Link")
