@@ -112,6 +112,11 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 	app.Settle()
 	requireTexts(t, app, featureList)
 
+	if slices.Contains(app.Texts(), "/_matrix/client/versions") {
+		t.Fatal("endpoints visible before expanding")
+	}
+	app.Press("text:3 endpoints")
+	app.Settle()
 	requireTexts(t, app, "/_matrix/client/versions", "200", "500 · M_UNKNOWN (HTTP 500)", "connection refused")
 	app.Press(`text:"/_matrix/client/versions"`)
 	app.Settle()
@@ -126,10 +131,10 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 	a.sourceDoc.Set(nil)
 	app.Settle()
 
-	// A refresh keeps the expanded list and refetches.
+	// A refresh keeps expanded lists and refetches.
 	app.Press("label:Refresh server details")
 	waitUntil(t, app, "refetched", func() bool { return fetches.Load() >= 2 && len(app.Query("label:Refresh server details")) == 1 })
-	requireTexts(t, app, featureList)
+	requireTexts(t, app, featureList, "/_matrix/client/versions")
 }
 
 func TestServerSettingsVisibleWithoutDeveloperMode(t *testing.T) {

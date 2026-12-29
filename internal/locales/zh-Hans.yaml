@@ -914,6 +914,7 @@ settingsServerLoginPassword: 密码
 settingsServerManageAccount: 管理账户
 settingsServerGroupSupport: 支持
 settingsServerGroupEndpoints: 端点
+settingsServerEndpointCount: "{count, plural, other {# 个端点}}"
 settingsServerFederationHost: 联邦地址
 detailsServer: 服务器
 detailsServers: 服务器

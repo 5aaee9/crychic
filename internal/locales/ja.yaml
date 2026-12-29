@@ -924,6 +924,7 @@ settingsServerLoginPassword: パスワード
 settingsServerManageAccount: アカウントの管理
 settingsServerGroupSupport: サポート
 settingsServerGroupEndpoints: エンドポイント
+settingsServerEndpointCount: "{count, plural, other {# 件のエンドポイント}}"
 settingsServerFederationHost: フェデレーションアドレス
 detailsServer: サーバー
 detailsServers: サーバー

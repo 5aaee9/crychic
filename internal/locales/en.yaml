@@ -1126,6 +1126,9 @@ settingsServerLoginPassword: Password
 settingsServerManageAccount: Manage Account
 settingsServerGroupSupport: Support
 settingsServerGroupEndpoints: Endpoints
+settingsServerEndpointCount:
+  message: "{count, plural, one {# endpoint} other {# endpoints}}"
+  description: Number of server HTTP endpoints queried for server details.
 settingsServerFederationHost: Federation Address
 detailsServer: Server
 detailsServers: Servers

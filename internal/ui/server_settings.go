@@ -26,21 +26,23 @@ import (
 // refresh, so reloading never collapses a list the user opened.
 type serverInfoView struct {
 	// serverName is the server shown, or "" for the account's own.
-	serverName       string
-	info             *core.Signal[*matrix.ServerInfo]
-	loading          *core.Signal[bool]
-	err              *core.Signal[string]
-	specExpanded     *core.Signal[bool]
-	featuresExpanded *core.Signal[bool]
+	serverName        string
+	info              *core.Signal[*matrix.ServerInfo]
+	loading           *core.Signal[bool]
+	err               *core.Signal[string]
+	specExpanded      *core.Signal[bool]
+	featuresExpanded  *core.Signal[bool]
+	endpointsExpanded *core.Signal[bool]
 }
 
 func newServerInfoView(cx *core.Scope) *serverInfoView {
 	return &serverInfoView{
-		info:             core.NewSignal[*matrix.ServerInfo](cx, nil),
-		loading:          core.NewSignal(cx, false),
-		err:              core.NewSignal(cx, ""),
-		specExpanded:     core.NewSignal(cx, false),
-		featuresExpanded: core.NewSignal(cx, false),
+		info:              core.NewSignal[*matrix.ServerInfo](cx, nil),
+		loading:           core.NewSignal(cx, false),
+		err:               core.NewSignal(cx, ""),
+		specExpanded:      core.NewSignal(cx, false),
+		featuresExpanded:  core.NewSignal(cx, false),
+		endpointsExpanded: core.NewSignal(cx, false),
 	}
 }
 
@@ -52,6 +54,7 @@ func (v *serverInfoView) reset(serverName string) {
 	v.loading.Set(false)
 	v.specExpanded.Set(false)
 	v.featuresExpanded.Set(false)
+	v.endpointsExpanded.Set(false)
 }
 
 func (a *App) fetchServerInfo(ctx context.Context, svc *matrix.Service, serverName string) (matrix.ServerInfo, error) {
@@ -128,12 +131,12 @@ func (a *App) serverInfoPage(cx *core.Scope, v *serverInfoView) core.Node {
 					Children: []core.Node{
 						a.serverFindingsGroup(cx, info),
 						a.serverOverviewGroup(cx, info),
-						core.Dynamic(func(cx *core.Scope) core.Node { return a.serverProtocolGroup(cx, info.Versions, v) }),
-						a.serverCapabilitiesGroup(cx, info),
-						a.serverRTCGroup(cx, info),
 						a.serverAuthGroup(cx, info.Auth),
 						a.serverSupportGroup(cx, info.Support),
-						a.serverEndpointsGroup(cx, info.Endpoints),
+						a.serverRTCGroup(cx, info),
+						a.serverCapabilitiesGroup(cx, info),
+						core.Dynamic(func(cx *core.Scope) core.Node { return a.serverProtocolGroup(cx, info.Versions, v) }),
+						core.Dynamic(func(cx *core.Scope) core.Node { return a.serverEndpointsGroup(cx, info.Endpoints, v) }),
 					},
 				}
 			}),
@@ -175,7 +178,23 @@ func (a *App) serverFindingsGroup(cx *core.Scope, info *matrix.ServerInfo) core.
 			onPress = func() { a.openSource(e.Path, source) }
 		}
 		first := group[0]
-		rows = append(rows, a.adwActionRowFunc(cx,
+		severity := first.Severity
+		prefix := core.Icon{
+			SVG: func() *core.SVG {
+				if severity == matrix.ServerFindingUnavailable {
+					return lucide.CircleAlert()
+				}
+				return lucide.TriangleAlert()
+			}(),
+			StyleFunc: func() core.Style {
+				c := a.roles().Warning
+				if severity == matrix.ServerFindingUnavailable {
+					c = a.roles().Danger
+				}
+				return core.Style{FontSize: uiPt(17), Color: c, FlexShrink: core.NoShrink}
+			},
+		}
+		rows = append(rows, a.adwActionRowWithPrefixFunc(cx, prefix,
 			func() string { return serverFindingTitle(cx, first) },
 			func() string {
 				lines := make([]string, len(causes))
@@ -574,28 +593,50 @@ func (a *App) serverSupportGroup(cx *core.Scope, support *matrix.ServerSupport) 
 	return a.adwPreferencesGroupFunc(cx, title, nil, rows...)
 }
 
-// serverEndpointsGroup lists the responses behind the page. Each row opens
-// the body as received, or the error when nothing came back.
-func (a *App) serverEndpointsGroup(cx *core.Scope, endpoints []matrix.ServerEndpoint) core.Node {
-	rows := make([]core.Node, 0, len(endpoints))
-	for _, e := range endpoints {
-		status := serverEndpointStatus(e)
-		source := e.Body
-		if source == "" {
-			source = e.Err
+// serverEndpointsGroup lists the responses behind the page behind a collapsed
+// toggle row. Each row opens the body as received, or the error when nothing came back.
+func (a *App) serverEndpointsGroup(cx *core.Scope, endpoints []matrix.ServerEndpoint, v *serverInfoView) core.Node {
+	if len(endpoints) == 0 {
+		return core.Group{}
+	}
+	open := v.endpointsExpanded.Get()
+	chevron := lucide.ChevronDown()
+	if open {
+		chevron = lucide.ChevronUp()
+	}
+	count := len(endpoints)
+	rows := make([]core.Node, 0, 1+len(endpoints))
+	rows = append(rows, a.adwActionRowFunc(cx,
+		func() string { return locales.SettingsServerEndpointCount(cx, count) },
+		nil,
+		adwRowTrailingIcon(core.Icon{
+			SVG: chevron,
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
+			},
+		}),
+		func() { v.endpointsExpanded.Set(!v.endpointsExpanded.GetUntracked()) },
+	))
+	if open {
+		for _, e := range endpoints {
+			status := serverEndpointStatus(e)
+			source := e.Body
+			if source == "" {
+				source = e.Err
+			}
+			var suffix core.Node
+			var onPress func()
+			if source != "" {
+				suffix = adwRowTrailingIcon(core.Icon{
+					SVG: lucide.ChevronRight(),
+					StyleFunc: func() core.Style {
+						return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
+					},
+				})
+				onPress = func() { a.openSource(e.Path, source) }
+			}
+			rows = append(rows, a.adwMonoActionRowFunc(cx, func() string { return e.Path }, func() string { return status }, suffix, onPress))
 		}
-		var suffix core.Node
-		var onPress func()
-		if source != "" {
-			suffix = adwRowTrailingIcon(core.Icon{
-				SVG: lucide.ChevronRight(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
-				},
-			})
-			onPress = func() { a.openSource(e.Path, source) }
-		}
-		rows = append(rows, a.adwMonoActionRowFunc(cx, func() string { return e.Path }, func() string { return status }, suffix, onPress))
 	}
 	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupEndpoints(cx) }, nil, rows...)
 }

@@ -914,6 +914,7 @@ settingsServerLoginPassword: 密碼
 settingsServerManageAccount: 管理帳號
 settingsServerGroupSupport: 支援
 settingsServerGroupEndpoints: 端點
+settingsServerEndpointCount: "{count, plural, other {# 個端點}}"
 settingsServerFederationHost: 聯邦地址
 detailsServer: 伺服器
 detailsServers: 伺服器
