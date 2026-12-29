@@ -122,12 +122,12 @@ func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialo
 							}
 							return i
 						},
-						Row: func(cx *core.Scope, row core.ListRow) core.Node {
+						Row: func(_ *core.Scope, row core.ListRow) core.Node {
 							item := func() sourceListItem {
 								it, _ := itemAt(row.Index())
 								return it
 							}
-							return a.sourceListRow(cx, item)
+							return a.sourceListRow(item)
 						},
 					}
 				},
@@ -169,8 +169,7 @@ func sourceListDialog[T any, D any](a *App, cx *core.Scope, spec sourceListDialo
 	})
 }
 
-func (a *App) sourceListRow(cx *core.Scope, item func() sourceListItem) core.Node {
-	opens := func() bool { return item().Open != nil }
+func (a *App) sourceListRow(item func() sourceListItem) core.Node {
 	return core.View{
 		OnPress: func(core.PressEvent) {
 			if open := item().Open; open != nil {
@@ -185,8 +184,8 @@ func (a *App) sourceListRow(cx *core.Scope, item func() sourceListItem) core.Nod
 				Padding:      edgesXY(uiPt(10), uiPt(7)),
 				CornerRadius: uiPt(8),
 			}
-			if opens() {
-				st.Hover = &core.Style{Background: a.roles().Hover}
+			if item().Open != nil {
+				st.Hover = &core.Style{Background: theme.ColorHover}
 				st.Cursor = core.CursorPointer
 			}
 			return st
@@ -199,30 +198,28 @@ func (a *App) sourceListRow(cx *core.Scope, item func() sourceListItem) core.Nod
 						ContentFunc: func() string { return item().Title },
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(13), Color: a.roles().Text}
+							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(13), Color: theme.ColorText}
 						},
 					},
-					core.Show{
-						When: func() bool { return item().Subtitle != "" },
-						Then: func(cx *core.Scope) core.Node {
-							return core.Text{
-								ContentFunc: func() string { return item().Subtitle },
-								MaxLines:    1,
-								StyleFunc: func() core.Style {
-									return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12), Color: a.roles().TextMuted}
-								},
+					core.Text{
+						ContentFunc: func() string { return item().Subtitle },
+						MaxLines:    1,
+						StyleFunc: func() core.Style {
+							if item().Subtitle == "" {
+								return core.Style{Display: core.DisplayNone}
 							}
+							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12), Color: theme.ColorTextMuted}
 						},
 					},
 				},
 			},
-			core.Show{
-				When: opens,
-				Then: func(cx *core.Scope) core.Node {
-					return core.Icon{
-						SVG:   lucide.ChevronRight(),
-						Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
+			core.Icon{
+				SVG: lucide.ChevronRight(),
+				StyleFunc: func() core.Style {
+					if item().Open == nil {
+						return core.Style{Display: core.DisplayNone}
 					}
+					return core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink}
 				},
 			},
 		},

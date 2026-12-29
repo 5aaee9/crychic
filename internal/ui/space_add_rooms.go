@@ -12,7 +12,6 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -238,10 +237,8 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			core.Icon{
-				SVG: lucide.Search(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextFaint}
-				},
+				SVG:   lucide.Search(),
+				Style: core.Style{FontSize: uiPt(13.5), Color: theme.ColorTextFaint},
 			},
 			a.adwTextInputMenu(cx, textInputMenuOptions{
 				Ref:   searchRef,
@@ -253,9 +250,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 				Value:           query.Get,
 				PlaceholderFunc: func() string { return locales.ModalForwardSearchPlaceholder(cx) },
 				OnChange:        func(s string) { query.Set(s) },
-				StyleFunc: func() core.Style {
-					return core.Style{MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().Text}
-				},
+				Style:           core.Style{MinWidth: core.Pt(0), FontSize: uiPt(13), Color: theme.ColorText},
 			}),
 		},
 	}
@@ -274,6 +269,10 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			}
 			return i
 		},
+		RowType: func(i int) any {
+			r, _ := roomAt(i)
+			return r.IsSpace
+		},
 		Row: func(cx *core.Scope, row core.ListRow) core.Node {
 			item := func() state.Room {
 				r, _ := roomAt(row.Index())
@@ -281,9 +280,8 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			}
 			done := func() bool { return isAdded(item().ID) }
 			busy := func() bool { return pending.Get()[item().ID] }
-			// Rows are keyed by room ID, so the room stays a space or not.
-			avatarRadius := uiPt(core.Points(999))
-			if core.Untracked(cx, func() bool { return item().IsSpace }) {
+			avatarRadius := uiPt(999)
+			if isSpace, _ := row.Type().(bool); isSpace {
 				avatarRadius = uiPt(8)
 			}
 			return core.View{
@@ -326,18 +324,10 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
-									return core.Show{
-										When: busy,
-										Then: func(cx *core.Scope) core.Node {
-											return nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().TextSecondary }}
-										},
-										Else: func(cx *core.Scope) core.Node {
-											return core.View{
-												TestID: "space-add-room",
-												Children: []core.Node{
-													a.adwCompactButton(cx, func() string { return locales.SpaceAddRoomsAdd(cx) }, adwButtonRegular, func() { add(item()) }),
-												},
-											}
+									return core.View{
+										TestID: "space-add-room",
+										Children: []core.Node{
+											a.adwCompactButtonBusy(cx, func() string { return locales.SpaceAddRoomsAdd(cx) }, adwButtonRegular, nil, busy, func() { add(item()) }),
 										},
 									}
 								},

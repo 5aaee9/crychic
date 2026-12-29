@@ -580,13 +580,68 @@ func (s *settingsState) showStorageChats() bool {
 	return s.activeSection() == "storage" && s.currentSubpage() == "storage-chats"
 }
 
-// storageRoom is a room with cached media as the chats page shows it.
 type storageRoom struct {
-	usage matrix.RoomMediaUsage
-	name  string
-	abbr  string
-	mxc   id.ContentURIString
-	color int
+	roomID id.RoomID
+	count  int
+	bytes  int64
+	name   string
+	abbr   string
+	mxc    id.ContentURIString
+	color  int
+}
+
+func storageRoomLocked(store *state.Store, roomID id.RoomID, count int, bytes int64) storageRoom {
+	r := storageRoom{roomID: roomID, name: string(roomID), count: count, bytes: bytes}
+	if room := store.TimelineRoomLocked(roomID); room != nil && room.Name != "" {
+		r.name, r.abbr, r.mxc, r.color = room.Name, room.Abbr, room.AvatarMXC, room.ColorIndex
+	}
+	if r.abbr == "" {
+		r.abbr, r.color = state.AbbrFor(r.name), state.ColorIndexFor(string(roomID))
+	}
+	return r
+}
+
+func storageRoomAt(rooms []storageRoom, i int) storageRoom {
+	if i < 0 || i >= len(rooms) {
+		return storageRoom{}
+	}
+	return rooms[i]
+}
+
+func (s *settingsState) storageRoomRow(cx *core.Scope, item func() storageRoom, usage func() string, clear core.Node) core.Node {
+	return core.View{
+		LabelFunc: func() string { return item().name },
+		Style: core.Style{
+			Direction:  core.Row,
+			AlignItems: core.AlignCenter,
+			MinHeight:  core.Pt(uiPt(56)),
+			Padding:    edgesXY(uiPt(14), uiPt(10)),
+			Gap:        uiPt(12),
+		},
+		Children: []core.Node{
+			s.app.adwAvatar(cx,
+				func() id.ContentURIString { return item().mxc },
+				func() string { return item().abbr },
+				func() int { return item().color },
+				uiPt(32), uiPt(999), uiPt(13)),
+			core.View{
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: func() string { return item().name },
+						MaxLines:    1,
+						Style:       core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
+					},
+					core.Text{
+						ContentFunc: usage,
+						MaxLines:    1,
+						Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
+					},
+				},
+			},
+			clear,
+		},
+	}
 }
 
 func (s *settingsState) storageRooms() []storageRoom {
@@ -598,14 +653,7 @@ func (s *settingsState) storageRooms() []storageRoom {
 	out := make([]storageRoom, 0, len(usage.usage.Rooms))
 	s.app.store.WithRLock(func(store *state.Store) {
 		for _, ru := range usage.usage.Rooms {
-			r := storageRoom{usage: ru, name: string(ru.RoomID)}
-			if room := store.TimelineRoomLocked(ru.RoomID); room != nil && room.Name != "" {
-				r.name, r.abbr, r.mxc, r.color = room.Name, room.Abbr, room.AvatarMXC, room.ColorIndex
-			}
-			if r.abbr == "" {
-				r.abbr, r.color = state.AbbrFor(r.name), state.ColorIndexFor(string(ru.RoomID))
-			}
-			out = append(out, r)
+			out = append(out, storageRoomLocked(store, ru.RoomID, ru.Count, ru.Bytes))
 		}
 	})
 	return out
@@ -616,33 +664,22 @@ func (s *settingsState) storageRooms() []storageRoom {
 func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 	st := s.storage
 	rooms := core.NewMemoFunc(cx, s.storageRooms, slices.Equal)
-	roomAt := func(i int) storageRoom {
-		list := rooms.Get()
-		if i < 0 || i >= len(list) {
-			return storageRoom{}
-		}
-		return list[i]
-	}
 
 	list := core.List{
 		TestID:        "storage-chats-list",
 		Style:         core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		EstimatedSize: uiPt(57),
 		Count:         func() int { return len(rooms.Get()) },
-		Key: func(i int) any {
-			if list := rooms.GetUntracked(); i < len(list) {
-				return list[i].usage.RoomID
-			}
-			return i
-		},
+		Key:           func(i int) any { return rooms.Get()[i].roomID },
+		Separator:     func(*core.Scope) core.Node { return s.app.adwHairline() },
 		Row: func(cx *core.Scope, row core.ListRow) core.Node {
-			item := func() storageRoom { return roomAt(row.Index()) }
+			item := func() storageRoom { return storageRoomAt(rooms.Get(), row.Index()) }
 			clear := s.storageClearButton(cx,
 				func() string { return locales.SettingsStorageClearItem(cx, item().name) },
-				func() string { return string(item().usage.RoomID) },
-				func() bool { return item().usage.Count == 0 },
+				func() string { return string(item().roomID) },
+				func() bool { return item().count == 0 },
 				func() {
-					roomID := item().usage.RoomID
+					roomID := item().roomID
 					if roomID == "" {
 						return
 					}
@@ -651,55 +688,10 @@ func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 					})
 				},
 			)
-			return core.View{
-				LabelFunc: func() string { return item().name },
-				Children: []core.Node{
-					core.View{
-						StyleFunc: func() core.Style {
-							st := core.Style{Height: core.Pt(1), Background: s.app.roles().Hairline}
-							if row.Index() == 0 {
-								st.Display = core.DisplayNone
-							}
-							return st
-						},
-					},
-					core.View{
-						Style: core.Style{
-							Direction:  core.Row,
-							AlignItems: core.AlignCenter,
-							MinHeight:  core.Pt(uiPt(56)),
-							Padding:    edgesXY(uiPt(14), uiPt(10)),
-							Gap:        uiPt(12),
-						},
-						Children: []core.Node{
-							s.app.adwAvatar(cx,
-								func() id.ContentURIString { return item().mxc },
-								func() string { return item().abbr },
-								func() int { return item().color },
-								uiPt(32), uiPt(999), uiPt(13)),
-							core.View{
-								Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
-								Children: []core.Node{
-									core.Text{
-										ContentFunc: func() string { return item().name },
-										MaxLines:    1,
-										Style:       core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
-									},
-									core.Text{
-										ContentFunc: func() string {
-											u := item().usage.MediaUsage
-											return locales.SettingsStorageUsage(cx, storageSize(u.Bytes), u.Count)
-										},
-										MaxLines: 1,
-										Style:    core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
-									},
-								},
-							},
-							clear,
-						},
-					},
-				},
-			}
+			return s.storageRoomRow(cx, item, func() string {
+				r := item()
+				return locales.SettingsStorageUsage(cx, storageSize(r.bytes), r.count)
+			}, clear)
 		},
 	}
 
@@ -893,31 +885,16 @@ func (s *settingsState) showStorageHistoryChats() bool {
 	return s.activeSection() == "storage" && s.currentSubpage() == "storage-history-chats"
 }
 
-type historyStorageRoom struct {
-	usage matrix.RoomHistoryUsage
-	name  string
-	abbr  string
-	mxc   id.ContentURIString
-	color int
-}
-
-func (s *settingsState) historyRooms() []historyStorageRoom {
+func (s *settingsState) historyRooms() []storageRoom {
 	_ = s.app.rev.Get()
 	h := s.storage.history.Get()
 	if h.status != storageReady {
 		return nil
 	}
-	out := make([]historyStorageRoom, 0, len(h.usage.Rooms))
+	out := make([]storageRoom, 0, len(h.usage.Rooms))
 	s.app.store.WithRLock(func(store *state.Store) {
 		for _, ru := range h.usage.Rooms {
-			r := historyStorageRoom{usage: ru, name: string(ru.RoomID)}
-			if room := store.TimelineRoomLocked(ru.RoomID); room != nil && room.Name != "" {
-				r.name, r.abbr, r.mxc, r.color = room.Name, room.Abbr, room.AvatarMXC, room.ColorIndex
-			}
-			if r.abbr == "" {
-				r.abbr, r.color = state.AbbrFor(r.name), state.ColorIndexFor(string(ru.RoomID))
-			}
-			out = append(out, r)
+			out = append(out, storageRoomLocked(store, ru.RoomID, ru.Count, ru.Bytes))
 		}
 	})
 	return out
@@ -926,33 +903,22 @@ func (s *settingsState) historyRooms() []historyStorageRoom {
 func (s *settingsState) storageHistoryChatsPage(cx *core.Scope) core.Node {
 	st := s.storage
 	rooms := core.NewMemoFunc(cx, s.historyRooms, slices.Equal)
-	roomAt := func(i int) historyStorageRoom {
-		list := rooms.Get()
-		if i < 0 || i >= len(list) {
-			return historyStorageRoom{}
-		}
-		return list[i]
-	}
 
 	list := core.List{
 		TestID:        "storage-history-chats-list",
 		Style:         core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 		EstimatedSize: uiPt(57),
 		Count:         func() int { return len(rooms.Get()) },
-		Key: func(i int) any {
-			if list := rooms.GetUntracked(); i < len(list) {
-				return list[i].usage.RoomID
-			}
-			return i
-		},
+		Key:           func(i int) any { return rooms.Get()[i].roomID },
+		Separator:     func(*core.Scope) core.Node { return s.app.adwHairline() },
 		Row: func(cx *core.Scope, row core.ListRow) core.Node {
-			item := func() historyStorageRoom { return roomAt(row.Index()) }
+			item := func() storageRoom { return storageRoomAt(rooms.Get(), row.Index()) }
 			clear := s.historyClearButton(cx,
 				func() string { return locales.SettingsStorageClearItem(cx, item().name) },
-				func() string { return string(item().usage.RoomID) },
-				func() bool { return item().usage.Count == 0 },
+				func() string { return string(item().roomID) },
+				func() bool { return item().count == 0 },
 				func() {
-					roomID := item().usage.RoomID
+					roomID := item().roomID
 					if roomID == "" {
 						return
 					}
@@ -961,55 +927,10 @@ func (s *settingsState) storageHistoryChatsPage(cx *core.Scope) core.Node {
 					})
 				},
 			)
-			return core.View{
-				LabelFunc: func() string { return item().name },
-				Children: []core.Node{
-					core.View{
-						StyleFunc: func() core.Style {
-							st := core.Style{Height: core.Pt(1), Background: s.app.roles().Hairline}
-							if row.Index() == 0 {
-								st.Display = core.DisplayNone
-							}
-							return st
-						},
-					},
-					core.View{
-						Style: core.Style{
-							Direction:  core.Row,
-							AlignItems: core.AlignCenter,
-							MinHeight:  core.Pt(uiPt(56)),
-							Padding:    edgesXY(uiPt(14), uiPt(10)),
-							Gap:        uiPt(12),
-						},
-						Children: []core.Node{
-							s.app.adwAvatar(cx,
-								func() id.ContentURIString { return item().mxc },
-								func() string { return item().abbr },
-								func() int { return item().color },
-								uiPt(32), uiPt(999), uiPt(13)),
-							core.View{
-								Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
-								Children: []core.Node{
-									core.Text{
-										ContentFunc: func() string { return item().name },
-										MaxLines:    1,
-										Style:       core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
-									},
-									core.Text{
-										ContentFunc: func() string {
-											u := item().usage.HistoryUsage
-											return locales.SettingsStorageHistoryUsage(cx, storageSize(u.Bytes), u.Count)
-										},
-										MaxLines: 1,
-										Style:    core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
-									},
-								},
-							},
-							clear,
-						},
-					},
-				},
-			}
+			return s.storageRoomRow(cx, item, func() string {
+				r := item()
+				return locales.SettingsStorageHistoryUsage(cx, storageSize(r.bytes), r.count)
+			}, clear)
 		},
 	}
 

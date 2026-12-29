@@ -317,10 +317,8 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 			},
 			Children: []core.Node{
 				core.Icon{
-					SVG: lucide.Info(),
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-					},
+					SVG:   lucide.Info(),
+					Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
 				},
 				core.View{
 					Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
@@ -346,7 +344,8 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 				}
 				return rows[i]
 			}
-			return a.imagePackPreviewListRow(cx, rows[listRow.Index()].kind, get, openGallery)
+			kind, _ := listRow.Type().(packPreviewRowKind)
+			return a.imagePackPreviewListRow(cx, kind, get, openGallery)
 		},
 	})
 
@@ -506,16 +505,12 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 }
 
 func (a *App) imagePackImportText(content func() string, muted bool) core.Node {
+	color, size := theme.ColorText, uiPt(13.5)
+	if muted {
+		color, size = theme.ColorTextMuted, uiPt(12.5)
+	}
 	return core.Text{
 		ContentFunc: content,
-		StyleFunc: func() core.Style {
-			color := a.roles().Text
-			size := uiPt(core.Points(13.5))
-			if muted {
-				color = a.roles().TextMuted
-				size = uiPt(12.5)
-			}
-			return core.Style{FontSize: size, LineHeight: uiPt(19), Color: color}
-		},
+		Style:       core.Style{FontSize: size, LineHeight: uiPt(19), Color: color},
 	}
 }

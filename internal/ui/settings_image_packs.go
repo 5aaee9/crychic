@@ -251,7 +251,7 @@ func (a *App) imagePackRowThumb(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		StyleFunc: func() core.Style {
 			bg := core.Transparent
 			if preview.Current() == nil {
-				bg = a.roles().Hover
+				bg = theme.ColorHover
 			}
 			return core.Style{
 				Width:          core.Pt(uiPt(36)),
@@ -433,9 +433,9 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 					return lucide.Eye()
 				},
 				StyleFunc: func() core.Style {
-					c := a.roles().TextSecondary
+					c := theme.ColorTextSecondary
 					if hidden() {
-						c = a.roles().TextFaint
+						c = theme.ColorTextFaint
 					}
 					return core.Style{FontSize: uiPt(16), Color: c}
 				},
@@ -732,6 +732,23 @@ func (a *App) imagePackItemsView(
 		}
 		a.lightbox.Set(gallery[selectedIdx])
 	}
+	deleting := newKeyedValues[string, bool](cx)
+	var removeItem func(state.CustomEmoji)
+	if remove != nil {
+		removeItem = func(item state.CustomEmoji) {
+			code := item.Shortcode
+			if code == "" || deleting.GetUntracked(code) {
+				return
+			}
+			deleting.Set(code, true)
+			remove(item, func(err error) {
+				deleting.Set(code, false)
+				if err != nil {
+					a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
+				}
+			})
+		}
+	}
 	var list core.Ref
 	return core.View{
 		Style: core.Style{
@@ -746,17 +763,16 @@ func (a *App) imagePackItemsView(
 			}, core.Edges{}),
 			core.LayoutBuilder{
 				StyleFunc: func() core.Style {
-					p := a.roles()
 					if len(filtered.Get()) == 0 {
 						return core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}
 					}
 					return core.Style{
 						FlexGrow:     1,
 						MinHeight:    core.Pt(0),
-						Background:   p.Card,
+						Background:   theme.ColorCard,
 						CornerRadius: uiPt(12),
 						BorderWidth:  1,
-						BorderColor:  p.Border,
+						BorderColor:  theme.ColorBorder,
 						Overflow:     core.Hidden,
 					}
 				},
@@ -767,7 +783,7 @@ func (a *App) imagePackItemsView(
 					return core.List{
 						Ref: &list, TestID: testID, EstimatedSize: uiPt(118), MaxCells: 14,
 						Count:          func() int { return len(filtered.Get()) },
-						Key:            func(index int) any { return filtered.GetUntracked()[index].Shortcode },
+						Key:            func(index int) any { return filtered.Get()[index].Shortcode },
 						NumColumnsFunc: columns.Get,
 						ColumnGap:      uiPt(packGridGap),
 						Gap:            uiPt(packGridGap),
@@ -790,7 +806,7 @@ func (a *App) imagePackItemsView(
 								}
 								return items[index], index, true
 							}
-							return a.imagePackGridTile(cx, tileEdge, itemAt, openGalleryAt, remove)
+							return a.imagePackGridTile(cx, tileEdge, itemAt, openGalleryAt, removeItem, deleting.Get)
 						},
 					}
 				},
@@ -804,10 +820,9 @@ func (a *App) imagePackGridTile(
 	tileEdge func() core.Points,
 	itemAt func() (state.CustomEmoji, int, bool),
 	openGalleryAt func(int),
-	remove func(state.CustomEmoji, func(error)),
+	remove func(state.CustomEmoji),
+	deleting func(string) bool,
 ) core.Node {
-	hovered := core.NewSignal(cx, false)
-	busy := core.NewSignal(cx, false)
 	picture := a.trackMedia(cx, func() media.Ref {
 		em, _, ok := itemAt()
 		if !ok {
@@ -815,19 +830,6 @@ func (a *App) imagePackGridTile(
 		}
 		return media.Ref{MXC: em.URL, MIME: em.MIME, Use: media.Inline, Size: stickerThumbMaxEdge}
 	}, nil)
-	doRemove := func() {
-		selected, _, ok := itemAt()
-		if !ok || remove == nil || busy.Get() || selected.Shortcode == "" {
-			return
-		}
-		busy.Set(true)
-		remove(selected, func(err error) {
-			busy.Set(false)
-			if err != nil {
-				a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
-			}
-		})
-	}
 	tipText := func() string {
 		em, _, ok := itemAt()
 		if !ok {
@@ -853,7 +855,6 @@ func (a *App) imagePackGridTile(
 			if !ok {
 				return core.Style{Width: core.Pt(edge), Height: core.Pt(edge + uiPt(20)), FlexShrink: core.NoShrink}
 			}
-			p := a.roles()
 			return core.Style{
 				Width:          core.Pt(edge),
 				Height:         core.Pt(edge + uiPt(20)),
@@ -864,8 +865,8 @@ func (a *App) imagePackGridTile(
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
 				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: p.Hover},
-				Active:         &core.Style{Background: p.Active},
+				Hover:          &core.Style{Background: theme.ColorHover},
+				Active:         &core.Style{Background: theme.ColorActive},
 			}
 		},
 		Children: []core.Node{
@@ -927,6 +928,23 @@ func (a *App) imagePackGridTile(
 		return tileBody
 	}
 
+	hovered := core.NewSignal(cx, false)
+	busy := func() bool {
+		em, _, ok := itemAt()
+		return ok && deleting(em.Shortcode)
+	}
+	doRemove := func() {
+		if em, _, ok := itemAt(); ok {
+			remove(em)
+		}
+	}
+	removeLabel := func() string {
+		em, _, ok := itemAt()
+		if !ok {
+			return ""
+		}
+		return locales.PersonalImageRemove(cx, em.Shortcode)
+	}
 	tileWithOverlay := core.View{
 		OnMouseEnter: func(core.MouseEvent) { hovered.Set(true) },
 		OnMouseLeave: func(core.MouseEvent) { hovered.Set(false) },
@@ -943,22 +961,15 @@ func (a *App) imagePackGridTile(
 			tileBody,
 			core.Show{
 				When: func() bool {
-					_, _, ok := itemAt()
-					return ok && (hovered.Get() || busy.Get())
+					em, _, ok := itemAt()
+					return ok && (hovered.Get() || deleting(em.Shortcode))
 				},
 				Then: func(cx *core.Scope) core.Node {
-					removeLabel := func() string {
-						em, _, ok := itemAt()
-						if !ok {
-							return ""
-						}
-						return locales.PersonalImageRemove(cx, em.Shortcode)
-					}
 					return core.View{
 						LabelFunc: removeLabel,
 						Tooltip:   a.tooltipFunc(removeLabel),
 						Role:      core.RoleButton,
-						Disabled:  busy.Get,
+						Disabled:  busy,
 						OnPress:   func(core.PressEvent) { doRemove() },
 						Style: core.Style{
 							Position:       core.Absolute,
@@ -976,14 +987,14 @@ func (a *App) imagePackGridTile(
 						},
 						Children: []core.Node{
 							core.Show{
-								When: busy.Get,
+								When: busy,
 								Then: func(*core.Scope) core.Node {
 									return nsui.Spinner{Size: uiPt(12), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().Accent }}
 								},
 								Else: func(*core.Scope) core.Node {
 									return core.Icon{
-										SVG:       lucide.Trash(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} },
+										SVG:   lucide.Trash(),
+										Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSecondary},
 									}
 								},
 							},
@@ -998,16 +1009,6 @@ func (a *App) imagePackGridTile(
 		core.Style{FlexShrink: core.NoShrink},
 		nil,
 		tileWithOverlay,
-		a.adwContextMenuDestructiveItemFunc(
-			lucide.Trash,
-			func() string {
-				em, _, ok := itemAt()
-				if !ok {
-					return ""
-				}
-				return locales.PersonalImageRemove(cx, em.Shortcode)
-			},
-			doRemove,
-		),
+		a.adwContextMenuDestructiveItemFunc(lucide.Trash, removeLabel, doRemove),
 	)
 }
