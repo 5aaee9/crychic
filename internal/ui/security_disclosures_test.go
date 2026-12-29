@@ -10,6 +10,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -275,4 +276,36 @@ func TestCreateRoomEncryptionSubtitle(t *testing.T) {
 	requireTexts(t, app, "End-to-End Encryption", "Cannot be turned off once enabled.")
 	a.createRoomOpen.Set(false)
 	app.Settle()
+}
+
+func TestLeaveInviteOnlyRoomNotice(t *testing.T) {
+	const inviteRoom = id.RoomID("!priv:example.org")
+	const publicRoom = id.RoomID("!pub:example.org")
+	st := loggedInStoreForI18nTest()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[inviteRoom] = &state.Room{ID: inviteRoom, Name: "Private", Abbr: "P"}
+		s.Rooms[publicRoom] = &state.Room{ID: publicRoom, Name: "Public", Abbr: "U"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.roomJoinRuleFn = func(rid id.RoomID) event.JoinRule {
+		if rid == inviteRoom {
+			return event.JoinRuleInvite
+		}
+		return event.JoinRulePublic
+	}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	app.Advance(0)
+
+	// Leave invite-only room warns a new invite is needed to rejoin.
+	a.leaveRoomTarget.Set(inviteRoom)
+	app.Settle()
+	app.Find("id:leave-invite-only-note")
+	requireTexts(t, app, "This room is invite-only. You will need a new invite to rejoin.")
+
+	// Leave public room omits the invite-only warning.
+	a.leaveRoomTarget.Set(publicRoom)
+	app.Settle()
+	if app.Exists("id:leave-invite-only-note") {
+		t.Fatal("public room should not show invite-only rejoin warning")
+	}
 }

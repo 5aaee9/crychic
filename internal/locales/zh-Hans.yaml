@@ -2427,6 +2427,8 @@ modalLeaveAlsoForgetSpace: 同时忘记空间
 modalLeaveAlsoForgetDesc: 从账户中永久移除历史记录。
 modalLeaveAutoForgetRoom: 当前服务器会在退出时自动忘记房间，历史记录无法恢复。
 modalLeaveAutoForgetSpace: 当前服务器会在退出时自动忘记空间，历史记录无法恢复。
+modalLeaveInviteOnlyRoom: 此房间仅限受邀加入，退出后需要重新获得邀请才能加入。
+modalLeaveInviteOnlySpace: 此空间仅限受邀加入，退出后需要重新获得邀请才能加入。
 roomForget: 忘记房间
 spaceForget: 忘记空间
 roomRejoin: 重新加入

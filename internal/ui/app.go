@@ -269,6 +269,7 @@ type App struct {
 	scheduledActionFn        func(ctx context.Context, action scheduledAction, roomID id.RoomID, delayID id.DelayID) error
 	serverCapsFn             func() matrix.ServerCapabilities
 	rtcSupportFn             func() calls.RTCSupport
+	roomJoinRuleFn           func(roomID id.RoomID) event.JoinRule
 	getUserEncryptionInfoFn  func(ctx context.Context, userID id.UserID) (*matrix.UserEncryptionInfo, error)
 	resetUserMasterKeyTOFUFn func(ctx context.Context, userID id.UserID, masterKey string) (*matrix.UserEncryptionInfo, error)
 	leaveRoomFn              func(ctx context.Context, roomID id.RoomID) error

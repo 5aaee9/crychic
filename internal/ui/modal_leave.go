@@ -10,6 +10,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -17,12 +18,48 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
 	alsoForget := core.NewSignal(cx, false)
+	joinRule := core.NewSignal[event.JoinRule](cx, "")
 
 	cx.Effect(func() {
-		_ = a.leaveRoomTarget.Get()
+		rid := a.leaveRoomTarget.Get()
 		alsoForget.Set(false)
 		errText.Set("")
+		joinRule.Set("")
+		if rid == "" {
+			return
+		}
+		if a.roomJoinRuleFn != nil {
+			joinRule.Set(a.roomJoinRuleFn(rid))
+			return
+		}
+		if a.matrix != nil {
+			svc := a.matrix
+			go func() {
+				rule := svc.RoomJoinRule(rid)
+				cx.Post(func() {
+					if a.leaveRoomTarget.GetUntracked() == rid {
+						joinRule.Set(rule)
+					}
+				})
+			}()
+		}
 	})
+
+	isInviteOnly := func() bool {
+		rule := joinRule.Get()
+		if rule == event.JoinRuleInvite || rule == event.JoinRulePrivate {
+			return true
+		}
+		if rule != "" || a.store == nil {
+			return false
+		}
+		rid := a.leaveRoomTarget.Get()
+		var dm bool
+		a.store.WithRLock(func(st *state.Store) {
+			dm = st.Rooms[rid] != nil && st.Rooms[rid].IsDirect()
+		})
+		return dm
+	}
 
 	autoForget := func() bool {
 		if a.rev != nil {
@@ -136,6 +173,23 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
+						},
+					},
+					core.Show{
+						When: isInviteOnly,
+						Then: func(cx *core.Scope) core.Node {
+							return core.Text{
+								TestID: "leave-invite-only-note",
+								ContentFunc: func() string {
+									if isSpace() {
+										return locales.ModalLeaveInviteOnlySpace(cx)
+									}
+									return locales.ModalLeaveInviteOnlyRoom(cx)
+								},
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
+								},
+							}
 						},
 					},
 					core.Show{

@@ -2728,6 +2728,8 @@ modalLeaveAlsoForgetSpace: Also forget space
 modalLeaveAlsoForgetDesc: Permanently remove history from your account.
 modalLeaveAutoForgetRoom: This server forgets rooms automatically when you leave. History cannot be recovered.
 modalLeaveAutoForgetSpace: This server forgets spaces automatically when you leave. History cannot be recovered.
+modalLeaveInviteOnlyRoom: This room is invite-only. You will need a new invite to rejoin.
+modalLeaveInviteOnlySpace: This space is invite-only. You will need a new invite to rejoin.
 roomForget: Forget Room
 spaceForget: Forget Space
 roomRejoin: Rejoin

@@ -2425,6 +2425,8 @@ modalLeaveAlsoForgetSpace: スペースもアカウントから削除
 modalLeaveAlsoForgetDesc: アカウントから履歴を完全に削除します。
 modalLeaveAutoForgetRoom: このサーバーでは、退出時にルームがアカウントから自動的に削除されます。履歴は復元できません。
 modalLeaveAutoForgetSpace: このサーバーでは、退出時にスペースがアカウントから自動的に削除されます。履歴は復元できません。
+modalLeaveInviteOnlyRoom: このルームは招待制です。再参加するには新しい招待が必要です。
+modalLeaveInviteOnlySpace: このスペースは招待制です。再参加するには新しい招待が必要です。
 roomForget: ルームを忘れる
 spaceForget: スペースを忘れる
 roomRejoin: 再参加

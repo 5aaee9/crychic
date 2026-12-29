@@ -80,6 +80,14 @@ func (s *Service) GetRoomSettingsCaps(ctx context.Context, roomID id.RoomID) Roo
 	}
 }
 
+// RoomJoinRule returns roomID's cached or stored join rule.
+func (s *Service) RoomJoinRule(roomID id.RoomID) event.JoinRule {
+	if s == nil || s.roomState == nil || roomID == "" {
+		return ""
+	}
+	return s.roomState.JoinRule(roomID)
+}
+
 // GetRoomJoinRuleRaw returns the raw Matrix join rule for roomID.
 func (s *Service) GetRoomJoinRuleRaw(ctx context.Context, roomID id.RoomID) event.JoinRule {
 	if roomID == "" {
