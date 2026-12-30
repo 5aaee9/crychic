@@ -552,8 +552,9 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 		func() string { return locales.SettingsAboutDiscussions(pageCx) },
 		nil,
 		s.app.adwRoomPill(pageCx, adwRoomPillOptions{
-			Target: func() string { return aboutDiscussionsAlias },
-			TestID: "about-discussions-pill",
+			BeforeOpen: func() { s.app.closeMobilePopupInstant(s.closePopup) },
+			Target:     func() string { return aboutDiscussionsAlias },
+			TestID:     "about-discussions-pill",
 		}),
 		nil,
 	)

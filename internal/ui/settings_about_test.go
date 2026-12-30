@@ -384,6 +384,22 @@ func TestAboutPageThanksInternalTestersInGroup(t *testing.T) {
 	}
 }
 
+// Settings covers the whole window on a phone, so opening the community space
+// must close it or the switch happens out of sight.
+func TestAboutDiscussionsClosesSettings(t *testing.T) {
+	const space = id.RoomID("!band:example.org")
+	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), func(s *state.Store) {
+		s.Rooms[space] = &state.Room{ID: space, Name: "The Band", IsSpace: true, CanonicalAlias: aboutDiscussionsAlias}
+	})
+	a.openSettingsTab("about")
+	settleMobileFullScreenDialog(t, app)
+	app.Press("id:about-discussions-pill")
+	settleMobileFullScreenDialog(t, app)
+	if a.settingsOpen.Get() || a.selectedSpace.Get() != space {
+		t.Fatalf("settings open = %v, space = %q, want closed on %q", a.settingsOpen.Get(), a.selectedSpace.Get(), space)
+	}
+}
+
 // Every copy says how it updates: a development build never does, and an official one the test host updates offers its channel.
 func TestAboutPageSaysHowThisCopyUpdates(t *testing.T) {
 	for channel, want := range map[string]string{"": "settings-update-development", "canary": "settings-update-check"} {
