@@ -46,20 +46,20 @@ func TestEditMediaCaptionContextMenu(t *testing.T) {
 	if e := a.composer.editing.Get(); e == nil || e.EventID != "$cap" || !e.IsMediaCaption {
 		t.Fatalf("expected media caption edit state, got %+v", e)
 	}
-	if got := a.composer.text.Get(); got != "Media caption" {
+	if got := a.composer.markdown(); got != "Media caption" {
 		t.Fatalf("expected composer populated with caption, got %q", got)
 	}
 	if len(app.Query("label:Jump to edited message >> text:Media caption")) != 1 {
 		t.Fatalf("expected Editing caption banner above composer")
 	}
-	a.composer.text.Set("")
+	a.composer.setText("")
 	app.Advance(0)
 	if !a.composerCanSend(a.composer) {
 		t.Fatal("expected empty media caption edit to be sendable")
 	}
 	app.Press("label:Cancel edit")
 	app.Advance(0)
-	if a.composer.editing.Get() != nil || a.composer.text.Get() != "" {
+	if a.composer.editing.Get() != nil || a.composer.markdown() != "" {
 		t.Fatalf("expected Cancel edit to clear media caption edit")
 	}
 }

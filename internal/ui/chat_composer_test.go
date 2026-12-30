@@ -710,7 +710,7 @@ func TestUpArrowEditsLastOwnMessage(t *testing.T) {
 	if e := a.composer.editing.Get(); e == nil || e.EventID != "$img" || !e.IsMediaCaption || e.MediaName != "photo.png" {
 		t.Fatalf("expected Up to edit media $img, got %+v", e)
 	}
-	if got := a.composer.text.Get(); got != "" {
+	if got := a.composer.markdown(); got != "" {
 		t.Fatalf("expected empty composer for an uncaptioned media edit, got %q", got)
 	}
 	if len(app.Query("label:Jump to edited message >> text:photo.png")) != 1 {
@@ -718,7 +718,7 @@ func TestUpArrowEditsLastOwnMessage(t *testing.T) {
 	}
 	app.Key("escape")
 	app.Advance(0)
-	if a.composer.editing.Get() != nil || a.composer.text.Get() != "" {
+	if a.composer.editing.Get() != nil || a.composer.markdown() != "" {
 		t.Fatalf("expected Escape to cancel edit")
 	}
 
@@ -737,8 +737,8 @@ func TestUpArrowEditsLastOwnMessage(t *testing.T) {
 	app.Advance(0)
 	app.Key("up")
 	app.Advance(0)
-	if a.composer.editing.Get() != nil || a.composer.text.Get() != "draft" {
-		t.Fatalf("expected Up with a draft to leave it alone, editing=%+v text=%q", a.composer.editing.Get(), a.composer.text.Get())
+	if a.composer.editing.Get() != nil || a.composer.markdown() != "draft" {
+		t.Fatalf("expected Up with a draft to leave it alone, editing=%+v text=%q", a.composer.editing.Get(), a.composer.markdown())
 	}
 }
 
@@ -778,12 +778,12 @@ func TestUpArrowEditsLastOwnMediaCaption(t *testing.T) {
 	if e := a.composer.editing.Get(); e == nil || e.EventID != "$cap" || !e.IsMediaCaption {
 		t.Fatalf("expected Up to edit media caption $cap, got %+v", e)
 	}
-	if got := a.composer.text.Get(); got != "look at this" {
+	if got := a.composer.markdown(); got != "look at this" {
 		t.Fatalf("expected composer populated with media caption, got %q", got)
 	}
 	app.Key("escape")
 	app.Advance(0)
-	if a.composer.editing.Get() != nil || a.composer.text.Get() != "" {
+	if a.composer.editing.Get() != nil || a.composer.markdown() != "" {
 		t.Fatalf("expected Escape to cancel media caption edit")
 	}
 }
@@ -1264,7 +1264,7 @@ func TestComposerAnimatesFirstEditAfterEmptyDraftSwitch(t *testing.T) {
 	card := func() *nsgotest.View { return app.Find("id:chat-composer").Children[0] }
 	compact := card().Frame.Size.Height
 
-	a.composer.text.Set("one\ntwo")
+	a.composer.setText("one\ntwo")
 	app.Advance(50 * time.Millisecond)
 	if c := card(); c.ShownFrame.Size.Height <= compact || c.ShownFrame.Size.Height >= c.Frame.Size.Height {
 		t.Fatalf("first edit did not animate: compact=%v shown=%v final=%v", compact, c.ShownFrame.Size.Height, c.Frame.Size.Height)
@@ -1402,7 +1402,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		app.Type(composerEditorSel, "line1")
 		app.Key("enter")
 		spy.assertNone(t, app)
-		if got := a.composer.text.Get(); got != "line1\n" {
+		if got := a.composer.markdown(); got != "line1\n" {
 			t.Fatalf("after Enter in Shift+Enter mode, draft = %q, want %q", got, "line1\n")
 		}
 
@@ -1413,7 +1413,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		app.Compose(composerEditorTextbox, "")
 		app.Advance(0)
 
-		a.composer.text.Set("")
+		a.composer.setText("")
 		app.Advance(0)
 		app.Type(composerEditorSel, "@a")
 		app.Advance(0)
@@ -1424,7 +1424,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		app.Advance(0)
 
 		// Shift+Enter sends formatted; Ctrl+Enter still sends plain text.
-		a.composer.text.Set("line1\nline2")
+		a.composer.setText("line1\nline2")
 		app.Advance(0)
 		app.Focus(composerEditorSel)
 		app.Key("shift+enter")
@@ -1443,7 +1443,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		app.Type(threadComposerEditorSel, "t1")
 		app.Key("enter")
 		spy.assertNone(t, app)
-		if got := a.threadComposer.text.Get(); got != "t1\n" {
+		if got := a.threadComposer.markdown(); got != "t1\n" {
 			t.Fatalf("thread Enter in Shift+Enter mode = %q, want %q", got, "t1\n")
 		}
 		app.Key("shift+enter")
@@ -1466,7 +1466,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		app.Type(threadComposerEditorSel, "t2")
 		app.Key("enter")
 		spy.assertNone(t, app)
-		if got := a.threadComposer.text.Get(); got != "t2\n" {
+		if got := a.threadComposer.markdown(); got != "t2\n" {
 			t.Fatalf("thread Enter in Ctrl+Enter mode = %q, want %q", got, "t2\n")
 		}
 		app.Key("ctrl+enter")
@@ -1486,7 +1486,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		app.Type(composerEditorSel, "c1")
 		app.Key("enter")
 		spy.assertNone(t, app)
-		if got := a.composer.text.Get(); got != "c1\n" {
+		if got := a.composer.markdown(); got != "c1\n" {
 			t.Fatalf("after Enter in Ctrl+Enter mode, draft = %q, want %q", got, "c1\n")
 		}
 
@@ -1496,7 +1496,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		app.Compose(composerEditorTextbox, "")
 		app.Advance(0)
 
-		a.composer.text.Set("")
+		a.composer.setText("")
 		app.Advance(0)
 		app.Type(composerEditorSel, "@a")
 		app.Advance(0)
@@ -1506,7 +1506,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		app.Key("escape")
 		app.Advance(0)
 
-		a.composer.text.Set("c1\nc2")
+		a.composer.setText("c1\nc2")
 		app.Advance(0)
 		app.Focus(composerEditorSel)
 		app.Key("ctrl+enter")

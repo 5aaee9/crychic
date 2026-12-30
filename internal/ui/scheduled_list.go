@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -183,16 +182,16 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 // composer is never overwritten.
 func (a *App) editScheduled(cx *core.Scope, req *scheduledListRequest, m state.ScheduledMessage, busy *core.Signal[id.DelayID]) {
 	cs := req.cs
-	if strings.TrimSpace(cs.text.Get()) != "" || cs.editing.Get() != nil {
+	if !cs.draft.Get().IsBlank() || cs.editing.Get() != nil {
 		a.showToast(locales.ScheduledEditDraftBusy(cx))
 		return
 	}
 	restore := func() {
 		a.dismissModal("scheduled-list")
-		if a.selectedRoom.Get() != req.room || strings.TrimSpace(cs.text.Get()) != "" || cs.editing.Get() != nil {
+		if a.selectedRoom.Get() != req.room || !cs.draft.Get().IsBlank() || cs.editing.Get() != nil {
 			return
 		}
-		cs.text.Set(m.Text)
+		cs.setText(m.Text)
 		cs.dismissedPreview.Set("")
 		if m.ReplyTo == "" {
 			cs.replyTo.Set(nil)

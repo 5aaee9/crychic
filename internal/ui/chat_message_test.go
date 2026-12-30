@@ -361,7 +361,7 @@ func TestComposerEmojiButtonInsertsEmoji(t *testing.T) {
 	}
 	app.Press("text:😀")
 	app.Advance(0)
-	if got := a.composer.text.Get(); got != "😀" {
+	if got := a.composer.markdown(); got != "😀" {
 		t.Fatalf("expected composer text %q after selecting emoji, got %q", "😀", got)
 	}
 }
@@ -431,7 +431,7 @@ func TestComposerEmojiButtonDocksOnWideWindow(t *testing.T) {
 	app.Advance(0)
 	app.Press("text:😀 >> nth=1")
 	app.Advance(0)
-	if got := a.composer.text.Get(); got != "😀😀" {
+	if got := a.composer.markdown(); got != "😀😀" {
 		t.Fatalf("expected docked picker to stay open across picks, got %q", got)
 	}
 
@@ -513,7 +513,7 @@ func TestComposerCustomEmojiAndInlineEmoticonRender(t *testing.T) {
 	app.Advance(0)
 	app.Press("label::partycat:")
 	app.Advance(0)
-	if got := a.composer.text.Get(); got != " :partycat: " {
+	if got := a.composer.markdown(); got != " :partycat: " {
 		t.Fatalf("expected composer text %q after picking custom emoji, got %q", " :partycat: ", got)
 	}
 	if got := appendComposerCustomEmoji("hello", "foo"); got != "hello :foo: " {
@@ -602,7 +602,7 @@ func TestDeleteAndEditMessageUI(t *testing.T) {
 	// Clicking Edit enters composer edit mode.
 	app.Press("label:Edit")
 	app.Advance(0)
-	if got := a.composer.text.Get(); got != "Original own message" {
+	if got := a.composer.markdown(); got != "Original own message" {
 		t.Fatalf("expected composer populated with %q, got %q", "Original own message", got)
 	}
 	if len(app.Query("label:Jump to edited message >> text:Original own message")) != 1 {
@@ -613,7 +613,7 @@ func TestDeleteAndEditMessageUI(t *testing.T) {
 	}
 	app.Press("label:Cancel edit")
 	app.Advance(0)
-	if a.composer.editing.Get() != nil || a.composer.text.Get() != "" {
+	if a.composer.editing.Get() != nil || a.composer.markdown() != "" {
 		t.Fatalf("expected Cancel edit to clear edit state and composer")
 	}
 
@@ -900,7 +900,7 @@ func TestSlashCommandAutocompleteTabAndEnter(t *testing.T) {
 	}
 	app.Key("enter")
 	app.Advance(0)
-	if got := a.composer.text.Get(); got != "/notice " {
+	if got := a.composer.markdown(); got != "/notice " {
 		t.Fatalf("expected composer text %q after Tab+Enter, got %q", "/notice ", got)
 	}
 	if len(app.Query("id:composer-suggest-popup")) != 0 {
@@ -941,7 +941,7 @@ func TestMentionAutocompleteWithAvatars(t *testing.T) {
 	app.Advance(0)
 	app.Key("enter")
 	app.Advance(0)
-	if got := a.composer.text.Get(); got != "hi @bob:example.org " {
+	if got := a.composer.markdown(); got != "hi @bob:example.org " {
 		t.Fatalf("expected composer text %q after @ mention select, got %q", "hi @bob:example.org ", got)
 	}
 }
@@ -1334,7 +1334,7 @@ func TestRoomAutocompleteInComposer(t *testing.T) {
 	}
 	app.Key("enter")
 	app.Advance(0)
-	if got := a.composer.text.Get(); got != "see #general:foo.bar " {
+	if got := a.composer.markdown(); got != "see #general:foo.bar " {
 		t.Fatalf("expected composer text %q after '#' room select, got %q", "see #general:foo.bar ", got)
 	}
 }
@@ -1750,7 +1750,7 @@ func TestSidebarRoomRowShowsDraftInPlaceOfPreview(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640))
 	app.Advance(0)
 
-	a.composer.text.Set("**Half** written\nreply")
+	a.composer.setText("**Half** written\nreply")
 	app.Advance(0)
 	if len(app.Query("text:Alice: See you at 5pm")) != 1 {
 		t.Fatal("the open room's row should keep its last message while its composer shows the draft")
@@ -1770,14 +1770,14 @@ func TestSidebarRoomRowShowsDraftInPlaceOfPreview(t *testing.T) {
 
 	a.selectRoom(rid1)
 	app.Advance(0)
-	if got := a.composer.text.GetUntracked(); got != "**Half** written\nreply" {
+	if got := a.composer.markdownUntracked(); got != "**Half** written\nreply" {
 		t.Fatalf("composer text = %q, want the restored draft", got)
 	}
 	if len(app.Query("text:[Draft] Half written reply")) != 0 || len(app.Query("text:Alice: See you at 5pm")) != 1 {
 		t.Fatal("the reopened room's row should show its last message again")
 	}
 
-	a.composer.text.Set("   ")
+	a.composer.setText("   ")
 	a.selectRoom(rid2)
 	app.Advance(0)
 	if len(app.Query("text:Alice: See you at 5pm")) != 1 {

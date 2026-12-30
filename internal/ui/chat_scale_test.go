@@ -71,7 +71,7 @@ func TestChatScaleKeepsDraft(t *testing.T) {
 	a.setChatTextScale(150)
 	app.Settle()
 	after := app.Find(composerEditorSel)
-	if after.ID != beforeID || !composerInputFocused(app) || after.Frame.Size.Height <= h || a.composer.text.GetUntracked() != "draft" {
+	if after.ID != beforeID || !composerInputFocused(app) || after.Frame.Size.Height <= h || a.composer.markdownUntracked() != "draft" {
 		t.Fatalf("draft input %v -> %v, focused=%v height=%v -> %v", beforeID, after.ID, composerInputFocused(app), h, after.Frame.Size.Height)
 	}
 }

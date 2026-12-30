@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/translation"
 
 	"crychic/internal/theme"
@@ -52,10 +53,11 @@ func (a *App) canTranslateComposerDraft(cs *composerState) bool {
 	if !a.composerTranslateShown() {
 		return false
 	}
-	trimmed := strings.TrimSpace(cs.text.Get())
-	if trimmed == "" {
+	draft := cs.draft.Get()
+	if draft.IsBlank() {
 		return false
 	}
+	trimmed := strings.TrimSpace(draft.RawText())
 	if _, _, isCmd := matrix.ParseSlashCommand(trimmed); isCmd && !cs.commandWarning.Get().sendsAsText(trimmed) {
 		return false
 	}
@@ -65,10 +67,10 @@ func (a *App) canTranslateComposerDraft(cs *composerState) bool {
 func (a *App) restoreComposerOriginal(cs *composerState) {
 	cs.cancelDraftTranslation()
 	orig := cs.translationOriginal.GetUntracked()
-	cs.translationOriginal.Set("")
-	cs.translationResult.Set("")
-	if orig != "" {
-		cs.text.Set(orig)
+	cs.translationOriginal.Set(mxrich.Draft{})
+	cs.translationResult.Set(mxrich.Draft{})
+	if !orig.IsEmpty() {
+		cs.setDraft(orig)
 	}
 }
 
@@ -87,24 +89,25 @@ func (a *App) translateComposerDraft(cx *core.Scope, cs *composerState, targetOv
 	if target == "" {
 		return
 	}
-	currentDraft := cs.text.GetUntracked()
+	currentDraft := cs.draft.GetUntracked()
 	sourceDraft := currentDraft
-	if orig := cs.translationOriginal.GetUntracked(); orig != "" && currentDraft == cs.translationResult.GetUntracked() {
+	if orig := cs.translationOriginal.GetUntracked(); !orig.IsEmpty() && currentDraft.Equal(cs.translationResult.GetUntracked()) {
 		sourceDraft = orig
 	}
-	trimmed := strings.TrimSpace(sourceDraft)
-	if trimmed == "" {
+	if sourceDraft.IsBlank() {
 		return
 	}
+	trimmed := strings.TrimSpace(sourceDraft.RawText())
 	if _, _, isCmd := matrix.ParseSlashCommand(trimmed); isCmd && !cs.commandWarning.GetUntracked().sendsAsText(trimmed) {
 		return
 	}
+	sourceMD := sourceDraft.MarkdownText()
 
 	// Preserve a leading // command-escape prefix so restored text never turns
 	// into a slash command.
-	leadingLen := len(sourceDraft) - len(strings.TrimLeft(sourceDraft, " \t\r\n"))
-	leadPrefix := sourceDraft[:leadingLen]
-	bodyToMask := sourceDraft[leadingLen:]
+	leadingLen := len(sourceMD) - len(strings.TrimLeft(sourceMD, " \t\r\n"))
+	leadPrefix := sourceMD[:leadingLen]
+	bodyToMask := sourceMD[leadingLen:]
 	slashPrefix := ""
 	if strings.HasPrefix(bodyToMask, "//") {
 		slashPrefix = "//"
@@ -146,7 +149,7 @@ func (a *App) translateComposerDraft(cx *core.Scope, cs *composerState, targetOv
 			cs.translationCancel = nil
 			cs.translating.Set(false)
 			// Never clobber newer user input or a different room/thread draft.
-			if a.composerTargetOf(cs) != originTarget || cs.text.GetUntracked() != draftSnapshot {
+			if a.composerTargetOf(cs) != originTarget || !cs.draft.GetUntracked().Equal(draftSnapshot) {
 				return
 			}
 			if err != nil {
@@ -157,10 +160,10 @@ func (a *App) translateComposerDraft(cx *core.Scope, cs *composerState, targetOv
 				a.showToast(a.translationError(root, validationErr))
 				return
 			}
-			restored := leadPrefix + slashPrefix + protected.Restore(result.Segments[0].Text)
+			restored := mxrich.MarkdownDraft(leadPrefix + slashPrefix + protected.Restore(result.Segments[0].Text))
 			cs.translationOriginal.Set(sourceDraft)
 			cs.translationResult.Set(restored)
-			cs.text.Set(restored)
+			cs.setDraft(restored)
 		})
 	}()
 }
@@ -169,8 +172,8 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 	return core.Show{
 		When: func() bool {
 			orig := cs.translationOriginal.Get()
-			cur := cs.text.Get()
-			return orig != "" && cur != "" && cur != orig
+			cur := cs.draft.Get()
+			return !orig.IsEmpty() && !cur.IsEmpty() && !cur.Equal(orig)
 		},
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
@@ -201,7 +204,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 							},
 							core.Text{
 								ContentFunc: func() string {
-									orig := strings.ReplaceAll(strings.TrimSpace(cs.translationOriginal.Get()), "\n", " ")
+									orig := strings.ReplaceAll(strings.TrimSpace(cs.translationOriginal.Get().PlainText()), "\n", " ")
 									return locales.TranslationDraftOriginal(cx, orig)
 								},
 								MaxLines:      1,
@@ -234,8 +237,8 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 								LabelFunc: func() string { return locales.TranslationDraftDismiss(cx) },
 								Tooltip:   a.tooltipFunc(func() string { return locales.TranslationDraftDismiss(cx) }),
 								OnPress: func(core.PressEvent) {
-									cs.translationOriginal.Set("")
-									cs.translationResult.Set("")
+									cs.translationOriginal.Set(mxrich.Draft{})
+									cs.translationResult.Set(mxrich.Draft{})
 								},
 								Style: core.Style{
 									Width:          core.Pt(uiPt(24)),

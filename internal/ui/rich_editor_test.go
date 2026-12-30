@@ -226,9 +226,14 @@ func TestRichEditorInputRulesSlashGuardAndRichEditRoundTrip(t *testing.T) {
 		t.Fatalf("slash command doc text = %q, want literal syntax", got)
 	}
 
-	// Loading Matrix HTML (as message edit does) hydrates rich nodes and marks.
+	// Loading Matrix HTML (as message edit does) hydrates rich nodes and marks directly into the AST.
 	const mxHTML = `<p>Hi <a href="https://matrix.to/#/@alice:example.org">Alice</a>, <strong>bold</strong> <span data-mx-spoiler="hint">hidden</span> <span data-mx-maths="x^2"><code>x^2</code></span></p>`
-	md := handle.SetMatrixHTML("fallback", mxHTML)
+	doc, err := mxrich.DecodeMatrix(mxrich.MessageSchema(), "fallback", mxHTML)
+	if err != nil {
+		t.Fatalf("DecodeMatrix: %v", err)
+	}
+	handle.Session().SetContent(mxrich.CloneToSchema(handle.Session().State().Schema, doc))
+	md := handle.Markdown()
 	val.Set(md)
 	app.Settle()
 	if len(app.Query("id:rich-editor-mention")) != 1 {
@@ -330,7 +335,7 @@ func TestComposerBubbleMenuTapToggleStoredMarksAndModeSwitch(t *testing.T) {
 	}
 	app.Type(composerEditorSel, " tail")
 	app.Settle()
-	if got := a.composer.text.Get(); got != "plain **strong** tail" {
+	if got := a.composer.markdown(); got != "plain **strong** tail" {
 		t.Fatalf("draft after stored-mark typing = %q, want %q", got, "plain **strong** tail")
 	}
 
@@ -347,7 +352,7 @@ func TestComposerBubbleMenuTapToggleStoredMarksAndModeSwitch(t *testing.T) {
 	if !a.isComposerMarkdownMode() || !prefs.Get().ComposerMarkdownMode {
 		t.Fatal("expected Markdown mode enabled and persisted")
 	}
-	if got := a.composer.text.Get(); got != "plain **strong** tail" {
+	if got := a.composer.markdown(); got != "plain **strong** tail" {
 		t.Fatalf("draft changed on switch to Markdown mode: %q", got)
 	}
 	if !composerInputFocused(app) {
@@ -360,7 +365,7 @@ func TestComposerBubbleMenuTapToggleStoredMarksAndModeSwitch(t *testing.T) {
 	app.Settle()
 	app.Type(composerEditorSel, "md")
 	app.Settle()
-	if got := a.composer.text.Get(); got != "plain **strong** tail **md**" {
+	if got := a.composer.markdown(); got != "plain **strong** tail **md**" {
 		t.Fatalf("explicit Markdown Bold = %q, want %q", got, "plain **strong** tail **md**")
 	}
 
@@ -384,7 +389,7 @@ func TestComposerBubbleMenuTapToggleStoredMarksAndModeSwitch(t *testing.T) {
 		t.Fatal("expected Rich Text mode restored and persisted")
 	}
 	app.Find("id:rich-editor-bubble-toolbar >> label:Bold")
-	if got := a.composer.text.Get(); got != "plain **strong** tail **md**" {
+	if got := a.composer.markdown(); got != "plain **strong** tail **md**" {
 		t.Fatalf("draft after round-trip back to Rich Text = %q", got)
 	}
 	if !composerInputFocused(app) {
@@ -431,8 +436,8 @@ func TestComposerEscapeClosesSuggestionsBeforeReply(t *testing.T) {
 	if app.Exists("id:composer-suggest-popup") {
 		t.Fatal("Escape did not close the suggestions")
 	}
-	if a.composer.replyTo.Get() == nil || a.composer.text.Get() != "@a" {
-		t.Fatalf("Escape on the suggestions changed the composer: reply %v, draft %q", a.composer.replyTo.Get(), a.composer.text.Get())
+	if a.composer.replyTo.Get() == nil || a.composer.markdown() != "@a" {
+		t.Fatalf("Escape on the suggestions changed the composer: reply %v, draft %q", a.composer.replyTo.Get(), a.composer.markdown())
 	}
 
 	// A query without rows leaves Escape to the composer.
@@ -671,10 +676,10 @@ func TestComposerRichTextSendsASTWithoutBackslashEscapes(t *testing.T) {
 	// 4. Slash commands in Rich Text mode keep cs.text unescaped.
 	app.Type(composerEditorSel, "/me **hi** [1]")
 	app.Settle()
-	if got := a.composer.text.Get(); got != "/me **hi** [1]" {
+	if got := a.composer.markdown(); got != "/me **hi** [1]" {
 		t.Fatalf("slash command draft = %q, want unescaped %q", got, "/me **hi** [1]")
 	}
-	a.composer.text.Set("")
+	a.composer.setText("")
 	app.Settle()
 
 	// 5. Markdown mode sends raw Markdown (doc == nil) and parses through mxrich cleanly.
@@ -690,5 +695,55 @@ func TestComposerRichTextSendsASTWithoutBackslashEscapes(t *testing.T) {
 	mdMsg := matrix.BuildDraftContent(mdCall.draft, mdCall.formatted, nil, nil)
 	if mdMsg.Format != event.FormatHTML || mdMsg.FormattedBody != "<strong>bold</strong> and *literal*" || mdMsg.Body != "bold and *literal*" {
 		t.Fatalf("markdown mode send = %+v", mdMsg)
+	}
+
+	// 6. Editing a plain message containing literal "**raw**" in Rich Text mode
+	// preserves it as literal text instead of parsing it as bold Markdown.
+	a.setComposerMarkdownMode(false)
+	app.Settle()
+	plainOrig := &state.Message{
+		EventID: "$plain1",
+		RoomID:  rid,
+		Sender:  "@me:example.org",
+		MsgType: string(event.MsgText),
+		Body:    "**raw** [link](https://example.org)",
+	}
+	a.startEditMessage(a.composer, plainOrig)
+	app.Settle()
+	editDraft := a.composer.draft.Get()
+	if !editDraft.IsRich() {
+		t.Fatal("expected startEditMessage to hydrate rich AST draft")
+	}
+	editEncoded := matrix.BuildDraftContent(editDraft, true, nil, nil)
+	if editEncoded.Format != "" || editEncoded.FormattedBody != "" || editEncoded.Body != plainOrig.Body {
+		t.Fatalf("editing plain message altered formatting: %+v", editEncoded)
+	}
+
+	// 7. Switching rooms preserves the live Rich Text AST (including resolved
+	// customEmote atoms) without Markdown round-tripping.
+	a.composer.cancelEdit()
+	other := id.RoomID("!other:example.org")
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[other] = &state.Room{ID: other, Name: "Other"}
+	})
+	if !a.composer.editor.InsertCustomEmote("mxc://example.org/custom", "wave", "Custom Wave") {
+		t.Fatal("InsertCustomEmote failed")
+	}
+	app.Settle()
+	beforeSwitch := a.composer.draft.Get()
+	if !beforeSwitch.IsRich() {
+		t.Fatal("expected rich draft before room switch")
+	}
+	a.selectRoom(other)
+	app.Settle()
+	a.selectRoom(rid)
+	app.Settle()
+	afterSwitch := a.composer.draft.Get()
+	if !afterSwitch.IsRich() {
+		t.Fatal("expected rich draft preserved after room switch")
+	}
+	switchEncoded := matrix.BuildDraftContent(afterSwitch, true, nil, nil)
+	if !strings.Contains(switchEncoded.FormattedBody, `src="mxc://example.org/custom"`) {
+		t.Fatalf("room switch lost customEmote mxc URI: %+v", switchEncoded)
 	}
 }

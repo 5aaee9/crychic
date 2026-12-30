@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -64,7 +65,7 @@ func TestNewIncomingShareRequest(t *testing.T) {
 
 func TestIncomingShareTextAndFilePopulatesComposer(t *testing.T) {
 	a, app := newForwardTestApp(t)
-	a.saveComposerDraft(composerTarget{Room: "!there:example.org"}, "Existing draft")
+	a.saveComposerDraft(composerTarget{Room: "!there:example.org"}, mxrich.MarkdownDraft("Existing draft"))
 
 	tmpPath := filepath.Join(t.TempDir(), "shared.png")
 	if err := os.WriteFile(tmpPath, []byte("png-data"), 0o600); err != nil {
@@ -110,7 +111,7 @@ func TestIncomingShareTextAndFilePopulatesComposer(t *testing.T) {
 		t.Fatalf("selected room = %q, want !there:example.org", a.selectedRoom.Get())
 	}
 	wantDraft := "Existing draft\nPhoto Title\nhttps://example.org/photo"
-	if got := a.composer.text.Get(); got != wantDraft {
+	if got := a.composer.markdown(); got != wantDraft {
 		t.Fatalf("composer text = %q, want %q", got, wantDraft)
 	}
 	var uploads []pendingUpload

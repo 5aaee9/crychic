@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -41,7 +42,7 @@ func newComposerBarFixture(t *testing.T, width core.Points) *composerBarFixture 
 		f.stacked = core.NewSignal(cx, false)
 		f.a.translationPrefs = core.NewSignalFunc(cx, config.TranslationPrefs{}, nil)
 		cs := newComposerState(cx)
-		cs.text.Set(composerBarTestText)
+		cs.setText(composerBarTestText)
 		input := core.View{
 			OnLayout: func(b core.Bounds) { f.inputWidths = append(f.inputWidths, b.Size.Width) },
 			Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Height: core.Pt(20)},
@@ -108,7 +109,7 @@ func TestComposerBarTranslateButtonNarrowsCompactRow(t *testing.T) {
 
 func TestComposerActionsWidthMatchesButtons(t *testing.T) {
 	a, app, _, _ := newDraftTranslationTestApp(t, "!bar-actions:example.org", config.TranslationPrefs{Enabled: true})
-	a.composer.text.Set("hi")
+	a.composer.setText("hi")
 	app.Settle()
 	check := func(first string) {
 		t.Helper()
@@ -187,7 +188,7 @@ func TestComposerRoomSwitchResetsLayoutMotion(t *testing.T) {
 	a, app, other := newComposerScopeTestApp(t)
 	before := app.Find("id:chat-composer")
 	beforeID, beforeH := before.ID, before.Frame.Size.Height
-	a.saveComposerDraft(composerTarget{Room: other}, strings.Repeat("line\n", 2)+"end")
+	a.saveComposerDraft(composerTarget{Room: other}, mxrich.MarkdownDraft(strings.Repeat("line\n", 2)+"end"))
 
 	// Switching rooms must snap the restored draft without animating.
 	a.selectRoom(other)
@@ -202,7 +203,7 @@ func TestComposerRoomSwitchResetsLayoutMotion(t *testing.T) {
 
 	app.Advance(time.Second)
 	draftH := app.Find("id:chat-composer").Frame.Size.Height
-	a.composer.text.Set("")
+	a.composer.setText("")
 	app.Advance(40 * time.Millisecond)
 	composer = app.Find("id:chat-composer")
 	if shown := composer.ShownFrame.Size.Height; shown >= draftH || shown <= composer.Frame.Size.Height {

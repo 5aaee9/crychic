@@ -105,14 +105,14 @@ func TestInviteMakesRoomPaneInert(t *testing.T) {
 	if app.Exists(composerEditorTextbox) || !field.Input.Disabled {
 		t.Fatal("covered composer should be hidden and disabled")
 	}
-	if got := a.composer.text.Get(); got != "" {
+	if got := a.composer.markdown(); got != "" {
 		t.Fatalf("covered composer accepted input: %q", got)
 	}
 
 	app.Press("id:room-sidebar-list >> text:General")
 	app.Press(composerEditorTextbox)
 	app.Key("y")
-	if editor := app.Find(composerEditorTextbox); editor.ID != field.ID || !editor.Focused || a.composer.text.Get() != "y" {
+	if editor := app.Find(composerEditorTextbox); editor.ID != field.ID || !editor.Focused || a.composer.markdown() != "y" {
 		t.Fatal("returning to the room did not restore composer interaction")
 	}
 }

@@ -27,7 +27,7 @@ func TestWorkspaceKeepsConversationAcrossPaneChanges(t *testing.T) {
 		if box := app.Find(composerEditorTextbox); box.ID != editor || !box.Focused {
 			t.Fatalf("composer ID = %v, want %v; focused = %v", box.ID, editor, box.Focused)
 		}
-		if got := a.composer.text.GetUntracked(); got != draft {
+		if got := a.composer.markdownUntracked(); got != draft {
 			t.Fatalf("draft = %q, want %q", got, draft)
 		}
 	}

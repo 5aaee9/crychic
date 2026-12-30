@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"crychic/internal/locales"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 	"slices"
 	"strings"
@@ -245,13 +246,16 @@ func (a *App) startEditMessage(cs *composerState, m *state.Message) {
 	if !isMediaCaption {
 		body = m.Body
 		origFormatted = strings.TrimSpace(event.TrimReplyFallbackHTML(m.FormattedBody))
-		if m.FormattedBody != "" && cs.editor != nil {
-			if richMD := cs.editor.SetMatrixHTML(m.Body, m.FormattedBody); richMD != "" {
-				body = richMD
-			}
-		}
 	} else if strings.TrimSpace(body) != "" {
 		origFormatted = strings.TrimSpace(event.TrimReplyFallbackHTML(m.FormattedBody))
+	}
+	var origDraft mxrich.Draft
+	if !isMediaCaption || strings.TrimSpace(body) != "" {
+		if doc, err := mxrich.DecodeMatrix(mxrich.MessageSchema(), body, origFormatted); err == nil && doc != nil {
+			origDraft = mxrich.RichDraft(doc)
+		} else {
+			origDraft = mxrich.MarkdownDraft(body)
+		}
 	}
 	mediaName := ""
 	if isMediaCaption {
@@ -270,6 +274,7 @@ func (a *App) startEditMessage(cs *composerState, m *state.Message) {
 	if thumbCount == 0 {
 		previewURL = m.PreviewURL
 	}
+	cs.editOrigDraft = origDraft
 	cs.editing.Set(&state.EditRef{
 		EventID:           m.EventID,
 		RoomID:            m.RoomID,
@@ -281,7 +286,7 @@ func (a *App) startEditMessage(cs *composerState, m *state.Message) {
 		MediaName:         mediaName,
 		IsMediaCaption:    isMediaCaption,
 	})
-	cs.text.Set(body)
+	cs.setDraft(origDraft)
 }
 
 // composerForMessage is the composer that replies to or edits m: the thread

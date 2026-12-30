@@ -90,7 +90,7 @@ func TestBotCommandSuggestions(t *testing.T) {
 
 	accept := func(typed string, tabs int) string {
 		t.Helper()
-		a.composer.text.Set("")
+		a.composer.setText("")
 		app.Advance(0)
 		app.Type(composerEditorSel, typed)
 		app.Advance(0)
@@ -103,7 +103,7 @@ func TestBotCommandSuggestions(t *testing.T) {
 		}
 		app.Key("enter")
 		app.Advance(0)
-		return a.composer.text.Get()
+		return a.composer.markdown()
 	}
 
 	app.Type(composerEditorSel, "/gi")
@@ -126,7 +126,7 @@ func TestBotCommandSuggestions(t *testing.T) {
 	if got := accept("/ban", 1); got != "/ban@alpha:example.org " {
 		t.Fatalf("bot /ban inserted %q", got)
 	}
-	a.composer.text.Set("")
+	a.composer.setText("")
 	app.Advance(0)
 	app.Type(composerEditorSel, "/gi")
 	app.Advance(0)
@@ -137,10 +137,10 @@ func TestBotCommandSuggestions(t *testing.T) {
 	app.Advance(0)
 	app.Key("enter")
 	app.Advance(0)
-	if got := a.composer.text.Get(); got != "/gif@beta:example.org " {
+	if got := a.composer.markdown(); got != "/gif@beta:example.org " {
 		t.Fatalf("selection changed after refresh: %q", got)
 	}
-	a.composer.text.Set("")
+	a.composer.setText("")
 	app.Advance(0)
 	app.Type(composerEditorSel, "/gi")
 	app.Advance(0)
@@ -197,7 +197,7 @@ func TestLocalGomuksCommandsInAutocompleteAndErrors(t *testing.T) {
 	}
 	app.Key("enter")
 	app.Advance(0)
-	if got := a.composer.text.Get(); got != "/alias add " {
+	if got := a.composer.markdown(); got != "/alias add " {
 		t.Fatalf("/alias add inserted %q, want %q", got, "/alias add ")
 	}
 }

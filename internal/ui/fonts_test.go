@@ -92,9 +92,9 @@ func TestCustomFontsInheritanceAndOverrides(t *testing.T) {
 	}
 
 	composerAfter := app.Find(composerEditorSel)
-	if composerAfter.ID != composerID || !composerInputFocused(app) || a.composer.text.GetUntracked() != "draft text" {
+	if composerAfter.ID != composerID || !composerInputFocused(app) || a.composer.markdownUntracked() != "draft text" {
 		t.Fatalf("composer lost state across font switch: id %v -> %v, focused=%v, text=%q",
-			composerID, composerAfter.ID, composerInputFocused(app), a.composer.text.GetUntracked())
+			composerID, composerAfter.ID, composerInputFocused(app), a.composer.markdownUntracked())
 	}
 
 	prefsStore.Flush()

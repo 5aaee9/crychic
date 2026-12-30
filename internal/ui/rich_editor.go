@@ -28,7 +28,6 @@ type richEditorHandle struct {
 	editorRef *richeditor.Ref
 	boxRef    *core.Ref
 	suggest   *richeditor.SuggestBinding
-	syncGuard func(md string)
 }
 
 func newRichEditorHandle() *richEditorHandle {
@@ -72,29 +71,6 @@ func (h *richEditorHandle) Markdown() string {
 		return mxrich.EncodePlainText(h.session.State().Doc)
 	}
 	return mxrich.EncodeMarkdown(h.session.State().Doc)
-}
-
-// RichDocFor returns the live immutable Rich Text AST when the editor is in
-// Rich Text mode and synchronized with text; otherwise nil (Markdown mode or
-// programmatically replaced unsynced text).
-func (h *richEditorHandle) RichDocFor(text string) *richeditor.Node {
-	if h == nil || h.session == nil || h.profile == mxrich.ProfilePlain {
-		return nil
-	}
-	if h.Markdown() != text {
-		return nil
-	}
-	return h.session.State().Doc
-}
-
-// PlainTextFor returns clean unescaped plain text for non-Markdown consumers
-// (such as link preview URL extraction) when the editor is in Rich Text mode
-// and synced with text; otherwise returns text unchanged.
-func (h *richEditorHandle) PlainTextFor(text string) string {
-	if doc := h.RichDocFor(text); doc != nil {
-		return mxrich.EncodeMatrix(doc, mxrich.EncodeOptions{PlainOnly: true}).Body
-	}
-	return text
 }
 
 func (h *richEditorHandle) InsertText(s string) {
@@ -141,39 +117,6 @@ func (h *richEditorHandle) DeleteBackward() {
 	}
 }
 
-// SetMatrixHTML loads a Matrix HTML body (or plain fallback) directly into the
-// session and returns its Markdown representation so callers can sync drafts.
-func (h *richEditorHandle) SetMatrixHTML(body, formattedBody string) string {
-	if h == nil || h.session == nil {
-		return body
-	}
-	if h.profile == mxrich.ProfilePlain {
-		md := body
-		if richDoc, err := mxrich.DecodeMatrix(mxrich.MessageSchema(), body, formattedBody); err == nil && richDoc != nil {
-			md = mxrich.EncodeMarkdown(richDoc)
-		}
-		if plainDoc := mxrich.DecodePlainText(h.session.State().Schema, md); plainDoc != nil {
-			h.session.SetContent(plainDoc)
-			moveSelectionToEnd(h.session)
-		}
-		if h.syncGuard != nil {
-			h.syncGuard(md)
-		}
-		return md
-	}
-	doc, err := mxrich.DecodeMatrix(h.session.State().Schema, body, formattedBody)
-	if err != nil || doc == nil {
-		return body
-	}
-	h.session.SetContent(doc)
-	moveSelectionToEnd(h.session)
-	md := mxrich.EncodeMarkdown(h.session.State().Doc)
-	if h.syncGuard != nil {
-		h.syncGuard(md)
-	}
-	return md
-}
-
 func moveSelectionToEnd(s *richeditor.Session) {
 	if s == nil {
 		return
@@ -190,6 +133,8 @@ type richEditorOptions struct {
 	Profile              mxrich.Profile
 	TestID               string
 	Handle               *richEditorHandle
+	Draft                func() mxrich.Draft
+	OnDraftChange        func(mxrich.Draft)
 	Value                func() string
 	OnChange             func(string)
 	RoomID               func() id.RoomID
@@ -425,16 +370,18 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		}
 		return s
 	}
-	decodeInto := func(s *richeditor.Session, profile mxrich.Profile, md string) {
+	applyDraftInto := func(s *richeditor.Session, profile mxrich.Profile, d mxrich.Draft) {
 		if s == nil {
 			return
 		}
 		var doc *richeditor.Node
 		if profile == mxrich.ProfilePlain {
-			doc = mxrich.DecodePlainText(s.State().Schema, md)
+			doc = mxrich.DecodePlainText(s.State().Schema, d.MarkdownText())
+		} else if d.Doc != nil {
+			doc = mxrich.CloneToSchema(s.State().Schema, d.Doc)
 		} else {
 			var decErr error
-			doc, decErr = mxrich.DecodeMarkdownWithOptions(s.State().Schema, md, decodeOpts)
+			doc, decErr = mxrich.DecodeMarkdownWithOptions(s.State().Schema, d.Markdown, decodeOpts)
 			if decErr != nil {
 				return
 			}
@@ -443,6 +390,21 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			s.SetContent(doc)
 			moveSelectionToEnd(s)
 		}
+	}
+	snapshotDraft := func(s *richeditor.Session, profile mxrich.Profile) mxrich.Draft {
+		if s == nil {
+			return mxrich.Draft{}
+		}
+		if profile == mxrich.ProfilePlain {
+			return mxrich.MarkdownDraft(mxrich.EncodePlainText(s.State().Doc))
+		}
+		return mxrich.RichDraft(s.State().Doc)
+	}
+	sameDraftIdentity := func(a, b mxrich.Draft) bool {
+		if a.Doc != nil || b.Doc != nil {
+			return a.Doc == b.Doc
+		}
+		return a.Markdown == b.Markdown
 	}
 
 	activeProfile := opts.Profile
@@ -458,10 +420,8 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 	})
 
 	lastSynced := ""
+	var lastSyncedDraft mxrich.Draft
 	syncing := false
-	handle.syncGuard = func(md string) {
-		lastSynced = md
-	}
 
 	// Swap between Rich Text and Markdown sessions in place via EditorFunc so
 	// richeditor.View (and its native Android EditText sink) never unmounts or
@@ -481,17 +441,36 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			}
 			nextSess := buildSession(wantProfile)
 			syncing = true
-			decodeInto(nextSess, wantProfile, curMD)
+			applyDraftInto(nextSess, wantProfile, mxrich.MarkdownDraft(curMD))
 			syncing = false
 			lastSynced = curMD
 			activeProfile = wantProfile
 			handle.profile = wantProfile
 			handle.session = nextSess
+			if opts.Draft != nil {
+				nextDraft := snapshotDraft(nextSess, wantProfile)
+				lastSyncedDraft = nextDraft
+				if opts.OnDraftChange != nil {
+					opts.OnDraftChange(nextDraft)
+				}
+			}
 			activeSess.Set(nextSess)
 		})
 	})
 
-	if opts.Value != nil {
+	if opts.Draft != nil {
+		cx.Effect(func() {
+			next := opts.Draft()
+			sess := handle.session
+			if sess == nil || sameDraftIdentity(next, lastSyncedDraft) {
+				return
+			}
+			lastSyncedDraft = next
+			syncing = true
+			applyDraftInto(sess, activeProfile, next)
+			syncing = false
+		})
+	} else if opts.Value != nil {
 		cx.Effect(func() {
 			next := opts.Value()
 			sess := handle.session
@@ -500,7 +479,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			}
 			lastSynced = next
 			syncing = true
-			decodeInto(sess, activeProfile, next)
+			applyDraftInto(sess, activeProfile, mxrich.MarkdownDraft(next))
 			syncing = false
 		})
 	}
@@ -545,6 +524,17 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		},
 		OnChange: func(int) {
 			if syncing || handle.session == nil {
+				return
+			}
+			if opts.Draft != nil {
+				next := snapshotDraft(handle.session, activeProfile)
+				if sameDraftIdentity(next, lastSyncedDraft) {
+					return
+				}
+				lastSyncedDraft = next
+				if opts.OnDraftChange != nil {
+					opts.OnDraftChange(next)
+				}
 				return
 			}
 			md := handle.Markdown()

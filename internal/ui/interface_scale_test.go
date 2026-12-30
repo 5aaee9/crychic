@@ -96,8 +96,8 @@ func TestInterfaceScaleKeepsDraftAndNarrowsLayout(t *testing.T) {
 	if got := a.clampedLeftRoomWidth(); !near(got, sidebar*1.5) {
 		t.Fatalf("room list %v wide at 150%%, want %v", got, sidebar*1.5)
 	}
-	if got := app.Find(composerEditorSel).Frame.Size.Height; got <= h || a.composer.text.GetUntracked() != "draft" {
-		t.Fatalf("draft at 150%%: height %v -> %v, text %q", h, got, a.composer.text.GetUntracked())
+	if got := app.Find(composerEditorSel).Frame.Size.Height; got <= h || a.composer.markdownUntracked() != "draft" {
+		t.Fatalf("draft at 150%%: height %v -> %v, text %q", h, got, a.composer.markdownUntracked())
 	}
 	a.setInterfaceScale(80)
 	app.Settle()

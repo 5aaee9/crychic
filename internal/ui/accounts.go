@@ -15,6 +15,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -384,7 +385,7 @@ func (a *App) leaveWorkspace(accountID string) {
 	w.translatedRooms = a.roomTranslateSession.GetUntracked()
 	if w.room != "" {
 		if !a.isReadOnlyRoom(w.room) {
-			a.composerDrafts.Set(accountTarget{accountID: accountID, composerTarget: composerTarget{Room: w.room}}, a.composer.text.GetUntracked())
+			a.composerDrafts.Set(accountTarget{accountID: accountID, composerTarget: composerTarget{Room: w.room}}, a.composer.draft.GetUntracked())
 		}
 		a.chatView.SnapshotAndLeaveRoom(w.room, "")
 		if a.previewFor(w.room) != nil {
@@ -413,15 +414,15 @@ func (a *App) enterWorkspace(sess *matrix.AccountSession) {
 	a.rightPane.Set(w.pane)
 	a.selectedRoom.Set(w.room)
 	a.composer.clearDraftTranslation()
-	draft := ""
+	var draft mxrich.Draft
 	if w.room != "" && !a.isLeftRoom(w.room) {
 		draft = a.composerDrafts.GetUntracked(accountTarget{accountID: sess.ID, composerTarget: composerTarget{Room: w.room}})
 	}
-	a.composer.text.Set(draft)
+	a.composer.setDraft(draft)
 	a.composer.replyTo.Set(nil)
 	a.composer.editing.Set(nil)
 	a.threadComposer.clearDraftTranslation()
-	a.threadComposer.text.Set("")
+	a.threadComposer.clearDraft()
 	a.threadComposer.replyTo.Set(nil)
 	a.threadComposer.editing.Set(nil)
 	sess.Service.SetActiveSpace(w.space)

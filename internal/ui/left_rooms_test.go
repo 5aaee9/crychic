@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -74,7 +75,7 @@ func TestLeaveRoomDialogRespectsForgetCapability(t *testing.T) {
 
 	// Toggling the switch on calls LeaveAndForgetRoom and cleans up UI state.
 	a.selectRoom(rid)
-	a.saveComposerDraft(composerTarget{Room: rid}, "unsent draft")
+	a.saveComposerDraft(composerTarget{Room: rid}, mxrich.MarkdownDraft("unsent draft"))
 	a.openLeaveRoom(rid)
 	app.Settle()
 	app.Press("role:dialog >> role:switch")
@@ -84,7 +85,7 @@ func TestLeaveRoomDialogRespectsForgetCapability(t *testing.T) {
 	if a.selectedRoom.Get() != "" {
 		t.Fatalf("selectedRoom = %q after leave+forget, want empty", a.selectedRoom.Get())
 	}
-	if a.composerDraft(composerTarget{Room: rid}) != "" {
+	if !a.composerDraft(composerTarget{Room: rid}).IsEmpty() {
 		t.Fatal("draft was not cleared after leave+forget")
 	}
 

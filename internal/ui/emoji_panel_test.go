@@ -99,7 +99,7 @@ func TestMobileEmojiPanelTradesPlacesWithKeyboard(t *testing.T) {
 			// Picking keeps the panel open and fills the draft.
 			app.Press(`id:composer-emoji-panel >> role:button >> text:"😀" >> nth=0`)
 			app.Settle()
-			if got := a.composer.text.Get(); got != "😀" {
+			if got := a.composer.markdown(); got != "😀" {
 				t.Fatalf("draft = %q after a pick, want the emoji", got)
 			}
 			app.Find("id:composer-emoji-panel")
@@ -321,12 +321,12 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	// Pick an emoji, then remove it with the bottom-bar Backspace button.
 	app.Press(`id:composer-emoji-panel >> role:button >> text:"😀" >> nth=0`)
 	app.Settle()
-	if got := a.composer.text.Get(); got != "😀" {
+	if got := a.composer.markdown(); got != "😀" {
 		t.Fatalf("draft = %q after pick, want 😀", got)
 	}
 	app.Press("id:emoji-picker-backspace-button")
 	app.Settle()
-	if got := a.composer.text.Get(); got != "" {
+	if got := a.composer.markdown(); got != "" {
 		t.Fatalf("draft = %q after backspace, want empty", got)
 	}
 
@@ -341,7 +341,7 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	if got := a.prefsStore.Get().EmojiSkinTone; got != int(base.SkinToneMedium) {
 		t.Fatalf("persisted EmojiSkinTone = %d, want %d", got, base.SkinToneMedium)
 	}
-	if got := a.composer.text.Get(); got != "👋🏽" {
+	if got := a.composer.markdown(); got != "👋🏽" {
 		t.Fatalf("draft = %q after skin tone pick, want 👋🏽", got)
 	}
 
@@ -355,7 +355,7 @@ func TestMobileEmojiPanelGrabberDragBackspaceAndSkinTone(t *testing.T) {
 	if got := a.prefsStore.Get().EmojiSkinTone; got != int(base.SkinToneLight) {
 		t.Fatalf("persisted EmojiSkinTone after swatch button = %d, want %d", got, base.SkinToneLight)
 	}
-	if got := a.composer.text.Get(); got != "👋🏽" {
+	if got := a.composer.markdown(); got != "👋🏽" {
 		t.Fatalf("draft changed after swatch button pick: got %q, want 👋🏽", got)
 	}
 

@@ -29,7 +29,7 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Show {
 	key := stablePreviewKey(cx, func() (urlPreviewKey, bool) {
 		a.observeURLPreviewPolicy()
 		rid := a.selectedRoom.Get()
-		u := matrix.LinkPreviewCandidate(cs.editor.PlainTextFor(cs.text.Get()))
+		u := matrix.LinkPreviewCandidate(cs.draft.Get().PlainText())
 		if rid == "" || u == "" || u == cs.dismissedPreview.Get() || a.matrix == nil || !a.matrix.URLPreviewsAllowed(rid) {
 			return urlPreviewKey{}, false
 		}

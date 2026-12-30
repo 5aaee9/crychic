@@ -112,7 +112,7 @@ func TestComposerGalleryRetry(t *testing.T) {
 	waitUntil(t, app, "oversize feedback", func() bool {
 		return a.toastText.Get() == "Failed to send: Gallery too large. Remove some attachments or shorten the caption."
 	})
-	if len(rec.calls) != 0 || a.galleryMode(target) != gallerySelected || len(a.roomUploadIDs(target)) != 2 || a.composer.text.Get() != "**trip**" || a.composer.replyTo.Get() != reply {
+	if len(rec.calls) != 0 || a.galleryMode(target) != gallerySelected || len(a.roomUploadIDs(target)) != 2 || a.composer.markdown() != "**trip**" || a.composer.replyTo.Get() != reply {
 		t.Fatal("duplicate send or rejected gallery consumed draft")
 	}
 	if _, err := os.Stat(first.Path); err != nil {
@@ -124,7 +124,7 @@ func TestComposerGalleryRetry(t *testing.T) {
 	}
 	rec.results <- nil
 	waitUntil(t, app, "gallery queued", func() bool { return len(a.roomUploadIDs(target)) == 0 })
-	if a.galleryMode(target) != galleryOff || a.composer.text.Get() != "" || a.composer.replyTo.Get() != nil {
+	if a.galleryMode(target) != galleryOff || a.composer.markdown() != "" || a.composer.replyTo.Get() != nil {
 		t.Fatal("sent gallery not cleared")
 	}
 	if _, err := os.Stat(first.Path); !os.IsNotExist(err) {
@@ -139,7 +139,7 @@ func TestComposerGalleryOptInAndReset(t *testing.T) {
 	if len(app.QueryMounted("label:Send as gallery")) != 0 {
 		t.Fatal("single upload offered gallery")
 	}
-	a.composer.text.Set("caption")
+	a.composer.setText("caption")
 	app.Press("label:Send message")
 	if call := rec.next(t); call.media != one.Uploaded || call.text != "caption" {
 		t.Fatalf("single upload: %+v", call)
@@ -152,7 +152,7 @@ func TestComposerGalleryOptInAndReset(t *testing.T) {
 	last := addReadyFile(a, target, "last")
 	reply := &state.ReplyRef{EventID: "$reply"}
 	a.composer.replyTo.Set(reply)
-	a.composer.text.Set("separate")
+	a.composer.setText("separate")
 	app.Settle()
 	app.Press("label:Send message")
 	if call := rec.next(t); call.media != first.Uploaded || call.rel.ReplyTo != reply || call.text != "" {
@@ -190,10 +190,10 @@ func TestComposerGalleryTargetAndNewDraft(t *testing.T) {
 	if a.galleryMode(a.composerTargetOf(a.composer)) != galleryOff {
 		t.Fatal("toggle leaked into another room")
 	}
-	a.composer.text.Set("other room")
+	a.composer.setText("other room")
 	rec.results <- nil
 	waitUntil(t, app, "closed thread send", func() bool { return len(a.roomUploadIDs(thread)) == 0 })
-	if a.composer.text.Get() != "other room" || a.galleryMode(target) != gallerySelected {
+	if a.composer.markdown() != "other room" || a.galleryMode(target) != gallerySelected {
 		t.Fatal("thread cleared the wrong draft")
 	}
 	a.selectRoom(target.Room)
@@ -203,10 +203,10 @@ func TestComposerGalleryTargetAndNewDraft(t *testing.T) {
 		t.Fatal("lost gallery after returning")
 	}
 	added := addReadyFile(a, target, "later")
-	a.composer.text.Set("next message")
+	a.composer.setText("next message")
 	rec.results <- nil
 	waitUntil(t, app, "main gallery queued", func() bool { return a.galleryMode(target) == galleryOff })
-	if left := a.roomUploadIDs(target); len(left) != 1 || left[0] != added.ID || a.composer.text.Get() != "next message" {
+	if left := a.roomUploadIDs(target); len(left) != 1 || left[0] != added.ID || a.composer.markdown() != "next message" {
 		t.Fatal("gallery completion discarded new input")
 	}
 }

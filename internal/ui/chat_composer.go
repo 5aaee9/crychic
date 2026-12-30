@@ -76,23 +76,25 @@ func appendComposerCustomEmoji(existing, shortcode string) string {
 
 func (cs *composerState) cancelEdit() {
 	cs.editing.Set(nil)
+	cs.editOrigDraft = mxrich.Draft{}
 	cs.clearDraftTranslation()
-	cs.text.Set("")
+	cs.clearDraft()
 }
 
-func (a *App) composerDraftChanged(cs *composerState, text string) {
+func (a *App) composerDraftChanged(cs *composerState, draft mxrich.Draft) {
 	a.noteInput()
-	if text == "" {
+	empty := draft.IsEmpty()
+	if empty {
 		cs.clearDraftTranslation()
 	} else if cs.translating.GetUntracked() {
 		cs.cancelDraftTranslation()
 	}
-	cs.text.Set(text)
+	cs.setDraft(draft)
 	if a.matrix == nil {
 		return
 	}
 	if rid := a.selectedRoom.GetUntracked(); rid != "" {
-		a.matrix.Presence().SetTyping(context.Background(), rid, text != "")
+		a.matrix.Presence().SetTyping(context.Background(), rid, !empty)
 	}
 }
 
@@ -128,7 +130,7 @@ func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing
 	buttonSize := uiPt(composerButtonSize)
 	return core.LayoutBuilder{Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
 		stacked := core.NewMemo(cx, func() bool {
-			text := cs.text.Get()
+			draft := cs.draft.Get()
 			isComposing := composing != nil && composing.Get()
 			if handle != nil && handle.editorRef != nil {
 				_ = handle.editorRef.Revision()
@@ -160,10 +162,11 @@ func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing
 					}
 				}
 			}
-			if text == "" && !isComposing {
+			if draft.IsEmpty() && !isComposing {
 				return false
 			}
-			if strings.Contains(text, "\n") {
+			raw := draft.RawText()
+			if strings.Contains(raw, "\n") {
 				return true
 			}
 			scale := a.chatTextScaleFactor()
@@ -197,7 +200,7 @@ func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing
 				}
 			}
 			font := core.Font{Family: a.effectiveChatFontFamily(), Size: fontSize}
-			return core.Points(cx.MeasureText(text, font).Width) > compactWidth
+			return core.Points(cx.MeasureText(raw, font).Width) > compactWidth
 		})
 
 		if stackedOut != nil {
@@ -276,14 +279,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 	// how the draft wraps at the new scale.
 	contentAtBase := core.NewSignal(cx, core.Points(0))
 	cx.Effect(func() {
-		if cs.text.Get() == "" && !composing.Get() {
+		if cs.draft.Get().IsEmpty() && !composing.Get() {
 			contentAtBase.Set(0)
 		}
 	})
 	effectiveInputHeight := core.NewMemo(cx, func() core.Points {
 		scale := a.chatTextScaleFactor()
 		var contentH core.Points
-		if cs.text.Get() != "" || composing.Get() {
+		if !cs.draft.Get().IsEmpty() || composing.Get() {
 			contentH = scalePt(contentAtBase.Get(), scale)
 		}
 		return composerHeightForContentScaled(contentH, scale)
@@ -294,7 +297,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 	preview := a.composerLinkPreview(cx, cs)
 	heightState := core.NewMemo(cx, func() composerHeightState {
 		target := a.composerTargetOf(cs)
-		orig, cur := cs.translationOriginal.Get(), cs.text.Get()
+		orig, cur := cs.translationOriginal.Get(), cs.draft.Get()
 		return composerHeightState{
 			stacked:         barStacked.Get(),
 			inputHeight:     effectiveInputHeight.Get(),
@@ -304,7 +307,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 			editing:         cs.editing.Get() != nil,
 			commandWarning:  cs.commandWarning.Get() != nil,
 			emoteChoice:     cs.emoteChoice.Get() != nil,
-			translation:     orig != "" && cur != "" && cur != orig,
+			translation:     !orig.IsEmpty() && !cur.IsEmpty() && !cur.Equal(orig),
 			uploadCount:     len(a.targetUploads(target)),
 			voice:           cs.voiceNow().active(),
 			voiceTranscript: showVoiceTranscriptBanner(cs),
@@ -313,7 +316,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 	var (
 		laidOut         bool
 		laidOutTarget   composerTarget
-		laidOutText     string
+		laidOutDraft    mxrich.Draft
 		prevHeightState composerHeightState
 		wasHidden       = core.Untracked(cx, layout.hidden)
 		previousTarget  composerTarget
@@ -323,14 +326,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 	// that draft's layout for the current target.
 	draftLaidOut := func(richeditor.ContentLayout) {
 		laidOut = true
-		laidOutTarget, laidOutText = a.composerTargetOf(cs), cs.text.GetUntracked()
+		laidOutTarget, laidOutDraft = a.composerTargetOf(cs), cs.draft.GetUntracked()
 		prevHeightState = heightState.GetUntracked()
 	}
 	cx.Effect(func() {
 		target, now, hidden := a.composerTargetOf(cs), heightState.Get(), layout.hidden()
 		cx.Untrack(func() {
 			settled := laidOut && target == laidOutTarget
-			if laidOut && !settled && cs.text.Get() == laidOutText {
+			if laidOut && !settled && cs.draft.Get().Equal(laidOutDraft) {
 				// The editor keeps an equal draft and reports no new layout.
 				laidOutTarget = target
 			}
@@ -380,11 +383,12 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 	})
 	// Editing the draft or switching rooms makes a command warning stale.
 	cx.Effect(func() {
-		text := strings.TrimSpace(cs.text.Get())
-		if w := cs.commandWarning.GetUntracked(); w != nil && w.text != text {
+		draft := cs.draft.Get()
+		raw := strings.TrimSpace(draft.RawText())
+		if w := cs.commandWarning.GetUntracked(); w != nil && w.text != raw {
 			cs.commandWarning.Set(nil)
 		}
-		if c := cs.emoteChoice.GetUntracked(); c != nil && c.text != text {
+		if c := cs.emoteChoice.GetUntracked(); c != nil && !c.draft.Equal(draft) {
 			cs.emoteChoice.Set(nil)
 		}
 	})
@@ -523,7 +527,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 									TestID:               composerEditorTestID(cs),
 									Handle:               composerHandle,
 									RoomID:               a.selectedRoom.Get,
-									Value:                cs.text.Get,
+									Draft:                cs.draft.Get,
 									ExtraPlugins:         suggestPlugins,
 									BubbleMenuSuppressed: suggestShown,
 									BubbleMenuClampRef:   composerCardRef,
@@ -566,9 +570,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 										a.chatView.PageScroll(cx, dir)
 										return true
 									},
-									OnChange: func(text string) { a.composerDraftChanged(cs, text) },
+									OnDraftChange: func(draft mxrich.Draft) { a.composerDraftChanged(cs, draft) },
 									OnContentSizeChange: func(sz core.Size) {
-										if cs.text.GetUntracked() == "" && !composing.GetUntracked() {
+										if cs.draft.GetUntracked().IsEmpty() && !composing.GetUntracked() {
 											contentAtBase.Set(0)
 											return
 										}

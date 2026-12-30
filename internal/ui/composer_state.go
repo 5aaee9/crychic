@@ -12,15 +12,17 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
-// composerState is the draft of one message composer: its text and the
-// message it replies to or edits.
+// composerState is the draft of one message composer: its immutable document
+// (live Rich Text AST or raw Markdown) and the message it replies to or edits.
 type composerState struct {
-	text    *core.Signal[string]
-	replyTo *core.Signal[*state.ReplyRef]
-	editing *core.Signal[*state.EditRef]
+	draft         *core.Signal[mxrich.Draft]
+	replyTo       *core.Signal[*state.ReplyRef]
+	editing       *core.Signal[*state.EditRef]
+	editOrigDraft mxrich.Draft
 	// thread returns the root of the thread the composer posts into; nil for
 	// the main timeline's composer.
 	thread func() id.EventID
@@ -38,10 +40,10 @@ type composerState struct {
 	// to, waiting for the user to pick one before the draft is sent; nil
 	// once the draft changes.
 	emoteChoice *core.Signal[*emoteChoice]
-	// Draft translation state for the current composer text.
+	// Draft translation state for the current composer draft.
 	translating         *core.Signal[bool]
-	translationOriginal *core.Signal[string]
-	translationResult   *core.Signal[string]
+	translationOriginal *core.Signal[mxrich.Draft]
+	translationResult   *core.Signal[mxrich.Draft]
 	translationCancel   context.CancelFunc
 	translationSeq      uint64
 	// voice is the voice recording the composer shows in place of its
@@ -62,9 +64,29 @@ func (cs *composerState) focusEditor() {
 	}
 }
 
+func (cs *composerState) setDraft(d mxrich.Draft) {
+	cs.draft.Set(d)
+}
+
+func (cs *composerState) clearDraft() {
+	cs.draft.Set(mxrich.Draft{})
+}
+
+func (cs *composerState) setText(s string) {
+	cs.draft.Set(mxrich.MarkdownDraft(s))
+}
+
+func (cs *composerState) markdown() string {
+	return cs.draft.Get().MarkdownText()
+}
+
+func (cs *composerState) markdownUntracked() string {
+	return cs.draft.GetUntracked().MarkdownText()
+}
+
 // emoteChoice holds the send that stopped at an ambiguous :shortcode:.
 type emoteChoice struct {
-	text      string
+	draft     mxrich.Draft
 	formatted bool
 	onSent    func(id.RoomID)
 	choice    matrix.EmoteChoice
@@ -85,7 +107,7 @@ func (w *commandWarning) sendsAsText(text string) bool {
 
 func newComposerState(cx *core.Scope) *composerState {
 	return &composerState{
-		text:    core.NewSignal(cx, ""),
+		draft:   core.NewSignal(cx, mxrich.Draft{}),
 		replyTo: core.NewSignal[*state.ReplyRef](cx, nil),
 		editing: core.NewSignal[*state.EditRef](cx, nil),
 
@@ -93,8 +115,8 @@ func newComposerState(cx *core.Scope) *composerState {
 		commandWarning:       core.NewSignal[*commandWarning](cx, nil),
 		emoteChoice:          core.NewSignal[*emoteChoice](cx, nil),
 		translating:          core.NewSignal(cx, false),
-		translationOriginal:  core.NewSignal(cx, ""),
-		translationResult:    core.NewSignal(cx, ""),
+		translationOriginal:  core.NewSignal(cx, mxrich.Draft{}),
+		translationResult:    core.NewSignal(cx, mxrich.Draft{}),
 		voice:                core.NewSignal[*voiceView](cx, nil),
 		voiceTranscriptDraft: core.NewSignal(cx, ""),
 		emojiPanel:           newEmojiPanel(cx),
@@ -121,27 +143,27 @@ func (cs *composerState) clearDraftTranslation() {
 	}
 	cs.cancelDraftTranslation()
 	if cs.translationOriginal != nil {
-		cs.translationOriginal.Set("")
+		cs.translationOriginal.Set(mxrich.Draft{})
 	}
 	if cs.translationResult != nil {
-		cs.translationResult.Set("")
+		cs.translationResult.Set(mxrich.Draft{})
 	}
 }
 
-// takeLinkPreviews returns the previews to bundle with text and forgets the
+// takeLinkPreviews returns the previews to bundle with draft and forgets the
 // dismissed link, as the draft that dismissed it is being sent.
-func (cs *composerState) takeLinkPreviews(text string) []*event.BeeperLinkPreview {
+func (cs *composerState) takeLinkPreviews(draft mxrich.Draft) []*event.BeeperLinkPreview {
 	cs.dismissedPreview.Set("")
-	return cs.linkPreviews(text)
+	return cs.linkPreviews(draft)
 }
 
-// linkPreviews returns the previews to bundle with text.
-func (cs *composerState) linkPreviews(text string) []*event.BeeperLinkPreview {
+// linkPreviews returns the previews to bundle with draft.
+func (cs *composerState) linkPreviews(draft mxrich.Draft) []*event.BeeperLinkPreview {
 	if cs.linkPreview == nil {
 		return nil
 	}
 	p := cs.linkPreview()
-	if p == nil || p.MatchedURL != matrix.LinkPreviewCandidate(cs.editor.PlainTextFor(text)) {
+	if p == nil || p.MatchedURL != matrix.LinkPreviewCandidate(draft.PlainText()) {
 		return nil
 	}
 	return []*event.BeeperLinkPreview{p}

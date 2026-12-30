@@ -49,11 +49,11 @@ func (a *App) mentionUser(uid id.UserID) {
 	if uid == "" {
 		return
 	}
-	cur := a.composer.text.Get()
+	cur := a.composer.markdown()
 	if cur != "" && !strings.HasSuffix(cur, " ") && !strings.HasSuffix(cur, "\n") {
 		cur += " "
 	}
-	a.composer.text.Set(cur + string(uid) + " ")
+	a.composer.setText(cur + string(uid) + " ")
 }
 
 type directChatAction struct {

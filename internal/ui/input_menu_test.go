@@ -41,7 +41,7 @@ func TestComposerInputContextMenu(t *testing.T) {
 	app.Key("mod+i")
 	app.Settle()
 
-	if got := a.composer.text.Get(); got != "hello ***world***" {
+	if got := a.composer.markdown(); got != "hello ***world***" {
 		t.Fatalf("after mod+b / mod+i shortcuts, value = %q, want %q", got, "hello ***world***")
 	}
 
@@ -64,7 +64,7 @@ func TestComposerInputContextMenu(t *testing.T) {
 
 	app.Press("label:Cut")
 	app.Settle()
-	if got := a.composer.text.Get(); got != " ***world***" {
+	if got := a.composer.markdown(); got != " ***world***" {
 		t.Fatalf("after Cut from menu, value = %q, want %q", got, " ***world***")
 	}
 
@@ -72,7 +72,7 @@ func TestComposerInputContextMenu(t *testing.T) {
 	app.Settle()
 	app.Press("label:Paste")
 	app.Settle()
-	if got := a.composer.text.Get(); got != "hello ***world***" {
+	if got := a.composer.markdown(); got != "hello ***world***" {
 		t.Fatalf("after Paste from menu, value = %q, want %q", got, "hello ***world***")
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"crychic/internal/custody"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/mxrich"
 	"crychic/internal/netfault"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
@@ -139,9 +140,9 @@ type App struct {
 	// dismissedTimelineOrder hides the out-of-order timeline banner per room.
 	dismissedTimelineOrder *keyedValues[accountRoomKey, bool]
 	galleryModes           *keyedValues[accountTarget, galleryMode]
-	// composerDrafts holds the unsent text of each composer target whose
-	// composer shows something else.
-	composerDrafts *keyedValues[accountTarget, string]
+	// composerDrafts holds the unsent draft (live AST or Markdown) of each
+	// composer target whose composer shows something else.
+	composerDrafts *keyedValues[accountTarget, mxrich.Draft]
 
 	mentionCursorRoom id.RoomID
 	mentionCursorID   id.EventID

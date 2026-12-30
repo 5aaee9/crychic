@@ -11,6 +11,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 )
 
 type galleryMode uint8
@@ -43,7 +44,7 @@ func (a *App) setGalleryMode(target composerTarget, mode galleryMode) {
 func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target composerTarget, sender composerSender, gallery matrix.Gallery, onSent func(id.RoomID)) {
 	workspace := a.accountWorkspace
 	svc := a.matrix
-	draft := cs.text.Get()
+	draft := cs.draft.Get()
 	lastInput := a.activity.last.Load()
 	key := a.accountTargetOf(target)
 	a.galleryModes.Set(key, gallerySending)
@@ -69,16 +70,16 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 			a.recordComposerSend(target.Room, !gallery.Caption.IsBlank(), len(gallery.Items), gallery.Formatted)
 			recordSentDraftEmoji(svc, target.Room, gallery.Caption, gallery.Formatted)
 			if workspace != a.accountWorkspace || a.composerTargetOf(cs) != target {
-				if a.composerDrafts.GetUntracked(key) == draft {
-					a.composerDrafts.Set(key, "")
+				if a.composerDrafts.GetUntracked(key).Equal(draft) {
+					a.composerDrafts.Set(key, mxrich.Draft{})
 				}
 				return
 			}
-			if cs.editing.Get() != nil || cs.text.Get() != draft {
+			if cs.editing.Get() != nil || !cs.draft.Get().Equal(draft) {
 				return
 			}
 			cs.clearDraftTranslation()
-			cs.text.Set("")
+			cs.clearDraft()
 			cs.dismissedPreview.Set("")
 			if cs.replyTo.Get() == gallery.Relation.ReplyTo {
 				cs.replyTo.Set(nil)

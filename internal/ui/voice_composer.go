@@ -45,7 +45,7 @@ func voiceBarLayout(w float32) (count int, step float32) {
 // message: the composer holds nothing to send or edit, no call holds the
 // microphone, and the device can record.
 func (a *App) composerOffersVoice(cs *composerState) bool {
-	if cs.editing.Get() != nil || strings.TrimSpace(cs.text.Get()) != "" {
+	if cs.editing.Get() != nil || !cs.draft.Get().IsBlank() {
 		return false
 	}
 	if a.activeCall != nil && a.activeCall.Get().Active() {

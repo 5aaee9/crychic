@@ -117,7 +117,7 @@ func TestSendLaterSchedulesDraft(t *testing.T) {
 	}
 	app.Clock.SetWallTime(jumpDateWallTime)
 	reply := &state.ReplyRef{EventID: "$m", Sender: "@alice:example.org"}
-	a.composer.text.Set("see you")
+	a.composer.setText("see you")
 	a.composer.replyTo.Set(reply)
 	app.Advance(0)
 
@@ -127,12 +127,12 @@ func TestSendLaterSchedulesDraft(t *testing.T) {
 	}
 
 	support = delayed.Support{API: delayed.Stable, MaxDelay: 7 * 24 * time.Hour, MaxScheduled: 10}
-	a.composer.text.Set("see you ")
+	a.composer.setText("see you ")
 	// The capabilities arrive with a store change.
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	app.Advance(0)
 	if !a.canSendLater(a.composer) {
-		t.Fatalf("cannot send later: text %q room %q", a.composer.text.Get(), a.selectedRoom.Get())
+		t.Fatalf("cannot send later: text %q room %q", a.composer.markdown(), a.selectedRoom.Get())
 	}
 	app.RightClick("label:Send message")
 	app.Advance(0)
@@ -152,7 +152,7 @@ func TestSendLaterSchedulesDraft(t *testing.T) {
 	waitUntil(t, app, "error", func() bool {
 		return app.Exists("text:Could not schedule the message: You have scheduled as many messages as your homeserver allows")
 	})
-	if a.composer.text.Get() != "see you " || a.composer.replyTo.Get() != reply {
+	if a.composer.markdown() != "see you " || a.composer.replyTo.Get() != reply {
 		t.Fatal("a failed schedule changed the draft")
 	}
 
@@ -160,8 +160,8 @@ func TestSendLaterSchedulesDraft(t *testing.T) {
 	<-calls
 	results <- nil
 	waitUntil(t, app, "dialog closed", func() bool { return !a.hasModal("send-later") })
-	if a.composer.text.Get() != "" || a.composer.replyTo.Get() != nil {
-		t.Fatalf("draft = %q reply %v after scheduling, want both cleared", a.composer.text.Get(), a.composer.replyTo.Get())
+	if a.composer.markdown() != "" || a.composer.replyTo.Get() != nil {
+		t.Fatalf("draft = %q reply %v after scheduling, want both cleared", a.composer.markdown(), a.composer.replyTo.Get())
 	}
 }
 
@@ -171,7 +171,7 @@ func TestSendLaterCentersCalendar(t *testing.T) {
 		return matrix.ServerCapabilities{Loaded: true, DelayedEvents: delayed.Support{API: delayed.Stable}}
 	}
 	app.Clock.SetWallTime(jumpDateWallTime)
-	a.composer.text.Set("later")
+	a.composer.setText("later")
 	app.Advance(0)
 	a.openSendLater(a.composer)
 	app.Settle()
@@ -201,7 +201,7 @@ func TestCanSendLater(t *testing.T) {
 		{"hello", true, false},
 	}
 	for _, tt := range tests {
-		a.composer.text.Set(tt.text)
+		a.composer.setText(tt.text)
 		if tt.editing {
 			a.composer.editing.Set(&state.EditRef{EventID: "$e", OrigBody: "x"})
 		} else {

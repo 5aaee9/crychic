@@ -113,7 +113,7 @@ func settleTranslation(t *testing.T, ui *nsgotest.App, selector string) {
 
 func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
 	app, ui, translator, message := newTranslationTestApp(t)
-	app.composer.text.Set("unsent draft")
+	app.composer.setText("unsent draft")
 	ui.RightClick("text:Hello world")
 	ui.Settle()
 	ui.Find("text:Translate")
@@ -202,7 +202,7 @@ func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
 		t.Fatalf("re-showing hidden translation triggered unexpected request: %+v", call)
 	default:
 	}
-	if message.Body != "Hello world" || app.composer.text.Get() != "unsent draft" {
+	if message.Body != "Hello world" || app.composer.markdown() != "unsent draft" {
 		t.Fatal("translation changed the original message or draft")
 	}
 

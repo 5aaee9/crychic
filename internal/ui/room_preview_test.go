@@ -51,7 +51,7 @@ func TestRoomPreviewTimeline(t *testing.T) {
 		}
 		return nil, errors.New("unexpected cursor")
 	}
-	a.composer.text.Set("unsent")
+	a.composer.setText("unsent")
 	a.openUnjoinedRoom(a.rootCx, state.SpaceChildRoom{ID: previewID, Name: "Lobby", WorldReadable: true, WorldReadableKnown: true})
 	waitUntil(t, app, "older page in chat", func() bool { return app.Exists("id:chat-timeline-scroll >> text:older page") })
 	app.Find("id:chat-timeline-scroll >> text:newest page")
@@ -70,8 +70,8 @@ func TestRoomPreviewTimeline(t *testing.T) {
 	}
 	a.selectRoom("!r1:example.org")
 	app.Advance(0)
-	if calls.Load() != 3 || a.composer.text.Get() != "unsent" {
-		t.Fatalf("requests=%d, draft=%q", calls.Load(), a.composer.text.Get())
+	if calls.Load() != 3 || a.composer.markdown() != "unsent" {
+		t.Fatalf("requests=%d, draft=%q", calls.Load(), a.composer.markdown())
 	}
 	a.store.WithRLock(func(st *state.Store) {
 		_, read := st.ReadPositions[previewID]

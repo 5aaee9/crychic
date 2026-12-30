@@ -17,7 +17,7 @@ func TestSendBlockedRoomReplacesComposerWithBanner(t *testing.T) {
 	const rid = id.RoomID("!r1:example.org")
 	allowed := false
 	a.canSendInRoomFn = func(id.RoomID) bool { return allowed }
-	a.composer.text.Set("draft kept")
+	a.composer.setText("draft kept")
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	app.Settle()
 
@@ -61,7 +61,7 @@ func TestSendBlockedRoomReplacesComposerWithBanner(t *testing.T) {
 	if !a.composerCanSend(a.composer) {
 		t.Fatal("composer should send the kept draft once allowed")
 	}
-	if got := a.composer.text.Get(); got != "draft kept" {
+	if got := a.composer.markdown(); got != "draft kept" {
 		t.Fatalf("draft = %q, want it kept", got)
 	}
 	if !a.canEditMessage(own) {

@@ -23,11 +23,11 @@ func TestComposerCommandWarningKeepsDraft(t *testing.T) {
 	t.Cleanup(func() { a.matrix = nil })
 	warning := func() bool { return len(app.QueryMounted("id:composer-command-warning")) != 0 }
 
-	a.composer.text.Set("/foobar baz")
+	a.composer.setText("/foobar baz")
 	app.Settle()
 	app.Press("label:Send message")
 	app.Settle()
-	if a.composer.text.Get() != "/foobar baz" || !warning() || len(rec.calls) != 0 {
+	if a.composer.markdown() != "/foobar baz" || !warning() || len(rec.calls) != 0 {
 		t.Fatal("unknown command cleared the draft or sent it")
 	}
 	app.Press("label:Send message")
@@ -35,37 +35,37 @@ func TestComposerCommandWarningKeepsDraft(t *testing.T) {
 		t.Fatalf("second send: %+v", call)
 	}
 	app.Settle()
-	if a.composer.text.Get() != "" || warning() {
+	if a.composer.markdown() != "" || warning() {
 		t.Fatal("sent draft not cleared")
 	}
 
-	a.composer.text.Set("/ban")
+	a.composer.setText("/ban")
 	app.Settle()
 	app.Press("label:Send message")
 	app.Press("label:Send message")
 	app.Settle()
-	if a.composer.text.Get() != "/ban" || !warning() || len(rec.calls) != 0 {
+	if a.composer.markdown() != "/ban" || !warning() || len(rec.calls) != 0 {
 		t.Fatal("usage error sent on second press")
 	}
-	a.composer.text.Set("/ban @x:example.org")
+	a.composer.setText("/ban @x:example.org")
 	app.Settle()
 	if warning() {
 		t.Fatal("warning outlived the edit")
 	}
 
-	a.composer.text.Set("/upgraderoom extra")
+	a.composer.setText("/upgraderoom extra")
 	app.Settle()
 	app.Press("label:Send message")
 	app.Settle()
-	if a.composer.text.Get() != "/upgraderoom extra" || !warning() || len(rec.calls) != 0 {
+	if a.composer.markdown() != "/upgraderoom extra" || !warning() || len(rec.calls) != 0 {
 		t.Fatal("upgraderoom usage error cleared draft or sent message")
 	}
 
-	a.composer.text.Set("/myroomavatar https://example.org/not-mxc.png")
+	a.composer.setText("/myroomavatar https://example.org/not-mxc.png")
 	app.Settle()
 	app.Press("label:Send message")
 	app.Settle()
-	if a.composer.text.Get() != "/myroomavatar https://example.org/not-mxc.png" || !warning() || len(rec.calls) != 0 {
+	if a.composer.markdown() != "/myroomavatar https://example.org/not-mxc.png" || !warning() || len(rec.calls) != 0 {
 		t.Fatal("myroomavatar usage error cleared draft or sent message")
 	}
 }

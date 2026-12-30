@@ -90,7 +90,7 @@ func TestScheduledListManagesMessages(t *testing.T) {
 	app.Find("text:1 scheduled message")
 
 	// Editing never overwrites a draft.
-	a.composer.text.Set("half typed")
+	a.composer.setText("half typed")
 	app.Advance(0)
 	app.Press("label:Edit")
 	app.Advance(0)
@@ -105,7 +105,7 @@ func TestScheduledListManagesMessages(t *testing.T) {
 
 	// A failed message goes back to the composer, reply and all, and the
 	// list closes with its last message.
-	a.composer.text.Set("")
+	a.composer.setText("")
 	app.Advance(0)
 	app.Press("label:Edit")
 	if c := <-calls; c != (scheduledActionCall{scheduledDismiss, room, "d2"}) {
@@ -113,7 +113,7 @@ func TestScheduledListManagesMessages(t *testing.T) {
 	}
 	results <- nil
 	forget("d2")
-	waitUntil(t, app, "draft restored", func() bool { return a.composer.text.Get() == "oops" })
+	waitUntil(t, app, "draft restored", func() bool { return a.composer.markdown() == "oops" })
 	if r := a.composer.replyTo.Get(); r == nil || r.EventID != "$m" {
 		t.Fatalf("reply after edit = %+v, want $m", r)
 	}
@@ -141,8 +141,8 @@ func TestScheduledEditKeepsMessageWhenCancelFails(t *testing.T) {
 	waitUntil(t, app, "error toast", func() bool {
 		return a.toastText.GetUntracked() != ""
 	})
-	if a.composer.text.Get() != "" {
-		t.Fatalf("draft = %q after a failed cancel, want it left empty", a.composer.text.Get())
+	if a.composer.markdown() != "" {
+		t.Fatalf("draft = %q after a failed cancel, want it left empty", a.composer.markdown())
 	}
 	if !a.hasModal("scheduled-list") {
 		t.Fatal("list closed after a failed cancel")

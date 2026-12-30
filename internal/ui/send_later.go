@@ -51,12 +51,13 @@ func (a *App) canSendLater(cs *composerState) bool {
 	if rid == "" || cs.editing.Get() != nil || !a.serverCapabilities().DelayedEvents.Available() {
 		return false
 	}
-	text := strings.TrimSpace(cs.text.Get())
-	if text == "" {
+	draft := cs.draft.Get()
+	if draft.IsBlank() {
 		return false
 	}
-	if !strings.HasPrefix(text, "//") {
-		if _, _, isCmd := matrix.ParseSlashCommand(text); isCmd {
+	raw := strings.TrimSpace(draft.RawText())
+	if !strings.HasPrefix(raw, "//") {
+		if _, _, isCmd := matrix.ParseSlashCommand(raw); isCmd {
 			return false
 		}
 	}
@@ -76,7 +77,7 @@ func (a *App) openSendLater(cs *composerState) {
 // click or a long press, offers sending as plain text or sending later.
 func (a *App) sendButtonMenu(cx *core.Scope, cs *composerState, canSend func() bool, sendCurrent func(formatted bool), button core.Node) core.Node {
 	canPlain := func() bool {
-		return canSend() && strings.TrimSpace(cs.text.Get()) != ""
+		return canSend() && !cs.draft.Get().IsBlank()
 	}
 	open := core.NewSignal(cx, false)
 	menu := a.adwContextMenu(
@@ -277,19 +278,14 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 					return nil, nil
 				}
 				cs := req.cs
-				rawText := cs.text.Get()
-				text := strings.TrimSpace(rawText)
-				draft := mxrich.MarkdownDraft(text)
-				if doc := cs.editor.RichDocFor(rawText); doc != nil {
-					draft = mxrich.RichDraft(doc)
-				}
+				draft := cs.draft.Get().Trimmed()
 				if draft.IsBlank() {
 					ctl.Dismiss()
 					return nil, nil
 				}
 				reply := cs.replyTo.Get()
 				rel := cs.relation(reply)
-				previews := cs.linkPreviews(rawText)
+				previews := cs.linkPreviews(draft)
 				svc := a.matrix
 				return func(ctx context.Context) error {
 						return a.scheduleText(ctx, svc, req.room, draft, rel, previews, at)
@@ -298,9 +294,9 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 							return
 						}
 						// The draft went out; anything typed meanwhile stays.
-						if a.selectedRoom.Get() == req.room && strings.TrimSpace(cs.text.Get()) == text {
+						if a.selectedRoom.Get() == req.room && cs.draft.Get().Trimmed().Equal(draft) {
 							cs.clearDraftTranslation()
-							cs.text.Set("")
+							cs.clearDraft()
 							cs.dismissedPreview.Set("")
 							if cs.replyTo.Get() == reply {
 								cs.replyTo.Set(nil)

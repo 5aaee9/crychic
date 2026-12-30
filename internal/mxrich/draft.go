@@ -32,6 +32,22 @@ func (d Draft) IsRich() bool {
 	return d.Doc != nil
 }
 
+// IsEmpty reports whether d has zero content (empty string or a single empty
+// paragraph), distinguishing whitespace-only drafts from completely empty ones.
+func (d Draft) IsEmpty() bool {
+	if d.Doc != nil {
+		if d.Doc.ChildCount() == 0 {
+			return true
+		}
+		if d.Doc.ChildCount() == 1 {
+			first := d.Doc.FirstChild()
+			return first.Type != nil && first.Type.Name == "paragraph" && first.ChildCount() == 0
+		}
+		return false
+	}
+	return d.Markdown == ""
+}
+
 // IsBlank reports whether d contains no visible text or leaf nodes.
 func (d Draft) IsBlank() bool {
 	if d.Doc != nil {
@@ -236,4 +252,64 @@ func splitReplacingEmoteToken(s *richeditor.Schema, textNode *richeditor.Node, t
 		out = append(out, s.Text(txt[pos:], textNode.Marks...))
 	}
 	return out
+}
+
+// CloneToSchema returns doc unchanged in O(1) when it already belongs to s;
+// otherwise it recursively rebinds doc's nodes and marks by name onto s
+// without serializing through Markdown or HTML.
+func CloneToSchema(s *richeditor.Schema, doc *richeditor.Node) *richeditor.Node {
+	if s == nil || doc == nil {
+		return nil
+	}
+	if doc.Type != nil && doc.Type.Schema == s {
+		return doc
+	}
+	rebindMarks := func(marks []*richeditor.Mark) []*richeditor.Mark {
+		if len(marks) == 0 {
+			return nil
+		}
+		out := make([]*richeditor.Mark, 0, len(marks))
+		for _, m := range marks {
+			if m == nil || m.Type == nil {
+				continue
+			}
+			mt := s.Marks[m.Type.Name]
+			if mt == nil {
+				continue
+			}
+			out = mt.Create(m.Attrs).AddToSet(out)
+		}
+		return out
+	}
+	var clone func(n *richeditor.Node) *richeditor.Node
+	clone = func(n *richeditor.Node) *richeditor.Node {
+		if n == nil || n.Type == nil {
+			return nil
+		}
+		marks := rebindMarks(n.Marks)
+		if n.IsText() {
+			return s.Text(n.Text, marks...)
+		}
+		nt := s.Nodes[n.Type.Name]
+		if nt == nil {
+			return nil
+		}
+		var kids []*richeditor.Node
+		if n.ChildCount() > 0 {
+			kids = make([]*richeditor.Node, 0, n.ChildCount())
+			for i := range n.ChildCount() {
+				if c := clone(n.Child(i)); c != nil {
+					kids = append(kids, c)
+				}
+			}
+		}
+		frag := richeditor.FragmentFrom(kids...)
+		if nt.ValidContent(frag) {
+			if rebuilt := nt.Create(n.Attrs, frag, marks); rebuilt != nil {
+				return rebuilt
+			}
+		}
+		return nt.CreateAndFill(n.Attrs, frag, marks)
+	}
+	return clone(doc)
 }

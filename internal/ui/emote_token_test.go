@@ -49,13 +49,13 @@ func TestComposerPickerInsertsUniqueEmoteToken(t *testing.T) {
 	a, app, _ := emoteChoiceTestApp(t, packs)
 	opts := a.composerPickerOptions(nil, a.composer, nil, false)
 	opts.OnSelectCustom(packs[2], packs[2].Emojis[0])
-	if got := a.composer.text.Get(); got != " :wave/dogs: " {
+	if got := a.composer.markdown(); got != " :wave/dogs: " {
 		t.Fatalf("draft after picking the dog = %q", got)
 	}
 	// A recent item carries only its pack's room.
 	opts.OnSelectCustom(state.CustomEmojiPack{Name: "Cats", RoomID: "!one:example.org"}, packs[0].Emojis[0])
 	club := matrix.NewEmoteIndex(packs).TokenFor(packs[0], packs[0].Emojis[0])
-	if got, want := a.composer.text.Get(), " :wave/dogs: :"+club+": "; got != want {
+	if got, want := a.composer.markdown(), " :wave/dogs: :"+club+": "; got != want {
 		t.Fatalf("draft after picking a recent cat = %q, want %q", got, want)
 	}
 	app.Advance(0)

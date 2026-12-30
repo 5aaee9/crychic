@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/mxrich"
 )
 
 // A composer target's draft is kept here while its composer shows another
@@ -15,14 +17,18 @@ import (
 // account keeps its own drafts until it signs out.
 
 // composerDraft returns the saved draft of target in the active account.
-func (a *App) composerDraft(target composerTarget) string {
+func (a *App) composerDraft(target composerTarget) mxrich.Draft {
 	return a.composerDrafts.GetUntracked(a.accountTargetOf(target))
 }
 
-// saveComposerDraft keeps text as target's draft in the active account; an
-// empty text drops it.
-func (a *App) saveComposerDraft(target composerTarget, text string) {
-	a.composerDrafts.Set(a.accountTargetOf(target), text)
+// saveComposerDraft keeps draft as target's draft in the active account; an
+// empty draft drops it.
+func (a *App) saveComposerDraft(target composerTarget, draft mxrich.Draft) {
+	if draft.IsEmpty() {
+		a.composerDrafts.Set(a.accountTargetOf(target), mxrich.Draft{})
+		return
+	}
+	a.composerDrafts.Set(a.accountTargetOf(target), draft)
 }
 
 // dropRoomDrafts drops the drafts of a room's timeline and threads.
@@ -49,7 +55,11 @@ func (a *App) roomListDraft(roomID id.RoomID) string {
 	if a.activeAccountID != nil {
 		accountID = a.activeAccountID.Get()
 	}
-	draft := clipUTF8(a.composerDrafts.Get(accountTarget{accountID: accountID, composerTarget: composerTarget{Room: roomID}}), roomListDraftMaxBytes)
+	saved := a.composerDrafts.Get(accountTarget{accountID: accountID, composerTarget: composerTarget{Room: roomID}})
+	if saved.IsBlank() {
+		return ""
+	}
+	draft := clipUTF8(saved.MarkdownText(), roomListDraftMaxBytes)
 	if strings.TrimSpace(draft) == "" {
 		return ""
 	}

@@ -47,13 +47,13 @@ func (a *App) composerCanSend(cs *composerState) bool {
 		return false
 	}
 	if edit := cs.editing.Get(); edit != nil {
-		return edit.IsMediaCaption || strings.TrimSpace(cs.text.Get()) != ""
+		return edit.IsMediaCaption || !cs.draft.Get().IsBlank()
 	}
 	total, active, failed := a.roomUploadReadiness(target)
 	if active > 0 || failed > 0 {
 		return false
 	}
-	return total > 0 || strings.TrimSpace(cs.text.Get()) != ""
+	return total > 0 || !cs.draft.Get().IsBlank()
 }
 
 // sendComposer sends cs's draft to the selected room, or applies its edit;
@@ -61,17 +61,13 @@ func (a *App) composerCanSend(cs *composerState) bool {
 func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, onSent func(id.RoomID)) {
 	target := a.composerTargetOf(cs)
 	rid := target.Room
-	rawText := cs.text.Get()
-	text := strings.TrimSpace(rawText)
-	draft := mxrich.MarkdownDraft(text)
-	if doc := cs.editor.RichDocFor(rawText); doc != nil {
-		draft = mxrich.RichDraft(doc)
-	}
+	draft := cs.draft.Get().Trimmed()
+	rawText := strings.TrimSpace(draft.RawText())
 	mode := a.galleryMode(target)
 	if rid == "" || !a.canComposeIn(rid) || mode == gallerySending {
 		return
 	}
-	if a.stopAtEmoteChoice(cs, rid, draft, text, formatted, onSent) {
+	if a.stopAtEmoteChoice(cs, rid, draft, formatted, onSent) {
 		return
 	}
 	if edit := cs.editing.Get(); edit != nil {
@@ -79,11 +75,16 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 			return
 		}
 		isMediaCaption := edit.IsMediaCaption
-		previews := cs.takeLinkPreviews(rawText)
+		previews := cs.takeLinkPreviews(draft)
+		origDraft := cs.editOrigDraft
 		cs.editing.Set(nil)
+		cs.editOrigDraft = mxrich.Draft{}
 		cs.clearDraftTranslation()
-		cs.text.Set("")
-		if text == strings.TrimSpace(edit.OrigBody) {
+		cs.clearDraft()
+		if !origDraft.IsEmpty() && draft.Equal(origDraft) {
+			return
+		}
+		if origDraft.IsEmpty() && strings.TrimSpace(draft.MarkdownText()) == strings.TrimSpace(edit.OrigBody) {
 			return
 		}
 		targetID := edit.EventID
@@ -137,24 +138,24 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	if mode == gallerySelected && total >= 2 {
 		gallery := matrix.Gallery{
 			Items: uploads, Caption: draft, Formatted: formatted,
-			Relation: rel, Previews: cs.linkPreviews(rawText),
+			Relation: rel, Previews: cs.linkPreviews(draft),
 		}
 		a.sendComposerGallery(cx, cs, target, sender, gallery, onSent)
 		return
 	}
 	var cmd *matrix.PreparedCommand
-	if total == 0 && !strings.HasPrefix(text, "//") && !cs.commandWarning.Get().sendsAsText(text) {
+	if total == 0 && !strings.HasPrefix(rawText, "//") && !cs.commandWarning.Get().sendsAsText(rawText) {
 		var err error
-		if cmd, err = a.matrix.PrepareSlashCommand(rid, text, rel); err != nil {
-			cs.commandWarning.Set(&commandWarning{text: text, err: err})
+		if cmd, err = a.matrix.PrepareSlashCommand(rid, rawText, rel); err != nil {
+			cs.commandWarning.Set(&commandWarning{text: rawText, err: err})
 			return
 		}
 	}
 	cs.commandWarning.Set(nil)
 	a.consumeUploads(target, uploads)
-	previews := cs.takeLinkPreviews(rawText)
+	previews := cs.takeLinkPreviews(draft)
 	cs.clearDraftTranslation()
-	cs.text.Set("")
+	cs.clearDraft()
 	cs.replyTo.Set(nil)
 	a.recordComposerSend(rid, !draft.IsBlank(), len(uploads), formatted)
 	svc := a.matrix
@@ -163,7 +164,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		ctx := context.Background()
 		switch len(uploads) {
 		case 0:
-			if strings.HasPrefix(text, "//") {
+			if strings.HasPrefix(rawText, "//") {
 				draft = draft.StripSlashEscape()
 			} else if cmd != nil {
 				a.runPreparedCommand(cx, rid, cmd)
@@ -265,8 +266,9 @@ func (a *App) recordComposerSend(rid id.RoomID, hasText bool, count int, formatt
 // stopAtEmoteChoice holds a formatted draft back when one of its :shortcode:
 // tokens names images from several packs, and asks which one to send:
 // Matrix 1.19 asks clients not to pick one on their own.
-func (a *App) stopAtEmoteChoice(cs *composerState, rid id.RoomID, draft mxrich.Draft, text string, formatted bool, onSent func(id.RoomID)) bool {
-	if !formatted || !strings.Contains(draft.RawText(), ":") || !draftRendersEmotes(text) {
+func (a *App) stopAtEmoteChoice(cs *composerState, rid id.RoomID, draft mxrich.Draft, formatted bool, onSent func(id.RoomID)) bool {
+	raw := strings.TrimSpace(draft.RawText())
+	if !formatted || !strings.Contains(raw, ":") || !draftRendersEmotes(raw) {
 		cs.emoteChoice.Set(nil)
 		return false
 	}
@@ -275,7 +277,7 @@ func (a *App) stopAtEmoteChoice(cs *composerState, rid id.RoomID, draft mxrich.D
 		cs.emoteChoice.Set(nil)
 		return false
 	}
-	cs.emoteChoice.Set(&emoteChoice{text: text, formatted: formatted, onSent: onSent, choice: choices[0]})
+	cs.emoteChoice.Set(&emoteChoice{draft: draft, formatted: formatted, onSent: onSent, choice: choices[0]})
 	return true
 }
 
@@ -286,8 +288,8 @@ func draftRendersEmotes(text string) bool {
 	return !isCommand || name == "me" || name == "notice"
 }
 
-// chooseEmote puts cand's own token in place of the ambiguous one in cs's
-// draft and carries on with the send the choice held back.
+// chooseEmote puts cand's own token or customEmote atom in place of the
+// ambiguous one in cs's draft and carries on with the send the choice held back.
 func (a *App) chooseEmote(cx *core.Scope, cs *composerState, cand matrix.EmoteCandidate) {
 	pending := cs.emoteChoice.Get()
 	if pending == nil {
@@ -296,7 +298,7 @@ func (a *App) chooseEmote(cx *core.Scope, cs *composerState, cand matrix.EmoteCa
 	rid := a.composerTargetOf(cs).Room
 	index := matrix.NewEmoteIndex(a.customEmojiPacks(rid))
 	cs.emoteChoice.Set(nil)
-	cs.text.Set(index.ReplaceEmoteCandidate(cs.text.Get(), pending.choice.Token, cand))
+	cs.setDraft(index.ReplaceEmoteCandidateInDraft(cs.draft.Get(), pending.choice.Token, cand))
 	a.sendComposer(cx, cs, pending.formatted, pending.onSent)
 }
 

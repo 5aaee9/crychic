@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 
 	"crychic/internal/theme"
@@ -160,14 +161,15 @@ func (a *App) applyIncomingShare(cx *core.Scope, to id.RoomID, req *incomingShar
 	}
 	a.selectRoom(to)
 	if req.Text != "" && a.composer != nil {
-		cur := a.composer.text.GetUntracked()
+		cur := a.composer.markdownUntracked()
 		next := req.Text
 		if strings.TrimSpace(cur) != "" {
 			next = strings.TrimRight(cur, "\n") + "\n" + req.Text
 		}
 		a.composer.clearDraftTranslation()
-		a.composer.text.Set(next)
-		a.saveComposerDraft(composerTarget{Room: to}, next)
+		nextDraft := mxrich.MarkdownDraft(next)
+		a.composer.setDraft(nextDraft)
+		a.saveComposerDraft(composerTarget{Room: to}, nextDraft)
 	}
 	if len(req.Files) > 0 {
 		a.enqueueUploads(composerTarget{Room: to}, req.Files)

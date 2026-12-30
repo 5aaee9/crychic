@@ -161,16 +161,16 @@ func (a *App) composerPickerOptions(cx *core.Scope, cs *composerState, done func
 				cs.editor.DeleteBackward()
 				return
 			}
-			cur := cs.text.Get()
+			cur := cs.markdown()
 			if next := deleteLastDraftToken(cur); next != cur {
-				cs.text.Set(next)
+				cs.setText(next)
 			}
 		},
 		OnSelect: func(emoji string) {
 			if cs.editor != nil && cs.editor.Session() != nil {
 				cs.editor.InsertText(emoji)
 			} else {
-				cs.text.Set(cs.text.Get() + emoji)
+				cs.setText(cs.markdown() + emoji)
 			}
 			finish()
 		},
@@ -183,7 +183,7 @@ func (a *App) composerPickerOptions(cx *core.Scope, cs *composerState, done func
 				finish()
 				return
 			}
-			cs.text.Set(appendComposerCustomEmoji(cs.text.Get(), token))
+			cs.setText(appendComposerCustomEmoji(cs.markdown(), token))
 			finish()
 		},
 		OnSelectSticker: func(pack state.CustomEmojiPack, em state.CustomEmoji) {

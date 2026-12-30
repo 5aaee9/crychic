@@ -667,7 +667,7 @@ func (a *App) convertVoiceToText(cx *core.Scope, cs *composerState) {
 	}
 	applyText := func(text string) {
 		cs.discardVoice()
-		cs.text.Set(text)
+		cs.setText(text)
 		cs.focusEditor()
 	}
 

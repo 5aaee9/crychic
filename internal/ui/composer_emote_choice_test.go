@@ -22,7 +22,7 @@ func TestComposerAsksWhichImageAnAmbiguousShortcodeMeans(t *testing.T) {
 		app.Type(composerEditorSel, "hi :wave: and :bark: again :wave:")
 		app.Key("enter")
 		spy.assertNone(t, app)
-		if got := a.composer.text.Get(); got != "hi :wave: and :bark: again :wave:" {
+		if got := a.composer.markdown(); got != "hi :wave: and :bark: again :wave:" {
 			t.Fatalf("draft changed while waiting for a choice: %q", got)
 		}
 		app.Find("id:composer-emote-choice")
@@ -44,7 +44,7 @@ func TestComposerAsksWhichImageAnAmbiguousShortcodeMeans(t *testing.T) {
 		if !strings.HasPrefix(corner, "wave/cats~") {
 			t.Fatalf("token for the second Cats pack = %q", corner)
 		}
-		if got, want := a.composer.text.Get(), "hi :"+corner+": and :bark: again :"+corner+":"; got != want {
+		if got, want := a.composer.markdown(), "hi :"+corner+": and :bark: again :"+corner+":"; got != want {
 			t.Fatalf("draft after first choice = %q, want %q", got, want)
 		}
 		app.Find("text:Choose the image to send for :bark:")
@@ -54,8 +54,8 @@ func TestComposerAsksWhichImageAnAmbiguousShortcodeMeans(t *testing.T) {
 		if want := "hi :" + corner + ": and :bark/birds: again :" + corner + ":"; got.text != want || !got.formatted {
 			t.Fatalf("sent %+v, want formatted %q", got, want)
 		}
-		if a.composer.text.Get() != "" || a.composer.emoteChoice.Get() != nil {
-			t.Fatalf("composer not cleared after send: %q, %+v", a.composer.text.Get(), a.composer.emoteChoice.Get())
+		if a.composer.markdown() != "" || a.composer.emoteChoice.Get() != nil {
+			t.Fatalf("composer not cleared after send: %q, %+v", a.composer.markdown(), a.composer.emoteChoice.Get())
 		}
 		if len(app.Query("id:composer-emote-choice")) != 0 {
 			t.Fatal("choice bar still shown after send")
@@ -73,14 +73,14 @@ func TestComposerEmoteChoiceGoesAwayWhenDraftChangesOrIsDismissed(t *testing.T) 
 		app.Find("id:composer-emote-choice")
 		app.Press("id:composer-emote-choice-dismiss")
 		app.Advance(0)
-		if len(app.Query("id:composer-emote-choice")) != 0 || a.composer.text.Get() != ":wave:" {
-			t.Fatalf("dismiss left bar=%d draft=%q", len(app.Query("id:composer-emote-choice")), a.composer.text.Get())
+		if len(app.Query("id:composer-emote-choice")) != 0 || a.composer.markdown() != ":wave:" {
+			t.Fatalf("dismiss left bar=%d draft=%q", len(app.Query("id:composer-emote-choice")), a.composer.markdown())
 		}
 
 		app.Key("enter")
 		spy.assertNone(t, app)
 		app.Find("id:composer-emote-choice")
-		a.composer.text.Set(":wave/dogs:")
+		a.composer.setText(":wave/dogs:")
 		app.Advance(0)
 		if len(app.Query("id:composer-emote-choice")) != 0 {
 			t.Fatal("choice bar outlived the draft it was for")
@@ -120,8 +120,8 @@ func TestComposerEmoteChoiceSendAsPlainTextAction(t *testing.T) {
 		if got.text != "**hi** :wave: and :bark:" || got.formatted {
 			t.Fatalf("plain action send = %+v, want unformatted plain text", got)
 		}
-		if a.composer.text.Get() != "" || a.composer.emoteChoice.Get() != nil {
-			t.Fatalf("composer not cleared after plain action: %q, %+v", a.composer.text.Get(), a.composer.emoteChoice.Get())
+		if a.composer.markdown() != "" || a.composer.emoteChoice.Get() != nil {
+			t.Fatalf("composer not cleared after plain action: %q, %+v", a.composer.markdown(), a.composer.emoteChoice.Get())
 		}
 		if len(app.Query("id:composer-emote-choice")) != 0 {
 			t.Fatal("choice bar still shown after plain action")
@@ -136,8 +136,8 @@ func TestComposerEmoteChoiceSendAsPlainTextAction(t *testing.T) {
 		if got.text != "**bold** :wave:" || got.formatted {
 			t.Fatalf("context menu plain send = %+v, want unformatted plain text", got)
 		}
-		if a.composer.text.Get() != "" {
-			t.Fatalf("composer not cleared after context menu plain send: %q", a.composer.text.Get())
+		if a.composer.markdown() != "" {
+			t.Fatalf("composer not cleared after context menu plain send: %q", a.composer.markdown())
 		}
 	})
 }
@@ -168,8 +168,8 @@ func TestComposerEmoteChoiceUnicodeEmojiCollision(t *testing.T) {
 		if got.text != "hi 👋" || !got.formatted {
 			t.Fatalf("emoji choice send = %+v, want formatted %q", got, "hi 👋")
 		}
-		if a.composer.text.Get() != "" || a.composer.emoteChoice.Get() != nil {
-			t.Fatalf("composer not cleared: %q, %+v", a.composer.text.Get(), a.composer.emoteChoice.Get())
+		if a.composer.markdown() != "" || a.composer.emoteChoice.Get() != nil {
+			t.Fatalf("composer not cleared: %q, %+v", a.composer.markdown(), a.composer.emoteChoice.Get())
 		}
 
 		// Choosing the custom pack qualifies the token and sends.
@@ -211,7 +211,7 @@ func TestComposerEmojiAutocomplete(t *testing.T) {
 		// Accepting the highlighted custom emote inserts its unique :token: and closes the popup.
 		app.Key("enter")
 		app.Advance(0)
-		if got := a.composer.text.Get(); got != ":wave/cats: " {
+		if got := a.composer.markdown(); got != ":wave/cats: " {
 			t.Fatalf("after accepting custom emote = %q, want %q", got, ":wave/cats: ")
 		}
 		if len(app.Query("id:composer-suggest-popup")) != 0 {
@@ -224,7 +224,7 @@ func TestComposerEmojiAutocomplete(t *testing.T) {
 		app.Find("id:composer-suggest-popup >> text::smile:")
 		app.Key("enter")
 		app.Advance(0)
-		if got := a.composer.text.Get(); got != ":wave/cats: 😄 " {
+		if got := a.composer.markdown(); got != ":wave/cats: 😄 " {
 			t.Fatalf("after accepting unicode emoji = %q, want %q", got, ":wave/cats: 😄 ")
 		}
 

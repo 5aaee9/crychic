@@ -669,7 +669,7 @@ func TestLeaveOpenRoom(t *testing.T) {
 		a.selectRoom(lobby)
 		app.Advance(0)
 		app.Focus(composerEditorSel)
-		a.composer.text.Set("draft")
+		a.composer.setText("draft")
 		a.composer.replyTo.Set(&state.ReplyRef{EventID: "$m"})
 		app.Advance(0)
 
@@ -686,7 +686,7 @@ func TestLeaveOpenRoom(t *testing.T) {
 		}
 		a.selectRoom(lobby)
 		app.Advance(0)
-		if got := a.composer.text.Get(); got != "draft" {
+		if got := a.composer.markdown(); got != "draft" {
 			t.Fatalf("draft = %q after reopening, want kept", got)
 		}
 	})

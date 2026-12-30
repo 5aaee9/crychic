@@ -24,6 +24,7 @@ import (
 	"crychic/internal/config/configtest"
 	"crychic/internal/custody"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/secretstore"
 	"crychic/internal/secretstore/secretstoretest"
 	"crychic/internal/state"
@@ -169,15 +170,15 @@ func TestMultiAccountScheduledEditDoesNotRestoreIntoNewAccount(t *testing.T) {
 		return nil
 	}
 	busy := core.NewSignal[id.DelayID](a.rootCx, "")
-	a.runScheduledAction(a.rootCx, scheduledCancel, "!room:example.org", "delay", busy, func() { a.composer.text.Set("Alice's scheduled message") })
+	a.runScheduledAction(a.rootCx, scheduledCancel, "!room:example.org", "delay", busy, func() { a.composer.setText("Alice's scheduled message") })
 	switched := a.switchAccount(bob.ID)
-	a.composer.text.Set("Bob's draft")
+	a.composer.setText("Bob's draft")
 	close(release)
 	if !switched {
 		t.Fatal("switch failed")
 	}
 	waitUntil(t, drv, "scheduled cancel", func() bool { return busy.GetUntracked() == "" })
-	if got := a.composer.text.GetUntracked(); got != "Bob's draft" {
+	if got := a.composer.markdownUntracked(); got != "Bob's draft" {
 		t.Fatalf("draft overwritten: %q", got)
 	}
 }
@@ -192,21 +193,21 @@ func TestMultiAccountGalleryCompletesInOriginalWorkspace(t *testing.T) {
 	addReadyFile(a, target, "second")
 	rec := &composerRecorder{calls: make(chan composerSendCall, 1), results: make(chan error, 1)}
 	a.composerSendHook = rec
-	a.composer.text.Set("caption")
+	a.composer.setText("caption")
 	a.setGalleryMode(target, gallerySelected)
 	a.sendComposer(a.rootCx, a.composer, true, func(id.RoomID) { t.Error("inactive account took focus") })
 	rec.next(t)
 	if !a.switchAccount(bob.ID) {
 		t.Fatal("switch to Bob failed")
 	}
-	a.saveComposerDraft(composerTarget{Room: target.Room}, "caption")
+	a.saveComposerDraft(composerTarget{Room: target.Room}, mxrich.MarkdownDraft("caption"))
 	a.setGalleryMode(target, gallerySelected)
 	rec.results <- nil
 	waitUntil(t, drv, "gallery completion", func() bool { return a.galleryModes.Get(accountTarget{alice.ID, target}) == galleryOff })
-	if a.composerDraft(composerTarget{Room: target.Room}) != "caption" || a.galleryMode(target) != gallerySelected {
+	if a.composerDraft(composerTarget{Room: target.Room}).MarkdownText() != "caption" || a.galleryMode(target) != gallerySelected {
 		t.Fatal("Alice's send changed Bob's draft or gallery")
 	}
-	if !a.switchAccount(alice.ID) || a.composer.text.GetUntracked() != "" {
+	if !a.switchAccount(alice.ID) || a.composer.markdownUntracked() != "" {
 		t.Fatal("sent caption restored as draft")
 	}
 }
@@ -216,23 +217,23 @@ func TestMultiAccountManagerSwitchPreservesDraft(t *testing.T) {
 	drv.Press("text:Alpha Room")
 	drv.Advance(roomOpenHoldMax)
 	drv.Settle()
-	a.composer.text.Set("alice draft")
+	a.composer.setText("alice draft")
 	if _, err := mgr.SwitchAccount(bob.ID); err != nil {
 		t.Fatal(err)
 	}
 	drv.Settle()
-	if a.store != bob.Store || a.composer.text.GetUntracked() != "" {
+	if a.store != bob.Store || a.composer.markdownUntracked() != "" {
 		t.Fatal("manager switch did not isolate Bob's workspace")
 	}
 	if !a.switchAccount(alice.ID) {
 		t.Fatal("switch back failed")
 	}
-	if got := a.composer.text.GetUntracked(); got != "alice draft" {
+	if got := a.composer.markdownUntracked(); got != "alice draft" {
 		t.Fatalf("restored draft: %q", got)
 	}
-	a.composer.text.Set("updated draft")
+	a.composer.setText("updated draft")
 	drv.Settle()
-	if got := a.composer.text.GetUntracked(); got != "updated draft" {
+	if got := a.composer.markdownUntracked(); got != "updated draft" {
 		t.Fatalf("queued activation replaced draft: %q", got)
 	}
 }
@@ -257,7 +258,7 @@ func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 	drv.Press("text:Alpha Room")
 	drv.Advance(roomOpenHoldMax)
 	drv.Settle()
-	a.composer.text.Set("draft for alice")
+	a.composer.setText("draft for alice")
 	a.setRoomSort(config.RoomSortName)
 	a.setPrivateReadReceipts(true)
 	drv.Settle()
@@ -283,7 +284,7 @@ func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 	if a.privateReadReceipts.Get() {
 		t.Fatal("Bob inherited Alice's PrivateReadReceipts")
 	}
-	if got := a.composer.text.Get(); got != "" {
+	if got := a.composer.markdown(); got != "" {
 		t.Fatalf("Bob inherited Alice's draft: %q", got)
 	}
 
@@ -291,7 +292,7 @@ func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 	drv.Press("text:Beta Room")
 	drv.Advance(roomOpenHoldMax)
 	drv.Settle()
-	a.composer.text.Set("draft for bob")
+	a.composer.setText("draft for bob")
 	drv.Settle()
 
 	// Switch back to Alice: Alpha Room, draft, sort, and privacy prefs restore cleanly.
@@ -306,7 +307,7 @@ func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 	if got := a.selectedRoom.Get(); got != "!alpha:example.org" {
 		t.Fatalf("selectedRoom = %q, want !alpha:example.org", got)
 	}
-	if got := a.composer.text.Get(); got != "draft for alice" {
+	if got := a.composer.markdown(); got != "draft for alice" {
 		t.Fatalf("Alice draft = %q, want %q", got, "draft for alice")
 	}
 	if a.roomSort.Get() != config.RoomSortName {
@@ -330,21 +331,21 @@ func TestMultiAccountThreadDraftStaysWithWorkspace(t *testing.T) {
 	target := composerTarget{Room: a.selectedRoom.GetUntracked(), Thread: "$m-Alpha Room"}
 	a.threadRoot.Set(target.Thread)
 	a.rightPane.Set("thread")
-	a.threadComposer.text.Set("unfinished reply")
+	a.threadComposer.setText("unfinished reply")
 	a.roomTranslateSession.Set(map[id.RoomID]bool{target.Room: true})
 	if !a.switchAccount(bob.ID) {
 		t.Fatal("switch to Bob failed")
 	}
 	drv.Settle()
-	if a.threadComposer.text.GetUntracked() != "" || a.composerDraft(target) != "" || a.roomTranslateSession.GetUntracked()[target.Room] || a.rightPane.GetUntracked() == "thread" {
+	if a.threadComposer.markdownUntracked() != "" || !a.composerDraft(target).IsEmpty() || a.roomTranslateSession.GetUntracked()[target.Room] || a.rightPane.GetUntracked() == "thread" {
 		t.Fatal("Bob inherited Alice's thread or translation state")
 	}
-	a.saveComposerDraft(target, "Bob's reply")
+	a.saveComposerDraft(target, mxrich.MarkdownDraft("Bob's reply"))
 	if !a.switchAccount(alice.ID) {
 		t.Fatal("switch to Alice failed")
 	}
 	drv.Settle()
-	if a.composerDraft(target) != "unfinished reply" || !a.roomTranslateSession.GetUntracked()[target.Room] {
+	if a.composerDraft(target).MarkdownText() != "unfinished reply" || !a.roomTranslateSession.GetUntracked()[target.Room] {
 		t.Fatal("Alice lost her unfinished thread reply or translation state")
 	}
 }
@@ -469,9 +470,9 @@ func TestMultiAccountLogoutRegistryFailureKeepsWorkspace(t *testing.T) {
 	drv.Press("text:Alpha Room")
 	drv.Advance(roomOpenHoldMax)
 	drv.Settle()
-	a.composer.text.Set("unfinished message")
+	a.composer.setText("unfinished message")
 	thread := composerTarget{Room: "!alpha:example.org", Thread: "$m-Alpha Room"}
-	a.saveComposerDraft(thread, "unfinished reply")
+	a.saveComposerDraft(thread, mxrich.MarkdownDraft("unfinished reply"))
 	if err := a.prefsStore.DB().Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -480,10 +481,10 @@ func TestMultiAccountLogoutRegistryFailureKeepsWorkspace(t *testing.T) {
 	if mgr.AccountCount() != 2 || mgr.ActiveSession() != alice || a.activeAccountKey() != alice.ID {
 		t.Fatal("failed logout changed the signed-in account")
 	}
-	if a.selectedRoom.Get() != thread.Room || a.composer.text.Get() != "unfinished message" {
+	if a.selectedRoom.Get() != thread.Room || a.composer.markdown() != "unfinished message" {
 		t.Error("failed logout changed Alice's room or open draft")
 	}
-	if got := a.composerDraft(thread); got != "unfinished reply" {
+	if got := a.composerDraft(thread).MarkdownText(); got != "unfinished reply" {
 		t.Errorf("saved thread draft after failed logout = %q", got)
 	}
 	if got := a.toastText.Get(); got == "" || got == "Logged out" {
@@ -546,7 +547,7 @@ func TestMultiAccountLogoutSwitchesToRemainingAndThenLogin(t *testing.T) {
 	})
 	drv.Find("text:Beta Room")
 
-	a.saveComposerDraft(composerTarget{Room: "!beta:example.org"}, "private draft")
+	a.saveComposerDraft(composerTarget{Room: "!beta:example.org"}, mxrich.MarkdownDraft("private draft"))
 	// Log out Bob (the last account) -> transitions to login view with fresh pending session.
 	drv.Press("id:account-switcher-trigger")
 	drv.Settle()

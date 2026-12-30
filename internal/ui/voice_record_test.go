@@ -173,7 +173,7 @@ func TestVoiceMessageTooShortIsDropped(t *testing.T) {
 func TestVoiceMicHidesWhileDrafting(t *testing.T) {
 	a, app, _, _, _ := startVoiceApp(t)
 	app.Find("id:composer-voice-record")
-	a.composer.text.Set("hello")
+	a.composer.setText("hello")
 	app.Settle()
 	if app.Exists("id:composer-voice-record") {
 		t.Fatal("the microphone shows over a draft")
@@ -886,7 +886,7 @@ func TestVoiceLiveTranscriptionConvertToText(t *testing.T) {
 	if spy.sentCount() != 0 {
 		t.Fatalf("convert to text sent %d voice messages, want 0", spy.sentCount())
 	}
-	if got := a.composer.text.GetUntracked(); got != "Send as text message." {
+	if got := a.composer.markdownUntracked(); got != "Send as text message." {
 		t.Fatalf("composer text = %q, want Send as text message.", got)
 	}
 }
@@ -913,7 +913,7 @@ func TestVoiceSendDuringConversionKeepsTextReply(t *testing.T) {
 	}
 	ready <- struct{}{}
 	app.WaitForGone("id:composer-voice", 5*time.Second)
-	if got := a.composer.text.GetUntracked(); got != tr.finText || spy.sentCount() != 0 {
+	if got := a.composer.markdownUntracked(); got != tr.finText || spy.sentCount() != 0 {
 		t.Fatalf("composer text = %q, sent %d voice messages; want %q and no send", got, spy.sentCount(), tr.finText)
 	}
 }

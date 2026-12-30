@@ -78,7 +78,7 @@ func TestComposerDraftTranslationMenuProtectRestoreAndSend(t *testing.T) {
 	app, ui, translator, rec := newDraftTranslationTestApp(t, room, config.TranslationPrefs{Enabled: true})
 
 	draft := "请告诉 @alice:example.org 查看 `fmt.Println()` 和 :party_cat:"
-	app.composer.text.Set(draft)
+	app.composer.setText(draft)
 	ui.Settle()
 
 	// No send target set yet: left-click opens the language picker menu.
@@ -111,7 +111,7 @@ func TestComposerDraftTranslationMenuProtectRestoreAndSend(t *testing.T) {
 	settleDraftTranslation(t, ui, app)
 
 	wantEnglish := "Please tell @alice:example.org to check `fmt.Println()` and :party_cat:"
-	if got := app.composer.text.Get(); got != wantEnglish {
+	if got := app.composer.markdown(); got != wantEnglish {
 		t.Fatalf("composer draft = %q, want %q", got, wantEnglish)
 	}
 
@@ -137,7 +137,7 @@ func TestComposerDraftTranslationMenuProtectRestoreAndSend(t *testing.T) {
 	// Restore original restores the exact source draft and hides the banner.
 	ui.Press("id:composer-translate-restore")
 	ui.Settle()
-	if got := app.composer.text.Get(); got != draft {
+	if got := app.composer.markdown(); got != draft {
 		t.Fatalf("after restore = %q, want %q", got, draft)
 	}
 	if ui.Exists("id:composer-translation-banner") {
@@ -173,7 +173,7 @@ func TestComposerDraftTranslationFallbackCancelAndTypingGuard(t *testing.T) {
 	app, ui, translator, _ := newDraftTranslationTestApp(t, room, prefs)
 
 	// With room SourceLanguage set and SendTargetLanguage unset, left-click translates to ja directly.
-	app.composer.text.Set("明天见")
+	app.composer.setText("明天见")
 	ui.Settle()
 	ui.Press("id:composer-translate-button")
 	ui.Settle()
@@ -190,7 +190,7 @@ func TestComposerDraftTranslationFallbackCancelAndTypingGuard(t *testing.T) {
 	}
 
 	// Slash commands must not trigger translation.
-	app.composer.text.Set("/join #room:example.org")
+	app.composer.setText("/join #room:example.org")
 	ui.Settle()
 	ui.Press("id:composer-translate-button")
 	ui.Settle()
@@ -199,14 +199,14 @@ func TestComposerDraftTranslationFallbackCancelAndTypingGuard(t *testing.T) {
 	}
 
 	// Translation error keeps draft untouched and shows no restore banner.
-	app.composer.text.Set("保持原样")
+	app.composer.setText("保持原样")
 	ui.Settle()
 	ui.Press("id:composer-translate-button")
 	ui.Settle()
 	translator.nextCall(t)
 	translator.failures <- &translation.Error{Kind: translation.ErrorServiceRequired}
 	waitUntil(t, ui, "translation error handled", func() bool { return !app.composer.translating.Get() })
-	if got := app.composer.text.Get(); got != "保持原样" {
+	if got := app.composer.markdown(); got != "保持原样" {
 		t.Fatalf("draft changed on translation error: %q", got)
 	}
 	if ui.Exists("id:composer-translation-banner") {
@@ -245,7 +245,7 @@ func TestComposerDraftTranslationFallbackCancelAndTypingGuard(t *testing.T) {
 	if ui.Exists("id:composer-translation-banner") {
 		t.Fatal("banner stayed visible after dismiss")
 	}
-	if got := app.composer.text.Get(); got != "そのまま" {
+	if got := app.composer.markdown(); got != "そのまま" {
 		t.Fatalf("draft changed after dismiss: %q", got)
 	}
 

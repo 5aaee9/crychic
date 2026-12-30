@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -131,7 +132,7 @@ func TestComposerRichDraftAndCompositionStacking(t *testing.T) {
 	// row stays single-row in rich mode, stacks in Markdown mode, and collapses
 	// back when returning to rich mode.
 	longLink := "[hi](https://example.com/" + strings.Repeat("a", 160) + ")"
-	a.composer.text.Set(longLink)
+	a.composer.setText(longLink)
 	app.Settle()
 	if isStacked() {
 		t.Fatal("short rich link with long URL stacked prematurely")
@@ -148,14 +149,14 @@ func TestComposerRichDraftAndCompositionStacking(t *testing.T) {
 	}
 
 	// Structured block nodes (e.g. blockquote) stack even with short text.
-	a.composer.text.Set("> short")
+	a.composer.setText("> short")
 	app.Settle()
 	if !isStacked() {
 		t.Fatal("blockquote draft did not stack")
 	}
 
 	// Clearing returns to compact single-row layout.
-	a.composer.text.Set("")
+	a.composer.setText("")
 	app.Settle()
 	if isStacked() {
 		t.Fatal("cleared draft remained stacked")
@@ -219,7 +220,7 @@ func TestComposerStackTransitionAnimatesExpandAndCollapse(t *testing.T) {
 	font := core.Font{Family: a.effectiveChatFontFamily(), Size: uiPt(14)}
 	advance := core.Points(a.rootCx.MeasureText("M", font).Width)
 	oneLineOverflow := strings.Repeat("M", int((compactInputW-uiPt(8))/advance)+1)
-	a.composer.text.Set(oneLineOverflow)
+	a.composer.setText(oneLineOverflow)
 	app.Advance(0)
 	stackedCardH := card().Frame.Size.Height
 	stackedInputW := input().Frame.Size.Width
@@ -240,7 +241,7 @@ func TestComposerStackTransitionAnimatesExpandAndCollapse(t *testing.T) {
 	}
 
 	// Reversing mid-flight smoothly retargets from the in-flight frame instead of snapping.
-	a.composer.text.Set("")
+	a.composer.setText("")
 	app.Advance(0)
 	if got := card().ShownFrame.Size.Height; got <= compactCardH {
 		t.Fatalf("mid-flight reversal snapped immediately: got %v, compact %v", got, compactCardH)
@@ -291,7 +292,7 @@ func TestComposerStackTransitionAnimatesExpandAndCollapse(t *testing.T) {
 	}
 
 	// Clearing a multi-line draft animates smoothly back to compact.
-	a.composer.text.Set("")
+	a.composer.setText("")
 	app.Advance(50 * time.Millisecond)
 	if got := card().ShownFrame.Size.Height; got <= compactCardH || got >= threeLineTargetH {
 		t.Fatalf("collapse from multiline skipped intermediate height: shown=%v compact=%v start=%v", got, compactCardH, threeLineTargetH)
@@ -360,7 +361,7 @@ func TestComposerStackTransitionSkipsRoomSwitchAndReduceMotion(t *testing.T) {
 		card := func() *nsgotest.View { return app.Find("id:chat-composer").Children[0] }
 		compactCardH := card().Frame.Size.Height
 
-		a.saveComposerDraft(composerTarget{Room: r2}, "one\ntwo")
+		a.saveComposerDraft(composerTarget{Room: r2}, mxrich.MarkdownDraft("one\ntwo"))
 		app.LayoutAnimation = nil
 		a.selectRoom(r2)
 		app.Advance(0)
@@ -375,7 +376,7 @@ func TestComposerStackTransitionSkipsRoomSwitchAndReduceMotion(t *testing.T) {
 		// Subsequent edits in the new room animate normally.
 		app.Advance(time.Second)
 		draftH := card().Frame.Size.Height
-		a.composer.text.Set("")
+		a.composer.setText("")
 		app.Advance(50 * time.Millisecond)
 		if shown := card().ShownFrame.Size.Height; shown <= compactCardH || shown >= draftH {
 			t.Fatalf("clearing draft after room switch did not animate: shownH=%v compact=%v draft=%v", shown, compactCardH, draftH)
@@ -387,7 +388,7 @@ func TestComposerStackTransitionSkipsRoomSwitchAndReduceMotion(t *testing.T) {
 		card := func() *nsgotest.View { return app.Find("id:chat-composer").Children[0] }
 
 		app.LayoutAnimation = nil
-		a.composer.text.Set("one\ntwo")
+		a.composer.setText("one\ntwo")
 		app.Advance(0)
 		if app.LayoutAnimation != nil {
 			t.Fatalf("reduced motion triggered composer layout animation: %+v", app.LayoutAnimation)
