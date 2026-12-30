@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"maunium.net/go/mautrix/id"
@@ -174,6 +175,15 @@ func NewSchema(profile Profile) (*richeditor.Schema, error) {
 	}
 	return built.Schema, nil
 }
+
+// MessageSchema returns the shared cached ProfileMessage richeditor schema.
+var MessageSchema = sync.OnceValue(func() *richeditor.Schema {
+	s, err := NewSchema(ProfileMessage)
+	if err != nil {
+		panic(err)
+	}
+	return s
+})
 
 // NewSession builds a live richeditor.Session configured for Matrix editing.
 func NewSession(opts Options) (*richeditor.Session, error) {

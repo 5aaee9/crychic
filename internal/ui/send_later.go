@@ -303,7 +303,7 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 								cs.replyTo.Set(nil)
 							}
 						}
-						recordSentTextEmoji(svc, req.room, text, true)
+						recordSentRichTextEmoji(svc, req.room, doc, text, true)
 					}
 			},
 			OnError: func(err error) bool {

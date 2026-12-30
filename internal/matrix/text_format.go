@@ -9,7 +9,6 @@ import (
 	"encoding/json/v2"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
@@ -20,14 +19,6 @@ import (
 	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
-
-var messageRichSchema = sync.OnceValue(func() *richeditor.Schema {
-	s, err := mxrich.NewSchema(mxrich.ProfileMessage)
-	if err != nil {
-		panic(err)
-	}
-	return s
-})
 
 func matrixEncodeOptions(formatted bool, packs []state.CustomEmojiPack, members []state.Member) mxrich.EncodeOptions {
 	if !formatted {
@@ -98,7 +89,7 @@ func BuildTextContentFull(text string, formatted bool, packs []state.CustomEmoji
 		}
 	}
 	encOpts := matrixEncodeOptions(true, packs, members)
-	doc, err := mxrich.DecodeMarkdownWithOptions(messageRichSchema(), text, mxrich.DecodeOptions{
+	doc, err := mxrich.DecodeMarkdownWithOptions(mxrich.MessageSchema(), text, mxrich.DecodeOptions{
 		ResolveUserDisplayName: encOpts.ResolveUserDisplayName,
 		ResolveEmote:           encOpts.ResolveEmote,
 	})
@@ -312,86 +303,13 @@ func ParseImagePackRooms(raw jsontext.Value) map[id.RoomID][]string {
 	return out
 }
 
-func isDefaultShortcodeBeforeNeighbor(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == ':' || b == '/'
-}
-
-func isDefaultShortcodeAfterNeighbor(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '/'
-}
-
 // ExpandDefaultEmojiShortcodes translates standard Unicode :shortcode: tokens
 // outside Markdown code spans while leaving shortcodes claimed by packs intact.
 func ExpandDefaultEmojiShortcodes(text string, packs []state.CustomEmojiPack) string {
 	if !strings.Contains(text, ":") {
 		return text
 	}
-	emotes := NewEmoteIndex(packs)
-	var bodyBuf strings.Builder
-	bodyBuf.Grow(len(text))
-	n := len(text)
-	inCodeTicks := 0
-	prevWasEmoji := false
-	changed := false
-
-	for i := 0; i < n; {
-		if text[i] == '`' {
-			j := i
-			for j < n && text[j] == '`' {
-				j++
-			}
-			count := j - i
-			bodyBuf.WriteString(text[i:j])
-			if inCodeTicks == 0 {
-				inCodeTicks = count
-			} else if count == inCodeTicks {
-				inCodeTicks = 0
-			}
-			prevWasEmoji = false
-			i = j
-			continue
-		}
-		if inCodeTicks == 0 && text[i] == ':' {
-			if j := emoteTokenEnd(text, i); j > 0 {
-				sc := text[i+1 : j]
-				if em, ok := emotes.Resolve(sc); ok {
-					if plain := typeableShortcode(em.Shortcode); plain != sc {
-						bodyBuf.WriteString(":" + plain + ":")
-						changed = true
-					} else {
-						bodyBuf.WriteString(text[i : j+1])
-					}
-					prevWasEmoji = true
-					i = j + 1
-					continue
-				}
-				if emotes.Claims(sc) {
-					bodyBuf.WriteString(text[i : j+1])
-					prevWasEmoji = false
-					i = j + 1
-					continue
-				}
-				prevOK := i == 0 || prevWasEmoji || !isDefaultShortcodeBeforeNeighbor(text[i-1])
-				nextOK := j+1 == n || !isDefaultShortcodeAfterNeighbor(text[j+1])
-				if prevOK && nextOK {
-					if em, ok := base.EmojiByShortcode(sc); ok {
-						bodyBuf.WriteString(em.Emoji)
-						changed = true
-						prevWasEmoji = true
-						i = j + 1
-						continue
-					}
-				}
-			}
-		}
-		bodyBuf.WriteByte(text[i])
-		prevWasEmoji = false
-		i++
-	}
-	if !changed {
-		return text
-	}
-	return bodyBuf.String()
+	return BuildTextContentFull(text, true, packs, nil).Body
 }
 
 // ImageSourcePackRef is an MSC4459 image pack reference linking an mxc:// URI

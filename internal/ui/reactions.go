@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
@@ -420,13 +421,18 @@ func sentTextEmojis(text string, formatted bool, packs []state.CustomEmojiPack) 
 	return emojisInText(text)
 }
 
-func recordSentTextEmoji(svc *matrix.Service, roomID id.RoomID, text string, formatted bool) {
+func recordSentRichTextEmoji(svc *matrix.Service, roomID id.RoomID, doc *richeditor.Node, text string, formatted bool) {
 	if svc == nil {
 		return
 	}
 	var packs []state.CustomEmojiPack
 	if formatted && strings.Contains(text, ":") {
 		packs = svc.GetCustomEmojiPacks(context.Background(), roomID)
+	}
+	if doc != nil {
+		body := matrix.BuildRichTextContent(doc, formatted, packs, nil).Body
+		svc.RecordEmojiUse(emojisInText(body)...)
+		return
 	}
 	svc.RecordEmojiUse(sentTextEmojis(text, formatted, packs)...)
 }

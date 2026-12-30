@@ -635,4 +635,26 @@ func TestLiteralMarkdownInRichASTAndRawHTMLPreservation(t *testing.T) {
 	if strippedEnc.Body != "/ bold" || strippedEnc.FormattedBody != "/ <strong>bold</strong>" {
 		t.Fatalf("StripSlashEscape = %+v", strippedEnc)
 	}
+
+	// Smart Markdown escaping leaves harmless punctuation (~5, a < b, a > b,
+	// C:\Users) clean while escaping syntax that would otherwise be parsed.
+	plainDoc, err := DecodeMatrix(s, `~5, a < b, a > b, A --> B, C:\Users\me`, "")
+	if err != nil {
+		t.Fatalf("DecodeMatrix plain: %v", err)
+	}
+	if got := EncodeMarkdown(plainDoc); got != `~5, a < b, a > b, A --> B, C:\Users\me` {
+		t.Fatalf("EncodeMarkdown over-escaped harmless punctuation: %q", got)
+	}
+	syntaxDoc, err := DecodeMatrix(s, `~~no~~ <tag> \*lit`, "")
+	if err != nil {
+		t.Fatalf("DecodeMatrix syntax: %v", err)
+	}
+	syntaxMD := EncodeMarkdown(syntaxDoc)
+	syntaxRoundTrip, err := DecodeMarkdown(s, syntaxMD)
+	if err != nil {
+		t.Fatalf("DecodeMarkdown round-trip: %v", err)
+	}
+	if got := EncodeMatrix(syntaxRoundTrip, EncodeOptions{}); got.Format != "" || got.Body != `~~no~~ <tag> \*lit` {
+		t.Fatalf("escaped syntax round-trip = %+v", got)
+	}
 }

@@ -267,3 +267,30 @@ func TestEmoteCandidateLabels(t *testing.T) {
 		t.Fatalf("labels = %v, want %v", got, want)
 	}
 }
+
+func TestResolvedCustomEmoteAtomDoesNotTriggerAmbiguousChoice(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		packs := sameNamedWavePacks()
+		a, app, spy := emoteChoiceTestApp(t, packs)
+
+		// Inserting a resolved customEmote atom with ambiguous shortcode "wave"
+		// already carries its concrete mxc:// URI and must send immediately.
+		if !a.composer.editor.InsertCustomEmote("mxc://example.org/dog", "wave", "Dog Wave") {
+			t.Fatal("InsertCustomEmote returned false")
+		}
+		app.Settle()
+		app.Focus(composerEditorSel)
+		app.Key("enter")
+		got := spy.next(t)
+		if len(app.Query("id:composer-emote-choice")) != 0 {
+			t.Fatal("resolved customEmote atom triggered ambiguity chooser")
+		}
+		if got.doc == nil {
+			t.Fatal("expected rich AST doc")
+		}
+		enc := matrix.BuildRichTextContent(got.doc, got.formatted, packs, nil)
+		if !strings.Contains(enc.FormattedBody, `src="mxc://example.org/dog"`) {
+			t.Fatalf("resolved customEmote atom lost mxc URI: %+v", enc)
+		}
+	})
+}

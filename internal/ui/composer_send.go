@@ -74,7 +74,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	if rid == "" || !a.canComposeIn(rid) || mode == gallerySending {
 		return
 	}
-	if a.stopAtEmoteChoice(cs, rid, text, formatted, onSent) {
+	if a.stopAtEmoteChoice(cs, rid, doc, text, formatted, onSent) {
 		return
 	}
 	if edit := cs.editing.Get(); edit != nil {
@@ -193,7 +193,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 					a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
 				})
 			} else {
-				recordSentTextEmoji(svc, rid, text, formatted)
+				recordSentRichTextEmoji(svc, rid, doc, text, formatted)
 			}
 		case 1:
 			if err := sendMedia(ctx, uploads[0], doc, text, rel); err != nil {
@@ -202,7 +202,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 					a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
 				})
 			} else {
-				recordSentTextEmoji(svc, rid, text, formatted)
+				recordSentRichTextEmoji(svc, rid, doc, text, formatted)
 			}
 		default:
 			for i, u := range uploads {
@@ -225,7 +225,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 						a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
 					})
 				} else {
-					recordSentTextEmoji(svc, rid, text, formatted)
+					recordSentRichTextEmoji(svc, rid, doc, text, formatted)
 				}
 			}
 		}
@@ -283,12 +283,18 @@ func (a *App) recordComposerSend(rid id.RoomID, text string, count int, formatte
 // stopAtEmoteChoice holds a formatted draft back when one of its :shortcode:
 // tokens names images from several packs, and asks which one to send:
 // Matrix 1.19 asks clients not to pick one on their own.
-func (a *App) stopAtEmoteChoice(cs *composerState, rid id.RoomID, text string, formatted bool, onSent func(id.RoomID)) bool {
+func (a *App) stopAtEmoteChoice(cs *composerState, rid id.RoomID, doc *richeditor.Node, text string, formatted bool, onSent func(id.RoomID)) bool {
 	if !formatted || !strings.Contains(text, ":") || !draftRendersEmotes(text) {
 		cs.emoteChoice.Set(nil)
 		return false
 	}
-	choices := matrix.NewEmoteIndex(a.customEmojiPacks(rid)).AmbiguousTokens(text)
+	idx := matrix.NewEmoteIndex(a.customEmojiPacks(rid))
+	var choices []matrix.EmoteChoice
+	if doc != nil {
+		choices = idx.AmbiguousTokensInDoc(doc)
+	} else {
+		choices = idx.AmbiguousTokens(text)
+	}
 	if len(choices) == 0 {
 		cs.emoteChoice.Set(nil)
 		return false

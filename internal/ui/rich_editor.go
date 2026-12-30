@@ -149,10 +149,8 @@ func (h *richEditorHandle) SetMatrixHTML(body, formattedBody string) string {
 	}
 	if h.profile == mxrich.ProfilePlain {
 		md := body
-		if richSchema, err := mxrich.NewSchema(mxrich.ProfileMessage); err == nil {
-			if richDoc, err := mxrich.DecodeMatrix(richSchema, body, formattedBody); err == nil && richDoc != nil {
-				md = mxrich.EncodeMarkdown(richDoc)
-			}
+		if richDoc, err := mxrich.DecodeMatrix(mxrich.MessageSchema(), body, formattedBody); err == nil && richDoc != nil {
+			md = mxrich.EncodeMarkdown(richDoc)
 		}
 		if plainDoc := mxrich.DecodePlainText(h.session.State().Schema, md); plainDoc != nil {
 			h.session.SetContent(plainDoc)

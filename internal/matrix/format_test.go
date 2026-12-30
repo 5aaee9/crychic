@@ -107,7 +107,7 @@ func TestBuildRichTextContent(t *testing.T) {
 	}
 
 	// Rich marks unavailable in legacy Markdown-only escape mode (<u>, <details>) encode cleanly.
-	doc, err := mxrich.DecodeMarkdown(messageRichSchema(), "<u>under</u> and **bold**")
+	doc, err := mxrich.DecodeMarkdown(mxrich.MessageSchema(), "<u>under</u> and **bold**")
 	if err != nil {
 		t.Fatalf("DecodeMarkdown: %v", err)
 	}

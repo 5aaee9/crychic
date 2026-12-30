@@ -1179,14 +1179,41 @@ func encodeMDCodeSpan(text string) string {
 	return fence + text + fence
 }
 
+func isASCIIPunct(r rune) bool {
+	return (r >= '!' && r <= '/') || (r >= ':' && r <= '@') || (r >= '[' && r <= '`') || (r >= '{' && r <= '~')
+}
+
 func escapeMDText(s string, ctx mdInlineCtx) string {
 	var b strings.Builder
 	b.Grow(len(s))
 	runes := []rune(s)
 	for i, r := range runes {
 		switch r {
-		case '\\', '*', '\x60', '~', '[', ']', '<', '>':
+		case '\\':
+			// CommonMark only treats '\' as an escape before ASCII punctuation
+			// or a hard line break; leave paths like C:\Users untouched.
+			if i+1 < len(runes) && (isASCIIPunct(runes[i+1]) || runes[i+1] == '\n') {
+				b.WriteByte('\\')
+			}
+		case '*', '\x60', '[', ']':
 			b.WriteByte('\\')
+		case '~':
+			if (i+1 < len(runes) && runes[i+1] == '~') || (i > 0 && runes[i-1] == '~') {
+				b.WriteByte('\\')
+			}
+		case '<':
+			// Escape only when it could open an HTML tag or autolink.
+			if i+1 < len(runes) {
+				next := runes[i+1]
+				if (next >= 'a' && next <= 'z') || (next >= 'A' && next <= 'Z') || next == '/' || next == '!' || next == '?' {
+					b.WriteByte('\\')
+				}
+			}
+		case '>':
+			// '>' only triggers a blockquote at the start of a line.
+			if i == 0 || runes[i-1] == '\n' {
+				b.WriteByte('\\')
+			}
 		case '|':
 			if ctx == mdCtxCell || (i+1 < len(runes) && runes[i+1] == '|') || (i > 0 && runes[i-1] == '|') {
 				b.WriteByte('\\')
