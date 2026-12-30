@@ -78,7 +78,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
         "gst-plugins-good: PulseAudio and V4L2 capture"
         "gstreamer: calls and screen sharing"
         "icu: select Chinese and Japanese text word by word"
-        "opus: native Opus encoding and decoding"
         "org.freedesktop.secrets: store login credentials in the system keyring"
         "xdg-desktop-portal: native file chooser and system settings integration"
       ];

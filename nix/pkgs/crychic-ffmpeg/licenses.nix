@@ -3,7 +3,7 @@
 # The shell lines that install the licenses a package's copy of crychic-ffmpeg
 # carries: FFmpeg's, a notice of how this build was made from which sources,
 # with its patches, as the LGPL asks, and the licenses of the libraries it
-# links in statically.
+# carries.
 ffmpeg: libraries:
 let
   files = {

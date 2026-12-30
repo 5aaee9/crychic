@@ -1,0 +1,16 @@
+# libopus is built with the app's FFmpeg (nix/pkgs/crychic-ffmpeg), so nsgo
+# packages it, with its licenses, only from NSGO_NATIVES_DIR. Other targets
+# bundle it themselves.
+version: 2
+libraries:
+  ios:
+    - name: libopus.framework
+  ios_simulator: []
+  tvos: []
+  tvos_simulator: []
+  macos_arm64: []
+  macos_x64: []
+  windows_arm64: []
+  windows_x64: []
+  linux_arm64: []
+  linux_x64: []

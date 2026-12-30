@@ -9,13 +9,15 @@
 }:
 
 # crychic-ffmpeg for a package that carries it, built with pkgs' toolchain.
-# The codec libraries link in statically, so the package ships only FFmpeg's
-# six libraries and the licenses of what they hold.
+# The codec libraries link in statically, except libopus, which nsgo-media also
+# loads itself: FFmpeg's own Opus decoder conceals no lost packet and clicks
+# after DTX. The package ships FFmpeg's six libraries, libopus, and the licenses
+# of what they hold.
 let
   staticStdenv = pkgs.stdenvAdapters.makeStaticLibraries pkgs.stdenv;
   static = pkg: args: pkg.override ({ stdenv = staticStdenv; } // args);
 
-  libopus = (static pkgs.libopus { }).overrideAttrs libopusAttrs;
+  libopus = pkgs.libopus.overrideAttrs libopusAttrs;
   # Only dav1d's command-line tool uses xxhash.
   dav1d = static pkgs.dav1d { xxhash = null; };
   openh264 = (static pkgs.openh264 { }).overrideAttrs openh264Attrs;
@@ -53,7 +55,7 @@ let
     inherit libvpx;
   };
   # OpenH264 links in only where package.nix enables it.
-  linked = lib.filter (dep: lib.elem (lib.getLib dep) ffmpeg.libraries) [
+  shipped = lib.filter (dep: lib.elem (lib.getLib dep) ffmpeg.libraries) [
     libopus
     dav1d
     openh264
@@ -64,6 +66,14 @@ in
 ffmpeg.overrideAttrs (
   finalAttrs: old: {
     configureFlags = old.configureFlags ++ [ "--pkg-config-flags=--static" ];
-    postInstall = (old.postInstall or "") + callPackage ./licenses.nix { } finalAttrs linked;
+    postInstall =
+      (old.postInstall or "")
+      + (
+        if pkgs.stdenv.hostPlatform.isWindows then
+          "install -Dm755 -t $out/bin ${lib.getBin libopus}/bin/libopus-0.dll\n"
+        else
+          "cp -P --no-preserve=mode ${lib.getLib libopus}/lib/libopus.so.0* $lib/lib/\n"
+      )
+      + callPackage ./licenses.nix { } finalAttrs shipped;
   }
 )

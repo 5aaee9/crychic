@@ -11,11 +11,13 @@
 }:
 
 # crychic-ffmpeg for a Mac or iOS app bundle. The app carries FFmpeg in its
-# Frameworks, so its libraries must name each other by @rpath and link Opus,
-# libvpx and dav1d in statically, where nixpkgs' builds link every library by
-# store path. nixpkgs also has no Darwin toolchain on Linux, so clang,
-# ld64.lld and Apple's SDK build nixpkgs' sources here, on Linux and on a Mac
-# alike, with the flags nixpkgs gives them for this platform.
+# Frameworks, so its libraries must name each other by @rpath and link libvpx
+# and dav1d in statically, where nixpkgs' builds link every library by store
+# path. libopus is a library beside them, which nsgo-media also loads itself:
+# FFmpeg's own Opus decoder conceals no lost packet and clicks after DTX.
+# nixpkgs also has no Darwin toolchain on Linux, so clang, ld64.lld and Apple's
+# SDK build nixpkgs' sources here, on Linux and on a Mac alike, with the flags
+# nixpkgs gives them for this platform.
 let
   inherit (stdenvNoCC) hostPlatform;
   llvm = buildPackages.llvmPackages;
@@ -83,6 +85,20 @@ let
       (prev: {
         mesonFlags = prev.mesonFlags ++ mesonFlags;
       });
+
+  opus = (libopus.override { inherit stdenv; }).overrideAttrs (prev: {
+    mesonFlags = prev.mesonFlags ++ [
+      (lib.mesonEnable "tests" false)
+      (lib.mesonEnable "extra-programs" false)
+    ];
+    env = (prev.env or { }) // {
+      LDFLAGS = "-fuse-ld=lld -Wl,-headerpad_max_install_names -Wl,-S";
+    };
+    # Meson on a Mac installs a library under its store path.
+    postInstall = (prev.postInstall or "") + ''
+      llvm-install-name-tool -id @rpath/libopus.0.dylib $out/lib/libopus.0.dylib
+    '';
+  });
 
   # nixpkgs' libvpx names no target past macOS 10.10.
   vpx = stdenv.mkDerivation {
@@ -231,7 +247,8 @@ stdenv.mkDerivation (finalAttrs: {
   enableParallelBuilding = true;
 
   postInstall =
-    callPackage ./licenses.nix { } finalAttrs finalAttrs.passthru.libraries
+    "install -Dm755 -t $lib/lib ${lib.getLib opus}/lib/libopus.0.dylib\n"
+    + callPackage ./licenses.nix { } finalAttrs finalAttrs.passthru.libraries
     + lib.optionalString hostPlatform.isiOS ''
       # An iOS app carries each library as lib<name>.framework/lib<name>, as
       # nsgo-media loads it, and its siblings link it by that name.
@@ -260,12 +277,10 @@ stdenv.mkDerivation (finalAttrs: {
     # used, since building it needs nixpkgs' Darwin toolchain.
     reference = callPackage ./package.nix { };
     inherit availability;
-    # Linked in statically, so the bundle carries only FFmpeg's libraries.
+    # The bundle carries copies of these: libopus beside FFmpeg's libraries,
+    # the others linked in statically.
     libraries = [
-      (static libopus { } [
-        (lib.mesonEnable "tests" false)
-        (lib.mesonEnable "extra-programs" false)
-      ])
+      opus
       # Only dav1d's command-line tool uses xxhash.
       (static dav1d { xxhash = null; } [ (lib.mesonBool "enable_tests" false) ])
       vpx

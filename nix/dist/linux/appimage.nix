@@ -96,6 +96,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       [[ $so == /* ]] || continue
       name=$(patchelf --print-soname "$so")
       [[ -n $name ]] || continue
+      # The portable FFmpeg brings its own.
+      [[ $name == libopus.so.0 ]] && continue
       # nixpkgs' FFmpeg would bring GPL codecs and network protocols.
       if [[ -e ${lib.getLib crychic-ffmpeg-portable}/lib/$name ]]; then
         echo "$so would replace the portable $name" >&2
