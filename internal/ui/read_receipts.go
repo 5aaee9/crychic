@@ -162,13 +162,15 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 					open.Set(false)
 				}
 			},
-			Placement: core.PlaceTop,
-			Align:     core.AlignEnd,
-			Offset:    uiPt(4),
-			Margin:    uiPt(8),
-			LabelFunc: title,
-			TestID:    "read-receipts",
-			Tooltip:   a.tooltipFunc(title),
+			Placement:     core.PlaceTop,
+			Align:         core.AlignEnd,
+			Offset:        uiPt(4),
+			Margin:        uiPt(8),
+			LabelFunc:     title,
+			TestID:        "read-receipts",
+			Tooltip:       a.tooltipFunc(title),
+			StartingStyle: popoverEnterStyle(motionFromBelow),
+			EndingStyle:   popoverExitStyle(),
 			PopupStyleFunc: func() core.Style {
 				p := a.roles()
 				return core.Style{
@@ -180,6 +182,7 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 					BorderColor:  p.Border,
 					FontFamily:   a.effectiveUIFontFamilyOverride(),
 					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
+					Transition:   motionTransitionPopover(),
 				}
 			},
 			StyleFunc: func() core.Style {

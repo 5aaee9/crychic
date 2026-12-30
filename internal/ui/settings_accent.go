@@ -156,15 +156,17 @@ func (s *settingsState) customAccentSwatch(cx *core.Scope, accentOf func(config.
 	}
 	choice := func(c core.Color) config.AccentChoice { return config.CustomAccent(uint32(c) >> 8) }
 	return base.Popover{
-		Open:         open.Get,
-		OnOpenChange: func(v bool, _ base.Reason) { open.Set(v) },
-		Placement:    core.PlaceBottom,
-		Align:        core.AlignCenter,
-		Offset:       uiPt(6),
-		Margin:       uiPt(8),
-		LabelFunc:    label,
-		TestID:       "accent-custom",
-		Tooltip:      a.tooltipFunc(label),
+		Open:          open.Get,
+		OnOpenChange:  func(v bool, _ base.Reason) { open.Set(v) },
+		Placement:     core.PlaceBottom,
+		Align:         core.AlignCenter,
+		Offset:        uiPt(6),
+		Margin:        uiPt(8),
+		LabelFunc:     label,
+		TestID:        "accent-custom",
+		Tooltip:       a.tooltipFunc(label),
+		StartingStyle: popoverEnterStyle(motionFromAbove),
+		EndingStyle:   popoverExitStyle(),
 		PopupStyleFunc: func() core.Style {
 			st := a.adwMenuPopupStyle()
 			st.Padding = core.All(uiPt(12))
