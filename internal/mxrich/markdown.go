@@ -233,6 +233,18 @@ func (mdSpoilerExtension) Extend(m goldmark.Markdown) {
 	m.Parser().AddOptions(parser.WithInlineParsers(util.Prioritized(mdSpoilerParser{}, 500)))
 }
 
+var kindMDMatrixToken = ast.NewNodeKind("MatrixToken")
+
+type mdMatrixTokenNode struct {
+	ast.BaseInline
+	segment text.Segment
+}
+
+func (*mdMatrixTokenNode) Kind() ast.NodeKind { return kindMDMatrixToken }
+func (n *mdMatrixTokenNode) Dump(src []byte, level int) {
+	ast.DumpHelper(n, src, level, map[string]string{"Token": string(n.segment.Value(src))}, nil)
+}
+
 // mdMatrixTokenParser shields bare @user:server, @room, #alias:server, and
 // :shortcode: tokens from Goldmark emphasis parsing so underscores inside user
 // IDs, room aliases, and emoji shortcodes are never turned into <em> tags.
@@ -252,35 +264,34 @@ func (mdMatrixTokenParser) Parse(_ ast.Node, block text.Reader, _ parser.Context
 		prev = src[segment.Start-1]
 	}
 	s := string(line)
+	emit := func(n int) ast.Node {
+		block.Advance(n)
+		return &mdMatrixTokenNode{segment: text.NewSegment(segment.Start, segment.Start+n)}
+	}
 	switch line[0] {
 	case '@':
 		if hasPrev && !isMentionBoundaryBefore(prev) {
 			return nil
 		}
 		if isRoomMentionAt(s) {
-			block.Advance(len("@room"))
-			return ast.NewString([]byte("@room"))
+			return emit(len("@room"))
 		}
 		if seg, ok := mxlink.BareRefAt(s); ok && seg.User != "" {
-			block.Advance(len(seg.Text))
-			return ast.NewString([]byte(seg.Text))
+			return emit(len(seg.Text))
 		}
 	case '#':
 		if hasPrev && !mxlink.IsBoundaryBefore(prev) {
 			return nil
 		}
 		if seg, ok := mxlink.BareRefAt(s); ok && seg.Room != "" {
-			block.Advance(len(seg.Text))
-			return ast.NewString([]byte(seg.Text))
+			return emit(len(seg.Text))
 		}
 	case ':':
 		if strings.HasPrefix(s, "://") {
 			return nil
 		}
 		if end := matrixTokenShortcodeEnd(s); end > 0 {
-			tok := line[:end+1]
-			block.Advance(len(tok))
-			return ast.NewString(tok)
+			return emit(end + 1)
 		}
 	}
 	return nil
@@ -735,6 +746,11 @@ func (m *mdDecoder) inline(parent ast.Node, marks []*richeditor.Mark) []*richedi
 				}
 			}
 			continue
+		case *mdMatrixTokenNode:
+			if txt := string(n.segment.Value(m.src)); txt != "" {
+				textBuf.WriteString(txt)
+			}
+			continue
 		case *ast.String:
 			if txt := string(n.Value); txt != "" {
 				textBuf.WriteString(txt)
@@ -852,6 +868,8 @@ func (m *mdDecoder) plainInlineText(parent ast.Node) string {
 		switch n := c.(type) {
 		case *ast.Text:
 			b.WriteString(unescapeMarkdown(n.Value(m.src)))
+		case *mdMatrixTokenNode:
+			b.Write(n.segment.Value(m.src))
 		case *ast.String:
 			b.Write(n.Value)
 		default:

@@ -332,39 +332,6 @@ func samePack(e emoteEntry, pack state.CustomEmojiPack) bool {
 	return e.roomID == "" && e.packID == "user"
 }
 
-// emoteTokenSpans returns the byte ranges of the :token: spans in text that
-// claims accepts, outside Markdown code spans and fences, scanning as
-// BuildTextContentFull does.
-func emoteTokenSpans(text string, claims func(string) bool) [][2]int {
-	var spans [][2]int
-	n := len(text)
-	inCodeTicks := 0
-	for i := 0; i < n; {
-		if text[i] == '`' {
-			j := i
-			for j < n && text[j] == '`' {
-				j++
-			}
-			if count := j - i; inCodeTicks == 0 {
-				inCodeTicks = count
-			} else if count == inCodeTicks {
-				inCodeTicks = 0
-			}
-			i = j
-			continue
-		}
-		if inCodeTicks == 0 && text[i] == ':' {
-			if j := emoteTokenEnd(text, i); j > 0 && claims(text[i+1:j]) {
-				spans = append(spans, [2]int{i, j + 1})
-				i = j + 1
-				continue
-			}
-		}
-		i++
-	}
-	return spans
-}
-
 // emoteTokenEnd returns the index of the colon closing a token that opens at
 // i, or -1.
 func emoteTokenEnd(text string, i int) int {
@@ -414,49 +381,27 @@ func (x *EmoteIndex) AmbiguousTokensInDraft(draft mxrich.Draft) []EmoteChoice {
 
 // ReplaceEmoteCandidateInDraft replaces every bare :token: in draft with cand:
 // in Rich Text ASTs it inserts a resolved customEmote atom (or Unicode text)
-// directly without Markdown round-tripping; in Markdown drafts it rewrites the
-// raw text.
+// directly; in Markdown drafts it splices the replacement at exact Goldmark
+// prose byte offsets, leaving surrounding Markdown syntax untouched.
 func (x *EmoteIndex) ReplaceEmoteCandidateInDraft(draft mxrich.Draft, token string, cand EmoteCandidate) mxrich.Draft {
-	if draft.IsRich() {
-		var emote *mxrich.EmoteInfo
-		if cand.Unicode == "" {
-			short := cand.Token
-			if short == "" {
-				short = cand.Emoji.Shortcode
-			}
-			emote = &mxrich.EmoteInfo{
-				Src:       cand.Emoji.URL,
-				Shortcode: short,
-				Alt:       cand.Emoji.Body,
-			}
+	if x == nil || token == "" {
+		return draft
+	}
+	var emote *mxrich.EmoteInfo
+	if cand.Unicode == "" {
+		short := cand.Token
+		if short == "" {
+			short = cand.Emoji.Shortcode
 		}
-		updated, _ := draft.ReplaceEmote(token, emote, cand.Unicode)
-		return updated
-	}
-	replacement := cand.Unicode
-	if replacement == "" && cand.Token != "" {
-		replacement = ":" + cand.Token + ":"
-	}
-	return mxrich.MarkdownDraft(x.replaceEmoteTokenRaw(draft.Markdown, token, replacement))
-}
-
-func (x *EmoteIndex) replaceEmoteTokenRaw(text, token, replacement string) string {
-	if x == nil || token == "" || replacement == "" {
-		return text
-	}
-	var b strings.Builder
-	last := 0
-	for _, span := range emoteTokenSpans(text, x.Claims) {
-		if text[span[0]+1:span[1]-1] != token {
-			continue
+		if short == "" {
+			return draft
 		}
-		b.WriteString(text[last:span[0]])
-		b.WriteString(replacement)
-		last = span[1]
+		emote = &mxrich.EmoteInfo{
+			Src:       cand.Emoji.URL,
+			Shortcode: short,
+			Alt:       cand.Emoji.Body,
+		}
 	}
-	if last == 0 {
-		return text
-	}
-	b.WriteString(text[last:])
-	return b.String()
+	updated, _ := draft.ReplaceEmote(token, emote, cand.Unicode)
+	return updated
 }

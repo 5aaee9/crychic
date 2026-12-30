@@ -8,7 +8,11 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base/richeditor"
+	"github.com/yuin/goldmark/ast"
+	"github.com/yuin/goldmark/text"
 	"maunium.net/go/mautrix/event"
+
+	"crychic/internal/mdmath"
 )
 
 // Draft is an immutable authored message, caption, topic, or bio: either a
@@ -217,20 +221,95 @@ func (d Draft) ProseSpans() iter.Seq[ProseSpan] {
 	}
 }
 
-// ReplaceEmote replaces every bare :token: occurrence in a Rich Text draft's
-// prose (outside code blocks, inline code, links, and resolved customEmote
-// atoms) with either a resolved customEmote atom (when emote.Src is valid) or
-// literal replacement text (e.g. a Unicode emoji). Returns d unchanged for
-// non-rich drafts or when no matching token was found.
+// ReplaceEmote replaces every bare :token: occurrence in d's prose (outside
+// code blocks, inline code, links, math formulas, and resolved customEmote
+// atoms) with either a resolved customEmote atom (Rich Text) / :shortcode:
+// (Markdown) when emote is non-nil, or literal unicode text otherwise.
+// Returns d unchanged when no matching token was found.
 func (d Draft) ReplaceEmote(token string, emote *EmoteInfo, unicode string) (Draft, bool) {
-	if d.Doc == nil {
+	if token == "" {
 		return d, false
 	}
-	updated, changed := replaceEmoteInDoc(d.Doc, token, emote, unicode)
+	if d.Doc != nil {
+		updated, changed := replaceEmoteInDoc(d.Doc, token, emote, unicode)
+		if !changed {
+			return d, false
+		}
+		return RichDraft(updated), true
+	}
+	updated, changed := replaceEmoteInMarkdown(d.Markdown, token, emote, unicode)
 	if !changed {
 		return d, false
 	}
-	return RichDraft(updated), true
+	return MarkdownDraft(updated), true
+}
+
+func replaceEmoteInMarkdown(md, token string, emote *EmoteInfo, unicode string) (string, bool) {
+	if md == "" || !strings.Contains(md, ":"+token+":") {
+		return md, false
+	}
+	replacement := unicode
+	if emote != nil {
+		short := strings.Trim(strings.TrimSpace(emote.Shortcode), ":")
+		if short == "" {
+			return md, false
+		}
+		replacement = ":" + short + ":"
+	}
+	if replacement == "" {
+		return md, false
+	}
+	src := []byte(md)
+	root := matrixMarkdownParser.Parser().Parse(text.NewReader(src))
+	var ranges [][2]int
+	_ = ast.Walk(root, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		if _, _, isFormula := mdmath.AsFormula(n, src); isFormula {
+			return ast.WalkSkipChildren, nil
+		}
+		switch v := n.(type) {
+		case *ast.CodeBlock, *ast.FencedCodeBlock, *ast.CodeSpan, *ast.HTMLBlock, *ast.RawHTML, *ast.Link, *ast.AutoLink, *ast.Image:
+			return ast.WalkSkipChildren, nil
+		case *mdMatrixTokenNode:
+			seg := v.segment
+			s := md[seg.Start:seg.Stop]
+			if len(s) == len(token)+2 && s[0] == ':' && s[len(s)-1] == ':' && s[1:len(s)-1] == token {
+				ranges = append(ranges, [2]int{seg.Start, seg.Stop})
+			}
+		case *ast.Text:
+			seg := v.Segment
+			s := md[seg.Start:seg.Stop]
+			for i := 0; i < len(s); {
+				if s[i] == ':' {
+					if end := shortcodeEnd(s, i); end > 0 && s[i+1:end] == token {
+						ranges = append(ranges, [2]int{seg.Start + i, seg.Start + end + 1})
+						i = end + 1
+						continue
+					}
+				}
+				i++
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+	if len(ranges) == 0 {
+		return md, false
+	}
+	var b strings.Builder
+	b.Grow(len(md) + len(ranges)*len(replacement))
+	last := 0
+	for _, r := range ranges {
+		if r[0] < last {
+			continue
+		}
+		b.WriteString(md[last:r[0]])
+		b.WriteString(replacement)
+		last = r[1]
+	}
+	b.WriteString(md[last:])
+	return b.String(), true
 }
 
 func replaceEmoteInDoc(doc *richeditor.Node, token string, emote *EmoteInfo, unicode string) (*richeditor.Node, bool) {

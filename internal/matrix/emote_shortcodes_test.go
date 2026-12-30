@@ -223,6 +223,41 @@ func TestEmoteIndexAmbiguousTokensAndReplace(t *testing.T) {
 	if got := x.ReplaceEmoteCandidateInDraft(mxrich.MarkdownDraft("no tokens"), "wave", EmoteCandidate{Token: "wave/dogs"}); got.MarkdownText() != "no tokens" {
 		t.Fatalf("ReplaceEmoteCandidateInDraft without token = %q", got.MarkdownText())
 	}
+
+	// Regression cases that the old backtick-counting scanner got wrong:
+	// stray unclosed backtick, tilde fenced code block, indented code block,
+	// Markdown link URL/label, and inline math.
+	tricky := strings.Join([]string{
+		"stray `backtick :wave:",
+		"~~~",
+		":wave:",
+		"~~~",
+		"",
+		"    :wave:",
+		"",
+		"[click :wave:](https://example.org/:wave:) $:wave:$ **:wave:**",
+	}, "\n")
+	trickyDraft := mxrich.MarkdownDraft(tricky)
+	if choices := x.AmbiguousTokensInDraft(trickyDraft); len(choices) != 1 || choices[0].Token != "wave" {
+		t.Fatalf("tricky AmbiguousTokensInDraft = %+v, want [wave]", choices)
+	}
+	trickyReplaced := x.ReplaceEmoteCandidateInDraft(trickyDraft, "wave", EmoteCandidate{Token: "wave/dogs"})
+	wantTricky := strings.Join([]string{
+		"stray `backtick :wave/dogs:",
+		"~~~",
+		":wave:",
+		"~~~",
+		"",
+		"    :wave:",
+		"",
+		"[click :wave:](https://example.org/:wave:) $:wave:$ **:wave/dogs:**",
+	}, "\n")
+	if trickyReplaced.MarkdownText() != wantTricky {
+		t.Fatalf("tricky ReplaceEmoteCandidateInDraft =\n%s\nwant:\n%s", trickyReplaced.MarkdownText(), wantTricky)
+	}
+	if left := x.AmbiguousTokensInDraft(trickyReplaced); len(left) != 0 {
+		t.Fatalf("after tricky replace, AmbiguousTokensInDraft = %+v, want none (no infinite prompt loop)", left)
+	}
 }
 
 func TestBuildTextContentLeavesAmbiguousEmoteAsText(t *testing.T) {
