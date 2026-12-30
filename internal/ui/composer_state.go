@@ -163,7 +163,7 @@ func (cs *composerState) linkPreviews(draft mxrich.Draft) []*event.BeeperLinkPre
 		return nil
 	}
 	p := cs.linkPreview()
-	if p == nil || p.MatchedURL != matrix.LinkPreviewCandidate(draft.PlainText()) {
+	if p == nil || p.MatchedURL != matrix.LinkPreviewCandidate(draft) {
 		return nil
 	}
 	return []*event.BeeperLinkPreview{p}

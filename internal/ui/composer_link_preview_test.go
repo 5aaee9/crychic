@@ -35,6 +35,13 @@ func TestTakeLinkPreviewsMatchesDraftLink(t *testing.T) {
 	if got := cs.takeLinkPreviews(mxrich.MarkdownDraft("now https://example.org/c")); got != nil {
 		t.Fatalf("takeLinkPreviews = %v, want none for a preview of a link no longer in the draft", got)
 	}
+	richDoc, err := mxrich.DecodeMarkdown(mxrich.MessageSchema(), "[example](https://example.org/a)")
+	if err != nil {
+		t.Fatalf("DecodeMarkdown: %v", err)
+	}
+	if got := cs.takeLinkPreviews(mxrich.RichDraft(richDoc)); len(got) != 1 || got[0] != ready {
+		t.Fatalf("takeLinkPreviews(rich link) = %v, want the loaded preview", got)
+	}
 }
 
 func TestStablePreviewKeyKeepsLoadAcrossEqualKeys(t *testing.T) {
@@ -43,7 +50,7 @@ func TestStablePreviewKeyKeepsLoadAcrossEqualKeys(t *testing.T) {
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		text = core.NewSignal(cx, "see https://example.org/a")
 		key := stablePreviewKey(cx, func() (urlPreviewKey, bool) {
-			return urlPreviewKey{url: matrix.LinkPreviewCandidate(text.Get())}, true
+			return urlPreviewKey{url: matrix.LinkPreviewCandidate(mxrich.MarkdownDraft(text.Get()))}, true
 		})
 		core.NewResource(cx, key, func(context.Context, urlPreviewKey, core.ResourceInfo) (int, error) {
 			loads.Add(1)
