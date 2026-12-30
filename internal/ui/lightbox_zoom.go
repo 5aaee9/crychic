@@ -18,9 +18,6 @@ import (
 const (
 	lightboxZoomInDuration  = 280 * time.Millisecond
 	lightboxZoomOutDuration = popupZoomDuration
-	// lightboxStagePad is the stage's padding around the picture while the
-	// viewer is not full screen.
-	lightboxStagePad core.Points = 12
 	// lightboxZoomWaitFrames is how many frames the zoom waits for the
 	// stage and its picture before the viewer opens without it.
 	lightboxZoomWaitFrames = 8
@@ -304,20 +301,14 @@ func (z *lightboxZoom) flightView(cx *core.Scope, f *lightboxFlight) core.Node {
 	return core.View{
 		TestID: "lightbox-zoom",
 		StyleFunc: func() core.Style {
-			st := core.Style{
-				Position:     core.Absolute,
-				Left:         core.Pt(img.Origin.X),
-				Top:          core.Pt(img.Origin.Y),
-				Width:        core.Pt(img.Size.Width),
-				Height:       core.Pt(img.Size.Height),
-				Overflow:     core.Hidden,
-				CornerRadius: radius.Get(),
-				Animated: &core.AnimatedStyle{
-					TranslateX: moveX,
-					TranslateY: moveY,
-					ScaleX:     outerX,
-					ScaleY:     outerY,
-				},
+			st := lightboxFrameStyle(img)
+			st.Overflow = core.Hidden
+			st.CornerRadius = radius.Get()
+			st.Animated = &core.AnimatedStyle{
+				TranslateX: moveX,
+				TranslateY: moveY,
+				ScaleX:     outerX,
+				ScaleY:     outerY,
 			}
 			if moving.Get() {
 				st.Transition = core.Transition{Duration: duration, Easing: snappyCurve, Properties: core.TransitionBorder}
@@ -337,30 +328,6 @@ func (z *lightboxZoom) flightView(cx *core.Scope, f *lightboxFlight) core.Node {
 			},
 		}},
 	}
-}
-
-// containBounds fits a w by h picture inside box, centered.
-func containBounds(w, h int, box core.Bounds) core.Bounds {
-	if w <= 0 || h <= 0 || box.Size.Width <= 0 || box.Size.Height <= 0 {
-		return core.Bounds{}
-	}
-	scale := min(box.Size.Width/core.Points(w), box.Size.Height/core.Points(h))
-	size := core.Size{Width: core.Points(w) * scale, Height: core.Points(h) * scale}
-	return core.Bounds{
-		Origin: core.Point{
-			X: box.Origin.X + (box.Size.Width-size.Width)/2,
-			Y: box.Origin.Y + (box.Size.Height-size.Height)/2,
-		},
-		Size: size,
-	}
-}
-
-func insetBounds(b core.Bounds, d core.Points) core.Bounds {
-	b.Origin.X += d
-	b.Origin.Y += d
-	b.Size.Width -= 2 * d
-	b.Size.Height -= 2 * d
-	return b
 }
 
 // offsetBounds moves b into the coordinates of a view at origin.
