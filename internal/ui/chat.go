@@ -6,8 +6,6 @@ package ui
 import (
 	"cmp"
 	"context"
-	"math"
-	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
@@ -516,43 +514,4 @@ func (a *App) chatTimeline(
 			a.chatNewMessagesPill(cx, a.chatView.IsFocused, unread, newMessagesNotify),
 		},
 	}
-}
-
-const (
-	composerLineH = core.Points(20)
-	composerPadV  = core.Points(12)
-	composerMinH  = core.Points(32)
-	composerMaxH  = core.Points(160)
-)
-
-// composerHeightForContent quantizes the multiline input's reported content
-// height into whole-line steps so CJK/emoji/Latin fallback font-metric
-// differences never cause single-line height jitter.
-func composerHeightForContent(contentH core.Points) core.Points {
-	return composerHeightForContentScaled(contentH, 1)
-}
-
-func composerMetrics(scale float32) (fontSize, lineH, minH, maxH core.Points) {
-	lineH = scalePt(uiPt(composerLineH), scale)
-	return scalePt(uiPt(14), scale), lineH, lineH + uiPt(composerPadV), scalePt(uiPt(composerMaxH), scale)
-}
-
-func composerHeightForContentScaled(contentH core.Points, scale float32) core.Points {
-	_, lineH, minH, maxH := composerMetrics(scale)
-	if contentH <= lineH*1.45 {
-		return minH
-	}
-	lines := int(math.Round(float64(contentH) / float64(lineH)))
-	if lines < 2 {
-		lines = 2
-	}
-	return min(maxH, uiPt(composerPadV)+core.Points(lines)*lineH)
-}
-
-func appendComposerCustomEmoji(existing, shortcode string) string {
-	token := ":" + shortcode + ":"
-	if strings.HasSuffix(existing, " ") || strings.HasSuffix(existing, "\n") || strings.HasSuffix(existing, "\t") {
-		return existing + token + " "
-	}
-	return existing + " " + token + " "
 }
