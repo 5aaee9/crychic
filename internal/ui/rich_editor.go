@@ -544,7 +544,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 				return nil
 			}
 			sess := handle.Session()
-			if sess == nil || !sess.Editable() || inCodeBlock(sess.State()) {
+			if sess == nil || !sess.Editable() || !takesFormat(sess.State()) {
 				return nil
 			}
 			return []core.SelectionAction{{Name: "format", Label: locales.InputMenuFormat(cx)}}
@@ -586,18 +586,14 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			return nil
 		}
 		st := sess.State()
-		sel, ok := st.Selection.(*richeditor.TextSelection)
-		if !ok {
+		if !takesFormat(st) {
 			return nil
 		}
 		if isMobilePlatform(cx) {
 			if !focused.Get() || !bubbleOpen.Get() {
 				return nil
 			}
-		} else if sel.Empty() && (!focused.Get() || !bubbleOpen.Get()) {
-			return nil
-		}
-		if inCodeBlock(st) {
+		} else if sel, ok := st.Selection.(*richeditor.TextSelection); !ok || sel.Empty() && (!focused.Get() || !bubbleOpen.Get()) {
 			return nil
 		}
 		leading := a.composerModeToggle(cx, isMarkdown, setMarkdownMode)
@@ -803,6 +799,16 @@ func inStructuredEnterContext(st *richeditor.State) bool {
 		case "codeBlock", "bulletList", "orderedList", "taskList", "listItem", "taskItem", "heading", "detailsSummary", "blockquote", "tableCell", "tableHeader":
 			return true
 		}
+	}
+	return false
+}
+
+// takesFormat reports whether st selects something the bubble menu formats:
+// text, the whole draft or a caret, outside code.
+func takesFormat(st *richeditor.State) bool {
+	switch st.Selection.(type) {
+	case *richeditor.TextSelection, *richeditor.AllSelection:
+		return !inCodeBlock(st)
 	}
 	return false
 }

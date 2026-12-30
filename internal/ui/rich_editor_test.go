@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -512,6 +513,48 @@ func TestComposerBubbleMenuWrapsOnNarrowScreen(t *testing.T) {
 	app.Settle()
 	if app.Exists("id:rich-editor-bubble-menu") {
 		t.Fatal("expected tapping editor on Android to dismiss BubbleMenu")
+	}
+}
+
+func TestComposerFormatsTheWholeDraftAfterSelectAll(t *testing.T) {
+	for name, os := range map[string]core.OS{"Android": core.OSAndroid, "iOS": core.OSIOS} {
+		t.Run(name, func(t *testing.T) {
+			st := state.NewStore()
+			rid := id.RoomID("!all:example.org")
+			st.WithLock(func(s *state.Store) {
+				s.Account.LoggedIn = true
+				s.Account.Verified = true
+				s.Account.UserID = "@me:example.org"
+				s.Rooms[rid] = &state.Room{ID: rid, Name: "PhoneRoom"}
+			})
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+			a.SetInitialRoom(rid)
+			app := nsgotest.Start(t, a.Root, nsgotest.Size(360, 720), nsgotest.Environment(core.Environment{Locale: "en-US", OS: os, Idiom: core.IdiomPhone}))
+			a.selectRoom(rid)
+			app.Settle()
+			app.Type(composerEditorSel, "hello there")
+			app.LongPress("id:chat-composer >> id:rich-editor-content")
+			app.ChooseEditAction(core.EditSelectAll)
+			app.ChooseEditMenuAction("format")
+			app.Settle()
+			app.Press("id:rich-editor-bubble-toolbar >> label:Bold")
+			app.Settle()
+			if got := a.composer.markdown(); got != "**hello there**" {
+				t.Fatalf("draft after Select All, Format and Bold = %q", got)
+			}
+
+			// A mention alone has nothing to format.
+			doc, err := mxrich.DecodeMatrix(mxrich.MessageSchema(), "Alice", `<a href="https://matrix.to/#/@alice:example.org">Alice</a>`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			app.Post(func() { a.composer.setDraft(mxrich.RichDraft(doc)) })
+			app.Settle()
+			app.LongPress("id:chat-composer >> id:rich-editor-mention")
+			if items := app.EditMenuItems(); !slices.Contains(items, "Copy") || slices.Contains(items, "Format") {
+				t.Fatalf("edit menu of a selected mention offers %v", items)
+			}
+		})
 	}
 }
 
