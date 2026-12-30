@@ -342,7 +342,12 @@ func (a *App) composerDock(cx *core.Scope, cs *composerState, column *core.Ref, 
 	})
 
 	searching := func() bool { return ep.searching(cx) }
+	preview := previewEmoji
+	if cs == a.threadComposer {
+		preview = previewThreadEmoji
+	}
 	return dockedSheet{
+		TakesBack:        func() bool { return a.resolveBack(cx).preview == preview },
 		TestID:           "composer-emoji-panel",
 		Open:             ep.open.Get,
 		OnClose:          ep.close,

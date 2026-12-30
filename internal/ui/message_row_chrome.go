@@ -217,6 +217,7 @@ func (a *App) messageSelectionIndicator(row *messageRowContent) core.Node {
 				PointerEvents: core.PointerEventsNone,
 				StyleFunc: func() core.Style {
 					box := row.box()
+					fade := a.selectionFade()
 					left := uiPt(core.Points(4))
 					if box.padL < uiPt(16) {
 						left = uiPt(3)
@@ -226,6 +227,8 @@ func (a *App) messageSelectionIndicator(row *messageRowContent) core.Node {
 						Top:          core.Pt(uiPt(4)),
 						Bottom:       core.Pt(uiPt(4)),
 						Left:         core.Pt(left),
+						Opacity:      fade.Opacity,
+						Transition:   fade.Transition,
 						Width:        core.Pt(uiPt(4)),
 						CornerRadius: uiPt(999),
 						Background:   a.roles().Accent,

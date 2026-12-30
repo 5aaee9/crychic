@@ -439,6 +439,7 @@ func (a *App) userDeckPanel(cx *core.Scope, _ *core.Ref) core.Node {
 		When: func() bool { return a.usesUserDeck() && a.activePane.Get() == paneRooms },
 		Then: func(cx *core.Scope) core.Node {
 			return dockedSheet{
+				TakesBack:    func() bool { return a.resolveBack(cx).preview == previewUserDeck },
 				TestID:       "user-deck-panel",
 				Open:         a.isUserDeckOpen,
 				OnClose:      a.closeUserDeck,

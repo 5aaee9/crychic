@@ -71,10 +71,10 @@ func TestBackStackBeforeWorkspaceMount(t *testing.T) {
 		a.toggleMessageSelection("$message")
 		return core.View{}
 	})
-	if a.resolveBack(root).leavesPane || !a.handleBack(root) || a.hasSelectedMessages() {
+	if a.resolveBack(root).preview == previewPane || !a.handleBack(root) || a.hasSelectedMessages() {
 		t.Fatal("selection should clear before leaving the invite")
 	}
-	if !a.resolveBack(root).leavesPane {
+	if a.resolveBack(root).preview != previewPane {
 		t.Fatal("invite alone should allow a predictive pane pop")
 	}
 	if !a.handleBack(root) || a.selectedInvite.Get() != "" || a.activePane.Get() != paneRooms || a.canHandleBack(root) {
@@ -91,7 +91,7 @@ func TestBackStackDocksCallBeforeLeavingRoom(t *testing.T) {
 	app.Settle()
 	app.Press("id:call-stage-expand")
 	app.Settle()
-	if a.resolveBack(a.rootCx).leavesPane {
+	if a.resolveBack(a.rootCx).preview == previewPane {
 		t.Fatal("expanded call should take back")
 	}
 	app.Back()
@@ -99,12 +99,12 @@ func TestBackStackDocksCallBeforeLeavingRoom(t *testing.T) {
 	if a.callStage.Get() != callStageDocked || a.selectedRoom.Get() != rid {
 		t.Fatal("back should dock the call and keep the room open")
 	}
-	if !a.resolveBack(a.rootCx).leavesPane {
+	if a.resolveBack(a.rootCx).preview != previewPane {
 		t.Fatal("docked call should leave only room navigation")
 	}
 	app.Press("id:call-stage-collapse")
 	app.Settle()
-	if !a.resolveBack(a.rootCx).leavesPane {
+	if a.resolveBack(a.rootCx).preview != previewPane {
 		t.Fatal("collapsed call still takes back")
 	}
 }

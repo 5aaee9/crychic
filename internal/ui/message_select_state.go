@@ -14,6 +14,7 @@ import (
 // selecting them. The zero value, before the interface starts, selects
 // nothing. UI thread only.
 type messageSelection struct {
+	back *core.Signal[float32]
 	msgs *core.Signal[map[id.EventID]bool]
 	on   *core.Signal[bool]
 	drag DragSelectController[id.EventID]
@@ -21,6 +22,7 @@ type messageSelection struct {
 
 func newMessageSelection(cx *core.Scope) messageSelection {
 	return messageSelection{
+		back: core.NewSignal(cx, float32(0)),
 		msgs: core.NewSignalFunc(cx, map[id.EventID]bool(nil), nil),
 		on:   core.NewSignal(cx, false),
 	}
@@ -63,6 +65,9 @@ func (s *messageSelection) set(next map[id.EventID]bool) {
 
 // clear drops the selection and ends any press, drag and auto-scroll.
 func (s *messageSelection) clear() {
+	if s.back != nil {
+		s.back.Set(0)
+	}
 	s.drag.reset("")
 	if len(s.messagesUntracked()) > 0 {
 		s.set(nil)

@@ -562,6 +562,17 @@ func (a *App) sidebarResizeHandle(
 	}
 }
 
+// Only the view named by the current action may preview the gesture.
+type workspacePreview uint8
+
+const (
+	previewPane workspacePreview = iota + 1
+	previewUserDeck
+	previewEmoji
+	previewThreadEmoji
+	previewSelection
+)
+
 func (a *App) resolveBack(cx *core.Scope) backAction {
 	if cx.Env().KeyboardHeight() > 0 {
 		return backAction{run: cx.DismissKeyboard}
@@ -573,25 +584,26 @@ func (a *App) resolveBack(cx *core.Scope) backAction {
 		return backAction{run: func() { a.chatView.CancelJump() }}
 	}
 	if a.isUserDeckOpen() {
-		return backAction{run: a.closeUserDeck}
+		return backAction{run: a.closeUserDeck, preview: previewUserDeck}
 	}
 	// Changing spaces or leaving an invite can retain a room behind the list.
 	if a.isSinglePane() && a.activePane.GetUntracked() == paneRooms {
 		return backAction{}
 	}
-	for _, cs := range []*composerState{a.threadComposer, a.composer} {
-		if cs != nil && cs.emojiPanel.open.GetUntracked() {
-			return backAction{run: cs.emojiPanel.close}
-		}
+	if cs := a.threadComposer; cs != nil && cs.emojiPanel.open.GetUntracked() {
+		return backAction{run: cs.emojiPanel.close, preview: previewThreadEmoji}
+	}
+	if cs := a.composer; cs != nil && cs.emojiPanel.open.GetUntracked() {
+		return backAction{run: cs.emojiPanel.close, preview: previewEmoji}
 	}
 	if a.hasSelectedMessagesUntracked() {
-		return backAction{run: a.clearMessageSelection}
+		return backAction{run: a.clearMessageSelection, preview: previewSelection}
 	}
 	if a.activeCall != nil && a.selectedRoom != nil && a.callStageExpandedInRoom(a.selectedRoom.GetUntracked()) {
 		return backAction{run: func() { a.callStage.Set(callStageDocked) }}
 	}
 	if a.invitePreviewOpen() {
-		return backAction{leavesPane: true, run: a.closeInvitePreview}
+		return backAction{preview: previewPane, run: a.closeInvitePreview}
 	}
 	if a.threadPageOpen() {
 		return backAction{run: a.closeThread}
@@ -600,7 +612,7 @@ func (a *App) resolveBack(cx *core.Scope) backAction {
 		return backAction{run: func() { a.chatView.JumpBack() }}
 	}
 	if a.selectedRoom != nil && a.selectedRoom.GetUntracked() != "" {
-		return backAction{leavesPane: true, run: a.deselectRoom}
+		return backAction{preview: previewPane, run: a.deselectRoom}
 	}
 	return backAction{}
 }
@@ -792,7 +804,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				conversation(core.EnvAll(core.EnvSafeArea)),
 				pushPopBack{
 					onBack:  func() { a.handleBack(cx) },
-					canBack: func() bool { return a.resolveBack(cx).leavesPane },
+					canBack: func() bool { return a.resolveBack(cx).preview == previewPane },
 				},
 			)
 		},

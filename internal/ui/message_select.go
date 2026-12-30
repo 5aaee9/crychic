@@ -20,6 +20,15 @@ import (
 	"crychic/internal/theme"
 )
 
+func (a *App) selectionFade() core.Style {
+	progress := a.selection.back.Get()
+	style := core.Style{Opacity: core.Alpha(1 - progress)}
+	if progress == 0 {
+		style.Transition = motionTransitionBgOpacity()
+	}
+	return style
+}
+
 func (a *App) hasSelectedMessages() bool {
 	return a.selection.active()
 }
@@ -386,8 +395,9 @@ func messageSelectedHoverBG(p theme.Roles) core.Color {
 
 func (a *App) messageSelectionHeader(cx *core.Scope) core.Node {
 	return core.View{
-		TestID: "message-selection-header",
-		Style:  core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexGrow: 1, Gap: uiPt(headerTitleGap)},
+		TestID:    "message-selection-header",
+		StyleFunc: a.selectionFade,
+		Style:     core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexGrow: 1, Gap: uiPt(headerTitleGap)},
 		Children: []core.Node{
 			a.adwIconButtonFunc(cx, lucide.X, func() string { return locales.MsgSelectCancel(cx) }, nil, a.clearMessageSelection),
 			core.Text{
@@ -419,6 +429,16 @@ func (a *App) messageSelectionHeader(cx *core.Scope) core.Node {
 }
 
 func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
+	cx.OnBackPressWith(func() bool { return a.handleBack(cx) }, core.BackOptions{
+		Takes: func() bool { return a.resolveBack(cx).preview == previewSelection },
+		OnProgress: func(event core.BackProgress) {
+			progress := float32(0)
+			if !cx.Env().ReduceMotion() && (event.Phase == core.BackGestureStart || event.Phase == core.BackGestureMove) {
+				progress = event.Progress
+			}
+			a.selection.back.Set(progress)
+		},
+	})
 	cx.OnKeyWith("mod+c", core.KeyOptions{When: core.KeyAlways}, func() {
 		a.copySelectedConversation(cx)
 	})
@@ -434,10 +454,10 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 		TestID: "message-selection-bar",
 		StyleFunc: func() core.Style {
 			side := a.chatComposerSideInset()
-			return core.Style{
-				FlexShrink: core.NoShrink,
-				Padding:    core.Edges{Left: side, Top: uiPt(6), Right: side, Bottom: uiPt(16)},
-			}
+			style := a.selectionFade()
+			style.FlexShrink = core.NoShrink
+			style.Padding = core.Edges{Left: side, Top: uiPt(6), Right: side, Bottom: uiPt(16)}
+			return style
 		},
 		Children: []core.Node{
 			core.LayoutBuilder{

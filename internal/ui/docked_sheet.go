@@ -26,9 +26,10 @@ func dockedSheetSpring() core.LayoutAnimation {
 // expands to a taller detent over the content above without resizing that
 // content.
 type dockedSheet struct {
-	TestID  string
-	Open    func() bool
-	OnClose func()
+	TakesBack func() bool
+	TestID    string
+	Open      func() bool
+	OnClose   func()
 
 	PeekHeight func() core.Points
 	FullHeight func() core.Points
@@ -153,10 +154,29 @@ func (s dockedSheet) Render(cx *core.Scope) core.Node {
 		})
 	})
 
+	back := core.NewSignal(cx, float32(0))
+	cx.OnBackPressWith(func() bool { s.OnClose(); return true }, core.BackOptions{
+		Takes: s.TakesBack,
+		OnProgress: func(event core.BackProgress) {
+			switch event.Phase {
+			case core.BackGestureStart, core.BackGestureMove:
+				if !cx.Env().ReduceMotion() && !dragging.GetUntracked() {
+					back.Set(event.Progress)
+				}
+			case core.BackGestureCancel:
+				if back.GetUntracked() > 0 {
+					animate()
+				}
+				back.Set(0)
+			case core.BackGestureFinish:
+				back.Set(0)
+			}
+		},
+	})
 	liveH := func() core.Points {
 		base := restH()
 		if !dragging.Get() {
-			return base
+			return base * (1 - core.Points(back.Get()))
 		}
 		h := dragStartH - dragDelta.Get()
 		maxH := fullH()

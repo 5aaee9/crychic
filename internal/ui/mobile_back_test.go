@@ -363,14 +363,27 @@ func TestMobileBackExitsMessageSelectionBeforeLeavingRoom(t *testing.T) {
 	})
 	a.selectRoom(rid)
 	app.Settle()
-	a.toggleMessageSelection("$m0")
+	selected := openTestMessages(rid, 1)[0].EventID
+	a.toggleMessageSelection(selected)
 	app.Settle()
 	if !a.hasSelectedMessages() {
 		t.Fatal("message selection did not activate")
 	}
 
+	preview := app.StartBack(core.BackEdgeRight, 0)
+	preview.Progress(0.5)
+	for _, selector := range []string{"id:message-selection-header", "id:message-selection-indicator", "id:message-selection-bar"} {
+		if got := app.Find(selector).Style.Opacity; got != 0.5 {
+			t.Fatalf("%s opacity = %v", selector, got)
+		}
+	}
+	preview.Cancel()
+	app.Settle()
+	if !a.isMessageSelected(selected) || app.Find("id:message-selection-header").Style.Opacity != 1 {
+		t.Fatal("cancel failed to restore selection")
+	}
 	before := app.BackUnhandled
-	app.Back()
+	app.StartBack(core.BackEdgeLeft, 0.7).Finish()
 	app.Settle()
 	if a.hasSelectedMessages() {
 		t.Fatal("first back did not exit message selection")

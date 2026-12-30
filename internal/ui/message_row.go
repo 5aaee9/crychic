@@ -517,9 +517,11 @@ func (a *App) interactiveMessageRow(cx *core.Scope, row *messageRowContent) core
 					}
 				}
 			}
+			progress := float32(0)
 			if isMsgSelected() {
-				bg = messageSelectedBG(p)
-				hoverBG = messageSelectedHoverBG(p)
+				progress = a.selection.back.Get()
+				bg = messageSelectedBG(p).Faded(1 - progress)
+				hoverBG = messageSelectedHoverBG(p).Faded(1 - progress)
 				if menuOpen {
 					bg = hoverBG
 				}
@@ -532,7 +534,9 @@ func (a *App) interactiveMessageRow(cx *core.Scope, row *messageRowContent) core
 			style := a.messageBoxStyle(row)
 			style.Background = bg
 			style.Hover = &core.Style{Background: hoverBG}
-			style.Transition = motionTransitionBg()
+			if progress == 0 {
+				style.Transition = motionTransitionBg()
+			}
 			return style
 		},
 		Children: []core.Node{

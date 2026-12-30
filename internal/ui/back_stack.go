@@ -4,8 +4,8 @@
 package ui
 
 type backAction struct {
-	run        func()
-	leavesPane bool
+	run     func()
+	preview workspacePreview
 }
 
 func (action backAction) take() bool {

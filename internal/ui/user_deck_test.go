@@ -207,6 +207,18 @@ func TestUserDeckAndroidBackGestureClosesExpandedPanel(t *testing.T) {
 		t.Fatal("canHandleBack = false while bottom deck is expanded, want true")
 	}
 
+	height := func() core.Points { return app.Find("id:user-deck-panel").WindowFrame().Size.Height }
+	full := height()
+	preview := app.StartBack(core.BackEdgeRight, 0)
+	preview.Progress(0.5)
+	if got := height(); !near(got, full/2) {
+		t.Fatalf("preview height = %v, want half of %v", got, full)
+	}
+	preview.Cancel()
+	app.Settle()
+	if !near(height(), full) || a.userDeckMode() != userDeckAccount {
+		t.Fatal("cancel failed to restore account panel")
+	}
 	// Completing an Android back gesture dismisses the expanded bottom deck.
 	g := app.StartBack(core.BackEdgeLeft, 0.2)
 	g.Progress(0.8)

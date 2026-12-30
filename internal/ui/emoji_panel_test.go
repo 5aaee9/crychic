@@ -132,6 +132,30 @@ func TestMobileEmojiPanelTradesPlacesWithKeyboard(t *testing.T) {
 	}
 }
 
+func TestEmojiPredictiveBack(t *testing.T) {
+	a, app := newEmojiPanelTestApp(t, mobileTestEnv(), 390, 844)
+	app.Press("id:composer-emoji-button")
+	app.Settle()
+	height := func() core.Points { return app.Find("id:composer-emoji-panel").WindowFrame().Size.Height }
+	top := func() core.Points { return app.Find("id:chat-composer").WindowFrame().Origin.Y }
+	full, y := height(), top()
+	gesture := app.StartBack(core.BackEdgeRight, 0)
+	gesture.Progress(0.5)
+	if height() < full/2-1 || height() > full/2+1 || top() <= y {
+		t.Fatalf("preview: height %v -> %v, composer %v -> %v", full, height(), y, top())
+	}
+	gesture.Cancel()
+	app.Settle()
+	if !near(height(), full) || !near(top(), y) {
+		t.Fatal("cancel did not restore panel and composer")
+	}
+	app.StartBack(core.BackEdgeLeft, 0.7).Finish()
+	app.Settle()
+	if len(app.Query("id:composer-emoji-panel")) != 0 || a.selectedRoom.Get() == "" {
+		t.Fatal("back should only dismiss emoji")
+	}
+}
+
 func TestMobileEmojiPanelClosesOnInputTapAndBack(t *testing.T) {
 	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US"}
 	a, app := newEmojiPanelTestApp(t, env, 390, 844)

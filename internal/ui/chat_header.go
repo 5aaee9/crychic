@@ -175,7 +175,25 @@ func (a *App) chatHeaderBar(_ *core.Scope, currentRoom func() state.Room, enter 
 				Children: []core.Node{
 					core.Show{
 						When: a.hasSelectedMessages,
-						Then: a.messageSelectionHeader,
+						Then: func(cx *core.Scope) core.Node {
+							return core.Group{a.messageSelectionHeader(cx), core.Show{
+								When: func() bool { return a.selection.back.Get() > 0 },
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										Inert: true, PointerEvents: core.PointerEventsNone,
+										StyleFunc: func() core.Style {
+											style := a.chatHeaderStyle()
+											style.Position = core.Absolute
+											style.Left = core.Pt(0)
+											style.Width = core.Pct(100)
+											style.Opacity = core.Alpha(a.selection.back.Get())
+											return style
+										},
+										Children: []core.Node{a.roomHeaderContents(cx, currentRoom, enter, box.Width)},
+									}
+								},
+							}}
+						},
 						Else: func(cx *core.Scope) core.Node {
 							return a.roomHeaderContents(cx, currentRoom, enter, box.Width)
 						},
