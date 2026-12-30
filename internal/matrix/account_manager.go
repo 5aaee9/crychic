@@ -620,6 +620,13 @@ func (m *AccountManager) Session(accountID string) *AccountSession {
 	return m.sessionLocked(accountID)
 }
 
+func (m *AccountManager) HasAccount(accountID string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	_, ok := m.registry.Find(accountID)
+	return ok
+}
+
 func (m *AccountManager) HasUserID(userID id.UserID) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

@@ -648,6 +648,9 @@ func (a *App) logOutAccount(cx *core.Scope, accountID string, done func()) {
 	if a.loggingOut != nil && a.loggingOut.GetUntracked() {
 		return
 	}
+	if a.cancelLoginStart != nil {
+		a.cancelAddAccount(nil)
+	}
 	// Logging out during unverified add-account simply discards the pending session.
 	if a.addingAccount != nil && a.addingAccount.GetUntracked() {
 		a.loggingOut.Set(true)
@@ -665,14 +668,13 @@ func (a *App) logOutAccount(cx *core.Scope, accountID string, done func()) {
 	if accountID == "" {
 		// Unverified initial login session (not yet committed).
 		a.loggingOut.Set(true)
+		current := a.accounts.PendingSession()
 		go func() {
-			_ = a.accounts.CancelPendingAccount(context.Background())
+			_ = a.accounts.CancelPendingSession(context.Background(), current)
 			pending := a.ensureLoginSession()
 			a.postToRoot(func(rootCx *core.Scope) {
 				a.loggingOut.Set(false)
-				if pending != nil {
-					a.bindSession(pending, false)
-				}
+				a.activateLoginSession(pending)
 				if done != nil {
 					done()
 				}
@@ -683,22 +685,29 @@ func (a *App) logOutAccount(cx *core.Scope, accountID string, done func()) {
 		return
 	}
 	a.loggingOut.Set(true)
-	delete(a.workspaces, accountID)
-	a.dropAccountDrafts(accountID)
 	go func() {
-		_, _ = a.accounts.LogoutAccount(context.Background(), accountID)
+		_, err := a.accounts.LogoutAccount(context.Background(), accountID)
+		removed := err == nil || !a.accounts.HasAccount(accountID)
 		var pending *matrix.AccountSession
 		if a.accounts.AccountCount() == 0 {
 			pending = a.ensureLoginSession()
 		}
 		a.postToRoot(func(rootCx *core.Scope) {
 			a.loggingOut.Set(false)
-			a.activateLoginSession(pending)
-			if a.accounts.ActiveSession() != nil {
-				a.reconcileActiveSession()
+			if removed {
+				delete(a.workspaces, accountID)
+				a.dropAccountDrafts(accountID)
+				a.activateLoginSession(pending)
+				if a.accounts.ActiveSession() != nil {
+					a.reconcileActiveSession()
+				}
+				if done != nil {
+					done()
+				}
 			}
-			if done != nil {
-				done()
+			if err != nil {
+				a.showErrorToast(err, formatMatrixError(locales.For(rootCx), err))
+				return
 			}
 			a.showToast(locales.CommonLoggedOut(rootCx))
 		})

@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -449,6 +450,73 @@ func TestMultiAccountDuplicateLoginRejected(t *testing.T) {
 	}
 	if a.activeAccountKey() != sessA.ID {
 		t.Fatalf("activeAccountKey = %q, want %q", a.activeAccountKey(), sessA.ID)
+	}
+}
+
+func confirmMultiAccountLogout(t *testing.T, a *App, drv *nsgotest.App) {
+	t.Helper()
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
+	drv.Press("id:account-switcher-logout")
+	drv.Settle()
+	drv.Press("id:logout-confirm")
+	waitUntil(t, drv, "logout result", func() bool { return !a.loggingOut.Get() })
+	drv.Settle()
+}
+
+func TestMultiAccountLogoutRegistryFailureKeepsWorkspace(t *testing.T) {
+	a, mgr, alice, _, drv := newMultiAccountTestApp(t)
+	drv.Press("text:Alpha Room")
+	drv.Advance(roomOpenHoldMax)
+	drv.Settle()
+	a.composer.text.Set("unfinished message")
+	thread := composerTarget{Room: "!alpha:example.org", Thread: "$m-Alpha Room"}
+	a.saveComposerDraft(thread, "unfinished reply")
+	if err := a.prefsStore.DB().Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	confirmMultiAccountLogout(t, a, drv)
+	if mgr.AccountCount() != 2 || mgr.ActiveSession() != alice || a.activeAccountKey() != alice.ID {
+		t.Fatal("failed logout changed the signed-in account")
+	}
+	if a.selectedRoom.Get() != thread.Room || a.composer.text.Get() != "unfinished message" {
+		t.Error("failed logout changed Alice's room or open draft")
+	}
+	if got := a.composerDraft(thread); got != "unfinished reply" {
+		t.Errorf("saved thread draft after failed logout = %q", got)
+	}
+	if got := a.toastText.Get(); got == "" || got == "Logged out" {
+		t.Errorf("logout feedback = %q, want a registry error", got)
+	}
+}
+
+func TestMultiAccountLogoutReportsCleanupFailure(t *testing.T) {
+	a, mgr, alice, bob, drv := newMultiAccountTestApp(t)
+	// Keep settings.db writable but prevent removal of the account directory.
+	parent := filepath.Dir(alice.Dirs.Config)
+	if err := os.Chmod(parent, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(parent, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	if err := os.Mkdir(filepath.Join(parent, "probe"), 0o700); err == nil {
+		t.Skip("directory permissions do not restrict this test process")
+	}
+
+	confirmMultiAccountLogout(t, a, drv)
+	if mgr.AccountCount() != 1 || mgr.Session(alice.ID) != nil || a.activeAccountKey() != bob.ID {
+		t.Fatal("cleanup failure must not undo account removal")
+	}
+	drv.Find("text:Beta Room")
+	if _, err := os.Stat(alice.Dirs.Config); err != nil {
+		t.Fatalf("expected Alice's directory to remain after failed cleanup: %v", err)
+	}
+	if got := a.toastText.Get(); got == "" || got == "Logged out" {
+		t.Errorf("logout feedback = %q, want a cleanup error", got)
 	}
 }
 

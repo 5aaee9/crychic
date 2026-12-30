@@ -363,6 +363,23 @@ func TestAccountManagerCanceledBeginKeepsNewPendingLogin(t *testing.T) {
 	}
 }
 
+func TestAccountManagerLogoutRegistryFailureKeepsSession(t *testing.T) {
+	t.Parallel()
+	m, keys := loadedAccounts(t)
+	active := m.ActiveSession()
+	keyCount := len(keys.Values)
+	if err := m.globalPrefs.DB().Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.LogoutAccount(t.Context(), "a"); err == nil {
+		t.Fatal("logout succeeded with an unavailable registry")
+	}
+	if m.AccountCount() != 2 || m.ActiveSession() != active || len(keys.Values) != keyCount {
+		t.Fatal("failed removal changed the active session or deleted account keys")
+	}
+	checkOpenAccount(t, m, "a")
+}
+
 func TestAccountManagerLogoutFallbackAndCleanup(t *testing.T) {
 	t.Parallel()
 	m, keys := loadedAccounts(t)
