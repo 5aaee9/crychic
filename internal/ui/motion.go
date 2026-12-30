@@ -57,14 +57,6 @@ func motionTransitionBgOpacity() core.Transition {
 	}
 }
 
-func motionTransitionSwipeIndicator() core.Transition {
-	return core.Transition{
-		Duration:   motionMicro,
-		Easing:     snappyCurve,
-		Properties: core.TransitionBackground | core.TransitionTransform,
-	}
-}
-
 func motionTransitionPopover() core.Transition {
 	return core.Transition{
 		Duration:   motionPopover,

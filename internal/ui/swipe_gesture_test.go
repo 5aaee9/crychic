@@ -5,6 +5,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -87,8 +88,12 @@ func TestHorizontalSwipeBidirectional(t *testing.T) {
 	if leftCommits != 1 || rightCommits != 1 {
 		t.Fatalf("commits after cancel = (left=%d, right=%d), want (1, 1)", leftCommits, rightCommits)
 	}
-	if swipe.Direction.Get() != swipeDirNone || swipe.Progress.Get() != 0 {
-		t.Fatalf("state after cancel = (dir=%v, progress=%v), want (none, 0)", swipe.Direction.Get(), swipe.Progress.Get())
+	if swipe.Direction.Get() != swipeDirNone || swipe.Armed.Get() {
+		t.Fatal("cancel left swipe armed or directional")
+	}
+	app.Advance(time.Second)
+	if swipe.Revealed.Get() {
+		t.Fatal("swipe stayed revealed after settling")
 	}
 	if begins != 3 {
 		t.Fatalf("OnBegin count = %d, want 3", begins)

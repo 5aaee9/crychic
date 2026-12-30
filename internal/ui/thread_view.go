@@ -185,7 +185,8 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	thread := core.NewMemo(cx, a.openThreadStatus)
 	bottomThreshold := uiPt(48)
 	nearBottom := core.NewSignal(cx, true)
-	dragging := core.NewSignal(cx, false)
+	motion := core.NewSignal(cx, chatMotionMask(0))
+	motionHeld := func() bool { return motion.Get() != 0 }
 	cx.WatchScroll(func() *core.Ref { return scrollRef }, func(e core.ScrollEvent) {
 		if e.Size.Width > 0 && threadViewportW.GetUntracked() != e.Size.Width {
 			threadViewportW.Set(e.Size.Width)
@@ -239,12 +240,9 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 			RoomID: rid, ThreadRootID: root, Raw: msgs,
 			IgnoredMode: c.ignored, HideDeletedMessages: c.hideDeleted,
 		}))
-		if nearBottom.GetUntracked() {
-			cx.Post(func() {
-				if !dragging.GetUntracked() && nearBottom.GetUntracked() {
-					scrollRef.ScrollToEnd(false)
-				}
-			})
+		// Position a new thread once. The list owns subsequent end-following.
+		if fresh && len(msgs) > 0 && motion.GetUntracked() == 0 {
+			scrollRef.ScrollToEnd(false)
 		}
 		markRead(rid, root, msgs)
 	})
@@ -257,9 +255,12 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		go a.matrix.PaginateThreadOlder(context.Background(), rid)
 	}
 
-	onSent := func(id.RoomID) {
+	onSent := func(rid id.RoomID) {
+		if rid != a.selectedRoom.GetUntracked() || motion.GetUntracked() != 0 {
+			return
+		}
 		nearBottom.Set(true)
-		scrollRef.ScrollToEnd(true)
+		scrollRef.ScrollToEnd(!core.Untracked(cx, cx.Env().ReduceMotion))
 	}
 	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.threadComposer, formatted, onSent) }
 	sendBlocked := core.NewMemo(cx, a.isSelectedRoomSendBlocked)
@@ -308,9 +309,13 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 						},
 						// Keep the bottom through font and media remeasurement only while reading the end.
 						MaintainVisibleContentPosition: &core.VisibleContentPosition{AutoscrollToBottomThreshold: bottomThreshold},
-						FollowEnd:                      func() bool { return nearBottom.Get() && !dragging.Get() },
-						OnScrollDragStart:              func(core.ScrollEvent) { dragging.Set(true) },
-						OnScrollDragEnd:                func(core.ScrollEvent) { dragging.Set(false) },
+						AnimateFollowEnd:               true,
+						FollowEnd:                      func() bool { return !motionHeld() },
+						OnScrollDragStart:              func(core.ScrollEvent) { motion.Set(motion.GetUntracked() | motionDragging) },
+						OnScrollDragEnd:                func(core.ScrollEvent) { motion.Set(motion.GetUntracked() &^ motionDragging) },
+						OnMomentumStart:                func(core.ScrollEvent) { motion.Set(motion.GetUntracked() | motionMomentum) },
+						OnMomentumEnd:                  func(core.ScrollEvent) { motion.Set(motion.GetUntracked() &^ motionMomentum) },
+						OnScrollEnd:                    func(core.ScrollEvent) { motion.Set(motion.GetUntracked() &^ motionMomentum) },
 						OnScroll: func(ev core.ScrollEvent) {
 							nearBottom.Set(ev.ContentSize.Height-ev.Offset.Y-ev.Size.Height < bottomThreshold)
 							markRead(a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked(), timeline.GetUntracked().Source.Raw)
@@ -328,19 +333,12 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 					}),
 				},
 			},
-			core.Show{When: sendBlocked.Get, Then: a.sendBlockedBanner("thread-send-blocked-banner")},
-			core.View{
-				StyleFunc: func() core.Style {
-					st := core.Style{FlexShrink: core.NoShrink}
-					if sendBlocked.Get() {
-						st.Display = core.DisplayNone
-					}
-					return st
-				},
-				Children: []core.Node{
-					a.chatComposer(cx, a.threadComposer, threadColRef, currentRoom, func() bool { return a.composerCanSend(a.threadComposer) }, sendCurrent, onSent),
-				},
-			},
+			a.chatComposer(cx, a.threadComposer, composerLayout{
+				column:      threadColRef,
+				motionHeld:  motionHeld,
+				hidden:      sendBlocked.Get,
+				replacement: core.Show{When: sendBlocked.Get, Then: a.sendBlockedBanner("thread-send-blocked-banner")},
+			}, currentRoom, func() bool { return a.composerCanSend(a.threadComposer) }, sendCurrent, onSent),
 		},
 	}
 }

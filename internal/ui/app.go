@@ -111,6 +111,7 @@ type App struct {
 	spaceRailCollapsed    *core.Signal[bool]
 	composerMarkdownMode  *core.Signal[bool]
 	rightSidebarWidth     *core.Signal[core.Points]
+	resizingPane          bool
 	inviteCollapsed       *core.Signal[bool]
 	// headerActions mirrors prefs.RoomHeaderActions.
 	headerActions  *core.Signal[[]headerAction]

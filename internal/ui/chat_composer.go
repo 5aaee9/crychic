@@ -7,6 +7,7 @@ import (
 	"context"
 	"math"
 	"strings"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
@@ -98,7 +99,7 @@ func (a *App) composerDraftChanged(cs *composerState, text string) {
 type composerHeightState struct {
 	stacked         bool
 	inputHeight     core.Points
-	dragging        bool
+	linkPreview     bool
 	scheduled       bool
 	replying        bool
 	editing         bool
@@ -243,22 +244,29 @@ func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing
 	}}
 }
 
-// animateLayout animates the composer at root through its next height change.
-func (cs *composerState) animateLayout(cx *core.Scope, root *core.Ref) {
-	if cx.Env().ReduceMotion() {
-		return
-	}
-	root.AnimateLayout(motionSurfaceLayoutAnim())
+type composerLayout struct {
+	column      *core.Ref
+	motionHeld  func() bool
+	hidden      func() bool
+	replacement core.Node
 }
 
-func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.Ref, currentRoom func() state.Room, canSend func() bool, sendCurrent func(formatted bool), onSent func(id.RoomID)) core.Node {
+func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLayout, currentRoom func() state.Room, canSend func() bool, sendCurrent func(formatted bool), onSent func(id.RoomID)) core.Node {
 	cs.onSent = onSent
 	composerHandle := newRichEditorHandle()
 	cs.editor = composerHandle
 	composerRootRef, composerCardRef := new(core.Ref), new(core.Ref)
-	if layoutScope == nil {
-		layoutScope = composerRootRef
-	}
+	area := new(core.Ref)
+	isFileDragging := func() bool { return a.fileDragOver != nil && a.fileDragOver.Get() }
+	// Width changes can rewrap the editor after the resize itself commits.
+	window := core.Untracked(cx, cx.Env().Window)
+	resizing := false
+	cx.Effect(func() {
+		if size := cx.Env().Window(); size != window {
+			window, resizing = size, true
+			cx.RequestAnimationFrame(func(time.Time) { resizing = false })
+		}
+	})
 	composerFocused := core.NewSignal(cx, false)
 	composing := core.NewSignal(cx, false)
 	barStacked := core.NewSignal(cx, false)
@@ -282,14 +290,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 	emojiPickerOpen := core.NewSignal(cx, false)
 	translateMenuOpen := core.NewSignal(cx, false)
 	cx.Cleanup(cs.cancelDraftTranslation)
-	isFileDragging := func() bool { return a.fileDragOver != nil && a.fileDragOver.Get() }
+	preview := a.composerLinkPreview(cx, cs)
 	heightState := core.NewMemo(cx, func() composerHeightState {
 		target := a.composerTargetOf(cs)
 		orig, cur := cs.translationOriginal.Get(), cs.text.Get()
 		return composerHeightState{
 			stacked:         barStacked.Get(),
 			inputHeight:     effectiveInputHeight.Get(),
-			dragging:        isFileDragging(),
+			linkPreview:     preview.When(),
 			scheduled:       len(a.scheduledFor(target.Room, target.Thread)) > 0,
 			replying:        cs.replyTo.Get() != nil,
 			editing:         cs.editing.Get() != nil,
@@ -306,6 +314,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 		laidOutTarget   composerTarget
 		laidOutText     string
 		prevHeightState composerHeightState
+		wasHidden       = core.Untracked(cx, layout.hidden)
+		previousTarget  composerTarget
 	)
 	// A restored draft can change the editor height after the room-switch
 	// commit, so layout animations stay suppressed until the editor reports
@@ -316,17 +326,23 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 		prevHeightState = heightState.GetUntracked()
 	}
 	cx.Effect(func() {
-		target, now := a.composerTargetOf(cs), heightState.Get()
+		target, now, hidden := a.composerTargetOf(cs), heightState.Get(), layout.hidden()
 		cx.Untrack(func() {
 			settled := laidOut && target == laidOutTarget
 			if laidOut && !settled && cs.text.Get() == laidOutText {
 				// The editor keeps an equal draft and reports no new layout.
 				laidOutTarget = target
 			}
-			changed := now != prevHeightState
-			prevHeightState = now
-			if settled && changed {
-				cs.animateLayout(cx, composerRootRef)
+			swapped := target == previousTarget && hidden != wasHidden
+			changed := settled && !hidden && now != prevHeightState
+			previousTarget, wasHidden, prevHeightState = target, hidden, now
+			if resizing || a.resizingPane || layout.motionHeld() || a.selection.dragging() || isFileDragging() || cx.Env().ReduceMotion() {
+				return
+			}
+			if swapped {
+				area.AnimateLayout(motionSurfaceLayoutAnim())
+			} else if changed {
+				composerRootRef.AnimateLayout(motionSurfaceLayoutAnim())
 			}
 		})
 	})
@@ -484,7 +500,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 					a.composerEmoteChoiceBar(cx, cs),
 					a.composerTranslationBanner(cx, cs),
 					a.composerUploadsTray(cx, cs),
-					a.composerLinkPreview(cx, cs, composerRootRef),
+					preview,
 					a.voiceTranscriptBanner(cx, cs),
 					core.Show{
 						When: func() bool { return cs.voiceNow().active() },
@@ -595,7 +611,23 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layoutScope *core.
 			suggestPopup,
 		},
 	}
-	return a.composerDock(cx, cs, layoutScope, composer)
+	// Keep the editor mounted so a temporary toolbar preserves the draft and selection.
+	return core.View{
+		Ref:   area,
+		Style: core.Style{FlexShrink: core.NoShrink},
+		Children: []core.Node{
+			layout.replacement,
+			core.View{
+				StyleFunc: func() core.Style {
+					if layout.hidden() {
+						return core.Style{Display: core.DisplayNone}
+					}
+					return core.Style{}
+				},
+				Children: []core.Node{a.composerDock(cx, cs, layout.column, composer)},
+			},
+		},
+	}
 }
 
 func (a *App) composerTargetBanner(content core.Node, label, tooltip func() string, dismiss func()) core.Node {

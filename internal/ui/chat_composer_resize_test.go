@@ -60,8 +60,12 @@ func TestComposerCompactWidthSurvivesReflow(t *testing.T) {
 	if selection.To()-selection.From() != 2 {
 		t.Fatal("expected two selected characters before reflow")
 	}
+	app.LayoutAnimation = nil
 	app.Resize(960, 600)
 	app.Settle()
+	if app.LayoutAnimation != nil {
+		t.Fatal("window resize animated the composer reflow")
+	}
 	checkLayout(false)
 	if got := a.composer.editor.Session().State().Selection; !got.Eq(selection) {
 		t.Fatalf("selection after resize %d..%d", got.From(), got.To())
@@ -321,6 +325,31 @@ func TestComposerStackTransitionAnimatesExpandAndCollapse(t *testing.T) {
 	app.Advance(time.Second)
 	if c := card(); c.ShownFrame != c.Frame || c.Frame.Size.Height != compactCardH {
 		t.Fatalf("reply banner close did not settle: shown=%v frame=%v", c.ShownFrame, c.Frame)
+	}
+}
+
+func TestComposerMotionYieldsToScrolling(t *testing.T) {
+	a, app, room := newComposerMotionTestApp(t, core.Environment{Locale: "en-US"})
+	a.chatView.OnDragStart(room)
+	a.chatView.OnMomentumStart()
+	a.chatView.OnDragEnd(room, core.ScrollEvent{})
+	app.Advance(0)
+	app.LayoutAnimation = nil
+	a.composer.replyTo.Set(&state.ReplyRef{EventID: "$reply", Sender: "@alice:example.org", Snippet: "hello"})
+	app.Advance(40 * time.Millisecond)
+	card := app.Find("id:chat-composer").Children[0]
+	if app.LayoutAnimation != nil || card.ShownFrame != card.Frame {
+		t.Fatal("reply banner animated during momentum")
+	}
+	a.chatView.OnMomentumEnd()
+	app.Advance(0)
+	if app.LayoutAnimation != nil {
+		t.Fatal("release replayed a skipped layout animation")
+	}
+	a.composer.replyTo.Set(nil)
+	app.Advance(40 * time.Millisecond)
+	if card := app.Find("id:chat-composer").Children[0]; card.ShownFrame == card.Frame {
+		t.Fatal("reply banner did not animate after momentum ended")
 	}
 }
 

@@ -107,8 +107,11 @@ func (a *App) bindMessageReplySwipe(cx *core.Scope, row *messageRowContent) *hor
 	row.swipeStyle = &core.AnimatedStyle{TranslateX: swipe.TranslateX}
 	row.fade = func() core.Node {
 		return core.Show{
-			When: func() bool { return swipe.Progress.Get() > 0 },
+			When: swipe.Revealed.Get,
 			Then: func(*core.Scope) core.Node {
+				fade := core.Interpolate(swipe.TranslateX, core.Interpolation{
+					Input: []float64{-float64(uiPt(swipe.cfg.Threshold)) / 3, 0}, Output: []float64{1, 0},
+				})
 				return core.View{
 					StyleFunc: func() core.Style {
 						p := a.roles()
@@ -126,7 +129,7 @@ func (a *App) bindMessageReplySwipe(cx *core.Scope, row *messageRowContent) *hor
 							Left:          core.Pt(0),
 							Width:         core.Pt(uiPt(28)),
 							PointerEvents: core.PointerEventsNone,
-							Opacity:       core.Alpha(clamp01(swipe.Progress.Get() * 3)),
+							Animated:      &core.AnimatedStyle{Opacity: fade},
 							Gradients: []core.Gradient{{
 								Angle: 90,
 								Stops: []core.ColorStop{
@@ -146,8 +149,12 @@ func (a *App) bindMessageReplySwipe(cx *core.Scope, row *messageRowContent) *hor
 
 func (a *App) messageSwipeIndicator(row *messageRowContent, swipe *horizontalSwipe) core.Node {
 	return core.Show{
-		When: func() bool { return swipe.Progress.Get() > 0 },
+		When: swipe.Revealed.Get,
 		Then: func(*core.Scope) core.Node {
+			pull := []float64{-float64(uiPt(swipe.cfg.Threshold)), 0}
+			opacity := core.Interpolate(swipe.TranslateX, core.Interpolation{Input: pull, Output: []float64{1, 0}})
+			scale := core.Interpolate(swipe.TranslateX, core.Interpolation{Input: pull, Output: []float64{1, 0.7}})
+			indicator := &core.AnimatedStyle{Opacity: opacity, ScaleX: scale, ScaleY: scale}
 			return core.View{
 				TestID: "message-swipe-reply-indicator",
 				StyleFunc: func() core.Style {
@@ -166,13 +173,9 @@ func (a *App) messageSwipeIndicator(row *messageRowContent, swipe *horizontalSwi
 					core.View{
 						StyleFunc: func() core.Style {
 							p := a.roles()
-							prog := swipe.Progress.Get()
-							armed := swipe.Armed.Get()
 							bg := p.Fill
-							scale := float32(0.7 + 0.3*prog)
-							if armed {
+							if swipe.Armed.Get() {
 								bg = p.Accent
-								scale = 1.08
 							}
 							return core.Style{
 								Width:          core.Pt(uiPt(28)),
@@ -181,9 +184,8 @@ func (a *App) messageSwipeIndicator(row *messageRowContent, swipe *horizontalSwi
 								Background:     bg,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Opacity:        core.Alpha(prog),
-								Transform:      core.Transform{Scale: scale},
-								Transition:     motionTransitionSwipeIndicator(),
+								Animated:       indicator,
+								Transition:     motionTransitionBg(),
 							}
 						},
 						Children: []core.Node{

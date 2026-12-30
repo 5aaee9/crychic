@@ -60,11 +60,11 @@ type horizontalSwipeConfig struct {
 	PanFailY   core.Points
 }
 
-// horizontalSwipe manages the gesture state, animated offset, progress, and
+// horizontalSwipe manages the gesture state, animated offset, visibility, and
 // armed signals for a horizontal swipe-to-action row.
 type horizontalSwipe struct {
 	TranslateX *core.AnimatedValue
-	Progress   *core.Signal[float32]
+	Revealed   *core.Signal[bool]
 	Armed      *core.Signal[bool]
 	Direction  *core.Signal[horizontalSwipeDirection]
 
@@ -93,7 +93,7 @@ func newHorizontalSwipe(cx *core.Scope, cfg horizontalSwipeConfig) *horizontalSw
 	}
 	return &horizontalSwipe{
 		TranslateX: core.NewAnimatedValue(cx, 0),
-		Progress:   core.NewSignal[float32](cx, 0),
+		Revealed:   core.NewSignal(cx, false),
 		Armed:      core.NewSignal(cx, false),
 		Direction:  core.NewSignal(cx, swipeDirNone),
 		cx:         cx,
@@ -129,21 +129,19 @@ func (s *horizontalSwipe) applyRaw(rawX float64, canLeft, canRight bool) {
 	}
 	visualX := core.RubberBandClamp(s.rawX, lo, hi, maxPull*1.5)
 	s.TranslateX.Set(visualX)
+	s.Revealed.Set(visualX != 0)
 
 	wasArmed := s.Armed.GetUntracked()
 	var armed bool
 	switch {
 	case visualX < 0:
 		s.Direction.Set(swipeDirLeft)
-		s.Progress.Set(clamp01(float32(-visualX / threshold)))
 		armed = -visualX >= threshold
 	case visualX > 0:
 		s.Direction.Set(swipeDirRight)
-		s.Progress.Set(clamp01(float32(visualX / threshold)))
 		armed = visualX >= threshold
 	default:
 		s.Direction.Set(swipeDirNone)
-		s.Progress.Set(0)
 	}
 	s.Armed.Set(armed)
 	if armed && !wasArmed {
@@ -157,12 +155,16 @@ func (s *horizontalSwipe) Reset(animate bool) {
 	s.rawX = 0
 	s.touchOriginX = 0
 	if animate && !core.Untracked(s.cx, s.cx.Env().ReduceMotion) {
-		s.cx.StartAnimation(core.Spring(s.TranslateX, 0, motionSwipeSpring()), nil)
+		s.cx.StartAnimation(core.Spring(s.TranslateX, 0, motionSwipeSpring()), func(finished bool) {
+			if finished {
+				s.Revealed.Set(false)
+			}
+		})
 	} else {
 		s.TranslateX.Set(0)
+		s.Revealed.Set(false)
 	}
 	s.Direction.Set(swipeDirNone)
-	s.Progress.Set(0)
 	s.Armed.Set(false)
 }
 

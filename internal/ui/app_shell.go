@@ -519,6 +519,15 @@ func (a *App) clampedRightSidebarWidth() core.Points {
 	return w
 }
 
+func (a *App) resizeHandleState(state *core.Signal[base.ResizeHandleState]) func(base.ResizeHandleState) {
+	return func(next base.ResizeHandleState) {
+		if next == base.HandleDragging || state.GetUntracked() == base.HandleDragging {
+			a.resizingPane = next == base.HandleDragging
+		}
+		state.Set(next)
+	}
+}
+
 func (a *App) sidebarResizeHandle(
 	cx *core.Scope,
 	label string,
@@ -531,7 +540,7 @@ func (a *App) sidebarResizeHandle(
 	return base.ResizeHandle{
 		Label:         label,
 		Thickness:     uiPt(6),
-		OnStateChange: hovered.Set,
+		OnStateChange: a.resizeHandleState(hovered),
 		OnDragStart:   func() { start = getStart() },
 		OnDragMove:    func(d core.Points) { onResize(start, d, false) },
 		OnDragEnd:     func(d core.Points) { onResize(start, d, true) },

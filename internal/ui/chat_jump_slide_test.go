@@ -16,18 +16,6 @@ import (
 	"crychic/internal/state"
 )
 
-func TestChatJumpSlideDuration(t *testing.T) {
-	if got := chatJumpSlideDuration(600, 600); got != 400*time.Millisecond {
-		t.Fatalf("1 viewport duration = %v, want 400ms", got)
-	}
-	if got := chatJumpSlideDuration(100, 600); got != chatJumpSlideMinDuration {
-		t.Fatalf("short duration = %v, want min %v", got, chatJumpSlideMinDuration)
-	}
-	if got := chatJumpSlideDuration(6000, 600); got != chatJumpSlideMaxDuration {
-		t.Fatalf("huge duration = %v, want max %v", got, chatJumpSlideMaxDuration)
-	}
-}
-
 func TestChatJumpSlideFarScrollToEnd(t *testing.T) {
 	roomID := id.RoomID("!slide:example.org")
 	msgs := make([]*state.Message, 80)
@@ -107,7 +95,7 @@ func TestChatJumpSlideFarScrollToEnd(t *testing.T) {
 		t.Fatalf("expected bottom-clamped OnScroll not to cancel active jump slide")
 	}
 	app.Advance(0)
-	app.Advance(chatJumpSlideMaxDuration)
+	app.Advance(motionNav)
 	if cv.jumpSlide.active() {
 		t.Fatalf("expected ghost jump slide to clear after animation completes")
 	}
@@ -137,7 +125,7 @@ func TestChatJumpSlideFarScrollToEnd(t *testing.T) {
 		t.Fatalf("upward ScrollToIndexAt dir = %d, want -1", got)
 	}
 	app.Advance(0)
-	app.Advance(chatJumpSlideMaxDuration)
+	app.Advance(motionNav)
 	if cv.jumpSlide.active() {
 		t.Fatalf("expected upward ghost jump slide to clear after completion")
 	}
@@ -196,7 +184,7 @@ func TestChatJumpSlideGoToBottomPillDisposingScope(t *testing.T) {
 		t.Fatal("expected far Go to bottom press to start ghost jump slide")
 	}
 
-	app.Advance(chatJumpSlideMaxDuration)
+	app.Advance(motionNav)
 	if a.chatView.jumpSlide.active() || len(app.Query("id:chat-jump-ghost-overlay")) != 0 {
 		t.Fatal("expected ghost jump slide to finish and unmount even after pill scope disposed")
 	}
@@ -279,7 +267,7 @@ func TestChatJumpSlideFocusedContextLoad(t *testing.T) {
 		t.Fatal("same-session focused store update must not cancel active jump slide")
 	}
 
-	app.Advance(chatJumpSlideMaxDuration)
+	app.Advance(motionNav)
 	if a.chatView.jumpSlide.active() {
 		t.Fatal("expected /context ghost jump slide to finish and clear")
 	}

@@ -1030,7 +1030,7 @@ func (a *App) callStageResizeHandle(cx *core.Scope) core.Node {
 				Thickness:     uiPt(6),
 				Label:         locales.CallResizeStage(cx),
 				TestID:        "call-stage-resize",
-				OnStateChange: hovered.Set,
+				OnStateChange: a.resizeHandleState(hovered),
 				OnDragStart:   func() { start = a.clampedCallStageHeight(cx) },
 				OnDragMove:    func(d core.Points) { a.setCallStageHeight(cx, start+d) },
 				OnDragEnd:     func(d core.Points) { a.setCallStageHeight(cx, start+d) },

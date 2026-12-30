@@ -4,14 +4,57 @@
 package ui
 
 import (
+	"fmt"
 	"testing"
+	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
 	"crychic/internal/state"
 )
+
+func TestThreadFollowsRepliesOnlyAtEnd(t *testing.T) {
+	a, app, store, room, messages := newJumpBackTestApp(t, 1, 1300, 760, nil)
+	root := messages[0]
+	appendReplies := func(start, count int) {
+		store.WithLock(func(s *state.Store) {
+			if start == 0 {
+				s.OpenThreadLocked(room, root.EventID).HistoryStart = state.HistoryReached
+			}
+			for i := start; i < start+count; i++ {
+				s.UpsertThreadMessageLocked(room, &state.Message{
+					RoomID: room, ThreadRoot: root.EventID, EventID: id.EventID(fmt.Sprintf("$reply%d", i)),
+					Sender: "@alice:example.org", Body: fmt.Sprintf("Reply %d", i), Timestamp: root.Timestamp.Add(time.Duration(i+1) * time.Minute),
+				})
+			}
+		})
+		a.NotifyStateChanged()
+		app.Advance(time.Second)
+	}
+	appendReplies(0, 40)
+	a.openThread(room, root.EventID)
+	app.Advance(time.Second)
+	const scroll = "id:thread-timeline-scroll"
+	offset := func() core.Points { return app.Find(scroll).Offset.Y }
+	initial := offset()
+	if initial <= 0 || !app.Exists("text:Reply 39") {
+		t.Fatalf("thread opened away from the end at %v", initial)
+	}
+	appendReplies(40, 12)
+	if offset() <= initial || !app.Exists("text:Reply 51") {
+		t.Fatalf("did not follow replies: %v -> %v", initial, offset())
+	}
+	app.Scroll(scroll, -400)
+	app.Advance(time.Second)
+	reading := offset()
+	appendReplies(52, 12)
+	if offset() != reading {
+		t.Fatalf("replies moved reading position: %v -> %v", reading, offset())
+	}
+}
 
 func TestThreadUploadsStayInTheirThread(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())

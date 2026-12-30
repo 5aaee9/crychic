@@ -171,8 +171,11 @@ func (a *App) chatBottomChrome(cx *core.Scope, currentRoom func() state.Room) co
 	onSent := func(rid id.RoomID) { a.chatView.ScrollToBottomAndMarkRead(cx, rid, true) }
 	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.composer, formatted, onSent) }
 
-	return core.Group{
-		core.Show{
+	return a.chatComposer(cx, a.composer, composerLayout{
+		column:     &a.chatView.columnRef,
+		motionHeld: a.chatView.IsMotionHeld,
+		hidden:     func() bool { return a.hasSelectedMessages() || a.isSelectedRoomReadOnly() || sendBlocked.Get() },
+		replacement: core.Show{
 			When: a.hasSelectedMessages,
 			Then: a.messageSelectionBar,
 			Else: func(*core.Scope) core.Node {
@@ -183,20 +186,7 @@ func (a *App) chatBottomChrome(cx *core.Scope, currentRoom func() state.Room) co
 				}
 			},
 		},
-		// Keep the editor mounted so a temporary toolbar or banner preserves the draft and selection.
-		core.View{
-			StyleFunc: func() core.Style {
-				st := core.Style{FlexShrink: core.NoShrink}
-				if a.hasSelectedMessages() || a.isSelectedRoomReadOnly() || sendBlocked.Get() {
-					st.Display = core.DisplayNone
-				}
-				return st
-			},
-			Children: []core.Node{
-				a.chatComposer(cx, a.composer, &a.chatView.columnRef, currentRoom, canSend, sendCurrent, onSent),
-			},
-		},
-	}
+	}, currentRoom, canSend, sendCurrent, onSent)
 }
 
 func (a *App) bindChatAutoFollowEffects(cx *core.Scope) {

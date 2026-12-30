@@ -4,19 +4,8 @@
 package ui
 
 import (
-	"time"
-
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
-)
-
-// jumpSlideEaseOutQuint is a fast-out quintic cubic Bézier curve for far jump
-// cross-slides.
-var jumpSlideEaseOutQuint = core.Curve{X1: 0.23, Y1: 1, X2: 0.32, Y2: 1}
-
-const (
-	chatJumpSlideMinDuration = 300 * time.Millisecond
-	chatJumpSlideMaxDuration = 1300 * time.Millisecond
 )
 
 // chatGhostGroup holds an immutable snapshot of one departing message group
@@ -67,6 +56,10 @@ func newChatJumpSlide(cx *core.Scope) *chatJumpSlide {
 	// re-runs and scope disposal also stop any prior AnimationRun automatically.
 	cx.Effect(func() {
 		snap := s.ghostSig.Get()
+		if snap.Active && cx.Env().ReduceMotion() {
+			s.cancel()
+			return
+		}
 		cx.Untrack(func() {
 			if !snap.Active || snap.ViewportH <= 0 || len(snap.Groups) == 0 {
 				s.ghostY.Set(0)
@@ -75,7 +68,6 @@ func newChatJumpSlide(cx *core.Scope) *chatJumpSlide {
 			}
 			seq := snap.Seq
 			scrollLen := float64(snap.ViewportH)
-			dur := chatJumpSlideDuration(snap.ViewportH, snap.ViewportH)
 			incomingStart, ghostEnd := scrollLen, -scrollLen
 			if snap.Dir < 0 {
 				incomingStart, ghostEnd = -scrollLen, scrollLen
@@ -83,8 +75,8 @@ func newChatJumpSlide(cx *core.Scope) *chatJumpSlide {
 			s.ghostY.Set(0)
 			s.incomingY.Set(incomingStart)
 			cfg := core.TimingConfig{
-				Duration: dur,
-				Easing:   core.BezierEasing(jumpSlideEaseOutQuint),
+				Duration: motionNav,
+				Easing:   core.BezierEasing(snappyCurve),
 			}
 			cx.StartAnimation(core.Parallel(
 				core.Timing(s.ghostY, ghostEnd, cfg),
@@ -97,21 +89,6 @@ func newChatJumpSlide(cx *core.Scope) *chatJumpSlide {
 		})
 	})
 	return s
-}
-
-func chatJumpSlideDuration(scrollLen, viewportH core.Points) time.Duration {
-	if viewportH <= 0 {
-		return chatJumpSlideMinDuration
-	}
-	ms := (float64(scrollLen/viewportH) + 1.0) * 200.0
-	d := time.Duration(ms) * time.Millisecond
-	if d < chatJumpSlideMinDuration {
-		return chatJumpSlideMinDuration
-	}
-	if d > chatJumpSlideMaxDuration {
-		return chatJumpSlideMaxDuration
-	}
-	return d
 }
 
 func (s *chatJumpSlide) start(snap chatGhostSnapshot) {

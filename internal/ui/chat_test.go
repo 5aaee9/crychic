@@ -1714,7 +1714,7 @@ func TestTouchpadSwipeRightToLeftReplies(t *testing.T) {
 
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app := nsgotest.Start(t, a.Root, nsgotest.ManualFrames(), nsgotest.Size(900, 600))
 	app.Advance(0)
 
 	msgSel := "id:chat-timeline-scroll >> text:Swipe me"
@@ -1739,6 +1739,7 @@ func TestTouchpadSwipeRightToLeftReplies(t *testing.T) {
 	if got := a.composer.replyTo.Get(); got == nil || got.EventID != "$m1" {
 		t.Fatalf("right-to-left swipe replyTo = %+v, want $m1", got)
 	}
+	app.Advance(time.Second)
 	if len(app.Query("id:message-swipe-reply-indicator")) != 0 {
 		t.Fatal("expected swipe reply indicator hidden after gesture ends")
 	}
@@ -1782,7 +1783,7 @@ func TestTouchscreenSwipeRightToLeftReplies(t *testing.T) {
 
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600), nsgotest.Environment(core.Environment{
+	app := nsgotest.Start(t, a.Root, nsgotest.ManualFrames(), nsgotest.Size(900, 600), nsgotest.Environment(core.Environment{
 		Locale:  "en-US",
 		OS:      core.OSLinux,
 		Idiom:   core.IdiomDesktop,
@@ -1828,6 +1829,11 @@ func TestTouchscreenSwipeRightToLeftReplies(t *testing.T) {
 	if got := a.composer.replyTo.Get(); got != nil {
 		t.Fatalf("short touchscreen swipe set replyTo = %+v, want nil", got)
 	}
+	app.Advance(50 * time.Millisecond)
+	if indicators := app.QueryMounted("id:message-swipe-reply-indicator"); len(indicators) != 1 {
+		t.Fatalf("got %d reply indicators during return", len(indicators))
+	}
+	app.Advance(time.Second)
 	if len(app.Query("id:message-swipe-reply-indicator")) != 0 {
 		t.Fatal("expected swipe reply indicator hidden after short swipe ends")
 	}
@@ -1882,6 +1888,7 @@ func TestTouchscreenSwipeRightToLeftReplies(t *testing.T) {
 	if got := a.composer.replyTo.Get(); got == nil || got.EventID != "$m1" {
 		t.Fatalf("touchscreen swipe-left replyTo = %+v, want $m1", got)
 	}
+	app.Advance(time.Second)
 	if len(app.Query("id:message-swipe-reply-indicator")) != 0 {
 		t.Fatal("expected swipe reply indicator hidden after swipe commits")
 	}
