@@ -257,6 +257,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 	cs.editor = composerHandle
 	composerRootRef, composerCardRef := new(core.Ref), new(core.Ref)
 	area := new(core.Ref)
+	reveal := core.NewMotion(cx, nil)
 	isFileDragging := func() bool { return a.fileDragOver != nil && a.fileDragOver.Get() }
 	// Width changes can rewrap the editor after the resize itself commits.
 	window := core.Untracked(cx, cx.Env().Window)
@@ -340,7 +341,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 				return
 			}
 			if swapped {
-				area.AnimateLayout(motionSurfaceLayoutAnim())
+				// A hidden composer has no frame, so moving it would grow
+				// it out of the corner; it fades in where it lands instead.
+				anim := motionSurfaceLayoutAnim()
+				anim.Update = nil
+				area.AnimateLayout(anim)
+				if !hidden {
+					reveal.Play(presenceMotionSpec{enterDur: motionQuick}.enterSpec(), nil)
+				}
 			} else if changed {
 				composerRootRef.AnimateLayout(motionSurfaceLayoutAnim())
 			}
@@ -618,11 +626,12 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 		Children: []core.Node{
 			layout.replacement,
 			core.View{
+				TestID: "chat-composer-dock",
 				StyleFunc: func() core.Style {
 					if layout.hidden() {
 						return core.Style{Display: core.DisplayNone}
 					}
-					return core.Style{}
+					return core.Style{Animated: reveal.Style()}
 				},
 				Children: []core.Node{a.composerDock(cx, cs, layout.column, composer)},
 			},

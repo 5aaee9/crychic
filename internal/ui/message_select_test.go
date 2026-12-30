@@ -614,6 +614,37 @@ func TestMessageSelectionIndicatorDoesNotShiftLayout(t *testing.T) {
 	}
 }
 
+// The composer has no frame while the selection bar replaces it, so leaving
+// selection fades it in where it lands instead of growing it from the corner.
+func TestLeavingSelectionFadesComposerInPlace(t *testing.T) {
+	const rid = id.RoomID("!lobby:example.org")
+	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		s.Timelines[rid] = openTestMessages(rid, 3)
+	})
+	a.selectRoom(rid)
+	app.Settle()
+	a.toggleMessageSelection("$m0")
+	app.Settle()
+
+	a.clearMessageSelection()
+	app.Advance(16 * time.Millisecond)
+	if card := app.Find("id:chat-composer").Children[0]; card.ShownFrame != card.Frame {
+		t.Fatalf("composer card moved from %v to %v", card.ShownFrame, card.Frame)
+	}
+	if got := app.Animated("id:chat-composer-dock").Opacity; got >= 1 {
+		t.Fatalf("composer opacity on its first frame = %v, want it fading in", got)
+	}
+	app.Advance(32 * time.Millisecond)
+	if got := app.Animated("id:chat-composer-dock").Opacity; got <= 0 || got >= 1 {
+		t.Fatalf("composer opacity mid fade = %v", got)
+	}
+	app.Advance(time.Second)
+	if got := app.Animated("id:chat-composer-dock").Opacity; got != 1 {
+		t.Fatalf("composer opacity after fade = %v, want 1", got)
+	}
+}
+
 func TestSelectionHitUsesNearestVisibleMessage(t *testing.T) {
 	view := new(chatView)
 	rows := []chatRow{
