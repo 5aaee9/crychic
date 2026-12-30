@@ -40,10 +40,11 @@ func TestVideoSettingsPreview(t *testing.T) {
 	app.Find("id:camera-preview")
 	app.Find("role:button Stop preview")
 
-	// A rotated+mirrored RGBA frame is oriented before being shown.
+	// A rotated RGBA frame is rotated upright before being shown; Mirrored is
+	// intentionally ignored (see FIXME in settings_video.go).
 	rgba := make([]byte, 4*2*4)
-	rgba[0], rgba[3] = 255, 255         // (0,0) red
-	rgba[4*4+2], rgba[4*4+3] = 255, 255 // (0,1) blue
+	rgba[0], rgba[3] = 255, 255         // (0,0) red -> (1,0) after 90° CW
+	rgba[4*4+2], rgba[4*4+3] = 255, 255 // (0,1) blue -> (0,0) after 90° CW
 	app.EmitCameraFrame(camera.Frame{
 		Format:   camera.FormatRGBA,
 		Width:    4,
@@ -58,11 +59,11 @@ func TestVideoSettingsPreview(t *testing.T) {
 	if pixels == nil || pixels.Bounds().Dx() != 2 || pixels.Bounds().Dy() != 4 {
 		t.Fatalf("oriented preview bounds = %v, want 2x4", pixels)
 	}
-	if got := pixels.RGBAAt(0, 0); got != (color.RGBA{255, 0, 0, 255}) {
-		t.Fatalf("oriented preview (0,0) = %v, want red", got)
+	if got := pixels.RGBAAt(0, 0); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Fatalf("oriented preview (0,0) = %v, want blue", got)
 	}
-	if got := pixels.RGBAAt(1, 0); got != (color.RGBA{0, 0, 255, 255}) {
-		t.Fatalf("oriented preview (1,0) = %v, want blue", got)
+	if got := pixels.RGBAAt(1, 0); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Fatalf("oriented preview (1,0) = %v, want red", got)
 	}
 	choose("calls.camera_fps", "60 FPS")
 	if opts, _ := app.CameraOptions(); opts.FPS != 60 || !app.CameraStreaming() {

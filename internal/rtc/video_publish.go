@@ -157,7 +157,11 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 	} else {
 		stop = camera.Frames(cx, options.CameraOptions(), func(f camera.Frame) {
 			if f.Format == camera.FormatBGRA {
-				data, w, h, stride := pixel.Orient32(f.Data, f.Width, f.Height, f.Stride, f.Rotation, f.Mirrored)
+				// FIXME: f.Mirrored is ignored because nsgo's Android, Linux, Windows, and
+				// Web backends set it from FacingFront even though raw capture buffers are
+				// un-mirrored (Apple reports AVCaptureConnection.isVideoMirrored). Re-check
+				// whether nsgo still does that before honoring f.Mirrored here.
+				data, w, h, stride := pixel.Orient32(f.Data, f.Width, f.Height, f.Stride, f.Rotation, false)
 				v.offer(bgraFrame{data, w, h, stride})
 			}
 		}, done)
