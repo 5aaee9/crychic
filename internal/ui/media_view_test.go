@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -312,6 +313,73 @@ func TestFailedInlineMediaPressRetriesInPlaceInsteadOfLightbox(t *testing.T) {
 	app.Settle()
 	if a.lightbox.GetUntracked() == nil {
 		t.Fatal("pressing loaded media did not open lightbox")
+	}
+}
+
+func TestMediaHandleSwitchAccountDuringDownload(t *testing.T) {
+	data := encodeUITestPNG(t, 8, 8)
+	aliceDone, finishAlice := context.WithCancel(t.Context())
+	aliceServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		_, _ = w.Write(data[:len(data)/2])
+		_ = http.NewResponseController(w).Flush()
+		<-aliceDone.Done()
+		_, _ = w.Write(data[len(data)/2:])
+	}))
+	defer aliceServer.Close()
+	defer finishAlice()
+
+	bobDone, finishBob := context.WithCancel(t.Context())
+	var requested atomic.Bool
+	bobServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requested.Store(true)
+		<-bobDone.Done()
+		w.WriteHeader(http.StatusForbidden)
+	}))
+	defer bobServer.Close()
+	defer finishBob()
+
+	ref := media.Ref{MXC: "mxc://example.org/photo", MIME: "image/png", Use: media.Inline, Size: inlineImageMaxEdge}
+	alice := media.New(testMediaSession(aliceServer.URL), nil)
+	bob := media.New(testMediaSession(bobServer.URL), nil)
+	var active *core.Signal[*media.Manager]
+	var handle *mediaHandle
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		active = core.NewSignal(cx, alice)
+		a := &App{}
+		a.initPrefs(cx)
+		a.initThemeSignals(cx)
+		a.mediaMgrFn = active.Get
+		handle = a.trackMedia(cx, func() media.Ref { return ref }, nil)
+		return handle.View(mediaViewSpec{
+			Style:   core.Style{Width: core.Pt(40), Height: core.Pt(40)},
+			Loading: func(*core.Scope) core.Node { return handle.LoadingRing(24, 2, nil) },
+		})
+	})
+	waitUntilUI(t, app, 20*time.Millisecond, 3*time.Second, func() bool {
+		bars := app.Query("role:progressbar")
+		return len(bars) == 1 && bars[0].Props.Value.Now > 0
+	})
+
+	// Both accounts see the same MXC, but only Alice can download it.
+	active.Set(bob)
+	app.Settle()
+	finishAlice()
+	waitUntilUI(t, app, 20*time.Millisecond, 3*time.Second, func() bool {
+		return requested.Load() || !handle.Loading()
+	})
+	if !requested.Load() || handle.Current() != nil {
+		t.Fatal("Alice's download satisfied Bob's request for the same image")
+	}
+	app.Advance(time.Second)
+	if bar := app.Find("role:progressbar"); bar.Props.Value.Now != 0 {
+		t.Fatalf("Bob has received no bytes, but progress is %v%%", bar.Props.Value.Now)
+	}
+	finishBob()
+	waitUntilUI(t, app, 20*time.Millisecond, 3*time.Second, func() bool { return !handle.Loading() })
+	if !handle.Failed() || handle.Current() != nil {
+		t.Fatal("Bob's denied request showed Alice's image")
 	}
 }
 

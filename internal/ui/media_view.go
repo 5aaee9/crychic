@@ -29,11 +29,15 @@ import (
 // lightbox reuse these pixels while their own size loads.
 const inlineImageMaxEdge = media.InlineImageMaxEdge
 
-// fetchedMedia is a fetched picture with the ref it answers, since a
-// resource keeps its last value after its source changes.
+type mediaRequest struct {
+	mgr *media.Manager
+	ref media.Ref
+}
+
+// A resource keeps its last result across ref and account changes.
 type fetchedMedia struct {
-	ref   media.Ref
-	media *media.Image
+	request mediaRequest
+	media   *media.Image
 }
 
 const (
@@ -73,7 +77,12 @@ func (h *mediaHandle) mediaManager() *media.Manager {
 		}
 		return nil
 	}
+	_ = h.a.trackedAccountKey()
 	return h.a.mediaManager()
+}
+
+func (h *mediaHandle) request() mediaRequest {
+	return mediaRequest{mgr: h.mediaManager(), ref: h.ref()}
 }
 
 // trackMedia tracks the picture ref names. fallback, when set, names an
@@ -87,26 +96,27 @@ func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fal
 	h := &mediaHandle{a: a, svc: svc, ref: ref, fallback: fallback, progress: core.NewSignal(cx, mediaProgress{})}
 	h.res = core.NewResource(
 		cx,
-		func() (media.Ref, bool) {
-			r := ref()
-			if r.MXC == "" || h.mediaManager() == nil || a.vectors.ready(h.cached()) {
-				return media.Ref{}, false
+		func() (mediaRequest, bool) {
+			r := h.request()
+			if r.ref.MXC == "" || r.mgr == nil || a.vectors.ready(h.cached(r)) {
+				return mediaRequest{}, false
 			}
 			return r, true
 		},
-		func(ctx context.Context, r media.Ref, _ core.ResourceInfo) (fetchedMedia, error) {
-			mgr := h.mediaManager()
-			if mgr == nil {
-				return fetchedMedia{ref: r}, nil
+		func(ctx context.Context, r mediaRequest, _ core.ResourceInfo) (fetchedMedia, error) {
+			progress := func(done, total int64) {
+				cx.Post(func() {
+					if ctx.Err() == nil && h.request() == r {
+						h.progress.Set(mediaProgress{done, total})
+					}
+				})
 			}
-			cx.Post(func() { h.progress.Set(mediaProgress{}) })
-			mi, err := mgr.FetchWithProgress(ctx, r, func(done, total int64) {
-				cx.Post(func() { h.progress.Set(mediaProgress{done, total}) })
-			})
+			progress(0, 0)
+			mi, err := r.mgr.FetchWithProgress(ctx, r.ref, progress)
 			if err == nil && mi != nil && mi.SVG != nil {
 				a.vectors.parse(mi)
 			}
-			return fetchedMedia{ref: r, media: mi}, err
+			return fetchedMedia{request: r, media: mi}, err
 		},
 	)
 	if a.mediaRetryGen != nil {
@@ -123,11 +133,11 @@ func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fal
 			}
 		})
 	}
-	lastRef := core.Untracked(cx, ref)
+	lastRequest := core.Untracked(cx, h.request)
 	cx.Effect(func() {
-		cur := ref()
-		if cur != lastRef {
-			lastRef = cur
+		cur := h.request()
+		if cur != lastRequest {
+			lastRequest = cur
 			h.autoRetries = 0
 		}
 	})
@@ -164,26 +174,26 @@ func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fal
 	return h
 }
 
-func (h *mediaHandle) cached() *media.Image {
-	media := h.mediaManager()
-	if media == nil {
+func (h *mediaHandle) cached(r mediaRequest) *media.Image {
+	if r.mgr == nil {
 		return nil
 	}
-	if mi := media.Peek(h.ref()); mi != nil {
+	if mi := r.mgr.Peek(r.ref); mi != nil {
 		return mi
 	}
 	if h.fallback != nil {
-		return media.Peek(h.fallback())
+		return r.mgr.Peek(h.fallback())
 	}
 	return nil
 }
 
 // Current returns the picture to show, or nil while there is none.
 func (h *mediaHandle) Current() *media.Image {
-	if mi := h.cached(); h.a.vectors.ready(mi) {
+	r := h.request()
+	if mi := h.cached(r); h.a.vectors.ready(mi) {
 		return mi
 	}
-	if got, ok := h.res.Get(); ok && got.media != nil && got.ref == h.ref() {
+	if got, ok := h.res.Get(); ok && got.media != nil && got.request == r {
 		return got.media
 	}
 	return nil
@@ -596,7 +606,7 @@ func (a *App) copyImageToClipboard(
 	encFile *event.EncryptedFileInfo,
 	mimeHint string,
 	onStart func(),
-	onDone func(),
+	acceptResult func() bool,
 ) {
 	if localPath == "" && (mxc == "" || a.matrix == nil) {
 		return
@@ -632,8 +642,8 @@ func (a *App) copyImageToClipboard(
 		}
 
 		cx.Post(func() {
-			if onDone != nil {
-				onDone()
+			if acceptResult != nil && !acceptResult() {
+				return
 			}
 			if err != nil {
 				a.showErrorToast(err, locales.AttachCopyImageFailed(cx, formatMatrixError(locales.For(cx), err)))
