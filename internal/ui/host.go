@@ -44,9 +44,7 @@ type chatHost interface {
 	navigateRoom(roomID id.RoomID)
 	highlightMessage(eventID id.EventID)
 	clearMessageSelectionPress()
-	noteInput()
 	chatComposerTargetEvent() id.EventID
-	chatSelectionActive() bool
 }
 
 func (a *App) chatIgnoredMessagesMode() config.IgnoredMessageMode {
@@ -121,10 +119,6 @@ func (a *App) chatComposerTargetEvent() id.EventID {
 		return e.EventID
 	}
 	return ""
-}
-
-func (a *App) chatSelectionActive() bool {
-	return a.hasSelectedMessagesUntracked()
 }
 
 func (a *App) chatRootScope() *core.Scope {
@@ -220,8 +214,8 @@ func (a *App) currentService() serviceRevision {
 	return rev
 }
 
-// AccountManager, local edits and NotifyStateChanged all publish through rev.
-// Compare once per reactive batch, including callers that update rev directly.
+// followRoomRevisions compares snapshots once per batch of rev notifications.
+// Views subscribe to the affected domains instead of rev.
 func (a *App) followRoomRevisions(cx *core.Scope) {
 	var previous, previousAuth state.RoomRevisions
 	var account string
@@ -304,8 +298,7 @@ func (a *App) followRoomRevisions(cx *core.Scope) {
 	})
 }
 
-// observeDomain subscribes to domain, or to every change before Root has
-// created the domain signals.
+// observeDomain falls back to rev in tests that omit domain signals.
 func (a *App) observeDomain(domain *core.Signal[uint64]) {
 	if domain == nil {
 		domain = a.rev

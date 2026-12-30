@@ -308,6 +308,7 @@ func TestUIPrimitivesStayDomainFree(t *testing.T) {
 		"motion.go",
 		"popup_shell.go",
 		"scope_timer.go",
+		"ui_context.go",
 	}
 	bannedPrefixes := []string{
 		mod + "state",
@@ -479,11 +480,14 @@ func isStaticRoleStyleFunc(fn *ast.FuncLit) bool {
 
 func isRolesCall(e ast.Expr) bool {
 	call, ok := e.(*ast.CallExpr)
-	if !ok || len(call.Args) != 0 {
+	if !ok {
 		return false
 	}
+	if id, ok := call.Fun.(*ast.Ident); ok {
+		return id.Name == "uiRoles" && len(call.Args) == 1
+	}
 	_, ok = isSelectorCall(call, "roles")
-	return ok
+	return ok && len(call.Args) == 0
 }
 
 func isCoreStyleType(e ast.Expr) bool {

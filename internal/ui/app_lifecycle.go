@@ -288,6 +288,10 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	})
 	a.toastLimit = core.NewSignal(cx, matrix.UserLimit{})
 	a.toastText = core.NewSignal(cx, "")
+	provideUIEnv(cx, uiEnv{
+		Roles:             a.roles,
+		OverlayFontFamily: a.effectiveUIFontFamilyOverride,
+	})
 	a.initCalls(cx)
 	a.initUpdates(cx)
 	a.followPrefs(cx)

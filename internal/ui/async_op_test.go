@@ -321,10 +321,9 @@ func TestRunScopedOpRootAndMatrix(t *testing.T) {
 
 func TestRunScopedOpMatrixResultError(t *testing.T) {
 	testScopedOp(t, func(t *testing.T, cx *core.Scope, app *nsgotest.App) {
-		a := &App{
-			matrix: &matrix.Service{}, rootCx: cx,
-			toastText: core.NewSignal(cx, ""), toastLimit: core.NewSignal(cx, matrix.UserLimit{}),
-		}
+		a := &App{matrix: &matrix.Service{}, rootCx: cx}
+		a.toastText = core.NewSignal(cx, "")
+		a.toastLimit = core.NewSignal(cx, matrix.UserLimit{})
 		failure := errors.New("operation failed")
 		var calls string
 		runMatrixOpResult(a, cx, matrixOpResult[int]{
