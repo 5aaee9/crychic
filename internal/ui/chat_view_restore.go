@@ -32,9 +32,9 @@ func chatReadStateLocked(st *state.Store, rid id.RoomID) chatReadState {
 		read.reachedStart = ft.HistoryStart == state.HistoryReached
 	}
 	if live := st.Timelines[rid]; len(live) > 0 {
-		read.latest = live[len(live)-1]
+		read.latest = cloneMessageSnapshot(live[len(live)-1])
 		if read.last >= 0 && read.last < len(live) {
-			read.effective = live[read.last]
+			read.effective = cloneMessageSnapshot(live[read.last])
 		}
 	}
 	return read

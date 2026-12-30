@@ -5,7 +5,6 @@ package ui
 
 import (
 	"context"
-	"slices"
 
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
@@ -223,9 +222,10 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		return threadContent{session: t.session, rev: t.rev, ignored: a.chatIgnoredMessagesMode(), hideDeleted: a.chatHidesDeletedMessages()}
 	}, func(c threadContent) {
 		rid, root := a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked()
+		prev := timeline.GetUntracked()
 		msgs := readThreads(a, func(st *state.Store) []*state.Message {
 			if tt := st.ThreadTimelines[rid]; tt != nil && tt.RootID == root {
-				return slices.Clone(tt.Messages)
+				return snapshotMessagesLocked(tt.Messages, prev)
 			}
 			return nil
 		})

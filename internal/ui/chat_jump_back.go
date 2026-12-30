@@ -191,12 +191,12 @@ func (v *chatView) captureJumpOrigin(roomID id.RoomID, targetEventID, fromEventI
 			if fromEventID != "" {
 				if ft := st.FocusedTimelines[roomID]; ft != nil {
 					if idx := state.MessageIndexInSlice(ft.Messages, fromEventID); idx >= 0 {
-						fallbackMsg = ft.Messages[idx]
+						fallbackMsg = cloneMessageSnapshot(ft.Messages[idx])
 					}
 				}
 				if fallbackMsg == nil {
 					if idx := state.MessageIndexInSlice(st.Timelines[roomID], fromEventID); idx >= 0 {
-						fallbackMsg = st.Timelines[roomID][idx]
+						fallbackMsg = cloneMessageSnapshot(st.Timelines[roomID][idx])
 					}
 				}
 			}
@@ -401,7 +401,7 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 	v.mu.Lock()
 	v.restored = true
 	v.cancelJumpLocked()
-	seq := v.jumpSeq
+	seq, prev := v.jumpSeq, v.model
 	v.mu.Unlock()
 	v.syncJumpLoading()
 
@@ -445,7 +445,7 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 				redacted = messages[idx].IsRedacted && st.Threads[roomID][target].Count == 0
 				if !needClearFocused {
 					src, _ = readRoomSourceLocked(st, roomID)
-					src.snapshotLocked(st, messages)
+					src.snapshotLocked(st, messages, prev)
 				}
 			})
 			if !found {

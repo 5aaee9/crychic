@@ -272,16 +272,18 @@ func (s *Service) applySyncTimelineLocked(st *state.Store, roomID id.RoomID, sr 
 				if !ok {
 					continue
 				}
-				for _, msg := range msgs {
+				for i, msg := range msgs {
 					if msg != nil && msg.EventID == targetID && msg.AcceptsEdits() {
-						ec.applyTo(msg)
-						msg.IsEdited = true
-						if j, ok := linkPreviewJobOf(roomID, msg); ok {
+						cp := *msg
+						ec.applyTo(&cp)
+						cp.IsEdited = true
+						if j, ok := linkPreviewJobOf(roomID, &cp); ok {
 							u.previews = append(u.previews, j)
 						}
 						if !editEv.Timestamp.Time.IsZero() {
-							msg.EditedAt = editEv.Timestamp.Time
+							cp.EditedAt = editEv.Timestamp.Time
 						}
+						msgs[i] = &cp
 						changed = true
 					}
 				}
@@ -486,13 +488,15 @@ func (s *Service) applySyncReactionAndRedactionUpdates(
 				liveChanged := false
 				st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 					changed := false
-					for _, msg := range msgs {
+					for i, msg := range msgs {
 						if info, ok := ids[msg.EventID]; ok && !msg.IsIgnored && !msg.IsRedacted {
 							redactorName := ""
 							if info.sender != "" {
 								redactorName = s.roomState.MemberName(roomID, info.sender)
 							}
-							msg.MarkRedacted(info.sender, redactorName, info.reason)
+							cp := *msg
+							cp.MarkRedacted(info.sender, redactorName, info.reason)
+							msgs[i] = &cp
 							changed = true
 						}
 					}
@@ -541,13 +545,15 @@ func (s *Service) refreshMessageReactions(ctx context.Context, roomID id.RoomID,
 	s.store.WithTrackedLock(func(st *state.Store) {
 		st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 			changed := false
-			for _, msg := range msgs {
+			for i, msg := range msgs {
 				next, ok := byID[msg.EventID]
 				if !ok || msg.IsIgnored {
 					continue
 				}
 				if !slices.Equal(msg.Reactions, next) {
-					msg.Reactions = append([]state.Reaction(nil), next...)
+					cp := *msg
+					cp.Reactions = slices.Clone(next)
+					msgs[i] = &cp
 					changed = true
 				}
 			}
@@ -909,9 +915,16 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 
 	timelineChanged := st.ForEachRoomTimelineLocked(roomID, func(timeline []*state.Message) bool {
 		changed := false
-		for _, msg := range timeline {
+		for i, msg := range timeline {
 			if msg == nil {
 				continue
+			}
+			update := func() *state.Message {
+				if timeline[i] == msg {
+					timeline[i] = new(*msg)
+					changed = true
+				}
+				return timeline[i]
 			}
 			if p, ok := snap[msg.Sender]; ok {
 				name := p.Name
@@ -919,42 +932,37 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 					name = string(msg.Sender)
 				}
 				if msg.SenderName != name {
-					msg.SenderName = name
-					msg.SenderAbbr = state.AbbrFor(name)
-					changed = true
+					cp := update()
+					cp.SenderName = name
+					cp.SenderAbbr = state.AbbrFor(name)
 				}
 				if msg.SenderAvatarMXC != p.AvatarMXC {
-					msg.SenderAvatarMXC = p.AvatarMXC
-					changed = true
+					update().SenderAvatarMXC = p.AvatarMXC
 				}
 			}
-			if msg.ReplyTo != nil && !msg.ReplyTo.IsIgnored && msg.ReplyTo.Sender != "" {
-				if p, ok := snap[msg.ReplyTo.Sender]; ok {
+			if ref := msg.ReplyTo; ref != nil && !ref.IsIgnored && ref.Sender != "" {
+				if p, ok := snap[ref.Sender]; ok {
 					name := p.Name
 					if name == "" {
-						name = string(msg.ReplyTo.Sender)
+						name = string(ref.Sender)
 					}
-					if msg.ReplyTo.SenderName != name {
-						msg.ReplyTo.SenderName = name
-						msg.ReplyTo.SenderAbbr = state.AbbrFor(name)
-						changed = true
-					}
-					if msg.ReplyTo.SenderAvatarMXC != p.AvatarMXC {
-						msg.ReplyTo.SenderAvatarMXC = p.AvatarMXC
-						changed = true
+					if ref.SenderName != name || ref.SenderAvatarMXC != p.AvatarMXC {
+						reply := *ref
+						reply.SenderName = name
+						reply.SenderAbbr = state.AbbrFor(name)
+						reply.SenderAvatarMXC = p.AvatarMXC
+						update().ReplyTo = &reply
 					}
 				}
 			}
 			if msg.IsStatus && msg.StatusTarget != "" && msg.StatusTargetName != "" {
 				if p, ok := snap[msg.StatusTarget]; ok && p.Name != "" && msg.StatusTargetName != p.Name {
-					msg.StatusTargetName = p.Name
-					changed = true
+					update().StatusTargetName = p.Name
 				}
 			}
 			if msg.RedactedBySender != "" && msg.RedactedByName != "" {
 				if p, ok := snap[msg.RedactedBySender]; ok && p.Name != "" && msg.RedactedByName != p.Name {
-					msg.RedactedByName = p.Name
-					changed = true
+					update().RedactedByName = p.Name
 				}
 			}
 		}
@@ -1159,19 +1167,23 @@ func (s *Service) resolveSliceRepliesLocked(timeline []*state.Message, changedOu
 	seenMissing := make(map[id.EventID]struct{})
 	changed := false
 
-	for _, m := range timeline {
+	for i, m := range timeline {
 		if m == nil || m.ReplyTo == nil || m.ReplyTo.Resolved || m.ReplyTo.EventID == "" {
 			continue
 		}
 		targetID := m.ReplyTo.EventID
 		if target, ok := byID[targetID]; ok {
-			m.ReplyTo = state.ReplyRefFromMessage(target)
+			cp := *m
+			cp.ReplyTo = state.ReplyRefFromMessage(target)
+			timeline[i] = &cp
 			changed = true
 			continue
 		}
 		ev, edit := s.timeline.eventWithEdit(targetID)
 		if ev != nil && (ev.LastEditRowID == 0 || edit != nil) {
-			m.ReplyTo = s.replyRefWithEdit(ev, edit)
+			cp := *m
+			cp.ReplyTo = s.replyRefWithEdit(ev, edit)
+			timeline[i] = &cp
 			changed = true
 			continue
 		}
@@ -1202,7 +1214,7 @@ func (s eventDecoder) refreshRepliesToBatchLocked(st *state.Store, roomID id.Roo
 	refs := make(map[id.EventID]*state.ReplyRef)
 	st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 		changed := false
-		for _, m := range msgs {
+		for i, m := range msgs {
 			if m == nil || m.ReplyTo == nil {
 				continue
 			}
@@ -1216,8 +1228,9 @@ func (s eventDecoder) refreshRepliesToBatchLocked(st *state.Store, roomID id.Roo
 				refs[target.ID] = ref
 			}
 			if *ref != *m.ReplyTo {
-				cp := *ref
-				m.ReplyTo = &cp
+				cp := *m
+				cp.ReplyTo = ref
+				msgs[i] = &cp
 				changed = true
 			}
 		}
@@ -1263,15 +1276,15 @@ func (s *Service) resolvePendingRepliesAsync(roomID id.RoomID, eventIDs []id.Eve
 		s.store.WithTrackedLock(func(st *state.Store) {
 			updated = st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 				changed := false
-				for _, m := range msgs {
+				for i, m := range msgs {
 					if m != nil && m.ReplyTo != nil && !m.ReplyTo.Resolved {
 						if ref, ok := resolved[m.ReplyTo.EventID]; ok {
 							if s.ignored.has(ref.Sender) {
-								m.ReplyTo = state.IgnoredReply(ref.EventID, ref.Sender)
-							} else {
-								cp := *ref
-								m.ReplyTo = &cp
+								ref = state.IgnoredReply(ref.EventID, ref.Sender)
 							}
+							cp := *m
+							cp.ReplyTo = ref
+							msgs[i] = &cp
 							changed = true
 						}
 					}

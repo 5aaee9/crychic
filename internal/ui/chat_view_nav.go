@@ -375,7 +375,7 @@ func (v *chatView) farJumpDirectionLocked(pin chatPinTarget) int {
 func liveSourceLocked(st *state.Store, rid id.RoomID) chatTimelineSource {
 	src, _ := readRoomSourceLocked(st, rid)
 	src.FocusedSession, src.HasEndFooter = 0, false
-	src.snapshotLocked(st, st.Timelines[rid])
+	src.snapshotLocked(st, st.Timelines[rid], nil)
 	return src
 }
 
@@ -436,7 +436,7 @@ func (v *chatView) returnToLive(cx *core.Scope, rid id.RoomID, anchor *chatLiveA
 	} else if v.host != nil && v.host.chatStore() != nil {
 		v.host.chatStore().WithRLock(func(st *state.Store) {
 			if raw := st.Timelines[rid]; len(raw) > 0 {
-				latest = raw[len(raw)-1]
+				latest = cloneMessageSnapshot(raw[len(raw)-1])
 			}
 		})
 	}

@@ -407,9 +407,11 @@ func (s *Service) RedactMessage(ctx context.Context, roomID id.RoomID, eventID i
 	s.store.WithTrackedLock(func(st *state.Store) {
 		st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 			changed := false
-			for _, msg := range msgs {
+			for i, msg := range msgs {
 				if msg != nil && msg.EventID == eventID {
-					msg.MarkRedacted(self, selfName, reason)
+					cp := *msg
+					cp.MarkRedacted(self, selfName, reason)
+					msgs[i] = &cp
 					changed = true
 				}
 			}
@@ -447,11 +449,13 @@ func (s *Service) EditMessage(ctx context.Context, roomID id.RoomID, targetEvent
 	s.store.WithTrackedLock(func(st *state.Store) {
 		st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 			changed := false
-			for _, msg := range msgs {
+			for i, msg := range msgs {
 				if msg != nil && msg.EventID == targetEventID && msg.AcceptsEdits() {
-					edit.applyTo(msg)
-					msg.IsEdited = true
-					msg.EditedAt = now
+					cp := *msg
+					edit.applyTo(&cp)
+					cp.IsEdited = true
+					cp.EditedAt = now
+					msgs[i] = &cp
 					changed = true
 				}
 			}
@@ -468,26 +472,17 @@ func (s *Service) ResendMessage(ctx context.Context, roomID id.RoomID, txnID str
 	if roomID == "" || txnID == "" || s.client == nil {
 		return nil
 	}
-	s.store.WithTrackedLock(func(st *state.Store) {
-		for _, msg := range st.Timelines[roomID] {
-			if msg != nil && msg.TransactionID == txnID {
-				msg.SendError = ""
-				msg.SendAborted = false
-				msg.IsPending = true
-				st.TimelineRev[roomID]++
-				st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
-				break
-			}
-		}
-	})
-	s.notify()
-
-	if _, err := s.client.Resend(ctx, txnID); err != nil {
+	setError := func(sendError string) {
 		s.store.WithTrackedLock(func(st *state.Store) {
-			for _, msg := range st.Timelines[roomID] {
+			for i, msg := range st.Timelines[roomID] {
 				if msg != nil && msg.TransactionID == txnID {
-					msg.SendError = err.Error()
-					msg.IsPending = true
+					cp := *msg
+					cp.SendError = sendError
+					if sendError == "" {
+						cp.SendAborted = false
+					}
+					cp.IsPending = true
+					st.Timelines[roomID][i] = &cp
 					st.TimelineRev[roomID]++
 					st.MarkRoomDirtyLocked(roomID, state.DomainTimeline)
 					break
@@ -495,6 +490,10 @@ func (s *Service) ResendMessage(ctx context.Context, roomID id.RoomID, txnID str
 			}
 		})
 		s.notify()
+	}
+	setError("")
+	if _, err := s.client.Resend(ctx, txnID); err != nil {
+		setError(err.Error())
 		return err
 	}
 	return nil

@@ -24,7 +24,6 @@ import (
 	"context"
 	"maps"
 	"math"
-	"slices"
 	"sync"
 	"time"
 
@@ -567,8 +566,8 @@ func readRoomSourceLocked(st *state.Store, rid id.RoomID) (chatTimelineSource, c
 	return src, stamp
 }
 
-func (src *chatTimelineSource) snapshotLocked(st *state.Store, messages []*state.Message) {
-	src.Raw = slices.Clone(messages)
+func (src *chatTimelineSource) snapshotLocked(st *state.Store, messages []*state.Message, prev *chatTimelineModel) {
+	src.Raw = snapshotMessagesLocked(messages, prev)
 	src.Threads = maps.Clone(st.Threads[src.RoomID])
 	src.ThreadUnread = maps.Clone(st.ThreadUnread[src.RoomID])
 	if src.HasReadReceipts {
@@ -598,7 +597,7 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 	held := v.IsMotionHeld()
 
 	v.mu.Lock()
-	prevStamp := v.lastStamp
+	prevStamp, prev := v.lastStamp, v.model
 	deferred := held && rid == v.roomID && v.model.Len() > 0
 	needDivider := rid != "" && v.dividerRoom != rid
 	switchedRoom := rid != v.roomID
@@ -640,7 +639,7 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 			unchanged = true
 			return
 		}
-		src.snapshotLocked(st, st.ActiveTimelineLocked(rid))
+		src.snapshotLocked(st, st.ActiveTimelineLocked(rid), prev)
 	})
 	if jumped && unread == 0 {
 		v.unreadJumpedSig.Set(false)

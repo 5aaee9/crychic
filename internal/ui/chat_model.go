@@ -808,6 +808,31 @@ func cloneSnapshotField[T any](src *T) *T {
 	return new(*src)
 }
 
+// Some store writers update messages and reactions in place. Detach changed
+// rows under the read lock and share unchanged snapshots across revisions.
+func snapshotMessagesLocked(messages []*state.Message, prev *chatTimelineModel) []*state.Message {
+	out := slices.Clone(messages)
+	for i, msg := range messages {
+		if msg == nil {
+			continue
+		}
+		var old *state.Message
+		if prev != nil {
+			if i < len(prev.Source.Raw) && prev.Source.Raw[i] != nil && prev.Source.Raw[i].EventID == msg.EventID {
+				old = prev.Source.Raw[i]
+			} else if row := prev.IndexByEventID(msg.EventID); row >= 0 {
+				old = prev.Rows[row].Msg
+			}
+		}
+		if messageSnapshotsEqual(old, msg) {
+			out[i] = old
+		} else {
+			out[i] = cloneMessageSnapshot(msg)
+		}
+	}
+	return out
+}
+
 func cloneMessageSnapshot(src *state.Message) *state.Message {
 	if src == nil {
 		return nil
@@ -907,9 +932,9 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		a.TransactionID != b.TransactionID ||
 		a.RoomID != b.RoomID ||
 		a.Sender != b.Sender ||
-		a.DisplayName() != b.DisplayName() ||
-		a.Abbr() != b.Abbr() ||
-		a.Avatar() != b.Avatar() ||
+		a.SenderName != b.SenderName ||
+		a.SenderAbbr != b.SenderAbbr ||
+		a.SenderAvatarMXC != b.SenderAvatarMXC ||
 		a.SenderColorIdx != b.SenderColorIdx ||
 		!snapshotFieldEqual(a.PerMessageProfile, b.PerMessageProfile) ||
 		!a.Timestamp.Equal(b.Timestamp) ||

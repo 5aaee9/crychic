@@ -54,6 +54,73 @@ func TestChatViewSyncSkipsUnchangedThreadsRev(t *testing.T) {
 	}
 }
 
+func TestChatViewTimelineSnapshotSurvivesConcurrentBackfillAndResend(t *testing.T) {
+	rid := id.RoomID("!chat:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.UserID = "@alice:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid}
+		s.Timelines[rid] = []*state.Message{{
+			RoomID: rid, EventID: "~hicli-1", TransactionID: "hicli-1",
+			Sender: "@alice:example.org", SenderName: "@alice:example.org", Body: "yes",
+			ReplyTo:   &state.ReplyRef{EventID: "$question", Sender: "@bob:example.org", SenderName: "@bob:example.org"},
+			IsPending: true, SendError: "offline",
+		}}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	cv := newChatView(a)
+	cv.SyncFromStore(nil)
+	initial := cv.model
+	idx := initial.IndexByEventID("~hicli-1")
+	if initial == nil || idx < 0 {
+		t.Fatal("missing failed reply")
+	}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		st.WithLock(func(s *state.Store) {
+			msg := s.Timelines[rid][0]
+			msg.SenderName = "Alice"
+			msg.SenderAvatarMXC = "mxc://example.org/alice"
+			if msg.ReplyTo != nil {
+				msg.ReplyTo.SenderName = "Bob"
+			}
+			msg.ReplyTo = state.ReplyRefFromMessage(&state.Message{
+				EventID: "$question", Sender: "@bob:example.org", SenderName: "Bob", Body: "Ready?",
+			})
+			msg.SendError = ""
+			s.TimelineRev[rid]++
+		})
+	}()
+	// A recycled row can render from the previous model while sync updates the store.
+	during := snapshotChatRow(initial.Rows[idx]).Msg
+	<-done
+	cv.SyncFromStore(nil)
+	for _, msg := range []*state.Message{during, snapshotChatRow(initial.Rows[idx]).Msg} {
+		if msg == nil || msg.ReplyTo == nil {
+			t.Fatal("previous model lost the reply")
+		}
+		if msg.SenderName != "@alice:example.org" || msg.SenderAvatarMXC != "" ||
+			msg.ReplyTo.EventID != "$question" || msg.ReplyTo.SenderName != "@bob:example.org" || msg.ReplyTo.Resolved ||
+			!msg.IsPending || msg.SendError != "offline" {
+			t.Fatalf("previous model changed: sender=%q avatar=%q reply=%+v pending=%t error=%q",
+				msg.SenderName, msg.SenderAvatarMXC, msg.ReplyTo, msg.IsPending, msg.SendError)
+		}
+	}
+	idx = cv.model.IndexByEventID("~hicli-1")
+	if cv.model == nil || idx < 0 {
+		t.Fatal("missing retried reply")
+	}
+	msg := snapshotChatRow(cv.model.Rows[idx]).Msg
+	if msg == nil || msg.ReplyTo == nil || msg.SenderName != "Alice" || msg.SenderAvatarMXC != "mxc://example.org/alice" ||
+		!msg.ReplyTo.Resolved || msg.ReplyTo.Snippet != "Ready?" || msg.ReplyTo.SenderName != "Bob" ||
+		!msg.IsPending || msg.SendError != "" {
+		t.Fatalf("new model missed backfill or retry: %+v", msg)
+	}
+}
+
 func TestMessageSnapshotsEqualOptionalFields(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
