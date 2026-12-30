@@ -19,6 +19,7 @@ import (
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -446,7 +447,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 	case "topic":
 		return prepared(func(ctx context.Context) (CommandResult, error) {
 			packs := s.GetCustomEmojiPacks(ctx, roomID)
-			if _, err := s.client.SetState(ctx, roomID, event.StateTopic, "", BuildTopicEventContent(args, packs...)); err != nil {
+			if _, err := s.client.SetState(ctx, roomID, event.StateTopic, "", BuildTopicEventContent(mxrich.MarkdownDraft(args), packs...)); err != nil {
 				return CommandResult{}, err
 			}
 			return CommandResult{FeedbackKind: CmdFeedbackTopicUpdated}, nil

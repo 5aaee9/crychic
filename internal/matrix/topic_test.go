@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -93,7 +94,7 @@ func TestParseRoomTopicMSC3765(t *testing.T) {
 
 func TestBuildTopicEventContent(t *testing.T) {
 	t.Parallel()
-	c := BuildTopicEventContent("Hello **world**\nSecond line")
+	c := BuildTopicEventContent(mxrich.MarkdownDraft("Hello **world**\nSecond line"))
 	if c.Topic != "Hello world\nSecond line" {
 		t.Fatalf("Topic = %q", c.Topic)
 	}
@@ -116,7 +117,7 @@ func TestBuildTopicEventContent(t *testing.T) {
 		t.Fatalf("round-trip = %+v", parsed)
 	}
 
-	cleared := BuildTopicEventContent("  \n  ")
+	cleared := BuildTopicEventContent(mxrich.MarkdownDraft("  \n  "))
 	if cleared.Topic != "" || cleared.ExtensibleTopic != nil {
 		t.Fatalf("cleared = %+v", cleared)
 	}
@@ -129,7 +130,7 @@ func TestBuildTopicEventContent(t *testing.T) {
 			Body:      "Spin",
 		}},
 	}}
-	withEmote := BuildTopicEventContent("Hi :spin:", packs...)
+	withEmote := BuildTopicEventContent(mxrich.MarkdownDraft("Hi :spin:"), packs...)
 	if withEmote.ExtensibleTopic == nil || len(withEmote.ExtensibleTopic.Text) == 0 ||
 		!strings.Contains(withEmote.ExtensibleTopic.Text[0].Body, `data-mx-emoticon`) ||
 		!strings.Contains(withEmote.ExtensibleTopic.Text[0].Body, `mxc://example.org/spin`) {

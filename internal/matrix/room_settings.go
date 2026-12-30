@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/msc"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -133,8 +134,8 @@ func (s *Service) SetRoomName(ctx context.Context, roomID id.RoomID, name string
 }
 
 // SetRoomTopic updates a room's m.room.topic state event (including MSC3765
-// rich text when the topic contains Markdown formatting).
-func (s *Service) SetRoomTopic(ctx context.Context, roomID id.RoomID, topic string) error {
+// rich text when the topic contains formatting).
+func (s *Service) SetRoomTopic(ctx context.Context, roomID id.RoomID, topic mxrich.Draft) error {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
 		return mxerr.ErrClientUnavailable
 	}

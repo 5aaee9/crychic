@@ -31,7 +31,7 @@ func composerInputFocused(app *nsgotest.App) bool {
 	return app.Find(composerEditorTextbox).Focused
 }
 
-func newRichEditorTestApp(t *testing.T, profile mxrich.Profile, initial string, onSubmit func()) (*App, *nsgotest.App, *core.Signal[string], *richEditorHandle) {
+func newRichEditorTestApp(t *testing.T, profile mxrich.Profile, initial string, onSubmit func()) (*App, *nsgotest.App, *core.Signal[mxrich.Draft], *richEditorHandle) {
 	t.Helper()
 	st := state.NewStore()
 	rid := id.RoomID("!rich:example.org")
@@ -46,11 +46,11 @@ func newRichEditorTestApp(t *testing.T, profile mxrich.Profile, initial string, 
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 
-	var val *core.Signal[string]
+	var val *core.Signal[mxrich.Draft]
 	handle := newRichEditorHandle()
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		textview.Provide(cx, a.richTextPlugins()...)
-		val = core.NewSignal(cx, initial)
+		val = core.NewSignal(cx, mxrich.MarkdownDraft(initial))
 		return core.View{
 			Style: core.Style{Width: core.Pt(600), Height: core.Pt(400), Padding: core.All(16)},
 			Children: []core.Node{
@@ -59,8 +59,8 @@ func newRichEditorTestApp(t *testing.T, profile mxrich.Profile, initial string, 
 					TestID:          "test-rich-editor",
 					Handle:          handle,
 					RoomID:          func() id.RoomID { return rid },
-					Value:           val.Get,
-					OnChange:        val.Set,
+					Draft:           val.Get,
+					OnDraftChange:   val.Set,
 					PlaceholderFunc: func() string { return "Write something..." },
 					EnterSends:      func() bool { return onSubmit != nil },
 					OnSubmit:        onSubmit,
@@ -79,7 +79,7 @@ func TestRichEditorTypingFormattingAndNewlines(t *testing.T) {
 	app.Key("enter")
 	app.Type("id:test-rich-editor", "Line 2")
 	app.Settle()
-	if got := val.Get(); got != "Line 1\nLine 2" {
+	if got := val.Get().MarkdownText(); got != "Line 1\nLine 2" {
 		t.Fatalf("single Enter markdown = %q, want %q", got, "Line 1\nLine 2")
 	}
 
@@ -88,7 +88,7 @@ func TestRichEditorTypingFormattingAndNewlines(t *testing.T) {
 	app.Key("enter")
 	app.Type("id:test-rich-editor", "Para 2")
 	app.Settle()
-	if got := val.Get(); got != "Line 1\nLine 2\n\nPara 2" {
+	if got := val.Get().MarkdownText(); got != "Line 1\nLine 2\n\nPara 2" {
 		t.Fatalf("double Enter markdown = %q, want %q", got, "Line 1\nLine 2\n\nPara 2")
 	}
 
@@ -96,7 +96,7 @@ func TestRichEditorTypingFormattingAndNewlines(t *testing.T) {
 	app.Key("mod+a")
 	app.Key("mod+b")
 	app.Settle()
-	if got := val.Get(); !strings.Contains(got, "**Line 1") {
+	if got := val.Get().MarkdownText(); !strings.Contains(got, "**Line 1") {
 		t.Fatalf("after Mod+B, markdown = %q", got)
 	}
 
@@ -108,7 +108,7 @@ func TestRichEditorTypingFormattingAndNewlines(t *testing.T) {
 
 	app.Key("mod+shift+n")
 	app.Settle()
-	if got := val.Get(); strings.Contains(got, "**") || strings.Contains(got, "||") {
+	if got := val.Get().MarkdownText(); strings.Contains(got, "**") || strings.Contains(got, "||") {
 		t.Fatalf("after Mod+Shift+N clear formatting, markdown = %q", got)
 	}
 }
@@ -117,7 +117,7 @@ func TestRichEditorLiveFormulasAndMermaidDiagram(t *testing.T) {
 	_, app, val, _ := newRichEditorTestApp(t, mxrich.ProfileMessage, "", nil)
 
 	// Load inline formula + display formula + Mermaid block.
-	val.Set("Check $E=mc^2$ and:\n\n$$\n\\frac{a}{b}\n$$\n\n```mermaid\ngraph TD\n  A --> B\n```")
+	val.Set(mxrich.MarkdownDraft("Check $E=mc^2$ and:\n\n$$\n\\frac{a}{b}\n$$\n\n```mermaid\ngraph TD\n  A --> B\n```"))
 	app.Settle()
 
 	if n := len(app.Query("id:rich-editor-math-inline")); n != 1 {
@@ -142,7 +142,7 @@ func TestRichEditorLiveFormulasAndMermaidDiagram(t *testing.T) {
 	app.Press("label:Apply")
 	app.Settle()
 
-	if got := val.Get(); !strings.Contains(got, "$a^2+b^2=c^2$") {
+	if got := val.Get().MarkdownText(); !strings.Contains(got, "$a^2+b^2=c^2$") {
 		t.Fatalf("after formula popover edit, markdown = %q", got)
 	}
 }
@@ -160,7 +160,7 @@ func TestRichEditorBubbleMenuLinkValidationAndContextMenu(t *testing.T) {
 	app.Find("id:rich-editor-bubble-toolbar")
 	app.Press("id:rich-editor-bubble-toolbar >> label:Bold")
 	app.Settle()
-	if got := val.Get(); got != "hello **world**" {
+	if got := val.Get().MarkdownText(); got != "hello **world**" {
 		t.Fatalf("after BubbleMenu Bold, markdown = %q, want %q", got, "hello **world**")
 	}
 
@@ -182,7 +182,7 @@ func TestRichEditorBubbleMenuLinkValidationAndContextMenu(t *testing.T) {
 	if app.Exists("id:rich-editor-link-popover") {
 		t.Fatal("link popover did not close after valid URL")
 	}
-	if got := val.Get(); !strings.Contains(got, "(https://example.org/docs)") {
+	if got := val.Get().MarkdownText(); !strings.Contains(got, "(https://example.org/docs)") {
 		t.Fatalf("after applying link, markdown = %q", got)
 	}
 
@@ -205,17 +205,17 @@ func TestRichEditorInputRulesSlashGuardAndRichEditRoundTrip(t *testing.T) {
 	app.Type("id:test-rich-editor", "$E=mc^2$ ||secret||")
 	app.Settle()
 	if len(app.Query("id:rich-editor-math-inline")) != 1 {
-		t.Fatalf("expected inline math atom after typing $E=mc^2$, got markdown %q", val.Get())
+		t.Fatalf("expected inline math atom after typing $E=mc^2$, got markdown %q", val.Get().MarkdownText())
 	}
 	if len(app.Query("id:formula")) != 1 {
 		t.Fatalf("expected live formula.View after typing $E=mc^2$")
 	}
-	if got := val.Get(); got != "$E=mc^2$ ||secret||" {
+	if got := val.Get().MarkdownText(); got != "$E=mc^2$ ||secret||" {
 		t.Fatalf("round-trip markdown after live input rules = %q, want %q", got, "$E=mc^2$ ||secret||")
 	}
 
 	// Slash commands must not trigger bold/formula input rules.
-	val.Set("")
+	val.Set(mxrich.Draft{})
 	app.Settle()
 	app.Type("id:test-rich-editor", "/me **literal** $x$")
 	app.Settle()
@@ -232,10 +232,9 @@ func TestRichEditorInputRulesSlashGuardAndRichEditRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeMatrix: %v", err)
 	}
-	handle.Session().SetContent(mxrich.CloneToSchema(handle.Session().State().Schema, doc))
-	md := handle.Markdown()
-	val.Set(md)
+	val.Set(mxrich.RichDraft(doc))
 	app.Settle()
+	md := handle.Markdown()
 	if len(app.Query("id:rich-editor-mention")) != 1 {
 		t.Fatalf("expected hydrated mention pill in rich editor, markdown=%q", md)
 	}
@@ -546,20 +545,20 @@ func TestCompactRichEditorBubbleMenuEmojiHelperExcludedFromComposer(t *testing.T
 			}},
 		}}
 	}
-	var val *core.Signal[string]
+	var val *core.Signal[mxrich.Draft]
 	handle := newRichEditorHandle()
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a.rev = core.NewSignal[uint64](cx, 0)
 		a.language = core.NewMemo(cx, func() string { return "en-US" })
-		val = core.NewSignal(cx, "hi")
+		val = core.NewSignal(cx, mxrich.MarkdownDraft("hi"))
 		return core.View{
 			Style: core.Style{Width: core.Pt(560), Height: core.Pt(540), Padding: core.All(16)},
 			Children: []core.Node{
 				a.compactRichEditor(cx, compactRichEditorOptions{
-					TestID:   "test-compact-editor",
-					Handle:   handle,
-					Value:    val.Get,
-					OnChange: val.Set,
+					TestID:        "test-compact-editor",
+					Handle:        handle,
+					Draft:         val.Get,
+					OnDraftChange: val.Set,
 				}),
 				core.View{
 					TestID:  "outside-area",
@@ -585,8 +584,8 @@ func TestCompactRichEditorBubbleMenuEmojiHelperExcludedFromComposer(t *testing.T
 	// Opening the floating emoji picker must not steal input focus from the editor.
 	app.Key("!")
 	app.Settle()
-	if !strings.Contains(val.Get(), "hi!") {
-		t.Fatalf("editor lost focus when emoji popover opened: value = %q", val.Get())
+	if !strings.Contains(val.Get().MarkdownText(), "hi!") {
+		t.Fatalf("editor lost focus when emoji popover opened: value = %q", val.Get().MarkdownText())
 	}
 
 	// Pressing outside the emoji popover closes it.
@@ -610,8 +609,8 @@ func TestCompactRichEditorBubbleMenuEmojiHelperExcludedFromComposer(t *testing.T
 	if app.Exists("id:rich-editor-emoji-popover") {
 		t.Fatal("expected emoji popover to close after selecting an emote")
 	}
-	if !strings.Contains(val.Get(), ":spin:") {
-		t.Fatalf("compact editor value = %q, want to contain :spin:", val.Get())
+	if !strings.Contains(val.Get().MarkdownText(), ":spin:") {
+		t.Fatalf("compact editor value = %q, want to contain :spin:", val.Get().MarkdownText())
 	}
 }
 

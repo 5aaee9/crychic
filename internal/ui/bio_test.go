@@ -18,6 +18,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -153,15 +154,16 @@ func TestAccountSettingsBioCapabilitiesAndEditFlow(t *testing.T) {
 		var mu sync.Mutex
 		var nextErr error
 		doneCh := make(chan string, 4)
-		a.setOwnBioFn = func(_ context.Context, bio string) error {
+		a.setOwnBioFn = func(_ context.Context, bio mxrich.Draft) error {
 			mu.Lock()
 			err := nextErr
 			mu.Unlock()
+			md := bio.MarkdownText()
 			if err == nil {
-				st.WithLock(func(s *state.Store) { s.Account.Bio = bio })
+				st.WithLock(func(s *state.Store) { s.Account.Bio = md })
 				a.NotifyStateChanged()
 			}
-			doneCh <- bio
+			doneCh <- md
 			return err
 		}
 

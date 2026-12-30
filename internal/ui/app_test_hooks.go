@@ -19,6 +19,7 @@ import (
 	"crychic/internal/matrix/roomstate"
 	"crychic/internal/matrix/trust"
 	"crychic/internal/matrix/uia"
+	"crychic/internal/mxrich"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
@@ -129,7 +130,7 @@ type accountTestHooks struct {
 	getAccountDataSourceFn func(ctx context.Context) (*matrix.AccountDataSource, error)
 	getOwnTimeZoneFn       func(ctx context.Context) (string, error)
 	setOwnTimeZoneFn       func(ctx context.Context, tz string) error
-	setOwnBioFn            func(ctx context.Context, bio string) error
+	setOwnBioFn            func(ctx context.Context, bio mxrich.Draft) error
 	setOwnPronounsFn       func(ctx context.Context, summary string) error
 	accessTokenFn          func() string
 	accountManagementFn    func(ctx context.Context) (*matrix.AccountManagement, error)

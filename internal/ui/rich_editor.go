@@ -135,8 +135,6 @@ type richEditorOptions struct {
 	Handle               *richEditorHandle
 	Draft                func() mxrich.Draft
 	OnDraftChange        func(mxrich.Draft)
-	Value                func() string
-	OnChange             func(string)
 	RoomID               func() id.RoomID
 	PlaceholderFunc      func() string
 	ReturnKeyTypeFunc    func() core.ReturnKeyType
@@ -419,7 +417,6 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 		handle.session = nil
 	})
 
-	lastSynced := ""
 	var lastSyncedDraft mxrich.Draft
 	syncing := false
 
@@ -435,7 +432,7 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			return
 		}
 		cx.Untrack(func() {
-			curMD := lastSynced
+			curMD := ""
 			if handle.session != nil {
 				curMD = handle.Markdown()
 			}
@@ -443,16 +440,13 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			syncing = true
 			applyDraftInto(nextSess, wantProfile, mxrich.MarkdownDraft(curMD))
 			syncing = false
-			lastSynced = curMD
 			activeProfile = wantProfile
 			handle.profile = wantProfile
 			handle.session = nextSess
-			if opts.Draft != nil {
-				nextDraft := snapshotDraft(nextSess, wantProfile)
-				lastSyncedDraft = nextDraft
-				if opts.OnDraftChange != nil {
-					opts.OnDraftChange(nextDraft)
-				}
+			nextDraft := snapshotDraft(nextSess, wantProfile)
+			lastSyncedDraft = nextDraft
+			if opts.OnDraftChange != nil {
+				opts.OnDraftChange(nextDraft)
 			}
 			activeSess.Set(nextSess)
 		})
@@ -468,18 +462,6 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			lastSyncedDraft = next
 			syncing = true
 			applyDraftInto(sess, activeProfile, next)
-			syncing = false
-		})
-	} else if opts.Value != nil {
-		cx.Effect(func() {
-			next := opts.Value()
-			sess := handle.session
-			if next == lastSynced || sess == nil {
-				return
-			}
-			lastSynced = next
-			syncing = true
-			applyDraftInto(sess, activeProfile, mxrich.MarkdownDraft(next))
 			syncing = false
 		})
 	}
@@ -526,24 +508,13 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 			if syncing || handle.session == nil {
 				return
 			}
-			if opts.Draft != nil {
-				next := snapshotDraft(handle.session, activeProfile)
-				if sameDraftIdentity(next, lastSyncedDraft) {
-					return
-				}
-				lastSyncedDraft = next
-				if opts.OnDraftChange != nil {
-					opts.OnDraftChange(next)
-				}
+			next := snapshotDraft(handle.session, activeProfile)
+			if sameDraftIdentity(next, lastSyncedDraft) {
 				return
 			}
-			md := handle.Markdown()
-			if md == lastSynced {
-				return
-			}
-			lastSynced = md
-			if opts.OnChange != nil {
-				opts.OnChange(md)
+			lastSyncedDraft = next
+			if opts.OnDraftChange != nil {
+				opts.OnDraftChange(next)
 			}
 		},
 		OnPaste:             opts.OnPaste,
@@ -1125,8 +1096,8 @@ type compactRichEditorOptions struct {
 	TestID          string
 	Handle          *richEditorHandle
 	RoomID          func() id.RoomID
-	Value           func() string
-	OnChange        func(string)
+	Draft           func() mxrich.Draft
+	OnDraftChange   func(mxrich.Draft)
 	PlaceholderFunc func() string
 	MinHeight       core.Points
 	MaxHeight       core.Points
@@ -1146,8 +1117,8 @@ func (a *App) compactRichEditor(cx *core.Scope, opts compactRichEditorOptions) c
 		TestID:          opts.TestID,
 		Handle:          opts.Handle,
 		RoomID:          opts.RoomID,
-		Value:           opts.Value,
-		OnChange:        opts.OnChange,
+		Draft:           opts.Draft,
+		OnDraftChange:   opts.OnDraftChange,
 		PlaceholderFunc: opts.PlaceholderFunc,
 		BubbleMenuEmoji: true,
 		FontSize:        func() core.Points { return uiPt(13.5) },

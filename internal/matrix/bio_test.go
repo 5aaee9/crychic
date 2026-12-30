@@ -15,6 +15,8 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event/extev"
+
+	"crychic/internal/mxrich"
 )
 
 func TestBiographySharesProfileWithTimeZone(t *testing.T) {
@@ -80,7 +82,7 @@ func TestSetAndClearOwnBio(t *testing.T) {
 	svc.onChange = func() { changes++ }
 	ctx := t.Context()
 	const source = "**Hello**"
-	if err := svc.SetOwnBio(ctx, source); err != nil {
+	if err := svc.SetOwnBio(ctx, mxrich.MarkdownDraft(source)); err != nil {
 		t.Fatal(err)
 	}
 	representations := make(map[string]string)
@@ -94,7 +96,7 @@ func TestSetAndClearOwnBio(t *testing.T) {
 	if err != nil || bio.EditSource != source || bio.PlainText != "Hello" || st.Account.Bio != source || st.Account.BioHTML != bio.HTML {
 		t.Fatalf("updated bio: %+v, %v", bio, err)
 	}
-	if err = svc.SetOwnBio(ctx, " \n "); err != nil {
+	if err = svc.SetOwnBio(ctx, mxrich.MarkdownDraft(" \n ")); err != nil {
 		t.Fatal(err)
 	}
 	bio, err = svc.GetOwnBio(ctx)
@@ -121,7 +123,7 @@ func TestBioErrors(t *testing.T) {
 			w.WriteHeader(tc.code)
 			_, _ = io.WriteString(w, tc.body)
 		}, nil)
-		if err := svc.SetOwnBio(t.Context(), "new"); !errors.Is(err, tc.want) || st.Account.Bio != "" {
+		if err := svc.SetOwnBio(t.Context(), mxrich.MarkdownDraft("new")); !errors.Is(err, tc.want) || st.Account.Bio != "" {
 			t.Fatalf("SetOwnBio: %v, want %v and unchanged state", err, tc.want)
 		}
 	}

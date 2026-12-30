@@ -14,6 +14,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 
 	"crychic/internal/theme"
@@ -365,9 +366,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									s.app.compactRichEditor(cx, compactRichEditorOptions{
 										TestID:          "settings-bio-input",
 										Handle:          bioHandle,
-										Value:           s.bioInput.Get,
+										Draft:           s.bioInput.Get,
 										PlaceholderFunc: func() string { return locales.SettingsBioPlaceholder(cx) },
-										OnChange: func(v string) {
+										OnDraftChange: func(v mxrich.Draft) {
 											s.bioDirty = true
 											s.bioErr.Set("")
 											s.bioInput.Set(v)
@@ -383,7 +384,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
 												Children: []core.Node{
 													core.Show{
-														When: func() bool { return strings.TrimSpace(s.bioInput.Get()) != strings.TrimSpace(s.ownBio()) },
+														When: func() bool { return !s.bioInput.Get().Trimmed().Equal(s.ownBioDraft()) },
 														Then: func(cx *core.Scope) core.Node {
 															return s.app.adwIconButtonFunc(
 																cx,
@@ -402,7 +403,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																lucide.X,
 																func() string { return locales.SettingsClearBio(cx) },
 																nil,
-																func() { s.saveBio("") },
+																func() { s.saveBio(mxrich.Draft{}) },
 															)
 														},
 													},

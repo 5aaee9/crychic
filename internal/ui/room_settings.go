@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 
 	"crychic/internal/theme"
 )
@@ -63,7 +64,7 @@ type roomSettingsSections struct {
 type roomSettingsTestHooks struct {
 	caps               func(id.RoomID) matrix.RoomSettingsCaps
 	setRoomName        func(ctx context.Context, roomID id.RoomID, name string) error
-	setRoomTopic       func(ctx context.Context, roomID id.RoomID, topic string) error
+	setRoomTopic       func(ctx context.Context, roomID id.RoomID, topic mxrich.Draft) error
 	setRoomBanner      func(id.RoomID, core.File) (id.ContentURIString, error)
 	clearRoomBanner    func(id.RoomID) error
 	setJoinRule        func(id.RoomID, event.JoinRule) error
@@ -133,8 +134,16 @@ func (a *App) buildRoomSettingsSections(
 	nameInput := core.NewSignal(cx, d.Name)
 	savedName := core.NewSignal(cx, d.Name)
 	savingName := core.NewSignal(cx, false)
-	topicInput := core.NewSignal(cx, d.Topic)
-	savedTopic := core.NewSignal(cx, d.Topic)
+	var initialTopic mxrich.Draft
+	if strings.TrimSpace(d.Topic) != "" || strings.TrimSpace(d.TopicHTML) != "" {
+		if doc, err := mxrich.DecodeMatrix(mxrich.MessageSchema(), d.Topic, d.TopicHTML); err == nil && doc != nil {
+			initialTopic = mxrich.RichDraft(doc)
+		} else {
+			initialTopic = mxrich.MarkdownDraft(d.Topic)
+		}
+	}
+	topicInput := core.NewSignal(cx, initialTopic)
+	savedTopic := core.NewSignal(cx, initialTopic)
 	savingTopic := core.NewSignal(cx, false)
 	hasAvatar := core.NewSignal(cx, d.AvatarMXC != "")
 	uploadingAvatar := core.NewSignal(cx, false)
@@ -231,19 +240,19 @@ func (a *App) buildRoomSettingsSections(
 	}
 
 	hasTopicChanges := func() bool {
-		return caps.CanEditTopic && strings.TrimSpace(topicInput.Get()) != strings.TrimSpace(savedTopic.Get())
+		return caps.CanEditTopic && !topicInput.Get().Trimmed().Equal(savedTopic.Get().Trimmed())
 	}
 
-	saveTopicValue := func(raw string) {
+	saveTopicValue := func(raw mxrich.Draft) {
 		if savingTopic.Get() || !caps.CanEditTopic {
 			return
 		}
-		newTopic := strings.TrimSpace(raw)
-		if newTopic == strings.TrimSpace(savedTopic.Get()) {
+		newTopic := raw.Trimmed()
+		if newTopic.Equal(savedTopic.Get().Trimmed()) {
 			topicInput.Set(newTopic)
 			return
 		}
-		var setTopicFn func(context.Context, id.RoomID, string) error
+		var setTopicFn func(context.Context, id.RoomID, mxrich.Draft) error
 		if a.roomSettingsHooks != nil && a.roomSettingsHooks.setRoomTopic != nil {
 			setTopicFn = a.roomSettingsHooks.setRoomTopic
 		} else if a.matrix != nil {
@@ -272,7 +281,7 @@ func (a *App) buildRoomSettingsSections(
 	}
 
 	saveTopic := func() { saveTopicValue(topicInput.Get()) }
-	clearTopic := func() { saveTopicValue("") }
+	clearTopic := func() { saveTopicValue(mxrich.Draft{}) }
 
 	pickAvatar := func() {
 		if uploadingAvatar.Get() || a.matrix == nil {
@@ -451,11 +460,11 @@ func (a *App) buildRoomSettingsSections(
 					},
 					Children: []core.Node{
 						a.compactRichEditor(cx, compactRichEditorOptions{
-							TestID:   "room-settings-topic-input",
-							Handle:   topicHandle,
-							RoomID:   func() id.RoomID { return d.ID },
-							Value:    topicInput.Get,
-							OnChange: topicInput.Set,
+							TestID:        "room-settings-topic-input",
+							Handle:        topicHandle,
+							RoomID:        func() id.RoomID { return d.ID },
+							Draft:         topicInput.Get,
+							OnDraftChange: topicInput.Set,
 							PlaceholderFunc: func() string {
 								if isSpace {
 									return locales.RoomSettingsSpaceTopicPlaceholder(cx)
@@ -488,7 +497,7 @@ func (a *App) buildRoomSettingsSections(
 											},
 										},
 										core.Show{
-											When: func() bool { return strings.TrimSpace(savedTopic.Get()) != "" },
+											When: func() bool { return !savedTopic.Get().IsBlank() },
 											Then: func(cx *core.Scope) core.Node {
 												return withTestID(
 													a.adwIconButtonFunc(

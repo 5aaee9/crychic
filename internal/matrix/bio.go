@@ -16,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/msc"
+	"crychic/internal/mxrich"
 )
 
 // UserBio carries display text and, only for the current account, editable input.
@@ -51,14 +52,15 @@ func (s *Service) GetOwnBio(ctx context.Context) (UserBio, error) {
 	return s.GetUserBio(ctx, uid)
 }
 
-func (s *Service) SetOwnBio(ctx context.Context, bio string) error {
+func (s *Service) SetOwnBio(ctx context.Context, bio mxrich.Draft) error {
 	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil {
 		return mxerr.ErrClientUnavailable
 	}
 	if s.client.Client.UserID == "" {
 		return mxerr.ErrNotLoggedIn
 	}
-	if strings.TrimSpace(bio) == "" {
+	bio = bio.Trimmed()
+	if bio.IsBlank() {
 		// hicli handles nil as DELETE.
 		for _, field := range msc.Biography.Writes() {
 			if err := s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: field}, userProfile{bio: &UserBio{}}); err != nil {
@@ -70,7 +72,8 @@ func (s *Service) SetOwnBio(ctx context.Context, bio string) error {
 	// Build extensible text directly so custom :shortcode: emotes from the
 	// user's image packs expand into data-mx-emoticon <img> tags.
 	packs := s.GetCustomEmojiPacks(ctx, "")
-	rendered := BuildTextContentFull(bio, true, packs, nil)
+	rendered := BuildDraftContent(bio, true, packs, nil)
+	sourceMD := strings.TrimSpace(bio.MarkdownText())
 	container := &extev.TextContainer{Text: make([]extev.Text, 0, 3)}
 	if rendered.FormattedBody != "" {
 		container.Text = append(container.Text, extev.Text{
@@ -83,7 +86,7 @@ func (s *Service) SetOwnBio(ctx context.Context, bio string) error {
 		MimeType: "text/plain",
 	}, extev.Text{
 		MimeType: "text/x-gomuks-input",
-		Body:     bio,
+		Body:     sourceMD,
 	})
 	rawVal, err := json.Marshal(container)
 	if err != nil {
@@ -93,7 +96,7 @@ func (s *Service) SetOwnBio(ctx context.Context, bio string) error {
 	if body == "" {
 		body = strings.ReplaceAll(html.EscapeString(rendered.Body), "\n", "<br/>")
 	}
-	preview := userBio(body, bio)
+	preview := userBio(body, sourceMD)
 	for _, field := range msc.Biography.Writes() {
 		params := &jsoncmd.SetProfileFieldParams{Field: field, Value: rawVal}
 		if err := s.setOwnProfileField(ctx, params, userProfile{bio: &preview}); err != nil {

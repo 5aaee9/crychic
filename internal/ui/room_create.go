@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 
 	"crychic/internal/theme"
@@ -35,7 +36,7 @@ type createRoomSession struct {
 	cx         *core.Scope
 	target     *core.Signal[createRoomTarget]
 	name       *core.Signal[string]
-	topic      *core.Signal[string]
+	topic      *core.Signal[mxrich.Draft]
 	public     *core.Signal[bool]
 	encrypted  *core.Signal[bool]
 	busy       *core.Signal[bool]
@@ -49,7 +50,7 @@ func newCreateRoomSession(cx *core.Scope, target createRoomTarget) *createRoomSe
 		cx:         cx,
 		target:     core.NewSignal(cx, target),
 		name:       core.NewSignal(cx, ""),
-		topic:      core.NewSignal(cx, ""),
+		topic:      core.NewSignal(cx, mxrich.Draft{}),
 		public:     core.NewSignal(cx, false),
 		encrypted:  core.NewSignal(cx, true),
 		busy:       core.NewSignal(cx, false),
@@ -67,7 +68,7 @@ func (s *createRoomSession) resetDraft() {
 	s.created.Set("")
 	s.notInSpace.Set(false)
 	s.name.Set("")
-	s.topic.Set("")
+	s.topic.Set(mxrich.Draft{})
 	s.public.Set(false)
 	s.encrypted.Set(true)
 	s.errText.Set("")
@@ -214,7 +215,7 @@ func (a *App) presentCreateRoom(s *createRoomSession) {
 				s.errText.Set(locales.ErrClientUnavailable(cx))
 				return
 			}
-			options := matrix.CreateRoomOptions{Name: s.name.Get(), Topic: s.topic.Get(), Public: s.public.Get(), Encrypted: s.encrypted.Get(), Parent: parent()}
+			options := matrix.CreateRoomOptions{Name: s.name.Get(), Topic: strings.TrimSpace(s.topic.Get().PlainText()), Public: s.public.Get(), Encrypted: s.encrypted.Get(), Parent: parent()}
 			if isSpace() {
 				options.Encrypted = false
 				options.Space = true
@@ -297,12 +298,12 @@ func (a *App) presentCreateRoom(s *createRoomSession) {
 															},
 														},
 														a.compactRichEditor(cx, compactRichEditorOptions{
-															TestID:    "room-create-topic-input",
-															Handle:    topicHandle,
-															Value:     s.topic.Get,
-															OnChange:  s.topic.Set,
-															MinHeight: uiPt(42),
-															MaxHeight: uiPt(96),
+															TestID:        "room-create-topic-input",
+															Handle:        topicHandle,
+															Draft:         s.topic.Get,
+															OnDraftChange: s.topic.Set,
+															MinHeight:     uiPt(42),
+															MaxHeight:     uiPt(96),
 														}),
 													},
 												}

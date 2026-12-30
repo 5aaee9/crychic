@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -143,12 +144,13 @@ func TestRoomDetailsNameAndTopicSaveInPlaceWithoutFooterButton(t *testing.T) {
 			a.NotifyStateChanged()
 			return nil
 		},
-		setRoomTopic: func(_ context.Context, roomID id.RoomID, topic string) error {
+		setRoomTopic: func(_ context.Context, roomID id.RoomID, topic mxrich.Draft) error {
+			md := topic.MarkdownText()
 			mu.Lock()
-			savedTopics = append(savedTopics, topic)
+			savedTopics = append(savedTopics, md)
 			mu.Unlock()
 			st.WithLock(func(s *state.Store) {
-				s.Rooms[roomID].Topic = topic
+				s.Rooms[roomID].Topic = md
 			})
 			a.NotifyStateChanged()
 			return nil
@@ -446,9 +448,9 @@ func TestRoomSettingsMultilineTopicEditAndClear(t *testing.T) {
 		caps: func(id.RoomID) matrix.RoomSettingsCaps {
 			return matrix.RoomSettingsCaps{CanEditTopic: true}
 		},
-		setRoomTopic: func(_ context.Context, _ id.RoomID, topic string) error {
+		setRoomTopic: func(_ context.Context, _ id.RoomID, topic mxrich.Draft) error {
 			mu.Lock()
-			savedTopics = append(savedTopics, topic)
+			savedTopics = append(savedTopics, topic.MarkdownText())
 			mu.Unlock()
 			preview := matrix.RoomTopicFromInput(topic)
 			st.WithLock(func(s *state.Store) {

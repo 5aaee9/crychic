@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix/event/extev"
 
 	"crychic/internal/msc"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -112,14 +113,14 @@ func ParseRoomTopic(raw []byte) RoomTopic {
 }
 
 // BuildTopicEventContent constructs an MSC3765 m.room.topic state event content
-// from user-entered text (including multi-line, Markdown formatting, and custom
-// :shortcode: emotes from packs).
-func BuildTopicEventContent(raw string, packs ...state.CustomEmojiPack) *event.TopicEventContent {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
+// from a Rich Text or Markdown draft (including multi-line, formatting, and
+// custom :shortcode: emotes from packs).
+func BuildTopicEventContent(draft mxrich.Draft, packs ...state.CustomEmojiPack) *event.TopicEventContent {
+	draft = draft.Trimmed()
+	if draft.IsBlank() {
 		return &event.TopicEventContent{Topic: ""}
 	}
-	rendered := BuildTextContentFull(trimmed, true, packs, nil)
+	rendered := BuildDraftContent(draft, true, packs, nil)
 	var reps []extev.Text
 	if body := strings.TrimSpace(rendered.FormattedBody); body != "" {
 		reps = append(reps, extev.Text{
@@ -140,9 +141,9 @@ func BuildTopicEventContent(raw string, packs ...state.CustomEmojiPack) *event.T
 }
 
 // RoomTopicFromInput returns the local RoomTopic preview produced by
-// BuildTopicEventContent for raw user input.
-func RoomTopicFromInput(raw string, packs ...state.CustomEmojiPack) RoomTopic {
-	c := BuildTopicEventContent(raw, packs...)
+// BuildTopicEventContent for draft.
+func RoomTopicFromInput(draft mxrich.Draft, packs ...state.CustomEmojiPack) RoomTopic {
+	c := BuildTopicEventContent(draft, packs...)
 	out := RoomTopic{Plain: c.Topic}
 	if c.ExtensibleTopic != nil {
 		for _, rep := range c.ExtensibleTopic.Text {

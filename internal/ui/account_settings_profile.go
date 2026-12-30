@@ -13,6 +13,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -36,7 +37,7 @@ type settingsProfile struct {
 	timeZoneErr      *core.Signal[string]
 	timeZoneDirty    bool
 	timeZoneRefresh  *scopedOp
-	bioInput         *core.Signal[string]
+	bioInput         *core.Signal[mxrich.Draft]
 	savingBio        *core.Signal[bool]
 	bioErr           *core.Signal[string]
 	bioDirty         bool
@@ -63,7 +64,7 @@ func newSettingsProfile(cx *core.Scope, a *App) settingsProfile {
 		savingTimeZone:   core.NewSignal(cx, false),
 		timeZoneErr:      core.NewSignal(cx, ""),
 		timeZoneRefresh:  newScopedOp(cx),
-		bioInput:         core.NewSignal(cx, ""),
+		bioInput:         core.NewSignal(cx, mxrich.Draft{}),
 		savingBio:        core.NewSignal(cx, false),
 		bioErr:           core.NewSignal(cx, ""),
 		bioRefresh:       newScopedOp(cx),
@@ -136,6 +137,19 @@ func (s *settingsProfile) ownBio() string {
 	return s.accountSnapshot().Bio
 }
 
+func (s *settingsProfile) ownBioDraft() mxrich.Draft {
+	acc := s.accountSnapshot()
+	if strings.TrimSpace(acc.Bio) != "" {
+		return mxrich.MarkdownDraft(strings.TrimSpace(acc.Bio))
+	}
+	if strings.TrimSpace(acc.BioHTML) != "" {
+		if doc, err := mxrich.DecodeMatrix(mxrich.MessageSchema(), "", acc.BioHTML); err == nil && doc != nil {
+			return mxrich.RichDraft(doc)
+		}
+	}
+	return mxrich.Draft{}
+}
+
 func (s *settingsProfile) ownPronouns() string {
 	return matrix.CleanPronounsSummary(s.accountSnapshot().Pronouns)
 }
@@ -157,7 +171,7 @@ func (s *settingsProfile) syncProfileInputs() {
 	s.timeZoneInput.Set(tz)
 	s.timeZoneErr.Set("")
 	s.timeZoneDirty = false
-	s.bioInput.Set(bio)
+	s.bioInput.Set(mxrich.MarkdownDraft(bio))
 	s.bioErr.Set("")
 	s.bioDirty = false
 	s.pronounsInput.Set(pronouns)
@@ -193,11 +207,17 @@ func (s *settingsProfile) refreshOwnBio() {
 		if err != nil || !current() || !s.app.settingsOpen.GetUntracked() || s.bioDirty || s.savingBio.GetUntracked() {
 			return
 		}
-		src := bio.EditSource
-		if src == "" {
-			src = bio.PlainText
+		var next mxrich.Draft
+		if bio.EditSource != "" {
+			next = mxrich.MarkdownDraft(bio.EditSource)
+		} else if strings.TrimSpace(bio.PlainText) != "" || strings.TrimSpace(bio.HTML) != "" {
+			if doc, decErr := mxrich.DecodeMatrix(mxrich.MessageSchema(), bio.PlainText, bio.HTML); decErr == nil && doc != nil {
+				next = mxrich.RichDraft(doc)
+			} else {
+				next = mxrich.MarkdownDraft(bio.PlainText)
+			}
 		}
-		s.bioInput.Set(src)
+		s.bioInput.Set(next)
 	})
 }
 
@@ -330,7 +350,7 @@ func (s *settingsProfile) saveTimeZone(raw string) {
 	})
 }
 
-func (s *settingsProfile) saveBio(raw string) {
+func (s *settingsProfile) saveBio(raw mxrich.Draft) {
 	svc := s.app.matrix
 	set := s.app.setOwnBioFn
 	if set == nil && svc != nil {
@@ -339,9 +359,9 @@ func (s *settingsProfile) saveBio(raw string) {
 	if set == nil || s.savingBio.GetUntracked() {
 		return
 	}
-	next := strings.TrimSpace(raw)
+	next := raw.Trimmed()
 	s.bioErr.Set("")
-	if next == strings.TrimSpace(s.ownBio()) {
+	if next.Equal(s.ownBioDraft()) {
 		s.bioInput.Set(next)
 		s.bioDirty = false
 		return
@@ -359,7 +379,7 @@ func (s *settingsProfile) saveBio(raw string) {
 			s.bioInput.Set(next)
 			s.bioErr.Set("")
 			s.bioDirty = false
-			if next == "" {
+			if next.IsBlank() {
 				s.app.showToast(locales.SettingsBioCleared(s.cx))
 			} else {
 				s.app.showToast(locales.SettingsBioUpdated(s.cx))
