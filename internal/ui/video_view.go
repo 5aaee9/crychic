@@ -18,7 +18,6 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"github.com/rs/zerolog/log"
-	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix/media"
@@ -132,23 +131,16 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 // videoSource is where the player opens a video: its local copy, or a
 // chunk-cached HTTP range stream from the homeserver.
 type videoSource struct {
-	mxc    id.ContentURIString
-	mime   string
-	path   string
-	stream *media.StreamReader
+	request lightboxRequest
+	path    string
+	stream  *media.StreamReader
 }
 
 // videoLoad is a video to open and whether it may stream.
 type videoLoad struct {
-	ref    media.FileRef
-	stream bool
-}
-
-// videoDownload is how much of a video's local copy has arrived.
-type videoDownload struct {
-	mxc        id.ContentURIString
-	downloaded int64
-	total      int64
+	request lightboxRequest
+	ref     media.FileRef
+	stream  bool
 }
 
 // videoStageControl bridges videoStage state, chrome visibility, fullscreen
@@ -250,22 +242,23 @@ func formatMediaTrackLabel(cx *core.Scope, t player.Track, index int) string {
 // cache, with its thumbnail and download progress shown until ready.
 // openExternally hands the video to another app when it cannot play.
 func (a *App) videoStage(cx *core.Scope, stageBox func() core.Size, openExternally func(), ctrl *videoStageControl) core.Node {
-	target := func() *lightboxTarget {
-		if t := a.lightbox.Get(); t != nil && t.IsVideo && t.MXC != "" {
-			return t
+	request := func() lightboxRequest {
+		r := a.lightboxRequest()
+		if t := r.target; t != nil && t.IsVideo && t.MXC != "" {
+			return r
 		}
-		return nil
+		return lightboxRequest{}
 	}
-	download := core.NewSignal(cx, videoDownload{})
+	download := core.NewSignal(cx, mediaProgress{})
 	// streamFailed names the video the player could not stream, and
 	// playFailed the one it refused to play from its local copy.
-	streamFailed := core.NewSignal[id.ContentURIString](cx, "")
-	playFailed := core.NewSignal[id.ContentURIString](cx, "")
+	streamFailed := core.NewSignal(cx, lightboxRequest{})
+	playFailed := core.NewSignal(cx, lightboxRequest{})
 	cx.Effect(func() {
-		if target() == nil {
-			streamFailed.Set("")
-			playFailed.Set("")
-		}
+		_ = request()
+		download.Set(mediaProgress{})
+		streamFailed.Set(lightboxRequest{})
+		playFailed.Set(lightboxRequest{})
 	})
 
 	var lastStream *media.StreamReader
@@ -279,45 +272,50 @@ func (a *App) videoStage(cx *core.Scope, stageBox func() core.Size, openExternal
 		closeLastStream(nil)
 	})
 
+	videoFile := a.videoFileFn
 	fileRes := core.NewResource(
 		cx,
 		func() (videoLoad, bool) {
-			t := target()
-			if t == nil || (a.matrix == nil && a.videoFileFn == nil) {
+			r := request()
+			t := r.target
+			if t == nil || (r.mgr == nil && videoFile == nil) {
 				return videoLoad{}, false
 			}
 			return videoLoad{
-				ref:    media.FileRef{MXC: t.MXC, File: t.EncFile, Name: t.Filename, MIME: t.MIME, Size: t.Size},
-				stream: a.videoFileFn == nil && streamFailed.Get() != t.MXC,
+				request: r,
+				ref:     media.FileRef{MXC: t.MXC, File: t.EncFile, Name: t.Filename, MIME: t.MIME, Size: t.Size},
+				stream:  videoFile == nil && streamFailed.Get() != r,
 			}, true
 		},
 		func(ctx context.Context, load videoLoad, info core.ResourceInfo) (videoSource, error) {
-			mxc := load.ref.MXC
-			if a.videoFileFn != nil {
-				path, err := a.videoFileFn(ctx, load.ref)
-				return videoSource{mxc: mxc, mime: load.ref.MIME, path: path}, err
+			if videoFile != nil {
+				path, err := videoFile(ctx, load.ref)
+				return videoSource{request: load.request, path: path}, err
 			}
-			mgr := a.matrix.Media()
+			mgr := load.request.mgr
 			if info.Refetching {
-				mgr.InvalidateMediaFile(ctx, mxc, load.ref.File)
+				mgr.InvalidateMediaFile(ctx, load.ref.MXC, load.ref.File)
 			}
 			if path, ok := mgr.CachedMediaFile(ctx, load.ref); ok {
-				return videoSource{mxc: mxc, mime: load.ref.MIME, path: path}, nil
+				return videoSource{request: load.request, path: path}, nil
 			}
 			if load.stream {
 				if sr, ok := mgr.OpenStream(ctx, load.ref); ok {
-					return videoSource{mxc: mxc, mime: load.ref.MIME, stream: sr}, nil
+					return videoSource{request: load.request, stream: sr}, nil
 				}
 			}
 			path, err := mgr.MediaFile(ctx, load.ref, func(downloaded, total int64) {
-				cx.Post(func() { download.Set(videoDownload{mxc: mxc, downloaded: downloaded, total: total}) })
+				cx.Post(func() {
+					if ctx.Err() == nil && request() == load.request {
+						download.Set(mediaProgress{downloaded, total})
+					}
+				})
 			})
-			return videoSource{mxc: mxc, mime: load.ref.MIME, path: path}, err
+			return videoSource{request: load.request, path: path}, err
 		},
 	)
 	source := func() (videoSource, bool) {
-		t := target()
-		if src, ok := fileRes.Get(); ok && t != nil && src.mxc == t.MXC && (src.path != "" || src.stream != nil) {
+		if src, ok := fileRes.Get(); ok && src.request == request() && (src.path != "" || src.stream != nil) {
 			return src, true
 		}
 		return videoSource{}, false
@@ -332,31 +330,30 @@ func (a *App) videoStage(cx *core.Scope, stageBox func() core.Size, openExternal
 	})
 
 	downloadErr := func() error {
-		if target() == nil || fileRes.Loading() {
+		if request().target == nil || fileRes.Loading() {
 			return nil
 		}
 		return fileRes.Err()
 	}
 	failed := func() bool {
-		t := target()
-		return t != nil && (playFailed.Get() == t.MXC || downloadErr() != nil)
+		r := request()
+		return r.target != nil && (playFailed.Get() == r || downloadErr() != nil)
 	}
 	progress := func() (float32, bool) {
-		t := target()
 		d := download.Get()
-		if t == nil || d.mxc != t.MXC || d.total <= 0 {
+		if d.total <= 0 {
 			return 0, false
 		}
-		return min(float32(d.downloaded)*100/float32(d.total), 100), true
+		return min(float32(d.done)*100/float32(d.total), 100), true
 	}
 	refreshVideo := func() {
-		if target() == nil || fileRes.Loading() {
+		if request().target == nil || fileRes.Loading() {
 			return
 		}
 		cx.Batch(func() {
-			streamFailed.Set("")
-			playFailed.Set("")
-			download.Set(videoDownload{})
+			streamFailed.Set(lightboxRequest{})
+			playFailed.Set(lightboxRequest{})
+			download.Set(mediaProgress{})
 			fileRes.Mutate(videoSource{})
 			fileRes.Refetch()
 		})
@@ -378,7 +375,7 @@ func (a *App) videoStage(cx *core.Scope, stageBox func() core.Size, openExternal
 	}
 
 	thumb := a.trackMedia(cx, func() media.Ref {
-		if t := target(); t != nil {
+		if t := request().target; t != nil {
 			return t.Thumb
 		}
 		return media.Ref{}
@@ -496,7 +493,7 @@ type videoSession struct {
 	saveVolume func(float64, bool)
 }
 
-func (a *App) openVideoSession(cx *core.Scope, src videoSource, streamFailed, playFailed *core.Signal[id.ContentURIString]) *videoSession {
+func (a *App) openVideoSession(cx *core.Scope, src videoSource, streamFailed, playFailed *core.Signal[lightboxRequest]) *videoSession {
 	// The player's sound goes through an nsgo output on the calls' output
 	// device; without one it plays on the system's default.
 	var device string
@@ -553,7 +550,7 @@ func (a *App) openVideoSession(cx *core.Scope, src videoSource, streamFailed, pl
 			if !reported {
 				reported = true
 				log.Warn().Err(st.Err).Msg("Video playback error")
-				cx.Post(func() { failed.Set(src.mxc) })
+				cx.Post(func() { failed.Set(src.request) })
 			}
 			return
 		}

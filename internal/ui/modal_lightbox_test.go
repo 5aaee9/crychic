@@ -5,6 +5,7 @@ package ui
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -16,9 +17,11 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -458,6 +461,95 @@ func lightboxTestGIF(t *testing.T, frames int) []byte {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
+}
+
+func TestLightboxAccountSwitchWhileLoading(t *testing.T) {
+	for _, kind := range []string{"m.image", "m.video"} {
+		t.Run(kind, func(t *testing.T) {
+			a, app, msg := newLightboxFullscreenApp(t, core.Environment{OS: core.OSLinux})
+			alice, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), a.store, nil, a.NotifyStateChanged)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(alice.Stop)
+			a.bindSession(&matrix.AccountSession{ID: "alice", Store: a.store, Service: alice}, false)
+			bob := state.NewStore()
+			bob.WithLock(func(s *state.Store) {
+				s.Account.LoggedIn = true
+				s.Account.Verified = true
+				s.Account.UserID = "@bob:example.org"
+			})
+			second := &matrix.AccountSession{ID: "bob", Store: bob, Service: matrix.NewLocalService(bob)}
+			preview := *msg
+			preview.MsgType = kind
+			preview.MediaMXC = "mxc://example.org/first"
+			a.lightbox.Set(lightboxTargetFromMessage(&preview))
+			app.Advance(0)
+
+			// Move to the next item, then leave before its load can settle.
+			preview.MediaMXC = "mxc://example.org/next"
+			preview.EventID = "$next"
+			a.lightbox.Set(lightboxTargetFromMessage(&preview))
+			a.bindSession(second, false)
+			anim := lightboxTestGIF(t, 3)
+			a.lightbox.Set(&lightboxTarget{Data: anim, DataKey: "bob", MIME: "image/gif"})
+			waitUntil(t, app, "Bob's preview", func() bool {
+				return app.Exists("id:lightbox-picture") && bytes.Equal(app.Find("id:lightbox-picture").Image.Source.Data, anim)
+			})
+		})
+	}
+}
+
+func TestLightboxSendingPreviousImageKeepsNewPreview(t *testing.T) {
+	if _, err := os.Stat("/dev/fd"); err != nil {
+		t.Skip("need /dev/fd to delay reading a local image")
+	}
+	a, app, msg := newLightboxFullscreenApp(t, core.Environment{OS: core.OSLinux})
+	path := filepath.Join(t.TempDir(), "first.png")
+	data := encodeUITestPNG(t, 8, 8)
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.lightbox.Set(&lightboxTarget{LocalPath: path, Filename: "first.png", RoomID: msg.RoomID})
+	waitUntil(t, app, "first picture", func() bool { return app.Exists("label:Edit image") })
+
+	// Keep Send's read pending until the second picture is on screen.
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = r.Close() }()
+	defer func() { _ = w.Close() }()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(fmt.Sprintf("/dev/fd/%d", r.Fd()), path); err != nil {
+		t.Fatal(err)
+	}
+	app.Press("id:lightbox-send-image")
+	if !app.Find("id:lightbox-send-image").Props.Busy {
+		t.Fatal("Send did not start reading the first picture")
+	}
+	next := &lightboxTarget{Data: lightboxTestGIF(t, 3), DataKey: "second", MIME: "image/gif", Filename: "second.gif", RoomID: msg.RoomID}
+	a.lightbox.Set(next)
+	waitUntil(t, app, "second picture", func() bool {
+		return app.Exists("id:lightbox-picture") && bytes.Equal(app.Find("id:lightbox-picture").Image.Source.Data, next.Data)
+	})
+	if _, err := w.Write(data); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	waitUntil(t, app, "send to finish", func() bool {
+		return a.lightbox.Get() == nil || !app.Find("id:lightbox-send-image").Props.Busy
+	})
+	for _, upload := range a.uploads.Items() {
+		_ = os.Remove(upload.Path)
+	}
+	if a.lightbox.Get() == nil || !bytes.Equal(app.Find("id:lightbox-picture").Image.Source.Data, next.Data) {
+		t.Fatal("sending the previous image closed or replaced the new preview")
+	}
 }
 
 func TestLightboxPlaysAnimatedPicture(t *testing.T) {

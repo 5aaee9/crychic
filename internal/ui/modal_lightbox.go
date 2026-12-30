@@ -35,10 +35,20 @@ const (
 	lightboxMXC
 )
 
+type lightboxRequest struct {
+	account string
+	target  *lightboxTarget
+	mgr     *media.Manager
+}
+
+func (a *App) lightboxRequest() lightboxRequest {
+	return lightboxRequest{account: a.trackedAccountKey(), target: a.lightbox.Get(), mgr: a.mediaManager()}
+}
+
 // Only a decoded original can start an edit. A preview may stand in for
 // display and zoom, even if fetching the original fails.
 type lightboxMedia struct {
-	target   *lightboxTarget
+	lightboxRequest
 	source   lightboxSource
 	original *image.RGBA
 	preview  *image.RGBA
@@ -49,7 +59,12 @@ type lightboxMedia struct {
 }
 
 func resolveLightboxMedia(t *lightboxTarget) lightboxMedia {
-	m := lightboxMedia{target: t}
+	return lightboxRequest{target: t}.resolve()
+}
+
+func (r lightboxRequest) resolve() lightboxMedia {
+	m := lightboxMedia{lightboxRequest: r}
+	t := r.target
 	switch {
 	case t == nil:
 	case t.LocalPath != "":
@@ -79,8 +94,8 @@ func (m lightboxMedia) editable() bool {
 
 func (a *App) lightboxPicture(cx *core.Scope, progress *core.Signal[mediaProgress]) *core.Resource[lightboxMedia] {
 	return core.NewResource(cx, func() (lightboxMedia, bool) {
-		m := resolveLightboxMedia(a.lightbox.Get())
-		return m, m.source != lightboxEmpty && !m.target.IsVideo && (m.source != lightboxMXC || a.matrix != nil)
+		m := a.lightboxRequest().resolve()
+		return m, m.source != lightboxEmpty && !m.target.IsVideo && (m.source != lightboxMXC || m.mgr != nil)
 	}, func(ctx context.Context, m lightboxMedia, info core.ResourceInfo) (lightboxMedia, error) {
 		t := m.target
 		var picture *media.Image
@@ -93,14 +108,14 @@ func (a *App) lightboxPicture(cx *core.Scope, progress *core.Signal[mediaProgres
 		case lightboxMXC:
 			ref := media.Ref{MXC: t.MXC, File: t.EncFile, MIME: t.MIME, Use: media.Original}
 			if info.Refetching {
-				a.matrix.Media().InvalidateOriginal(ctx, ref.MXC, ref.File)
+				m.mgr.InvalidateOriginal(ctx, ref.MXC, ref.File)
 			}
-			picture, err = a.matrix.Media().FetchWithProgress(ctx, ref, func(done, total int64) {
+			picture, err = m.mgr.FetchWithProgress(ctx, ref, func(done, total int64) {
 				if total <= 0 {
 					total = t.Size
 				}
 				cx.Post(func() {
-					if ctx.Err() == nil && a.lightbox.GetUntracked() == t {
+					if ctx.Err() == nil && a.lightboxRequest() == m.lightboxRequest {
 						progress.Set(mediaProgress{done, total})
 					}
 				})
@@ -119,11 +134,12 @@ func (a *App) lightboxPicture(cx *core.Scope, progress *core.Signal[mediaProgres
 }
 
 func (a *App) displayedMedia(res *core.Resource[lightboxMedia]) lightboxMedia {
-	t := a.lightbox.Get()
+	req := a.lightboxRequest()
+	t := req.target
 	m, ok := res.Get()
 	// Resources keep their previous result across source changes and errors.
-	if !ok || m.target != t || res.State() == core.ResourceErrored {
-		m = resolveLightboxMedia(t)
+	if !ok || m.lightboxRequest != req || res.State() == core.ResourceErrored {
+		m = req.resolve()
 	}
 	if t == nil || t.IsVideo {
 		return m
@@ -140,10 +156,10 @@ func (a *App) displayedMedia(res *core.Resource[lightboxMedia]) lightboxMedia {
 			}
 		}
 	case lightboxMXC:
-		if a.matrix == nil {
+		if m.mgr == nil {
 			return m
 		}
-		if thumb := a.matrix.Media().Peek(t.Thumb); thumb != nil {
+		if thumb := m.mgr.Peek(t.Thumb); thumb != nil {
 			// The timeline already has the entire animation. Keep playing
 			// those bytes when the editor's first frame arrives.
 			if len(thumb.Animated) > 0 {
@@ -327,7 +343,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 	picture := a.lightboxPicture(cx, origProgress)
 	current := core.NewMemoFunc(cx, func() lightboxMedia { return a.displayedMedia(picture) }, nil)
 	cx.Effect(func() {
-		t := a.lightbox.Get()
+		t := a.lightboxRequest().target
 		viewport.resetEditor()
 		if t == nil || t.IsVideo {
 			picture.Mutate(lightboxMedia{})
@@ -414,13 +430,13 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 		}
 		cx.Batch(func() {
 			viewport.resetZoom(false)
-			loaded := resolveLightboxMedia(next)
-			loaded.original = e.pixels
-			picture.Mutate(loaded)
 			if index := next.GalleryIndex; index >= 0 && index < len(next.Gallery) {
 				next.Gallery[index] = next
 			}
 			a.lightbox.Set(next)
+			loaded := a.lightboxRequest().resolve()
+			loaded.original = e.pixels
+			picture.Mutate(loaded)
 		})
 	}
 	actions := core.NewMemo(cx, func() lightboxActions { return a.lightboxActions(current.Get(), viewport.editing.Get()) })
@@ -431,7 +447,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 		if m.source != lightboxMXC {
 			return downloadItem{}, false
 		}
-		return a.downloadForMXC(t.MXC)
+		return a.downloadForFile(t.MXC, t.EncFile)
 	}
 
 	saving := func() bool {
@@ -486,7 +502,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 			t.EncFile,
 			t.MIME,
 			func() { copyingImage.Set(true) },
-			func() { copyingImage.Set(false) },
+			func() bool {
+				copyingImage.Set(false)
+				return a.lightboxRequest() == m.lightboxRequest
+			},
 		)
 	}
 
@@ -501,62 +520,49 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 		}
 		name := cmp.Or(t.Filename, "image.png")
 		mime := cmp.Or(t.MIME, "image/png")
-		stageBytes := func(data []byte, fileName, fileMIME string) {
-			if len(data) == 0 {
+		stageBytes := func(data []byte, fileMIME string, err error) {
+			sendingImage.Set(false)
+			if a.lightboxRequest() != m.lightboxRequest {
 				return
 			}
-			if fileMIME == "" {
-				fileMIME = "image/png"
+			if err != nil {
+				a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
+				return
+			}
+			if len(data) == 0 {
+				return
 			}
 			viewport.resetEditor()
 			viewport.resetZoom(false)
 			a.lightbox.Set(nil)
 			a.enqueuePastedFiles(composerTarget{Room: rid}, []core.PastedFile{{
-				Name: fileName,
-				MIME: fileMIME,
+				Name: name,
+				MIME: cmp.Or(fileMIME, mime),
 				Data: data,
 			}})
 			a.showToast(locales.ModalAddedImageToComposer(cx))
 		}
 		switch m.source {
 		case lightboxData:
-			stageBytes(t.Data, name, mime)
+			stageBytes(t.Data, mime, nil)
 		case lightboxFile:
 			localPath := t.LocalPath
 			sendingImage.Set(true)
 			go func() {
 				data, err := os.ReadFile(localPath)
-				cx.Post(func() {
-					sendingImage.Set(false)
-					if err != nil {
-						a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
-						return
-					}
-					stageBytes(data, name, mime)
-				})
+				cx.Post(func() { stageBytes(data, mime, err) })
 			}()
 		case lightboxMXC:
-			if a.matrix == nil {
+			if m.mgr == nil {
 				return
 			}
 			mxc, encFile := t.MXC, t.EncFile
-			svc := a.matrix
 			sendingImage.Set(true)
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				defer cancel()
-				raw, fetchedMIME, err := svc.Media().FetchOriginalBytes(ctx, mxc, encFile)
-				if fetchedMIME == "" {
-					fetchedMIME = mime
-				}
-				cx.Post(func() {
-					sendingImage.Set(false)
-					if err != nil {
-						a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
-						return
-					}
-					stageBytes(raw, name, fetchedMIME)
-				})
+				raw, fetchedMIME, err := m.mgr.FetchOriginalBytes(ctx, mxc, encFile)
+				cx.Post(func() { stageBytes(raw, fetchedMIME, err) })
 			}()
 		}
 	}
