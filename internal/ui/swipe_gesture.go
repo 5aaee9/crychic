@@ -157,7 +157,7 @@ func (s *horizontalSwipe) Reset(animate bool) {
 	s.rawX = 0
 	s.touchOriginX = 0
 	if animate && !core.Untracked(s.cx, s.cx.Env().ReduceMotion) {
-		s.cx.StartAnimation(core.Spring(s.TranslateX, 0, core.SpringConfig{Stiffness: 340, Damping: 32, Mass: 1}), nil)
+		s.cx.StartAnimation(core.Spring(s.TranslateX, 0, motionSwipeSpring()), nil)
 	} else {
 		s.TranslateX.Set(0)
 	}

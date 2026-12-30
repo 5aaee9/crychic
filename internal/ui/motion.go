@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"math"
 	"strconv"
 	"sync/atomic"
 	"time"
@@ -14,13 +15,14 @@ import (
 var snappyCurve = core.Curve{X1: 0.16, Y1: 1, X2: 0.3, Y2: 1}
 
 const (
-	motionMicro   = 120 * time.Millisecond
-	motionPopover = 140 * time.Millisecond
-	motionQuick   = 160 * time.Millisecond
-	motionNormal  = 200 * time.Millisecond
-	motionPane    = 220 * time.Millisecond
-	motionNav     = 240 * time.Millisecond
-	motionDataBar = 240 * time.Millisecond
+	motionMicro        = 120 * time.Millisecond
+	motionPopover      = 140 * time.Millisecond
+	motionQuick        = 160 * time.Millisecond
+	motionNormal       = 200 * time.Millisecond
+	motionPane         = 220 * time.Millisecond
+	motionNav          = 240 * time.Millisecond
+	motionDataBar      = 240 * time.Millisecond
+	motionDampingRatio = 0.96
 
 	// Frame-rate caps for endless animations so high-refresh displays drop
 	// to low-power pacing when nothing else moves.
@@ -95,6 +97,11 @@ func motionTransitionFloatingPill() core.Transition {
 	}
 }
 
+func motionSwipeSpring() core.SpringConfig {
+	const stiffness = 340
+	return core.SpringConfig{Stiffness: stiffness, Damping: 2 * motionDampingRatio * math.Sqrt(stiffness), Mass: 1}
+}
+
 // zeta ≈ 0.975 avoids overshoot on image zoom.
 func motionZoomSpring() core.SpringConfig {
 	return core.SpringConfig{Stiffness: 380, Damping: 38, Mass: 1}
@@ -111,7 +118,7 @@ func motionLayoutSpring(response time.Duration) core.LayoutTransition {
 	return core.LayoutTransition{
 		Curve:        core.LayoutSpring,
 		Response:     response,
-		DampingRatio: 0.96,
+		DampingRatio: motionDampingRatio,
 	}
 }
 
@@ -257,13 +264,13 @@ func (spec presenceMotionSpec) exitSpec() core.MotionSpec {
 	if spec.enterY != 0 {
 		tracks = append(tracks, core.MotionTrack{
 			Channel: core.MotionTranslateY,
-			Stops:   core.Stops(float64(uiPt(spec.enterY))),
+			Stops:   core.Stops(float64(uiPt(spec.enterY)) / 2),
 		})
 	}
 	if spec.enterScale > 0 && spec.enterScale != 1 {
 		tracks = append(tracks, core.MotionTrack{
 			Channel: core.MotionScale,
-			Stops:   core.Stops(spec.enterScale),
+			Stops:   core.Stops((1 + spec.enterScale) / 2),
 		})
 	}
 	return core.MotionSpec{

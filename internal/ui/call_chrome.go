@@ -41,10 +41,11 @@ func speakingRing(cx *core.Scope, speaking func() bool) *core.AnimatedValue {
 		}
 		breath := fade
 		breath.Duration = 1100 * time.Millisecond
-		cx.StartAnimation(core.Sequence(
+		pulse := core.Sequence(
 			core.Timing(level, 1, fade),
-			core.AtFrameRate(core.LoopOn(core.Sequence(core.Timing(level, 0.55, breath), core.Timing(level, 1, breath)), 0), motionLoopFPS),
-		), nil)
+			core.LoopOn(core.Sequence(core.Timing(level, 0.55, breath), core.Timing(level, 1, breath)), 0),
+		)
+		cx.StartAnimation(core.AtFrameRate(pulse, motionLoopFPS), nil)
 	})
 	return level
 }

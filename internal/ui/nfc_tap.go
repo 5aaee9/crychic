@@ -188,32 +188,25 @@ func (a *App) buildNFCTapPopup(cx *core.Scope, dismiss func()) adwPopupSpec {
 
 	// Gentle breathing animation for the NFC icon while waiting for a tap.
 	breathe := core.NewMotion(cx, nil)
-	var breatheRun *core.AnimationRun
 	cx.Effect(func() {
-		ready := phase.Get() == nfcPhaseReady
-		cx.Untrack(func() {
-			if breatheRun != nil {
-				breatheRun.Stop()
-				breatheRun = nil
-			}
-			if !ready {
-				breathe.Value(core.MotionOpacity).Set(1)
-				breathe.Value(core.MotionScale).Set(1.06)
-				return
-			}
-			breatheRun = breathe.Play(core.MotionSpec{
-				Tracks: []core.MotionTrack{
-					{Channel: core.MotionOpacity, Stops: core.Stops(0.45, 1.0)},
-					{Channel: core.MotionScale, Stops: core.Stops(0.94, 1.06)},
-				},
-				Timing: core.KeyframeTiming{
-					Duration:   1150 * time.Millisecond,
-					Easing:     core.BezierEasing(core.EaseInOut),
-					Iterations: core.Forever,
-					Direction:  core.PlayAlternate,
-				},
-			}, nil)
-		})
+		if phase.Get() != nfcPhaseReady || cx.Env().ReduceMotion() {
+			breathe.Value(core.MotionOpacity).Set(1)
+			breathe.Value(core.MotionScale).Set(1.06)
+			return
+		}
+		pulse := breathe.Animation(core.MotionSpec{
+			Tracks: []core.MotionTrack{
+				{Channel: core.MotionOpacity, Stops: core.Stops(0.45, 1.0)},
+				{Channel: core.MotionScale, Stops: core.Stops(0.94, 1.06)},
+			},
+			Timing: core.KeyframeTiming{
+				Duration:   1150 * time.Millisecond,
+				Easing:     core.BezierEasing(core.EaseInOut),
+				Iterations: core.Forever,
+				Direction:  core.PlayAlternate,
+			},
+		}, false)
+		cx.StartAnimation(core.AtFrameRate(pulse, motionPulseFPS), nil)
 	})
 
 	displayName := func() string { return a.ownDisplayName(cx) }

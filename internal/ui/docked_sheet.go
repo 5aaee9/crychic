@@ -17,13 +17,8 @@ const (
 )
 
 func dockedSheetSpring() core.LayoutAnimation {
-	return core.LayoutAnimation{
-		Update: &core.LayoutTransition{
-			Curve:        core.LayoutSpring,
-			Response:     320 * time.Millisecond,
-			DampingRatio: 0.9,
-		},
-	}
+	tr := motionLayoutSpring(320 * time.Millisecond)
+	return core.LayoutAnimation{Update: &tr}
 }
 
 // dockedSheet is a bottom-docked panel that pushes its companion/siblings upward

@@ -49,6 +49,24 @@ func TestMotionPresetsDirectionAndRestraint(t *testing.T) {
 	}
 }
 
+func TestFloatingExitsTravelLess(t *testing.T) {
+	for _, spec := range []presenceMotionSpec{toastMotion(), floatingPillMotion()} {
+		for _, track := range spec.exitSpec().Tracks {
+			end := track.Stops[len(track.Stops)-1].Value
+			switch track.Channel {
+			case core.MotionTranslateY:
+				if end < 0 || end >= float64(uiPt(spec.enterY)) {
+					t.Errorf("exit offset %v, entrance %v", end, uiPt(spec.enterY))
+				}
+			case core.MotionScale:
+				if end <= spec.enterScale || end > 1 {
+					t.Errorf("exit scale %v, entrance %v", end, spec.enterScale)
+				}
+			}
+		}
+	}
+}
+
 func TestMotionTransitionsExplicitProperties(t *testing.T) {
 	cases := []struct {
 		name string
@@ -240,6 +258,13 @@ func TestMobileSelectionHapticsForSwitchAndReaction(t *testing.T) {
 }
 
 func TestMotionLayoutAndSpringPresets(t *testing.T) {
+	swipe := motionSwipeSpring()
+	if ratio := swipe.Damping / (2 * math.Sqrt(swipe.Stiffness*swipe.Mass)); ratio < 0.92 || ratio > 1 {
+		t.Fatalf("swipe damping ratio = %v", ratio)
+	}
+	if sheet := dockedSheetSpring().Update; sheet == nil || sheet.DampingRatio < 0.92 || sheet.DampingRatio > 1 {
+		t.Fatalf("docked sheet spring = %+v", sheet)
+	}
 	zoom := motionZoomSpring()
 	if zoom.Mass <= 0 || zoom.Stiffness <= 0 || zoom.Damping <= 0 {
 		t.Fatalf("invalid zoom spring: %+v", zoom)
