@@ -79,7 +79,10 @@ func adjustVideoRate(current, ceiling int, loss uint32) int {
 		return current
 	}
 }
-func (f bgraFrame) preview() *image.RGBA {
+func (f videoFrame) preview() *image.RGBA {
 	w, h := f.size(960)
-	return f.bgra().RGBA(max(1, w), max(1, h))
+	if f.isNV12() {
+		return f.nv12.RGBA(max(1, w), max(1, h))
+	}
+	return f.bgra.RGBA(max(1, w), max(1, h))
 }

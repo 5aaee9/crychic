@@ -135,3 +135,92 @@ func TestOrient32(t *testing.T) {
 		t.Fatalf("Orient32(nil) = (%v, %d, %d)", out, ow, oh)
 	}
 }
+
+func TestNV12Orient(t *testing.T) {
+	t.Parallel()
+	// 4x2 NV12 frame with padded strides:
+	// Y (4x2):  0 1 2 3 / 4 5 6 7
+	// UV (2x1 pairs): (10,20) (30,40)
+	const w, h, yStride, uvStride = 4, 2, 6, 6
+	yBuf := make([]byte, h*yStride)
+	copy(yBuf[0:], []byte{0, 1, 2, 3})
+	copy(yBuf[yStride:], []byte{4, 5, 6, 7})
+	uvBuf := make([]byte, uvStride)
+	copy(uvBuf, []byte{10, 20, 30, 40})
+	src := NV12{Width: w, Height: h, Y: yBuf, UV: uvBuf, YStride: yStride, UVStride: uvStride}
+
+	// Zero rotation without mirror returns the input unchanged.
+	same := src.Orient(0, false)
+	if &same.Y[0] != &src.Y[0] || same.Width != w || same.Height != h {
+		t.Fatalf("NV12.Orient(0, false) did not keep input unchanged")
+	}
+
+	readY := func(f NV12) []byte {
+		var out []byte
+		for y := range f.Height {
+			out = append(out, f.Y[y*f.YStride:y*f.YStride+f.Width]...)
+		}
+		return out
+	}
+	readUV := func(f NV12) []byte {
+		cW, cH := (f.Width+1)/2, (f.Height+1)/2
+		var out []byte
+		for y := range cH {
+			out = append(out, f.UV[y*f.UVStride:y*f.UVStride+2*cW]...)
+		}
+		return out
+	}
+
+	cases := []struct {
+		rot      int
+		mirrored bool
+		wantW    int
+		wantH    int
+		wantY    []byte
+		wantUV   []byte
+	}{
+		{0, true, 4, 2, []byte{3, 2, 1, 0, 7, 6, 5, 4}, []byte{30, 40, 10, 20}},
+		{90, false, 2, 4, []byte{4, 0, 5, 1, 6, 2, 7, 3}, []byte{10, 20, 30, 40}},
+		{90, true, 2, 4, []byte{0, 4, 1, 5, 2, 6, 3, 7}, []byte{10, 20, 30, 40}},
+		{180, false, 4, 2, []byte{7, 6, 5, 4, 3, 2, 1, 0}, []byte{30, 40, 10, 20}},
+		{180, true, 4, 2, []byte{4, 5, 6, 7, 0, 1, 2, 3}, []byte{10, 20, 30, 40}},
+		{270, false, 2, 4, []byte{3, 7, 2, 6, 1, 5, 0, 4}, []byte{30, 40, 10, 20}},
+		{270, true, 2, 4, []byte{7, 3, 6, 2, 5, 1, 4, 0}, []byte{30, 40, 10, 20}},
+	}
+	for _, tc := range cases {
+		got := src.Orient(tc.rot, tc.mirrored)
+		if got.Width != tc.wantW || got.Height != tc.wantH {
+			t.Errorf("NV12.Orient(%d, %v) size = %dx%d, want %dx%d", tc.rot, tc.mirrored, got.Width, got.Height, tc.wantW, tc.wantH)
+			continue
+		}
+		if gy := readY(got); string(gy) != string(tc.wantY) {
+			t.Errorf("NV12.Orient(%d, %v) Y = %v, want %v", tc.rot, tc.mirrored, gy, tc.wantY)
+		}
+		if guv := readUV(got); string(guv) != string(tc.wantUV) {
+			t.Errorf("NV12.Orient(%d, %v) UV = %v, want %v", tc.rot, tc.mirrored, guv, tc.wantUV)
+		}
+	}
+
+	// Invalid / empty NV12 does not panic.
+	if empty := (NV12{Width: 4, Height: 2}).Orient(90, false); empty.Width != 4 || empty.Height != 2 {
+		t.Fatalf("empty NV12.Orient = %+v", empty)
+	}
+}
+
+func TestNV12ScaleAndRGBA(t *testing.T) {
+	t.Parallel()
+	// Solid red in BT.601 limited range: Y=81, U=90, V=240.
+	src := NewNV12(8, 6)
+	for i := range src.Y {
+		src.Y[i] = 81
+	}
+	for i := 0; i < len(src.UV); i += 2 {
+		src.UV[i], src.UV[i+1] = 90, 240
+	}
+	scaled := NewNV12(4, 4)
+	src.ScaleNearest(scaled)
+	got := scaled.RGBA(4, 4).RGBAAt(2, 2)
+	if got.R < 245 || got.G > 10 || got.B > 10 || got.A != 255 {
+		t.Fatalf("scaled NV12 RGBA = %v, want red", got)
+	}
+}

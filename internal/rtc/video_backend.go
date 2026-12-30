@@ -23,9 +23,10 @@ var codecNames = [...]string{
 
 type videoEncoder struct {
 	*codec.Encoder
-	codec  videoCodec
-	w, h   int
-	scaled *image.RGBA
+	codec      videoCodec
+	w, h       int
+	scaled     *image.RGBA
+	scaledNV12 pixel.NV12
 }
 
 // newVideoEncoder opens an encoder of codec, on hardware for every codec
@@ -49,13 +50,25 @@ func openEncoder(c videoCodec, w, h, fps, kbps int, hardwareOnly bool) (*videoEn
 // Backend names the encoder, for logs.
 func (e *videoEncoder) Backend() string { return e.Name() }
 
-func (e *videoEncoder) encode(f bgraFrame, key bool) ([]byte, error) {
-	pixels, stride := f.pixels, f.stride
-	if f.w != e.w || f.h != e.h {
+func (e *videoEncoder) encode(f videoFrame, key bool) ([]byte, error) {
+	if f.isNV12() {
+		src := f.nv12
+		if src.Width != e.w || src.Height != e.h {
+			if e.scaledNV12.Width != e.w || e.scaledNV12.Height != e.h {
+				e.scaledNV12 = pixel.NewNV12(e.w, e.h)
+			}
+			src.ScaleNearest(e.scaledNV12)
+			src = e.scaledNV12
+		}
+		au, err := e.Encode(codec.Frame{Format: codec.NV12, Width: e.w, Height: e.h, Data: src.Y, Stride: src.YStride, UV: src.UV, UVStride: src.UVStride}, key)
+		return au.Data, err
+	}
+	pixels, stride := f.bgra.Pix, f.bgra.Stride
+	if f.bgra.Width != e.w || f.bgra.Height != e.h {
 		if e.scaled == nil {
 			e.scaled = image.NewRGBA(image.Rect(0, 0, e.w, e.h))
 		}
-		f.bgra().ScaleNearest(pixel.BGRA{Pix: e.scaled.Pix, Width: e.w, Height: e.h, Stride: e.scaled.Stride})
+		f.bgra.ScaleNearest(pixel.BGRA{Pix: e.scaled.Pix, Width: e.w, Height: e.h, Stride: e.scaled.Stride})
 		pixels, stride = e.scaled.Pix, e.scaled.Stride
 	}
 	au, err := e.Encode(codec.Frame{Format: codec.BGRA, Width: e.w, Height: e.h, Data: pixels, Stride: stride}, key)

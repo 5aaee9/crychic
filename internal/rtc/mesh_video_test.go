@@ -64,14 +64,14 @@ func testMeshVideo(t *testing.T, vp9 bool) {
 	})
 	start := func(kind state.CallStreamKind, channel int, options VideoOptions) func() {
 		ctx, cancel := context.WithCancel(t.Context())
-		v := &videoCapture{options: options, kind: kind, ctx: ctx, cancel: cancel, frames: make(chan bgraFrame, 1)}
+		v := &videoCapture{options: options, kind: kind, ctx: ctx, cancel: cancel, frames: make(chan videoFrame, 1)}
 		sender.video.Lock()
 		sender.video.local[kind] = v
 		sender.video.Unlock()
 		const w, h = 960, 540
-		f := bgraFrame{make([]byte, w*h*4), w, h, w * 4}
-		for i := channel; i < len(f.pixels); i += 4 {
-			f.pixels[i] = 255
+		f := newBGRAFrame(make([]byte, w*h*4), w, h, w*4)
+		for i := channel; i < len(f.bgra.Pix); i += 4 {
+			f.bgra.Pix[i] = 255
 		}
 		v.offer(f)
 		done := make(chan error, 1)
@@ -144,9 +144,9 @@ func testMeshVideo(t *testing.T, vp9 bool) {
 	capture := sender.video.local[state.CallStreamCamera]
 	sender.video.Unlock()
 	capture.fallback(videoVP8)
-	green := bgraFrame{make([]byte, 960*540*4), 960, 540, 960 * 4}
-	for i := 1; i < len(green.pixels); i += 4 {
-		green.pixels[i] = 255
+	green := newBGRAFrame(make([]byte, 960*540*4), 960, 540, 960*4)
+	for i := 1; i < len(green.bgra.Pix); i += 4 {
+		green.bgra.Pix[i] = 255
 	}
 	waitFor(t, "VP8 on existing camera", func() bool {
 		capture.offer(green)

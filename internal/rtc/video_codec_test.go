@@ -41,9 +41,9 @@ func TestHardwareVideo(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer dec.Close()
-				f := bgraFrame{make([]byte, w*h*4), w, h, w * 4}
-				for i := 2; i < len(f.pixels); i += 4 {
-					f.pixels[i] = 255
+				f := newBGRAFrame(make([]byte, w*h*4), w, h, w*4)
+				for i := 2; i < len(f.bgra.Pix); i += 4 {
+					f.bgra.Pix[i] = 255
 				}
 				for i := range 5 {
 					if i == 3 {
@@ -150,9 +150,9 @@ func TestVideoPacketLossRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer dec.Close()
-			f := bgraFrame{make([]byte, w*h*4), w, h, w * 4}
-			for i := 2; i < len(f.pixels); i += 4 {
-				f.pixels[i] = 255
+			f := newBGRAFrame(make([]byte, w*h*4), w, h, w*4)
+			for i := 2; i < len(f.bgra.Pix); i += 4 {
+				f.bgra.Pix[i] = 255
 			}
 			p := rtp.NewPacketizerWithOptions(256, videoPayloader(codec), rtp.NewFixedSequencer(65530), 90000, rtp.WithTimestamp(0))
 			sb := videoSamples(codec)
@@ -160,15 +160,15 @@ func TestVideoPacketLossRecovery(t *testing.T) {
 			lost := false
 			for i := range 25 {
 				if i == 2 {
-					for x := 0; x < len(f.pixels); x += 4 {
-						f.pixels[x] = byte(x / 16)
-						f.pixels[x+2] = byte(x / 128)
+					for x := 0; x < len(f.bgra.Pix); x += 4 {
+						f.bgra.Pix[x] = byte(x / 16)
+						f.bgra.Pix[x+2] = byte(x / 128)
 					}
 				}
 				if i == 3 {
-					for x := 0; x < len(f.pixels); x += 4 {
-						f.pixels[x] = 255
-						f.pixels[x+2] = 0
+					for x := 0; x < len(f.bgra.Pix); x += 4 {
+						f.bgra.Pix[x] = 255
+						f.bgra.Pix[x+2] = 0
 					}
 				}
 				data, err := enc.encode(f, i == 0 || i == 2 || feedback.force.Swap(false))

@@ -27,6 +27,23 @@ type I420 struct {
 	YStride, UStride, VStride int
 }
 
+// NV12 is a semi-planar YUV 4:2:0 frame: full-size Y plane followed by
+// interleaved U and V (Cb, Cr) bytes at half width and half height.
+type NV12 struct {
+	Width, Height     int
+	Y, UV             []byte
+	YStride, UVStride int
+}
+
+// NewNV12 allocates a tightly packed NV12 frame of w×h.
+func NewNV12(w, h int) NV12 {
+	cW, cH := (w+1)/2, (h+1)/2
+	uvStride := cW * 2
+	ySize := w * h
+	buf := make([]byte, ySize+uvStride*cH)
+	return NV12{Width: w, Height: h, Y: buf[:ySize], UV: buf[ySize:], YStride: w, UVStride: uvStride}
+}
+
 // NewI420 allocates an I420 frame of w×h, both even.
 func NewI420(w, h int) I420 {
 	return I420{Width: w, Height: h, Y: make([]byte, w*h), U: make([]byte, w*h/4), V: make([]byte, w*h/4), YStride: w, UStride: w / 2, VStride: w / 2}
@@ -106,22 +123,26 @@ func (f BGRA) RGBA(w, h int) *image.RGBA {
 	return img
 }
 
+func normalizeRotation(deg int) int {
+	rot := ((deg % 360) + 360) % 360
+	switch {
+	case rot >= 45 && rot < 135:
+		return 90
+	case rot >= 135 && rot < 225:
+		return 180
+	case rot >= 225 && rot < 315:
+		return 270
+	default:
+		return 0
+	}
+}
+
 // Orient32 rotates a 4-byte-per-pixel image (BGRA or RGBA) clockwise by
 // rotation degrees (0, 90, 180 or 270) and, when mirrored is true, flips the
 // upright result horizontally. When rotation is 0 and mirrored is false it
 // returns the input slice and dimensions unchanged.
 func Orient32(pix []byte, w, h, stride, rotation int, mirrored bool) (out []byte, outW, outH, outStride int) {
-	rot := ((rotation % 360) + 360) % 360
-	switch {
-	case rot >= 45 && rot < 135:
-		rot = 90
-	case rot >= 135 && rot < 225:
-		rot = 180
-	case rot >= 225 && rot < 315:
-		rot = 270
-	default:
-		rot = 0
-	}
+	rot := normalizeRotation(rotation)
 	if rot == 0 && !mirrored {
 		return pix, w, h, stride
 	}
@@ -187,6 +208,205 @@ func Orient32(pix []byte, w, h, stride, rotation int, mirrored bool) (out []byte
 		}
 	}
 	return out, outW, outH, outStride
+}
+
+// Orient rotates f clockwise by rotation degrees (0, 90, 180 or 270) and, when
+// mirrored is true, flips the upright result horizontally. When rotation is 0
+// and mirrored is false it returns f unchanged.
+func (f NV12) Orient(rotation int, mirrored bool) NV12 {
+	rot := normalizeRotation(rotation)
+	if rot == 0 && !mirrored {
+		return f
+	}
+	w, h := f.Width, f.Height
+	cW, cH := (w+1)/2, (h+1)/2
+	if w <= 0 || h <= 0 || f.YStride < w || len(f.Y) < (h-1)*f.YStride+w || f.UVStride < cW*2 || len(f.UV) < (cH-1)*f.UVStride+cW*2 {
+		return f
+	}
+	outW, outH := w, h
+	if rot == 90 || rot == 270 {
+		outW, outH = h, w
+	}
+	dst := NewNV12(outW, outH)
+	orientPlane1(f.Y, w, h, f.YStride, dst.Y, dst.YStride, rot, mirrored)
+	orientPlane2(f.UV, cW, cH, f.UVStride, dst.UV, dst.UVStride, rot, mirrored)
+	return dst
+}
+
+func orientPlane1(src []byte, w, h, srcStride int, dst []byte, dstStride, rot int, mirrored bool) {
+	switch {
+	case rot == 0 && mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+w]
+			d := dst[y*dstStride : y*dstStride+w]
+			for x := range w {
+				d[w-1-x] = s[x]
+			}
+		}
+	case rot == 90 && !mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+w]
+			dx := h - 1 - y
+			for x := range w {
+				dst[x*dstStride+dx] = s[x]
+			}
+		}
+	case rot == 90 && mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+w]
+			for x := range w {
+				dst[x*dstStride+y] = s[x]
+			}
+		}
+	case rot == 180 && !mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+w]
+			d := dst[(h-1-y)*dstStride : (h-1-y)*dstStride+w]
+			for x := range w {
+				d[w-1-x] = s[x]
+			}
+		}
+	case rot == 180 && mirrored:
+		for y := range h {
+			copy(dst[(h-1-y)*dstStride:], src[y*srcStride:y*srcStride+w])
+		}
+	case rot == 270 && !mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+w]
+			for x := range w {
+				dst[(w-1-x)*dstStride+y] = s[x]
+			}
+		}
+	case rot == 270 && mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+w]
+			dx := h - 1 - y
+			for x := range w {
+				dst[(w-1-x)*dstStride+dx] = s[x]
+			}
+		}
+	}
+}
+
+func orientPlane2(src []byte, w, h, srcStride int, dst []byte, dstStride, rot int, mirrored bool) {
+	switch {
+	case rot == 0 && mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+2*w]
+			d := dst[y*dstStride : y*dstStride+2*w]
+			for x := range w {
+				di := 2 * (w - 1 - x)
+				d[di], d[di+1] = s[2*x], s[2*x+1]
+			}
+		}
+	case rot == 90 && !mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+2*w]
+			dx := 2 * (h - 1 - y)
+			for x := range w {
+				di := x*dstStride + dx
+				dst[di], dst[di+1] = s[2*x], s[2*x+1]
+			}
+		}
+	case rot == 90 && mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+2*w]
+			dx := 2 * y
+			for x := range w {
+				di := x*dstStride + dx
+				dst[di], dst[di+1] = s[2*x], s[2*x+1]
+			}
+		}
+	case rot == 180 && !mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+2*w]
+			d := dst[(h-1-y)*dstStride : (h-1-y)*dstStride+2*w]
+			for x := range w {
+				di := 2 * (w - 1 - x)
+				d[di], d[di+1] = s[2*x], s[2*x+1]
+			}
+		}
+	case rot == 180 && mirrored:
+		for y := range h {
+			copy(dst[(h-1-y)*dstStride:], src[y*srcStride:y*srcStride+2*w])
+		}
+	case rot == 270 && !mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+2*w]
+			dx := 2 * y
+			for x := range w {
+				di := (w-1-x)*dstStride + dx
+				dst[di], dst[di+1] = s[2*x], s[2*x+1]
+			}
+		}
+	case rot == 270 && mirrored:
+		for y := range h {
+			s := src[y*srcStride : y*srcStride+2*w]
+			dx := 2 * (h - 1 - y)
+			for x := range w {
+				di := (w-1-x)*dstStride + dx
+				dst[di], dst[di+1] = s[2*x], s[2*x+1]
+			}
+		}
+	}
+}
+
+// ScaleNearest copies f into dst by nearest neighbour, keeping NV12 layout.
+func (f NV12) ScaleNearest(dst NV12) {
+	yCols := make([]int, dst.Width)
+	for x := range yCols {
+		yCols[x] = x * f.Width / dst.Width
+	}
+	for y := range dst.Height {
+		s := f.Y[y*f.Height/dst.Height*f.YStride:][:f.Width]
+		d := dst.Y[y*dst.YStride:][:dst.Width]
+		for x, sx := range yCols {
+			d[x] = s[sx]
+		}
+	}
+	srcCW, srcCH := (f.Width+1)/2, (f.Height+1)/2
+	dstCW, dstCH := (dst.Width+1)/2, (dst.Height+1)/2
+	uvCols := make([]int, dstCW)
+	for x := range uvCols {
+		uvCols[x] = (x * srcCW / dstCW) * 2
+	}
+	for y := range dstCH {
+		s := f.UV[y*srcCH/dstCH*f.UVStride:][:srcCW*2]
+		d := dst.UV[y*dst.UVStride:][:dstCW*2]
+		for x, sx := range uvCols {
+			d[2*x], d[2*x+1] = s[sx], s[sx+1]
+		}
+	}
+}
+
+// RGBA returns f as an opaque RGBA picture of w×h, scaled by nearest neighbour.
+func (f NV12) RGBA(w, h int) *image.RGBA {
+	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	yCols := make([]int, w)
+	uvCols := make([]int, w)
+	for x := range w {
+		sx := x * f.Width / w
+		yCols[x] = sx
+		uvCols[x] = (sx / 2) * 2
+	}
+	for y := range h {
+		sy := y * f.Height / h
+		yRow := f.Y[sy*f.YStride:][:f.Width]
+		uvRow := f.UV[(sy/2)*f.UVStride:]
+		dst := out.Pix[y*out.Stride:][:4*w]
+		for x := range w {
+			l := 298*(int(yRow[yCols[x]])-16) + 128
+			uv := uvCols[x]
+			u := int(uvRow[uv]) - 128
+			v := int(uvRow[uv+1]) - 128
+			p := dst[4*x : 4*x+4]
+			p[0] = byte(min(255, max(0, (l+409*v)>>8)))
+			p[1] = byte(min(255, max(0, (l-100*u-208*v)>>8)))
+			p[2] = byte(min(255, max(0, (l+516*u)>>8)))
+			p[3] = 255
+		}
+	}
+	return out
 }
 
 // RGBA converts f to an opaque RGBA picture of its own size.

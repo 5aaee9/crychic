@@ -31,7 +31,7 @@ type VideoOptions struct {
 func (o VideoOptions) maxEdge() int { return max(o.Height, 0) * 16 / 9 }
 
 func (o VideoOptions) CameraOptions() camera.Options {
-	return camera.Options{Device: camera.DeviceID(o.Device), Width: o.maxEdge(), Height: o.Height, FPS: o.FPS, Format: camera.FormatBGRA}
+	return camera.Options{Device: camera.DeviceID(o.Device), Width: o.maxEdge(), Height: o.Height, FPS: o.FPS, Format: camera.FormatNV12}
 }
 
 type videoCapture struct {
@@ -39,7 +39,7 @@ type videoCapture struct {
 	kind           state.CallStreamKind
 	ctx            context.Context
 	cancel         context.CancelFunc
-	frames         chan bgraFrame
+	frames         chan videoFrame
 	codec, minimum atomic.Uint32
 	loss           atomic.Uint32
 	force          atomic.Bool
@@ -55,7 +55,7 @@ func (v *videoCapture) fallback(next videoCodec) {
 		}
 	}
 }
-func (v *videoCapture) offer(f bgraFrame) {
+func (v *videoCapture) offer(f videoFrame) {
 	select {
 	case <-v.frames:
 	default:
@@ -110,7 +110,7 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 		return
 	}
 	ctx, cancel := context.WithCancel(k.ctx)
-	v := &videoCapture{options: options, kind: kind, ctx: ctx, cancel: cancel, frames: make(chan bgraFrame, 1)}
+	v := &videoCapture{options: options, kind: kind, ctx: ctx, cancel: cancel, frames: make(chan videoFrame, 1)}
 	k.video.local[kind] = v
 	k.captureStateLocked()
 	k.video.Unlock()
@@ -153,16 +153,34 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 			Cursor: true, ExcludeSelf: true, Audio: screenAudio != nil,
 			Persist: screencapture.PersistApplication, RestoreToken: restoreToken,
 			OnRestoreToken: func(tok string) { c.screenRestoreToken.Store(&tok) },
-		}, func(f screencapture.Frame) { v.offer(bgraFrame{f.Pixels, f.Width, f.Height, f.Stride}) }, audioCB, done)
+		}, func(f screencapture.Frame) { v.offer(newBGRAFrame(f.Pixels, f.Width, f.Height, f.Stride)) }, audioCB, done)
 	} else {
 		stop = camera.Frames(cx, options.CameraOptions(), func(f camera.Frame) {
-			if f.Format == camera.FormatBGRA {
-				// FIXME: f.Mirrored is ignored because nsgo's Android, Linux, Windows, and
-				// Web backends set it from FacingFront even though raw capture buffers are
-				// un-mirrored (Apple reports AVCaptureConnection.isVideoMirrored). Re-check
-				// whether nsgo still does that before honoring f.Mirrored here.
+			// FIXME: f.Mirrored is ignored because nsgo's Android, Linux, Windows, and
+			// Web backends set it from FacingFront even though raw capture buffers are
+			// un-mirrored (Apple reports AVCaptureConnection.isVideoMirrored). Re-check
+			// whether nsgo still does that before honoring f.Mirrored here.
+			switch f.Format {
+			case camera.FormatNV12:
+				if len(f.Planes) < 2 {
+					return
+				}
+				yPlane, uvPlane := f.PlaneBytes(0), f.PlaneBytes(1)
+				if yPlane == nil || uvPlane == nil {
+					return
+				}
+				nv := pixel.NV12{
+					Width:    f.Width,
+					Height:   f.Height,
+					Y:        yPlane,
+					UV:       uvPlane,
+					YStride:  f.Planes[0].Stride,
+					UVStride: f.Planes[1].Stride,
+				}.Orient(f.Rotation, false)
+				v.offer(newNV12Frame(nv))
+			case camera.FormatBGRA:
 				data, w, h, stride := pixel.Orient32(f.Data, f.Width, f.Height, f.Stride, f.Rotation, false)
-				v.offer(bgraFrame{data, w, h, stride})
+				v.offer(newBGRAFrame(data, w, h, stride))
 			}
 		}, done)
 	}
@@ -366,7 +384,7 @@ func (k *call) sendVideo(v *videoCapture) error {
 		pub.close()
 	}()
 
-	var raw bgraFrame
+	var raw videoFrame
 	var last, rateCheck time.Time
 	var kbps, ceiling int
 	var pts uint64
@@ -390,7 +408,7 @@ func (k *call) sendVideo(v *videoCapture) error {
 			select {
 			case raw = <-v.frames:
 			default:
-				if raw.pixels == nil || (!v.force.Load() && now.Sub(last) < time.Second && (conn == nil || pub != nil)) {
+				if raw.empty() || (!v.force.Load() && now.Sub(last) < time.Second && (conn == nil || pub != nil)) {
 					continue
 				}
 			}
