@@ -209,14 +209,14 @@ func (a *App) clearFinishedDownloads() {
 }
 
 // Leave the type to the system rather than trust the sender's MIME type.
-func (a *App) openDownload(cx *core.Scope, it downloadItem) {
+func (a *App) openDownload(_ *core.Scope, it downloadItem) {
 	if it.Status != downloadDone || it.Path == "" || !it.Openable {
 		return
 	}
 	// Save As may have replaced the file since the download finished.
 	go func() {
 		openable := safeToOpen(it.Path)
-		cx.Post(func() {
+		a.postToRoot(func(cx *core.Scope) {
 			if !openable {
 				if isMobilePlatform(cx) {
 					a.shareDownload(cx, it)
@@ -773,10 +773,11 @@ func (a *App) removeTransferRow(key string) {
 // deleteDownloadedFile moves a saved download to the Trash on desktop, where
 // the user can get it back, and removes it from the app's storage on mobile,
 // where it is the app's own copy. The row leaves the list either way.
-func (a *App) deleteDownloadedFile(cx *core.Scope, it downloadItem) {
+func (a *App) deleteDownloadedFile(_ *core.Scope, it downloadItem) {
 	if it.Status != downloadDone || it.Path == "" {
 		return
 	}
+	cx := a.chatRootScope()
 	key, path, name := it.key(), it.Path, it.Filename
 	gone := func() {
 		if cur, ok := a.downloads.Get(key); ok && cur.Path == path {

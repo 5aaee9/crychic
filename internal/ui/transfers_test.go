@@ -558,6 +558,31 @@ func TestPauseWaitsForPartialBeforeResumeOrDiscard(t *testing.T) {
 	}
 }
 
+func TestOpeningDownloadSurvivesPopupClose(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, app := newMutualRoomsUITestApp(t, "en-US")
+		item := a.makeDownloadItem("!r1:example.org", "notes.txt", "text/plain")
+		item.MXC = "mxc://example.org/notes"
+		item.Path = filepath.Join(t.TempDir(), item.Filename)
+		item.Status, item.Openable = downloadDone, true
+		if err := os.WriteFile(item.Path, []byte("hello"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		app.Post(func() {
+			a.downloads.Set(item)
+			popup := a.rootCx.Child()
+			a.openDownload(popup, item)
+			popup.Dispose()
+		})
+		app.Settle()
+		synctest.Wait()
+		app.Settle()
+		if len(app.OpenedFiles) != 1 || app.OpenedFiles[0].Path != item.Path {
+			t.Fatalf("opened %v, want %q", app.OpenedFiles, item.Path)
+		}
+	})
+}
+
 func TestSavedDownloadMovesToTrash(t *testing.T) {
 	a, app := newMutualRoomsUITestApp(t, "en-US")
 	path := filepath.Join(t.TempDir(), "notes.pdf")
@@ -569,7 +594,9 @@ func TestSavedDownloadMovesToTrash(t *testing.T) {
 	item.Status, item.Path, item.Total = downloadDone, path, 3
 	app.Post(func() {
 		a.downloads.Set(item)
-		a.deleteDownloadedFile(a.rootCx, item)
+		popup := a.rootCx.Child()
+		a.deleteDownloadedFile(popup, item)
+		popup.Dispose()
 	})
 	waitUntil(t, app, "trashed download", func() bool { return a.downloads.Len() == 0 })
 	if len(app.TrashedFiles) != 1 || app.TrashedFiles[0] != path {
