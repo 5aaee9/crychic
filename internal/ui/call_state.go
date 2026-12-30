@@ -155,7 +155,7 @@ func activeCallEqual(x, y state.ActiveCall) bool {
 		x.Encrypted == y.Encrypted && x.Capabilities == y.Capabilities &&
 		x.Muted == y.Muted && x.PushToTalk == y.PushToTalk && x.Talking == y.Talking &&
 		x.CameraPending == y.CameraPending && x.ScreenPending == y.ScreenPending && x.CameraOn == y.CameraOn && x.ScreenSharing == y.ScreenSharing &&
-		x.InputDevice == y.InputDevice && x.OutputDevice == y.OutputDevice &&
+		x.InputDevice == y.InputDevice && x.OutputDevice == y.OutputDevice && x.OutputRoute == y.OutputRoute &&
 		x.EchoCancellation == y.EchoCancellation && x.NoiseSuppression == y.NoiseSuppression &&
 		maps.Equal(x.Speaking, y.Speaking) && slices.Equal(x.Streams, y.Streams) &&
 		x.Quality == y.Quality && x.UnknownStreams == y.UnknownStreams && x.DirectCall == y.DirectCall &&
@@ -182,9 +182,10 @@ func (a *App) setCallPrefs(fn func(p *config.CallPrefs)) {
 
 func (a *App) audioPrefs() rtc.AudioPrefs {
 	p := a.callPrefs.Get()
+	input, output := a.deviceChoice(p)
 	return rtc.AudioPrefs{
-		InputDevice:             p.InputDevice,
-		OutputDevice:            p.OutputDevice,
+		InputDevice:             input,
+		OutputDevice:            output,
 		DisableEchoCancellation: p.NoEchoCancellation,
 		DisableNoiseSuppression: p.NoNoiseSuppression,
 		DisableAutoGainControl:  p.NoAutoGain,
@@ -645,7 +646,7 @@ func (a *App) syncRinger(cx *core.Scope, ring bool) {
 		out, err := audio.NewOutput(cx, audio.OutputConfig{
 			SampleRate: rtc.RingtoneRate,
 			Channels:   1,
-			Device:     a.callPrefs.Get().OutputDevice,
+			Device:     a.audioPrefs().OutputDevice,
 			Render:     tone.Render,
 		})
 		if err != nil {

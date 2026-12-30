@@ -307,6 +307,20 @@ func (c *Controller) SetDevices(cx *core.Scope, prefs AudioPrefs) error {
 	return nil
 }
 
+// SetOutputRoute picks where the call plays on a phone, as long as it runs;
+// the session's routing blocks until the system answers.
+func (c *Controller) SetOutputRoute(route voice.OutputRoute) error {
+	k := c.current()
+	if k == nil {
+		return nil
+	}
+	if err := k.setOutputRoute(route); err != nil {
+		return err
+	}
+	c.update(func(st *state.ActiveCall) { st.OutputRoute = route })
+	return nil
+}
+
 // call is one running call.
 type call struct {
 	video      videoFeeds
@@ -335,12 +349,14 @@ type call struct {
 	startVoiceFn func() error
 
 	audioMu sync.Mutex
-	cx      *core.Scope
-	voice   *voice.Session
-	eng     *engine
-	muted   bool
-	out     chan []byte
-	invited bool
+	// outputRoute is where the call plays on a phone, kept under audioMu for each session it opens.
+	outputRoute voice.OutputRoute
+	cx          *core.Scope
+	voice       *voice.Session
+	eng         *engine
+	muted       bool
+	out         chan []byte
+	invited     bool
 
 	track   *lksdk.LocalTrack
 	pub     *lksdk.LocalTrackPublication
@@ -556,6 +572,7 @@ func (k *call) openAudio(cx *core.Scope, prefs AudioPrefs) error {
 		FrameDuration:           frameDuration,
 		InputDevice:             prefs.InputDevice,
 		OutputDevice:            prefs.OutputDevice,
+		Route:                   k.outputRoute,
 		DisableEchoCancellation: prefs.DisableEchoCancellation,
 		DisableNoiseSuppression: prefs.DisableNoiseSuppression,
 		DisableAutoGainControl:  prefs.DisableAutoGainControl,
@@ -645,6 +662,16 @@ func (k *call) startVoice() error {
 	default:
 		return k.voice.Start()
 	}
+}
+
+func (k *call) setOutputRoute(route voice.OutputRoute) error {
+	k.audioMu.Lock()
+	defer k.audioMu.Unlock()
+	k.outputRoute = route
+	if k.voice == nil {
+		return nil
+	}
+	return k.voice.SetOutputRoute(route)
 }
 
 func (k *call) setMuted(muted bool) {

@@ -491,7 +491,7 @@ func (a *App) openVideoSession(cx *core.Scope, src videoSource, streamFailed, pl
 	// device; without one it plays on the system's default.
 	var device string
 	if a.callPrefs != nil {
-		device = a.callPrefs.GetUntracked().OutputDevice
+		_, device = a.deviceChoice(a.callPrefs.GetUntracked())
 	}
 	var opts []player.Option
 	var p *player.Player

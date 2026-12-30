@@ -3231,6 +3231,7 @@ callDevices: Audio devices
 callMicrophone: Microphone
 callSpeaker: Speaker
 callSystemDefault: System default
+callAudio: Audio
 callEarpiece: Earpiece
 callWiredHeadphones: Wired headphones
 callUSBAudio: USB audio

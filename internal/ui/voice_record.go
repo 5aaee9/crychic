@@ -481,7 +481,7 @@ func (a *App) startVoice(cx *core.Scope, cs *composerState) {
 		}
 		var device string
 		if a.callPrefs != nil {
-			device = a.callPrefs.GetUntracked().InputDevice
+			device, _ = a.deviceChoice(a.callPrefs.GetUntracked())
 		}
 		var liveOpts *voiceLiveStartOptions
 		if a.transcriptionEnabled() {

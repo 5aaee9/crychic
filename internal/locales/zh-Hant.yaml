@@ -2908,6 +2908,7 @@ callDevices: 音訊裝置
 callMicrophone: 麥克風
 callSpeaker: 揚聲器
 callSystemDefault: 系統預設
+callAudio: 音訊
 callEarpiece: 聽筒
 callWiredHeadphones: 有線耳機
 callUSBAudio: USB 音訊

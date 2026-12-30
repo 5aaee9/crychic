@@ -11,11 +11,27 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/microphone"
 
+	"crychic/internal/config"
 	"crychic/internal/locales"
 )
 
 // deviceOption is a device a menu or settings row offers to pick.
 type deviceOption struct{ ID, Name string }
+
+// routeOption is where a call on a phone can play.
+type routeOption struct {
+	Route audio.OutputRoute
+	Name  string
+}
+
+// deviceChoice returns the input and output devices p picks. Phones pick
+// none: a call picks its route there, and the system its devices.
+func (a *App) deviceChoice(p config.CallPrefs) (input, output string) {
+	if isMobilePlatform(a.rootCx) {
+		return "", ""
+	}
+	return p.InputDevice, p.OutputDevice
+}
 
 func inputOptions(cx *core.Scope, devices []microphone.Device) []deviceOption {
 	opts := make([]deviceOption, 0, len(devices))
@@ -47,6 +63,45 @@ func cameraOptions(cx *core.Scope, devices []camera.Device) []deviceOption {
 		opts = append(opts, deviceOption{ID: string(d.ID), Name: cameraName(cx, d)})
 	}
 	return numberRepeats(cx, opts)
+}
+
+// routeOptions lists where a call can play on a phone: the earpiece, or the
+// wired headset that takes its place, the speaker and a Bluetooth headset,
+// those outputs lists. iOS lists none, so only its speaker is offered beside
+// the system's choice, which is the earpiece or a connected headset there.
+func routeOptions(cx *core.Scope, outputs []audio.OutputDevice) []routeOption {
+	var handset, bluetooth *audio.OutputDevice
+	speaker := len(outputs) == 0
+	for i := range outputs {
+		d := &outputs[i]
+		switch d.Kind {
+		case audio.DeviceWired, audio.DeviceUSB:
+			if handset == nil || handset.Kind == audio.DeviceEarpiece {
+				handset = d
+			}
+		case audio.DeviceEarpiece:
+			if handset == nil {
+				handset = d
+			}
+		case audio.DeviceBuiltIn:
+			speaker = true
+		case audio.DeviceBluetooth:
+			if bluetooth == nil {
+				bluetooth = d
+			}
+		}
+	}
+	opts := []routeOption{{Route: audio.OutputRouteDefault, Name: locales.CallSystemDefault(cx)}}
+	if handset != nil {
+		opts = append(opts, routeOption{Route: audio.OutputRouteEarpiece, Name: outputName(cx, *handset)})
+	}
+	if speaker {
+		opts = append(opts, routeOption{Route: audio.OutputRouteSpeaker, Name: locales.CallSpeaker(cx)})
+	}
+	if bluetooth != nil {
+		opts = append(opts, routeOption{Route: audio.OutputRouteBluetooth, Name: outputName(cx, *bluetooth)})
+	}
+	return opts
 }
 
 func inputName(cx *core.Scope, d microphone.Device) string {

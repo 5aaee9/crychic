@@ -22,6 +22,31 @@ func withScope(t *testing.T, fn func(cx *core.Scope)) {
 	})
 }
 
+func TestRouteOptionsFollowThePhonesOutputs(t *testing.T) {
+	earpiece := audio.OutputDevice{ID: "1", Kind: audio.DeviceEarpiece}
+	speaker := audio.OutputDevice{ID: "2", Kind: audio.DeviceBuiltIn, Default: true}
+	buds := audio.OutputDevice{ID: "7:AA", Name: "Pixel Buds", Kind: audio.DeviceBluetooth}
+	wired := audio.OutputDevice{ID: "4", Kind: audio.DeviceWired}
+	for _, c := range []struct {
+		name    string
+		outputs []audio.OutputDevice
+		want    []routeOption
+	}{
+		{"phone", []audio.OutputDevice{earpiece, speaker}, []routeOption{
+			{audio.OutputRouteDefault, "System default"}, {audio.OutputRouteEarpiece, "Earpiece"}, {audio.OutputRouteSpeaker, "Speaker"}}},
+		{"headset in place of the earpiece", []audio.OutputDevice{earpiece, speaker, wired, buds}, []routeOption{
+			{audio.OutputRouteDefault, "System default"}, {audio.OutputRouteEarpiece, "Wired headphones"}, {audio.OutputRouteSpeaker, "Speaker"}, {audio.OutputRouteBluetooth, "Pixel Buds"}}},
+		{"iOS lists none", nil, []routeOption{
+			{audio.OutputRouteDefault, "System default"}, {audio.OutputRouteSpeaker, "Speaker"}}},
+	} {
+		withScope(t, func(cx *core.Scope) {
+			if got := routeOptions(cx, c.outputs); !slices.Equal(got, c.want) {
+				t.Errorf("%s: routeOptions = %v, want %v", c.name, got, c.want)
+			}
+		})
+	}
+}
+
 func TestInputOptionsPutVirtualDevicesLast(t *testing.T) {
 	withScope(t, func(cx *core.Scope) {
 		got := inputOptions(cx, []microphone.Device{

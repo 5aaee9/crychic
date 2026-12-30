@@ -351,7 +351,7 @@ func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration
 	cx := a.rootCx
 	var device string
 	if a.callPrefs != nil {
-		device = a.callPrefs.GetUntracked().OutputDevice
+		_, device = a.deviceChoice(a.callPrefs.GetUntracked())
 	}
 	var ap *audioPlayer
 	failed := func(err error) {

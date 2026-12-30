@@ -2908,6 +2908,7 @@ callDevices: 音频设备
 callMicrophone: 麦克风
 callSpeaker: 扬声器
 callSystemDefault: 系统默认
+callAudio: 音频
 callEarpiece: 听筒
 callWiredHeadphones: 有线耳机
 callUSBAudio: USB 音频

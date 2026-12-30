@@ -6,6 +6,7 @@ package state
 import (
 	"time"
 
+	"github.com/nsgo-dev/nsgo/audio"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -212,6 +213,8 @@ type ActiveCall struct {
 
 	InputDevice  string
 	OutputDevice string
+	// OutputRoute is where the call plays on a phone.
+	OutputRoute audio.OutputRoute
 	// EchoCancellation is false when the platform could not cancel echo.
 	EchoCancellation bool
 	NoiseSuppression bool

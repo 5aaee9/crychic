@@ -2906,6 +2906,7 @@ callDevices: 音声デバイス
 callMicrophone: マイク
 callSpeaker: スピーカー
 callSystemDefault: システムのデフォルト
+callAudio: オーディオ
 callEarpiece: 受話口
 callWiredHeadphones: 有線イヤホン
 callUSBAudio: USB オーディオ

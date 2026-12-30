@@ -52,9 +52,10 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 		})
 	}
 	// choosableRow is a device row where the platform lists devices to pick,
-	// or a saved pick remains to clear; nil elsewhere.
+	// or a saved pick remains to clear; nil elsewhere, and on phones, where a
+	// call picks its route instead.
 	choosableRow := func(title func() string, testID string, devices func(*core.Scope) []deviceOption, current func() string, set func(string)) core.Node {
-		if len(core.Untracked(cx, func() []deviceOption { return devices(cx) })) == 0 && core.Untracked(cx, current) == "" {
+		if isMobilePlatform(cx) || len(core.Untracked(cx, func() []deviceOption { return devices(cx) })) == 0 && core.Untracked(cx, current) == "" {
 			return nil
 		}
 		return deviceRow(title, testID, devices, current, set)

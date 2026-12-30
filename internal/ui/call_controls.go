@@ -562,9 +562,28 @@ func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID strin
 	return menu
 }
 
-// callAudioItems are the menu items that pick a call's microphone, and its
-// speaker withOutput.
+// callAudioItems are the menu items that pick a call's audio: on a desktop
+// its microphone, and its speaker withOutput; on a phone where it plays.
 func (a *App) callAudioItems(cx *core.Scope, inputs func() []microphone.Device, withOutput bool) []core.Node {
+	if isMobilePlatform(cx) {
+		return []core.Node{
+			a.adwContextMenuHeading(func() string { return locales.CallAudio(cx) }),
+			core.Each(func() []routeOption { return routeOptions(cx, audio.OutputDevices(cx)) },
+				func(o routeOption) audio.OutputRoute { return o.Route },
+				func(cx *core.Scope, item func() routeOption, _ func() int) core.Node {
+					return a.adwContextMenuRadioItemFunc(nil, func() string { return item().Name },
+						func() bool { return a.activeCall.Get().OutputRoute == item().Route },
+						func() {
+							route := item().Route
+							go func() {
+								if err := a.calls.SetOutputRoute(route); err != nil {
+									log.Warn().Err(err).Stringer("route", route).Msg("Failed to switch the call's audio route")
+								}
+							}()
+						})
+				}),
+		}
+	}
 	items := []core.Node{
 		a.adwContextMenuHeading(func() string { return locales.CallMicrophone(cx) }),
 		a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
