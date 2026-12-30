@@ -36,6 +36,7 @@ type messageExportGroup struct {
 }
 
 type messageExportJob struct {
+	AccountID     string
 	RoomID        id.RoomID
 	RoomName      string
 	RoomAbbr      string
@@ -255,6 +256,7 @@ func (a *App) startExportSelectedMessagesImage(cx *core.Scope) {
 	}
 
 	job := &messageExportJob{
+		AccountID:     a.activeAccountKey(),
 		RoomID:        rid,
 		RoomName:      roomName,
 		RoomAbbr:      roomAbbr,
@@ -326,6 +328,13 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 				return nil
 			}
 
+			ctx := ovCx.Context()
+			ovCx.Effect(func() {
+				if a.activeAccountID.Get() != job.AccountID {
+					a.exportJob.Set(nil)
+				}
+			})
+
 			highlighter := highlight.New(ovCx)
 			viewportRef := &core.Ref{}
 
@@ -337,7 +346,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 			captureTimer := newScopeTimer(ovCx)
 
 			failExport := func() {
-				if ovCx.Disposed() {
+				if ovCx.Disposed() || a.activeAccountKey() != job.AccountID {
 					return
 				}
 				a.exportJob.Set(nil)
@@ -368,9 +377,10 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 						ovCx.Post(failExport)
 						return
 					}
+					// Post drops callbacks on disposal. Keep cleanup armed until the lightbox accepts the file.
+					stopCleanup := context.AfterFunc(ctx, func() { _ = os.Remove(path) })
 					ovCx.Post(func() {
-						if ovCx.Disposed() {
-							_ = os.Remove(path)
+						if a.activeAccountKey() != job.AccountID || !stopCleanup() {
 							return
 						}
 						a.exportJob.Set(nil)
