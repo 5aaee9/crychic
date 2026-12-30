@@ -777,15 +777,24 @@ func (m *AccountManager) PendingSession() *AccountSession {
 }
 
 func (m *AccountManager) EnsureLoginSession(ctx context.Context) (*AccountSession, error) {
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
 	if s := m.PendingSession(); s != nil {
 		return s, nil
 	}
-	return m.BeginAddAccount(ctx)
+	return m.beginAddAccount(ctx)
 }
 
 func (m *AccountManager) BeginAddAccount(ctx context.Context) (*AccountSession, error) {
 	m.pendingMu.Lock()
 	defer m.pendingMu.Unlock()
+	return m.beginAddAccount(ctx)
+}
+
+func (m *AccountManager) beginAddAccount(ctx context.Context) (*AccountSession, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	m.mu.RLock()
 	stopped, migrating := m.stopped, m.migrating
 	m.mu.RUnlock()
@@ -819,8 +828,15 @@ func (m *AccountManager) BeginAddAccount(ctx context.Context) (*AccountSession, 
 }
 
 func (m *AccountManager) CancelPendingAccount(ctx context.Context) error {
+	return m.CancelPendingSession(ctx, m.PendingSession())
+}
+
+func (m *AccountManager) CancelPendingSession(ctx context.Context, pending *AccountSession) error {
 	m.pendingMu.Lock()
 	defer m.pendingMu.Unlock()
+	if m.PendingSession() != pending {
+		return nil
+	}
 	return m.cancelPending(ctx)
 }
 
@@ -836,9 +852,12 @@ func (m *AccountManager) cancelPending(ctx context.Context) error {
 }
 
 func (m *AccountManager) CommitPendingAccount() (*AccountSession, error) {
+	return m.CommitPendingSession(m.PendingSession())
+}
+
+func (m *AccountManager) CommitPendingSession(s *AccountSession) (*AccountSession, error) {
 	m.mu.Lock()
-	s := m.pending
-	if s == nil {
+	if s == nil || s != m.pending {
 		m.mu.Unlock()
 		return nil, ErrPendingAccountNotReady
 	}

@@ -22,6 +22,7 @@ type accountWorkspace struct {
 	space, room, invite id.RoomID
 	pane                string
 	translatedRooms     map[id.RoomID]bool
+	cancelLoginStart    context.CancelFunc
 }
 
 func newAccountWorkspace() *accountWorkspace {
@@ -470,12 +471,25 @@ func (a *App) startAddAccount(cx *core.Scope) {
 	if a.accounts == nil {
 		return
 	}
-	if a.addingAccount != nil && a.addingAccount.GetUntracked() {
+	if a.cancelLoginStart != nil || a.addingAccount.GetUntracked() || a.loggingOut.GetUntracked() {
 		return
 	}
+	ctx, cancel := context.WithCancel(context.Background())
+	a.cancelLoginStart = cancel
 	go func() {
-		_, err := a.accounts.BeginAddAccount(context.Background())
+		pending, err := a.accounts.BeginAddAccount(ctx)
 		a.postToRoot(func(rootCx *core.Scope) {
+			if ctx.Err() != nil {
+				if pending != nil {
+					go a.accounts.CancelPendingSession(context.Background(), pending)
+				}
+				return
+			}
+			cancel()
+			a.cancelLoginStart = nil
+			if a.accounts.PendingSession() != pending {
+				return
+			}
 			if err != nil {
 				a.showErrorToast(err, formatMatrixError(locales.For(rootCx), err))
 				return
@@ -496,6 +510,10 @@ func (a *App) startAddAccount(cx *core.Scope) {
 // cancelAddAccount leaves the add-account flow and discards the uncommitted
 // temporary session, returning to the previously active account.
 func (a *App) cancelAddAccount(done func()) {
+	if a.cancelLoginStart != nil {
+		a.cancelLoginStart()
+		a.cancelLoginStart = nil
+	}
 	if a.addingAccount != nil {
 		a.addingAccount.Set(false)
 	}
@@ -505,8 +523,9 @@ func (a *App) cancelAddAccount(done func()) {
 		}
 		return
 	}
+	pending := a.accounts.PendingSession()
 	go func() {
-		_ = a.accounts.CancelPendingAccount(context.Background())
+		_ = a.accounts.CancelPendingSession(context.Background(), pending)
 		a.postToRoot(func(*core.Scope) {
 			if a.accountRev != nil {
 				a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
@@ -523,7 +542,7 @@ func (a *App) cancelAddAccount(done func()) {
 // pending session (both initial sign-in and add-account). It rejects duplicate
 // accounts immediately on sign-in and commits verified accounts automatically.
 func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSession) {
-	if a.accounts == nil || pending == nil || a.pendingCommitBusy {
+	if a.accounts == nil || pending == nil || a.pendingCommitBusy || a.authSession() != pending {
 		return
 	}
 	var acc state.AccountState
@@ -536,7 +555,7 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 		adding := a.addingAccount != nil && a.addingAccount.GetUntracked()
 		a.showToast(locales.AccountDuplicateToast(cx, string(acc.UserID)))
 		go func() {
-			_ = a.accounts.CancelPendingAccount(context.Background())
+			_ = a.accounts.CancelPendingSession(context.Background(), pending)
 			if adding || a.accounts.AccountCount() == 0 {
 				a.ensureLoginSession()
 			}
@@ -554,7 +573,7 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 		return
 	}
 	a.pendingCommitBusy = true
-	sess, err := a.accounts.CommitPendingAccount()
+	sess, err := a.accounts.CommitPendingSession(pending)
 	a.pendingCommitBusy = false
 	if err != nil {
 		if errors.Is(err, matrix.ErrDuplicateAccount) {
@@ -573,6 +592,9 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 
 func (a *App) activateSession(sess *matrix.AccountSession) {
 	if prev := a.activeAccountKey(); prev != sess.ID {
+		if a.cancelLoginStart != nil {
+			a.cancelAddAccount(nil)
+		}
 		if a.accounts.Session(prev) != nil {
 			a.leaveWorkspace(prev)
 		} else {

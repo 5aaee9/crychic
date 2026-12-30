@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -340,6 +341,25 @@ func TestAccountManagerBeginCommitAndCancelPendingAccount(t *testing.T) {
 	dup := login()
 	if _, err := m.CommitPendingAccount(); !errors.Is(err, ErrDuplicateAccount) || m.ActiveSession() != s || m.PendingSession() != dup || len(savedAccounts(t, m).Accounts) != 3 {
 		t.Fatalf("duplicate: %v", err)
+	}
+}
+
+func TestAccountManagerCanceledBeginKeepsNewPendingLogin(t *testing.T) {
+	t.Parallel()
+	m, _ := loadedAccounts(t)
+	old, cancel := context.WithCancel(t.Context())
+	cancel()
+	current, err := m.BeginAddAccount(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The abandoned request reaches the manager after the user reopened Add Account.
+	if late, err := m.BeginAddAccount(old); err == nil && late != current {
+		t.Error("a canceled request opened another login")
+	}
+	if m.PendingSession() != current {
+		t.Fatal("a canceled request displaced the new login")
 	}
 }
 

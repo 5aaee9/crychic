@@ -372,6 +372,56 @@ func TestMultiAccountAddAccountAndCancelDiscardsPending(t *testing.T) {
 	drv.Find("text:Alpha Room")
 }
 
+type slowDeleteSecrets struct {
+	secretstoretest.Memory
+	deleting chan struct{}
+	release  <-chan struct{}
+}
+
+func (s *slowDeleteSecrets) Delete(key string) error {
+	select {
+	case s.deleting <- struct{}{}:
+	case <-s.release:
+	}
+	<-s.release
+	return s.Memory.Delete(key)
+}
+
+func TestMultiAccountRestartAddWhileCanceling(t *testing.T) {
+	ctx, release := context.WithCancel(t.Context())
+	defer release()
+	keys := &slowDeleteSecrets{deleting: make(chan struct{}), release: ctx.Done()}
+	a, mgr, alice, _, drv := newMultiAccountTestAppWith(t, keys)
+	start := func() {
+		drv.Press("id:account-switcher-trigger")
+		drv.Settle()
+		drv.Press("id:account-switcher-add")
+	}
+	start()
+	waitUntil(t, drv, "first login", func() bool { return a.addingAccount.Get() && mgr.PendingSession() != nil })
+	first := mgr.PendingSession()
+	drv.Press("id:login-back-button")
+	select {
+	case <-keys.deleting:
+	case <-time.After(uiWaitLimit):
+		t.Fatal("cancel did not start removing the first session")
+	}
+	drv.Settle()
+	start()
+	release()
+
+	waitUntil(t, drv, "new login after cancellation", func() bool {
+		pending := mgr.PendingSession()
+		return a.addingAccount.Get() && pending != nil && pending != first
+	})
+	second := mgr.PendingSession()
+	drv.Settle()
+	drv.Find("id:login-back-button")
+	if second == nil || mgr.PendingSession() != second || a.authSession() != second || mgr.ActiveSession() != alice {
+		t.Fatal("previous cancellation displaced the new login or the signed-in account")
+	}
+}
+
 func TestMultiAccountDuplicateLoginRejected(t *testing.T) {
 	a, mgr, sessA, _, drv := newMultiAccountTestApp(t)
 
