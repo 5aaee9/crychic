@@ -156,6 +156,10 @@ func (c *Controller) State() state.ActiveCall {
 func (c *Controller) update(fn func(st *state.ActiveCall)) {
 	c.mu.Lock()
 	fn(&c.st)
+	c.unlockAndNotify()
+}
+
+func (c *Controller) unlockAndNotify() {
 	st, cb := c.st, c.onChange
 	c.mu.Unlock()
 	if cb != nil {
@@ -177,50 +181,43 @@ func Availability(cx *core.Scope, svc *calls.Calls) (state.CallFailure, []calls.
 // Join starts this device's call in roomID; it blocks, so run it off the UI thread.
 func (c *Controller) Join(cx *core.Scope, svc *calls.Calls, accountKey string, roomID id.RoomID, roomName string, prefs AudioPrefs) error {
 	c.mu.Lock()
-	busy := c.call != nil
-	c.mu.Unlock()
-	if busy {
+	if c.call != nil {
+		c.mu.Unlock()
 		return calls.ErrAlreadyInCall
 	}
-	c.update(func(st *state.ActiveCall) {
-		*st = state.ActiveCall{
-			AccountKey:   accountKey,
-			RoomID:       roomID,
-			RoomName:     roomName,
-			Phase:        state.CallConnecting,
-			Capabilities: state.CallCapabilities{Audio: true},
-			Muted:        prefs.PushToTalk,
-			PushToTalk:   prefs.PushToTalk,
-			InputDevice:  prefs.InputDevice,
-			OutputDevice: prefs.OutputDevice,
-		}
-	})
+	c.st = state.ActiveCall{
+		AccountKey:   accountKey,
+		RoomID:       roomID,
+		RoomName:     roomName,
+		Phase:        state.CallConnecting,
+		Capabilities: state.CallCapabilities{Audio: true},
+		Muted:        prefs.PushToTalk,
+		PushToTalk:   prefs.PushToTalk,
+		InputDevice:  prefs.InputDevice,
+		OutputDevice: prefs.OutputDevice,
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	k := &call{ctl: c, svc: svc, roomID: roomID, ctx: ctx, cancel: cancel, conns: map[string]*sfuConn{}, connecting: map[string]bool{}, out: make(chan []byte, sendQueue),
 		rings: map[string]*keyRing{}, streamCount: map[string]int{}, members: map[string]calls.CallMember{}, speaking: map[string]time.Time{}}
-	c.mu.Lock()
 	c.call = k
-	c.mu.Unlock()
+	c.unlockAndNotify()
 	if !c.waitLeaves(leaveWait) {
 		c.log.Warn().Stringer("room_id", roomID).Msg("Joining before the previous call finished leaving")
 	}
 	if err := k.start(cx, prefs); err != nil {
 		k.teardown(calls.LeaveReasonTransportError)
 		c.mu.Lock()
-		stillCurrent := c.call == k
-		if stillCurrent {
-			c.call = nil
+		if c.call != k {
+			c.mu.Unlock()
+			return err
 		}
-		c.mu.Unlock()
-		if stillCurrent {
-			c.update(func(st *state.ActiveCall) {
-				if k.loggedOut() {
-					*st = state.ActiveCall{}
-				} else {
-					setFailure(st, err)
-				}
-			})
+		c.call = nil
+		if k.loggedOut() {
+			c.st = state.ActiveCall{}
+		} else {
+			setFailure(&c.st, err)
 		}
+		c.unlockAndNotify()
 		return err
 	}
 	return nil

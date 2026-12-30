@@ -16,6 +16,7 @@ import (
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix"
 	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
 )
@@ -209,6 +210,53 @@ func TestResumeVoiceRetriesUntilAllowed(t *testing.T) {
 				t.Fatalf("attempts = %d, want %d", attempts, tc.want)
 			}
 		})
+	}
+}
+
+func TestConcurrentJoinRejectsSecondRoom(t *testing.T) {
+	const first, second = id.RoomID("!first:example.org"), id.RoomID("!second:example.org")
+	var scope *core.Scope
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		scope = cx
+		return core.View{}
+	})
+	app.Settle()
+	if scope == nil {
+		t.Fatal("call scope not created")
+	}
+	c := NewController(zerolog.Nop())
+	svc := matrix.NewLocalService(state.NewStore()).Calls()
+	connecting := make(chan struct{})
+	resume := make(chan struct{})
+	c.OnChange(func(st state.ActiveCall) {
+		if st.RoomID == first && st.Phase == state.CallConnecting {
+			close(connecting)
+			<-resume
+		}
+	})
+
+	// Hold the first join at its connecting notification, before the local
+	// service reports that the homeserver does not support calls.
+	done := make(chan error, 1)
+	go func() { done <- c.Join(scope, svc, "alice", first, "First", AudioPrefs{}) }()
+	select {
+	case <-connecting:
+	case err := <-done:
+		t.Fatalf("first join ended before connecting: %v", err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("first join never entered connecting")
+	}
+	err := c.Join(scope, svc, "alice", second, "Second", AudioPrefs{})
+	st := c.State()
+	close(resume)
+	if !errors.Is(err, calls.ErrAlreadyInCall) {
+		t.Errorf("second join = %v, want %v", err, calls.ErrAlreadyInCall)
+	}
+	if st.RoomID != first || st.Phase != state.CallConnecting {
+		t.Errorf("during the first join: room = %s, phase = %v", st.RoomID, st.Phase)
+	}
+	if err := <-done; !errors.Is(err, calls.ErrRTCUnsupported) {
+		t.Fatalf("first join = %v, want %v", err, calls.ErrRTCUnsupported)
 	}
 }
 
