@@ -506,6 +506,58 @@ func TestSavedAttachmentDoesNotMatchDifferentEncryption(t *testing.T) {
 	}
 }
 
+func TestPauseWaitsForPartialBeforeResumeOrDiscard(t *testing.T) {
+	for _, action := range []string{"Resume", "Cancel"} {
+		t.Run(action, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a, app := newMutualRoomsUITestApp(t, "en-US")
+				item := a.makeDownloadItem("!r1:example.org", "film.mkv", "video/x-matroska")
+				item.MXC = "mxc://example.org/film"
+				d := &blockingDownload{}
+				job := d.job(item)
+				first := job.save
+				register := make(chan struct{})
+				var attempts int
+				job.save = func(ctx context.Context, dir string, progress func(int64, int64)) (string, error) {
+					attempts++
+					if attempts == 1 {
+						path, err := first(ctx, dir, progress)
+						<-register
+						return path, err
+					}
+					return first(ctx, dir, progress)
+				}
+				a.downloadsOpen.Set(true)
+				a.runDownloadJob(job)
+				synctest.Wait()
+				app.Settle()
+				app.Press(`role:dialog Transfers >> label:"Pause"`)
+				app.Settle()
+				app.Press(`role:dialog Transfers >> label:"` + action + `"`)
+				app.Settle()
+				synctest.Wait()
+				if attempts != 1 || d.discarded != 0 {
+					t.Errorf("before partial registration: attempts=%d, discards=%d", attempts, d.discarded)
+				}
+				close(register)
+				synctest.Wait()
+				app.Settle()
+				synctest.Wait()
+				app.Settle()
+				row := transferRow(a, item.key())
+				if action == "Resume" {
+					a.cancelTransfer(item.key())
+					if attempts != 2 || d.discarded != 0 || row.Status != downloadActive || row.Downloaded != 40 {
+						t.Errorf("resumed: attempts=%d, discards=%d, row=%+v", attempts, d.discarded, row)
+					}
+				} else if attempts != 1 || d.discarded != 1 || row.Status != downloadCancelled || row.Downloaded != 0 {
+					t.Errorf("cancelled: attempts=%d, discards=%d, row=%+v", attempts, d.discarded, row)
+				}
+			})
+		})
+	}
+}
+
 func TestSavedDownloadMovesToTrash(t *testing.T) {
 	a, app := newMutualRoomsUITestApp(t, "en-US")
 	path := filepath.Join(t.TempDir(), "notes.pdf")

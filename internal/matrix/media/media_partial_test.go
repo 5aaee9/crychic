@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -178,12 +179,11 @@ func TestResumedDownloadStartsOverWhenRangesAreIgnored(t *testing.T) {
 	}
 }
 
-func TestPausedEncryptedDownloadResumesAndDecrypts(t *testing.T) {
-	t.Parallel()
-	plain := bytes.Repeat([]byte("secret attachment "), 3000)
+func encryptedAttachmentBody(t *testing.T, mxc id.ContentURIString, plain []byte) (*event.EncryptedFileInfo, []byte) {
+	t.Helper()
 	enc := attachment.NewEncryptedFile()
 	cipher := enc.Encrypt(plain)
-	raw, err := json.Marshal(event.EncryptedFileInfo{EncryptedFile: *enc, URL: "mxc://example.org/enc"})
+	raw, err := json.Marshal(event.EncryptedFileInfo{EncryptedFile: *enc, URL: mxc})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,6 +191,56 @@ func TestPausedEncryptedDownloadResumesAndDecrypts(t *testing.T) {
 	if err := json.Unmarshal(raw, file); err != nil {
 		t.Fatal(err)
 	}
+	return file, cipher
+}
+
+func TestDifferentEncryptedAttachmentDoesNotConsumePausedBytes(t *testing.T) {
+	t.Parallel()
+	const mxc = "mxc://example.org/shared"
+	first := bytes.Repeat([]byte("first file"), 4000)
+	second := bytes.Repeat([]byte("other file"), 4000)
+	fileA, cipherA := encryptedAttachmentBody(t, mxc, first)
+	fileB, cipherB := encryptedAttachmentBody(t, mxc, second)
+	a, b := newStallingServer(cipherA), newStallingServer(cipherB)
+	b.set(true, false)
+	var serveSecond atomic.Bool
+	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		if serveSecond.Load() {
+			b.handle(w, r)
+		} else {
+			a.handle(w, r)
+		}
+	})
+	stopPartway(t, mm, a, mxc, fileA, ErrDownloadPaused)
+	dir := t.TempDir()
+	save := func(file *event.EncryptedFileInfo, want []byte) string {
+		t.Helper()
+		path, err := mm.DownloadAttachment(t.Context(), mxc, file, "file.bin", dir, 0, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(path); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("wrong plaintext for %q: %v", path, err)
+		}
+		return path
+	}
+	serveSecond.Store(true)
+	pathB := save(fileB, second)
+	if got := b.lastRange(); got != "" {
+		t.Fatalf("second file resumed the first at %q", got)
+	}
+	serveSecond.Store(false)
+	a.set(true, false)
+	pathA := save(fileA, first)
+	if a.lastRange() == "" || pathA == pathB {
+		t.Fatalf("first file resumed with Range %q, saved paths %q and %q", a.lastRange(), pathA, pathB)
+	}
+}
+
+func TestPausedEncryptedDownloadResumesAndDecrypts(t *testing.T) {
+	t.Parallel()
+	plain := bytes.Repeat([]byte("secret attachment "), 3000)
+	file, cipher := encryptedAttachmentBody(t, "mxc://example.org/enc", plain)
 	srv := newStallingServer(cipher)
 	mm := newServedMediaManager(t, srv.handle)
 

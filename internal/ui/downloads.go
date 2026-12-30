@@ -64,6 +64,22 @@ type downloadJob struct {
 	// the cause to keep what arrived; nil when none runs.
 	cancel  context.CancelCauseFunc
 	attempt int
+	done    <-chan struct{}
+}
+
+// A paused save registers its partial on return. Queue the next save or
+// discard behind it without waiting on the UI goroutine.
+func (job *downloadJob) queue(work func()) {
+	previous := job.done
+	done := make(chan struct{})
+	job.done = done
+	go func() {
+		if previous != nil {
+			<-previous
+		}
+		work()
+		close(done)
+	}()
 }
 
 // downloadItem is one row of the transfers list: a download, an image pack
@@ -558,8 +574,8 @@ func (a *App) runDownloadJob(job *downloadJob) {
 	if current, ok := a.downloads.Get(key); ok && current.Status == downloadActive {
 		return
 	}
-	if old, ok := a.downloadJobs[key]; ok && old != nil && old.cancel != nil {
-		old.cancel(context.Canceled)
+	if old := a.downloadJobs[key]; old != nil {
+		job.done = old.done
 	}
 	a.downloads.Set(job.item)
 	a.startDownloadJob(job)
@@ -578,7 +594,7 @@ func (a *App) startDownloadJob(job *downloadJob) {
 	current := func() bool { return a.downloadJobs[key] == job && job.attempt == attempt }
 	dir := a.downloadsDir()
 	item := job.item
-	go func() {
+	job.queue(func() {
 		saved, err := job.save(ctx, dir, func(done, total int64) {
 			a.postToRoot(func(*core.Scope) {
 				if !current() || ctx.Err() != nil {
@@ -628,7 +644,7 @@ func (a *App) startDownloadJob(job *downloadJob) {
 			}
 			a.showToast(locales.DlSavedToast(cx, cur.Filename))
 		})
-	}()
+	})
 }
 
 // canPauseDownload reports whether the row's download is running and can
@@ -724,7 +740,7 @@ func (a *App) cancelTransfer(key string) {
 		job.cancel(context.Canceled)
 		job.cancel = nil
 	} else if job.discard != nil {
-		job.discard()
+		job.queue(job.discard)
 	}
 	// The attempt that was running no longer changes the row.
 	job.attempt++
@@ -740,8 +756,8 @@ func (a *App) forgetDownloadJob(key string) {
 	if !ok || job == nil || job.cancel != nil {
 		return
 	}
-	if job.discard != nil {
-		job.discard()
+	if it, ok := a.downloads.Get(key); ok && it.Status != downloadCancelled && job.discard != nil {
+		job.queue(job.discard)
 	}
 	delete(a.downloadJobs, key)
 }
