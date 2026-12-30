@@ -533,12 +533,12 @@ func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID strin
 				a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
 					func() bool { return a.callPrefs.Get().CameraDevice == "" },
 					func() { a.applyCallCamera(cx, func(p *config.CallPrefs) { p.CameraDevice = "" }) }),
-				core.Each(cameras.Get, func(d camera.Device) string { return string(d.ID) },
-					func(cx *core.Scope, item func() camera.Device, _ func() int) core.Node {
+				core.Each(func() []deviceOption { return cameraOptions(cx, cameras.Get()) }, func(o deviceOption) string { return o.ID },
+					func(cx *core.Scope, item func() deviceOption, _ func() int) core.Node {
 						return a.adwContextMenuRadioItemFunc(nil, func() string { return item().Name },
-							func() bool { return a.callPrefs.Get().CameraDevice == string(item().ID) },
+							func() bool { return a.callPrefs.Get().CameraDevice == item().ID },
 							func() {
-								devID := string(item().ID)
+								devID := item().ID
 								a.applyCallCamera(cx, func(p *config.CallPrefs) { p.CameraDevice = devID })
 							})
 					}),
@@ -570,8 +570,8 @@ func (a *App) callAudioItems(cx *core.Scope, inputs func() []microphone.Device, 
 		a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
 			func() bool { return a.callPrefs.Get().InputDevice == "" },
 			func() { a.applyCallDevices(cx, func(p *config.CallPrefs) { p.InputDevice = "" }) }),
-		core.Each(inputs, func(d microphone.Device) string { return d.ID },
-			func(cx *core.Scope, item func() microphone.Device, _ func() int) core.Node {
+		core.Each(func() []deviceOption { return inputOptions(cx, inputs()) }, func(o deviceOption) string { return o.ID },
+			func(cx *core.Scope, item func() deviceOption, _ func() int) core.Node {
 				return a.adwContextMenuRadioItemFunc(nil, func() string { return item().Name },
 					func() bool { return a.callPrefs.Get().InputDevice == item().ID },
 					func() {
@@ -589,9 +589,8 @@ func (a *App) callAudioItems(cx *core.Scope, inputs func() []microphone.Device, 
 		a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
 			func() bool { return a.callPrefs.Get().OutputDevice == "" },
 			func() { a.applyCallDevices(cx, func(p *config.CallPrefs) { p.OutputDevice = "" }) }),
-		core.Each(func() []audio.OutputDevice { return audio.OutputDevices(cx) },
-			func(d audio.OutputDevice) string { return d.ID },
-			func(cx *core.Scope, item func() audio.OutputDevice, _ func() int) core.Node {
+		core.Each(func() []deviceOption { return outputOptions(cx, audio.OutputDevices(cx)) }, func(o deviceOption) string { return o.ID },
+			func(cx *core.Scope, item func() deviceOption, _ func() int) core.Node {
 				return a.adwContextMenuRadioItemFunc(nil, func() string { return item().Name },
 					func() bool { return a.callPrefs.Get().OutputDevice == item().ID },
 					func() {

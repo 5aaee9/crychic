@@ -2906,6 +2906,18 @@ callDevices: 音声デバイス
 callMicrophone: マイク
 callSpeaker: スピーカー
 callSystemDefault: システムのデフォルト
+callEarpiece: 受話口
+callWiredHeadphones: 有線イヤホン
+callUSBAudio: USB オーディオ
+callBluetooth: Bluetooth
+callBuiltInMicrophone: 内蔵マイク
+callHeadsetMicrophone: ヘッドセットのマイク
+callUSBMicrophone: USB マイク
+callBluetoothHeadset: Bluetooth ヘッドセット
+callFrontCamera: 前面カメラ
+callBackCamera: 背面カメラ
+callExternalCamera: 外部カメラ
+callDeviceNumbered: "{name} {number}"
 callSettings: 通話設定
 callConnecting: 接続中…
 callReconnecting: 再接続中…

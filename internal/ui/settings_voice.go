@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"maps"
 	"slices"
 
 	"github.com/nsgo-dev/nsgo/audio"
@@ -27,67 +26,44 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 	a := s.app
 	prefs := a.callPrefs.Get
 	update := a.setCallPrefs
-	deviceName := func(id string, names map[string]string) string {
+	deviceName := func(id string, opts []deviceOption) string {
 		if id == "" {
 			return locales.CallSystemDefault(cx)
 		}
-		if n, ok := names[id]; ok {
+		if n, ok := optionName(opts, id); ok {
 			return n
 		}
 		return id
 	}
-	inputs := func(*core.Scope) map[string]string {
-		out := map[string]string{}
-		for _, d := range microphone.Devices() {
-			out[d.ID] = d.Name
-		}
-		return out
-	}
-	outputs := func(cx *core.Scope) map[string]string {
-		out := map[string]string{}
-		for _, d := range audio.OutputDevices(cx) {
-			out[d.ID] = d.Name
-		}
-		return out
-	}
+	inputs := func(cx *core.Scope) []deviceOption { return inputOptions(cx, microphone.Devices()) }
+	outputs := func(cx *core.Scope) []deviceOption { return outputOptions(cx, audio.OutputDevices(cx)) }
 	// deviceRow reads the device list in its own scope, so a device change
 	// rebuilds only this row and not the page with the running mic test.
-	deviceRow := func(title func() string, testID string, devices func(*core.Scope) map[string]string, current func() string, set func(string)) core.Node {
+	deviceRow := func(title func() string, testID string, devices func(*core.Scope) []deviceOption, current func() string, set func(string)) core.Node {
 		return core.Dynamic(func(cx *core.Scope) core.Node {
-			names := devices(cx)
+			opts := devices(cx)
 			items := []core.Node{a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
 				func() bool { return current() == "" }, func() { set("") })}
-			ids := make([]string, 0, len(names))
-			for id := range names {
-				ids = append(ids, id)
+			for _, o := range opts {
+				items = append(items, a.adwContextMenuRadioItemFunc(nil, func() string { return o.Name },
+					func() bool { return current() == o.ID }, func() { set(o.ID) }))
 			}
-			slices.Sort(ids)
-			for _, id := range ids {
-				name := names[id]
-				items = append(items, a.adwContextMenuRadioItemFunc(nil, func() string { return name },
-					func() bool { return current() == id }, func() { set(id) }))
-			}
-			return a.adwComboRowFunc(cx, title, func() string { return deviceName(current(), names) }, nil, testID, items...)
+			return a.adwComboRowFunc(cx, title, func() string { return deviceName(current(), opts) }, nil, testID, items...)
 		})
 	}
 	// choosableRow is a device row where the platform lists devices to pick,
 	// or a saved pick remains to clear; nil elsewhere.
-	choosableRow := func(title func() string, testID string, devices func(*core.Scope) map[string]string, current func() string, set func(string)) core.Node {
-		if len(core.Untracked(cx, func() map[string]string { return devices(cx) })) == 0 && core.Untracked(cx, current) == "" {
+	choosableRow := func(title func() string, testID string, devices func(*core.Scope) []deviceOption, current func() string, set func(string)) core.Node {
+		if len(core.Untracked(cx, func() []deviceOption { return devices(cx) })) == 0 && core.Untracked(cx, current) == "" {
 			return nil
 		}
 		return deviceRow(title, testID, devices, current, set)
 	}
-	cameras := core.NewSignalFunc(cx, map[string]string{}, maps.Equal[map[string]string, map[string]string])
+	cameras := core.NewSignalFunc(cx, []camera.Device(nil), slices.Equal[[]camera.Device])
 	camera.Devices(cx, func(devices []camera.Device, err error) {
-		if err != nil {
-			return
+		if err == nil {
+			cameras.Set(devices)
 		}
-		names := make(map[string]string, len(devices))
-		for _, d := range devices {
-			names[string(d.ID)] = d.Name
-		}
-		cameras.Set(names)
 	})
 	inputModes := []adwToggleOption{
 		{LabelFunc: func() string { return locales.SettingsVoiceActivity(cx) }, Active: func() bool { return !prefs().PushToTalk }, OnPress: func() { s.setPushToTalk(false) }},
@@ -150,7 +126,7 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 			},
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsCamera(cx) }, nil,
 				deviceRow(func() string { return locales.SettingsCameraDevice(cx) }, "camera-device",
-					func(*core.Scope) map[string]string { return cameras.Get() },
+					func(cx *core.Scope) []deviceOption { return cameraOptions(cx, cameras.Get()) },
 					func() string { return prefs().CameraDevice }, func(id string) {
 						a.applyCallCamera(cx, func(p *config.CallPrefs) { p.CameraDevice = id })
 					}),

@@ -2908,6 +2908,18 @@ callDevices: 音訊裝置
 callMicrophone: 麥克風
 callSpeaker: 揚聲器
 callSystemDefault: 系統預設
+callEarpiece: 聽筒
+callWiredHeadphones: 有線耳機
+callUSBAudio: USB 音訊
+callBluetooth: 藍牙
+callBuiltInMicrophone: 內建麥克風
+callHeadsetMicrophone: 耳機麥克風
+callUSBMicrophone: USB 麥克風
+callBluetoothHeadset: 藍牙耳機
+callFrontCamera: 前置攝影機
+callBackCamera: 後置攝影機
+callExternalCamera: 外接攝影機
+callDeviceNumbered: "{name} {number}"
 callSettings: 通話設定
 callConnecting: 正在連線…
 callReconnecting: 正在重新連線…

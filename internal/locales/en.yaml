@@ -3231,6 +3231,18 @@ callDevices: Audio devices
 callMicrophone: Microphone
 callSpeaker: Speaker
 callSystemDefault: System default
+callEarpiece: Earpiece
+callWiredHeadphones: Wired headphones
+callUSBAudio: USB audio
+callBluetooth: Bluetooth
+callBuiltInMicrophone: Built-in microphone
+callHeadsetMicrophone: Headset microphone
+callUSBMicrophone: USB microphone
+callBluetoothHeadset: Bluetooth headset
+callFrontCamera: Front camera
+callBackCamera: Back camera
+callExternalCamera: External camera
+callDeviceNumbered: "{name} {number}"
 callSettings: Call settings
 callConnecting: Connecting…
 callReconnecting: Reconnecting…
