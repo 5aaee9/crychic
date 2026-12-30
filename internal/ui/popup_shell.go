@@ -474,20 +474,10 @@ func (p *popupShell) popupMobileShell(dialog *base.Dialog) {
 
 	// Predictive back fades this scrim along with the moving page.
 	scrim := new(core.Ref)
+	dialog.BackdropRef = scrim
+	dialog.BackdropTestID = "popup-scrim"
+	dialog.BackdropStyle.Transition = navSlideTransition()
 	dialog.Android.StatusBarTranslucent = true
-	dialog.Before = []core.Node{core.View{
-		Ref:           scrim,
-		PointerEvents: core.PointerEventsNone,
-		Style: core.Style{
-			Position:   core.Absolute,
-			Top:        core.Pt(0),
-			Right:      core.Pt(0),
-			Bottom:     core.Pt(0),
-			Left:       core.Pt(0),
-			Background: dialog.BackdropStyle.Background,
-		},
-	}}
-	dialog.BackdropStyle.Background = core.Transparent
 	finish := dialog.OnClose
 	dialog.Children = []core.Node{core.Func(func(cx *core.Scope) core.Node {
 		page := new(core.Ref)

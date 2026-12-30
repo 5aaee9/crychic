@@ -528,3 +528,29 @@ func TestSecondarySettingsAndAddAccountAnimate(t *testing.T) {
 		t.Fatal("add-account view stayed mounted after exit animation")
 	}
 }
+
+// The scrim fades out with the page so the room list never sits dimmed after the page has gone.
+func TestMobileFullScreenScrimFadesWithThePage(t *testing.T) {
+	a, app := newMobileFullScreenTestApp(t, mobileTestEnv(), 390, 844, nil)
+	a.openSettings()
+	settleMobileFullScreenDialog(t, app)
+	scrim := app.Find("id:popup-scrim")
+	if scrim.Style.Opacity != 1 {
+		t.Fatalf("open scrim opacity = %v, want 1", scrim.Style.Opacity)
+	}
+	gesture := app.StartBack(core.BackEdgeLeft, 0.2)
+	if got := app.BackPreview().Scrim; got != scrim.ID {
+		t.Fatalf("predictive back scrim = %v, want the popup scrim %v", got, scrim.ID)
+	}
+	gesture.Cancel()
+	app.Settle()
+
+	a.settingsOpen.Set(false)
+	app.Advance(navSlideDuration / 2)
+	if !app.Exists("id:popup-scrim") {
+		t.Fatal("scrim left before the page finished sliding out")
+	}
+	if got := app.Find("id:popup-scrim").Style.Opacity; got != 0 {
+		t.Fatalf("closing scrim opacity = %v, want 0", got)
+	}
+}
