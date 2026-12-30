@@ -543,7 +543,11 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 		text.FontSize, text.FontWeight = uiPt(13), core.FontWeightSemibold
 		selected.FontWeight = text.FontWeight
 	} else {
-		segment.FlexGrow, segment.FlexShrink, segment.FlexBasis = 1, core.Shrink(1), core.Pt(0)
+		// Equal shares may be narrower than a label (a phone, large text):
+		// the label ellipsizes inside its segment instead of spilling onto
+		// its neighbours.
+		segment.FlexGrow, segment.FlexShrink, segment.FlexBasis, segment.MinWidth = 1, core.Shrink(1), core.Pt(0), core.Pt(0)
+		text.MinWidth, text.MaxWidth = core.Pt(0), core.Pct(100)
 	}
 	text.GroupStyle = &core.GroupStyle{Name: segment.Group, Checked: &selected}
 	thumbMatchID := nextMotionMatchID("adw-toggle-thumb")
@@ -580,7 +584,7 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 			},
 			Children: []core.Node{
 				core.Show{When: checked, Then: thumb},
-				core.Text{Content: option.Label, ContentFunc: option.LabelFunc, MaxLines: 1, Style: text},
+				core.Text{Content: option.Label, ContentFunc: option.LabelFunc, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: text},
 			},
 		}
 		// Radio only reports changes. Reapplying a preset can also clear an

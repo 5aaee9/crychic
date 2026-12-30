@@ -568,3 +568,46 @@ func TestPrivateMessageHeaderOpensUserCardWithManageRoomEntry(t *testing.T) {
 		t.Fatalf("detailsRoom = %q, want %q", got, groupDM)
 	}
 }
+
+// Who Can Join shares a phone-width row between four segments; with large
+// text each label must stay inside its own segment instead of overlapping.
+func TestRoomDetailsJoinRuleLabelsStayInSegmentsOnNarrowLargeText(t *testing.T) {
+	const room = id.RoomID("!narrow:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[room] = &state.Room{ID: room, Name: "Room"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(360, 760), nsgotest.Environment(core.Environment{Locale: "en-US", FontScale: 1.6}))
+	app.Advance(0)
+	a.roomSettingsHooks = &roomSettingsTestHooks{
+		caps:        func(id.RoomID) matrix.RoomSettingsCaps { return matrix.RoomSettingsCaps{CanEditJoinRule: true} },
+		setJoinRule: func(id.RoomID, event.JoinRule) error { return nil },
+	}
+	a.showRoomDetails(a.rootCx, room, detailsPageAccess, &matrix.RoomDetails{ID: room, Name: "Room", JoinRule: event.JoinRuleInvite})
+	app.Settle()
+
+	labels := []string{"Invite only", "Knock", "Public", "Restricted"}
+	var frames []core.Bounds
+	for _, label := range labels {
+		text := app.Find(`role:dialog >> role:radio >> text:"` + label + `"`)
+		if text.Parent == nil {
+			t.Fatalf("%q label has no segment", label)
+		}
+		segment, frame := text.Parent.WindowFrame(), text.WindowFrame()
+		if frame.Origin.X < segment.Origin.X-0.5 || frame.Origin.X+frame.Size.Width > segment.Origin.X+segment.Size.Width+0.5 {
+			t.Fatalf("%q label %+v spills out of its segment %+v", label, frame, segment)
+		}
+		frames = append(frames, frame)
+	}
+	for i := range frames {
+		for j := i + 1; j < len(frames); j++ {
+			if boundsOverlap(frames[i], frames[j]) {
+				t.Fatalf("%q %+v overlaps %q %+v", labels[i], frames[i], labels[j], frames[j])
+			}
+		}
+	}
+}
