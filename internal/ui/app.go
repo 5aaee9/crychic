@@ -29,13 +29,8 @@ type App struct {
 	prefsStore *config.PrefsStore
 	// overrides reads settings.json, which sets settings the app cannot change.
 	overrides *config.OverridesWatcher
-	// prefs is the device's preferences as shown; publishPrefs sets it. The
-	// memos below read one setting each.
-	prefs *core.Signal[config.Preferences]
-	// accentPreview is an accent shown before it is saved, nil for none.
-	accentPreview *core.Signal[*config.AccentChoice]
-	// proxyApplied is the proxy the network last switched to.
-	proxyApplied      config.ProxyPrefs
+	appPrefs
+
 	accounts          *matrix.AccountManager
 	accountPrefsStore *config.AccountPrefsStore
 	accountPreferenceState
@@ -74,84 +69,49 @@ type App struct {
 	onSelectRoom   func(id.RoomID)
 	onSelectInvite func(id.RoomID)
 
-	// Reactive signals driving fine-grained UI updates
-	appearance                       *core.Memo[config.AppearanceMode]
-	lightScheme                      *core.Memo[string]
-	darkScheme                       *core.Memo[string]
-	contrast                         *core.Memo[config.Contrast]
-	accentColor                      *core.Memo[config.AccentChoice]
-	schemes                          *core.Signal[theme.Registry]
-	schemeImports                    *core.Signal[map[id.ContentURIString]bool]
-	shownRoles                       *core.Memo[theme.Roles]
-	language                         *core.Memo[string]
-	sendKey                          *core.Memo[config.SendKeyMode]
-	publicRoomSearch                 *core.Memo[config.PublicRoomSearchMode]
-	autoSpacing                      *core.Memo[bool]
-	nameDisambiguation               *core.Memo[bool]
-	showJoinLeaves                   *core.Memo[bool]
-	showDeletedMessages              *core.Memo[bool]
-	interfaceScale                   *core.Memo[int]
-	effectiveUIScale                 *core.Memo[float32]
-	chatTextScale                    *core.Memo[int]
-	chatImageScale                   *core.Memo[int]
-	chatMessageGroupGap              *core.Memo[int]
-	uiFontFamily                     *core.Memo[string]
-	chatFontFamily                   *core.Memo[string]
-	monoFontFamily                   *core.Memo[string]
-	proxyPrefs                       *core.Memo[config.ProxyPrefs]
-	proxyRouteRev                    *core.Signal[uint64]
-	proxySaving                      *core.Signal[bool]
-	proxySecrets                     secretstore.Store
-	mediaCacheMB                     *core.Memo[int]
-	mediaCacheMaxAgeDays             *core.Memo[int]
-	historyMaxAgeDays                *core.Memo[int]
-	historyStatsRev                  *core.Signal[uint64]
-	keepSentMedia                    *core.Memo[bool]
-	memoryCacheMB                    *core.Memo[int]
-	memoryCacheItems                 *core.Memo[int]
-	memoryLimitEnabled               *core.Memo[bool]
-	idleReclaimEnabled               *core.Memo[bool]
-	reclaim                          idleReclaim
-	memoryLimitMB                    *core.Memo[int]
-	notifyPermission                 *core.Signal[core.NotificationPermission]
-	developerMode                    *core.Memo[bool]
-	showProperties                   *core.Memo[bool]
-	netFault                         *core.Signal[netfault.Config]
-	logLevel                         *core.Signal[zerolog.Level]
-	keepIdentifiersInReports         *core.Memo[bool]
-	hideBackgroundAccountUnreadBadge *core.Memo[bool]
-	previewURLEnabled                *core.Signal[bool]
-	mediaRetryGen                    *core.Signal[uint64]
-	linkPreviewRetryGen              *core.Signal[uint64]
-	activity                         inputActivity
-	rev                              *core.Signal[uint64]
-	roomListRev                      *core.Signal[uint64]
-	activeRoomTimelineRev            *core.Signal[uint64]
-	accountStateRev                  *core.Signal[uint64]
-	membersRev                       *core.Signal[uint64]
-	presenceRev                      *core.Signal[uint64]
-	callsRev                         *core.Signal[uint64]
-	threadsRev                       *core.Signal[uint64]
-	invitesRev                       *core.Signal[uint64]
-	scheduledRev                     *core.Signal[uint64]
-	serviceRev                       *core.Signal[uint64] // state kept by the Matrix service rather than the store
-	explicitStateChange              bool
-	rawWidth                         windowWidth
-	verticalBar                      verticalBar
-	activePane                       *core.Signal[singlePane] // paneRooms or paneChat (used in layoutMobile and layoutNarrow)
-	selectedSpace                    *core.Signal[id.RoomID]
-	selectedRoom                     *core.Signal[id.RoomID]
-	previewRoom                      *core.Signal[*roomPreview]
-	selectedInvite                   *core.Signal[id.RoomID] // invite shown in place of the selected room
-	rightPane                        *core.Signal[string]    // inline right sidebar: "", "members", "attachments", "thread", "threads"
-	rightPopup                       *core.Signal[string]    // explicit narrow-window popup: "", "members", "attachments"
-	popupInstantCloseGen             uint64                  // bumped to suppress mobile popup slide-out animation during handoffs
-	rootViewRef                      core.Ref                // root view ref used as the uncovered layer for fullscreen mobile predictive back
-	leftRoomWidth                    *core.Signal[core.Points]
-	spaceRailCollapsed               *core.Signal[bool]
-	composerMarkdownMode             *core.Signal[bool]
-	rightSidebarWidth                *core.Signal[core.Points]
-	inviteCollapsed                  *core.Signal[bool]
+	schemes               *core.Signal[theme.Registry]
+	schemeImports         *core.Signal[map[id.ContentURIString]bool]
+	proxyApplied          config.ProxyPrefs // proxy the network last switched to
+	proxyRouteRev         *core.Signal[uint64]
+	proxySaving           *core.Signal[bool]
+	proxySecrets          secretstore.Store
+	historyStatsRev       *core.Signal[uint64]
+	reclaim               idleReclaim
+	notifyPermission      *core.Signal[core.NotificationPermission]
+	netFault              *core.Signal[netfault.Config]
+	logLevel              *core.Signal[zerolog.Level]
+	previewURLEnabled     *core.Signal[bool]
+	mediaRetryGen         *core.Signal[uint64]
+	linkPreviewRetryGen   *core.Signal[uint64]
+	activity              inputActivity
+	rev                   *core.Signal[uint64]
+	roomListRev           *core.Signal[uint64]
+	activeRoomTimelineRev *core.Signal[uint64]
+	accountStateRev       *core.Signal[uint64]
+	membersRev            *core.Signal[uint64]
+	presenceRev           *core.Signal[uint64]
+	callsRev              *core.Signal[uint64]
+	threadsRev            *core.Signal[uint64]
+	invitesRev            *core.Signal[uint64]
+	scheduledRev          *core.Signal[uint64]
+	serviceRev            *core.Signal[uint64] // state kept by the Matrix service rather than the store
+	explicitStateChange   bool
+	rawWidth              windowWidth
+	verticalBar           verticalBar
+	activePane            *core.Signal[singlePane] // paneRooms or paneChat (used in layoutMobile and layoutNarrow)
+	selectedSpace         *core.Signal[id.RoomID]
+	selectedRoom          *core.Signal[id.RoomID]
+	previewRoom           *core.Signal[*roomPreview]
+	selectedInvite        *core.Signal[id.RoomID] // invite shown in place of the selected room
+	rightPane             *core.Signal[string]    // inline right sidebar: "", "members", "attachments", "thread", "threads"
+	rightPopup            *core.Signal[string]    // explicit narrow-window popup: "", "members", "attachments"
+	popupInstantCloseGen  uint64                  // bumped to suppress mobile popup slide-out animation during handoffs
+	rootViewRef           core.Ref                // root view ref used as the uncovered layer for fullscreen mobile predictive back
+	leftRoomWidth         *core.Signal[core.Points]
+	spaceRailCollapsed    *core.Signal[bool]
+	composerMarkdownMode  *core.Signal[bool]
+	rightSidebarWidth     *core.Signal[core.Points]
+	inviteCollapsed       *core.Signal[bool]
 	// headerActions mirrors prefs.RoomHeaderActions.
 	headerActions  *core.Signal[[]headerAction]
 	memberQuery    *core.Signal[string]
@@ -228,7 +188,6 @@ type App struct {
 	transcriptionState
 	mediaState
 
-	// Optional hooks used in UI tests when a.matrix is nil.
 	roomTestHooks
 	peopleTestHooks
 	messageTestHooks

@@ -13,7 +13,52 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/theme"
 )
+
+// appPrefs lets views track individual device settings instead of the full snapshot.
+type appPrefs struct {
+	prefs         *core.Signal[config.Preferences]
+	accentPreview *core.Signal[*config.AccentChoice] // nil outside an accent preview
+
+	appearance                       *core.Memo[config.AppearanceMode]
+	lightScheme                      *core.Memo[string]
+	darkScheme                       *core.Memo[string]
+	contrast                         *core.Memo[config.Contrast]
+	accentColor                      *core.Memo[config.AccentChoice]
+	language                         *core.Memo[string]
+	sendKey                          *core.Memo[config.SendKeyMode]
+	publicRoomSearch                 *core.Memo[config.PublicRoomSearchMode]
+	nameDisambiguation               *core.Memo[bool]
+	autoSpacing                      *core.Memo[bool]
+	showJoinLeaves                   *core.Memo[bool]
+	showDeletedMessages              *core.Memo[bool]
+	interfaceScale                   *core.Memo[int]
+	chatTextScale                    *core.Memo[int]
+	chatImageScale                   *core.Memo[int]
+	chatMessageGroupGap              *core.Memo[int]
+	uiFontFamily                     *core.Memo[string]
+	chatFontFamily                   *core.Memo[string]
+	monoFontFamily                   *core.Memo[string]
+	proxyPrefs                       *core.Memo[config.ProxyPrefs]
+	mediaCacheMB                     *core.Memo[int]
+	mediaCacheMaxAgeDays             *core.Memo[int]
+	historyMaxAgeDays                *core.Memo[int]
+	keepSentMedia                    *core.Memo[bool]
+	memoryCacheMB                    *core.Memo[int]
+	memoryCacheItems                 *core.Memo[int]
+	memoryLimitEnabled               *core.Memo[bool]
+	memoryLimitMB                    *core.Memo[int]
+	idleReclaimEnabled               *core.Memo[bool]
+	developerMode                    *core.Memo[bool]
+	showProperties                   *core.Memo[bool]
+	keepIdentifiersInReports         *core.Memo[bool]
+	hideBackgroundAccountUnreadBadge *core.Memo[bool]
+
+	// The theme and window also affect these values.
+	shownRoles       *core.Memo[theme.Roles]
+	effectiveUIScale *core.Memo[float32]
+}
 
 // SetOverrides gives the App the settings.json reader whose settings it
 // shows as set elsewhere.
