@@ -6,6 +6,7 @@ package ui
 import (
 	"image"
 	"strconv"
+	"strings"
 	"sync/atomic"
 
 	"github.com/nsgo-dev/nsgo/camera"
@@ -45,7 +46,13 @@ func (s *settingsState) videoSetting(cx *core.Scope, key string, label func(*cor
 		items = append(items, a.adwContextMenuRadioItemFunc(nil,
 			func() string { return format(n) },
 			func() bool { return current() == n },
-			func() { a.setCallPrefs(func(p *config.CallPrefs) { *field(p) = n }) }))
+			func() {
+				apply := a.setCallPrefs
+				if strings.HasPrefix(key, "calls.camera_") {
+					apply = func(fn func(*config.CallPrefs)) { a.applyCallCamera(cx, fn) }
+				}
+				apply(func(p *config.CallPrefs) { *field(p) = n })
+			}))
 	}
 	return a.adwSettingComboRow(cx, key, title, value, nil, key, items...)
 }

@@ -184,3 +184,74 @@ func TestCameraFrameAppliesRotationAndMirror(t *testing.T) {
 	k.ctl.StopVideo(state.CallStreamCamera)
 	waitFor(t, "camera release", func() bool { app.Settle(); return !app.CameraStreaming() && !k.ctl.State().CameraPending })
 }
+
+func TestSetCameraSwitchesActiveDevice(t *testing.T) {
+	app, k := captureTestCall(t)
+	app.SetCameraDevices(
+		camera.Device{ID: "front", Name: "Front", Default: true},
+		camera.Device{ID: "back", Name: "Back"},
+		camera.Device{ID: "usb", Name: "USB"},
+	)
+	failed := func() { t.Error("unexpected camera error") }
+
+	// Changing camera while camera is off must not start streaming.
+	k.ctl.SetCamera(VideoOptions{Device: "back", Height: 360, FPS: 30}, failed)
+	app.Settle()
+	if app.CameraStreaming() {
+		t.Fatal("SetCamera started camera when it was off")
+	}
+
+	// Start camera on "front".
+	front := VideoOptions{Device: "front", Height: 360, FPS: 30}
+	k.ctl.ToggleVideo(state.CallStreamCamera, front, failed)
+	app.Settle()
+	if opts, ok := app.CameraOptions(); !ok || opts.Device != "front" || opts.Height != 360 || opts.FPS != 30 {
+		t.Fatalf("initial camera options: %+v", opts)
+	}
+	k.video.Lock()
+	firstCap := k.video.local[state.CallStreamCamera]
+	k.video.Unlock()
+
+	// Identical options are a no-op and keep the same capture.
+	k.ctl.SetCamera(front, failed)
+	app.Settle()
+	k.video.Lock()
+	sameCap := k.video.local[state.CallStreamCamera]
+	k.video.Unlock()
+	if sameCap != firstCap {
+		t.Fatal("SetCamera with identical options restarted capture")
+	}
+
+	// Rapidly switching front -> back -> usb settles cleanly on usb.
+	k.ctl.SetCamera(VideoOptions{Device: "back", Height: 720, FPS: 15}, failed)
+	k.ctl.SetCamera(VideoOptions{Device: "usb", Height: 720, FPS: 15}, failed)
+	app.Settle()
+	if !app.CameraStreaming() {
+		t.Fatal("camera stopped after SetCamera")
+	}
+	if opts, ok := app.CameraOptions(); !ok || opts.Device != "usb" || opts.Width != 1280 || opts.Height != 720 || opts.FPS != 15 {
+		t.Fatalf("switched camera options: %+v", opts)
+	}
+	k.video.Lock()
+	activeCap := k.video.local[state.CallStreamCamera]
+	k.video.Unlock()
+	if activeCap == nil || activeCap == firstCap {
+		t.Fatalf("active capture did not update after SetCamera")
+	}
+
+	// Wait for the previous capture's goroutine to finish and ensure it didn't clear activeCap.
+	select {
+	case <-firstCap.done:
+	case <-t.Context().Done():
+		t.Fatal("first capture did not exit")
+	}
+	k.video.Lock()
+	stillActive := k.video.local[state.CallStreamCamera]
+	k.video.Unlock()
+	if stillActive != activeCap {
+		t.Fatal("exiting capture cleared its replacement")
+	}
+
+	k.ctl.StopVideo(state.CallStreamCamera)
+	waitFor(t, "camera release", func() bool { app.Settle(); return !app.CameraStreaming() && !k.ctl.State().CameraPending })
+}

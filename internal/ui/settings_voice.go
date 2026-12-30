@@ -152,7 +152,7 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 				deviceRow(func() string { return locales.SettingsCameraDevice(cx) }, "camera-device",
 					func(*core.Scope) map[string]string { return cameras.Get() },
 					func() string { return prefs().CameraDevice }, func(id string) {
-						update(func(p *config.CallPrefs) { p.CameraDevice = id })
+						a.applyCallCamera(cx, func(p *config.CallPrefs) { p.CameraDevice = id })
 					}),
 				s.videoSetting(cx, "calls.camera_height", locales.SettingsResolution, "p", func(p *config.CallPrefs) *int { return &p.CameraHeight }),
 				s.videoSetting(cx, "calls.camera_fps", locales.SettingsFrameRate, " FPS", func(p *config.CallPrefs) *int { return &p.CameraFPS }),

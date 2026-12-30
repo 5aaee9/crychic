@@ -33,6 +33,15 @@ func (a *App) applyCallDevices(cx *core.Scope, fn func(p *config.CallPrefs)) {
 	}()
 }
 
+func (a *App) applyCallCamera(cx *core.Scope, fn func(p *config.CallPrefs)) {
+	a.setCallPrefs(fn)
+	if a.calls == nil {
+		return
+	}
+	msg := locales.CallCameraFailed(cx)
+	a.calls.SetCamera(a.cameraVideoOptions(), func() { a.showToast(msg) })
+}
+
 // callHasNotices reports whether there is any active audio or security notice
 // worth surfacing for the running call.
 func (a *App) callHasNotices() bool {
@@ -572,14 +581,14 @@ func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID strin
 				a.adwContextMenuHeading(func() string { return locales.SettingsCamera(cx) }),
 				a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
 					func() bool { return a.callPrefs.Get().CameraDevice == "" },
-					func() { a.setCallPrefs(func(p *config.CallPrefs) { p.CameraDevice = "" }) }),
+					func() { a.applyCallCamera(cx, func(p *config.CallPrefs) { p.CameraDevice = "" }) }),
 				core.Each(cameras.Get, func(d camera.Device) string { return string(d.ID) },
 					func(cx *core.Scope, item func() camera.Device, _ func() int) core.Node {
 						return a.adwContextMenuRadioItemFunc(nil, func() string { return item().Name },
 							func() bool { return a.callPrefs.Get().CameraDevice == string(item().ID) },
 							func() {
 								devID := string(item().ID)
-								a.setCallPrefs(func(p *config.CallPrefs) { p.CameraDevice = devID })
+								a.applyCallCamera(cx, func(p *config.CallPrefs) { p.CameraDevice = devID })
 							})
 					}),
 			}

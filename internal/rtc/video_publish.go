@@ -18,6 +18,7 @@ import (
 	"github.com/pion/rtp"
 	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4/pkg/media"
+	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -40,10 +41,21 @@ type videoCapture struct {
 	ctx            context.Context
 	cancel         context.CancelFunc
 	frames         chan videoFrame
+	done           chan struct{}
+	stopOnce       sync.Once
+	stopFn         func()
 	codec, minimum atomic.Uint32
 	loss           atomic.Uint32
 	force          atomic.Bool
 	ready          bool
+}
+
+func (v *videoCapture) stopCapture() {
+	v.stopOnce.Do(func() {
+		if v.stopFn != nil {
+			v.stopFn()
+		}
+	})
 }
 
 // A shared mesh encoder can only move towards a codec all peers accept.
@@ -103,17 +115,57 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 	if old := k.video.local[kind]; old != nil {
 		old.cancel()
 		k.video.Unlock()
+		old.stopCapture()
 		return
 	}
 	if c.State().Phase != state.CallConnected || k.ctx.Err() != nil {
 		k.video.Unlock()
 		return
 	}
+	v := k.registerCaptureLocked(kind, options)
+	k.video.Unlock()
+	k.startVideo(v, nil, failed)
+}
+
+// SetCamera restarts an active local camera stream with updated options.
+// It is called from the engine thread and does nothing when the camera is off
+// or its options are unchanged.
+func (c *Controller) SetCamera(options VideoOptions, failed func()) {
+	k := c.current()
+	if k == nil {
+		return
+	}
+	k.video.Lock()
+	old := k.video.local[state.CallStreamCamera]
+	if old == nil || old.options == options || c.State().Phase != state.CallConnected || k.ctx.Err() != nil {
+		k.video.Unlock()
+		return
+	}
+	v := k.registerCaptureLocked(state.CallStreamCamera, options)
+	k.video.Unlock()
+	old.cancel()
+	old.stopCapture()
+	k.startVideo(v, old, failed)
+}
+
+func (k *call) registerCaptureLocked(kind state.CallStreamKind, options VideoOptions) *videoCapture {
 	ctx, cancel := context.WithCancel(k.ctx)
-	v := &videoCapture{options: options, kind: kind, ctx: ctx, cancel: cancel, frames: make(chan videoFrame, 1)}
+	v := &videoCapture{
+		options: options,
+		kind:    kind,
+		ctx:     ctx,
+		cancel:  cancel,
+		frames:  make(chan videoFrame, 1),
+		done:    make(chan struct{}),
+	}
 	k.video.local[kind] = v
 	k.captureStateLocked()
-	k.video.Unlock()
+	return v
+}
+
+func (k *call) startVideo(v, prev *videoCapture, failed func()) {
+	c := k.ctl
+	kind, options, ctx, cancel := v.kind, v.options, v.ctx, v.cancel
 	k.audioMu.Lock()
 	cx := k.cx
 	k.audioMu.Unlock()
@@ -124,7 +176,9 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 		}
 		if err != nil && !errors.Is(err, screencapture.ErrCancelled) && ctx.Err() == nil {
 			k.log().Warn().Err(err).Msg("Video capture stopped")
-			failed()
+			if failed != nil {
+				failed()
+			}
 		}
 		cancel()
 	}
@@ -184,22 +238,34 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 			}
 		}, done)
 	}
-	context.AfterFunc(ctx, func() { cx.Post(stop) })
+	v.stopFn = stop
+	context.AfterFunc(ctx, func() { cx.Post(v.stopCapture) })
 	go func() {
-		err := k.sendVideo(v)
-		if err != nil && ctx.Err() == nil {
-			k.log().Warn().Err(err).Msg("Cannot publish video")
-			cx.Post(func() {
-				if c.current() == k {
-					failed()
-				}
-			})
+		defer close(v.done)
+		if prev != nil {
+			select {
+			case <-prev.done:
+			case <-ctx.Done():
+			}
+		}
+		if ctx.Err() == nil {
+			err := k.sendVideo(v)
+			if err != nil && ctx.Err() == nil {
+				k.log().Warn().Err(err).Msg("Cannot publish video")
+				cx.Post(func() {
+					if c.current() == k && failed != nil {
+						failed()
+					}
+				})
+			}
 		}
 		cancel()
 		screenAudio.close()
 		k.video.Lock()
-		k.video.local[kind] = nil
-		k.captureStateLocked()
+		if k.video.local[kind] == v {
+			k.video.local[kind] = nil
+			k.captureStateLocked()
+		}
 		k.video.Unlock()
 	}()
 }
