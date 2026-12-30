@@ -500,10 +500,10 @@ func (a *App) chatTimeline(
 			},
 			a.chatJumpGhostOverlay(cx, highlighter),
 			a.floatingLoadingOverlay(cx, loadingOverlaySpec{
-				When:      restoring,
-				Label:     func() string { return locales.ChatJumpingToDate(cx) },
-				TestID:    "chat-restore-loading",
-				Immediate: true,
+				When:   restoring,
+				Label:  func() string { return locales.ChatJumpingToDate(cx) },
+				TestID: "chat-restore-loading",
+				Delay:  loadingDelayRoom,
 			}),
 			a.floatingLoadingOverlay(cx, loadingOverlaySpec{
 				When:     a.chatView.IsJumpLoading,

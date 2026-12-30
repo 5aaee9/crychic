@@ -1487,7 +1487,8 @@ func TestTopHistoryStatusHeader(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
-	app.Advance(0)
+	// The header's loading label waits for indicatorDelay.
+	app.Advance(indicatorDelay + 10*time.Millisecond)
 
 	if loading := app.Find("text:Loading earlier messages…"); loading.Frame.Size.Width <= 0 {
 		t.Fatalf("expected 'Loading earlier messages…' header when HistoryStart=HistoryUnknown, got %+v", loading.Frame)

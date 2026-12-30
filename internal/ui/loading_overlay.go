@@ -14,12 +14,39 @@ import (
 	"crychic/internal/theme"
 )
 
-// loadingOverlayDelay keeps fast fetches from flashing a loading card.
-const loadingOverlayDelay = 400 * time.Millisecond
+const (
+	// loadingOverlayDelay keeps fast local/network fetches from flashing a
+	// centered loading card.
+	loadingOverlayDelay = 300 * time.Millisecond
+	// loadingOverlayRoomDelay is shorter, as an opened room leaves the chat
+	// pane blank until its timeline shows, yet still long enough that a room
+	// that restores within a few frames does not flash the card.
+	loadingOverlayRoomDelay = 100 * time.Millisecond
+)
+
+// loadingDelay is how long a pending load waits before its loading card
+// shows. The zero value suits most loads.
+type loadingDelay uint8
+
+const (
+	// loadingDelayAction is for an action whose result opens over the
+	// current view, such as a jump, a profile or a dialog.
+	loadingDelayAction loadingDelay = iota
+	// loadingDelayRoom is for a room being opened, whose pane is blank
+	// meanwhile.
+	loadingDelayRoom
+)
+
+func (d loadingDelay) duration() time.Duration {
+	if d == loadingDelayRoom {
+		return loadingOverlayRoomDelay
+	}
+	return loadingOverlayDelay
+}
 
 // loadingOverlaySpec describes an opaque, centered floating loading card shown
 // when an asynchronous action (such as a /context jump, room restore, or
-// profile/dialog fetch) takes longer than loadingOverlayDelay.
+// profile/dialog fetch) takes longer than its Delay.
 type loadingOverlaySpec struct {
 	When     func() bool
 	Label    func() string
@@ -27,10 +54,7 @@ type loadingOverlaySpec struct {
 	TestID   string
 	// Topmost renders in a topmost core.Overlay above all other popups/dialogs.
 	Topmost bool
-	// Immediate skips loadingOverlayDelay and the fade-in animation so the
-	// loading card appears on the very first frame (e.g. over a blank room
-	// background while restoring or hydrating).
-	Immediate bool
+	Delay   loadingDelay
 }
 
 func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID string, onCancel func(), anim *core.AnimatedStyle) core.Node {
@@ -165,11 +189,7 @@ func (a *App) cancelAllPendingLoads() {
 }
 
 func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) core.Node {
-	delay := loadingOverlayDelay
-	if spec.Immediate {
-		delay = 0
-	}
-	visible := newDelayedFlag(cx, delay, spec.When)
+	visible := newDelayedFlag(cx, spec.Delay.duration(), spec.When)
 	if spec.OnCancel != nil {
 		core.Watch(cx, spec.When, func(pending bool) {
 			if pending {
@@ -180,9 +200,6 @@ func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) co
 	}
 
 	motion := floatingPillMotion()
-	if spec.Immediate {
-		motion.enterDur = 0
-	}
 
 	return animatedPresence(cx, visible.Get, motion, func(overlayCx *core.Scope, cardAnim *core.AnimatedStyle) core.Node {
 		children := []core.Node{

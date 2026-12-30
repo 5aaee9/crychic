@@ -77,7 +77,7 @@ func TestFloatingJumpLoadingOverlayCancelAndBackdrop(t *testing.T) {
 		t.Fatal("expected loading card to dismiss after outside press")
 	}
 
-	// 3. System Back during the 0..400ms pre-delay window cancels the pending
+	// 3. System Back during the pre-delay window cancels the pending
 	// load immediately without falling through to leaving the room.
 	a.chatView.JumpToMessageWithSource(rid, "$slow-back", "", jumpSourcePinned)
 	app.Advance(50 * time.Millisecond)
@@ -93,7 +93,7 @@ func TestFloatingJumpLoadingOverlayCancelAndBackdrop(t *testing.T) {
 	}
 }
 
-func TestRoomEnterLoadingOverlayShowsImmediatelyWhenBlank(t *testing.T) {
+func TestRoomEnterLoadingOverlayWaitsForRoomDelayWhenBlank(t *testing.T) {
 	a, app, st, rid, _ := newJumpBackTestApp(t, 20, 600, 600, nil)
 
 	// Already-restored room with messages must not show the restore spinner.
@@ -102,37 +102,76 @@ func TestRoomEnterLoadingOverlayShowsImmediatelyWhenBlank(t *testing.T) {
 	}
 
 	// Switching to a room with no hydrated messages yet (blank background before
-	// the delayed empty state appears) must show the spinner immediately (0ms).
+	// the delayed empty state appears) shows the spinner after the room delay,
+	// sooner than other loads.
 	emptyRoom := id.RoomID("!hydrating:example.org")
 	st.WithLock(func(s *state.Store) {
 		s.Rooms[emptyRoom] = &state.Room{ID: emptyRoom, Name: "Hydrating"}
 	})
 	a.selectRoom(emptyRoom)
-	app.Advance(0)
+	app.Advance(loadingOverlayRoomDelay - 20*time.Millisecond)
+	if len(app.Query("id:chat-restore-loading")) != 0 {
+		t.Fatal("restore loading overlay should wait for loadingOverlayRoomDelay")
+	}
+	app.Advance(30 * time.Millisecond)
 	if len(app.Query("id:chat-restore-loading")) == 0 {
-		t.Fatal("expected restore loading overlay immediately (0ms) on blank hydrating room")
+		t.Fatal("expected restore loading overlay after loadingOverlayRoomDelay on blank hydrating room")
 	}
 
 	// Once the delayed empty state appears, the restore spinner dismisses.
-	app.Advance(loadingOverlayDelay + floatingPillMotion().exitDur + 50*time.Millisecond)
+	app.Advance(indicatorDelay + floatingPillMotion().exitDur + 50*time.Millisecond)
 	if len(app.Query("id:chat-restore-loading")) != 0 {
 		t.Fatal("expected restore loading overlay to dismiss once empty state appears")
 	}
 
 	// Returning to the populated room while restoring (Opacity: 0 blank timeline)
-	// shows the spinner immediately if not yet restored, and hides once restored.
+	// shows the spinner after the room delay, and hides once restored.
 	a.chatView.mu.Lock()
 	a.chatView.restored = false
 	a.chatView.mu.Unlock()
 	a.chatView.restoredSig.Set(false)
 	a.selectRoom(rid)
 	app.Advance(0)
+	if len(app.Query("id:chat-restore-loading")) != 0 {
+		t.Fatal("restore loading overlay should not flash before loadingOverlayRoomDelay")
+	}
+	app.Advance(loadingOverlayRoomDelay + 10*time.Millisecond)
 	if !a.chatView.IsRestoredSig() && len(app.Query("id:chat-restore-loading")) == 0 {
-		t.Fatal("expected restore loading overlay immediately while timeline is hidden (not restored)")
+		t.Fatal("expected restore loading overlay while timeline is hidden (not restored)")
 	}
 	a.chatView.restoredSig.Set(true)
 	app.Advance(floatingPillMotion().exitDur + 20*time.Millisecond)
 	if len(app.Query("id:chat-restore-loading")) != 0 {
 		t.Fatal("expected restore loading overlay to dismiss once restored")
+	}
+}
+
+func TestRoomEnterLoadingOverlaySkipsFastRestore(t *testing.T) {
+	a, app, _, rid, _ := newJumpBackTestApp(t, 20, 600, 600, nil)
+
+	// A room that restores within a few frames never shows the card.
+	a.chatView.mu.Lock()
+	a.chatView.restored = false
+	a.chatView.mu.Unlock()
+	a.chatView.restoredSig.Set(false)
+	a.selectRoom(rid)
+	app.Advance(loadingOverlayRoomDelay / 2)
+	a.chatView.restoredSig.Set(true)
+	app.Advance(loadingOverlayRoomDelay + floatingPillMotion().enterDur)
+	if len(app.Query("id:chat-restore-loading")) != 0 {
+		t.Fatal("restore loading overlay should not show for a restore faster than loadingOverlayRoomDelay")
+	}
+}
+
+func TestLoadingDelayDurations(t *testing.T) {
+	if got := loadingDelayAction.duration(); got != 300*time.Millisecond {
+		t.Fatalf("action loading delay = %v, want 300ms", got)
+	}
+	if got := loadingDelayRoom.duration(); got != 100*time.Millisecond {
+		t.Fatalf("room loading delay = %v, want 100ms", got)
+	}
+	var zero loadingDelay
+	if zero != loadingDelayAction {
+		t.Fatal("zero loadingDelay must be the action delay")
 	}
 }
