@@ -60,17 +60,37 @@ func TestLightboxZoomsOutOfAndBackIntoThumbnail(t *testing.T) {
 	if f := app.Find("id:lightbox-zoom").WindowFrame(); !nearBounds(f, from, 1) {
 		t.Fatalf("stand-in starts at %+v, want the thumbnail's %+v", f, from)
 	}
-	var last core.Bounds
-	for range 14 {
-		app.Advance(16 * time.Millisecond)
-		if app.Exists("id:lightbox-zoom") {
-			last = app.Find("id:lightbox-zoom").WindowFrame()
+	to := app.Find("id:lightbox-picture").WindowFrame()
+	checkFrame := func() float32 {
+		t.Helper()
+		progress := app.Animated("id:zoom-panel").Opacity
+		if backdrop := app.Animated("id:zoom-backdrop").Opacity; backdrop != progress {
+			t.Fatalf("backdrop opacity %v, dialog opacity %v", backdrop, progress)
 		}
+		mix := func(a, b core.Points) core.Points { return a + (b-a)*core.Points(progress) }
+		want := core.Bounds{
+			Origin: core.Point{X: mix(from.Origin.X, to.Origin.X), Y: mix(from.Origin.Y, to.Origin.Y)},
+			Size:   core.Size{Width: mix(from.Size.Width, to.Size.Width), Height: mix(from.Size.Height, to.Size.Height)},
+		}
+		if got := app.Find("id:lightbox-zoom").WindowFrame(); !nearBounds(got, want, 1) {
+			t.Fatalf("at opacity %.3f picture = %+v, want %+v", progress, got, want)
+		}
+		return progress
 	}
-	if last.Size.Height <= 0 || last.Size.Width/last.Size.Height < 1.98 || last.Size.Width/last.Size.Height > 2.02 {
-		t.Fatalf("stand-in ends at %+v, want the picture's 2:1 frame on the stage", last)
+	if !nearBounds(to, containBounds(40, 20, to), 1) || to.Size.Width == 0 {
+		t.Fatalf("bad stage picture: %+v", to)
+	}
+	if progress := checkFrame(); progress != 0 {
+		t.Fatalf("dialog started before picture: %v", progress)
+	}
+	for range 16 {
+		app.Advance(16 * time.Millisecond)
+		checkFrame()
 	}
 	stepUntil(t, app, "the picture to land on the stage", func() bool { return !app.Exists("id:lightbox-zoom") })
+	if got := app.Find("id:lightbox-picture").WindowFrame(); !nearBounds(got, to, 1) {
+		t.Fatalf("landed at %+v, want %+v", got, to)
+	}
 	if a.lightbox.Get() != target {
 		t.Fatal("the viewer closed while the picture flew in")
 	}
@@ -79,6 +99,10 @@ func TestLightboxZoomsOutOfAndBackIntoThumbnail(t *testing.T) {
 	stepUntil(t, app, "the viewer to close", func() bool { return a.lightbox.Get() == nil })
 	if !app.Exists("id:lightbox-zoom") {
 		t.Fatal("closing did not fly the picture back into its thumbnail")
+	}
+	for range 12 {
+		app.Advance(16 * time.Millisecond)
+		checkFrame()
 	}
 	stepUntil(t, app, "the viewer to finish closing", func() bool { return a.lightbox.origin.Get() == nil })
 }

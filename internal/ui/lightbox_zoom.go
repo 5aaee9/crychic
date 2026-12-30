@@ -17,7 +17,7 @@ import (
 // the viewer, and hands over to the viewer's own picture once it lands.
 const (
 	lightboxZoomInDuration  = 280 * time.Millisecond
-	lightboxZoomOutDuration = popupZoomDuration
+	lightboxZoomOutDuration = motionPane
 	// lightboxZoomWaitFrames is how many frames the zoom waits for the
 	// stage and its picture before the viewer opens without it.
 	lightboxZoomWaitFrames = 8
@@ -82,6 +82,7 @@ type lightboxFlight struct {
 
 // lightboxZoom runs the viewer's zoom from and back into its thumbnail.
 type lightboxZoom struct {
+	popupZoom
 	viewer    *lightboxSession
 	stage     *core.Ref
 	pixels    func() (*image.RGBA, uint64)
@@ -101,7 +102,8 @@ type lightboxZoom struct {
 // can fly back on close.
 func (viewer *lightboxSession) newLightboxZoom(cx *core.Scope, stage *core.Ref, pixels func() (*image.RGBA, uint64), pad func() core.Points, canShrink func() bool) *lightboxZoom {
 	z := &lightboxZoom{
-		viewer: viewer, stage: stage, pixels: pixels, pad: pad, canShrink: canShrink,
+		popupZoom: popupZoom{progress: core.NewAnimatedValue(cx, 0), closing: core.NewSignal(cx, false)},
+		viewer:    viewer, stage: stage, pixels: pixels, pad: pad, canShrink: canShrink,
 		flight: core.NewSignal[*lightboxFlight](cx, nil),
 		hidden: core.NewSignal(cx, false),
 	}
@@ -109,17 +111,21 @@ func (viewer *lightboxSession) newLightboxZoom(cx *core.Scope, stage *core.Ref, 
 		o := viewer.origin.Get()
 		t := viewer.Get()
 		cx.Untrack(func() {
-			switch {
-			case t == nil:
+			if t == nil {
 				return
+			}
+			z.closing.Set(false)
+			switch {
 			case o == nil || o.target != t:
 				// The viewer opened or moved on to a picture without this origin.
+				z.progress.Set(1)
 				z.land()
 				return
 			case z.started == o:
 				return
 			}
 			z.started = o
+			z.progress.Set(0)
 			z.flight.Set(nil)
 			z.hidden.Set(true)
 			// The stage is laid out a frame after the viewer mounts, and the
@@ -129,12 +135,11 @@ func (viewer *lightboxSession) newLightboxZoom(cx *core.Scope, stage *core.Ref, 
 				cx.RequestAnimationFrame(func(time.Time) {
 					z.stage.Measure(func(_, stage core.Bounds, ok bool) {
 						if viewer.GetUntracked() != t || viewer.origin.GetUntracked() != o {
-							z.land()
 							return
 						}
 						if ok {
 							if f, planned := z.plan(o, stage, false); planned {
-								z.flight.Set(f)
+								z.enter(cx, f)
 								return
 							}
 						}
@@ -142,14 +147,58 @@ func (viewer *lightboxSession) newLightboxZoom(cx *core.Scope, stage *core.Ref, 
 							try(left - 1)
 							return
 						}
-						z.land()
+						z.enter(cx, nil)
 					})
 				})
 			}
 			try(lightboxZoomWaitFrames)
 		})
 	})
+	cx.Effect(func() {
+		if !z.closing.Get() {
+			return
+		}
+		z.animate(cx, true, func() { z.closing.Set(false) })
+	})
 	return z
+}
+
+func (z *lightboxZoom) shell() *popupZoom {
+	if z.viewer.origin.Get() == nil {
+		return nil
+	}
+	return &z.popupZoom
+}
+
+func lightboxTiming(out bool) (time.Duration, core.Curve) {
+	if out {
+		return lightboxZoomOutDuration, core.EaseOut
+	}
+	return lightboxZoomInDuration, core.Ease
+}
+
+func (z *lightboxZoom) animate(cx *core.Scope, out bool, done func()) {
+	end := 1.0
+	if out {
+		end = 0
+	}
+	if core.Untracked(cx, cx.Env().ReduceMotion) {
+		z.progress.Set(end)
+		done()
+		return
+	}
+	duration, curve := lightboxTiming(out)
+	cx.StartAnimation(core.Timing(z.progress, end, core.TimingConfig{Duration: duration, Easing: core.BezierEasing(curve)}), func(finished bool) {
+		if finished {
+			done()
+		}
+	})
+}
+
+func (z *lightboxZoom) enter(cx *core.Scope, f *lightboxFlight) {
+	z.flight.Set(f)
+	z.hidden.Set(f != nil)
+	z.animate(cx, false, z.land)
 }
 
 // plan works out a flight between o's thumbnail and the stage's picture,
@@ -186,35 +235,21 @@ func (z *lightboxZoom) land() {
 	z.hidden.Set(false)
 }
 
-// shrink flies the picture back into its thumbnail as the viewer closes,
-// reporting whether it does.
-func (z *lightboxZoom) shrink(cx *core.Scope) bool {
-	viewer := z.viewer
-	if core.Untracked(cx, cx.Env().ReduceMotion) || !z.canShrink() {
-		return false
+// The modal owns the exit, even if the thumbnail is no longer available.
+func (z *lightboxZoom) shrink(cx *core.Scope) {
+	o := z.viewer.origin.GetUntracked()
+	if o == nil || z.closing.GetUntracked() || core.Untracked(cx, cx.Env().ReduceMotion) {
+		return
 	}
-	if f := z.flight.GetUntracked(); f != nil {
-		// Closed mid flight: the stage's own picture fades with the viewer.
-		if !f.out {
-			z.land()
+	if z.flight.GetUntracked() == nil && z.canShrink() && o.target == z.viewer.GetUntracked() {
+		if stage, ok := z.stage.Bounds(); ok {
+			if f, ok := z.plan(o, stage, true); ok {
+				z.hidden.Set(true)
+				z.flight.Set(f)
+			}
 		}
-		return false
 	}
-	o := viewer.origin.GetUntracked()
-	if o == nil || o.target != viewer.GetUntracked() {
-		return false
-	}
-	stage, ok := z.stage.Bounds()
-	if !ok {
-		return false
-	}
-	f, ok := z.plan(o, stage, true)
-	if !ok {
-		return false
-	}
-	z.hidden.Set(true)
-	z.flight.Set(f)
-	return true
+	z.closing.Set(true)
 }
 
 // closed forgets the zoom once the viewer has finished closing.
@@ -262,43 +297,21 @@ func (z *lightboxZoom) flightView(cx *core.Scope, f *lightboxFlight) core.Node {
 	// thumbnail's radius is divided by the smaller scale to round it fully.
 	thumbRadius := f.radius / core.Points(math.Max(math.Min(sx, sy), 1e-3))
 
-	start, end := 0.0, 1.0
-	radiusFrom, radiusTo := thumbRadius, core.Points(0)
-	duration := lightboxZoomInDuration
-	if f.out {
-		start, end = 1, 0
-		radiusFrom, radiusTo = 0, thumbRadius
-		duration = lightboxZoomOutDuration
-	}
-	t := core.NewAnimatedValue(cx, start)
+	t := z.progress
 	lerp := func(from, to float64) core.AnimatedNode {
 		return core.Interpolate(t, core.Interpolation{Input: []float64{0, 1}, Output: []float64{from, to}})
 	}
 	outerX, outerY := lerp(sx, 1), lerp(sy, 1)
 	moveX, moveY := lerp(dx, 0), lerp(dy, 0)
 	even := lerp(k, 1)
-	radius := core.NewSignal(cx, radiusFrom)
 	moving := core.NewSignal(cx, false)
-
-	cx.RequestAnimationFrame(func(time.Time) {
-		moving.Set(true)
-		radius.Set(radiusTo)
-		cx.StartAnimation(core.Timing(t, end, core.TimingConfig{
-			Duration: duration,
-			Easing:   core.BezierEasing(snappyCurve),
-		}), func(bool) {
-			if !f.out && z.flight.GetUntracked() == f {
-				z.land()
-			}
-		})
-	})
-
+	cx.RequestAnimationFrame(func(time.Time) { moving.Set(true) })
 	return core.View{
 		TestID: "lightbox-zoom",
 		StyleFunc: func() core.Style {
 			st := lightboxFrameStyle(img)
 			st.Overflow = core.Hidden
-			st.CornerRadius = radius.Get()
+
 			st.Animated = &core.AnimatedStyle{
 				TranslateX: moveX,
 				TranslateY: moveY,
@@ -306,7 +319,14 @@ func (z *lightboxZoom) flightView(cx *core.Scope, f *lightboxFlight) core.Node {
 				ScaleY:     outerY,
 			}
 			if moving.Get() {
-				st.Transition = core.Transition{Duration: duration, Easing: snappyCurve, Properties: core.TransitionBorder}
+				out := z.closing.Get()
+				duration, curve := lightboxTiming(out)
+				if out {
+					st.CornerRadius = thumbRadius
+				}
+				st.Transition = core.Transition{Duration: duration, Easing: curve, Properties: core.TransitionBorder}
+			} else if !f.out {
+				st.CornerRadius = thumbRadius
 			}
 			return st
 		},

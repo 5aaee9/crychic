@@ -46,11 +46,7 @@ type adwPopupSpec struct {
 	Body             []core.Node
 	Footer           []core.Node
 	FooterVisible    func() bool
-	// Zoom reports, while the dialog is closed, that it opens out of a
-	// picture that grows into it: the dialog then only fades in and out,
-	// so the picture carries the motion. Only MobileFullScreen dialogs
-	// read it.
-	Zoom func() bool
+	Zoom             func() *popupZoom
 	// Layer lies over the dialog in the layer that holds it, as a picture
 	// growing into it does.
 	Layer []core.Node
@@ -58,9 +54,11 @@ type adwPopupSpec struct {
 	OnClosed func()
 }
 
-// popupZoomDuration is how long a dialog that a picture grows into takes to
-// fade in or out.
-const popupZoomDuration = motionPane
+// A shared picture transition owns both the opacity and the exit lifetime.
+type popupZoom struct {
+	progress *core.AnimatedValue
+	closing  *core.Signal[bool]
+}
 
 // Keep the dialog mounted through its exit. Only the open predicate is watched
 // while closed; the next mount samples the layout and owns its gesture state.
@@ -104,7 +102,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 					return popup.dialog(finish, spec.Zoom())
 				})
 			}
-			return popup.dialog(finish, false)
+			return popup.dialog(finish, nil)
 		},
 	}
 }
@@ -144,7 +142,7 @@ func (p *popupShell) cancel() {
 	p.back()
 }
 
-func (p *popupShell) dialog(finish func(), zoom bool) core.Node {
+func (p *popupShell) dialog(finish func(), zoom *popupZoom) core.Node {
 	spec := p.spec
 	label := spec.Label
 	labelFunc := spec.LabelFunc
@@ -187,8 +185,8 @@ func (p *popupShell) dialog(finish func(), zoom bool) core.Node {
 	switch {
 	case mobile:
 		p.popupMobileShell(&dialog, zoom)
-	case zoom:
-		p.popupZoomShell(&dialog)
+	case zoom != nil:
+		p.popupZoomShell(&dialog, zoom)
 		dialog.Children = []core.Node{core.Func(func(cx *core.Scope) core.Node { return p.content(cx, nil) })}
 	default:
 		p.popupDesktopShell(&dialog)
@@ -422,17 +420,25 @@ func (p *popupShell) transition(duration time.Duration) core.Transition {
 }
 
 // The thumbnail carries the movement. The dialog and its contents only fade.
-func (p *popupShell) popupZoomShell(dialog *base.Dialog) {
-	dialog.StartingStyle = core.Style{Opacity: core.Alpha(0)}
-	dialog.EndingStyle = dialog.StartingStyle
-	transition := p.transition(popupZoomDuration)
-	dialog.PopupStyle.Transition = transition
+func (p *popupShell) popupZoomShell(dialog *base.Dialog, zoom *popupZoom) {
+	// Route backdrop presses through cancel so Dialog doesn't unmount its
+	// layer until the shared animation reaches the thumbnail.
+	dialog.NoCloseOnBackdropPress = true
+	dialog.Open = func() bool { return p.spec.Open() || zoom.closing.Get() }
+	fade := &core.AnimatedStyle{Opacity: zoom.progress}
+	dialog.TestID = "zoom-panel"
+	dialog.BackdropTestID = "zoom-backdrop"
+	dialog.BackdropStyle.Transition = core.Transition{}
+	dialog.BackdropStyle.Animated = fade
+	dialog.PopupStyle.Animated = fade
+	transition := p.transition(motionPane)
+	transition.Properties &^= core.TransitionOpacity
 	dialog.PopupStyleFunc = func() core.Style { return p.frameStyle(transition, nil) }
 }
 
-func (p *popupShell) popupMobileShell(dialog *base.Dialog, zoom bool) {
-	if zoom {
-		p.popupZoomShell(dialog)
+func (p *popupShell) popupMobileShell(dialog *base.Dialog, zoom *popupZoom) {
+	if zoom != nil {
+		p.popupZoomShell(dialog, zoom)
 	} else {
 		dialog.StartingStyle = core.Style{Transform: core.Transform{TranslateX: p.slideWidth()}}
 		dialog.EndingStyle = dialog.StartingStyle
@@ -454,9 +460,11 @@ func (p *popupShell) popupMobileShell(dialog *base.Dialog, zoom bool) {
 			Bottom:     core.Pt(0),
 			Left:       core.Pt(0),
 			Background: dialog.BackdropStyle.Background,
+			Animated:   dialog.BackdropStyle.Animated,
 		},
 	}}
 	dialog.BackdropStyle.Background = core.Transparent
+	dialog.BackdropStyle.Animated = nil
 	finish := dialog.OnClose
 	dialog.Children = []core.Node{core.Func(func(cx *core.Scope) core.Node {
 		page := new(core.Ref)

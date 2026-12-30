@@ -885,7 +885,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 		SizeFunc:         lightboxSize,
 		FullScreen:       fullscreen.Get,
 		MobileFullScreen: true,
-		Zoom:             func() bool { return viewer.origin.Get() != nil },
+		Zoom:             zoom.shell,
 		Layer:            []core.Node{zoom.Layer()},
 		OnClosed: func() {
 			zoom.closed()
