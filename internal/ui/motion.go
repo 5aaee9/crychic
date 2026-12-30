@@ -172,6 +172,18 @@ func animateLayoutOnToggle[K comparable](cx *core.Scope, ref *core.Ref, active f
 	})
 }
 
+func retainOnExit(cx *core.Scope, hold time.Duration) {
+	timer := newScopeTimer(cx)
+	cx.OnExit(func(done func()) {
+		if hold <= 0 || cx.Env().ReduceMotion() {
+			done()
+			return
+		}
+		timer.After(hold, done)
+	})
+	cx.OnReturn(timer.Cancel)
+}
+
 // retainedPresence keeps the content beneath a separately animated surface
 // until that surface finishes closing or fading in.
 func retainedPresence(when func() bool, hold time.Duration, content func(*core.Scope) core.Node) core.Presence {
@@ -179,15 +191,7 @@ func retainedPresence(when func() bool, hold time.Duration, content func(*core.S
 		When:       when,
 		Reversible: true,
 		Then: func(cx *core.Scope) core.Node {
-			timer := newScopeTimer(cx)
-			cx.OnExit(func(done func()) {
-				if hold <= 0 || cx.Env().ReduceMotion() {
-					done()
-					return
-				}
-				timer.After(hold, done)
-			})
-			cx.OnReturn(timer.Cancel)
+			retainOnExit(cx, hold)
 			return content(cx)
 		},
 	}

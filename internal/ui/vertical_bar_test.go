@@ -225,7 +225,7 @@ func TestVerticalBarHoldsTheBackButtonOfPages(t *testing.T) {
 	settleMobileFullScreenDialog(t, app)
 	wantBarBack(t, app, "Back to rooms", foldedBack)
 	pressBarBack(t, app)
-	if a.activePane.Get() != paneRooms || app.Exists(barBack) {
+	if a.activePane.Get() != paneRooms || a.invitePreviewOpen() || app.Exists(barBack) {
 		t.Fatalf("back from the invite: pane = %v, button = %v", a.activePane.Get(), app.Exists(barBack))
 	}
 

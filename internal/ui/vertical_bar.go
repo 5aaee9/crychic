@@ -216,12 +216,7 @@ func (a *App) workspaceBarBack(cx *core.Scope) core.Node {
 			case workspaceThread:
 				a.closeThread()
 			case workspaceInvite:
-				if a.isSinglePane() {
-					// The page keeps its content while it slides out.
-					a.activePane.Set(paneRooms)
-				} else {
-					a.leaveChatOrInvite()
-				}
+				a.closeInvitePreview()
 			case workspaceChat:
 				if !a.leaveChat() {
 					// The room was left while the list was beside it.

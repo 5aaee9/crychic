@@ -308,19 +308,22 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 					},
 				},
 			},
-			core.Show{
-				When: inviteOpen,
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{
-							Position:  core.Absolute,
-							Left:      core.Pt(0),
-							Top:       core.Pt(0),
-							Right:     core.Pt(0),
-							Bottom:    core.Pt(0),
-							Direction: core.Column,
+			core.PresenceOf[id.RoomID]{
+				Key:        a.selectedInvite.Get,
+				Reversible: true,
+				Content: func(cx *core.Scope, rid id.RoomID) core.Node {
+					if rid == "" {
+						return nil
+					}
+					// A different destination must release the outgoing page even mid-slide.
+					return core.Show{
+						When: func() bool {
+							return cx.Present() || (a.isSinglePane() && a.activePane.Get() == paneRooms)
 						},
-						Children: []core.Node{a.invitePane(cx)},
+						Then: func(cx *core.Scope) core.Node {
+							retainOnExit(cx, navSlideDuration)
+							return a.invitePane(cx, rid)
+						},
 					}
 				},
 			},
@@ -776,25 +779,17 @@ func (a *App) buildInviteListPopup(cx *core.Scope, dismiss func()) adwPopupSpec 
 	}
 }
 
-func (a *App) invitePane(cx *core.Scope) core.Node {
+func (a *App) invitePane(cx *core.Scope, rid id.RoomID) core.Node {
 	a.registerBackHandler(cx, backPriorityInvite, a.inviteBackHandler())
 	busy := core.NewSignal(cx, inviteIdle)
 	errText := core.NewSignal(cx, "")
-	cx.Effect(func() {
-		_ = a.selectedInvite.Get()
-		cx.Untrack(func() {
-			busy.Set(inviteIdle)
-			errText.Set("")
-		})
-	})
 
 	invite := func() state.Invite {
-		return a.inviteByID(a.selectedInvite.Get())
+		return a.inviteByID(rid)
 	}
 
 	run := func(action inviteAction, do func(context.Context, id.RoomID) error) {
-		rid := a.selectedInvite.Get()
-		if busy.Get() != inviteIdle || rid == "" || do == nil {
+		if busy.Get() != inviteIdle || !cx.Present() || do == nil {
 			return
 		}
 		if runScopedOp(cx, scopedOpOptions{
@@ -803,9 +798,6 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 				return do(ctx, rid)
 			},
 			OnDone: func(err error) {
-				if a.selectedInvite.Get() != rid {
-					return
-				}
 				// A resolved invite leaves this page through mainPane. Joining
 				// stays busy until the joined room arrives from sync.
 				if err != nil || action != inviteAccepting {
@@ -823,8 +815,11 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 
 	return core.View{
 		Style: core.Style{
-			FlexGrow:   1,
-			MinWidth:   core.Pt(0),
+			Position:   core.Absolute,
+			Left:       core.Pt(0),
+			Top:        core.Pt(0),
+			Right:      core.Pt(0),
+			Bottom:     core.Pt(0),
 			Direction:  core.Column,
 			Background: theme.ColorView,
 		},
@@ -850,7 +845,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 						When: func() bool { return a.isSinglePane() && !a.verticalBar.holdsBack() },
 						Then: func(cx *core.Scope) core.Node {
 							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.InviteBackToRooms(cx) }, nil, func() {
-								a.activePane.Set(paneRooms)
+								a.closeInvitePreview()
 							})
 						},
 					},
@@ -973,7 +968,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 												Then: func(cx *core.Scope) core.Node {
 													return a.adwPillButton(cx, func() string { return locales.InviteDeclineAndIgnore(cx) }, adwButtonDestructive, func() {
 														if busy.Get() == inviteIdle {
-															a.openBlockInviter(a.selectedInvite.Get())
+															a.openBlockInviter(rid)
 														}
 													})
 												},

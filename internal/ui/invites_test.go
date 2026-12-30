@@ -587,6 +587,48 @@ func TestInviteWithoutInviterHidesBlockButton(t *testing.T) {
 	}
 }
 
+func TestInviteReopensDuringPaneExit(t *testing.T) {
+	const rid = id.RoomID("!invite:example.org")
+	st := loggedInStoreForI18nTest()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms["!room:example.org"] = &state.Room{ID: "!room:example.org", Name: "General"}
+		s.Invites[rid] = state.Invite{RoomID: rid, Name: "Book Club", Abbr: "B"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844), nsgotest.ManualFrames())
+	app.Advance(time.Second)
+	a.selectInvite(rid)
+	app.Advance(time.Second)
+	const title = "id:invite-title"
+	page := app.Find(title).ID
+	app.Press("label:Back to rooms")
+	app.Advance(navSlideDuration / 2)
+	if a.invitePreviewOpen() || a.canHandleBack(a.rootCx) || app.Find(title).ID != page {
+		t.Fatal("the closing invite should stay visible and release Back")
+	}
+	a.selectInvite(rid)
+	app.Advance(0)
+	if views := app.QueryMounted(title); len(views) != 1 || views[0].ID != page {
+		t.Fatal("reopening during exit should reuse the same invite page")
+	}
+	app.Advance(time.Second)
+	app.Back()
+	app.Advance(time.Second)
+	if len(app.QueryMounted(title)) != 0 {
+		t.Fatal("invite stayed mounted after the pane finished closing")
+	}
+
+	a.selectInvite(rid)
+	app.Advance(time.Second)
+	app.Back()
+	app.Advance(navSlideDuration / 2)
+	a.selectRoom("!room:example.org")
+	app.Advance(0)
+	if len(app.QueryMounted(title)) != 0 {
+		t.Fatal("outgoing invite covered the newly opened room")
+	}
+}
+
 func TestInviteCompactNavigation(t *testing.T) {
 	now := time.Now()
 	const invID = id.RoomID("!mobile:example.org")
@@ -610,5 +652,9 @@ func TestInviteCompactNavigation(t *testing.T) {
 	app.Advance(0)
 	if got := a.activePane.Get(); got != paneRooms {
 		t.Fatalf("activePane = %q, want rooms", got)
+	}
+	app.Settle()
+	if a.invitePreviewOpen() || a.canHandleBack(a.rootCx) {
+		t.Fatal("the dismissed invite still takes back on the room list")
 	}
 }

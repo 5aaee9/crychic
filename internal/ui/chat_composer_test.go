@@ -25,6 +25,19 @@ import (
 	"crychic/internal/state"
 )
 
+func TestThreadComposerEscapeClosesThreadPage(t *testing.T) {
+	a, app, _, rid, msgs := newJumpBackTestApp(t, 20, 500, 600, nil)
+	a.activePane.Set(paneChat)
+	a.openThread(rid, msgs[5].EventID)
+	app.Settle()
+	app.Focus(threadComposerEditorSel)
+	app.Key("escape")
+	app.Settle()
+	if a.threadPageOpen() || a.selectedRoom.Get() != rid {
+		t.Fatal("Escape should leave only the thread page")
+	}
+}
+
 func TestComposerStickerTabRendersPacks(t *testing.T) {
 	rid := id.RoomID("!stickers:example.org")
 	st := state.NewStore()

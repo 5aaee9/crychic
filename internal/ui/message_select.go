@@ -419,7 +419,6 @@ func (a *App) messageSelectionHeader(cx *core.Scope) core.Node {
 }
 
 func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
-	cx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways}, a.clearMessageSelection)
 	cx.OnKeyWith("mod+c", core.KeyOptions{When: core.KeyAlways}, func() {
 		a.copySelectedConversation(cx)
 	})

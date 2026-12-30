@@ -532,6 +532,23 @@ func TestSelectionDeleteProgressSurvivesOverflow(t *testing.T) {
 	}
 }
 
+func TestSelectionEscapeCancelsPendingLoadFirst(t *testing.T) {
+	a, app, _, _, msgs := newJumpBackTestApp(t, 20, 500, 600, nil)
+	a.activePane.Set(paneChat)
+	a.toggleMessageSelection(msgs[5].EventID)
+	app.Settle()
+	cancelled := false
+	a.registerPendingLoad(func() { cancelled = true })
+	app.Key("escape")
+	if !cancelled || !a.hasSelectedMessages() {
+		t.Fatal("Escape should cancel the load and keep selection")
+	}
+	app.Key("escape")
+	if a.hasSelectedMessages() {
+		t.Fatal("second Escape should clear selection")
+	}
+}
+
 func TestMessageSelectionIndicatorDoesNotShiftLayout(t *testing.T) {
 	t0 := time.Date(2026, 12, 9, 14, 30, 0, 0, time.UTC)
 	rid := id.RoomID("!selbar:example.org")

@@ -453,8 +453,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 			cs.replyTo.Set(nil)
 			return
 		}
-		if cs.isMain() {
-			a.handleBack(cx)
+		if cs.isMain() || a.threadPageOpen() {
+			core.TriggerBack(cx)
 		}
 	})
 	composerSide := func() core.Points {
