@@ -10,12 +10,12 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base"
-	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -421,20 +421,16 @@ func sentTextEmojis(text string, formatted bool, packs []state.CustomEmojiPack) 
 	return emojisInText(text)
 }
 
-func recordSentRichTextEmoji(svc *matrix.Service, roomID id.RoomID, doc *richeditor.Node, text string, formatted bool) {
-	if svc == nil {
+func recordSentDraftEmoji(svc *matrix.Service, roomID id.RoomID, draft mxrich.Draft, formatted bool) {
+	if svc == nil || draft.IsBlank() {
 		return
 	}
 	var packs []state.CustomEmojiPack
-	if formatted && strings.Contains(text, ":") {
+	if formatted && strings.Contains(draft.RawText(), ":") {
 		packs = svc.GetCustomEmojiPacks(context.Background(), roomID)
 	}
-	if doc != nil {
-		body := matrix.BuildRichTextContent(doc, formatted, packs, nil).Body
-		svc.RecordEmojiUse(emojisInText(body)...)
-		return
-	}
-	svc.RecordEmojiUse(sentTextEmojis(text, formatted, packs)...)
+	body := matrix.BuildDraftContent(draft, formatted, packs, nil).Body
+	svc.RecordEmojiUse(emojisInText(body)...)
 }
 
 // maxEmojiRunes bounds the longest emoji sequence (ZWJ with skin tones).

@@ -8,13 +8,13 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"crychic/internal/matrix/media"
 
-	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
@@ -23,6 +23,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -1285,7 +1286,7 @@ func TestFormatVideoDuration(t *testing.T) {
 
 type sendKeyCall struct {
 	room      id.RoomID
-	doc       *richeditor.Node
+	draft     mxrich.Draft
 	text      string
 	formatted bool
 	rel       matrix.Relation
@@ -1297,21 +1298,12 @@ type sendKeySpy struct {
 	calls chan sendKeyCall
 }
 
-func (s *sendKeySpy) SendText(_ context.Context, room id.RoomID, text string, rel matrix.Relation, formatted bool, _ []*event.BeeperLinkPreview) error {
-	s.calls <- sendKeyCall{room: room, text: text, formatted: formatted, rel: rel}
+func (s *sendKeySpy) SendText(_ context.Context, room id.RoomID, draft mxrich.Draft, rel matrix.Relation, formatted bool, _ []*event.BeeperLinkPreview) error {
+	s.calls <- sendKeyCall{room: room, draft: draft, text: strings.TrimSpace(draft.MarkdownText()), formatted: formatted, rel: rel}
 	return nil
 }
 
-func (s *sendKeySpy) SendRichText(_ context.Context, room id.RoomID, doc *richeditor.Node, text string, rel matrix.Relation, formatted bool, _ []*event.BeeperLinkPreview) error {
-	s.calls <- sendKeyCall{room: room, doc: doc, text: text, formatted: formatted, rel: rel}
-	return nil
-}
-
-func (s *sendKeySpy) SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error {
-	return nil
-}
-
-func (s *sendKeySpy) SendRichMedia(context.Context, id.RoomID, *media.UploadedMedia, *richeditor.Node, string, bool, matrix.Relation) error {
+func (s *sendKeySpy) SendMedia(context.Context, id.RoomID, *media.UploadedMedia, mxrich.Draft, bool, matrix.Relation) error {
 	return nil
 }
 

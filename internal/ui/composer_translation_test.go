@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 	"crychic/internal/translation"
 )
@@ -24,12 +25,12 @@ type draftComposerRecorder struct {
 	sent chan string
 }
 
-func (r *draftComposerRecorder) SendText(_ context.Context, _ id.RoomID, text string, _ matrix.Relation, _ bool, _ []*event.BeeperLinkPreview) error {
-	r.sent <- text
+func (r *draftComposerRecorder) SendText(_ context.Context, _ id.RoomID, draft mxrich.Draft, _ matrix.Relation, _ bool, _ []*event.BeeperLinkPreview) error {
+	r.sent <- draft.MarkdownText()
 	return nil
 }
 
-func (r *draftComposerRecorder) SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error {
+func (r *draftComposerRecorder) SendMedia(context.Context, id.RoomID, *media.UploadedMedia, mxrich.Draft, bool, matrix.Relation) error {
 	return nil
 }
 

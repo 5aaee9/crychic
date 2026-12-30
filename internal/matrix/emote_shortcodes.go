@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
 
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -451,6 +452,40 @@ func (x *EmoteIndex) AmbiguousTokensInDoc(doc *richeditor.Node) []EmoteChoice {
 	}
 	walk(doc)
 	return out
+}
+
+// AmbiguousTokensInDraft lists ambiguous :token: shortcodes in draft (walking
+// only plain text nodes outside code/links/customEmote atoms for rich ASTs, or
+// scanning Markdown outside backtick spans for raw Markdown drafts).
+func (x *EmoteIndex) AmbiguousTokensInDraft(draft mxrich.Draft) []EmoteChoice {
+	if draft.IsRich() {
+		return x.AmbiguousTokensInDoc(draft.Doc)
+	}
+	return x.AmbiguousTokens(draft.Markdown)
+}
+
+// ReplaceEmoteCandidateInDraft replaces every bare :token: in draft with cand:
+// in Rich Text ASTs it inserts a resolved customEmote atom (or Unicode text)
+// directly without Markdown round-tripping; in Markdown drafts it rewrites the
+// raw text.
+func (x *EmoteIndex) ReplaceEmoteCandidateInDraft(draft mxrich.Draft, token string, cand EmoteCandidate) mxrich.Draft {
+	if draft.IsRich() {
+		var emote *mxrich.EmoteInfo
+		if cand.Unicode == "" {
+			short := cand.Token
+			if short == "" {
+				short = cand.Emoji.Shortcode
+			}
+			emote = &mxrich.EmoteInfo{
+				Src:       cand.Emoji.URL,
+				Shortcode: short,
+				Alt:       cand.Emoji.Body,
+			}
+		}
+		updated, _ := mxrich.ReplaceEmoteInDoc(draft.Doc, token, emote, cand.Unicode)
+		return mxrich.RichDraft(updated)
+	}
+	return mxrich.MarkdownDraft(x.ReplaceEmoteCandidate(draft.Markdown, token, cand))
 }
 
 // ReplaceEmoteToken swaps every :token: in text, outside code, for

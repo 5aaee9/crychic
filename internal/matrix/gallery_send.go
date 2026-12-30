@@ -10,22 +10,21 @@ import (
 
 	"crychic/internal/matrix/media"
 
-	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/mxrich"
 )
 
 // Gallery is a single message. Item order is the order of selection, not
 // the order in which the uploads finished.
 type Gallery struct {
-	Items      []*media.UploadedMedia
-	Caption    string
-	CaptionDoc *richeditor.Node
-	Formatted  bool
-	Relation   Relation
-	Previews   []*event.BeeperLinkPreview
+	Items     []*media.UploadedMedia
+	Caption   mxrich.Draft
+	Formatted bool
+	Relation  Relation
+	Previews  []*event.BeeperLinkPreview
 }
 
 func (s *Service) SendGallery(ctx context.Context, roomID id.RoomID, gallery Gallery) error {
@@ -64,7 +63,7 @@ func (s *Service) galleryContent(ctx context.Context, roomID id.RoomID, gallery 
 		// would lose explicit is_animated:false and other per-item fields.
 		items = append(items, &event.Content{Parsed: &item, Raw: upload.Extra})
 	}
-	base, relatesTo, mentions := s.buildRichMessage(ctx, roomID, gallery.CaptionDoc, gallery.Caption, gallery.Relation, gallery.Formatted)
+	base, relatesTo, mentions := s.buildMessage(ctx, roomID, gallery.Caption, gallery.Relation, gallery.Formatted)
 	if base == nil {
 		base = &event.MessageEventContent{}
 		relatesTo, mentions = s.relatesTo(roomID, gallery.Relation)

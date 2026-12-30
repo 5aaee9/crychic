@@ -634,10 +634,10 @@ func TestComposerRichTextSendsASTWithoutBackslashEscapes(t *testing.T) {
 	app.Settle()
 	app.Key("enter")
 	call := spy.next(t)
-	if call.doc == nil {
-		t.Fatal("expected Rich Text composer to send live AST doc")
+	if !call.draft.IsRich() {
+		t.Fatal("expected Rich Text composer to send live AST draft")
 	}
-	msg := matrix.BuildRichTextContent(call.doc, call.formatted, nil, nil)
+	msg := matrix.BuildDraftContent(call.draft, call.formatted, nil, nil)
 	if msg.Format != "" || msg.FormattedBody != "" || msg.Body != literal {
 		t.Fatalf("rich AST send = %+v, want literal plain %q", msg, literal)
 	}
@@ -647,10 +647,10 @@ func TestComposerRichTextSendsASTWithoutBackslashEscapes(t *testing.T) {
 	app.Settle()
 	app.Key("ctrl+enter")
 	plainCall := spy.next(t)
-	if plainCall.doc == nil || plainCall.formatted {
-		t.Fatalf("expected unformatted rich AST send, got doc=%v formatted=%v", plainCall.doc != nil, plainCall.formatted)
+	if !plainCall.draft.IsRich() || plainCall.formatted {
+		t.Fatalf("expected unformatted rich AST send, got rich=%v formatted=%v", plainCall.draft.IsRich(), plainCall.formatted)
 	}
-	plainMsg := matrix.BuildRichTextContent(plainCall.doc, plainCall.formatted, nil, nil)
+	plainMsg := matrix.BuildDraftContent(plainCall.draft, plainCall.formatted, nil, nil)
 	if plainMsg.Format != "" || plainMsg.FormattedBody != "" || plainMsg.Body != literal {
 		t.Fatalf("plain rich AST send = %+v, want literal %q", plainMsg, literal)
 	}
@@ -660,10 +660,10 @@ func TestComposerRichTextSendsASTWithoutBackslashEscapes(t *testing.T) {
 	app.Settle()
 	app.Key("enter")
 	escCall := spy.next(t)
-	if escCall.doc == nil {
-		t.Fatal("expected AST doc for // escaped message")
+	if !escCall.draft.IsRich() {
+		t.Fatal("expected AST draft for // escaped message")
 	}
-	escMsg := matrix.BuildRichTextContent(escCall.doc, escCall.formatted, nil, nil)
+	escMsg := matrix.BuildDraftContent(escCall.draft, escCall.formatted, nil, nil)
 	if escMsg.Body != "/ bold" || escMsg.Format != event.FormatHTML || escMsg.FormattedBody != "/ <strong>bold</strong>" {
 		t.Fatalf("// escaped rich AST send = %+v", escMsg)
 	}
@@ -684,10 +684,10 @@ func TestComposerRichTextSendsASTWithoutBackslashEscapes(t *testing.T) {
 	app.Settle()
 	app.Key("enter")
 	mdCall := spy.next(t)
-	if mdCall.doc != nil {
-		t.Fatal("expected Markdown mode to send raw Markdown text (doc == nil)")
+	if mdCall.draft.IsRich() {
+		t.Fatal("expected Markdown mode to send raw Markdown draft")
 	}
-	mdMsg := matrix.BuildTextContentFull(mdCall.text, mdCall.formatted, nil, nil)
+	mdMsg := matrix.BuildDraftContent(mdCall.draft, mdCall.formatted, nil, nil)
 	if mdMsg.Format != event.FormatHTML || mdMsg.FormattedBody != "<strong>bold</strong> and *literal*" || mdMsg.Body != "bold and *literal*" {
 		t.Fatalf("markdown mode send = %+v", mdMsg)
 	}

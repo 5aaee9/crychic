@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base"
-	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -69,37 +68,18 @@ func matrixEncodeOptions(formatted bool, packs []state.CustomEmojiPack, members 
 	}
 }
 
-// BuildRichTextContent encodes a Rich Text editor AST directly into a Matrix
-// m.text message payload without a Markdown round-trip. When formatted is
-// false, PlainOnly emits literal text with no HTML or mentions.
-func BuildRichTextContent(doc *richeditor.Node, formatted bool, packs []state.CustomEmojiPack, members []state.Member) *event.MessageEventContent {
-	return mxrich.EncodeMatrix(doc, matrixEncodeOptions(formatted, packs, members))
+// BuildDraftContent encodes draft (either a live Rich Text AST or raw Markdown
+// source text) into a Matrix m.text message payload, expanding MSC2545
+// :shortcode: custom emojis, standard Unicode emoji shortcodes, and
+// @user:server / #room:server mentions unless formatted is false.
+func BuildDraftContent(draft mxrich.Draft, formatted bool, packs []state.CustomEmojiPack, members []state.Member) *event.MessageEventContent {
+	return draft.EncodeMatrix(matrixEncodeOptions(formatted, packs, members))
 }
 
-// BuildTextContentFull constructs a Matrix m.text message payload, parsing
-// Markdown into a rich document and encoding it via mxrich.EncodeMatrix
-// (expanding MSC2545 :shortcode: custom emojis, standard Unicode emoji
-// shortcodes, and @user:server / #room:server mentions unless formatted is
-// false).
+// BuildTextContentFull constructs a Matrix m.text message payload from raw
+// Markdown or plain text.
 func BuildTextContentFull(text string, formatted bool, packs []state.CustomEmojiPack, members []state.Member) *event.MessageEventContent {
-	if !formatted {
-		return &event.MessageEventContent{
-			MsgType: event.MsgText,
-			Body:    text,
-		}
-	}
-	encOpts := matrixEncodeOptions(true, packs, members)
-	doc, err := mxrich.DecodeMarkdownWithOptions(mxrich.MessageSchema(), text, mxrich.DecodeOptions{
-		ResolveUserDisplayName: encOpts.ResolveUserDisplayName,
-		ResolveEmote:           encOpts.ResolveEmote,
-	})
-	if err != nil || doc == nil {
-		return &event.MessageEventContent{
-			MsgType: event.MsgText,
-			Body:    text,
-		}
-	}
-	return mxrich.EncodeMatrix(doc, encOpts)
+	return BuildDraftContent(mxrich.MarkdownDraft(text), formatted, packs, members)
 }
 
 type rawImagePack struct {

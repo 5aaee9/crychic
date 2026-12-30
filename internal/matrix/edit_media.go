@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -22,7 +21,7 @@ import (
 	"crychic/internal/state"
 )
 
-// EditMediaCaption replaces targetEventID's media caption. An empty caption
+// EditMediaCaption replaces targetEventID's media caption. A blank caption
 // removes it. Other fields stay as the original event sent them, recovering a
 // legacy media filename from body when it has none; only body, filename,
 // format, formatted_body, mentions and bundled link previews change.
@@ -30,41 +29,11 @@ func (s *Service) EditMediaCaption(
 	ctx context.Context,
 	roomID id.RoomID,
 	targetEventID id.EventID,
-	caption string,
+	caption mxrich.Draft,
 	formatted bool,
 	previews []*event.BeeperLinkPreview,
 ) error {
-	return s.editMediaCaption(ctx, roomID, targetEventID, nil, caption, formatted, previews)
-}
-
-// EditRichMediaCaption replaces targetEventID's media caption from a live rich
-// editor AST (falling back to caption when doc is nil).
-func (s *Service) EditRichMediaCaption(
-	ctx context.Context,
-	roomID id.RoomID,
-	targetEventID id.EventID,
-	doc *richeditor.Node,
-	caption string,
-	formatted bool,
-	previews []*event.BeeperLinkPreview,
-) error {
-	return s.editMediaCaption(ctx, roomID, targetEventID, doc, caption, formatted, previews)
-}
-
-func (s *Service) editMediaCaption(
-	ctx context.Context,
-	roomID id.RoomID,
-	targetEventID id.EventID,
-	doc *richeditor.Node,
-	caption string,
-	formatted bool,
-	previews []*event.BeeperLinkPreview,
-) error {
-	caption = strings.TrimSpace(caption)
-	if doc != nil && mxrich.IsBlankDoc(doc) {
-		doc = nil
-		caption = ""
-	}
+	caption = caption.Trimmed()
 	if roomID == "" || targetEventID == "" {
 		return nil
 	}
@@ -84,7 +53,7 @@ func (s *Service) editMediaCaption(
 	if rawEventType(ev) != event.EventMessage.Type {
 		return errors.New("message is not a media message")
 	}
-	replacement, edit, err := s.buildMediaCaptionEdit(ctx, roomID, targetEventID, ev, doc, caption, formatted, previews)
+	replacement, edit, err := s.buildMediaCaptionEdit(ctx, roomID, targetEventID, ev, caption, formatted, previews)
 	if err != nil {
 		return err
 	}
@@ -142,8 +111,7 @@ func (s *Service) buildMediaCaptionEdit(
 	roomID id.RoomID,
 	targetEventID id.EventID,
 	ev *database.Event,
-	doc *richeditor.Node,
-	caption string,
+	caption mxrich.Draft,
 	formatted bool,
 	previews []*event.BeeperLinkPreview,
 ) (map[string]json.RawMessage, editContent, error) {
@@ -185,8 +153,8 @@ func (s *Service) buildMediaCaptionEdit(
 		base["filename"] = filenameRaw
 	}
 
-	effectiveBody := caption
-	if doc == nil && caption == "" {
+	var effectiveBody string
+	if caption.IsBlank() {
 		if state.IsGalleryType(msgType) {
 			effectiveBody = ""
 		} else {
@@ -196,12 +164,7 @@ func (s *Service) buildMediaCaptionEdit(
 		delete(base, "formatted_body")
 		base["m.mentions"] = json.RawMessage(`{}`)
 	} else {
-		var text *event.MessageEventContent
-		if doc != nil {
-			text = s.renderRichContent(ctx, roomID, doc, formatted)
-		} else {
-			text = s.renderTextContent(ctx, roomID, caption, formatted)
-		}
+		text := s.renderDraftContent(ctx, roomID, caption, formatted)
 		effectiveBody = text.Body
 		delete(base, "format")
 		delete(base, "formatted_body")

@@ -24,6 +24,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 	"crychic/internal/transcription"
 	"crychic/internal/voicemsg"
@@ -33,7 +34,7 @@ import (
 type voiceSender interface {
 	CreateVoiceFile() (*os.File, error)
 	UploadVoice(context.Context, id.RoomID, string, voicemsg.Result, func(media.UploadProgress)) (*media.UploadedMedia, error)
-	SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error
+	SendMedia(context.Context, id.RoomID, *media.UploadedMedia, mxrich.Draft, bool, matrix.Relation) error
 }
 
 // voicePhase is where a composer's voice recording is.
@@ -835,7 +836,7 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 			}
 		}
 		if err == nil {
-			err = sender.SendMedia(ctx, room, uploaded, caption, false, rel)
+			err = sender.SendMedia(ctx, room, uploaded, mxrich.MarkdownDraft(caption), false, rel)
 		}
 		tooShort := errors.Is(err, errVoiceTooShort)
 		if err != nil && !tooShort && ctx.Err() == nil {

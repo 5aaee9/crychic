@@ -11,7 +11,6 @@ import (
 	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
 
-	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -24,15 +23,10 @@ import (
 )
 
 type composerSender interface {
-	SendText(context.Context, id.RoomID, string, matrix.Relation, bool, []*event.BeeperLinkPreview) error
-	SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error
+	SendText(context.Context, id.RoomID, mxrich.Draft, matrix.Relation, bool, []*event.BeeperLinkPreview) error
+	SendMedia(context.Context, id.RoomID, *media.UploadedMedia, mxrich.Draft, bool, matrix.Relation) error
 	SendGallery(context.Context, id.RoomID, matrix.Gallery) error
 	SendSticker(context.Context, id.RoomID, state.CustomEmoji, *matrix.ImageSourcePackRef, matrix.Relation) error
-}
-
-type richComposerSender interface {
-	SendRichText(context.Context, id.RoomID, *richeditor.Node, string, matrix.Relation, bool, []*event.BeeperLinkPreview) error
-	SendRichMedia(context.Context, id.RoomID, *media.UploadedMedia, *richeditor.Node, string, bool, matrix.Relation) error
 }
 
 // composerSender returns what composers send through; nil while signed out.
@@ -69,16 +63,19 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	rid := target.Room
 	rawText := cs.text.Get()
 	text := strings.TrimSpace(rawText)
-	doc := cs.editor.RichDocFor(rawText)
+	draft := mxrich.MarkdownDraft(text)
+	if doc := cs.editor.RichDocFor(rawText); doc != nil {
+		draft = mxrich.RichDraft(doc)
+	}
 	mode := a.galleryMode(target)
 	if rid == "" || !a.canComposeIn(rid) || mode == gallerySending {
 		return
 	}
-	if a.stopAtEmoteChoice(cs, rid, doc, text, formatted, onSent) {
+	if a.stopAtEmoteChoice(cs, rid, draft, text, formatted, onSent) {
 		return
 	}
 	if edit := cs.editing.Get(); edit != nil {
-		if a.matrix == nil || (!edit.IsMediaCaption && text == "") {
+		if a.matrix == nil || (!edit.IsMediaCaption && draft.IsBlank()) {
 			return
 		}
 		isMediaCaption := edit.IsMediaCaption
@@ -99,9 +96,9 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		go func() {
 			var err error
 			if isMediaCaption {
-				err = svc.EditRichMediaCaption(context.Background(), editRoom, targetID, doc, text, formatted, previews)
+				err = svc.EditMediaCaption(context.Background(), editRoom, targetID, draft, formatted, previews)
 			} else {
-				err = svc.EditRichMessage(context.Background(), editRoom, targetID, doc, text, formatted, previews)
+				err = svc.EditMessage(context.Background(), editRoom, targetID, draft, formatted, previews)
 			}
 			a.postToRoot(func(rootCx *core.Scope) {
 				end()
@@ -128,7 +125,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		a.showToast(locales.ChatUploadWait(cx))
 		return
 	}
-	if text == "" && total == 0 {
+	if draft.IsBlank() && total == 0 {
 		return
 	}
 	rel := cs.relation(cs.replyTo.Get())
@@ -139,7 +136,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	}
 	if mode == gallerySelected && total >= 2 {
 		gallery := matrix.Gallery{
-			Items: uploads, Caption: text, CaptionDoc: doc, Formatted: formatted,
+			Items: uploads, Caption: draft, Formatted: formatted,
 			Relation: rel, Previews: cs.linkPreviews(rawText),
 		}
 		a.sendComposerGallery(cx, cs, target, sender, gallery, onSent)
@@ -159,50 +156,35 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	cs.clearDraftTranslation()
 	cs.text.Set("")
 	cs.replyTo.Set(nil)
-	a.recordComposerSend(rid, text, len(uploads), formatted)
+	a.recordComposerSend(rid, !draft.IsBlank(), len(uploads), formatted)
 	svc := a.matrix
 	onSent(rid)
-	sendText := func(ctx context.Context, r matrix.Relation) error {
-		if rs, ok := sender.(richComposerSender); ok {
-			return rs.SendRichText(ctx, rid, doc, text, r, formatted, previews)
-		}
-		return sender.SendText(ctx, rid, text, r, formatted, previews)
-	}
-	sendMedia := func(ctx context.Context, u *media.UploadedMedia, captionDoc *richeditor.Node, caption string, r matrix.Relation) error {
-		if rs, ok := sender.(richComposerSender); ok {
-			return rs.SendRichMedia(ctx, rid, u, captionDoc, caption, formatted, r)
-		}
-		return sender.SendMedia(ctx, rid, u, caption, formatted, r)
-	}
 	go func() {
 		ctx := context.Background()
 		switch len(uploads) {
 		case 0:
 			if strings.HasPrefix(text, "//") {
-				text = text[1:]
-				if doc != nil {
-					doc = mxrich.StripSlashEscape(doc)
-				}
+				draft = draft.StripSlashEscape()
 			} else if cmd != nil {
 				a.runPreparedCommand(cx, rid, cmd)
 				return
 			}
-			if err := sendText(ctx, rel); err != nil {
+			if err := sender.SendText(ctx, rid, draft, rel, formatted, previews); err != nil {
 				errCopy := err
 				cx.Post(func() {
 					a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
 				})
 			} else {
-				recordSentRichTextEmoji(svc, rid, doc, text, formatted)
+				recordSentDraftEmoji(svc, rid, draft, formatted)
 			}
 		case 1:
-			if err := sendMedia(ctx, uploads[0], doc, text, rel); err != nil {
+			if err := sender.SendMedia(ctx, rid, uploads[0], draft, formatted, rel); err != nil {
 				errCopy := err
 				cx.Post(func() {
 					a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
 				})
 			} else {
-				recordSentRichTextEmoji(svc, rid, doc, text, formatted)
+				recordSentDraftEmoji(svc, rid, draft, formatted)
 			}
 		default:
 			for i, u := range uploads {
@@ -210,7 +192,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				if i == 0 {
 					r = rel
 				}
-				if err := sendMedia(ctx, u, nil, "", r); err != nil {
+				if err := sender.SendMedia(ctx, rid, u, mxrich.Draft{}, formatted, r); err != nil {
 					errCopy := err
 					cx.Post(func() {
 						a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
@@ -218,14 +200,14 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 					return
 				}
 			}
-			if text != "" {
-				if err := sendText(ctx, matrix.Relation{Thread: target.Thread}); err != nil {
+			if !draft.IsBlank() {
+				if err := sender.SendText(ctx, rid, draft, matrix.Relation{Thread: target.Thread}, formatted, previews); err != nil {
 					errCopy := err
 					cx.Post(func() {
 						a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
 					})
 				} else {
-					recordSentRichTextEmoji(svc, rid, doc, text, formatted)
+					recordSentDraftEmoji(svc, rid, draft, formatted)
 				}
 			}
 		}
@@ -272,9 +254,9 @@ func (a *App) applyCommandResult(cx *core.Scope, rid id.RoomID, res matrix.Comma
 	}
 }
 
-func (a *App) recordComposerSend(rid id.RoomID, text string, count int, formatted bool) {
+func (a *App) recordComposerSend(rid id.RoomID, hasText bool, count int, formatted bool) {
 	a.prof.Record(uiprof.ActorUser, "user.send_message", string(rid), map[string]any{
-		"has_text":     text != "",
+		"has_text":     hasText,
 		"upload_count": count,
 		"formatted":    formatted,
 	})
@@ -283,18 +265,12 @@ func (a *App) recordComposerSend(rid id.RoomID, text string, count int, formatte
 // stopAtEmoteChoice holds a formatted draft back when one of its :shortcode:
 // tokens names images from several packs, and asks which one to send:
 // Matrix 1.19 asks clients not to pick one on their own.
-func (a *App) stopAtEmoteChoice(cs *composerState, rid id.RoomID, doc *richeditor.Node, text string, formatted bool, onSent func(id.RoomID)) bool {
-	if !formatted || !strings.Contains(text, ":") || !draftRendersEmotes(text) {
+func (a *App) stopAtEmoteChoice(cs *composerState, rid id.RoomID, draft mxrich.Draft, text string, formatted bool, onSent func(id.RoomID)) bool {
+	if !formatted || !strings.Contains(draft.RawText(), ":") || !draftRendersEmotes(text) {
 		cs.emoteChoice.Set(nil)
 		return false
 	}
-	idx := matrix.NewEmoteIndex(a.customEmojiPacks(rid))
-	var choices []matrix.EmoteChoice
-	if doc != nil {
-		choices = idx.AmbiguousTokensInDoc(doc)
-	} else {
-		choices = idx.AmbiguousTokens(text)
-	}
+	choices := matrix.NewEmoteIndex(a.customEmojiPacks(rid)).AmbiguousTokensInDraft(draft)
 	if len(choices) == 0 {
 		cs.emoteChoice.Set(nil)
 		return false

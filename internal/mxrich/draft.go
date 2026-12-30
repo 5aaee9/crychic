@@ -1,0 +1,239 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package mxrich
+
+import (
+	"strings"
+
+	"github.com/nsgo-dev/nsgo/base/richeditor"
+	"maunium.net/go/mautrix/event"
+)
+
+// Draft is an immutable authored message, caption, topic, or bio: either a
+// live Rich Text AST (Doc != nil) or raw Markdown source text (Markdown).
+type Draft struct {
+	Doc      *richeditor.Node
+	Markdown string
+}
+
+// RichDraft wraps an immutable Rich Text document AST.
+func RichDraft(doc *richeditor.Node) Draft {
+	return Draft{Doc: doc}
+}
+
+// MarkdownDraft wraps raw Markdown (or plain) source text.
+func MarkdownDraft(md string) Draft {
+	return Draft{Markdown: md}
+}
+
+// IsRich reports whether d holds a live Rich Text AST.
+func (d Draft) IsRich() bool {
+	return d.Doc != nil
+}
+
+// IsBlank reports whether d contains no visible text or leaf nodes.
+func (d Draft) IsBlank() bool {
+	if d.Doc != nil {
+		return IsBlankDoc(d.Doc)
+	}
+	return strings.TrimSpace(d.Markdown) == ""
+}
+
+// RawText returns d's unescaped text content without Markdown formatting
+// markers, suitable for slash-command detection and token presence checks.
+func (d Draft) RawText() string {
+	if d.Doc != nil {
+		return EncodePlainText(d.Doc)
+	}
+	return d.Markdown
+}
+
+// PlainText returns clean human-readable plain text with no Markdown escapes.
+func (d Draft) PlainText() string {
+	if d.Doc != nil {
+		return EncodeMatrix(d.Doc, EncodeOptions{PlainOnly: true}).Body
+	}
+	return d.Markdown
+}
+
+// MarkdownText returns d as Matrix-flavored Markdown, serializing Doc lazily
+// only when needed (mode switching, clipboard copy, or persistence).
+func (d Draft) MarkdownText() string {
+	if d.Doc != nil {
+		return EncodeMarkdown(d.Doc)
+	}
+	return d.Markdown
+}
+
+// Trimmed returns a Draft with leading/trailing whitespace trimmed when
+// backed by raw Markdown; rich AST drafts already trim empty edge blocks on
+// encode.
+func (d Draft) Trimmed() Draft {
+	if d.Doc != nil {
+		return d
+	}
+	return Draft{Markdown: strings.TrimSpace(d.Markdown)}
+}
+
+// Equal reports whether d and other represent the same content.
+func (d Draft) Equal(other Draft) bool {
+	if d.Doc != nil && other.Doc != nil {
+		if d.Doc == other.Doc {
+			return true
+		}
+		return d.Doc.Eq(other.Doc)
+	}
+	if d.Doc == nil && other.Doc == nil {
+		return d.Markdown == other.Markdown
+	}
+	return strings.TrimSpace(d.MarkdownText()) == strings.TrimSpace(other.MarkdownText())
+}
+
+// StripSlashEscape removes one leading '/' from a "//"-escaped draft while
+// preserving all Rich Text formatting marks and nodes.
+func (d Draft) StripSlashEscape() Draft {
+	if d.Doc != nil {
+		return Draft{Doc: StripSlashEscape(d.Doc)}
+	}
+	trimmed := strings.TrimLeft(d.Markdown, " \t")
+	if !strings.HasPrefix(trimmed, "//") {
+		return d
+	}
+	wsLen := len(d.Markdown) - len(trimmed)
+	return Draft{Markdown: d.Markdown[:wsLen] + trimmed[1:]}
+}
+
+// EncodeMatrix encodes d into a Matrix m.text message payload. Rich AST drafts
+// encode directly without any Markdown round-trip; Markdown drafts decode via
+// DecodeMarkdownWithOptions first (unless opts.PlainOnly is set).
+func (d Draft) EncodeMatrix(opts EncodeOptions) *event.MessageEventContent {
+	if d.Doc != nil {
+		return EncodeMatrix(d.Doc, opts)
+	}
+	if opts.PlainOnly {
+		return &event.MessageEventContent{
+			MsgType: event.MsgText,
+			Body:    d.Markdown,
+		}
+	}
+	doc, err := DecodeMarkdownWithOptions(MessageSchema(), d.Markdown, DecodeOptions{
+		ResolveUserDisplayName: opts.ResolveUserDisplayName,
+		ResolveEmote:           opts.ResolveEmote,
+	})
+	if err != nil || doc == nil {
+		return &event.MessageEventContent{
+			MsgType: event.MsgText,
+			Body:    d.Markdown,
+		}
+	}
+	return EncodeMatrix(doc, opts)
+}
+
+// ReplaceEmoteInDoc replaces every bare :token: occurrence in doc's plain text
+// nodes (outside code blocks, code marks, links, and resolved customEmote
+// atoms) with either a resolved customEmote atom (when emote.Src is valid) or
+// literal replacement text (e.g. a Unicode emoji). Returns doc unchanged when
+// no matching token was found.
+func ReplaceEmoteInDoc(doc *richeditor.Node, token string, emote *EmoteInfo, unicode string) (*richeditor.Node, bool) {
+	if doc == nil || token == "" || doc.Type == nil || doc.Type.Schema == nil {
+		return doc, false
+	}
+	s := doc.Type.Schema
+	emoteType := s.Nodes[NodeCustomEmote]
+	if emote != nil && (emoteType == nil || !IsValidMXC(string(emote.Src))) {
+		return doc, false
+	}
+	if emote == nil && unicode == "" {
+		return doc, false
+	}
+	needle := ":" + token + ":"
+	changed := false
+
+	var rewriteBlock func(n *richeditor.Node) *richeditor.Node
+	rewriteBlock = func(n *richeditor.Node) *richeditor.Node {
+		if n == nil || (n.Type != nil && n.Type.Spec.Code) || n.ChildCount() == 0 {
+			return n
+		}
+		var kids []*richeditor.Node
+		nodeChanged := false
+		for i := range n.ChildCount() {
+			c := n.Child(i)
+			if c.IsText() {
+				if findMark(c.Marks, "code") != nil || findMark(c.Marks, "link") != nil || !strings.Contains(c.Text, needle) {
+					kids = append(kids, c)
+					continue
+				}
+				parts := splitReplacingEmoteToken(s, c, token, emote, unicode)
+				if parts != nil {
+					kids = append(kids, parts...)
+					nodeChanged = true
+					continue
+				}
+				kids = append(kids, c)
+				continue
+			}
+			rc := rewriteBlock(c)
+			if rc != c {
+				nodeChanged = true
+			}
+			kids = append(kids, rc)
+		}
+		if !nodeChanged {
+			return n
+		}
+		changed = true
+		if rebuilt := n.Type.Create(n.Attrs, richeditor.FragmentFrom(kids...), n.Marks); rebuilt != nil {
+			return rebuilt
+		}
+		return n
+	}
+
+	out := rewriteBlock(doc)
+	return out, changed
+}
+
+func splitReplacingEmoteToken(s *richeditor.Schema, textNode *richeditor.Node, token string, emote *EmoteInfo, unicode string) []*richeditor.Node {
+	txt := textNode.Text
+	var out []*richeditor.Node
+	pos := 0
+	matched := false
+	for i := 0; i < len(txt); {
+		if txt[i] == ':' {
+			if end := shortcodeEnd(txt, i); end > 0 && txt[i+1:end] == token {
+				if i > pos {
+					out = append(out, s.Text(txt[pos:i], textNode.Marks...))
+				}
+				if emote != nil {
+					sc := strings.Trim(strings.TrimSpace(emote.Shortcode), ":")
+					if sc == "" {
+						sc = token
+					}
+					alt := strings.TrimSpace(emote.Alt)
+					if alt == "" {
+						alt = sc
+					}
+					out = append(out, s.Nodes[NodeCustomEmote].Create(richeditor.Attrs{
+						"src":       string(emote.Src),
+						"shortcode": sc,
+						"alt":       alt,
+					}, nil, textNode.Marks))
+				} else {
+					out = append(out, s.Text(unicode, textNode.Marks...))
+				}
+				matched = true
+				i = end + 1
+				pos = i
+				continue
+			}
+		}
+		i++
+	}
+	if !matched {
+		return nil
+	}
+	if pos < len(txt) {
+		out = append(out, s.Text(txt[pos:], textNode.Marks...))
+	}
+	return out
+}

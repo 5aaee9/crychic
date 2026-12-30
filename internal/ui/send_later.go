@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
-	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -20,6 +19,7 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 
 	"crychic/internal/theme"
@@ -32,14 +32,14 @@ type sendLaterRequest struct {
 	room id.RoomID
 }
 
-func (a *App) scheduleRichText(ctx context.Context, svc *matrix.Service, roomID id.RoomID, doc *richeditor.Node, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error {
+func (a *App) scheduleText(ctx context.Context, svc *matrix.Service, roomID id.RoomID, draft mxrich.Draft, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error {
 	if a.scheduleTextFn != nil {
-		return a.scheduleTextFn(ctx, roomID, text, rel, previews, at)
+		return a.scheduleTextFn(ctx, roomID, strings.TrimSpace(draft.MarkdownText()), rel, previews, at)
 	}
 	if svc == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	return svc.ScheduleRichText(ctx, roomID, doc, text, rel, true, previews, at)
+	return svc.ScheduleText(ctx, roomID, draft, rel, true, previews, at)
 }
 
 // canSendLater reports whether cs's draft can be sent later: the homeserver
@@ -279,17 +279,20 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 				cs := req.cs
 				rawText := cs.text.Get()
 				text := strings.TrimSpace(rawText)
-				if text == "" {
+				draft := mxrich.MarkdownDraft(text)
+				if doc := cs.editor.RichDocFor(rawText); doc != nil {
+					draft = mxrich.RichDraft(doc)
+				}
+				if draft.IsBlank() {
 					ctl.Dismiss()
 					return nil, nil
 				}
-				doc := cs.editor.RichDocFor(rawText)
 				reply := cs.replyTo.Get()
 				rel := cs.relation(reply)
 				previews := cs.linkPreviews(rawText)
 				svc := a.matrix
 				return func(ctx context.Context) error {
-						return a.scheduleRichText(ctx, svc, req.room, doc, text, rel, previews, at)
+						return a.scheduleText(ctx, svc, req.room, draft, rel, previews, at)
 					}, func() {
 						if svc != a.matrix {
 							return
@@ -303,7 +306,7 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 								cs.replyTo.Set(nil)
 							}
 						}
-						recordSentRichTextEmoji(svc, req.room, doc, text, true)
+						recordSentDraftEmoji(svc, req.room, draft, true)
 					}
 			},
 			OnError: func(err error) bool {

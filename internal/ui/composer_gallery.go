@@ -66,8 +66,8 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 			}
 			a.galleryModes.Set(key, galleryOff)
 			a.consumeAccountUploads(key, gallery.Items)
-			a.recordComposerSend(target.Room, gallery.Caption, len(gallery.Items), gallery.Formatted)
-			recordSentRichTextEmoji(svc, target.Room, gallery.CaptionDoc, gallery.Caption, gallery.Formatted)
+			a.recordComposerSend(target.Room, !gallery.Caption.IsBlank(), len(gallery.Items), gallery.Formatted)
+			recordSentDraftEmoji(svc, target.Room, gallery.Caption, gallery.Formatted)
 			if workspace != a.accountWorkspace || a.composerTargetOf(cs) != target {
 				if a.composerDrafts.GetUntracked(key) == draft {
 					a.composerDrafts.Set(key, "")

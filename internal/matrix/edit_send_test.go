@@ -13,6 +13,7 @@ import (
 
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -70,7 +71,7 @@ func TestEditMessageWaitsForServer(t *testing.T) {
 
 			errCh := make(chan error, 1)
 			go func() {
-				errCh <- svc.EditMessage(context.Background(), roomID, "$orig", "Edited", false, nil)
+				errCh <- svc.EditMessage(context.Background(), roomID, "$orig", mxrich.MarkdownDraft("Edited"), false, nil)
 			}()
 			select {
 			case <-started:

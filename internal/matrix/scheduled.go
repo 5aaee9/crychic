@@ -6,14 +6,15 @@ package matrix
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -105,17 +106,7 @@ func (s *Service) loadScheduledMessages(ctx context.Context) {
 // sendAt, built exactly as SendText would build it now. In an encrypted
 // room the message is encrypted now, so only those who could read a message
 // sent now can read it when it arrives.
-func (s *Service) ScheduleText(ctx context.Context, roomID id.RoomID, text string, rel Relation, formatted bool, previews []*event.BeeperLinkPreview, sendAt time.Time) error {
-	return s.scheduleText(ctx, roomID, nil, text, rel, formatted, previews, sendAt)
-}
-
-// ScheduleRichText schedules a message authored in the rich editor AST
-// (falling back to text when doc is nil).
-func (s *Service) ScheduleRichText(ctx context.Context, roomID id.RoomID, doc *richeditor.Node, text string, rel Relation, formatted bool, previews []*event.BeeperLinkPreview, sendAt time.Time) error {
-	return s.scheduleText(ctx, roomID, doc, text, rel, formatted, previews, sendAt)
-}
-
-func (s *Service) scheduleText(ctx context.Context, roomID id.RoomID, doc *richeditor.Node, text string, rel Relation, formatted bool, previews []*event.BeeperLinkPreview, sendAt time.Time) error {
+func (s *Service) ScheduleText(ctx context.Context, roomID id.RoomID, draft mxrich.Draft, rel Relation, formatted bool, previews []*event.BeeperLinkPreview, sendAt time.Time) error {
 	if s == nil || s.client == nil {
 		return mxerr.ErrClientUnavailable
 	}
@@ -130,7 +121,7 @@ func (s *Service) scheduleText(ctx context.Context, roomID id.RoomID, doc *riche
 	if !support.AllowsDelay(delay) {
 		return delayed.ErrDelayTooLarge
 	}
-	base, relatesTo, mentions := s.buildRichMessage(ctx, roomID, doc, text, rel, formatted)
+	base, relatesTo, mentions := s.buildMessage(ctx, roomID, draft, rel, formatted)
 	if base == nil {
 		return nil
 	}
@@ -141,7 +132,7 @@ func (s *Service) scheduleText(ctx context.Context, roomID id.RoomID, doc *riche
 	}
 	msg := state.ScheduledMessage{
 		RoomID:     roomID,
-		Text:       text,
+		Text:       strings.TrimSpace(draft.MarkdownText()),
 		Formatted:  formatted,
 		ThreadRoot: rel.Thread,
 	}

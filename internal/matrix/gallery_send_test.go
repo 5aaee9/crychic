@@ -20,6 +20,7 @@ import (
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -37,7 +38,7 @@ func TestGallerySendRoundTrip(t *testing.T) {
 	t.Parallel()
 	const roomID id.RoomID = "!r:example.org"
 	svc := &Service{roomState: testRoomState(nil), store: state.NewStore()}
-	gallery := Gallery{Items: galleryUploads(), Caption: "**trip**", Formatted: true,
+	gallery := Gallery{Items: galleryUploads(), Caption: mxrich.MarkdownDraft("**trip**"), Formatted: true,
 		Relation: Relation{Thread: "$root", ReplyTo: &state.ReplyRef{EventID: "$reply", Sender: "@alice:x"}},
 		Previews: []*event.BeeperLinkPreview{{MatchedURL: "https://example.org"}},
 	}
@@ -112,11 +113,11 @@ func TestSendGalleryRetryKeepsOneEvent(t *testing.T) {
 			complete <- sent.Error
 		}
 	}
-	gallery := Gallery{Items: galleryUploads(), Caption: strings.Repeat("x", maxPDUSize)}
+	gallery := Gallery{Items: galleryUploads(), Caption: mxrich.MarkdownDraft(strings.Repeat("x", maxPDUSize))}
 	if err := svc.SendGallery(t.Context(), roomID, gallery); !errors.Is(err, ErrGalleryTooLarge) {
 		t.Fatalf("oversize send: %v", err)
 	}
-	gallery.Caption = "one caption"
+	gallery.Caption = mxrich.MarkdownDraft("one caption")
 	if err := svc.SendGallery(t.Context(), roomID, gallery); err != nil {
 		t.Fatal(err)
 	}

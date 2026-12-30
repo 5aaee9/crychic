@@ -20,6 +20,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -78,11 +79,11 @@ func TestCancelSending(t *testing.T) {
 		wait(complete, "send result")
 	}
 
-	if err := svc.SendText(t.Context(), roomID, "first", Relation{}, false, nil); err != nil {
+	if err := svc.SendText(t.Context(), roomID, mxrich.MarkdownDraft("first"), Relation{}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	wait(started, "send request")
-	if err := svc.SendText(t.Context(), roomID, "queued", Relation{}, false, nil); err != nil {
+	if err := svc.SendText(t.Context(), roomID, mxrich.MarkdownDraft("queued"), Relation{}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	cancel(echoes()["queued"].TransactionID)

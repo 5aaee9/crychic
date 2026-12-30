@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -47,12 +48,12 @@ func (r *composerRecorder) SendGallery(_ context.Context, room id.RoomID, galler
 	}
 }
 
-func (r *composerRecorder) SendMedia(_ context.Context, room id.RoomID, media *media.UploadedMedia, caption string, _ bool, rel matrix.Relation) error {
-	r.calls <- composerSendCall{room: room, media: media, text: caption, rel: rel}
+func (r *composerRecorder) SendMedia(_ context.Context, room id.RoomID, media *media.UploadedMedia, caption mxrich.Draft, _ bool, rel matrix.Relation) error {
+	r.calls <- composerSendCall{room: room, media: media, text: caption.MarkdownText(), rel: rel}
 	return nil
 }
-func (r *composerRecorder) SendText(_ context.Context, room id.RoomID, text string, rel matrix.Relation, _ bool, _ []*event.BeeperLinkPreview) error {
-	r.calls <- composerSendCall{room: room, text: text, rel: rel}
+func (r *composerRecorder) SendText(_ context.Context, room id.RoomID, draft mxrich.Draft, rel matrix.Relation, _ bool, _ []*event.BeeperLinkPreview) error {
+	r.calls <- composerSendCall{room: room, text: draft.MarkdownText(), rel: rel}
 	return nil
 }
 
@@ -103,7 +104,7 @@ func TestComposerGalleryRetry(t *testing.T) {
 	app.Key("enter")
 	call := rec.next(t)
 	g := call.gallery
-	if call.room != target.Room || len(g.Items) != 2 || g.Items[0] != first.Uploaded || g.Items[1] != second.Uploaded || g.Caption != "**trip**" || !g.Formatted || g.Relation.ReplyTo != reply {
+	if call.room != target.Room || len(g.Items) != 2 || g.Items[0] != first.Uploaded || g.Items[1] != second.Uploaded || g.Caption.MarkdownText() != "**trip**" || !g.Formatted || g.Relation.ReplyTo != reply {
 		t.Fatalf("unexpected gallery: %+v", call)
 	}
 	app.Press("label:Send message")
@@ -181,7 +182,7 @@ func TestComposerGalleryTargetAndNewDraft(t *testing.T) {
 	a.setGalleryMode(thread, gallerySelected)
 	a.sendComposer(a.rootCx, a.threadComposer, true, func(id.RoomID) {})
 	call := rec.next(t)
-	if call.gallery.Relation.Thread != "$root" || call.gallery.Caption != "" || len(call.gallery.Items) != 2 || call.gallery.Items[0].Content.Body != "three" {
+	if call.gallery.Relation.Thread != "$root" || !call.gallery.Caption.IsBlank() || len(call.gallery.Items) != 2 || call.gallery.Items[0].Content.Body != "three" {
 		t.Fatalf("thread: %+v", call)
 	}
 	a.closeThread()

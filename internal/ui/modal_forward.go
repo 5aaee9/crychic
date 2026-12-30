@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 	"crychic/internal/theme"
 )
@@ -130,7 +131,7 @@ func (a *App) sendForward(ctx context.Context, svc *matrix.Service, to id.RoomID
 		if err != nil {
 			return err
 		}
-		return svc.SendMedia(ctx, to, uploaded, "", false, matrix.Relation{})
+		return svc.SendMedia(ctx, to, uploaded, mxrich.Draft{}, false, matrix.Relation{})
 	}
 	if a.forwardMessagesFn != nil {
 		return a.forwardMessagesFn(ctx, to, req.From, req.Events)

@@ -96,12 +96,12 @@ func TestBuildRichTextContent(t *testing.T) {
 		sess.TypeText(string(r), nil)
 	}
 
-	got := BuildRichTextContent(sess.State().Doc, true, nil, nil)
+	got := BuildDraftContent(mxrich.RichDraft(sess.State().Doc), true, nil, nil)
 	if got.Format != "" || got.FormattedBody != "" || got.Body != literal {
 		t.Fatalf("literal rich AST formatted send = %+v, want plain %q", got, literal)
 	}
 
-	plain := BuildRichTextContent(sess.State().Doc, false, nil, nil)
+	plain := BuildDraftContent(mxrich.RichDraft(sess.State().Doc), false, nil, nil)
 	if plain.Format != "" || plain.FormattedBody != "" || plain.Body != literal {
 		t.Fatalf("literal rich AST plain send = %+v, want plain %q", plain, literal)
 	}
@@ -111,7 +111,7 @@ func TestBuildRichTextContent(t *testing.T) {
 	if err != nil {
 		t.Fatalf("DecodeMarkdown: %v", err)
 	}
-	rich := BuildRichTextContent(doc, true, nil, nil)
+	rich := BuildDraftContent(mxrich.RichDraft(doc), true, nil, nil)
 	if rich.Format != event.FormatHTML || rich.FormattedBody != "<u>under</u> and <strong>bold</strong>" || rich.Body != "under and bold" {
 		t.Fatalf("rich AST encoding = %+v", rich)
 	}

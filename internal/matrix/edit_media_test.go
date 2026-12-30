@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -79,7 +80,7 @@ func TestEditMediaCaptionPreservesMedia(t *testing.T) {
 		MediaFilename: "photo.png", MediaWidth: 640, MediaHeight: 480, Timestamp: time.Now(),
 	})
 
-	if err := svc.EditMediaCaption(context.Background(), roomID, "$img", "new **caption**", true, nil); err != nil {
+	if err := svc.EditMediaCaption(context.Background(), roomID, "$img", mxrich.MarkdownDraft("new **caption**"), true, nil); err != nil {
 		t.Fatal(err)
 	}
 	got := nextCaptionEditRequest(t, requests)
@@ -123,7 +124,7 @@ func TestEditMediaCaptionGalleryKeepsItems(t *testing.T) {
 		Timestamp: time.Now(),
 	})
 
-	if err := svc.EditMediaCaption(context.Background(), roomID, "$gallery", "after", false, nil); err != nil {
+	if err := svc.EditMediaCaption(context.Background(), roomID, "$gallery", mxrich.MarkdownDraft("after"), false, nil); err != nil {
 		t.Fatal(err)
 	}
 	nc := nextCaptionEditRequest(t, requests).Get("m\\.new_content")
@@ -140,7 +141,7 @@ func TestEditMediaCaptionGalleryKeepsItems(t *testing.T) {
 		}
 	})
 
-	if err := svc.EditMediaCaption(context.Background(), roomID, "$gallery", "", false, nil); err != nil {
+	if err := svc.EditMediaCaption(context.Background(), roomID, "$gallery", mxrich.Draft{}, false, nil); err != nil {
 		t.Fatal(err)
 	}
 	nc = nextCaptionEditRequest(t, requests).Get("m\\.new_content")
@@ -163,7 +164,7 @@ func TestEditMediaCaptionClearsCaption(t *testing.T) {
 		MediaMXC: "mxc://example.org/report", MediaFilename: "report.pdf", Timestamp: time.Now(),
 	})
 
-	if err := svc.EditMediaCaption(context.Background(), roomID, "$img", "  ", false, nil); err != nil {
+	if err := svc.EditMediaCaption(context.Background(), roomID, "$img", mxrich.MarkdownDraft("  "), false, nil); err != nil {
 		t.Fatal(err)
 	}
 	nc := nextCaptionEditRequest(t, requests).Get("m\\.new_content")
@@ -192,7 +193,7 @@ func TestEditMediaCaptionRejectedKeepsOriginal(t *testing.T) {
 		MediaFilename: "photo.png", Timestamp: time.Now(),
 	})
 
-	if err := svc.EditMediaCaption(context.Background(), roomID, "$img", "new caption", false, nil); err == nil {
+	if err := svc.EditMediaCaption(context.Background(), roomID, "$img", mxrich.MarkdownDraft("new caption"), false, nil); err == nil {
 		t.Fatal("rejected caption edit returned nil")
 	}
 	nextCaptionEditRequest(t, requests)
@@ -212,7 +213,7 @@ func TestEditMediaCaptionRequiresOriginal(t *testing.T) {
 	if err := svc.client.DB.Room.CreateRow(context.Background(), roomID); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.EditMediaCaption(context.Background(), roomID, "$missing", "caption", false, nil); err == nil {
+	if err := svc.EditMediaCaption(context.Background(), roomID, "$missing", mxrich.MarkdownDraft("caption"), false, nil); err == nil {
 		t.Fatal("missing original returned nil")
 	}
 	select {
@@ -269,7 +270,7 @@ func TestEditMediaCaptionAddsCaption(t *testing.T) {
 				MediaFilename: mediaFilename,
 				Timestamp:     time.Now(),
 			})
-			if err := svc.EditMediaCaption(context.Background(), roomID, "$img", "look", false, nil); err != nil {
+			if err := svc.EditMediaCaption(context.Background(), roomID, "$img", mxrich.MarkdownDraft("look"), false, nil); err != nil {
 				t.Fatal(err)
 			}
 			nc := nextCaptionEditRequest(t, requests).Get("m\\.new_content")

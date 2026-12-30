@@ -285,10 +285,10 @@ func TestResolvedCustomEmoteAtomDoesNotTriggerAmbiguousChoice(t *testing.T) {
 		if len(app.Query("id:composer-emote-choice")) != 0 {
 			t.Fatal("resolved customEmote atom triggered ambiguity chooser")
 		}
-		if got.doc == nil {
-			t.Fatal("expected rich AST doc")
+		if !got.draft.IsRich() {
+			t.Fatal("expected rich AST draft")
 		}
-		enc := matrix.BuildRichTextContent(got.doc, got.formatted, packs, nil)
+		enc := matrix.BuildDraftContent(got.draft, got.formatted, packs, nil)
 		if !strings.Contains(enc.FormattedBody, `src="mxc://example.org/dog"`) {
 			t.Fatalf("resolved customEmote atom lost mxc URI: %+v", enc)
 		}

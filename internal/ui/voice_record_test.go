@@ -23,6 +23,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 	"crychic/internal/transcription"
 	"crychic/internal/voicemsg"
@@ -62,10 +63,10 @@ func (s *voiceSpy) UploadVoice(_ context.Context, _ id.RoomID, path string, res 
 	return &media.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgAudio}}, nil
 }
 
-func (s *voiceSpy) SendMedia(_ context.Context, rid id.RoomID, _ *media.UploadedMedia, caption string, _ bool, rel matrix.Relation) error {
+func (s *voiceSpy) SendMedia(_ context.Context, rid id.RoomID, _ *media.UploadedMedia, caption mxrich.Draft, _ bool, rel matrix.Relation) error {
 	s.mu.Lock()
 	s.sent = append(s.sent, rid)
-	s.caption = caption
+	s.caption = caption.PlainText()
 	s.replyTo = rel.ReplyTo
 	s.mu.Unlock()
 	if s.sendResult != nil {
