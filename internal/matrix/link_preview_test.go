@@ -239,6 +239,9 @@ func TestLinkPreviewCandidateRichDraft(t *testing.T) {
 			if got := LinkPreviewCandidate(mxrich.RichDraft(doc)); got != tt.want {
 				t.Fatalf("LinkPreviewCandidate(RichDraft(%q)) = %q, want %q", tt.md, got, tt.want)
 			}
+			if got := LinkPreviewCandidate(mxrich.MarkdownDraft(tt.md)); got != tt.want {
+				t.Fatalf("LinkPreviewCandidate(MarkdownDraft(%q)) = %q, want %q", tt.md, got, tt.want)
+			}
 		})
 	}
 }

@@ -4,6 +4,7 @@
 package mxrich
 
 import (
+	"iter"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base/richeditor"
@@ -146,12 +147,93 @@ func (d Draft) EncodeMatrix(opts EncodeOptions) *event.MessageEventContent {
 	return EncodeMatrix(doc, opts)
 }
 
-// ReplaceEmoteInDoc replaces every bare :token: occurrence in doc's plain text
-// nodes (outside code blocks, code marks, links, and resolved customEmote
+// ProseSpan is a single prose text run in a Draft outside code blocks, inline
+// code, math formulas, mentions, and custom emote atoms.
+type ProseSpan struct {
+	Text      string
+	LinkHref  string // non-empty when the span carries a link mark
+	InSpoiler bool   // true when the span carries a spoiler mark
+}
+
+// ProseSpans yields each non-code prose text span in d in document order.
+// Rich Text drafts walk Doc directly; Markdown drafts decode via
+// DecodeMarkdown so both modes share the same code, link, and spoiler rules.
+func (d Draft) ProseSpans() iter.Seq[ProseSpan] {
+	return func(yield func(ProseSpan) bool) {
+		doc := d.Doc
+		if doc == nil {
+			if d.Markdown == "" {
+				return
+			}
+			var err error
+			doc, err = DecodeMarkdown(MessageSchema(), d.Markdown)
+			if err != nil || doc == nil {
+				yield(ProseSpan{Text: d.Markdown})
+				return
+			}
+		}
+		var walk func(n *richeditor.Node) bool
+		walk = func(n *richeditor.Node) bool {
+			if n == nil {
+				return true
+			}
+			if n.Type != nil {
+				if n.Type.Spec.Code {
+					return true
+				}
+				switch n.Type.Name {
+				case NodeMathBlock, NodeMathInline, NodeMention, NodeRoomMention, NodeCustomEmote:
+					return true
+				}
+			}
+			if n.IsText() {
+				var span ProseSpan
+				for _, mk := range n.Marks {
+					if mk.Type == nil {
+						continue
+					}
+					switch mk.Type.Name {
+					case "code":
+						return true
+					case "link":
+						if href, ok := mk.Attrs["href"].(string); ok {
+							span.LinkHref = strings.TrimSpace(href)
+						}
+					case MarkSpoiler:
+						span.InSpoiler = true
+					}
+				}
+				span.Text = n.Text
+				return yield(span)
+			}
+			for _, child := range n.Content.Content {
+				if !walk(child) {
+					return false
+				}
+			}
+			return true
+		}
+		walk(doc)
+	}
+}
+
+// ReplaceEmote replaces every bare :token: occurrence in a Rich Text draft's
+// prose (outside code blocks, inline code, links, and resolved customEmote
 // atoms) with either a resolved customEmote atom (when emote.Src is valid) or
-// literal replacement text (e.g. a Unicode emoji). Returns doc unchanged when
-// no matching token was found.
-func ReplaceEmoteInDoc(doc *richeditor.Node, token string, emote *EmoteInfo, unicode string) (*richeditor.Node, bool) {
+// literal replacement text (e.g. a Unicode emoji). Returns d unchanged for
+// non-rich drafts or when no matching token was found.
+func (d Draft) ReplaceEmote(token string, emote *EmoteInfo, unicode string) (Draft, bool) {
+	if d.Doc == nil {
+		return d, false
+	}
+	updated, changed := replaceEmoteInDoc(d.Doc, token, emote, unicode)
+	if !changed {
+		return d, false
+	}
+	return RichDraft(updated), true
+}
+
+func replaceEmoteInDoc(doc *richeditor.Node, token string, emote *EmoteInfo, unicode string) (*richeditor.Node, bool) {
 	if doc == nil || token == "" || doc.Type == nil || doc.Type.Schema == nil {
 		return doc, false
 	}

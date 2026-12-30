@@ -59,6 +59,9 @@ var mediaCodecImports = []string{
 // forbiddenDirect lists exact packages or prefixes (ending in "/") that a
 // package's production and test code must never import directly.
 var forbiddenDirect = map[string][]string{
+	"matrix": {
+		"github.com/nsgo-dev/nsgo/base/richeditor",
+	},
 	"state": {
 		mod + "hicli",
 		mod + "hicli/",

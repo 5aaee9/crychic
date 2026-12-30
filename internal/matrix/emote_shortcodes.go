@@ -10,7 +10,6 @@ import (
 	"unicode"
 
 	"github.com/nsgo-dev/nsgo/base"
-	"github.com/nsgo-dev/nsgo/base/richeditor"
 
 	"crychic/internal/mxrich"
 	"crychic/internal/state"
@@ -401,67 +400,37 @@ func (x *EmoteIndex) AmbiguousTokens(text string) []EmoteChoice {
 	return out
 }
 
-// AmbiguousTokensInDoc lists, in order of first appearance, bare :token:
-// shortcodes in doc's plain text nodes (outside code blocks, code marks, links,
-// and already-resolved customEmote atoms) that more than one image answers to.
-func (x *EmoteIndex) AmbiguousTokensInDoc(doc *richeditor.Node) []EmoteChoice {
-	if x == nil || doc == nil {
+// AmbiguousTokensInDraft lists, in order of first appearance, bare :token:
+// shortcodes in draft's prose (outside code blocks, inline code, links, and
+// already-resolved customEmote atoms) that more than one image answers to.
+func (x *EmoteIndex) AmbiguousTokensInDraft(draft mxrich.Draft) []EmoteChoice {
+	if x == nil {
 		return nil
 	}
 	var out []EmoteChoice
 	seen := make(map[string]bool)
-	var walk func(n *richeditor.Node)
-	walk = func(n *richeditor.Node) {
-		if n == nil {
-			return
+	for span := range draft.ProseSpans() {
+		if span.LinkHref != "" || !strings.Contains(span.Text, ":") {
+			continue
 		}
-		if n.Type != nil && n.Type.Spec.Code {
-			return
-		}
-		if n.IsText() {
-			for _, m := range n.Marks {
-				if m.Type != nil && (m.Type.Name == "code" || m.Type.Name == "link") {
-					return
-				}
-			}
-			s := n.Text
-			if !strings.Contains(s, ":") {
-				return
-			}
-			for i := 0; i < len(s); {
-				if s[i] == ':' {
-					if j := emoteTokenEnd(s, i); j > 0 {
-						token := s[i+1 : j]
-						if x.Claims(token) && !seen[token] {
-							seen[token] = true
-							if cands := x.Candidates(token); len(cands) > 1 {
-								out = append(out, EmoteChoice{Token: token, Candidates: cands})
-							}
+		for i := 0; i < len(span.Text); {
+			if span.Text[i] == ':' {
+				if j := emoteTokenEnd(span.Text, i); j > 0 {
+					token := span.Text[i+1 : j]
+					if x.Claims(token) && !seen[token] {
+						seen[token] = true
+						if cands := x.Candidates(token); len(cands) > 1 {
+							out = append(out, EmoteChoice{Token: token, Candidates: cands})
 						}
-						i = j + 1
-						continue
 					}
+					i = j + 1
+					continue
 				}
-				i++
 			}
-			return
-		}
-		for i := range n.ChildCount() {
-			walk(n.Child(i))
+			i++
 		}
 	}
-	walk(doc)
 	return out
-}
-
-// AmbiguousTokensInDraft lists ambiguous :token: shortcodes in draft (walking
-// only plain text nodes outside code/links/customEmote atoms for rich ASTs, or
-// scanning Markdown outside backtick spans for raw Markdown drafts).
-func (x *EmoteIndex) AmbiguousTokensInDraft(draft mxrich.Draft) []EmoteChoice {
-	if draft.IsRich() {
-		return x.AmbiguousTokensInDoc(draft.Doc)
-	}
-	return x.AmbiguousTokens(draft.Markdown)
 }
 
 // ReplaceEmoteCandidateInDraft replaces every bare :token: in draft with cand:
@@ -482,8 +451,8 @@ func (x *EmoteIndex) ReplaceEmoteCandidateInDraft(draft mxrich.Draft, token stri
 				Alt:       cand.Emoji.Body,
 			}
 		}
-		updated, _ := mxrich.ReplaceEmoteInDoc(draft.Doc, token, emote, cand.Unicode)
-		return mxrich.RichDraft(updated)
+		updated, _ := draft.ReplaceEmote(token, emote, cand.Unicode)
+		return updated
 	}
 	return mxrich.MarkdownDraft(x.ReplaceEmoteCandidate(draft.Markdown, token, cand))
 }

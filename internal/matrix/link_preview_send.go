@@ -6,9 +6,7 @@ package matrix
 import (
 	"context"
 	"net/url"
-	"strings"
 
-	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -21,59 +19,21 @@ import (
 // LinkPreviewCandidate returns the link in a draft that a sent message would
 // carry a preview for.
 func LinkPreviewCandidate(draft mxrich.Draft) string {
-	if draft.Doc != nil {
-		return linkPreviewCandidateInDoc(draft.Doc)
+	for span := range draft.ProseSpans() {
+		if span.InSpoiler {
+			continue
+		}
+		if span.LinkHref != "" {
+			if u, err := url.Parse(span.LinkHref); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && !mxlink.IsPermalinkURL(u) {
+				return span.LinkHref
+			}
+			continue
+		}
+		if u := previewCandidateURL(string(event.MsgText), span.Text); u != "" {
+			return u
+		}
 	}
-	return previewCandidateURL(string(event.MsgText), draft.Markdown)
-}
-
-func linkPreviewCandidateInDoc(doc *richeditor.Node) string {
-	if doc == nil {
-		return ""
-	}
-	var walk func(n *richeditor.Node) string
-	walk = func(n *richeditor.Node) string {
-		if n == nil {
-			return ""
-		}
-		if n.Type != nil {
-			switch n.Type.Name {
-			case "codeBlock", mxrich.NodeMathBlock, mxrich.NodeMathInline,
-				mxrich.NodeMention, mxrich.NodeRoomMention, mxrich.NodeCustomEmote:
-				return ""
-			}
-		}
-		if n.IsText() {
-			var linkHref string
-			for _, mk := range n.Marks {
-				if mk.Type == nil {
-					continue
-				}
-				switch mk.Type.Name {
-				case "code", mxrich.MarkSpoiler:
-					return ""
-				case "link":
-					if href, ok := mk.Attrs["href"].(string); ok {
-						linkHref = strings.TrimSpace(href)
-					}
-				}
-			}
-			if linkHref != "" {
-				if u, err := url.Parse(linkHref); err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != "" && !mxlink.IsPermalinkURL(u) {
-					return linkHref
-				}
-				return ""
-			}
-			return previewCandidateURL(string(event.MsgText), n.Text)
-		}
-		for _, child := range n.Content.Content {
-			if found := walk(child); found != "" {
-				return found
-			}
-		}
-		return ""
-	}
-	return walk(doc)
+	return ""
 }
 
 // LinkPreviewForSend returns the preview to bundle with a message linking
