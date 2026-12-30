@@ -37,10 +37,17 @@ type voiceSpy struct {
 	sent    []id.RoomID
 	replyTo *state.ReplyRef
 	dir     string
+
+	fileReady  <-chan struct{}
+	sendResult <-chan error
 }
 
 func (s *voiceSpy) CreateVoiceFile() (*os.File, error) {
-	return os.CreateTemp(s.dir, "*.part")
+	f, err := os.CreateTemp(s.dir, "*.part")
+	if err == nil && s.fileReady != nil {
+		<-s.fileReady
+	}
+	return f, err
 }
 
 func (s *voiceSpy) UploadVoice(_ context.Context, _ id.RoomID, path string, res voicemsg.Result, _ func(media.UploadProgress)) (*media.UploadedMedia, error) {
@@ -57,10 +64,13 @@ func (s *voiceSpy) UploadVoice(_ context.Context, _ id.RoomID, path string, res 
 
 func (s *voiceSpy) SendMedia(_ context.Context, rid id.RoomID, _ *media.UploadedMedia, caption string, _ bool, rel matrix.Relation) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	s.sent = append(s.sent, rid)
 	s.caption = caption
 	s.replyTo = rel.ReplyTo
+	s.mu.Unlock()
+	if s.sendResult != nil {
+		return <-s.sendResult
+	}
 	return nil
 }
 
@@ -699,6 +709,80 @@ func startVoiceLiveApp(t *testing.T, tr *testLiveTranscriber, attachOnSend bool)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.MicrophoneInput(mic))
 	app.Settle()
 	return a, app, mic, spy, rid
+}
+
+func (tr *testLiveTranscriber) sessionClosed() bool {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	if len(tr.sessions) == 0 {
+		return false
+	}
+	s := tr.sessions[0]
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.closed
+}
+
+func signOutVoiceApp(a *App, app *nsgotest.App) {
+	// Going back to the room list keeps the chat mounted. Signing out removes it.
+	a.store.WithDomainLock(state.DomainAccount, func(s *state.Store) { s.Account.LoggedIn = false })
+	a.NotifyStateChanged()
+	app.WaitFor("id:login-body", 5*time.Second)
+}
+
+func (s *voiceSpy) fileCount(t *testing.T) int {
+	t.Helper()
+	files, err := os.ReadDir(s.dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(files)
+}
+
+func waitForVoiceCleanup(t *testing.T, app *nsgotest.App, mic *nsgotest.Microphone, spy *voiceSpy, tr *testLiveTranscriber) {
+	t.Helper()
+	defer func() {
+		if t.Failed() {
+			t.Logf("after leaving: capturing=%t, recording files=%d, transcription closed=%t", mic.Capturing(), spy.fileCount(t), tr.sessionClosed())
+		}
+	}()
+	app.WaitUntil(2*time.Second, func() bool {
+		return tr.sessionClosed() && !mic.Capturing() && spy.fileCount(t) == 0
+	})
+}
+
+func TestVoiceSignOutDuringRecordingStartup(t *testing.T) {
+	tr := &testLiveTranscriber{}
+	a, app, mic, spy, _ := startVoiceLiveApp(t, tr, false)
+	ready := make(chan struct{}, 1)
+	defer close(ready)
+	spy.fileReady = ready
+
+	app.Press("id:composer-voice-record")
+	app.WaitUntil(5*time.Second, func() bool { return spy.fileCount(t) > 0 })
+	signOutVoiceApp(a, app)
+	ready <- struct{}{}
+
+	waitForVoiceCleanup(t, app, mic, spy, tr)
+}
+
+func TestVoiceFailedSendAfterLeavingRoom(t *testing.T) {
+	tr := &testLiveTranscriber{}
+	a, app, mic, spy, _ := startVoiceLiveApp(t, tr, false)
+	result := make(chan error, 1)
+	defer close(result)
+	spy.sendResult = result
+
+	startRecording(t, a, app, mic)
+	mic.Emit(make([]int16, 48000*3/2))
+	app.Press("id:composer-voice-send")
+	app.WaitUntil(5*time.Second, func() bool { return spy.sentCount() == 1 })
+	app.Back()
+	app.WaitForGone("id:composer-voice", 5*time.Second)
+	signOutVoiceApp(a, app)
+	result <- context.DeadlineExceeded
+
+	waitForVoiceCleanup(t, app, mic, spy, tr)
 }
 
 func TestVoiceLiveTranscriptionStopEditAndSendCaption(t *testing.T) {

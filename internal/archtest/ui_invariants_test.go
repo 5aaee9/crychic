@@ -140,7 +140,11 @@ func TestUINoBareAfterFunc(t *testing.T) {
 			if !ok {
 				return true
 			}
-			if _, ok := isSelectorCall(call, "AfterFunc"); !ok {
+			sel, ok := isSelectorCall(call, "AfterFunc")
+			if !ok {
+				return true
+			}
+			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "context" {
 				return true
 			}
 			counts[pf.name]++

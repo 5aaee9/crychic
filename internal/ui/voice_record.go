@@ -143,8 +143,9 @@ type voiceRecorder struct {
 	// done is set once the recording finished or was removed.
 	done   bool
 	result *voicemsg.Result
-	cancel context.CancelFunc
 	rel    matrix.Relation
+
+	cancelSend context.CancelFunc // UI only, while the send worker owns the recording
 
 	liveActive       bool
 	liveText         string
@@ -252,25 +253,18 @@ func (r *voiceRecorder) finish() (voicemsg.Result, error) {
 	return res, nil
 }
 
-func (r *voiceRecorder) closeLive() {
-	if r.live != nil {
-		r.live.Close()
-	}
-}
-
 // remove stops everything the recording runs and deletes its file.
 func (r *voiceRecorder) remove() {
 	r.stop()
 	r.mu.Lock()
-	if r.cancel != nil {
-		r.cancel()
-	}
 	if !r.done {
 		r.done = true
 		r.enc.Abort()
 	}
 	r.mu.Unlock()
-	r.closeLive()
+	if r.live != nil {
+		r.live.Close()
+	}
 	_ = os.Remove(r.path)
 }
 
@@ -444,6 +438,23 @@ func (a *App) voiceRoomTitle(roomID id.RoomID) string {
 	return readRoom(a, roomID, func(r *state.Room) string { return strings.TrimSpace(r.Name) })
 }
 
+func voiceComposerContext(cx *core.Scope) context.Context {
+	var ctx context.Context
+	cx.Run(func() { ctx = cx.Context() })
+	return ctx
+}
+
+// Post drops callbacks on disposal. Keep cleanup armed until the composer
+// accepts the newly opened recording or takes it back for a retry.
+func (r *voiceRecorder) offerToComposer(owner context.Context, cx *core.Scope, accept func() bool) {
+	stopCleanup := context.AfterFunc(owner, r.remove)
+	cx.Post(func() {
+		if stopCleanup() && !accept() {
+			go r.remove()
+		}
+	})
+}
+
 // startVoice asks for the microphone and starts recording a voice message
 // for cs's room.
 func (a *App) startVoice(cx *core.Scope, cs *composerState) {
@@ -453,9 +464,10 @@ func (a *App) startVoice(cx *core.Scope, cs *composerState) {
 		return
 	}
 	cs.resetVoiceTranscriptDraft()
-	cs.setVoice(voiceView{phase: voiceStarting})
+	starting := &voiceView{phase: voiceStarting}
+	cs.voice.Set(starting)
 	cx.RequestPermission(core.PermissionMicrophone, func(status core.PermissionStatus) {
-		if cs.voiceUntracked().phase != voiceStarting {
+		if cs.voice.GetUntracked() != starting {
 			return
 		}
 		if !status.Allowed() {
@@ -484,7 +496,7 @@ func (a *App) startVoice(cx *core.Scope, cs *composerState) {
 				}
 			}
 		}
-		go a.openVoice(cx, cs, target, sender, device, liveOpts)
+		go a.openVoice(voiceComposerContext(cx), cx, cs, starting, target, sender, device, liveOpts)
 	})
 }
 
@@ -496,8 +508,10 @@ type voiceLiveStartOptions struct {
 }
 
 func (a *App) openVoice(
+	owner context.Context,
 	cx *core.Scope,
 	cs *composerState,
+	starting *voiceView,
 	target composerTarget,
 	sender voiceSender,
 	device string,
@@ -560,17 +574,18 @@ func (a *App) openVoice(
 	}
 
 	opened, err := openVoiceRecorder(target, sender.CreateVoiceFile, device, liveCfg, refresh)
-	cx.Post(func() {
-		if err != nil {
-			if cs.voiceUntracked().phase == voiceStarting {
+	if err != nil {
+		cx.Post(func() {
+			if cs.voice.GetUntracked() == starting {
 				cs.setVoice(voiceView{})
 				a.showErrorToast(err, microphoneErrorText(cx, err))
 			}
-			return
-		}
-		if cs.voiceUntracked().phase != voiceStarting || a.composerTargetOf(cs) != target {
-			opened.remove()
-			return
+		})
+		return
+	}
+	opened.offerToComposer(owner, cx, func() bool {
+		if cs.voice.GetUntracked() != starting || a.composerTargetOf(cs) != target {
+			return false
 		}
 		recMu.Lock()
 		rec = opened
@@ -590,6 +605,7 @@ func (a *App) openVoice(
 				}
 			})
 		}()
+		return true
 	})
 }
 
@@ -738,7 +754,11 @@ func (a *App) yieldVoiceToCall() {
 func (cs *composerState) discardVoice() {
 	if rec := cs.recorder; rec != nil {
 		cs.recorder = nil
-		go rec.remove()
+		if rec.cancelSend != nil {
+			rec.cancelSend()
+		} else {
+			go rec.remove()
+		}
 	}
 	cs.resetVoiceTranscriptDraft()
 	cs.setVoice(voiceView{})
@@ -764,9 +784,10 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 		draft = strings.TrimSpace(cs.voiceTranscriptDraft.GetUntracked())
 	}
 
+	owner := voiceComposerContext(cx)
 	ctx, cancel := context.WithCancel(context.Background())
+	rec.cancelSend = cancel
 	rec.mu.Lock()
-	rec.cancel = cancel
 	if rec.result == nil {
 		rec.rel = cs.relation(cs.replyTo.GetUntracked())
 		cs.replyTo.Set(nil)
@@ -812,36 +833,31 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 		if err == nil {
 			err = sender.SendMedia(ctx, room, uploaded, caption, false, rel)
 		}
-		if err == nil || errors.Is(err, errVoiceTooShort) {
-			rec.closeLive()
-			_ = os.Remove(rec.path)
+		tooShort := errors.Is(err, errVoiceTooShort)
+		if err != nil && !tooShort && ctx.Err() == nil {
+			rec.offerToComposer(owner, cx, func() bool {
+				current := cs.recorder == rec
+				if current {
+					rec.cancelSend = nil
+					cs.setVoice(rec.view(voiceStopped))
+				}
+				a.showErrorToast(err, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), err)))
+				return current
+			})
+			return
 		}
-		// Read before the deferred cancel, which would make every send look aborted.
-		aborted := ctx.Err() != nil
+		rec.remove()
 		cx.Post(func() {
 			current := cs.recorder == rec
-			if current && (err == nil || errors.Is(err, errVoiceTooShort)) {
+			if current {
 				cs.recorder = nil
 				cs.resetVoiceTranscriptDraft()
 				cs.setVoice(voiceView{})
 			}
-			switch {
-			case err == nil:
-				if current && onSent != nil {
-					onSent(room)
-				}
-			case errors.Is(err, errVoiceTooShort):
+			if tooShort {
 				a.showToast(locales.ChatVoiceTooShort(cx))
-			case aborted:
-			default:
-				// A composer that left the room cannot offer the
-				// recording again.
-				if current {
-					cs.setVoice(rec.view(voiceStopped))
-				} else {
-					go rec.remove()
-				}
-				a.showErrorToast(err, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), err)))
+			} else if err == nil && current && onSent != nil {
+				onSent(room)
 			}
 		})
 	}()
