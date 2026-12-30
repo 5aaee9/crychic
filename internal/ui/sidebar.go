@@ -1277,8 +1277,8 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bo
 									msgs := locales.For(cx)
 									// The open room's composer shows its draft itself.
 									if !isSelected() {
-										if draft := a.roomListDraft(r.ID); draft != "" {
-											return prependInline(markdownPreviewDocument(draft, p.Sidebar, bodyColor), textview.Custom{
+										if draft := a.roomListDraft(r.ID); !draft.IsEmpty() {
+											return prependInline(draftPreviewDocument(draft, p.Sidebar, bodyColor), textview.Custom{
 												Name: "preview_draft",
 												Text: msgs.PreviewDraft(),
 											}), nil

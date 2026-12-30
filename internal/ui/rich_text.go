@@ -28,6 +28,7 @@ import (
 	"crychic/internal/matrix/media"
 	"crychic/internal/mediacodec"
 	"crychic/internal/mxhtml"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -749,6 +750,20 @@ func markdownPreviewDocument(text string, bg, fg core.Color) textview.Document {
 		return doc
 	}
 	return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: []textview.Inline{textview.Text{Text: strings.Join(strings.Fields(text), " ")}}}}}
+}
+
+// draftPreviewDocument encodes a composer Draft through mxrich.EncodeMatrix
+// and flattens it into a single-paragraph rich-text preview using the same
+// mxhtml pipeline as sent message previews.
+func draftPreviewDocument(draft mxrich.Draft, bg, fg core.Color) textview.Document {
+	if draft.IsBlank() {
+		return textview.Document{}
+	}
+	if !draft.IsRich() && len(draft.Markdown) > roomListDraftMaxBytes {
+		draft = mxrich.MarkdownDraft(clipUTF8(draft.Markdown, roomListDraftMaxBytes))
+	}
+	enc := draft.EncodeMatrix(mxrich.EncodeOptions{})
+	return richPreviewDocument(enc.FormattedBody, enc.Body, bg, fg)
 }
 
 // richPreviewDocument flattens Matrix formattedHTML into a single-paragraph

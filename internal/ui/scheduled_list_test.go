@@ -148,3 +148,20 @@ func TestScheduledEditKeepsMessageWhenCancelFails(t *testing.T) {
 		t.Fatal("list closed after a failed cancel")
 	}
 }
+
+func TestScheduledMessagePreviewUnescapesFormattedMarkdown(t *testing.T) {
+	formatted := state.ScheduledMessage{
+		Text:      `\*literal\* for [Alice](https://matrix.to/#/@alice:example.org)`,
+		Formatted: true,
+	}
+	if got := scheduledMessagePreview(formatted); got != "*literal* for Alice" {
+		t.Fatalf("scheduledMessagePreview(formatted) = %q, want %q", got, "*literal* for Alice")
+	}
+	plain := state.ScheduledMessage{
+		Text:      `\*kept\* raw`,
+		Formatted: false,
+	}
+	if got := scheduledMessagePreview(plain); got != `\*kept\* raw` {
+		t.Fatalf("scheduledMessagePreview(plain) = %q, want %q", got, `\*kept\* raw`)
+	}
+}

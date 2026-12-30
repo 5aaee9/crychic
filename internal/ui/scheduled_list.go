@@ -15,6 +15,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 
 	"crychic/internal/theme"
@@ -31,6 +32,16 @@ const (
 	// scheduledDismiss forgets one the homeserver could not send.
 	scheduledDismiss
 )
+
+// scheduledMessagePreview returns a clean display snippet for a scheduled
+// message without exposing raw Markdown escapes or Matrix link syntax.
+func scheduledMessagePreview(m state.ScheduledMessage) string {
+	text := m.Text
+	if m.Formatted && text != "" {
+		text = mxrich.MarkdownDraft(text).EncodeMatrix(mxrich.EncodeOptions{}).Body
+	}
+	return formatRoomSubtitle(text)
+}
 
 // scheduledListRequest names the scheduled messages the list dialog shows:
 // those a composer would post into one room and thread.
@@ -317,7 +328,7 @@ func (a *App) openScheduledListDialog(initial *scheduledListRequest) {
 								},
 							},
 							core.Text{
-								ContentFunc: func() string { return formatRoomSubtitle(msgAt().Text) },
+								ContentFunc: func() string { return scheduledMessagePreview(msgAt()) },
 								MaxLines:    2,
 								Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorText},
 							},

@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"strings"
 	"unicode/utf8"
 
 	"maunium.net/go/mautrix/id"
@@ -49,21 +48,18 @@ func (a *App) dropAccountDrafts(accountID string) {
 const roomListDraftMaxBytes = 1024
 
 // roomListDraft returns the saved draft of roomID's timeline in the active
-// account, following it and the account, or "" when it holds no text.
-func (a *App) roomListDraft(roomID id.RoomID) string {
+// account, following it and the account, or an empty Draft when it holds no
+// visible content.
+func (a *App) roomListDraft(roomID id.RoomID) mxrich.Draft {
 	accountID := a.activeAccountKey()
 	if a.activeAccountID != nil {
 		accountID = a.activeAccountID.Get()
 	}
 	saved := a.composerDrafts.Get(accountTarget{accountID: accountID, composerTarget: composerTarget{Room: roomID}})
 	if saved.IsBlank() {
-		return ""
+		return mxrich.Draft{}
 	}
-	draft := clipUTF8(saved.MarkdownText(), roomListDraftMaxBytes)
-	if strings.TrimSpace(draft) == "" {
-		return ""
-	}
-	return draft
+	return saved
 }
 
 // clipUTF8 cuts s to at most maxBytes without splitting a character.
