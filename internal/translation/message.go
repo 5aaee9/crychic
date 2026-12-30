@@ -100,6 +100,14 @@ func ProtectDraft(text string) ProtectedDraft {
 			for urlIdx < len(urlSpans) && urlSpans[urlIdx][1] <= i {
 				urlIdx++
 			}
+			// Markdown Matrix mention/room links ([Alice](https://matrix.to/#/@alice:example.org)).
+			if prose[i] == '[' {
+				if linkLen, ok := matchMatrixMarkdownLink(prose[i:]); ok {
+					emitProtected(prose[i : i+linkLen])
+					i += linkLen
+					continue
+				}
+			}
 			// Bare Matrix references (@user:server, #alias:server, !room:server, matrix:...)
 			if i == 0 || mxlink.IsBoundaryBefore(prose[i-1]) {
 				if seg, ok := mxlink.BareRefAt(prose[i:]); ok {
@@ -198,6 +206,58 @@ func trimUnmatchedURLParens(raw string) string {
 		raw = raw[:len(raw)-1]
 	}
 	return raw
+}
+
+// matchMatrixMarkdownLink matches a Markdown link [label](dest) whose target is
+// a Matrix URI or matrix.to permalink so mention pills stay intact and their
+// display names are not translated.
+func matchMatrixMarkdownLink(s string) (int, bool) {
+	if len(s) < 5 || s[0] != '[' {
+		return 0, false
+	}
+	closeBracket := -1
+	for i := 1; i < len(s); i++ {
+		switch s[i] {
+		case '\\':
+			i++
+		case '\n', '\r':
+			return 0, false
+		case ']':
+			closeBracket = i
+		}
+		if closeBracket > 0 {
+			break
+		}
+	}
+	if closeBracket < 0 || closeBracket+2 >= len(s) || s[closeBracket+1] != '(' {
+		return 0, false
+	}
+	depth := 1
+	closeParen := -1
+	for i := closeBracket + 2; i < len(s); i++ {
+		switch s[i] {
+		case '\n', '\r', ' ', '\t':
+			return 0, false
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 {
+				closeParen = i
+			}
+		}
+		if closeParen > 0 {
+			break
+		}
+	}
+	if closeParen < 0 {
+		return 0, false
+	}
+	dest := strings.TrimSpace(s[closeBracket+2 : closeParen])
+	if _, ok := mxlink.Parse(dest); !ok {
+		return 0, false
+	}
+	return closeParen + 1, true
 }
 
 func matchShortcodeToken(s string) (int, bool) {

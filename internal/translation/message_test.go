@@ -97,8 +97,17 @@ func TestProtectDraft(t *testing.T) {
 		t.Fatalf("restored fenced = %q, want %q", got, fenced)
 	}
 
-	onlyTokens := ProtectDraft("!room:example.org @alice:example.org :wave: `code()` https://example.org")
+	onlyTokens := ProtectDraft("!room:example.org @alice:example.org :wave: `code()` https://example.org [Alice](https://matrix.to/#/@alice:example.org)")
 	if onlyTokens.HasTranslatableText() {
 		t.Fatalf("expected no translatable text, got masked %q", onlyTokens.MaskedText())
+	}
+
+	mentionDraft := "Ask [Alice](https://matrix.to/#/@alice:example.org) in [#general](matrix:r/general:example.org)"
+	protectedMention := ProtectDraft(mentionDraft)
+	if strings.Contains(protectedMention.MaskedText(), "Alice") || strings.Contains(protectedMention.MaskedText(), "#general") {
+		t.Fatalf("Matrix mention link leaked into masked text: %q", protectedMention.MaskedText())
+	}
+	if got := protectedMention.Restore(protectedMention.MaskedText()); got != mentionDraft {
+		t.Fatalf("restored mention draft = %q, want %q", got, mentionDraft)
 	}
 }
