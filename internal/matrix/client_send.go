@@ -13,6 +13,7 @@ import (
 
 	"crychic/internal/matrix/media"
 
+	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -20,6 +21,7 @@ import (
 	"crychic/internal/hicli/database"
 
 	"crychic/internal/msc"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 	"crychic/internal/voicemsg"
 )
@@ -28,7 +30,17 @@ import (
 // MSC2545 custom emoji expansion, and @user mention links unless formatted is
 // false), bundling previews from LinkPreviewForSend.
 func (s *Service) SendText(ctx context.Context, roomID id.RoomID, text string, rel Relation, formatted bool, previews []*event.BeeperLinkPreview) error {
-	content, relatesTo, mentions := s.buildTextMessage(ctx, roomID, text, rel, formatted)
+	return s.sendText(ctx, roomID, nil, text, rel, formatted, previews)
+}
+
+// SendRichText sends a message authored in the rich editor AST directly via
+// mxrich.EncodeMatrix (falling back to text when doc is nil).
+func (s *Service) SendRichText(ctx context.Context, roomID id.RoomID, doc *richeditor.Node, text string, rel Relation, formatted bool, previews []*event.BeeperLinkPreview) error {
+	return s.sendText(ctx, roomID, doc, text, rel, formatted, previews)
+}
+
+func (s *Service) sendText(ctx context.Context, roomID id.RoomID, doc *richeditor.Node, text string, rel Relation, formatted bool, previews []*event.BeeperLinkPreview) error {
+	content, relatesTo, mentions := s.buildRichMessage(ctx, roomID, doc, text, rel, formatted)
 	if content == nil {
 		return nil
 	}
@@ -46,17 +58,41 @@ func (s *Service) SendText(ctx context.Context, roomID id.RoomID, text string, r
 	return nil
 }
 
-// buildTextMessage renders text for roomID the way SendText sends it, and
-// returns the relation and mentions of rel to send with it. It returns a nil
-// content when there is nothing to send.
-func (s *Service) buildTextMessage(ctx context.Context, roomID id.RoomID, text string, rel Relation, formatted bool) (*event.MessageEventContent, *event.RelatesTo, *event.Mentions) {
+// buildRichMessage renders doc (when non-nil) or text for roomID the way
+// SendRichText/SendText sends it, and returns the relation and mentions of rel
+// to send with it. It returns a nil content when there is nothing to send.
+func (s *Service) buildRichMessage(ctx context.Context, roomID id.RoomID, doc *richeditor.Node, text string, rel Relation, formatted bool) (*event.MessageEventContent, *event.RelatesTo, *event.Mentions) {
+	if roomID == "" {
+		return nil, nil, nil
+	}
+	if doc != nil {
+		if mxrich.IsBlankDoc(doc) {
+			return nil, nil, nil
+		}
+		relatesTo, mentions := s.relatesTo(roomID, rel)
+		return s.renderRichContent(ctx, roomID, doc, formatted), relatesTo, mentions
+	}
 	text = strings.TrimSpace(text)
-	if text == "" || roomID == "" {
+	if text == "" {
 		return nil, nil, nil
 	}
 
 	relatesTo, mentions := s.relatesTo(roomID, rel)
 	return s.renderTextContent(ctx, roomID, text, formatted), relatesTo, mentions
+}
+
+// renderRichContent encodes a live Rich Text AST for text and media captions.
+func (s *Service) renderRichContent(ctx context.Context, roomID id.RoomID, doc *richeditor.Node, formatted bool) *event.MessageEventContent {
+	var packs []state.CustomEmojiPack
+	var members []state.Member
+	if formatted {
+		plain := mxrich.EncodePlainText(doc)
+		if strings.Contains(plain, ":") {
+			packs = s.GetCustomEmojiPacks(ctx, roomID)
+		}
+		members = s.roomMembersSnapshot(roomID)
+	}
+	return BuildRichTextContent(doc, formatted, packs, members)
 }
 
 // renderTextContent builds the text content for text and media caption
@@ -227,13 +263,39 @@ func (s *Service) SendMedia(
 	formatted bool,
 	rel Relation,
 ) error {
+	return s.sendMedia(ctx, roomID, media, nil, caption, formatted, rel)
+}
+
+// SendRichMedia sends a previously uploaded media message whose caption was
+// authored in the rich editor AST (falling back to caption when doc is nil).
+func (s *Service) SendRichMedia(
+	ctx context.Context,
+	roomID id.RoomID,
+	media *media.UploadedMedia,
+	doc *richeditor.Node,
+	caption string,
+	formatted bool,
+	rel Relation,
+) error {
+	return s.sendMedia(ctx, roomID, media, doc, caption, formatted, rel)
+}
+
+func (s *Service) sendMedia(
+	ctx context.Context,
+	roomID id.RoomID,
+	media *media.UploadedMedia,
+	doc *richeditor.Node,
+	caption string,
+	formatted bool,
+	rel Relation,
+) error {
 	if media == nil || media.Content == nil || roomID == "" {
 		return nil
 	}
 	contentCopy := *media.Content
 	var relatesTo *event.RelatesTo
 	var mentions *event.Mentions
-	if text, rt, m := s.buildTextMessage(ctx, roomID, caption, rel, formatted); text != nil {
+	if text, rt, m := s.buildRichMessage(ctx, roomID, doc, caption, rel, formatted); text != nil {
 		// The caption replaces the body, so the filename stays in its own
 		// field (Matrix 1.10 media captions).
 		if contentCopy.FileName == "" {
@@ -426,14 +488,38 @@ func (s *Service) RedactMessage(ctx context.Context, roomID id.RoomID, eventID i
 // custom emoji expansion when formatted is true) and updates local state once
 // the homeserver accepts it.
 func (s *Service) EditMessage(ctx context.Context, roomID id.RoomID, targetEventID id.EventID, newText string, formatted bool, previews []*event.BeeperLinkPreview) error {
-	newText = strings.TrimSpace(newText)
-	if roomID == "" || targetEventID == "" || newText == "" {
+	return s.editMessage(ctx, roomID, targetEventID, nil, newText, formatted, previews)
+}
+
+// EditRichMessage sends an m.replace edit for targetEventID from a live rich
+// editor AST (falling back to newText when doc is nil).
+func (s *Service) EditRichMessage(ctx context.Context, roomID id.RoomID, targetEventID id.EventID, doc *richeditor.Node, newText string, formatted bool, previews []*event.BeeperLinkPreview) error {
+	return s.editMessage(ctx, roomID, targetEventID, doc, newText, formatted, previews)
+}
+
+func (s *Service) editMessage(ctx context.Context, roomID id.RoomID, targetEventID id.EventID, doc *richeditor.Node, newText string, formatted bool, previews []*event.BeeperLinkPreview) error {
+	if roomID == "" || targetEventID == "" {
 		return nil
+	}
+	if doc != nil {
+		if mxrich.IsBlankDoc(doc) {
+			return nil
+		}
+	} else {
+		newText = strings.TrimSpace(newText)
+		if newText == "" {
+			return nil
+		}
 	}
 	if strings.HasPrefix(string(targetEventID), "~") {
 		return errors.New("message is still sending")
 	}
-	content := s.renderTextContent(ctx, roomID, newText, formatted)
+	var content *event.MessageEventContent
+	if doc != nil {
+		content = s.renderRichContent(ctx, roomID, doc, formatted)
+	} else {
+		content = s.renderTextContent(ctx, roomID, newText, formatted)
+	}
 	relatesTo := &event.RelatesTo{
 		Type:    event.RelReplace,
 		EventID: targetEventID,

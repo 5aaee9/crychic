@@ -74,6 +74,29 @@ func (h *richEditorHandle) Markdown() string {
 	return mxrich.EncodeMarkdown(h.session.State().Doc)
 }
 
+// RichDocFor returns the live immutable Rich Text AST when the editor is in
+// Rich Text mode and synchronized with text; otherwise nil (Markdown mode or
+// programmatically replaced unsynced text).
+func (h *richEditorHandle) RichDocFor(text string) *richeditor.Node {
+	if h == nil || h.session == nil || h.profile == mxrich.ProfilePlain {
+		return nil
+	}
+	if h.Markdown() != text {
+		return nil
+	}
+	return h.session.State().Doc
+}
+
+// PlainTextFor returns clean unescaped plain text for non-Markdown consumers
+// (such as link preview URL extraction) when the editor is in Rich Text mode
+// and synced with text; otherwise returns text unchanged.
+func (h *richEditorHandle) PlainTextFor(text string) string {
+	if doc := h.RichDocFor(text); doc != nil {
+		return mxrich.EncodeMatrix(doc, mxrich.EncodeOptions{PlainOnly: true}).Body
+	}
+	return text
+}
+
 func (h *richEditorHandle) InsertText(s string) {
 	if h == nil || h.session == nil || s == "" {
 		return
@@ -205,6 +228,7 @@ type richEditorOptions struct {
 // richEditorDecodeOptions resolves Matrix mentions and custom emotes for roomID.
 func (a *App) richEditorDecodeOptions(roomIDFn func() id.RoomID) mxrich.DecodeOptions {
 	return mxrich.DecodeOptions{
+		PreserveSlashCommand: true,
 		ResolveUserDisplayName: func(uid id.UserID) string {
 			var rid id.RoomID
 			if roomIDFn != nil {

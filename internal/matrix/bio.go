@@ -91,7 +91,7 @@ func (s *Service) SetOwnBio(ctx context.Context, bio string) error {
 	}
 	body := rendered.FormattedBody
 	if body == "" {
-		body = strings.ReplaceAll(html.EscapeString(bio), "\n", "<br/>")
+		body = strings.ReplaceAll(html.EscapeString(rendered.Body), "\n", "<br/>")
 	}
 	preview := userBio(body, bio)
 	for _, field := range msc.Biography.Writes() {

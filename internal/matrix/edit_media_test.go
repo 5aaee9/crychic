@@ -91,12 +91,12 @@ func TestEditMediaCaptionPreservesMedia(t *testing.T) {
 		nc.Get("info.w").Int() != 640 || nc.Get("info.h").Int() != 480 || nc.Get("com\\.example\\.extra.a").Int() != 1 {
 		t.Fatalf("media fields lost: %s", nc.Raw)
 	}
-	if nc.Get("body").Str != "new **caption**" || nc.Get("format").Str != string(event.FormatHTML) || !strings.Contains(nc.Get("formatted_body").Str, "<strong>caption</strong>") {
+	if nc.Get("body").Str != "new caption" || nc.Get("format").Str != string(event.FormatHTML) || !strings.Contains(nc.Get("formatted_body").Str, "<strong>caption</strong>") {
 		t.Fatalf("caption fields = %s", nc.Raw)
 	}
 	svc.store.WithRLock(func(st *state.Store) {
 		msg := st.Timelines[roomID][0]
-		if msg.Body != "new **caption**" || !strings.Contains(msg.FormattedBody, "<strong>caption</strong>") || !msg.IsEdited {
+		if msg.Body != "new caption" || !strings.Contains(msg.FormattedBody, "<strong>caption</strong>") || !msg.IsEdited {
 			t.Fatalf("local message after edit: %+v", msg)
 		}
 		if msg.MediaMXC != "mxc://example.org/img" || msg.MediaFilename != "photo.png" || msg.MediaWidth != 640 {

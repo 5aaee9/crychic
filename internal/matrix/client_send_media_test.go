@@ -53,12 +53,13 @@ func TestSendMediaCaptionRendersLikeText(t *testing.T) {
 		}
 	}
 	const caption = "see https://example.org/x and @alice_b_c:example.org **bold**"
+	const plainCaption = "see https://example.org/x and @alice_b_c:example.org bold"
 
 	if err := svc.SendMedia(t.Context(), roomID, media(), caption, true, Relation{}); err != nil {
 		t.Fatal(err)
 	}
 	got := sent()
-	if got.Get("body").Str != caption || got.Get("filename").Str != "a.png" || got.Get("format").Str != "org.matrix.custom.html" {
+	if got.Get("body").Str != plainCaption || got.Get("filename").Str != "a.png" || got.Get("format").Str != "org.matrix.custom.html" {
 		t.Fatalf("formatted caption sent as %s", got.Raw)
 	}
 	html := got.Get("formatted_body").Str

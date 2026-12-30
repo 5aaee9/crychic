@@ -7,36 +7,89 @@ import (
 	"cmp"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"fmt"
-	"html"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/nsgo-dev/nsgo/base"
-	"github.com/yuin/goldmark"
+	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"maunium.net/go/mautrix/event"
-	"maunium.net/go/mautrix/format"
-	"maunium.net/go/mautrix/format/mdext"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/msc"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
-var matrixMarkdown = goldmark.New(
-	format.Extensions,
-	format.HTMLOptions,
-	goldmark.WithExtensions(mdext.Math, mdext.EscapeHTML),
-)
+var messageRichSchema = sync.OnceValue(func() *richeditor.Schema {
+	s, err := mxrich.NewSchema(mxrich.ProfileMessage)
+	if err != nil {
+		panic(err)
+	}
+	return s
+})
 
-func renderMatrixMarkdown(s string) event.MessageEventContent {
-	return format.RenderMarkdownCustom(s, matrixMarkdown)
+func matrixEncodeOptions(formatted bool, packs []state.CustomEmojiPack, members []state.Member) mxrich.EncodeOptions {
+	if !formatted {
+		return mxrich.EncodeOptions{PlainOnly: true}
+	}
+	emotes := NewEmoteIndex(packs)
+	var memberNames map[id.UserID]string
+	if len(members) > 0 {
+		memberNames = make(map[id.UserID]string, len(members))
+		for _, m := range members {
+			if m.UserID != "" {
+				// Other clients label the pill themselves, so it carries the
+				// name without the user ID that disambiguation adds.
+				memberNames[m.UserID] = state.NameBesideUserID(m.DisplayName, m.UserID)
+			}
+		}
+	}
+	return mxrich.EncodeOptions{
+		ResolveUserDisplayName: func(uid id.UserID) string {
+			return memberNames[uid]
+		},
+		ResolveEmote: func(sc string) (mxrich.EmoteInfo, bool) {
+			em, ok := emotes.Resolve(sc)
+			if !ok {
+				return mxrich.EmoteInfo{}, false
+			}
+			short := typeableShortcode(em.Shortcode)
+			if short == "" {
+				short = sc
+			}
+			alt := strings.TrimSpace(em.Body)
+			if alt == "" {
+				alt = short
+			}
+			return mxrich.EmoteInfo{
+				Src:       em.URL,
+				Shortcode: short,
+				Alt:       alt,
+			}, true
+		},
+		ClaimedEmote: emotes.Claims,
+		ExpandUnicodeEmoji: func(sc string) (string, bool) {
+			if em, ok := base.EmojiByShortcode(sc); ok {
+				return em.Emoji, true
+			}
+			return "", false
+		},
+	}
 }
 
-// BuildTextContentFull constructs a Matrix m.text message payload, rendering
-// Markdown, expanding MSC2545 :shortcode: custom emojis and standard Unicode
-// emoji shortcodes, and converting @user:server mentions into matrix.to HTML
-// pills + m.mentions.user_ids.
+// BuildRichTextContent encodes a Rich Text editor AST directly into a Matrix
+// m.text message payload without a Markdown round-trip. When formatted is
+// false, PlainOnly emits literal text with no HTML or mentions.
+func BuildRichTextContent(doc *richeditor.Node, formatted bool, packs []state.CustomEmojiPack, members []state.Member) *event.MessageEventContent {
+	return mxrich.EncodeMatrix(doc, matrixEncodeOptions(formatted, packs, members))
+}
+
+// BuildTextContentFull constructs a Matrix m.text message payload, parsing
+// Markdown into a rich document and encoding it via mxrich.EncodeMatrix
+// (expanding MSC2545 :shortcode: custom emojis, standard Unicode emoji
+// shortcodes, and @user:server / #room:server mentions unless formatted is
+// false).
 func BuildTextContentFull(text string, formatted bool, packs []state.CustomEmojiPack, members []state.Member) *event.MessageEventContent {
 	if !formatted {
 		return &event.MessageEventContent{
@@ -44,49 +97,18 @@ func BuildTextContentFull(text string, formatted bool, packs []state.CustomEmoji
 			Body:    text,
 		}
 	}
-	emotes := NewEmoteIndex(packs)
-	bodyOut := text
-	mdInput := text
-	var replacements []emotePlaceholder
-	if strings.Contains(mdInput, ":") {
-		var emoteReps []emotePlaceholder
-		bodyOut, mdInput, emoteReps = expandInlineEmojisForMarkdown(mdInput, emotes)
-		replacements = append(replacements, emoteReps...)
-	}
-	var mentioned []id.UserID
-	var roomMention bool
-	if strings.Contains(mdInput, "@") {
-		var mentionReps []emotePlaceholder
-		mdInput, mentionReps, mentioned, roomMention = protectUserMentionsForMarkdown(mdInput, members)
-		replacements = append(replacements, mentionReps...)
-	}
-	if strings.Contains(mdInput, "#") && strings.Contains(mdInput, ":") {
-		var roomReps []emotePlaceholder
-		mdInput, roomReps = protectRoomMentionsForMarkdown(mdInput)
-		replacements = append(replacements, roomReps...)
-	}
-	rendered := renderMatrixMarkdown(mdInput)
-	if rendered.MsgType == "" {
-		rendered.MsgType = event.MsgText
-	}
-	rendered.Body = bodyOut
-	if len(replacements) > 0 {
-		if rendered.Format == event.FormatHTML && rendered.FormattedBody != "" {
-			rendered.FormattedBody = restoreCustomEmotePlaceholders(rendered.FormattedBody, replacements)
-		} else {
-			escaped := strings.ReplaceAll(html.EscapeString(mdInput), "\n", "<br/>")
-			rendered.Format = event.FormatHTML
-			rendered.FormattedBody = restoreCustomEmotePlaceholders(escaped, replacements)
+	encOpts := matrixEncodeOptions(true, packs, members)
+	doc, err := mxrich.DecodeMarkdownWithOptions(messageRichSchema(), text, mxrich.DecodeOptions{
+		ResolveUserDisplayName: encOpts.ResolveUserDisplayName,
+		ResolveEmote:           encOpts.ResolveEmote,
+	})
+	if err != nil || doc == nil {
+		return &event.MessageEventContent{
+			MsgType: event.MsgText,
+			Body:    text,
 		}
 	}
-	if len(mentioned) > 0 || roomMention {
-		if rendered.Mentions == nil {
-			rendered.Mentions = &event.Mentions{}
-		}
-		rendered.Mentions.UserIDs = append(rendered.Mentions.UserIDs, mentioned...)
-		rendered.Mentions.Room = roomMention
-	}
-	return &rendered
+	return mxrich.EncodeMatrix(doc, encOpts)
 }
 
 type rawImagePack struct {
@@ -290,30 +312,6 @@ func ParseImagePackRooms(raw jsontext.Value) map[id.RoomID][]string {
 	return out
 }
 
-type emotePlaceholder struct {
-	token   string
-	imgHTML string
-}
-
-func formatCustomEmoteImgTag(sc string, em state.CustomEmoji) string {
-	if em.Shortcode != "" {
-		sc = em.Shortcode
-	}
-	description := em.Body
-	if description == "" {
-		description = sc
-	}
-	var b strings.Builder
-	b.WriteString(`<img data-mx-emoticon height="32" src="`)
-	b.WriteString(html.EscapeString(string(em.URL)))
-	b.WriteString(`" alt="`)
-	b.WriteString(html.EscapeString(description))
-	b.WriteString(`" title="`)
-	b.WriteString(html.EscapeString(sc))
-	b.WriteString(`"/>`)
-	return b.String()
-}
-
 func isDefaultShortcodeBeforeNeighbor(b byte) bool {
 	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == ':' || b == '/'
 }
@@ -325,28 +323,16 @@ func isDefaultShortcodeAfterNeighbor(b byte) bool {
 // ExpandDefaultEmojiShortcodes translates standard Unicode :shortcode: tokens
 // outside Markdown code spans while leaving shortcodes claimed by packs intact.
 func ExpandDefaultEmojiShortcodes(text string, packs []state.CustomEmojiPack) string {
-	bodyOut, _, _ := expandInlineEmojisForMarkdown(text, NewEmoteIndex(packs))
-	return bodyOut
-}
-
-// expandInlineEmojisForMarkdown expands :shortcode: tokens outside Markdown
-// backtick code spans/fences. Custom MSC2545 emotes take precedence and become
-// alphanumeric placeholders in mdOut (with the image's own :shortcode: in
-// bodyOut) so underscores inside shortcodes are never mangled into <em> tags.
-// A token several images answer to stays as typed: Matrix 1.19 asks clients
-// not to pick one. Unclaimed standard Unicode shortcodes translate to their
-// Unicode glyph in both outputs.
-func expandInlineEmojisForMarkdown(text string, emotes *EmoteIndex) (bodyOut, mdOut string, reps []emotePlaceholder) {
 	if !strings.Contains(text, ":") {
-		return text, text, nil
+		return text
 	}
-	var bodyBuf, mdBuf strings.Builder
+	emotes := NewEmoteIndex(packs)
+	var bodyBuf strings.Builder
 	bodyBuf.Grow(len(text))
-	mdBuf.Grow(len(text) + 32)
 	n := len(text)
 	inCodeTicks := 0
 	prevWasEmoji := false
-	changedBody := false
+	changed := false
 
 	for i := 0; i < n; {
 		if text[i] == '`' {
@@ -356,7 +342,6 @@ func expandInlineEmojisForMarkdown(text string, emotes *EmoteIndex) (bodyOut, md
 			}
 			count := j - i
 			bodyBuf.WriteString(text[i:j])
-			mdBuf.WriteString(text[i:j])
 			if inCodeTicks == 0 {
 				inCodeTicks = count
 			} else if count == inCodeTicks {
@@ -370,25 +355,18 @@ func expandInlineEmojisForMarkdown(text string, emotes *EmoteIndex) (bodyOut, md
 			if j := emoteTokenEnd(text, i); j > 0 {
 				sc := text[i+1 : j]
 				if em, ok := emotes.Resolve(sc); ok {
-					tok := fmt.Sprintf("CRYCHICEMOTE%dX", len(reps))
-					for strings.Contains(text, tok) {
-						tok += "Z"
-					}
-					reps = append(reps, emotePlaceholder{token: tok, imgHTML: formatCustomEmoteImgTag(sc, em)})
 					if plain := typeableShortcode(em.Shortcode); plain != sc {
 						bodyBuf.WriteString(":" + plain + ":")
-						changedBody = true
+						changed = true
 					} else {
 						bodyBuf.WriteString(text[i : j+1])
 					}
-					mdBuf.WriteString(tok)
 					prevWasEmoji = true
 					i = j + 1
 					continue
 				}
 				if emotes.Claims(sc) {
 					bodyBuf.WriteString(text[i : j+1])
-					mdBuf.WriteString(text[i : j+1])
 					prevWasEmoji = false
 					i = j + 1
 					continue
@@ -398,8 +376,7 @@ func expandInlineEmojisForMarkdown(text string, emotes *EmoteIndex) (bodyOut, md
 				if prevOK && nextOK {
 					if em, ok := base.EmojiByShortcode(sc); ok {
 						bodyBuf.WriteString(em.Emoji)
-						mdBuf.WriteString(em.Emoji)
-						changedBody = true
+						changed = true
 						prevWasEmoji = true
 						i = j + 1
 						continue
@@ -408,25 +385,13 @@ func expandInlineEmojisForMarkdown(text string, emotes *EmoteIndex) (bodyOut, md
 			}
 		}
 		bodyBuf.WriteByte(text[i])
-		mdBuf.WriteByte(text[i])
 		prevWasEmoji = false
 		i++
 	}
-	if !changedBody && len(reps) == 0 {
-		return text, text, nil
+	if !changed {
+		return text
 	}
-	if !changedBody {
-		return text, mdBuf.String(), reps
-	}
-	return bodyBuf.String(), mdBuf.String(), reps
-}
-
-func restoreCustomEmotePlaceholders(htmlStr string, reps []emotePlaceholder) string {
-	out := htmlStr
-	for _, r := range reps {
-		out = strings.ReplaceAll(out, r.token, r.imgHTML)
-	}
-	return out
+	return bodyBuf.String()
 }
 
 // ImageSourcePackRef is an MSC4459 image pack reference linking an mxc:// URI

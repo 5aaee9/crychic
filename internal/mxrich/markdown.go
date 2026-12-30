@@ -36,6 +36,9 @@ type DecodeOptions struct {
 	ResolveUserDisplayName func(uid id.UserID) string
 	// ResolveEmote resolves bare :shortcode: tokens into custom emote atoms.
 	ResolveEmote func(shortcode string) (EmoteInfo, bool)
+	// PreserveSlashCommand keeps slash commands ("/cmd ...", excluding "//")
+	// as literal plain text instead of parsing Markdown formatting inside them.
+	PreserveSlashCommand bool
 }
 
 var matrixMarkdownParser = goldmark.New(
@@ -43,11 +46,9 @@ var matrixMarkdownParser = goldmark.New(
 		extension.Table,
 		extension.Strikethrough,
 		extension.TaskList,
-		extension.NewLinkify(extension.WithLinkifyEmailRegexp(
-			regexp.MustCompile(`^[a-zA-Z0-9.+_-]+@[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]*[a-zA-Z0-9])+`),
-		)),
 		mdmath.Extension,
 		mdSpoilerExtension{},
+		mdMatrixTokenExtension{},
 	),
 )
 
@@ -69,8 +70,10 @@ func DecodeMarkdownWithOptions(s *richeditor.Schema, source string, opts DecodeO
 		return nil, errors.New("mxrich: nil schema")
 	}
 	normalized := normalizeLineEndings(source)
-	if trimmed := strings.TrimLeft(normalized, " \t"); strings.HasPrefix(trimmed, "/") && !strings.HasPrefix(trimmed, "//") {
-		return decodePlainText(s, normalized), nil
+	if opts.PreserveSlashCommand {
+		if trimmed := strings.TrimLeft(normalized, " \t"); strings.HasPrefix(trimmed, "/") && !strings.HasPrefix(trimmed, "//") {
+			return decodePlainText(s, normalized), nil
+		}
 	}
 	src := []byte(normalized)
 	root := matrixMarkdownParser.Parser().Parse(text.NewReader(src))
@@ -92,6 +95,9 @@ func EncodeMarkdown(doc *richeditor.Node) string {
 	if doc == nil || doc.ChildCount() == 0 {
 		return ""
 	}
+	if IsSlashCommandDoc(doc) {
+		return EncodePlainText(doc)
+	}
 	if first := doc.FirstChild(); doc.IsTextblock() || (first != nil && first.IsInline()) {
 		return encodeMDInlineRun(doc.Content.Content, mdCtxParagraph)
 	}
@@ -100,6 +106,47 @@ func EncodeMarkdown(doc *richeditor.Node) string {
 		return ""
 	}
 	return encodeMDBlocks(blocks)
+}
+
+// StripSlashEscape removes one leading '/' from a document whose first
+// paragraph starts with "//" (the command-escape prefix), preserving all
+// formatting marks and subsequent nodes.
+func StripSlashEscape(doc *richeditor.Node) *richeditor.Node {
+	if doc == nil || doc.ChildCount() == 0 || doc.Type == nil || doc.Type.Schema == nil {
+		return doc
+	}
+	first := doc.FirstChild()
+	if first == nil || first.Type.Name != "paragraph" || first.ChildCount() == 0 {
+		return doc
+	}
+	lead := first.FirstChild()
+	if lead == nil || !lead.IsText() {
+		return doc
+	}
+	trimmed := strings.TrimLeft(lead.Text, " \t")
+	if !strings.HasPrefix(trimmed, "//") {
+		return doc
+	}
+	wsLen := len(lead.Text) - len(trimmed)
+	updatedLead := doc.Type.Schema.Text(lead.Text[:wsLen]+trimmed[1:], lead.Marks...)
+	inlines := make([]*richeditor.Node, first.ChildCount())
+	inlines[0] = updatedLead
+	for i := 1; i < first.ChildCount(); i++ {
+		inlines[i] = first.Child(i)
+	}
+	updatedFirst := first.Type.Create(first.Attrs, richeditor.FragmentFrom(inlines...), first.Marks)
+	if updatedFirst == nil {
+		return doc
+	}
+	blocks := make([]*richeditor.Node, doc.ChildCount())
+	blocks[0] = updatedFirst
+	for i := 1; i < doc.ChildCount(); i++ {
+		blocks[i] = doc.Child(i)
+	}
+	if updated := doc.Type.Create(doc.Attrs, richeditor.FragmentFrom(blocks...), doc.Marks); updated != nil {
+		return updated
+	}
+	return doc
 }
 
 // --- Goldmark spoiler inline parser ---
@@ -184,6 +231,89 @@ type mdSpoilerExtension struct{}
 
 func (mdSpoilerExtension) Extend(m goldmark.Markdown) {
 	m.Parser().AddOptions(parser.WithInlineParsers(util.Prioritized(mdSpoilerParser{}, 500)))
+}
+
+// mdMatrixTokenParser shields bare @user:server, @room, #alias:server, and
+// :shortcode: tokens from Goldmark emphasis parsing so underscores inside user
+// IDs, room aliases, and emoji shortcodes are never turned into <em> tags.
+type mdMatrixTokenParser struct{}
+
+func (mdMatrixTokenParser) Trigger() []byte { return []byte{'@', '#', ':'} }
+
+func (mdMatrixTokenParser) Parse(_ ast.Node, block text.Reader, _ parser.Context) ast.Node {
+	line, segment := block.PeekLine()
+	if len(line) == 0 {
+		return nil
+	}
+	src := block.Source()
+	hasPrev := segment.Start > 0
+	var prev byte
+	if hasPrev {
+		prev = src[segment.Start-1]
+	}
+	s := string(line)
+	switch line[0] {
+	case '@':
+		if hasPrev && !isMentionBoundaryBefore(prev) {
+			return nil
+		}
+		if isRoomMentionAt(s) {
+			block.Advance(len("@room"))
+			return ast.NewString([]byte("@room"))
+		}
+		if seg, ok := mxlink.BareRefAt(s); ok && seg.User != "" {
+			block.Advance(len(seg.Text))
+			return ast.NewString([]byte(seg.Text))
+		}
+	case '#':
+		if hasPrev && !mxlink.IsBoundaryBefore(prev) {
+			return nil
+		}
+		if seg, ok := mxlink.BareRefAt(s); ok && seg.Room != "" {
+			block.Advance(len(seg.Text))
+			return ast.NewString([]byte(seg.Text))
+		}
+	case ':':
+		if strings.HasPrefix(s, "://") {
+			return nil
+		}
+		if end := matrixTokenShortcodeEnd(s); end > 0 {
+			tok := line[:end+1]
+			block.Advance(len(tok))
+			return ast.NewString(tok)
+		}
+	}
+	return nil
+}
+
+// matrixTokenShortcodeEnd finds the closing ':' of a :shortcode: token at s[0],
+// rejecting Markdown inline delimiters so expressions like "foo:**bold**:bar"
+// still parse normally.
+func matrixTokenShortcodeEnd(s string) int {
+	for j := 1; j < len(s); j++ {
+		c := s[j]
+		if c == ':' {
+			if j > 1 {
+				return j
+			}
+			return -1
+		}
+		switch c {
+		case ' ', '\t', '\n', '\r', '\x60', '<', '>', '*', '[', ']', '|', '\\', '(', ')', '$':
+			return -1
+		case '~':
+			if j+1 < len(s) && s[j+1] == '~' {
+				return -1
+			}
+		}
+	}
+	return -1
+}
+
+type mdMatrixTokenExtension struct{}
+
+func (mdMatrixTokenExtension) Extend(m goldmark.Markdown) {
+	m.Parser().AddOptions(parser.WithInlineParsers(util.Prioritized(mdMatrixTokenParser{}, 200)))
 }
 
 // --- Markdown -> richeditor.Node decoder ---
@@ -271,6 +401,10 @@ func (m *mdDecoder) siblings(first, end ast.Node) []*richeditor.Node {
 			case strings.HasPrefix(lower, "<table"), strings.HasPrefix(lower, "<details"):
 				if doc, err := DecodeMatrix(m.s, "", raw); err == nil && doc != nil {
 					out = append(out, doc.Content.Content...)
+				}
+			default:
+				if literal := strings.TrimSuffix(raw, "\n"); literal != "" {
+					out = append(out, decodePlainText(m.s, literal).Content.Content...)
 				}
 			}
 		}
@@ -578,6 +712,8 @@ func (m *mdDecoder) inline(parent ast.Node, marks []*richeditor.Mark) []*richedi
 				curMarks = m.withMark(curMarks, "superscript", nil)
 			case lower == "</sup>":
 				curMarks = m.withoutMark(curMarks, "superscript")
+			default:
+				textBuf.WriteString(tag.String())
 			}
 		case *ast.Emphasis:
 			name := "italic"

@@ -46,7 +46,7 @@ func TestGallerySendRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := gjson.ParseBytes(raw)
-	if content.Get("msgtype").Str != "dm.filament.gallery" || content.Get("body").Str != "**trip**" || !strings.Contains(content.Get("formatted_body").Str, "<strong>trip</strong>") || content.Get("format").Str != string(event.FormatHTML) {
+	if content.Get("msgtype").Str != "dm.filament.gallery" || content.Get("body").Str != "trip" || !strings.Contains(content.Get("formatted_body").Str, "<strong>trip</strong>") || content.Get("format").Str != string(event.FormatHTML) {
 		t.Fatal("missing gallery or formatted caption")
 	}
 	if content.Get("items").Exists() || len(content.Get("itemtypes.#.msgtype").Array()) != 0 || content.Get("itemtypes.0.info.is_animated").Type != gjson.False {

@@ -12,9 +12,11 @@ import (
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
@@ -605,5 +607,88 @@ func TestCompactRichEditorBubbleMenuEmojiHelperExcludedFromComposer(t *testing.T
 	}
 	if !strings.Contains(val.Get(), ":spin:") {
 		t.Fatalf("compact editor value = %q, want to contain :spin:", val.Get())
+	}
+}
+
+func TestComposerRichTextSendsASTWithoutBackslashEscapes(t *testing.T) {
+	st := state.NewStore()
+	rid := id.RoomID("!ast:example.org")
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "General"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	spy := &sendKeySpy{calls: make(chan sendKeyCall, 8)}
+	a.composerSendHook = spy
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760), nsgotest.Environment(core.Environment{Locale: "en-US", HardwareKeyboard: true}))
+	app.Settle()
+
+	// 1. Typing literal Markdown punctuation in Rich Text mode sends the AST
+	// directly with zero backslashes and no spurious HTML formatting.
+	const literal = `[link](https://example.org) 2 * 3 ~5 a < b C:\path (**raw**)`
+	app.Type(composerEditorSel, literal)
+	app.Settle()
+	app.Key("enter")
+	call := spy.next(t)
+	if call.doc == nil {
+		t.Fatal("expected Rich Text composer to send live AST doc")
+	}
+	msg := matrix.BuildRichTextContent(call.doc, call.formatted, nil, nil)
+	if msg.Format != "" || msg.FormattedBody != "" || msg.Body != literal {
+		t.Fatalf("rich AST send = %+v, want literal plain %q", msg, literal)
+	}
+
+	// 2. Plain send (Ctrl+Enter) in Rich Text mode also emits clean text with no backslashes.
+	app.Type(composerEditorSel, literal)
+	app.Settle()
+	app.Key("ctrl+enter")
+	plainCall := spy.next(t)
+	if plainCall.doc == nil || plainCall.formatted {
+		t.Fatalf("expected unformatted rich AST send, got doc=%v formatted=%v", plainCall.doc != nil, plainCall.formatted)
+	}
+	plainMsg := matrix.BuildRichTextContent(plainCall.doc, plainCall.formatted, nil, nil)
+	if plainMsg.Format != "" || plainMsg.FormattedBody != "" || plainMsg.Body != literal {
+		t.Fatalf("plain rich AST send = %+v, want literal %q", plainMsg, literal)
+	}
+
+	// 3. Command-escaped "// **bold**" strips one '/' from the AST while keeping formatting.
+	app.Type(composerEditorSel, "// **bold**")
+	app.Settle()
+	app.Key("enter")
+	escCall := spy.next(t)
+	if escCall.doc == nil {
+		t.Fatal("expected AST doc for // escaped message")
+	}
+	escMsg := matrix.BuildRichTextContent(escCall.doc, escCall.formatted, nil, nil)
+	if escMsg.Body != "/ bold" || escMsg.Format != event.FormatHTML || escMsg.FormattedBody != "/ <strong>bold</strong>" {
+		t.Fatalf("// escaped rich AST send = %+v", escMsg)
+	}
+
+	// 4. Slash commands in Rich Text mode keep cs.text unescaped.
+	app.Type(composerEditorSel, "/me **hi** [1]")
+	app.Settle()
+	if got := a.composer.text.Get(); got != "/me **hi** [1]" {
+		t.Fatalf("slash command draft = %q, want unescaped %q", got, "/me **hi** [1]")
+	}
+	a.composer.text.Set("")
+	app.Settle()
+
+	// 5. Markdown mode sends raw Markdown (doc == nil) and parses through mxrich cleanly.
+	a.setComposerMarkdownMode(true)
+	app.Settle()
+	app.Type(composerEditorSel, `**bold** and \*literal\*`)
+	app.Settle()
+	app.Key("enter")
+	mdCall := spy.next(t)
+	if mdCall.doc != nil {
+		t.Fatal("expected Markdown mode to send raw Markdown text (doc == nil)")
+	}
+	mdMsg := matrix.BuildTextContentFull(mdCall.text, mdCall.formatted, nil, nil)
+	if mdMsg.Format != event.FormatHTML || mdMsg.FormattedBody != "<strong>bold</strong> and *literal*" || mdMsg.Body != "bold and *literal*" {
+		t.Fatalf("markdown mode send = %+v", mdMsg)
 	}
 }

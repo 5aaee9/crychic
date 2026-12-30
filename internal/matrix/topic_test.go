@@ -94,7 +94,7 @@ func TestParseRoomTopicMSC3765(t *testing.T) {
 func TestBuildTopicEventContent(t *testing.T) {
 	t.Parallel()
 	c := BuildTopicEventContent("Hello **world**\nSecond line")
-	if c.Topic != "Hello **world**\nSecond line" {
+	if c.Topic != "Hello world\nSecond line" {
 		t.Fatalf("Topic = %q", c.Topic)
 	}
 	if c.ExtensibleTopic == nil || len(c.ExtensibleTopic.Text) != 2 {

@@ -293,23 +293,23 @@ func TestBuildTextContentWithDefaultEmojiShortcodes(t *testing.T) {
 
 	// Markdown + default emoji updates both Body and FormattedBody.
 	md := BuildTextContentFull("**hi** :wave:", true, nil, nil)
-	if md.Body != "**hi** 👋" || md.Format != event.FormatHTML || !strings.Contains(md.FormattedBody, "<strong>hi</strong> 👋") {
+	if md.Body != "hi 👋" || md.Format != event.FormatHTML || !strings.Contains(md.FormattedBody, "<strong>hi</strong> 👋") {
 		t.Fatalf("unexpected markdown+emoji result: %+v", md)
 	}
 
 	// Inline code and fenced code blocks do not expand default shortcodes.
 	inlineCode := BuildTextContentFull("use `:wave:` and :wave:", true, nil, nil)
-	if inlineCode.Body != "use `:wave:` and 👋" {
+	if inlineCode.Body != "use :wave: and 👋" {
 		t.Fatalf("inline code body = %q", inlineCode.Body)
 	}
 	if !strings.Contains(inlineCode.FormattedBody, "<code>:wave:</code> and 👋") {
 		t.Fatalf("inline code formatted = %q", inlineCode.FormattedBody)
 	}
 	fenced := BuildTextContentFull("```\n:wave:\n```\n:wave:", true, nil, nil)
-	if !strings.Contains(fenced.Body, "```\n:wave:\n```\n👋") {
+	if !strings.Contains(fenced.Body, "```\n:wave:\n```\n\n👋") {
 		t.Fatalf("fenced code body = %q", fenced.Body)
 	}
-	if !strings.Contains(fenced.FormattedBody, "<code>:wave:\n</code>") {
+	if !strings.Contains(fenced.FormattedBody, "<code>:wave:</code>") {
 		t.Fatalf("fenced code formatted = %q", fenced.FormattedBody)
 	}
 

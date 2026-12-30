@@ -563,3 +563,76 @@ func TestPlainFormatActiveAndToggle(t *testing.T) {
 		t.Errorf("PlainActiveLinkHref = %q, want %q", got, "https://example.org")
 	}
 }
+
+func TestLiteralMarkdownInRichASTAndRawHTMLPreservation(t *testing.T) {
+	t.Parallel()
+	s := mustSchema(t, ProfileMessage)
+
+	// Literal Markdown syntax typed in Rich Text mode that does not trigger a
+	// live input rule stays plain text and encodes cleanly without backslashes.
+	literal := "[link](https://example.org) 2 * 3 ~5 a < b C:\\path foo_ (**raw**)"
+	sess := mustSession(t, Options{Profile: ProfileMessage})
+	typeChars(sess, literal)
+	enc := EncodeMatrix(sess.State().Doc, EncodeOptions{})
+	if enc.Format != "" || enc.FormattedBody != "" {
+		t.Fatalf("literal rich text emitted HTML: Format=%q FormattedBody=%q", enc.Format, enc.FormattedBody)
+	}
+	if enc.Body != literal {
+		t.Fatalf("literal rich text Body = %q, want %q", enc.Body, literal)
+	}
+
+	// Unrecognized raw HTML in Markdown is preserved as literal text (never
+	// dropped and never emitted unescaped).
+	scriptDoc, err := DecodeMarkdown(s, "<script>alert(1)</script>")
+	if err != nil {
+		t.Fatalf("DecodeMarkdown script: %v", err)
+	}
+	scriptEnc := EncodeMatrix(scriptDoc, EncodeOptions{})
+	if scriptEnc.Body != "<script>alert(1)</script>" {
+		t.Fatalf("script Body = %q, want literal text", scriptEnc.Body)
+	}
+	if strings.Contains(scriptEnc.FormattedBody, "<script>") {
+		t.Fatalf("raw HTML leaked unescaped: %q", scriptEnc.FormattedBody)
+	}
+
+	inlineHTMLDoc, err := DecodeMarkdown(s, "**Go** <T> generics")
+	if err != nil {
+		t.Fatalf("DecodeMarkdown inline html: %v", err)
+	}
+	inlineHTMLEnc := EncodeMatrix(inlineHTMLDoc, EncodeOptions{})
+	if inlineHTMLEnc.Body != "Go <T> generics" || inlineHTMLEnc.FormattedBody != "<strong>Go</strong> &lt;T&gt; generics" {
+		t.Fatalf("inline HTML encoding = %+v", inlineHTMLEnc)
+	}
+
+	// Underscore shortcodes and mentions are not mangled into <em>.
+	tokDoc, err := DecodeMarkdown(s, ":szm_loser: :szm_winner: :_a: :b_: @alice_1:example.org #general_chat:foo.bar")
+	if err != nil {
+		t.Fatalf("DecodeMarkdown tokens: %v", err)
+	}
+	tokEnc := EncodeMatrix(tokDoc, EncodeOptions{
+		ClaimedEmote:       func(sc string) bool { return sc == "szm_loser" },
+		ExpandUnicodeEmoji: func(sc string) (string, bool) { return "NOPE", true },
+	})
+	if strings.Contains(tokEnc.FormattedBody, "<em>") {
+		t.Fatalf("underscores inside Matrix tokens mangled into <em>: %q", tokEnc.FormattedBody)
+	}
+	if !strings.Contains(tokEnc.Body, ":szm_loser:") {
+		t.Fatalf("ClaimedEmote should suppress Unicode fallback: %q", tokEnc.Body)
+	}
+
+	// Slash command docs do not get backslash-escaped by EncodeMarkdown.
+	cmdSess := mustSession(t, Options{Profile: ProfileMessage})
+	typeChars(cmdSess, "/me **hi** [1]")
+	if got := EncodeMarkdown(cmdSess.State().Doc); got != "/me **hi** [1]" {
+		t.Fatalf("slash command EncodeMarkdown = %q, want %q", got, "/me **hi** [1]")
+	}
+
+	// StripSlashEscape removes one leading '/' while preserving formatting.
+	escSess := mustSession(t, Options{Profile: ProfileMessage})
+	typeChars(escSess, "// **bold**")
+	stripped := StripSlashEscape(escSess.State().Doc)
+	strippedEnc := EncodeMatrix(stripped, EncodeOptions{})
+	if strippedEnc.Body != "/ bold" || strippedEnc.FormattedBody != "/ <strong>bold</strong>" {
+		t.Fatalf("StripSlashEscape = %+v", strippedEnc)
+	}
+}

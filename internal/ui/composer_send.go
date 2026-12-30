@@ -11,12 +11,14 @@ import (
 	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
 
+	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 	"crychic/internal/uiprof"
 )
@@ -26,6 +28,11 @@ type composerSender interface {
 	SendMedia(context.Context, id.RoomID, *media.UploadedMedia, string, bool, matrix.Relation) error
 	SendGallery(context.Context, id.RoomID, matrix.Gallery) error
 	SendSticker(context.Context, id.RoomID, state.CustomEmoji, *matrix.ImageSourcePackRef, matrix.Relation) error
+}
+
+type richComposerSender interface {
+	SendRichText(context.Context, id.RoomID, *richeditor.Node, string, matrix.Relation, bool, []*event.BeeperLinkPreview) error
+	SendRichMedia(context.Context, id.RoomID, *media.UploadedMedia, *richeditor.Node, string, bool, matrix.Relation) error
 }
 
 // composerSender returns what composers send through; nil while signed out.
@@ -60,7 +67,9 @@ func (a *App) composerCanSend(cs *composerState) bool {
 func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, onSent func(id.RoomID)) {
 	target := a.composerTargetOf(cs)
 	rid := target.Room
-	text := strings.TrimSpace(cs.text.Get())
+	rawText := cs.text.Get()
+	text := strings.TrimSpace(rawText)
+	doc := cs.editor.RichDocFor(rawText)
 	mode := a.galleryMode(target)
 	if rid == "" || !a.canComposeIn(rid) || mode == gallerySending {
 		return
@@ -73,7 +82,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 			return
 		}
 		isMediaCaption := edit.IsMediaCaption
-		previews := cs.takeLinkPreviews(text)
+		previews := cs.takeLinkPreviews(rawText)
 		cs.editing.Set(nil)
 		cs.clearDraftTranslation()
 		cs.text.Set("")
@@ -90,9 +99,9 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		go func() {
 			var err error
 			if isMediaCaption {
-				err = svc.EditMediaCaption(context.Background(), editRoom, targetID, text, formatted, previews)
+				err = svc.EditRichMediaCaption(context.Background(), editRoom, targetID, doc, text, formatted, previews)
 			} else {
-				err = svc.EditMessage(context.Background(), editRoom, targetID, text, formatted, previews)
+				err = svc.EditRichMessage(context.Background(), editRoom, targetID, doc, text, formatted, previews)
 			}
 			a.postToRoot(func(rootCx *core.Scope) {
 				end()
@@ -130,8 +139,8 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	}
 	if mode == gallerySelected && total >= 2 {
 		gallery := matrix.Gallery{
-			Items: uploads, Caption: text, Formatted: formatted,
-			Relation: rel, Previews: cs.linkPreviews(text),
+			Items: uploads, Caption: text, CaptionDoc: doc, Formatted: formatted,
+			Relation: rel, Previews: cs.linkPreviews(rawText),
 		}
 		a.sendComposerGallery(cx, cs, target, sender, gallery, onSent)
 		return
@@ -146,24 +155,39 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	}
 	cs.commandWarning.Set(nil)
 	a.consumeUploads(target, uploads)
-	previews := cs.takeLinkPreviews(text)
+	previews := cs.takeLinkPreviews(rawText)
 	cs.clearDraftTranslation()
 	cs.text.Set("")
 	cs.replyTo.Set(nil)
 	a.recordComposerSend(rid, text, len(uploads), formatted)
 	svc := a.matrix
 	onSent(rid)
+	sendText := func(ctx context.Context, r matrix.Relation) error {
+		if rs, ok := sender.(richComposerSender); ok {
+			return rs.SendRichText(ctx, rid, doc, text, r, formatted, previews)
+		}
+		return sender.SendText(ctx, rid, text, r, formatted, previews)
+	}
+	sendMedia := func(ctx context.Context, u *media.UploadedMedia, captionDoc *richeditor.Node, caption string, r matrix.Relation) error {
+		if rs, ok := sender.(richComposerSender); ok {
+			return rs.SendRichMedia(ctx, rid, u, captionDoc, caption, formatted, r)
+		}
+		return sender.SendMedia(ctx, rid, u, caption, formatted, r)
+	}
 	go func() {
 		ctx := context.Background()
 		switch len(uploads) {
 		case 0:
 			if strings.HasPrefix(text, "//") {
 				text = text[1:]
+				if doc != nil {
+					doc = mxrich.StripSlashEscape(doc)
+				}
 			} else if cmd != nil {
 				a.runPreparedCommand(cx, rid, cmd)
 				return
 			}
-			if err := sender.SendText(ctx, rid, text, rel, formatted, previews); err != nil {
+			if err := sendText(ctx, rel); err != nil {
 				errCopy := err
 				cx.Post(func() {
 					a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
@@ -172,7 +196,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				recordSentTextEmoji(svc, rid, text, formatted)
 			}
 		case 1:
-			if err := sender.SendMedia(ctx, rid, uploads[0], text, formatted, rel); err != nil {
+			if err := sendMedia(ctx, uploads[0], doc, text, rel); err != nil {
 				errCopy := err
 				cx.Post(func() {
 					a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
@@ -186,7 +210,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				if i == 0 {
 					r = rel
 				}
-				if err := sender.SendMedia(ctx, rid, u, "", formatted, r); err != nil {
+				if err := sendMedia(ctx, u, nil, "", r); err != nil {
 					errCopy := err
 					cx.Post(func() {
 						a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
@@ -195,7 +219,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				}
 			}
 			if text != "" {
-				if err := sender.SendText(ctx, rid, text, matrix.Relation{Thread: target.Thread}, formatted, previews); err != nil {
+				if err := sendText(ctx, matrix.Relation{Thread: target.Thread}); err != nil {
 					errCopy := err
 					cx.Post(func() {
 						a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))

@@ -8,16 +8,18 @@ import (
 	"testing"
 
 	"maunium.net/go/mautrix/event"
+
+	"crychic/internal/mxrich"
 )
 
 func TestBuildTextContent(t *testing.T) {
 	t.Parallel()
-	// Formatted Markdown produces org.matrix.custom.html + raw body.
+	// Formatted Markdown produces org.matrix.custom.html + clean plain fallback Body.
 	md := BuildTextContentFull("**bold** and `code`", true, nil, nil)
 	if md.MsgType != event.MsgText {
 		t.Fatalf("MsgType = %q, want %q", md.MsgType, event.MsgText)
 	}
-	if md.Body != "**bold** and `code`" {
+	if md.Body != "bold and code" {
 		t.Fatalf("Body = %q", md.Body)
 	}
 	if md.Format != event.FormatHTML {
@@ -25,6 +27,15 @@ func TestBuildTextContent(t *testing.T) {
 	}
 	if !strings.Contains(md.FormattedBody, "<strong>bold</strong>") || !strings.Contains(md.FormattedBody, "<code>code</code>") {
 		t.Fatalf("unexpected FormattedBody = %q", md.FormattedBody)
+	}
+
+	// Escaped Markdown syntax unescapes cleanly without leaking backslashes.
+	escaped := BuildTextContentFull(`\*literal\* and \[a\](b)`, true, nil, nil)
+	if escaped.Format != "" || escaped.FormattedBody != "" {
+		t.Fatalf("escaped plain markdown should stay unformatted: Format=%q FormattedBody=%q", escaped.Format, escaped.FormattedBody)
+	}
+	if escaped.Body != `*literal* and [a](b)` {
+		t.Fatalf("escaped Body = %q, want %q", escaped.Body, `*literal* and [a](b)`)
 	}
 
 	// Send without format (Ctrl+Enter) sends raw plain text only.
@@ -71,5 +82,37 @@ func TestBuildTextContent(t *testing.T) {
 	codeMath := BuildTextContentFull("Use `$x^2$` literally", true, nil, nil)
 	if strings.Contains(codeMath.FormattedBody, "data-mx-maths") {
 		t.Fatalf("code span should not trigger math: %q", codeMath.FormattedBody)
+	}
+}
+
+func TestBuildRichTextContent(t *testing.T) {
+	t.Parallel()
+	sess, err := mxrich.NewSession(mxrich.Options{Profile: mxrich.ProfileMessage})
+	if err != nil {
+		t.Fatalf("NewSession: %v", err)
+	}
+	const literal = `[link](https://example.org) 2 * 3 ~5 a < b C:\path (**raw**)`
+	for _, r := range literal {
+		sess.TypeText(string(r), nil)
+	}
+
+	got := BuildRichTextContent(sess.State().Doc, true, nil, nil)
+	if got.Format != "" || got.FormattedBody != "" || got.Body != literal {
+		t.Fatalf("literal rich AST formatted send = %+v, want plain %q", got, literal)
+	}
+
+	plain := BuildRichTextContent(sess.State().Doc, false, nil, nil)
+	if plain.Format != "" || plain.FormattedBody != "" || plain.Body != literal {
+		t.Fatalf("literal rich AST plain send = %+v, want plain %q", plain, literal)
+	}
+
+	// Rich marks unavailable in legacy Markdown-only escape mode (<u>, <details>) encode cleanly.
+	doc, err := mxrich.DecodeMarkdown(messageRichSchema(), "<u>under</u> and **bold**")
+	if err != nil {
+		t.Fatalf("DecodeMarkdown: %v", err)
+	}
+	rich := BuildRichTextContent(doc, true, nil, nil)
+	if rich.Format != event.FormatHTML || rich.FormattedBody != "<u>under</u> and <strong>bold</strong>" || rich.Body != "under and bold" {
+		t.Fatalf("rich AST encoding = %+v", rich)
 	}
 }

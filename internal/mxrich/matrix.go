@@ -39,6 +39,10 @@ type EncodeOptions struct {
 	// ResolveEmote resolves bare :shortcode: tokens typed in plain text into
 	// custom emotes when unambiguous.
 	ResolveEmote func(shortcode string) (EmoteInfo, bool)
+	// ClaimedEmote reports whether shortcode is claimed by custom emote packs
+	// (even when ambiguous across packs) and must not fall back to a standard
+	// Unicode emoji.
+	ClaimedEmote func(shortcode string) bool
 	// ExpandUnicodeEmoji converts unclaimed :shortcode: tokens in plain text
 	// into Unicode emoji glyphs.
 	ExpandUnicodeEmoji func(shortcode string) (string, bool)
@@ -357,7 +361,30 @@ func (e *matrixEncoder) expandPlainTextShortcodes(text string) string {
 	n := len(text)
 	prevWasEmoji := false
 	for i := 0; i < n; {
-		if text[i] == ':' {
+		ch := text[i]
+		if ch == '@' && (i == 0 || isMentionBoundaryBefore(text[i-1])) {
+			if isRoomMentionAt(text[i:]) {
+				b.WriteString("@room")
+				prevWasEmoji = false
+				i += len("@room")
+				continue
+			}
+			if seg, ok := mxlink.BareRefAt(text[i:]); ok && seg.User != "" {
+				b.WriteString(seg.Text)
+				prevWasEmoji = false
+				i += len(seg.Text)
+				continue
+			}
+		}
+		if ch == '#' && (i == 0 || mxlink.IsBoundaryBefore(text[i-1])) {
+			if seg, ok := mxlink.BareRefAt(text[i:]); ok && seg.Room != "" {
+				b.WriteString(seg.Text)
+				prevWasEmoji = false
+				i += len(seg.Text)
+				continue
+			}
+		}
+		if ch == ':' {
 			if end := shortcodeEnd(text, i); end > 0 {
 				sc := text[i+1 : end]
 				if e.opts.ResolveEmote != nil {
@@ -371,6 +398,12 @@ func (e *matrixEncoder) expandPlainTextShortcodes(text string) string {
 						i = end + 1
 						continue
 					}
+				}
+				if e.opts.ClaimedEmote != nil && e.opts.ClaimedEmote(sc) {
+					b.WriteString(text[i : end+1])
+					prevWasEmoji = false
+					i = end + 1
+					continue
 				}
 				if e.opts.ExpandUnicodeEmoji != nil {
 					prevOK := i == 0 || prevWasEmoji || !isShortcodeBeforeNeighbor(text[i-1])
@@ -386,7 +419,7 @@ func (e *matrixEncoder) expandPlainTextShortcodes(text string) string {
 				}
 			}
 		}
-		b.WriteByte(text[i])
+		b.WriteByte(ch)
 		prevWasEmoji = false
 		i++
 	}
@@ -800,6 +833,12 @@ func (e *matrixEncoder) writeHTMLPlainText(b *strings.Builder, text string) {
 						i = end + 1
 						continue
 					}
+				}
+				if e.opts.ClaimedEmote != nil && e.opts.ClaimedEmote(sc) {
+					b.WriteString(html.EscapeString(text[i : end+1]))
+					prevWasEmoji = false
+					i = end + 1
+					continue
 				}
 				if e.opts.ExpandUnicodeEmoji != nil {
 					prevOK := i == 0 || prevWasEmoji || !isShortcodeBeforeNeighbor(text[i-1])

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/richeditor"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -31,14 +32,14 @@ type sendLaterRequest struct {
 	room id.RoomID
 }
 
-func (a *App) scheduleText(ctx context.Context, svc *matrix.Service, roomID id.RoomID, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error {
+func (a *App) scheduleRichText(ctx context.Context, svc *matrix.Service, roomID id.RoomID, doc *richeditor.Node, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error {
 	if a.scheduleTextFn != nil {
 		return a.scheduleTextFn(ctx, roomID, text, rel, previews, at)
 	}
 	if svc == nil {
 		return mxerr.ErrClientUnavailable
 	}
-	return svc.ScheduleText(ctx, roomID, text, rel, true, previews, at)
+	return svc.ScheduleRichText(ctx, roomID, doc, text, rel, true, previews, at)
 }
 
 // canSendLater reports whether cs's draft can be sent later: the homeserver
@@ -276,17 +277,19 @@ func (a *App) openSendLaterDialog(initial *sendLaterRequest) {
 					return nil, nil
 				}
 				cs := req.cs
-				text := strings.TrimSpace(cs.text.Get())
+				rawText := cs.text.Get()
+				text := strings.TrimSpace(rawText)
 				if text == "" {
 					ctl.Dismiss()
 					return nil, nil
 				}
+				doc := cs.editor.RichDocFor(rawText)
 				reply := cs.replyTo.Get()
 				rel := cs.relation(reply)
-				previews := cs.linkPreviews(text)
+				previews := cs.linkPreviews(rawText)
 				svc := a.matrix
 				return func(ctx context.Context) error {
-						return a.scheduleText(ctx, svc, req.room, text, rel, previews, at)
+						return a.scheduleRichText(ctx, svc, req.room, doc, text, rel, previews, at)
 					}, func() {
 						if svc != a.matrix {
 							return

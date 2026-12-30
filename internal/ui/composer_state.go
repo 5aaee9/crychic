@@ -141,7 +141,7 @@ func (cs *composerState) linkPreviews(text string) []*event.BeeperLinkPreview {
 		return nil
 	}
 	p := cs.linkPreview()
-	if p == nil || p.MatchedURL != matrix.LinkPreviewCandidate(text) {
+	if p == nil || p.MatchedURL != matrix.LinkPreviewCandidate(cs.editor.PlainTextFor(text)) {
 		return nil
 	}
 	return []*event.BeeperLinkPreview{p}

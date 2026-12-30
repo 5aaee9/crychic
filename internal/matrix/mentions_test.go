@@ -39,24 +39,25 @@ func TestBuildTextContentWithMentions(t *testing.T) {
 func TestBuildTextContentRoomMention(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		text string
-		want bool
+		text     string
+		want     bool
+		wantBody string
 	}{
-		{"@room", true},
-		{"hi @room.", true},
-		{"(@room) look", true},
-		{"`@room`", false},
-		{"@room:example.org", false},
-		{"foo@room", false},
-		{"@roommate", false},
+		{"@room", true, "@room"},
+		{"hi @room.", true, "hi @room."},
+		{"(@room) look", true, "(@room) look"},
+		{"`@room`", false, "@room"},
+		{"@room:example.org", false, "@room:example.org"},
+		{"foo@room", false, "foo@room"},
+		{"@roommate", false, "@roommate"},
 	} {
 		c := BuildTextContentFull(tc.text, true, nil, nil)
 		got := c.Mentions != nil && c.Mentions.Room
 		if got != tc.want {
 			t.Errorf("%q: Mentions.Room = %v, want %v", tc.text, got, tc.want)
 		}
-		if c.Body != tc.text {
-			t.Errorf("%q: body = %q", tc.text, c.Body)
+		if c.Body != tc.wantBody {
+			t.Errorf("%q: body = %q, want %q", tc.text, c.Body, tc.wantBody)
 		}
 	}
 }
@@ -88,9 +89,9 @@ func TestSplitBareRoomAliasesAndMarkdown(t *testing.T) {
 
 func TestUserMentionLinkIsPercentEncoded(t *testing.T) {
 	t.Parallel()
-	got := formatUserMentionLink("@team/alice:example.org", "Alice")
-	if want := `<a href="https://matrix.to/#/@team%2Falice:example.org">Alice</a>`; got != want {
-		t.Fatalf("link = %q, want %q", got, want)
+	c := BuildTextContentFull("@team/alice:example.org", true, nil, []state.Member{{UserID: "@team/alice:example.org", DisplayName: "Alice"}})
+	if want := `<a href="https://matrix.to/#/@team%2Falice:example.org">Alice</a>`; c.FormattedBody != want {
+		t.Fatalf("link = %q, want %q", c.FormattedBody, want)
 	}
 }
 
