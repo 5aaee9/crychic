@@ -2839,6 +2839,18 @@ translationDraftFollowSource: "跟隨房間語言（{language}）"
 translationDraftOriginal: "原文：{text}"
 translationDraftRestore: "恢復原文"
 translationDraftDismiss: "關閉原文提示"
+translationFormatCheck: "格式檢查"
+translationFormatCheckHint: "檢查行內樣式、連結、程式碼與刪除線是否保留"
+translationFormatCheckRun: "執行"
+translationFormatCheckRunning: "正在檢查 4 個範例…"
+translationFormatCheckSummary: "已保留 {preserved}/{total}"
+translationFormatCheckSegmented: "分段模式"
+translationFormatCheckPreserved: "格式已保留"
+translationFormatCheckAltered: "格式已變動"
+translationFormatExampleStyles: "行內樣式"
+translationFormatExampleLinkCode: "連結與程式碼"
+translationFormatExampleWordOrder: "語序與粗體"
+translationFormatExampleStrike: "刪除線"
 
 loginProxyAction: 代理設定
 networkProxyGroup: 代理

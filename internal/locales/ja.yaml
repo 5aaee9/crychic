@@ -2836,6 +2836,18 @@ translationDraftFollowSource: "ルームの言語に従う（{language}）"
 translationDraftOriginal: "原文：{text}"
 translationDraftRestore: 原文に戻す
 translationDraftDismiss: 翻訳の通知を閉じる
+translationFormatCheck: "書式チェック"
+translationFormatCheckHint: "装飾・リンク・コード・取り消し線の保持を確認"
+translationFormatCheckRun: "実行"
+translationFormatCheckRunning: "4 件の例文を確認中…"
+translationFormatCheckSummary: "{total} 件中 {preserved} 件保持"
+translationFormatCheckSegmented: "分割モード"
+translationFormatCheckPreserved: "書式を保持"
+translationFormatCheckAltered: "書式が崩れました"
+translationFormatExampleStyles: "インライン装飾"
+translationFormatExampleLinkCode: "リンクとコード"
+translationFormatExampleWordOrder: "語順と太字"
+translationFormatExampleStrike: "取り消し線"
 
 # Network & Proxy
 loginProxyAction: プロキシ設定

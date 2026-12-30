@@ -324,3 +324,101 @@ func TestTranslationSettingsAppleTranslate(t *testing.T) {
 	ui.Settle()
 	ui.Find("id:translation-service-row >> text:Apple Translate")
 }
+
+type fakeTaggedUIProvider struct {
+	corruptSecond bool
+}
+
+func (p *fakeTaggedUIProvider) ID() string { return providers.GoogleWebID }
+
+func (p *fakeTaggedUIProvider) Availability(context.Context, translation.LanguagePair) translation.Availability {
+	return translation.Availability{Status: translation.Available}
+}
+
+func (p *fakeTaggedUIProvider) SupportsTaggedHTML() bool { return true }
+
+func (p *fakeTaggedUIProvider) Translate(_ context.Context, req translation.Request) (translation.Result, error) {
+	segs := make([]translation.TranslatedSegment, len(req.Segments))
+	for i, s := range req.Segments {
+		segs[i] = translation.TranslatedSegment{Text: s.Text, SourceLanguage: req.Languages.Source}
+	}
+	return translation.Result{Languages: req.Languages, Segments: segs}, nil
+}
+
+func (p *fakeTaggedUIProvider) TranslateTaggedHTML(_ context.Context, req translation.Request) (translation.Result, error) {
+	replies := []string{
+		`What is the <b id="1">ultimate</b> <i id="2"><del id="3">Markdown</del></i> <b id="4">experience</b>?`,
+		`Open the editor at <a id="1">2:00 AM</a>, feeling <span id="2" translate="no">X0</span>, and write <b id="3">bold</b>`,
+		`Nest a <b id="1">blockquote</b> inside a list`,
+		`<del id="1">Go to bed early</del> Keep tinkering`,
+	}
+	if p.corruptSecond {
+		replies[1] = "Open the editor at 2:00 AM without tags"
+	}
+	segs := make([]translation.TranslatedSegment, len(req.Segments))
+	for i := range req.Segments {
+		txt := req.Segments[i].Text
+		if i < len(replies) {
+			txt = replies[i]
+		}
+		segs[i] = translation.TranslatedSegment{Text: txt, SourceLanguage: "zh-Hans"}
+	}
+	return translation.Result{
+		Languages: translation.LanguagePair{Source: "zh-Hans", Target: req.Languages.Target},
+		Segments:  segs,
+	}, nil
+}
+
+func TestTranslationSettingsFormattingCheck(t *testing.T) {
+	oldNew := newZeroConfigTranslationProvider
+	t.Cleanup(func() { newZeroConfigTranslationProvider = oldNew })
+
+	fake := &fakeTaggedUIProvider{corruptSecond: true}
+	newZeroConfigTranslationProvider = func(prefs config.TranslationProviderPrefs) (translation.Provider, error) {
+		if prefs.Kind == providers.GoogleWebID {
+			return fake, nil
+		}
+		return providers.NewConfigured(prefs, nil, nil, nil)
+	}
+
+	prefs := config.DefaultPreferences()
+	prefs.Translation.Enabled = true
+	prefs.Translation.DefaultProvider = providers.GoogleWebID
+	prefs.Translation.TargetLanguage = "en"
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), loggedInStoreForI18nTest())
+	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 760))
+	app.openSettingsTab("translation")
+	ui.Settle()
+
+	ui.Press("id:translation-service-row")
+	ui.Settle()
+
+	ui.Find("id:translation-format-check-section")
+	if ui.Exists("id:translation-format-check-list") {
+		t.Fatal("formatting check list should start collapsed")
+	}
+
+	// First run: 3 of 4 preserved, item 1 reports altered formatting and raw reply.
+	ui.Press("id:translation-format-check-run")
+	settleTranslation(t, ui, "id:translation-format-check-failed-1")
+	ui.Find("id:translation-format-check-list")
+	if got := ui.Find("id:translation-format-check-summary").Text; got != "3 of 4 preserved" {
+		t.Fatalf("summary = %q, want %q", got, "3 of 4 preserved")
+	}
+	ui.Find("id:translation-format-check-latency")
+	if got := ui.Find("id:translation-format-check-raw-1").Text; got != "Open the editor at 2:00 AM without tags" {
+		t.Fatalf("raw reply = %q", got)
+	}
+
+	// Second run: all 4 preserved and rendered rich preview replaces raw fallback.
+	fake.corruptSecond = false
+	ui.Press("id:translation-format-check-run")
+	waitUntil(t, ui, "all 4 formatting examples preserved", func() bool {
+		return ui.Find("id:translation-format-check-summary").Text == "Format preserved"
+	})
+	if ui.Exists("id:translation-format-check-failed-1") {
+		t.Fatal("failure badge remained after all 4 examples preserved")
+	}
+	ui.Find("id:translation-format-check-preserved-1")
+	ui.Find("id:translation-format-check-preview-1")
+}

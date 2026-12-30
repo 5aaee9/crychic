@@ -3161,6 +3161,18 @@ translationDraftFollowSource: "Follow room language ({language})"
 translationDraftOriginal: "Original: {text}"
 translationDraftRestore: "Restore original"
 translationDraftDismiss: "Dismiss translation notice"
+translationFormatCheck: "Formatting check"
+translationFormatCheckHint: "Check inline styles, links, code, and strikethrough"
+translationFormatCheckRun: "Run"
+translationFormatCheckRunning: "Checking 4 examples…"
+translationFormatCheckSummary: "{preserved} of {total} preserved"
+translationFormatCheckSegmented: "Segmented mode"
+translationFormatCheckPreserved: "Format preserved"
+translationFormatCheckAltered: "Format altered"
+translationFormatExampleStyles: "Inline styles"
+translationFormatExampleLinkCode: "Link and code"
+translationFormatExampleWordOrder: "Word order"
+translationFormatExampleStrike: "Strikethrough"
 
 # Network & Proxy
 loginProxyAction: Proxy settings

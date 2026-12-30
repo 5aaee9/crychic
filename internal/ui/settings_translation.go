@@ -8,9 +8,11 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -500,6 +502,21 @@ func translationTestErrorMessage(cx *core.Scope, err error) string {
 	return locales.TranslationFailed(cx)
 }
 
+func formattingExampleLabel(cx *core.Scope, id string) string {
+	switch id {
+	case "styles":
+		return locales.TranslationFormatExampleStyles(cx)
+	case "link_code":
+		return locales.TranslationFormatExampleLinkCode(cx)
+	case "word_order":
+		return locales.TranslationFormatExampleWordOrder(cx)
+	case "strikethrough":
+		return locales.TranslationFormatExampleStrike(cx)
+	default:
+		return id
+	}
+}
+
 func (s *settingsState) translationTestSection(cx *core.Scope, providerID string, inventoryRev *core.Signal[int]) core.Node {
 	a := s.app
 	isOffline := providerID == providers.OfflineID
@@ -512,8 +529,15 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 	latencySig := core.NewSignal(cx, "")
 	errMsgSig := core.NewSignal(cx, "")
 
+	fmtExpandedSig := core.NewSignal(cx, false)
+	fmtRunningSig := core.NewSignal(cx, false)
+	fmtReportSig := core.NewSignalFunc(cx, providers.FormattingCheckReport{}, nil)
+	fmtErrSig := core.NewSignal(cx, "")
+
 	var cancel context.CancelFunc
 	var version uint64
+	var fmtCancel context.CancelFunc
+	var fmtVersion uint64
 	alive := true
 
 	cx.Cleanup(func() {
@@ -521,6 +545,10 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 		if cancel != nil {
 			cancel()
 			cancel = nil
+		}
+		if fmtCancel != nil {
+			fmtCancel()
+			fmtCancel = nil
 		}
 	})
 
@@ -543,11 +571,53 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 		return defaultOnlineTestTarget(string(a.translationTarget(cx)))
 	}
 
+	buildTestProvider := func() (translation.Provider, time.Duration, string) {
+		timeout := 15 * time.Second
+		if isOffline {
+			return newOfflineTestProvider(a.offlineCatalog, a.offlineRuntime), timeout, ""
+		}
+		prefs := a.savedTranslationProviderPrefs(providerID)
+		if prefs.Kind == "" {
+			prefs.Kind = providerID
+		}
+		if isConfigurableTranslationProvider(prefs.Kind) {
+			provider, err := providers.NewConfigured(prefs, a.translationSecrets, nil, nil)
+			if err != nil {
+				var failure *translation.Error
+				if errors.As(err, &failure) {
+					return nil, 0, translationTestErrorMessage(cx, err)
+				}
+				return nil, 0, locales.TranslationServiceInvalid(cx)
+			}
+			if isLLMTranslationKind(prefs.Kind) {
+				seconds := prefs.TimeoutSeconds
+				if seconds == 0 {
+					seconds = 120
+				}
+				timeout = time.Duration(seconds) * time.Second
+			}
+			return provider, timeout, ""
+		}
+		provider, err := newZeroConfigTranslationProvider(config.TranslationProviderPrefs{ID: providerID, Kind: providerID})
+		if err != nil {
+			return nil, 0, translationTestErrorMessage(cx, err)
+		}
+		return provider, timeout, ""
+	}
+
 	cancelActive := func() {
 		version++
 		if cancel != nil {
 			cancel()
 			cancel = nil
+		}
+	}
+
+	cancelFormatCheck := func() {
+		fmtVersion++
+		if fmtCancel != nil {
+			fmtCancel()
+			fmtCancel = nil
 		}
 	}
 
@@ -581,47 +651,13 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 			src = sourceSig.GetUntracked()
 		}
 
-		var provider translation.Provider
-		var err error
-		timeout := 15 * time.Second
-		if isOffline {
-			provider = newOfflineTestProvider(a.offlineCatalog, a.offlineRuntime)
-		} else {
-			prefs := a.savedTranslationProviderPrefs(providerID)
-			if prefs.Kind == "" {
-				prefs.Kind = providerID
-			}
-			if isConfigurableTranslationProvider(prefs.Kind) {
-				provider, err = providers.NewConfigured(prefs, a.translationSecrets, nil, nil)
-				if err != nil {
-					translatingSig.Set(false)
-					resultSig.Set("")
-					latencySig.Set("")
-					var failure *translation.Error
-					if errors.As(err, &failure) {
-						errMsgSig.Set(translationTestErrorMessage(cx, err))
-					} else {
-						errMsgSig.Set(locales.TranslationServiceInvalid(cx))
-					}
-					return
-				}
-				if isLLMTranslationKind(prefs.Kind) {
-					seconds := prefs.TimeoutSeconds
-					if seconds == 0 {
-						seconds = 120
-					}
-					timeout = time.Duration(seconds) * time.Second
-				}
-			} else {
-				provider, err = newZeroConfigTranslationProvider(config.TranslationProviderPrefs{ID: providerID, Kind: providerID})
-				if err != nil {
-					translatingSig.Set(false)
-					resultSig.Set("")
-					latencySig.Set("")
-					errMsgSig.Set(translationTestErrorMessage(cx, err))
-					return
-				}
-			}
+		provider, timeout, errMsg := buildTestProvider()
+		if errMsg != "" {
+			translatingSig.Set(false)
+			resultSig.Set("")
+			latencySig.Set("")
+			errMsgSig.Set(errMsg)
+			return
 		}
 
 		ctx, stop := context.WithTimeout(context.Background(), timeout)
@@ -664,6 +700,68 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 				resultSig.Set(out)
 				latencySig.Set(formatTranslationLatency(elapsed))
 				errMsgSig.Set("")
+			})
+		}()
+	}
+
+	resolveFormattingPair := func() translation.LanguagePair {
+		if isOffline {
+			installed := offlineInstalledLanguages(a.offlineCatalog)
+			tgt := effectiveOfflineTarget(installed, targetSig.GetUntracked())
+			src := effectiveOfflineSource(installed, sourceSig.GetUntracked(), tgt)
+			if tgt == "en" && !slices.Contains(installed, "zh") && !slices.Contains(installed, "zh-Hans") && src != "" && src != "en" {
+				return translation.LanguagePair{Source: "en", Target: translation.Language(src)}
+			}
+			if tgt != "en" && src != "zh" && src != "zh-Hans" {
+				return translation.LanguagePair{Source: "en", Target: translation.Language(tgt)}
+			}
+			return translation.LanguagePair{Source: translation.Language(src), Target: translation.Language(tgt)}
+		}
+		return translation.LanguagePair{
+			Source: translation.Language(sourceSig.GetUntracked()),
+			Target: translation.Language(effectiveOnlineTarget(targetSig.GetUntracked())),
+		}
+	}
+
+	runFormattingCheck := func() {
+		cancelFormatCheck()
+		mine := fmtVersion
+		fmtExpandedSig.Set(true)
+
+		provider, timeout, errMsg := buildTestProvider()
+		if errMsg != "" {
+			fmtRunningSig.Set(false)
+			fmtReportSig.Set(providers.FormattingCheckReport{})
+			fmtErrSig.Set(errMsg)
+			return
+		}
+
+		pair := resolveFormattingPair()
+		ctx, stop := context.WithTimeout(context.Background(), timeout)
+		fmtCancel = stop
+		fmtRunningSig.Set(true)
+		fmtErrSig.Set("")
+
+		go func() {
+			defer stop()
+			report, err := providers.CheckFormatting(ctx, provider, pair)
+			canceled := ctx.Err() != nil
+			cx.Post(func() {
+				if !alive || mine != fmtVersion {
+					return
+				}
+				fmtCancel = nil
+				fmtRunningSig.Set(false)
+				if err != nil {
+					if canceled {
+						return
+					}
+					fmtReportSig.Set(providers.FormattingCheckReport{})
+					fmtErrSig.Set(translationTestErrorMessage(cx, err))
+					return
+				}
+				fmtReportSig.Set(report)
+				fmtErrSig.Set("")
 			})
 		}()
 	}
@@ -1013,7 +1111,282 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 		},
 	}
 
-	return a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationTestTranslation(cx) }, nil, panel)
+	formatCheckSection := core.View{
+		TestID: "translation-format-check-section",
+		Children: []core.Node{
+			core.View{Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline}},
+			core.View{
+				Style: core.Style{
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					MinHeight:      core.Pt(uiPt(52)),
+					Padding:        core.Edges{Left: uiPt(14), Right: uiPt(14), Top: uiPt(8), Bottom: uiPt(8)},
+					Gap:            uiPt(10),
+					Hover:          &core.Style{Background: theme.ColorHover},
+					Active:         &core.Style{Background: theme.ColorActive},
+				},
+				Children: []core.Node{
+					core.View{
+						TestID: "translation-format-check-toggle",
+						OnPress: func(core.PressEvent) {
+							fmtExpandedSig.Set(!fmtExpandedSig.GetUntracked())
+						},
+						Style: core.Style{
+							FlexGrow:   1,
+							FlexShrink: core.Shrink(1),
+							MinWidth:   core.Pt(0),
+							Gap:        uiPt(2),
+							Cursor:     core.CursorPointer,
+						},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: func() string { return locales.TranslationFormatCheck(cx) },
+								MaxLines:    1,
+								Style:       core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightMedium, Color: theme.ColorText},
+							},
+							core.Text{
+								TestID: "translation-format-check-summary",
+								ContentFunc: func() string {
+									if fmtRunningSig.Get() {
+										return locales.TranslationFormatCheckRunning(cx)
+									}
+									if msg := fmtErrSig.Get(); msg != "" {
+										return msg
+									}
+									rep := fmtReportSig.Get()
+									if len(rep.Items) > 0 {
+										if !rep.SupportsTaggedHTML {
+											return locales.TranslationFormatCheckSegmented(cx)
+										}
+										if rep.PassedCount == len(rep.Items) {
+											return locales.TranslationFormatCheckPreserved(cx)
+										}
+										return locales.TranslationFormatCheckSummary(cx, strconv.Itoa(rep.PassedCount), strconv.Itoa(len(rep.Items)))
+									}
+									return locales.TranslationFormatCheckHint(cx)
+								},
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									c := p.TextMuted
+									if fmtErrSig.Get() != "" {
+										c = p.Danger
+									} else if rep := fmtReportSig.Get(); len(rep.Items) > 0 && !fmtRunningSig.Get() && rep.SupportsTaggedHTML && rep.PassedCount < len(rep.Items) {
+										c = p.Warning
+									}
+									return core.Style{FontSize: uiPt(12), LineHeight: uiPt(14), Color: c}
+								},
+							},
+						},
+					},
+					core.View{
+						Style: core.Style{
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							Gap:        uiPt(8),
+							FlexShrink: core.NoShrink,
+						},
+						Children: []core.Node{
+							core.Show{
+								When: func() bool {
+									return !fmtRunningSig.Get() && fmtErrSig.Get() == "" && len(fmtReportSig.Get().Items) > 0
+								},
+								Then: func(*core.Scope) core.Node {
+									return core.Text{
+										TestID: "translation-format-check-latency",
+										ContentFunc: func() string {
+											return formatTranslationLatency(fmtReportSig.Get().Duration)
+										},
+										Style: core.Style{FontSize: uiPt(12), Color: theme.ColorTextSecondary},
+									}
+								},
+							},
+							core.View{
+								Style: core.Style{
+									MinWidth:       core.Pt(uiPt(52)),
+									Height:         core.Pt(uiPt(34)),
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
+									FlexShrink:     core.NoShrink,
+								},
+								Children: []core.Node{
+									core.Show{
+										When: fmtRunningSig.Get,
+										Then: func(*core.Scope) core.Node {
+											return nsui.Spinner{
+												Size:      uiPt(15),
+												LineWidth: uiPt(2),
+												Tint:      func() core.Color { return a.roles().Accent },
+											}
+										},
+										Else: func(btnCx *core.Scope) core.Node {
+											return withTestID(
+												a.adwCompactButton(btnCx, func() string { return locales.TranslationFormatCheckRun(btnCx) }, adwButtonRegular, runFormattingCheck),
+												"translation-format-check-run",
+											)
+										},
+									},
+								},
+							},
+							core.View{
+								OnPress: func(core.PressEvent) {
+									fmtExpandedSig.Set(!fmtExpandedSig.GetUntracked())
+								},
+								Style: core.Style{Cursor: core.CursorPointer},
+								Children: []core.Node{
+									adwRowTrailingIcon(core.Icon{
+										SVGFunc: func() *core.SVG {
+											if fmtExpandedSig.Get() {
+												return lucide.ChevronUp()
+											}
+											return lucide.ChevronDown()
+										},
+										Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextSecondary},
+									}),
+								},
+							},
+						},
+					},
+				},
+			},
+			core.Show{
+				When: fmtExpandedSig.Get,
+				Then: func(listCx *core.Scope) core.Node {
+					_, previewExamples := providers.FormattingExamples(translation.Language(sourceSig.GetUntracked()), translation.Language(target()))
+					rows := make([]core.Node, 0, len(previewExamples)*2)
+					for i := range previewExamples {
+						idx := i
+						rows = append(rows,
+							core.View{Style: core.Style{Height: core.Pt(1), Background: theme.ColorHairline}},
+							core.View{
+								TestID: fmt.Sprintf("translation-format-check-item-%d", idx),
+								Style: core.Style{
+									Padding: edgesXY(uiPt(14), uiPt(10)),
+									Gap:     uiPt(4),
+								},
+								Children: []core.Node{
+									core.View{
+										Style: core.Style{
+											Direction:      core.Row,
+											AlignItems:     core.AlignCenter,
+											JustifyContent: core.JustifySpaceBetween,
+											Gap:            uiPt(8),
+										},
+										Children: []core.Node{
+											core.Text{
+												ContentFunc: func() string {
+													rep := fmtReportSig.Get()
+													if idx < len(rep.Items) {
+														return formattingExampleLabel(listCx, rep.Items[idx].ID)
+													}
+													_, exs := providers.FormattingExamples(translation.Language(source()), translation.Language(target()))
+													if idx < len(exs) {
+														return formattingExampleLabel(listCx, exs[idx].ID)
+													}
+													return ""
+												},
+												MaxLines: 1,
+												Style:    core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightMedium, Color: theme.ColorTextSecondary},
+											},
+											core.Show{
+												When: fmtRunningSig.Get,
+												Then: func(*core.Scope) core.Node {
+													return nsui.Spinner{
+														Size:      uiPt(12),
+														LineWidth: uiPt(1.75),
+														Tint:      func() core.Color { return a.roles().TextSecondary },
+													}
+												},
+												Else: func(statusCx *core.Scope) core.Node {
+													return core.Show{
+														When: func() bool {
+															rep := fmtReportSig.Get()
+															return idx < len(rep.Items)
+														},
+														Then: func(badgeCx *core.Scope) core.Node {
+															return core.Show{
+																When: func() bool {
+																	rep := fmtReportSig.Get()
+																	return idx < len(rep.Items) && !rep.Items[idx].Passed
+																},
+																Then: func(failCx *core.Scope) core.Node {
+																	return core.Text{
+																		TestID:      fmt.Sprintf("translation-format-check-failed-%d", idx),
+																		ContentFunc: func() string { return locales.TranslationFormatCheckAltered(failCx) },
+																		Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorDanger, FlexShrink: core.NoShrink},
+																	}
+																},
+																Else: func(okCx *core.Scope) core.Node {
+																	return core.Text{
+																		TestID:      fmt.Sprintf("translation-format-check-preserved-%d", idx),
+																		ContentFunc: func() string { return locales.TranslationFormatCheckPreserved(okCx) },
+																		Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
+																	}
+																},
+															}
+														},
+													}
+												},
+											},
+										},
+									},
+									core.Show{
+										When: func() bool {
+											if fmtRunningSig.Get() {
+												return false
+											}
+											rep := fmtReportSig.Get()
+											return idx < len(rep.Items) && !rep.Items[idx].Passed && rep.Items[idx].RawReply != ""
+										},
+										Then: func(*core.Scope) core.Node {
+											return core.Text{
+												TestID: fmt.Sprintf("translation-format-check-raw-%d", idx),
+												ContentFunc: func() string {
+													rep := fmtReportSig.Get()
+													if idx < len(rep.Items) {
+														return rep.Items[idx].RawReply
+													}
+													return ""
+												},
+												Selectable: core.SelectableOn,
+												Style:      core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
+											}
+										},
+										Else: func(richCx *core.Scope) core.Node {
+											return a.richTextView(richCx, richTextViewOptions{
+												TestID:    fmt.Sprintf("translation-format-check-preview-%d", idx),
+												TextScale: func() float32 { return 0.94 },
+												DocumentFunc: func() textview.Document {
+													p := a.roles()
+													rep := fmtReportSig.Get()
+													if idx < len(rep.Items) && rep.Items[idx].Passed {
+														return richPreviewDocument(rep.Items[idx].TranslatedHTML, "", p.Card, p.Text)
+													}
+													_, exs := providers.FormattingExamples(translation.Language(source()), translation.Language(target()))
+													if idx < len(exs) {
+														return richPreviewDocument(exs[idx].SourceHTML, "", p.Card, p.TextMuted)
+													}
+													return textview.Document{}
+												},
+											})
+										},
+									},
+								},
+							},
+						)
+					}
+					return core.View{
+						TestID:   "translation-format-check-list",
+						Children: rows,
+					}
+				},
+			},
+		},
+	}
+
+	return a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationTestTranslation(cx) }, nil, core.View{
+		Children: []core.Node{panel, formatCheckSection},
+	})
 }
 
 func (s *settingsState) translationCacheGroup(cx *core.Scope) core.Node {
