@@ -393,13 +393,6 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 		rejoining.Set(false)
 		dialogJoin.Set(newRoomJoin(cx))
 	})
-	cx.Effect(func() {
-		page := nav.Current()
-		ps.reset()
-		if page == detailsPageMain {
-			scrollRef.ScrollTo(core.Point{Y: 0}, false)
-		}
-	})
 	// Keep the banner when the room's details refresh for the same DM partner.
 	type bannerKey struct {
 		svc *matrix.Service

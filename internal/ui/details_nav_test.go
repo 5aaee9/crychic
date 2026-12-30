@@ -67,8 +67,9 @@ func TestDetailsNavPushAndBackPopToMain(t *testing.T) {
 
 	app.Scroll("id:room-details-scroll", 160)
 	app.Advance(0)
-	if y := app.Find("id:room-details-scroll").Offset.Y; y <= 0 {
-		t.Fatalf("expected room-details-scroll offset > 0 before push, got %v", y)
+	scrolledY := app.Find("id:room-details-scroll").Offset.Y
+	if scrolledY <= 0 {
+		t.Fatalf("expected room-details-scroll offset > 0 before push, got %v", scrolledY)
 	}
 
 	app.Press("role:dialog >> text:Access & Privacy")
@@ -91,8 +92,8 @@ func TestDetailsNavPushAndBackPopToMain(t *testing.T) {
 		t.Fatalf("after header Back: page=%q room=%q, want main on %q", page, a.detailsRoom.Get(), room)
 	}
 	app.Find("role:dialog >> text:Room Version")
-	if y := app.Find("id:room-details-scroll").Offset.Y; y != 0 {
-		t.Fatalf("room-details-scroll Offset.Y after pop to main = %v, want 0", y)
+	if y := app.Find("id:room-details-scroll").Offset.Y; y != scrolledY {
+		t.Fatalf("room-details-scroll Offset.Y after header Back = %v, want %v", y, scrolledY)
 	}
 
 	app.Press("role:dialog >> text:Access & Privacy")
@@ -104,6 +105,9 @@ func TestDetailsNavPushAndBackPopToMain(t *testing.T) {
 	}
 	if a.detailsRoom.Get() != room {
 		t.Fatalf("first Back() closed details dialog: room=%q", a.detailsRoom.Get())
+	}
+	if y := app.Find("id:room-details-scroll").Offset.Y; y != scrolledY {
+		t.Fatalf("room-details-scroll Offset.Y after Back() = %v, want %v", y, scrolledY)
 	}
 
 	app.Back()
