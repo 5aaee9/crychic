@@ -28,14 +28,17 @@ type taggedSpan struct {
 	closeRaw     string
 	protected    bool
 	protectedRaw string
+	firstRune    rune
+	lastRune     rune
 }
 
 type taggedBlock struct {
-	segIdx int // <0 means raw is emitted verbatim
-	raw    string
-	before string
-	after  string
-	spans  map[int]*taggedSpan
+	segIdx           int // <0 means raw is emitted verbatim
+	raw              string
+	before           string
+	after            string
+	hasNoSpaceScript bool
+	spans            map[int]*taggedSpan
 }
 
 // TaggedHTML keeps block structure, tag attributes, and protected subtrees
@@ -113,6 +116,22 @@ func renderOpenTag(n *nethtml.Node) string {
 	return b.String()
 }
 
+func nodeVisibleText(n *nethtml.Node) string {
+	var b strings.Builder
+	var walk func(*nethtml.Node)
+	walk = func(cur *nethtml.Node) {
+		if cur.Type == nethtml.TextNode {
+			b.WriteString(cur.Data)
+			return
+		}
+		for c := cur.FirstChild; c != nil; c = c.NextSibling {
+			walk(c)
+		}
+	}
+	walk(n)
+	return b.String()
+}
+
 // PrepareTaggedHTML converts a Matrix HTML fragment into block-level segments
 // with sanitized inline HTML5 tags while keeping all attributes, links, code,
 // math, mentions, emotes, and non-translatable blocks strictly local.
@@ -133,14 +152,16 @@ func PrepareTaggedHTML(source string) (TaggedHTML, error) {
 		var spans map[int]*taggedSpan
 		nextID, nextPH := 1, 0
 		hasLetters := false
+		hasNoSpace := false
 
-		allocProtected := func(raw string) {
+		allocProtected := func(raw, visible string) {
 			if spans == nil {
 				spans = make(map[int]*taggedSpan)
 			}
 			id := nextID
 			nextID++
-			spans[id] = &taggedSpan{id: id, protected: true, protectedRaw: raw}
+			f, l := edgeRunes(strings.TrimSpace(visible))
+			spans[id] = &taggedSpan{id: id, protected: true, protectedRaw: raw, firstRune: f, lastRune: l}
 			fmt.Fprintf(&segBuf, `<span id="%d" translate="no">X%d</span>`, id, nextPH)
 			nextPH++
 		}
@@ -150,16 +171,21 @@ func PrepareTaggedHTML(source string) (TaggedHTML, error) {
 			switch n.Type {
 			case nethtml.TextNode:
 				scanProtectedTokens(n.Data, func(plain string) {
-					if strings.IndexFunc(plain, unicode.IsLetter) >= 0 {
-						hasLetters = true
+					for _, r := range plain {
+						if unicode.IsLetter(r) {
+							hasLetters = true
+						}
+						if isNoSpaceScript(r) {
+							hasNoSpace = true
+						}
 					}
 					segBuf.WriteString(html.EscapeString(plain))
 				}, func(tok string) {
-					allocProtected(html.EscapeString(tok))
+					allocProtected(html.EscapeString(tok), tok)
 				})
 			case nethtml.ElementNode:
 				if isVoidHTMLTag(n.Data) || isProtectedNode(n) {
-					allocProtected(renderNode(n))
+					allocProtected(renderNode(n), nodeVisibleText(n))
 					return
 				}
 				if spans == nil {
@@ -179,7 +205,7 @@ func PrepareTaggedHTML(source string) (TaggedHTML, error) {
 				}
 				fmt.Fprintf(&segBuf, "</%s>", canon)
 			default:
-				allocProtected(renderNode(n))
+				allocProtected(renderNode(n), "")
 			}
 		}
 
@@ -198,10 +224,11 @@ func PrepareTaggedHTML(source string) (TaggedHTML, error) {
 		trimmed := strings.TrimSpace(segStr)
 		before, after, _ := strings.Cut(segStr, trimmed)
 		doc.blocks = append(doc.blocks, taggedBlock{
-			segIdx: len(doc.Segments),
-			before: before,
-			after:  after,
-			spans:  spans,
+			segIdx:           len(doc.Segments),
+			before:           before,
+			after:            after,
+			hasNoSpaceScript: hasNoSpace,
+			spans:            spans,
 		})
 		doc.Segments = append(doc.Segments, trimmed)
 	}
@@ -249,7 +276,7 @@ func (doc TaggedHTML) Restore(translated []string) (string, error) {
 			out.WriteString(blk.raw)
 			continue
 		}
-		restored, err := restoreTaggedSegment(translated[blk.segIdx], blk.spans)
+		restored, err := restoreTaggedSegment(translated[blk.segIdx], blk.spans, blk.hasNoSpaceScript)
 		if err != nil {
 			return "", err
 		}
@@ -273,7 +300,7 @@ func parseTagID(token nethtml.Token) (int, bool) {
 	return 0, false
 }
 
-func restoreTaggedSegment(translated string, spans map[int]*taggedSpan) (string, error) {
+func restoreTaggedSegment(translated string, spans map[int]*taggedSpan, hasNoSpaceScript bool) (string, error) {
 	tokenizer := nethtml.NewTokenizer(strings.NewReader(translated))
 	seen := make(map[int]int, len(spans))
 	type openFrame struct {
@@ -281,9 +308,22 @@ func restoreTaggedSegment(translated string, spans map[int]*taggedSpan) (string,
 		openedTag string
 	}
 	var openStack []openFrame
-	var out strings.Builder
+	var out []byte
+	var prevDstLast rune
+	prevHadSpace := true
+	sawTagSinceText := false
+	splitPos := 0
 	skipProtectedDepth := 0
 	skipProtectedTag := ""
+
+	maybeInsertBoundarySpace := func(firstOut rune) {
+		if !hasNoSpaceScript || !sawTagSinceText || prevHadSpace || firstOut == 0 || unicode.IsSpace(firstOut) {
+			return
+		}
+		if endsSpaceDelimitedWord(prevDstLast) && startsSpaceDelimitedWord(firstOut) {
+			out = slices.Insert(out, splitPos, ' ')
+		}
+	}
 
 	for {
 		kind := tokenizer.Next()
@@ -313,7 +353,20 @@ func restoreTaggedSegment(translated string, spans map[int]*taggedSpan) (string,
 		switch kind {
 		case nethtml.TextToken:
 			decoded := html.UnescapeString(string(tokenizer.Raw()))
-			out.WriteString(html.EscapeString(decoded))
+			if decoded != "" {
+				firstOut, lastOut := edgeRunes(decoded)
+				maybeInsertBoundarySpace(firstOut)
+				if unicode.IsSpace(lastOut) {
+					prevDstLast = 0
+					prevHadSpace = true
+				} else {
+					prevDstLast = lastOut
+					prevHadSpace = false
+				}
+				sawTagSinceText = false
+			}
+			out = append(out, html.EscapeString(decoded)...)
+			splitPos = len(out)
 
 		case nethtml.StartTagToken, nethtml.SelfClosingTagToken:
 			token := tokenizer.Token()
@@ -330,7 +383,15 @@ func restoreTaggedSegment(translated string, spans map[int]*taggedSpan) (string,
 				if seen[id] > 1 {
 					return "", fmt.Errorf("%w: duplicated protected span %d", ErrTaggedHTMLMismatch, id)
 				}
-				out.WriteString(sp.protectedRaw)
+				sawTagSinceText = true
+				maybeInsertBoundarySpace(sp.firstRune)
+				out = append(out, sp.protectedRaw...)
+				splitPos = len(out)
+				if sp.lastRune != 0 {
+					prevDstLast = sp.lastRune
+					prevHadSpace = false
+					sawTagSinceText = true
+				}
 				if kind == nethtml.StartTagToken && !isVoidHTMLTag(token.Data) {
 					skipProtectedDepth = 1
 					skipProtectedTag = token.Data
@@ -338,12 +399,16 @@ func restoreTaggedSegment(translated string, spans map[int]*taggedSpan) (string,
 				continue
 			}
 			if kind == nethtml.SelfClosingTagToken {
-				out.WriteString(sp.openRaw)
-				out.WriteString(sp.closeRaw)
+				out = append(out, sp.openRaw...)
+				out = append(out, sp.closeRaw...)
+				splitPos = len(out)
+				sawTagSinceText = true
 				continue
 			}
 			openStack = append(openStack, openFrame{span: sp, openedTag: token.Data})
-			out.WriteString(sp.openRaw)
+			// Keep splitPos before opening tags so inserted spaces sit outside them.
+			out = append(out, sp.openRaw...)
+			sawTagSinceText = true
 
 		case nethtml.EndTagToken:
 			name, _ := tokenizer.TagName()
@@ -355,7 +420,10 @@ func restoreTaggedSegment(translated string, spans map[int]*taggedSpan) (string,
 				return "", fmt.Errorf("%w: closing tag </%s> does not match <%s id=\"%d\">", ErrTaggedHTMLMismatch, string(name), top.openedTag, top.span.id)
 			}
 			openStack = openStack[:len(openStack)-1]
-			out.WriteString(top.span.closeRaw)
+			out = append(out, top.span.closeRaw...)
+			// Move splitPos after closing tags so inserted spaces sit outside them.
+			splitPos = len(out)
+			sawTagSinceText = true
 
 		default:
 			return "", fmt.Errorf("%w: unexpected token in translated HTML", ErrTaggedHTMLMismatch)
@@ -378,5 +446,5 @@ func restoreTaggedSegment(translated string, spans map[int]*taggedSpan) (string,
 			return "", fmt.Errorf("%w: formatting span %d missing", ErrTaggedHTMLMismatch, id)
 		}
 	}
-	return out.String(), nil
+	return string(out), nil
 }

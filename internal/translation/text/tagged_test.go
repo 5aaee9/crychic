@@ -114,3 +114,52 @@ func TestTaggedHTMLProtectedOnlyProducesNoSegments(t *testing.T) {
 		t.Fatalf("Restore = %q, %v; want %q", got, err, source)
 	}
 }
+
+func TestTaggedHTMLBoundarySpacingForCJKSource(t *testing.T) {
+	tests := []struct {
+		name       string
+		source     string
+		translated string
+		want       string
+	}{
+		{
+			name:       "inserts missing space before strong tag from Google Web CJK translation",
+			source:     `<p>究竟什么是<strong>极其</strong> <em><del>Markdown</del></em> <strong>的体验</strong>？</p>`,
+			translated: `What exactly is a<b id="1">extremely</b> <i id="2"><del id="3">Markdown</del></i> <b id="4">experience</b>?`,
+			want:       `<p>What exactly is a <strong>extremely</strong> <em><del>Markdown</del></em> <strong>experience</strong>?</p>`,
+		},
+		{
+			name:       "inserts missing spaces around protected code span",
+			source:     `<p>用<code>const mood = "excited"</code>的心情</p>`,
+			translated: `use<span id="1" translate="no">X0</span>mood`,
+			want:       `<p>use <code>const mood = &#34;excited&#34;</code> mood</p>`,
+		},
+		{
+			name:       "does not insert space before punctuation or when space already present",
+			source:     `<p>当你在某个<a href="https://example.org">凌晨两点</a>打开编辑器</p>`,
+			translated: `Open the editor at <a id="1">2:00 AM</a>, right?`,
+			want:       `<p>Open the editor at <a href="https://example.org">2:00 AM</a>, right?</p>`,
+		},
+		{
+			name:       "never inserts space for english intra-word bold",
+			source:     `<p>un<strong>believable</strong></p>`,
+			translated: `un<b id="1">believable</b>`,
+			want:       `<p>un<strong>believable</strong></p>`,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := PrepareTaggedHTML(tc.source)
+			if err != nil {
+				t.Fatalf("PrepareTaggedHTML: %v", err)
+			}
+			got, err := doc.Restore([]string{tc.translated})
+			if err != nil {
+				t.Fatalf("Restore: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("Restore = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
