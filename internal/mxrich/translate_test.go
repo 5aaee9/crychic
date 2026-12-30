@@ -189,3 +189,83 @@ func TestDraftPrepareTranslationMarkdownGoldmark(t *testing.T) {
 		t.Fatalf("expected no translatable text, got %q", onlyTokens.PrepareTranslation().Segments())
 	}
 }
+
+func TestDraftPrepareTranslationRichBoundarySpacing(t *testing.T) {
+	t.Parallel()
+	s := MessageSchema()
+
+	tests := []struct {
+		name       string
+		markdown   string
+		translated []string
+		wantHTML   string
+	}{
+		{
+			name:       "cjk to english across bold puts spaces outside strong",
+			markdown:   "把**引用块**嵌进列表里",
+			translated: []string{"put", "cited blocks", "embedded in the list."},
+			wantHTML:   "put <strong>cited blocks</strong> embedded in the list.",
+		},
+		{
+			name:       "cjk to english across link puts spaces outside anchor",
+			markdown:   "当你在某个[凌晨两点](https://example.org)打开编辑器",
+			translated: []string{"When you are in one.", "2 a.m.", "Open editor"},
+			wantHTML:   `When you are in one. <a href="https://example.org">2 a.m.</a> Open editor`,
+		},
+		{
+			name:       "cjk to english across strike puts space outside del",
+			markdown:   "~~早点睡觉~~继续折腾排版",
+			translated: []string{"Go to bed early.", "Continue tweaking."},
+			wantHTML:   "<del>Go to bed early.</del> Continue tweaking.",
+		},
+		{
+			name:       "cjk punctuation boundary does not insert space before comma",
+			markdown:   "**加粗**、*斜体*",
+			translated: []string{"bold", "italic"},
+			wantHTML:   "<strong>bold</strong>、<em>italic</em>",
+		},
+		{
+			name:       "cjk to english does not insert space before ascii comma",
+			markdown:   "~~废话~~，继续",
+			translated: []string{"nonsense", ", continue"},
+			wantHTML:   "<del>nonsense</del>, continue",
+		},
+		{
+			name:       "english intra-word bold never inserts space",
+			markdown:   "un**believable**",
+			translated: []string{"un", "believable"},
+			wantHTML:   "un<strong>believable</strong>",
+		},
+		{
+			name:       "cjk to japanese does not insert space",
+			markdown:   "把**引用块**嵌进列表里",
+			translated: []string{"", "引用ブロック", "をリストに埋め込む"},
+			wantHTML:   "<strong>引用ブロック</strong>をリストに埋め込む",
+		},
+		{
+			name:       "cjk to japanese with non-empty prefix does not insert space",
+			markdown:   "把**引用块**嵌进列表里",
+			translated: []string{"この", "引用ブロック", "をリストに入れる"},
+			wantHTML:   "この<strong>引用ブロック</strong>をリストに入れる",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			doc, err := DecodeMarkdown(s, tc.markdown)
+			if err != nil {
+				t.Fatalf("DecodeMarkdown(%q): %v", tc.markdown, err)
+			}
+			prep := RichDraft(doc).PrepareTranslation()
+			if len(prep.Segments()) != len(tc.translated) {
+				t.Fatalf("segments = %q (len %d), want len %d", prep.Segments(), len(prep.Segments()), len(tc.translated))
+			}
+			restored := prep.Restore(tc.translated)
+			enc := restored.EncodeMatrix(EncodeOptions{})
+			if enc.FormattedBody != tc.wantHTML {
+				t.Fatalf("FormattedBody = %q, want %q", enc.FormattedBody, tc.wantHTML)
+			}
+		})
+	}
+}

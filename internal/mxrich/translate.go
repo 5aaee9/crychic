@@ -163,6 +163,77 @@ func hasShortcodeMarker(sc string) bool {
 	return false
 }
 
+func isNoSpaceScript(r rune) bool {
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar)
+}
+
+func endsSpaceDelimitedWord(r rune) bool {
+	if isNoSpaceScript(r) {
+		return false
+	}
+	if unicode.IsLetter(r) || unicode.IsDigit(r) {
+		return true
+	}
+	switch r {
+	case '.', ',', '!', '?', ';', ':', ')', ']', '}', '"', '\'', '%':
+		return true
+	}
+	return false
+}
+
+func startsSpaceDelimitedWord(r rune) bool {
+	if isNoSpaceScript(r) {
+		return false
+	}
+	if unicode.IsLetter(r) || unicode.IsDigit(r) {
+		return true
+	}
+	switch r {
+	case '(', '[', '{', '"', '\'':
+		return true
+	}
+	return false
+}
+
+// needsBoundarySpace reports whether a missing space between two adjacent
+// inline runs (with no whitespace in the source) should be inserted after
+// translation: only when at least one side of the source boundary used a
+// no-space script (such as CJK) and both sides of the translated boundary are
+// space-delimited tokens.
+func needsBoundarySpace(srcPrev, srcNext, dstPrev, dstNext rune) bool {
+	if srcPrev == 0 || srcNext == 0 || dstPrev == 0 || dstNext == 0 {
+		return false
+	}
+	if !isNoSpaceScript(srcPrev) && !isNoSpaceScript(srcNext) {
+		return false
+	}
+	return endsSpaceDelimitedWord(dstPrev) && startsSpaceDelimitedWord(dstNext)
+}
+
+func edgeRunes(s string) (first, last rune) {
+	if s == "" {
+		return 0, 0
+	}
+	first, _ = utf8.DecodeRuneInString(s)
+	last, _ = utf8.DecodeLastRuneInString(s)
+	return first, last
+}
+
+func nodesEdgeText(nodes []*richeditor.Node) string {
+	var b strings.Builder
+	for _, n := range nodes {
+		if n == nil {
+			continue
+		}
+		if n.IsText() {
+			b.WriteString(n.Text)
+		} else if n.Type != nil && n.Type.Spec.LeafText != nil {
+			b.WriteString(n.Type.Spec.LeafText(n))
+		}
+	}
+	return b.String()
+}
+
 // --- Rich Text AST translation plan ---
 
 type richPlaceholder struct {
@@ -173,6 +244,11 @@ type richPlaceholder struct {
 type richBlockSlot struct {
 	// If literal != nil, the inline run is kept verbatim.
 	literal []*richeditor.Node
+	// breakBoundary is true for hardBreak / leading // slots that never take an inserted space.
+	breakBoundary bool
+	// Source edge runes (trimmed of leading/trailing spaces) for CJK->Latin spacing.
+	srcFirst rune
+	srcLast  rune
 	// Otherwise segIdx indexes into translated[], wrapped by leadWS/trailWS and marks.
 	segIdx  int
 	leadWS  string
@@ -240,7 +316,8 @@ func prepareRichTranslation(d Draft) ProtectedTranslation {
 					if strings.HasPrefix(trimmed, "//") {
 						prefixLen := len(txt) - len(trimmed) + 2
 						slots = append(slots, richBlockSlot{
-							literal: []*richeditor.Node{plan.schema.Text(txt[:prefixLen], children[0].Marks...)},
+							literal:       []*richeditor.Node{plan.schema.Text(txt[:prefixLen], children[0].Marks...)},
+							breakBoundary: true,
 						})
 						if rest := txt[prefixLen:]; rest != "" {
 							cp := make([]*richeditor.Node, len(children))
@@ -264,8 +341,14 @@ func prepareRichTranslation(d Draft) ProtectedTranslation {
 				if len(runNodes) == 0 {
 					return
 				}
+				srcText := nodesEdgeText(runNodes)
+				srcFirst, srcLast := edgeRunes(strings.Trim(srcText, " \t"))
 				if !hasLetters {
-					slots = append(slots, richBlockSlot{literal: runNodes})
+					slots = append(slots, richBlockSlot{
+						literal:  runNodes,
+						srcFirst: srcFirst,
+						srcLast:  srcLast,
+					})
 				} else {
 					rawMasked := masked.String()
 					leadLen := len(rawMasked) - len(strings.TrimLeft(rawMasked, " \t"))
@@ -273,10 +356,12 @@ func prepareRichTranslation(d Draft) ProtectedTranslation {
 					trailLen := len(trimmed) - len(strings.TrimRight(trimmed, " \t"))
 					coreText := trimmed[:len(trimmed)-trailLen]
 					slots = append(slots, richBlockSlot{
-						segIdx:  len(segments),
-						leadWS:  rawMasked[:leadLen],
-						trailWS: trimmed[len(trimmed)-trailLen:],
-						marks:   runMarks,
+						segIdx:   len(segments),
+						leadWS:   rawMasked[:leadLen],
+						trailWS:  trimmed[len(trimmed)-trailLen:],
+						marks:    runMarks,
+						srcFirst: srcFirst,
+						srcLast:  srcLast,
 					})
 					segments = append(segments, coreText)
 				}
@@ -291,7 +376,10 @@ func prepareRichTranslation(d Draft) ProtectedTranslation {
 				c := children[i]
 				if c.Type != nil && c.Type.Name == "hardBreak" {
 					flushRun()
-					slots = append(slots, richBlockSlot{literal: []*richeditor.Node{c}})
+					slots = append(slots, richBlockSlot{
+						literal:       []*richeditor.Node{c},
+						breakBoundary: true,
+					})
 					continue
 				}
 				outer := outerTranslationMarks(c)
@@ -380,13 +468,40 @@ func (p *richTranslationPlan) restore(translated []string) Draft {
 		}
 		if slots, ok := p.blockSlots[n]; ok {
 			var kids []*richeditor.Node
+			var prevSrcLast, prevDstLast rune
+			prevHadSpace := true
 			for _, slot := range slots {
-				if slot.literal != nil {
+				if slot.breakBoundary {
 					kids = append(kids, slot.literal...)
+					prevSrcLast, prevDstLast = 0, 0
+					prevHadSpace = true
 					continue
 				}
-				full := slot.leadWS + translated[slot.segIdx] + slot.trailWS
-				kids = append(kids, p.expandNodes(full, slot.marks)...)
+				var slotNodes []*richeditor.Node
+				if slot.literal != nil {
+					slotNodes = slot.literal
+				} else {
+					full := slot.leadWS + translated[slot.segIdx] + slot.trailWS
+					slotNodes = p.expandNodes(full, slot.marks)
+				}
+				outText := nodesEdgeText(slotNodes)
+				if outText != "" {
+					firstOut, lastOut := edgeRunes(outText)
+					startsSpace := unicode.IsSpace(firstOut)
+					endsSpace := unicode.IsSpace(lastOut)
+					if !prevHadSpace && !startsSpace && needsBoundarySpace(prevSrcLast, slot.srcFirst, prevDstLast, firstOut) {
+						kids = append(kids, p.schema.Text(" "))
+					}
+					if !endsSpace {
+						prevSrcLast = slot.srcLast
+						prevDstLast = lastOut
+						prevHadSpace = false
+					} else {
+						prevSrcLast, prevDstLast = 0, 0
+						prevHadSpace = true
+					}
+				}
+				kids = append(kids, slotNodes...)
 			}
 			if rebuilt := n.Type.Create(n.Attrs, richeditor.FragmentFrom(kids...), n.Marks); rebuilt != nil {
 				return rebuilt
