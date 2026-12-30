@@ -234,6 +234,7 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 	// covered pane is hidden while the invite is open so it does not take
 	// pointer, keyboard, or accessibility focus.
 	inviteOpen := func() bool { return a.selectedInvite.Get() != "" }
+	chatPaneRef := new(core.Ref)
 	return core.View{
 		Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Column, Position: core.Relative},
 		Children: []core.Node{
@@ -254,7 +255,7 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 					}
 				},
 				Children: []core.Node{
-					a.chatPane(cx),
+					a.chatPane(cx, chatPaneRef),
 					// The chat stays mounted under the blank pane so opening a
 					// room does not rebuild it.
 					core.Show{
@@ -287,7 +288,7 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 									Bottom:    core.Pt(0),
 									Direction: core.Column,
 								},
-								Children: []core.Node{a.threadPage(cx)},
+								Children: []core.Node{a.threadPage(cx, chatPaneRef)},
 							}
 						},
 					},

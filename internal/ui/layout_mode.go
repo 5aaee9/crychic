@@ -174,6 +174,9 @@ func wirePushPopBack(
 		}, core.BackOptions{
 			Takes: canPop,
 			Preview: func() (moving, uncovered, scrim *core.Ref) {
+				if cx.Env().ReduceMotion() {
+					return nil, nil, nil
+				}
 				return pushedRef, baseRef, scrimRef
 			},
 			Previewed: func() {

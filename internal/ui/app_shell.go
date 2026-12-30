@@ -571,6 +571,7 @@ const (
 	previewEmoji
 	previewThreadEmoji
 	previewSelection
+	previewThread
 )
 
 func (a *App) resolveBack(cx *core.Scope) backAction {
@@ -606,7 +607,7 @@ func (a *App) resolveBack(cx *core.Scope) backAction {
 		return backAction{preview: previewPane, run: a.closeInvitePreview}
 	}
 	if a.threadPageOpen() {
-		return backAction{run: a.closeThread}
+		return backAction{run: a.closeThread, preview: previewThread}
 	}
 	if a.chatView != nil && a.chatView.CanJumpBack() {
 		return backAction{run: func() { a.chatView.JumpBack() }}

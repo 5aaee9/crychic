@@ -83,8 +83,21 @@ func (a *App) threadPageOpen() bool {
 
 // threadPage is the open thread shown in place of the chat, with a header
 // that leads back to it.
-func (a *App) threadPage(cx *core.Scope) core.Node {
+func (a *App) threadPage(cx *core.Scope, chat *core.Ref) core.Node {
+	page := new(core.Ref)
+	cx.OnBackPressWith(func() bool { return a.handleBack(cx) }, core.BackOptions{
+		Takes: func() bool { return a.resolveBack(cx).preview == previewThread },
+		Preview: func() (*core.Ref, *core.Ref, *core.Ref) {
+			if cx.Env().ReduceMotion() {
+				return nil, nil, nil
+			}
+			return page, chat, nil
+		},
+		Previewed: a.closeThread,
+	})
 	return core.View{
+		Ref:    page,
+		TestID: "thread-page",
 		Style: core.Style{
 			FlexGrow:   1,
 			MinWidth:   core.Pt(0),

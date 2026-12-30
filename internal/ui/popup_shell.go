@@ -42,6 +42,7 @@ type adwPopupSpec struct {
 	// Immersive dialogs that render their own inline back button (such as
 	// global search and settings).
 	CustomMobileBack bool
+	SearchBack       *core.Signal[popupCardBack]
 	HeaderExtra      []core.Node
 	Overlay          []core.Node
 	Body             []core.Node
@@ -450,6 +451,10 @@ func (p *popupShell) popupZoomShell(dialog *base.Dialog, zoom *popupZoom) {
 }
 
 func (p *popupShell) popupMobileShell(dialog *base.Dialog, zoom *popupZoom) {
+	if back := p.spec.SearchBack; back != nil {
+		p.searchShell(dialog, back)
+		return
+	}
 	if zoom != nil {
 		p.popupZoomShell(dialog, zoom)
 	} else {
@@ -487,6 +492,9 @@ func (p *popupShell) popupMobileShell(dialog *base.Dialog, zoom *popupZoom) {
 		}, core.BackOptions{
 			Takes: func() bool { return p.mobile() && p.canDismiss() },
 			Preview: func() (moving, uncovered, scrimRef *core.Ref) {
+				if cx.Env().ReduceMotion() {
+					return nil, nil, nil
+				}
 				return page, &p.app.rootViewRef, scrim
 			},
 			Previewed: func() {
@@ -518,6 +526,31 @@ type popupCardBack struct {
 	progress float32
 }
 
+func (p *popupShell) searchShell(dialog *base.Dialog, back *core.Signal[popupCardBack]) {
+	dialog.Android.StatusBarTranslucent = true
+	dialog.TestID = "search-panel"
+	dialog.StartingStyle = core.Style{Opacity: core.Alpha(0), Transform: core.Transform{TranslateY: -uiPt(12)}}
+	dialog.EndingStyle = dialog.StartingStyle
+	transition := p.transition(motionQuick)
+	dialog.BackdropStyle.Transition = core.Transition{}
+	fade := func() core.Style {
+		gesture := back.Get()
+		style := core.Style{Opacity: core.Alpha(1 - gesture.progress)}
+		if !gesture.dragging {
+			style.Transition = transition
+		}
+		return style
+	}
+	dialog.BackdropStyleFunc = fade
+	dialog.PopupStyleFunc = func() core.Style {
+		style := p.frameStyle(core.Transition{}, nil)
+		motion := fade()
+		style.Opacity, style.Transition = motion.Opacity, motion.Transition
+		return style
+	}
+	dialog.Children = p.cardContent(back)
+}
+
 func (p *popupShell) popupDesktopShell(dialog *base.Dialog) {
 	dialog.StartingStyle = core.Style{
 		Opacity:   core.Alpha(0),
@@ -534,7 +567,11 @@ func (p *popupShell) popupDesktopShell(dialog *base.Dialog) {
 	transition := p.transition(motionNormal)
 	back := core.NewSignal(p.cx, popupCardBack{})
 	dialog.PopupStyleFunc = func() core.Style { return p.frameStyle(transition, back) }
-	dialog.Children = []core.Node{core.Func(func(cx *core.Scope) core.Node {
+	dialog.Children = p.cardContent(back)
+}
+
+func (p *popupShell) cardContent(back *core.Signal[popupCardBack]) []core.Node {
+	return []core.Node{core.Func(func(cx *core.Scope) core.Node {
 		cx.Cleanup(func() { back.Set(popupCardBack{}) })
 		cx.OnBackPressWith(func() bool {
 			p.close()
@@ -545,6 +582,10 @@ func (p *popupShell) popupDesktopShell(dialog *base.Dialog) {
 		}, core.BackOptions{
 			Takes: p.canDismiss,
 			OnProgress: func(event core.BackProgress) {
+				if cx.Env().ReduceMotion() {
+					back.Set(popupCardBack{})
+					return
+				}
 				switch event.Phase {
 				case core.BackGestureStart, core.BackGestureMove:
 					back.Set(popupCardBack{dragging: true, progress: event.Progress})

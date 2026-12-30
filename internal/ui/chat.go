@@ -37,7 +37,7 @@ func (a *App) leaveChat() bool {
 	return true
 }
 
-func (a *App) chatPane(cx *core.Scope) core.Node {
+func (a *App) chatPane(cx *core.Scope, chatPaneRef *core.Ref) core.Node {
 	// Metadata-only changes (including unread counters) do not invalidate
 	// the timeline. Filter other rooms before waking the header or pills.
 	currentRoom := core.NewMemoFunc(cx, func() state.Room {
@@ -100,7 +100,6 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 
 	enter := a.newRoomEnterMotion(cx)
 
-	chatPaneRef := new(core.Ref)
 	return core.View{
 		Ref: chatPaneRef,
 		Style: core.Style{

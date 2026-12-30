@@ -169,11 +169,64 @@ func TestPredictiveBackSettingsTargets(t *testing.T) {
 	}
 }
 
+func TestPredictiveThreadBack(t *testing.T) {
+	const rid = id.RoomID("!lobby:example.org")
+	messages := openTestMessages(rid, 2)
+	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		s.Timelines[rid] = messages
+	})
+	a.selectRoom(rid)
+	app.Settle()
+	a.openThread(rid, messages[0].EventID)
+	app.Settle()
+	page := app.Find("id:thread-page").ID
+	gesture := app.StartBack(core.BackEdgeRight, 0.4)
+	if preview := app.BackPreview(); preview.Moving != page || preview.Uncovered == 0 {
+		t.Fatalf("thread preview = %+v, page %v", preview, page)
+	}
+	gesture.Cancel()
+	app.Settle()
+	if !a.threadPageOpen() {
+		t.Fatal("cancel closed thread")
+	}
+	app.StartBack(core.BackEdgeLeft, 0.5).Finish()
+	app.Settle()
+	if a.threadPageOpen() || a.selectedRoom.Get() != rid {
+		t.Fatal("back should only close thread")
+	}
+}
+
+func TestPredictiveSearchBack(t *testing.T) {
+	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), nil)
+	app.Resize(390, 844)
+	a.openGlobalSearch()
+	app.Settle()
+	a.globalSearchQuery.Set("alice")
+	app.Settle()
+	gesture := app.StartBack(core.BackEdgeLeft, 0.2)
+	gesture.Progress(0.6)
+	if got := app.Find("id:search-panel").Style.Opacity; got < 0.39 || got > 0.41 {
+		t.Fatalf("search opacity = %v", got)
+	}
+	gesture.Cancel()
+	app.Settle()
+	if a.globalSearchQuery.Get() != "alice" || app.Find("id:search-panel").Style.Opacity != 1 {
+		t.Fatal("cancel changed the query or left the search panel faded")
+	}
+	app.StartBack(core.BackEdgeRight, 0.7).Finish()
+	app.Settle()
+	if a.globalSearchOpen.Get() || app.Exists("id:search-panel") {
+		t.Fatal("back did not dismiss search")
+	}
+}
+
 func TestMobileBackStepsThroughSettings(t *testing.T) {
 	a, st, app := newMobileBackTestApp(t, mobileTestEnv(), nil)
 	a.matrix = matrix.NewLocalService(st)
 	t.Cleanup(func() { a.matrix = nil })
 
+	app.Resize(390, 844)
 	a.openSettings()
 	app.Settle()
 	app.Press(`role:dialog >> text:"Storage & Network"`)
@@ -182,8 +235,14 @@ func TestMobileBackStepsThroughSettings(t *testing.T) {
 	app.Press("id:storage-chats-row")
 	app.Settle()
 	app.Find("id:storage-chats-page")
-
-	app.Back()
+	gesture := app.StartBack(core.BackEdgeRight, 0.5)
+	if preview := app.BackPreview(); preview.Moving == 0 || preview.Uncovered != 0 {
+		t.Fatalf("expected a native settings page pop, got %+v", preview)
+	}
+	gesture.Cancel()
+	app.Settle()
+	app.Find("id:storage-chats-page")
+	app.StartBack(core.BackEdgeLeft, 0.5).Finish()
 	app.Settle()
 	if !a.settingsOpen.Get() {
 		t.Fatal("first back closed settings from a subpage")
@@ -193,7 +252,11 @@ func TestMobileBackStepsThroughSettings(t *testing.T) {
 	}
 	app.Find("text:Cached Media")
 
-	app.Back()
+	section := app.StartBack(core.BackEdgeRight, 0.6)
+	if preview := app.BackPreview(); preview.Moving == 0 || preview.Uncovered == 0 {
+		t.Fatalf("expected section preview, got %+v", preview)
+	}
+	section.Finish()
 	app.Settle()
 	if !a.settingsOpen.Get() {
 		t.Fatal("second back closed settings from a section page")

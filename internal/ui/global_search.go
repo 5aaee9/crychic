@@ -148,6 +148,7 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 	mode := a.globalSearchMode
 	query := a.globalSearchQuery
 
+	back := core.NewSignal(cx, popupCardBack{})
 	highlightedID := core.NewSignal(cx, "")
 	armedBlock := core.NewSignal(cx, false)
 	caretAtEnd := core.NewSignal(cx, true)
@@ -340,7 +341,8 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 					pad.Left = uiPt(16)
 				}
 			}
-			return core.Style{
+			gesture := back.Get()
+			style := core.Style{
 				FlexShrink:  core.NoShrink,
 				MinHeight:   core.Pt(uiPt(56)),
 				Direction:   core.Row,
@@ -350,6 +352,13 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 				Borders:     core.Edges{Bottom: 1},
 				BorderColor: theme.ColorHairline,
 			}
+			if a.isMobileLayout() {
+				style.Transform = core.Transform{TranslateY: -uiPt(12) * core.Points(gesture.progress), Scale: 1 - 0.06*gesture.progress}
+				if !gesture.dragging {
+					style.Transition = motionTransitionMedia(core.TransitionTransform)
+				}
+			}
+			return style
 		},
 		SearchPrefix: core.Group{
 			core.Show{
@@ -531,6 +540,7 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 		Height:           uiPt(520),
 		Immersive:        true,
 		CustomMobileBack: true,
+		SearchBack:       back,
 		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Func(func(modalCx *core.Scope) core.Node {
