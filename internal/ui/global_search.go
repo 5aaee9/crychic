@@ -4,10 +4,8 @@
 package ui
 
 import (
-	"context"
 	"slices"
 	"strings"
-	"time"
 	"unicode/utf16"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -22,93 +20,6 @@ import (
 	"crychic/internal/theme"
 )
 
-const globalSearchDebounce = 300 * time.Millisecond
-
-// Prefix matches come first. Include the signed-in user even if the room's
-// member list is incomplete.
-func roomMembersMatching(st *state.Store, scope messageScope, query string, limit int) []matrix.DirectoryUser {
-	q := strings.ToLower(query)
-	if scope.filtered && len(scope.rooms) == 0 {
-		return nil
-	}
-	seen := make(map[id.UserID]bool)
-	var prefix, other []matrix.DirectoryUser
-	visitMember := func(uid id.UserID, name string, avatar id.ContentURIString) {
-		if uid == "" || seen[uid] {
-			return
-		}
-		lowerName := strings.ToLower(name)
-		uidLower := strings.ToLower(string(uid))
-		u := matrix.DirectoryUser{UserID: uid, DisplayName: state.NameBesideUserID(name, uid), AvatarMXC: avatar}
-		switch {
-		case strings.HasPrefix(lowerName, q), strings.HasPrefix(uidLower, q), strings.HasPrefix(strings.TrimPrefix(uidLower, "@"), q):
-			prefix = append(prefix, u)
-		case strings.Contains(lowerName, q), strings.Contains(uidLower, q):
-			other = append(other, u)
-		default:
-			return
-		}
-		seen[uid] = true
-	}
-	visit := func(members []state.Member) {
-		for _, m := range members {
-			visitMember(m.UserID, m.DisplayName, m.AvatarMXC)
-		}
-	}
-	if scope.filtered {
-		for _, rid := range scope.rooms {
-			visit(st.Members[rid])
-		}
-	} else {
-		for _, members := range st.Members {
-			visit(members)
-		}
-	}
-	visitMember(st.Account.UserID, st.Account.DisplayName, st.Account.AvatarMXC)
-	byName := func(x, y matrix.DirectoryUser) int {
-		if c := strings.Compare(strings.ToLower(x.DisplayName), strings.ToLower(y.DisplayName)); c != 0 {
-			return c
-		}
-		return strings.Compare(string(x.UserID), string(y.UserID))
-	}
-	slices.SortFunc(prefix, byName)
-	slices.SortFunc(other, byName)
-	out := append(prefix, other...)
-	if limit > 0 && len(out) > limit {
-		out = out[:limit]
-	}
-	return out
-}
-
-func (plan searchPlan) collectLocal(st *state.Store, scope messageScope, in *paletteInput) {
-	if plan.members {
-		in.local = roomMembersMatching(st, scope, plan.text, paletteJoinedLimit)
-	}
-	if !plan.rooms {
-		return
-	}
-	visit := func(room *state.Room) {
-		if room == nil || st.HiddenByUpgradeLocked(room) || room.IsSpace && (scope.filtered || plan.sender != "") {
-			return
-		}
-		if plan.sender != "" && room.DMUserID != plan.sender && !slices.ContainsFunc(st.Members[room.ID], func(member state.Member) bool {
-			return member.UserID == plan.sender
-		}) {
-			return
-		}
-		in.rooms = append(in.rooms, *room)
-	}
-	if scope.filtered {
-		for _, rid := range scope.rooms {
-			visit(st.Rooms[rid])
-		}
-	} else {
-		for _, room := range st.Rooms {
-			visit(room)
-		}
-	}
-}
-
 func publicRoomName(d matrix.DirectoryRoom) string {
 	switch {
 	case d.Name != "":
@@ -117,45 +28,6 @@ func publicRoomName(d matrix.DirectoryRoom) string {
 		return string(d.Alias)
 	}
 	return string(d.RoomID)
-}
-
-// paletteFetch runs one kind of remote search of the palette, which a newer
-// one replaces.
-type paletteFetch struct {
-	cx       *core.Scope
-	gen      uint64
-	debounce *scopeTimer
-	cancel   context.CancelFunc
-}
-
-func (f *paletteFetch) start(delay time.Duration, run func(ctx context.Context, post func(func()))) {
-	if f.debounce != nil {
-		f.debounce.Cancel()
-	}
-	if f.cancel != nil {
-		f.cancel()
-		f.cancel = nil
-	}
-	f.gen++
-	if run == nil {
-		return
-	}
-	mine := f.gen
-	ctx, cancel := context.WithCancel(context.Background())
-	f.cancel = cancel
-	post := func(fn func()) {
-		f.cx.Post(func() {
-			if f.gen == mine {
-				fn()
-			}
-		})
-	}
-	if f.debounce == nil {
-		f.debounce = newScopeTimer(f.cx)
-	}
-	f.debounce.After(delay, func() {
-		go run(ctx, post)
-	})
 }
 
 func (a *App) openGlobalSearch() { a.openGlobalSearchIn(paletteAll) }
@@ -281,146 +153,17 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 	caretAtEnd := core.NewSignal(cx, true)
 	composing := false
 
-	plan := core.NewMemoFunc(cx, func() searchPlan {
-		if !open.Get() {
-			return searchPlan{}
-		}
-		return paletteInput{mode: mode.Get(), blocks: blocks.Get(), text: query.Get()}.plan()
-	}, nil)
-	dirPage := core.NewSignalFunc(cx, matrix.DirectoryPage{}, nil)
-	dirLoading := core.NewSignal(cx, false)
-	dirErr := core.NewSignal(cx, "")
-
-	peopleRes := core.NewSignalFunc[[]matrix.DirectoryUser](cx, nil, nil)
-	peopleLoading := core.NewSignal(cx, false)
-	peopleErr := core.NewSignal(cx, "")
-	threePID := a.paletteThreePIDLookup(cx, plan.Get)
-
-	targetPreview := core.NewSignal[*state.SpaceChildRoom](cx, nil)
-	targetUser := core.NewSignal[*matrix.DirectoryUser](cx, nil)
-
-	dirFetch := &paletteFetch{cx: cx}
-	peopleFetch := &paletteFetch{cx: cx}
-	targetFetch := &paletteFetch{cx: cx}
-	cx.Cleanup(func() {
-		dirFetch.start(0, nil)
-		peopleFetch.start(0, nil)
-		targetFetch.start(0, nil)
-	})
-
-	scope := core.NewMemoFunc(cx, func() messageScope {
-		p := plan.Get()
-		if !p.rooms && !p.members && !p.messages {
-			return messageScope{}
-		}
-		if p.space != "" && p.room == "" {
-			a.observeRoomList()
-		}
-		return p.scope(a.store)
-	}, messageScope.equal)
-
-	// The order of the messages found starts as newest first each time the
-	// palette opens.
-	msgOrder := core.NewSignal(cx, matrix.SearchNewest)
-	cx.Effect(func() {
-		if !open.Get() {
-			cx.Untrack(func() { msgOrder.Set(matrix.SearchNewest) })
-		}
-	})
-	messages := a.newMessageSearch(cx, plan.Get, scope.Get, msgOrder.Get)
-
-	loadPublic := func(text string, servers []string, previous matrix.DirectoryPage) {
-		svc := a.matrix
-		dirLoading.Set(true)
-		dirErr.Set("")
-		delay := globalSearchDebounce
-		if previous.NextBatch != "" || text == "" {
-			delay = 0
-		}
-		dirFetch.start(delay, func(ctx context.Context, post func(func())) {
-			page, err := svc.SearchDirectoryPage(ctx, text, servers, matrix.DirectoryNetworkFilter{}, previous)
-			post(func() {
-				dirLoading.Set(false)
-				if err != nil {
-					dirErr.Set(locales.GlobalSearchPublicFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
-					return
-				}
-				dirPage.Set(page)
-			})
-		})
-	}
-
-	servers := core.NewMemoFunc(cx, func() []string {
-		if !plan.Get().public {
-			return nil
-		}
-		return a.accountSnapshot.Get().DirectoryServers
-	}, slices.Equal[[]string])
-	cx.Effect(func() {
-		p := plan.Get()
-		configured := servers.Get()
-		cx.Untrack(func() {
-			if p.public && a.matrix != nil {
-				loadPublic(p.text, configured, matrix.DirectoryPage{})
-				return
-			}
-			dirFetch.start(0, nil)
-			dirLoading.Set(false)
-			dirErr.Set("")
-			dirPage.Set(matrix.DirectoryPage{})
-		})
-	})
-
-	cx.Effect(func() {
-		p := plan.Get()
-		cx.Untrack(func() {
-			svc := a.matrix
-			if !p.people || svc == nil {
-				peopleFetch.start(0, nil)
-				peopleLoading.Set(false)
-				peopleErr.Set("")
-				peopleRes.Set(nil)
-				return
-			}
-			peopleLoading.Set(true)
-			peopleErr.Set("")
-			peopleFetch.start(globalSearchDebounce, func(ctx context.Context, post func(func())) {
-				users, err := svc.SearchDirectoryUsers(ctx, p.text)
-				post(func() {
-					peopleLoading.Set(false)
-					if err != nil {
-						peopleErr.Set(locales.GlobalSearchPeopleFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
-						return
-					}
-					peopleRes.Set(users)
-				})
-			})
-		})
-	})
-
-	cx.Effect(func() {
-		target := plan.Get().target
-		cx.Untrack(func() {
-			targetPreview.Set(nil)
-			targetUser.Set(nil)
-			svc := a.matrix
-			if target == nil || svc == nil {
-				targetFetch.start(0, nil)
-				return
-			}
-			targetFetch.start(globalSearchDebounce, func(ctx context.Context, post func(func())) {
-				if target.user != "" {
-					if user, err := svc.LookupUser(ctx, target.user); err == nil {
-						post(func() { targetUser.Set(&user) })
-					}
-				} else if preview, err := svc.GetRoomSummary(ctx, target.room, target.via); err == nil {
-					post(func() { targetPreview.Set(preview) })
-				}
-			})
-		})
-	})
-
 	commandRef := new(base.CommandRef)
+
+	clearCommandPrefix := func() {
+		mode.Set(paletteAll)
+		query.Set("")
+	}
+	openDirectory := func() {
+		mode.Set(palettePublicRooms)
+		commandRef.Focus()
+	}
+	search := a.newPaletteSearch(cx, clearCommandPrefix, openDirectory)
 
 	closeDialog := func() {
 		open.Set(false)
@@ -440,7 +183,7 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 	}
 
 	activatePrefix := func(m paletteMode) {
-		if !plan.Get().allowsPrefix(m) {
+		if !search.plan().allowsPrefix(m) {
 			return
 		}
 		mode.Set(m)
@@ -448,75 +191,11 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 		commandRef.Focus()
 	}
 
-	local := core.NewMemoFunc(cx, func() paletteInput {
-		p := plan.Get()
-		var in paletteInput
-		if p.rooms || p.members {
-			a.observeMembers()
-			a.observeAccountState()
-			sc := scope.Get()
-			withRoomListStore(a, func(st *state.Store) { p.collectLocal(st, sc, &in) })
-		}
-		return in
-	}, nil)
-
 	results := core.NewMemoFunc(cx, func() paletteResults {
 		if !open.Get() {
 			return paletteResults{}
 		}
-		p := plan.Get()
-		in := local.Get()
-		if p.commands {
-			// Guest and read-only checks in the command builders read the
-			// global revision. Follow the command inputs instead of every sync.
-			_ = a.accountRev.Get()
-			if len(p.blocks) == 0 {
-				_ = a.selectedRoom.Get()
-				_ = a.notifyPermission.Get()
-				_ = a.notifyPrefs.Get()
-			}
-			_ = locales.For(cx)
-			commands := core.Untracked(cx, func() []paletteAction {
-				return a.paletteCommandsFor(cx, p.blocks, func() {
-					mode.Set(paletteAll)
-					query.Set("")
-				})
-			})
-			in.commands = matchPaletteActions(commands, p.text)
-		}
-		if p.settings {
-			in.settings = matchPaletteActions(a.paletteSettings(cx), p.text)
-		}
-		if p.offerDirectory {
-			in.publicAct = &paletteAction{
-				id:       "public-rooms",
-				label:    locales.GlobalSearchPublicRoomsAction(cx),
-				icon:     lucide.Search,
-				keepOpen: true,
-				run: func() {
-					mode.Set(palettePublicRooms)
-					commandRef.Focus()
-				},
-			}
-		}
-		if p.target != nil {
-			in.preview, in.targetUser = targetPreview.Get(), targetUser.Get()
-		}
-		if p.people {
-			in.found = peopleRes.Get()
-			in.people = paletteStatus{loading: peopleLoading.Get(), err: peopleErr.Get()}
-			in.threePID = a.threePIDRows(cx, threePID())
-		}
-		if p.public {
-			page := dirPage.Get()
-			in.public, in.publicNext = page.Rooms, page.NextBatch != ""
-			in.directory = paletteStatus{loading: dirLoading.Get(), err: dirErr.Get()}
-		}
-		if p.messages {
-			in.hits, in.hitsNext = messages.hits.Get(), messages.next.Get() != ""
-			in.messages = paletteStatus{loading: messages.loading.Get(), err: messages.errText.Get()}
-		}
-		rows := p.rows(in)
+		rows := search.rows()
 		items := make([]base.CommandItem, len(rows))
 		byID := make(map[string]*paletteRow, len(rows))
 		for i := range rows {
@@ -527,7 +206,7 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 	}, nil)
 
 	highlightedBlock := core.NewMemo(cx, func() *paletteBlock {
-		return plan.Get().commitTarget(results.Get().byID[highlightedID.Get()])
+		return search.plan().commitTarget(results.Get().byID[highlightedID.Get()])
 	})
 	canTabCommit := func() bool { return highlightedBlock.Get() != nil }
 	tryCommitHighlighted := func() {
@@ -567,7 +246,7 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 			a.closeMobilePopupInstant(closeDialog)
 			a.openGlobalSearchFor(cx, "", r.target, r.preview)
 		case paletteUserRow:
-			ctxRoom := plan.Get().room
+			ctxRoom := search.plan().room
 			a.closeMobilePopupInstant(closeDialog)
 			a.openPaletteUser(cx, r.user.UserID, ctxRoom)
 		case paletteHitRow:
@@ -585,24 +264,16 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 				commandRef.Focus()
 			}
 		case paletteMoreRow:
-			if r.section == paletteSectionPublic {
-				if page := dirPage.GetUntracked(); page.NextBatch != "" && !dirLoading.GetUntracked() && a.matrix != nil {
-					loadPublic(plan.Get().text, servers.Get(), page)
-				}
-			} else {
-				messages.more()
-			}
+			search.more(r.section)
 		}
 	}
 
 	editQuery := func(q string) {
 		armedBlock.Set(false)
-		for _, prefix := range []paletteMode{paletteRooms, palettePeople, paletteCommands} {
-			if q == prefix.prefix() && plan.Get().allowsPrefix(prefix) {
-				mode.Set(prefix)
-				query.Set("")
-				return
-			}
+		if prefix, ok := search.queryPrefix(q); ok {
+			mode.Set(prefix)
+			query.Set("")
+			return
 		}
 		query.Set(q)
 	}
@@ -626,7 +297,7 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 			}
 		},
 		PlaceholderFunc: func() string {
-			p := plan.Get()
+			p := search.plan()
 			switch p.mode {
 			case paletteRooms:
 				return locales.GlobalSearchRoomsPlaceholder(cx)
@@ -781,7 +452,7 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 					return a.paletteStatusContent(e.Label, row.status)
 				case paletteHitRow:
 					return core.Func(func(cx *core.Scope) core.Node {
-						return a.searchHitRow(cx, func() state.SearchHit { return row.hit }, func() bool { return len(scope.Get().rooms) != 1 })
+						return a.searchHitRow(cx, func() state.SearchHit { return row.hit }, func() bool { return len(search.scope().rooms) != 1 })
 					})
 				}
 			}
@@ -824,7 +495,7 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 	toggleMessageSearch := func() {
 		rid := a.selectedRoom.GetUntracked()
 		if open.GetUntracked() {
-			if p := plan.Get(); p.room != "" && p.room == rid && p.mode == paletteAll {
+			if p := search.plan(); p.room != "" && p.room == rid && p.mode == paletteAll {
 				closeDialog()
 				return
 			}
@@ -904,9 +575,9 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 				}
 			}),
 			core.Show{
-				When: func() bool { return open.Get() && plan.Get().mode != paletteCommands },
+				When: func() bool { return open.Get() && search.plan().mode != paletteCommands },
 				Then: func(*core.Scope) core.Node {
-					return a.paletteFooterBar(cx, plan.Get, activatePrefix, canTabCommit, msgOrder, func() {
+					return a.paletteFooterBar(cx, search.plan, activatePrefix, canTabCommit, search.msgOrder, func() {
 						closeDialog()
 						a.openSettingsTab("general")
 					})
