@@ -15,12 +15,26 @@ import (
 )
 
 func (provider *httpProvider) googleCloudBatch(ctx context.Context, source, target string, texts []string) ([]translation.TranslatedSegment, error) {
+	return provider.googleCloudBatchWithFormat(ctx, source, target, texts, false)
+}
+
+func (provider *httpProvider) googleCloudHTMLBatch(ctx context.Context, source, target string, texts []string) ([]translation.TranslatedSegment, error) {
+	return provider.googleCloudBatchWithFormat(ctx, source, target, texts, true)
+}
+
+func (provider *httpProvider) googleCloudBatchWithFormat(ctx context.Context, source, target string, texts []string, isHTML bool) ([]translation.TranslatedSegment, error) {
 	credential, err := provider.credential(ctx)
 	if err != nil {
 		return nil, err
 	}
+	format := "text"
+	mimeType := "text/plain"
+	if isHTML {
+		format = "html"
+		mimeType = "text/html"
+	}
 	endpoint := provider.endpoint + "/language/translate/v2"
-	payload := map[string]any{"q": texts, "target": target, "format": "text"}
+	payload := map[string]any{"q": texts, "target": target, "format": format}
 	if source != "" {
 		payload["source"] = source
 	}
@@ -33,7 +47,7 @@ func (provider *httpProvider) googleCloudBatch(ctx context.Context, source, targ
 			location = "global"
 		}
 		endpoint = provider.endpoint + "/v3/projects/" + url.PathEscape(provider.prefs.ProjectID) + "/locations/" + url.PathEscape(location) + ":translateText"
-		payload = map[string]any{"contents": texts, "targetLanguageCode": target, "mimeType": "text/plain"}
+		payload = map[string]any{"contents": texts, "targetLanguageCode": target, "mimeType": mimeType}
 		if source != "" {
 			payload["sourceLanguageCode"] = source
 		}
@@ -97,7 +111,7 @@ func (provider *httpProvider) googleCloudBatch(ctx context.Context, source, targ
 			}
 		}
 		text := *row.TranslatedText
-		if provider.prefs.APIVersion != "v3" {
+		if provider.prefs.APIVersion != "v3" && !isHTML {
 			text = html.UnescapeString(text)
 		}
 		result[index] = translation.TranslatedSegment{Text: text, SourceLanguage: detected}

@@ -59,6 +59,7 @@ func NewConfigured(prefs config.TranslationProviderPrefs, secrets secretstore.St
 	case GoogleWebID:
 		provider.endpoint = "https://translate.googleapis.com/translate_a/t"
 		provider.batch = provider.googleBatch
+		provider.htmlBatch = provider.googleBatch
 	case MicrosoftEdgeID:
 		provider.endpoint = "https://edge.microsoft.com/translate/translatetext"
 		provider.batch = provider.edgeBatch
@@ -82,6 +83,7 @@ func NewConfigured(prefs config.TranslationProviderPrefs, secrets secretstore.St
 		}
 		provider.maxCharacters, provider.maxSegments = 30000, 128
 		provider.batch = provider.googleCloudBatch
+		provider.htmlBatch = provider.googleCloudHTMLBatch
 	case AzureTranslatorID:
 		if prefs.APIVersion != "" && prefs.APIVersion != "3.0" {
 			return nil, provider.configurationError("unsupported Azure API version")
@@ -89,10 +91,12 @@ func NewConfigured(prefs config.TranslationProviderPrefs, secrets secretstore.St
 		provider.endpoint = "https://api.cognitive.microsofttranslator.com"
 		provider.maxCharacters, provider.maxSegments = 50000, 1000
 		provider.batch = provider.azureBatch
+		provider.htmlBatch = provider.azureHTMLBatch
 	case DeepLID:
 		provider.endpoint = "https://api.deepl.com"
 		provider.maxCharacters, provider.maxSegments = 8000, 50
 		provider.batch = provider.deepLBatch
+		provider.htmlBatch = provider.deepLHTMLBatch
 	case DeepLXID:
 		if prefs.Endpoint == "" {
 			return nil, provider.configurationError("DeepLX requires a service endpoint")

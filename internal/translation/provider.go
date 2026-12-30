@@ -15,6 +15,15 @@ type Provider interface {
 	Translate(context.Context, Request) (Result, error)
 }
 
+// HTMLProvider is optionally implemented by providers that can translate
+// sanitized inline HTML fragments directly while preserving numbered inline
+// tags and translate="no" placeholders.
+type HTMLProvider interface {
+	Provider
+	SupportsTaggedHTML() bool
+	TranslateTaggedHTML(context.Context, Request) (Result, error)
+}
+
 // Registry resolves a configured provider by its stable identifier.
 type Registry interface {
 	Provider(id string) (Provider, bool)

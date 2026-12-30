@@ -138,6 +138,110 @@ func TestGoogleAdvancedTokenSource(t *testing.T) {
 	}
 }
 
+func TestCloudAndDeepLHTMLModes(t *testing.T) {
+	cases := []struct {
+		name    string
+		kind    string
+		version string
+		auth    string
+	}{
+		{"google-cloud-v2", GoogleCloudID, "v2", "api-key"},
+		{"google-cloud-v3", GoogleCloudID, "v3", "bearer"},
+		{"azure", AzureTranslatorID, "3.0", "api-key"},
+		{"deepl", DeepLID, "", "api-key"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			secrets := &secretstoretest.Memory{}
+			_ = secrets.Set("k", "synthetic-key")
+			wantSeg := `把<b id="1">引用块</b>嵌进 <span id="2" translate="no">X0</span>`
+			replySeg := `Nest a <b id="1">blockquote</b> in <span id="2" translate="no">X0</span>`
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch tc.kind {
+				case AzureTranslatorID:
+					if r.URL.Query().Get("textType") != "html" {
+						t.Errorf("Azure textType = %q, want html", r.URL.Query().Get("textType"))
+					}
+					var body []struct {
+						Text string `json:"Text"`
+					}
+					if err := json.UnmarshalRead(r.Body, &body); err != nil || len(body) != 1 || body[0].Text != wantSeg {
+						t.Errorf("Azure body = %+v, err=%v", body, err)
+					}
+					resp, _ := json.Marshal([]any{map[string]any{
+						"detectedLanguage": map[string]string{"language": "zh-Hans"},
+						"translations":     []map[string]string{{"text": replySeg, "to": "en"}},
+					}})
+					w.Write(resp)
+				case GoogleCloudID:
+					var payload map[string]any
+					if err := json.UnmarshalRead(r.Body, &payload); err != nil {
+						t.Error(err)
+					}
+					if tc.version == "v3" {
+						if payload["mimeType"] != "text/html" {
+							t.Errorf("Google v3 mimeType = %v, want text/html", payload["mimeType"])
+						}
+						resp, _ := json.Marshal(map[string]any{
+							"translations": []map[string]string{{"translatedText": replySeg, "detectedLanguageCode": "zh-CN"}},
+						})
+						w.Write(resp)
+					} else {
+						if payload["format"] != "html" {
+							t.Errorf("Google v2 format = %v, want html", payload["format"])
+						}
+						resp, _ := json.Marshal(map[string]any{
+							"data": map[string]any{
+								"translations": []map[string]string{{"translatedText": replySeg, "detectedSourceLanguage": "zh-CN"}},
+							},
+						})
+						w.Write(resp)
+					}
+				case DeepLID:
+					var payload map[string]any
+					if err := json.UnmarshalRead(r.Body, &payload); err != nil {
+						t.Error(err)
+					}
+					if payload["tag_handling"] != "html" {
+						t.Errorf("DeepL tag_handling = %v, want html", payload["tag_handling"])
+					}
+					resp, _ := json.Marshal(map[string]any{
+						"translations": []map[string]string{{"text": replySeg, "detected_source_language": "ZH"}},
+					})
+					w.Write(resp)
+				}
+			}))
+			defer server.Close()
+			prefs := config.TranslationProviderPrefs{
+				ID:           tc.name,
+				Kind:         tc.kind,
+				APIVersion:   tc.version,
+				AuthMode:     tc.auth,
+				ProjectID:    "proj-test",
+				Region:       "eastus",
+				CredentialID: "k",
+				Endpoint:     server.URL,
+			}
+			provider, err := NewConfigured(prefs, secrets, server.Client(), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := provider.Translate(t.Context(), translation.Request{
+				Languages: translation.LanguagePair{Target: "en"},
+				Format:    translation.TextHTML,
+				Segments:  []translation.Segment{{Text: `<p>把<strong>引用块</strong>嵌进 <code>x()</code></p>`}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := `<p>Nest a <strong>blockquote</strong> in <code>x()</code></p>`
+			if len(res.Segments) != 1 || res.Segments[0].Text != want {
+				t.Fatalf("got %+v, want %q", res, want)
+			}
+		})
+	}
+}
+
 func TestCloudMissingCredentialsAndRedactedFailures(t *testing.T) {
 	for _, kind := range []string{GoogleCloudID, AzureTranslatorID} {
 		prefs := config.TranslationProviderPrefs{ID: kind, Kind: kind, CredentialID: "missing"}

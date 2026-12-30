@@ -265,14 +265,20 @@ func (manager *Manager) translate(ctx context.Context, provider Provider, reques
 		return Result{}, err
 	}
 	if request.Format == TextHTML {
-		return TranslateHTML(ctx, provider.ID(), request, func(ctx context.Context, plain Request) (Result, error) {
-			return translatePlain(ctx, provider, plain)
-		})
+		var translateTagged func(context.Context, Request) (Result, error)
+		if hp, ok := provider.(HTMLProvider); ok && hp.SupportsTaggedHTML() {
+			translateTagged = func(ctx context.Context, tagged Request) (Result, error) {
+				return translateWithRetry(ctx, provider, tagged, hp.TranslateTaggedHTML)
+			}
+		}
+		return TranslateHTMLWithTagged(ctx, provider.ID(), request, func(ctx context.Context, plain Request) (Result, error) {
+			return translateWithRetry(ctx, provider, plain, provider.Translate)
+		}, translateTagged)
 	}
-	return translatePlain(ctx, provider, request)
+	return translateWithRetry(ctx, provider, request, provider.Translate)
 }
 
-func translatePlain(ctx context.Context, provider Provider, request Request) (Result, error) {
+func translateWithRetry(ctx context.Context, provider Provider, request Request, fn func(context.Context, Request) (Result, error)) (Result, error) {
 	if availability := provider.Availability(ctx, request.Languages); availability.Status != Available {
 		return Result{}, availability.ErrorFor(provider.ID())
 	}
@@ -280,7 +286,7 @@ func translatePlain(ctx context.Context, provider Provider, request Request) (Re
 		return Result{}, err
 	}
 
-	result, err := provider.Translate(ctx, request)
+	result, err := fn(ctx, request)
 	if delay, retry := retryDelay(err); retry {
 		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > delay {
 			timer := time.NewTimer(delay)
@@ -293,7 +299,7 @@ func translatePlain(ctx context.Context, provider Provider, request Request) (Re
 			if err := ctx.Err(); err != nil {
 				return Result{}, err
 			}
-			result, err = provider.Translate(ctx, request)
+			result, err = fn(ctx, request)
 		}
 	}
 	if err != nil {

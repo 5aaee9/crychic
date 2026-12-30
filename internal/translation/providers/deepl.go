@@ -30,11 +30,22 @@ func deepLSource(language string) string {
 }
 
 func (provider *httpProvider) deepLBatch(ctx context.Context, source, target string, texts []string) ([]translation.TranslatedSegment, error) {
+	return provider.deepLBatchWithFormat(ctx, source, target, texts, false)
+}
+
+func (provider *httpProvider) deepLHTMLBatch(ctx context.Context, source, target string, texts []string) ([]translation.TranslatedSegment, error) {
+	return provider.deepLBatchWithFormat(ctx, source, target, texts, true)
+}
+
+func (provider *httpProvider) deepLBatchWithFormat(ctx context.Context, source, target string, texts []string, isHTML bool) ([]translation.TranslatedSegment, error) {
 	credential, err := provider.credential(ctx)
 	if err != nil {
 		return nil, err
 	}
 	payload := map[string]any{"text": texts, "target_lang": target}
+	if isHTML {
+		payload["tag_handling"] = "html"
+	}
 	if source != "" {
 		payload["source_lang"] = deepLSource(source)
 	}

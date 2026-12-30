@@ -11,6 +11,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/secretstore"
 	"crychic/internal/translation"
+	"crychic/internal/translation/text"
 )
 
 // Default web-service batches are bounded in UTF-16 code units.
@@ -22,6 +23,7 @@ type httpProvider struct {
 	endpoint      string
 	client        *http.Client
 	batch         func(context.Context, string, string, []string) ([]translation.TranslatedSegment, error)
+	htmlBatch     func(context.Context, string, string, []string) ([]translation.TranslatedSegment, error)
 	prefs         config.TranslationProviderPrefs
 	secrets       secretstore.Store
 	tokens        TokenSource
@@ -30,6 +32,10 @@ type httpProvider struct {
 }
 
 func (provider *httpProvider) ID() string { return provider.id }
+
+func (provider *httpProvider) SupportsTaggedHTML() bool {
+	return provider.htmlBatch != nil || isLLMKind(provider.kind())
+}
 
 func (provider *httpProvider) Availability(ctx context.Context, pair translation.LanguagePair) translation.Availability {
 	if err := ctx.Err(); err != nil {
@@ -68,8 +74,35 @@ func (provider *httpProvider) Translate(ctx context.Context, request translation
 		return translation.Result{}, err
 	}
 	if request.Format == translation.TextHTML {
-		return translation.TranslateHTML(ctx, provider.id, request, provider.Translate)
+		var tagged func(context.Context, translation.Request) (translation.Result, error)
+		if provider.SupportsTaggedHTML() {
+			tagged = provider.TranslateTaggedHTML
+		}
+		return translation.TranslateHTMLWithTagged(ctx, provider.id, request, provider.Translate, tagged)
 	}
+	return provider.translateRequest(ctx, request, provider.batch, true)
+}
+
+func (provider *httpProvider) TranslateTaggedHTML(ctx context.Context, request translation.Request) (translation.Result, error) {
+	if err := request.Validate(); err != nil {
+		return translation.Result{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		return translation.Result{}, err
+	}
+	if !provider.SupportsTaggedHTML() {
+		return translation.Result{}, &translation.Error{Kind: translation.ErrorResponse, ProviderID: provider.id, Err: text.ErrTaggedHTMLMismatch}
+	}
+	request.Format = translation.TextHTML
+	return provider.translateRequest(ctx, request, provider.htmlBatch, false)
+}
+
+func (provider *httpProvider) translateRequest(
+	ctx context.Context,
+	request translation.Request,
+	batchFn func(context.Context, string, string, []string) ([]translation.TranslatedSegment, error),
+	allowSplit bool,
+) (translation.Result, error) {
 	if isLLMKind(provider.kind()) {
 		return provider.translateLLM(ctx, request)
 	}
@@ -89,7 +122,7 @@ func (provider *httpProvider) Translate(ctx context.Context, request translation
 	for i, segment := range request.Segments {
 		texts[i] = segment.Text
 	}
-	translated, err := provider.translateTexts(ctx, source, target, texts)
+	translated, err := provider.translateTexts(ctx, source, target, texts, batchFn, allowSplit)
 	if err != nil {
 		return translation.Result{}, err
 	}
@@ -99,7 +132,13 @@ func (provider *httpProvider) Translate(ctx context.Context, request translation
 	}, nil
 }
 
-func (provider *httpProvider) translateTexts(ctx context.Context, source, target string, texts []string) ([]translation.TranslatedSegment, error) {
+func (provider *httpProvider) translateTexts(
+	ctx context.Context,
+	source, target string,
+	texts []string,
+	batchFn func(context.Context, string, string, []string) ([]translation.TranslatedSegment, error),
+	allowSplit bool,
+) ([]translation.TranslatedSegment, error) {
 	characterLimit := provider.maxCharacters
 	if characterLimit == 0 {
 		characterLimit = maxBatchCharacters
@@ -110,8 +149,11 @@ func (provider *httpProvider) translateTexts(ctx context.Context, source, target
 	}
 	var chunks []string
 	var owners []int
-	for index, text := range texts {
-		for _, chunk := range splitText(text, characterLimit) {
+	for index, segmentText := range texts {
+		if !allowSplit && utf16Length(segmentText) > characterLimit {
+			return nil, text.ErrTaggedHTMLMismatch
+		}
+		for _, chunk := range splitText(segmentText, characterLimit) {
 			chunks = append(chunks, chunk)
 			owners = append(owners, index)
 		}
@@ -130,7 +172,7 @@ func (provider *httpProvider) translateTexts(ctx context.Context, source, target
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		batch, err := provider.batch(ctx, source, target, chunks[start:end])
+		batch, err := batchFn(ctx, source, target, chunks[start:end])
 		if err != nil {
 			return nil, err
 		}

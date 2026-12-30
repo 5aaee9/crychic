@@ -127,18 +127,44 @@ func matrixLink(href string) bool {
 	return u.Scheme == "matrix" || mxlink.IsPermalinkURL(u)
 }
 
-var references = regexp.MustCompile("[@#!]" + mxlink.LocalpartAndServer + "|" + xurls.Relaxed().String())
+var references = regexp.MustCompile(
+	`[@#!]` + mxlink.LocalpartAndServer +
+		`|` + xurls.Relaxed().String() +
+		`|(?:^|[^A-Za-z0-9_])(?:@room\b|:[A-Za-z0-9_+-]*[A-Za-z_+-][A-Za-z0-9_+-]*:)`,
+)
+
+// scanProtectedTokens splits decoded plain text into translatable prose chunks
+// and protected Matrix references, URLs, @room mentions, and :shortcode: tokens.
+func scanProtectedTokens(text string, onPlain, onProtected func(string)) {
+	start := 0
+	for _, span := range references.FindAllStringIndex(text, -1) {
+		tokStart, tokEnd := span[0], span[1]
+		// Exclude the leading boundary character matched by the @room/:shortcode: branch.
+		if tokStart < tokEnd && text[tokStart] != '@' && text[tokStart] != '#' && text[tokStart] != '!' && text[tokStart] != ':' {
+			if next := text[tokStart+1]; next == '@' || next == ':' {
+				tokStart++
+			}
+		}
+		if tokStart > start {
+			onPlain(text[start:tokStart])
+		}
+		onProtected(text[tokStart:tokEnd])
+		start = tokEnd
+	}
+	if start < len(text) {
+		onPlain(text[start:])
+	}
+}
 
 func (document *HTML) addText(raw string) {
-	start := 0
-	for _, span := range references.FindAllStringIndex(raw, -1) {
-		document.addNode(raw[start:span[0]])
-		ref := raw[span[0]:span[1]]
-		f, l := edgeRunes(strings.TrimSpace(html.UnescapeString(ref)))
-		document.parts = append(document.parts, htmlPart{kind: partText, raw: ref, index: -1, srcFirst: f, srcLast: l})
-		start = span[1]
-	}
-	document.addNode(raw[start:])
+	decoded := html.UnescapeString(raw)
+	scanProtectedTokens(decoded, func(plain string) {
+		document.addNode(html.EscapeString(plain))
+	}, func(tok string) {
+		escaped := html.EscapeString(tok)
+		f, l := edgeRunes(strings.TrimSpace(tok))
+		document.parts = append(document.parts, htmlPart{kind: partText, raw: escaped, index: -1, srcFirst: f, srcLast: l})
+	})
 }
 
 func (document *HTML) addNode(raw string) {

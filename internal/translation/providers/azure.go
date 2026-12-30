@@ -14,6 +14,14 @@ import (
 )
 
 func (provider *httpProvider) azureBatch(ctx context.Context, source, target string, texts []string) ([]translation.TranslatedSegment, error) {
+	return provider.azureBatchWithType(ctx, source, target, texts, "plain")
+}
+
+func (provider *httpProvider) azureHTMLBatch(ctx context.Context, source, target string, texts []string) ([]translation.TranslatedSegment, error) {
+	return provider.azureBatchWithType(ctx, source, target, texts, "html")
+}
+
+func (provider *httpProvider) azureBatchWithType(ctx context.Context, source, target string, texts []string, textType string) ([]translation.TranslatedSegment, error) {
 	credential, err := provider.credential(ctx)
 	if err != nil {
 		return nil, err
@@ -25,7 +33,7 @@ func (provider *httpProvider) azureBatch(ctx context.Context, source, target str
 	query := endpoint.Query()
 	query.Set("api-version", "3.0")
 	query.Set("to", target)
-	query.Set("textType", "plain")
+	query.Set("textType", textType)
 	if source != "" {
 		query.Set("from", source)
 	}

@@ -186,6 +186,21 @@ func TestWebProvidersPreserveHTMLLocally(t *testing.T) {
 			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 				calls.Add(1)
 				texts := readTexts(t, id, request)
+				for _, seg := range texts {
+					for _, secret := range []string{"private code", "Alice", "matrix.to", "only code"} {
+						if strings.Contains(seg, secret) {
+							t.Errorf("protected content %q reached service: %q", secret, texts)
+						}
+					}
+				}
+				if id == GoogleWebID {
+					want := []string{`Hello <b id="1">world</b> <span id="2" translate="no">X0</span><span id="3" translate="no">X1</span>`}
+					if !reflect.DeepEqual(texts, want) {
+						t.Errorf("Google Web tagged HTML = %q, want %q", texts, want)
+					}
+					writeTranslations(t, id, writer, request, []string{`&lt;bonjour&gt; <b id="1">monde</b> <span id="2" translate="no">X0</span><span id="3" translate="no">X1</span>`})
+					return
+				}
 				if !reflect.DeepEqual(texts, []string{"Hello", "world"}) {
 					t.Errorf("HTML or protected contents reached service: %q", texts)
 				}
@@ -212,6 +227,38 @@ func TestWebProvidersPreserveHTMLLocally(t *testing.T) {
 				t.Fatal("protected-only HTML triggered a request")
 			}
 		})
+	}
+}
+
+func TestGoogleWebHTMLFallsBackToSegmentedOnTagMismatch(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		n := calls.Add(1)
+		texts := readTexts(t, GoogleWebID, request)
+		if n == 1 {
+			// Simulate the service stripping inline tags on the tagged HTML attempt.
+			writeTranslations(t, GoogleWebID, writer, request, []string{"put cited blocks embedded in the list."})
+			return
+		}
+		if !reflect.DeepEqual(texts, []string{"把", "引用块", "嵌进列表里"}) {
+			t.Errorf("fallback segmented texts = %q", texts)
+		}
+		writeTranslations(t, GoogleWebID, writer, request, []string{"put", "cited blocks", "embedded in the list."})
+	}))
+	defer server.Close()
+	provider := testWebProvider(GoogleWebID, server.Client(), server.URL)
+	request := translation.Request{
+		Languages: translation.LanguagePair{Source: "zh-Hans", Target: "en"},
+		Format:    translation.TextHTML,
+		Segments:  []translation.Segment{{Text: `<p>把<strong>引用块</strong>嵌进列表里</p>`}},
+	}
+	result, err := provider.Translate(t.Context(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `<p>put <strong>cited blocks</strong> embedded in the list.</p>`
+	if calls.Load() != 2 || len(result.Segments) != 1 || result.Segments[0].Text != want {
+		t.Fatalf("calls=%d result=%+v want=%q", calls.Load(), result, want)
 	}
 }
 

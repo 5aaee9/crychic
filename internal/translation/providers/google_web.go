@@ -17,6 +17,7 @@ import (
 func NewGoogleWeb(client *http.Client) translation.Provider {
 	provider := &httpProvider{id: GoogleWebID, endpoint: "https://translate.googleapis.com/translate_a/t", client: providerClient(client)}
 	provider.batch = provider.googleBatch
+	provider.htmlBatch = provider.googleBatch
 	return provider
 }
 

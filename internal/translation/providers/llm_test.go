@@ -30,7 +30,8 @@ func TestModelTranslationProtocols(t *testing.T) {
 				secrets := &secretstoretest.Memory{}
 				secrets.Set("key", "synthetic-key")
 				secrets.Set("header", "synthetic-header")
-				output := `{"translations":["Bonjour","Au revoir"],"source_language":"en"}`
+				plainOutput := `{"translations":["Bonjour","Au revoir"],"source_language":"en"}`
+				htmlOutput := `{"translations":["Bonjour <span id=\"1\" translate=\"no\">X0</span> <b id=\"2\">Au revoir</b>"],"source_language":"en"}`
 				server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					if r.Header.Get("Authorization") != "Bearer synthetic-key" || r.Header.Get("X-Route") != "synthetic-header" {
 						t.Error("missing configured credentials")
@@ -60,7 +61,15 @@ func TestModelTranslationProtocols(t *testing.T) {
 						Context  string   `json:"context"`
 						Target   string   `json:"target_language"`
 					}
-					if json.Unmarshal([]byte(payload.Messages[1].Content), &input) != nil || input.Context != "surrounding text" || input.Target != "fr" || !reflect.DeepEqual(input.Segments, []string{"Hello", "Goodbye"}) {
+					output := plainOutput
+					if err := json.Unmarshal([]byte(payload.Messages[1].Content), &input); err != nil || input.Context != "surrounding text" || input.Target != "fr" {
+						t.Errorf("input = %+v", input)
+					} else if reflect.DeepEqual(input.Segments, []string{`Hello <span id="1" translate="no">X0</span> <b id="2">Goodbye</b>`}) {
+						if payload.Messages[0].Content != translationHTMLSystemPrompt {
+							t.Error("HTML model request did not use HTML system prompt")
+						}
+						output = htmlOutput
+					} else if !reflect.DeepEqual(input.Segments, []string{"Hello", "Goodbye"}) {
 						t.Errorf("input = %+v", input)
 					}
 					if kind == OllamaID {
