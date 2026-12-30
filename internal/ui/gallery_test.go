@@ -97,6 +97,45 @@ func TestGalleryViewerKeepsOrderAndRepeatedMedia(t *testing.T) {
 	}
 }
 
+func TestGalleryViewerKeepsEditsByPosition(t *testing.T) {
+	a, app, msg := galleryTestApp(t, false)
+	first := attachment{msg, 0}.lightboxTarget()
+	last := first.Gallery[2]
+	first.Data = zoomTestPNG(t, 40, 20)
+	last.Data = first.Data
+	a.lightbox.Set(first)
+
+	rotate := func() *lightboxTarget {
+		t.Helper()
+		waitUntil(t, app, "edit button visible", func() bool { return app.Exists("label:Edit image") })
+		app.Press("label:Edit image")
+		app.Press("label:Rotate right")
+		app.Press("text:Done")
+		edited := a.lightbox.Get()
+		if edited == nil || edited.Width != 20 || edited.Height != 40 || len(edited.Data) == 0 {
+			t.Fatal("expected the rotated image after Done")
+		}
+		return edited
+	}
+	editedFirst := rotate()
+	app.Press("label:Next")
+	app.Press("label:Next")
+	if a.lightbox.Get() != last {
+		t.Fatal("editing the first image changed a later occurrence of the same MXC")
+	}
+	editedLast := rotate()
+	app.Press("label:Previous")
+	app.Press("label:Previous")
+	if a.lightbox.Get() != editedFirst {
+		t.Error("returning to the first image lost its edit")
+	}
+	app.Press("label:Next")
+	app.Press("label:Next")
+	if a.lightbox.Get() != editedLast {
+		t.Error("returning to the last image lost its edit")
+	}
+}
+
 func TestGalleryAttachmentPaneAndReplacement(t *testing.T) {
 	a, app, msg := galleryTestApp(t, false)
 	a.toggleRightPane("attachments")

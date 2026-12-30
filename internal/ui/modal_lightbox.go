@@ -417,6 +417,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 			loaded := resolveLightboxMedia(next)
 			loaded.original = e.pixels
 			picture.Mutate(loaded)
+			if index := next.GalleryIndex; index >= 0 && index < len(next.Gallery) {
+				next.Gallery[index] = next
+			}
 			a.lightbox.Set(next)
 		})
 	}
