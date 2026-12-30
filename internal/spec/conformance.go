@@ -27,7 +27,7 @@ var conformance = map[*Section]Review{
 	RoomHistoryVisibility: implemented("internal/matrix/shared_history.go"),
 	DirectMessaging:       implemented("internal/hicli/direct.go"),
 	IgnoringUsers:         implemented("internal/matrix/ignored_users.go"),
-	UserAndRoomMentions:   implemented("internal/matrix/mentions.go"),
+	UserAndRoomMentions:   implemented("internal/mxrich/matrix.go, internal/matrix/text_format.go"),
 	RoomUpgrades:          implemented("internal/matrix/room_settings.go, internal/matrix/details.go"),
 }
 

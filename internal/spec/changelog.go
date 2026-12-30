@@ -114,6 +114,6 @@ var reviews = map[ChangeKey]Review{
 
 	{olmMegolmAPI, 2421}: notApplicable("typesetting"),
 
-	{appendicesAPI, 2396}: implemented("internal/matrix/mentions.go, internal/matrix/message_source.go"),
+	{appendicesAPI, 2396}: implemented("internal/mxrich/matrix.go, internal/matrix/message_source.go"),
 	{appendicesAPI, 2454}: notApplicable("typos"),
 }
