@@ -1447,7 +1447,7 @@ func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 
 	return a.adwPopup(cx, adwPopupSpec{
 		Open:             func() bool { return a.userDetailsID.Get() != "" },
-		OnBack:           nav.Pop,
+		CanPop:           nav.CanPop,
 		OnOpenChange:     nav.OnOpenChange(closePopup),
 		OnClosed:         onClosed,
 		LabelFunc:        func() string { return locales.UserDetails(cx) },

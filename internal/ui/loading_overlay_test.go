@@ -13,6 +13,21 @@ import (
 	"crychic/internal/state"
 )
 
+func startPendingJump(t *testing.T, a *App) {
+	t.Helper()
+	a.chatView.focusMessageFn = func(ctx context.Context, _ id.RoomID, _ id.EventID) (id.EventID, error) {
+		select {
+		case <-ctx.Done():
+		case <-t.Context().Done():
+		}
+		return "", ctx.Err()
+	}
+	a.chatView.JumpToMessageWithSource(a.selectedRoom.Get(), "$slow", "", jumpSourcePinned)
+	if !a.chatView.IsJumpLoading() {
+		t.Fatal("expected an in-flight jump")
+	}
+}
+
 func TestFloatingJumpLoadingOverlayCancelAndBackdrop(t *testing.T) {
 	a, app, _, rid, _ := newJumpBackTestApp(t, 80, 600, 600, nil)
 

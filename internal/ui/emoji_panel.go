@@ -148,26 +148,6 @@ func (ep *emojiPanel) followKeyboard(cx *core.Scope) {
 
 func (a *App) usesEmojiPanel() bool { return a.isMobileLayout() }
 
-func (a *App) hasOpenEmojiPanel() bool {
-	for _, cs := range []*composerState{a.composer, a.threadComposer} {
-		if cs != nil && cs.emojiPanel.open.GetUntracked() {
-			return true
-		}
-	}
-	return false
-}
-
-func (a *App) closeEmojiPanels(_ *core.Scope) bool {
-	closed := false
-	for _, cs := range []*composerState{a.composer, a.threadComposer} {
-		if cs != nil && cs.emojiPanel.open.GetUntracked() {
-			cs.emojiPanel.close()
-			closed = true
-		}
-	}
-	return closed
-}
-
 func isLandscapeWindow(win core.Size) bool {
 	return win.Width > 0 && win.Height > 0 && win.Width > win.Height
 }
@@ -359,17 +339,6 @@ func (a *App) composerDock(cx *core.Scope, cs *composerState, column *core.Ref, 
 		if !a.usesEmojiPanel() || cs.voiceNow().active() {
 			cx.Untrack(ep.close)
 		}
-	})
-	a.registerBackHandler(cx, backPriorityDrawer, backHandler{
-		higherPriority: true,
-		canHandle:      ep.open.GetUntracked,
-		handle: func() bool {
-			if !ep.open.GetUntracked() {
-				return false
-			}
-			ep.close()
-			return true
-		},
 	})
 
 	searching := func() bool { return ep.searching(cx) }

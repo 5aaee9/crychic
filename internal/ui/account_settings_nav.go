@@ -260,16 +260,21 @@ func (s *settingsState) singlePaneLayout() bool {
 }
 
 func (s *settingsState) back() bool {
-	return s.popSubpage() || s.backToSections()
-}
-
-func (s *settingsState) backToSections() bool {
-	if s.compactShowPage.GetUntracked() && s.singlePaneLayout() {
-		s.compactShowPage.Set(false)
+	if s.cx.Env().KeyboardHeight() > 0 {
+		s.cx.DismissKeyboard()
+		return true
+	}
+	if s.popSubpage() {
+		return true
+	}
+	if s.singlePaneLayout() && s.compactShowPage.GetUntracked() {
+		s.backToSections()
 		return true
 	}
 	return false
 }
+
+func (s *settingsState) backToSections() { s.compactShowPage.Set(false) }
 
 func (s *settingsState) selectSection(key string) {
 	s.clearSubpages()
@@ -284,8 +289,8 @@ func (s *settingsState) singlePaneBody(cx *core.Scope) core.Node {
 		settingsSidebar{settingsState: s, compact: true}.view(cx),
 		func(cx *core.Scope) core.Node { return s.buildContentPane(cx, true) },
 		pushPopBack{
-			onBack:  func() { s.compactShowPage.Set(false) },
-			canBack: func() bool { return !s.showSettingsSubpage() && cx.Env().KeyboardHeight() == 0 },
+			onBack:  s.backToSections,
+			canBack: func() bool { return cx.Env().KeyboardHeight() == 0 && !s.subpageNav.CanPop() },
 		},
 	)
 }

@@ -204,7 +204,7 @@ func TestRootDialogsMountOnDemand(t *testing.T) {
 	} {
 		tc.open()
 		ui.Advance(time.Second)
-		if len(host.entries.Get()) != 1 || !host.hasOpen(tc.key) || len(a.activeModals.Get()) != 1 || !ui.Exists("role:dialog") {
+		if len(host.entries.Get()) != 1 || !host.hasOpen(tc.key) || a.activeModals.Get() != 1 || !ui.Exists("role:dialog") {
 			t.Fatalf("%s did not mount as the only root dialog", tc.key)
 		}
 		tc.close()

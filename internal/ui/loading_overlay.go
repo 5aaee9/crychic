@@ -52,9 +52,7 @@ type loadingOverlaySpec struct {
 	Label    func() string
 	OnCancel func()
 	TestID   string
-	// Topmost renders in a topmost core.Overlay above all other popups/dialogs.
-	Topmost bool
-	Delay   loadingDelay
+	Delay    loadingDelay
 }
 
 func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID string, onCancel func(), anim *core.AnimatedStyle) core.Node {
@@ -134,70 +132,8 @@ func (a *App) floatingLoadingCard(cx *core.Scope, label func() string, testID st
 	}
 }
 
-type pendingLoadCancel struct {
-	id     uint64
-	cancel func()
-}
-
-func (a *App) registerPendingLoad(cancel func()) uint64 {
-	a.pendingLoadsSeq++
-	id := a.pendingLoadsSeq
-	a.pendingLoads = append(a.pendingLoads, pendingLoadCancel{id: id, cancel: cancel})
-	return id
-}
-
-func (a *App) unregisterPendingLoad(id uint64) {
-	if id == 0 {
-		return
-	}
-	for i, item := range a.pendingLoads {
-		if item.id == id {
-			a.pendingLoads = append(a.pendingLoads[:i], a.pendingLoads[i+1:]...)
-			return
-		}
-	}
-}
-
-func (a *App) hasPendingLoadCancel() bool {
-	return len(a.pendingLoads) > 0
-}
-
-func (a *App) cancelTopPendingLoad() bool {
-	n := len(a.pendingLoads)
-	if n == 0 {
-		return false
-	}
-	item := a.pendingLoads[n-1]
-	a.pendingLoads = a.pendingLoads[:n-1]
-	if item.cancel != nil {
-		item.cancel()
-	}
-	return true
-}
-
-func (a *App) cancelAllPendingLoads() {
-	if len(a.pendingLoads) == 0 {
-		return
-	}
-	pending := append([]pendingLoadCancel(nil), a.pendingLoads...)
-	a.pendingLoads = a.pendingLoads[:0]
-	for i := len(pending) - 1; i >= 0; i-- {
-		if pending[i].cancel != nil {
-			pending[i].cancel()
-		}
-	}
-}
-
 func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) core.Node {
 	visible := newDelayedFlag(cx, spec.Delay.duration(), spec.When)
-	if spec.OnCancel != nil {
-		core.Watch(cx, spec.When, func(pending bool) {
-			if pending {
-				id := a.registerPendingLoad(spec.OnCancel)
-				cx.Cleanup(func() { a.unregisterPendingLoad(id) })
-			}
-		})
-	}
 
 	motion := floatingPillMotion()
 
@@ -233,19 +169,6 @@ func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) co
 				}
 			}
 		}
-		if spec.Topmost {
-			return core.Overlay{
-				Topmost:       true,
-				PointerEvents: core.PointerEventsBoxNone,
-				Style: core.Style{
-					Top:    core.Pt(0),
-					Right:  core.Pt(0),
-					Bottom: core.Pt(0),
-					Left:   core.Pt(0),
-				},
-				Children: []core.Node{backdrop},
-			}
-		}
 		return backdrop
 	})
 }
@@ -254,9 +177,22 @@ func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) co
 // floating loading card so the popup stays hidden until its initial remote
 // data arrives and the loading card floats above any already-open popups.
 func (a *App) modalWithLoading(cx *core.Scope, popup core.Node, spec loadingOverlaySpec) core.Node {
-	spec.Topmost = true
+	// Back belongs to the request immediately, even before the card appears.
 	return core.Group{
 		popup,
-		a.floatingLoadingOverlay(cx, spec),
+		core.Overlay{
+			Topmost: true,
+			Closing: func() bool { return !spec.When() },
+			OnCancel: func() {
+				if cx.Env().KeyboardHeight() > 0 {
+					cx.DismissKeyboard()
+					return
+				}
+				spec.OnCancel()
+			},
+			PointerEvents: core.PointerEventsBoxNone,
+			Style:         core.Style{Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0)},
+			Children:      []core.Node{a.floatingLoadingOverlay(cx, spec)},
+		},
 	}
 }

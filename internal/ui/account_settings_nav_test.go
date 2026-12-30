@@ -4,8 +4,10 @@
 package ui
 
 import (
+	"context"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -178,6 +180,59 @@ func TestSettingsNavDesktopSidebarAndBack(t *testing.T) {
 		if !a.settingsOpen.Get() || app.Exists("id:settings-page-matrix-encryption") {
 			t.Fatal("Back did not return to Privacy & Security")
 		}
+	}
+}
+
+func TestSettingsBackCancelsLoadBeforeLeavingSection(t *testing.T) {
+	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), nil)
+	a.openSettingsTab("general")
+	app.Settle()
+	cancelled := make(chan struct{})
+	a.getAccountDataSourceFn = func(ctx context.Context) (*matrix.AccountDataSource, error) {
+		select {
+		case <-ctx.Done():
+			close(cancelled)
+		case <-t.Context().Done():
+		}
+		return nil, ctx.Err()
+	}
+	a.openAccountDataSource()
+	app.Advance(0)
+	app.Back()
+	app.Settle()
+	select {
+	case <-cancelled:
+	case <-time.After(time.Second):
+		t.Fatal("back left the account data request running")
+	}
+	if a.hasModal("account-data-source") || !a.settingsShowPage.Get() || !a.settingsOpen.Get() {
+		t.Fatal("back should cancel the pending load without leaving General")
+	}
+	app.Back()
+	app.Settle()
+	if a.settingsShowPage.Get() || !a.settingsOpen.Get() {
+		t.Fatal("second back should return to the section list")
+	}
+}
+
+func TestPredictiveBackLoadSupersedesPopupClose(t *testing.T) {
+	a, app := newMobileFullScreenTestApp(t, mobileTestEnv(), 390, 844, nil)
+	a.openSettings()
+	app.Settle()
+	gesture := app.StartBack(core.BackEdgeLeft, 0.4)
+	if app.BackPreview().Moving == 0 {
+		t.Fatal("expected a dialog preview")
+	}
+	a.getAccountDataSourceFn = func(ctx context.Context) (*matrix.AccountDataSource, error) {
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	a.openAccountDataSource()
+	app.Advance(0)
+	gesture.Finish()
+	app.Settle()
+	if !a.settingsOpen.Get() || a.hasModal("account-data-source") || !app.Exists("role:dialog") {
+		t.Fatal("finishing the gesture should cancel the new load and keep settings mounted")
 	}
 }
 

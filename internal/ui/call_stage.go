@@ -768,19 +768,6 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 	})
 }
 
-func (a *App) callStageBackHandler() backHandler {
-	return backHandler{
-		higherPriority: true,
-		canHandle: func() bool {
-			return a.activeCall != nil && a.selectedRoom != nil && a.callStageExpandedInRoom(a.selectedRoom.GetUntracked())
-		},
-		handle: func() bool {
-			a.callStage.Set(callStageDocked)
-			return true
-		},
-	}
-}
-
 // roomCallStage renders the active call's interactive stage inside its room.
 func (a *App) roomCallStage(cx *core.Scope) core.Node {
 	roomID := a.selectedRoom.Get
@@ -788,7 +775,6 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 	return core.Show{
 		When: func() bool { return a.callStageVisible(roomID()) },
 		Then: func(cx *core.Scope) core.Node {
-			a.registerBackHandler(cx, backPriorityCallStage, a.callStageBackHandler())
 			tilesMemo := core.NewMemoFunc(cx, func() []callTile {
 				return a.activeRoomCallTiles(roomID())
 			}, slices.Equal[[]callTile])

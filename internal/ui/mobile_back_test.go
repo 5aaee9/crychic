@@ -128,6 +128,47 @@ func TestMobileBackHidesKeyboardBeforeLeavingRoom(t *testing.T) {
 	}
 }
 
+func TestPredictiveBackSettingsTargets(t *testing.T) {
+	a, app := newMobileFullScreenTestApp(t, mobileTestEnv(), 390, 844, nil)
+	a.openSettingsTab("translation-service")
+	app.Settle()
+	for _, key := range []string{"translation-service", "translation"} {
+		page := app.Find("id:settings-page-" + key).ID
+		gesture := app.StartBack(core.BackEdgeLeft, 0.35)
+		if preview := app.BackPreview(); preview.Moving != page || preview.Uncovered != 0 {
+			t.Fatalf("%s: preview=%+v, want only page %v", key, preview, page)
+		}
+		gesture.Cancel()
+		if app.Find("id:settings-page-"+key).ID != page {
+			t.Fatal("cancel remounted the page")
+		}
+		app.StartBack(core.BackEdgeLeft, 0.8).Finish()
+		app.Settle()
+		if !a.settingsOpen.Get() || app.Exists("id:settings-page-"+key) {
+			t.Fatalf("gesture should pop just %s", key)
+		}
+	}
+	section := app.StartBack(core.BackEdgeLeft, 0.6)
+	pane := app.BackPreview()
+	if pane.Moving == 0 || pane.Uncovered == 0 {
+		t.Fatalf("missing section preview: %+v", pane)
+	}
+	section.Finish()
+	app.Settle()
+	if !a.settingsOpen.Get() || a.settingsShowPage.Get() {
+		t.Fatal("leaving the section should show the settings index")
+	}
+	dialog := app.StartBack(core.BackEdgeLeft, 0.6)
+	if preview := app.BackPreview(); preview.Moving == 0 || preview.Moving == pane.Moving || preview.Uncovered == 0 {
+		t.Fatalf("missing popup preview: %+v", preview)
+	}
+	dialog.Finish()
+	app.Settle()
+	if a.settingsOpen.Get() || app.Exists("role:dialog") {
+		t.Fatal("finishing the popup preview left settings open")
+	}
+}
+
 func TestMobileBackStepsThroughSettings(t *testing.T) {
 	a, st, app := newMobileBackTestApp(t, mobileTestEnv(), nil)
 	a.matrix = matrix.NewLocalService(st)
@@ -260,16 +301,21 @@ func TestMobileBackStepsOutOfDetailsSubpage(t *testing.T) {
 
 func TestMobileBackExitsLightboxFullscreenThenClosesIt(t *testing.T) {
 	a, app, msg := newLightboxFullscreenApp(t, mobileTestEnv())
+	app.Resize(390, 844)
 	a.lightbox.Set(lightboxTargetFromMessage(msg))
 	app.Advance(0)
 
-	app.Press("label:Fullscreen")
+	app.Key("f")
 	app.Advance(0)
 	if !app.Exists("id:lightbox-fullscreen-controls") {
 		t.Fatal("fullscreen did not open")
 	}
 
-	app.Back()
+	gesture := app.StartBack(core.BackEdgeLeft, 0.5)
+	if preview := app.BackPreview(); preview.Moving != 0 {
+		t.Fatalf("leaving fullscreen should not preview dismissal: %+v", preview)
+	}
+	gesture.Finish()
 	app.Advance(0)
 	if a.lightbox.Get() == nil {
 		t.Fatal("first back closed the lightbox instead of leaving fullscreen")

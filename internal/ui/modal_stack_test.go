@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -23,7 +24,7 @@ func TestModalStackBlocksComposerPaste(t *testing.T) {
 		t.Fatal(err)
 	}
 	app.ClipboardFiles = []string{(&url.URL{Scheme: "file", Path: path}).String()}
-	active := core.NewMemo(a.rootCx, activeModalHostKey.Use(a.rootCx).hasActiveModal)
+	active := core.NewMemo(a.rootCx, a.hasActiveModal)
 	if active.Get() || composerInputFocused(app) {
 		t.Fatal("expected an uncovered, unfocused composer")
 	}
@@ -48,7 +49,7 @@ func TestModalStackBlocksComposerPaste(t *testing.T) {
 	// nsgo also masks shortcuts under a native modal. Exercise the composer
 	// guard on its own, with just the registration and no covering view.
 	owner := a.rootCx.Child()
-	a.trackActiveModal(owner, func() bool { return true }, func() {})
+	trackActiveModal(owner, func() bool { return true })
 	app.Settle()
 	if !active.Get() || composerInputFocused(app) {
 		t.Fatal("expected only the modal registration to block the composer shortcut")
@@ -72,21 +73,35 @@ func TestModalStackBackTakesOneDialog(t *testing.T) {
 	app.Settle()
 	a.showScannedText("first")
 	app.Settle()
-	if got := len(a.activeModals.Get()); got != 2 {
+	if got := a.activeModals.Get(); got != 2 {
 		t.Fatalf("modal depth = %d, want 2", got)
 	}
 
 	app.Back()
 	app.Settle()
-	if a.hasModal("scanned-text") || !a.hasModal("pinned-messages") || len(a.activeModals.Get()) != 1 {
+	if a.hasModal("scanned-text") || !a.hasModal("pinned-messages") || a.activeModals.Get() != 1 {
 		t.Fatal("platform back should close only the top dialog")
 	}
-	if !a.hasHigherPriorityBack(a.rootCx) || !a.handleBack(a.rootCx) {
-		t.Fatal("root back did not handle the remaining dialog")
-	}
+	app.Key("escape")
 	app.Settle()
 	if a.hasModal("pinned-messages") || a.hasActiveModal() || a.canHandleBack(a.rootCx) {
 		t.Fatal("back should be available to Android after the last dialog closes")
+	}
+}
+
+func TestModalBackLeavesCoveredLoadAlone(t *testing.T) {
+	a, app, _, _, _ := newJumpBackTestApp(t, 20, 500, 600, nil)
+	startPendingJump(t, a)
+	a.showScannedText("first")
+	app.Settle()
+	app.Back()
+	app.Settle()
+	if !a.chatView.IsJumpLoading() || a.hasActiveModal() {
+		t.Fatal("back should dismiss the dialog, leaving the workspace load alone")
+	}
+	app.Back()
+	if a.chatView.IsJumpLoading() {
+		t.Fatal("the uncovered load should take the next back")
 	}
 }
 
@@ -104,14 +119,24 @@ func TestModalStackPopupBackPriority(t *testing.T) {
 	a.showScannedText("second")
 	app.Settle()
 
-	canceled := false
-	a.registerPendingLoad(func() { canceled = true })
+	cancelled := make(chan struct{})
+	a.getUserPropertiesFn = func(ctx context.Context, _ id.UserID) (string, error) {
+		select {
+		case <-ctx.Done():
+			close(cancelled)
+		case <-t.Context().Done():
+		}
+		return "", ctx.Err()
+	}
+	a.openUserProperties("@alice:example.org")
+	app.Advance(loadingOverlayDelay + time.Second)
+	app.Find("id:user-props-loading")
 	env.KeyboardHeight = 300
 	app.SetEnvironment(env)
 	app.Settle()
 	app.Back()
 	app.Settle()
-	if canceled || a.currentDetailsPage() != detailsPageAdvanced || len(a.activeModals.Get()) != 2 {
+	if !a.hasModal("user-props") || a.currentDetailsPage() != detailsPageAdvanced || a.activeModals.Get() != 2 {
 		t.Fatal("keyboard back reached the load or a dialog")
 	}
 	env.KeyboardHeight = 0
@@ -119,19 +144,22 @@ func TestModalStackPopupBackPriority(t *testing.T) {
 	app.Settle()
 	app.Back()
 	app.Settle()
-	if !canceled || a.currentDetailsPage() != detailsPageAdvanced || len(a.activeModals.Get()) != 2 {
+	select {
+	case <-cancelled:
+	case <-time.After(time.Second):
+		t.Fatal("back left the user properties request running")
+	}
+	if a.hasModal("user-props") || a.currentDetailsPage() != detailsPageAdvanced || a.activeModals.Get() != 2 {
 		t.Fatal("back should cancel only the pending load")
-	}
-	if !a.handleBack(a.rootCx) {
-		t.Fatal("root back missed the top dialog")
-	}
-	app.Settle()
-	if a.currentDetailsPage() != detailsPageMain || a.detailsRoom.Get() != room {
-		t.Fatal("root back should pop the top dialog's subpage")
 	}
 	app.Back()
 	app.Settle()
-	if a.detailsRoom.Get() != "" || !a.hasModal("scanned-text") || !app.Exists("text:second") || len(a.activeModals.Get()) != 1 {
+	if a.currentDetailsPage() != detailsPageMain || a.detailsRoom.Get() != room {
+		t.Fatal("platform back should pop the top dialog's subpage")
+	}
+	app.Back()
+	app.Settle()
+	if a.detailsRoom.Get() != "" || !a.hasModal("scanned-text") || !app.Exists("text:second") || a.activeModals.Get() != 1 {
 		t.Fatal("closing Details should uncover the updated dialog")
 	}
 	app.Back()
@@ -156,7 +184,7 @@ func TestModalStackReopenDuringExit(t *testing.T) {
 	if app.Find("id:scanned-text").ID != viewID {
 		t.Fatal("reopening during exit remounted the dialog body")
 	}
-	if got := len(a.activeModals.Get()); got != 1 {
+	if got := a.activeModals.Get(); got != 1 {
 		t.Fatalf("modal depth after reopening during exit = %d, want 1", got)
 	}
 	a.dismissModal("scanned-text")
@@ -172,12 +200,12 @@ func TestModalStackAccountResetKeepsRootDialog(t *testing.T) {
 	app.Settle()
 	a.downloadsOpen.Set(true)
 	app.Settle()
-	if got := len(a.activeModals.Get()); got != 2 {
+	if got := a.activeModals.Get(); got != 2 {
 		t.Fatalf("modal depth before reset = %d, want 2", got)
 	}
 	app.Post(a.resetAccountView)
 	app.Settle()
-	if !a.downloadsOpen.Get() || len(a.activeModals.Get()) != 1 {
+	if !a.downloadsOpen.Get() || a.activeModals.Get() != 1 {
 		t.Fatal("account reset should remove only the account dialog")
 	}
 	app.Back()

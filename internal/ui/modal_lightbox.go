@@ -859,16 +859,14 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 				closeLightbox()
 			}
 		},
-		OnBack: func() bool {
+		LocalBack: func() func() {
 			if fullscreen.GetUntracked() {
-				exitFullscreen()
-				return true
+				return exitFullscreen
 			}
 			if viewport.editing.GetUntracked() {
-				viewport.resetEditor()
-				return true
+				return viewport.resetEditor
 			}
-			return false
+			return nil
 		},
 		LabelFunc: func() string {
 			if isVideo() {

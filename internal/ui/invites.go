@@ -162,29 +162,14 @@ func (a *App) inviteStackItems(invites []state.Invite) []adwAvatarStackItem {
 	return items
 }
 
-func (a *App) inviteBackHandler() backHandler {
-	return backHandler{canHandle: a.invitePreviewOpen, handle: a.closeInvitePreview}
-}
-
 func (a *App) invitePreviewOpen() bool {
 	return a.selectedInvite != nil && a.selectedInvite.GetUntracked() != ""
 }
 
-func (a *App) closeInvitePreview() bool {
-	if !a.invitePreviewOpen() {
-		return false
-	}
+func (a *App) closeInvitePreview() {
 	a.selectedInvite.Set("")
 	if a.isSinglePane() {
 		a.activePane.Set(paneRooms)
-	}
-	return true
-}
-
-// The pane's predictive pop and header buttons bypass transient actions.
-func (a *App) leaveChatOrInvite() {
-	if !a.closeInvitePreview() {
-		a.leaveChat()
 	}
 }
 
@@ -780,7 +765,6 @@ func (a *App) buildInviteListPopup(cx *core.Scope, dismiss func()) adwPopupSpec 
 }
 
 func (a *App) invitePane(cx *core.Scope, rid id.RoomID) core.Node {
-	a.registerBackHandler(cx, backPriorityInvite, a.inviteBackHandler())
 	busy := core.NewSignal(cx, inviteIdle)
 	errText := core.NewSignal(cx, "")
 

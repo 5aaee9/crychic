@@ -14,60 +14,29 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-type modalEntry struct {
-	back func()
-}
+var activeModalHostKey = core.NewKey[*core.Signal[int]]("crychic.active-modals", nil)
 
-type modalStack struct {
-	activeModals *core.Signal[[]*modalEntry]
-}
-
-var activeModalHostKey = core.NewKey[*modalStack]("crychic.active-modals", nil)
-
-func (s *modalStack) trackActiveModal(cx *core.Scope, open func() bool, back func()) {
-	if s == nil || open == nil {
+// Clipboard shortcuts need visibility across root and account dialogs. nsgo
+// owns their stacking order and routes Back inside the topmost modal.
+func trackActiveModal(cx *core.Scope, open func() bool) {
+	count := activeModalHostKey.Use(cx)
+	if count == nil {
 		return
 	}
-	// A dialog can reopen during its exit without remounting. Only a change
-	// in visibility, not a change of target, should move it up the stack.
-	entry := &modalEntry{back: back}
-	visible := core.NewMemo(cx, open)
-	cx.Effect(func() {
-		if !visible.Get() {
-			return
+	core.Watch(cx, open, func(visible bool) {
+		if visible {
+			count.Update(func(n int) int { return n + 1 })
+			cx.Cleanup(func() { count.Update(func(n int) int { return n - 1 }) })
 		}
-		s.activeModals.Set(slices.Concat(s.activeModals.GetUntracked(), []*modalEntry{entry}))
-		cx.Cleanup(func() {
-			stack := s.activeModals.GetUntracked()
-			if index := slices.Index(stack, entry); index >= 0 {
-				s.activeModals.Set(slices.Concat(stack[:index], stack[index+1:]))
-			}
-		})
 	})
 }
 
-func (s *modalStack) hasActiveModal() bool {
-	return s != nil && len(s.activeModals.Get()) > 0
-}
-
-func (s *modalStack) hasActiveModalUntracked() bool {
-	return s != nil && len(s.activeModals.GetUntracked()) > 0
-}
-
-func (s *modalStack) handleActiveModalBack() bool {
-	if s == nil {
-		return false
-	}
-	stack := s.activeModals.GetUntracked()
-	if len(stack) == 0 {
-		return false
-	}
-	stack[len(stack)-1].back()
-	return true
+func (s *modalState) hasActiveModal() bool {
+	return s.activeModals != nil && s.activeModals.Get() > 0
 }
 
 type modalState struct {
-	*modalStack
+	activeModals       *core.Signal[int]
 	modalHost          *modalHost
 	identityServer     identityServerState
 	threePID           threePIDState
@@ -103,12 +72,10 @@ func newModalState(cx *core.Scope) modalState {
 	var a modalState
 	// Root dialogs survive an account switch; only the account dialogs remount.
 	cx.Run(func() {
-		a.modalStack = activeModalHostKey.Use(cx)
-		if a.modalStack == nil {
-			a.modalStack = &modalStack{
-				activeModals: core.NewSignalFunc(cx, []*modalEntry(nil), slices.Equal[[]*modalEntry]),
-			}
-			activeModalHostKey.Provide(cx, a.modalStack)
+		a.activeModals = activeModalHostKey.Use(cx)
+		if a.activeModals == nil {
+			a.activeModals = core.NewSignal(cx, 0)
+			activeModalHostKey.Provide(cx, a.activeModals)
 		}
 		a.modalHost = newModalHost(cx)
 	})

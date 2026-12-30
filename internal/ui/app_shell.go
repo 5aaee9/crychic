@@ -204,7 +204,6 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 // blank and a single pane shows the room list.
 func (a *App) deselectRoom() {
 	a.cancelOpenRoom()
-	a.cancelAllPendingLoads()
 	prev := a.selectedRoom.Get()
 	if prev == "" {
 		return
@@ -563,7 +562,57 @@ func (a *App) sidebarResizeHandle(
 	}
 }
 
+func (a *App) resolveBack(cx *core.Scope) backAction {
+	if cx.Env().KeyboardHeight() > 0 {
+		return backAction{run: cx.DismissKeyboard}
+	}
+	if a.addingAccount != nil && a.addingAccount.GetUntracked() {
+		return backAction{}
+	}
+	if a.chatView.IsJumpLoading() {
+		return backAction{run: func() { a.chatView.CancelJump() }}
+	}
+	if a.isUserDeckOpen() {
+		return backAction{run: a.closeUserDeck}
+	}
+	// Changing spaces or leaving an invite can retain a room behind the list.
+	if a.isSinglePane() && a.activePane.GetUntracked() == paneRooms {
+		return backAction{}
+	}
+	for _, cs := range []*composerState{a.threadComposer, a.composer} {
+		if cs != nil && cs.emojiPanel.open.GetUntracked() {
+			return backAction{run: cs.emojiPanel.close}
+		}
+	}
+	if a.hasSelectedMessagesUntracked() {
+		return backAction{run: a.clearMessageSelection}
+	}
+	if a.activeCall != nil && a.selectedRoom != nil && a.callStageExpandedInRoom(a.selectedRoom.GetUntracked()) {
+		return backAction{run: func() { a.callStage.Set(callStageDocked) }}
+	}
+	if a.invitePreviewOpen() {
+		return backAction{leavesPane: true, run: a.closeInvitePreview}
+	}
+	if a.threadPageOpen() {
+		return backAction{run: a.closeThread}
+	}
+	if a.chatView != nil && a.chatView.CanJumpBack() {
+		return backAction{run: func() { a.chatView.JumpBack() }}
+	}
+	if a.selectedRoom != nil && a.selectedRoom.GetUntracked() != "" {
+		return backAction{leavesPane: true, run: a.deselectRoom}
+	}
+	return backAction{}
+}
+
+func (a *App) canHandleBack(cx *core.Scope) bool { return a.resolveBack(cx).run != nil }
+
+func (a *App) handleBack(cx *core.Scope) bool { return a.resolveBack(cx).take() }
+
 func (a *App) workspaceView(cx *core.Scope) core.Node {
+	cx.OnBackPressWith(func() bool { return a.handleBack(cx) }, core.BackOptions{
+		Takes: func() bool { return a.canHandleBack(cx) },
+	})
 	// Clear the open room only when leaving the workspace on logout, not when
 	// switching between signed-in accounts or opening the add-account view.
 	cx.Cleanup(func() {
@@ -742,10 +791,8 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				leftShellHolder.Place(),
 				conversation(core.EnvAll(core.EnvSafeArea)),
 				pushPopBack{
-					onBack: a.leaveChatOrInvite,
-					canBack: func() bool {
-						return (a.addingAccount == nil || !a.addingAccount.GetUntracked()) && !a.hasHigherPriorityBack(cx)
-					},
+					onBack:  func() { a.handleBack(cx) },
+					canBack: func() bool { return a.resolveBack(cx).leavesPane },
 				},
 			)
 		},

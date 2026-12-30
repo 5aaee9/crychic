@@ -144,7 +144,7 @@ func TestDialogNavPopupBack(t *testing.T) {
 				nav.ResetTo("root", "list", "item")
 				return a.adwPopup(cx, adwPopupSpec{
 					Open:             open.Get,
-					OnBack:           nav.Pop,
+					CanPop:           nav.CanPop,
 					OnOpenChange:     nav.OnOpenChange(func() { open.Set(false) }),
 					Width:            320,
 					Height:           320,

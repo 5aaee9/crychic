@@ -68,12 +68,10 @@ func (a *App) toggleUserDeck(mode userDeckMode) {
 	a.userDeck.Set(mode)
 }
 
-func (a *App) closeUserDeck() bool {
-	if a.userDeck == nil || a.userDeck.GetUntracked() == userDeckClosed {
-		return false
+func (a *App) closeUserDeck() {
+	if a.userDeck != nil {
+		a.userDeck.Set(userDeckClosed)
 	}
-	a.userDeck.Set(userDeckClosed)
-	return true
 }
 
 func (a *App) isUserDeckOpen() bool {
@@ -429,11 +427,6 @@ func (a *App) userDeckScrim(cx *core.Scope) core.Node {
 // userDeckPanel is the mobile-mode bottom deck that expands underneath userBar,
 // pushing userBar and the room list upward.
 func (a *App) userDeckPanel(cx *core.Scope, _ *core.Ref) core.Node {
-	a.registerBackHandler(cx, backPriorityDrawer, backHandler{
-		higherPriority: true,
-		canHandle:      a.isUserDeckOpen,
-		handle:         a.closeUserDeck,
-	})
 	// The deck shows its last mode until it has slid out.
 	var last userDeckMode
 	shown := core.NewMemo(cx, func() userDeckMode {
@@ -448,7 +441,7 @@ func (a *App) userDeckPanel(cx *core.Scope, _ *core.Ref) core.Node {
 			return dockedSheet{
 				TestID:       "user-deck-panel",
 				Open:         a.isUserDeckOpen,
-				OnClose:      func() { a.closeUserDeck() },
+				OnClose:      a.closeUserDeck,
 				PeekHeight:   func() core.Points { return uiPt(userDeckHeight) + cx.Env().SafeArea().Bottom },
 				CloseOnSwipe: true,
 				CloseHold:    motionPane,
@@ -474,7 +467,7 @@ func (a *App) userDeckPanel(cx *core.Scope, _ *core.Ref) core.Node {
 							return core.Scroll{
 								Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 								Children: []core.Node{
-									a.accountHubContent(deckCx, func() { a.closeUserDeck() }, true),
+									a.accountHubContent(deckCx, a.closeUserDeck, true),
 								},
 							}
 						}
@@ -489,7 +482,7 @@ func (a *App) userDeckConnBody(cx *core.Scope) core.Node {
 	openSig := core.NewSignal(cx, true)
 	cx.Effect(func() {
 		if !openSig.Get() {
-			cx.Untrack(func() { a.closeUserDeck() })
+			cx.Untrack(a.closeUserDeck)
 		}
 	})
 	raw := core.NewMemo(cx, func() connstate.State {

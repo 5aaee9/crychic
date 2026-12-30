@@ -18,9 +18,10 @@ import (
 type adwPopupSpec struct {
 	Open         func() bool
 	OnOpenChange func(open bool, reason base.Reason)
-	// OnBack handles Escape and the platform back button before the dialog
-	// closes, returning true to keep it open.
-	OnBack     func() bool
+	// CanPop yields platform Back to the enclosed nsgo stack.
+	CanPop func() bool
+	// LocalBack leaves a temporary mode without moving the dialog.
+	LocalBack  func() func()
 	Title      string
 	TitleFunc  func() string
 	Label      string
@@ -127,19 +128,26 @@ func (p *popupShell) close() {
 	}
 }
 
-func (p *popupShell) back() {
-	if p.app.cancelTopPendingLoad() || (p.spec.OnBack != nil && p.spec.OnBack()) {
-		return
+func (p *popupShell) localBack() func() {
+	if p.cx.Env().KeyboardHeight() > 0 {
+		return p.cx.DismissKeyboard
 	}
-	p.close()
+	if p.spec.LocalBack != nil {
+		return p.spec.LocalBack()
+	}
+	return nil
 }
 
-func (p *popupShell) cancel() {
-	if p.cx.Env().KeyboardHeight() > 0 {
-		p.cx.DismissKeyboard()
-		return
+func (p *popupShell) back() {
+	if run := p.localBack(); run != nil {
+		run()
+	} else if p.spec.OnOpenChange != nil {
+		p.spec.OnOpenChange(false, base.ReasonCancel)
 	}
-	p.back()
+}
+
+func (p *popupShell) canDismiss() bool {
+	return p.spec.CanPop == nil || !p.spec.CanPop()
 }
 
 func (p *popupShell) dialog(finish func(), zoom *popupZoom) core.Node {
@@ -157,7 +165,7 @@ func (p *popupShell) dialog(finish func(), zoom *popupZoom) core.Node {
 		Open:            spec.Open,
 		OnOpenChange:    spec.OnOpenChange,
 		OnClose:         finish,
-		OnCancel:        p.cancel,
+		OnCancel:        p.back,
 		NoCloseOnEscape: true,
 		Animation:       core.ModalNone,
 		Label:           label,
@@ -195,7 +203,12 @@ func (p *popupShell) dialog(finish func(), zoom *popupZoom) core.Node {
 }
 
 func (p *popupShell) content(cx *core.Scope, ref *core.Ref) core.Node {
-	activeModalHostKey.Use(cx).trackActiveModal(cx, p.spec.Open, p.back)
+	trackActiveModal(cx, p.spec.Open)
+	// Register after the dismissal gesture so a local action wins without a preview.
+	cx.OnBackPressWith(func() bool {
+		p.back()
+		return true
+	}, core.BackOptions{Takes: func() bool { return p.localBack() != nil }})
 	view := core.View{
 		Ref:         ref,
 		OnMouseDown: func(e core.MouseButtonEvent) { p.app.backMouseButton(cx, e) },
@@ -469,17 +482,17 @@ func (p *popupShell) popupMobileShell(dialog *base.Dialog, zoom *popupZoom) {
 	dialog.Children = []core.Node{core.Func(func(cx *core.Scope) core.Node {
 		page := new(core.Ref)
 		cx.OnBackPressWith(func() bool {
-			p.cancel()
+			p.close()
 			return true
 		}, core.BackOptions{
-			Takes: func() bool { return p.mobile() && cx.Env().KeyboardHeight() == 0 },
+			Takes: func() bool { return p.mobile() && p.canDismiss() },
 			Preview: func() (moving, uncovered, scrimRef *core.Ref) {
 				return page, &p.app.rootViewRef, scrim
 			},
 			Previewed: func() {
 				// Retire the page in the gesture's commit to avoid a one-frame flash.
 				cx.Batch(func() {
-					p.app.closeMobilePopupInstant(p.back)
+					p.app.closeMobilePopupInstant(p.close)
 					finish()
 				})
 			},
@@ -524,16 +537,14 @@ func (p *popupShell) popupDesktopShell(dialog *base.Dialog) {
 	dialog.Children = []core.Node{core.Func(func(cx *core.Scope) core.Node {
 		cx.Cleanup(func() { back.Set(popupCardBack{}) })
 		cx.OnBackPressWith(func() bool {
-			p.cancel()
+			p.close()
 			if core.Untracked(cx, p.spec.Open) {
 				back.Set(popupCardBack{})
 			}
 			return true
 		}, core.BackOptions{
+			Takes: p.canDismiss,
 			OnProgress: func(event core.BackProgress) {
-				if cx.Env().KeyboardHeight() > 0 {
-					return
-				}
 				switch event.Phase {
 				case core.BackGestureStart, core.BackGestureMove:
 					back.Set(popupCardBack{dragging: true, progress: event.Progress})

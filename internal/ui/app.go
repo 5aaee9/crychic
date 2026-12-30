@@ -155,11 +155,6 @@ type App struct {
 	// the enclosing message row does not also arm its long-touch selection timer.
 	reactionPillTouchActive bool
 
-	// pendingLoads tracks active cancellable loading overlays (UI thread only)
-	// so system Back, Escape, and room exits cancel them cleanly from frame 0.
-	pendingLoadsSeq uint64
-	pendingLoads    []pendingLoadCancel
-
 	// voicePlay plays voice messages; made on first use.
 	voicePlay *voicePlayer
 	// videoVolume and videoMuted preserve video audio settings across clips in one session.
@@ -167,8 +162,7 @@ type App struct {
 	videoVolumeSet bool
 	videoMuted     bool
 
-	chatView  *chatView
-	backStack *backStack
+	chatView *chatView
 
 	loginProxyOpen   *core.Signal[bool]
 	loginProxyTarget *core.Signal[string]

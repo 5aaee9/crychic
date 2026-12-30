@@ -537,10 +537,9 @@ func TestSelectionEscapeCancelsPendingLoadFirst(t *testing.T) {
 	a.activePane.Set(paneChat)
 	a.toggleMessageSelection(msgs[5].EventID)
 	app.Settle()
-	cancelled := false
-	a.registerPendingLoad(func() { cancelled = true })
+	startPendingJump(t, a)
 	app.Key("escape")
-	if !cancelled || !a.hasSelectedMessages() {
+	if a.chatView.IsJumpLoading() || !a.hasSelectedMessages() {
 		t.Fatal("Escape should cancel the load and keep selection")
 	}
 	app.Key("escape")

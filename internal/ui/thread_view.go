@@ -57,17 +57,6 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	}
 }
 
-func (a *App) threadBackHandler() backHandler {
-	return backHandler{
-		higherPriority: true,
-		canHandle:      a.threadPageOpen,
-		handle: func() bool {
-			a.closeThread()
-			return true
-		},
-	}
-}
-
 func (a *App) closeThread() {
 	root := a.threadRoot.GetUntracked()
 	if root == "" {
@@ -95,7 +84,6 @@ func (a *App) threadPageOpen() bool {
 // threadPage is the open thread shown in place of the chat, with a header
 // that leads back to it.
 func (a *App) threadPage(cx *core.Scope) core.Node {
-	a.registerBackHandler(cx, backPriorityThread, a.threadBackHandler())
 	return core.View{
 		Style: core.Style{
 			FlexGrow:   1,

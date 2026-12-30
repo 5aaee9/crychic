@@ -13,85 +13,55 @@ import (
 	"crychic/internal/state"
 )
 
-func TestBackStackPriorityAndPredictiveBack(t *testing.T) {
-	order := []backPriority{
-		backPriorityModal, backPriorityPendingLoad, backPriorityDrawer,
-		backPrioritySelection, backPriorityCallStage, backPriorityInvite,
-		backPriorityThread, backPriorityJumpBack, backPriorityRoom,
-	}
-	var a App
-	var handled []backPriority
-	nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		for _, priority := range order {
-			enabled := true
-			higher := priority != backPriorityInvite && priority != backPriorityRoom
-			a.ensureBackStack().Register(cx, priority, higher, func() bool { return enabled }, func() bool {
-				enabled = false
-				handled = append(handled, priority)
-				return true
-			})
-		}
-		return core.View{}
+func TestBackStackVisibleRoomListDoesNotPopRetainedRoom(t *testing.T) {
+	const room = id.RoomID("!lobby:example.org")
+	const invite = id.RoomID("!invite:example.org")
+	a, _, app := newMobileBackTestApp(t, mobileTestEnv(), func(s *state.Store) {
+		s.Rooms[room] = &state.Room{ID: room, Name: "Lobby"}
+		s.Invites[invite] = state.Invite{RoomID: invite, Name: "Book Club"}
 	})
-
-	for index, want := range order {
-		// An invite takes back ahead of the thread, but the covered thread
-		// still prevents a predictive pop of the entire pane.
-		if !a.canHandleBack(nil) || a.hasHigherPriorityBack(nil) != (want != backPriorityRoom) {
-			t.Fatalf("wrong back availability at priority %d", want)
-		}
-		if len(handled) != index || !a.handleBack(nil) || len(handled) != index+1 || handled[index] != want {
-			t.Fatalf("want one press at priority %d; handled %v", want, handled)
-		}
-	}
-	if a.canHandleBack(nil) || a.hasHigherPriorityBack(nil) || a.handleBack(nil) {
-		t.Fatal("exhausted stack claimed back")
+	a.selectRoom(room)
+	app.Settle()
+	a.selectInvite(invite)
+	app.Settle()
+	app.Back()
+	app.Settle()
+	if a.activePane.Get() != paneRooms || a.selectedRoom.Get() != room || a.canHandleBack(a.rootCx) {
+		t.Fatal("the retained room should not take Back on the room list")
 	}
 }
 
-func TestBackStackLIFOAndScopeCleanup(t *testing.T) {
-	var a App
-	var first, middle, last *core.Scope
-	var calls string
-	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		mount := func(name string, takes bool) *core.Scope {
-			owner := cx.Child()
-			owner.Run(func() {
-				a.ensureBackStack().Register(owner, backPriorityDrawer, true, func() bool { return true }, func() bool {
-					calls += name
-					return takes
-				})
-			})
-			return owner
+func TestBackStackPeelsOneLayerAtATime(t *testing.T) {
+	a, app, _, room, msgs := newJumpBackTestApp(t, 80, 500, 600, nil)
+	a.jumpToMessageFrom(room, msgs[5].EventID, msgs[75].EventID)
+	app.Settle()
+	a.openThread(room, msgs[5].EventID)
+	app.Settle()
+	a.toggleMessageSelection(msgs[5].EventID)
+	app.Settle()
+	for _, step := range []struct {
+		name string
+		open func() bool
+	}{
+		{"selection", a.hasSelectedMessages},
+		{"thread", a.threadPageOpen},
+		{"jump", a.chatView.CanJumpBack},
+		{"room", func() bool { return a.selectedRoom.Get() == room }},
+	} {
+		if !step.open() || !a.canHandleBack(a.rootCx) {
+			t.Fatalf("%s not available before Back", step.name)
 		}
-		first = mount("A", true)
-		middle = mount("B", true)
-		last = mount("C", false)
-		return core.View{}
-	})
-	if !a.handleBack(nil) || calls != "CB" {
-		t.Fatalf("newest handler declined: calls = %q, want CB", calls)
-	}
-	app.Post(func() { middle.Dispose() })
-	app.Settle()
-	calls = ""
-	if !a.handleBack(nil) || calls != "CA" {
-		t.Fatalf("after disposing middle scope: calls = %q, want CA", calls)
-	}
-	app.Post(func() {
-		last.Dispose()
-		first.Dispose()
-	})
-	app.Settle()
-	if a.hasHigherPriorityBack(nil) || a.canHandleBack(nil) || a.handleBack(nil) || calls != "CA" {
-		t.Fatal("disposed handlers still claimed back")
+		app.Back()
+		app.Settle()
+		if step.open() {
+			t.Fatalf("Back did not clear %s", step.name)
+		}
 	}
 }
 
 func TestBackStackBeforeWorkspaceMount(t *testing.T) {
 	var a App
 	var root *core.Scope
-	cancelled := false
 	nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		root = cx
 		a.rawWidth = core.NewSignal[float32](cx, 390)
@@ -99,16 +69,12 @@ func TestBackStackBeforeWorkspaceMount(t *testing.T) {
 		a.selectedInvite = core.NewSignal[id.RoomID](cx, "!invite:example.org")
 		a.selection = newMessageSelection(cx)
 		a.toggleMessageSelection("$message")
-		a.registerPendingLoad(func() { cancelled = true })
 		return core.View{}
 	})
-	if !a.hasHigherPriorityBack(root) || !a.handleBack(root) || !cancelled || !a.hasSelectedMessages() {
-		t.Fatal("pending load should cancel before selection")
-	}
-	if !a.hasHigherPriorityBack(root) || !a.handleBack(root) || a.hasSelectedMessages() {
+	if a.resolveBack(root).leavesPane || !a.handleBack(root) || a.hasSelectedMessages() {
 		t.Fatal("selection should clear before leaving the invite")
 	}
-	if a.hasHigherPriorityBack(root) || !a.canHandleBack(root) {
+	if !a.resolveBack(root).leavesPane {
 		t.Fatal("invite alone should allow a predictive pane pop")
 	}
 	if !a.handleBack(root) || a.selectedInvite.Get() != "" || a.activePane.Get() != paneRooms || a.canHandleBack(root) {
@@ -123,12 +89,9 @@ func TestBackStackDocksCallBeforeLeavingRoom(t *testing.T) {
 		a.activeCall.Set(state.ActiveCall{RoomID: rid, LocalMemberID: "alice", Phase: state.CallConnected})
 	})
 	app.Settle()
-	if got := len(a.ensureBackStack().entries[backPriorityCallStage]); got != 1 {
-		t.Fatalf("mounted call stage registered %d handlers, want 1", got)
-	}
 	app.Press("id:call-stage-expand")
 	app.Settle()
-	if !a.hasHigherPriorityBack(a.rootCx) {
+	if a.resolveBack(a.rootCx).leavesPane {
 		t.Fatal("expanded call should take back")
 	}
 	app.Back()
@@ -136,12 +99,12 @@ func TestBackStackDocksCallBeforeLeavingRoom(t *testing.T) {
 	if a.callStage.Get() != callStageDocked || a.selectedRoom.Get() != rid {
 		t.Fatal("back should dock the call and keep the room open")
 	}
-	if a.hasHigherPriorityBack(a.rootCx) || !a.canHandleBack(a.rootCx) {
+	if !a.resolveBack(a.rootCx).leavesPane {
 		t.Fatal("docked call should leave only room navigation")
 	}
 	app.Press("id:call-stage-collapse")
 	app.Settle()
-	if got := len(a.ensureBackStack().entries[backPriorityCallStage]); got != 0 {
-		t.Fatalf("closed call stage retained %d handlers", got)
+	if !a.resolveBack(a.rootCx).leavesPane {
+		t.Fatal("collapsed call still takes back")
 	}
 }

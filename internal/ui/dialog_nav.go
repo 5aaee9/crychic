@@ -80,8 +80,7 @@ func (nav *dialogNav[R]) View(page func(*core.Scope, R) base.NavPage) core.Node 
 	)
 }
 
-// Use with OnBack: nav.Pop. adwPopup routes Escape and Back through OnBack;
-// a direct cancel request follows the same rule. Explicit close stays direct.
+// Direct cancellation follows the same rule as Back. Explicit close stays direct.
 func (nav *dialogNav[R]) OnOpenChange(closePopup func()) func(bool, base.Reason) {
 	return func(open bool, reason base.Reason) {
 		if open || reason == base.ReasonCancel && nav.Pop() {

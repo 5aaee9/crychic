@@ -121,7 +121,6 @@ func (a *App) settingsDialog(cx *core.Scope, onClosed func()) core.Node {
 	s := newSettingsState(cx, a)
 	s.installEffects()
 	singlePane := core.NewMemo(cx, s.singlePaneLayout)
-	change := s.subpageNav.OnOpenChange(s.closePopup)
 
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: a.settingsOpen.Get,
@@ -130,17 +129,13 @@ func (a *App) settingsDialog(cx *core.Scope, onClosed func()) core.Node {
 				a.settingsOpen.Set(true)
 				return
 			}
-			if reason == base.ReasonCancel {
-				if s.subpageNav.CanPop() {
-					defer s.resetSubpageState()
-				} else if s.backToSections() {
-					return
-				}
+			if reason == base.ReasonCancel && s.back() {
+				return
 			}
-			change(false, reason)
+			s.closePopup()
 		},
 		OnClosed:         onClosed,
-		OnBack:           s.back,
+		CanPop:           s.subpageNav.CanPop,
 		LabelFunc:        func() string { return locales.SidebarAccountSettings(cx) },
 		Width:            uiPt(680),
 		Height:           uiPt(520),

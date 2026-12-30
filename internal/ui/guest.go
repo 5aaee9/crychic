@@ -214,16 +214,17 @@ func (a *App) openGuestUpgradeDialog() {
 					closeDialog()
 				}
 			},
-			OnBack: func() bool {
+			LocalBack: func() func() {
 				if prompt.GetUntracked() == nil {
-					return false
+					return nil
 				}
-				if !busy.GetUntracked() {
-					prompt.Set(nil)
-					token.Set("")
-					errText.Set("")
+				return func() {
+					if !busy.GetUntracked() {
+						prompt.Set(nil)
+						token.Set("")
+						errText.Set("")
+					}
 				}
-				return true
 			},
 			TitleFunc: func() string { return locales.GuestUpgradeTitle(cx) },
 			Width:     uiPt(420),

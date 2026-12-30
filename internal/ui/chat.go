@@ -28,21 +28,6 @@ func loadChatPage(rid id.RoomID, load func(context.Context, id.RoomID) error, re
 	}
 }
 
-func (a *App) jumpBackHandler() backHandler {
-	return backHandler{
-		higherPriority: true,
-		canHandle:      func() bool { return a.chatView != nil && a.chatView.CanJumpBack() },
-		handle:         func() bool { return a.chatView.JumpBack() },
-	}
-}
-
-func (a *App) roomBackHandler() backHandler {
-	return backHandler{
-		canHandle: func() bool { return a.selectedRoom != nil && a.selectedRoom.GetUntracked() != "" },
-		handle:    a.leaveChat,
-	}
-}
-
 // leaveChat leaves the open room for the room list.
 func (a *App) leaveChat() bool {
 	if a.selectedRoom.Get() == "" {
@@ -53,9 +38,6 @@ func (a *App) leaveChat() bool {
 }
 
 func (a *App) chatPane(cx *core.Scope) core.Node {
-	a.registerBackHandler(cx, backPriorityJumpBack, a.jumpBackHandler())
-	a.registerBackHandler(cx, backPriorityRoom, a.roomBackHandler())
-
 	// Metadata-only changes (including unread counters) do not invalidate
 	// the timeline. Filter other rooms before waking the header or pills.
 	currentRoom := core.NewMemoFunc(cx, func() state.Room {

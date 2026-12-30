@@ -348,9 +348,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 			a.rightPopup.Set("")
 		}
 	})
-	cx.OnBackPressWith(func() bool { return a.handleBack(cx) }, core.BackOptions{
-		Takes: func() bool { return a.canHandleBack(cx) },
-	})
 	a.trackKeyboardHeight(cx)
 	a.dismissKeyboardOnNav(cx)
 	a.bindTranslationAccount(cx)

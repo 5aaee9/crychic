@@ -33,19 +33,17 @@ func (a *App) openUserProperties(userID id.UserID) {
 					return
 				}
 				svc := a.matrix
-				go func() {
-					src, err := a.getUserProperties(context.Background(), svc, uid)
-					cx.Post(func() {
-						if !core.Untracked(cx, open) || core.Untracked(cx, target) != uid {
-							return
-						}
+				runScopedOpResult(cx.Child(), scopedOpResultOptions[string]{
+					CancelOnDispose: true,
+					Work:            func(ctx context.Context) (string, error) { return a.getUserProperties(ctx, svc, uid) },
+					OnDone: func(loaded string, err error) {
 						if err != nil {
 							loadErr.Set(a.inlineMatrixError(locales.For(cx), err))
 							return
 						}
-						source.Set(src)
-					})
-				}()
+						source.Set(loaded)
+					},
+				})
 			})
 		})
 		loading := func() bool { return open() && target() != "" && source.Get() == "" && loadErr.Get() == "" }

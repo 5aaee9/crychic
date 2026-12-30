@@ -58,20 +58,17 @@ func presentSourceList[T any, D any](a *App, key string, initial *T, spec source
 				if target == nil {
 					return
 				}
-				load := spec.Loader(target)
-				go func() {
-					loaded, err := load(context.Background())
-					cx.Post(func() {
-						if !core.Untracked(cx, open) || core.Untracked(cx, targetFn) != target {
-							return
-						}
+				runScopedOpResult(cx.Child(), scopedOpResultOptions[*D]{
+					CancelOnDispose: true,
+					Work:            spec.Loader(target),
+					OnDone: func(loaded *D, err error) {
 						if err != nil {
 							loadErr.Set(a.inlineMatrixError(locales.For(cx), err))
 							return
 						}
 						data.Set(loaded)
-					})
-				}()
+					},
+				})
 			})
 		})
 		items := core.NewMemoFunc(cx, func() []sourceListItem {
