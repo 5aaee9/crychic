@@ -372,9 +372,9 @@ func (a *App) verifyDeviceStep(
 	verification *core.Memo[state.Verification],
 	mode *core.Signal[verifyMode],
 	recoveryKey *core.Signal[string],
-	busy *core.Signal[bool],
+	busy, resetBusy *core.Signal[bool],
 	errMsg *core.Signal[string],
-	submitRecoveryKey func(),
+	submitRecoveryKey, chooseVerification func(),
 ) core.Node {
 	type encryptionState struct{ checked, crossSigning, recoveryKey bool }
 	enc := core.NewMemo(cx, func() encryptionState {
@@ -449,10 +449,6 @@ func (a *App) verifyDeviceStep(
 		})
 	}
 	reset := func(cx *core.Scope) core.Node {
-		back := func() {
-			errMsg.Set("")
-			mode.Set(verifyChoose)
-		}
 		return a.recoverySetupPanel(cx, recoverySetupSpec{
 			Intro: recoveryIntro{
 				Title:       func() string { return locales.RecoveryResetTitle(cx) },
@@ -464,7 +460,8 @@ func (a *App) verifyDeviceStep(
 			HeadingSize: uiPt(24),
 			ErrMsg:      errMsg,
 			CancelLabel: func() string { return locales.CommonCancel(cx) },
-			OnCancel:    back,
+			Busy:        resetBusy,
+			OnCancel:    chooseVerification,
 		})
 	}
 	enterRecoveryKey := func(cx *core.Scope) core.Node {

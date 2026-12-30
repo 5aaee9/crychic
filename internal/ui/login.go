@@ -126,6 +126,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 	password := core.NewSignal(cx, "")
 	recoveryKey := core.NewSignal(cx, "")
 	verifyBy := core.NewSignal(cx, verifyChoose)
+	resetBusy := core.NewSignal(cx, false)
 	verification := a.verificationMemoFor(cx, a.authStore)
 
 	checkingTarget := core.NewSignal(cx, "")
@@ -391,86 +392,75 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		return loggedIn
 	}
 
-	goBack := func() bool {
-		if isVerifying() {
-			if verifyBy.GetUntracked() == verifyRecoveryKey && verification.GetUntracked().Phase == state.VerificationIdle {
-				errMsg.Set("")
-				verifyBy.Set(verifyChoose)
-				return true
-			}
-			if isAdding() {
-				errMsg.Set("")
-				stopLoginWait()
-				a.cancelAddAccount(nil)
-				return true
-			}
-			return false
-		}
-		if registerMode.GetUntracked() {
-			errMsg.Set("")
-			if reg.uia.GetUntracked() != nil {
-				reg.leaveStage()
-				return true
-			}
-			stopLoginWait()
-			reg.reset()
-			registerMode.Set(false)
-			return true
-		}
-		if info := loginInfo.GetUntracked(); info != nil && tokenMode.GetUntracked() && !info.LoginTokenOnly() {
-			tokenMode.Set(false)
-			loginCode.Set("")
-			errMsg.Set("")
-			return true
-		}
-		if loginInfo.GetUntracked() != nil {
-			errMsg.Set("")
-			stopLoginWait()
-			reg.reset()
-			tokenMode.Set(false)
-			loginCode.Set("")
-			loginInfo.Set(nil)
-			return true
-		}
-		if isAdding() {
-			errMsg.Set("")
-			stopLoginWait()
-			a.cancelAddAccount(nil)
-			return true
-		}
-		return false
+	leaveRegistration := func() {
+		stopLoginWait()
+		reg.reset()
+		errMsg.Set("")
+		registerMode.Set(false)
 	}
-
-	hasInnerStep := func() bool {
-		return registerMode.GetUntracked() || loginInfo.GetUntracked() != nil
+	cancelHTTP := func() { pendingHTTP.Set("") }
+	chooseVerification := func() {
+		errMsg.Set("")
+		verifyBy.Set(verifyChoose)
+	}
+	// The outer pane owns the last step of adding an account, including its slide.
+	stepBack := func() func() {
+		if a.loginSessionErr.Get() != nil {
+			return nil
+		}
+		if isVerifying() {
+			if verification.Get().Phase == state.VerificationIdle && verifyBy.Get() != verifyChoose {
+				return chooseVerification
+			}
+			return nil
+		}
+		if pendingHTTP.Get() != "" {
+			return cancelHTTP
+		}
+		if isWaiting() {
+			return stopLoginWait
+		}
+		if registerMode.Get() {
+			if reg.uia.Get() != nil {
+				return reg.leaveStage
+			}
+			return leaveRegistration
+		}
+		info := loginInfo.Get()
+		if info == nil {
+			return nil
+		}
+		return func() {
+			errMsg.Set("")
+			if !tokenMode.GetUntracked() || info.LoginTokenOnly() {
+				reg.reset()
+				loginInfo.Set(nil)
+			}
+			tokenMode.Set(false)
+			loginCode.Set("")
+		}
+	}
+	active := func() bool { return !openedForAdd || a.addingAccount.Get() }
+	canGoBack := func() bool { return !resetBusy.Get() && (isAdding() || stepBack() != nil) }
+	goBack := func() {
+		if next := stepBack(); next != nil {
+			next()
+		} else if isAdding() {
+			a.cancelAddAccount(nil)
+		}
 	}
 	cx.OnBackPressWith(func() bool {
-		if openedForAdd && (a.addingAccount == nil || !a.addingAccount.GetUntracked()) {
-			return false
-		}
 		if cx.Env().KeyboardHeight() > 0 {
 			cx.DismissKeyboard()
-			return true
+		} else if !resetBusy.Get() {
+			goBack()
 		}
-		return goBack()
+		return true
 	}, core.BackOptions{
 		Takes: func() bool {
-			if openedForAdd && (a.addingAccount == nil || !a.addingAccount.GetUntracked()) {
-				return false
-			}
-			return cx.Env().KeyboardHeight() > 0 || hasInnerStep()
+			return active() && (cx.Env().KeyboardHeight() > 0 || resetBusy.Get() || stepBack() != nil)
 		},
 	})
-
-	canGoBack := func() bool {
-		if isAdding() {
-			return true
-		}
-		if isVerifying() {
-			return verifyBy.Get() == verifyRecoveryKey && verification.Get().Phase == state.VerificationIdle
-		}
-		return loginInfo.Get() != nil
-	}
 
 	return core.View{
 		StyleFunc: func() core.Style {
@@ -488,10 +478,9 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			setupBackdrop(a.roles),
 			a.barBack(
-				// The page stays while it slides out, but no longer leads anywhere.
-				func() bool { return canGoBack() && (!openedForAdd || a.addingAccount.Get()) },
+				func() bool { return active() && canGoBack() },
 				func() string { return locales.CommonBack(cx) },
-				func() { goBack() }),
+				goBack),
 
 			// Flat AdwHeaderBar: Back button aligned at (8, 8), theme toggle on the right
 			core.View{
@@ -516,9 +505,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 								When: func() bool { return canGoBack() && !a.verticalBar.holdsBack() },
 								Then: func(cx *core.Scope) core.Node {
 									return withTestID(
-										a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
-											goBack()
-										}),
+										a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, goBack),
 										"login-back-button",
 									)
 								},
@@ -582,7 +569,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 								core.Show{
 									When: isVerifying,
 									Then: func(cx *core.Scope) core.Node {
-										return a.verifyDeviceStep(cx, verification, verifyBy, recoveryKey, busy, errMsg, doVerify)
+										return a.verifyDeviceStep(cx, verification, verifyBy, recoveryKey, busy, resetBusy, errMsg, doVerify, chooseVerification)
 									},
 									Else: func(cx *core.Scope) core.Node {
 										return core.Show{
@@ -735,7 +722,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 												return core.Show{
 													When: func() bool { return pendingHTTP.Get() != "" && a.loginSessionErr.Get() == nil },
 													Then: func(cx *core.Scope) core.Node {
-														return a.httpLoginWarning(cx, pendingHTTP.Get(), func() { pendingHTTP.Set("") }, func() {
+														return a.httpLoginWarning(cx, pendingHTTP.Get(), cancelHTTP, func() {
 															target := pendingHTTP.Get()
 															pendingHTTP.Set("")
 															discover("__custom__", target)
@@ -761,12 +748,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 														return a.deviceCodeStep(cx, *code, stopLoginWait)
 													}
 													if registerMode.Get() {
-														return a.registerStepView(cx, info, reg, waitingBrowser, isWaiting, stopLoginWait, doBrowserRegister, func() {
-															stopLoginWait()
-															reg.reset()
-															errMsg.Set("")
-															registerMode.Set(false)
-														})
+														return a.registerStepView(cx, info, reg, waitingBrowser, isWaiting, stopLoginWait, doBrowserRegister, leaveRegistration)
 													}
 
 													var children []core.Node

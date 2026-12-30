@@ -508,8 +508,8 @@ func TestSecondarySettingsAndAddAccountAnimate(t *testing.T) {
 	// Add-account slide-in and slide-out.
 	a.addingAccount.Set(true)
 	app.Advance(0)
-	if got := app.Find("id:login-back-button").WindowFrame(); got.Origin.X <= 200 {
-		t.Fatalf("entering add-account initial back button frame = %+v, want starting off right edge", got)
+	if got := app.Find("id:login-body").WindowFrame(); got.Origin.X <= 200 {
+		t.Fatalf("entering add-account initial body frame = %+v, want starting off right edge", got)
 	}
 	app.Advance(time.Second)
 	if got := app.Find("id:login-back-button").WindowFrame(); got.Origin.X != headerBackInset || got.Origin.Y != headerBackInset {
@@ -517,11 +517,14 @@ func TestSecondarySettingsAndAddAccountAnimate(t *testing.T) {
 	}
 	a.addingAccount.Set(false)
 	app.Advance(80 * time.Millisecond)
+	if got := app.Find("id:login-body").WindowFrame(); got.Origin.X <= 200 {
+		t.Fatalf("exiting add-account body frame = %+v, want sliding right", got)
+	}
 	if got := app.Find("id:login-back-button").WindowFrame(); got.Origin.X <= 200 {
 		t.Fatalf("exiting add-account back button frame = %+v, want sliding right", got)
 	}
 	app.Advance(time.Second)
-	if app.Exists("id:login-back-button") {
+	if app.Exists("id:login-body") {
 		t.Fatal("add-account view stayed mounted after exit animation")
 	}
 }

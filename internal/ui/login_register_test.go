@@ -29,6 +29,7 @@ type fakeLoginAuth struct {
 	registerFn      func(ctx context.Context, req matrix.RegisterRequest) error
 	registerGuestFn func(ctx context.Context, homeserverURL string) error
 	regBrowser      func(ctx context.Context, info *matrix.LoginInfo, copyFn func(string) matrix.AuthCallbackCopy, browser matrix.AuthBrowser) error
+	deviceFn        func(context.Context, func(matrix.DeviceCode)) error
 	tokenFn         func(ctx context.Context, info *matrix.LoginInfo, token string) error
 
 	availCalls    []string
@@ -50,7 +51,10 @@ func (f *fakeLoginAuth) LoginBrowser(context.Context, *matrix.LoginInfo, func(st
 	return nil
 }
 
-func (f *fakeLoginAuth) LoginDeviceCode(context.Context, *matrix.LoginInfo, func(matrix.DeviceCode)) error {
+func (f *fakeLoginAuth) LoginDeviceCode(ctx context.Context, _ *matrix.LoginInfo, show func(matrix.DeviceCode)) error {
+	if f.deviceFn != nil {
+		return f.deviceFn(ctx, show)
+	}
 	return nil
 }
 
@@ -197,6 +201,37 @@ func TestLoginEasterEggSkipsDiscoveryOnlyForBareDomain(t *testing.T) {
 	}
 }
 
+func TestLoginBackStopsDeviceWaitBeforeLeavingServer(t *testing.T) {
+	stopped := make(chan struct{})
+	fake := &fakeLoginAuth{
+		discoverFn: func(context.Context, string) (*matrix.LoginInfo, error) {
+			return &matrix.LoginInfo{ServerName: "example.org", SupportsOAuth: true, SupportsDeviceCode: true}, nil
+		},
+		deviceFn: func(ctx context.Context, show func(matrix.DeviceCode)) error {
+			show(matrix.DeviceCode{UserCode: "TEST-CODE", VerificationURI: "https://example.org/link"})
+			<-ctx.Done()
+			close(stopped)
+			return ctx.Err()
+		},
+	}
+	_, app := newLoginRegisterTestApp(t, fake, "en-US", 480)
+	advanceToLoginStep2(t, app, "matrix.org", "Log in to example.org")
+	app.Press("text:Log In with Another Device")
+	waitUntil(t, app, "device code", func() bool { return app.Exists("text:TEST-CODE") })
+	app.Back()
+	waitUntil(t, app, "device wait cancelled", func() bool {
+		select {
+		case <-stopped:
+			return true
+		default:
+			return false
+		}
+	})
+	app.Find("text:Log in to example.org")
+	app.Back()
+	app.Find("text:matrix.org")
+}
+
 func TestHTTPLoginRequiresConfirmation(t *testing.T) {
 	const target = "http://hs:8008"
 	called := make(chan string, 1)
@@ -209,6 +244,11 @@ func TestHTTPLoginRequiresConfirmation(t *testing.T) {
 	app.Key("enter")
 	app.Advance(0)
 	requireTexts(t, app, "Unencrypted Connection")
+	app.Back()
+	app.Advance(0)
+	app.Find("label:Continue")
+	app.Press("label:Continue")
+	app.Advance(0)
 	app.Press("text:Cancel")
 	app.Advance(0)
 	if len(called) != 0 {

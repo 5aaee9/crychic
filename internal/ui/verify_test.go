@@ -136,6 +136,20 @@ func TestVerifyDeviceResetAsksInBrowser(t *testing.T) {
 	waitUntil(t, app, "browser asked", func() bool { return slices.Contains(app.Texts(), "Confirm in Browser") })
 }
 
+func TestVerifyDeviceBackReturnsToChooser(t *testing.T) {
+	app := startUnverified(t, nsgotest.Size(480, 720), nil)
+	for _, option := range []string{"Use Recovery Key", "Reset Encryption"} {
+		app.Press("text:" + option)
+		app.Settle()
+		app.Back()
+		app.Settle()
+		app.Find("text:Use Another Device")
+	}
+	if app.BackUnhandled != 0 || app.Exists("id:login-back-button") {
+		t.Fatal("verification steps and the chooser disagree about back")
+	}
+}
+
 func TestVerifyDeviceResetCancel(t *testing.T) {
 	app := startUnverified(t, nsgotest.Size(900, 640), nil)
 	app.Press("text:Reset Encryption")
