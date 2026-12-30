@@ -844,11 +844,7 @@ func (hud *videoHUD) feedbackBadge() core.Node {
 			st := videoCenteredOverlay()
 			st.Opacity = op
 			st.Transform = core.Transform{Scale: scale}
-			st.Transition = core.Transition{
-				Duration:   150 * time.Millisecond,
-				Easing:     snappyCurve,
-				Properties: core.TransitionOpacity | core.TransitionTransform,
-			}
+			st.Transition = motionTransitionMedia(core.TransitionOpacity | core.TransitionTransform)
 			return st
 		},
 		Children: []core.Node{
@@ -993,11 +989,7 @@ func videoSubtitleText(joined string, hudShown func() bool) core.Node {
 				Bottom:         core.Pt(bottomInset),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyEnd,
-				Transition: core.Transition{
-					Duration:   180 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionLayout,
-				},
+				Transition:     motionTransitionMedia(core.TransitionLayout),
 			}
 		},
 		Children: []core.Node{
@@ -1376,11 +1368,7 @@ func (hud *videoHUD) bottomScrim() core.Node {
 						{Color: nsui.Alpha(hud.app.roles().Shadow, 0.55)},
 					},
 				}},
-				Transition: core.Transition{
-					Duration:   motionNormal,
-					Easing:     snappyCurve,
-					Properties: core.TransitionOpacity,
-				},
+				Transition: motionTransitionMedia(core.TransitionOpacity),
 			}
 		},
 	}
@@ -1424,11 +1412,7 @@ func (hud *videoHUD) controls() core.Node {
 				Opacity:        op,
 				Transform:      core.Transform{TranslateY: ty},
 				PointerEvents:  core.PointerEventsBoxNone,
-				Transition: core.Transition{
-					Duration:   180 * time.Millisecond,
-					Easing:     snappyCurve,
-					Properties: core.TransitionOpacity | core.TransitionTransform,
-				},
+				Transition:     motionTransitionMedia(core.TransitionOpacity | core.TransitionTransform),
 			}
 		},
 		Children: []core.Node{

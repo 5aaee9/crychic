@@ -73,6 +73,10 @@ func motionTransitionSuggest() core.Transition {
 	}
 }
 
+func motionTransitionMedia(properties core.TransitionProperty) core.Transition {
+	return core.Transition{Duration: motionQuick, Easing: snappyCurve, Properties: properties}
+}
+
 func motionTransitionDataBar() core.Transition {
 	return core.Transition{
 		Duration:   motionDataBar,

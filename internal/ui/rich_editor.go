@@ -5,7 +5,6 @@ package ui
 
 import (
 	"strings"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/richeditor"
@@ -1053,7 +1052,7 @@ func (a *App) richEditorDetailsMarker(cx *core.Scope, open func() bool) core.Nod
 			}
 			st := core.Style{Transform: core.Transform{Rotate: deg}}
 			if !env.ReduceMotion() {
-				st.Transition = core.Transition{Duration: 150 * time.Millisecond, Easing: snappyCurve, Properties: core.TransitionTransform}
+				st.Transition = core.Transition{Duration: motionQuick, Easing: snappyCurve, Properties: core.TransitionTransform}
 			}
 			return st
 		},

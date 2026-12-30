@@ -77,6 +77,8 @@ func TestMotionTransitionsExplicitProperties(t *testing.T) {
 		{"bg-opacity", motionTransitionBgOpacity(), core.TransitionBackground | core.TransitionOpacity},
 		{"popover", motionTransitionPopover(), core.TransitionOpacity | core.TransitionTransform},
 		{"suggest", motionTransitionSuggest(), core.TransitionOpacity | core.TransitionTransform},
+		{"media-controls", motionTransitionMedia(core.TransitionOpacity | core.TransitionTransform), core.TransitionOpacity | core.TransitionTransform},
+		{"media-subtitles", motionTransitionMedia(core.TransitionLayout), core.TransitionLayout},
 		{"data-bar", motionTransitionDataBar(), core.TransitionLayout | core.TransitionBackground},
 		{"floating-pill", motionTransitionFloatingPill(), core.TransitionBackground | core.TransitionBorder},
 	}

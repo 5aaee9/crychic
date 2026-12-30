@@ -32,7 +32,7 @@ func TestFloatingJumpLoadingOverlayCancelAndBackdrop(t *testing.T) {
 	}
 
 	app.Advance(60 * time.Millisecond)
-	app.Advance(loadingOverlayEnterDur)
+	app.Advance(floatingPillMotion().enterDur)
 	if len(app.Query("id:chat-jump-loading")) == 0 {
 		t.Fatal("expected floating loading card after loadingOverlayDelay")
 	}
@@ -49,7 +49,7 @@ func TestFloatingJumpLoadingOverlayCancelAndBackdrop(t *testing.T) {
 
 	// Pressing Cancel cancels the context and dismisses the card after exit animation.
 	app.Press("id:chat-jump-loading-cancel")
-	app.Advance(loadingOverlayExitDur + 20*time.Millisecond)
+	app.Advance(floatingPillMotion().exitDur + 20*time.Millisecond)
 	select {
 	case <-cancelled:
 	case <-time.After(time.Second):
@@ -62,12 +62,12 @@ func TestFloatingJumpLoadingOverlayCancelAndBackdrop(t *testing.T) {
 	// 2. Reply jump shows "Loading reply…" and pressing outside (backdrop) cancels it.
 	a.chatView.JumpToMessageWithSource(rid, "$slow-reply", "", jumpSourceReply)
 	app.Advance(loadingOverlayDelay + 20*time.Millisecond)
-	app.Advance(loadingOverlayEnterDur)
+	app.Advance(floatingPillMotion().enterDur)
 	if len(app.Query("text:Loading reply…")) == 0 {
 		t.Fatal("expected source-specific reply loading label")
 	}
 	app.Press("id:chat-jump-loading-backdrop")
-	app.Advance(loadingOverlayExitDur + 20*time.Millisecond)
+	app.Advance(floatingPillMotion().exitDur + 20*time.Millisecond)
 	select {
 	case <-cancelled:
 	case <-time.After(time.Second):
@@ -114,7 +114,7 @@ func TestRoomEnterLoadingOverlayShowsImmediatelyWhenBlank(t *testing.T) {
 	}
 
 	// Once the delayed empty state appears, the restore spinner dismisses.
-	app.Advance(loadingOverlayDelay + loadingOverlayExitDur + 50*time.Millisecond)
+	app.Advance(loadingOverlayDelay + floatingPillMotion().exitDur + 50*time.Millisecond)
 	if len(app.Query("id:chat-restore-loading")) != 0 {
 		t.Fatal("expected restore loading overlay to dismiss once empty state appears")
 	}
@@ -131,7 +131,7 @@ func TestRoomEnterLoadingOverlayShowsImmediatelyWhenBlank(t *testing.T) {
 		t.Fatal("expected restore loading overlay immediately while timeline is hidden (not restored)")
 	}
 	a.chatView.restoredSig.Set(true)
-	app.Advance(loadingOverlayExitDur + 20*time.Millisecond)
+	app.Advance(floatingPillMotion().exitDur + 20*time.Millisecond)
 	if len(app.Query("id:chat-restore-loading")) != 0 {
 		t.Fatal("expected restore loading overlay to dismiss once restored")
 	}

@@ -311,21 +311,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 		sawOSFullScreen     bool
 	)
 	retarget := newScopeTimer(cx)
-	lightboxFullscreenSpring := core.LayoutTransition{
-		Curve:        core.LayoutSpring,
-		Response:     260 * time.Millisecond,
-		DampingRatio: 1,
-	}
-	lightboxFullscreenCreate := core.LayoutTransition{
-		Curve:    core.LayoutEaseOut,
-		Property: core.LayoutOpacity,
-		Duration: 160 * time.Millisecond,
-	}
-	lightboxFullscreenDelete := core.LayoutTransition{
-		Curve:    core.LayoutEaseOut,
-		Property: core.LayoutOpacity,
-		Duration: 140 * time.Millisecond,
-	}
+	fullscreenMotion := motionSurfaceLayoutAnim()
+	fullscreenMotion.Update.Response = motionNav
+	fullscreenMotion.Update.DampingRatio = 1
 	captionHighlighter := highlight.New(cx)
 	var (
 		captionCachedReady, captionCachedFormatted, captionCachedSpacing bool
@@ -624,11 +612,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 	const fsResizeRetargetWindow = 400 * time.Millisecond
 	animateFullscreenToggle := func() {
 		retarget.After(fsResizeRetargetWindow, func() {})
-		dialogRef.AnimateLayout(core.LayoutAnimation{
-			Create: &lightboxFullscreenCreate,
-			Update: &lightboxFullscreenSpring,
-			Delete: &lightboxFullscreenDelete,
-		})
+		dialogRef.AnimateLayout(fullscreenMotion)
 	}
 
 	enterFullscreen := func() {
@@ -711,7 +695,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 		}
 		lastWinSize = win
 		if a.lightbox.GetUntracked() != nil && retarget.Active() {
-			dialogRef.AnimateLayout(core.LayoutAnimation{Update: &lightboxFullscreenSpring})
+			dialogRef.AnimateLayout(core.LayoutAnimation{Update: fullscreenMotion.Update})
 		}
 	})
 
@@ -788,11 +772,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 							Hover:          &core.Style{Background: theme.ColorFill},
-							Transition: core.Transition{
-								Duration:   motionQuick,
-								Easing:     snappyCurve,
-								Properties: core.TransitionOpacity | core.TransitionBackground,
-							},
+							Transition:     motionTransitionMedia(core.TransitionOpacity | core.TransitionBackground),
 						}
 						if forward {
 							style.Right = core.Pt(uiPt(12))
@@ -1207,11 +1187,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, onClosed func()) core.Node {
 												Gap:        uiPt(8),
 												Opacity:    op,
 												Transform:  core.Transform{TranslateY: ty},
-												Transition: core.Transition{
-													Duration:   180 * time.Millisecond,
-													Easing:     snappyCurve,
-													Properties: core.TransitionOpacity | core.TransitionTransform,
-												},
+												Transition: motionTransitionMedia(core.TransitionOpacity | core.TransitionTransform),
 											}
 											// A phone page is clear of the vertical bar already.
 											if a.verticalBar.taken() > 0 && !a.isMobileLayout() {

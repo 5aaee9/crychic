@@ -14,13 +14,8 @@ import (
 	"crychic/internal/theme"
 )
 
-const (
-	// loadingOverlayDelay keeps fast local/network fetches from flashing a
-	// centered loading card.
-	loadingOverlayDelay    = 400 * time.Millisecond
-	loadingOverlayEnterDur = 180 * time.Millisecond
-	loadingOverlayExitDur  = 140 * time.Millisecond
-)
+// loadingOverlayDelay keeps fast fetches from flashing a loading card.
+const loadingOverlayDelay = 400 * time.Millisecond
 
 // loadingOverlaySpec describes an opaque, centered floating loading card shown
 // when an asynchronous action (such as a /context jump, room restore, or
@@ -184,12 +179,7 @@ func (a *App) floatingLoadingOverlay(cx *core.Scope, spec loadingOverlaySpec) co
 		})
 	}
 
-	motion := presenceMotionSpec{
-		enterDur:   loadingOverlayEnterDur,
-		exitDur:    loadingOverlayExitDur,
-		enterY:     6,
-		enterScale: 0.94,
-	}
+	motion := floatingPillMotion()
 	if spec.Immediate {
 		motion.enterDur = 0
 	}

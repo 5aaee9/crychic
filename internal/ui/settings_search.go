@@ -74,7 +74,7 @@ func (a *App) settingsAnchor(cx *core.Scope, title func() string, node core.Node
 		if rowStyle != nil {
 			s = rowStyle()
 		}
-		s.Transition = core.Transition{Duration: 300 * time.Millisecond, Properties: core.TransitionBackground}
+		s.Transition = core.Transition{Duration: motionPane, Easing: snappyCurve, Properties: core.TransitionBackground}
 		if f := anchors.flash.Get(); f != "" && f == title() {
 			s.Background = a.roles().Active
 		}
