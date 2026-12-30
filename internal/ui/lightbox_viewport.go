@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image"
 	"math"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 
@@ -17,6 +18,100 @@ const (
 	lightboxStagePad = core.Points(12)
 	lightboxZoomStep = 1.35
 )
+
+type lightboxZone uint8
+
+const (
+	lightboxHidden lightboxZone = iota
+	lightboxAll
+	lightboxLeft
+	lightboxRight
+	lightboxTop
+)
+
+const (
+	lightboxHintDuration = 1500 * time.Millisecond
+	lightboxLeaveDelay   = 250 * time.Millisecond
+)
+
+type lightboxChrome struct {
+	zone     *core.Signal[lightboxZone]
+	hide     *scopeTimer
+	navigate func(forward bool)
+}
+
+func newLightboxChrome(cx *core.Scope, navigate func(bool)) *lightboxChrome {
+	return &lightboxChrome{zone: core.NewSignal(cx, lightboxAll), hide: newScopeTimer(cx), navigate: navigate}
+}
+
+func (c *lightboxChrome) visible(zone lightboxZone) bool {
+	shown := c.zone.Get()
+	return shown == lightboxAll || shown == zone
+}
+
+func (c *lightboxChrome) show(zone lightboxZone) {
+	c.hide.Cancel()
+	c.zone.Set(zone)
+}
+
+func (c *lightboxChrome) clear() { c.show(lightboxHidden) }
+
+func (c *lightboxChrome) leave() {
+	if c.zone.GetUntracked() != lightboxHidden && !c.hide.Active() {
+		c.hide.After(lightboxLeaveDelay, c.clear)
+	}
+}
+
+func (c *lightboxChrome) stage(cx *core.Scope, box core.LayoutBox, fullscreen func() bool, children ...core.Node) core.Node {
+	core.Watch(cx, fullscreen, func(bool) {
+		c.show(lightboxAll)
+		c.hide.After(lightboxHintDuration, c.clear)
+	})
+	return core.View{
+		TestID: "lightbox-stage",
+		Style:  fillBox,
+		OnMouseMove: func(ev core.MouseEvent) {
+			if ev.PressedButton != core.MouseButtonNone {
+				return
+			}
+			width := box.Width()
+			edge := min(uiPt(72), width/4)
+			switch {
+			case fullscreen() && ev.Position.Y < uiPt(56):
+				c.show(lightboxTop)
+			case ev.Position.X < edge:
+				c.show(lightboxLeft)
+			case ev.Position.X > width-edge:
+				c.show(lightboxRight)
+			default:
+				c.leave()
+			}
+		},
+		OnMouseLeave: func(core.MouseEvent) { c.leave() },
+		Children:     children,
+	}
+}
+
+func (c *lightboxChrome) onTap(cx *core.Scope, ev core.PressEvent) {
+	if ev.Clicks != 1 || ev.Carried || (ev.Pointer != core.PointerTouch && !touchInput(cx)) {
+		return
+	}
+	if c.zone.GetUntracked() == lightboxHidden {
+		c.show(lightboxAll)
+	} else {
+		c.clear()
+	}
+}
+
+func (c *lightboxChrome) onPan(ev core.PanEvent) {
+	if ev.Phase != core.GestureEnded || ev.Pointer != core.PointerTouch {
+		return
+	}
+	dx, dy := float64(ev.Translation.X), float64(ev.Translation.Y)
+	if math.Abs(dx) >= float64(uiPt(defaultSwipeThreshold)) && math.Abs(dx) >= math.Abs(dy)*float64(defaultSwipeMinHorizRatio) {
+		c.navigate(dx < 0)
+	}
+}
 
 // The editor, its selection and the picture share one stage transform.
 type lightboxViewport struct {
@@ -128,10 +223,15 @@ func (v *lightboxViewport) zoomCentered(scale float32) {
 	v.zoomAround(v.scale.Get(), v.pan, scale, center, true)
 }
 
-func (v *lightboxViewport) onPress(ev core.PressEvent) {
-	if v.editing.Get() || ev.Clicks != 2 {
+func (v *lightboxViewport) onPress(ev core.PressEvent, chrome *lightboxChrome) {
+	if v.editing.Get() {
 		return
 	}
+	if ev.Clicks != 2 {
+		chrome.onTap(v.cx, ev)
+		return
+	}
+	chrome.clear()
 	if v.zoomed() {
 		v.resetZoom(true)
 	} else {
@@ -225,12 +325,26 @@ func (v *lightboxViewport) layout(cx *core.Scope, size func() core.Size, source 
 	return display
 }
 
-func (v *lightboxViewport) view(stageBox func() core.Size, display *core.Memo[imageDisplay], stageOpacity func() (core.Opacity, core.AnimatedNode), children ...core.Node) core.Node {
+func (v *lightboxViewport) view(chrome *lightboxChrome, stageBox func() core.Size, display *core.Memo[imageDisplay], stageOpacity func() (core.Opacity, core.AnimatedNode), children ...core.Node) core.Node {
 	return core.View{
 		Ref:     &v.stage,
-		OnPress: v.onPress,
-		OnPan:   func(ev core.PanEvent) { v.onPan(ev, stageBox, display) },
-		OnPinch: v.onPinch,
+		OnPress: func(ev core.PressEvent) { v.onPress(ev, chrome) },
+		OnPan: func(ev core.PanEvent) {
+			if ev.Phase == core.GestureBegan {
+				chrome.clear()
+			}
+			if !v.editing.GetUntracked() && v.scale.GetUntracked() == 1 {
+				chrome.onPan(ev)
+				return
+			}
+			v.onPan(ev, stageBox, display)
+		},
+		OnPinch: func(ev core.GestureEvent) {
+			if ev.Phase == core.GestureBegan {
+				chrome.clear()
+			}
+			v.onPinch(ev)
+		},
 		OnWheel: v.onWheel,
 		StyleFunc: func() core.Style {
 			return core.Style{

@@ -127,6 +127,103 @@ func TestLightboxPhonePreviewFillsWindowWithoutEnteringFullscreen(t *testing.T) 
 	}
 }
 
+func openLightboxGallery(t *testing.T, env core.Environment) (*App, *nsgotest.App) {
+	t.Helper()
+	a, app, _ := newLightboxFullscreenApp(t, env)
+	if env.Idiom == core.IdiomPhone {
+		app.Resize(390, 844)
+	}
+	gallery := make([]*lightboxTarget, 3)
+	for i := range gallery {
+		gallery[i] = &lightboxTarget{Data: zoomTestPNG(t, 80+i, 60), DataKey: fmt.Sprint(i), Gallery: gallery, GalleryIndex: i, ReadOnly: true}
+	}
+	a.lightbox.Set(gallery[1])
+	stepUntil(t, app, "gallery picture", func() bool { return app.Exists("id:lightbox-picture") })
+	app.Advance(motionNav)
+	return a, app
+}
+
+func TestLightboxEdgeNavigation(t *testing.T) {
+	a, app := openLightboxGallery(t, core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop})
+	const stage = "id:lightbox-stage"
+	size := app.Find(stage).Frame.Size
+	check := func(prev, next bool) {
+		t.Helper()
+		app.Advance(motionMicro)
+		left, right := app.Find("label:Previous").Style.Opacity, app.Find("label:Next").Style.Opacity
+		if (left == 1) != prev || (right == 1) != next {
+			t.Fatalf("arrow opacities = %v, %v; want visible = %v, %v", left, right, prev, next)
+		}
+	}
+	check(true, true)
+	app.Advance(lightboxHintDuration)
+	check(false, false)
+	app.Hover(stage)
+	check(false, false)
+	app.HoverAt(stage, core.Point{X: 4, Y: size.Height / 2})
+	check(true, false)
+	app.Hover(stage)
+	check(true, false)
+	app.HoverAt(stage, core.Point{X: size.Width - 4, Y: size.Height / 2})
+	app.Advance(lightboxLeaveDelay)
+	check(false, true)
+	app.HoverOut()
+	app.Advance(lightboxLeaveDelay)
+	check(false, false)
+	app.Key("right")
+	if a.lightbox.Get().GalleryIndex != 2 || app.Exists("label:Next") {
+		t.Fatal("Right did not reach the last image")
+	}
+	app.Key("left")
+	if a.lightbox.Get().GalleryIndex != 1 {
+		t.Fatal("Left did not return to the middle image")
+	}
+	app.Key("f")
+	app.Advance(lightboxHintDuration + motionNormal)
+	if app.Find("id:lightbox-fullscreen-controls").Style.Opacity != 0 {
+		t.Fatal("fullscreen controls stayed visible")
+	}
+	app.HoverAt(stage, core.Point{X: 200, Y: 5})
+	app.Advance(motionNormal)
+	if app.Find("id:lightbox-fullscreen-controls").Style.Opacity != 1 {
+		t.Fatal("top edge did not reveal fullscreen controls")
+	}
+	check(false, false)
+}
+
+func TestLightboxTouchNavigation(t *testing.T) {
+	a, app := openLightboxGallery(t, core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone})
+	const stage = "id:lightbox-stage"
+	h := app.Find(stage).Frame.Size.Height / 2
+	app.Advance(lightboxHintDuration + motionMicro)
+	app.Touch(stage, core.Point{X: 30, Y: h}).Lift()
+	app.Advance(motionMicro)
+	if a.lightbox.Get().GalleryIndex != 1 || app.Find("label:Previous").Style.Opacity != 1 {
+		t.Fatal("tap on hidden previous button should reveal controls without navigating")
+	}
+	app.Touch(stage, core.Point{X: 195, Y: h}).Lift()
+	app.Advance(motionMicro)
+	if app.Find("label:Previous").Style.Opacity != 0 {
+		t.Fatal("second tap should hide controls")
+	}
+	swipe := func(dx, dy core.Points, want int) {
+		t.Helper()
+		f := app.Touch(stage, core.Point{X: 195, Y: h})
+		f.Move(core.Point{X: 195 + dx/2, Y: h + dy/2})
+		f.Move(core.Point{X: 195 + dx, Y: h + dy})
+		f.Lift()
+		if got := a.lightbox.Get().GalleryIndex; got != want {
+			t.Fatalf("swipe (%v,%v): index = %d, want %d", dx, dy, got, want)
+		}
+	}
+	swipe(-20, 0, 1)
+	swipe(-80, 100, 1)
+	swipe(-100, 0, 2)
+	swipe(100, 0, 1)
+	app.DoublePress("id:lightbox-picture")
+	swipe(100, 0, 1)
+}
+
 func TestLightboxFullscreenButtonAndLayout(t *testing.T) {
 	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, CanFullScreen: true}
 	a, app, imgMsg := newLightboxFullscreenApp(t, env)

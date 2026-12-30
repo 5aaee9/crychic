@@ -97,7 +97,7 @@ func startVideoTestApp(t *testing.T, videoPath string) (*App, *nsgotest.App, *st
 	}
 	clk := core.NewManualClock(time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC))
 	attachTestAudio(a, clk)
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720), nsgotest.Clock(clk))
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720), nsgotest.Clock(clk), nsgotest.Idiom(core.IdiomDesktop))
 	a.lightbox.Set(lightboxTargetFromMessage(vidMsg))
 	return a, app, vidMsg
 }
@@ -240,6 +240,56 @@ func TestVideoStageShortcutsAndOptions(t *testing.T) {
 	}
 }
 
+func TestVideoStageTouchNavigationBeforePlayback(t *testing.T) {
+	a, app := openLightboxGallery(t, core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone})
+	gallery := a.lightbox.Get().Gallery
+	video := &lightboxTarget{IsVideo: true, MXC: "mxc://example.org/vid1", Gallery: gallery, GalleryIndex: 2}
+	a.lightbox.Set(video)
+	app.Advance(lightboxHintDuration + motionNormal)
+	if app.Find("label:Previous").Style.Opacity != 0 {
+		t.Fatal("navigation stayed visible before playback")
+	}
+	app.Touch("id:lightbox-stage", core.Point{X: 150, Y: 150}).Lift()
+	app.Advance(motionNormal)
+	if app.Find("label:Previous").Style.Opacity != 1 {
+		t.Fatal("tap did not reveal navigation before playback")
+	}
+}
+
+func TestVideoStageTouchGallery(t *testing.T) {
+	path := writeTestWebM(t, false)
+	a, app := openLightboxGallery(t, core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone})
+	a.videoFileFn = func(context.Context, media.FileRef) (string, error) { return path, nil }
+	gallery := a.lightbox.Get().Gallery
+	gallery[2] = &lightboxTarget{IsVideo: true, MXC: "mxc://example.org/vid1", MIME: "video/webm", Gallery: gallery, GalleryIndex: 2}
+	a.lightbox.Set(gallery[2])
+	waitForVideoCond(t, app, "video playback", func() bool { return app.Exists("label:Pause video") })
+	app.Press("id:video-play-toggle")
+	waitForVideoCond(t, app, "pause", func() bool { return app.Exists("label:Play video") })
+	app.Press("id:video-surface")
+	app.Advance(motionNormal)
+	if app.Find("label:Previous").Style.Opacity != 0 {
+		t.Fatal("tap did not hide navigation on a paused video")
+	}
+	app.Press("id:video-surface")
+	app.Advance(motionNormal)
+	if app.Find("label:Previous").Style.Opacity != 1 {
+		t.Fatal("tap did not restore video navigation")
+	}
+	f := app.Touch("id:video-scrubber", core.Point{X: 5, Y: 6})
+	f.Move(core.Point{X: 80, Y: 6})
+	f.Lift()
+	if a.lightbox.Get() != gallery[2] {
+		t.Fatal("scrubbing navigated away from the video")
+	}
+	f = app.Touch("id:video-surface", core.Point{X: 80, Y: 150})
+	f.Move(core.Point{X: 180, Y: 150})
+	f.Lift()
+	if a.lightbox.Get() != gallery[1] {
+		t.Fatal("swipe did not return to the previous picture")
+	}
+}
+
 func TestVideoStageDoubleClickFullscreenAndAutoHideChrome(t *testing.T) {
 	videoPath := writeTestWebM(t, true)
 	_, app, _ := startVideoTestApp(t, videoPath)
@@ -267,15 +317,18 @@ func TestVideoStageDoubleClickFullscreenAndAutoHideChrome(t *testing.T) {
 		t.Fatal("expected double-click fullscreen toggle to keep video playing")
 	}
 
-	// Move pointer off the bottom bar and wait past the hide delay: both the
-	// video HUD and fullscreen chrome fade out together.
 	app.HoverOut()
-	app.Advance(videoControlsHideDelay + 250*time.Millisecond)
+	app.Advance(videoControlsHideDelay + motionNormal)
 	if got := app.Find("id:video-controls-overlay").Style.Opacity; got > 0.01 {
 		t.Fatalf("controls overlay opacity after hide delay = %v, want 0", got)
 	}
 	if got := app.Find("id:lightbox-fullscreen-controls").Style.Opacity; got > 0.01 {
 		t.Fatalf("fullscreen controls opacity after hide delay = %v, want 0", got)
+	}
+	app.Hover("id:video-surface")
+	app.Advance(motionNormal)
+	if app.Find("id:video-controls-overlay").Style.Opacity != 1 || app.Find("id:lightbox-fullscreen-controls").Style.Opacity != 0 {
+		t.Fatal("moving in the middle should reveal only the player controls")
 	}
 }
 

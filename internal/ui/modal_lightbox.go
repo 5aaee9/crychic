@@ -344,8 +344,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 
 	videoCtrl := &videoStageControl{
 		loading:         core.NewSignal(cx, false),
-		controlsVisible: core.NewSignal(cx, true),
-		chromeHovered:   core.NewSignal(cx, false),
+		controlsVisible: core.NewSignal[*core.Memo[bool]](cx, nil),
 	}
 	origProgress := core.NewSignal(cx, mediaProgress{})
 	picture := a.lightboxPicture(cx, viewer, origProgress)
@@ -683,17 +682,6 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 		enterFullscreen()
 	}
 	videoCtrl.toggleFullscreen = toggleFullscreen
-	cx.Effect(func() {
-		if viewer.Get() == nil || !fullscreen.Get() {
-			videoCtrl.chromeHovered.Set(false)
-		}
-	})
-	floatingChromeVisible := func() bool {
-		if !fullscreen.Get() || !isVideo() {
-			return true
-		}
-		return videoCtrl.controlsVisible.Get()
-	}
 
 	desktop.OnFullScreenError(cx, func(error) {
 		enteredOSFullScreen = false
@@ -750,35 +738,44 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 	})
 
 	neighbors := a.lightboxNavigation(cx, shownTarget.Get)
-	navigationButton := func(forward bool) core.Node {
-		label, icon := locales.ModalPrevMedia, lucide.ChevronLeft
+	target := func(forward bool) *lightboxTarget {
+		if viewport.editing.Get() {
+			return nil
+		}
 		if forward {
-			label, icon = locales.ModalNextMedia, lucide.ChevronRight
+			return neighbors.Get().next
 		}
-		target := func() *lightboxTarget {
-			if viewport.editing.Get() {
-				return nil
-			}
-			if forward {
-				return neighbors.Get().next
-			}
-			return neighbors.Get().prev
+		return neighbors.Get().prev
+	}
+	navigate := func(forward bool) {
+		if next := target(forward); next != nil && viewport.scale.Get() == 1 {
+			viewer.Set(next)
 		}
+	}
+	chrome := newLightboxChrome(cx, navigate)
+	visible := func(zone lightboxZone) bool {
+		if shown := videoCtrl.controlsVisible.Get(); shown != nil && touchInput(cx) {
+			return shown.Get()
+		}
+		return chrome.visible(zone)
+	}
+	navigationButton := func(forward bool) core.Node {
+		label, icon, zone := locales.ModalPrevMedia, lucide.ChevronLeft, lightboxLeft
+		if forward {
+			label, icon, zone = locales.ModalNextMedia, lucide.ChevronRight, lightboxRight
+		}
+		hidden := func() bool { return viewport.scale.Get() > 1 || !visible(zone) }
 		return core.Show{
-			When: func() bool { return target() != nil },
+			When: func() bool { return target(forward) != nil },
 			Then: func(cx *core.Scope) core.Node {
 				title := func() string { return label(cx) }
 				return core.View{
-					LabelFunc:    title,
-					Tooltip:      a.tooltipFunc(title),
-					InertFunc:    func() bool { return !floatingChromeVisible() },
-					OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
-					OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
-					OnPress: func(core.PressEvent) {
-						if next := target(); next != nil {
-							viewer.Set(next)
-						}
-					},
+					Role:      core.RoleButton,
+					LabelFunc: title,
+					Tooltip:   a.tooltipFunc(title),
+					HitSlop:   core.All(uiPt(6)),
+					InertFunc: hidden,
+					OnPress:   func(core.PressEvent) { navigate(forward) },
 					StyleFunc: func() core.Style {
 						style := core.Style{
 							Position:       core.Absolute,
@@ -788,26 +785,24 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 							Width:          core.Pt(uiPt(36)),
 							Height:         core.Pt(uiPt(36)),
 							CornerRadius:   uiPt(999),
-							Background:     theme.ColorPopover,
-							BorderWidth:    1,
-							BorderColor:    theme.ColorBorder,
-							Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: theme.ColorShadow}},
+							Background:     core.RGBA(0x000000, 0.38),
+							Cursor:         core.CursorPointer,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
-							Hover:          &core.Style{Background: theme.ColorFill},
-							Transition:     motionTransitionMedia(core.TransitionOpacity | core.TransitionBackground),
+							Hover:          &core.Style{Background: core.RGBA(0x000000, 0.62)},
+							Transition:     motionTransitionBgOpacity(),
 						}
 						if forward {
 							style.Right = core.Pt(uiPt(12))
 						} else {
 							style.Left = core.Pt(uiPt(12))
 						}
-						if !floatingChromeVisible() {
+						if hidden() {
 							style.Opacity = core.Alpha(0)
 						}
 						return style
 					},
-					Children: []core.Node{core.Icon{SVG: icon(), Style: core.Style{FontSize: uiPt(18), Color: theme.ColorText}}},
+					Children: []core.Node{core.Icon{SVG: icon(), Style: core.Style{FontSize: uiPt(18), Color: core.RGB(0xffffff)}}},
 				}
 			},
 		}
@@ -1096,14 +1091,24 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 						}
 						display := viewport.layout(cx, stageBox, stageSource)
 
-						return core.Group{
+						return chrome.stage(cx, box, fullscreen.Get,
 							core.Show{
 								When: isVideo,
 								Then: func(cx *core.Scope) core.Node {
-									return a.videoStage(cx, viewer, stageBox, openExternally, videoCtrl)
+									stage := a.videoStage(cx, viewer, stageBox, openExternally, videoCtrl)
+									stage.OnPress = func(ev core.PressEvent) {
+										if videoCtrl.controlsVisible.GetUntracked() == nil {
+											chrome.onTap(cx, ev)
+										}
+									}
+									stage.OnPan = chrome.onPan
+									stage.PanActivation = core.PanActivation{ActiveOffsetX: uiPt(defaultSwipePanActiveX), FailOffsetY: uiPt(defaultSwipePanFailY)}
+									return stage
 								},
 								Else: func(cx *core.Scope) core.Node {
-									return viewport.view(stageBox, display, zoom.stageOpacity,
+									cx.OnKey("left", func() { navigate(false) })
+									cx.OnKey("right", func() { navigate(true) })
+									return viewport.view(chrome, stageBox, display, zoom.stageOpacity,
 										core.Show{
 											When: func() bool { return currentVector() != nil },
 											Then: func(cx *core.Scope) core.Node {
@@ -1187,14 +1192,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 								When: fullscreen.Get,
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
-										TestID:       "lightbox-fullscreen-controls",
-										InertFunc:    func() bool { return !floatingChromeVisible() },
-										OnMouseEnter: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(true) },
-										OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
+										TestID:    "lightbox-fullscreen-controls",
+										InertFunc: func() bool { return !visible(lightboxTop) },
 										StyleFunc: func() core.Style {
 											op := core.Alpha(1)
 											ty := core.Points(0)
-											if !floatingChromeVisible() {
+											if !visible(lightboxTop) {
 												op = core.Alpha(0)
 												ty = uiPt(-6)
 											}
@@ -1247,7 +1250,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 									}
 								},
 							},
-						}
+						)
 					},
 				},
 				core.Show{

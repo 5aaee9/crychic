@@ -147,8 +147,7 @@ type videoLoad struct {
 // toggling, and manual refresh to the surrounding lightbox chrome.
 type videoStageControl struct {
 	loading          *core.Signal[bool]
-	controlsVisible  *core.Signal[bool]
-	chromeHovered    *core.Signal[bool]
+	controlsVisible  *core.Signal[*core.Memo[bool]]
 	toggleFullscreen func()
 	refresh          func()
 }
@@ -241,7 +240,7 @@ func formatMediaTrackLabel(cx *core.Scope, t player.Track, index int) string {
 // otherwise, or when streaming fails, it plays from a local copy in the media
 // cache, with its thumbnail and download progress shown until ready.
 // openExternally hands the video to another app when it cannot play.
-func (a *App) videoStage(cx *core.Scope, viewer *lightboxSession, stageBox func() core.Size, openExternally func(), ctrl *videoStageControl) core.Node {
+func (a *App) videoStage(cx *core.Scope, viewer *lightboxSession, stageBox func() core.Size, openExternally func(), ctrl *videoStageControl) core.View {
 	request := func() lightboxRequest {
 		r := viewer.request(a)
 		if t := r.target; t != nil && t.IsVideo && t.MXC != "" {
@@ -367,9 +366,6 @@ func (a *App) videoStage(cx *core.Scope, viewer *lightboxSession, stageBox func(
 			if ctrl.loading != nil {
 				ctrl.loading.Set(false)
 			}
-			if ctrl.controlsVisible != nil {
-				ctrl.controlsVisible.Set(true)
-			}
 			ctrl.refresh = nil
 		})
 	}
@@ -403,9 +399,6 @@ func (a *App) videoStage(cx *core.Scope, viewer *lightboxSession, stageBox func(
 					return a.videoPlayerView(playerCx, session, stageBox, ctrl)
 				},
 				Else: func(*core.Scope) core.Node {
-					if ctrl != nil && ctrl.controlsVisible != nil {
-						ctrl.controlsVisible.Set(true)
-					}
 					return core.Show{
 						When: failed,
 						Then: func(cx *core.Scope) core.Node {
@@ -645,15 +638,16 @@ func (hud *videoHUD) bindVisibility(ctrl *videoStageControl) {
 	cx := hud.cx
 	playing := core.NewMemo(cx, func() bool { return hud.session.snapshot.Get().Playing }).Get
 	hud.pinned = core.NewMemo(cx, func() bool {
-		return !playing() || hud.scrubber.drag.Get().active || hud.hovered.Get() || hud.volumeOpen.Get() || hud.menuOpen.Get() ||
-			(ctrl != nil && ctrl.chromeHovered != nil && ctrl.chromeHovered.Get())
+		return (!playing() && !touchInput(cx)) || hud.scrubber.drag.Get().active || hud.hovered.Get() || hud.volumeOpen.Get() || hud.menuOpen.Get()
 	}).Get
-	hud.shown = core.NewMemo(cx, func() bool { return hud.pinned() || hud.visible.Get() }).Get
+	shown := core.NewMemo(cx, func() bool { return hud.pinned() || hud.visible.Get() })
+	hud.shown = shown.Get
 	if ctrl != nil && ctrl.controlsVisible != nil {
-		cx.Effect(func() { ctrl.controlsVisible.Set(hud.shown()) })
+		ctrl.controlsVisible.Set(shown)
+		cx.Cleanup(func() { ctrl.controlsVisible.Set(nil) })
 	}
 	cx.Effect(func() {
-		if hud.pinned() {
+		if !playing() || hud.pinned() {
 			hud.hideTimer.Cancel()
 			if !playing() {
 				hud.visible.Set(true)
@@ -785,7 +779,7 @@ func (hud *videoHUD) bindShortcuts() {
 func (hud *videoHUD) surfacePress(ctrl *videoStageControl) func(core.PressEvent) {
 	var lastSurfaceClick time.Time
 	return func(ev core.PressEvent) {
-		if isMobilePlatform(hud.cx) {
+		if ev.Pointer == core.PointerTouch || touchInput(hud.cx) {
 			if hud.shown() && !core.Untracked(hud.cx, hud.pinned) {
 				hud.hideTimer.Cancel()
 				hud.visible.Set(false)
