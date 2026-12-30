@@ -190,6 +190,27 @@ func TestSpaceMembershipFollowsDetailsTarget(t *testing.T) {
 	}
 }
 
+// A link to an unjoined space opens its details over the room list. A single
+// pane must not stay on the chat page that showed the preview.
+func TestUnjoinedSpaceTargetKeepsRoomList(t *testing.T) {
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	app.Resize(390, 844)
+	app.Advance(0)
+	if !a.isSinglePane() {
+		t.Fatal("test needs a single-pane layout")
+	}
+	a.leaveChat()
+	app.Advance(0)
+	a.roomSummaryFn = func(context.Context, string, []string) (*state.SpaceChildRoom, error) {
+		return &state.SpaceChildRoom{ID: previewID, Name: "Band", IsSpace: true}, nil
+	}
+	a.openUnjoinedTarget(a.rootCx, "#band:example.org", nil)
+	waitUntil(t, app, "space details", func() bool { return a.detailsRoom.Get() != "" })
+	if a.selectedRoom.Get() != "" || a.activePane.Get() != paneRooms {
+		t.Fatalf("room = %q, pane = %v, want the room list", a.selectedRoom.Get(), a.activePane.Get())
+	}
+}
+
 func TestRoomPreviewCancelsLookupOnNavigation(t *testing.T) {
 	a, app := newMutualRoomsUITestApp(t, "en-US")
 	canceled := make(chan struct{})

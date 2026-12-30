@@ -405,6 +405,7 @@ func TestVerticalBarBackButtonLeavesABlankPage(t *testing.T) {
 	app.Resize(duoUnfolded.Width, duoUnfolded.Height)
 	settleMobileFullScreenDialog(t, app)
 	app.Post(a.deselectRoom)
+	settleMobileFullScreenDialog(t, app)
 	app.Resize(duoFolded.Width, duoFolded.Height)
 	settleMobileFullScreenDialog(t, app)
 	wantBarBack(t, app, "Back to rooms", foldedBack)

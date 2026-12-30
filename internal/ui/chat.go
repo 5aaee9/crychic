@@ -48,9 +48,6 @@ func (a *App) leaveChat() bool {
 	if a.selectedRoom.Get() == "" {
 		return false
 	}
-	if a.isSinglePane() {
-		a.activePane.Set(paneRooms)
-	}
 	a.deselectRoom()
 	return true
 }

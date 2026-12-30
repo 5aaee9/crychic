@@ -182,9 +182,6 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 	}
 	if a.selectedRoom != nil && a.selectedRoom.GetUntracked() == rid {
 		a.deselectRoom()
-		if a.activePane != nil && a.isSinglePane() {
-			a.activePane.Set(paneRooms)
-		}
 	}
 	key := a.roomOpKey(rid)
 	a.dropRoomDrafts(key)
@@ -203,7 +200,8 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 	}
 }
 
-// deselectRoom leaves the open room, keeping its draft, so the main pane is blank.
+// deselectRoom leaves the open room, keeping its draft, so the main pane is
+// blank and a single pane shows the room list.
 func (a *App) deselectRoom() {
 	a.cancelOpenRoom()
 	a.cancelAllPendingLoads()
@@ -218,6 +216,9 @@ func (a *App) deselectRoom() {
 	}
 	a.chatView.SnapshotAndLeaveRoom(prev, "")
 	a.selectedRoom.Set("")
+	if a.isSinglePane() {
+		a.activePane.Set(paneRooms)
+	}
 	a.setPreview(nil)
 	a.composer.clearDraftTranslation()
 	a.composer.text.Set("")
