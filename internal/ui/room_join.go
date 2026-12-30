@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/state"
 
 	"crychic/internal/theme"
 )
@@ -82,6 +83,12 @@ func (a *App) submitRoomJoin(j *roomJoin, d *matrix.RoomDetails) {
 		name = target
 	}
 	knock, reason := j.knockMode(d), j.reason.GetUntracked()
+	// Joining the unjoined sub-spaces above the room first keeps it listed
+	// under them in the selected space.
+	var parents []state.SpaceChildRoom
+	if sid := a.selectedSpace.GetUntracked(); !withdraw && !knock && d.ID != "" && a.store != nil && sid != "" && sid != state.SpaceIDHome && sid != state.SpaceIDDMs {
+		parents = a.store.UnjoinedParentsWithin(sid, d.ID)
+	}
 	svc := a.matrix
 	key := a.detailsRoom.GetUntracked()
 	preview := a.previewRoom.GetUntracked()
@@ -96,7 +103,15 @@ func (a *App) submitRoomJoin(j *roomJoin, d *matrix.RoomDetails) {
 		defer cancel()
 		rid := d.ID
 		var err error
+		var failedParent string
+		for _, p := range parents {
+			if _, err = svc.JoinRoom(ctx, string(p.ID), p.Via); err != nil {
+				failedParent = p.Name
+				break
+			}
+		}
 		switch {
+		case err != nil:
 		case withdraw:
 			err = svc.WithdrawKnock(ctx, rid)
 		case knock:
@@ -109,6 +124,10 @@ func (a *App) submitRoomJoin(j *roomJoin, d *matrix.RoomDetails) {
 				return
 			}
 			j.busy.Set(false)
+			if failedParent != "" {
+				a.showErrorToast(err, locales.DetailsJoinParentFailed(cx, failedParent, formatMatrixError(locales.For(cx), err)))
+				return
+			}
 			if err != nil {
 				if !withdraw && !knock && d.JoinRule == event.JoinRuleKnockRestricted && matrix.IsForbidden(err) {
 					j.knockOnly.Set(true)

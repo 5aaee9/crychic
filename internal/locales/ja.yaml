@@ -2236,6 +2236,7 @@ msgAddedStickerPack: ステッカーパックを登録しました
 
 # Modals & image editor
 modalJoinedTarget: "{target} に参加しました"
+detailsJoinParentFailed: "{space} に参加できませんでした：{err}"
 modalJoinButton: 参加
 detailsRequestToJoin: 参加をリクエスト
 detailsKnockMessage: メッセージ

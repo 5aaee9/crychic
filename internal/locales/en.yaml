@@ -2514,6 +2514,7 @@ msgAddedStickerPack: Subscribed to sticker pack
 
 # Modals & image editor
 modalJoinedTarget: "Joined {target}"
+detailsJoinParentFailed: "Could not join {space}: {err}"
 modalJoinButton: Join
 detailsRequestToJoin: Request to Join
 detailsKnockMessage: Message

@@ -2237,6 +2237,7 @@ msgAddedStickerPack: 已訂閱貼紙包
 
 # Modals & image editor
 modalJoinedTarget: "已加入 {target}"
+detailsJoinParentFailed: "無法加入 {space}：{err}"
 modalJoinButton: 加入
 detailsRequestToJoin: 請求加入
 detailsKnockMessage: 留言
