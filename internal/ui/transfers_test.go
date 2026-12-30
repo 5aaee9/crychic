@@ -10,10 +10,16 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 
+	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/matrix/media"
+	"crychic/internal/state"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/rs/zerolog"
+	mxattachment "maunium.net/go/mautrix/crypto/attachment"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
@@ -62,6 +68,116 @@ func TestUploadsListedAsTransfers(t *testing.T) {
 	app.Find(`role:dialog Transfers >> text:"To"`)
 	app.Find(`role:dialog Transfers >> text:"From"`)
 	app.Find(`role:dialog Transfers >> text:"50 B / 200 B (25%)"`)
+}
+
+func TestTransfersInSharedRoomFollowAccount(t *testing.T) {
+	const room = "!shared:example.org"
+	dirs := config.Dirs{Config: t.TempDir(), Data: t.TempDir(), Cache: t.TempDir(), Logs: t.TempDir()}
+	db, err := config.OpenSettingsDB(dirs.Data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	mgr := matrix.NewAccountManager(dirs, config.NewPrefsStore(db, config.DefaultPreferences()), zerolog.Nop(), nil)
+	t.Cleanup(mgr.FlushAndStop)
+	if err := mgr.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	join := func(user id.UserID) *matrix.AccountSession {
+		t.Helper()
+		sess, err := mgr.BeginAddAccount(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess.Store.WithLock(func(st *state.Store) {
+			st.Account = state.AccountState{UserID: user, Initialized: true, LoggedIn: true, Verified: true, HomeserverURL: "https://example.org"}
+			st.Rooms[room] = &state.Room{ID: room, Name: "Shared", HistoryStart: state.HistoryReached}
+		})
+		joined, err := mgr.CommitPendingAccount()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return joined
+	}
+	bob := join("@bob:example.org")
+	alice := join("@alice:example.org")
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	a.BindAccountManager(mgr)
+	a.openRoom(room)
+	app.Settle()
+
+	path := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(path, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	target := a.composerTargetOf(a.composer)
+	if target.Room != room {
+		t.Fatalf("Alice opened %q, want %q", target.Room, room)
+	}
+	a.enqueueUploads(target, []core.File{{Path: path, Name: "notes.txt"}, {Path: path, Name: "retry.txt"}})
+	waitUntil(t, app, "both uploads to fail offline", func() bool {
+		_, _, failed := a.roomUploadReadiness(target)
+		return failed == 2
+	})
+	ids := a.roomUploadIDs(target)
+	if len(ids) != 2 {
+		t.Fatalf("Alice's attachments = %v", ids)
+	}
+	ready := &media.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgFile, Body: "notes.txt"}}
+	a.changeUpload(ids[0], func(u *pendingUpload) { u.Status, u.Err, u.Uploaded = uploadDone, nil, ready })
+	item := a.makeDownloadItem(room, "notes.txt", "text/plain")
+	item.MXC, item.Status, item.Path = "mxc://example.org/notes", downloadDone, path
+	a.downloads.Set(item)
+	msg := &state.Message{RoomID: room, MediaMXC: item.MXC}
+	if got, ok := a.savedAttachment(msg); !ok || got.Path != path {
+		t.Fatal("Alice cannot find her saved attachment")
+	}
+
+	if !a.switchAccount(bob.ID) {
+		t.Fatal("switch to Bob failed")
+	}
+	a.openRoom(room)
+	app.Settle()
+	bobTarget := a.composerTargetOf(a.composer)
+	if bobTarget.Room != room {
+		t.Fatalf("Bob opened %q, want %q", bobTarget.Room, room)
+	}
+	if got := a.roomUploadIDs(bobTarget); len(got) != 0 {
+		t.Errorf("Bob inherited Alice's composer attachments: %v", got)
+	}
+	if got := a.readyUploads(bobTarget); len(got) != 0 {
+		t.Error("Bob's send would include Alice's attachment")
+	}
+	if got, ok := a.savedAttachment(msg); ok {
+		t.Errorf("Bob reused Alice's saved path %q", got.Path)
+	}
+
+	// Only Bob's homeserver rejects this file for size. A retry offered
+	// while Bob is active must still use Alice's upload limit.
+	bob.Service.Media().SetUploadSizeLimit(1)
+	a.downloadsOpen.Set(true)
+	app.Settle()
+	const retry = `role:dialog Transfers >> label:"Retry"`
+	if app.Exists(retry) {
+		app.Press(retry)
+		waitUntil(t, app, "offline retry", func() bool {
+			row, ok := uploadRow(a, ids[1])
+			return ok && row.Status == downloadFailed
+		})
+		row, _ := uploadRow(a, ids[1])
+		var tooLarge *media.UploadTooLargeError
+		if errors.As(row.UploadErr, &tooLarge) {
+			t.Errorf("Alice's retry hit Bob's upload limit: %v", tooLarge)
+		}
+	}
+	a.downloadsOpen.Set(false)
+	if !a.switchAccount(alice.ID) {
+		t.Fatal("switch back to Alice failed")
+	}
+	app.Settle()
+	if got := a.readyUploads(a.composerTargetOf(a.composer)); len(got) != 1 || got[0] != ready {
+		t.Error("Alice lost her ready attachment after switching back")
+	}
 }
 
 func TestUploadTransferFollowsUpload(t *testing.T) {
@@ -339,6 +455,54 @@ func TestTransferRowPausesResumesCancelsAndRetries(t *testing.T) {
 	}
 	if len(a.downloadJobs) != 0 {
 		t.Fatalf("jobs = %d after clearing, want none", len(a.downloadJobs))
+	}
+}
+
+func TestSavedAttachmentDoesNotMatchDifferentEncryption(t *testing.T) {
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	a.bindSession(&matrix.AccountSession{ID: "alice", Store: a.store, Service: matrix.NewLocalService(a.store)}, false)
+	const mxc = "mxc://example.org/shared"
+	msg := &state.Message{RoomID: "!r1:example.org", MediaMXC: mxc, MediaFilename: "notes.txt", MediaMime: "text/plain"}
+	encrypted := func() event.EncryptedFileInfo {
+		file := mxattachment.NewEncryptedFile()
+		file.Encrypt([]byte("hello"))
+		return event.EncryptedFileInfo{URL: mxc, EncryptedFile: *file}
+	}
+	original, different := encrypted(), encrypted()
+	msg.MediaFile = &original
+	a.downloadOrRevealAttachment(a.rootCx, msg)
+	waitUntil(t, app, "offline download", func() bool {
+		rows := a.downloads.Items()
+		return len(rows) == 1 && rows[0].Status == downloadFailed
+	})
+	item := a.downloads.Items()[0]
+	item.Path, item.Status = filepath.Join(t.TempDir(), "notes.txt"), downloadDone
+	if err := os.WriteFile(item.Path, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a.downloads.Set(item)
+	if saved, ok := a.savedAttachment(msg); !ok || saved.Path != item.Path {
+		t.Fatal("same encrypted attachment did not find its saved file")
+	}
+	other := &state.Message{RoomID: msg.RoomID, MediaMXC: mxc, MediaFilename: msg.MediaFilename, MediaMime: msg.MediaMime}
+	if _, ok := a.savedAttachment(other); ok {
+		t.Error("plaintext attachment reused an encrypted attachment's saved file")
+	}
+	key, iv, hash := original, original, original
+	key.Key, iv.InitVector, hash.Hashes = different.Key, different.InitVector, different.Hashes
+	for _, variant := range []struct {
+		field string
+		file  *event.EncryptedFileInfo
+	}{{"key", &key}, {"IV", &iv}, {"hash", &hash}} {
+		other.MediaFile = variant.file
+		if _, ok := a.savedAttachment(other); ok {
+			t.Errorf("different %s reused a saved file", variant.field)
+		}
+	}
+	other.MediaFile = &different
+	a.downloadOrRevealAttachment(a.rootCx, other)
+	if a.downloads.Len() != 2 {
+		t.Error("downloads with different encryption keys shared a transfer row")
 	}
 }
 

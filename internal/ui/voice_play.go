@@ -955,7 +955,7 @@ func (a *App) audioMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 		if m == nil {
 			return downloadItem{}, false
 		}
-		return a.downloadForMXC(m.MediaMXC)
+		return a.downloadForFile(m.MediaMXC, m.MediaFile)
 	}
 	isDownloading := func() bool {
 		dl, ok := dlState()

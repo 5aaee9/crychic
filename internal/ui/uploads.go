@@ -39,6 +39,7 @@ const (
 
 type pendingUpload struct {
 	ID        int
+	AccountID string
 	RoomID    id.RoomID
 	Thread    id.EventID
 	Path      string
@@ -80,6 +81,7 @@ func (a *App) uploadTransfer(u pendingUpload) downloadItem {
 	if !ok {
 		it = a.makeDownloadItem(u.RoomID, u.Filename, u.MIME)
 		it.UploadID = u.ID
+		it.AccountID = u.AccountID
 	}
 	it.Filename, it.MIME = u.Filename, u.MIME
 	it.UploadPhase = u.Phase
@@ -152,7 +154,7 @@ func (a *App) localThumbnail(path string) *media.Image {
 }
 
 func (a *App) pickAndUploadFiles(cx *core.Scope, cs *composerState) {
-	target := a.composerTargetOf(cs)
+	target := a.accountTargetOf(a.composerTargetOf(cs))
 	if target.Room == "" || a.matrix == nil {
 		return
 	}
@@ -168,7 +170,7 @@ func (a *App) pickAndUploadFiles(cx *core.Scope, cs *composerState) {
 		if len(files) == 0 {
 			return
 		}
-		a.enqueueUploads(target, files)
+		a.enqueueAccountUploads(target, files)
 	})
 }
 
@@ -181,7 +183,7 @@ func canTakeComposerPhoto(cx *core.Scope) bool {
 // takePhotoAndUpload shows the system camera and uploads the photo taken
 // into the room cs writes to, as a picked or pasted image would be.
 func (a *App) takePhotoAndUpload(cx *core.Scope, cs *composerState) {
-	target := a.composerTargetOf(cs)
+	target := a.accountTargetOf(a.composerTargetOf(cs))
 	if target.Room == "" {
 		return
 	}
@@ -199,7 +201,7 @@ func (a *App) takePhotoAndUpload(cx *core.Scope, cs *composerState) {
 			if name == "" {
 				name = "photo-" + time.Now().Format("20060102-150405") + ".jpg"
 			}
-			a.enqueuePastedFiles(target, []core.PastedFile{{Name: name, MIME: photo.MIME, Data: photo.Data}})
+			a.enqueueAccountUploads(target, pastedFiles([]core.PastedFile{{Name: name, MIME: photo.MIME, Data: photo.Data}}))
 		}
 	})
 }
@@ -207,7 +209,7 @@ func (a *App) takePhotoAndUpload(cx *core.Scope, cs *composerState) {
 // pickMediaAndUpload shows the system's photo picker and uploads the photos
 // and videos picked into the room cs writes to.
 func (a *App) pickMediaAndUpload(cx *core.Scope, cs *composerState) {
-	target := a.composerTargetOf(cs)
+	target := a.accountTargetOf(a.composerTargetOf(cs))
 	if target.Room == "" {
 		return
 	}
@@ -216,7 +218,7 @@ func (a *App) pickMediaAndUpload(cx *core.Scope, cs *composerState) {
 			a.showToast(locales.ComposerPhotoLibraryFailed(cx))
 			return
 		}
-		a.enqueueUploads(target, files)
+		a.enqueueAccountUploads(target, files)
 	})
 }
 
@@ -258,6 +260,10 @@ func (a *App) enqueueDroppedURIs(cx *core.Scope, target composerTarget, uris []s
 	if target.Room == "" || len(uris) == 0 {
 		return
 	}
+	a.enqueueUploads(target, a.droppedFiles(cx, uris))
+}
+
+func (a *App) droppedFiles(cx *core.Scope, uris []string) []core.File {
 	var files []core.File
 	var skipped int
 	for _, raw := range uris {
@@ -272,13 +278,10 @@ func (a *App) enqueueDroppedURIs(cx *core.Scope, target composerTarget, uris []s
 		f.MIME = inferFileMIME(f.Name, f.Path, f.MIME, nil)
 		files = append(files, f)
 	}
-	if len(files) == 0 {
-		if skipped > 0 {
-			a.showToast(locales.UploadDropFailed(cx))
-		}
-		return
+	if len(files) == 0 && skipped > 0 {
+		a.showToast(locales.UploadDropFailed(cx))
 	}
-	a.enqueueUploads(target, files)
+	return files
 }
 
 // enqueuePastedFiles writes clipboard file/image bytes to temporary files and
@@ -287,6 +290,10 @@ func (a *App) enqueuePastedFiles(target composerTarget, pasted []core.PastedFile
 	if target.Room == "" || len(pasted) == 0 {
 		return
 	}
+	a.enqueueUploads(target, pastedFiles(pasted))
+}
+
+func pastedFiles(pasted []core.PastedFile) []core.File {
 	var files []core.File
 	for idx, pf := range pasted {
 		if len(pf.Data) == 0 {
@@ -328,9 +335,7 @@ func (a *App) enqueuePastedFiles(target composerTarget, pasted []core.PastedFile
 			Temporary: true,
 		})
 	}
-	if len(files) > 0 {
-		a.enqueueUploads(target, files)
-	}
+	return files
 }
 
 func (a *App) handleComposerPaste(cx *core.Scope, cs *composerState, pe core.PasteEvent) {
@@ -347,29 +352,33 @@ func (a *App) handleComposerPaste(cx *core.Scope, cs *composerState, pe core.Pas
 }
 
 func (a *App) pasteClipboardMediaIfPresent(cx *core.Scope, cs *composerState) {
-	target := a.composerTargetOf(cs)
+	target := a.accountTargetOf(a.composerTargetOf(cs))
 	if target.Room == "" {
 		return
 	}
 	cx.ReadClipboardFiles(func(uris []string) {
 		if len(uris) > 0 {
-			a.enqueueDroppedURIs(cx, target, uris)
+			a.enqueueAccountUploads(target, a.droppedFiles(cx, uris))
 			return
 		}
 		cx.ReadClipboardImage(func(img core.ClipboardImage, ok bool, err error) {
 			if err != nil || !ok || len(img.PNG) == 0 {
 				return
 			}
-			a.enqueuePastedFiles(target, []core.PastedFile{{
+			a.enqueueAccountUploads(target, pastedFiles([]core.PastedFile{{
 				Name: "pasted-image.png",
 				MIME: "image/png",
 				Data: img.PNG,
-			}})
+			}}))
 		})
 	})
 }
 
 func (a *App) enqueueUploads(target composerTarget, files []core.File) {
+	a.enqueueAccountUploads(a.accountTargetOf(target), files)
+}
+
+func (a *App) enqueueAccountUploads(target accountTarget, files []core.File) {
 	for _, f := range files {
 		if f.Path == "" {
 			continue
@@ -387,6 +396,7 @@ func (a *App) enqueueUploads(target composerTarget, files []core.File) {
 		a.ulNextID++
 		upload := pendingUpload{
 			ID:        a.ulNextID,
+			AccountID: target.accountID,
 			RoomID:    target.Room,
 			Thread:    target.Thread,
 			Path:      f.Path,
@@ -406,7 +416,12 @@ func (a *App) enqueueUploads(target composerTarget, files []core.File) {
 }
 
 func (a *App) startUpload(uploadID int) {
-	if a.matrix == nil {
+	upload, ok := a.uploads.Get(uploadID)
+	if !ok {
+		return
+	}
+	svc := a.accountService(upload.AccountID)
+	if svc == nil {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -436,7 +451,6 @@ func (a *App) startUpload(uploadID int) {
 	}
 	// A type no decoder here reads gets no preview to try for.
 	needThumb := started.Thumb == nil && canDecodeImage(started.MIME) != core.MediaUnsupported
-	svc := a.matrix
 	go func() {
 		// Decode a lightweight preview thumbnail for image files right away.
 		if needThumb {
@@ -490,8 +504,8 @@ func (a *App) removeUpload(uploadID int) {
 	if u.Temporary && u.Path != "" {
 		_ = os.Remove(u.Path)
 	}
-	if target := u.target(); a.galleryMode(target) == gallerySelected && len(a.roomUploadIDs(target)) < 2 {
-		a.setGalleryMode(target, galleryOff)
+	if key := u.accountTarget(); a.galleryModes.Get(key) == gallerySelected && len(a.accountUploads(key)) < 2 {
+		a.galleryModes.Set(key, galleryOff)
 	}
 }
 
@@ -566,10 +580,14 @@ func (a *App) replaceUploadWithEditedImage(uploadID int, edited *image.RGBA) (st
 
 // targetUploads returns the uploads waiting in target's composer.
 func (a *App) targetUploads(target composerTarget) []pendingUpload {
+	return a.accountUploads(a.accountTargetOf(target))
+}
+
+func (a *App) accountUploads(target accountTarget) []pendingUpload {
 	if target.Room == "" {
 		return nil
 	}
-	return slices.DeleteFunc(a.uploads.Items(), func(u pendingUpload) bool { return u.target() != target })
+	return slices.DeleteFunc(a.uploads.Items(), func(u pendingUpload) bool { return u.accountTarget() != target })
 }
 
 func (a *App) roomUploadIDs(target composerTarget) []int {
@@ -607,7 +625,11 @@ func (a *App) readyUploads(target composerTarget) []*media.UploadedMedia {
 // Only consume the exact uploads sent. A user can add a file or edit an
 // image while a gallery is being prepared, even reusing the same upload ID.
 func (a *App) consumeUploads(target composerTarget, uploads []*media.UploadedMedia) {
-	for _, u := range a.targetUploads(target) {
+	a.consumeAccountUploads(a.accountTargetOf(target), uploads)
+}
+
+func (a *App) consumeAccountUploads(target accountTarget, uploads []*media.UploadedMedia) {
+	for _, u := range a.accountUploads(target) {
 		if u.Uploaded == nil || !slices.Contains(uploads, u.Uploaded) {
 			continue
 		}

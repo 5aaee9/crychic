@@ -20,6 +20,7 @@ import (
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -70,6 +71,7 @@ type downloadJob struct {
 type downloadItem struct {
 	AccountID     string
 	MXC           id.ContentURIString
+	FileKey       string
 	ExportKey     string
 	UploadID      int
 	Filename      string
@@ -99,7 +101,11 @@ func (d downloadItem) key() string {
 	if d.ExportKey != "" {
 		return d.ExportKey
 	}
-	return string(d.MXC)
+	key := d.FileKey
+	if key == "" {
+		key = media.FileKey(d.MXC, nil)
+	}
+	return d.AccountID + "\x00" + key
 }
 
 func (d downloadItem) progressPct() float32 {
@@ -128,11 +134,15 @@ func uploadTransferKey(uploadID int) string {
 }
 
 func (a *App) downloadForMXC(mxc id.ContentURIString) (downloadItem, bool) {
+	return a.downloadForFile(mxc, nil)
+}
+
+func (a *App) downloadForFile(mxc id.ContentURIString, file *event.EncryptedFileInfo) (downloadItem, bool) {
 	if mxc == "" {
 		return downloadItem{}, false
 	}
-	it, ok := a.downloads.Get(string(mxc))
-	return it, ok && it.MXC == mxc
+	item := downloadItem{AccountID: a.trackedAccountKey(), MXC: mxc, FileKey: media.FileKey(mxc, file)}
+	return a.downloads.Get(item.key())
 }
 
 func (a *App) activeDownloadSummary() (active int, pct float32, indeterminate bool) {
@@ -295,7 +305,7 @@ func (a *App) savedAttachment(m *state.Message) (downloadItem, bool) {
 	if m == nil || m.MediaMXC == "" {
 		return downloadItem{}, false
 	}
-	dl, ok := a.downloadForMXC(m.MediaMXC)
+	dl, ok := a.downloadForFile(m.MediaMXC, m.MediaFile)
 	return dl, ok && dl.Status == downloadDone && dl.Path != ""
 }
 
@@ -321,7 +331,7 @@ func (a *App) saveAttachmentAs(cx *core.Scope, m *state.Message) {
 	if m == nil || m.MediaMXC == "" || a.matrix == nil {
 		return
 	}
-	if dl, ok := a.downloadForMXC(m.MediaMXC); ok && dl.Status == downloadActive {
+	if dl, ok := a.downloadForFile(m.MediaMXC, m.MediaFile); ok && dl.Status == downloadActive {
 		return
 	}
 	name := media.SanitizeFilename(attachmentTitle(locales.For(cx), m))
@@ -331,6 +341,9 @@ func (a *App) saveAttachmentAs(cx *core.Scope, m *state.Message) {
 		})
 		return
 	}
+	mxc, encFile, expected := m.MediaMXC, m.MediaFile, m.MediaSize
+	item := a.makeAttachmentDownload(m, name)
+	manager := a.matrix.Media()
 	cx.ChooseSaveDestination(core.SaveOptions{Name: name, Start: a.downloadsDir()}, func(path string, err error) {
 		if err != nil {
 			a.showErrorToast(err, locales.DlFailedDetail(cx, formatMatrixError(locales.For(cx), err)))
@@ -339,17 +352,13 @@ func (a *App) saveAttachmentAs(cx *core.Scope, m *state.Message) {
 		if path == "" {
 			return
 		}
-		mxc, encFile, expected := m.MediaMXC, m.MediaFile, m.MediaSize
-		item := a.makeDownloadItem(m.RoomID, filepath.Base(path), m.MediaMime)
-		item.MXC = mxc
-		item.Total = expected
-		media := a.matrix.Media()
+		item.Filename = filepath.Base(path)
 		a.runDownloadJob(&downloadJob{
 			item: item,
 			save: func(ctx context.Context, _ string, progress func(int64, int64)) (string, error) {
-				return media.SaveAttachmentAs(ctx, mxc, encFile, path, expected, progress)
+				return manager.SaveAttachmentAs(ctx, mxc, encFile, path, expected, progress)
 			},
-			discard: func() { media.DiscardPartialDownload(mxc, encFile) },
+			discard: func() { manager.DiscardPartialDownload(mxc, encFile) },
 		})
 	})
 }
@@ -365,7 +374,7 @@ func (a *App) downloadAttachment(cx *core.Scope, m *state.Message, onExisting, o
 		return
 	}
 	mxc := m.MediaMXC
-	if dl, ok := a.downloadForMXC(mxc); ok {
+	if dl, ok := a.downloadForFile(mxc, m.MediaFile); ok {
 		if dl.Status == downloadActive {
 			return
 		}
@@ -376,15 +385,13 @@ func (a *App) downloadAttachment(cx *core.Scope, m *state.Message, onExisting, o
 				}
 				return
 			}
-			a.downloads.Delete(string(mxc))
+			a.downloads.Delete(dl.key())
 		}
 	}
 	name := attachmentTitle(locales.For(cx), m)
 	encFile := m.MediaFile
 	expected := m.MediaSize
-	item := a.makeDownloadItem(m.RoomID, name, m.MediaMime)
-	item.MXC = mxc
-	item.Total = expected
+	item := a.makeAttachmentDownload(m, name)
 	media := a.matrix.Media()
 	a.runDownloadJob(&downloadJob{
 		item: item,
@@ -435,7 +442,7 @@ func (a *App) attachmentMenuActions(msgAt func() *state.Message) (download, save
 		if m == nil {
 			return false
 		}
-		dl, ok := a.downloadForMXC(m.MediaMXC)
+		dl, ok := a.downloadForFile(m.MediaMXC, m.MediaFile)
 		return ok && dl.Status == downloadActive
 	}
 	saved := func() (downloadItem, bool) { return a.savedAttachment(msgAt()) }
@@ -503,6 +510,14 @@ func (a *App) attachmentMenuItems(cx *core.Scope, msgAt func() *state.Message) c
 			}
 		},
 	}
+}
+
+func (a *App) makeAttachmentDownload(m *state.Message, name string) downloadItem {
+	item := a.makeDownloadItem(m.RoomID, name, m.MediaMime)
+	item.MXC = m.MediaMXC
+	item.FileKey = media.FileKey(m.MediaMXC, m.MediaFile)
+	item.Total = m.MediaSize
+	return item
 }
 
 func (a *App) makeDownloadItem(roomID id.RoomID, name, mime string) downloadItem {

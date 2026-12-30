@@ -174,6 +174,10 @@ func (u *pendingUpload) target() composerTarget {
 	return composerTarget{Room: u.RoomID, Thread: u.Thread}
 }
 
+func (u *pendingUpload) accountTarget() accountTarget {
+	return accountTarget{accountID: u.AccountID, composerTarget: u.target()}
+}
+
 func (a *App) composerTargetOf(cs *composerState) composerTarget {
 	return composerTarget{Room: a.selectedRoom.Get(), Thread: cs.threadRoot()}
 }

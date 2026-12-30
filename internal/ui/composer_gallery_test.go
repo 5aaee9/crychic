@@ -70,7 +70,7 @@ func (r *composerRecorder) next(t *testing.T) composerSendCall {
 func addReadyFile(a *App, target composerTarget, name string) pendingUpload {
 	a.ulNextID++
 	media := &media.UploadedMedia{Content: &event.MessageEventContent{MsgType: event.MsgFile, Body: name, URL: id.ContentURIString("mxc://ex/" + name)}}
-	upload := pendingUpload{ID: a.ulNextID, RoomID: target.Room, Thread: target.Thread, Filename: name, Status: uploadDone, Uploaded: media}
+	upload := pendingUpload{ID: a.ulNextID, AccountID: a.activeAccountKey(), RoomID: target.Room, Thread: target.Thread, Filename: name, Status: uploadDone, Uploaded: media}
 	a.uploads.Set(upload)
 	return upload
 }

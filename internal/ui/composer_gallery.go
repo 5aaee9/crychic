@@ -21,8 +21,7 @@ const (
 	gallerySending
 )
 
-// accountTarget is a composer target of one account, keying its draft and
-// gallery choice.
+// accountTarget keys a composer's draft, uploads and gallery choice.
 type accountTarget struct {
 	accountID string
 	composerTarget
@@ -30,7 +29,7 @@ type accountTarget struct {
 
 // accountTargetOf is target in the active account.
 func (a *App) accountTargetOf(target composerTarget) accountTarget {
-	return accountTarget{accountID: a.activeAccountKey(), composerTarget: target}
+	return accountTarget{accountID: a.trackedAccountKey(), composerTarget: target}
 }
 
 func (a *App) galleryMode(target composerTarget) galleryMode {
@@ -66,7 +65,7 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 				return
 			}
 			a.galleryModes.Set(key, galleryOff)
-			a.consumeUploads(target, gallery.Items)
+			a.consumeAccountUploads(key, gallery.Items)
 			a.recordComposerSend(target.Room, gallery.Caption, len(gallery.Items), gallery.Formatted)
 			recordSentTextEmoji(svc, target.Room, gallery.Caption, gallery.Formatted)
 			if workspace != a.accountWorkspace || a.composerTargetOf(cs) != target {
