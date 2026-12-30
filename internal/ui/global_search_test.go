@@ -342,6 +342,51 @@ func TestGlobalSearchDirectRoomShowsRoomWithName(t *testing.T) {
 	app.Find("id:global-search-block-room:!dm:example.org >> text:Room with Bob")
 }
 
+func TestPaletteDirectoryFailureDropsOnlyPreviousQuery(t *testing.T) {
+	a, app, store := newRedesignedSearchTestApp(t)
+	query := core.NewSignal(a.rootCx, "alice")
+	plan := func() searchPlan { return paletteInput{mode: palettePublicRooms, text: query.Get()}.plan() }
+	directory := a.newDirectorySearch(a.rootCx, plan)
+	app.Settle()
+	selectable := func() []string {
+		page := directory.page.Get()
+		rows := plan().rows(paletteInput{
+			public: page.Rooms, publicNext: page.NextBatch != "",
+			directory: paletteStatus{loading: directory.loading.Get(), err: directory.errText.Get()},
+		})
+		var ids []string
+		for _, row := range rows {
+			if item := a.paletteItem(a.rootCx, row); !item.Disabled {
+				ids = append(ids, item.ID)
+			}
+		}
+		return ids
+	}
+
+	// Seed Alice's first page, then use a client-less service to fail both requests.
+	directory.page.Set(matrix.DirectoryPage{Rooms: []matrix.DirectoryRoom{{RoomID: "!alice:example.org"}}, NextBatch: "more"})
+	if got := selectable(); !slices.Equal(got, []string{"public:!alice:example.org", "more:public"}) {
+		t.Fatalf("first page selections = %v", got)
+	}
+	a.matrix = matrix.NewLocalService(store)
+	directory.more()
+	stepUntil(t, app, "directory pagination error", func() bool { return directory.errText.Get() != "" })
+	if got := selectable(); !slices.Equal(got, []string{"public:!alice:example.org"}) || directory.page.Get().NextBatch != "more" {
+		t.Fatalf("pagination error: selections = %v, cursor = %q", got, directory.page.Get().NextBatch)
+	}
+
+	query.Set("bob")
+	app.Advance(0)
+	if !directory.loading.Get() || directory.errText.Get() != "" {
+		t.Fatal("new query did not start")
+	}
+	app.Advance(globalSearchDebounce)
+	waitUntil(t, app, "new directory query error", func() bool { return directory.errText.Get() != "" })
+	if got := selectable(); len(got) != 0 || directory.page.Get().NextBatch != "" {
+		t.Fatalf("failed new query: selections = %v, cursor = %q", got, directory.page.Get().NextBatch)
+	}
+}
+
 func TestPaletteMessageMoreRowLoadingAndEmptyStates(t *testing.T) {
 	roomBlock := []paletteBlock{{kind: paletteBlockRoom, roomID: "!r:ex"}}
 	// While loading next page, keep Show more row (with loading status) and do

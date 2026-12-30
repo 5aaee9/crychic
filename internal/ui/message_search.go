@@ -74,15 +74,18 @@ func (a *App) newMessageSearch(cx *core.Scope, plan func() searchPlan, scope fun
 					wait = 0
 				}
 				m.loading.Set(true)
+				m.errText.Set("")
 				fetch.start(wait, func(ctx context.Context, post func(func())) {
 					page, err := search(ctx, p.text, sc.rooms, p.sender, ord, from)
 					post(func() {
 						m.loading.Set(false)
 						if err != nil {
+							if from == "" {
+								m.hits.Set(nil)
+							}
 							m.errText.Set(locales.ModalSearchFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
 							return
 						}
-						m.errText.Set("")
 						hits := page.Hits
 						if from != "" {
 							hits = append(append([]state.SearchHit(nil), m.hits.GetUntracked()...), hits...)

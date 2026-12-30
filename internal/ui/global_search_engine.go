@@ -306,6 +306,7 @@ func (a *App) newDirectorySearch(cx *core.Scope, plan func() searchPlan) directo
 			post(func() {
 				loading.Set(false)
 				if err != nil {
+					page.Set(previous)
 					errText.Set(locales.GlobalSearchPublicFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
 					return
 				}
@@ -365,6 +366,7 @@ func (a *App) palettePeopleSearch(cx *core.Scope, plan func() searchPlan) func()
 				post(func() {
 					loading.Set(false)
 					if err != nil {
+						users.Set(nil)
 						errText.Set(locales.GlobalSearchPeopleFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
 						return
 					}
