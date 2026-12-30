@@ -255,3 +255,58 @@ func TestSetCameraSwitchesActiveDevice(t *testing.T) {
 	k.ctl.StopVideo(state.CallStreamCamera)
 	waitFor(t, "camera release", func() bool { app.Settle(); return !app.CameraStreaming() && !k.ctl.State().CameraPending })
 }
+
+func TestSetCameraSurvivesTransientMenuScopeDisposal(t *testing.T) {
+	var (
+		rootScope *core.Scope
+		menuOpen  *core.Signal[bool]
+		onPick    func()
+	)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		rootScope = cx
+		menuOpen = core.NewSignal(cx, false)
+		return core.Show{
+			When: menuOpen.Get,
+			Then: func(*core.Scope) core.Node {
+				return core.View{
+					TestID:  "camera-menu-item",
+					Style:   core.Style{Height: core.Pt(40)},
+					OnPress: func(core.PressEvent) { onPick() },
+				}
+			},
+		}
+	})
+	app.SetCameraDevices(
+		camera.Device{ID: "front", Name: "Front", Default: true},
+		camera.Device{ID: "back", Name: "Back"},
+	)
+	ctx, cancel := context.WithCancel(t.Context())
+	c := NewController(zerolog.Nop())
+	k := &call{cx: rootScope, ctx: ctx, cancel: cancel, session: &calls.CallSession{MemberID: "a"}, ctl: c}
+	c.call = k
+	c.st.Phase = state.CallConnected
+	t.Cleanup(cancel)
+
+	failed := func() { t.Error("unexpected camera error") }
+	k.ctl.ToggleVideo(state.CallStreamCamera, VideoOptions{Device: "front", Height: 360, FPS: 30}, failed)
+	app.Settle()
+
+	onPick = func() {
+		k.ctl.SetCamera(VideoOptions{Device: "back", Height: 360, FPS: 30}, failed)
+		menuOpen.Set(false)
+	}
+	app.Post(func() { menuOpen.Set(true) })
+	app.Settle()
+	app.Press("id:camera-menu-item")
+	app.Settle()
+
+	if !app.CameraStreaming() {
+		t.Fatal("camera stopped when transient menu scope was disposed")
+	}
+	if opts, ok := app.CameraOptions(); !ok || opts.Device != "back" {
+		t.Fatalf("camera options after menu close = %+v, want back", opts)
+	}
+
+	k.ctl.StopVideo(state.CallStreamCamera)
+	waitFor(t, "camera release", func() bool { app.Settle(); return !app.CameraStreaming() && !k.ctl.State().CameraPending })
+}

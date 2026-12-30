@@ -186,57 +186,66 @@ func (k *call) startVideo(v, prev *videoCapture, failed func()) {
 		stop        func()
 		screenAudio *screenAudioPublisher
 	)
-	if kind == state.CallStreamScreen {
-		var audioCB func(screencapture.AudioFrame)
-		if options.Audio {
-			if pub, err := newScreenAudioPublisher(k, ctx); err != nil {
-				k.log().Warn().Err(err).Msg("Cannot open screen share audio encoder")
-			} else {
-				screenAudio = pub
-				audioCB = pub.onFrame
+	// Bind capture cleanup to k.cx (the call's root scope) rather than whichever
+	// transient UI owner (e.g. a camera menu popover or button) handled the click.
+	start := func() {
+		if kind == state.CallStreamScreen {
+			var audioCB func(screencapture.AudioFrame)
+			if options.Audio {
+				if pub, err := newScreenAudioPublisher(k, ctx); err != nil {
+					k.log().Warn().Err(err).Msg("Cannot open screen share audio encoder")
+				} else {
+					screenAudio = pub
+					audioCB = pub.onFrame
+				}
 			}
+			maxEdge := options.maxEdge()
+			restore = c.screenRestoreToken.Load()
+			var restoreToken string
+			if restore != nil {
+				restoreToken = *restore
+			}
+			stop = screencapture.PickStream(cx, screencapture.PickOptions{
+				MaxWidth: maxEdge, MaxHeight: maxEdge, FPS: options.FPS,
+				Cursor: true, ExcludeSelf: true, Audio: screenAudio != nil,
+				Persist: screencapture.PersistApplication, RestoreToken: restoreToken,
+				OnRestoreToken: func(tok string) { c.screenRestoreToken.Store(&tok) },
+			}, func(f screencapture.Frame) { v.offer(newBGRAFrame(f.Pixels, f.Width, f.Height, f.Stride)) }, audioCB, done)
+		} else {
+			stop = camera.Frames(cx, options.CameraOptions(), func(f camera.Frame) {
+				// FIXME: f.Mirrored is ignored because nsgo's Android, Linux, Windows, and
+				// Web backends set it from FacingFront even though raw capture buffers are
+				// un-mirrored (Apple reports AVCaptureConnection.isVideoMirrored). Re-check
+				// whether nsgo still does that before honoring f.Mirrored here.
+				switch f.Format {
+				case camera.FormatNV12:
+					if len(f.Planes) < 2 {
+						return
+					}
+					yPlane, uvPlane := f.PlaneBytes(0), f.PlaneBytes(1)
+					if yPlane == nil || uvPlane == nil {
+						return
+					}
+					nv := pixel.NV12{
+						Width:    f.Width,
+						Height:   f.Height,
+						Y:        yPlane,
+						UV:       uvPlane,
+						YStride:  f.Planes[0].Stride,
+						UVStride: f.Planes[1].Stride,
+					}.Orient(f.Rotation, false)
+					v.offer(newNV12Frame(nv))
+				case camera.FormatBGRA:
+					data, w, h, stride := pixel.Orient32(f.Data, f.Width, f.Height, f.Stride, f.Rotation, false)
+					v.offer(newBGRAFrame(data, w, h, stride))
+				}
+			}, done)
 		}
-		maxEdge := options.maxEdge()
-		restore = c.screenRestoreToken.Load()
-		var restoreToken string
-		if restore != nil {
-			restoreToken = *restore
-		}
-		stop = screencapture.PickStream(cx, screencapture.PickOptions{
-			MaxWidth: maxEdge, MaxHeight: maxEdge, FPS: options.FPS,
-			Cursor: true, ExcludeSelf: true, Audio: screenAudio != nil,
-			Persist: screencapture.PersistApplication, RestoreToken: restoreToken,
-			OnRestoreToken: func(tok string) { c.screenRestoreToken.Store(&tok) },
-		}, func(f screencapture.Frame) { v.offer(newBGRAFrame(f.Pixels, f.Width, f.Height, f.Stride)) }, audioCB, done)
+	}
+	if cx != nil {
+		cx.Run(start)
 	} else {
-		stop = camera.Frames(cx, options.CameraOptions(), func(f camera.Frame) {
-			// FIXME: f.Mirrored is ignored because nsgo's Android, Linux, Windows, and
-			// Web backends set it from FacingFront even though raw capture buffers are
-			// un-mirrored (Apple reports AVCaptureConnection.isVideoMirrored). Re-check
-			// whether nsgo still does that before honoring f.Mirrored here.
-			switch f.Format {
-			case camera.FormatNV12:
-				if len(f.Planes) < 2 {
-					return
-				}
-				yPlane, uvPlane := f.PlaneBytes(0), f.PlaneBytes(1)
-				if yPlane == nil || uvPlane == nil {
-					return
-				}
-				nv := pixel.NV12{
-					Width:    f.Width,
-					Height:   f.Height,
-					Y:        yPlane,
-					UV:       uvPlane,
-					YStride:  f.Planes[0].Stride,
-					UVStride: f.Planes[1].Stride,
-				}.Orient(f.Rotation, false)
-				v.offer(newNV12Frame(nv))
-			case camera.FormatBGRA:
-				data, w, h, stride := pixel.Orient32(f.Data, f.Width, f.Height, f.Stride, f.Rotation, false)
-				v.offer(newBGRAFrame(data, w, h, stride))
-			}
-		}, done)
+		start()
 	}
 	v.stopFn = stop
 	context.AfterFunc(ctx, func() { cx.Post(v.stopCapture) })
