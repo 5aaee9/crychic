@@ -6,13 +6,12 @@ package ui
 import (
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix/media"
 	"crychic/internal/state"
@@ -20,688 +19,45 @@ import (
 	"crychic/internal/translation"
 )
 
-type replySnippetPlacement uint8
-
-const (
-	snippetMessage replySnippetPlacement = iota
-	snippetComposer
-	snippetPinned
-)
-
-func (a *App) replySnippet(doc func() (textview.Document, []state.PreviewThumb), placement replySnippetPlacement) core.Node {
-	return a.richPreviewTextView(doc, 1, func() core.Style {
-		style := core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted}
-		if placement != snippetPinned {
-			style.FlexGrow = 1
-			style.MinWidth = core.Pt(0)
-		}
-		if placement == snippetMessage {
-			style.FontSize = a.chatTextPt(style.FontSize)
-		}
-		return style
-	}, uiPt(16))
-}
-
-func (a *App) messageReply(row *messageRowContent) core.Node {
+func (a *App) bindMessageBodyTranslation(cx *core.Scope, row *messageRowContent) {
 	msgAt := row.message
-	return core.Show{
-		When: func() bool {
-			m := msgAt()
-			return m != nil && m.ReplyTo != nil
-		},
-		Then: func(cx *core.Scope) core.Node {
-			if row.displayOnly {
-				ref := msgAt().ReplyTo
-				var sender core.Node
-				if ref.Sender != "" && (!ref.IsIgnored || a.chatIgnoredMessagesMode().ShowsSender()) {
-					sender = core.Text{
-						Content:  formatReplySenderName(locales.For(cx), ref),
-						MaxLines: 1,
-						Style:    core.Style{FontSize: a.chatTextPt(uiPt(12.5)), Color: theme.ColorText},
-					}
-				}
-				return core.View{
-					Style: core.Style{Direction: core.Row, Gap: uiPt(7), Margin: core.Edges{Left: uiPt(18), Bottom: uiPt(4)}},
-					Children: []core.Node{
-						core.Icon{SVG: lucide.Reply(), Style: core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted}},
-						sender,
-						a.messageReplySnippet(cx, msgAt),
-					},
-				}
-			}
-			replyMenuOpen := core.NewSignal(cx, false)
-			return core.View{
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Direction:     core.Row,
-						AlignItems:    core.AlignCenter,
-						Gap:           uiPt(7),
-						Margin:        core.Edges{Left: uiPt(18), Bottom: uiPt(4)},
-						PointerEvents: a.messageContentPointerEvents(),
-					}
-				},
-				Children: []core.Node{
-					// Curved reply spine stays anchored above the stationary avatar gutter.
-					core.View{
-						Style: core.Style{
-							Width:       core.Pt(uiPt(22)),
-							Height:      core.Pt(uiPt(10)),
-							Borders:     core.Edges{Left: uiPt(2), Top: uiPt(2)},
-							BorderColor: theme.ColorFillStrong,
-							CornerRadii: core.Corners{TopLeft: uiPt(7)},
-							Margin:      core.Edges{Top: uiPt(5)},
-							FlexShrink:  core.NoShrink,
-						},
-					},
-					core.View{
-						Style: core.Style{
-							FlexGrow: 1,
-							MinWidth: core.Pt(0),
-							Position: core.Relative,
-							Overflow: core.Hidden,
-						},
-						Children: []core.Node{
-							core.View{
-								Style: core.Style{
-									Direction:  core.Row,
-									AlignItems: core.AlignCenter,
-									Gap:        uiPt(7),
-									Animated:   row.swipeStyle,
-								},
-								Children: []core.Node{
-									// Individual interactive pill for the replied-to user
-									core.Show{
-										When: func() bool {
-											m := msgAt()
-											if m == nil || m.ReplyTo == nil || m.ReplyTo.Sender == "" {
-												return false
-											}
-											return !m.ReplyTo.IsIgnored || a.chatIgnoredMessagesMode().ShowsSender()
-										},
-										Then: func(cx *core.Scope) core.Node {
-											return a.adwUserPill(cx, adwUserPillOptions{
-												TextScale: a.chatTextScaleFactor,
-												UserID: func() id.UserID {
-													if m := msgAt(); m != nil && m.ReplyTo != nil {
-														return m.ReplyTo.Sender
-													}
-													return ""
-												},
-												RoomID: func() id.RoomID {
-													if m := msgAt(); m != nil {
-														return m.RoomID
-													}
-													return a.selectedRoom.Get()
-												},
-												FallbackName: func() string {
-													if m := msgAt(); m != nil && m.ReplyTo != nil {
-														return formatReplySenderName(locales.For(cx), m.ReplyTo)
-													}
-													return ""
-												},
-												FallbackAbbr: func() string {
-													if m := msgAt(); m != nil && m.ReplyTo != nil {
-														return m.ReplyTo.SenderAbbr
-													}
-													return ""
-												},
-												FallbackMXC: func() id.ContentURIString {
-													if m := msgAt(); m != nil && m.ReplyTo != nil {
-														return m.ReplyTo.SenderAvatarMXC
-													}
-													return ""
-												},
-												FallbackColor: func() int {
-													if m := msgAt(); m != nil && m.ReplyTo != nil {
-														return m.ReplyTo.ColorIndex
-													}
-													return 0
-												},
-												LabelFormat: func(name string) string { return locales.MsgRepliedUserLabel(cx, name) },
-												Opacity:     replyUserPillOpacity,
-											})
-										},
-									},
-									// Clickable replied-to snippet (left-click jumps to original message;
-									// right-click opens the replied-to message's context menu)
-									a.adwReplySnippetContextMenu(
-										cx,
-										core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
-										func(open bool, _ base.Reason) {
-											replyMenuOpen.Set(open)
-										},
-										core.View{
-											LabelFunc: func() string { return locales.ChatJumpToReplied(cx) },
-											Tooltip:   a.tooltipFunc(func() string { return locales.ChatJumpToMessage(cx) }),
-											OnMouseDown: func(e core.MouseButtonEvent) {
-												if a.backMouseButton(cx, e) {
-													return
-												}
-												if e.Button == core.MouseButtonMiddle {
-													a.noteInput()
-													if m := msgAt(); m != nil && m.ReplyTo != nil && !a.hasSelectedMessagesUntracked() && a.canComposeIn(m.RoomID) {
-														if target, _ := a.resolveReplyTargetMessage(m.RoomID, m.ReplyTo); target != nil && target.EventID != "" {
-															cs := a.composerForMessage(target)
-															if row.inThread {
-																cs = a.threadComposer
-															}
-															a.startReplyToMessage(cs, target)
-														}
-													}
-													return
-												}
-												if m := msgAt(); m != nil && m.EventID != "" {
-													a.handleMessageRowMouseDown(m.RoomID, m.EventID, e)
-												}
-											},
-											OnPress: func(core.PressEvent) {
-												if m := msgAt(); m != nil && m.ReplyTo != nil && m.ReplyTo.EventID != "" {
-													if m.ReplyTo.IsIgnored && !a.chatIgnoredMessagesMode().ShowsPlaceholder() {
-														a.showToast(locales.MsgIgnored(cx))
-														return
-													}
-													var from id.EventID
-													if !row.inThread {
-														from = m.EventID
-													}
-													a.jumpToMessageFromWithSource(m.RoomID, m.ReplyTo.EventID, from, jumpSourceReply)
-												}
-											},
-											StyleFunc: func() core.Style {
-												p := a.roles()
-												bg := core.Transparent
-												hoverBG := p.Hover
-												if replyMenuOpen.Get() {
-													bg = p.Active
-													hoverBG = p.Active
-												}
-												return core.Style{
-													Width:        core.Pct(100),
-													Direction:    core.Row,
-													AlignItems:   core.AlignCenter,
-													Padding:      edgesXY(uiPt(6), uiPt(2)),
-													CornerRadius: uiPt(6),
-													Background:   bg,
-													Cursor:       core.CursorPointer,
-													Hover:        &core.Style{Background: hoverBG},
-													Transition: core.Transition{
-														Duration:   motionPane,
-														Easing:     snappyCurve,
-														Properties: core.TransitionBackground,
-													},
-												}
-											},
-											Children: []core.Node{
-												a.messageReplySnippet(cx, msgAt),
-											},
-										},
-										func() (*state.Message, bool) {
-											if m := msgAt(); m != nil && m.ReplyTo != nil {
-												return a.resolveReplyTargetMessage(m.RoomID, m.ReplyTo)
-											}
-											return nil, false
-										},
-										func() id.EventID {
-											if row.inThread {
-												return ""
-											}
-											if m := msgAt(); m != nil {
-												return m.EventID
-											}
-											return ""
-										},
-									),
-								},
-							},
-							row.fade(),
-						},
-					},
-				},
-			}
-		},
+	row.translation = a.bindRowTranslation(cx, msgAt)
+	row.replacement = func() (messageTranslation, bool) {
+		if a.translationPrefs == nil || !a.translationPrefs.Get().Enabled || a.translationDisplayMode() != config.TranslationDisplayReplace {
+			return messageTranslation{}, false
+		}
+		m := msgAt()
+		if m == nil || m.IsIgnored || m.IsRedacted || m.DecryptionError != "" || m.IsPending || !showMessageBodyText(m) {
+			return messageTranslation{}, false
+		}
+		cur := row.translation()
+		if cur.Loading || cur.Err != nil || cur.Text == "" || !translationMatches(cur, m, a.translationLanguages(cx, m)) {
+			return messageTranslation{}, false
+		}
+		return cur, true
 	}
 }
 
-func (a *App) messageReplySnippet(cx *core.Scope, msgAt func() *state.Message) core.Node {
-	return a.replySnippet(
-		func() (textview.Document, []state.PreviewThumb) {
-			m := msgAt()
-			if m == nil || m.ReplyTo == nil {
-				return textview.Document{}, nil
-			}
-			p := a.roles()
-			return a.replyPreviewDoc(locales.For(cx), m.RoomID, m.ReplyTo, p.View, p.TextMuted)
-		},
-		snippetMessage,
-	)
+func (row *messageRowContent) activeReplacement() (messageTranslation, bool) {
+	if row.replacement != nil {
+		if cur, ok := row.replacement(); ok && !cur.Hidden {
+			return cur, true
+		}
+	}
+	return messageTranslation{}, false
 }
 
-type messageMeta struct {
-	sending, updating, edited bool
-	sharedKey, trust          bool
-	translated, showing       bool
-	inBody, trailing          bool
-}
-
-func (a *App) projectMessageMeta(cx *core.Scope, row *messageRowContent) func() messageMeta {
-	return core.NewMemo(cx, func() messageMeta {
-		m := row.message()
-		if m == nil {
-			return messageMeta{}
-		}
-		meta := messageMeta{
-			sending:   m.IsPending && m.SendError == "" && !m.IsRedacted,
-			edited:    m.IsEdited && !m.IsRedacted,
-			sharedKey: m.KeySharedBy != "" && !m.IsRedacted,
-			trust:     m.SenderTrustWarning != state.NoTrustWarning && !m.IsRedacted,
-			inBody:    row.pool.compact || emoteReplacesHeader(m),
-		}
-		if !row.displayOnly {
-			meta.updating = a.messageOpRunning(pinOp(m.EventID)) || a.messageOpRunning(editOp(m.EventID))
-			if cur, ok := row.replacement(); ok {
-				meta.showing = !cur.Hidden
-				meta.translated = meta.showing || a.isRoomTranslationActive(m.RoomID)
-			}
-		}
-		meta.trailing = len(m.Receipts) > 0 ||
-			row.pool.compact && (meta.sending || meta.updating || meta.edited) ||
-			meta.inBody && (meta.sharedKey || meta.trust || meta.translated)
-		return meta
-	}).Get
-}
-
-func (a *App) messageBadges(cx *core.Scope, row *messageRowContent, inBody bool) core.Node {
-	msgAt, meta := row.message, row.meta
-	translatedBadge := func(*core.Scope) core.Node {
-		return core.View{
-			Role: core.RoleButton,
-			LabelFunc: func() string {
-				if meta().showing {
-					return locales.TranslationShowOriginal(cx)
-				}
-				return locales.TranslationShowTranslation(cx)
-			},
-			Tooltip: a.tooltipFunc(func() string {
-				if meta().showing {
-					return locales.TranslationShowOriginal(cx)
-				}
-				return locales.TranslationShowTranslation(cx)
-			}),
-			OnPress: func(core.PressEvent) {
-				if meta().showing {
-					a.hideMessageTranslation(msgAt())
-				} else {
-					a.showMessageTranslation(msgAt())
-				}
-			},
-			Style: core.Style{
-				AlignSelf:  core.AlignCenter,
-				FlexShrink: core.NoShrink,
-				Cursor:     core.CursorPointer,
-				Hover:      &core.Style{Opacity: core.Alpha(0.82)},
-			},
-			Children: []core.Node{
-				core.Icon{
-					SVG: lucide.Languages(),
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						c := p.TextFaint
-						if meta().showing {
-							c = p.TextSecondary
-						}
-						return core.Style{FontSize: a.chatTextPt(uiPt(12)), Color: c}
-					},
-				},
-			},
-		}
+func (row *messageRowContent) usesRichBody(m *state.Message) bool {
+	if cur, ok := row.activeReplacement(); ok {
+		return isEmoteMessage(m) || cur.Format == translation.TextHTML || plainTextHasLink(cur.Text)
 	}
-	updatingBadge := func(*core.Scope) core.Node {
-		return nsui.Spinner{Size: uiPt(11), LineWidth: uiPt(1.5), Tint: func() core.Color { return a.roles().TextSubtle }}
-	}
-
-	sendingBadge := func(showLabel bool) core.Node {
-		children := []core.Node{
-			nsui.Spinner{
-				Size:      uiPt(11),
-				LineWidth: uiPt(1.5),
-				Tint:      func() core.Color { return a.roles().TextSubtle },
-			},
-		}
-		if showLabel {
-			children = append(children, core.Text{
-				ContentFunc: func() string { return locales.MsgSending(cx) },
-				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						// The label's baseline, not the spinner's bottom, lines the badge up with the header timestamp.
-						AlignSelf:  core.AlignBaseline,
-						FontSize:   a.chatTextPt(uiPt(11.5)),
-						Color:      a.roles().TextSubtle,
-						FlexShrink: core.NoShrink,
-					}
-				},
-			})
-		}
-		return core.View{
-			LabelFunc: func() string { return locales.MsgSending(cx) },
-			Tooltip:   a.tooltipFunc(func() string { return locales.MsgSendingEllipsis(cx) }),
-			Style: core.Style{
-				Direction:  core.Row,
-				AlignItems: core.AlignCenter,
-				Gap:        uiPt(4),
-				FlexShrink: core.NoShrink,
-			},
-			Children: children,
-		}
-	}
-	editedTooltip := func() string {
-		if m := msgAt(); m != nil && !m.EditedAt.IsZero() {
-			return locales.MsgEditedAt(cx, locales.TimeShort(cx, m.EditedAt.Local()))
-		}
-		return locales.MsgEdited(cx)
-	}
-
-	editedBadge := func() core.Node {
-		children := []core.Node{
-			core.Icon{
-				SVG: lucide.Pencil(),
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   a.chatTextPt(uiPt(11)),
-						Color:      a.roles().TextSubtle,
-						FlexShrink: core.NoShrink,
-					}
-				},
-			},
-			core.Show{
-				When: func() bool {
-					m := msgAt()
-					return m != nil && !m.EditedAt.IsZero()
-				},
-				Then: func(*core.Scope) core.Node {
-					return core.Text{
-						ContentFunc: func() string {
-							if m := msgAt(); m != nil && !m.EditedAt.IsZero() {
-								return locales.TimeShort(cx, m.EditedAt.Local())
-							}
-							return ""
-						},
-						MaxLines: 1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								// The time's baseline, not the icon's bottom, lines the badge up with the header timestamp.
-								AlignSelf:  core.AlignBaseline,
-								FontSize:   a.chatTextPt(uiPt(11.5)),
-								Color:      a.roles().TextSubtle,
-								FlexShrink: core.NoShrink,
-							}
-						},
-					}
-				},
-			},
-		}
-		return core.View{
-			LabelFunc: func() string { return locales.MsgEdited(cx) },
-			Tooltip:   a.tooltipFunc(editedTooltip),
-			Style: core.Style{
-				Direction:  core.Row,
-				AlignItems: core.AlignCenter,
-				Gap:        uiPt(3),
-				FlexShrink: core.NoShrink,
-			},
-			Children: children,
-		}
-	}
-
-	trustBadge := func(svg *core.SVG, label func() string, user func(*state.Message) id.UserID) core.Node {
-		return core.View{
-			LabelFunc: label,
-			Tooltip:   a.tooltipFunc(label),
-			Role:      core.RoleButton,
-			OnPress: func(core.PressEvent) {
-				if m := msgAt(); m != nil && user(m) != "" {
-					a.openUserDetails(cx, user(m), m.RoomID)
-				}
-			},
-			Style: core.Style{
-				AlignSelf:  core.AlignCenter,
-				FlexShrink: core.NoShrink,
-				Hover:      &core.Style{Opacity: core.Alpha(0.82)},
-			},
-			Children: []core.Node{
-				core.Icon{
-					SVG: svg,
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: a.chatTextPt(uiPt(12)), Color: a.roles().TextSubtle}
-					},
-				},
-			},
-		}
-	}
-	senderTrustBadge := func() core.Node {
-		sender := func(m *state.Message) id.UserID { return m.Sender }
-		return core.Show{
-			When: func() bool {
-				m := msgAt()
-				return m != nil && m.SenderTrustWarning == state.UnconfirmedAuthenticity
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return trustBadge(lucide.Lock(), func() string { return locales.MsgUnconfirmedAuthenticity(cx) }, sender)
-			},
-			Else: func(cx *core.Scope) core.Node {
-				return trustBadge(lucide.ShieldAlert(), func() string { return locales.MsgSenderDeviceInsecure(cx) }, sender)
-			},
-		}
-	}
-	sharedKeyBadge := func(cx *core.Scope) core.Node {
-		return trustBadge(lucide.Lock(), func() string {
-			if m := msgAt(); m != nil {
-				displayName := readMembers(a, func(st *state.Store) string {
-					for _, member := range st.Members[m.RoomID] {
-						if member.UserID == m.KeySharedBy && member.DisplayName != "" {
-							return member.DisplayName
-						}
-					}
-					return ""
-				})
-				name := string(m.KeySharedBy)
-				if displayName != "" {
-					name = locales.UserNameWithID(cx, state.NameBesideUserID(displayName, m.KeySharedBy), name)
-				}
-				return locales.MsgKeysSharedBy(cx, name)
-			}
-			return ""
-		}, func(m *state.Message) id.UserID { return m.KeySharedBy })
-	}
-	trust := core.Group{
-		core.Show{When: func() bool { return meta().inBody == inBody && meta().sharedKey }, Then: sharedKeyBadge},
-		core.Show{When: func() bool { return meta().inBody == inBody && meta().trust }, Then: func(*core.Scope) core.Node { return senderTrustBadge() }},
-	}
-	stateBadges := core.Group{
-		core.Show{When: func() bool { return meta().sending }, Then: func(*core.Scope) core.Node { return sendingBadge(!inBody) }},
-		core.Show{When: func() bool { return meta().updating }, Then: updatingBadge},
-		core.Show{When: func() bool { return meta().edited }, Then: func(*core.Scope) core.Node { return editedBadge() }},
-	}
-	translationBadge := core.Show{When: func() bool { return meta().inBody == inBody && meta().translated }, Then: translatedBadge}
-	if !inBody {
-		return core.Group{trust, stateBadges, translationBadge}
-	}
-	if !row.pool.compact {
-		return core.Group{trust, translationBadge}
-	}
-	return core.Group{stateBadges, trust, translationBadge}
-}
-
-func (a *App) messageFailureBar(msgAt func() *state.Message) core.Node {
-	retrySendAction := func() { a.retryFailedMessage(msgAt()) }
-	cancelSendAction := func() { a.cancelSending(msgAt()) }
-	rerequestKeyAction := func() { a.rerequestMessageKey(msgAt()) }
-	actionChip := func(testID string, icon func() *core.SVG, label func() string, destructive bool, busy func() bool, onPress func()) core.Node {
-		glyph := core.Icon{
-			SVG: icon(),
-			StyleFunc: func() core.Style {
-				p := a.roles()
-				c := p.Text
-				if destructive {
-					c = p.Danger
-				}
-				return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), Color: c, FlexShrink: core.NoShrink}
-			},
-		}
-		var lead core.Node = glyph
-		if busy != nil {
-			lead = core.Show{
-				When: busy,
-				Then: func(*core.Scope) core.Node {
-					return nsui.Spinner{Size: uiPt(11.5), LineWidth: uiPt(1.5), Tint: func() core.Color { return a.roles().Text }}
-				},
-				Else: func(*core.Scope) core.Node { return glyph },
-			}
-		}
-		return core.View{
-			TestID:    testID,
-			LabelFunc: label,
-			Role:      core.RoleButton,
-			OnPress:   func(core.PressEvent) { onPress() },
-			Style: core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(4),
-				Padding:      edgesXY(uiPt(8), uiPt(3)),
-				CornerRadius: uiPt(6),
-				Background:   theme.ColorFill,
-				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: theme.ColorFillStrong},
-			},
-			Children: []core.Node{
-				lead,
-				core.Text{
-					ContentFunc: label,
-					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						p := a.roles()
-						c := p.Text
-						if destructive {
-							c = p.Danger
-						}
-						return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), FontWeight: core.FontWeightMedium, Color: c}
-					},
-				},
-			},
-		}
-	}
-	return core.Show{
-		When: func() bool {
-			m := msgAt()
-			return m != nil && !m.IsRedacted && (m.SendError != "" || m.DecryptionError != "" && (canRerequestKey(m) || !a.isGuestAccount()))
-		},
-		Then: func(cx *core.Scope) core.Node {
-			unverifiedDevice := func() bool {
-				return readAccount(a, func(st *state.Store) bool {
-					return accountEncryptionTrust(st.Account) != accountTrustOK
-				})
-			}
-			failedSend := func() bool {
-				m := msgAt()
-				return m != nil && m.SendError != ""
-			}
-			return core.View{
-				StyleFunc: func() core.Style {
-					style := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Margin: core.Edges{Top: uiPt(4)}, Gap: uiPt(8)}
-					if !failedSend() {
-						style.Wrap = core.Wrap
-						style.Gap = uiPt(6)
-					}
-					return style
-				},
-				Children: []core.Node{core.Show{
-					When: failedSend,
-					Then: func(errCx *core.Scope) core.Node {
-						return core.Group{
-							core.View{
-								Tooltip: a.tooltipFunc(func() string {
-									if m := msgAt(); m != nil && m.SendAborted {
-										return locales.MsgSendAbortedHint(errCx)
-									} else if m != nil && m.SendError != "" {
-										return m.SendError
-									}
-									return locales.MsgFailedToSend(errCx)
-								}),
-								Style: core.Style{
-									Direction:  core.Row,
-									AlignItems: core.AlignCenter,
-									Gap:        uiPt(5),
-									FlexShrink: core.Shrink(1),
-									MinWidth:   core.Pt(0),
-								},
-								Children: []core.Node{
-									core.Icon{
-										SVG: lucide.CircleAlert(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: a.chatTextPt(uiPt(13)), Color: a.roles().Danger, FlexShrink: core.NoShrink}
-										},
-									},
-									core.Text{
-										ContentFunc: func() string {
-											if m := msgAt(); m != nil && m.SendAborted {
-												return locales.MsgSendAborted(errCx)
-											}
-											return locales.MsgFailedToSend(errCx)
-										},
-										MaxLines: 1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   a.chatTextPt(uiPt(12)),
-												FontWeight: core.FontWeightMedium,
-												Color:      a.roles().Danger,
-											}
-										},
-									},
-								},
-							},
-							actionChip("", lucide.RotateCw, func() string { return locales.MsgRetry(errCx) }, false, func() bool {
-								m := msgAt()
-								return m != nil && a.messageOpRunning(resendOp(m.EventID))
-							}, retrySendAction),
-							actionChip("", lucide.X, func() string { return locales.CommonCancel(errCx) }, true, nil, cancelSendAction),
-						}
-					},
-					Else: func(decCx *core.Scope) core.Node {
-						return core.Group{
-							core.Show{
-								When: func() bool { return canRerequestKey(msgAt()) },
-								Then: func(decCx *core.Scope) core.Node {
-									return actionChip("message-rerequest-key", lucide.RotateCw, func() string { return locales.MsgRerequestKey(decCx) }, false, func() bool {
-										m := msgAt()
-										return m != nil && a.messageOpRunning(rerequestKeyOp(m.EventID))
-									}, rerequestKeyAction)
-								},
-							},
-							core.Show{
-								When: func() bool { return !a.isGuestAccount() },
-								Then: func(decCx *core.Scope) core.Node {
-									return core.Show{
-										When: unverifiedDevice,
-										Then: func(decCx *core.Scope) core.Node {
-											return actionChip("message-decrypt-verify", lucide.Shield, func() string { return locales.VerifyThisDeviceTitle(decCx) }, false, nil, func() {
-												a.settingsReveal.Set(locales.SettingsSecurityMatrixEncryption(decCx))
-												a.openSettingsTab("privacy")
-											})
-										},
-										Else: func(decCx *core.Scope) core.Node {
-											return actionChip("message-decrypt-recovery", lucide.KeyRound, func() string { return locales.MsgDecryptKeyRecovery(decCx) }, false, nil, func() {
-												a.settingsReveal.Set(locales.SettingsSecurityGroupRecovery(decCx))
-												a.openSettingsTab("privacy")
-											})
-										},
-									}
-								},
-							},
-						}
-					},
-				}},
-			}
-		},
+	switch row.pool.kind {
+	case chatRowPoolPlainText:
+		return false
+	case chatRowPoolRichText:
+		return true
+	default:
+		return m != nil && !m.IsIgnored && usesRichMessageBody(m)
 	}
 }
 
@@ -1073,6 +429,22 @@ func (a *App) messageText(cx *core.Scope, row *messageRowContent, metaMode func(
 			}
 		},
 	}
+}
+
+func (a *App) messageLinkPreview(cx *core.Scope, row *messageRowContent) (core.Node, func() bool) {
+	msgAt := row.message
+	if !row.displayOnly {
+		return a.linkPreviewCard(cx, msgAt)
+	}
+	previewAt := func() *state.LinkPreview { return linkPreviewOf(msgAt()) }
+	visible := func() bool { return previewAt() != nil && !hidesLinkPreview(msgAt()) }
+	if !visible() {
+		return nil, visible
+	}
+	return core.View{
+		Style:    core.Style{Direction: core.Row, Gap: uiPt(10), Padding: edgesXY(uiPt(8), a.chatTextPt(uiPt(7))), Background: theme.ColorCard, CornerRadius: uiPt(10)},
+		Children: a.linkPreviewSummary(previewAt, func() bool { return a.mediaShown(msgAt()) }, a.chatTextPt),
+	}, visible
 }
 
 func (a *App) messageLocation(cx *core.Scope, row *messageRowContent, mediaWidth func() core.Points) core.Node {
