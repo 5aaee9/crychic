@@ -639,7 +639,7 @@ func (a *App) openBannerViewer(cx *core.Scope, mxc id.ContentURIString, caption 
 	if mxc == "" {
 		return
 	}
-	a.profileLightbox.openFrom(cx, &lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true}, nil, 0, 0)
+	a.profileLightbox.openFrom(cx, &lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true}, lightboxOrigin{})
 }
 
 // openAvatarViewer shows an avatar full size in the image viewer, growing
@@ -648,7 +648,7 @@ func (a *App) openAvatarViewer(cx *core.Scope, mxc id.ContentURIString, caption 
 	if mxc == "" {
 		return
 	}
-	a.profileLightbox.openFrom(cx, &lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true, Thumb: avatarMediaRef(mxc)}, ref, inset, radius)
+	a.profileLightbox.openFrom(cx, &lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true, Thumb: avatarMediaRef(mxc)}, lightboxOrigin{ref: ref, inset: inset, radius: radius, fit: core.Cover})
 }
 
 // profileScroll is the scroll state a profile card follows.

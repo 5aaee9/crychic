@@ -29,6 +29,7 @@ type lightboxOrigin struct {
 	// inset is how far the picture sits inside ref's frame, as a ring
 	// around an avatar does, and radius its corner radius there.
 	inset, radius core.Points
+	fit           core.ResizeMode
 	// target is what the viewer opened, so a picture the viewer moved on
 	// to does not fly back into this thumbnail.
 	target *lightboxTarget
@@ -50,19 +51,17 @@ func (o *lightboxOrigin) frame() (core.Bounds, bool) {
 	return b, true
 }
 
-// openFrom opens t in the image viewer, growing its picture out of
-// the thumbnail ref frames, which shows it inset from its edges with corner
-// radius radius. Without a thumbnail to grow from, the viewer opens as usual.
-func (viewer *lightboxSession) openFrom(cx *core.Scope, t *lightboxTarget, ref *core.Ref, inset, radius core.Points) {
+// openFrom samples the source frame again at dismissal in case it moved.
+func (viewer *lightboxSession) openFrom(cx *core.Scope, t *lightboxTarget, origin lightboxOrigin) {
 	if t == nil || viewer == nil {
 		return
 	}
 	if viewer.GetUntracked() == nil {
 		var next *lightboxOrigin
-		if ref != nil && !t.IsVideo && !core.Untracked(cx, cx.Env().ReduceMotion) {
-			o := &lightboxOrigin{ref: ref, inset: inset, radius: radius, target: t}
-			if _, ok := o.frame(); ok {
-				next = o
+		if origin.ref != nil && !t.IsVideo && !core.Untracked(cx, cx.Env().ReduceMotion) {
+			if _, ok := origin.frame(); ok {
+				origin.target = t
+				next = &origin
 			}
 		}
 		viewer.origin.Set(next)
@@ -89,10 +88,9 @@ type lightboxZoom struct {
 	pad       func() core.Points
 	canShrink func() bool
 
-	layer  core.Ref
-	flight *core.Signal[*lightboxFlight]
-	// hidden hides the stage's picture while the stand-in shows it.
-	hidden  *core.Signal[bool]
+	layer   core.Ref
+	flight  *core.Signal[*lightboxFlight]
+	waiting bool
 	started *lightboxOrigin
 }
 
@@ -103,9 +101,12 @@ type lightboxZoom struct {
 func (viewer *lightboxSession) newLightboxZoom(cx *core.Scope, stage *core.Ref, pixels func() (*image.RGBA, uint64), pad func() core.Points, canShrink func() bool) *lightboxZoom {
 	z := &lightboxZoom{
 		popupZoom: popupZoom{progress: core.NewAnimatedValue(cx, 0), closing: core.NewSignal(cx, false)},
-		viewer:    viewer, stage: stage, pixels: pixels, pad: pad, canShrink: canShrink,
-		flight: core.NewSignal[*lightboxFlight](cx, nil),
-		hidden: core.NewSignal(cx, false),
+		viewer:    viewer,
+		stage:     stage,
+		pixels:    pixels,
+		pad:       pad,
+		canShrink: canShrink,
+		flight:    core.NewSignal[*lightboxFlight](cx, nil),
 	}
 	cx.Effect(func() {
 		o := viewer.origin.Get()
@@ -127,7 +128,7 @@ func (viewer *lightboxSession) newLightboxZoom(cx *core.Scope, stage *core.Ref, 
 			z.started = o
 			z.progress.Set(0)
 			z.flight.Set(nil)
-			z.hidden.Set(true)
+			z.waiting = true
 			// The stage is laid out a frame after the viewer mounts, and the
 			// picture may take a few more to decode.
 			var try func(left int)
@@ -197,7 +198,7 @@ func (z *lightboxZoom) animate(cx *core.Scope, out bool, done func()) {
 
 func (z *lightboxZoom) enter(cx *core.Scope, f *lightboxFlight) {
 	z.flight.Set(f)
-	z.hidden.Set(f != nil)
+	z.waiting = false
 	z.animate(cx, false, z.land)
 }
 
@@ -216,7 +217,11 @@ func (z *lightboxZoom) plan(o *lightboxOrigin, stage core.Bounds, out bool) (*li
 	if px == nil || px.Bounds().Dx() <= 0 || px.Bounds().Dy() <= 0 {
 		return nil, false
 	}
-	img := containBounds(px.Bounds().Dx(), px.Bounds().Dy(), insetBounds(stage, z.pad()))
+	size := px.Bounds().Size()
+	if o.fit == core.Contain {
+		thumb = containBounds(size.X, size.Y, thumb)
+	}
+	img := containBounds(size.X, size.Y, insetBounds(stage, z.pad()))
 	if img.Size.Width <= 0 || img.Size.Height <= 0 {
 		return nil, false
 	}
@@ -229,22 +234,51 @@ func (z *lightboxZoom) plan(o *lightboxOrigin, stage core.Bounds, out bool) (*li
 	}, true
 }
 
+// Wait until the preview is within 4% of its destination so the stage
+// picture doesn't show through while the thumbnail is still travelling.
+const (
+	originalRevealStart = 0.96
+	previewFadeStart    = 0.98
+)
+
+// If the original arrived in flight, reveal it under the preview before
+// fading the preview away. Keep the original flight geometry throughout.
+func (z *lightboxZoom) replacingPreview(f *lightboxFlight) bool {
+	if f.out {
+		return false
+	}
+	pixels, _ := z.pixels()
+	return pixels != nil && pixels != f.src.Pixels
+}
+
+func (z *lightboxZoom) stageOpacity() (core.Opacity, core.AnimatedNode) {
+	f := z.flight.Get()
+	if f == nil {
+		return core.Alpha(1), nil
+	}
+	if !z.replacingPreview(f) {
+		return core.Alpha(0), nil
+	}
+	return core.Alpha(1), core.Interpolate(z.progress, core.Interpolation{
+		Input: []float64{0, originalRevealStart, previewFadeStart, 1}, Output: []float64{0, 0, 1, 1},
+	})
+}
+
 // land shows the stage's own picture again.
 func (z *lightboxZoom) land() {
 	z.flight.Set(nil)
-	z.hidden.Set(false)
+	z.waiting = false
 }
 
 // The modal owns the exit, even if the thumbnail is no longer available.
 func (z *lightboxZoom) shrink(cx *core.Scope) {
 	o := z.viewer.origin.GetUntracked()
-	if o == nil || z.closing.GetUntracked() || core.Untracked(cx, cx.Env().ReduceMotion) {
+	if o == nil || z.waiting || z.closing.GetUntracked() || core.Untracked(cx, cx.Env().ReduceMotion) {
 		return
 	}
 	if z.flight.GetUntracked() == nil && z.canShrink() && o.target == z.viewer.GetUntracked() {
 		if stage, ok := z.stage.Bounds(); ok {
 			if f, ok := z.plan(o, stage, true); ok {
-				z.hidden.Set(true)
 				z.flight.Set(f)
 			}
 		}
@@ -317,6 +351,9 @@ func (z *lightboxZoom) flightView(cx *core.Scope, f *lightboxFlight) core.Node {
 				TranslateY: moveY,
 				ScaleX:     outerX,
 				ScaleY:     outerY,
+			}
+			if z.replacingPreview(f) {
+				st.Animated.Opacity = core.Interpolate(t, core.Interpolation{Input: []float64{0, previewFadeStart, 1}, Output: []float64{1, 1, 0}})
 			}
 			if moving.Get() {
 				out := z.closing.Get()

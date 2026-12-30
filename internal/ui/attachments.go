@@ -356,7 +356,7 @@ func (a *App) attachmentPictureTile(cx *core.Scope, itemAt func() attachment, ti
 				if a.rightPopup != nil && a.rightPopup.GetUntracked() != "" {
 					a.closeMobilePopupInstant(func() { a.rightPopup.Set("") })
 				}
-				a.lightbox.openFrom(cx, target, &tileRef, 0, uiPt(attachmentTileRadius))
+				a.lightbox.openFrom(cx, target, lightboxOrigin{ref: &tileRef, radius: uiPt(attachmentTileRadius), fit: core.Cover})
 			}
 			tile := a.attachmentPicture(cx, msgAt, picture, openLightbox, nil, true)
 			tile.Ref = &tileRef
@@ -498,23 +498,30 @@ func (a *App) timelinePicture(cx *core.Scope, msgAt func() *state.Message, media
 		return h >= uiPt(core.Points(mediaSizeBadgeMinHeight))
 	}
 
+	borderWidth := func() core.Points {
+		if m := msgAt(); m != nil && m.IsSticker && shown() {
+			return 0
+		}
+		return 1
+	}
 	var mediaRef core.Ref
 	view := a.attachmentPicture(cx, msgAt, picture, func() {
 		if m := msgAt(); m != nil {
-			a.lightbox.openFrom(cx, lightboxTargetFromMessage(m), &mediaRef, 0, uiPt(inlineMediaRadius))
+			inset := borderWidth()
+			a.lightbox.openFrom(cx, lightboxTargetFromMessage(m), lightboxOrigin{
+				ref: &mediaRef, inset: inset, radius: uiPt(inlineMediaRadius) - inset, fit: core.Contain,
+			})
 		}
 	}, nil, false)
 	view.TestID = "message-media"
 	view.Ref = &mediaRef
 	view.StyleFunc = func() core.Style {
 		p := a.roles()
-		m := msgAt()
 		w, h := boxSize()
 		bg := p.Card
-		bw := core.Points(1)
-		if m != nil && m.IsSticker && shown() {
+		bw := borderWidth()
+		if bw == 0 {
 			bg = core.Transparent
-			bw = 0
 		}
 		return core.Style{
 			AlignSelf:      core.AlignStart,

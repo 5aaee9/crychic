@@ -225,7 +225,7 @@ func (v *lightboxViewport) layout(cx *core.Scope, size func() core.Size, source 
 	return display
 }
 
-func (v *lightboxViewport) view(stageBox func() core.Size, display *core.Memo[imageDisplay], hidden func() bool, children ...core.Node) core.Node {
+func (v *lightboxViewport) view(stageBox func() core.Size, display *core.Memo[imageDisplay], stageOpacity func() (core.Opacity, core.AnimatedNode), children ...core.Node) core.Node {
 	return core.View{
 		Ref:     &v.stage,
 		OnPress: v.onPress,
@@ -250,10 +250,7 @@ func (v *lightboxViewport) view(stageBox func() core.Size, display *core.Memo[im
 				if display.Get().frame.Size.Width > 0 {
 					pad = core.All(0)
 				}
-				opacity := core.Alpha(1)
-				if hidden() {
-					opacity = core.Alpha(0)
-				}
+				opacity, fade := stageOpacity()
 				return core.Style{
 					Opacity:        opacity,
 					Width:          core.Pct(100),
@@ -263,6 +260,7 @@ func (v *lightboxViewport) view(stageBox func() core.Size, display *core.Memo[im
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Animated: &core.AnimatedStyle{
+						Opacity:    fade,
 						TranslateX: v.animPanX,
 						TranslateY: v.animPanY,
 						Scale:      v.animScale,

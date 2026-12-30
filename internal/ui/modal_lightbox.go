@@ -235,13 +235,13 @@ type lightboxNeighbors struct {
 	prev, next *lightboxTarget
 }
 
-func (a *App) lightboxNavigation(cx *core.Scope, viewer *lightboxSession) *core.Memo[lightboxNeighbors] {
+func (a *App) lightboxNavigation(cx *core.Scope, target func() *lightboxTarget) *core.Memo[lightboxNeighbors] {
 	type galleryKey struct {
 		target                 *lightboxTarget
 		timelineRev, focusedID uint64
 	}
 	key := core.NewMemo(cx, func() galleryKey {
-		t := viewer.Get()
+		t := target()
 		if t == nil || len(t.Gallery) > 0 {
 			return galleryKey{target: t}
 		}
@@ -349,18 +349,28 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 	}
 	origProgress := core.NewSignal(cx, mediaProgress{})
 	picture := a.lightboxPicture(cx, viewer, origProgress)
-	current := core.NewMemoFunc(cx, func() lightboxMedia { return a.displayedMedia(viewer, picture) }, nil)
+	// A close cancels the request immediately. Keep its last rendered image
+	// and caption until the modal leaves, including exits without a flight.
+	var displayed lightboxMedia
+	current := core.NewMemoFunc(cx, func() lightboxMedia {
+		if viewer.Get() != nil || displayed.target == nil || displayed.target.IsVideo {
+			displayed = a.displayedMedia(viewer, picture)
+		}
+		return displayed
+	}, nil)
+	shownTarget := core.NewMemo(cx, func() *lightboxTarget { return current.Get().target })
 	cx.Effect(func() {
 		t := viewer.request(a).target
+		if t == nil {
+			picture.Mutate(lightboxMedia{})
+			return
+		}
 		viewport.resetEditor()
-		if t == nil || t.IsVideo {
+		viewport.resetZoom(false)
+		if t.IsVideo {
 			picture.Mutate(lightboxMedia{})
 		}
-		progress := mediaProgress{}
-		if t != nil {
-			progress.total = t.Size
-		}
-		origProgress.Set(progress)
+		origProgress.Set(mediaProgress{total: t.Size})
 	})
 	isMediaLoading := func() bool {
 		if isVideo() {
@@ -408,6 +418,11 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 		viewport.canShrink,
 	)
 
+	closeLightbox := func() {
+		zoom.shrink(cx)
+		viewer.Set(nil)
+	}
+
 	saveEditedImage := func() {
 		e := viewport.editor.GetUntracked()
 		t := viewer.GetUntracked()
@@ -437,7 +452,6 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 			}
 		}
 		cx.Batch(func() {
-			viewport.resetZoom(false)
 			if index := next.GalleryIndex; index >= 0 && index < len(next.Gallery) {
 				next.Gallery[index] = next
 			}
@@ -540,9 +554,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 			if len(data) == 0 {
 				return
 			}
-			viewport.resetEditor()
-			viewport.resetZoom(false)
-			viewer.Set(nil)
+			closeLightbox()
 			a.enqueuePastedFiles(composerTarget{Room: rid}, []core.PastedFile{{
 				Name: name,
 				MIME: cmp.Or(fileMIME, mime),
@@ -721,7 +733,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 
 	// Restore OS fullscreen and release cached caption doc when lightbox closes.
 	cx.Effect(func() {
-		if viewer.Get() == nil {
+		if viewer.Get() == nil && !zoom.closing.Get() {
 			exitFullscreenAnimated(false)
 			captionCachedReady = false
 			captionCachedSrc = ""
@@ -737,15 +749,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 		}
 	})
 
-	closeLightbox := func() {
-		zoom.shrink(cx)
-		exitFullscreenAnimated(false)
-		viewport.resetEditor()
-		viewport.resetZoom(false)
-		viewer.Set(nil)
-	}
-
-	neighbors := a.lightboxNavigation(cx, viewer)
+	neighbors := a.lightboxNavigation(cx, shownTarget.Get)
 	navigationButton := func(forward bool) core.Node {
 		label, icon := locales.ModalPrevMedia, lucide.ChevronLeft
 		if forward {
@@ -772,7 +776,6 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 					OnMouseLeave: func(core.MouseEvent) { videoCtrl.chromeHovered.Set(false) },
 					OnPress: func(core.PressEvent) {
 						if next := target(); next != nil {
-							viewport.resetZoom(false)
 							viewer.Set(next)
 						}
 					},
@@ -874,7 +877,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 			return locales.ModalImagePreview(cx)
 		},
 		TitleFunc: func() string {
-			if t := viewer.Get(); t != nil && t.Caption != "" {
+			if t := shownTarget.Get(); t != nil && t.Caption != "" {
 				return formatRoomSubtitle(t.Caption)
 			}
 			if isVideo() {
@@ -1102,7 +1105,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 									return a.videoStage(cx, viewer, stageBox, openExternally, videoCtrl)
 								},
 								Else: func(cx *core.Scope) core.Node {
-									return viewport.view(stageBox, display, zoom.hidden.Get,
+									return viewport.view(stageBox, display, zoom.stageOpacity,
 										core.Show{
 											When: func() bool { return currentVector() != nil },
 											Then: func(cx *core.Scope) core.Node {
@@ -1110,7 +1113,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 													Fit:   core.Contain,
 													Style: fillBox,
 													Backdrop: func() bool {
-														t := viewer.Get()
+														t := shownTarget.Get()
 														return t != nil && !t.IsSticker
 													},
 												})
@@ -1304,7 +1307,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 			// Original message bar (without the image) at the bottom of the popup
 			core.Show{
 				When: func() bool {
-					t := viewer.Get()
+					t := shownTarget.Get()
 					return !fullscreen.Get() && t != nil && !t.ReadOnly && current.Get().source == lightboxMXC && (t.SenderName != "" || strings.TrimSpace(t.Caption) != "" || strings.TrimSpace(t.FormattedCaption) != "")
 				},
 				Then: func(cx *core.Scope) core.Node {
@@ -1324,7 +1327,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 						a.jumpToMessage(rid, eid)
 					}
 					captionMsg := func() *state.Message {
-						t := viewer.Get()
+						t := shownTarget.Get()
 						if t == nil {
 							return nil
 						}
@@ -1338,7 +1341,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 						}
 					}
 					hasCaption := func() bool {
-						t := viewer.Get()
+						t := shownTarget.Get()
 						if t == nil {
 							return false
 						}
@@ -1379,19 +1382,19 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 									a.adwAvatar(
 										cx,
 										func() id.ContentURIString {
-											if t := viewer.Get(); t != nil {
+											if t := shownTarget.Get(); t != nil {
 												return t.SenderAvatarMXC
 											}
 											return ""
 										},
 										func() string {
-											if t := viewer.Get(); t != nil && t.SenderAbbr != "" {
+											if t := shownTarget.Get(); t != nil && t.SenderAbbr != "" {
 												return t.SenderAbbr
 											}
 											return "?"
 										},
 										func() int {
-											if t := viewer.Get(); t != nil {
+											if t := shownTarget.Get(); t != nil {
 												return t.SenderColorIdx
 											}
 											return 0
@@ -1415,7 +1418,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 												TestID: "lightbox-sender-pill",
 												Role:   core.RoleButton,
 												LabelFunc: func() string {
-													if t := viewer.Get(); t != nil {
+													if t := shownTarget.Get(); t != nil {
 														return t.SenderName
 													}
 													return ""
@@ -1431,7 +1434,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 												Children: []core.Node{
 													core.Text{
 														ContentFunc: func() string {
-															if t := viewer.Get(); t != nil {
+															if t := shownTarget.Get(); t != nil {
 																return t.SenderName
 															}
 															return ""
@@ -1440,7 +1443,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 														EllipsizeMode: core.EllipsizeTail,
 														StyleFunc: func() core.Style {
 															idx := 0
-															if t := viewer.Get(); t != nil {
+															if t := shownTarget.Get(); t != nil {
 																idx = t.SenderColorIdx
 															}
 															return core.Style{
@@ -1454,7 +1457,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 											},
 											core.Text{
 												ContentFunc: func() string {
-													if t := viewer.Get(); t != nil && !t.Timestamp.IsZero() {
+													if t := shownTarget.Get(); t != nil && !t.Timestamp.IsZero() {
 														return locales.DateMonthDayTime(cx, t.Timestamp.Local())
 													}
 													return ""
@@ -1480,7 +1483,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 													a.richTextView(capCx, richTextViewOptions{
 														TestID: "lightbox-caption",
 														DocumentFunc: func() textview.Document {
-															t := viewer.Get()
+															t := shownTarget.Get()
 															if t == nil {
 																return textview.Document{}
 															}
@@ -1514,7 +1517,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 							},
 							core.Show{
 								When: func() bool {
-									t := viewer.Get()
+									t := shownTarget.Get()
 									return t != nil && t.EventID != ""
 								},
 								Then: func(btnCx *core.Scope) core.Node {
@@ -1533,21 +1536,24 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 			},
 		},
 	})
-	return withLightboxDialogRef(popup, dialogRef)
+	return withLightboxDialogRef(popup, dialogRef, zoom.closing.Get)
 }
 
 // base.Dialog has no popup ref. Bind its card inside the modal so the frame,
 // header and both media stages resize together, including on OS resize.
-func withLightboxDialogRef(node core.Node, ref *core.Ref) core.Node {
+func withLightboxDialogRef(node core.Node, ref *core.Ref, closing func() bool) core.Node {
 	switch n := node.(type) {
 	case base.Dialog:
 		return core.Func(func(cx *core.Scope) core.Node {
-			return withLightboxDialogRef(n.Render(cx), ref)
+			return withLightboxDialogRef(n.Render(cx), ref, closing)
 		})
 	case core.Modal:
+		dialogClosing := n.Closing
+		n.Closing = func() bool { return closing() || dialogClosing != nil && dialogClosing() }
 		for i, child := range n.Children {
 			if view, ok := child.(core.View); ok && view.Role == core.RoleDialog {
 				view.Ref = ref
+				view.InertFunc = closing
 				n.Children[i] = view
 				break
 			}
@@ -1555,7 +1561,7 @@ func withLightboxDialogRef(node core.Node, ref *core.Ref) core.Node {
 		return n
 	}
 	wrapped, _ := core.WrapRegion(node, func(_ *core.Scope, child core.Node) core.Node {
-		return withLightboxDialogRef(child, ref)
+		return withLightboxDialogRef(child, ref, closing)
 	})
 	return wrapped
 }
