@@ -382,22 +382,7 @@ func emoteTokenEnd(text string, i int) int {
 // AmbiguousTokens lists, in order of first appearance, the tokens in text
 // that more than one image answers to.
 func (x *EmoteIndex) AmbiguousTokens(text string) []EmoteChoice {
-	if x == nil || !strings.Contains(text, ":") {
-		return nil
-	}
-	var out []EmoteChoice
-	seen := make(map[string]bool)
-	for _, span := range emoteTokenSpans(text, x.Claims) {
-		token := text[span[0]+1 : span[1]-1]
-		if seen[token] {
-			continue
-		}
-		seen[token] = true
-		if cands := x.Candidates(token); len(cands) > 1 {
-			out = append(out, EmoteChoice{Token: token, Candidates: cands})
-		}
-	}
-	return out
+	return x.AmbiguousTokensInDraft(mxrich.MarkdownDraft(text))
 }
 
 // AmbiguousTokensInDraft lists, in order of first appearance, bare :token:
