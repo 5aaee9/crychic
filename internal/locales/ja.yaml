@@ -334,6 +334,16 @@ loginErrEnterRecoveryKey: 回復鍵を入力してください。
 loginDeviceVerified: デバイスを検証しました
 loginCustomHomeserver: カスタムホームサーバー
 loginChooseHomeserver: ホームサーバーを選択
+loginEasterEggWeChat: Crychic の肩をポン。
+loginEasterEggQQ: 入力中…
+loginEasterEggTelegram: 最終ログインはかなり前
+loginEasterEggDiscord: Imagine a place…
+loginEasterEggSignal: 5 秒後に消えます。
+loginEasterEggWhatsApp: ✓✓
+loginEasterEggSlack: 90 日以上前のメッセージです。
+loginEasterEggTeams: この会議、メールでよかったのに。
+loginEasterEggHaruhikage: なんで「春日影」やったの！？
+loginEasterEggLifetime: 一生、私と Matrix してくれる？
 loginLogInTo: "{server} にログイン"
 loginContinueInBrowser: ブラウザーで続行
 loginWaitingForBrowser: ブラウザーでの操作を待機中

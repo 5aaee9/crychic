@@ -326,6 +326,16 @@ loginErrEnterRecoveryKey: 請輸入恢復金鑰。
 loginDeviceVerified: 裝置已驗證
 loginCustomHomeserver: 自定義主伺服器
 loginChooseHomeserver: 選擇主伺服器
+loginEasterEggWeChat: 你拍了拍 Crychic。
+loginEasterEggQQ: 對方正在輸入…
+loginEasterEggTelegram: 上次上線是很久以前
+loginEasterEggDiscord: Imagine a place…
+loginEasterEggSignal: 這則訊息將在 5 秒後消失。
+loginEasterEggWhatsApp: ✓✓
+loginEasterEggSlack: 這則訊息已超過 90 天。
+loginEasterEggTeams: 這場會議，寄封信就好了。
+loginEasterEggHaruhikage: 為什麼要演奏〈春日影〉？！
+loginEasterEggLifetime: 你願意和我用一輩子 Matrix 嗎？
 loginLogInTo: "登入到 {server}"
 loginContinueInBrowser: 在瀏覽器中繼續
 loginWaitingForBrowser: 等待瀏覽器響應

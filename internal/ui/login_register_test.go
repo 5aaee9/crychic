@@ -136,6 +136,67 @@ func advanceToLoginStep2(t *testing.T, app *nsgotest.App, preset string, waitTex
 	})
 }
 
+func TestLoginHomeserverEasterEggs(t *testing.T) {
+	steps := []struct{ input, title string }{
+		{" WeChat.COM ", "你拍了拍 Crychic。"},
+		{"qq.com", "对方正在输入…"},
+		{"wechat.com", "你拍了拍 Crychic。"},
+		{"t.me ", "为什么要演奏《春日影》？！"},
+		{"t.me", "上次在线于很久以前"},
+		{"discord.com", "Imagine a place…"},
+		{"signal.org", "你愿意和我用一辈子 Matrix 吗？"},
+		{"signal.org", "这条消息将在 5 秒后消失。"},
+		{"whatsapp.com", "✓✓"},
+		{"slack.com", "此消息已超过 90 天。"},
+		{"teams.microsoft.com", "这场会议本可以是一封邮件。"},
+	}
+	for _, locale := range []string{"en-US", "ja", "zh-Hans", "zh-Hant"} {
+		t.Run(locale, func(t *testing.T) {
+			_, app := newLoginRegisterTestApp(t, &fakeLoginAuth{}, locale, 320)
+			initialY := app.Find("role:textbox").Bounds().Origin.Y
+			for _, step := range steps {
+				app.Clear("role:textbox")
+				app.Type("role:textbox", step.input)
+				if locale == "zh-Hans" {
+					requireTexts(t, app, step.title)
+				}
+				if y := app.Find("role:textbox").Bounds().Origin.Y; y != initialY {
+					t.Errorf("%s moved the input from %v to %v", step.input, initialY, y)
+				}
+			}
+		})
+	}
+}
+
+func TestLoginEasterEggSkipsDiscoveryOnlyForBareDomain(t *testing.T) {
+	called := make(chan string, 2)
+	fake := &fakeLoginAuth{discoverFn: func(_ context.Context, raw string) (*matrix.LoginInfo, error) {
+		called <- raw
+		return nil, nil
+	}}
+	_, app := newLoginRegisterTestApp(t, fake, "en-US", 360)
+	app.Type("role:textbox", "T.ME")
+	app.Key("enter")
+	app.Advance(0)
+	requireTexts(t, app, "Last seen a long time ago")
+	if app.Exists("label:Continue") {
+		t.Fatal("continue button still present for an Easter egg")
+	}
+	for _, input := range []string{"t.me.example.org", "matrix.t.me", "@alice:t.me", "t.me:8448", "https://t.me"} {
+		app.Clear("role:textbox")
+		app.Type("role:textbox", input)
+		requireTexts(t, app, "Choose a Homeserver")
+		if !app.Exists("label:Continue") {
+			t.Fatalf("missing continue button for %q", input)
+		}
+	}
+	app.Press("label:Continue")
+	waitUntil(t, app, "explicit URL discovery", func() bool { return len(called) > 0 })
+	if got := <-called; got != "https://t.me" {
+		t.Fatalf("unexpected discovery request for %q", got)
+	}
+}
+
 func TestHTTPLoginRequiresConfirmation(t *testing.T) {
 	const target = "http://hs:8008"
 	called := make(chan string, 1)

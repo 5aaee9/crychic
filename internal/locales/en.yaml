@@ -462,6 +462,16 @@ loginErrEnterRecoveryKey: Enter your recovery key.
 loginDeviceVerified: Device verified
 loginCustomHomeserver: Custom homeserver
 loginChooseHomeserver: Choose a Homeserver
+loginEasterEggWeChat: You nudged Crychic.
+loginEasterEggQQ: Typing…
+loginEasterEggTelegram: Last seen a long time ago
+loginEasterEggDiscord: Imagine a place…
+loginEasterEggSignal: Gone in 5 seconds.
+loginEasterEggWhatsApp: ✓✓
+loginEasterEggSlack: Over 90 days old.
+loginEasterEggTeams: Could’ve been an email.
+loginEasterEggHaruhikage: Why did you play Haruhikage?!
+loginEasterEggLifetime: Matrix with me, for life?
 loginLogInTo: "Log in to {server}"
 loginContinueInBrowser: Continue in Browser
 loginWaitingForBrowser: Waiting for Browser

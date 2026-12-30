@@ -34,6 +34,73 @@ var commonHomeservers = []presetHomeserver{
 	{Domain: "unredacted.org", Description: locales.LoginPresetUnredactedOrg},
 }
 
+var loginEasterEggs = map[string]func(*core.Scope) string{
+	"wechat.com":          locales.LoginEasterEggWeChat,
+	"qq.com":              locales.LoginEasterEggQQ,
+	"t.me":                locales.LoginEasterEggTelegram,
+	"discord.com":         locales.LoginEasterEggDiscord,
+	"signal.org":          locales.LoginEasterEggSignal,
+	"whatsapp.com":        locales.LoginEasterEggWhatsApp,
+	"slack.com":           locales.LoginEasterEggSlack,
+	"teams.microsoft.com": locales.LoginEasterEggTeams,
+}
+
+type homeserverEntry struct {
+	*core.Signal[string]
+	seen map[string]bool
+	egg  *core.Signal[func(*core.Scope) string]
+}
+
+func (entry *homeserverEntry) Set(raw string) {
+	previous := entry.GetUntracked()
+	entry.Signal.Set(raw)
+	domain := strings.ToLower(strings.TrimSpace(raw))
+	title := loginEasterEggs[domain]
+	if title == nil && entry.egg.GetUntracked() == nil {
+		return
+	}
+	if strings.EqualFold(domain, strings.TrimSpace(previous)) {
+		return
+	}
+	if title != nil && !entry.seen[domain] {
+		entry.seen[domain] = true
+		switch len(entry.seen) {
+		case 3:
+			title = locales.LoginEasterEggHaruhikage
+		case 5:
+			title = locales.LoginEasterEggLifetime
+		}
+	}
+	entry.egg.Set(title)
+}
+
+func (entry *homeserverEntry) hasEasterEgg() bool { return entry.egg.Get() != nil }
+
+func (entry *homeserverEntry) heading(cx *core.Scope) core.Node {
+	return core.View{
+		Style: core.Style{Width: core.Pct(100), Height: core.Pt(uiPt(32)), JustifyContent: core.JustifyCenter},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: func() string {
+					if title := entry.egg.Get(); title != nil {
+						return title(cx)
+					}
+					return locales.LoginChooseHomeserver(cx)
+				},
+				MaxLines:             1,
+				AdjustsFontSizeToFit: true,
+				MinimumFontScale:     0.6,
+				Style: core.Style{
+					FontSize:   uiPt(24),
+					FontWeight: core.FontWeightBold,
+					Color:      theme.ColorText,
+					TextAlign:  core.TextAlignCenter,
+				},
+			},
+		},
+	}
+}
+
 func (a *App) httpLoginWarning(cx *core.Scope, target string, cancel, connect func()) core.Node {
 	return core.View{
 		Style: core.Style{Gap: uiPt(12)},
@@ -48,7 +115,11 @@ func (a *App) httpLoginWarning(cx *core.Scope, target string, cancel, connect fu
 }
 
 func (a *App) loginView(cx *core.Scope) core.Node {
-	customServer := core.NewSignal(cx, "")
+	customServer := &homeserverEntry{
+		Signal: core.NewSignal(cx, ""),
+		seen:   make(map[string]bool),
+		egg:    core.NewSignalFunc[func(*core.Scope) string](cx, nil, nil),
+	}
 	loginInfo := core.NewSignal[*matrix.LoginInfo](cx, nil)
 
 	username := core.NewSignal(cx, "")
@@ -128,6 +199,12 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			return
 		}
 		discover(slotKey, target)
+	}
+
+	submitCustomServer := func() {
+		if !customServer.hasEasterEgg() {
+			checkServer("__custom__", customServer.Get())
+		}
 	}
 
 	showError := func(err error) { errMsg.Set(a.inlineMatrixError(locales.For(cx), err)) }
@@ -556,7 +633,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 													func() string { return "example.org" },
 													customServer,
 													false,
-													func() { checkServer("__custom__", customServer.Get()) },
+													submitCustomServer,
 													core.View{
 														Style: core.Style{
 															Width:          core.Pt(uiPt(32)),
@@ -565,21 +642,19 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 															JustifyContent: core.JustifyCenter,
 														},
 														Children: []core.Node{
-															core.Show{
-																When: func() bool { return checkingTarget.Get() == "__custom__" },
-																Then: func(cx *core.Scope) core.Node {
+															core.Dynamic(func(cx *core.Scope) core.Node {
+																if checkingTarget.Get() == "__custom__" {
 																	return nsui.Spinner{
 																		Size:      uiPt(16),
 																		LineWidth: uiPt(2),
 																		Tint:      func() core.Color { return a.roles().Accent },
 																	}
-																},
-																Else: func(cx *core.Scope) core.Node {
-																	return a.adwIconButtonFunc(cx, lucide.ArrowRight, func() string { return locales.CommonContinue(cx) }, nil, func() {
-																		checkServer("__custom__", customServer.Get())
-																	})
-																},
-															},
+																}
+																if customServer.hasEasterEgg() {
+																	return core.Icon{SVG: lucide.Music(), Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSubtle}}
+																}
+																return a.adwIconButtonFunc(cx, lucide.ArrowRight, func() string { return locales.CommonContinue(cx) }, nil, submitCustomServer)
+															}),
 														},
 													},
 												))
@@ -590,14 +665,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 														core.View{
 															Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(10)},
 															Children: []core.Node{
-																core.Text{
-																	ContentFunc: func() string { return locales.LoginChooseHomeserver(cx) },
-																	Style: core.Style{
-																		FontSize:   uiPt(24),
-																		FontWeight: core.FontWeightBold,
-																		Color:      theme.ColorText,
-																	},
-																},
+																customServer.heading(cx),
 																// Structural Matrix ID visual: @user : [ example.org ]
 																core.View{
 																	Style: core.Style{
