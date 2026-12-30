@@ -20,6 +20,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/matrix/calls"
 	"crychic/internal/rtc"
 	"crychic/internal/state"
@@ -63,8 +64,9 @@ type callUIState struct {
 	callPrefs  *core.Memo[config.CallPrefs]
 	callPeers  *core.Signal[map[string]config.PeerAudio]
 	// callSwitch is the room the user wants to join while a call runs elsewhere.
-	callSwitch      *core.Signal[id.RoomID]
-	callSwitchRoute *core.Signal[calls.CallRoute]
+	callSwitch        *core.Signal[id.RoomID]
+	callSwitchService *matrix.Service
+	callSwitchRoute   calls.CallRoute
 	// callStage controls collapsed, docked split, or expanded full-pane stage.
 	callStage             *core.Signal[callStageMode]
 	callLayout            *core.Signal[callLayoutMode]
@@ -83,7 +85,6 @@ func (a *App) initCalls(cx *core.Scope) {
 	a.activeCall = core.NewSignalFunc(cx, state.ActiveCall{}, activeCallEqual)
 	a.callTick = core.NewSignal(cx, time.Now())
 	a.callSwitch = core.NewSignal[id.RoomID](cx, "")
-	a.callSwitchRoute = core.NewSignal(cx, calls.CallRouteDefault)
 	a.callStage = core.NewSignal(cx, callStageDocked)
 	a.callLayout = core.NewSignal(cx, callLayoutAuto)
 	a.callPinnedTile = core.NewSignal(cx, "")
@@ -376,7 +377,8 @@ func (a *App) startCallWithRoute(cx *core.Scope, roomID id.RoomID, route calls.C
 		return
 	}
 	if a.activeCall.Get().Active() {
-		a.callSwitchRoute.Set(route)
+		a.callSwitchService = a.matrix
+		a.callSwitchRoute = route
 		a.callSwitch.Set(roomID)
 		return
 	}
@@ -385,17 +387,22 @@ func (a *App) startCallWithRoute(cx *core.Scope, roomID id.RoomID, route calls.C
 
 // switchCallNow leaves the current call and joins target without prompting.
 func (a *App) switchCallNow(cx *core.Scope, target id.RoomID) {
-	a.switchCallWithRouteNow(cx, target, calls.CallRouteDefault)
+	a.switchCallWithRouteNow(cx, a.matrix, target, calls.CallRouteDefault)
 }
 
-func (a *App) switchCallWithRouteNow(cx *core.Scope, target id.RoomID, route calls.CallRoute) {
-	if target == "" {
+func (a *App) switchCallWithRouteNow(cx *core.Scope, svc *matrix.Service, target id.RoomID, route calls.CallRoute) {
+	same := a.sameMatrix(svc)
+	if target == "" || svc == nil || !same() {
 		return
 	}
 	root := a.callScope(cx)
 	go func() {
 		a.calls.Leave()
-		root.Post(func() { a.joinCallWithRoute(root, target, route) })
+		root.Post(func() {
+			if same() {
+				a.joinCallWithRoute(root, target, route)
+			}
+		})
 	}()
 }
 

@@ -6,6 +6,7 @@ package ui
 import (
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/camera"
@@ -15,6 +16,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
 )
@@ -656,6 +658,45 @@ func TestIncomingCallVideoMuteAndSwitchAnswer(t *testing.T) {
 	if !app.Exists("label:Switch and answer") {
 		t.Fatal("incoming call card while in another call should show Switch and answer")
 	}
+}
+
+func TestSwitchCallDoesNotFollowAccountChange(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const target = id.RoomID("!other:example.org")
+		a, app := newCallTestApp(t, func(s *state.Store) {
+			s.Account.UserID = "@alice:example.org"
+			s.Rooms[target] = &state.Room{ID: target, Name: "Design"}
+		})
+		a.bindSession(&matrix.AccountSession{
+			ID: "alice", Store: a.store, Service: matrix.NewLocalService(a.store), Prefs: a.accountPrefs(),
+		}, false)
+		a.activeCall.Set(state.ActiveCall{AccountKey: "alice", RoomID: "!call:example.org", Phase: state.CallConnected})
+		app.Settle()
+
+		bob := state.NewStore()
+		bob.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@bob:example.org"}
+		bob.Rooms[target] = &state.Room{ID: target, Name: "Design"}
+
+		a.switchCallNow(a.rootCx, target)
+		a.bindSession(&matrix.AccountSession{
+			ID: "bob", Store: bob, Service: matrix.NewLocalService(bob),
+		}, false)
+		synctest.Wait()
+		app.Settle()
+
+		// The local service has no RTC support. An attempted join on Bob's
+		// account is visible as a server capability error, even before media opens.
+		msgs := locales.In("en")
+		failure := "text:" + msgs.CallFailedServer(msgs.CallFeatureRTC()+", "+msgs.CallFeatureSticky())
+		if app.Exists(failure) {
+			t.Error("Alice's pending call switch attempted to join as Bob")
+		}
+		a.startCall(a.rootCx, target)
+		app.Settle()
+		if !app.Exists(failure) {
+			t.Fatal("an explicit join as Bob did not report missing server support")
+		}
+	})
 }
 
 func TestComputeCallGridBounds(t *testing.T) {

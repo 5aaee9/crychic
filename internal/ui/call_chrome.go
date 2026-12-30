@@ -16,7 +16,6 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix/calls"
 	"crychic/internal/state"
 
 	"crychic/internal/theme"
@@ -525,7 +524,10 @@ func (a *App) callSwitchOpen() bool {
 
 // callSwitchDialog asks before leaving one call for another.
 func (a *App) callSwitchDialog(cx *core.Scope, onClosed func()) core.Node {
-	closeDialog := func() { a.callSwitch.Set("") }
+	closeDialog := func() {
+		a.callSwitchService = nil
+		a.callSwitch.Set("")
+	}
 	return a.adwPopup(cx, adwPopupSpec{
 		Open:     a.callSwitchOpen,
 		OnClosed: onClosed,
@@ -550,11 +552,9 @@ func (a *App) callSwitchDialog(cx *core.Scope, onClosed func()) core.Node {
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
 			a.adwCompactButton(cx, func() string { return locales.CallSwitchConfirm(cx) }, adwButtonSuggested, func() {
-				target := a.callSwitch.Get()
-				route := a.callSwitchRoute.Get()
-				a.callSwitchRoute.Set(calls.CallRouteDefault)
+				svc, target, route := a.callSwitchService, a.callSwitch.Get(), a.callSwitchRoute
 				closeDialog()
-				a.switchCallWithRouteNow(cx, target, route)
+				a.switchCallWithRouteNow(cx, svc, target, route)
 			}),
 		},
 	})
