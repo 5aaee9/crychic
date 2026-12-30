@@ -68,6 +68,10 @@ type voiceView struct {
 
 func (v voiceView) active() bool { return v.phase != voiceIdle }
 
+func (v voiceView) canSendOrConvert() bool {
+	return (v.phase == voiceRecording || v.phase == voiceStopped) && !v.convertingToText
+}
+
 // voiceNow is cs's voice recording as the composer shows it.
 func (cs *composerState) voiceNow() voiceView {
 	if v := cs.voice.Get(); v != nil {
@@ -657,7 +661,7 @@ func (a *App) toggleVoiceAttachTranscript(cs *composerState) {
 func (a *App) convertVoiceToText(cx *core.Scope, cs *composerState) {
 	rec := cs.recorder
 	v := cs.voiceUntracked()
-	if rec == nil || (v.phase != voiceRecording && v.phase != voiceStopped) || v.convertingToText {
+	if rec == nil || !v.canSendOrConvert() {
 		return
 	}
 	applyText := func(text string) {
@@ -769,7 +773,7 @@ func (cs *composerState) discardVoice() {
 func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID)) {
 	rec := cs.recorder
 	v := cs.voiceUntracked()
-	if rec == nil || (v.phase != voiceRecording && v.phase != voiceStopped) {
+	if rec == nil || !v.canSendOrConvert() {
 		return
 	}
 	sender := a.voiceSender()

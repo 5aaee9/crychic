@@ -114,7 +114,7 @@ func (a *App) voiceTranscriptBanner(cx *core.Scope, cs *composerState) core.Node
 	}
 	hasUsableText := func() bool {
 		v := cs.voiceNow()
-		if v.phase == voiceSending || v.convertingToText {
+		if !v.canSendOrConvert() {
 			return false
 		}
 		return strings.TrimSpace(draftText()) != "" || strings.TrimSpace(v.transcript) != ""
@@ -338,8 +338,7 @@ func (a *App) voiceTranscriptBanner(cx *core.Scope, cs *composerState) core.Node
 // a recording dot with the elapsed time, the live waveform, stop, and send.
 func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(id.RoomID)) core.Node {
 	phase := func() voicePhase { return cs.voiceNow().phase }
-	canSend := func() bool { p := phase(); return p == voiceRecording || p == voiceStopped }
-	busy := func() bool { p := phase(); return p == voiceStarting || p == voiceSending }
+	busy := func() bool { return !cs.voiceNow().canSendOrConvert() }
 	return core.View{
 		TestID: "composer-voice",
 		StyleFunc: func() core.Style {
@@ -478,17 +477,18 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 			},
 			core.View{
 				TestID:    "composer-voice-send",
+				Disabled:  busy,
 				LabelFunc: func() string { return locales.ChatVoiceSend(cx) },
 				Tooltip:   a.tooltipFunc(func() string { return locales.ChatVoiceSend(cx) }),
 				OnPress:   func(core.PressEvent) { a.sendVoice(cx, cs, onSent) },
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					st := composerRoundButton()
-					if canSend() {
+					if !busy() {
 						st.Background = p.Accent
 						st.Cursor = core.CursorPointer
 						st.Hover = &core.Style{Opacity: core.Alpha(0.90)}
-					} else if busy() {
+					} else {
 						st.Background = p.Hover
 					}
 					return st

@@ -620,6 +620,7 @@ type testLiveSession struct {
 	liveText string
 	finText  string
 	finErr   error
+	finReady <-chan struct{}
 	emitted  bool
 }
 
@@ -639,7 +640,14 @@ func (s *testLiveSession) Push(pcm []float32) error {
 	return nil
 }
 
-func (s *testLiveSession) Finish(context.Context) (transcription.Result, error) {
+func (s *testLiveSession) Finish(ctx context.Context) (transcription.Result, error) {
+	if s.finReady != nil {
+		select {
+		case <-s.finReady:
+		case <-ctx.Done():
+			return transcription.Result{}, ctx.Err()
+		}
+	}
 	s.mu.Lock()
 	text := s.finText
 	err := s.finErr
@@ -662,6 +670,7 @@ type testLiveTranscriber struct {
 	liveText string
 	finText  string
 	finErr   error
+	finReady <-chan struct{}
 	lastReq  transcription.LiveRequest
 	sessions []*testLiveSession
 }
@@ -682,6 +691,7 @@ func (tr *testLiveTranscriber) StartLive(_ context.Context, _ *transcription.Cat
 		liveText: tr.liveText,
 		finText:  tr.finText,
 		finErr:   tr.finErr,
+		finReady: tr.finReady,
 	}
 	tr.sessions = append(tr.sessions, s)
 	return s, nil
@@ -877,6 +887,33 @@ func TestVoiceLiveTranscriptionConvertToText(t *testing.T) {
 	}
 	if got := a.composer.text.GetUntracked(); got != "Send as text message." {
 		t.Fatalf("composer text = %q, want Send as text message.", got)
+	}
+}
+
+func TestVoiceSendDuringConversionKeepsTextReply(t *testing.T) {
+	ready := make(chan struct{}, 1)
+	defer close(ready)
+	tr := &testLiveTranscriber{liveText: "Meet", finText: "Meet at noon.", finReady: ready}
+	a, app, mic, spy, _ := startVoiceLiveApp(t, tr, true)
+	reply := &state.ReplyRef{EventID: "$parent", Sender: "@alice:example.org"}
+	a.composer.replyTo.Set(reply)
+	app.Settle()
+
+	startRecording(t, a, app, mic)
+	mic.Emit(make([]int16, 48000*3/2))
+	app.WaitFor("id:composer-voice-to-text", 5*time.Second)
+	app.Press("id:composer-voice-to-text")
+	if app.Exists("id:composer-voice-send") {
+		size := app.Find("id:composer-voice-send").Frame.Size
+		app.Touch("id:composer-voice-send", core.Point{X: size.Width / 2, Y: size.Height / 2}).Lift()
+	}
+	if got := a.composer.replyTo.GetUntracked(); got == nil || got.EventID != reply.EventID {
+		t.Fatal("sending during conversion consumed the text reply target")
+	}
+	ready <- struct{}{}
+	app.WaitForGone("id:composer-voice", 5*time.Second)
+	if got := a.composer.text.GetUntracked(); got != tr.finText || spy.sentCount() != 0 {
+		t.Fatalf("composer text = %q, sent %d voice messages; want %q and no send", got, spy.sentCount(), tr.finText)
 	}
 }
 
