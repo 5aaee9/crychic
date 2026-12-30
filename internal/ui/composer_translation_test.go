@@ -282,14 +282,14 @@ func TestComposerDraftTranslationPreservesRichASTAtomsAndLiteralPunctuation(t *t
 	ui.Press("id:composer-translate-button")
 	ui.Settle()
 	call := translator.nextCall(t)
-	if len(call.request.Segments) != 1 {
-		t.Fatalf("expected 1 sentence segment, got %+v", call.request.Segments)
+	if call.request.Format != translation.TextHTML || len(call.request.Segments) != 1 {
+		t.Fatalf("expected 1 TextHTML segment, got %+v", call.request)
 	}
-	masked := call.request.Segments[0].Text
-	if strings.Contains(masked, `\*`) || strings.Contains(masked, "Alice") || strings.Contains(masked, "party") {
-		t.Fatalf("masked segment leaked escapes or atoms: %q", masked)
+	htmlSeg := call.request.Segments[0].Text
+	if strings.Contains(htmlSeg, `\*`) {
+		t.Fatalf("rich HTML segment leaked Markdown escapes: %q", htmlSeg)
 	}
-	translated := strings.Replace(masked, "请告诉", "Please tell", 1)
+	translated := strings.Replace(htmlSeg, "请告诉", "Please tell", 1)
 	translated = strings.Replace(translated, "*不要* 忘记", "*do not* forget", 1)
 	translator.results <- translated
 	settleDraftTranslation(t, ui, app)

@@ -25,18 +25,19 @@ var (
 )
 
 // ProtectedTranslation holds a Draft prepared for machine translation.
-// Non-translatable atoms, code blocks/spans, math formulas, Matrix mentions,
-// URLs, and shortcodes are kept local (as AST nodes for Rich Text drafts or
-// exact Goldmark byte spans for Markdown drafts), exposing only translatable
-// plain-text segments.
+// Formatted Rich Text drafts route through Matrix HTML (IsHTML() == true) so
+// they share the single HTML translation pipeline in internal/translation.
+// Unformatted Rich Text drafts and raw Markdown drafts use plain-text
+// placeholder masking so literal syntax and Markdown formatting stay intact.
 type ProtectedTranslation struct {
-	source   Draft
-	segments []string
-	rich     *richTranslationPlan
-	md       *markdownTranslationPlan
+	source    Draft
+	segments  []string
+	richHTML  *richHTMLTranslationPlan
+	richPlain *richPlainTranslationPlan
+	md        *markdownTranslationPlan
 }
 
-// Segments returns the translatable plain-text segments to send to a provider.
+// Segments returns the translatable segments to send to a provider.
 func (p ProtectedTranslation) Segments() []string {
 	return p.segments
 }
@@ -46,14 +47,23 @@ func (p ProtectedTranslation) HasTranslatableText() bool {
 	return len(p.segments) > 0
 }
 
+// IsHTML reports whether Segments() contains Matrix HTML to be translated with
+// translation.TextHTML rather than plain text.
+func (p ProtectedTranslation) IsHTML() bool {
+	return p.richHTML != nil
+}
+
 // Restore rebuilds an immutable Draft from translated segments. If the segment
 // count does not match Segments(), the original Draft is returned unchanged.
 func (p ProtectedTranslation) Restore(translated []string) Draft {
 	if len(p.segments) == 0 || len(translated) != len(p.segments) {
 		return p.source
 	}
-	if p.rich != nil {
-		return p.rich.restore(translated)
+	if p.richHTML != nil {
+		return p.richHTML.restore(p.source, translated)
+	}
+	if p.richPlain != nil {
+		return p.richPlain.restore(p.source, translated)
 	}
 	if p.md != nil {
 		return p.md.restore(translated)
@@ -61,8 +71,8 @@ func (p ProtectedTranslation) Restore(translated []string) Draft {
 	return p.source
 }
 
-// PrepareTranslation extracts translatable prose segments from d while keeping
-// all non-translatable structure protected locally.
+// PrepareTranslation prepares d for machine translation while keeping
+// non-translatable structure, leading // escapes, and protected tokens intact.
 func (d Draft) PrepareTranslation() ProtectedTranslation {
 	if d.IsBlank() {
 		return ProtectedTranslation{source: d}
@@ -136,7 +146,9 @@ func maskProseTokens(prose string, dst *strings.Builder, emitProtected func(raw 
 		if unicode.IsLetter(r) {
 			hasLetters = true
 		}
-		dst.WriteString(prose[i : i+size])
+		if dst != nil {
+			dst.WriteString(prose[i : i+size])
+		}
 		i += size
 	}
 	return hasLetters
@@ -163,105 +175,18 @@ func hasShortcodeMarker(sc string) bool {
 	return false
 }
 
-func isNoSpaceScript(r rune) bool {
-	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Thai, unicode.Lao, unicode.Khmer, unicode.Myanmar)
+// --- Rich Text translation plans (shared Matrix HTML + plain fallback) ---
+
+type richHTMLTranslationPlan struct {
+	schema      *richeditor.Schema
+	slashPrefix string
+	slashMarks  []*richeditor.Mark
 }
 
-func endsSpaceDelimitedWord(r rune) bool {
-	if isNoSpaceScript(r) {
-		return false
-	}
-	if unicode.IsLetter(r) || unicode.IsDigit(r) {
-		return true
-	}
-	switch r {
-	case '.', ',', '!', '?', ';', ':', ')', ']', '}', '"', '\'', '%':
-		return true
-	}
-	return false
-}
-
-func startsSpaceDelimitedWord(r rune) bool {
-	if isNoSpaceScript(r) {
-		return false
-	}
-	if unicode.IsLetter(r) || unicode.IsDigit(r) {
-		return true
-	}
-	switch r {
-	case '(', '[', '{', '"', '\'':
-		return true
-	}
-	return false
-}
-
-// needsBoundarySpace reports whether a missing space between two adjacent
-// inline runs (with no whitespace in the source) should be inserted after
-// translation: only when at least one side of the source boundary used a
-// no-space script (such as CJK) and both sides of the translated boundary are
-// space-delimited tokens.
-func needsBoundarySpace(srcPrev, srcNext, dstPrev, dstNext rune) bool {
-	if srcPrev == 0 || srcNext == 0 || dstPrev == 0 || dstNext == 0 {
-		return false
-	}
-	if !isNoSpaceScript(srcPrev) && !isNoSpaceScript(srcNext) {
-		return false
-	}
-	return endsSpaceDelimitedWord(dstPrev) && startsSpaceDelimitedWord(dstNext)
-}
-
-func edgeRunes(s string) (first, last rune) {
-	if s == "" {
-		return 0, 0
-	}
-	first, _ = utf8.DecodeRuneInString(s)
-	last, _ = utf8.DecodeLastRuneInString(s)
-	return first, last
-}
-
-func nodesEdgeText(nodes []*richeditor.Node) string {
-	var b strings.Builder
-	for _, n := range nodes {
-		if n == nil {
-			continue
-		}
-		if n.IsText() {
-			b.WriteString(n.Text)
-		} else if n.Type != nil && n.Type.Spec.LeafText != nil {
-			b.WriteString(n.Type.Spec.LeafText(n))
-		}
-	}
-	return b.String()
-}
-
-// --- Rich Text AST translation plan ---
-
-type richPlaceholder struct {
-	node    *richeditor.Node
-	rawText string
-}
-
-type richBlockSlot struct {
-	// If literal != nil, the inline run is kept verbatim.
-	literal []*richeditor.Node
-	// breakBoundary is true for hardBreak / leading // slots that never take an inserted space.
-	breakBoundary bool
-	// Source edge runes (trimmed of leading/trailing spaces) for CJK->Latin spacing.
-	srcFirst rune
-	srcLast  rune
-	// Otherwise segIdx indexes into translated[], wrapped by leadWS/trailWS and marks.
-	segIdx  int
-	leadWS  string
-	trailWS string
-	marks   []*richeditor.Mark
-}
-
-type richTranslationPlan struct {
-	doc          *richeditor.Node
+type richPlainTranslationPlan struct {
 	schema       *richeditor.Schema
-	placeholders map[string]richPlaceholder
-	// blockSlots maps pointer identity of translated textblocks to their slots.
-	blockSlots map[*richeditor.Node][]richBlockSlot
+	slashPrefix  string
+	replacements map[string]string
 }
 
 func prepareRichTranslation(d Draft) ProtectedTranslation {
@@ -269,298 +194,174 @@ func prepareRichTranslation(d Draft) ProtectedTranslation {
 	if doc == nil || doc.Type == nil || doc.Type.Schema == nil {
 		return ProtectedTranslation{source: d}
 	}
-	gen := &placeholderGen{source: EncodePlainText(doc)}
-	plan := &richTranslationPlan{
-		doc:          doc,
-		schema:       doc.Type.Schema,
-		placeholders: make(map[string]richPlaceholder),
-		blockSlots:   make(map[*richeditor.Node][]richBlockSlot),
+	trimmedDoc, slashPrefix, slashMarks := stripLeadingSlashEscape(doc)
+	if !docHasTranslatableText(trimmedDoc) {
+		return ProtectedTranslation{source: d}
 	}
-	var segments []string
-	slashChecked := false
 
-	emitNode := func(n *richeditor.Node) string {
+	enc := EncodeMatrix(trimmedDoc, EncodeOptions{})
+	if enc.FormattedBody != "" {
+		return ProtectedTranslation{
+			source:   d,
+			segments: []string{enc.FormattedBody},
+			richHTML: &richHTMLTranslationPlan{
+				schema:      doc.Type.Schema,
+				slashPrefix: slashPrefix,
+				slashMarks:  slashMarks,
+			},
+		}
+	}
+
+	body := enc.Body
+	if strings.TrimSpace(body) == "" {
+		return ProtectedTranslation{source: d}
+	}
+	gen := &placeholderGen{source: body}
+	replacements := make(map[string]string)
+	var masked strings.Builder
+	masked.Grow(len(body) + 16)
+	hasLetters := maskProseTokens(body, &masked, func(raw string) {
 		tok := gen.alloc()
-		plan.placeholders[strings.ToLower(tok)] = richPlaceholder{node: n}
-		return tok
-	}
-	emitRaw := func(raw string) string {
-		tok := gen.alloc()
-		plan.placeholders[strings.ToLower(tok)] = richPlaceholder{rawText: raw}
-		return tok
-	}
-
-	var walk func(n *richeditor.Node)
-	walk = func(n *richeditor.Node) {
-		if n == nil || n.Type == nil {
-			return
-		}
-		if n.Type.Spec.Code {
-			return
-		}
-		switch n.Type.Name {
-		case NodeMathBlock, "horizontalRule":
-			return
-		}
-		if n.IsTextblock() {
-			var slots []richBlockSlot
-			children := n.Content.Content
-			startIdx := 0
-			// Preserve a leading // command-escape prefix on the first paragraph
-			// so translated text never turns into a slash command.
-			if !slashChecked {
-				slashChecked = true
-				if n.Type.Name == "paragraph" && len(children) > 0 && children[0].IsText() && !isProtectedInlineNode(children[0]) {
-					txt := children[0].Text
-					trimmed := strings.TrimLeft(txt, " \t")
-					if strings.HasPrefix(trimmed, "//") {
-						prefixLen := len(txt) - len(trimmed) + 2
-						slots = append(slots, richBlockSlot{
-							literal:       []*richeditor.Node{plan.schema.Text(txt[:prefixLen], children[0].Marks...)},
-							breakBoundary: true,
-						})
-						if rest := txt[prefixLen:]; rest != "" {
-							cp := make([]*richeditor.Node, len(children))
-							copy(cp, children)
-							cp[0] = plan.schema.Text(rest, children[0].Marks...)
-							children = cp
-						} else {
-							startIdx = 1
-						}
-					}
-				}
-			}
-
-			var runNodes []*richeditor.Node
-			var runMarks []*richeditor.Mark
-			hasRunMarks := false
-			var masked strings.Builder
-			hasLetters := false
-
-			flushRun := func() {
-				if len(runNodes) == 0 {
-					return
-				}
-				srcText := nodesEdgeText(runNodes)
-				srcFirst, srcLast := edgeRunes(strings.Trim(srcText, " \t"))
-				if !hasLetters {
-					slots = append(slots, richBlockSlot{
-						literal:  runNodes,
-						srcFirst: srcFirst,
-						srcLast:  srcLast,
-					})
-				} else {
-					rawMasked := masked.String()
-					leadLen := len(rawMasked) - len(strings.TrimLeft(rawMasked, " \t"))
-					trimmed := rawMasked[leadLen:]
-					trailLen := len(trimmed) - len(strings.TrimRight(trimmed, " \t"))
-					coreText := trimmed[:len(trimmed)-trailLen]
-					slots = append(slots, richBlockSlot{
-						segIdx:   len(segments),
-						leadWS:   rawMasked[:leadLen],
-						trailWS:  trimmed[len(trimmed)-trailLen:],
-						marks:    runMarks,
-						srcFirst: srcFirst,
-						srcLast:  srcLast,
-					})
-					segments = append(segments, coreText)
-				}
-				runNodes = nil
-				runMarks = nil
-				hasRunMarks = false
-				masked.Reset()
-				hasLetters = false
-			}
-
-			for i := startIdx; i < len(children); i++ {
-				c := children[i]
-				if c.Type != nil && c.Type.Name == "hardBreak" {
-					flushRun()
-					slots = append(slots, richBlockSlot{
-						literal:       []*richeditor.Node{c},
-						breakBoundary: true,
-					})
-					continue
-				}
-				outer := outerTranslationMarks(c)
-				if hasRunMarks && !marksEqual(runMarks, outer) {
-					flushRun()
-				}
-				if !hasRunMarks {
-					runMarks = outer
-					hasRunMarks = true
-				}
-				runNodes = append(runNodes, c)
-				if isProtectedInlineNode(c) {
-					masked.WriteString(emitNode(c))
-					continue
-				}
-				if c.IsText() {
-					if maskProseTokens(c.Text, &masked, func(raw string) {
-						masked.WriteString(emitRaw(raw))
-					}) {
-						hasLetters = true
-					}
-				}
-			}
-			flushRun()
-			if len(slots) > 0 {
-				plan.blockSlots[n] = slots
-			}
-			return
-		}
-		for _, child := range n.Content.Content {
-			walk(child)
-		}
-	}
-	walk(doc)
-	if len(segments) == 0 {
+		replacements[strings.ToLower(tok)] = raw
+		masked.WriteString(tok)
+	})
+	if !hasLetters {
 		return ProtectedTranslation{source: d}
 	}
 	return ProtectedTranslation{
 		source:   d,
-		segments: segments,
-		rich:     plan,
+		segments: []string{masked.String()},
+		richPlain: &richPlainTranslationPlan{
+			schema:       doc.Type.Schema,
+			slashPrefix:  slashPrefix,
+			replacements: replacements,
+		},
 	}
 }
 
-func isProtectedInlineNode(n *richeditor.Node) bool {
-	if n == nil {
+func docHasTranslatableText(doc *richeditor.Node) bool {
+	if doc == nil || doc.Type == nil {
 		return false
 	}
-	if !n.IsText() {
-		return n.Type == nil || n.Type.Name != "hardBreak"
-	}
-	return findMark(n.Marks, "code") != nil
-}
-
-func outerTranslationMarks(n *richeditor.Node) []*richeditor.Mark {
-	if n == nil || len(n.Marks) == 0 {
-		return nil
-	}
-	var out []*richeditor.Mark
-	for _, mk := range n.Marks {
-		if mk.Type != nil && mk.Type.Name == "code" {
-			continue
-		}
-		out = append(out, mk)
-	}
-	return out
-}
-
-func marksEqual(a, b []*richeditor.Mark) bool {
-	if len(a) != len(b) {
+	if doc.Type.Spec.Code {
 		return false
 	}
-	for i := range a {
-		if !markEq(a[i], b[i]) {
+	switch doc.Type.Name {
+	case NodeMathBlock, "horizontalRule":
+		return false
+	}
+	if doc.IsText() {
+		if findMark(doc.Marks, "code") != nil {
 			return false
 		}
+		return maskProseTokens(doc.Text, nil, func(string) {})
 	}
-	return true
+	for _, child := range doc.Content.Content {
+		if docHasTranslatableText(child) {
+			return true
+		}
+	}
+	return false
 }
 
-func (p *richTranslationPlan) restore(translated []string) Draft {
-	var rebuild func(n *richeditor.Node) *richeditor.Node
-	rebuild = func(n *richeditor.Node) *richeditor.Node {
-		if n == nil {
-			return nil
-		}
-		if slots, ok := p.blockSlots[n]; ok {
-			var kids []*richeditor.Node
-			var prevSrcLast, prevDstLast rune
-			prevHadSpace := true
-			for _, slot := range slots {
-				if slot.breakBoundary {
-					kids = append(kids, slot.literal...)
-					prevSrcLast, prevDstLast = 0, 0
-					prevHadSpace = true
-					continue
-				}
-				var slotNodes []*richeditor.Node
-				if slot.literal != nil {
-					slotNodes = slot.literal
-				} else {
-					full := slot.leadWS + translated[slot.segIdx] + slot.trailWS
-					slotNodes = p.expandNodes(full, slot.marks)
-				}
-				outText := nodesEdgeText(slotNodes)
-				if outText != "" {
-					firstOut, lastOut := edgeRunes(outText)
-					startsSpace := unicode.IsSpace(firstOut)
-					endsSpace := unicode.IsSpace(lastOut)
-					if !prevHadSpace && !startsSpace && needsBoundarySpace(prevSrcLast, slot.srcFirst, prevDstLast, firstOut) {
-						kids = append(kids, p.schema.Text(" "))
-					}
-					if !endsSpace {
-						prevSrcLast = slot.srcLast
-						prevDstLast = lastOut
-						prevHadSpace = false
-					} else {
-						prevSrcLast, prevDstLast = 0, 0
-						prevHadSpace = true
-					}
-				}
-				kids = append(kids, slotNodes...)
-			}
-			if rebuilt := n.Type.Create(n.Attrs, richeditor.FragmentFrom(kids...), n.Marks); rebuilt != nil {
-				return rebuilt
-			}
-			return n
-		}
-		if n.ChildCount() == 0 {
-			return n
-		}
-		kids := make([]*richeditor.Node, 0, n.ChildCount())
-		changed := false
-		for _, child := range n.Content.Content {
-			rc := rebuild(child)
-			if rc != child {
-				changed = true
-			}
-			kids = append(kids, rc)
-		}
-		if !changed {
-			return n
-		}
-		if rebuilt := n.Type.Create(n.Attrs, richeditor.FragmentFrom(kids...), n.Marks); rebuilt != nil {
-			return rebuilt
-		}
-		return n
+// stripLeadingSlashEscape removes a leading // command-escape prefix from the
+// first paragraph of doc so the translator never alters or reorders it.
+func stripLeadingSlashEscape(doc *richeditor.Node) (*richeditor.Node, string, []*richeditor.Mark) {
+	if doc == nil || doc.Type == nil || doc.Type.Schema == nil || doc.ChildCount() == 0 {
+		return doc, "", nil
 	}
-	return RichDraft(rebuild(p.doc))
+	first := doc.Child(0)
+	if first == nil || first.Type == nil || first.Type.Name != "paragraph" || first.ChildCount() == 0 {
+		return doc, "", nil
+	}
+	lead := first.Child(0)
+	if lead == nil || !lead.IsText() || findMark(lead.Marks, "code") != nil {
+		return doc, "", nil
+	}
+	trimmed := strings.TrimLeft(lead.Text, " \t")
+	if !strings.HasPrefix(trimmed, "//") {
+		return doc, "", nil
+	}
+	prefixLen := len(lead.Text) - len(trimmed) + 2
+	// Keep any single space right after // with the prefix so "// hello" -> "hello".
+	if prefixLen < len(lead.Text) && (lead.Text[prefixLen] == ' ' || lead.Text[prefixLen] == '\t') {
+		prefixLen++
+	}
+	prefix := lead.Text[:prefixLen]
+	rest := lead.Text[prefixLen:]
+
+	children := make([]*richeditor.Node, 0, first.ChildCount())
+	if rest != "" {
+		children = append(children, doc.Type.Schema.Text(rest, lead.Marks...))
+	}
+	children = append(children, first.Content.Content[1:]...)
+	newFirst := first.Type.Create(first.Attrs, richeditor.FragmentFrom(children...), first.Marks)
+	if newFirst == nil {
+		return doc, "", nil
+	}
+	blocks := make([]*richeditor.Node, doc.ChildCount())
+	copy(blocks, doc.Content.Content)
+	blocks[0] = newFirst
+	rebuilt := doc.Type.Create(doc.Attrs, richeditor.FragmentFrom(blocks...), doc.Marks)
+	if rebuilt == nil {
+		return doc, "", nil
+	}
+	return rebuilt, prefix, lead.Marks
 }
 
-func (p *richTranslationPlan) expandNodes(text string, marks []*richeditor.Mark) []*richeditor.Node {
-	if text == "" {
-		return nil
+func prependLeadingSlashEscape(doc *richeditor.Node, prefix string, marks []*richeditor.Mark) *richeditor.Node {
+	if doc == nil || prefix == "" || doc.Type == nil || doc.Type.Schema == nil || doc.ChildCount() == 0 {
+		return doc
 	}
-	matches := translationPlaceholderRe.FindAllStringIndex(text, -1)
-	if len(matches) == 0 {
-		return []*richeditor.Node{p.schema.Text(text, marks...)}
+	first := doc.Child(0)
+	if first == nil || first.Type == nil || !first.IsTextblock() {
+		return doc
 	}
-	var out []*richeditor.Node
-	pos := 0
-	for _, loc := range matches {
-		if loc[0] > pos {
-			out = append(out, p.schema.Text(text[pos:loc[0]], marks...))
+	prefixNode := doc.Type.Schema.Text(prefix, marks...)
+	children := make([]*richeditor.Node, 0, first.ChildCount()+1)
+	children = append(children, prefixNode)
+	children = append(children, first.Content.Content...)
+	newFirst := first.Type.Create(first.Attrs, richeditor.FragmentFrom(children...), first.Marks)
+	if newFirst == nil {
+		return doc
+	}
+	blocks := make([]*richeditor.Node, doc.ChildCount())
+	copy(blocks, doc.Content.Content)
+	blocks[0] = newFirst
+	if rebuilt := doc.Type.Create(doc.Attrs, richeditor.FragmentFrom(blocks...), doc.Marks); rebuilt != nil {
+		return rebuilt
+	}
+	return doc
+}
+
+func (p *richHTMLTranslationPlan) restore(source Draft, translated []string) Draft {
+	rebuilt, err := DecodeMatrix(p.schema, "", translated[0])
+	if err != nil || rebuilt == nil {
+		return source
+	}
+	rebuilt = prependLeadingSlashEscape(rebuilt, p.slashPrefix, p.slashMarks)
+	return RichDraft(rebuilt)
+}
+
+func (p *richPlainTranslationPlan) restore(source Draft, translated []string) Draft {
+	out := restorePlaceholders(translated[0], p.replacements)
+	rebuilt, err := DecodeMatrix(p.schema, p.slashPrefix+out, "")
+	if err != nil || rebuilt == nil {
+		return source
+	}
+	return RichDraft(rebuilt)
+}
+
+func restorePlaceholders(out string, replacements map[string]string) string {
+	if len(replacements) == 0 || out == "" {
+		return out
+	}
+	return translationPlaceholderRe.ReplaceAllStringFunc(out, func(match string) string {
+		if orig, ok := replacements[strings.ToLower(match)]; ok {
+			return orig
 		}
-		match := text[loc[0]:loc[1]]
-		if ph, ok := p.placeholders[strings.ToLower(match)]; ok {
-			if ph.node != nil {
-				out = append(out, ph.node)
-			} else if ph.rawText != "" {
-				out = append(out, p.schema.Text(ph.rawText, marks...))
-			}
-		} else {
-			out = append(out, p.schema.Text(match, marks...))
-		}
-		pos = loc[1]
-	}
-	if pos < len(text) {
-		out = append(out, p.schema.Text(text[pos:], marks...))
-	}
-	return out
+		return match
+	})
 }
 
 // --- Markdown translation plan (Goldmark byte-offset driven) ---
@@ -737,14 +538,5 @@ func findLinkCloseParen(s string) int {
 }
 
 func (p *markdownTranslationPlan) restore(translated []string) Draft {
-	out := translated[0]
-	if len(p.replacements) > 0 && out != "" {
-		out = translationPlaceholderRe.ReplaceAllStringFunc(out, func(match string) string {
-			if orig, ok := p.replacements[strings.ToLower(match)]; ok {
-				return orig
-			}
-			return match
-		})
-	}
-	return MarkdownDraft(p.prefix + out)
+	return MarkdownDraft(p.prefix + restorePlaceholders(translated[0], p.replacements))
 }

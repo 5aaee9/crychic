@@ -127,9 +127,13 @@ func (a *App) translateComposerDraft(cx *core.Scope, cs *composerState, targetOv
 	for i, seg := range rawSegments {
 		reqSegments[i] = translation.Segment{Text: seg}
 	}
+	format := translation.TextPlain
+	if prepared.IsHTML() {
+		format = translation.TextHTML
+	}
 	request := translation.Request{
 		Languages: translation.LanguagePair{Target: translation.Language(target)},
-		Format:    translation.TextPlain,
+		Format:    format,
 		Segments:  reqSegments,
 	}
 
