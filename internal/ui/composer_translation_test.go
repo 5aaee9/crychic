@@ -258,3 +258,58 @@ func TestComposerDraftTranslationFallbackCancelAndTypingGuard(t *testing.T) {
 		t.Fatal("composer translate button remained visible when translation disabled")
 	}
 }
+
+func TestComposerDraftTranslationPreservesRichASTAtomsAndLiteralPunctuation(t *testing.T) {
+	room := id.RoomID("!rich-trans:example.org")
+	prefs := config.TranslationPrefs{
+		Enabled: true,
+		Rooms: map[string]config.RoomTranslationPrefs{
+			string(room): {SendTargetLanguage: "en"},
+		},
+	}
+	app, ui, translator, _ := newDraftTranslationTestApp(t, room, prefs)
+
+	// Build a RichDraft with literal *punctuation*, a mention pill, and a
+	// resolved customEmote atom (with explicit mxc:// URI).
+	const richHTML = `<p>请告诉 <a href="https://matrix.to/#/@alice:example.org">Alice</a> *不要* 忘记 <img data-mx-emoticon height="32" src="mxc://example.org/party" alt="Party" title="party"/></p>`
+	doc, err := mxrich.DecodeMatrix(mxrich.MessageSchema(), "fallback", richHTML)
+	if err != nil {
+		t.Fatalf("DecodeMatrix: %v", err)
+	}
+	app.composer.setDraft(mxrich.RichDraft(doc))
+	ui.Settle()
+
+	ui.Press("id:composer-translate-button")
+	ui.Settle()
+	call := translator.nextCall(t)
+	if len(call.request.Segments) != 1 {
+		t.Fatalf("expected 1 sentence segment, got %+v", call.request.Segments)
+	}
+	masked := call.request.Segments[0].Text
+	if strings.Contains(masked, `\*`) || strings.Contains(masked, "Alice") || strings.Contains(masked, "party") {
+		t.Fatalf("masked segment leaked escapes or atoms: %q", masked)
+	}
+	translated := strings.Replace(masked, "请告诉", "Please tell", 1)
+	translated = strings.Replace(translated, "*不要* 忘记", "*do not* forget", 1)
+	translator.results <- translated
+	settleDraftTranslation(t, ui, app)
+
+	gotDraft := app.composer.draft.Get()
+	if !gotDraft.IsRich() {
+		t.Fatal("translated RichDraft downgraded to MarkdownDraft")
+	}
+	enc := gotDraft.EncodeMatrix(mxrich.EncodeOptions{})
+	if strings.Contains(enc.Body, `\*`) || strings.Contains(enc.FormattedBody, "<em>") {
+		t.Fatalf("literal asterisks mangled after rich translation: %+v", enc)
+	}
+	for _, want := range []string{
+		"Please tell",
+		"*do not* forget",
+		`href="https://matrix.to/#/@alice:example.org">Alice</a>`,
+		`src="mxc://example.org/party"`,
+	} {
+		if !strings.Contains(enc.FormattedBody, want) {
+			t.Fatalf("translated rich HTML missing %q:\n%s", want, enc.FormattedBody)
+		}
+	}
+}

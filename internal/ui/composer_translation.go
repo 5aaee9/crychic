@@ -101,20 +101,8 @@ func (a *App) translateComposerDraft(cx *core.Scope, cs *composerState, targetOv
 	if _, _, isCmd := matrix.ParseSlashCommand(trimmed); isCmd && !cs.commandWarning.GetUntracked().sendsAsText(trimmed) {
 		return
 	}
-	sourceMD := sourceDraft.MarkdownText()
-
-	// Preserve a leading // command-escape prefix so restored text never turns
-	// into a slash command.
-	leadingLen := len(sourceMD) - len(strings.TrimLeft(sourceMD, " \t\r\n"))
-	leadPrefix := sourceMD[:leadingLen]
-	bodyToMask := sourceMD[leadingLen:]
-	slashPrefix := ""
-	if strings.HasPrefix(bodyToMask, "//") {
-		slashPrefix = "//"
-		bodyToMask = bodyToMask[2:]
-	}
-	protected := translation.ProtectDraft(bodyToMask)
-	if !protected.HasTranslatableText() {
+	prepared := sourceDraft.PrepareTranslation()
+	if !prepared.HasTranslatableText() {
 		return
 	}
 
@@ -134,10 +122,15 @@ func (a *App) translateComposerDraft(cx *core.Scope, cs *composerState, targetOv
 
 	provider := a.defaultTranslationProvider()
 	translator := a.translator
+	rawSegments := prepared.Segments()
+	reqSegments := make([]translation.Segment, len(rawSegments))
+	for i, seg := range rawSegments {
+		reqSegments[i] = translation.Segment{Text: seg}
+	}
 	request := translation.Request{
 		Languages: translation.LanguagePair{Target: translation.Language(target)},
 		Format:    translation.TextPlain,
-		Segments:  []translation.Segment{{Text: protected.MaskedText()}},
+		Segments:  reqSegments,
 	}
 
 	go func() {
@@ -160,7 +153,11 @@ func (a *App) translateComposerDraft(cx *core.Scope, cs *composerState, targetOv
 				a.showToast(a.translationError(root, validationErr))
 				return
 			}
-			restored := mxrich.MarkdownDraft(leadPrefix + slashPrefix + protected.Restore(result.Segments[0].Text))
+			translated := make([]string, len(result.Segments))
+			for i, seg := range result.Segments {
+				translated[i] = seg.Text
+			}
+			restored := prepared.Restore(translated)
 			cs.translationOriginal.Set(sourceDraft)
 			cs.translationResult.Set(restored)
 			cs.setDraft(restored)
