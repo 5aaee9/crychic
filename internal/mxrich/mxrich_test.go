@@ -657,4 +657,37 @@ func TestLiteralMarkdownInRichASTAndRawHTMLPreservation(t *testing.T) {
 	if got := EncodeMatrix(syntaxRoundTrip, EncodeOptions{}); got.Format != "" || got.Body != `~~no~~ <tag> \*lit` {
 		t.Fatalf("escaped syntax round-trip = %+v", got)
 	}
+
+	// Half-typed <details> / <table> blocks and unclosed/stray inline HTML tags
+	// degrade to literal text instead of being dropped or silently auto-closed.
+	for _, literal := range []string{
+		"<details>",
+		"<details>\ninside without closer",
+		"<table>",
+		"<table></table>",
+		"<table>\nno rows",
+		"hello <u>unclosed",
+		"stray </u> closer",
+		"hello <sub>unclosed and </sup> stray",
+	} {
+		doc, err := DecodeMarkdown(s, literal)
+		if err != nil {
+			t.Fatalf("DecodeMarkdown(%q): %v", literal, err)
+		}
+		enc := EncodeMatrix(doc, EncodeOptions{})
+		if enc.Format != "" || enc.Body != literal {
+			t.Fatalf("DecodeMarkdown(%q) = %+v, want plain literal %q", literal, enc, literal)
+		}
+	}
+
+	// Balanced inline <u>/<sub>/<sup> still format properly while stray trailing
+	// closing tags remain literal.
+	mixedTagDoc, err := DecodeMarkdown(s, "<u>hi</u></u> and <u>*em*</u>")
+	if err != nil {
+		t.Fatalf("DecodeMarkdown mixed tags: %v", err)
+	}
+	mixedEnc := EncodeMatrix(mixedTagDoc, EncodeOptions{})
+	if mixedEnc.Body != "hi</u> and em" || mixedEnc.FormattedBody != "<u>hi</u>&lt;/u&gt; and <em><u>em</u></em>" {
+		t.Fatalf("mixed inline HTML tags = %+v", mixedEnc)
+	}
 }

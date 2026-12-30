@@ -398,9 +398,12 @@ func (m *mdDecoder) siblings(first, end ast.Node) []*richeditor.Node {
 				if t := m.s.Nodes["hardBreak"]; t != nil {
 					out = append(out, m.makeBlock("paragraph", nil, t.Create(nil, nil, nil)))
 				}
-			case strings.HasPrefix(lower, "<table"), strings.HasPrefix(lower, "<details"):
-				if doc, err := DecodeMatrix(m.s, "", raw); err == nil && doc != nil {
+			case strings.HasPrefix(lower, "<table") && strings.Contains(lower, "</table>"):
+				if doc, err := DecodeMatrix(m.s, "", raw); err == nil && doc != nil &&
+					doc.ChildCount() > 0 && doc.FirstChild().Type.Name == "table" {
 					out = append(out, doc.Content.Content...)
+				} else if literal := strings.TrimSuffix(raw, "\n"); literal != "" {
+					out = append(out, decodePlainText(m.s, literal).Content.Content...)
 				}
 			default:
 				if literal := strings.TrimSuffix(raw, "\n"); literal != "" {
@@ -641,9 +644,42 @@ func (m *mdDecoder) withoutMark(marks []*richeditor.Mark, name string) []*riched
 	return out
 }
 
+func (m *mdDecoder) rawHTMLText(n *ast.RawHTML) string {
+	var b bytes.Buffer
+	for i := range n.Segments.Len() {
+		s := n.Segments.At(i)
+		b.Write(s.Value(m.src))
+	}
+	return b.String()
+}
+
+// hasMatchingCloseRawHTML reports whether an open inline HTML tag at the
+// preceding sibling has a balanced closing tag among the remaining siblings.
+func (m *mdDecoder) hasMatchingCloseRawHTML(next ast.Node, openTag, closeTag string) bool {
+	depth := 1
+	for s := next; s != nil; s = s.NextSibling() {
+		raw, ok := s.(*ast.RawHTML)
+		if !ok {
+			continue
+		}
+		lower := strings.ToLower(strings.TrimSpace(m.rawHTMLText(raw)))
+		switch lower {
+		case openTag:
+			depth++
+		case closeTag:
+			depth--
+			if depth == 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (m *mdDecoder) inline(parent ast.Node, marks []*richeditor.Mark) []*richeditor.Node {
 	var out []*richeditor.Node
 	curMarks := marks
+	var openTagCount map[string]int
 	var textBuf strings.Builder
 	flushText := func() {
 		if textBuf.Len() == 0 {
@@ -651,6 +687,27 @@ func (m *mdDecoder) inline(parent ast.Node, marks []*richeditor.Mark) []*richedi
 		}
 		out = append(out, m.decodeInlineText(textBuf.String(), curMarks)...)
 		textBuf.Reset()
+	}
+	openInlineTag := func(raw, openTag, closeTag, markName string, next ast.Node) {
+		if m.s.Marks[markName] != nil && m.hasMatchingCloseRawHTML(next, openTag, closeTag) {
+			if openTagCount == nil {
+				openTagCount = make(map[string]int, 3)
+			}
+			openTagCount[markName]++
+			curMarks = m.withMark(curMarks, markName, nil)
+			return
+		}
+		textBuf.WriteString(raw)
+	}
+	closeInlineTag := func(raw, markName string) {
+		if openTagCount[markName] > 0 {
+			openTagCount[markName]--
+			if openTagCount[markName] == 0 {
+				curMarks = m.withoutMark(curMarks, markName)
+			}
+			return
+		}
+		textBuf.WriteString(raw)
 	}
 	for c := parent.FirstChild(); c != nil; c = c.NextSibling() {
 		if tex, display, ok := mdmath.AsFormula(c, m.src); ok {
@@ -689,31 +746,27 @@ func (m *mdDecoder) inline(parent ast.Node, marks []*richeditor.Mark) []*richedi
 		case *mdSpoilerNode:
 			out = append(out, m.inline(c, m.withMark(curMarks, MarkSpoiler, richeditor.Attrs{"reason": strings.TrimSpace(n.reason)}))...)
 		case *ast.RawHTML:
-			var tag bytes.Buffer
-			for i := range n.Segments.Len() {
-				s := n.Segments.At(i)
-				tag.Write(s.Value(m.src))
-			}
-			lower := strings.ToLower(strings.TrimSpace(tag.String()))
+			raw := m.rawHTMLText(n)
+			lower := strings.ToLower(strings.TrimSpace(raw))
 			switch {
 			case mdHTMLBreakRe.MatchString(lower):
 				if t := m.s.Nodes["hardBreak"]; t != nil {
 					out = append(out, t.Create(nil, nil, curMarks))
 				}
 			case lower == "<u>":
-				curMarks = m.withMark(curMarks, "underline", nil)
+				openInlineTag(raw, "<u>", "</u>", "underline", c.NextSibling())
 			case lower == "</u>":
-				curMarks = m.withoutMark(curMarks, "underline")
+				closeInlineTag(raw, "underline")
 			case lower == "<sub>":
-				curMarks = m.withMark(curMarks, "subscript", nil)
+				openInlineTag(raw, "<sub>", "</sub>", "subscript", c.NextSibling())
 			case lower == "</sub>":
-				curMarks = m.withoutMark(curMarks, "subscript")
+				closeInlineTag(raw, "subscript")
 			case lower == "<sup>":
-				curMarks = m.withMark(curMarks, "superscript", nil)
+				openInlineTag(raw, "<sup>", "</sup>", "superscript", c.NextSibling())
 			case lower == "</sup>":
-				curMarks = m.withoutMark(curMarks, "superscript")
+				closeInlineTag(raw, "superscript")
 			default:
-				textBuf.WriteString(tag.String())
+				textBuf.WriteString(raw)
 			}
 		case *ast.Emphasis:
 			name := "italic"
