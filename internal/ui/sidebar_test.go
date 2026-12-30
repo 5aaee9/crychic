@@ -210,17 +210,23 @@ func TestSidebarUnjoinedSubSpaceGroup(t *testing.T) {
 		spaceID = id.RoomID("!community:example.org")
 		guild   = id.RoomID("!guild:example.org")
 		quest   = id.RoomID("!quest:example.org")
+		tower   = id.RoomID("!tower:example.org")
+		attic   = id.RoomID("!attic:example.org")
 	)
 	a, _, app := newInviteTestApp(t, 1200, 720, func(s *state.Store) {
 		s.Rooms[spaceID] = &state.Room{ID: spaceID, Name: "Community", IsSpace: true}
+		s.Rooms[tower] = &state.Room{ID: tower, Name: "Tower", IsSpace: true}
 		s.Rooms[quest] = &state.Room{ID: quest, Name: "Quest Log"}
-		s.SpaceEdges[spaceID] = []id.RoomID{guild}
+		s.SpaceEdges[spaceID] = []id.RoomID{guild, tower}
+		s.SpaceEdges[tower] = []id.RoomID{attic}
 		s.SpaceHierarchy[spaceID] = state.SpaceHierarchy{
 			Rooms: []state.SpaceChildRoom{
 				{ID: guild, Name: "Guild Hall", IsSpace: true, Via: []string{"example.org"}},
 				{ID: quest, Name: "Quest Log"},
+				{ID: tower, Name: "Tower", IsSpace: true},
+				{ID: attic, Name: "Attic"},
 			},
-			Children: map[id.RoomID][]id.RoomID{spaceID: {guild}, guild: {quest}},
+			Children: map[id.RoomID][]id.RoomID{spaceID: {guild, tower}, guild: {quest}, tower: {attic}},
 		}
 	})
 	a.selectSpace(spaceID)
@@ -244,6 +250,22 @@ func TestSidebarUnjoinedSubSpaceGroup(t *testing.T) {
 	if app.Exists("label:Leave Space") {
 		t.Fatal("an unjoined sub-space offers Leave Space")
 	}
+	app.Key("escape")
+	app.Advance(0)
+
+	// Not Joined names the joined sub-space above an unjoined room, and the
+	// name opens that sub-space.
+	app.Press("text:Not Joined")
+	app.Advance(0)
+	parentRow, child := app.Find("label:Tower").Bounds(), app.Find("text:Attic").Bounds()
+	if child.Origin.Y <= parentRow.Origin.Y || child.Origin.X <= parentRow.Origin.X {
+		t.Fatalf("Attic at %v, want it below and indented from Tower at %v", child.Origin, parentRow.Origin)
+	}
+	app.Press("label:Tower")
+	app.Advance(0)
+	if got := a.detailsRoom.Get(); got != tower {
+		t.Fatalf("details room = %s, want %s", got, tower)
+	}
 }
 
 func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
@@ -255,8 +277,8 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	a, _, app := newInviteTestApp(t, 1200, 720, func(s *state.Store) {
 		s.Rooms[spaceID] = &state.Room{ID: spaceID, Name: "Community", IsSpace: true}
 		s.Rooms[joinedID] = &state.Room{ID: joinedID, Name: "General"}
-		s.SpaceEdges[spaceID] = []id.RoomID{joinedID, unjoinedID}
-		s.SpaceHierarchy[spaceID] = state.SpaceHierarchy{Rooms: []state.SpaceChildRoom{
+		s.SpaceEdges[spaceID] = []id.RoomID{joinedID, unjoinedID, "!guild:example.org"}
+		s.SpaceHierarchy[spaceID] = state.SpaceHierarchy{Children: map[id.RoomID][]id.RoomID{"!guild:example.org": {"!armory:example.org"}}, Rooms: []state.SpaceChildRoom{
 			{ID: joinedID, Name: "General", Abbr: "GE"},
 			{
 				ID:             unjoinedID,
@@ -267,6 +289,7 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 				Via:            []string{"example.org"},
 			},
 			{ID: "!guild:example.org", Name: "Guild Hall", Abbr: "GH", IsSpace: true, Via: []string{"example.org"}},
+			{ID: "!armory:example.org", Name: "Armory", Abbr: "AR", Via: []string{"example.org"}},
 		}}
 	})
 	a.selectSpace(spaceID)
@@ -323,7 +346,12 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	app.Key("escape")
 	app.Advance(0)
 
-	// An unjoined sub-space is listed too and opens as a space.
+	// An unjoined sub-space is listed too, with its rooms indented below it,
+	// and opens as a space.
+	guild, armory := app.Find("text:Guild Hall").Bounds(), app.Find("text:Armory").Bounds()
+	if armory.Origin.Y <= guild.Origin.Y || armory.Origin.X <= guild.Origin.X {
+		t.Fatalf("Armory at %v, want it below and indented from Guild Hall at %v", armory.Origin, guild.Origin)
+	}
 	app.RightClick(`text:"Guild Hall"`)
 	app.Advance(0)
 	app.Find("label:Open Space")
@@ -517,8 +545,8 @@ func TestSidebarSectionCollapseScopedPerSpace(t *testing.T) {
 		s.Rooms[lowB] = &state.Room{ID: lowB, Name: "Beta Quiet", Tags: event.Tags{event.RoomTagLowPriority: {}}}
 		s.Rooms[tagRoomA] = &state.Room{ID: tagRoomA, Name: "Alpha Work", Tags: event.Tags{"u.work": {}}}
 		s.Rooms[tagRoomB] = &state.Room{ID: tagRoomB, Name: "Beta Work", Tags: event.Tags{"u.work": {}}}
-		s.SpaceEdges[spaceA] = []id.RoomID{roomA, lowA, tagRoomA}
-		s.SpaceEdges[spaceB] = []id.RoomID{roomB, lowB, tagRoomB}
+		s.SpaceEdges[spaceA] = []id.RoomID{roomA, lowA, tagRoomA, unjoinA}
+		s.SpaceEdges[spaceB] = []id.RoomID{roomB, lowB, tagRoomB, unjoinB}
 		s.SpaceHierarchy[spaceA] = state.SpaceHierarchy{Rooms: []state.SpaceChildRoom{{ID: unjoinA, Name: "Alpha Unjoined"}}}
 		s.SpaceHierarchy[spaceB] = state.SpaceHierarchy{Rooms: []state.SpaceChildRoom{{ID: unjoinB, Name: "Beta Unjoined"}}}
 		s.RebuildSpacesLocked()

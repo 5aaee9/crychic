@@ -785,9 +785,9 @@ type RoomGroups struct {
 	// SubSpaces holds the selected space's first-level sub-spaces. A filter
 	// that narrows to activity leaves out those without a kept room.
 	SubSpaces []SubSpaceGroup
-	// UnjoinedRooms holds rooms from the selected space's hierarchy that the
-	// user has neither joined nor been invited to.
-	UnjoinedRooms   []SpaceChildRoom
+	// Unjoined holds the rooms and spaces in the selected space's hierarchy
+	// that the user has neither joined, left, nor been invited to, as a tree.
+	Unjoined        []UnjoinedEntry
 	HierarchyLoaded bool
 	LowPriority     []*Room
 }
@@ -931,23 +931,7 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 	}
 	if !filter.narrowsToActivity() {
 		g.HierarchyLoaded = loaded
-		for _, ch := range hierarchy.Rooms {
-			if _, joined := s.Rooms[ch.ID]; joined || s.LeftRooms[ch.ID] != nil {
-				continue
-			}
-			if _, invited := s.Invites[ch.ID]; invited {
-				continue
-			}
-			g.UnjoinedRooms = append(g.UnjoinedRooms, ch)
-		}
-		switch order {
-		case RoomOrderName:
-			slices.SortFunc(g.UnjoinedRooms, func(a, b SpaceChildRoom) int {
-				return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
-			})
-		case RoomOrderSpace:
-			slices.SortStableFunc(g.UnjoinedRooms, func(a, b SpaceChildRoom) int { return cmp.Compare(rank(a.ID), rank(b.ID)) })
-		}
+		g.Unjoined = s.unjoinedTreeLocked(selected, listed, order == RoomOrderName)
 	}
 	return g
 }

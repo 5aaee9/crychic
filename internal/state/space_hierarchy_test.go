@@ -130,3 +130,33 @@ func TestRoomGroupsJoinedRoomsBelowUnjoinedSubSpaces(t *testing.T) {
 		t.Fatalf("Home rooms = %v, want it to keep %s", got, hQuest)
 	}
 }
+
+// The Not Joined list is a tree: each unjoined room sits below its sub-space,
+// and a joined sub-space is listed only to place what is unjoined below it.
+func TestRoomGroupsUnjoinedTree(t *testing.T) {
+	st := hierarchyStore()
+	type row struct {
+		id     id.RoomID
+		depth  int
+		parent bool
+	}
+	tree := func() []row {
+		var out []row
+		for _, e := range st.RoomGroupsForSpace(hParent, state.RoomFilter{}, state.RoomOrderSpace).Unjoined {
+			out = append(out, row{e.ID, e.Depth, e.Parent})
+		}
+		return out
+	}
+	want := []row{{hArcade, 0, false}, {hGuild, 0, false}, {hAnnex, 1, false}, {hCrypt, 2, false}, {hHall, 0, true}, {hWing, 1, false}}
+	if got := tree(); !slices.Equal(got, want) {
+		t.Fatalf("tree = %v, want %v", got, want)
+	}
+
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[hWing] = &state.Room{ID: hWing, Name: "Wing", IsSpace: true}
+	})
+	want = []row{{hArcade, 0, false}, {hGuild, 0, false}, {hAnnex, 1, false}, {hCrypt, 2, false}}
+	if got := tree(); !slices.Equal(got, want) {
+		t.Fatalf("tree after joining Wing = %v, want Hall dropped with nothing unjoined below it", got)
+	}
+}

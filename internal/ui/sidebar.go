@@ -185,6 +185,7 @@ const (
 	sidebarUnjoinedHeader
 	sidebarUnjoinedRoom
 	sidebarUnjoinedSpace
+	sidebarUnjoinedParent
 	sidebarUnjoinedLoading
 	sidebarUnjoinedEmpty
 	sidebarLowPriorityHeader
@@ -208,6 +209,8 @@ type sidebarRow struct {
 	invite   *state.Invite
 	unjoined *state.SpaceChildRoom
 	left     *state.LeftRoom
+	// depth indents a Not Joined row below its sub-space.
+	depth int
 }
 
 func (row sidebarRow) key() sidebarRowKey {
@@ -278,20 +281,23 @@ func (a *App) sidebarRows(groups state.RoomGroups, invites []state.Invite, left 
 	if filter := a.roomFilter.Get(); a.sidebarMatrixSpace() && !filter.UnreadOnly && !filter.MentionsOnly {
 		add(sidebarUnjoinedHeader)
 		if !a.unjoinedCollapsed.Get() {
-			if len(groups.UnjoinedRooms) == 0 {
+			if len(groups.Unjoined) == 0 {
 				if !groups.HierarchyLoaded && a.matrix != nil {
 					add(sidebarUnjoinedLoading)
 				} else {
 					add(sidebarUnjoinedEmpty)
 				}
 			}
-			for i := range groups.UnjoinedRooms {
-				child := &groups.UnjoinedRooms[i]
+			for i := range groups.Unjoined {
+				entry := &groups.Unjoined[i]
 				kind := sidebarUnjoinedRoom
-				if child.IsSpace {
+				switch {
+				case entry.Parent:
+					kind = sidebarUnjoinedParent
+				case entry.IsSpace:
 					kind = sidebarUnjoinedSpace
 				}
-				rows = append(rows, sidebarRow{kind: kind, unjoined: child})
+				rows = append(rows, sidebarRow{kind: kind, unjoined: &entry.SpaceChildRoom, depth: entry.Depth})
 			}
 		}
 	}
@@ -453,7 +459,9 @@ func (a *App) sidebarCell(cx *core.Scope, kind sidebarRowKind, row func() sideba
 	case sidebarUnjoinedHeader:
 		return a.sectionHeader(cx, func() string { return locales.SidebarNotJoined(cx) }, a.unjoinedCollapsed.Get, a.setNotJoinedCollapsed)
 	case sidebarUnjoinedRoom, sidebarUnjoinedSpace:
-		return a.unjoinedRoomRow(cx, func() state.SpaceChildRoom { return sidebarValue(row().unjoined) }, kind == sidebarUnjoinedSpace, menuOpen)
+		return a.unjoinedRoomRow(cx, func() state.SpaceChildRoom { return sidebarValue(row().unjoined) }, func() int { return row().depth }, kind == sidebarUnjoinedSpace, menuOpen)
+	case sidebarUnjoinedParent:
+		return a.unjoinedParentRow(cx, func() state.SpaceChildRoom { return sidebarValue(row().unjoined) }, func() int { return row().depth })
 	case sidebarUnjoinedLoading:
 		return core.View{
 			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8), Padding: edgesXY(uiPt(10), uiPt(6))},
@@ -972,7 +980,38 @@ func sidebarRowColors(selected, menuOpen bool) (bg, hoverBG, activeBG core.Color
 	return bg, hoverBG, theme.ColorActive
 }
 
-func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom, isSpace bool, menuOpen func() bool) core.Node {
+// sidebarTreeIndent is how far a Not Joined row sits in from its sub-space.
+const sidebarTreeIndent = 14
+
+// unjoinedParentRow names a sub-space the user is already in, or invited to,
+// above the unjoined rooms below it, and opens it.
+func (a *App) unjoinedParentRow(cx *core.Scope, item func() state.SpaceChildRoom, depth func() int) core.Node {
+	return core.View{
+		LabelFunc: func() string { return item().Name },
+		OnPress: func(core.PressEvent) {
+			if ch := item(); a.isKnownRoom(ch.ID) {
+				a.openDetails(cx, ch.ID)
+			} else {
+				a.openUnjoinedRoom(cx, ch)
+			}
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Padding:      core.Edges{Left: uiPt(core.Points(10 + sidebarTreeIndent*depth())), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(3)},
+				CornerRadius: a.sidebarRowRadius(8),
+				Cursor:       core.CursorPointer,
+				Hover:        &core.Style{Background: theme.ColorHover},
+			}
+		},
+		Children: []core.Node{core.Text{
+			ContentFunc: func() string { return item().Name },
+			MaxLines:    1,
+			Style:       core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightSemibold, Color: theme.ColorTextSubtle},
+		}},
+	}
+}
+
+func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom, depth func() int, isSpace bool, menuOpen func() bool) core.Node {
 	openPreview := func() {
 		a.openUnjoinedRoom(cx, item())
 	}
@@ -1001,7 +1040,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom, 
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
 				Gap:          uiPt(9),
-				Padding:      edgesXY(uiPt(10), uiPt(5)),
+				Padding:      core.Edges{Left: uiPt(core.Points(10 + sidebarTreeIndent*depth())), Top: uiPt(5), Right: uiPt(10), Bottom: uiPt(5)},
 				CornerRadius: a.sidebarRowRadius(8),
 				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: hoverBG},
