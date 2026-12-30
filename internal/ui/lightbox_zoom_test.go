@@ -223,34 +223,61 @@ func nearBounds(a, b core.Bounds, d core.Points) bool {
 
 func TestLightboxPredictiveBackResetsZoomForNextPicture(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 844), nsgotest.Environment(mobileTestEnv()), nsgotest.ManualFrames())
+	thumb := new(core.Ref)
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		root := a.Root(cx).(core.View)
+		root.Children = append(root.Children, core.View{Ref: thumb, Style: core.Style{
+			Position: core.Absolute, Left: core.Pt(24), Top: core.Pt(120),
+			Width: core.Pt(96), Height: core.Pt(72),
+		}})
+		return root
+	}, nsgotest.Size(390, 844), nsgotest.Environment(mobileTestEnv()), nsgotest.ManualFrames())
 	app.Advance(16 * time.Millisecond)
 
-	a.selectRoom("!room:example.org")
-	stepUntil(t, app, "chat timeline box to mount", func() bool {
-		_, ok := a.chatView.boxRef.Bounds()
-		return ok
-	})
-
-	thumb := &a.chatView.boxRef
 	first := &lightboxTarget{Data: zoomTestPNG(t, 40, 20), DataKey: "zoom-pb-1", ReadOnly: true}
 	a.lightbox.openFrom(a.chatRootScope(), first, lightboxOrigin{ref: thumb, radius: uiPt(10), fit: core.Cover})
 	stepUntil(t, app, "first picture to fly out of thumbnail", func() bool { return app.Exists("id:lightbox-zoom") })
 	stepUntil(t, app, "first picture to land on stage", func() bool { return !app.Exists("id:lightbox-zoom") })
 
-	// Dismiss the lightbox with Android's predictive back gesture, which unmounts
-	// the dialog immediately without running base.Dialog's exit transition.
-	g := app.StartBack(core.BackEdgeLeft, 0.5)
-	g.Finish()
-	app.Advance(16 * time.Millisecond)
-	if a.lightbox.Get() != nil {
-		t.Fatal("predictive back did not close the lightbox")
+	stage := app.Find("id:lightbox-picture").WindowFrame()
+	from, ok := thumb.Bounds()
+	if !ok {
+		t.Fatal("thumbnail is missing")
 	}
+	g := app.StartBack(core.BackEdgeLeft, 0)
+	g.Progress(0.5)
+	app.Advance(0)
+	mid := core.Bounds{
+		Origin: core.Point{X: (stage.Origin.X + from.Origin.X) / 2, Y: (stage.Origin.Y + from.Origin.Y) / 2},
+		Size:   core.Size{Width: (stage.Size.Width + from.Size.Width) / 2, Height: (stage.Size.Height + from.Size.Height) / 2},
+	}
+	if got := app.Find("id:lightbox-zoom").WindowFrame(); !nearBounds(got, mid, 1) {
+		t.Fatalf("halfway picture = %+v, want %+v; opacity %v, from %+v stage %+v", got, mid, app.Animated("id:zoom-panel").Opacity, from, stage)
+	}
+	for _, id := range []string{"id:zoom-panel", "id:zoom-backdrop"} {
+		if got := app.Animated(id).Opacity; got != 0.5 {
+			t.Fatalf("%s opacity = %v", id, got)
+		}
+	}
+	g.Cancel()
+	stepUntil(t, app, "cancelled picture to land", func() bool { return !app.Exists("id:lightbox-zoom") })
+	if a.lightbox.Get() != first || app.Animated("id:zoom-panel").Opacity != 1 || !nearBounds(app.Find("id:lightbox-picture").WindowFrame(), stage, 1) {
+		t.Fatal("cancel failed to restore image")
+	}
+	g = app.StartBack(core.BackEdgeRight, 0.5)
+	app.Advance(0)
+	g.Finish()
+	app.Advance(0)
+	if a.lightbox.Get() != nil || !nearBounds(app.Find("id:lightbox-zoom").WindowFrame(), mid, 1) {
+		t.Fatal("dismissal did not continue from the last preview frame")
+	}
+	app.Advance(motionQuick + 16*time.Millisecond)
+	app.Advance(16 * time.Millisecond)
 	if a.lightbox.origin.Get() != nil {
-		t.Fatal("predictive back left lightboxOrigin set after instant unmount")
+		t.Fatal("halfway dismissal took longer than the remaining flight")
 	}
 	if app.Exists("id:lightbox-zoom") {
-		t.Fatal("predictive back left a stale lightbox-zoom flight mounted")
+		t.Fatal("stale zoom after dismissal")
 	}
 
 	// Opening a second picture must grow and land normally instead of replaying

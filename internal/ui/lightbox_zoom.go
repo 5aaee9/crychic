@@ -92,6 +92,7 @@ type lightboxZoom struct {
 	flight  *core.Signal[*lightboxFlight]
 	waiting bool
 	started *lightboxOrigin
+	back    core.BackProgress
 }
 
 // newLightboxZoom follows the viewer as it opens: stage is the stage's
@@ -108,6 +109,7 @@ func (viewer *lightboxSession) newLightboxZoom(cx *core.Scope, stage *core.Ref, 
 		canShrink: canShrink,
 		flight:    core.NewSignal[*lightboxFlight](cx, nil),
 	}
+	z.onBackProgress = func(event core.BackProgress) { z.previewBack(cx, event) }
 	cx.Effect(func() {
 		o := viewer.origin.Get()
 		t := viewer.Get()
@@ -126,6 +128,7 @@ func (viewer *lightboxSession) newLightboxZoom(cx *core.Scope, stage *core.Ref, 
 				return
 			}
 			z.started = o
+			z.back = core.BackProgress{}
 			z.progress.Set(0)
 			z.flight.Set(nil)
 			z.waiting = true
@@ -171,7 +174,10 @@ func (z *lightboxZoom) shell() *popupZoom {
 	return &z.popupZoom
 }
 
-func lightboxTiming(out bool) (time.Duration, core.Curve) {
+func (z *lightboxZoom) timing(out bool) (time.Duration, core.Curve) {
+	if out && z.back.Phase == core.BackGestureFinish {
+		return motionNormal - time.Duration(float64(motionNormal-motionMicro)*float64(z.back.Progress)), core.EaseOut
+	}
 	if out {
 		return lightboxZoomOutDuration, core.EaseOut
 	}
@@ -188,7 +194,7 @@ func (z *lightboxZoom) animate(cx *core.Scope, out bool, done func()) {
 		done()
 		return
 	}
-	duration, curve := lightboxTiming(out)
+	duration, curve := z.timing(out)
 	cx.StartAnimation(core.Timing(z.progress, end, core.TimingConfig{Duration: duration, Easing: core.BezierEasing(curve)}), func(finished bool) {
 		if finished {
 			done()
@@ -267,7 +273,65 @@ func (z *lightboxZoom) stageOpacity() (core.Opacity, core.AnimatedNode) {
 // land shows the stage's own picture again.
 func (z *lightboxZoom) land() {
 	z.flight.Set(nil)
+	z.back = core.BackProgress{}
 	z.waiting = false
+}
+
+// Sample both frames once. Progress, the picture and the dimming layer all
+// use the same animated value, including when a release reverses the flight.
+func (z *lightboxZoom) prepareReturn(o *lightboxOrigin) {
+	if z.flight.GetUntracked() != nil || !z.canShrink() || o.target != z.viewer.GetUntracked() {
+		return
+	}
+	if stage, ok := z.stage.Bounds(); ok {
+		if f, ok := z.plan(o, stage, true); ok {
+			z.flight.Set(f)
+		}
+	}
+}
+
+func (z *lightboxZoom) previewBack(cx *core.Scope, event core.BackProgress) {
+	if z.closing.GetUntracked() || z.waiting {
+		return
+	}
+	if cx.Env().ReduceMotion() {
+		if z.back.Phase != 0 {
+			z.progress.Set(1)
+			z.land()
+		}
+		return
+	}
+	switch event.Phase {
+	case core.BackGestureStart:
+		o := z.viewer.origin.GetUntracked()
+		if o == nil {
+			return
+		}
+		if f := z.flight.GetUntracked(); f != nil && !f.out {
+			return
+		}
+		z.prepareReturn(o)
+		fallthrough
+	case core.BackGestureMove:
+		if event.Phase == core.BackGestureStart || z.back.Phase != 0 {
+			z.back = event
+			z.progress.Set(1 - float64(event.Progress))
+		}
+	case core.BackGestureCancel:
+		if z.back.Phase != 0 {
+			z.back = core.BackProgress{}
+			cx.StartAnimation(core.Spring(z.progress, 1, motionZoomSpring()), func(finished bool) {
+				if finished {
+					z.land()
+				}
+			})
+		}
+	case core.BackGestureFinish:
+		// Finish reports 100%. Keep the last sample for the remaining distance.
+		if z.back.Phase != 0 {
+			z.back.Phase = event.Phase
+		}
+	}
 }
 
 // The modal owns the exit, even if the thumbnail is no longer available.
@@ -276,13 +340,7 @@ func (z *lightboxZoom) shrink(cx *core.Scope) {
 	if o == nil || z.waiting || z.closing.GetUntracked() || core.Untracked(cx, cx.Env().ReduceMotion) {
 		return
 	}
-	if z.flight.GetUntracked() == nil && z.canShrink() && o.target == z.viewer.GetUntracked() {
-		if stage, ok := z.stage.Bounds(); ok {
-			if f, ok := z.plan(o, stage, true); ok {
-				z.flight.Set(f)
-			}
-		}
-	}
+	z.prepareReturn(o)
 	z.closing.Set(true)
 }
 
@@ -357,7 +415,7 @@ func (z *lightboxZoom) flightView(cx *core.Scope, f *lightboxFlight) core.Node {
 			}
 			if moving.Get() {
 				out := z.closing.Get()
-				duration, curve := lightboxTiming(out)
+				duration, curve := z.timing(out)
 				if out {
 					st.CornerRadius = thumbRadius
 				}

@@ -58,8 +58,9 @@ type adwPopupSpec struct {
 
 // A shared picture transition owns both the opacity and the exit lifetime.
 type popupZoom struct {
-	progress *core.AnimatedValue
-	closing  *core.Signal[bool]
+	progress       *core.AnimatedValue
+	closing        *core.Signal[bool]
+	onBackProgress func(core.BackProgress)
 }
 
 // Keep the dialog mounted through its exit. Only the open predicate is watched
@@ -192,11 +193,11 @@ func (p *popupShell) dialog(finish func(), zoom *popupZoom) core.Node {
 	// Freeze the motion, not the geometry: rotation must keep the input and focus.
 	mobile := core.Untracked(p.cx, p.mobile)
 	switch {
-	case mobile:
-		p.popupMobileShell(&dialog, zoom)
 	case zoom != nil:
 		p.popupZoomShell(&dialog, zoom)
-		dialog.Children = []core.Node{core.Func(func(cx *core.Scope) core.Node { return p.content(cx, nil) })}
+		dialog.Android.StatusBarTranslucent = mobile
+	case mobile:
+		p.popupMobileShell(&dialog)
 	default:
 		p.popupDesktopShell(&dialog)
 	}
@@ -448,22 +449,28 @@ func (p *popupShell) popupZoomShell(dialog *base.Dialog, zoom *popupZoom) {
 	transition := p.transition(motionPane)
 	transition.Properties &^= core.TransitionOpacity
 	dialog.PopupStyleFunc = func() core.Style { return p.frameStyle(transition, nil) }
+	dialog.Children = []core.Node{core.Func(func(cx *core.Scope) core.Node {
+		cx.OnBackPressWith(func() bool {
+			p.close()
+			return true
+		}, core.BackOptions{
+			Takes:      p.canDismiss,
+			OnProgress: zoom.onBackProgress,
+		})
+		return p.content(cx, nil)
+	})}
 }
 
-func (p *popupShell) popupMobileShell(dialog *base.Dialog, zoom *popupZoom) {
+func (p *popupShell) popupMobileShell(dialog *base.Dialog) {
 	if back := p.spec.SearchBack; back != nil {
 		p.searchShell(dialog, back)
 		return
 	}
-	if zoom != nil {
-		p.popupZoomShell(dialog, zoom)
-	} else {
-		dialog.StartingStyle = core.Style{Transform: core.Transform{TranslateX: p.slideWidth()}}
-		dialog.EndingStyle = dialog.StartingStyle
-		transition := p.transition(navSlideDuration)
-		dialog.PopupStyle.Transition = transition
-		dialog.PopupStyleFunc = func() core.Style { return p.frameStyle(transition, nil) }
-	}
+	dialog.StartingStyle = core.Style{Transform: core.Transform{TranslateX: p.slideWidth()}}
+	dialog.EndingStyle = dialog.StartingStyle
+	transition := p.transition(navSlideDuration)
+	dialog.PopupStyle.Transition = transition
+	dialog.PopupStyleFunc = func() core.Style { return p.frameStyle(transition, nil) }
 
 	// Predictive back fades this scrim along with the moving page.
 	scrim := new(core.Ref)
@@ -478,11 +485,9 @@ func (p *popupShell) popupMobileShell(dialog *base.Dialog, zoom *popupZoom) {
 			Bottom:     core.Pt(0),
 			Left:       core.Pt(0),
 			Background: dialog.BackdropStyle.Background,
-			Animated:   dialog.BackdropStyle.Animated,
 		},
 	}}
 	dialog.BackdropStyle.Background = core.Transparent
-	dialog.BackdropStyle.Animated = nil
 	finish := dialog.OnClose
 	dialog.Children = []core.Node{core.Func(func(cx *core.Scope) core.Node {
 		page := new(core.Ref)
