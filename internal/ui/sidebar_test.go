@@ -203,6 +203,49 @@ func TestSidebarRemoveRoomFromSpace(t *testing.T) {
 	}
 }
 
+// A joined room below a sub-space the user has not joined is listed under that
+// sub-space, whose header offers to join it.
+func TestSidebarUnjoinedSubSpaceGroup(t *testing.T) {
+	const (
+		spaceID = id.RoomID("!community:example.org")
+		guild   = id.RoomID("!guild:example.org")
+		quest   = id.RoomID("!quest:example.org")
+	)
+	a, _, app := newInviteTestApp(t, 1200, 720, func(s *state.Store) {
+		s.Rooms[spaceID] = &state.Room{ID: spaceID, Name: "Community", IsSpace: true}
+		s.Rooms[quest] = &state.Room{ID: quest, Name: "Quest Log"}
+		s.SpaceEdges[spaceID] = []id.RoomID{guild}
+		s.SpaceHierarchy[spaceID] = state.SpaceHierarchy{
+			Rooms: []state.SpaceChildRoom{
+				{ID: guild, Name: "Guild Hall", IsSpace: true, Via: []string{"example.org"}},
+				{ID: quest, Name: "Quest Log"},
+			},
+			Children: map[id.RoomID][]id.RoomID{spaceID: {guild}, guild: {quest}},
+		}
+	})
+	a.selectSpace(spaceID)
+	app.Advance(0)
+
+	app.Find("id:room-sidebar-list >> text:Guild Hall")
+	app.Find("id:room-sidebar-list >> text:Quest Log")
+	app.Press("id:room-sidebar-list >> label:Join")
+	app.Advance(0)
+	app.Find("id:room-sidebar-list >> text:Quest Log")
+
+	app.Press("id:room-sidebar-list >> text:Guild Hall")
+	app.Advance(0)
+	if app.Exists("id:room-sidebar-list >> text:Quest Log") {
+		t.Fatal("expected the unjoined sub-space group to fold")
+	}
+
+	app.RightClick(`id:room-sidebar-list >> text:"Guild Hall"`)
+	app.Advance(0)
+	app.Find("label:Space Details")
+	if app.Exists("label:Leave Space") {
+		t.Fatal("an unjoined sub-space offers Leave Space")
+	}
+}
+
 func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	const (
 		spaceID    = id.RoomID("!community:example.org")

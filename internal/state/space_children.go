@@ -11,8 +11,8 @@ import (
 
 // sortedChildrenLocked returns the children of spaceID in the space's order.
 func (s *Store) sortedChildrenLocked(spaceID id.RoomID) []id.RoomID {
-	children := slices.Clone(s.SpaceEdges[spaceID])
-	orders := s.SpaceChildOrders[spaceID]
+	children, orders := s.childrenLocked(spaceID)
+	children = slices.Clone(children)
 	slices.SortFunc(children, func(a, b id.RoomID) int {
 		ao, aHas := orders[a]
 		bo, bHas := orders[b]
@@ -22,8 +22,8 @@ func (s *Store) sortedChildrenLocked(spaceID id.RoomID) []id.RoomID {
 }
 
 // spaceChildRanksLocked numbers what spaceID lists, however deeply nested, in
-// the space's order: each space's children by their order, with a joined
-// sub-space's own children right after it.
+// the space's order: each space's children by their order, with a sub-space's
+// own children right after it.
 func (s *Store) spaceChildRanksLocked(spaceID id.RoomID) map[id.RoomID]int {
 	ranks := make(map[id.RoomID]int)
 	visited := map[id.RoomID]struct{}{spaceID: {}}
@@ -33,7 +33,7 @@ func (s *Store) spaceChildRanksLocked(spaceID id.RoomID) map[id.RoomID]int {
 			if _, ok := ranks[cid]; !ok {
 				ranks[cid] = len(ranks)
 			}
-			if _, seen := visited[cid]; !seen && s.joinedSpaceLocked(cid) {
+			if _, seen := visited[cid]; !seen && s.listsChildrenLocked(cid) {
 				visited[cid] = struct{}{}
 				walk(cid)
 			}

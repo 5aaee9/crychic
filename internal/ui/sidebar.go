@@ -181,6 +181,7 @@ const (
 	sidebarRoomsHeader
 	sidebarHomeDivider
 	sidebarSubSpaceHeader
+	sidebarUnjoinedSubSpaceHeader
 	sidebarUnjoinedHeader
 	sidebarUnjoinedRoom
 	sidebarUnjoinedSpace
@@ -265,7 +266,11 @@ func (a *App) sidebarRows(groups state.RoomGroups, invites []state.Invite, left 
 	}
 	for i := range groups.SubSpaces {
 		group := &groups.SubSpaces[i]
-		rows = append(rows, sidebarRow{kind: sidebarSubSpaceHeader, room: &group.Space})
+		if group.Unjoined != nil {
+			rows = append(rows, sidebarRow{kind: sidebarUnjoinedSubSpaceHeader, room: &group.Space, unjoined: group.Unjoined})
+		} else {
+			rows = append(rows, sidebarRow{kind: sidebarSubSpaceHeader, room: &group.Space})
+		}
 		if !slices.Contains(a.collapsedSubSpaces.Get(), string(group.Space.ID)) {
 			addRooms("space:"+string(group.Space.ID), group.Rooms)
 		}
@@ -442,6 +447,9 @@ func (a *App) sidebarCell(cx *core.Scope, kind sidebarRowKind, row func() sideba
 	case sidebarSubSpaceHeader:
 		space := func() state.Room { return sidebarValue(row().room) }
 		return a.subSpaceHeader(cx, space, func() bool { return slices.Contains(a.collapsedSubSpaces.Get(), string(space().ID)) })
+	case sidebarUnjoinedSubSpaceHeader:
+		space := func() state.SpaceChildRoom { return sidebarValue(row().unjoined) }
+		return a.unjoinedSubSpaceHeader(cx, space, func() bool { return slices.Contains(a.collapsedSubSpaces.Get(), string(space().ID)) })
 	case sidebarUnjoinedHeader:
 		return a.sectionHeader(cx, func() string { return locales.SidebarNotJoined(cx) }, a.unjoinedCollapsed.Get, a.setNotJoinedCollapsed)
 	case sidebarUnjoinedRoom, sidebarUnjoinedSpace:
@@ -912,6 +920,41 @@ func (a *App) subSpaceHeader(cx *core.Scope, space func() state.Room, collapsed 
 		a.adwContextMenuSeparator(),
 		a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.DetailsLeaveSpace(cx) }, func() {
 			a.openLeaveRoom(space().ID)
+		}),
+		a.spaceChildMenuItems(func() id.RoomID { return space().ID }, func() string { return space().Name }),
+	)
+}
+
+// unjoinedSubSpaceHeader folds the joined rooms below a sub-space the user has
+// not joined, and offers to join it.
+func (a *App) unjoinedSubSpaceHeader(cx *core.Scope, space func() state.SpaceChildRoom, collapsed func() bool) core.Node {
+	busy := core.NewSignal(cx, false)
+	label := func() string { return locales.ModalJoinButton(cx) }
+	join := core.View{
+		LabelFunc: label,
+		Tooltip:   a.tooltipFunc(label),
+		HitSlop:   rowTouchHitSlop(cx, 32, 4),
+		OnPress: func(core.PressEvent) {
+			a.joinSpaceChild(cx, space(), busy)
+		},
+		Style: core.Style{AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Cursor: core.CursorPointer},
+		Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
+			if busy.Get() {
+				return nsui.Spinner{Size: uiPt(13), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().TextMuted }}
+			}
+			return core.Icon{SVG: lucide.LogIn(), Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSubtle}}
+		})},
+	}
+	return a.adwContextMenu(
+		core.Style{},
+		nil,
+		a.sectionHeaderWith(cx, func() string { return space().Name }, collapsed, func(c bool) { a.setSubSpaceCollapsed(space().ID, c) }, join),
+		a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.SpaceDetails(cx) }, func() {
+			a.openUnjoinedRoom(cx, space())
+		}),
+		a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.SpaceCopyID(cx) }, func() {
+			cx.SetClipboard(string(space().ID))
+			a.showToast(locales.SpaceCopiedID(cx))
 		}),
 		a.spaceChildMenuItems(func() id.RoomID { return space().ID }, func() string { return space().Name }),
 	)

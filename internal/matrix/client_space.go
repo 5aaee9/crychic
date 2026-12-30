@@ -56,6 +56,8 @@ func (s *Service) EnsureSpaceHierarchy(spaceID id.RoomID) {
 		fetchSpaceHierarchy(cli.Client, spaceID, func(hierarchy state.SpaceHierarchy) {
 			s.store.WithDomainLock(state.DomainRoomList, func(st *state.Store) {
 				st.SpaceHierarchy[spaceID] = hierarchy
+				// Rooms below unjoined sub-spaces now count toward the space.
+				st.RebuildSpacesLocked()
 			})
 			s.notify()
 		})

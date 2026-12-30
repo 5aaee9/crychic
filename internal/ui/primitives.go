@@ -162,6 +162,25 @@ func tooltipBubble(text string, textFunc func() string) core.Node {
 }
 
 func (a *App) sectionHeader(cx *core.Scope, title func() string, collapsed func() bool, setCollapsed func(bool)) core.Node {
+	return a.sectionHeaderWith(cx, title, collapsed, setCollapsed, nil)
+}
+
+// sectionHeaderWith is a sectionHeader with an action before its chevron.
+func (a *App) sectionHeaderWith(cx *core.Scope, title func() string, collapsed func() bool, setCollapsed func(bool), action core.Node) core.Node {
+	chevron := core.Dynamic(func(cx *core.Scope) core.Node {
+		ic := lucide.ChevronDown()
+		if collapsed() {
+			ic = lucide.ChevronRight()
+		}
+		return core.Icon{
+			SVG:   ic,
+			Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSubtle},
+		}
+	})
+	var trailing core.Node = chevron
+	if action != nil {
+		trailing = core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(10)}, Children: []core.Node{action, chevron}}
+	}
 	return core.View{
 		OnPress: func(core.PressEvent) {
 			setCollapsed(!collapsed())
@@ -181,16 +200,7 @@ func (a *App) sectionHeader(cx *core.Scope, title func() string, collapsed func(
 					Color:      theme.ColorTextSubtle,
 				},
 			},
-			core.Dynamic(func(cx *core.Scope) core.Node {
-				ic := lucide.ChevronDown()
-				if collapsed() {
-					ic = lucide.ChevronRight()
-				}
-				return core.Icon{
-					SVG:   ic,
-					Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSubtle},
-				}
-			}),
+			trailing,
 		},
 	}
 }

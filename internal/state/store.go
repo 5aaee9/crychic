@@ -743,7 +743,8 @@ func (s *Store) SpaceRoomIDs(spaceID id.RoomID) []id.RoomID {
 }
 
 // spaceRoomsLocked returns the IDs of the non-space children of spaceID and of
-// all its joined sub-spaces, however deeply nested. Spaces in skip are not
+// all its sub-spaces, however deeply nested. A sub-space the user has not
+// joined is followed through the cached hierarchy. Spaces in skip are not
 // descended into, which keeps an ancestor out when sub-spaces form a cycle.
 func (s *Store) spaceRoomsLocked(spaceID id.RoomID, skip ...id.RoomID) map[id.RoomID]struct{} {
 	rooms := make(map[id.RoomID]struct{})
@@ -755,8 +756,9 @@ func (s *Store) spaceRoomsLocked(spaceID id.RoomID, skip ...id.RoomID) map[id.Ro
 	for len(stack) > 0 {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		for _, cid := range s.SpaceEdges[cur] {
-			if !s.joinedSpaceLocked(cid) {
+		children, _ := s.childrenLocked(cur)
+		for _, cid := range children {
+			if !s.listsChildrenLocked(cid) {
 				rooms[cid] = struct{}{}
 				continue
 			}
@@ -800,7 +802,10 @@ type TagGroup struct {
 // its own sub-spaces, that are neither favourite nor low priority.
 type SubSpaceGroup struct {
 	Space Room
-	Rooms []*Room
+	// Unjoined is the hierarchy entry of a sub-space the user has not joined.
+	// Space then holds only what that entry carries.
+	Unjoined *SpaceChildRoom
+	Rooms    []*Room
 }
 
 // DirectParentsWithin returns spaceID and its joined sub-spaces, however deeply
@@ -866,16 +871,29 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 		return g
 	}
 
+	hierarchy, loaded := s.SpaceHierarchy[selected]
+	listed := make(map[id.RoomID]SpaceChildRoom, len(hierarchy.Rooms))
+	for _, ch := range hierarchy.Rooms {
+		listed[ch.ID] = ch
+	}
 	direct := make(map[id.RoomID]struct{})
-	var subSpaces []*Room
+	var subSpaces []SubSpaceGroup
 	for _, cid := range s.SpaceEdges[selected] {
-		if !s.joinedSpaceLocked(cid) {
+		r := s.Rooms[cid]
+		switch ch, ok := listed[cid]; {
+		case r != nil && r.IsSpace:
+			if cid != selected && !s.HiddenByUpgradeLocked(r) {
+				subSpaces = append(subSpaces, SubSpaceGroup{Space: *r})
+			}
+		case ok && ch.IsSpace:
+			subSpaces = append(subSpaces, SubSpaceGroup{Space: ch.asRoom(), Unjoined: &ch})
+		default:
 			direct[cid] = struct{}{}
-		} else if cid != selected && !s.HiddenByUpgradeLocked(s.Rooms[cid]) {
-			subSpaces = append(subSpaces, s.Rooms[cid])
 		}
 	}
-	sortSpacesByName(subSpaces)
+	slices.SortFunc(subSpaces, func(a, b SubSpaceGroup) int {
+		return cmp.Or(cmp.Compare(strings.ToLower(a.Space.Name), strings.ToLower(b.Space.Name)), cmp.Compare(a.Space.ID, b.Space.ID))
+	})
 	// The space's order applies on top of activity order, so rooms it does
 	// not reach stay in activity order after the rest.
 	var ranks map[id.RoomID]int
@@ -887,7 +905,8 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 	}
 	if order == RoomOrderSpace {
 		ranks = s.spaceChildRanksLocked(selected)
-		for _, rooms := range [][]*Room{subSpaces, g.Favourites, g.LowPriority, regular} {
+		slices.SortStableFunc(subSpaces, func(a, b SubSpaceGroup) int { return cmp.Compare(rank(a.Space.ID), rank(b.Space.ID)) })
+		for _, rooms := range [][]*Room{g.Favourites, g.LowPriority, regular} {
 			slices.SortStableFunc(rooms, func(a, b *Room) int { return cmp.Compare(rank(a.ID), rank(b.ID)) })
 		}
 	}
@@ -897,21 +916,20 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 			g.Rooms = append(g.Rooms, r)
 		}
 	}
-	for _, sp := range subSpaces {
-		in := s.spaceRoomsLocked(sp.ID, selected)
-		group := SubSpaceGroup{Space: *sp}
+	for _, group := range subSpaces {
+		in := s.spaceRoomsLocked(group.Space.ID, selected)
 		for _, r := range regular {
 			if _, ok := in[r.ID]; ok {
 				group.Rooms = append(group.Rooms, r)
 			}
 		}
 		// An empty sub-space keeps its header so it can be opened and left.
-		if len(group.Rooms) > 0 || !filter.narrowsToActivity() {
+		// One the user has not joined is listed under Not Joined instead.
+		if len(group.Rooms) > 0 || group.Unjoined == nil && !filter.narrowsToActivity() {
 			g.SubSpaces = append(g.SubSpaces, group)
 		}
 	}
 	if !filter.narrowsToActivity() {
-		hierarchy, loaded := s.SpaceHierarchy[selected]
 		g.HierarchyLoaded = loaded
 		for _, ch := range hierarchy.Rooms {
 			if _, joined := s.Rooms[ch.ID]; joined || s.LeftRooms[ch.ID] != nil {
