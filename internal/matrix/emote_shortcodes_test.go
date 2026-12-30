@@ -10,6 +10,7 @@ import (
 
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -44,8 +45,8 @@ func TestEmoteIndexPlainShortcodes(t *testing.T) {
 	if got := x.TokenFor(packs[1], packs[1].Emojis[0]); got != "blobcat" {
 		t.Fatalf("TokenFor(mirror) = %q, want blobcat", got)
 	}
-	if got := x.AmbiguousTokens("hi :blobcat:"); len(got) != 0 {
-		t.Fatalf("AmbiguousTokens = %+v, want none", got)
+	if got := x.AmbiguousTokensInDraft(mxrich.MarkdownDraft("hi :blobcat:")); len(got) != 0 {
+		t.Fatalf("AmbiguousTokensInDraft = %+v, want none", got)
 	}
 }
 
@@ -206,20 +207,21 @@ func TestEmoteIndexAmbiguousTokensAndReplace(t *testing.T) {
 	}
 	x := NewEmoteIndex(packs)
 	text := "`:bark:` :bark: :blob: :wave::wave: :wave/cats: :nope:\n```\n:wave:\n```"
-	got := x.AmbiguousTokens(text)
+	draft := mxrich.MarkdownDraft(text)
+	got := x.AmbiguousTokensInDraft(draft)
 	if len(got) != 2 || got[0].Token != "bark" || got[1].Token != "wave" || len(got[1].Candidates) != 3 || got[1].Candidates[2].Unicode != "👋" {
-		t.Fatalf("AmbiguousTokens = %+v", got)
+		t.Fatalf("AmbiguousTokensInDraft = %+v", got)
 	}
-	replaced := x.ReplaceEmoteToken(text, "wave", "wave/dogs")
+	replaced := x.ReplaceEmoteCandidateInDraft(draft, "wave", EmoteCandidate{Token: "wave/dogs"})
 	want := "`:bark:` :bark: :blob: :wave/dogs::wave/dogs: :wave/cats: :nope:\n```\n:wave:\n```"
-	if replaced != want {
-		t.Fatalf("ReplaceEmoteToken = %q, want %q", replaced, want)
+	if replaced.MarkdownText() != want {
+		t.Fatalf("ReplaceEmoteCandidateInDraft = %q, want %q", replaced.MarkdownText(), want)
 	}
-	if got := x.AmbiguousTokens(replaced); len(got) != 1 || got[0].Token != "bark" {
-		t.Fatalf("after replace AmbiguousTokens = %+v", got)
+	if got := x.AmbiguousTokensInDraft(replaced); len(got) != 1 || got[0].Token != "bark" {
+		t.Fatalf("after replace AmbiguousTokensInDraft = %+v", got)
 	}
-	if got := x.ReplaceEmoteToken("no tokens", "wave", "wave/dogs"); got != "no tokens" {
-		t.Fatalf("ReplaceEmoteToken without token = %q", got)
+	if got := x.ReplaceEmoteCandidateInDraft(mxrich.MarkdownDraft("no tokens"), "wave", EmoteCandidate{Token: "wave/dogs"}); got.MarkdownText() != "no tokens" {
+		t.Fatalf("ReplaceEmoteCandidateInDraft without token = %q", got.MarkdownText())
 	}
 }
 
@@ -254,17 +256,17 @@ func TestEmoteIndexUnicodeEmojiCollision(t *testing.T) {
 	if got := x.TokenFor(packs[0], packs[0].Emojis[1]); got != "blobcat" {
 		t.Fatalf("TokenFor(unique blobcat) = %q, want blobcat", got)
 	}
-	choices := x.AmbiguousTokens("`:wave:` :wave: :blobcat:")
+	choices := x.AmbiguousTokensInDraft(mxrich.MarkdownDraft("`:wave:` :wave: :blobcat:"))
 	if len(choices) != 1 || choices[0].Token != "wave" || len(choices[0].Candidates) != 2 {
-		t.Fatalf("AmbiguousTokens = %+v", choices)
+		t.Fatalf("AmbiguousTokensInDraft = %+v", choices)
 	}
 	if choices[0].Candidates[0].Token != "wave/cats" || choices[0].Candidates[1].Unicode != "👋" {
 		t.Fatalf("Candidates = %+v", choices[0].Candidates)
 	}
-	if got := x.ReplaceEmoteCandidate("`:wave:` :wave:", "wave", choices[0].Candidates[1]); got != "`:wave:` 👋" {
-		t.Fatalf("ReplaceEmoteCandidate(unicode) = %q", got)
+	if got := x.ReplaceEmoteCandidateInDraft(mxrich.MarkdownDraft("`:wave:` :wave:"), "wave", choices[0].Candidates[1]); got.MarkdownText() != "`:wave:` 👋" {
+		t.Fatalf("ReplaceEmoteCandidateInDraft(unicode) = %q", got.MarkdownText())
 	}
-	if got := x.ReplaceEmoteCandidate("`:wave:` :wave:", "wave", choices[0].Candidates[0]); got != "`:wave:` :wave/cats:" {
-		t.Fatalf("ReplaceEmoteCandidate(pack) = %q", got)
+	if got := x.ReplaceEmoteCandidateInDraft(mxrich.MarkdownDraft("`:wave:` :wave:"), "wave", choices[0].Candidates[0]); got.MarkdownText() != "`:wave:` :wave/cats:" {
+		t.Fatalf("ReplaceEmoteCandidateInDraft(pack) = %q", got.MarkdownText())
 	}
 }

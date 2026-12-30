@@ -248,7 +248,7 @@ func (a *App) openIncomingShareDialog(initial *incomingShareRequest) {
 								if len(thumbs) > 0 {
 									var doc textview.Document
 									if strings.TrimSpace(r.Text) != "" {
-										doc = markdownPreviewDocument(r.Text, p.Fill, p.Text)
+										doc = draftPreviewDocument(mxrich.MarkdownDraft(r.Text), p.Fill, p.Text)
 									} else {
 										doc = richPreviewDocument("", fileLabel(r), p.Fill, p.Text)
 									}
@@ -257,7 +257,7 @@ func (a *App) openIncomingShareDialog(initial *incomingShareRequest) {
 								if len(r.Files) > 0 {
 									return richPreviewDocument("", fileLabel(r), p.Fill, p.Text), nil
 								}
-								return markdownPreviewDocument(r.Text, p.Fill, p.Text), nil
+								return draftPreviewDocument(mxrich.MarkdownDraft(r.Text), p.Fill, p.Text), nil
 							},
 							1,
 							func() core.Style {
@@ -278,7 +278,7 @@ func (a *App) openIncomingShareDialog(initial *incomingShareRequest) {
 											return textview.Document{}
 										}
 										p := a.roles()
-										return markdownPreviewDocument(r.Text, p.Fill, p.TextMuted)
+										return draftPreviewDocument(mxrich.MarkdownDraft(r.Text), p.Fill, p.TextMuted)
 									},
 									1,
 									func() core.Style {

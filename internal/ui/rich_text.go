@@ -739,19 +739,6 @@ func flattenDocument(doc textview.Document) textview.Document {
 	return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: out}}}
 }
 
-// markdownPreviewDocument flattens plain/Markdown text (with raw HTML disabled)
-// into a single-paragraph rich-text preview, for surfaces such as incoming share.
-func markdownPreviewDocument(text string, bg, fg core.Color) textview.Document {
-	if strings.TrimSpace(text) == "" {
-		return textview.Document{}
-	}
-	doc := flattenDocument(readableDocumentColors(displayDocument(textview.ParseWith(text, textview.Options{NoHTML: true})), bg, fg))
-	if len(doc.Blocks) > 0 {
-		return doc
-	}
-	return textview.Document{Blocks: []textview.Block{textview.Paragraph{Content: []textview.Inline{textview.Text{Text: strings.Join(strings.Fields(text), " ")}}}}}
-}
-
 // draftPreviewDocument encodes a composer Draft through mxrich.EncodeMatrix
 // and flattens it into a single-paragraph rich-text preview using the same
 // mxhtml pipeline as sent message previews.

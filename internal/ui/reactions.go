@@ -414,11 +414,9 @@ func (a *App) recordEmojiUse(keys ...string) {
 	a.matrix.RecordEmojiUse(uses...)
 }
 
-func sentTextEmojis(text string, formatted bool, packs []state.CustomEmojiPack) []string {
-	if formatted && strings.Contains(text, ":") {
-		text = matrix.ExpandDefaultEmojiShortcodes(text, packs)
-	}
-	return emojisInText(text)
+func sentDraftEmojis(draft mxrich.Draft, formatted bool, packs []state.CustomEmojiPack) []string {
+	body := matrix.BuildDraftContent(draft, formatted, packs, nil).Body
+	return emojisInText(body)
 }
 
 func recordSentDraftEmoji(svc *matrix.Service, roomID id.RoomID, draft mxrich.Draft, formatted bool) {
@@ -429,8 +427,7 @@ func recordSentDraftEmoji(svc *matrix.Service, roomID id.RoomID, draft mxrich.Dr
 	if formatted && strings.Contains(draft.RawText(), ":") {
 		packs = svc.GetCustomEmojiPacks(context.Background(), roomID)
 	}
-	body := matrix.BuildDraftContent(draft, formatted, packs, nil).Body
-	svc.RecordEmojiUse(emojisInText(body)...)
+	svc.RecordEmojiUse(sentDraftEmojis(draft, formatted, packs)...)
 }
 
 // maxEmojiRunes bounds the longest emoji sequence (ZWJ with skin tones).

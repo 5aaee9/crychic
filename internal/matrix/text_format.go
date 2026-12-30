@@ -283,15 +283,6 @@ func ParseImagePackRooms(raw jsontext.Value) map[id.RoomID][]string {
 	return out
 }
 
-// ExpandDefaultEmojiShortcodes translates standard Unicode :shortcode: tokens
-// outside Markdown code spans while leaving shortcodes claimed by packs intact.
-func ExpandDefaultEmojiShortcodes(text string, packs []state.CustomEmojiPack) string {
-	if !strings.Contains(text, ":") {
-		return text
-	}
-	return BuildTextContentFull(text, true, packs, nil).Body
-}
-
 // ImageSourcePackRef is an MSC4459 image pack reference linking an mxc:// URI
 // back to its source room state pack.
 type ImageSourcePackRef struct {

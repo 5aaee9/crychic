@@ -379,12 +379,6 @@ func emoteTokenEnd(text string, i int) int {
 	return -1
 }
 
-// AmbiguousTokens lists, in order of first appearance, the tokens in text
-// that more than one image answers to.
-func (x *EmoteIndex) AmbiguousTokens(text string) []EmoteChoice {
-	return x.AmbiguousTokensInDraft(mxrich.MarkdownDraft(text))
-}
-
 // AmbiguousTokensInDraft lists, in order of first appearance, bare :token:
 // shortcodes in draft's prose (outside code blocks, inline code, links, and
 // already-resolved customEmote atoms) that more than one image answers to.
@@ -439,25 +433,11 @@ func (x *EmoteIndex) ReplaceEmoteCandidateInDraft(draft mxrich.Draft, token stri
 		updated, _ := draft.ReplaceEmote(token, emote, cand.Unicode)
 		return updated
 	}
-	return mxrich.MarkdownDraft(x.ReplaceEmoteCandidate(draft.Markdown, token, cand))
-}
-
-// ReplaceEmoteToken swaps every :token: in text, outside code, for
-// :replacement:.
-func (x *EmoteIndex) ReplaceEmoteToken(text, token, replacement string) string {
-	if replacement == "" {
-		return text
+	replacement := cand.Unicode
+	if replacement == "" && cand.Token != "" {
+		replacement = ":" + cand.Token + ":"
 	}
-	return x.replaceEmoteTokenRaw(text, token, ":"+replacement+":")
-}
-
-// ReplaceEmoteCandidate swaps every :token: in text, outside code, for cand:
-// its Unicode glyph when cand is a standard emoji, or :cand.Token: otherwise.
-func (x *EmoteIndex) ReplaceEmoteCandidate(text, token string, cand EmoteCandidate) string {
-	if cand.Unicode != "" {
-		return x.replaceEmoteTokenRaw(text, token, cand.Unicode)
-	}
-	return x.ReplaceEmoteToken(text, token, cand.Token)
+	return mxrich.MarkdownDraft(x.replaceEmoteTokenRaw(draft.Markdown, token, replacement))
 }
 
 func (x *EmoteIndex) replaceEmoteTokenRaw(text, token, replacement string) string {

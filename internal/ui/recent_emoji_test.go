@@ -9,6 +9,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
+	"crychic/internal/mxrich"
 	"crychic/internal/state"
 )
 
@@ -61,7 +62,7 @@ func TestUpsertRecentReactionIgnoresInvalidKeys(t *testing.T) {
 	}
 }
 
-func TestSentTextEmojisExpandsDefaultShortcodes(t *testing.T) {
+func TestSentDraftEmojisExpandsDefaultShortcodes(t *testing.T) {
 	packs := []state.CustomEmojiPack{{
 		ID:   "room:test",
 		Name: "Cats",
@@ -69,10 +70,10 @@ func TestSentTextEmojisExpandsDefaultShortcodes(t *testing.T) {
 			{Shortcode: "fire", Body: "Custom Fire", URL: "mxc://example.org/fire"},
 		},
 	}}
-	if got := sentTextEmojis("hi :wave: :fire: `:tada:`", true, packs); !slices.Equal(got, []string{"👋"}) {
-		t.Fatalf("formatted sentTextEmojis = %q, want [👋]", got)
+	if got := sentDraftEmojis(mxrich.MarkdownDraft("hi :wave: :fire: `:tada:`"), true, packs); !slices.Equal(got, []string{"👋"}) {
+		t.Fatalf("formatted sentDraftEmojis = %q, want [👋]", got)
 	}
-	if got := sentTextEmojis("hi :wave:", false, nil); len(got) != 0 {
-		t.Fatalf("unformatted sentTextEmojis = %q, want empty", got)
+	if got := sentDraftEmojis(mxrich.MarkdownDraft("hi :wave:"), false, nil); len(got) != 0 {
+		t.Fatalf("unformatted sentDraftEmojis = %q, want empty", got)
 	}
 }
