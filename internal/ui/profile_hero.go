@@ -26,7 +26,7 @@ import (
 
 // adwMatrixIDHandle renders a Matrix ID or alias under a profile name as one
 // freely selectable line, its server part (with the colon) a step dimmer.
-func (a *App) adwMatrixIDHandle(uid string) core.Node {
+func (a *App) adwMatrixIDHandle(uid string) core.Text {
 	localpart, server := uid, ""
 	if idx := strings.IndexByte(uid, ':'); idx > 0 {
 		localpart, server = uid[:idx], uid[idx:]

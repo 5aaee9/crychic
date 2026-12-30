@@ -8,19 +8,14 @@ import (
 	"github.com/makiuchi-d/gozxing/qrcode"
 	"github.com/makiuchi-d/gozxing/qrcode/decoder"
 	"github.com/nsgo-dev/nsgo/core"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
-
 	"crychic/internal/theme"
 )
 
 // qrQuietZone is the light border, in modules, that scanners need around a code.
 const qrQuietZone = 4
-
-// qrHoleShare is the part of a code's side left light for an avatar. Level H
-// restores about 30% of the codewords; a hole of about 5% of the modules
-// leaves the rest for glare and tilt.
-const qrHoleShare = 0.22
 
 // encodeQR encodes binary data as a QR code without quiet zone.
 func encodeQR(data []byte, level decoder.ErrorCorrectionLevel) (*gozxing.BitMatrix, error) {
@@ -37,23 +32,87 @@ func encodeQR(data []byte, level decoder.ErrorCorrectionLevel) (*gozxing.BitMatr
 	})
 }
 
-// qrHole is the light square, first module and side, in the middle of a code
-// n modules wide. Its side is odd, as n is, so it sits on the module grid.
-func qrHole(n int) (start, side int) {
-	side = int(float64(n) * qrHoleShare)
-	if side%2 == 0 {
-		side++
+// clearQRAvatar clears whole modules intersecting the avatar and its half-module
+// margin. The diameter stays within the old 22% square, leaving most of level H's
+// error correction for glare and tilt. It returns the avatar diameter in modules.
+func clearQRAvatar(code *gozxing.BitMatrix) int {
+	const diameterShare = 0.22
+	n := code.GetWidth()
+	diameter := int(float64(n)*diameterShare) | 1
+	start := (n - diameter) / 2
+	// Measure from the center to the nearest point of each cell in half-modules.
+	nearest := func(pos int) int { return max(0, n-2*(pos+1), 2*pos-n) }
+	for y := start; y < start+diameter; y++ {
+		for x := start; x < start+diameter; x++ {
+			dx, dy := nearest(x), nearest(y)
+			if dx*dx+dy*dy < diameter*diameter {
+				code.Unset(x, y)
+			}
+		}
 	}
-	return (n - side) / 2, side
+	return diameter - 1
 }
 
-// qrCodeView draws data as a QR code with whole-point modules, so no seams
-// appear between them, on a white card that also forms the quiet zone. A
-// non-nil avatar returns the node, size points wide, shown in a light hole
-// in the middle of the code.
-func (a *App) qrCodeView(cx *core.Scope, data []byte, label func() string, maxSide core.Points, avatar func(size core.Points) core.Node) core.Node {
+// drawQR joins each row into runs. Only corners exposed on both sides curve,
+// so neighboring modules share a straight edge even at fractional display scales.
+func drawQR(d *core.Drawing, code *gozxing.BitMatrix, cell float32, rounded bool) {
+	n := code.GetWidth()
+	d.SetFillColor(core.RGBA(0x000000, 1))
+	const finder = 7
+	if rounded {
+		d.BeginPath()
+		// Keep the 1:1:3:1:1 cross section through each finder.
+		addFinder := func(x, y float32) {
+			d.RoundRect(x, y, finder*cell, finder*cell, 1.6*cell)
+			d.RoundRect(x+cell, y+cell, 5*cell, 5*cell, cell)
+			d.RoundRect(x+2*cell, y+2*cell, 3*cell, 3*cell, 0.7*cell)
+		}
+		far := float32(n-finder) * cell
+		addFinder(0, 0)
+		addFinder(far, 0)
+		addFinder(0, far)
+	}
+	corner := func(x, y int) float32 {
+		if y >= 0 && y < n && code.Get(x, y) {
+			return 0
+		}
+		return 0.38 * cell
+	}
+	for y := range n {
+		left, right := 0, n
+		if rounded && (y < finder || y >= n-finder) {
+			left = finder
+		}
+		if rounded && y < finder {
+			right -= finder
+		}
+		for x := left; x < right; {
+			if !code.Get(x, y) {
+				x++
+				continue
+			}
+			start := x
+			for x < right && code.Get(x, y) {
+				x++
+			}
+			px, py, width := float32(start)*cell, float32(y)*cell, float32(x-start)*cell
+			if rounded {
+				d.RoundRectCorners(px, py, width, cell,
+					corner(start, y-1), corner(x-1, y-1), corner(x-1, y+1), corner(start, y+1))
+			} else {
+				d.FillRect(px, py, width, cell)
+			}
+		}
+	}
+	if rounded {
+		d.FillEvenOdd()
+	}
+}
+
+// A non-nil share selects the rounded share code, with or without an avatar.
+func (a *App) qrCodeView(cx *core.Scope, data []byte, label func() string, maxSide core.Points, share *shareQRAvatar) core.Node {
 	level := decoder.ErrorCorrectionLevel_L
-	if avatar != nil {
+	if share != nil && share.MXC != "" {
 		level = decoder.ErrorCorrectionLevel_H
 	}
 	code, err := encodeQR(data, level)
@@ -63,47 +122,52 @@ func (a *App) qrCodeView(cx *core.Scope, data []byte, label func() string, maxSi
 			Style:       core.Style{FontSize: uiPt(13.5), Color: theme.ColorDanger, TextAlign: core.TextAlignCenter},
 		}
 	}
+	avatarModules := 0
+	if share != nil && share.MXC != "" {
+		avatarModules = clearQRAvatar(code)
+	}
 	n := code.GetWidth()
-	cell := max(1, int(maxSide)/(n+2*qrQuietZone))
-	side := core.Points(cell * n)
-	holeStart, holeSide := 0, 0
-	if avatar != nil {
-		holeStart, holeSide = qrHole(n)
+	cellSize := func(width core.Points) int { return max(1, int(width)/(n+2*qrQuietZone)) }
+	if share == nil {
+		return qrCard(code, label, cellSize(maxSide), false, nil)
 	}
-	dark := func(x, y int) bool {
-		inHole := x >= holeStart && x < holeStart+holeSide && y >= holeStart && y < holeStart+holeSide
-		return code.Get(x, y) && !inHole
+	return core.LayoutBuilder{
+		Style: core.Style{Width: core.Pct(100)},
+		Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
+			cell := core.NewMemo(cx, func() int { return cellSize(min(maxSide, box.Width()-2)) })
+			return core.Dynamic(func(cx *core.Scope) core.Node {
+				var avatar core.Node
+				if avatarModules > 0 {
+					size := core.Points(cell.Get() * avatarModules)
+					avatar = a.adwAvatar(cx,
+						func() id.ContentURIString { return share.MXC },
+						func() string { return share.Abbr },
+						func() int { return share.ColorIndex },
+						size, uiPt(999), size*2/5,
+					)
+				}
+				return qrCard(code, label, cell.Get(), true, avatar)
+			})
+		},
 	}
+}
+
+func qrCard(code *gozxing.BitMatrix, label func() string, cell int, rounded bool, avatar core.Node) core.Node {
+	side := core.Points(cell * code.GetWidth())
 	children := []core.Node{
 		core.Canvas{
 			LabelFunc: label,
 			Style:     core.Style{Width: core.Pt(side), Height: core.Pt(side)},
-			Draw: func(d *core.Drawing, _ core.Size) {
-				d.SetFillColor(core.RGBA(0x000000, 1))
-				c := float32(cell)
-				for y := range n {
-					for x := 0; x < n; {
-						if !dark(x, y) {
-							x++
-							continue
-						}
-						run := x
-						for run < n && dark(run, y) {
-							run++
-						}
-						d.FillRect(float32(x)*c, float32(y)*c, float32(run-x)*c, c)
-						x = run
-					}
-				}
-			},
+			Draw:      func(d *core.Drawing, _ core.Size) { drawQR(d, code, float32(cell), rounded) },
 		},
 	}
 	if avatar != nil {
-		// One light module separates the avatar from the modules around it.
-		inset := core.Points(cell * (holeStart + 1))
 		children = append(children, core.View{
-			Style:    core.Style{Position: core.Absolute, Left: core.Pt(inset), Top: core.Pt(inset)},
-			Children: []core.Node{avatar(core.Points(cell * (holeSide - 2)))},
+			Style: core.Style{
+				Position: core.Absolute, Width: core.Pct(100), Height: core.Pct(100),
+				AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+			},
+			Children: []core.Node{avatar},
 		})
 	}
 	return core.View{

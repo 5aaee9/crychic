@@ -13,53 +13,40 @@ import (
 )
 
 // shareQR is what the share QR code dialog shows: a matrix.to link and the
-// name and avatar of the user or room it leads to.
+// name, Matrix ID and avatar of the user or room it leads to.
 type shareQR struct {
 	Name   string
+	ID     string
 	Link   string
 	Avatar shareQRAvatar
 }
 
-// shareQRAvatar is the avatar in the middle of a share QR code. A target with
-// no avatar MXC gets a plain code.
 type shareQRAvatar struct {
 	MXC        id.ContentURIString
 	Abbr       string
 	ColorIndex int
 }
 
-// userShareQR is the share QR code for uid, shown under name.
+func newShareQR(matrixID, name, link string, avatar shareQRAvatar) *shareQR {
+	if matrixID == "" {
+		return nil
+	}
+	if name == "" {
+		name = matrixID
+	}
+	return &shareQR{Name: name, ID: matrixID, Link: link, Avatar: avatar}
+}
+
 func userShareQR(uid id.UserID, name string, avatar shareQRAvatar) *shareQR {
-	if uid == "" {
-		return nil
-	}
-	if name == "" {
-		name = string(uid)
-	}
-	return &shareQR{Name: name, Link: uid.URI().MatrixToURL(), Avatar: avatar}
+	return newShareQR(string(uid), name, uid.URI().MatrixToURL(), avatar)
 }
 
-// aliasShareQR is the share QR code for the room address alias.
 func aliasShareQR(alias id.RoomAlias, name string, avatar shareQRAvatar) *shareQR {
-	if alias == "" {
-		return nil
-	}
-	if name == "" {
-		name = string(alias)
-	}
-	return &shareQR{Name: name, Link: alias.URI().MatrixToURL(), Avatar: avatar}
+	return newShareQR(string(alias), name, alias.URI().MatrixToURL(), avatar)
 }
 
-// roomShareQR is the share QR code for roomID, with servers that can route a
-// join in its link.
 func (a *App) roomShareQR(roomID id.RoomID, name string, avatar shareQRAvatar) *shareQR {
-	if roomID == "" {
-		return nil
-	}
-	if name == "" {
-		name = string(roomID)
-	}
-	return &shareQR{Name: name, Link: a.matrix.RoomLink(roomID), Avatar: avatar}
+	return newShareQR(string(roomID), name, a.matrix.RoomLink(roomID), avatar)
 }
 
 // ownShareQR is the share QR code for the signed-in account.
@@ -75,7 +62,7 @@ func (a *App) showShareQR(initial *shareQR) {
 	if initial == nil || initial.Link == "" {
 		return
 	}
-	presentPopup(a, "share-qr", initial, func(cx *core.Scope, target func() *shareQR, dismiss func()) adwPopupSpec {
+	presentPopup(a, "share-qr", initial, func(cx *core.Scope, target func() *shareQR, _ func()) adwPopupSpec {
 		return adwPopupSpec{
 			TitleFunc: func() string {
 				if t := target(); t != nil {
@@ -83,54 +70,34 @@ func (a *App) showShareQR(initial *shareQR) {
 				}
 				return ""
 			},
-			Width: uiPt(360),
+			Width: uiPt(320),
 			Body: []core.Node{
 				core.Dynamic(func(cx *core.Scope) core.Node {
 					t := target()
 					if t == nil {
 						return core.Group{}
 					}
-					name := t.Name
-					var avatar func(core.Points) core.Node
-					if av := t.Avatar; av.MXC != "" {
-						avatar = func(size core.Points) core.Node {
-							return a.adwAvatar(cx,
-								func() id.ContentURIString { return av.MXC },
-								func() string { return av.Abbr },
-								func() int { return av.ColorIndex },
-								size, uiPt(999), size*2/5,
-							)
-						}
+					label := func() string { return locales.ShareQRLabel(cx, t.Name) }
+					children := []core.Node{a.qrCodeView(cx, []byte(t.Link), label, uiPt(280), &t.Avatar)}
+					if t.ID != t.Name {
+						handle := a.adwMatrixIDHandle(t.ID)
+						handle.TestID = "share-qr-id"
+						handle.MaxLines = 0
+						handle.Style.TextAlign = core.TextAlignCenter
+						children = append(children, handle)
 					}
-					return withTestID(core.View{
-						Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12), AlignItems: core.AlignCenter},
-						Children: []core.Node{
-							a.qrCodeView(cx, []byte(t.Link), func() string { return locales.ShareQRLabel(cx, name) }, uiPt(240), avatar),
-							core.Text{
-								TestID:     "share-qr-link",
-								Content:    t.Link,
-								Selectable: core.SelectableOn,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontFamily: a.effectiveMonoFontFamily(),
-										FontSize:   uiPt(12.5),
-										Color:      a.roles().TextSecondary,
-										TextAlign:  core.TextAlignCenter,
-									}
-								},
-							},
-						},
-					}, "share-qr-code")
-				}),
-			},
-			Footer: []core.Node{
-				withTestID(a.adwCompactButton(cx, func() string { return locales.MsgCopyLink(cx) }, adwButtonRegular, func() {
-					if t := target(); t != nil && t.Link != "" {
+					children = append(children, withTestID(a.adwPillButton(cx, func() string {
+						return locales.MsgCopyLink(cx)
+					}, adwButtonSuggested, func() {
 						cx.SetClipboard(t.Link)
 						a.showToast(locales.MsgCopiedLink(cx))
+					}), "share-qr-copy"))
+					return core.View{
+						TestID:   "share-qr-code",
+						Style:    core.Style{Padding: edgesXY(uiPt(16), uiPt(20)), Gap: uiPt(14), AlignItems: core.AlignCenter},
+						Children: children,
 					}
-				}), "share-qr-copy"),
-				withTestID(a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonSuggested, dismiss), "share-qr-close"),
+				}),
 			},
 		}
 	})
