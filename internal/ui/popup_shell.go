@@ -476,6 +476,7 @@ func (p *popupShell) popupMobileShell(dialog *base.Dialog) {
 	scrim := new(core.Ref)
 	dialog.BackdropRef = scrim
 	dialog.BackdropTestID = "popup-scrim"
+	dialog.BackdropStyle.Background = core.RGBA(0x000000, navScrimAlpha)
 	dialog.BackdropStyle.Transition = navSlideTransition()
 	dialog.Android.StatusBarTranslucent = true
 	finish := dialog.OnClose

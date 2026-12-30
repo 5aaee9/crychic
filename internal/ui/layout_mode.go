@@ -19,6 +19,10 @@ const (
 	headerBackInset core.Points = 8
 	// navSlideDuration matches single-pane push/pop navigation transitions.
 	navSlideDuration = motionNav
+
+	// Match Android NavStack depth when crossing between custom panes and stacked pages.
+	navParallax   = 0.25
+	navScrimAlpha = 0.12
 )
 
 // layoutMode classifies the window width into four adaptive tiers:
@@ -207,7 +211,7 @@ func pushPopBaseAndScrim(
 		StyleFunc: func() core.Style {
 			tx := core.Points(0)
 			if covered() {
-				tx = -box.Width() * 0.28
+				tx = -box.Width() * navParallax
 			}
 			return core.Style{
 				Position:   core.Absolute,
@@ -235,7 +239,7 @@ func pushPopBaseAndScrim(
 				Top:        core.Pt(0),
 				Width:      core.Pct(100),
 				Height:     core.Pct(100),
-				Background: core.RGBA(0x000000, 0.28),
+				Background: core.RGBA(0x000000, navScrimAlpha),
 				Opacity:    op,
 				Transition: transition(),
 			}
