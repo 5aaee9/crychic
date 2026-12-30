@@ -8,7 +8,9 @@ import (
 
 	"maunium.net/go/mautrix/id"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
@@ -34,6 +36,47 @@ func TestRoomPillLeftRoomAndRemoval(t *testing.T) {
 	app.Press("id:room")
 	if removed != 1 || opened != rid {
 		t.Fatalf("open: removed=%d opened=%q", removed, opened)
+	}
+}
+
+func TestAdwStandaloneColors(t *testing.T) {
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a := &App{rootCx: cx}
+		roles := uiRoles(cx)
+		button := a.adwIconButtonFunc(cx, lucide.Copy, nil, nil, nil)
+		row := a.adwContextMenuSplitRow(cx, lucide.Copy, nil, false, nil, lucide.Plus, nil, false, nil).(core.View)
+		secondary := row.Children[2].(base.MenuItem).Children[0].(core.Icon)
+		sw := a.adwSwitch(cx, nil, nil, nil, nil).(base.Switch)
+		check := func(name string, color, want core.Color) {
+			t.Helper()
+			if got := cx.ResolveColor(color); got != want {
+				t.Errorf("%s = %#x, want %#x", name, got, want)
+			}
+		}
+		check("idle button icon", button.Style.Color, roles.TextSecondary)
+		check("secondary action icon", secondary.Style.Color, roles.TextSecondary)
+		check("popup shadow", a.adwMenuPopupStyle().Shadows[0].Color, roles.Shadow)
+		check("switch thumb shadow", sw.ThumbStyleFunc().Shadows[0].Color, roles.Shadow)
+		return core.Group{button, row, sw}
+	})
+}
+
+func TestAdwColorsFollowInstalledTheme(t *testing.T) {
+	cx := core.NewRoot(core.RootOptions{})
+	defer cx.Dispose()
+	a := &App{rootCx: cx}
+	roles := uiRoles(cx)
+	cx.SetTheme(theme.Theme(roles, roles))
+	button := a.adwIconButtonFunc(cx, lucide.Copy, nil, nil, nil)
+	popup := a.adwMenuPopupStyle()
+
+	roles.TextSecondary, roles.Shadow = core.RGB(0x123456), core.Transparent
+	cx.SetTheme(theme.Theme(roles, roles))
+	if got := cx.ResolveColor(button.Style.Color); got != roles.TextSecondary {
+		t.Errorf("icon after theme change = %#x, want %#x", got, roles.TextSecondary)
+	}
+	if got := cx.ResolveColor(popup.Shadows[0].Color); got != roles.Shadow {
+		t.Errorf("shadow after theme change = %#x, want %#x", got, roles.Shadow)
 	}
 }
 

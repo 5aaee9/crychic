@@ -6,10 +6,9 @@ package ui
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"sync"
-
-	"crychic/internal/matrix/media"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -19,6 +18,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/media"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"crychic/internal/theme"
@@ -137,15 +137,6 @@ func (a *App) adwMetaSeparator() core.Node {
 	return core.Text{
 		Content: "·",
 		Style:   core.Style{FontSize: uiPt(12), Color: theme.ColorTextSubtle, FlexShrink: core.NoShrink},
-	}
-}
-
-// adwMetaText is a short muted fact on a profile header meta line.
-func (a *App) adwMetaText(text string) core.Node {
-	return core.Text{
-		Content:  text,
-		MaxLines: 1,
-		Style:    core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 	}
 }
 
@@ -316,7 +307,7 @@ func (a *App) profileCardBody(cx *core.Scope, c profileCard, box core.LayoutBox)
 				Position:   core.Relative,
 				Height:     core.Pt(bannerH()),
 				Overflow:   core.Hidden,
-				Background: a.roles().Card,
+				Background: theme.ColorCard,
 			}
 			if c.Rounded {
 				st.CornerRadius = uiPt(12)
@@ -339,13 +330,12 @@ func (a *App) profileCardBody(cx *core.Scope, c profileCard, box core.LayoutBox)
 			// The avatar shrinks toward its bottom edge as the banner condenses;
 			// past that the pinned bar covers it as it scrolls on.
 			t := profileCollapse(offset(), bannerH())
-			p := a.roles()
 			st := core.Style{
 				Width:           core.Pt(avatarBox),
 				Height:          core.Pt(avatarBox),
 				CornerRadius:    c.AvatarRadius + uiPt(profileAvatarRing),
 				Padding:         core.All(uiPt(profileAvatarRing)),
-				Background:      p.Sidebar,
+				Background:      theme.ColorSidebar,
 				FlexShrink:      core.NoShrink,
 				TransformOrigin: core.ObjectPosition{X: core.PositionAxis{Offset: core.Pct(0)}, Y: core.PositionAxis{Offset: core.Pct(100)}},
 				Transform:       core.Transform{Scale: 1 - 0.45*t},
@@ -408,12 +398,12 @@ func (a *App) profileCardTooltip(tip func() string) core.Node {
 // seeded by seed when there is none.
 func (a *App) profileBannerImage(cx *core.Scope, banner func() id.ContentURIString, seed string, bottom bool) core.Node {
 	fill := core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0)}
-	wall := func(*core.Scope) core.Node { return a.profileLogoWall(seed) }
+	wall := func(cx *core.Scope) core.Node { return profileLogoWall(cx, seed) }
 	if banner == nil {
-		return core.View{Style: fill, Children: []core.Node{a.profileLogoWall(seed)}}
+		return core.View{Style: fill, Children: []core.Node{core.Func(wall)}}
 	}
 	// Kept in memory like avatars, so a rebuilt card shows it at once.
-	pos := core.Style{Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0)}
+	pos := fill
 	if bottom {
 		pos.ObjectPosition = core.ObjectPosition{Y: core.PositionAxis{Offset: core.Pct(100)}}
 	}
@@ -436,7 +426,8 @@ func (a *App) profileBannerImage(cx *core.Scope, banner func() id.ContentURIStri
 
 // profileLogoWall is the login backdrop's icons in neutral tones, scattered
 // by seed so each profile has its own stable pattern.
-func (a *App) profileLogoWall(seed string) core.Node {
+func profileLogoWall(cx *core.Scope, seed string) core.Node {
+	wallSVGs := core.NewMemoFunc(cx, func() []*core.SVG { return profileWallSVGs(uiRoles(cx)) }, slices.Equal)
 	h := fnv32(seed)
 	next := func() uint32 {
 		h ^= h << 13
@@ -459,7 +450,6 @@ func (a *App) profileLogoWall(seed string) core.Node {
 			if r%2 == 1 {
 				left += 50.0 / cols
 			}
-			idx := icon
 			icons = append(icons, core.View{
 				Style: core.Style{
 					Position:      core.Absolute,
@@ -470,7 +460,7 @@ func (a *App) profileLogoWall(seed string) core.Node {
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVGFunc: func() *core.SVG { return profileWallSVGs(a.roles())[idx] },
+						SVGFunc: func() *core.SVG { return wallSVGs.Get()[icon] },
 						Style:   core.Style{Width: core.Pt(size), Height: core.Pt(size)},
 					},
 				},
@@ -516,12 +506,12 @@ func profileWallSVGs(p theme.Roles) []*core.SVG {
 	if cached := profileWallCache[key]; cached != nil {
 		return cached
 	}
-	fillOp, strokeOp := "0.10", "0.32"
+	strokeOp := "0.32"
 	if key.light {
-		fillOp, strokeOp = "0.10", "0.38"
+		strokeOp = "0.38"
 	}
 	hex := hexRGB(key.stroke)
-	rep := strings.NewReplacer("{fill}", hex, "{fillOp}", fillOp, "{stroke}", hex, "{strokeOp}", strokeOp)
+	rep := strings.NewReplacer("{fill}", hex, "{fillOp}", "0.10", "{stroke}", hex, "{strokeOp}", strokeOp)
 	out := make([]*core.SVG, len(commBackdropTemplates))
 	for i, t := range commBackdropTemplates {
 		out[i] = core.MustParseSVG([]byte(rep.Replace(t)))
@@ -574,7 +564,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 				Overflow:    core.Hidden,
 				Opacity:     core.Alpha(op),
 				Borders:     core.Edges{Bottom: 1},
-				BorderColor: a.roles().Hairline.Faded(past()),
+				BorderColor: uiRoles(cx).Hairline.Faded(past()),
 			}
 		},
 		Children: []core.Node{
@@ -596,7 +586,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 				StyleFunc: func() core.Style {
 					return core.Style{
 						Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
-						Background: a.roles().Sidebar.Faded(0.78 * past()),
+						Background: uiRoles(cx).Sidebar.Faded(0.78 * past()),
 					}
 				},
 			},
@@ -758,7 +748,7 @@ func (a *App) bannerRowControls(cx *core.Scope, has, busy func() bool, pick, cle
 			core.Show{
 				When: busy,
 				Then: func(cx *core.Scope) core.Node {
-					return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }})
+					return adwRowTrailingIcon(adwRowSpinner(cx))
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return a.adwIconButtonFunc(cx, lucide.Upload, func() string { return locales.SettingsChangeBanner(cx) }, nil, pick)
@@ -795,9 +785,8 @@ func (a *App) adwProfilePresence(label func() string, dot func(theme.Roles) core
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					core.View{
-						StyleFunc: func() core.Style {
-							return core.Style{Width: core.Pt(uiPt(7)), Height: core.Pt(uiPt(7)), CornerRadius: uiPt(4), Background: dot(a.roles()), FlexShrink: core.NoShrink}
-						},
+						Style:     core.Style{Width: core.Pt(uiPt(7)), Height: core.Pt(uiPt(7)), CornerRadius: uiPt(4), FlexShrink: core.NoShrink},
+						StyleFunc: func() core.Style { return core.Style{Background: dot(uiRoles(cx))} },
 					},
 					core.Text{
 						ContentFunc: label,

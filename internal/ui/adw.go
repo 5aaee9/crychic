@@ -147,8 +147,47 @@ func (a *App) adwEntryRowFunc(cx *core.Scope, title, placeholder func() string, 
 // placeholder, and an optional trailing widget (such as a submit button or
 // in-place spinner). Clicking anywhere on the row focuses the input.
 func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func() string, sig entryValue, password bool, onSubmit func(), suffix core.Node) core.Node {
-	revealed := core.NewSignal(cx, false)
 	inputRef := new(core.Ref)
+	input := core.Input{
+		Ref:             inputRef,
+		Value:           sig.Get,
+		PlaceholderFunc: placeholder,
+		OnChange:        sig.Set,
+		OnSubmit:        func(string) { onSubmit() },
+		Style: core.Style{
+			Height:   core.Pt(uiPt(24)),
+			FontSize: uiPt(14),
+			Color:    theme.ColorText,
+		},
+	}
+	var revealButton core.Node
+	if password {
+		revealed := core.NewSignal(cx, false)
+		input.MaskedFunc = func() bool { return !revealed.Get() }
+		revealButton = core.View{
+			OnPress: func(core.PressEvent) { revealed.Set(!revealed.Get()) },
+			Style: core.Style{
+				Width:          core.Pt(uiPt(30)),
+				Height:         core.Pt(uiPt(30)),
+				CornerRadius:   uiPt(7),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: theme.ColorActive},
+			},
+			Children: []core.Node{
+				core.Icon{
+					SVGFunc: func() *core.SVG {
+						if revealed.Get() {
+							return lucide.EyeOff()
+						}
+						return lucide.Eye()
+					},
+					Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextMuted},
+				},
+			},
+		}
+	}
 
 	children := []core.Node{
 		core.View{
@@ -162,49 +201,12 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 						Color:      theme.ColorTextMuted,
 					},
 				},
-				a.adwTextInputMenu(cx, textInputMenuOptions{
-					Ref: inputRef,
-				}, core.Input{
-					Ref:             inputRef,
-					Value:           sig.Get,
-					PlaceholderFunc: placeholder,
-					MaskedFunc:      func() bool { return password && !revealed.Get() },
-					OnChange:        func(s string) { sig.Set(s) },
-					OnSubmit:        func(string) { onSubmit() },
-					Style: core.Style{
-						Height:   core.Pt(uiPt(24)),
-						FontSize: uiPt(14),
-						Color:    theme.ColorText,
-					},
-				}),
+				a.adwTextInputMenu(cx, textInputMenuOptions{Ref: inputRef}, input),
 			},
 		},
 	}
-	if password {
-		children = append(children, core.View{
-			OnPress: func(core.PressEvent) { revealed.Set(!revealed.Get()) },
-			Style: core.Style{
-				Width:          core.Pt(uiPt(30)),
-				Height:         core.Pt(uiPt(30)),
-				CornerRadius:   uiPt(7),
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: theme.ColorActive},
-			},
-			Children: []core.Node{
-				core.Dynamic(func(cx *core.Scope) core.Node {
-					ic := lucide.Eye()
-					if revealed.Get() {
-						ic = lucide.EyeOff()
-					}
-					return core.Icon{
-						SVG:   ic,
-						Style: core.Style{FontSize: uiPt(15), Color: theme.ColorTextMuted},
-					}
-				}),
-			},
-		})
+	if revealButton != nil {
+		children = append(children, revealButton)
 	}
 	if suffix != nil {
 		children = append(children, suffix)
@@ -229,13 +231,6 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 // adwActionRow renders a GNOME HIG AdwActionRow inside a boxed list.
 func (a *App) adwActionRow(cx *core.Scope, title string, subtitle func() string, suffix core.Node, onPress func()) core.Node {
 	return a.adwActionRowWithPrefixFunc(cx, nil, func() string { return title }, subtitle, suffix, onPress)
-}
-
-// adwActionRowWithPrefix renders a GNOME HIG AdwActionRow with an optional
-// leading prefix widget (e.g. an icon or thumbnail preview) before the title
-// and subtitle column.
-func (a *App) adwActionRowWithPrefix(cx *core.Scope, prefix core.Node, title string, subtitle func() string, suffix core.Node, onPress func()) core.Node {
-	return a.adwActionRowWithPrefixFunc(cx, prefix, func() string { return title }, subtitle, suffix, onPress)
 }
 
 // adwActionRowFunc renders an AdwActionRow with a reactive title.
@@ -276,13 +271,7 @@ func formLeadingWidth(cx *core.Scope, prefix core.Node) core.Points {
 	return style.FontSize
 }
 
-// adwMonoActionRow renders an adwActionRow whose subtitle is a monospace,
-// single-line technical value (e.g. Matrix ID, homeserver URL, device ID, key).
-func (a *App) adwMonoActionRow(cx *core.Scope, title string, subtitle func() string, suffix core.Node, onPress func()) core.Node {
-	return a.adwMonoActionRowFunc(cx, func() string { return title }, subtitle, suffix, onPress)
-}
-
-// adwMonoActionRowFunc renders an adwMonoActionRow with a reactive title.
+// adwMonoActionRowFunc keeps a selectable technical value on one monospace line.
 func (a *App) adwMonoActionRowFunc(cx *core.Scope, title func() string, subtitle func() string, suffix core.Node, onPress func()) core.Node {
 	return a.adwFormRow(cx, nsui.FormRow{
 		TitleFunc:     title,
@@ -295,9 +284,8 @@ func (a *App) adwMonoActionRowFunc(cx *core.Scope, title func() string, subtitle
 					ContentFunc: subtitle,
 					Selectable:  core.SelectableOn,
 					MaxLines:    1,
-					StyleFunc: func() core.Style {
-						return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12), Color: a.roles().TextMuted}
-					},
+					Style:       core.Style{FontSize: uiPt(12), Color: theme.ColorTextMuted},
+					StyleFunc:   func() core.Style { return core.Style{FontFamily: a.effectiveMonoFontFamily()} },
 				}
 			},
 		},
@@ -309,9 +297,10 @@ func (a *App) adwFormRow(cx *core.Scope, row nsui.FormRow, onPress func()) core.
 	row.TitleStyle = core.Style{FontSize: uiPt(14), LineHeight: uiPt(17), FontWeight: core.FontWeightMedium}
 	// Bind the action to the passive row: callers supply their own trailing
 	// affordance, while FormRow.OnPress always adds a navigation chevron.
-	view, ok := row.Render(cx).(core.View)
+	rendered := row.Render(cx)
+	view, ok := rendered.(core.View)
 	if !ok {
-		panic("passive nsui.FormRow must render a core.View")
+		view = core.View{Children: []core.Node{rendered}}
 	}
 	view.Style.Padding = edgesXY(uiPt(14), uiPt(10))
 	view.Style.Gap = uiPt(12)
@@ -401,7 +390,7 @@ func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label
 			}
 		},
 		StyleFunc: func() core.Style {
-			p := a.roles()
+			p := uiRoles(cx)
 			hover, active := core.Style{Background: p.Hover}, core.Style{Background: p.Active}
 			if destructive {
 				hover = core.Style{Background: p.Danger, Color: p.OnAccent}
@@ -430,8 +419,7 @@ func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label
 	}
 }
 
-// adwRowTrailingIcon centers a non-interactive trailing icon inside a 32x32
-// slot so it aligns vertically with adwIconButton controls in sibling rows.
+// adwRowTrailingIcon reserves the same slot for icons, spinners and row actions.
 func adwRowTrailingIcon(icon core.Node) core.Node {
 	return core.View{
 		Style: core.Style{
@@ -443,6 +431,10 @@ func adwRowTrailingIcon(icon core.Node) core.Node {
 		},
 		Children: []core.Node{icon},
 	}
+}
+
+func adwRowSpinner(cx *core.Scope) core.Node {
+	return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return uiRoles(cx).Accent }}
 }
 
 func (a *App) adwExternalLinkIcon() core.Node {
@@ -475,9 +467,10 @@ type adwToggleTrack struct {
 }
 
 func (track adwToggleTrack) Render(cx *core.Scope) core.Node {
-	view, ok := track.RadioGroup.Render(cx).(core.View)
+	rendered := track.RadioGroup.Render(cx)
+	view, ok := rendered.(core.View)
 	if !ok {
-		panic("base.RadioGroup must render a core.View")
+		return rendered
 	}
 	view.Ref = track.ref
 	return view
@@ -554,7 +547,7 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 	}
 	text.GroupStyle = &core.GroupStyle{Name: segment.Group, Checked: &selected}
 	thumbMatchID := nextMotionMatchID("adw-toggle-thumb")
-	thumb := func(*core.Scope) core.Node {
+	thumb := func(cx *core.Scope) core.Node {
 		return core.View{
 			MatchID: thumbMatchID,
 			Style: core.Style{
@@ -566,7 +559,7 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 				CornerRadius:  segment.CornerRadius,
 				Background:    theme.ColorRaised,
 				PointerEvents: core.PointerEventsNone,
-				Shadows:       []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: uiPt(3), Color: theme.ColorShadow}},
+				Shadows:       []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: uiPt(3), Color: uiNamedColor(cx, theme.RoleShadow)}},
 			},
 		}
 	}
@@ -593,13 +586,14 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 		// Radio only reports changes. Reapplying a preset can also clear an
 		// input error (the power-level editor) without a selection haptic.
 		segments[i] = core.Func(func(cx *core.Scope) core.Node {
-			view, ok := radio.Render(cx).(core.View)
-			if !ok {
-				panic("base.Radio must render a core.View")
+			rendered := radio.Render(cx)
+			view, ok := rendered.(core.View)
+			if !ok || view.OnPress == nil || option.OnPress == nil {
+				return rendered
 			}
 			press := view.OnPress
 			view.OnPress = func(e core.PressEvent) {
-				if option.OnPress != nil && core.Untracked(cx, checked) {
+				if core.Untracked(cx, checked) {
 					option.OnPress()
 					return
 				}
@@ -650,19 +644,18 @@ func (a *App) adwStatusPageFunc(cx *core.Scope, icon func() *core.SVG, title, de
 }
 
 func (a *App) adwMenuPopupStyle() core.Style {
-	p := a.roles()
 	return core.Style{
 		MinWidth:     core.Pt(uiPt(184)),
 		Padding:      core.All(uiPt(5)),
 		CornerRadius: uiPt(10),
-		Background:   p.Popover,
+		Background:   theme.ColorPopover,
 		BorderWidth:  1,
-		BorderColor:  p.Border,
-		Color:        p.Text,
+		BorderColor:  theme.ColorBorder,
+		Color:        theme.ColorText,
 		TextAlign:    core.TextAlignStart,
 		FontFamily:   a.effectiveUIFontFamilyOverride(),
 		Gap:          uiPt(2),
-		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
+		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: uiNamedColor(a.chatRootScope(), theme.RoleShadow)}},
 		Transition:   motionTransitionPopover(),
 	}
 }
@@ -700,7 +693,6 @@ func (a *App) adwComboRowFunc(
 ) core.Node {
 	trigger := core.View{
 		StyleFunc: func() core.Style {
-			p := a.roles()
 			st := core.Style{
 				Direction:      core.Row,
 				AlignItems:     core.AlignCenter,
@@ -715,8 +707,8 @@ func (a *App) adwComboRowFunc(
 				st.PointerEvents = core.PointerEventsNone
 			} else {
 				st.Cursor = core.CursorPointer
-				st.Hover = &core.Style{Background: p.Hover}
-				st.Active = &core.Style{Background: p.Active}
+				st.Hover = &core.Style{Background: theme.ColorHover}
+				st.Active = &core.Style{Background: theme.ColorActive}
 			}
 			return st
 		},
@@ -774,7 +766,6 @@ func (a *App) adwComboRowFunc(
 	return a.settingsAnchor(cx, title, menu, true)
 }
 
-// adwContextMenu renders a Libadwaita-styled right-click popover menu.
 const touchDragHoldDelay = 400 * time.Millisecond
 
 // dragActivation requires a long press before dragging on mobile/touch so
@@ -824,6 +815,7 @@ func attachTouchDragArmHaptic(cx *core.Scope, view *core.View, delay time.Durati
 	}
 }
 
+// adwContextMenu renders a Libadwaita-styled context menu.
 func (a *App) adwContextMenu(style core.Style, onOpenChange func(bool, base.Reason), trigger core.Node, items ...core.Node) base.ContextMenu {
 	var consumeOutside bool
 	return base.ContextMenu{
@@ -865,13 +857,13 @@ func (a *App) adwContextMenuCheckedItemFunc(role core.Role, icon func() *core.SV
 	// nsui.MenuItem draws a leading check but omits Checked and Role from
 	// the accessible item. Keep the check at the trailing edge here.
 	check := core.Icon{
-		SVG: lucide.Check(),
+		SVG:   lucide.Check(),
+		Style: core.Style{FontSize: uiPt(14), Color: theme.ColorText, FlexShrink: core.NoShrink},
 		StyleFunc: func() core.Style {
-			style := core.Style{FontSize: uiPt(14), Color: a.roles().Text, FlexShrink: core.NoShrink}
 			if !checked() {
-				style.Opacity = core.Alpha(0)
+				return core.Style{Opacity: core.Alpha(0)}
 			}
-			return style
+			return core.Style{}
 		},
 	}
 	return base.MenuItem{
@@ -879,13 +871,12 @@ func (a *App) adwContextMenuCheckedItemFunc(role core.Role, icon func() *core.SV
 		OnSelect:  onSelect,
 		Checked:   checked,
 		Role:      role,
-		StyleFunc: a.adwContextMenuItemStyle,
+		Style:     a.adwContextMenuItemStyle(),
 		Children:  append(a.adwContextMenuItemChildren(icon, textFunc), check),
 	}
 }
 
 func (a *App) adwContextMenuItemStyle() core.Style {
-	p := a.roles()
 	return core.Style{
 		Direction:    core.Row,
 		AlignItems:   core.AlignCenter,
@@ -894,28 +885,33 @@ func (a *App) adwContextMenuItemStyle() core.Style {
 		Gap:          uiPt(9),
 		CornerRadius: uiPt(7),
 		Cursor:       core.CursorPointer,
-		Hover:        &core.Style{Background: p.Hover},
-		Active:       &core.Style{Background: p.Active},
+		Hover:        &core.Style{Background: theme.ColorHover},
+		Active:       &core.Style{Background: theme.ColorActive},
 		Disabled:     &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault},
 	}
+}
+
+func adwMenuIconStyle(cx *core.Scope, destructive bool) core.Style {
+	color := theme.ColorDanger
+	if !destructive {
+		color = uiNamedColor(cx, theme.RoleTextSecondary)
+	}
+	return core.Style{FontSize: uiPt(14), Color: color, FlexShrink: core.NoShrink}
 }
 
 // MenuItem has no style slots. Apply the scaled menu metrics to its row
 // and reuse the same content when a custom control owns the action.
 func (a *App) adwMenuRow(item nsui.MenuItem, contentOnly bool) core.Node {
 	return core.Func(func(cx *core.Scope) core.Node {
-		row, ok := item.Render(cx).(base.MenuItem)
+		rendered := item.Render(cx)
+		row, ok := rendered.(base.MenuItem)
 		if !ok {
-			panic("nsui.MenuItem must render a base.MenuItem")
+			return rendered
 		}
 		for i, child := range row.Children {
 			switch part := child.(type) {
 			case core.Icon:
-				color := theme.ColorTextSecondary
-				if item.Variant == nsui.MenuItemDanger {
-					color = core.ColorDanger
-				}
-				part.Style = core.Style{FontSize: uiPt(14), Color: color, FlexShrink: core.NoShrink}
+				part.Style = adwMenuIconStyle(cx, item.Variant == nsui.MenuItemDanger)
 				row.Children[i] = part
 			case core.Text:
 				part.Style.FontSize, part.Style.LineHeight = uiPt(13.5), 0
@@ -927,7 +923,7 @@ func (a *App) adwMenuRow(item nsui.MenuItem, contentOnly bool) core.Node {
 		if contentOnly {
 			return core.Group(row.Children)
 		}
-		row.Style, row.StyleFunc = core.Style{}, a.adwContextMenuItemStyle
+		row.Style, row.StyleFunc = a.adwContextMenuItemStyle(), nil
 		return row
 	})
 }
@@ -967,8 +963,10 @@ func (a *App) adwContextMenuSubmenuFunc(
 ) core.Node {
 	trigger := append(a.adwContextMenuItemChildren(icon, textFunc), core.Icon{
 		SVG:   lucide.ChevronRight(),
-		Style: core.Style{FontSize: uiPt(14), Color: theme.ColorTextSecondary, FlexShrink: core.NoShrink},
+		Style: adwMenuIconStyle(cx, false),
 	})
+	backStyle := a.adwContextMenuItemStyle()
+	backStyle.FontWeight = core.FontWeightMedium
 	return base.Submenu{
 		Key:            key,
 		LabelFunc:      textFunc,
@@ -977,9 +975,8 @@ func (a *App) adwContextMenuSubmenuFunc(
 		Trigger:        core.Group(trigger),
 		BackStyle:      core.Style{Width: core.Pct(100)},
 		Back: core.View{
-			Style:     core.Style{FontWeight: core.FontWeightMedium},
-			StyleFunc: a.adwContextMenuItemStyle,
-			Children:  a.adwContextMenuItemChildren(lucide.ChevronLeft, func() string { return locales.CommonBack(cx) }),
+			Style:    backStyle,
+			Children: a.adwContextMenuItemChildren(lucide.ChevronLeft, func() string { return locales.CommonBack(cx) }),
 		},
 		Children: items,
 	}
@@ -998,17 +995,15 @@ func (a *App) adwContextMenuSplitRow(
 	secondaryDestructive bool,
 	onSecondary func(),
 ) core.Node {
+	primaryStyle := a.adwContextMenuItemStyle()
+	primaryStyle.FlexGrow = 1
+	primaryStyle.FlexShrink = core.Shrink(1)
+	primaryStyle.MinWidth = core.Pt(0)
 	primary := base.MenuItem{
 		LabelFunc: primaryText,
 		OnSelect:  onPrimary,
-		StyleFunc: func() core.Style {
-			st := a.adwContextMenuItemStyle()
-			st.FlexGrow = 1
-			st.FlexShrink = core.Shrink(1)
-			st.MinWidth = core.Pt(0)
-			return st
-		},
-		Children: a.adwContextMenuStyledChildren(primaryIcon, primaryText, primaryDestructive),
+		Style:     primaryStyle,
+		Children:  a.adwContextMenuStyledChildren(primaryIcon, primaryText, primaryDestructive),
 	}
 	divider := core.View{
 		NoFocus: true,
@@ -1034,19 +1029,7 @@ func (a *App) adwContextMenuSplitRow(
 			Hover:          &core.Style{Background: theme.ColorHover},
 			Active:         &core.Style{Background: theme.ColorActive},
 		},
-		Children: []core.Node{
-			core.Icon{
-				SVGFunc: secondaryIcon,
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					c := p.TextSecondary
-					if secondaryDestructive {
-						c = p.Danger
-					}
-					return core.Style{FontSize: uiPt(14), Color: c, FlexShrink: core.NoShrink}
-				},
-			},
-		},
+		Children: []core.Node{core.Icon{SVGFunc: secondaryIcon, Style: adwMenuIconStyle(cx, secondaryDestructive)}},
 	}
 	return core.View{
 		Style: core.Style{
@@ -1070,8 +1053,8 @@ func (a *App) adwAnchoredMenuItemFunc(open *core.Signal[bool], icon func() *core
 				onSelect()
 			}
 		},
-		StyleFunc: a.adwContextMenuItemStyle,
-		Children:  a.adwContextMenuItemChildren(icon, textFunc),
+		Style:    a.adwContextMenuItemStyle(),
+		Children: a.adwContextMenuItemChildren(icon, textFunc),
 	}
 }
 
@@ -1140,39 +1123,29 @@ func (a *App) adwAvatarStack(
 	if maxShown <= 0 {
 		maxShown = 3
 	}
-	shown := items
-	if len(shown) > maxShown {
-		shown = shown[:maxShown]
-	}
-	overflow := totalCount - len(shown)
-	if len(items)-len(shown) > overflow {
-		overflow = len(items) - len(shown)
-	}
+	shown := items[:min(len(items), maxShown)]
+	overflow := max(totalCount, len(items)) - len(shown)
 
+	var ringStyle func() core.Style
+	if ringColor != nil {
+		ringStyle = func() core.Style { return core.Style{BorderColor: ringColor()} }
+	}
 	children := make([]core.Node, 0, len(shown)+1)
-	for i, it := range shown {
-		item := it
-		idx := i
+	for i, item := range shown {
+		style := core.Style{
+			Width:        core.Pt(uiPt(19)),
+			Height:       core.Pt(uiPt(19)),
+			CornerRadius: uiPt(999),
+			BorderWidth:  uiPt(1.5),
+			BorderColor:  theme.ColorCard,
+			Overflow:     core.Hidden,
+		}
+		if i > 0 {
+			style.Margin.Left = uiPt(-4)
+		}
 		children = append(children, core.View{
-			StyleFunc: func() core.Style {
-				marginLeft := core.Points(0)
-				if idx > 0 {
-					marginLeft = uiPt(-4)
-				}
-				rc := a.roles().Card
-				if ringColor != nil {
-					rc = ringColor()
-				}
-				return core.Style{
-					Width:        core.Pt(uiPt(19)),
-					Height:       core.Pt(uiPt(19)),
-					CornerRadius: uiPt(999),
-					BorderWidth:  uiPt(1.5),
-					BorderColor:  rc,
-					Margin:       core.Edges{Left: marginLeft},
-					Overflow:     core.Hidden,
-				}
-			},
+			Style:     style,
+			StyleFunc: ringStyle,
 			Children: []core.Node{
 				a.adwAvatar(
 					cx,
@@ -1272,7 +1245,7 @@ func (a *App) adwSwitch(cx *core.Scope, label func() string, checked, disabled f
 			x := core.Mul(thumb.Animated.TranslateX, core.Constant(uiPt(adwSwitchTravel)/travel))
 			thumb.Width, thumb.Height = core.Pt(uiPt(adwSwitchKnob)), core.Pt(uiPt(adwSwitchKnob))
 			thumb.CornerRadius = uiPt(adwSwitchKnob / 2)
-			thumb.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: uiPt(3), Color: a.roles().Shadow}}
+			thumb.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: uiPt(3), Color: uiNamedColor(cx, theme.RoleShadow)}}
 			thumb.Animated = &core.AnimatedStyle{TranslateX: x}
 			return thumb
 		},
@@ -1383,31 +1356,18 @@ func scopedTestID(build func(*core.Scope) core.Node, testID string) func(*core.S
 // adwEntrySaveSuffix is the trailing save button of an entry row. It shows a
 // spinner while saving and appears only when the entry has unsaved changes.
 func (a *App) adwEntrySaveSuffix(testID string, hasChanges, saving func() bool, onSave func()) core.Node {
-	return core.View{
-		Style: core.Style{
-			Width:          core.Pt(uiPt(32)),
-			Height:         core.Pt(uiPt(32)),
-			AlignItems:     core.AlignCenter,
-			JustifyContent: core.JustifyCenter,
-			FlexShrink:     core.NoShrink,
-		},
-		Children: []core.Node{
-			core.Show{
-				When: saving,
+	return adwRowTrailingIcon(core.Show{
+		When: saving,
+		Then: adwRowSpinner,
+		Else: func(*core.Scope) core.Node {
+			return core.Show{
+				When: hasChanges,
 				Then: func(cx *core.Scope) core.Node {
-					return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
+					return withTestID(a.adwIconButtonFunc(cx, lucide.Check, func() string { return locales.DetailsSaveChanges(cx) }, nil, onSave), testID)
 				},
-				Else: func(cx *core.Scope) core.Node {
-					return core.Show{
-						When: hasChanges,
-						Then: func(cx *core.Scope) core.Node {
-							return withTestID(a.adwIconButtonFunc(cx, lucide.Check, func() string { return locales.DetailsSaveChanges(cx) }, nil, onSave), testID)
-						},
-					}
-				},
-			},
+			}
 		},
-	}
+	})
 }
 
 func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], label, placeholder func() string, autofocus bool, onSubmit func(), setQuery func(string), padding core.Edges) core.Node {
