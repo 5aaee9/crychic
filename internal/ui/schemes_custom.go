@@ -221,7 +221,7 @@ func (a *App) showSchemeImportError(cx *core.Scope, err error) {
 // importSchemeFromMessage fetches a shared .crychic_theme.yaml attachment within
 // maxSchemeFileBytes, validates and saves it, and applies it when readable.
 func (a *App) importSchemeFromMessage(cx *core.Scope, m *state.Message) {
-	if !isSchemeAttachment(m) || (a.fetchSchemeBytesFn == nil && a.matrix == nil) {
+	if !isSchemeAttachment(m) {
 		return
 	}
 	mxc := m.MediaMXC
@@ -232,18 +232,26 @@ func (a *App) importSchemeFromMessage(cx *core.Scope, m *state.Message) {
 		a.showToast(locales.AppearanceSchemeInvalid(cx))
 		return
 	}
+	fetch := a.fetchSchemeBytesFn
+	if fetch == nil {
+		if a.matrix == nil {
+			return
+		}
+		fetch = a.matrix.Media().FetchBoundedBytes
+	}
 	encFile := m.MediaFile
 	a.setSchemeImporting(mxc, true)
-	go func() {
-		var data []byte
-		var err error
-		if a.fetchSchemeBytesFn != nil {
-			data, err = a.fetchSchemeBytesFn(context.Background(), mxc, encFile, maxSchemeFileBytes)
-		} else {
-			data, err = a.matrix.Media().FetchBoundedBytes(context.Background(), mxc, encFile, maxSchemeFileBytes)
-		}
-		cx.Post(func() {
-			a.setSchemeImporting(mxc, false)
+	runScopedOpResult(a.chatRootScope(), scopedOpResultOptions[[]byte]{
+		CancelOnDispose: true,
+		Finally:         func() { a.setSchemeImporting(mxc, false) },
+		Guard:           a.sameMatrix(a.matrix),
+		Work: func(ctx context.Context) ([]byte, error) {
+			return fetch(ctx, mxc, encFile, maxSchemeFileBytes)
+		},
+		OnDone: func(data []byte, err error) {
+			if cx.Disposed() {
+				return
+			}
 			if err != nil {
 				a.showSchemeImportError(cx, err)
 				return
@@ -254,8 +262,8 @@ func (a *App) importSchemeFromMessage(cx *core.Scope, m *state.Message) {
 				return
 			}
 			a.applyImportedScheme(cx, vs, a.isDark())
-		})
-	}()
+		},
+	})
 }
 
 // schemeImportRow renders the flat action row/button shown on .crychic_theme.yaml
