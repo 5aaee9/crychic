@@ -12,35 +12,39 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
-	"crychic/internal/matrix/mxerr"
 )
-
-func (a *App) adminWhois(ctx context.Context, userID id.UserID) ([]matrix.WhoisSession, bool, error) {
-	if a.adminWhoisFn != nil {
-		return a.adminWhoisFn(ctx, userID)
-	}
-	if a.matrix == nil {
-		return nil, false, mxerr.ErrClientUnavailable
-	}
-	return a.matrix.AdminWhois(ctx, userID)
-}
 
 // adminSessionsGroup lists the devices of another account on the user's
 // homeserver with where and when the server last saw each. Servers answer
 // only their administrators, so it stays hidden for everyone else.
 func (a *App) adminSessionsGroup(cx *core.Scope, userID id.UserID) core.Node {
-	if (a.matrix == nil && a.adminWhoisFn == nil) || userID.Homeserver() != a.ownUserID().Homeserver() {
+	if userID.Homeserver() != a.ownUserID().Homeserver() {
 		return nil
 	}
+	whois := a.adminWhoisFn
+	if whois == nil {
+		if a.matrix == nil {
+			return nil
+		}
+		whois = a.matrix.AdminWhois
+	}
 	sessions := core.NewSignal[*[]matrix.WhoisSession](cx, nil)
-	go func() {
-		list, ok, err := a.adminWhois(context.Background(), userID)
-		cx.Post(func() {
-			if err == nil && ok {
-				sessions.Set(&list)
+	runScopedOpResult(cx, scopedOpResultOptions[*[]matrix.WhoisSession]{
+		CancelOnDispose: true,
+		Guard:           a.sameMatrix(a.matrix),
+		Work: func(ctx context.Context) (*[]matrix.WhoisSession, error) {
+			list, ok, err := whois(ctx, userID)
+			if !ok {
+				return nil, err
 			}
-		})
-	}()
+			return &list, err
+		},
+		OnDone: func(list *[]matrix.WhoisSession, err error) {
+			if err == nil {
+				sessions.Set(list)
+			}
+		},
+	})
 	return core.Show{
 		When: func() bool { return sessions.Get() != nil },
 		Then: func(cx *core.Scope) core.Node {
