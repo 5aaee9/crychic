@@ -128,3 +128,69 @@ func (s *Store) unjoinedTreeLocked(selected id.RoomID, listed map[id.RoomID]Spac
 	walk(selected, 0)
 	return out
 }
+
+// UnjoinedParentsWithin returns the sub-spaces between spaceID and roomID that
+// the user has not joined, outermost first, along the path through the fewest
+// of them. It returns nil when roomID is not below spaceID or a space the user
+// is in lists it, and skips a sub-space the cached hierarchy has no entry for.
+func (s *Store) UnjoinedParentsWithin(spaceID, roomID id.RoomID) []SpaceChildRoom {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	// A 0-1 breadth-first search: stepping into an unjoined sub-space costs one.
+	type step struct {
+		cost int
+		prev id.RoomID
+	}
+	best := map[id.RoomID]step{spaceID: {}}
+	queue := []id.RoomID{spaceID}
+	found, foundCost := id.RoomID(""), -1
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		cost := best[cur].cost
+		if foundCost >= 0 && cost >= foundCost {
+			continue
+		}
+		children, _ := s.childrenLocked(cur)
+		for _, cid := range children {
+			if cid == roomID {
+				found, foundCost = cur, cost
+				break
+			}
+			if !s.listsChildrenLocked(cid) {
+				continue
+			}
+			next := cost
+			if !s.joinedSpaceLocked(cid) {
+				next++
+			}
+			if prev, seen := best[cid]; seen && prev.cost <= next {
+				continue
+			}
+			best[cid] = step{cost: next, prev: cur}
+			if next == cost {
+				queue = append([]id.RoomID{cid}, queue...)
+			} else {
+				queue = append(queue, cid)
+			}
+		}
+	}
+	if found == "" {
+		return nil
+	}
+	listed := make(map[id.RoomID]SpaceChildRoom)
+	for _, ch := range s.SpaceHierarchy[spaceID].Rooms {
+		listed[ch.ID] = ch
+	}
+	var parents []SpaceChildRoom
+	for cur := found; cur != spaceID; cur = best[cur].prev {
+		if s.joinedSpaceLocked(cur) {
+			continue
+		}
+		if ch, ok := listed[cur]; ok {
+			parents = append(parents, ch)
+		}
+	}
+	slices.Reverse(parents)
+	return parents
+}

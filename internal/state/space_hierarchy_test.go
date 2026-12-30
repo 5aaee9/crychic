@@ -160,3 +160,35 @@ func TestRoomGroupsUnjoinedTree(t *testing.T) {
 		t.Fatalf("tree after joining Wing = %v, want Hall dropped with nothing unjoined below it", got)
 	}
 }
+
+// Joining a room below unjoined sub-spaces joins those sub-spaces first, so
+// the room stays where the space lists it.
+func TestUnjoinedParentsWithin(t *testing.T) {
+	st := hierarchyStore()
+	names := func(parents []state.SpaceChildRoom) []id.RoomID {
+		var out []id.RoomID
+		for _, p := range parents {
+			out = append(out, p.ID)
+		}
+		return out
+	}
+	if got := names(st.UnjoinedParentsWithin(hParent, hCrypt)); !slices.Equal(got, []id.RoomID{hGuild, hAnnex}) {
+		t.Fatalf("parents of Crypt = %v, want Guild then Annex", got)
+	}
+	if got := names(st.UnjoinedParentsWithin(hParent, hDeep)); !slices.Equal(got, []id.RoomID{hWing}) {
+		t.Fatalf("parents of Deep = %v, want Wing below the joined Hall", got)
+	}
+	if got := st.UnjoinedParentsWithin(hParent, hLobby); got != nil {
+		t.Fatalf("parents of Lobby = %v, want none", got)
+	}
+	if got := st.UnjoinedParentsWithin(hParent, "!elsewhere:example.org"); got != nil {
+		t.Fatalf("parents of a room outside the space = %v, want none", got)
+	}
+	// Hall listing Crypt directly is a path with no unjoined sub-space.
+	st.WithLock(func(s *state.Store) {
+		s.SpaceEdges[hHall] = append(s.SpaceEdges[hHall], hCrypt)
+	})
+	if got := st.UnjoinedParentsWithin(hParent, hCrypt); got != nil {
+		t.Fatalf("parents of Crypt also in Hall = %v, want none", got)
+	}
+}
