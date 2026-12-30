@@ -213,7 +213,7 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 		s.Rooms[spaceID] = &state.Room{ID: spaceID, Name: "Community", IsSpace: true}
 		s.Rooms[joinedID] = &state.Room{ID: joinedID, Name: "General"}
 		s.SpaceEdges[spaceID] = []id.RoomID{joinedID, unjoinedID}
-		s.SpaceHierarchy[spaceID] = []state.SpaceChildRoom{
+		s.SpaceHierarchy[spaceID] = state.SpaceHierarchy{Rooms: []state.SpaceChildRoom{
 			{ID: joinedID, Name: "General", Abbr: "GE"},
 			{
 				ID:             unjoinedID,
@@ -224,7 +224,7 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 				Via:            []string{"example.org"},
 			},
 			{ID: "!guild:example.org", Name: "Guild Hall", Abbr: "GH", IsSpace: true, Via: []string{"example.org"}},
-		}
+		}}
 	})
 	a.selectSpace(spaceID)
 	app.Advance(0)
@@ -476,8 +476,8 @@ func TestSidebarSectionCollapseScopedPerSpace(t *testing.T) {
 		s.Rooms[tagRoomB] = &state.Room{ID: tagRoomB, Name: "Beta Work", Tags: event.Tags{"u.work": {}}}
 		s.SpaceEdges[spaceA] = []id.RoomID{roomA, lowA, tagRoomA}
 		s.SpaceEdges[spaceB] = []id.RoomID{roomB, lowB, tagRoomB}
-		s.SpaceHierarchy[spaceA] = []state.SpaceChildRoom{{ID: unjoinA, Name: "Alpha Unjoined"}}
-		s.SpaceHierarchy[spaceB] = []state.SpaceChildRoom{{ID: unjoinB, Name: "Beta Unjoined"}}
+		s.SpaceHierarchy[spaceA] = state.SpaceHierarchy{Rooms: []state.SpaceChildRoom{{ID: unjoinA, Name: "Alpha Unjoined"}}}
+		s.SpaceHierarchy[spaceB] = state.SpaceHierarchy{Rooms: []state.SpaceChildRoom{{ID: unjoinB, Name: "Beta Unjoined"}}}
 		s.RebuildSpacesLocked()
 	})
 

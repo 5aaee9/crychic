@@ -8,6 +8,7 @@ import (
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -16,10 +17,14 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-const spaceHierarchyTTL = 2 * time.Minute
+const (
+	spaceHierarchyTTL      = 2 * time.Minute
+	spaceHierarchyPageSize = 100
+)
 
-// EnsureSpaceHierarchy fetches the child rooms of a Matrix space in the
-// background so unjoined rooms can be listed in the room sidebar.
+// EnsureSpaceHierarchy fetches the rooms below a Matrix space in the
+// background so unjoined rooms can be listed in the room sidebar. Each page is
+// stored as it arrives.
 func (s *Service) EnsureSpaceHierarchy(spaceID id.RoomID) {
 	if s == nil || spaceID == "" || spaceID == state.SpaceIDHome || spaceID == state.SpaceIDDMs {
 		return
@@ -48,92 +53,128 @@ func (s *Service) EnsureSpaceHierarchy(spaceID id.RoomID) {
 		if cli == nil || !cli.IsLoggedIn() || cli.Client == nil || cli.Client.HomeserverURL == nil {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-
-		maxDepth := 2
-		resp, err := cli.Client.Hierarchy(ctx, spaceID, &mautrix.ReqHierarchy{
-			Limit:    100,
-			MaxDepth: &maxDepth,
+		fetchSpaceHierarchy(cli.Client, spaceID, func(hierarchy state.SpaceHierarchy) {
+			s.store.WithDomainLock(state.DomainRoomList, func(st *state.Store) {
+				st.SpaceHierarchy[spaceID] = hierarchy
+			})
+			s.notify()
 		})
+	}()
+}
+
+// fetchSpaceHierarchy pages through the hierarchy of spaceID and hands
+// onPage everything gathered so far after each page.
+func fetchSpaceHierarchy(cli *mautrix.Client, spaceID id.RoomID, onPage func(state.SpaceHierarchy)) {
+	var chunks []*mautrix.ChildRoomsChunk
+	req := &mautrix.ReqHierarchy{Limit: spaceHierarchyPageSize}
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		resp, err := cli.Hierarchy(ctx, spaceID, req)
+		cancel()
 		if err != nil || resp == nil {
 			return
 		}
+		chunks = append(chunks, resp.Rooms...)
+		onPage(spaceHierarchyFromChunks(spaceID, chunks))
+		if resp.NextBatch == "" || resp.NextBatch == req.From {
+			return
+		}
+		req.From = resp.NextBatch
+	}
+}
 
-		viaByRoom := make(map[id.RoomID][]string)
-		for _, ch := range resp.Rooms {
-			if ch == nil {
+// spaceHierarchyFromChunks collects the rooms below spaceID and what each
+// listed space lists as children.
+func spaceHierarchyFromChunks(spaceID id.RoomID, chunks []*mautrix.ChildRoomsChunk) state.SpaceHierarchy {
+	h := state.SpaceHierarchy{
+		Children: make(map[id.RoomID][]id.RoomID),
+		Orders:   make(map[id.RoomID]map[id.RoomID]string),
+	}
+	viaByRoom := make(map[id.RoomID][]string)
+	parsed := make(map[id.RoomID]struct{}, len(chunks))
+	for _, ch := range chunks {
+		if ch == nil || ch.RoomID == "" {
+			continue
+		}
+		if _, dup := parsed[ch.RoomID]; dup {
+			continue
+		}
+		parsed[ch.RoomID] = struct{}{}
+		var children []id.RoomID
+		for _, ce := range ch.ChildrenState {
+			if ce == nil || ce.Type != event.StateSpaceChild || ce.StateKey == nil || !strings.HasPrefix(*ce.StateKey, "!") {
 				continue
 			}
-			for _, ce := range ch.ChildrenState {
-				if ce == nil || ce.Type != event.StateSpaceChild || ce.StateKey == nil || *ce.StateKey == "" {
-					continue
-				}
-				childID := id.RoomID(*ce.StateKey)
-				if _, exists := viaByRoom[childID]; exists {
-					continue
-				}
-				var via []string
-				if rawVia, ok := ce.Content.Raw["via"].([]any); ok {
-					for _, v := range rawVia {
-						if sv, ok := v.(string); ok && sv != "" {
-							via = append(via, sv)
-						}
+			childID := id.RoomID(*ce.StateKey)
+			var via []string
+			if rawVia, ok := ce.Content.Raw["via"].([]any); ok {
+				for _, v := range rawVia {
+					if sv, ok := v.(string); ok && sv != "" {
+						via = append(via, sv)
 					}
 				}
-				if len(via) > 0 {
-					viaByRoom[childID] = via
-				}
 			}
-		}
-
-		_, fallbackServer, _ := strings.Cut(string(spaceID), ":")
-		out := make([]state.SpaceChildRoom, 0, len(resp.Rooms))
-		seen := make(map[id.RoomID]struct{}, len(resp.Rooms))
-		for _, ch := range resp.Rooms {
-			if ch == nil || ch.RoomID == "" || ch.RoomID == spaceID {
+			// A child event without via servers removes the child.
+			if len(via) == 0 || slices.Contains(children, childID) {
 				continue
 			}
-			if _, dup := seen[ch.RoomID]; dup {
-				continue
-			}
-			seen[ch.RoomID] = struct{}{}
-			name := strings.TrimSpace(ch.Name)
-			if name == "" {
-				if ch.CanonicalAlias != "" {
-					name = string(ch.CanonicalAlias)
-				} else {
-					name = string(ch.RoomID)
+			children = append(children, childID)
+			if order, _ := ce.Content.Raw["order"].(string); state.IsValidSpaceOrder(order) {
+				if h.Orders[ch.RoomID] == nil {
+					h.Orders[ch.RoomID] = make(map[id.RoomID]string)
 				}
+				h.Orders[ch.RoomID][childID] = order
 			}
-			via := viaByRoom[ch.RoomID]
-			if len(via) == 0 && fallbackServer != "" {
-				via = []string{fallbackServer}
+			if _, exists := viaByRoom[childID]; !exists {
+				viaByRoom[childID] = via
 			}
-			out = append(out, state.SpaceChildRoom{
-				ID:                 ch.RoomID,
-				CanonicalAlias:     ch.CanonicalAlias,
-				Name:               name,
-				Abbr:               state.AbbrFor(name),
-				Topic:              strings.TrimSpace(ch.Topic),
-				AvatarMXC:          ch.AvatarURL,
-				NumJoinedMembers:   ch.NumJoinedMembers,
-				IsSpace:            ch.RoomType == event.RoomTypeSpace,
-				JoinRule:           ch.JoinRule,
-				Encryption:         ch.Encryption,
-				RoomVersion:        string(ch.RoomVersion),
-				ColorIndex:         state.ColorIndexFor(string(ch.RoomID)),
-				Via:                via,
-				WorldReadable:      ch.WorldReadable,
-				WorldReadableKnown: true,
-			})
 		}
+		if len(children) > 0 {
+			h.Children[ch.RoomID] = children
+		}
+	}
 
-		s.store.WithDomainLock(state.DomainRoomList, func(st *state.Store) {
-			st.SpaceHierarchy[spaceID] = out
+	_, fallbackServer, _ := strings.Cut(string(spaceID), ":")
+	listed := make(map[id.RoomID]struct{}, len(chunks))
+	for _, ch := range chunks {
+		if ch == nil || ch.RoomID == "" || ch.RoomID == spaceID {
+			continue
+		}
+		if _, dup := listed[ch.RoomID]; dup {
+			continue
+		}
+		listed[ch.RoomID] = struct{}{}
+		name := strings.TrimSpace(ch.Name)
+		if name == "" {
+			if ch.CanonicalAlias != "" {
+				name = string(ch.CanonicalAlias)
+			} else {
+				name = string(ch.RoomID)
+			}
+		}
+		via := viaByRoom[ch.RoomID]
+		if len(via) == 0 && fallbackServer != "" {
+			via = []string{fallbackServer}
+		}
+		h.Rooms = append(h.Rooms, state.SpaceChildRoom{
+			ID:                 ch.RoomID,
+			CanonicalAlias:     ch.CanonicalAlias,
+			Name:               name,
+			Abbr:               state.AbbrFor(name),
+			Topic:              strings.TrimSpace(ch.Topic),
+			AvatarMXC:          ch.AvatarURL,
+			NumJoinedMembers:   ch.NumJoinedMembers,
+			IsSpace:            ch.RoomType == event.RoomTypeSpace,
+			JoinRule:           ch.JoinRule,
+			Encryption:         ch.Encryption,
+			RoomVersion:        string(ch.RoomVersion),
+			ColorIndex:         state.ColorIndexFor(string(ch.RoomID)),
+			Via:                via,
+			WorldReadable:      ch.WorldReadable,
+			WorldReadableKnown: true,
 		})
-		s.notify()
-	}()
+	}
+	return h
 }
 
 // GetRoomSummary fetches public metadata for an unjoined room or space

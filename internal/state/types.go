@@ -91,6 +91,16 @@ type SpaceChildRoom struct {
 	WorldReadableKnown bool
 }
 
+// SpaceHierarchy is what the server last returned for a space's hierarchy.
+type SpaceHierarchy struct {
+	// Rooms holds every room and space below the root, each once.
+	Rooms []SpaceChildRoom
+	// Children holds the children of each space the hierarchy lists, root
+	// included, and Orders their valid MSC3230 orders.
+	Children map[id.RoomID][]id.RoomID
+	Orders   map[id.RoomID]map[id.RoomID]string
+}
+
 // RoomNotifyLevel is a room's notification setting, kept in the account's push rules.
 type RoomNotifyLevel uint8
 

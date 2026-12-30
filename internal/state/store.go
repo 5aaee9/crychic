@@ -77,7 +77,7 @@ type Store struct {
 	SpaceEdges map[id.RoomID][]id.RoomID
 	// SpaceChildOrders holds, per space, the valid orders its children set.
 	SpaceChildOrders map[id.RoomID]map[id.RoomID]string
-	SpaceHierarchy   map[id.RoomID][]SpaceChildRoom
+	SpaceHierarchy   map[id.RoomID]SpaceHierarchy
 	Rooms            map[id.RoomID]*Room
 	LeftRooms        map[id.RoomID]*LeftRoom
 	Invites          map[id.RoomID]Invite
@@ -142,7 +142,7 @@ func NewStore() *Store {
 	s := &Store{
 		SpaceEdges:       make(map[id.RoomID][]id.RoomID),
 		SpaceChildOrders: make(map[id.RoomID]map[id.RoomID]string),
-		SpaceHierarchy:   make(map[id.RoomID][]SpaceChildRoom),
+		SpaceHierarchy:   make(map[id.RoomID]SpaceHierarchy),
 		Rooms:            make(map[id.RoomID]*Room),
 		LeftRooms:        make(map[id.RoomID]*LeftRoom),
 		Invites:          make(map[id.RoomID]Invite),
@@ -502,7 +502,7 @@ func (s *Store) Clear() {
 	s.StatusMessages = make(map[id.UserID]string)
 	s.SpaceEdges = make(map[id.RoomID][]id.RoomID)
 	s.SpaceChildOrders = make(map[id.RoomID]map[id.RoomID]string)
-	s.SpaceHierarchy = make(map[id.RoomID][]SpaceChildRoom)
+	s.SpaceHierarchy = make(map[id.RoomID]SpaceHierarchy)
 	s.ReadPositions = make(map[id.RoomID]ReadPosition)
 	s.ReadReceipts = make(map[id.RoomID]map[id.UserID]Receipt)
 	s.ReceiptsRev = make(map[id.RoomID]uint64)
@@ -911,9 +911,9 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 		}
 	}
 	if !filter.narrowsToActivity() {
-		list, loaded := s.SpaceHierarchy[selected]
+		hierarchy, loaded := s.SpaceHierarchy[selected]
 		g.HierarchyLoaded = loaded
-		for _, ch := range list {
+		for _, ch := range hierarchy.Rooms {
 			if _, joined := s.Rooms[ch.ID]; joined || s.LeftRooms[ch.ID] != nil {
 				continue
 			}
@@ -942,8 +942,8 @@ func (s *Store) FindSpaceChildRoom(target string) (SpaceChildRoom, bool) {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	for _, list := range s.SpaceHierarchy {
-		for _, ch := range list {
+	for _, hierarchy := range s.SpaceHierarchy {
+		for _, ch := range hierarchy.Rooms {
 			if string(ch.ID) == target || (ch.CanonicalAlias != "" && string(ch.CanonicalAlias) == target) {
 				return ch, true
 			}
