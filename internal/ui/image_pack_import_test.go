@@ -22,7 +22,7 @@ func TestImagePackPreviewOpensLightboxGallery(t *testing.T) {
 	}
 	pic := matrix.ImagePackPreviewImage{Data: data, MIME: "image/gif"}
 	d := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		a.lightbox = core.NewSignal[*lightboxTarget](cx, nil)
+		a.lightbox = newLightboxSession(cx)
 		a.rev = core.NewSignal[uint64](cx, 0)
 		return core.View{
 			Style: core.Style{FlexGrow: 1, Height: core.Pt(740)},
@@ -32,7 +32,7 @@ func TestImagePackPreviewOpensLightboxGallery(t *testing.T) {
 					Before: map[string]matrix.ImagePackPreviewImage{"wave": pic},
 					After:  map[string]matrix.ImagePackPreviewImage{"wave": pic},
 				}),
-				a.imageLightboxDialog(cx, nil),
+				a.imageLightboxDialog(cx, a.lightbox, nil),
 			},
 		}
 	}, nsgotest.Size(900, 740))

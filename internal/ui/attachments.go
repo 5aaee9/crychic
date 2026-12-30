@@ -356,7 +356,7 @@ func (a *App) attachmentPictureTile(cx *core.Scope, itemAt func() attachment, ti
 				if a.rightPopup != nil && a.rightPopup.GetUntracked() != "" {
 					a.closeMobilePopupInstant(func() { a.rightPopup.Set("") })
 				}
-				a.openLightboxFrom(cx, target, &tileRef, 0, uiPt(attachmentTileRadius))
+				a.lightbox.openFrom(cx, target, &tileRef, 0, uiPt(attachmentTileRadius))
 			}
 			tile := a.attachmentPicture(cx, msgAt, picture, openLightbox, nil, true)
 			tile.Ref = &tileRef
@@ -501,7 +501,7 @@ func (a *App) timelinePicture(cx *core.Scope, msgAt func() *state.Message, media
 	var mediaRef core.Ref
 	view := a.attachmentPicture(cx, msgAt, picture, func() {
 		if m := msgAt(); m != nil {
-			a.openLightboxFrom(cx, lightboxTargetFromMessage(m), &mediaRef, 0, uiPt(inlineMediaRadius))
+			a.lightbox.openFrom(cx, lightboxTargetFromMessage(m), &mediaRef, 0, uiPt(inlineMediaRadius))
 		}
 	}, nil, false)
 	view.TestID = "message-media"

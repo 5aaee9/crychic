@@ -84,8 +84,8 @@ type modalState struct {
 	// settingsReveal is the title of the settings row to reveal once its
 	// page shows.
 	settingsReveal  *core.Signal[string]
-	lightbox        *core.Signal[*lightboxTarget]
-	lightboxOrigin  *core.Signal[*lightboxOrigin] // thumbnail the open lightbox grew out of
+	lightbox        *lightboxSession
+	profileLightbox *lightboxSession
 	detailsRoom     *core.Signal[id.RoomID]
 	detailsData     *core.Signal[*matrix.RoomDetails]
 	roomDetailsNav  *dialogNav[detailsPage]
@@ -120,8 +120,8 @@ func newModalState(cx *core.Scope) modalState {
 	a.settingsTab = core.NewSignal(cx, "profile")
 	a.settingsShowPage = core.NewSignal(cx, false)
 	a.settingsReveal = core.NewSignal(cx, "")
-	a.lightbox = core.NewSignal[*lightboxTarget](cx, nil)
-	a.lightboxOrigin = core.NewSignal[*lightboxOrigin](cx, nil)
+	a.lightbox = newLightboxSession(cx)
+	a.profileLightbox = newLightboxSession(cx)
 	a.detailsRoom = core.NewSignal[id.RoomID](cx, "")
 	a.detailsData = core.NewSignal[*matrix.RoomDetails](cx, nil)
 	// The caller can select a subpage before the lazy dialog mounts.
@@ -148,7 +148,8 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 	bindLazyModal(a, cx, "settings", a.settingsOpen.Get, a.settingsDialog)
 	bindLazyModal(a, cx, "room-details", func() bool { return a.detailsRoom.Get() != "" }, a.detailsDialog)
 	bindLazyModal(a, cx, "user-details", func() bool { return a.userDetailsID.Get() != "" }, a.userDetailsDialog)
-	bindLazyModal(a, cx, "lightbox", func() bool { return a.lightbox.Get() != nil }, a.imageLightboxDialog)
+	a.bindLightbox(cx, "lightbox", a.lightbox)
+	a.bindLightbox(cx, "profile-lightbox", a.profileLightbox)
 	return a.modalHost.Node(cx)
 }
 

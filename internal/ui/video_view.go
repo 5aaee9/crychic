@@ -241,9 +241,9 @@ func formatMediaTrackLabel(cx *core.Scope, t player.Track, index int) string {
 // otherwise, or when streaming fails, it plays from a local copy in the media
 // cache, with its thumbnail and download progress shown until ready.
 // openExternally hands the video to another app when it cannot play.
-func (a *App) videoStage(cx *core.Scope, stageBox func() core.Size, openExternally func(), ctrl *videoStageControl) core.Node {
+func (a *App) videoStage(cx *core.Scope, viewer *lightboxSession, stageBox func() core.Size, openExternally func(), ctrl *videoStageControl) core.Node {
 	request := func() lightboxRequest {
-		r := a.lightboxRequest()
+		r := viewer.request(a)
 		if t := r.target; t != nil && t.IsVideo && t.MXC != "" {
 			return r
 		}

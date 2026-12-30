@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/state"
 )
 
 func TestUserDetailsFullScreenOnPhone(t *testing.T) {
@@ -75,7 +76,7 @@ func TestUserDetailsAvatarOpensReadOnlyLightbox(t *testing.T) {
 	app.Press("id:profile-avatar")
 	app.Advance(0)
 
-	got := a.lightbox.Get()
+	got := a.profileLightbox.Get()
 	if got == nil {
 		t.Fatal("expected pressing user details avatar to open the lightbox")
 	}
@@ -97,11 +98,70 @@ func TestUserDetailsAvatarOpensReadOnlyLightbox(t *testing.T) {
 
 	app.Key("escape")
 	app.Advance(0)
-	if a.lightbox.Get() != nil {
+	if a.profileLightbox.Get() != nil {
 		t.Fatal("expected escape to close the avatar lightbox")
 	}
 	if a.userDetailsID.Get() != uid {
 		t.Fatalf("escape closed user details with the avatar lightbox: %q", a.userDetailsID.Get())
+	}
+}
+
+func TestLightboxSenderProfileMediaReturnsToOriginal(t *testing.T) {
+	img := &state.Message{EventID: "$img", Sender: "@bob:example.org", SenderName: "Bob", MsgType: "m.image", MediaMXC: "mxc://example.org/image", Body: "a.png"}
+	a, app := newUserPillTimelineApp(t, img)
+	a.getUserProfileFn = func(context.Context, id.UserID, id.RoomID) (matrix.UserProfile, error) {
+		return matrix.UserProfile{AvatarMXC: "mxc://example.org/avatar", BannerMXC: "mxc://example.org/banner"}, nil
+	}
+	original := lightboxTargetFromMessage(img)
+	a.lightbox.Set(original)
+	app.Advance(0)
+	senderPill := app.Find("id:lightbox-sender-pill").ID
+	app.Press("id:lightbox-sender-pill")
+	a.userDetailsData.Set(&matrix.UserDetails{UserID: img.Sender, DisplayName: img.SenderName})
+	app.Advance(0)
+	waitUntil(t, app, "profile media", func() bool { return a.userDetailsData.Get().AvatarMXC != "" })
+
+	for _, media := range []string{"avatar", "banner"} {
+		selector := "id:profile-" + media
+		app.Press(selector)
+		app.Advance(0)
+		if a.lightbox.Get() != original {
+			t.Fatalf("%s replaced the original media", selector)
+		}
+		if got := a.profileLightbox.Get(); got == nil || got.MXC != id.ContentURIString("mxc://example.org/"+media) || !got.ReadOnly {
+			t.Fatalf("%s: preview = %+v", selector, got)
+		}
+		if media == "banner" && a.profileLightbox.origin.Get() != nil {
+			t.Fatal("banner reused the zoom origin of the closing avatar")
+		}
+		if got := len(app.Query("role:dialog Image Preview")); got != 2 {
+			t.Fatalf("%s: got %d image previews, want 2", selector, got)
+		}
+		app.Key("f")
+		app.Advance(0)
+		if len(app.Query("id:lightbox-fullscreen-controls")) != 1 || !app.Exists("id:lightbox-sender-pill") {
+			t.Fatal("only the profile preview should enter fullscreen")
+		}
+		app.Key("escape")
+		app.Advance(0)
+		if a.profileLightbox.Get() == nil || app.Exists("id:lightbox-fullscreen-controls") {
+			t.Fatal("first Escape should only leave fullscreen")
+		}
+		app.Key("escape")
+		app.Advance(0)
+		if a.profileLightbox.Get() != nil || a.userDetailsID.Get() != img.Sender || a.lightbox.Get() != original {
+			t.Fatalf("closing %s should return to the profile above the original media", selector)
+		}
+	}
+	app.Key("escape")
+	app.Advance(0)
+	if a.userDetailsID.Get() != "" || a.lightbox.Get() != original || app.Find("id:lightbox-sender-pill").ID != senderPill {
+		t.Fatal("closing the profile should return to the original media")
+	}
+	app.Key("escape")
+	app.Advance(0)
+	if a.lightbox.Get() != nil {
+		t.Fatal("last Escape should close the original viewer")
 	}
 }
 
@@ -122,7 +182,7 @@ func TestUserDetailsAvatarPlaceholderInert(t *testing.T) {
 	}
 	app.Press("id:profile-avatar")
 	app.Advance(0)
-	if a.lightbox.Get() != nil {
+	if a.profileLightbox.Get() != nil {
 		t.Fatal("pressing placeholder avatar opened the lightbox")
 	}
 }

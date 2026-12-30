@@ -58,7 +58,7 @@ func TestRoomDetailsBannerKeepsDrafts(t *testing.T) {
 	app.Settle()
 	app.Press("id:profile-banner")
 	app.Settle()
-	if target := a.lightbox.Get(); target == nil || target.MXC != banner {
+	if target := a.profileLightbox.Get(); target == nil || target.MXC != banner {
 		t.Fatalf("banner preview = %+v", target)
 	}
 	app.Key("escape")
@@ -76,7 +76,7 @@ func TestRoomDetailsBannerKeepsDrafts(t *testing.T) {
 	app.Settle()
 	app.Press("id:profile-banner")
 	app.Settle()
-	if a.lightbox.Get() != nil {
+	if a.profileLightbox.Get() != nil {
 		t.Fatal("cleared banner still opens the image viewer")
 	}
 }

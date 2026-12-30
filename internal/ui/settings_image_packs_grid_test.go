@@ -60,7 +60,7 @@ func TestImagePackGridActionsAfterResize(t *testing.T) {
 	}
 	var removed state.CustomEmoji
 	driver := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		app.lightbox = core.NewSignal[*lightboxTarget](cx, nil)
+		app.lightbox = newLightboxSession(cx)
 		return app.imagePackItemsView(cx, "personal-sticker-list", func() string { return "Empty" }, func() []state.CustomEmoji { return items }, func(item state.CustomEmoji, done func(error)) {
 			removed = item
 			done(nil)

@@ -49,8 +49,8 @@ func TestLightboxZoomsOutOfAndBackIntoThumbnail(t *testing.T) {
 		t.Fatal("timeline box is not mounted to open from")
 	}
 	target := &lightboxTarget{Data: zoomTestPNG(t, 40, 20), DataKey: "zoom-test", ReadOnly: true}
-	a.openLightboxFrom(a.chatRootScope(), target, thumb, 0, uiPt(10))
-	if a.lightboxOrigin.Get() == nil {
+	a.lightbox.openFrom(a.chatRootScope(), target, thumb, 0, uiPt(10))
+	if a.lightbox.origin.Get() == nil {
 		t.Fatal("opening from a mounted thumbnail did not keep it as the origin")
 	}
 
@@ -80,7 +80,7 @@ func TestLightboxZoomsOutOfAndBackIntoThumbnail(t *testing.T) {
 	if !app.Exists("id:lightbox-zoom") {
 		t.Fatal("closing did not fly the picture back into its thumbnail")
 	}
-	stepUntil(t, app, "the viewer to finish closing", func() bool { return a.lightboxOrigin.Get() == nil })
+	stepUntil(t, app, "the viewer to finish closing", func() bool { return a.lightbox.origin.Get() == nil })
 }
 
 func TestLightboxOpensWithoutZoomUnderReducedMotion(t *testing.T) {
@@ -90,8 +90,8 @@ func TestLightboxOpensWithoutZoomUnderReducedMotion(t *testing.T) {
 	app.Advance(0)
 
 	target := &lightboxTarget{Data: zoomTestPNG(t, 40, 20), DataKey: "zoom-test", ReadOnly: true}
-	a.openLightboxFrom(a.chatRootScope(), target, &a.chatView.boxRef, 0, uiPt(10))
-	if a.lightboxOrigin.Get() != nil {
+	a.lightbox.openFrom(a.chatRootScope(), target, &a.chatView.boxRef, 0, uiPt(10))
+	if a.lightbox.origin.Get() != nil {
 		t.Fatal("reduced motion still zoomed the picture out of its thumbnail")
 	}
 	if a.lightbox.Get() != target {
@@ -127,7 +127,7 @@ func TestLightboxPredictiveBackResetsZoomForNextPicture(t *testing.T) {
 
 	thumb := &a.chatView.boxRef
 	first := &lightboxTarget{Data: zoomTestPNG(t, 40, 20), DataKey: "zoom-pb-1", ReadOnly: true}
-	a.openLightboxFrom(a.chatRootScope(), first, thumb, 0, uiPt(10))
+	a.lightbox.openFrom(a.chatRootScope(), first, thumb, 0, uiPt(10))
 	stepUntil(t, app, "first picture to fly out of thumbnail", func() bool { return app.Exists("id:lightbox-zoom") })
 	stepUntil(t, app, "first picture to land on stage", func() bool { return !app.Exists("id:lightbox-zoom") })
 
@@ -139,7 +139,7 @@ func TestLightboxPredictiveBackResetsZoomForNextPicture(t *testing.T) {
 	if a.lightbox.Get() != nil {
 		t.Fatal("predictive back did not close the lightbox")
 	}
-	if a.lightboxOrigin.Get() != nil {
+	if a.lightbox.origin.Get() != nil {
 		t.Fatal("predictive back left lightboxOrigin set after instant unmount")
 	}
 	if app.Exists("id:lightbox-zoom") {
@@ -149,7 +149,7 @@ func TestLightboxPredictiveBackResetsZoomForNextPicture(t *testing.T) {
 	// Opening a second picture must grow and land normally instead of replaying
 	// the previous picture's stale shrink-out flight.
 	second := &lightboxTarget{Data: zoomTestPNG(t, 20, 40), DataKey: "zoom-pb-2", ReadOnly: true}
-	a.openLightboxFrom(a.chatRootScope(), second, thumb, 0, uiPt(10))
+	a.lightbox.openFrom(a.chatRootScope(), second, thumb, 0, uiPt(10))
 	stepUntil(t, app, "second picture to fly out of thumbnail", func() bool { return app.Exists("id:lightbox-zoom") })
 	var last core.Bounds
 	for range 14 {
@@ -174,7 +174,7 @@ func TestLightboxReopenDuringShrinkOutClearsPreviousFlight(t *testing.T) {
 
 	thumb := &a.chatView.boxRef
 	first := &lightboxTarget{Data: zoomTestPNG(t, 40, 20), DataKey: "zoom-reopen-1", ReadOnly: true}
-	a.openLightboxFrom(a.chatRootScope(), first, thumb, 0, uiPt(10))
+	a.lightbox.openFrom(a.chatRootScope(), first, thumb, 0, uiPt(10))
 	stepUntil(t, app, "first picture to fly out", func() bool { return app.Exists("id:lightbox-zoom") })
 	stepUntil(t, app, "first picture to land", func() bool { return !app.Exists("id:lightbox-zoom") })
 
@@ -184,7 +184,7 @@ func TestLightboxReopenDuringShrinkOutClearsPreviousFlight(t *testing.T) {
 	stepUntil(t, app, "first picture shrink-out to start", func() bool { return a.lightbox.Get() == nil && app.Exists("id:lightbox-zoom") })
 
 	second := &lightboxTarget{Data: zoomTestPNG(t, 20, 40), DataKey: "zoom-reopen-2", ReadOnly: true}
-	a.openLightboxFrom(a.chatRootScope(), second, thumb, 0, uiPt(10))
+	a.lightbox.openFrom(a.chatRootScope(), second, thumb, 0, uiPt(10))
 	stepUntil(t, app, "second picture to land on stage", func() bool { return !app.Exists("id:lightbox-zoom") })
 	if a.lightbox.Get() != second {
 		t.Fatal("the viewer did not open the second picture during shrink-out")

@@ -635,20 +635,20 @@ func getUserBanner(ctx context.Context, svc *matrix.Service, userID id.UserID) (
 }
 
 // openBannerViewer shows a banner full size in the image viewer.
-func (a *App) openBannerViewer(mxc id.ContentURIString, caption string) {
-	if mxc == "" || a.lightbox == nil {
+func (a *App) openBannerViewer(cx *core.Scope, mxc id.ContentURIString, caption string) {
+	if mxc == "" {
 		return
 	}
-	a.lightbox.Set(&lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true})
+	a.profileLightbox.openFrom(cx, &lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true}, nil, 0, 0)
 }
 
 // openAvatarViewer shows an avatar full size in the image viewer, growing
 // it out of the avatar ref frames, where it sits inset with radius corners.
 func (a *App) openAvatarViewer(cx *core.Scope, mxc id.ContentURIString, caption string, ref *core.Ref, inset, radius core.Points) {
-	if mxc == "" || a.lightbox == nil {
+	if mxc == "" {
 		return
 	}
-	a.openLightboxFrom(cx, &lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true, Thumb: avatarMediaRef(mxc)}, ref, inset, radius)
+	a.profileLightbox.openFrom(cx, &lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true, Thumb: avatarMediaRef(mxc)}, ref, inset, radius)
 }
 
 // profileScroll is the scroll state a profile card follows.

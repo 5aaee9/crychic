@@ -41,7 +41,7 @@ func TestDetailsAvatarFollowsRoomList(t *testing.T) {
 	}
 	app.Press("id:profile-avatar")
 	app.Settle()
-	if target := a.lightbox.Get(); target == nil || target.MXC != "mxc://example.org/second" {
+	if target := a.profileLightbox.Get(); target == nil || target.MXC != "mxc://example.org/second" {
 		t.Fatalf("avatar preview = %+v", target)
 	}
 	app.Key("escape")
@@ -87,7 +87,7 @@ func TestDetailsAvatarOpensReadOnlyLightbox(t *testing.T) {
 			app.Press("id:profile-avatar")
 			app.Advance(0)
 
-			got := a.lightbox.Get()
+			got := a.profileLightbox.Get()
 			if got == nil {
 				t.Fatalf("expected pressing %s details avatar to open the lightbox", tc.name)
 			}
@@ -106,7 +106,7 @@ func TestDetailsAvatarOpensReadOnlyLightbox(t *testing.T) {
 
 			app.Key("escape")
 			app.Advance(0)
-			if a.lightbox.Get() != nil {
+			if a.profileLightbox.Get() != nil {
 				t.Fatalf("expected escape to close the %s avatar lightbox", tc.name)
 			}
 			if a.detailsRoom.Get() != roomID {

@@ -672,7 +672,7 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 		cardSpec.Inset = uiPt(16)
 		cardSpec.OnBanner = func(has bool) {
 			if has {
-				a.openBannerViewer(cardSpec.Banner(), roomName())
+				a.openBannerViewer(cx, cardSpec.Banner(), roomName())
 			}
 		}
 		cardSpec.AvatarEnabled = func() bool { return roomAvatar() != "" }

@@ -654,7 +654,7 @@ func (a *App) userDetailsCard(cx *core.Scope, ps profileScroll, user func() matr
 		Trailing:     trailing,
 		OnBanner: func(has bool) {
 			if has {
-				a.openBannerViewer(profile.GetUntracked().BannerMXC, user().DisplayName)
+				a.openBannerViewer(cx, profile.GetUntracked().BannerMXC, user().DisplayName)
 			}
 		},
 	}

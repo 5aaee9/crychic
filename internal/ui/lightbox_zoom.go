@@ -50,14 +50,14 @@ func (o *lightboxOrigin) frame() (core.Bounds, bool) {
 	return b, true
 }
 
-// openLightboxFrom opens t in the image viewer, growing its picture out of
+// openFrom opens t in the image viewer, growing its picture out of
 // the thumbnail ref frames, which shows it inset from its edges with corner
 // radius radius. Without a thumbnail to grow from, the viewer opens as usual.
-func (a *App) openLightboxFrom(cx *core.Scope, t *lightboxTarget, ref *core.Ref, inset, radius core.Points) {
-	if t == nil || a.lightbox == nil {
+func (viewer *lightboxSession) openFrom(cx *core.Scope, t *lightboxTarget, ref *core.Ref, inset, radius core.Points) {
+	if t == nil || viewer == nil {
 		return
 	}
-	if a.lightboxOrigin != nil && a.lightbox.GetUntracked() == nil {
+	if viewer.GetUntracked() == nil {
 		var next *lightboxOrigin
 		if ref != nil && !t.IsVideo && !core.Untracked(cx, cx.Env().ReduceMotion) {
 			o := &lightboxOrigin{ref: ref, inset: inset, radius: radius, target: t}
@@ -65,9 +65,9 @@ func (a *App) openLightboxFrom(cx *core.Scope, t *lightboxTarget, ref *core.Ref,
 				next = o
 			}
 		}
-		a.lightboxOrigin.Set(next)
+		viewer.origin.Set(next)
 	}
-	a.lightbox.Set(t)
+	viewer.Set(t)
 }
 
 // lightboxFlight is one trip of the stand-in picture between a thumbnail
@@ -82,7 +82,7 @@ type lightboxFlight struct {
 
 // lightboxZoom runs the viewer's zoom from and back into its thumbnail.
 type lightboxZoom struct {
-	a         *App
+	viewer    *lightboxSession
 	stage     *core.Ref
 	pixels    func() (*image.RGBA, uint64)
 	pad       func() core.Points
@@ -99,18 +99,15 @@ type lightboxZoom struct {
 // view, pixels the picture it shows, pad the padding around it, and
 // canShrink whether the picture still fits the stage as it opened, so it
 // can fly back on close.
-func (a *App) newLightboxZoom(cx *core.Scope, stage *core.Ref, pixels func() (*image.RGBA, uint64), pad func() core.Points, canShrink func() bool) *lightboxZoom {
+func (viewer *lightboxSession) newLightboxZoom(cx *core.Scope, stage *core.Ref, pixels func() (*image.RGBA, uint64), pad func() core.Points, canShrink func() bool) *lightboxZoom {
 	z := &lightboxZoom{
-		a: a, stage: stage, pixels: pixels, pad: pad, canShrink: canShrink,
+		viewer: viewer, stage: stage, pixels: pixels, pad: pad, canShrink: canShrink,
 		flight: core.NewSignal[*lightboxFlight](cx, nil),
 		hidden: core.NewSignal(cx, false),
 	}
-	if a.lightboxOrigin == nil {
-		return z
-	}
 	cx.Effect(func() {
-		o := a.lightboxOrigin.Get()
-		t := a.lightbox.Get()
+		o := viewer.origin.Get()
+		t := viewer.Get()
 		cx.Untrack(func() {
 			switch {
 			case t == nil:
@@ -131,7 +128,7 @@ func (a *App) newLightboxZoom(cx *core.Scope, stage *core.Ref, pixels func() (*i
 			try = func(left int) {
 				cx.RequestAnimationFrame(func(time.Time) {
 					z.stage.Measure(func(_, stage core.Bounds, ok bool) {
-						if a.lightbox.GetUntracked() != t || a.lightboxOrigin.GetUntracked() != o {
+						if viewer.GetUntracked() != t || viewer.origin.GetUntracked() != o {
 							z.land()
 							return
 						}
@@ -192,8 +189,8 @@ func (z *lightboxZoom) land() {
 // shrink flies the picture back into its thumbnail as the viewer closes,
 // reporting whether it does.
 func (z *lightboxZoom) shrink(cx *core.Scope) bool {
-	a := z.a
-	if a.lightboxOrigin == nil || core.Untracked(cx, cx.Env().ReduceMotion) || !z.canShrink() {
+	viewer := z.viewer
+	if core.Untracked(cx, cx.Env().ReduceMotion) || !z.canShrink() {
 		return false
 	}
 	if f := z.flight.GetUntracked(); f != nil {
@@ -203,8 +200,8 @@ func (z *lightboxZoom) shrink(cx *core.Scope) bool {
 		}
 		return false
 	}
-	o := a.lightboxOrigin.GetUntracked()
-	if o == nil || o.target != a.lightbox.GetUntracked() {
+	o := viewer.origin.GetUntracked()
+	if o == nil || o.target != viewer.GetUntracked() {
 		return false
 	}
 	stage, ok := z.stage.Bounds()
@@ -224,9 +221,7 @@ func (z *lightboxZoom) shrink(cx *core.Scope) bool {
 func (z *lightboxZoom) closed() {
 	z.started = nil
 	z.land()
-	if z.a.lightboxOrigin != nil {
-		z.a.lightboxOrigin.Set(nil)
-	}
+	z.viewer.origin.Set(nil)
 }
 
 // Layer is the stand-in picture, which lies over the dialog.
