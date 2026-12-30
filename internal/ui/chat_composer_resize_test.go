@@ -369,6 +369,37 @@ func TestComposerStackTransitionSkipsRoomSwitchAndReduceMotion(t *testing.T) {
 	})
 }
 
+func TestChatTimelineResizePolicyIsIdempotentUntilLayout(t *testing.T) {
+	a := &App{}
+	a.chatView = newChatView(a)
+	a.chatView.model = &chatTimelineModel{EventToRow: map[id.EventID]int{"$reply": 3}}
+	var policy func() core.ListResizePolicy
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.chatView.BindSignals(cx)
+		a.composer = newComposerState(cx)
+		policy = a.chatTimelineResizePolicy(cx)
+		return core.View{}
+	})
+
+	a.composer.replyTo.Set(&state.ReplyRef{EventID: "$reply"})
+	app.Settle()
+	if got := policy().Target; got == nil || got.Index != 3 {
+		t.Fatalf("reply target = %+v, want row 3", got)
+	}
+	a.composer.replyTo.Set(nil)
+	app.Settle()
+	for i := range 2 {
+		got := policy()
+		if got.Anchor != core.ListResizeKeepEnd || got.Target == nil || got.Target.Index != 3 {
+			t.Fatalf("closing query %d: anchor %v, target %+v, want KeepEnd at row 3", i+1, got.Anchor, got.Target)
+		}
+	}
+	a.chatView.OnLayout(a.chatView.bindCx, core.Bounds{Size: core.Size{Width: 390, Height: 600}})
+	if got := policy().Target; got != nil {
+		t.Fatalf("reply target after layout = %+v, want nil", got)
+	}
+}
+
 func TestComposerResizePushesScrolledTimeline(t *testing.T) {
 	a, app, _, _, _ := newJumpBackTestApp(t, 80, 900, 600, nil)
 	_, contentH, vpH := a.chatView.Metrics()

@@ -38,6 +38,7 @@ import (
 
 const (
 	chatAutoFollowMaxUnread     = 8
+	chatEstimatedRowHeight      = core.Points(56)
 	chatAtBottomThreshold       = core.Points(8)
 	chatAwayFromBottomThreshold = core.Points(24)
 	chatMinHydrationMsgCount    = 5
@@ -185,10 +186,16 @@ type chatScrollState struct {
 	lastLiveCheck     id.EventID
 }
 
+type chatResizeAnchor struct {
+	target    id.EventID
+	revealEnd bool
+}
+
 type chatBindings struct {
 	bindCx            *core.Scope
 	modelSig          *core.Signal[*chatTimelineModel]
 	viewportWidth     *core.Signal[core.Points]
+	resizeAnchor      *core.Signal[chatResizeAnchor]
 	hasMoreOlderSig   *core.Signal[bool]
 	hasEndFooterSig   *core.Signal[bool]
 	focusedSig        *core.Signal[bool]
@@ -248,6 +255,7 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.bindCx = cx
 	v.modelSig = core.NewSignal[*chatTimelineModel](cx, v.model)
 	v.viewportWidth = core.NewSignal(cx, v.viewportW)
+	v.resizeAnchor = core.NewSignal(cx, chatResizeAnchor{})
 	v.hasMoreOlderSig = core.NewSignal(cx, false)
 	v.hasEndFooterSig = core.NewSignal(cx, false)
 	v.focusedSig = core.NewSignal(cx, false)
@@ -773,7 +781,7 @@ func (v *chatView) topLoadLocked(onlyIfShort bool) func() {
 	}
 	key := chatEmptyTopLoadKey
 	if v.model.Len() > 0 {
-		if !v.restored || (onlyIfShort && (v.viewportH <= 0 || v.contentHeightLocked(uiPt(56)) >= v.viewportH)) {
+		if !v.restored || (onlyIfShort && (v.viewportH <= 0 || v.contentHeightLocked(uiPt(chatEstimatedRowHeight)) >= v.viewportH)) {
 			return nil
 		}
 		key = v.model.Rows[0].Key
@@ -825,7 +833,7 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	prevHeight := v.viewportH
 	v.viewportW, v.viewportH = b.Size.Width, b.Size.Height
 	v.viewportReady = true
-	vwSig := v.viewportWidth
+	vwSig, resizeAnchor := v.viewportWidth, v.resizeAnchor
 	pendingRestore := v.pendingRestore && !v.restored && v.model.Len() > 0
 	gen, rid, model := v.roomGen, v.roomID, v.model
 	wasFollowing := v.isFollowBottomLocked()
@@ -845,6 +853,11 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	following := v.isFollowBottomLocked()
 	v.mu.Unlock()
 
+	// Only the committed layout retires the closing anchor. The list may
+	// query ResizePolicy several times while resolving that same resize.
+	if resizeAnchor != nil && target == "" {
+		resizeAnchor.Set(chatResizeAnchor{})
+	}
 	if vwSig != nil && vwSig.GetUntracked() != b.Size.Width {
 		vwSig.Set(b.Size.Width)
 	}
@@ -1159,7 +1172,7 @@ func (v *chatView) TopPosition() (index int, eventID id.EventID, offset core.Poi
 func (v *chatView) Metrics() (offsetY, contentH, viewportH core.Points) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	return v.scrollY, v.contentHeightLocked(uiPt(64)), v.viewportH
+	return v.scrollY, v.contentHeightLocked(uiPt(chatEstimatedRowHeight)), v.viewportH
 }
 
 func (v *chatView) contentHeightLocked(estimate core.Points) core.Points {

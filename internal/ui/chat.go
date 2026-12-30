@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"cmp"
 	"context"
 	"time"
 
@@ -120,11 +119,6 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		}
 	}
 
-	sendBlocked := core.NewMemo(cx, a.isSelectedRoomSendBlocked)
-	canSend := func() bool { return a.composerCanSend(a.composer) }
-	onSent := func(rid id.RoomID) { a.chatView.ScrollToBottomAndMarkRead(cx, rid, true) }
-	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.composer, formatted, onSent) }
-
 	enter := a.newRoomEnterMotion(cx)
 
 	chatPaneRef := new(core.Ref)
@@ -164,29 +158,42 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 					a.pinnedMessageBar(cx),
 					a.timelineOrderBanner(cx),
 					a.chatTimeline(cx, unread, newMessagesNotify, typingText, enter),
-					core.Show{
-						When: a.hasSelectedMessages,
-						Then: a.messageSelectionBar,
-					},
-					core.Show{
-						When: func() bool { return !a.hasSelectedMessages() && a.isSelectedRoomLeft() },
-						Then: a.leftRoomBanner,
-					},
-					core.Show{When: func() bool { return !a.hasSelectedMessages() && a.isSelectedRoomPreview() }, Then: a.previewRoomBanner},
-					core.Show{When: func() bool { return !a.hasSelectedMessages() && sendBlocked.Get() }, Then: a.sendBlockedBanner("send-blocked-banner")},
-					core.View{
-						StyleFunc: func() core.Style {
-							st := core.Style{FlexShrink: core.NoShrink}
-							if a.hasSelectedMessages() || a.isSelectedRoomReadOnly() || sendBlocked.Get() {
-								st.Display = core.DisplayNone
-							}
-							return st
-						},
-						Children: []core.Node{
-							a.chatComposer(cx, a.composer, &a.chatView.columnRef, currentRoom, canSend, sendCurrent, onSent),
-						},
-					},
+					a.chatBottomChrome(cx, currentRoom),
 				},
+			},
+		},
+	}
+}
+
+func (a *App) chatBottomChrome(cx *core.Scope, currentRoom func() state.Room) core.Node {
+	sendBlocked := core.NewMemo(cx, a.isSelectedRoomSendBlocked)
+	canSend := func() bool { return a.composerCanSend(a.composer) }
+	onSent := func(rid id.RoomID) { a.chatView.ScrollToBottomAndMarkRead(cx, rid, true) }
+	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.composer, formatted, onSent) }
+
+	return core.Group{
+		core.Show{
+			When: a.hasSelectedMessages,
+			Then: a.messageSelectionBar,
+			Else: func(*core.Scope) core.Node {
+				return core.Group{
+					core.Show{When: a.isSelectedRoomLeft, Then: a.leftRoomBanner},
+					core.Show{When: a.isSelectedRoomPreview, Then: a.previewRoomBanner},
+					core.Show{When: sendBlocked.Get, Then: a.sendBlockedBanner("send-blocked-banner")},
+				}
+			},
+		},
+		// Keep the editor mounted so a temporary toolbar or banner preserves the draft and selection.
+		core.View{
+			StyleFunc: func() core.Style {
+				st := core.Style{FlexShrink: core.NoShrink}
+				if a.hasSelectedMessages() || a.isSelectedRoomReadOnly() || sendBlocked.Get() {
+					st.Display = core.DisplayNone
+				}
+				return st
+			},
+			Children: []core.Node{
+				a.chatComposer(cx, a.composer, &a.chatView.columnRef, currentRoom, canSend, sendCurrent, onSent),
 			},
 		},
 	}
@@ -272,33 +279,41 @@ func (a *App) chatHistoryEdge(cx *core.Scope, older bool) core.Node {
 }
 
 func (a *App) chatTimelineResizePolicy(cx *core.Scope) func() core.ListResizePolicy {
-	var lastTarget id.EventID
+	v := a.chatView
+	// A yielding panel still occupies the keyboard's slot during the handoff.
+	panelVisible := func(cs *composerState) bool {
+		return cs != nil && (cs.emojiPanel.open.Get() || cs.emojiPanel.yielding.Get())
+	}
 	var inputOpen, openedAtBottom bool
-	return func() core.ListResizePolicy {
-		policy := core.ListResizePolicy{Anchor: core.ListResizeKeepEnd, Within: &a.chatView.columnRef}
-		// An input surface opened at the live end can reveal it again on
-		// dismissal, even if the reader has since scrolled up.
-		open := cx.Env().KeyboardHeight() > 0 || a.hasOpenEmojiPanel()
-		closingFromBottom := inputOpen && !open && openedAtBottom
-		if open && !inputOpen {
-			openedAtBottom = a.chatView.IsFollowingBottom()
+	cx.Effect(func() {
+		open := cx.Env().KeyboardHeight() > 0 || panelVisible(a.composer) || panelVisible(a.threadComposer)
+		anchor := v.resizeAnchor.GetUntracked()
+		if open != inputOpen {
+			// Dismissal can reveal the live end even if the reader scrolled up while typing.
+			if open {
+				openedAtBottom = v.IsFollowingBottom()
+			}
+			anchor.revealEnd = !open && openedAtBottom && !v.IsFollowingBottom()
+			inputOpen = open
 		}
-		inputOpen = open
+		if a.hasComposerTarget() {
+			anchor.target = a.chatComposerTargetEvent()
+		}
+		v.resizeAnchor.Set(anchor)
+	})
 
-		// Keep the row through the layout that removes its banner. A row
-		// that needed no shift on opening needs no shift on closing either.
-		event := a.chatComposerTargetEvent()
-		event, lastTarget = cmp.Or(event, lastTarget), event
-		if event != "" {
-			model := a.chatView.modelSig.GetUntracked()
-			if index := model.IndexByEventID(event); index >= 0 {
+	return core.NewMemo(cx, func() core.ListResizePolicy {
+		policy := core.ListResizePolicy{Anchor: core.ListResizeKeepEnd, Within: &v.columnRef}
+		anchor := v.resizeAnchor.Get()
+		if anchor.target != "" {
+			if index := v.modelSig.Get().IndexByEventID(anchor.target); index >= 0 {
 				policy.Target = &core.ListResizeTarget{Index: index, Margin: uiPt(8)}
 			}
-		} else if closingFromBottom && !a.chatView.IsFollowingBottom() {
+		} else if anchor.revealEnd {
 			policy.Anchor = core.ListResizeAuto
 		}
 		return policy
-	}
+	}).Get
 }
 
 func (a *App) chatTimeline(
@@ -421,7 +436,7 @@ func (a *App) chatTimeline(
 								AnimateFollowEnd:         true,
 								FollowEnd:                func() bool { return a.chatView.ShouldFollowEnd() && !a.hasComposerTarget() },
 								ResizePolicy:             a.chatTimelineResizePolicy(cx),
-								EstimatedSize:            uiPt(56),
+								EstimatedSize:            uiPt(chatEstimatedRowHeight),
 								MaxCells:                 chatSpareCells,
 								LoadMoreAtStartThreshold: float32(chatLoadMoreScreens),
 								LoadMoreThreshold:        float32(chatLoadMoreScreens),
