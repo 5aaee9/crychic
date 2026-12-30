@@ -492,6 +492,9 @@ func translationTestErrorMessage(cx *core.Scope, err error) string {
 		case translation.ErrorCredentials:
 			return locales.TranslationCredentials(cx)
 		case translation.ErrorModelRequired:
+			if failure.Language != "" {
+				return locales.TranslationModelLanguage(cx, offlineLanguageLabel(string(failure.Language)))
+			}
 			return locales.TranslationModel(cx)
 		case translation.ErrorUnsupportedLanguage:
 			return locales.TranslationLanguageUnsupported(cx)

@@ -461,6 +461,9 @@ func (a *App) translationError(cx *core.Scope, err error) string {
 		case translation.ErrorCredentials:
 			return locales.TranslationCredentials(cx)
 		case translation.ErrorModelRequired:
+			if failure.Language != "" {
+				return locales.TranslationModelLanguage(cx, offlineLanguageLabel(string(failure.Language)))
+			}
 			return locales.TranslationModel(cx)
 		case translation.ErrorUnavailable, translation.ErrorServiceRequired:
 			return locales.TranslationUnavailable(cx)

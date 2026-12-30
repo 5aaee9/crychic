@@ -204,15 +204,39 @@ func TestOfflineProviderStrictErrorsNoFallback(t *testing.T) {
 		t.Fatalf("ambiguous Chinese invoked runtime")
 	}
 
-	// Missing model on detected source returns ErrorModelRequired without calling runtime.
+	// Missing model on detected source returns ErrorModelRequired with the missing language without calling runtime.
 	_, err = p.Translate(t.Context(), translation.Request{
 		Languages: translation.LanguagePair{Target: "en"},
 		Format:    translation.TextPlain,
 		Segments:  []translation.Segment{{Text: "我們明天早上可以在車站見面嗎？"}},
 	})
-	requireError(t, err, translation.ErrorModelRequired)
+	missingErr := requireError(t, err, translation.ErrorModelRequired)
+	if missingErr.Language != "zh-Hant" {
+		t.Fatalf("missingErr.Language = %q, want zh-Hant", missingErr.Language)
+	}
 	if rt.calls != 0 {
 		t.Fatalf("missing model invoked runtime")
+	}
+
+	// Non-prose slash command and English bot usage text do not fail with missing French model.
+	for _, msg := range []string{
+		"/issue",
+		"Usage:\n/issue A short title\n/issue A short title (newline) description\n/issue \"A title\" \"A description\"",
+	} {
+		res, err := p.Translate(t.Context(), translation.Request{
+			Languages: translation.LanguagePair{Target: "en"},
+			Format:    translation.TextPlain,
+			Segments:  []translation.Segment{{Text: msg}},
+		})
+		if err != nil {
+			t.Fatalf("Translate(%q) error = %v", msg, err)
+		}
+		if len(res.Segments) != 1 || res.Segments[0].Text != msg {
+			t.Fatalf("Translate(%q) = %+v, want echoed original", msg, res)
+		}
+	}
+	if rt.calls != 0 {
+		t.Fatalf("slash command / same-language English invoked runtime")
 	}
 
 	// Inference failure returns ErrorUnavailable cleanly.

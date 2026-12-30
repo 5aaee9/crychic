@@ -221,6 +221,11 @@ func DetectLanguage(text string, extraLangs ...string) (string, error) {
 	if !ok {
 		return "", ErrUndetectedLanguage
 	}
+	if info.Script == unicode.Latin && !info.IsReliable() && !hasNonASCIILatin(cleaned) {
+		if fallback, ok := detectInstalledLatin(cleaned, code, extraLangs); ok {
+			return fallback, nil
+		}
+	}
 	if info.Confidence < minDetectionConfidence {
 		if info.Script == unicode.Latin {
 			if lang, ok := detectShortLatin(cleaned); ok {
@@ -230,6 +235,56 @@ func DetectLanguage(text string, extraLangs ...string) (string, error) {
 		return "", ErrUndetectedLanguage
 	}
 	return code, nil
+}
+
+// HasNoProse reports whether text contains no translatable prose after
+// stripping URLs, Matrix identifiers, and slash-command tokens.
+func HasNoProse(text string) bool {
+	cleaned := stripNonProseTokens(text)
+	if cleaned == "" {
+		return true
+	}
+	return strings.IndexFunc(cleaned, unicode.IsLetter) < 0
+}
+
+func hasNonASCIILatin(s string) bool {
+	for _, r := range s {
+		if r > unicode.MaxASCII && unicode.Is(unicode.Latin, r) {
+			return true
+		}
+	}
+	return false
+}
+
+// detectInstalledLatin resolves unreliable pure-ASCII Latin detections (such as
+// short English commands/bot help text misclassified as French due to shared
+// loanwords) by restricting competition to built-in English plus any installed
+// Latin languages.
+func detectInstalledLatin(cleaned, detected string, extraLangs []string) (string, bool) {
+	if detected == PivotLanguage {
+		return PivotLanguage, true
+	}
+	wl := map[whatlanggo.Lang]bool{whatlanggo.Eng: true}
+	for _, code := range extraLangs {
+		norm, err := NormalizeLanguage(code)
+		if err != nil {
+			continue
+		}
+		if norm == detected {
+			return "", false
+		}
+		if lang, ok := mozillaToWhatlang[norm]; ok {
+			wl[lang] = true
+		}
+	}
+	if len(wl) == 1 {
+		return PivotLanguage, true
+	}
+	info := whatlanggo.DetectWithOptions(cleaned, whatlanggo.Options{Whitelist: wl})
+	if code, ok := whatlangToMozilla[info.Lang]; ok && info.Confidence >= minDetectionConfidence {
+		return code, true
+	}
+	return PivotLanguage, true
 }
 
 func buildDetectOptions(extraLangs []string) whatlanggo.Options {
@@ -294,8 +349,8 @@ func isKana(r rune) bool {
 		(r >= 0xFF66 && r <= 0xFF9F)
 }
 
-// stripNonProseTokens removes URLs and Matrix identifiers so embedded ASCII
-// slugs do not skew short-message language detection.
+// stripNonProseTokens removes URLs, Matrix identifiers, and slash commands so
+// embedded ASCII tokens do not skew short-message language detection.
 func stripNonProseTokens(text string) string {
 	fields := strings.Fields(text)
 	if len(fields) == 0 {
@@ -308,6 +363,9 @@ func stripNonProseTokens(text string) string {
 			continue
 		}
 		if (strings.HasPrefix(f, "@") || strings.HasPrefix(f, "#") || strings.HasPrefix(f, "!")) && strings.Contains(f, ":") {
+			continue
+		}
+		if strings.HasPrefix(f, "/") && len(f) > 1 && (f[1] >= 'a' && f[1] <= 'z' || f[1] >= 'A' && f[1] <= 'Z') {
 			continue
 		}
 		kept = append(kept, f)

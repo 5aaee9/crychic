@@ -82,8 +82,31 @@ func (p *offlineProvider) routeAvailability(src, tgt string) translation.Availab
 	case offline.RouteUnsupported:
 		return translation.Availability{Status: translation.UnsupportedLanguagePair}
 	default:
-		return translation.Availability{Status: translation.ModelRequired}
+		return translation.Availability{
+			Status:   translation.ModelRequired,
+			Language: translation.Language(missingOfflineLanguage(check, src, tgt)),
+		}
 	}
+}
+
+func missingOfflineLanguage(check offline.RouteCheck, src, tgt string) string {
+	for _, pairs := range [][]offline.PairKey{check.MissingPairs, check.DamagedPairs} {
+		for _, pair := range pairs {
+			if pair.Source != "" && pair.Source != offline.PivotLanguage {
+				return pair.Source
+			}
+			if pair.Target != "" && pair.Target != offline.PivotLanguage {
+				return pair.Target
+			}
+		}
+	}
+	if src != "" && src != offline.PivotLanguage {
+		return src
+	}
+	if tgt != "" && tgt != offline.PivotLanguage {
+		return tgt
+	}
+	return ""
 }
 
 func (p *offlineProvider) Translate(ctx context.Context, request translation.Request) (translation.Result, error) {
@@ -154,8 +177,19 @@ func (p *offlineProvider) Translate(ctx context.Context, request translation.Req
 				installed = append(installed, info.Language)
 			}
 		}
-		detected, detectErr := offline.DetectLanguage(strings.Join(nonEmpty, "\n"), installed...)
+		joined := strings.Join(nonEmpty, "\n")
+		detected, detectErr := offline.DetectLanguage(joined, installed...)
 		if detectErr != nil {
+			if errors.Is(detectErr, offline.ErrUndetectedLanguage) && offline.HasNoProse(joined) {
+				segments := make([]translation.TranslatedSegment, len(request.Segments))
+				for i, seg := range request.Segments {
+					segments[i] = translation.TranslatedSegment{Text: seg.Text}
+				}
+				return translation.Result{
+					Languages: request.Languages,
+					Segments:  segments,
+				}, nil
+			}
 			return translation.Result{}, &translation.Error{
 				Kind:       translation.ErrorUnsupportedLanguage,
 				ProviderID: p.id,

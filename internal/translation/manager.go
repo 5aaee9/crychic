@@ -342,7 +342,7 @@ func (availability Availability) ErrorFor(providerID string) error {
 	case UnsupportedLanguagePair:
 		kind = ErrorUnsupportedLanguage
 	}
-	return &Error{Kind: kind, ProviderID: providerID, Err: availability.Err}
+	return &Error{Kind: kind, ProviderID: providerID, Language: availability.Language, Err: availability.Err}
 }
 
 func cloneResult(result Result) Result {

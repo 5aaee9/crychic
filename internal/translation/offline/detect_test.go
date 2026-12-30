@@ -91,10 +91,29 @@ func TestDetectLanguageNonCJK(t *testing.T) {
 }
 
 func TestDetectLanguageEmptyAndNonProse(t *testing.T) {
-	for _, text := range []string{"", "   ", "12345 !!!", "https://example.org/foo", "@alice:example.org"} {
+	for _, text := range []string{"", "   ", "12345 !!!", "https://example.org/foo", "@alice:example.org", "/issue", "/join #room:example.org"} {
 		if got, err := DetectLanguage(text); !errors.Is(err, ErrUndetectedLanguage) {
 			t.Errorf("DetectLanguage(%q) = (%q, %v), want ErrUndetectedLanguage", text, got, err)
 		}
+		if !HasNoProse(text) {
+			t.Errorf("HasNoProse(%q) = false, want true", text)
+		}
+	}
+}
+
+func TestDetectLanguageSlashCommandAndBotHelpASCIIEnglish(t *testing.T) {
+	const botHelp = "Usage:\n/issue A short title\n/issue A short title (newline) description\n/issue \"A title\" \"A description\""
+	got, err := DetectLanguage(botHelp, "zh-Hans")
+	if err != nil {
+		t.Fatalf("DetectLanguage(botHelp) error: %v", err)
+	}
+	if got != "en" {
+		t.Fatalf("DetectLanguage(botHelp) = %q, want en", got)
+	}
+	// Genuine reliable French must still detect as French even when French is not installed.
+	fr, err := DetectLanguage("Bonjour, pouvons-nous nous retrouver demain matin à la gare ?", "zh-Hans")
+	if err != nil || fr != "fr" {
+		t.Fatalf("DetectLanguage(fr) = (%q, %v), want fr", fr, err)
 	}
 }
 

@@ -16,7 +16,9 @@ const (
 )
 
 // Availability reports the status and an optional underlying cause.
+// When Status is ModelRequired, Language optionally identifies the missing language model.
 type Availability struct {
-	Status AvailabilityStatus
-	Err    error
+	Status   AvailabilityStatus
+	Language Language
+	Err      error
 }

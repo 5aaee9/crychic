@@ -2726,6 +2726,7 @@ translationLoading: 翻訳中…
 translationFailed: 翻訳に失敗しました。
 translationCredentials: 翻訳サービスを設定してください。
 translationModel: 翻訳モデルをダウンロードしてください。
+translationModelLanguage: "{language} の翻訳モデルをダウンロードしてください。"
 translationUnavailable: 翻訳サービスは利用できません。
 translationLanguageUnsupported: この言語ペアは利用できません。
 translationEnable: メッセージ翻訳を有効にする

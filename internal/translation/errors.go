@@ -28,7 +28,9 @@ const (
 type Error struct {
 	Kind       ErrorKind
 	ProviderID string
-	Err        error
+	// Language optionally identifies the missing language model when Kind is ErrorModelRequired.
+	Language Language
+	Err      error
 	// RetryAfter is the minimum delay requested by the provider, when known.
 	RetryAfter time.Duration
 	// StatusCode records an HTTP failure when the provider uses HTTP.
