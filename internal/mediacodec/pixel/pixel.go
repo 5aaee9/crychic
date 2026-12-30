@@ -106,6 +106,89 @@ func (f BGRA) RGBA(w, h int) *image.RGBA {
 	return img
 }
 
+// Orient32 rotates a 4-byte-per-pixel image (BGRA or RGBA) clockwise by
+// rotation degrees (0, 90, 180 or 270) and, when mirrored is true, flips the
+// upright result horizontally. When rotation is 0 and mirrored is false it
+// returns the input slice and dimensions unchanged.
+func Orient32(pix []byte, w, h, stride, rotation int, mirrored bool) (out []byte, outW, outH, outStride int) {
+	rot := ((rotation % 360) + 360) % 360
+	switch {
+	case rot >= 45 && rot < 135:
+		rot = 90
+	case rot >= 135 && rot < 225:
+		rot = 180
+	case rot >= 225 && rot < 315:
+		rot = 270
+	default:
+		rot = 0
+	}
+	if rot == 0 && !mirrored {
+		return pix, w, h, stride
+	}
+	if w <= 0 || h <= 0 || stride < 4*w || len(pix) < (h-1)*stride+4*w {
+		return pix, w, h, stride
+	}
+	outW, outH = w, h
+	if rot == 90 || rot == 270 {
+		outW, outH = h, w
+	}
+	outStride = 4 * outW
+	out = make([]byte, outStride*outH)
+	switch {
+	case rot == 0 && mirrored:
+		for y := range h {
+			src := pix[y*stride : y*stride+4*w]
+			dst := out[y*outStride : y*outStride+4*w]
+			for x := range w {
+				binary.LittleEndian.PutUint32(dst[4*(w-1-x):], binary.LittleEndian.Uint32(src[4*x:]))
+			}
+		}
+	case rot == 90 && !mirrored:
+		for y := range h {
+			src := pix[y*stride : y*stride+4*w]
+			dx := h - 1 - y
+			for x := range w {
+				binary.LittleEndian.PutUint32(out[x*outStride+4*dx:], binary.LittleEndian.Uint32(src[4*x:]))
+			}
+		}
+	case rot == 90 && mirrored:
+		for y := range h {
+			src := pix[y*stride : y*stride+4*w]
+			for x := range w {
+				binary.LittleEndian.PutUint32(out[x*outStride+4*y:], binary.LittleEndian.Uint32(src[4*x:]))
+			}
+		}
+	case rot == 180 && !mirrored:
+		for y := range h {
+			src := pix[y*stride : y*stride+4*w]
+			dst := out[(h-1-y)*outStride : (h-1-y)*outStride+4*w]
+			for x := range w {
+				binary.LittleEndian.PutUint32(dst[4*(w-1-x):], binary.LittleEndian.Uint32(src[4*x:]))
+			}
+		}
+	case rot == 180 && mirrored:
+		for y := range h {
+			copy(out[(h-1-y)*outStride:], pix[y*stride:y*stride+4*w])
+		}
+	case rot == 270 && !mirrored:
+		for y := range h {
+			src := pix[y*stride : y*stride+4*w]
+			for x := range w {
+				binary.LittleEndian.PutUint32(out[(w-1-x)*outStride+4*y:], binary.LittleEndian.Uint32(src[4*x:]))
+			}
+		}
+	case rot == 270 && mirrored:
+		for y := range h {
+			src := pix[y*stride : y*stride+4*w]
+			dx := h - 1 - y
+			for x := range w {
+				binary.LittleEndian.PutUint32(out[(w-1-x)*outStride+4*dx:], binary.LittleEndian.Uint32(src[4*x:]))
+			}
+		}
+	}
+	return out, outW, outH, outStride
+}
+
 // RGBA converts f to an opaque RGBA picture of its own size.
 func (f I420) RGBA() *image.RGBA {
 	out := image.NewRGBA(image.Rect(0, 0, f.Width, f.Height))

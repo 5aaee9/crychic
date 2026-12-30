@@ -5,6 +5,7 @@ package rtc
 
 import (
 	"context"
+	"crychic/internal/mediacodec/pixel"
 	"crychic/internal/state"
 	"errors"
 	"github.com/livekit/protocol/livekit"
@@ -156,7 +157,8 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 	} else {
 		stop = camera.Frames(cx, options.CameraOptions(), func(f camera.Frame) {
 			if f.Format == camera.FormatBGRA {
-				v.offer(bgraFrame{f.Data, f.Width, f.Height, f.Stride})
+				data, w, h, stride := pixel.Orient32(f.Data, f.Width, f.Height, f.Stride, f.Rotation, f.Mirrored)
+				v.offer(bgraFrame{data, w, h, stride})
 			}
 		}, done)
 	}

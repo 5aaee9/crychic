@@ -111,3 +111,63 @@ func TestCaptureCancellation(t *testing.T) {
 	k.ctl.ToggleVideo(state.CallStreamCamera, VideoOptions{Device: "front", Height: 360, FPS: 30}, failed)
 	waitFor(t, "camera release", func() bool { app.Settle(); return !app.CameraStreaming() && !k.ctl.State().CameraPending })
 }
+
+func TestCameraFrameAppliesRotationAndMirror(t *testing.T) {
+	app, k := captureTestCall(t)
+	failed := func() { t.Error("unexpected camera error") }
+	k.ctl.ToggleVideo(state.CallStreamCamera, VideoOptions{Device: "front", Height: 360, FPS: 1}, failed)
+	app.Settle()
+
+	k.video.Lock()
+	cap := k.video.local[state.CallStreamCamera]
+	k.video.Unlock()
+	if cap == nil {
+		t.Fatal("camera capture not registered")
+	}
+
+	// 4x2 BGRA frame with a red pixel at (0, 1) and blue pixel at (0, 0).
+	// Rotating 90° clockwise puts (0, 1) at (0, 0) and (0, 0) at (1, 0),
+	// yielding a 2x4 frame. With Mirrored=true, horizontal flip swaps them back
+	// so (0, 0) is blue and (1, 0) is red.
+	const w, h = 4, 2
+	data := make([]byte, w*h*4)
+	// BGRA: blue = (255, 0, 0, 255), red = (0, 0, 255, 255)
+	data[0], data[3] = 255, 255
+	data[w*4+2], data[w*4+3] = 255, 255
+
+	app.EmitCameraFrame(camera.Frame{
+		Format:   camera.FormatBGRA,
+		Width:    w,
+		Height:   h,
+		Stride:   w * 4,
+		Data:     data,
+		Rotation: 90,
+	})
+	got := <-cap.frames
+	if got.w != h || got.h != w {
+		t.Fatalf("rotated frame size = %dx%d, want %dx%d", got.w, got.h, h, w)
+	}
+	if got.pixels[2] != 255 || got.pixels[4] != 255 {
+		t.Fatalf("rotated top row = %v, want red at (0,0) and blue at (1,0)", got.pixels[:8])
+	}
+
+	app.EmitCameraFrame(camera.Frame{
+		Format:   camera.FormatBGRA,
+		Width:    w,
+		Height:   h,
+		Stride:   w * 4,
+		Data:     data,
+		Rotation: 90,
+		Mirrored: true,
+	})
+	got = <-cap.frames
+	if got.w != h || got.h != w {
+		t.Fatalf("rotated+mirrored frame size = %dx%d, want %dx%d", got.w, got.h, h, w)
+	}
+	if got.pixels[0] != 255 || got.pixels[6] != 255 {
+		t.Fatalf("rotated+mirrored top row = %v, want blue at (0,0) and red at (1,0)", got.pixels[:8])
+	}
+
+	k.ctl.StopVideo(state.CallStreamCamera)
+	waitFor(t, "camera release", func() bool { app.Settle(); return !app.CameraStreaming() && !k.ctl.State().CameraPending })
+}

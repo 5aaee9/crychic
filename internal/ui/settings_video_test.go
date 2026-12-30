@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"image/color"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/camera"
@@ -38,6 +39,31 @@ func TestVideoSettingsPreview(t *testing.T) {
 	app.Settle()
 	app.Find("id:camera-preview")
 	app.Find("role:button Stop preview")
+
+	// A rotated+mirrored RGBA frame is oriented before being shown.
+	rgba := make([]byte, 4*2*4)
+	rgba[0], rgba[3] = 255, 255         // (0,0) red
+	rgba[4*4+2], rgba[4*4+3] = 255, 255 // (0,1) blue
+	app.EmitCameraFrame(camera.Frame{
+		Format:   camera.FormatRGBA,
+		Width:    4,
+		Height:   2,
+		Stride:   16,
+		Data:     rgba,
+		Rotation: 90,
+		Mirrored: true,
+	})
+	app.Settle()
+	pixels := app.Find("id:camera-preview").Image.Source.Pixels
+	if pixels == nil || pixels.Bounds().Dx() != 2 || pixels.Bounds().Dy() != 4 {
+		t.Fatalf("oriented preview bounds = %v, want 2x4", pixels)
+	}
+	if got := pixels.RGBAAt(0, 0); got != (color.RGBA{255, 0, 0, 255}) {
+		t.Fatalf("oriented preview (0,0) = %v, want red", got)
+	}
+	if got := pixels.RGBAAt(1, 0); got != (color.RGBA{0, 0, 255, 255}) {
+		t.Fatalf("oriented preview (1,0) = %v, want blue", got)
+	}
 	choose("calls.camera_fps", "60 FPS")
 	if opts, _ := app.CameraOptions(); opts.FPS != 60 || !app.CameraStreaming() {
 		t.Fatalf("updated preview: %+v", opts)

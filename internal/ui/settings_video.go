@@ -13,6 +13,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/mediacodec/pixel"
 	"crychic/internal/rtc"
 )
 
@@ -77,9 +78,10 @@ func (s *settingsState) cameraPreview(cx *core.Scope) core.Node {
 					if f.Format != camera.FormatRGBA || queued.Swap(true) {
 						return
 					}
+					data, w, h, stride := pixel.Orient32(f.Data, f.Width, f.Height, f.Stride, f.Rotation, f.Mirrored)
 					cx.Post(func() {
 						queued.Store(false)
-						frame.Set(&image.RGBA{Pix: f.Data, Stride: f.Stride, Rect: image.Rect(0, 0, f.Width, f.Height)})
+						frame.Set(&image.RGBA{Pix: data, Stride: stride, Rect: image.Rect(0, 0, w, h)})
 					})
 				}, func(err error) {
 					if err != nil {
