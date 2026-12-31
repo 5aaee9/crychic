@@ -13,6 +13,32 @@ import (
 	"crychic/internal/config"
 )
 
+func TestNativeSettingsLanguageMenu(t *testing.T) {
+	env := core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, Locale: "en-US"}
+	a, app := newMobileFullScreenTestApp(t, env, 1024, 740, nil)
+	a.openSettingsTab("general")
+	app.Settle()
+	const row = "id:settings-language-select"
+	app.Press(row)
+	if len(app.PopupMenu) < 3 || !app.PopupMenu[1].Separator || !menuItemAt(t, app.PopupMenu, "Follow system").Checked {
+		t.Fatal("expected selected system language followed by a separator")
+	}
+	app.ChoosePopup("简体中文")
+	app.Settle()
+	if app.Find(row).Props.Label != "语言" {
+		t.Fatal("language row did not update in place")
+	}
+	app.Press(row)
+	if !menuItemAt(t, app.PopupMenu, "简体中文").Checked || menuItemAt(t, app.PopupMenu, "跟随系统").Checked {
+		t.Fatal("native menu lost the new selection")
+	}
+	app.ClosePopup()
+	app.Settle()
+	if a.language.Get() != "zh-Hans" {
+		t.Fatal("closing the menu changed the language")
+	}
+}
+
 func TestSidebarSortMenu(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("checks headless platform menus")

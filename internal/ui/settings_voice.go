@@ -42,10 +42,10 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 	deviceRow := func(title func() string, testID string, devices func(*core.Scope) []deviceOption, current func() string, set func(string)) core.Node {
 		return core.Dynamic(func(cx *core.Scope) core.Node {
 			opts := devices(cx)
-			items := []core.Node{a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
+			items := []dropdownItem{radioChoice(func() string { return locales.CallSystemDefault(cx) },
 				func() bool { return current() == "" }, func() { set("") })}
 			for _, o := range opts {
-				items = append(items, a.adwContextMenuRadioItemFunc(nil, func() string { return o.Name },
+				items = append(items, radioChoice(func() string { return o.Name },
 					func() bool { return current() == o.ID }, func() { set(o.ID) }))
 			}
 			return a.adwComboRowFunc(cx, title, func() string { return deviceName(current(), opts) }, nil, testID, items...)

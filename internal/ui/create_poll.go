@@ -71,37 +71,30 @@ func (a *App) openCreatePoll(cs *composerState) {
 // videos from the library.
 func (a *App) attachMenu(cx *core.Scope, cs *composerState, button core.Node) core.Node {
 	label := func() string { return locales.ChatAttachTooltip(cx) }
-	return a.adwDropdownMenu(
-		core.Style{FlexShrink: core.NoShrink},
-		core.AlignStart,
-		label,
-		"composer-add",
-		button,
-		core.Show{
-			When: func() bool { return canTakeComposerPhoto(cx) },
-			Then: func(menuCx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.Camera, func() string { return locales.ComposerTakePhoto(menuCx) }, func() {
-					a.takePhotoAndUpload(cx, cs)
-				})
+	return a.dropdown(cx, dropdownMenu{
+		testID: "composer-add", label: label, trigger: button, style: core.Style{FlexShrink: core.NoShrink}, align: core.AlignStart,
+		items: []dropdownItem{
+			{
+				icon: lucide.Camera, label: func() string { return locales.ComposerTakePhoto(cx) },
+				visible:  func() bool { return canTakeComposerPhoto(cx) },
+				onSelect: func() { a.takePhotoAndUpload(cx, cs) },
+			},
+			{
+				icon: lucide.Image, label: func() string { return locales.ComposerPhotoLibrary(cx) },
+				visible:  func() bool { return isMobilePlatform(cx) },
+				onSelect: func() { a.pickMediaAndUpload(cx, cs) },
+			},
+			{
+				icon: lucide.Paperclip, label: func() string { return locales.UploadPickerButton(cx) },
+				onSelect: func() { a.pickAndUploadFiles(cx, cs) },
+			},
+			{
+				icon: lucide.ChartBar, label: func() string { return locales.PollCreate(cx) },
+				disabled: func() bool { return !a.canCreatePoll(cs) },
+				onSelect: func() { a.openCreatePoll(cs) },
 			},
 		},
-		core.Show{
-			When: func() bool { return isMobilePlatform(cx) },
-			Then: func(menuCx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.Image, func() string { return locales.ComposerPhotoLibrary(menuCx) }, func() {
-					a.pickMediaAndUpload(cx, cs)
-				})
-			},
-		},
-		a.adwContextMenuItemFunc(lucide.Paperclip, func() string { return locales.UploadPickerButton(cx) }, func() {
-			a.pickAndUploadFiles(cx, cs)
-		}),
-		a.adwContextMenuItemDisabledFunc(lucide.ChartBar, func() string { return locales.PollCreate(cx) }, func() bool {
-			return !a.canCreatePoll(cs)
-		}, func() {
-			a.openCreatePoll(cs)
-		}),
-	)
+	})
 }
 
 func (a *App) openCreatePollDialog(initial *createPollRequest) {

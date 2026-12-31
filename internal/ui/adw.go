@@ -720,9 +720,17 @@ func (a *App) adwComboRowFunc(
 	value func() string,
 	disabled func() bool,
 	testID string,
-	items ...core.Node,
+	items ...dropdownItem,
 ) core.Node {
-	trigger := core.View{
+	menu := a.dropdown(cx, dropdownMenu{
+		testID: testID, label: title, style: core.Style{Width: core.Pct(100)}, align: core.AlignEnd,
+		trigger: a.comboRowTrigger(title, value, disabled), disabled: disabled, items: items,
+	})
+	return a.settingsAnchor(cx, title, menu, true)
+}
+
+func (a *App) comboRowTrigger(title, value func() string, disabled func() bool) core.Node {
+	return core.View{
 		StyleFunc: func() core.Style {
 			st := core.Style{
 				Direction:      core.Row,
@@ -782,18 +790,10 @@ func (a *App) adwComboRowFunc(
 			},
 		},
 	}
-	menu := a.adwDropdownMenu(core.Style{Width: core.Pct(100)}, core.AlignEnd, title, testID, trigger, items...)
-	if disabled != nil {
-		open := core.NewSignal(cx, false)
-		menu.Open = func() bool { return !disabled() && open.Get() }
-		menu.OnOpenChange = func(v bool, _ base.Reason) {
-			if disabled() {
-				open.Set(false)
-				return
-			}
-			open.Set(v)
-		}
-	}
+}
+
+func (a *App) groupedComboRow(cx *core.Scope, title, value func() string, testID string, items ...core.Node) core.Node {
+	menu := a.adwDropdownMenu(core.Style{Width: core.Pct(100)}, core.AlignEnd, title, testID, a.comboRowTrigger(title, value, nil), items...)
 	return a.settingsAnchor(cx, title, menu, true)
 }
 

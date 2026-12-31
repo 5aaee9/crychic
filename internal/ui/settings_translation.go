@@ -137,12 +137,10 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 		{config.TranslationDisplayReplace, locales.TranslationModeReplace},
 		{config.TranslationDisplayBilingual, locales.TranslationModeBilingual},
 	}
-	modeItems := make([]core.Node, 0, len(modeChoices))
+	modeItems := make([]dropdownItem, 0, len(modeChoices))
 	for _, choice := range modeChoices {
 		c := choice
-		modeItems = append(modeItems, a.adwContextMenuRadioItemFunc(
-			nil,
-			func() string { return c.label(cx) },
+		modeItems = append(modeItems, radioChoice(func() string { return c.label(cx) },
 			func() bool { return a.translationDisplayMode() == c.mode },
 			func() { a.saveTranslationDisplayMode(c.mode) },
 		))
@@ -180,7 +178,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 										modeItems...,
 									),
 									hairline(),
-									a.adwSettingComboRow(optCx, "translation.target_language",
+									a.groupedSettingComboRow(optCx, "translation.target_language",
 										func() string { return locales.TranslationTarget(optCx) },
 										func() string {
 											if code := a.translationPrefs.Get().TargetLanguage; code != "" {
@@ -188,7 +186,6 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 											}
 											return locales.TranslationFollowLanguage(optCx)
 										},
-										nil,
 										"translation-target-language",
 										targetItems...,
 									),
@@ -231,16 +228,14 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 		)
 	}
 
-	providerItems := make([]core.Node, 0, 12)
+	providerItems := make([]dropdownItem, 0, 12)
 	for groupIdx, group := range availableTranslationProviderGroups() {
 		if groupIdx > 0 {
-			providerItems = append(providerItems, a.adwContextMenuSeparator())
+			providerItems = append(providerItems, dropdownItem{separator: true})
 		}
 		for _, id := range group {
 			providerID := id
-			providerItems = append(providerItems, a.adwContextMenuRadioItemFunc(
-				nil,
-				func() string { return a.translationProviderName(cx, providerID) },
+			providerItems = append(providerItems, radioChoice(func() string { return a.translationProviderName(cx, providerID) },
 				func() bool { return activeProvider.Get() == providerID },
 				func() { a.selectTranslationProvider(providerID) },
 			))
@@ -256,12 +251,10 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 					a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationService(cx) }, nil,
 						core.View{
 							Children: []core.Node{
-								a.adwDropdownMenu(
-									core.Style{Width: core.Pct(100)},
-									core.AlignEnd,
-									func() string { return locales.TranslationService(cx) },
-									"translation-default-provider",
-									core.View{
+								a.dropdown(cx, dropdownMenu{
+									style: core.Style{Width: core.Pct(100)}, align: core.AlignEnd,
+									label: func() string { return locales.TranslationService(cx) }, testID: "translation-default-provider",
+									trigger: core.View{
 										Style: core.Style{
 											Direction:      core.Row,
 											AlignItems:     core.AlignCenter,
@@ -292,8 +285,8 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 											}),
 										},
 									},
-									providerItems...,
-								),
+									items: providerItems,
+								}),
 								providerSlot(func(cx *core.Scope, prefs config.TranslationProviderPrefs) core.Node {
 									kind := prefs.Kind
 									if kind == "" {
@@ -1408,12 +1401,10 @@ func (s *settingsState) translationCacheGroup(cx *core.Scope) core.Node {
 		{defaultRetentionSeconds, locales.TranslationWeek},
 		{30 * 24 * 3600, locales.TranslationMonth},
 	}
-	retentionItems := make([]core.Node, 0, len(retentionChoices))
+	retentionItems := make([]dropdownItem, 0, len(retentionChoices))
 	for _, choice := range retentionChoices {
 		c := choice
-		retentionItems = append(retentionItems, a.adwContextMenuRadioItemFunc(
-			nil,
-			func() string { return c.label(cx) },
+		retentionItems = append(retentionItems, radioChoice(func() string { return c.label(cx) },
 			func() bool {
 				value := a.translationPrefs.Get().CacheRetentionSeconds
 				if value == 0 {

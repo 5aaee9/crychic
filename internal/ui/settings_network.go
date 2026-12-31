@@ -566,12 +566,10 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 	if !systemProxyDetectable {
 		modeChoices = modeChoices[1:]
 	}
-	modeItems := make([]core.Node, 0, len(modeChoices))
+	modeItems := make([]dropdownItem, 0, len(modeChoices))
 	for _, choice := range modeChoices {
 		c := choice
-		modeItems = append(modeItems, a.adwContextMenuRadioItemFunc(
-			nil,
-			func() string { return proxyModeLabel(cx, c) },
+		modeItems = append(modeItems, radioChoice(func() string { return proxyModeLabel(cx, c) },
 			func() bool { return shownMode() == c },
 			func() { selectMode(c) },
 		))
@@ -582,12 +580,10 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 		config.ProxySchemeHTTPS,
 		config.ProxySchemeSOCKS5,
 	}
-	schemeItems := make([]core.Node, 0, len(schemeChoices))
+	schemeItems := make([]dropdownItem, 0, len(schemeChoices))
 	for _, choice := range schemeChoices {
 		c := choice
-		schemeItems = append(schemeItems, a.adwContextMenuRadioItemFunc(
-			nil,
-			func() string { return proxySchemeLabel(c) },
+		schemeItems = append(schemeItems, radioChoice(func() string { return proxySchemeLabel(c) },
 			func() bool { return scheme.Get() == c },
 			func() { scheme.Set(c) },
 		))

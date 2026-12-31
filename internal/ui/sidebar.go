@@ -488,19 +488,14 @@ func (a *App) sidebarCell(cx *core.Scope, kind sidebarRowKind, row func() sideba
 
 // sidebarViewMenu holds the room sort order options.
 func (a *App) sidebarViewMenu(cx *core.Scope) core.Node {
-	option := func(sort config.RoomSort, label func(*core.Scope) string) sidebarMenuItem {
-		return sidebarMenuItem{
-			label:    label,
-			checked:  func() bool { return a.roomSort.Get() == sort },
-			onSelect: func() { a.setRoomSort(sort) },
-		}
+	option := func(sort config.RoomSort, label func(*core.Scope) string) dropdownItem {
+		return radioChoice(func() string { return label(cx) }, func() bool { return a.roomSort.Get() == sort }, func() { a.setRoomSort(sort) })
 	}
-	return a.sidebarDropdown(cx, sidebarMenu{
-		testID:     "sidebar-view",
-		icon:       lucide.ListFilter,
-		label:      locales.SidebarSort,
+	label := func() string { return locales.SidebarSort(cx) }
+	return a.dropdown(cx, dropdownMenu{
+		testID: "sidebar-view", label: label, trigger: a.sidebarMenuTrigger(lucide.ListFilter, label), align: core.AlignEnd,
 		adwHeading: true,
-		items: []sidebarMenuItem{
+		items: []dropdownItem{
 			option(config.RoomSortActivity, locales.SidebarSortActivity),
 			option(config.RoomSortUnreadFirst, locales.SidebarSortUnreadFirst),
 			option(config.RoomSortName, locales.SidebarSortName),

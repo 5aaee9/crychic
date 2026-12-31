@@ -149,15 +149,14 @@ func (a *App) sidebarAddMenu(cx *core.Scope) core.Node {
 			a.openCreateRoom(createRoomTarget{Space: space, Parent: a.selectedSpace.GetUntracked()})
 		}
 	}
-	return a.sidebarDropdown(cx, sidebarMenu{
-		testID: "sidebar-add",
-		icon:   lucide.Plus,
-		label:  locales.SidebarAddToSpace,
-		items: []sidebarMenuItem{
-			{icon: lucide.MessageSquarePlus, label: locales.CreateRoomTitle, onSelect: create(false)},
-			{icon: lucide.FolderPlus, label: locales.CreateSubspaceTitle, onSelect: create(true)},
+	label := func() string { return locales.SidebarAddToSpace(cx) }
+	return a.dropdown(cx, dropdownMenu{
+		testID: "sidebar-add", label: label, trigger: a.sidebarMenuTrigger(lucide.Plus, label), align: core.AlignEnd,
+		items: []dropdownItem{
+			{icon: lucide.MessageSquarePlus, label: func() string { return locales.CreateRoomTitle(cx) }, onSelect: create(false)},
+			{icon: lucide.FolderPlus, label: func() string { return locales.CreateSubspaceTitle(cx) }, onSelect: create(true)},
 			{separator: true},
-			{icon: lucide.ListPlus, label: locales.SpaceAddRoomsTitle, onSelect: func() {
+			{icon: lucide.ListPlus, label: func() string { return locales.SpaceAddRoomsTitle(cx) }, onSelect: func() {
 				a.openSpaceLinkDialog(spaceLinkTarget{Space: a.selectedSpace.GetUntracked()})
 			}},
 		},
