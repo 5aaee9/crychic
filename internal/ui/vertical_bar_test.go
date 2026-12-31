@@ -518,22 +518,24 @@ func TestVerticalBarBackButtonFollowsTheSystem(t *testing.T) {
 func TestArrowsStayWithoutAPlaceInTheVerticalBar(t *testing.T) {
 	resetUIScale(t)
 	a, app := newMobileFullScreenTestApp(t, duoEnv(core.VerticalBarTrailing), duoFolded.Width, duoFolded.Height, seedBarTest)
-	var firstOrigin core.Point
+	var firstArrow core.Bounds
 	want := func(name, arrow string) {
 		t.Helper()
 		settleMobileFullScreenDialog(t, app)
 		if app.Exists(barBack) {
 			t.Errorf("%s has a button in the strip", name)
 		}
-		got := app.Find(arrow).WindowFrame().Origin
-		inset := uiPt(headerBackInset)
-		if !near(got.X, inset) || got.Y < inset-1 || got.Y > inset+1 {
-			t.Errorf("%s has its arrow at %v, want near (%v, %v)", name, got, inset, inset)
+		// The chat has a larger touch target. Compare the icons themselves.
+		got := app.Find(arrow).Children[0].WindowFrame()
+		center := uiPt(headerBarHeight) / 2
+		want := core.Bounds{Origin: core.Point{X: center - got.Size.Width/2, Y: center - got.Size.Height/2}, Size: got.Size}
+		if !nearBounds(got, want, 1) {
+			t.Errorf("%s has its arrow at %v, want near %v", name, got, want)
 		}
-		if firstOrigin == (core.Point{}) {
-			firstOrigin = got
-		} else if got != firstOrigin {
-			t.Errorf("%s has its arrow at %v, want same as %v", name, got, firstOrigin)
+		if firstArrow == (core.Bounds{}) {
+			firstArrow = got
+		} else if !nearBounds(got, firstArrow, 1) {
+			t.Errorf("%s has its arrow at %v, want aligned with %v", name, got, firstArrow)
 		}
 	}
 	a.selectRoom(barTestRoom)

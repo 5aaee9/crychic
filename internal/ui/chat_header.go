@@ -41,7 +41,6 @@ var defaultHeaderActions = []headerAction{headerSearch, headerCall, headerTransl
 // Room header geometry shared by its styles and the fold computation.
 const (
 	headerPadStart            core.Points = 16
-	headerBackPadStart        core.Points = headerBackInset
 	headerPadEnd              core.Points = 12
 	headerSinglePanePadEnd    core.Points = 8
 	headerGap                 core.Points = 12
@@ -59,7 +58,8 @@ const (
 	headerTitleShare                      = 0.48
 	headerActionPitch                     = headerButtonSize + headerActionGap
 	headerBaseChrome                      = headerPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap
-	headerSinglePaneChrome                = headerBackPadStart + headerSinglePanePadEnd + headerSinglePaneGap + 2*headerSinglePaneTitlePadX + headerAvatarSize + headerTitleGap + headerActionPitch
+	headerSinglePaneBase                  = headerSinglePanePadEnd + headerSinglePaneGap + 2*headerSinglePaneTitlePadX + headerAvatarSize + headerTitleGap
+	headerSinglePaneChrome                = headerBackInset + headerActionPitch + headerSinglePaneBase
 )
 
 // normalizeHeaderActions keeps the known actions of saved in their order and
@@ -101,6 +101,16 @@ func moveHeaderActionBefore(order []headerAction, act, to headerAction) []header
 // Larger touch targets consume the space between buttons first.
 func headerButtonGap(cx *core.Scope) core.Points {
 	return max(0, uiPt(headerActionPitch)-touchTargetSize(cx, headerButtonSize))
+}
+
+// Grow the touch target into the leading inset so the arrow stays aligned
+// with the back arrows on other pages.
+func (a *App) singlePaneHeaderStart(cx *core.Scope) (padding, backSlot core.Points) {
+	if a.verticalBar.holdsBack() {
+		return uiPt(headerBackInset), 0
+	}
+	size := touchTargetSize(cx, headerButtonSize)
+	return max(0, (uiPt(headerBarHeight)-size)/2), size + headerButtonGap(cx)
 }
 
 // headerActionsThatFit returns how many of n actions stay in a header barW
@@ -214,7 +224,8 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room, enter
 func (a *App) chatHeaderStyle() core.Style {
 	padLeft, padRight, gap := uiPt(headerPadStart), uiPt(headerPadEnd), uiPt(headerGap)
 	if a.isSinglePane() {
-		padLeft, padRight, gap = uiPt(headerBackPadStart), uiPt(headerSinglePanePadEnd), uiPt(headerSinglePaneGap)
+		padLeft, _ = a.singlePaneHeaderStart(a.rootCx)
+		padRight, gap = uiPt(headerSinglePanePadEnd), uiPt(headerSinglePaneGap)
 	}
 	style := core.Style{
 		MinHeight:   core.Pt(uiPt(headerBarHeight)),
@@ -466,10 +477,8 @@ func (a *App) chatHeaderActions(cx *core.Scope, barWidth func() core.Points) cor
 	t.shown = core.NewMemo(cx, func() int {
 		chrome := uiPt(headerBaseChrome)
 		if a.isSinglePane() {
-			chrome = uiPt(headerSinglePaneChrome - headerActionPitch)
-			if !a.verticalBar.holdsBack() {
-				chrome += touchTargetSize(cx, headerButtonSize) + headerButtonGap(cx)
-			}
+			padding, backSlot := a.singlePaneHeaderStart(cx)
+			chrome = padding + backSlot + uiPt(headerSinglePaneBase)
 		}
 		return headerActionsThatFit(cx, len(t.available.Get()), barWidth(), chrome)
 	})
