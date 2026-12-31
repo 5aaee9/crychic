@@ -39,7 +39,7 @@ func TestCallStageOverlayPosition(t *testing.T) {
 	}
 }
 
-func TestCallStageOverlayTouchWake(t *testing.T) {
+func TestCallStageOverlayTouchToggle(t *testing.T) {
 	a, app := newScreenStage(t)
 	const bar = "id:call-stage-controls"
 	const tile = "id:call-tile-stream:share"
@@ -66,8 +66,12 @@ func TestCallStageOverlayTouchWake(t *testing.T) {
 		t.Fatal("hiding and revealing controls remounted or resized the stream")
 	}
 	app.Touch(tile, at).Lift()
-	if a.callPinnedTile.GetUntracked() != "stream:share" {
-		t.Fatal("visible controls prevented pinning")
+	app.Advance(motionNormal)
+	if app.Exists(bar) || a.callPinnedTile.GetUntracked() != "" || a.callStage.GetUntracked() != callStageDocked {
+		t.Fatal("second tap should only hide controls")
+	}
+	if got := app.Find("id:call-stream-surface-share"); got != surface || got.WindowFrame() != before {
+		t.Fatal("tapping the docked spotlight remounted or resized the stream")
 	}
 }
 
@@ -98,14 +102,49 @@ func TestCallStageOverlayMousePress(t *testing.T) {
 	app.Settle()
 	const tile = "id:call-tile-stream:share"
 	app.Press(tile)
-	if a.callPinnedTile.GetUntracked() != "stream:share" {
-		t.Fatal("mouse click should pin even while the controls are hidden")
+	app.Advance(motionNormal)
+	app.Find("id:call-stage-controls")
+	if a.callPinnedTile.GetUntracked() != "" {
+		t.Fatal("clicking the spotlight pinned it")
 	}
 	app.Advance(time.Second)
 	app.DoublePress(tile)
 	if a.callStage.GetUntracked() != callStageExpanded {
 		t.Fatal("double click did not expand the stage")
 	}
+	app.Advance(time.Second)
+	app.Press(tile)
+	app.Advance(motionNormal)
+	if app.Exists("id:call-stage-controls") || a.callStage.GetUntracked() != callStageExpanded || a.callPinnedTile.GetUntracked() != "" {
+		t.Fatal("clicking the expanded spotlight should only hide controls")
+	}
+}
+
+func TestCallStageGridTouchAndPin(t *testing.T) {
+	a, app := newScreenStage(t)
+	app.SetEnvironment(core.Environment{Locale: "en-US", OS: core.OSAndroid, Idiom: core.IdiomPhone, Pointer: core.PointerCoarse})
+	app.Post(func() { a.callLayout.Set(callLayoutGrid) })
+	app.Settle()
+	const tile = "id:call-stage-grid >> id:call-tile-stream:share"
+	const bar = "id:call-stage-controls"
+	surface := app.Find("id:call-stream-surface-share")
+	before := surface.WindowFrame()
+	for _, visible := range []bool{false, true} {
+		app.Touch(tile, core.Point{X: 40, Y: 32}).Lift()
+		app.Advance(time.Second)
+		if app.Exists(bar) != visible || a.callPinnedTile.GetUntracked() != "" || !app.Exists(tile) {
+			t.Fatalf("tap should leave the grid intact with controls visible = %v", visible)
+		}
+		if got := app.Find("id:call-stream-surface-share"); got != surface || got.WindowFrame() != before {
+			t.Fatal("tapping the grid remounted or resized the stream")
+		}
+	}
+	app.Press(tile + " >> label:Pin")
+	app.Settle()
+	app.Find("id:call-stage-spotlight >> id:call-tile-stream:share")
+	app.Press("id:call-stage-spotlight >> label:Unpin")
+	app.Settle()
+	app.Find(tile)
 }
 
 func TestCallStageOverlayFollowsLiveStreams(t *testing.T) {

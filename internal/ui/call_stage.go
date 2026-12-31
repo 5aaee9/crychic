@@ -565,7 +565,7 @@ func (a *App) callAudioParticipantView(cx *core.Scope, item func() callTile, den
 
 // callMediaTileView renders a borderless rounded surface for video, screen share,
 // spotlight, or filmstrip tiles.
-func (a *App) callMediaTileView(cx *core.Scope, overlay *callStageOverlay, item func() callTile, style func() core.Style, compact bool) core.Node {
+func (a *App) callMediaTileView(cx *core.Scope, overlay *callStageOverlay, item func() callTile, style func() core.Style, filmstrip bool) core.Node {
 	hovered := core.NewSignal(cx, false)
 	level := speakingRing(cx, func() bool {
 		t := item()
@@ -585,12 +585,16 @@ func (a *App) callMediaTileView(cx *core.Scope, overlay *callStageOverlay, item 
 
 	avatarSize := uiPt(core.Points(54))
 	avatarFont := uiPt(core.Points(20))
-	if compact {
+	if filmstrip {
 		avatarSize = uiPt(34)
 		avatarFont = uiPt(13)
 	}
 
 	user := func() id.UserID { return item().UserID }
+	togglePin := func() {
+		overlay.show()
+		a.togglePinCallTile(item().ID)
+	}
 	t0 := core.Untracked(cx, item)
 	return a.callPeerAudioMenu(cx, user, t0.Own || t0.Kind == callTileScreen, style, core.View{
 		TestID:    "call-tile-" + t0.ID,
@@ -602,14 +606,15 @@ func (a *App) callMediaTileView(cx *core.Scope, overlay *callStageOverlay, item 
 			hovered.Set(false)
 		},
 		OnPress: func(e core.PressEvent) {
-			if overlay.wakeOnly(cx, e) {
-				return
-			}
-			if e.Clicks == 2 {
+			switch {
+			case e.Clicks == 2:
+				overlay.show()
 				a.toggleExpandCallStage()
-				return
+			case filmstrip || !overlay.floating():
+				togglePin()
+			default:
+				overlay.toggle()
 			}
-			a.togglePinCallTile(item().ID)
 		},
 		StyleFunc: func() core.Style {
 			p := a.roles()
@@ -719,7 +724,9 @@ func (a *App) callMediaTileView(cx *core.Scope, overlay *callStageOverlay, item 
 						},
 					},
 					core.Show{
-						When: func() bool { return hovered.Get() || isPinned() },
+						When: func() bool {
+							return hovered.Get() || isPinned() || (!filmstrip && touchInput(cx) && overlay.visible.Get())
+						},
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								LabelFunc: func() string {
@@ -734,11 +741,7 @@ func (a *App) callMediaTileView(cx *core.Scope, overlay *callStageOverlay, item 
 									}
 									return locales.CallPin(cx)
 								}),
-								OnPress: func(e core.PressEvent) {
-									if !overlay.wakeOnly(cx, e) {
-										a.togglePinCallTile(item().ID)
-									}
-								},
+								OnPress: func(core.PressEvent) { togglePin() },
 								StyleFunc: func() core.Style {
 									p := a.roles()
 									bg := p.Popover

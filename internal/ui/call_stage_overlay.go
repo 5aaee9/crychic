@@ -38,11 +38,16 @@ func (o *callStageOverlay) show() {
 	o.timer.After(videoControlsHideDelay, func() { o.visible.Set(false) })
 }
 
-// Decide on the completed press so a drag still belongs to the scroll view.
-func (o *callStageOverlay) wakeOnly(cx *core.Scope, e core.PressEvent) bool {
-	hidden := !o.visible.GetUntracked()
-	o.show()
-	return hidden && (e.Pointer == core.PointerTouch || e.Pointer == 0 && !e.Keyboard && touchInput(cx))
+func (o *callStageOverlay) toggle() {
+	if o.held.Get() {
+		return
+	}
+	if !o.visible.GetUntracked() {
+		o.show()
+		return
+	}
+	o.timer.Cancel()
+	o.visible.Set(false)
 }
 
 func (a *App) callStageControls(cx *core.Scope, o *callStageOverlay, showFilmstrip func() bool) core.Node {
