@@ -135,9 +135,16 @@ func TestNativeCallDevicesPendingRefresh(t *testing.T) {
 		t.Fatal("camera refresh followed navigation")
 	}
 	app.Press("id:devices")
+	app.Key("escape")
+	app.Post(func() { results[3](nil, nil) })
+	app.Advance(callCameraMenuWait)
+	if open || len(app.PopupMenu) != 0 {
+		t.Fatal("escape should cancel both the camera refresh and its timeout")
+	}
+	app.Press("id:devices")
 	app.Post(func() { mounted.Set(false) })
 	app.Settle()
-	app.Post(func() { results[3](nil, nil) })
+	app.Post(func() { results[4](nil, nil) })
 	app.Advance(callCameraMenuWait)
 	if len(app.PopupMenu) != 0 {
 		t.Fatal("camera refresh outlived its trigger")

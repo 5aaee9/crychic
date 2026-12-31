@@ -314,7 +314,7 @@ const callCameraMenuWait = 500 * time.Millisecond
 func (a *App) nativeCallDevicesButton(cx *core.Scope, testID string, onOpenChange func(bool), listCameras func(*core.Scope, func([]camera.Device, error))) core.View {
 	ref := &core.Ref{}
 	pending := core.NewSignal(cx, false)
-	var stop func() bool
+	timeout := newScopeTimer(cx)
 	var generation int
 	setOpen := func(open bool) {
 		if onOpenChange != nil && !cx.Disposed() {
@@ -322,7 +322,8 @@ func (a *App) nativeCallDevicesButton(cx *core.Scope, testID string, onOpenChang
 		}
 	}
 	cancel := func() {
-		if stop != nil && stop() {
+		if timeout.Active() {
+			timeout.Cancel()
 			pending.Set(false)
 			setOpen(false)
 		}
@@ -355,13 +356,12 @@ func (a *App) nativeCallDevicesButton(cx *core.Scope, testID string, onOpenChang
 			return
 		}
 		pending.Set(true)
-		timeout := cx.AfterFunc(callCameraMenuWait, func() { show(nil) })
-		stop = timeout
+		timeout.After(callCameraMenuWait, func() { show(nil) })
 		listCameras(cx, func(devices []camera.Device, err error) {
-			// Only the still-pending request can stop its timer.
-			if !timeout() {
+			if request != generation || !timeout.Active() {
 				return
 			}
+			timeout.Cancel()
 			if err != nil {
 				devices = nil
 			}
