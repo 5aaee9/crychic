@@ -27,7 +27,7 @@ func TestLayoutModeMatchesHeaderThresholdAcrossScales(t *testing.T) {
 		if got := layoutModeForWidth(below); got != layoutMobile {
 			t.Errorf("scale %d%%: width %v = %v, want mobile", scale, below, got)
 		}
-		if shown := headerShownActions(n, below, chrome); shown > 1 {
+		if shown := headerActionsThatFit(nil, n, below, chrome); shown > 1 {
 			t.Errorf("scale %d%%: headerShownActions at %v (mobile) = %d, want <= 1", scale, below, shown)
 		}
 
@@ -35,7 +35,7 @@ func TestLayoutModeMatchesHeaderThresholdAcrossScales(t *testing.T) {
 		if got := layoutModeForWidth(at); got != layoutNarrow {
 			t.Errorf("scale %d%%: width %v = %v, want narrow", scale, at, got)
 		}
-		if shown := headerShownActions(n, at, chrome); shown < 2 {
+		if shown := headerActionsThatFit(nil, n, at, chrome); shown < 2 {
 			t.Errorf("scale %d%%: headerShownActions at %v (narrow) = %d, want >= 2", scale, at, shown)
 		}
 

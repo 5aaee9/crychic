@@ -18,6 +18,11 @@ import (
 
 func newHeaderTestApp(t *testing.T, width core.Points) (*App, *nsgotest.App) {
 	t.Helper()
+	return newHeaderTestAppIn(t, width, core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop})
+}
+
+func newHeaderTestAppIn(t *testing.T, width core.Points, env core.Environment) (*App, *nsgotest.App) {
+	t.Helper()
 	rid := id.RoomID("!header:example.org")
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
@@ -30,7 +35,12 @@ func newHeaderTestApp(t *testing.T, width core.Points) (*App, *nsgotest.App) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.rtcSupportFn = func() calls.RTCSupport { return calls.RTCSupport{API: calls.RTCStable} }
 	a.SetInitialRoom(rid)
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(width, 600), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(width, 600), nsgotest.Environment(env))
+	app.Post(func() {
+		if a.isSinglePane() {
+			a.activePane.Set(paneChat)
+		}
+	})
 	app.Settle()
 	return a, app
 }
@@ -56,7 +66,9 @@ func headerDrag(app *nsgotest.App, from string, via ...string) {
 }
 
 func TestHeaderDragAcrossOverflow(t *testing.T) {
-	a, app := newHeaderTestApp(t, 740)
+	// Use a single pane so the available width is independent of sidebar preferences.
+	a, app := newHeaderTestApp(t, 420)
+	checkHeaderTargets(t, app, 32, "id:chat-jump-date", "label:Search this room", "id:chat-header-more")
 	order := func(want ...headerAction) {
 		t.Helper()
 		var got []headerAction
@@ -65,11 +77,6 @@ func TestHeaderDragAcrossOverflow(t *testing.T) {
 		if got = withoutThreads(got); !slices.Equal(got, want) {
 			t.Fatalf("order %v, want %v", got, want)
 		}
-	}
-	// Threads are unsupported here: the bar holds jump-to-date and search,
-	// the menu members and attachments.
-	if !app.Exists("chat-header-more") || app.Exists("label:Members") {
-		t.Fatal("expected members and attachments folded")
 	}
 
 	headerDrag(app, "label:Search this room", "label:Jump to date")
@@ -102,7 +109,9 @@ func withoutThreads(order []headerAction) []headerAction {
 }
 
 func TestHeaderDragPreviewIsButtonSized(t *testing.T) {
-	_, app := newHeaderTestApp(t, 740)
+	_, app := newHeaderTestAppIn(t, 500, core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop, Pointer: core.PointerCoarse})
+	checkHeaderTargets(t, app, 44, "id:chat-jump-date", "label:Search this room", "id:chat-header-more")
+	button := app.Find("label:Search this room").WindowFrame().Size
 	for _, from := range []string{"label:Search this room", "label:Members"} {
 		if from == "label:Members" {
 			app.Press("chat-header-more")
@@ -111,7 +120,7 @@ func TestHeaderDragPreviewIsButtonSized(t *testing.T) {
 		f.Move(core.Point{X: 30, Y: 40})
 		f.Move(core.Point{X: 40, Y: 80})
 		app.Settle()
-		if got := app.Find("chat-header-drag-preview").WindowFrame().Size; got.Width != headerButtonSize || got.Height != headerButtonSize {
+		if got := app.Find("chat-header-drag-preview").WindowFrame().Size; got != button {
 			t.Errorf("%s: preview size %v", from, got)
 		}
 		f.Lift()
