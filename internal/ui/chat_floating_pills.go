@@ -211,6 +211,32 @@ func (a *App) chatPillAvatarStack(senders func() []newMsgSender, maxAvatars int)
 	}
 }
 
+func (a *App) chatJumpPillStyle(cx *core.Scope, animated *core.AnimatedStyle, accent bool) core.Style {
+	p := a.roles()
+	st := core.Style{
+		Height:         core.Pt(uiPt(36)),
+		Padding:        edgesXY(uiPt(13), 0),
+		CornerRadius:   uiPt(999),
+		Direction:      core.Row,
+		AlignItems:     core.AlignCenter,
+		JustifyContent: core.JustifyCenter,
+		Cursor:         core.CursorPointer,
+		Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
+		Animated:       animated,
+	}
+	if accent {
+		st.Background = p.Accent
+		st.Hover = &core.Style{Background: p.AccentHover}
+		st.Active = &core.Style{Background: p.AccentPressed}
+		return st
+	}
+	st.Background = p.Popover
+	st.BorderWidth, st.BorderColor = 1, p.Border
+	st.Hover = &core.Style{Background: p.Fill}
+	st.Active = &core.Style{Background: p.FillStrong}
+	return a.floatingNavigationStyle(cx, st)
+}
+
 func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, unread func() unreadPresentation, newMessagesNotify func() bool) core.Node {
 	unreadMentions := func() []state.UnreadMention { return unread().mentions }
 	showUnreadMode := func() bool { return unread().count > 0 && !a.chatView.HasJumpedToUnread() }
@@ -256,23 +282,11 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, unread 
 					OnPress: func(core.PressEvent) {
 						a.chatView.JumpBack()
 					},
-					Style: core.Style{
-						Height:         core.Pt(uiPt(36)),
-						Padding:        edgesXY(uiPt(13), 0),
-						CornerRadius:   uiPt(999),
-						Background:     theme.ColorPopover,
-						BorderWidth:    1,
-						BorderColor:    theme.ColorBorder,
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Gap:            uiPt(7),
-						Cursor:         core.CursorPointer,
-						Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: theme.ColorShadow}},
-						Hover:          &core.Style{Background: theme.ColorFill},
-						Active:         &core.Style{Background: theme.ColorFillStrong},
-						Transition:     motionTransitionBg(),
-						Animated:       animated,
+					StyleFunc: func() core.Style {
+						st := a.chatJumpPillStyle(backCx, animated, false)
+						st.Gap = uiPt(7)
+						st.Transition = motionTransitionBg()
+						return st
 					},
 					Children: []core.Node{
 						core.Icon{
@@ -424,38 +438,10 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, unread 
 						}
 					},
 					StyleFunc: func() core.Style {
-						p := a.roles()
-						s := snap()
-						bg := p.Popover
-						bw := core.Points(1)
-						bc := p.Border
-						hover := &core.Style{Background: p.Fill}
-						active := &core.Style{Background: p.FillStrong}
-						if s.accent {
-							bg = p.Accent
-							bw = 0
-							bc = core.Transparent
-							hover = &core.Style{Background: p.AccentHover}
-							active = &core.Style{Background: p.AccentPressed}
-						}
-						return core.Style{
-							Height:         core.Pt(uiPt(36)),
-							Padding:        edgesXY(uiPt(13), 0),
-							CornerRadius:   uiPt(999),
-							Background:     bg,
-							BorderWidth:    bw,
-							BorderColor:    bc,
-							Direction:      core.Row,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-							Gap:            uiPt(8),
-							Cursor:         core.CursorPointer,
-							Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
-							Hover:          hover,
-							Active:         active,
-							Transition:     motionTransitionFloatingPill(),
-							Animated:       animated,
-						}
+						st := a.chatJumpPillStyle(bottomCx, animated, snap().accent)
+						st.Gap = uiPt(8)
+						st.Transition = motionTransitionFloatingPill()
+						return st
 					},
 					Children: []core.Node{
 						core.Icon{

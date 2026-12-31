@@ -786,6 +786,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 							Height:         core.Pt(uiPt(36)),
 							CornerRadius:   uiPt(999),
 							Background:     core.RGBA(0x000000, 0.38),
+							Color:          core.RGB(0xffffff),
 							Cursor:         core.CursorPointer,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
@@ -800,9 +801,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 						if hidden() {
 							style.Opacity = core.Alpha(0)
 						}
+						if fullscreen.Get() || a.isMobileLayout() {
+							return a.floatingNavigationStyle(cx, style)
+						}
 						return style
 					},
-					Children: []core.Node{core.Icon{SVG: icon(), Style: core.Style{FontSize: uiPt(18), Color: core.RGB(0xffffff)}}},
+					Children: []core.Node{core.Icon{SVG: icon(), Style: core.Style{FontSize: uiPt(18)}}},
 				}
 			},
 		}
