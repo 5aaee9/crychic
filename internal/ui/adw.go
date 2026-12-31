@@ -422,6 +422,7 @@ func (a *App) adwFloatingIconButton(cx *core.Scope, symbol string, icon func() *
 				Cursor:         core.CursorPointer,
 				Background:     p.Fill,
 				Color:          p.Text,
+				FocusVisible:   nsui.FocusRing(-2),
 				Hover:          &core.Style{Background: p.Hover},
 				Active:         active,
 				Pressed:        active,
@@ -687,13 +688,20 @@ func (a *App) adwMenuPopupStyle() core.Style {
 	}
 }
 
-// adwDropdownMenu renders a Libadwaita-styled press-triggered popover menu.
-func (a *App) adwDropdownMenu(style core.Style, align core.Align, labelFunc func() string, testID string, trigger core.Node, items ...core.Node) base.Menu {
+func menuTriggerStyle(style core.Style) core.Style {
 	if style.Cursor == core.CursorAuto {
 		style.Cursor = core.CursorPointer
 	}
+	if style.FocusVisible == nil {
+		style.FocusVisible = nsui.FocusRing(-2)
+	}
+	return style
+}
+
+// adwDropdownMenu renders a Libadwaita-styled press-triggered popover menu.
+func (a *App) adwDropdownMenu(style core.Style, align core.Align, labelFunc func() string, testID string, trigger core.Node, items ...core.Node) base.Menu {
 	return base.Menu{
-		Style:          style,
+		Style:          menuTriggerStyle(style),
 		Align:          align,
 		Offset:         uiPt(adwMenuOffset),
 		Margin:         uiPt(adwPopoverMargin),

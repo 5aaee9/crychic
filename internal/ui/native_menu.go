@@ -151,14 +151,11 @@ func (a *App) adwMenuRows(cx *core.Scope, items []dropdownItem) []core.Node {
 }
 
 func (a *App) dropdown(cx *core.Scope, menu dropdownMenu) core.Node {
-	if menu.style.Cursor == core.CursorAuto {
-		menu.style.Cursor = core.CursorPointer
-	}
 	return core.Show{
 		When: func() bool { return useNativeMenu(cx) },
 		Then: func(*core.Scope) core.Node {
 			return base.MenuButton{
-				TestID: menu.testID, LabelFunc: menu.label, Style: menu.style,
+				TestID: menu.testID, LabelFunc: menu.label, Style: menuTriggerStyle(menu.style),
 				Children: []core.Node{menu.trigger}, Items: menu.nativeItems, Disabled: menu.disabled,
 			}
 		},

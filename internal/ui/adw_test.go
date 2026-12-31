@@ -61,6 +61,49 @@ func TestAdwStandaloneColors(t *testing.T) {
 	})
 }
 
+func TestAdwToolbarKeyboardFocus(t *testing.T) {
+	for _, os := range []core.OS{core.OSLinux, core.OSWindows} {
+		t.Run(string(os), func(t *testing.T) {
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				a := &App{rootCx: cx}
+				copyButton := a.adwIconButtonFunc(cx, lucide.Copy, func() string { return "Copy" }, nil, func() {})
+				return core.Group{
+					copyButton,
+					a.dropdown(cx, dropdownMenu{
+						testID: "options", label: func() string { return "Options" },
+						trigger: a.adwIconButtonFunc(cx, lucide.Settings, nil, nil, nil),
+						items:   []dropdownItem{{label: func() string { return "Open" }, onSelect: func() {}}},
+					}),
+					a.adwCloseButton(cx, func() {}),
+				}
+			}, desktopEnv(os))
+			check := func(selector string, visible bool) {
+				t.Helper()
+				if w := app.Find(selector).Style.Outline.Width; (w > 0) != visible {
+					t.Fatalf("%s: focus ring width %v, want visible=%v", selector, w, visible)
+				}
+			}
+			app.Focus("label:Copy")
+			check("label:Copy", true)
+			app.Key("tab")
+			check("label:Copy", false)
+			check("id:options", true)
+			app.Key("enter")
+			if os == core.OSWindows {
+				app.ClosePopup()
+			} else {
+				app.Key("escape")
+			}
+			app.Settle()
+			check("id:options", true)
+			app.Key("tab")
+			check("label:Close", true)
+			app.Press("label:Copy")
+			check("label:Copy", false)
+		})
+	}
+}
+
 func TestAdwCloseButtonNeutral(t *testing.T) {
 	var roles theme.Roles
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {

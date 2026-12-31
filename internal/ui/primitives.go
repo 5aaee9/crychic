@@ -276,6 +276,7 @@ func (a *App) adwIconButton(cx *core.Scope, icon core.Icon, tip func() string, a
 		JustifyContent: core.JustifyCenter,
 		Cursor:         core.CursorPointer,
 		Selected:       &core.Style{Background: theme.ColorActive, Color: theme.ColorText},
+		FocusVisible:   nsui.FocusRing(-2),
 		Hover:          &core.Style{Background: theme.ColorHover},
 		Disabled:       &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault},
 	}
