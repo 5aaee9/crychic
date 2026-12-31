@@ -200,6 +200,7 @@ type chatBindings struct {
 	focusedSig        *core.Signal[bool]
 	followEndSig      *core.Signal[bool]
 	awayFromBottomSig *core.Signal[bool]
+	pastTopSig        *core.Signal[bool]
 	unreadJumpedSig   *core.Signal[bool]
 	restoredSig       *core.Signal[bool]
 	jumpBackTopSig    *core.Signal[chatJumpBackTop]
@@ -260,6 +261,7 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.focusedSig = core.NewSignal(cx, false)
 	v.followEndSig = core.NewSignal(cx, true)
 	v.awayFromBottomSig = core.NewSignal(cx, false)
+	v.pastTopSig = core.NewSignal(cx, v.pastTopLocked())
 	v.unreadJumpedSig = core.NewSignal(cx, false)
 	v.restoredSig = core.NewSignal(cx, true)
 	v.jumpBackTopSig = core.NewSignal(cx, chatJumpBackTop{})
@@ -367,6 +369,10 @@ func (v *chatView) IsAwayFromBottom() bool {
 	return v.awayFromBottomSig != nil && v.awayFromBottomSig.Get()
 }
 
+func (v *chatView) IsPastTop() bool {
+	return v.pastTopSig != nil && v.pastTopSig.Get() && v.IsRestoredSig()
+}
+
 func (v *chatView) IsRestoredSig() bool {
 	return v.restoredSig == nil || v.restoredSig.Get()
 }
@@ -466,11 +472,22 @@ func (v *chatView) publishScrollMode(away, follow bool) {
 	}
 }
 
+func (v *chatView) pastTopLocked() bool {
+	return v.model.Len() > 0 && v.contentH > v.viewportH && v.scrollY > 0
+}
+
+func (b *chatBindings) publishPastTop(pastTop bool) {
+	if sig := b.pastTopSig; sig != nil && sig.GetUntracked() != pastTop {
+		sig.Set(pastTop)
+	}
+}
+
 func (v *chatView) publishSignals() {
 	v.mu.Lock()
 	bindings, model := v.chatBindings, v.model
 	focused, restored := v.focusedSession != 0, v.restored
 	away, follow := v.computeAwayFromBottomLocked(), v.isFollowBottomLocked()
+	resetPosition := !v.hasPlatformScroll || model.Len() == 0
 	v.mu.Unlock()
 	if bindings.bindCx == nil {
 		return
@@ -485,6 +502,9 @@ func (v *chatView) publishSignals() {
 		bindings.focusedSig.Set(focused)
 		bindings.followEndSig.Set(follow)
 		bindings.awayFromBottomSig.Set(away)
+		if resetPosition {
+			bindings.publishPastTop(false)
+		}
 		bindings.restoredSig.Set(model.Len() == 0 || restored)
 	})
 }
@@ -970,6 +990,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 		v.lastReadRow = ""
 	}
 	away, follow := v.computeAwayFromBottomLocked(), v.isFollowBottomLocked()
+	pastTop := v.pastTopLocked()
 	stackChanged, loadingChanged := len(v.jumpBack) != stackLen, v.jumpLoading != loading
 	cancelSlide := !atBottom && v.motion != 0 && v.jumpSlide != nil && v.jumpSlide.active()
 	v.mu.Unlock()
@@ -978,6 +999,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 		v.cancelJumpSlide()
 	}
 	v.publishScrollMode(away, follow)
+	v.publishPastTop(pastTop)
 	if loadingChanged {
 		v.syncJumpLoading()
 	}

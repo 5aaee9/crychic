@@ -154,6 +154,48 @@ func TestMessageSnapshotsEqualOptionalFields(t *testing.T) {
 	}
 }
 
+func TestChatViewHeaderHairlineTracksScrollAndReset(t *testing.T) {
+	a, app, _, rid, _ := newJumpBackTestApp(t, 60, 900, 600, nil)
+	cv := a.chatView
+	waitRestored(t, app, cv)
+	check := func(want core.Color) {
+		t.Helper()
+		style := a.chatHeaderStyle()
+		if style.Borders.Bottom != 1 || style.BorderColor != want {
+			t.Fatalf("header bottom border = %vpt %v, want 1pt %v", style.Borders.Bottom, style.BorderColor, want)
+		}
+	}
+	check(a.roles().Hairline)
+	app.ScrollTo("id:chat-timeline-scroll", core.Point{})
+	app.Settle()
+	check(core.Transparent)
+
+	ev := core.ScrollEvent{Size: core.Size{Height: 600}, ContentSize: core.Size{Height: 2400}, Programmatic: true}
+	ev.Offset.Y = -1
+	cv.OnScroll(nil, ev)
+	check(core.Transparent)
+	ev.Offset.Y = 1
+	ev.ContentSize.Height = ev.Size.Height
+	cv.OnScroll(nil, ev)
+	check(core.Transparent)
+	ev.ContentSize.Height = 2400
+	cv.OnScroll(nil, ev)
+	check(a.roles().Hairline)
+	cv.OnScroll(nil, core.ScrollEvent{Stale: true})
+	check(a.roles().Hairline)
+	model := cv.model
+	cv.ApplyModel(nil, &chatTimelineModel{Source: chatTimelineSource{RoomID: rid}})
+	check(core.Transparent)
+	cv.OnScroll(nil, ev)
+	check(core.Transparent)
+	cv.installModel(model, false)
+	check(core.Transparent)
+	cv.OnScroll(nil, ev)
+	check(a.roles().Hairline)
+	cv.ResetForRoom("!other:example.org")
+	check(core.Transparent)
+}
+
 func TestChatViewFocusedReadOnlyAdvancesToReportedRows(t *testing.T) {
 	a, st, rid, t0 := newMarkerOutsideWindowApp(t)
 	st.WithLock(func(s *state.Store) {

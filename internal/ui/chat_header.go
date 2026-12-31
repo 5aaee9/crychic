@@ -208,15 +208,19 @@ func (a *App) chatHeaderStyle() core.Style {
 	if a.isSinglePane() {
 		padLeft, padRight, gap = uiPt(headerBackPadStart), uiPt(headerSinglePanePadEnd), uiPt(headerSinglePaneGap)
 	}
-	return core.Style{
+	style := core.Style{
 		Height:      core.Pct(100),
 		Direction:   core.Row,
 		AlignItems:  core.AlignCenter,
 		Padding:     core.Edges{Left: padLeft, Right: padRight},
 		Gap:         gap,
 		Borders:     core.Edges{Bottom: 1},
-		BorderColor: a.roles().Hairline,
+		BorderColor: core.Transparent,
 	}
+	if a.chatView.IsPastTop() {
+		style.BorderColor = a.roles().Hairline
+	}
+	return style
 }
 
 func (a *App) roomHeaderContents(cx *core.Scope, currentRoom func() state.Room, enter roomEnterMotion, width func() core.Points) core.Node {
