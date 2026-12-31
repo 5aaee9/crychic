@@ -706,11 +706,14 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 		v := core.View{
 			StyleFunc: func() core.Style {
 				p := a.roles()
-				bg := p.Fill
+				bg := core.Transparent
 				hover := p.Hover
 				if pill.active() {
-					bg = p.Selection
-					hover = p.Selection
+					bg = p.Active
+					hover = p.Active
+				}
+				if !interactive {
+					bg = bg.Over(p.Fill)
 				}
 				st := core.Style{
 					Direction:    core.Row,
@@ -1233,7 +1236,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bo
 								StyleFunc: func() core.Style {
 									s := textStyle(uiPt(14.5), uiPt(22))
 									s.Color = theme.ColorText
-									s.FontWeight = core.FontWeightSemibold
+									s.FontWeight = core.FontWeightMedium
 									if r := item(); isSelected() || r.IsUnread() {
 										s.FontWeight = core.FontWeightBold
 									}

@@ -272,34 +272,26 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 				Tooltip:   a.tooltipFunc(func() string { return a.spaceDisplayName(cx, item()) }),
 				OnPress:   func(core.PressEvent) { a.selectSpace(item().ID) },
 				StyleFunc: func() core.Style {
-					p := a.roles()
-					sp := item()
-					active := isSelected()
-					bg := core.Transparent
-					if sp.Kind != state.SpaceMatrix {
-						if active {
-							bg = p.Selection
-						} else {
-							bg = p.Hover
-						}
-					}
 					st := core.Style{
 						Width:          core.Pt(uiPt(40)),
 						Height:         core.Pt(uiPt(40)),
 						CornerRadius:   uiPt(10),
-						Background:     bg,
+						Background:     core.Transparent,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						Position:       core.Relative,
 						Cursor:         core.CursorPointer,
 						Transition:     motionTransitionBgOpacity(),
 					}
-					if !active {
-						if sp.Kind == state.SpaceMatrix {
+					if kind == state.SpaceMatrix {
+						if !isSelected() {
 							st.Hover = &core.Style{Opacity: core.Alpha(0.9)}
-						} else {
-							st.Hover = &core.Style{Background: p.Active}
 						}
+					} else if isSelected() {
+						st.Background = theme.ColorActive
+					} else {
+						st.Hover = &core.Style{Background: theme.ColorHover}
+						st.Active = &core.Style{Background: theme.ColorActive}
 					}
 					return st
 				},

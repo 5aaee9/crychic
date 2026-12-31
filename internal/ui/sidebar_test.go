@@ -44,12 +44,18 @@ func TestSidebarSelectionKeepsRoomPositions(t *testing.T) {
 			Preview: state.MessagePreview{Kind: state.PreviewText, SenderName: "Alice", Text: "Hello"},
 		}
 		s.Rooms["!lobby:example.org"] = &state.Room{ID: "!lobby:example.org", Name: "Lobby"}
+		s.Rooms["!news:example.org"] = &state.Room{ID: "!news:example.org", Name: "News", UnreadMessages: 1}
 		s.RebuildSpacesLocked()
 	})
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720), nsgotest.TextEngine(tallerBoldFont{}))
 	const sidebar = "id:room-sidebar-list >> text:"
 	y := func(text string) core.Points { return app.Find(sidebar + text).Bounds().Origin.Y }
+	read := app.Find(sidebar + "Lobby").TextStyle.Font.Weight
+	unread := app.Find(sidebar + "News").TextStyle.Font.Weight
+	if read >= unread {
+		t.Fatalf("room title weights: read %v, unread %v", read, unread)
+	}
 	preview, lobby := y("Hello"), y("Lobby")
 	for _, name := range []string{"Crychic 内测群", "Lobby"} {
 		app.Press(sidebar + name)
@@ -751,9 +757,12 @@ func TestViewChipsShowAndClearFilters(t *testing.T) {
 
 	// Dragging a selected filter chip keeps its selection background after drop.
 	selectedBg := app.Find("id:sidebar-filter-unread").Style.Background
+	if idle := app.Find("id:sidebar-filter-muted").Style.Background; idle != core.Transparent || idle == selectedBg {
+		t.Fatalf("filter backgrounds: idle %v, selected %v", idle, selectedBg)
+	}
 	headerDrag(app, "id:sidebar-filter-unread", "id:sidebar-filter-muted")
 	if got := app.Find("id:sidebar-filter-unread").Style.Background; got != selectedBg {
-		t.Fatalf("selected unread chip background after drag = %v, want %v (p.Selection=%v, p.Active=%v, p.Fill=%v)", got, selectedBg, a.roles().Selection, a.roles().Active, a.roles().Fill)
+		t.Fatalf("selected unread chip background after drag = %v, want %v", got, selectedBg)
 	}
 	headerDrag(app, "id:sidebar-filter-unread", "id:sidebar-filter-mentions")
 
