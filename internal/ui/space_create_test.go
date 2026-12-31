@@ -28,12 +28,11 @@ func TestCreateSpaceFromRail(t *testing.T) {
 				return "!space:example.org", nil
 			}
 			driver.Settle()
-			// Home is selected (Selection background) and DMs is unselected (subtle Hover background).
-			if got := driver.Find("label:Home").Style.Background; got != app.roles().Selection {
-				t.Fatalf("selected Home background = %v, want %v", got, app.roles().Selection)
+			if got := driver.Find("label:Home").Style.Background; got != app.roles().Active {
+				t.Fatalf("selected Home background = %v, want %v", got, app.roles().Active)
 			}
-			if got := driver.Find("label:Direct Messages").Style.Background; got != app.roles().Hover {
-				t.Fatalf("unselected DMs background = %v, want %v", got, app.roles().Hover)
+			if got := driver.Find("label:Direct Messages").Style.Background; got != core.Transparent {
+				t.Fatalf("unselected DMs background = %v, want transparent", got)
 			}
 			if got := driver.Find("id:space-rail-join").Style.Background; got != core.Transparent {
 				t.Fatalf("space-rail-join background = %v, want transparent", got)
