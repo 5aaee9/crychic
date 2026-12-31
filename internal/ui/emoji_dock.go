@@ -13,6 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 )
 
 const emojiRightPane = "emoji"
@@ -63,7 +64,7 @@ func (a *App) composerEmojiCardButton(cx *core.Scope, cs *composerState, open *c
 		Placement:     core.PlaceTop,
 		Align:         core.AlignEnd,
 		Offset:        uiPt(14),
-		Margin:        uiPt(8),
+		Margin:        uiPt(adwPopoverMargin),
 		TestID:        "composer-emoji-hover",
 		StartingStyle: popoverEnterStyle(motionFromBelow),
 		EndingStyle:   popoverExitStyle(),
@@ -71,7 +72,7 @@ func (a *App) composerEmojiCardButton(cx *core.Scope, cs *composerState, open *c
 			p := a.roles()
 			return core.Style{
 				Padding:      core.All(0),
-				CornerRadius: uiPt(10),
+				CornerRadius: uiPt(adwPopoverRadius),
 				Background:   p.Popover,
 				BorderWidth:  1,
 				BorderColor:  p.Border,
@@ -104,10 +105,10 @@ func (a *App) composerEmojiCardButton(cx *core.Scope, cs *composerState, open *c
 					bg = p.Active
 				}
 				return core.Style{
-					Width:          core.Pt(uiPt(32)),
-					Height:         core.Pt(uiPt(32)),
+					Width:          core.Pt(uiPt(composerButtonSize)),
+					Height:         core.Pt(uiPt(composerButtonSize)),
 					FlexShrink:     core.NoShrink,
-					CornerRadius:   uiPt(999),
+					CornerRadius:   uiPt(nsui.RadiusFull),
 					Background:     bg,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,

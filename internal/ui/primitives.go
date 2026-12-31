@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
@@ -136,7 +137,7 @@ func tooltipBubble(text string, textFunc func() string) core.Node {
 					Background:   p.Popover,
 					BorderWidth:  1,
 					BorderColor:  p.Border,
-					CornerRadius: uiPt(6),
+					CornerRadius: uiPt(adwInnerRadius),
 					BorderCurve:  core.BorderCurveContinuous,
 					Padding:      core.Symmetric(uiPt(4), uiPt(8)),
 					MaxWidth:     core.Pt(uiPt(280)),
@@ -249,13 +250,13 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 	}
 	view.LabelFunc = tip
 	view.Tooltip = a.tooltipFunc(tip)
-	view.HitSlop = rowTouchHitSlop(cx, 32, 4)
+	view.HitSlop = rowTouchHitSlop(cx, adwIconButtonSize, 4)
 	view.Selected = active
 	view.StyleFunc = nil
 	view.Style = core.Style{
-		Width:          core.Pt(uiPt(32)),
-		Height:         core.Pt(uiPt(32)),
-		CornerRadius:   uiPt(7),
+		Width:          core.Pt(uiPt(adwIconButtonSize)),
+		Height:         core.Pt(uiPt(adwIconButtonSize)),
+		CornerRadius:   uiPt(nsui.RadiusControl),
 		Background:     core.Transparent,
 		Color:          uiNamedColor(cx, theme.RoleTextSecondary),
 		FontSize:       uiPt(16),

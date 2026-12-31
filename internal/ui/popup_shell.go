@@ -240,6 +240,8 @@ func (p *popupShell) content(cx *core.Scope, ref *core.Ref) core.Node {
 	return view
 }
 
+const popupContentInset core.Points = 16
+
 func (p *popupShell) popupChrome() []core.Node {
 	spec := p.spec
 	body := p.app.catchBoundary("dialog body", nil, func(*core.Scope) core.Node {
@@ -267,8 +269,8 @@ func (p *popupShell) popupChrome() []core.Node {
 				Direction:      core.Row,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyEnd,
-				Gap:            uiPt(8),
-				Padding:        core.Edges{Left: uiPt(16), Top: uiPt(10), Right: uiPt(16), Bottom: uiPt(12)},
+				Gap:            uiPt(adwControlGap),
+				Padding:        core.Edges{Left: uiPt(popupContentInset), Top: uiPt(10), Right: uiPt(popupContentInset), Bottom: uiPt(12)},
 				Borders:        core.Edges{Top: 1},
 				BorderColor:    theme.ColorHairline,
 			},
@@ -301,7 +303,7 @@ func (p *popupShell) immersiveStage(body core.Node) core.Node {
 				Style: core.Style{
 					Position: core.Absolute,
 					Top:      core.Pt(uiPt(headerBackInset)),
-					Right:    core.Pt(uiPt(10)),
+					Right:    core.Pt(uiPt(headerBackInset)),
 				},
 				Children: []core.Node{p.app.adwCloseButton(cx, p.close)},
 			}
@@ -344,6 +346,8 @@ func (p *popupShell) headerBar() core.Node {
 		Then: func(cx *core.Scope) core.Node { return p.app.adwCloseButton(cx, p.close) },
 	})
 
+	title := paneTitle(p.cx, spec.TitleFunc)
+	title.Content = spec.Title
 	headerBar := core.View{
 		Style: core.Style{
 			Height:         core.Pt(uiPt(headerBarHeight)),
@@ -351,14 +355,14 @@ func (p *popupShell) headerBar() core.Node {
 			Direction:      core.Row,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifySpaceBetween,
-			Padding:        core.Edges{Left: uiPt(16), Right: uiPt(8)},
-			Gap:            uiPt(8),
+			Padding:        core.Edges{Left: uiPt(popupContentInset), Right: uiPt(headerBackInset)},
+			Gap:            uiPt(adwControlGap),
 			Borders:        core.Edges{Bottom: 1},
 			BorderColor:    theme.ColorHairline,
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(adwInlineGap)},
 				Children: []core.Node{
 					core.Show{
 						When: p.arrow,
@@ -366,23 +370,11 @@ func (p *popupShell) headerBar() core.Node {
 							return p.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, p.back)
 						},
 					},
-					core.Text{
-						Content:               spec.Title,
-						ContentFunc:           spec.TitleFunc,
-						MaxLines:              1,
-						MaxFontSizeMultiplier: chromeMaxFontScale,
-						Style: core.Style{
-							FlexGrow:   1,
-							MinWidth:   core.Pt(0),
-							FontSize:   uiPt(14.5),
-							FontWeight: core.FontWeightBold,
-							Color:      theme.ColorText,
-						},
-					},
+					title,
 				},
 			},
 			core.View{
-				Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), FlexShrink: core.NoShrink},
+				Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(adwInlineGap), FlexShrink: core.NoShrink},
 				Children: headerRight,
 			},
 		},
@@ -392,7 +384,7 @@ func (p *popupShell) headerBar() core.Node {
 			if !p.mobile() {
 				return core.Style{}
 			}
-			pad := core.Edges{Left: uiPt(16), Right: uiPt(12)}
+			pad := core.Edges{Left: uiPt(popupContentInset), Right: uiPt(12)}
 			if !p.app.verticalBar.holdsBack() {
 				pad.Left = uiPt(headerBackInset)
 			}
@@ -638,8 +630,9 @@ func (p *popupShell) cardStyle() core.Style {
 	win := cx.Env().Window()
 	barWidth := p.app.verticalBar.taken()
 	win.Width -= barWidth
-	maxW := max(uiPt(240), win.Width-uiPt(48))
-	maxH := max(uiPt(200), win.Height-uiPt(48))
+	windowMargin := uiPt(24)
+	maxW := max(uiPt(240), win.Width-2*windowMargin)
+	maxH := max(uiPt(200), win.Height-2*windowMargin)
 	// A software keyboard leaves the card the space between it and
 	// the status bar.
 	margin := core.EnvEdges{Bottom: core.EnvKeyboard}

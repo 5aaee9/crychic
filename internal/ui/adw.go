@@ -19,12 +19,31 @@ import (
 	"crychic/internal/theme"
 )
 
+const (
+	adwIconButtonSize core.Points = 32
+	adwInlineGap      core.Points = 6
+	adwControlGap     core.Points = 8
+	adwInnerRadius                = nsui.RadiusControl - 2
+	adwPopoverRadius              = nsui.RadiusControl + 2
+	adwPopoverMargin  core.Points = 8
+)
+
+const (
+	adwFormRowHeight core.Points = 52
+	adwFormRowInset  core.Points = 14
+	adwFormRowGap    core.Points = 12
+)
+
+func adwFormRowPadding() core.Edges {
+	return edgesXY(uiPt(adwFormRowInset), uiPt(10))
+}
+
 // adwTitledToggleRow renders a boxed-list row with a title above a
 // full-width toggle group. Use it when titles or option labels are long.
 func (a *App) adwTitledToggleRow(cx *core.Scope, title func() string, opts []adwToggleOption) core.Node {
 	return a.settingsAnchor(cx, title, core.View{
 		LabelFunc: title,
-		Style:     core.Style{Padding: edgesXY(uiPt(14), uiPt(12)), Gap: uiPt(8)},
+		Style:     core.Style{Padding: edgesXY(uiPt(adwFormRowInset), uiPt(12)), Gap: uiPt(adwControlGap)},
 		Children: []core.Node{
 			core.Text{
 				ContentFunc: title,
@@ -47,10 +66,10 @@ func (a *App) adwInlineToggleRow(cx *core.Scope, title func() string, opts []adw
 			Wrap:           core.Wrap,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifySpaceBetween,
-			MinHeight:      core.Pt(uiPt(52)),
-			Padding:        edgesXY(uiPt(14), uiPt(10)),
-			ColumnGap:      uiPt(12),
-			RowGap:         uiPt(8),
+			MinHeight:      core.Pt(uiPt(adwFormRowHeight)),
+			Padding:        adwFormRowPadding(),
+			ColumnGap:      uiPt(adwFormRowGap),
+			RowGap:         uiPt(adwControlGap),
 		},
 		Children: []core.Node{
 			core.Text{
@@ -95,7 +114,7 @@ func (a *App) adwBoxedList(cx *core.Scope, rows ...core.Node) core.Node {
 		DividerInset: func(core.Node) (core.Points, bool) { return 0, true },
 		CardStyle: core.Style{
 			Background:   core.ColorSurface,
-			CornerRadius: uiPt(12),
+			CornerRadius: uiPt(nsui.RadiusCard),
 			BorderCurve:  core.BorderCurveCircular,
 			BorderWidth:  1,
 			BorderColor:  core.ColorBorder,
@@ -113,7 +132,7 @@ func (a *App) adwPreferencesGroupFunc(cx *core.Scope, title, description func() 
 				FontSize:   uiPt(13),
 				FontWeight: core.FontWeightBold,
 				Color:      core.ColorText,
-				Margin:     core.Edges{Left: uiPt(2), Bottom: uiPt(2)},
+				Margin:     core.Edges{Left: uiPt(2)},
 			},
 		})
 	}
@@ -123,12 +142,12 @@ func (a *App) adwPreferencesGroupFunc(cx *core.Scope, title, description func() 
 			Style: core.Style{
 				FontSize: uiPt(12),
 				Color:    core.ColorTextMuted,
-				Margin:   core.Edges{Left: uiPt(2), Bottom: uiPt(6)},
+				Margin:   core.Edges{Left: uiPt(2)},
 			},
 		})
 	}
 	return a.settingsAnchor(cx, title, core.View{
-		Style:    core.Style{Gap: uiPt(6)},
+		Style:    core.Style{Gap: uiPt(adwControlGap)},
 		Children: append(children, a.adwBoxedList(cx, rows...)),
 	}, false)
 }
@@ -169,7 +188,7 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 			Style: core.Style{
 				Width:          core.Pt(uiPt(30)),
 				Height:         core.Pt(uiPt(30)),
-				CornerRadius:   uiPt(7),
+				CornerRadius:   uiPt(nsui.RadiusControl),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				Cursor:         core.CursorPointer,
@@ -219,8 +238,8 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
 			MinHeight:  core.Pt(uiPt(54)),
-			Padding:    core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(7), Bottom: uiPt(7)},
-			Gap:        uiPt(8),
+			Padding:    core.Edges{Left: uiPt(adwFormRowInset), Right: uiPt(10), Top: uiPt(7), Bottom: uiPt(7)},
+			Gap:        uiPt(adwControlGap),
 			Hover:      &core.Style{Background: theme.ColorHover},
 			Transition: motionTransitionBg(),
 		},
@@ -293,7 +312,7 @@ func (a *App) adwMonoActionRowFunc(cx *core.Scope, title func() string, subtitle
 }
 
 func (a *App) adwFormRow(cx *core.Scope, row nsui.FormRow, onPress func()) core.Node {
-	row.MinHeight = uiPt(52)
+	row.MinHeight = uiPt(adwFormRowHeight)
 	row.TitleStyle = core.Style{FontSize: uiPt(14), LineHeight: uiPt(17), FontWeight: core.FontWeightMedium}
 	// Bind the action to the passive row: callers supply their own trailing
 	// affordance, while FormRow.OnPress always adds a navigation chevron.
@@ -302,8 +321,8 @@ func (a *App) adwFormRow(cx *core.Scope, row nsui.FormRow, onPress func()) core.
 	if !ok {
 		view = core.View{Children: []core.Node{rendered}}
 	}
-	view.Style.Padding = edgesXY(uiPt(14), uiPt(10))
-	view.Style.Gap = uiPt(12)
+	view.Style.Padding = adwFormRowPadding()
+	view.Style.Gap = uiPt(adwFormRowGap)
 	view.Style.JustifyContent = core.JustifySpaceBetween
 	if onPress != nil {
 		view.OnPress = func(core.PressEvent) { onPress() }
@@ -328,7 +347,7 @@ func (a *App) adwPillButtonBusy(cx *core.Scope, label func() string, kind adwBut
 		Variant:   kind.variant(),
 		Size:      nsui.SizeLarge,
 		Busy:      busy,
-		Style:     core.Style{MinHeight: core.Pt(uiPt(38)), MinWidth: core.Pt(uiPt(140)), CornerRadius: uiPt(999), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
+		Style:     core.Style{MinHeight: core.Pt(uiPt(38)), MinWidth: core.Pt(uiPt(140)), CornerRadius: uiPt(nsui.RadiusFull), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
 		OnPress:   onPress,
 	}
 }
@@ -351,7 +370,7 @@ func (a *App) adwCompactButtonBusy(cx *core.Scope, label func() string, kind adw
 		Variant:   kind.variant(),
 		Disabled:  disabled,
 		Busy:      busy,
-		Style:     core.Style{MinHeight: core.Pt(uiPt(34)), CornerRadius: uiPt(8), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
+		Style:     core.Style{MinHeight: core.Pt(uiPt(34)), CornerRadius: uiPt(nsui.RadiusControl), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
 		OnPress:   onPress,
 	}
 }
@@ -383,7 +402,7 @@ func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label
 	return base.Button{
 		LabelFunc: label,
 		Tooltip:   a.tooltipFunc(label),
-		HitSlop:   touchHitSlop(cx, 32),
+		HitSlop:   touchHitSlop(cx, adwIconButtonSize),
 		OnPress: func(core.PressEvent) {
 			if onPress != nil {
 				onPress()
@@ -398,9 +417,9 @@ func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label
 			}
 			dimmed := &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault}
 			return core.Style{
-				Width:          core.Pt(uiPt(32)),
-				Height:         core.Pt(uiPt(32)),
-				CornerRadius:   uiPt(8),
+				Width:          core.Pt(uiPt(adwIconButtonSize)),
+				Height:         core.Pt(uiPt(adwIconButtonSize)),
+				CornerRadius:   uiPt(nsui.RadiusControl),
 				FlexShrink:     core.NoShrink,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
@@ -423,8 +442,8 @@ func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label
 func adwRowTrailingIcon(icon core.Node) core.Node {
 	return core.View{
 		Style: core.Style{
-			Width:          core.Pt(uiPt(32)),
-			Height:         core.Pt(uiPt(32)),
+			Width:          core.Pt(uiPt(adwIconButtonSize)),
+			Height:         core.Pt(uiPt(adwIconButtonSize)),
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 			FlexShrink:     core.NoShrink,
@@ -512,11 +531,12 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 		}
 	})
 
+	trackInset := uiPt(3)
 	track := core.Style{
 		Direction:    core.Row,
 		Gap:          uiPt(2),
-		Padding:      core.All(uiPt(3)),
-		CornerRadius: uiPt(9),
+		Padding:      core.All(trackInset),
+		CornerRadius: uiPt(adwInnerRadius) + trackInset,
 		Background:   theme.ColorActive,
 	}
 	segment := core.Style{
@@ -524,7 +544,7 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 		Position:       core.Relative,
 		Height:         core.Pt(uiPt(30)),
 		Padding:        edgesXY(uiPt(8), 0),
-		CornerRadius:   track.CornerRadius - track.Padding.Top,
+		CornerRadius:   uiPt(adwInnerRadius),
 		AlignItems:     core.AlignCenter,
 		JustifyContent: core.JustifyCenter,
 		Cursor:         core.CursorPointer,
@@ -644,18 +664,28 @@ func (a *App) adwStatusPageFunc(cx *core.Scope, icon func() *core.SVG, title, de
 	}
 }
 
+const (
+	adwMenuOffset     core.Points = 4
+	adwMenuGap        core.Points = 2
+	adwMenuItemHeight core.Points = 32
+)
+
+func adwMenuItemPadding() core.Edges {
+	return edgesXY(uiPt(10), uiPt(4))
+}
+
 func (a *App) adwMenuPopupStyle() core.Style {
 	return core.Style{
 		MinWidth:     core.Pt(uiPt(184)),
-		Padding:      core.All(uiPt(5)),
-		CornerRadius: uiPt(10),
+		Padding:      core.All(uiPt(adwPopoverRadius - adwInnerRadius)),
+		CornerRadius: uiPt(adwPopoverRadius),
 		Background:   theme.ColorPopover,
 		BorderWidth:  1,
 		BorderColor:  theme.ColorBorder,
 		Color:        theme.ColorText,
 		TextAlign:    core.TextAlignStart,
 		FontFamily:   a.effectiveUIFontFamilyOverride(),
-		Gap:          uiPt(2),
+		Gap:          uiPt(adwMenuGap),
 		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: uiNamedColor(a.chatRootScope(), theme.RoleShadow)}},
 		Transition:   motionTransitionPopover(),
 	}
@@ -669,8 +699,8 @@ func (a *App) adwDropdownMenu(style core.Style, align core.Align, labelFunc func
 	return base.Menu{
 		Style:          style,
 		Align:          align,
-		Offset:         uiPt(4),
-		Margin:         uiPt(8),
+		Offset:         uiPt(adwMenuOffset),
+		Margin:         uiPt(adwPopoverMargin),
 		LabelFunc:      labelFunc,
 		TestID:         testID,
 		StartingStyle:  menuEnterStyle(motionFromAbove),
@@ -700,8 +730,8 @@ func (a *App) adwComboRowFunc(
 				JustifyContent: core.JustifySpaceBetween,
 				Width:          core.Pct(100),
 				MinHeight:      core.Pt(uiPt(48)),
-				Padding:        edgesXY(uiPt(14), uiPt(10)),
-				Gap:            uiPt(12),
+				Padding:        adwFormRowPadding(),
+				Gap:            uiPt(adwFormRowGap),
 			}
 			if disabled != nil && disabled() {
 				st.Opacity = core.Alpha(0.5)
@@ -728,7 +758,7 @@ func (a *App) adwComboRowFunc(
 				Style: core.Style{
 					Direction:  core.Row,
 					AlignItems: core.AlignCenter,
-					Gap:        uiPt(6),
+					Gap:        uiPt(adwInlineGap),
 					FlexShrink: core.Shrink(1),
 					MinWidth:   core.Pt(0),
 				},
@@ -821,8 +851,8 @@ func (a *App) adwContextMenu(style core.Style, onOpenChange func(bool, base.Reas
 	var consumeOutside bool
 	return base.ContextMenu{
 		Style:               style,
-		Offset:              uiPt(4),
-		Margin:              uiPt(8),
+		Offset:              uiPt(adwMenuOffset),
+		Margin:              uiPt(adwPopoverMargin),
 		ConsumeOutsidePress: func() bool { return consumeOutside },
 		OnOpenChange: func(open bool, reason base.Reason) {
 			consumeOutside = open && reason == base.ReasonLongPress
@@ -881,10 +911,10 @@ func (a *App) adwContextMenuItemStyle() core.Style {
 	return core.Style{
 		Direction:    core.Row,
 		AlignItems:   core.AlignCenter,
-		MinHeight:    core.Pt(uiPt(32)),
-		Padding:      edgesXY(uiPt(10), uiPt(4)),
-		Gap:          uiPt(9),
-		CornerRadius: uiPt(7),
+		MinHeight:    core.Pt(uiPt(adwMenuItemHeight)),
+		Padding:      adwMenuItemPadding(),
+		Gap:          uiPt(adwControlGap),
+		CornerRadius: uiPt(adwInnerRadius),
 		Cursor:       core.CursorPointer,
 		Hover:        &core.Style{Background: theme.ColorHover},
 		Active:       &core.Style{Background: theme.ColorActive},
@@ -1020,9 +1050,9 @@ func (a *App) adwContextMenuSplitRow(
 		Tooltip:   a.tooltipFunc(secondaryText),
 		OnSelect:  onSecondary,
 		Style: core.Style{
-			Width:          core.Pt(uiPt(32)),
-			Height:         core.Pt(uiPt(32)),
-			CornerRadius:   uiPt(7),
+			Width:          core.Pt(uiPt(adwMenuItemHeight)),
+			Height:         core.Pt(uiPt(adwMenuItemHeight)),
+			CornerRadius:   uiPt(adwInnerRadius),
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 			FlexShrink:     core.NoShrink,
@@ -1036,7 +1066,7 @@ func (a *App) adwContextMenuSplitRow(
 		Style: core.Style{
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
-			Gap:        uiPt(2),
+			Gap:        uiPt(adwMenuGap),
 		},
 		Children: []core.Node{primary, divider, secondary},
 	}
@@ -1068,7 +1098,7 @@ func (a *App) adwContextMenuHeading(textFunc func() string) core.Node {
 			FontSize:   uiPt(12),
 			FontWeight: core.FontWeightBold,
 			Color:      theme.ColorTextSecondary,
-			Padding:    edgesXY(uiPt(10), uiPt(4)),
+			Padding:    adwMenuItemPadding(),
 		},
 	}
 }
@@ -1385,7 +1415,7 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 					Height:         core.Pt(uiPt(20)),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
-					CornerRadius:   uiPt(nsui.RadiusControl - 2),
+					CornerRadius:   uiPt(adwInnerRadius),
 					FlexShrink:     core.NoShrink,
 					Cursor:         core.CursorPointer,
 				},
@@ -1440,7 +1470,7 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 		Style: core.Style{
 			Direction:    core.Row,
 			AlignItems:   core.AlignCenter,
-			Gap:          uiPt(6),
+			Gap:          uiPt(adwInlineGap),
 			Height:       core.Pt(uiPt(nsui.ButtonHeight + 4)),
 			Margin:       padding,
 			Padding:      core.Symmetric(0, uiPt(8)),
