@@ -267,12 +267,16 @@ func (a *App) callMicMenu(cx *core.Scope, mic core.Node) core.Node {
 	}))
 }
 
-func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID string, onOpenChange func(bool)) core.Node {
+func (a *App) callDevicesDropdown(cx *core.Scope, stage bool, onOpenChange func(bool)) core.Node {
+	align, testID := core.AlignStart, "call-devices"
+	if stage {
+		align, testID = core.AlignCenter, "call-stage-devices"
+	}
 	if nativeDesktopMenu(cx) {
-		return a.nativeCallDevicesButton(cx, testID, onOpenChange, camera.Devices)
+		return callControlButton(cx, a.nativeCallDevicesButton(cx, testID, onOpenChange, camera.Devices), stage)
 	}
 	label := func() string { return locales.CallDevices(cx) }
-	trigger := a.adwIconButtonFunc(cx, lucide.Settings2, label, nil, nil)
+	trigger := callControlButton(cx, a.adwIconButtonFunc(cx, lucide.Settings2, label, nil, nil), stage)
 	inputs := core.NewSignalFunc(cx, []microphone.Device(nil), slices.Equal[[]microphone.Device])
 	cameras := core.NewSignalFunc(cx, []camera.Device(nil), slices.Equal[[]camera.Device])
 	video := core.NewMemo(cx, func() bool { return a.activeCall.Get().Capabilities.Video })
@@ -304,7 +308,7 @@ func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID strin
 // so a slow camera driver cannot block microphone, speaker or settings access.
 const callCameraMenuWait = 500 * time.Millisecond
 
-func (a *App) nativeCallDevicesButton(cx *core.Scope, testID string, onOpenChange func(bool), listCameras func(*core.Scope, func([]camera.Device, error))) core.Node {
+func (a *App) nativeCallDevicesButton(cx *core.Scope, testID string, onOpenChange func(bool), listCameras func(*core.Scope, func([]camera.Device, error))) core.View {
 	ref := &core.Ref{}
 	pending := core.NewSignal(cx, false)
 	var stop func() bool
@@ -364,7 +368,8 @@ func (a *App) nativeCallDevicesButton(cx *core.Scope, testID string, onOpenChang
 	button := a.adwIconButtonFunc(cx, lucide.Settings2, func() string { return locales.CallDevices(cx) }, nil, press)
 	button.TestID, button.Ref, button.OnFocusOut = testID, ref, cancel
 	button.Busy = pending.Get
-	return core.Group{button, core.Show{When: pending.Get, Then: func(*core.Scope) core.Node {
+	button.Children = append(button.Children, core.Show{When: pending.Get, Then: func(*core.Scope) core.Node {
 		return core.Overlay{Anchor: ref, OnCancel: cancel, OnPressOutside: func(core.Point) { cancel() }}
-	}}}
+	}})
+	return button
 }

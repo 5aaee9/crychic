@@ -144,3 +144,52 @@ func TestCallStageToolbarMaterial(t *testing.T) {
 		t.Fatal("sidebar call dock gained glass")
 	}
 }
+
+func TestCallStageControlTargets(t *testing.T) {
+	for _, tc := range []struct {
+		os   core.OS
+		size core.Points
+	}{
+		{core.OSIOS, 44},
+		{core.OSAndroid, 48},
+	} {
+		t.Run(string(tc.os), func(t *testing.T) {
+			a, app := newCallTestApp(t, nil)
+			app.SetEnvironment(core.Environment{OS: tc.os, OSVersion: core.OSVersion{Major: 26}, Idiom: core.IdiomPhone, Locale: "en-US", ReduceMotion: true})
+			app.Resize(320, 700)
+			a.selectRoom("!call:example.org")
+			app.Advance(motionNav)
+			const bar = "id:call-stage-controls"
+			check := func(extra ...string) {
+				t.Helper()
+				frame := app.Find(bar).WindowFrame()
+				right := frame.Origin.X
+				if right < 0 || right+frame.Size.Width > 320 {
+					t.Fatalf("controls outside 320pt window: %v", frame)
+				}
+				buttons := append([]string{"label:Mute"}, extra...)
+				for _, sel := range append(buttons, "id:call-stage-devices", "id:call-stage-leave") {
+					b := app.Find(bar + " >> " + sel).WindowFrame()
+					if b.Size.Width != tc.size || b.Size.Height != tc.size || b.Origin.X < right || b.Origin.X+b.Size.Width > frame.Origin.X+frame.Size.Width ||
+						b.Origin.Y < frame.Origin.Y || b.Origin.Y+b.Size.Height > frame.Origin.Y+frame.Size.Height {
+						t.Errorf("%s: expected %v square after %v inside %v, got %v", sel, tc.size, right, frame, b)
+					}
+					right = b.Origin.X + b.Size.Width
+				}
+			}
+			app.Post(func() {
+				a.activeCall.Set(state.ActiveCall{RoomID: "!call:example.org", Phase: state.CallConnected, Capabilities: state.CallCapabilities{Audio: true}})
+			})
+			app.Settle()
+			check()
+			app.Post(func() {
+				call := a.activeCall.Get()
+				call.Capabilities = state.CallCapabilities{Audio: true, Video: true, ScreenShare: true, ScreenAudio: true}
+				call.Streams = []state.CallStream{{ID: "screen", MemberID: "alice", Kind: state.CallStreamScreen}}
+				a.activeCall.Set(call)
+			})
+			app.Settle()
+			check("id:call-camera-toggle", "id:call-screenshare-toggle", "id:call-screenaudio-toggle")
+		})
+	}
+}

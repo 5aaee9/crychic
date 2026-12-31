@@ -590,24 +590,13 @@ func (t *headerToolbar) target(to headerAction, view core.View) core.Node {
 // Size the press owner itself, including popover triggers. A wider drag
 // wrapper alone would leave the outside of the slot unresponsive.
 func headerButton(cx *core.Scope, node core.Node) core.Node {
-	square := func(style func() core.Style) func() core.Style {
-		return func() core.Style {
-			var s core.Style
-			if style != nil {
-				s = style()
-			}
-			edge := core.Pt(touchTargetSize(cx, headerButtonSize))
-			s.Width, s.Height, s.FlexShrink = edge, edge, core.NoShrink
-			return s
-		}
-	}
 	switch b := node.(type) {
 	case core.View:
 		b.HitSlop = core.Edges{}
-		b.StyleFunc = square(b.StyleFunc)
+		b.StyleFunc = squareTouchStyle(cx, headerButtonSize, b.StyleFunc)
 		return b
 	case base.Popover:
-		b.StyleFunc = square(b.StyleFunc)
+		b.StyleFunc = squareTouchStyle(cx, headerButtonSize, b.StyleFunc)
 		return b
 	default:
 		panic("unexpected chat header button")

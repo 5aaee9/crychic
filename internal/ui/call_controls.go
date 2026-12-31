@@ -247,6 +247,10 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 // callMicButton renders the standard .flat monochrome microphone toggle.
 // Right-clicking opens a quick microphone selector refreshed on open.
 func (a *App) callMicButton(cx *core.Scope) core.Node {
+	return a.callMicMenu(cx, a.callMicToggle(cx))
+}
+
+func (a *App) callMicToggle(cx *core.Scope) core.View {
 	muted := func() bool { return a.activeCall.Get().Muted }
 	ptt := func() bool { return a.activeCall.Get().PushToTalk }
 
@@ -276,12 +280,11 @@ func (a *App) callMicButton(cx *core.Scope) core.Node {
 	)
 	mic.Disabled = ptt
 
-	return a.callMicMenu(cx, mic)
+	return mic
 }
 
-// callLeaveIconButton matches adwCloseButton: neutral matte Fill at rest with a
-// monochrome PhoneOff icon, transitioning smoothly to Danger on hover and press.
-func (a *App) callLeaveIconButton(cx *core.Scope, testID string) core.Node {
+// Leaving a call is destructive; ordinary close buttons stay neutral on hover.
+func (a *App) callLeaveIconButton(cx *core.Scope, testID string) core.View {
 	hovered := core.NewSignal(cx, false)
 	pressed := core.NewSignal(cx, false)
 	label := func() string { return locales.CallLeave(cx) }
@@ -348,7 +351,7 @@ func (a *App) callLeaveIconButton(cx *core.Scope, testID string) core.Node {
 
 // callCapabilityControls renders camera and screen-share .flat toggles only
 // when advertised by ActiveCall.Capabilities.
-func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
+func (a *App) callCapabilityControls(cx *core.Scope, stage bool) core.Node {
 	return core.Group{
 		core.Show{
 			When: func() bool { return a.activeCall.Get().Capabilities.Video },
@@ -379,7 +382,7 @@ func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 					},
 				)
 				btn.TestID = "call-camera-toggle"
-				return btn
+				return callControlButton(cx, btn, stage)
 			},
 		},
 		core.Show{
@@ -413,7 +416,7 @@ func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 					},
 				)
 				btn.TestID = "call-screenshare-toggle"
-				return btn
+				return callControlButton(cx, btn, stage)
 			},
 		},
 		core.Show{
@@ -450,31 +453,40 @@ func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 				)
 				btn.Disabled = locked
 				btn.TestID = "call-screenaudio-toggle"
-				return btn
+				return callControlButton(cx, btn, stage)
 			},
 		},
 	}
 }
 
-// callStageControlBar is the calm, integrated bottom control row inside the room stage.
-func (a *App) callStageControlBar(cx *core.Scope) core.Node {
+// Stage controls own their full touch target. The compact dock keeps its standard buttons.
+func callControlButton(cx *core.Scope, button core.View, stage bool) core.View {
+	if stage {
+		button.HitSlop = core.Edges{}
+		button.StyleFunc = squareTouchStyle(cx, adwIconButtonSize, button.StyleFunc)
+	}
+	return button
+}
+
+func (a *App) callStageControlBar(cx *core.Scope) core.View {
 	return core.View{
 		TestID: "call-stage-controls",
 		StyleFunc: func() core.Style {
-			return a.floatingToolbarStyle(cx, core.Style{
-				Direction:      core.Row,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Gap:            uiPt(4),
-				CornerRadius:   uiPt(8),
-			})
+			gap := max(0, uiPt(adwIconButtonSize+4)-touchTargetSize(cx, adwIconButtonSize))
+			st := a.floatingToolbarStyle(cx, core.Style{CornerRadius: uiPt(8)})
+			st.Direction = core.Row
+			st.AlignItems = core.AlignCenter
+			st.JustifyContent = core.JustifyCenter
+			st.Gap = gap
+			st.Wrap = core.Wrap
+			st.MaxWidth = core.Pct(100)
+			return st
 		},
 		Children: []core.Node{
-			a.callMicButton(cx),
-			a.callCapabilityControls(cx),
-			a.callDevicesDropdown(cx, core.AlignCenter, "call-stage-devices", nil),
-			core.View{Style: core.Style{Width: core.Pt(uiPt(8))}},
-			a.callLeaveIconButton(cx, "call-stage-leave"),
+			a.callMicMenu(cx, callControlButton(cx, a.callMicToggle(cx), true)),
+			a.callCapabilityControls(cx, true),
+			a.callDevicesDropdown(cx, true, nil),
+			callControlButton(cx, a.callLeaveIconButton(cx, "call-stage-leave"), true),
 		},
 	}
 }
@@ -485,8 +497,8 @@ func (a *App) callDockControls(cx *core.Scope) core.Node {
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
 		Children: []core.Node{
 			a.callMicButton(cx),
-			a.callCapabilityControls(cx),
-			a.callDevicesDropdown(cx, core.AlignStart, "call-devices", nil),
+			a.callCapabilityControls(cx, false),
+			a.callDevicesDropdown(cx, false, nil),
 			core.View{Style: core.Style{FlexGrow: 1}},
 			a.callLeaveIconButton(cx, "call-dock-leave"),
 		},

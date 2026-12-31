@@ -100,6 +100,18 @@ func touchTargetSize(cx *core.Scope, base core.Points) core.Points {
 	return max(size, 44)
 }
 
+func squareTouchStyle(cx *core.Scope, base core.Points, style func() core.Style) func() core.Style {
+	return func() core.Style {
+		var st core.Style
+		if style != nil {
+			st = style()
+		}
+		edge := core.Pt(touchTargetSize(cx, base))
+		st.Width, st.Height, st.FlexShrink = edge, edge, core.NoShrink
+		return st
+	}
+}
+
 func touchHitSlop(cx *core.Scope, base core.Points) core.Edges {
 	return core.All((touchTargetSize(cx, base) - uiPt(base)) / 2)
 }
