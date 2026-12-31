@@ -468,12 +468,16 @@ func callControlButton(cx *core.Scope, button core.View, stage bool) core.View {
 	return button
 }
 
-func (a *App) callStageControlBar(cx *core.Scope) core.View {
+func (a *App) callStageControlBar(cx *core.Scope, floating func() bool) core.View {
 	return core.View{
 		TestID: "call-stage-controls",
 		StyleFunc: func() core.Style {
+			var st core.Style
 			gap := max(0, uiPt(adwIconButtonSize+4)-touchTargetSize(cx, adwIconButtonSize))
-			st := a.floatingToolbarStyle(cx, core.Style{CornerRadius: uiPt(8)})
+			if floating() {
+				st = a.floatingToolbarStyle(cx, a.mediaOverlaySurfaceStyle(uiPt(12)))
+				st.Padding = core.All(uiPt(2) + gap)
+			}
 			st.Direction = core.Row
 			st.AlignItems = core.AlignCenter
 			st.JustifyContent = core.JustifyCenter

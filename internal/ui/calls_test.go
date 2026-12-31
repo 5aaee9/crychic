@@ -436,6 +436,7 @@ func TestCallStageGridSpotlightPinAndExpand(t *testing.T) {
 		t.Fatal("docked call stage should expose vertical resize handle")
 	}
 
+	gridHeight := app.Find("id:call-stage").WindowFrame().Size.Height
 	// Clicking a participant tile pins it into spotlight + filmstrip.
 	app.Press("id:call-tile-member:a1")
 	app.Settle()
@@ -443,11 +444,19 @@ func TestCallStageGridSpotlightPinAndExpand(t *testing.T) {
 		t.Fatal("pinning a tile should switch to spotlight with filmstrip")
 	}
 
+	if h := app.Find("id:call-tile-member:a1").WindowFrame().Size.Height; h < uiPt(callMinTileH) {
+		t.Fatalf("pinned participant squeezed by filmstrip: height %v", h)
+	}
+
 	// Layout toggle switches back to grid and clears pin.
 	app.Press("id:call-stage-layout-toggle")
 	app.Settle()
 	if !app.Exists("id:call-stage-grid") {
 		t.Fatal("layout toggle should return to grid view")
+	}
+
+	if h := app.Find("id:call-stage").WindowFrame().Size.Height; h != gridHeight {
+		t.Fatalf("voice grid height changed from %v to %v after unpinning", gridHeight, h)
 	}
 
 	// Expanding stage hides resize handle while keeping composer mounted.

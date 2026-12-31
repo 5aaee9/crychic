@@ -26,6 +26,8 @@ const (
 	callStagePadY      core.Points = 6
 	callMinTileW       core.Points = 132
 	callMinTileH       core.Points = 96
+	callSpotlightPadY  core.Points = 4
+	callFilmstripGap   core.Points = 8
 	callFilmstripH     core.Points = 84
 	callFilmstripTileW core.Points = 132
 	callFilmstripTileH core.Points = 76
@@ -818,7 +820,7 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 				return out
 			}, slices.Equal[[]callTile])
 
-			hasVideo := func() bool { return a.activeCall.Get().HasVideoStreams() }
+			hasVideo := core.NewMemo(cx, func() bool { return a.activeCall.Get().HasVideoStreams() }).Get
 			denseAudio := func() bool { return len(tilesMemo.Get()) > 4 }
 
 			return core.View{
@@ -859,7 +861,11 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 								return callGridSize{w: w, h: h}
 							})
 
-							return core.Show{
+							showFilmstrip := core.NewMemo(cx, func() bool {
+								const minHeight = callMinTileH + 2*callSpotlightPadY + callFilmstripGap + callFilmstripH
+								return box.Height() >= uiPt(minHeight) && len(filmstripTiles.Get()) > 0
+							}).Get
+							canvas := core.Show{
 								When: func() bool { return spotlightID.Get() != "" },
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
@@ -868,8 +874,8 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 											FlexGrow:  1,
 											MinHeight: core.Pt(0),
 											Direction: core.Column,
-											Padding:   edgesXY(uiPt(callStagePadX), uiPt(4)),
-											Gap:       uiPt(8),
+											Padding:   edgesXY(uiPt(callStagePadX), uiPt(callSpotlightPadY)),
+											Gap:       uiPt(callFilmstripGap),
 										},
 										Children: []core.Node{
 											core.View{
@@ -886,7 +892,7 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 												},
 											},
 											core.Show{
-												When: func() bool { return len(filmstripTiles.Get()) > 0 },
+												When: showFilmstrip,
 												Then: func(cx *core.Scope) core.Node {
 													return core.Scroll{
 														TestID:        "call-stage-filmstrip",
@@ -982,18 +988,7 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 									}
 								},
 							}
-						},
-					},
-					// Integrated flat control bar at the bottom of the stage.
-					core.View{
-						Style: core.Style{
-							FlexShrink:     core.NoShrink,
-							Direction:      core.Row,
-							JustifyContent: core.JustifyCenter,
-							Padding:        core.Edges{Left: uiPt(12), Right: uiPt(12), Top: uiPt(4), Bottom: uiPt(10)},
-						},
-						Children: []core.Node{
-							a.callStageControlBar(cx),
+							return core.Group{canvas, a.callStageControls(cx, hasVideo, showFilmstrip)}
 						},
 					},
 				},

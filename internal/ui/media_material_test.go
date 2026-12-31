@@ -121,9 +121,33 @@ func TestCallStageToolbarMaterial(t *testing.T) {
 	app.Settle()
 	env := core.Environment{Locale: "en-US", OS: core.OSMacOS, OSVersion: core.OSVersion{Major: 26}, Idiom: core.IdiomDesktop, ReduceMotion: true}
 	const bar = "id:call-stage-controls"
+	app.SetEnvironment(env)
 	app.Resize(320, 700)
 	a.selectRoom("!call:example.org")
 	app.Advance(motionNav)
+	checkVoice := func() {
+		t.Helper()
+		if st := app.Find(bar).Style; st.Glass != core.GlassNone || st.Background != 0 || st.BorderWidth != 0 {
+			t.Fatal("voice controls should stay flat even when video is available")
+		}
+	}
+	checkVoice()
+	setStream := func(muted bool) {
+		app.Post(func() {
+			call := a.activeCall.Get()
+			call.LocalMemberID = "alice"
+			call.Streams = []state.CallStream{{ID: "cam", MemberID: "alice", Kind: state.CallStreamCamera, Muted: muted}}
+			a.activeCall.Set(call)
+		})
+		app.Settle()
+	}
+	setStream(false)
+	env.ReduceTransparency = true
+	app.SetEnvironment(env)
+	app.Settle()
+	if st := app.Find(bar).Style; st.Background != a.roles().Popover || st.BorderColor != a.roles().Border {
+		t.Fatal("reduced transparency should restore the opaque popover")
+	}
 	checkMediaToolbar(t, app, env, bar,
 		"label:Unmute", "id:call-camera-toggle", "id:call-screenshare-toggle",
 		"id:call-screenaudio-toggle", "id:call-stage-devices", "id:call-stage-leave")
@@ -135,6 +159,8 @@ func TestCallStageToolbarMaterial(t *testing.T) {
 	if app.Find("id:call-stage-leave").Style.Background != a.roles().Danger {
 		t.Fatal("leave hover lost its destructive background")
 	}
+	setStream(true)
+	checkVoice()
 	app.Resize(1200, 700)
 	app.Advance(motionNav)
 	app.Press("id:call-stage-collapse")
@@ -190,6 +216,10 @@ func TestCallStageControlTargets(t *testing.T) {
 			})
 			app.Settle()
 			check("id:call-camera-toggle", "id:call-screenshare-toggle", "id:call-screenaudio-toggle")
+			st := app.Find(bar).Style
+			if tc.os == core.OSIOS && st.Glass != core.GlassRegular || tc.os == core.OSAndroid && (st.Glass != core.GlassNone || st.Background != a.roles().Popover) {
+				t.Fatalf("unexpected screen-share controls: glass=%v background=%v", st.Glass, st.Background)
+			}
 		})
 	}
 }

@@ -33,7 +33,7 @@ const (
 	callBannerAvatars    = 6
 
 	defaultAudioStageHeight core.Points = 188
-	defaultVideoStageHeight core.Points = 320
+	defaultMediaStageHeight core.Points = 320
 	minCallStageHeight      core.Points = 148
 	maxCallStageHeight      core.Points = 560
 )
@@ -273,8 +273,9 @@ func (a *App) togglePinCallTile(tileID string) {
 }
 
 func (a *App) defaultStageHeightForActiveCall() core.Points {
-	if a.activeCall.Get().HasVideoStreams() {
-		return uiPt(defaultVideoStageHeight)
+	// Spotlight needs space for the filmstrip even when the pinned member is audio-only.
+	if a.activeCall.Get().HasVideoStreams() || a.callPinnedTile.Get() != "" || a.callLayout.Get() == callLayoutSpotlight {
+		return uiPt(defaultMediaStageHeight)
 	}
 	return uiPt(defaultAudioStageHeight)
 }
