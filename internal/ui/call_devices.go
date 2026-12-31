@@ -251,16 +251,19 @@ func (a *App) adwCallDeviceRows(cx *core.Scope, items []dropdownItem) core.Node 
 	return rows
 }
 
-func (a *App) callMicMenu(cx *core.Scope, mic core.Node) core.Node {
+func (a *App) callMicMenu(cx *core.Scope, mic core.Node, onOpenChange func(bool)) core.Node {
 	if nativeDesktopMenu(cx) {
 		return nativeContextMenu(cx, mic, func() []dropdownItem {
 			return a.withCallSettings(cx, a.callInputMenu(cx, microphone.Devices()).submenu)
-		}, nil)
+		}, onOpenChange)
 	}
 	inputs := core.NewSignalFunc(cx, []microphone.Device(nil), slices.Equal[[]microphone.Device])
 	return a.adwContextMenu(core.Style{}, func(open bool, _ base.Reason) {
 		if open && !isMobilePlatform(cx) {
 			inputs.Set(microphone.Devices())
+		}
+		if onOpenChange != nil {
+			onOpenChange(open)
 		}
 	}, mic, core.Dynamic(func(cx *core.Scope) core.Node {
 		return a.adwCallDeviceRows(cx, a.withCallSettings(cx, []dropdownItem{a.callInputMenu(cx, inputs.Get())}))

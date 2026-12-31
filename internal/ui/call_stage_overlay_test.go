@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/state"
@@ -38,6 +39,38 @@ func TestCallStageOverlayPosition(t *testing.T) {
 	}
 }
 
+func TestCallStageOverlayTouchWake(t *testing.T) {
+	a, app := newScreenStage(t)
+	const bar = "id:call-stage-controls"
+	const tile = "id:call-tile-stream:share"
+	surface := app.Find("id:call-stream-surface-share")
+	before := surface.WindowFrame()
+	app.Advance(videoControlsHideDelay)
+	app.Advance(motionNormal)
+	if len(app.QueryMounted(bar)) != 0 {
+		t.Fatal("idle controls still mounted")
+	}
+	at := core.Point{X: 40, Y: 32}
+	finger := app.Touch(tile, at)
+	finger.Move(core.Point{X: 100, Y: 32})
+	finger.Lift()
+	if app.Exists(bar) || a.callPinnedTile.GetUntracked() != "" {
+		t.Fatal("drag was treated as a tap")
+	}
+	app.Touch(tile, at).Lift()
+	app.Advance(time.Second) // A separate tap, outside the double-click interval.
+	if !app.Exists(bar) || a.callPinnedTile.GetUntracked() != "" {
+		t.Fatal("first tap should only reveal controls")
+	}
+	if got := app.Find("id:call-stream-surface-share"); got != surface || got.WindowFrame() != before {
+		t.Fatal("hiding and revealing controls remounted or resized the stream")
+	}
+	app.Touch(tile, at).Lift()
+	if a.callPinnedTile.GetUntracked() != "stream:share" {
+		t.Fatal("visible controls prevented pinning")
+	}
+}
+
 func TestCallStageOverlayFitsShortestStage(t *testing.T) {
 	a, app := newScreenStage(t)
 	surface := app.Find("id:call-stream-surface-share")
@@ -56,4 +89,109 @@ func TestCallStageOverlayFitsShortestStage(t *testing.T) {
 	if !app.Exists("id:call-stage-filmstrip") || app.Find("id:call-stream-surface-share") != surface {
 		t.Fatal("resizing should restore the filmstrip without restarting the shared screen")
 	}
+}
+
+func TestCallStageOverlayMousePress(t *testing.T) {
+	a, app := newScreenStage(t)
+	app.SetEnvironment(core.Environment{Locale: "en-US", OS: core.OSLinux, Pointer: core.PointerFine})
+	app.Advance(videoControlsHideDelay + motionNormal)
+	app.Settle()
+	const tile = "id:call-tile-stream:share"
+	app.Press(tile)
+	if a.callPinnedTile.GetUntracked() != "stream:share" {
+		t.Fatal("mouse click should pin even while the controls are hidden")
+	}
+	app.Advance(time.Second)
+	app.DoublePress(tile)
+	if a.callStage.GetUntracked() != callStageExpanded {
+		t.Fatal("double click did not expand the stage")
+	}
+}
+
+func TestCallStageOverlayFollowsLiveStreams(t *testing.T) {
+	a, app := newScreenStage(t)
+	const bar = "id:call-stage-controls"
+	setCamera := func(muted bool) {
+		app.Post(func() {
+			st := a.activeCall.GetUntracked()
+			st.Streams = []state.CallStream{{ID: "camera", MemberID: "alice", Kind: state.CallStreamCamera, Muted: muted}}
+			a.activeCall.Set(st)
+		})
+		app.Settle()
+	}
+	app.Advance(videoControlsHideDelay + motionNormal)
+	setCamera(true)
+	app.Advance(videoControlsHideDelay + motionNormal)
+	grid := app.Find("id:call-stage-grid").WindowFrame()
+	if controls := app.Find(bar).WindowFrame(); controls.Origin.Y < grid.Origin.Y+grid.Size.Height {
+		t.Fatalf("voice controls %v overlap grid %v", controls, grid)
+	}
+	setCamera(false)
+	grid = app.Find("id:call-stage-grid").WindowFrame()
+	if controls := app.Find(bar).WindowFrame(); controls.Origin.Y >= grid.Origin.Y+grid.Size.Height {
+		t.Fatalf("camera controls %v left space below grid %v", controls, grid)
+	}
+	app.Advance(videoControlsHideDelay)
+	app.Advance(motionNormal)
+	if app.Exists(bar) || app.Find("id:call-stage-grid").WindowFrame() != grid {
+		t.Fatal("camera controls did not hide in place")
+	}
+}
+
+func TestCallStageOverlayInteractionHolds(t *testing.T) {
+	_, app := newScreenStage(t)
+	const bar = "id:call-stage-controls"
+	const idle = videoControlsHideDelay + motionNormal
+	app.Hover("id:call-stage-leave")
+	app.Advance(idle)
+	app.Find(bar)
+	app.HoverOut()
+	app.Advance(idle)
+	app.Settle()
+	if app.Exists(bar) {
+		t.Fatal("controls stayed visible after the pointer left")
+	}
+	app.Hover("id:call-tile-stream:share")
+	app.Advance(motionNormal)
+	app.Press("id:call-stage-devices")
+	app.HoverOut()
+	app.Advance(idle)
+	app.Find("role:menu")
+	app.FindMounted(bar)
+	app.Key("escape")
+	app.Settle()
+	app.Focus("id:call-stage-leave")
+	app.Advance(idle)
+	app.Find(bar)
+}
+
+func TestCallStageOverlayHeldTouch(t *testing.T) {
+	_, app := newScreenStage(t)
+	const bar = "id:call-stage-controls"
+	app.Advance(videoControlsHideDelay - motionQuick)
+	finger := app.Touch("id:call-stage-devices", core.Point{X: 10, Y: 10})
+	app.Advance(motionQuick + motionNormal)
+	if !app.Exists(bar) {
+		t.Fatal("controls disappeared under a finger")
+	}
+	finger.Cancel()
+	app.Advance(videoControlsHideDelay)
+	app.Advance(motionNormal)
+	if app.Exists(bar) || app.Exists("role:menu") {
+		t.Fatal("cancelled touch should release the controls without opening a menu")
+	}
+}
+
+func TestCallStageOverlayScreenReader(t *testing.T) {
+	_, app := newScreenStage(t)
+	env := core.Environment{Locale: "en-US", OS: core.OSLinux, ReduceMotion: true}
+	app.SetEnvironment(env)
+	app.Advance(videoControlsHideDelay)
+	if len(app.QueryMounted("id:call-stage-controls")) != 0 {
+		t.Fatal("reduced motion should skip the exit fade")
+	}
+	env.ScreenReader = true
+	app.SetEnvironment(env)
+	app.Advance(2 * videoControlsHideDelay)
+	app.Find("id:call-stage-controls")
 }

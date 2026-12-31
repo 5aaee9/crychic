@@ -247,7 +247,7 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 // callMicButton renders the standard .flat monochrome microphone toggle.
 // Right-clicking opens a quick microphone selector refreshed on open.
 func (a *App) callMicButton(cx *core.Scope) core.Node {
-	return a.callMicMenu(cx, a.callMicToggle(cx))
+	return a.callMicMenu(cx, a.callMicToggle(cx), nil)
 }
 
 func (a *App) callMicToggle(cx *core.Scope) core.View {
@@ -468,7 +468,7 @@ func callControlButton(cx *core.Scope, button core.View, stage bool) core.View {
 	return button
 }
 
-func (a *App) callStageControlBar(cx *core.Scope, floating func() bool) core.View {
+func (a *App) callStageControlBar(cx *core.Scope, floating func() bool, onMenuChange func(bool)) core.View {
 	return core.View{
 		TestID: "call-stage-controls",
 		StyleFunc: func() core.Style {
@@ -487,9 +487,9 @@ func (a *App) callStageControlBar(cx *core.Scope, floating func() bool) core.Vie
 			return st
 		},
 		Children: []core.Node{
-			a.callMicMenu(cx, callControlButton(cx, a.callMicToggle(cx), true)),
+			a.callMicMenu(cx, callControlButton(cx, a.callMicToggle(cx), true), onMenuChange),
 			a.callCapabilityControls(cx, true),
-			a.callDevicesDropdown(cx, true, nil),
+			a.callDevicesDropdown(cx, true, onMenuChange),
 			callControlButton(cx, a.callLeaveIconButton(cx, "call-stage-leave"), true),
 		},
 	}

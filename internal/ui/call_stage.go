@@ -565,7 +565,7 @@ func (a *App) callAudioParticipantView(cx *core.Scope, item func() callTile, den
 
 // callMediaTileView renders a borderless rounded surface for video, screen share,
 // spotlight, or filmstrip tiles.
-func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func() core.Style, compact bool) core.Node {
+func (a *App) callMediaTileView(cx *core.Scope, overlay *callStageOverlay, item func() callTile, style func() core.Style, compact bool) core.Node {
 	hovered := core.NewSignal(cx, false)
 	level := speakingRing(cx, func() bool {
 		t := item()
@@ -602,12 +602,14 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 			hovered.Set(false)
 		},
 		OnPress: func(e core.PressEvent) {
-			t := item()
+			if overlay.wakeOnly(cx, e) {
+				return
+			}
 			if e.Clicks == 2 {
 				a.toggleExpandCallStage()
 				return
 			}
-			a.togglePinCallTile(t.ID)
+			a.togglePinCallTile(item().ID)
 		},
 		StyleFunc: func() core.Style {
 			p := a.roles()
@@ -732,7 +734,11 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 									}
 									return locales.CallPin(cx)
 								}),
-								OnPress: func(core.PressEvent) { a.togglePinCallTile(item().ID) },
+								OnPress: func(e core.PressEvent) {
+									if !overlay.wakeOnly(cx, e) {
+										a.togglePinCallTile(item().ID)
+									}
+								},
 								StyleFunc: func() core.Style {
 									p := a.roles()
 									bg := p.Popover
@@ -821,10 +827,14 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 			}, slices.Equal[[]callTile])
 
 			hasVideo := core.NewMemo(cx, func() bool { return a.activeCall.Get().HasVideoStreams() }).Get
+			overlay := newCallStageOverlay(cx, hasVideo)
 			denseAudio := func() bool { return len(tilesMemo.Get()) > 4 }
 
 			return core.View{
-				TestID: "call-stage",
+				TestID:      "call-stage",
+				OnMouseMove: func(core.MouseEvent) { overlay.show() },
+				OnFocusIn:   func() { overlay.focused.Set(true) },
+				OnFocusOut:  func() { overlay.focused.Set(false) },
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					st := core.Style{
@@ -885,7 +895,7 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 													// nothing from the previous tile carries over.
 													core.Dynamic(func(cx *core.Scope) core.Node {
 														spotlightID.Get()
-														return a.callMediaTileView(cx, spotlightTile, func() core.Style {
+														return a.callMediaTileView(cx, overlay, spotlightTile, func() core.Style {
 															return core.Style{Width: core.Pct(100), Height: core.Pct(100)}
 														}, false)
 													}),
@@ -905,7 +915,7 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 																Children: []core.Node{
 																	core.Each(filmstripTiles.Get, func(t callTile) string { return t.ID },
 																		func(cx *core.Scope, item func() callTile, _ func() int) core.Node {
-																			return a.callMediaTileView(cx, item, func() core.Style {
+																			return a.callMediaTileView(cx, overlay, item, func() core.Style {
 																				return core.Style{
 																					Width:      core.Pt(uiPt(callFilmstripTileW)),
 																					Height:     core.Pt(uiPt(callFilmstripTileH)),
@@ -944,7 +954,7 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 														Children: []core.Node{
 															core.Each(tilesMemo.Get, func(t callTile) string { return t.ID },
 																func(cx *core.Scope, item func() callTile, _ func() int) core.Node {
-																	return a.callMediaTileView(cx, item, func() core.Style {
+																	return a.callMediaTileView(cx, overlay, item, func() core.Style {
 																		d := gridDims.Get()
 																		return core.Style{
 																			Width:      core.Pt(d.w),
@@ -988,7 +998,7 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 									}
 								},
 							}
-							return core.Group{canvas, a.callStageControls(cx, hasVideo, showFilmstrip)}
+							return core.Group{canvas, a.callStageControls(cx, overlay, showFilmstrip)}
 						},
 					},
 				},
