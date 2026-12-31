@@ -61,11 +61,11 @@ func TestLargeTextSidebar(t *testing.T) {
 	search, sortButton := app.Find("id:sidebar-search"), app.Find("id:sidebar-view")
 	requireSeparateChildren(t, header, title, search, sortButton)
 	for _, target := range []*nsgotest.View{search, sortButton} {
-		if b := target.Bounds(); b.Size.Width < 48 || b.Size.Height < 48 {
+		if b := target.Bounds(); !near(b.Size.Width, uiPt(32)) || !near(b.Size.Height, uiPt(32)) {
 			t.Fatalf("Android header target: %+v", b)
 		}
 	}
-	if pill := app.Find("id:sidebar-filter-unread").Bounds(); boundsBottom(header.Bounds()) > pill.Origin.Y || pill.Size.Height < 48 {
+	if pill := app.Find("id:sidebar-filter-unread").Bounds(); boundsBottom(header.Bounds()) > pill.Origin.Y || pill.Size.Height < uiPt(25) || pill.Size.Height >= 48 {
 		t.Fatalf("space header %+v, unread filter %+v", header.Bounds(), pill)
 	}
 	requireSeparateChildren(t, app.Find("id:user-bar"), app.Find("id:account-switcher-trigger"), app.Find("id:sidebar-transfers"))
@@ -107,7 +107,7 @@ func TestLargeTextMemberFooter(t *testing.T) {
 	requireSeparateChildren(t, footer, count, invites)
 	requireSeparateChildren(t, invites, app.Find("id:members-pending-invites >> text:1 pending invitation"))
 	list := app.Find("id:member-list")
-	if boundsBottom(list.Bounds()) > footer.Bounds().Origin.Y+0.5 || invites.Bounds().Size.Height < 44 {
+	if boundsBottom(list.Bounds()) > footer.Bounds().Origin.Y+0.5 {
 		t.Fatalf("list %+v, footer %+v, invitations %+v", list.Bounds(), footer.Bounds(), invites.Bounds())
 	}
 	requireSeparateChildren(t, list, app.Find("id:member-list >> text:Alice"), app.Find("id:member-list >> text:Bob"))
@@ -136,7 +136,7 @@ func TestLargeTextSelection(t *testing.T) {
 	const bar = "id:message-selection-bar"
 	copyButton := app.Find(bar + " >> label:Copy")
 	requireSeparateChildren(t, app.Find(bar), copyButton, app.Find(bar+" >> label:Generate Image"))
-	if b := copyButton.Bounds(); b.Size.Width < 48 || b.Size.Height < 48 {
+	if b := copyButton.Bounds(); b.Size.Width < 48 || !near(b.Size.Height, uiPt(44)) {
 		t.Fatalf("Android copy target: %+v", b)
 	}
 }

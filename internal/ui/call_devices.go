@@ -276,10 +276,10 @@ func (a *App) callDevicesDropdown(cx *core.Scope, stage bool, onOpenChange func(
 		align, testID = core.AlignCenter, "call-stage-devices"
 	}
 	if nativeDesktopMenu(cx) {
-		return callControlButton(cx, a.nativeCallDevicesButton(cx, testID, onOpenChange, camera.Devices), stage)
+		return a.nativeCallDevicesButton(cx, testID, onOpenChange, camera.Devices)
 	}
 	label := func() string { return locales.CallDevices(cx) }
-	trigger := callControlButton(cx, a.adwIconButtonFunc(cx, lucide.Settings2, label, nil, nil), stage)
+	trigger := a.adwIconButtonFunc(cx, lucide.Settings2, label, nil, nil)
 	inputs := core.NewSignalFunc(cx, []microphone.Device(nil), slices.Equal[[]microphone.Device])
 	cameras := core.NewSignalFunc(cx, []camera.Device(nil), slices.Equal[[]camera.Device])
 	video := core.NewMemo(cx, func() bool { return a.activeCall.Get().Capabilities.Video })

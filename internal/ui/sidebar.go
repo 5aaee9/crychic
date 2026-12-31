@@ -62,7 +62,6 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 	actions := core.Style{Direction: core.Row, Gap: uiPt(2)}
 	if touchInput(cx) {
 		actions.AlignItems = core.AlignCenter
-		actions.Gap = 0
 		actions.Wrap = core.Wrap
 		actions.MaxWidth = core.Pct(100)
 	}
@@ -101,7 +100,6 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 						style.MinHeight = core.Pt(uiPt(headerBarHeight))
 						style.Wrap = core.Wrap
 						style.AlignContent = core.AlignCenter
-						style.Gap = 0
 					} else {
 						style.Height = core.Pt(uiPt(headerBarHeight))
 					}
@@ -112,7 +110,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 						When: showRailToggle,
 						Then: func(cx *core.Scope) core.Node {
 							return withTestID(
-								headerButton(cx, a.adwIconButtonFunc(
+								a.adwIconButtonFunc(
 									cx,
 									lucide.PanelLeft,
 									func() string {
@@ -123,7 +121,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 									},
 									a.isSpaceRailCollapsed,
 									a.toggleSpaceRailCollapsed,
-								)),
+								),
 								"sidebar-toggle-rail",
 							)
 						},
@@ -170,16 +168,16 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 						Children: []core.Node{
 							a.sidebarAddButton(cx),
 							withTestID(
-								headerButton(cx, a.adwIconButtonFunc(cx, lucide.Search, func() string { return locales.SidebarSearch(cx) }, nil, a.openGlobalSearch)),
+								a.adwIconButtonFunc(cx, lucide.Search, func() string { return locales.SidebarSearch(cx) }, nil, a.openGlobalSearch),
 								"sidebar-search",
 							),
 							a.sidebarViewMenu(cx),
 							core.Show{
 								When: a.sidebarMatrixSpace,
 								Then: func(cx *core.Scope) core.Node {
-									return headerButton(cx, a.adwIconButtonFunc(cx, lucide.EllipsisVertical, func() string { return locales.SpaceDetailsTooltip(cx) }, nil, func() {
+									return a.adwIconButtonFunc(cx, lucide.EllipsisVertical, func() string { return locales.SpaceDetailsTooltip(cx) }, nil, func() {
 										a.openDetails(cx, a.selectedSpace.Get())
-									}))
+									})
 								},
 							},
 						},
@@ -758,9 +756,6 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 					CornerRadius: uiPt(8),
 					Background:   bg,
 				}
-				if touchInput(cx) {
-					st.MinHeight = core.Pt(touchTargetSize(cx, 0))
-				}
 				if interactive {
 					st.Cursor = core.CursorPointer
 					st.Hover = &core.Style{Background: hover}
@@ -901,23 +896,20 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 
 // sidebarMenuTrigger is the icon button that opens a sidebar header menu.
 func (a *App) sidebarMenuTrigger(svg func() *core.SVG, label func() string) core.Node {
-	return core.Func(func(cx *core.Scope) core.Node {
-		size := core.Pt(touchTargetSize(cx, 32))
-		return core.View{
-			Tooltip: a.tooltipFunc(label),
-			Style: core.Style{
-				Width:          size,
-				Height:         size,
-				CornerRadius:   uiPt(7),
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Hover:          &core.Style{Background: theme.ColorHover},
-			},
-			Children: []core.Node{
-				core.Icon{SVG: svg(), Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary}},
-			},
-		}
-	})
+	return core.View{
+		Tooltip: a.tooltipFunc(label),
+		Style: core.Style{
+			Width:          core.Pt(uiPt(32)),
+			Height:         core.Pt(uiPt(32)),
+			CornerRadius:   uiPt(7),
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Hover:          &core.Style{Background: theme.ColorHover},
+		},
+		Children: []core.Node{
+			core.Icon{SVG: svg(), Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary}},
+		},
+	}
 }
 
 func (a *App) setRoomSort(sort config.RoomSort) {
@@ -981,6 +973,7 @@ func (a *App) unjoinedSubSpaceHeader(cx *core.Scope, space func() state.SpaceChi
 	join := core.View{
 		LabelFunc: label,
 		Tooltip:   a.tooltipFunc(label),
+		HitSlop:   rowTouchHitSlop(cx, 32, 4),
 		OnPress: func(core.PressEvent) {
 			a.joinSpaceChild(cx, space(), busy)
 		},
@@ -991,10 +984,6 @@ func (a *App) unjoinedSubSpaceHeader(cx *core.Scope, space func() state.SpaceChi
 			}
 			return core.Icon{SVG: lucide.LogIn(), Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextSubtle}}
 		})},
-	}
-	if touchInput(cx) {
-		size := core.Pt(touchTargetSize(cx, 32))
-		join.Style.Width, join.Style.Height = size, size
 	}
 	return a.adwContextMenu(
 		core.Style{},
@@ -1040,12 +1029,10 @@ func (a *App) unjoinedParentRow(cx *core.Scope, item func() state.SpaceChildRoom
 		},
 		StyleFunc: func() core.Style {
 			return core.Style{
-				MinHeight:      core.Pt(touchTargetSize(cx, 0)),
-				JustifyContent: core.JustifyCenter,
-				Padding:        core.Edges{Left: uiPt(core.Points(10 + sidebarTreeIndent*depth())), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(3)},
-				CornerRadius:   a.sidebarRowRadius(8),
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: theme.ColorHover},
+				Padding:      core.Edges{Left: uiPt(core.Points(10 + sidebarTreeIndent*depth())), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(3)},
+				CornerRadius: a.sidebarRowRadius(8),
+				Cursor:       core.CursorPointer,
+				Hover:        &core.Style{Background: theme.ColorHover},
 			}
 		},
 		Children: []core.Node{core.Text{
@@ -1085,7 +1072,6 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom, 
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
 				Gap:          uiPt(9),
-				MinHeight:    core.Pt(touchTargetSize(cx, 32)),
 				Padding:      core.Edges{Left: uiPt(core.Points(10 + sidebarTreeIndent*depth())), Top: uiPt(5), Right: uiPt(10), Bottom: uiPt(5)},
 				CornerRadius: a.sidebarRowRadius(8),
 				Cursor:       core.CursorPointer,
@@ -1606,10 +1592,9 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 							if a.downloadsOpen.Get() || (a.usesUserDeck() && a.userDeckMode() == userDeckTransfers) {
 								bg = p.Active
 							}
-							size := core.Pt(touchTargetSize(cx, 32))
 							return core.Style{
-								Width:          size,
-								Height:         size,
+								Width:          core.Pt(uiPt(32)),
+								Height:         core.Pt(uiPt(32)),
 								CornerRadius:   uiPt(7),
 								Background:     bg,
 								AlignItems:     core.AlignCenter,
@@ -1681,7 +1666,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 							},
 						},
 					},
-					headerButton(cx, a.adwIconButtonFunc(cx, lucide.Settings, func() string { return locales.SidebarAccountSettings(cx) }, a.settingsOpen.Get, a.openSettings)),
+					a.adwIconButtonFunc(cx, lucide.Settings, func() string { return locales.SidebarAccountSettings(cx) }, a.settingsOpen.Get, a.openSettings),
 				},
 			},
 		},

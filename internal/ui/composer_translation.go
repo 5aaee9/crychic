@@ -185,7 +185,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceBetween,
 					Gap:            uiPt(8),
-					Padding:        composerBannerPadding(cx),
+					Padding:        edgesXY(uiPt(12), uiPt(6)),
 					Background:     theme.ColorSidebar,
 					Borders:        core.Edges{Bottom: 1},
 					BorderColor:    theme.ColorHairline,
@@ -378,7 +378,7 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 				if menuOpen.Get() || cs.translating.Get() {
 					bg = p.Active
 				}
-				st := composerRoundButton(btnCx)
+				st := composerRoundButton()
 				st.Background = bg
 				st.Cursor = core.CursorPointer
 				st.Hover = &core.Style{Background: p.Hover}

@@ -67,11 +67,12 @@ func showVoiceTranscriptBanner(cs *composerState) bool {
 func (a *App) voiceMicButton(cx *core.Scope, cs *composerState) core.Node {
 	return core.View{
 		TestID:    "composer-voice-record",
+		HitSlop:   rowTouchHitSlop(cx, composerButtonSize, composerButtonGap),
 		LabelFunc: func() string { return locales.ChatVoiceRecord(cx) },
 		Tooltip:   a.tooltipFunc(func() string { return locales.ChatVoiceRecord(cx) }),
 		OnPress:   func(core.PressEvent) { a.startVoice(cx, cs) },
 		StyleFunc: func() core.Style {
-			st := composerRoundButton(cx)
+			st := composerRoundButton()
 			st.Cursor = core.CursorPointer
 			st.Hover = &core.Style{Background: a.roles().Hover}
 			return st
@@ -108,7 +109,7 @@ func (a *App) voiceTranscriptBanner(cx *core.Scope, cs *composerState) core.Node
 	}
 	return core.Show{
 		When: func() bool { return showVoiceTranscriptBanner(cs) },
-		Then: func(bannerCx *core.Scope) core.Node {
+		Then: func(*core.Scope) core.Node {
 			return core.View{
 				TestID: "composer-voice-transcript",
 				Style: core.Style{
@@ -116,7 +117,7 @@ func (a *App) voiceTranscriptBanner(cx *core.Scope, cs *composerState) core.Node
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceBetween,
 					Gap:            uiPt(8),
-					Padding:        composerBannerPadding(bannerCx),
+					Padding:        edgesXY(uiPt(12), uiPt(7)),
 					Background:     theme.ColorSidebar,
 					Borders:        core.Edges{Bottom: 1},
 					BorderColor:    theme.ColorHairline,
@@ -284,8 +285,8 @@ func (a *App) voiceTranscriptBanner(cx *core.Scope, cs *composerState) core.Node
 												bg = p.Fill
 											}
 											return core.Style{
-												Width:          core.Pt(touchTargetSize(btnCx, 28)),
-												Height:         core.Pt(touchTargetSize(btnCx, 28)),
+												Width:          core.Pt(uiPt(28)),
+												Height:         core.Pt(uiPt(28)),
 												FlexShrink:     core.NoShrink,
 												CornerRadius:   uiPt(7),
 												Background:     bg,
@@ -326,27 +327,31 @@ func (a *App) voiceTranscriptBanner(cx *core.Scope, cs *composerState) core.Node
 func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(id.RoomID)) core.Node {
 	phase := func() voicePhase { return cs.voiceNow().phase }
 	busy := func() bool { return !cs.voiceNow().canSendOrConvert() }
+	side, gap := core.Points(8), core.Points(6)
+	if touchInput(cx) {
+		side, gap = 2, 2
+	}
 	return core.View{
 		TestID: "composer-voice",
 		StyleFunc: func() core.Style {
 			_, _, minH, _ := composerMetrics(a.chatTextScaleFactor())
-			side, vertical, gap := composerBarSpacing(cx, 6)
 			return core.Style{
 				Direction:  core.Row,
 				AlignItems: core.AlignCenter,
-				Padding:    edgesXY(side, vertical),
-				Gap:        gap,
-				Height:     core.Pt(max(minH, touchTargetSize(cx, composerButtonSize)) + 2*vertical),
+				Padding:    edgesXY(uiPt(side), uiPt(6)),
+				Gap:        uiPt(gap),
+				Height:     core.Pt(max(minH, uiPt(composerButtonSize)) + uiPt(12)),
 			}
 		},
 		Children: []core.Node{
 			core.View{
 				TestID:    "composer-voice-discard",
+				HitSlop:   rowTouchHitSlop(cx, composerButtonSize, gap),
 				LabelFunc: func() string { return locales.ChatVoiceDiscard(cx) },
 				Tooltip:   a.tooltipFunc(func() string { return locales.ChatVoiceDiscard(cx) }),
 				OnPress:   func(core.PressEvent) { cs.discardVoice() },
 				StyleFunc: func() core.Style {
-					st := composerRoundButton(cx)
+					st := composerRoundButton()
 					st.Cursor = core.CursorPointer
 					st.Hover = &core.Style{Background: a.roles().Hover}
 					return st
@@ -451,12 +456,13 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 				Then: func(stopCx *core.Scope) core.Node {
 					return core.View{
 						TestID:    "composer-voice-stop",
+						HitSlop:   rowTouchHitSlop(cx, composerButtonSize, gap),
 						Role:      core.RoleButton,
 						LabelFunc: func() string { return locales.ChatVoiceStop(stopCx) },
 						Tooltip:   a.tooltipFunc(func() string { return locales.ChatVoiceStop(stopCx) }),
 						OnPress:   func(core.PressEvent) { a.stopVoice(cx, cs) },
 						StyleFunc: func() core.Style {
-							st := composerRoundButton(cx)
+							st := composerRoundButton()
 							st.Cursor = core.CursorPointer
 							st.Hover = &core.Style{Background: a.roles().Hover}
 							return st
@@ -472,13 +478,14 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 			},
 			core.View{
 				TestID:    "composer-voice-send",
+				HitSlop:   rowTouchHitSlop(cx, composerButtonSize, gap),
 				Disabled:  busy,
 				LabelFunc: func() string { return locales.ChatVoiceSend(cx) },
 				Tooltip:   a.tooltipFunc(func() string { return locales.ChatVoiceSend(cx) }),
 				OnPress:   func(core.PressEvent) { a.sendVoice(cx, cs, onSent) },
 				StyleFunc: func() core.Style {
 					p := a.roles()
-					st := composerRoundButton(cx)
+					st := composerRoundButton()
 					if !busy() {
 						st.Background = p.Accent
 						st.Cursor = core.CursorPointer

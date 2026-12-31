@@ -22,7 +22,7 @@ func checkComposerButtonRow(t *testing.T, app *nsgotest.App, size core.Points, s
 	var top core.Points
 	for i, sel := range selectors {
 		f := app.Find(sel).WindowFrame()
-		if !near(f.Size.Width, size) || !near(f.Size.Height, size) {
+		if !squareFrame(f.Size, size) {
 			t.Fatalf("%s frame %+v, want a %v square", sel, f, size)
 		}
 		if i == 0 {
@@ -44,9 +44,9 @@ func TestComposerButtonFrames(t *testing.T) {
 		zoom, text    int
 		stacked       bool
 	}{
-		{"ios", core.OSIOS, 390, 44, 100, 100, false},
-		{"android-narrow", core.OSAndroid, 320, 48, 100, 100, false},
-		{"android-large-text", core.OSAndroid, 320, 48, 100, 150, true},
+		{"ios", core.OSIOS, 390, 35.2, 100, 100, false},
+		{"android-narrow", core.OSAndroid, 320, 32, 100, 100, false},
+		{"android-large-text", core.OSAndroid, 320, 32, 100, 150, true},
 		{"android-zoom", core.OSAndroid, 320, 48, 150, 150, true},
 		{"ios-zoom", core.OSIOS, 390, 52.8, 150, 150, true},
 		{"desktop", core.OSLinux, 1024, 32, 100, 100, false},
@@ -113,8 +113,8 @@ func TestComposerButtonFrames(t *testing.T) {
 				app.Settle()
 				restore := app.Find("id:composer-translate-restore").WindowFrame()
 				closeButton := app.Find("id:composer-translate-dismiss").WindowFrame()
-				minHeight := touchTargetSize(a.rootCx, 0)
-				if restore.Size.Height < minHeight || closeButton.Size.Height < minHeight || closeButton.Size.Width < minHeight ||
+				size := uiPt(24)
+				if restore.Size.Height <= 0 || !squareFrame(closeButton.Size, size) ||
 					restore.Origin.X+restore.Size.Width > closeButton.Origin.X || closeButton.Origin.X+closeButton.Size.Width > tc.width {
 					t.Fatalf("translation actions: restore=%v dismiss=%v", restore, closeButton)
 				}

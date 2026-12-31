@@ -41,6 +41,7 @@ var defaultHeaderActions = []headerAction{headerSearch, headerCall, headerTransl
 // Room header geometry shared by its styles and the fold computation.
 const (
 	headerPadStart            core.Points = 16
+	headerBackPadStart        core.Points = headerBackInset
 	headerPadEnd              core.Points = 12
 	headerSinglePanePadEnd    core.Points = 8
 	headerGap                 core.Points = 12
@@ -49,6 +50,7 @@ const (
 	headerSinglePaneTitlePadX core.Points = 4
 	headerAvatarSize          core.Points = 32
 	headerTitleGap            core.Points = 10
+	headerSinglePaneBackGap   core.Points = 4
 	headerButtonSize          core.Points = 32
 	headerActionGap           core.Points = 4
 	headerSubSize             core.Points = 12
@@ -58,8 +60,7 @@ const (
 	headerTitleShare                      = 0.48
 	headerActionPitch                     = headerButtonSize + headerActionGap
 	headerBaseChrome                      = headerPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap
-	headerSinglePaneBase                  = headerSinglePanePadEnd + headerSinglePaneGap + 2*headerSinglePaneTitlePadX + headerAvatarSize + headerTitleGap
-	headerSinglePaneChrome                = headerBackInset + headerActionPitch + headerSinglePaneBase
+	headerSinglePaneChrome                = headerBackPadStart + headerSinglePanePadEnd + headerSinglePaneGap + 2*headerSinglePaneTitlePadX + headerAvatarSize + headerTitleGap + headerButtonSize + headerSinglePaneBackGap
 )
 
 // normalizeHeaderActions keeps the known actions of saved in their order and
@@ -98,34 +99,17 @@ func moveHeaderActionBefore(order []headerAction, act, to headerAction) []header
 	return slices.Insert(out, slices.Index(out, to), act)
 }
 
-// Larger touch targets consume the space between buttons first.
-func headerButtonGap(cx *core.Scope) core.Points {
-	return max(0, uiPt(headerActionPitch)-touchTargetSize(cx, headerButtonSize))
-}
-
-// Grow the touch target into the leading inset so the arrow stays aligned
-// with the back arrows on other pages.
-func (a *App) singlePaneHeaderStart(cx *core.Scope) (padding, backSlot core.Points) {
-	if a.verticalBar.holdsBack() {
-		return uiPt(headerBackInset), 0
-	}
-	size := touchTargetSize(cx, headerButtonSize)
-	return max(0, (uiPt(headerBarHeight)-size)/2), size + headerButtonGap(cx)
-}
-
-// headerActionsThatFit returns how many of n actions stay in a header barW
+// headerShownActions returns how many of n actions stay in a header barW
 // wide whose fixed chrome takes chromeW. Like a browser address bar, the
 // title has a fixed budget, a share of the bar however long its text; the
 // actions take the rest and fold from the end into an overflow menu, which
 // takes a slot of its own.
-func headerActionsThatFit(cx *core.Scope, n int, barW, chromeW core.Points) int {
-	gap := headerButtonGap(cx)
-	pitch := touchTargetSize(cx, headerButtonSize) + gap
-	room := barW - chromeW - max(uiPt(headerTitleMinW), barW*headerTitleShare) + gap
-	if core.Points(n)*pitch <= room {
+func headerShownActions(n int, barW, chromeW core.Points) int {
+	room := barW - chromeW - max(uiPt(headerTitleMinW), barW*headerTitleShare) + uiPt(headerActionGap)
+	if core.Points(n)*uiPt(headerActionPitch) <= room {
 		return n
 	}
-	return max(0, int(room/pitch)-1)
+	return max(0, int(room/uiPt(headerActionPitch))-1)
 }
 
 // setHeaderActions shows and saves order.
@@ -224,8 +208,7 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room, enter
 func (a *App) chatHeaderStyle() core.Style {
 	padLeft, padRight, gap := uiPt(headerPadStart), uiPt(headerPadEnd), uiPt(headerGap)
 	if a.isSinglePane() {
-		padLeft, _ = a.singlePaneHeaderStart(a.rootCx)
-		padRight, gap = uiPt(headerSinglePanePadEnd), uiPt(headerSinglePaneGap)
+		padLeft, padRight, gap = uiPt(headerBackPadStart), uiPt(headerSinglePanePadEnd), uiPt(headerSinglePaneGap)
 	}
 	style := core.Style{
 		MinHeight:   core.Pt(uiPt(headerBarHeight)),
@@ -255,7 +238,7 @@ func (a *App) roomHeaderContents(cx *core.Scope, currentRoom func() state.Room, 
 			StyleFunc: func() core.Style {
 				gap := uiPt(headerTitleGap)
 				if a.isSinglePane() {
-					gap = headerButtonGap(cx)
+					gap = uiPt(headerSinglePaneBackGap)
 				}
 				return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: gap, Animated: enter.titleStyle()}
 			},
@@ -263,7 +246,7 @@ func (a *App) roomHeaderContents(cx *core.Scope, currentRoom func() state.Room, 
 				core.Show{
 					When: func() bool { return a.isSinglePane() && !a.verticalBar.holdsBack() },
 					Then: func(cx *core.Scope) core.Node {
-						return headerButton(cx, a.adwBackButton(cx, func() string { return locales.ChatBackToRooms(cx) }, func() { a.leaveChat() }))
+						return a.adwBackButton(cx, func() string { return locales.ChatBackToRooms(cx) }, func() { a.leaveChat() })
 					},
 				},
 				a.chatHeaderTitle(cx, currentRoom, name),
@@ -307,7 +290,6 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 			return core.Style{
 				FlexGrow:     1,
 				MinWidth:     core.Pt(0),
-				MinHeight:    core.Pt(touchTargetSize(cx, headerButtonSize)),
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
 				Gap:          uiPt(headerTitleGap),
@@ -477,16 +459,16 @@ func (a *App) chatHeaderActions(cx *core.Scope, barWidth func() core.Points) cor
 	t.shown = core.NewMemo(cx, func() int {
 		chrome := uiPt(headerBaseChrome)
 		if a.isSinglePane() {
-			padding, backSlot := a.singlePaneHeaderStart(cx)
-			chrome = padding + backSlot + uiPt(headerSinglePaneBase)
+			chrome = uiPt(headerSinglePaneChrome)
+			if a.verticalBar.holdsBack() {
+				chrome -= uiPt(headerButtonSize + headerSinglePaneBackGap)
+			}
 		}
-		return headerActionsThatFit(cx, len(t.available.Get()), barWidth(), chrome)
+		return headerShownActions(len(t.available.Get()), barWidth(), chrome)
 	})
 	return dragdrop.Area{Children: []core.Node{
 		core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: headerButtonGap(cx), FlexShrink: core.NoShrink}
-			},
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(headerActionGap), FlexShrink: core.NoShrink},
 			Children: []core.Node{
 				core.Each(t.visible, headerActionKey, func(cx *core.Scope, item func() headerAction, _ func() int) core.Node {
 					return t.slot(cx, core.Untracked(cx, item), false)
@@ -596,22 +578,6 @@ func (t *headerToolbar) target(to headerAction, view core.View) core.Node {
 	}
 }
 
-// Size the press owner itself, including popover triggers. A wider drag
-// wrapper alone would leave the outside of the slot unresponsive.
-func headerButton(cx *core.Scope, node core.Node) core.Node {
-	switch b := node.(type) {
-	case core.View:
-		b.HitSlop = core.Edges{}
-		b.StyleFunc = squareTouchStyle(cx, headerButtonSize, b.StyleFunc)
-		return b
-	case base.Popover:
-		b.StyleFunc = squareTouchStyle(cx, headerButtonSize, b.StyleFunc)
-		return b
-	default:
-		panic("unexpected chat header button")
-	}
-}
-
 // slot is act's button in the bar, or its item in the overflow menu.
 func (t *headerToolbar) slot(cx *core.Scope, act headerAction, inMenu bool) core.Node {
 	a := t.a
@@ -638,9 +604,6 @@ func (t *headerToolbar) slot(cx *core.Scope, act headerAction, inMenu bool) core
 		content = a.adwIconButtonFunc(cx, func() *core.SVG { return act.icon() }, func() string { return act.label(cx) },
 			func() bool { return a.isRightPaneActive(pane) },
 			func() { a.toggleRightPane(pane) })
-	}
-	if !inMenu {
-		content = headerButton(cx, content)
 		if act == headerThreads {
 			content = a.withThreadsUnreadDot(content)
 		}
@@ -698,7 +661,7 @@ func (t *headerToolbar) slot(cx *core.Scope, act headerAction, inMenu bool) core
 				}},
 			},
 			Data:    func() any { return act },
-			Preview: func(any) core.Node { return a.headerActionPreview(cx, act) },
+			Preview: func(any) core.Node { return a.headerActionPreview(act) },
 			OnStart: func(any) {
 				itemMenuOpen.Set(false)
 				t.dragging.Set(act)
@@ -720,8 +683,7 @@ func (t *headerToolbar) dropLine(act headerAction, inMenu bool) core.Node {
 				if inMenu {
 					s.Left, s.Right, s.Top, s.Height = core.Pt(uiPt(6)), core.Pt(uiPt(6)), core.Pt(uiPt(-2)), core.Pt(uiPt(2))
 				} else {
-					left := max(uiPt(-3), -headerButtonGap(t.cx))
-					s.Top, s.Bottom, s.Left, s.Width = core.Pt(uiPt(4)), core.Pt(uiPt(4)), core.Pt(left), core.Pt(uiPt(2))
+					s.Top, s.Bottom, s.Left, s.Width = core.Pt(uiPt(4)), core.Pt(uiPt(4)), core.Pt(uiPt(-3)), core.Pt(uiPt(2))
 				}
 				return s
 			}}
@@ -730,13 +692,12 @@ func (t *headerToolbar) dropLine(act headerAction, inMenu bool) core.Node {
 }
 
 // headerActionPreview is the button that follows the pointer in a drag.
-func (a *App) headerActionPreview(cx *core.Scope, act headerAction) core.Node {
-	edge := core.Pt(touchTargetSize(cx, headerButtonSize))
+func (a *App) headerActionPreview(act headerAction) core.Node {
 	return core.View{
 		TestID: "chat-header-drag-preview",
 		Style: core.Style{
-			Width:          edge,
-			Height:         edge,
+			Width:          core.Pt(uiPt(headerButtonSize)),
+			Height:         core.Pt(uiPt(headerButtonSize)),
 			CornerRadius:   uiPt(7),
 			Background:     theme.ColorFill,
 			AlignItems:     core.AlignCenter,
@@ -789,16 +750,16 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 	}
 	trigger := core.View{
 		Tooltip: a.tooltipFunc(label),
+		HitSlop: rowTouchHitSlop(cx, headerButtonSize, headerActionGap),
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			bg := core.Transparent
 			if active() {
 				bg = p.Active
 			}
-			edge := core.Pt(touchTargetSize(cx, headerButtonSize))
 			return core.Style{
-				Width:          edge,
-				Height:         edge,
+				Width:          core.Pt(uiPt(headerButtonSize)),
+				Height:         core.Pt(uiPt(headerButtonSize)),
 				CornerRadius:   uiPt(7),
 				Background:     bg,
 				AlignItems:     core.AlignCenter,

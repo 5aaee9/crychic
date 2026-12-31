@@ -34,9 +34,11 @@ const composerBarTestText = "MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM
 func newComposerBarFixture(t *testing.T, width core.Points) *composerBarFixture {
 	t.Helper()
 	f := &composerBarFixture{a: NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())}
+	button := func() core.Node {
+		return core.View{StyleFunc: composerRoundButton}
+	}
 	f.app = nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		f.cx = cx
-		button := func() core.Node { return core.View{Style: composerRoundButton(cx)} }
 		f.stacked = core.NewSignal(cx, false)
 		f.a.translationPrefs = core.NewSignalFunc(cx, config.TranslationPrefs{}, nil)
 		cs := newComposerState(cx)
@@ -113,8 +115,7 @@ func TestComposerActionsWidthMatchesButtons(t *testing.T) {
 		t.Helper()
 		left, send := app.Find(first).Bounds(), app.Find("label:Send message").Bounds()
 		got := send.Origin.X + send.Size.Width - left.Origin.X
-		_, _, gap := composerBarSpacing(a.rootCx, composerButtonGap)
-		if want := a.composerActionsWidth(touchTargetSize(a.rootCx, composerButtonSize), gap); math.Abs(float64(got-want)) > 0.5 {
+		if want := a.composerActionsWidth(); math.Abs(float64(got-want)) > 0.5 {
 			t.Fatalf("buttons from %s span %v, composerActionsWidth = %v", first, got, want)
 		}
 	}

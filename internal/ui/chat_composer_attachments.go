@@ -35,9 +35,10 @@ func (a *App) bindComposerPaste(cx *core.Scope, cs *composerState, focused func(
 
 func (a *App) composerAttachButton(cx *core.Scope, cs *composerState) core.Node {
 	return a.attachMenu(cx, cs, core.View{
+		HitSlop: rowTouchHitSlop(cx, composerButtonSize, composerButtonGap),
 		Tooltip: a.tooltipFunc(func() string { return locales.ChatAttachTooltip(cx) }),
 		StyleFunc: func() core.Style {
-			st := composerRoundButton(cx)
+			st := composerRoundButton()
 			st.Cursor = core.CursorPointer
 			st.Hover = &core.Style{Background: theme.ColorHover}
 			return st

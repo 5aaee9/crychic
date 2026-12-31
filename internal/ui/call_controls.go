@@ -351,7 +351,7 @@ func (a *App) callLeaveIconButton(cx *core.Scope, testID string) core.View {
 
 // callCapabilityControls renders camera and screen-share .flat toggles only
 // when advertised by ActiveCall.Capabilities.
-func (a *App) callCapabilityControls(cx *core.Scope, stage bool) core.Node {
+func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 	return core.Group{
 		core.Show{
 			When: func() bool { return a.activeCall.Get().Capabilities.Video },
@@ -382,7 +382,7 @@ func (a *App) callCapabilityControls(cx *core.Scope, stage bool) core.Node {
 					},
 				)
 				btn.TestID = "call-camera-toggle"
-				return callControlButton(cx, btn, stage)
+				return btn
 			},
 		},
 		core.Show{
@@ -416,7 +416,7 @@ func (a *App) callCapabilityControls(cx *core.Scope, stage bool) core.Node {
 					},
 				)
 				btn.TestID = "call-screenshare-toggle"
-				return callControlButton(cx, btn, stage)
+				return btn
 			},
 		},
 		core.Show{
@@ -453,19 +453,10 @@ func (a *App) callCapabilityControls(cx *core.Scope, stage bool) core.Node {
 				)
 				btn.Disabled = locked
 				btn.TestID = "call-screenaudio-toggle"
-				return callControlButton(cx, btn, stage)
+				return btn
 			},
 		},
 	}
-}
-
-// Stage controls own their full touch target. The compact dock keeps its standard buttons.
-func callControlButton(cx *core.Scope, button core.View, stage bool) core.View {
-	if stage {
-		button.HitSlop = core.Edges{}
-		button.StyleFunc = squareTouchStyle(cx, adwIconButtonSize, button.StyleFunc)
-	}
-	return button
 }
 
 func (a *App) callStageControlBar(cx *core.Scope, floating func() bool, onMenuChange func(bool)) core.View {
@@ -473,7 +464,7 @@ func (a *App) callStageControlBar(cx *core.Scope, floating func() bool, onMenuCh
 		TestID: "call-stage-controls",
 		StyleFunc: func() core.Style {
 			var st core.Style
-			gap := max(0, uiPt(adwIconButtonSize+4)-touchTargetSize(cx, adwIconButtonSize))
+			gap := uiPt(4)
 			if floating() {
 				st = a.floatingToolbarStyle(cx, a.mediaOverlaySurfaceStyle(uiPt(12)))
 				st.Padding = core.All(uiPt(2) + gap)
@@ -487,10 +478,11 @@ func (a *App) callStageControlBar(cx *core.Scope, floating func() bool, onMenuCh
 			return st
 		},
 		Children: []core.Node{
-			a.callMicMenu(cx, callControlButton(cx, a.callMicToggle(cx), true), onMenuChange),
-			a.callCapabilityControls(cx, true),
+			a.callMicMenu(cx, a.callMicToggle(cx), onMenuChange),
+			a.callCapabilityControls(cx),
 			a.callDevicesDropdown(cx, true, onMenuChange),
-			callControlButton(cx, a.callLeaveIconButton(cx, "call-stage-leave"), true),
+			core.View{Style: core.Style{Width: core.Pt(uiPt(8))}},
+			a.callLeaveIconButton(cx, "call-stage-leave"),
 		},
 	}
 }
@@ -501,7 +493,7 @@ func (a *App) callDockControls(cx *core.Scope) core.Node {
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
 		Children: []core.Node{
 			a.callMicButton(cx),
-			a.callCapabilityControls(cx, false),
+			a.callCapabilityControls(cx),
 			a.callDevicesDropdown(cx, false, nil),
 			core.View{Style: core.Style{FlexGrow: 1}},
 			a.callLeaveIconButton(cx, "call-dock-leave"),

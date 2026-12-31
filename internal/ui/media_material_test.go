@@ -172,16 +172,10 @@ func TestCallStageToolbarMaterial(t *testing.T) {
 }
 
 func TestCallStageControlTargets(t *testing.T) {
-	for _, tc := range []struct {
-		os   core.OS
-		size core.Points
-	}{
-		{core.OSIOS, 44},
-		{core.OSAndroid, 48},
-	} {
-		t.Run(string(tc.os), func(t *testing.T) {
+	for _, os := range []core.OS{core.OSIOS, core.OSAndroid} {
+		t.Run(string(os), func(t *testing.T) {
 			a, app := newCallTestApp(t, nil)
-			app.SetEnvironment(core.Environment{OS: tc.os, OSVersion: core.OSVersion{Major: 26}, Idiom: core.IdiomPhone, Locale: "en-US", ReduceMotion: true})
+			app.SetEnvironment(core.Environment{OS: os, OSVersion: core.OSVersion{Major: 26}, Idiom: core.IdiomPhone, Locale: "en-US", ReduceMotion: true})
 			app.Resize(320, 700)
 			a.selectRoom("!call:example.org")
 			app.Advance(motionNav)
@@ -196,9 +190,9 @@ func TestCallStageControlTargets(t *testing.T) {
 				buttons := append([]string{"label:Mute"}, extra...)
 				for _, sel := range append(buttons, "id:call-stage-devices", "id:call-stage-leave") {
 					b := app.Find(bar + " >> " + sel).WindowFrame()
-					if b.Size.Width != tc.size || b.Size.Height != tc.size || b.Origin.X < right || b.Origin.X+b.Size.Width > frame.Origin.X+frame.Size.Width ||
+					if b.Size.Width != uiPt(32) || b.Size.Height != uiPt(32) || b.Origin.X < right || b.Origin.X+b.Size.Width > frame.Origin.X+frame.Size.Width ||
 						b.Origin.Y < frame.Origin.Y || b.Origin.Y+b.Size.Height > frame.Origin.Y+frame.Size.Height {
-						t.Errorf("%s: expected %v square after %v inside %v, got %v", sel, tc.size, right, frame, b)
+						t.Errorf("%s: expected %v square after %v inside %v, got %v", sel, uiPt(32), right, frame, b)
 					}
 					right = b.Origin.X + b.Size.Width
 				}
@@ -217,7 +211,7 @@ func TestCallStageControlTargets(t *testing.T) {
 			app.Settle()
 			check("id:call-camera-toggle", "id:call-screenshare-toggle", "id:call-screenaudio-toggle")
 			st := app.Find(bar).Style
-			if tc.os == core.OSIOS && st.Glass != core.GlassRegular || tc.os == core.OSAndroid && (st.Glass != core.GlassNone || st.Background != a.roles().Popover) {
+			if os == core.OSIOS && st.Glass != core.GlassRegular || os == core.OSAndroid && (st.Glass != core.GlassNone || st.Background != a.roles().Popover) {
 				t.Fatalf("unexpected screen-share controls: glass=%v background=%v", st.Glass, st.Background)
 			}
 		})

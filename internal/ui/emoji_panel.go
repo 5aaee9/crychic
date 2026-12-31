@@ -274,8 +274,9 @@ func (a *App) composerEmojiPanelButton(cx *core.Scope, cs *composerState) core.N
 			}
 			return locales.ChatEmojisStickers(cx)
 		},
-		TestID: "composer-emoji-button",
-		Role:   core.RoleButton,
+		TestID:  "composer-emoji-button",
+		Role:    core.RoleButton,
+		HitSlop: rowTouchHitSlop(cx, composerButtonSize, composerButtonGap),
 		OnPress: func(core.PressEvent) {
 			switch {
 			case !ep.open.GetUntracked():
@@ -293,7 +294,7 @@ func (a *App) composerEmojiPanelButton(cx *core.Scope, cs *composerState) core.N
 			if ep.open.Get() && !swaps() {
 				bg = p.Active
 			}
-			st := composerRoundButton(cx)
+			st := composerRoundButton()
 			st.Background = bg
 			st.Cursor = core.CursorPointer
 			st.Hover = &core.Style{Background: p.Hover}

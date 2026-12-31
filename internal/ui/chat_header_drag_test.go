@@ -109,8 +109,8 @@ func withoutThreads(order []headerAction) []headerAction {
 }
 
 func TestHeaderDragPreviewIsButtonSized(t *testing.T) {
-	_, app := newHeaderTestAppIn(t, 500, core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop, Pointer: core.PointerCoarse})
-	checkHeaderTargets(t, app, 44, "id:chat-jump-date", "label:Search this room", "id:chat-header-more")
+	_, app := newHeaderTestAppIn(t, 420, core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop, Pointer: core.PointerCoarse})
+	checkHeaderTargets(t, app, 32, "id:chat-jump-date", "label:Search this room", "id:chat-header-more")
 	button := app.Find("label:Search this room").WindowFrame().Size
 	for _, from := range []string{"label:Search this room", "label:Members"} {
 		if from == "label:Members" {

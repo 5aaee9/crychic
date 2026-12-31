@@ -399,7 +399,7 @@ func (a *App) messageSelectionHeader(cx *core.Scope) core.Node {
 		StyleFunc: a.selectionFade,
 		Style:     core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexGrow: 1, Gap: uiPt(headerTitleGap)},
 		Children: []core.Node{
-			headerButton(cx, a.adwIconButtonFunc(cx, lucide.X, func() string { return locales.MsgSelectCancel(cx) }, nil, a.clearMessageSelection)),
+			a.adwIconButtonFunc(cx, lucide.X, func() string { return locales.MsgSelectCancel(cx) }, nil, a.clearMessageSelection),
 			core.Text{
 				ContentFunc:           func() string { return locales.MsgSelectCount(cx, a.selectedMessageCount()) },
 				MaxLines:              1,
@@ -462,7 +462,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			core.LayoutBuilder{
 				Style: core.Style{
-					Height: core.Pt(touchTargetSize(cx, 44) + uiPt(2)), Direction: core.Row, Gap: uiPt(gap),
+					Height: core.Pt(uiPt(46)), Direction: core.Row, Gap: uiPt(gap),
 					AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 					Borders: core.Edges{Top: 1}, BorderColor: theme.ColorHairline,
 				},
@@ -498,7 +498,7 @@ func (a *App) selectionButtons(cx *core.Scope, actions []selectionAction, slots 
 	style := func() core.Style {
 		p := a.roles()
 		return core.Style{
-			FlexGrow: 1, FlexBasis: core.Pt(0), MaxWidth: core.Pt(uiPt(88)), Height: core.Pt(touchTargetSize(cx, 44)),
+			FlexGrow: 1, FlexBasis: core.Pt(0), MaxWidth: core.Pt(uiPt(88)), Height: core.Pt(uiPt(44)),
 			AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 			CornerRadius: uiPt(8), Cursor: core.CursorPointer,
 			Hover: &core.Style{Background: p.Hover}, Active: &core.Style{Background: p.Active},

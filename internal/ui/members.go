@@ -117,7 +117,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 	}
 
 	if touchInput(cx) {
-		searchBox.Style.MinHeight = core.Pt(touchTargetSize(cx, 32))
+		searchBox.Style.MinHeight = core.Pt(uiPt(32))
 	} else {
 		searchBox.Style.Height = core.Pt(uiPt(32))
 	}
@@ -128,9 +128,9 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 			return rid != "" && a.roomModerationCaps(rid).CanInvite
 		},
 		Then: func(cx *core.Scope) core.Node {
-			return headerButton(cx, a.adwIconButtonFunc(cx, lucide.UserPlus, func() string { return locales.MembersInviteUser(cx) }, nil, func() {
+			return a.adwIconButtonFunc(cx, lucide.UserPlus, func() string { return locales.MembersInviteUser(cx) }, nil, func() {
 				a.openInviteDialog(a.selectedRoom.Get())
-			}))
+			})
 		},
 	}
 
@@ -234,7 +234,6 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 					},
 					Style: core.Style{
 						Direction:    core.Row,
-						MinHeight:    core.Pt(touchTargetSize(cx, 40)),
 						AlignItems:   core.AlignCenter,
 						Gap:          uiPt(10),
 						Padding:      edgesXY(uiPt(8), uiPt(5)),
@@ -335,7 +334,6 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 	if touchInput(cx) {
 		count.MaxLines, count.EllipsizeMode = 1, core.EllipsizeTail
 		actionStyle.MaxWidth = core.Pct(100)
-		actionStyle.MinHeight = core.Pt(touchTargetSize(cx, 0))
 		actionStyle.JustifyContent = core.JustifyCenter
 	}
 	footerNode := core.View{

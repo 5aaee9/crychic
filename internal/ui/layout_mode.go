@@ -27,8 +27,8 @@ const (
 
 // layoutMode classifies the window width into four adaptive tiers:
 //
-//   - layoutMobile: the desktop header fits at most one tool alongside
-//     overflow; single-pane room list/chat navigation and full-window
+//   - layoutMobile: the room header fits at most one tool alongside the
+//     overflow menu; single-pane room list/chat navigation and full-window
 //     opt-in dialogs.
 //   - layoutNarrow: wider than mobile, still single-pane room list/chat
 //     navigation; dialogs stay centered cards.
@@ -88,8 +88,8 @@ const (
 )
 
 // mobileLayoutThreshold returns the smallest scaled window width at which the
-// desktop header fits two tools alongside overflow. Touch targets can fold
-// more actions without changing the navigation mode.
+// single-pane room header fits two toolbar tools alongside the overflow button.
+// Below this width, at most one tool fits and the window is in layoutMobile.
 func mobileLayoutThreshold() core.Points {
 	byShare := (headerSinglePaneChrome - headerActionGap + 3*headerActionPitch) / (1 - headerTitleShare)
 	byMinTitle := headerSinglePaneChrome + headerTitleMinW - headerActionGap + 3*headerActionPitch

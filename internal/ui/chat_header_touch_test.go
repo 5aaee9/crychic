@@ -10,6 +10,11 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 )
 
+// Window frames snap each edge independently to the pixel grid.
+func squareFrame(size core.Size, edge core.Points) bool {
+	return nearBounds(core.Bounds{Size: size}, core.Bounds{Size: core.Size{Width: edge, Height: edge}}, 1)
+}
+
 func checkHeaderTargets(t *testing.T, app *nsgotest.App, size core.Points, actions ...string) {
 	t.Helper()
 	bar := app.Find("id:chat-header").WindowFrame()
@@ -20,7 +25,7 @@ func checkHeaderTargets(t *testing.T, app *nsgotest.App, size core.Points, actio
 			if frame.Size.Width < size || frame.Size.Height < size {
 				t.Errorf("room details too small: %v", frame)
 			}
-		} else if frame.Size.Width != size || frame.Size.Height != size {
+		} else if !squareFrame(frame.Size, size) {
 			t.Errorf("%s: got %v, want %v square", selector, frame, size)
 		}
 		if frame.Origin.X < right || frame.Origin.X+frame.Size.Width > bar.Origin.X+bar.Size.Width ||
@@ -32,43 +37,28 @@ func checkHeaderTargets(t *testing.T, app *nsgotest.App, size core.Points, actio
 }
 
 func TestChatHeaderTouchFolding(t *testing.T) {
-	for _, tc := range []struct {
-		os   core.OS
-		size core.Points
-	}{
-		{core.OSIOS, 44},
-		{core.OSAndroid, 48},
-	} {
-		t.Run(string(tc.os), func(t *testing.T) {
-			env := core.Environment{OS: tc.os, Idiom: core.IdiomPhone, Locale: "en-US", ReduceMotion: true}
+	for _, os := range []core.OS{core.OSIOS, core.OSAndroid} {
+		t.Run(string(os), func(t *testing.T) {
+			env := core.Environment{OS: os, Idiom: core.IdiomPhone, Locale: "en-US", ReduceMotion: true}
 			_, app := newHeaderTestAppIn(t, 320, env)
-			checkHeaderTargets(t, app, tc.size, "id:chat-header-more")
-			// At 500pt the phone scale is 1.1. The title budget leaves room
-			// for three 44pt slots but only two 48dp slots, including overflow.
+			checkHeaderTargets(t, app, uiPt(32), "id:chat-header-more")
 			app.Resize(500, 600)
 			app.Settle()
-			if tc.os == core.OSIOS {
-				checkHeaderTargets(t, app, tc.size, "id:chat-jump-date", "label:Search this room", "id:chat-header-more")
-			} else {
-				checkHeaderTargets(t, app, tc.size, "id:chat-jump-date", "id:chat-header-more")
-				if app.Exists("id:chat-header >> label:Search this room") {
-					t.Fatal("search should fold on Android")
-				}
-			}
-			app.Resize(630, 600)
+			checkHeaderTargets(t, app, uiPt(32), "id:chat-jump-date", "label:Search this room", "id:chat-header-more")
+			app.Resize(560, 600)
 			app.Settle()
-			checkHeaderTargets(t, app, tc.size, "id:chat-jump-date", "label:Search this room", "id:chat-room-translate", "id:chat-header-more")
-			app.Touch("id:chat-jump-date", core.Point{X: tc.size - 1, Y: tc.size / 2}).Lift()
+			checkHeaderTargets(t, app, uiPt(32), "id:chat-jump-date", "label:Search this room", "id:chat-room-translate", "id:chat-header-more")
+			app.Touch("id:chat-jump-date", core.Point{X: uiPt(32) - 1, Y: uiPt(32) / 2}).Lift()
 			app.Settle()
 			app.Find("id:chat-jump-date-calendar")
 			app.Key("escape")
 			app.Settle()
-			app.Resize(390, 600)
+			app.Resize(320, 600)
 			app.Settle()
-			checkHeaderTargets(t, app, tc.size, "id:chat-header-more")
+			checkHeaderTargets(t, app, uiPt(32), "id:chat-header-more")
 			// Folded popovers keep a disabled anchor over overflow. Tap the
 			// outer edge and verify that the menu still owns the whole target.
-			app.Touch("id:chat-header-more", core.Point{X: 1, Y: tc.size / 2}).Lift()
+			app.Touch("id:chat-header-more", core.Point{X: 1, Y: uiPt(32) / 2}).Lift()
 			app.Settle()
 			app.Press("role:menu >> label:Jump to date")
 			app.Settle()
@@ -85,7 +75,7 @@ func TestChatHeaderLargeText(t *testing.T) {
 	env.FontScale = 2
 	app.SetEnvironment(env)
 	app.Settle()
-	checkHeaderTargets(t, app, 48, "id:chat-header-more")
+	checkHeaderTargets(t, app, uiPt(32), "id:chat-header-more")
 	title := app.Find("id:chat-header >> label:Room details").WindowFrame()
 	line := app.Find(name).WindowFrame()
 	topic := app.Find("id:chat-header >> text:Topic").WindowFrame()
@@ -96,7 +86,7 @@ func TestChatHeaderLargeText(t *testing.T) {
 		topic.Origin.Y+topic.Size.Height > title.Origin.Y+title.Size.Height {
 		t.Fatalf("name %v and topic %v must fit in order inside %v", line, topic, title)
 	}
-	app.Touch("id:chat-header >> label:Back to rooms", core.Point{X: 47, Y: 24}).Lift()
+	app.Touch("id:chat-header >> label:Back to rooms", core.Point{X: 31, Y: 16}).Lift()
 	app.Settle()
 	if a.selectedRoom.GetUntracked() != "" {
 		t.Fatal("back button's trailing edge did not leave the room")

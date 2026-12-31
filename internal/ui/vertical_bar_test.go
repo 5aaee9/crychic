@@ -525,7 +525,6 @@ func TestArrowsStayWithoutAPlaceInTheVerticalBar(t *testing.T) {
 		if app.Exists(barBack) {
 			t.Errorf("%s has a button in the strip", name)
 		}
-		// The chat has a larger touch target. Compare the icons themselves.
 		got := app.Find(arrow).Children[0].WindowFrame()
 		center := uiPt(headerBarHeight) / 2
 		want := core.Bounds{Origin: core.Point{X: center - got.Size.Width/2, Y: center - got.Size.Height/2}, Size: got.Size}

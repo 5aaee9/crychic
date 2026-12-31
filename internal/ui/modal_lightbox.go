@@ -1514,11 +1514,8 @@ func (a *App) lightboxFullscreenControls(shown func() bool, exitFullscreen, clos
 		},
 		Children: []core.Node{
 			retainedPresence(shown, motionQuick, func(cx *core.Scope) core.Node {
-				size := touchTargetSize(cx, adwIconButtonSize)
 				button := func(symbol string, icon func() *core.SVG, label func() string, press func()) core.View {
 					v := a.adwIconButton(cx, core.Icon{Symbol: &core.Symbol{Name: symbol}, SVGFunc: icon}, label, nil, press)
-					v.Style.Width, v.Style.Height = core.Pt(size), core.Pt(size)
-					v.HitSlop = core.Edges{}
 					v.Style.Color = theme.ColorText
 					v.Style.FontSize = uiPt(15)
 					v.Style.Active = &core.Style{Background: theme.ColorActive}
@@ -1527,14 +1524,16 @@ func (a *App) lightboxFullscreenControls(shown func() bool, exitFullscreen, clos
 				}
 				exit := button("arrow.down.right.and.arrow.up.left", lucide.Minimize2, func() string { return locales.ModalExitFullscreen(cx) }, exitFullscreen)
 				exit.TestID = "lightbox-exit-fullscreen"
+				exit.HitSlop = rowTouchHitSlop(cx, adwIconButtonSize, adwControlGap)
 				dismiss := button("xmark", lucide.X, func() string { return locales.CommonClose(cx) }, closeLightbox)
+				dismiss.HitSlop = touchHitSlop(cx, adwIconButtonSize)
 				return core.View{
 					TestID: "lightbox-fullscreen-bar",
 					StyleFunc: func() core.Style {
 						bar := a.mediaOverlaySurfaceStyle(uiPt(12))
 						bar.Direction = core.Row
 						bar.AlignItems = core.AlignCenter
-						bar.Gap = max(0, uiPt(adwIconButtonSize+adwControlGap)-size)
+						bar.Gap = uiPt(adwControlGap)
 						bar.Padding = core.All(uiPt(4))
 						return a.floatingToolbarStyle(cx, bar)
 					},

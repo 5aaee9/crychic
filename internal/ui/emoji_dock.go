@@ -103,7 +103,7 @@ func (a *App) composerEmojiCardButton(cx *core.Scope, cs *composerState, open *c
 				if active() {
 					bg = p.Active
 				}
-				st := composerRoundButton(cx)
+				st := composerRoundButton()
 				st.Background = bg
 				st.Cursor = core.CursorPointer
 				st.Hover = &core.Style{Background: p.Hover}
