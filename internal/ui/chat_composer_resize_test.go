@@ -717,7 +717,7 @@ func TestReplyKeyboardRaisesLastMessageAtBottom(t *testing.T) {
 func TestKeyboardPushesRestoredReadingPosition(t *testing.T) {
 	last := state.ReadPosition{EventID: "$rk79", Timestamp: time.Date(2026, 12, 10, 13, 19, 0, 0, time.UTC)}
 	nearEnd, inHistory := last, last
-	nearEnd.ScrollAnchorID, nearEnd.ScrollAnchorOffset = "$rk72", 20
+	nearEnd.ScrollAnchorID, nearEnd.ScrollAnchorOffset = "$rk69", 14
 	inHistory.ScrollAnchorID, inHistory.ScrollAnchorOffset = "$rk40", 5
 	for _, tc := range []struct {
 		name  string
@@ -734,8 +734,9 @@ func TestKeyboardPushesRestoredReadingPosition(t *testing.T) {
 			app.Resize(390, 820)
 			app.Settle()
 			y0, _, vpH0 := a.chatView.Metrics()
-			if a.chatView.IsFollowingBottom() {
-				t.Fatal("expected the saved reading position to be restored")
+			_, anchor, offset, ok := a.chatView.TopPosition()
+			if !ok || anchor != tc.saved.ScrollAnchorID || !near(offset, core.Points(tc.saved.ScrollAnchorOffset)) || a.chatView.IsFollowingBottom() {
+				t.Fatalf("restored %s at %v, want %s at %v without following the end", anchor, offset, tc.saved.ScrollAnchorID, tc.saved.ScrollAnchorOffset)
 			}
 
 			if tc.panel {

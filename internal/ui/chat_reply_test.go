@@ -172,7 +172,7 @@ func TestReplyAndEditIndicatorsRenderRichText(t *testing.T) {
 }
 
 func TestNavigationPillsHideWhileReplyingOrEditingWithKeyboard(t *testing.T) {
-	a, app, _, _, msgs := newJumpBackTestApp(t, 60, 420, 760, nil)
+	a, app, msgs, env := newMobileReplyResizeApp(t)
 	app.ScrollTo("id:chat-timeline-scroll", core.Point{Y: 0})
 	app.Advance(0)
 	if len(app.Query("id:chat-new-messages-pill")) == 0 {
@@ -180,7 +180,7 @@ func TestNavigationPillsHideWhileReplyingOrEditingWithKeyboard(t *testing.T) {
 	}
 
 	// Opening the system keyboard alone keeps the navigation pill visible.
-	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US", KeyboardHeight: 280}
+	env.KeyboardHeight = 280
 	app.SetEnvironment(env)
 	app.Advance(0)
 	if len(app.Query("id:chat-new-messages-pill")) == 0 {
