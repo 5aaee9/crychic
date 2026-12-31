@@ -998,51 +998,61 @@ func markdownDisplayInlines(inlines []textview.Inline) []textview.Inline {
 // scrolls.
 const messageCodeBlockMaxLines = 16
 
-func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale float32) core.Style {
-	pt := func(base core.Points) core.Points { return scalePt(base, scale) }
-	p := a.roles()
-	textColor := p.Text
-	if m != nil {
-		if m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "" {
-			textColor = p.TextSubtle
-		}
+const messageBodySize core.Points = 14
+
+func messagePt(base core.Points, scale float32) core.Points { return scalePt(uiPt(base), scale) }
+
+func messageBodyStyle(m *state.Message, scale float32, color, selection core.Color) core.Style {
+	return core.Style{
+		FlexGrow:       1,
+		FontSize:       messagePt(messageBodySize, scale),
+		LineHeight:     messagePt(21, scale),
+		FontStyle:      noticeFontStyle(m),
+		Color:          color,
+		SelectionColor: selection,
+		Opacity:        messageBodyOpacity(m),
 	}
-	monoFont := a.effectiveMonoFontFamily()
-	codeBase := core.Style{
-		FontFamily:   monoFont,
-		FontSize:     pt(uiPt(13)),
-		LineHeight:   pt(uiPt(19)),
-		Background:   p.Hover,
-		CornerRadius: uiPt(4),
-		Color:        textColor,
+}
+
+func messageHeadingStyle(level int, scale float32, muted core.Color) core.Style {
+	style := core.Style{FontWeight: core.FontWeightSemibold}
+	size, height := core.Points(14), core.Points(21)
+	switch level {
+	case 1:
+		size, height, style.FontWeight = 19, 25, core.FontWeightBold
+	case 2:
+		size, height, style.FontWeight = 17, 23, core.FontWeightBold
+	case 3:
+		size, height = 15.5, 22
+	case 4:
+		size = 14.5
+	case 6:
+		style.Color = muted
+	}
+	style.FontSize, style.LineHeight = messagePt(size, scale), messagePt(height, scale)
+	return style
+}
+
+func (a *App) messageCodeStyle(scale float32, color core.Color) core.Style {
+	return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: messagePt(13, scale), LineHeight: messagePt(19, scale), Color: color}
+}
+
+func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale float32) core.Style {
+	p := a.roles()
+	if part >= textview.PartHeading1 && part <= textview.PartHeading6 {
+		return messageHeadingStyle(int(part-textview.PartHeading1)+1, scale, p.TextMuted)
+	}
+	textColor := p.Text
+	if m != nil && (m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "") {
+		textColor = p.TextSubtle
 	}
 	switch part {
 	case textview.PartRoot:
-		return core.Style{
-			FlexGrow:       1,
-			MinWidth:       core.Pt(0),
-			FontSize:       pt(uiPt(14)),
-			LineHeight:     pt(uiPt(21)),
-			FontStyle:      noticeFontStyle(m),
-			Color:          textColor,
-			Gap:            uiPt(6),
-			SelectionColor: p.Selection,
-			Opacity:        messageBodyOpacity(m),
-		}
+		style := messageBodyStyle(m, scale, textColor, p.Selection)
+		style.MinWidth, style.Gap = core.Pt(0), uiPt(6)
+		return style
 	case textview.PartHeading:
 		return core.Style{FontWeight: core.FontWeightSemibold, Color: textColor, Margin: core.Edges{Top: uiPt(4)}}
-	case textview.PartHeading1:
-		return core.Style{FontSize: pt(uiPt(19)), LineHeight: pt(uiPt(25)), FontWeight: core.FontWeightBold}
-	case textview.PartHeading2:
-		return core.Style{FontSize: pt(uiPt(17)), LineHeight: pt(uiPt(23)), FontWeight: core.FontWeightBold}
-	case textview.PartHeading3:
-		return core.Style{FontSize: pt(uiPt(15.5)), LineHeight: pt(uiPt(22)), FontWeight: core.FontWeightSemibold}
-	case textview.PartHeading4:
-		return core.Style{FontSize: pt(uiPt(14.5)), LineHeight: pt(uiPt(21)), FontWeight: core.FontWeightSemibold}
-	case textview.PartHeading5:
-		return core.Style{FontSize: pt(uiPt(14)), LineHeight: pt(uiPt(21)), FontWeight: core.FontWeightSemibold}
-	case textview.PartHeading6:
-		return core.Style{FontSize: pt(uiPt(14)), LineHeight: pt(uiPt(21)), FontWeight: core.FontWeightSemibold, Color: p.TextMuted}
 	case textview.PartBlockquote:
 		return core.Style{
 			Gap:          uiPt(4),
@@ -1070,7 +1080,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 		return core.Style{Direction: core.Row, Gap: uiPt(4), Padding: core.All(uiPt(4)), Top: core.Pt(0), Right: core.Pt(0)}
 	case textview.PartCodeBlockAction:
 		return core.Style{
-			FontSize:     pt(uiPt(11.5)),
+			FontSize:     messagePt(11.5, scale),
 			Padding:      edgesXY(uiPt(8), uiPt(2)),
 			CornerRadius: uiPt(5),
 			Background:   p.Hover,
@@ -1079,14 +1089,15 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 		}
 	case textview.PartCodeBlockScroll:
 		return core.Style{Padding: edgesXY(uiPt(12), uiPt(10))}
-	case textview.PartCodeBlockCode:
-		return core.Style{FontFamily: monoFont, FontSize: pt(uiPt(13)), LineHeight: pt(uiPt(19)), Color: textColor}
-	case textview.PartCode, textview.PartMath:
-		return codeBase
-	case textview.PartMathBlock:
-		return core.Style{FontFamily: monoFont, FontSize: pt(uiPt(13)), LineHeight: pt(uiPt(19)), Color: textColor}
-	case textview.PartKeyboard:
-		return codeBase.Merge(core.Style{Background: p.Card, BorderWidth: 1, BorderColor: p.Border})
+	case textview.PartCodeBlockCode, textview.PartMathBlock:
+		return a.messageCodeStyle(scale, textColor)
+	case textview.PartCode, textview.PartMath, textview.PartKeyboard:
+		style := a.messageCodeStyle(scale, textColor)
+		style.Background, style.CornerRadius = p.Hover, uiPt(4)
+		if part == textview.PartKeyboard {
+			style.Background, style.BorderWidth, style.BorderColor = p.Card, 1, p.Border
+		}
+		return style
 	case textview.PartStrong:
 		return core.Style{FontWeight: core.FontWeightBold}
 	case textview.PartEmphasis:

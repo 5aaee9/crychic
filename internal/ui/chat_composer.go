@@ -53,8 +53,8 @@ func composerHeightForContent(contentH core.Points) core.Points {
 }
 
 func composerMetrics(scale float32) (fontSize, lineH, minH, maxH core.Points) {
-	lineH = scalePt(uiPt(composerLineH), scale)
-	return scalePt(uiPt(14), scale), lineH, lineH + uiPt(composerPadV), scalePt(uiPt(composerMaxH), scale)
+	lineH = messagePt(composerLineH, scale)
+	return messagePt(messageBodySize, scale), lineH, lineH + uiPt(composerPadV), messagePt(composerMaxH, scale)
 }
 
 func composerHeightForContentScaled(contentH core.Points, scale float32) core.Points {
@@ -587,15 +587,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 									OnCompositionChange: func(c core.Composition) { composing.Set(c.Composing) },
 									OnPaste:             onPaste,
 									FontFamily:          a.effectiveChatFontFamily,
-									FontSize: func() core.Points {
-										fs, _, _, _ := composerMetrics(a.chatTextScaleFactor())
-										return fs
-									},
-									LineHeight: func() core.Points {
-										_, lh, _, _ := composerMetrics(a.chatTextScaleFactor())
-										return lh
-									},
-									TextScale: a.chatTextScaleFactor,
+									BaseFontSize:        messageBodySize,
+									BaseLineHeight:      composerLineH,
+									TextScale:           a.chatTextScaleFactor,
 									ContentPadding: func() core.Edges {
 										return edgesXY(uiPt(composerInputPadX), uiPt(composerPadV/2))
 									},

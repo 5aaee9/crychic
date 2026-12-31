@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"cmp"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -155,8 +156,8 @@ type richEditorOptions struct {
 	ContentPadding       func() core.Edges
 	ContentGap           func() core.Points
 	FontFamily           func() string
-	FontSize             func() core.Points
-	LineHeight           func() core.Points
+	BaseFontSize         core.Points
+	BaseLineHeight       core.Points
 	TextScale            func() float32
 	DisableBubbleMenu    bool
 	BubbleMenuEmoji      bool
@@ -470,14 +471,8 @@ func (a *App) richEditor(cx *core.Scope, opts richEditorOptions) core.Node {
 	if textScale == nil {
 		textScale = func() float32 { return 1 }
 	}
-	fontSizeFn := opts.FontSize
-	if fontSizeFn == nil {
-		fontSizeFn = func() core.Points { return scalePt(uiPt(13.5), textScale()) }
-	}
-	lineHeightFn := opts.LineHeight
-	if lineHeightFn == nil {
-		lineHeightFn = func() core.Points { return scalePt(uiPt(19), textScale()) }
-	}
+	fontSizeFn := func() core.Points { return messagePt(cmp.Or(opts.BaseFontSize, 13.5), textScale()) }
+	lineHeightFn := func() core.Points { return messagePt(cmp.Or(opts.BaseLineHeight, 19), textScale()) }
 
 	view := richeditor.View{
 		EditorFunc:        activeSess.Get,
@@ -889,8 +884,6 @@ func openMathFromSelection(sess *richeditor.Session, open func(pos int, display 
 
 func (a *App) richEditorStyles(opts richEditorOptions, scale float32, fontSize, lineHeight core.Points) richeditor.Styles {
 	p := a.roles()
-	pt := func(base core.Points) core.Points { return scalePt(base, scale) }
-	mono := a.effectiveMonoFontFamily()
 	fontFamily := ""
 	if opts.FontFamily != nil {
 		fontFamily = opts.FontFamily()
@@ -903,14 +896,14 @@ func (a *App) richEditorStyles(opts richEditorOptions, scale float32, fontSize, 
 	if opts.ContentGap != nil {
 		gap = opts.ContentGap()
 	}
-	codeStyle := core.Style{
-		FontFamily:   mono,
-		FontSize:     pt(uiPt(13)),
-		LineHeight:   pt(uiPt(19)),
-		Background:   p.FillStrong,
-		CornerRadius: uiPt(4),
-		Color:        p.Text,
+	heading := func(level int, top core.Points) core.Style {
+		style := messageHeadingStyle(level, scale, p.TextMuted)
+		style.Margin.Top = uiPt(top)
+		return style
 	}
+	code := a.messageCodeStyle(scale, p.Text)
+	inlineCode := code
+	inlineCode.Background, inlineCode.CornerRadius = p.FillStrong, uiPt(4)
 	cellBorders := core.Style{
 		Borders:     core.Edges{Right: 1, Bottom: 1},
 		BorderColor: p.Border,
@@ -929,12 +922,12 @@ func (a *App) richEditorStyles(opts richEditorOptions, scale float32, fontSize, 
 			Gap:        gap,
 		},
 		Nodes: map[string]core.Style{
-			"heading[level=1]": {FontSize: pt(uiPt(19)), LineHeight: pt(uiPt(25)), FontWeight: core.FontWeightBold, Margin: core.Edges{Top: uiPt(4)}},
-			"heading[level=2]": {FontSize: pt(uiPt(17)), LineHeight: pt(uiPt(23)), FontWeight: core.FontWeightBold, Margin: core.Edges{Top: uiPt(4)}},
-			"heading[level=3]": {FontSize: pt(uiPt(15.5)), LineHeight: pt(uiPt(22)), FontWeight: core.FontWeightSemibold, Margin: core.Edges{Top: uiPt(2)}},
-			"heading[level=4]": {FontSize: pt(uiPt(14.5)), LineHeight: pt(uiPt(21)), FontWeight: core.FontWeightSemibold},
-			"heading[level=5]": {FontSize: pt(uiPt(14)), LineHeight: pt(uiPt(21)), FontWeight: core.FontWeightSemibold},
-			"heading[level=6]": {FontSize: pt(uiPt(14)), LineHeight: pt(uiPt(21)), FontWeight: core.FontWeightSemibold, Color: p.TextMuted},
+			"heading[level=1]": heading(1, 4),
+			"heading[level=2]": heading(2, 4),
+			"heading[level=3]": heading(3, 2),
+			"heading[level=4]": heading(4, 0),
+			"heading[level=5]": heading(5, 0),
+			"heading[level=6]": heading(6, 0),
 			"blockquote": {
 				Borders:      core.Edges{Left: uiPt(3)},
 				BorderColors: core.EdgeColors{Left: p.FillStrong},
@@ -942,12 +935,7 @@ func (a *App) richEditorStyles(opts richEditorOptions, scale float32, fontSize, 
 				Gap:          uiPt(4),
 				Color:        p.TextSecondary,
 			},
-			"codeBlock": {
-				FontFamily: mono,
-				FontSize:   pt(uiPt(13)),
-				LineHeight: pt(uiPt(19)),
-				Color:      p.Text,
-			},
+			"codeBlock":      code,
 			"bulletList":     listStyle,
 			"orderedList":    listStyle,
 			"taskList":       listStyle,
@@ -966,10 +954,10 @@ func (a *App) richEditorStyles(opts richEditorOptions, scale float32, fontSize, 
 			"italic":      {FontStyle: core.FontStyleItalic},
 			"strike":      {TextDecoration: core.TextDecorationLineThrough},
 			"underline":   {TextDecoration: core.TextDecorationUnderline},
-			"code":        codeStyle,
+			"code":        inlineCode,
 			"link":        {Color: p.Accent, TextDecoration: core.TextDecorationUnderline},
-			"subscript":   {FontSize: pt(uiPt(11))},
-			"superscript": {FontSize: pt(uiPt(11))},
+			"subscript":   {FontSize: messagePt(11, scale)},
+			"superscript": {FontSize: messagePt(11, scale)},
 			mxrich.MarkSpoiler: {
 				Background:          p.FillStrong,
 				CornerRadius:        uiPt(4),
@@ -1121,8 +1109,6 @@ func (a *App) compactRichEditor(cx *core.Scope, opts compactRichEditorOptions) c
 		OnDraftChange:   opts.OnDraftChange,
 		PlaceholderFunc: opts.PlaceholderFunc,
 		BubbleMenuEmoji: true,
-		FontSize:        func() core.Points { return uiPt(13.5) },
-		LineHeight:      func() core.Points { return uiPt(19) },
 		ContentPadding:  func() core.Edges { return core.Edges{Left: uiPt(2), Top: uiPt(2), Right: uiPt(2), Bottom: uiPt(2)} },
 		StyleFunc: func() core.Style {
 			return core.Style{

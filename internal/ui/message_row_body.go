@@ -176,21 +176,12 @@ func (a *App) messageText(cx *core.Scope, row *messageRowContent, metaMode func(
 					Selectable: selectable,
 					StyleFunc: func() core.Style {
 						p := a.roles()
-						c := p.Text
-						if m := msgAt(); m != nil {
-							if m.DecryptionError != "" || m.UnsupportedType != "" || m.Unrenderable {
-								c = p.TextSubtle
-							}
+						m := msgAt()
+						color := p.Text
+						if m != nil && (m.DecryptionError != "" || m.UnsupportedType != "" || m.Unrenderable) {
+							color = p.TextSubtle
 						}
-						return core.Style{
-							FlexGrow:       1,
-							FontSize:       a.chatTextPt(uiPt(14)),
-							LineHeight:     a.chatTextPt(uiPt(21)),
-							FontStyle:      noticeFontStyle(msgAt()),
-							Color:          c,
-							SelectionColor: p.Selection,
-							Opacity:        messageBodyOpacity(msgAt()),
-						}
+						return messageBodyStyle(m, a.chatTextScaleFactor(), color, p.Selection)
 					},
 				},
 			},
