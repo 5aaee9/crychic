@@ -489,14 +489,25 @@ func (a *App) sidebarCell(cx *core.Scope, kind sidebarRowKind, row func() sideba
 
 // sidebarViewMenu holds the room sort order options.
 func (a *App) sidebarViewMenu(cx *core.Scope) core.Node {
-	label := func() string { return locales.SidebarSort(cx) }
-	return a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "sidebar-view", a.sidebarMenuTrigger(lucide.ListFilter, label),
-		a.adwContextMenuHeading(func() string { return locales.SidebarSort(cx) }),
-		a.roomSortItem(cx, config.RoomSortActivity, func() string { return locales.SidebarSortActivity(cx) }),
-		a.roomSortItem(cx, config.RoomSortUnreadFirst, func() string { return locales.SidebarSortUnreadFirst(cx) }),
-		a.roomSortItem(cx, config.RoomSortName, func() string { return locales.SidebarSortName(cx) }),
-		a.roomSortItem(cx, config.RoomSortSpace, func() string { return locales.SidebarSortSpace(cx) }),
-	)
+	option := func(sort config.RoomSort, label func(*core.Scope) string) sidebarMenuItem {
+		return sidebarMenuItem{
+			label:    label,
+			checked:  func() bool { return a.roomSort.Get() == sort },
+			onSelect: func() { a.setRoomSort(sort) },
+		}
+	}
+	return a.sidebarDropdown(cx, sidebarMenu{
+		testID:     "sidebar-view",
+		icon:       lucide.ListFilter,
+		label:      locales.SidebarSort,
+		adwHeading: true,
+		items: []sidebarMenuItem{
+			option(config.RoomSortActivity, locales.SidebarSortActivity),
+			option(config.RoomSortUnreadFirst, locales.SidebarSortUnreadFirst),
+			option(config.RoomSortName, locales.SidebarSortName),
+			option(config.RoomSortSpace, locales.SidebarSortSpace),
+		},
+	})
 }
 
 func (a *App) toggleHomeSpaceRooms() {
@@ -875,10 +886,6 @@ func (a *App) sidebarMenuTrigger(svg func() *core.SVG, label func() string) core
 			core.Icon{SVG: svg(), Style: core.Style{FontSize: uiPt(16), Color: theme.ColorTextSecondary}},
 		},
 	}
-}
-
-func (a *App) roomSortItem(cx *core.Scope, sort config.RoomSort, label func() string) core.Node {
-	return a.adwContextMenuRadioItemFunc(nil, label, func() bool { return a.roomSort.Get() == sort }, func() { a.setRoomSort(sort) })
 }
 
 func (a *App) setRoomSort(sort config.RoomSort) {

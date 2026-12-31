@@ -132,23 +132,7 @@ func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
 		Then: func(cx *core.Scope) core.Node {
 			return core.Show{
 				When: func() bool { return mode.Get() == sidebarAddSpace },
-				Then: func(cx *core.Scope) core.Node {
-					label := func() string { return locales.SidebarAddToSpace(cx) }
-					in := func(target createRoomTarget) func() {
-						return func() {
-							target.Parent = core.Untracked(cx, a.selectedSpace.Get)
-							a.openCreateRoom(target)
-						}
-					}
-					return a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "sidebar-add", a.sidebarMenuTrigger(lucide.Plus, label),
-						a.adwContextMenuItemFunc(lucide.MessageSquarePlus, func() string { return locales.CreateRoomTitle(cx) }, in(createRoomTarget{})),
-						a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSubspaceTitle(cx) }, in(createRoomTarget{Space: true})),
-						a.adwContextMenuSeparator(),
-						a.adwContextMenuItemFunc(lucide.ListPlus, func() string { return locales.SpaceAddRoomsTitle(cx) }, func() {
-							a.openSpaceLinkDialog(spaceLinkTarget{Space: core.Untracked(cx, a.selectedSpace.Get)})
-						}),
-					)
-				},
+				Then: a.sidebarAddMenu,
 				Else: func(cx *core.Scope) core.Node {
 					return a.adwIconButtonFunc(cx, lucide.Plus, func() string { return locales.CreateRoomTitle(cx) }, nil, func() {
 						a.openCreateRoom(createRoomTarget{})
@@ -157,6 +141,27 @@ func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
 			}
 		},
 	}
+}
+
+func (a *App) sidebarAddMenu(cx *core.Scope) core.Node {
+	create := func(space bool) func() {
+		return func() {
+			a.openCreateRoom(createRoomTarget{Space: space, Parent: a.selectedSpace.GetUntracked()})
+		}
+	}
+	return a.sidebarDropdown(cx, sidebarMenu{
+		testID: "sidebar-add",
+		icon:   lucide.Plus,
+		label:  locales.SidebarAddToSpace,
+		items: []sidebarMenuItem{
+			{icon: lucide.MessageSquarePlus, label: locales.CreateRoomTitle, onSelect: create(false)},
+			{icon: lucide.FolderPlus, label: locales.CreateSubspaceTitle, onSelect: create(true)},
+			{separator: true},
+			{icon: lucide.ListPlus, label: locales.SpaceAddRoomsTitle, onSelect: func() {
+				a.openSpaceLinkDialog(spaceLinkTarget{Space: a.selectedSpace.GetUntracked()})
+			}},
+		},
+	})
 }
 
 func (a *App) presentCreateRoom(s *createRoomSession) {
