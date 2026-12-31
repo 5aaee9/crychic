@@ -106,15 +106,21 @@ func TestOpenRoomOnMobileDoesNotAutoFocusComposer(t *testing.T) {
 }
 
 func TestComposerBottomPaddingMatchesKeyboardGapOnMobile(t *testing.T) {
-	_, _, desktopApp, _ := newRoomOpenTestApp(t)
-	desktopApp.Advance(0)
-	desktopH := desktopApp.Find("id:chat-composer").Frame.Size.Height
-	for _, os := range []core.OS{core.OSAndroid, core.OSIOS} {
-		t.Run(string(os), func(t *testing.T) {
-			_, _, mobileApp, _ := newRoomOpenTestAppWith(t, nsgotest.Environment(core.Environment{OS: os}))
-			mobileApp.Advance(0)
-			if got, want := mobileApp.Find("id:chat-composer").Frame.Size.Height, desktopH-uiPt(16-composerKeyboardGap); got != want {
-				t.Errorf("composer height on %s = %v, want desktop %v less 8pt = %v", os, got, desktopH, want)
+	for _, tc := range []struct {
+		os  core.OS
+		gap core.Points
+	}{
+		{core.OSLinux, composerRestGap},
+		{core.OSAndroid, composerKeyboardGap},
+		{core.OSIOS, composerKeyboardGap},
+	} {
+		t.Run(string(tc.os), func(t *testing.T) {
+			_, _, app, _ := newRoomOpenTestAppWith(t, nsgotest.Environment(core.Environment{OS: tc.os}))
+			app.Advance(0)
+			composer := app.Find("id:chat-composer")
+			card := composer.Children[0].Frame
+			if got, want := composer.Frame.Size.Height-card.Origin.Y-card.Size.Height, uiPt(tc.gap); got != want {
+				t.Errorf("composer bottom padding = %v, want %v", got, want)
 			}
 		})
 	}

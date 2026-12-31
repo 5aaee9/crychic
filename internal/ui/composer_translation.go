@@ -177,6 +177,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 			return !orig.IsEmpty() && !cur.IsEmpty() && !cur.Equal(orig)
 		},
 		Then: func(cx *core.Scope) core.Node {
+			dismiss := func() string { return locales.TranslationDraftDismiss(cx) }
 			return core.View{
 				TestID: "composer-translation-banner",
 				Style: core.Style{
@@ -184,7 +185,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceBetween,
 					Gap:            uiPt(8),
-					Padding:        edgesXY(uiPt(12), uiPt(6)),
+					Padding:        composerBannerPadding(cx),
 					Background:     theme.ColorSidebar,
 					Borders:        core.Edges{Bottom: 1},
 					BorderColor:    theme.ColorHairline,
@@ -233,30 +234,10 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 								}),
 								"composer-translate-restore",
 							),
-							core.View{
-								TestID:    "composer-translate-dismiss",
-								LabelFunc: func() string { return locales.TranslationDraftDismiss(cx) },
-								Tooltip:   a.tooltipFunc(func() string { return locales.TranslationDraftDismiss(cx) }),
-								OnPress: func(core.PressEvent) {
-									cs.translationOriginal.Set(mxrich.Draft{})
-									cs.translationResult.Set(mxrich.Draft{})
-								},
-								Style: core.Style{
-									Width:          core.Pt(uiPt(24)),
-									Height:         core.Pt(uiPt(24)),
-									CornerRadius:   uiPt(999),
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifyCenter,
-									Cursor:         core.CursorPointer,
-									Hover:          &core.Style{Background: theme.ColorHover},
-								},
-								Children: []core.Node{
-									core.Icon{
-										SVG:   lucide.X(),
-										Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
-									},
-								},
-							},
+							withTestID(a.composerDismissButton(cx, dismiss, dismiss, func() {
+								cs.translationOriginal.Set(mxrich.Draft{})
+								cs.translationResult.Set(mxrich.Draft{})
+							}), "composer-translate-dismiss"),
 						},
 					},
 				},
@@ -397,17 +378,11 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 				if menuOpen.Get() || cs.translating.Get() {
 					bg = p.Active
 				}
-				return core.Style{
-					Width:          core.Pt(uiPt(composerButtonSize)),
-					Height:         core.Pt(uiPt(composerButtonSize)),
-					FlexShrink:     core.NoShrink,
-					CornerRadius:   uiPt(999),
-					Background:     bg,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.Hover},
-				}
+				st := composerRoundButton(btnCx)
+				st.Background = bg
+				st.Cursor = core.CursorPointer
+				st.Hover = &core.Style{Background: p.Hover}
+				return st
 			}
 			return a.adwContextMenu(
 				core.Style{FlexShrink: core.NoShrink},

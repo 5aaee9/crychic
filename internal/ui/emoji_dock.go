@@ -13,7 +13,6 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 )
 
 const emojiRightPane = "emoji"
@@ -104,17 +103,11 @@ func (a *App) composerEmojiCardButton(cx *core.Scope, cs *composerState, open *c
 				if active() {
 					bg = p.Active
 				}
-				return core.Style{
-					Width:          core.Pt(uiPt(composerButtonSize)),
-					Height:         core.Pt(uiPt(composerButtonSize)),
-					FlexShrink:     core.NoShrink,
-					CornerRadius:   uiPt(nsui.RadiusFull),
-					Background:     bg,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.Hover},
-				}
+				st := composerRoundButton(cx)
+				st.Background = bg
+				st.Cursor = core.CursorPointer
+				st.Hover = &core.Style{Background: p.Hover}
+				return st
 			},
 			Children: []core.Node{
 				core.Icon{

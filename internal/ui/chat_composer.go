@@ -113,21 +113,38 @@ type composerHeightState struct {
 	voiceTranscript bool
 }
 
+func composerRoundButton(cx *core.Scope) core.Style {
+	size := core.Pt(touchTargetSize(cx, composerButtonSize))
+	return core.Style{
+		Width:          size,
+		Height:         size,
+		FlexShrink:     core.NoShrink,
+		CornerRadius:   uiPt(999),
+		AlignItems:     core.AlignCenter,
+		JustifyContent: core.JustifyCenter,
+	}
+}
+
+func composerBarSpacing(cx *core.Scope, gap core.Points) (side, vertical, spacing core.Points) {
+	if touchInput(cx) {
+		return uiPt(2), uiPt(2), 0
+	}
+	return uiPt(8), uiPt(6), uiPt(gap)
+}
+
 // composerActionsWidth is the width of the buttons after the input: emoji,
 // send or microphone, and translation while it is on.
-func (a *App) composerActionsWidth() core.Points {
+func (a *App) composerActionsWidth(buttonSize, gap core.Points) core.Points {
 	n := core.Points(2)
 	if a.composerTranslateShown() {
 		n++
 	}
-	return n*uiPt(composerButtonSize) + (n-1)*uiPt(composerButtonGap)
+	return n*buttonSize + (n-1)*gap
 }
 
 // Keep the input in flow at both widths. Only the controls move into the
 // extra bottom padding, so the native field keeps its selection and IME.
 func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing *core.Signal[bool], contentAtBase *core.Signal[core.Points], stackedOut *core.Signal[bool], attach, input, translate, emoji, send core.Node) core.Node {
-	side, vertical, gap := uiPt(8), uiPt(6), uiPt(composerButtonGap)
-	buttonSize := uiPt(composerButtonSize)
 	return core.LayoutBuilder{Build: func(cx *core.Scope, box core.LayoutBox) core.Node {
 		stacked := core.NewMemo(cx, func() bool {
 			draft := cs.draft.Get()
@@ -162,6 +179,18 @@ func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing
 					}
 				}
 			}
+			scale := a.chatTextScaleFactor()
+			fontSize, lineH, _, _ := composerMetrics(scale)
+			// Compare against the compact row even when the editor has the
+			// whole row to itself. On touch, leave room for six em before
+			// the first keystroke, including at large text sizes.
+			width := box.Width()
+			side, _, gap := composerBarSpacing(cx, composerButtonGap)
+			buttonSize := touchTargetSize(cx, composerButtonSize)
+			compactWidth := width - buttonSize - a.composerActionsWidth(buttonSize, gap) - 2*(side+gap+uiPt(composerInputPadX))
+			if width > 0 && touchInput(cx) && compactWidth < 6*fontSize {
+				return true
+			}
 			if draft.IsEmpty() && !isComposing {
 				return false
 			}
@@ -169,18 +198,12 @@ func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing
 			if strings.Contains(raw, "\n") {
 				return true
 			}
-			scale := a.chatTextScaleFactor()
-			fontSize, lineH, _, _ := composerMetrics(scale)
 			if contentAtBase != nil && scalePt(contentAtBase.Get(), scale) > lineH*composerSingleLineLimit {
 				return true
 			}
-			width := box.Width()
 			if width == 0 {
 				return false
 			}
-			// Always compare against the compact row width, even when the editor
-			// has the whole row to itself and fits back onto one line.
-			compactWidth := width - buttonSize - a.composerActionsWidth() - 2*(side+gap+uiPt(composerInputPadX))
 			if compactWidth <= 0 {
 				return true
 			}
@@ -214,17 +237,22 @@ func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing
 
 		return core.View{
 			StyleFunc: func() core.Style {
+				side, vertical, gap := composerBarSpacing(cx, composerButtonGap)
 				padding := edgesXY(side, vertical)
+				align := core.AlignEnd
 				if stacked.Get() {
-					padding.Bottom += buttonSize + gap
+					padding.Bottom += touchTargetSize(cx, composerButtonSize) + gap
+				} else if touchInput(cx) {
+					align = core.AlignCenter
 				}
-				return core.Style{Direction: core.Row, AlignItems: core.AlignEnd, Padding: padding, Gap: gap}
+				return core.Style{Direction: core.Row, AlignItems: align, Padding: padding, Gap: gap}
 			},
 			Children: []core.Node{
 				core.View{
 					StyleFunc: func() core.Style {
 						s := core.Style{FlexShrink: core.NoShrink}
 						if stacked.Get() {
+							side, vertical, _ := composerBarSpacing(cx, composerButtonGap)
 							s.Position, s.Left, s.Bottom = core.Absolute, core.Pt(side), core.Pt(vertical)
 						}
 						return s
@@ -234,6 +262,7 @@ func (a *App) composerBar(cs *composerState, handle *richEditorHandle, composing
 				input,
 				core.View{
 					StyleFunc: func() core.Style {
+						side, vertical, gap := composerBarSpacing(cx, composerButtonGap)
 						s := core.Style{Direction: core.Row, AlignItems: core.AlignEnd, Gap: gap, FlexShrink: core.NoShrink}
 						if stacked.Get() {
 							s.Position, s.Right, s.Bottom = core.Absolute, core.Pt(side), core.Pt(vertical)
@@ -637,40 +666,52 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, layout composerLay
 	}
 }
 
-func (a *App) composerTargetBanner(content core.Node, label, tooltip func() string, dismiss func()) core.Node {
+func composerBannerPadding(cx *core.Scope) core.Edges {
+	if touchInput(cx) {
+		return edgesXY(uiPt(6), uiPt(2))
+	}
+	return edgesXY(uiPt(12), uiPt(7))
+}
+
+func (a *App) composerDismissButton(cx *core.Scope, label, tooltip func() string, dismiss func()) core.Node {
+	return core.View{
+		LabelFunc: label,
+		Tooltip:   a.tooltipFunc(tooltip),
+		OnPress:   func(core.PressEvent) { dismiss() },
+		StyleFunc: func() core.Style {
+			size := core.Pt(touchTargetSize(cx, 24))
+			return core.Style{
+				Width:          size,
+				Height:         size,
+				FlexShrink:     core.NoShrink,
+				CornerRadius:   uiPt(999),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: theme.ColorHover},
+			}
+		},
+		Children: []core.Node{
+			core.Icon{
+				SVG:   lucide.X(),
+				Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
+			},
+		},
+	}
+}
+
+func (a *App) composerTargetBanner(cx *core.Scope, content core.Node, label, tooltip func() string, dismiss func()) core.Node {
 	return core.View{
 		Style: core.Style{
 			Direction:      core.Row,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifySpaceBetween,
-			Padding:        edgesXY(uiPt(12), uiPt(7)),
+			Padding:        composerBannerPadding(cx),
 			Background:     theme.ColorSidebar,
 			Borders:        core.Edges{Bottom: 1},
 			BorderColor:    theme.ColorHairline,
 		},
-		Children: []core.Node{
-			content,
-			core.View{
-				LabelFunc: label,
-				Tooltip:   a.tooltipFunc(tooltip),
-				OnPress:   func(core.PressEvent) { dismiss() },
-				Style: core.Style{
-					Width:          core.Pt(uiPt(24)),
-					Height:         core.Pt(uiPt(24)),
-					CornerRadius:   uiPt(999),
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: theme.ColorHover},
-				},
-				Children: []core.Node{
-					core.Icon{
-						SVG:   lucide.X(),
-						Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
-					},
-				},
-			},
-		},
+		Children: []core.Node{content, a.composerDismissButton(cx, label, tooltip, dismiss)},
 	}
 }
 
@@ -760,12 +801,14 @@ func (a *App) composerReplyBanner(cs *composerState) core.Node {
 									hoverBG = p.Active
 								}
 								return core.Style{
-									Width:        core.Pct(100),
-									Padding:      edgesXY(uiPt(6), uiPt(2)),
-									CornerRadius: uiPt(6),
-									Background:   bg,
-									Cursor:       core.CursorPointer,
-									Hover:        &core.Style{Background: hoverBG},
+									Width:          core.Pct(100),
+									MinHeight:      core.Pt(touchTargetSize(cx, 0)),
+									JustifyContent: core.JustifyCenter,
+									Padding:        edgesXY(uiPt(6), uiPt(2)),
+									CornerRadius:   uiPt(6),
+									Background:     bg,
+									Cursor:         core.CursorPointer,
+									Hover:          &core.Style{Background: hoverBG},
 								}
 							},
 							Children: []core.Node{
@@ -792,7 +835,7 @@ func (a *App) composerReplyBanner(cs *composerState) core.Node {
 				},
 			}
 			cancel := func() string { return locales.ChatCancelReply(cx) }
-			return a.composerTargetBanner(content, cancel, cancel, func() { cs.replyTo.Set(nil) })
+			return a.composerTargetBanner(cx, content, cancel, cancel, func() { cs.replyTo.Set(nil) })
 		},
 	}
 }
@@ -812,6 +855,7 @@ func (a *App) composerEditBanner(cs *composerState) core.Node {
 				Style: core.Style{
 					FlexGrow:     1,
 					MinWidth:     core.Pt(0),
+					MinHeight:    core.Pt(touchTargetSize(cx, 0)),
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
 					Gap:          uiPt(6),
@@ -843,7 +887,7 @@ func (a *App) composerEditBanner(cs *composerState) core.Node {
 					),
 				},
 			}
-			return a.composerTargetBanner(content,
+			return a.composerTargetBanner(cx, content,
 				func() string { return locales.ChatCancelEdit(cx) },
 				func() string { return locales.ChatCancelEditTooltip(cx) },
 				cs.cancelEdit,
@@ -856,13 +900,14 @@ func (a *App) composerCommandWarning(cs *composerState) core.Node {
 	return core.Show{
 		When: func() bool { return cs.commandWarning.Get() != nil },
 		Then: func(cx *core.Scope) core.Node {
+			dismiss := func() string { return locales.ChatDismissWarning(cx) }
 			return core.View{
 				TestID: "composer-command-warning",
 				Style: core.Style{
 					Direction:   core.Row,
 					AlignItems:  core.AlignCenter,
 					Gap:         uiPt(8),
-					Padding:     edgesXY(uiPt(12), uiPt(7)),
+					Padding:     composerBannerPadding(cx),
 					Background:  theme.ColorSidebar,
 					Borders:     core.Edges{Bottom: 1},
 					BorderColor: theme.ColorHairline,
@@ -886,27 +931,7 @@ func (a *App) composerCommandWarning(cs *composerState) core.Node {
 							Color:    theme.ColorText,
 						},
 					},
-					core.View{
-						LabelFunc: func() string { return locales.ChatDismissWarning(cx) },
-						Tooltip:   a.tooltipFunc(func() string { return locales.ChatDismissWarning(cx) }),
-						OnPress:   func(core.PressEvent) { cs.commandWarning.Set(nil) },
-						Style: core.Style{
-							Width:          core.Pt(uiPt(24)),
-							Height:         core.Pt(uiPt(24)),
-							FlexShrink:     core.NoShrink,
-							CornerRadius:   uiPt(999),
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-							Cursor:         core.CursorPointer,
-							Hover:          &core.Style{Background: theme.ColorHover},
-						},
-						Children: []core.Node{
-							core.Icon{
-								SVG:   lucide.X(),
-								Style: core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted},
-							},
-						},
-					},
+					a.composerDismissButton(cx, dismiss, dismiss, func() { cs.commandWarning.Set(nil) }),
 				},
 			}
 		},
@@ -943,10 +968,9 @@ func (a *App) composerSendButton(cx *core.Scope, cs *composerState, canSend func
 					}
 					return locales.ChatSendTooltip(cx)
 				}),
-				HitSlop: rowTouchHitSlop(cx, composerButtonSize, 4),
 				OnPress: func(core.PressEvent) { sendCurrent(true) },
 				StyleFunc: func() core.Style {
-					st := composerRoundButton()
+					st := composerRoundButton(cx)
 					st.Background = core.Transparent
 					if canSend() {
 						st.Background = theme.ColorAccent
