@@ -62,7 +62,7 @@ func (a *App) composerEmojiCardButton(cx *core.Scope, cs *composerState, open *c
 		OpenDelay:     200 * time.Millisecond,
 		Placement:     core.PlaceTop,
 		Align:         core.AlignEnd,
-		Offset:        uiPt(8),
+		Offset:        uiPt(14),
 		Margin:        uiPt(8),
 		TestID:        "composer-emoji-hover",
 		StartingStyle: popoverEnterStyle(motionFromBelow),
