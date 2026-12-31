@@ -21,6 +21,14 @@ func navigationTitleStyle(cx *core.Scope) core.Style {
 	return s
 }
 
+// Only bars with intrinsic height can follow the full system text size.
+func flexibleChromeMaxFontScale(cx *core.Scope) float32 {
+	if touchInput(cx) {
+		return 0
+	}
+	return chromeMaxFontScale
+}
+
 func paneTitle(cx *core.Scope, title func() string) core.Text {
 	s := navigationTitleStyle(cx)
 	s.FlexGrow, s.MinWidth = 1, core.Pt(0)

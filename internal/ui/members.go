@@ -89,7 +89,6 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 		OnPress: func(core.PressEvent) { memberSearchRef.Focus() },
 		Style: core.Style{
 			FlexGrow:     1,
-			Height:       core.Pt(uiPt(32)),
 			Direction:    core.Row,
 			AlignItems:   core.AlignCenter,
 			Gap:          uiPt(7),
@@ -117,15 +116,21 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 		},
 	}
 
+	if touchInput(cx) {
+		searchBox.Style.MinHeight = core.Pt(touchTargetSize(cx, 32))
+	} else {
+		searchBox.Style.Height = core.Pt(uiPt(32))
+	}
+
 	inviteBtn := core.Show{
 		When: func() bool {
 			rid := a.selectedRoom.Get()
 			return rid != "" && a.roomModerationCaps(rid).CanInvite
 		},
 		Then: func(cx *core.Scope) core.Node {
-			return a.adwIconButtonFunc(cx, lucide.UserPlus, func() string { return locales.MembersInviteUser(cx) }, nil, func() {
+			return headerButton(cx, a.adwIconButtonFunc(cx, lucide.UserPlus, func() string { return locales.MembersInviteUser(cx) }, nil, func() {
 				a.openInviteDialog(a.selectedRoom.Get())
-			})
+			}))
 		},
 	}
 
@@ -149,7 +154,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 			// Top search bar (AdwSearchEntry) aligned with header bar height
 			core.View{
 				Style: core.Style{
-					Height:      core.Pt(uiPt(48)),
+					MinHeight:   core.Pt(uiPt(48)),
 					Direction:   core.Row,
 					AlignItems:  core.AlignCenter,
 					Gap:         uiPt(6),
@@ -229,6 +234,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 					},
 					Style: core.Style{
 						Direction:    core.Row,
+						MinHeight:    core.Pt(touchTargetSize(cx, 40)),
 						AlignItems:   core.AlignCenter,
 						Gap:          uiPt(10),
 						Padding:      edgesXY(uiPt(8), uiPt(5)),
@@ -315,7 +321,25 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 		},
 	}
 
+	count := core.Text{
+		ContentFunc:           memberCountLabel,
+		MaxFontSizeMultiplier: flexibleChromeMaxFontScale(cx),
+		Style:                 core.Style{FlexGrow: 1, FontSize: uiPt(12), Color: theme.ColorTextSubtle},
+	}
+	actionStyle := core.Style{
+		Padding:      edgesXY(uiPt(8), uiPt(3)),
+		CornerRadius: uiPt(6),
+		Cursor:       core.CursorPointer,
+		Hover:        &core.Style{Background: theme.ColorHover},
+	}
+	if touchInput(cx) {
+		count.MaxLines, count.EllipsizeMode = 1, core.EllipsizeTail
+		actionStyle.MaxWidth = core.Pct(100)
+		actionStyle.MinHeight = core.Pt(touchTargetSize(cx, 0))
+		actionStyle.JustifyContent = core.JustifyCenter
+	}
 	footerNode := core.View{
+		TestID: "member-list-footer",
 		Style: core.Style{
 			MinHeight:      core.Pt(uiPt(38)),
 			Direction:      core.Row,
@@ -326,11 +350,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 			BorderColor:    theme.ColorHairline,
 		},
 		Children: []core.Node{
-			core.Text{
-				ContentFunc:           memberCountLabel,
-				MaxFontSizeMultiplier: chromeMaxFontScale,
-				Style:                 core.Style{FlexGrow: 1, FontSize: uiPt(12), Color: theme.ColorTextSubtle},
-			},
+			count,
 			core.Show{
 				When: func() bool { return a.roomPendingThirdPartyInviteCount(a.selectedRoom.Get()) > 0 },
 				Then: func(cx *core.Scope) core.Node {
@@ -338,12 +358,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 						TestID:  "members-pending-invites",
 						Role:    core.RoleButton,
 						OnPress: func(core.PressEvent) { a.openPendingInvitesDialog(a.selectedRoom.Get()) },
-						Style: core.Style{
-							Padding:      edgesXY(uiPt(8), uiPt(3)),
-							CornerRadius: uiPt(6),
-							Cursor:       core.CursorPointer,
-							Hover:        &core.Style{Background: theme.ColorHover},
-						},
+						Style:   actionStyle,
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string {
@@ -362,12 +377,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 						TestID:  "members-knock-requests",
 						Role:    core.RoleButton,
 						OnPress: func(core.PressEvent) { a.openKnockRequestsDialog(a.selectedRoom.Get()) },
-						Style: core.Style{
-							Padding:      edgesXY(uiPt(8), uiPt(3)),
-							CornerRadius: uiPt(6),
-							Cursor:       core.CursorPointer,
-							Hover:        &core.Style{Background: theme.ColorHover},
-						},
+						Style:   actionStyle,
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string {
@@ -392,11 +402,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 						OnPress: func(core.PressEvent) {
 							a.openBannedMembersDialog(a.selectedRoom.Get())
 						},
-						Style: core.Style{
-							Padding:      edgesXY(uiPt(8), uiPt(3)),
-							CornerRadius: uiPt(6),
-							Hover:        &core.Style{Background: theme.ColorHover},
-						},
+						Style: actionStyle,
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string {
@@ -416,5 +422,8 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 		},
 	}
 
+	if touchInput(cx) {
+		footerNode.Style.Wrap = core.Wrap
+	}
 	return append(topNodes, listNode, footerNode)
 }
