@@ -566,8 +566,6 @@ func (a *App) mediaPlaceholder(msgAt func() *state.Message) func(*core.Scope) co
 	}
 }
 
-// attachmentFileRow renders a file/audio/video attachment in the exact inline
-// file row style, without an outer card border.
 func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMessage, inThread bool) core.Node {
 	textScale := func() float32 {
 		if inMessage {
@@ -661,25 +659,9 @@ func (a *App) attachmentFileContent(cx *core.Scope, msgAt func() *state.Message,
 			return st
 		},
 		Children: []core.Node{
-			// Leading 36x36 neutral file-type icon
-			core.View{
-				Style: core.Style{
-					Width:          core.Pt(uiPt(36)),
-					Height:         core.Pt(uiPt(36)),
-					FlexShrink:     core.NoShrink,
-					CornerRadius:   uiPt(8),
-					Background:     theme.ColorHover,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-				},
-				Children: []core.Node{
-					core.Icon{
-						SVGFunc: func() *core.SVG {
-							return attachmentIcon(msgAt())
-						},
-						Style: core.Style{FontSize: uiPt(17), Color: theme.ColorTextSecondary},
-					},
-				},
+			core.Icon{
+				SVGFunc: func() *core.SVG { return attachmentIcon(msgAt()) },
+				Style:   core.Style{FontSize: uiPt(20), FlexShrink: core.NoShrink, Color: theme.ColorTextSecondary},
 			},
 			// Filename + metadata / live download progress
 			core.View{
@@ -813,8 +795,6 @@ func (a *App) timelineFileCard(cx *core.Scope, msgAt func() *state.Message, poin
 			CornerRadius:  uiPt(10),
 			Overflow:      core.Hidden,
 			Background:    theme.ColorCard,
-			BorderWidth:   1,
-			BorderColor:   theme.ColorBorder,
 			PointerEvents: pointerEvents(),
 		}
 	}
