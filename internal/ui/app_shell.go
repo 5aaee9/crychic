@@ -474,50 +474,33 @@ func (a *App) clampedLeftRoomWidth() core.Points {
 	if a.leftRoomWidth != nil {
 		w = uiPt(a.leftRoomWidth.Get())
 	}
-	if w < uiPt(minLeftRoomWidth) {
-		w = uiPt(minLeftRoomWidth)
-	}
-	if w > uiPt(maxLeftRoomWidth) {
-		w = uiPt(maxLeftRoomWidth)
-	}
 	if avail := core.Points(a.logicalWidth()); avail > 0 {
-		reserve := uiPt(spaceRailWidth + minChatPaneWidth)
+		reserve := uiPt(spaceRailWidth) + uiPt(minChatPaneWidth)
 		if a.rightSidebarOpen() {
-			rw := uiPt(defaultRightSidebarW)
-			if a.rightSidebarWidth != nil {
-				rw = uiPt(a.rightSidebarWidth.Get())
-			}
-			reserve += rw
+			reserve += a.preferredRightSidebarWidth()
 		}
-		if maxFit := avail - reserve; maxFit >= uiPt(minLeftRoomWidth) && w > maxFit {
-			w = maxFit
-		}
+		w = min(w, avail-reserve)
 	}
-	return w
+	return max(uiPt(minLeftRoomWidth), min(w, uiPt(maxLeftRoomWidth)))
+}
+
+func (a *App) preferredRightSidebarWidth() core.Points {
+	w := defaultRightSidebarW
+	if a.rightSidebarWidth != nil {
+		w = a.rightSidebarWidth.Get()
+	}
+	return uiPt(max(minRightSidebarW, min(w, maxRightSidebarW)))
 }
 
 func (a *App) clampedRightSidebarWidth() core.Points {
-	w := uiPt(defaultRightSidebarW)
-	if a.rightSidebarWidth != nil {
-		w = uiPt(a.rightSidebarWidth.Get())
-	}
-	if w < uiPt(minRightSidebarW) {
-		w = uiPt(minRightSidebarW)
-	}
-	if w > uiPt(maxRightSidebarW) {
-		w = uiPt(maxRightSidebarW)
-	}
+	w := a.preferredRightSidebarWidth()
 	if avail := core.Points(a.logicalWidth()); avail > 0 {
-		lw := uiPt(defaultLeftRoomWidth)
-		if a.leftRoomWidth != nil {
-			lw = uiPt(a.leftRoomWidth.Get())
-		}
-		reserve := uiPt(spaceRailWidth) + lw + uiPt(minChatPaneWidth)
-		if maxFit := avail - reserve; maxFit >= uiPt(minRightSidebarW) && w > maxFit {
-			w = maxFit
-		}
+		// Once the room list reaches its minimum, the right sidebar takes
+		// the remaining reduction so the conversation still fits.
+		reserve := uiPt(spaceRailWidth) + a.clampedLeftRoomWidth() + uiPt(minChatPaneWidth)
+		w = min(w, avail-reserve)
 	}
-	return w
+	return max(uiPt(minRightSidebarW), w)
 }
 
 func (a *App) resizeHandleState(state *core.Signal[base.ResizeHandleState]) func(base.ResizeHandleState) {
