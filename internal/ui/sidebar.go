@@ -71,13 +71,15 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			// AdwHeaderBar for Space
 			core.View{
+				Desktop: windowDragHandle(cx),
 				StyleFunc: func() core.Style {
 					padLeft := uiPt(core.Points(14))
 					if showRailToggle() {
 						padLeft = uiPt(8)
 					}
 					return core.Style{
-						Height:         core.Pt(uiPt(48)),
+						Height:         core.Pt(uiPt(headerBarHeight)),
+						Margin:         a.sidebarTitleInset(cx),
 						Direction:      core.Row,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifySpaceBetween,

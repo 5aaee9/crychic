@@ -925,6 +925,7 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 		Children: []core.Node{
 			// Unified 48pt sidebar header aligned with the chat header
 			core.View{
+				Desktop: windowDragHandle(cx),
 				Style: core.Style{
 					Height:         core.Pt(uiPt(48)),
 					FlexShrink:     core.NoShrink,

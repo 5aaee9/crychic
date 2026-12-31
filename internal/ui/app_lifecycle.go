@@ -325,6 +325,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.initIncomingShare(cx)
 	a.initUserDeck(cx)
 	a.installApplicationMenu(cx)
+	a.bindTitleBar(cx)
 
 	windowTitle := core.NewMemo(cx, a.windowTitle)
 	cx.Effect(func() {

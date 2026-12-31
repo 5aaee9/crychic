@@ -165,11 +165,12 @@ func (act headerAction) labelIn(msgs locales.Messages) string {
 	}
 }
 
-func (a *App) chatHeaderBar(_ *core.Scope, currentRoom func() state.Room, enter roomEnterMotion) core.Node {
+func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room, enter roomEnterMotion) core.Node {
 	return core.LayoutBuilder{
 		Style: core.Style{Height: core.Pt(uiPt(headerBarHeight)), FlexShrink: core.NoShrink},
 		Build: func(_ *core.Scope, box core.LayoutBox) core.Node {
 			return core.View{
+				Desktop:   windowDragHandle(cx),
 				StyleFunc: a.chatHeaderStyle,
 				Children: []core.Node{
 					core.Show{

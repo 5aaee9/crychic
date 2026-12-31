@@ -3,7 +3,62 @@
 
 package ui
 
-import "github.com/nsgo-dev/nsgo/core"
+import (
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+)
+
+func (a *App) bindTitleBar(cx *core.Scope) {
+	if cx.Env().OS() != core.OSMacOS {
+		return
+	}
+	scale := core.NewMemo(cx, func() core.Points {
+		if !a.workspaceShown() || a.addingAccount.Get() || a.isSinglePane() {
+			return 0
+		}
+		return core.Points(a.effectiveUIScale.Get())
+	})
+	cx.Effect(func() {
+		if factor := scale.Get(); factor > 0 {
+			desktop.SetWindowControls(cx, railWindowControls(spaceRailWidth*factor))
+			desktop.SetTitleBar(cx, desktop.TitleBarHidden, headerBarHeight*factor)
+		} else {
+			desktop.SetTitleBar(cx, desktop.TitleBarDefault, 0)
+			desktop.SetWindowControls(cx, desktop.WindowControls{})
+		}
+	})
+}
+
+func windowDragHandle(cx *core.Scope) core.DesktopViewProps {
+	if cx.Env().OS() == core.OSMacOS {
+		return core.DesktopViewProps{WindowDrag: core.WindowDragOn}
+	}
+	return core.DesktopViewProps{}
+}
+
+func railWindowControls(width core.Points) desktop.WindowControls {
+	const diameter core.Points = 12
+	// Share the remaining width between two margins and two gaps. At
+	// larger scales keep the buttons together and grow only the margins.
+	spare := width - 3*diameter
+	gap := min(spare/4, 6)
+	return desktop.WindowControls{
+		TrafficLights:    core.Point{X: spare/2 - gap},
+		TrafficLightSize: diameter,
+		TrafficLightGap:  gap,
+	}
+}
+
+func (a *App) sidebarTitleInset(cx *core.Scope) core.Edges {
+	bar := desktop.TitleBar(cx)
+	if bar.Left == 0 || !a.isSpaceRailCollapsed() {
+		return core.Edges{}
+	}
+	if a.clampedLeftRoomWidth()+uiPt(spaceRailWidth)-bar.Left < uiPt(minLeftRoomWidth+adwIconButtonSize) {
+		return core.Edges{Top: bar.Top}
+	}
+	return core.Edges{Left: bar.Left}
+}
 
 // touchInput reports whether cx's input is touch rather than a mouse: off
 // the desktops, or on one whose mouse acts as touch (desktop.SetMouseAsTouch),

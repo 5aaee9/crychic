@@ -80,6 +80,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 				return core.Style{
 					Width:       core.Pt(core.Insets(cx).Left + uiPt(spaceRailWidth)),
 					Height:      core.Pct(100),
+					Padding:     core.Edges{Top: cx.Env().TitleBar().Top},
 					PaddingEnv:  core.EnvEdges{Top: core.EnvSafeArea, Left: core.EnvSafeArea},
 					Background:  theme.ColorRail,
 					Borders:     core.Edges{Right: 1},
@@ -178,6 +179,15 @@ func (a *App) spaceRailActionButtons(cx *core.Scope) core.Node {
 	}
 }
 
+func spaceRailItemStyle() core.Style {
+	return core.Style{
+		Width:          core.Pt(uiPt(spaceRailWidth)),
+		AlignItems:     core.AlignCenter,
+		JustifyContent: core.JustifyCenter,
+		Position:       core.Relative,
+	}
+}
+
 // virtualSpaceRailButton wraps Home or DMs with its rail menu.
 func (a *App) virtualSpaceRailButton(cx *core.Scope, item func() state.Space) core.Node {
 	sid := core.Untracked(cx, func() id.RoomID { return item().ID })
@@ -242,12 +252,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 	}
 
 	btn := core.View{
-		Style: core.Style{
-			Width:          core.Pt(uiPt(60)),
-			AlignItems:     core.AlignCenter,
-			JustifyContent: core.JustifyCenter,
-			Position:       core.Relative,
-		},
+		Style: spaceRailItemStyle(),
 		Children: []core.Node{
 			// Left edge active pill indicator
 			core.Show{
@@ -609,12 +614,7 @@ func (a *App) spaceInviteRailButton(cx *core.Scope, item func() state.Invite) co
 	isSelected := func() bool { return a.selectedInvite.Get() == item().RoomID }
 
 	return core.View{
-		Style: core.Style{
-			Width:          core.Pt(uiPt(60)),
-			AlignItems:     core.AlignCenter,
-			JustifyContent: core.JustifyCenter,
-			Position:       core.Relative,
-		},
+		Style: spaceRailItemStyle(),
 		Children: []core.Node{
 			core.Show{
 				When: isSelected,
