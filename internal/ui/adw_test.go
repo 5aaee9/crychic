@@ -69,11 +69,10 @@ func TestAdwToolbarKeyboardFocus(t *testing.T) {
 				copyButton := a.adwIconButtonFunc(cx, lucide.Copy, func() string { return "Copy" }, nil, func() {})
 				return core.Group{
 					copyButton,
-					a.dropdown(cx, dropdownMenu{
-						testID: "options", label: func() string { return "Options" },
-						trigger: a.adwIconButtonFunc(cx, lucide.Settings, nil, nil, nil),
-						items:   []dropdownItem{{label: func() string { return "Open" }, onSelect: func() {}}},
-					}),
+					a.adwDropdownMenu(core.Style{}, core.AlignEnd, func() string { return "Options" }, "options",
+						a.adwIconButtonFunc(cx, lucide.Settings, nil, nil, nil),
+						a.adwContextMenuItemFunc(nil, func() string { return "Open" }, func() {}),
+					),
 					a.adwCloseButton(cx, func() {}),
 				}
 			}, desktopEnv(os))
@@ -89,11 +88,7 @@ func TestAdwToolbarKeyboardFocus(t *testing.T) {
 			check("label:Copy", false)
 			check("id:options", true)
 			app.Key("enter")
-			if os == core.OSWindows {
-				app.ClosePopup()
-			} else {
-				app.Key("escape")
-			}
+			app.Key("escape")
 			app.Settle()
 			check("id:options", true)
 			app.Key("tab")

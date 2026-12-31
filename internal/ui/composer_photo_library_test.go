@@ -11,7 +11,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"maunium.net/go/mautrix/id"
 )
 
 func TestComposerPhotoLibraryUploadsPicked(t *testing.T) {
@@ -30,7 +29,7 @@ func TestComposerPhotoLibraryUploadsPicked(t *testing.T) {
 
 	app.Press("id:composer-add")
 	app.Advance(0)
-	app.ChoosePopup("Photo & Video Library")
+	app.Press("label:Photo & Video Library")
 	waitUntil(t, app, "both uploads", func() bool { return a.uploads.Len() == 2 })
 
 	if len(app.MediaPicks) != 1 {
@@ -52,7 +51,7 @@ func TestComposerPhotoLibraryCancelled(t *testing.T) {
 	a, app := newTakePhotoTestApp(t, core.Environment{OS: core.OSAndroid})
 	app.Press("id:composer-add")
 	app.Advance(0)
-	app.ChoosePopup("Photo & Video Library")
+	app.Press("label:Photo & Video Library")
 	app.Settle()
 	if len(app.MediaPicks) != 1 {
 		t.Fatalf("media picks asked for = %d, want 1", len(app.MediaPicks))
@@ -60,23 +59,6 @@ func TestComposerPhotoLibraryCancelled(t *testing.T) {
 	if a.uploads.Len() != 0 {
 		t.Fatalf("a cancelled pick enqueued %d uploads", a.uploads.Len())
 	}
-}
-
-func TestComposerNativePollPermission(t *testing.T) {
-	a, app := newTakePhotoTestApp(t, core.Environment{OS: core.OSAndroid})
-	allowed := false
-	a.canCreatePollFn = func(id.RoomID) bool { return allowed }
-	const trigger = "id:composer-add"
-	app.Press(trigger)
-	if !menuItemAt(t, app.PopupMenu, "Create Poll").Disabled {
-		t.Fatal("Create Poll stayed enabled without permission")
-	}
-	app.ClosePopup()
-	allowed = true
-	app.Press(trigger)
-	app.ChoosePopup("Create Poll")
-	app.Settle()
-	app.Find("id:create-poll")
 }
 
 func TestComposerAddMenuItems(t *testing.T) {
@@ -95,18 +77,6 @@ func TestComposerAddMenuItems(t *testing.T) {
 			_, app := newTakePhotoTestApp(t, tc.env)
 			app.Press("id:composer-add")
 			app.Settle()
-			if tc.env.OS != core.OSLinux {
-				if tc.env.OS == core.OSIOS {
-					photo := menuItemAt(t, app.PopupMenu, "Photo & Video Library")
-					if photo.Symbol != "photo.on.rectangle" || photo.Icon.SVG == nil {
-						t.Fatal("photo command lost its system symbol or SVG fallback")
-					}
-				}
-				if got := menuLabels(app.PopupMenu); !slices.Equal(got, tc.want) {
-					t.Fatalf("native add menu = %q, want %q", got, tc.want)
-				}
-				return
-			}
 			var got []string
 			for _, label := range all {
 				if app.Exists("label:" + label) {

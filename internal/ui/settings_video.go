@@ -40,10 +40,11 @@ func (s *settingsState) videoSetting(cx *core.Scope, key string, label func(*cor
 		return strconv.Itoa(n) + suffix
 	}
 	value := func() string { return format(current()) }
-	var items []dropdownItem
+	var items []core.Node
 	for _, i := range setting.Allowed {
 		n := int(i)
-		items = append(items, radioChoice(func() string { return format(n) },
+		items = append(items, a.adwContextMenuRadioItemFunc(nil,
+			func() string { return format(n) },
 			func() bool { return current() == n },
 			func() {
 				apply := a.setCallPrefs

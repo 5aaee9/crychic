@@ -709,6 +709,33 @@ func TestLeaveOpenRoom(t *testing.T) {
 	})
 }
 
+func TestSidebarSortMenu(t *testing.T) {
+	for _, os := range []core.OS{core.OSMacOS, core.OSWindows, core.OSAndroid, core.OSIOS} {
+		t.Run(string(os), func(t *testing.T) {
+			env := core.Environment{OS: os, Locale: "en-US"}
+			a, app := newMobileFullScreenTestApp(t, env, 1100, 740, nil)
+			const trigger = "id:sidebar-view"
+			app.Press(trigger)
+			app.Advance(motionPopover)
+			if len(app.PopupMenu) != 0 || !app.Find("role:menuitemradio Sort by activity").Props.Checked {
+				t.Fatal("expected the Adw menu with activity selected")
+			}
+			app.Press("role:menuitemradio Sort by name")
+			app.Advance(motionPopover)
+			if got := a.accountPrefs().Get().RoomSort; got != config.RoomSortName {
+				t.Fatalf("room sort = %q, want name", got)
+			}
+			a.setLanguage("zh-Hans")
+			app.Settle()
+			app.Press(trigger)
+			app.Advance(motionPopover)
+			if !app.Find("role:menuitemradio 按名称排序").Props.Checked {
+				t.Fatal("Adw menu lost the sort selection")
+			}
+		})
+	}
+}
+
 func TestAndroidRoomFilterBackground(t *testing.T) {
 	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US"}
 	a, app := newMobileFullScreenTestApp(t, env, 360, 740, nil)

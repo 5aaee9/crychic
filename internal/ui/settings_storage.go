@@ -307,10 +307,12 @@ func formatCacheRetention(cx *core.Scope, days int) string {
 
 func (s *settingsState) cacheRetentionRow(cx *core.Scope) core.Node {
 	a := s.app
-	items := make([]dropdownItem, 0, len(mediaCacheMaxAges))
+	items := make([]core.Node, 0, len(mediaCacheMaxAges))
 	for _, days := range mediaCacheMaxAges {
 		d := days
-		items = append(items, radioChoice(func() string { return formatCacheRetention(cx, d) },
+		items = append(items, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return formatCacheRetention(cx, d) },
 			func() bool { return a.mediaCacheMaxAgeDays.Get() == d },
 			func() {
 				if a.mediaCacheMaxAgeDays.GetUntracked() == d {
@@ -752,10 +754,12 @@ func (s *settingsState) historyUsageLine(cx *core.Scope, u matrix.HistoryUsage) 
 
 func (s *settingsState) historyRetentionRow(cx *core.Scope) core.Node {
 	a := s.app
-	items := make([]dropdownItem, 0, len(historyMaxAges))
+	items := make([]core.Node, 0, len(historyMaxAges))
 	for _, days := range historyMaxAges {
 		d := days
-		items = append(items, radioChoice(func() string { return formatHistoryRetention(cx, d) },
+		items = append(items, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return formatHistoryRetention(cx, d) },
 			func() bool { return a.historyMaxAgeDays.Get() == d },
 			func() {
 				if a.historyMaxAgeDays.GetUntracked() == d {

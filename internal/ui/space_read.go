@@ -33,13 +33,18 @@ func (a *App) spaceHasUnread(spaceID id.RoomID) bool {
 	})
 }
 
-func (a *App) spaceMarkReadItem(cx *core.Scope, spaceID id.RoomID) dropdownItem {
-	return dropdownItem{
-		icon: lucide.CheckCheck, symbol: "checkmark.circle",
-		label:    func() string { return locales.RoomMarkRead(cx) },
-		disabled: func() bool { return !a.spaceHasUnread(spaceID) || a.spaceReadBusy(spaceID) },
-		onSelect: func() { a.markSpaceRead(spaceID) },
+// spaceMarkReadMenu renders Mark as Read for a rail entry. It stays visible
+// but disabled when the entry has no unread rooms or an action is running.
+func (a *App) spaceMarkReadMenu(cx *core.Scope, spaceID id.RoomID, separator bool) core.Node {
+	item := a.adwContextMenuItemDisabledFunc(lucide.CheckCheck, func() string { return locales.RoomMarkRead(cx) }, func() bool {
+		return !a.spaceHasUnread(spaceID) || a.spaceReadBusy(spaceID)
+	}, func() {
+		a.markSpaceRead(spaceID)
+	})
+	if !separator {
+		return item
 	}
+	return core.Group{item, a.adwContextMenuSeparator()}
 }
 
 // markSpaceRead starts marking every unread room of spaceID read. The rail

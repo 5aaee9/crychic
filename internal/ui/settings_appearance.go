@@ -93,9 +93,11 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 func (s *settingsState) interfaceScaleSection(cx *core.Scope) core.Node {
 	a := s.app
 	label := func(pct int) string { return fmt.Sprintf("%d%%", pct) }
-	var items []dropdownItem
+	var items []core.Node
 	for pct := config.MinInterfaceScale; pct <= config.MaxInterfaceScale; pct += config.InterfaceScaleStep {
-		items = append(items, radioChoice(func() string { return label(pct) },
+		items = append(items, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return label(pct) },
 			func() bool { return a.interfaceScalePct() == pct },
 			func() { a.setInterfaceScale(pct) },
 		))
@@ -128,22 +130,21 @@ func (s *settingsState) interfaceScaleSection(cx *core.Scope) core.Node {
 	}
 	return a.adwPreferencesGroupFunc(cx, title, nil,
 		a.lockable(cx, "appearance.interface_scale", nil, value,
-			a.dropdown(cx, dropdownMenu{
-				testID: "settings-interface-scale", label: title, trigger: trigger,
-				style: core.Style{Width: core.Pct(100)}, align: core.AlignEnd, items: items,
-			}),
+			a.adwDropdownMenu(core.Style{Width: core.Pct(100)}, core.AlignEnd, title, "settings-interface-scale", trigger, items...),
 		),
 	)
 }
 
 func (s *settingsState) generalPage(cx *core.Scope) core.Node {
-	langItem := func(lang string) dropdownItem {
-		return radioChoice(func() string { return s.app.languageDisplayName(cx, lang) },
+	langItem := func(lang string) core.Node {
+		return s.app.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return s.app.languageDisplayName(cx, lang) },
 			func() bool { return s.app.language.Get() == lang },
 			func() { s.app.setLanguage(lang) },
 		)
 	}
-	langItems := []dropdownItem{langItem(""), {separator: true}}
+	langItems := []core.Node{langItem(""), s.app.adwContextMenuSeparator()}
 	for _, lang := range locales.Catalog.Languages() {
 		langItems = append(langItems, langItem(lang))
 	}
@@ -233,10 +234,14 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.Language(cx) }, nil,
 				s.app.lockable(cx, "appearance.language", nil,
 					func() string { return s.app.languageDisplayName(cx, s.app.language.Get()) },
-					s.app.dropdown(cx, dropdownMenu{
-						testID: "settings-language-select", label: func() string { return locales.Language(cx) }, trigger: langTrigger,
-						style: core.Style{Width: core.Pct(100)}, align: core.AlignEnd, items: langItems,
-					}),
+					s.app.adwDropdownMenu(
+						core.Style{Width: core.Pct(100)},
+						core.AlignEnd,
+						func() string { return locales.Language(cx) },
+						"settings-language-select",
+						langTrigger,
+						langItems...,
+					),
 				),
 				withTestID(
 					s.app.adwActionRowFunc(

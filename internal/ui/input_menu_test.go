@@ -100,7 +100,7 @@ func startPlainInputMenu(t *testing.T, env core.Environment, testID string) *nsg
 }
 
 func TestPlainTextInputContextMenuOmitsFormatting(t *testing.T) {
-	for _, env := range []core.Environment{{OS: core.OSLinux}, {OS: core.OSMacOS, Simulated: true}, {OS: core.OSWindows, Simulated: true}} {
+	for _, env := range []core.Environment{{OS: core.OSLinux}, {OS: core.OSMacOS}, {OS: core.OSWindows}} {
 		t.Run(string(env.OS), func(t *testing.T) {
 			app := startPlainInputMenu(t, env, "plain-input")
 			app.RightClick("id:plain-input")
@@ -115,40 +115,27 @@ func TestPlainTextInputContextMenuOmitsFormatting(t *testing.T) {
 	}
 }
 
-func checkNativeInputMenu(t *testing.T, env core.Environment, testID string) {
-	t.Helper()
+func TestMobileInputContextMenuStaysNative(t *testing.T) {
 	if nsgotest.Target() != "" {
 		t.Skip("checks headless platform input handlers")
 	}
-	app := startPlainInputMenu(t, env, testID)
-	input := app.Find("id:" + testID)
-	if got := input.Bounds().Size.Width; got != 240 {
-		t.Fatalf("input width = %v, want 240", got)
-	}
-	for v := input; v != nil; v = v.Parent {
-		if v.Events.Has(nsgotest.EventContextMenu) {
-			t.Fatal("custom menu intercepts native input editing")
-		}
-	}
-	app.Focus("id:" + testID)
-	app.Key("Backspace")
-	if got := app.Find("id:" + testID).Text; got != "hell" {
-		t.Fatalf("after backspace = %q, want hell", got)
-	}
-}
-
-func TestMobileInputContextMenuStaysNative(t *testing.T) {
 	for _, os := range []core.OS{core.OSAndroid, core.OSIOS} {
 		t.Run(string(os), func(t *testing.T) {
-			checkNativeInputMenu(t, core.Environment{OS: os, Idiom: core.IdiomPhone}, "mobile-input")
-		})
-	}
-}
-
-func TestDesktopInputContextMenuStaysNative(t *testing.T) {
-	for _, os := range []core.OS{core.OSMacOS, core.OSWindows} {
-		t.Run(string(os), func(t *testing.T) {
-			checkNativeInputMenu(t, core.Environment{OS: os, Idiom: core.IdiomDesktop}, "plain-input")
+			app := startPlainInputMenu(t, core.Environment{OS: os, Idiom: core.IdiomPhone}, "mobile-input")
+			input := app.Find("id:mobile-input")
+			if got := input.Bounds().Size.Width; got != 240 {
+				t.Fatalf("input width = %v, want 240", got)
+			}
+			for v := input; v != nil; v = v.Parent {
+				if v.Events.Has(nsgotest.EventContextMenu) {
+					t.Fatal("custom menu intercepts native input editing")
+				}
+			}
+			app.Focus("id:mobile-input")
+			app.Key("Backspace")
+			if got := app.Find("id:mobile-input").Text; got != "hell" {
+				t.Fatalf("after backspace = %q, want hell", got)
+			}
 		})
 	}
 }

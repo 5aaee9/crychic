@@ -61,9 +61,8 @@ func (a *App) adwInputMenuItem(
 	}
 }
 
-// adwTextInputMenu leaves native edit actions to the platform input when available.
 func (a *App) adwTextInputMenu(cx *core.Scope, opts textInputMenuOptions, trigger core.Node) core.Node {
-	if isMobilePlatform(cx) || nativeDesktopMenu(cx) {
+	if isMobilePlatform(cx) {
 		return core.View{Style: opts.Style, Children: []core.Node{trigger}}
 	}
 	ref := opts.Ref

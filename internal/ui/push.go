@@ -522,12 +522,12 @@ func (a *App) pushAppRow(cx *core.Scope, installed []mobile.PushDistributor, dis
 		return app
 	}
 	off := func() string { return locales.SettingsNotifPushOff(cx) }
-	option := func(id string, label func() string) dropdownItem {
-		return radioChoice(label, func() bool { return chosen().ID == id }, func() {
+	option := func(id string, label func() string) core.Node {
+		return a.adwContextMenuRadioItemFunc(nil, label, func() bool { return chosen().ID == id }, func() {
 			a.savePrefs(func(p *config.Preferences) { p.PushDistributor = id })
 		})
 	}
-	items := []dropdownItem{option("", off)}
+	items := []core.Node{option("", off)}
 	for _, d := range installed {
 		items = append(items, option(d.ID, func() string { return d.Name }))
 	}

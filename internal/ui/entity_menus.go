@@ -135,12 +135,17 @@ func (a *App) toggleRoom(roomID id.RoomID, t roomToggle) {
 	}
 }
 
-func (a *App) roomToggleMenuItem(cx *core.Scope, room *state.Room, t roomToggle) dropdownItem {
-	action := a.roomToggleAction(func() id.RoomID { return room.ID }, t, t.get(room))
-	return dropdownItem{
-		icon:     action.Icon,
-		label:    func() string { return action.Label(cx) },
-		onSelect: func() { action.OnSelect(cx) },
+// adwRoomToggleMenuItem shows the action that sets the flag when it is off
+// and the one that clears it when it is on.
+func (a *App) adwRoomToggleMenuItem(cx *core.Scope, roomID func() id.RoomID, t roomToggle) core.Node {
+	return core.Show{
+		When: func() bool { return a.roomFlag(roomID(), t.get) },
+		Then: func(cx *core.Scope) core.Node {
+			return a.renderMessageMenuAction(cx, a.roomToggleAction(roomID, t, true))
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return a.renderMessageMenuAction(cx, a.roomToggleAction(roomID, t, false))
+		},
 	}
 }
 
@@ -265,20 +270,31 @@ func (a *App) currentRoomNotifyChoice(roomID id.RoomID) roomNotifyChoice {
 	return roomNotifyChoices[0]
 }
 
-func (a *App) roomNotifySubmenu(cx *core.Scope, roomID id.RoomID) dropdownItem {
-	items := make([]dropdownItem, 0, len(roomNotifyChoices))
-	for _, choice := range roomNotifyChoices {
-		items = append(items, dropdownItem{
-			icon:     choice.icon,
-			label:    func() string { return choice.menu(cx) },
-			checked:  func() bool { return a.roomNotifyLevel(roomID) == choice.level },
-			onSelect: func() { a.setRoomNotifyLevel(cx, roomID, choice) },
-		})
+// adwRoomNotifySubmenu renders the room notification levels inside a cascading
+// submenu whose trigger icon reflects the room's current notification level.
+func (a *App) adwRoomNotifySubmenu(cx *core.Scope, roomID func() id.RoomID) core.Node {
+	return a.adwContextMenuSubmenuFunc(
+		cx,
+		"room-notify",
+		func() *core.SVG { return a.currentRoomNotifyChoice(roomID()).icon() },
+		func() string { return locales.RoomNotifyMenu(cx) },
+		a.adwRoomNotifyMenuItems(cx, roomID),
+	)
+}
+
+// adwRoomNotifyMenuItems renders the room notification levels as radio items.
+func (a *App) adwRoomNotifyMenuItems(cx *core.Scope, roomID func() id.RoomID) core.Node {
+	items := make([]core.Node, 0, len(roomNotifyChoices))
+	for _, c := range roomNotifyChoices {
+		choice := c
+		items = append(items, a.adwContextMenuRadioItemFunc(
+			choice.icon,
+			func() string { return choice.menu(cx) },
+			func() bool { return a.roomNotifyLevel(roomID()) == choice.level },
+			func() { a.setRoomNotifyLevel(cx, roomID(), choice) },
+		))
 	}
-	return dropdownItem{
-		key: "room-notify", icon: func() *core.SVG { return a.currentRoomNotifyChoice(roomID).icon() },
-		label: func() string { return locales.RoomNotifyMenu(cx) }, submenu: items,
-	}
+	return core.Group(items)
 }
 
 var roomNotifyOverrideChoices = []struct {

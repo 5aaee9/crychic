@@ -109,10 +109,12 @@ func (s *settingsState) updatesGroup(cx *core.Scope) core.Node {
 // updateChannelGroup is for copies that update themselves from a feed.
 func (s *settingsState) updateChannelGroup(cx *core.Scope) core.Node {
 	a := s.app
-	items := make([]dropdownItem, 0, len(updateChannels))
+	items := make([]core.Node, 0, len(updateChannels))
 	for _, channel := range updateChannels {
 		ch := channel
-		items = append(items, radioChoice(func() string { return updateChannelLabel(cx, ch) },
+		items = append(items, s.app.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return updateChannelLabel(cx, ch) },
 			func() bool { return updater.Status(cx).Channel == ch },
 			func() { a.setUpdateChannel(cx, ch) },
 		))

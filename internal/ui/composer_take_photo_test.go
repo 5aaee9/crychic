@@ -5,7 +5,6 @@ package ui
 
 import (
 	"errors"
-	"slices"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -48,7 +47,7 @@ func TestComposerTakePhotoUploadsPhoto(t *testing.T) {
 
 	app.Press("id:composer-add")
 	app.Advance(0)
-	app.ChoosePopup("Take Photo")
+	app.Press("label:Take Photo")
 	waitUntil(t, app, "photo upload", func() bool { return a.uploads.Len() == 1 })
 
 	if got := len(app.Photos); got != 1 {
@@ -66,7 +65,7 @@ func TestComposerTakePhotoCancelAndFailure(t *testing.T) {
 	// Cancelling the camera uploads nothing.
 	app.Press("id:composer-add")
 	app.Advance(0)
-	app.ChoosePopup("Take Photo")
+	app.Press("label:Take Photo")
 	app.Settle()
 	if got := len(app.Photos); got != 1 {
 		t.Fatalf("photos asked for = %d, want 1", got)
@@ -81,7 +80,7 @@ func TestComposerTakePhotoCancelAndFailure(t *testing.T) {
 	}
 	app.Press("id:composer-add")
 	app.Advance(0)
-	app.ChoosePopup("Take Photo")
+	app.Press("label:Take Photo")
 	waitUntil(t, app, "camera failure toast", func() bool { return app.Exists("text:Could not use the camera") })
 	if a.uploads.Len() != 0 {
 		t.Fatalf("a failed photo enqueued %d uploads", a.uploads.Len())
@@ -100,14 +99,6 @@ func TestComposerTakePhotoOnlyOnMobileWithCamera(t *testing.T) {
 			_, app := newTakePhotoTestApp(t, tc.env)
 			app.Press("id:composer-add")
 			app.Advance(0)
-			if tc.env.OS == core.OSAndroid {
-				items := app.PopupMenu
-				menuItemAt(t, items, "Upload")
-				if slices.Contains(menuLabels(items), "Take Photo") {
-					t.Fatal("native add menu offers Take Photo")
-				}
-				return
-			}
 			app.Find("label:Upload")
 			if app.Exists("label:Take Photo") {
 				t.Fatal("the add menu offers Take Photo")

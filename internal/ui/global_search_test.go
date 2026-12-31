@@ -597,7 +597,7 @@ func TestGlobalSearchMessageSortOrder(t *testing.T) {
 		t.Fatal("message search without words must not show the sort dropdown")
 	}
 
-	a.globalSearchQuery.Set("deploy")
+	app.Type("id:global-search-input", "deploy")
 	app.Advance(0)
 	app.Find("id:global-search-sort >> text:Sort")
 	app.Find("id:global-search-sort-select >> text:Newest")
@@ -606,6 +606,10 @@ func TestGlobalSearchMessageSortOrder(t *testing.T) {
 	app.Press("label:Most relevant")
 	app.Advance(0)
 	app.Find("id:global-search-sort-select >> text:Most relevant")
+	app.Key("x")
+	if got := app.Find("id:global-search-input").Text; got != "deployx" {
+		t.Fatalf("query after sorting and typing = %q", got)
+	}
 
 	// Opened again, the palette lists the newest messages first.
 	a.globalSearchOpen.Set(false)

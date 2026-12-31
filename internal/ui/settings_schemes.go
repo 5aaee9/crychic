@@ -261,9 +261,11 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 		}
 		return v.Name
 	}
-	items := make([]dropdownItem, 0, len(members))
+	items := make([]core.Node, 0, len(members))
 	for _, m := range members {
-		items = append(items, radioChoice(func() string { return flavorLabel(m) },
+		items = append(items, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return flavorLabel(m) },
 			func() bool { return a.variant(m.Dark).ID == m.ID },
 			func() { a.setScheme(m.Dark, m.ID) },
 		))
@@ -296,11 +298,8 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 		Children: []core.Node{
 			row,
 			core.View{
-				Style: core.Style{Padding: core.Edges{Left: uiPt(2)}},
-				Children: []core.Node{a.dropdown(cx, dropdownMenu{
-					testID: id, label: func() string { return locales.AppearanceVariant(cx) },
-					trigger: trigger, align: core.AlignStart, items: items,
-				})},
+				Style:    core.Style{Padding: core.Edges{Left: uiPt(2)}},
+				Children: []core.Node{a.adwDropdownMenu(core.Style{}, core.AlignStart, func() string { return locales.AppearanceVariant(cx) }, id, trigger, items...)},
 			},
 		},
 	}

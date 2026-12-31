@@ -70,9 +70,11 @@ func (a *App) resetDevelopmentSettings() {
 }
 
 func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
-	levelItems := make([]dropdownItem, 0, len(logLevelChoices))
+	levelItems := make([]core.Node, 0, len(logLevelChoices))
 	for _, level := range logLevelChoices {
-		levelItems = append(levelItems, radioChoice(level.String,
+		levelItems = append(levelItems, s.app.adwContextMenuRadioItemFunc(
+			nil,
+			level.String,
 			func() bool { return s.app.logLevel.Get() == level },
 			func() { s.app.setLogLevel(level) },
 		))
@@ -278,10 +280,12 @@ func serverSimLabel(cx *core.Scope, s netfault.Server) string {
 // whether the mouse acts as touch where the platform can make it. The choices
 // last until the app quits.
 func (s *settingsState) simulationGroup(cx *core.Scope) core.Node {
-	rows := func(choices int, label func(int) string, active func(int) bool, selectChoice func(int)) []dropdownItem {
-		items := make([]dropdownItem, 0, choices)
+	rows := func(choices int, label func(int) string, active func(int) bool, selectChoice func(int)) []core.Node {
+		items := make([]core.Node, 0, choices)
 		for i := range choices {
-			items = append(items, radioChoice(func() string { return label(i) },
+			items = append(items, s.app.adwContextMenuRadioItemFunc(
+				nil,
+				func() string { return label(i) },
 				func() bool { return active(i) },
 				func() { selectChoice(i) },
 			))

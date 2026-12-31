@@ -294,7 +294,7 @@ func (s *settingsState) transcriptionPage(cx *core.Scope) core.Node {
 							Then: func(optCx *core.Scope) core.Node {
 								return core.Group{
 									hairline(a),
-									a.groupedSettingComboRow(optCx, "transcription.language",
+									a.adwSettingComboRow(optCx, "transcription.language",
 										func() string { return locales.TranscriptionLanguage(optCx) },
 										func() string {
 											if code := a.transcriptionPrefs.Get().Language; code != "" {
@@ -302,6 +302,7 @@ func (s *settingsState) transcriptionPage(cx *core.Scope) core.Node {
 											}
 											return locales.TranscriptionLanguageAuto(optCx)
 										},
+										nil,
 										"transcription-language",
 										core.Dynamic(func(menuCx *core.Scope) core.Node {
 											_ = s.transcriptionModelsRev.Get()
@@ -515,10 +516,12 @@ func (s *settingsState) transcriptionCacheGroup(cx *core.Scope) core.Node {
 		{defaultRetentionSeconds, locales.TranslationWeek},
 		{30 * 24 * 3600, locales.TranslationMonth},
 	}
-	retentionItems := make([]dropdownItem, 0, len(retentionChoices))
+	retentionItems := make([]core.Node, 0, len(retentionChoices))
 	for _, choice := range retentionChoices {
 		c := choice
-		retentionItems = append(retentionItems, radioChoice(func() string { return c.label(cx) },
+		retentionItems = append(retentionItems, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return c.label(cx) },
 			func() bool {
 				v := a.transcriptionPrefs.Get().CacheRetentionSeconds
 				if v == 0 {

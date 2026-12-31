@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo-media/mediafile"
+	"github.com/nsgo-dev/nsgo-media/player"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
@@ -195,6 +196,37 @@ func TestVideoStageNoAudioTrackDisablesMute(t *testing.T) {
 	}
 	if !app.Exists(`label:"No audio track"`) {
 		t.Fatal("expected mute button to keep No audio track label")
+	}
+}
+
+func TestVideoAudioTrackOptions(t *testing.T) {
+	if nsgotest.Target() != "" {
+		t.Skip("checks headless platform menus")
+	}
+	for _, platform := range []core.OS{core.OSWindows, core.OSIOS} {
+		t.Run(string(platform), func(t *testing.T) {
+			var snapshot *core.Signal[videoPlayback]
+			st := videoPlayback{videoPlaybackSettings: videoPlaybackSettings{rate: 1, audioTrack: 8}}
+			app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				snapshot = core.NewSignal(cx, st)
+				p := player.New(cx)
+				cx.Cleanup(p.Close)
+				return (&App{}).videoPlayerView(cx, &videoSession{player: p, snapshot: snapshot}, cx.Env().Window, nil)
+			}, nsgotest.Size(840, 600), desktopEnv(platform))
+			const trigger = "id:video-options-toggle"
+			app.Press(trigger)
+			app.Advance(motionPopover)
+			if len(app.PopupMenu) != 0 || !app.Exists(`text:"Playback speed"`) || !app.Exists("role:menuitemcheckbox Loop") || app.Exists(`text:"Audio track"`) {
+				t.Fatal("expected Adw playback options without track groups")
+			}
+			st.tracks = &videoTracks{audio: []player.Track{{ID: 2, Title: "Main"}, {ID: 8, Title: "Commentary"}}}
+			snapshot.Set(st)
+			app.Settle()
+
+			if !app.Exists(`text:"Audio track"`) || !app.Find("role:menuitemradio Commentary").Props.Checked || app.Find("role:menuitemradio Main").Props.Checked {
+				t.Fatal("open Adw menu missed the new audio group")
+			}
+		})
 	}
 }
 

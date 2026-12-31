@@ -16,6 +16,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
+	"crychic/internal/state"
 
 	"crychic/internal/theme"
 )
@@ -122,63 +123,84 @@ func (a *App) moveSpaceChild(ctx context.Context, svc *matrix.Service, spaceID, 
 	return svc.MoveSpaceChild(ctx, spaceID, childID, delta)
 }
 
+// spaceChildMenuItems move a room within, or remove it from, the nearest
+// space that lists it, the selected one or a sub-space of it, and that lets
+// the user edit its rooms. Moving shows only when the sidebar follows the
+// space's order. They are built when the menu opens and show nothing without
+// such a space.
 func (a *App) spaceChildMenuItems(roomID func() id.RoomID, roomName func() string) core.Node {
-	return core.Dynamic(func(cx *core.Scope) core.Node {
-		return core.Group(a.adwMenuRows(cx, a.spaceChildActions(cx, roomID(), roomName())))
-	})
-}
-
-// Use the nearest editable parent within the selected space, even for a room
-// listed under several sub-spaces.
-func (a *App) spaceChildActions(cx *core.Scope, childID id.RoomID, room string) []dropdownItem {
-	if !a.sidebarMatrixSpace() || a.store == nil {
-		return nil
-	}
-	a.observeRoomList()
-	a.observeService()
-	var spaceID id.RoomID
-	for _, parent := range a.store.DirectParentsWithin(a.selectedSpace.Get(), childID) {
-		if a.canEditSpaceChildren(parent) {
-			spaceID = parent
-			break
-		}
-	}
-	if spaceID == "" {
-		return nil
-	}
-	move := func(delta int) func() {
-		return func() {
-			svc := a.matrix
-			go func() {
-				ctx, cancel := context.WithTimeout(context.Background(), spaceChildTimeout)
-				defer cancel()
-				if err := a.moveSpaceChild(ctx, svc, spaceID, childID, delta); err != nil {
-					a.postToRoot(func(rootCx *core.Scope) {
-						if svc != a.matrix {
-							return
-						}
-						a.showErrorToast(err, locales.SpaceMoveRoomFailed(rootCx, room, formatMatrixError(locales.For(rootCx), err)))
-					})
+	return core.Func(func(cx *core.Scope) core.Node {
+		parent := core.NewMemo(cx, func() id.RoomID {
+			a.observeRoomList()
+			a.observeService()
+			sid := a.selectedSpace.Get()
+			if sid == "" || sid == state.SpaceIDHome || sid == state.SpaceIDDMs || a.store == nil {
+				return ""
+			}
+			for _, p := range a.store.DirectParentsWithin(sid, roomID()) {
+				if a.canEditSpaceChildren(p) {
+					return p
 				}
-			}()
+			}
+			return ""
+		})
+		parentName := func() string { return a.roomName(parent.Get()) }
+		// position is the room's index among its siblings and their count.
+		position := core.NewMemo(cx, func() [2]int {
+			a.observeRoomList()
+			if a.roomSort.Get() != config.RoomSortSpace || parent.Get() == "" || a.store == nil {
+				return [2]int{-1, 0}
+			}
+			items, index := a.store.SpaceChildSiblings(parent.Get(), roomID())
+			return [2]int{index, len(items)}
+		})
+		move := func(delta int) func() {
+			return func() {
+				spaceID, childID, room := parent.GetUntracked(), core.Untracked(cx, roomID), core.Untracked(cx, roomName)
+				svc := a.matrix
+				go func() {
+					ctx, cancel := context.WithTimeout(context.Background(), spaceChildTimeout)
+					defer cancel()
+					if err := a.moveSpaceChild(ctx, svc, spaceID, childID, delta); err != nil {
+						// The menu and its scope are gone by now.
+						a.postToRoot(func(rootCx *core.Scope) {
+							if svc != a.matrix {
+								return
+							}
+							a.showErrorToast(err, locales.SpaceMoveRoomFailed(rootCx, room, formatMatrixError(locales.For(rootCx), err)))
+						})
+					}
+				}()
+			}
 		}
-	}
-	items := []dropdownItem{{separator: true}}
-	if a.roomSort.Get() == config.RoomSortSpace {
-		siblings, index := a.store.SpaceChildSiblings(spaceID, childID)
-		if index > 0 {
-			items = append(items, dropdownItem{icon: lucide.ArrowUp, label: func() string { return locales.SpaceMoveUp(cx) }, onSelect: move(-1)})
+		remove := func() {
+			a.openRemoveSpaceChild(spaceChildRemoval{
+				Space:     parent.GetUntracked(),
+				Room:      core.Untracked(cx, roomID),
+				SpaceName: core.Untracked(cx, parentName),
+				RoomName:  core.Untracked(cx, roomName),
+			})
 		}
-		if index >= 0 && index < len(siblings)-1 {
-			items = append(items, dropdownItem{icon: lucide.ArrowDown, label: func() string { return locales.SpaceMoveDown(cx) }, onSelect: move(1)})
+		return core.Show{
+			When: func() bool { return parent.Get() != "" },
+			Then: func(cx *core.Scope) core.Node {
+				return core.Group{
+					a.adwContextMenuSeparator(),
+					core.Show{
+						When: func() bool { return position.Get()[0] > 0 },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.ArrowUp, func() string { return locales.SpaceMoveUp(cx) }, move(-1))
+						},
+					},
+					core.Show{
+						When: func() bool { p := position.Get(); return p[0] >= 0 && p[0] < p[1]-1 },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.ArrowDown, func() string { return locales.SpaceMoveDown(cx) }, move(1))
+						},
+					},
+					a.adwContextMenuDestructiveItemFunc(lucide.FolderMinus, func() string { return locales.SpaceRemoveRoom(cx, parentName()) }, remove),
+				}
+			},
 		}
-	}
-	parentName := a.roomName(spaceID)
-	return append(items, dropdownItem{
-		icon: lucide.FolderMinus, destructive: true,
-		label: func() string { return locales.SpaceRemoveRoom(cx, parentName) },
-		onSelect: func() {
-			a.openRemoveSpaceChild(spaceChildRemoval{Space: spaceID, Room: childID, SpaceName: parentName, RoomName: room})
-		},
 	})
 }

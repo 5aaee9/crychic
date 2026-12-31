@@ -92,7 +92,7 @@ func (p *roomTranslationPopover) content() core.Node {
 						Style: core.Style{Gap: uiPt(10)},
 						Children: []core.Node{
 							a.adwBoxedList(bodyCx,
-								a.groupedComboRow(bodyCx,
+								a.adwComboRowFunc(bodyCx,
 									func() string { return locales.TranslationSource(bodyCx) },
 									func() string {
 										if _, src, _, _ := roomPrefs(); src != "" {
@@ -100,10 +100,11 @@ func (p *roomTranslationPopover) content() core.Node {
 										}
 										return locales.TranslationAutoDetect(bodyCx)
 									},
+									nil,
 									"room-translation-source",
 									sourceItems...,
 								),
-								a.groupedComboRow(bodyCx,
+								a.adwComboRowFunc(bodyCx,
 									func() string { return locales.TranslationTarget(bodyCx) },
 									func() string {
 										if _, _, dst, _ := roomPrefs(); dst != "" {
@@ -111,6 +112,7 @@ func (p *roomTranslationPopover) content() core.Node {
 										}
 										return locales.TranslationFollowDefault(bodyCx)
 									},
+									nil,
 									"room-translation-target",
 									targetItems...,
 								),

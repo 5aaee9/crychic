@@ -342,10 +342,6 @@ func activeToggleLabel(opts []adwToggleOption) func() string {
 
 // adwSettingComboRow is adwComboRowFunc for the setting key, locked while
 // settings.json sets it.
-func (a *App) adwSettingComboRow(cx *core.Scope, key string, title, value func() string, disabled func() bool, testID string, items ...dropdownItem) core.Node {
+func (a *App) adwSettingComboRow(cx *core.Scope, key string, title, value func() string, disabled func() bool, testID string, items ...core.Node) core.Node {
 	return a.lockable(cx, key, title, value, a.adwComboRowFunc(cx, title, value, disabled, testID, items...))
-}
-
-func (a *App) groupedSettingComboRow(cx *core.Scope, key string, title, value func() string, testID string, items ...core.Node) core.Node {
-	return a.lockable(cx, key, title, value, a.groupedComboRow(cx, title, value, testID, items...))
 }

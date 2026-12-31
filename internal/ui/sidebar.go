@@ -404,9 +404,6 @@ func (a *App) sidebarList(cx *core.Scope) core.List {
 				return key.kind != 0 && key == row.Get().key()
 			}
 			content := a.sidebarCell(cx, kind, row.Get, menuOpen)
-			if kind == sidebarRoom {
-				content = a.sidebarRoomMenu(cx, content, row.Get, openMenu)
-			}
 			menu, ok := content.(base.ContextMenu)
 			if !ok {
 				return content
@@ -516,20 +513,14 @@ func (a *App) sidebarCell(cx *core.Scope, kind sidebarRowKind, row func() sideba
 
 // sidebarViewMenu holds the room sort order options.
 func (a *App) sidebarViewMenu(cx *core.Scope) core.Node {
-	option := func(sort config.RoomSort, label func(*core.Scope) string) dropdownItem {
-		return radioChoice(func() string { return label(cx) }, func() bool { return a.roomSort.Get() == sort }, func() { a.setRoomSort(sort) })
-	}
 	label := func() string { return locales.SidebarSort(cx) }
-	return a.dropdown(cx, dropdownMenu{
-		testID: "sidebar-view", label: label, trigger: a.sidebarMenuTrigger(lucide.ListFilter, label), align: core.AlignEnd,
-		adwHeading: true,
-		items: []dropdownItem{
-			option(config.RoomSortActivity, locales.SidebarSortActivity),
-			option(config.RoomSortUnreadFirst, locales.SidebarSortUnreadFirst),
-			option(config.RoomSortName, locales.SidebarSortName),
-			option(config.RoomSortSpace, locales.SidebarSortSpace),
-		},
-	})
+	return a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "sidebar-view", a.sidebarMenuTrigger(lucide.ListFilter, label),
+		a.adwContextMenuHeading(func() string { return locales.SidebarSort(cx) }),
+		a.roomSortItem(cx, config.RoomSortActivity, func() string { return locales.SidebarSortActivity(cx) }),
+		a.roomSortItem(cx, config.RoomSortUnreadFirst, func() string { return locales.SidebarSortUnreadFirst(cx) }),
+		a.roomSortItem(cx, config.RoomSortName, func() string { return locales.SidebarSortName(cx) }),
+		a.roomSortItem(cx, config.RoomSortSpace, func() string { return locales.SidebarSortSpace(cx) }),
+	)
 }
 
 func (a *App) toggleHomeSpaceRooms() {
@@ -912,6 +903,10 @@ func (a *App) sidebarMenuTrigger(svg func() *core.SVG, label func() string) core
 	}
 }
 
+func (a *App) roomSortItem(cx *core.Scope, sort config.RoomSort, label func() string) core.Node {
+	return a.adwContextMenuRadioItemFunc(nil, label, func() bool { return a.roomSort.Get() == sort }, func() { a.setRoomSort(sort) })
+}
+
 func (a *App) setRoomSort(sort config.RoomSort) {
 	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.RoomSort = sort })
 }
@@ -1171,7 +1166,7 @@ func (a *App) sidebarSectionStyle() core.Style {
 func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bool) core.Node {
 	isSelected := func() bool { return a.listSelectedRoom() == item().ID }
 
-	return core.View{
+	row := core.View{
 		OnPress: func(core.PressEvent) { a.openRoom(item().ID) },
 		StyleFunc: func() core.Style {
 			bg, hoverBG, activeBG := sidebarRowColors(isSelected(), menuOpen())
@@ -1457,6 +1452,68 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bo
 			},
 		},
 	}
+
+	roomIDFn := func() id.RoomID { return item().ID }
+	return a.adwContextMenu(
+		core.Style{},
+		nil,
+		row,
+		a.adwRoomToggleMenuItem(cx, roomIDFn, roomUnreadToggle),
+		a.adwRoomToggleMenuItem(cx, roomIDFn, roomFavouriteToggle),
+		a.adwContextMenuSubmenuFunc(
+			cx,
+			"room-organize",
+			lucide.SlidersHorizontal,
+			func() string { return locales.RoomOrganizeMenu(cx) },
+			a.adwRoomToggleMenuItem(cx, roomIDFn, roomLowPriorityToggle),
+			a.adwContextMenuItemFunc(lucide.Tag, func() string { return locales.RoomTagsMenu(cx) }, func() {
+				if rid := item().ID; rid != "" {
+					a.openDetails(cx, rid)
+				}
+			}),
+			a.addToSpaceMenuItem(item),
+			a.spaceChildMenuItems(func() id.RoomID { return item().ID }, func() string { return item().Name }),
+		),
+		a.adwRoomNotifySubmenu(cx, roomIDFn),
+		a.adwContextMenuSeparator(),
+		a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.RoomDetails(cx) }, func() {
+			if rid := item().ID; rid != "" {
+				a.openDetails(cx, rid)
+			}
+		}),
+		core.Show{
+			When: func() bool { return item().DMUserID != "" },
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwContextMenuItemFunc(lucide.User, func() string { return locales.UserDetails(cx) }, func() {
+					it := item()
+					if it.DMUserID != "" {
+						a.openUserDetails(cx, it.DMUserID, it.ID)
+					}
+				})
+			},
+		},
+		a.adwContextMenuSubmenuFunc(
+			cx,
+			"room-more",
+			lucide.Ellipsis,
+			func() string { return locales.RoomMoreMenu(cx) },
+			a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.RoomCopyID(cx) }, func() {
+				if rid := item().ID; rid != "" {
+					cx.SetClipboard(string(rid))
+					a.showToast(locales.RoomCopiedID(cx))
+				}
+			}),
+			a.adwContextMenuItemFunc(lucide.Flag, func() string { return locales.ReportRoom(cx) }, func() {
+				a.openReportRoom(item().ID, false)
+			}),
+		),
+		a.adwContextMenuSeparator(),
+		a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.RoomLeave(cx) }, func() {
+			if rid := item().ID; rid != "" {
+				a.openLeaveRoom(rid)
+			}
+		}),
+	)
 }
 
 func (a *App) userBar(cx *core.Scope) core.Node {

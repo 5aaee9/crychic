@@ -191,24 +191,12 @@ func spaceRailItemStyle() core.Style {
 // virtualSpaceRailButton wraps Home or DMs with its rail menu.
 func (a *App) virtualSpaceRailButton(cx *core.Scope, item func() state.Space) core.Node {
 	sid := core.Untracked(cx, func() id.RoomID { return item().ID })
-	return a.spaceRailMenu(cx, item, core.NewSignal(cx, false), func() []dropdownItem {
-		return []dropdownItem{a.spaceMarkReadItem(cx, sid)}
-	})
-}
-
-func (a *App) spaceRailMenu(cx *core.Scope, item func() state.Space, open *core.Signal[bool], items func() []dropdownItem) core.Node {
-	trigger := a.spaceRailButton(cx, item)
-	return core.Show{
-		When: func() bool { return nativeDesktopMenu(cx) },
-		Then: func(cx *core.Scope) core.Node {
-			return nativeContextMenu(cx, trigger, items, func(v bool) { open.Set(v) })
-		},
-		Else: func(cx *core.Scope) core.Node {
-			menu := a.adwContextMenu(core.Style{}, func(v bool, _ base.Reason) { open.Set(v) }, trigger, a.adwMenuRows(cx, items())...)
-			menu.Open = open.Get
-			return menu
-		},
-	}
+	return a.adwContextMenu(
+		core.Style{},
+		nil,
+		a.spaceRailButton(cx, item),
+		a.spaceMarkReadMenu(cx, sid, false),
+	)
 }
 
 func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node {
@@ -526,23 +514,43 @@ func (r *spaceRailDrag) button(cx *core.Scope, item func() state.Space, index fu
 	a := r.a
 	sid := core.Untracked(cx, func() id.RoomID { return item().ID })
 	menuOpen := core.NewSignal(cx, false)
-	menu := a.spaceRailMenu(cx, item, menuOpen, func() []dropdownItem {
-		return []dropdownItem{
-			a.spaceMarkReadItem(cx, sid),
-			{separator: true},
-			{icon: lucide.Info, symbol: "info.circle", label: func() string { return locales.SpaceDetails(cx) }, onSelect: func() { a.openDetails(cx, sid) }},
-			{icon: lucide.Copy, symbol: "doc.on.doc", label: func() string { return locales.SpaceCopyID(cx) }, onSelect: func() {
-				cx.SetClipboard(string(sid))
-				a.showToast(locales.SpaceCopiedID(cx))
-			}},
-			{icon: lucide.Flag, symbol: "flag", label: func() string { return locales.ReportSpace(cx) }, onSelect: func() { a.openReportRoom(sid, true) }},
-			{separator: true, visible: func() bool { return len(r.shown()) > 1 }},
-			{icon: lucide.ArrowUp, symbol: "arrow.up", label: func() string { return locales.SpaceMoveUp(cx) },
-				visible: func() bool { return index() > 0 }, onSelect: func() { r.move(sid, -1) }},
-			{icon: lucide.ArrowDown, symbol: "arrow.down", label: func() string { return locales.SpaceMoveDown(cx) },
-				visible: func() bool { return index() < len(r.shown())-1 }, onSelect: func() { r.move(sid, 1) }},
-		}
-	})
+	menu := a.adwContextMenu(
+		core.Style{},
+		func(open bool, _ base.Reason) { menuOpen.Set(open) },
+		a.spaceRailButton(cx, item),
+		a.spaceMarkReadMenu(cx, sid, true),
+		a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.SpaceDetails(cx) }, func() {
+			a.openDetails(cx, sid)
+		}),
+		a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.SpaceCopyID(cx) }, func() {
+			cx.SetClipboard(string(sid))
+			a.showToast(locales.SpaceCopiedID(cx))
+		}),
+		a.adwContextMenuItemFunc(lucide.Flag, func() string { return locales.ReportSpace(cx) }, func() {
+			a.openReportRoom(sid, true)
+		}),
+		core.Show{
+			When: func() bool { return len(r.shown()) > 1 },
+			Then: func(cx *core.Scope) core.Node {
+				return core.Group{
+					a.adwContextMenuSeparator(),
+					core.Show{
+						When: func() bool { return index() > 0 },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.ArrowUp, func() string { return locales.SpaceMoveUp(cx) }, func() { r.move(sid, -1) })
+						},
+					},
+					core.Show{
+						When: func() bool { return index() < len(r.shown())-1 },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.ArrowDown, func() string { return locales.SpaceMoveDown(cx) }, func() { r.move(sid, 1) })
+						},
+					},
+				}
+			},
+		},
+	)
+	menu.Open = menuOpen.Get
 	return dragdrop.Target{
 		View: core.View{Children: []core.Node{
 			dragdrop.Source{

@@ -46,7 +46,7 @@ func TestPushFollowsTheChosenApp(t *testing.T) {
 		t.Helper()
 		app.Press("id:settings-push-app")
 		app.Settle()
-		app.ChoosePopup(option)
+		app.Press("role:menuitemradio >> text:" + option)
 		app.Settle()
 	}
 	app.Settle()
@@ -139,7 +139,7 @@ func TestPushGMSIsOptInAndKeepsAppBackgroundControls(t *testing.T) {
 	}
 	app.Press("id:settings-push-app")
 	app.Settle()
-	app.ChoosePopup(gms.Name)
+	app.Press("role:menuitemradio >> text:" + gms.Name)
 	waitUntil(t, app, "both accounts registered with GMS", func() bool {
 		regs := app.PushRegistrations()
 		return regs[alice.ID].Distributor == gms.ID && regs[bob.ID].Distributor == gms.ID && app.Exists("id:settings-push-status")
