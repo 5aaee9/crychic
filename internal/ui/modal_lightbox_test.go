@@ -180,7 +180,7 @@ func TestLightboxEdgeNavigation(t *testing.T) {
 	}
 	app.Key("f")
 	app.Advance(lightboxHintDuration + motionNormal)
-	if app.Find("id:lightbox-fullscreen-controls").Style.Opacity != 0 {
+	if app.FindMounted("id:lightbox-fullscreen-controls").Style.Opacity != 0 || len(app.QueryMounted("id:lightbox-fullscreen-bar")) != 0 {
 		t.Fatal("fullscreen controls stayed visible")
 	}
 	app.HoverAt(stage, core.Point{X: 200, Y: 5})
@@ -222,6 +222,78 @@ func TestLightboxTouchNavigation(t *testing.T) {
 	swipe(100, 0, 1)
 	app.DoublePress("id:lightbox-picture")
 	swipe(100, 0, 1)
+}
+
+func TestLightboxFullscreenToolbarMaterial(t *testing.T) {
+	env := core.Environment{OS: core.OSMacOS, OSVersion: core.OSVersion{Major: 26}, Idiom: core.IdiomDesktop, Locale: "en-US", ReduceMotion: true}
+	a, app := openLightboxGallery(t, env)
+	app.Key("f")
+	app.HoverAt("id:lightbox-stage", core.Point{X: 200, Y: 5})
+	const bar = "id:lightbox-fullscreen-bar"
+	controls := []string{"id:lightbox-exit-fullscreen", "label:Close"}
+	checkMediaToolbar(t, app, env, bar, controls...)
+	checkFlat := func() {
+		t.Helper()
+		for _, sel := range controls {
+			st := app.Find(bar + " >> " + sel).Style
+			if st.Background != core.Transparent || st.BorderWidth != 0 || st.Glass != core.GlassNone || st.Effects != nil {
+				t.Errorf("%s has its own surface", sel)
+			}
+		}
+	}
+	checkFlat()
+	app.HoverAt("id:lightbox-stage", core.Point{X: 5, Y: 200})
+	if len(app.QueryMounted(bar)) != 0 {
+		t.Fatal("reduced motion should remove hidden glass immediately")
+	}
+	app.HoverAt("id:lightbox-stage", core.Point{X: 200, Y: 5})
+	if app.Find(bar).Style.Glass != core.GlassRegular {
+		t.Fatal("top edge did not restore glass")
+	}
+	for _, fallback := range []core.Environment{
+		{OS: core.OSLinux},
+		{OS: env.OS, OSVersion: env.OSVersion, ReduceTransparency: true},
+		{OS: env.OS, OSVersion: env.OSVersion, IncreaseContrast: true},
+	} {
+		fallback.Idiom, fallback.Locale = env.Idiom, env.Locale
+		app.SetEnvironment(fallback)
+		app.Settle()
+		if st := app.Find(bar).Style; st.Glass != core.GlassNone || st.Background != a.roles().Popover || st.BorderColor != a.roles().Border {
+			t.Fatalf("%s: expected a neutral popover (reduce transparency=%v, increase contrast=%v)", fallback.OS, fallback.ReduceTransparency, fallback.IncreaseContrast)
+		}
+		checkFlat()
+	}
+}
+
+func TestLightboxFullscreenToolbarFade(t *testing.T) {
+	env := core.Environment{OS: core.OSIOS, OSVersion: core.OSVersion{Major: 26}, Idiom: core.IdiomPhone, Locale: "en-US"}
+	a, app := openLightboxGallery(t, env)
+	app.Key("f")
+	app.Advance(motionNav)
+	const stage, bar = "id:lightbox-stage", "id:lightbox-fullscreen-bar"
+	id := app.Find(bar).ID
+	frame := app.Find(stage).WindowFrame()
+	center := core.Point{X: frame.Size.Width / 2, Y: frame.Size.Height / 2}
+	closeFrame := app.Find(bar + " >> label:Close").WindowFrame()
+	closePoint := core.Point{
+		X: closeFrame.Origin.X + closeFrame.Size.Width/2 - frame.Origin.X,
+		Y: closeFrame.Origin.Y + closeFrame.Size.Height/2 - frame.Origin.Y,
+	}
+	app.Touch(stage, center).Lift()
+	app.Advance(motionQuick / 2)
+	if v := app.FindMounted(bar); v.ID != id || v.Style.Glass != core.GlassRegular {
+		t.Fatal("toolbar lost its glass during fade-out")
+	}
+	app.Touch(stage, closePoint).Lift()
+	app.Advance(motionNormal)
+	if a.lightbox.Get() == nil || app.Find(bar).ID != id || len(app.QueryMounted(bar)) != 1 {
+		t.Fatal("tap during fade-out should reveal the same toolbar without closing the lightbox")
+	}
+	app.Touch(stage, center).Lift()
+	app.Advance(motionNormal)
+	if len(app.QueryMounted(bar)) != 0 {
+		t.Fatal("hidden fullscreen toolbar stayed mounted")
+	}
 }
 
 func TestLightboxFullscreenButtonAndLayout(t *testing.T) {

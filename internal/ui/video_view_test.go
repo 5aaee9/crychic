@@ -322,12 +322,12 @@ func TestVideoStageDoubleClickFullscreenAndAutoHideChrome(t *testing.T) {
 	if got := app.Find("id:video-controls-overlay").Style.Opacity; got > 0.01 {
 		t.Fatalf("controls overlay opacity after hide delay = %v, want 0", got)
 	}
-	if got := app.Find("id:lightbox-fullscreen-controls").Style.Opacity; got > 0.01 {
+	if got := app.FindMounted("id:lightbox-fullscreen-controls").Style.Opacity; got > 0.01 {
 		t.Fatalf("fullscreen controls opacity after hide delay = %v, want 0", got)
 	}
 	app.Hover("id:video-surface")
 	app.Advance(motionNormal)
-	if app.Find("id:video-controls-overlay").Style.Opacity != 1 || app.Find("id:lightbox-fullscreen-controls").Style.Opacity != 0 {
+	if app.Find("id:video-controls-overlay").Style.Opacity != 1 || len(app.QueryMounted("id:lightbox-fullscreen-bar")) != 0 {
 		t.Fatal("moving in the middle should reveal only the player controls")
 	}
 }

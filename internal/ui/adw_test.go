@@ -61,6 +61,29 @@ func TestAdwStandaloneColors(t *testing.T) {
 	})
 }
 
+func TestAdwCloseButtonNeutral(t *testing.T) {
+	var roles theme.Roles
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		roles = uiRoles(cx)
+		a := &App{rootCx: cx}
+		return a.adwCloseButton(cx, func() {})
+	}, nsgotest.Environment(core.Environment{OS: core.OSLinux, Locale: "en-US"}))
+	const closeButton = "label:Close"
+	check := func(want core.Color) {
+		t.Helper()
+		app.Advance(motionMicro)
+		if got := app.Find(closeButton).Style.Background; got != want {
+			t.Fatalf("close background = %#x, want %#x", got, want)
+		}
+	}
+	check(roles.Fill)
+	app.Hover(closeButton)
+	check(roles.Hover)
+	app.PressDown(closeButton)
+	check(roles.Active)
+	app.PressUp(closeButton)
+}
+
 func TestAdwColorsFollowInstalledTheme(t *testing.T) {
 	cx := core.NewRoot(core.RootOptions{})
 	defer cx.Dispose()

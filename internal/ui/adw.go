@@ -390,15 +390,15 @@ func (a *App) adwCompactButtonToggle(cx *core.Scope, label func() string, on fun
 }
 
 func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
-	return a.adwFloatingIconButton(cx, lucide.X, func() string { return locales.CommonClose(cx) }, true, onPress)
+	return a.adwFloatingIconButton(cx, lucide.X, func() string { return locales.CommonClose(cx) }, onPress)
 }
 
 func (a *App) adwFloatingBackButton(cx *core.Scope, onPress func()) core.Node {
-	return a.adwFloatingIconButton(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, false, onPress)
+	return a.adwFloatingIconButton(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, onPress)
 }
 
 // Leave mouse buttons to the dialog or root so MouseBack follows normal navigation.
-func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label func() string, destructive bool, onPress func()) base.Button {
+func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label func() string, onPress func()) base.Button {
 	return base.Button{
 		LabelFunc: label,
 		Tooltip:   a.tooltipFunc(label),
@@ -410,11 +410,7 @@ func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label
 		},
 		StyleFunc: func() core.Style {
 			p := uiRoles(cx)
-			hover, active := core.Style{Background: p.Hover}, core.Style{Background: p.Active}
-			if destructive {
-				hover = core.Style{Background: p.Danger, Color: p.OnAccent}
-				active = core.Style{Background: p.Active.Over(p.Danger), Color: p.OnAccent}
-			}
+			active := &core.Style{Background: p.Active}
 			dimmed := &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault}
 			return core.Style{
 				Width:          core.Pt(uiPt(adwIconButtonSize)),
@@ -426,9 +422,9 @@ func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label
 				Cursor:         core.CursorPointer,
 				Background:     p.Fill,
 				Color:          p.Text,
-				Hover:          &hover,
-				Active:         &active,
-				Pressed:        &active,
+				Hover:          &core.Style{Background: p.Hover},
+				Active:         active,
+				Pressed:        active,
 				Disabled:       dimmed,
 				AriaBusy:       dimmed,
 				Transition:     motionTransitionBg(),

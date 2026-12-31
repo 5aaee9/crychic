@@ -1193,67 +1193,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 							},
 							navigationButton(false),
 							navigationButton(true),
-							// Top-right floating controls in fullscreen mode
 							core.Show{
 								When: fullscreen.Get,
-								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										TestID:    "lightbox-fullscreen-controls",
-										InertFunc: func() bool { return !visible(lightboxTop) },
-										StyleFunc: func() core.Style {
-											op := core.Alpha(1)
-											ty := core.Points(0)
-											if !visible(lightboxTop) {
-												op = core.Alpha(0)
-												ty = uiPt(-6)
-											}
-											st := core.Style{
-												Position:   core.Absolute,
-												Top:        core.Pt(uiPt(12)),
-												Right:      core.Pt(uiPt(12)),
-												ZIndex:     20,
-												Direction:  core.Row,
-												AlignItems: core.AlignCenter,
-												Gap:        uiPt(8),
-												Opacity:    op,
-												Transform:  core.Transform{TranslateY: ty},
-												Transition: motionTransitionMedia(core.TransitionOpacity | core.TransitionTransform),
-											}
-											// A phone page is clear of the vertical bar already.
-											if a.verticalBar.taken() > 0 && !a.isMobileLayout() {
-												st.MarginEnv.Right = core.EnvSafeArea
-											}
-											return st
-										},
-										Children: []core.Node{
-											core.View{
-												TestID:    "lightbox-exit-fullscreen",
-												HitSlop:   rowTouchHitSlop(cx, 32, 8),
-												Role:      core.RoleButton,
-												LabelFunc: func() string { return locales.ModalExitFullscreen(cx) },
-												Tooltip:   a.tooltipFunc(func() string { return locales.ModalExitFullscreen(cx) }),
-												OnPress:   func(core.PressEvent) { exitFullscreen() },
-												Style: core.Style{
-													Width:          core.Pt(uiPt(32)),
-													Height:         core.Pt(uiPt(32)),
-													FlexShrink:     core.NoShrink,
-													AlignItems:     core.AlignCenter,
-													JustifyContent: core.JustifyCenter,
-													CornerRadius:   uiPt(8),
-													Background:     theme.ColorPopover,
-													BorderWidth:    1,
-													BorderColor:    theme.ColorBorder,
-													Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(10), Color: theme.ColorShadow}},
-													Hover:          &core.Style{Background: theme.ColorFill},
-													Active:         &core.Style{Background: theme.ColorActive},
-												},
-												Children: []core.Node{
-													core.Icon{SVG: lucide.Minimize2(), Style: core.Style{FontSize: uiPt(15), Color: theme.ColorText}},
-												},
-											},
-											a.adwCloseButton(cx, closeLightbox),
-										},
-									}
+								Then: func(*core.Scope) core.Node {
+									return a.lightboxFullscreenControls(func() bool { return visible(lightboxTop) }, exitFullscreen, closeLightbox)
 								},
 							},
 						)
@@ -1544,6 +1487,61 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 		},
 	})
 	return withLightboxDialogRef(popup, dialogRef, zoom.closing.Get)
+}
+
+func (a *App) lightboxFullscreenControls(shown func() bool, exitFullscreen, closeLightbox func()) core.Node {
+	return core.View{
+		TestID:    "lightbox-fullscreen-controls",
+		InertFunc: func() bool { return !shown() },
+		StyleFunc: func() core.Style {
+			st := core.Style{
+				Position:      core.Absolute,
+				Top:           core.Pt(uiPt(12)),
+				Right:         core.Pt(uiPt(12)),
+				ZIndex:        20,
+				PointerEvents: core.PointerEventsBoxNone,
+				Transition:    motionTransitionMedia(core.TransitionOpacity | core.TransitionTransform),
+			}
+			if !shown() {
+				st.Opacity = core.Alpha(0)
+				st.Transform.TranslateY = uiPt(-6)
+			}
+			// A phone page is clear of the vertical bar already.
+			if a.verticalBar.taken() > 0 && !a.isMobileLayout() {
+				st.MarginEnv.Right = core.EnvSafeArea
+			}
+			return st
+		},
+		Children: []core.Node{
+			retainedPresence(shown, motionQuick, func(cx *core.Scope) core.Node {
+				button := func(icon func() *core.SVG, label func() string, press func()) core.View {
+					v := a.adwIconButtonFunc(cx, icon, label, nil, press)
+					v.Style.Color = theme.ColorText
+					v.Style.FontSize = uiPt(15)
+					v.Style.Active = &core.Style{Background: theme.ColorActive}
+					v.Style.Transition = motionTransitionBg()
+					return v
+				}
+				exit := button(lucide.Minimize2, func() string { return locales.ModalExitFullscreen(cx) }, exitFullscreen)
+				exit.TestID = "lightbox-exit-fullscreen"
+				exit.HitSlop = rowTouchHitSlop(cx, adwIconButtonSize, adwControlGap)
+				dismiss := button(lucide.X, func() string { return locales.CommonClose(cx) }, closeLightbox)
+				dismiss.HitSlop = touchHitSlop(cx, adwIconButtonSize)
+				return core.View{
+					TestID: "lightbox-fullscreen-bar",
+					StyleFunc: func() core.Style {
+						bar := a.mediaOverlaySurfaceStyle(uiPt(12))
+						bar.Direction = core.Row
+						bar.AlignItems = core.AlignCenter
+						bar.Gap = uiPt(adwControlGap)
+						bar.Padding = core.All(uiPt(4))
+						return a.floatingToolbarStyle(cx, bar)
+					},
+					Children: []core.Node{exit, dismiss},
+				}
+			}),
+		},
+	}
 }
 
 // base.Dialog has no popup ref. Bind its card inside the modal so the frame,
