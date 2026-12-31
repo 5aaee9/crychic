@@ -88,34 +88,26 @@ func isMobilePlatform(cx *core.Scope) bool {
 // an app, so a Quit button there would do nothing.
 func canQuit(cx *core.Scope) bool { return cx.Env().OS() != core.OSIOS }
 
-const minTouchTarget core.Points = 44
-
-// touchHitSlop expands a compact square control of unscaled size base to at
-// least a 44pt touch target when running with touch input.
-func touchHitSlop(cx *core.Scope, base core.Points) core.Edges {
+// Touch minima are in platform points or dp, independent of interface zoom.
+func touchTargetSize(cx *core.Scope, base core.Points) core.Points {
+	size := uiPt(base)
 	if cx == nil || !touchInput(cx) {
-		return core.Edges{}
+		return size
 	}
-	pad := (minTouchTarget - uiPt(base)) / 2
-	if pad <= 0 {
-		return core.Edges{}
+	if cx.Env().OS() == core.OSAndroid {
+		return max(size, 48)
 	}
-	return core.All(pad)
+	return max(size, 44)
 }
 
-// rowTouchHitSlop expands a compact button inside a horizontal row with gap
-// between siblings: vertically to 44pt, horizontally capped to half the gap so
-// neighboring buttons do not steal touches from each other.
+func touchHitSlop(cx *core.Scope, base core.Points) core.Edges {
+	return core.All((touchTargetSize(cx, base) - uiPt(base)) / 2)
+}
+
+// Adjacent controls can each claim at most half of the gap.
 func rowTouchHitSlop(cx *core.Scope, base, gap core.Points) core.Edges {
-	if cx == nil || !touchInput(cx) {
-		return core.Edges{}
-	}
-	padY := (minTouchTarget - uiPt(base)) / 2
-	if padY <= 0 {
-		return core.Edges{}
-	}
-	padX := min(padY, uiPt(gap)/2)
-	return edgesXY(padX, padY)
+	pad := (touchTargetSize(cx, base) - uiPt(base)) / 2
+	return edgesXY(min(pad, uiPt(gap)/2), pad)
 }
 
 // timelineScrollBehavior configures keyboard dismissal and tap handling for

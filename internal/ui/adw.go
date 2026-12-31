@@ -370,7 +370,7 @@ func (a *App) adwCompactButtonBusy(cx *core.Scope, label func() string, kind adw
 		Variant:   kind.variant(),
 		Disabled:  disabled,
 		Busy:      busy,
-		Style:     core.Style{MinHeight: core.Pt(uiPt(34)), CornerRadius: uiPt(nsui.RadiusControl), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
+		Style:     core.Style{MinHeight: core.Pt(touchTargetSize(cx, 34)), CornerRadius: uiPt(nsui.RadiusControl), Cursor: core.CursorPointer, Disabled: &core.Style{Cursor: core.CursorDefault}},
 		OnPress:   onPress,
 	}
 }

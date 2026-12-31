@@ -188,24 +188,32 @@ func TestTimelineScrollBehaviorByOS(t *testing.T) {
 
 func TestTouchHitSlop(t *testing.T) {
 	resetUIScale(t)
-	var desktopSlop, iosSlop, iosRowSlop core.Edges
-	nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		desktopSlop = touchHitSlop(cx, 32)
-		return core.View{}
-	}, nsgotest.Environment(core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop}))
-	if desktopSlop != (core.Edges{}) {
-		t.Fatalf("desktop hit slop = %+v, want zero", desktopSlop)
-	}
-
-	nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		iosSlop = touchHitSlop(cx, 32)
-		iosRowSlop = rowTouchHitSlop(cx, 32, 4)
-		return core.View{}
-	}, nsgotest.Environment(core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone}))
-	if iosSlop != core.All(6) {
-		t.Fatalf("ios 32pt hit slop at 1x = %+v, want all 6", iosSlop)
-	}
-	if iosRowSlop != edgesXY(2, 6) {
-		t.Fatalf("ios 32pt row hit slop (gap 4) = %+v, want {2,6}", iosRowSlop)
+	for _, tc := range []struct {
+		os     core.OS
+		idiom  core.Idiom
+		target core.Points
+	}{
+		{core.OSLinux, core.IdiomDesktop, 32},
+		{core.OSIOS, core.IdiomPhone, 44},
+		{core.OSAndroid, core.IdiomPhone, 48},
+	} {
+		t.Run(string(tc.os), func(t *testing.T) {
+			nsgotest.Start(t, func(cx *core.Scope) core.Node {
+				if got := touchTargetSize(cx, 32); got != tc.target {
+					t.Errorf("32pt target = %v, want %v", got, tc.target)
+				}
+				if got := touchTargetSize(cx, 52); got != 52 {
+					t.Errorf("52pt target shrank to %v", got)
+				}
+				pad := (tc.target - 32) / 2
+				if got := touchHitSlop(cx, 32); got != core.All(pad) {
+					t.Errorf("hit slop = %+v, want all %v", got, pad)
+				}
+				if got := rowTouchHitSlop(cx, 32, 4); got != edgesXY(min(2, pad), pad) {
+					t.Errorf("row hit slop = %+v for gap 4, target %v", got, tc.target)
+				}
+				return core.View{}
+			}, nsgotest.Environment(core.Environment{OS: tc.os, Idiom: tc.idiom}))
+		})
 	}
 }
