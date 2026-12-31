@@ -709,6 +709,22 @@ func TestLeaveOpenRoom(t *testing.T) {
 	})
 }
 
+func TestAndroidRoomFilterBackground(t *testing.T) {
+	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US"}
+	a, app := newMobileFullScreenTestApp(t, env, 360, 740, nil)
+	const chip = "id:sidebar-filter-unread"
+	p := a.roles()
+	for i, want := range []core.Color{p.Fill, p.Selection, p.Fill} {
+		if i > 0 {
+			app.Press(chip)
+			app.Settle()
+		}
+		if got := app.Find(chip).Style.Background; got != want {
+			t.Fatalf("filter background after %d presses = %v, want %v", i, got, want)
+		}
+	}
+}
+
 func TestViewChipsShowAndClearFilters(t *testing.T) {
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {

@@ -739,11 +739,13 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 		v := core.View{
 			StyleFunc: func() core.Style {
 				p := a.roles()
-				bg := core.Transparent
+				bg, selected := core.Transparent, p.Active
+				if cx.Env().OS() == core.OSAndroid {
+					bg, selected = p.Fill, p.Selection
+				}
 				hover := p.Hover
 				if pill.active() {
-					bg = p.Active
-					hover = p.Active
+					bg, hover = selected, selected
 				}
 				if !interactive {
 					bg = bg.Over(p.Fill)
