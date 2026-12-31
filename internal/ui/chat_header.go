@@ -53,7 +53,6 @@ const (
 	headerSinglePaneBackGap   core.Points = 4
 	headerButtonSize          core.Points = 32
 	headerActionGap           core.Points = 4
-	headerTitleSize           core.Points = 14.5
 	headerSubSize             core.Points = 12
 	headerBadgeSize           core.Points = 12.5
 	headerBadgeGap            core.Points = 6
@@ -318,7 +317,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								ContentFunc:           name,
 								MaxLines:              1,
 								MaxFontSizeMultiplier: chromeMaxFontScale,
-								Style:                 core.Style{FlexShrink: core.Shrink(1), FontSize: uiPt(headerTitleSize), FontWeight: core.FontWeightBold, Color: theme.ColorText},
+								Style:                 navigationTitleStyle(cx).Merge(core.Style{FlexShrink: core.Shrink(1)}),
 							},
 							core.Show{
 								When: func() bool { return currentRoom().IsServerNotice() },

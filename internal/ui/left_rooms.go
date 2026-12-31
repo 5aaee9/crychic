@@ -93,16 +93,6 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 	if core.Untracked(cx, func() bool { return item().IsSpace }) {
 		avatarRadius = uiPt(8)
 	}
-	textStyle := func(size, height core.Points) core.Style {
-		return core.Style{
-			FlexGrow:   1,
-			FlexShrink: core.Shrink(1),
-			MinWidth:   core.Pt(0),
-			Height:     core.Pt(height * core.Points(cx.Env().FontScale())),
-			FontSize:   size,
-		}
-	}
-
 	row := core.View{
 		TestID: "left-room-row",
 		OnPress: func(core.PressEvent) {
@@ -173,9 +163,8 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									s := textStyle(uiPt(14.5), uiPt(22))
+									s := roomListHeading(cx)
 									s.Color = a.roles().TextSecondary
-									s.FontWeight = core.FontWeightMedium
 									if isSelected() {
 										s.Color = a.roles().Text
 										s.FontWeight = core.FontWeightSemibold
@@ -199,11 +188,7 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 											return formatSidebarTimestamp(locales.For(cx), ts)
 										},
 										MaxLines: 1,
-										Style: core.Style{
-											FlexShrink: core.NoShrink,
-											FontSize:   uiPt(11),
-											Color:      theme.ColorTextSubtle,
-										},
+										Style:    timestampStyle(),
 									}
 								},
 							},
@@ -220,7 +205,7 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 						},
 						MaxLines: 1,
 						StyleFunc: func() core.Style {
-							s := textStyle(uiPt(12.5), uiPt(19))
+							s := roomListPreview(cx)
 							s.Color = a.roles().TextSubtle
 							return s
 						},

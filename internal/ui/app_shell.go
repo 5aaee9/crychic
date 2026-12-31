@@ -953,30 +953,20 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 					BorderColor:    theme.ColorHairline,
 				},
 				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string {
-							switch paneKind() {
-							case "attachments":
-								return locales.AttachTitle(cx)
-							case emojiRightPane:
-								return locales.ChatEmojisStickers(cx)
-							case "thread":
-								return locales.ThreadTitle(cx)
-							case "threads":
-								return locales.ThreadsTitle(cx)
-							default:
-								return locales.MembersTitle(cx)
-							}
-						},
-						MaxLines: 1,
-						Style: core.Style{
-							FlexGrow:   1,
-							MinWidth:   core.Pt(0),
-							FontSize:   uiPt(14.5),
-							FontWeight: core.FontWeightBold,
-							Color:      theme.ColorText,
-						},
-					},
+					paneTitle(cx, func() string {
+						switch paneKind() {
+						case "attachments":
+							return locales.AttachTitle(cx)
+						case emojiRightPane:
+							return locales.ChatEmojisStickers(cx)
+						case "thread":
+							return locales.ThreadTitle(cx)
+						case "threads":
+							return locales.ThreadsTitle(cx)
+						default:
+							return locales.MembersTitle(cx)
+						}
+					}),
 					a.adwCloseButton(cx, func() {
 						if paneKind() == "thread" {
 							a.closeThread()

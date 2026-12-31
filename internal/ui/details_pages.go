@@ -9,8 +9,6 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
-
-	"crychic/internal/theme"
 )
 
 // detailsPage names a page of the room details dialog.
@@ -175,18 +173,7 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 						})
 					},
 				},
-				core.Text{
-					ContentFunc:           func() string { return page.title(cx, isSpace) },
-					MaxLines:              1,
-					MaxFontSizeMultiplier: chromeMaxFontScale,
-					Style: core.Style{
-						FlexGrow:   1,
-						MinWidth:   core.Pt(0),
-						FontSize:   uiPt(14.5),
-						FontWeight: core.FontWeightBold,
-						Color:      theme.ColorText,
-					},
-				},
+				paneTitle(cx, func() string { return page.title(cx, isSpace) }),
 			},
 		},
 		core.Scroll{

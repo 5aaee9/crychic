@@ -116,11 +116,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 								ContentFunc:           spaceName,
 								MaxLines:              1,
 								MaxFontSizeMultiplier: chromeMaxFontScale,
-								Style: core.Style{
-									FontSize:   uiPt(14.5),
-									FontWeight: core.FontWeightBold,
-									Color:      theme.ColorText,
-								},
+								Style:                 navigationTitleStyle(cx),
 							},
 							// Single-pane layouts hide the chat pane that shows
 							// room list loading, so the header reports it.
@@ -1142,18 +1138,6 @@ func (a *App) sidebarSectionStyle() core.Style {
 func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bool) core.Node {
 	isSelected := func() bool { return a.listSelectedRoom() == item().ID }
 
-	// Mixed-script text can measure differently when bold changes where it
-	// truncates. Reserve each line independently of the visible glyphs.
-	textStyle := func(size, height core.Points) core.Style {
-		return core.Style{
-			FlexGrow:   1,
-			FlexShrink: core.Shrink(1),
-			MinWidth:   core.Pt(0),
-			Height:     core.Pt(height * core.Points(cx.Env().FontScale())),
-			FontSize:   size,
-		}
-	}
-
 	row := core.View{
 		OnPress: func(core.PressEvent) { a.openRoom(item().ID) },
 		StyleFunc: func() core.Style {
@@ -1234,9 +1218,8 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bo
 								ContentFunc: func() string { return item().Name },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									s := textStyle(uiPt(14.5), uiPt(22))
+									s := roomListHeading(cx)
 									s.Color = theme.ColorText
-									s.FontWeight = core.FontWeightMedium
 									if r := item(); isSelected() || r.IsUnread() {
 										s.FontWeight = core.FontWeightBold
 									}
@@ -1250,11 +1233,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bo
 									return core.Text{
 										ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().SortingTimestamp) },
 										MaxLines:    1,
-										Style: core.Style{
-											FlexShrink: core.NoShrink,
-											FontSize:   uiPt(11),
-											Color:      theme.ColorTextSubtle,
-										},
+										Style:       timestampStyle(),
 									}
 								},
 							},
@@ -1307,7 +1286,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bo
 								},
 								1,
 								func() core.Style {
-									s := textStyle(uiPt(12.5), uiPt(19))
+									s := roomListPreview(cx)
 									if r := item(); r.IsUnread() {
 										s.Color = theme.ColorTextSecondary
 									} else {

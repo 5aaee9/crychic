@@ -406,18 +406,7 @@ func (s settingsSidebar) header(cx *core.Scope) core.Node {
 					}, nil, s.closePopup)
 				},
 			},
-			core.Text{
-				ContentFunc:           func() string { return locales.SidebarAccountSettings(cx) },
-				MaxLines:              1,
-				MaxFontSizeMultiplier: chromeMaxFontScale,
-				Style: core.Style{
-					FlexGrow:   1,
-					MinWidth:   core.Pt(0),
-					FontSize:   uiPt(15),
-					FontWeight: core.FontWeightBold,
-					Color:      theme.ColorText,
-				},
-			},
+			paneTitle(cx, func() string { return locales.SidebarAccountSettings(cx) }),
 		},
 	}
 }
@@ -711,18 +700,7 @@ func (s *settingsState) contentHeader(cx *core.Scope, compact bool) core.Node {
 							return s.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() { s.back() })
 						},
 					},
-					core.Text{
-						ContentFunc:           func() string { return s.subpageTitle(cx, s.currentSubpage()) },
-						MaxLines:              1,
-						MaxFontSizeMultiplier: chromeMaxFontScale,
-						Style: core.Style{
-							FlexGrow:   1,
-							MinWidth:   core.Pt(0),
-							FontSize:   uiPt(15),
-							FontWeight: core.FontWeightBold,
-							Color:      theme.ColorText,
-						},
-					},
+					paneTitle(cx, func() string { return s.subpageTitle(cx, s.currentSubpage()) }),
 				},
 			},
 			s.refreshControl(func() bool { return s.activeSection() == "account" && !s.showSettingsSubpage() }, s.accountLoading, locales.SettingsAccountRefresh, s.refreshAccountTab),

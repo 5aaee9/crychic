@@ -1156,18 +1156,7 @@ func (a *App) userDevicesPage(cx *core.Scope, security userDetailsSecurity, nav 
 					core.Show{When: func() bool { return !a.isMobileLayout() }, Then: func(cx *core.Scope) core.Node {
 						return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() { nav.Pop() })
 					}},
-					core.Text{
-						ContentFunc:           title,
-						MaxLines:              1,
-						MaxFontSizeMultiplier: chromeMaxFontScale,
-						Style: core.Style{
-							FlexGrow:   1,
-							MinWidth:   core.Pt(0),
-							FontSize:   uiPt(14.5),
-							FontWeight: core.FontWeightBold,
-							Color:      theme.ColorText,
-						},
-					},
+					paneTitle(cx, title),
 				},
 			},
 			core.Scroll{

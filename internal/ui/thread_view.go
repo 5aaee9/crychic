@@ -133,18 +133,7 @@ func (a *App) threadPage(cx *core.Scope, chat *core.Ref) core.Node {
 								a.closeThread)
 						},
 					},
-					core.Text{
-						ContentFunc:           func() string { return locales.ThreadTitle(cx) },
-						MaxLines:              1,
-						MaxFontSizeMultiplier: chromeMaxFontScale,
-						Style: core.Style{
-							FlexGrow:   1,
-							MinWidth:   core.Pt(0),
-							FontSize:   uiPt(14.5),
-							FontWeight: core.FontWeightBold,
-							Color:      theme.ColorText,
-						},
-					},
+					paneTitle(cx, func() string { return locales.ThreadTitle(cx) }),
 				},
 			},
 			a.threadPaneBody(cx),

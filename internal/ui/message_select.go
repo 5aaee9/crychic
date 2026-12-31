@@ -405,7 +405,7 @@ func (a *App) messageSelectionHeader(cx *core.Scope) core.Node {
 				MaxLines:              1,
 				MaxFontSizeMultiplier: chromeMaxFontScale,
 				EllipsizeMode:         core.EllipsizeTail,
-				Style:                 core.Style{FlexShrink: core.Shrink(1), FontSize: uiPt(headerTitleSize), FontWeight: core.FontWeightSemibold, Color: theme.ColorText},
+				Style:                 navigationTitleStyle(cx).Merge(core.Style{FlexShrink: core.Shrink(1)}),
 			},
 			// Deletion can start in the overflow menu, which closes immediately.
 			core.Show{
