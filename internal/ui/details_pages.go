@@ -94,30 +94,12 @@ func (a *App) resetDetailsNav() {
 	a.detailsNav.PopToRoot()
 }
 
-// HeaderHidden is fixed at mount. Keep the same header owner across rotation
-// so the stack and its scroll positions survive the move to a card.
-func (a *App) nativeDetailsHeaders(cx *core.Scope) bool {
-	return core.Untracked(cx, func() bool {
-		env := cx.Env()
-		return env.OS() == core.OSIOS && !env.Simulated() && env.Idiom() == core.IdiomPhone &&
-			env.VerticalBarEdge() == core.VerticalBarUnspecified && a.isMobileLayout()
-	})
-}
-
 func (p detailsPage) supportsNativeHeader() bool {
 	switch p {
 	case detailsPageAccess, detailsPageStickers, detailsPageAdvanced:
 		return true
 	default:
 		return false
-	}
-}
-
-func (a *App) useNativeDetailsHeader(screen *base.NavPage, closePopup func()) {
-	screen.HeaderHidden = false
-	screen.HeaderRight = core.Show{
-		When: func() bool { return !a.isMobileLayout() },
-		Then: func(cx *core.Scope) core.Node { return a.adwCloseButton(cx, closePopup) },
 	}
 }
 

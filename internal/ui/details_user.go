@@ -1135,7 +1135,7 @@ func (a *App) userDevicesPage(cx *core.Scope, security userDetailsSecurity, nav 
 		},
 	}
 	if nativeHeader {
-		a.useNativeDetailsHeader(&screen, closePopup)
+		a.useNativeDialogHeader(&screen, closePopup)
 		screen.Children = []core.Node{detailsScroll(sections)}
 	} else {
 		screen.Children = []core.Node{a.detailsList(cx, title, func() { nav.Pop() }, sections, nil)}
@@ -1152,7 +1152,7 @@ const (
 
 func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 	nav := newDialogNav(cx, userDetailsProfile)
-	nativeHeaders := a.nativeDetailsHeaders(cx)
+	nativeHeaders := a.nativeDialogHeaders(cx)
 	startingDM := core.NewSignal(cx, false)
 	mutualRooms := core.NewSignal[*matrix.MutualRoomsResult](cx, nil)
 	mutualLoading := core.NewSignal(cx, false)

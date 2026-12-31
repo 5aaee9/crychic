@@ -73,6 +73,7 @@ type settingsState struct {
 	flash *core.Signal[string]
 	// nativePassedOpen expands the passed native component checks.
 	nativePassedOpen       *core.Signal[bool]
+	nativeHeaders          bool
 	transcriptionModelsRev *core.Signal[uint64]
 }
 
@@ -82,6 +83,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		cx:                     cx,
 		settingsProfile:        newSettingsProfile(cx, a),
 		subpageNav:             newSettingsSubpageNav(cx, a),
+		nativeHeaders:          a.nativeDialogHeaders(cx),
 		storage:                newStorageState(cx),
 		fonts:                  newFontPickerState(cx),
 		savingBlockInvites:     core.NewSignal(cx, false),
@@ -141,6 +143,7 @@ func (a *App) settingsDialog(cx *core.Scope, onClosed func()) core.Node {
 		Height:           uiPt(520),
 		Immersive:        true,
 		CustomMobileBack: true,
+		NativeHeader:     s.nativeHeader,
 		MobileFullScreen: true,
 		Body: []core.Node{core.Show{
 			When: singlePane.Get,

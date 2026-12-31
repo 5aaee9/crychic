@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"testing"
 	"time"
@@ -159,6 +160,70 @@ func TestSettingsNavPackPreviewRetainsScroll(t *testing.T) {
 		app.Settle()
 		if app.Find(selector).ID != scroll {
 			t.Fatalf("preview replaced the %s scroll view", tab)
+		}
+	}
+}
+
+func TestSettingsNavNativeHeader(t *testing.T) {
+	env := core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US", HeaderHeight: 44, SafeArea: core.Edges{Top: 47, Bottom: 34}}
+	a, app := newMobileFullScreenTestApp(t, env, 390, 844, nil)
+	a.openSettingsTab("privacy")
+	settleMobileFullScreenDialog(t, app)
+	const page = "id:settings-page-matrix-encryption"
+	privacy := app.Find("id:settings-scroll-privacy").ID
+	open := func() {
+		t.Helper()
+		app.Press(`text:"Matrix Encryption"`)
+		app.Settle()
+		h := app.Find(page).Screen
+		if h.HeaderHidden || h.Title != "Matrix Encryption" || !h.CanGoBack || h.BackHidden || h.NoPopOnSwipe || app.Exists("role:dialog >> label:Back") {
+			t.Fatalf("expected only the native back button, got %+v", h)
+		}
+	}
+	open()
+	first := app.Find(page).ID
+	app.StartBack(core.BackEdgeLeft, 0.4).Cancel()
+	app.Settle()
+	if app.Find(page).ID != first {
+		t.Fatal("cancelled swipe replaced the Matrix encryption page")
+	}
+	app.Back()
+	app.Settle()
+	if !a.settingsOpen.Get() || app.Exists(page) || app.Find("id:settings-scroll-privacy").ID != privacy || len(app.Query("role:dialog >> label:Back")) != 1 {
+		t.Fatal("back did not restore privacy settings and its header")
+	}
+	open()
+	app.Resize(844, 390)
+	app.Settle()
+	h := app.Find(page).Screen
+	closeButton := fmt.Sprintf("view:%d >> label:Close", h.Right)
+	if h.HeaderHidden || len(app.Query(closeButton)) != 1 || app.Exists("role:dialog >> label:Close") {
+		t.Fatal("rotated settings should have a single native close button")
+	}
+	app.Press(closeButton)
+	app.Settle()
+	if a.settingsOpen.Get() {
+		t.Fatal("Close did not dismiss settings")
+	}
+}
+
+func TestSettingsNavStorageBack(t *testing.T) {
+	env := core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US", HeaderHeight: 44, SafeArea: core.Edges{Top: 47, Bottom: 34}}
+	a, app := newMobileFullScreenTestApp(t, env, 390, 844, nil)
+	a.openSettingsTab("storage")
+	settleMobileFullScreenDialog(t, app)
+	parent := app.Find("id:settings-scroll-storage").ID
+	for _, key := range []string{"storage-chats", "storage-history-chats"} {
+		app.Press("id:" + key + "-row")
+		app.Settle()
+		screen := app.Find("id:settings-page-" + key).Screen
+		if screen.HeaderHidden || screen.Title == "" || screen.BackHidden || !screen.CanGoBack || app.Exists("role:dialog >> label:Back") {
+			t.Fatalf("%s: expected one native header, got %+v", key, screen)
+		}
+		app.Back()
+		app.Settle()
+		if app.Find("id:settings-scroll-storage").ID != parent || len(app.Query("role:dialog >> label:Back")) != 1 {
+			t.Fatalf("back from %s replaced Storage or lost its header", key)
 		}
 	}
 }

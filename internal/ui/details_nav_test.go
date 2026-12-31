@@ -54,7 +54,7 @@ func TestDetailsNavHeaderSelection(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			a, _ := newMobileFullScreenTestApp(t, tc.env, tc.width, 844, nil)
-			if got := a.nativeDetailsHeaders(a.rootCx); got != tc.want {
+			if got := a.nativeDialogHeaders(a.rootCx); got != tc.want {
 				t.Fatalf("native headers = %t, want %t", got, tc.want)
 			}
 		})

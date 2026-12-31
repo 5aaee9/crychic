@@ -235,7 +235,7 @@ func (a *App) detailsRichTopic(cx *core.Scope, topic func() matrix.RoomTopic) co
 
 func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 	nav := a.roomDetailsNav
-	nativeHeaders := a.nativeDetailsHeaders(cx)
+	nativeHeaders := a.nativeDialogHeaders(cx)
 	// dialogCx outlives the body, which rebuilds whenever the shown details
 	// change, so work started from the body that must outlast it posts here.
 	dialogCx := cx
@@ -1196,7 +1196,7 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 			nativeHeader := nativeHeaders && route.supportsNativeHeader()
 			screen := a.detailsNavPage(pageCx, route, d.IsSpace, renderPage(pageCx, route, nativeHeader))
 			if nativeHeader {
-				a.useNativeDetailsHeader(&screen, closePopup)
+				a.useNativeDialogHeader(&screen, closePopup)
 			}
 			return screen
 		})

@@ -305,18 +305,36 @@ func (s *settingsState) splitPaneBody(cx *core.Scope) core.Node {
 	}
 }
 
+func (s *settingsState) nativeHeader() bool {
+	return s.useNativeHeader(s.currentSubpage())
+}
+
+// Only leaf pages without header actions or text input can hand Back to UIKit.
+func (s *settingsState) useNativeHeader(key string) bool {
+	switch key {
+	case subpageMatrixEncryption, subpagePackPreview, "storage-chats", "storage-history-chats":
+		return s.nativeHeaders
+	}
+	return false
+}
+
 func (s *settingsState) settingsNavPage(cx *core.Scope, route settingsSubpageRoute) base.NavPage {
 	key := route.key
 	if key == "" {
 		key = "root"
 	}
-	return base.NavPage{
-		TestID:    "settings-page-" + key,
-		TitleFunc: func() string { return s.subpageTitle(cx, route.key) },
-		OnDismiss: s.resetSubpageState,
-		Style:     core.Style{Background: theme.ColorView},
-		Children:  []core.Node{s.subpageContent(cx, route.key)},
+	page := base.NavPage{
+		HeaderHidden: true,
+		TestID:       "settings-page-" + key,
+		TitleFunc:    func() string { return s.subpageTitle(cx, route.key) },
+		OnDismiss:    s.resetSubpageState,
+		Style:        core.Style{Background: theme.ColorView},
+		Children:     []core.Node{s.subpageContent(cx, route.key)},
 	}
+	if s.useNativeHeader(route.key) {
+		s.app.useNativeDialogHeader(&page, s.closePopup)
+	}
+	return page
 }
 
 type settingsSidebar struct {
@@ -657,8 +675,8 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 			Background: theme.ColorView,
 		},
 		Children: []core.Node{
-			s.contentHeader(cx, compact),
-			s.subpageNav.View(s.settingsNavPage),
+			core.Show{When: s.nativeHeader, Else: func(cx *core.Scope) core.Node { return s.contentHeader(cx, compact) }},
+			s.subpageNav.viewWithHeaders(s.settingsNavPage),
 		},
 	}
 }

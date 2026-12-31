@@ -10,6 +10,24 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
+// HeaderHidden is fixed at mount. Keep the same header owner across rotation
+// so the stack and its scroll positions survive the move to a card.
+func (a *App) nativeDialogHeaders(cx *core.Scope) bool {
+	return core.Untracked(cx, func() bool {
+		env := cx.Env()
+		return env.OS() == core.OSIOS && !env.Simulated() && env.Idiom() == core.IdiomPhone &&
+			env.VerticalBarEdge() == core.VerticalBarUnspecified && a.isMobileLayout()
+	})
+}
+
+func (a *App) useNativeDialogHeader(screen *base.NavPage, closePopup func()) {
+	screen.HeaderHidden = false
+	screen.HeaderRight = core.Show{
+		When: func() bool { return !a.isMobileLayout() },
+		Then: func(cx *core.Scope) core.Node { return a.adwCloseButton(cx, closePopup) },
+	}
+}
+
 // dialogNav keeps a root page mounted under the dialog's subpages.
 type dialogNav[R comparable] struct {
 	cx    *core.Scope
