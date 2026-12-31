@@ -631,10 +631,9 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 		return core.View{
 			Ref: leftShellRef,
 			StyleFunc: func() core.Style {
-				p := a.roles()
 				st := core.Style{
 					Direction:  core.Column,
-					Background: p.Sidebar,
+					Background: a.sidebarBackground(cx),
 				}
 				if a.isSinglePane() {
 					st.FlexGrow = 1
@@ -706,7 +705,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 	})
 	conversation := func(insets core.EnvEdges) core.Node {
 		return core.View{
-			Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, PaddingEnv: insets},
+			Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, PaddingEnv: insets, Background: theme.ColorView},
 			Children: []core.Node{mainPaneHolder.Place()},
 		}
 	}
@@ -912,14 +911,13 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 		TestID:    "right-sidebar",
 		InertFunc: func() bool { return !cx.Present() },
 		StyleFunc: func() core.Style {
-			p := a.roles()
 			return core.Style{
 				Width:      core.Pt(a.clampedRightSidebarWidth() + core.Insets(cx).Right),
 				FlexShrink: core.NoShrink,
 				Height:     core.Pct(100),
 				Direction:  core.Column,
 				PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea, Right: core.EnvSafeArea, Bottom: core.EnvSafeArea},
-				Background: p.Sidebar,
+				Background: a.sidebarBackground(cx),
 			}
 		},
 		Children: []core.Node{

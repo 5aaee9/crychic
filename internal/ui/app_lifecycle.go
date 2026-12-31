@@ -17,7 +17,6 @@ import (
 	"crychic/internal/mxrich"
 	"crychic/internal/netfault"
 	"crychic/internal/state"
-	"crychic/internal/theme"
 	"crychic/internal/uiprof"
 )
 
@@ -326,6 +325,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.initUserDeck(cx)
 	a.installApplicationMenu(cx)
 	a.bindTitleBar(cx)
+	a.bindWorkspaceMaterial(cx)
 
 	windowTitle := core.NewMemo(cx, a.windowTitle)
 	cx.Effect(func() {
@@ -380,11 +380,10 @@ func (a *App) Root(cx *core.Scope) core.Node {
 			}
 		},
 		Style: core.Style{
-			FlexGrow:   1,
-			Width:      core.Pct(100),
-			Height:     core.Pct(100),
-			Overflow:   core.Hidden,
-			Background: theme.ColorView,
+			FlexGrow: 1,
+			Width:    core.Pct(100),
+			Height:   core.Pct(100),
+			Overflow: core.Hidden,
 		},
 		Children: []core.Node{
 			// Root application surface (1:1 pixel coordinates for crisp Pango
@@ -406,10 +405,14 @@ func (a *App) Root(cx *core.Scope) core.Node {
 				},
 				StyleFunc: func() core.Style {
 					p := a.roles()
+					bg := p.View
+					if a.showsWorkspaceMaterial(cx) {
+						bg = core.Transparent
+					}
 					return core.Style{
 						Width:      core.Pct(100),
 						Height:     core.Pct(100),
-						Background: p.View,
+						Background: bg,
 						Color:      p.Text,
 						FontFamily: a.effectiveUIFontFamily(),
 						FontSize:   core.Points(a.effectiveUIScale.Get()) * 14,

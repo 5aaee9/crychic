@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -106,6 +107,12 @@ func main() {
 	}
 	bg := &background{log: log, logs: logFile, open: openSettings}
 	bg.handle()
+
+	// Windows needs a composed window from creation to enable Mica later.
+	var options []nsgo.Option
+	if runtime.GOOS == "windows" {
+		options = append(options, nsgo.WindowMaterial(desktop.WindowMaterialMica))
+	}
 
 	// nsgo.Run claims the app first (nsgo.yaml's single_instance: strict), so
 	// a launch that hands off to the running copy, or quits beside it, never
@@ -288,7 +295,7 @@ func main() {
 			app.InstallTray(cx)
 		}
 		cx.Post(initialize)
-	})
+	}, options...)
 
 	if stopStartup != nil {
 		stopStartup()

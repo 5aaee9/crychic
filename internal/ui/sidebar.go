@@ -65,7 +65,6 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 				MinWidth:   core.Pt(0),
 				Direction:  core.Column,
 				PaddingEnv: core.EnvEdges{Top: core.EnvSafeArea, Right: a.leftPaneRight()},
-				Background: theme.ColorSidebar,
 			}
 		},
 		Children: []core.Node{
