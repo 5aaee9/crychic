@@ -94,9 +94,33 @@ func (a *App) resetDetailsNav() {
 	a.detailsNav.PopToRoot()
 }
 
-// detailsNavPage wraps one route of the room details stack. System headers
-// stay hidden because adwPopup and detailsSubpage draw the dialog's desktop
-// and mobile chrome.
+// HeaderHidden is fixed at mount. Keep the same header owner across rotation
+// so the stack and its scroll positions survive the move to a card.
+func (a *App) nativeDetailsHeaders(cx *core.Scope) bool {
+	return core.Untracked(cx, func() bool {
+		env := cx.Env()
+		return env.OS() == core.OSIOS && !env.Simulated() && env.Idiom() == core.IdiomPhone &&
+			env.VerticalBarEdge() == core.VerticalBarUnspecified && a.isMobileLayout()
+	})
+}
+
+func (p detailsPage) supportsNativeHeader() bool {
+	switch p {
+	case detailsPageAccess, detailsPageStickers, detailsPageAdvanced:
+		return true
+	default:
+		return false
+	}
+}
+
+func (a *App) useNativeDetailsHeader(screen *base.NavPage, closePopup func()) {
+	screen.HeaderHidden = false
+	screen.HeaderRight = core.Show{
+		When: func() bool { return !a.isMobileLayout() },
+		Then: func(cx *core.Scope) core.Node { return a.adwCloseButton(cx, closePopup) },
+	}
+}
+
 func (a *App) detailsNavPage(cx *core.Scope, page detailsPage, isSpace bool, content core.Node) base.NavPage {
 	var children []core.Node
 	if content != nil {
@@ -143,6 +167,17 @@ func (a *App) detailsSubpage(cx *core.Scope, page detailsPage, isSpace bool, sec
 }
 
 func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace bool, sections []core.Node, footer core.Node) core.Node {
+	return a.detailsList(cx, func() string { return page.title(cx, isSpace) }, func() { a.popDetailsPage() }, sections, footer)
+}
+
+func detailsScroll(sections []core.Node) core.Scroll {
+	return core.Scroll{
+		Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+		Children: []core.Node{detailsPageContent(sections, uiPt(16))},
+	}
+}
+
+func (a *App) detailsList(cx *core.Scope, title func() string, back func(), sections []core.Node, footer core.Node) core.Node {
 	children := []core.Node{
 		core.View{
 			StyleFunc: func() core.Style {
@@ -168,18 +203,13 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 				core.Show{
 					When: func() bool { return !a.isMobileLayout() },
 					Then: func(cx *core.Scope) core.Node {
-						return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
-							a.popDetailsPage()
-						})
+						return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, back)
 					},
 				},
-				paneTitle(cx, func() string { return page.title(cx, isSpace) }),
+				paneTitle(cx, title),
 			},
 		},
-		core.Scroll{
-			Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-			Children: []core.Node{detailsPageContent(sections, uiPt(16))},
-		},
+		detailsScroll(sections),
 	}
 	if footer != nil {
 		children = append(children, footer)

@@ -19,6 +19,36 @@ import (
 	"crychic/internal/state"
 )
 
+func TestUserDetailsNativeDevicesHeader(t *testing.T) {
+	env := core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US", HeaderHeight: 44}
+	a, app := newMobileFullScreenTestApp(t, env, 390, 844, nil)
+	a.getUserEncryptionInfoFn = func(context.Context, id.UserID) (*matrix.UserEncryptionInfo, error) {
+		return &matrix.UserEncryptionInfo{Devices: []matrix.UserDeviceInfo{{DeviceID: "BOB", Name: "Bob's phone"}}}, nil
+	}
+	openTestUserDetails(a, app, &matrix.UserDetails{UserID: "@bob:example.org", DisplayName: "Bob", InRoom: true})
+	const devices = `role:dialog >> text:"Devices"`
+	waitUntil(t, app, "devices row", func() bool { return app.Exists(devices) })
+	app.Press(devices)
+	app.Settle()
+	if h := app.Find("id:user-details-page-devices").Screen; h.HeaderHidden || h.Title != "Devices" || !h.CanGoBack || h.BackHidden {
+		t.Fatalf("devices header = %+v", h)
+	}
+	app.Find("id:user-details-page-devices >> text:Bob's phone")
+	if app.Exists("role:dialog >> label:Back") || app.Exists(`id:user-details-page-devices >> text:"Devices"`) {
+		t.Fatal("devices page still has a custom back button or title")
+	}
+	app.Back()
+	app.Settle()
+	if !app.Find("id:user-details-page-profile").Screen.HeaderHidden || len(app.Query("role:dialog >> label:Back")) != 1 {
+		t.Fatal("expected just the profile's floating back button")
+	}
+	app.Press("role:dialog >> label:Back")
+	app.Settle()
+	if a.userDetailsID.Get() != "" {
+		t.Fatal("profile back did not close user details")
+	}
+}
+
 func TestUserDetailsFullScreenOnPhone(t *testing.T) {
 	env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US"}
 	a, app := newMobileFullScreenTestApp(t, env, 390, 844, nil)

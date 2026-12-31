@@ -60,9 +60,17 @@ func (nav *dialogNav[R]) ResetTo(routes ...R) {
 	}
 }
 
-// The dialog draws its own header. The style transition applies to page
-// styles; nsgo owns stack slides, interactive pops and reduced motion.
 func (nav *dialogNav[R]) View(page func(*core.Scope, R) base.NavPage) core.Node {
+	return nav.viewWithHeaders(func(cx *core.Scope, route R) base.NavPage {
+		screen := page(cx, route)
+		screen.HeaderHidden = true
+		return screen
+	})
+}
+
+// The style transition applies to page styles; nsgo owns stack slides,
+// interactive pops and reduced motion.
+func (nav *dialogNav[R]) viewWithHeaders(page func(*core.Scope, R) base.NavPage) core.Node {
 	pageStyle := core.Style{
 		FlexGrow:   1,
 		MinHeight:  core.Pt(0),
@@ -73,7 +81,6 @@ func (nav *dialogNav[R]) View(page func(*core.Scope, R) base.NavPage) core.Node 
 		core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Position: core.Relative},
 		func(cx *core.Scope, route R, _ func() int) base.NavPage {
 			screen := page(cx, route)
-			screen.HeaderHidden = true
 			screen.Style = pageStyle.Merge(screen.Style)
 			return screen
 		},

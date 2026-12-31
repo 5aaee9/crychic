@@ -38,6 +38,8 @@ type adwPopupSpec struct {
 	// centered card.
 	MobileFullScreen bool
 	Immersive        bool
+	// NativeHeader lets an immersive subpage own Back and Close while it is on top.
+	NativeHeader func() bool
 	// CustomMobileBack suppresses adwPopup's floating mobile back button on
 	// Immersive dialogs that render their own inline back button (such as
 	// global search and settings).
@@ -122,6 +124,10 @@ func (p *popupShell) mobile() bool {
 
 func (p *popupShell) arrow() bool {
 	return p.mobile() && !p.app.verticalBar.holdsBack()
+}
+
+func (p *popupShell) nativeHeader() bool {
+	return p.spec.NativeHeader != nil && p.spec.NativeHeader()
 }
 
 func (p *popupShell) close() {
@@ -297,7 +303,7 @@ func (p *popupShell) immersiveStage(body core.Node) core.Node {
 	stageChildren = append(stageChildren, body)
 	stageChildren = append(stageChildren, spec.Overlay...)
 	stageChildren = append(stageChildren, core.Show{
-		When: func() bool { return !p.mobile() },
+		When: func() bool { return !p.mobile() && !p.nativeHeader() },
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
 				Style: core.Style{
@@ -311,7 +317,7 @@ func (p *popupShell) immersiveStage(body core.Node) core.Node {
 	})
 	if spec.MobileFullScreen && !spec.CustomMobileBack {
 		stageChildren = append(stageChildren, core.Show{
-			When: p.arrow,
+			When: func() bool { return p.arrow() && !p.nativeHeader() },
 			Then: func(cx *core.Scope) core.Node {
 				return core.View{
 					Style: core.Style{
@@ -404,7 +410,7 @@ func (p *popupShell) verticalBarBack() core.Node {
 	// The page carries the button with it as it slides in and out.
 	return core.Show{
 		When: func() bool {
-			return p.mobile() && p.app.verticalBar.holdsBack() && (p.spec.FullScreen == nil || !p.spec.FullScreen())
+			return p.mobile() && p.app.verticalBar.holdsBack() && !p.nativeHeader() && (p.spec.FullScreen == nil || !p.spec.FullScreen())
 		},
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{

@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -34,6 +35,82 @@ func newDetailsNavTestApp(t *testing.T, rooms ...*state.Room) (*App, *nsgotest.A
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
 	app.Advance(0)
 	return a, app
+}
+
+func TestDetailsNavHeaderSelection(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		env   core.Environment
+		width core.Points
+		want  bool
+	}{
+		{"iPhone", core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone}, 390, true},
+		{"card", core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone}, 844, false},
+		{"iPad", core.Environment{OS: core.OSIOS, Idiom: core.IdiomTablet}, 390, false},
+		{"vertical bar", duoEnv(core.VerticalBarLeading), duoFolded.Width, false},
+		{"simulated", core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Simulated: true}, 390, false},
+		{"Android", core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}, 390, false},
+		{"desktop", core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop}, 390, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, _ := newMobileFullScreenTestApp(t, tc.env, tc.width, 844, nil)
+			if got := a.nativeDetailsHeaders(a.rootCx); got != tc.want {
+				t.Fatalf("native headers = %t, want %t", got, tc.want)
+			}
+		})
+	}
+	for page, want := range map[detailsPage]bool{
+		detailsPageMain: false, detailsPageEdit: false, detailsPageProfile: false, detailsPagePermissions: false,
+		detailsPageAccess: true, detailsPageStickers: true, detailsPageAdvanced: true,
+	} {
+		if page.supportsNativeHeader() != want {
+			t.Errorf("page %q: want native header support %t", page, want)
+		}
+	}
+}
+
+func TestDetailsNavNativeHeader(t *testing.T) {
+	const room = id.RoomID("!lobby:example.org")
+	env := core.Environment{OS: core.OSIOS, Idiom: core.IdiomPhone, Locale: "en-US", HeaderHeight: 44, SafeArea: core.Edges{Top: 47, Bottom: 34}}
+	a, app := newMobileFullScreenTestApp(t, env, 390, 844, func(s *state.Store) {
+		s.Rooms[room] = &state.Room{ID: room, Name: "Lobby"}
+	})
+	a.showRoomDetails(a.rootCx, room, detailsPageAccess, &matrix.RoomDetails{ID: room, Name: "Lobby", JoinRule: event.JoinRulePublic})
+	settleMobileFullScreenDialog(t, app)
+	page := app.Find("id:details-page-access")
+	if h := page.Screen; h.HeaderHidden || h.Title != "Access & Privacy" || !h.CanGoBack || h.BackHidden || h.NoPopOnSwipe {
+		t.Fatalf("access header = %+v", h)
+	}
+	if page.WindowFrame().Origin.Y != env.SafeArea.Top || page.Screen.HeaderHeight != env.HeaderHeight {
+		t.Fatalf("access frame = %+v, header height = %v", page.WindowFrame(), page.Screen.HeaderHeight)
+	}
+	if app.Exists("role:dialog >> label:Back") || app.Exists("id:details-page-access >> text:Access & Privacy") {
+		t.Fatal("custom back or title still shown with native header")
+	}
+	app.StartBack(core.BackEdgeLeft, 0.4).Cancel()
+	app.Settle()
+	if app.Find("id:details-page-access").ID != page.ID || a.detailsRoom.Get() != room {
+		t.Fatal("cancelled swipe replaced the access page or closed the room")
+	}
+	app.Back()
+	app.Settle()
+	if !app.Find("id:details-page-main").Screen.HeaderHidden || len(app.Query("role:dialog >> label:Back")) != 1 {
+		t.Fatal("returning to the room should restore only its floating back button")
+	}
+	app.Press("role:dialog >> text:Access & Privacy")
+	app.Settle()
+	app.Resize(844, 390)
+	app.Settle()
+	header := app.Find("id:details-page-access").Screen
+	closeButton := fmt.Sprintf("view:%d >> label:Close", header.Right)
+	if header.HeaderHidden || len(app.Query(closeButton)) != 1 || app.Exists("role:dialog >> label:Close") {
+		t.Fatal("rotated card should have one close button in the header and no floating close")
+	}
+	app.Press(closeButton)
+	app.Settle()
+	if a.detailsRoom.Get() != "" {
+		t.Fatal("explicit close popped the page instead of closing the dialog")
+	}
 }
 
 func TestDetailsNavPushAndBackPopToMain(t *testing.T) {

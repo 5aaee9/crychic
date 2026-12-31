@@ -1104,7 +1104,7 @@ func (a *App) userMasterKeyRow(cx *core.Scope, key func() string) core.Node {
 	}
 }
 
-func (a *App) userDevicesPage(cx *core.Scope, security userDetailsSecurity, nav *dialogNav[userDetailsPage]) base.NavPage {
+func (a *App) userDevicesPage(cx *core.Scope, security userDetailsSecurity, nav *dialogNav[userDetailsPage], nativeHeader bool, closePopup func()) base.NavPage {
 	title := func() string { return locales.SettingsTabDevices(cx) }
 	devices := func() []matrix.UserDeviceInfo { return security.current().Devices }
 	rows := core.Each(devices, func(d matrix.UserDeviceInfo) id.DeviceID { return d.DeviceID }, func(cx *core.Scope, device func() matrix.UserDeviceInfo, index func() int) core.Node {
@@ -1122,51 +1122,25 @@ func (a *App) userDevicesPage(cx *core.Scope, security userDetailsSecurity, nav 
 		}), nil)
 		return a.userDetailsListRow(index, row)
 	})
-	return base.NavPage{
-		TestID:    "user-details-page-devices",
-		TitleFunc: title,
+	sections := []core.Node{a.adwBoxedList(cx, core.View{Children: []core.Node{rows}})}
+	screen := base.NavPage{
+		TestID:       "user-details-page-devices",
+		TitleFunc:    title,
+		HeaderHidden: true,
 		StyleFunc: func() core.Style {
 			if a.isMobileLayout() {
 				return core.Style{Background: theme.ColorView}
 			}
 			return core.Style{Background: theme.ColorSidebar}
 		},
-		Children: []core.Node{
-			core.View{
-				Style: core.Style{
-					Height:      core.Pt(uiPt(headerBarHeight)),
-					FlexShrink:  core.NoShrink,
-					Direction:   core.Row,
-					AlignItems:  core.AlignCenter,
-					Gap:         uiPt(6),
-					Borders:     core.Edges{Bottom: 1},
-					BorderColor: theme.ColorHairline,
-				},
-				StyleFunc: func() core.Style {
-					pad := core.Edges{Left: uiPt(headerBackInset), Right: uiPt(52)}
-					if a.isMobileLayout() {
-						pad = core.Edges{Left: uiPt(48), Right: uiPt(16)}
-						if a.verticalBar.holdsBack() {
-							pad.Left = uiPt(16)
-						}
-					}
-					return core.Style{Padding: pad}
-				},
-				Children: []core.Node{
-					core.Show{When: func() bool { return !a.isMobileLayout() }, Then: func(cx *core.Scope) core.Node {
-						return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() { nav.Pop() })
-					}},
-					paneTitle(cx, title),
-				},
-			},
-			core.Scroll{
-				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-				Children: []core.Node{detailsPageContent([]core.Node{
-					a.adwBoxedList(cx, core.View{Children: []core.Node{rows}}),
-				}, uiPt(16))},
-			},
-		},
 	}
+	if nativeHeader {
+		a.useNativeDetailsHeader(&screen, closePopup)
+		screen.Children = []core.Node{detailsScroll(sections)}
+	} else {
+		screen.Children = []core.Node{a.detailsList(cx, title, func() { nav.Pop() }, sections, nil)}
+	}
+	return screen
 }
 
 type userDetailsPage uint8
@@ -1178,6 +1152,7 @@ const (
 
 func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 	nav := newDialogNav(cx, userDetailsProfile)
+	nativeHeaders := a.nativeDetailsHeaders(cx)
 	startingDM := core.NewSignal(cx, false)
 	mutualRooms := core.NewSignal[*matrix.MutualRoomsResult](cx, nil)
 	mutualLoading := core.NewSignal(cx, false)
@@ -1437,6 +1412,7 @@ func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 	return a.adwPopup(cx, adwPopupSpec{
 		Open:             func() bool { return a.userDetailsID.Get() != "" },
 		CanPop:           nav.CanPop,
+		NativeHeader:     func() bool { return nativeHeaders && nav.Current() == userDetailsDevices },
 		OnOpenChange:     nav.OnOpenChange(closePopup),
 		OnClosed:         onClosed,
 		LabelFunc:        func() string { return locales.UserDetails(cx) },
@@ -1444,13 +1420,14 @@ func (a *App) userDetailsDialog(cx *core.Scope, onClosed func()) core.Node {
 		Height:           uiPt(520),
 		Immersive:        true,
 		MobileFullScreen: true,
-		Body: []core.Node{nav.View(func(cx *core.Scope, page userDetailsPage) base.NavPage {
+		Body: []core.Node{nav.viewWithHeaders(func(cx *core.Scope, page userDetailsPage) base.NavPage {
 			if page == userDetailsDevices {
-				return a.userDevicesPage(cx, security, nav)
+				return a.userDevicesPage(cx, security, nav, nativeHeaders, closePopup)
 			}
 			return base.NavPage{
-				TestID:    "user-details-page-profile",
-				TitleFunc: func() string { return locales.UserDetails(cx) },
+				TestID:       "user-details-page-profile",
+				HeaderHidden: true,
+				TitleFunc:    func() string { return locales.UserDetails(cx) },
 				Children: []core.Node{
 					core.Scroll{
 						TestID:   "user-details-scroll",

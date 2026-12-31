@@ -235,6 +235,7 @@ func (a *App) detailsRichTopic(cx *core.Scope, topic func() matrix.RoomTopic) co
 
 func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 	nav := a.roomDetailsNav
+	nativeHeaders := a.nativeDetailsHeaders(cx)
 	// dialogCx outlives the body, which rebuilds whenever the shown details
 	// change, so work started from the body that must outlast it posts here.
 	dialogCx := cx
@@ -1165,7 +1166,7 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 		cx.Untrack(pruneInvalidRoutes)
 		cx.Effect(pruneInvalidRoutes)
 
-		renderPage := func(pageCx *core.Scope, route detailsPage) core.Node {
+		renderPage := func(pageCx *core.Scope, route detailsPage, nativeHeader bool) core.Node {
 			if route == detailsPageMain {
 				return core.Scroll{
 					TestID:   "room-details-scroll",
@@ -1179,6 +1180,9 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 			if !core.Untracked(pageCx, func() bool { return hasPage(route) }) {
 				return nil
 			}
+			if nativeHeader {
+				return detailsScroll(pages[route])
+			}
 			switch route {
 			case detailsPageProfile:
 				return a.roomProfileSubpage(pageCx, d.ID, d.IsSpace)
@@ -1188,8 +1192,13 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 				return a.detailsSubpage(pageCx, route, d.IsSpace, pages[route])
 			}
 		}
-		return nav.View(func(pageCx *core.Scope, route detailsPage) base.NavPage {
-			return a.detailsNavPage(pageCx, route, d.IsSpace, renderPage(pageCx, route))
+		return nav.viewWithHeaders(func(pageCx *core.Scope, route detailsPage) base.NavPage {
+			nativeHeader := nativeHeaders && route.supportsNativeHeader()
+			screen := a.detailsNavPage(pageCx, route, d.IsSpace, renderPage(pageCx, route, nativeHeader))
+			if nativeHeader {
+				a.useNativeDetailsHeader(&screen, closePopup)
+			}
+			return screen
 		})
 	}
 
@@ -1198,6 +1207,7 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 		OnOpenChange:     nav.OnOpenChange(closePopup),
 		OnClosed:         onClosed,
 		CanPop:           nav.CanPop,
+		NativeHeader:     func() bool { return nativeHeaders && getDetails() != nil && nav.Current().supportsNativeHeader() },
 		LabelFunc:        func() string { return locales.DetailsTitle(cx) },
 		Width:            uiPt(460),
 		Height:           uiPt(570),
