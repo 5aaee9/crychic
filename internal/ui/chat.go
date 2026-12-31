@@ -271,6 +271,11 @@ func (a *App) chatTimelineResizePolicy(cx *core.Scope) func() core.ListResizePol
 	})
 
 	return core.NewMemo(cx, func() core.ListResizePolicy {
+		// Selection replaces the composer. Keep the reader's offset and start
+		// measuring the composer gap again only after the toolbar closes.
+		if a.hasSelectedMessages() {
+			return core.ListResizePolicy{Anchor: core.ListResizeAuto}
+		}
 		policy := core.ListResizePolicy{Anchor: core.ListResizeKeepEnd, Within: &v.columnRef}
 		anchor := v.resizeAnchor.Get()
 		if anchor.target != "" {
