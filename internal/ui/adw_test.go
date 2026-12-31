@@ -80,6 +80,31 @@ func TestAdwColorsFollowInstalledTheme(t *testing.T) {
 	}
 }
 
+func TestThreadFilterToggleGroupFitsDefaultSidebar(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.selectedRoom = core.NewSignal(cx, id.RoomID("!room:example.org"))
+		return a.threadsPaneBody(cx)
+	}, nsgotest.Size(640, 480), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+
+	const mine = `role:radio >> text:"My Threads"`
+	natural := app.Find(mine).Frame.Size.Width
+	app.Resize(defaultRightSidebarW, 480)
+	label := app.Find(mine)
+	if width := label.Frame.Size.Width; width+1 < natural {
+		t.Fatalf("My Threads width = %v, want natural width %v", width, natural)
+	}
+	segment := label.Parent.Frame
+	if all := app.Find("role:radio All").Frame; segment.Size.Width <= all.Size.Width {
+		t.Fatalf("My Threads segment = %v, want wider than All %v", segment, all)
+	}
+	app.Press(mine)
+	app.Settle()
+	if got := app.Find(mine).Parent.Frame; got != segment {
+		t.Fatalf("My Threads segment moved on selection: %v -> %v", segment, got)
+	}
+}
+
 func TestAdwButtonsFaceFillsBounds(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {

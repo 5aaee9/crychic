@@ -533,20 +533,17 @@ func (a *App) adwToggleGroupNode(cx *core.Scope, label func() string, inline boo
 		Disabled:       &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault},
 		Transition:     motionTransitionBg(),
 	}
-	text := core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: theme.ColorTextMuted}
-	selected := core.Style{Color: theme.ColorText, FontWeight: core.FontWeightBold}
+	// Keep label metrics stable when the selection moves.
+	text := core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightSemibold, Color: theme.ColorTextMuted}
+	selected := core.Style{Color: theme.ColorText}
 	if inline {
 		track.FlexShrink = core.NoShrink
 		segment.Height, segment.Padding = core.Pt(uiPt(28)), edgesXY(uiPt(12), 0)
 		segment.FlexShrink, segment.MinWidth = core.NoShrink, core.Pt(uiPt(48))
-		// Keep content-sized segments the same width across selections.
-		text.FontSize, text.FontWeight = uiPt(13), core.FontWeightSemibold
-		selected.FontWeight = text.FontWeight
+		text.FontSize = uiPt(13)
 	} else {
-		// Equal shares may be narrower than a label (a phone, large text):
-		// the label ellipsizes inside its segment instead of spilling onto
-		// its neighbours.
-		segment.FlexGrow, segment.FlexShrink, segment.FlexBasis, segment.MinWidth = 1, core.Shrink(1), core.Pt(0), core.Pt(0)
+		// Start at each label's natural width and share only the spare space.
+		segment.FlexGrow, segment.FlexShrink, segment.MinWidth = 1, core.Shrink(1), core.Pt(0)
 		text.MinWidth, text.MaxWidth = core.Pt(0), core.Pct(100)
 	}
 	text.GroupStyle = &core.GroupStyle{Name: segment.Group, Checked: &selected}
