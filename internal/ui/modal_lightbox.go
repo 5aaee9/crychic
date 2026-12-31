@@ -342,7 +342,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 		captionCachedDoc                                                 textview.Document
 	)
 
+	fullscreenMedia := func() bool { return fullscreen.Get() || a.isMobileLayout() }
 	videoCtrl := &videoStageControl{
+		fullscreenMedia: fullscreenMedia,
 		loading:         core.NewSignal(cx, false),
 		controlsVisible: core.NewSignal[*core.Memo[bool]](cx, nil),
 	}
@@ -801,7 +803,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 						if hidden() {
 							style.Opacity = core.Alpha(0)
 						}
-						if fullscreen.Get() || a.isMobileLayout() {
+						if fullscreenMedia() {
 							return a.floatingNavigationStyle(cx, style)
 						}
 						return style

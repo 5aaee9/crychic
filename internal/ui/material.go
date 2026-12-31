@@ -25,6 +25,28 @@ func (a *App) useNavigationGlass(cx *core.Scope) bool {
 	return false
 }
 
+func (a *App) floatingToolbarStyle(cx *core.Scope, st core.Style) core.Style {
+	if !a.useNavigationGlass(cx) {
+		return st
+	}
+	st.GlassEffect = core.GlassRegular
+	st.Background = core.Transparent
+	// Keep the border's layout space when changing the material.
+	st.BorderColor = core.Transparent
+	st.Shadows = nil
+	return st
+}
+
+func (a *App) floatingNavigationStyle(cx *core.Scope, st core.Style) core.Style {
+	st = a.floatingToolbarStyle(cx, st)
+	if st.GlassEffect == core.GlassRegular {
+		st.GlassInteractive = true
+		st.Hover, st.Active = nil, nil
+		st.Color = a.roles().Text
+	}
+	return st
+}
+
 func (a *App) workspaceMaterial(cx *core.Scope) desktop.WindowMaterial {
 	var material desktop.WindowMaterial
 	switch cx.Env().OS() {

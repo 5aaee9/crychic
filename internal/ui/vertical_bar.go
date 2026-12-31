@@ -109,19 +109,6 @@ func (a *App) barBack(when func() bool, label func() string, back func()) core.N
 	}
 }
 
-func (a *App) floatingNavigationStyle(cx *core.Scope, st core.Style) core.Style {
-	if !a.useNavigationGlass(cx) {
-		return st
-	}
-	st.GlassEffect, st.GlassInteractive = core.GlassRegular, true
-	st.Background = core.Transparent
-	// Keep the border's layout space so switching material doesn't resize pills.
-	st.BorderColor = core.Transparent
-	st.Shadows, st.Hover, st.Active = nil, nil, nil
-	st.Color = a.roles().Text
-	return st
-}
-
 // barBackButton is the round button itself, laid out by its parent. It looks
 // and answers a press as the one in system apps does.
 func (a *App) barBackButton(cx *core.Scope, label func() string, back func()) core.Node {

@@ -479,11 +479,14 @@ func (a *App) callStageControlBar(cx *core.Scope) core.Node {
 	devTrigger := a.adwIconButtonFunc(cx, lucide.Settings2, devLabel, nil, nil)
 	return core.View{
 		TestID: "call-stage-controls",
-		Style: core.Style{
-			Direction:      core.Row,
-			AlignItems:     core.AlignCenter,
-			JustifyContent: core.JustifyCenter,
-			Gap:            uiPt(4),
+		StyleFunc: func() core.Style {
+			return a.floatingToolbarStyle(cx, core.Style{
+				Direction:      core.Row,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Gap:            uiPt(4),
+				CornerRadius:   uiPt(8),
+			})
 		},
 		Children: []core.Node{
 			a.callMicButton(cx),

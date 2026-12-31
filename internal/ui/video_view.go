@@ -148,6 +148,7 @@ type videoLoad struct {
 type videoStageControl struct {
 	loading          *core.Signal[bool]
 	controlsVisible  *core.Signal[*core.Memo[bool]]
+	fullscreenMedia  func() bool
 	toggleFullscreen func()
 	refresh          func()
 }
@@ -624,7 +625,7 @@ func (a *App) videoPlayerView(cx *core.Scope, session *videoSession, stageBox fu
 			hud.bufferingOverlay(),
 			hud.feedbackBadge(),
 			hud.bottomScrim(),
-			hud.controls(),
+			hud.controls(ctrl),
 		},
 	}
 	return core.View{
@@ -1368,23 +1369,8 @@ func (hud *videoHUD) bottomScrim() core.Node {
 	}
 }
 
-func (hud *videoHUD) controls() core.Node {
-	bar := videoOverlayStyle(uiPt(12))
-	bar.Width = core.Pct(100)
-	bar.MaxWidth = core.Pt(uiPt(680))
-	bar.Direction = core.Row
-	bar.AlignItems = core.AlignCenter
-	bar.Gap = uiPt(6)
-	bar.Padding = edgesXY(uiPt(10), uiPt(6))
-	timeStyle := core.Style{
-		FlexShrink:  core.NoShrink,
-		FontSize:    uiPt(12),
-		FontVariant: core.FontTabularNums,
-		Color:       theme.ColorText,
-		Margin:      core.Edges{Left: uiPt(2), Right: uiPt(2)},
-	}
-	durationStyle := timeStyle
-	durationStyle.Color = theme.ColorTextSecondary
+func (hud *videoHUD) controls(ctrl *videoStageControl) core.Node {
+	bar := hud.controlBar(ctrl)
 	return core.View{
 		TestID:    "video-controls-overlay",
 		InertFunc: func() bool { return !hud.shown() },
@@ -1410,42 +1396,68 @@ func (hud *videoHUD) controls() core.Node {
 			}
 		},
 		Children: []core.Node{
-			core.View{
-				OnPress: func(core.PressEvent) { hud.show() },
-				OnMouseEnter: func(core.MouseEvent) {
-					hud.hovered.Set(true)
-					hud.show()
+			retainedPresence(hud.shown, motionQuick, func(*core.Scope) core.Node { return bar }),
+		},
+	}
+}
+
+func (hud *videoHUD) controlBar(ctrl *videoStageControl) core.Node {
+	bar := videoOverlayStyle(uiPt(12))
+	bar.Width = core.Pct(100)
+	bar.MaxWidth = core.Pt(uiPt(680))
+	bar.Direction = core.Row
+	bar.AlignItems = core.AlignCenter
+	bar.Gap = uiPt(6)
+	bar.Padding = edgesXY(uiPt(10), uiPt(6))
+	timeStyle := core.Style{
+		FlexShrink:  core.NoShrink,
+		FontSize:    uiPt(12),
+		FontVariant: core.FontTabularNums,
+		Color:       theme.ColorText,
+		Margin:      core.Edges{Left: uiPt(2), Right: uiPt(2)},
+	}
+	durationStyle := timeStyle
+	durationStyle.Color = theme.ColorTextSecondary
+	return core.View{
+		TestID:  "video-controls-bar",
+		OnPress: func(core.PressEvent) { hud.show() },
+		OnMouseEnter: func(core.MouseEvent) {
+			hud.hovered.Set(true)
+			hud.show()
+		},
+		OnMouseLeave: func(core.MouseEvent) {
+			hud.hovered.Set(false)
+		},
+		StyleFunc: func() core.Style {
+			if ctrl != nil && ctrl.fullscreenMedia != nil && ctrl.fullscreenMedia() {
+				return hud.app.floatingToolbarStyle(hud.cx, bar)
+			}
+			return bar
+		},
+		Children: []core.Node{
+			hud.playToggle(),
+			core.Text{
+				TestID: "video-current-time",
+				ContentFunc: func() string {
+					st := hud.session.snapshot.Get()
+					pos := st.Position
+					if sc := hud.scrubber.drag.Get(); sc.active && st.Duration > 0 {
+						pos = time.Duration(float64(st.Duration) * sc.frac)
+					}
+					return formatMediaDuration(pos)
 				},
-				OnMouseLeave: func(core.MouseEvent) {
-					hud.hovered.Set(false)
-				},
-				Style: bar,
-				Children: []core.Node{
-					hud.playToggle(),
-					core.Text{
-						TestID: "video-current-time",
-						ContentFunc: func() string {
-							st := hud.session.snapshot.Get()
-							pos := st.Position
-							if sc := hud.scrubber.drag.Get(); sc.active && st.Duration > 0 {
-								pos = time.Duration(float64(st.Duration) * sc.frac)
-							}
-							return formatMediaDuration(pos)
-						},
-						Style: timeStyle,
-					},
-					hud.scrubber,
-					core.Text{
-						TestID: "video-duration",
-						ContentFunc: func() string {
-							return formatMediaDuration(hud.session.snapshot.Get().Duration)
-						},
-						Style: durationStyle,
-					},
-					hud.volumeControl(),
-					hud.optionsMenu(),
-				},
+				Style: timeStyle,
 			},
+			hud.scrubber,
+			core.Text{
+				TestID: "video-duration",
+				ContentFunc: func() string {
+					return formatMediaDuration(hud.session.snapshot.Get().Duration)
+				},
+				Style: durationStyle,
+			},
+			hud.volumeControl(),
+			hud.optionsMenu(),
 		},
 	}
 }
