@@ -16,7 +16,7 @@ require (
 	github.com/livekit/protocol v1.56.0
 	github.com/livekit/server-sdk-go/v2 v2.20.1
 	github.com/makiuchi-d/gozxing v0.1.1
-	github.com/nsgo-dev/nsgo v0.7.0
+	github.com/nsgo-dev/nsgo v0.8.0
 	github.com/nsgo-dev/nsgo-media v0.2.0
 	github.com/nsgo-dev/nsgo-rich v0.0.0-20261226231718-74c263ca9ec5
 	github.com/pion/interceptor v0.1.53
@@ -93,6 +93,7 @@ require (
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/sergi/go-diff v1.4.5 // indirect
+	github.com/tdewolff/parse/v2 v2.25.0 // indirect
 	github.com/tidwall/match v1.2.3 // indirect
 	github.com/tidwall/pretty v1.4.0 // indirect
 	github.com/twitchtv/twirp v8.1.3+incompatible // indirect
@@ -124,7 +125,7 @@ replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-202612301
 
 replace github.com/liustack/sqlite => github.com/crychic-dev/sqlite v0.0.0-20261228091558-ed7d682619b0
 
-replace maunium.net/go/mautrix => github.com/crychic-dev/mautrix-go v0.0.0-20261228092154-eeee06099f37
+replace maunium.net/go/mautrix => github.com/crychic-dev/mautrix-go v0.0.0-20261231043328-5736b6d91ab5
 
 tool (
 	github.com/nsgo-dev/nsgo/cmd/nsgo
@@ -143,4 +144,4 @@ replace go.opentelemetry.io/otel => ./internal/stub/otel
 
 replace gopkg.in/yaml.v3 => ./internal/stub/yaml
 
-replace github.com/nsgo-dev/nsgo-media => github.com/crychic-dev/nsgo-media v0.0.0-20261230145216-df14eef5fde5
+replace github.com/nsgo-dev/nsgo-media => github.com/crychic-dev/nsgo-media v0.0.0-20261231043328-1b172b27c31e
