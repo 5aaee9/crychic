@@ -33,35 +33,27 @@ func (a *App) addSpaceChild(ctx context.Context, svc *matrix.Service, spaceID, c
 	return svc.AddSpaceChild(ctx, spaceID, childID, admitMembers)
 }
 
-// addToSpaceMenuItem opens the dialog that adds a room to spaces. It is built
-// when the menu opens and shows only when the user may add the room to a space.
-func (a *App) addToSpaceMenuItem(room func() state.Room) core.Node {
-	return core.Func(func(cx *core.Scope) core.Node {
-		can := core.NewMemo(cx, func() bool {
-			a.observeService()
-			r := room()
-			if r.ID == "" || r.DMUserID != "" || r.IsServerNotice() {
+func (a *App) addToSpaceMenuItem(cx *core.Scope, room *state.Room) dropdownItem {
+	return dropdownItem{
+		icon:  lucide.FolderPlus,
+		label: func() string { return locales.RoomAddToSpace(cx) },
+		visible: func() bool {
+			if room.DMUserID != "" || room.IsServerNotice() {
 				return false
 			}
+			a.observeService()
 			var spaces []id.RoomID
 			withRoomListStore(a, func(st *state.Store) {
 				for sid, sr := range st.Rooms {
-					if sr != nil && sr.IsSpace && sid != r.ID {
+					if sr != nil && sr.IsSpace && sid != room.ID {
 						spaces = append(spaces, sid)
 					}
 				}
 			})
 			return slices.ContainsFunc(spaces, a.canEditSpaceChildren)
-		})
-		return core.Show{
-			When: can.Get,
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.RoomAddToSpace(cx) }, func() {
-					a.openSpaceLinkDialog(spaceLinkTarget{Room: core.Untracked(cx, room).ID})
-				})
-			},
-		}
-	})
+		},
+		onSelect: func() { a.openSpaceLinkDialog(spaceLinkTarget{Room: room.ID}) },
+	}
 }
 
 // spaceLinkTarget opens the dialog that adds rooms to spaces. With Space set

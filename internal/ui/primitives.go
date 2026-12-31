@@ -235,7 +235,19 @@ func formatSidebarTimestampAt(msgs locales.Messages, t, now time.Time) string {
 	return msgs.DateYearMonthDay(local)
 }
 
+func (a *App) adwBackButton(cx *core.Scope, tip func() string, onPress func()) core.View {
+	return a.adwIconButton(cx, core.Icon{Symbol: &core.Symbol{Name: "chevron.backward"}, SVGFunc: lucide.ArrowLeft}, tip, nil, onPress)
+}
+
+func (a *App) adwCopyButton(cx *core.Scope, tip func() string, onPress func()) core.View {
+	return a.adwIconButton(cx, core.Icon{Symbol: &core.Symbol{Name: "doc.on.doc"}, SVGFunc: lucide.Copy}, tip, nil, onPress)
+}
+
 func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func() string, active func() bool, onPress func()) core.View {
+	return a.adwIconButton(cx, core.Icon{SVGFunc: svg}, tip, active, onPress)
+}
+
+func (a *App) adwIconButton(cx *core.Scope, icon core.Icon, tip func() string, active func() bool, onPress func()) core.View {
 	// Menus and popovers own their trigger's press. Even an actionless Button would intercept it.
 	var view core.View
 	if onPress != nil {
@@ -267,7 +279,7 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 		Hover:          &core.Style{Background: theme.ColorHover},
 		Disabled:       &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault},
 	}
-	view.Children = []core.Node{core.Icon{SVGFunc: svg}}
+	view.Children = []core.Node{icon}
 	return view
 }
 

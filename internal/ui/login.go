@@ -505,7 +505,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 								When: func() bool { return canGoBack() && !a.verticalBar.holdsBack() },
 								Then: func(cx *core.Scope) core.Node {
 									return withTestID(
-										a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, goBack),
+										a.adwBackButton(cx, func() string { return locales.CommonBack(cx) }, goBack),
 										"login-back-button",
 									)
 								},

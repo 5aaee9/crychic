@@ -61,10 +61,11 @@ func (a *App) adwInputMenuItem(
 	}
 }
 
-// adwTextInputMenu wraps a plain-text core.Input (or a container holding one)
-// in Crychic's Libadwaita context menu on desktop platforms while leaving
-// mobile platforms with their native touch edit bar.
+// adwTextInputMenu leaves native edit actions to the platform input when available.
 func (a *App) adwTextInputMenu(cx *core.Scope, opts textInputMenuOptions, trigger core.Node) core.Node {
+	if isMobilePlatform(cx) || nativeDesktopMenu(cx) {
+		return core.View{Style: opts.Style, Children: []core.Node{trigger}}
+	}
 	ref := opts.Ref
 	hasAction := func(act core.EditAction) func() bool {
 		return func() bool {
@@ -84,7 +85,5 @@ func (a *App) adwTextInputMenu(cx *core.Scope, opts textInputMenuOptions, trigge
 		a.adwInputMenuItem(cx, lucide.TextCursorInput, func() string { return locales.InputMenuSelectAll(cx) }, inputMenuShortcut(cx, false, "A"), hasAction(core.EditSelectAll), func() { ref.SelectAll() }),
 	}
 
-	menu := a.adwContextMenu(opts.Style, nil, trigger, items...)
-	menu.Disabled = isMobilePlatform(cx)
-	return menu
+	return a.adwContextMenu(opts.Style, nil, trigger, items...)
 }

@@ -309,7 +309,7 @@ func (a *App) serverOverviewGroup(cx *core.Scope, v *serverInfoView) core.Node {
 	}
 	hostRow := a.adwMonoActionRowFunc(cx,
 		func() string { return locales.SettingsHomeserver(cx) }, homeserver,
-		a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SettingsCopyHomeserver(cx) }, nil, func() {
+		a.adwCopyButton(cx, func() string { return locales.SettingsCopyHomeserver(cx) }, func() {
 			cx.SetClipboard(homeserver())
 			a.showToast(locales.SettingsCopiedHomeserver(cx))
 		}), nil,
@@ -317,7 +317,7 @@ func (a *App) serverOverviewGroup(cx *core.Scope, v *serverInfoView) core.Node {
 	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupOverview(cx) }, nil,
 		a.adwMonoActionRowFunc(cx,
 			func() string { return locales.SettingsServerName(cx) }, serverName,
-			a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SettingsServerCopyName(cx) }, nil, func() {
+			a.adwCopyButton(cx, func() string { return locales.SettingsServerCopyName(cx) }, func() {
 				cx.SetClipboard(serverName())
 				a.showToast(locales.SettingsServerCopiedName(cx))
 			}), nil,

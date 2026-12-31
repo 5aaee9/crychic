@@ -416,12 +416,12 @@ func (s settingsSidebar) header(cx *core.Scope) core.Node {
 			core.Show{
 				When: func() bool { return !s.app.verticalBar.holdsBack() },
 				Then: func(cx *core.Scope) core.Node {
-					return s.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string {
+					return s.app.adwBackButton(cx, func() string {
 						if s.compactShowPage.Get() {
 							return ""
 						}
 						return locales.CommonBack(cx)
-					}, nil, s.closePopup)
+					}, s.closePopup)
 				},
 			},
 			paneTitle(cx, func() string { return locales.SidebarAccountSettings(cx) }),
@@ -715,7 +715,7 @@ func (s *settingsState) contentHeader(cx *core.Scope, compact bool) core.Node {
 					core.Show{
 						When: arrow,
 						Then: func(cx *core.Scope) core.Node {
-							return s.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() { s.back() })
+							return s.app.adwBackButton(cx, func() string { return locales.CommonBack(cx) }, func() { s.back() })
 						},
 					},
 					paneTitle(cx, func() string { return s.subpageTitle(cx, s.currentSubpage()) }),
@@ -762,18 +762,12 @@ func (s *settingsState) contentHeader(cx *core.Scope, compact bool) core.Node {
 			core.Show{
 				When: s.showLicenseDetail,
 				Then: func(cx *core.Scope) core.Node {
-					return s.app.adwIconButtonFunc(
-						cx,
-						lucide.Copy,
-						func() string { return locales.SettingsAboutCopyLicense(cx) },
-						nil,
-						func() {
-							if doc := s.selectedLicense.GetUntracked(); doc != nil && doc.text != "" {
-								cx.SetClipboard(doc.text)
-								s.app.showToast(locales.SettingsAboutCopiedLicense(cx))
-							}
-						},
-					)
+					return s.app.adwCopyButton(cx, func() string { return locales.SettingsAboutCopyLicense(cx) }, func() {
+						if doc := s.selectedLicense.GetUntracked(); doc != nil && doc.text != "" {
+							cx.SetClipboard(doc.text)
+							s.app.showToast(locales.SettingsAboutCopiedLicense(cx))
+						}
+					})
 				},
 			},
 		},

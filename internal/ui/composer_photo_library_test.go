@@ -96,6 +96,12 @@ func TestComposerAddMenuItems(t *testing.T) {
 			app.Press("id:composer-add")
 			app.Settle()
 			if tc.env.OS != core.OSLinux {
+				if tc.env.OS == core.OSIOS {
+					photo := menuItemAt(t, app.PopupMenu, "Photo & Video Library")
+					if photo.Symbol != "photo.on.rectangle" || photo.Icon.SVG == nil {
+						t.Fatal("photo command lost its system symbol or SVG fallback")
+					}
+				}
 				if got := menuLabels(app.PopupMenu); !slices.Equal(got, tc.want) {
 					t.Fatalf("native add menu = %q, want %q", got, tc.want)
 				}

@@ -5,7 +5,6 @@ package ui
 
 import (
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
@@ -33,7 +32,7 @@ func (a *App) deviceCodeStep(cx *core.Scope, code matrix.DeviceCode, onCancel fu
 								return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(22), FontWeight: core.FontWeightBold, Color: a.roles().Text}
 							},
 						},
-						a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.LoginCopyCode(cx) }, nil, func() {
+						a.adwCopyButton(cx, func() string { return locales.LoginCopyCode(cx) }, func() {
 							cx.SetClipboard(code.UserCode)
 							a.showToast(locales.LoginCopiedCode(cx))
 						}),

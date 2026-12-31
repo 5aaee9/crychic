@@ -561,7 +561,7 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 					Children: []core.Node{
 						primarySub,
 						a.shareQRButton(cx, func() *shareQR { return aliasShareQR(canonAlias, shareName, qrAvatar()) }),
-						a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyAddress(cx) }, nil, func() {
+						a.adwCopyButton(cx, func() string { return locales.DetailsCopyAddress(cx) }, func() {
 							copyValue(locales.RoomCopiedAddress(cx), canonStr)
 						}),
 					},
@@ -833,7 +833,7 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 			}
 			qrAlias := item.alias
 			actions = append(actions, a.shareQRButton(cx, func() *shareQR { return aliasShareQR(qrAlias, shareName, qrAvatar()) }))
-			actions = append(actions, a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyAddress(cx) }, nil, func() {
+			actions = append(actions, a.adwCopyButton(cx, func() string { return locales.DetailsCopyAddress(cx) }, func() {
 				copyValue(locales.RoomCopiedAddress(cx), alStr)
 			}))
 			if rs.removeAlias != nil {
@@ -891,7 +891,7 @@ func (a *App) detailsDialog(cx *core.Scope, onClosed func()) core.Node {
 					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
 					Children: []core.Node{
 						a.shareQRButton(cx, func() *shareQR { return a.roomShareQR(id.RoomID(idStr), shareName, qrAvatar()) }),
-						a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyID(cx) }, nil, func() {
+						a.adwCopyButton(cx, func() string { return locales.DetailsCopyID(cx) }, func() {
 							copyValue(locales.DetailsCopiedID(cx), idStr)
 						}),
 					},

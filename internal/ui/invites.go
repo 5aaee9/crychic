@@ -829,7 +829,7 @@ func (a *App) invitePane(cx *core.Scope, rid id.RoomID) core.Node {
 					core.Show{
 						When: func() bool { return a.isSinglePane() && !a.verticalBar.holdsBack() },
 						Then: func(cx *core.Scope) core.Node {
-							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.InviteBackToRooms(cx) }, nil, func() {
+							return a.adwBackButton(cx, func() string { return locales.InviteBackToRooms(cx) }, func() {
 								a.closeInvitePreview()
 							})
 						},

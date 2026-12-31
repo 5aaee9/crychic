@@ -11,7 +11,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
@@ -171,7 +170,7 @@ func (a *App) openLoginTokenDialog() {
 							core.Show{
 								When: func() bool { return !expired() },
 								Then: func(cx *core.Scope) core.Node {
-									return a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.LoginTokenCopy(cx) }, nil, func() {
+									return a.adwCopyButton(cx, func() string { return locales.LoginTokenCopy(cx) }, func() {
 										cx.SetClipboard(code())
 										a.showToast(locales.LoginTokenCopied(cx))
 									})

@@ -13,6 +13,35 @@ import (
 	"crychic/internal/config"
 )
 
+func TestNativeContextMenuKeyboardAndReplacement(t *testing.T) {
+	var builds, actions int
+	var open bool
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		button := core.View{TestID: "entry", OnPress: func(core.PressEvent) {}, Style: core.Style{Width: core.Pt(100), Height: core.Pt(30)}}
+		return nativeContextMenu(cx, button, func() []dropdownItem {
+			builds++
+			return []dropdownItem{{label: func() string { return "Action" }, onSelect: func() { actions++ }}}
+		}, func(v bool) { open = v })
+	}, desktopEnv(core.OSWindows))
+	app.Focus("id:entry")
+	if builds != 0 {
+		t.Fatal("context menu assembled while the row was idle")
+	}
+	app.Key("shift+f10")
+	b := app.Find("id:entry").WindowFrame()
+	if !open || len(app.PopupMenu) != 1 || app.PopupAt.Y < b.Origin.Y+b.Size.Height {
+		t.Fatalf("keyboard menu at %v, want below focused row %v", app.PopupAt, b)
+	}
+	app.RightClick("id:entry")
+	if !open || builds != 2 || actions != 0 {
+		t.Fatal("replacing a menu should keep its trigger active without choosing an item")
+	}
+	app.ChoosePopup("Action")
+	if open || actions != 1 {
+		t.Fatalf("open=%t, action count=%d", open, actions)
+	}
+}
+
 func TestNativeSettingsLanguageMenu(t *testing.T) {
 	env := core.Environment{OS: core.OSMacOS, Idiom: core.IdiomDesktop, Locale: "en-US"}
 	a, app := newMobileFullScreenTestApp(t, env, 1024, 740, nil)

@@ -379,6 +379,9 @@ func (a *App) sidebarList(cx *core.Scope) core.List {
 				return key.kind != 0 && key == row.Get().key()
 			}
 			content := a.sidebarCell(cx, kind, row.Get, menuOpen)
+			if kind == sidebarRoom {
+				content = a.sidebarRoomMenu(cx, content, row.Get, openMenu)
+			}
 			menu, ok := content.(base.ContextMenu)
 			if !ok {
 				return content
@@ -1141,7 +1144,7 @@ func (a *App) sidebarSectionStyle() core.Style {
 func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bool) core.Node {
 	isSelected := func() bool { return a.listSelectedRoom() == item().ID }
 
-	row := core.View{
+	return core.View{
 		OnPress: func(core.PressEvent) { a.openRoom(item().ID) },
 		StyleFunc: func() core.Style {
 			bg, hoverBG, activeBG := sidebarRowColors(isSelected(), menuOpen())
@@ -1427,68 +1430,6 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room, menuOpen func() bo
 			},
 		},
 	}
-
-	roomIDFn := func() id.RoomID { return item().ID }
-	return a.adwContextMenu(
-		core.Style{},
-		nil,
-		row,
-		a.adwRoomToggleMenuItem(cx, roomIDFn, roomUnreadToggle),
-		a.adwRoomToggleMenuItem(cx, roomIDFn, roomFavouriteToggle),
-		a.adwContextMenuSubmenuFunc(
-			cx,
-			"room-organize",
-			lucide.SlidersHorizontal,
-			func() string { return locales.RoomOrganizeMenu(cx) },
-			a.adwRoomToggleMenuItem(cx, roomIDFn, roomLowPriorityToggle),
-			a.adwContextMenuItemFunc(lucide.Tag, func() string { return locales.RoomTagsMenu(cx) }, func() {
-				if rid := item().ID; rid != "" {
-					a.openDetails(cx, rid)
-				}
-			}),
-			a.addToSpaceMenuItem(item),
-			a.spaceChildMenuItems(func() id.RoomID { return item().ID }, func() string { return item().Name }),
-		),
-		a.adwRoomNotifySubmenu(cx, roomIDFn),
-		a.adwContextMenuSeparator(),
-		a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.RoomDetails(cx) }, func() {
-			if rid := item().ID; rid != "" {
-				a.openDetails(cx, rid)
-			}
-		}),
-		core.Show{
-			When: func() bool { return item().DMUserID != "" },
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.User, func() string { return locales.UserDetails(cx) }, func() {
-					it := item()
-					if it.DMUserID != "" {
-						a.openUserDetails(cx, it.DMUserID, it.ID)
-					}
-				})
-			},
-		},
-		a.adwContextMenuSubmenuFunc(
-			cx,
-			"room-more",
-			lucide.Ellipsis,
-			func() string { return locales.RoomMoreMenu(cx) },
-			a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.RoomCopyID(cx) }, func() {
-				if rid := item().ID; rid != "" {
-					cx.SetClipboard(string(rid))
-					a.showToast(locales.RoomCopiedID(cx))
-				}
-			}),
-			a.adwContextMenuItemFunc(lucide.Flag, func() string { return locales.ReportRoom(cx) }, func() {
-				a.openReportRoom(item().ID, false)
-			}),
-		),
-		a.adwContextMenuSeparator(),
-		a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.RoomLeave(cx) }, func() {
-			if rid := item().ID; rid != "" {
-				a.openLeaveRoom(rid)
-			}
-		}),
-	)
 }
 
 func (a *App) userBar(cx *core.Scope) core.Node {

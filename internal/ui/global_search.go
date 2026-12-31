@@ -367,7 +367,7 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 					return core.Show{
 						When: func() bool { return !a.verticalBar.holdsBack() },
 						Then: func(cx *core.Scope) core.Node {
-							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, closeDialog)
+							return a.adwBackButton(cx, func() string { return locales.CommonBack(cx) }, closeDialog)
 						},
 					}
 				},
@@ -587,7 +587,7 @@ func (a *App) globalSearchDialog(cx *core.Scope, onClosed func()) core.Node {
 			core.Show{
 				When: func() bool { return open.Get() && search.plan().mode != paletteCommands },
 				Then: func(*core.Scope) core.Node {
-					return a.paletteFooterBar(cx, search.plan, activatePrefix, canTabCommit, search.msgOrder, func() {
+					return a.paletteFooterBar(cx, search.plan, activatePrefix, canTabCommit, search.msgOrder, commandRef, func() {
 						closeDialog()
 						a.openSettingsTab("general")
 					})
@@ -776,6 +776,7 @@ func (a *App) paletteFooterBar(
 	activate func(paletteMode),
 	canTabCommit func() bool,
 	msgOrder *core.Signal[matrix.SearchOrder],
+	commandRef *base.CommandRef,
 	openServerSettings func(),
 ) core.Node {
 	hintBtn := func(testID string, label func() string, target paletteMode) core.Node {
@@ -966,7 +967,11 @@ func (a *App) paletteFooterBar(
 										newest := func() string { return locales.GlobalSearchSortNewest(cx) }
 										relevant := func() string { return locales.GlobalSearchSortRelevant(cx) }
 										is := func(o matrix.SearchOrder) func() bool { return func() bool { return msgOrder.Get() == o } }
-										return a.paletteFooterSelect("global-search-sort",
+										setOrder := func(o matrix.SearchOrder) {
+											msgOrder.Set(o)
+											commandRef.Focus()
+										}
+										return a.paletteFooterSelect(cx, "global-search-sort",
 											func() string { return locales.GlobalSearchSort(cx) },
 											func() string {
 												if msgOrder.Get() == matrix.SearchRelevance {
@@ -974,8 +979,8 @@ func (a *App) paletteFooterBar(
 												}
 												return newest()
 											},
-											a.adwContextMenuRadioItemFunc(nil, newest, is(matrix.SearchNewest), func() { msgOrder.Set(matrix.SearchNewest) }),
-											a.adwContextMenuRadioItemFunc(nil, relevant, is(matrix.SearchRelevance), func() { msgOrder.Set(matrix.SearchRelevance) }),
+											radioChoice(newest, is(matrix.SearchNewest), func() { setOrder(matrix.SearchNewest) }),
+											radioChoice(relevant, is(matrix.SearchRelevance), func() { setOrder(matrix.SearchRelevance) }),
 										)
 									},
 								},
@@ -986,7 +991,11 @@ func (a *App) paletteFooterBar(
 										onServer := func() bool { return a.publicRoomSearchOnServer(roomID()) }
 										server := func() string { return locales.SettingsPublicRoomSearchServer(cx) }
 										local := func() string { return locales.SettingsPublicRoomSearchLocal(cx) }
-										return a.paletteFooterSelect("global-search-source",
+										setSource := func(server bool) {
+											a.setPublicRoomSearchOverride(roomID(), server)
+											commandRef.Focus()
+										}
+										return a.paletteFooterSelect(cx, "global-search-source",
 											func() string { return locales.GlobalSearchSource(cx) },
 											func() string {
 												if onServer() {
@@ -994,8 +1003,8 @@ func (a *App) paletteFooterBar(
 												}
 												return local()
 											},
-											a.adwContextMenuRadioItemFunc(nil, server, onServer, func() { a.setPublicRoomSearchOverride(roomID(), true) }),
-											a.adwContextMenuRadioItemFunc(nil, local, func() bool { return !onServer() }, func() { a.setPublicRoomSearchOverride(roomID(), false) }),
+											radioChoice(server, onServer, func() { setSource(true) }),
+											radioChoice(local, func() bool { return !onServer() }, func() { setSource(false) }),
 										)
 									},
 								},
@@ -1011,7 +1020,7 @@ func (a *App) paletteFooterBar(
 // paletteFooterSelect is a setting of the search in the footer: its label, and
 // a dropdown of choices that shows the current one. testID names the setting,
 // and testID-select its dropdown.
-func (a *App) paletteFooterSelect(testID string, label, current func() string, choices ...core.Node) core.Node {
+func (a *App) paletteFooterSelect(cx *core.Scope, testID string, label, current func() string, choices ...dropdownItem) core.Node {
 	trigger := core.View{
 		NoFocus: true,
 		Style: core.Style{
@@ -1055,7 +1064,10 @@ func (a *App) paletteFooterSelect(testID string, label, current func() string, c
 				MaxLines:    1,
 				Style:       core.Style{FontSize: uiPt(12.5), Color: theme.ColorTextMuted},
 			},
-			a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, testID+"-select", trigger, choices...),
+			a.dropdown(cx, dropdownMenu{
+				testID: testID + "-select", label: label, align: core.AlignEnd,
+				trigger: trigger, items: choices,
+			}),
 		},
 	}
 }

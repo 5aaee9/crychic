@@ -390,15 +390,15 @@ func (a *App) adwCompactButtonToggle(cx *core.Scope, label func() string, on fun
 }
 
 func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
-	return a.adwFloatingIconButton(cx, lucide.X, func() string { return locales.CommonClose(cx) }, onPress)
+	return a.adwFloatingIconButton(cx, "xmark", lucide.X, func() string { return locales.CommonClose(cx) }, onPress)
 }
 
 func (a *App) adwFloatingBackButton(cx *core.Scope, onPress func()) core.Node {
-	return a.adwFloatingIconButton(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, onPress)
+	return a.adwFloatingIconButton(cx, "chevron.backward", lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, onPress)
 }
 
 // Leave mouse buttons to the dialog or root so MouseBack follows normal navigation.
-func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label func() string, onPress func()) base.Button {
+func (a *App) adwFloatingIconButton(cx *core.Scope, symbol string, icon func() *core.SVG, label func() string, onPress func()) base.Button {
 	return base.Button{
 		LabelFunc: label,
 		Tooltip:   a.tooltipFunc(label),
@@ -430,7 +430,7 @@ func (a *App) adwFloatingIconButton(cx *core.Scope, icon func() *core.SVG, label
 				Transition:     motionTransitionBg(),
 			}
 		},
-		Children: []core.Node{core.Icon{SVGFunc: icon, Style: core.Style{FontSize: uiPt(15)}}},
+		Children: []core.Node{core.Icon{Symbol: &core.Symbol{Name: symbol}, SVGFunc: icon, Style: core.Style{FontSize: uiPt(15)}}},
 	}
 }
 

@@ -104,7 +104,7 @@ func (a *App) deviceDetailsGroups(cx *core.Scope, dev matrix.OwnDeviceInfo) []co
 		a.adwMonoActionRowFunc(cx,
 			func() string { return locales.DeviceSessionID(cx) },
 			func() string { return deviceID },
-			a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DeviceCopySessionID(cx) }, nil, func() {
+			a.adwCopyButton(cx, func() string { return locales.DeviceCopySessionID(cx) }, func() {
 				cx.SetClipboard(deviceID)
 				a.showToast(locales.DeviceCopiedSessionID(cx))
 			}),

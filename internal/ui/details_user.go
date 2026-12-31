@@ -1096,7 +1096,7 @@ func (a *App) userMasterKeyRow(cx *core.Scope, key func() string) core.Node {
 				},
 				StyleFunc: func() core.Style { return core.Style{FontFamily: a.effectiveMonoFontFamily()} },
 			},
-			a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyMasterKey(cx) }, nil, func() {
+			a.adwCopyButton(cx, func() string { return locales.DetailsCopyMasterKey(cx) }, func() {
 				cx.SetClipboard(key())
 				a.showToast(locales.DetailsCopiedMasterKey(cx))
 			}),

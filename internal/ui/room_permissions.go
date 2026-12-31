@@ -332,14 +332,19 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 				Style:       core.Style{FontSize: uiPt(13), Color: theme.ColorTextMuted, FlexShrink: core.NoShrink},
 			}
 		}
-		presetItems := make([]core.Node, 0, 4)
-		if allowMutePresets {
-			presetItems = append(presetItems, a.adwContextMenuItemFunc(lucide.MessageSquareOff, func() string { return locales.RoleMuted(cx) }, func() {
-				sig.Set(strconv.Itoa(effectiveSendThreshold() - 1))
-				bumpDraft()
-			}))
+		setLevel := func(v string) {
+			sig.Set(v)
+			bumpDraft()
 		}
-		for _, pr := range []struct {
+		presetItems := make([]dropdownItem, 0, 4)
+		if allowMutePresets {
+			presetItems = append(presetItems, dropdownItem{
+				icon:     lucide.MessageSquareOff,
+				label:    func() string { return locales.RoleMuted(cx) },
+				onSelect: func() { setLevel(strconv.Itoa(effectiveSendThreshold() - 1)) },
+			})
+		}
+		for _, p := range []struct {
 			label func(*core.Scope) string
 			level int
 		}{
@@ -347,16 +352,18 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 			{locales.DetailsRoleModerator, 50},
 			{locales.DetailsRoleAdmin, 100},
 		} {
-			p := pr
 			if !snap.OwnIsCreator && p.level > snap.OwnPowerLevel {
 				continue
 			}
-			presetItems = append(presetItems, a.adwContextMenuItemFunc(nil, func() string {
-				return p.label(cx) + " (" + strconv.Itoa(p.level) + ")"
-			}, func() {
-				sig.Set(strconv.Itoa(p.level))
-				bumpDraft()
-			}))
+			value := strconv.Itoa(p.level)
+			presetItems = append(presetItems, radioChoice(
+				func() string { return p.label(cx) + " (" + value + ")" },
+				func() bool {
+					level, err := strconv.Atoi(strings.TrimSpace(sig.Get()))
+					return err == nil && level == p.level
+				},
+				func() { setLevel(value) },
+			))
 		}
 
 		// Unified neutral container: compact numeric input + preset dropdown chevron.
@@ -376,13 +383,10 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					return a.adwTextInputMenu(cx, textInputMenuOptions{
 						Ref: inputRef,
 					}, core.Input{
-						Ref:    inputRef,
-						TestID: testID,
-						Value:  sig.Get,
-						OnChange: func(v string) {
-							sig.Set(v)
-							bumpDraft()
-						},
+						Ref:      inputRef,
+						TestID:   testID,
+						Value:    sig.Get,
+						OnChange: setLevel,
 						OnSubmit: func(string) { saveDraft() },
 						Style: core.Style{
 							Width:    core.Pt(uiPt(46)),
@@ -392,12 +396,12 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 						},
 					})
 				}(),
-				a.adwDropdownMenu(
-					core.Style{FlexShrink: core.NoShrink},
-					core.AlignEnd,
-					func() string { return locales.PermPresets(cx) },
-					"",
-					core.View{
+				a.dropdown(cx, dropdownMenu{
+					testID: "presets-" + testID,
+					style:  core.Style{FlexShrink: core.NoShrink},
+					align:  core.AlignEnd,
+					label:  func() string { return locales.PermPresets(cx) },
+					trigger: core.View{
 						Style: core.Style{
 							Width:          core.Pt(uiPt(24)),
 							Height:         core.Pt(uiPt(26)),
@@ -414,8 +418,8 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							},
 						},
 					},
-					presetItems...,
-				),
+					items: presetItems,
+				}),
 			},
 		}
 
@@ -729,27 +733,28 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 				rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.PermNoEventOverrides(cx) }, nil, nil, nil))
 			}
 			if snap.CanEdit {
-				var commonItems []core.Node
+				var commonItems []dropdownItem
 				for _, evType := range commonPowerLevelEventTypes {
 					if _, exists := eventSigs[evType]; exists {
 						continue
 					}
-					et := evType
-					commonItems = append(commonItems, a.adwContextMenuItemFunc(nil, func() string {
-						t, _ := formatEventOverrideLabel(locales.For(cx), et)
-						return t
-					}, func() { addEventType(et) }))
+					commonItems = append(commonItems, dropdownItem{
+						label: func() string {
+							title, _ := formatEventOverrideLabel(locales.For(cx), evType)
+							return title
+						},
+						onSelect: func() { addEventType(evType) },
+					})
 				}
 				var suffixChildren []core.Node
 				if len(commonItems) > 0 {
-					suffixChildren = append(suffixChildren, a.adwDropdownMenu(
-						core.Style{FlexShrink: core.NoShrink},
-						core.AlignEnd,
-						func() string { return locales.PermPickCommonEvent(cx) },
-						"perm-common-events",
-						a.adwIconButtonFunc(cx, lucide.ListPlus, func() string { return locales.PermPickCommonEvent(cx) }, nil, nil),
-						commonItems...,
-					))
+					label := func() string { return locales.PermPickCommonEvent(cx) }
+					suffixChildren = append(suffixChildren, a.dropdown(cx, dropdownMenu{
+						testID: "perm-common-events", label: label, align: core.AlignEnd,
+						style:   core.Style{FlexShrink: core.NoShrink},
+						trigger: a.adwIconButtonFunc(cx, lucide.ListPlus, label, nil, nil),
+						items:   commonItems,
+					}))
 				}
 				suffixChildren = append(suffixChildren, withTestID(
 					a.adwCompactButton(cx, func() string { return locales.PermAdd(cx) }, adwButtonRegular, func() {

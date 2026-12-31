@@ -4,12 +4,17 @@
 package ui
 
 import (
+	"slices"
 	"strconv"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/audio"
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/camera"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/microphone"
+	"github.com/rs/zerolog/log"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
@@ -177,4 +182,189 @@ func optionName(opts []deviceOption, id string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+func deviceChoices(cx *core.Scope, devices []deviceOption, selected func() string, choose func(string)) []dropdownItem {
+	items := []dropdownItem{radioChoice(func() string { return locales.CallSystemDefault(cx) },
+		func() bool { return selected() == "" }, func() { choose("") })}
+	for _, d := range devices {
+		items = append(items, radioChoice(func() string { return d.Name },
+			func() bool { return selected() == d.ID }, func() { choose(d.ID) }))
+	}
+	return items
+}
+
+func (a *App) callInputMenu(cx *core.Scope, inputs []microphone.Device) dropdownItem {
+	if isMobilePlatform(cx) {
+		group := dropdownItem{key: "route", label: func() string { return locales.CallAudio(cx) }}
+		for _, o := range routeOptions(cx, audio.OutputDevices(cx)) {
+			group.submenu = append(group.submenu, radioChoice(func() string { return o.Name },
+				func() bool { return a.activeCall.Get().OutputRoute == o.Route }, func() {
+					go func() {
+						if err := a.calls.SetOutputRoute(o.Route); err != nil {
+							log.Warn().Err(err).Stringer("route", o.Route).Msg("Failed to switch the call's audio route")
+						}
+					}()
+				}))
+		}
+		return group
+	}
+	return dropdownItem{key: "microphone", label: func() string { return locales.CallMicrophone(cx) },
+		submenu: deviceChoices(cx, inputOptions(cx, inputs), func() string { return a.callPrefs.Get().InputDevice },
+			func(id string) { a.applyCallDevices(cx, func(p *config.CallPrefs) { p.InputDevice = id }) })}
+}
+
+func (a *App) callDeviceItems(cx *core.Scope, inputs []microphone.Device, cameras []camera.Device, video bool) []dropdownItem {
+	items := []dropdownItem{a.callInputMenu(cx, inputs)}
+	if !isMobilePlatform(cx) {
+		items = append(items, dropdownItem{key: "speaker", label: func() string { return locales.CallSpeaker(cx) },
+			submenu: deviceChoices(cx, outputOptions(cx, audio.OutputDevices(cx)), func() string { return a.callPrefs.Get().OutputDevice },
+				func(id string) { a.applyCallDevices(cx, func(p *config.CallPrefs) { p.OutputDevice = id }) })})
+	}
+	if video {
+		items = append(items, dropdownItem{key: "camera", label: func() string { return locales.SettingsCamera(cx) },
+			submenu: deviceChoices(cx, cameraOptions(cx, cameras), func() string { return a.callPrefs.Get().CameraDevice },
+				func(id string) { a.applyCallCamera(cx, func(p *config.CallPrefs) { p.CameraDevice = id }) })})
+	}
+	return a.withCallSettings(cx, items)
+}
+
+func (a *App) withCallSettings(cx *core.Scope, items []dropdownItem) []dropdownItem {
+	return append(items, dropdownItem{separator: true}, dropdownItem{icon: lucide.Settings,
+		label: func() string { return locales.CallSettings(cx) }, onSelect: func() { a.openSettingsTab("voice") }})
+}
+
+// Adw shows device groups inline under headings, native menus as submenus.
+func (a *App) adwCallDeviceRows(cx *core.Scope, items []dropdownItem) core.Node {
+	var rows core.Group
+	for _, item := range items {
+		if item.submenu == nil {
+			rows = append(rows, a.adwMenuRows(cx, []dropdownItem{item})...)
+			continue
+		}
+		if len(rows) > 0 {
+			rows = append(rows, a.adwContextMenuSeparator())
+		}
+		rows = append(rows, a.adwContextMenuHeading(item.label))
+		rows = append(rows, a.adwMenuRows(cx, item.submenu)...)
+	}
+	return rows
+}
+
+func (a *App) callMicMenu(cx *core.Scope, mic core.Node) core.Node {
+	if nativeDesktopMenu(cx) {
+		return nativeContextMenu(cx, mic, func() []dropdownItem {
+			return a.withCallSettings(cx, a.callInputMenu(cx, microphone.Devices()).submenu)
+		}, nil)
+	}
+	inputs := core.NewSignalFunc(cx, []microphone.Device(nil), slices.Equal[[]microphone.Device])
+	return a.adwContextMenu(core.Style{}, func(open bool, _ base.Reason) {
+		if open && !isMobilePlatform(cx) {
+			inputs.Set(microphone.Devices())
+		}
+	}, mic, core.Dynamic(func(cx *core.Scope) core.Node {
+		return a.adwCallDeviceRows(cx, a.withCallSettings(cx, []dropdownItem{a.callInputMenu(cx, inputs.Get())}))
+	}))
+}
+
+func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID string, onOpenChange func(bool)) core.Node {
+	if nativeDesktopMenu(cx) {
+		return a.nativeCallDevicesButton(cx, testID, onOpenChange, camera.Devices)
+	}
+	label := func() string { return locales.CallDevices(cx) }
+	trigger := a.adwIconButtonFunc(cx, lucide.Settings2, label, nil, nil)
+	inputs := core.NewSignalFunc(cx, []microphone.Device(nil), slices.Equal[[]microphone.Device])
+	cameras := core.NewSignalFunc(cx, []camera.Device(nil), slices.Equal[[]camera.Device])
+	video := core.NewMemo(cx, func() bool { return a.activeCall.Get().Capabilities.Video })
+	menu := a.adwDropdownMenu(core.Style{}, align, label, testID, trigger, core.Dynamic(func(cx *core.Scope) core.Node {
+		return a.adwCallDeviceRows(cx, a.callDeviceItems(cx, inputs.Get(), cameras.Get(), video.Get()))
+	}))
+	var refresh int
+	menu.OnOpenChange = func(open bool, _ base.Reason) {
+		refresh++
+		if open && !isMobilePlatform(cx) {
+			inputs.Set(microphone.Devices())
+		}
+		if open && video.Get() {
+			request := refresh
+			camera.Devices(cx, func(devices []camera.Device, err error) {
+				if request == refresh && err == nil {
+					cameras.Set(devices)
+				}
+			})
+		}
+		if onOpenChange != nil {
+			onOpenChange(open)
+		}
+	}
+	return menu
+}
+
+// A native popup takes one snapshot. Give device discovery a bounded head start
+// so a slow camera driver cannot block microphone, speaker or settings access.
+const callCameraMenuWait = 500 * time.Millisecond
+
+func (a *App) nativeCallDevicesButton(cx *core.Scope, testID string, onOpenChange func(bool), listCameras func(*core.Scope, func([]camera.Device, error))) core.Node {
+	ref := &core.Ref{}
+	pending := core.NewSignal(cx, false)
+	var stop func() bool
+	var generation int
+	setOpen := func(open bool) {
+		if onOpenChange != nil && !cx.Disposed() {
+			onOpenChange(open)
+		}
+	}
+	cancel := func() {
+		if stop != nil && stop() {
+			pending.Set(false)
+			setOpen(false)
+		}
+	}
+	press := func() {
+		cancel()
+		generation++
+		request := generation
+		room, invite := a.selectedRoom.Get(), a.selectedInvite.Get()
+		call := a.activeCall.Get()
+		show := func(devices []camera.Device) {
+			pending.Set(false)
+			box, ok := ref.Bounds()
+			st := a.activeCall.Get()
+			sameCall := st.Active() && st.RoomID == call.RoomID && st.AccountKey == call.AccountKey
+			if !ok || !sameCall || room != a.selectedRoom.Get() || invite != a.selectedInvite.Get() {
+				setOpen(false)
+				return
+			}
+			items := a.callDeviceItems(cx, microphone.Devices(), devices, st.Capabilities.Video)
+			cx.PopupMenuBelow(nativeMenuItems(items), box, func() {
+				if request == generation {
+					setOpen(false)
+				}
+			})
+		}
+		setOpen(true)
+		if !call.Capabilities.Video {
+			show(nil)
+			return
+		}
+		pending.Set(true)
+		timeout := cx.AfterFunc(callCameraMenuWait, func() { show(nil) })
+		stop = timeout
+		listCameras(cx, func(devices []camera.Device, err error) {
+			// Only the still-pending request can stop its timer.
+			if !timeout() {
+				return
+			}
+			if err != nil {
+				devices = nil
+			}
+			show(devices)
+		})
+	}
+	button := a.adwIconButtonFunc(cx, lucide.Settings2, func() string { return locales.CallDevices(cx) }, nil, press)
+	button.TestID, button.Ref, button.OnFocusOut = testID, ref, cancel
+	button.Busy = pending.Get
+	return core.Group{button, core.Show{When: pending.Get, Then: func(*core.Scope) core.Node {
+		return core.Overlay{Anchor: ref, OnCancel: cancel, OnPressOutside: func(core.Point) { cancel() }}
+	}}}
 }

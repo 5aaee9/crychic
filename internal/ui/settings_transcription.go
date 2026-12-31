@@ -482,7 +482,7 @@ func (s *settingsState) transcriptionModelSourceGroup(cx *core.Scope) core.Node 
 									func() string { return locales.SettingsModelServer(detailCx) },
 									func() string { return modelHost },
 									withTestID(
-										a.adwIconButtonFunc(detailCx, lucide.Copy, func() string { return locales.SettingsModelCopyServer(detailCx) }, nil, func() {
+										a.adwCopyButton(detailCx, func() string { return locales.SettingsModelCopyServer(detailCx) }, func() {
 											detailCx.SetClipboard(modelHost)
 											a.showToast(locales.SettingsModelCopiedServer(detailCx))
 										}),

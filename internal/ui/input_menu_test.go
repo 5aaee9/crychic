@@ -77,64 +77,78 @@ func TestComposerInputContextMenu(t *testing.T) {
 	}
 }
 
-func TestPlainTextInputContextMenuOmitsFormatting(t *testing.T) {
+func startPlainInputMenu(t *testing.T, env core.Environment, testID string) *nsgotest.App {
+	t.Helper()
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
-
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		val := core.NewSignal(cx, "hello")
 		ref := new(core.Ref)
-		return core.View{
-			Style: core.Style{Width: core.Pt(300), Padding: core.All(12)},
-			Children: []core.Node{
-				a.adwTextInputMenu(cx, textInputMenuOptions{
-					Ref: ref,
-				}, core.Input{
-					Ref:      ref,
-					TestID:   "plain-input",
-					Value:    val.Get,
-					OnChange: val.Set,
-					Style:    core.Style{Height: core.Pt(32)},
-				}),
-			},
-		}
-	}, nsgotest.Size(400, 300))
+		return core.View{Children: []core.Node{
+			a.adwTextInputMenu(cx, textInputMenuOptions{
+				Ref: ref, Style: core.Style{Width: core.Pt(240)},
+			}, core.Input{
+				Ref:      ref,
+				TestID:   testID,
+				Value:    val.Get,
+				OnChange: val.Set,
+				Style:    core.Style{Height: core.Pt(32)},
+			}),
+		}}
+	}, nsgotest.Size(400, 300), nsgotest.Environment(env))
 	app.Settle()
+	return app
+}
 
-	app.RightClick("id:plain-input")
-	app.Settle()
-
-	if !app.Exists("label:Paste") || !app.Exists("label:Select All") {
-		t.Fatal("expected standard edit actions in plain text input menu")
+func TestPlainTextInputContextMenuOmitsFormatting(t *testing.T) {
+	for _, env := range []core.Environment{{OS: core.OSLinux}, {OS: core.OSMacOS, Simulated: true}, {OS: core.OSWindows, Simulated: true}} {
+		t.Run(string(env.OS), func(t *testing.T) {
+			app := startPlainInputMenu(t, env, "plain-input")
+			app.RightClick("id:plain-input")
+			app.Settle()
+			if !app.Exists("label:Paste") || !app.Exists("label:Select All") {
+				t.Fatal("expected standard edit actions in plain text input menu")
+			}
+			if app.Exists("label:Formatting") {
+				t.Fatal("plain text input menu should not include Formatting submenu")
+			}
+		})
 	}
-	if app.Exists("label:Formatting") {
-		t.Fatal("plain text input menu should not include Formatting submenu")
+}
+
+func checkNativeInputMenu(t *testing.T, env core.Environment, testID string) {
+	t.Helper()
+	if nsgotest.Target() != "" {
+		t.Skip("checks headless platform input handlers")
+	}
+	app := startPlainInputMenu(t, env, testID)
+	input := app.Find("id:" + testID)
+	if got := input.Bounds().Size.Width; got != 240 {
+		t.Fatalf("input width = %v, want 240", got)
+	}
+	for v := input; v != nil; v = v.Parent {
+		if v.Events.Has(nsgotest.EventContextMenu) {
+			t.Fatal("custom menu intercepts native input editing")
+		}
+	}
+	app.Focus("id:" + testID)
+	app.Key("Backspace")
+	if got := app.Find("id:" + testID).Text; got != "hell" {
+		t.Fatalf("after backspace = %q, want hell", got)
 	}
 }
 
 func TestMobileInputContextMenuStaysNative(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
+	for _, os := range []core.OS{core.OSAndroid, core.OSIOS} {
+		t.Run(string(os), func(t *testing.T) {
+			checkNativeInputMenu(t, core.Environment{OS: os, Idiom: core.IdiomPhone}, "mobile-input")
+		})
+	}
+}
 
-	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		val := core.NewSignal(cx, "hello")
-		ref := new(core.Ref)
-		return core.View{
-			Style: core.Style{Width: core.Pt(300), Padding: core.All(12)},
-			Children: []core.Node{
-				a.adwTextInputMenu(cx, textInputMenuOptions{
-					Ref: ref,
-				}, core.Input{
-					Ref:      ref,
-					TestID:   "mobile-input",
-					Value:    val.Get,
-					OnChange: val.Set,
-					Style:    core.Style{Height: core.Pt(32)},
-				}),
-			},
-		}
-	}, nsgotest.Size(390, 600), nsgotest.Environment(core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone}))
-	app.Settle()
-
-	if app.Find("id:mobile-input").Events.Has(nsgotest.EventContextMenu) {
-		t.Fatal("expected mobile input to leave context menu to native touch edit bar")
+func TestDesktopInputContextMenuStaysNative(t *testing.T) {
+	for _, os := range []core.OS{core.OSMacOS, core.OSWindows} {
+		t.Run(string(os), func(t *testing.T) {
+			checkNativeInputMenu(t, core.Environment{OS: os, Idiom: core.IdiomDesktop}, "plain-input")
+		})
 	}
 }

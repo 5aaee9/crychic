@@ -64,7 +64,7 @@ func (a *App) matrixTrustKeyRow(cx *core.Scope, title func(*core.Scope) string, 
 		Children: []core.Node{core.Show{
 			When: func() bool { return key() != "" },
 			Then: func(cx *core.Scope) core.Node {
-				return a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SettingsSecurityCopyFingerprint(cx, title(cx)) }, nil, func() {
+				return a.adwCopyButton(cx, func() string { return locales.SettingsSecurityCopyFingerprint(cx, title(cx)) }, func() {
 					cx.SetClipboard(key().Fingerprint())
 					a.showToast(locales.SettingsSecurityCopiedFingerprint(cx))
 				})

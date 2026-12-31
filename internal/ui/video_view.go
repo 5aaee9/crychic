@@ -1224,53 +1224,49 @@ func (hud *videoHUD) volumeControl() core.Node {
 	}
 }
 
-func (hud *videoHUD) trackOptions() core.Node {
-	tracks := core.NewMemo(hud.cx, func() *videoTracks { return hud.settings().tracks })
-	return core.Dynamic(func(cx *core.Scope) core.Node {
-		available := tracks.Get()
-		if available == nil {
-			return nil
+func (hud *videoHUD) trackOptions(tracks *videoTracks) []dropdownItem {
+	if tracks == nil {
+		return nil
+	}
+	cx := hud.cx
+	var groups []dropdownItem
+	addGroup := func(list []player.Track, heading, off func() string, selected func() int, choose func(int) error) {
+		group := dropdownItem{label: heading}
+		addItem := func(trackID int, label func() string) {
+			group.submenu = append(group.submenu, radioChoice(label, func() bool {
+				if trackID < 0 {
+					return selected() < 0
+				}
+				return selected() == trackID
+			}, func() {
+				_ = choose(trackID)
+				hud.show()
+			}))
 		}
-		var items core.Group
-		addGroup := func(list []player.Track, heading, off func() string, selected func() int, choose func(int) error) {
-			items = append(items, hud.app.adwContextMenuSeparator(), hud.app.adwContextMenuHeading(heading))
-			addItem := func(trackID int, label func() string) {
-				items = append(items, hud.app.adwContextMenuRadioItemFunc(nil, label, func() bool {
-					if trackID < 0 {
-						return selected() < 0
-					}
-					return selected() == trackID
-				}, func() {
-					_ = choose(trackID)
-					hud.show()
-				}))
-			}
-			if off != nil {
-				addItem(-1, off)
-			}
-			for index, track := range list {
-				addItem(track.ID, func() string { return formatMediaTrackLabel(cx, track, index) })
-			}
+		if off != nil {
+			addItem(-1, off)
 		}
-		if len(available.audio) > 1 {
-			addGroup(available.audio, func() string { return locales.ModalVideoAudioTrack(cx) }, nil,
-				func() int { return hud.settings().audioTrack }, hud.session.player.SelectAudio)
+		for index, track := range list {
+			addItem(track.ID, func() string { return formatMediaTrackLabel(cx, track, index) })
 		}
-		if len(available.subtitles) > 0 {
-			addGroup(available.subtitles, func() string { return locales.ModalVideoSubtitles(cx) },
-				func() string { return locales.ModalVideoSubtitlesOff(cx) },
-				func() int { return hud.settings().subtitleTrack }, hud.session.player.SelectSubtitle)
-		}
-		return items
-	})
+		groups = append(groups, group)
+	}
+	if len(tracks.audio) > 1 {
+		addGroup(tracks.audio, func() string { return locales.ModalVideoAudioTrack(cx) }, nil,
+			func() int { return hud.settings().audioTrack }, hud.session.player.SelectAudio)
+	}
+	if len(tracks.subtitles) > 0 {
+		addGroup(tracks.subtitles, func() string { return locales.ModalVideoSubtitles(cx) },
+			func() string { return locales.ModalVideoSubtitlesOff(cx) },
+			func() int { return hud.settings().subtitleTrack }, hud.session.player.SelectSubtitle)
+	}
+	return groups
 }
 
-func (hud *videoHUD) optionsMenu() core.Node {
-	a, cx := hud.app, hud.cx
-	items := []core.Node{a.adwContextMenuHeading(func() string { return locales.MediaPlaybackSpeed(cx) })}
+func (hud *videoHUD) playbackOptions() []dropdownItem {
+	var items []dropdownItem
 	for _, rate := range videoPlaybackRates {
-		items = append(items, a.adwContextMenuRadioItemFunc(
-			nil,
+		items = append(items, radioChoice(
 			func() string { return formatPlaybackRate(rate) },
 			func() bool { return math.Abs(hud.settings().rate-rate) < 0.01 },
 			func() {
@@ -1279,21 +1275,20 @@ func (hud *videoHUD) optionsMenu() core.Node {
 			},
 		))
 	}
-	items = append(items,
-		a.adwContextMenuSeparator(),
-		a.adwContextMenuCheckItemFunc(
-			func() string { return locales.ModalVideoLoop(cx) },
-			func() bool { return hud.settings().loop },
-			func() {
-				hud.session.player.SetLoop(!hud.settings().loop)
-				hud.show()
-			},
-		),
-		hud.trackOptions(),
-	)
-	label := func() string { return locales.ModalVideoOptions(cx) }
+	return append(items, dropdownItem{separator: true}, dropdownItem{
+		checkbox: true,
+		label:    func() string { return locales.ModalVideoLoop(hud.cx) },
+		checked:  func() bool { return hud.settings().loop },
+		onSelect: func() {
+			hud.session.player.SetLoop(!hud.settings().loop)
+			hud.show()
+		},
+	})
+}
+
+func (hud *videoHUD) optionsTrigger() core.Node {
 	showRate := func() bool { return math.Abs(hud.settings().rate-1) >= 0.01 }
-	menu := a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "video-options-toggle", core.View{
+	return core.View{
 		StyleFunc: func() core.Style {
 			st := videoHUDButtonStyle(false, hud.menuOpen.Get())
 			if showRate() {
@@ -1327,18 +1322,71 @@ func (hud *videoHUD) optionsMenu() core.Node {
 				Style: core.Style{FontSize: uiPt(16), Color: theme.ColorText},
 			},
 		},
-	}, items...)
-	menu.Placement = core.PlaceTop
-	menu.Offset = uiPt(8)
-	menu.Open = hud.menuOpen.Get
-	menu.Tooltip = a.tooltipFunc(label)
-	menu.OnOpenChange = func(open bool, _ base.Reason) {
+	}
+}
+
+func (hud *videoHUD) optionsMenu() core.Node {
+	const testID = "video-options-toggle"
+	a, cx := hud.app, hud.cx
+	label := func() string { return locales.ModalVideoOptions(cx) }
+	offset := uiPt(8)
+	setOpen := func(open bool) {
 		hud.menuOpen.Set(open)
 		if open {
 			hud.show()
 		}
 	}
-	return menu
+	return core.Show{
+		// iOS does not report menu dismissal, so it cannot release the HUD.
+		When: func() bool { return useNativeMenu(cx) && cx.Env().OS() != core.OSIOS },
+		Then: func(cx *core.Scope) core.Node {
+			ref := &core.Ref{}
+			return base.Button{
+				Ref: ref, TestID: testID, LabelFunc: label, Tooltip: a.tooltipFunc(label),
+				Style: core.Style{Cursor: core.CursorPointer}, Expanded: hud.menuOpen.Get,
+				Children: []core.Node{hud.optionsTrigger()},
+				OnPress: func(core.PressEvent) {
+					box, ok := ref.Bounds()
+					if !ok || hud.menuOpen.Get() {
+						return
+					}
+					items := hud.playbackOptions()
+					if groups := hud.trackOptions(hud.settings().tracks); len(groups) > 0 {
+						items = append(items, dropdownItem{separator: true})
+						items = append(items, groups...)
+					}
+					box.Origin.Y -= offset
+					box.Size.Height += 2 * offset
+					setOpen(true)
+					cx.PopupMenuBelow(nativeMenuItems(items), box, func() {
+						if !hud.cx.Disposed() {
+							setOpen(false)
+						}
+					})
+				},
+			}
+		},
+		Else: func(cx *core.Scope) core.Node {
+			tracks := core.NewMemo(cx, func() *videoTracks { return hud.settings().tracks })
+			items := []core.Node{a.adwContextMenuHeading(func() string { return locales.MediaPlaybackSpeed(cx) })}
+			items = append(items, a.adwMenuRows(cx, hud.playbackOptions())...)
+			items = append(items, core.Dynamic(func(cx *core.Scope) core.Node {
+				var rows core.Group
+				for _, group := range hud.trackOptions(tracks.Get()) {
+					rows = append(rows, a.adwContextMenuSeparator(), a.adwContextMenuHeading(group.label))
+					rows = append(rows, a.adwMenuRows(cx, group.submenu)...)
+				}
+				return rows
+			}))
+			menu := a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, testID, hud.optionsTrigger(), items...)
+			menu.Placement = core.PlaceTop
+			menu.Offset = offset
+			menu.Open = hud.menuOpen.Get
+			menu.Tooltip = a.tooltipFunc(label)
+			menu.OnOpenChange = func(open bool, _ base.Reason) { setOpen(open) }
+			return menu
+		},
+	}
 }
 
 func (hud *videoHUD) bottomScrim() core.Node {

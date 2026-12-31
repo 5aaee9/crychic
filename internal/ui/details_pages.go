@@ -6,7 +6,6 @@ package ui
 import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
 )
@@ -185,7 +184,7 @@ func (a *App) detailsList(cx *core.Scope, title func() string, back func(), sect
 				core.Show{
 					When: func() bool { return !a.isMobileLayout() },
 					Then: func(cx *core.Scope) core.Node {
-						return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, back)
+						return a.adwBackButton(cx, func() string { return locales.CommonBack(cx) }, back)
 					},
 				},
 				paneTitle(cx, title),

@@ -105,7 +105,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 				},
 				Trailing: []core.Node{
 					s.app.shareQRButton(cx, func() *shareQR { return s.app.ownShareQR() }),
-					s.app.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.SidebarCopyMatrixID(cx) }, nil, func() {
+					s.app.adwCopyButton(cx, func() string { return locales.SidebarCopyMatrixID(cx) }, func() {
 						s.cx.SetClipboard(uidStr)
 						s.app.showToast(locales.SidebarCopiedMatrixID(cx))
 					}),

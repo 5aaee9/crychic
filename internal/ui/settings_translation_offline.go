@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
 	"crychic/internal/translation"
@@ -353,13 +352,7 @@ func (s *settingsState) translationOfflineServiceInfoDetails(detailCx *core.Scop
 				func() string { return locales.SettingsModelServer(detailCx) },
 				func() string { return modelHost },
 				withTestID(
-					a.adwIconButtonFunc(
-						detailCx,
-						lucide.Copy,
-						func() string { return locales.SettingsModelCopyServer(detailCx) },
-						nil,
-						func() { copyHost(detailCx, modelHost) },
-					),
+					a.adwCopyButton(detailCx, func() string { return locales.SettingsModelCopyServer(detailCx) }, func() { copyHost(detailCx, modelHost) }),
 					"offline-model-source-copy-model-server",
 				),
 				nil,
@@ -373,13 +366,7 @@ func (s *settingsState) translationOfflineServiceInfoDetails(detailCx *core.Scop
 				func() string { return locales.TranslationOfflineCatalogServer(detailCx) },
 				func() string { return catalogHost },
 				withTestID(
-					a.adwIconButtonFunc(
-						detailCx,
-						lucide.Copy,
-						func() string { return locales.SettingsModelCopyServer(detailCx) },
-						nil,
-						func() { copyHost(detailCx, catalogHost) },
-					),
+					a.adwCopyButton(detailCx, func() string { return locales.SettingsModelCopyServer(detailCx) }, func() { copyHost(detailCx, catalogHost) }),
 					"offline-model-source-copy-catalog-server",
 				),
 				nil,

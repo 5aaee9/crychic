@@ -1107,7 +1107,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 								core.Show{
 									When: func() bool { return isMobilePlatform(cx) },
 									Then: func(cx *core.Scope) core.Node {
-										return a.adwIconButtonFunc(cx, lucide.Share2, func() string { return locales.DlShare(cx) }, nil, func() {
+										return a.adwIconButton(cx, core.Icon{Symbol: &core.Symbol{Name: "square.and.arrow.up"}, SVGFunc: lucide.Share2}, func() string { return locales.DlShare(cx) }, nil, func() {
 											a.shareDownload(cx, item())
 										})
 									},
@@ -1125,113 +1125,82 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 		},
 	}
 
-	return a.adwContextMenu(
-		core.Style{},
-		nil,
-		row,
-		core.Show{
-			When: func() bool {
-				it := item()
-				return a.canPauseDownload(it) || it.Status == downloadPaused || a.canRetryTransfer(it) || a.canCancelTransfer(it)
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return core.Group{
-					core.Show{
-						When: func() bool { return a.canPauseDownload(item()) },
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwContextMenuItemFunc(lucide.Pause, func() string { return locales.DlPause(cx) }, func() {
-								a.pauseDownload(item().key())
-							})
-						},
-					},
-					core.Show{
-						When: func() bool { return item().Status == downloadPaused },
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwContextMenuItemFunc(lucide.Play, func() string { return locales.DlResume(cx) }, func() {
-								a.resumeDownload(item().key())
-							})
-						},
-					},
-					core.Show{
-						When: func() bool { return a.canRetryTransfer(item()) },
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwContextMenuItemFunc(lucide.RotateCw, func() string { return locales.CommonRetry(cx) }, func() {
-								a.retryTransfer(item().key())
-							})
-						},
-					},
-					core.Show{
-						When: func() bool { return a.canCancelTransfer(item()) },
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwContextMenuItemFunc(lucide.X, func() string { return locales.CommonCancel(cx) }, func() {
-								a.cancelTransfer(item().key())
-							})
-						},
-					},
-					a.adwContextMenuSeparator(),
-				}
-			},
-		},
-		core.Show{
-			When: func() bool { return item().Status == downloadDone && item().Path != "" },
-			Then: func(cx *core.Scope) core.Node {
-				return core.Group{
-					core.Show{
-						When: func() bool { return item().Openable },
-						Then: func(cx *core.Scope) core.Node {
-							return a.adwContextMenuItemFunc(lucide.ExternalLink, func() string { return locales.AttachOpenInApp(cx) }, func() {
-								a.openDownload(cx, item())
-							})
-						},
-					},
-					core.Show{
-						When: func() bool { return isMobilePlatform(cx) },
-						Then: func(cx *core.Scope) core.Node {
-							return core.Group{
-								a.adwContextMenuItemFunc(lucide.Share2, func() string { return locales.DlShare(cx) }, func() {
-									a.shareDownload(cx, item())
-								}),
-								a.adwContextMenuItemFunc(lucide.Save, func() string { return locales.AttachSaveAs(cx) }, func() {
-									a.saveDownloadAs(cx, item())
-								}),
-							}
-						},
-						Else: func(cx *core.Scope) core.Node {
-							return a.adwContextMenuItemFunc(lucide.FolderOpen, func() string { return locales.DlShowInFolder(cx) }, func() {
-								a.revealSavedFile(cx, item().Path)
-							})
-						},
-					},
-					a.adwContextMenuSeparator(),
-				}
-			},
-		},
-		a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyFileName(cx) }, func() {
+	if nativeDesktopMenu(cx) || (cx.Env().OS() == core.OSIOS && !cx.Env().Simulated()) {
+		return nativeContextMenu(cx, row, func() []dropdownItem {
+			return a.nativeDownloadMenuItems(cx, item())
+		}, nil)
+	}
+	return a.adwContextMenu(core.Style{}, nil, row, a.adwMenuRows(cx, a.downloadMenuItems(cx, item))...)
+}
+
+// A native popup can outlive the transfer it describes. Progress may advance,
+// but an action must not follow a replacement file or a new attempt.
+func (a *App) nativeDownloadMenuItems(cx *core.Scope, it downloadItem) []dropdownItem {
+	key := it.key()
+	job := a.downloadJobs[key]
+	attempt := 0
+	if job != nil {
+		attempt = job.attempt
+	}
+	items := a.downloadMenuItems(cx, func() downloadItem { return it })
+	for i, action := range items {
+		if action.onSelect == nil {
+			continue
+		}
+		items[i].onSelect = func() {
+			cur, ok := a.downloads.Get(key)
+			if !ok || cur.Status != it.Status || cur.AccountID != it.AccountID || cur.UploadID != it.UploadID ||
+				cur.Path != it.Path || cur.Filename != it.Filename || cur.Openable != it.Openable ||
+				a.downloadJobs[key] != job || (job != nil && job.attempt != attempt) {
+				return
+			}
+			action.onSelect()
+		}
+	}
+	return items
+}
+
+func (a *App) downloadMenuItems(cx *core.Scope, item func() downloadItem) []dropdownItem {
+	saved := func() bool {
+		it := item()
+		return it.Status == downloadDone && it.Path != ""
+	}
+	shareable := func() bool { return saved() && isMobilePlatform(cx) }
+	deletable := func() bool { return saved() && item().UploadID == 0 }
+	return []dropdownItem{
+		{icon: lucide.Pause, symbol: "pause", label: func() string { return locales.DlPause(cx) },
+			visible: func() bool { return a.canPauseDownload(item()) }, onSelect: func() { a.pauseDownload(item().key()) }},
+		{icon: lucide.Play, symbol: "play", label: func() string { return locales.DlResume(cx) },
+			visible: func() bool { return item().Status == downloadPaused }, onSelect: func() { a.resumeDownload(item().key()) }},
+		{icon: lucide.RotateCw, symbol: "arrow.clockwise", label: func() string { return locales.CommonRetry(cx) },
+			visible: func() bool { return a.canRetryTransfer(item()) }, onSelect: func() { a.retryTransfer(item().key()) }},
+		{icon: lucide.X, symbol: "xmark", label: func() string { return locales.CommonCancel(cx) },
+			visible: func() bool { return a.canCancelTransfer(item()) }, onSelect: func() { a.cancelTransfer(item().key()) }},
+		{separator: true, visible: func() bool {
+			it := item()
+			return a.canPauseDownload(it) || it.Status == downloadPaused || a.canRetryTransfer(it) || a.canCancelTransfer(it)
+		}},
+		{icon: lucide.ExternalLink, symbol: "arrow.up.forward.app", label: func() string { return locales.AttachOpenInApp(cx) },
+			visible: func() bool { return saved() && item().Openable }, onSelect: func() { a.openDownload(cx, item()) }},
+		{icon: lucide.Share2, symbol: "square.and.arrow.up", label: func() string { return locales.DlShare(cx) },
+			visible: shareable, onSelect: func() { a.shareDownload(cx, item()) }},
+		{icon: lucide.Save, symbol: "square.and.arrow.down", label: func() string { return locales.AttachSaveAs(cx) },
+			visible: shareable, onSelect: func() { a.saveDownloadAs(cx, item()) }},
+		{icon: lucide.FolderOpen, symbol: "folder", label: func() string { return locales.DlShowInFolder(cx) },
+			visible: func() bool { return saved() && !isMobilePlatform(cx) }, onSelect: func() { a.revealSavedFile(cx, item().Path) }},
+		{separator: true, visible: saved},
+		{icon: lucide.Copy, symbol: "doc.on.doc", label: func() string { return locales.AttachCopyFileName(cx) }, onSelect: func() {
 			if name := item().Filename; name != "" {
 				cx.SetClipboard(name)
 				a.showToast(locales.AttachCopiedFileName(cx))
 			}
-		}),
-		core.Show{
-			When: func() bool { return item().Status != downloadActive },
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.ListX, func() string { return locales.DlRemoveFromList(cx) }, func() {
-					a.removeTransferRow(item().key())
-				})
-			},
-		},
-		core.Show{
-			When: func() bool { it := item(); return it.UploadID == 0 && it.Status == downloadDone && it.Path != "" },
-			Then: func(cx *core.Scope) core.Node {
-				return core.Group{
-					a.adwContextMenuSeparator(),
-					a.adwContextMenuDestructiveItemFunc(lucide.Trash, func() string { return a.deleteDownloadLabel(cx) }, func() {
-						a.deleteDownloadedFile(cx, item())
-					}),
-				}
-			},
-		},
-	)
+		}},
+		{icon: lucide.ListX, symbol: "minus.circle", label: func() string { return locales.DlRemoveFromList(cx) },
+			visible: func() bool { return item().Status != downloadActive }, onSelect: func() { a.removeTransferRow(item().key()) }},
+		{separator: true, visible: deletable},
+		{icon: lucide.Trash, symbol: "trash", destructive: true, label: func() string { return a.deleteDownloadLabel(cx) },
+			visible: deletable, onSelect: func() { a.deleteDownloadedFile(cx, item()) }},
+	}
 }
 
 // transferState holds the download and upload queues, oldest first. downloads

@@ -1084,16 +1084,10 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 												},
 											},
 											withTestID(
-												a.adwIconButtonFunc(
-													copyCx,
-													lucide.Copy,
-													func() string { return locales.TranslationOfflineCopyResult(copyCx) },
-													nil,
-													func() {
-														copyCx.SetClipboard(resultSig.GetUntracked())
-														a.showToast(locales.TranslationOfflineCopiedResult(copyCx))
-													},
-												),
+												a.adwCopyButton(copyCx, func() string { return locales.TranslationOfflineCopyResult(copyCx) }, func() {
+													copyCx.SetClipboard(resultSig.GetUntracked())
+													a.showToast(locales.TranslationOfflineCopiedResult(copyCx))
+												}),
 												"translation-test-copy",
 											),
 										},

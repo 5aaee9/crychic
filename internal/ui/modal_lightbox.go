@@ -762,9 +762,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 		return chrome.visible(zone)
 	}
 	navigationButton := func(forward bool) core.Node {
-		label, icon, zone := locales.ModalPrevMedia, lucide.ChevronLeft, lightboxLeft
+		label, icon, zone, symbol := locales.ModalPrevMedia, lucide.ChevronLeft, lightboxLeft, "chevron.left"
 		if forward {
-			label, icon, zone = locales.ModalNextMedia, lucide.ChevronRight, lightboxRight
+			label, icon, zone, symbol = locales.ModalNextMedia, lucide.ChevronRight, lightboxRight, "chevron.right"
 		}
 		hidden := func() bool { return viewport.scale.Get() > 1 || !visible(zone) }
 		return core.Show{
@@ -808,7 +808,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope, viewer *lightboxSession, onClo
 						}
 						return style
 					},
-					Children: []core.Node{core.Icon{SVG: icon(), Style: core.Style{FontSize: uiPt(18)}}},
+					Children: []core.Node{core.Icon{Symbol: &core.Symbol{Name: symbol}, SVGFunc: icon, Style: core.Style{FontSize: uiPt(18)}}},
 				}
 			},
 		}
@@ -1514,18 +1514,18 @@ func (a *App) lightboxFullscreenControls(shown func() bool, exitFullscreen, clos
 		},
 		Children: []core.Node{
 			retainedPresence(shown, motionQuick, func(cx *core.Scope) core.Node {
-				button := func(icon func() *core.SVG, label func() string, press func()) core.View {
-					v := a.adwIconButtonFunc(cx, icon, label, nil, press)
+				button := func(symbol string, icon func() *core.SVG, label func() string, press func()) core.View {
+					v := a.adwIconButton(cx, core.Icon{Symbol: &core.Symbol{Name: symbol}, SVGFunc: icon}, label, nil, press)
 					v.Style.Color = theme.ColorText
 					v.Style.FontSize = uiPt(15)
 					v.Style.Active = &core.Style{Background: theme.ColorActive}
 					v.Style.Transition = motionTransitionBg()
 					return v
 				}
-				exit := button(lucide.Minimize2, func() string { return locales.ModalExitFullscreen(cx) }, exitFullscreen)
+				exit := button("arrow.down.right.and.arrow.up.left", lucide.Minimize2, func() string { return locales.ModalExitFullscreen(cx) }, exitFullscreen)
 				exit.TestID = "lightbox-exit-fullscreen"
 				exit.HitSlop = rowTouchHitSlop(cx, adwIconButtonSize, adwControlGap)
-				dismiss := button(lucide.X, func() string { return locales.CommonClose(cx) }, closeLightbox)
+				dismiss := button("xmark", lucide.X, func() string { return locales.CommonClose(cx) }, closeLightbox)
 				dismiss.HitSlop = touchHitSlop(cx, adwIconButtonSize)
 				return core.View{
 					TestID: "lightbox-fullscreen-bar",

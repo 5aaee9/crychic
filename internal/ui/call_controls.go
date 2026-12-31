@@ -4,15 +4,11 @@
 package ui
 
 import (
-	"slices"
 	"strings"
 
-	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/base"
-	"github.com/nsgo-dev/nsgo/camera"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	"github.com/nsgo-dev/nsgo/microphone"
 	"github.com/rs/zerolog/log"
 
 	"crychic/internal/config"
@@ -253,7 +249,6 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 func (a *App) callMicButton(cx *core.Scope) core.Node {
 	muted := func() bool { return a.activeCall.Get().Muted }
 	ptt := func() bool { return a.activeCall.Get().PushToTalk }
-	inputs := core.NewSignalFunc(cx, microphone.Devices(), slices.Equal[[]microphone.Device])
 
 	mic := a.adwIconButtonFunc(cx,
 		func() *core.SVG {
@@ -281,19 +276,7 @@ func (a *App) callMicButton(cx *core.Scope) core.Node {
 	)
 	mic.Disabled = ptt
 
-	return a.adwContextMenu(
-		core.Style{},
-		func(open bool, _ base.Reason) {
-			if open {
-				inputs.Set(microphone.Devices())
-			}
-		},
-		mic,
-		append(a.callAudioItems(cx, inputs.Get, false),
-			a.adwContextMenuSeparator(),
-			a.adwContextMenuItemFunc(lucide.Settings, func() string { return locales.CallSettings(cx) }, func() { a.openSettingsTab("voice") }),
-		)...,
-	)
+	return a.callMicMenu(cx, mic)
 }
 
 // callLeaveIconButton matches adwCloseButton: neutral matte Fill at rest with a
@@ -475,8 +458,6 @@ func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 
 // callStageControlBar is the calm, integrated bottom control row inside the room stage.
 func (a *App) callStageControlBar(cx *core.Scope) core.Node {
-	devLabel := func() string { return locales.CallDevices(cx) }
-	devTrigger := a.adwIconButtonFunc(cx, lucide.Settings2, devLabel, nil, nil)
 	return core.View{
 		TestID: "call-stage-controls",
 		StyleFunc: func() core.Style {
@@ -491,7 +472,7 @@ func (a *App) callStageControlBar(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			a.callMicButton(cx),
 			a.callCapabilityControls(cx),
-			a.callDevicesDropdown(cx, core.AlignCenter, "call-stage-devices", devLabel, devTrigger),
+			a.callDevicesDropdown(cx, core.AlignCenter, "call-stage-devices", nil),
 			core.View{Style: core.Style{Width: core.Pt(uiPt(8))}},
 			a.callLeaveIconButton(cx, "call-stage-leave"),
 		},
@@ -500,127 +481,16 @@ func (a *App) callStageControlBar(cx *core.Scope) core.Node {
 
 // callDockControls renders the compact .flat control row inside the sidebar Call Dock.
 func (a *App) callDockControls(cx *core.Scope) core.Node {
-	devLabel := func() string { return locales.CallDevices(cx) }
-	devTrigger := a.adwIconButtonFunc(cx, lucide.Settings2, devLabel, nil, nil)
 	return core.View{
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
 		Children: []core.Node{
 			a.callMicButton(cx),
 			a.callCapabilityControls(cx),
-			a.callDevicesDropdown(cx, core.AlignStart, "call-devices", devLabel, devTrigger),
+			a.callDevicesDropdown(cx, core.AlignStart, "call-devices", nil),
 			core.View{Style: core.Style{FlexGrow: 1}},
 			a.callLeaveIconButton(cx, "call-dock-leave"),
 		},
 	}
-}
-
-func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID string, label func() string, trigger core.Node) base.Menu {
-	open := core.NewSignal(cx, false)
-	inputs := core.NewSignalFunc(cx, microphone.Devices(), slices.Equal[[]microphone.Device])
-	cameras := core.NewSignalFunc(cx, []camera.Device(nil), slices.Equal[[]camera.Device])
-	refreshCameras := func() {
-		camera.Devices(cx, func(devices []camera.Device, err error) {
-			if err == nil {
-				cameras.Set(devices)
-			}
-		})
-	}
-
-	children := a.callAudioItems(cx, inputs.Get, true)
-	children = append(children, core.Show{
-		When: func() bool { return a.activeCall.Get().Capabilities.Video },
-		Then: func(cx *core.Scope) core.Node {
-			return core.Group{
-				a.adwContextMenuSeparator(),
-				a.adwContextMenuHeading(func() string { return locales.SettingsCamera(cx) }),
-				a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
-					func() bool { return a.callPrefs.Get().CameraDevice == "" },
-					func() { a.applyCallCamera(cx, func(p *config.CallPrefs) { p.CameraDevice = "" }) }),
-				core.Each(func() []deviceOption { return cameraOptions(cx, cameras.Get()) }, func(o deviceOption) string { return o.ID },
-					func(cx *core.Scope, item func() deviceOption, _ func() int) core.Node {
-						return a.adwContextMenuRadioItemFunc(nil, func() string { return item().Name },
-							func() bool { return a.callPrefs.Get().CameraDevice == item().ID },
-							func() {
-								devID := item().ID
-								a.applyCallCamera(cx, func(p *config.CallPrefs) { p.CameraDevice = devID })
-							})
-					}),
-			}
-		},
-	})
-	children = append(children,
-		a.adwContextMenuSeparator(),
-		a.adwContextMenuItemFunc(lucide.Settings, func() string { return locales.CallSettings(cx) }, func() { a.openSettingsTab("voice") }),
-	)
-
-	menu := a.adwDropdownMenu(core.Style{}, align, label, testID, trigger, children...)
-	menu.Open = open.Get
-	menu.OnOpenChange = func(v bool, _ base.Reason) {
-		if v {
-			inputs.Set(microphone.Devices())
-			refreshCameras()
-		}
-		open.Set(v)
-	}
-	return menu
-}
-
-// callAudioItems are the menu items that pick a call's audio: on a desktop
-// its microphone, and its speaker withOutput; on a phone where it plays.
-func (a *App) callAudioItems(cx *core.Scope, inputs func() []microphone.Device, withOutput bool) []core.Node {
-	if isMobilePlatform(cx) {
-		return []core.Node{
-			a.adwContextMenuHeading(func() string { return locales.CallAudio(cx) }),
-			core.Each(func() []routeOption { return routeOptions(cx, audio.OutputDevices(cx)) },
-				func(o routeOption) audio.OutputRoute { return o.Route },
-				func(cx *core.Scope, item func() routeOption, _ func() int) core.Node {
-					return a.adwContextMenuRadioItemFunc(nil, func() string { return item().Name },
-						func() bool { return a.activeCall.Get().OutputRoute == item().Route },
-						func() {
-							route := item().Route
-							go func() {
-								if err := a.calls.SetOutputRoute(route); err != nil {
-									log.Warn().Err(err).Stringer("route", route).Msg("Failed to switch the call's audio route")
-								}
-							}()
-						})
-				}),
-		}
-	}
-	items := []core.Node{
-		a.adwContextMenuHeading(func() string { return locales.CallMicrophone(cx) }),
-		a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
-			func() bool { return a.callPrefs.Get().InputDevice == "" },
-			func() { a.applyCallDevices(cx, func(p *config.CallPrefs) { p.InputDevice = "" }) }),
-		core.Each(func() []deviceOption { return inputOptions(cx, inputs()) }, func(o deviceOption) string { return o.ID },
-			func(cx *core.Scope, item func() deviceOption, _ func() int) core.Node {
-				return a.adwContextMenuRadioItemFunc(nil, func() string { return item().Name },
-					func() bool { return a.callPrefs.Get().InputDevice == item().ID },
-					func() {
-						devID := item().ID
-						a.applyCallDevices(cx, func(p *config.CallPrefs) { p.InputDevice = devID })
-					})
-			}),
-	}
-	if !withOutput {
-		return items
-	}
-	return append(items,
-		a.adwContextMenuSeparator(),
-		a.adwContextMenuHeading(func() string { return locales.CallSpeaker(cx) }),
-		a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
-			func() bool { return a.callPrefs.Get().OutputDevice == "" },
-			func() { a.applyCallDevices(cx, func(p *config.CallPrefs) { p.OutputDevice = "" }) }),
-		core.Each(func() []deviceOption { return outputOptions(cx, audio.OutputDevices(cx)) }, func(o deviceOption) string { return o.ID },
-			func(cx *core.Scope, item func() deviceOption, _ func() int) core.Node {
-				return a.adwContextMenuRadioItemFunc(nil, func() string { return item().Name },
-					func() bool { return a.callPrefs.Get().OutputDevice == item().ID },
-					func() {
-						devID := item().ID
-						a.applyCallDevices(cx, func(p *config.CallPrefs) { p.OutputDevice = devID })
-					})
-			}),
-	)
 }
 
 // callSendHealthText says why this device's audio does not reach the call, or

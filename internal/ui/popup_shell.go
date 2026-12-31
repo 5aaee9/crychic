@@ -9,7 +9,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
 	"crychic/internal/theme"
@@ -373,7 +372,7 @@ func (p *popupShell) headerBar() core.Node {
 					core.Show{
 						When: p.arrow,
 						Then: func(cx *core.Scope) core.Node {
-							return p.app.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, p.back)
+							return p.app.adwBackButton(cx, func() string { return locales.CommonBack(cx) }, p.back)
 						},
 					},
 					title,
