@@ -265,6 +265,27 @@ func TestLightboxFullscreenToolbarMaterial(t *testing.T) {
 	}
 }
 
+func TestLightboxFullscreenTouchTargets(t *testing.T) {
+	for _, tc := range []struct {
+		os      core.OS
+		minSize core.Points
+	}{{core.OSIOS, 44}, {core.OSAndroid, 48}} {
+		t.Run(string(tc.os), func(t *testing.T) {
+			_, app := openLightboxGallery(t, core.Environment{OS: tc.os, Idiom: core.IdiomPhone, ReduceMotion: true})
+			app.Resize(320, 640)
+			app.Key("f")
+			app.Settle()
+			const bar = "id:lightbox-fullscreen-bar >> "
+			exit := app.Find(bar + "id:lightbox-exit-fullscreen").WindowFrame()
+			closeButton := app.Find(bar + "label:Close").WindowFrame()
+			if min(exit.Size.Width, exit.Size.Height, closeButton.Size.Width, closeButton.Size.Height) < tc.minSize ||
+				exit.Origin.X+exit.Size.Width > closeButton.Origin.X || closeButton.Origin.X+closeButton.Size.Width > 320 {
+				t.Fatalf("fullscreen buttons: exit %v, close %v, minimum %v", exit, closeButton, tc.minSize)
+			}
+		})
+	}
+}
+
 func TestLightboxFullscreenToolbarFade(t *testing.T) {
 	env := core.Environment{OS: core.OSIOS, OSVersion: core.OSVersion{Major: 26}, Idiom: core.IdiomPhone, Locale: "en-US"}
 	a, app := openLightboxGallery(t, env)
