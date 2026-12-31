@@ -16,10 +16,23 @@ import (
 
 func TestNormalizeHeaderActions(t *testing.T) {
 	got := normalizeHeaderActions([]string{"members", "bogus", "search", "members"})
-	want := []headerAction{headerMembers, headerSearch, headerJumpDate, headerTranslate, headerCall, headerThreads, headerAttachments}
+	want := []headerAction{headerMembers, headerSearch, headerCall, headerTranslate, headerThreads, headerAttachments, headerJumpDate}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
+}
+
+func TestChatHeaderDefaultOverflow(t *testing.T) {
+	a, app := newJumpDateTestApp(t)
+	app.Resize(460, 720)
+	a.activePane.Set(paneChat)
+	app.Settle()
+	app.Find("label:Search this room")
+	app.Press("id:chat-header-more")
+	app.Settle()
+	app.Press("role:menu >> label:Jump to date")
+	app.Settle()
+	app.Find("id:chat-jump-date-calendar")
 }
 
 func TestMoveHeaderAction(t *testing.T) {

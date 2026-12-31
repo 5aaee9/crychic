@@ -36,7 +36,7 @@ const (
 	headerCall        headerAction = "call"
 )
 
-var defaultHeaderActions = []headerAction{headerJumpDate, headerSearch, headerTranslate, headerCall, headerThreads, headerMembers, headerAttachments}
+var defaultHeaderActions = []headerAction{headerSearch, headerCall, headerTranslate, headerThreads, headerMembers, headerAttachments, headerJumpDate}
 
 // Room header geometry shared by its styles and the fold computation.
 const (
